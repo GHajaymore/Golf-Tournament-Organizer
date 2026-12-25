@@ -18,6 +18,7 @@ import type { OrderAnswer } from "@/lib/domain/save-order";
 import { cardToSend, notOkAnswer, thrownAnswer } from "@/lib/domain/club-card";
 import { clubSinceWords, notSavedWords, putBack } from "@/lib/domain/kept-typing";
 import { noSignal, NO_SIGNAL_WORDS } from "@/lib/domain/pending-card";
+import { drawSaidInOnePress } from "@/lib/domain/draw-said-in-one-press";
 import { reasonsNotSaved, scoreRefusalWords } from "@/lib/domain/score-refusal";
 import { holeNumber } from "@/lib/domain/hole-number";
 import { playsOffWords } from "@/lib/round-allowance";
@@ -178,6 +179,11 @@ export function TeamEntryClient({
   const isEighteen = holes > 9;
   const front = Array.from({ length: Math.min(9, holes) }, (_, i) => i);
   const back = Array.from({ length: Math.max(0, holes - 9) }, (_, i) => i + 9);
+  /** What each save of the last press did to a knockout's draw (`said`, for staff alone), in order, and whose card it was: one corrected in a closed round. */
+  const [ofTheDraw, setOfTheDraw] = useState<{ key: string; said: string }[]>([]);
+  /** All of it as that one press says it, and the last card that had words: the card view says it there. */
+  const drawSaid = drawSaidInOnePress(ofTheDraw.map((x) => x.said));
+  const drawSaidOf = ofTheDraw.filter((x) => x.said !== "").at(-1)?.key;
   const [draft, setDraft] = useState<Record<string, (number | null)[]>>(() => {
     const seed: Record<string, (number | null)[]> = {};
     for (const t of teams) {
@@ -378,6 +384,8 @@ export function TeamEntryClient({
       const strokes = sent.map((v) => (typeof v === "number" ? v : null));
       const res = await saveTeamScorecard(t.teamId, c.playerId, t.matchId, strokes, pickUp ? sent.map((v) => v === "P") : undefined, save.read, save.from);
       const then = heard(key, save, res);
+      const { said } = res;
+      if (res.ok && said !== undefined) setOfTheDraw((before) => [...before, { key, said }]);
       if (then === "again" && !goneAgain) return saveOne(x, cellsIn(latest.current, key), true);
       return then === "saved" ? null : refusal(key, who, sent, res.error ?? "not saved");
     } catch (err) {
@@ -397,6 +405,13 @@ export function TeamEntryClient({
     said.length > 0 && (
       <p role="alert" data-not-taken style={{ margin: 0, fontSize: 14, lineHeight: 1.45, fontWeight: 600, color: "var(--color-danger)" }}>
         {reasonsNotSaved(said).join(" ")}
+      </p>
+    );
+  /** What that did to the draw, said whatever became of the other cards: this one is in. Never with "Saved." while one is not. */
+  const drawLine = (key?: string) =>
+    drawSaid !== "" && (key === undefined || drawSaidOf === key) && (
+      <p role="status" data-draw-said="" style={{ fontSize: 14, lineHeight: 1.45, margin: 0, overflowWrap: "anywhere" }}>
+        {refusalsNow.length > 0 || notSaved.length > 0 ? drawSaid : `Saved. ${drawSaid}`}
       </p>
     );
   /** Somebody gave this hole its score, or picked up: numbered here, in the handler of the press. */
@@ -601,6 +616,7 @@ export function TeamEntryClient({
    */
   const saveGroup = () => {
     if (!group) return;
+    setOfTheDraw([]);
     const onScreen = group.rows.map(({ team, card }) => keyFor(team.teamId, team.matchId, card.playerId));
     startTransition(async () => {
       const failed: Refusal[] = [];
@@ -632,6 +648,7 @@ export function TeamEntryClient({
     const sent = cellsIn({ draft: { ...draft, [key]: draft[key] ?? saved }, picks }, key);
     const card = everyCard.find((x) => x.key === key);
     if (!card) return;
+    setOfTheDraw([]);
     startTransition(async () => answeredOne(key, await saveOne(card, sent)));
   };
 
@@ -659,6 +676,7 @@ export function TeamEntryClient({
       return;
     }
     if (toSend(key, cells).waits.length === 0) return;
+    setOfTheDraw([]);
     startTransition(async () => answeredOne(key, await saveOne(card, [...cells])));
   };
   const notSavedLine = (
@@ -800,8 +818,9 @@ export function TeamEntryClient({
           <>
           {/* Who was not saved and why, directly over the button that was pressed. */}
           {refusedLine(refusalsNow)}
+          {drawLine()}
           <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 10, flexWrap: "wrap" }}>
-            {savedDraft === groupDraft && savedDraft !== "" && notSaved.length === 0 && refusalsNow.length === 0 && (
+            {savedDraft === groupDraft && savedDraft !== "" && notSaved.length === 0 && refusalsNow.length === 0 && drawSaid === "" && (
               <span role="status" className="text-muted" style={{ fontSize: 13 }}>
                 Saved.
               </span>
@@ -914,6 +933,7 @@ export function TeamEntryClient({
                   )}
                 </div>
                 {!casual && refusedLine(refusalsNow.filter((r) => r.key === key))}
+                {!casual && drawLine(key)}
                 <div className="sc-wrap">
                   <table className="sc" style={{ minWidth: holes > 9 ? 960 : 560 }}>
                     <thead>

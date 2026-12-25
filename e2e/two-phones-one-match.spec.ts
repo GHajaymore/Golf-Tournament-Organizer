@@ -6,7 +6,8 @@ import { signedInNow } from "../scripts/session-cookie.mjs";
 import { pressRadio } from "./press-radio";
 import { live } from "./live";
 import { keepCardOf } from "./keep-on-play";
-import { readResultOnly } from "../src/lib/domain/result-only";
+import { concedesAsItIsSaved } from "./concedes-as-it-is-saved";
+import { NO_NINES, readResultOnly, resultOnlyColumn } from "../src/lib/domain/result-only";
 
 /**
  * TWO PHONES ON ONE MATCH: A PRESS IS ABOUT THE RESULT ITS OWN SCREEN SHOWS (19 Dec 2026).
@@ -24,6 +25,12 @@ import { readResultOnly } from "../src/lib/domain/result-only";
  *   a score over a result        a stroke, and a hole, put over the desk's 3&2 and taken off again with nothing else pressed: the
  *                                club has the 3&2 back, the screen shows it, and nothing waits to be saved
  *   a confirm after it changed   Confirm result and Dispute name the new result and judge nothing; reloaded, Confirm works
+ *   a result against a           Bram's concession is recorded as the desk's result for him is being saved: the desk is asked,
+ *   concession                   by name. No leaves the concession; yes, the Committee's decision, replaces it
+ *   the same, recorded hours     the starter's page is from before it: asked at every press, and a no leaves it. Reloaded, the page
+ *   before                       draws “Conceded by”, and the result then replaces it with no question
+ *   a hole over a concession     an organizer keeps his own halved match on his phone, and Bram has conceded it. A hole tapped and
+ *                                taken off leaves the concession: the phone sends the result back by itself, and nobody pressed one
  *   a list approved              two of three are signed off, and the third is named, with its new result, and still waits
  *   a player's own phone         "Confirm the result", and "That's not right", held on the air while the result is corrected
  *                                judge nothing
@@ -662,6 +669,159 @@ test("Confirm result and Dispute are about the result on the screen: one changed
     expect(errors, errors.join("\n")).toEqual([]);
   } finally {
     await closeAll(a.context(), b.context());
+  }
+});
+
+test("a result typed at the desk as a concession is recorded: the desk is asked, no leaves the concession, and yes replaces it", async ({ browser }, info) => {
+  test.setTimeout(150_000);
+  const errors: string[] = [];
+  const a = await staffPhone(browser, info, desk, errors, "the desk");
+  const { playerBId: bram } = await prisma.match.findUniqueOrThrow({ where: { id: ids.match }, select: { playerBId: true } });
+  const ASKED = "This match has been entered somewhere else since you opened it: Zz Bram conceded. Replace that with Zz Bram won 2&1?";
+  const asked: string[] = [];
+  let yes = false;
+  a.on("dialog", (d) => {
+    asked.push(d.message());
+    void (yes ? d.accept() : d.dismiss());
+  });
+  /** Bram's win by 2&1, typed at the desk and applied as his concession is being recorded. */
+  const bramWinsAsHeConcedes = async () => {
+    await openEntry(a, ids.singles);
+    await openResultForm(a);
+    await pressRadio(a.getByRole("radio", { name: "Zz Bram" }));
+    await a.getByPlaceholder("3&2").fill("2&1");
+    const apply = a.getByRole("button", { name: /Apply result/ });
+    await expect(apply).toBeEnabled();
+    await concedesAsItIsSaved(prisma, { matchId: ids.match, by: bram }, () => apply.click());
+  };
+  try {
+    await test.step("asked who conceded, the desk says no: the concession stands, and the screen says so", async () => {
+      await bramWinsAsHeConcedes();
+      await says(a, "Not saved. The club has Zz Bram conceded, entered somewhere else. Reload to see it.");
+      expect(asked, "the desk was not asked, or was asked something else").toEqual([ASKED]);
+      expect(await row(), "the answer was no, and the concession did not stand").toEqual({ ...IS_BLANK, forfeitedBy: bram });
+    });
+
+    await test.step("the same again, and the desk says yes: the concession comes off and Bram has won 2&1", async () => {
+      await prisma.match.update({ where: { id: ids.match }, data: { forfeitedBy: "" } });
+      yes = true;
+      await bramWinsAsHeConcedes();
+      await expect.poll(() => row(), { timeout: 20_000, message: "the answer was yes, and the result was not stored" }).toEqual({ status: "pending", played: 17, aUp: -2, forfeitedBy: "" });
+      await expect(a.getByRole("status").filter({ hasText: /^\s*Saved/ }).first(), "the desk is not told it was saved").toBeVisible({ timeout: 20_000 });
+      expect(asked, "a yes was asked for more than once, or not at all").toEqual([ASKED, ASKED]);
+    });
+    expect(errors, errors.join("\n")).toEqual([]);
+  } finally {
+    await closeAll(a.context());
+  }
+});
+
+// Golf Product Lead, 24 Dec 2026, sheet s, cases 6 and 11.
+test("a result typed at a second desk, over a concession its page is too old to show: asked each time, and a no leaves it; reloaded, it is replaced with no question", async ({ browser }, info) => {
+  test.setTimeout(150_000);
+  const errors: string[] = [];
+  const b = await staffPhone(browser, info, starter, errors, "the starter");
+  const { playerBId: bram } = await prisma.match.findUniqueOrThrow({ where: { id: ids.match }, select: { playerBId: true } });
+  const ASKED = "This match has been entered somewhere else since you opened it: Zz Bram conceded. Replace that with Zz Bram won 2&1?";
+  const asked: string[] = [];
+  b.on("dialog", (d) => {
+    asked.push(d.message());
+    void d.dismiss();
+  });
+  const conceded = { ...IS_BLANK, forfeitedBy: bram };
+  /** Bram's 2&1 applied, and the club's whole answer read. */
+  const bramWins = async () => {
+    await pressRadio(b.getByRole("radio", { name: "Zz Bram" }));
+    await b.getByPlaceholder("3&2").fill("2&1");
+    const apply = b.getByRole("button", { name: /Apply result/ });
+    await expect(apply).toBeEnabled({ timeout: 20_000 });
+    const answer = b.waitForResponse((r) => r.request().method() === "POST" && !!r.request().headers()["next-action"], { timeout: 20_000 });
+    await apply.click();
+    await (await answer).finished();
+  };
+  try {
+    await test.step("the starter's page is open on the blank match; the organizer records that Bram conceded", async () => {
+      await openEntry(b, ids.singles);
+      await openResultForm(b);
+      await prisma.match.update({ where: { id: ids.match }, data: { forfeitedBy: bram, scoredAt: new Date() } });
+    });
+
+    await test.step("Bram's 2&1, applied twice: asked who conceded each time, and a no writes nothing", async () => {
+      for (const times of [1, 2]) {
+        await bramWins();
+        await expect.poll(() => asked, { timeout: 20_000, message: `press ${times}: the starter was not asked, or was asked something else` }).toEqual(new Array(times).fill(ASKED));
+        await says(b, "Not saved. The club has Zz Bram conceded, entered somewhere else. Reload to see it.");
+        expect(await row(), `press ${times}: the answer was no, and the concession did not stand`).toEqual(conceded);
+      }
+    });
+
+    await test.step("CONTROL: reloaded, the page says who conceded, and the 2&1 replaces it, asked nothing", async () => {
+      await openEntry(b, ids.singles);
+      await says(b, "Conceded by Zz Bram.");
+      await openResultForm(b);
+      await bramWins();
+      await expect.poll(() => row(), { timeout: 20_000, message: "a concession the page showed was not replaced" }).toEqual({ status: "pending", played: 17, aUp: -2, forfeitedBy: "" });
+      expect(asked, "asked about a concession the page itself shows").toHaveLength(2);
+    });
+    expect(errors, errors.join("\n")).toEqual([]);
+  } finally {
+    await closeAll(b.context());
+  }
+});
+
+test("an organizer's own match on a phone, conceded: a hole tapped and taken off leaves the concession, and the match opened again says who conceded", async ({ browser }, info) => {
+  test.setTimeout(150_000);
+  const errors: string[] = [];
+  const { playerBId: bram } = await prisma.match.findUniqueOrThrow({ where: { id: ids.match }, select: { playerBId: true } });
+  const halved = card(0, 18, 18);
+  await prisma.match.update({ where: { id: ids.match }, data: { holes: JSON.stringify(halved), resultOnly: resultOnlyColumn(halved, NO_NINES), scoredAt: new Date(), forfeitedBy: bram } });
+  // Zz Ailsa herself runs the tournament: an organizer, signed in at the address her own entry carries (`field`).
+  const ailsa = await prisma.user.create({ data: { email: `${MARK}-desk-0@example.invalid`, name: "Zz Ailsa", password: "x:unusable" } });
+  ids.users.push(ailsa.id);
+  await prisma.account.create({ data: { eventId: ids.event, email: ailsa.email, name: "Zz Ailsa", role: "admin" } });
+  /** Lines in Recent changes that say a concession was replaced. Another test of this file writes some. */
+  const replaced = () => prisma.auditLog.count({ where: { eventId: ids.event, detail: { contains: "was replaced by" } } });
+  const before = await replaced();
+  const CONCEDED = { status: "pending", played: 18, aUp: 0, forfeitedBy: bram };
+  const page = await staffPhone(browser, info, sign(signedInNow(ailsa.id)), errors, "Ailsa's own phone");
+  const opens = async () => {
+    await page.goto(`/me/match?m=${encodeURIComponent(ids.match)}&bust=${Date.now()}`);
+    await says(page, "Zz Bram conceded this match, so Zz Ailsa is the winner.");
+  };
+  try {
+    await test.step("her page says who conceded, and she goes to the holes", async () => {
+      expect(await row(), "CONTROL: halved, and conceded").toEqual(CONCEDED);
+      await opens();
+      const byHole = page.getByRole("radio", { name: "Hole by hole" });
+      await live(byHole, "the way the match is entered");
+      await pressRadio(byHole);
+    });
+
+    await test.step("the 1st to Bram, and off again before the club has answered", async () => {
+      const toBram = page.getByRole("button", { name: "Hole 1 to Zz Bram", exact: true });
+      const hold = await holdPresses(page);
+      await toBram.click();
+      await expect.poll(hold.held, { timeout: 15_000, message: "the hole never left the phone: this step did not run" }).toBeGreaterThan(0);
+      await page.getByRole("button", { name: /^Hole 1, won by Zz Bram/ }).click();
+      await toBram.click();
+      await expect(page.getByRole("button", { name: /^Hole 1, not played/ }), "CONTROL: the hole is off again").toBeVisible();
+      hold.letGo();
+    });
+
+    await test.step("the phone sends the halved match back by itself: it is not taken, she is told why, and the concession stands", async () => {
+      await says(page, "Not saved. This match has been entered somewhere else since you opened it: Zz Bram conceded. Reload to see it. If that is wrong, enter the result again.");
+      expect(await row(), "a hole tapped and taken off took the concession with it").toEqual({ status: "pending", played: 1, aUp: -1, forfeitedBy: bram });
+      expect(await replaced(), "Recent changes says that somebody replaced it").toBe(before);
+      await page.unroute("**/*");
+    });
+
+    await test.step("opened again, the page still says who conceded", async () => {
+      await opens();
+      expect((await row()).forfeitedBy).toBe(bram);
+    });
+    expect(errors, errors.join("\n")).toEqual([]);
+  } finally {
+    await closeAll(page.context());
   }
 });
 

@@ -206,7 +206,7 @@ export const PHONE: Record<string, (w: World) => void> = {
   "the phone saves Ann 7 7 7 7": (w) => onTheirPhone(w, "A", [7, 7, 7, 7]),
   "the phone saves Ben 5 5 5 5": (w) => onTheirPhone(w, "B", [5, 5, 5, 5]),
   "the phone enters 1 UP": (w) => {
-    clubTakesResult(w.club, ONE_UP.card, NO_NINES, [w.club.holes]);
+    clubTakesResult(w.club, ONE_UP.card, NO_NINES, [w.club.holes], true);
     w.unheard.match = true;
   },
 };
@@ -263,7 +263,7 @@ const answer = (w: World, how: Answer) => {
   if (o.is === "match") {
     const { match, from } = o.save;
     const res = reached
-      ? clubTakes(w, read(match), () => (match.result ? clubTakesResult(club, match.card, match.result.nines, from) : clubTakesHoles(club, match.card, from)))
+      ? clubTakes(w, read(match), () => (match.result ? clubTakesResult(club, match.card, match.result.nines, from, true) : clubTakesHoles(club, match.card, from)))
       : null;
     happens(w, { is: "answered", seq: match.seq, answer: said(res), match: hears(res) });
   } else if (o.is === "side") {

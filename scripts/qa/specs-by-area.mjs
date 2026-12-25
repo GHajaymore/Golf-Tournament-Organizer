@@ -97,8 +97,14 @@ export const AREAS = {
       "e2e/a-disqualified-qualifier-and-the-draw.spec.ts",
       // 20 Dec 2026: the knockout's day arrives, and a medal card is corrected on it: the pairings on both screens.
       "e2e/the-knockout-draw-stays.spec.ts",
+      // 23 Dec 2026: a draw owed a check after a correction met a busy tournament: the line and Check the draw, for staff alone.
+      "e2e/a-draw-owed-a-check.spec.ts",
       // 20 Dec 2026: how many go through is changed once the draw is out: the answer on three screens, and the refusal.
       "e2e/who-goes-through-on-a-published-draw.spec.ts",
+      // 22 Dec 2026 (G4): a cut made again after the field was divided: the close refused, Divide again, the close taken.
+      "e2e/a-cut-made-again-holds-the-draw.spec.ts",
+      // 24 Dec 2026: the only player of a flight is recorded as its winner without a match, and that is taken back.
+      "e2e/flight-of-one.spec.ts",
       "e2e/organizer-knockout-flights.spec.ts",
       "e2e/organizer-knockout-report.spec.ts",
       "e2e/knockout-flights-adjust.spec.ts",
@@ -109,7 +115,8 @@ export const AREAS = {
       "e2e/the-draw-prints.spec.ts",
     ],
     scenarios: ["e"],
-    dateSensitive: false,
+    // organizer-knockout-report.spec.ts reads the club's clock beside a report (24 Dec 2026).
+    dateSensitive: true,
     actions: [],
   },
   "print-kit": {
@@ -301,6 +308,8 @@ export const AREAS = {
       // B113: a round nobody has played is asked before it closes, and a match round counts matches.
       "e2e/closing-a-round-nobody-has-played.spec.ts",
       "e2e/closing-team-cup-and-tap-rounds.spec.ts",
+      // 18 Dec: a league held on a match-play round by one match still out, closed from the event home at 320 and 393 px.
+      "e2e/closing-a-match-round-with-one-out.spec.ts",
       // B106: the dashboard card's Close Round n follows its room to Score entry.
       "e2e/closing-from-the-status-card.spec.ts",
       // B186: the dashboard's knockout line (a reported result) follows its room to Score entry.
@@ -460,6 +469,11 @@ export const FULL_ONLY = [
   "e2e/a-round-with-no-course.spec.ts",
   "e2e/course-lookup-on-event.spec.ts",
   "e2e/course-lookup-refusals.spec.ts",
+  // P-COPY-CARD hard cases: a card corrected with "Keep those results", then Copy last event: the copy is drawn on the corrected card;
+  // and the course then removed: the copy has no course, and its Event details asks for one.
+  "e2e/a-copied-event-plays-todays-card.spec.ts",
+  // D22-TAKE-AS-CHECKED hard case: Check source, the card saved in a second tab, then Take the directory's card: refused, the other tab's card kept.
+  "e2e/taking-the-directory-card-changes-only-the-card-judged.spec.ts",
   // RD-06 (14 Dec): the create in the new look: four answered lines with their sources, one Change, one button, the plan limit said first.
   "e2e/create-an-event-in-the-new-look.spec.ts",
   // Rulings 6, 13 and 14 (14 Dec): a club at one tournament at a time makes a knockout and is refused a second medal, a knockout with no bracket is refused at Publish, and a season on its When line.
@@ -471,6 +485,12 @@ export const FULL_ONLY = [
   "e2e/event-setup-calm.spec.ts",
   // A press lands on the event its screen shows, or on none (two tabs, an event deleted elsewhere); the event's days are kept as picked and its round moves with them.
   "e2e/right-event-right-dates.spec.ts",
+  // D19-UNTOUCHED-BOX hard cases (22 Dec 2026, to the Golf Product Lead's ruling): a box nobody typed in never puts an old figure over another tab's, a figure typed over one nobody saw is refused once, a lost answer resent is Saved (prizes, a member's index, the event's course and days, entry terms).
+  "e2e/a-box-nobody-typed-in-sends-nothing.spec.ts",
+  // #1895 hard cases (23 Dec 2026): a decision stored and its answer lost, the first choice put back, is the organizer's own change, not another screen's (Event setup's format, Players & scoring's tee policy).
+  "e2e/a-lost-save-put-back-is-the-organizers-own.spec.ts",
+  // D19-UNTOUCHED-BOX, the second read (23 Dec 2026): after a look-again refusal the box nobody typed in shows the club's figure and only the typed part travels (Money's expense, the tees, the course card); a split chip's press is sent; a rename sends no par, an edit no round, description or category nobody touched.
+  "e2e/an-untouched-box-takes-the-clubs-figure-after-a-refusal.spec.ts",
   // W4: a player in two live events taps an alert about the one that is not open: that one opens, or they are told they are not in it; holes not yet sent stay.
   "e2e/alert-opens-its-event.spec.ts",
   // A set-up press that fails (no signal, the answer lost, signed out, the event deleted) says so beside it and keeps what was typed; Create twice makes one event.
@@ -552,8 +572,12 @@ export const FULL_ONLY = [
   "e2e/members-still-score-from-the-qr.spec.ts",
   // A player's /me/money shows a decided Nassau front nine live ("settled so far", one stake) while the back and overall are open (money: shared ground).
   "e2e/me-money-shows-a-settled-nassau-live.spec.ts",
+  // A four-ball medal's pots wait for the secretary to close the round: a player types the last card, corrects it after a lost signal, and the money follows (money: shared ground).
+  "e2e/a-sides-money-waits-for-the-close.spec.ts",
   "e2e/money-nav.spec.ts",
   "e2e/named-side-bet.spec.ts",
+  // D19-UNTOUCHED-BOX piece D (SB-L, SB-F4): a player's start over a game that arrived after her form was drawn says where to change it, as a link; a game she is not shown gives her form nothing.
+  "e2e/a-start-over-a-standing-game-says-where-to-change-it.spec.ts",
   "e2e/net-without-tees-says-so.spec.ts",
   // Lane N PR A with state machine PR 9a: no handicap index in a net round - the launch dialog names the player first (plain event, league).
   "e2e/no-index-warning-in-the-launch-dialog.spec.ts",
@@ -596,6 +620,8 @@ export const FULL_ONLY = [
   // A save whose answer is lost is never called Saved or Not saved: a prize amount, a casual handicap, a knockout result, the Entry terms (QA gate of #1850).
   "e2e/a-lost-answer-is-never-called-saved.spec.ts",
   "e2e/prize-amounts-keep-what-was-typed.spec.ts",
+  // A prize goes to whoever the result says (a Final, a cup session, a flight over two courses), and its line follows its flight.
+  "e2e/prize-lines-by-the-result.spec.ts",
   // 20 Dec: the phone turned while a prize amount is typed: both layouts show what was typed, stored or said, and the old amount is never sent.
   "e2e/a-prize-amount-typed-as-the-phone-is-turned.spec.ts",
   "e2e/prizes.spec.ts",
@@ -627,11 +653,15 @@ export const FULL_ONLY = [
   "e2e/scoring-by-group-server.spec.ts",
   // The same, PRESSED on two phones (2026-11-05, phase 2): keep, follow, take over, a stale phone refused in words, hand back, the other side confirms, a dispute held off the board.
   "e2e/scoring-by-group-phones.spec.ts",
+  // QA's scoring-group gate, case D (20 Dec 2026): a confirmed match re-scored on a corrected card waits again, and a course left for later gives its strokes.
+  "e2e/scoring-group-follow-walks.spec.ts",
   // The committee expert, first test (12 Dec 2026): the desk corrects a hole while a phone is still sending, both orders, on the group scorer's partner card and a player's own card.
   "e2e/expert-committee-first.spec.ts",
   "e2e/seasons.spec.ts",
   "e2e/secretary-back-after-a-week.spec.ts",
   "e2e/secretary-copy-last-event.spec.ts",
+  // A copy asks whether it counts for the club's season (19 Dec 2026), at 320, 393 and 1280 px.
+  "e2e/copy-asks-its-season.spec.ts",
   "e2e/secretary-first-event.spec.ts",
   "e2e/security.spec.ts",
   "e2e/seo.spec.ts",
@@ -644,6 +674,8 @@ export const FULL_ONLY = [
   "e2e/sides-and-splits.spec.ts",
   "e2e/skins-pot.spec.ts",
   "e2e/slow-signal-scoring.spec.ts",
+  // 24 Dec 2026: a score typed as the save before it is answered stays on a match's full card, and is at the club.
+  "e2e/a-typed-figure-stays.spec.ts",
   // 19 Dec 2026: a score or a signature refused while the card is open (finished, approved, withdrawn, deleted, signed out) says why; two phones on one hole are asked.
   "e2e/a-refused-signature-says-why.spec.ts",
   // 6 Dec 2026: staff save a card they read before a phone saved a hole: the phone's hole survives, the same hole on both is chosen, never overwritten.
@@ -659,6 +691,8 @@ export const FULL_ONLY = [
   // G571-4: a hole save replayed after the committee's sign-off is refused; a save lost to no signal does not strand the next tap.
   "e2e/stale-match-save.spec.ts",
   "e2e/a-save-held-on-the-way.spec.ts",
+  // 24 Dec 2026: a result the desk cleared is not put back by a phone still showing it (a hole tapped on and off).
+  "e2e/a-cleared-result-stays-cleared.spec.ts",
   // 19 Dec 2026: a score put back after its save's answer was lost is what the club holds (stroke card, casual round, side's card); a side drawn onto an open screen keeps its scores.
   "e2e/a-score-put-back-is-what-the-club-holds.spec.ts",
   "e2e/a-match-hole-put-back-on-a-phone-is-what-the-club-holds.spec.ts",

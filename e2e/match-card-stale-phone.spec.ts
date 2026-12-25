@@ -185,6 +185,8 @@ test("a phone showing an old card keeps what another phone saved, and is refused
       await expect.poll(async () => (await row())[5], { timeout: 20_000, message: "phone B's hole 6 did not land" }).toBe(4);
       const held = await row();
       expect(held.slice(0, 6), "phone B's second save wrote blanks over phone A's holes").toEqual([3, 5, null, null, 4, 4]);
+      // The pad moves on to hole 7 by itself 160 ms after the Par, and scrolls the strip as it goes: a press in that instant is no click.
+      await expect(b.getByLabel("Strokes on hole 7"), "the pad did not move on by itself").toBeVisible();
       // And its own screen has taken in the card the server returned: hole 1 reads 3.
       await goTo(b, 1);
       await expect(b.getByLabel("Strokes on hole 1"), "phone B's screen never took in phone A's hole 1").toHaveValue("3");
@@ -288,6 +290,8 @@ test.describe("a behind phone", () => {
       });
       await test.step("the row still holds phone A's holes, and phone B's screen and holes say so", async () => {
         expect((await row()).slice(0, 6), "phone B's hole-6 save wrote blanks over phone A's holes 1 and 2").toEqual([3, 5, null, null, 4, 4]);
+        // The pad moves on to hole 7 by itself 160 ms after the Par, and scrolls the strip as it goes: a press in that instant is no click.
+        await expect(b.getByLabel("Strokes on hole 7"), "the pad did not move on by itself").toBeVisible();
         await goTo(b, 1);
         await expect(b.getByLabel("Strokes on hole 1"), "phone B's screen never took in phone A's hole 1").toHaveValue("3");
         for (const hole of [5, 6]) {

@@ -8,7 +8,8 @@ import type { EndCheckView, GroupKeepingView } from "./PlayGroupKeeping";
 import type { KeptMatch, MatchStrokeCard } from "@/lib/services/match-card";
 import type { DrawnSides } from "@/lib/domain/match-card-base";
 import type { KeptHole } from "@/lib/domain/phone-card";
-import type { KeptReader, MatchesOnThePage } from "@/lib/domain/pending-card";
+import type { MatchesOnThePage } from "@/lib/domain/kept-copies";
+import type { KeptReader } from "@/lib/domain/pending-card";
 
 /** A match as its holder keeps it — built by `matchCardFor`, one type for both pages. */
 type PlayMatch = KeptMatch;

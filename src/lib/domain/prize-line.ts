@@ -1,3 +1,4 @@
+import { flightInWords, flightInWordsFirst } from "./flight-of-one";
 import { placesByValue } from "./flight-places";
 
 /**
@@ -27,6 +28,15 @@ export interface PrizeRound {
   label: string;
   players: PrizePerson[];
   byScore: PrizeScoreOrders;
+  waits?: PrizeWaits;
+}
+
+/** Why a list gives nobody a place although play is over, in words, or null (`PrizeField.waits`). */
+export interface PrizeWaits {
+  /** The finishing order: the course has no stroke index on its card. */
+  nobody: string | null;
+  /** The order by net, for a prize named for the best net: the same card, whatever the round is ranked on. */
+  net: string | null;
 }
 
 export interface PrizeOrders {
@@ -34,6 +44,7 @@ export interface PrizeOrders {
   flights: ReadonlyArray<{ label: string; players: PrizePerson[] }>;
   byScore?: PrizeScoreOrders;
   rounds?: readonly PrizeRound[];
+  waits?: PrizeWaits;
 }
 
 export interface PrizeLine {
@@ -101,6 +112,30 @@ export function prizeLineOf(category: string, flights: readonly string[], rounds
   };
 }
 
+/** The words that say 1st, and the words that may stand beside them and still say nothing else. */
+const SAYS_FIRST = new Set(["winner", "winners", "1st", "first", "champion", "champions"]);
+const SAYS_NO_MORE = new Set(["overall", "place", "prize", "the", "of", "for", "in", "tournament", "event", "flight", "club"]);
+
+/**
+ * The prize for 1ST PLACE itself (Golf, 24 Dec 2026): the tournament's ("Winner", `flight` null) or one flight's ("Flight B — Winner").
+ * Null for every other line. The flight's own name comes out first, because it may be one of the words ("First flight", "Championship").
+ *
+ * A WORD THAT IS NOT ON THE LIST MEANS "LEAVE IT". The one caller takes the prize from whoever holds it, and a club writes what it likes:
+ * "Ladies winner", "Nearest the line winner", the winner of a flight that has gone. A list of the words that say something else is
+ * never finished, and each one missing takes a prize from its winner. One left too long is seen on Prizes, and a person puts it right.
+ * So "Cup winner" is left, and so is a line that says flight without naming one of ours ("Flight winners"): it does not say whose.
+ * "Champion of champions" reads as 1st, because every word of it is on the list: accepted (Golf, 24 Dec 2026).
+ */
+export function firstPlaceLineOf(category: string, flights: readonly string[]): { flight: string | null } | null {
+  const { flight } = prizeLineOf(category, flights, []);
+  const at = flight === null ? -1 : flightNamedAt(category, flight);
+  const words = flight === null ? category : `${category.slice(0, at)} ${category.slice(at + flight.trim().length)}`;
+  const each: string[] = words.toLowerCase().replace(/['’]/g, "").match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+  if (flight === null && each.includes("flight")) return null;
+  const saysNothingElse = each.every((w) => SAYS_FIRST.has(w) || SAYS_NO_MORE.has(w));
+  return saysNothingElse && each.some((w) => SAYS_FIRST.has(w)) ? { flight } : null;
+}
+
 /** These players first, then everybody else with no place, so the list never loses a name. */
 function thenTheRest(first: readonly PrizePerson[], everybody: readonly PrizePerson[]): PrizePerson[] {
   const listed = new Set(first.map((p) => p.id));
@@ -114,13 +149,26 @@ function amongTheFlight(order: readonly PrizePerson[], inFlight: ReadonlySet<str
   return own.map((p, i) => ({ ...p, place: places[i] }));
 }
 
-/** The winner list for one prize: in the order its own name asks for, the whole field in it. */
-export function prizeOrder(category: string, orders: PrizeOrders): PrizePerson[] {
+/** What a prize's name asks for, among the event's own lists: its flight, its round, and the round's or the event's order on its score. */
+function listsFor(category: string, orders: PrizeOrders) {
   const line = prizeLineOf(category, orders.flights.map((f) => f.label), (orders.rounds ?? []).map((r) => r.label));
   const round = orders.rounds?.find((r) => r.label === line.round);
   const flight = orders.flights.find((f) => f.label === line.flight);
   const scores = round ? round.byScore : orders.byScore;
-  const onScore = line.basis ? (scores?.[line.basis] ?? null) : null;
+  return { line, round, flight, onScore: line.basis ? (scores?.[line.basis] ?? null) : null };
+}
+
+/** Why the list this prize opens on gives nobody a place, or null. A list by gross never waits: a gross total needs no stroke index. */
+export function prizeWaitsWords(category: string, orders: PrizeOrders): string | null {
+  const { line, round, onScore } = listsFor(category, orders);
+  const waits = round ? round.waits : orders.waits;
+  if (!onScore) return waits?.nobody ?? null;
+  return line.basis === "net" ? (waits?.net ?? null) : null;
+}
+
+/** The winner list for one prize: in the order its own name asks for, the whole field in it. */
+export function prizeOrder(category: string, orders: PrizeOrders): PrizePerson[] {
+  const { round, flight, onScore } = listsFor(category, orders);
   const ofField = onScore ?? round?.players ?? null;
   if (!flight) return !ofField ? orders.players : round ? thenTheRest(ofField, orders.players) : ofField;
   const ids = new Set(flight.players.map((p) => p.id));
@@ -177,6 +225,45 @@ export function prizeLinesRecorded({ lines, awarded, left }: PrizeLinesMoved): s
   const moved = lines.length === 0 ? "" : `, with ${PRIZE_LINES(lines.length)} reworded`;
   const won = awarded.length === 0 ? "" : `, and ${PRIZE_LINES(awarded.length)} already won left as typed`;
   return moved + won + (left.length === 0 ? "" : `, and ${PRIZE_LINES(left.length)} not won left as typed`);
+}
+
+/** The record's line of a prize taken off the list, by the committee or with its flight. */
+export const prizeRemovedWords = (category: string, amount: number): string => `Removed ${category}${amount > 0 ? ` — ${amount}` : ""}`;
+
+/**
+ * THE PRIZE LINES OF A FLIGHT THAT HAS GONE (Golf, 24 Dec 2026): `gone` were taken off with it, `given` have a winner already and stay,
+ * `ownFlights` stay because the tournament has a flight of its own by that name, and `left` are in the club's own words.
+ */
+export interface PrizeLinesOfAFlightGone {
+  flight: string;
+  gone: readonly string[];
+  given: readonly string[];
+  ownFlights: readonly string[];
+  left: readonly string[];
+}
+
+/** Said after the press that left the flight out, or "" where no prize line named it. */
+export function prizeLinesGoneSaid({ flight, gone, given, ownFlights, left }: PrizeLinesOfAFlightGone): string {
+  const went =
+    gone.length === 0
+      ? ""
+      : gone.length === 1
+        ? `${flightInWordsFirst(flight)} has gone, and its prize with it: “${gone[0]}”.`
+        : `${flightInWordsFirst(flight)} has gone, and its ${PRIZE_LINES(gone.length)} with it. Recent changes lists them.`;
+  const won =
+    given.length === 0
+      ? ""
+      : given.length === 1
+        ? `The prize “${given[0]}” already has a winner, so it stays on Prizes.`
+        : `${PRIZE_LINES(given.length)} of ${flightInWords(flight)} already have a winner, so they stay on Prizes.`;
+  const itsOwn = `the tournament has its own ${flight.trim()}`;
+  const shared =
+    ownFlights.length === 0
+      ? ""
+      : ownFlights.length === 1
+        ? `The prize “${ownFlights[0]}” stays: ${itsOwn}. Check it on Prizes.`
+        : `${PRIZE_LINES(ownFlights.length)} named for ${flightInWords(flight)} stay: ${itsOwn}. Check them on Prizes.`;
+  return [went, won, shared, prizeLinesSaid({ lines: [], awarded: [], left })].filter(Boolean).join(" ");
 }
 
 /** A prize line that took its flight's new name, and whether somebody has already won it. */

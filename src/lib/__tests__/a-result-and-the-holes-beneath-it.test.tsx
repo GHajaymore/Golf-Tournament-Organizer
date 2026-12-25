@@ -46,7 +46,7 @@ const onThePhone = async (held: MatchHeld, answer = true) => {
     <MatchKeeper sides={{ ids: ["", ""], names: ["", ""] }} drawnAgain={false} kept={null}
       match={{ ...pair, holes: held.holes, writeNo: atTheClub.writeNo(), ...(held.resultOnly ? { resultOnly: NO_NINES } : {}) }} holes={SIX} pars={new Array<number>(SIX).fill(4)} stageId="s1"
       saveHoles={(_id, card, read, _seen, _madeIn, order) => post(() => atTheClub.takesHoles(card, read, order), (error) => ({ ok: false, error }))}
-      saveResult={(_id, winner, margin, _nines, startedFrom, _seen, _madeIn, _concession, _unpressed, order) => post(() => atTheClub.takesResult(column(winner, margin), startedFrom, order), (error) => ({ ok: false, error }))}
+      saveResult={(_id, winner, margin, _nines, startedFrom, _seen, _madeIn, _concession, unpressed, order) => post(() => atTheClub.takesResult(column(winner, margin), startedFrom, order, unpressed), (error) => ({ ok: false, error }))}
     />,
   );
   await wait(10);

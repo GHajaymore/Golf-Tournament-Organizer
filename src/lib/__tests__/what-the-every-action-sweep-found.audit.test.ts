@@ -174,28 +174,28 @@ describe("recording who won a tie", () => {
 
   it("refuses a player from another club's tournament", async () => {
     await as(home.admin, home.event);
-    const result = await setBracketWinner(key, away.players[0], inTie);
+    const result = await setBracketWinner(key, away.players[0], inTie, "");
     expect(result).toEqual({ ok: false, error: "The winner of a tie is one of the two players in it." });
     expect(await rows()).toBe(0);
   });
 
   it("refuses a player of this tournament who is not in that tie", async () => {
     await as(home.admin, home.event);
-    expect((await setBracketWinner(key, notInTie, inTie)).ok).toBe(false);
+    expect((await setBracketWinner(key, notInTie, inTie, "")).ok).toBe(false);
     expect(await rows()).toBe(0);
   });
 
   it("refuses a tie the draw does not have", async () => {
     await as(home.admin, home.event);
-    expect(await setBracketWinner("w-9-9", inTie[0], inTie)).toEqual({ ok: false, error: "That tie isn't in the draw." });
+    expect(await setBracketWinner("w-9-9", inTie[0], inTie, "")).toEqual({ ok: false, error: "That tie isn't in the draw." });
     expect(await rows()).toBe(0);
   });
 
   it("CONTROL: records one of the two players in the tie, and takes it back on a second press", async () => {
     await as(home.admin, home.event);
-    expect(await setBracketWinner(key, inTie[0], inTie)).toEqual({ ok: true });
+    expect(await setBracketWinner(key, inTie[0], inTie, "")).toEqual({ ok: true });
     expect((await prisma.bracketWinner.findFirst({ where: { eventId: home.event, key } }))?.winnerId).toBe(inTie[0]);
-    expect(await setBracketWinner(key, inTie[0], inTie)).toEqual({ ok: true });
+    expect(await setBracketWinner(key, inTie[0], inTie, inTie[0])).toEqual({ ok: true });
     expect(await rows()).toBe(0);
   });
 });

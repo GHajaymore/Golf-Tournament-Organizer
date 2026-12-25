@@ -1178,6 +1178,13 @@ model Event {
   customPars        String  @default("")
   customYards       String  @default("")
   customStrokeIndex String  @default("")
+  /**
+   * THE CLUB COURSE THIS TOURNAMENT'S OWN CARD WAS KEPT FROM (P-COPY-CARD, 22 Dec 2026). Written when "Keep those results as
+   * they were" cuts the link to a corrected course, and when a completed or archived tournament keeps its card (`keepItsCard`). A plain
+   * id, not a relation, so it outlives the course. "" for a card typed for the tournament. Read by a copy (`copiedCourse`,
+   * `domain/copied-course.ts`): the copy follows that course as the club has it today, or has no course when it is gone.
+   */
+  fromCourseId      String  @default("")
   regDeadline       String
   /// The first day entries are taken (yyyy-mm-dd), or "" for "as soon as self
   /// sign-up is on". Read by `registrationStatus` alongside `regDeadline`.
@@ -2141,6 +2148,13 @@ model Stage {
    * a club has not closed anything.
    */
   closedAt            DateTime?
+
+  /**
+   * A score in this round changed after it was closed, and the knockout draw it feeds has not answered for it yet
+   * (23 Dec 2026). Set by `drawAgainIfClosed` as it asks; taken off by `keepPublishedDraw` as it answers, so it is
+   * left only where the tournament was busy. A nullable column, never copied to another tournament.
+   */
+  drawOwedAt          DateTime?
 
   // Field cut entering this round (Round Robin stages after the first): only
   // the top cutCount / cutPercent players from the previous round's standings

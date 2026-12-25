@@ -21,8 +21,9 @@
  */
 import { screenName } from "../nav";
 import { newRoomName } from "../room-names";
-import { lastToComeIn } from "./closing-words";
+import { heldRoundWords, lastToComeIn } from "./closing-words";
 import { CORRECT_STROKES, GIVE_STROKES, NEEDS_STROKES_ANCHOR } from "./committee-figure";
+import { COPY_WORDS } from "./copied-course";
 import { GUEST_WORDS } from "./guest-entry";
 import { LAUNCH_WORDS, publishTimesAct } from "./launch-words";
 import { setRoundDayAction } from "./set-day-words";
@@ -40,6 +41,7 @@ export const ACT_WORDS = {
   confirmWinner: "Confirm the winner again",
   reopen: "Reopen results",
   closeRound: (label: string) => `Close ${label}`,
+  openRoundScores: (label: string) => `Open ${label} scores`,
   /** Entries open, with a closing day still ahead: nothing is owed, and the one thing to look at is who has entered. */
   seeEntries: "See entries",
 } as const;
@@ -193,6 +195,8 @@ export interface NextJob {
   roundId: string | null;
   /** An interrupt (an approval, strokes, a dispute, the guests' morning, a lineup) names its own stop out of order. */
   interrupt: boolean;
+  /** The league is held on this round, so the next week's owed day or draw is not the status card's press (`pressOf`): one round, one press. */
+  holdsTheNext?: true;
   /** Index into `stops` of the job's stop, which IS the Now; -1 only when there is none (phase "complete"). */
   stop: number;
 }
@@ -216,6 +220,8 @@ export interface EventNext {
   launchOffered: boolean;
   /** Where the machine sends a person whose publishing it refuses (a round's own tees, say), whichever job is the Now; null when nothing is refused. */
   launchWayOut: WayOut | null;
+  /** The round the league is held on, by a match still out or by the next round's own day, and the one sentence that says so: Score entry draws it over the close. Null when none is. */
+  held: { roundId: string; text: string } | null;
 }
 
 /* ------------------------------------------------------------------ facts */
@@ -244,6 +250,16 @@ export interface EventNextFacts extends Omit<TournamentJobFacts, "status"> {
   lineup?: { roundId: string; round: string } | null;
   /** A prize or contest whose winner a ruling took back, and nobody has answered since (`winnerToConfirmAgain`, G3). */
   winnerAgain?: { what: string; count: number; stageId: string } | null;
+  /**
+   * P-COPY-CARD: the course it was last played at, no longer in the club's courses, while it has no course and no card (`courseGoneFrom`).
+   * The Event details stop asks for it by name, and the one job names choosing it: one answer on every screen.
+   */
+  courseGone?: string | null;
+  /**
+   * A LEAGUE OF ROUND ROBINS: the round it is on (the board's, `currentRoundIndex`: never worked out a second time here), and
+   * every round robin with matches drawn, in play order, with how many are over. Null where the board is on another round.
+   */
+  league?: { on: string; rounds: { id: string; matches: number; over: number }[] } | null;
   /** #1401's "results are ready to share" line, inside its window, as the complete phase's quiet job. */
   share?: { text: string; href: string } | null;
 }
@@ -293,6 +309,35 @@ export function eventNext(input: EventNextInput): EventNext | null {
   };
   const roundIndex = (id: string | null | undefined) => (id ? st.rounds.findIndex((r) => r.id === id) : -1);
   const first = st.rounds[0] ?? null;
+  /** The league's drawn round of this id, and the one the league is on; null where there is none, or the committee has closed it. */
+  const weeks = finished ? [] : (facts.league?.rounds ?? []);
+  const weekOf = (id: string | null | undefined) => weeks.find((w) => w.id === id) ?? null;
+  const openRound = (id: string | null | undefined) => st.rounds.find((r) => r.id === id && r.state !== "closed") ?? null;
+  const leagueOn = weekOf(facts.league?.on) ? openRound(facts.league?.on) : null;
+  const held = heldRound();
+
+  /**
+   * The league is held on this round: by a match still out, or, with every match over, by the next round's own day. Said only
+   * where a later round is drawn to wait, and a match of this one is over.
+   */
+  function heldRound(): EventNext["held"] {
+    const on = weekOf(leagueOn?.id);
+    if (!leagueOn || !on || on.over === 0) return null;
+    const after = weeks.slice(weeks.indexOf(on) + 1).find((w) => openRound(w.id));
+    if (!after) return null;
+    const opens = dayOf(after.id, roundIndex(after.id));
+    if (on.over >= on.matches && !(opens > today)) return null;
+    return {
+      roundId: on.id,
+      text: heldRoundWords({
+        round: leagueOn.label || "A round",
+        finished: on.over,
+        total: on.matches,
+        next: openRound(after.id)?.label || "The next round",
+        nextDay: opens > today ? day(opens) : "",
+      }),
+    };
+  }
 
   /* ---------------------------------------------------------- set-up stops */
   const stepOf = (key: StopKey) => st.setup.steps.find((s) => s.key === STEP_OF[key]);
@@ -366,6 +411,11 @@ export function eventNext(input: EventNextInput): EventNext | null {
     if (key === "details" && settingUp && facts.teesChosen === false) {
       done = false;
       reason = "The tees are not chosen yet.";
+    }
+    // Asked before the tees: there are none to choose until there is a course.
+    if (key === "details" && settingUp && facts.courseGone != null) {
+      done = false;
+      reason = COPY_WORDS.lastPlayedAt(facts.courseGone);
     }
     if (key === "prizes" && facts.finish.offered) done = true;
     if (done) return { ...base, state: "done", reason: warns && settingUp ? missing : "", required: !optionalByFamily };
@@ -530,8 +580,14 @@ export function eventNext(input: EventNextInput): EventNext | null {
     let at = stops.findIndex((s) => s.required && (s.state === "todo" || s.state === "now"));
     // A round part played, or with no day, waits behind the one being played today. A round to CLOSE does not: it goes first.
     const found = at >= 0 && stops[at].group === "play" ? st.rounds.find((r) => r.id === stops[at].roundId) : null;
-    if (found && (found.today === "part-played" || found.today === "upcoming")) {
-      const playing = st.rounds.find((r) => r.today === "live");
+    const behind = weekOf(found?.id);
+    if (found && behind && leagueOn && leagueOn.id !== found.id) {
+      // THE LEAGUE HAS MOVED ON, and this names the round the board, the table and Score entry are on (the ruling of 18 Dec 2026):
+      // a match left behind is still open and counts in its own round.
+      at = idx(`round-${leagueOn.id}`);
+    } else if (found && (found.today === "part-played" || found.today === "upcoming")) {
+      // Never to a later round of the same league: two who play their match early move nobody.
+      const playing = st.rounds.find((r) => r.today === "live" && !(behind && weekOf(r.id)));
       if (playing) at = idx(`round-${playing.id}`);
     }
     const s = at >= 0 ? stops[at] : null;
@@ -544,7 +600,10 @@ export function eventNext(input: EventNextInput): EventNext | null {
   if (job && !job.interrupt && !settingUp && !over && job.stop >= 0 && stops[job.stop].group === "play" && !["schedule", "draw", "tee-sheet"].includes(job.key)) {
     const target = st.rounds.find((r) => r.state !== "closed" && r.state !== "under-way" && r.needs.some((n) => n.key === "date"));
     const need = target?.needs.find((n) => n.key === "date");
-    if (target && need && (job.quiet || job.roundId === target.id)) {
+    // Nor of a league's round under way: its next round is drawn and waits its turn, and every screen names the one being played.
+    const waitsItsTurn = leagueOn?.state === "under-way" && job.roundId === leagueOn.id && !!weekOf(target?.id);
+    if (need && waitsItsTurn && job.quiet) job = { ...job, holdsTheNext: true };
+    else if (target && need && !waitsItsTurn && (job.quiet || job.roundId === target.id)) {
       const label = target.label || "A round";
       job = { ...base, key: "schedule", text: needSentence(label, need), action: setRoundDayAction(label), door: go(roundHref(target.id)), roundId: target.id, stop: idx(`round-${target.id}`) };
     }
@@ -577,6 +636,7 @@ export function eventNext(input: EventNextInput): EventNext | null {
         ? { ...base, key: "waiting", text: entriesClosesWords ? `Waits for entries to close ${entriesClosesWords}` : "Waits for entries to close", action: null, door: none, quiet: true, stop }
         : { ...base, key: "draw", text: s.reason || "Make the draw and save the tee times", action: "Make the draw", door: go(s.href), stop };
     }
+    if (s.key === "setup-details" && settingUp && facts.courseGone != null) return { ...base, key: "setup", text: s.reason, action: COPY_WORDS.chooseCourse, door: go(s.href), stop };
     if (s.group === "setup") return { ...base, key: "setup", text: s.reason, action: `Open ${s.label}`, door: go(s.href), stop };
 
     if (s.group === "play") return playJob(s, stop);
@@ -608,6 +668,14 @@ export function eventNext(input: EventNextInput): EventNext | null {
     if (next && (next.kind === "draw" || next.kind === "schedule") && (next.roundId === s.roundId || !next.roundId)) {
       return { ...base, key: next.kind, text: next.kind === "draw" ? "The next round is not drawn yet" : "The next week has no day or deadline yet", action: next.label, door: go(next.href), roundId: next.roundId, stop };
     }
+    /** The sentence that holds the league on this round, or "". */
+    const heldHere = r && held?.roundId === r.id && !suspended ? held.text : "";
+    const week = weekOf(r?.id);
+    const allOver = !!week && week.over >= week.matches;
+    // Every match is over and the next round has a day of its own still to come: the one thing left here is to close it.
+    if (r && heldHere && allOver) {
+      return { ...base, key: "close", text: heldHere, action: ACT_WORDS.closeRound(label), door: go(roundHref(r.id)), roundId: s.roundId, holdsTheNext: true, stop };
+    }
     const sheet = facts.nextSheet;
     // A round that owes its own date (an event of two rounds or more) is asked for the day first (2b): the event's day is only lent to it.
     const dateOwed = !!r && r.needs.some((n) => n.key === "date");
@@ -624,12 +692,18 @@ export function eventNext(input: EventNextInput): EventNext | null {
     if (sheetFirst) {
       return { ...base, key: "tee-sheet", text: `${sheet!.round} tee sheet for ${day(sheet!.day)} is not published`, action: publishTimesAct(sheet!.round), door: go("/foursomes"), roundId: s.roundId, stop };
     }
+    // Over the overdue round's own close too: one match out on a night gone by is still a match to finish or award.
+    if (r && heldHere && !allOver && (r.today === "part-played" || r.today === "live" || r.today === "to-close")) {
+      // One match out may hold an undated league for weeks: say what opens the next round, with the way to both answers.
+      return { ...base, key: "cards", text: heldHere, action: ACT_WORDS.openRoundScores(label), door: go(`/entry?round=${r.id}`), roundId: s.roundId, holdsTheNext: true, stop };
+    }
     const b = facts.board;
     const here = !b || !s.roundId || !b.roundId || b.roundId === s.roundId;
     if (r?.today === "to-close") {
       // Its day has gone by with scores in: the one job is to close it, with how many cards are in where the board is that round's.
       const unit = b && here && !b.closed && b.total > 0 && (b.unit === "cards" || b.unit === "sides") ? b.unit : null;
-      const text = !unit || !b ? `${label} is not closed yet` : b.certified >= b.total ? `${label} · all ${b.total} ${unit} in` : `${label} · ${b.certified} of ${b.total} ${unit} in`;
+      // A league's round with every match over says so (#1837 with #1832): "not closed yet" alone reads as if a match were still out.
+      const text = allOver ? `${label} · every match is finished` : !unit || !b ? `${label} is not closed yet` : b.certified >= b.total ? `${label} · all ${b.total} ${unit} in` : `${label} · ${b.certified} of ${b.total} ${unit} in`;
       return { ...base, key: "close", text, action: ACT_WORDS.closeRound(label), door: go(roundHref(r.id)), roundId: s.roundId, stop };
     }
     if (r?.today === "part-played") {
@@ -710,6 +784,7 @@ export function eventNext(input: EventNextInput): EventNext | null {
     launchOffered: next?.kind === "launch",
     launchWayOut: next?.kind === "launch" && !next.enabled ? (next.wayOut ?? null) : null,
     playStopOffered: phase === "live" || (suspended && st.step === "live"),
+    held,
   };
 }
 

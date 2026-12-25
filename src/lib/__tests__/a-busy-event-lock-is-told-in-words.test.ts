@@ -55,6 +55,10 @@ describe("a busy Event lock", () => {
     expect(redrawBusy({ code: "P2010", meta: { code: "55P03" } })).toBe(true);
     expect(redrawBusy({ message: "deadlock detected" })).toBe(true);
     expect(redrawBusy({ code: "P2028" })).toBe(true);
+    // The database ended the statement for taking too long: told by its code, or only in words.
+    expect(redrawBusy({ code: "P2010", meta: { code: "57014" } })).toBe(true);
+    expect(redrawBusy({ message: "canceling statement due to statement timeout" })).toBe(true);
+    expect(redrawBusy({ message: "row 157014 was not found" }), "a figure that only holds those digits").toBe(false);
     expect(redrawBusy({ code: "P2002" })).toBe(false);
   });
 
@@ -77,6 +81,9 @@ describe("a busy Event lock", () => {
       lockFails = { code: "P2010", meta: { code: "55P03" } };
       await setEventCourses([]);
       expect(log).not.toHaveBeenCalled();
+      lockFails = { code: "P2010", meta: { code: "57014" } };
+      expect(await setEventCourses([]), "a statement the database ended is told and logged the same").toEqual({ ok: false, error: REDRAW_BUSY_REFUSAL });
+      expect(String(log.mock.calls[0]?.[0])).toMatch(/57014/);
     } finally {
       log.mockRestore();
     }

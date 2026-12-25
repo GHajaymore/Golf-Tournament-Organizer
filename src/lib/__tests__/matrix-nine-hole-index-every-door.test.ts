@@ -209,11 +209,12 @@ describe("the club's member file is imported again", () => {
     expect(eighteenHoleFigure(member() as never)).toBe(14.2);
   });
 
-  it("two lines for one person: the second is compared with the first, not with what was there before", async () => {
+  it("two lines for one person that do not agree: neither is taken, and the nine-hole index stands as it was", async () => {
     golfer("9", false);
-    await roster.importCsvMembers("Name,Email,Handicap\nZz Pat,pat@example.invalid,14.2\nZz Pat,pat@example.invalid,6.8\n");
-    // 6.8 replaced 14.2, so it is a new figure and an 18-hole one.
-    expect(eighteenHoleFigure(member() as never)).toBe(6.8);
+    const r = await roster.importCsvMembers("Name,Email,Handicap\nZz Pat,pat@example.invalid,14.2\nZz Pat,pat@example.invalid,6.8\n");
+    // The last line used to win, as an 18-hole 6.8. Nothing says which line is right (Golf, 24 Dec 2026, 4a 5).
+    expect(r.leftOut).toEqual([{ name: "Zz Pat", lines: 2 }]);
+    expect(eighteenHoleFigure(member() as never)).toBe(13.6);
   });
 
   it("counts the nine-hole indexes it replaced only because the file did not say, and no others", async () => {

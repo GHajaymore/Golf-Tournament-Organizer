@@ -21,7 +21,7 @@ import {
 } from "@/app/actions/tournament";
 import { SaveState, useSaveStatus } from "./SaveState";
 import { PRIZE_STRUCTURES } from "@/lib/domain/prize-structures";
-import { prizeOrder, type PrizeRound } from "@/lib/domain/prize-line";
+import { prizeOrder, prizeWaitsWords, type PrizeRound, type PrizeWaits } from "@/lib/domain/prize-line";
 import { awardOrder, pickerFor, TIED_PLACE_NOTE, ONE_PRIZE_LABEL, ONE_PRIZE_HELP, COUNTS_LABEL } from "@/lib/domain/one-prize";
 import { disqualifiedWinnerWords, scoresDecideThePrize } from "@/lib/domain/confirm-again";
 import { bringIntoView } from "@/lib/bring-into-view";
@@ -31,6 +31,7 @@ import { usePrizeMoney } from "./usePrizeMoney";
 import { ConfirmButton } from "./ConfirmButton";
 import Link from "@/components/RoomLink";
 import { Icon } from "./Icon";
+import { SeenLine } from "./SeenLine";
 import { leaveOnEnter } from "@/lib/leave-on-enter";
 import { useCaughtUp } from "./useAction";
 import type { PrizeTableHalf } from "@/lib/domain/money-parts";
@@ -70,6 +71,7 @@ export function PrizesClient({
   disqualified = [],
   byScore,
   rounds = [],
+  waits,
   onePrizePerPlayer = false,
   locked = false,
   awardRefusal = null,
@@ -126,6 +128,8 @@ export function PrizesClient({
   };
   /** Each round's own result, for a prize named for a round ("Round 1 — Best gross"). Empty for an event of one round. */
   rounds?: readonly PrizeRound[];
+  /** Why nobody has a place although play is over (`PrizeField.waits`): said under the picker, which stays open for a winner worked out by hand. */
+  waits?: PrizeWaits;
 }) {
   const offerHere = part !== "settle";
   const settleHere = part !== "offer";
@@ -157,7 +161,8 @@ export function PrizesClient({
   const pending = queue.pending;
   const startTransition = queue.run;
   // Each amount box shows what is stored, or its line says it is not saved (WA-4; 19 Dec 2026): one rule, for every line and both layouts.
-  const amounts = useTypedBoxes(new Map(stored.map((p) => [p.id, p.amount] as const)), { read: readAmount, write: amountText, queue });
+  // A box nobody typed in sends nothing, and an amount typed over one another screen changed is refused in words (D19-UNTOUCHED-BOX).
+  const amounts = useTypedBoxes(new Map(stored.map((p) => [p.id, p.amount] as const)), { read: readAmount, write: amountText, queue, say: money });
   const caughtUp = useCaughtUp();
   /** What asks the money lock: busy, or the table is shut. The winner picker asks only `pending`. */
   const offerBusy = pending || locked; // BUTTONS only; a typed-in box asks `locked` alone
@@ -234,6 +239,7 @@ export function PrizesClient({
         type="number"
         min={0}
         ref={amounts.box(p.id)}
+        onInput={amounts.typing(p.id)}
         defaultValue={amountText(p.amount)}
         disabled={locked}
         aria-label={`Amount for ${p.category}`}
@@ -252,13 +258,14 @@ export function PrizesClient({
             return;
           }
           setAmountRefused(null);
-          if (amounts.leave(p.id, typed, () => updatePrize(p.id, { amount: typed }))) press();
+          if (amounts.leave(p.id, typed, (saw) => updatePrize(p.id, { amount: typed, saw: saw((amount) => ({ amount })) }))) press();
         }}
       />
     );
     const notSaved = amounts.notSaved(p.id);
     const amountSaid = (
       <>
+        <SeenLine words={amounts.said(p.id)} />
         {notSaved && (
           <p className="form-error" role="alert" style={{ margin: 0, flexBasis: "100%" }} ref={bringIntoView}>
             <Icon name="warning-circle" /> {notSaved}
@@ -277,6 +284,8 @@ export function PrizesClient({
       </span>
     ) : null;
     const ruledOut = scoresDecideThePrize(p.category) ? [] : disqualified;
+    // Said once the picker is open: until then `awardRefusal` says what it waits for.
+    const nobodyPlaced = awardRefusal || p.winnerId ? null : prizeWaitsWords(p.category, { players, flights, byScore, rounds, waits });
     const winnerPick = !settleHere ? null : (
       <>
       <select
@@ -338,6 +347,11 @@ export function PrizesClient({
       {awardRefusal && !p.winnerId && (
         <span className="text-muted" data-award-waits="" style={{ fontSize: 13, flexBasis: "100%", minWidth: 0, overflowWrap: "anywhere" }}>
           {awardRefusal}
+        </span>
+      )}
+      {nobodyPlaced && (
+        <span className="text-muted" data-nobody-placed="" style={{ fontSize: 13, flexBasis: "100%", minWidth: 0, overflowWrap: "anywhere" }}>
+          {nobodyPlaced}
         </span>
       )}
       {p.confirmAgain && !p.winnerId && (

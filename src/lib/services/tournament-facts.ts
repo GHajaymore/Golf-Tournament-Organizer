@@ -27,6 +27,7 @@ import { roundsWithResultsFrom } from "../domain/rounds-with-results";
 import { stepOf, type TournamentStep } from "../domain/tournament-step";
 import {
   drawFacts,
+  matchesNotFinished,
   openCorrectionOf,
   setupFactsOf,
   tournamentStatus,
@@ -50,13 +51,21 @@ import { teesOwedFact, unratedTeesFact, hasTypedCard } from "../domain/launch-ch
 import { acrossRounds } from "../domain/round-change";
 import { needsStrokesFact } from "../domain/committee-figure";
 import { needsStrokesFor, type NeedsStrokesRound } from "./committee-figure";
-import { loadEventState, loadEventStateUncached, settingsOf } from "./tournament";
+import { loadEventState, loadEventStateUncached, notWorkedOutIn, roundsGivingNoStrokes, settingsOf, type EventState } from "./tournament";
+import { ALL_WORKED_OUT, type NetSkinsNotWorkedOut } from "../domain/board-without-an-index";
 import { cupBoard } from "./cup";
 import { clubToday } from "../domain/club-clock";
 import { lastScoredAt } from "./score-day";
 
 /** A pot or a side game with something to play for: a stake, or what is played for instead of one. One switched off keeps its row at 0. */
 export const SOMETHING_TO_PLAY_FOR = { OR: [{ buyInCents: { gt: 0 } }, { stakeNote: { not: "" } }] };
+
+/** Which of these rounds have net skins on them, the club's or a group's, with something to play for and somebody in it. */
+export async function roundsWithNetSkins(db: LockDb, stageIds: string[]): Promise<Set<string>> {
+  if (stageIds.length === 0) return new Set();
+  const pots = await db.skinsPot.findMany({ where: { stageId: { in: stageIds }, net: true, ...SOMETHING_TO_PLAY_FOR, entrants: { some: { confirmed: true } } }, select: { stageId: true } });
+  return new Set(pots.map((p) => p.stageId));
+}
 
 /**
  * ONE TOURNAMENT'S FACTS, READ ONCE A DRAW. The layout's context bar, What's next and the page each ask for them, by
@@ -304,6 +313,11 @@ function byEvent<T extends { eventId: string }>(rows: readonly T[]): Map<string,
   return out;
 }
 
+/** A round's matches and how many are over, each with the hole it started from beside it: the one count, for the facts and for closing a round. */
+function matchCounts(rows: ReadonlyArray<Parameters<typeof matchIsDone>[0] & { startHole: number }>): Pick<RoundFacts, "matches" | "matchesOver"> {
+  return { matches: rows.length, matchesOver: rows.filter((m) => matchIsDone(m, m.startHole)).length };
+}
+
 /** `groupBy(eventId)` counts as a lookup; a tournament with none counts 0. */
 function counts(rows: ReadonlyArray<{ eventId: string; _count: number }>): (id: string) => number {
   const m = new Map(rows.map((r) => [r.eventId, r._count]));
@@ -409,7 +423,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
       db.matchScorecard.findMany({ where: inEvents, select: { eventId: true, matchId: true, slot: true, strokes: true } }),
       db.bracketWinner.groupBy({ by: ["eventId"], where: inEvents, _count: true }),
       // The last time a score went onto a card of each round: whether golf is being played today (`playDayOf`).
-      lastScoredAt(found),
+      lastScoredAt(found, db),
       // The launch gate's card fact, from the same reader the launch action refuses on.
       // Not asked for the step alone (`tournamentStepsFor`): a missing card holds launch, it never moves a step.
       opts.setupChecks
@@ -519,8 +533,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
         drawsPairings: generatesPairings(s.type),
         cutFed: s.cutEnabled,
         cutMadeFrom: cutHasBeenMade(stages, s.id) ? roundOrWeekLabel(stages, cutFeederOf(stages, s.id)?.feeder.id ?? "", leagueOf(event)) : null,
-        matches: own.length,
-        matchesOver: own.filter((m) => matchIsDone(m, m.startHole)).length,
+        ...matchCounts(own),
         // The launch dialog's own question: asked only of a round the field turns up for together.
         teeSheetSaved: asksTeeSheet(s) ? !!s.teeSheet.trim() : null,
         teeSheetPublished: s.teeSheetPublished && !!s.teeSheet.trim(),
@@ -588,6 +601,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
         venued: !!event.course.trim() || venuesIn(id) > 0,
         startOn: event.startOn,
         endOn: event.endOn,
+        leagueNassau: event.leaguePoints === "nassau",
         moneyAnswered: isMoneyMode(event.moneyMode.trim()) || isMoneyMode((orgMoney.get(event.organizationId) ?? "").trim()),
         bracketMode: event.bracketMode,
         flightsConfirmed: event.flightsConfirmed,
@@ -641,7 +655,7 @@ export async function roundCloseFactsFor(eventId: string, stageId: string, db: L
     db.teamScorecard.groupBy({ by: ["stageId"], where: { eventId, stageId } }),
     db.match.findMany({
       where: { eventId, stageId },
-      select: { id: true, eventId: true, stageId: true, round: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, holes: true, resultOnly: true, forfeitedBy: true },
+      select: { id: true, eventId: true, stageId: true, round: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, holes: true, resultOnly: true, forfeitedBy: true, absentSide: true },
     }),
     db.bracketWinner.count({ where: { eventId } }),
     // This round's own: one across the whole tournament is decided when the tournament is completed.
@@ -668,7 +682,8 @@ export async function roundCloseFactsFor(eventId: string, stageId: string, db: L
   );
   // Which hole each match went off: a nine is undecided on the holes left to PLAY.
   const startOf = await matchStartsOf(eventId, event, [stage], db);
-  const halved = await ninesClosingHalves(eventId, event.leaguePoints, [stage], matches.map((m) => ({ ...m, wentOff: startOf(m).wentOff })), db);
+  const started = matches.map((m) => ({ ...m, ...startOf(m) }));
+  const halved = await ninesClosingHalves(eventId, event.leaguePoints, [stage], started, db);
   return {
     label: roundKicker(stage.description, roundOrWeekLabel(stages, stage.id, leagueOf(event)) || "This round"),
     // Nobody signs a casual round's card (`reviewsScores`), so nothing in one waits on a signature.
@@ -678,6 +693,8 @@ export async function roundCloseFactsFor(eventId: string, stageId: string, db: L
     played,
     // A live tournament always reads the corrected rule, and a completed one's rounds cannot be closed.
     halvedNines: halved.get(stage.id) ?? 0,
+    // A round robin only: the league waits for its matches (`currentRoundIndex`), counted as Make results final counts them.
+    unfinishedMatches: matchesNotFinished({ type: stage.type, ...matchCounts(started) }),
     unwonContests,
   };
 }
@@ -749,6 +766,13 @@ async function unwonContestsOf(eventId: string, where: { stageId?: string }, db:
   );
 }
 
+/** The net skins on rounds whose card gives no strokes. Read only where a round is short of its card, which is hardly ever. */
+async function netSkinsNotWorkedOut(state: EventState, db: LockDb): Promise<NetSkinsNotWorkedOut[]> {
+  const short = roundsGivingNoStrokes(state);
+  const staked = await roundsWithNetSkins(db, short.map((r) => r.stageId));
+  return short.filter((r) => staked.has(r.stageId)).map(({ round, course, why, itsBoardWaits }) => ({ round, course, why, itsBoardWaits }));
+}
+
 /**
  * The three facts only a live tournament's whole state knows — see the note on `tournamentFactsFor`. `under`: the transaction
  * it is asked on (`tournamentStatusUnderLock`); then the state is read fresh there and the cup's board is not read.
@@ -801,6 +825,8 @@ async function withLiveFacts(eventId: string, c: Core, today: string, opts: { re
     cupSettles,
     unwonContests,
     halvedNines,
+    // As the nines are: off the state read for this, and never for the step alone.
+    notWorkedOut: live && opts.review && state ? { ...notWorkedOutIn(state), netSkins: await netSkinsNotWorkedOut(state, opts.under ?? prisma) } : ALL_WORKED_OUT,
     review: state
       ? { pendingConfirmations: state.pendingConfirmations, disputed: state.reviewing.disputed }
       : { pendingConfirmations: 0, disputed: 0 },

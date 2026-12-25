@@ -164,9 +164,9 @@ export function aMatchAtTheClub(total: number, first: MatchHeld) {
       else if (!aResult && took.length > 0) keepThePress(page, took);
       return { ok: true, holes: held.holes, writeNo, ...(notIn.length > 0 ? { notIn: byNumber(notIn) } : {}) };
     },
-    takesResult: (writing: { holes: HoleResult[]; resultOnly: string }, startedFrom: HoleResult[][], order: SaveFrom | undefined): ResultSaved => {
+    takesResult: (writing: { holes: HoleResult[]; resultOnly: string }, startedFrom: HoleResult[][], order: SaveFrom | undefined, unpressed?: boolean): ResultSaved => {
       const column = { holes: JSON.stringify(held.holes), resultOnly: held.resultOnly };
-      const over = resultOver({ row: column, total, writing, startedFrom, undoesConcession: held.forfeitedBy !== "" });
+      const over = resultOver({ row: column, total, writing, startedFrom, undoesConcession: held.forfeitedBy !== "", pressed: unpressed !== true });
       const page = pageSaying(order);
       const press = page === null ? null : pressOnTheWhole(page);
       const whole = page === null || press === null ? null : onEveryHole(page, press, total);

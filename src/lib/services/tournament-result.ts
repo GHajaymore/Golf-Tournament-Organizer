@@ -4,7 +4,7 @@ import { playedOnBy } from "./courses";
 import { prisma } from "../db";
 import { sideNamesOf } from "./side-names";
 import type { EventState } from "./tournament";
-import { parseStrokeCards, playingStages } from "./tournament";
+import { parseStrokeCards, playingStages, roundWaitsFor } from "./tournament";
 import { tournamentResult, CONCEDED, type OutingLine, type RoundOutcome } from "../domain/tournament-result";
 import { roundLabel } from "../domain/round-label";
 import { isManualFormat, needsTeams, boardKind, stablefordTableFor } from "../formats";
@@ -195,6 +195,10 @@ export async function roundOutcomesFor(state: EventState): Promise<Array<{ stage
     if (isManualFormat(stage.format)) {
       return { kind: "manual", label, note: "" };
     }
+
+    // Nobody has won a round whose scores cannot be worked out, and its line says why as its board does.
+    const waits = roundWaitsFor(state, stage);
+    if (waits) return { kind: "pending", label, note: waits };
 
     if (isHeadToHead(stage.type)) {
       const played = state.matches

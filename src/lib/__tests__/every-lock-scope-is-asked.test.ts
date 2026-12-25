@@ -50,7 +50,7 @@ const FLIGHT_ACTIONS = ["divideIntoFlights", "clearFlights", "moveFlightPlayer",
 export function drawGate(src: string): string {
   const at = src.indexOf("async function flightsOpenForChange(");
   if (at === -1) return "";
-  const end = src.indexOf("function flightEntrants(", at);
+  const end = src.indexOf("type FlightRenamed =", at);
   return src.slice(at, end === -1 ? undefined : end);
 }
 

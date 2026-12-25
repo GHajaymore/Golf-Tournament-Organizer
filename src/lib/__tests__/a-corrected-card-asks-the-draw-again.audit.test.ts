@@ -82,7 +82,7 @@ describe("a qualifying card corrected after its round is closed", () => {
 
   it("with a tie played, the draw stands", async () => {
     const { eventId, medal, id } = await closedMedal();
-    expect((await setBracketWinner("winners-0-0", id.Ann, [id.Ann, id.Dee])).ok).toBe(true);
+    expect((await setBracketWinner("winners-0-0", id.Ann, [id.Ann, id.Dee], "")).ok).toBe(true);
     expect((await saveScorecard(medal, id.Eve, card(71))).ok).toBe(true);
     expect((await draw(eventId)).ties).toEqual(PUBLISHED);
   });

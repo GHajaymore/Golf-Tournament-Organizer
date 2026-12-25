@@ -41,6 +41,7 @@
  *                       ALWAYS_ON, or in FULL_ONLY (`qa-framework.test.ts` fails
  *                       until it is in one). See TARGETED ROUNDS below.
  */
+import { MUTATION_PARTS } from "./mutation-ratchet.mjs";
 import { ALWAYS_ON, AREAS } from "./specs-by-area.mjs";
 
 /** Screens, layout and touch: what changes with the size and kind of screen, and with the engine drawing it. */
@@ -436,13 +437,15 @@ function everyLayer(abroad) {
       cannotSee:
         "a rule no unit test states at all; gameNets, the sink that reads the database (the audit suite holds it); the rest of the foundation in stryker.config.mjs (run `npm run mutation` by hand); an equivalent mutant, which counts against the score",
       // --concurrency 4: a GitHub runner has four cores. Incremental (reports/stryker-incremental.json,
-      // kept between nights by round.yml): a night re-tests only the mutants whose code or tests changed.
-      // Measured 2026-10-31 on the build machine: a COLD run (no incremental file) of 1,371 mutants is
-      // 51 min at concurrency 4, the dry run of the whole unit suite 5 of them; a night with the
-      // incremental file and a test or two changed, 10 to 17 min. A cold night is the first one, and
-      // any night after the cache has gone unused for a week. round.yml gives this part 200 minutes
-      // rather than every other part's 100, so a slower runner's cold night still finishes.
+      // kept between nights by round.yml, one for each part): a night re-tests only the mutants whose code or
+      // tests changed, and every plain timeout (`withoutPlainTimeouts`).
+      // CUT INTO PARTS since 23 Dec 2026 (MUTATION_PARTS in mutation-ratchet.mjs, with the measurements): on
+      // one machine it had grown to 2,547 mutants and two to three hours, the last of the round's parts to
+      // finish every night. On GitHub each part runs `partCommand` with its own `--part=<name>` (round.mjs),
+      // counts its own pieces, and merge.mjs judges the whole core once. `command` is a round run on one
+      // machine: the whole core, judging itself, as it always did; allow it the 185 minutes.
       command: "node scripts/mutation.mjs --scope=arithmetic --ratchet --quiet --concurrency 4",
+      partCommand: "node scripts/qa/mutation-part.mjs --concurrency 4",
       minutes: 185,
     },
     {
@@ -589,6 +592,9 @@ export function findingsSaid(log) {
  * that ends that much later). From the measured part times above. Nothing reads these for a limit or a verdict.
  */
 const TYPICAL_MINUTES = [
+  // 25 to 40 on most nights and 45 to 65 with nothing remembered, so they start first. It stood last, at 8
+  // minutes, and started two hours into the round on a night it needed three (23 Dec 2026).
+  [/^mutation/, 40],
   [/^(iphone-phone|firefox-desktop)/, 29],
   [/^firefox-small-phone/, 28],
   [/^(suite-phone|suite-small-phone|suite-desktop-\d|firefox-phone)/, 27],
@@ -600,7 +606,6 @@ const TYPICAL_MINUTES = [
   [/^scenario-b/, 13],
   [/^proof-/, 11],
   [/^(scenario-[cd]|safari)/, 8],
-  [/^mutation/, 8],
 ];
 /** @param {{ id: string }} part @returns {number} */
 export const typicalMinutes = (part) => TYPICAL_MINUTES.find(([re]) => re.test(part.id))?.[1] ?? 4;
@@ -625,6 +630,11 @@ export function partsFor(round, plan = {}) {
     if (layer.kind === "scenarios") {
       // eslint-disable-next-line @typescript-eslint/no-use-before-define -- read when called, after the module has loaded; moving the 600-line table would be a diff, not a lint fix
       for (const s of SCENARIOS.filter((x) => !layer.only || layer.only.includes(x.key))) parts.push({ id: `scenario-${s.key}`, layer: layer.key, args: `--only=scenarios --scenario=${s.key}`, browsers: "chromium", minutes: 45 });
+      continue;
+    }
+    if (layer.key === "mutation") {
+      // One part for each of the night's pieces of the arithmetic core; merge.mjs adds them up and judges once.
+      for (const p of MUTATION_PARTS) parts.push({ id: `mutation-${p.name}`, layer: layer.key, args: `--only=${layer.key} --mutation-part=${p.name}`, browsers: "", minutes: layer.minutes });
       continue;
     }
     if (layer.kind === "command") {
@@ -677,7 +687,7 @@ export function partsFor(round, plan = {}) {
  * (Playwright's `--global-timeout`) read the same figure:
  *   globalMinutes: Playwright stops itself, interrupts the test in flight and names it in its summary;
  *   stepMinutes:   the workflow step's own limit, the backstop for a hang the global timeout cannot cut, and
- *                  at least ten minutes under the job's (100, mutation 200) so the evidence steps still run.
+ *                  at least ten minutes under the job's (100, a mutation part 130) so the evidence steps still run.
  * MEASURED: the slowest `run` step of each part over five complete rounds (runs 46473436578, 46495871115,
  * 46538990934, 46565136345, 46579412120; 1 Dec 2026), in minutes. The global limit is about 1.4x that, rounded
  * up to five. A part with no row here has not been in a recent round (the weekly's engines, the tablet and
@@ -699,12 +709,17 @@ export const PART_LIMITS = [
 ];
 /** The unmeasured parts' Playwright limit, in minutes. */
 export const UNMEASURED_GLOBAL_MINUTES = 60;
-/** The workflow job's limit for a part (round.yml `part`), mutation's longer. */
-export const jobMinutes = (id) => (id === "mutation" ? 200 : 100);
+/** Is this one of the mutation ratchet's parts? By the id's first word, so a new part cannot miss its limits. */
+const isMutationPart = (id) => /^mutation(-|$)/.test(id);
+/**
+ * The workflow job's limit for a part (round.yml `part`), a mutation part's longer: twice the 65 minutes the
+ * longest is expected to take with nothing remembered, on the slowest runner seen. It was 200 for the one part.
+ */
+export const jobMinutes = (id) => (isMutationPart(id) ? 130 : 100);
 export function limitsFor(part) {
   const job = jobMinutes(part.id);
-  // Not Playwright: Stryker, whose own `minutes` (185) already stops it, and the registry question.
-  if (part.id === "mutation") return { globalMinutes: 0, stepMinutes: job - 10 };
+  // Not Playwright: Stryker, which round.mjs stops five minutes before the step, and the registry question.
+  if (isMutationPart(part.id)) return { globalMinutes: 0, stepMinutes: job - 10 };
   if (part.layer === "dependencies") return { globalMinutes: 0, stepMinutes: 15 };
   // A tournament-scenario part already gives every phase its own --global-timeout (round.mjs, 24 minutes).
   if (part.layer === "scenarios") return { globalMinutes: 0, stepMinutes: 60 };
@@ -1131,7 +1146,7 @@ export const TIER_RULES = [
   ["landing", ["src/app/page.tsx", "src/lib/landing/", "src/lib/landing-palette.ts", "src/components/landing/", "src/components/LandingAuth.tsx", "src/components/LandingEffects.tsx", "src/components/LandingHomeEffects.tsx", "public/landing/", "src/app/landing.css/", "src/app/faq/", "src/app/privacy/", "src/app/terms/", "scripts/place-landing-shots.mjs", "src/lib/domain/landing-event.ts"]],
   // Core: what every screen stands on.
   ["core", ["prisma/", "package.json", "package-lock.json", "next.config.mjs", "vercel.json", "tsconfig.json", "public/sw.js", "src/middleware.ts", "scripts/build-checked.mjs", "scripts/react-hydration-replay-backport.cjs", "scripts/deploy-migrations.mjs", "scripts/pad-migration-names.mjs"]],
-  ["core", ["src/app/layout.tsx", "src/app/globals.css", "src/app/design-system.css", "src/app/fonts.ts", "src/app/(app)/layout.tsx", "src/app/(player)/layout.tsx", "src/lib/themes.ts", "src/lib/nav.ts", "src/lib/player-nav.ts", "src/lib/db.ts"]],
+  ["core", ["src/app/layout.tsx", "src/app/globals.css", "src/app/design-system.css", "src/app/fonts.ts", "src/app/(app)/layout.tsx", "src/app/(player)/layout.tsx", "src/lib/themes.ts", "src/lib/theme-grounds.ts", "src/lib/nav.ts", "src/lib/player-nav.ts", "src/lib/db.ts"]],
   // Core: who may do what.
   ["core", ["src/lib/auth.ts", "src/lib/play-auth.ts", "src/lib/roles.ts", "src/lib/access-roles.ts", "src/lib/secure-cookies.ts", "src/lib/rate-limit.ts", "src/lib/domain/session-token.ts", "src/lib/domain/password.ts", "src/lib/domain/access-lockout.ts", "src/lib/domain/rate-limit.ts", "src/lib/services/access.ts", "src/lib/services/event-club.ts", "src/lib/services/org-access.ts", "src/lib/services/player-access.ts", "src/lib/services/match-access.ts", "src/lib/services/game-access.ts", "src/lib/services/action-shared.ts", "src/app/actions/auth.ts", "src/app/open/"]],
   // Who the owners are: the sign-in gate reads it (`parseOwnerEmails`), so it is who may sign in at all.
@@ -1151,7 +1166,7 @@ export const TIER_RULES = [
   ["core", ["src/lib/domain/first-place.ts", "src/lib/domain/title-match.ts", "src/lib/services/prize-field.ts", "src/lib/services/honours.ts", "src/lib/services/side-finish.ts", "src/lib/services/pair-totals.ts", "src/lib/services/cup-lineup.ts", "src/lib/domain/standard-tees.ts"]],
   // Who plays next and on what: the cut and who is in it, which round is being played, how sides are drawn, where a round is
   // played, whose card a player holds, what must be confirmed again after a correction, and the printed match cards.
-  ["core", ["src/lib/domain/cut-ready.ts", "src/lib/domain/cut-field.ts", "src/lib/domain/current-round.ts", "src/lib/domain/side-cut.ts", "src/lib/domain/my-card-round.ts", "src/lib/domain/confirm-again.ts", "src/lib/domain/venue.ts", "src/lib/services/cut-record.ts", "src/lib/services/draw-sides.ts", "src/lib/services/confirm-again.ts", "src/lib/services/print-matches.ts", "src/lib/services/me.ts"]],
+  ["core", ["src/lib/domain/cut-ready.ts", "src/lib/domain/cut-field.ts", "src/lib/domain/current-round.ts", "src/lib/domain/side-cut.ts", "src/lib/domain/my-card-round.ts", "src/lib/domain/confirm-again.ts", "src/lib/domain/venue.ts", "src/lib/domain/course-name.ts", "src/lib/domain/seen-sides.ts", "src/lib/services/cut-record.ts", "src/lib/services/draw-sides.ts", "src/lib/services/confirm-again.ts", "src/lib/services/print-matches.ts", "src/lib/services/me.ts"]],
   // Everything else a user runs is function in one area.
   ["function", ["src/", "public/", "scripts/"]],
 ];

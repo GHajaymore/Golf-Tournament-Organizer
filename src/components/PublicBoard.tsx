@@ -27,6 +27,7 @@ import { LiveRefresh } from "@/components/LiveRefresh";
 import { ClubhouseScreen } from "@/components/ClubhouseScreen";
 import { DemoClubLabel } from "@/components/DemoClubLabel";
 import { finalReportReady } from "@/lib/domain/event-page";
+import { isFinished } from "@/lib/domain/lifecycle-state";
 import { reportOpenToPublic } from "@/lib/domain/report-settings";
 import { BOARD_WORDS, boardWordOf } from "@/lib/domain/board-word";
 import { RoundPicker } from "@/components/RoundPicker";
@@ -38,6 +39,7 @@ import { PublicContests } from "@/components/PublicContests";
 import { playStatusOf } from "@/lib/domain/play-status";
 import { golfTermsForEvent } from "@/lib/services/organization";
 import { isMatch } from "@/lib/tournament-shape";
+import { BoardWaits } from "@/components/BoardWaits";
 
 /**
  * THE BOARD, DRAWN ONCE (2026-11-05) — for the two doors that open it.
@@ -320,6 +322,8 @@ export async function PublicBoard({
           )
         ) : board.manualFormat ? (
           <PublicManualNotice />
+        ) : board.waits ? (
+          <BoardWaits words={board.waits} />
         ) : board.kind === "team-match" ? (
           /* A round robin of team matches is decided on the matches, not on
              the cards — see `boardKindForRound`. The console board makes the
@@ -364,7 +368,7 @@ export async function PublicBoard({
 
         {/* A knockout opens on its news — the latest results, who is still in and
             what is still to play — and then the drawing (the panel, 2026-10-23). */}
-        {!opensOnTheCup && board.knockoutNews && <KnockoutNews news={board.knockoutNews} />}
+        {!opensOnTheCup && board.knockoutNews && <KnockoutNews news={board.knockoutNews} completed={isFinished(event.status)} />}
         {!opensOnTheCup && board.draws.length > 0 && <TheDraw draws={board.draws} results={board.bracketResults} printTitle={board.name} />}
 
         {/* Closest to the pin, long drive, and who sponsors them — for the round

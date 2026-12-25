@@ -228,8 +228,6 @@ const EXEMPT: Record<string, string> = {
   "play.ts:claimPlayerSlot": "same code-based auth, same shared rate limit",
   "teams.ts:removeTeamMember:playerId":
     "the delete is bounded by teamId, which is scoped; a foreign playerId can only fail to match a row inside this event's team",
-  "tournament.ts:removeSignups:playerIds":
-    "a loop over removeSignup, which refuses any player whose eventId isn't the caller's — the scope check is one frame down",
   "tournament.ts:generateNextRound:stageId":
     "a thin call to generateCutRound(eventId, stageId), which bails unless the stage's own eventId matches the caller's — the scope check is one frame down",
   "tournament.ts:clearRoundScores:playerIds":
@@ -245,6 +243,10 @@ const EXEMPT: Record<string, string> = {
     "held to tieByKey(bracketDraws(state.brackets), key): refused unless it is one of the two players of that tie in this event's own draw — pinned by what-the-every-action-sweep-found.audit.test.ts",
   "tournament.ts:recordTieResult:winnerId":
     "the To-play list's door, held tighter than setBracketWinner's: the tie is read off this event's own draw by tieByKey, must still hold exactly the two players the screen sent (tieStillHolds), and the winner must be one of them — pinned by a-result-lands-on-its-tie.audit.test.ts",
+  "knockout-results.ts:recordWinnerWithoutAMatch:playerId":
+    "never used to look a row up: recordLoneWinnerUnderLock reads the flights of one off this event's own draw (loneFlightsOf) and refuses unless this is the one player of the flight the key names — pressed with another flight's player in a-flight-of-one.audit.test.ts",
+  "knockout-results.ts:takeBackWinnerWithoutAMatch:playerId":
+    "the same: compared with the one player of the flight the key names in this event's own draw, and refused where there is none; what is taken back is that tie's row, by { eventId, key }",
   "tournament.ts:reportBracketResult:winnerId":
     "narrower than setBracketWinner's: tieReportRefusal refuses any winnerId that is not one of the two seats of the tie, read off this event's own draw by tieByKey — and the reporter must hold one of those seats (myPlayerIds on this event). Pinned in a-player-reports-their-tie.audit.test.ts, which refuses a winner from another tie",
   "side-games.ts:confirmSideGameEntry:playerId":
@@ -574,8 +576,9 @@ describe("an ad-hoc side bet is still somebody's, not everybody's", () => {
     expect(fn).toMatch(/entrants\.size === 0/);
     // Refused, thrown or returned — the rule answers rather than throwing so
     // the player gets a sentence rather than a crashed screen.
+    // With or without the word that says whose the name is (`whose`, piece D), which a door uses to say the start form's sentence.
     expect(fn).toMatch(
-      /(throw new Error|return no)\("Only somebody in this game can change it"\)/,
+      /(throw new Error|return no)\("Only somebody in this game can change it"(, "not-in-it")?\)/,
     );
   });
 

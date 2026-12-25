@@ -37,6 +37,10 @@ import { pressRadio } from "./press-radio";
  *                   said so; a stroke round is not offered match play; a round
  *                   with a card in it is REFUSED (J12, PR 7b), the picker shut
  *                   and the reason said beneath it
+ *                   And once published, at a course with pars and no stroke
+ *                   index: Stableford is refused under the picker, naming the
+ *                   course; a round already in that state shows the words and
+ *                   no points, to staff and to a visitor
  *   holes           a nine counts back over the last six, three and one —
  *                   not the last nine; a round with cards is REFUSED (8 Nov)
  *   played on       the day moves; on the free Par plan a second week is
@@ -122,6 +126,70 @@ test("a round's format is changed on its card and kept, and a round with a card 
     await saidBeside(refused, second, "the format of a round with a card in it");
     expect((await stored(1)).format, "a played round's format changed").toBe("Stroke Play");
   } finally {
+    await dropClub(mark);
+  }
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+test("a published round is not made Stableford at a course with no stroke index, and one already so shows words in place of points", async ({ page, context, baseURL, browser }, testInfo) => {
+  test.skip(!WALKED.includes(testInfo.project.name), "walked at laptop and phone size");
+  const errors: string[] = [];
+  watchPageErrors(page, errors, "secretary");
+  const mark = markFor("no-index", testInfo.project.name);
+  const club = await makeClub(mark);
+  // A visitor with no sign-in, on a phone or a laptop of his own.
+  const anon = await browser.newContext({ ...testInfo.project.use, baseURL, serviceWorkers: "block", storageState: { cookies: [], origins: [] } });
+  try {
+    const links = await prisma.course.create({
+      data: { organizationId: club.orgId, name: `${mark} links`, city: "", pars: JSON.stringify(CARD_PARS), yards: "[]", strokeIndex: JSON.stringify(CARD_PARS.map(() => 0)), source: "imported" },
+    });
+    const { event, stages, players } = await makeEvent(club, "Spring Medal", {
+      status: "live",
+      stages: [{ scoringBasis: "gross" }],
+      event: { courseId: links.id, course: links.name, customPars: "", customStrokeIndex: "", leaderboardVisibility: "public" },
+    });
+    await prisma.eventCourse.create({ data: { eventId: event.id, courseId: links.id } });
+    await signIn(context, baseURL!, club, event.id);
+    const stored = async () => prisma.stage.findUniqueOrThrow({ where: { id: stages[0].id }, select: { format: true, scoringBasis: true } });
+
+    await test.step("she chooses Stableford: refused under the picker, which goes back, and nothing is written", async () => {
+      await gotoStages(page);
+      const card = await openRound(page, stages[0].id);
+      const picker = card.getByLabel("Format for Round 1");
+      await centre(picker);
+      await expect(picker).toHaveValue("Stroke Play");
+      await live(picker);
+      await picker.selectOption("Stableford");
+      const refused = card.getByText(
+        `Round 1 stays Stroke Play: ${links.name} has no course card with par and stroke index. Add the card in the course library on Event details, then change the format again.`,
+        { exact: true },
+      );
+      await expect(refused, "the change was not refused in words").toBeVisible({ timeout: 20_000 });
+      await saidBeside(refused, picker, "a format the course card cannot score");
+      await expect(picker, "the picker shows a format the round has not got").toHaveValue("Stroke Play");
+      expect(await stored()).toEqual({ format: "Stroke Play", scoringBasis: "gross" });
+    });
+
+    // A round changed before that was asked, with two cards in: as the rows of 24 Dec 2026 hold one.
+    await prisma.stage.update({ where: { id: stages[0].id }, data: { format: "Stableford", scoringBasis: "net", handicapAllowance: 100 } });
+    for (const p of players.slice(0, 2)) await returnCard(event.id, stages[0].id, p.id);
+    const words = `Round 1's points can't be worked out yet: ${links.name} has no stroke index on its card. The scores entered are kept.`;
+
+    await test.step("the leaderboard says so, and gives nobody points", async () => {
+      await page.goto(`/leaderboard?bust=${Date.now()}`);
+      await expect(page.locator("[data-board-waits]"), "the leaderboard shows points nobody was given strokes for").toHaveText(words, { timeout: 30_000 });
+      await expect(page.locator("table.table"), "a table stands beside the words").toHaveCount(0);
+    });
+
+    await test.step("so does the board a visitor opens", async () => {
+      const visitor = await anon.newPage();
+      watchPageErrors(visitor, errors, "visitor");
+      await visitor.goto(`/live/${event.shareToken}?bust=${Date.now()}`);
+      await expect(visitor.locator("[data-board-waits]"), "the public board shows points nobody was given strokes for").toHaveText(words, { timeout: 30_000 });
+      await expect(visitor.locator("li[data-flip-key]"), "somebody is placed on it").toHaveCount(0);
+    });
+  } finally {
+    await anon.close().catch(() => {});
     await dropClub(mark);
   }
   expect(errors, errors.join("\n")).toEqual([]);

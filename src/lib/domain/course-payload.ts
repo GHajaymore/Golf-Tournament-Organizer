@@ -41,12 +41,26 @@ export interface CourseResult extends CardCorrected {
   /** The completed and archived ones. */
   stays?: TournamentLeft[];
   courseId?: string;
+  /** A figure changed over one another screen saved since it was seen: what the club holds now (D19-UNTOUCHED-BOX). */
+  changed?: Record<string, unknown>;
   /** The match's holes, worked again from its saved cards because the course they are scored on moved (F5). */
   reworked?: HoleResult[];
   /** Taking the directory's card, which has no stroke index: the club's own was kept, and is not marked checked. */
   keptOwnIndex?: boolean;
-  /** The tournament's tees chosen while a round keeps its own (n6): "Saved: Yellow from Round 2. Round 1 keeps White, because it has started." */
+  /** Taking the directory's card: the directory's own card moved since the check, nothing was taken, and the check is to be made again (D22). */
+  checkAgain?: boolean;
+  /**
+   * What a press that was taken has to say beside "Saved": the figures it did not send, kept because another screen changed them
+   * (D19-UNTOUCHED-BOX, Q1); or the tournament's tees chosen while a round keeps its own (n6): "Saved: Yellow from Round 2. Round 1
+   * keeps White, because it has started."
+   */
   said?: string;
+  /**
+   * The club already held exactly the card this press sent (rule 4), by Save course or by Take the directory's card: nothing was
+   * written, stamped, or kept for a scored round. The door cannot tell a resend from another organizer who saved it first, so the
+   * screen claims neither (Golf, "Check source wording, 23 Dec").
+   */
+  already?: boolean;
 }
 
 export type PlayedCardChoice = "ask" | "keep-history" | "rescore";

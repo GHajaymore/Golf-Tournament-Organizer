@@ -338,7 +338,7 @@ describe("the draw's backstop: no tie result freezes an unpublished pairs knocko
 
   it("RED TODAY · a winner pressed on the draw is refused with the ruled sentence, and the draw is not frozen", async () => {
     const { id, tie, seen } = await knockout("Draw Pairs", PAIRS_BRACKET);
-    expect(await setBracketWinner(tie.key, tie.a.playerId!, seen), "a tie result was recorded on a pairs knockout").toEqual({ ok: false, error: PAIRS_KNOCKOUT });
+    expect(await setBracketWinner(tie.key, tie.a.playerId!, seen, ""), "a tie result was recorded on a pairs knockout").toEqual({ ok: false, error: PAIRS_KNOCKOUT });
     expect(await resultsOf(id), "a BracketWinner row was written").toBe(0);
     expect((await drawOf(id)).bracketDraw, "the draw of single players was frozen").toBe("");
     expect(await roundsOf(id), "never silently changed").toEqual([["Bracket Stage", "Four-Ball"]]);
@@ -346,7 +346,7 @@ describe("the draw's backstop: no tie result freezes an unpublished pairs knocko
 
   it("RED TODAY · the same tie recorded from To play is refused the same way, and nothing is written", async () => {
     const { id, tie, seen } = await knockout("To Play Pairs", PAIRS_BRACKET);
-    const res = await recordTieResult({ key: tie.key, players: seen, winnerId: tie.b.playerId!, how: "played", margin: "2&1" });
+    const res = await recordTieResult({ key: tie.key, players: seen, winnerId: tie.b.playerId!, how: "played", margin: "2&1", showed: "" });
     expect(res, "a tie result was recorded on a pairs knockout from To play").toEqual({ ok: false, error: PAIRS_KNOCKOUT });
     expect(await resultsOf(id)).toBe(0);
     expect((await drawOf(id)).bracketDraw).toBe("");
@@ -356,18 +356,18 @@ describe("the draw's backstop: no tie result freezes an unpublished pairs knocko
     const { id, tie, seen } = await knockout("Held Pairs", PAIRS_BRACKET);
     // The result as the draw took it before the cure: recorded by the same press while the row stood published, then a draft again.
     await prisma.event.update({ where: { id }, data: { status: "live", launchedAt: new Date() } });
-    expect(await setBracketWinner(tie.key, tie.a.playerId!, seen)).toEqual({ ok: true });
+    expect(await setBracketWinner(tie.key, tie.a.playerId!, seen, "")).toEqual({ ok: true });
     await prisma.event.update({ where: { id }, data: { status: "draft", launchedAt: null } });
     // A changed result does not pass through the one write of a first result, so the draw's own door asks.
-    expect(await setBracketWinner(tie.key, tie.b.playerId!, seen), "a pairs knockout's result was changed").toEqual({ ok: false, error: PAIRS_KNOCKOUT });
+    expect(await setBracketWinner(tie.key, tie.b.playerId!, seen, tie.a.playerId!), "a pairs knockout's result was changed").toEqual({ ok: false, error: PAIRS_KNOCKOUT });
     expect((await prisma.bracketWinner.findFirstOrThrow({ where: { eventId: id }, select: { winnerId: true } })).winnerId).toBe(tie.a.playerId);
-    expect(await setBracketWinner(tie.key, tie.a.playerId!, seen), "taking a result back was refused").toEqual({ ok: true });
+    expect(await setBracketWinner(tie.key, tie.a.playerId!, seen, tie.a.playerId!), "taking a result back was refused").toEqual({ ok: true });
     expect(await resultsOf(id)).toBe(0);
   });
 
   it("CONTROL · a singles knockout's tie is recorded on the draw, and its draw is frozen by it", async () => {
     const { id, tie, seen } = await knockout("Draw Singles", SINGLES_BRACKET);
-    expect(await setBracketWinner(tie.key, tie.a.playerId!, seen)).toEqual({ ok: true });
+    expect(await setBracketWinner(tie.key, tie.a.playerId!, seen, "")).toEqual({ ok: true });
     expect(await resultsOf(id)).toBe(1);
     expect((await drawOf(id)).bracketDraw).not.toBe("");
   });
@@ -375,7 +375,7 @@ describe("the draw's backstop: no tie result freezes an unpublished pairs knocko
   it("CONTROL · a pairs knockout published before the ruling is not touched: its tie is still recorded", async () => {
     const { id, tie, seen } = await knockout("Published Pairs", PAIRS_BRACKET);
     await prisma.event.update({ where: { id }, data: { status: "live", launchedAt: new Date() } });
-    expect(await setBracketWinner(tie.key, tie.b.playerId!, seen)).toEqual({ ok: true });
+    expect(await setBracketWinner(tie.key, tie.b.playerId!, seen, "")).toEqual({ ok: true });
     expect(await resultsOf(id)).toBe(1);
   });
 });

@@ -38,6 +38,8 @@ export function RoundPicker({
   label = "Round",
   id,
   carry,
+  ref,
+  onPick,
 }: {
   rounds: PickableRound[];
   activeStageId: string;
@@ -52,6 +54,10 @@ export function RoundPicker({
    * which a screen shown only while previewed would otherwise lose on the first press. Absent: as ever.
    */
   carry?: string;
+  /** The box itself, for a card that gives it the keyboard back. */
+  ref?: React.Ref<HTMLSelectElement>;
+  /** Told which round was chosen, as the page is asked for it. It never says where to go. */
+  onPick?: (stageId: string) => void;
 }) {
   const router = useRouter();
 
@@ -65,6 +71,7 @@ export function RoundPicker({
 
   return (
     <select
+      ref={ref}
       id={id}
       className={className}
       style={style}
@@ -75,7 +82,10 @@ export function RoundPicker({
          judges the choice, instead of guessing how long the screen takes to load (G577-3). */
       data-view-picker="url"
       value={activeStageId}
-      onChange={(e) => router.push(keep(boardRoundHref(pathname, e.target.value, carry)))}
+      onChange={(e) => {
+        onPick?.(e.target.value);
+        router.push(keep(boardRoundHref(pathname, e.target.value, carry)));
+      }}
     >
       {rounds.map((r) => (
         <option key={r.stageId} value={r.stageId}>

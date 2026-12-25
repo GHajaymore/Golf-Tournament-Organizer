@@ -78,20 +78,21 @@ const PRESSES: Array<[string, { set: () => void; fails: string; press: () => Pro
   }],
   ["a scorecard reopened", {
     set: () => { stage("Stroke Play Round", "Stroke Play"); fake.add("Scorecard", { eventId: "e", stageId: "s", playerId: "ann", strokes: PARS, status: "approved" }); },
-    fails: "scorecard.update",
+    // The reopen writes only over the card it read (D19): its write is the compare-and-swap.
+    fails: "scorecard.updateMany",
     press: () => T.reopenScorecard("s", "ann"), moved: () => only("Scorecard").status, from: "approved", to: "entered",
   }],
   ["a tie's result taken back on the draw", {
     set: knockout, fails: "bracketWinner.deleteMany",
-    press: () => T.setBracketWinner("winners-0-0", "ann", ["ann", "dot"]), moved: () => fake.db.BracketWinner.map((w) => w.winnerId), from: ["ann"], to: [],
+    press: () => T.setBracketWinner("winners-0-0", "ann", ["ann", "dot"], "ann"), moved: () => fake.db.BracketWinner.map((w) => w.winnerId), from: ["ann"], to: [],
   }],
   ["a tie's result changed on the draw", {
     set: knockout, fails: "bracketWinner.update",
-    press: () => T.setBracketWinner("winners-0-0", "dot", ["ann", "dot"]), moved: () => fake.db.BracketWinner.map((w) => w.winnerId), from: ["ann"], to: ["dot"],
+    press: () => T.setBracketWinner("winners-0-0", "dot", ["ann", "dot"], "ann"), moved: () => fake.db.BracketWinner.map((w) => w.winnerId), from: ["ann"], to: ["dot"],
   }],
   ["a tie's result undone on Score entry", {
     set: knockout, fails: "bracketWinner.deleteMany",
-    press: () => undoTieResult({ key: "winners-0-0", players: ["ann", "dot"] }), moved: () => fake.db.BracketWinner.map((w) => w.winnerId), from: ["ann"], to: [],
+    press: () => undoTieResult({ key: "winners-0-0", players: ["ann", "dot"], showed: "ann" }), moved: () => fake.db.BracketWinner.map((w) => w.winnerId), from: ["ann"], to: [],
   }],
 ];
 

@@ -209,7 +209,8 @@ const LIBRARY: Array<{ name: string; kind: "add" | "change"; run: (c: string, t:
       }),
   },
   { name: "checkCourseAgainstSource", kind: "add", run: (c) => actions.checkCourseAgainstSource(c) },
-  { name: "applySourceCard", kind: "change", run: (c) => actions.applySourceCard(c) },
+  // What the check compared: asked only after the gate, so a refusal here is still the gate's.
+  { name: "applySourceCard", kind: "change", run: (c) => actions.applySourceCard(c, "ask", { saw: { pars: PARS, strokeIndex: SI }, shown: { pars: PARS, strokeIndex: SI } }) },
 ];
 
 const GATE_WORDS = /Only a Commissioner or Admin|Only the tournament's organizer|Not authenticated|Organizer access required|Staff access required/;

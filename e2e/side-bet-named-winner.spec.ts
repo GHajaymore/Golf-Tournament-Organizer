@@ -171,9 +171,11 @@ test("a side game is started, joined, paid into, won, tied, opened to the field 
 
     // ── the organizer takes my stake ────────────────────────────────────────
     b = await bet();
-    const asked = part(b, /^Asked to join — take their money \(1\)$/);
+    // Golf, 23 Dec ("Piece D: four more" 2): "Tick in", never "take"; the stake is on the card, not on the control.
+    const asked = part(b, /^Asked to join \(1\)$/);
     await expect(asked, "the organizer is not shown who asked to join").toBeVisible();
-    await asked.getByRole("button", { name: `${me.name} · $10.00` }).click();
+    await expect(b).toContainText("They are not in the game until you tick them in.");
+    await asked.getByRole("button", { name: `Tick in ${me.name}`, exact: true }).click();
     await expect.poll(paidIn, { timeout: 20_000, message: "taking the money did not put the player in the pot" }).toBe(1);
     b = await bet();
     await expect(b).toContainText("In the pot (1)");

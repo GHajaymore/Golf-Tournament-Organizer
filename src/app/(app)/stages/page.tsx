@@ -18,6 +18,7 @@ import type { ComponentProps } from "react";
 import { StagesClient } from "@/components/StagesClient";
 import { RoundsCard, type CupSettingsView, type RoundsCardExtras } from "@/components/rounds/RoundsCard";
 import { ChoosePlayedCourse } from "@/components/rounds/ChoosePlayedCourse";
+import { RemovedSaid } from "@/components/rounds/RemovedSaid";
 import { roundsToPutRight } from "@/lib/services/course-not-chosen";
 import { coursesToChoose } from "@/lib/services/round-course-put-right";
 import { screensShownFor, keepingPreview } from "@/lib/services/screens-shown";
@@ -70,6 +71,7 @@ import { teamEntryChoices, resolveTeamEntry, sideOnlyCost, teamEntryFixedReason 
 import { effectiveAllowance, effectiveCountBest, recommendedAllowance, snakeDraw } from "@/lib/services/teams";
 import type { RoundScoringInfo } from "@/components/RoundTeamScoring";
 import { bestBallAllowanceSaid, individualAllowanceFor, isSinglesMatchRound, roundListPricing, type BestBallSheetPriced } from "@/lib/round-allowance";
+import { roundSplitShares } from "@/lib/round-allowance-words";
 import { drawBrackets, isBracketMode } from "@/lib/domain/bracket";
 import { dayAtClubForEvent } from "@/lib/services/club-clock";
 import { TimelineHero, TimelineStep } from "@/components/RoundsTimeline";
@@ -124,7 +126,7 @@ function teamScoringFor(s: {
     allowanceIsConvention: !!f.allowanceIsConvention,
     bestBall: bestBallAllowanceSaid(s, bestBallSheet),
     recommendedShares: declared,
-    shares: s.allowanceWeights.length === f.sideSize ? s.allowanceWeights : declared,
+    shares: roundSplitShares(s),
     sharesOverridden: s.allowanceWeights.length === f.sideSize,
     countBest: f.engine === "team-aggregate" ? effectiveCountBest(s.format, s.countBest) : null,
     countBestOverridden: s.countBest > 0,
@@ -710,7 +712,9 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
     return (
       <>
         {playedCourse}
-        <RoundsCard key={session.eventId} {...roundsProps} {...cardExtras} />
+        <RemovedSaid>
+          <RoundsCard key={session.eventId} {...roundsProps} {...cardExtras} />
+        </RemovedSaid>
       </>
     );
   }
@@ -904,7 +908,9 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
             })),
         ]}
       />
-      <StagesClient {...roundsProps} />
+      <RemovedSaid>
+        <StagesClient {...roundsProps} />
+      </RemovedSaid>
       {/* ONE COMPETITION OR A SEASON (B152-c): the saved answer, shown once it changes the result (`standingsOverMatters`),
           and changed here under the `rounds` scope (`setStandingsOver`). */}
       {standingsShown && (
@@ -963,7 +969,7 @@ async function courseDayFor(
     // The pars drawn on the strip come from the card the round is scored against: its venue's,
     // or the card typed onto the tournament when the round names no venue of its own.
     const parsStored = venue && parseIndex(venue.pars).length ? venue.pars : !s.courseId ? state.event.customPars : "";
-    const pars = line?.status === "missing" ? [] : parsPlayed(parseIndex(parsStored), holesPlayed(s.holes), s.nine);
+    const pars = line?.itself === "missing" ? [] : parsPlayed(parseIndex(parsStored), holesPlayed(s.holes), s.nine);
     const seen = new Set<string>();
     const tees = teeRows
       .filter((t) => t.courseId === courseId && !seen.has(t.name) && Boolean(seen.add(t.name)))

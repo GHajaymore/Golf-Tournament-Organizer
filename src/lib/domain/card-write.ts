@@ -41,6 +41,23 @@ const isWon = (c: AnyHole | undefined): c is HoleWon => c === "A" || c === "B" |
 /** Do two holes say the same: who won it, letter for letter; a score or a pick-up by what is said of it (`sameAnswer`). */
 export const sameHole = (a: AnyHole | undefined, b: AnyHole | undefined): boolean => (isWon(a) || isWon(b) ? a === b : sameAnswer(a, b));
 
+/**
+ * A SAVE THAT LANDED WITH ANOTHER PHONE'S HOLES. Every hole where the stored card differs from what was sent is
+ * one this phone did not change against its read: those are the other phone's, the server kept them, and the save
+ * is done. A difference on a hole this phone DID change is a real refusal.
+ */
+export function differsOnlyWhereUntouched(
+  sent: readonly AnyHole[],
+  read: readonly AnyHole[],
+  stored: readonly AnyHole[],
+): boolean {
+  const n = Math.max(sent.length, read.length, stored.length);
+  for (let i = 0; i < n; i += 1) {
+    if (!sameHole(stored[i], sent[i]) && !sameHole(sent[i], read[i])) return false;
+  }
+  return true;
+}
+
 export type HoleConflict<C extends AnyHole = CardCell> = { index: number; read: C | null; theirs: C | null; mine: C | null };
 
 /** `C` is what the caller's cells can be: plain strokes, or strokes and "P" (a hole said to be picked up, `cardCells`). */
@@ -101,7 +118,7 @@ export function outOfDateWords(door: "press" | "report" | "match"): string {
 
 /** The two sides of a match, by name, in slot order. */
 export type PairNames = { a: string; b: string };
-const paired = (p: PairNames): string => `${p.a} v ${p.b}`;
+export const paired = (p: PairNames): string => `${p.a} v ${p.b}`;
 
 /** Which match it is, for a sentence: the round's one match where the app calls it the final, the play-off for third, or any other. */
 export type MatchCalled = "final" | "third" | "other";
@@ -143,19 +160,19 @@ const wasOrWere = (n: number): string => (n === 1 ? "was" : "were");
 /** "score for hole 1 was", "scores for holes 1 to 3 were". */
 const scoresFor = (holes: readonly number[]): string => `${holes.length === 1 ? "score for hole" : "scores for holes"} ${holesListed(holes)} ${wasOrWere(holes.length)}`;
 /** Who a hole or a result is said to be, on a save that did not say which pair it was for: the slots of its own card. */
-const ON_ITS_CARD: PairNames = { a: "the first-named player on its card", b: "the second-named player on its card" };
+export const ON_ITS_CARD: PairNames = { a: "the first-named player on its card", b: "the second-named player on its card" };
 /** Written into a club's line and read back out of it (`pairOnTheLine`). */
-const FOR = " for ";
+export const FOR = " for ";
 const AGAIN_AS = "was drawn again as";
 const wonBy = (won: HoleWon, sides: PairNames): string => (won === "A" ? sides.a : sides.b);
 /** "zz-Ann won 3&2", or "match halved". */
-const resultSaid = (winner: HoleWon, margin: string, sides: PairNames): string =>
+export const resultSaid = (winner: HoleWon, margin: string, sides: PairNames): string =>
   winner === "H" ? "match halved" : `${wonBy(winner, sides)} won${margin ? ` ${margin}` : ""}`;
 /** One tapped hole: "hole 1 won by zz-Ann", "hole 2 halved", "hole 3 cleared". */
-const holeSaid = (h: { hole: number; won: HoleWon | null }, sides: PairNames): string =>
+export const holeSaid = (h: { hole: number; won: HoleWon | null }, sides: PairNames): string =>
   h.won === null ? `hole ${h.hole} cleared` : h.won === "H" ? `hole ${h.hole} halved` : `hole ${h.hole} won by ${wonBy(h.won, sides)}`;
 /** One hole of a stroke card: "hole 1: 5", "hole 2: picked up", "hole 3: cleared". */
-const strokesSaid = (h: { hole: number; strokes: CardCell }): string =>
+export const strokesSaid = (h: { hole: number; strokes: CardCell }): string =>
   `hole ${h.hole}: ${h.strokes === null ? "cleared" : h.strokes === "P" ? "picked up" : h.strokes}`;
 
 /** The match as it is now, said to one reader. */
@@ -354,78 +371,6 @@ export type KeptOnThePhone = {
   /** The number of the card's first hole: 10 on a back nine. */
   firstHole?: number;
 };
-
-/** That card in words, never as cells (cells invite a tap): whose match, and every hole, score or result it holds. */
-export function keptCardWords(kept: KeptOnThePhone): { match: string; held: string } {
-  const pair: PairNames | null = kept.names ? { a: kept.names[0], b: kept.names[1] } : null;
-  const match = pair ? `${paired(pair)}${kept.matchWord ? `, ${kept.matchWord}` : ""}` : "A match on this phone";
-  return { match, held: heldInWords(kept, pair) };
-}
-
-/**
- * WHERE A COPY STILL TO BE SENT STANDS, for a match its page does not draw: said under whose match it is.
- *   sending   on its way, or waiting for a signal
- *   shown     made at the round code and read at My match, which does not send it
- *   later     the club cannot take it yet, and `why` is the door's own sentence
- *   code      the round code on this phone has ended
- */
-export type NotSentYet = { is: "sending" | "shown" | "code" } | { is: "later"; why: string };
-
-/** `holder` is said where the ball is not the reader's own: null, or none, says whose match and no more. */
-export function notSentYetWords(kept: Pick<KeptOnThePhone, "kind" | "names" | "holder">, now: NotSentYet): string {
-  const what = kept.kind === "scores" ? "scores" : "holes";
-  if (now.is === "later") {
-    const why = now.why.trim();
-    return `The club cannot take these ${what} yet: ${why && !/[.!?]$/.test(why) ? `${why}.` : why} They are kept on this phone and sent again each time this page is opened.`;
-  }
-  if (now.is === "code") return `The round code on this phone has ended, so these ${what} cannot be sent. Enter the round code again and they are sent.`;
-  const match = kept.names ? paired({ a: kept.names[0], b: kept.names[1] }) : "a match that is no longer on this page";
-  return [
-    `This phone holds ${what} entered${now.is === "shown" ? " at the round code" : ""} for ${kept.holder ? `${kept.holder} in ` : ""}${match}.`,
-    "The club does not have them yet.",
-    now.is === "shown" ? "Open the round code on this phone to send them." : "They are being sent to the club.",
-  ].join(" ");
-}
-
-/** The club TOOK that copy after all: which holes, and whose match. `whose` card of strokes it was: at the round code nobody is "you". */
-export function savedAfterAllWords(kept: KeptOnThePhone, whose: "your" | "this phone's"): string {
-  const { cells, read } = cellsHeld(kept);
-  const differs = cells.flatMap((c, i) => ((c ?? null) !== (read[i] ?? null) ? [i] : []));
-  const holes = (differs.length > 0 ? differs : cells.flatMap((c, i) => ((c ?? null) !== null ? [i] : []))).map((i) => holeNumber(i, kept.firstHole ?? 1));
-  const listed = `${holes.length === 1 ? "hole" : "holes"} ${holesListed(holes)}`;
-  const what = holes.length === 0 ? "this card" : kept.kind === "scores" ? `${whose} ${holes.length === 1 ? "score" : "scores"} for ${listed}` : listed;
-  return `The club saved ${what}${kept.names ? `${FOR}${paired({ a: kept.names[0], b: kept.names[1] })}` : ""}.`;
-}
-
-/** Who won, read off the device: a side, a half, or nothing it can say. */
-const wonOf = (v: unknown): HoleWon | null => (v === "A" || v === "B" || v === "H" ? v : null);
-
-/** The holes a copy holds and what they were read from. Tapped over a Final result the card was blank: what it read is the result, and no hole of it was cleared here. */
-function cellsHeld({ copy }: Pick<KeptOnThePhone, "copy">): { cells: unknown[]; read: unknown[] } {
-  // A copy from before a card travelled with its read is the bare list of its holes.
-  if (Array.isArray(copy)) return { cells: copy as unknown[], read: [] };
-  const { strokes, read, over } = (copy && typeof copy === "object" ? copy : {}) as { strokes?: unknown; read?: unknown; over?: unknown };
-  return { cells: Array.isArray(strokes) ? (strokes as unknown[]) : [], read: Array.isArray(read) && over !== true ? (read as unknown[]) : [] };
-}
-
-function heldInWords(kept: KeptOnThePhone, pair: PairNames | null): string {
-  const of = (kept.copy && typeof kept.copy === "object" ? kept.copy : {}) as Record<string, unknown>;
-  const sentence = (said: string): string => (said ? `${said.charAt(0).toUpperCase()}${said.slice(1)}.` : "");
-  if (kept.kind === "result") {
-    const winner = wonOf(of.winner);
-    return winner ? sentence(`result: ${resultSaid(winner, typeof of.margin === "string" ? of.margin : "", pair ?? ON_ITS_CARD)}`) : "";
-  }
-  const { cells, read } = cellsHeld(kept);
-  // Every hole it holds, not only the ones it changed: this is said where the club has no such match to hold the rest.
-  const holes = Array.from({ length: Math.max(cells.length, read.length) }, (_, i) => i).filter((i) => (cells[i] ?? null) !== null || (read[i] ?? null) !== null);
-  const at = (i: number): number => holeNumber(i, kept.firstHole ?? 1);
-  if (kept.kind === "holes") {
-    return sentence(holes.map((i) => holeSaid({ hole: at(i), won: wonOf(cells[i]) }, pair ?? ON_ITS_CARD)).join(", "));
-  }
-  const strokes = (v: unknown): CardCell => (typeof v === "number" || v === "P" ? v : null);
-  const said = holes.map((i) => strokesSaid({ hole: at(i), strokes: strokes(cells[i]) }));
-  return said.length ? `${pair && kept.holder ? `${kept.holder}'s scores` : "Scores"}, ${said.join(", ")}.` : "";
-}
 
 /** The match as it is now, for the one press beside the words ("Open zz-Cat v zz-Ann"): said here, joined nowhere else. */
 export function matchAsItIs(now: PairNames): string {

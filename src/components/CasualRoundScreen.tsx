@@ -131,7 +131,7 @@ export async function CasualRoundScreen({
               rows={standing.rows}
               compact
               rankedOn={standing.rankedOn}
-              emptyNote="Nothing to rank here yet — it fills in as the holes are scored."
+              emptyNote={standing.waits ?? "Nothing to rank here yet — it fills in as the holes are scored."}
             />
           )}
         </section>
@@ -140,6 +140,7 @@ export async function CasualRoundScreen({
       {cash.anyGame && (
         <section className="card elev-sm" style={{ marginTop: 12, gap: 6 }} aria-label="The money">
           <span className="card-title" style={{ fontSize: 16 }}>The money</span>
+          {cash.final && cash.gamesNotWorkedOut && <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>{cash.gamesNotWorkedOut}</p>}
           {cash.final ? (
             cash.handovers.length > 0 ? (
               <ul style={{ margin: 0, paddingLeft: 18, fontSize: 15, lineHeight: 1.7 }}>
@@ -147,7 +148,7 @@ export async function CasualRoundScreen({
                   <li key={h}>{h}</li>
                 ))}
               </ul>
-            ) : (
+            ) : cash.gamesNotWorkedOut ? null : (
               <p style={{ margin: 0, fontSize: 15 }}>Everyone&rsquo;s square.</p>
             )
           ) : (

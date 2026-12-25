@@ -10,6 +10,7 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/app/actions/courses", () => ({ chooseCoursePlayed: async () => ({ ok: true, said: "" }) }));
 
+import { BoardWaits } from "@/components/BoardWaits";
 import { CourseChosenNote } from "@/components/CourseChosenNote";
 import { RoundNeedsCourse, type RoundNeedingCourse } from "@/components/entry/RoundNeedsCourse";
 import { ChoosePlayedCourse } from "@/components/rounds/ChoosePlayedCourse";
@@ -43,6 +44,21 @@ describe("on Score entry", () => {
     expect(draw(scored, true)).toContain('href="/stages#played-course-s2"');
     expect(text(draw(scored, true))).toContain("Round 2 was scored with no course chosen, so its handicap strokes may be wrong.");
     expect(text(draw({ ...scored, gross: true }, true))).toContain("Round 2 was scored with no course chosen. Choose the course it was played on.");
+  });
+
+  /** It has its course, and that course has no card its format can be scored on (golf ruling, 24 Dec 2026, thirteenth sheet, 3a). */
+  it("a course with no card to score on: each is told what he can do, and only whoever keeps the library is given the way there", () => {
+    const LACKS = "zz links has no course card with par and stroke index";
+    const card = { ...unscored, card: { course: "zz links", library: "/event#courses" } };
+    const staff = draw(card, true);
+    expect(text(staff)).toBe(`Round 2 can't take scores yet: ${LACKS}. Add the card in the course library on Event details first. Open the course library`);
+    expect(staff).toContain('href="/event#courses"');
+    const assistant = draw({ ...card, card: { course: "zz links", library: null } }, true);
+    expect(text(assistant).replace(/&gt;/g, ">")).toBe(`Round 2 can't take scores yet: ${LACKS}. Ask an Organizer to add its card in Event details → Courses first.`);
+    expect(assistant).not.toContain("<a ");
+    const player = draw(card, false);
+    expect(text(player)).toBe(`Scores can't go in yet, because ${LACKS} for Round 2. Ask the organizer to add it. Write your scores down until then.`);
+    expect(player).not.toContain("<a ");
   });
 
   it("a round with its course is not mentioned", () => {
@@ -80,6 +96,16 @@ describe("on Rounds and formats", () => {
 
   it("with every round's course chosen there is nothing on the screen", () => {
     expect(draw([])).toBe("");
+  });
+});
+
+describe("on a board", () => {
+  it("the words stand on their own, found by their own mark and with no table under them", () => {
+    const words = "Round 1's points can't be worked out yet: zz links has no stroke index on its card. The scores entered are kept.";
+    const html = renderToStaticMarkup(<BoardWaits words={words} />);
+    expect(text(html)).toBe(words);
+    expect(html).toContain("data-board-waits");
+    expect(html).not.toContain("<table");
   });
 });
 

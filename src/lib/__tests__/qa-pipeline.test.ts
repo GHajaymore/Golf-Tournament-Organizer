@@ -122,9 +122,12 @@ describe("targeted rounds (2026-11-01: specs-by-area.mjs)", () => {
     const p = roundPlan(["src/components/BracketReports.tsx", "e2e/bracket-sections.spec.ts", "src/lib/__tests__/qa-pipeline.test.ts", "docs/testing.md"]);
     expect([p.tier, p.rounds, p.target?.area, p.crawl, p.nightly]).toEqual(["function", 1, "bracket", true, true]);
     expect(p.target?.scenarios).toEqual(["e"]);
-    expect(p.countries).toBe("trio");
-    // An area whose specs read days visits all six.
+    // An area whose specs read days visits all six, as the bracket's do since 24 Dec 2026 (the club's time beside a report).
+    expect(p.countries).toBe("all");
     expect(roundPlan(["src/components/print/PrintPages.tsx"]).countries).toBe("all");
+    // CONTROL: one whose specs read none visits the three that round's number picks.
+    const interest = roundPlan(["src/components/InterestForm.tsx"]);
+    expect([interest.target?.area, interest.countries]).toEqual(["interest", "trio"]);
   });
 
   it("FAIL-SAFE: anything not plainly in one area is today's full round, and says which file", () => {
@@ -331,9 +334,13 @@ describe("the parts of a round are cut so that none is long, and the longest sta
     expect(ordered.map((p) => p.id).sort()).toEqual(parts.map((p) => p.id).sort());
     const minutes = ordered.map((p) => typicalMinutes(p));
     expect(minutes, "not longest first").toEqual([...minutes].sort((a, b) => b - a));
-    // The re-cut parts are the front of the list; the short scenarios are the end of it.
-    expect(ordered[0].layer === "iphone" || ordered[0].layer === "firefox").toBe(true);
-    expect(ordered.slice(-4).every((p) => p.layer === "scenarios" || p.layer === "dependencies" || p.id === "mutation")).toBe(true);
+    // The mutation ratchet's parts are the front of the list, then the re-cut browser parts; the short scenarios
+    // are the end of it. The ratchet stood last, and on 23 Dec 2026 it started two hours in and ran for three more.
+    const ratchet = ordered.filter((p) => p.layer === "mutation").length;
+    expect(ratchet).toBeGreaterThan(1);
+    expect(ordered.slice(0, ratchet).every((p) => p.layer === "mutation"), "a mutation part waits behind a shorter one").toBe(true);
+    expect(["iphone", "firefox"]).toContain(ordered[ratchet].layer);
+    expect(ordered.slice(-4).every((p) => p.layer === "scenarios" || p.layer === "dependencies")).toBe(true);
     // CONTROL: the scenarios are not the longest.
     expect(typicalMinutes({ id: "scenario-j" })).toBeLessThan(typicalMinutes({ id: "suite-phone-1of4" }));
   });
@@ -425,7 +432,7 @@ describe("what runs when (item B)", () => {
     expect(keys("pr")).not.toContain("mutation");
   });
 
-  it("the ratchet's part sets up Node 22, which StrykerJS 10 needs; every other part keeps the app's 20", () => {
+  it("the ratchet's parts set up Node 22, which StrykerJS 10 needs; every other part keeps the app's 20", () => {
     // 2026-11-01: the first nightly with the ratchet ran it on Node 20, Stryker refused to start,
     // and the night was NOT CLEAN with no scores at all.
     const engines = JSON.parse(readVerbatim("node_modules/@stryker-mutator/core/package.json")).engines.node as string;
@@ -434,7 +441,25 @@ describe("what runs when (item B)", () => {
     expect(setup).toContain('default: "20"');
     expect(setup).toContain("node-version: ${{ inputs.node-version }}");
     const round = readVerbatim(".github/workflows/round.yml").replace(/\r\n/g, "\n");
-    expect(round).toContain("node-version: ${{ matrix.part.id == 'mutation' && '22' || '20' }}");
+    expect(round).toContain("node-version: ${{ matrix.part.layer == 'mutation' && '22' || '20' }}");
+    // By its LAYER, so the line holds for every one of its parts: each is in that layer, and nothing else is.
+    const parts = partsFor(1, { schedule: "nightly", countries: "all" }) as Part[];
+    const mine = parts.filter((p) => p.layer === "mutation");
+    expect(mine.length).toBeGreaterThan(1);
+    expect(parts.filter((p) => p.id.startsWith("mutation")).map((p) => p.id)).toEqual(mine.map((p) => p.id));
+  });
+
+  it("one layer can be tried on GitHub by hand, and neither the nightly nor a change's round can be cut down that way", () => {
+    const round = readVerbatim(".github/workflows/round.yml").replace(/\r\n/g, "\n");
+    const called = round.slice(round.indexOf("\n  workflow_call:\n"), round.indexOf("\n  push:\n"));
+    expect(called, "CONTROL: the called workflow's inputs").toContain("schedule:");
+    expect(called, "a nightly could be asked for one layer").not.toMatch(/^ {6}only:/m);
+    expect(round).toContain("ONLY_ASKED: ${{ github.event_name == 'workflow_dispatch' && inputs.only || '' }}");
+    // The verdict is given the plan's own arguments and not this one, so it still expects every part.
+    const add = round.slice(round.indexOf("- name: Add them up"), round.indexOf("- name: Keep the verdict"));
+    expect(add).toContain("--expect-parts");
+    expect(add).not.toMatch(/only/i);
+    expect(round).not.toMatch(/ARGS="\$ARGS[^"\n]*ONLY/);
   });
 
   it("a schedule or a country mode nobody defined is refused, not read as everything", () => {

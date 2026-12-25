@@ -4,7 +4,7 @@ import { clearsConcession, deriveMatchFromItsCards, recomputeTeamMatch } from "@
 import { COURSE_REF, roundCard } from "@/lib/services/course-resolution";
 import { playedOnBy } from "@/lib/services/courses";
 import { eventCurrencyRefusal } from "@/lib/services/money-recorded";
-import { parseDeadlineIso } from "@/lib/deadline";
+import { formatDeadline, parseDeadlineIso } from "@/lib/deadline";
 import {
   CLONED_EVENT_FIELDS,
   CLONED_STAGE_FIELDS,
@@ -13,6 +13,8 @@ import {
   CLONED_SKINS_POT_FIELDS,
 } from "@/lib/services/clone";
 import { copiedCalendar } from "@/lib/domain/copy-dates";
+import { asksAfterItsCourse, copiedCourse, copiedCourseFields } from "@/lib/domain/copied-course";
+import { copySeasonAnswer } from "@/lib/services/copy-season";
 import { organizationAccessFor } from "@/lib/services/org-access";
 import { clubToday } from "@/lib/domain/club-clock";
 import { newEventDefaults } from "@/lib/domain/event-defaults";
@@ -23,7 +25,7 @@ import { cardRefusal } from "@/lib/domain/scorecard-parse";
 import { clubCardToStore } from "@/lib/domain/club-course-card";
 import { prizeStructure, prizeStructureLines } from "@/lib/domain/prize-structures";
 import { looksLikeSkillPrize, onePrizeRefusal, onePrizeTickRefusal, type PrizeHolding } from "@/lib/domain/one-prize";
-import { EVENT_BUSY_REFUSAL, enteredCardCount, lockEventFirst, redrawBusy, redrawMatchSides, redrawRefusalFor, refusedIfBusy, reportBusy } from "@/lib/services/round-cards";
+import { EVENT_BUSY_REFUSAL, enteredCardCount, goOnIfBusy, lockEventFirst, redrawBusy, redrawMatchSides, redrawRefusalFor, refusedIfBusy, reportBusy } from "@/lib/services/round-cards";
 import type { Prisma } from "@prisma/client";
 import { oneCardPerSide, sideTakesPickUps, teamEntryChoices, type TeamEntryMode } from "@/lib/domain/team-entry";
 import { prisma } from "@/lib/db";
@@ -50,6 +52,10 @@ import { keepsASeason, leagueOf, standingsOverRefusal } from "@/lib/domain/leagu
 import { checkRateLimit } from "@/lib/rate-limit";
 import { cleanAnnouncement, cleanAnnouncementId, cleanPinFlag, type AnnouncementField } from "@/lib/domain/announcement-post";
 import { settingsOf, effectiveScoreStatus, hasAnyHole, loadEventState, loadEventStateUncached, playingStages } from "@/lib/services/tournament";
+// The entry file's Tee column (E2, 22 Dec): matched here alone, and written by the Tees box's own action.
+import { fileTeesFor } from "@/lib/services/entry-file-tees";
+import { chosenWhileImporting, FILE_TEE_LINE, fileTeeCheck, inFieldTeeCheck, matchFileTee } from "@/lib/domain/entry-file-tees";
+import { setPlayerTee } from "@/app/actions/courses";
 import { myPlayerIds, myPlayerIdsFor } from "@/lib/services/me";
 import { guestActorFor } from "@/lib/player-viewer";
 import type { GuestIdentity } from "@/lib/domain/player-link";
@@ -83,7 +89,7 @@ import type { Session } from "@/lib/auth";
 
 /** Who writes a score: an account session, or a guest's player link wearing its shape (J39/J40). */
 type ScoreActor = Session & { guest?: GuestIdentity | null };
-import { clubNameClash, formattingForEvent, golfTermsForEvent, organizationForNewEvent, settingsForNewEvent } from "@/lib/services/organization";
+import { clubNameClash, currencyForEvent, formattingForEvent, golfTermsForEvent, organizationForNewEvent, settingsForNewEvent } from "@/lib/services/organization";
 import { clubExistsQuestion } from "@/lib/domain/org-name-match";
 import { orgProfile } from "@/lib/domain/org-profile";
 import { accessibleEvents, effectiveAccess } from "@/lib/services/access";
@@ -110,6 +116,17 @@ import { carriedForm, formatFitsRound, naturalFormatFor, newRoundBasis } from "@
 import { PAIRS_KNOCKOUT_REFUSAL, isPairsKnockout, pairsDrawRefusal, roundShapeMismatch } from "@/lib/domain/round-shape";
 import { cleanIsoDate, dueBeforePlayed, roundDates, planSeasonDates, proposedRoundDays } from "@/lib/domain/round-dates";
 import { reviewCards, isCardLocked, isPartnerCardSigned, filledHoles, LOCKED_CARD_REFUSAL, SIGNED_PARTNER_REFUSAL } from "@/lib/domain/card-approval";
+import {
+  needsAttention,
+  shownCard,
+  isShownCard,
+  strokesAsShown,
+  changedSinceShownWords,
+  cardChangedDuringImportWords,
+  CARD_CHANGED_WHILE_APPROVING,
+  CARD_CHANGED_WHILE_REOPENING,
+  type ShownCard,
+} from "@/lib/domain/card-approval";
 import { cleanHoleResults, cleanStartingCards, cleanStrokes, isStroke, strokeFault } from "@/lib/domain/score-payload";
 import { cardRevision, overwritesUnseenFromAll, unanchoredMatchSave, MATCH_CHANGED_ELSEWHERE, MAX_STARTING_CARDS, SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
 import { fileMatchSideCard, writeMatchSideCard } from "@/lib/services/match-side-card";
@@ -155,13 +172,14 @@ import { outOfDateWords, type CardCell } from "@/lib/domain/card-write";
 import { cardCells, marksAfterWrite, pickUpMarksColumn, storedPickUpMarks, type PickUpMark } from "@/lib/domain/pick-up-mark";
 import { writeScorecard, certifyCard, assertSignsCards, assertRoundOpen, roundClosedRefusal, storedCard, type SaveCardResult } from "@/lib/services/scorecard-write";
 import { flightLabel } from "@/lib/domain/flight-label";
-import { carryPrizeLines, prizeLinesToRename, type RenamedFlight } from "@/lib/services/prize-lines-follow-a-flight";
-import { prizeLinesRecorded, prizeLinesSaid, prizesRenamedRecorded, wonPrizesRenamedSaid, type PrizeLinesMoved } from "@/lib/domain/prize-line";
+import { carryPrizeLines, prizeLinesToRename, takeOffLinesOfFlightsGone, type RenamedFlight } from "@/lib/services/prize-lines-follow-a-flight";
+import { prizeLinesRecorded, prizeLinesSaid, prizeRemovedWords, prizesRenamedRecorded, wonPrizesRenamedSaid, type PrizeLinesMoved } from "@/lib/domain/prize-line";
 import {
   freezeRoundHandicaps,
   handicapsFollowAgain,
   roundHandicapRows,
   roundHasReturnedCard,
+  SIDE_WRITE_TRANSACTION,
 } from "@/lib/services/round-handicap";
 import { cardOfRow, scoreWrite, sideStartsAgain, sidesLeftWithoutACardStartAgain, type ScoreDb } from "@/lib/services/side-in-round";
 import {
@@ -180,7 +198,7 @@ import { scoringForNewRound, eventAnswerNow, roundsToMoveWith, roundScoring, isS
 import { assertOwnMatch, matchNotHere, playerRoundRefusal } from "@/lib/services/match-membership";
 import { keeperGate, playersWhoEntered } from "@/lib/services/group-keeping";
 import { QUICK_ROUND_MAX_PLAYERS } from "@/lib/domain/quick-match";
-import { syncPlayerAccount, revokePlayerAccount } from "@/lib/services/player-access";
+import { grantPlayerAccounts, syncPlayerAccount, revokePlayerAccount } from "@/lib/services/player-access";
 import { notifyFieldChange } from "@/lib/services/field-notify";
 import { drainWaitlist, fieldLimitFor, promoteFromWaitlist } from "@/lib/services/waitlist";
 import { withEventIntakeLock } from "@/lib/services/intake-lock";
@@ -188,9 +206,11 @@ import { closedRoundsMissedBy, fieldFactsFor, fieldRefusal, fieldVerdictFor } fr
 import { reserveWords, unplacedWords, warnWords, type FieldWarn } from "@/lib/domain/field-change";
 import { concessionRefusal, storedMatchIsOver } from "@/lib/domain/match";
 import { LEFT_THE_FIELD } from "@/lib/domain/left-the-field";
-import { parseCsv, hasNameColumn, cell, type CsvTable } from "@/lib/csv";
-import { planCsvSignups, readChoices, maskEmail, maskHandicapId, type SignupRowPlan } from "@/lib/domain/csv-signups";
+import { parseCsv, csvRowsRefusal, hasNameColumn, cell, saidCell, type CsvTable } from "@/lib/csv";
+import { planCsvSignups, readChoices, tooManyOfOneName, maskEmail, maskHandicapId, type SignupRowPlan } from "@/lib/domain/csv-signups";
 import { GUEST, MEMBER, CODES_TURNED_ON, isGuest, readStanding, type EntryStanding, type StandingCheck } from "@/lib/domain/entry-standing";
+import { inOneLine, noMemberSay, tallyNames, type NameLines } from "@/lib/domain/left-out-words";
+import { HANDICAP_ID_MAX, heldIdWords, idKey, keepsHisPlace, leavesTheNameFree, namesakeInFieldWords, personKey, sameEntrant } from "@/lib/domain/entry-member";
 import { cloneSingleMatchRule, parseSingleMatchRule, singleMatchRuleRefusal } from "@/lib/domain/single-match";
 import { singleMatchFor, type SingleMatchView } from "@/lib/services/single-match";
 import { resolveThirdPlace, THIRD_PLACE_IN_FLIGHTS, THIRD_PLACE_LABEL } from "@/lib/domain/third-place";
@@ -216,7 +236,7 @@ import { figureRefusal } from "@/lib/domain/committee-figure";
 import { ensureRegistrationCode, drawRegistrationCode } from "@/lib/services/guest-entry";
 import { formatAccessCode } from "@/lib/code-format";
 import { phoneRequiredFor, PLANS } from "@/lib/plans";
-import { STAGE_DESCRIPTIONS, isStageType, isHeadToHead, isPlayingRound, isStraightKnockout, isKnockoutRound, KNOCKOUT_STAGE_TYPES, MAX_ROUNDS_AT_ONCE } from "@/lib/stage-types";
+import { STAGE_DESCRIPTIONS, isStageType, isHeadToHead, isPlayingRound, isKnockoutRound, KNOCKOUT_STAGE_TYPES, MAX_ROUNDS_AT_ONCE } from "@/lib/stage-types";
 import { randomUUID } from "node:crypto";
 import { isCupSession, lineupHidden, LINEUP_HIDDEN, keepsConcession, type CupFormatAsk } from "@/lib/domain/cup-lineup";
 import { changeCupFormat, changeRoundHoles, cupLineupHoldsFlights, cupMoveRefusal, leftInLineup } from "@/lib/services/cup-lineup";
@@ -265,13 +285,12 @@ import {
   planRenamed,
   planReseeded,
   serializeFlightPlan,
-  type FlightEntrant,
   type FlightPlan,
   type FlightPlanResult,
 } from "@/lib/domain/bracket-flights";
-import { reportsHoldWords, type DrawAsked } from "@/lib/domain/bracket";
+import { closedWithoutAsking, NOBODY_PLAYED_THAT_TIE, reportsHoldWords, tieHadNoMatch, type DrawAsked } from "@/lib/domain/bracket";
 import { knockoutSetupPlace } from "@/lib/domain/draw-sections";
-import { asDrawn, cleanSeen, drawnAsSeen, sidesOf, STAMPED, stillThisDraw, type Sides } from "@/lib/domain/drawn-as-seen";
+import { asDrawn, asThePageShowed, cleanReportShowed, cleanSeen, cleanShowed, drawnAsSeen, sidesOf, STAMPED, stillThisDraw, type ReportShown, type Sides } from "@/lib/domain/drawn-as-seen";
 import { ClubNotTold, DRAWN_ROW, fileCardsForAnOldPair, fileRowDrawnAgain, forThisDraw, noSuchMatchAnswer, OLD_PAIR_READ, type DrawnAgainRefusal, type HeldPress } from "@/lib/services/drawn-again";
 import type { WhoGoesThrough } from "@/lib/services/who-goes-through";
 // The boundary's one margin rule — a player's report and the console's result
@@ -283,10 +302,11 @@ import { organizationWasNamed } from "@/lib/org-naming";
 import { cleanMatchTiebreakers, OFFERED_MATCH_TIEBREAKS } from "@/lib/domain/match-tiebreak";
 import { isCutScope, cutTieRuleOf, cutTieDecisionsOf } from "@/lib/domain/cut";
 import { blanksKeepSaved, cardsLeftAloneWords, importShapesFor, isStrokeShape, noHolesWords, notScoresWords, type ScoreImportShape } from "@/lib/domain/score-import";
-import { upsertMember, memberGender, organizationIdForEvent } from "@/lib/services/roster";
+import { upsertMember, memberGender, membersInTheEvent, organizationIdForEvent, MEMBER_HELD, type HeldMember } from "@/lib/services/roster";
+import { membersAlreadyIn } from "@/lib/domain/roster-link";
 import { placementOnApproval, parseHandicapInput, saidHandicapType } from "@/lib/domain/registration-intake";
 import { indexKind, kindOfFigure, saidKind, storedIndex } from "@/lib/domain/stored-index";
-import { entryIndex } from "@/lib/domain/lower-index";
+import { flightEntrants } from "@/lib/services/bracket-flights-props";
 import {
   marginRefusal,
   marginToHoles,
@@ -301,7 +321,8 @@ import {
 } from "@/lib/domain";
 import type { FormationRule, HoleResult } from "@/lib/domain";
 import { NO_NINES, readResultOnly, resultOnlyColumn } from "@/lib/domain/result-only";
-import { finalResultWrite, landedMeanwhile } from "@/lib/services/final-result";
+import { concessionReplaced, finalResultWrite, landedMeanwhile, leftAsConceded, overConcession } from "@/lib/services/final-result";
+import { concessionStands } from "@/lib/domain/concession-stands";
 import { FORMAT_NAMES } from "@/lib/formats";
 import { isLeaguePointsSystem, LEAGUE_CUT_REFUSAL } from "@/lib/domain/league-meeting";
 import { findFormat, inputChoices, isPlayable, lookupFormat, needsTeams } from "@/lib/formats";
@@ -315,6 +336,9 @@ import { logAudit, roundWordsFor } from "@/lib/services/action-shared";
 import { acrossRoundsRefusal, afterTermChange, beforeTermChange, roundRefusal, roundVerdictFor } from "@/lib/services/round-change";
 import { filesMatches, goesWithItWords, redrawWords, SCHEDULES_WORDS } from "@/lib/domain/round-change";
 import { purgeEvent, purgeRound } from "@/lib/services/purge";
+import { scoreReader } from "@/lib/domain/round-without-a-course";
+import { cardStopsTheChange } from "@/lib/services/round-card-lines";
+import { ROUND_TERMS, roundChangedMeanwhile } from "@/lib/services/round-as-read";
 import { archiveRefusalFor, archiveRefusalOf, assertEventWritable } from "@/lib/services/club-archive";
 import { holesChanged } from "@/lib/domain/card-correction";
 import { isFinished, isLaunched } from "@/lib/domain/lifecycle-state";
@@ -323,16 +347,34 @@ import { carrierNamesFor, matchCarrierGroup } from "@/lib/services/match-carrier
 import { playsInMatch } from "@/lib/services/match-access";
 import { ensureRoundCodes, codesOnForAnEntryWithoutEmail } from "@/lib/services/round-codes";
 import { isSupportedLocale, formatDayRange, resolveLocale } from "@/lib/domain/locale";
-import { isCurrencyCode } from "@/lib/domain/money-format";
+import { isCurrencyCode, minorUnitDigits, money as moneyWords } from "@/lib/domain/money-format";
+import {
+  changedElsewhere,
+  changedLookAgain,
+  choseOverUnseen,
+  clearedOverUnseen,
+  indexKindWords,
+  indexWithKind,
+  keptSentence,
+  lookAgain,
+  plainFigure,
+  sameFigure,
+  savedKeeping,
+  typedOverUnseen,
+  type Saw,
+  type SeenFact,
+} from "@/lib/domain/seen-figure";
+import { onlyWritten, pressAsSeen, sawOf, seenOf } from "@/lib/services/seen-press";
 import { pointsProblem } from "@/lib/domain/points-problem";
 import { resultsTheRepairDiscards } from "@/lib/services/regroup";
-import { forgetTableCutsFrom } from "@/lib/services/cut-record";
+import { divisionFollowsTheCut, forgetTableCutsFrom } from "@/lib/services/cut-record";
 import { cardOnOtherTeesWords, PLACEMENT_WOULD_DISCARD, placementChangesTee, type FieldChange } from "@/lib/domain/field-change";
 import { teeForPlay } from "@/lib/services/handicaps";
 import { matchStartsFor } from "@/lib/services/match-start";
 import { ladiesTeeFor, ladiesTeeOn } from "@/lib/domain/handicap";
 import { LAUNCH_WORDS } from "@/lib/domain/launch-words";
-import { OTHER_EVENT_WORDS } from "@/lib/domain/shown-event";
+import { OTHER_EVENT_WORDS, oldScreenWords } from "@/lib/domain/shown-event";
+import { oneId } from "@/lib/domain/one-id";
 import { eventDaysToSave, type KeptDays } from "@/lib/services/event-days";
 
 /**
@@ -418,6 +460,11 @@ async function staffEventOrRefusal(): Promise<{ eventId: string } | { refused: s
     if (refused) return { refused };
     throw e;
   }
+}
+
+/** An assistant has no course library, so words that send somebody to it send him to an Organizer (`cardStopsTheChange`). */
+async function pressedByAnAssistant(): Promise<boolean> {
+  return (await getSession())?.role === "assistant";
 }
 
 /** Organizer or Assistant Organizer — operational tasks. */
@@ -743,6 +790,94 @@ async function refresh(eventId?: string) {
   if (id) boardChanged(id);
 }
 
+/*
+ * ── Event setup's facts, read by saveEvent and setTournamentDates: helpers that only read or guard ──
+ * They sit above the first action, not under setInviteMessage: the card sweep (card-refusal.test.ts) reads each action to the
+ * next export, and a helper that names the card's columns would make the action above it look like a card writer. None of
+ * them writes: a write built in a helper is unseen by that sweep wherever the helper sits, so a write stays in its action.
+ */
+/** What a details press is judged against: the event as read in the same door. */
+const EVENT_HELD = {
+  organizationId: true, name: true, status: true, shape: true, format: true, course: true, courseId: true, courseMode: true,
+  customPars: true, customStrokeIndex: true, fromCourseId: true, startOn: true, endOn: true, dates: true, playerCountMode: true, city: true, address: true,
+  playKind: true, datesTentative: true,
+} as const satisfies Prisma.EventSelect;
+type EventHeld = Prisma.EventGetPayload<{ select: typeof EVENT_HELD }>;
+/** A card's list as the club keeps it (JSON text), or as a screen saw it (a list); none is null. */
+const cardList = (v: unknown): number[] | null => {
+  let list: unknown = v;
+  if (typeof v === "string") {
+    try {
+      list = v.trim() ? JSON.parse(v) : null;
+    } catch {
+      list = null;
+    }
+  }
+  return Array.isArray(list) && list.length > 0 ? list.map(Number) : null;
+};
+const cardOf = (v: unknown) => {
+  const o = v && typeof v === "object" && !Array.isArray(v) ? (v as { pars?: unknown; strokeIndex?: unknown }) : {};
+  return { pars: cardList(o.pars), strokeIndex: cardList(o.strokeIndex) };
+};
+const text = (_p: string, v: unknown) => String(v ?? "").trim();
+/**
+ * The facts of Event details (D19-UNTOUCHED-BOX). The course is one fact with the event's own card (rule 5: a card belongs to its
+ * course), and so are the first and last day; with the format and how the field is counted, they decide the event (rule 2). The
+ * name, city, address, what it is called and whether the dates are settled are plain (rule 3).
+ */
+const EVENT_FACTS: readonly SeenFact[] = [
+  { name: "course", parts: ["course", "courseId", "courseMode", "card"], decides: true, clean: (p, v) => (p === "card" ? cardOf(v) : p === "courseMode" ? (v === "open" ? "open" : "fixed") : text(p, v)) },
+  { name: "days", parts: ["startOn", "endOn"], decides: true, clean: text },
+  { name: "format", parts: ["format"], decides: true, clean: text },
+  { name: "playerCountMode", parts: ["playerCountMode"], decides: true, clean: text },
+  { name: "name", parts: ["name"], decides: false, clean: text },
+  { name: "city", parts: ["city"], decides: false, clean: text },
+  { name: "address", parts: ["address"], decides: false, clean: text },
+  { name: "playKind", parts: ["playKind"], decides: false, clean: text },
+  { name: "datesTentative", parts: ["datesTentative"], decides: false, clean: (_p, v) => v === true },
+];
+type EventFactsHeld = ReturnType<typeof eventFacts>;
+const eventFacts = (e: EventHeld) => ({
+  course: e.course, courseId: e.courseId ?? "", courseMode: e.courseMode, card: { pars: e.customPars, strokeIndex: e.customStrokeIndex },
+  startOn: e.startOn, endOn: e.endOn, format: e.format, playerCountMode: e.playerCountMode,
+  name: e.name, city: e.city, address: e.address, playKind: e.playKind, datesTentative: e.datesTentative,
+});
+/** Each decision as the club says it. */
+const courseWords = (e: EventHeld) => (e.courseMode === "open" ? "the players' own choice of course" : e.course || "no course");
+const eventWords = (fact: string, e: EventHeld): { subject: string; now: string; plural?: boolean } => {
+  if (fact === "days") return { subject: "The days", now: e.dates || "no fixed days", plural: true };
+  if (fact === "format") return { subject: "The format", now: e.format === "stroke" ? "stroke play" : "match play" };
+  if (fact === "playerCountMode") return { subject: "How the field is counted", now: e.playerCountMode === "manual" ? "by hand" : "from the entries" };
+  return { subject: "The course", now: courseWords(e) };
+};
+/** A whole press refused for one decision (Q2). The course seen but not its own card: the card is named (N4b). */
+function eventRefusal(fact: string, e: EventHeld, saw: Record<string, unknown> | undefined): string {
+  const course = EVENT_FACTS[0];
+  const sawCourse = !!saw && ["course", "courseId", "courseMode"].every((p) => !(p in saw) || sameFigure(course, p, saw[p], eventFacts(e)[p as "course"]));
+  if (fact === "course" && sawCourse) return changedLookAgain(`The card for ${courseWords(e)}`);
+  const w = eventWords(fact, e);
+  return lookAgain(w.subject, w.now, w.plural);
+}
+/** "Saved." and what was kept that the press did not send (Q1), or nothing. */
+const eventKeptWords = (kept: readonly string[], e: EventHeld): string =>
+  savedKeeping(kept.filter((f) => EVENT_FACTS.some((x) => x.name === f && x.decides)).map((f) => {
+    const w = eventWords(f, e);
+    return keptSentence(w.subject, w.now, w.plural);
+  })) ?? "";
+/** The decisions a write changes, as they were read: the WHERE that refuses one landed in between. */
+const eventGuard = (e: EventHeld, writes: ReadonlySet<string>): Prisma.EventWhereInput => ({
+  ...(["course", "courseId", "courseMode"].some((p) => writes.has(p))
+    ? { course: e.course, courseId: e.courseId, courseMode: e.courseMode, customPars: e.customPars, customStrokeIndex: e.customStrokeIndex }
+    : {}),
+  ...(writes.has("startOn") || writes.has("endOn") ? { startOn: e.startOn, endOn: e.endOn } : {}),
+  ...(writes.has("format") ? { format: e.format } : {}),
+  ...(writes.has("playerCountMode") ? { playerCountMode: e.playerCountMode } : {}),
+});
+/** The days alone, for Save dates. */
+const DAY_FACTS = EVENT_FACTS.filter((f) => f.name === "days");
+/** A decision written over in between this door's read and its write: the transaction rolls back, and the press is judged again. */
+const SEEN_MOVED = "SEEN_MOVED";
+
 /* ── Registration ─────────────────────────────────────────────────────── */
 
 export interface SignupInput {
@@ -751,6 +886,8 @@ export interface SignupInput {
   email?: string;
   phone?: string;
   ghin?: string;
+  /** The club's membership number: with the handicap ID, what tells two people of one name apart (Golf, 22 Dec, Q3). */
+  memberNumber?: string;
   /** A visitor's own handicap body — `ghin` is their number with it. "" for the club's. */
   handicapBodyId?: string;
   homeClub?: string;
@@ -771,9 +908,30 @@ export interface SignupInput {
 export interface SignupResult {
   ok: boolean;
   error?: string;
+  /** Refused because the club holds a figure the person never saw: what it holds (D19-UNTOUCHED-BOX). */
+  changed?: Record<string, unknown>;
   /** After launch: what is left to do for the new entry (a tee time, a flight). */
   said?: string;
 }
+
+/** An entry as Add player's duplicate check reads it, with the member it is filed under. */
+interface EnteredSeen {
+  name: string;
+  status: string;
+  email: string;
+  ghin: string;
+  groupId: string | null;
+  member: { ghin: string; memberNumber: string } | null;
+}
+
+/** What tells an entry apart from a namesake (`sameEntrant`): its own handicap ID, else its member's; its member's number. */
+const enteredKeys = (p: Pick<EnteredSeen, "name" | "ghin" | "member">) => ({
+  name: p.name,
+  ghin: p.ghin || p.member?.ghin || "",
+  memberNumber: p.member?.memberNumber ?? "",
+});
+/** The same, with whether it is in the field, its email, and whether it is filed under a member. */
+const enteredAs = (p: EnteredSeen) => ({ ...enteredKeys(p), status: p.status, email: p.email, inMembers: p.member !== null });
 
 /**
  * A CASUAL ROUND HOLDS AT MOST EIGHT (Ajay, 2026-09-08: "number of players
@@ -875,6 +1033,12 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
   if (cleanPhone && (!looksLikePhone(cleanPhone) || cleanPhone.length > PHONE_MAX)) {
     return { ok: false, error: "That doesn't look like a phone number." };
   }
+  // What tells two people of one name apart: held to a length a number can be, and said, not cut.
+  const cleanGhin = String(input.ghin ?? "").trim();
+  const cleanNumber = guest ? "" : String(input.memberNumber ?? "").trim();
+  if (cleanGhin.length > HANDICAP_ID_MAX) return { ok: false, error: `Keep the handicap ID to ${HANDICAP_ID_MAX} characters.` };
+  if (cleanNumber.length > HANDICAP_ID_MAX) return { ok: false, error: `Keep the member number to ${HANDICAP_ID_MAX} characters.` };
+  const entrant = { name: clean, ghin: cleanGhin, memberNumber: cleanNumber };
   /**
    * The same de-duplication the public form has always done.
    *
@@ -915,17 +1079,42 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
   // Asked twice: here, so a plain duplicate costs nothing more, and AGAIN under
   // the intake lock below (J46), which is the one that holds when two presses
   // arrive together.
+  //
+  // TWO PEOPLE OF ONE NAME (Golf, 22 Dec 2026, Q3): a namesake in the field is the same person only when nothing tells
+  // the two apart (`sameEntrant`). A handicap ID or member number that differs from the one entered (his own, or his
+  // member's) is another person, who enters: the son beside his father, withdrawn or not. The same ID is still refused.
+  // And a withdrawn entry nothing is known of does not stop somebody with a handicap ID (`leavesTheNameFree`, 24 Dec).
+  const DUPLICATE_SEEN = { name: true, status: true, email: true, ghin: true, groupId: true, member: { select: { ghin: true, memberNumber: true } } } as const;
   const findDuplicate = (db: Pick<typeof prisma, "player">) =>
     cleanEmail
       ? db.player.findFirst({
           where: { eventId, ...byAddress(cleanEmail) },
-          select: { name: true, status: true },
+          select: DUPLICATE_SEEN,
         })
-      : db.player.findFirst({
-          where: { eventId, name: { equals: clean, mode: "insensitive" } },
-          select: { name: true, status: true },
-        });
-  const duplicateRefusal = (duplicate: { name: string; status: string }): SignupResult => {
+      : db.player
+          .findMany({
+            where: { eventId, name: { equals: clean, mode: "insensitive" } },
+            select: DUPLICATE_SEEN,
+          })
+          .then((namesakes) => namesakes.find((p) => sameEntrant(entrant, enteredKeys(p)) && !leavesTheNameFree(entrant, enteredAs(p))) ?? null);
+  // The plan's field cap over the stored number, as `register` and `enter` do.
+  // A club moved down to Par keeps the unlimited field it set on a higher tier,
+  // and this confirmed an eleventh player past a ten-player cap (2026-09-30).
+  const capacity = await fieldLimitFor(event);
+  const unlimited = capacity <= 0; // 0 = open / unlimited field
+  const drawsMatches = verdict.ok && verdict.warn === "matches-drawn";
+  /** Asked only to word the refusal: could the one entered be withdrawn, this one added and he put back, and lose nothing by it? */
+  const losesNothing = async (entered: EnteredSeen): Promise<boolean> => {
+    // A round robin draws the new one's matches against who is in his flight NOW, and Put back draws none: the two would have no match.
+    if (drawsMatches && entered.groupId === flightId) return false;
+    const [inField, waiting, noneMovesIn] = await Promise.all([
+      prisma.player.count({ where: { eventId, status: "confirmed" } }),
+      prisma.player.count({ where: { eventId, status: "waitlisted" } }),
+      fieldRefusal(eventId, "add"),
+    ]);
+    return keepsHisPlace({ status: entered.status, limit: capacity, inField, waitingMovesIn: noneMovesIn ? 0 : waiting, reserve });
+  };
+  const duplicateRefusal = async (duplicate: EnteredSeen): Promise<SignupResult> => {
     const how = cleanEmail ? "with that email" : "under that name";
     return {
       ok: false,
@@ -938,17 +1127,19 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
             ? // "Already in the field" is the one thing they are not, and a
               // second entry beside the ruling would quietly undo it.
               `${duplicate.name} is already entered ${how} and has been disqualified — reinstate them on Entries rather than adding a second entry.`
-            : `${duplicate.name} is already in the field ${how}.`,
+            : cleanEmail
+              ? `${duplicate.name} is already in the field ${how}.`
+              : // The way out, in Golf's words: what tells a second person of the name apart.
+                namesakeInFieldWords(duplicate.name, clean, enteredAs(duplicate), {
+                  guest,
+                  underWay: launchedForWithdrawal(event),
+                  keepsPlace: await losesNothing(duplicate),
+                }),
     };
   };
   const duplicate = await findDuplicate(prisma);
-  if (duplicate) return duplicateRefusal(duplicate);
+  if (duplicate) return await duplicateRefusal(duplicate);
 
-  // The plan's field cap over the stored number, as `register` and `enter` do.
-  // A club moved down to Par keeps the unlimited field it set on a higher tier,
-  // and this confirmed an eleventh player past a ten-player cap (2026-09-30).
-  const capacity = await fieldLimitFor(event);
-  const unlimited = capacity <= 0; // 0 = open / unlimited field
   // Entering someone in a tournament is also how they join the club roster —
   // so the club list is never a separate chore an organizer has to remember.
   const saidIndex = saidKind(input.handicapType);
@@ -957,8 +1148,12 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
     // A guest is matched onto nobody: never onto a member of the same name, whose
     // index this staff door would otherwise restate (design §4.3).
     // "" where the caller did not say 9 or 18, so it restates nobody's kind.
-    { ...input, handicapType: saidIndex ?? "", name: clean, email: cleanEmail, phone: cleanPhone, guest },
+    // Who they are on the members list is `whoIsEntering`'s (22 Dec): unsure, and the entry is filed under nobody.
+    { ...input, handicapType: saidIndex ?? "", name: clean, email: cleanEmail, phone: cleanPhone, ghin: cleanGhin, memberNumber: cleanNumber, guest },
     "staff",
+    prisma,
+    // Never the member somebody already in the event is filed under: added by an email beside his father, a son was written on him.
+    { taken: await membersInTheEvent(event.organizationId, eventId) },
   );
   const gender = await memberGender(memberId);
   // And the entry is the index the roster row was just asked to take: unsaid, the figure the member holds is what it is there.
@@ -999,7 +1194,7 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
     });
     return { duplicate: null, status, id: created.id };
   });
-  if (placed.status === null) return duplicateRefusal(placed.duplicate);
+  if (placed.status === null) return await duplicateRefusal(placed.duplicate);
   const status = placed.status;
   let inFlight = !!flightId && status === "confirmed";
   let notDrawn = false;
@@ -1042,7 +1237,9 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
     : reserve
       ? reserveWords(clean)
       : lateEntryWords(event.status, clean, status, verdict.ok ? verdict.warn : null, flightName);
-  const said = [late, codesOn ? CODES_TURNED_ON : ""].filter(Boolean).join(" ");
+  // Golf, 24 Dec, 4c: entered, and filed under nobody because nothing settles who it is. A guest has no member to be linked to.
+  const noMember = !guest && memberId === null ? inOneLine(noMemberSay([{ name: clean, lines: 1 }])) : "";
+  const said = [late, codesOn ? CODES_TURNED_ON : "", noMember].filter(Boolean).join(" ");
   return { ok: true, said: said || undefined };
 }
 
@@ -1069,6 +1266,48 @@ export interface SignupPatch {
   handicapType?: string;
   email?: string;
   phone?: string;
+  /** The handicap ID: never one another member of the club holds (Golf and Security, 22 Dec). */
+  ghin?: string;
+  /** What the box showed when the typing began, by fact (D19-UNTOUCHED-BOX, `domain/seen-figure.ts`). */
+  saw?: Saw;
+}
+
+/**
+ * An entry's facts, as a press judges them: the index decides strokes (rule 2); name, phone and handicap ID are plain text (rule 3). The email
+ * hands the entry's sign-in to whoever holds it (`tournament.ts` revokes the old address and grants the new one), so it is rule 2
+ * too (the ruling's "Unruled fields", 23 Dec): typed over an address another screen changed, it is refused naming it.
+ */
+const SIGNUP_FACTS: readonly SeenFact[] = [
+  // The figure WITH ITS KIND, one fact (rule 5; the review of 23 Dec, item 5): a nine-hole 12.4 plays as 24.8 over eighteen.
+  { name: "handicap", parts: ["handicap", "handicapType"], decides: true, clean: (p, v) => (p === "handicapType" ? indexKind(v) : plainFigure(p, v)) },
+  { name: "email", parts: ["email"], decides: true, clean: (_p, v) => String(v ?? "").trim().toLowerCase() },
+  { name: "name", parts: ["name"], decides: false },
+  { name: "phone", parts: ["phone"], decides: false },
+  { name: "ghin", parts: ["ghin"], decides: false },
+];
+const signupHeld = (p: { handicap: number; handicapType: string; email: string; name: string; phone: string; ghin: string }) => ({
+  handicap: p.handicap, handicapType: indexKind(p.handicapType), email: p.email, name: p.name, phone: p.phone, ghin: p.ghin,
+});
+/**
+ * The refusal of a press typed over a figure the person never saw, in the ruling's words. An index is said with its kind where the
+ * kind held is not the kind seen, or not the kind sent (Golf, "Three sentences, 23 Dec", 1): "Changed to a 9-hole index of 12.4 on
+ * another screen. You typed 9.8: type it again to replace it." Both eighteen all through: the figure alone, as before.
+ */
+function signupRefusal(fact: string, player: { name: string; handicap: number; handicapType: string; email: string }, patch: SignupPatch): SignupResult {
+  if (fact === "email") return { ok: false, error: lookAgain(`${player.name}'s email`, player.email || "no email"), changed: { email: player.email } };
+  const held = indexKind(player.handicapType);
+  const seen = sawOf(patch)?.handicapType;
+  const chose = saidKind(patch.handicapType);
+  const typed = patch.handicap !== undefined && Number.isFinite(patch.handicap);
+  const named = (seen !== undefined && indexKind(seen) !== held) || (chose !== null && chose !== held);
+  const now = indexWithKind(indexFigure(player.handicap), held, named);
+  const error =
+    typed && chose
+      ? typedOverUnseen(now, `${indexFigure(Number(patch.handicap))} as ${chose === "9" ? "a" : "an"} ${indexKindWords(chose)}`)
+      : typed
+        ? typedOverUnseen(now, indexFigure(Number(patch.handicap)))
+        : choseOverUnseen(now, indexKindWords(chose ?? held));
+  return { ok: false, error, changed: { handicap: player.handicap, handicapType: held } };
 }
 
 /** Edit an existing player's details in place — e.g. correcting a handicap after import. */
@@ -1097,7 +1336,9 @@ export async function updateSignup(playerId: string, patch: SignupPatch): Promis
     // this action exists for, correcting an index that arrived blank in a CSV.
     // Without this the roster would keep refusing the correction as "no claim".
     // With its kind: a figure typed over a nine-hole index by a caller that does not say is an eighteen's.
-    Object.assign(data, storedIndex(patch.handicap, kindOfFigure(patch.handicap, saidKind(patch.handicapType), player), "manual"));
+    // A press that says what it saw and chose no kind keeps the kind held (rule 1: the kind was not sent; Golf, "Three sentences", 1).
+    const kind = saidKind(patch.handicapType) ?? (sawOf(patch) ? indexKind(player.handicapType) : kindOfFigure(patch.handicap, null, player));
+    Object.assign(data, storedIndex(patch.handicap, kind, "manual"));
   } else if (saidKind(patch.handicapType)) {
     // The figure on file, said to be the other kind.
     Object.assign(data, storedIndex(player.handicap, indexKind(patch.handicapType), player.handicapSource));
@@ -1145,8 +1386,60 @@ export async function updateSignup(playerId: string, patch: SignupPatch): Promis
     }
     data.phone = phone;
   }
+  const organizationId = await organizationIdForEvent(eventId);
+  if (patch.ghin !== undefined) {
+    /**
+     * A HANDICAP ID, CHECKED HERE (Security, 22 Dec, 7a and 7b): held to a number's length, and "N/A" or zeros are
+     * blank. Never one another member of the club holds, of any name: the father's entry given his son's 7002 would
+     * have the son's index fetched for the father. Refused in Golf's words, and nothing of the edit is saved.
+     */
+    const typed = String(patch.ghin).trim();
+    if (typed.length > HANDICAP_ID_MAX) return { ok: false, error: `Keep the handicap ID to ${HANDICAP_ID_MAX} characters.` };
+    const key = idKey(typed);
+    if (key && organizationId) {
+      const holders = await prisma.member.findMany({
+        where: { organizationId, ghin: { not: "" }, ...(player.memberId ? { id: { not: player.memberId } } : {}) },
+        select: { name: true, ghin: true },
+      });
+      // An entry filed under nobody may be the member who holds it: that is who `upsertMember` links it to below.
+      const holder = holders.find((m) => idKey(m.ghin) === key && (!!player.memberId || personKey(m.name) !== personKey(player.name)));
+      if (holder) return { ok: false, error: heldIdWords(typed, player.name, holder.name) };
+    }
+    data.ghin = key ? typed : "";
+  }
   if (Object.keys(data).length === 0) return { ok: true };
-  await prisma.player.update({ where: { id: playerId }, data });
+  // What decides is written only over the figure the person saw (rule 2; the same figure again is Saved, rule 4), and only over
+  // the figure read above: one landed between that read and this write is judged again from a fresh read.
+  const judged = pressAsSeen(SIGNUP_FACTS, signupHeld(player), patch);
+  if (!judged.ok) {
+    await refresh();
+    return signupRefusal(judged.fact, player, patch);
+  }
+  // Only what was judged is written (the review of 23 Dec, item 5): a fact sent as the club holds it writes nothing (rule 4).
+  if (sawOf(patch)) {
+    const indexWritten = judged.write.includes("handicap") || judged.write.includes("handicapType");
+    for (const key of Object.keys(data)) {
+      const index = key === "handicap" || key === "handicapType" || key === "handicapSource";
+      if (index ? !indexWritten : !judged.write.includes(key)) delete data[key];
+    }
+    if (Object.keys(data).length === 0) {
+      await refresh();
+      return { ok: true };
+    }
+  }
+  const guard = {
+    ...(data.handicap !== undefined || data.handicapType !== undefined ? { handicap: player.handicap, handicapType: player.handicapType } : {}),
+    ...(data.email !== undefined ? { email: player.email } : {}),
+  };
+  const wrote = await prisma.player.updateMany({ where: { id: playerId, eventId, ...guard }, data });
+  if (wrote.count === 0) {
+    const now = await prisma.player.findFirst({ where: { id: playerId, eventId } });
+    if (!now) return { ok: false, error: "Player not found." };
+    const again = pressAsSeen(SIGNUP_FACTS, signupHeld(now), patch);
+    await refresh();
+    if (!again.ok) return signupRefusal(again.fact, now, patch);
+    return { ok: false, error: `${now.name}'s details were changed on another screen. Look again before saving.` };
+  }
 
   /**
    * A CASUAL ROUND TAKES THE CORRECTION (2026-10-07).
@@ -1174,21 +1467,22 @@ export async function updateSignup(playerId: string, patch: SignupPatch): Promis
   }
 
   // Correcting a detail here corrects it on the roster too — that's the point
-  // of having one record per person. Re-resolving rather than updating the
-  // linked member directly, because a changed email may now identify someone
-  // else on the roster (or nobody, in which case they're added).
+  // of having one record per person: on the member the entry is filed under,
+  // gaps filled. AN EDIT KEEPS ITS MEMBER (Golf, 22 Dec 2026, Q2): it never
+  // finds anybody again by name or address, so a mobile typed for the son is
+  // never written on his father and the son's entry never moves to him. An entry
+  // filed under nobody may be linked, by `whoIsEntering`, as Add would link it.
   //
   // Not a guest already on the roster: a guest is matched onto nobody, so
   // re-resolving would add a fresh row of theirs on every correction. Their row
   // is the one they were given when entered (design §4.3).
-  const organizationId = await organizationIdForEvent(eventId);
   const guest = isGuest(player);
   if (organizationId && !(guest && player.memberId)) {
     const memberId = await upsertMember(organizationId, {
       name: (data.name as string) ?? player.name,
       email: (data.email as string) ?? player.email,
       phone: (data.phone as string) ?? player.phone,
-      ghin: player.ghin,
+      ghin: (data.ghin as string) ?? player.ghin,
       homeClub: player.homeClub,
       handicap: (data.handicap as number) ?? player.handicap,
       handicapType: (data.handicapType as string) ?? player.handicapType,
@@ -1198,6 +1492,9 @@ export async function updateSignup(playerId: string, patch: SignupPatch): Promis
       // Details only: an existing member's index is changed through
       // `setPlayerIndex`, which asks first (2026-10-16).
       "staff-details",
+      prisma,
+      // An entry filed under nobody is never linked to a member another entry of the event has.
+      { known: player.memberId, taken: player.memberId ? undefined : await membersInTheEvent(organizationId, eventId, playerId) },
     );
     if (memberId && memberId !== player.memberId) {
       await prisma.player.update({ where: { id: playerId }, data: { memberId } });
@@ -1253,16 +1550,21 @@ export type RemoveResult =
   | { ok: true; outcome: "deleted" | "withdrawn" | "missing"; said: string }
   | { ok: false; error: string };
 
-export async function removeSignup(playerId: string): Promise<RemoveResult> {
-  const eventId = await requireStaffEvent();
-  if (typeof playerId !== "string" || !playerId) return { ok: false, error: "Choose a player." };
-  const refused = await fieldRefusal(eventId, "withdraw");
-  if (refused) return { ok: false, error: refused };
-  const player = await prisma.player.findUnique({ where: { id: playerId } });
-  if (!player || player.eventId !== eventId) return { ok: true, outcome: "missing", said: "" };
+/** Whether a removal from this tournament now keeps the entry as withdrawn (`launchedForWithdrawal`). */
+async function launchedForTakingOut(eventId: string): Promise<boolean> {
   const event = await prisma.event.findUnique({ where: { id: eventId }, select: { status: true, shape: true } });
-  const launched = !!event && launchedForWithdrawal(event);
+  return !!event && launchedForWithdrawal(event);
+}
 
+/**
+ * ONE ENTRY TAKEN OUT, AND NOTHING MORE: kept as withdrawn or deleted, the sign-in taken away, and the line on the record.
+ * Who moves in from the waiting list is the caller's: once for a single removal, and ONCE AFTER ALL of a Delete selected.
+ */
+async function takeOut(
+  eventId: string,
+  player: { id: string; status: string; name: string; email: string },
+  launched: boolean,
+): Promise<{ played: boolean; keep: boolean } | { ok: false; error: string }> {
   // The one keep path (`withdrawEntry`), shared with a replacement on the tee sheet.
   // The draw is asked on this transaction (`keepPublishedDraw`), the event locked first, so a knockout result landing
   // at the same moment waits for it (n14).
@@ -1299,6 +1601,20 @@ export async function removeSignup(playerId: string): Promise<RemoveResult> {
             ? `${player.name} was withdrawn from the field.`
             : `${player.name} was removed from the field.`,
   );
+  return { played, keep };
+}
+
+export async function removeSignup(playerId: string): Promise<RemoveResult> {
+  const eventId = await requireStaffEvent();
+  if (typeof playerId !== "string" || !playerId) return { ok: false, error: "Choose a player." };
+  const refused = await fieldRefusal(eventId, "withdraw");
+  if (refused) return { ok: false, error: refused };
+  const player = await prisma.player.findUnique({ where: { id: playerId } });
+  if (!player || player.eventId !== eventId) return { ok: true, outcome: "missing", said: "" };
+  const launched = await launchedForTakingOut(eventId);
+  const out = await takeOut(eventId, player, launched);
+  if ("ok" in out) return out;
+  const { keep } = out;
 
   /**
    * Promote the earliest waitlisted signup if a confirmed spot opened. True of
@@ -1425,18 +1741,47 @@ function movedInWords(names: string[]): string {
  */
 export async function removeSignups(
   playerIds: string[],
-): Promise<{ deleted: number; withdrawn: number; missing: number; error?: string }> {
+): Promise<{ deleted: number; withdrawn: number; missing: number; movedIn?: string[]; error?: string }> {
   const eventId = await requireStaffEvent();
   const tally = { deleted: 0, withdrawn: 0, missing: 0 };
   // Not a day-of act: after launch players are withdrawn one at a time (the one field rule).
   const refused = await fieldRefusal(eventId, "bulk");
   if (refused) return { ...tally, error: refused };
   if (!Array.isArray(playerIds)) return { ...tally, error: "Choose the players to remove." };
+  // Each removal is the single one's, asked the same rule.
+  const withdrawRefused = await fieldRefusal(eventId, "withdraw");
+  if (withdrawRefused) return { ...tally, error: withdrawRefused };
+  // Only this tournament's entries: an id from another one is "missing", as the single removal says it.
+  const rows = await prisma.player.findMany({ where: { id: { in: playerIds.filter((id): id is string => typeof id === "string" && !!id) }, eventId } });
+  const byId = new Map(rows.map((p) => [p.id, p]));
+  const launched = await launchedForTakingOut(eventId);
+  let freed = 0;
+  let busy = "";
   for (const id of playerIds) {
-    const res = await removeSignup(id);
-    tally[res.ok ? res.outcome : "missing"] += 1;
+    const player = typeof id === "string" ? byId.get(id) : undefined;
+    // Once each, in the order chosen, whatever the selection repeats.
+    if (!player || !byId.delete(id)) {
+      tally.missing += 1;
+      continue;
+    }
+    const out = await takeOut(eventId, player, launched);
+    // Somebody else was saving this tournament: this one stays entered, and it is said. The rest are still taken out.
+    if ("ok" in out) {
+      busy = out.error;
+      continue;
+    }
+    tally[out.keep ? "withdrawn" : "deleted"] += 1;
+    if (player.status === "confirmed") freed += 1;
   }
-  return tally;
+  /**
+   * THE WAITING LIST MOVES ONCE, AFTER EVERY REMOVAL (Golf, 22 Dec 2026, Q1). Moved one removal at a time, the next
+   * person waiting was emailed "you're in" while the rest of the selection was still entered, and somebody this very
+   * press removed could be moved in, told and recorded first. Now the places freed are counted against the limit as it
+   * stands once all are out, and the first that many waiting move in, each told once, after the removals.
+   */
+  const movedIn = freed > 0 ? await promoteFromWaitlist(eventId) : [];
+  await refresh();
+  return { ...tally, ...(movedIn.length ? { movedIn } : {}), ...(busy ? { error: busy } : {}) };
 }
 
 /**
@@ -1468,9 +1813,21 @@ export async function reinstateWithdrawn(playerId: string): Promise<{ ok: true; 
   const casualFull = await casualRoundFull(event, 1);
   if (casualFull) return { ok: false, error: casualFull };
 
-  const confirmedCount = await prisma.player.count({ where: { eventId, status: "confirmed" } });
-  const place = placementOnApproval(await fieldLimitFor(event), confirmedCount);
-  await prisma.player.update({ where: { id: player.id }, data: { status: place } });
+  /**
+   * COUNTED AND PLACED UNDER THE ENTRY LOCK (QA, 22 Dec 2026, condition 7), as Add player and the entry link are. Counted
+   * outside it, an Add at the other desk between this count and this write was confirmed into the same last place, and
+   * both were told they were in. Still withdrawn when the lock is had, or it was put back already: nothing more to do.
+   */
+  const limit = await fieldLimitFor(event);
+  const place = await withEventIntakeLock(eventId, async (tx) => {
+    const fresh = await tx.player.findFirst({ where: { id: player.id, eventId }, select: { status: true } });
+    if (fresh?.status !== "withdrawn") return null;
+    const confirmedCount = await tx.player.count({ where: { eventId, status: "confirmed" } });
+    const placed = placementOnApproval(limit, confirmedCount);
+    await tx.player.update({ where: { id: player.id }, data: { status: placed } });
+    return placed;
+  });
+  if (place === null) return { ok: false, error: `${player.name} hasn’t withdrawn.` };
   // `removeSignup` took their sign-in away with the place; it comes back with it.
   if (player.email.trim()) await syncPlayerAccount(eventId, player.name, player.email);
   await logAudit(
@@ -1507,6 +1864,22 @@ export interface CsvImportResult {
   guests?: number;
   /** Guest rows whose file carried an email, imported without it. */
   emailsDropped?: number;
+  /** Players the file's Tee column put on the set it names, through the Tees box's own action (E2). */
+  onFileTees?: number;
+  /**
+   * Rows entered but NOT put on the tees their cell names, each with why: nobody is left half done without being told.
+   * A set the course doesn't have, a name two courses share, a set somebody chose while the list was importing, or the Tees box's own
+   * refusal, in its words.
+   */
+  teesNotSet?: { name: string; why: string }[];
+  /** The Tee column moved nobody on this tournament (policy, or no course yet): Check the list's own line, said again. */
+  teesLine?: string;
+  /** Entered with no link to Members, because the app cannot tell which member they are. Absent when there are none. */
+  notLinked?: NameLines[];
+  /** Rows left out because nothing tells them apart from another row of that name in the file. Absent when there are none. */
+  sameName?: NameLines[];
+  /** Rows left out because a player of another name has their email. Never among the duplicates. Absent when there are none. */
+  emailTaken?: NameLines[];
 }
 
 /** One row of the preview: what the import will do with it. Masked: the screen needs to recognise, not copy. */
@@ -1520,11 +1893,24 @@ export interface CsvPreviewRow {
   standing: EntryStanding;
   check: StandingCheck | null;
   rosterName: string;
-  skip: "invalid" | "duplicate" | null;
+  skip: SignupRowPlan["skip"];
   emailDropped: boolean;
+  /** The set the file's Tee cell will put this player on, by its stored name ("White" for "white"); "" for none (E2). */
+  tee: string;
+  /** Why the cell will not move them, beside the row: a set the course doesn't have, a name two courses share, or a skip. */
+  teeCheck: string | null;
 }
 
-export type CsvPreviewResult = { ok: true; rows: CsvPreviewRow[] } | { ok: false; error: string };
+/** `teeLine`: only for a file with a Tee column, the line above the rows saying what that column will do. */
+export type CsvPreviewResult = { ok: true; rows: CsvPreviewRow[]; teeLine?: string } | { ok: false; error: string };
+
+/** The field as an entry list is judged against it, on the client it is handed: the import asks again under its lock, on the lock's own. */
+const fieldToJudge = (db: Prisma.TransactionClient, eventId: string) =>
+  db.player.findMany({
+    where: { eventId },
+    select: { email: true, name: true, ghin: true, teeId: true, memberId: true, member: { select: { ghin: true, memberNumber: true } } },
+  });
+type FieldToJudge = Awaited<ReturnType<typeof fieldToJudge>>;
 
 /**
  * THE ENTRY LIST, READ ONCE FOR THE PREVIEW AND THE IMPORT (no-email player
@@ -1538,7 +1924,17 @@ async function readEntryList(
   event: { organizationId: string; requirePhone: boolean; id: string; shape: string },
   csv: unknown,
   rawChoices: unknown,
-): Promise<{ error: string } | { table: CsvTable; plan: SignupRowPlan[] }> {
+): Promise<
+  | { error: string }
+  | {
+      table: CsvTable;
+      plan: SignupRowPlan[];
+      /** The same judging of the same file against the field as it is NOW: one rule, asked again. */
+      judge: (field: FieldToJudge) => SignupRowPlan[];
+      filedUnder: Set<string>;
+      roster: HeldMember[];
+    }
+> {
   if (typeof csv !== "string") return { error: "The file is empty." };
   /**
    * Parsed with the shared reader, the same one the roster import uses.
@@ -1551,6 +1947,8 @@ async function readEntryList(
    */
   const table = parseCsv(csv);
   if (!table) return { error: "The file is empty." };
+  const tooLong = csvRowsRefusal(table.rows.length);
+  if (tooLong) return { error: tooLong };
   if (!hasNameColumn(table)) {
     return {
       error:
@@ -1579,16 +1977,22 @@ async function readEntryList(
    * addresses arrived, because a file of names would otherwise re-import in
    * full on every upload. Email remains the key whenever an entry has one.
    */
-  const [existing, roster] = await Promise.all([
-    prisma.player.findMany({ where: { eventId }, select: { email: true, name: true } }),
-    prisma.member.findMany({ where: { organizationId: event.organizationId }, select: { name: true } }),
+  const [entered, roster] = await Promise.all([
+    fieldToJudge(prisma, eventId),
+    prisma.member.findMany({ where: { organizationId: event.organizationId }, select: MEMBER_HELD }),
   ]);
-  const plan = planCsvSignups(
-    table,
-    { existing, rosterNames: roster.map((m) => m.name), needsPhone },
-    readChoices(rawChoices, table.rows.length),
-  );
-  return { table, plan };
+  // The names on Members BEFORE the file: the import adds to `roster` as it goes, and a guest the file put there is still a guest.
+  const rosterNames = roster.map((m) => m.name);
+  const choices = readChoices(rawChoices, table.rows.length);
+  const judge = (field: FieldToJudge): SignupRowPlan[] => {
+    // What tells an entry apart from a namesake on the list: its handicap ID (or its member's) and its member's number.
+    const existing = field.map((p) => ({ email: p.email, ...enteredKeys(p), onNoTees: p.teeId === null }));
+    return planCsvSignups(table, { existing, rosterNames, needsPhone }, choices);
+  };
+  const plan = judge(entered);
+  const oneName = tooManyOfOneName(plan);
+  if (oneName) return { error: oneName };
+  return { table, plan, judge, filedUnder: membersAlreadyIn(entered, roster), roster };
 }
 
 /**
@@ -1604,9 +2008,20 @@ export async function previewCsvSignups(csv: string): Promise<CsvPreviewResult> 
   if (refused) return { ok: false, error: refused };
   const read = await readEntryList(eventId, event, csv, {});
   if ("error" in read) return { ok: false, error: read.error };
+  /**
+   * THE TEE COLUMN, SAID BEFORE ANYTHING IS SAVED (E2; Golf Product Lead ruling, 22 Dec 2026). Only for a file that has
+   * one: a file without it sees no new words. Each row shows the set it will be put on by its stored name, or why it
+   * will not be moved; the line above the rows says what the column does on this tournament.
+   */
+  const tees = read.table.columns.includes("preferredTee") ? await fileTeesFor(eventId, settingsOf(event).teePolicy) : null;
   return {
     ok: true,
+    ...(tees ? { teeLine: FILE_TEE_LINE[tees.state] } : {}),
     rows: read.plan.map((p) => {
+      const said = tees ? saidCell(read.table, read.table.rows[p.row], "preferredTee") : "";
+      const match = tees && !p.skip ? matchFileTee(said, tees) : null;
+      // A row already in the field is skipped whole: the file never beats tees already set, by hand or otherwise.
+      const teeCheck = tees && p.skip === "duplicate" && said ? inFieldTeeCheck(said, tees, p.onNoTees === true) : match ? fileTeeCheck(match) : null;
       const hcp = parseHandicapInput(cell(read.table, read.table.rows[p.row], "handicap"));
       // "6.8 (9)" where the file says nine holes: the list is checked on what will be stored, not on half of it.
       const handicapType = saidHandicapType(cell(read.table, read.table.rows[p.row], "handicapType")) ?? "18";
@@ -1621,6 +2036,8 @@ export async function previewCsvSignups(csv: string): Promise<CsvPreviewResult> 
         rosterName: p.rosterName,
         skip: p.skip,
         emailDropped: p.emailDropped,
+        tee: match?.kind === "set" ? match.name : "",
+        teeCheck,
       };
     }),
   };
@@ -1643,6 +2060,8 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
   const read = await readEntryList(eventId, event, csv, choices);
   if ("error" in read) return { imported: 0, skippedDuplicates: 0, skippedInvalid: 0, error: read.error };
   const { table, plan } = read;
+  // The Tee column, matched AGAIN here: the import never trusts what Check the list said (E2, 22 Dec).
+  const tees = table.columns.includes("preferredTee") ? await fileTeesFor(eventId, settingsOf(event).teePolicy) : null;
 
   /**
    * AN ENTRY WITHOUT AN EMAIL TURNS ROUND CODES ON, rather than being refused
@@ -1656,19 +2075,17 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
     accepted.some((p) => !p.entryEmail) &&
     (await codesOnForAnEntryWithoutEmail(eventId, "the imported list has players without an email address"));
 
-  let confirmedCount = await prisma.player.count({ where: { eventId, status: "confirmed" } });
   // The plan's field cap over the stored number — see `addSignup`.
   const capacity = await fieldLimitFor(event);
   const unlimited = capacity <= 0;
-  const agg = await prisma.player.aggregate({ where: { eventId }, _max: { seed: true } });
-  let seed = (agg._max.seed ?? 0) + 1;
 
   let imported = 0;
   let members = 0;
   let guests = 0;
   let emailsDropped = 0;
-  const skippedDuplicates = plan.filter((p) => p.skip === "duplicate").length;
-  const skippedInvalid = plan.filter((p) => p.skip === "invalid").length;
+  let onFileTees = 0;
+  const teesNotSet: { name: string; why: string }[] = [];
+  let teesHeld = false;
 
   // Only the members the club still holds on a nine-hole index: usually nobody.
   const nineHoleMembers = new Map(
@@ -1680,6 +2097,32 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
     ).map((m) => [m.id, m]),
   );
 
+  /**
+   * WHO EACH LINE IS, SETTLED BEFORE THE LOCK, as `register.ts` settles its member before its own: `whoIsEntering`
+   * (through `upsertMember`) for each, never onto a member an earlier line or an entry already in the field is filed
+   * under. A line nothing settles enters filed under nobody, and no member is written for it (design 6.2).
+   */
+  const taken = new Set(read.filedUnder);
+  /** The members this press put on the club's list itself: what it takes back, under the lock, for a line that turns out not to go in. */
+  const madeHere = new Set<string>();
+  const lines: Array<{
+    /** Its row in the file, which is what it is judged again by. */
+    row: number;
+    name: string;
+    memberId: string | null;
+    handicap: number;
+    kind: ReturnType<typeof kindOfFigure>;
+    handicapSource: string;
+    standing: EntryStanding;
+    email: string;
+    phone: string;
+    ghin: string;
+    homeClub: string;
+    preferredTee: string;
+    gender: string;
+    guest: boolean;
+    emailDropped: boolean;
+  }> = [];
   for (const p of accepted) {
     const cols = table.rows[p.row];
     const guest = p.standing === GUEST;
@@ -1696,64 +2139,162 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
     // to be told which, or a spring CSV without an index column silently
     // rewrites every stored handicap in the club to 0.
     const handicapSource = hcp.ok ? hcp.source : "none";
-    const status = unlimited || confirmedCount < capacity ? "confirmed" : "waitlisted";
-    if (status === "confirmed") confirmedCount += 1;
     // One reading, shared with the roster importer — see `parseHandicapType`.
     const said = saidHandicapType(cell(table, cols, "handicapType"));
     // A guest is never asked for a mobile, and none is kept (ruled 2026-11-07).
-    const phone = guest ? "" : cell(table, cols, "phone");
+    const phone = guest ? "" : saidCell(table, cols, "phone");
     // THE COLUMNS THE ROSTER IMPORT READS, READ HERE TOO. A "Home club" or "GHIN"
     // column in an entry list was recognised by its header and then dropped, so
     // the same file put a visitor's club on Members and not on the entry
     // (2026-10-21, checking every door that adds a player). The handicap ID
     // column, whichever body's words head it, is read into the same field.
     const ghin = p.handicapId;
-    const homeClub = cell(table, cols, "homeClub").trim();
+    const homeClub = saidCell(table, cols, "homeClub");
+    // The Tee column likewise (E2, 2026-12-12): what was asked for, never `teeId`, the set
+    // somebody plays, which is the organizer's alone.
+    const preferredTee = saidCell(table, cols, "preferredTee");
     // Importing a field also builds the roster: a club that uploads its
     // spring CSV has its member list from then on, without a second import.
     // The file's Gender column fills the roster row's gap; the row's own word
     // is what the entry carries (`memberGender`).
+    // The member number is read by the members import's rule (Golf, 22 Dec, Q4): zeros in front never make another.
     const memberId = await upsertMember(
       event.organizationId,
-      { name, email: emailKey, phone, ghin, homeClub, handicap, handicapType: said ?? "", handicapSource, gender: cell(table, cols, "gender"), guest },
+      { name, email: emailKey, phone, ghin, memberNumber: p.memberNumber, homeClub, preferredTee, handicap, handicapType: said ?? "", handicapSource, gender: saidCell(table, cols, "gender"), guest },
       "staff",
+      prisma,
+      { taken, held: read.roster, made: madeHere },
     );
-    await prisma.player.create({
-      data: {
-        eventId,
-        memberId,
-        name,
-        // The same index the roster row was just asked to take: with no 9/18 cell, the nine-hole figure a member
-        // holds is still that, and any other figure is an eighteen's (`kindOfFigure`).
-        ...storedIndex(handicap, kindOfFigure(handicap, said, memberId ? nineHoleMembers.get(memberId) : null), handicapSource),
-        seed: seed++,
-        status,
-        standing: p.standing,
-        email: emailKey,
-        phone,
-        ghin,
-        homeClub,
-        gender: (await memberGender(memberId)) || cell(table, cols, "gender"),
-      },
+    if (memberId) taken.add(memberId);
+    lines.push({
+      row: p.row,
+      name,
+      memberId,
+      handicap,
+      // The same index the roster row was just asked to take: with no 9/18 cell, the nine-hole figure a member
+      // holds is still that, and any other figure is an eighteen's (`kindOfFigure`).
+      kind: kindOfFigure(handicap, said, memberId ? nineHoleMembers.get(memberId) : null),
+      handicapSource,
+      standing: p.standing,
+      email: emailKey,
+      phone,
+      ghin,
+      homeClub,
+      preferredTee,
+      gender: (await memberGender(memberId)) || saidCell(table, cols, "gender"),
+      guest,
+      emailDropped: p.emailDropped,
     });
-    // A no-op for a blank address, which is what makes an email-less entry a
-    // Round Code player rather than a broken sign-in.
-    await syncPlayerAccount(eventId, name, emailKey);
+  }
+
+  /**
+   * COUNTED AND ENTERED UNDER THE ENTRY LOCK (QA, 22 Dec 2026, condition 7), as Add player and the entry link are. The
+   * list counted the field with no lock, so an Add at the other desk between that count and these writes was confirmed
+   * into a place the list then filled too: the field went over its limit and everybody was told they were in. Now the
+   * list's people take what is free when the lock is had, in the file's order, and the rest wait.
+   *
+   * AND JUDGED AGAIN THERE (24 Dec 2026). Who is already in was asked before the first line's member was written, which is a long time
+   * ago on a long list: the same file sent again meanwhile, as "We did not hear back" asks, or by the other desk, entered everybody
+   * twice. The same rule is asked of the same file and the field as the lock finds it, and a line it now leaves out goes nowhere: it
+   * takes no place and no number, and is counted or named with the rest of what was left out.
+   *
+   * AND LEAVES NO MEMBER BEHIND IT (25 Dec 2026). The club's members are read once, before the first line, so a second press sent while
+   * the first was still at it did not see who the first had just put there, and made everybody with no address again: two members of one
+   * name, and nothing to tell them apart by, at every tournament after. The row this press made for a line left out goes with the line.
+   * Never a row it only found, and never one an entry is filed under.
+   *
+   * ENTERED AND ABLE TO SIGN IN TOGETHER, OR NEITHER (`grantPlayerAccounts`): the press may be stopped at any line after this.
+   */
+  // ONE WRITE, however long the list is: the lock is held for five seconds at most, and a list written a row at a time inside it ran
+  // out of them somewhere past a few hundred names, entered nobody, and did the same on every press.
+  const { going, entered, since } = await withEventIntakeLock(eventId, async (tx) => {
+    const now = lines.length > 0 ? read.judge(await fieldToJudge(tx, eventId)) : [];
+    const going = lines.filter((line) => !now[line.row].skip);
+    const since = lines.map((line) => now[line.row]).filter((p) => p.skip);
+    const goingAs = new Set(going.map((line) => line.memberId));
+    const notNeeded = lines.flatMap((line) => (line.memberId && madeHere.has(line.memberId) && !goingAs.has(line.memberId) ? [line.memberId] : []));
+    if (notNeeded.length > 0) await tx.member.deleteMany({ where: { id: { in: notNeeded }, organizationId: event.organizationId, entries: { none: {} } } });
+    if (going.length === 0) return { going, entered: [] as string[], since };
+    const confirmedCount = await tx.player.count({ where: { eventId, status: "confirmed" } });
+    const agg = await tx.player.aggregate({ where: { eventId }, _max: { seed: true } });
+    const firstSeed = (agg._max.seed ?? 0) + 1;
+    const free = unlimited ? going.length : capacity - confirmedCount;
+    const made = await tx.player.createManyAndReturn({
+      data: going.map((line, i) => ({
+        eventId,
+        memberId: line.memberId,
+        name: line.name,
+        ...storedIndex(line.handicap, line.kind, line.handicapSource),
+        seed: firstSeed + i,
+        status: i < free ? "confirmed" : "waitlisted",
+        standing: line.standing,
+        email: line.email,
+        phone: line.phone,
+        ghin: line.ghin,
+        homeClub: line.homeClub,
+        // What the file asked for, never `teeId`: nothing creates a player on tees.
+        preferredTee: line.preferredTee,
+        gender: line.gender,
+      })),
+      select: { id: true, seed: true },
+    });
+    // Each line's own entry, by its seed: the order the rows come back in is nobody's promise.
+    const idOf = new Map(made.map((p) => [p.seed, p.id]));
+    await grantPlayerAccounts(tx, eventId, going);
+    return { going, entered: going.map((_line, i) => idOf.get(firstSeed + i) ?? ""), since };
+  });
+  for (const [i, line] of going.entries()) {
+    // The sign-in is already there: this gives one that was there before the name the list has. A no-op for a blank address,
+    // which is what makes an email-less entry a Round Code player rather than a broken sign-in.
+    await syncPlayerAccount(eventId, line.name, line.email);
     imported += 1;
-    if (guest) guests += 1;
+    if (line.guest) guests += 1;
     else members += 1;
-    if (p.emailDropped) emailsDropped += 1;
+    if (line.emailDropped) emailsDropped += 1;
+    /**
+     * THE FILE'S TEES, LEVEL THREE (E2; Golf Product Lead ruling, 22 Dec 2026): the organizer moving this player, so
+     * through the Tees box's own action, with its refusals in its words and no copy of them here. The entry is created
+     * without a set (nothing creates a player on tees), then moved, once the entry lock is let go: the Tees box's action has gates
+     * and reads of its own. A blank moves nobody and reaches for nothing on
+     * the member's record (`teeMatcherFor`, deleted, did); a row whose cell names no single set is entered and named.
+     */
+    const match = tees ? matchFileTee(line.preferredTee, tees) : null;
+    if (match?.kind === "set") {
+      // He was entered on no tees: a set chosen for him since, at another desk, is not written over, and he is named with why, in
+      // the import's words. That refusal is the one that names the set held (`changed`); any other is said in the Tees box's own.
+      const moved = await setPlayerTee(entered[i], match.teeId, { saw: { teeId: null } });
+      const { changed } = moved;
+      if (moved.ok) onFileTees += 1;
+      else if (changed) teesNotSet.push({ name: line.name, why: chosenWhileImporting(tees?.offered.find((t) => t.id === changed.teeId)?.name ?? null, match.name) });
+      else teesNotSet.push({ name: line.name, why: moved.error ?? "Those tees weren't saved." });
+    } else if (match?.kind === "unknown" || match?.kind === "two") {
+      teesNotSet.push({ name: line.name, why: fileTeeCheck(match) ?? "" });
+    } else if (match?.kind === "held") teesHeld = true;
   }
 
   await refresh();
+  // What was left out: by the first reading, and by the one under the lock.
+  const leftOut = [...plan.filter((p) => p.skip), ...since];
+  const skippedDuplicates = leftOut.filter((p) => p.skip === "duplicate").length;
+  const skippedInvalid = leftOut.filter((p) => p.skip === "invalid").length;
+  const sameName = tallyNames(leftOut.filter((p) => p.skip === "same-name").map((p) => p.name));
+  const emailTaken = tallyNames(leftOut.filter((p) => p.skip === "email-taken").map((p) => p.name));
+  // Golf, 24 Dec, 4c: filed under nobody, and it says so. A guest has no member to be linked to.
+  const notLinked = tallyNames(going.filter((l) => !l.guest && l.memberId === null).map((l) => l.name));
   return {
     imported,
     skippedDuplicates,
     skippedInvalid,
     members,
     guests,
+    ...(notLinked.length ? { notLinked } : {}),
+    ...(sameName.length ? { sameName } : {}),
+    ...(emailTaken.length ? { emailTaken } : {}),
     ...(emailsDropped ? { emailsDropped } : {}),
     ...(codesTurnedOn ? { codesTurnedOn } : {}),
+    ...(onFileTees ? { onFileTees } : {}),
+    ...(teesNotSet.length ? { teesNotSet } : {}),
+    ...(teesHeld && tees ? { teesLine: FILE_TEE_LINE[tees.state] } : {}),
   };
 }
 
@@ -1766,7 +2307,7 @@ export async function setInviteMessage(message: string) {
 /* ── Event setup ──────────────────────────────────────────────────────── */
 
 export async function saveEvent(data: {
-  name: string;
+  name?: string;
   /**
    * What this one is called — outing, charity day, league. Copy only, and
    * optional so an older caller leaves the club's answer alone.
@@ -1788,19 +2329,25 @@ export async function saveEvent(data: {
    * alone rather than quietly settling it.
    */
   datesTentative?: boolean;
-  format: string;
-  course: string;
-  courseId: string;
-  city: string;
-  address: string;
+  format?: string;
+  course?: string;
+  courseId?: string;
+  city?: string;
+  address?: string;
   // The entry terms (opens, closes, how many) are saved on Entries: `saveEntryTerms`.
-  playerCountMode: string;
-  courseMode: string;
+  playerCountMode?: string;
+  courseMode?: string;
+  /**
+   * What the person saw of each decision when they began changing it, by fact (`courseId`, `card` for the event's own card as
+   * `{ pars, strokeIndex }`, `startOn`/`endOn`, `format`, `playerCountMode`): `domain/seen-figure.ts`.
+   */
+  saw?: Saw;
 }): Promise<{
   ok: boolean;
   error?: string;
   kept?: KeptDays;
   said?: string;
+  changed?: Record<string, unknown>;
   /** Scored rounds stayed at their course. `said` names them, and the press is finished: nothing more is to be asked or sent. */
   roundsKept?: true;
 }> {
@@ -1811,17 +2358,51 @@ export async function saveEvent(data: {
   if (locked) return locked;
 
   /**
+   * ONLY WHAT WAS SENT IS WRITTEN, AND A DECISION TYPED OVER ONE NEVER SEEN IS REFUSED, WHOLE (D19-UNTOUCHED-BOX; the Golf Product
+   * Lead's ruling of 22 Dec 2026, `domain/seen-figure.ts`). Every fact is optional: a screen sends what its person changed, and a
+   * press that sends the name alone changes nothing else. The course (with the event's own card), the days, the format and the
+   * field's count decide the event: one sent with a `saw` the club no longer holds refuses the WHOLE press, nothing of it written,
+   * in words naming what is held. A fact sent as held writes nothing. What was not sent and was changed elsewhere since the person
+   * saw it is kept, and said ("Saved. The course was changed to … on another screen and is kept.").
+   */
+  const held = await prisma.event.findUnique({ where: { id: eventId }, select: EVENT_HELD });
+  if (!held) return { ok: false, error: "That tournament isn't there any more." };
+  const judged = pressAsSeen(EVENT_FACTS, eventFacts(held), data);
+  if (!judged.ok) {
+    await refresh();
+    return { ok: false, error: eventRefusal(judged.fact, held, sawOf(data)), changed: judged.changed };
+  }
+  const writes = new Set(judged.write);
+  const whole = judged.whole as EventFactsHeld;
+
+  /**
    * A TOURNAMENT HAS A NAME (the text-box crawl, 2026-10-21). This stored
    * whatever arrived: a blank, which every list then drew as nothing, and
    * 2,000 characters, which every header then drew. Refused in words; the
-   * screen says it beside its Save.
+   * screen says it beside its Save. Judged when it is sent.
    */
-  const name = String(data.name ?? "").trim();
-  const badName = nameRefusal(name, TITLE_MAX, "Name the tournament before saving.");
-  if (badName) return { ok: false, error: badName };
-  const days = data.startOn === undefined ? null : await eventDaysToSave(eventId, { startOn: data.startOn, endOn: data.endOn });
+  const name = String(whole.name ?? "").trim();
+  if (writes.has("name")) {
+    const badName = nameRefusal(name, TITLE_MAX, "Name the tournament before saving.");
+    if (badName) return { ok: false, error: badName };
+  }
+  // A first day sent alone is a one-day event, as it always was; a last day sent alone is read with the first day held.
+  const lastDay = data.endOn === undefined && data.startOn !== undefined ? undefined : whole.endOn;
+  const days = writes.has("startOn") || writes.has("endOn") ? await eventDaysToSave(eventId, { startOn: whole.startOn, endOn: lastDay }) : null;
   if (days && !days.ok) return days;
 
+  /**
+   * A RENAME IS CHECKED like a new name (Ajay, 2026-11-01): while this one is in play, no other
+   * tournament of the club still in play may already use the name. A completed one holds no
+   * name and may be renamed to anything (`holdsItsName`).
+   */
+  const nameDoor = writes.has("name") && holdsItsName(held)
+    ? { organizationId: held.organizationId, name, selfId: eventId, door: "rename" as const }
+    : null;
+  if (nameDoor) {
+    const taken = await tournamentNameRefusal(nameDoor);
+    if (taken) return { ok: false, error: taken };
+  }
   /**
    * The course id is proven to be this club's before it is stored.
    *
@@ -1831,36 +2412,26 @@ export async function saveEvent(data: {
    * stroke index. An id that does not survive this becomes empty rather than
    * refusing the save: the venue is one field of many on this form, and the
    * name beside it still names the course.
+   *
+   * THE PLAYERS ARRANGE THEIR OWN: the event holds no course, whatever the screen sent. The old screen read the one venue left on
+   * it as its course and sent that back with any other change, and then no match asked where it was played (`needsVenue`).
    */
-  const event = await prisma.event.findUnique({
-    where: { id: eventId },
-    select: { organizationId: true, course: true, courseId: true, status: true, shape: true },
-  });
-  /**
-   * A RENAME IS CHECKED like a new name (Ajay, 2026-11-01): while this one is in play, no other
-   * tournament of the club still in play may already use the name. A completed one holds no
-   * name and may be renamed to anything (`holdsItsName`).
-   */
-  const nameDoor = event && holdsItsName(event)
-    ? { organizationId: event.organizationId, name, selfId: eventId, door: "rename" as const }
-    : null;
-  if (nameDoor) {
-    const taken = await tournamentNameRefusal(nameDoor);
-    if (taken) return { ok: false, error: taken };
-  }
-  // THE PLAYERS ARRANGE THEIR OWN: the event holds no course, whatever the screen sent. The old screen read the one venue left on
-  // it as its course and sent that back with any other change, and then no match asked where it was played (`needsVenue`).
-  const open = data.courseMode === "open";
-  const course = open ? "" : data.course;
-  const owned = !open && data.courseId?.trim()
+  const venueSent = writes.has("course") || writes.has("courseId") || writes.has("courseMode");
+  const open = whole.courseMode === "open";
+  const sentId = String(whole.courseId ?? "").trim();
+  // The course it was last played at has left the club's list (P-COPY-CARD): the form draws the line empty and asks for one, so an empty
+  // line sent back with another change is no answer. The name it asks by stays, and so does what it remembers.
+  const unanswered = String(whole.course ?? "").trim() === "" && sentId === "" && asksAfterItsCourse(held);
+  const course = open ? "" : unanswered ? held.course : String(whole.course ?? "");
+  const owned = venueSent && !open && sentId
     ? await prisma.course.findFirst({
         // Narrowed where the id arrives, not through a variable: the club
         // boundary has to be visible in the same clause as the id.
-        where: { id: data.courseId.trim(), organizationId: event?.organizationId ?? "" },
+        where: { id: sentId, organizationId: held.organizationId },
         select: { id: true, name: true, pars: true, strokeIndex: true },
       })
     : null;
-  const courseId = owned?.id ?? null;
+  const courseId = venueSent ? owned?.id ?? null : held.courseId;
 
   /**
    * Changing the venue drops the card that belonged to the old one.
@@ -1884,17 +2455,19 @@ export async function saveEvent(data: {
    * with them are put back too.
    */
   const actor = (await getSession())?.name || "system";
-  const format = data.format === "stroke" ? "stroke" : "match";
+  const format = whole.format === "stroke" ? "stroke" : "match";
   // Only ever the two known values.
-  const playerCountMode = data.playerCountMode === "manual" ? "manual" : "registration";
+  const playerCountMode = whole.playerCountMode === "manual" ? "manual" : "registration";
   // Only a word this app offers, because a `"use server"` export is a
   // public endpoint and this one prints into a member's sentence.
-  const playKind = data.playKind && isPlayKind(data.playKind) ? data.playKind : undefined;
+  const playKind = whole.playKind && isPlayKind(whole.playKind) ? whole.playKind : undefined;
+  // Written only over what was read above: a decision landed in between is judged again from a fresh read (`SEEN_MOVED`).
+  const guard = eventGuard(held, writes);
   const write = async (db: Prisma.TransactionClient): Promise<{ said: string; roundsKept: boolean }> => {
     await lockEventFirst(db, eventId);
     const now = await tournamentRead(db, eventId);
     // Completed, or reopened, by somebody else during this press: its details were asked about above as they were then.
-    const wasCompleted = isFinished(event?.status ?? "");
+    const wasCompleted = isFinished(held.status);
     if (now?.completed && !wasCompleted) throw new CourseNotSaved(DETAILS_COMPLETED);
     if (!now || now.completed !== wasCompleted) throw new CourseNotSaved(EVENT_BUSY_REFUSAL);
     if (owned) {
@@ -1907,52 +2480,55 @@ export async function saveEvent(data: {
       where: { id: eventId },
       select: { name: true, format: true, playKind: true, datesTentative: true, playerCountMode: true, startOn: true, endOn: true },
     });
+    // Asked only of what this press writes: a fact it did not send changes nothing.
     const otherChanges =
-      stored.name !== name ||
-      (stored.format === "stroke" ? "stroke" : "match") !== format ||
-      (playKind !== undefined && stored.playKind !== playKind) ||
-      (data.datesTentative !== undefined && stored.datesTentative !== data.datesTentative) ||
-      (stored.playerCountMode === "manual" ? "manual" : "registration") !== playerCountMode ||
+      (writes.has("name") && stored.name !== name) ||
+      (writes.has("format") && (stored.format === "stroke" ? "stroke" : "match") !== format) ||
+      (writes.has("playKind") && playKind !== undefined && stored.playKind !== playKind) ||
+      (writes.has("datesTentative") && stored.datesTentative !== (whole.datesTentative === true)) ||
+      (writes.has("playerCountMode") && (stored.playerCountMode === "manual" ? "manual" : "registration") !== playerCountMode) ||
       (days !== null && (stored.startOn !== days.kept.startOn || (stored.endOn || stored.startOn) !== days.kept.endOn));
-    const answer = await detailsAnswer(db, now, { courseId, course, open, otherChanges }, owned);
+    // A press that sent no venue asks about the one the tournament has, now that it is locked, which moves no round: one path, not two.
+    const asked = venueSent ? { courseId, course, open } : { courseId: now.said.courseId, course: now.said.course, open: now.open };
+    const answer = await detailsAnswer(db, now, { ...asked, otherChanges }, owned);
     if ("refused" in answer) throw new CourseNotSaved(answer.refused);
     // A published round still to play is not left at a course with no card: asked of the rows as they are, and again once written.
-    const cards = owned && courseId !== now.said.courseId ? await cardsBefore(db, now) : null;
+    const cards = owned && asked.courseId !== now.said.courseId ? await cardsBefore(db, now) : null;
+    // The course a kept card came from goes with the card (P-COPY-CARD, `copied-course.ts`): a course chosen is the answer.
     const clearedCard = answer.dropTheTypedCard
-      ? { customPars: "", customYards: "", customStrokeIndex: "" }
+      ? { customPars: "", customYards: "", customStrokeIndex: "", fromCourseId: "" }
       : {};
-    if (courseId) await noteRoundsScoredWithNoCourse(db, eventId, null);
+    if (asked.courseId) await noteRoundsScoredWithNoCourse(db, eventId, null);
     if (answer.keep) {
       await db.stage.updateMany({ where: { id: { in: answer.keep.stageIds }, eventId }, data: { courseId: answer.keep.courseId } });
     }
-    await db.event.update({
-    where: { id: eventId },
-    data: {
-      name,
+    const data2: Prisma.EventUpdateManyMutationInput = {
+      ...(writes.has("name") ? { name } : {}),
       ...(days ? days.kept : {}),
-      ...(playKind ? { playKind } : {}),
-      ...(data.datesTentative === undefined ? {} : { datesTentative: data.datesTentative }),
-      format,
-      course,
+      ...(writes.has("playKind") && playKind ? { playKind } : {}),
+      ...(writes.has("datesTentative") ? { datesTentative: whole.datesTentative === true } : {}),
+      ...(writes.has("format") ? { format } : {}),
       // The id and the name together, from the one choice the organizer
       // made. Null where they typed a name by hand or the id was not this
       // club's — the name still names the course either way.
-      courseId,
-      ...clearedCard,
-      city: data.city,
-      address: data.address,
       // Only ever the two known values — an unrecognised mode would decide
       // whether every match asks where it was played.
-      courseMode: open ? "open" : "fixed",
+      ...(venueSent ? { course, courseId, courseMode: open ? "open" : "fixed", ...clearedCard } : {}),
+      ...(writes.has("city") ? { city: String(whole.city ?? "") } : {}),
+      ...(writes.has("address") ? { address: String(whole.address ?? "") } : {}),
       // The entry terms (opens, closes, how many) are not this form's:
       // `saveEntryTerms` writes them from Entries.
-      playerCountMode,
+      ...(writes.has("playerCountMode") ? { playerCountMode } : {}),
       // `sideStyle` is no longer written. Tournament details stopped asking
       // "how do people play?" — see the note where that field stood — and the
       // two things it decided are now read from the rounds themselves. The
       // column stays as it is; nothing reads it.
-    },
-    });
+    };
+    // A press of what the club holds already writes nothing (rule 4), and an updateMany with nothing in it answers a count of 0.
+    if (Object.keys(data2).length > 0) {
+      const wrote = await db.event.updateMany({ where: { id: eventId, ...guard }, data: data2 });
+      if (wrote.count === 0) throw new Error(SEEN_MOVED);
+    }
     /**
      * THE TOURNAMENT'S OWN COURSE IS ONE OF ITS VENUES.
      *
@@ -1981,7 +2557,7 @@ export async function saveEvent(data: {
      * scored round stays at is linked too: a round is read at its own course
      * only where the tournament has it.
      */
-    for (const id of [answer.keep?.courseId, courseId]) {
+    for (const id of [answer.keep?.courseId, asked.courseId]) {
       if (!id) continue;
       await db.eventCourse.upsert({
         where: { eventId_courseId: { eventId, courseId: id } },
@@ -1996,17 +2572,27 @@ export async function saveEvent(data: {
   };
   // The database's backstop for two renames in the same instant, turned into the same words. The event's rounds move in the same
   // transaction as its days (`keep`).
-  const saved = await refusedIfBusy(
-    () =>
-      withNameBackstop(
-        () => (days ? days.keep(write) : prisma.$transaction(write, { maxWait: 5_000, timeout: 15_000 })),
-        nameDoor ?? { organizationId: event?.organizationId ?? "", name, selfId: eventId, door: "rename" },
-      ),
-    EVENT_BUSY_REFUSAL,
-  ).catch((e: unknown) => {
-    if (e instanceof CourseNotSaved) return { ok: false as const, error: e.message };
-    throw e;
-  });
+  let saved: { ok: true; value: { said: string; roundsKept: boolean } } | { ok: false; error: string };
+  try {
+    saved = await refusedIfBusy(
+      () =>
+        withNameBackstop(
+          () => (days ? days.keep(write) : prisma.$transaction(write, { maxWait: 5_000, timeout: 15_000 })),
+          nameDoor ?? { organizationId: held.organizationId, name, selfId: eventId, door: "rename" },
+        ),
+      EVENT_BUSY_REFUSAL,
+    ).catch((e: unknown) => {
+      if (e instanceof CourseNotSaved) return { ok: false as const, error: e.message };
+      throw e;
+    });
+  } catch (e) {
+    if (!(e instanceof Error) || e.message !== SEEN_MOVED) throw e;
+    const now = await prisma.event.findUnique({ where: { id: eventId }, select: EVENT_HELD });
+    const again = now ? pressAsSeen(EVENT_FACTS, eventFacts(now), data) : null;
+    await refresh();
+    if (now && again && !again.ok) return { ok: false, error: eventRefusal(again.fact, now, sawOf(data)), changed: again.changed };
+    return { ok: false, error: "The tournament's details were changed on another screen. Look again before saving." };
+  }
   if (!saved.ok) return { ok: false, error: saved.error };
 
   /**
@@ -2033,7 +2619,8 @@ export async function saveEvent(data: {
    */
   await drainWaitlist(eventId);
 
-  const said = [saved.value.said, days ? await days.tellRounds() : ""].filter(Boolean).join(" ");
+  // What was kept that this person never sent is said first, then the rounds that stayed at their course, then what the days moved.
+  const said = [eventKeptWords(judged.kept, held), saved.value.said, days ? await days.tellRounds() : ""].filter(Boolean).join(" ");
   await refresh();
   return {
     ok: true,
@@ -2439,7 +3026,8 @@ export async function regenGroups(
 export async function generateNextRound(
   stageId: string,
   replace = false,
-): Promise<{ ok: true } | { ok: false; error: string } | { ok: false; needsConfirm: true; existing: number; error: string }> {
+): Promise<{ ok: true; /** What the press did to a published draw, or that it could not be asked: read by staff. */ said?: string } | { ok: false; error: string } | { ok: false; needsConfirm: true; existing: number; error: string }> {
+  stageId = oneId(stageId) ?? "";
   const gate = await staffEventOrRefusal();
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { eventId } = gate;
@@ -2523,8 +3111,10 @@ export async function generateNextRound(
     }
     return { ok: false as const, error: "That round can't be generated." };
   }
+  // The cut on a round robin's table is made by this press, so a draw already published is asked again (22 Dec 2026).
+  const said = await drawAgainAfterACut(eventId, stageId);
   await refresh();
-  return { ok: true as const };
+  return said ? { ok: true as const, said } : { ok: true as const };
 }
 
 /* ── Scoring rules ────────────────────────────────────────────────────── */
@@ -2596,6 +3186,7 @@ export async function setStandingsOver(value: string): Promise<{ ok: boolean; er
 /* ── Stages ───────────────────────────────────────────────────────────── */
 
 export async function setStageDeadline(stageId: string, deadline: string): Promise<{ ok: boolean; error?: string }> {
+  stageId = oneId(stageId) ?? "";
   const gate = await staffEventOrRefusal();
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { eventId } = gate;
@@ -2642,10 +3233,21 @@ export async function setTournamentDates(
   startOn: string,
   endOn: string,
   tentative: boolean,
-): Promise<{ ok: boolean; error?: string; kept?: KeptDays; said?: string }> {
+  /** `saw`: the days the boxes showed when the change began (`{ startOn, endOn }`; D19-UNTOUCHED-BOX). */
+  seen?: { saw?: Saw },
+): Promise<{ ok: boolean; error?: string; kept?: KeptDays; said?: string; changed?: Record<string, unknown> }> {
   const gate = await adminEventOrRefusal();
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { eventId } = gate;
+  // The days decide the event (rule 2): typed over days another screen changed since they were seen, refused naming the days
+  // held. The same days again are not refused (rule 4). Written only over the days read here.
+  const held = await prisma.event.findUnique({ where: { id: eventId }, select: EVENT_HELD });
+  const press = { startOn, endOn, saw: seen && typeof seen === "object" ? seen.saw : undefined };
+  const judged = held ? pressAsSeen(DAY_FACTS, eventFacts(held), press) : null;
+  if (held && judged && !judged.ok) {
+    await refresh();
+    return { ok: false, error: eventRefusal("days", held, undefined), changed: judged.changed };
+  }
   /**
    * CALENDAR DATES ARE THE TRUTH, and the sentence is written from them here
    * (`eventDaysToSave`, 12 Dec 2026), as "Save event" does. A last day before
@@ -2655,7 +3257,23 @@ export async function setTournamentDates(
    */
   const days = await eventDaysToSave(eventId, { startOn, endOn });
   if (!days.ok) return days;
-  await days.keep((db) => db.event.update({ where: { id: eventId }, data: { ...days.kept, datesTentative: tentative === true } }));
+  try {
+    await days.keep(async (db) => {
+      const wrote = await db.event.updateMany({
+        where: { id: eventId, ...(held ? { startOn: held.startOn, endOn: held.endOn } : {}) },
+        data: { ...days.kept, datesTentative: tentative === true },
+      });
+      if (wrote.count === 0) throw new Error(SEEN_MOVED);
+      return wrote;
+    });
+  } catch (e) {
+    if (!(e instanceof Error) || e.message !== SEEN_MOVED) throw e;
+    const now = await prisma.event.findUnique({ where: { id: eventId }, select: EVENT_HELD });
+    await refresh();
+    const again = now ? pressAsSeen(DAY_FACTS, eventFacts(now), press) : null;
+    if (now && again && !again.ok) return { ok: false, error: eventRefusal("days", now, undefined), changed: again.changed };
+    return { ok: false, error: "The tournament's days were changed on another screen. Look again before saving." };
+  }
   const said = await days.tellRounds();
   await refresh();
   return { ok: true, kept: days.kept, ...(said ? { said } : {}) };
@@ -2673,6 +3291,7 @@ export async function setTournamentDates(
  * confidently wrong date on every player's phone.
  */
 export async function setStagePlayedOn(stageId: string, date: string): Promise<{ ok: boolean; error?: string; said?: string }> {
+  stageId = oneId(stageId) ?? "";
   const gate = await staffEventOrRefusal();
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { eventId } = gate;
@@ -2757,6 +3376,7 @@ export async function dateUndatedRounds(
 }
 
 export async function setStageCarry(stageId: string, enabled: boolean, pct: number): Promise<{ ok: boolean; error?: string; lock?: ScopeLock }> {
+  stageId = oneId(stageId) ?? "";
   const gate = await staffEventOrRefusal();
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { eventId } = gate;
@@ -2782,6 +3402,7 @@ export async function setStageCarry(stageId: string, enabled: boolean, pct: numb
  * or who is in the round though the cut did not send them there. "Done" is said only when it was done.
  */
 export async function setStageCut(stageId: string, enabled: boolean, mode: string, count: number, percent: number): Promise<{ ok: boolean; error?: string; lock?: ScopeLock; said?: string }> {
+  stageId = oneId(stageId) ?? "";
   const eventId = await requireStaffEvent();
   const locked = await refuseIfLocked(eventId, "rounds", "change the cut");
   if (locked) return locked;
@@ -2831,8 +3452,11 @@ export async function setStageCut(stageId: string, enabled: boolean, mode: strin
   if (!set.ok) return set;
   const said = (await recordCutOwed(eventId, set.owed)) || set.stays;
   if (set.stays) await logAudit(eventId, "cut-applied", set.stays, { matchId: stageId });
+  // Set, moved or taken off a round already finished, it changes who may be drawn: a published draw is asked again, as by a card.
+  const drawSays = await drawAgainAfterACut(eventId, stageId);
   await refresh();
-  return said ? { ok: true, said } : { ok: true };
+  const told = [said, drawSays].filter(Boolean).join(" ");
+  return told ? { ok: true, said: told } : { ok: true };
 }
 
 /** The record of a cut that was owed: what was made, or what holds it. Returns the words for the person who pressed, "" when it was made. */
@@ -2859,12 +3483,13 @@ async function recordCutOwed(eventId: string, owed: CutOwed | null): Promise<str
  * Same guard and same shape as `setStageFormat`, for the same reason.
  */
 export async function setStageScoringBasis(stageId: string, basis: string, force = false): Promise<{ ok: boolean; needsConfirm?: boolean; cards?: number; says?: string; error?: string; lock?: ScopeLock }> {
+  stageId = oneId(stageId) ?? "";
   const gate = await staffEventOrRefusal();
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { eventId } = gate;
   const current = await prisma.stage.findFirst({
     where: { id: stageId, eventId },
-    select: { scoringBasis: true, format: true },
+    select: ROUND_TERMS,
   });
   // A Stableford round is always net — `basisFor` has the ruling. A caller
   // asking for gross on one gets net, because this is a public endpoint and the
@@ -2881,12 +3506,35 @@ export async function setStageScoringBasis(stageId: string, basis: string, force
    */
   const changed = !!current && current.scoringBasis !== value && !isStablefordFormat(current.format);
   const term = await beforeTermChange(eventId, stageId, { kind: "allowance" }, { changed, force });
+  const net = { format: current?.format ?? "", scoringBasis: value };
+  const asksAnOrganizer = await pressedByAnAssistant();
+  /**
+   * THE COURSE CARD IS ASKED UNDER THE EVENT'S LOCK, WITH THE WRITE, as the round's own Save asks it (`saveRound`): another desk may be
+   * moving the round to a course with no index at that moment. The rounds rule's own refusal is said first, and nobody is asked a
+   * question whose yes would be refused, so where it asks one nothing is written here.
+   *
+   * AND SO IS THE ROUND ITSELF, first of all: `value` and `changed` were worked out before the lock, so a round another desk has
+   * changed since is refused and not written over (`roundChangedMeanwhile`), also where nothing changed on the round as it was read.
+   */
+  const stopped =
+    "refused" in term
+      ? null
+      : await refusedIfBusy<{ ok: false; error: string } | null>(
+          () =>
+            prisma.$transaction(async (tx) => {
+              await lockEventFirst(tx, eventId);
+              const moved = current && (await roundChangedMeanwhile(tx, { eventId, stageId }, current));
+              if (moved) return { ok: false, error: moved };
+              const cardless = changed && value !== "gross" ? await cardStopsTheChange(tx, { eventId, stageId, to: net, asksAnOrganizer }) : null;
+              if (cardless) return { ok: false, error: cardless };
+              if ("go" in term) await tx.stage.updateMany({ where: { id: stageId, eventId }, data: { scoringBasis: value } });
+              return null;
+            }, SIDE_WRITE_TRANSACTION),
+          EVENT_BUSY_REFUSAL,
+        );
+  if (stopped) return stopped;
   if ("refused" in term) return term.refused;
   if ("asked" in term) return term.asked;
-  await prisma.stage.updateMany({
-    where: { id: stageId, eventId },
-    data: { scoringBasis: value },
-  });
   await afterTermChange(eventId, term.go, `${await roundWordsFor(eventId, stageId)}: scored on ${current?.scoringBasis || "net"} → ${value}`);
   await refresh();
   return { ok: true as const };
@@ -2907,6 +3555,7 @@ export async function setStageScoringBasis(stageId: string, basis: string, force
  * "final result only" on a Stableford round would be a shape no engine reads.
  */
 export async function setStageScoreInput(stageId: string, input: string): Promise<{ ok: boolean; error?: string; lock?: ScopeLock }> {
+  stageId = oneId(stageId) ?? "";
   const gate = await staffEventOrRefusal();
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { eventId } = gate;
@@ -3130,6 +3779,7 @@ export async function setStageFormat(
   force = false,
   told = 0,
 ): Promise<{ ok: boolean; error?: string; said?: string; needsConfirm?: boolean; cards?: number; matches?: number } & Partial<CupFormatAsk>> {
+  stageId = oneId(stageId) ?? "";
   const gate = await staffEventOrRefusal();
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { eventId } = gate;
@@ -3165,12 +3815,31 @@ export async function setStageFormat(
   const flightsBefore = await flightDefaultFor(eventId);
   // The basis goes with the format, and a committee's figure is kept only where it still means the same thing
   // (`roundAsFormat`): a medal's 95 is not 95% of a foursomes pair's combined handicaps.
-  const data = before ? roundAsFormat(before, value) : { format: value };
+  const as = before ? roundAsFormat(before, value) : null;
+  const data = as ?? { format: value };
+  const asksAnOrganizer = await pressedByAnAssistant();
   if (before && isCupSession(before) && before.format !== value) {
-    const asked = await changeCupFormat(eventId, stageId, value, data, force === true ? Number(told) || 0 : null);
+    const asked = await changeCupFormat(eventId, stageId, value, data, force === true ? Number(told) || 0 : null, { asksAnOrganizer, read: before });
     if (asked) return asked;
   } else {
-    await prisma.stage.updateMany({ where: { id: stageId, eventId }, data });
+    // A published round is not made one its course card cannot score: asked under the event's lock, with the write, as the round's own
+    // Save asks it (`saveRound`) and a cup session's format does above. What is written was worked out on `before`, so a round
+    // another desk has changed since is refused first.
+    const to = before && as && { ...before, ...as };
+    const stopped = await refusedIfBusy<{ ok: false; error: string } | null>(
+      () =>
+        prisma.$transaction(async (tx) => {
+          await lockEventFirst(tx, eventId);
+          const moved = before && (await roundChangedMeanwhile(tx, { eventId, stageId }, before));
+          if (moved) return { ok: false, error: moved };
+          const cardless = to && (await cardStopsTheChange(tx, { eventId, stageId, to, asksAnOrganizer }));
+          if (cardless) return { ok: false, error: cardless };
+          await tx.stage.updateMany({ where: { id: stageId, eventId }, data });
+          return null;
+        }, SIDE_WRITE_TRANSACTION),
+      EVENT_BUSY_REFUSAL,
+    );
+    if (stopped) return stopped;
   }
   await followFlightDefault(eventId, flightsBefore);
   // The re-draw, said where the press was: what the new format needs drawn.
@@ -3201,6 +3870,7 @@ export async function setStageFormat(
  * the kind of thing that must ask first.
  */
 export async function setStageHoles(stageId: string, holes: number, force = false): Promise<{ ok: boolean; needsConfirm?: boolean; cards?: number; error?: string; lock?: ScopeLock; said?: string; nine?: string }> {
+  stageId = oneId(stageId) ?? "";
   const gate = await staffEventOrRefusal();
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { eventId } = gate;
@@ -3261,6 +3931,8 @@ export async function setRoundHandicapOverride(
   playerId: string,
   value: number | null,
 ): Promise<{ ok: boolean; error?: string }> {
+  stageId = oneId(stageId) ?? "";
+  playerId = oneId(playerId) ?? "";
   const eventId = await requireStaffEvent();
   // Both ids checked against this event, for the reason saveScorecard has the
   // same two lines: the (stageId, playerId) pair is caller-supplied and is
@@ -3328,6 +4000,8 @@ export async function applyRoundHandicapToRest(
   stageId: string,
   playerId: string,
 ): Promise<{ ok: boolean; written: number; skipped: number; skippedCards: number; skippedOther: number; error?: string }> {
+  stageId = oneId(stageId) ?? "";
+  playerId = oneId(playerId) ?? "";
   const eventId = await requireStaffEvent();
   await assertEventStage(eventId, stageId);
   await assertEventPlayer(eventId, playerId);
@@ -3773,7 +4447,8 @@ export async function addStage(
   return { id: firstId };
 }
 
-export async function removeStage(stageId: string, force = false): Promise<{ ok: boolean; needsConfirm?: boolean; cards?: number; stakes?: number; records?: number; drawn?: string; refused?: string; error?: string; lock?: ScopeLock }> {
+export async function removeStage(stageId: string, force = false): Promise<{ ok: boolean; needsConfirm?: boolean; cards?: number; stakes?: number; records?: number; drawn?: string; refused?: string; error?: string; lock?: ScopeLock; /** What its going did to a published draw. */ said?: string }> {
+  stageId = oneId(stageId) ?? "";
   const gate = await staffEventOrRefusal();
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { eventId } = gate;
@@ -3881,16 +4556,30 @@ export async function removeStage(stageId: string, force = false): Promise<{ ok:
     await recordCutOwed(eventId, owed);
   }
   await followFlightDefault(eventId, flightsBefore);
-  await refresh();
-  return { ok: true as const };
+  // And where its going made that cut, a published draw is asked again: nobody the cut leaves out stays in it (22 Dec 2026). LAST,
+  // because the round is gone whatever becomes of the question: a throw here leaves nothing of the delete undone, nor the screens old.
+  let said = "";
+  try {
+    if (gone && (owed as CutOwed | null)?.cut) {
+      const after = await prisma.stage.findMany({ where: { eventId, position: { gt: owned.position } }, orderBy: { position: "asc" }, select: { id: true, type: true } });
+      const into = after.find((s) => isPlayingRound(s.type));
+      if (into) said = await drawAgainAfterACut(eventId, into.id);
+    }
+  } finally {
+    await refresh();
+  }
+  return said ? { ok: true as const, said } : { ok: true as const };
 }
 
 /* ── Match score entry ────────────────────────────────────────────────── */
 
 
-/** What a match's taps are answered (`saveMatchHoles`): `match` is the match as the club holds it (`heldAs`). */
+/**
+ * What a match's taps are answered (`saveMatchHoles`): `match` is the match as the club holds it (`heldAs`). `said`: what they did to a
+ * knockout's draw, for staff alone (`drawForStaff`).
+ */
 type MatchHolesAnswer =
-  | ({ ok: true; holes?: HoleResult[]; match?: HeldMatch } & OrderAnswer)
+  | ({ ok: true; holes?: HoleResult[]; match?: HeldMatch; said?: string } & OrderAnswer)
   | ({ ok: false; error: string; holes?: HoleResult[]; replaced?: HoleResult[]; match?: HeldMatch; wait?: RefusalMarks["wait"] } & OrderAnswer)
   | DrawnAgainRefusal;
 
@@ -3929,7 +4618,7 @@ export async function saveMatchHoles(
     const again = await forThisDraw(press);
     return again.ok ? { ok: false, error: MATCH_CHANGED_ELSEWHERE } : again;
   }
-  const noCourse = await courseNotChosenRefusal(owner.stageId, matchId, session.role === "player" ? "player" : "staff");
+  const noCourse = await courseNotChosenRefusal(owner.stageId, matchId, scoreReader(session.role), "holes");
   if (noCourse) return { ok: false, error: noCourse };
   // Not on a round kept on stroke cards: the next card would rebuild over it.
   const keptOnCards = await keptByRefusal(owner.stageId, "holes");
@@ -3952,9 +4641,10 @@ export async function saveMatchHoles(
       terms: await concessionTerms(matchId),
       order: { from, writer: writerOf(session) },
     });
+    let draw: string | null = null;
     if (wrote.ok) {
       await takeBackAwardsIfChanged(eventId, owner.stageId, stood, SCORE_CORRECTED);
-      await drawAgainIfClosed(eventId, owner.stageId);
+      await drawAgainIfClosed(eventId, owner.stageId).then((words) => (draw = words));
       await refresh(eventId);
     }
     if (!wrote.ok && wrote.gone) throw await notInOpenEvent(eventId, "match");
@@ -3962,7 +4652,7 @@ export async function saveMatchHoles(
       const again = await forThisDraw(press);
       if (!again.ok) return again;
     }
-    return wrote;
+    return wrote.ok ? { ...wrote, ...drawForStaff(session, draw) } : wrote;
   }
   /**
    * A SAVE BASED ON AN OLDER CARD DOES NOT UNDO A NEWER ONE (2026-11-09).
@@ -4025,7 +4715,7 @@ export async function saveMatchHoles(
       clean = judged.card;
     }
     // A card with no hole on it, over a Final result, takes nothing off it: there is nothing to refuse, whoever entered the result.
-    if (cards && rulingOnTappedHoles(owner, JSON.stringify(clean), cards, roundHoles).then === "leave") return { ok: true, writeNo, match: heldAs(owner) };
+    if (cards && rulingOnTappedHoles(owner, JSON.stringify(clean), cards, roundHoles).then === "leave") return { ok: true, writeNo, ...(await savedAgain(session, eventId, owner.stageId)), match: heldAs(owner) };
     if (!cards || (!page && overwritesUnseenFromAll(cards.map(cardRevision), stored, sent))) {
       return { ok: false, error: MATCH_CHANGED_ELSEWHERE, writeNo, match: heldAs(owner) };
     }
@@ -4033,7 +4723,7 @@ export async function saveMatchHoles(
     // send back through approval — a replay must not undo a sign-off either.
     if (!page && sent === stored) {
       await refresh(eventId);
-      return { ok: true, writeNo, match: heldAs(owner) };
+      return { ok: true, writeNo, ...(await savedAgain(session, eventId, owner.stageId)), match: heldAs(owner) };
     }
   } else {
     /**
@@ -4053,14 +4743,14 @@ export async function saveMatchHoles(
      */
     const verdict = unanchoredMatchSave(owner.scoreStatus, stored, sent);
     if (verdict === "refuse") throw new ScoreRefused(SIGNED_OFF_MATCH_REFUSAL);
-    if (verdict === "same" || (sent === stored && readResultOnly(owner))) return { ok: true };
+    if (verdict === "same" || (sent === stored && readResultOnly(owner))) return { ok: true, ...(await savedAgain(session, eventId, owner.stageId)) };
     if (readResultOnly(owner)) throw new ScoreRefused(FINAL_RESULT_ELSEWHERE);
     if (blanksOverAReplacedResult(owner, clean)) throw new ScoreRefused(MATCH_CHANGED_ELSEWHERE);
   }
   // Over a result, what this tap does to it: kept under the holes, put back by a card with none on it, or nothing to do
   // (`domain/entry-under.ts`; answered above where the save says what it started from). A page that does not say what it started from has been refused over one above.
   const ruling = rulingOnTappedHoles(owner, JSON.stringify(clean), startedFrom, roundHoles);
-  if (ruling.then === "leave") return { ok: true, writeNo, match: heldAs(owner) };
+  if (ruling.then === "leave") return { ok: true, writeNo, ...(await savedAgain(session, eventId, owner.stageId)), match: heldAs(owner) };
   const startOf = await matchStartsFor(eventId);
   const { startHole } = startOf(owner, clean);
   const leaves = ruling.then === "back" ? storedHoles(ruling.entry.holes, roundHoles) : clean;
@@ -4128,17 +4818,17 @@ export async function saveMatchHoles(
   }
   await recordConcession(eventId, { ...owner, id: matchId }, result, session.name);
   await takeBackAwardsIfChanged(eventId, owner.stageId, stood, SCORE_CORRECTED);
-  await drawAgainIfClosed(eventId, owner.stageId);
+  const draw = await drawAgainIfClosed(eventId, owner.stageId);
   if (clean.some((h) => h !== null)) await markScoreDay(eventId, owner.stageId);
   await refresh(eventId);
-  return startedFrom === undefined ? { ok: true, writeNo: row.writeNo + 1 } : { ok: true, writeNo: row.writeNo + 1, match: await heldMatch(matchId), ...named };
+  return { ok: true, writeNo: row.writeNo + 1, ...drawForStaff(session, draw), ...(startedFrom === undefined ? {} : { match: await heldMatch(matchId), ...named }) };
 }
 
 /**
- * What a match's stroke card is answered: `match` as above; `theirs` the newer card, only where a card changed; `mayHold` where the card is in and a result stands over it.
+ * What a match's stroke card is answered: `match` and `said` as above; `theirs` the newer card, only where a card changed; `mayHold` where the card is in and a result stands over it.
  * `card`: the side's card as it stands now, to a save that said its order: a hole of it may not be written, and another may be somebody else's.
  */
-type StrokesSaveAnswer = ({ ok: true; match?: HeldMatch; card?: (number | null)[] } & OrderAnswer) | ({ ok: false; error: string; mayHold?: true; theirs?: (number | null)[]; match?: HeldMatch } & OrderAnswer);
+type StrokesSaveAnswer = ({ ok: true; match?: HeldMatch; said?: string; card?: (number | null)[] } & OrderAnswer) | ({ ok: false; error: string; mayHold?: true; theirs?: (number | null)[]; match?: HeldMatch; wait?: RefusalMarks["wait"] } & OrderAnswer);
 
 /** A stored JSON list, or an empty one where it cannot be read. */
 function parsedList(json: string): unknown[] {
@@ -4174,20 +4864,20 @@ export async function applyMatchResult(
   startedFrom?: HoleResult[][],
   /** The two sides the page drew, as `saveMatchHoles` is told. */
   seen?: unknown,
-  /**
-   * THE TWO PLACES A PAGE OF THE CHANGES THIS ONE IS JOINED ONTO SENDS ITS OWN ARGUMENTS IN (the concession it drew, and whether
-   * the result was pressed). Arguments arrive by position, so `from` goes after them, last: in either of these places such a
-   * page's concession would be read as an order. Nothing here reads them. (`concessionDrawn`: this door has a `concession` of its own below.)
-   */
-  concessionDrawn?: unknown,
+  /** Whose concession the page drew when this was pressed (`concessionMark`), or the one "Replace that?" named and was answered yes about. */
+  concession?: unknown,
+  /** True where a screen (`MatchKeeper`) sent the result back by itself: never written over a cleared match (`resultOver`). Anything else is a press. */
   unpressed?: unknown,
-  /** Which page sends it, and which press on each hole is its last: `{ p, seen, n }` (`domain/save-order.ts`). Whatever was posted: `pageOf` reads it. LAST. */
+  /**
+   * Which page sends it, and which press on each hole is its last: `{ p, seen, n }` (`domain/save-order.ts`). Whatever was posted:
+   * `pageOf` reads it. LAST: arguments arrive by position, so in either place above a page's concession would be read as an order.
+   */
   from?: unknown,
 ): Promise<ResultSaved & { match?: HeldMatch }> {
   const { eventId, session } = await requireScoreEntry();
   matchId = String(matchId);
   // A page open across a release says `unpressed` one place earlier: read into its own place before anything is made of either.
-  ({ concession: concessionDrawn, unpressed } = resultArgumentsInPlace(concessionDrawn, unpressed));
+  ({ concession, unpressed } = resultArgumentsInPlace(concession, unpressed));
   const press = { eventId, session, matchId, seen, sent: { kind: "result", winner, margin }, from: "desk" } as const;
   const drawn = await forThisDraw(press);
   if (!drawn.ok) return drawn;
@@ -4197,7 +4887,7 @@ export async function applyMatchResult(
   const match = await prisma.match.findFirst({ where: { id: matchId, eventId }, omit: { sends: false } });
   // Said, as `saveMatchHoles` says it: a bare return was read as "ok", and the screen showed Saved over a result nobody stored.
   if (!match) throw await notInOpenEvent(eventId, "match");
-  const noCourse = await courseNotChosenRefusal(match.stageId, matchId, session.role === "player" ? "player" : "staff");
+  const noCourse = await courseNotChosenRefusal(match.stageId, matchId, scoreReader(session.role), "holes");
   if (noCourse) return { ok: false, error: noCourse };
   // A player on a round kept on stroke cards enters strokes, not a result.
   // Staff may still record one — a walkover, a committee's decision.
@@ -4220,10 +4910,14 @@ export async function applyMatchResult(
   // not a card, with any nines given (QS2) — the one writer, `finalResultWrite`.
   const written = await finalResultWrite({ match, winner, margin, total, nines });
   if (!written.ok) throw new ScoreRefused(written.error);
-  const concession = await clearsConcession(matchId);
-  const clears = concession.forfeitedBy !== undefined;
   const page = pageOf({ from, writer: writerOf(session) }, total, matchId);
   const player = session.role === "player";
+  const phoneOf = player ? session.name : null;
+  // Whose concession it may take off, asked of the row as it is read, on every pass, and again of the row as it is where the write changes nothing.
+  const undone = await clearsConcession(matchId);
+  const clears = undone.forfeitedBy !== undefined;
+  const asks = { by: player ? "player" : "staff", drew: concession, cup: !clears } as const;
+  const pressed = unpressed !== true;
   // The match as it is judged: read again, and judged again, where a save that says its order finds that it has moved (`JUDGED_AT_MOST`).
   let row = match;
   for (let judged = 1; ; judged += 1) {
@@ -4232,18 +4926,21 @@ export async function applyMatchResult(
       const again = await forThisDraw(press);
       return again.ok ? { ok: false, error: MATCH_CHANGED_ELSEWHERE } : again;
     }
-    const over = resultOver({ row, total, writing: written, startedFrom, undoesConcession: clears && row.forfeitedBy !== "" });
+    const standing = concessionStands({ row, ...asks });
+    const over = resultOver({ row, total, writing: written, startedFrom, undoesConcession: standing === "may-go", pressed });
     // In its order (`domain/save-order.ts`): an older press than one that is in writes nothing, and one the match has moved on since is asked about.
     const inOrder = pressInOrder({ page, match: row, no: row.writeNo + 1, stored: storedHoles(row.holes, total), after: written.holes, cards: page ? await pressesOnTheCards({ id: matchId, eventId }, total) : [] });
     const { writeNo } = row;
     if (inOrder.is === "older") return { ok: true, writeNo, match: heldAs(row), ...stoodInstead(row, total, inOrder.notIn), ...namedNotIn(matchId, inOrder.notIn, await firstHoleOf(row.stageId)) };
     if (over === "already" && (inOrder.pressed === row.sends || (await keepThePress(row, drawn.seen, inOrder.pressed)))) {
       await enteredAgain(row);
-      return startedFrom === undefined ? { ok: true, writeNo } : { ok: true, writeNo, match: await heldMatch(matchId) };
+      const asked = await savedAgain(session, eventId, row.stageId);
+      return { ok: true, writeNo, ...asked, ...(startedFrom === undefined ? {} : { match: await heldMatch(matchId) }) };
     }
     if (over !== "already") {
-      if (inOrder.is === "since") return { ...changedSince(row, total), writeNo, match: heldAs(row) };
+      if (standing === "stands" || standing === "gone") return { ...(await overConcession({ standing, row, writing: written, phoneOf })), writeNo };
       if (over !== "write") return { ...refusedOver(over), writeNo, match: heldAs(row) };
+      if (inOrder.is === "since") return { ...changedSince(row, total), writeNo, match: heldAs(row) };
       /**
        * A PLAYER'S RESULT IS WRITTEN ONLY OVER ONE NOT SIGNED OFF (Security SHOULD 2
        * on #1659, 9 Dec 2026), as `saveMatchHoles` writes. `assertOwnMatch` read the
@@ -4252,19 +4949,24 @@ export async function applyMatchResult(
        * changes, and the refusal is said in words (`keepMyMatchResult` returns it
        * beside the press). Staff may still record over a signed-off result — a
        * committee's decision — as before.
+       *
+       * AND ONLY OVER THE CONCESSION IT READ (24 Dec 2026), at the desk too: a concession leaves the holes as they were, so one
+       * recorded in between was wiped with nobody told. And only staff whose page drew that one take it off (`concessionStands`).
+       * Not in a cup, where no result does.
        */
       const stood = await resultsUnderAwards(eventId, row.stageId);
       const savedResult = await prisma.match.updateMany({
         // Only over the presses it was judged by, so a later one of its page's is never written over; and one that says no order keeps every press there.
-        where: { id: matchId, eventId, ...asDrawn(drawn.seen, row), ...(player ? { scoreStatus: { not: "confirmed" } } : {}), ...(startedFrom !== undefined ? { holes: row.holes } : {}), sends: row.sends },
-        data: { ...STAMPED, sends: inOrder.written, holes: JSON.stringify(written.holes), resultOnly: written.resultOnly, under: "", ...concession, scoreStatus: "pending", scoredAt: new Date(), confirmedById: null, confirmedBy: "", enteredBy: session.name, enteredById: await authorPlayerId(eventId, session), attestedBy: "[]" },
+        where: { id: matchId, eventId, ...asDrawn(drawn.seen, row), ...(player ? { scoreStatus: { not: "confirmed" } } : {}), ...(clears ? { forfeitedBy: row.forfeitedBy, absentSide: row.absentSide } : {}), ...(startedFrom !== undefined ? { holes: row.holes } : {}), sends: row.sends },
+        data: { ...STAMPED, sends: inOrder.written, holes: JSON.stringify(written.holes), resultOnly: written.resultOnly, under: "", ...undone, scoreStatus: "pending", scoredAt: new Date(), confirmedById: null, confirmedBy: "", enteredBy: session.name, enteredById: await authorPlayerId(eventId, session), attestedBy: "[]" },
       });
       if (savedResult.count > 0) {
+        if (standing === "may-go") await concessionReplaced(row, written, session.name);
         await markScoreDay(eventId, row.stageId);
         await takeBackAwardsIfChanged(eventId, row.stageId, stood, SCORE_CORRECTED);
-        await drawAgainIfClosed(eventId, row.stageId);
+        const draw = await drawAgainIfClosed(eventId, row.stageId);
         await refresh(eventId);
-        return startedFrom === undefined ? { ok: true, writeNo: writeNo + 1 } : { ok: true, writeNo: writeNo + 1, match: await heldMatch(matchId) };
+        return { ok: true, writeNo: writeNo + 1, ...drawForStaff(session, draw), ...(startedFrom === undefined ? {} : { match: await heldMatch(matchId) }) };
       }
     }
     const again = await forThisDraw(press);
@@ -4276,7 +4978,7 @@ export async function applyMatchResult(
       row = now;
       continue;
     }
-    const meanwhile = await landedMeanwhile(matchId, eventId, total, written, startedFrom, clears);
+    const meanwhile = await landedMeanwhile({ match: row, total, writing: written, startedFrom, pressed, ...asks, phoneOf });
     if (meanwhile?.gone) throw await notInOpenEvent(eventId, "match");
     if (meanwhile) return meanwhile;
     throw new ScoreRefused(SIGNED_OFF_MATCH_REFUSAL);
@@ -4357,10 +5059,11 @@ export async function keepMyMatchResult(
   /** The two sides the page drew, and where the press was made, as `keepMyMatchHoles` is told. */
   seen?: unknown,
   madeIn?: unknown,
-  /** Held for the concession the page drew and whether the result was pressed, as at `applyMatchResult`: nothing here reads them. */
+  /** Whose concession it drew when it was pressed (`concessionMark`). "" from a copy the phone sends by itself. */
   concession?: unknown,
+  /** As `applyMatchResult` is told. */
   unpressed?: unknown,
-  /** Which page sends it, and which press on each hole is its last: `{ p, seen, n }` (`domain/save-order.ts`). Whatever was posted: `pageOf` reads it. LAST. */
+  /** Which page sends it, and which press on each hole is its last: `{ p, seen, n }` (`domain/save-order.ts`). Whatever was posted: `pageOf` reads it. LAST, as at `applyMatchResult`. */
   from?: unknown,
 ): Promise<ResultSaved> {
   const { eventId, session } = await requireScoreEntry();
@@ -4368,7 +5071,11 @@ export async function keepMyMatchResult(
     const drawn = await forThisDraw({ eventId, session, matchId: String(matchId), seen, sent: { kind: "result", winner, margin }, from: "phone" });
     if (!drawn.ok) return drawn;
     await assertOwnMatch(session, eventId, String(matchId));
-    return await applyMatchResult(String(matchId), winner, String(margin ?? ""), nines, startedFrom, seen, concession, unpressed, from);
+    const saved = await applyMatchResult(String(matchId), winner, String(margin ?? ""), nines, startedFrom, seen, concession, unpressed, from);
+    // An organizer keeping a match on a phone: its card words the question from the holes, which do not say who conceded. So it
+    // is not asked. The answer's own words say it, and the page drawn again draws the concession, so its press replaces it.
+    // `forGood`: this press was the club's own, so there is nobody left to tell, and the phone's queue must not send it again.
+    return saved.changed?.conceded ? { ...saved, changed: undefined, forGood: true } : saved;
   } catch (err) {
     unstable_rethrow(err);
     // The club could not be told, so the phone is not answered: it keeps its card and sends it again.
@@ -4417,7 +5124,7 @@ export async function keepMyMatchCard(
   const match = await prisma.match.findFirst({ where: { id: String(matchId), eventId } });
   if (!match) return noMatchHere({ session, eventId, madeIn });
   // Asked here too, and answered with no card: a refusal carrying the club's card is taken in and sent again.
-  const noCourse = await courseNotChosenRefusal(match.stageId, match.id, "player");
+  const noCourse = await courseNotChosenRefusal(match.stageId, match.id, "player", "strokes");
   if (noCourse) return { ok: false, error: noCourse };
   const mine = await myPlayerIds(eventId, session.email);
   const stage = await prisma.stage.findUnique({
@@ -4495,7 +5202,7 @@ export async function forfeitMatch(
   forfeitedBy: string,
   /** The two sides the page drew (a player's or a side's id each), as `saveMatchHoles` is told. */
   seen?: unknown,
-): Promise<{ ok: boolean; error?: string; forGood?: true; open?: string }> {
+): Promise<{ ok: boolean; error?: string; forGood?: true; open?: string; said?: string }> {
   /**
    * Admin only, and audited — because UNDOING a forfeit is a reopen.
    *
@@ -4561,7 +5268,7 @@ export async function forfeitMatch(
         "A team can't be recorded as forfeiting yet — team results aren't aggregated, so it wouldn't count for anything. Enter the concession as a match result instead.",
     };
   }
-  if (forfeitedBy && match.forfeitedBy === forfeitedBy) return { ok: true };
+  if (forfeitedBy && match.forfeitedBy === forfeitedBy) return { ok: true, ...(await savedAgain(press.session, eventId, match.stageId)) };
   // A match already won on its card is over: nothing is left to concede (Rule 3.2b(1)).
   const holes = cleanHoleResults(parsedList(match.holes), matchHoleCount(match.holes)) ?? [];
   const { startHole } = (await matchStartsFor(eventId))(match, holes);
@@ -4610,9 +5317,9 @@ export async function forfeitMatch(
     forfeitedBy ? `Forfeited by ${forfeitedBy}` : `Forfeit removed (was ${match.forfeitedBy || beneath || "none"})`,
     { matchId },
   );
-  await drawAgainIfClosed(eventId, match.stageId);
+  const draw = await drawAgainIfClosed(eventId, match.stageId);
   await refresh(eventId);
-  return { ok: true };
+  return { ok: true, ...drawForStaff(press.session, draw) };
 }
 
 /**
@@ -4636,6 +5343,12 @@ export async function forfeitMatch(
  * person had entered since. So it takes off only what it names (`unnamedByClear`, in `match-started-from.ts`): the holes among
  * `startedFrom`, the side that conceded in `concession` (the card is the same with it and without it), and each stroke card
  * among `strokes`. A page from before this names nothing, and is told what is there.
+ *
+ * THE PLAY-OFF FOR THIRD is taken back here too, and like any tie of the draw only while its result is the one the card showed
+ * (`playOffRefusedUnderLock`, 24 Dec 2026): a colleague had cleared Ann's and recorded Dee's, and this took Dee's off unseen. It is
+ * asked of WHO WON first, in the draw's own words, and then of all that is on the match, as above: the same winner by another margin, or
+ * more holes of a play-off still under way, is not what the card showed either. No screen but the list of ties draws the play-off, so
+ * no other press says `showed`.
  */
 export async function clearMatch(
   matchId: string,
@@ -4644,11 +5357,11 @@ export async function clearMatch(
   startedFrom?: HoleResult[][],
   concession?: string,
   strokes?: StrokesSeen,
-  /** Held for what the page showed, which a page of the changes this one is joined onto sends here: nothing here reads it. */
+  /** The play-off for third only: what its card showed (`playOffShows`). */
   showed?: unknown,
   /** Which page sends it, and which press on each hole is its last: `{ p, seen, n }` (`domain/save-order.ts`). Whatever was posted: `pageOf` reads it. LAST. */
   from?: unknown,
-): Promise<{ ok: boolean; error?: string; forGood?: true; open?: string; match?: HeldMatch } & OrderAnswer> {
+): Promise<{ ok: boolean; error?: string; forGood?: true; open?: string; match?: HeldMatch; said?: string } & OrderAnswer> {
   const { eventId, session, settings } = await requireScoreEntry();
   matchId = String(matchId);
   // A page open across a release says what its play-off showed where the starting cards are read: no card was named by it.
@@ -4679,6 +5392,7 @@ export async function clearMatch(
    */
   const round = await prisma.stage.findUnique({ where: { id: match.stageId }, select: { format: true, holes: true, nine: true } });
   const actor = await actorName();
+  const { playOffRefusedUnderLock } = await import("@/lib/services/knockout-result");
   const page = pageOf({ from, writer: writerOf(session) }, matchHoleCount(match.holes), matchId);
   /**
    * `moved`: something landed between this Clear's read of the match and its write, and nothing of it is kept. To a Clear that says
@@ -4692,6 +5406,8 @@ export async function clearMatch(
           await lockEventFirst(tx, eventId);
           const closedNow = await refuseScoreWriteIfCompleted(eventId, undefined, tx);
           if (closedNow) return { ok: false, error: closedNow };
+          const moved = match.round === 0 ? await playOffRefusedUnderLock(tx, { eventId, matchId, showed }) : "";
+          if (moved) return { ok: false, error: moved };
           const now = await tx.match.findFirst({ where: { id: matchId, eventId }, omit: { sends: false } });
           if (!now || now.scoreStatus === "confirmed") return { ok: false, error: signedOff };
           // Drawn again since it was asked: judged against nothing of the new pair's (the words are said below).
@@ -4750,14 +5466,16 @@ export async function clearMatch(
   }
   // An older press than one that is in: nothing was cleared, so nothing follows from it.
   if (gone.older) return { ok: true, ...(await stands()), ...namedNotIn(matchId, gone.older, firstHoleForRound(round)) };
-  await handicapsFollowAgain(eventId, match.stageId);
+  // The match IS cleared by now, so a wait here that ran out is let go: the line, the draw's ask and the answer all follow. The
+  // round's handicaps then stay as they were fixed until its next card or Clear asks again.
+  await goOnIfBusy(() => handicapsFollowAgain(eventId, match.stageId));
   // Erasing a card is not a smaller act than entering one, and every other
   // path that ends a result — forfeit, reopen, confirm, dispute — has left a
   // row since it was written.
   await logAudit(eventId, "match.clear", "Score cleared", { matchId });
-  await drawAgainIfClosed(eventId, match.stageId);
+  const draw = await drawAgainIfClosed(eventId, match.stageId);
   await refresh(eventId);
-  return { ok: true, ...(await stands()) };
+  return { ok: true, ...drawForStaff(session, draw), ...(await stands()) };
 }
 
 /* ── Stroke play ──────────────────────────────────────────────────────── */
@@ -4824,6 +5542,8 @@ export async function saveCustomCourse(
               customPars: stored.pars,
               customYards: stored.yards,
               customStrokeIndex: stored.strokeIndex,
+              // Another card, typed for this tournament: it was kept from no course, so a copy takes it as typed (P-COPY-CARD).
+              ...("save" in answer ? { fromCourseId: "" } : {}),
             },
           });
           return { ok: true };
@@ -4884,6 +5604,8 @@ export async function saveScorecard(
   readCard?: (number | null)[],
   says?: CardSays,
 ): Promise<SaveCardResult> {
+  stageId = oneId(stageId) ?? "";
+  playerId = oneId(playerId) ?? "";
   const { eventId, session, settings } = await requireScoreEntryForStage(stageId);
   // Both ids, not just the player's. The upsert below is keyed on
   // (stageId, playerId) — the `eventId` in its `create` branch decorates a new
@@ -4979,7 +5701,7 @@ export async function saveScorecard(
       }
     }
   }
-  let draw = "";
+  let draw: string | null = null;
   // The cache belongs to the caller: this action serves the console, and the
   // play surface revalidates something else entirely.
   if (result.ok) {
@@ -4987,8 +5709,7 @@ export async function saveScorecard(
     await drawAgainIfClosed(eventId, stageId).then((words) => (draw = words));
     await refresh(eventId);
   }
-  // The Committee reads what its correction did to the draw; a player's own save never carries it.
-  if (result.ok && draw && session.role !== "player") return { ...result, said: draw };
+  if (result.ok) return { ...result, ...drawForStaff(session, draw) };
   return result;
 }
 
@@ -5026,6 +5747,7 @@ export async function saveScorecards(
   stageId: string,
   cards: Array<{ playerId: string; strokes: (number | null)[]; read?: (number | null)[] } & CardSays>,
 ): Promise<SavedCardAnswer[]> {
+  stageId = oneId(stageId) ?? "";
   // The round was deleted before this card arrived: final, in the pad's words, for every card it carried (`roundSweptUnder`).
   if (await roundSweptUnder("stage", stageId)) {
     const sent: Array<{ playerId?: unknown } | null | undefined> = Array.isArray(cards) ? cards.slice(0, MAX_CARDS_IN_ONE_SAVE) : [];
@@ -5106,7 +5828,7 @@ export async function saveMatchScorecard(
   const match = await prisma.match.findFirst({ where: { id: matchId, eventId } });
   // Said, as `saveMatchHoles` says it: "ok" here showed Saved over a card nobody stored (two tabs, staff).
   if (!match) throw await notInOpenEvent(eventId, "match");
-  const noCourse = await courseNotChosenRefusal(match.stageId, matchId, session.role === "player" ? "player" : "staff");
+  const noCourse = await courseNotChosenRefusal(match.stageId, matchId, scoreReader(session.role), "strokes");
   if (noCourse) {
     // With the side's card as it stands, which is nearly always empty: what was typed stays typed on the screen.
     const [row, round] = await Promise.all([
@@ -5168,9 +5890,9 @@ export async function saveMatchScorecard(
   // The card is stored, and a result landed while the match was being worked from it: that stands, and the answer says the card is in.
   if (!worked) return { ok: false, error: RESULT_STANDS_MEANWHILE, ...ordered(wrote), mayHold: true, match: await heldMatch(matchId) };
   await takeBackAwardsIfChanged(eventId, match.stageId, stood, SCORE_CORRECTED);
-  await drawAgainIfClosed(eventId, match.stageId);
+  const draw = await drawAgainIfClosed(eventId, match.stageId);
   await refresh(eventId);
-  return { ok: true, match: await heldMatch(matchId), ...(from !== undefined ? { card: wrote.stored } : {}), ...ordered(wrote) };
+  return { ok: true, ...drawForStaff(session, draw), match: await heldMatch(matchId), ...(from !== undefined ? { card: wrote.stored } : {}), ...ordered(wrote) };
 }
 
 /**
@@ -5200,6 +5922,7 @@ export async function saveTeamScorecard(
   /** Which page sends it, and which press on each hole is its last: `{ p, seen, n }` (`domain/save-order.ts`). Whatever was posted: `pageOf` reads it. */
   from?: unknown,
 ): Promise<TeamSaveAnswer> {
+  matchId = oneId(matchId) ?? "";
   const { eventId, session, settings } = await requireScoreEntry();
   /**
    * ONLY AGAINST A MATCH (2026-10-10). A team STROKE round — a four-ball or a
@@ -5251,7 +5974,7 @@ export async function saveTeamScorecard(
     if (keptByHoles) return { ok: false, error: keptByHoles };
   }
   if (!stageId) return { ok: false, error: "This card has no round to belong to." };
-  const noCourse = await courseNotChosenRefusal(stageId, match?.id ?? null, session.role === "player" ? "player" : "staff");
+  const noCourse = await courseNotChosenRefusal(stageId, match?.id ?? null, scoreReader(session.role), "strokes");
   if (noCourse) return { ok: false, error: noCourse };
 
   const stage = await prisma.stage.findUnique({
@@ -5383,14 +6106,14 @@ export async function saveTeamScorecard(
   }
 
   await takeBackAwardsIfChanged(eventId, stageId, stood, SCORE_CORRECTED);
-  await drawAgainIfClosed(eventId, stageId);
+  const draw = await drawAgainIfClosed(eventId, stageId);
   await refresh(eventId);
   // The card as it stands goes back to a screen that says what it read: it may hold another phone's holes.
-  return readCard === undefined ? { ok: true, ...ordered(wrote) } : { ok: true, stored: wrote.stored, ...ordered(wrote), ...(await held()) };
+  return readCard === undefined ? { ok: true, ...drawForStaff(session, draw), ...ordered(wrote) } : { ok: true, stored: wrote.stored, ...drawForStaff(session, draw), ...ordered(wrote), ...(await held()) };
 }
 
 /** What a team card's save answers: the card as its row holds it, or, refused because it changed since it was read, the newer one. `mayHold`: not ok, and the club may hold it all the same (`notTaken`). `match`: the match as the club holds it (`heldAs`). */
-type TeamSaveAnswer = { ok: boolean; error?: string; mayHold?: boolean; stored?: CardCell[]; theirs?: CardCell[]; match?: HeldMatch; wait?: RefusalMarks["wait"] } & OrderAnswer;
+type TeamSaveAnswer = { ok: boolean; error?: string; mayHold?: boolean; stored?: CardCell[]; theirs?: CardCell[]; match?: HeldMatch; wait?: RefusalMarks["wait"]; /** What it did to a knockout's draw, for staff alone (`drawForStaff`). */ said?: string } & OrderAnswer;
 
 /**
  * Several team cards in ONE request — `saveScorecards`, for a side's cards,
@@ -5473,6 +6196,7 @@ export type ConfirmResult =
 
 /** `seen` is the result the screen showed: what is signed is that one, or nothing (`match-started-from.ts`). */
 export async function confirmMatch(matchId: string, seen: SeenResult): Promise<ConfirmResult> {
+  matchId = oneId(matchId) ?? "";
   const session = await getSession();
   if (!session) throw new SignedOutOfScoring();
   const eventId = session.eventId;
@@ -5708,6 +6432,7 @@ export async function confirmMatches(shown: ShownResult[]): Promise<BatchApprova
  * `seen` is the result the screen showed: one entered since is not the one being called wrong (`match-started-from.ts`).
  */
 export async function disputeMatch(matchId: string, seen: SeenResult): Promise<{ ok: boolean; error?: string }> {
+  matchId = oneId(matchId) ?? "";
   const session = await getSession();
   if (!session) throw new SignedOutOfScoring();
   const eventId = session.eventId;
@@ -5759,6 +6484,7 @@ export async function disputeMatch(matchId: string, seen: SeenResult): Promise<{
  * would hollow the guarantee out.
  */
 export async function reopenMatch(matchId: string): Promise<{ ok: boolean; error?: string }> {
+  matchId = oneId(matchId) ?? "";
   const eventId = await requireAdminEvent();
   const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "reopen a result");
   if (resultsClosed) return { ok: false, error: resultsClosed };
@@ -5788,8 +6514,13 @@ export async function reopenMatch(matchId: string): Promise<{ ok: boolean; error
  * `seen`: the two players the page drew at that place (n14, 23 Dec 2026). A press with none, or with a pair that cannot
  * be read, is from a page that does not say which tie it was for, and is refused as out of date (7-b): taken on whoever
  * holds the place now, it was how "Ann won" on Ann v Dee was recorded as Ann beating Cal.
+ *
+ * `showed`: the winner the page showed on that tie, a player or "" for nobody (24 Dec 2026). It says which press this is, so it is
+ * never read off the result that happens to be in: named by a page that showed nobody, a player is a first result; the winner it
+ * showed, named again, is a take-back; the other player is a change. Each is taken only while that is still the result that is in,
+ * asked under the event's lock (`asThePageShowed`), and a press that does not say is out of date too.
  */
-export async function setBracketWinner(key: string, winnerId: string, seen?: readonly string[]): Promise<{ ok: boolean; error?: string }> {
+export async function setBracketWinner(key: string, winnerId: string, seen?: readonly string[], showed?: string): Promise<{ ok: boolean; error?: string; /** What this press did to the rest of the draw, where it was owed a check and was made again (`TieRecorded`). */ draw?: string; /** What a player's report said that this result answered (`reportAnswered`). */ report?: string }> {
   const eventId = await requireStaffEvent();
   // A completed knockout's result is final: the champion cannot be changed or cleared (that would reopen the draw). Reopen is the way out.
   const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "change a tie's result");
@@ -5813,62 +6544,79 @@ export async function setBracketWinner(key: string, winnerId: string, seen?: rea
   if (tie.match.a.playerId !== winnerId && tie.match.b.playerId !== winnerId) {
     return { ok: false, error: "The winner of a tie is one of the two players in it." };
   }
-  const existing = await prisma.bracketWinner.findFirst({ where: { eventId, key } });
+  const shown = cleanShowed(showed);
   // Taking a result back is always allowed; recording one needs both players
   // (`tieNotReady` — the same rule a player's report is held to). A pairs knockout not published yet takes none
   // (`pairsDrawRefusal`), and a take-back is never asked it.
-  const notReady = existing?.winnerId === winnerId ? null : (pairsDrawRefusal(state!) ?? tieNotReady(tie.match));
+  const notReady = shown && shown === winnerId ? null : (pairsDrawRefusal(state!) ?? tieNotReady(tie.match));
   if (notReady) return { ok: false, error: notReady };
   const sides = cleanSeen(seen);
-  if (sides === null || sides === "bad") return { ok: false, error: outOfDateWords("press") };
-  const { clearTieResult, drawChangedWords, recordTieUnderLock, resultHeldBecause, syncThirdPlace, tieAsSeenUnderLock, tieRoundWords, writeBracketWinner } =
+  if (sides === null || sides === "bad" || shown === null) return { ok: false, error: outOfDateWords("press") };
+  const { clearTieResult, drawChangedWords, recordTieUnderLock, syncThirdPlace, tieAsSeenUnderLock, tieRoundWords, writeBracketWinner } =
     await import("@/lib/services/knockout-result");
   // The tie the page drew is still at that place (Q2): asked here, and again under the event's lock before any write.
   if (!tieStillHolds(tie.match, sides)) return { ok: false, error: drawChangedWords({ a: tie.match.a.name, b: tie.match.b.name }) };
-  // A result its winner has played on from is not changed or taken back here:
-  // the later result would leave the draw without a word (cut 3, 2026-11-14).
-  // The one rule, asked by Undo on Score entry too (`undoTieResult`).
-  const held = existing ? resultHeldBecause(state!, key) : null;
-  if (held) return { ok: false, error: held.said };
-  // Every press on the draw is on the record: who (the actor), when, and from what to what.
-  const round = tieRoundWords(state!, key);
-  const was = existing ? `${resultLine(round, { ...tie.match, winnerId: existing.winnerId })}${marginWords(existing.result)}` : "";
-  if (existing?.winnerId === winnerId) {
-    // Toggle off if the same slot is clicked again: the one delete, which
-    // re-opens a draw left with no results (`clearTieResult`).
-    const back = await takeBackAwardsWith(eventId, TIE_TAKEN_BACK, async (tx) => {
-      const asSeen = await tieAsSeenUnderLock(tx, { eventId, key, seen: sides });
-      if (!asSeen.ok) return { ok: false, error: asSeen.error };
-      await clearTieResult(eventId, key, tx);
+
+  if (shown === "") {
+    // The first result on the tie: under the event's lock, on the tie the page drew (`tieWriteUnderLock`).
+    const written = await recordTieUnderLock({
+      eventId, key, winnerId, result: undefined, seen: sides, pressed: { press: "winner", winnerId, showed: "" }, actor: await actorName(), own: null,
     });
-    if (!back.ok) return back;
-    await logAudit(eventId, "knockout.undo", `${was}: taken back on the draw`);
-  } else {
-    // A CHANGED winner does not inherit the margin: "3&2" was the other player's,
-    // and "B beat A 3&2" would be a false result (review of #1143). Recorded
-    // afresh it has none until the committee types one.
-    if (existing) {
-      const back = await takeBackAwardsWith(eventId, TIE_TAKEN_BACK, async (tx) => {
-        const asSeen = await tieAsSeenUnderLock(tx, { eventId, key, seen: sides });
-        if (!asSeen.ok) return { ok: false, error: asSeen.error };
-        await writeBracketWinner(tx, { eventId, key, winnerId, result: "", players: asSeen.players });
-      });
-      if (!back.ok) return back;
-    } else {
-      // The first result on the tie: under the event's lock, on the tie the page drew (`tieWriteUnderLock`).
-      const written = await recordTieUnderLock({ eventId, key, winnerId, result: undefined, seen: sides });
-      if (!written.ok) return { ok: false, error: written.error };
+    if (!written.ok) return { ok: false, error: written.error };
+    // A colleague had recorded the same winner: it is so, nothing was written, and the draw that shows it is sent.
+    if (written.does === "record") {
+      // A tie decided today is a day of play (`playDayOf`): the knockout reads Live on it, and Between rounds on the days between.
+      await markKnockoutScoreDay(eventId);
+      // Every press on the draw is on the record: who (the actor), when, and from what to what.
+      const now = resultLine(tieRoundWords(written.state, key), { ...written.tie.match, winnerId });
+      await logAudit(eventId, "knockout.result", `${now}, recorded on the draw (it had no result)`);
     }
-    // A tie decided today is a day of play (`playDayOf`): the knockout reads Live on it, and Between rounds on the days between.
-    await markKnockoutScoreDay(eventId);
-    const now = resultLine(round, { ...tie.match, winnerId });
-    await logAudit(eventId, "knockout.result", existing ? `${now}, changed on the draw (was: ${was})` : `${now}, recorded on the draw (it had no result)`);
+    await refresh();
+    if (written.report) return { ok: true, report: written.report, ...(written.draw ? { draw: written.draw } : {}) };
+    return written.draw ? { ok: true, draw: written.draw } : { ok: true };
   }
-  // A play-off for third not yet played follows the semi-finals it is made from.
-  if (existing) await syncThirdPlace(eventId);
-  // Whatever a player reported for this tie, staff have now answered it
-  // themselves — a report left behind would ask them the same question again.
-  await prisma.bracketReport.deleteMany({ where: { eventId, key } });
+
+  // The page showed a winner: taken back where the same one is named, changed where the other is. The line for the record is written
+  // from the result as it is read under the lock; "" where nothing was written.
+  const line = { action: "", detail: "", soAlready: false };
+  const back = await takeBackAwardsWith(eventId, TIE_TAKEN_BACK, async (tx) => {
+    // A result its winner has played on from is not changed or taken back here:
+    // the later result would leave the draw without a word (cut 3, 2026-11-14).
+    // The one rule, asked by Undo on Score entry too (`undoTieResult`), inside this read (`resultHeldBecause`).
+    const asSeen = await tieAsSeenUnderLock(tx, { eventId, key, seen: sides, pressed: { press: "winner", winnerId, showed: shown } });
+    if (!asSeen.ok) return { ok: false, error: asSeen.error };
+    // Answered below, as yes: ended here, so that no award is taken back for a press that changes nothing.
+    if (asSeen.does === "in already") {
+      line.soAlready = true;
+      return { ok: false, error: "" };
+    }
+    const round = tieRoundWords(asSeen.state, key);
+    const m = asSeen.tie.match;
+    const was = `${resultLine(round, m)}${marginWords(asSeen.margin)}`;
+    if (asSeen.does === "take back") {
+      // The one delete, which re-opens a draw left with no results (`clearTieResult`).
+      await clearTieResult(eventId, key, tx);
+      line.action = "knockout.undo";
+      line.detail = `${was}: taken back on the draw`;
+    } else {
+      // A CHANGED winner does not inherit the margin: "3&2" was the other player's,
+      // and "B beat A 3&2" would be a false result (review of #1143). Recorded
+      // afresh it has none until the committee types one.
+      await writeBracketWinner(tx, { eventId, key, winnerId, result: "", players: asSeen.players });
+      line.action = "knockout.result";
+      line.detail = `${resultLine(round, { ...m, winnerId })}, changed on the draw (was: ${was})`;
+    }
+    // Whatever a player reported for this tie, staff have now answered it themselves. Behind the lock, so a report filed
+    // on the tie once it is free again is not taken off with it.
+    await tx.bracketReport.deleteMany({ where: { eventId, key } });
+  });
+  if (!back.ok && !line.soAlready) return back;
+  if (line.action) {
+    if (line.action === "knockout.result") await markKnockoutScoreDay(eventId);
+    await logAudit(eventId, line.action, line.detail);
+    // A play-off for third not yet played follows the semi-finals it is made from.
+    await syncThirdPlace(eventId);
+  }
   await refresh();
   return { ok: true };
 }
@@ -5882,42 +6630,123 @@ async function drawAgain(eventId: string): Promise<DrawAsked> {
   return askTheDrawAgain(eventId);
 }
 
-/** The same, after a score is changed in a round the Committee has already closed (`knockout-result.ts`). */
-async function drawAgainIfClosed(eventId: string, stageId: string): Promise<string> {
+/**
+ * The same, after a score is changed in a round the Committee has already closed (`knockout-result.ts`): the words; "" where the draw
+ * was asked and there is nothing to tell; null where nobody asked it.
+ */
+async function drawAgainIfClosed(eventId: string, stageId: string): Promise<string | null> {
   const { drawAgainIfClosed: ask } = await import("@/lib/services/knockout-result");
+  const draw = { answered: false };
+  const said = await ask(eventId, stageId, "desk", () => {
+    draw.answered = true;
+  });
+  return said || (draw.answered ? "" : null);
+}
+
+/**
+ * What a save did to the draw, on its answer, for the Committee who pressed: a player's own save never carries it, by any field. `said` is
+ * the words; "" says that the draw was asked and has none, so a screen that sent several cards in one press can take back "could not
+ * be checked" (`drawSaidInOnePress`). No `said` at all: it was not asked.
+ */
+function drawForStaff(session: { role: string }, said: string | null): { said?: string } {
+  return said !== null && session.role !== "player" ? { said } : {};
+}
+
+/**
+ * The Committee saved what is already there. Nothing is written; but the draw may be owed a check from the save before, so it is asked,
+ * and nobody is told to press Save for it (Golf Product Lead, 24 Dec 2026). A player sending the same again has changed nothing, and
+ * asks nothing.
+ */
+async function savedAgain(session: { role: string }, eventId: string, stageId: string): Promise<{ said?: string }> {
+  if (session.role === "player") return {};
+  const said = await drawAgainIfClosed(eventId, stageId);
+  await refresh(eventId);
+  return drawForStaff(session, said);
+}
+
+/** The draw asked after a press that set, moved or made a cut: told where it could not be asked (`knockout-result.ts`, F3). */
+async function drawAgainAfterACut(eventId: string, stageId: string): Promise<string> {
+  const { drawAgainAfterACut: ask } = await import("@/lib/services/knockout-result");
   return ask(eventId, stageId);
 }
 
 /**
- * The margin of a tie's result ("3&2"), for the winner the screen shows. It answers yes only when a row was written: the screen believes
- * a yes and says "Saved" (`useTypedBoxes`). The winner is asked of the row in the same write, because a margin is one player's win:
- * typed for a winner since changed or taken back, it would be a false result.
+ * Every margin a press says its box showed, the newest first (`seenOf`, the boundary check every seen door has), each as the club keeps
+ * one; null where it says nothing that can be read. "None" is said ("") and is not the same. Never an empty list: to `judgePress` that
+ * is nothing to compare, and it would store the margin.
  */
-export async function setBracketResult(key: string, result: string, winnerId: string): Promise<{ ok: boolean; error?: string }> {
+function marginsSeen(seen: unknown): readonly [string, ...string[]] | null {
+  const [newest, ...before] = seenOf(seen) ?? [];
+  if (typeof newest?.result !== "string") return null;
+  return [cleanMargin(newest.result), ...before.flatMap((record) => (typeof record.result === "string" ? [cleanMargin(record.result)] : []))];
+}
+
+/**
+ * The margin of a tie's result ("3&2"), typed beside the winner the screen shows (Golf Product Lead, 24 Dec 2026, seventeenth sheet). It
+ * answers yes only when the club holds what was typed: the screen believes a yes and says "Saved" (`useTypedBoxes`).
+ *
+ * `seen.saw`: the margin its box showed when the typing began, "" for none; after an answer that never came, a list, the newest first
+ * (D19-UNTOUCHED-BOX, `domain/seen-figure.ts`). A press that does not say is refused HERE, where the other seen doors store one: a margin
+ * put over a colleague's unread is the fault this door is asked about.
+ *
+ * THE FIRST THAT APPLIES IS THE ANSWER, and all but the first are asked once the event is held:
+ *   1. completed, asked before and again under the lock, or a margin that waited while a colleague pressed Complete would be written on a
+ *      result that is final;
+ *   2. the press does not say what it saw, or beside whom;
+ *   3. nobody played that tie: a bye, or a flight's only player (`tieHadNoMatch`);
+ *   4. the winner, then 5. the margin, by the check every press on a tie asks (`asThePageShowed`): a margin is one player's win, and one
+ *      typed for a winner since changed or taken back would be a false result. A margin changed since is refused once, and goes back in
+ *      `changed` for the box to show; the one that is in, typed again, is a yes that writes nothing.
+ */
+export async function setBracketResult(
+  key: string,
+  result: string,
+  winnerId: string,
+  seen: { saw: Saw | undefined },
+): Promise<{ ok: boolean; error?: string; changed?: { result: string } }> {
   const eventId = await requireStaffEvent();
   const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "change a tie's result");
   if (resultsClosed) return { ok: false, error: resultsClosed };
-  // Strings, whatever a request sends: an object here would be a filter of its own.
-  const [tie, winner] = [String(key), String(winnerId)];
-  const before = await prisma.bracketWinner.findFirst({ where: { eventId, key: tie, winnerId: winner }, select: { result: true } });
+  // Strings, whatever a request sends: an object here would be a filter of its own. Judged below, after Completed.
+  const [tie, winner, sawList] = [String(key), cleanShowed(winnerId), marginsSeen(seen)];
   const now = cleanMargin(result);
-  const moved = await prisma.bracketWinner.updateMany({
-    where: { eventId, key: tie, winnerId: winner },
-    data: { result: now },
-  });
-  if (moved.count === 0)
-    return { ok: false, error: "That tie's winner was changed or taken back after this page was drawn, so this margin was not kept. Reload the draw and type it again." };
+  const { tieRoundWords, tieStands } = await import("@/lib/services/knockout-result");
+  const kept = await refusedIfBusy(
+    () =>
+      prisma.$transaction(
+        async (tx): Promise<{ ok: true; round: string; was: string; wrote: boolean } | { ok: false; error: string; changed?: { result: string } }> => {
+          await lockEventFirst(tx, eventId);
+          const closedNow = await refuseScoreWriteIfCompleted(eventId, "change a tie's result", tx);
+          if (closedNow) return { ok: false, error: closedNow };
+          if (winner === null || sawList === null) return { ok: false, error: outOfDateWords("press") };
+          const state = await loadEventStateUncached(eventId, undefined, tx);
+          const m = state ? tieByKey(bracketDraws(state.brackets), tie)?.match : undefined;
+          if (m && tieHadNoMatch(m)) return { ok: false, error: NOBODY_PLAYED_THAT_TIE };
+          const before = await tx.bracketWinner.findFirst({ where: { eventId, key: tie, winnerId: winner }, select: { result: true } });
+          // As its box draws it, or a margin with a space beside it could never be the one a page showed.
+          const held = cleanMargin(before?.result);
+          // With no row of that winner there is no result of hers for a margin to be of, whatever the draw reads.
+          const stood = m && before ? tieStands(m) : { now: "", stands: "" };
+          const asked = asThePageShowed({ ...stood, margin: held }, { press: "margin", showed: winner, seen: sawList, typed: now });
+          if (!asked.ok) return asked;
+          const wrote = asked.does === "change";
+          if (wrote) await tx.bracketWinner.updateMany({ where: { eventId, key: tie, winnerId: winner }, data: { result: now } });
+          const round = state ? tieRoundWords(state, tie) : "";
+          return { ok: true, round: round || "A knockout tie", was: held, wrote };
+        },
+        { maxWait: 5_000, timeout: 15_000 },
+      ),
+    EVENT_BUSY_REFUSAL,
+  );
   // A margin is part of the result, so changing it is on the record too (review of
   // #1143, F2): who, when, and from what to what. Nothing changed, nothing written.
-  if (before && before.result !== now) {
-    const { tieRoundWords } = await import("@/lib/services/knockout-result");
-    const state = await loadEventState(eventId);
-    const round = (state && tieRoundWords(state, tie)) || "A knockout tie";
+  if (kept.ok && kept.wrote) {
     // Worded "was … now …": the sweeps that read source take `from "…"` for an import.
-    await logAudit(eventId, "knockout.margin", `${round}: the result's margin was ${before.result || "none"}, now ${now || "none"}, changed on the draw`);
+    await logAudit(eventId, "knockout.margin", `${kept.round}: the result's margin was ${kept.was || "none"}, now ${now || "none"}, changed on the draw`);
   }
+  // Told no as well: the draw it was typed over is then the one that is in.
   await refresh();
-  return { ok: true };
+  return kept.ok ? { ok: true } : kept;
 }
 
 /** How a knockout tie was settled, as the "To play" list offers it. */
@@ -5934,6 +6763,12 @@ const TIE_SETTLED = { played: "", conceded: "conceded", walkover: "W/O", withdra
  * The winner, how it was settled (played, with its margin; conceded; a
  * walkover; withdrawn) and the margin go in one write, and the answer names
  * the round and both players, so the secretary reads back what was recorded.
+ * `showed`: the winner the list showed on that tie, which is nobody ("") on every
+ * tie it offers. A result in by then stands, and the refusal says whose it is; so
+ * is the SAME winner refused, because this margin was not recorded.
+ * `draw`: that this press found the draw owed a check and made it again, with
+ * this tie still in it (`TieRecorded`). `report`: what a player's report said
+ * that this result answered, for the screen to say after `said`.
  */
 export async function recordTieResult(input: {
   key: string;
@@ -5941,7 +6776,8 @@ export async function recordTieResult(input: {
   winnerId: string;
   how: string;
   margin?: string;
-}): Promise<{ ok: boolean; error?: string; said?: string }> {
+  showed?: string;
+}): Promise<{ ok: boolean; error?: string; said?: string; draw?: string; report?: string }> {
   const eventId = await requireStaffEvent();
   const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "record a tie's result");
   if (resultsClosed) return { ok: false, error: resultsClosed };
@@ -5951,15 +6787,16 @@ export async function recordTieResult(input: {
   }
   if (!Object.prototype.hasOwnProperty.call(TIE_SETTLED, how)) return { ok: false, error: "Say how the tie was settled." };
   const sides = cleanSeen(players);
-  if (sides === null || sides === "bad") return { ok: false, error: outOfDateWords("press") };
+  const showed = cleanShowed(input.showed);
+  if (sides === null || sides === "bad" || showed === null) return { ok: false, error: outOfDateWords("press") };
 
   const settled = TIE_SETTLED[how as keyof typeof TIE_SETTLED];
   const result = how === "played" ? cleanMargin(input.margin) : settled;
   // Every check of the tie is asked under the event's lock, on the draw a close or a correction waiting on it cannot
   // move (`tieWriteUnderLock`, n14): the place, not an unpublished pairs knockout, both players known, the two this list
-  // drew, the winner, no result yet.
+  // drew, the winner, no result in that it did not show.
   const { recordTieUnderLock } = await import("@/lib/services/knockout-result");
-  const written = await recordTieUnderLock({ eventId, key, winnerId, result, seen: sides });
+  const written = await recordTieUnderLock({ eventId, key, winnerId, result, seen: sides, pressed: { press: "first", showed }, actor: await actorName(), own: null });
   if (!written.ok) return { ok: false, error: written.error };
   const { tie } = written;
   const m = tie.match;
@@ -5972,7 +6809,8 @@ export async function recordTieResult(input: {
   // ever recorded on a tie with no result (refused above otherwise).
   await logAudit(eventId, "knockout.result", `${said}, recorded (it had no result)`);
   await refresh();
-  return { ok: true, said };
+  if (written.report) return { ok: true, said, report: written.report, ...(written.draw ? { draw: written.draw } : {}) };
+  return written.draw ? { ok: true, said, draw: written.draw } : { ok: true, said };
 }
 
 /**
@@ -6036,20 +6874,10 @@ export async function reportBracketResult(
   const mine = await myPlayerIds(eventId, session.email);
   const margin = cleanMargin(result);
   // Every check of the tie, and the report's row, under the event's lock (`fileTieReportUnderLock`, 5.2).
+  // Its line on Recent changes too, in the same write.
   const { fileTieReportUnderLock } = await import("@/lib/services/knockout-result");
   const filed = await fileTieReportUnderLock({ eventId, key, winnerId, result: margin, seen: sides, reporterIds: mine, actor: session.name || "system", at: new Date() });
   if (!filed.ok) return { ok: false, error: filed.error };
-
-  const { tie, reporterId } = filed;
-  const m = tie.match;
-  const reporter = m.a.playerId === reporterId ? m.a.name : m.b.name;
-  const winner = m.a.playerId === winnerId ? m.a.name : m.b.name;
-  const loser = m.a.playerId === winnerId ? m.b.name : m.a.name;
-  await logAudit(
-    eventId,
-    "knockout.report",
-    `${tie.round}: ${winner} beat ${loser}${margin ? ` ${margin}` : ""}, reported by ${reporter} for approval`,
-  );
   await refresh();
   return { ok: true };
 }
@@ -6061,17 +6889,24 @@ export async function reportBracketResult(
  * The tie is checked again rather than trusted, and under the event's lock (`approveTieReportUnderLock`, n14): between
  * the report and the approval an organizer may have recorded a result by hand, or a close or a corrected card may have
  * made the draw again, and a report is recorded only on the tie it was filed on. One whose tie has changed is set
- * aside, on the record, and nothing is recorded (Q2, Q4).
+ * aside, on the record, and nothing is recorded (Q2, Q4). `draw` as at the other two doors (`TieRecorded`).
+ *
+ * `showed`: the report the page showed (`reportShown`; 24 Dec 2026). A tie holds one report and the other player's is written over
+ * it, so a press on the first recorded the second, and the desk was told the first one's winner goes through. It is recorded only while
+ * it is the one that waits. `winnerId`, on a yes: whom the club recorded, for the screen to name.
  */
-export async function approveBracketReport(key: string): Promise<{ ok: boolean; error?: string }> {
+export async function approveBracketReport(key: string, showed?: ReportShown): Promise<{ ok: boolean; error?: string; winnerId?: string; draw?: string }> {
   const eventId = await requireStaffEvent();
   const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "approve a reported result");
   if (resultsClosed) return { ok: false, error: resultsClosed };
   if (typeof key !== "string") return { ok: false, error: "That report has already been dealt with." };
+  const report = cleanReportShowed(showed);
+  if (report === null) return { ok: false, error: outOfDateWords("press") };
   const { approveTieReportUnderLock } = await import("@/lib/services/knockout-result");
-  const approved = await approveTieReportUnderLock({ eventId, key, actor: await actorName() });
+  const approved = await approveTieReportUnderLock({ eventId, key, showed: report, actor: await actorName() });
   if (!approved.ok) {
-    await refresh();
+    // Another report waits now: the page keeps the one it showed until somebody reloads it, or a second press would approve one unread.
+    if (!approved.changed) await refresh();
     return { ok: false, error: approved.error };
   }
   const m = approved.tie.match;
@@ -6084,20 +6919,23 @@ export async function approveBracketReport(key: string): Promise<{ ok: boolean; 
     `${approved.tie.round}: ${winner} beat ${loser}${approved.result ? ` ${approved.result}` : ""} — approved, as reported by ${approved.reportedBy}`,
   );
   await refresh();
-  return { ok: true };
+  return { ok: true, winnerId: approved.winnerId, ...(approved.draw ? { draw: approved.draw } : {}) };
 }
 
 /**
  * Staff set a player's report aside (the press "Turn down"); the tie stays waiting on a result. Under the event's lock,
  * and the draw is asked again there and then: it may have been kept only for this report (5.2-d). The answer says which.
+ * `showed` as for Approve: a report the page never showed is not turned down.
  */
-export async function rejectBracketReport(key: string): Promise<{ ok: boolean; error?: string; said?: string }> {
+export async function rejectBracketReport(key: string, showed?: ReportShown): Promise<{ ok: boolean; error?: string; said?: string }> {
   const eventId = await requireStaffEvent();
   const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "turn down a reported result");
   if (resultsClosed) return { ok: false, error: resultsClosed };
   if (typeof key !== "string") return { ok: false, error: "That report has already been dealt with." };
+  const report = cleanReportShowed(showed);
+  if (report === null) return { ok: false, error: outOfDateWords("press") };
   const { setTieReportAsideUnderLock } = await import("@/lib/services/knockout-result");
-  const aside = await setTieReportAsideUnderLock({ eventId, key, actor: await actorName() });
+  const aside = await setTieReportAsideUnderLock({ eventId, key, showed: report, actor: await actorName() });
   if (!aside.ok) return { ok: false, error: aside.error };
   await refresh();
   return { ok: true, said: aside.said };
@@ -6159,6 +6997,7 @@ async function hasOtherAdmin(eventId: string, accountId: string): Promise<boolea
 }
 
 export async function setAccountRole(shownEventId: string, accountId: string, role: string): Promise<{ ok: boolean; error?: string }> {
+  accountId = oneId(accountId) ?? "";
   const gate = await adminForPress(shownEventId, ACCESS_STALE_WORDS);
   if ("error" in gate) return { ok: false, error: gate.error };
   const eventId = gate.eventId;
@@ -6182,6 +7021,7 @@ export async function setAccountRole(shownEventId: string, accountId: string, ro
 }
 
 export async function removeAccount(shownEventId: string, accountId: string): Promise<{ ok: boolean; error?: string }> {
+  accountId = oneId(accountId) ?? "";
   const gate = await adminForPress(shownEventId, ACCESS_STALE_WORDS);
   if ("error" in gate) return { ok: false, error: gate.error };
   const eventId = gate.eventId;
@@ -6238,7 +7078,8 @@ export async function switchEvent(eventId: string) {
 export async function cloneEvent(
   sourceEventId: string,
   name: string,
-  when?: { startOn?: unknown; endOn?: unknown },
+  /** The copy's days, and `countsFor`: the season it counts for, as the form asked. Nothing sent is no season. */
+  when?: { startOn?: unknown; endOn?: unknown; countsFor?: unknown },
 ): Promise<{ ok: boolean; error?: string }> {
   const session = await getSession();
   if (!session) throw new Error("Not authenticated");
@@ -6302,6 +7143,10 @@ export async function cloneEvent(
   });
   if (!calendar.ok) return { ok: false, error: calendar.error };
 
+  // Asked, never carried over (`NOT_CLONED_EVENT_FIELDS.seriesId`): the answer is checked against the source's own club.
+  const counts = await copySeasonAnswer({ countsFor: when?.countsFor, organizationId: source.organizationId, shape: source.shape, startOn: calendar.startOn });
+  if (!counts.ok) return { ok: false, error: counts.error };
+
   // The copy keeps to the Par week, as a new tournament does. Asked of the club's plan and never of the source
   // (`wipesOnCloseFor`): an archived season is off the Par terms, and its copy is on them.
   const copyDays = source.stages.map((s) => calendar.playedOn[s.id] ?? "").filter(Boolean);
@@ -6351,6 +7196,18 @@ export async function cloneEvent(
     CLONED_EVENT_FIELDS.map((f) => [f, source[f]]),
   ) as Pick<typeof source, (typeof CLONED_EVENT_FIELDS)[number]>;
 
+  /**
+   * WHICH CARD THE COPY PLAYS (P-COPY-CARD, 22 Dec 2026): a card KEPT on the source never travels. The copy follows the course it
+   * was kept from, by id, as the club has it today, or has no course at all when that course is gone (`copiedCourse`).
+   */
+  const keptFrom = source.fromCourseId
+    ? await prisma.course.findFirst({
+        where: { id: source.fromCourseId, organizationId: source.organizationId },
+        select: { id: true, name: true, pars: true, strokeIndex: true },
+      })
+    : null;
+  const copied = copiedCourse(source, keptFrom);
+
   // The plan's field cap, where one is enforced — a copy of a 40-player
   // event made in a Free club is a 10-player event (`fieldCapFor`).
   const fieldCap = await fieldCapFor(source.organizationId);
@@ -6368,6 +7225,8 @@ export async function cloneEvent(
       // Before `carried`, so the source's own bracket mode still wins.
       ...newEventDefaults(),
       ...carried,
+      // Over the carried course and card: a kept card stays on the source (`copiedCourse`).
+      ...copiedCourseFields(copied),
       // The organizer's number, carried as it was; the cap is applied on read
       // (see `createTournament`), so a copy made on Par still holds ten.
       capacity: carried.capacity,
@@ -6385,6 +7244,7 @@ export async function cloneEvent(
         : "",
       regDeadline: calendar.regDeadline,
       regOpens: calendar.regOpens,
+      seriesId: counts.season?.id ?? null,
       status: "draft",
       // A fresh token: unique index aside, the copy must not inherit the
       // original's public link.
@@ -6490,7 +7350,8 @@ export async function cloneEvent(
     created.id,
     "copy-tournament",
     `${by} copied this tournament from ${source.name.trim() || "another tournament"}` +
-      (games > 0 ? `, with its side games and nobody entered in them` : ""),
+      (games > 0 ? `, with its side games and nobody entered in them` : "") +
+      (counts.season ? `. It counts for ${counts.season.name}` : ""),
   );
 
   // The creator is the organizer of the copy.
@@ -6683,7 +7544,7 @@ export async function createEventFromAnswers(input: {
   if (res.ok && created?.keep) {
     try {
       const refused = await keepStandingTees(created.organizationId, created.keep.courseId, created.keep.teeId);
-      if (refused) console.error(`[create] the standing tees were not kept: ${refused}`);
+      if (refused) console.error(`[create] the standing tees were not kept: ${refused.error}`);
     } catch (e) {
       console.error(`[create] the standing tees were not kept: ${e instanceof Error ? e.message : "unknown"}`);
     }
@@ -7139,6 +8000,7 @@ async function createTournament(
 /** Delete a tournament (primary Organizer only). Re-anchors the session so the
  *  organizer isn't stranded, then lands on a surviving tournament. */
 export async function deleteEvent(eventId: string) {
+  eventId = oneId(eventId) ?? "";
   const session = await getSession();
   if (!session) throw new Error("Not authenticated");
   // Same rule as switchEvent, but admin-level only: an organization owner or
@@ -7261,8 +8123,13 @@ export async function setEventStatus(
    * crafted "false" or 1 is truthy, and is answered with the question, not taken as yes (#1553 security review).
    */
   confirmDelete = false,
-  /** Must be EXACTLY true to complete with rounds nobody has played (`completingCheckFor`), as above. */
-  confirmUnplayed = false,
+  /**
+   * The yes to what completing asks about (rounds nobody played, a result that cannot be worked out): THE QUESTION'S OWN WORDS, sent back.
+   * A bare yes was taken whatever had come up since the box was drawn, so a yes to a round nobody played completed past net skins that
+   * could not be worked out, and nobody was told their stakes were going back. Any other words, or a yes with none, are asked again.
+   * A bare `true` is a page from before that day, which can only ever say `true` again: it is told to reload.
+   */
+  agreedTo = "",
 ): Promise<{ ok: boolean; error?: string; needsDeleteConfirm?: boolean; needsUnplayedConfirm?: boolean }> {
   const gate = await adminForPress(shownEventId, STATUS_STALE_WORDS);
   if ("error" in gate) return { ok: false, error: gate.error };
@@ -7272,7 +8139,7 @@ export async function setEventStatus(
   // among them.
   const current = await prisma.event.findUnique({
     where: { id: eventId },
-    select: { status: true, closesAt: true, organizationId: true, name: true, shape: true },
+    select: { status: true, closesAt: true, organizationId: true, name: true, shape: true, bracketMode: true, bracketDraw: true },
   });
   if (!current) return { ok: false, error: "That tournament no longer exists." };
   /**
@@ -7339,9 +8206,11 @@ export async function setEventStatus(
      * Asked rather than refused — a committee may abandon a round — and refused only when nothing
      * at all was scored. Before the free plan's question, one topic at a time: this one is about
      * the golf, that one about keeping the tournament. A public endpoint, so a caller that did not
-     * ask is answered with the question, as `confirmDelete` is.
+     * ask is answered with the question, as `confirmDelete` is; and so is a yes to another question,
+     * which is what a page left open sends once something else has come up (24 Dec 2026).
      */
-    if (request.asks && confirmUnplayed !== true) return { ok: false, needsUnplayedConfirm: true, error: request.asks };
+    if (request.asks && (agreedTo as unknown) === true) return { ok: false, error: oldScreenWords("Not completed") };
+    if (request.asks && agreedTo !== request.asks) return { ok: false, needsUnplayedConfirm: true, error: request.asks };
 
     /**
      * ON THE FREE PLAN, COMPLETING IS DELETING (Ajay, 2026-09-29) — for a club
@@ -7420,6 +8289,11 @@ export async function setEventStatus(
    * card (a late one still counts the moment it is entered), and each round
    * can be re-opened on Rounds & formats, which is where a committee
    * correcting one round goes anyway.
+   *
+   * A PUBLISHED DRAW IS NOT ASKED, AND IS LEFT OWED A CHECK (Golf Product Lead, 23 Dec 2026): completing calls off a knockout
+   * nobody finished, so nobody's opponent is moved as the result is declared; reopened, the draw is asked before a result is
+   * recorded on it (`closedWithoutAsking`, `askTheOwedDraw`). A DIVISION INTO FLIGHTS nobody has fixed yet is owed the same, for whoever
+   * has left it: marked on the knockout's own round, before the rounds are closed (24 Dec 2026, `flightsOwedACheck`).
    */
   if (s === "completed") {
     // Every round, not only the open ones: a round is NAMED by where it sits in
@@ -7431,10 +8305,14 @@ export async function setEventStatus(
     });
     const open = all.filter((st) => st.closedAt === null && isPlayingRound(st.type));
     if (open.length > 0) {
-      await prisma.stage.updateMany({
-        where: { id: { in: open.map((st) => st.id) } },
-        data: { closedAt: now },
-      });
+      const { flightsNotFixedYet } = await import("@/lib/services/knockout-result");
+      const division = (await flightsNotFixedYet(prisma, eventId)) ? all.filter((st) => isKnockoutRound(st.type)).map((st) => st.id) : [];
+      if (division.length > 0) await prisma.stage.updateMany({ where: { id: { in: division } }, data: { drawOwedAt: now } });
+      const owed = closedWithoutAsking(current, all);
+      // One statement for each, a round's close and its mark in the same one: neither is ever there without the other.
+      if (owed.length > 0) await prisma.stage.updateMany({ where: { id: { in: owed } }, data: { closedAt: now, drawOwedAt: now } });
+      const rest = open.map((st) => st.id).filter((id) => !owed.includes(id));
+      if (rest.length > 0) await prisma.stage.updateMany({ where: { id: { in: rest } }, data: { closedAt: now } });
       await logAudit(
         eventId,
         "round-closed",
@@ -7598,10 +8476,28 @@ export async function addPrize(category: string, amount: number, detail = ""): P
   return { ok: true };
 }
 
+/** A prize line's facts (D19-UNTOUCHED-BOX): its amount decides money (rule 2); its name and detail are plain text (rule 3). */
+const PRIZE_FACTS: readonly SeenFact[] = [
+  { name: "amount", parts: ["amount"], decides: true },
+  { name: "category", parts: ["category"], decides: false },
+  { name: "detail", parts: ["detail"], decides: false },
+];
+/** A prize's amount as the club writes it: `Prize.amount` is in WHOLE units, unlike every other money column. */
+const prizeWords = (amount: number, currency: string) => moneyWords(Math.round(amount * 10 ** minorUnitDigits(currency)), currency);
+/** A prize amount refused over one the secretary never saw, naming the one held: a Clear is said as a Clear (the review of 23 Dec, item 9). */
+async function prizeRefusal(eventId: string, held: number, typed: number | undefined): Promise<{ ok: false; error: string; changed: Record<string, unknown> }> {
+  const currency = await currencyForEvent(eventId);
+  const now = prizeWords(held, currency);
+  await refresh();
+  return { ok: false, error: typed === 0 ? clearedOverUnseen(now) : typedOverUnseen(now, prizeWords(typed ?? 0, currency)), changed: { amount: held } };
+}
+
 export async function updatePrize(
   prizeId: string,
-  data: { category?: string; detail?: string; amount?: number },
-): Promise<{ ok: boolean; error?: string }> {
+  /** `saw`: the amount the box showed when the typing began (D19-UNTOUCHED-BOX, `domain/seen-figure.ts`). */
+  data: { category?: string; detail?: string; amount?: number; saw?: Saw },
+): Promise<{ ok: boolean; error?: string; changed?: Record<string, unknown> }> {
+  prizeId = oneId(prizeId) ?? "";
   const eventId = await requireStaffEvent();
   const locked = await refuseIfLocked(eventId, "money", "change the prizes");
   if (locked) return locked;
@@ -7625,17 +8521,35 @@ export async function updatePrize(
     if (badAmount) return { ok: false, error: badAmount };
     patch.amount = sum;
   }
-  const moved = await prisma.prize.updateMany({ where: { id: prizeId, eventId }, data: patch });
+  // The amount decides money: one typed over a figure the secretary never saw is refused, naming the one held (rule 2); the same
+  // amount sent again is Saved (rule 4). The held amount is in the WHERE of the write, so one landed between this read and the
+  // write is refused too, from a fresh read.
+  let moved = { count: 0 };
+  let written: typeof patch = {};
+  for (let attempt = 0; attempt < 2 && moved.count === 0; attempt++) {
+    const held = await prisma.prize.findFirst({ where: { id: prizeId, eventId }, select: { amount: true, category: true, detail: true } });
+    if (!held) break;
+    const seen = pressAsSeen(PRIZE_FACTS, held, { ...patch, saw: data?.saw });
+    if (!seen.ok) return prizeRefusal(eventId, held.amount, patch.amount);
+    written = onlyWritten(patch, seen.write);
+    if (Object.keys(written).length === 0) return { ok: true }; // the club holds it already
+    moved = await prisma.prize.updateMany({ where: { id: prizeId, eventId, ...seen.guard }, data: written });
+  }
   // Only what happened is on the record: a prize that is not this
   // tournament's changes nothing, and used to be logged as edited all the same
   // (the class of `disputeMatch`, 2026-10-11).
-  if (moved.count === 0) return { ok: false, error: "That prize isn't in this tournament." };
+  if (moved.count === 0) {
+    // Not written at either try: either the prize is gone, or its amount moved at both writes. Said for what it is (review item 9).
+    const now = await prisma.prize.findFirst({ where: { id: prizeId, eventId }, select: { amount: true, category: true, detail: true } });
+    if (!now) return { ok: false, error: "That prize isn't in this tournament." };
+    return prizeRefusal(eventId, now.amount, patch.amount);
+  }
   // What actually changed, rather than "a prize was edited" — the amount is
   // the half somebody would come back and ask about.
   await logAudit(
     eventId,
     "prize.update",
-    Object.entries(patch).map(([k, v]) => `${k}: ${v}`).join(", ") || "no change",
+    Object.entries(written).map(([k, v]) => `${k}: ${v}`).join(", ") || "no change",
   );
   await refresh();
   return { ok: true };
@@ -7645,6 +8559,7 @@ export async function setPrizeWinner(
   prizeId: string,
   winnerId: string,
 ): Promise<{ ok: boolean; error?: string; choose?: boolean }> {
+  prizeId = oneId(prizeId) ?? "";
   const eventId = await requireStaffEvent();
   /**
    * A PRIZE GOES TO SOMEBODY IN THE FIELD, AND THE RECORD NAMES THEM
@@ -7792,6 +8707,7 @@ export async function setOnePrizePerPlayer(on: boolean): Promise<{ ok: boolean; 
  * found already broken.
  */
 export async function setPrizeCounts(prizeId: string, counts: boolean): Promise<{ ok: boolean; error?: string }> {
+  prizeId = oneId(prizeId) ?? "";
   const eventId = await requireStaffEvent();
   const locked = await refuseIfLocked(eventId, "money", "change the one-prize rule");
   if (locked) return locked;
@@ -7829,6 +8745,7 @@ export async function setPrizeCounts(prizeId: string, counts: boolean): Promise<
 }
 
 export async function removePrize(prizeId: string) {
+  prizeId = oneId(prizeId) ?? "";
   const eventId = await requireStaffEvent();
   const locked = await refuseIfLocked(eventId, "money", "change the prizes");
   if (locked) return locked;
@@ -7841,7 +8758,7 @@ export async function removePrize(prizeId: string) {
   // is written. It used to log "Removed a prize" for a prize it never had.
   if (!gone) return;
   await prisma.prize.deleteMany({ where: { id: prizeId, eventId } });
-  await logAudit(eventId, "prize.remove", `Removed ${gone.category}${gone.amount > 0 ? ` — ${gone.amount}` : ""}`);
+  await logAudit(eventId, "prize.remove", prizeRemovedWords(gone.category, gone.amount));
   await refresh();
 }
 
@@ -8071,24 +8988,6 @@ async function flightsOpenForChange(eventId: string): Promise<
   return { ok: true, eventId, state, stored: event.bracketDraw };
 }
 
-/** The field as the dividing rules see it: who, their handicap if they have one, and the flight they are already in. */
-function flightEntrants(state: NonNullable<Awaited<ReturnType<typeof loadEventState>>>): FlightEntrant[] {
-  const flightNames = new Map(state.groups.map((g, i) => [g.id, flightLabel(g.name, i)]));
-  const rows = new Map(state.players.map((p) => [p.id, p]));
-  // A draw fed by a qualifying round is already in qualifying order; a straight knockout has no such order.
-  const qualified = !isStraightKnockout(state.stages);
-  return state.qualifiers.map((q, i) => {
-    const row = rows.get(q.id);
-    return {
-      id: q.id,
-      name: q.name,
-      handicapIndex: row ? entryIndex(row) : null,
-      flight: row?.groupId ? (flightNames.get(row.groupId) ?? null) : null,
-      qualifyingRank: qualified ? i + 1 : null,
-    };
-  });
-}
-
 type FlightRenamed = { ok: true; was: string; now: string; moved: string; said?: string } | { ok: false; error?: string; lock?: ScopeLock };
 
 /**
@@ -8129,26 +9028,33 @@ async function renameFlightAndPrizes(
 /**
  * The flights as moved or reseeded, written under the event's lock, and only while nothing has been played: a report
  * filed while the door was deciding is asked again there (`drawHeldUnderLock`, 5.3), and the flights stay as they were.
+ * The prize lines of a flight left with nobody go with it (`takeOffLinesOfFlightsGone`), and `said` is for beside the press.
  */
-async function keepFlights(eventId: string, result: FlightPlanResult, said: (plan: FlightPlan) => string): Promise<{ ok: boolean; error?: string }> {
+async function keepFlights(eventId: string, result: FlightPlanResult, recorded: (plan: FlightPlan) => string): Promise<{ ok: boolean; error?: string; said?: string }> {
   if (!result.ok) return { ok: false, error: result.error };
   const { drawHeldUnderLock } = await import("@/lib/services/knockout-result");
-  const bracketDraw = serializeFlightPlan(result.plan);
+  const { plan } = result;
+  const bracketDraw = serializeFlightPlan(plan);
+  const actor = await actorName();
   const kept = await refusedIfBusy(
     () =>
       prisma.$transaction(async (tx) => {
         await lockEventFirst(tx, eventId);
         const refused = await drawHeldUnderLock(tx, eventId, "flights", KNOCKOUT_HAS_RESULTS);
         if (refused) return { ok: false as const, error: refused };
+        const before = parseFlightPlan((await tx.event.findUnique({ where: { id: eventId }, select: { bracketDraw: true } }))?.bracketDraw ?? "");
+        const said = before ? await takeOffLinesOfFlightsGone(tx, eventId, before, plan, actor) : "";
         await tx.event.update({ where: { id: eventId }, data: { bracketDraw } });
-        return { ok: true as const };
+        // The flights were worked out before this lock: a cut made again meanwhile still takes out who it leaves out (G4).
+        await divisionFollowsTheCut(tx, eventId);
+        return { ok: true as const, said };
       }, { maxWait: 5_000, timeout: 15_000 }),
     EVENT_BUSY_REFUSAL,
   );
   if (!kept.ok) return kept;
-  await logAudit(eventId, "knockout.flights", said(result.plan));
+  await logAudit(eventId, "knockout.flights", recorded(plan));
   await refresh();
-  return { ok: true };
+  return kept.said ? { ok: true, said: kept.said } : { ok: true };
 }
 
 /**
@@ -8157,13 +9063,20 @@ async function keepFlights(eventId: string, result: FlightPlanResult, said: (pla
  * only while nothing has been played: asked again there (`drawHeldUnderLock`, 5.3), in the words of the door (`held`).
  */
 async function keepDivision(eventId: string, data: { bracketDraw: string; bracketMode?: string }, what: string, held: "draw" | "flights") {
-  const { drawHeldUnderLock } = await import("@/lib/services/knockout-result");
+  const { aNewDivisionOwesNothing, drawHeldUnderLock } = await import("@/lib/services/knockout-result");
+  const divided = parseFlightPlan(data.bracketDraw);
   return prisma.$transaction(async (tx) => {
     await lockEventForPrizes(tx, eventId);
     const stopped = await drawHeldUnderLock(tx, eventId, held, KNOCKOUT_HAS_RESULTS);
     if (stopped) return { ok: false as const, error: stopped };
-    const prizes = await carryPrizeLines(tx, eventId, { draw: parseFlightPlan(data.bracketDraw) }, what);
-    if (!("ok" in prizes)) await tx.event.update({ where: { id: eventId }, data });
+    const prizes = await carryPrizeLines(tx, eventId, { draw: divided }, what);
+    if (!("ok" in prizes)) {
+      await tx.event.update({ where: { id: eventId }, data });
+      // The field as it stands, so nothing is owed. Where the division is taken away the mark stays: the draw in its place may need asking.
+      if (divided) await aNewDivisionOwesNothing(tx, eventId);
+      // As in `keepFlights`: the division was worked out before this lock, and a cut made again meanwhile decides.
+      await divisionFollowsTheCut(tx, eventId);
+    }
     return prizes;
   });
 }
@@ -8221,16 +9134,18 @@ export async function clearFlights(): Promise<{ ok: boolean; error?: string; sai
  * The player is named by id and the flight by its place in the list, and both
  * are checked against THIS tournament: the plan (for a move) or its own field
  * (for somebody not yet in a flight). A player id from anywhere else matches
- * neither and is refused.
+ * neither and is refused. Moving the last player out of a flight says what became
+ * of its prize lines.
  */
-export async function moveFlightPlayer(playerId: unknown, toFlight: unknown): Promise<{ ok: boolean; error?: string }> {
+export async function moveFlightPlayer(playerId: unknown, toFlight: unknown): Promise<{ ok: boolean; error?: string; said?: string }> {
   const eventId = await requireAdminEvent();
   const open = await flightsOpenForChange(eventId);
   if (!open.ok) return open;
   // A report waiting is a tie played (Q3): the flights are not moved under it (5.3-b).
   const held = await reportsHold(open.eventId, "flights");
   if (held) return { ok: false, error: held };
-  const plan = parseFlightPlan(open.stored);
+  // The flights as the panel shows them: one that a player left before the draw was published may hold fewer than are written down.
+  const plan = open.state.flights?.plan ?? parseFlightPlan(open.stored);
   if (!plan) return { ok: false, error: "Divide the field into flights first." };
   if (typeof playerId !== "string" || typeof toFlight !== "number" || !Number.isInteger(toFlight)) {
     return { ok: false, error: "Choose a player and the flight to move them to." };
@@ -8297,6 +9212,7 @@ export async function renameFlight(flight: unknown, name: unknown): Promise<{ ok
  * them after the four courses a society is playing.
  */
 export async function renameGroup(groupId: string, name: string): Promise<{ ok: boolean; error?: string; said?: string }> {
+  groupId = oneId(groupId) ?? "";
   const eventId = await requireStaffEvent();
   const locked = await refuseIfLocked(eventId, "flights", "rename a flight", { except: ["draw"] });
   if (locked) return locked;
@@ -8424,6 +9340,42 @@ export async function setEntriesOpen(open: boolean): Promise<{ ok: boolean; erro
   return { ok: true };
 }
 
+/** Entry terms' answer: a refusal or a yes that kept a term names what is held now, and the line for each box (D19-UNTOUCHED-BOX). */
+export type EntryTermsAnswer = {
+  ok: boolean;
+  error?: string;
+  changed?: Record<string, unknown>;
+  lines?: Record<string, string>;
+};
+const TERMS_FACTS: readonly SeenFact[] = [
+  { name: "regOpens", parts: ["regOpens"], decides: true, clean: (_p, v) => parseDeadlineIso(String(v ?? "")) },
+  { name: "regDeadline", parts: ["regDeadline"], decides: true, clean: (_p, v) => String(v ?? "").trim().slice(0, 80) },
+  {
+    name: "capacity",
+    parts: ["capacity"],
+    decides: true,
+    clean: (_p, v) => {
+      const n = Number(v);
+      return Number.isFinite(n) ? (n <= 0 ? 0 : Math.max(1, Math.round(n))) : String(v);
+    },
+  },
+];
+const termsHeld = (e: { regOpens: string; regDeadline: string; capacity: number }) => ({ regOpens: e.regOpens, regDeadline: e.regDeadline, capacity: e.capacity });
+/** A term as the card says it: "30 places", "Open", a day in the club's words, "no closing day". */
+function termWords(fact: string, value: unknown, locale: string): string {
+  if (fact === "capacity") return Number(value) > 0 ? `${Math.round(Number(value))} places` : "Open";
+  const day = String(value ?? "").trim();
+  if (day) return formatDeadline(day, locale);
+  return fact === "regOpens" ? "no opening day" : "no closing day";
+}
+/** The card's sentence beside the box refused (the ruling, "Entry terms: the words", 23 Dec). */
+function termsRefusal(fact: string, held: { regOpens: string; regDeadline: string; capacity: number }, data: Record<string, unknown>, locale: string): string {
+  const now = termWords(fact, termsHeld(held)[fact as "capacity"], locale);
+  const sent = data[fact];
+  if (fact === "capacity") return Number(sent) > 0 ? typedOverUnseen(now, String(Math.round(Number(sent)))) : choseOverUnseen(now, "Open");
+  return String(sent ?? "").trim() ? typedOverUnseen(now, formatDeadline(String(sent), locale)) : clearedOverUnseen(now);
+}
+
 /**
  * THE ENTRY TERMS, TOGETHER: when entries open, when they close, how many.
  *
@@ -8439,37 +9391,81 @@ export async function setEntriesOpen(open: boolean): Promise<{ ok: boolean; erro
  * closes before it opens is refused in words.
  */
 export async function saveEntryTerms(data: {
-  regOpens: string;
-  regDeadline: string;
-  capacity: number;
-}): Promise<{ ok: boolean; error?: string }> {
+  regOpens?: string;
+  regDeadline?: string;
+  capacity?: number;
+  /** What the card showed of each term when the person began changing it (`regOpens`, `regDeadline`, `capacity`): D19-UNTOUCHED-BOX. */
+  saw?: Saw;
+}): Promise<EntryTermsAnswer> {
   const eventId = await requireAdminEvent();
   const locked = await refuseIfLocked(eventId, "field", "change the entry terms");
   if (locked) return locked;
-  const opens = parseDeadlineIso(String(data.regOpens ?? ""));
-  const closes = parseDeadlineIso(String(data.regDeadline ?? ""));
-  if (opens && closes && closes < opens) {
-    return { ok: false, error: "Entries cannot close before they open. Move the closing day to the opening day or later." };
+  /**
+   * THREE FACTS, EACH ITS OWN (D19-UNTOUCHED-BOX; the Golf Product Lead's ruling of 22 Dec 2026 and its "Unruled fields" of 23 Dec):
+   * the places decide confirmed or waiting list, the opening and closing days decide who may enter, so each is rule 2. A term not
+   * sent is not written; one typed over a figure another screen changed since it was seen refuses the whole press, in the card's
+   * words for that box ("Changed to 30 places on another screen. You typed 36: type it again to replace it."); one sent as held is
+   * Saved. The window is judged whole, the terms not sent as the club holds them.
+   */
+  const read = () =>
+    prisma.event.findUnique({
+      where: { id: eventId },
+      select: { regOpens: true, regDeadline: true, capacity: true, localeOverride: true, organization: { select: { locale: true } } },
+    });
+  const held = await read();
+  if (!held) return { ok: false, error: "That tournament isn't there any more." };
+  const locale = resolveLocale(held.organization, held);
+  const judged = pressAsSeen(TERMS_FACTS, termsHeld(held), data);
+  if (!judged.ok) {
+    // Refused: every screen is drawn again with what the club holds (design section 3); the card keeps what was typed.
+    await refresh();
+    return { ok: false, error: termsRefusal(judged.fact, held, data, locale), changed: judged.changed };
   }
-  const asked = Number(data.capacity);
-  if (!Number.isFinite(asked)) return { ok: false, error: "Enter the number of places as a whole number, or choose Open." };
-  await prisma.event.update({
-    where: { id: eventId },
-    data: {
-      regOpens: opens,
-      // Stored as sent, as `saveEvent` always did: a deadline saved before the
-      // date picker existed is free text, and `parseDeadlineIso` reads it as none.
-      regDeadline: String(data.regDeadline ?? "").slice(0, 80),
-      // 0 is the deliberate "open / unlimited field" sentinel; stored as set and
-      // held to the plan's cap where it is READ (`fieldLimitFor`).
-      capacity: asked <= 0 ? 0 : Math.max(1, Math.round(asked)),
-    },
-  });
+  const writes = new Set(judged.write);
+  const whole = judged.whole;
+  const opens = parseDeadlineIso(String(whole.regOpens ?? ""));
+  const closes = parseDeadlineIso(String(whole.regDeadline ?? ""));
+  if (opens && closes && closes < opens && (writes.has("regOpens") || writes.has("regDeadline"))) {
+    // The opening day this press did not send is named: it may be one another organizer set since the card was drawn.
+    return writes.has("regOpens")
+      ? { ok: false, error: "Entries cannot close before they open. Move the closing day to the opening day or later." }
+      : { ok: false, error: `Entries cannot close before they open, on ${formatDeadline(opens, locale)}. Move the closing day to that day or later.` };
+  }
+  const asked = Number(whole.capacity);
+  if (writes.has("capacity") && !Number.isFinite(asked)) return { ok: false, error: "Enter the number of places as a whole number, or choose Open." };
+  const write: Prisma.EventUpdateManyMutationInput = {
+    ...(writes.has("regOpens") ? { regOpens: opens } : {}),
+    // Stored as sent, as `saveEvent` always did: a deadline saved before the
+    // date picker existed is free text, and `parseDeadlineIso` reads it as none.
+    ...(writes.has("regDeadline") ? { regDeadline: String(whole.regDeadline ?? "").slice(0, 80) } : {}),
+    // 0 is the deliberate "open / unlimited field" sentinel; stored as set and
+    // held to the plan's cap where it is READ (`fieldLimitFor`).
+    ...(writes.has("capacity") ? { capacity: asked <= 0 ? 0 : Math.max(1, Math.round(asked)) } : {}),
+  };
+  if (Object.keys(write).length > 0) {
+    // Only over the terms read above: one changed in between is judged again from a fresh read.
+    const wrote = await prisma.event.updateMany({ where: { id: eventId, ...judged.guard }, data: write });
+    if (wrote.count === 0) {
+      const now = await read();
+      const again = now ? pressAsSeen(TERMS_FACTS, termsHeld(now), data) : null;
+      await refresh();
+      if (now && again && !again.ok) return { ok: false, error: termsRefusal(again.fact, now, data, locale), changed: again.changed };
+      return { ok: false, error: "The entry terms were changed on another screen. Look again before saving." };
+    }
+  }
   // A bigger field takes the people already queuing for it (see `saveEvent`'s
   // history): never demotes, promotes nobody when there is no room.
   await drainWaitlist(eventId);
   await refresh();
-  return { ok: true };
+  // A term this press did not send, changed since the card was drawn, is kept, and said beside its box (Q1).
+  if (judged.kept.length === 0) return { ok: true };
+  const now = termsHeld(held);
+  const kept = judged.kept as (keyof typeof now)[];
+  return {
+    ok: true,
+    changed: Object.fromEntries(kept.map((f) => [f, now[f]])),
+    lines: Object.fromEntries(kept.map((f) => [f, changedElsewhere(termWords(f, now[f], locale))])),
+  };
 }
 
 /** auto — fill to capacity, overflow to the waitlist. approve — every entry
@@ -8609,6 +9605,7 @@ export async function showRegistrationCode(): Promise<{ ok: boolean; code?: stri
 /** Whether a round's cut is taken across the field or within each flight. */
 // RETURNED, NEVER THROWN (PR 5b): these two answered `void`, so the lock could only throw.
 export async function setStageCutScope(stageId: string, scope: string): Promise<{ ok: boolean; error?: string; lock?: ScopeLock }> {
+  stageId = oneId(stageId) ?? "";
   const eventId = await requireStaffEvent();
   const locked = await refuseIfLocked(eventId, "rounds", "change the cut");
   if (locked) return locked;
@@ -8627,6 +9624,7 @@ export async function setStageCutScope(stageId: string, scope: string): Promise<
  * so it locks with the rest of setup. See `strokeCutOutcome`.
  */
 export async function setStageCutTies(stageId: string, rule: string): Promise<{ ok: boolean; error?: string; lock?: ScopeLock }> {
+  stageId = oneId(stageId) ?? "";
   const eventId = await requireStaffEvent();
   const locked = await refuseIfLocked(eventId, "rounds", "change the cut");
   if (locked) return locked;
@@ -8660,6 +9658,7 @@ export async function settleCutTie(
   tied: string[],
   through: string[],
 ): Promise<{ ok: boolean; error?: string; notice?: string }> {
+  feederId = oneId(feederId) ?? "";
   const gate = await staffEventOrRefusal();
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { eventId } = gate;
@@ -8733,6 +9732,7 @@ export async function setStageDeadlineOverride(
   stageId: string,
   override: boolean | null,
 ): Promise<void> {
+  stageId = oneId(stageId) ?? "";
   const eventId = await requireStaffEvent();
   // Not behind the lock: closing a round's scoring early or reopening it is
   // decided on the day, by definition while the event is live (2026-09-27).
@@ -8779,6 +9779,7 @@ export async function importScores(
     margin?: string;
   }>,
 ): Promise<ScoreImportOutcome> {
+  stageId = oneId(stageId) ?? "";
   const eventId = await requireStaffEvent();
   // Whoever ran the import is who the field will ask about these scores.
   const importedBy = (await getSession())?.name ?? "";
@@ -8787,7 +9788,8 @@ export async function importScores(
 
   const stage = await prisma.stage.findFirst({ where: { id: stageId, eventId } });
   if (!stage) return { ok: false, written: 0, error: "That round isn't in this tournament." };
-  const noCourse = await courseNotChosenRefusal(stage.id, null, "staff");
+  const coming = isStrokeShape(shape as ScoreImportShape) ? "strokes" : "holes";
+  const noCourse = await courseNotChosenRefusal(stage.id, null, scoreReader((await getSession())?.role ?? ""), coming);
   if (noCourse) return { ok: false, written: 0, error: noCourse };
   // An imported card is a score reaching the club: a quick round's day runs from it.
   await scoreReachedTheRound(eventId, new Date());
@@ -9072,7 +10074,7 @@ export async function importScores(
               : null;
       // What the row holds now, read inside the write's transaction (Best Ball only): a file imported twice starts no side.
       const was = async (db: ScoreDb) => cardOfRow(await db.scorecard.findUnique({ where: { stageId_playerId: { stageId, playerId: cardOf } }, select: { strokes: true } }));
-      await scoreWrite(eventId, stage, { teamId: null, playerIds: [cardOf], card: strokes, before: was }, async (db) => {
+      const landed = await scoreWrite(eventId, stage, { teamId: null, playerIds: [cardOf], card: strokes, before: was }, async (db) => {
         /**
          * A NUMBER IN A FILE IS A HOLED SCORE (Golf Pro, 11 Dec 2026), said of each hole whose figure this file
          * changes. A hole it leaves as it was keeps its own mark, so a file imported again does not turn a pick-up
@@ -9089,21 +10091,33 @@ export async function importScores(
           }),
         );
         /**
+         * WRITTEN ONLY OVER THE CARD IT READ (D19-IMPORT-ONLY, 22 Dec 2026; #1593 rebuilt on main). This was an upsert keyed
+         * on the player alone, so a card that moved after `before` was read (an approval, a dispute, a phone's save, a first
+         * card a phone made) was written over from the stale read. The update names the status and strokes read; a first
+         * card is an insert the unique key skips a second of (skipped, not caught, so Best Ball's transaction never aborts).
+         */
+        const returning = status ? { status, ...returnedBy } : {};
+        if (before) {
+          const won = await db.scorecard.updateMany({
+            where: { eventId, stageId, playerId: cardOf, status: before.status, strokes: before.strokes },
+            data: { strokes: json, pickUpMarks, ...returning },
+          });
+          return { landed: won.count > 0, result: won.count > 0 };
+        }
+        /**
          * A CARD A FILE BEGINS STARTS FROM THE NUMBER ITS LAST CLEAR LEFT (row 49, 25 Dec 2026), as a blank card given out does
          * (`blankCardFrom`): a Clear and then a file is how a club scores a round again, and the card began at nothing, so a
          * save from before the Clear, still on its way, was written on a hole the file left blank. The round is read only
          * where there is no card. An update is the card's own: its number and its `sends` stay as they are.
          */
-        const starts = row ? null : blankCardFrom(readCleared((await db.stage.findUnique({ where: { id: stageId }, select: { cleared: true } }))?.cleared), cardKey({ playerId: cardOf }), cardHoles);
-        return {
-          landed: true,
-          result: await db.scorecard.upsert({
-            where: { stageId_playerId: { stageId, playerId: cardOf } },
-            update: { strokes: json, pickUpMarks, ...(status ? { status, ...returnedBy } : {}) },
-            create: { eventId, stageId, playerId: cardOf, strokes: json, pickUpMarks, writeNo: starts?.writeNo ?? 0, sends: starts?.sends ?? "", ...(status ? { status, ...returnedBy } : {}) },
-          }),
-        };
+        const starts = blankCardFrom(readCleared((await db.stage.findUnique({ where: { id: stageId }, select: { cleared: true } }))?.cleared), cardKey({ playerId: cardOf }), cardHoles);
+        const made = await db.scorecard.createMany({ data: [{ eventId, stageId, playerId: cardOf, strokes: json, pickUpMarks, writeNo: starts?.writeNo ?? 0, sends: starts?.sends ?? "", ...returning }], skipDuplicates: true });
+        return { landed: made.count > 0, result: made.count > 0 };
       });
+      if (!landed) {
+        problems.push(cardChangedDuringImportWords(nameOf.get(cardOf) ?? "A player"));
+        continue;
+      }
       if (isReturnedCard(strokes)) returned = true;
       written += 1;
       continue;
@@ -9200,14 +10214,31 @@ export async function importScores(
         continue;
       }
       const synth = marginToHoles(w, rowMargin, matchHoleCount(found.holes));
-      const filed = await prisma.match.updateMany({
-        where: { id: found.id, eventId, ...asDrawn(sidesOf(found), found) },
-        // A result from a file is a result, not a card (QS2): no nines in it,
-        // so any Nassau's front and back wait for somebody to add them.
-        data: { ...STAMPED, holes: JSON.stringify(synth), resultOnly: resultOnlyColumn(synth, NO_NINES), under: "", ...(await clearsConcession(found.id)), scoreStatus: "pending", scoredAt: new Date(), confirmedById: null, confirmedBy: "", enteredBy: importedBy },
-      });
-      if (filed.count === 0) {
-        problems.push((await fileRowDrawnAgain({ eventId, matchId: found.id, seen: sidesOf(found) })) ?? MATCH_BEING_CHANGED);
+      // A FILE TAKES NO CONCESSION OFF (`concessionStands`): it names no page that drew one, so the row is left and said by name.
+      // Read again here, for the match was read before the file began, and asked of the row in the write: one recorded in between
+      // is read on the next turn. Not in a cup, where the result is stored beside it.
+      const undone = await clearsConcession(found.id);
+      const cup = undone.forfeitedBy === undefined;
+      const seen = sidesOf(found);
+      let filed = 0;
+      let conceded: string | null = null;
+      for (let i = 0; i < 5 && filed === 0; i += 1) {
+        const now = await prisma.match.findFirst({ where: { id: found.id, eventId } });
+        if (!now || !drawnAsSeen({ now: sidesOf(now), seen, slotted: true, drawnAgain: false })) break;
+        if (concessionStands({ row: now, by: "file", drew: undefined, cup }) === "stands") {
+          conceded = await leftAsConceded(now);
+          break;
+        }
+        const { count } = await prisma.match.updateMany({
+          where: { id: found.id, eventId, ...asDrawn(seen, now), ...(cup ? {} : { forfeitedBy: now.forfeitedBy, absentSide: now.absentSide }) },
+          // A result from a file is a result, not a card (QS2): no nines in it,
+          // so any Nassau's front and back wait for somebody to add them.
+          data: { ...STAMPED, holes: JSON.stringify(synth), resultOnly: resultOnlyColumn(synth, NO_NINES), under: "", ...undone, scoreStatus: "pending", scoredAt: new Date(), confirmedById: null, confirmedBy: "", enteredBy: importedBy },
+        });
+        filed = count;
+      }
+      if (filed === 0) {
+        problems.push(conceded ?? (await fileRowDrawnAgain({ eventId, matchId: found.id, seen })) ?? MATCH_BEING_CHANGED);
         continue;
       }
       written += 1;
@@ -9271,12 +10302,13 @@ export async function importTeamScores(
   stageId: string,
   rows: Array<{ playerId?: string; teamId?: string; strokes?: (number | null)[] }>,
 ): Promise<ScoreImportOutcome> {
+  stageId = oneId(stageId) ?? "";
   const eventId = await requireStaffEvent();
   const stage = await prisma.stage.findFirst({ where: { id: stageId, eventId } });
   if (!stage) return { ok: false, written: 0, error: "That round isn't in this tournament." };
   const scoresClosed = await refuseScoreWriteIfCompleted(eventId);
   if (scoresClosed) return { ok: false, written: 0, error: scoresClosed };
-  const noCourse = await courseNotChosenRefusal(stage.id, null, "staff");
+  const noCourse = await courseNotChosenRefusal(stage.id, null, scoreReader((await getSession())?.role ?? ""), "strokes");
   if (noCourse) return { ok: false, written: 0, error: noCourse };
   await scoreReachedTheRound(eventId, new Date());
   if (!needsTeams(stage.format)) {
@@ -9353,25 +10385,35 @@ export async function importTeamScores(
       continue;
     }
     // A blank leaves the saved hole as it is, as in `importScores`.
-    const held = cardOfRow(await prisma.teamScorecard.findUnique({ where: { stageId_matchId_teamId_playerId: { stageId, matchId, teamId, playerId: cardPlayer } }, select: { strokes: true } })) ?? [];
+    const heldRow = await prisma.teamScorecard.findUnique({ where: { stageId_matchId_teamId_playerId: { stageId, matchId, teamId, playerId: cardPlayer } }, select: { strokes: true } });
+    const held = cardOfRow(heldRow) ?? [];
     const strokes = blanksKeepSaved(fromFile, held, Math.max(fromFile.length, held.length));
     // What the row holds now, read inside the write's transaction (Best Ball only): a file imported twice starts no side.
     const was = async (db: ScoreDb) =>
       cardOfRow(await db.teamScorecard.findUnique({ where: { stageId_matchId_teamId_playerId: { stageId, matchId, teamId, playerId: cardPlayer } }, select: { strokes: true } }));
-    await scoreWrite(eventId, stage, { teamId, playerIds: cardPlayer ? [cardPlayer] : [], card: strokes, before: was }, async (db) => {
+    // Written only over the card it read, as in `importScores` (D19-IMPORT-ONLY): a side's card saved meanwhile is left and named.
+    const landed = await scoreWrite(eventId, stage, { teamId, playerIds: cardPlayer ? [cardPlayer] : [], card: strokes, before: was }, async (db) => {
+      if (heldRow) {
+        const won = await db.teamScorecard.updateMany({
+          where: { stageId, matchId, teamId, playerId: cardPlayer, strokes: heldRow.strokes },
+          data: { strokes: JSON.stringify(strokes) },
+        });
+        return { landed: won.count > 0, result: won.count > 0 };
+      }
       // A card in no match that this file begins starts from the number its last Clear left, as in `importScores` (row 49). A
       // match's card is not for here: a file writes it beside the match, whose own number a Clear moved (Golf ruling 7).
-      const begins = matchId === "" && (await was(db)) === null;
-      const starts = begins ? blankCardFrom(readCleared((await db.stage.findUnique({ where: { id: stageId }, select: { cleared: true } }))?.cleared), cardKey({ teamId, playerId: cardPlayer }), holes) : null;
-      return {
-        landed: true,
-        result: await db.teamScorecard.upsert({
-          where: { stageId_matchId_teamId_playerId: { stageId, matchId, teamId, playerId: cardPlayer } },
-          update: { strokes: JSON.stringify(strokes) },
-          create: { eventId, stageId, matchId, teamId, playerId: cardPlayer, strokes: JSON.stringify(strokes), writeNo: starts?.writeNo ?? 0, sends: starts?.sends ?? "" },
-        }),
-      };
+      const starts = matchId === "" ? blankCardFrom(readCleared((await db.stage.findUnique({ where: { id: stageId }, select: { cleared: true } }))?.cleared), cardKey({ teamId, playerId: cardPlayer }), holes) : null;
+      const made = await db.teamScorecard.createMany({
+        data: [{ eventId, stageId, matchId, teamId, playerId: cardPlayer, strokes: JSON.stringify(strokes), writeNo: starts?.writeNo ?? 0, sends: starts?.sends ?? "" }],
+        skipDuplicates: true,
+      });
+      return { landed: made.count > 0, result: made.count > 0 };
     });
+    if (!landed) {
+      const whose = (cardPlayer ? side?.members.find((m) => m.playerId === cardPlayer)?.player.name : side?.name) || "A side";
+      problems.push(cardChangedDuringImportWords(whose));
+      continue;
+    }
     done.add(key);
     if (match) touched.set(match.id, match);
     if (isReturnedCard(strokes)) returned = true;
@@ -9456,6 +10498,7 @@ export async function clearRoundScores(
   /** The marks of the round's scores as the page was opened with them (`scoresShownByRound`). REQUIRED: a press without them is refused. */
   shown: readonly string[],
 ): Promise<ClearScoresOutcome> {
+  stageId = oneId(stageId) ?? "";
   /**
    * ADMIN, not staff.
    *
@@ -9807,6 +10850,8 @@ export async function certifyScorecard(
   /** The round and player the card on the screen was drawn for: a signature is for the hole scores somebody was looking at. */
   drawnFor?: DrawnFor,
 ): Promise<{ ok: boolean; error?: string }> {
+  stageId = oneId(stageId) ?? "";
+  playerId = oneId(playerId) ?? "";
   try {
     const { eventId, session } = await requireScoreEntryForStage(stageId);
     const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "certify a card");
@@ -9848,6 +10893,8 @@ export async function certifyScorecard(
  * back out of the results, and nothing recorded that they had.
  */
 export async function disputeScorecard(stageId: string, playerId: string): Promise<{ ok: boolean; error?: string }> {
+  stageId = oneId(stageId) ?? "";
+  playerId = oneId(playerId) ?? "";
   try {
     const { eventId, session } = await requireScoreEntryForStage(stageId);
     const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "dispute a card");
@@ -9884,8 +10931,19 @@ export async function disputeScorecard(stageId: string, playerId: string): Promi
 /**
  * The committee's step, on one card. Staff only — this is the act that turns
  * strokes into a result.
+ *
+ * APPROVED ONLY AS SHOWN, AND ONLY AS READ (D19-IMPORT-ONLY, 22 Dec 2026; #1593 rebuilt on main). `shown` is the card as
+ * the committee's screen showed it (`ShownCard`), REQUIRED: a card that changed between the page drawing and the press is
+ * not approved, and the refusal says the card as it is now (`now`), which the screen then holds as the card it has shown.
+ * The write names the status and strokes read, so a card moving between the read and the write is not approved either.
  */
-export async function approveScorecard(stageId: string, playerId: string): Promise<{ ok: boolean; error?: string }> {
+export async function approveScorecard(
+  stageId: string,
+  playerId: string,
+  shown: ShownCard,
+): Promise<{ ok: boolean; error?: string; now?: ShownCard }> {
+  stageId = oneId(stageId) ?? "";
+  playerId = oneId(playerId) ?? "";
   const eventId = await requireStaffEvent();
   const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "approve a card");
   if (resultsClosed) return { ok: false, error: resultsClosed };
@@ -9893,17 +10951,32 @@ export async function approveScorecard(stageId: string, playerId: string): Promi
   if (!session) throw new Error("Not authenticated");
   await assertEventStage(eventId, stageId);
   await assertEventPlayer(eventId, playerId);
+  // A `"use server"` argument is anybody's payload: a `shown` that is not a card is refused, never read as "none".
+  if (!isShownCard(shown)) return { ok: false, error: "That card could not be read. Look at it again." };
 
   const card = await prisma.scorecard.findFirst({
     where: { eventId, stageId, playerId },
-    select: { id: true, status: true },
+    select: { id: true, status: true, strokes: true },
   });
   if (!card) throw new Error("There's no card to approve yet.");
 
-  await prisma.scorecard.update({
-    where: { id: card.id },
+  const strokes = strokesAsShown(card.strokes);
+  const now = shownCard(strokes, card.status);
+  if (now.revision !== shown.revision || now.status !== shown.status) {
+    await refresh();
+    return { ok: false, error: changedSinceShownWords(strokes, card.status), now };
+  }
+
+  // The card as read, compared and never written: an approval writes the status alone (it is not a score, so no `scoreWrite`).
+  const asRead = { id: card.id, status: card.status, strokes: card.strokes };
+  const approved = await prisma.scorecard.updateMany({
+    where: asRead,
     data: { status: "approved", approvedBy: session.email, approvedAt: new Date() },
   });
+  if (approved.count !== 1) {
+    await refresh();
+    return { ok: false, error: CARD_CHANGED_WHILE_APPROVING };
+  }
   // The act that turns strokes into a result goes on the record — see
   // `holesChanged` for the walk that found it never did.
   await logAudit(eventId, "card.approve", `${playerId}'s ${await roundWordsFor(eventId, stageId)} card approved`);
@@ -9924,9 +10997,10 @@ export async function approveScorecard(stageId: string, playerId: string): Promi
  * Returns what it did and what it left, so the screen can say so.
  */
 export async function approveRound(stageId: string) {
+  stageId = oneId(stageId) ?? "";
   const eventId = await requireStaffEvent();
   const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "approve a round");
-  if (resultsClosed) return { ok: false as const, error: resultsClosed, approved: 0, exceptions: [] as ReturnType<typeof reviewCards>["exceptions"] };
+  if (resultsClosed) return { ok: false as const, error: resultsClosed, approved: 0, exceptions: [] as ReturnType<typeof reviewCards>["exceptions"], changed: [] as { playerId: string; playerName: string }[], attention: 0 };
   const session = await getSession();
   if (!session) throw new Error("Not authenticated");
   await assertEventStage(eventId, stageId);
@@ -9950,33 +11024,62 @@ export async function approveRound(stageId: string) {
     ).map((p) => [p.id, p.name]),
   );
 
-  const review = reviewCards(
-    rows.map((r) => {
-      let strokes: (number | null)[] = [];
-      try {
-        strokes = JSON.parse(r.strokes) as (number | null)[];
-      } catch {
-        // Unparseable strokes cannot be complete, so this card lands in the
-        // exception list rather than being approved on a technicality.
-        strokes = [];
-      }
-      return {
-        id: r.id,
-        playerId: r.playerId,
-        playerName: names.get(r.playerId) ?? "Unknown player",
-        status: r.status,
-        strokes,
-        holes,
-      };
-    }),
-  );
+  const judge = (cards: typeof rows) =>
+    reviewCards(
+      cards.map((r) => {
+        let strokes: (number | null)[] = [];
+        try {
+          strokes = JSON.parse(r.strokes) as (number | null)[];
+        } catch {
+          // Unparseable strokes cannot be complete, so this card lands in the
+          // exception list rather than being approved on a technicality.
+          strokes = [];
+        }
+        return {
+          id: r.id,
+          playerId: r.playerId,
+          playerName: names.get(r.playerId) ?? "Unknown player",
+          status: r.status,
+          strokes,
+          holes,
+        };
+      }),
+    );
+  const review = judge(rows);
 
-  if (review.ready.length) {
-    await prisma.scorecard.updateMany({
-      where: { id: { in: review.ready.map((c) => c.id) } },
-      data: { status: "approved", approvedBy: session.email, approvedAt: new Date() },
+  /**
+   * APPROVED ONLY AS JUDGED (D19-IMPORT-ONLY, 22 Dec 2026; #1593 rebuilt on main). One update by ids approved whatever each
+   * card had become since it was judged clean: new strokes, a dispute. Each card is now written only while it still holds
+   * the status and strokes it was judged on. One that moved is judged again as it is now: an exception is said where it is,
+   * and a card still clean is NAMED (`changed`), never left out of every number on the screen in silence.
+   */
+  const ready = new Set(review.ready.map((c) => c.id));
+  const approvedAt = new Date();
+  const approved: string[] = [];
+  for (const r of rows.filter((row) => ready.has(row.id))) {
+    // The card as judged, compared and never written: an approval writes the status alone.
+    const asJudged = { id: r.id, status: r.status, strokes: r.strokes };
+    const won = await prisma.scorecard.updateMany({
+      where: asJudged,
+      data: { status: "approved", approvedBy: session.email, approvedAt },
     });
-    const n = review.ready.length;
+    if (won.count === 1) approved.push(r.id);
+  }
+  let exceptions = review.exceptions;
+  let changed: { playerId: string; playerName: string }[] = [];
+  if (approved.length < review.ready.length) {
+    const done = new Set(approved);
+    const moved = await prisma.scorecard.findMany({
+      where: { eventId, stageId, id: { in: review.ready.filter((c) => !done.has(c.id)).map((c) => c.id) } },
+      select: { id: true, playerId: true, strokes: true, status: true },
+    });
+    const again = judge(moved);
+    exceptions = [...exceptions, ...again.exceptions];
+    changed = again.ready.map((c) => ({ playerId: c.playerId, playerName: c.playerName }));
+  }
+
+  if (approved.length) {
+    const n = approved.length;
     await logAudit(
       eventId,
       "card.approve",
@@ -9988,8 +11091,11 @@ export async function approveRound(stageId: string) {
   return {
     ok: true as const,
     error: undefined,
-    approved: review.ready.length,
-    exceptions: review.exceptions,
+    approved: approved.length,
+    exceptions,
+    changed,
+    /** The cards still waiting on a decision (`needsAttention`): an approved card is an exception to the blanket action but is done. */
+    attention: needsAttention({ ready: [], exceptions }).length,
   };
 }
 
@@ -10001,6 +11107,8 @@ export async function approveRound(stageId: string) {
  * as good as the last edit.
  */
 export async function reopenScorecard(stageId: string, playerId: string): Promise<{ ok: boolean; error?: string }> {
+  stageId = oneId(stageId) ?? "";
+  playerId = oneId(playerId) ?? "";
   const eventId = await requireAdminEvent();
   const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "reopen a card");
   if (resultsClosed) return { ok: false, error: resultsClosed };
@@ -10013,10 +11121,19 @@ export async function reopenScorecard(stageId: string, playerId: string): Promis
   });
   if (!card) throw new Error("There's no card to reopen.");
 
+  /**
+   * REOPENED ONLY AS READ (D19-IMPORT-ONLY, 22 Dec 2026; #1593 rebuilt on main). Keyed on the id alone, whatever the card
+   * had become since the read was sent back to "entered": a dispute raised in between was erased. The write names the
+   * status read; a card that moved is left as it is, the awards stay, and the organizer is told to look again.
+   */
   const back = await takeBackAwardsWith(eventId, CARD_REOPENED, async (tx) => {
-    await tx.scorecard.update({ where: { id: card.id }, data: { status: "entered" } });
+    const reopened = await tx.scorecard.updateMany({ where: { id: card.id, status: card.status }, data: { status: "entered" } });
+    if (reopened.count !== 1) return { ok: false, error: CARD_CHANGED_WHILE_REOPENING };
   });
-  if (!back.ok) return back;
+  if (!back.ok) {
+    await refresh();
+    return back;
+  }
   await logAudit(eventId, "card.reopen", `${playerId}'s ${await roundWordsFor(eventId, stageId)} card reopened for correction`);
   // A card that was in dispute counts again.
   if (card.status === "disputed") await drawAgainIfClosed(eventId, stageId);
@@ -10121,6 +11238,7 @@ export async function setSingleMatchRule(
   stageId: string,
   rule: { kind: string; a: string | number; b: string | number },
 ): Promise<{ ok: boolean; error?: string }> {
+  stageId = oneId(stageId) ?? "";
   const eventId = await requireStaffEvent();
   const locked = await refuseIfLocked(eventId, "rounds", "change the match’s rule");
   if (locked) return locked;
@@ -10174,6 +11292,7 @@ export async function setSingleMatchRule(
  * of the two withdrew. The row is kept, so its tee time and its place stay.
  */
 export async function createSingleMatch(stageId: string, redraw = false): Promise<{ ok: boolean; error?: string }> {
+  stageId = oneId(stageId) ?? "";
   const eventId = await requireStaffEvent();
   const finished = await refuseScoreWriteIfCompleted(eventId, "draw this match");
   if (finished) return { ok: false, error: finished };
@@ -10267,6 +11386,7 @@ export async function dismissOldPairNotice(stageId: string): Promise<{ ok: boole
 
 /** Whether this knockout plays off for third. Off by default. */
 export async function setThirdPlace(stageId: string, on: boolean): Promise<{ ok: boolean; error?: string }> {
+  stageId = oneId(stageId) ?? "";
   const eventId = await requireStaffEvent();
   const locked = await refuseIfLocked(eventId, "rounds", "change the play-off for third");
   if (locked) return locked;
@@ -10317,14 +11437,15 @@ export async function setRoundClosed(
   stageId: string,
   closed: boolean,
   /**
-   * Must be exactly `true` to close over what `roundCloseCheck` asks about: a card not yet approved or signed, a back
-   * nine the close will halve, a round nobody has played a hole in, or contests nobody is named as the winner of (their
-   * stakes go back). ONE flag answers ONE question: whatever there is to ask is asked in the one sentence, so it cannot
-   * confirm a question the caller was not shown. A `"use server"`
-   * export takes whatever it is sent, so anything but the boolean `true` is read as "not asked".
+   * Must be exactly `true` to close over what `roundCloseCheck` asks about: a card not yet approved or signed, a round
+   * robin's match nobody has finished, a back nine the close will halve, a round nobody has played a hole in, or contests
+   * nobody is named as the winner of (their stakes go back). ONE flag answers ONE question: whatever there is to ask is
+   * asked in the one sentence, so it cannot confirm a question the caller was not shown. A `"use server"` export
+   * takes whatever it is sent, so anything but the boolean `true` is read as "not asked".
    */
   confirmUnsigned = false,
 ): Promise<{ ok: boolean; error?: string; needsUnsignedConfirm?: boolean; said?: string; /** The earlier round a refusal asks to be finished first, for the link beside it. */ finishFirst?: { id: string; name: string } }> {
+  stageId = oneId(stageId) ?? "";
   const gate = await staffEventOrRefusal();
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { eventId } = gate;
@@ -10336,6 +11457,7 @@ export async function setRoundClosed(
   if (!stage) return { ok: false, error: "That round isn't in this tournament." };
   const which = await roundWordsFor(eventId, stage.id);
   const actor = await actorName();
+  const { closingLeavesSomebodyInNoFlight } = await import("@/lib/services/knockout-result");
 
   /**
    * ONE TRANSACTION, THE EVENT LOCKED FIRST, EVERY CHECK ASKED INSIDE IT (T1, 11 Dec 2026). The mark was one bare write
@@ -10345,11 +11467,11 @@ export async function setRoundClosed(
    * Nothing is written on a refusal; the record and the screens are told after it commits.
    */
   // Closing the last round before a knockout publishes its draw, or asks the one the players hold; re-opening one moves nobody (G1).
-  const { closingAsksTheDraw } = await import("@/lib/services/knockout-result");
+  const { closingAsksTheDraw, flightsNotFixedYet, leaversOutOfTheFlights, loneFlightsSaid, openingHoldsBackResults } = await import("@/lib/services/knockout-result");
   const done = await refusedIfBusy(
     () =>
       prisma.$transaction(
-        async (tx): Promise<{ ok: false; error: string; needsUnsignedConfirm?: boolean; finishFirst?: { id: string; name: string } } | { ok: true; cut: StrokeCutMade | null; notMade: string; asked: string }> => {
+        async (tx): Promise<{ ok: false; error: string; needsUnsignedConfirm?: boolean; finishFirst?: { id: string; name: string } } | { ok: true; cut: StrokeCutMade | null; notMade: string; asked: string; ofThePrizes: string; waits: string }> => {
           await lockEventFirst(tx, eventId);
 
           // A completed tournament's rounds are closed and final: neither ticking nor unticking "finished" is open, Reopen is the way out (WA-7).
@@ -10369,7 +11491,7 @@ export async function setRoundClosed(
              * signed) is ASKED about, naming whose — closing leaves that card as it
              * stands, and it can still be approved or signed afterwards. A public
              * endpoint, so a caller that did not ask is answered with the question, as
-             * completing answers `confirmUnplayed`.
+             * completing answers a caller that never saw its question.
              */
             const facts = await roundCloseFactsFor(eventId, stage.id, tx);
             const check = facts ? roundCloseCheck(facts) : null;
@@ -10377,8 +11499,13 @@ export async function setRoundClosed(
             // What the cut this makes would do, and nobody has been told (`StrokeCutJudged.ask`), then the round's own question: one flag, one sentence.
             const asks = [ask, check && "ask" in check ? check.ask : ask && "Finish the round and make the cut anyway?"].filter(Boolean).join(" ");
             if (asks && confirmUnsigned !== true) return { ok: false, needsUnsignedConfirm: true, error: asks };
+            // The close that would publish a knockout in flights waits for everybody who made the cut to have a flight (G4).
+            const inNoFlight = await closingLeavesSomebodyInNoFlight(tx, eventId, stage.id);
+            if (inNoFlight) return { ok: false, error: inNoFlight };
           }
 
+          // Asked before the mark: whether this close is the one that fixes the flights (`leaversOutOfTheFlights`).
+          const flightsOpen = closed && (await flightsNotFixedYet(tx, eventId));
           // Deleting a round waits for the same lock, so it may have gone while this waited: said in words, never thrown.
           const marked = await tx.stage.updateMany({
             where: { id: stage.id, eventId },
@@ -10400,7 +11527,10 @@ export async function setRoundClosed(
           // And the draw is asked HERE, after the mark and the cut, on the close's own transaction (n14, 23 Dec 2026): a
           // result or a report landing this instant is counted by the close, or waits for it and is judged on its draw.
           const asked = closed ? await closingAsksTheDraw(tx, eventId) : "";
-          return { ok: true, cut, notMade, asked };
+          const ofThePrizes = flightsOpen ? await leaversOutOfTheFlights(tx, eventId, "published", actor) : "";
+          // Opened, with nothing holding the draw yet: no knockout result can be recorded until it is closed again, and she is told now.
+          const waits = closed ? "" : await openingHoldsBackResults(tx, eventId, stage.id);
+          return { ok: true, cut, notMade, asked, ofThePrizes, waits };
         },
         { maxWait: 5_000, timeout: 15_000 },
       ),
@@ -10421,8 +11551,9 @@ export async function setRoundClosed(
   if (done.notMade) await logAudit(eventId, "cut-waits", done.notMade);
   const { asked } = done;
   if (asked) await logAudit(eventId, "round-closed", drawWordsForTheRecord(asked, "close"), { matchId: stage.id });
-  // Who the cut did not send on and is in the next round all the same (H7 F7), then what the draw asked.
-  const said = [done.cut?.stays ?? "", done.notMade, asked].filter(Boolean).join(" ");
+  // Who the cut did not send on and is in the next round all the same (H7 F7), then what the draw asked, then a flight left with one player,
+  // and the prize lines of one that has gone.
+  const said = [done.cut?.stays ?? "", done.notMade, asked, closed ? await loneFlightsSaid(eventId, stage.id) : "", done.ofThePrizes, done.waits].filter(Boolean).join(" ");
   await refresh();
   return said ? { ok: true, said } : { ok: true };
 }
@@ -10439,6 +11570,7 @@ export async function setRoundClosed(
  * Final — so this only ever has a real pair to write.
  */
 export async function createThirdPlaceMatch(stageId: string): Promise<{ ok: boolean; error?: string }> {
+  stageId = oneId(stageId) ?? "";
   const eventId = await requireStaffEvent();
   // Not behind the lock: the beaten semi-finalists are only known during the
   // event. Additive, and refuses a second play-off below (2026-09-27).

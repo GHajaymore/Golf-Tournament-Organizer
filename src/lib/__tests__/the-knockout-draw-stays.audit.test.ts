@@ -186,7 +186,7 @@ async function tieOnTheBracket(t: Made, key: string): Promise<string[]> {
   return [tie?.a.playerId ?? "", tie?.b.playerId ?? ""];
 }
 /** The organizer's press that records who won a tie, with its answer, for rows where today's answer is the fault. */
-const wins = async (t: Made, key: string, w: Who) => setBracketWinner(key, t.id[w], await tieOnTheBracket(t, key));
+const wins = async (t: Made, key: string, w: Who) => setBracketWinner(key, t.id[w], await tieOnTheBracket(t, key), "");
 const reopen = async (t: Made, round: number) => expect((await setRoundClosed(t.stages[round], false)).ok, "the round re-opens").toBe(true);
 /** The play-off for third as it is stored: its two players, in no order. */
 const forThird = async (t: Made, round: number) => {

@@ -53,6 +53,7 @@ import { nameRefusal, PERSON_NAME_MAX } from "@/lib/domain/typed-limits";
 import { indexFigure, NO_INDEX, readHandicapIndex } from "@/lib/domain/handicap-label";
 import { storedIndex } from "@/lib/domain/stored-index";
 import { GUEST } from "@/lib/domain/entry-standing";
+import { oneId } from "@/lib/domain/one-id";
 import { upsertMember, memberGender } from "@/lib/services/roster";
 import { TEAM_SESSION } from "@/lib/services/cup";
 import { joinerTakesSideFigure, SIDE_WRITE_TRANSACTION } from "@/lib/services/round-handicap";
@@ -145,6 +146,7 @@ export async function saveTeeSheet(
   sheet: TeeSheet,
   publish: boolean,
 ): Promise<TeeSheetResult> {
+  stageId = oneId(stageId) ?? "";
   const session = await requireStaffSession();
 
   const stage = await prisma.stage.findFirst({
@@ -226,6 +228,7 @@ export async function saveTeeSheet(
 
 /** Show or hide the saved sheet from players — the announcement, undone-able. */
 export async function setTeeSheetPublished(stageId: string, wanted: boolean): Promise<TeeSheetResult> {
+  stageId = oneId(stageId) ?? "";
   const session = await requireStaffSession();
   // A public endpoint: anything but exactly true hides, never shows.
   const published = wanted === true;

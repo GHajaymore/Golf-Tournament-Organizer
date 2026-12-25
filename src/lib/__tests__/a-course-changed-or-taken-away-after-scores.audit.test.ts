@@ -1021,7 +1021,7 @@ describe("the tournament's course on Event details (saveEvent), once there are s
   async function knockout(want: Wanted): Promise<Made> {
     const t = await tournament({ ...want, event: { bracketMode: "single", ...want.event }, rounds: [{ type: "Bracket Stage", format: "Match Play" }], golfers: [{}, {}, {}, {}] });
     const [tie] = (await loadEventState(t.event))!.brackets.winners.rounds[0].matches;
-    expect(await press(() => setBracketWinner(tie.key, tie.a.playerId!, [tie.a.playerId!, tie.b.playerId!])), "fixture: a tie has its winner").toEqual(DONE);
+    expect(await press(() => setBracketWinner(tie.key, tie.a.playerId!, [tie.a.playerId!, tie.b.playerId!], "")), "fixture: a tie has its winner").toEqual(DONE);
     expect(await prisma.bracketWinner.count({ where: { eventId: t.event } }), "fixture: one result").toBe(1);
     return t;
   }
@@ -1473,8 +1473,10 @@ describe("the tournament's course on Event details (saveEvent), once there are s
 
   inAClub("30: Round 1 names a course with no card, so it was scored on the tournament's own; Round 2 is to play: refused", async () => {
     const bare = await course(f.org, "bare links", [], [], []);
-    const t = await tournament({ event: ownCourse(), venues: [bare, f.first, f.second], rounds: [{ courseId: bare }, {}] });
+    const t = await tournament({ event: ownCourse(), venues: [bare, f.first, f.second], rounds: [{ courseId: f.first }, {}] });
     await play(t, t.rounds[0]);
+    // An older row: a first card is not taken there any more (golf ruling, 24 Dec 2026), so the round is moved under its scores.
+    await prisma.stage.update({ where: { id: t.rounds[0] }, data: { courseId: bare } });
     const was = await figures(t);
     expect([was["round 1 par"], was["round 1 index"]], "fixture: read from the tournament's own card").toEqual([71, ONE_TO_18.join(" ")]);
     await correcting(t);

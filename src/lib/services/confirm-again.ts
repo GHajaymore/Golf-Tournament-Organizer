@@ -88,6 +88,31 @@ export async function takeBackPrizesOf(tx: Prisma.TransactionClient, eventId: st
   return prizes.length;
 }
 
+/**
+ * THE PRIZES FOR 1ST THAT SOMEBODY ELSE HOLDS (Golf, 24 Dec 2026), when the only player of a flight is recorded as its winner. Nobody
+ * was 1st and now she is, and no other place has moved, so nothing else is asked: hers stands if she was given it before, and so does
+ * every other line, a skill prize among them ("Longest drive winner"). `for1st` says which lines are for a place the record has just
+ * given her, and leaves out every line whose words do not say (`firstPlaceLineOf`).
+ * On the caller's transaction, under its lock.
+ */
+export async function takeBackFirstPrizes(
+  tx: Prisma.TransactionClient,
+  eventId: string,
+  asked: { winner: string; for1st: (category: string) => boolean; cause: Cause; actor: string },
+): Promise<void> {
+  const given = await tx.prize.findMany({
+    where: { eventId, winnerId: { not: null } },
+    orderBy: { position: "asc" },
+    select: { id: true, category: true, winnerId: true },
+  });
+  const prizes = given.filter((p) => p.winnerId !== asked.winner && asked.for1st(p.category));
+  if (prizes.length === 0) return;
+  await tx.prize.updateMany({ where: { eventId, id: { in: prizes.map((p) => p.id) } }, data: { winnerId: null } });
+  await tx.auditLog.createMany({
+    data: prizes.map((p) => ({ eventId, actor: asked.actor, action: PRIZE_CONFIRM_AGAIN, detail: prizeTakenBackDetail(p.category, p.winnerId ?? "", asked.cause) })),
+  });
+}
+
 /** Every contest somebody is named as winning, with the title its line carries. */
 async function wonContests(db: Prisma.TransactionClient, eventId: string) {
   const rows = await db.contest.findMany({

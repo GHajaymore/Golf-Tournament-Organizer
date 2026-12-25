@@ -14,11 +14,13 @@ import { casualCardGroups } from "@/lib/domain/casual-card-groups";
 import { organizationIdsForPlayer } from "@/lib/services/organization";
 import { distanceUnitFor } from "@/lib/services/round-card";
 import { cardBrand } from "@/lib/services/organization";
+import { eventNextFor } from "@/lib/services/event-next";
 import { loadEventState, effectiveScoreStatus, settingsOf, type StartedMatch } from "@/lib/services/tournament";
 import { hasAnyStroke } from "@/lib/domain/cut-ready";
 import { canEnterScores, canSeeLeaderboard, allowsAutoConfirm } from "@/lib/tournament-settings";
 import { redirect } from "next/navigation";
 import { entitlementForEvent } from "@/lib/services/entitlements";
+import { otherResultsReported } from "@/lib/services/knockout-result";
 import { EntryModes, type EntryRound } from "@/components/EntryModes";
 import { CourseSetupPrompt, TeamEntryClient, TeamScoreImport, TeamClearScores, MatchKeeper, ConfirmMatchResult, ReopenMatchResult } from "@/components/entry/lazy";
 import { prisma } from "@/lib/db";
@@ -59,8 +61,8 @@ import { myPlayerIds, myPlayerIdsFor, ownRoundToday } from "@/lib/services/me";
 import { lineupHidden, LINEUP_HIDDEN } from "@/lib/domain/cup-lineup";
 import { CupSessionNav } from "@/components/CupSessionNav";
 import { CasualRoundScreen } from "@/components/CasualRoundScreen";
-import { RoundNeedsCourse } from "@/components/entry/RoundNeedsCourse";
-import { roundWithNoCourse, roundsToPutRight } from "@/lib/services/course-not-chosen";
+import { RoundNeedsCourse, type RoundNeedingCourse } from "@/components/entry/RoundNeedsCourse";
+import { courseWithNoCardFor, roundWithNoCourse, roundsToPutRight } from "@/lib/services/course-not-chosen";
 import { flightLabel } from "@/lib/domain/flight-label";
 import { dayAtClubForEvent } from "@/lib/services/club-clock";
 import { roundRefusalsFor } from "@/lib/services/round-change";
@@ -76,6 +78,7 @@ import { readResultOnly } from "@/lib/domain/result-only";
 import { heldAs, keptUnder } from "@/lib/domain/entry-under";
 import { matchKeptBy } from "@/lib/domain/match-kept-by";
 import { listOffersClearScores, offersClearScores } from "@/lib/domain/clear-scores-offered";
+import { lostByAbsence } from "@/lib/domain/concession-stands";
 import { keepMyMatchHoles, keepMyMatchResult } from "@/app/actions/tournament";
 import { matchIsDone } from "@/lib/domain/absent-pair";
 import { resolveMatch, matchIsOver } from "@/lib/domain/match";
@@ -115,12 +118,14 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
   // What each round's cleared cards left on it (`Stage.cleared`), read with the rounds in `state`'s one read of them: no read of its
   // own. Asked for a card this screen draws that nobody has begun (`numberOfANewCard`).
   const clearedOfRound = (stageId: string): string => state.clearedByRound?.[stageId] ?? "";
+  // Whether a play-off hole is among what Clear scores may take. Not said is yes: one left unmarked refuses every clear of its round.
+  const playoffs = state.mayHavePlayoffHoles !== false;
   // What Clear scores may take, for the rounds that offer it (`offersClearScores`, as its buttons ask), from the rows `state` was read
   // with: the matches and the cards the list of rounds draws are these very rows, and every card read for itself below is read after them.
   // One saved since is not marked, so a clear of it is refused. No rows handed over is a refused clear too, never an unseen one.
   const scoresShown =
     session.viewRole === "admin" && !casualRound
-      ? await scoresShownByRound(session.eventId, { rounds: state.stages.filter((s) => offersClearScores({ sides: needsTeams(s.format), knockout: isKnockoutRound(s.type) })).map((s) => s.id), matches: state.matches }, state.scoreRows ?? { cards: [], sideCards: [], matchCards: [] })
+      ? await scoresShownByRound(session.eventId, { rounds: state.stages.filter((s) => offersClearScores({ sides: needsTeams(s.format), knockout: isKnockoutRound(s.type) })).map((s) => s.id), playoffs, matches: state.matches }, state.scoreRows ?? { cards: [], sideCards: [], matchCards: [] })
       : {};
   // Which redesigned screens this request shows (`screensShownFor`, the one question): Score entry takes closing and the window.
   const shown = await screensShownFor(session);
@@ -215,15 +220,26 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
   ) : null;
   /**
    * NO COURSE CHOSEN FOR A ROUND, in the words its scores are refused with (`courseNotChosenRefusal`). A casual round has its own
-   * prompt. A tournament with no course at all is answered below, so before a first score only "not chosen" is said here.
+   * prompt. A tournament with no course at all is answered below, so before a first score only "not chosen" is said here, and a course
+   * with no card the round can be scored on. That is asked of the courses and the scores this screen has loaded already, and not of a
+   * round kept by tapping or on the Bracket, which takes no strokes, nor of one whose matches each name their own.
    */
   const toPutRight = casualRound ? [] : await roundsToPutRight(state);
-  const courseOwed = async (stageId: string) => {
+  const courseOwed = async (stageId: string): Promise<RoundNeedingCourse | null> => {
     if (casualRound) return null;
     const scored = toPutRight.find((r) => r.stageId === stageId);
     if (scored) return { stageId, round: scored.round, scored: true, gross: scored.gross, said: scored.said };
     const bare = await roundWithNoCourse(stageId, null);
-    return bare && !bare.scored && bare.at === "not-chosen" ? { stageId, round: bare.round, scored: false, gross: bare.gross } : null;
+    if (bare && !bare.scored && bare.at === "not-chosen") return { stageId, round: bare.round, scored: false, gross: bare.gross };
+    const round = state.stages.find((s) => s.id === stageId);
+    if (!round || state.roundsWithResults.has(stageId) || isKnockoutRound(round.type) || matchKeptBy(round) === "holes") return null;
+    const drawn = state.matches.filter((m) => m.stageId === stageId);
+    if (drawn.length > 0 && drawn.every((m) => m.courseId !== null && venueById.has(m.courseId))) return null;
+    const course = courseWithNoCardFor(round, state.event, venues);
+    if (course === null) return null;
+    const label = roundOrWeekLabel(state.stages, stageId, leagueOf(state.event)) || round.description.trim() || "This round";
+    const library = session.viewRole !== "admin" ? null : shown.has("courses") ? "/courses" : "/event#courses";
+    return { stageId, round: label, scored: false, gross: round.scoringBasis === "gross", card: { course, library } };
   };
 
   /**
@@ -293,8 +309,11 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
     }
     const closed = activeStage.closedAt !== null;
     const tick = closingTickShown({ ...activeStage, closed });
+    // The sentence What's next says, word for word (`eventNext`): what holds the league on this round, over the tick that lets it go.
+    const held = activeStage.type === "Round Robin" ? (await eventNextFor(session.eventId, state.today))?.held : null;
     return (
       <CloseThisRound
+        held={held?.roundId === activeStage.id ? held.text : ""}
         stageId={activeStage.id}
         label={roundOrWeekLabel(state.stages, activeStage.id, leagueOf(state.event)) || activeStage.description}
         closed={closed}
@@ -450,7 +469,8 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
       result: resolveMatch(holes, readFrom).resultText,
       seen: { card: holes, forfeitedBy: m.forfeitedBy },
       /** "Oaks 2 up with 4 to play", or "" when nothing is kept yet. */
-      standing: m.forfeitedBy ? "Conceded" : m.absentSide ? "Not played" : storedMatchLine(m.holes, a, b, readFrom),
+      // A pair that did not turn up and lost is in the same column as a concession, and nobody conceded (`concession-stands.ts`).
+      standing: m.forfeitedBy && !lostByAbsence(m) ? "Conceded" : m.absentSide ? "Not played" : storedMatchLine(m.holes, a, b, readFrom),
     };
   };
 
@@ -1226,17 +1246,20 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
             prisma.bracketReport.findMany({
               where: { eventId: session.eventId },
               orderBy: { createdAt: "asc" },
-              select: { key: true, winnerId: true, result: true, reportedBy: true },
+              select: { id: true, key: true, winnerId: true, result: true, reportedBy: true, reportedById: true },
             }),
             prisma.bracketWinner.findMany({ where: { eventId: session.eventId }, select: { key: true, result: true } }),
           ]);
           const nameById = new Map(state.players.map((p) => [p.id, p.name]));
+          // Where the other player says that the other one won: one read more, and only while a report waits.
+          const others = await otherResultsReported(session.eventId, state.timeZone, state.players, reports);
+          const waiting = reports.map((r) => ({ ...r, other: others.get(r.key) }));
           const thirdPlace = thirdPlaceCard(state.matches, (id) => nameById.get(id) ?? "A player no longer in the field", !!state.brackets.draws);
           const thirdPlaceCards = thirdPlace
             ? await prisma.matchScorecard.findMany({ where: { eventId: session.eventId, matchId: thirdPlace.matchId }, select: { slot: true, strokes: true } })
             : [];
           return {
-            ...scoreEntryTies(bracketDraws(state.brackets), reports, Object.fromEntries(results.map((r) => [r.key, r.result]))),
+            ...scoreEntryTies(bracketDraws(state.brackets), waiting, Object.fromEntries(results.map((r) => [r.key, r.result]))),
             // The play-off for third, its own card in the list: the refusal that names it links there.
             thirdPlace: thirdPlace && { ...thirdPlace, strokes: strokesDrawn(thirdPlaceCards) },
           };
@@ -1424,6 +1447,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
             forfeitedBy: m.forfeitedBy ?? "",
             // And the same of one kept beneath a card that is won, in the words both sides' own cards say it in.
             concededLine: concessionLine(concessionTermsOf(stage.type, state.event), m, m.startHole, { a: nameById.get(m.playerAId) ?? "—", b: nameById.get(m.playerBId) ?? "—" }) ?? undefined,
+            absentSide: m.absentSide,
             holes,
             startHole: m.wentOff,
             // A Final result rather than a card, and its nines (QS2).
@@ -1478,7 +1502,9 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         // "Match Play" default and would still be sent to the wrong entry.
         // And a cup session, whose matches are the captains' lineup: it draws
         // nothing itself, but it has matches to enter, so it opens on them.
-        drawsPairings: generatesPairings(stage.type) || stage.type === TEAM_SESSION,
+        // And a single match once it is made (Rounds & formats says "Enter its result on Score entry"). Before that there
+        // is none to enter, and "generate flights" would be the same dead end.
+        drawsPairings: generatesPairings(stage.type) || stage.type === TEAM_SESSION || (stage.type === "Single Match Stage" && stageMatches.length > 0),
         cup: stage.type === TEAM_SESSION,
         // The knockout is recorded on the Bracket, and the screen says so.
         bracket: isKnockoutRound(stage.type),

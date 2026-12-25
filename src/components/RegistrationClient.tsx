@@ -13,7 +13,6 @@ import { setPlayerIndex, indexChangeFacts } from "@/app/actions/player-index";
 import { addSignup, removeSignup, removeSignups, updateSignup, importCsvSignups, previewCsvSignups, setInviteMessage, placeInFlight, type CsvImportResult, type CsvPreviewRow } from "@/app/actions/tournament";
 import {
   CHECK_WORDS,
-  CODES_TURNED_ON,
   CSV_STANDING_GUIDE,
   CSV_TEMPLATE_HEADER,
   ENTRY_STANDINGS,
@@ -48,6 +47,9 @@ import { ConfirmButton } from "./ConfirmButton";
 import { hasIndex, indexLabel, indexFigure } from "@/lib/domain/handicap-label";
 import { pressFailure } from "@/lib/domain/shown-event";
 import { Icon } from "./Icon";
+import { SeenLine } from "./SeenLine";
+import { useForgetWhenRedrawn, useSeenFigures } from "./useStoredFacts";
+import { saysChangedElsewhere } from "@/lib/domain/seen-figure";
 import { SignUpPoster } from "./SignUpPoster";
 import { GuestApprovals, GuestEntrySwitch, type GuestWaitingRow } from "./GuestEntryStaff";
 import { GUEST_WORDS } from "@/lib/domain/guest-entry";
@@ -61,9 +63,19 @@ import { PLAYER_LINK_WORDS } from "@/lib/domain/player-link";
 import { EMAIL_MAX, PERSON_NAME_MAX, PHONE_MAX, PLACE_MAX } from "@/lib/domain/typed-limits";
 import { HANDICAP_BODIES, bodyInProse, bodyShortLabel, handicapBody as bodyById } from "@/lib/domain/handicap-body";
 import Link from "@/components/RoomLink";
+import { EntryListAnswer } from "@/components/EntryListAnswer";
+import { ENTRIES_NOT_HEARD } from "@/lib/domain/left-out-words";
 
 /** Each field change's refusal, or null where it is open (`fieldDoors`). */
 export type FieldDoors = Record<FieldChange, string | null>;
+
+/** Why a row of the file will not be entered, in the preview. */
+const SKIPPED_WORDS: Record<NonNullable<CsvPreviewRow["skip"]>, string> = {
+  duplicate: "Already in the field: skipped",
+  invalid: "Skipped: no name, a broken email or no mobile",
+  "same-name": "Left out: nothing tells it apart from another row of that name",
+  "email-taken": "Email used by another player: left out",
+};
 
 /** The page's origin never changes while it is open, so nothing to subscribe to. */
 const noSubscription = () => () => {};
@@ -287,7 +299,8 @@ export function RegistrationClient({
   const golfWords = useGolfTerms();
   const hint = standingHint(event.organizationName ?? "", golfWords);
   // The CSV preview ("Check the list"): the file's text, what each row will be, and the organizer's switches.
-  const [preview, setPreview] = useState<{ csv: string; rows: CsvPreviewRow[] } | null>(null);
+  // `teeLine`: only for a file with a Tee column, what that column will do on this tournament (E2).
+  const [preview, setPreview] = useState<{ csv: string; rows: CsvPreviewRow[]; teeLine?: string } | null>(null);
   const [choices, setChoices] = useState<Record<number, EntryStanding>>({});
   // The "Add someone new" captions are real <label>s for their controls.
   const fid = useId();
@@ -380,10 +393,26 @@ export function RegistrationClient({
   // Whose Player link panel is open (J39/J40): one guest's at a time, under their row.
   const [linkFor, setLinkFor] = useState<string | null>(null);
   const [memberOffer, setMemberOffer] = useState<{ playerId: string; name: string; to: number; memberFrom: number; done?: string } | null>(null);
-  // The figure and its kind together, whichever of the two was changed: the row shows both, so both are sent (H13).
-  const commitIndex = (p: { id: string; name: string; handicap: number; handicapType?: string }, value: number, kind: "9" | "18") =>
+  /**
+   * WHAT A BOX SHOWED WHEN THE TYPING IN IT BEGAN (the review of 23 Dec, item 3; ruling Q2: "'Saw' means the figure the box showed
+   * when they began typing"), kept per box from its first input event to its leave. Never the row at the leave: this screen is drawn
+   * again after any of its own saves, and a figure another screen saved arrives in the row while the person is still in the box. A
+   * box left with no input event sends nothing (rule 1; Q3: typing is told by the input event, never by comparing). Kept by the
+   * element, so a box drawn afresh (a new figure) starts afresh.
+   */
+  const indexShown = useRef(new WeakMap<HTMLInputElement, { figure: number; kind: "9" | "18" }>());
+  /**
+   * THE SAME FOR THE KIND CONTROL (18h / 9h; the second read of 23 Dec, C2): what the row showed as the choice BEGAN, kept from the
+   * control's focus, or the press or key that opens its list, to the choice. Never the row at the choice: a redraw while the list is
+   * open brings another screen's figure or kind into the row, and it would then be sent as seen and written over.
+   */
+  const kindShown = useRef(new WeakMap<HTMLSelectElement, { figure: number; kind: "9" | "18" }>());
+  const emailShown = useRef(new WeakMap<HTMLInputElement, string>());
+  // The figure and its kind together, whichever of the two was changed: the row shows both, so both are sent (H13), with both as
+  // they were shown when the change began (`shown`).
+  const commitIndex = (p: { id: string; name: string }, value: number, kind: "9" | "18", shown: { figure: number; kind: "9" | "18" }) =>
     startTransition(async () => {
-      const res = await setPlayerIndex(p.id, { index: value, kind, expectedFrom: p.handicap, expectedKind: p.handicapType === "9" ? "9" : "18", alsoMember: false, reason: "" });
+      const res = await setPlayerIndex(p.id, { index: value, kind, expectedFrom: shown.figure, expectedKind: shown.kind, alsoMember: false, reason: "" });
       if (!res.ok) {
         setRowError(`${p.name}: ${res.error ?? "Couldn't save that handicap."}`, p.id);
         return;
@@ -420,9 +449,14 @@ export function RegistrationClient({
   // Its own action rather than updateSignup: a tee is scoped to the club’s
   // courses and checked against them, which updateSignup has no business
   // knowing about.
-  const commitTee = (playerId: string, teeId: string | null) =>
+  const seen = useSeenFigures();
+  const teesOf = (playerId: string) => `tees-${playerId}`;
+  useForgetWhenRedrawn(seen, Object.fromEntries([...confirmed, ...waitlist].map((p) => [teesOf(p.id), p.teeId ?? null])));
+  // `showed`: the set the row's box showed at the press, so one another organizer chose since is never written over unseen.
+  const commitTee = (playerId: string, teeId: string | null, showed: string | null) =>
     startTransition(async () => {
-      const result = await setPlayerTee(playerId, teeId);
+      const what = { sent: { [teesOf(playerId)]: { teeId } }, shown: { [teesOf(playerId)]: { teeId: showed } } };
+      const result = await seen.press(what, (saw) => setPlayerTee(playerId, teeId, { saw }));
       setRowError(result.ok ? "" : result.error ?? "Couldn’t save those tees.", playerId);
     });
   /**
@@ -509,8 +543,21 @@ export function RegistrationClient({
     const ids = rows.filter((r) => selected.has(r.id)).map((r) => r.id);
     if (ids.length === 0) return;
     const names = ids.map((id) => rows.find((r) => r.id === id)?.name ?? "").filter(Boolean);
+    /**
+     * WHO MOVES IN, SAID FIRST (Golf, 22 Dec 2026, Q1): the waiting list moves once, after the removals, and the server
+     * does it; the question says so before the press. Places freed are the confirmed entries removed, against the limit.
+     */
+    const freeing = confirmed.filter((r) => ids.includes(r.id)).length;
+    const room = event.capacity <= 0 ? freeing : Math.max(0, Math.min(freeing, event.capacity - (confirmed.length - freeing)));
+    const moving = Math.min(room, waitlist.filter((r) => !ids.includes(r.id)).length);
+    const whoMoves =
+      moving === 0
+        ? ""
+        : moving === 1
+          ? "1 place will be free, so the first on the waiting list moves in and is emailed."
+          : `${moving} places will be free, so the first ${moving} on the waiting list move in and are emailed.`;
     // Deleting a signup can end someone's tournament. It is worth a sentence.
-    if (!window.confirm(`Remove ${names.length === 1 ? names[0] : `${names.length} players`} from this tournament?\n\nAnyone who has already played is withdrawn instead, so their results stay.`)) {
+    if (!window.confirm(`Remove ${names.length === 1 ? names[0] : `${names.length} players`}${whoMoves ? `? ${whoMoves}` : " from this tournament?"}\n\nAnyone who has already played is withdrawn instead, so their results stay.`)) {
       return;
     }
     startTransition(async () => {
@@ -521,10 +568,17 @@ export function RegistrationClient({
       }
       // It WORKED, so the note is not a refusal: said as a note, and the badge says Saved.
       setRowError("");
+      const removed = res.deleted + res.withdrawn;
       setRemoveNote(
-        res.withdrawn
-          ? `${res.withdrawn} ${res.withdrawn === 1 ? "player has" : "players have"} played, so ${res.withdrawn === 1 ? "that entry was" : "those entries were"} withdrawn rather than deleted — their results are kept.`
-          : "",
+        [
+          removed ? `${removed} removed.` : "",
+          res.movedIn?.length ? `Moved in from the waiting list: ${res.movedIn.join(", ")}.` : "",
+          res.withdrawn
+            ? `${res.withdrawn} ${res.withdrawn === 1 ? "player has" : "players have"} played, so ${res.withdrawn === 1 ? "that entry was" : "those entries were"} withdrawn rather than deleted — their results are kept.`
+            : "",
+        ]
+          .filter(Boolean)
+          .join(" "),
       );
     });
     setSelected((prev) => {
@@ -673,7 +727,7 @@ export function RegistrationClient({
           return;
         }
         setChoices({});
-        setPreview({ csv: text, rows: res.rows });
+        setPreview({ csv: text, rows: res.rows, teeLine: res.teeLine });
       } catch {
         setImportResult({
           imported: 0,
@@ -689,6 +743,8 @@ export function RegistrationClient({
   /** The preview's rows with the organizer's switches applied — what Import will do. */
   const previewRows = (preview?.rows ?? []).map((r) => (choices[r.row] ? { ...r, standing: choices[r.row], check: null } : r));
   const importing = previewRows.filter((r) => !r.skip);
+  /** A Tees column on Check the list only where a row has something to say about its tees (E2). */
+  const previewTees = previewRows.some((r) => r.tee || r.teeCheck);
   const confirmImport = () => {
     if (!preview) return;
     const text = preview.csv;
@@ -698,14 +754,15 @@ export function RegistrationClient({
         setPreview(null);
         setChoices({});
       } catch (e) {
-        // A rejected body, a dropped connection, a timeout. Whatever it was,
-        // the organizer needs to know it did not happen rather than be left
-        // looking at an unchanged screen.
+        // No answer came back: a dropped connection, a timeout. The players
+        // may all be in the field, so it never says "nothing was added" (the
+        // check above writes nothing, and does). Sending the list again is
+        // safe: anybody already entered is skipped.
         setImportResult({
           imported: 0,
           skippedDuplicates: 0,
           skippedInvalid: 0,
-          error: pressFailure(e, "That import didn't go through. Check your connection and try again — nothing was added."),
+          error: pressFailure(e, ENTRIES_NOT_HEARD),
         });
       }
     });
@@ -901,7 +958,7 @@ export function RegistrationClient({
                         // “Bl…” and “Re”, which is a tee nobody can read and a
                         // choice nobody can make.
                         style={{ width: 100, padding: "3px 4px", fontSize: 13 }}
-                        onChange={(e) => commitTee(p.id, e.target.value || null)}
+                        onChange={(e) => commitTee(p.id, e.target.value || null, p.teeId ?? null)}
                       >
                         {/* WHAT THIS PLAYER PLAYS IF LEFT ALONE, and whose decision
                             that is: their flight's set, the course's ladies' set, or
@@ -931,7 +988,8 @@ export function RegistrationClient({
                         aria-label={`Handicap for ${p.name}`}
                         // Keyed on what is stored: the box is the browser's own between saves,
                         // so without this it goes on showing a figure the server has replaced.
-                        key={`${p.id}:${p.handicap}`}
+                        // And on its kind: a refusal that names a nine-hole 12.4 over the 12.4 shown draws the box afresh too (Golf, "Two more", 2).
+                        key={`${p.id}:${p.handicap}:${p.handicapType === "9" ? "9" : "18"}`}
                         defaultValue={indexFigure(p.handicap)}
                         // Not behind the setup lock: a committee changes a handicap mid-event,
                         // and a round with a card keeps what it was scored off. Shut only where the action
@@ -940,7 +998,12 @@ export function RegistrationClient({
                         aria-describedby={doors.index ? lockSaid : undefined}
                         style={{ width: 56, padding: "3px 4px", textAlign: "right", fontVariantNumeric: "tabular-nums" }}
                         onKeyDown={leaveOnEnter}
+                        onInput={(e) => {
+                          if (!indexShown.current.has(e.currentTarget)) indexShown.current.set(e.currentTarget, { figure: p.handicap, kind: p.handicapType === "9" ? "9" : "18" });
+                        }}
                         onBlur={(e) => {
+                          const shown = indexShown.current.get(e.target);
+                          indexShown.current.delete(e.target);
                           const typed = parseHandicapInput(e.target.value);
                           // Emptied: nothing is saved (it never was), and the box says again what is stored.
                           if (typed.ok && typed.source === "none") {
@@ -954,7 +1017,7 @@ export function RegistrationClient({
                             return;
                           }
                           if (handicapRefused?.at === p.id) setHandicapRefused(null);
-                          if (typed.value !== p.handicap) commitIndex(p, typed.value, p.handicapType === "9" ? "9" : "18");
+                          if (shown) commitIndex(p, typed.value, p.handicapType === "9" ? "9" : "18", shown);
                           else setRowError("");
                         }}
                       />
@@ -967,11 +1030,20 @@ export function RegistrationClient({
                         disabled={pending || !!(hasIndex(p) ? doors.index : doors.edit)}
                         aria-describedby={(hasIndex(p) ? doors.index : doors.edit) ? lockSaid : undefined}
                         style={{ width: 46, padding: "3px 2px", fontSize: 13 }}
+                        onFocus={(e) => kindShown.current.set(e.currentTarget, { figure: p.handicap, kind: p.handicapType === "9" ? "9" : "18" })}
+                        onPointerDown={(e) => kindShown.current.set(e.currentTarget, { figure: p.handicap, kind: p.handicapType === "9" ? "9" : "18" })}
+                        onKeyDown={(e) => kindShown.current.set(e.currentTarget, { figure: p.handicap, kind: p.handicapType === "9" ? "9" : "18" })}
                         onChange={(e) => {
                           const kind = e.target.value === "9" ? "9" : "18";
                           // Nobody has given a figure: the choice is kept with no figure claimed, never as scratch.
                           if (!hasIndex(p)) commitUpdate(p.id, { handicapType: kind });
-                          else commitIndex(p, p.handicap, kind);
+                          else {
+                            // A choice no hand began (a script's, with no focus first): what the control drew is what was seen.
+                            if (!kindShown.current.has(e.currentTarget)) kindShown.current.set(e.currentTarget, { figure: p.handicap, kind: p.handicapType === "9" ? "9" : "18" });
+                            const seen = kindShown.current.get(e.currentTarget);
+                            kindShown.current.delete(e.currentTarget);
+                            if (seen) commitIndex(p, p.handicap, kind, seen);
+                          }
                         }}
                         // The one static tooltip on this screen that was
                         // load-bearing. This select has no visible label at
@@ -1025,9 +1097,16 @@ export function RegistrationClient({
                       // is a fact ("No email yet"), not an alarm.
                       aria-label={p.email ? `Email for ${p.name}` : `Email for ${p.name} — ${NO_EMAIL_YET}`}
                       onKeyDown={leaveOnEnter}
+                      onInput={(e) => {
+                        if (!emailShown.current.has(e.currentTarget)) emailShown.current.set(e.currentTarget, e.currentTarget.defaultValue);
+                      }}
                       onBlur={(e) => {
-                        const v = e.target.value.trim();
-                        if (v !== (p.email ?? "")) commitUpdate(p.id, { email: v });
+                        const shown = emailShown.current.get(e.target);
+                        emailShown.current.delete(e.target);
+                        // Not typed in: nothing travels. Typed: with the address the box showed when the typing began, so one another screen
+                        // saved meanwhile is refused naming it, never stored over unseen (D19-UNTOUCHED-BOX, rule 2 for an entry's email).
+                        if (shown === undefined) return;
+                        commitUpdate(p.id, { email: e.target.value.trim(), saw: { email: shown } });
                       }}
                     />
                     )}
@@ -1130,11 +1209,14 @@ export function RegistrationClient({
                           <Icon name="warning-circle" /> {handicapRefused.text}
                         </p>
                       )}
-                      {rowSaid.at === p.id && rowSaid.text && (
+                      {/* A figure or an address changed on another screen is information, never an alert (D19-UNTOUCHED-BOX, rule 6). */}
+                      {rowSaid.at === p.id && rowSaid.text && saysChangedElsewhere(rowSaid.text) ? (
+                        <SeenLine words={rowSaid.text} />
+                      ) : rowSaid.at === p.id && rowSaid.text ? (
                         <p className="form-error" role="alert" style={{ margin: 0 }} ref={bringIntoView}>
                           <Icon name="warning-circle" /> {rowSaid.text}
                         </p>
-                      )}
+                      ) : null}
                     </td>
                   </tr>
                 )}
@@ -1758,27 +1840,12 @@ export function RegistrationClient({
             >
               First row must be a header. Required columns: {["name", ...(phoneRequired ? ["phone"] : [])].join(", ")}
               {phoneRequired ? ", and this tournament collects a mobile for every member" : ""}. Also read: email,{" "}
-              {phoneRequired ? "" : "phone, "}handicap, handicap type (9/18). With no 9/18, a handicap is taken as an 18-hole index. {CSV_STANDING_GUIDE} You check the list before
+              {phoneRequired ? "" : "phone, "}handicap, handicap type (9/18), tee. With no 9/18, a handicap is taken as an 18-hole index. A tee puts the player on the set
+              it names, where you decide player by player. {CSV_STANDING_GUIDE} You check the list before
               anything is added. Rows with no name or a broken email are skipped, and so is a row whose email (or, with
-              no email, whose name) is already in the field.
+              no email, whose name) is already in the field under the same name. A row whose email another player has is left out and named.
             </MoreInfo>
-            {importResult && (
-              importResult.error ? (
-                <p style={{ fontSize: 13, margin: "8px 0 0", color: "var(--color-danger)" }}>
-                  <Icon name="warning-circle" /> {importResult.error}
-                </p>
-              ) : (
-                <p className="text-muted" style={{ fontSize: 13, margin: "8px 0 0" }} role="status">
-                  <Icon name="check-circle" style={{ color: "var(--color-accent-2-200)" }} /> Imported {importResult.imported}
-                  {importResult.members !== undefined && importResult.guests !== undefined
-                    ? ` (${importResult.members} ${importResult.members === 1 ? "member" : "members"}, ${importResult.guests} ${importResult.guests === 1 ? "guest" : "guests"})`
-                    : ""}
-                  {importResult.skippedDuplicates > 0 ? `, skipped ${importResult.skippedDuplicates} duplicate${importResult.skippedDuplicates === 1 ? "" : "s"}` : ""}
-                  {importResult.skippedInvalid > 0 ? `, skipped ${importResult.skippedInvalid} invalid row${importResult.skippedInvalid === 1 ? "" : "s"}` : ""}.
-                  {importResult.codesTurnedOn ? ` ${CODES_TURNED_ON}` : ""}
-                </p>
-              )
-            )}
+            {importResult && <EntryListAnswer result={importResult} />}
           </div>
         </div>
         </div>
@@ -1807,6 +1874,12 @@ export function RegistrationClient({
                   skipped: previewRows.length - importing.length,
                 })}
               </p>
+              {/* The file's Tee column, said before Import (E2): only for a file that has one. Not a status: the summary above is. */}
+              {preview.teeLine && (
+                <p style={{ fontSize: 13, margin: 0 }} data-testid="csv-tee-line">
+                  {preview.teeLine}
+                </p>
+              )}
               <div className="table-scroll">
                 <table className="table" style={{ fontSize: 13 }}>
                   <thead>
@@ -1816,6 +1889,7 @@ export function RegistrationClient({
                       <th>Email</th>
                       <th>Handicap ID</th>
                       <th>Member or guest</th>
+                      {previewTees && <th>Tees</th>}
                       <th />
                     </tr>
                   </thead>
@@ -1831,7 +1905,7 @@ export function RegistrationClient({
                         <td>
                           {r.skip ? (
                             <span className="text-muted">
-                              {r.skip === "duplicate" ? "Already in the field: skipped" : "Skipped: no name, a broken email or no mobile"}
+                              {SKIPPED_WORDS[r.skip]}
                             </span>
                           ) : (
                             <>
@@ -1845,6 +1919,17 @@ export function RegistrationClient({
                             </>
                           )}
                         </td>
+                        {previewTees && (
+                          // The set Import will put them on, by its stored name, or why it will not move them (E2).
+                          <td style={{ minWidth: 0, maxWidth: 240 }}>
+                            {r.tee || (r.teeCheck ? null : <span className="text-muted">—</span>)}
+                            {r.teeCheck && (
+                              <span style={{ display: "block", color: "var(--color-accent-200)" }}>
+                                <Icon name="warning-circle" /> {r.skip ? r.teeCheck : `Check: ${r.teeCheck}`}
+                              </span>
+                            )}
+                          </td>
+                        )}
                         <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                           {!r.skip && (
                             <button

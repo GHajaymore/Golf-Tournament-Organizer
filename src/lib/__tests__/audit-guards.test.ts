@@ -456,9 +456,15 @@ describe("roster CSV import", () => {
     expect(body).toMatch(/figure === null\s*\?\s*\{\}/);
   });
 
-  it("keeps its in-file index current so one file can't duplicate a person", () => {
-    expect(body).toMatch(/byEmail\.set\(/);
-    expect(body).toMatch(/byName\.set\(/);
+  it("judges the whole file before it writes, on the members read once, so one file can't duplicate a person", () => {
+    // It kept two maps current as it wrote, and the last line of a name won (`roster-import.audit.test.ts` and RN-5 press it now).
+    const act = body.slice(0, body.indexOf("export async function updateMember"));
+    expect(act.length).toBeLessThan(body.length);
+    const judged = act.indexOf("judgeMemberFile(");
+    expect(judged).toBeGreaterThan(0);
+    for (const write of ["prisma.member.update(", "prisma.member.create("]) expect(act.indexOf(write), write).toBeGreaterThan(judged);
+    // And no question of the database for each line: one reading, whatever the length of the file.
+    expect(act.match(/prisma\.\w+\.(find|count|aggregate|groupBy)\w*\(/g)).toEqual(["prisma.member.findMany("]);
   });
 
   it("shares one parser with the entry-list importer", () => {
@@ -575,12 +581,20 @@ describe("flight naming and sign-off", () => {
     const regroup = stripComments(
       readFileSync(join(process.cwd(), "src", "lib", "services", "regroup.ts"), "utf8"),
     );
-    expect(regroup).toMatch(/courseHandicapMap\(/);
-    expect(regroup).toMatch(/handicap: courseHcp\.get\(p\.id\) \?\? p\.handicap/);
-    // `holesPlayed` rather than the ternary this used to pin: the rule moved
-    // into one helper on 2026-09-12 and `holes-normalised-once.test.ts` now
-    // stops it being written out again anywhere.
-    expect(regroup).toMatch(/holesPlayed\(.*\?\.holes\)/);
+    // Since 22 Dec 2026 (fault H) that handicap is the DIVISION FIGURE (ruling 3): the exact Course
+    // Handicap off the FIRST PLAYING ROUND's tees, from the one loader. Its own figure, built
+    // event-wide with no course, took the first set in the list once two courses were ticked.
+    expect(regroup).toMatch(/divisionHandicaps\(eventId\)/);
+    expect(regroup).toMatch(/handicap: divisionFigure\(figures, p\)/);
+    expect(regroup, "the flights resolve no tee of their own").not.toMatch(/courseHandicapMap\(|roundTeeId\(|rosterTeeId\(/);
+    // The loader hands the first playing round, hole count included, to the chain every round is priced by,
+    // where `holesPlayed` (one helper since 2026-09-12, `holes-normalised-once.test.ts`) makes it a nine or an eighteen.
+    const loader = readSource("src", "lib", "services", "division-handicap.ts");
+    expect(loader).toMatch(/stage: firstPlayingRound\(rounds\)/);
+    expect(loader).toMatch(/select: \{ type: true, position: true, holes: true, teeId: true, courseId: true \}/);
+    expect(loader).toMatch(/roundCourseHandicaps\(\{/);
+    // Where the tournament keeps no set it is the roster's figure (the Golf Product Lead, 23 Dec 2026), asked here and nowhere else.
+    expect(loader).toMatch(/if \(keepsNoSet\(event\)\) \{\s*return courseHandicapMap\(/);
   });
 });
 
@@ -1718,9 +1732,14 @@ describe("a round freezes the handicaps it is scored against", () => {
    * way to store a card fails this test the day it is written.
    */
   const bodies = [...actions("tournament.ts"), cardWriter(), sideCardWriter(), teamCardWriter()];
-  // `putSideCard` holds the write of a match's side card, for `writeMatchSideCard` and the results file (23 Dec 2026).
-  // `swapCard` holds the write of a stroke card, for `writeScorecard`, and a side's first card is a `createMany` (24 Dec 2026).
-  const stores = bodies.filter((a) => /(scorecard|matchScorecard|teamScorecard)\.upsert\(|\bteamScorecard\.createMany\(|\bputSideCard\(|\bawait swapCard\(/.test(a.body));
+  /**
+   * A card is stored by an upsert, or (D19-IMPORT-ONLY, 22 Dec 2026) by a compare-and-swap whose first card is an insert the
+   * unique key skips a second of: `createMany({ … skipDuplicates: true })`. A blank card made for a field (a cut) is a plain
+   * `createMany` with no skip, and is not a store of a score. `putSideCard` holds the write of a match's side card, for
+   * `writeMatchSideCard` and the results file (23 Dec 2026), and `swapCard` that of a stroke card, for `writeScorecard`.
+   */
+  const STORE = /(scorecard|matchScorecard|teamScorecard)\.upsert\(|\bputSideCard\(|\bawait swapCard\(|(scorecard|teamScorecard)\.createMany\(\{[^;]*?skipDuplicates: true/i;
+  const stores = bodies.filter((a) => STORE.test(a.body));
 
   it("finds the actions that store cards", () => {
     /**
@@ -1746,9 +1765,8 @@ describe("a round freezes the handicaps it is scored against", () => {
       // After the write, not before. Freezing first would freeze a round on a
       // card that then failed to store — and a card refused for being invalid
       // would still have stopped an organizer fixing a handicap.
-      const write = a.body.search(/scorecard\.upsert\(|teamScorecard\.createMany\(|\bputSideCard\(|\bawait swapCard\(/i);
-      expect(write, "the write is not found").toBeGreaterThan(-1);
-      expect(write).toBeLessThan(a.body.indexOf("freezeRoundHandicaps("));
+      expect(a.body.search(STORE)).toBeGreaterThanOrEqual(0);
+      expect(a.body.search(STORE)).toBeLessThan(a.body.indexOf("freezeRoundHandicaps("));
     });
 
     it(`${a.name} only freezes on a card that carries a score`, () => {
@@ -3344,7 +3362,9 @@ describe("every field action asks the one field rule", () => {
     applyManualCount: "the field limit, an entry term, never a lock",
   };
   // `tx` as well as `prisma` since J46: addSignup creates under the intake lock, on the transaction client.
-  const FIELD_WRITE = /\b(?:prisma|tx)\.player\.(create|createMany|delete|deleteMany)\(|prisma\.player\.update(Many)?\(\{[^;]*data: \{ (status|groupId)\b|\btx\.player\.update\(\{[^;]*data: \{\s*status\b|\bremoveSignup\(|\bintoFlight\(/;
+  // `takeOut(` since Delete selected moved the waiting list once after all its removals: it takes each entry out through
+  // the one body it shares with removeSignup, rather than calling removeSignup (which moved the list once per entry).
+  const FIELD_WRITE = /\b(?:prisma|tx)\.player\.(create|createMany|createManyAndReturn|delete|deleteMany)\(|prisma\.player\.update(Many)?\(\{[^;]*data: \{ (status|groupId)\b|\btx\.player\.update\(\{[^;]*data: \{\s*status\b|\bremoveSignup\(|\btakeOut\(|\bintoFlight\(/;
   const fieldActions = [...actions("tournament.ts"), ...actions("roster.ts")].filter((a) => FIELD_WRITE.test(a.body));
   const MUST = ["addSignup", "removeSignup", "removeSignups", "reinstateWithdrawn", "approveSignup", "movePlayerToGroup", "placeInFlight", "importCsvSignups", "addMembersToEvent"];
 

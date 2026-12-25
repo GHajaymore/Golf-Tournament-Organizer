@@ -288,6 +288,7 @@ silent, and Replace on the tee sheet printed "no index (gross only)" over a play
   net on any round; both price the player through the board's chain. So the rule takes a REQUIRED `netGame`
   (this player is in a net side game in the round: `netSideGamesFor`, through `potMembership`), and a
   no-index player in a net pot on a gross round is asked, listed and correctable like one in a net round.
+  A net pot also needs the round's course to hold a stroke index, which low net does not (24 Dec 2026, `docs/claude/money.md`).
   The words never call that round "scored net" ("plays a net side game in Round 1"). A Nassau rides on the
   round's match, so it is net only in a round scored net.
 - **Every door stores a blank as `"none"`**, and `no-index-every-door.audit.test.ts` presses each one (the
@@ -440,8 +441,9 @@ saw it.
 
 - `scoredCardPar(card, stored)` (`domain/tee-par.ts`) is the rule: the card's sum (a nine-hole card
   doubled for an eighteen), the typed par only where the course has no usable card. `cardParOf(tee)`
-  (`services/handicaps.ts`) applies it at all four builders of a rating: `teeRatingsOf`,
-  `teeRatingFor`, `regroup.ts` and `loadEventState`.
+  (`services/handicaps.ts`) applies it at the three builders of a rating: `teeRatingsOf`,
+  `teeRatingFor` and `loadEventState`. `regroup.ts` was a fourth until 22 Dec 2026; the flights now
+  take the division figure (`divisionHandicaps`), which is built through `teeRatingsOf`.
 - The tees every builder takes are `TeeWithCard`, and the card is REQUIRED: a loader selects it with
   `include: TEE_CARD`, so the compiler found every one and a new one cannot leave it out.
 - **The course and the card are the round's (H13-1, H13-3, H13-4, 18 Dec 2026).** `teesForRound(tees, at)` is what every
@@ -571,6 +573,12 @@ Player row in the app and allows exactly one to set tees.
   woman on the tournament's rating while the board had her on her own.
 - What was left out on purpose is in `docs/deferred-register.md`.
 
+- **The entry file's Tee column is level three, through the same writer** (E2, Golf Product Lead, 22 Dec 2026): the
+  secretary sees each row's set on Check the list, and Import moves the player through `setPlayerTee` itself, matched by
+  `matchFileTee` against the Tees box's own list (`fileTeesFor`); a blank never reaches for the member's record.
+  It says the entry was seen on no tees, so a set chosen for him at another desk since he went in stands, and he is named with why (24 Dec 2026),
+  in the import's own words (`chosenWhileImporting`, 25 Dec 2026), known by the refusal's `changed` set and never by its sentence.
+
 - **No starting point stores one set for the whole field** (14 Dec 2026): every template stores `own`, so a woman is priced off
   the women's set (Rule 6.1). "One" is a choice the organizer makes for one event; an event that stores it keeps it.
 - **A rated women's set beats an unrated one** (`ladiesTeeOn`, `isRatedSet`, 14 Dec 2026): not rated is stored as 0, which read as
@@ -596,7 +604,8 @@ Player row in the app and allows exactly one to set tees.
   `not-chosen` (several courses, none named) or `none`. With `not-chosen` the first set on the list used to stand in: the 20.6 above was priced
   at whichever course was added first. Now there is no card and no set, publishing stops, and the first score is refused with who can choose it
   (`courseNotChosenRefusal`); a round that already has scores goes on. Left out: gross match play, and a round of matches where players
-  choose. Held by `a-round-with-no-course-is-not-scored.audit.test.ts` and `every-score-writer-asks-for-the-course.test.ts`.
+  choose. Since 24 Dec 2026 the same question refuses the first card of strokes where the course chosen has no card the format can be scored
+  on; holes tapped and results typed are taken. Held by `a-round-with-no-course-is-not-scored.audit.test.ts` and `every-score-writer-asks-for-the-course.test.ts`.
 - **A round scored with no course is put right by choosing the course it was played on** (19 Dec 2026, the same ruling). Home, Rounds
   & formats and Score entry name the round. The first press asks and writes nothing; "Yes" writes the plan that was seen, or asks again
   (`round-course-put-right.ts`). Strokes are worked from the index each player STARTED on (`RoundHandicap.frozenIndex`), so the 20.6 goes from
@@ -704,3 +713,7 @@ Player row in the app and allows exactly one to set tees.
 - **The rounds rule is asked again behind the Event lock** (F-R6, 23 Dec 2026): the four doors that move every round's tees (`setEventDefaultTee`, `setFlightTee`, `setPlayerTee`, and a change of `teePolicy` in `saveTournamentSettings`) ask `acrossRoundsRefusal` before the transaction for a quick answer, then `acrossRoundsRefusalUnderLock(tx, …)` straight after `lockEventFirst`, read on the transaction (never `roundsFactsFor`, which is the request's cache). A first card (or a side's) that landed in between is a round started there, so the press is refused in the rule's own words; one that comes after waits for the lock (a first card's row holds a key lock on the Event) and freezes off what was saved. Never Saved on Blue with Round 1 frozen off White (`a-tee-press-and-a-first-card-meet.audit.test.ts`). `setEventDefaultTee` is one locked transaction for both of its branches.
 - **A match naming its round's own course is not a match elsewhere** (n7, `workedAgainForMatch(row, match, roundCourseId)`): its strokes are the round's frozen ones.
 - **A tournament that keeps no set** (D19-29-FOR-21, `keepsNoSet`): where the only course has no tees and another is on the tournament, `keepTheSetInUse` writes `defaultTeeKept` with no `defaultTeeId`, and a round naming no course reads no set at the other course: the Handicap Index as it is, 20.6 is 21 (never 29 off the other course's Blue). **Choosing a set never clears the mark** (the Golf Product Lead, 23 Dec, "Keeps no set"; the PE's review of #1892, item 1): `setEventDefaultTee` puts the set on the rounds and matches at its course with no tees of their own that have not started (`putTheSetOnItsRounds`, the one write, which `keepTheSetInUse` also calls), a started round there keeps the set it started on, and where no round there can take it nothing is saved ("No round is played at … yet, so there is nothing to put on …"). The roster's figure (flights, registration, flights made by handicap) is the Handicap Index too (`rosterTeeId` hands back null), and Event details' Tees line reads "Each round's own".
+
+## The flights are made off the first round's tees (ruling 3; fault H, 22 Dec 2026)
+
+**Generate flights** orders the field on the DIVISION FIGURE: each player's EXACT Course Handicap off the tees they play in the FIRST PLAYING ROUND (`firstPlayingRound`), at that round's course, from `divisionHandicaps` (`services/division-handicap.ts`; its pure half `divisionFiguresOf`), read with `divisionFigure`. The tees are found by the same chain the round's own cards are priced by (`roundCourseHandicaps`: the round's set, the tournament's, then the default set on the round's course; a player's own and his flight's through `teeIdFor`; the ladies' set; the card's par; a nine as a nine). Before it, `regroup.ts` built its own figure event-wide with `roundTeeId` and no course: with two courses ticked and none named that was the first set in the list, rated or not, so a 20.6 off A White (70.1 / 125, par 71: 21.888, 22) was placed on 21, his bare index, beside A Red's players at their Course Handicaps, and three of six landed in another flight. `regroup.ts` is no longer an exemption in `a-card-is-priced-by-its-own-round.test.ts`; `week-view.ts` still is. Held by `flights-with-a-second-course-ticked.audit.test.ts` (on real rows) and the `matrix.test.ts` cell "the flights are made off the first playing round's tees" (eight ways of saying where the first round is, by Rule 6.1 in 1130ths). **A tournament that keeps no set** (`keepsNoSet`; the Golf Product Lead, 23 Dec 2026, "Keeps no set" 4 and "roster tees keeps no set") has no one figure for its rounds, so its field is ordered on the roster's: the Handicap Index as it is, and a player or a flight that NAMES a set on that set, by its own course's card (20.6 naming Blue 74.9 / 137 at a par-72 course is 27.8752), whichever course the first round is at. `divisionFiguresOf` asks it, the one place, so the Generate flights press asks both rules. Not yet on it: the round-robin cut's new flights (`inTheTableCut`, the stored index) and the board's tie-break (5b, 5c).

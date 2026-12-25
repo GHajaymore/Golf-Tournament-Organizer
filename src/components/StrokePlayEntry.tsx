@@ -28,6 +28,7 @@ import type { OrderAnswer } from "@/lib/domain/save-order";
 import { cardToSend, clubNow, notOkAnswer, thrownAnswer } from "@/lib/domain/club-card";
 import { clubSinceWords, notPutBackWords, notSavedWords, putBack } from "@/lib/domain/kept-typing";
 import { noSignal, NO_SIGNAL_WORDS } from "@/lib/domain/pending-card";
+import { drawSaidInOnePress } from "@/lib/domain/draw-said-in-one-press";
 import { goneRoundKey, isRoundGoneAnswer, ROUND_GONE_EVENT, type GoneRound } from "@/lib/domain/round-gone";
 import { reasonsNotSaved, scoreRefusalWords } from "@/lib/domain/score-refusal";
 import { useKeptTyping } from "./useKeptTyping";
@@ -603,18 +604,19 @@ export function StrokePlayEntry({
       // An approved card with nothing typed on it was only passed over: the note says so, and it is no refusal.
       const failed: Array<{ id: string; why: string }> = locked.filter(waits).map((id) => ({ id, why: APPROVED_NOT_SENT }));
       const taken: string[] = [];
-      // What the last of them did to a knockout's draw, where one was corrected in a closed round.
-      let draw = "";
+      // What each of them did to a knockout's draw, where one was corrected in a closed round.
+      const ofTheDraw: (string | undefined)[] = [];
       // The cards as they stand once the server's answers are in: the note is true of THESE.
       const after: Record<string, KeptHole[]> = { ...cards };
       for (const id of targets.filter((id) => !locked.includes(id))) {
         // As it is when its turn comes: a score given while the card before it was on its way goes with it, and is the last press.
         const { why, after: stands, said } = await saveOne(id, latestCards.current[id] ?? new Array(holes).fill(null));
         after[id] = stands;
-        if (said) draw = said;
+        ofTheDraw.push(said);
         if (why === "") taken.push(id);
         else failed.push({ id, why });
       }
+      const draw = drawSaidInOnePress(ofTheDraw);
       const named = (id: string) => players.find((p) => p.id === id)?.name ?? "A card";
       const refusedNow = failed.map((f) => ({ ...f, stays: toSend(f.id, after[f.id] ?? []).waits.length === 0 }));
       setRefusals((said) => (only === undefined ? refusedNow : [...said.filter((r) => r.id !== only), ...refusedNow]));

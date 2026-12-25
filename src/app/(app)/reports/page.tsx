@@ -3,7 +3,7 @@ import { hasKnockoutStage } from "@/lib/stage-types";
 import Link from "@/components/RoomLink";
 import { requireScreen } from "@/lib/page-helpers";
 import { contestBoard } from "@/lib/services/contest-board";
-import { boardIsStableford, boardKindOf, loadEventState, overallIsMatchPoints, resultsSheetRows, shownRoundOf, withBoardRound } from "@/lib/services/tournament";
+import { boardIsStableford, boardKindOf, boardWaitsFor, loadEventState, overallIsMatchPoints, resultsSheetRows, shownRoundOf, withBoardRound } from "@/lib/services/tournament";
 import { leaderboardRounds } from "@/lib/domain/leaderboard-rounds";
 import { RoundPicker } from "@/components/RoundPicker";
 import { isMatch } from "@/lib/tournament-shape";
@@ -46,6 +46,7 @@ import { Icon } from "@/components/Icon";
 import { screensShownFor } from "@/lib/services/screens-shown";
 import { tournamentStatusFor } from "@/lib/services/tournament-status";
 import { ReleaseResults } from "@/components/results/ReleaseResults";
+import { BoardWaits } from "@/components/BoardWaits";
 import { releaseView } from "@/lib/domain/release-results";
 
 /**
@@ -175,6 +176,8 @@ export default async function ReportsPage({
    */
   const cup = state.stages.some((s) => s.type === TEAM_SESSION) ? await cupResult(session.eventId) : null;
 
+  const waits = cup ? null : boardWaitsFor(state);
+
   if (cup) {
     const final = event.status === "completed" && cup.outcome !== "open";
     snapshotTitle = cup.outcome === "not-played" ? "Not played" : final ? "Final result" : "The cup so far";
@@ -214,6 +217,9 @@ export default async function ReportsPage({
         ],
       },
     ];
+  } else if (waits) {
+    // The words on the sheet, and no export: a file of scores nobody could be given strokes for reads as a result.
+    board = <BoardWaits words={waits} />;
   } else if (kind === "team-match" && activeStage) {
     const sides = await teamMatchBoard(
       session.eventId,
@@ -548,6 +554,7 @@ export default async function ReportsPage({
         contests={await contestBoard(event.id, activeStage?.id ?? null)}
         board={board}
         extraCsv={extraCsv}
+        waits={waits !== null}
         /* Offered only where there is something to export — a tournament that
            does not track attendance has no sheet, and a download that comes
            back with one header row teaches an organizer the button is broken. */

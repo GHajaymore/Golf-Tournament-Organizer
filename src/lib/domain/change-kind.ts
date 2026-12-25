@@ -58,6 +58,8 @@ const SCORE_ACTIONS = [
   "match.forfeit", "match.forfeit.undo",
   // The scores of a conceded match made a winner, and the concession standing again once they no longer do (24 Dec 2026).
   "match.concession.beneath", "match.concession.again",
+  // A result a player's phone sent as the match was being conceded: not taken, and the club is told (24 Dec 2026).
+  "match.result-not-taken",
   // A match worked again because its round was given the course it was played on (19 Dec 2026).
   "match.course-chosen",
   // A league pair that did not turn up, and the match put back (ruling 7): it is the match's result too.

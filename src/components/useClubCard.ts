@@ -4,7 +4,7 @@ import { usePendingCard, type PendingCard } from "./usePendingCard";
 import { useSaidOver } from "./useSaidOver";
 import { useStateHere } from "./useStateHere";
 import { holesNamed } from "@/lib/domain/card-saves";
-import { takeInStored, type TakenIn } from "@/lib/domain/card-write";
+import { differsOnlyWhereUntouched, takeInStored, type TakenIn } from "@/lib/domain/card-write";
 import {
   asideForgotten,
   asideHoles,
@@ -31,7 +31,6 @@ import {
   type ClubCard,
   type Unheard,
 } from "@/lib/domain/club-card";
-import { differsOnlyWhereUntouched } from "@/lib/domain/match-card-base";
 import { pressesOnACard, speaksForAll } from "@/lib/domain/page-presses";
 import { answersOf, sameAnswer, type KeptHole } from "@/lib/domain/phone-card";
 import { cardRevision, clearedSince, foundOnThePhone, keptHolesOver, landedKey, MAX_STARTING_CARDS, pendingKey, pressOrderKey, stillAsked, unansweredKey, withChanged, type SendOutcome } from "@/lib/domain/pending-card";

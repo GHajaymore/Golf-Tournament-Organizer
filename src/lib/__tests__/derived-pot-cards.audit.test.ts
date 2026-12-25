@@ -224,6 +224,19 @@ describe("a birdie pot on a four-ball", () => {
       data: { eventId: round.eventId, name: `${TAG} pair`, seed: 1 },
       select: { id: true },
     });
+    // Its fixture, as a drawn round has one, won on the 1st and halved from there: what says these cards are a MATCH's,
+    // which pays as it is decided. With no fixture they would be a stroke-play side's, whose money waits for the close
+    // (Golf Product Lead, 24 Dec 2026; `team-round-money-finality.audit.test.ts`).
+    const others = await prisma.team.create({
+      data: { eventId: round.eventId, name: `${TAG} other pair`, seed: 2 },
+      select: { id: true },
+    });
+    await prisma.match.create({
+      data: {
+        eventId: round.eventId, stageId: round.stageId, groupId: round.groupId, round: 1, playerAId: "", playerBId: "",
+        teamAId: team.id, teamBId: others.id, holes: JSON.stringify(["A", ...new Array(17).fill("H")]),
+      },
+    });
     await prisma.teamScorecard.createMany({
       data: [
         {

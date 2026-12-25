@@ -4,7 +4,7 @@ import { cupBoard, TEAM_SESSION, type CupBoardResult } from "@/lib/services/cup"
 import { CupScoreboard } from "@/components/CupScoreboard";
 import { scoringMismatch } from "@/lib/domain/scoring-mismatch";
 import { isHeadToHead, isPlayingRound } from "@/lib/stage-types";
-import { boardIsStableford, boardKindOf, computeHighlights, onARoundBesideTheCup, ownResultHeading, overallIsMatchPoints, resultsSheetRows, shownRoundOf, standingRows, settingsOf, withBoardRound } from "@/lib/services/tournament";
+import { boardIsStableford, boardKindOf, boardWaitsFor, computeHighlights, onARoundBesideTheCup, ownResultHeading, overallIsMatchPoints, resultsSheetRows, shownRoundOf, standingRows, settingsOf, withBoardRound } from "@/lib/services/tournament";
 import { cupRounds, leaderboardRounds } from "@/lib/domain/leaderboard-rounds";
 import { OVERALL_VIEW } from "@/lib/domain/overall-rounds";
 import { RoundPicker } from "@/components/RoundPicker";
@@ -16,6 +16,7 @@ import { METERED_TIER } from "@/lib/plans";
 import { CommentaryPanel } from "@/components/CommentaryPanel";
 import { LeaderboardBoard } from "@/components/LeaderboardBoard";
 import { LiveRefresh } from "@/components/LiveRefresh";
+import { BoardWaits } from "@/components/BoardWaits";
 import { eventNextFor } from "@/lib/services/event-next";
 import { TeamLeaderboard } from "@/components/TeamLeaderboard";
 import { OwnResultHeading, TotalNote } from "@/components/TotalNote";
@@ -39,6 +40,7 @@ import type { Session } from "@/lib/auth";
 import type { EventState } from "@/lib/services/tournament";
 import { bracketDraws } from "@/lib/domain/my-tie";
 import { drawsSeeded } from "@/lib/domain/draw-seeding";
+import { whoHasLeft } from "@/lib/domain/flight-of-one";
 import { holesPlayed } from "@/lib/domain/handicap";
 
 /**
@@ -213,6 +215,8 @@ export async function defaultBoard(session: Session, loaded: EventState, params:
         seeded={drawsSeeded({ stages: state.stages, roundsWithResults: state.roundsWithResults, mode, criterion: state.flights?.plan.criterion ?? null, draws: bracketDraws(state.brackets) })}
         readOnly
         straight
+        byNumber={mode === "split"}
+        hasLeft={whoHasLeft(bracketDraws(state.brackets), state.players)}
         awaitingFlights={mode === "flights" && !state.flights}
       />,
     );
@@ -220,6 +224,18 @@ export async function defaultBoard(session: Session, loaded: EventState, params:
 
   if (kind === "manual") {
     return withPicker(<ManualRoundBoard format={activeStage!.format} />);
+  }
+
+  // Its scores cannot be worked out: the words, and no table of any kind. A board of players has its own page round them, below.
+  const waits = boardWaitsFor(state);
+  if (waits && kind !== "standard") {
+    return withPicker(
+      <>
+        <div className="page-kicker">Overview</div>
+        <h1 className="page-title" style={{ marginBottom: 16 }}>Leaderboard</h1>
+        <BoardWaits words={waits} />
+      </>,
+    );
   }
 
   if (kind === "team-match" && activeStage) {
@@ -458,6 +474,7 @@ export async function defaultBoard(session: Session, loaded: EventState, params:
         </div>
       )}
 
+      {waits ? <BoardWaits words={waits} /> : (
       <div className="card elev-sm">
         <LeaderboardBoard isStroke={state.boardIsStroke} isStableford={boardIsStableford(state)} rows={rows} isStaff={isStaff} />
         <TotalNote note={totalNote} />
@@ -473,6 +490,7 @@ export async function defaultBoard(session: Session, loaded: EventState, params:
             </p>
           ))}
       </div>
+      )}
 
       {boardShowsCommentary(casualRound) && (
         <div style={{ marginTop: 16 }}>

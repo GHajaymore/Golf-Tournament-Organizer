@@ -9,6 +9,7 @@ import { scoreWrite } from "@/lib/services/side-in-round";
 import { refuseScoreWriteIfCompleted } from "@/lib/services/tournament-status";
 import { courseNotChosenRefusal } from "@/lib/services/course-not-chosen";
 import { isReturnedCard } from "@/lib/domain/round-handicap";
+import { scoreReader } from "@/lib/domain/round-without-a-course";
 import { holesPlayed } from "../domain/handicap";
 import { cardConflictWords, clearedByTheClubWords, type CardCell } from "../domain/card-write";
 import { cardKey, judgeSave, readSends, type Page, type SavedCell } from "../domain/save-order";
@@ -107,7 +108,7 @@ export type SaveCardResult =
        * record. Fitted to the round, as everything this file hashes is.
        */
       stored: (number | null)[];
-      /** What the correction did to a knockout's draw (`drawAgainIfClosed`), for staff alone; absent where nothing changed. */
+      /** What the correction did to a knockout's draw, for staff alone: "" where it was asked and has no words, absent where it was not (`drawForStaff`). */
       said?: string;
       /** The marks the row now holds beside those strokes, per hole (`domain/pick-up-mark.ts`). */
       storedPickUps: PickUpMark[];
@@ -118,7 +119,7 @@ export type SaveCardResult =
       ok: false;
       /**
        * Set where there is nothing to choose between, and these are the words: the card was drawn for another round
-       * (`drawnForAnother`), or nobody has chosen this round's course (`courseNotChosenRefusal`).
+       * (`drawnForAnother`), nobody has chosen this round's course, or that course has no card to score it on (`courseNotChosenRefusal`).
        */
       refused?: string;
       /** The card's number now, and the holes in dispute, by number, where the save said its order (`OrderAnswer`). */
@@ -204,9 +205,9 @@ export async function writeScorecard(input: ScorecardToWrite, triesLeft = TRIES)
    */
   const completed = await refuseScoreWriteIfCompleted(eventId);
   if (completed) throw new ScoreRefused(completed);
-  // Nor where nobody has chosen the round's course. Answered and not thrown, so the words survive a production build: the card stays
-  // on the phone that sent it.
-  const noCourse = await courseNotChosenRefusal(stageId, null, role === "player" ? "player" : "staff");
+  // Nor where nobody has chosen the round's course, nor its first where that course has no card to score it on. Answered and not
+  // thrown, so the words survive a production build: the card stays on the phone that sent it.
+  const noCourse = await courseNotChosenRefusal(stageId, null, scoreReader(role), "strokes");
   // The card itself. The guards above answer "may this person write here";
   // this answers "is this a scorecard at all". The (number | null)[] on the
   // signature is erased at runtime, and these strokes are summed straight into

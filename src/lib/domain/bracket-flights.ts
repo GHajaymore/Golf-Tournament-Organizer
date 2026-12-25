@@ -1,4 +1,5 @@
 import { bracketSizeFor } from "./bracket";
+import { flightHasGone } from "./flight-of-one";
 import { flightLabel } from "./flight-label";
 import { lowerIndexFirst } from "./lower-index";
 
@@ -20,10 +21,12 @@ import { lowerIndexFirst } from "./lower-index";
  * to the top seeds by the same general numerical draw the Committee Procedures
  * set out for match play (Section 5G(1)).
  *
- * TWO THINGS IT REFUSES, because a knockout cannot contain them:
+ * TWO THINGS IT REFUSES TO MAKE, because a knockout cannot contain them:
  *
  *  - a flight of ONE. One player has nobody to play; `matrix.test.ts` has held
  *    "no flight of one" since the day a two-player event was drawn into two.
+ *    A cut made again, or players who leave, can still LEAVE a flight with one:
+ *    she may then be moved, or recorded as its winner (`flight-of-one.ts`).
  *  - a bye against a bye. A bracket's size is the next power of two above its
  *    field, so it always has more players than byes, and every first-round tie
  *    has at least one person in it.
@@ -49,6 +52,13 @@ export const FLIGHT_CRITERIA: Array<{ key: FlightCriterion; label: string; blurb
   { key: "random", label: "Evenly, at random", blurb: "Every bracket a cross-section of the field. The same draw every time you look at it." },
   { key: "qualifying", label: "By qualifying score", blurb: "Best qualifiers in the Championship flight. Only where a qualifying round has been played." },
 ];
+
+/**
+ * "By the flights you already have" once a qualifying round has placed the field (the Golf Professional's ruling G3, 22 Dec
+ * 2026): each flight is seeded by the medal, not by handicap, so the choice says so where it is made. Not where a round scored
+ * by hand decides the order, which is handicap order (build 2's ruling), nor before anybody has played.
+ */
+export const FLIGHTS_SEEDED_BY_QUALIFYING = "Each of your flights is its own knockout, seeded by the qualifying scores.";
 
 export function isFlightCriterion(v: string): v is FlightCriterion {
   return v === "handicap" || v === "flights" || v === "random" || v === "qualifying";
@@ -77,7 +87,28 @@ export interface FlightBracket {
   byes: number;
   /** Rounds to win it: a bracket of 16 is four. */
   rounds: number;
+  /**
+   * Left with fewer than two by a cut made again after the field was divided (G4, 22 Dec 2026, `planHolding`), by players who
+   * left (`planWithoutLeavers`) or by its last player moved out (24 Dec 2026): kept as it is until the organizer divides the
+   * field again or puts somebody in it. Only the app writes it; a plan stored with a flight of one and no such mark is still
+   * no plan. One with NOBODY in it keeps its number, because the results of the flights after it are filed under theirs.
+   */
+  cutShort?: true;
+  /**
+   * Who a cut made again after the field was divided took out of this flight (G4, 22 Dec 2026, `planHolding`), so staff are
+   * told "Eve missed the cut as it now stands, so Eve is no longer in Flight B's draw" after the write has taken him out.
+   * Kept through a move, a reseed or a rename; gone when the organizer divides the field again, and nobody now in the flight
+   * is in it. Only the app writes it, and it never puts anybody in a draw.
+   */
+  cutOut?: string[];
 }
+
+/** What a flight keeps of the cut through a move, a reseed or the round trip through the stored plan. */
+interface FlightMarks {
+  cutShort?: boolean;
+  cutOut?: readonly string[];
+}
+const marksOf = (b: FlightBracket): FlightMarks => ({ cutShort: !!b.cutShort, cutOut: b.cutOut });
 
 /** One way to divide a field, before anybody is put in it. */
 export interface FlightShape {
@@ -117,9 +148,18 @@ export function flightNames(count: number): string[] {
   return out;
 }
 
-function bracketOf(name: string, playerIds: string[]): FlightBracket {
+function bracketOf(name: string, playerIds: string[], marks: FlightMarks = {}): FlightBracket {
   const size = bracketSizeFor(playerIds.length);
-  return { name, playerIds, size, byes: size - playerIds.length, rounds: Math.log2(size) };
+  const cutOut = [...new Set(marks.cutOut ?? [])].filter((id) => !playerIds.includes(id));
+  return {
+    name,
+    playerIds,
+    size,
+    byes: size - playerIds.length,
+    rounds: Math.log2(size),
+    ...(marks.cutShort && playerIds.length < 2 ? { cutShort: true as const } : {}),
+    ...(cutOut.length > 0 ? { cutOut } : {}),
+  };
 }
 
 function byesFor(counts: number[]): number {
@@ -300,9 +340,11 @@ export function planFlights(
     if (named.length === 0) return { ok: false, error: "This tournament has no flights to divide by." };
     const single = named.find((k) => groups.get(k)!.length < 2);
     if (single !== undefined) return { ok: false, error: `${single} has one player, who would have nobody to play.` };
+    // Seeded by the qualifying order where a round placed them, by handicap only where none did (the Golf Professional's
+    // ruling G3, 22 Dec 2026): dividing by flights changes which draw a player is in, not how the draw is seeded.
     return {
       ok: true,
-      plan: { criterion, brackets: named.map((k) => bracketOf(k, [...groups.get(k)!].sort(byHandicap).map((e) => e.id))) },
+      plan: { criterion, brackets: named.map((k) => bracketOf(k, [...groups.get(k)!].sort(byQualifying).map((e) => e.id))) },
     };
   }
 
@@ -352,7 +394,9 @@ export function planFlights(
  * Both brackets are resized: a flight of sixteen that gains one is a bracket of
  * thirty-two with fifteen byes, and the plan says so rather than hiding it.
  *
- * Refused when it would leave the bracket they come from with one player.
+ * Refused when it would leave the bracket they come from with one player. Its LAST player may be moved (ruling of 24 Dec
+ * 2026): the flight then has nobody in it and has gone, and it keeps its place in the plan, because the results of the
+ * flights after it are filed under their numbers. Nobody is moved into a flight that has gone.
  */
 export function planWithPlayerMoved(plan: FlightPlan, playerId: string, toIndex: number): FlightPlanResult {
   const fromIndex = plan.brackets.findIndex((b) => b.playerIds.includes(playerId));
@@ -360,12 +404,15 @@ export function planWithPlayerMoved(plan: FlightPlan, playerId: string, toIndex:
   if (toIndex < 0 || toIndex >= plan.brackets.length) return { ok: false, error: "There is no such bracket." };
   if (toIndex === fromIndex) return { ok: true, plan };
   const from = plan.brackets[fromIndex];
-  if (from.playerIds.length - 1 < 2) {
+  const to = plan.brackets[toIndex];
+  if (to.playerIds.length === 0) return { ok: false, error: flightHasGone(to.name) };
+  const left = from.playerIds.filter((id) => id !== playerId);
+  if (left.length === 1) {
     return { ok: false, error: `${from.name} would be left with one player, who would have nobody to play.` };
   }
   const brackets = plan.brackets.map((b, i) => {
-    if (i === fromIndex) return bracketOf(b.name, b.playerIds.filter((id) => id !== playerId));
-    if (i === toIndex) return bracketOf(b.name, [...b.playerIds, playerId]);
+    if (i === fromIndex) return bracketOf(b.name, left, { ...marksOf(b), cutShort: true });
+    if (i === toIndex) return bracketOf(b.name, [...b.playerIds, playerId], marksOf(b));
     return b;
   });
   return { ok: true, plan: { ...plan, brackets } };
@@ -386,7 +433,7 @@ export function planReseeded(plan: FlightPlan, bracketIndex: number, order: stri
   if (want.size !== order.length || order.length !== b.playerIds.length || b.playerIds.some((id) => !want.has(id))) {
     return { ok: false, error: "A seeding has to list the same players, each once." };
   }
-  const brackets = plan.brackets.map((x, i) => (i === bracketIndex ? bracketOf(x.name, [...order]) : x));
+  const brackets = plan.brackets.map((x, i) => (i === bracketIndex ? bracketOf(x.name, [...order], marksOf(x)) : x));
   return { ok: true, plan: { ...plan, brackets } };
 }
 
@@ -419,7 +466,12 @@ export function serializeFlightPlan(plan: FlightPlan): string {
   return JSON.stringify({
     v: 2,
     criterion: plan.criterion,
-    flights: plan.brackets.map((b) => ({ name: b.name, playerIds: b.playerIds })),
+    flights: plan.brackets.map((b) => ({
+      name: b.name,
+      playerIds: b.playerIds,
+      ...(b.cutShort ? { cutShort: true } : {}),
+      ...(b.cutOut?.length ? { cutOut: b.cutOut } : {}),
+    })),
   });
 }
 
@@ -445,11 +497,13 @@ export function parseFlightPlan(json: string | null | undefined): FlightPlan | n
     const brackets: FlightBracket[] = [];
     for (const f of o.flights as unknown[]) {
       if (!f || typeof f !== "object") return null;
-      const { name, playerIds } = f as { name?: unknown; playerIds?: unknown };
+      const { name, playerIds, cutShort, cutOut } = f as { name?: unknown; playerIds?: unknown; cutShort?: unknown; cutOut?: unknown };
       if (typeof name !== "string" || !name.trim() || !Array.isArray(playerIds)) return null;
       const ids = playerIds.filter((v): v is string => typeof v === "string" && v.trim() !== "");
-      if (ids.length < 2 || ids.length !== playerIds.length) return null;
-      brackets.push(bracketOf(name.trim(), ids));
+      if ((ids.length < 2 && cutShort !== true) || ids.length !== playerIds.length) return null;
+      // Who a cut made again took out: a mark to read, never a player in the draw, so anything not a list of ids is no mark.
+      const out = Array.isArray(cutOut) ? cutOut.filter((v): v is string => typeof v === "string" && v.trim() !== "") : [];
+      brackets.push(bracketOf(name.trim(), ids, { cutShort: cutShort === true, cutOut: out }));
     }
     return { criterion: o.criterion, brackets };
   } catch {
@@ -479,13 +533,84 @@ export function planAgainstField(plan: FlightPlan, fieldIds: string[]): { unplac
 
 /**
  * Put a player who is in no flight into one — a late entry. They join at the
- * foot, like anybody moved by hand. Refused for somebody already in the draw.
+ * foot, like anybody moved by hand. Refused for somebody already in the draw,
+ * and for a flight with nobody in it any more.
  */
 export function planWithPlayerAdded(plan: FlightPlan, playerId: string, toIndex: number): FlightPlanResult {
   if (plan.brackets.some((b) => b.playerIds.includes(playerId))) return { ok: false, error: "That player is already in the draw." };
   if (toIndex < 0 || toIndex >= plan.brackets.length) return { ok: false, error: "There is no such bracket." };
-  const brackets = plan.brackets.map((b, i) => (i === toIndex ? bracketOf(b.name, [...b.playerIds, playerId]) : b));
+  if (plan.brackets[toIndex].playerIds.length === 0) return { ok: false, error: flightHasGone(plan.brackets[toIndex].name) };
+  const brackets = plan.brackets.map((b, i) => (i === toIndex ? bracketOf(b.name, [...b.playerIds, playerId], marksOf(b)) : b));
   return { ok: true, plan: { ...plan, brackets } };
+}
+
+/**
+ * The plan with each bracket holding the players given for it, in the order given, its size and byes worked again: how a
+ * division follows a cut made again (`flightsAsTheCutStands`). A bracket handed the players it holds is kept as it was;
+ * one left with fewer than two is marked `cutShort`, so it is read back until the organizer divides the field again. Who
+ * was taken out is kept on it (`cutOut`), so the flights panel can say so after the write.
+ */
+export function planHolding(plan: FlightPlan, playerIds: readonly (readonly string[])[]): FlightPlan {
+  const brackets = plan.brackets.map((b, i) => {
+    const now = playerIds[i] ?? b.playerIds;
+    if (now.length === b.playerIds.length && now.every((id, k) => id === b.playerIds[k])) return b;
+    return bracketOf(b.name, [...now], { cutShort: true, cutOut: [...(b.cutOut ?? []), ...b.playerIds.filter((id) => !now.includes(id))] });
+  });
+  return { ...plan, brackets };
+}
+
+/**
+ * The plan with the flights that players LEAVING before the draw was published have left short (ruling of 24 Dec 2026): a flight
+ * that now holds one player still in the field is a flight of one, and one that holds none has gone. A flight with two or more
+ * still to play is left exactly as it stands, whoever has left it still in it, and so is every flight nobody has left.
+ *
+ * `stillIn` is everybody still in the field. Not asked once the draw stands: from then a player who leaves keeps the place, and
+ * the tie is a walkover.
+ */
+export function planWithoutLeavers(plan: FlightPlan, stillIn: readonly string[]): FlightPlan {
+  const field = new Set(stillIn);
+  const brackets = plan.brackets.map((b) => {
+    const now = b.playerIds.filter((id) => field.has(id));
+    if (now.length >= 2 || now.length === b.playerIds.length) return b;
+    return bracketOf(b.name, now, { cutShort: true, cutOut: b.cutOut });
+  });
+  return { ...plan, brackets };
+}
+
+/**
+ * HOW THE FLIGHTS ARE MADE AGAIN ONCE A CUT MADE AGAIN HAS MOVED WHO IS IN THEM: the one answer, for the panel's press, for the
+ * words beside it and for the refusal of a close (review of 24 Dec 2026, F2).
+ *
+ * `press` is the one that works: "divide" is Divide again, "draw" is Draw again (a division at random), and "start" is Start again,
+ * where the flights cannot be made again as they were and the organizer chooses afresh. `counts` is what the press sends.
+ *
+ * The shape kept is the one the organizer chose, so it is looked for in what each flight held: its players who are still in the
+ * field; those with the places of whoever the cut took out; those with the places of whoever has left; and all three. The one
+ * offered is the first the server would take, because it is asked the server's own rule (`planFlights`): a press shown here is
+ * never one refused. A cut to another number of players fits none of them, and no new shape is made up for the organizer.
+ */
+export interface DividedAgain {
+  press: "divide" | "draw" | "start";
+  criterion: FlightCriterion;
+  counts: number[];
+}
+
+export function dividedAgainAs(plan: FlightPlan, entrants: FlightEntrant[]): DividedAgain {
+  const { criterion, brackets } = plan;
+  const here = new Set(entrants.map((e) => e.id));
+  // A flight that has gone (nobody in it, and nobody's place to give it back) is no part of the shape.
+  const places = (cut: boolean, left: boolean): number[] =>
+    brackets
+      .map((b) => {
+        const inIt = b.playerIds.filter((id) => here.has(id)).length;
+        const cutOut = cut ? (b.cutOut ?? []).length : 0;
+        return inIt + cutOut + (left ? b.playerIds.length - inIt : 0);
+      })
+      .filter((n) => n > 0);
+  const shapes = criterion === "flights" ? [[]] : [places(false, false), places(true, false), places(false, true), places(true, true)];
+  const counts = shapes.find((s) => planFlights(entrants, criterion, s).ok);
+  if (!counts) return { press: "start", criterion, counts: [] };
+  return { press: criterion === "random" ? "draw" : "divide", criterion, counts };
 }
 
 /**

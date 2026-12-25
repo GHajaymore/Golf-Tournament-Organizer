@@ -69,7 +69,7 @@ describe("what the picker offers", () => {
 
 describe("learning from the club's own tournaments", () => {
   const own = (n: number) =>
-    Array.from({ length: n }, (_, i) => ({ id: `e${i + 1}`, name: `Spring Meeting ${2026 - i}` }));
+    Array.from({ length: n }, (_, i) => ({ id: `e${i + 1}`, name: `Spring Meeting ${2026 - i}`, season: undefined }));
 
   it("offers them BEFORE every template", () => {
     /**
@@ -105,7 +105,7 @@ describe("learning from the club's own tournaments", () => {
   it("gives an untitled draft something to click", () => {
     // A blank option is one nobody can choose on purpose, and an untitled
     // draft is a real row.
-    const groups = startFromGroups({ copyable: [{ id: "e1", name: "   " }] });
+    const groups = startFromGroups({ copyable: [{ id: "e1", name: "   ", season: undefined }] });
     expect(groups[0].options[0].label).toBe("Untitled tournament");
   });
 });

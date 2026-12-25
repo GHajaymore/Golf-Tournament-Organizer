@@ -1,5 +1,5 @@
 "use client";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import {
   saveTournamentSettings,
   saveOrganizationDefaults,
@@ -23,6 +23,10 @@ import {
 } from "@/lib/tournament-settings";
 import { Icon } from "./Icon";
 import { StickySave } from "./StickySave";
+import { SeenLine } from "./SeenLine";
+import { useSeenFigures } from "./useStoredFacts";
+import { inWords } from "@/lib/press-in-words";
+import { saysChangedElsewhere } from "@/lib/domain/seen-figure";
 import { MoreInfo } from "./MoreInfo";
 import { Choice, Group } from "./SettingsChoice";
 import { EntriesHowIn, EntriesWeeklySignUp } from "./players/EntriesHowIn";
@@ -119,12 +123,26 @@ export function PlaySettings({
   shareHere,
   teesHere,
 }: Props) {
-  const [form, setForm] = useState<TournamentSettings>(settings);
+  /**
+   * ONLY WHAT WAS CHOSEN HERE TRAVELS (D19-UNTOUCHED-BOX, rule 1): the card is drawn as the club holds it, with what this person
+   * chose over it, and Save settings sends those choices alone, so a setting another organizer saved meanwhile is never put back.
+   * `yes`: what the club said yes to, shown until the screen catches up with it.
+   */
+  const [chosen, setChosen] = useState<Partial<TournamentSettings>>({});
+  const [yes, setYes] = useState<Partial<TournamentSettings>>({});
+  useEffect(() => setYes((was) => (Object.keys(was).length ? {} : was)), [settings]);
+  const form: TournamentSettings = { ...settings, ...yes, ...chosen };
+  const seen = useSeenFigures();
+  /** A refusal for a choice made over one another screen changed: information, beside the Save (rule 6). */
+  const [seenWords, setSeenWords] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   // What the tees press said where a round keeps its own (n6): "Saved: Yellow from Round 2. Round 1 keeps White, …".
   const [teesSaid, setTeesSaid] = useState("");
-  const [teeId, setTeeId] = useState<string | null>(defaultTeeId);
+  /** The set chosen here over the club's. `settled`: the club has said what it holds, so it is shown only until the page is drawn with it. */
+  const [teePick, setTeePick] = useState<{ id: string | null; settled: boolean } | null>(null);
+  useEffect(() => setTeePick((was) => (was?.settled ? null : was)), [defaultTeeId]);
+  const teeId = teePick ? teePick.id : defaultTeeId;
   const [pending, startTransition] = useTransition();
 
   const isTournament = mode === "tournament";
@@ -132,34 +150,58 @@ export function PlaySettings({
   // on one screen is how a club changes something, presses Save, and finds
   // half of it kept.
   // Only while this card draws the tees: Event's own Save keeps them when it does, and a stale copy here would write them back.
-  const teeDirty = isTournament && teesHere && teeId !== defaultTeeId;
-  const dirty = playSettingsDirty(form, settings, { teesHere, howInHere, shareHere }) || teeDirty;
+  // A set whose answer never came is owed until one does, as every other choice here is.
+  const teeDirty = isTournament && teesHere && ((!teePick?.settled && teeId !== defaultTeeId) || seen.unsure("teeId"));
+  // After a save whose answer never came the card OWES the club what it sent (`seen.unsure`): a choice put back is still to be saved.
+  const dirty = playSettingsDirty(form, { ...settings, ...yes }, { teesHere, howInHere, shareHere }) || teeDirty || seen.unsure();
 
   const set = <K extends keyof TournamentSettings>(key: K, value: TournamentSettings[K]) => {
-    setForm((f) => ({ ...f, [key]: value }));
+    seen.typed(key, form[key]);
+    setChosen((f) => ({ ...f, [key]: value }));
     setSaved(false);
   };
 
   const save = () => {
     setError("");
+    setSeenWords(null);
     setTeesSaid("");
+    // The choices made here, and what the person saw of the tee policy when they chose it (it decides every Course Handicap).
+    const keys = (Object.keys(chosen) as (keyof TournamentSettings)[]).filter((k) => seen.isTyped(k));
+    const mine = Object.fromEntries(keys.map((k) => [k, form[k]])) as Partial<TournamentSettings>;
+    // The policy as the card shows the club's, when it was chosen here: nothing is said of one nobody chose.
+    const shown = seen.isTyped("teePolicy") ? { teePolicy: { ...settings, ...yes }.teePolicy } : {};
     startTransition(async () => {
+      // Every press is caught: an answer that never came keeps the card, and what was chosen on it (no error screen).
       const result = isTournament
-        ? await saveTournamentSettings(playSettingsToSave(form, { teesHere, howInHere, shareHere }))
-        : await saveOrganizationDefaults(form);
+        ? await seen.press({ sent: { ...mine }, shown }, (saw) => saveTournamentSettings({ ...playSettingsToSave(mine, { teesHere, howInHere, shareHere }), ...(saw ? { saw } : {}) }))
+        : await inWords(() => saveOrganizationDefaults(form));
       if (!result.ok) {
-        setError(result.error ?? "Couldn't save.");
+        // Chosen over a policy another screen changed: the choice stays on the card, and the policy named is the one now seen (the
+        // hook took it). An answer that never came, or any other refusal, is said in its own words.
+        const changed = "changed" in result ? result.changed : undefined;
+        if (changed || saysChangedElsewhere(result.error)) setSeenWords(result.error ?? null);
+        else setError(result.error ?? "Couldn't save.");
         return;
       }
+      setYes((was) => ({ ...was, ...mine }));
+      setChosen((was) => Object.fromEntries(Object.entries(was).filter(([k]) => !keys.includes(k as keyof TournamentSettings))));
       // The tee is an id rather than a settings enum, so it takes its own
       // action — but the same button, and it reports its own failure rather
       // than letting a half-save look like a whole one.
       if (teeDirty) {
-        const teeResult = await setEventDefaultTee(teeId);
+        const teeResult = await seen.press({ sent: { teeId }, shown: { teeId: defaultTeeId } }, (saw) => setEventDefaultTee(teeId, { saw }));
         if (!teeResult.ok) {
+          // A set chosen on another screen: the box shows it, and the choice is made again over it.
+          const held = "changed" in teeResult ? teeResult.changed : undefined;
+          if (held) {
+            setTeePick({ id: typeof held.teeId === "string" ? held.teeId : null, settled: true });
+            setSeenWords(teeResult.error ?? null);
+            return;
+          }
           setError(teeResult.error ?? "Couldn't save the tees.");
           return;
         }
+        setTeePick({ id: teeId, settled: true });
         setTeesSaid(teeResult.said ?? "");
       }
       setSaved(true);
@@ -275,7 +317,10 @@ export function PlaySettings({
           canEdit={canEdit}
           pending={pending}
           onTee={(id) => {
-            setTeeId(id);
+            seen.typed("teeId", teeId);
+            setTeePick({ id, settled: false });
+            // Put back to what the club holds, and nothing of it on its way: there is no choice left to say anything of.
+            if (id === defaultTeeId && !seen.unsure("teeId")) seen.forget("teeId");
             setSaved(false);
           }}
           onTeePolicy={(v) => set("teePolicy", v)}
@@ -323,6 +368,7 @@ export function PlaySettings({
         />
       )}
 
+      <SeenLine words={seenWords} />
       {error && (
         <p role="alert" ref={bringIntoView} style={{ fontSize: 13, margin: 0, color: "var(--color-danger)" }}>
           <Icon name="warning-circle" /> {error}

@@ -274,7 +274,7 @@ describe("the doors", () => {
   /** Every write to a Player row in a file — create, update, upsert and their Many forms — as the text of the call. */
   function playerWrites(code: string): string[] {
     const out: string[] = [];
-    for (const verb of ["create", "createMany", "update", "updateMany", "upsert"]) {
+    for (const verb of ["create", "createMany", "createManyAndReturn", "update", "updateMany", "upsert"]) {
       const needle = `.player.${verb}(`;
       let at = code.indexOf(needle);
       while (at >= 0) {
@@ -334,6 +334,97 @@ describe("the doors", () => {
       expect(playerWrites(code).length, `${f} no longer creates a player, so this asserts nothing`).toBeGreaterThan(0);
       expect(playerWrites(code).filter(setsTees), f).toEqual([]);
       expect(code, f).not.toMatch(/teeMatcherFor|matchTee\(/);
+    }
+  });
+
+  /**
+   * THE ENTRY FILE'S TEE COLUMN IS LEVEL THREE, THROUGH THE SAME WRITER (E2; Golf Product Lead ruling, 22 Dec 2026).
+   *
+   * A Tee column in a file the secretary imports on Entries, shown on Check the list before Import, is the organizer
+   * moving those players one by one. So the import reaches the ONE write of `Player.teeId`, the one the Tees box reaches,
+   * and never carries a `teeId` of its own into `player.create`. The file's names are matched by ONE function, which the
+   * preview and the import both call and the entrant's doors never see (`teeMatcherFor` turned what a golfer typed into
+   * their tees with nobody on the committee looking). If the write moves into a shared function, these pins move with it.
+   */
+  /** The name of the top-level function a position in a file sits in. */
+  const enclosing = (code: string, at: number) => {
+    let found = "";
+    for (const m of code.slice(0, at).matchAll(/^(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s+(\w+)|^(?:export\s+)?const\s+(\w+)\s*=/gm)) found = m[1] ?? m[2] ?? "";
+    return found;
+  };
+  /** A top-level function's text, to the next top-level declaration. */
+  const bodyOf = (code: string, name: string) => {
+    const start = code.search(new RegExp(`^(?:export\\s+)?(?:async\\s+)?function\\s+${name}\\(`, "m"));
+    if (start < 0) return "";
+    const rest = code.slice(start + 1);
+    const end = rest.search(/^(?:export\s|async\s|function\s|const\s|type\s|interface\s)/m);
+    return end < 0 ? code.slice(start) : code.slice(start, start + 1 + end);
+  };
+  const isClient = (f: string) => /^\s*["']use client["']/.test(codeOf.get(f)!);
+  /** A camel-case word "Tee" or "Tees" in a name: `matchFileTee`, `teesNamed`; not "committee" or "guarantee". */
+  const saysTee = (id: string) => /(?:^|[a-z0-9_])Tees?(?:[A-Z0-9_]|$)|^tees?(?:[A-Z0-9_]|$)/.test(id);
+  const theWriter = () => {
+    const writes = files.flatMap((f) => {
+      const code = codeOf.get(f)!;
+      return playerWrites(code)
+        .filter(setsTees)
+        .map((call) => ({ file: f, fn: enclosing(code, code.indexOf(call)) }));
+    });
+    expect(writes, "there must be exactly one write of a player's tees").toHaveLength(1);
+    return writes[0];
+  };
+  const tournament = () => codeOf.get("src/app/actions/tournament.ts")!;
+
+  it("nothing creates a player already on a set of tees", () => {
+    const creates = files.flatMap((f) =>
+      playerWrites(codeOf.get(f)!)
+        .filter((call) => /^\.player\.(create|createMany|createManyAndReturn|upsert)\(/.test(call))
+        .filter(setsTees)
+        .map(() => f),
+    );
+    expect(creates).toEqual([]);
+  });
+
+  it("the one writer is reached from the Tees box's action and the entry file's import, and from nowhere else", () => {
+    const writer = theWriter();
+    const callers = files
+      .filter((f) => !isClient(f))
+      .flatMap((f) => {
+        const code = codeOf.get(f)!;
+        return [...code.matchAll(new RegExp(`(?<![\\w.])(?<!function\\s)${writer.fn}\\(`, "g"))]
+          .map((m) => ({ file: f, fn: enclosing(code, m.index ?? 0) }))
+          .filter((c) => !(c.file === writer.file && c.fn === writer.fn));
+      });
+    // Either the Tees box's action IS the writer and the import calls it, or both call one shared writer.
+    const tees = "src/app/actions/courses.ts#setPlayerTee";
+    const reached = [...new Set([...(`${writer.file}#${writer.fn}` === tees ? [tees] : []), ...callers.map((c) => `${c.file}#${c.fn}`)])].sort();
+    expect(reached, "the entry file's Tee column must go through the writer the Tees box uses, and nothing else may reach it").toEqual([
+      tees,
+      "src/app/actions/tournament.ts#importCsvSignups",
+    ]);
+    // The import is staff's before it reads anything, as the Tees box's action is.
+    const imp = bodyOf(tournament(), "importCsvSignups");
+    expect(imp.indexOf("requireStaffEvent()"), "the import's staff gate is gone").toBeGreaterThan(0);
+    expect(imp.indexOf("requireStaffEvent()")).toBeLessThan(imp.indexOf("prisma."));
+  });
+
+  it("the file's tees are matched by one function, which the preview and the import both reach, imported by the entry import alone", () => {
+    const code = tournament();
+    const writer = theWriter().fn;
+    const calledIn = (fn: string) =>
+      new Set([...bodyOf(code, fn).matchAll(/(?<![\w.])([A-Za-z_$][\w$]*)\(/g)].map((m) => m[1]).filter((id) => saysTee(id) && id !== writer));
+    const shared = calledIn("readEntryList");
+    const preview = new Set([...calledIn("previewCsvSignups"), ...shared]);
+    const imported = new Set([...calledIn("importCsvSignups"), ...shared]);
+    // Tee words called on BOTH paths: the matcher, and anything it is handed (the list the Tees box offers).
+    const bothPaths = [...preview].filter((id) => imported.has(id));
+    const importsOf = (id: string) => files.filter((f) => new RegExp(`import\\s*(?:type\\s*)?\\{[^}]*\\b${id}\\b[^}]*\\}\\s*from`).test(codeOf.get(f)!));
+    const matchers = bothPaths.filter((id) => importsOf(id).join() === "src/app/actions/tournament.ts");
+    expect(matchers, "no function, imported by the entry import alone, matches the file's Tee column for both the preview and the import").not.toEqual([]);
+    for (const id of bothPaths) {
+      for (const door of ["src/app/actions/enter.ts", "src/app/actions/register.ts", "src/app/actions/roster.ts"]) {
+        expect(codeOf.get(door), `${door} reaches ${id}, which the entry file's tees are matched with`).not.toMatch(new RegExp(`\\b${id}\\b`));
+      }
     }
   });
 

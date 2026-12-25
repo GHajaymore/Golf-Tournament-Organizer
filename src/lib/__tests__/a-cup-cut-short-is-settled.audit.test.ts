@@ -3,6 +3,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { marginToHoles } from "@/lib/domain/match";
 import type { HoleResult } from "@/lib/domain/types";
+import { completeAnyway } from "./complete-anyway";
 
 /**
  * A CUP CUT SHORT IS SETTLED ON THE POINTS PLAYED, AND EVERY READER SAYS SO (N-CUPFIN, 12 Dec 2026).
@@ -103,7 +104,7 @@ async function readers(f: { eventId: string; seriesId: string }) {
 
 const finish = async (eventId: string) => {
   const asked = await setEventStatus(eventId, "completed");
-  expect(await setEventStatus(eventId, "completed", false, true), "Complete anyway").toEqual({ ok: true });
+  expect(await setEventStatus(eventId, "completed", false, asked.error), "Complete anyway").toEqual({ ok: true });
   return asked;
 };
 
@@ -178,7 +179,7 @@ describe("a cup cut short", () => {
 
   it("no point played: refused, and a cup that is completed all the same has no result, no report and no places", async () => {
     const f = await cup("nothing", [STOPPED]);
-    expect(await setEventStatus(f.eventId, "completed", false, true)).toEqual({ ok: false, error: NO_CUP_RESULT });
+    expect(await completeAnyway((yes) => setEventStatus(f.eventId, "completed", false, yes))).toEqual({ ok: false, error: NO_CUP_RESULT });
     expect((await prisma.event.findUniqueOrThrow({ where: { id: f.eventId } })).status).toBe("live");
     await prisma.event.update({ where: { id: f.eventId }, data: { status: "completed", completedAt: new Date() } });
     const done = await readers(f);

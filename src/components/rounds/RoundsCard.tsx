@@ -29,7 +29,7 @@ import Link from "@/components/RoomLink";
 import { PointsControl, TableTiebreakControl, pointsInWords } from "@/components/ScoringClient";
 import { SeasonDates } from "@/components/SeasonDates";
 import type { StagesClient, StageView } from "@/components/StagesClient";
-import { useStoredFacts } from "@/components/useStoredFacts";
+import { useSeenFigures, useStoredFacts } from "@/components/useStoredFacts";
 import { countIsTheAllowance } from "@/lib/domain/best-ball-count-change";
 import { BRACKET_MODES, type BracketMode } from "@/lib/domain/bracket";
 import { cutAdvancesEveryone } from "@/lib/domain/cut";
@@ -111,6 +111,7 @@ import {
   type Face,
   type MoreRoundRow,
 } from "@/lib/domain/rounds-rows";
+import { EACH_ROUNDS_OWN, type PressKind, type Saw } from "@/lib/domain/seen-figure";
 import { pressFailure } from "@/lib/domain/shown-event";
 import { typedAllowance } from "@/lib/domain/team";
 import { tableTieInWords, toughestStepNote } from "@/lib/domain/tie-words";
@@ -229,7 +230,6 @@ type CutHow = "everyone" | "count" | "percent";
 const cutFact = (how: CutHow, count: number, percent: number): string => JSON.stringify([how, String(count), String(percent)]);
 const carryFact = (enabled: boolean, pct: number, asked: boolean): string => JSON.stringify([enabled, enabled ? pct : 0, asked]);
 const whoFact = (how: DrawDraft["how"], overall: number): string => JSON.stringify([how, overall]);
-const cupFact = (target: number, holder: string): string => JSON.stringify([target, holder]);
 
 /** What the club holds behind every line that is saved with a Save, as this screen was sent it. A round's are named by its id. */
 function storedFacts(p: RoundsCardProps): Record<string, string> {
@@ -238,7 +238,9 @@ function storedFacts(p: RoundsCardProps): Record<string, string> {
     mode: p.arrangement?.mode ?? "",
     who: whoFact(p.qual.mode === "overall" ? "overall" : "perFlight", p.qual.overall),
     "per-flight": String(p.qual.perFlight),
-    cup: cupFact(p.cup?.pointsToWin ?? 0, p.cup?.holder ?? ""),
+    // Two facts (D19-UNTOUCHED-BOX piece D; the Golf Product Lead's ruling of 22 Dec 2026, 5): the target says nothing of the holder.
+    "cup-points": String(p.cup?.pointsToWin ?? 0),
+    "cup-holder": p.cup?.holder ?? "",
   };
   for (const s of p.stages) {
     const round = roundFactsOf(roundDraftOf(s));
@@ -255,15 +257,21 @@ function storedFacts(p: RoundsCardProps): Record<string, string> {
   return all;
 }
 
-/** One change to several rounds, one at a time: the first that refuses is named, and what was kept before it is said. */
+/**
+ * One change to several rounds, one at a time: the first that refuses is named, and what was kept before it is said. What a round's
+ * Saved says beside it (the standard stored on another screen) is said too, named by the round where there are several.
+ */
 async function eachRound(rounds: readonly CardRound[], send: (r: CardRound) => Promise<Sent>): Promise<Sent> {
   const kept: string[] = [];
+  const said: string[] = [];
   for (const r of rounds) {
     const answer = await send(r);
     if (!answer.ok) return { ok: false, error: rounds.length === 1 ? no(answer) : `${r.label}: ${no(answer)}${kept.length > 0 ? ` ${kept.join(", ")} ${kept.length === 1 ? "was" : "were"} changed.` : ""}` };
+    if (answer.said) said.push(rounds.length === 1 ? answer.said : `${r.label}: ${answer.said}`);
     kept.push(r.label);
   }
-  return rounds.length > 0 ? FINE : NONE_SENT;
+  if (rounds.length === 0) return NONE_SENT;
+  return said.length > 0 ? { ok: true, said: said.join(" ") } : FINE;
 }
 
 /** The steps of one line, in turn. A refusal stops them. */
@@ -341,6 +349,29 @@ export function RoundsCard(p: RoundsCardProps) {
   const facts = useStoredFacts(storedFacts(p));
   const known = (fact: string): string => facts.now[fact] ?? "";
   const knownFigure = (fact: string): number => Number(known(fact));
+  /**
+   * What the person saw of each cup figure and round allowance they changed (D19-UNTOUCHED-BOX piece D): sent with the press. A refusal
+   * that names the figure the club holds makes THAT the one seen, so the next press of any control on the line is judged exactly like a
+   * first one, before the page is read again too (F1, 23 Dec 2026). The hook does it (`press`), and nothing here keeps a copy.
+   */
+  const seen = useSeenFigures();
+  /** The hook's press, for a line whose own catch says a lost answer: the hook hears it and keeps what was sent, then it is thrown on. */
+  const pressSeen = async <R extends Sent & { changed?: Record<string, unknown> }>(
+    what: { sent: Readonly<Record<string, unknown>>; shown: Readonly<Record<string, unknown>> },
+    act: (saw: Saw | undefined) => Promise<R>,
+  ): Promise<R> => {
+    let thrown: unknown;
+    const answer = await seen.press(what, async (saw) => {
+      try {
+        return await act(saw);
+      } catch (e) {
+        thrown = e;
+        throw e;
+      }
+    });
+    if ("failed" in answer && thrown !== undefined) throw thrown;
+    return answer as R;
+  };
   const askedRound = p.asked?.startsWith("round-") ? p.asked.slice("round-".length) : null;
 
   const completed = locks.some((l) => l.by === "completed");
@@ -501,7 +532,8 @@ export function RoundsCard(p: RoundsCardProps) {
   const over = useDraft(known("over"));
   const [qualifyHow, qualifyOverall] = JSON.parse(known("who")) as [DrawDraft["how"], number];
   const shape = useDraft<DrawDraft>({ mode: (known("mode") || newEventDefaults().bracketMode) as BracketMode, how: qualifyHow, perFlight: knownFigure("per-flight"), overall: String(qualifyOverall) });
-  const [cupTarget, cupHolder] = JSON.parse(known("cup")) as [number, string];
+  const cupTarget = knownFigure("cup-points");
+  const cupHolder = known("cup-holder");
   const cup = useDraft({ target: cupTarget > 0 ? String(cupTarget) : "", holder: cupHolder });
   const unplayed = unplayedRounds(cards, { today, published: launched });
   // "" and 0 are "they differ": nothing is chosen for her, and what she does not choose is left as each round has it.
@@ -525,7 +557,7 @@ export function RoundsCard(p: RoundsCardProps) {
     carry: carries.map(({ into }) => `${into.id} carry`),
     result: ["over"],
     draw: ["mode", "who", "per-flight"],
-    "to-win": ["cup"],
+    "to-win": ["cup-points", "cup-holder"],
     every: unplayed.flatMap((r) => [`${r.id} format`, `${r.id} holes`]),
   };
   for (const s of stages) factsOf[`round-${s.id}`] = ROUND_FACTS.map((fact) => `${s.id} ${fact}`);
@@ -608,7 +640,23 @@ export function RoundsCard(p: RoundsCardProps) {
   };
 
   // ---- scoring and allowance: which rounds, and what the change does to cards already in
-  const resetTerm = () => setTerm(null);
+  /** A fact put back is the club's again, not typed: unless a press of it was never answered, when what was sent is still seen. */
+  const putDown = (fact: string) => {
+    if (!seen.unsure(fact)) seen.forget(fact);
+  };
+  const resetTerm = () => {
+    setTerm(null);
+    for (const r of allowed) putDown(`${r.id} share`);
+  };
+  /**
+   * The allowance the club stores for a round, as the line shows it: the committee's figure, or 0 for the recommendation (a side's
+   * round reads its own panel's). What travels as `saw` (the Golf Product Lead's ruling of 22 Dec 2026, 7).
+   */
+  const shownShare = (r: CardRound): number => {
+    if (r.allowance) return knownFigure(`${r.id} share`);
+    const side = stageOf(r.id)?.teamScoring;
+    return side?.allowanceOverridden ? side.allowance : 0;
+  };
   /** Every round's share is one figure of its own: one box answers them. A side's is today's own control, with its split. */
   const singles = allowed.length > 0 && allowed.every((r) => r.allowance !== null);
   const aim = (row: "scoring" | "allowance", rounds: readonly CardRound[]) => {
@@ -643,15 +691,54 @@ export function RoundsCard(p: RoundsCardProps) {
   const shareRead = sharePick === "other" ? typedAllowance(shareTyped) : null;
   const share = sharePick === "standard" ? 0 : sharePick === "100" ? 100 : shareRead?.ok ? (shareRead.percent === recommended ? 0 : shareRead.percent) : null;
   const shareMoves = share === null ? [] : shareAim.changes.filter((r) => facts.owes(`${r.id} share`, String(share)));
-  const setShare = (r: CardRound, to: number, ...force: [force?: boolean]): Promise<Sent> => facts.send({ [`${r.id} share`]: String(to) }, () => setStageAllowance(r.id, to, ...force));
+  /**
+   * One round's allowance, with what the person saw of it (D19-UNTOUCHED-BOX piece D; the ruling of 22 Dec 2026, 7): a figure typed,
+   * or Back pressed, over one another screen saved is refused naming the figure in force, and the box goes back to what is stored.
+   * `by` is how this screen's control was pressed, so the refusal names it as it is drawn here (Golf, 23 Dec 2026, Rounds & formats, 2).
+   * The fact is given as the door's own part (`allowance`), so the hook knows the figure a refusal names.
+   */
+  const setShare = (r: CardRound, to: number, by: PressKind, force = false): Promise<Sent> => {
+    const fact = `${r.id} share`;
+    return pressSeen({ sent: { [fact]: { allowance: to } }, shown: { [fact]: { allowance: shownShare(r) } } }, (saw) =>
+      facts.send({ [fact]: String(to) }, async () => {
+        const answer = await setStageAllowance(r.id, to, force, { saw, by });
+        // The hook keeps the figure named as the one seen; the line only puts its editor back.
+        if (!answer.ok && answer.changed?.allowance !== undefined) setTerm((was) => (was?.row === "allowance" ? { ...was, pick: null, typed: "" } : was));
+        return answer;
+      }),
+    );
+  };
+  /**
+   * A side's round put back on its format's own split as the step after its figure, with the committee's split the line showed (as
+   * stored, [] for none): judged as the allowance is, so a split another screen changed since is refused, never cleared unseen.
+   * A refusal's split (`changed.weights`) is seen from then on, so the same button pressed again clears what it named.
+   */
+  const shownSplit = (r: CardRound): readonly number[] => {
+    const side = stageOf(r.id)?.teamScoring;
+    return side?.sharesOverridden && side.shares ? side.shares : [];
+  };
+  const clearSplit = (r: CardRound, by: PressKind): Promise<Sent> => {
+    const fact = `${r.id} split`;
+    return pressSeen({ sent: { [fact]: { weights: [] } }, shown: { [fact]: { weights: shownSplit(r) } } }, (saw) => setStageAllowanceWeights(r.id, [], false, { saw, by }));
+  };
+  /** How many balls count, put back to the format's own with the committee's count the line showed (0 for none): judged the same way. */
+  const clearCount = (r: CardRound): Promise<Sent> => {
+    const fact = `${r.id} count`;
+    const shown = r.team?.countBestOverridden ? (r.team.countBest ?? 0) : 0;
+    return pressSeen({ sent: { [fact]: { countBest: 0 } }, shown: { [fact]: { countBest: shown } } }, (saw) => setStageCountBest(r.id, 0, false, { saw, by: "standard" }));
+  };
   const firstShare = shareAim.changes[0];
+  /** The rounds changed share one standard figure: the standard choice says it. Else it is each round's own. */
+  const standardShare = recommended > 0 && firstShare ? firstShare : null;
   const shareOptions: ChoiceOption[] = [
-    recommended > 0 && firstShare
-      ? { value: "standard", says: held(`${recommended}%`), note: allowanceFrom(firstShare).replace(/^./, (c) => c.toUpperCase()), standard: true }
-      : { value: "standard", says: "Each round's own", note: "The recommended allowance for each", standard: true },
+    standardShare
+      ? { value: "standard", says: held(`${recommended}%`), note: allowanceFrom(standardShare).replace(/^./, (c) => c.toUpperCase()), standard: true }
+      : { value: "standard", says: EACH_ROUNDS_OWN, note: "The recommended allowance for each", standard: true },
     ...(recommended === 100 ? [] : [{ value: "100", says: "100%", note: ROUND_WORDS.smallField }]),
     { value: "other", says: "Another figure" },
   ];
+  /** How the editor's answer was given, for the refusal's words: a choice by its own words, a figure typed as typed. */
+  const shareBy: PressKind = sharePick === "other" ? "typed" : sharePick === "standard" && !standardShare ? "each" : "chose";
 
   const shortIn = (a: Across | null, r: CardRound) => a?.of.find((o) => o.round.id === r.id)?.face.short ?? "";
   const choosing = (row: "scoring" | "allowance", a: ReturnType<typeof aim>, from: Across | null) => (
@@ -740,7 +827,50 @@ export function RoundsCard(p: RoundsCardProps) {
     return drawInTurn(how === "perFlight" ? [arranged, number, kind] : [arranged, kind, number]);
   };
   const target = readCupTarget(cup.draft.target);
-  const setCup = (to: number, holder: string): Promise<Sent> => facts.send({ cup: cupFact(to, holder) }, () => setCupSettings(to, holder));
+  /**
+   * The cup's facts a refusal put back to the figure it named. The hook holds that figure as the one seen, which is not the same as
+   * typed: Save sends such a fact only once its control is changed again, so a Save of the holder alone never sends the points.
+   */
+  const cupPutBack = useRef(new Set<string>());
+  /**
+   * THE CUP'S TWO FACTS, AND ONLY WHAT IS SENT IS WRITTEN (D19-UNTOUCHED-BOX piece D; the Golf Product Lead's ruling of 22 Dec 2026, 5):
+   * `undefined` is a part left out. Every press says what the person saw of BOTH, so a part not sent that another screen changed is
+   * kept and said beside the Saved ("piece D's cup line", 23 Dec 2026, 2); a part sent over one is refused, and that control goes back
+   * to what the club holds while the other keeps what was typed. `by`: the control pressed, for the refusal's words (1).
+   */
+  const setCup = (to: number | undefined, holder: string | undefined, by: PressKind): Promise<Sent> => {
+    const values: Record<string, string> = { ...(to === undefined ? {} : { "cup-points": String(to) }), ...(holder === undefined ? {} : { "cup-holder": holder }) };
+    if (Object.keys(values).length === 0) return Promise.resolve(NONE_SENT);
+    const sent = { ...(to === undefined ? {} : { pointsToWin: to }), ...(holder === undefined ? {} : { holderGroupId: holder }) };
+    return pressSeen({ sent, shown: { pointsToWin: cupTarget, holderGroupId: cupHolder } }, (saw) =>
+      facts.send(values, async () => {
+        const answer = await setCupSettings(to, holder, { saw, by });
+        if (!answer.ok && answer.changed) {
+          const { pointsToWin, holderGroupId } = answer.changed;
+          for (const fact of Object.keys(answer.changed)) cupPutBack.current.add(fact);
+          cup.set({
+            target: pointsToWin === undefined ? cup.draft.target : pointsToWin > 0 ? String(pointsToWin) : "",
+            holder: holderGroupId === undefined ? cup.draft.holder : holderGroupId,
+          });
+        }
+        return answer;
+      }),
+    );
+  };
+  /** Changed here since a refusal last put it back, or sent and never answered. */
+  const cupTyped = (fact: string): boolean => seen.isTyped(fact) && (!cupPutBack.current.has(fact) || seen.unsure(fact));
+  /** The cup line's Save: only the boxes changed here. */
+  const sendCup = (): Promise<Sent> => setCup(cupTyped("pointsToWin") ? (target ?? 0) : undefined, cupTyped("holderGroupId") ? cup.draft.holder : undefined, "typed");
+  /** The cup line left or put back: both boxes are the club's again. */
+  const cupDraft = {
+    ...cup,
+    reset: () => {
+      cup.reset();
+      cupPutBack.current.clear();
+      putDown("pointsToWin");
+      putDown("holderGroupId");
+    },
+  };
   const sendEvery = async (): Promise<Sent> => {
     const left: string[] = [];
     // What a skins pot is played over now, said once however many rounds it is true of. A nine is one round's, so it says which.
@@ -791,7 +921,7 @@ export function RoundsCard(p: RoundsCardProps) {
     carry: save("carry", "Save carried points", { edit: carryPick, dirty: carryDirty, reset: () => setCarryPick(null) }, sendCarry, ROUND_WORDS.carrySaved, () => (carryFigure.ok ? null : carryFigure.error)),
     result: save("result", "Save the result", over, () => facts.send({ over: over.draft }, () => setStandingsOver(over.draft)), ROUND_WORDS.resultSaved, () => (over.draft ? null : ROUND_WORDS.chooseResult)),
     draw: save("draw", "Save the draw", shape, sendDraw, ROUND_WORDS.drawSaved, () => (shape.draft.how === "overall" && !knockoutFirst && overall < 1 ? ROUND_WORDS.howMany : null)),
-    "to-win": save("to-win", "Save the cup", cup, () => setCup(target ?? 0, cup.draft.holder), ROUND_WORDS.cupSaved, () => (target === null ? CUP_TARGET : null)),
+    "to-win": save("to-win", "Save the cup", cupDraft, sendCup, ROUND_WORDS.cupSaved, () => (target === null ? CUP_TARGET : null)),
     every: save("every", weekly ? "Save every week" : "Save every round", every, sendEvery, ROUND_WORDS.everySaved(weekly)),
   };
   if (singles) {
@@ -799,7 +929,7 @@ export function RoundsCard(p: RoundsCardProps) {
       "allowance",
       labelled("Save allowance", shareMoves),
       { edit: term, dirty: shareAim.pick !== null && (share === null || shareMoves.length > 0), reset: resetTerm },
-      () => eachRound(shareMoves, (r) => setShare(r, share ?? 0, r.cards > 0)),
+      () => eachRound(shareMoves, (r) => setShare(r, share ?? 0, shareBy, r.cards > 0)),
       ROUND_WORDS.allowanceSaved,
       () => (sharePick === "" ? ROUND_WORDS.chooseShare : shareRead && !shareRead.ok ? shareRead.error : null),
     );
@@ -1164,15 +1294,21 @@ export function RoundsCard(p: RoundsCardProps) {
                   question: "How much of the handicap counts?",
                   press: sharePress.press,
                   way: shareBack
-                    ? { send: () => eachRound(shareBack, (r) => inTurn([() => setShare(r, 0), r.team?.sharesOverridden === true && (() => setStageAllowanceWeights(r.id, []))])), words: ROUND_WORDS.allowanceSaved, reset: resetTerm }
+                    ? { send: () => eachRound(shareBack, (r) => inTurn([() => setShare(r, 0, "standard"), r.team?.sharesOverridden === true && (() => clearSplit(r, "standard"))])), words: ROUND_WORDS.allowanceSaved, reset: resetTerm }
                     : null,
                   editor: !sharePress.on ? null : singles ? (
                     <AllowanceEditor
                       pick={sharePick}
                       typed={shareTyped}
                       options={shareOptions}
-                      onPick={choose((pick: string) => setTerm({ row: "allowance", which: shareAim.which, pick, typed: shareTyped }))}
-                      onType={choose((typed: string) => setTerm({ row: "allowance", which: shareAim.which, pick: "other", typed }))}
+                      onPick={choose((pick: string) => {
+                        for (const r of shareAim.changes) seen.typed(`${r.id} share`, { allowance: shownShare(r) });
+                        setTerm({ row: "allowance", which: shareAim.which, pick, typed: shareTyped });
+                      })}
+                      onType={choose((typed: string) => {
+                        for (const r of shareAim.changes) seen.typed(`${r.id} share`, { allowance: shownShare(r) });
+                        setTerm({ row: "allowance", which: shareAim.which, pick: "other", typed });
+                      })}
                       consequence={consequenceOf(shareMoves)}
                       which={choosing("allowance", shareAim, allowance)}
                     />
@@ -1186,7 +1322,7 @@ export function RoundsCard(p: RoundsCardProps) {
                 line("balls", "Balls", balls.face, {
                   question: "How many balls count on each hole?",
                   press: ballsPress.press,
-                  way: ballsBack ? { send: () => eachRound(ballsBack, (r) => setStageCountBest(r.id, 0)), words: ROUND_WORDS.ballsSaved, reset: resetTerm } : null,
+                  way: ballsBack ? { send: () => eachRound(ballsBack, clearCount), words: ROUND_WORDS.ballsSaved, reset: resetTerm } : null,
                   editor: ballsPress.on ? (
                     <OneRound rounds={changeable(counted)} start={activeStageId}>
                       {(ctx) => <RoundTeamScoringBlock ctx={ctx} />}
@@ -1269,14 +1405,22 @@ export function RoundsCard(p: RoundsCardProps) {
                 p.cup &&
                 line("to-win", "To win", toWin, {
                   question: "What wins the cup?",
-                  way: p.cup.pointsToWin > 0 ? { send: () => setCup(0, cupHolder), words: ROUND_WORDS.cupSaved, reset: cup.reset } : null,
+                  way: p.cup.pointsToWin > 0 ? { send: () => setCup(0, undefined, "standard"), words: ROUND_WORDS.cupSaved, reset: cupDraft.reset } : null,
                   editor: (
                     <ToWinEditor
                       teams={p.cup.teams}
                       target={cup.draft.target}
                       holder={cup.draft.holder}
-                      onTarget={choose((v: string) => cup.set({ ...cup.draft, target: v }))}
-                      onHolder={choose((v: string) => cup.set({ ...cup.draft, holder: v }))}
+                      onTarget={choose((v: string) => {
+                        cupPutBack.current.delete("pointsToWin");
+                        seen.typed("pointsToWin", readCupTarget(cup.draft.target) ?? cupTarget);
+                        cup.set({ ...cup.draft, target: v });
+                      })}
+                      onHolder={choose((v: string) => {
+                        cupPutBack.current.delete("holderGroupId");
+                        seen.typed("holderGroupId", cup.draft.holder);
+                        cup.set({ ...cup.draft, holder: v });
+                      })}
                     />
                   ),
                 })}

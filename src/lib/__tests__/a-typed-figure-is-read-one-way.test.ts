@@ -302,7 +302,10 @@ describe("what the server will store as an index", () => {
     expect(panel).toMatch(/read\.kind === "blank"\) return putBack\(/);
     expect(panel).toMatch(/read\.kind === "out-of-range"\) return putBack\(/);
     // And a refusal from the server is shown, not dropped: the box's save keeps it, and the player's row says it.
-    expect(panel).toMatch(/handicaps\.leave\(p\.id, indexFigure\(read\.value\), async \(\) => \{\s*const res = await updateSignup\(p\.id, \{ handicap: read\.value \}\);/);
+    // Since D19-UNTOUCHED-BOX (22 Dec 2026) it also says which index the box showed when the typing began, read by the same reader.
+    // Since #1895 (23 Dec 2026) the screen only maps the hook's `saw` (after a lost answer, every index the club may hold).
+    expect(panel).toMatch(/handicaps\.leave\(p\.id, indexFigure\(read\.value\), async \(saw\) => \{\s*const res = await updateSignup\(p\.id, \{ handicap: read\.value, saw: saw\(\(shown\) => \(\{ handicap: indexSeen\(shown\) \}\)\) \}\);/);
+    expect(panel).toMatch(/const indexSeen = \(shown: string \| undefined\): number \| undefined => \{\s*const read = readHandicapIndex\(shown \?\? ""\);\s*return read\.kind === "index" \? read\.value : undefined;/);
     expect(panel).toMatch(/\{handicaps\.notSaved\(p\.id\) && \(\s*<p [^>]*role="alert"[^>]*>\s*<Icon name="warning-circle" \/> \{handicaps\.notSaved\(p\.id\)\}/);
   });
 });
@@ -347,7 +350,7 @@ describe("no screen reads a typed number its own way", () => {
     ['parseInt(a.replace(/\\D/g, ""), 10)', "the digits of a label, to sort flights by number"],
     ['parseInt(b.replace(/\\D/g, ""), 10)', "the digits of a label, to sort flights by number"],
     ["setToFlight(Number(e.target.value))", "a dropdown of flights"],
-    ["setPlayoffSize(Number(e.target.value) as LeaguePlayoffSize)", "a dropdown of play-off sizes"],
+    ['change("playoffSize", Number(e.target.value) as LeaguePlayoffSize)', "a dropdown of play-off sizes"],
     ["const v = Number(e.target.value);", "a dropdown of paces"],
     ["setEvery(Number(e.target.value))", "a dropdown of intervals"],
     ['a: side === "a" ? Number(e.target.value) : seedA,', "a dropdown of seeds"],
@@ -369,6 +372,15 @@ describe("no screen reads a typed number its own way", () => {
     ["const recommended = Number(same(shareAim.changes.map((r) =>", "the stored recommended allowance of the rounds, read back from its own string"],
     ["onPick={(v) => onChange({ ...draft, perFlight: Number(v) })}", "a picked option: its value is the number the option was made with"],
     ["onPick={(v) => onChange({ ...draft, every: Number(v) })}", "a picked option: its value is the days the option was made with"],
+    // Entry terms (D19-UNTOUCHED-BOX, 23 Dec 2026): after a refusal, or a Saved that kept a term, the box is put back to what the club holds.
+    ["{ cap: Math.max(0, Number(value) || 0) }", "the place count the club holds, handed back by saveEntryTerms (`changed.capacity`); the typed box reads readWhole"],
+    // The league's settings, a round's allowance and how many scores count (the same). What is SAVED is read by `leagueSettingsToSend` and
+    // `readWhole`; these are what a box showed before it was changed, or what the club handed back with a refusal.
+    ['(key === "bonus" ? Number(form.bonus) :', "what the league's two boxes showed when a change of them began, for the club to compare"],
+    ['return String(Number(held) || 0);', "the setting the club handed back with a refusal, put into its box"],
+    ["const drawn = { points: system, matchBonus: Number(bonus), pairs: Number(count),", "what the league's two boxes show, said beside what is sent and never stored"],
+    ["const held = Number(res.changed?.allowance ??", "the allowance the club handed back with a refusal"],
+    ["const held = Number(res.changed?.countBest ??", "the count the club handed back with a refusal"],
   ];
 
   it("CONTROL: the sweep reads the screens and recognises the lines it replaced", () => {

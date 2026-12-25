@@ -227,7 +227,7 @@ export const NOT_CLONED_EVENT_FIELDS: Record<string, string> = {
   closesAt:
     "a Par tournament's own closing day, stamped when ITS golf began; a copy has played nothing, and inheriting the date would have the sweep delete a tournament that never started",
   seriesId:
-    "copying last season's Spring Medal to run this season's would silently enter the new tournament into the old order of merit — a corrupted league table nobody would trace back to a copy. Joining a season is one click; joining the wrong one is a bug",
+    "copying last season's Spring Medal to run this season's would silently enter the new tournament into the old order of merit — a corrupted league table nobody would trace back to a copy. So it is ASKED, where the copy is made (domain/season-entry.ts): the copy counts for the season somebody chose, or for none",
   completedAt:
     "the copy has not finished — and inheriting it would start the retention clock in the past, making a brand-new tournament immediately eligible for deletion",
   shareToken:
@@ -253,6 +253,8 @@ export const NOT_CLONED_EVENT_FIELDS: Record<string, string> = {
     "last year's draw, made from last year's qualifiers — it holds player ids that belong to the original's field and do not exist in the copy, so carrying it would seed the new knockout with a bracket full of players who are not in the tournament. bracketMode IS carried, because the SHAPE of the knockout is how the club runs it; who was in it is not",
   firstPlacePlayoffs:
     "who won the play-off for first place last year, by player id: a result of the original's, and a copy has no results",
+  fromCourseId:
+    "the course the original's own card was KEPT from (P-COPY-CARD). A kept card never travels: the copy is written from this by `copiedCourse` (domain/copied-course.ts), pointed at that course as the club has it today, or with no course when it is gone and this memory carried so the copy can ask for one",
   bracketDrawWas:
     "the original's draw as it was before it last changed (A074): last year's player ids, and a record of what happened to that draw. A copy has no draw yet, so it has not changed either: carried, it would say the copy's draw had changed before one was made, and Approve would read a report against a draw the copy never had",
 };
@@ -465,6 +467,8 @@ export const NOT_CLONED_STAGE_FIELDS: Record<string, string> = {
     "last year's date is never this year's. Set instead from the copy's first day, the same number of days after it as the original round was after the original's (`copiedCalendar`), and empty when the copy is given no day",
   closedAt:
     "when the organizer declared last year's round finished. A copy has not been played, let alone closed — and carrying it would start the new tournament with a round the board treats as settled, unranking every player in it for a card nobody has had the chance to return",
+  drawOwedAt:
+    "a score in last year's round changed after it was closed, and its knockout draw is owed a question. A copy has no scores and no draw",
   cutMadeAt:
     "when last year's cut was made into this round. A copy's cut has not been made — carrying it would read the copy's first cut as a re-made one, and keep the card of a player it leaves out",
   cleared:

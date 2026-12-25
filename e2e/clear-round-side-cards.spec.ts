@@ -92,7 +92,9 @@ test.beforeAll(async () => {
   // The scramble froze its handicaps at its first card, as a save would have.
   const players = await prisma.player.findMany({ where: { eventId: event.id }, select: { id: true } });
   await prisma.roundHandicap.createMany({ data: players.map((p) => ({ eventId: event.id, stageId: ids.scramble, playerId: p.id, frozen: 12, frozenExact: 12.4, frozenAt: new Date() })) });
-  // Two league meetings on the scramble: one level, settled by a play-off hole; one the committee overturned.
+  // The scramble was a week of a league whose scoring has been switched off since, so its sides still play for a club: only such a
+  // tournament can hold a play-off hole. Two meetings of it: one level, settled by that hole; one the committee overturned.
+  await prisma.team.updateMany({ where: { eventId: event.id, stageId: ids.scramble }, data: { clubGroupId: flight.id } });
   await prisma.leaguePlayoffHole.createMany({
     data: [
       { eventId: event.id, stageId: ids.scramble, clubLowId: `${MARK}-a`, clubHighId: `${MARK}-b`, winnerId: `${MARK}-a`, decidedBy: "Zz Organizer" },

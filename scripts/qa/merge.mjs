@@ -29,6 +29,11 @@
  * way, so it is neither NOT CLEAN nor CLEAN; the waiter re-runs those parts.
  * `--statuses=<dir>` is where the parts' `job-status.json` files are.
  *
+ * THE MUTATION RATCHET IS JUDGED HERE, ONCE (23 Dec 2026). Its parts only count the mutants of their own pieces
+ * of the arithmetic core. This adds them up, holds each module to its one floor in mutation-baseline.json on its
+ * whole count, and prints one score line for the night (`judgeParts` in mutation-ratchet.mjs). A module whose
+ * every piece was not counted has no verdict, and the round is INCOMPLETE: never clean, whatever else passed.
+ *
  * A QUARANTINED TEST (`e2e/quarantine.json`, `quarantine.mjs`) still ran and is
  * reported, in a section of its own, but its failure is not a finding — until
  * its entry's date passes, when it counts again.
@@ -46,6 +51,7 @@ import { AREAS } from "./specs-by-area.mjs";
 import { activeEntries, quarantinedBy, readQuarantine } from "./quarantine.mjs";
 import { infraReason } from "./infra.mjs";
 import { formControlsFigure } from "./form-controls.mjs";
+import { judgeParts } from "./mutation-ratchet.mjs";
 
 const args = process.argv.slice(2);
 const flag = (name) => args.find((a) => a === `--${name}` || a.startsWith(`--${name}=`));
@@ -158,6 +164,23 @@ for (const r of rows) {
   const allMachine = all.length > 0 && all.every((id) => infrastructure.some((i) => i.startsWith(`part ${id}:`)));
   if (r.infra) infrastructure.push(`${r.key}: did not run — ${r.why}`);
   else if (!allMachine) missing.push(`${r.key}: ${r.why}`);
+}
+// The mutation ratchet's parts, added up and judged once. A round run whole on one machine was judged by
+// mutation.mjs itself, and a part on its own is not judged at all: its count is some of a module's.
+const mutationRow = rows.find((r) => r.key === "mutation");
+let mutationFalls = mutationRow?.failed ?? 0;
+if (mutationRow && flag("expect-parts")) {
+  const floors = existsSync("mutation-baseline.json") ? (JSON.parse(readFileSync("mutation-baseline.json", "utf8")).modules ?? {}) : {};
+  const night = judgeParts(mutationRow.said ?? [], floors);
+  mutationFalls = night.falls.length;
+  if (mutationRow.ran) {
+    // `failures` may already hold a part whose run broke; a module that fell is a finding beside it.
+    mutationRow.failures.push(...night.falls.map((f) => `${f.file}: ${f.why}`));
+    mutationRow.failed += night.falls.length;
+    mutationRow.passed = night.held;
+    mutationRow.said = night.line ? [night.line] : [];
+  }
+  if (night.unmeasured.length) infrastructure.push(`mutation: ${night.unmeasured.join(", ")} — not every piece was counted, once each, so nothing says whether it held its floor`);
 }
 if (apps.length > 1) missing.push(`the parts ran on different apps (${apps.join(", ")})`);
 if (builds.length > 1) missing.push(`the parts ran on different builds (${builds.join(", ")})`);
@@ -319,12 +342,11 @@ writeFileSync(join(OUT, `verdict${own}.json`), JSON.stringify({ tag: TAG, round,
 writeFileSync(join(OUT, `retro${own}.json`), JSON.stringify(retro, null, 1));
 
 const cell = (s) => String(s ?? "").replace(/\|/g, "/").replace(/\n/g, " ");
-// The mutation ratchet's score (the `mutation` layer, nightly): the first line its command prints.
-const mutationRow = rows.find((r) => r.key === "mutation");
+// The mutation ratchet's score (the `mutation` layer, nightly): the night's one line, judged above.
 const mutationLine = !mutationRow
   ? ""
   : mutationRow.ran && mutationRow.said?.[0]
-    ? `**Mutation score:** ${cell(mutationRow.said[0])}. Held to \`mutation-baseline.json\`: ${mutationRow.failed ? `${mutationRow.failed} module(s) fell — see Findings` : "no module fell"}.`
+    ? `**Mutation score:** ${cell(mutationRow.said[0])}. Held to \`mutation-baseline.json\`: ${onlyAPart ? "judged in the round's verdict, on every part's count together" : mutationFalls ? `${mutationFalls} module(s) fell — see Findings` : "no module fell"}.`
     : `**Mutation score:** not measured — ${cell(mutationRow.why ?? "it did not report")}.`;
 const result = (r) => (r.ran ? `${r.passed} ${r.unit === "tournaments" ? "played through" : "passed"}, ${r.failed} ${r.unit === "tournaments" ? "stopped" : "failed"}${r.quarantined.length ? ` (${r.quarantined.length} quarantined)` : ""}${r.hydration ? `, ${r.hydration} hydration` : ""}` : `NOT RUN — ${cell(r.why)}`);
 /** What this kind of round leaves to another, said so that "not in this round" is never read as "not tested". */

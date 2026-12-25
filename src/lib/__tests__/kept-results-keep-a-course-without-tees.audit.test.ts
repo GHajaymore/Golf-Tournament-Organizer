@@ -47,11 +47,10 @@ import { signedInNow } from "../../../scripts/session-cookie.mjs";
  * 23.881; + 0.9 = 24.781 -> 25. (The ruling's K11 says "26 on par 71"; a round that names the second course is not on the
  * card's par 71, so 25 is the figure here, and the row asserts that it does not move.)
  * Item 2, the roster (flights, registration, flights made by handicap): none from any set, the Handicap Index as it is.
- * Asserted through the one roster reader a door reaches, flights made by handicap (Divisions, two flights): 20.6 and 20.4
- * are 21 and 20 on the index, and TIE off either set at the second course on either par (26 / 26, 29 / 29, 25 / 25,
- * 28 / 28), so the seed order then puts 20.6 in the lower division with 5.0, where the index puts him with 30.0. (The draw
- * sorts whole strokes; a draw that sorted the unrounded figure would order them as the index does off any set, and this
- * row could not see the fault. The registration and flights screens' own figure is not reachable from here.)
+ * Asserted through the one roster reader a door reaches, flights made by handicap (Divisions, two flights). They are cut on the
+ * exact figure (since 22 Dec), and a whole field moved to one set keeps its order, so one of them names a set of his own: Yan,
+ * 16.0, on Blue, is 22.298 on Blue's own card wherever the others are. The golfer's 20.6 is below that on the index and above it
+ * off either set (24.781, 27.875), so the flights show which he was drawn on.
  *
  * K15-K17, THE PRINCIPAL ENGINEER'S SECOND READ OF #1892's CURE (23 Dec, C1 SERIOUS, C2, C3), written by somebody other than
  * the builder. K15: another door still wiped the mark. The course with no tees unticked once nothing names it, the tournament
@@ -92,7 +91,7 @@ vi.mock("next/headers", () => ({
   }),
 }));
 
-const { nameMatchVenue, saveClubCourse, setEventCourses, setEventDefaultTee, setMatchCourse, setStageCourse } = await import("@/app/actions/courses");
+const { nameMatchVenue, saveClubCourse, setEventCourses, setEventDefaultTee, setMatchCourse, setPlayerTee, setStageCourse } = await import("@/app/actions/courses");
 const { addStage, publishToPlayers, regenGroups, setTournamentDates } = await import("@/app/actions/tournament");
 const { clearAsShown: clearRoundScores } = await import("./clear-as-shown");
 const { setStageAllowance } = await import("@/app/actions/teams");
@@ -295,20 +294,19 @@ describe("the figures, worked by hand", () => {
     expect(Math.abs((20.6 * 137) / 113 + (74.9 - 72) - 27.875)).toBeLessThan(0.001);
   });
 
-  it("the roster's pair: 20.6 and 20.4 are 21 and 20 on the index, and tie off either set on either par", () => {
+  it("the roster's pair: 20.6 on the index is below Yan's 16.0 on Blue, and above it off either set", () => {
+    // In 1/1130ths of a stroke, so no float decides: index x slope + (rating - par) x 113, all in tenths.
+    const exact = (indexTenths: number, ratingTenths: number, slope: number) => indexTenths * slope + (ratingTenths - SECOND_PAR * 10) * 113;
+    const yan = exact(160, 749, 137);
+    // 16.0 x 137 / 113 + (74.9 - 72) = 22.298.
+    expect(Math.abs(yan / 1130 - 22.298)).toBeLessThan(0.001);
+    expect(206 * 113).toBeLessThan(yan);
     // The second course's White and Blue, rating in tenths and slope.
-    const sets: Array<[number, number]> = [[729, 131], [749, 137]];
-    expect([Math.round(20.6), Math.round(20.4)]).toEqual([21, 20]);
-    for (const [rating, slope] of sets) {
-      for (const par of [CARD_PAR, SECOND_PAR]) expect(byTheRule(206, rating, slope, par)).toBe(byTheRule(204, rating, slope, par));
-    }
-    expect([byTheRule(204, 729, 131, CARD_PAR), byTheRule(204, 749, 137, CARD_PAR)]).toEqual([26, 29]);
-    // And 5.0 and 30.0 stay below and above them off any of the four.
-    for (const [rating, slope] of sets) {
-      for (const par of [CARD_PAR, SECOND_PAR]) {
-        expect(byTheRule(50, rating, slope, par)).toBeLessThan(byTheRule(204, rating, slope, par));
-        expect(byTheRule(300, rating, slope, par)).toBeGreaterThan(byTheRule(206, rating, slope, par));
-      }
+    for (const [rating, slope] of [[729, 131], [749, 137]] as const) {
+      expect(exact(206, rating, slope)).toBeGreaterThan(yan);
+      // And 5.0 and 30.0 stay below and above them both.
+      expect(exact(50, rating, slope)).toBeLessThan(206 * 113);
+      expect(exact(300, rating, slope)).toBeGreaterThan(exact(206, rating, slope));
     }
   });
 
@@ -490,34 +488,35 @@ describe("K10-K13: a set chosen after 'no set' was kept, where a round IS played
     expect(await strokes(t, t.one)).toBe(BARE_INDEX);
   });
 
-  it("K13: the roster (flights made by handicap) prices 20.6 at 21, never 26, before and after K10's press", async () => {
+  it("K13: the roster (flights made by handicap) has 20.6 on his index, off no set, before and after K10's press", async () => {
     const t = await weekend({ typedCard: true });
     const entrant = async (name: string, handicap: number, seed: number) =>
       (await prisma.player.create({
         data: { eventId: t.event, name: `${TAG} ${name}`, email: `${TAG}-${name.toLowerCase()}-${made}-${RUN}@example.invalid`, seed, status: "confirmed", handicap },
       })).id;
-    const yan = await entrant("Yan", 20.4, 2);
+    const yan = await entrant("Yan", 16.0, 2);
     const zed = await entrant("Zed", 5.0, 3);
     const wes = await entrant("Wes", 30.0, 4);
     expect(await setEventCourses([t.first, t.second])).toEqual({ ok: true });
     expect(await setStageCourse(t.two, t.second)).toMatchObject({ ok: true });
     /**
-     * Divisions, two flights: lowest first. On the index, 5 / 20 / 21 / 30: the golfer (20.6) is drawn with Wes (30.0). Off
-     * either set at the second course the golfer and Yan TIE (the figures row), so seed order puts the golfer with Zed.
+     * Divisions, two flights: lowest first. Yan is named on Blue: 22.298 (the figures row). The rest are on the index, so
+     * 5 / 20.6 / 22.298 / 30: the golfer is drawn with Zed. Off either set at the second course he is above Yan, and with Wes.
      */
     const drawn = async () => {
       expect(await regenGroups("divisions", "count", 2)).toMatchObject({ ok: true });
       const flightOf = new Map((await prisma.player.findMany({ where: { eventId: t.event }, select: { id: true, groupId: true } })).map((p) => [p.id, p.groupId]));
       return {
         flights: new Set(flightOf.values()).size,
-        golferWithWes: flightOf.get(t.player) === flightOf.get(wes),
-        yanWithZed: flightOf.get(yan) === flightOf.get(zed),
+        golferWithZed: flightOf.get(t.player) === flightOf.get(zed),
+        yanWithWes: flightOf.get(yan) === flightOf.get(wes),
       };
     };
-    const onTheIndex = { flights: 2, golferWithWes: true, yanWithZed: true };
-    expect(await drawn(), "before the press: 26 and 26 off the second course's White (its first set) put the golfer with Zed").toEqual(onTheIndex);
+    const onTheIndex = { flights: 2, golferWithZed: true, yanWithWes: true };
+    expect(await setPlayerTee(yan, t.blue)).toEqual({ ok: true });
+    expect(await drawn(), "before the press: 24.781 off the second course's White (its first set) puts the golfer with Wes").toEqual(onTheIndex);
     expect(await setEventDefaultTee(t.blue)).toMatchObject({ ok: true });
-    expect(await drawn(), "after the press: 29 and 29 off Blue, the same tie").toEqual(onTheIndex);
+    expect(await drawn(), "after the press: 27.875 off Blue puts the golfer with Wes").toEqual(onTheIndex);
   });
 
   /**

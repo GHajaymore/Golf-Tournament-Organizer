@@ -23,7 +23,7 @@ const SRC = files("src").map((path) => ({ path, src: readSource(path) }));
 
 /** The rule: where it is kept, and the loader that asks it. */
 const HOME = ["src/lib/domain/current-round.ts", "src/lib/services/tournament.ts"];
-const asksTheRule = (src: string) => /\b(roundsOfTheDay|roundIsFinished|roundIsUnderWay|roundTheFieldIsOn|currentDatedRoundIndex|currentPlayedRoundIndex|currentRoundIndex)\(/.test(src);
+const asksTheRule = (src: string) => /\b(roundsOfTheDay|roundIsFinished|roundIsUnderWay|roundTheFieldIsOn|currentDatedRoundIndex|currentPlayedRoundIndex|currentRoundIndex|roundIndexAsPublished|drawnRoundRobinOfItsDay)\(/.test(src);
 
 /** A round's day held against today, either way round. */
 const holdsADayAgainstToday = (src: string) =>

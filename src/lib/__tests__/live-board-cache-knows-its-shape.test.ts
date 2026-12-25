@@ -48,11 +48,13 @@ function viewFields(): string[] {
 // 15: `awaitsFinal`, the table a final is played from, with nobody first on it, and nested `rows[].rankBeforeFinal` (2026-12-14).
 // 16: nested `rows[].flightPlace`, and `rows[].rank` 0 on a table whose final named nobody (2026-12-14), bumped by hand.
 // 17: `boardFacts` and `cupRounds`, what the board opens on beside a team cup (2026-12-14).
-const SHAPE = 17;
+// 18: nested `draws[].flight`, for the line said where a flight holds one player (2026-12-24), bumped by hand.
+// 19: `waits`, the words in place of a table off a card with no stroke index (2026-12-24).
+const SHAPE = 19;
 const FIELDS = [
   "name", "dates", "venue", "teamFormat", "rows", "teamRows", "pairTotals", "teamMatchRows", "pointsSystem",
   "skins", "nassau", "modStableford", "skinsNet", "kind", "teamRound", "isStroke", "isStableford",
-  "teamBasis", "holeCount", "cutNote", "totalNote", "noResult", "awaitsFinal", "unit", "manualFormat", "draws", "bracketResults", "knockoutNews",
+  "teamBasis", "holeCount", "waits", "cutNote", "totalNote", "noResult", "awaitsFinal", "unit", "manualFormat", "draws", "bracketResults", "knockoutNews",
   "straightKnockout", "allIn", "official", "phase", "knockoutRound", "roundLabel", "rounds", "shownStageId", "ownResult", "boardFacts", "cupRounds", "brand", "themeStyleSheet", "colorScheme",
 ];
 

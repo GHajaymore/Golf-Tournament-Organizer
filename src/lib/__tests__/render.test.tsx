@@ -1991,7 +1991,7 @@ describe("course library", () => {
 describe("event switcher", () => {
   const event = {
     id: "e1", name: "Rowan Hale Invitational", word: { label: "Live", tag: "tag-accent-2" }, dates: "12–14 Jun",
-    course: "Bushwood", players: 32, isActive: true, hasAccess: true, isOrganizer: true,
+    course: "Bushwood", players: 32, isActive: true, hasAccess: true, isOrganizer: true, season: undefined,
   };
 
   it("renders the list with the active event marked", () => {
@@ -2206,7 +2206,8 @@ describe("roster CSV import", () => {
     entered: false, ...over,
   });
   const result = (over: Partial<MemberImportResult> = {}): MemberImportResult => ({
-    imported: 0, updated: 0, skippedDuplicates: 0, skippedInvalid: 0, unknownColumns: [], nineReplaced: 0, ...over,
+    imported: 0, updated: 0, skippedDuplicates: 0, skippedInvalid: 0, unknownColumns: [], nineReplaced: 0,
+    leftOut: [], sameNameTwice: false, emailNotSaved: [], checkTheName: [], ...over,
   });
 
   it("says how many nine-hole indexes a file replaced without saying 9 or 18, and nothing when there are none", () => {
@@ -8226,19 +8227,19 @@ describe("starting a side game", () => {
   ];
 
   it("renders closed, as one button and nothing else", () => {
-    const html = render(<SideBetStart stageId="s1" field={FIELD} taken={[]} groups={GROUPS} />);
+    const html = render(<SideBetStart stageId="s1" field={FIELD} taken={[]} groups={GROUPS} asPlayer={false} />);
     expect(html).toMatch(/side game/i);
   });
 
   it("renders with no tee sheet at all", () => {
     // A casual round with no draw published is still a round people bet on,
     // and `groups` is optional precisely so it does not have to be invented.
-    const html = render(<SideBetStart stageId="s1" field={FIELD} taken={[]} />);
+    const html = render(<SideBetStart stageId="s1" field={FIELD} taken={[]} asPlayer={false} />);
     expect(html).toMatch(/side game/i);
   });
 
   it("renders with an empty field, which is the first day of every event", () => {
-    const html = render(<SideBetStart stageId="s1" field={[]} taken={[]} groups={[]} />);
+    const html = render(<SideBetStart stageId="s1" field={[]} taken={[]} groups={[]} asPlayer={false} />);
     expect(html).toMatch(/side game/i);
   });
 
@@ -8246,7 +8247,7 @@ describe("starting a side game", () => {
     // A withdrawal after the draw was published. The picker must not blow up
     // mapping an id that resolves to nothing.
     const stale = [{ name: "Group 1", playerIds: ["ann", "ghost"] }];
-    const html = render(<SideBetStart stageId="s1" field={FIELD} taken={[]} groups={stale} />);
+    const html = render(<SideBetStart stageId="s1" field={FIELD} taken={[]} groups={stale} asPlayer={false} />);
     expect(html).toMatch(/side game/i);
   });
 });
@@ -8300,6 +8301,7 @@ describe("what a player has riding on the round", () => {
               holeCount: 18,
               matchesTotal: 1,
               matchesOver: 0,
+              waitsForTheClose: false,
               sharedBall: false,
               yourCents: 0,
               standing: [],
@@ -8318,7 +8320,7 @@ describe("what a player has riding on the round", () => {
   it("names the bet that is decided, and says a score in dispute is what the round waits for", () => {
     const round = {
       stageId: "s1", label: "Round 1", final: false, holesReturned: 18, holeCount: 18, matchesTotal: 1, matchesOver: 1,
-      sharedBall: false, yourCents: 0, standing: [], settledSoFarCents: 1000,
+      waitsForTheClose: false, sharedBall: false, yourCents: 0, standing: [], settledSoFarCents: 1000,
       settledSoFarFrom: ["match" as const], inDispute: false,
     };
     const shown = (over: Partial<typeof round>) =>
@@ -8356,6 +8358,7 @@ describe("what a player has riding on the round", () => {
         holeCount: 18,
         matchesTotal: 0,
         matchesOver: 0,
+        waitsForTheClose: false,
         sharedBall: false,
         yourCents: 0,
         // The fixture's whole point: finished, and nobody won anything.
@@ -8444,6 +8447,7 @@ describe("what a player has riding on the round", () => {
         holeCount: 18,
         matchesTotal: 0,
         matchesOver: 0,
+        waitsForTheClose: false,
         sharedBall: true,
         yourCents: 0,
         standing: [],
@@ -8488,6 +8492,7 @@ describe("what a player has riding on the round", () => {
                 holeCount: 18,
                 matchesTotal: 0,
                 matchesOver: 0,
+                waitsForTheClose: false,
                 sharedBall: true,
                 yourCents: 0,
                 standing: [],
@@ -8545,6 +8550,7 @@ describe("what a player has riding on the round", () => {
               // holes — see RoundMoneyRow.
               matchesTotal: 0,
               matchesOver: 0,
+              waitsForTheClose: false,
               sharedBall: false,
               yourCents: 1500,
               standing: [{ playerId: "ann", name: "Ann", netCents: 1500 }],
@@ -9663,6 +9669,7 @@ describe("the event switcher, with a quick round in the list", () => {
     isActive: false,
     hasAccess: true,
     isOrganizer: true,
+    season: undefined,
     ...over,
   });
 
@@ -10521,7 +10528,7 @@ describe("a settled side bet on the Prizes screen", () => {
 
   it("says what a held pot is waiting for, and only where that is true", async () => {
     const { ContestsClient } = await import("@/components/ContestsClient");
-    const WAITS = "Worked out once every card is in, or you close the round.";
+    const WAITS = "Worked out when you close the round, or sooner once every card is in and returned.";
     // A stroke round of the club's, as the Prizes screen draws it.
     const draw = (game: Record<string, unknown> = {}, screen: Record<string, unknown> = {}) =>
       render(
@@ -10536,6 +10543,12 @@ describe("a settled side bet on the Prizes screen", () => {
     expect(draw({ kind: "nassau" }), "a game between sides pays as each is decided").not.toContain(WAITS);
     expect(draw({}, { contestsApply: false, groupKey: "The Thursday two", rows: "on" }), "Side games is never told what a pot paid").not.toContain(WAITS);
     expect(draw({}, { headToHead: true }), "matches may be kept without a card").not.toContain(WAITS);
+    // A side's stroke-play card is returned by the close alone (Golf Product Lead, 24 Dec 2026), so "sooner" would never come.
+    const sides = draw({}, { playedBySides: true });
+    expect(sides, "a round of sides").toContain("Worked out when you close the round.");
+    expect(sides, "a round of sides").not.toContain("or sooner once every card");
+    // And the Prizes screen says which kind of round it is.
+    expect(readSource("src/app/(app)/prizes/page.tsx")).toContain("playedBySides={needsTeams(week.format)}");
   });
 
   it("says a card is in dispute, on a round of matches too, and not that a card is missing", async () => {
@@ -10548,7 +10561,7 @@ describe("a settled side bet on the Prizes screen", () => {
             sideGames={[{ ...twos(undefined), ...game }]} />,
         );
       expect(draw({ inDispute: true })).toContain(DISPUTE);
-      expect(draw({ inDispute: true })).not.toContain("Worked out once every card is in");
+      expect(draw({ inDispute: true })).not.toContain("Worked out when you close the round");
       expect(draw({ inDispute: false })).not.toContain(DISPUTE);
       expect(draw({ inDispute: true, result: [] }), "it has paid").not.toContain(DISPUTE);
     }

@@ -134,6 +134,7 @@ describe("the player's money card says what the round waits on", () => {
     holeCount: 18,
     matchesTotal: 1,
     matchesOver: 1,
+    waitsForTheClose: false,
     sharedBall: false,
     yourCents: 0,
     standing: [],

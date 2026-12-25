@@ -197,6 +197,72 @@ export function samePhone(a: string, b: string): boolean {
   return n >= 7 && x.slice(-n) === y.slice(-n);
 }
 
+/** A member's mobile and email as one save found them, or leaves them. */
+export interface MemberContact {
+  phone: string;
+  email: string;
+}
+
+/**
+ * Who is saving a member's contact details.
+ *
+ * "the person" is only the member themselves, at a door of their own reached at
+ * their own proved address (the entry link, signed in or after its code). Every
+ * screen staff use is "staff", the secretary's own row included.
+ */
+export type ContactWriter = "staff" | "the person";
+
+/**
+ * WHETHER A MEMBER'S "ALSO TEXT ME" STILL STANDS AFTER A SAVE.
+ *
+ * The choice was made for the number the row held and by the person the row was.
+ * So it stands only while one save leaves both where it found them:
+ *
+ *  - the number is the same number (`samePhone`, so "+44 7700 900123" is
+ *    "07700 900123"); a different number, a number cleared, or a first number
+ *    put there by staff, and it is asked again;
+ *  - an email the row held is not replaced by another (a first email, or an
+ *    email cleared, changes nobody who is texted: the number is still theirs);
+ *  - except a first number the member gives themselves at their own door, which
+ *    keeps a choice they made while no number was held.
+ *
+ * Judged ONCE PER SAVE: `held` is the row as the save began, `next` as it ends.
+ * A save that changes a number and changes it back left the choice where it was.
+ *
+ * Every door that writes a member's mobile or email asks here
+ * (`textChoiceAfter`); `member-contact-writes-ask-the-text-choice.test.ts`
+ * refuses a write that does not.
+ */
+export function textChoiceStands(held: MemberContact, next: MemberContact, writer: ContactWriter): boolean {
+  const heldPhone = (held.phone ?? "").trim();
+  const nextPhone = (next.phone ?? "").trim();
+  const sameNumber = heldPhone === nextPhone || samePhone(heldPhone, nextPhone);
+  const firstNumberOfTheirOwn = heldPhone === "" && nextPhone !== "" && writer === "the person";
+  if (!sameNumber && !firstNumberOfTheirOwn) return false;
+  const heldEmail = (held.email ?? "").trim().toLowerCase();
+  const nextEmail = (next.email ?? "").trim().toLowerCase();
+  const emailReplaced = heldEmail !== "" && nextEmail !== "" && heldEmail !== nextEmail;
+  return !emailReplaced;
+}
+
+/**
+ * What a save of a member's mobile or email writes to their "Also text me"
+ * (`smsOptIn`): `false` when it no longer stands, and otherwise `undefined`,
+ * which writes nothing.
+ *
+ * Off only: the date of the earlier choice is kept (it dates what was agreed, and
+ * when), and no stop is recorded, because the member did not stop. Written as
+ * `smsOptIn: textChoiceAfter(…)` in the same write as the contact details, so the
+ * two can never be saved apart.
+ */
+export function textChoiceAfter(
+  held: MemberContact & { smsOptIn: boolean },
+  next: MemberContact,
+  writer: ContactWriter,
+): false | undefined {
+  return held.smsOptIn && !textChoiceStands(held, next, writer) ? false : undefined;
+}
+
 export interface SmsRecipient {
   name: string;
   phone: string;

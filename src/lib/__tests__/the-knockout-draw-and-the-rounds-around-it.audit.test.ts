@@ -10,7 +10,8 @@ import { PrismaClient } from "@prisma/client";
  *   a  a round played AFTER the knockout does not make the draw provisional again: it sends nobody into it. CONTROLS: the
  *      medal before it opened again does, and so does a second medal before it that is still open;
  *   b  a cut that was set and never made takes nobody out of the second round: the draw is made from all six;
- *   c  a tie's result saved while a correction is being worked out is not left standing in somebody else's tie;
+ *   c  a tie's result saved while a correction is being worked out is not left standing in somebody else's tie: refused once the round
+ *      is owed a check, taken (and the draw kept for it) before that;
  *   d  how many qualify is changed once the draw is out (the Golf Product Lead's ruling, 20 Dec 2026): until a tie has a result
  *      the knockout is drawn again, after a round scored by hand too. Where the scores of a round the app scores have all been
  *      cleared, nobody holds a place and the draw is kept;
@@ -35,17 +36,20 @@ import { PrismaClient } from "@prisma/client";
 /**
  * For c and n2: the other phone's press, run once and to its end, as the correction asks for the tournament's row to look at the
  * draw: its card is stored and nothing is locked yet. Whatever it read of the draw before that moment is out of date.
+ * `at` "mark": one write sooner, as the correction marks the round owed a check (`Stage.drawOwedAt`), its card stored all the same.
  */
-const meanwhile = vi.hoisted(() => ({ run: null as null | (() => Promise<unknown>), ran: 0 }));
+const meanwhile = vi.hoisted(() => ({ run: null as null | (() => Promise<unknown>), ran: 0, at: "look" as "look" | "mark" }));
 vi.mock("@/lib/db", async () => {
   const { PrismaClient: Client } = await import("@prisma/client");
   const { landsFreely, takesTheEventLock } = await import("./lands-in-between");
+  const marksTheRound = (model: string | undefined, operation: string, args: unknown) =>
+    model === "Stage" && operation === "updateMany" && (args as { data?: { drawOwedAt?: unknown } } | undefined)?.data?.drawOwedAt instanceof Date;
   return {
     prisma: new Client().$extends({
       query: {
-        async $allOperations({ operation, args, query }) {
+        async $allOperations({ model, operation, args, query }) {
           const run = meanwhile.run;
-          if (run && takesTheEventLock(operation, args)) {
+          if (run && (meanwhile.at === "mark" ? marksTheRound(model, operation, args) : takesTheEventLock(operation, args))) {
             meanwhile.run = null;
             await landsFreely(run);
             meanwhile.ran += 1;
@@ -228,6 +232,7 @@ beforeAll(async () => {
 afterEach(() => {
   meanwhile.run = null;
   meanwhile.ran = 0;
+  meanwhile.at = "look";
 });
 afterAll(async () => {
   await rows.event.deleteMany({ where: { name: { startsWith: TAG } } });
@@ -313,12 +318,19 @@ describe.each(FORMATS)("a cut that was set and never made (a %s tournament)", (f
 });
 
 /**
- * c. TOMAS IS CORRECTED TO ONE UNDER, which would put him first and make it Tomas v Five and Six v Bea. Between the card being
- * stored and the draw being looked at, the organizer's other screen records that Six beat Five. From then on a tie has a result
- * and the draw is kept: a result left in a tie Five is not in, or Six is not, is a false result.
+ * c. TOMAS IS CORRECTED TO ONE UNDER, which puts him first and makes it Tomas v Five and Six v Bea. Between the card being stored
+ * and the draw being looked at, the organizer's other screen records that Six beat Five. A result left in a tie Five is not in, or
+ * Six is not, is a false result. Which of two things happens turns on whether the round is marked as owed a check by then:
+ *
+ *   after the mark   no result is recorded on a draw that was not checked against the scores (Golf Product Lead, 23 Dec 2026). The
+ *                    result's own press asks the draw first, the draw is Tomas v Five, and the press is refused in words. This row
+ *                    used to have the result taken here and the old draw kept for it: that was the fault, row 45.
+ *   before the mark  nobody can know yet that the draw is to be asked, so the result is taken. From then on a tie has a result, and
+ *                    the draw is kept.
  */
 describe("a tie's result saved while a correction is being worked out", () => {
-  it("c: Six beats Five between the card being stored and the draw being looked at: the draw is kept, his result is in his own tie, and the organizer is told why", async () => {
+  /** Tomas's correction, Six's win over Five landing in it at `at`: everything that came of the two. */
+  async function sixBeatsFiveMeanwhile(at: "look" | "mark") {
     const t = await tournament("stroke", [medal({ playedOn: clubDayFrom(-1) }), knockout(3)]);
     await cards(t, 0, FIRST);
     await close(t, 0);
@@ -327,23 +339,37 @@ describe("a tie's result saved while a correction is being worked out", () => {
     const before = new Set((await lines()).map((l) => l.id));
 
     let result: unknown = null;
+    meanwhile.at = at;
     meanwhile.run = async () => {
-      result = await setBracketWinner("winners-0-0", t.id.Six, [t.id.Six, t.id.Five]);
+      result = await setBracketWinner("winners-0-0", t.id.Six, [t.id.Six, t.id.Five], "");
     };
     const answer = await saveScorecard(t.stages[0], t.id.Tomas, over(-1));
     expect(meanwhile.ran, "the result never landed between the two: this row did not run").toBe(1);
-    expect(result, "Six's win over Five is taken").toEqual({ ok: true });
     expect(answer.ok, "the corrected card is taken").toBe(true);
 
     // The card's own line, the tie's own line and the app's note that a score went on are other records (by name).
     const others = ["card.correct", "knockout.result", SCORE_DAY_ACTION];
     const tie = await rows.bracketWinner.findMany({ where: { eventId: t.eventId }, select: { key: true, winnerId: true } });
-    expect({
+    const came = {
       ...(await drawn(t)),
       results: tie.map((r) => `${r.key} ${WHO.find((w) => t.id[w] === r.winnerId)}`),
       said: answer.ok ? (answer.said ?? "") : "",
       recorded: (await lines()).filter((l) => !before.has(l.id) && !others.includes(l.action)).map((l) => l.detail),
-    }).toEqual({ ...ON_THE_FIRST, results: ["winners-0-0 Six"], said: HELD, recorded: [HELD] });
+    };
+    return { result, came };
+  }
+
+  it("c: Six beats Five once the round is owed a check: refused, no result is left in anybody's tie, and the draw is made on Tomas's corrected card, once on the record", async () => {
+    const { result, came } = await sixBeatsFiveMeanwhile("look");
+    expect(result, "Six's win over Five is refused: that place holds Tomas v Five on the scores").toMatchObject({ ok: false, error: expect.stringMatching(/^The draw has changed: /) });
+    // The result's press asked the draw and put the change on the record. The correction then finds it standing, which is no news.
+    expect(came).toEqual({ ties: ["Tomas v Five", "Six v Bea"], stored: ["Tomas", "Six", "Bea", "Five"], results: [], said: "", recorded: [CHANGED] });
+  });
+
+  it("c2: Six beats Five between the card being stored and the round being marked: the draw is kept, his result is in his own tie, and the organizer is told why", async () => {
+    const { result, came } = await sixBeatsFiveMeanwhile("mark");
+    expect(result, "Six's win over Five is taken").toEqual({ ok: true });
+    expect(came).toEqual({ ...ON_THE_FIRST, results: ["winners-0-0 Six"], said: HELD, recorded: [HELD] });
   });
 });
 

@@ -58,6 +58,7 @@ import { playsOffForThird, resolveThirdPlace } from "@/lib/domain/third-place";
 import { flightCountFor, formGroups } from "@/lib/domain/grouping";
 import { groupByStandings, positionLookup, shotgunOverWarning, startSlots } from "@/lib/domain/draw";
 import { dealSeed, seededRandom } from "@/lib/domain/seeded-random";
+import { aCutWasMadeBeforeTheKnockout, drawIsShortWords, flightsAsTheCutStands, whoMayBeDrawn } from "@/lib/domain/who-may-be-drawn";
 import {
   survivorCount,
   survivors,
@@ -124,9 +125,13 @@ import { formatFitsRound } from "@/lib/domain/round-choices";
 import { needsCommitteeFigure } from "@/lib/domain/committee-figure";
 import { defaultTeeFor } from "@/lib/domain/venue";
 import { teeForPlay, teeViewsOf, roundCourseHandicaps, rosterTeeId, teesForRoster } from "@/lib/services/handicaps";
+import { divisionFiguresOf, type DivisionRound } from "@/lib/services/division-handicap";
+import { divisionFigure } from "@/lib/domain/division-figure";
 import { teesOwedFact } from "@/lib/domain/launch-check";
 import { figureRefusal } from "@/lib/domain/committee-figure";
 import { everyRoundCounts } from "@/lib/domain/league-of";
+// Above its first use (the round robin cell): a lint rule refuses an imported name read above the line that imports it.
+import { currentRoundIndex } from "@/lib/services/tournament";
 import { holdsNoOverallTotal, rankedScore } from "@/lib/domain/ranked-score";
 import { bestBallAllowance, bestBallSideAllowances } from "@/lib/round-allowance";
 import { REWORK_GIVES_STROKES, reworkAsk, sideRework } from "@/lib/domain/best-ball-side-rework";
@@ -1855,6 +1860,51 @@ describe("forfeits, at every field size", () => {
 });
 
 /**
+ * WHICH ROUND ROBIN OF A SERIES IS BEING PLAYED, at every field size (F-RR-NEXT). Two rounds, both drawn at the start. A
+ * match is over when one side leads by more holes than remain (Rule 3.2a(3)), and not when its first hole is in: the round
+ * stays Round 1 while any match of it is still out. One never finished holds nobody once those out on Round 2 outnumber
+ * those who are not.
+ */
+describe("a round robin opens the next round only when it is over, at every field size", () => {
+  const card = (won: number) => JSON.stringify([...new Array(won).fill("A"), ...new Array(18 - won).fill(null)]);
+  const TODAY = "2027-01-04";
+  /** Two rounds, the second on this day, or on none. */
+  const series = (second = "") => [{ id: "r1", closedAt: null, playedOn: "" }, { id: "r2", closedAt: null, playedOn: second }];
+  const ONE_HOLE = card(1);
+  const TEN_AND_EIGHT = card(10);
+
+  for (const n of FIELD_SIZES) {
+    it(`${n} player(s)`, () => {
+      const perRound = Math.floor(n / 2);
+      /** Round 1 with this many matches over and the rest one hole old; Round 2 with this many begun and the rest blank. */
+      const at = (over: number, out: number, day: string | null = null, second = "") =>
+        currentRoundIndex(series(second), Array.from({ length: perRound }, (_, i) => [
+          { stageId: "r1", holes: i < over ? TEN_AND_EIGHT : ONE_HOLE, startHole: 1 },
+          { stageId: "r2", holes: i < out ? ONE_HOLE : card(0), startHole: 1 },
+        ]).flat(), day, TODAY);
+      if (perRound === 0) return expect(at(0, 0), "nobody to play").toBe(-1);
+      for (let over = 0; over < perRound; over += 1) {
+        for (let out = 0; out <= perRound; out += 1) {
+          const cell = `${over} of ${perRound} over, ${out} out on Round 2`;
+          expect(at(over, out), cell).toBe(out > perRound - out ? 1 : 0);
+          // Round 2's own day has come (18 Dec 2026): league night is the calendar, whatever is still out on Round 1.
+          expect(at(over, out, "r2"), `${cell}, on its own day`).toBe(1);
+          // A day still to come on Round 2 changes nothing while a match of Round 1 is out.
+          expect(at(over, out, null, "2027-01-05"), `${cell}, Round 2 tomorrow`).toBe(out > perRound - out ? 1 : 0);
+        }
+      }
+      for (let out = 0; out <= perRound; out += 1) {
+        const cell = `every match over, ${out} of ${perRound} out on Round 2`;
+        expect(at(perRound, out), cell).toBe(1);
+        // The night's table stays up until Round 2's own day, or until more than half of Round 2 is out (18 Dec 2026).
+        expect(at(perRound, out, null, "2027-01-05"), `${cell}, Round 2 tomorrow`).toBe(out > perRound - out ? 1 : 0);
+        expect(at(perRound, out, "r2", TODAY), `${cell}, Round 2 today`).toBe(1);
+      }
+    });
+  }
+});
+
+/**
  * A result held in dispute, at every field size (2026-11-08, found by J49).
  *
  * The server holds a disputed match off the table by blanking its holes to
@@ -2621,7 +2671,7 @@ describe("matrix: a tournament that keeps no set, on every field size (D19-29-FO
           }
           /**
            * THE ROSTER (flights, registration, flights made by handicap), with no round in hand, built as the event-wide map is
-           * (`tournament.ts`, `regroup.ts`): the Handicap Index as it is, never B's first set (20.6 was 26 there; "Keeps no set", 4).
+           * (`tournament.ts`): the Handicap Index as it is, never B's first set (20.6 was 26 there; "Keeps no set", 4).
            */
           const roster = courseHandicapMap(
             players.map((p) => ({ ...p, flightTeeId: null })),
@@ -2634,6 +2684,24 @@ describe("matrix: a tournament that keeps no set, on every field size (D19-29-FO
           for (const p of players) {
             const got = roster.exact(p.id);
             if (got === undefined || Math.abs(got - Math.round(p.handicap * 10) / 10) > 1e-9) wrong.push(`${policy}, the roster, ${p.id} ${p.handicap}: ${got}, by hand the index`);
+          }
+          /**
+           * FLIGHTS MADE BY HANDICAP (`divisionFiguresOf`), whichever course the first round is at: the same figure, and one
+           * player in three put on Blue is ordered on Blue, on B's par 72, though Round 1 names no course ("roster tees keeps no set").
+           */
+          const field = players.map((p, i) => ({ ...p, teeId: i % 3 === 0 ? "blue" : null }));
+          for (const first of [rounds[0], rounds[2], rounds[3]]) {
+            const stages: DivisionRound[] = [
+              { type: "Stroke Play Round", position: 1, holes: 18, courseId: "second", teeId: null },
+              { type: "Stroke Play Round", position: 0, holes: 18, ...first.stage },
+            ];
+            const figures = divisionFiguresOf({ tees, rounds: stages, event, field, flightTeeOf: new Map() });
+            for (const p of field) {
+              const i10 = Math.round(p.handicap * 10);
+              const want = p.teeId && policy === "own" ? onB(i10, "blue") : i10 / 10;
+              const got = divisionFigure(figures, p);
+              if (Math.abs(got - want) > 1e-9) wrong.push(`${policy}, flights, first ${first.label}, ${p.id} ${p.handicap} ${p.teeId ?? "no set"}: ${got}, by hand ${want}`);
+            }
           }
         }
         expect(wrong).toEqual([]);
@@ -3153,6 +3221,58 @@ describe("a bracket never crowns a champion of a final nobody played", () => {
     const draw = drawBrackets(field(3), "split");
     expect(draw.second.length).toBe(1);
     expect(buildBracket("consolation", draw.second, {}).champion).toBeNull();
+  });
+});
+
+/**
+ * A FLIGHT THAT HOLDS ONE PLAYER HOLDS NOBODY ELSE BACK, AND KEEPS HER PLACE (the Golf Product Lead, 24 Dec 2026, section 6):
+ * three flights of one, two and four, her flight first, in the middle and last, two of them of one, and in every order they
+ * can be finished in. She has no match, so her flight is finished only when the club records her.
+ *
+ * AND ONE THAT HOLDS NOBODY HAS GONE (sheet of 24 Dec, section 8): it keeps no place, and where it was the first, the next flight
+ * with somebody in it is the first now, whose own Final still to be played holds the list back.
+ *
+ * The place is counted, never offset: how many finished ahead of him, plus one. Ahead are everybody in the flights above and,
+ * in his own flight, whoever won more ties. Nobody has a place while his own flight is unfinished, nor while the first flight
+ * has a Final still to be played.
+ */
+describe("a flight of one player holds nobody else back, and her place is kept", () => {
+  const SHAPES = [[1, 4, 4], [4, 1, 4], [4, 4, 1], [1, 1, 4], [1, 4, 1], [4, 1, 1], [1, 2, 4], [2, 1, 4], [1, 4], [4, 1], [1, 1], [0, 4], [0, 1, 4], [1, 0, 4], [0, 4, 4], [4, 0, 1]];
+  const ORDERS = (n: number): number[][] => (n === 1 ? [[0]] : ORDERS(n - 1).flatMap((o) => Array.from({ length: n }, (_, at) => [...o.slice(0, at), n - 1, ...o.slice(at)])));
+  /** The better seed wins every tie, so in a flight of four the seeds win 2, 1, 0 and 0; the one player of a flight of one, none. */
+  const TIES_WON: Record<number, number[]> = { 0: [], 1: [0], 2: [1, 0], 4: [2, 1, 0, 0] };
+  const playersOf = (flight: number, size: number): Player[] => Array.from({ length: size }, (_, i) => ({ id: `f${flight}s${i}`, name: `Flight ${flight} seed ${i + 1}`, handicap: i, seed: i + 1 }));
+  const drawn = (flight: number, size: number, finished: boolean) => {
+    const at = (round: number, tie: number) => `${flightKind(flight)}-${round}-${tie}`;
+    const seed = (i: number) => `f${flight}s${i}`;
+    const won: Record<string, string> = size === 4 ? { [at(0, 0)]: seed(0), [at(0, 1)]: seed(1), [at(1, 0)]: seed(0) } : { [at(0, 0)]: seed(0) };
+    return buildBracket(flightKind(flight), playersOf(flight, size), finished && size > 0 ? won : {});
+  };
+  const byHand = (shape: number[], done: ReadonlySet<number>) => {
+    const first = shape.findIndex((n) => n > 0);
+    if (shape[first] > 1 && !done.has(first)) return [];
+    return shape.flatMap((size, flight) => {
+      if (!done.has(flight)) return [];
+      const above = shape.slice(0, flight).reduce((all, n) => all + n, 0);
+      return TIES_WON[size].map((won, i) => `f${flight}s${i} ${above + TIES_WON[size].filter((other) => other > won).length + 1}`);
+    });
+  };
+
+  it.each(SHAPES.map((shape) => ({ shape, called: shape.join(", ") })))("flights of $called, finished in every order", ({ shape }) => {
+    for (const order of ORDERS(shape.length)) {
+      const done = new Set<number>();
+      const given = new Map<string, number>();
+      for (const flight of order) {
+        done.add(flight);
+        const places = bracketFinishOrderAll(shape.map((size, i) => drawn(i, size, done.has(i))));
+        expect(places.map((p) => `${p.playerId} ${p.rank}`).sort(), `finished so far: ${[...done].join(", ")}`).toEqual(byHand(shape, done).sort());
+        for (const p of places) {
+          expect(given.get(p.playerId) ?? p.rank, `${p.playerId}'s place moved`).toBe(p.rank);
+          given.set(p.playerId, p.rank);
+        }
+      }
+      expect(given.size, "everybody ends with a place").toBe(shape.reduce((all, n) => all + n, 0));
+    }
   });
 });
 
@@ -8500,7 +8620,7 @@ describe("matrix: a round's money waits for returned cards", () => {
         for (let mix = 0; mix < 4 ** 4; mix += 1) {
           // Each card: 0 full and returned, 1 full and only entered, 2 a hole short and returned, 3 a hole short and entered.
           const kinds = [0, 1, 2, 3].map((i) => Math.floor(mix / 4 ** i) % 4);
-          const cards = kinds.map((k, i) => ({ stageId: "r1", playerId: `p${i}`, strokes: k < 2 ? FULL : SHORT, returned: k % 2 === 0 }));
+          const cards = kinds.map((k, i) => ({ stageId: "r1", playerId: `p${i}`, strokes: k < 2 ? FULL : SHORT, returned: k % 2 === 0, bySide: false }));
           const got = roundMoneyFinality({
             stageId: "r1",
             holeCount: 18,
@@ -8516,9 +8636,46 @@ describe("matrix: a round's money waits for returned cards", () => {
           if (got.final !== want) wrong.push(`${kinds.join("")}: final ${got.final}, want ${want}`);
           const toReturn = cardsSigned ? kinds.filter((k) => k % 2 === 1).length : 0;
           if (got.cardsToReturn !== toReturn) wrong.push(`${kinds.join("")}: ${got.cardsToReturn} to return, want ${toReturn}`);
+          // A single player's card can be returned before the close, so his round never says it waits for the close.
+          if (got.waitsForTheClose) wrong.push(`${kinds.join("")}: said to wait for the close`);
         }
         expect(wrong).toEqual([]);
       });
+    }
+  }
+
+  /**
+   * A SIDE'S STROKE-PLAY CARD (Golf Product Lead, 24 Dec 2026): returned by the close or the completion and by nothing else,
+   * so an open signed round of them is never final, however full. The words follow: "final when the round is closed" is true
+   * only once every hole of every card the round is owed is in. Every mix of four cards full or a hole short, with the
+   * field in and with two more players still to come.
+   */
+  for (const cardsSigned of [true, false]) {
+    for (const closing of ["open", "closed", "completed"] as const) {
+      for (const owed of [4, 6]) {
+        it(`a side's four cards, ${cardsSigned ? "signed" : "casual"}, ${closing}, ${owed} players in the round: every mix`, () => {
+          const wrong: string[] = [];
+          for (let mix = 0; mix < 2 ** 4; mix += 1) {
+            const full = [0, 1, 2, 3].map((i) => Math.floor(mix / 2 ** i) % 2 === 0);
+            const got = roundMoneyFinality({
+              stageId: "r1",
+              holeCount: 18,
+              cards: full.map((f, i) => ({ stageId: "r1", playerId: `p${i}`, strokes: f ? FULL : SHORT, returned: false, bySide: true })),
+              cardsSigned,
+              matches: [],
+              eventCompleted: closing === "completed",
+              expectedCards: owed,
+              roundClosed: closing === "closed",
+            });
+            const everyHoleIn = full.every(Boolean) && owed === 4;
+            const want = closing !== "open" || (!cardsSigned && everyHoleIn);
+            if (got.final !== want) wrong.push(`${full.join()}: final ${got.final}, want ${want}`);
+            const wait = closing === "open" && cardsSigned && everyHoleIn;
+            if (got.waitsForTheClose !== wait) wrong.push(`${full.join()}: waits for the close ${got.waitsForTheClose}, want ${wait}`);
+          }
+          expect(wrong).toEqual([]);
+        });
+      }
     }
   }
 });
@@ -8572,6 +8729,111 @@ describe("matrix: the tees a field plays when nobody chose, or a women's set was
       expect(wrong).toEqual([]);
     });
   }
+});
+
+/**
+ * Fault H (22 Dec 2026), the Golf Pro's ruling 3: a field is put in flights by each player's EXACT Course Handicap off the
+ * tees they play in the FIRST PLAYING ROUND. Every way a tournament can say where that round is and off what: one course
+ * ticked or two (either listed first), the round's course or the tournament's, the tournament's tees named here or at the
+ * other course, the round's own tees, and a first round that is not first in the list nor first by position.
+ *
+ * Rule 6.1 worked in whole numbers, a route the code does not take: the index in tenths, ratings in tenths, so
+ * n = Index10 x Slope + (CR10 - Par10) x 113 is the Course Handicap in 1130ths. An unrated set converts nothing: n = Index10 x 113.
+ * The par is the CARD's: A's holes add to 71, B's to 72.
+ *
+ *   A White 70.1 / 125   n = 125 i - 1017      A Red 67.0 / 113   n = 113 i - 4520      B White 72.4 / 130   n = 130 i + 452
+ *
+ * Off A White, A Red for the two with their own: 2.0 1483 | 5.0 5233 | 9.6 10983 | 10.0 11483 | 20.6 24733 | 29.0R 28250 |
+ * 24.0 28983 | 35.0R 35030 | 30.0 36483. 9.6 and 10.0 are both 10 in whole strokes and 10.0 entered first, so a draw on the
+ * whole number puts them the other way round across the first band's edge.
+ */
+describe("matrix: the flights are made off the first playing round's tees, wherever it is said", () => {
+  const PARS_A = [4, 5, 3, 4, 4, 3, 4, 5, 4, 4, 3, 4, 5, 4, 4, 3, 4, 4];
+  const PARS_B = [4, 5, 3, 4, 4, 4, 3, 4, 5, 4, 4, 3, 4, 5, 4, 3, 4, 5];
+  const SI = JSON.stringify(Array.from({ length: 18 }, (_, i) => i + 1));
+  const set = (id: string, position: number, courseRating: number, slopeRating: number, par: number) => ({
+    id, name: `zz ${id}`, gender: "", position, courseRating, slopeRating, par, pars: "[]", yards: "[]", strokeIndex: "[]",
+  });
+  const courseOf = (id: string, pars: number[], tees: ReturnType<typeof set>[]) =>
+    teeViewsOf({ id, name: `zz ${id}`, pars: JSON.stringify(pars), yards: "[]", strokeIndex: SI, tees });
+  const A = courseOf("A", PARS_A, [set("Agold", 0, 0, 0, 71), set("Awhite", 1, 70.1, 125, 71), set("Ared", 2, 67.0, 113, 71)]);
+  const B = courseOf("B", PARS_B, [set("Bgold", 0, 0, 0, 72), set("Bwhite", 1, 72.4, 130, 72)]);
+  /** In tenths, per set; an unrated set is the index itself. */
+  const RULE: Record<string, (i: number) => number> = {
+    Awhite: (i) => 125 * i + (701 - 710) * 113,
+    Ared: (i) => 113 * i + (670 - 710) * 113,
+    Bwhite: (i) => 130 * i + (724 - 720) * 113,
+    bare: (i) => 113 * i,
+  };
+  /** In the order they entered, which is their seed: not the order they come out in. */
+  const FIELD = [
+    { id: "p30.0", i: 300, own: null },
+    { id: "p35.0", i: 350, own: "Ared" },
+    { id: "p20.6", i: 206, own: null },
+    { id: "p10.0", i: 100, own: null },
+    { id: "p29.0", i: 290, own: "Ared" },
+    { id: "p24.0", i: 240, own: null },
+    { id: "p9.6", i: 96, own: null },
+    { id: "p5.0", i: 50, own: null },
+    { id: "p2.0", i: 20, own: null },
+  ];
+  const field = FIELD.map((p) => ({ id: p.id, handicap: p.i / 10, teeId: p.own, gender: "M" }));
+  const seedOf = (id: string) => FIELD.findIndex((p) => p.id === id) + 1;
+  const round = (position: number, courseId: string | null, teeId: string | null = null, type = "Stroke Play Round"): DivisionRound =>
+    ({ type, position, holes: 18, teeId, courseId });
+  const eventAt = (courseId: string | null, defaultTeeId: string | null) =>
+    ({ courseId, defaultTeeId, teePolicy: "own", customPars: "", customStrokeIndex: "" });
+  /** Three flights of three by hand: lowest first, level figures in the order they entered. */
+  const flightsBy = (n: (p: (typeof FIELD)[number]) => number) => {
+    const order = [...FIELD].sort((x, y) => n(x) - n(y) || seedOf(x.id) - seedOf(y.id)).map((p) => p.id);
+    return [order.slice(0, 3), order.slice(3, 6), order.slice(6)].map((g) => [...g].sort());
+  };
+  /** The set each player plays by hand: their own where it is at the round's course, else the round's. */
+  const onTheRound = (theRounds: string, own: string | null) => (own && own[0] === theRounds[0] ? own : theRounds);
+  const CASES: { name: string; tees: typeof A; rounds: DivisionRound[]; event: ReturnType<typeof eventAt>; plays: string }[] = [
+    { name: "one course ticked, nothing named anywhere", tees: A, rounds: [round(0, null)], event: eventAt(null, null), plays: "Awhite" },
+    { name: "two ticked, the away course listed first, Round 1 at A", tees: [...B, ...A], rounds: [round(0, "A")], event: eventAt(null, null), plays: "Awhite" },
+    { name: "two ticked, A listed first, Round 1 at A", tees: [...A, ...B], rounds: [round(0, "A")], event: eventAt(null, null), plays: "Awhite" },
+    { name: "two ticked, the tournament at A, Round 1 names none", tees: [...B, ...A], rounds: [round(0, null)], event: eventAt("A", null), plays: "Awhite" },
+    { name: "two ticked, White named as the tournament's tees", tees: [...B, ...A], rounds: [round(0, "A")], event: eventAt(null, "Awhite"), plays: "Awhite" },
+    { name: "two ticked, the tournament's tees named at the other course", tees: [...B, ...A], rounds: [round(0, "A")], event: eventAt(null, "Bwhite"), plays: "Awhite" },
+    { name: "Round 1 is played off A Red", tees: [...B, ...A], rounds: [round(0, "A", "Ared")], event: eventAt(null, "Awhite"), plays: "Ared" },
+    {
+      name: "the first round is at B: second by position, listed after a later round at A and behind a stage nobody plays",
+      tees: [...A, ...B],
+      rounds: [round(2, "A"), round(1, "B"), round(0, "A", null, "Qualification Stage")],
+      event: eventAt(null, null),
+      plays: "Bwhite",
+    },
+  ];
+  const expectedN = (c: (typeof CASES)[number], p: (typeof FIELD)[number]) => RULE[onTheRound(c.plays, p.own)](p.i);
+
+  for (const c of CASES) {
+    it(`${c.name}: every figure is the Rule's off ${c.plays}, and the flights are the ones they make`, () => {
+      const figures = divisionFiguresOf({ tees: c.tees, rounds: c.rounds, event: c.event, field, flightTeeOf: new Map() });
+      const wrong: string[] = [];
+      for (const p of FIELD) {
+        const want = expectedN(c, p) / 1130;
+        const got = divisionFigure(figures, field.find((f) => f.id === p.id)!);
+        if (Math.abs(got - want) > 1e-9) wrong.push(`${p.id}: ${got}, the Rule ${want.toFixed(4)}`);
+      }
+      expect(wrong).toEqual([]);
+      const players = field.map((p) => ({ id: p.id, name: `zz ${p.id}`, handicap: divisionFigure(figures, p), seed: seedOf(p.id) }));
+      const made = formGroups(players, "divisions", { mode: "count", value: 3 }).map((g) => [...g.playerIds].sort());
+      expect(made).toEqual(flightsBy((p) => expectedN(c, p)));
+    });
+  }
+
+  it("CONTROL: the first set in the list, and whole strokes, each make other flights from the same field", () => {
+    const right = flightsBy((p) => RULE[onTheRound("Awhite", p.own)](p.i));
+    expect(right).toEqual([["p2.0", "p5.0", "p9.6"], ["p10.0", "p20.6", "p29.0"], ["p24.0", "p35.0", "p30.0"].sort()]);
+    // What the flights were made off before: the first set listed, unrated, so the field's bare indexes beside Red's own.
+    const firstListed = flightsBy((p) => (p.own ? RULE.Ared(p.i) : RULE.bare(p.i)));
+    expect(firstListed).not.toEqual(right);
+    // The same Course Handicaps in whole strokes, level ones in the order they entered.
+    const whole = flightsBy((p) => Math.floor((2 * RULE[onTheRound("Awhite", p.own)](p.i) + 1130) / 2260) * 1130);
+    expect(whole).not.toEqual(right);
+  });
 });
 
 /**
@@ -8657,6 +8919,79 @@ describe("matrix: a draw that changes under a report, or under a press", () => {
       expect(wrong).toEqual([]);
       // CONTROL: the cell met both answers. Two players: the only change is which side each is on, so the tie always holds.
       expect(n === 2 ? refused === 0 && taken > 0 : refused > 0, `${n} players: taken ${taken}, refused ${refused}`).toBe(true);
+    });
+  }
+});
+
+/**
+ * NOBODY WHO MISSED A CUT THAT WAS MADE IS DRAWN (the Golf Professional's rulings of 20 Dec 2026, section 2, and 22 Dec, G2
+ * to G4; `whoMayBeDrawn`, the one answer). Every field size, a cut made or only set into each round before the knockout, in
+ * every combination, and one into a round after it. Worked here by another route than the code's: each player's count of
+ * the cuts made before the knockout that left him in, against the count of those cuts. Invariants, against the ruling:
+ *  - a player left out by any cut made before the knockout is never drawable, and the draw is never made up with him;
+ *  - a player in every such cut is drawable, whether or not he has played (a walkover is not a reason to drop him);
+ *  - a cut set and never made, and a cut into a round after the knockout, put nobody out;
+ *  - the words say the draw is short exactly where fewer can be drawn than the number, with the figures that are so;
+ *  - a flight with a result keeps everybody; any other only ever loses players, and loses exactly the ones a cut left out.
+ */
+describe("matrix: a player who missed a cut that was made is never drawn", () => {
+  const ROUNDS = [
+    { id: "r1", position: 0, type: "Stroke Play Round" },
+    { id: "r2", position: 1, type: "Stroke Play Round" },
+    { id: "r3", position: 2, type: "Round Robin" },
+    { id: "ko", position: 3, type: "Bracket Stage" },
+    { id: "after", position: 4, type: "Stroke Play Round" },
+  ];
+  const INTO = ["r2", "r3", "after"];
+  for (const n of FIELD_SIZES) {
+    it(`${n} players: drawable is exactly who made every cut made before the knockout`, () => {
+      const wrong: string[] = [];
+      const ids = field(n).map((p) => p.id);
+      const random = seededRandom(dealSeed(`cut-drawn-${n}`, 1));
+      // 0 no cut, 1 set and never made, 2 made: into r2, r3 and the round after the knockout.
+      for (let shape = 0; shape < 27; shape += 1) {
+        const kinds = [shape % 3, Math.floor(shape / 3) % 3, Math.floor(shape / 9) % 3];
+        const fields = new Map<string, Set<string> | null>();
+        for (const [i, round] of INTO.entries()) fields.set(round, kinds[i] === 2 ? new Set(ids.filter(() => random() < 0.6)) : null);
+        const cutMadeInto = (id: string) => fields.get(id) ?? null;
+        const madeBefore = INTO.slice(0, 2).filter((r) => fields.get(r));
+        const shown = `${n} players, cuts ${kinds.join("")}`;
+        const drawable = whoMayBeDrawn(ids, [...ROUNDS].reverse(), cutMadeInto);
+        for (const id of ids) {
+          const leftIn = madeBefore.filter((r) => fields.get(r)!.has(id)).length;
+          if ((leftIn === madeBefore.length) !== drawable.has(id)) wrong.push(`${shown}: ${id} drawable ${drawable.has(id)}, in ${leftIn} of ${madeBefore.length} cuts`);
+        }
+        if ([...drawable].some((id) => !ids.includes(id))) wrong.push(`${shown}: somebody drawn who is not in the field`);
+        if (aCutWasMadeBeforeTheKnockout(ROUNDS, cutMadeInto) !== madeBefore.length > 0) wrong.push(`${shown}: a cut was made before the knockout, or not`);
+        // With no knockout nobody is out, whatever was cut.
+        if (whoMayBeDrawn(ids, ROUNDS.filter((r) => r.id !== "ko"), cutMadeInto).size !== n) wrong.push(`${shown}: no knockout, and somebody is out`);
+
+        // The words, overall and in two flights: short exactly where fewer are left than the number.
+        const half = Math.ceil(n / 2);
+        for (const places of [1, 2, 4, 6, 8]) {
+          const left = drawable.size;
+          const [said] = drawIsShortWords([{ flight: null, places, left }]);
+          if ((said !== undefined) !== left < places) wrong.push(`${shown}, top ${places}: short words ${said ?? "none"} with ${left} left`);
+          if (said && left > 0 && !said.includes(`the draw has ${left} and not ${places}.`)) wrong.push(`${shown}, top ${places}: ${said}`);
+          const lines = [ids.slice(0, half), ids.slice(half)].map((f, i) => ({ flight: `F${i}`, places, left: f.filter((id) => drawable.has(id)).length }));
+          const flightWords = drawIsShortWords(lines);
+          if (flightWords.length !== lines.filter((l) => l.left < l.places).length) wrong.push(`${shown}, top ${places} of each: ${flightWords.length} flight sentences`);
+          if (flightWords.some((w) => !/can still be drawn/.test(w))) wrong.push(`${shown}: a flight sentence without "can still be drawn"`);
+        }
+
+        // A division into two flights, the first with a result in it.
+        const brackets = [{ playerIds: ids.slice(0, half) }, { playerIds: ids.slice(half) }];
+        const withResults: string[][] = [[], ["winners-0-0"]];
+        for (const resultKeys of withResults) {
+          const now = flightsAsTheCutStands(brackets, resultKeys, ROUNDS, cutMadeInto);
+          now.forEach((kept, i) => {
+            const was = brackets[i].playerIds;
+            const want = resultKeys.length > 0 && i === 0 ? was : was.filter((id) => drawable.has(id));
+            if (kept.join() !== want.join()) wrong.push(`${shown}, flight ${i}${resultKeys.length ? " (a result in flight 0)" : ""}: ${kept.join()} not ${want.join()}`);
+          });
+        }
+      }
+      expect(wrong).toEqual([]);
     });
   }
 });

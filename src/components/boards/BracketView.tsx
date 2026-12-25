@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "@/components/RoomLink";
 import { BracketClient } from "@/components/BracketClient";
+import { LoneFlightNote } from "@/components/LoneFlightNote";
 import { QualificationPanel } from "@/components/QualificationPanel";
 import { byeLine } from "@/lib/domain/bracket";
 import { keepingPreview } from "@/lib/services/screens-shown";
@@ -52,6 +53,11 @@ export async function BracketView({
         </p>
       )}
       {lead}
+      {/* Two flights by number, one of them holding one player (24 Dec 2026): there is no flights panel to say it, so it is said here,
+          with the press that records her. A division into flights says it on its own panel. Staff's. */}
+      {isStaff &&
+        !readOnly &&
+        view.lone.map(({ lone, choices }) => <LoneFlightNote key={lone.key} lone={lone} choices={choices} finished={view.finished} />)}
       {/* The draw says what it is: made from part of the qualifying (the names change with every score), and a tie for the last
           place that nobody has settled. Both are golf, so everybody reads them (the Golf Pro, B150-GP G1 and G2). */}
       {view.provisional && (
@@ -64,6 +70,21 @@ export async function BracketView({
           {words}
         </p>
       ))}
+      {/* A play-off at the cut settled the cut, not the order of those it sent through (G1, 22 Dec 2026). Staff's. */}
+      {isStaff &&
+        view.playOffAtTheCut.map((words) => (
+          <p key={words} data-bracket-playoff-at-the-cut="" role="note" className="text-muted" style={{ margin: "0 0 12px", fontSize: 14, lineHeight: 1.5, maxWidth: "62ch" }}>
+            {words}
+          </p>
+        ))}
+      {/* Why the draw holds fewer than the number: players who were cut are never drawn to make it up (ruling, 20 Dec 2026), or the
+          round's card has no stroke index (24 Dec 2026). Staff's. */}
+      {isStaff &&
+        view.drawIsShort.map((words) => (
+          <p key={words} data-bracket-short="" role="note" className="text-muted" style={{ margin: "0 0 12px", fontSize: 14, lineHeight: 1.5, maxWidth: "62ch" }}>
+            {words}
+          </p>
+        ))}
       <BracketClient
         winners={view.winners}
         consolation={view.consolation}
@@ -85,6 +106,9 @@ export async function BracketView({
         locale={view.locale}
         seeded={view.seeded}
         awaitingFlights={view.awaitingFlights}
+        byNumber={mode === "split"}
+        hasLeft={view.hasLeft}
+        staff={isStaff}
       />
       {third && (() => {
         // A player reads only the golf (B150-D3b); staff are told the screen to make the play-off on and the one to enter it on.

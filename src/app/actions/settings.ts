@@ -5,8 +5,11 @@ import { prisma } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { sessionOnScreen } from "@/lib/services/shown-event";
 import { assertEventWritable } from "@/lib/services/club-archive";
-import { cleanSettings, usesAccessCodes, houseDefaultsOf, houseDefaultColumns, type TournamentSettings } from "@/lib/tournament-settings";
+import { cleanSettings, usesAccessCodes, houseDefaultsOf, houseDefaultColumns, TEE_POLICY_LABEL, type TournamentSettings } from "@/lib/tournament-settings";
+import { lookAgain, type SeenFact } from "@/lib/domain/seen-figure";
+import { pressAsSeen } from "@/lib/services/seen-press";
 import { lockoutRefusal, revokesCodes } from "@/lib/domain/access-lockout";
+import { oneId } from "@/lib/domain/one-id";
 import { generateAccessCode } from "@/lib/codes";
 import { ensureRoundCodes, revokeRoundCodes, strandedEntrantCount } from "@/lib/services/round-codes";
 import { organizationAccess } from "@/lib/services/org-access";
@@ -25,7 +28,18 @@ import { lockEventFirst } from "@/lib/services/round-cards";
 export interface SettingsResult {
   ok: boolean;
   error?: string;
+  /** A choice made over one another screen changed since it was seen: what the club holds now (D19-UNTOUCHED-BOX). */
+  changed?: Record<string, unknown>;
 }
+
+/**
+ * WHO MAY PLAY OTHER TEES DECIDES EVERY COURSE HANDICAP (D19-UNTOUCHED-BOX; the Golf Product Lead's ruling of 22 Dec 2026, "Forms still
+ * to cover", rule 2): chosen over a policy another screen changed since the person saw it (`saw.teePolicy`), the press is refused
+ * once, naming the policy held. Every other setting is a plain choice, written as sent.
+ */
+const TEE_POLICY_FACTS: readonly SeenFact[] = [{ name: "teePolicy", parts: ["teePolicy"], decides: true, clean: (_p, v) => cleanSettings({ teePolicy: v }).teePolicy }];
+const SEEN_MOVED = "SEEN_MOVED";
+const teePolicyMoved = (now: TournamentSettings["teePolicy"]) => lookAgain("Who may play other tees", `“${TEE_POLICY_LABEL[now]}”`);
 
 /**
  * Everything on this screen changed — and so did the public board.
@@ -67,7 +81,29 @@ export async function saveTournamentSettings(input: Partial<TournamentSettings>)
   const event = await prisma.event.findUnique({ where: { id: eventId } });
   if (!event) return { ok: false, error: "Tournament not found." };
 
+  // The tee policy, judged against what it was seen as; a policy sent as held is no change (rule 4).
+  const judged = pressAsSeen(TEE_POLICY_FACTS, { teePolicy: cleanSettings(event).teePolicy }, input);
+  if (!judged.ok) {
+    // Refused: every screen is drawn again with the policy the club holds (design section 3); the card keeps the choice.
+    await refresh();
+    return { ok: false, error: teePolicyMoved(cleanSettings(event).teePolicy), changed: judged.changed };
+  }
   const next = cleanSettings({ ...event, ...input });
+  /**
+   * ONLY WHAT WAS SENT IS WRITTEN (rule 1): a setting this press did not name stays as the club holds it, whoever set it. And the tee
+   * policy only when the judge says to write it (the review of 23 Dec, item 4): sent as held, it writes nothing (rule 4), so it is
+   * never written unguarded over one another screen chose between this read and the write.
+   */
+  const sent = Object.fromEntries(
+    Object.entries(next).filter(
+      ([k]) =>
+        k !== "saw" &&
+        (k !== "teePolicy" || judged.write.includes("teePolicy")) &&
+        Object.prototype.hasOwnProperty.call(input ?? {}, k) &&
+        (input as Record<string, unknown>)[k] !== undefined,
+    ),
+  ) as Partial<TournamentSettings>;
+  const guarded = judged.write.includes("teePolicy") ? { teePolicy: event.teePolicy } : {};
   const wasUsingCodes = usesAccessCodes(cleanSettings(event));
   const nowUsingCodes = usesAccessCodes(next);
 
@@ -111,15 +147,27 @@ export async function saveTournamentSettings(input: Partial<TournamentSettings>)
   // limit is asked at that change, before a setting or a code is written. Any other save is never asked it.
   // A change of tee policy takes the Event lock and asks the rounds rule again behind it (F-R6, 23 Dec 2026), whatever the plan:
   // a first card that landed since the ask above is seen, and refused in the rule's words. Any other save queues behind nobody.
-  const saved = await changeWithinLimit(eventId, { attendanceMode: next.attendanceMode }, async (tx): Promise<string | null> => {
-    if (policyMoves) {
-      await lockEventFirst(tx, eventId);
-      const frozen = await acrossRoundsRefusalUnderLock(tx, eventId, { kind: "field-tees" });
-      if (frozen) return frozen;
-    }
-    await tx.event.update({ where: { id: eventId }, data: next });
-    return null;
-  });
+  // Only what was sent is written, and the policy only over the one read above: one another screen chose in between is judged again
+  // from a fresh read (`SEEN_MOVED`), and what the transaction had done goes back with it.
+  let saved: { ok: true; value: string | null } | { ok: false; error: string };
+  try {
+    saved = Object.keys(sent).length === 0 ? { ok: true, value: null } : await changeWithinLimit(eventId, { attendanceMode: next.attendanceMode }, async (tx): Promise<string | null> => {
+      if (policyMoves) {
+        await lockEventFirst(tx, eventId);
+        const frozen = await acrossRoundsRefusalUnderLock(tx, eventId, { kind: "field-tees" });
+        if (frozen) return frozen;
+      }
+      const wrote = await tx.event.updateMany({ where: { id: eventId, ...guarded }, data: sent });
+      if (wrote.count === 0) throw new Error(SEEN_MOVED);
+      return null;
+    });
+  } catch (e) {
+    if (!(e instanceof Error) || e.message !== SEEN_MOVED) throw e;
+    const now = await prisma.event.findUnique({ where: { id: eventId }, select: { teePolicy: true } });
+    const policy = cleanSettings({ teePolicy: now?.teePolicy }).teePolicy;
+    await refresh();
+    return { ok: false, error: teePolicyMoved(policy), changed: { teePolicy: policy } };
+  }
   if (!saved.ok) return { ok: false, error: saved.error };
   if (saved.value) return { ok: false, error: saved.value };
 
@@ -152,6 +200,7 @@ export async function saveTournamentSettings(input: Partial<TournamentSettings>)
  * fresh code each week — reissuing immediately kills the old one.
  */
 export async function regenerateRoundCode(stageId: string): Promise<SettingsResult> {
+  stageId = oneId(stageId) ?? "";
   const eventId = await requireOrganizer();
   const stage = await prisma.stage.findFirst({ where: { id: stageId, eventId } });
   if (!stage) return { ok: false, error: "Round not found." };

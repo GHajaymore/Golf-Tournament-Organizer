@@ -193,6 +193,8 @@ export function QualificationPanel({
               key={r.id}
               style={{
                 display: "flex",
+                // On a phone the grid is one `1fr` column (globals.css), as wide as its widest row: without this a long name took the page past the edge.
+                minWidth: 0,
                 alignItems: "center",
                 gap: 8,
                 fontSize: 13,

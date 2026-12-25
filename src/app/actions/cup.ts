@@ -17,6 +17,19 @@ import { CUP_MATCH_HAS_SCORES, CUP_SESSION_UNDER_WAY, cupSideSize } from "@/lib/
 import { roundNameInWords } from "@/lib/domain/round-label";
 import { isMatch } from "@/lib/tournament-shape";
 import { TEAM_NAME_MAX } from "@/lib/domain/typed-limits";
+import {
+  choseOverUnseen,
+  clearedOverUnseen,
+  keptSentence,
+  pressedOverUnseen,
+  typedOverUnseen,
+  USE_THE_STANDARD,
+  type PressKind,
+  type Saw,
+  type SeenFact,
+} from "@/lib/domain/seen-figure";
+import { onlyWritten, pressAsSeen, pressKindOf } from "@/lib/services/seen-press";
+import { halves } from "@/lib/domain/final-report";
 
 /**
  * THE TEAM CUP'S CONTROLS (2026-09-28): the target, the holder, and the
@@ -215,29 +228,150 @@ export async function setCupPlayerTeam(playerId: string, groupId: string): Promi
   return { ok: true };
 }
 
-export async function setCupSettings(pointsToWin: number, holderGroupId: string): Promise<Result> {
+/**
+ * HOW THE CUP IS DECIDED IS TWO FACTS (D19-UNTOUCHED-BOX piece D; the Golf Product Lead's ruling of 22 Dec 2026, 5): the points to
+ * win end it, the holder keeps it on a tie. Each decides who lifts it (rule 2), and neither says anything of the other, so a press
+ * of one never writes the other.
+ */
+const CUP_FACTS: readonly SeenFact[] = [
+  { name: "pointsToWin", parts: ["pointsToWin"], decides: true },
+  { name: "holderGroupId", parts: ["holderGroupId"], decides: true, clean: (_p, v) => String(v ?? "").trim() },
+];
+/** The points to win in the ruling's words: "16 points", "14½ points", "more than half the points". */
+const cupPointsWords = (points: number): string => (points > 0 ? `${halves(points)} points` : "more than half the points");
+
+/**
+ * One fact typed or chosen over a figure this person never saw, refused naming what the club holds (the ruling, 5). 0 points are sent
+ * three ways, and only `Use the standard` on Rounds & formats (kind `standard`) is said as a button pressed: the editor's box and the
+ * tile's were emptied (the Golf Product Lead's "piece D's cup line", 23 Dec 2026, 1).
+ */
+async function cupRefusal(
+  eventId: string,
+  fact: string,
+  held: { pointsToWin: number; holderGroupId: string },
+  sent: { pointsToWin?: number; holderGroupId?: string },
+  by: PressKind | undefined,
+): Promise<CupSettingsResult> {
+  await refresh(eventId);
+  if (fact === "pointsToWin") {
+    const now = cupPointsWords(held.pointsToWin);
+    const typed = sent.pointsToWin ?? 0;
+    const error = typed > 0 ? typedOverUnseen(now, halves(typed)) : by === "standard" ? pressedOverUnseen(now, USE_THE_STANDARD) : clearedOverUnseen(now);
+    return { ok: false, error, changed: { pointsToWin: held.pointsToWin } };
+  }
+  const named = await prisma.group.findMany({
+    where: { eventId, isCarrier: false, id: { in: [held.holderGroupId, sent.holderGroupId ?? ""].filter(Boolean) } },
+    select: { id: true, name: true },
+  });
+  const nameOf = (id: string, none: string) => named.find((g) => g.id === id)?.name ?? none;
+  return {
+    ok: false,
+    error: choseOverUnseen(nameOf(held.holderGroupId, "nobody holding it"), nameOf(sent.holderGroupId ?? "", "nobody")),
+    changed: { holderGroupId: held.holderGroupId },
+  };
+}
+
+export type CupSettingsResult = Result & {
+  /** A refusal of a fact typed over one this person never saw: the figure the club holds, for the screen to show. */
+  changed?: { pointsToWin?: number; holderGroupId?: string };
+  /** Beside a yes: each fact this press did not send that another screen changed, and that is kept ("piece D's cup line", 2). */
+  said?: string;
+};
+
+/** The yes, with a sentence for each fact kept that this person has not seen: the points, then the holder; none, and nothing is said. */
+async function cupSaved(eventId: string, kept: readonly string[], held: { pointsToWin: number; holderGroupId: string }): Promise<CupSettingsResult> {
+  const sentences: string[] = [];
+  if (kept.includes("pointsToWin")) sentences.push(keptSentence("The points to win", cupPointsWords(held.pointsToWin), true));
+  if (kept.includes("holderGroupId")) {
+    const now = held.holderGroupId ? await prisma.group.findFirst({ where: { id: held.holderGroupId, eventId, isCarrier: false }, select: { name: true } }) : null;
+    sentences.push(keptSentence("The holder", now?.name ?? "nobody"));
+  }
+  return sentences.length > 0 ? { ok: true, said: sentences.join(" ") } : { ok: true };
+}
+
+/**
+ * The points to win and the holder, either left out when it is not sent (`undefined`): only what is sent is written (rule 1). `press.saw`:
+ * what the person saw of each fact, or after a lost answer every record of it, the newest first, read through `pressAsSeen`
+ * (`domain/seen-figure.ts`). `press.by`: the control pressed, for the refusal's words only. A press that says nothing of what it saw is
+ * stored, as every press was before.
+ */
+export async function setCupSettings(
+  pointsToWin?: number,
+  holderGroupId?: string,
+  press?: { saw?: Saw; by?: PressKind },
+): Promise<CupSettingsResult> {
   const eventId = await requireStaffEvent();
   // Points to win and the holder are how the cup is DECIDED, so they are the rounds' (TD, Q5).
   const locked = await refuseIfLocked(eventId, "rounds", "change how the cup is decided");
   if (locked) return locked;
-  const target = Number(pointsToWin);
-  // Whole or half points, within reason; 0 means "more than half on offer".
-  if (!Number.isFinite(target) || target < 0 || target > 200 || Math.round(target * 2) !== target * 2) {
-    return { ok: false, error: "Points to win is a whole or half number, like 14½ — or 0 for more than half." };
+  // A public endpoint: one of the fixed kinds, or a press that does not say (`PRESS_KINDS`).
+  const by = pressKindOf(press);
+  const sent: { pointsToWin?: number; holderGroupId?: string } = {};
+  // `null` is left out too, never a figure: "left out" is a meaning now (rule 1), and a null read as 0 or "nobody" would be a
+  // change nobody typed.
+  if (pointsToWin != null) {
+    const target = Number(pointsToWin);
+    // Whole or half points, within reason; 0 means "more than half on offer".
+    if (!Number.isFinite(target) || target < 0 || target > 200 || Math.round(target * 2) !== target * 2) {
+      return { ok: false, error: "Points to win is a whole or half number, like 14½ — or 0 for more than half." };
+    }
+    sent.pointsToWin = target;
   }
-  holderGroupId = String(holderGroupId ?? "").trim();
-  // Narrowed to one of THIS event's team flights, in the query itself.
-  const holder = holderGroupId
-    ? await prisma.group.findFirst({
-        where: { id: holderGroupId, eventId, stageId: null, isCarrier: false },
-        select: { id: true, name: true },
-      })
-    : null;
-  if (holderGroupId && !holder) return { ok: false, error: "The holder has to be one of the two teams." };
-  await prisma.event.update({ where: { id: eventId }, data: { cupPointsToWin: target, cupHolderGroupId: holder?.id ?? "" } });
-  await logAudit(eventId, "cup.settings", `Cup: ${target > 0 ? `${target} points to win` : "more than half the points to win"}${holder ? `, ${holder.name} hold it` : ""}`);
-  await refresh(eventId);
-  return { ok: true };
+  let holder: { id: string; name: string } | null = null;
+  if (holderGroupId != null) {
+    const asked = String(holderGroupId ?? "").trim();
+    // Narrowed to one of THIS event's team flights, in the query itself.
+    holder = asked
+      ? await prisma.group.findFirst({
+          where: { id: asked, eventId, stageId: null, isCarrier: false },
+          select: { id: true, name: true },
+        })
+      : null;
+    if (asked && !holder) return { ok: false, error: "The holder has to be one of the two teams." };
+    sent.holderGroupId = holder?.id ?? "";
+  }
+  // Judged against what is held, and written only over it: a figure landed between this read and the write is judged again from
+  // a fresh read, never written over unseen.
+  let lastHeld: { pointsToWin: number; holderGroupId: string } | null = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const row = await prisma.event.findUnique({ where: { id: eventId }, select: { cupPointsToWin: true, cupHolderGroupId: true } });
+    if (!row) return { ok: false, error: "Tournament not found." };
+    const held = { pointsToWin: row.cupPointsToWin, holderGroupId: row.cupHolderGroupId };
+    lastHeld = held;
+    const seen = pressAsSeen(CUP_FACTS, held, { ...sent, saw: press?.saw });
+    if (!seen.ok) return cupRefusal(eventId, seen.fact, held, sent, by);
+    const written = onlyWritten(sent, seen.write);
+    // The club holds it already (rule 4): a resend after a lost answer, a double tap.
+    if (written.pointsToWin === undefined && written.holderGroupId === undefined) return cupSaved(eventId, seen.kept, held);
+    const moved = await prisma.event.updateMany({
+      where: {
+        id: eventId,
+        ...(seen.guard.pointsToWin !== undefined ? { cupPointsToWin: row.cupPointsToWin } : {}),
+        ...(seen.guard.holderGroupId !== undefined ? { cupHolderGroupId: row.cupHolderGroupId } : {}),
+      },
+      data: {
+        ...(written.pointsToWin !== undefined ? { cupPointsToWin: written.pointsToWin } : {}),
+        ...(written.holderGroupId !== undefined ? { cupHolderGroupId: written.holderGroupId } : {}),
+      },
+    });
+    if (moved.count === 0) continue;
+    const said = [
+      written.pointsToWin === undefined ? null : written.pointsToWin > 0 ? `${written.pointsToWin} points to win` : "more than half the points to win",
+      written.holderGroupId === undefined ? null : holder ? `${holder.name} hold it` : "nobody holds it",
+    ].filter(Boolean);
+    await logAudit(eventId, "cup.settings", `Cup: ${said.join(", ")}`);
+    await refresh(eventId);
+    return cupSaved(eventId, seen.kept, held);
+  }
+  // Moved at both writes: said for what it is, from what the club holds now, judged once more as the league does. The fact named
+  // is the one the press would be refused on now; if it would pass now, the fact that moved since the last read, so the sentence
+  // never names a figure that did not change.
+  const now = await prisma.event.findUnique({ where: { id: eventId }, select: { cupPointsToWin: true, cupHolderGroupId: true } });
+  if (!now) return { ok: false, error: "Tournament not found." };
+  const heldNow = { pointsToWin: now.cupPointsToWin, holderGroupId: now.cupHolderGroupId };
+  const again = pressAsSeen(CUP_FACTS, heldNow, { ...sent, saw: press?.saw });
+  const movedFact = (["pointsToWin", "holderGroupId"] as const).find((f) => sent[f] !== undefined && lastHeld !== null && lastHeld[f] !== heldNow[f]);
+  return cupRefusal(eventId, !again.ok ? again.fact : (movedFact ?? (sent.pointsToWin !== undefined ? "pointsToWin" : "holderGroupId")), heldNow, sent, by);
 }
 
 export async function addCupMatch(stageId: string, teamAPlayers: string[], teamBPlayers: string[]): Promise<Result> {

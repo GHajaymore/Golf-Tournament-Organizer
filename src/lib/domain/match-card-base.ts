@@ -1,4 +1,4 @@
-import { adoptStored, sameHole, twoAnswers, type AnyHole, type CardCell, type PairNames, type SaidOver } from "@/lib/domain/card-write";
+import { adoptStored, differsOnlyWhereUntouched, sameHole, twoAnswers, type AnyHole, type CardCell, type PairNames, type SaidOver } from "@/lib/domain/card-write";
 import { holesNamed } from "@/lib/domain/card-saves";
 import { cardAnswered, cardSent, cardToSend, clubAgreed, clubHolds, clubNow, heardLate, memoryFound, memoryKept, notOkAnswer, readWhenReopened, readWherePutBack, TakenLate, thrownAnswer, type ClubCard, type KeptMemory } from "@/lib/domain/club-card";
 import { cleanSeen, copyIsForThisDraw, madeInOf, type Sides } from "@/lib/domain/drawn-as-seen";
@@ -59,7 +59,7 @@ export type MatchDoors = {
 
 /** What a refusal can carry beside its words (n13): each is the door's to say, and none is worked out from the sentence. */
 export type RefusalMarks = {
-  /** It was for a pair no longer in the match, and the club has every figure on its record: the phone may forget it. */
+  /** The club has every figure on its record (a pair no longer in the match; a result sent as the match was conceded): the phone may forget it. */
   forGood?: true;
   /** No other try can change it, and the club holds nothing of it: the phone keeps the card and stops sending it. */
   stopped?: "kept";
@@ -180,7 +180,10 @@ export function madeInAt(kept: Pick<KeptAt, "door" | "eventId" | "stageId"> | nu
   return kept.door === "code" ? madeInOf({ eventId: kept.eventId, stageId: kept.stageId }) : madeInOf({ eventId: kept.eventId });
 }
 
-/** A card ready for the queue, saying whose it is and where it was made. Every tap of a keeper goes through here, so none can leave without. */
+/**
+ * A card ready for the queue, saying whose it is and where it was made. Every tap of a keeper goes through here, so none can leave without.
+ * Nothing of a concession: only a person's press of a result says what its page drew, and a copy is sent by the phone (24 Dec 2026).
+ */
 export function queuedFor<C extends AnyHole>(card: { strokes: (C | null)[]; read: (C | null)[] }, sides: DrawnSides, kept: KeptAs | null): QueuedMatchCard<C> {
   const seen = pairDrawn(sides);
   const madeIn = madeInAt(kept && kept.by);
@@ -270,23 +273,6 @@ export function matchCardQuestion(input: { shown: MatchCardCells; base: CardCell
 /** These holes as this screen draws them, having read `theirs`: what goes to the queue next. */
 export function matchCardOver(cells: readonly CardCell[], theirs: readonly CardCell[]): QueuedMatchCard<CardCell> {
   return { strokes: [...cells], read: cells.map((_, i) => theirs[i] ?? null) };
-}
-
-/**
- * A SAVE THAT LANDED WITH ANOTHER PHONE'S HOLES. Every hole where the stored card differs from what was sent is
- * one this phone did not change against its read: those are the other phone's, the server kept them, and the save
- * is done. A difference on a hole this phone DID change is a real refusal.
- */
-export function differsOnlyWhereUntouched(
-  sent: readonly AnyHole[],
-  read: readonly AnyHole[],
-  stored: readonly AnyHole[],
-): boolean {
-  const n = Math.max(sent.length, read.length, stored.length);
-  for (let i = 0; i < n; i += 1) {
-    if (!sameHole(stored[i], sent[i]) && !sameHole(sent[i], read[i])) return false;
-  }
-  return true;
 }
 
 /** The card as the server held it, fitted to the round. */

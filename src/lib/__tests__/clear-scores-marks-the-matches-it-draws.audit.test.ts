@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { cloneElement, isValidElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { GOLF_FORMATS, sharesOneCard } from "@/lib/formats";
 import { STAGE_TYPES } from "@/lib/stage-types";
@@ -24,6 +24,9 @@ import { STAGE_TYPES } from "@/lib/stage-types";
  * AND THE CARDS ARE MARKED FROM THE ROWS THE PAGE'S STATE WAS READ WITH (24 Dec 2026), as the matches are, and the list of rounds draws
  * those very rows. Every one of them, as stored: one left out of the marks is a round whose clear is always refused. And one saved since
  * has no mark, whether the page draws it (a side's own screen, a match's strokes) or not (the list of rounds): the clear is refused.
+ *
+ * AND A PLAY-OFF HOLE IS LOOKED FOR ONLY WHERE THERE CAN BE ONE (24 Dec 2026, `playoffHolesCanBe`): a tournament with no league in it
+ * is not asked. One that is there and not looked for has no mark, so every clear of its round would be refused.
  *
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/clear-scores-marks-the-matches-it-draws.audit.test.ts
  */
@@ -59,6 +62,8 @@ vi.mock("@/components/KnockoutTies", async (original) => ({ ...(await original<o
 vi.mock("@/lib/services/board-refresh", () => ({ boardChanged: () => {} }));
 
 const { clearRoundScores, confirmMatches, reopenMatch } = await import("@/app/actions/tournament");
+const { setLeagueSettings, setPlayoffHoleWinner } = await import("@/app/actions/league");
+const { prisma: appPrisma } = await import("@/lib/db");
 const { loadEventState, loadEventStateUncached } = await import("@/lib/services/tournament");
 const { default: EntryPage } = await import("@/app/(app)/entry/page");
 const { correctionColumns } = await import("./correction-fixture");
@@ -395,6 +400,83 @@ describe("a round played in pairs", () => {
     expect(own.offered, "kept by tapping, with no way to clear it").toBe(true);
     expect(await clearRoundScores(pairs, [], own.marks)).toMatchObject({ ok: true });
     expect(await holesOf(id)).toBe(BLANK);
+  });
+
+  it.each([
+    ["conceded", false, "Conceded"],
+    ["lost by a pair that did not turn up", true, "Not played"],
+  ] as const)("a match %s says so beside its name: nobody concedes by staying away", async (_what, absent, says) => {
+    const id = await matchIn("Round Robin", "Four-Ball", "holes", BLANK);
+    await prisma.match.update({ where: { id }, data: { forfeitedBy: elms, absentSide: absent ? elms : "" } });
+    const link = (await partsAt(pairs)).find((p) => String(p.props.href ?? "").endsWith(`&m=${id}`));
+    expect(wordsIn(link)).toBe(`${TAG} oaks v ${TAG} elms · ${says}`);
+  });
+
+  describe("the play-off holes among the marks", () => {
+    /** The page opened at the round, with how many times it looked for a play-off hole to mark. */
+    const looked = async () => {
+      const read = vi.spyOn(appPrisma.leaguePlayoffHole, "findMany");
+      try {
+        const { marks } = await openedAt(pairs, pairs);
+        return { times: read.mock.calls.length, marks };
+      } finally {
+        read.mockRestore();
+      }
+    };
+    const LEAGUE = { matchBonus: 2, pairs: 0, playoffs: 0 };
+    const stillStored = () => prisma.leaguePlayoffHole.count({ where: { eventId } });
+    let away = "";
+    beforeEach(async () => {
+      away = (await prisma.group.create({ data: { eventId, name: `${TAG} away`, position: 1 } })).id;
+    });
+    afterEach(async () => {
+      await prisma.leaguePlayoffHole.deleteMany({ where: { eventId } });
+      await prisma.team.updateMany({ where: { eventId }, data: { clubGroupId: null } });
+      await prisma.event.update({ where: { id: eventId }, data: { leaguePoints: "" } });
+      await prisma.group.delete({ where: { id: away } });
+    });
+    /** Oaks and Elms play for a club each, and halve every hole of their one match: a meeting all square. */
+    const levelMeeting = async () => {
+      await prisma.team.update({ where: { id: oaks }, data: { clubGroupId: flight } });
+      await prisma.team.update({ where: { id: elms }, data: { clubGroupId: away } });
+      return matchIn("Round Robin", "Four-Ball", "holes", JSON.stringify(new Array(18).fill("H")));
+    };
+
+    it("a tournament with no league in it is not asked for any", async () => {
+      await matchIn("Round Robin", "Four-Ball", "holes", firstHole("A"));
+      const { times, marks } = await looked();
+      expect(marks, "CONTROL: the page marks the match").toHaveLength(1);
+      expect(times, "read for a tournament that can have none").toBe(0);
+    });
+
+    it("where the state the page was drawn from does not say, they are looked for", async () => {
+      await matchIn("Round Robin", "Four-Ball", "holes", firstHole("A"));
+      layout.read = { ...(await loadEventState(eventId)), mayHavePlayoffHoles: undefined };
+      expect((await looked()).times).toBe(1);
+    });
+
+    it.each(["with the league on", "with its scoring never chosen, or switched off since"])("one recorded on a level meeting, %s: marked, and the page's own marks clear the round and it", async (league) => {
+      await levelMeeting();
+      if (league === "with the league on") expect(await setLeagueSettings({ ...LEAGUE, points: "match" })).toEqual({ ok: true });
+      expect(await setPlayoffHoleWinner(pairs, flight, away, away)).toEqual({ ok: true });
+      expect(await stillStored(), "CONTROL: the play-off hole is recorded").toBe(1);
+      const { times, marks } = await looked();
+      expect(marks, "the match, and the play-off hole it was settled by").toHaveLength(2);
+      expect(times, "one read for all of them").toBe(1);
+      expect(await clearRoundScores(pairs, [], marks)).toMatchObject({ ok: true });
+      expect(await stillStored()).toBe(0);
+    });
+
+    it("a league whose pairs have all been taken down since: its play-off hole is still marked", async () => {
+      await levelMeeting();
+      expect(await setLeagueSettings({ ...LEAGUE, points: "match" })).toEqual({ ok: true });
+      expect(await setPlayoffHoleWinner(pairs, flight, away, flight)).toEqual({ ok: true });
+      await prisma.team.updateMany({ where: { eventId }, data: { clubGroupId: null } });
+      const { marks } = await looked();
+      expect(marks).toHaveLength(2);
+      expect(await clearRoundScores(pairs, [], marks)).toMatchObject({ ok: true });
+      expect(await stillStored()).toBe(0);
+    });
   });
 
   /** A result the club keeps under a match whose card is `over` (`Match.under`). */

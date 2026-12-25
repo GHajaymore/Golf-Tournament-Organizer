@@ -17,7 +17,7 @@
  * on the console cannot disagree about whose it is.
  */
 
-import { normalizeCourseName } from "./venue";
+import { normalizeCourseName } from "./course-name";
 
 export interface CardHeading {
   /** The line that leads — the course, or the club at its own course. */

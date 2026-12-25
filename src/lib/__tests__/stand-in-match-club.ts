@@ -26,6 +26,8 @@ export interface ClubMatch {
   under?: string;
   /** `Match.scoreStatus`, where a row sets it. No save here changes it, so it is for a match the save is to leave alone. */
   status?: string;
+  /** `Match.forfeitedBy`, where a row says that somebody conceded. No save here changes it either. */
+  forfeitedBy?: string;
 }
 export interface ClubAnswer {
   ok: boolean;
@@ -39,7 +41,7 @@ type Names = { a: string; b: string };
 const SIDES = { teamAId: "", teamBId: "" };
 const FIRST = 1;
 export const clubRow = (m: ClubMatch): RowHeld => ({
-  holes: JSON.stringify(m.holes), resultOnly: m.mark, under: m.under ?? "", scoreStatus: m.status ?? "pending", forfeitedBy: "", absentSide: "", enteredBy: "", enteredById: "",
+  holes: JSON.stringify(m.holes), resultOnly: m.mark, under: m.under ?? "", scoreStatus: m.status ?? "pending", forfeitedBy: m.forfeitedBy ?? "", absentSide: "", enteredBy: "", enteredById: "",
 });
 const write = (m: ClubMatch, row: { holes: string; resultOnly: string; under: string }) => void Object.assign(m, { holes: holesIn(row.holes), mark: row.resultOnly, under: row.under || undefined });
 const answer = (m: ClubMatch, said: Omit<ClubAnswer, "match">): ClubAnswer => ({ ...said, match: heldAs(clubRow(m)) });
@@ -54,10 +56,10 @@ export function clubTakesHoles(m: ClubMatch, sent: HoleResult[], from: HoleResul
   return answer(m, { ok: true });
 }
 
-/** A Final result: `applyMatchResult`. */
-export function clubTakesResult(m: ClubMatch, card: HoleResult[], nines: ResultOnly | null, from: HoleResult[][]): ClubAnswer {
+/** A Final result: `applyMatchResult`. `pressed`: somebody entered it, which is what ends a Clear (`resultOver`). */
+export function clubTakesResult(m: ClubMatch, card: HoleResult[], nines: ResultOnly | null, from: HoleResult[][], pressed: boolean): ClubAnswer {
   const writing = { holes: card, resultOnly: resultOnlyColumn(card, nines ?? NO_NINES) };
-  const over = resultOver({ row: clubRow(m), total: m.holes.length, writing, startedFrom: from });
+  const over = resultOver({ row: clubRow(m), total: m.holes.length, writing, startedFrom: from, pressed });
   if (over === "already") return answer(m, { ok: true });
   if (over !== "write") return answer(m, refusedOver(over));
   write(m, { holes: JSON.stringify(card), resultOnly: writing.resultOnly, under: "" });

@@ -18,7 +18,7 @@ import { missedTheCut } from "@/lib/domain/ranked-score";
 import { publishSayingsFor } from "@/lib/services/launch-shell";
 import { canSeeLeaderboard, canEnterScores, allowsAutoConfirm, STANDINGS_HELD } from "@/lib/tournament-settings";
 import { showBracket, bracketBadge } from "@/lib/bracket-visibility";
-import { afterItsFinal, flightPlacesOf, flightTable, standingRows } from "@/lib/services/tournament";
+import { afterItsFinal, boardWaitsFor, flightPlacesOf, flightTable, standingRows } from "@/lib/services/tournament";
 import { firstPlacesOf, totalNoteOf } from "@/lib/services/side-finish";
 import { usesStandardBoard } from "@/lib/formats";
 import { pts, shortName, distinctLabels, plural } from "@/lib/format";
@@ -48,6 +48,7 @@ import { cupBoard, TEAM_SESSION } from "@/lib/services/cup";
 import { needsYouNow } from "@/lib/domain/needs-you-now";
 import { roundsStillToGetACourse, roundsToPutRight } from "@/lib/services/course-not-chosen";
 import { bracketScreenName } from "@/lib/domain/bracket-name";
+import { lonePlayerIn, type BracketView } from "@/lib/domain/bracket";
 import { navForRole, screenName } from "@/lib/nav";
 import { hasKnockoutStage, isKnockoutRound, isPlayingRound, isStraightKnockout } from "@/lib/stage-types";
 import { navFlagsOf } from "@/lib/domain/default-board-is";
@@ -248,7 +249,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
             // gross, so this card disagreed with the leaderboard above it.
             figure: s.cutScore
               ? missedTheCut(s.cutScore)
-              : s.thru > 0
+              : s.thru > 0 && !flightsOn.boardWaits
                 ? stablefordBoard
                   ? `${s.points} pts`
                   : s.parKnown
@@ -518,6 +519,8 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
    * over a club match play in three, with the bracket card below it naming all
    * three. Where the knockout is divided, that division is the answer.
    */
+  // A flight of one has no match, whatever its draw is made of (24 Dec 2026).
+  const matchesIn = (view: BracketView) => (lonePlayerIn(view) ? "no match" : plural(view.rounds[0].matches.length, "match", "matches"));
   const knockoutInFlights = event.bracketMode === "flights";
   const flightCount = brackets.draws ? brackets.draws.length : state.groups.length;
 
@@ -686,6 +689,8 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
   // printed every player on 0-0-0 (see `straightKnockout`).
   const rows =
     usesStandardBoard(leaders.boardStage?.format) && !straightKnockout ? standingRows(leaders).slice(0, 8) : [];
+  /** Why there are none where the round's scores cannot be worked out: more holes would not fill the card in. */
+  const waits = boardWaitsFor(leaders);
   const advancingIds = litAsAdvancing(state);
 
   // With no knockout to qualify into, the field advances by a per-round cut
@@ -958,6 +963,13 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
           order they fall due, each with the button that does it — buttons only
           for somebody who may (`canEdit`). */}
       {home && <WhatsNext jobs={home.jobs} mayAct={home.mayAct} openEventId={session.eventId} />}
+
+      {/* WHAT IT COUNTS FOR (journey decision 10a): a medal in no season is missing from the table and nothing said so. */}
+      {home?.mayAct && home.season && (
+        <p className="text-muted" data-counts-for="" style={{ fontSize: 13, margin: "0 0 16px", lineHeight: 1.5, overflowWrap: "anywhere" }}>
+          {home.season} <Link href="/series">Seasons &amp; honours</Link>
+        </p>
+      )}
 
       {/* THE ORGANIZER GETS THE SHEET IN ONE LINE (Ajay, 2026-10-05). Every
           group and every name was drawn above the heading — one group on the
@@ -1345,6 +1357,8 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
                   emptyNote={
                     straightKnockout
                       ? `This is a knockout, so the standings are the draw — who is still in and who plays whom is on the ${screenName("/bracket")}.`
+                      : waits
+                      ? waits
                       : teamRound
                       ? `This round is played in sides, so the standings rank the sides — they're on the ${screenName("/leaderboard")} and in ${screenName("/reports")}.`
                       : /* A HAND-SCORED ROUND'S BOARD NEVER FILLS IN. "The
@@ -1507,7 +1521,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
                       of this same page had "1 flights" fixed for exactly this
                       reason; the helper exists so the next one does not have
                       to be spotted by eye. */}
-                  <span className="text-muted">{brackets.winners.champion?.name ?? plural(state.brackets.winners.rounds[0].matches.length, "match", "matches")}</span>
+                  <span className="text-muted">{brackets.winners.champion?.name ?? matchesIn(brackets.winners)}</span>
                 </div>
                 {/* Every flight after the first where the knockout is divided into flights; otherwise
                     the one second draw the arrangement has, if it has one. */}
@@ -1519,7 +1533,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
                 ).map((d) => (
                   <div key={d.label} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: 13 }}>
                     <span><Icon name="medal" style={{ color: "var(--color-accent-200)", marginRight: 6 }} />{d.label}</span>
-                    <span className="text-muted">{d.view.champion?.name ?? plural(d.view.rounds[0].matches.length, "match", "matches")}</span>
+                    <span className="text-muted">{d.view.champion?.name ?? matchesIn(d.view)}</span>
                   </div>
                 ))}
               </div>

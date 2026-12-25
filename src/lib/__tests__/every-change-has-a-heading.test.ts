@@ -48,6 +48,8 @@ function writtenActions(): Map<string, string> {
       const m = call.slice(0, 400).match(/action:\s*"([a-z][a-z0-9.-]*)"/);
       if (m) found.set(m[1], file);
     }
+    // An action given a name first and passed by it: `const action = "match.result-not-taken"` (`final-result.ts`, 25 Dec 2026).
+    if (/logAudit\(|auditLog\./.test(src)) for (const m of src.matchAll(/\baction = "([a-z][a-z0-9.-]*)"/g)) found.set(m[1], file);
   }
   return found;
 }
@@ -57,7 +59,7 @@ describe("every action written to the record has a heading", () => {
 
   it("finds the writers at all (control)", () => {
     // Without this, a reader that matched nothing would pass the rule below.
-    for (const known of ["entered", "removed", "approved", "promoted", "score", "money.mode", "match.forfeit"]) {
+    for (const known of ["entered", "removed", "approved", "promoted", "score", "money.mode", "match.forfeit", "match.result-not-taken"]) {
       expect(actions.has(known), `did not find "${known}"`).toBe(true);
     }
     expect(actions.size).toBeGreaterThan(30);

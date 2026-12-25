@@ -76,6 +76,7 @@ import { parseFlightPlan } from "@/lib/domain/bracket-flights";
 import { loadEventStateUncached } from "../services/tournament";
 import { saveWhoGoesThrough } from "../services/who-goes-through";
 import { byHand, dayFromNow, knockout, knockoutDrawClub, medal, type Club, type Figure, type SetUp } from "./knockout-draw-club";
+import { reportOnThePage } from "./report-on-the-page";
 
 const TAG = "zz-who-goes-through";
 const rows = new PrismaClient();
@@ -129,10 +130,12 @@ const published = async (how: How, more: Partial<SetUp> = {}, scores: Record<str
   await close(t);
   return t;
 };
-/** The first tie with two players in it is won by whoever is first in it. The same press again takes that back. */
-const aResult = async (t: Club) => {
+/** The first tie with two players in it is won by whoever is first in it, pressed on a page that shows nobody as its winner. */
+const aResult = async (t: Club, takenBack = false) => {
   const tie = (await loadEventStateUncached(t.eventId))!.brackets.winners.rounds[0].matches.find((m) => m.a.playerId && m.b.playerId)!;
-  expect(await setBracketWinner(tie.key, tie.a.playerId!, [tie.a.playerId!, tie.b.playerId!]), "the press on the tie is taken").toEqual({ ok: true });
+  // The same press on a page that shows him as the winner takes it back; on one that shows nobody it is the result that is in already.
+  const showed = takenBack ? tie.a.playerId! : "";
+  expect(await setBracketWinner(tie.key, tie.a.playerId!, [tie.a.playerId!, tie.b.playerId!], showed), "the press on the tie is taken").toEqual({ ok: true });
 };
 const number = async (t: Club) => {
   const { qualifyMode, qualifyOverall, qualifyPerGroup } = await rows.event.findUniqueOrThrow({ where: { id: t.eventId }, select: { qualifyMode: true, qualifyOverall: true, qualifyPerGroup: true } });
@@ -170,7 +173,7 @@ describe.each(HOW)("r: the qualifying round is %s, and a tie has a result", (how
     await aResult(t);
     await correction();
     const refused = told(await setQualifyMode("overall", 2));
-    await aResult(t); // the same winner pressed again takes it back
+    await aResult(t, true); // the same winner pressed again, on the page that shows him, takes it back
     expect(await rows.bracketWinner.count({ where: { eventId: t.eventId } }), "no tie has a result").toBe(0);
     expect({ refused, taken: told(await setQualifyMode("overall", 2)), ...(await club.draw(t)) }).toEqual({
       refused: { ok: false, error: REFUSAL, said: "", lock: undefined },
@@ -230,7 +233,7 @@ describe.each(HOW)("w: the qualifying round is %s, and a tie is reported and not
     const { key, named } = await aReport(t);
     await correction();
     const refused = told(await setQualifyMode("overall", 2));
-    expect(told(await rejectBracketReport(key))).toEqual(taken("Report set aside. The draw stands."));
+    expect(told(await rejectBracketReport(key, await reportOnThePage(rows, t.eventId, key)))).toEqual(taken("Report set aside. The draw stands."));
     expect({ refused, taken: told(await setQualifyMode("overall", 2)), ...(await club.draw(t)) }).toEqual({
       refused: { ok: false, error: REPORTED(named), said: "", lock: undefined },
       taken: taken(how === "a medal" ? DRAWN : HAND),
@@ -294,7 +297,7 @@ it("r: Dan has beaten Ann, the round is open again, and Top 6 becomes the top 2 
   const t = await published("scored by hand", { field: NINE, flights: THREES, top: 6 });
   const matches = (await loadEventStateUncached(t.eventId))!.brackets.winners.rounds[0].matches;
   const tie = matches.find((m) => m.a.playerId === t.id.Dan && m.b.playerId === t.id.Ann)!;
-  expect(await setBracketWinner(tie.key, t.id.Dan, [t.id.Dan, t.id.Ann]), "the result is taken").toEqual({ ok: true });
+  expect(await setBracketWinner(tie.key, t.id.Dan, [t.id.Dan, t.id.Ann], ""), "the result is taken").toEqual({ ok: true });
   await reopen(t);
   await correction();
   const before = await club.everything(t);
@@ -313,7 +316,7 @@ describe("r: a knockout of three flights, and only the second has a result", () 
     const t = await published("scored by hand", { field: NINE, flights: THREES, inFlights: true, ...more });
     expect(await divideIntoFlights("qualifying", sizes), "the field is divided").toEqual({ ok: true });
     const tie = (await loadEventStateUncached(t.eventId))!.brackets.draws![1].view.rounds[0].matches[0];
-    expect(await setBracketWinner(tie.key, tie.a.playerId!, [tie.a.playerId!, tie.b.playerId!]), "the result is taken").toEqual({ ok: true });
+    expect(await setBracketWinner(tie.key, tie.a.playerId!, [tie.a.playerId!, tie.b.playerId!], ""), "the result is taken").toEqual({ ok: true });
     await correction();
     const before = await club.everything(t);
     expect(told(await press())).toEqual({ ok: false, error: REFUSAL, said: "", lock: undefined });

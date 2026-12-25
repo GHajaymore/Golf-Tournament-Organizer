@@ -26,7 +26,7 @@ import { cardKey } from "../domain/save-order";
 import { blankCardFrom, cardsLeaveTheirNumber, nobodyWroteOn } from "./save-order";
 import { logAudit } from "./action-shared";
 import { roundLabel, roundKicker } from "../domain/round-label";
-import { madeTheCutAndLeft, roundsDrawn } from "./cut-record";
+import { divisionFollowsTheCut, madeTheCutAndLeft, roundsDrawn } from "./cut-record";
 
 /**
  * THE STROKE-PLAY CUT, APPLIED — Ajay's decisions of 2026-09-26.
@@ -238,6 +238,8 @@ export async function strokeCutJudged(eventId: string, feederId: string, db: Loc
     const says = finishFirstWords(earlier.map(name), feederName, !earlier.some((r) => toMakeAgain.has(r.id)));
     return { ...none, refusal: says, finishFirst: { id: earlier[0].id, name: name(earlier[0]) }, made };
   }
+  // Nor off scores nobody could be given strokes for: the reason is the card's, and not a round somebody has to finish.
+  if (state.boardWaits) return { ...none, refusal: state.boardWaits };
   if (made && made.outcome.undecided.length > 0) {
     return { ...none, refusal: cutTieRefusal(made.outcome.undecided, made.names, feederName, finished), tied: true, made };
   }
@@ -459,6 +461,8 @@ export async function applyStrokeCut(tx: Prisma.TransactionClient, eventId: stri
   }
   if (stale.length > 0) await tx.scorecard.deleteMany({ where: { id: { in: stale.map((c) => c.id) } } });
   if (first) await tx.stage.update({ where: { id: next.id }, data: { cutMadeAt: new Date() } });
+  // A knockout already divided into flights loses at once anybody this cut, as it now stands, leaves out (G4).
+  await divisionFollowsTheCut(tx, eventId);
 
   const said: string[] = [];
   // Each card taken out with holes on it, by name, with the holes: the record

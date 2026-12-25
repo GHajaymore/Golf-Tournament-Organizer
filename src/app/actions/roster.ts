@@ -7,14 +7,20 @@ import { getSession } from "@/lib/auth";
 import { sessionOnScreen } from "@/lib/services/shown-event";
 import { archiveRefusalFor } from "@/lib/services/club-archive";
 import { syncPlayerAccount } from "@/lib/services/player-access";
-import { upsertMember, entryContactNeeds } from "@/lib/services/roster";
+import { upsertMember, entryContactNeeds, MEMBER_HELD } from "@/lib/services/roster";
 import { codesOnForAnEntryWithoutEmail } from "@/lib/services/round-codes";
 import { MEMBER, isGuest } from "@/lib/domain/entry-standing";
-import { unlinkedPlayers } from "@/lib/domain/roster-link";
+import { idKey, numberKey } from "@/lib/domain/entry-member";
+import { filledIn, judgeMemberFile, type FileLine } from "@/lib/domain/member-import";
+import { tallyNames, type NameFilled, type NameLines } from "@/lib/domain/left-out-words";
+import { membersAlreadyIn, unlinkedPlayers } from "@/lib/domain/roster-link";
 import { memberHandicapRecord, type MemberRecord } from "@/lib/services/handicap-record";
 import { handicapPolicyOf, refuseHandByHand } from "@/lib/domain/handicap-policy";
 import { clubHandicapBody, homeBodyId } from "@/lib/domain/handicap-body";
-import { indexRefusal } from "@/lib/domain/handicap-label";
+import { indexLabel, indexRefusal } from "@/lib/domain/handicap-label";
+import { isWoman } from "@/lib/domain/handicap";
+import { indexChangedMeanwhile, keptSentence, lookAgain, savedKeeping, type SeenFact } from "@/lib/domain/seen-figure";
+import { movedInBetween, pressAsSeen, sawOf } from "@/lib/services/seen-press";
 import { askedInEighteens, eighteenHoleFigure, heldIndex, kindOfFigure, saidKind, storedIndex, type StoredIndex } from "@/lib/domain/stored-index";
 import { championFor } from "@/lib/services/honours";
 import { CHAMPION_REFUSAL, NAMED_BY_THE_COMMITTEE, SHARED_TITLE } from "@/lib/domain/honours";
@@ -22,11 +28,26 @@ import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "@/lib/service
 import { namesOf } from "@/lib/domain/first-place";
 import { organizationAllows } from "@/lib/services/entitlements";
 import { HONOURS_LOCKED } from "@/lib/plans";
-import { parseCsv, hasNameColumn, nameFrom, cell, splitCsvLine, splitCsvRecords } from "@/lib/csv";
+import {
+  parseCsv,
+  csvRowsRefusal,
+  hasNameColumn,
+  nameFrom,
+  cell,
+  saidCell,
+  emailCell,
+  handicapIdCell,
+  memberNumberCell,
+  lineAsWritten,
+  splitCsvLine,
+  splitCsvRecords,
+} from "@/lib/csv";
 import { parseHandicapInput, saidHandicapType, contactGap } from "@/lib/domain/registration-intake";
 import { fieldLimitFor } from "@/lib/services/waitlist";
 import { organizationsForOrganizer } from "@/lib/services/organization";
 import { EMAIL_RE } from "@/lib/domain/typed-limits";
+import { textChoiceAfter } from "@/lib/domain/sms";
+import { oneId } from "@/lib/domain/one-id";
 
 /**
  * Club roster management.
@@ -40,6 +61,10 @@ import { EMAIL_RE } from "@/lib/domain/typed-limits";
 export interface RosterResult {
   ok: boolean;
   error?: string;
+  /** "Saved." and what was kept that this press did not send (D19-UNTOUCHED-BOX). */
+  said?: string;
+  /** A fact typed over one another screen changed since it was seen: what the club holds now. */
+  changed?: Record<string, unknown>;
 }
 
 /** The club whose roster the current tournament draws from, for staff only, and whether it is an organizer or an assistant who asks. */
@@ -202,6 +227,14 @@ export interface MemberImportResult {
   unknownColumns: string[];
   /** Members who had a nine-hole index and now have an 18-hole one only because the file does not say 9 or 18. */
   nineReplaced: number;
+  /** The names left out because the app is not sure who they are, in the file's order. Nothing was changed or added for them. */
+  leftOut: NameLines[];
+  /** One of them is on two lines, or on two members: a handicap ID on each would tell them apart. */
+  sameNameTwice: boolean;
+  /** Who was saved without the email on their line, because another member has it. */
+  emailNotSaved: NameLines[];
+  /** Who was known by the name alone and has an email the file does not give, and what was filled in on them: to be checked. */
+  checkTheName: NameFilled[];
   // There was a `missingMobile` count here, said at the import because Par
   // made every entrant give a mobile. Since 2026-10-21 (decisions review A7)
   // no plan does: a tournament asks only when its organizer turns it on, and a
@@ -227,16 +260,32 @@ export interface MemberImportResult {
  * Rows already on the roster are updated rather than skipped, so re-uploading
  * a corrected export is the natural way to bulk-edit handicaps — which is how
  * a club actually keeps this current, once a month when the new indexes land.
- * A row is "already on the roster" by email when it has one, and by name when
- * it doesn't; matching a nameless row on nothing would create a duplicate on
- * every upload.
+ *
+ * WHO A ROW IS, IS `judgeMemberFile`'S ANSWER (Golf, 24 Dec 2026), for the whole
+ * file before anything is written. It was the email alone, or the name alone
+ * with the last row winning: a father took his son's handicap, and somebody on
+ * a family's address renamed the member who held it. A row that is not surely
+ * one member, or surely somebody new, is left out and named. And a name, an
+ * email, a member number, a handicap ID or notes already on a member are never
+ * replaced: notes are typed by hand, and a club system fills its own column
+ * with "Full member" (Golf, 24 Dec 2026).
+ *
+ * A member known by the name ALONE, who has an email the file does not give, is
+ * saved and named with what was filled in on him, so she can check he is the
+ * right person (`filledIn`).
+ *
+ * The members are read once, however long the file is.
  */
 export async function importCsvMembers(csv: string): Promise<MemberImportResult> {
   const { organizationId } = await requireRosterOrg();
-  const empty = { imported: 0, updated: 0, skippedDuplicates: 0, skippedInvalid: 0, unknownColumns: [], nineReplaced: 0 };
+  const empty = { imported: 0, updated: 0, skippedDuplicates: 0, skippedInvalid: 0, unknownColumns: [], nineReplaced: 0, leftOut: [], sameNameTwice: false, emailNotSaved: [], checkTheName: [] };
 
+  // A public endpoint: what arrives is checked here, not trusted to the screen that sends it.
+  if (typeof csv !== "string") return { ...empty, error: "The file is empty." };
   const table = parseCsv(csv);
   if (!table) return { ...empty, error: "The file is empty." };
+  const tooLong = csvRowsRefusal(table.rows.length);
+  if (tooLong) return { ...empty, error: tooLong };
   if (!hasNameColumn(table)) {
     return {
       ...empty,
@@ -254,28 +303,30 @@ export async function importCsvMembers(csv: string): Promise<MemberImportResult>
 
   const existing = await prisma.member.findMany({
     where: { organizationId },
-    select: { id: true, name: true, email: true, handicap: true, handicapType: true, handicapSource: true },
+    select: { id: true, name: true, email: true, phone: true, smsOptIn: true, ghin: true, memberNumber: true, handicap: true, handicapType: true, handicapSource: true, status: true, notes: true },
   });
-  const heldById = new Map(existing.map((m) => [m.id, heldIndex(m)]));
-  const byEmail = new Map(existing.filter((m) => m.email).map((m) => [m.email.toLowerCase(), m.id]));
-  const byName = new Map(existing.map((m) => [m.name.trim().toLowerCase(), m.id]));
+  const memberById = new Map(existing.map((m) => [m.id, m]));
 
   let imported = 0;
   let updated = 0;
   let skippedDuplicates = 0;
   let skippedInvalid = 0;
   let nineReplaced = 0;
+  const checkTheName: NameFilled[] = [];
 
+  // READ FIRST, the whole file: who a line is depends on the other lines of that name.
+  const lines: Array<FileLine & { data: ReturnType<typeof cleanMemberData> }> = [];
   for (const row of table.rows) {
     const name = nameFrom(table, row);
     if (!name) {
       skippedInvalid += 1;
       continue;
     }
-    const email = cell(table, row, "email").toLowerCase();
+    const email = emailCell(table, row);
+    let refused = false;
     if (email && !EMAIL_RE.test(email)) {
       skippedInvalid += 1;
-      continue;
+      refused = true;
     }
 
     // Not parseFloat: it reads "+2.4" as 2.4, and a plus handicap is 2.4
@@ -289,26 +340,41 @@ export async function importCsvMembers(csv: string): Promise<MemberImportResult>
     // "9" or a column that literally says 9 holes is a nine-hole index; a cell that says anything else is an
     // eighteen's; a blank one, or no column, says nothing (`kindOfFigure` below).
     const said = saidHandicapType(cell(table, row, "handicapType"));
+    // "N/A" and "0" say there is none: read as none, and stored as none.
+    const ghin = handicapIdCell(table, row);
+    const memberNumber = memberNumberCell(table, row);
     const data = cleanMemberData({
       name,
       email,
-      phone: cell(table, row, "phone"),
-      ghin: cell(table, row, "ghin"),
-      homeClub: cell(table, row, "homeClub"),
-      gender: cell(table, row, "gender"),
-      preferredTee: cell(table, row, "preferredTee"),
-      memberNumber: cell(table, row, "memberNumber"),
-      notes: cell(table, row, "notes"),
+      phone: saidCell(table, row, "phone"),
+      ghin,
+      homeClub: saidCell(table, row, "homeClub"),
+      gender: saidCell(table, row, "gender"),
+      preferredTee: saidCell(table, row, "preferredTee"),
+      memberNumber,
+      notes: saidCell(table, row, "notes"),
     });
+    lines.push({ name, email, ghin, memberNumber, figure, said, written: lineAsWritten(row), refused, data });
+  }
 
-    const existingId = email ? byEmail.get(email) : byName.get(name.trim().toLowerCase());
+  const judged = judgeMemberFile(lines, existing);
 
-    if (existingId) {
+  for (const [i, { figure, said, data }] of lines.entries()) {
+    const who = judged.lines[i];
+    if (who.is !== "member" && who.is !== "new") continue;
+    // The address on the line, or "" where another member has it.
+    data.email = who.email;
+
+    if (who.is === "member") {
+      const ours = memberById.get(who.id);
+      if (!ours) continue;
+      const held = heldIndex(ours);
+      // Ours stand: a blank one of these is filled in, and one that is there is never replaced.
+      const filled = { name: true, notes: ours.notes.trim() !== "", email: ours.email.trim() !== "", ghin: idKey(ours.ghin) !== "", memberNumber: numberKey(ours.memberNumber) !== "" };
       // Don't overwrite a stored value with a blank cell — a narrower export
       // would otherwise wipe phone numbers and GHIN numbers off the roster.
-      const held = heldById.get(existingId) ?? null;
       const patch = {
-        ...Object.fromEntries(Object.entries(data).filter(([, v]) => v !== "")),
+        ...Object.fromEntries(Object.entries(data).filter(([k, v]) => v !== "" && !filled[k as keyof typeof filled])),
         // Only when the cell actually held a readable handicap: a blank one
         // must not write a 0 over a stored index, and neither must "n/a".
         // And the figure never without its kind: 14.2 imported over a nine-hole
@@ -316,30 +382,30 @@ export async function importCsvMembers(csv: string): Promise<MemberImportResult>
         // figure says nothing about the index on file, and changes nothing.
         ...(figure === null
           ? {}
-          : storedIndex(figure, kindOfFigure(figure, said, held), held?.handicapSource === "ghin" ? "ghin" : "manual")),
+          : storedIndex(figure, kindOfFigure(figure, said, held), held.handicapSource === "ghin" ? "ghin" : "manual")),
       };
       if (Object.keys(patch).length === 0) {
         skippedDuplicates += 1;
         continue;
       }
-      const now = await prisma.member.update({ where: { id: existingId }, data: patch });
+      // A line that leaves the row on another number asks "Also text me" again, in the same write (`textChoiceStands`), so a number is
+      // never saved without it. One line is one member's whole save: a member on two lines of a file is left out (`judgeMemberFile`).
+      // As the patch writes them: a blank cell leaves what the row holds, and an email on the row is never replaced.
+      const contactAfter = { phone: data.phone || ours.phone, email: ours.email.trim() || data.email };
+      const now = await prisma.member.update({ where: { id: ours.id }, data: { ...patch, smsOptIn: textChoiceAfter(ours, contactAfter, "staff") } });
       // Assumed, not said: the one change of kind a file makes silently, so it is counted and told.
-      if (said === null && held?.handicapSource !== "none" && held?.handicapType === "9" && now.handicapType !== "9") nineReplaced += 1;
-      heldById.set(existingId, heldIndex(now));
+      if (said === null && held.handicapSource !== "none" && held.handicapType === "9" && now.handicapType !== "9") nineReplaced += 1;
+      const filledOnHim = who.check ? filledIn(data, ours) : [];
+      if (filledOnHim.length) checkTheName.push({ name: ours.name, filled: filledOnHim });
       updated += 1;
       continue;
     }
 
     // "none" where the cell was blank or unreadable, so the roster shows an
     // unknown index as unknown rather than as a scratch golfer.
-    const created = await prisma.member.create({
+    await prisma.member.create({
       data: { ...data, ...storedIndex(figure, said ?? "18", "manual"), organizationId },
     });
-    heldById.set(created.id, heldIndex(created));
-    // Keep the in-memory index current so two rows for the same person in one
-    // file update each other rather than creating a duplicate.
-    if (data.email) byEmail.set(data.email, created.id);
-    byName.set(data.name.trim().toLowerCase(), created.id);
     imported += 1;
   }
 
@@ -351,13 +417,87 @@ export async function importCsvMembers(csv: string): Promise<MemberImportResult>
     skippedInvalid,
     unknownColumns,
     nineReplaced,
+    leftOut: judged.leftOut,
+    sameNameTwice: judged.sameNameTwice,
+    emailNotSaved: judged.emailNotSaved,
+    checkTheName,
   };
 }
 
-export async function updateMember(memberId: string, input: MemberInput): Promise<RosterResult> {
+/* ── Edit member: only what was typed travels (D19-UNTOUCHED-BOX) ─────────────────────────────── */
+
+/** A gender as one of the box's three answers, whichever spelling a file stored it in. */
+const genderOf = (v: unknown): string => {
+  const g = String(v ?? "").trim();
+  return isWoman(g) ? "female" : /^(m|male|man|men|gent|gents|boy|boys)$/i.test(g) ? "male" : g.toLowerCase();
+};
+const GENDER_WORDS: Record<string, string> = { female: "Woman", male: "Man", "": "not said" };
+const genderWords = (v: string): string => GENDER_WORDS[genderOf(v)] ?? v;
+const indexOrNone = (v: unknown): number | null => {
+  if (v === null || v === undefined || (typeof v === "string" && !v.trim())) return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+};
+const plainText = (_p: string, v: unknown) => String(v ?? "").trim();
+/**
+ * THE FACTS OF A MEMBER (D19-UNTOUCHED-BOX; the Golf Product Lead's ruling of 22 Dec 2026 and its "Unruled fields" of 23 Dec; Fable's
+ * second read). The index (figure, kind and source) decides every handicap; the handicap id (with its body) decides who owns that
+ * index; the email ties the member to a sign-in and to their index on entry; gender picks the ladies' tees. Each is rule 2. The
+ * name, phone, home club, preferred tee (no rule reads it), member number and notes are plain text (rule 3).
+ */
+const MEMBER_FACTS: readonly SeenFact[] = [
+  {
+    name: "index",
+    parts: ["handicap", "handicapType", "handicapSource"],
+    decides: true,
+    clean: (p, v) => (p === "handicap" ? indexOrNone(v) : p === "handicapType" ? (String(v ?? "") === "9" ? "9" : "18") : plainText(p, v)),
+  },
+  { name: "handicapId", parts: ["ghin", "handicapBodyId"], decides: true, clean: (p, v) => (p === "ghin" ? plainText(p, v) : homeBodyId(typeof v === "string" ? v : undefined)) },
+  { name: "email", parts: ["email"], decides: true, clean: (_p, v) => String(v ?? "").trim().toLowerCase() },
+  { name: "gender", parts: ["gender"], decides: true, clean: (_p, v) => genderOf(v) },
+  ...["name", "phone", "homeClub", "preferredTee", "memberNumber", "notes"].map((n): SeenFact => ({ name: n, parts: [n], decides: false, clean: plainText })),
+];
+type MemberHeld = {
+  name: string; email: string; phone: string; ghin: string; handicapBodyId: string; homeClub: string; gender: string; preferredTee: string;
+  memberNumber: string; notes: string; handicap: number; handicapType: string; handicapSource: string;
+};
+const memberFacts = (m: MemberHeld) => ({
+  name: m.name, email: m.email, phone: m.phone, ghin: m.ghin, handicapBodyId: m.handicapBodyId, homeClub: m.homeClub, gender: m.gender,
+  preferredTee: m.preferredTee, memberNumber: m.memberNumber, notes: m.notes,
+  handicap: m.handicapSource === "none" ? null : m.handicap, handicapType: m.handicapType, handicapSource: m.handicapSource,
+});
+/** Each decision as the roster says it, with the member's name. */
+function memberWords(fact: string, m: MemberHeld): { subject: string; now: string } {
+  if (fact === "email") return { subject: `${m.name}'s email`, now: m.email || "no email" };
+  if (fact === "handicapId") return { subject: `${m.name}'s handicap id`, now: m.ghin || "none" };
+  if (fact === "gender") return { subject: `${m.name}'s gender`, now: genderWords(m.gender) };
+  return { subject: `${m.name}'s index`, now: indexLabel(m) };
+}
+/** The whole press refused for one decision: the index in `setPlayerIndex`'s own words, the rest as Save event says it. */
+function memberRefusal(fact: string, m: MemberHeld): string {
+  if (fact === "index") return indexChangedMeanwhile(m.name, indexLabel(m));
+  const w = memberWords(fact, m);
+  return lookAgain(w.subject, w.now);
+}
+
+export async function updateMember(memberId: string, input: Partial<MemberInput> & { saw?: Record<string, unknown> }): Promise<RosterResult> {
+  memberId = oneId(memberId) ?? "";
   const { organizationId } = await requireRosterOrg();
   const member = await prisma.member.findFirst({ where: { id: memberId, organizationId } });
   if (!member) return { ok: false, error: "Member not found." };
+  /**
+   * ONLY WHAT WAS SENT IS WRITTEN, AND A DECISION TYPED OVER ONE NEVER SEEN REFUSES THE WHOLE PRESS (D19-UNTOUCHED-BOX). A field this
+   * press does not carry is left as the club holds it, whoever set it; a note typed with a refused figure is not half-saved (N7);
+   * the press after a refusal is judged like the first (N6), so a third screen's figure is refused again.
+   */
+  const judged = pressAsSeen(MEMBER_FACTS, memberFacts(member), input);
+  if (!judged.ok) {
+    // Refused: the screens are drawn again with what the club holds (design section 3); the form keeps what was typed.
+    await refresh();
+    return { ok: false, error: memberRefusal(judged.fact, member), changed: judged.changed };
+  }
+  const writes = new Set(judged.write);
+  const sent: MemberInput = { ...input, name: input.name ?? member.name };
 
   // The same refusal an add gets. Editing never asked the club's policy, so a
   // club that plays off GHIN could have any member's index retyped by hand.
@@ -373,18 +513,21 @@ export async function updateMember(memberId: string, input: MemberInput): Promis
   // "the figure did not change" at a club whose members' indexes are not typed (H13).
   const refusal = refuseHandByHand(
     policy,
-    { ...input, handicap: askedInEighteens(input, member) },
+    { ...sent, handicap: askedInEighteens(sent, member) },
     { handicap: hadIndex ? eighteenHoleFigure(member) : Number.NaN, ghin: member.ghin, handicapBodyId: member.handicapBodyId },
     clubHandicapBody(org ?? {}),
   );
   if (refusal) return { ok: false, error: refusal };
 
-  const data: Partial<ReturnType<typeof cleanMemberData> & StoredIndex> = cleanMemberData(input);
-  if (!data.name) return { ok: false, error: "Enter a name." };
+  // Only the fields this press writes: what it did not send is not touched, and neither is what it sent as held (rule 4).
+  const data: Partial<ReturnType<typeof cleanMemberData> & StoredIndex> = Object.fromEntries(
+    Object.entries(cleanMemberData(sent)).filter(([k]) => writes.has(k)),
+  );
+  if (writes.has("name") && !data.name) return { ok: false, error: "Enter a name." };
   if (data.email && !EMAIL_RE.test(data.email)) return { ok: false, error: "Enter a valid email address." };
   // The range, on the server as in the form: this is a public endpoint.
-  if (typedIndex(input)) {
-    const refused = indexRefusal(input.handicap);
+  if (typedIndex(sent)) {
+    const refused = indexRefusal(sent.handicap);
     if (refused) return { ok: false, error: refused };
   }
 
@@ -397,20 +540,19 @@ export async function updateMember(memberId: string, input: MemberInput): Promis
    * number erased the tee a member plays from and made a member with no index
    * a scratch golfer.
    */
-  if (input.gender === undefined) delete data.gender;
-  if (input.preferredTee === undefined) delete data.preferredTee;
-  // The index moves whole or not at all: figure, kind and source.
-  // Not sent at all, or an empty box at a club whose indexes are fetched (where
-  // clearing by hand would only throw away what GHIN gave), leaves all three.
+  // The index moves whole or not at all: figure, kind and source. Not sent, or sent as held, it is not written.
+  // An empty box at a club whose indexes are fetched (where clearing by hand would only throw away what GHIN gave) leaves all three.
+  const indexSent = ["handicap", "handicapType", "handicapSource"].some((p) => writes.has(p));
   const leaveIndex =
-    !statedSource(input) &&
-    !typedIndex(input) &&
-    (input.handicap === undefined || (policy !== "club" && member.handicapSource === "ghin"));
+    !indexSent ||
+    (!statedSource(sent) &&
+      !typedIndex(sent) &&
+      (sent.handicap === undefined || (policy !== "club" && member.handicapSource === "ghin")));
   if (!leaveIndex) {
     // The figure already on file keeps whoever it came from; a new one is
     // the person's who typed it. An emptied box is no index (`cleanIndex`).
-    const unchanged = hadIndex && input.handicap === member.handicap;
-    Object.assign(data, cleanIndex(unchanged && !statedSource(input) ? { ...input, handicapSource: member.handicapSource } : input, member));
+    const unchanged = hadIndex && sent.handicap === member.handicap;
+    Object.assign(data, cleanIndex(unchanged && !statedSource(sent) ? { ...sent, handicapSource: member.handicapSource } : sent, member));
   }
 
   if (data.email && data.email !== member.email) {
@@ -420,9 +562,43 @@ export async function updateMember(memberId: string, input: MemberInput): Promis
     if (clash) return { ok: false, error: `${clash.name} is already on the roster with that email.` };
   }
 
-  await prisma.member.update({ where: { id: memberId }, data });
+  if (Object.keys(data).length > 0) {
+    // Written only over the decisions read above: one changed in between leaves nothing to write, and the press is judged again.
+    const guard = {
+      ...(indexSent ? { handicap: member.handicap, handicapType: member.handicapType, handicapSource: member.handicapSource } : {}),
+      ...(writes.has("ghin") || writes.has("handicapBodyId") ? { ghin: member.ghin, handicapBodyId: member.handicapBodyId } : {}),
+      ...(writes.has("email") ? { email: member.email } : {}),
+      ...(writes.has("gender") ? { gender: member.gender } : {}),
+      // Every press writes it (below), so every press asks it: a tick or an untick since is never put back by a note, and
+      // never carried onto a number or an email it was not made for.
+      smsOptIn: member.smsOptIn,
+    };
+    // A new number or a replaced email asks "Also text me" again, in the same write: Members is a staff door,
+    // even on the secretary's own row. What this press did not write is as the row holds it.
+    const contactAfter = { phone: data.phone ?? member.phone, email: data.email ?? member.email };
+    try {
+      await prisma.member.update({
+        where: { id: memberId, organizationId, ...guard },
+        data: { ...data, smsOptIn: textChoiceAfter(member, contactAfter, "staff") },
+      });
+    } catch (e) {
+      if (!movedInBetween(e)) throw e;
+      const now = await prisma.member.findFirst({ where: { id: memberId, organizationId } });
+      const again = now ? pressAsSeen(MEMBER_FACTS, memberFacts(now), input) : null;
+      await refresh();
+      if (now && again && !again.ok) return { ok: false, error: memberRefusal(again.fact, now), changed: again.changed };
+      return { ok: false, error: `${member.name}'s details were changed on another screen. Look again before saving.` };
+    }
+  }
   await refresh();
-  return { ok: true };
+  // What this press did not send and another screen changed since it was seen is kept, and said (Q1).
+  const said = savedKeeping(
+    judged.kept.filter((f) => MEMBER_FACTS.some((x) => x.name === f && x.decides)).map((f) => {
+      const w = memberWords(f, member);
+      return keptSentence(w.subject, w.now);
+    }),
+  );
+  return said && sawOf(input) ? { ok: true, said } : { ok: true };
 }
 
 /**
@@ -433,6 +609,7 @@ export async function updateMember(memberId: string, input: MemberInput): Promis
  * members drop out of "add to tournament" but stay in history.
  */
 export async function setMemberStatus(memberId: string, status: string): Promise<RosterResult> {
+  memberId = oneId(memberId) ?? "";
   const { organizationId } = await requireRosterOrg();
   const member = await prisma.member.findFirst({ where: { id: memberId, organizationId } });
   if (!member) return { ok: false, error: "Member not found." };
@@ -453,6 +630,7 @@ export async function setMemberStatus(memberId: string, status: string): Promise
  * deleting would leave finished events with unattributable results.
  */
 export async function deleteMember(memberId: string): Promise<RosterResult> {
+  memberId = oneId(memberId) ?? "";
   const { organizationId } = await requireRosterOrg();
   const member = await prisma.member.findFirst({
     where: { id: memberId, organizationId },
@@ -492,6 +670,8 @@ export async function addFieldToRoster(): Promise<{
   ok: boolean;
   added: number;
   linked: number;
+  /** Who was not added, because the app cannot tell which member they are (`whoIsEntering`). Nobody was changed for them. */
+  notAdded: NameLines[];
   error?: string;
 }> {
   const { organizationId, eventId } = await requireRosterOrg();
@@ -505,19 +685,30 @@ export async function addFieldToRoster(): Promise<{
         handicap: true, handicapType: true, handicapSource: true, standing: true,
       },
     }),
-    prisma.member.findMany({ where: { organizationId }, select: { id: true, email: true } }),
+    prisma.member.findMany({ where: { organizationId }, select: MEMBER_HELD }),
   ]);
 
   const todo = unlinkedPlayers(players, members);
+  // Never onto a member who already has an entry in this event, as the entry list has it: he keeps his own index, and the
+  // entry is left as it is and named.
+  const taken = membersAlreadyIn(players, members);
+  // The members, read once above however long the field is; its own list, because `upsertMember` adds to it who it makes.
+  const held = [...members];
   let added = 0;
   let linked = 0;
+  const notAdded: string[] = [];
 
   for (const p of todo) {
     // A guest in the field gets a row of their own, never a namesake member's.
-    const memberId = await upsertMember(organizationId, { ...p, guest: isGuest(p) }, "staff");
+    const memberId = await upsertMember(organizationId, { ...p, guest: isGuest(p) }, "staff", prisma, { taken, held });
     // A player with no name has nothing to become a member of; upsertMember
-    // says so by returning null rather than creating an anonymous row.
-    if (!memberId) continue;
+    // says so by returning null rather than creating an anonymous row. It says
+    // the same of a name it is not sure of, and that one is named.
+    if (!memberId) {
+      if (p.name.trim()) notAdded.push(p.name.trim());
+      continue;
+    }
+    taken.add(memberId);
     if (!members.some((m) => m.id === memberId)) added += 1;
     // Scoped to the event: a player id from this query cannot belong to
     // another tournament, and the where clause says so anyway.
@@ -528,7 +719,7 @@ export async function addFieldToRoster(): Promise<{
   // AWAITED: left floating, the board's revalidateTag ran after the action had answered, inside
   // the re-render of /roster, and Next refused it as an unhandled rejection (2026-10-21).
   if (linked > 0) await refresh();
-  return { ok: true, added, linked };
+  return { ok: true, added, linked, notAdded: tallyNames(notAdded) };
 }
 
 export interface AddToEventResult extends RosterResult {
@@ -734,6 +925,7 @@ export async function addMembersToEvent(memberIds: string[]): Promise<AddToEvent
 export async function memberHandicapSuggestion(
   memberId: string,
 ): Promise<{ ok: boolean; error?: string; record?: MemberRecord }> {
+  memberId = oneId(memberId) ?? "";
   const { organizationId } = await requireRosterOrg();
   // Narrowed here, where the id arrives, and not only inside the service. The
   // service scopes too, but an action that reads as if it trusts a caller's
@@ -771,6 +963,7 @@ export async function memberHandicapSuggestion(
 export async function acceptClubHandicap(
   memberId: string,
 ): Promise<{ ok: boolean; error?: string; handicap?: number }> {
+  memberId = oneId(memberId) ?? "";
   const { organizationId } = await requireRosterOrg();
   // The same narrowing as above, and it matters more here: this one writes.
   const member = await prisma.member.findFirst({

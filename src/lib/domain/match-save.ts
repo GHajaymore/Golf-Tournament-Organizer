@@ -151,7 +151,8 @@ export type MatchEvent =
 /** What a person had entered, and this has taken off the screen without the club having it. */
 export interface Gone {
   match: MatchCard;
-  why: "elsewhere" | "moved";
+  /** `cleared`: a Final result the club held, and the club's match is blank now: somebody cleared it, and not from this screen. */
+  why: "elsewhere" | "moved" | "cleared";
 }
 export interface MatchStep {
   next: MatchNow;
@@ -750,6 +751,20 @@ function changed(now: MatchNow, event: MatchEvent, works: Works): Changed {
 }
 
 /**
+ * THE RESULT THAT WAS ON THIS SCREEN, WHERE THE CLUB'S ANSWER HAS NO MATCH AT ALL (Golf Product Lead, 24 Dec 2026). A person ended it,
+ * and the screen that still showed it says so, whatever was pressed here and whether that was taken. What goes over a result at
+ * the club keeps it (`kept`), so a blank match with nothing kept is one somebody took it off; and a Clear of this desk's own with
+ * no answer is known (`doubted`). Holes or strokes that went over it at the club are what the screen shows, and not it.
+ */
+function resultCleared(was: MatchNow, next: MatchNow, answer: HeldMatch | undefined): MatchCard | null {
+  if (!answer || was.doubted || !blank(next.held.card) || next.held.kept) return null;
+  const { held, shown } = was;
+  if (held.result) return asMatch(held);
+  if (held.laid?.result && (shown.result || blank(shown.card))) return asMatch(held.laid);
+  return held.kept?.result && shown.result ? asMatch(held.kept) : null;
+}
+
+/**
  * THE ONE RULE FOR EVERYTHING THAT HAPPENS TO A MATCH: what the screen has after it, what is sent, and what has to be said.
  * `match-save.test.ts` runs every press against every answer, with another phone at the club, and holds its promises: a match
  * or a card nobody here has seen is never replaced; nothing entered goes without being saved, waiting or said; nothing is
@@ -758,7 +773,10 @@ function changed(now: MatchNow, event: MatchEvent, works: Works): Changed {
 export function nextMatch(now: MatchNow, event: MatchEvent, works: Works): MatchStep {
   const entry = event.is === "tap" || event.is === "result" || event.is === "strokes" || event.is === "again" || event.is === "shut";
   if (entry && now.shut) return { next: now, send: null, gone: [], theirs: false, refused: true };
-  const { next, gone = [], send = null } = changed(now, event, works);
+  const { next, gone: goneHere = [], send = null } = changed(now, event, works);
+  const answer = event.is === "answered" || event.is === "side-taken" || event.is === "side-refused" ? event.match : undefined;
+  const off = resultCleared(now, next, answer);
+  const gone: Gone[] = off ? [{ match: off, why: "cleared" }, ...goneHere.filter(({ match }) => !sameMatch(match, off))] : goneHere;
   const shown = shownOf(next, works);
   const drawn = sameMatch(shown, next.held);
   const taken = event.is === "side-taken" || (event.is === "answered" && event.answer === "saved");

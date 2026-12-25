@@ -143,7 +143,7 @@ export async function acrossRoundsRefusal(
  * `roundsFactsFor`, read on the caller's transaction under its Event lock (`tournamentStatusUnderLock`): never from the
  * request's cache, which would give back the answer read before the lock for the whole request.
  */
-async function roundsFactsOn(tx: Prisma.TransactionClient, eventId: string): Promise<(Pick<TournamentFacts, "status" | "rounds"> & { cutsMade: Set<string> }) | null> {
+export async function roundsFactsOn(tx: Prisma.TransactionClient, eventId: string): Promise<(Pick<TournamentFacts, "status" | "rounds"> & { cutsMade: Set<string> }) | null> {
   const today = clubToday(await zoneOfEventOn(tx, eventId));
   const [told, stages] = await Promise.all([
     tournamentStatusUnderLock(tx, eventId, today),

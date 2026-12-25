@@ -1,4 +1,5 @@
 import { readdirSync } from "node:fs";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { readSource } from "./source";
 
@@ -11,7 +12,7 @@ import { readSource } from "./source";
  */
 const WRITES =
   /\b(prisma|tx|db)\.(match|matchScorecard|teamScorecard|scorecard|roundHandicap)\.(upsert|create|createMany|update|updateMany|updateManyAndReturn|delete|deleteMany)\(|\b(writeScorecard|writeTeamCard|writeMatchSideCard|writeTappedHoles|certifyCard|reworkSide|saveScorecard|saveTeamScorecard|drawSideMatches|putMatchAt)\(/;
-const ASKS = /\bdrawAgain(IfClosed)?\(/;
+const ASKS = /\bdrawAgain(IfClosed|AfterACut)?\(/;
 const TAKES_BACK = /\btakeBackAwards(With|IfChanged)?\(/;
 
 
@@ -49,6 +50,23 @@ function sinksOf(services: Fn[]): Set<string> {
   return sinks;
 }
 
+/** Every ask made inside a transaction, or inside the write handed to a wrapper that holds one. */
+function insideATransaction(src: string): string[] {
+  const sf = ts.createSourceFile("zz.ts", src, ts.ScriptTarget.Latest, true);
+  const found: string[] = [];
+  const walk = (node: ts.Node, held: boolean) => {
+    let inside = held;
+    if (ts.isCallExpression(node)) {
+      const name = ts.isPropertyAccessExpression(node.expression) ? node.expression.name.text : ts.isIdentifier(node.expression) ? node.expression.text : "";
+      if (held && ["drawAgainIfClosed", "drawAgainAfterACut"].includes(name)) found.push(node.getText(sf));
+      inside ||= ["$transaction", "takeBackAwardsWith", "whileSidesStand"].includes(name);
+    }
+    ts.forEachChild(node, (child) => walk(child, inside));
+  };
+  walk(sf, false);
+  return found;
+}
+
 /** `beside` is what the doors were parted from: services read with a door that calls them, as a helper of its own file is. */
 function writers(files: Record<string, string>, sinks: ReadonlySet<string> = new Set(), beside: Fn[] = []) {
   return Object.entries(files).flatMap(([file, src]) => {
@@ -75,13 +93,13 @@ function writers(files: Record<string, string>, sinks: ReadonlySet<string> = new
   });
 }
 
-const THE_PLAYERS_DOOR = "a player's door: a closed round takes no more scores from it";
 const THROUGH_THE_ONE = "each card goes through the one save, which asks";
 const A_DISPUTE = "changes nobody's score; the Committee settling it asks";
 const A_PAIRING = "makes or places a pairing; writes no result";
 const A_LEAGUE = "a club league publishes no draw: its play-offs are read from the table each time (`leaguePlayoffs`)";
+/** The round code's saves. Their round was open as the player pressed, and may have been closed as the score landed (23 Dec 2026). */
+const AT_THE_ROUND_CODE = ["savePlayCard", "savePlayMatchCard", "savePlayMatchHoles", "savePlayMatchResult"];
 const EXEMPT: Record<string, string> = {
-  "committee-figure.ts correctRoundStrokes": "refuses a closed round itself (`correctionClosedSaid`)",
   "courses.ts setEventCourses": "chooses courses; writes no score",
   "courses.ts setStageCourse": "refused once the round has a score (`roundRefusal`), so there is no result to correct",
   "courses.ts chooseCoursePlayed": "refuses a closed round itself (`closedRefusal`, held below), and takes the prizes back as it writes (`takeBackAwardsWith`)",
@@ -98,10 +116,6 @@ const EXEMPT: Record<string, string> = {
   "tournament.ts setStageHoles": "refused once the round has a score, again under the lock (`changeRoundHoles`): it makes a round's unplayed matches as long as the round",
   "tournament.ts createThirdPlaceMatch": A_PAIRING,
   "owner.ts refreshDemoClub": "builds the invented demo club again; nobody's result is corrected",
-  "play.ts savePlayMatchHoles": THE_PLAYERS_DOOR,
-  "play.ts savePlayMatchResult": THE_PLAYERS_DOOR,
-  "play.ts savePlayMatchCard": THE_PLAYERS_DOOR,
-  "play.ts savePlayCard": THE_PLAYERS_DOOR,
   "play.ts certifyPlayCard": "through `certifyCard`, which asks when the card was in dispute",
   "play.ts confirmPlayMatch": "signs a result as it stands; one in dispute is the Committee's to settle",
   "play.ts disputePlayMatch": A_DISPUTE,
@@ -175,28 +189,83 @@ describe("a score corrected after its round is closed asks the knockout draw aga
    * why its press moves no result that can have been awarded. A player's door has no such reason: its round is open, and a
    * knockout decided in its Final has had its prizes given with the medal before it never closed (S1 of the review of #1775).
    */
-  const COMPARES = /const stood = await resultsUnderAwards\(eventId, [\w.]+\);[\s\S]*takeBackAwardsIfChanged\(eventId, [\w.]+, stood, SCORE_CORRECTED\);\s*(if \(written > 0\) )?await drawAgainIfClosed\(/;
-  /** The same at a door that asks no draw: read before the write, compared after it. */
-  const COMPARES_HERE = /const stood = await resultsUnderAwards\([\w.]+, [\w.]+\);[\s\S]*takeBackAwardsIfChanged\([\w.]+, [\w.]+, stood, SCORE_CORRECTED, session\.playerName\);/;
+  const COMPARES = /const stood = await resultsUnderAwards\(eventId, [\w.]+\);[\s\S]*takeBackAwardsIfChanged\(eventId, [\w.]+, stood, SCORE_CORRECTED\);\s*(if \(written > 0\) |const draw = )?await drawAgainIfClosed\(/;
+  /** The same at the round code: the prizes in the player's name, the club's line, and then the draw, whose answer the phone is not given. */
+  const COMPARES_HERE =
+    /const stood = await resultsUnderAwards\([\w.]+, [\w.]+\);[\s\S]*takeBackAwardsIfChanged\([\w.]+, [\w.]+, stood, SCORE_CORRECTED, session\.playerName\);[\s\S]*await logAudit\([\s\S]*\n\s*await drawAgainIfClosed\(session\.eventId, [\w.]+, "round code"\);/;
   const MOVES_NO_AWARD: Record<string, string> = {
     "teams.ts reworkSideAllowance": "refuses a finished round itself (`reworkFinishedRefusal`)",
+    "committee-figure.ts correctRoundStrokes": "refuses a closed round itself (`correctionClosedSaid`)",
     "tournament.ts setRoundHandicapOverride": "refused once a card is in (`roundHasReturnedCard`)",
     "tournament.ts confirmMatch": "settles a dispute by letting the score stand",
     "tournament.ts approveScorecard": "settles a dispute by letting the score stand",
   };
-  const needNot = (name: string) => MOVES_NO_AWARD[name] ?? (EXEMPT[name] === THE_PLAYERS_DOOR ? undefined : EXEMPT[name]);
+  const needNot = (name: string) => MOVES_NO_AWARD[name] ?? EXEMPT[name];
   const standsUnder = (w: { name: string; body: string }) => !TAKES_BACK.test(w.body);
 
   it("each one takes back a prize given on the result it changed, or says why it need not", () => {
     expect(all.filter((w) => standsUnder(w) && !needNot(w.name)).map((w) => w.name)).toEqual([]);
     expect(Object.keys(MOVES_NO_AWARD).filter((n) => !all.some((w) => w.name === n && standsUnder(w))), "a name that has gone, or now takes it back").toEqual([]);
-    for (const [name] of Object.entries(EXEMPT).filter(([, why]) => why === THE_PLAYERS_DOOR)) expect(all.find((w) => w.name === name)!.body, name).toMatch(COMPARES_HERE);
+    for (const name of AT_THE_ROUND_CODE) expect(all.find((w) => w.name === `play.ts ${name}`)!.body, name).toMatch(COMPARES_HERE);
     for (const known of ["saveScorecard", "saveMatchHoles", "applyMatchResult", "saveMatchScorecard", "saveTeamScorecard", "importScores", "importTeamScores"]) {
       expect(all.find((w) => w.name === `tournament.ts ${known}`)!.body, known).toMatch(COMPARES);
     }
     // CONTROL: one that leaves the prize standing is seen.
     const planted = writers({ "zz.ts": "\nexport async function zzSave() {\n  await writeScorecard({});\n  await drawAgainIfClosed(eventId, stageId);\n}\n" });
     expect(planted.filter(standsUnder).map((w) => w.name)).toEqual(["zz.ts zzSave"]);
+  });
+
+  /**
+   * EVERY WAY OUT OF A SAVE AT THE ROUND CODE THAT WROTE A SCORE (23 Dec 2026): two of them in `savePlayMatchHoles`, one for a phone
+   * that says what it read. And nothing the draw answered goes back to the phone: a player is told nothing of it.
+   */
+  it("each save at the round code asks once for each place it takes the prizes back, and keeps the answer to itself", () => {
+    for (const name of AT_THE_ROUND_CODE) {
+      const { body } = all.find((w) => w.name === `play.ts ${name}`)!;
+      const count = (what: RegExp) => [...body.matchAll(what)].length;
+      expect(count(/await drawAgainIfClosed\(/g), name).toBe(count(/await takeBackAwardsIfChanged\(/g));
+      expect(count(/await drawAgainIfClosed\(/g), `${name}: every ask is a statement of its own, its answer kept by nobody`).toBe(count(/\n\s*await drawAgainIfClosed\([^;]*"round code"\);/g));
+    }
+  });
+
+  /**
+   * THE READ AND THE MARK EACH HOLD THE ROUND'S ROW ALONE (23 Dec 2026). A first card holds the event as it is written and a
+   * close holds the event and then the round: read the round inside the card's own transaction, and each waits for the other.
+   */
+  it("the ask reads the round behind a close under way, marks it, and only then asks, in no transaction of a caller's", () => {
+    const service = readSource("src/lib/services/knockout-result.ts");
+    const part = (name: string) => service.split(`async function ${name}(`)[1].split(/\n\}\r?\n/)[0];
+    const closedNow = part("roundIsClosed");
+    expect(closedNow).toMatch(/prisma\.\$transaction\(\[\s*prisma\.\$executeRaw`SET LOCAL lock_timeout = '8s'`,\s*prisma\.\$queryRaw<[^`]*>`SELECT "closedAt" FROM "Stage" WHERE id = \$\{stageId\} AND "eventId" = \$\{eventId\} FOR SHARE`,\s*\]\)/);
+    const ask = part("drawAgainIfClosed");
+    const order = ["if (!(await roundIsClosed(eventId, stageId))) return \"\";", "await markTheDrawOwed(eventId, stageId);", "await askAgainUnderLock(eventId, true)"];
+    const at = order.map((line) => ask.indexOf(line));
+    expect(at.every((i) => i >= 0), "a step of the ask is gone").toBe(true);
+    expect([...at].sort((a, b) => a - b), "the round is read, then marked, then asked").toEqual(at);
+    // The mark waits no longer than the read. The two together, 16 s, outlast a close, whose own limit is 15 s.
+    expect(part("markTheDrawOwed")).toMatch(/prisma\.\$transaction\(\[\s*prisma\.\$executeRaw`SET LOCAL lock_timeout = '8s'`,\s*prisma\.stage\.updateMany\(\{ where: \{ id: stageId, eventId, NOT: A_DIVISIONS_OWN_ROUND \}, data: \{ drawOwedAt: new Date\(\) \} \}\),\s*\]\)/);
+    // Taken off before anything is read, and nowhere else.
+    const keep = part("keepPublishedDraw");
+    expect(keep.indexOf("drawOwedAt: null")).toBeGreaterThan(-1);
+    expect(keep.indexOf("drawOwedAt: null")).toBeLessThan(keep.indexOf("db.event.findUnique("));
+    const takesOff = [...services, ...Object.entries(read("src/app/actions")).flatMap(([file, src]) => functionsOf(file, src))].filter((f) => /drawOwedAt: null\b/.test(f.body)).map((f) => f.name);
+    // And a division's own mark, on the knockout's round (24 Dec 2026), by the one that answers it: whoever has left is taken out. Or, once
+    // a result has fixed the flights, by the one that would have asked it: nobody is moved. Or by the field being divided again: the new
+    // division holds nobody who has left, so there is nothing to ask of it, and no other write of the flights may say so.
+    expect(takesOff).toEqual(["leaversOutOfTheFlights", "aNewDivisionOwesNothing", "flightsAskedAsACloseAsks", "keepPublishedDraw"]);
+    const clears = Object.entries(read("src/app/actions")).flatMap(([file, src]) => functionsOf(file, src)).filter((f) => /\baNewDivisionOwesNothing\(/.test(f.body));
+    expect(clears.map((f) => f.name), "only where the field is divided").toEqual(["keepDivision"]);
+    expect(clears[0].body, "and never where the division is taken away").toContain("if (divided) await aNewDivisionOwesNothing(tx, eventId);");
+    // One constant says which round is a division's own: the ask leaves its mark there, and a score or a cut writes none (above).
+    expect(service.split(/const A_DIVISIONS_OWN_ROUND = \{ type: \{ in: \[\.\.\.KNOCKOUT_STAGE_TYPES\] \}, event: \{ bracketMode: "flights" \} \};/).length - 1, "said in one place").toBe(1);
+    expect(keep, "the ask leaves a division's mark for that one").toMatch(/if \(opts\.again\) await db\.stage\.updateMany\(\{ where: \{ eventId, drawOwedAt: \{ not: null \}, NOT: A_DIVISIONS_OWN_ROUND \}/);
+    const leavers = part("leaversOutOfTheFlights");
+    expect(leavers.indexOf("drawOwedAt: null")).toBeLessThan(leavers.indexOf("tx.player.findMany("));
+    // Nobody hands it a transaction, and nobody calls it inside one.
+    const callers = ["src/app/actions", "src/lib/services"].flatMap((dir) => Object.entries(read(dir)).filter(([, src]) => /\bdrawAgain(IfClosed|AfterACut)\(/.test(src)));
+    expect(callers.length, "CONTROL: the callers are found").toBeGreaterThan(5);
+    for (const [file, src] of callers) expect(insideATransaction(src), `${file}: called inside a transaction`).toEqual([]);
+    expect(insideATransaction("await prisma.$transaction(async (tx) => {\n  await tx.x();\n  await drawAgainIfClosed(e, s);\n  await drawAgainAfterACut(e, s);\n});"), "CONTROL: both are seen inside one").toHaveLength(2);
   });
 
   it("a match's venue corrected asks, through the one write behind both its doors", () => {

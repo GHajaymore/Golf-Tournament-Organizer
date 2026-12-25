@@ -137,6 +137,11 @@ export function suggestChampion(input: {
   positions: readonly FinishingPosition[];
   /** The knockout's winner has been disqualified (`vacateTitle`): whoever is placed next is not the champion. */
   vacant: boolean;
+  /**
+   * The places are a knockout's draw's, and it was not read out before the rule of 24 Dec 2026 (`FLIGHT_OF_ONE_FROM`): with nobody 1st the
+   * title is the Committee's to give, because a place above everybody is kept for somebody, and the best of the rest has not won it.
+   */
+  placesAreTheDraws?: boolean;
 }): ChampionSuggestion {
   if (!input.completed) return { ok: false, reason: "not-completed", tied: [] };
   if (input.vacant) return { ok: false, reason: "vacant", tied: [] };
@@ -145,6 +150,7 @@ export function suggestChampion(input: {
   if (ranked.length === 0) return { ok: false, reason: "no-results", tied: [] };
 
   const top = Math.min(...ranked.map((p) => p.rank));
+  if (input.placesAreTheDraws && top > 1) return { ok: false, reason: "unsettled", tied: [] };
   const leaders = ranked.filter((p) => p.rank === top);
 
   if (leaders.length > 1) {

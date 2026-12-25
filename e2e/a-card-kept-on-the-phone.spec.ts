@@ -55,6 +55,7 @@ type Door = {
 };
 type World = Awaited<ReturnType<typeof aFinal>>;
 
+/** First against second, which is what makes it a final: a match of two NAMED players is called a match (`singleMatchIs`). */
 async function aFinal(mark: string, names: readonly [string, string]) {
   const club = await makeClub(mark, { timeZone: "UTC" });
   const { event, stages, players, flights } = await makeEvent(club, "Winter Final", {
@@ -68,7 +69,7 @@ async function aFinal(mark: string, names: readonly [string, string]) {
   const code = newCode();
   await prisma.stage.update({
     where: { id: stages[0].id },
-    data: { accessCode: code, scoreInput: "hole-results", singleMatchRule: JSON.stringify({ kind: "named", a: players[0].id, b: players[1].id }) },
+    data: { accessCode: code, scoreInput: "hole-results", singleMatchRule: JSON.stringify({ kind: "seeds", a: 1, b: 2 }) },
   });
   const match = await prisma.match.create({
     data: { eventId: event.id, stageId: stages[0].id, groupId: flights[0].id, round: 1, playerAId: players[0].id, playerBId: players[1].id, holes: JSON.stringify(new Array(18).fill(null)) },

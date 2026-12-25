@@ -18,6 +18,7 @@
 
 import { entriesOpen, type RegistrationInput } from "../registration";
 import { readHandicapIndex } from "./handicap-label";
+import { saysNothing } from "./entry-member";
 import { EMAIL_RE } from "./typed-limits";
 
 export type ApprovalMode = "auto" | "approve";
@@ -164,9 +165,12 @@ export function parseHandicapType(raw: string | null | undefined): "9" | "18" {
   return /(^|[^\d.])9(?![\d.])/.test(value) ? "9" : "18";
 }
 
-/** The kind a 9/18 cell SAYS, or null where the cell is blank or the file has no such column: that is not "18", it is nothing. */
+/**
+ * The kind a 9/18 cell SAYS, or null where the file has no such column, the cell is blank, or it says there is nothing in it ("N/A",
+ * by the one list, `saysNothing`): that is not "18", it is nothing. Read as 18, it halved a nine-hole member's strokes (24 Dec 2026).
+ */
 export function saidHandicapType(raw: string | null | undefined): "9" | "18" | null {
-  return (raw ?? "").trim() === "" ? null : parseHandicapType(raw);
+  return saysNothing(raw ?? "") ? null : parseHandicapType(raw);
 }
 
 const NAME_MAX = 80;

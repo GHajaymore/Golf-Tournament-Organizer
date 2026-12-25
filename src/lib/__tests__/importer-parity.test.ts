@@ -6,7 +6,13 @@ import {
   hasNameColumn,
   duplicateColumns,
   csvSizeRefusal,
+  csvRowsRefusal,
+  emailCell,
+  handicapIdCell,
+  memberNumberCell,
+  saidCell,
   MAX_CSV_BYTES,
+  MAX_CSV_ROWS,
 } from "@/lib/csv";
 import { parseTeeSheet, teeSheetDrift, teeSheetAsPlayed } from "@/lib/domain/tee-sheet";
 
@@ -68,6 +74,40 @@ describe("D14 — two headers claiming one field", () => {
     const t = table("Name,Phone,Mobile,Email\nTom,,07700 900123,a@b.test");
     expect(duplicateColumns(t)).toEqual(["phone"]);
     expect(duplicateColumns(table("Name,Email\nTom,a@b.test"))).toEqual([]);
+  });
+});
+
+describe("the cells that say who a row is, read one way by every importer (Golf, 24 Dec 2026)", () => {
+  const t = table("Name,Email,E-mail address,Handicap ID,Member number\nTom,N/A,Tom@Example.invalid,n/a,TBC\nAnn,none,,007001,0042\nLee,lee@@example,,0,000");
+
+  it("N/A and the like are a blank, and a second column of the field is still read", () => {
+    expect(t.rows.map((r) => emailCell(t, r))).toEqual(["tom@example.invalid", "", "lee@@example"]);
+    expect(t.rows.map((r) => handicapIdCell(t, r))).toEqual(["", "007001", ""]);
+    expect(t.rows.map((r) => memberNumberCell(t, r))).toEqual(["", "0042", ""]);
+  });
+
+  it("so they are in the phone, home club, gender, preferred tee and notes cells, where a spreadsheet's 1.23E+11 is one too", () => {
+    const more = table("Name,Phone,Mobile,Home club,Gender,Preferred tee,Notes\nTom,N/A,+1 555 0100,none,n/a,-,TBC\nAnn,1.23E+11,,zz Hill GC,F,Red,needs a buggy");
+    const fields = ["phone", "homeClub", "gender", "preferredTee", "notes"];
+    expect(more.rows.map((r) => fields.map((f) => saidCell(more, r, f)))).toEqual([
+      ["+1 555 0100", "", "", "", ""],
+      ["", "zz Hill GC", "F", "Red", "needs a buggy"],
+    ]);
+  });
+
+  it("control: a file with none of those columns gives a blank for each", () => {
+    const bare = table("Name\nTom");
+    expect([emailCell(bare, bare.rows[0]), handicapIdCell(bare, bare.rows[0]), memberNumberCell(bare, bare.rows[0])]).toEqual(["", "", ""]);
+  });
+});
+
+describe("a file with too many rows", () => {
+  it("5,000 are read and 5,001 are refused, with what to do about it", () => {
+    expect(MAX_CSV_ROWS).toBe(5000);
+    expect(csvRowsRefusal(5000)).toBeNull();
+    expect(csvRowsRefusal(5001)).toBe(
+      "That file has more than 5,000 rows, which is too many to read in one go. Nothing was imported. Split it into a few smaller files and import them one after another.",
+    );
   });
 });
 
@@ -216,6 +256,16 @@ describe("b16 — one reading of the handicap-type column", () => {
     const { parseHandicapType } = await import("@/lib/domain/registration-intake");
     for (const written of ["", "18", "18 holes", "19", "90", "full", "WHS", "0.9", "1.9", "29"]) {
       expect(parseHandicapType(written), written || "(blank)").toBe("18");
+    }
+  });
+
+  it("C1 a cell that says there is nothing in it says neither, and every word that says something is read as before", async () => {
+    const { parseHandicapType, saidHandicapType } = await import("@/lib/domain/registration-intake");
+    for (const nothing of ["", "  ", "N/A", "n/a", "NA", "none", "-", "TBC", null, undefined]) {
+      expect(saidHandicapType(nothing), JSON.stringify(nothing)).toBeNull();
+    }
+    for (const word of ["9", "9 holes", "9H", "Nine", "18", "18 holes", "19", "full", "WHS", "0.9"]) {
+      expect(saidHandicapType(word), word).toBe(parseHandicapType(word));
     }
   });
 

@@ -2,6 +2,7 @@
 import { useState, useTransition } from "react";
 import { setBracketMode } from "@/app/actions/tournament";
 import { BRACKET_MODES, type BracketMode } from "@/lib/domain/bracket";
+import { useLastAnswer } from "./ReportAnswered";
 import { useCaughtUp } from "./useAction";
 import Link from "@/components/RoomLink";
 
@@ -38,6 +39,7 @@ export function BracketModePicker({
   const [said, setSaid] = useState("");
   const [pending, startTransition] = useTransition();
   const caughtUp = useCaughtUp();
+  const last = useLastAnswer();
 
   const current = BRACKET_MODES.find((m) => m.key === mode) ?? BRACKET_MODES[1];
 
@@ -47,6 +49,7 @@ export function BracketModePicker({
     setSaid("");
     startTransition(async () => {
       const res = caughtUp(await setBracketMode(next));
+      last.answered("");
       setSaid(res.ok ? (res.said ?? "") : "");
       if (!res.ok) setError(res.error ?? "Couldn't save that.");
     });

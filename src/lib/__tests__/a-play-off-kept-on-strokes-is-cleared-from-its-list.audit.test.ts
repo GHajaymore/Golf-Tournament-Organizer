@@ -1,6 +1,6 @@
 import "dotenv/config";
 import { describe, it, expect, afterAll, afterEach, vi } from "vitest";
-import type { ThirdPlaceCard } from "@/lib/domain/knockout-ties";
+import { playOffShows, type ThirdPlaceCard } from "@/lib/domain/knockout-ties";
 
 /**
  * THE PLAY-OFF FOR THIRD, KEPT ON BOTH PLAYERS' STROKES, IS CLEARED FROM THE LIST OF TIES (19 Dec 2026), ON REAL ROWS.
@@ -118,13 +118,13 @@ describe("the play-off for third, with both players' strokes on it", () => {
     const stands = p.stands ? [p.stands] : undefined;
 
     // CONTROL: the club asks for the strokes by name. A press that names none of them takes off nothing.
-    const without = await clearMatch(p.matchId, undefined, stands, p.concededBy);
+    const without = await clearMatch(p.matchId, undefined, stands, p.concededBy, undefined, playOffShows(p));
     expect(without.ok).toBe(false);
     expect(without.error).toContain("This match has scores you have not seen, on 16 holes. Nothing was cleared.");
     expect(await held()).toEqual({ holes: HOLES, cards: 2 });
 
     // As `KnockoutTies.tsx` presses it.
-    expect(await clearMatch(p.matchId, undefined, stands, p.concededBy, p.strokes)).toMatchObject({ ok: true });
+    expect(await clearMatch(p.matchId, undefined, stands, p.concededBy, p.strokes, playOffShows(p))).toMatchObject({ ok: true });
     expect(await held()).toEqual({ holes: new Array(18).fill(null), cards: 0 });
   });
 });

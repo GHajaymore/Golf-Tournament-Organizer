@@ -169,8 +169,8 @@ async function playoff(keptBy: "holes" | "cards" = "holes") {
   asStaff();
   const [first, second] = (await loadEventState(eventId))!.brackets.winners.rounds[0].matches;
   expect(pairOf(first).sort(), "CONTROL: the first semi-final is seed 1 v seed 4").toEqual([ids.ann, ids.dee].sort());
-  expect((await recordTieResult({ key: first.key, players: pairOf(first), winnerId: ids.ann, how: "played" })).ok).toBe(true);
-  expect((await recordTieResult({ key: second.key, players: pairOf(second), winnerId: ids.bob, how: "played" })).ok).toBe(true);
+  expect((await recordTieResult({ key: first.key, players: pairOf(first), winnerId: ids.ann, how: "played", showed: "" })).ok).toBe(true);
+  expect((await recordTieResult({ key: second.key, players: pairOf(second), winnerId: ids.bob, how: "played", showed: "" })).ok).toBe(true);
   expect(await createThirdPlaceMatch(stageId)).toEqual({ ok: true });
   const made = await watch.match.findFirstOrThrow({ where: { eventId, round: 0 } });
   expect([made.playerAId, made.playerBId].sort(), "CONTROL: the play-off for third is Dee v Cal").toEqual([ids.dee, ids.cal].sort());
@@ -185,12 +185,12 @@ async function playoff(keptBy: "holes" | "cards" = "holes") {
   };
   const takeDown = async () => {
     atItsDesk();
-    expect((await undoTieResult({ key: second.key, players: pairOf(second) })).ok, "CONTROL: the second semi-final was taken back").toBe(true);
+    expect((await undoTieResult({ key: second.key, players: pairOf(second), showed: ids.bob })).ok, "CONTROL: the second semi-final was taken back").toBe(true);
   };
   /** The bracket's press on the other name: Cal beat Bob after all, so the beaten two are Dee and BOB. */
   const changeSemi = async () => {
     atItsDesk();
-    return setBracketWinner(second.key, ids.cal, pairOf(second));
+    return setBracketWinner(second.key, ids.cal, pairOf(second), ids.bob);
   };
   /** The play-off as it is NOW, found by its round: its sides, its holes and any strokes on its cards. */
   const now = async () => {

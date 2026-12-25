@@ -6,6 +6,7 @@ import type { KeptCell } from "@/lib/domain/kept-typing";
 import { openPage, pressesOnACard, type OpenPage } from "@/lib/domain/page-presses";
 import type { SaveFrom } from "@/lib/domain/save-order";
 import type { HoleResult } from "@/lib/domain/types";
+import { cardAsShown } from "./card-as-shown";
 import { asShown } from "./as-shown";
 import { parkedRows } from "./parked-rows";
 
@@ -1108,7 +1109,7 @@ describe("a signed card, and a save the club already has", () => {
     it("case 16 (Part 2) STAY: after approval: nothing changes", async () => {
       const late = await theFiveIsLate();
       staffOf(medal.eventId);
-      expect(await desk.approveScorecard(medal.stageId, ann())).toMatchObject({ ok: true });
+      expect(await desk.approveScorecard(medal.stageId, ann(), await cardAsShown(prisma, medal.stageId, ann()))).toMatchObject({ ok: true });
       const approved = await rowOf(ann());
       await annsCard(late);
       expect(await rowOf(ann())).toEqual(approved);

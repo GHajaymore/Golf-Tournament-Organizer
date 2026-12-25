@@ -231,7 +231,7 @@ test.describe("@redesign the bracket on the leaderboard", () => {
       watchPageErrors(page, errors, "secretary");
 
       // BEFORE ANY RESULT the draw is made from a qualifier that is still open (cards in, no round closed), and says so: staff and a
-      // player alike. It freezes at the first recorded result (`qualifyingSettled`), so the note is gone once a tie is decided.
+      // player alike. The note is gone once the round is closed or a tie is decided (`qualifyingSettled`).
       const { session } = await memberSession(event.id, `${mark}-p0@example.invalid`, players[0].name);
       await signInWith(guest, baseURL!, session, event.id);
       const phone = await guest.newPage();
@@ -242,6 +242,8 @@ test.describe("@redesign the bracket on the leaderboard", () => {
       const earlyTheirs = new LeaderboardPage(phone);
       await earlyTheirs.open("bracket");
       await expect(earlyTheirs.region().locator("[data-bracket-provisional]"), "a player is not told the draw is provisional").toContainText("changes with every score");
+      // Set-up again: the round is finished. A first result is not recorded while it is open (ruling of 24 Dec 2026).
+      await prisma.stage.update({ where: { id: stages[0].id }, data: { closedAt: new Date() } });
 
       // 1. Score entry: the first tie, and its first name pressed. The names are the draw's, read off the page.
       await openScreen(page, ScoreEntryPage.path(koRound));
@@ -273,8 +275,8 @@ test.describe("@redesign the bracket on the leaderboard", () => {
       await expect(board.tab("Board")).toBeVisible();
       await expect(board.tie("winners-1-0"), "the winner is not in the Final").toContainText(winner);
       await expect(board.region().getByRole("heading", { name: "How this draw was seeded" }), "staff lost the qualification audit").toBeVisible();
-      // The draw says it is made from part of the qualifying (every card is in, no round is closed), and staff are told where the play-off is made.
-      await expect(board.region().locator("[data-bracket-provisional]"), "the draw froze at the first result but still says provisional").toHaveCount(0);
+      // Qualifying is over, so the draw no longer says it may change; and staff are told where the play-off is made.
+      await expect(board.region().locator("[data-bracket-provisional]"), "the round is closed and a tie is decided, and the draw still says provisional").toHaveCount(0);
       await expect(board.region().locator("[data-third-place]")).toContainText("Score entry");
       await expect(board.region().locator("[data-third-place]"), "staff are not told a level play-off goes on to a winner").toContainText("a hole at a time, until one player wins");
       await expect(board.region().getByText("Manage", { exact: true }), "a read-only board is kicked Manage").toHaveCount(0);

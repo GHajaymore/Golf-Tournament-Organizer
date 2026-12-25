@@ -188,7 +188,8 @@ describe("each condition saves itself, through the action the old screen pressed
     pick("100");
     press("Save allowance");
     await answered();
-    expect(server.sent).toEqual([["setStageAllowance", "r1", 100, false]]);
+    // With what the line showed when the change began: the recommendation, stored as 0 (Golf, 22 Dec, piece D 7a and 8).
+    expect(server.sent).toEqual([["setStageAllowance", "r1", 100, false, { saw: { allowance: 0 }, by: "chose" }]]);
     expect(said()).toContain("Allowance saved.");
     expect(editors(), "the line stayed open").toBe(0);
   });
@@ -252,7 +253,8 @@ describe("each condition saves itself, through the action the old screen pressed
     expect(said()).toContain("The standard is 95%, the recommended allowance for individual stroke play.");
     press("Use the standard for Allowance");
     await answered();
-    expect(server.sent).toEqual([["setStageAllowance", "r1", 0]]);
+    // Back to the standard over the 100% the line showed: refused if another screen moved it (ruling 7a), so the 100 travels.
+    expect(server.sent).toEqual([["setStageAllowance", "r1", 0, false, { saw: { allowance: 100 }, by: "standard" }]]);
   });
 
   it("a knockout's draw is one bracket until somebody changes it, and the heading counts it when they have", () => {
@@ -378,7 +380,7 @@ describe("a round with scores", () => {
     expect(server.sent, "written before it was confirmed").toEqual([]);
     press("Change it for 24 cards");
     await answered();
-    expect(server.sent).toEqual([["setStageAllowance", "r1", 100, true]]);
+    expect(server.sent).toEqual([["setStageAllowance", "r1", 100, true, { saw: { allowance: 0 }, by: "chose" }]]);
   });
 
   // The open one is the CONTROL: it has no tick on Score entry, so it is sent to the Bracket only.
@@ -406,7 +408,10 @@ describe("a round with scores", () => {
     pick("100");
     press("Save allowance");
     await answered();
-    expect(server.sent).toEqual([["setStageAllowance", "r2", 100, false], ["setStageAllowance", "r3", 100, false]]);
+    expect(server.sent).toEqual([
+      ["setStageAllowance", "r2", 100, false, { saw: { allowance: 0 }, by: "chose" }],
+      ["setStageAllowance", "r3", 100, false, { saw: { allowance: 0 }, by: "chose" }],
+    ]);
   });
 
   it("a change that stops half way says which rounds were changed", async () => {

@@ -1,111 +1,168 @@
 import "dotenv/config";
-import { createElement, type ReactElement } from "react";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { EntryMatch } from "@/components/ScoreEntryClient";
-import type { HoleResult } from "@/lib/domain/types";
-import { act, pressable } from "./pressable";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { landsFreely } from "./lands-in-between";
 
 /**
- * A RESULT TAKEN OFF BY CLEAR STAYS OFF, ON REAL ROWS (19 Dec 2026).
+ * A CLEARED RESULT STAYS CLEARED UNTIL A PERSON ENTERS IT AGAIN, ON REAL ROWS (24 Dec 2026), at the four doors a result
+ * comes in by: the player app, an organizer's phone, the round code, and Score entry at the desk.
  *
- * The real score entry screen pressed against the real actions and the real database. Only the signal is made up: a save with no
- * signal never leaves the phone, and one with its answer lost is done at the club and heard of as a failure.
+ * Ann v Bea, eighteen holes, level. "Ann won 3&2" is on the match, the desk clears it, and a screen that still draws it sends it
+ * again by itself: a phone does, and Score entry, which does not, is held to the same answer. Worked from the Golf Product Lead's ruling of 24 Dec 2026, never from the code:
  *
- * The club holds a Final result. Clear gets there, and its answer is lost. A stroke typed over the result, or a hole tapped over
- * it, before that Clear or after it, does not get through, and with the signal back it is taken off again. Nobody has entered a
- * result, so the club has none.
+ * - a result nobody pressed is never written over a blank match, whether a Clear or "play it later" made it blank;
+ * - she is told so in one sentence, and Recent changes has the Clear's own line and none for the send that was refused;
+ * - a person who presses Save result is still taken, over a Clear and over "play it later";
+ * - a hole this screen tapped over the result, and took off again, still gives the result back: the match is not blank then.
+ *
+ * What the screen says of its own send is the last thing it hands over: `true` where nobody pressed. Nothing said, or anything else
+ * a caller may say there, is a press.
  *
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/a-cleared-result-stays-cleared.audit.test.ts
  */
-const TAG = "ZZ-AUDIT-STAYSCLEARED";
-const signal = vi.hoisted(() => ({ next: [] as ("none" | "answer lost")[], out: 0, done: [] as string[] }));
-const session = vi.hoisted(() => ({ email: "zz-audit-stayscleared.desk@example.invalid", name: "Zz desk", eventId: "", role: "admin", viewRole: "admin" }));
-const drawn = vi.hoisted(() => ({ onSet: null as null | ((id: string, hole: number, v: number | null) => void) }));
-vi.mock("@/app/actions/tournament", async (original) => {
-  const real = await original<typeof import("@/app/actions/tournament")>();
-  const over =
-    <A extends unknown[], R>(name: string, action: (...args: A) => Promise<R>) =>
-    async (...args: A): Promise<R> => {
-      const how = signal.next.shift();
-      signal.out += 1;
-      try {
-        if (how === "none") throw new TypeError("Failed to fetch");
-        const answer = await action(...args);
-        signal.done.push(name);
-        if (how === "answer lost") throw new TypeError("Failed to fetch");
-        return answer;
-      } finally {
-        signal.out -= 1;
-      }
-    };
+
+/** Run once, just before the app writes a result on a match: what the desk does in that moment, start to finish. */
+const meanwhile = vi.hoisted(() => ({ run: null as null | (() => Promise<unknown>), ran: 0 }));
+vi.mock("@/lib/db", async () => {
+  const { PrismaClient: Client } = await import("@prisma/client");
+  const first = async (data: object) => {
+    const run = meanwhile.run;
+    // A tap or a sign-off writes no result, and nothing is staged before one.
+    if (!run || !("resultOnly" in data)) return;
+    meanwhile.run = null;
+    await run();
+    meanwhile.ran += 1;
+  };
   return {
-    ...real,
-    saveMatchScorecard: over("stroke", real.saveMatchScorecard),
-    saveMatchHoles: over("holes", real.saveMatchHoles),
-    applyMatchResult: over("result", real.applyMatchResult),
-    clearMatch: over("clear", real.clearMatch),
+    prisma: new Client().$extends({
+      query: {
+        match: {
+          async update({ args, query }) {
+            await first(args.data);
+            return query(args);
+          },
+          async updateMany({ args, query }) {
+            await first(args.data);
+            return query(args);
+          },
+        },
+      },
+    }),
   };
 });
-vi.mock("@/components/CoursePicker", () => ({ CoursePicker: () => null }));
-vi.mock("@/components/HoleByHoleCard", () => ({
-  HoleByHoleCard: (props: { onSet: (id: string, hole: number, v: number | null) => void }) => {
-    drawn.onSet = props.onSet;
-    return null;
-  },
-}));
-vi.mock("@/components/RoomLink", () => ({ default: (p: { children: ReactElement }) => p.children }));
-vi.mock("@/lib/auth", () => ({ getSession: async () => session, setActiveEvent: async () => {} }));
+
+const MARK = "zz-cleared-stays";
+const at = (who: string) => `${MARK}.${who}@example.invalid`;
+const DESK = `${MARK} organizer`;
+const session = { email: at("desk"), name: DESK, eventId: "", role: "admin", viewRole: "admin" };
+// A copy each time: the desk's press is staged inside a player's, and must not change who that player is.
+vi.mock("@/lib/auth", () => ({ getSession: async () => ({ ...session }), setActiveEvent: async () => {} }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
-vi.mock("next/navigation", async (original) => ({
-  ...(await original<typeof import("next/navigation")>()),
-  useRouter: () => ({ push: () => {}, refresh: () => {} }),
-  usePathname: () => "/entry",
-  useSearchParams: () => new URLSearchParams(),
-}));
+let code: { eventId: string; stageId: string; playerId: string; playerName: string; roundLabel: string } | null = null;
+vi.mock("@/lib/play-auth", () => ({ getPlaySession: async () => code, createPlaySession: async () => {}, destroyPlaySession: async () => {} }));
 
 const { prisma } = await import("@/lib/db");
-const { applyMatchResult } = await import("@/app/actions/tournament");
-const { ScoreEntryClient } = await import("@/components/ScoreEntryClient");
+const { applyMatchResult, clearMatch, forfeitMatch, keepMyMatchHoles, keepMyMatchResult, saveMatchHoles } = await import("@/app/actions/tournament");
+const { savePlayMatchHoles, savePlayMatchResult } = await import("@/app/actions/play");
+const { markAbsentPair } = await import("@/app/actions/league");
+const { recentChanges } = await import("@/lib/services/recent-changes");
+const { marginToHoles } = await import("@/lib/domain/match");
+const { MATCH_CHANGED_ELSEWHERE } = await import("@/lib/domain/pending-card");
 const { readResultOnly } = await import("@/lib/domain/result-only");
 
-const EMPTY: (number | null)[] = new Array(18).fill(null);
-const PARS: number[] = new Array(18).fill(4);
-const INDEX = Array.from({ length: 18 }, (_, i) => i + 1);
-/** By hand: 3&2 is three up with two to play, so it is over on the 16th and the last two are not played. */
-const THREE_AND_TWO = { won: 3, notPlayed: 2 };
-let matchId = "";
-/** The match's two players, as the page draws them: a Clear or a score names its pair, and one naming any other is refused (`forThisDraw`). */
-let pair = { aId: "", bId: "" };
+type Won = "A" | "B" | "H" | null;
+const EIGHTEEN = 18;
+const BLANK: Won[] = new Array<Won>(EIGHTEEN).fill(null);
+/** Ann won 3&2, written out as the club stores it, and the one hole her phone tapped over it. */
+const R = marginToHoles("A", "3&2", EIGHTEEN) as Won[];
+const THIRD: Won[] = BLANK.map((_, i) => (i === 2 ? "A" : null));
+
+/** The Golf Product Lead's words, copied from the ruling. */
+const TAKEN_OFF =
+  "Not saved. The result shown here has been taken off the match since. Reload to see it. If the match has been played, enter the result again.";
+
+type Answer = { ok: boolean; error?: string; changed?: { holes: Won[]; result: boolean } };
+type Call = (...sent: unknown[]) => Promise<Answer>;
+const [resultSignedIn, holesSignedIn, resultByCode, holesByCode, resultAtTheDesk, holesAtTheDesk] = [
+  keepMyMatchResult, keepMyMatchHoles, savePlayMatchResult, savePlayMatchHoles, applyMatchResult, saveMatchHoles,
+] as unknown as Call[];
+/** Score entry's own two actions throw some of their refusals, and the screen reads the words out of them. */
+const inWords = (call: Promise<Answer>): Promise<Answer> => call.catch((err: unknown) => ({ ok: false, error: err instanceof Error ? err.message : String(err) }));
+
+/** One tournament with one match in it, Ann's side against Bea's. */
+type Arena = { eventId: string; stageId: string; matchId: string; ann: string; bea: string; beasSide: string };
+let singles: Arena;
+let league: Arena;
+let arena: Arena;
 
 async function scrub() {
-  await prisma.event.deleteMany({ where: { name: { startsWith: TAG } } });
-  await prisma.organization.deleteMany({ where: { name: { startsWith: TAG } } });
+  await prisma.event.deleteMany({ where: { name: { startsWith: MARK } } });
+  await prisma.organization.deleteMany({ where: { name: { startsWith: MARK } } });
 }
+
 beforeAll(async () => {
   await scrub();
-  const org = await prisma.organization.create({ data: { name: `${TAG} club`, kind: "club" } });
-  const event = await prisma.event.create({
+  const org = await prisma.organization.create({ data: { name: `${MARK} club`, kind: "club" } });
+  const tournament = (name: string, more: Record<string, unknown>) =>
+    prisma.event.create({
+      data: {
+        organizationId: org.id, name: `${MARK} ${name}`, dates: "", course: "Home", city: "", address: "", regDeadline: "",
+        shareToken: `${MARK}-${name}-${process.pid}`, format: "stroke", status: "live", launchedAt: new Date(),
+        scoreEntryBy: "players", scoreEntryWindow: "during", playerAccess: "code",
+        customPars: JSON.stringify(new Array(EIGHTEEN).fill(4)), customYards: JSON.stringify(new Array(EIGHTEEN).fill(400)),
+        customStrokeIndex: JSON.stringify(Array.from({ length: EIGHTEEN }, (_, i) => i + 1)),
+        ...more,
+      },
+    });
+  const player = async (eventId: string, groupId: string, who: string, seed: number) => {
+    const email = at(who);
+    const { id } = await prisma.player.create({ data: { eventId, groupId, name: `${MARK} ${who}`, email, handicap: 0, seed, status: "confirmed" } });
+    await prisma.account.create({ data: { eventId, email, name: `${MARK} ${who}`, role: "player" } });
+    return id;
+  };
+
+  const knock = await tournament("singles", {});
+  const flight = await prisma.group.create({ data: { eventId: knock.id, name: "A", position: 0 } });
+  const [ann, bea] = [await player(knock.id, flight.id, "ann", 1), await player(knock.id, flight.id, "bea", 2)];
+  const day = await prisma.stage.create({
+    data: { eventId: knock.id, position: 0, type: "Round Robin", format: "Match Play", holes: EIGHTEEN, scoringBasis: "gross", lineupPublished: true },
+  });
+  const single = await prisma.match.create({
+    data: { eventId: knock.id, stageId: day.id, groupId: flight.id, round: 1, playerAId: ann, playerBId: bea, holes: JSON.stringify(BLANK) },
+  });
+  singles = { eventId: knock.id, stageId: day.id, matchId: single.id, ann, bea, beasSide: bea };
+
+  // A league week of pairs, where a pair that does not turn up has its match played later.
+  const season = await tournament("league", {
+    shape: "series", leaguePoints: "holes-and-match", leagueMatchBonus: 2, leaguePairs: 1, leagueAbsentPair: JSON.stringify({ now: "later", kept: {} }),
+  });
+  const clubs = [
+    await prisma.group.create({ data: { eventId: season.id, name: `${MARK} blues`, position: 0 } }),
+    await prisma.group.create({ data: { eventId: season.id, name: `${MARK} whites`, position: 1 } }),
+  ];
+  const week = await prisma.stage.create({
+    data: { eventId: season.id, position: 0, type: "Round Robin", format: "Four-Ball", holes: EIGHTEEN, scoringBasis: "gross", matchKeptBy: "holes", lineupPublished: true },
+  });
+  const pair = async (club: number, who: [string, string]) => {
+    const members = [await player(season.id, clubs[club].id, who[0], club * 2 + 1), await player(season.id, clubs[club].id, who[1], club * 2 + 2)];
+    const team = await prisma.team.create({
+      data: {
+        eventId: season.id, stageId: week.id, name: `${MARK} ${who.join(" and ")}`, clubGroupId: clubs[club].id,
+        members: { create: members.map((playerId, position) => ({ playerId, position })) },
+      },
+    });
+    return { team: team.id, first: members[0] };
+  };
+  const [ours, theirs] = [await pair(0, ["ann", "cal"]), await pair(1, ["bea", "dee"])];
+  const carrier = await prisma.group.create({ data: { eventId: season.id, name: "Four-Ball", position: 2, stageId: week.id, isCarrier: true } });
+  const pairs = await prisma.match.create({
     data: {
-      organizationId: org.id, name: `${TAG} day`, dates: "", course: "Home", city: "", address: "", regDeadline: "",
-      shareToken: `${TAG}-${process.pid}`, format: "stroke", status: "live", scoreEntryBy: "players", scoreEntryWindow: "during", playerAccess: "code",
-      customPars: JSON.stringify(PARS), customStrokeIndex: JSON.stringify(INDEX),
+      eventId: season.id, stageId: week.id, groupId: carrier.id, round: 1, playerAId: "", playerBId: "", teamAId: ours.team, teamBId: theirs.team,
+      holes: JSON.stringify(BLANK),
     },
   });
-  const eventId = (session.eventId = event.id);
-  const group = await prisma.group.create({ data: { eventId, name: "A", position: 0 } });
-  const [ann, bea] = await Promise.all(
-    ["ann", "bea"].map((who, i) =>
-      prisma.player.create({ data: { eventId, groupId: group.id, name: `${TAG} ${who}`, email: `${TAG}.${who}@example.invalid`.toLowerCase(), handicap: 0, seed: i + 1, status: "confirmed" } }),
-    ),
-  );
-  pair = { aId: ann.id, bId: bea.id };
-  const stage = await prisma.stage.create({
-    data: { eventId, position: 0, type: "Round Robin", format: "Match Play", holes: 18, scoringBasis: "gross", lineupPublished: true },
-  });
-  matchId = (
-    await prisma.match.create({ data: { eventId, stageId: stage.id, groupId: group.id, round: 1, playerAId: ann.id, playerBId: bea.id, holes: JSON.stringify(EMPTY) } })
-  ).id;
-});
+  league = { eventId: season.id, stageId: week.id, matchId: pairs.id, ann: ours.first, bea: theirs.first, beasSide: theirs.team };
+}, 120_000);
+
 afterAll(async () => {
   try {
     await scrub();
@@ -114,83 +171,208 @@ afterAll(async () => {
   }
 });
 
-/** The match at the club: how many holes have an answer, and whether it stands there as a Final result. */
-const held = async () => {
-  const row = await prisma.match.findUniqueOrThrow({ where: { id: matchId }, select: { holes: true, resultOnly: true } });
-  const holes = JSON.parse(row.holes) as HoleResult[];
-  return { holes, played: holes.filter((h) => h !== null).length, isAResult: readResultOnly(row) !== null, strokeCards: await prisma.matchScorecard.count({ where: { matchId } }) };
+const is = (who: string, role: "player" | "admin") => void Object.assign(session, { email: at(who), name: `${MARK} ${who === "desk" ? "organizer" : who}`, role, viewRole: role, eventId: arena.eventId });
+/** What the desk does, by the desk, and then the phone's own person is back. */
+async function theDesk<T extends { ok: boolean; error?: string }>(press: () => Promise<T>): Promise<void> {
+  const was = { ...session };
+  is("desk", "admin");
+  try {
+    const answer = await press();
+    if (!answer.ok) throw new Error(`STAGING: the desk's press was refused: ${answer.error}`);
+  } finally {
+    Object.assign(session, was);
+  }
+}
+/** A Clear takes off what its page shows and nothing else, so it says what that is: the holes, and that nobody had conceded. */
+const theDeskClears = () => theDesk(async () => clearMatch(arena.matchId, undefined, [(await row()).holes], ""));
+/** An absence can be recorded only on a match with nothing on it, so the desk clears it first. */
+const playedLater = async () => {
+  await theDeskClears();
+  await theDesk(() => markAbsentPair(arena.matchId, arena.beasSide));
 };
 
-describe("a Final result cleared, with a score over it that never got through", () => {
-  it.each([
-    { what: "stroke", when: "before" }, { what: "stroke", when: "after" }, { what: "hole", when: "before" }, { what: "hole", when: "after" },
-  ])("the Clear lands and its answer is lost, with a $what put on $when it and then taken off: the club still has no result", async ({ what, when }) => {
-    Object.assign(signal, { next: [], done: [] });
-    await prisma.matchScorecard.deleteMany({ where: { matchId } });
-    await prisma.match.update({ where: { id: matchId }, data: { holes: JSON.stringify(EMPTY), resultOnly: "", scoreStatus: "pending" } });
-    const entered = await applyMatchResult(matchId, "A", "3&2");
-    expect(entered.ok, "CONTROL: the app took a Final result").toBe(true);
-    const before = await held();
-    expect(before, "CONTROL: it is held as one").toMatchObject({ played: 18 - THREE_AND_TWO.notPlayed, isAResult: true, strokeCards: 0 });
-    expect(before.holes.filter((h) => h === "A").length - before.holes.filter((h) => h === "B").length).toBe(THREE_AND_TWO.won);
+type Door = {
+  name: string;
+  byCode: boolean;
+  holds: () => void;
+  /** Result, winner first; `from` is every card the screen may have started from; `says`, what it says of who sent it, or nothing. */
+  result: (winner: Won, margin: string, from: Won[][], ...says: unknown[]) => Promise<Answer>;
+  tap: (card: Won[], read: Won[]) => Promise<Answer>;
+};
+const signedIn = {
+  byCode: false,
+  result: (winner: Won, margin: string, from: Won[][], ...says: unknown[]) => resultSignedIn(arena.matchId, winner, margin, null, from, undefined, undefined, "", ...says),
+  tap: (card: Won[], read: Won[]) => holesSignedIn(arena.matchId, card, read),
+};
+const DOORS: Door[] = [
+  { name: "the player app", ...signedIn, holds: () => is("ann", "player") },
+  { name: "an organizer's phone", ...signedIn, holds: () => is("desk", "admin") },
+  {
+    name: "the round code",
+    byCode: true,
+    holds: () => void (code = { eventId: arena.eventId, stageId: arena.stageId, playerId: arena.ann, playerName: `${MARK} ann`, roundLabel: "Round 1" }),
+    result: (winner, margin, from, ...says) => resultByCode(arena.matchId, winner, margin, { startedFrom: from, ...(says.length > 0 ? { unpressed: says[0] } : {}) }),
+    tap: (card, read) => holesByCode(arena.matchId, card, { readHoles: read }),
+  },
+  {
+    name: "Score entry at the desk",
+    byCode: false,
+    holds: () => is("desk", "admin"),
+    result: (winner, margin, from, ...says) => inWords(resultAtTheDesk(arena.matchId, winner, margin, null, from, undefined, "", ...says)),
+    tap: (card, read) => inWords(holesAtTheDesk(arena.matchId, card, [read])),
+  },
+];
 
-    const onTheDesk: EntryMatch = {
-      id: matchId, ...pair, aName: "Ann Zz", bName: "Bea Yy", aHandicap: 0, bHandicap: 0, groupName: "", round: 1, label: "Match 1",
-      holes: before.holes, resultOnly: { front: null, back: null }, status: "pending", aStrokes: EMPTY, bStrokes: EMPTY,
-    };
-    const phone = await pressable(createElement("i"));
-    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
-    /** Nothing is on its way and the screen has stopped saying so, three looks running: a save that starts another is followed. */
-    const settles = async (saving: string) => {
-      let quiet = 0;
-      for (let i = 0; i < 400; i += 1) {
-        await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 50))));
-        quiet = signal.out === 0 && !phone.text().includes("Saving…") ? quiet + 1 : 0;
-        if (quiet === 3) return;
-      }
-      throw new Error(`TIMEOUT: ${saving} was not answered in 20 s. The screen says: ${phone.text()}`);
-    };
-    /** On: a 5 on the 1st, or the 1st to Bea. Off: the box emptied, or the same hole pressed again. */
-    const score = async (on: boolean) => {
-      if (what === "stroke") act(() => drawn.onSet!("A", 0, on ? 5 : null));
-      else phone.press(phone.button("Hole 1 to Bea Yy"));
-      await settles(on ? `the ${what}` : `taking the ${what} off`);
-    };
-    const putOnWithNoSignal = async () => {
-      const done = [...signal.done];
-      signal.next.push("none");
-      await score(true);
-      expect(signal.done, "CONTROL: it never got through").toEqual(done);
-      expect(phone.text(), "CONTROL: it is over the result").not.toContain("3&2");
-    };
-    try {
-      signal.done = [];
-      phone.show(createElement(ScoreEntryClient, { pars: PARS, strokeIndex: INDEX, matches: [onTheDesk], format: "Match Play", isStaff: true, scoreInput: what === "stroke" ? "gross-cards" : "hole-results" }));
-      await settles("opening the page");
-      expect(phone.text(), "CONTROL: the desk shows the result").toContain("3&2");
+async function row() {
+  const m = await prisma.match.findUniqueOrThrow({ where: { id: arena.matchId } });
+  return { holes: JSON.parse(m.holes) as Won[], result: readResultOnly(m) !== null, absentSide: m.absentSide, forfeitedBy: m.forfeitedBy };
+}
+const NOTHING = { holes: BLANK, result: false, absentSide: "", forfeitedBy: "" };
+const ANN_WON = { ...NOTHING, holes: R, result: true };
+const changes = () => recentChanges(arena.eventId, { take: 200 });
+const since = async (before: { id: string }[]) => {
+  const known = new Set(before.map((c) => c.id));
+  return (await changes()).filter((c) => !known.has(c.id)).map((c) => ({ actor: c.actor, what: c.what }));
+};
 
-      if (when === "before") await putOnWithNoSignal();
-      expect((await held()).isAResult, "CONTROL: the result still stands").toBe(true);
+/** Ann won 3&2, entered by a press of Save result at this door, in this tournament. */
+async function annWon(door: Door, where: Arena) {
+  arena = where;
+  meanwhile.run = null;
+  meanwhile.ran = 0;
+  code = null;
+  await prisma.match.update({
+    where: { id: arena.matchId },
+    data: { holes: JSON.stringify(BLANK), resultOnly: "", absentSide: "", forfeitedBy: "", scoreStatus: "pending", scoredAt: null, enteredBy: "", enteredById: "", attestedBy: "[]" },
+  });
+  door.holds();
+  expect(await door.result("A", "3&2", [BLANK]), "CONTROL: the result went in at this door").toMatchObject({ ok: true });
+  expect(await row(), "CONTROL: the result is on the match").toEqual(ANN_WON);
+}
+/** The hole her phone tapped over the result is in, and she has taken it off again on the phone. */
+async function thirdIsIn(door: Door) {
+  expect(await door.tap(THIRD, R), "CONTROL: the hole tapped over the result went in").toMatchObject({ ok: true });
+  expect((await row()).holes, "CONTROL: the match holds that one hole").toEqual(THIRD);
+}
+const phoneSends = (door: Door) => door.result("A", "3&2", [R, THIRD], true);
+const personPresses = (door: Door) => door.result("A", "3&2", [R, THIRD]);
 
-      signal.next.push("answer lost");
-      phone.press(phone.button("Clear"));
-      await settles("Clear");
-      expect(signal.done, "CONTROL: the Clear was done").toEqual(["clear"]);
-      expect(phone.text(), "CONTROL: and the desk was told nobody can say").toContain("We cannot tell whether that match was cleared.");
-      expect(await held(), "CONTROL: the club holds nothing").toMatchObject({ played: 0, isAResult: false, strokeCards: 0 });
+const PUT_BACK = "the result the desk cleared is on the match again, and nobody pressed Save result";
+const TELL = "the person must be told that the result was taken off the match";
 
-      if (when === "after") await putOnWithNoSignal();
-      await score(false);
-      expect(signal.done.length, "CONTROL: taking it off got through").toBeGreaterThan(1);
-      const after = await held();
-      expect(
-        { resultsWritten: signal.done.filter((name) => name === "result").length, played: after.played, isAResult: after.isAResult },
-        `saves done at the club: ${signal.done.join(", ")}. The screen then says: ${phone.text()}`,
-      ).toEqual({ resultsWritten: 0, played: 0, isAResult: false });
-      expect(phone.text(), "nor is it on the screen").not.toContain("3&2");
-    } finally {
-      phone.close();
-      vi.unstubAllGlobals();
+describe.each(DOORS)("a cleared result, and $name", (door) => {
+  beforeEach(() => {
+    code = null;
+  });
+
+  it("A1: the phone sends it again by itself, twice: refused both times, the match stays blank, and Recent changes has only the Clear", async () => {
+    await annWon(door, singles);
+    const atTheClear = await changes();
+    await theDeskClears();
+    expect(await since(atTheClear), "Recent changes must say who cleared the score").toEqual([{ actor: DESK, what: "Score cleared" }]);
+    const afterTheClear = await changes();
+    for (const time of ["the first time", "the second time"]) {
+      const answer = await phoneSends(door);
+      expect(await row(), `${time}: ${PUT_BACK}`).toEqual(NOTHING);
+      expect(answer, `${time}: ${TELL}`).toMatchObject({ ok: false, error: TAKEN_OFF, changed: { holes: BLANK, result: false } });
     }
+    expect(await since(afterTheClear), "nothing was entered, and Recent changes says something was").toEqual([]);
+  });
+
+  it("A1 with a press: a person enters it again after the Clear: saved", async () => {
+    await annWon(door, singles);
+    await theDeskClears();
+    const before = await changes();
+    expect(await personPresses(door), "a person pressed Save result after a Clear and it was refused").toMatchObject({ ok: true });
+    expect(await row(), "a person pressed Save result after a Clear and it is not on the match").toEqual(ANN_WON);
+    // Only the round code writes a line of its own for a result today; the other two doors write none.
+    if (door.byCode) expect(await since(before), "one press must leave one line").toEqual([{ actor: `${MARK} ann`, what: "Result entered via round code: 3&2" }]);
+  });
+
+  // The action can be called with anything. Only `true` says that nobody pressed: an older page, or a page that says it wrongly, loses no result.
+  it.each([[1], ["true"], [{}], [[]], [null]].map(([says]) => ({ says })))("anything but true is a press ($says): after a Clear it is saved", async ({ says }) => {
+    await annWon(door, singles);
+    await theDeskClears();
+    expect(await row(), "CONTROL: the match is blank").toEqual(NOTHING);
+    expect(await door.result("A", "3&2", [R, THIRD], says), "a result was refused, and nothing said that nobody had pressed it").toMatchObject({ ok: true });
+    expect(await row(), "a result was said to be saved, and it is not on the match").toEqual(ANN_WON);
+  });
+
+  it("A2 CONTROL: nobody cleared it, and the match holds only the hole this phone tapped: the result goes back", async () => {
+    await annWon(door, singles);
+    await thirdIsIn(door);
+    expect(await phoneSends(door), "a hole tapped by mistake and taken off again cost the match its result").toMatchObject({ ok: true });
+    expect(await row(), "a hole tapped by mistake and taken off again cost the match its result").toEqual(ANN_WON);
+  });
+
+  it("the Clear lands while the phone's own send is being saved, and the phone sends it again: the match stays blank", async () => {
+    await annWon(door, singles);
+    await thirdIsIn(door);
+    meanwhile.run = () => landsFreely(theDeskClears);
+    expect((await phoneSends(door)).ok, "a result nobody pressed was said to be saved while the desk was clearing the match").toBe(false);
+    expect(meanwhile.ran, "CONTROL: the Clear never landed in between, so this step did not run").toBe(1);
+    expect(await row(), PUT_BACK).toEqual(NOTHING);
+    expect(await phoneSends(door), TELL).toMatchObject({ ok: false, error: TAKEN_OFF });
+    expect(await row(), PUT_BACK).toEqual(NOTHING);
+  });
+
+  it("the desk clears it and records that Bea gave the match up: the phone's own send leaves the concession on", async () => {
+    await annWon(door, singles);
+    await theDeskClears();
+    await theDesk(() => forfeitMatch(arena.matchId, arena.bea));
+    expect((await row()).forfeitedBy, "CONTROL: the concession is on the match").toBe(arena.bea);
+    expect((await phoneSends(door)).ok, "a result nobody pressed was said to be saved over a concession").toBe(false);
+    expect(await row(), "a concession the desk recorded was taken off by a phone, and nobody pressed Save result").toEqual({ ...NOTHING, forfeitedBy: arena.bea });
+  });
+
+  it("CONTROL: Bea enters her own result after the Clear: hers stands", async () => {
+    await annWon(door, singles);
+    await theDeskClears();
+    is("bea", "player");
+    expect(await signedIn.result("B", "1 UP", [BLANK]), "CONTROL: Bea's result went in").toMatchObject({ ok: true });
+    const hers = marginToHoles("B", "1 UP", EIGHTEEN);
+    door.holds();
+    expect(await phoneSends(door), "the phone was told its old result is in, and Bea's is").toMatchObject({ ok: false, changed: { holes: hers, result: true } });
+    expect(await row(), "the result a person entered after the Clear was written over by a phone").toEqual({ ...NOTHING, holes: hers, result: true });
+  });
+});
+
+describe.each(DOORS)("a league match to be played later, and $name", (door) => {
+  beforeEach(() => {
+    code = null;
+  });
+  const wiped = "the desk recorded that a pair did not turn up, and a phone took that off with nobody pressing Save result";
+
+  it("A3: play it later is recorded, and then the phone sends the old result by itself: the absence stands", async () => {
+    await annWon(door, league);
+    await playedLater();
+    const answer = await phoneSends(door);
+    expect(await row(), wiped).toEqual({ ...NOTHING, absentSide: arena.beasSide });
+    expect(answer, TELL).toMatchObject({ ok: false, error: TAKEN_OFF });
+  });
+
+  it("A3: it is recorded while the phone's own send is being saved, and the phone sends it again: the absence stands", async () => {
+    await annWon(door, league);
+    await thirdIsIn(door);
+    meanwhile.run = () => landsFreely(playedLater);
+    const first = await phoneSends(door);
+    expect(meanwhile.ran, "CONTROL: the absence never landed in between, so this step did not run").toBe(1);
+    const second = await phoneSends(door);
+    expect(await row(), wiped).toEqual({ ...NOTHING, absentSide: arena.beasSide });
+    expect([first, second], TELL).toMatchObject([
+      { ok: false, error: TAKEN_OFF },
+      { ok: false, error: TAKEN_OFF },
+    ]);
+  });
+
+  it("A4: the same moment, and a person pressed: not saved the first time, saved when it is pressed again, and the absence is off", async () => {
+    await annWon(door, league);
+    await thirdIsIn(door);
+    meanwhile.run = () => landsFreely(playedLater);
+    expect(await personPresses(door), "the press was said to be saved, and the match had changed under it").toMatchObject({ ok: false, error: MATCH_CHANGED_ELSEWHERE });
+    expect(meanwhile.ran, "CONTROL: the absence never landed in between, so this step did not run").toBe(1);
+    expect(await row(), "CONTROL: nothing was written by the first press").toEqual({ ...NOTHING, absentSide: arena.beasSide });
+    expect(await personPresses(door), "a match to be played later has been played, and its result was refused").toMatchObject({ ok: true });
+    expect(await row(), "the result is not on the match, or the pair still reads as not turned up").toEqual(ANN_WON);
   });
 });

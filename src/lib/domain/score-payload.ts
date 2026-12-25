@@ -327,3 +327,9 @@ export const MAX_MARGIN = 24;
 export function cleanMargin(raw: unknown): string {
   return typeof raw === "string" ? raw.trim().slice(0, MAX_MARGIN) : "";
 }
+
+/**
+ * A tie's margin as a sentence names it. None is "no margin" and never "no result": her win stands, and on a draw "no result" says it is
+ * gone (Golf Product Lead, 24 Dec 2026, seventeenth sheet, 3b). For the refusal and the line beside the box alike.
+ */
+export const marginSaid = (margin: string): string => margin || "no margin";

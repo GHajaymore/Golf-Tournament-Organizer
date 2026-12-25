@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import { PanelLoading, orNeedsSignal } from "./LazyPanel";
 import { screenName } from "@/lib/nav";
 import { bringIntoView } from "@/lib/bring-into-view";
-import { Fragment, useState, useTransition } from "react";
+import { Fragment, useRef, useState, useTransition } from "react";
 import { TeeEditor, PlaysExplainer } from "./TeeEditor";
 import {
   saveClubCourse,
@@ -15,6 +15,7 @@ import {
   unverifyCourseCard,
   checkCourseAgainstSource,
   applySourceCard,
+  type ComparedCard,
 } from "@/app/actions/courses";
 import { CoursePicker } from "@/components/CoursePicker";
 import { parseCard, assignCardRows } from "@/lib/domain/scorecard-parse";
@@ -29,6 +30,8 @@ import { useClubDistanceUnit } from "./DistanceUnitProvider";
 import { distanceWords, type DistanceUnit } from "@/lib/domain/distance-unit";
 import { ConfirmButton } from "./ConfirmButton";
 import { Icon } from "./Icon";
+import { SeenLine } from "./SeenLine";
+import { saysChangedElsewhere } from "@/lib/domain/seen-figure";
 import { MoreInfo } from "./MoreInfo";
 
 // Behind "Look up a course" and "Paste a card": opened by a press, so neither is part of
@@ -51,6 +54,9 @@ interface SourceCheck {
   differences: CardDifference[];
   /** Why there was nothing to compare, when the source's card is unusable. */
   sourceProblem: string;
+  /** The club's card and the directory's as the check compared them, from its answer alone: what Take the directory's card says it saw. */
+  compared?: ComparedCard;
+  shown?: ComparedCard;
 }
 
 const BLANK = new Array(18).fill("");
@@ -222,6 +228,42 @@ export function CourseLibrary({
   // holding a typo — "4x", which `parseInt` called a par of 4 — is nought, and
   // the card's own rules then refuse the hole by name.
   const nums = (a: string[]) => a.map((v) => figureOr(readWhole(v), 0));
+  /**
+   * THE ROWS OF THE CARD TYPED IN OR PASTED (the review of 23 Dec, item 2; ruling Q3, typing is told by the input event): an edit
+   * sends a row only then, so a rename sends no pars and no stroke indexes, on the first press or after a refusal, and a set another
+   * screen saved is kept and said, never put back by boxes nobody typed in.
+   */
+  const typedRows = useRef(new Set<"pars" | "yards" | "strokeIndex">());
+  /**
+   * AND THE HOLES TYPED IN, ROW BY ROW (the second read of 23 Dec, B): after a look-again refusal a hole nobody typed in shows the
+   * club's figure, and the ones typed keep the typing. A paste fills every hole of the rows it read, so it marks them all.
+   */
+  const typedCells = useRef({ pars: new Set<number>(), yards: new Set<number>(), strokeIndex: new Set<number>() });
+  const forgetTyping = () => {
+    typedRows.current.clear();
+    for (const holes of Object.values(typedCells.current)) holes.clear();
+  };
+  /**
+   * The card the club holds, put into every hole nobody typed in, after a refusal that hands it back (`changed`): pressed again,
+   * the old figures in those holes would have been sent as the person's own and put back over the newer ones (rule 1).
+   */
+  const theClubsCardInUntypedHoles = (changed: Record<string, unknown>) => {
+    const into = (row: "pars" | "strokeIndex", set: (update: (prev: string[]) => string[]) => void) => {
+      const held = changed[row];
+      if (!Array.isArray(held)) return;
+      set((prev) => {
+        const club = cardBoxes(held as number[], prev.length);
+        return prev.map((v, i) => (typedCells.current[row].has(i) ? v : club[i]));
+      });
+    };
+    into("pars", setPars);
+    into("strokeIndex", setSi);
+  };
+  /**
+   * What the organizer answered about the rounds already played, kept across a refusal of the card (Golf, "Two more, 23 Dec",
+   * section 1): the typing and that answer stay, and the next press travels with both, so the question is not asked again.
+   */
+  const playedAnswer = useRef<"keep-history" | "rescore" | undefined>(undefined);
 
   /**
    * Fill the boxes from a card pasted off the club's website.
@@ -254,7 +296,15 @@ export function CourseLibrary({
     }
     setPars(card.pars.map(String));
     setSi(card.strokeIndex.map(String));
-    if (card.yards.length === 18) setYards(card.yards.map(String));
+    typedRows.current.add("pars").add("strokeIndex");
+    const every = (row: "pars" | "yards" | "strokeIndex") => card.pars.forEach((_, i) => typedCells.current[row].add(i));
+    every("pars");
+    every("strokeIndex");
+    if (card.yards.length === 18) {
+      setYards(card.yards.map(String));
+      typedRows.current.add("yards");
+      every("yards");
+    }
     setPasteNote(
       `Read 18 pars and 18 stroke indexes${card.yards.length === 18 ? ` and 18 lengths in ${distanceWords(unit).noun}` : ""}. Check the boxes below, then save.`,
     );
@@ -277,6 +327,8 @@ export function CourseLibrary({
   };
 
   const resetForm = () => {
+    forgetTyping();
+    playedAnswer.current = undefined;
     setName("");
     setCity("");
     setPars(BLANK);
@@ -289,7 +341,15 @@ export function CourseLibrary({
     forgetPaste();
   };
 
+  /**
+   * THE CARD THE EDITOR WAS OPENED ON (D19-UNTOUCHED-BOX): its pars and stroke indexes go with the press, so a set another screen
+   * corrected meanwhile is never put back unseen; a refusal names it, and that is what has been seen when Save is pressed again.
+   */
+  const seenCard = useRef<Record<string, unknown> | null>(opened ? { pars: opened.pars, strokeIndex: opened.strokeIndex } : null);
   const openEdit = (c: ClubCourse) => {
+    seenCard.current = { pars: c.pars, strokeIndex: c.strokeIndex };
+    forgetTyping();
+    playedAnswer.current = undefined;
     setAdding(false);
     setEditing(c.id);
     setName(c.name);
@@ -310,20 +370,28 @@ export function CourseLibrary({
    * first attempt, so the server can say what the change costs, then
    * "keep-history" or "rescore" once they have decided.
    */
-  const save = (played?: "keep-history" | "rescore") => {
+  const save = (answered?: "keep-history" | "rescore") => {
     setError("");
     setNotice("");
+    const played = answered ?? playedAnswer.current;
+    // A new course sends its whole card; an edit sends only the rows typed in or pasted.
+    const sends = (row: "pars" | "yards" | "strokeIndex") => !editing || typedRows.current.has(row);
     startTransition(async () => {
       const res = await saveClubCourse({
         id: editing ?? undefined,
         name,
         city,
-        pars: nums(pars),
-        yards: nums(yards),
-        strokeIndex: nums(si),
+        ...(sends("pars") ? { pars: nums(pars) } : {}),
+        ...(sends("yards") ? { yards: nums(yards) } : {}),
+        ...(sends("strokeIndex") ? { strokeIndex: nums(si) } : {}),
         distanceUnit: unit,
         played,
+        ...(editing && seenCard.current ? { saw: seenCard.current } : {}),
       });
+      if (!res.ok && res.changed) seenCard.current = { ...seenCard.current, ...res.changed };
+      if (!res.ok && res.changed) theClubsCardInUntypedHoles(res.changed);
+      // Refused because the card moved: the answer about the played rounds travels with the next press, as the typing does.
+      if (!res.ok && saysChangedElsewhere(res.error)) playedAnswer.current = played;
       if (res.needsConfirm) {
         setScored(res);
         return;
@@ -333,8 +401,9 @@ export function CourseLibrary({
         setError(res.error ?? "Couldn't save the course.");
         return;
       }
+      // Already held as sent (rule 4): this press wrote nothing, so it says nothing of the scored rounds, which another desk may have re-scored.
       const saved =
-        played === "keep-history"
+        !res.already && played === "keep-history"
           ? `${name.trim()} updated. ${afterKeepWords(res)}`
           : `${name.trim()} saved to the ${org.noun} library.`;
       const left = leftAsTheyWereWords(res);
@@ -345,7 +414,9 @@ export function CourseLibrary({
         setNotice(left);
         return;
       }
-      setNotice([saved, left].filter(Boolean).join(" "));
+      // A half of the card another screen changed, which this press did not send, is kept and said (Q1); "Saved." is said once.
+      const kept = res.said ? res.said.replace(/^Saved\. /, "") : "";
+      setNotice([saved, left, kept].filter(Boolean).join(" "));
       resetForm();
     });
   };
@@ -353,11 +424,25 @@ export function CourseLibrary({
   /**
    * Take the directory's card, answering for the rounds already scored on
    * ours. Nothing on the first press, so the server can say what it costs.
+   *
+   * Each press says what it saw: the club's card and the directory's as Check source compared them (`compared`, `shown`, from that
+   * answer alone), never the library row, which a redraw moves under an open list (D19-UNTOUCHED-BOX; Golf, "Two more, 23 Dec", 1). The keep-history and
+   * re-score answers travel with the same card.
    */
-  const takeSourceCard = (courseId: string, courseName: string, played?: "keep-history" | "rescore") =>
+  const takeSourceCard = (taking: SourceCheck, played?: "keep-history" | "rescore") =>
     startTransition(async () => {
+      const { courseId, name: courseName, compared, shown } = taking;
+      if (!compared || !shown) return; // Nothing was compared (the source has no usable card), so no Take is drawn.
       setError("");
-      const res = await applySourceCard(courseId, played ?? "ask");
+      const res = await applySourceCard(courseId, played ?? "ask", { saw: compared, shown });
+      // Another card is held than the one compared, or the directory's is not the one shown (D22): nothing was written and there is
+      // nothing typed to keep, so the list of differences closes and the next press is Check source.
+      if (!res.ok && (res.changed || res.checkAgain)) {
+        setSourceScored(null);
+        setCheck(null);
+        setError(res.error ?? "Couldn't take the directory's card.");
+        return;
+      }
       if (res.needsConfirm) {
         setSourceScored(res);
         return;
@@ -376,12 +461,16 @@ export function CourseLibrary({
       }
       // Reading the differences hole by hole and accepting them IS checking
       // the card, so it lands confirmed rather than going back to unverified.
+      // Already held (rule 4): this press wrote and stamped nothing, and it may have been another organizer who took the card, so it
+      // claims neither "now" nor "checked by you" nor anything kept (Golf, "Check source wording, 23 Dec").
       const taken =
         res.keptOwnIndex
-          ? `${courseName} has the directory's pars. The directory has no stroke index for it, so yours is kept.${played === "keep-history" ? ` ${afterKeepWords(res)}` : ""}`
-          : played === "keep-history"
-            ? `${courseName} now matches the directory. ${afterKeepWords(res)}`
-            : `${courseName} now matches the directory, and is marked as checked by you.`;
+          ? `${courseName} has the directory's pars. The directory has no stroke index for it, so yours is kept.${played === "keep-history" && !res.already ? ` ${afterKeepWords(res)}` : ""}`
+          : res.already
+            ? `${courseName} already matches the directory. Nothing was changed.`
+            : played === "keep-history"
+              ? `${courseName} now matches the directory. ${afterKeepWords(res)}`
+              : `${courseName} now matches the directory, and is marked as checked by you.`;
       setNotice([taken, left].filter(Boolean).join(" "));
       setCheck(null);
     });
@@ -415,6 +504,9 @@ export function CourseLibrary({
         const next = [...arr];
         next[i] = e.target.value;
         set(next);
+        const row = set === setPars ? "pars" : set === setSi ? "strokeIndex" : "yards";
+        typedRows.current.add(row);
+        typedCells.current[row].add(i);
       }}
       style={{ width: 42, padding: "4px 2px", textAlign: "center", fontSize: 13 }}
     />
@@ -598,6 +690,8 @@ export function CourseLibrary({
                                   confirmed: !!res.confirmed,
                                   differences: res.differences ?? [],
                                   sourceProblem: res.sourceProblem ?? "",
+                                  compared: res.compared,
+                                  shown: res.shown,
                                 });
                               })
                             }
@@ -739,19 +833,19 @@ export function CourseLibrary({
           <PlayedCardsQuestion
             scored={sourceScored}
             pending={pending}
-            onKeep={() => takeSourceCard(check.courseId, check.name, "keep-history")}
-            onRescore={() => takeSourceCard(check.courseId, check.name, "rescore")}
+            onKeep={() => takeSourceCard(check, "keep-history")}
+            onRescore={() => takeSourceCard(check, "rescore")}
             onCancel={() => setSourceScored(null)}
           />
 
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            {check.differences.length > 0 && (
+            {check.differences.length > 0 && check.compared && (
               <button
                 type="button"
                 className="btn btn-secondary"
                 style={{ fontSize: 13 }}
                 disabled={pending}
-                onClick={() => takeSourceCard(check.courseId, check.name)}
+                onClick={() => takeSourceCard(check)}
               >
                 <Icon name="download-simple" /> Take the directory&rsquo;s card
               </button>
@@ -1009,11 +1103,16 @@ export function CourseLibrary({
               2026-10-13: none of the sentence in view). So pressing "Add
               course" on a wrong card looked exactly like pressing nothing, on
               the one form where a typo is most likely and matters longest. */}
-          {error && (
+          {/* A card changed on another screen is information, never red or an alert (D19-UNTOUCHED-BOX, rule 6). */}
+          {error && saysChangedElsewhere(error) ? (
+            <div style={{ margin: "12px 0 0" }}>
+              <SeenLine words={error} />
+            </div>
+          ) : error ? (
             <p role="alert" className="form-error" style={{ margin: "12px 0 0" }}>
               <Icon name="warning-circle" /> {error}
             </p>
-          )}
+          ) : null}
 
           <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
             <button

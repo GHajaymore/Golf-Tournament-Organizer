@@ -1,10 +1,10 @@
 import { describe, it, expect } from "vitest";
 import {
-  differsOnlyWhereUntouched,
   fitCard,
   matchCardQuestion,
   matchCardSender,
   ownWritesAfter,
+  queuedFor,
   readAfterOwnSaves,
   saidOnTheCopy,
   sendAgainstBase,
@@ -12,7 +12,7 @@ import {
   type MatchCardSave,
   type QueuedMatchCard,
 } from "@/lib/domain/match-card-base";
-import { cardConflictWords, writeWhatChanged, type CardCell } from "@/lib/domain/card-write";
+import { cardConflictWords, differsOnlyWhereUntouched, writeWhatChanged, type CardCell } from "@/lib/domain/card-write";
 import { TakenLate } from "@/lib/domain/club-card";
 import { readSource } from "./source";
 
@@ -560,6 +560,19 @@ describe("the holes an answer names, on a card of nine", () => {
   it("CONTROL: a number that is on no such card is no hole of it", async () => {
     const older = await sendAgainstBase<CardCell>({ save: async () => ({ ok: true, card: blank(), notIn: [0, 19, 3] }), matchId: "m", sent: card, base: blank(), holes: HOLES });
     expect(older.ok && older.notIn).toEqual([2]);
+  });
+});
+
+describe("a card in the queue and a concession (queuedFor)", () => {
+  /**
+   * Only a person's press of a result says what its page drew, and a card in the queue is no such press (24 Dec 2026, second pass). It
+   * is handed one here by a call the types do not allow, because what must never come back is a copy that carries it.
+   */
+  it("a copy says nothing of a concession, whatever is handed over with it", () => {
+    const sides = { ids: ["zz-ann", "zz-bea"], names: ["zz-Ann", "zz-Bea"] } as const;
+    const copy: unknown = Reflect.apply(queuedFor, undefined, [{ strokes: [4], read: [null] }, sides, null, "zz-bea"]);
+    expect(copy).not.toHaveProperty("concession");
+    expect(copy, "CONTROL: the card, and whose it is").toEqual({ strokes: [4], read: [null], seen: sides.ids, names: sides.names });
   });
 });
 

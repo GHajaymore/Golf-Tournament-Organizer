@@ -65,12 +65,9 @@ const comparisons = (text: string): string[] =>
 const SHUT = "the box is shut while its save is on its way, the answer brings the new screen with it, and no signal takes the screen away, so the figure compared with is the club's";
 const JUDGED: Record<string, Record<string, string>> = {
   "src/components/CasualRoundPanel.tsx": { "now === p.handicap": "chooses the words of a refusal: the box uses useTypedBoxes" },
-  "src/components/ContestsClient.tsx": { "cents === game.buyInCents": SHUT },
   "src/components/TeamsClient.tsx": { "next === t.name": SHUT },
   "src/components/RegistrationClient.tsx": {
     "handicapRefused?.at === p.id": "which row's words are on the screen: nothing is decided about sending",
-    "typed.value !== p.handicap": SHUT,
-    "v !== p.email": SHUT,
     "invite === savedInvite.current": "compared with what was last sent, not with the screen; no signal takes the screen away",
   },
 };
@@ -181,7 +178,7 @@ const STILL_OPEN = "compares with what the screen was drawn with: to be given us
 const FORMS_JUDGED: Record<string, Record<string, string>> = {
   "src/app/styleguide/LookKit.tsx": { "draft.name !== name": "a picture of the kit: it saves nothing", "draft.tees !== tees": "the same", "draft.board !== board": "the same" },
   "src/components/BracketClient.tsx": { "slot.playerId === me": WHICH },
-  "src/components/BracketFlights.tsx": { "moverFlight === toFlight": WHICH, "at === f.players.length": WHICH },
+  "src/components/BracketFlights.tsx": { "moverFlight === sendTo": WHICH, "at === f.players.length": WHICH },
   "src/components/BracketModePicker.tsx": { "next === mode": STILL_OPEN },
   "src/components/CoursePicker.tsx": { "mine !== seq.current": SAME_PRESS },
   "src/components/CourseSearch.tsx": { "mine !== seq.current": SAME_PRESS },
@@ -217,6 +214,9 @@ const FORMS_JUDGED: Record<string, Record<string, string>> = {
     "JSON.stringify(carryDraft) !== JSON.stringify": "the same",
     "left.length === unplayed.length": "how many rounds could not be changed",
   },
+  // Piece D (23 Dec 2026): which pot the Save is for. Another nine is another pot, sent having seen nothing there, and the door refuses
+  // it where one already stands; the same pot sends only what was typed, with what the box showed (`useSeenFigures`).
+  "src/components/SkinsPotClient.tsx": { "scope !== view.scope": "which pot the Save is for: another nine is sent having seen nothing there, and the door refuses it where one stands" },
   "src/components/ScoringClient.tsx": { "i === order.length": WHICH },
   "src/components/StrokePlayEntry.tsx": { "JSON.stringify(snapshot[id] ?? []) !== lastSent.current": LAST_SENT, "c.id === id": WHICH },
   "src/components/ThemePicker.tsx": {

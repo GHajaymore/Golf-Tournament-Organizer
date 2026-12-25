@@ -6,7 +6,7 @@ import { requireScreen } from "@/lib/page-helpers";
 import { roundLabel, roundLabelWith } from "@/lib/domain/round-label";
 import { teamsForStage, teamStandings } from "@/lib/services/teams";
 import { needsTeams } from "@/lib/formats";
-import { leadersSoFar, loadEventState, playingStages } from "@/lib/services/tournament";
+import { leadersSoFar, loadEventState, playingStages, roundWaitsFor } from "@/lib/services/tournament";
 import { printKit } from "@/lib/services/print-kit";
 import { staleSentence } from "@/lib/domain/print-kit";
 import type { ConsoleMode } from "@/lib/console-url";
@@ -358,7 +358,8 @@ export default async function FoursomesPage({
       .slice(0, rounds.findIndex((r) => r.id === stage.id))
       .reverse()
       .find((r) => needsTeams(r.format));
-    if (!prior) return [];
+    // …and nobody leads a round whose scores cannot be worked out.
+    if (!prior || roundWaitsFor(state, prior)) return [];
     // The same card the team board prices that round on, so the draw and the
     // board cannot disagree about who leads.
     const card = state.strokeCourseFor(prior.id);
@@ -664,7 +665,7 @@ export default async function FoursomesPage({
     // Flights first (they ARE the draw), then the play-by dates (set once, early), then the play-off for third (a late job).
     const knockoutEl = bracketControls ? (
       <div style={{ display: "grid", gap: 12, minWidth: 0 }}>
-        {setup.flights && <BracketFlights {...bracketFlightsPropsOf(state, { isAdmin, drawLock: flightsLock })} />}
+        {setup.flights && <BracketFlights {...bracketFlightsPropsOf(state, { isAdmin, isStaff, drawLock: flightsLock })} />}
         {setup.playBy && (
           <KnockoutPlayByForm
             stageId={stage.id}

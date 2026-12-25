@@ -17,7 +17,7 @@ with no asker is red the day it lands.
 
 ## A completed event closes EVERY result writer, not only the stroke (data audit, 6 Dec 2026, items 4 and 5)
 
-`refuseScoreWriteIfCompleted(eventId, what)` (`services/tournament-status.ts`, the `rounds` scope read COMPLETION-ONLY; #1485 made it, this reuses it and writes no second lock) is the ONE check for a result. Beyond the score writers it is asked by: a knockout's `setBracketWinner`, `setBracketResult`, `recordTieResult`, `undoTieResult`, `approveBracketReport`, `rejectBracketReport`, `reportBracketResult` (the final's champion can no longer be tapped away, which reopened the draw); the sign-off `disputeMatch`, `reopenMatch`, `confirmMatch`, `confirmMatches`, `disputeScorecard`, `approveScorecard`, `approveRound`, `reopenScorecard` and the round-code `confirmPlayMatch`, `disputePlayMatch`, `disputePlayCard`; `disqualifyPlayer` and `reinstatePlayer` (a ruling after the close goes through Reopen, on the record); `setRoundHandicapOverride` and `applyRoundHandicapToRest`. A press whose action returned nothing now returns `{ ok, error }` so the screen says it where the press was. **The way back is Reopen. The money LEDGER never asks it** (`setPrizeWinner`, `setContestWinners`, settling up: they are done after the result is final).
+`refuseScoreWriteIfCompleted(eventId, what)` (`services/tournament-status.ts`, the `rounds` scope read COMPLETION-ONLY; #1485 made it, this reuses it and writes no second lock) is the ONE check for a result. Beyond the score writers it is asked by: a knockout's `setBracketWinner`, `setBracketResult`, `recordTieResult`, `undoTieResult`, `recordWinnerWithoutAMatch` and `takeBackWinnerWithoutAMatch` (a flight that holds one player), `approveBracketReport`, `rejectBracketReport`, `reportBracketResult`, and "Check the draw" (`checkTheDraw`) (the final's champion can no longer be tapped away, which reopened the draw); the sign-off `disputeMatch`, `reopenMatch`, `confirmMatch`, `confirmMatches`, `disputeScorecard`, `approveScorecard`, `approveRound`, `reopenScorecard` and the round-code `confirmPlayMatch`, `disputePlayMatch`, `disputePlayCard`; `disqualifyPlayer` and `reinstatePlayer` (a ruling after the close goes through Reopen, on the record); `setRoundHandicapOverride` and `applyRoundHandicapToRest`. A press whose action returned nothing now returns `{ ok, error }` so the screen says it where the press was. **The way back is Reopen. The money LEDGER never asks it** (`setPrizeWinner`, `setContestWinners`, settling up: they are done after the result is final).
 
 **The class sweep** is `every-score-writer-asks-the-completed-lock.test.ts`: it reads every exported action in `src/app/actions` through `readSource` and finds the ones that write a result table (Match, MatchScorecard, TeamScorecard, Scorecard, BracketWinner, BracketReport, LeaguePlayoffHole, RoundHandicap, `Player.status`, the play-off for first on `Event.firstPlacePlayoffs`, or the card and knockout sinks). Each must ask a completed check BEFORE its first write, or sit in `EXEMPT` with the fact that makes it not a result write (its own lock, or an entry rather than a result). The next writer is red the day it lands. Audit: `a-completed-event-changes-no-result.audit.test.ts`. One writer does not refuse: a corrected course card (`writeScoringCard`, H13-2) reaches every tournament on the course, so it asks for each, leaves the matches of a completed or archived one as they were and names it on the Courses screen.
 
@@ -94,7 +94,7 @@ The **ledger never locks**: settling up happens after the result is final. An aw
 declared from is reopened (the tournament, a round, a match, a card, a knockout result): `takeBackAwards` (`services/confirm-again.ts`)
 clears the champion and every prize a score can decide, with one line each on the record, and never a stake or a settlement. A prize measured on the course and a
 contest's winner go back on one ruling only, their own winner's disqualification (G3, `docs/claude/money.md`). So does a result that moves with nothing reopened (G4): a staff correction on a closed round
-(`takeBackAwardsIfChanged`, which compares the round before and after, so an unchanged save takes nothing back), a concession, and a score sent from a player’s round code, whose round is open while a knockout decided in its Final has had its prizes given (the player is never told his score was not saved: what could not be taken back goes on the record). The award and the write that moves it are one transaction (`takeBackAwardsWith`): both happen or neither does. Nothing about money locks at launch. TourneyHQ still
+(`takeBackAwardsIfChanged`, which compares the round before and after, so an unchanged save takes nothing back), a concession, and a score sent from a player’s round code, whose round is open while a knockout decided in its Final has had its prizes given (the player is never told his score was not saved: what could not be taken back goes on the record). The award and the write that moves it are one transaction (`takeBackAwardsWith`): both happen or neither does. The only player of a flight recorded as its winner asks again the prizes for 1st that somebody else holds, and no others (`takeBackFirstPrizes`). Nothing about money locks at launch. TourneyHQ still
 only records money and never moves it (hard rule 7).
 
 | Side | Action | Why |
@@ -102,8 +102,8 @@ only records money and never moves it (hard rule 7).
 | offer (asks `money`) | `addPrize`, `updatePrize`, `removePrize`, `applyPrizeStructure` | the prize table |
 | offer | `setOnePrizePerPlayer`, `setPrizeCounts` | the one-prize rule |
 | offer | `addContest`, `removeContest` | a contest's definition |
-| offer | `saveSkinsPot`, `removeSkinsPot` | a pot's definition and stake |
-| offer | `saveSideGame`, `removeSideGame` | a side game's definition and stake |
+| offer | `saveSkinsPot`, `removeSkinsPot` | a pot's definition and stake; a start asks `money` as "start a skins game", a change as "change a skins game" |
+| offer | `saveSideGame`, `removeSideGame` | a side game's definition and stake; a start asks `money` as "start a side game", a change as "change a side game" |
 | offer | `setEventMoneyMode`, `setPotEntryMode` | the money mode, how a pot is entered |
 | ledger (no lock) | `setPrizeWinner` | awarding a prize is done once the result is final |
 | ledger | `setContestEntrants`, `requestContestEntry`, `confirmContestEntry`, `setContestWinners` | who is in, who has paid, who won |
@@ -118,6 +118,15 @@ only records money and never moves it (hard rule 7).
 
 `entry fee as set up` is `saveEntryTerms` / `saveEvent`, which already lock (`field`, `details`) at launch and at completion.
 `every-lock-scope-is-asked.test.ts` classifies every exported action of these files, so a new one cannot arrive without a side.
+
+**The order a press of the two game doors is judged in** (piece D, 23 Dec 2026). `saveSideGame` and `saveSkinsPot` take ONE press,
+`{ saw }` (a stake changed, with what the box showed) or `{ start: { playerIds } }` (a game started with its players), read by
+`gamePressOf` (`domain/game-press.ts`). Inside `requirePotAccess(stageId, groupKey, { first })`: who is pressing, the event, the
+round and the archive; then the `first` hook, which asks the lock and refuses an unclear press; then, for a player, the name and
+whose it is. No game is read before the lock, so the lock's verb follows the PRESS, never whether a game stands: `{ start }` says
+"start…", and `{ saw }` or an unclear press says "change…". So a completed tournament answers with
+the lock's words before any word about the press or the name. The answer carries `lock` and, when a start meets a game that
+already stands, `where` (`{ says, href }`: Winners & money, or Side games).
 
 ## A closed round and a signed-off result are not scopes, they are the sink's (B128, 27 Nov 2026)
 
@@ -135,7 +144,7 @@ offline replay say it where the press was (the queue keeps the copy on the phone
 day where players approve (the signed-off sentence), read through `effectiveScoreStatus`: a phone's late resend put both back
 to pending. A dispute is settled as before, by staff on Score entry, Confirm or Reopen, and by the other side's Confirm where
 players approve. Let off: a casual round (`reviewsScores`), and a concession more than a day old, which a late hole leaves
-standing until the card is won or a result is entered. A concession in dispute is refused, for the committee to settle.
+standing until the card is won or the organizer enters a result over it. A concession in dispute is refused, for the committee to settle.
 In a browser it is the spec's second test, on an OPEN round: on a closed one the close answers first and this is never asked.
 
 ## A redraw and a tap at the same moment (B134, 28 Nov 2026)
@@ -244,13 +253,19 @@ players its page drew (`seen`) and is judged under `lockEventFirst`:
 
 - the draw's press, the To play list and an approved report write a FIRST result through `tieWriteUnderLock`
   (`recordTieUnderLock`, `approveTieReportUnderLock`); a changed or taken-back result re-reads the tie under the lock
-  that `takeBackAwardsWith` takes (`tieAsSeenUnderLock`), the bracket's press and Undo on Score entry alike;
+  that `takeBackAwardsWith` takes (`tieAsSeenUnderLock`), the bracket's press and Undo on Score entry alike. Both then ask
+  whether the result in is the one the page showed (`asThePageShowed`, 24 Dec 2026: two staff on one tie). Approve and Turn
+  down ask first of all whether the report waiting is the one the page showed (`reportAsSeenUnderLock`);
 - a player's report is filed under the lock (`fileTieReportUnderLock`) and written down with its tie; one from a page
   drawn before the change is refused, with one Recent changes line written first ("Report not taken: ...") that
   records the draw as held;
 - every question that may make the draw again asks `keepPublishedDraw` on a transaction that holds the lock (its
   client is its first, required argument): the close on its own transaction after the mark and the cut, a corrected
   card in a closed round and the Committee's other presses through `askTheDrawAgain`, a withdrawal on its own;
+- a first result, a report, its approval and the record of a flight's only player each ask a draw owed a question before they read
+  the tie (`askTheOwedDraw`, 23 and 24 Dec 2026), straight after the lock (the last once the tournament is known not to be over);
+- the first result, and the first report, wait until every round before the knockout is closed (`openRoundThisWaitsFor`, 24 Dec 2026):
+  asked on the locked transaction, so a colleague opening the round that instant is counted, or waits;
 - a report waiting counts as played (`knockoutHasBeenPlayed`, Q3): it keeps the draw, and the arrangement and the
   flights are not changed under it. The doors that move them (`setBracketMode`, `keepDivision` behind dividing and
   clearing the flights, `keepFlights` behind moving and reseeding) may say so early, but DECIDE on their own
@@ -258,7 +273,12 @@ players its page drew (`seen`) and is judged under `lockEventFirst`:
   The number that go through (`refuseWhoGoesThrough`) is refused the same way, in words of its own: turn the report down.
 
 A score saved in an OPEN round takes no event lock: `drawAgainIfClosed` reads `closedAt` outside it, and only a
-closed round's question queues. Under READ COMMITTED a transaction that waited on the lock reads what the one before
+closed round's question queues. **That read and the mark behind it each hold the round's row ALONE** (23 Dec 2026): the read is
+`FOR SHARE` in a transaction of its own, so it waits for a close of that round and for no other score; the mark
+(`Stage.drawOwedAt`) is one UPDATE in a transaction of its own, which needs no lock on the event and so lands while the tournament is
+busy. Each waits 8 s at most, and a wait that runs out never fails the score already saved (`orBusy`). Never move
+either into a caller's transaction: a first card holds the event as it is written and a close holds the event and then the
+round, so the two would each wait for the other (40P01). Under READ COMMITTED a transaction that waited on the lock reads what the one before
 it committed, which is why each check of the tie is asked after `lockEventFirst` and not before.
 
 ## A score is for the match its page drew (n13, 23 Dec 2026)

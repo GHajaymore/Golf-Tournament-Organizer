@@ -5,7 +5,11 @@ import { cloneEvent } from "@/app/actions/tournament";
 import { landingAfterCreate } from "@/lib/domain/after-create";
 import { Icon } from "./Icon";
 import { CopyDayFields } from "./CopyDayFields";
+import { CopySeasonField, useCopySeason } from "./CopySeasonField";
+import { inWords } from "@/lib/press-in-words";
+import type { CopySeasonAsk } from "@/lib/domain/season-entry";
 import { useKeepingPreview } from "@/lib/use-keeping-preview";
+import { COPY_WORDS } from "@/lib/domain/copied-course";
 
 /**
  * "COPY LAST EVENT" — the secretary's home (the panel's item 4, 2026-10-24).
@@ -26,7 +30,8 @@ export function CopyLastEvent({
   copyable,
   today,
 }: {
-  copyable: { id: string; name: string; startOn: string; isCup?: boolean }[];
+  /** `courseNote`: which card the copy plays when it is not the source's (`copyCourseNote`), or "". */
+  copyable: { id: string; name: string; startOn: string; isCup?: boolean; courseNote?: string; season?: CopySeasonAsk }[];
   /** Today at the club — the earliest day the copy may be given. */
   today: string;
 }) {
@@ -41,9 +46,10 @@ export function CopyLastEvent({
   const [endOn, setEndOn] = useState("");
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
+  const season = useCopySeason(source?.season, source?.id ?? "", startOn);
   if (!source) return null;
 
-  const missing = !name.trim() ? "Name the copy first." : !startOn ? "Pick the day it is played." : "";
+  const missing = !name.trim() ? "Name the copy first." : !startOn ? "Pick the day it is played." : season.missing;
 
   return (
     // Copying MAKES a new tournament and never changes this one, so it stays usable on an
@@ -54,9 +60,13 @@ export function CopyLastEvent({
         <p className="text-muted" style={{ fontSize: 13, margin: "6px 0 0", lineHeight: 1.5 }}>
           Starts the next one from {source.name.trim() || "that tournament"}: its format, rounds, allowances, tees,
           {/* A cup's two flights are its teams, picked from its players: it has no flights to name. */}
-          {source.isCup ? "" : " the rule for flights (the flights are made again from the new field),"} side games, entry settings and who sees the board. Never its players,
-          cards, results, money or links. Its entry window and rounds move with the day you pick.
+          {source.isCup ? "" : " the rule for flights (the flights are made again from the new field),"} side games, entry settings and who sees the board.{" "}
+          {COPY_WORDS.neverIts} Its entry window and rounds move with the day you pick.
         </p>
+        {/* Which card the copy plays, said BEFORE the press (`copied-course.ts`): an older card, or a course no longer there. */}
+        {source.courseNote && (
+          <p style={{ fontSize: 13, margin: "6px 0 0", lineHeight: 1.5 }}>{source.courseNote}</p>
+        )}
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 10 }}>
         {copyable.length > 1 && (
@@ -91,6 +101,7 @@ export function CopyLastEvent({
           />
         </div>
         <CopyDayFields startOn={startOn} endOn={endOn} onStartOn={setStartOn} onEndOn={setEndOn} today={today} />
+        <CopySeasonField season={season} disabled={pending} />
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
         <button
@@ -101,7 +112,12 @@ export function CopyLastEvent({
           onClick={() => {
             setError("");
             startTransition(async () => {
-              const res = await cloneEvent(source.id, name, { startOn, endOn });
+              // An answer that never came back keeps the form and what was chosen, and says the copy may have been made.
+              const res = await inWords(() => cloneEvent(source.id, name, { startOn, endOn, countsFor: season.countsFor }), {
+                not: "Not copied",
+                event: source.id,
+                anyEventOpen: true,
+              });
               if (!res.ok) {
                 setError(res.error ?? "The copy could not be made.");
                 return;

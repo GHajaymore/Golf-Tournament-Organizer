@@ -341,6 +341,33 @@ describe("two phones' scores, saved in the same moment", () => {
     expect(await deskSaves(one.match, "B", EMPTY, FIVE)).toEqual(OK);
     expect(await standing(one.match), BACK).toEqual(entered);
   });
+
+  // A singles card's door holds the match before it asks anything. A side's card has no hold on it but the ruling's own (25 Dec 2026).
+  it("a four-ball: the last score comes off while the other side's goes on, and the two holes tapped never stand over a score", async () => {
+    const m = await pairs("Four-Ball");
+    expect(await phoneTaps("eve", m, won("A", "B"), NONE)).toEqual(OK);
+    const entered = await standing(m.match);
+    desk();
+    const save = (side: string, who: string, card: Card, read: Card) => said(() => actions.saveTeamScorecard(side, who, m.match, card, NO_PICKS, read));
+    expect(await save(m.blues, p.cal, FIVE, EMPTY)).toEqual(OK);
+    expect(await isBlank(m.match), "CONTROL: one score decides no hole").toBe(true);
+    const held = holding(m.match);
+    const saving: Promise<Said>[] = [];
+    try {
+      const pid = await held.pid;
+      saving.push(save(m.blues, p.cal, EMPTY, FIVE));
+      await waitingBehind(pid, 1);
+      saving.push(save(m.whites, p.eve, FIVE, EMPTY));
+      await waitingBehind(pid, 2);
+    } finally {
+      held.release();
+      await held.done.catch(() => {});
+    }
+    expect(await Promise.all(saving)).toEqual([OK, OK]);
+    expect(await isBlank(m.match), "the two holes stand with a score still on the card").toBe(true);
+    expect(await save(m.whites, p.eve, EMPTY, FIVE)).toEqual(OK);
+    expect(await standing(m.match), TWO_HOLES_BACK).toEqual(entered);
+  });
 });
 
 /* ------------------------------------------------------------------ the rule, in one save */

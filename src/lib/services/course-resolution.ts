@@ -402,6 +402,11 @@ export function roundCard(
   return cardForStage(courseForRound(venue, event) ?? resolveCourse(event), stage);
 }
 
+/** What a round's course is called, whether it has a card or not, without "(back nine)". "" where the tournament names no course. */
+export function courseCalled(event: EventCourseFields, venue: StoredCourse | null): string {
+  return roundCard(null, event, venue).name || (venue ?? event.courseRef ?? soleVenueCourse(event))?.name || "";
+}
+
 /**
  * Which half a MATCH is played over: its own answer, then the round's.
  *

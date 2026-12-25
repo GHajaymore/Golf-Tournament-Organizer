@@ -202,11 +202,19 @@ describe("the end-of-round check on a round code", () => {
 });
 
 describe("the play-off for third", () => {
-  it("is cleared by its card, by who conceded it and by the strokes the list was drawn with", async () => {
+  it("is cleared by its card, by who conceded it, by the strokes the list was drawn with and by the winner it showed", async () => {
     const thirdPlace = { matchId: "m1", a: { id: "a", name: "Ann Zz" }, b: { id: "b", name: "Ben Yy" }, state: "decided" as const, winnerId: "a", stands: [n, n, n, n], concededBy: "b", strokes: { A: [[4, n, n, n]], B: [] } };
     phone.show(<KnockoutTies ties={[]} waiting={0} thirdPlace={thirdPlace} />);
     await press("Change result, play-off for third");
     await press("Clear the result");
-    expect(sent("clearMatch")).toEqual([["m1", ["a", "b"], [[n, n, n, n]], "b", { A: [[4, n, n, n]], B: [] }]]);
+    expect(sent("clearMatch")).toEqual([["m1", ["a", "b"], [[n, n, n, n]], "b", { A: [[4, n, n, n]], B: [] }, "a"]]);
+  });
+
+  // Golf Product Lead, 24 Dec 2026, sheet s, case 18: a press carries the concession its card drew, so one it did not draw stands.
+  it.each(["", "b"])("its result goes with the concession its card drew: %j", async (concededBy) => {
+    const thirdPlace = { matchId: "m1", a: { id: "a", name: "Ann Zz" }, b: { id: "b", name: "Ben Yy" }, state: "to-play" as const, winnerId: "", stands: [n, n, n, n], concededBy, strokes: { A: [], B: [] } };
+    phone.show(<KnockoutTies ties={[]} waiting={0} thirdPlace={thirdPlace} />);
+    await press("Ann Zz won");
+    expect(sent("keepMyMatchResult").map((a) => [a[0], a[1], a[7]])).toEqual([["m1", "A", concededBy]]);
   });
 });

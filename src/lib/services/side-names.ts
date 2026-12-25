@@ -1,8 +1,5 @@
-import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-
-/** The database, or the transaction a writer is inside. */
-type NamesDb = Pick<Prisma.TransactionClient, "team" | "player">;
+import type { LockDb } from "./tournament-facts";
 
 /**
  * A SIDE'S NAME, ASKED ONE WAY.
@@ -16,8 +13,10 @@ type NamesDb = Pick<Prisma.TransactionClient, "team" | "player">;
  *
  * `eventId` is REQUIRED and part of the query: a team id from another event
  * names nobody here.
+ *
+ * With `db`, the rows are the caller's transaction's.
  */
-export async function sideNamesOf(eventId: string, teamIds: string[], db: NamesDb = prisma): Promise<Map<string, string>> {
+export async function sideNamesOf(eventId: string, teamIds: string[], db: LockDb = prisma): Promise<Map<string, string>> {
   const ids = teamIds.filter((id) => id !== "");
   if (ids.length === 0) return new Map();
   const teams = await db.team.findMany({
@@ -30,7 +29,7 @@ export async function sideNamesOf(eventId: string, teamIds: string[], db: NamesD
 /** A match's two sides in words, for a sentence about its result: the two players, or the two teams. */
 export async function matchSideNames(
   match: { eventId: string; playerAId: string; playerBId: string; teamAId: string; teamBId: string },
-  db: NamesDb = prisma,
+  db: LockDb = prisma,
 ): Promise<{ a: string; b: string }> {
   if (match.playerAId && match.playerBId) {
     const rows = await db.player.findMany({

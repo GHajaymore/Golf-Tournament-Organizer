@@ -9,7 +9,8 @@ import { readFileSync } from "node:fs";
  * that throws puts every row back, and knows nothing of two running at once.
  * `hooks.failing` names a write that throws ("match.update"); `hooks.onLock` runs
  * when a transaction takes a lock, which is what somebody else did while it waited, and
- * is told which lock: the statement, with "?" for each value.
+ * is told which lock: the statement, with "?" for each value. The one row it reads by hand is a
+ * round's `closedAt` (`drawAgainIfClosed`), which takes no lock of the tournament's and so runs no `onLock`.
  * An operation it does not know throws, and says which.
  */
 export function standInDb() {
@@ -85,6 +86,7 @@ export function standInDb() {
           case "lte": return x !== null && x <= (w as never);
           case "contains": return String(x).includes(String(w));
           case "startsWith": return String(x).startsWith(String(w));
+          case "endsWith": return String(x).endsWith(String(w));
           default: throw new Error(`op ${op}`);
         }
       });
@@ -179,7 +181,12 @@ export function standInDb() {
           throw e;
         }
       };
-      if (p === "$queryRaw") return async (sql: readonly string[]) => { hooks.onLock?.(sql.join("?")); return []; };
+      if (p === "$queryRaw") return async (text: TemplateStringsArray, ...values: unknown[]) => {
+        const sql = Array.isArray(text) ? text.join("?") : "";
+        if (sql.startsWith('SELECT "closedAt" FROM "Stage"')) return (db.Stage ?? []).filter((r) => r.id === values[0] && r.eventId === values[1]).map((r) => ({ closedAt: r.closedAt }));
+        hooks.onLock?.(sql);
+        return [];
+      };
       if (["$executeRaw", "$executeRawUnsafe"].includes(p)) return async () => [];
       const model = Object.keys(models).find((m) => m[0].toLowerCase() + m.slice(1) === p);
       if (!model) throw new Error(`stand-in: prisma.${String(p)}`);
