@@ -1,0 +1,48 @@
+[
+  {
+    "what": "1: a refused result is not brought onto the screen where Save result was pressed. Red: the two round-code rows on the small phone at 'not on screen', and the list of screens that bring a refusal into view",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "<p role=\"alert\" ref={bringIntoView} style",
+    "to": "<p role=\"alert\" ref={error ? null : bringIntoView} style",
+    "unit": ["src/lib/__tests__/bring-into-view.test.ts"],
+    "spec": "e2e/round-code-certify-and-result.spec.ts",
+    "project": "small-phone",
+    "grep": "a result typed on a p"
+  },
+  {
+    "what": "2: the refusal of a result over a concession has no mark that it is the last word, so the queue sends the result again. Red: 'it went on being sent'",
+    "file": "src/lib/services/final-result.ts",
+    "from": "...(recorded ? clubHasEveryFigure(told.answer) :",
+    "to": "...(recorded ? { ...clubHasEveryFigure(told.answer), forGood: undefined } :",
+    "unit": ["src/lib/__tests__/a-concession-stands-on-the-phone.test.tsx"],
+    "spec": "e2e/round-code-certify-and-result.spec.ts",
+    "project": "phone",
+    "grep": "a result the phone sends by itself"
+  },
+  {
+    "what": "3a: who conceded is said by the short label, with two full stops. Red: the reloaded desk does not say Conceded by Zz Bram, and the screen's own two rows",
+    "file": "src/components/ScoreEntryClient.tsx",
+    "from": "const whoGave = gaveLabel.endsWith(\".\") ?",
+    "to": "const whoGave = gaveLabel.endsWith(\"..\") ?",
+    "unit": ["src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"],
+    "spec": "e2e/two-phones-one-match.spec.ts",
+    "project": "desktop",
+    "grep": "a result typed at a second desk"
+  },
+  {
+    "what": "3b: the desk names the winner as the one who conceded. Red: the screen's rows of who gave the match up",
+    "file": "src/components/ScoreEntryClient.tsx",
+    "from": "const aGave = active?.forfeitedBy === active?.aId;",
+    "to": "const aGave = active?.forfeitedBy !== active?.aId;",
+    "unit": ["src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"]
+  },
+  {
+    "what": "4: Score entry reads the database once more to draw itself. Red: 121 over the ceiling of 120 (126 let it through)",
+    "file": "src/app/(app)/entry/page.tsx",
+    "from": "  const venues = await prisma.course.findMany({",
+    "to": "  await prisma.auditLog.findFirst({ select: { id: true } });\n  const venues = await prisma.course.findMany({",
+    "spec": "e2e/reads-per-draw.spec.ts",
+    "project": "phone",
+    "grep": "Score entry of a round scored on a typed card"
+  }
+]
