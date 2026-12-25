@@ -35,6 +35,8 @@ describe("a browser test reads the page the way its Firefox can stand", () => {
     expect(mainWorldReads("await a.locator('td').evaluateAll((os) => os)")).toBe(1);
     expect(mainWorldReads("await box(0).evaluate((el) => el.id)")).toBe(1);
     expect(mainWorldReads("await box.evaluate((el: HTMLElement) => el.id)")).toBe(1);
+    expect(mainWorldReads("await box.evaluate((el, label) => el.id === label, 'x')")).toBe(1);
+    expect(mainWorldReads("await box.evaluate((el: HTMLElement, label: string) => el.id === label, 'x')")).toBe(1);
     expect(mainWorldReads("await page.evaluate(() => document.title)")).toBe(0);
     expect(mainWorldReads("await page.evaluate((id) => id, w.id)")).toBe(0);
   });
