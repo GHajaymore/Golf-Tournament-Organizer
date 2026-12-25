@@ -222,7 +222,20 @@ describe("the file's tees, and a set chosen at the other desk since the player w
     expect(tees.calls, "STAGING: the file's tees were never put on through the Tees box's own action").toBe(2);
     expect((await field(t)).map((p) => p.teeId), "the file's Yellow was written over the Blue chosen for Ada since").toEqual([links.tee.Blue, links.tee.Yellow]);
     expect(res.onFileTees).toBe(1);
-    expect(res.teesNotSet?.map((x) => x.name)).toEqual([name("Ada")]);
-    expect(res.teesNotSet?.[0].why).toContain(`Somebody chose Blue for ${name("Ada")}`);
+    // The import's own words (the Golf Product Lead, 25 Dec 2026, ruling 3): no page was opened, so none "was opened since".
+    expect(res.teesNotSet).toEqual([
+      { name: name("Ada"), why: "Somebody chose Blue while this list was importing, so the file's Yellow was not set. Change it on Entries if Yellow is right." },
+    ]);
+  });
+
+  it("CONTROL: the set chosen there is the one the file names, so it is already right and nothing is said", async () => {
+    const t = await tournament("chosen the same");
+    tees.before = async (who, nth) => {
+      if (nth === 1) await prisma.player.update({ where: { id: who }, data: { teeId: links.tee.Yellow } });
+    };
+    const res = await importCsvSignups(file("Name,Email,Handicap,Tee", `${name("Ada")},${at("ada")},10,Yellow`));
+    expect(tees.calls, "STAGING: the file's tees were never put on through the Tees box's own action").toBe(1);
+    expect((await field(t)).map((p) => p.teeId)).toEqual([links.tee.Yellow]);
+    expect({ onFileTees: res.onFileTees, teesNotSet: res.teesNotSet }).toEqual({ onFileTees: 1, teesNotSet: undefined });
   });
 });

@@ -1231,6 +1231,15 @@ function ninesUnfinished(count: number, where: string, act: string): string {
   return `${who} a nine unfinished: ${act} halves ${one ? "it" : "each one"}, so nobody wins ${one ? "that nine" : "those nines"} in a Nassau. If one side gave it up, give the other side the holes left first.`;
 }
 
+/**
+ * A nine a close halves, beside matches nobody has finished (the Golf Pro, 25 Dec 2026). The two counts never hold one match: a nine is halved only
+ * where the match itself was won, and in a match not finished the close halves nothing. So these are "other" matches.
+ */
+function otherNinesUnfinished(count: number, act: string): string {
+  const one = count === 1;
+  return `${one ? "1 other match was" : `${count} other matches were`} won with a nine unfinished: ${act} halves ${one ? "that nine" : "each of those nines"}, so nobody wins ${one ? "it" : "them"} in a Nassau. If one side gave it up, give the other side the holes left first.`;
+}
+
 /** "Nobody is named as the winner of …, so every stake in it goes back." or "": said by closing a round and by completing. */
 function stakesGoBack(unwon: readonly string[]): string {
   return unwon.length > 0 ? `Nobody is named as the winner of ${andList(unwon)}, so every stake in ${unwon.length === 1 ? "it" : "them"} goes back.` : "";
@@ -1597,6 +1606,7 @@ function possessives(names: readonly string[]): string {
  *
  *   a match    ASKED, saying how many (the ruling of 18 Dec 2026): a round robin closed with a match out moves the league
  *              on, and the match keeps the holes it has. It is the committee's to decide, so it is told before the press.
+ *              Asked with a nine, it says that the close halves nothing in this one, and the nine is another match's.
  *
  * Asked after the cut's own refusal (`strokeCutJudged`), which stays: a round
  * a cut is made from waits for every card to be final, because closing it IS
@@ -1621,12 +1631,14 @@ export function roundCloseCheck(r: RoundCloseFacts): { refuse: string } | { ask:
     return { ask: `Nobody has played a hole in ${r.label} yet. Close it anyway? If play was rained off, keep it open and change its day on Rounds & formats instead.${also}` };
   }
   const { left, total } = r.unfinishedMatches;
+  const act = `closing ${r.label}`;
+  // Asked together, each says what the close does to its own matches, for they are never the same ones (`otherNinesUnfinished`).
+  const both = left > 0 && r.halvedNines > 0;
+  const notFinished = left === 1 ? "is not finished. It keeps the holes it has, and the committee decides it" : "are not finished. They keep the holes they have, and the committee decides them";
   const unfinished =
-    left === 0
-      ? ""
-      : `${left} of ${total} ${total === 1 ? "match" : "matches"} in ${r.label} ${left === 1 ? "is not finished. It keeps the holes it has, and the committee decides it." : "are not finished. They keep the holes they have, and the committee decides them."} `;
+    left === 0 ? "" : `${left} of ${total} ${total === 1 ? "match" : "matches"} in ${r.label} ${notFinished}${both ? `: ${act} halves nothing in ${left === 1 ? "it" : "them"}` : ""}. `;
   // One question, whatever there is to ask: the matches first, then the nines the close halves (`ninesUnfinished`).
-  const halved = r.halvedNines === 0 ? "" : `${ninesUnfinished(r.halvedNines, "", `closing ${r.label}`)} `;
+  const halved = r.halvedNines === 0 ? "" : `${both ? otherNinesUnfinished(r.halvedNines, act) : ninesUnfinished(r.halvedNines, "", act)} `;
   const nines = `${unfinished}${halved}`;
   const n = r.unsigned.length;
   if (n === 0) {

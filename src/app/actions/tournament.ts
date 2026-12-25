@@ -54,7 +54,7 @@ import { cleanAnnouncement, cleanAnnouncementId, cleanPinFlag, type Announcement
 import { settingsOf, effectiveScoreStatus, hasAnyHole, loadEventState, loadEventStateUncached, playingStages } from "@/lib/services/tournament";
 // The entry file's Tee column (E2, 22 Dec): matched here alone, and written by the Tees box's own action.
 import { fileTeesFor } from "@/lib/services/entry-file-tees";
-import { FILE_TEE_LINE, fileTeeCheck, inFieldTeeCheck, matchFileTee } from "@/lib/domain/entry-file-tees";
+import { chosenWhileImporting, FILE_TEE_LINE, fileTeeCheck, inFieldTeeCheck, matchFileTee } from "@/lib/domain/entry-file-tees";
 import { setPlayerTee } from "@/app/actions/courses";
 import { myPlayerIds, myPlayerIdsFor } from "@/lib/services/me";
 import { guestActorFor } from "@/lib/player-viewer";
@@ -1848,7 +1848,8 @@ export interface CsvImportResult {
   onFileTees?: number;
   /**
    * Rows entered but NOT put on the tees their cell names, each with why: nobody is left half done without being told.
-   * A set the course doesn't have, a name two courses share, or the Tees box's own refusal, in its words.
+   * A set the course doesn't have, a name two courses share, a set somebody chose while the list was importing, or the Tees box's own
+   * refusal, in its words.
    */
   teesNotSet?: { name: string; why: string }[];
   /** The Tee column moved nobody on this tournament (policy, or no course yet): Check the list's own line, said again. */
@@ -2229,9 +2230,12 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
      */
     const match = tees ? matchFileTee(line.preferredTee, tees) : null;
     if (match?.kind === "set") {
-      // He was entered on no tees: a set chosen for him since, at another desk, is not written over, and he is named with why.
+      // He was entered on no tees: a set chosen for him since, at another desk, is not written over, and he is named with why, in
+      // the import's words. That refusal is the one that names the set held (`changed`); any other is said in the Tees box's own.
       const moved = await setPlayerTee(entered[i], match.teeId, { saw: { teeId: null } });
+      const { changed } = moved;
       if (moved.ok) onFileTees += 1;
+      else if (changed) teesNotSet.push({ name: line.name, why: chosenWhileImporting(tees?.offered.find((t) => t.id === changed.teeId)?.name ?? null, match.name) });
       else teesNotSet.push({ name: line.name, why: moved.error ?? "Those tees weren't saved." });
     } else if (match?.kind === "unknown" || match?.kind === "two") {
       teesNotSet.push({ name: line.name, why: fileTeeCheck(match) ?? "" });

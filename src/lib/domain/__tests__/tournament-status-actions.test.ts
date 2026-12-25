@@ -303,11 +303,9 @@ describe("closing a round with cards outstanding (TD Q4, Rule 3.3b, Rule 20.2b)"
     expect(roundCloseCheck({ ...base, unfinishedMatches: { left: 0, total: 6 } })).toBeNull();
   });
 
-  it("an unfinished match is said with a nine to halve, a card and a contest, and a dispute still refuses", () => {
+  it("an unfinished match is said with a card and a contest, and a dispute still refuses", () => {
     const base = { label: "Round 1", staffApproves: true, unsigned: [] as string[], disputed: 0, played: true, halvedNines: 1, unwonContests: [] as string[], unfinishedMatches: { left: 1, total: 6 } };
     const left = "1 of 6 matches in Round 1 is not finished. It keeps the holes it has, and the committee decides it.";
-    const nine = "1 match has a nine unfinished: closing Round 1 halves it, so nobody wins that nine in a Nassau. If one side gave it up, give the other side the holes left first.";
-    expect(roundCloseCheck(base)).toEqual({ ask: `${left} ${nine} Close Round 1 anyway?` });
     expect(roundCloseCheck({ ...base, halvedNines: 0, unsigned: ["Sam Reed"] })).toEqual({
       ask: `${left} Sam Reed’s card isn’t approved yet. Close Round 1 anyway? You can still approve it afterwards.`,
     });
@@ -315,6 +313,31 @@ describe("closing a round with cards outstanding (TD Q4, Rule 3.3b, Rule 20.2b)"
       ask: `${left} Nobody is named as the winner of Long drive, so every stake in it goes back. Close Round 1 anyway? You can still name a winner afterwards.`,
     });
     expect(roundCloseCheck({ ...base, disputed: 1 })).toHaveProperty("refuse");
+  });
+
+  /**
+   * A MATCH NOT FINISHED BESIDE A NINE THE CLOSE HALVES (the Golf Pro, 25 Dec 2026), worked from Rule 3.2a(3). A 2 up with 5 to play
+   * has won nothing, so the close halves nothing in that match. A nine is halved only in a match won already, which is another one. Told
+   * "the committee decides it" and then "closing halves it", she read the two as one match. The words are the sheet's, letter for letter.
+   */
+  const GIVE_FIRST = "If one side gave it up, give the other side the holes left first. Close Round 2 anyway?";
+  const ONE_LEFT = "1 of 6 matches in Round 2 is not finished. It keeps the holes it has, and the committee decides it";
+  const THREE_LEFT = "3 of 6 matches in Round 2 are not finished. They keep the holes they have, and the committee decides them";
+  const ONE_OTHER = "1 other match was won with a nine unfinished: closing Round 2 halves that nine, so nobody wins it in a Nassau.";
+  const TWO_OTHER = "2 other matches were won with a nine unfinished: closing Round 2 halves each of those nines, so nobody wins them in a Nassau.";
+  it.each([
+    { left: 1, halvedNines: 1, ask: `${ONE_LEFT}: closing Round 2 halves nothing in it. ${ONE_OTHER} ${GIVE_FIRST}` },
+    { left: 3, halvedNines: 2, ask: `${THREE_LEFT}: closing Round 2 halves nothing in them. ${TWO_OTHER} ${GIVE_FIRST}` },
+    { left: 1, halvedNines: 2, ask: `${ONE_LEFT}: closing Round 2 halves nothing in it. ${TWO_OTHER} ${GIVE_FIRST}` },
+    { left: 3, halvedNines: 1, ask: `${THREE_LEFT}: closing Round 2 halves nothing in them. ${ONE_OTHER} ${GIVE_FIRST}` },
+    // CONTROLS: each alone keeps the words it had, and no match is another's "other".
+    { left: 1, halvedNines: 0, ask: `${ONE_LEFT}. Close Round 2 anyway?` },
+    { left: 3, halvedNines: 0, ask: `${THREE_LEFT}. Close Round 2 anyway?` },
+    { left: 0, halvedNines: 1, ask: `1 match has a nine unfinished: closing Round 2 halves it, so nobody wins that nine in a Nassau. ${GIVE_FIRST}` },
+    { left: 0, halvedNines: 2, ask: `2 matches have a nine unfinished: closing Round 2 halves each one, so nobody wins those nines in a Nassau. ${GIVE_FIRST}` },
+  ])("matches not finished: $left, and nines to halve in matches already won: $halvedNines", ({ left, halvedNines, ask }) => {
+    const round = { label: "Round 2", staffApproves: true, unsigned: [] as string[], disputed: 0, played: true, unwonContests: [] as string[] };
+    expect(roundCloseCheck({ ...round, halvedNines, unfinishedMatches: { left, total: 6 } })).toEqual({ ask });
   });
 
   it("nothing played: a dispute still REFUSES first (the order is refusal, then this question)", () => {
