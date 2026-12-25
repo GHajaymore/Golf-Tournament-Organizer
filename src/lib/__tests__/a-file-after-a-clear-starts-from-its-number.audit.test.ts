@@ -61,7 +61,7 @@ describe.each(DOORS)("row 49, a round cleared and scored again from $name", ({ w
     expect(await writer.held(), "CONTROL: the file's hole 1, and nothing on hole 5").toEqual({ cards: ["A 1:6"], holes: "" });
     const again = await save.send();
     expect(await writer.held(), CAME_BACK).toEqual({ cards: ["A 1:6"], holes: "" });
-    expect(again.says, NOT_TOLD).toMatch(/\bhole 5\b/i);
+    expect(again.says, NOT_TOLD).toMatch(/\bholes? (?:\d+(?:,| and) )*5\b/i);
   });
 
   // RED: at 0 the old save (told 3) is refused for a while; three scores later the card is at 3, and it is written.
@@ -81,7 +81,7 @@ describe.each(DOORS)("row 49, a round cleared and scored again from $name", ({ w
     }
     const again = await save.send();
     expect(await writer.held(), CAME_BACK).toEqual({ cards: ["A 1:6 2:4 3:4 6:4"], holes: "" });
-    expect(again.says, NOT_TOLD).toMatch(/\bhole 5\b/i);
+    expect(again.says, NOT_TOLD).toMatch(/\bholes? (?:\d+(?:,| and) )*5\b/i);
   });
 
   // CONTROL: the file says a 6 on hole 5, and the 4 from before the Clear does not go over it.

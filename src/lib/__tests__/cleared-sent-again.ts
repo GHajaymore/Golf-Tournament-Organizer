@@ -402,5 +402,5 @@ export async function clearedThenSentAgain(
   expect(await writer.held(), "CONTROL: nothing is left").toEqual(nothing);
   const again = await save.send();
   expect(await writer.held(), "a score the committee cleared came back by itself").toEqual(nothing);
-  expect(again.says, "the phone says nothing of hole 5, so the player reads Sent over a score the club does not hold").toMatch(/\bhole 5\b/i);
+  expect(again.says, "the phone says nothing of hole 5, so the player reads Sent over a score the club does not hold").toMatch(/\bholes? (?:\d+(?:,| and) )*5\b/i);
 }

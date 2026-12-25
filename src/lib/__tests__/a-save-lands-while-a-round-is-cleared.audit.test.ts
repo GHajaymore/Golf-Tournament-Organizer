@@ -80,7 +80,7 @@ describe("row 49, a save on its way while the round is cleared", () => {
     expect((await writer.phone(0).press(4, 4).send()).ok, "CONTROL: the club entered hole 4").toBe(true);
     const answer = await clearedAsItWasSent(TAKES[writer.name], writer.stage(), press.send);
     expect(await writer.held(), "a score made before the Clear was written on a new card, a moment after it").toEqual(NOTHING);
-    expect(answer.says, "the phone says nothing of hole 5").toMatch(/\bhole 5\b/i);
+    expect(answer.says, "the phone says nothing of hole 5").toMatch(/\bholes? (?:\d+(?:,| and) )*5\b/i);
   });
 
   // CONTROL against the false alarm: zz-Ben never had a card, so the Clear took nothing of his.
@@ -129,7 +129,7 @@ describe("row 49, a first save that found no card, and the round scored and clea
     const answer = await press.send();
     expect(between.ran, "CONTROL: both landed after her save had looked for the card").toBe(1);
     expect(await writer.held(), "a score made before the Clear was written on a new card, a moment after it").toEqual(NOTHING);
-    expect(answer.says, "the phone says nothing of hole 5").toMatch(/\bhole 5\b/i);
+    expect(answer.says, "the phone says nothing of hole 5").toMatch(/\bholes? (?:\d+(?:,| and) )*5\b/i);
   });
 });
 

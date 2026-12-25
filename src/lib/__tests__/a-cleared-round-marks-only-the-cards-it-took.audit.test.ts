@@ -112,7 +112,7 @@ describe("row 49, a match nobody had scored, cleared with its round", () => {
       // The scored neighbour in the same round: zz-Ann's tap from before the Clear, sent again.
       const again = await anns.send();
       expect(await TAPPED.held(), "a hole the committee cleared came back by itself").toEqual({ cards: [], holes: "-".repeat(18) });
-      expect(again.says, "the phone says nothing of hole 5").toMatch(/\bhole 5\b/i);
+      expect(again.says, "the phone says nothing of hole 5").toMatch(/\bholes? (?:\d+(?:,| and) )*5\b/i);
     } finally {
       await prisma.match.deleteMany({ where: { id: other.id } });
     }

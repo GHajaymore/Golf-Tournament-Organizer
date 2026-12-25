@@ -32,7 +32,7 @@ const enteredNow = async (writer: MedalWriter, strokes: number) => {
 /** The save stays out and the phone is told which hole. */
 const staysOut = async (writer: MedalWriter, answer: Answer, stands: Held) => {
   expect(await writer.held(), "a score from before the Clear came back by itself").toEqual(stands);
-  expect(answer.says, "the phone says nothing of hole 5, so the player reads Sent over a score the club does not hold").toMatch(/\bhole 5\b/i);
+  expect(answer.says, "the phone says nothing of hole 5, so the player reads Sent over a score the club does not hold").toMatch(/\bholes? (?:\d+(?:,| and) )*5\b/i);
 };
 
 describe.each(CARDS)("row 49, $name: the round cleared, and really scored again", (writer) => {

@@ -113,12 +113,12 @@ async function takenOutAndLetThrough() {
   const save = aSaveFromBeforeTheCut(t, 5);
   expect((await save()).ok, "CONTROL: the club took the save whose answer is lost").toBe(true);
   expect(await cardOf(t, 5), "CONTROL: and holds it, one write old").toEqual({ holes: FOUR_ON_THE_5TH, writeNo: 1 });
-  expect(await setRoundClosed(t.r1, true), "CONTROL: the cut is made").toEqual({ ok: true });
+  expect(await setRoundClosed(t.r1, true, true), "CONTROL: the cut is made, over the question it asks of a card with scores").toMatchObject({ ok: true });
   expect(await through(t)).toEqual([1, 2, 3]);
   expect(await cardOf(t, 5), "CONTROL: p5 missed it, and the card was taken out").toBeNull();
   expect(await setRoundClosed(t.r1, false)).toEqual({ ok: true });
   await prisma.scorecard.updateMany({ where: { stageId: t.r1, playerId: t.p[4] }, data: { strokes: strokesFor(70) } });
-  expect(await setRoundClosed(t.r1, true), "CONTROL: the cut is made again").toEqual({ ok: true });
+  expect(await setRoundClosed(t.r1, true, true), "CONTROL: the cut is made again").toMatchObject({ ok: true });
   expect(await through(t), "CONTROL: 70, 70 and 71").toEqual([1, 2, 5]);
   expect((await cardOf(t, 5))?.holes, "CONTROL: p5 is given a blank card").toEqual(BLANK);
   return { t, save };
@@ -131,7 +131,7 @@ describe("row 49, a card the cut took out, and its player through when the cut i
     const again = await save();
     expect((await cardOf(t, 5))?.holes, "a score from before the cut came back by itself, on the card given after it").toEqual(BLANK);
     expect(again.ok, "taken, and nobody is asked").toBe(false);
-    expect(said(again), "the page says nothing of hole 5").toMatch(/\bhole 5\b/i);
+    expect(said(again), "the page says nothing of hole 5").toMatch(/\bholes? (?:\d+(?:,| and) )*5\b/i);
   });
 
   // RED: there was nowhere to keep one. The card taken was at 1, so 2.
