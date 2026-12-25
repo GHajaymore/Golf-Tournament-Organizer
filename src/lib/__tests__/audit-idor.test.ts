@@ -530,6 +530,22 @@ describe("requirePotAccess is a real check, not a reassuring name", () => {
     // claim from the caller — so the check is for a parameter position.
     expect(fn).not.toMatch(/\(\s*playerId\s*[,:)]/);
   });
+
+  it("is asked before saveSkinsPot says why a round takes no net skins", () => {
+    // That refusal names the round and its course. Asked first, it would read them out to anybody
+    // who sends another tournament's round id.
+    const action = readSource("src", "app", "actions", "skins.ts");
+    const from = action.indexOf("export async function saveSkinsPot(");
+    const next = action.indexOf("\nexport ", from + 1);
+    const save = from === -1 ? "" : action.slice(from, next === -1 ? undefined : next);
+    const access = save.indexOf("requirePotAccess(");
+    const refusal = save.indexOf("netSkinsRefusal(");
+    expect(access, "saveSkinsPot no longer asks who is pressing").toBeGreaterThan(-1);
+    expect(refusal, "saveSkinsPot no longer refuses net skins where the card has no stroke index").toBeGreaterThan(-1);
+    expect(refusal, "the round is read before we know who is asking").toBeGreaterThan(access);
+    // And a refused caller is turned away between the two, not only looked at.
+    expect(save.slice(access, refusal)).toMatch(/if \(!access\.ok\)/);
+  });
 });
 
 /**
