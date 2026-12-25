@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { asShown } from "./as-shown";
 import { PrismaClient } from "@prisma/client";
 
 // The board is `unstable_cache`d in production. Identity here, so each read
@@ -255,10 +256,10 @@ describe("a match result disputed at the end-of-round check", () => {
 
   it("the author cannot dispute or confirm her own result; the other side disputes it", async () => {
     await phoneOf("Ann");
-    expect((await disputePlayMatch(match)).ok).toBe(false);
-    expect((await confirmPlayMatch(match)).ok).toBe(false);
+    expect((await disputePlayMatch(match, await asShown(match))).ok).toBe(false);
+    expect((await confirmPlayMatch(match, await asShown(match))).ok).toBe(false);
     await phoneOf("Cal");
-    const res = await disputePlayMatch(match);
+    const res = await disputePlayMatch(match, await asShown(match));
     expect(res.ok, !res.ok ? res.error : "").toBe(true);
     expect((await row()).scoreStatus).toBe("disputed");
   });
@@ -283,13 +284,13 @@ describe("a match result disputed at the end-of-round check", () => {
     }
     // A disputed result cannot then be confirmed from a phone.
     await phoneOf("Cal");
-    expect((await confirmPlayMatch(match)).ok).toBe(false);
+    expect((await confirmPlayMatch(match, await asShown(match))).ok).toBe(false);
   });
 
   it("settled (the committee reopens it), the other side confirms and the win counts", async () => {
     await prisma.match.update({ where: { id: match }, data: { scoreStatus: "pending" } });
     await phoneOf("Cal");
-    const res = await confirmPlayMatch(match);
+    const res = await confirmPlayMatch(match, await asShown(match));
     expect(res.ok && res.status).toBe("confirmed");
     expect((await row()).scoreStatus).toBe("confirmed");
     expect(await pointsOf(pl.Ann)).toBe(1);
@@ -299,7 +300,7 @@ describe("a match result disputed at the end-of-round check", () => {
     await prisma.event.update({ where: { id: ev }, data: { scoreApproval: "staff" } });
     await prisma.match.update({ where: { id: match }, data: { scoreStatus: "pending", attestedBy: "[]", confirmedBy: "" } });
     await phoneOf("Cal");
-    const res = await confirmPlayMatch(match);
+    const res = await confirmPlayMatch(match, await asShown(match));
     expect(res.ok, !res.ok ? res.error : "").toBe(true);
     expect(res.ok && res.status, "a player's signature approved a result the committee approves").toBe("pending");
     expect(res.ok && res.agreed).toBe(true);
@@ -312,7 +313,7 @@ describe("a match result disputed at the end-of-round check", () => {
   it("on a round with the check off, a phone neither confirms nor disputes", async () => {
     await prisma.stage.updateMany({ where: { eventId: ev }, data: { endCheck: "off" } });
     await phoneOf("Cal");
-    const res = await disputePlayMatch(match);
+    const res = await disputePlayMatch(match, await asShown(match));
     expect(res.ok).toBe(false);
     expect(!res.ok && res.error).toMatch(/no end-of-round check/);
   });

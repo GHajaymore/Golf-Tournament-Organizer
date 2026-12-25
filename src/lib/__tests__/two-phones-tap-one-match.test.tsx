@@ -322,7 +322,7 @@ describe("a match entered as a final result", () => {
   };
   type SaveResult = Parameters<typeof MatchKeeper>[0]["saveResult"];
   /** The club takes a result as every door of the server does: over a match the phone says it knew, and no other (`resultOver`). */
-  const typedHere: SaveResult = async (_id, winner, margin, given, startedFrom, _seen, _madeIn, unpressed) => {
+  const typedHere: SaveResult = async (_id, winner, margin, given, startedFrom, _seen, _madeIn, _concession, unpressed) => {
     const card = marginToHoles(winner, margin, 6);
     const writing = { holes: card, resultOnly: resultOnlyColumn(card, given ?? NO_NINES) };
     const over = resultOver({ row: { holes: JSON.stringify(club.holes), resultOnly: club.mark }, total: 6, writing, startedFrom, pressed: unpressed !== true });
@@ -519,7 +519,7 @@ describe("a match entered as a final result", () => {
       <MatchKeeper sides={{ ids: ["", ""], names: ["", ""] }} drawnAgain={false} kept={null}
         match={{ id: "m1", aId: "a", bId: "b", aName: "Ann Zz", bName: "Ben Zz", aPlayers: [], bPlayers: [], aTeam: "Oaks", bTeam: "Pines", aHandicap: 0, bHandicap: 0, holes: TWO_AND_ONE, resultOnly: nines }}
         holes={6} pars={[4, 4, 4, 4, 4, 4]} stageId="s1" saveHoles={save}
-        saveResult={async (_id, winner, margin, given, startedFrom, _seen, _madeIn, unpressed) => {
+        saveResult={async (_id, winner, margin, given, startedFrom, _seen, _madeIn, _concession, unpressed) => {
           if (!club.signal) throw new TypeError("Failed to fetch");
           held.sent.push([winner, margin, given]);
           const card = marginToHoles(winner, margin, 6);

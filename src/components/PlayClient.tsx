@@ -5,7 +5,7 @@ import { usePageIsLive } from "./usePageIsLive";
 import { takeHeldPress, dropHeldPress } from "./HeldBeforeLoad";
 import { openCode as askTheDoor, openCodeForm } from "@/app/actions/code-box";
 import { boxStepFor, codeShapeOf, CODE_WORDS } from "@/lib/domain/code-shape";
-import { claimPlayerSlot, claimPlayerSlotForm, leavePlay } from "@/app/actions/play";
+import { claimPlayerSlot, claimPlayerSlotForm, leavePlay, savePlayMatchCard, savePlayMatchHoles } from "@/app/actions/play";
 import { Icon } from "./Icon";
 import { MoreInfo } from "./MoreInfo";
 import { Shell, type PlayProps } from "./PlayShell";
@@ -24,6 +24,7 @@ import {
   type PlayGroup,
   type PlayTarget,
 } from "@/lib/domain/play-groups";
+import type { MatchDoors } from "@/lib/domain/match-card-base";
 import type { ClaimFormState } from "@/app/actions/play";
 
 /**
@@ -40,6 +41,11 @@ const CardStep = dynamic(() => untilItComes(() => import("./PlayCardStep").then(
 const MatchStep = dynamic(() => untilItComes(() => import("./PlayMatchStep").then(({ PlayMatchStep }) => PlayMatchStep)));
 /** What this phone kept that the club did not take: a file of its own, on the phone before the name is claimed (`filesToOpen`). */
 const KeptList = dynamic(() => untilItComes(() => import("./KeptCards").then(({ KeptCards }) => KeptCards)));
+/** The two doors it sends a copy through, where no card on this page holds it: what it read, its own pair and where it was made, and whose ball. */
+const KEPT_LIST_DOORS: MatchDoors = {
+  holes: (matchId, cells, read, seen, madeIn) => savePlayMatchHoles(matchId, cells, { readHoles: read, seen, madeIn }),
+  scores: (matchId, cells, read, seen, madeIn, ball) => savePlayMatchCard(matchId, cells, { read, seen, madeIn, playerId: ball }),
+};
 
 /** The same files, as the code page asks for them ahead of the tap. */
 const FILES: Record<PlayFile, () => Promise<unknown>> = {
@@ -145,7 +151,7 @@ export function PlayClient(props: PlayProps) {
           <Suspense fallback={null}>
             {/* `calc` keeps the page's 16px gutter on a phone: the padding is inside the screen below. */}
             <div style={{ maxWidth: 560, width: "calc(100% - 32px)", margin: "0 auto" }}>
-              <KeptList {...props.keptCards} />
+              <KeptList {...props.keptCards} doors={KEPT_LIST_DOORS} />
             </div>
           </Suspense>
         ) : null}

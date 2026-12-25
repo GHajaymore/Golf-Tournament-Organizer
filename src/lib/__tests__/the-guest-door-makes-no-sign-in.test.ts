@@ -21,7 +21,7 @@ export function reachesASignIn(text: string): string[] {
   return FORBIDDEN.filter((call) => text.includes(call));
 }
 
-const DOOR_FILES = ["src/app/actions/guest-entry.ts", "src/lib/services/guest-entry.ts", "src/lib/domain/guest-entry.ts", "src/lib/guest-code-memory.ts"];
+const DOOR_FILES = ["src/app/actions/guest-entry.ts", "src/lib/services/guest-entry.ts", "src/lib/domain/guest-entry.ts", "src/lib/domain/guest-waiting-words.ts", "src/lib/guest-code-memory.ts"];
 
 describe("the guest door makes no sign-in", () => {
   it("CONTROL: the sweep sees each forbidden call, and lets a plain guest write through", () => {

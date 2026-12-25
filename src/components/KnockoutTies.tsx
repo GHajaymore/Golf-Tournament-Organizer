@@ -329,7 +329,7 @@ function PlayoffRow({ p, onAnswer }: { p: ThirdPlaceCard; onAnswer: () => void }
                   className="btn btn-name btn-primary"
                   style={BIG}
                   disabled={pending}
-                  onClick={() => act(() => keepMyMatchResult(p.matchId, side, margin, null, NOT_BEGUN, seen), `Play-off for third: ${who.name} is third.`)}
+                  onClick={() => act(() => keepMyMatchResult(p.matchId, side, margin, null, NOT_BEGUN, seen, undefined, p.concededBy ?? ""), `Play-off for third: ${who.name} is third.`)}
                 >
                   {who.name} won
                 </button>
@@ -353,7 +353,10 @@ function PlayoffRow({ p, onAnswer }: { p: ThirdPlaceCard; onAnswer: () => void }
                 disabled={pending}
                 onClick={() => {
                   setArmed(false);
-                  act(() => clearMatch(p.matchId, seen, playOffShows(p)), "Taken back: the play-off has no result. Record it again below.");
+                  act(
+                    () => clearMatch(p.matchId, seen, p.stands ? [p.stands] : undefined, p.concededBy, p.strokes, playOffShows(p)),
+                    "Taken back: the play-off has no result. Record it again below.",
+                  );
                 }}
               >
                 Clear the result

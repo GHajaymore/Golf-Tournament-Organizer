@@ -40,7 +40,15 @@ const LIGHT: Array<{ file: string; never: string[] }> = [
   // score entry's kept typing and one name-reader out of the venues. It works with no signal, so nothing on it may load late instead.
   { file: "src/components/useClubCard.ts", never: ["@/lib/domain/match-card-base", "@/lib/domain/kept-typing"] },
   { file: "src/lib/domain/club-card.ts", never: ["@/lib/domain/match-card-base", "@/lib/domain/kept-typing"] },
+  // The queue it shares with the two match pages: what only their list reads is `kept-copies.ts`, and one name from here brought the match card back.
+  { file: "src/components/usePendingCard.ts", never: ["@/lib/domain/match-card-base", "@/lib/domain/kept-copies"] },
+  { file: "src/lib/domain/pending-card.ts", never: ["@/lib/domain/match-card-base", "@/lib/domain/kept-copies"] },
   { file: "src/lib/domain/card-heading.ts", never: ["./venue", "@/lib/domain/venue"] },
+  // In EVERY page's scripts: the error page for the frame itself, which wants three colours of each ground and not the colour system.
+  { file: "src/app/global-error.tsx", never: ["@/lib/themes"] },
+  // In the scripts of every PLAYER screen (the layout draws them): each wanted a few words and brought both of the guest's word lists.
+  { file: "src/components/GuestWaitingCardView.tsx", never: ["@/lib/domain/guest-entry", "@/lib/domain/player-link"] },
+  { file: "src/components/GuestLinkControls.tsx", never: ["@/lib/domain/guest-entry", "@/lib/domain/player-link"] },
 ];
 
 function valueImports(src: string): string[] {
@@ -60,7 +68,7 @@ describe("the console shell and the leaderboard import only the leaf they need",
    * THE GUARANTEE BEHIND THE ROWS ABOVE: a leaf has no VALUE imports at all (type-only imports are erased and allowed), so nothing
    * added to one later can pull nav, the domain or a server module back into the browser through it.
    */
-  for (const leaf of ["src/lib/domain/preview-params.ts", "src/lib/domain/lifecycle-words.ts", "src/lib/domain/now-press.ts", "src/lib/nav-active.ts", "src/lib/nav-tabs.ts", "src/lib/shell-here.ts"]) {
+  for (const leaf of ["src/lib/domain/preview-params.ts", "src/lib/domain/lifecycle-words.ts", "src/lib/domain/now-press.ts", "src/lib/nav-active.ts", "src/lib/nav-tabs.ts", "src/lib/shell-here.ts", "src/lib/theme-grounds.ts", "src/lib/domain/guest-waiting-words.ts"]) {
     it(`${leaf} is a leaf: no value imports`, () => {
       expect(valueImports(readSource(leaf))).toEqual([]);
     });

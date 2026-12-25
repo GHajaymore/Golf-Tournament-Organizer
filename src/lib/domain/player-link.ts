@@ -16,6 +16,8 @@
  * sealing and the cookie live in `services/player-link.ts` and `guest-auth.ts`.
  */
 
+import { FORGET_ME_ON_THIS_PHONE } from "./guest-waiting-words";
+
 /** The alphabet, the length and the one reader of a typed code live in a small browser-safe module (one code box PR B, N1). */
 export { LINK_ALPHABET, LINK_CODE_LENGTH, MAX_CODE_INPUT, normaliseLinkCode } from "../link-code-format";
 /** Where a link opens. The code is never a path segment: there is no `/p/[code]` route. */
@@ -330,7 +332,7 @@ export const PLAYER_LINK_WORDS = {
   unmutedSaid: (name: string) => `${firstNameOf(name) || "They"} can post in the event's threads again.`,
   /** The guest's own screens. */
   otherPhone: (day: string) => `Your link was opened on another phone or browser on ${day}. Not you? Ask the organizer for a new link.`,
-  forget: "Forget me on this phone",
+  forget: FORGET_ME_ON_THIS_PHONE,
   forgotten: "This phone no longer holds your player link.",
   waiting: "Your entry is waiting for the organizer. Your tee time and card open here once you are in the field.",
   /** A browser holding a sign-in AND a link (S4): the two side by side, never merged. */

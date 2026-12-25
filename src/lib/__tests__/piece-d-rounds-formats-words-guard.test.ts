@@ -38,6 +38,8 @@ const SETUP_ROW = "src/components/room/SetupRow.tsx";
 const THE_WORDS = "src/lib/domain/seen-figure.ts";
 const DOOR = "src/app/actions/teams.ts";
 const CUP_DOOR = "src/app/actions/cup.ts";
+/** Another sentence, not the refusal: typing found again after a Clear. It quotes one button, which its own screen draws (asked below). */
+const AFTER_A_CLEAR = { screen: "src/components/ScoreEntryClient.tsx", says: "You pressed Clear after that, so it was not put back.", draws: '<Icon name="x" /> Clear' };
 const BACK_BUTTONS = ["src/components/RoundAllowance.tsx", "src/components/RoundTeamScoring.tsx"];
 const ROOTS = ["src/app", "src/components", "src/lib"];
 
@@ -92,7 +94,10 @@ describe("RF-14 every 'You pressed X' quotes a button the screen draws, and 'Use
     const files = appFiles();
     expect(files, "STAGING: the sweep found no app files, so it proves nothing").toContain(DOOR);
     expect(readSource(THE_WORDS), "the words' own file no longer says \"You pressed\" in one function").toMatch(/export const pressedOverUnseen\s*=\s*\(/);
-    const said = files.filter((f) => f !== THE_WORDS && /You pressed /.test(readSource(f)));
+    const itsOwn = readSource(AFTER_A_CLEAR.screen);
+    expect(itsOwn, "Score entry quotes Clear, and draws no such button").toContain(AFTER_A_CLEAR.draws);
+    expect(itsOwn.split(AFTER_A_CLEAR.says).length - 1, "Score entry says it once, in these words").toBe(1);
+    const said = files.filter((f) => f !== THE_WORDS && /You pressed /.test(f === AFTER_A_CLEAR.screen ? itsOwn.replace(AFTER_A_CLEAR.says, "") : readSource(f)));
     expect(said, "\"You pressed\" is written outside its one function: a second copy can name a button no screen draws").toEqual([]);
     const callers = pressedCallers(files).filter((f) => f !== THE_WORDS);
     expect(callers, "a new door answers \"You pressed ...\": check here that its screen draws the button it names, then add it").toEqual([CUP_DOOR, DOOR]);

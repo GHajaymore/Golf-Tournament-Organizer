@@ -43,6 +43,7 @@ const READS_MARKS: Record<string, string> = {
   "src/lib/services/me.ts": "the player's own card",
   "src/lib/services/group-cards.ts": "the partners' cards beside it",
   "src/lib/services/confirm-again.ts": "a round's holes before and after a correction, compared under an award",
+  "src/lib/services/scores-shown.ts": "hands the column on with the strokes, into the fingerprint Clear scores compares: what a mark says is never read",
   "src/app/play/page.tsx": "the round code's card",
   "src/app/(app)/entry/page.tsx": "the console's Score entry",
 };
