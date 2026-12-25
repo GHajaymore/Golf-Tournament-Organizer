@@ -225,10 +225,10 @@ export const TEES_NOT_CHOSEN = "Choose the tees it was played from too. They dec
 export type CardDoor = "editor" | "directory";
 /** What a save takes from a course's card. `par`: the pars of a card with no stroke index to lose. */
 export type TakenFromCard = "index" | "both" | "par";
-const TAKEN: Record<TakenFromCard, { needs: string; putBack: string }> = {
-  index: { needs: "its stroke index", putBack: "Put the stroke index back" },
-  both: { needs: "its par and stroke index", putBack: "Put them back" },
-  par: { needs: "its par", putBack: "Put the par back" },
+const TAKEN: Record<TakenFromCard, { needs: string; returnIt: string }> = {
+  index: { needs: "its stroke index", returnIt: "Put the stroke index back" },
+  both: { needs: "its par and stroke index", returnIt: "Put them back" },
+  par: { needs: "its par", returnIt: "Put the par back" },
 };
 /**
  * A course's card saved without its stroke index, its pars or both, while published rounds are still to be played on it (golf rulings,
@@ -241,11 +241,11 @@ export function cardStillNeededRefusal(f: { door: CardDoor; taken: TakenFromCard
   const where = one
     ? `${f.round} of ${f.tournament} is still to be played at ${f.course} and needs`
     : `${f.count} rounds are still to be played at ${f.course}, starting with ${f.round} of ${f.tournament}, and need`;
-  const { needs, putBack } = TAKEN[f.taken];
+  const { needs, returnIt } = TAKEN[f.taken];
   const orMove = `or choose another course for ${one ? f.round : "each of them"} on Rounds & formats first.`;
   return f.door === "directory"
     ? `Not taken. ${where} ${needs}, which the directory's card does not have. Leave the card as it is, ${orMove}`
-    : `Not saved. ${where} ${needs}. ${putBack} for every hole, ${orMove}`;
+    : `Not saved. ${where} ${needs}. ${returnIt} for every hole, ${orMove}`;
 }
 export const alreadyChosenRefusal = (round: string): string => `${round} already has its course. To change it, clear ${round}'s scores first.`;
 export const ownCardRefusal = (round: string): string => `${round} is scored on the tournament's own scorecard, so there is no course to choose for it.`;
