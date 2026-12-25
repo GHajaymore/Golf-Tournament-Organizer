@@ -460,7 +460,7 @@ export async function sendRegistrationEmail(
     opts.status === "confirmed"
       ? "You're confirmed in the field."
       : opts.status === "waitlisted"
-        ? "The field is full, so you're on the waitlist — we'll be in touch if a place opens."
+        ? "Every place is taken, so you're on the waitlist — we'll be in touch if a place opens."
         : "Your entry has been received and is waiting for the organizer to confirm it.";
   try {
     const { error } = await resend.emails.send({

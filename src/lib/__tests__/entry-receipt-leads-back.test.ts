@@ -3,7 +3,7 @@ import { readSource } from "./source";
 
 vi.mock("@/app/actions/register", () => ({ registerForEvent: async () => ({ ok: true }) }));
 
-import { entryReceipt } from "@/components/RegisterClient";
+import { EVERY_PLACE_TAKEN, entryReceipt } from "@/components/RegisterClient";
 
 /**
  * THE ENTRY FORM'S "YOU'RE IN!" LEADS A SIGNED-IN MEMBER BACK INTO THE APP.
@@ -46,6 +46,23 @@ describe("the confirmation after entering on the sign-up link", () => {
 });
 
 /**
+ * THE ELEVENTH ENTRANT (the first club's rehearsal, 24 Dec 2026). A free club's field holds ten whatever its secretary set, so he was told
+ * "The field is full" of a field of forty with ten in it. What is true for him, and for a field that IS full, is that every place is
+ * taken. Whose limit it is stays between the club and us (`placeEntry`: never a billing wall for a stranger).
+ */
+describe("somebody who waits is told what is true whichever limit stops them", () => {
+  it("on the form, on the receipt, in the email and on the event page", () => {
+    expect(EVERY_PLACE_TAKEN).toBe("Every place is taken");
+    expect(entryReceipt({ status: "waitlisted" }, "zz", false).detail).toBe("Every place is taken, so you're on the waitlist. We'll be in touch if a place opens up.");
+    for (const file of ["src/components/RegisterClient.tsx", "src/lib/email.ts", "src/app/live/[token]/event/page.tsx"]) {
+      const code = readSource(file);
+      expect(code, file).toMatch(/EVERY_PLACE_TAKEN|Every place is taken/);
+      expect(code, file).not.toMatch(/field is full|field full/i);
+    }
+  });
+});
+
+/**
  * AND A STRANGER IS GIVEN THE WAY IN (2026-10-04).
  *
  * The note above said a stranger has "no way into an app they have no account
@@ -68,6 +85,24 @@ describe("a signed-out entrant is offered the sign-in", () => {
 
   it("not to somebody already signed in, who is led back instead (the control)", () => {
     expect(entryReceipt({ status: "confirmed" }, "zz", true).signIn).toBe(false);
+  });
+
+  /**
+   * WHO ENTERED ON THE LINK WAS NEVER ASKED FOR A PASSWORD (the first club's rehearsal, 24 Dec 2026). "Use this email to sign in" led to a
+   * box they could not fill, "Wrong email or password", and the way out in small print under it, which nothing had told them of.
+   */
+  it("and told what to do with no password yet, by the name the sign-in screen gives it", () => {
+    const way = "Invited, and never set a password?";
+    for (const done of [{ status: "confirmed" as const }, { status: "waitlisted" as const }, { already: true }]) {
+      expect(entryReceipt(done, "zz", false).noPassword).toContain(`press “${way}”`);
+    }
+    // The button is there under that name, and only under the refusal, which is why the line says to expect one.
+    expect(readSource("src", "components", "LoginPanel.tsx")).toMatch(new RegExp(`error\\.startsWith\\("Wrong email or password"\\)[\\s\\S]*?${way.replace("?", "\\?")}`));
+    expect(entryReceipt({ status: "confirmed" }, "zz", false).noPassword).toContain("When it is refused");
+    // CONTROL: nothing of it where there is no sign-in to press.
+    expect(entryReceipt({ status: "confirmed" }, "zz", true).noPassword).toBe("");
+    expect(entryReceipt({ status: "pending" }, "zz", false).noPassword).toBe("");
+    expect(readSource("src", "components", "RegisterClient.tsx")).toMatch(/\{noPassword && \(?\s*<p[^>]*>\{noPassword\}<\/p>/);
   });
 
   it("the button goes to the sign-in and comes back to their own screen", async () => {

@@ -47,6 +47,13 @@ interface Props {
 /** The home page's sign-in, coming back to the member's own screen after. */
 export const SIGN_IN_TO_ME = "/?next=%2Fme#signin";
 
+/** True for a field at its own limit and for one at its plan's (24 Dec 2026): somebody entering is told neither whose limit it is. */
+export const EVERY_PLACE_TAKEN = "Every place is taken";
+
+/** They were never asked for a password: the way to choose one is under the sign-in's refusal, so it says to expect that. */
+const NO_PASSWORD_YET =
+  "No password yet? On the next screen, type this email and any password. When it is refused, press “Invited, and never set a password?” and choose yours.";
+
 /**
  * What the confirmation says, and whether it leads back into the app.
  *
@@ -59,7 +66,7 @@ export function entryReceipt(
   eventName: string,
   signedIn: boolean,
   organizer = "organizer",
-): { heading: string; detail: string; good: boolean; backToApp: boolean; signIn: boolean } {
+): { heading: string; detail: string; good: boolean; backToApp: boolean; signIn: boolean; noPassword: string } {
   const heading = done.already
     ? "You're already registered"
     : done.status === "confirmed"
@@ -72,7 +79,7 @@ export function entryReceipt(
     : done.status === "confirmed"
       ? `You're confirmed in the field for ${eventName}.${signedIn ? "" : " Use this email to sign in."}`
       : done.status === "waitlisted"
-        ? "The field is full, so you're on the waitlist. We'll be in touch if a place opens up."
+        ? `${EVERY_PLACE_TAKEN}, so you're on the waitlist. We'll be in touch if a place opens up.`
         : `Your entry is with the ${organizer} for approval. You'll hear once it's confirmed.`;
   /**
    * AND A SIGNED-OUT ENTRANT IS GIVEN THE DOOR IN (2026-10-04).
@@ -85,7 +92,7 @@ export function entryReceipt(
    * in the queue, is offered it; their first sign-in sets their password.
    */
   const signIn = !signedIn && (!!done.already || done.status === "confirmed" || done.status === "waitlisted");
-  return { heading, detail, good: !!done.already || done.status === "confirmed", backToApp: signedIn, signIn };
+  return { heading, detail, good: !!done.already || done.status === "confirmed", backToApp: signedIn, signIn, noPassword: signIn ? NO_PASSWORD_YET : "" };
 }
 
 export function RegisterClient({
@@ -233,7 +240,7 @@ export function RegisterClient({
 
   // Confirmation — this IS the receipt (email is best-effort and deferred).
   if (done) {
-    const { heading, detail, good, backToApp, signIn } = entryReceipt(done, eventName, signedIn, organizer);
+    const { heading, detail, good, backToApp, signIn, noPassword } = entryReceipt(done, eventName, signedIn, organizer);
     return (
       <div className="card elev-sm" style={{ alignItems: "center", textAlign: "center", gap: 10, padding: "26px 20px" }}>
         <Icon name={good ? "ph-fill ph-check-circle" : "ph ph-clock"}
@@ -252,6 +259,7 @@ export function RegisterClient({
             Sign in to see your entry
           </a>
         )}
+        {noPassword && <p className="text-muted" style={{ fontSize: 13, margin: 0, maxWidth: 340 }}>{noPassword}</p>}
       </div>
     );
   }
@@ -268,7 +276,7 @@ export function RegisterClient({
         />
         <span style={{ fontSize: 13, flex: 1, minWidth: 200 }}>
           {waitlistOnly ? (
-            <strong>Field full — joining the waitlist</strong>
+            <strong>{EVERY_PLACE_TAKEN}: you would join the waitlist</strong>
           ) : spotsLeft === null ? (
             "Open for entries"
           ) : (
