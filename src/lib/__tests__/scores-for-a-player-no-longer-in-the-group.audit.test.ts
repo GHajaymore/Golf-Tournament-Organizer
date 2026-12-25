@@ -660,10 +660,12 @@ describe("the club has cleared the player's card since the page was opened", () 
     const { cleared } = await prisma.stage.findUniqueOrThrow({ where: { id: t.stageId }, select: { cleared: true } });
     return cleared ? ((JSON.parse(cleared) as Record<string, number>)[`p:${t.ids[name]}`] ?? 0) : 0;
   };
-  /** Bea has a card, and the desk clears the round. Gives back the number that Clear left for it. */
+  /** Bea has a card, and the desk clears the round, as a launched one is: a correction opened, the Clear, Done. Gives back the number it left for hers. */
   const scoredAndCleared = async (t: Club, by: Door = MY_CARD): Promise<number> => {
     expect((await by.sends(t, "Ann", t.ids.Bea, card(t, 4))).ok, "fixture: the card was not saved").toBe(true);
+    await atTheDesk(t, () => desk.openCorrection("rounds", "zz practice scores were on the round"));
     await atTheDesk(t, () => clearAsShown(t.stageId));
+    await atTheDesk(t, () => desk.endCorrection());
     expect(await cardOf(t, "Bea"), "fixture: the round was not cleared").toEqual([null, null]);
     const number = await left(t, "Bea");
     expect(number, "fixture: the Clear left no number for her card").toBeGreaterThan(0);
