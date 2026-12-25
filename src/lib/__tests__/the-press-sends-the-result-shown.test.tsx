@@ -105,7 +105,8 @@ describe("Score entry", () => {
   it("Clear: the concession it says and each player's strokes, beside the cards it started from", async () => {
     await scoreEntry(theMatch("m1", { forfeitedBy: "m1b", bStrokes: [5, n, n, n] }));
     await press("Clear");
-    expect(sent("clearMatch")).toEqual([["m1", ["m1a", "m1b"], [TWO_AND_ONE], "m1b", { A: [[n, n, n, n]], B: [[5, n, n, n]] }]]);
+    // Then the place held for what a page of before showed, which this page says nothing in; its order goes after that, where it has one.
+    expect(sent("clearMatch")).toEqual([["m1", ["m1a", "m1b"], [TWO_AND_ONE], "m1b", { A: [[n, n, n, n]], B: [[5, n, n, n]] }, undefined]]);
   });
 
   describe("Approve, over a list", () => {

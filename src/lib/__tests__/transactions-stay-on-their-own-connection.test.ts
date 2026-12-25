@@ -62,6 +62,8 @@ const KNOWN_OFF_CLIENT: Record<string, string> = {
     "pure: `domain/bracket.ts` words, from what `keepPublishedDraw` answered on this scope's own `db`",
   "src/lib/services/knockout-result.ts  return drawAskedWords(":
     "pure: `domain/bracket.ts` words, from the state and reports this scope has just read on its own `db`",
+  "src/lib/services/save-order.ts  return leftByAClear({ no: numberOfANewCard(stage?.cleared, where.key), sends: card.sends, stored: card.before, holes: disputed });":
+    "pure: `domain/save-order.ts` compares numbers, from the round this scope has just read on its own `db`",
 };
 
 /** A parameter of one of these types is a database client handed in by the caller. */
