@@ -25,15 +25,15 @@ vi.mock("next/headers", () => ({
   cookies: async () => ({ get: () => undefined, set: () => {}, delete: () => {} }),
   headers: async () => new Headers(),
 }));
-/** The sign-in account of this member cannot be written: the press fails after the entries have been. */
+/** The press fails once this member's list is written, its entries and its sign-ins: whatever is not on the lock's own connection stays behind. */
 const breaks = vi.hoisted(() => ({ on: "" }));
 vi.mock("@/lib/services/player-access", async (real) => {
   const mod = await real<typeof import("@/lib/services/player-access")>();
   return {
     ...mod,
     syncPlayerAccountsOn: async (...args: Parameters<typeof mod.syncPlayerAccountsOn>) => {
-      if (breaks.on && args[2].some((p) => p.name.endsWith(breaks.on))) throw new Error("zz: the account could not be written");
-      return mod.syncPlayerAccountsOn(...args);
+      await mod.syncPlayerAccountsOn(...args);
+      if (breaks.on && args[2].some((p) => p.name.endsWith(breaks.on))) throw new Error("zz: the press failed after its writes");
     },
   };
 });

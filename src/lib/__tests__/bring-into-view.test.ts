@@ -113,7 +113,7 @@ describe("a refusal is brought into view by the one stable function", () => {
   it("no more refusals are left where they fall than there were on 19 Dec 2026", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     // A ceiling that only comes down. Over it? Draw the new one with <RefusalLine>, beside the button it answers for; do not raise this.
     const left = all.flatMap((f) => refusalsLeftWhereTheyFall(readSource(f)).map((tag) => `${f}: ${tag}`));
-    expect(left.length, left.join("\n")).toBeLessThanOrEqual(156);
+    expect(left.length, left.join("\n")).toBeLessThanOrEqual(155);
     // The sweep reads the tree: at nought it would be finding nothing.
     expect(left.length).toBeGreaterThan(0);
   });
