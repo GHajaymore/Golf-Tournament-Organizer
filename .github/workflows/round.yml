@@ -225,7 +225,7 @@ jobs:
           node scripts/qa/round-cap.mjs || echo "cap=8" >> "$GITHUB_OUTPUT"
           CAP=$(grep -E '^cap=' "$GITHUB_OUTPUT" | tail -1 | cut -d= -f2)
           REASON=$(grep -E '^capreason=' "$GITHUB_OUTPUT" | tail -1 | cut -d= -f2-)
-          echo "**Parts at a time: ${CAP:-9}** — ${REASON:-the cap script did not answer, so the fixed 9}" >> "$GITHUB_STEP_SUMMARY"
+          echo "**Parts at a time: ${CAP:-8}** — ${REASON:-the cap script did not answer, so the fixed 8}" >> "$GITHUB_STEP_SUMMARY"
 
   # The database suite, on its own machine beside the build. It ran in the build job before the build,
   # so no part could start until it had finished (3.4 minutes of every round, run 43066673601). It is

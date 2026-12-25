@@ -61,8 +61,8 @@ function declaredProjects(): string[] {
 }
 
 /**
- * The shards the CI matrix fans out over, `{ project, shard, shards }` per job (2026-11-04: the
- * desktop leg is three shards and the phone leg two, so the matrix is an `include` list, one line a
+ * The shards the CI matrix fans out over, `{ project, shard, shards }` per job (since 2026-11-04;
+ * 2026-12-25: desktop and phone four each, small phone three; so the matrix is an `include` list, one line a
  * job). Read from the code with comments blanked, anchored to the flow-mapping syntax the file uses.
  */
 function matrixShards(): { project: string; shard: number; shards: number }[] {

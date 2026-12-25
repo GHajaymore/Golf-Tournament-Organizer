@@ -709,7 +709,7 @@ jobs:
   # (e2e/coverage.ts takes PushManager away).
   #
   # COST: about 22 s of test (scripts/qa/spec-durations.json) plus the container, the setup and the
-  # seeded fixture, so about 3 to 4 minutes on a machine of its own, beside the shards (24 to 25
+  # seeded fixture, so about 3 to 4 minutes on a machine of its own, beside the shards (about 35
   # minutes), never on the critical path. Its own PostgreSQL service and fixture, like every shard.
   # Not part of the e2e matrix, so `e2e-cover` neither counts nor needs it; `verify` does.
   e2e-webkit-door:

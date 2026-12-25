@@ -12,7 +12,8 @@
  *     cap    = clamp(floor(26 / rounds in flight, counting this one), at least 6, at most 20)
  *
  * The fourteen reserved are for what must never wait behind a round: ONE PR's CI run (13 jobs at once: unit,
- * build, eleven e2e shards) and the deploy job (1). Twelve until 25 Dec 2026, when the phone's and the desktop's e2e
+ * build, eleven e2e shards) and the deploy job (1). The real-rows job and the WebKit door run beside them for part of
+ * the time and are NOT in the thirteen, so at its peak one CI run leaves the reserve nothing spare (QA, 25 Dec 2026). Twelve until 25 Dec 2026, when the phone's and the desktop's e2e
  * shards went from three to four each; the least went from 7 to 6 with it, so that four rounds together still fit
  * (4 x 6 = 24 of 26).
  *
@@ -42,7 +43,8 @@
  * at 29 (list order costs up to 10 minutes more). More than 29 gains nothing. 20 is where a second round
  * arriving beside a lone one overcommits the account by 5 and not 14 (15 would overcommit by none and give a lone
  * round nothing over its old 57). Three together at 9 each: about 86 minutes, the 2,160 machine-minutes of
- * three rounds on 27 machines, with the 11 left free for other checks. The figures are in the pull request.
+ * three rounds on 27 machines, with the 11 left free for other checks. The figures are in the pull request. All of this
+ * paragraph was worked out on 12 Dec for 29 shared machines, and has not been worked out again for the 26 of today.
  *
  * ANY ERROR (no token, no `gh`, the API refusing or rate-limited): the fallback is 8, a third of 26, so that
  * three rounds that all fell back still fit; it says so.

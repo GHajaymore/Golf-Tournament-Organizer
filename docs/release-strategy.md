@@ -119,8 +119,8 @@ database that is not empty.
    ROUNDS in flight, not the jobs** (Ajay, 12 Dec: "keep the 3 rounds but you can
    increase the GitHub testing machines", "optimize it", and that other checks
    must never wait behind three rounds). Every round in flight together shares
-   **26 machines** (40, less 14 kept free: one PR CI run of thirteen jobs and the
-   deploy job; 14 since 25 Dec 2026, when CI's phone and desktop tests went to
+   **26 machines** (40, less 14 kept free: one PR CI run of thirteen jobs, not counting
+   its real-rows and WebKit jobs, and the deploy job; 14 since 25 Dec 2026, when CI's phone and desktop tests went to
    four parts each). The round's plan job counts the rounds in flight (Round,
    Nightly round and Weekly round runs, in progress, queued, pending or waiting,
    itself included) and sets `max-parallel` to **clamp(floor(26 / rounds), at
@@ -159,8 +159,8 @@ database that is not empty.
    install-timeout lines, the deploy job's queue time and the peak of jobs at
    once. **Lower the bounds** if a deploy or `verify` waits over 10 minutes
    behind rounds, more than 2 parts a round are INCOMPLETE, or GitHub answers a
-   403 secondary rate limit; raise the top (20 up to 26 finishes a lone round in
-   about 32 minutes) only if a second round starting beside a lone one never
+   403 secondary rate limit; raise the top (20 up to 26; the 12 Dec simulation gave a lone
+   round 40 minutes at 24) only if a second round starting beside a lone one never
    made a CI run wait. Changing the bounds is `CAP_MIN`, `CAP_MAX` and
    `RESERVED` in `round-cap.mjs`.
 
