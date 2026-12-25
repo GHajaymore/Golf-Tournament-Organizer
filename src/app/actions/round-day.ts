@@ -10,6 +10,7 @@ import { holesPlayed } from "@/lib/domain/handicap";
 import { hasPins, readPinSheet } from "@/lib/domain/pin-sheet";
 import { firstHoleForRound } from "@/lib/domain/hole-number";
 import { hoursAndMinutes } from "@/lib/domain/pace";
+import { oneId } from "@/lib/domain/one-id";
 
 /**
  * ROUND-DAY SET-UP: the pin sheet and the time allowed.
@@ -48,6 +49,7 @@ async function requireStaffEvent(): Promise<string> {
 
 /** Save (or clear, with an all-empty sheet) where the holes are cut for a round. */
 export async function setPinSheet(stageId: string, raw: unknown): Promise<RoundDayResult> {
+  stageId = oneId(stageId) ?? "";
   const eventId = await requireStaffEvent();
   const stage = await prisma.stage.findFirst({
     where: { id: stageId, eventId },
@@ -77,6 +79,7 @@ export async function setPinSheet(stageId: string, raw: unknown): Promise<RoundD
  * hours is a round nobody would set as a target.
  */
 export async function setPaceMinutes(stageId: string, minutes: number): Promise<RoundDayResult> {
+  stageId = oneId(stageId) ?? "";
   const eventId = await requireStaffEvent();
   if (!Number.isInteger(minutes) || (minutes !== 0 && (minutes < 150 || minutes > 360))) {
     return { ok: false, error: "Set a time between 2h 30m and 6h 00m, or leave it on the club default." };

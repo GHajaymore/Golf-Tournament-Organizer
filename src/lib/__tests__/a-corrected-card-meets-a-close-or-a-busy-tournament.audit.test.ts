@@ -2,6 +2,7 @@ import "dotenv/config";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { randomBytes } from "node:crypto";
+import { completeAnyway } from "./complete-anyway";
 
 /**
  * A SCORE CORRECTED WHILE THE ROUND IS BEING CLOSED (F1), OR WHILE THE TOURNAMENT IS BUSY (F2), and the published knockout
@@ -1119,7 +1120,7 @@ describe("ROW 9. a knockout result pressed while the draw is owed a check asks t
     expect(await answered(() => eveCorrected(w)), "STAGING: Eve corrected while it is open").toMatchObject({ ok: true });
     // A card nobody has approved holds Complete up; whose approval is not what this is about.
     await watch.scorecard.updateMany({ where: { eventId: w.eventId }, data: { status: "approved", approvedAt: new Date(), approvedBy: `${TAG}.staff@example.invalid` } });
-    expect(await answered(() => setEventStatus(w.eventId, "completed", false, true)), "STAGING: completed, the knockout not played").toMatchObject({ ok: true });
+    expect(await answered(() => completeAnyway((yes) => setEventStatus(w.eventId, "completed", false, yes))), "STAGING: completed, the knockout not played").toMatchObject({ ok: true });
     expect(await published(), "Complete changed the draw the players hold").toBe(before);
     const closing = await watch.auditLog.findMany({ where: { eventId: w.eventId, detail: { startsWith: "Completing the tournament closed Round 1" } }, select: { detail: true } });
     expect(closing, "Complete's own line, once").toHaveLength(1);

@@ -1,9 +1,11 @@
 import "server-only";
-import { isWholeCard, needsCourseData } from "../courses";
+import { hasUsableIndex, isWholeCard, needsCourseData } from "../courses";
 import { matchResultStored } from "../domain/committee-figure";
 import { isFinished, isLaunched } from "../domain/lifecycle-state";
+import { BOARDS_NEED_AN_INDEX_FROM, completedBefore } from "../domain/rule-dates";
 import { roundKicker, roundOrWeekLabel } from "../domain/round-label";
 import { courseModeOf, courseOfSets } from "../domain/venue";
+import { givesStrokes } from "../domain/week-basis";
 import { isKnockoutRound, isPlayingRound } from "../stage-types";
 import { isMatch } from "../tournament-shape";
 import { courseAnswer, type CourseAnswer } from "./course-resolution";
@@ -19,7 +21,7 @@ import { leagueOf, type LockDb } from "./tournament-facts";
 const COURSE = { select: { id: true, name: true, pars: true, strokeIndex: true, tees: { select: { id: true } } } } as const;
 
 const TOURNAMENT = {
-  id: true, name: true, organizationId: true, createdAt: true, status: true, shape: true, archivedAt: true, playKind: true, leaguePoints: true,
+  id: true, name: true, organizationId: true, createdAt: true, status: true, completedAt: true, shape: true, archivedAt: true, playKind: true, leaguePoints: true,
   attendanceMode: true, course: true, courseId: true, customPars: true, customStrokeIndex: true, courseMode: true, defaultTeeId: true,
   defaultTeeKept: true,
   courseRef: COURSE,
@@ -76,6 +78,8 @@ export interface RoundRead {
   scoredOffItsCard: boolean;
   /** Its scoring needs a course's card at all. Gross match play does not: who won each hole is told without one. */
   readsACard: boolean;
+  /** It is scored off handicap, so its strokes fall by the card's stroke index. A gross round needs par only. */
+  givesStrokes: boolean;
   matches: MatchRead[];
 }
 
@@ -86,6 +90,8 @@ export interface TournamentRead {
   createdAt: Date;
   published: boolean;
   completed: boolean;
+  /** Completed before a card with no stroke index stopped a table (`BOARDS_NEED_AN_INDEX_FROM`): it published one, and that one is kept. */
+  publishedWithoutAnIndex: boolean;
   archived: boolean;
   casual: boolean;
   /** Players choose the course, match by match. */
@@ -141,6 +147,7 @@ export async function tournamentsRead(db: LockDb, where: { id: { in: string[] } 
         scored: (knockout && decided) || scoredOffItsCard,
         scoredOffItsCard,
         readsACard: needsCourseData([s]),
+        givesStrokes: givesStrokes(s.scoringBasis, s.format),
         matches,
       };
     });
@@ -151,6 +158,7 @@ export async function tournamentsRead(db: LockDb, where: { id: { in: string[] } 
       createdAt: e.createdAt,
       published: isLaunched(e.status),
       completed: isFinished(e.status),
+      publishedWithoutAnIndex: completedBefore(e, BOARDS_NEED_AN_INDEX_FROM),
       archived: e.archivedAt !== null,
       casual: isMatch(e.shape),
       open: courseModeOf(e.courseMode) === "open",
@@ -187,15 +195,33 @@ export interface Reading {
 
 export const TYPED = "typed";
 
-export function readingOf(t: TournamentRead, round: Pick<RoundRead, "courseId" | "teeId">, said: CourseSaid): Reading {
+/** The course a round names, where it is still on the tournament. */
+const courseNamed = (round: Pick<RoundRead, "courseId">, said: CourseSaid): string | null =>
+  round.courseId !== null && said.venues.includes(round.courseId) ? round.courseId : null;
+
+/** The card a round is read off: its own course's, the tournament's, the one typed on it, its only course's. Each only where whole. */
+function cardRead(t: TournamentRead, round: Pick<RoundRead, "courseId">, said: CourseSaid): Pick<StoredCard, "id" | "pars" | "strokeIndex"> | null {
   const stored = (id: string | null): StoredCard | null => {
     const card = id === null ? undefined : t.cards.get(id);
     return card && isWholeCard(card.pars, card.strokeIndex) ? card : null;
   };
-  const named = round.courseId !== null && said.venues.includes(round.courseId) ? round.courseId : null;
   const typed = isWholeCard(said.customPars, said.customStrokeIndex) ? { id: TYPED, pars: said.customPars, strokeIndex: said.customStrokeIndex } : null;
   const only = said.venues.length === 1 ? stored(said.venues[0]) : null;
-  const card = stored(named) ?? stored(said.courseId) ?? typed ?? only;
+  return stored(courseNamed(round, said)) ?? stored(said.courseId) ?? typed ?? only;
+}
+
+/** Is this round read off a card that has its pars and no stroke index? */
+export function readOffNoIndex(t: TournamentRead, round: RoundRead): boolean {
+  const card = cardRead(t, round, t.said);
+  return card !== null && !hasUsableIndex(card.strokeIndex);
+}
+
+/** Were its own strokes given off such a card? Nobody can say where they fell. */
+export const strokesOffNoIndex = (t: TournamentRead, round: RoundRead): boolean => round.readsACard && round.givesStrokes && readOffNoIndex(t, round);
+
+export function readingOf(t: TournamentRead, round: Pick<RoundRead, "courseId" | "teeId">, said: CourseSaid): Reading {
+  const named = courseNamed(round, said);
+  const card = cardRead(t, round, said);
   const offered = t.sets.filter((s) => said.venues.includes(s.courseId) || s.courseId === said.courseId);
   return {
     at: courseAnswer({ match: null, round: named, event: said, venues: said.venues }).at,

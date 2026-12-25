@@ -12,6 +12,7 @@ import {
   parseStrokeCards,
   chainRoundStandings,
   parseMatchTiebreakers,
+  roundWaitsFor,
   matchSettled,
   settingsOf,
   cardsMakeTheResult,
@@ -119,6 +120,8 @@ export interface WeekView {
   holes: number;
   /** Ranked by the round's own basis: Stableford by points, otherwise by net. */
   results: WeekResult[];
+  /** What stands in place of the night's tables where its scores cannot be worked out (`roundWaitsFor`), or null. None of them has a row then. */
+  waits: string | null;
   /**
    * The SIDES, on a night played in teams — empty on every other night.
    *
@@ -276,6 +279,8 @@ export async function weekViewFor(eventId: string, wantedStageId?: string): Prom
   // Checked before anything is aggregated. A hand-scored round has cards, and
   // adding them up would produce a ranking the club never played for.
   const manual = isManualFormat(stage.format);
+  // The board's own answer for this night, so the sheet cannot rank what the board will not.
+  const waits = roundWaitsFor(state, stage);
 
   // A card held in dispute is not ranked (`cardsOnBoard`, domain/board-hold.ts).
   const thisWeek = manual ? [] : parseStrokeCards(cardsOnBoard(cards.filter((c) => c.stageId === stage.id)));
@@ -347,7 +352,9 @@ export async function weekViewFor(eventId: string, wantedStageId?: string): Prom
       : null;
   // Counted as Home counts them: a match neither pair came to is done with, and a pair nobody was put up against owes nothing.
   const sideIn = new Map(matchRows ? state.sidesOwed(stage).map((s) => [s.teamId, s.cardIn] as const) : []);
-  const sides: WeekSide[] = matchRows
+  const sides: WeekSide[] = waits
+    ? []
+    : matchRows
     ? matchRows.flatMap((r) => {
         const side = sideRows.find((s) => s.teamId === r.teamId);
         const { played, wins, halved, losses, points } = r;
@@ -491,7 +498,7 @@ export async function weekViewFor(eventId: string, wantedStageId?: string): Prom
    * line counting who has handed one in is right whatever decides the night.
    */
   const nightKind = boardKind(stage.format);
-  const ranksPlayers = nightKind === "standard" || nightKind === "modified-stableford";
+  const ranksPlayers = !waits && (nightKind === "standard" || nightKind === "modified-stableford");
   /**
    * AND A CLOSED WEEK OF STROKE PLAY PLACES ONLY THE CARDS THAT COMPLETED IT
    * (15 Nov 2026). This table ranks on the raw figure, so twelve holes in 45
@@ -539,7 +546,7 @@ export async function weekViewFor(eventId: string, wantedStageId?: string): Prom
    * organizer's leaderboard reads — not a second opinion about who won.
    */
   let nightBoard: WeekView["nightBoard"] = null;
-  if (nightKind === "skins") {
+  if (nightKind === "skins" && !waits) {
     const net = stage.scoringBasis !== "gross";
     nightBoard = {
       kind: "skins",
@@ -692,6 +699,7 @@ export async function weekViewFor(eventId: string, wantedStageId?: string): Prom
     format: stage.format,
     holes: stage.holes,
     results,
+    waits,
     nightBoard,
     sides,
     basis,

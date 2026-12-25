@@ -1,6 +1,7 @@
 "use server";
 import { myPlayerIds } from "@/lib/services/me";
 import { revalidatePath } from "next/cache";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { sessionOnScreen } from "@/lib/services/shown-event";
@@ -12,6 +13,10 @@ import { logAudit } from "@/lib/services/action-shared";
 import { refuseIfLocked } from "@/lib/services/tournament-status";
 import { contestsToConfirmAgain } from "@/lib/services/confirm-again";
 import { CONTEST_WINNERS } from "@/lib/domain/confirm-again";
+import { namesTouched, samePeople, shownLists, shownWinners, type PotPress, type WinnersPress } from "@/lib/domain/who-is-in";
+import { outOfThePotSince, winnersNamedSince, wonSinceStaysIn } from "@/lib/domain/seen-figure";
+import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "@/lib/services/round-cards";
+import { inFieldOrder, outOfThePot, wonUnseen } from "@/lib/services/contest-winners";
 import { money } from "@/lib/domain/money-format";
 import { oneId } from "@/lib/domain/one-id";
 import { currencyForEvent } from "@/lib/services/organization";
@@ -32,6 +37,8 @@ export interface ContestResult {
   ok: boolean;
   error?: string;
   id?: string;
+  /** Refused because the page never showed who has won it: who the club holds now, for the page to show. */
+  changed?: { winnerIds: string[] };
 }
 
 const NAME_MAX = 60;
@@ -59,8 +66,8 @@ async function contestInEvent(eventId: string, contestId: string) {
 }
 
 /** The subset of the given ids that are really in this event's field. */
-async function fieldIds(eventId: string, playerIds: string[]): Promise<string[]> {
-  const rows = await prisma.player.findMany({
+async function fieldIds(eventId: string, playerIds: string[], db: Pick<Prisma.TransactionClient, "player"> = prisma): Promise<string[]> {
+  const rows = await db.player.findMany({
     where: { eventId, id: { in: [...new Set(playerIds.filter(Boolean))] } },
     select: { id: true },
   });
@@ -116,24 +123,25 @@ export async function addContest(input: {
 /**
  * Who is in.
  *
- * Replaced wholesale rather than merged, and re-queried against the field so
- * an id the client invented cannot enter a stranger into a pot. Winners that
- * are no longer entrants are dropped with them — a contest cannot be won by
- * somebody who is not in it once the organizer has taken them out.
+ * Only the names this press ticked or unticked are changed (`namesTouched`):
+ * `press` says who the page showed as in. Without it, the whole list is taken
+ * against who is in now. A name ticked in is re-queried against the field, so an
+ * id the client invented cannot enter a stranger into a pot. A winner taken out
+ * goes with their row — a contest cannot be won by somebody who is not in it once
+ * the organizer has taken them out — and nobody else's win is written here.
+ *
+ * BUT NOT A WINNER THE PAGE NEVER SHOWED (PT-9): taken out by a page drawn before
+ * they were named, the win would go and nobody would be told. Refused in words, and
+ * they stay in. Who is in, and who has won, are read behind the Event lock.
  */
-export async function setContestEntrants(contestId: string, playerIds: string[]): Promise<ContestResult> {
+export async function setContestEntrants(contestId: string, playerIds: string[], press?: PotPress): Promise<ContestResult> {
   const { eventId } = await requireStaff();
   const contest = await contestInEvent(eventId, contestId);
   // Everything below is of the contest that was read in this tournament, by its own id.
   contestId = contest.id;
 
-  const ids = await fieldIds(eventId, playerIds);
-  const stillWinning = new Set(
-    contest.entrants.filter((e) => e.won).map((e) => e.playerId).filter((id) => ids.includes(id)),
-  );
-
   /**
-   * Replaces the CONFIRMED entrants, and leaves everybody else where they are.
+   * Writes the names this press touched, and leaves everybody else where they are.
    *
    * This used to delete every row for the contest and recreate the ids it was
    * given, which destroyed two kinds of row that were not its business:
@@ -152,24 +160,46 @@ export async function setContestEntrants(contestId: string, playerIds: string[])
    * confirmed-defaults-true rule is actually documented, is the one reader
    * that never got it.
    *
-   * An id explicitly passed in IS confirmed: an organizer ticking somebody in
-   * is the confirmation.
+   * An id ticked in IS confirmed: an organizer ticking somebody in is the
+   * confirmation.
+   *
+   * `skipDuplicates` because another desk may have made the row since: the same
+   * person ticked in twice is in once. The record says who is in when this has
+   * been written, not how many names were sent.
    */
-  await prisma.$transaction([
-    prisma.contestEntry.deleteMany({
-      where: { contestId, OR: [{ confirmed: true, excluded: false }, { playerId: { in: ids } }] },
-    }),
-    prisma.contestEntry.createMany({
-      data: ids.map((playerId) => ({
-        contestId,
-        playerId,
-        won: stillWinning.has(playerId),
-        confirmed: true,
-      })),
-    }),
-  ]);
+  const done = await refusedIfBusy(
+    () =>
+      prisma.$transaction(
+        async (tx: Prisma.TransactionClient): Promise<{ ok: true; inPot: number } | ContestRefusal> => {
+          await lockEventFirst(tx, eventId);
+          const rows = await tx.contestEntry.findMany({ where: { contestId, confirmed: true, excluded: false }, select: { playerId: true } });
+          const { added, takenOut } = namesTouched(playerIds, shownLists(press) ?? [rows.map((e) => e.playerId)]);
+          const staysIn = await wonUnseen(tx, eventId, contestId, rows.map((e) => e.playerId).filter((id) => takenOut.includes(id)), press);
+          if (staysIn) return { ok: false, error: wonSinceStaysIn(staysIn.name), changed: { winnerIds: staysIn.winnerIds } };
+          const ids = await fieldIds(eventId, added, tx);
+          await tx.contestEntry.deleteMany({
+            where: { contestId, playerId: { in: takenOut }, confirmed: true, excluded: false },
+          });
+          await tx.contestEntry.updateMany({
+            where: { contestId, playerId: { in: ids } },
+            data: { confirmed: true, excluded: false },
+          });
+          await tx.contestEntry.createMany({
+            data: ids.map((playerId) => ({ contestId, playerId, confirmed: true })),
+            skipDuplicates: true,
+          });
+          return { ok: true, inPot: await tx.contestEntry.count({ where: { contestId, confirmed: true, excluded: false } }) };
+        },
+        { maxWait: 5_000, timeout: 15_000 },
+      ),
+    EVENT_BUSY_REFUSAL,
+  );
+  if (!done.ok) {
+    revalidatePath("/", "layout"); // the page is drawn again, with who has won it
+    return done;
+  }
 
-  await logAudit(eventId, "contest.entrants", `${contest.name}: ${ids.length} in`);
+  await logAudit(eventId, "contest.entrants", `${contest.name}: ${done.inPot} in`);
   revalidatePath("/", "layout");
   return { ok: true };
 }
@@ -180,31 +210,72 @@ export async function setContestEntrants(contestId: string, playerIds: string[])
  * More than one is a tie, and the pot splits between them to the cent. An
  * empty list puts the contest back to undecided, which pays and charges
  * nobody — the state a pot sits in while it is still being played for.
+ *
+ * TWO DESKS, ONE WINNER (the Golf Product Lead, 24 Dec 2026, third sheet, 1b). `press` says who
+ * the page showed. Lettice named on a page drawn before Ambrose was: written over him, she
+ * is paid his pot; put beside him, it is a tie nobody measured. So it is REFUSED IN WORDS,
+ * never merged, with no row and no line on the record. In this order, behind the Event lock:
+ *
+ *   1. a press that says nothing of what it showed is written as sent, its line included;
+ *   2. the club holds exactly what was sent: Saved, no row changes, and the line is written
+ *      only where the page had DRAWN that same list. "Nobody won it" from a page that shows
+ *      nobody answers the committee's question; a winner pressed off who had been taken off
+ *      already does not (seventh sheet, 3);
+ *   3. the club holds a list this page did not show, and this person never sent: refused, naming who holds it;
+ *   4. a name this press ADDS that its page drew in the pot, and that is out of the pot now, is refused by name (ninth sheet, 1);
+ *   5. anything else is written.
  */
-export async function setContestWinners(contestId: string, winnerIds: string[]): Promise<ContestResult> {
+export async function setContestWinners(contestId: string, winnerIds: string[], press?: WinnersPress): Promise<ContestResult> {
   const { eventId } = await requireStaff();
-  const contest = await contestInEvent(eventId, contestId);
   // Everything below is of the contest that was read in this tournament, by its own id.
-  contestId = contest.id;
+  contestId = (await contestInEvent(eventId, contestId)).id;
 
   const winners = new Set(await fieldIds(eventId, winnerIds));
-  const waited = (await contestsToConfirmAgain(eventId)).has(contestId);
+  const shown = shownWinners(press);
+  const shownIn = shownLists(press);
+  const saved = await refusedIfBusy(
+    () => prisma.$transaction(async (tx: Prisma.TransactionClient) => nameTheWinners(tx, eventId, contestId, winners, shown, shownIn), { maxWait: 5_000, timeout: 15_000 }),
+    EVENT_BUSY_REFUSAL,
+  );
+  if (saved.ok && saved.line !== null) await logAudit(eventId, CONTEST_WINNERS, saved.line, { matchId: contestId });
+  revalidatePath("/", "layout"); // refused too: the page is drawn again, with who the club holds
+  return saved.ok ? { ok: true } : saved;
+}
 
-  await prisma.$transaction([
-    prisma.contestEntry.updateMany({ where: { contestId }, data: { won: false } }),
-    ...(winners.size
-      ? [
-          prisma.contestEntry.updateMany({
-            where: { contestId, playerId: { in: [...winners] } },
-            data: { won: true },
-          }),
-        ]
-      : []),
-  ]);
+type ContestRefusal = { ok: false; error: string; changed?: { winnerIds: string[] } };
+
+/** The press judged and written, all of it behind the Event lock. `line`: what the record says of it, or null where it says nothing. */
+async function nameTheWinners(
+  tx: Prisma.TransactionClient,
+  eventId: string,
+  contestId: string,
+  winners: ReadonlySet<string>,
+  shown: readonly (readonly string[])[] | null,
+  shownIn: readonly (readonly string[])[] | null,
+): Promise<{ ok: true; line: string | null } | ContestRefusal> {
+  await lockEventFirst(tx, eventId);
+  const contest = await tx.contest.findFirst({
+    where: { id: contestId, eventId },
+    select: { name: true, entryMode: true, entrants: { select: { playerId: true, won: true, confirmed: true, excluded: true } } },
+  });
+  if (!contest) return { ok: false, error: "That contest isn't in this tournament." };
+  const held = contest.entrants.filter((e) => e.won).map((e) => e.playerId);
+  const heldAlready = shown !== null && samePeople(held, [...winners]);
+  if (shown !== null && heldAlready && !samePeople(shown[shown.length - 1], [...winners])) return { ok: true, line: null };
+  if (shown !== null && !heldAlready && !shown.some((ids) => samePeople(ids, held))) {
+    const named = await inFieldOrder(tx, eventId, held);
+    return { ok: false, error: winnersNamedSince(named.map((p) => p.name)), changed: { winnerIds: named.map((p) => p.id) } };
+  }
+  const added = [...winners].filter((id) => !held.includes(id));
+  const cameOut = await outOfThePot(tx, eventId, contest, added, shownIn);
+  if (cameOut) return { ok: false, error: outOfThePotSince(cameOut), changed: { winnerIds: held } };
+  // Read before anything is written: an empty answer to a contest that waits is "nobody won it", and to any other "reopened".
+  const waited = (await contestsToConfirmAgain(eventId, tx)).has(contestId);
 
   /**
-   * A winner who never staked is legal — see domain/contests — but they need
-   * an entry row to be recorded on, so one is created for them.
+   * A winner who never staked is legal — see domain/contests — where the page
+   * drew them as out of the pot, or the press says nothing of who was in; but
+   * they need an entry row to be recorded on, so one is created for them.
    *
    * What `confirmed` should be depends entirely on the MODE, because the two
    * modes read a missing row in opposite ways.
@@ -228,12 +299,15 @@ export async function setContestWinners(contestId: string, winnerIds: string[]):
    * already had it, which for opt-out means confirmed.
    */
   const staked = contest.entryMode === "opt-out";
-  for (const playerId of winners) {
-    await prisma.contestEntry.upsert({
-      where: { contestId_playerId: { contestId, playerId } },
-      update: { won: true },
-      create: { contestId, playerId, won: true, confirmed: staked },
-    });
+  if (!heldAlready) {
+    await tx.contestEntry.updateMany({ where: { contestId }, data: { won: false } });
+    for (const playerId of winners) {
+      await tx.contestEntry.upsert({
+        where: { contestId_playerId: { contestId, playerId } },
+        update: { won: true },
+        create: { contestId, playerId, won: true, confirmed: staked },
+      });
+    }
   }
 
   /**
@@ -242,17 +316,10 @@ export async function setContestWinners(contestId: string, winnerIds: string[]):
    * and on the record as confirmed after his disqualification.
    */
   const ruledOut = winners.size
-    ? await prisma.player.findMany({ where: { eventId, id: { in: [...winners] }, status: "disqualified" }, select: { name: true } })
+    ? await tx.player.findMany({ where: { eventId, id: { in: [...winners] }, status: "disqualified" }, select: { name: true } })
     : [];
   const after = ruledOut.length ? `. Confirmed after the disqualification: ${ruledOut.map((p) => p.name).join(", ")}` : "";
-  await logAudit(
-    eventId,
-    CONTEST_WINNERS,
-    winners.size ? `${contest.name}: ${winners.size} winner(s)${after}` : `${contest.name}: ${waited ? "nobody won it" : "reopened"}`,
-    { matchId: contest.id },
-  );
-  revalidatePath("/", "layout");
-  return { ok: true };
+  return { ok: true, line: winners.size ? `${contest.name}: ${winners.size} winner(s)${after}` : `${contest.name}: ${waited ? "nobody won it" : "reopened"}` };
 }
 
 /**

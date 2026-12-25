@@ -1,6 +1,7 @@
 import { COURSE_REF, countbackCardsFor } from "./course-resolution";
 import { playedOnBy } from "./courses";
-import { rosterTeeId, flightTeeByPlayer, cardParOf, teesForRoster, TEE_CARD } from "./handicaps";
+import { divisionHandicaps } from "./division-handicap";
+import { divisionFigure } from "../domain/division-figure";
 import "server-only";
 import { prisma } from "../db";
 import { enteredCardCount, lockEventFirst, redrawRefusalFor, redrawRefusalUnderLock } from "./round-cards";
@@ -17,7 +18,6 @@ import { applyStrokeCut, recordStrokeCut, strokeCutJudged, type StrokeCutMade } 
 import type { FormationRule, FlightConfig, Player as DomainPlayer } from "../domain";
 import { needsTeams } from "../formats";
 import { generatesPairings, isPlayingRound, seededFromQualifiers } from "../stage-types";
-import { courseHandicapMap } from "../domain";
 import { chainRoundStandings, scoringFrom, parseMatchTiebreakers, roundRobinStages, type StartedMatch } from "./tournament";
 import { withMatchStarts } from "./match-start";
 import { freezeRoundHandicaps } from "./round-handicap";
@@ -255,7 +255,7 @@ export async function regenerateGroupsAndSchedule(
    */
   told?: number,
 ): Promise<{ played: string } | { existing: number } | { prizes: PrizeLinesMoved } | LockRefusal | null> {
-  const event = await prisma.event.findUnique({ where: { id: eventId }, include: COURSE_REF });
+  const event = await prisma.event.findUnique({ where: { id: eventId } });
   if (!event) return null;
 
   const formationRule = event.formationRule as FormationRule;
@@ -301,51 +301,34 @@ export async function regenerateGroupsAndSchedule(
   // and over nine holes it was balanced on doubled ones. Both are the same
   // mistake as using an index where a Course Handicap belongs, and neither
   // shows a symptom: the flights just come out subtly uneven.
-  const [allStages, tees] = await Promise.all([
-    prisma.stage.findMany({ where: { eventId }, orderBy: { position: "asc" } }),
-    prisma.tee.findMany({
-      where: { course: playedOnBy(eventId) },
-      include: TEE_CARD,
-      orderBy: [{ position: "asc" }],
-    }),
-  ]);
-  const activeHoles = holesPlayed(allStages.filter((s) => isPlayingRound(s.type))[0]?.holes);
-  // The par is the CARD's (`cardParOf`), as every other builder of a rating reads it: the one the tournament is scored on.
-  const teeRatings = new Map(
-    teesForRoster(tees, event).map((t) => [t.id, { courseRating: t.courseRating, slopeRating: t.slopeRating, par: cardParOf(t) }]),
-  );
-  // The flight a player is being moved BETWEEN decides their tees under the
-  // `flight` policy, so the balance this screen shows has to use them.
-  const flightTee = await flightTeeByPlayer(eventId);
   /**
-   * EVENT-LEVEL ON PURPOSE, AND THIS IS THE ONE EXEMPTION.
+   * THE FIGURE THE FLIGHTS ARE CUT ON IS THE DIVISION FIGURE (the Golf Pro's ruling 3, `domain/division-figure.ts`): each
+   * player's EXACT Course Handicap off the tees they play in the FIRST PLAYING ROUND, from `divisionHandicaps`, the one
+   * loader of it. It walks the chain every round is priced through (`roundCourseHandicaps`), handed that round: its tees,
+   * then the tournament's, then the default set ON ITS COURSE; a player's own set and his flight's (`teeIdFor`), the
+   * ladies' set, the card's par, and a nine priced as a nine.
    *
-   * Every other caller that once resolved a tee event-wide now goes through
-   * `roundCourseHandicaps`, which walks match → round → event and scopes each
-   * rung to the course being played. This one does not, and must not: it
-   * balances FLIGHTS over a CHAIN of qualifying rounds, which has no single card
-   * to be resolved per round, and `activeHoles` above reads the first playing
-   * round for the same reason. Flighting, seeding and the draw are deliberately
-   * roster-level questions. Only where a CARD is priced does the round's
-   * answer win.
+   * This built its own, event-wide, with `roundTeeId(tees, event.defaultTeeId)` and no course (fault H, 20 Dec 2026).
+   * With two courses ticked and none named that fell to the first set in the list, rated or not: a 20.6 off A White
+   * (70.1 / 125, par 71, so 21.888) was placed on 21, his bare index rounded, beside A Red's players at their Course
+   * Handicaps, and three of six landed in another flight. Round 1 is at A and its cards are priced off White; now its
+   * flights are too.
    *
-   * `week-view.ts` documents the identical exemption for its match tiebreaks.
-   * CLAUDE.md names both. If a third appears, it wants writing down there rather
-   * than assuming; the guard in `handicap-wiring.test.ts` lists these two and
-   * will fail on a new one.
+   * Exact, not whole strokes: 8.650 and 9.400 are both 9, and the seed would then decide a band edge.
+   * A committee's figure for one round is a round's price and moves nobody between flights.
+   *
+   * Where the tournament keeps no set (`keepsNoSet`) the same loader answers with the roster's figure: the Handicap Index,
+   * and a set somebody is named on by its own course's card.
    */
-  const courseHcp = courseHandicapMap(
-    confirmed.map((p) => ({ ...p, flightTeeId: flightTee.get(p.id) ?? null })),
-    teeRatings,
-    rosterTeeId(tees, event),
-    activeHoles,
-    event?.teePolicy ?? "own",
-  );
+  const [allStages, figures] = await Promise.all([
+    prisma.stage.findMany({ where: { eventId }, orderBy: { position: "asc" } }),
+    divisionHandicaps(eventId),
+  ]);
 
   const domainPlayers: DomainPlayer[] = confirmed.map((p) => ({
     id: p.id,
     name: p.name,
-    handicap: courseHcp.get(p.id) ?? p.handicap,
+    handicap: divisionFigure(figures, p),
     seed: p.seed,
   }));
   const groups = formGroups(domainPlayers, formationRule, config);

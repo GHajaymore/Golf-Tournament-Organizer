@@ -1,6 +1,6 @@
 import { unstable_isUnrecognizedActionError, unstable_rethrow } from "next/navigation";
 import { noSignal, NO_SIGNAL_PRESS_AGAIN } from "@/lib/domain/pending-card";
-import { OTHER_EVENT_WORDS, isOtherEventError } from "@/lib/domain/shown-event";
+import { OTHER_EVENT_WORDS, isOtherEventError, oldScreenWords } from "@/lib/domain/shown-event";
 
 /**
  * A PRESS THAT FAILS KEEPS THE SCREEN, AND SAYS WHY (H9 F7, 13 Dec 2026; widened 18 Dec from the break hunt's set-up attempts).
@@ -60,7 +60,7 @@ export function pressFailureWords(why: PressFailure, { not = "Not saved", nothin
     case "other-event":
       return OTHER_EVENT_WORDS;
     case "old-screen":
-      return `${not}. TourneyHQ was updated after you opened this screen. Copy anything you need from it, then reload it and do this again.`;
+      return oldScreenWords(not);
     case "lost":
       return `The connection dropped before the answer came back, so this may already have gone through.${kept} Check in another tab before you press it again.`;
     case "no-answer":

@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
+import { cardAsShown } from "./card-as-shown";
 
 /**
  * QA F1 ON #1650 (N-SEEDREL): A MATCH ROUND'S UNFINISHED STROKE CARDS NEVER
@@ -145,7 +146,7 @@ async function eventWith(name: string, round1: { type: string; format: string; s
 async function paperCard(stageId: string, playerId: string, strokes: number[]) {
   const saved = await saveScorecard(stageId, playerId, strokes);
   expect(saved.ok, `Score entry refused the paper card: ${JSON.stringify(saved)}`).toBe(true);
-  const approved = await approveScorecard(stageId, playerId);
+  const approved = await approveScorecard(stageId, playerId, await cardAsShown(prisma, stageId, playerId));
   expect(approved.ok, approved.error).toBe(true);
 }
 

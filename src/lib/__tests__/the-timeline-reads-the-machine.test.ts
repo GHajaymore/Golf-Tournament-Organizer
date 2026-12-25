@@ -80,6 +80,7 @@ const NOT_THE_MACHINE = [
   "roundIsScheduled",
   "roundsMissingCards",
   "missingCardsRefusal",
+  "launchCardsRefusal",
   "missingCardsNotice",
   "roundCloseCheck",
   // the twin this PR deleted

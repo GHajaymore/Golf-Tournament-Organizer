@@ -263,10 +263,10 @@ async function correct(courseId: string, card: Card, played?: Answer, door: Door
   at(f.desk);
   if (door === "the directory") {
     directory.card = card;
-    // The card Check source compared: the one the course holds at this press, as the screen sends it.
+    // What Check source compared, as the screen sends it: the card the course holds at this press, and the directory's.
     const held = await prisma.course.findUniqueOrThrow({ where: { id: courseId }, select: { pars: true, strokeIndex: true } });
     const saw = { pars: JSON.parse(held.pars || "[]") as number[], strokeIndex: JSON.parse(held.strokeIndex || "[]") as number[] };
-    return applySourceCard(courseId, played ?? "ask", { saw });
+    return applySourceCard(courseId, played ?? "ask", { saw, shown: { pars: card.pars, strokeIndex: card.index } });
   }
   const { name } = await prisma.course.findUniqueOrThrow({ where: { id: courseId }, select: { name: true } });
   return saveClubCourse({ id: courseId, name, city: "", pars: card.pars, yards: card.pars.map(() => 380), strokeIndex: card.index, played });

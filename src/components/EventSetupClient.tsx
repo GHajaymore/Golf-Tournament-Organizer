@@ -679,9 +679,10 @@ export function EventSetupClient({
               const sent = f;
               /**
                * The facts changed here, and what was seen of every decision. A venue this form shows only because the event
-               * inherits it from its club is sent, as it always was: saving the form heals the old shape.
+               * inherits it from its club is sent, as it always was: saving the form heals the old shape. A line drawn EMPTY over a
+               * course that has left the club's list (P-COPY-CARD) shows nothing to send: it asks, and is sent when somebody answers it.
                */
-              const inherited = !stored ? false : initial.courseId !== stored.courseId || initial.course !== stored.course;
+              const inherited = !stored ? false : initial.courseId !== stored.courseId || (initial.course !== "" && initial.course !== stored.course);
               const mine = (fact: string) => seen.isTyped(fact) || (fact === "course" && inherited);
               const sentFacts = ["name", "playKind", "datesTentative", "format", "course", "city", "address", "playerCountMode", "days"].filter(mine);
               /** The event's own card once this is stored: kept or dropped by the club's one rule (`typedCardIsKept`), the venue as the door reads it. */

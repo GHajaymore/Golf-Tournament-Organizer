@@ -47,12 +47,12 @@ const cards = (...all: StoredCard[]) => new Map(all.map((c) => [c.id, c] as cons
 
 type Round = TournamentRead["rounds"][number];
 const round = (n: number, more: Partial<Round> = {}): Round => ({
-  id: `r${n}`, name: `Round ${n}`, listed: `Round ${n}`, knockout: false, closed: false, playing: true, courseId: null, teeId: null, scored: false, scoredOffItsCard: false, readsACard: true, matches: [], ...more,
+  id: `r${n}`, name: `Round ${n}`, listed: `Round ${n}`, knockout: false, closed: false, playing: true, courseId: null, teeId: null, scored: false, scoredOffItsCard: false, readsACard: true, givesStrokes: true, matches: [], ...more,
 });
 const NO_COURSE: TournamentRead["said"] = { courseId: null, course: "", customPars: "", customStrokeIndex: "", venues: [] };
 const TYPED_ON_IT: TournamentRead["said"] = { ...NO_COURSE, course: "zz typed links", customPars: JSON.stringify(PARS), customStrokeIndex: JSON.stringify(INDEX) };
 const tournament = (more: Partial<TournamentRead> = {}): TournamentRead => ({
-  id: "t1", name: "zz Weekend", organizationId: "club", createdAt: new Date(Date.UTC(2031, 4, 1)), published: true, completed: false, archived: false,
+  id: "t1", name: "zz Weekend", organizationId: "club", createdAt: new Date(Date.UTC(2031, 4, 1)), published: true, completed: false, publishedWithoutAnIndex: false, archived: false,
   casual: false, open: false, said: NO_COURSE, defaultTeeId: null, defaultTeeKept: false, rounds: [round(1)], cards: new Map(), sets: [], ...more,
 });
 
@@ -154,7 +154,7 @@ describe("the closed rounds scored with no course that a card would reach (close
 });
 
 describe("what a card would change in the closed rounds it reaches (whatTheCardWouldChange)", () => {
-  const gross = round(2, { closed: true, scored: true, readsACard: false });
+  const gross = round(2, { closed: true, scored: true, readsACard: false, givesStrokes: false });
   const net = round(3, { closed: true, scored: true });
   const asks = async (db: Db, ...rounds: Round[]) => {
     const changed = await whatTheCardWouldChange(db, "t1", rounds);

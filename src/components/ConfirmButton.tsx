@@ -2,6 +2,22 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "./Icon";
 
+/** What is drawn before the first press. */
+type AtRest =
+  | {
+      /** Resting tooltip, and the accessible name when there is no label. */
+      title: string;
+      rest?: undefined;
+    }
+  | {
+      /**
+       * A control of the caller's own at rest, where the thing pressed is not a button with an icon: a name in a pot
+       * (`PersonChip`). Its press is `ask`; the armed pair takes its place and is the same one as everywhere.
+       */
+      rest: (ask: () => void) => React.ReactNode;
+      title?: undefined;
+    };
+
 /**
  * A destructive control that takes two taps.
  *
@@ -26,6 +42,7 @@ export function ConfirmButton({
   confirmLabel,
   label,
   title,
+  rest,
   icon = "trash",
   keepLabel = "Keep",
   note,
@@ -39,8 +56,6 @@ export function ConfirmButton({
   confirmLabel: string;
   /** Resting label. Omit for an icon-only control. */
   label?: string;
-  /** Resting tooltip, and the accessible name when there is no label. */
-  title: string;
   icon?: string;
   keepLabel?: string;
   /**
@@ -61,7 +76,7 @@ export function ConfirmButton({
   disabled?: boolean;
   className?: string;
   style?: React.CSSProperties;
-}) {
+} & AtRest) {
   const [armed, setArmed] = useState(false);
   const keepRef = useRef<HTMLButtonElement>(null);
 
@@ -108,6 +123,8 @@ export function ConfirmButton({
       </>
     );
   }
+
+  if (rest) return rest(() => setArmed(true));
 
   return (
     <button

@@ -4,6 +4,7 @@ import { PrismaClient } from "@prisma/client";
 import { cardAnswered, cardSent, cardToSend, clubHolds, type ClubCard } from "@/lib/domain/club-card";
 import type { KeptCell } from "@/lib/domain/kept-typing";
 import type { HoleResult } from "@/lib/domain/types";
+import { cardAsShown } from "./card-as-shown";
 import { parkedRows } from "./parked-rows";
 
 /**
@@ -377,7 +378,7 @@ describe("one phone and its own saves", () => {
       const state = await loadEventState(medal.eventId);
       if (!state) throw new Error("CONTROL: the board was not read");
       staffOf(medal.eventId);
-      const approved = await desk.approveScorecard(medal.stageId, ann()).then(
+      const approved = await desk.approveScorecard(medal.stageId, ann(), await cardAsShown(prisma, medal.stageId, ann())).then(
         (a) => a.ok,
         () => false,
       );
@@ -819,7 +820,7 @@ describe("a signed card, and a save the club already has", () => {
     it("case 16 (Part 2) STAY: after approval: nothing changes", async () => {
       const late = await theFiveIsLate();
       staffOf(medal.eventId);
-      expect(await desk.approveScorecard(medal.stageId, ann())).toMatchObject({ ok: true });
+      expect(await desk.approveScorecard(medal.stageId, ann(), await cardAsShown(prisma, medal.stageId, ann()))).toMatchObject({ ok: true });
       const approved = await rowOf(ann());
       await annsCard(late);
       expect(await rowOf(ann())).toEqual(approved);

@@ -28,6 +28,15 @@ export interface PrizeRound {
   label: string;
   players: PrizePerson[];
   byScore: PrizeScoreOrders;
+  waits?: PrizeWaits;
+}
+
+/** Why a list gives nobody a place although play is over, in words, or null (`PrizeField.waits`). */
+export interface PrizeWaits {
+  /** The finishing order: the course has no stroke index on its card. */
+  nobody: string | null;
+  /** The order by net, for a prize named for the best net: the same card, whatever the round is ranked on. */
+  net: string | null;
 }
 
 export interface PrizeOrders {
@@ -35,6 +44,7 @@ export interface PrizeOrders {
   flights: ReadonlyArray<{ label: string; players: PrizePerson[] }>;
   byScore?: PrizeScoreOrders;
   rounds?: readonly PrizeRound[];
+  waits?: PrizeWaits;
 }
 
 export interface PrizeLine {
@@ -139,13 +149,26 @@ function amongTheFlight(order: readonly PrizePerson[], inFlight: ReadonlySet<str
   return own.map((p, i) => ({ ...p, place: places[i] }));
 }
 
-/** The winner list for one prize: in the order its own name asks for, the whole field in it. */
-export function prizeOrder(category: string, orders: PrizeOrders): PrizePerson[] {
+/** What a prize's name asks for, among the event's own lists: its flight, its round, and the round's or the event's order on its score. */
+function listsFor(category: string, orders: PrizeOrders) {
   const line = prizeLineOf(category, orders.flights.map((f) => f.label), (orders.rounds ?? []).map((r) => r.label));
   const round = orders.rounds?.find((r) => r.label === line.round);
   const flight = orders.flights.find((f) => f.label === line.flight);
   const scores = round ? round.byScore : orders.byScore;
-  const onScore = line.basis ? (scores?.[line.basis] ?? null) : null;
+  return { line, round, flight, onScore: line.basis ? (scores?.[line.basis] ?? null) : null };
+}
+
+/** Why the list this prize opens on gives nobody a place, or null. A list by gross never waits: a gross total needs no stroke index. */
+export function prizeWaitsWords(category: string, orders: PrizeOrders): string | null {
+  const { line, round, onScore } = listsFor(category, orders);
+  const waits = round ? round.waits : orders.waits;
+  if (!onScore) return waits?.nobody ?? null;
+  return line.basis === "net" ? (waits?.net ?? null) : null;
+}
+
+/** The winner list for one prize: in the order its own name asks for, the whole field in it. */
+export function prizeOrder(category: string, orders: PrizeOrders): PrizePerson[] {
+  const { round, flight, onScore } = listsFor(category, orders);
   const ofField = onScore ?? round?.players ?? null;
   if (!flight) return !ofField ? orders.players : round ? thenTheRest(ofField, orders.players) : ofField;
   const ids = new Set(flight.players.map((p) => p.id));

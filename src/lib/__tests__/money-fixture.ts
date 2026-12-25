@@ -95,6 +95,35 @@ export function moneyClub(prisma: PrismaClient, tag: string) {
         }
         return { stageId, matchIds };
       },
+      /** A round's sides, in the order given: Ann and Bea against Cat and Dot unless told otherwise. Their ids. */
+      sides: async (stageId: string, pairs: readonly (readonly string[])[] = [[id.Ann, id.Bea], [id.Cat, id.Dot]]) => {
+        const teams: string[] = [];
+        for (const [t, members] of pairs.entries()) {
+          teams.push(
+            (
+              await prisma.team.create({
+                data: {
+                  eventId, stageId, name: `${tag} side ${t + 1}`, seed: t + 1,
+                  members: { create: members.map((playerId, position) => ({ playerId, position })) },
+                },
+                select: { id: true },
+              })
+            ).id,
+          );
+        }
+        return teams;
+      },
+      /** One ball of a side's card, as score entry files a four-ball, a best ball and a shamble (`playerId` "" for one ball a side). */
+      ball: (stageId: string, teamId: string, playerId: string, strokes: readonly (number | null)[], data: Partial<Prisma.TeamScorecardUncheckedCreateInput> = {}) =>
+        prisma.teamScorecard.create({ data: { eventId, stageId, teamId, playerId, strokes: JSON.stringify(strokes), ...data } }),
+      /** A match between two sides: the player columns stay empty, as the draw leaves them. */
+      sideMatch: async (stageId: string, teamAId: string, teamBId: string, holes: string) =>
+        (
+          await prisma.match.create({
+            data: { eventId, stageId, groupId, round: 1, playerAId: "", playerBId: "", teamAId, teamBId, holes: holesOf(holes) },
+            select: { id: true },
+          })
+        ).id,
       card: (stageId: string, playerId: string, strokes: readonly (number | null)[], data: Partial<Prisma.ScorecardUncheckedCreateInput> = {}) =>
         prisma.scorecard.create({ data: { eventId, stageId, playerId, strokes: JSON.stringify(strokes), ...data } }),
       game: async (stageId: string, kind: string, data: Partial<Prisma.SideGameUncheckedCreateInput> = {}) =>

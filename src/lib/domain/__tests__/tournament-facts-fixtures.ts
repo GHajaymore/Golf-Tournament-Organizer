@@ -60,6 +60,7 @@ export function facts(over: Partial<TournamentFacts> = {}): TournamentFacts {
     cupSettles: null,
     unwonContests: [],
     halvedNines: [],
+    notWorkedOut: { rounds: [], nobodyIsPlaced: false, netSkins: [] },
     review: { pendingConfirmations: 0, disputed: 0 },
     ...over,
   };

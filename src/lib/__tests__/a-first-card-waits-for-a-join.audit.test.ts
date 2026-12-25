@@ -220,7 +220,7 @@ describe("the same overlap at the other two writes worked out from a round's sid
     const r = await roundWith(2, ["one", "two", "three"]);
     await r.firstCard();
     expect(await figures(r, ["one", "two", "three"])).toEqual(all(["one", "two", "three"], 85));
-    await pressedDuring(r.eventId, join(r, "four", 3), () => setBestBallCount(r.eventId, r.stageId, 1, 1));
+    await pressedDuring(r.eventId, join(r, "four", 3), () => setBestBallCount(r.eventId, r.stageId, 1, 1, 2));
     expect(await figures(r, ["one", "two", "three", "four"])).toEqual(all(["one", "two", "three", "four"], 75));
   });
 

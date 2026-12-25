@@ -54,8 +54,9 @@ interface SourceCheck {
   differences: CardDifference[];
   /** Why there was nothing to compare, when the source's card is unusable. */
   sourceProblem: string;
-  /** The club's card as the check compared it, from its answer alone: what Take the directory's card says it saw. */
+  /** The club's card and the directory's as the check compared them, from its answer alone: what Take the directory's card says it saw. */
   compared?: ComparedCard;
+  shown?: ComparedCard;
 }
 
 const BLANK = new Array(18).fill("");
@@ -424,17 +425,19 @@ export function CourseLibrary({
    * Take the directory's card, answering for the rounds already scored on
    * ours. Nothing on the first press, so the server can say what it costs.
    *
-   * Each press says what it saw: the club's card as Check source compared it (`compared`, from that answer alone), never the
-   * library row, which a redraw moves under an open list (D19-UNTOUCHED-BOX; Golf, "Two more, 23 Dec", 1). The keep-history and
+   * Each press says what it saw: the club's card and the directory's as Check source compared them (`compared`, `shown`, from that
+   * answer alone), never the library row, which a redraw moves under an open list (D19-UNTOUCHED-BOX; Golf, "Two more, 23 Dec", 1). The keep-history and
    * re-score answers travel with the same card.
    */
-  const takeSourceCard = (courseId: string, courseName: string, compared: ComparedCard, played?: "keep-history" | "rescore") =>
+  const takeSourceCard = (taking: SourceCheck, played?: "keep-history" | "rescore") =>
     startTransition(async () => {
+      const { courseId, name: courseName, compared, shown } = taking;
+      if (!compared || !shown) return; // Nothing was compared (the source has no usable card), so no Take is drawn.
       setError("");
-      const res = await applySourceCard(courseId, played ?? "ask", { saw: compared });
-      // Another card is held than the one compared: nothing was written and there is nothing typed to keep, so the list of
-      // differences closes and the next press is Check source.
-      if (!res.ok && res.changed) {
+      const res = await applySourceCard(courseId, played ?? "ask", { saw: compared, shown });
+      // Another card is held than the one compared, or the directory's is not the one shown (D22): nothing was written and there is
+      // nothing typed to keep, so the list of differences closes and the next press is Check source.
+      if (!res.ok && (res.changed || res.checkAgain)) {
         setSourceScored(null);
         setCheck(null);
         setError(res.error ?? "Couldn't take the directory's card.");
@@ -688,6 +691,7 @@ export function CourseLibrary({
                                   differences: res.differences ?? [],
                                   sourceProblem: res.sourceProblem ?? "",
                                   compared: res.compared,
+                                  shown: res.shown,
                                 });
                               })
                             }
@@ -829,8 +833,8 @@ export function CourseLibrary({
           <PlayedCardsQuestion
             scored={sourceScored}
             pending={pending}
-            onKeep={() => check.compared && takeSourceCard(check.courseId, check.name, check.compared, "keep-history")}
-            onRescore={() => check.compared && takeSourceCard(check.courseId, check.name, check.compared, "rescore")}
+            onKeep={() => takeSourceCard(check, "keep-history")}
+            onRescore={() => takeSourceCard(check, "rescore")}
             onCancel={() => setSourceScored(null)}
           />
 
@@ -841,7 +845,7 @@ export function CourseLibrary({
                 className="btn btn-secondary"
                 style={{ fontSize: 13 }}
                 disabled={pending}
-                onClick={() => check.compared && takeSourceCard(check.courseId, check.name, check.compared)}
+                onClick={() => takeSourceCard(check)}
               >
                 <Icon name="download-simple" /> Take the directory&rsquo;s card
               </button>

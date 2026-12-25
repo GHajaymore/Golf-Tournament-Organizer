@@ -251,6 +251,8 @@ export interface BoardKindView {
   modStableford: readonly { name: string; points: number; played: number; place: number | null }[] | null;
   nassau: readonly unknown[] | null;
   manualFormat: boolean;
+  /** What stands in place of the table, or "". */
+  waits?: string;
   straightKnockout: boolean;
 }
 
@@ -261,6 +263,7 @@ export function rowsForBoardKind(
   if (cup) return { rows: [], note: "Open the board for the match scores." };
   if (view.straightKnockout) return { rows: [], note: "Open the board for the draw." };
   if (view.manualFormat) return { rows: [], note: "Results are posted by the organizer." };
+  if (view.waits) return { rows: [], note: view.waits };
   if (view.kind === "team-match") return { rows: [], note: "Open the board for the matches." };
   if (view.teamRound) {
     // Where no pair has a total, the sides of the round on the board: an empty card said nobody had played (13 Dec 2026).

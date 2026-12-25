@@ -313,7 +313,7 @@ describe("recording a winner who never staked", () => {
 
     const after = await entrantsOf(c.id, "opt-out");
     // Still in, still settled, and NOT sitting in the organizer's
-    // "asked to join — take their money" list for a stake already handed over.
+    // "Asked to join" list for a stake already handed over.
     expect(after.entrants).toContain(player.dave);
     expect(after.pending).not.toContain(player.dave);
     // The pot is the size it was: a winner is not a player who left.

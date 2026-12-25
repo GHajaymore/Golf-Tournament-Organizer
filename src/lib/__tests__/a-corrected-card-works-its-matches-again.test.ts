@@ -77,8 +77,6 @@ async function round(stage: string) {
 }
 const correct = (pars: number[], strokeIndex: number[], played?: "keep-history" | "rescore") =>
   saveClubCourse({ id: "home", name: "zz home", pars, yards: [], strokeIndex, ...(played ? { played } : {}) });
-/** What Check source compared on "home": the card `card(PAR71)` stores (Take the directory's card says what it saw, Two more 1). */
-const COMPARED = { saw: { pars: PAR71, strokeIndex: SI } };
 
 beforeEach(() => {
   broken.match = "";
@@ -128,6 +126,8 @@ describe("a stroke index corrected under matches scored from cards, and re-score
   const CORRECTED = halvedBut({ 1: "A", 4: "B" });
   // Index 1 moves from the 4th to the 1st, and the 1st's 7 to the 4th.
   const NEW = SI.map((v, i) => (i === 0 ? SI[3] : i === 3 ? SI[0] : v));
+  /** What Check source compared on "home": the card `card(PAR71)` stores, and the directory's (Two more 1; D22). */
+  const COMPARED = { saw: { pars: PAR71, strokeIndex: SI }, shown: { pars: PAR71, strokeIndex: NEW } };
   const addMatch = (id: string, other: Record<string, unknown> = {}) => {
     const eventId = (other.eventId as string) ?? "e";
     fake.add("Match", { id, eventId, stageId: "s", groupId: "", round: 1, playerAId: "P", playerBId: "Q", holes: FOURTH, scoreStatus: "confirmed", ...other });
@@ -174,6 +174,25 @@ describe("a stroke index corrected under matches scored from cards, and re-score
     expect(await applySourceCard("home", "rescore", COMPARED)).toMatchObject({ ok: true });
     expect(match("m")).toEqual({ holes: CORRECTED, scoreStatus: "pending" });
     expect(prizes()).toEqual([null, "Q"]);
+  });
+
+  // The press again that finishes it is "taken from the directory, one match fails part way", below.
+  it("taken from the directory, and the match cannot be worked just then: the same press after the directory's card moved is refused, and still owes it", async () => {
+    const says = (strokeIndex: number[]) => void (directory.course = { id: "gca:1", name: "zz", card: { usable: true, pars: PAR71, strokeIndex, yards: [] }, tees: [] });
+    says(NEW);
+    broken.match = "m";
+    expect((await applySourceCard("home", "rescore", COMPARED)).notFinished, "CONTROL: the match was worked").toHaveLength(1);
+
+    broken.match = "";
+    says(SI);
+    expect(await applySourceCard("home", "rescore", COMPARED), "a directory card nobody was shown was taken").toMatchObject({
+      ok: false,
+      checkAgain: true,
+      error: "The directory's card has changed since you checked it, so nothing was taken. Check source again to see the new differences.",
+    });
+    expect(fake.db.Course[0].strokeIndex).toBe(JSON.stringify(NEW));
+    expect(match("m").holes).toBe(FOURTH);
+    expect(owed()).toHaveLength(1);
   });
 
   it("the old card kept: the result, its signature and the prize stand", async () => {
@@ -488,6 +507,16 @@ describe("a stroke index corrected under matches scored from cards, and re-score
     );
     expect(cannotKeepWords({ away: [], noCard: ["zz Spring Medal"] }, true)).toContain("so it has no old card to keep. Nothing was saved. Re-score gives it this card.");
     expect(cannotKeepWords({ away: [], noCard: [] })).toBe("");
+    // Golf's words for a card with pars and no stroke index (24 Dec 2026), of one, of several, and where Keep was sent all the same.
+    const noIndex = "zz day was scored on a card with no stroke index, so it has no old card to keep. Re-score gives it this card. The scores entered stay as they are.";
+    expect(cannotKeepWords({ away: [], noCard: [], noIndex: ["zz day"] })).toBe(noIndex);
+    expect(cannotKeepWords({ away: [], noCard: [], noIndex: ["zz day", "zz cup"] })).toBe(
+      "zz day and zz cup were scored on a card with no stroke index, so they have no old card to keep. Re-score gives them this card. The scores entered stay as they are.",
+    );
+    expect(cannotKeepWords({ away: [], noCard: [], noIndex: ["zz day"] }, true)).toBe(
+      "zz day was scored on a card with no stroke index, so it has no old card to keep. Nothing was saved. Re-score gives it this card. The scores entered stay as they are.",
+    );
+    expect(cannotKeepWords({ away: ["zz Autumn Cup"], noCard: ["zz Spring Medal"], noIndex: ["zz day"] })).toBe(`${noIndex} ${noCard} ${away}`);
   });
 
   it("the question says what becomes of a tournament that is over, and after Keep which rounds are on which card", () => {
@@ -500,6 +529,10 @@ describe("a stroke index corrected under matches scored from cards, and re-score
     expect(staysWords([{ name: "zz Autumn Cup", why: "completed", moves: "away" }, { name: "zz Winter Cup", why: "completed", moves: "no-card" }])).toEqual([
       "zz Autumn Cup is completed, but it was played on this course away from its own course. Its match results stay. Its other results, prizes and side games are worked out again on the new card. To leave them as they are, add this card as a new course instead.",
       "zz Winter Cup is completed. Its match results stay. Its other results, prizes and side games are worked out again on the new card. To leave them as they are, add this card as a new course instead.",
+    ]);
+    // It waited for a stroke index, so it has no result to be left as it is (golf ruling, 24 Dec 2026).
+    expect(staysWords([{ name: "zz day", why: "completed", moves: "no-index" }])).toEqual([
+      "zz day is completed. Its match results stay. Its other results, prizes and side games are worked out on the new card.",
     ]);
     expect(staysWords()).toEqual([]);
     expect(afterKeepWords({ stillToPlay: true })).toBe("Every round with a score in it keeps the card it was scored on. Rounds still to play use the corrected card.");

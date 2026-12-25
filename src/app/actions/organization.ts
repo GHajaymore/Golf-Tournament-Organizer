@@ -40,6 +40,7 @@ import {
   SHORT_NAME_MAX,
   TITLE_MAX,
 } from "@/lib/domain/typed-limits";
+import { oneId } from "@/lib/domain/one-id";
 
 export interface OrgResult {
   ok: boolean;
@@ -313,6 +314,7 @@ export async function addOrganizationMember(email: string, name: string, roleInp
 }
 
 export async function setOrganizationMemberRole(memberId: string, role: string): Promise<OrgResult> {
+  memberId = oneId(memberId) ?? "";
   const org = await currentOrganization();
   if (!org) return { ok: false, error: "No organization found for this tournament." };
   if (!org.canEdit) return { ok: false, error: "Only a Commissioner or Admin can manage staff." };
@@ -356,6 +358,7 @@ export async function setOrganizationMemberRole(memberId: string, role: string):
 }
 
 export async function removeOrganizationMember(memberId: string): Promise<OrgResult> {
+  memberId = oneId(memberId) ?? "";
   const org = await currentOrganization();
   if (!org) return { ok: false, error: "No organization found for this tournament." };
   if (!org.canEdit) return { ok: false, error: "Only a Commissioner or Admin can manage staff." };

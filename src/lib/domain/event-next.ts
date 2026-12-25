@@ -23,6 +23,7 @@ import { screenName } from "../nav";
 import { newRoomName } from "../room-names";
 import { lastToComeIn } from "./closing-words";
 import { CORRECT_STROKES, GIVE_STROKES, NEEDS_STROKES_ANCHOR } from "./committee-figure";
+import { COPY_WORDS } from "./copied-course";
 import { GUEST_WORDS } from "./guest-entry";
 import { LAUNCH_WORDS, publishTimesAct } from "./launch-words";
 import { setRoundDayAction } from "./set-day-words";
@@ -244,6 +245,11 @@ export interface EventNextFacts extends Omit<TournamentJobFacts, "status"> {
   lineup?: { roundId: string; round: string } | null;
   /** A prize or contest whose winner a ruling took back, and nobody has answered since (`winnerToConfirmAgain`, G3). */
   winnerAgain?: { what: string; count: number; stageId: string } | null;
+  /**
+   * P-COPY-CARD: the course it was last played at, no longer in the club's courses, while it has no course and no card (`courseGoneFrom`).
+   * The Event details stop asks for it by name, and the one job names choosing it: one answer on every screen.
+   */
+  courseGone?: string | null;
   /** #1401's "results are ready to share" line, inside its window, as the complete phase's quiet job. */
   share?: { text: string; href: string } | null;
 }
@@ -366,6 +372,11 @@ export function eventNext(input: EventNextInput): EventNext | null {
     if (key === "details" && settingUp && facts.teesChosen === false) {
       done = false;
       reason = "The tees are not chosen yet.";
+    }
+    // Asked before the tees: there are none to choose until there is a course.
+    if (key === "details" && settingUp && facts.courseGone != null) {
+      done = false;
+      reason = COPY_WORDS.lastPlayedAt(facts.courseGone);
     }
     if (key === "prizes" && facts.finish.offered) done = true;
     if (done) return { ...base, state: "done", reason: warns && settingUp ? missing : "", required: !optionalByFamily };
@@ -577,6 +588,7 @@ export function eventNext(input: EventNextInput): EventNext | null {
         ? { ...base, key: "waiting", text: entriesClosesWords ? `Waits for entries to close ${entriesClosesWords}` : "Waits for entries to close", action: null, door: none, quiet: true, stop }
         : { ...base, key: "draw", text: s.reason || "Make the draw and save the tee times", action: "Make the draw", door: go(s.href), stop };
     }
+    if (s.key === "setup-details" && settingUp && facts.courseGone != null) return { ...base, key: "setup", text: s.reason, action: COPY_WORDS.chooseCourse, door: go(s.href), stop };
     if (s.group === "setup") return { ...base, key: "setup", text: s.reason, action: `Open ${s.label}`, door: go(s.href), stop };
 
     if (s.group === "play") return playJob(s, stop);

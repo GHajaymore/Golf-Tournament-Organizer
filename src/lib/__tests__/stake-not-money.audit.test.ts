@@ -1,6 +1,10 @@
 import "dotenv/config";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
+// Every press of the two money doors says what it is (piece D): a stake typed having seen nothing there, or what was there.
+import { NOTHING_SEEN } from "@/lib/domain/game-press";
+/** What a stake box showed when the typing began: the stake and the note beside it (one fact). */
+const seenAt = (buyInCents: number, stakeNote = "") => ({ saw: { buyInCents, stakeNote } });
 
 let session: { email: string; name: string; eventId: string; role: string; viewRole: string } | null = null;
 vi.mock("@/lib/auth", () => ({ getSession: async () => session, setActiveEvent: async () => {} }));
@@ -159,7 +163,7 @@ describe("a round played for a pint", () => {
     const stageId = event.stages[0].id;
     session = { email: EMAIL, name: `${TAG} owner`, eventId: event.id, role: "admin", viewRole: "admin" };
 
-    const saved = await saveSideGame(stageId, "birdies", 500);
+    const saved = await saveSideGame(stageId, "birdies", 500, "", undefined, seenAt(0, "a pint"));
     expect(saved.ok, saved.error).toBe(true);
 
     const game = await prisma.sideGame.findFirst({
@@ -184,7 +188,7 @@ describe("a round played for a pint", () => {
     const stageId = event.stages[0].id;
     session = { email: EMAIL, name: `${TAG} owner`, eventId: event.id, role: "admin", viewRole: "admin" };
 
-    const eagles = await saveSideGame(stageId, "eagles", 0, "zz-back nine", "lunch");
+    const eagles = await saveSideGame(stageId, "eagles", 0, "zz-back nine", "lunch", NOTHING_SEEN);
     expect(eagles.ok, eagles.error).toBe(true);
     const game = await prisma.sideGame.findFirst({
       where: { eventId: event.id, kind: "eagles" },
@@ -199,6 +203,7 @@ describe("a round played for a pint", () => {
       scope: "full",
       groupKey: "zz-back nine",
       stakeNote: "lunch",
+      ...NOTHING_SEEN,
     });
     expect(pot.ok, pot.error).toBe(true);
     const skins = await prisma.skinsPot.findFirst({
@@ -219,7 +224,7 @@ describe("a round played for a pint", () => {
     const stageId = event.stages[0].id;
     session = { email: EMAIL, name: `${TAG} owner`, eventId: event.id, role: "admin", viewRole: "admin" };
 
-    await saveSideGame(stageId, "eagles", 250, "zz-crew", "a pint");
+    await saveSideGame(stageId, "eagles", 250, "zz-crew", "a pint", NOTHING_SEEN);
     const game = await prisma.sideGame.findFirst({
       where: { eventId: event.id, kind: "eagles" },
       select: { buyInCents: true, stakeNote: true },
@@ -233,6 +238,7 @@ describe("a round played for a pint", () => {
       scope: "full",
       groupKey: "zz-crew",
       stakeNote: "a pint",
+      ...NOTHING_SEEN,
     });
     const skins = await prisma.skinsPot.findFirst({
       where: { eventId: event.id, groupKey: "zz-crew" },

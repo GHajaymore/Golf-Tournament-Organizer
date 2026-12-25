@@ -17,7 +17,9 @@ import { PrismaClient } from "@prisma/client";
  * Worked by hand: Ann birdies the 1st, everybody else is level par everywhere.
  *   morning (Ann, Bea, Cat, Dot) in, afternoon (Eve, Fay, Gus, Hal) not started:
  *     any afternoon player can still birdie the 1st, so nothing is settled.
- *   every card in: Ann's 1st is the only skin; she takes $80, +$70; the rest -$10.
+ *   every card in: Ann's 1st is the only skin; she takes $80, +$70; the rest -$10. SAID AT THE CLOSE, not before: a side's
+ *     stroke-play card is returned when the round is closed (Golf Product Lead, 24 Dec 2026), so until then a partner can
+ *     still correct his own ball and the pot is provisional, waiting for the close and no longer for a player.
  *   round CLOSED with the afternoon blank: a blank is no score, Ann still +$70.
  *
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/skins-wait-for-the-second-wave-of-a-fourball.audit.test.ts
@@ -120,6 +122,7 @@ async function playerCards(r: Round, from: number, to: number) {
 const MORNING = [0, 4] as const;
 const AFTERNOON = [4, 8] as const;
 const pot = (r: Round) => skinsPotFor(r.eventId, r.stageId, false, "full", "");
+const closeRound = (r: Round) => prisma.stage.update({ where: { id: r.stageId }, data: { closedAt: new Date() } });
 const games = async (r: Round, name: string) => (await moneyFor(r.eventId, r.players.find((p) => p.name === name)!.email)).gamesCents;
 
 describe.each(["Four-Ball", "Best Ball", "Shamble"])("a %s field pot in two waves", (format) => {
@@ -135,10 +138,17 @@ describe.each(["Four-Ball", "Best Ball", "Shamble"])("a %s field pot in two wave
     expect(await games(r, "Eve")).toBe(0);
   });
 
-  it("(b) afternoon cards in: it settles, Ann's birdie is the one skin", async () => {
+  it("(b) afternoon cards in: it waits only for the close, and then settles: Ann's birdie is the one skin", async () => {
     const r = await aRound(format);
     await playerCards(r, ...MORNING);
+    expect((await pot(r))?.finalAtTheClose, "the afternoon is still to play").toBe(false);
     await playerCards(r, ...AFTERNOON);
+    const open = await pot(r);
+    expect(open, "every hole is in, and a side's card is returned at the close").toMatchObject({
+      result: { provisional: true, shares: [] }, finalAtTheClose: true, cardsNotReturned: false, transfers: [],
+    });
+    expect(await games(r, "Ann"), "paid on cards that can still be corrected").toBe(0);
+    await closeRound(r);
     const view = await pot(r);
     expect(view?.result?.provisional).toBe(false);
     const share = (name: string) => view!.result!.shares.find((s) => s.playerId === r.players.find((p) => p.name === name)!.id)?.netCents;
@@ -160,8 +170,8 @@ describe.each(["Four-Ball", "Best Ball", "Shamble"])("a %s field pot in two wave
   });
 });
 
-describe("(c) a single-ball control: foursomes files one card per side and settles as it does today", () => {
-  it("every side's one card in, filed under its lead: the partner with no card of their own is not waited for", async () => {
+describe("(c) a single-ball control: foursomes files one card per side, and its pot settles at the close", () => {
+  it("every side's one card in, filed under its lead (a shape the app never stores): only the close is waited for, never the partner with no card", async () => {
     const r = await aRound("Foursomes");
     // Ann, Cat, Eve and Gus hold their side's one card; Bea, Dot, Fay and Hal
     // never will, because there is no second ball. Waiting for them would hold
@@ -175,8 +185,12 @@ describe("(c) a single-ball control: foursomes files one card per side and settl
         strokes: JSON.stringify(t === 0 ? ANN_CARD : LEVEL),
       })),
     });
+    expect(await pot(r), "a shared ball leaves the partner no card, so none is waited for: only the close is").toMatchObject({
+      result: { provisional: true }, finalAtTheClose: true,
+    });
+    await closeRound(r);
     const view = await pot(r);
-    expect(view?.result?.provisional, "a shared ball leaves the partner no card, so none is waited for").toBe(false);
+    expect(view?.result?.provisional).toBe(false);
     expect(view?.holes.find((h) => h.hole === 1)?.playerId).toBe(r.players[0].id);
     expect(await games(r, "Ann")).toBe(7000);
   });

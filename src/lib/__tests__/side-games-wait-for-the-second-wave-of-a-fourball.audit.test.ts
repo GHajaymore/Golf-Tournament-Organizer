@@ -25,6 +25,11 @@ import { PrismaClient } from "@prisma/client";
  *   CLOSED with the afternoon blank: nobody who did not play owes a stake, so the
  *               pot is the morning's $40. Birdies Ann +$30; low net Dot +$30.
  *
+ * THE CLOSE (Golf Product Lead, 24 Dec 2026). A side's stroke-play card is returned when the round is closed, so with
+ * nobody left to wait for the money still waits for that, and pays then. "Nobody is waited for" is read off the round's own
+ * card: it says it waits for the close only once every card it is owed is in (`waitsForTheClose`). A four-ball MATCH
+ * (Team Session, Round Robin) pays as it is decided, open, as it always did.
+ *
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/side-games-wait-for-the-second-wave-of-a-fourball.audit.test.ts
  */
 
@@ -80,6 +85,8 @@ interface Shape {
   scoreInput?: string;
   attendanceMode?: string;
   entryMode?: string;
+  /** The event's shape: "match" is a casual round, whose cards nobody signs. */
+  shape?: string;
 }
 
 async function aRound(o: Shape) {
@@ -90,7 +97,7 @@ async function aRound(o: Shape) {
       organizationId,
       name: `${TAG} ${n}`,
       status: "live",
-      shape: "single",
+      shape: o.shape ?? "single",
       moneyMode: "split",
       attendanceMode: o.attendanceMode ?? "everyone",
       dates: "",
@@ -177,6 +184,15 @@ const takesIt = (winner: Who, pot: readonly Who[]): Record<Who, number> => {
 const roundCardOf = async (r: Round, name: Who) =>
   (await roundMoneyFor(r.eventId, email(name, r.n))).rounds.find((x) => x.stageId === r.stageId)!;
 
+/** Open, nobody left to wait for: the round waits for the close alone, and nobody is shown an amount. Then it is closed. */
+async function onlyTheCloseIsWaitedFor(r: Round) {
+  expect(await ledger(r), "paid on cards a partner can still correct").toEqual(NOTHING);
+  expect(await roundCardOf(r, "Ann"), "the round waits for somebody, not for the close").toMatchObject({ final: false, waitsForTheClose: true, standing: [] });
+  await close(r);
+}
+/** Open, and a card the round is owed is still to come: it is not the close the round waits for. */
+const somebodyIsWaitedFor = async (r: Round) => expect((await roundCardOf(r, "Ann")).waitsForTheClose, "a card is still to come").toBe(false);
+
 const FORMATS: { label: string; shape: Pick<Shape, "format" | "size" | "eventWide"> }[] = [
   { label: "Four-Ball", shape: { format: "Four-Ball" } },
   { label: "Best Ball in fours", shape: { format: "Best Ball", size: 4 } },
@@ -200,10 +216,12 @@ describe.each(FORMATS)("$label in two waves", ({ shape }) => {
       expect(card.yourCents).toBe(0);
     });
 
-    it("(b) every card in: pays the winner, and the ledger sums to nought", async () => {
+    it("(b) every card in: waits for the close, then pays the winner, and the ledger sums to nought", async () => {
       const r = await aRound({ ...shape, kind });
       await cardsFor(r, MORNING);
+      await somebodyIsWaitedFor(r);
       await cardsFor(r, AFTERNOON);
+      await onlyTheCloseIsWaitedFor(r);
       const l = await ledger(r);
       expect(l).toEqual(takesIt(allIn, NAMES));
       expect(sum(l)).toBe(0);
@@ -225,16 +243,17 @@ describe.each(FORMATS)("$label in two waves", ({ shape }) => {
   });
 });
 
-describe("(c) one card for the side is unchanged: the partners never hold a card, so none is waited for", () => {
+describe("(c) one card for the side: the partners never hold a card, so only the close is waited for", () => {
   // Filed under the side's first name, which is not how the app stores it (the
   // control after this one is). It is the shape that reaches the hold: four
   // complete cards, and four partners who will never have one.
   it.each([
     { label: "Foursomes", shape: { format: "Foursomes" } },
     { label: "a gross Four-Ball the committee set to one card for the side", shape: { format: "Four-Ball", scoringBasis: "gross", scoreInput: "side-only" } },
-  ])("$label: four sides' cards in, the pot pays", async ({ shape }) => {
+  ])("$label, four cards filed under a player (a shape the app never stores): the pot pays once the round is closed", async ({ shape }) => {
     const r = await aRound({ ...shape, kind: "birdies" });
     await cardsFor(r, ["Ann", "Cat", "Eve", "Gus"]);
+    await onlyTheCloseIsWaitedFor(r);
     expect(await ledger(r)).toEqual(takesIt("Ann", ["Ann", "Cat", "Eve", "Gus"]));
     expect((await roundCardOf(r, "Ann")).final).toBe(true);
   });
@@ -254,8 +273,9 @@ describe("(c) one card for the side is unchanged: the partners never hold a card
 const WON_ON_THE_FIRST = ["A", ...Array(17).fill("H")];
 
 describe("who is not waited for", () => {
-  it("a player outside the pot: the morning's own opt-in pot settles on the morning", async () => {
-    const r = await aRound({ format: "Four-Ball", kind: "birdies", entryMode: "opt-in" });
+  it("a player outside the pot: on a casual round, the morning's own opt-in pot settles on the morning", async () => {
+    // Casual, so the only question is who the pot waits for: on a signed round it waits for the close too.
+    const r = await aRound({ format: "Four-Ball", kind: "birdies", entryMode: "opt-in", shape: "match" });
     await prisma.sideGameEntry.createMany({ data: MORNING.map((w) => ({ sideGameId: r.gameId, playerId: r.id[w], confirmed: true })) });
     await cardsFor(r, MORNING);
     // Nobody in the afternoon is in it, so nobody there can change it.
@@ -266,7 +286,9 @@ describe("who is not waited for", () => {
     const r = await aRound({ format: "Four-Ball", kind: "birdies" });
     await cardsFor(r, NAMES.filter((w) => w !== "Hal"));
     expect(await ledger(r), "Hal is still to come").toEqual(NOTHING);
+    await somebodyIsWaitedFor(r);
     await prisma.player.update({ where: { id: r.id.Hal }, data: { status: "withdrawn" } });
+    await onlyTheCloseIsWaitedFor(r);
     expect(await ledger(r)).toEqual(takesIt("Ann", NAMES.filter((w) => w !== "Hal")));
     expect((await roundCardOf(r, "Ann")).final).toBe(true);
   });
@@ -275,6 +297,7 @@ describe("who is not waited for", () => {
     const r = await aRound({ format: "Four-Ball", kind: "birdies" });
     await prisma.teamMember.deleteMany({ where: { playerId: r.id.Hal } });
     await cardsFor(r, NAMES.filter((w) => w !== "Hal"));
+    await onlyTheCloseIsWaitedFor(r);
     expect(await ledger(r)).toEqual(takesIt("Ann", NAMES.filter((w) => w !== "Hal")));
   });
 
@@ -283,7 +306,9 @@ describe("who is not waited for", () => {
     const r = await aRound({ format: "Four-Ball", kind: "birdies", attendanceMode: "captains" });
     await cardsFor(r, NAMES.filter((w) => w !== "Hal"));
     expect(await ledger(r), "Hal's captain put him on a side and he has not teed off").toEqual(NOTHING);
+    await somebodyIsWaitedFor(r);
     await prisma.roundAttendance.create({ data: { eventId: r.eventId, stageId: r.stageId, playerId: r.id.Hal, status: "out" } });
+    await onlyTheCloseIsWaitedFor(r);
     expect(await ledger(r)).toEqual(takesIt("Ann", NAMES.filter((w) => w !== "Hal")));
   });
 

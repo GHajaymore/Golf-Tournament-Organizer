@@ -5,6 +5,7 @@ import { NeedsStrokesNote } from "@/components/NeedsStrokesNote";
 import { needsStrokesNoteFor } from "@/lib/services/committee-figure";
 import { bestBallSheetFacts } from "@/lib/services/round-handicap";
 import { bestBallAllowanceSaid } from "@/lib/round-allowance";
+import { roundSplitShares } from "@/lib/round-allowance-words";
 import { sideReworkLinesFor } from "@/lib/services/side-rework-lines";
 import { screenName } from "@/lib/nav";
 import { LeagueSection } from "@/components/LeagueSection";
@@ -169,10 +170,8 @@ export default async function TeamsPage({
           // the split control at all; for everything else it would be a
           // control with nothing behind it.
           recommendedShares: format.weightsBySideSize?.[format.sideSize] ?? null,
-          shares:
-            active.allowanceWeights.length === format.sideSize
-              ? active.allowanceWeights
-              : (format.weightsBySideSize?.[format.sideSize] ?? null),
+          // The split the round plays, the one the allowance door names (`roundSplitShares`).
+          shares: roundSplitShares(active),
           sharesOverridden: active.allowanceWeights.length === format.sideSize,
           // Only formats that aggregate separate balls have a "how many
           // count" question at all — a scramble already plays one ball.

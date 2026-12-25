@@ -78,7 +78,8 @@ const PRESSES: Array<[string, { set: () => void; fails: string; press: () => Pro
   }],
   ["a scorecard reopened", {
     set: () => { stage("Stroke Play Round", "Stroke Play"); fake.add("Scorecard", { eventId: "e", stageId: "s", playerId: "ann", strokes: PARS, status: "approved" }); },
-    fails: "scorecard.update",
+    // The reopen writes only over the card it read (D19): its write is the compare-and-swap.
+    fails: "scorecard.updateMany",
     press: () => T.reopenScorecard("s", "ann"), moved: () => only("Scorecard").status, from: "approved", to: "entered",
   }],
   ["a tie's result taken back on the draw", {

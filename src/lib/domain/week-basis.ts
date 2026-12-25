@@ -86,6 +86,19 @@ export function weekBasis(
   return "net";
 }
 
+/**
+ * DOES THIS ROUND GIVE HANDICAP STROKES, HOLE BY HOLE? So does its card need a stroke index (24 Dec 2026).
+ *
+ * The one answer for a STORED row, read by the round's board, by launch and the course card, and by Keep on a course edit. All three
+ * asked `scoringBasis !== "gross"`, and a Stableford from before 28 Sep 2026 may be stored gross while its points have always been
+ * worked out off handicap. With pars and no stroke index each of them let it through, and its points were shown with no strokes given.
+ *
+ * NOT `basisFor`, which says what to WRITE: it reads a row that says nothing as gross, and every board reads that row as net.
+ */
+export function givesStrokes(scoringBasis: string | null | undefined, format: string | null | undefined): boolean {
+  return weekBasis(scoringBasis, format) !== "gross";
+}
+
 /** Whether this FORMAT is scored in Stableford points (standard or modified). */
 export function isStablefordFormat(format: string | null | undefined): boolean {
   const engine = lookupFormat((format ?? "").trim())?.engine;

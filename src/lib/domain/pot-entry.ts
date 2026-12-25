@@ -138,7 +138,7 @@ export function potMembership(
    *
    * Confirmed only. An unpaid ask from a player who has withdrawn is not money
    * the organizer holds, and carrying it into `pending` would put a departed
-   * player on the "take their money" list for a pot they will never play.
+   * player on the "Asked to join" list for a pot they will never play.
    */
   const paidButGone = decisions.filter(
     (d) => !d.excluded && d.confirmed && !inField.has(d.playerId) && isPlayer.has(d.playerId),
@@ -205,3 +205,13 @@ export const POT_MODE_HELP: Record<PotEntryMode, string> = {
   "opt-out":
     "Everyone playing is in — the way a weekly league or a whole-field pot usually works. Nobody pays in first: once the game is final, the settle-up says who owes the winners. Take out anyone who isn't playing for it. Anyone entered later joins automatically.",
 };
+
+/**
+ * THE CONTROL A STARTER OR AN ORGANIZER TICKS AN ASKER IN WITH, one set of words for every pot that has one (a side game, a contest,
+ * a skins game). Golf, "Piece D: four more" 2, and the main session's decision that they land with piece D: the old words, "take their
+ * money" and "— take $5", said the app takes money, and it never does (it calculates and records money; it never moves it). The
+ * control carries no money figure: for a game played for a pint there is none to carry.
+ */
+export const askedToJoin = (n: number): string => `Asked to join (${n})`;
+export const tickIn = (name: string): string => `Tick in ${name}`;
+export const TICK_IN_LINE = "They are not in the game until you tick them in.";
