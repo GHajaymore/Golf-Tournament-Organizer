@@ -1,0 +1,1126 @@
+[
+ {
+  "what": "the flights below start at 1st, as if nobody were in the first flight",
+  "file": "src/lib/domain/bracket.ts",
+  "from": "let above = drawnInto(first);",
+  "to": "let above = 0;",
+  "unit": [
+   "src/lib/__tests__/a-flight-of-one-holds-nobody-back.test.tsx",
+   "src/lib/__tests__/matrix.test.ts"
+  ]
+ },
+ {
+  "what": "a flight nobody has finished keeps no place, so hers is given away until she is recorded",
+  "file": "src/lib/domain/bracket.ts",
+  "from": "above += drawnInto(view);",
+  "to": "above += bracketFinishOrder(view).length;",
+  "unit": [
+   "src/lib/__tests__/a-flight-of-one-holds-nobody-back.test.tsx",
+   "src/lib/__tests__/matrix.test.ts"
+  ]
+ },
+ {
+  "what": "the app makes the only player of a flight its winner by itself",
+  "file": "src/lib/domain/bracket.ts",
+  "from": "if (!winnerId && lastRound > 0) {",
+  "to": "if (!winnerId && lastRound >= 0) {",
+  "unit": [
+   "src/lib/__tests__/a-flight-of-one-holds-nobody-back.test.tsx",
+   "src/lib/__tests__/matrix.test.ts"
+  ]
+ },
+ {
+  "what": "H2, H3: the winner of the first flight is disqualified and the title is not vacant",
+  "file": "src/lib/services/tournament.ts",
+  "from": "for (const d of flightDraws ?? []) d.view = vacateTitle(d.view, ruledOut);",
+  "to": "for (const d of flightDraws ?? []) d.view = vacateTitle(d.view, new Set());",
+  "audit": [
+   "src/lib/__tests__/a-flight-of-one.audit.test.ts"
+  ]
+ },
+ {
+  "what": "H3: a flight that has gone is still drawn and still the first",
+  "file": "src/lib/services/tournament.ts",
+  "from": "flightDraws?.filter((d) => playersInDraw(d.view) > 0) ?? [];",
+  "to": "flightDraws?.filter((d) => playersInDraw(d.view) >= 0) ?? [];",
+  "audit": [
+   "src/lib/__tests__/a-flight-of-one.audit.test.ts"
+  ]
+ },
+ {
+  "what": "H18: publishing the draw brings back the flight she had left",
+  "file": "src/app/actions/tournament.ts",
+  "from": "const ofThePrizes = flightsOpen ? await",
+  "to": "const ofThePrizes = flightsOpen && !closed ? await",
+  "audit": [
+   "src/lib/__tests__/a-flight-of-one.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FO-1: the close that leaves her alone says nothing of it",
+  "file": "src/app/actions/tournament.ts",
+  "from": "closed ? await loneFlightsSaid(eventId, stage.id) : \"\", done.ofThePrizes, done.waits]",
+  "to": "closed ? \"\" : await loneFlightsSaid(eventId, stage.id), done.ofThePrizes, done.waits]",
+  "audit": [
+   "src/lib/__tests__/a-flight-of-one.audit.test.ts"
+  ]
+ },
+ {
+  "what": "M1 control: who left before the draw was ever shown is kept in it",
+  "file": "src/lib/services/tournament.ts",
+  "from": "const flightPlan = storedPlan && !drawStands ? planWithoutLeavers(storedPlan, confirmed.map((p) => p.id)) : storedPlan;",
+  "to": "const flightPlan = storedPlan;",
+  "audit": [
+   "src/lib/__tests__/a-flight-of-one.audit.test.ts"
+  ]
+ },
+ {
+  "what": "L6: a move takes every prize line with it, not only the gone flight's",
+  "file": "src/app/actions/tournament.ts",
+  "from": "await tx.event.update({ where: { id: eventId }, data: { bracketDraw } });",
+  "to": "await tx.event.update({ where: { id: eventId }, data: { bracketDraw } });\n        await tx.prize.deleteMany({ where: { eventId } });",
+  "audit": [
+   "src/lib/__tests__/a-flight-of-one.audit.test.ts"
+  ]
+ },
+ {
+  "what": "M1: the page forgets that the round was once closed, so a walkover becomes a flight of one",
+  "file": "src/lib/services/tournament.ts",
+  "from": "(somebodyHasLeft && (await drawWasEverPublished(db, event.id, event, stages)));",
+  "to": "(somebodyHasLeft && stages.length === 0 && (await drawWasEverPublished(db, event.id, event, stages)));",
+  "audit": [
+   "src/lib/__tests__/a-flight-of-one.audit.test.ts"
+  ]
+ },
+ {
+  "what": "L6: she is moved out, and her flight's prize lines stay on the list",
+  "file": "src/app/actions/tournament.ts",
+  "from": "const said = before ? await takeOffLinesOfFlightsGone(",
+  "to": "const said = before && before.brackets.length === 0 ? await takeOffLinesOfFlightsGone(",
+  "audit": [
+   "src/lib/__tests__/a-flight-of-one.audit.test.ts",
+   "src/lib/__tests__/a-flight-of-one-her-prizes-and-the-news.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B1: two level for the last place are not asked about once the round is closed",
+  "file": "src/lib/services/tournament.ts",
+  "from": "qualifyingOverall, qualifyingGroups }).some((l) => l.length > 1)));",
+  "to": "qualifyingOverall, qualifyingGroups }).some((l) => l.length > 99)));",
+  "audit": [
+   "src/lib/__tests__/a-flight-of-one.audit.test.ts"
+  ]
+ },
+ {
+  "what": "H31: her round reads as done while nobody has recorded her",
+  "file": "src/lib/services/tournament.ts",
+  "from": "done: tie.state !== \"to-play\" }",
+  "to": "done: tie.state !== \"to-play\" || !!tie.alone }",
+  "audit": [
+   "src/lib/__tests__/a-flight-of-one-her-prizes-and-the-news.audit.test.ts"
+  ]
+ },
+ {
+  "what": "H30: the prize lines go with the Move, and nothing is said of it beside the press",
+  "file": "src/app/actions/tournament.ts",
+  "from": "return kept.said ? { ok: true, said: kept.said } : { ok: true };",
+  "to": "return kept.said.length > 9999 ? { ok: true, said: kept.said } : { ok: true };",
+  "audit": [
+   "src/lib/__tests__/a-flight-of-one-her-prizes-and-the-news.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F2: never launched, a flight of one is not told of or recorded although the round before it is closed",
+  "file": "src/lib/services/tournament.ts",
+  "from": "(drawTakesMorePlayers(event, stages) ||",
+  "to": "(!drawStands || drawTakesMorePlayers(event, stages) ||",
+  "audit": [
+   "src/lib/__tests__/a-flight-of-one.audit.test.ts"
+  ]
+ },
+ {
+  "what": "SHAPE B: the round is read FOR SHARE inside the first card's own transaction, so a first card and a close wait for each other (40P01). Red: L1, and L1 alone must name it",
+  "file": "src/lib/services/scorecard-write.ts",
+  "from": "    const made = await db.scorecard.createMany({ data: [{ eventId, stageId, playerId, strokes: JSON.stringify(clean), pickUpMarks }], skipDuplicates: true });",
+  "to": "    const made = await prisma.$transaction(async (tx) => {\n      await tx.$queryRaw`SELECT \"closedAt\" FROM \"Stage\" WHERE id = ${stageId} FOR SHARE`;\n      return tx.scorecard.createMany({ data: [{ eventId, stageId, playerId, strokes: JSON.stringify(clean), pickUpMarks }], skipDuplicates: true });\n    });",
+  "audit": [
+   "src/lib/__tests__/a-corrected-card-meets-a-close-or-a-busy-tournament.audit.test.ts"
+  ]
+ },
+ {
+  "what": "An open round pays for the tournament's lock: the desk's card takes it before asking whether the round is closed. Red: L2",
+  "file": "src/app/actions/tournament.ts",
+  "from": "    await drawAgainIfClosed(eventId, stageId).then((words) => (draw = words));",
+  "to": "    await prisma.$transaction((tx) => lockEventFirst(tx, eventId), { maxWait: 5_000, timeout: 15_000 });\n    await drawAgainIfClosed(eventId, stageId).then((words) => (draw = words));",
+  "audit": [
+   "src/lib/__tests__/a-corrected-card-meets-a-close-or-a-busy-tournament.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FOR SHARE dropped from the read of closedAt in drawAgainIfClosed. Red: F1-a, F1-b",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": "\"eventId\" = ${eventId} FOR SHARE`",
+  "to": "\"eventId\" = ${eventId}`",
+  "audit": [
+   "src/lib/__tests__/a-corrected-card-meets-a-close-or-a-busy-tournament.audit.test.ts"
+  ]
+ },
+ {
+  "what": "savePlayCard's ask removed. Red: F1-c, P1, P2, P3",
+  "file": "src/app/actions/play.ts",
+  "from": "\n  await drawAgainIfClosed(session.eventId, session.stageId, \"round code\");",
+  "to": "\n  // not asked",
+  "audit": [
+   "src/lib/__tests__/a-corrected-card-meets-a-close-or-a-busy-tournament.audit.test.ts"
+  ]
+ },
+ {
+  "what": "savePlayMatchHoles' two asks removed. Red: D1",
+  "file": "src/app/actions/play.ts",
+  "from": "\n    await drawAgainIfClosed(session.eventId, match.stageId, \"round code\");",
+  "to": "\n    // not asked",
+  "also": [
+   {
+    "from": "\n  await drawAgainIfClosed(session.eventId, match.stageId, \"round code\");",
+    "to": "\n  // not asked",
+    "nth": 1
+   }
+  ],
+  "audit": [
+   "src/lib/__tests__/a-corrected-card-meets-a-close-or-a-busy-tournament.audit.test.ts"
+  ]
+ },
+ {
+  "what": "savePlayMatchResult's ask removed. Red: D2",
+  "file": "src/app/actions/play.ts",
+  "from": "\n  await drawAgainIfClosed(session.eventId, match.stageId, \"round code\");",
+  "to": "\n  // not asked",
+  "nth": 2,
+  "audit": [
+   "src/lib/__tests__/a-corrected-card-meets-a-close-or-a-busy-tournament.audit.test.ts"
+  ]
+ },
+ {
+  "what": "savePlayMatchCard's ask removed. Red: D3",
+  "file": "src/app/actions/play.ts",
+  "from": "\n  await drawAgainIfClosed(session.eventId, match.stageId, \"round code\");",
+  "to": "\n  // not asked",
+  "nth": 3,
+  "audit": [
+   "src/lib/__tests__/a-corrected-card-meets-a-close-or-a-busy-tournament.audit.test.ts"
+  ]
+ },
+ {
+  "what": "correctRoundStrokes' ask removed. Red: S1",
+  "file": "src/app/actions/committee-figure.ts",
+  "from": "  await drawAgainIfClosed(eventId, stageId);",
+  "to": "  void drawAgainIfClosed;",
+  "audit": [
+   "src/lib/__tests__/a-corrected-card-meets-a-close-or-a-busy-tournament.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the mark not written before the ask. Red: M1, M3, P3",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": "  await markTheDrawOwed(eventId, stageId);",
+  "to": "  // the mark is not written",
+  "unit": [
+   "src/lib/__tests__/a-draw-owed-a-question.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-corrected-card-meets-a-close-or-a-busy-tournament.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the clear of the marks moved below the ask's reads. Red: M3",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": "  if (opts.again) await db.stage.updateMany({ where: { eventId, drawOwedAt: { not: null }, NOT: A_DIVISIONS_OWN_ROUND }, data: { drawOwedAt: null } });\n",
+  "to": "  // taken off below\n",
+  "also": [
+   {
+    "from": "  const now = drawn ? await whoQualifiedNow(eventId, drawn, db, !!opts.closing) : null;",
+    "to": "  const now = drawn ? await whoQualifiedNow(eventId, drawn, db, !!opts.closing) : null;\n  if (opts.again) await db.stage.updateMany({ where: { eventId, drawOwedAt: { not: null } }, data: { drawOwedAt: null } });"
+   }
+  ],
+  "audit": [
+   "src/lib/__tests__/a-corrected-card-meets-a-close-or-a-busy-tournament.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the clear of the marks dropped. Red: M1, M2, M3 and M4 at their last line",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": "  if (opts.again) await db.stage.updateMany({ where: { eventId, drawOwedAt: { not: null }, NOT: A_DIVISIONS_OWN_ROUND }, data: { drawOwedAt: null } });\n",
+  "to": "  // never taken off\n",
+  "unit": [
+   "src/lib/__tests__/a-draw-owed-a-question.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-corrected-card-meets-a-close-or-a-busy-tournament.audit.test.ts"
+  ]
+ },
+ {
+  "what": "busy answered with an empty string again. Red: M1 beside the button (re-anchored at the join)",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": "    return from === \"round code\" ? \"\" : DRAW_NOT_CHECKED_WORDS;",
+  "to": "    return from === \"cut\" ? DRAW_NOT_CHECKED_WORDS : \"\";",
+  "unit": [
+   "src/lib/__tests__/a-draw-owed-a-question.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-corrected-card-meets-a-close-or-a-busy-tournament.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the busy line of Recent changes not written. Red: M1 in Recent changes, P3",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": "    await told(drawNotCheckedLine(await roundWordsFor(eventId, stageId), from));",
+  "to": "    drawNotCheckedLine(await roundWordsFor(eventId, stageId), from);",
+  "unit": [
+   "src/lib/__tests__/a-draw-owed-a-question.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-corrected-card-meets-a-close-or-a-busy-tournament.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the line dropped where the press was a player's at the round code. Red: D1, D2, D3, P1, P2, P3",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": "    if (asked !== \"unasked\") await told(cardAsRoundClosedLine(await roundWordsFor(eventId, stageId), asked, said));",
+  "to": "    cardAsRoundClosedLine(await roundWordsFor(eventId, stageId), asked, said);",
+  "also": [
+   {
+    "from": "    await told(drawNotCheckedLine(",
+    "to": "    if (from === \"desk\") await told(drawNotCheckedLine("
+   }
+  ],
+  "unit": [
+   "src/lib/__tests__/a-draw-owed-a-question.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-corrected-card-meets-a-close-or-a-busy-tournament.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the draw's words handed to the phone at the round code. Red: P1, P2 (the player is told nothing)",
+  "file": "src/app/actions/play.ts",
+  "from": "  await drawAgainIfClosed(session.eventId, session.stageId, \"round code\");\n  boardChanged(session.eventId);\n  revalidatePath(\"/\", \"layout\");\n",
+  "to": "  const words = { said: await drawAgainIfClosed(session.eventId, session.stageId) };\n  boardChanged(session.eventId);\n  revalidatePath(\"/\", \"layout\");\n  if (words.said) return { ok: true, ...words };\n",
+  "audit": [
+   "src/lib/__tests__/a-corrected-card-meets-a-close-or-a-busy-tournament.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a result does not ask an owed draw first (recordTieUnderLock). Red: B1, B2, B5",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": "        const draw = await askTheOwedDraw(tx, input.eventId, input.actor);\n        const written = await tieWriteUnderLock(tx, input);",
+  "to": "        const draw = \"\";\n        const written = await tieWriteUnderLock(tx, input);",
+  "unit": [
+   "src/lib/__tests__/a-draw-owed-a-question.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-corrected-card-meets-a-close-or-a-busy-tournament.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a report does not ask an owed draw first (fileTieReportUnderLock). Red: B3",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": "        await askTheOwedDraw(tx, input.eventId, input.actor);\n        const state = ",
+  "to": "        const state = ",
+  "unit": [
+   "src/lib/__tests__/a-draw-owed-a-question.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-corrected-card-meets-a-close-or-a-busy-tournament.audit.test.ts"
+  ]
+ },
+ {
+  "what": "every result refused while a mark stands, whatever the draw answered. Red: B4",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": "        const draw = await askTheOwedDraw(tx, input.eventId, input.actor);\n        const written = await tieWriteUnderLock(tx, input);",
+  "to": "        if (await tx.stage.findFirst({ where: { eventId: input.eventId, drawOwedAt: { not: null } } })) return { ok: false as const, error: EVENT_BUSY_REFUSAL };\n        const draw = \"\";\n        const written = await tieWriteUnderLock(tx, input);",
+  "unit": [
+   "src/lib/__tests__/a-draw-owed-a-question.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-corrected-card-meets-a-close-or-a-busy-tournament.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Complete leaves no mark. Red: B5",
+  "file": "src/app/actions/tournament.ts",
+  "from": "data: { closedAt: now, drawOwedAt: now }",
+  "to": "data: { closedAt: now }",
+  "unit": [
+   "src/lib/__tests__/a-draw-owed-a-question.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-corrected-card-meets-a-close-or-a-busy-tournament.audit.test.ts"
+  ]
+ },
+ {
+  "what": "one save at the round code hands its answer on: the sweep sees it",
+  "file": "src/app/actions/play.ts",
+  "from": "\n  await drawAgainIfClosed(session.eventId, session.stageId, \"round code\");",
+  "to": "\n  const words = await drawAgainIfClosed(session.eventId, session.stageId, \"round code\");\n  if (words) console.error(words);",
+  "unit": [
+   "src/lib/__tests__/a-corrected-card-asks-the-draw-again.test.ts"
+  ]
+ },
+ {
+  "what": "7 and 8 meet: Complete leaves no mark over a cut field, read by the cut's row alone",
+  "file": "src/app/actions/tournament.ts",
+  "from": "data: { closedAt: now, drawOwedAt: now }",
+  "to": "data: { closedAt: now }",
+  "audit": [
+   "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+  ]
+ },
+ {
+  "what": "7 and 8 meet: Score entry: what a save did to the draw is not said",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "  const drawNote = drawSaidInOnePress(ofTheDraw);",
+  "to": "  const drawNote = drawSaidInOnePress(ofTheDraw).slice(0, 0);",
+  "unit": [
+   "src/lib/__tests__/typed-scores-survive.test.tsx"
+  ]
+ },
+ {
+  "what": "7 and 8 meet: Score entry: it is not said while something else on the screen waits",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "\"Something on this screen is still not saved.\", drawNote]",
+  "to": "\"Something on this screen is still not saved.\"]",
+  "unit": [
+   "src/lib/__tests__/typed-scores-survive.test.tsx"
+  ]
+ },
+ {
+  "what": "7 and 8 meet: Score entry: a concession says nothing of the draw",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "        drawAnswered(res);\n        // Recording one settles",
+  "to": "        // Recording one settles",
+  "unit": [
+   "src/lib/__tests__/typed-scores-survive.test.tsx"
+  ]
+ },
+ {
+  "what": "7 and 8 meet: Team entry: what a save did to the draw is not said",
+  "file": "src/components/TeamEntryClient.tsx",
+  "from": "  const drawSaid = drawSaidInOnePress(ofTheDraw.map((x) => x.said));",
+  "to": "  const drawSaid = drawSaidInOnePress(ofTheDraw.map((x) => x.said)).slice(0, 0);",
+  "unit": [
+   "src/lib/__tests__/typed-scores-survive.test.tsx"
+  ]
+ },
+ {
+  "what": "7 and 8 meet: Team entry: Saved. is said over a card that was not",
+  "file": "src/components/TeamEntryClient.tsx",
+  "from": "{refusalsNow.length > 0 || notSaved.length > 0 ? drawSaid : ",
+  "to": "{refusalsNow.length > 99 ? drawSaid : ",
+  "unit": [
+   "src/lib/__tests__/typed-scores-survive.test.tsx"
+  ]
+ },
+ {
+  "what": "7 and 8 meet: Team entry: Saved. is said twice",
+  "file": "src/components/TeamEntryClient.tsx",
+  "from": "refusalsNow.length === 0 && drawSaid === \"\" && (",
+  "to": "refusalsNow.length === 0 && (",
+  "unit": [
+   "src/lib/__tests__/typed-scores-survive.test.tsx"
+  ]
+ },
+ {
+  "what": "7 and 8 meet: Team entry: the last press's words stay for the next one",
+  "file": "src/components/TeamEntryClient.tsx",
+  "from": "    setOfTheDraw([]);\n    const from = { draft, picks };",
+  "to": "    const from = { draft, picks };",
+  "unit": [
+   "src/lib/__tests__/typed-scores-survive.test.tsx"
+  ]
+ },
+ {
+  "what": "[TODAY] a player's own save is told what became of the draw. Red: the player's row (TC-5)",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  return said !== null && session.role !== \"player\" ? { said } : {};",
+  "to": "  return said !== null && session.role ? { said } : {};",
+  "unit": [
+   "src/lib/__tests__/what-one-press-says-of-the-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "[TODAY] stroke cards: a card with no words takes the first one's change off again. Red: TC-2 on the stroke cards",
+  "file": "src/components/StrokePlayEntry.tsx",
+  "from": "      const draw = drawSaidInOnePress(ofTheDraw);",
+  "to": "      const draw = ofTheDraw.at(-1) === \"\" ? \"\" : drawSaidInOnePress(ofTheDraw);",
+  "unit": [
+   "src/lib/__tests__/what-one-press-says-of-the-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "[TODAY] stroke cards: the first card's sentence is kept, not the last one's. Red: could not be checked, then changed",
+  "file": "src/components/StrokePlayEntry.tsx",
+  "from": "      const draw = drawSaidInOnePress(ofTheDraw);",
+  "to": "      const draw = drawSaidInOnePress(ofTheDraw.filter(Boolean).slice(0, 1));",
+  "unit": [
+   "src/lib/__tests__/what-one-press-says-of-the-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "[TODAY] stroke cards: every card's sentence is said. Red: TC-3, said once",
+  "file": "src/components/StrokePlayEntry.tsx",
+  "from": "      const draw = drawSaidInOnePress(ofTheDraw);",
+  "to": "      const draw = drawSaidInOnePress(ofTheDraw) && ofTheDraw.filter(Boolean).join(\" \");",
+  "unit": [
+   "src/lib/__tests__/what-one-press-says-of-the-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "[TODAY] stroke cards: a card the club refused takes back what the first one said. Red: could not be checked, then refused",
+  "file": "src/components/StrokePlayEntry.tsx",
+  "from": "        else failed.push({ id, why });",
+  "to": "        else {\n          failed.push({ id, why });\n          ofTheDraw.push(\"\");\n        }",
+  "unit": [
+   "src/lib/__tests__/what-one-press-says-of-the-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "[TODAY] sides: a card with no words takes the first one's change off again. Red: TC-2 on the sides",
+  "file": "src/components/TeamEntryClient.tsx",
+  "from": "      if (res.ok && said !== undefined) setOfTheDraw((before) => [...before, { key, said }]);",
+  "to": "      if (res.ok && said !== undefined) setOfTheDraw((before) => (said ? [...before, { key, said }] : []));",
+  "unit": [
+   "src/lib/__tests__/what-one-press-says-of-the-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "[TODAY] sides: a card lost on the way takes back what the first one said. Red: could not be checked, then lost",
+  "file": "src/components/TeamEntryClient.tsx",
+  "from": "      came(key, save, thrownAnswer(err));\n      return refusal(key, who, sent, thrownWhy(err));",
+  "to": "      came(key, save, thrownAnswer(err));\n      setOfTheDraw([]);\n      return refusal(key, who, sent, thrownWhy(err));",
+  "unit": [
+   "src/lib/__tests__/what-one-press-says-of-the-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "[TODAY] match: a card with no words takes the first one's change off again. Red: TC-2 on the match",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "    setOfTheDraw((before) => [...before, said]);",
+  "to": "    setOfTheDraw((before) => (said ? [...before, said] : []));",
+  "unit": [
+   "src/lib/__tests__/what-one-press-says-of-the-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "[TODAY] match: every card's sentence is said. Red: TC-3 on the match",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "  const drawNote = drawSaidInOnePress(ofTheDraw);",
+  "to": "  const drawNote = drawSaidInOnePress(ofTheDraw) && ofTheDraw.filter(Boolean).join(\" \");",
+  "unit": [
+   "src/lib/__tests__/what-one-press-says-of-the-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "[TODAY] the second save of what is stored asks the draw no more, now that no words name it. Red: W1",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  const said = await drawAgainIfClosed(eventId, stageId);\n  await refresh(eventId);\n  return drawForStaff(session, said);",
+  "to": "  const said = stageId ? \"\" : await drawAgainIfClosed(eventId, stageId);\n  await refresh(eventId);\n  return drawForStaff(session, said);",
+  "audit": [
+   "src/lib/__tests__/a-corrected-card-meets-a-close-or-a-busy-tournament.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[BUILT HEAD] a screen says Save this card again of its own. Red: the sweep",
+  "file": "src/components/StrokePlayEntry.tsx",
+  "from": "        : \"Saved.\";",
+  "to": "        : draw ? \"Saved. Save this card again to check it.\" : \"Saved.\";",
+  "unit": [
+   "src/lib/__tests__/the-draw-not-checked-is-said-one-way.test.ts"
+  ]
+ },
+ {
+  "what": "[BUILT HEAD] the button on the Bracket has another name than the sentence gives it. Red: the press the words name",
+  "file": "src/components/DrawNotChecked.tsx",
+  "from": "            {CHECK_THE_DRAW}\n",
+  "to": "            {CHECK_THE_DRAW.toUpperCase()}\n",
+  "unit": [
+   "src/lib/__tests__/what-one-press-says-of-the-draw.test.tsx",
+   "src/lib/__tests__/the-press-the-words-name-is-there.test.tsx"
+  ]
+ },
+ {
+  "what": "[BUILT HEAD, the press rule] the last answer alone is said. Red: TC-1",
+  "file": "src/lib/domain/draw-said-in-one-press.ts",
+  "from": "  return [news, isNews(stands) ? \"\" : stands].filter(Boolean).join(\" \");",
+  "to": "  return isNews(stands) ? news : stands;",
+  "unit": [
+   "src/lib/__tests__/what-one-press-says-of-the-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "[BUILT HEAD, the press rule] \"made\" is not counted as news. Red: TC-6, TC-7",
+  "file": "src/lib/domain/draw-said-in-one-press.ts",
+  "from": "const isNews = (said: string) => said === DRAW_MADE_WORDS || said.startsWith(DRAW_HAS_CHANGED);",
+  "to": "const isNews = (said: string) => said.startsWith(DRAW_HAS_CHANGED);",
+  "unit": [
+   "src/lib/__tests__/what-one-press-says-of-the-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "[BUILT HEAD, the press rule] \"made\" is still said when the last card leaves two level. Red: TC-8; made, changed, level",
+  "file": "src/lib/domain/draw-said-in-one-press.ts",
+  "from": "    } else if (level && made) {",
+  "to": "    } else if (level && made && !news) {",
+  "unit": [
+   "src/lib/__tests__/what-one-press-says-of-the-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "[24g, the press rule] any \"made\" in the press forgets every change, as it was built first. Red: TC-10, TC-11",
+  "file": "src/lib/domain/draw-said-in-one-press.ts",
+  "from": "      news = before;",
+  "to": "      news = \"\";",
+  "unit": [
+   "src/lib/__tests__/what-one-press-says-of-the-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "[BUILT HEAD, the press rule] the FIRST wording of the news is kept. Red: the two wordings; changed in two wordings, could not be checked",
+  "file": "src/lib/domain/draw-said-in-one-press.ts",
+  "from": "      news = said;",
+  "to": "      news = news || said;",
+  "unit": [
+   "src/lib/__tests__/what-one-press-says-of-the-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "[BUILT HEAD, the press rule] an answer without words takes the level sentence back. Red: level, then level as they were; made, level, level as they were",
+  "file": "src/lib/domain/draw-said-in-one-press.ts",
+  "from": "      stands = level ? LEVEL : \"\";",
+  "to": "      stands = \"\";",
+  "unit": [
+   "src/lib/__tests__/what-one-press-says-of-the-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "[BUILT HEAD, the press rule] \"changed\" known by its whole sentence. Red: the colon row and the by-hand row",
+  "file": "src/lib/domain/draw-said-in-one-press.ts",
+  "from": "const isNews = (said: string) => said === DRAW_MADE_WORDS || said.startsWith(DRAW_HAS_CHANGED);",
+  "to": "const isNews = (said: string) => said === DRAW_MADE_WORDS || said.startsWith(`${DRAW_HAS_CHANGED}. Look`);",
+  "unit": [
+   "src/lib/__tests__/what-one-press-says-of-the-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "[BUILT HEAD, the press rule] \"changed\" known with its full stop. Red: the colon row",
+  "file": "src/lib/domain/draw-said-in-one-press.ts",
+  "from": "const isNews = (said: string) => said === DRAW_MADE_WORDS || said.startsWith(DRAW_HAS_CHANGED);",
+  "to": "const isNews = (said: string) => said === DRAW_MADE_WORDS || said.startsWith(`${DRAW_HAS_CHANGED}.`);",
+  "unit": [
+   "src/lib/__tests__/what-one-press-says-of-the-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "[BUILT HEAD, the press rule] \"could not be checked\" is kept when a later card stands. Red: TC-4",
+  "file": "src/lib/domain/draw-said-in-one-press.ts",
+  "from": "      stands = level ? LEVEL : \"\";",
+  "to": "      stands = level ? LEVEL : stands === DRAW_NOT_CHECKED_WORDS ? stands : \"\";",
+  "unit": [
+   "src/lib/__tests__/what-one-press-says-of-the-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "[BUILT HEAD, the press rule] stroke cards: a refused or lost card counts as checked. Red: could not be checked, then refused; then lost",
+  "file": "src/components/StrokePlayEntry.tsx",
+  "from": "        ofTheDraw.push(said);",
+  "to": "        ofTheDraw.push(said ?? \"\");",
+  "unit": [
+   "src/lib/__tests__/what-one-press-says-of-the-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "[BUILT HEAD, the press rule] every different sentence is said. Red: changed, kept for a result, could not be checked",
+  "file": "src/lib/domain/draw-said-in-one-press.ts",
+  "from": "  return [news, isNews(stands) ? \"\" : stands].filter(Boolean).join(\" \");",
+  "to": "  return [...new Set([...answers, news, isNews(stands) ? \"\" : stands])].filter(Boolean).join(\" \");",
+  "unit": [
+   "src/lib/__tests__/what-one-press-says-of-the-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "[BUILT HEAD, the press rule] the mark is sent when the tournament was busy, in place of the words. Red: a match saved while the tournament is busy",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": "    return from === \"round code\" ? \"\" : DRAW_NOT_CHECKED_WORDS;",
+  "to": "    answered?.();\n    return from === \"round code\" ? \"\" : DRAW_NOT_CHECKED_WORDS.slice(0, 0);",
+  "unit": [
+   "src/lib/__tests__/what-one-press-says-of-the-draw.test.tsx",
+   "src/lib/__tests__/a-draw-owed-a-question.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-corrected-card-meets-a-close-or-a-busy-tournament.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[BUILT HEAD, the press rule] the mark, without the words, is sent to a player. Red: a player's own save",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  return said !== null && session.role !== \"player\" ? { said } : {};",
+  "to": "  return said !== null ? { said: session.role !== \"player\" ? said : \"\" } : {};",
+  "unit": [
+   "src/lib/__tests__/what-one-press-says-of-the-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "[BUILT HEAD, the press rule] the mark is sent for an open round. Red: the answer says it was asked; A1 to A4",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  return said || (draw.answered ? \"\" : null);",
+  "to": "  return said || (draw.answered ? \"\" : said);",
+  "unit": [
+   "src/lib/__tests__/what-one-press-says-of-the-draw.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-corrected-card-meets-a-close-or-a-busy-tournament.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[BUILT HEAD, the press rule] the mark is never sent. Red: the answer says it was asked; TC-4; A1 to A4",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": "  if (asked !== \"unasked\") answered?.();",
+  "to": "  if (asked === \"unasked\") answered?.();",
+  "unit": [
+   "src/lib/__tests__/what-one-press-says-of-the-draw.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-corrected-card-meets-a-close-or-a-busy-tournament.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[BUILT HEAD, the press rule] the mark is sent where the tournament has no draw the scores decide. Red: staff correct a closed round of a tournament with no knockout, answered exactly { ok: true }",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": "  if (asked !== \"unasked\") answered?.();",
+  "to": "  answered?.();",
+  "audit": [
+   "src/lib/__tests__/a-closed-round-takes-no-taps.audit.test.ts"
+  ]
+ },
+ {
+  "what": "M1: the ask hands nothing back, so no door can say that the draw has changed",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": "  return asked === \"drawn\" || asked === \"published\" ? said : \"\";",
+  "to": "  void asked;\n  return \"\";",
+  "unit": [
+   "src/lib/__tests__/a-draw-owed-a-question.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-flight-of-one.audit.test.ts",
+   "src/lib/__tests__/a-corrected-card-meets-a-close-or-a-busy-tournament.audit.test.ts"
+  ]
+ },
+ {
+  "what": "M1: the door that records a tie drops what the draw answered",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": "return written.ok ? { ...written, draw } : written;",
+  "to": "return written.ok ? { ...written, draw: draw.slice(0, 0) } : written;",
+  "unit": [
+   "src/lib/__tests__/a-draw-owed-a-question.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-corrected-card-meets-a-close-or-a-busy-tournament.audit.test.ts"
+  ]
+ },
+ {
+  "what": "M1: the press on the draw drops it from its answer. Red: B7 (re-aimed for claude/two-desks-one-tie)",
+  "file": "src/app/actions/tournament.ts",
+  "from": "    return written.draw ? { ok: true, draw: written.draw } : { ok: true };",
+  "to": "    return { ok: true };",
+  "audit": [
+   "src/lib/__tests__/a-corrected-card-meets-a-close-or-a-busy-tournament.audit.test.ts"
+  ]
+ },
+ {
+  "what": "M1: a result from To play drops it from its answer. Red: B6",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  return written.draw ? { ok: true, said, draw: written.draw } : { ok: true, said };",
+  "to": "  return { ok: true, said };",
+  "audit": [
+   "src/lib/__tests__/a-corrected-card-meets-a-close-or-a-busy-tournament.audit.test.ts"
+  ]
+ },
+ {
+  "what": "M1: a tie on Score entry does not show it, recorded or approved",
+  "file": "src/components/KnockoutTies.tsx",
+  "from": "[goesThroughWords(tie, winnerId), yes.draw]",
+  "to": "[goesThroughWords(tie, winnerId), yes.draw?.slice(0, 0)]",
+  "unit": [
+   "src/lib/__tests__/a-result-says-the-draw-has-changed.test.tsx"
+  ]
+ },
+ {
+  "what": "M2: the save waits 20 seconds for the round again",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": "      prisma.$executeRaw`SET LOCAL lock_timeout = '8s'`,\n      prisma.$queryRaw",
+  "to": "      prisma.$executeRaw`SET LOCAL lock_timeout = '20s'`,\n      prisma.$queryRaw",
+  "unit": [
+   "src/lib/__tests__/a-corrected-card-asks-the-draw-again.test.ts"
+  ]
+ },
+ {
+  "what": "M2: the mark waits for as long as the database lets it",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": "    prisma.$executeRaw`SET LOCAL lock_timeout = '8s'`,\n    prisma.stage.updateMany(",
+  "to": "    prisma.stage.updateMany(",
+  "unit": [
+   "src/lib/__tests__/a-corrected-card-asks-the-draw-again.test.ts"
+  ]
+ },
+ {
+  "what": "M2: a statement the database ended is not taken as busy",
+  "file": "src/lib/services/round-cards.ts",
+  "from": "|\\b57014\\b|P2034|P2028|lock timeout|statement timeout|",
+  "to": "|P2034|P2028|lock timeout|",
+  "unit": [
+   "src/lib/__tests__/a-busy-event-lock-is-told-in-words.test.ts",
+   "src/lib/__tests__/a-draw-owed-a-question.test.ts"
+  ]
+ },
+ {
+  "what": "the press that opens the round says nothing of the results it holds up",
+  "file": "src/app/actions/tournament.ts",
+  "from": "const waits = closed ? \"\" : await openingHoldsBackResults(tx, eventId, stage.id);",
+  "to": "const waits = closed ? \"\" : (await openingHoldsBackResults(tx, eventId, stage.id)) && \"\";",
+  "unit": [
+   "src/lib/__tests__/a-knockout-draw-never-moves.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-result-waits-for-an-open-round.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FL-1: Complete leaves a division nobody has fixed owed nothing",
+  "file": "src/app/actions/tournament.ts",
+  "from": "      if (division.length > 0) await prisma.stage.updateMany(",
+  "to": "      if (division.length < 0) await prisma.stage.updateMany(",
+  "audit": [
+   "src/lib/__tests__/a-flight-of-one.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FL-3: Complete marks a division a result has fixed",
+  "file": "src/app/actions/tournament.ts",
+  "from": "(await flightsNotFixedYet(prisma, eventId)) ? all",
+  "to": "(await flightsNotFixedYet(prisma, eventId)) || current.bracketMode === \"flights\" ? all",
+  "audit": [
+   "src/lib/__tests__/a-flight-of-one.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FL-5: the check takes out who left and leaves its own mark on",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": "type: { in: [...KNOCKOUT_STAGE_TYPES] }, drawOwedAt: { not: null } }, data: { drawOwedAt: null }",
+  "to": "type: { in: [...KNOCKOUT_STAGE_TYPES] }, drawOwedAt: { not: null } }, data: {}",
+  "unit": [
+   "src/lib/__tests__/a-corrected-card-asks-the-draw-again.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-flight-of-one.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FL-1: the ask about scores takes a division's mark off, and nobody asks who has left",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": "drawOwedAt: { not: null }, NOT: A_DIVISIONS_OWN_ROUND }",
+  "to": "drawOwedAt: { not: null } }",
+  "unit": [
+   "src/lib/__tests__/a-corrected-card-asks-the-draw-again.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-flight-of-one.audit.test.ts"
+  ]
+ },
+ {
+  "what": "no filter: a player who missed the cut is read into the qualifying order and the match tables again",
+  "file": "src/lib/services/tournament.ts",
+  "from": "  const qualifyingOrder = qualifyingTable.strokeStandings.filter((s) => mayBeDrawn.has(s.player.id));",
+  "to": "  const qualifyingOrder = qualifyingTable.strokeStandings.filter((s) => mayBeDrawn.has(s.player.id) || !!s);",
+  "also": [
+   {
+    "from": "    const rows = all.filter((rp) => mayBeDrawn.has(rp.player.id));",
+    "to": "    const rows = all.filter((rp) => mayBeDrawn.has(rp.player.id) || !!rp);"
+   }
+  ],
+  "audit": [
+   "src/lib/__tests__/a-cut-player-is-never-drawn.audit.test.ts",
+   "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the stroke order only is filtered; the match tables (overall and groups) still hold a cut player",
+  "file": "src/lib/services/tournament.ts",
+  "from": "    const rows = all.filter((rp) => mayBeDrawn.has(rp.player.id));",
+  "to": "    const rows = all.filter((rp) => mayBeDrawn.has(rp.player.id) || !!rp);",
+  "audit": [
+   "src/lib/__tests__/a-cut-player-is-never-drawn.audit.test.ts",
+   "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+  ]
+ },
+ {
+  "what": "only the last cut before the knockout is asked, not every cut",
+  "file": "src/lib/domain/who-may-be-drawn.ts",
+  "from": "  return new Set(field.filter((id) => made.every((f) => f.has(id))));",
+  "to": "  return new Set(field.filter((id) => made.slice(-1).every((f) => f.has(id))));",
+  "unit": [
+   "src/lib/__tests__/matrix.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-cut-player-is-never-drawn.audit.test.ts",
+   "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a flight already divided keeps a player a later cut left out, on the read",
+  "file": "src/lib/services/tournament.ts",
+  "from": "  const flightPlayers = (ids: string[], i: number): string[] => asTheCutStands[i] ?? ids;",
+  "to": "  const flightPlayers = (ids: string[], i: number): string[] => (asTheCutStands[i] ? ids : ids);",
+  "audit": [
+   "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a flight with a result is pruned by the cut too, so a played tie loses a player (re-anchored at the join)",
+  "file": "src/lib/domain/who-may-be-drawn.ts",
+  "from": "    if (aTieIsPlayedIn(flightKind(i), playedKeys)) return [...b.playerIds];",
+  "to": "    if (aTieIsPlayedIn(flightKind(i), playedKeys) && i < 0) return [...b.playerIds];",
+  "unit": [
+   "src/lib/__tests__/matrix.test.ts"
+  ]
+ },
+ {
+  "what": "a full draw is called short",
+  "file": "src/lib/domain/who-may-be-drawn.ts",
+  "from": "    .filter((l) => l.left < l.places)",
+  "to": "    .filter((l) => l.left <= l.places)",
+  "unit": [
+   "src/lib/__tests__/matrix.test.ts"
+  ]
+ },
+ {
+  "what": "join: D1 the read: a report waiting no longer keeps its flight, so a cut made again takes a player out of a tie they say they have played. 'a flight with a report waiting stands' must go red",
+  "file": "src/lib/services/tournament.ts",
+  "from": "[...bracketWinners, ...tieReports].map((w) => w.key), stages, cutMadeIntoRound)",
+  "to": "bracketWinners.map((w) => w.key), stages, cutMadeIntoRound)",
+  "audit": [
+   "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+  ]
+ },
+ {
+  "what": "join: D4 a flight moved or reseeded writes back a player cut while the press waited. 'a player moved between flights as the cut is made again' must go red",
+  "file": "src/app/actions/tournament.ts",
+  "from": "        await divisionFollowsTheCut(tx, eventId);\n        return { ok: true as const, said };",
+  "to": "        return { ok: true as const, said };",
+  "audit": [
+   "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+  ]
+ },
+ {
+  "what": "join: D5 a cut set on a finished round leaves the published draw with the players it cut. 'a cut set after the draw is out' must go red",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  const drawSays = await drawAgainAfterACut(eventId, stageId);",
+  "to": "  const drawSays = \"\";",
+  "audit": [
+   "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+  ]
+ },
+ {
+  "what": "join: D5 the cut on a round robin made again leaves the player it cuts in the published draw. 'the cut on a round robin made again after the draw is out' must go red",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  const said = await drawAgainAfterACut(eventId, stageId);",
+  "to": "  const said = \"\";",
+  "audit": [
+   "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+  ]
+ },
+ {
+  "what": "join: D5 a round removed makes the cut it left owing and the draw it lets out is not written down. 'a round removed, and the cut its going leaves owing is made' must go red",
+  "file": "src/app/actions/tournament.ts",
+  "from": "      if (into) said = await drawAgainAfterACut(eventId, into.id);",
+  "to": "      if (into) said = \"\";",
+  "audit": [
+   "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F3: the cut's Save asks the draw by the way that says nothing when it is busy",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  const drawSays = await drawAgainAfterACut(eventId, stageId);",
+  "to": "  const drawSays = await drawAgainIfClosed(eventId, stageId);",
+  "audit": [
+   "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F3: drawing the round after a round robin asks it by that way",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  const said = await drawAgainAfterACut(eventId, stageId);",
+  "to": "  const said = await drawAgainIfClosed(eventId, stageId);",
+  "audit": [
+   "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F3: the draw is asked and drawing the round does not say what it answered",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  const said = await drawAgainAfterACut(eventId, stageId);\n  await refresh();\n  return said ? { ok: true as const, said } : { ok: true as const };",
+  "to": "  await drawAgainAfterACut(eventId, stageId);\n  await refresh();\n  return { ok: true as const };",
+  "audit": [
+   "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F3: the draw is asked and the delete does not say what it answered",
+  "file": "src/app/actions/tournament.ts",
+  "from": "      if (into) said = await drawAgainAfterACut(eventId, into.id);",
+  "to": "      if (into) await drawAgainAfterACut(eventId, into.id);",
+  "audit": [
+   "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F3: the flights' default is followed only after the draw answered",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  await followFlightDefault(eventId, flightsBefore);\n  // And where its going made that cut",
+  "to": "  // And where its going made that cut",
+  "also": [
+   {
+    "from": "      if (into) said = await drawAgainAfterACut(eventId, into.id);\n    }\n  } finally {",
+    "to": "      if (into) said = await drawAgainAfterACut(eventId, into.id);\n    }\n    await followFlightDefault(eventId, flightsBefore);\n  } finally {"
+   }
+  ],
+  "audit": [
+   "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F3: the screens are told of the delete only after the draw answered",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  } finally {\n    await refresh();\n  }\n  return said ?",
+  "to": "  } finally {\n    // nothing\n  }\n  await refresh();\n  return said ?",
+  "audit": [
+   "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F4: the close that makes the cut again is refused for the player its own cut lets in",
+  "file": "src/app/actions/tournament.ts",
+  "from": "          // Finished, with a cut after it that could not be made: said, never a plain \"done\".",
+  "to": "          const zzAfter = closed ? await loadEventStateUncached(eventId, undefined, tx) : null;\n          if (zzAfter?.flights?.unplaced.length) return { ok: false, error: \"zz somebody is in no flight\" };\n          // Finished, with a cut after it that could not be made: said, never a plain \"done\".",
+  "audit": [
+   "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the field divided again leaves the old division's mark on, so the next result takes out who left since",
+  "file": "src/app/actions/tournament.ts",
+  "from": "if (divided) await aNewDivisionOwesNothing(tx, eventId);",
+  "to": "if (divided && eventId === \"\") await aNewDivisionOwesNothing(tx, eventId);",
+  "audit": [
+   "src/lib/__tests__/a-flight-of-one.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a player moved takes Complete's mark off too, so nobody asks who had left",
+  "file": "src/app/actions/tournament.ts",
+  "from": "        const before = parseFlightPlan((await tx.event.findUnique({ where: { id: eventId }, select: { bracketDraw: true } }))?.bracketDraw ?? \"\");",
+  "to": "        await (await import(\"@/lib/services/knockout-result\")).aNewDivisionOwesNothing(tx, eventId);\n        const before = parseFlightPlan((await tx.event.findUnique({ where: { id: eventId }, select: { bracketDraw: true } }))?.bracketDraw ?? \"\");",
+  "unit": [
+   "src/lib/__tests__/a-corrected-card-asks-the-draw-again.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-flight-of-one.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the mark comes off where the division is taken away as well",
+  "file": "src/app/actions/tournament.ts",
+  "from": "if (divided) await aNewDivisionOwesNothing(tx, eventId);",
+  "to": "await aNewDivisionOwesNothing(tx, eventId);",
+  "unit": [
+   "src/lib/__tests__/a-corrected-card-asks-the-draw-again.test.ts"
+  ]
+ },
+ {
+  "what": "ruling 3: Score entry says the report its own page showed, and not the one the club read (Q6 with the row changed, Q2 with no report on the page)",
+  "file": "src/components/KnockoutTies.tsx",
+  "from": "<ReportAnswered words={report} />",
+  "to": "<ReportAnswered words={tie.report ? `${tie.report.reportedBy} reported that ${tie.report.winner} won${tie.report.margin}. ${report}` : \"\"} />",
+  "audit": [
+   "src/lib/__tests__/a-report-the-desk-answers-is-told.audit.test.ts"
+  ]
+ },
+ {
+  "what": "addendum 8: on Score entry the last words stay beside the next answer",
+  "file": "src/components/KnockoutTies.tsx",
+  "from": "onAnswer={(report) => setAnswered({ key: t.key, report })}",
+  "to": "onAnswer={(report) => setAnswered((was) => (report ? { key: t.key, report } : was))}",
+  "unit": [
+   "src/lib/__tests__/a-report-answered-is-said-until-the-next-answer.test.tsx"
+  ]
+ },
+ {
+  "what": "report: compared by its winner alone",
+  "file": "src/lib/domain/drawn-as-seen.ts",
+  "from": "waiting.by === showed.by && waiting.winnerId === showed.winnerId && waiting.margin === showed.margin",
+  "to": "waiting.winnerId === showed.winnerId",
+  "unit": [
+   "src/lib/__tests__/two-desks-on-one-tie-by-hand.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "report: the other player's, with the same winner and margin, passes for the one shown",
+  "file": "src/lib/domain/drawn-as-seen.ts",
+  "from": "waiting.by === showed.by && waiting.winnerId === showed.winnerId && waiting.margin === showed.margin",
+  "to": "waiting.winnerId === showed.winnerId && waiting.margin === showed.margin",
+  "unit": [
+   "src/lib/__tests__/two-desks-on-one-tie-by-hand.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "report: a corrected winner passes for the one shown",
+  "file": "src/lib/domain/drawn-as-seen.ts",
+  "from": "waiting.by === showed.by && waiting.winnerId === showed.winnerId && waiting.margin === showed.margin",
+  "to": "waiting.by === showed.by && waiting.margin === showed.margin",
+  "unit": [
+   "src/lib/__tests__/two-desks-on-one-tie-by-hand.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "report: a corrected margin passes for the one shown",
+  "file": "src/lib/domain/drawn-as-seen.ts",
+  "from": "waiting.by === showed.by && waiting.winnerId === showed.winnerId && waiting.margin === showed.margin",
+  "to": "waiting.by === showed.by && waiting.winnerId === showed.winnerId",
+  "unit": [
+   "src/lib/__tests__/two-desks-on-one-tie-by-hand.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "report: Approve compares before it holds the event",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": "await lockEventFirst(tx, input.eventId);\n        const asSeen = await reportAsSeenUnderLock(tx, input, \"approve\");",
+  "to": "const asSeen = await reportAsSeenUnderLock(tx, input, \"approve\");\n        await lockEventFirst(tx, input.eventId);",
+  "unit": [
+   "src/lib/__tests__/a-knockout-result-has-one-delete-and-asks-first.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ }
+]
