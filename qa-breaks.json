@@ -1,0 +1,272 @@
+[
+ {
+  "what": "Row 66, 1: the matches not finished are forgotten. Red: Make results final with 1 of 6 matches not finished asks, saying how many",
+  "file": "src/lib/domain/tournament-status.ts",
+  "from": "...matchesNotFinished(r) })).filter((r) => r.left > 0);",
+  "to": "...matchesNotFinished(r) })).filter((r) => r.left > r.total);",
+  "unit": [
+   "src/lib/domain/__tests__/tournament-status-actions.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/an-unfinished-nassau-nine-is-asked-about.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Row 66, 2: only an open round's matches are counted, as the nines are. Red: a Nassau league's round closed with a match stopped in the dark (the Golf Pro's example)",
+  "file": "src/lib/domain/tournament-status.ts",
+  "from": "const out = f.rounds.filter((r) => r.hasResult)",
+  "to": "const out = f.rounds.filter((r) => r.hasResult && !r.closed)",
+  "unit": [
+   "src/lib/domain/__tests__/tournament-status-actions.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/an-unfinished-nassau-nine-is-asked-about.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Row 66, 3: the matches of a round nobody has played are counted beside its own sentence. Red: a round with no result, its matches are not counted",
+  "file": "src/lib/domain/tournament-status.ts",
+  "from": "const out = f.rounds.filter((r) => r.hasResult)",
+  "to": "const out = f.rounds.filter((r) => r.matches > 0)",
+  "unit": [
+   "src/lib/domain/__tests__/tournament-status-actions.test.ts"
+  ]
+ },
+ {
+  "what": "Row 66, 4: a single match between two, a cup's session and a knockout's tie are counted too. Red: CONTROLS, each with a match out",
+  "file": "src/lib/domain/tournament-status.ts",
+  "from": "return r.type === \"Round Robin\" ? { left: r.matches - r.matchesOver",
+  "to": "return r.type !== \"\" ? { left: r.matches - r.matchesOver",
+  "unit": [
+   "src/lib/domain/__tests__/tournament-status-actions.test.ts"
+  ]
+ },
+ {
+  "what": "Row 66, 5: the nine is not said to be another match's, so one match reads as said twice. Red: beside a nine the results halve; a match out and another match's nine to halve",
+  "file": "src/lib/domain/tournament-status.ts",
+  "from": "const inNines = matches ? otherNinesUnfinished : ninesUnfinished;",
+  "to": "const inNines = matches && count < 0 ? otherNinesUnfinished : ninesUnfinished;",
+  "unit": [
+   "src/lib/domain/__tests__/tournament-status-actions.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/an-unfinished-nassau-nine-is-asked-about.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Row 66, 6: giving up is said twice, by the matches and by the nines. Red: beside a nine the results halve; the order, in one question (said twice)",
+  "file": "src/lib/domain/tournament-status.ts",
+  "from": "const gaveUp = matches && !nines ?",
+  "to": "const gaveUp = matches ?",
+  "unit": [
+   "src/lib/domain/__tests__/tournament-status-actions.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/an-unfinished-nassau-nine-is-asked-about.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Row 66, 7: the action skips the question when the press brings no yes. Red: the table was made final a match short, and nobody was asked",
+  "file": "src/app/actions/tournament.ts",
+  "from": "if (request.asks && agreedTo !== request.asks) return { ok: false, needsUnplayedConfirm: true",
+  "to": "if (request.asks && agreedTo !== \"\" && agreedTo !== request.asks) return { ok: false, needsUnplayedConfirm: true",
+  "audit": [
+   "src/lib/__tests__/an-unfinished-nassau-nine-is-asked-about.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Row 66, 8: a Nassau league is not told that a nine already won scores nothing. Red: a Nassau league's round closed with a match stopped in the dark",
+  "file": "src/lib/services/tournament-facts.ts",
+  "from": "leagueNassau: event.leaguePoints === \"nassau\",",
+  "to": "leagueNassau: event.leaguePoints === \"nassau, never\",",
+  "audit": [
+   "src/lib/__tests__/an-unfinished-nassau-nine-is-asked-about.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Row 66, 9: only the first round's matches are added up. Red: how many, and where: two rounds of four",
+  "file": "src/lib/domain/tournament-status.ts",
+  "from": "const left = rounds.reduce((n, r) => n + r.left, 0);",
+  "to": "const left = rounds[0].left;",
+  "unit": [
+   "src/lib/domain/__tests__/tournament-status-actions.test.ts"
+  ]
+ },
+ {
+  "what": "Row 66, 10: a match with no hole played is taken as over, at the close and at the final. Red: a match with no hole played is one of them, in the same count",
+  "file": "src/lib/services/tournament-facts.ts",
+  "from": "rows.filter((m) => matchIsDone(m, m.startHole)).length",
+  "to": "rows.filter((m) => matchIsDone(m, m.startHole) || !/[ABH]/.test(m.holes)).length",
+  "audit": [
+   "src/lib/__tests__/an-unfinished-nassau-nine-is-asked-about.audit.test.ts"
+  ]
+ },
+ {
+  "what": "ruling 2: a row already in the field keeps the old words. Red: the-entry-files-tee-is-kept, 'a player already in the field on no tees yet', the toContain(SAID.duplicateOnNone) line for Nia",
+  "file": "src/lib/domain/entry-file-tees.ts",
+  "from": "Already in the field, so the file does not set their tees. Set theirs on Entries.",
+  "to": "Already in the field, on no tees yet: set them in the Tees box.",
+  "audit": [
+   "src/lib/__tests__/the-entry-files-tee-is-kept.audit.test.ts"
+  ]
+ },
+ {
+  "what": "ruling 3: the import says the Tees box's own sentence for a press. Red: an-entry-list-stopped-or-sent-twice, 'the set chosen there stands, the player is named with why', the toEqual on res.teesNotSet",
+  "file": "src/app/actions/tournament.ts",
+  "from": "why: chosenWhileImporting(tees?.offered.find((t) => t.id === changed.teeId)?.name ?? null, match.name)",
+  "to": "why: moved.error ?? \"\"",
+  "audit": [
+   "src/lib/__tests__/an-entry-list-stopped-or-sent-twice.audit.test.ts"
+  ]
+ },
+ {
+  "what": "ruling 4: the two parts are never joined, so two matches read as one. Red: tournament-status-actions, the four rows of 'matches not finished: ...' where both counts are above 0",
+  "file": "src/lib/domain/tournament-status.ts",
+  "from": "const both = left > 0 && r.halvedNines > 0;",
+  "to": "const both = false as boolean;",
+  "unit": [
+   "src/lib/domain/__tests__/tournament-status-actions.test.ts"
+  ]
+ },
+ {
+  "what": "ruling 4, control: a part asked alone is given the joined words. Red: tournament-status-actions, the four rows of 'matches not finished: ...' where one count is 0",
+  "file": "src/lib/domain/tournament-status.ts",
+  "from": "const both = left > 0 && r.halvedNines > 0;",
+  "to": "const both = left > 0 || r.halvedNines > 0;",
+  "unit": [
+   "src/lib/domain/__tests__/tournament-status-actions.test.ts"
+  ]
+ },
+ {
+  "what": "T4 corrections, 1: the sign-ins are left to the loop after the lock. Red: can sign in, though the press stopped",
+  "file": "src/app/actions/tournament.ts",
+  "from": "await grantPlayerAccounts(tx, eventId, going);",
+  "to": "void grantPlayerAccounts;",
+  "audit": [
+   "src/lib/__tests__/an-entry-list-stopped-or-sent-twice.audit.test.ts"
+  ]
+ },
+ {
+  "what": "T4 corrections, 2: a sign-in already there stops the whole list. Red: already on the staff keeps their place",
+  "file": "src/lib/services/player-access.ts",
+  "from": "skipDuplicates: true,",
+  "to": "skipDuplicates: false,",
+  "audit": [
+   "src/lib/__tests__/an-entry-list-stopped-or-sent-twice.audit.test.ts"
+  ]
+ },
+ {
+  "what": "T4 corrections, 3: an entry with no address is given a sign-in at none. Red: a line with no email makes no sign-in",
+  "file": "src/lib/services/player-access.ts",
+  "from": "if (cleanEmail) nameAt.set(cleanEmail, name);",
+  "to": "nameAt.set(cleanEmail, name);",
+  "audit": [
+   "src/lib/__tests__/an-entry-list-stopped-or-sent-twice.audit.test.ts"
+  ]
+ },
+ {
+  "what": "T4 corrections, 4: the list's sign-ins are kept as the address was typed. Red: two entries on one address are one sign-in",
+  "file": "src/lib/services/player-access.ts",
+  "from": "for (const { name, email } of entries) {\n    const cleanEmail = email.trim().toLowerCase();",
+  "to": "for (const { name, email } of entries) {\n    const cleanEmail = email.trim();",
+  "audit": [
+   "src/lib/__tests__/an-entry-list-stopped-or-sent-twice.audit.test.ts"
+  ]
+ },
+ {
+  "what": "T4 corrections, 5: the field is not asked again under the lock. Red: the same list sent twice, everybody is entered once",
+  "file": "src/app/actions/tournament.ts",
+  "from": "read.judge(await fieldToJudge(tx, eventId))",
+  "to": "read.judge([])",
+  "audit": [
+   "src/lib/__tests__/an-entry-list-stopped-or-sent-twice.audit.test.ts"
+  ]
+ },
+ {
+  "what": "T4 corrections, 6: a place is held for a line that is left out. Red: a place and a number are taken only by those who go in",
+  "file": "src/app/actions/tournament.ts",
+  "from": "const free = unlimited ? going.length : capacity - confirmedCount;",
+  "to": "const free = unlimited ? going.length : capacity - confirmedCount - since.length;",
+  "audit": [
+   "src/lib/__tests__/an-entry-list-stopped-or-sent-twice.audit.test.ts"
+  ]
+ },
+ {
+  "what": "T4 corrections, 7: what the lock's reading left out is not said. Red: the press that came second says they were already there",
+  "file": "src/app/actions/tournament.ts",
+  "from": "...plan.filter((p) => p.skip), ...since];",
+  "to": "...plan.filter((p) => p.skip), ...since.slice(0, 0)];",
+  "audit": [
+   "src/lib/__tests__/an-entry-list-stopped-or-sent-twice.audit.test.ts"
+  ]
+ },
+ {
+  "what": "T4 corrections, 8: the file is judged again against the Members it has just added to. Red: a guest this very list has just put on Members",
+  "file": "src/app/actions/tournament.ts",
+  "from": "{ existing, rosterNames, needsPhone }, choices)",
+  "to": "{ existing, rosterNames: rosterNames.length < 0 ? rosterNames : roster.map((m) => m.name), needsPhone }, choices)",
+  "audit": [
+   "src/lib/__tests__/an-entry-list-stopped-or-sent-twice.audit.test.ts"
+  ]
+ },
+ {
+  "what": "T4 corrections, 9: the file's tees say nothing of what was seen. Red: the set chosen there stands; every call says what was seen",
+  "file": "src/app/actions/tournament.ts",
+  "from": "setPlayerTee(entered[i], match.teeId, { saw: { teeId: null } })",
+  "to": "setPlayerTee(entered[i], match.teeId)",
+  "unit": [
+   "src/lib/__tests__/every-caller-of-a-seen-door-says-what-it-saw.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/an-entry-list-stopped-or-sent-twice.audit.test.ts"
+  ]
+ },
+ {
+  "what": "T4 corrections, 10: only the first 4,000 of a list are written. Red: as many rows as a file may hold (1,200 stays green)",
+  "file": "src/app/actions/tournament.ts",
+  "from": "data: going.map((line, i) => ({",
+  "to": "data: going.slice(0, 4000).map((line, i) => ({",
+  "audit": [
+   "src/lib/__tests__/a-long-entry-list-goes-in-at-once.audit.test.ts"
+  ]
+ },
+ {
+  "what": "T4 corrections, 11: somebody in the field on no tees is told their tees stay as they are. Red: on no tees yet, the row says so",
+  "file": "src/lib/domain/entry-file-tees.ts",
+  "from": "return onNoTees && matchFileTee(cell, tees).kind === \"set\" ? FILE_TEE_NONE_YET",
+  "to": "return onNoTees && tees.offered.length < 0 ? FILE_TEE_NONE_YET",
+  "audit": [
+   "src/lib/__tests__/the-entry-files-tee-is-kept.audit.test.ts"
+  ]
+ },
+ {
+  "what": "T4 corrections, 12: sent to the Tees box where a set of their own would not count, or for a set the course has not got. Red: on no tees yet, its two controls",
+  "file": "src/lib/domain/entry-file-tees.ts",
+  "from": "return onNoTees && matchFileTee(cell, tees).kind === \"set\" ? FILE_TEE_NONE_YET",
+  "to": "return onNoTees && matchFileTee(cell, tees).kind !== \"blank\" ? FILE_TEE_NONE_YET",
+  "audit": [
+   "src/lib/__tests__/the-entry-files-tee-is-kept.audit.test.ts"
+  ]
+ },
+ {
+  "what": "T4 corrections, 13: everybody in the field with an address is on no tees. Red: which row already in the field is on no tees; a hand-set tee stays",
+  "file": "src/lib/domain/csv-signups.ts",
+  "from": "} else if (p.onNoTees) onNoTeesAt.add(",
+  "to": "} else onNoTeesAt.add(",
+  "unit": [
+   "src/lib/__tests__/entry-standing.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-entry-files-tee-is-kept.audit.test.ts"
+  ]
+ },
+ {
+  "what": "T4 corrections, 14: of two with one name, the other one's tees are read. Red: which row already in the field is on no tees",
+  "file": "src/lib/domain/csv-signups.ts",
+  "from": "themselves.length > 0 && themselves.every((e) => e.onNoTees)",
+  "to": "themselves.length > 0 && (enteredByName.get(who) ?? []).some((e) => e.onNoTees)",
+  "unit": [
+   "src/lib/__tests__/entry-standing.test.ts"
+  ]
+ }
+]
