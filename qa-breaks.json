@@ -1,0 +1,1136 @@
+[
+ {
+  "what": "CB1 `Nobody won it` pressed when the club holds no winner writes no answer, so a contest whose winner was disqualified waits for ever (CW-6, CK-7)",
+  "file": "src/app/actions/contests.ts",
+  "from": "if (shown !== null && heldAlready && !samePeople(shown[shown.length - 1], [...winners])) return",
+  "to": "if (shown !== null && heldAlready && (winners.size === 0 || !samePeople(shown[shown.length - 1], [...winners]))) return",
+  "audit": [
+   "src/lib/__tests__/a-contest-winner-is-refused-when-the-page-is-behind-controls.audit.test.ts"
+  ]
+ },
+ {
+  "what": "CB2 the answer does not say which contest it is about, so the wait never ends (CW-6, CK-8)",
+  "file": "src/app/actions/contests.ts",
+  "from": "saved.line, { matchId: contestId });",
+  "to": "saved.line, { matchId: saved.line });",
+  "audit": [
+   "src/lib/__tests__/a-contest-winner-is-refused-when-the-page-is-behind-controls.audit.test.ts"
+  ]
+ },
+ {
+  "what": "CB3 MERGED: the winners sent are added to the ones held and nobody is ever taken off, so a tie is invented (CW-2, CK-2, CK-6)",
+  "file": "src/app/actions/contests.ts",
+  "from": "await tx.contestEntry.updateMany({ where: { contestId }, data: { won: false } });",
+  "to": "await tx.contestEntry.updateMany({ where: { contestId, playerId: { in: [...winners] } }, data: { won: false } });",
+  "audit": [
+   "src/lib/__tests__/a-contest-winner-is-refused-when-the-page-is-behind-controls.audit.test.ts"
+  ]
+ },
+ {
+  "what": "CB4 naming one contest's winner takes the winner off every contest of the tournament (CK-5)",
+  "file": "src/app/actions/contests.ts",
+  "from": "await tx.contestEntry.updateMany({ where: { contestId }, data: { won: false } });",
+  "to": "await tx.contestEntry.updateMany({ where: { contest: { eventId } }, data: { won: false } });",
+  "audit": [
+   "src/lib/__tests__/a-contest-winner-is-refused-when-the-page-is-behind-controls.audit.test.ts"
+  ]
+ },
+ {
+  "what": "CB5 a real tie keeps only one of the two, and she is paid the whole pot or nothing (CW-4)",
+  "file": "src/app/actions/contests.ts",
+  "from": "  const winners = new Set(await fieldIds(eventId, winnerIds));",
+  "to": "  const winners = new Set((await fieldIds(eventId, winnerIds)).slice(0, 1));",
+  "audit": [
+   "src/lib/__tests__/a-contest-winner-is-refused-when-the-page-is-behind-controls.audit.test.ts"
+  ]
+ },
+ {
+  "what": "CB6 a winner who has withdrawn since is dropped by a press on somebody else (CK-4)",
+  "file": "src/app/actions/contests.ts",
+  "from": "    where: { eventId, id: { in: [...new Set(playerIds.filter(Boolean))] } },",
+  "to": "    where: { eventId, status: { not: \"withdrawn\" }, id: { in: [...new Set(playerIds.filter(Boolean))] } },",
+  "audit": [
+   "src/lib/__tests__/a-contest-winner-is-refused-when-the-page-is-behind-controls.audit.test.ts"
+  ]
+ },
+ {
+  "what": "CB7 a tick on somebody else forgets who won (CK-10)",
+  "file": "src/app/actions/contests.ts",
+  "from": "            where: { contestId, playerId: { in: ids } },\n            data: { confirmed: true, excluded: false },",
+  "to": "            where: { contestId },\n            data: { won: false },",
+  "audit": [
+   "src/lib/__tests__/a-contest-winner-is-refused-when-the-page-is-behind-controls.audit.test.ts"
+  ]
+ },
+ {
+  "what": "CB12 a winner taken off leaves no line on the record of who took him off (CX-22, the half where her first press never arrived)",
+  "file": "src/app/actions/contests.ts",
+  "from": "`${contest.name}: ${waited ? \"nobody won it\" : \"reopened\"}` };",
+  "to": "waited ? `${contest.name}: nobody won it` : null };",
+  "audit": [
+   "src/lib/__tests__/a-contest-winner-is-refused-when-the-page-is-behind-controls.audit.test.ts"
+  ]
+ },
+ {
+  "what": "CB8 BUILT HEAD ONLY: only the newest list seen is read, so her own press sent again after an answer that never came is refused (CW-7, CK-3 stays green)",
+  "file": "src/app/actions/contests.ts",
+  "from": "!shown.some((ids) => samePeople(ids, held))",
+  "to": "!shown.slice(0, 1).some((ids) => samePeople(ids, held))",
+  "audit": [
+   "src/lib/__tests__/a-contest-winner-is-refused-when-the-page-is-behind-controls.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LB10 a contest's tick leaves the last name out, and takes them out of the pot (CK-9, CK-10)",
+  "lands": "applies and is caught today; re-anchored on slot 13b's door (24 Dec). Part C puts this line under the lock: re-anchor if it moves",
+  "file": "src/app/actions/contests.ts",
+  "from": "namesTouched(playerIds, shownLists(press) ??",
+  "to": "namesTouched(playerIds.slice(0, -1), shownLists(press) ??",
+  "audit": [
+   "src/lib/__tests__/a-contest-winner-is-refused-when-the-page-is-behind-controls.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LC14 what the club holds already never leaves a line: `Nobody won it` answers nothing (CW-6)",
+  "file": "src/app/actions/contests.ts",
+  "from": "if (shown !== null && heldAlready && !samePeople(shown[shown.length - 1], [...winners])) return",
+  "to": "if (shown !== null && heldAlready) return",
+  "audit": [
+   "src/lib/__tests__/a-contest-winner-is-refused-when-the-page-is-behind-controls.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LC16 the winners shown compared in order: two in the other order are somebody else's (CK-2)",
+  "file": "src/lib/domain/who-is-in.ts",
+  "from": "return one.size === other.size && [...one].every((id) => other.has(id));",
+  "to": "return one.size === other.size && [...a].join() === [...b].join();",
+  "audit": [
+   "src/lib/__tests__/a-contest-winner-is-refused-when-the-page-is-behind-controls.audit.test.ts"
+  ]
+ },
+ {
+  "what": "CB9 BUILT HEAD ONLY: a page that is behind is never refused, whoever another desk named (every CW and CX row at the winner's door)",
+  "file": "src/app/actions/contests.ts",
+  "from": "if (shown !== null && !heldAlready && !shown.some(",
+  "to": "if (shown !== null && !heldAlready && shown.length > 8 && !shown.some(",
+  "audit": [
+   "src/lib/__tests__/a-contest-winner-is-refused-when-the-page-is-behind.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LC13 who has won is judged before the lock: Ambrose, named in between, is written over (CX-5)",
+  "file": "src/app/actions/contests.ts",
+  "from": "  const shown = shownWinners(press);\n",
+  "to": "  const said = shownWinners(press);\n  const before = (await prisma.contestEntry.findMany({ where: { contestId, won: true }, select: { playerId: true } })).map((e) => e.playerId);\n  const shown = said !== null && said.some((ids) => samePeople(ids, before)) ? null : said;\n",
+  "audit": [
+   "src/lib/__tests__/a-contest-winner-is-refused-when-the-page-is-behind.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LC14b what the club holds already always leaves its line: he is pressed off and it is taken for nobody won it (CX-20, CW-3, CK-1)",
+  "file": "src/app/actions/contests.ts",
+  "from": "if (shown !== null && heldAlready && !samePeople(shown[shown.length - 1], [...winners])) return",
+  "to": "if (shown !== null && heldAlready && shown.length > 8) return",
+  "audit": [
+   "src/lib/__tests__/a-contest-winner-is-refused-when-the-page-is-behind.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LC14c the line judged on any list sent, her own lost press among them, and not on the one the card drew (CX-21)",
+  "file": "src/app/actions/contests.ts",
+  "from": "if (shown !== null && heldAlready && !samePeople(shown[shown.length - 1], [...winners])) return",
+  "to": "if (shown !== null && heldAlready && !shown.some((ids) => samePeople(ids, [...winners]))) return",
+  "audit": [
+   "src/lib/__tests__/a-contest-winner-is-refused-when-the-page-is-behind.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LC15 a refusal writes the record's line, and ends the wait of a contest nobody has answered (CX-7)",
+  "file": "src/app/actions/contests.ts",
+  "from": "if (saved.ok && saved.line !== null) await logAudit(eventId, CONTEST_WINNERS, saved.line, {",
+  "to": "if (!saved.ok || saved.line !== null) await logAudit(eventId, CONTEST_WINNERS, saved.ok ? String(saved.line) : saved.error, {",
+  "audit": [
+   "src/lib/__tests__/a-contest-winner-is-refused-when-the-page-is-behind.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LC17 more than eighteen shown as sharing it is read as nothing said, and Ambrose is written over (CX-10)",
+  "file": "src/lib/domain/who-is-in.ts",
+  "from": "export const shownWinners = (press: unknown): string[][] | null => listsOf(press, \"winnerIds\");",
+  "to": "export const shownWinners = (press: unknown): string[][] | null => (listsOf(press, \"winnerIds\")?.every((ids) => ids.length <= 18) ? listsOf(press, \"winnerIds\") : null);",
+  "audit": [
+   "src/lib/__tests__/a-contest-winner-is-refused-when-the-page-is-behind.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LC18 where players opt in, somebody named the winner since is taken out of the pot, and the win goes (PT-9, CX-12)",
+  "file": "src/app/actions/contests.ts",
+  "from": "if (staysIn) return",
+  "to": "if (staysIn && playerIds.length > 99) return",
+  "audit": [
+   "src/lib/__tests__/a-contest-winner-is-refused-when-the-page-is-behind.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LC18b the same where everyone in the field is in (CX-13)",
+  "file": "src/app/actions/money-setup.ts",
+  "from": "if (won) return",
+  "to": "if (won && playerId === \"\") return",
+  "audit": [
+   "src/lib/__tests__/a-contest-winner-is-refused-when-the-page-is-behind.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LC21 taken out of a pot with everyone in it, she keeps the win and is paid a pot she has no stake in (CK-9b)",
+  "file": "src/app/actions/money-setup.ts",
+  "from": "update: { excluded: true, won: false },",
+  "to": "update: { excluded: true },",
+  "audit": [
+   "src/lib/__tests__/a-contest-winner-is-refused-when-the-page-is-behind.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LC22 taken out of a pot with everyone in it, she takes everybody's win with her (CK-9b, the tie)",
+  "file": "src/app/actions/money-setup.ts",
+  "from": "                update: { excluded: true, won: false },\n              });",
+  "to": "                update: { excluded: true, won: false },\n              });\n              await tx.contestEntry.updateMany({ where: { contestId: pot.id }, data: { won: false } });",
+  "audit": [
+   "src/lib/__tests__/a-contest-winner-is-refused-when-the-page-is-behind.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LC26 every winner's name written out: twenty names in one sentence (CX-10)",
+  "file": "src/lib/domain/seen-figure.ts",
+  "from": "if (names.length > 3) return",
+  "to": "if (names.length > 99) return",
+  "audit": [
+   "src/lib/__tests__/a-contest-winner-is-refused-when-the-page-is-behind.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LC39 a winner pressed who has come out of the pot since is named all the same (WO-1, WO-3, WO-9)",
+  "file": "src/app/actions/contests.ts",
+  "from": "if (cameOut) return",
+  "to": "if (cameOut && added.length > 99) return",
+  "audit": [
+   "src/lib/__tests__/a-contest-winner-is-refused-when-the-page-is-behind.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LC40 judged on the rows that WON, not on who is in the pot: everybody else is refused (WO-2, WO-7)",
+  "file": "src/lib/services/contest-winners.ts",
+  "from": "const isIn = potMembership(mode, field, pot.entrants, players.map((p) => p.id)).entrants;",
+  "to": "const isIn = pot.entrants.filter((e) => (e as { won?: boolean }).won === true).map((e) => e.playerId);",
+  "audit": [
+   "src/lib/__tests__/a-contest-winner-is-refused-when-the-page-is-behind.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LC40b judged on there being a row: an ask is taken for a stake, and in Everyone in the field nobody can be named (WO-15, WO-7)",
+  "file": "src/lib/services/contest-winners.ts",
+  "from": "const isIn = potMembership(mode, field, pot.entrants, players.map((p) => p.id)).entrants;",
+  "to": "const isIn = pot.entrants.map((e) => e.playerId);",
+  "audit": [
+   "src/lib/__tests__/a-contest-winner-is-refused-when-the-page-is-behind.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LC40c a stake kept by somebody who has left is not in: she cannot be named (WO-13)",
+  "file": "src/lib/services/contest-winners.ts",
+  "from": "const isIn = potMembership(mode, field, pot.entrants, players.map((p) => p.id)).entrants;",
+  "to": "const isIn = potMembership(mode, field, pot.entrants, field).entrants;",
+  "audit": [
+   "src/lib/__tests__/a-contest-winner-is-refused-when-the-page-is-behind.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LC41 who is in the pot is judged before the lock (WO-6)",
+  "file": "src/app/actions/contests.ts",
+  "from": "  const shownIn = shownLists(press);\n",
+  "to": "  const before = await prisma.contest.findFirst({ where: { id: contestId }, select: { entryMode: true, entrants: { select: { playerId: true, won: true, confirmed: true, excluded: true } } } });\n  const early = before && (await outOfThePot(prisma, eventId, before, [...winners].filter((id) => !before.entrants.some((e) => e.won && e.playerId === id)), shownLists(press)));\n  if (early) return { ok: false, error: outOfThePotSince(early), changed: { winnerIds: [] } };\n  const shownIn = null;\n",
+  "audit": [
+   "src/lib/__tests__/a-contest-winner-is-refused-when-the-page-is-behind.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LC42 only the newest list is read for who was shown as in (WO-5, only the older list)",
+  "file": "src/lib/services/contest-winners.ts",
+  "from": "(shownIn ?? []).some(",
+  "to": "(shownIn ?? []).slice(0, 1).some(",
+  "audit": [
+   "src/lib/__tests__/a-contest-winner-is-refused-when-the-page-is-behind.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LC42b only the list the page drew is read for it (WO-5, only the newest list)",
+  "file": "src/lib/services/contest-winners.ts",
+  "from": "(shownIn ?? []).some(",
+  "to": "(shownIn ?? []).slice(-1).some(",
+  "audit": [
+   "src/lib/__tests__/a-contest-winner-is-refused-when-the-page-is-behind.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LC43 somebody who holds the prize already counts as added: Ambrose cannot be put beside her (WO-8)",
+  "file": "src/app/actions/contests.ts",
+  "from": "const added = [...winners].filter((id) => !held.includes(id));",
+  "to": "const added = [...winners].filter((id) => held.length < 99 || !held.includes(id));",
+  "audit": [
+   "src/lib/__tests__/a-contest-winner-is-refused-when-the-page-is-behind.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LC44 the refusal leaves a line on the record of who has won (WO-1)",
+  "file": "src/app/actions/contests.ts",
+  "from": "  return saved.ok ? { ok: true } : saved;",
+  "to": "  if (!saved.ok && saved.error.includes(\"out of the pot\")) await logAudit(eventId, CONTEST_WINNERS, saved.error, { matchId: contestId });\n  return saved.ok ? { ok: true } : saved;",
+  "audit": [
+   "src/lib/__tests__/a-contest-winner-is-refused-when-the-page-is-behind.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LC45 put back in the pot, her row is deleted whatever it holds, and an old win goes unsaid (WO-11)",
+  "file": "src/app/actions/money-setup.ts",
+  "from": "await tx.contestEntry.updateMany({ where: { ...itsRow, won: true }, data: { excluded: false, confirmed: true } });",
+  "to": "void itsRow;",
+  "audit": [
+   "src/lib/__tests__/a-contest-winner-is-refused-when-the-page-is-behind.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LC46 put back in the pot, she is made the winner (WO-12, CK-9b)",
+  "file": "src/app/actions/money-setup.ts",
+  "from": "await tx.contestEntry.deleteMany({ where: itsRow });",
+  "to": "await tx.contestEntry.updateMany({ where: itsRow, data: { excluded: false, confirmed: true, won: true } });",
+  "audit": [
+   "src/lib/__tests__/a-contest-winner-is-refused-when-the-page-is-behind.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LC47 somebody who has left the field is said to be one the secretary can put back (WO-14)",
+  "file": "src/lib/services/contest-winners.ts",
+  "from": "inTheField: field.includes(first.id)",
+  "to": "inTheField: field.length >= 0",
+  "audit": [
+   "src/lib/__tests__/a-contest-winner-is-refused-when-the-page-is-behind.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LC48 of two who are out, the last in the field's order is named (WO-1b)",
+  "file": "src/lib/services/contest-winners.ts",
+  "from": "const first = players.find((p) => asked",
+  "to": "const first = [...players].reverse().find((p) => asked",
+  "audit": [
+   "src/lib/__tests__/a-contest-winner-is-refused-when-the-page-is-behind.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LC49 the pot is asked before who has won: two reasons, and the wrong one said (WO-4)",
+  "file": "src/app/actions/contests.ts",
+  "from": "  if (shown !== null && !heldAlready && !shown.some(",
+  "to": "  const sooner = await outOfThePot(tx, eventId, contest, [...winners].filter((id) => !held.includes(id)), shownIn);\n  if (sooner) return { ok: false, error: outOfThePotSince(sooner), changed: { winnerIds: held } };\n  if (shown !== null && !heldAlready && !shown.some(",
+  "audit": [
+   "src/lib/__tests__/a-contest-winner-is-refused-when-the-page-is-behind.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[course cards] G-C3 'Re-score them on the new card' keeps the old card on the played tournament, so it and its copy stay on the old card",
+  "file": "src/lib/services/corrected-card.ts",
+  "from": "                if (keeping || over) toKeep.push(e);",
+  "to": "                toKeep.push(e);",
+  "audit": [
+   "src/lib/__tests__/a-copied-event-keeps-its-card-where-it-should.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[course cards] G-C4 a copy drops the card typed for the tournament itself, so it has no card (or, after a fix, the same-named club course's)",
+  "file": "src/lib/services/clone.ts",
+  "from": "  \"customPars\",",
+  "to": "  // customPars left behind (planted fault)",
+  "audit": [
+   "src/lib/__tests__/a-copied-event-keeps-its-card-where-it-should.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[course cards] G-C5 a correction counts an unplayed copy as played and gives it the old card ('Keep those results' reaches a tournament nobody has scored)",
+  "file": "src/lib/services/corrected-card.ts",
+  "from": "                if (!t.casual) continue;",
+  "to": "                if (!t.casual && !keeping) continue;",
+  "audit": [
+   "src/lib/__tests__/a-copied-event-keeps-its-card-where-it-should.audit.test.ts"
+  ],
+  "also": [
+   {
+    "from": "toKeep.push({ t, keeping: howACasualRoundIsKept(t, courseId) });",
+    "to": "toKeep.push({ t, keeping: t.casual ? howACasualRoundIsKept(t, courseId) : { how: \"copy\", card: { pars: old.pars, strokeIndex: old.strokeIndex } } });"
+   },
+   {
+    "from": "                if (toPlay.length === 0) continue;",
+    "to": "                if (toPlay.length >= 0) continue;"
+   }
+  ]
+ },
+ {
+  "what": "[course cards] G-C6 the copy is cut from the course it was played at (no course, no venue), so a correction landing during the copy leaves it on no card",
+  "file": "src/app/actions/tournament.ts",
+  "from": "      ...carried,",
+  "to": "      ...carried, courseId: null,",
+  "also": [
+   {
+    "from": "  for (const link of source.courses) {",
+    "to": "  for (const link of source.courses.slice(0, 0)) {"
+   }
+  ],
+  "audit": [
+   "src/lib/__tests__/a-copied-event-keeps-its-card-where-it-should.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[course cards] G-C7c removing a course gives its card to a tournament nobody has played there, so that tournament and its copy play a card the club took out of its library",
+  "file": "src/app/actions/courses.ts",
+  "from": "            if (t.archived || t.casual) continue;",
+  "to": "            if (t.archived || t.casual) continue;\n            await tx.event.update({ where: { id: t.id }, data: { customPars: course.pars, customStrokeIndex: course.strokeIndex } });",
+  "audit": [
+   "src/lib/__tests__/a-copied-event-keeps-its-card-where-it-should.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[course cards] P-COPY cure undone for a removed course: the copy carries the snapshotted card and no question",
+  "file": "src/app/actions/tournament.ts",
+  "from": "      ...copiedCourseFields(copied),",
+  "to": "      ...copiedCourseFields(copied.how === \"today\" ? copied : { how: \"as-it-is\" }),",
+  "audit": [
+   "src/lib/__tests__/a-copied-event-plays-todays-card.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[course cards] 'Keep those results' forgets which course the kept card came from, so the copy plays the old card",
+  "file": "src/lib/services/card-kept.ts",
+  "from": "  const remembered = keeping.how === \"copy\" || newIsWhole ? { fromCourseId: old.id } : {};",
+  "to": "  const remembered = keeping.how === \"copy\" || newIsWhole ? { fromCourseId: \"\" } : {};",
+  "audit": [
+   "src/lib/__tests__/a-copied-event-plays-todays-card.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[course cards] C7b a course somebody's results are worked out from can be removed, so the medal played and its copy lose it",
+  "file": "src/app/actions/courses.ts",
+  "from": "          if (why) return { ok: false, error: why };",
+  "to": "          if (why && tournaments.length < 0) return { ok: false, error: why };",
+  "audit": [
+   "src/lib/__tests__/a-copied-event-plays-todays-card.audit.test.ts"
+  ],
+  "nth": 1
+ },
+ {
+  "what": "[course cards] The home's Now stop does not ask for the course of a copy whose course was removed",
+  "file": "src/lib/domain/event-next.ts",
+  "from": "    if (key === \"details\" && settingUp && facts.courseGone != null) {",
+  "to": "    if (key === \"details\" && settingUp && facts.courseGone === \"zz-never\") {",
+  "audit": [
+   "src/lib/__tests__/a-copied-event-plays-todays-card.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[course cards] C1d a completed medal is not kept on its own card when the correction is answered 'Score those results again', so it moves and nothing is remembered",
+  "file": "src/lib/services/corrected-card.ts",
+  "from": "                if (keeping || over) toKeep.push(e);",
+  "to": "                if (keeping) toKeep.push(e);",
+  "audit": [
+   "src/lib/__tests__/a-copied-event-plays-todays-card.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[course cards] C1e a medal kept on a stand-in card forgets the course that now has a card of its own, so its copy plays the stand-in",
+  "file": "src/lib/services/card-kept.ts",
+  "from": "  const remembered = keeping.how === \"copy\" || newIsWhole ? { fromCourseId: old.id } : {};",
+  "to": "  const remembered = keeping.how === \"copy\" || (newIsWhole && old.id === \"\") ? { fromCourseId: old.id } : {};",
+  "audit": [
+   "src/lib/__tests__/a-copied-event-plays-todays-card.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[course cards] C7f any other save on Event details answers the empty course line, so the copy forgets the course it asks by",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  const unanswered = String(whole.course ?? \"\").trim() === \"\" && sentId === \"\" && asksAfterItsCourse(held);",
+  "to": "  const unanswered = String(whole.course ?? \"\").trim() === \"zz-never\" && sentId === \"\" && asksAfterItsCourse(held);",
+  "audit": [
+   "src/lib/__tests__/a-copied-event-plays-todays-card.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[course cards] C7f a course chosen on Event details leaves the memory of the old one",
+  "file": "src/app/actions/tournament.ts",
+  "from": "      ? { customPars: \"\", customYards: \"\", customStrokeIndex: \"\", fromCourseId: \"\" }",
+  "to": "      ? { customPars: \"\", customYards: \"\", customStrokeIndex: \"\" }",
+  "audit": [
+   "src/lib/__tests__/a-copied-event-plays-todays-card.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[course cards] C7g a card typed for the tournament itself does not clear the memory, so the next copy drops that card",
+  "file": "src/app/actions/tournament.ts",
+  "from": "              ...(\"save\" in answer ? { fromCourseId: \"\" } : {}),",
+  "to": "              ...(\"putRight\" in answer ? { fromCourseId: \"\" } : {}),",
+  "audit": [
+   "src/lib/__tests__/a-copied-event-plays-todays-card.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Join: a copy that counts for a season takes last year's kept card with it",
+  "file": "src/app/actions/tournament.ts",
+  "from": "      ...copiedCourseFields(copied),",
+  "to": "      ...(counts.season ? {} : copiedCourseFields(copied)),",
+  "audit": [
+   "src/lib/__tests__/a-copied-event-plays-todays-card.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Join: a copy whose original kept its card loses the season that was chosen",
+  "file": "src/app/actions/tournament.ts",
+  "from": "      seriesId: counts.season?.id ?? null,",
+  "to": "      seriesId: copied.how === \"as-it-is\" ? (counts.season?.id ?? null) : null,",
+  "audit": [
+   "src/lib/__tests__/a-copied-event-plays-todays-card.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Join: Home does not ask about the season of a tournament whose card was kept",
+  "file": "src/lib/services/whats-next.ts",
+  "from": "          season: seasons.get(e.id),",
+  "to": "          season: e.fromCourseId ? undefined : seasons.get(e.id),",
+  "audit": [
+   "src/lib/__tests__/a-copied-event-plays-todays-card.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Join: Home does not say which card the copy plays when the original counts for a season",
+  "file": "src/lib/services/whats-next.ts",
+  "from": "          courseNote: copyCourseNote(e.name, copiedCourse(e, coursesToday.get(e.fromCourseId) ?? null)),",
+  "to": "          courseNote: e.seriesId ? \"\" : copyCourseNote(e.name, copiedCourse(e, coursesToday.get(e.fromCourseId) ?? null)),",
+  "audit": [
+   "src/lib/__tests__/a-copied-event-plays-todays-card.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[course cards] A take pressed again to finish what it left is refused as a changed card, so a match stays on the old one",
+  "file": "src/app/actions/courses.ts",
+  "from": "  if (!asCompared && !sameCard(onceTaken(seen), course)) return comparedCardMoved(course);",
+  "to": "  if (!asCompared && (sameCard(onceTaken(seen), course) || seen.saw)) return comparedCardMoved(course);",
+  "unit": [
+   "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-press-that-saw-the-card-is-never-told-card-changed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Join: Home's Copy press takes the screen with it when the answer is lost",
+  "file": "src/components/CopyLastEvent.tsx",
+  "from": "await inWords(() => cloneEvent(source.id, name, { startOn, endOn, countsFor: season.countsFor }), {",
+  "to": "await cloneEvent(source.id, name, { startOn, endOn, countsFor: season.countsFor }); void inWords; void ({",
+  "unit": [
+   "src/lib/__tests__/a-failed-press-keeps-the-screen.test.ts"
+  ]
+ },
+ {
+  "what": "[course cards] G-M5 a file of finished cards with nothing landing in between does not arrive returned: every card stays entered",
+  "file": "src/app/actions/tournament.ts",
+  "from": "const finished = filledHoles(strokes, cardHoles) >= cardHoles;",
+  "to": "const finished = filledHoles(strokes, cardHoles) > cardHoles;",
+  "audit": [
+   "src/lib/__tests__/a-file-of-cards-with-nothing-in-between-comes-in.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[course cards] D19: the import writes over a card whatever it has become since it was read (approval, dispute, a phone's hole)",
+  "file": "src/app/actions/tournament.ts",
+  "from": "            where: { eventId, stageId, playerId: cardOf, status: before.status, strokes: before.strokes },",
+  "to": "            where: { eventId, stageId, playerId: cardOf },",
+  "audit": [
+   "src/lib/__tests__/a-file-of-cards-writes-only-the-card-it-read.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[course cards] D19: the import's first card is not skipped when a phone made one meanwhile",
+  "file": "src/app/actions/tournament.ts",
+  "from": "        const made = await db.scorecard.createMany({ data: [{ eventId, stageId, playerId: cardOf, strokes: json, pickUpMarks, ...returning }], skipDuplicates: true });",
+  "to": "        const made = await db.scorecard.createMany({ data: [{ eventId, stageId, playerId: cardOf, strokes: json, pickUpMarks, ...returning }], skipDuplicates: false });",
+  "audit": [
+   "src/lib/__tests__/a-file-of-cards-writes-only-the-card-it-read.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[course cards] D19: a card left as it is by the import is not named",
+  "file": "src/app/actions/tournament.ts",
+  "from": "        problems.push(cardChangedDuringImportWords(nameOf.get(cardOf) ?? \"A player\"));",
+  "to": "        problems.push(cardChangedDuringImportWords(\"\"));",
+  "audit": [
+   "src/lib/__tests__/a-file-of-cards-writes-only-the-card-it-read.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[course cards] D19: a side's file writes over a side's card saved meanwhile",
+  "file": "src/app/actions/tournament.ts",
+  "from": "          where: { stageId, matchId, teamId, playerId: cardPlayer, strokes: heldRow.strokes },",
+  "to": "          where: { stageId, matchId, teamId, playerId: cardPlayer },",
+  "audit": [
+   "src/lib/__tests__/a-file-of-cards-writes-only-the-card-it-read.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[course cards] D19: Reopen sends back whatever the card has become, erasing a dispute raised meanwhile",
+  "file": "src/app/actions/tournament.ts",
+  "from": "    const reopened = await tx.scorecard.updateMany({ where: { id: card.id, status: card.status }, data: { status: \"entered\" } });",
+  "to": "    const reopened = await tx.scorecard.updateMany({ where: { id: card.id }, data: { status: \"entered\" } });",
+  "audit": [
+   "src/lib/__tests__/a-file-of-cards-writes-only-the-card-it-read.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[course cards] D19: Approve anyway approves a card changed since the screen showed it",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  if (now.revision !== shown.revision || now.status !== shown.status) {",
+  "to": "  if (shown.status === \"zz-never\" && (now.revision !== shown.revision || now.status !== shown.status)) {",
+  "audit": [
+   "src/lib/__tests__/a-file-of-cards-writes-only-the-card-it-read.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[course cards] D19: Approve N clean cards approves a card that moved after it was judged",
+  "file": "src/app/actions/tournament.ts",
+  "from": "    const asJudged = { id: r.id, status: r.status, strokes: r.strokes };",
+  "to": "    const asJudged = { id: r.id };",
+  "audit": [
+   "src/lib/__tests__/a-file-of-cards-writes-only-the-card-it-read.audit.test.ts"
+  ]
+ },
+ {
+  "what": "NI34 Net or Gross asks without the event's lock (L4, M) [aimed again]",
+  "file": "src/app/actions/tournament.ts",
+  "from": "              await lockEventFirst(tx, eventId);\n              const moved = current && (await roundChangedMeanwhile(tx, { eventId, stageId }, current));",
+  "to": "              const moved = current && (await roundChangedMeanwhile(tx, { eventId, stageId }, current));",
+  "audit": [
+   "src/lib/__tests__/a-format-that-needs-a-card-its-course-lacks.audit.test.ts"
+  ]
+ },
+ {
+  "what": "NI35 the format's press asks without the event's lock (L4, M) [aimed again]",
+  "file": "src/app/actions/tournament.ts",
+  "from": "          await lockEventFirst(tx, eventId);\n          const moved = before && (await roundChangedMeanwhile(tx, { eventId, stageId }, before));",
+  "to": "          const moved = before && (await roundChangedMeanwhile(tx, { eventId, stageId }, before));",
+  "audit": [
+   "src/lib/__tests__/a-format-that-needs-a-card-its-course-lacks.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FC1 the format's own press does not say no: a published medal is made Stableford on a card with no stroke index (D) [aimed again: FC1]",
+  "file": "src/app/actions/tournament.ts",
+  "from": "          const cardless = to && (await cardStopsTheChange(tx, { eventId, stageId, to, asksAnOrganizer }));\n          if (cardless) return",
+  "to": "          const cardless = to && (await cardStopsTheChange(tx, { eventId, stageId, to, asksAnOrganizer }));\n          if (cardless && !force && value === \"\") return",
+  "audit": [
+   "src/lib/__tests__/a-format-that-needs-a-card-its-course-lacks.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FC9 Keep is offered on a card with no stroke index, and the round can never be put right (A4) [aimed again: FC9]",
+  "file": "src/lib/services/card-kept.ts",
+  "from": "if (!t.publishedWithoutAnIndex && onIt.some(",
+  "to": "if (t.publishedWithoutAnIndex && onIt.some(",
+  "audit": [
+   "src/lib/__tests__/a-format-that-needs-a-card-its-course-lacks.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R1 Net or Gross does not read the round again under the lock (M)",
+  "file": "src/app/actions/tournament.ts",
+  "from": "const moved = current && (await roundChangedMeanwhile(tx, { eventId, stageId }, current));",
+  "to": "const moved = null as string | null;",
+  "audit": [
+   "src/lib/__tests__/a-format-that-needs-a-card-its-course-lacks.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R2 Net or Gross reads it again only where the press as read changes something (M, net on a Stableford)",
+  "file": "src/app/actions/tournament.ts",
+  "from": "const moved = current && (await roundChangedMeanwhile(tx, { eventId, stageId }, current));",
+  "to": "const moved = changed && current && (await roundChangedMeanwhile(tx, { eventId, stageId }, current));",
+  "audit": [
+   "src/lib/__tests__/a-format-that-needs-a-card-its-course-lacks.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R3 only the format is compared (M, scored both ways)",
+  "file": "src/lib/services/round-as-read.ts",
+  "from": "    now.scoringBasis === read.scoringBasis &&\n    now.handicapAllowance === read.handicapAllowance &&\n    now.allowanceWeights.length === read.allowanceWeights.length &&\n    now.allowanceWeights.every((share, i) => share === read.allowanceWeights[i]);",
+  "to": "    read.format !== \"\";",
+  "audit": [
+   "src/lib/__tests__/a-format-that-needs-a-card-its-course-lacks.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R4 the format's press does not read the round again under the lock (M)",
+  "file": "src/app/actions/tournament.ts",
+  "from": "const moved = before && (await roundChangedMeanwhile(tx, { eventId, stageId }, before));",
+  "to": "const moved = null as string | null;",
+  "audit": [
+   "src/lib/__tests__/a-format-that-needs-a-card-its-course-lacks.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R5 the allowance is left out of what is compared (M, 95 to 80)",
+  "file": "src/lib/services/round-as-read.ts",
+  "from": "    now.handicapAllowance === read.handicapAllowance &&\n",
+  "to": "    now.handicapAllowance >= 0 &&\n",
+  "audit": [
+   "src/lib/__tests__/a-format-that-needs-a-card-its-course-lacks.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R6 Net or Gross is left out of what is compared (M, skins and net)",
+  "file": "src/lib/services/round-as-read.ts",
+  "from": "    now.scoringBasis === read.scoringBasis &&\n",
+  "to": "    now.scoringBasis !== \"\" &&\n",
+  "audit": [
+   "src/lib/__tests__/a-format-that-needs-a-card-its-course-lacks.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R7 the split is left out of what is compared (M, foursomes 60 and 40)",
+  "file": "src/lib/services/round-as-read.ts",
+  "from": "    now.allowanceWeights.length === read.allowanceWeights.length &&\n    now.allowanceWeights.every((share, i) => share === read.allowanceWeights[i]);",
+  "to": "    now.allowanceWeights.length >= 0;",
+  "audit": [
+   "src/lib/__tests__/a-format-that-needs-a-card-its-course-lacks.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R8a Net or Gross reads the round again before it has the lock (M)",
+  "file": "src/app/actions/tournament.ts",
+  "from": "              await lockEventFirst(tx, eventId);\n              const moved = current && (await roundChangedMeanwhile(tx, { eventId, stageId }, current));",
+  "to": "              const moved = current && (await roundChangedMeanwhile(tx, { eventId, stageId }, current));\n              await lockEventFirst(tx, eventId);",
+  "audit": [
+   "src/lib/__tests__/a-format-that-needs-a-card-its-course-lacks.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R8b the format's press reads the round again before it has the lock (M)",
+  "file": "src/app/actions/tournament.ts",
+  "from": "          await lockEventFirst(tx, eventId);\n          const moved = before && (await roundChangedMeanwhile(tx, { eventId, stageId }, before));",
+  "to": "          const moved = before && (await roundChangedMeanwhile(tx, { eventId, stageId }, before));\n          await lockEventFirst(tx, eventId);",
+  "audit": [
+   "src/lib/__tests__/a-format-that-needs-a-card-its-course-lacks.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R9 the two splits are compared as objects, so every press that is asked is refused (CONTROL M)",
+  "file": "src/lib/services/round-as-read.ts",
+  "from": "    now.allowanceWeights.length === read.allowanceWeights.length &&",
+  "to": "    now.allowanceWeights === read.allowanceWeights &&",
+  "audit": [
+   "src/lib/__tests__/a-format-that-needs-a-card-its-course-lacks.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R10a Net or Gross is worked out again on the round as it is, with no word (M)",
+  "file": "src/app/actions/tournament.ts",
+  "from": "              if (moved) return { ok: false, error: moved };",
+  "to": "              if (moved) {\n                const as = await tx.stage.findFirst({ where: { id: stageId, eventId }, select: { format: true } });\n                await tx.stage.updateMany({ where: { id: stageId, eventId }, data: { scoringBasis: basisFor(as?.format, basis) } });\n                return null;\n              }",
+  "audit": [
+   "src/lib/__tests__/a-format-that-needs-a-card-its-course-lacks.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R10b the new format is worked out again on the round as it is, with no word (M)",
+  "file": "src/app/actions/tournament.ts",
+  "from": "const moved = before && (await roundChangedMeanwhile(tx, { eventId, stageId }, before));\n          if (moved) return { ok: false, error: moved };",
+  "to": "const moved = before && (await roundChangedMeanwhile(tx, { eventId, stageId }, before));\n          const fresh = moved ? await tx.stage.findFirst({ where: { id: stageId, eventId }, select: { scoringBasis: true, format: true, type: true, handicapAllowance: true, allowanceWeights: true } }) : null;\n          if (fresh) {\n            await tx.stage.updateMany({ where: { id: stageId, eventId }, data: roundAsFormat(fresh, value) });\n            return null;\n          }",
+  "audit": [
+   "src/lib/__tests__/a-format-that-needs-a-card-its-course-lacks.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R11 the course is compared as well, so its own refusal is never said (L4)",
+  "file": "src/lib/services/round-as-read.ts",
+  "from": "export const ROUND_TERMS = { format: true,",
+  "to": "export const ROUND_TERMS = { courseId: true, format: true,",
+  "also": [
+   {
+    "from": "export interface RoundTerms {",
+    "to": "export interface RoundTerms {\n  courseId?: string | null;"
+   },
+   {
+    "from": "    now.format === read.format &&",
+    "to": "    (read.courseId === undefined || now.courseId === read.courseId) &&\n    now.format === read.format &&"
+   }
+  ],
+  "audit": [
+   "src/lib/__tests__/a-format-that-needs-a-card-its-course-lacks.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B1 Save on the round does not read the round again under the lock (M, the Save rows)",
+  "file": "src/app/actions/rounds.ts",
+  "from": "if (format !== null || venue !== null) {",
+  "to": "if (format === \"\") {",
+  "audit": [
+   "src/lib/__tests__/a-format-that-needs-a-card-its-course-lacks.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B2 Save reads it again for a new format and not for a new course (M, moves a gross medal)",
+  "file": "src/app/actions/rounds.ts",
+  "from": "if (format !== null || venue !== null) {",
+  "to": "if (format !== null) {",
+  "audit": [
+   "src/lib/__tests__/a-format-that-needs-a-card-its-course-lacks.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B3 Save of a day alone is sent back for a format changed meanwhile (CONTROL M, only the day)",
+  "file": "src/app/actions/rounds.ts",
+  "from": "if (format !== null || venue !== null) {",
+  "to": "if (format !== null || venue !== null || day !== null) {",
+  "audit": [
+   "src/lib/__tests__/a-format-that-needs-a-card-its-course-lacks.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B4 a cup session's format is written over what another desk changed (M, a cup's four-balls)",
+  "file": "src/lib/services/cup-lineup.ts",
+  "from": "        if (moved) return { ok: false, error: moved };\n        return cupFormatOn(",
+  "to": "        if (moved && to === \"\") return { ok: false, error: moved };\n        return cupFormatOn(",
+  "audit": [
+   "src/lib/__tests__/a-format-that-needs-a-card-its-course-lacks.audit.test.ts"
+  ]
+ },
+ {
+  "what": "NI6 the words are shown and the rows are ranked under them (C2, W3)",
+  "file": "src/lib/services/tournament.ts",
+  "from": "  if (state.boardIsStroke && state.boardWaits) return [];",
+  "to": "  if (state.boardIsStroke && state.boardWaits === \"\") return [];",
+  "audit": [
+   "src/lib/__tests__/completing-while-a-board-waits.audit.test.ts",
+   "src/lib/__tests__/a-format-that-needs-a-card-its-course-lacks.audit.test.ts"
+  ]
+ },
+ {
+  "what": "NI36 Net or Gross does not ask the card (L3, D5)",
+  "file": "src/app/actions/tournament.ts",
+  "from": "const cardless = changed && value !== \"gross\" ? await",
+  "to": "const cardless = changed && value === \"\" ? await",
+  "audit": [
+   "src/lib/__tests__/a-format-that-needs-a-card-its-course-lacks.audit.test.ts"
+  ]
+ },
+ {
+  "what": "NI37 the pairs' total over two rounds is ranked though one of them waits (W4)",
+  "file": "src/lib/services/pair-totals.ts",
+  "from": "  if (waits) return { basis, none: waits,",
+  "to": "  if (waits === \"\") return { basis, none: waits,",
+  "audit": [
+   "src/lib/__tests__/a-format-that-needs-a-card-its-course-lacks.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FC2 Save on the round does not say no (D, D4)",
+  "file": "src/app/actions/rounds.ts",
+  "from": "if (cardless) throw new NotSaved({ ok: false, error: cardless });",
+  "to": "if (cardless && at.asksAnOrganizer === null) throw new NotSaved({ ok: false, error: cardless });",
+  "audit": [
+   "src/lib/__tests__/a-format-that-needs-a-card-its-course-lacks.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FC4 a draft is refused too, so a set-up cannot be put in any order (CONTROL D2)",
+  "file": "src/lib/services/round-card-lines.ts",
+  "from": "if (!event || !stage || !isLaunched(event.status) || isMatch(event.shape)) return null;",
+  "to": "if (!event || !stage || isMatch(event.shape)) return null;",
+  "audit": [
+   "src/lib/__tests__/a-format-that-needs-a-card-its-course-lacks.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FC6 the first card of strokes goes in at a course with no card to score it on (A6, A7, B1)",
+  "file": "src/lib/services/course-not-chosen.ts",
+  "from": "const cardless = coming === \"strokes\" ? await withNoCard(stage, matchId, db) : null;",
+  "to": "const cardless = coming === \"strokes\" && matchId === \"\" ? await withNoCard(stage, matchId, db) : null;",
+  "audit": [
+   "src/lib/__tests__/a-format-that-needs-a-card-its-course-lacks.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FC7 a round with a score in it is shut out of its next card (A6)",
+  "file": "src/lib/services/course-not-chosen.ts",
+  "from": "  return scored ? null : { round: await roundAsNamed(",
+  "to": "  return scored && matchId === \"\" ? null : { round: await roundAsNamed(",
+  "audit": [
+   "src/lib/__tests__/a-format-that-needs-a-card-its-course-lacks.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FC10 the board shows points nobody was given strokes for (A8)",
+  "file": "src/lib/services/tournament.ts",
+  "from": "const boardWaits = offNoIndex ? boardWaitsWords(",
+  "to": "const boardWaits = offNoIndex && stableford === null ? boardWaitsWords(",
+  "audit": [
+   "src/lib/__tests__/a-format-that-needs-a-card-its-course-lacks.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LC25 the page does not tell the card who has left (CX-18, CX-19 on the real page)",
+  "file": "src/app/(app)/prizes/page.tsx",
+  "from": "left: inItOrWon.filter((p) => hasLeft.has(p.id)),",
+  "to": "left: inItOrWon.filter((p) => hasLeft.has(p.id) && ruledOut.has(p.id)),",
+  "audit": [
+   "src/lib/__tests__/a-leaver-can-still-be-named-the-winner.audit.test.ts"
+  ]
+ },
+ {
+  "what": "WB18 an opt-out pot refuses to take out somebody who has left (EC-6 opt-out, real rows)",
+  "file": "src/app/actions/money-setup.ts",
+  "from": "where: { id: playerId, eventId: who.eventId },",
+  "to": "where: { id: playerId, eventId: who.eventId, status: \"confirmed\" },",
+  "audit": [
+   "src/lib/__tests__/a-leaver-has-a-box-in-every-pot.audit.test.ts"
+  ]
+ },
+ {
+  "what": "WB19 the Prizes page does not count a leaver's stake, so she has no chip (EC-6, real rows)",
+  "file": "src/app/(app)/prizes/page.tsx",
+  "from": "const stakeholderIds = state.players.map((p) => p.id);",
+  "to": "const stakeholderIds = state.confirmed.map((p) => p.id);",
+  "audit": [
+   "src/lib/__tests__/a-leaver-has-a-box-in-every-pot.audit.test.ts"
+  ]
+ },
+ {
+  "what": "WF14 Everyone with a card replaces the list, and takes out a leaver's stake and a payer with no card (EC-1, EC-2)",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "onClick={() => tick(withCard, true)}",
+  "to": "onClick={() => setList({ ...list, ticks: withCard })}",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-leaver-has-a-box-in-every-pot.audit.test.ts"
+  ]
+ },
+ {
+  "what": "WF16a the skins list has no box for somebody who has left with a stake in (EC-5)",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "              {stakesKept.map((k) => (",
+  "to": "              {stakesKept.slice(0, 0).map((k) => (",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-leaver-has-a-box-in-every-pot.audit.test.ts"
+  ]
+ },
+ {
+  "what": "WF16b the skins pot does not say whose stake is kept (EC-5, EC-6, real rows)",
+  "file": "src/lib/services/skins-pot.ts",
+  "from": "stakesKept: stakesKept(entrantIds, offered.map((p) => p.id), players),",
+  "to": "stakesKept: stakesKept(entrantIds.slice(0, 0), offered.map((p) => p.id), players),",
+  "audit": [
+   "src/lib/__tests__/a-leaver-has-a-box-in-every-pot.audit.test.ts"
+  ]
+ },
+ {
+  "what": "WF16c Prizes does not say whose stake is kept in a contest (EC-6, real rows)",
+  "file": "src/app/(app)/prizes/page.tsx",
+  "from": "stakesKept: stakesKept(m.entrants, fieldIds, state.players),",
+  "to": "stakesKept: stakesKept([], fieldIds, state.players),",
+  "audit": [
+   "src/lib/__tests__/a-leaver-has-a-box-in-every-pot.audit.test.ts"
+  ],
+  "nth": 1
+ },
+ {
+  "what": "WF16e Side games does not say whose stake is kept in a group's own game (EC-7, real rows)",
+  "file": "src/components/money/GroupGames.tsx",
+  "from": "stakesKept: stakesKept(m.entrants, field.map((p) => p.id), state.players),",
+  "to": "stakesKept: stakesKept([], field.map((p) => p.id), state.players),",
+  "audit": [
+   "src/lib/__tests__/a-leaver-has-a-box-in-every-pot.audit.test.ts"
+  ]
+ },
+ {
+  "what": "WF17 a payer drawn in another group now has no box, because she has not left (EC-7)",
+  "file": "src/lib/domain/who-is-in.ts",
+  "from": "  return players.filter((p) => entered.has(p.id) && !boxes.has(p.id))",
+  "to": "  return players.filter((p) => entered.has(p.id) && !boxes.has(p.id) && p.status !== \"confirmed\")",
+  "unit": [
+   "src/lib/domain/__tests__/who-is-in.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-leaver-has-a-box-in-every-pot.audit.test.ts"
+  ]
+ },
+ {
+  "what": "WR1 the leaver's chip is sent on the first press, without the question (EC-6, EC-9)",
+  "file": "src/components/ContestsClient.tsx",
+  "from": "onClick={ask} />}",
+  "to": "onClick={() => { ask(); onTakeOut(); }} />}",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-leaver-has-a-box-in-every-pot.audit.test.ts"
+  ]
+ },
+ {
+  "what": "WR3 the chip of a payer in another group now is still one press (EC-7)",
+  "file": "src/components/ContestsClient.tsx",
+  "from": "onClick={ask} />}",
+  "to": "onClick={who.left ? ask : onTakeOut} />}",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-leaver-has-a-box-in-every-pot.audit.test.ts"
+  ]
+ },
+ {
+  "what": "WR4 the question does not say that her win goes too (EC-11)",
+  "file": "src/components/ContestsClient.tsx",
+  "from": "winGoesToo={won.has(p.id)}",
+  "to": "winGoesToo={won.has(p.id) && c.entryMode === \"\"}",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-leaver-has-a-box-in-every-pot.audit.test.ts"
+  ]
+ },
+ {
+  "what": "WR5 the win is spoken of whoever is named the winner (EC-12)",
+  "file": "src/components/ContestsClient.tsx",
+  "from": "winGoesToo={won.has(p.id)}",
+  "to": "winGoesToo={won.size > 0}",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-leaver-has-a-box-in-every-pot.audit.test.ts"
+  ]
+ },
+ {
+  "what": "WR7 the question does not say there is no way back (EC-6)",
+  "file": "src/lib/domain/who-is-in.ts",
+  "from": "gave the stake back. This cannot be undone here.${",
+  "to": "gave the stake back.${",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-leaver-has-a-box-in-every-pot.audit.test.ts"
+  ]
+ },
+ {
+  "what": "WR8 Side games does not say whose stake is kept in a casual round's own side game (EC-6, real rows)",
+  "file": "src/components/money/GroupGames.tsx",
+  "from": "stakesKept: stakesKept(m.entrants, potFieldIds, state.players),",
+  "to": "stakesKept: stakesKept([], potFieldIds, state.players),",
+  "audit": [
+   "src/lib/__tests__/a-leaver-has-a-box-in-every-pot.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[course cards] Event details sends the empty line of a course that has gone with any other save",
+  "file": "src/components/EventSetupClient.tsx",
+  "from": "              const inherited = !stored ? false : initial.courseId !== stored.courseId || (initial.course !== \"\" && initial.course !== stored.course);",
+  "to": "              const inherited = !stored ? false : initial.courseId !== stored.courseId || initial.course !== stored.course;",
+  "unit": [
+   "src/lib/__tests__/a-lost-save-typed-over-event-setup-and-play-settings.test.tsx"
+  ]
+ },
+ {
+  "what": "[course cards] Event details no longer sends a course the event only inherits from its club",
+  "file": "src/components/EventSetupClient.tsx",
+  "from": "              const inherited = !stored ? false : initial.courseId !== stored.courseId || (initial.course !== \"\" && initial.course !== stored.course);",
+  "to": "              const inherited = !stored ? false : initial.course === \"zz-never\" && (initial.course !== \"\" && initial.course !== stored.course);",
+  "unit": [
+   "src/lib/__tests__/a-lost-save-typed-over-event-setup-and-play-settings.test.tsx"
+  ]
+ },
+ {
+  "what": "[text choice] OVER-CLEAR, Edit: every Members edit turns texts off (controls: same number another way, email in capitals, a note, a first email, the email cleared)",
+  "file": "src/app/actions/roster.ts",
+  "from": "data: { ...data, smsOptIn: textChoiceAfter(member, contactAfter, \"staff\") },",
+  "to": "data: { ...data, smsOptIn: textChoiceAfter(member, contactAfter, \"staff\") && false },",
+  "audit": [
+   "src/lib/__tests__/a-members-text-choice-follows-their-number.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[text choice] OVER-CLEAR, CSV import: every matched line turns texts off (controls: same number another way, blank cell, handicap only; the file put back on its own number is given back by the put-back, so that control stays green here)",
+  "file": "src/app/actions/roster.ts",
+  "from": "      heldById.set(existingId, heldIndex(now));",
+  "to": "      heldById.set(existingId, heldIndex(now));\n      await prisma.member.update({ where: { id: existingId }, data: { smsOptIn: false } });",
+  "audit": [
+   "src/lib/__tests__/a-members-text-choice-follows-their-number.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[text choice] OVER-CLEAR, roster fill: any fill turns texts off, the member's own first number on the entry link included (control: entry link, own first number)",
+  "file": "src/lib/services/roster.ts",
+  "from": "        data: { ...fill, smsOptIn: textChoiceAfter(existing, contactAfter, byThePerson ? \"the person\" : \"staff\") },",
+  "to": "        data: { ...fill, smsOptIn: false as boolean | undefined },",
+  "audit": [
+   "src/lib/__tests__/a-members-text-choice-follows-their-number.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[text choice] READER, audience says nobody agreed (control: a member who agreed and kept the number is texted)",
+  "file": "src/lib/services/messaging.ts",
+  "from": "      smsOptIn: row?.smsOptIn ?? false,",
+  "to": "      smsOptIn: row ? false : false,",
+  "audit": [
+   "src/lib/__tests__/a-members-text-choice-follows-their-number.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[text choice] READER, audience says everybody with a row agreed: the member whose number was replaced is texted again (row: text plan after Edit)",
+  "file": "src/lib/services/messaging.ts",
+  "from": "      smsOptIn: row?.smsOptIn ?? false,",
+  "to": "      smsOptIn: row ? true : false,",
+  "audit": [
+   "src/lib/__tests__/a-members-text-choice-follows-their-number.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[text choice] READER, the plan stops asking the flag of anybody with a number (row: text plan after Edit)",
+  "file": "src/lib/domain/sms.ts",
+  "from": "    if (!r.smsOptIn) {",
+  "to": "    if (!r.smsOptIn && !r.phone.trim()) {",
+  "audit": [
+   "src/lib/__tests__/a-members-text-choice-follows-their-number.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[text choice] UNDO, Edit: the rule's answer is dropped from the write (rows: Edit new number, new email, first number, number cleared, own row; text plan after Edit; staff cleared then the link). The sweep refuses the write too",
+  "file": "src/app/actions/roster.ts",
+  "from": "data: { ...data, smsOptIn: textChoiceAfter(member, contactAfter, \"staff\") },",
+  "to": "data: { ...data, ...(contactAfter ? {} : {}) },",
+  "unit": [
+   "src/lib/__tests__/member-contact-writes-ask-the-text-choice.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-members-text-choice-follows-their-number.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[text choice] UNDO, CSV import: the rule's answer is dropped from the matched-row write (rows: import by email, capitals, name, first and last name, first number, B then C, B then A in two files). The sweep refuses the write too",
+  "file": "src/app/actions/roster.ts",
+  "from": "        data: { ...patch, smsOptIn: textChoiceAfter(start, contactAfter, \"staff\") },",
+  "to": "        data: { ...patch, smsOptIn: start && contactAfter && undefined },",
+  "unit": [
+   "src/lib/__tests__/member-contact-writes-ask-the-text-choice.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-members-text-choice-follows-their-number.audit.test.ts"
+  ]
+ }
+]
