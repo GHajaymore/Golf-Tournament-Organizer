@@ -80,6 +80,14 @@ describe("the last night's results (15 Dec 2026: G133 re-used all 2513, so new t
     expect(last.files["src/a.ts"].mutants).toHaveLength(5);
   });
 
+  // The night of 25 Dec 2026: one crash of 470, stored, and read back as its own answer when the check was run again.
+  it.each(["RuntimeError", "Pending"])("one that ended with no answer (%s) is tried again, and what is the same every time is not", (status) => {
+    const last = report({ "src/a.ts": ["Killed", status, "Ignored", "CompileError", "Survived"] });
+    const { report: out, dropped } = withoutPlainTimeouts(last);
+    expect(dropped).toBe(1);
+    expect((out as typeof last).files["src/a.ts"].mutants.map((m) => m.status)).toEqual(["Killed", "Ignored", "CompileError", "Survived"]);
+  });
+
   it("is what the nightly script does before Stryker starts", () => {
     const script = readSource("scripts", "mutation.mjs");
     expect(script.indexOf("withoutPlainTimeouts(")).toBeGreaterThan(-1);

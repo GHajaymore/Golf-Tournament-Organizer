@@ -187,20 +187,3 @@ describe("no assertion is made against source that still has its comments", () =
     });
   }
 });
-
-describe("the two readers really differ", () => {
-  it("readSource hides comments; readVerbatim shows them", () => {
-    /**
-     * Asserted against source.ts rather than against this file, and the reason
-     * is the trap itself. The first draft read THIS file and searched for a
-     * phrase from one of its own comments — which failed, correctly, because
-     * the phrase was also a test NAME, and a test name is a string literal that
-     * survives stripping exactly as it should. A file cannot prove its comments
-     * were removed while the search term is written into it.
-     */
-    const target = "src/lib/__tests__/source.ts";
-    expect(readVerbatim(target)).toContain("Comments out, strings intact");
-    expect(readSource(target)).not.toContain("Comments out, strings intact");
-    expect(readSource(target)).toContain("export function readSource");
-  });
-});

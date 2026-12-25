@@ -14,10 +14,10 @@ export function browserTestFiles(dir = "e2e"): string[] {
 
 /**
  * The calls that read a LOCATOR in the page's main script world. `page.evaluate` is not one: it is handed no element. A locator's
- * own `.evaluate` is told from it by its first argument, which every one of ours names as an element.
+ * own `.evaluate` is told from it by its first argument, which every one of ours names as an element, with or without a second beside it.
  */
 const MAIN_WORLD_READ =
-  /\.(?:allInnerTexts|allTextContents|evaluateAll|toHaveJSProperty)\s*\(|\.evaluate\s*(?:<[^()]*>)?\(\s*(?:async\s*)?\(?\s*(?:el|elem|element|node|n|e|input|button|btn|box|card|dialog|aside|svg|img|a|b|d|p|s|t|tr|td)\s*(?::[^)=]*)?\)?\s*=>/g;
+  /\.(?:allInnerTexts|allTextContents|evaluateAll|toHaveJSProperty)\s*\(|\.evaluate\s*(?:<[^()]*>)?\(\s*(?:async\s*)?\(?\s*(?:el|elem|element|node|n|e|input|button|btn|box|card|dialog|aside|svg|img|a|b|d|p|s|t|tr|td)\s*(?::[^),=]*)?(?:,[^)=]*)?\)?\s*=>/g;
 
 export const mainWorldReads = (code: string): number => code.match(MAIN_WORLD_READ)?.length ?? 0;
 
