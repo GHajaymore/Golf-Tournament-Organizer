@@ -431,6 +431,12 @@ export function playOffMoneyWords(bet: MatchOfABet, names: { a: string; b: strin
   return playOff === "not-recorded" ? `${match} finished level and no play-off was recorded, so the side game on the match pays nobody.` : "";
 }
 
+/**
+ * The same, for a player outside the match while the organizer keeps the standings from players: the match that waits holds this
+ * player's round too, so they are told why, and not who is level.
+ */
+export const A_MATCH_WAITS_FOR_ITS_PLAY_OFF = "A match in this round is level. The side game on it waits for the play-off.";
+
 /** Every match bet in a round, as one ledger. */
 export function matchBetLedger(bets: MatchBet[]): Net[] {
   const totals = new Map<string, number>();

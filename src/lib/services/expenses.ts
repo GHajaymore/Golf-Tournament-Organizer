@@ -37,6 +37,7 @@ import {
   matchBetLedger,
   matchBetWinner,
   playOffMoneyWords,
+  A_MATCH_WAITS_FOR_ITS_PLAY_OFF,
   waitsForThePlayOff,
   isDerivedKind,
   ranksTheBoard,
@@ -2475,8 +2476,16 @@ export async function roundMoneyFor(
       matchesOver,
       ninesWaiting,
       awaitsPlayOff: gn.awaitsPlayOff,
-      // One that waits holds everybody's round, so everybody is told what it waits for. One that pays nobody is told to its two.
-      playOffLines: gn.playOffLines.filter((l) => l.waits || !lens?.held || l.playerIds.some((id) => id === me?.id)).map((l) => l.words),
+      // While the standings are kept from players, only a match's own players are told which match it is. One that waits holds
+      // everybody's round, so the others are told that much, without a name.
+      playOffLines: [
+        ...new Set(
+          gn.playOffLines.flatMap((l) => {
+            if (!lens?.held || l.playerIds.some((id) => id === me?.id)) return [l.words];
+            return l.waits ? [A_MATCH_WAITS_FOR_ITS_PLAY_OFF] : [];
+          }),
+        ),
+      ],
       cardsToReturn,
       waitsForTheClose,
       sharedBall: sharedBallRound(stage.format),

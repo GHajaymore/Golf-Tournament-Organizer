@@ -144,14 +144,15 @@ describe("a round robin whose last nine are counted back before a sudden death: 
     return { e, round: async (who: Who, held: boolean) => (await roundMoneyFor(e.eventId, e.email(who), { held })).rounds[0] };
   }
 
-  it("the one the last nine part pays nobody and waits for nobody; the other waits, and Ann, whose round it holds, is told so", async () => {
+  it("the one the last nine part waits for nobody; the other waits, and Ann, whose round it holds, is told so: without names while the standings are kept from her", async () => {
     const { e, round } = await twoLevel();
     expect((await moneyFor(e.eventId, e.email("Ann"))).gamesCents).toBe(0);
     const said = (await eventReport(e.eventId))!.sideGames.filter((g) => g.title.startsWith("The match")).flatMap((g) => g.winners.map((w) => w.detail));
     expect(said, "Ann v Bea is over and halved; Cat v Dot has no result yet").toEqual(["halved"]);
     for (const held of [false, true]) {
       for (const who of ["Ann", "Cat"] as const) {
-        expect(await round(who, held), `${who}, standings kept from players: ${held}`).toMatchObject({ final: false, awaitsPlayOff: true, playOffLines: [CAT_AND_DOT_WAIT] });
+        const told = who === "Ann" && held ? "A match in this round is level. The side game on it waits for the play-off." : CAT_AND_DOT_WAIT;
+        expect(await round(who, held), `${who}, standings kept from players: ${held}`).toMatchObject({ final: false, awaitsPlayOff: true, playOffLines: [told] });
       }
     }
   });
