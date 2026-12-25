@@ -582,7 +582,7 @@ day and will drift: search for the expression.
 - `confirmedField` services/handicaps.ts:409 (new); `state.confirmed` tournament.ts:1115; `hasLeftTheField` domain/left-the-field.ts; `myPlayerIds` services/me.ts:62; `strokeCutField` stroke-cut.ts:212; `survivors`/`fieldEnteringRound` domain/cut.ts.
 - ~42 bare inline `where: { eventId, status: "confirmed" }` (66 status reads in all).
 - Inline twins of `myPlayerIds`: dashboard/page.tsx:630; entry/page.tsx:72; game-access.ts:109; player-prizes.ts:33; availability.ts:185; actions/skins.ts:426.
-- Left the field inline: tournament.ts:1234; tournament-result.ts:315; expenses.ts:1170. The spelling left-the-field.ts calls wrong is still at player-access.ts:63 (`status: { not: "withdrawn" }`) and domain/roster-link.ts:110.
+- Left the field inline: tournament.ts:1234; tournament-result.ts:315; expenses.ts:1170. The spelling left-the-field.ts calls wrong is still at player-access.ts:91 (`status: { not: "withdrawn" }`) and domain/roster-link.ts:110.
 - Field of a round after a cut, SIX versions with different conditions: stroke-cut.ts:212-223; tournament.ts:2188-2198; tournament.ts:1660; tournament.ts:2847; expenses.ts:493-496; club-events.ts:300-318.
 - "Who contested the last round": regroup.ts:590-598 and tournament.ts:2507-2512.
 - Cut rule object built four ways: cut-ready.ts:9 `cutRuleOf`; cut.ts:239; cut.ts:307; regroup.ts:613-620.
