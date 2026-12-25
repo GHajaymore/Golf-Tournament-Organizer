@@ -1,0 +1,366 @@
+[
+ {
+  "what": "M39: a plain refusal is forgotten. Red: 'the only copy went'.",
+  "file": "src/components/usePendingCard.ts",
+  "from": "          if (last.fate === \"kept\" && keptNow.current) keepNotTaken(window.localStorage, keptKey, keptCopy(",
+  "to": "          if (last.fate === \"kept\" && keptNow.current && refusedIs === \"again\") keepNotTaken(window.localStorage, keptKey, keptCopy(",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M40: a plain refusal is kept with no time. Red: 'the time is not said'.",
+  "file": "src/components/usePendingCard.ts",
+  "from": "at: thrown.said.at || new Date().toISOString() }",
+  "to": "at: thrown.said.at ?? \"\" }",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M41: a thrown answer (the club could not write its line) is read as a refusal and kept. Red: 'a failure was read as an answer'.",
+  "file": "src/components/usePendingCard.ts",
+  "from": "  if (!(thrown instanceof ReturnedRefusal)) return null;",
+  "to": "  if (thrown instanceof TypeError) return null;\n  if (!(thrown instanceof ReturnedRefusal)) return refusedIs === \"kept\" ? { fate: \"kept\", at: new Date().toISOString() } : null;",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M42: no signal is read as an answer. Red: 'no signal was read as the club's answer'.",
+  "file": "src/components/usePendingCard.ts",
+  "from": "  if (!(thrown instanceof ReturnedRefusal)) return null;",
+  "to": "  if (thrown instanceof TypeError && refusedIs === \"kept\") return { fate: \"kept\", at: new Date().toISOString() };\n  if (!(thrown instanceof ReturnedRefusal)) return null;",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M43: the signal coming back sends nothing (only a new load does). Red: 'not sent once when the signal came back'.",
+  "file": "src/components/KeptCards.tsx",
+  "from": "    refusedIs: \"kept\",",
+  "to": "    refusedIs: \"kept\",\n    enabled: useRef(typeof navigator === \"undefined\" || navigator.onLine !== false).current,",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M44: an answer with no line (1-l) is said as one the club has. Red: 'one press would lose the only copy'.",
+  "file": "src/components/usePendingCard.ts",
+  "from": "          if (last.fate === \"kept\" && keptNow.current) keepNotTaken(window.localStorage, keptKey, keptCopy(",
+  "to": "          if (last.fate === \"kept\" && keptNow.current) keepNotTaken(window.localStorage, keptKey, toldCopy(",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M45: a copy the club TOOK is said as not saved. Red: 'said as not saved or not sent, and the club has it'.",
+  "file": "src/components/KeptCards.tsx",
+  "from": "  if (fate === \"taken\") return <Saved ",
+  "to": "  if (fate === \"taken\" && match === \"\") return <Saved ",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M46: Got it asks a question first. Red: 'Got it did not put it away in one press'.",
+  "file": "src/components/KeptCards.tsx",
+  "from": "<GotIt onClick={() => remove(record)} />",
+  "to": "<GotIt onClick={() => setAsking(id)} />",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M47: Got it puts every told card away. Red: 'one press put both away, or neither'.",
+  "file": "src/components/KeptCards.tsx",
+  "from": "<GotIt onClick={() => remove(record)} />",
+  "to": "<GotIt onClick={() => kept.filter((one) => one.told).forEach(remove)} />",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M49: a copy on its way offers Remove. Red: 'a card on its way offers a press'.",
+  "file": "src/components/KeptCards.tsx",
+  "from": "holder }, now), held]} />;",
+  "to": "holder }, now), held]}>\n      <button type=\"button\" className=\"btn btn-secondary\">\n        Remove from this phone\n      </button>\n    </Block>;",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M50: a stroke card is said to hold holes. Red: 'a line of the ruling is missing from the block'. [re-aimed for train 2]",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "  const what = kept.kind === \"scores\" ? \"scores\" : \"holes\";",
+  "to": "  const what = kept.kind === \"scores\" ? \"holes\" : \"holes\";",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M56: a card on screen puts a plain refusal away as kept. Red: 'a refusal the club may yet take left the queue'.",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "    refusedIs: \"again\",",
+  "to": "    refusedIs: \"kept\",",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M57: the same for the stroke card. Red: 'a refusal the club may yet take left the queue'.",
+  "file": "src/components/MatchStrokeKeeper.tsx",
+  "from": "    refusedIs: \"again\",",
+  "to": "    refusedIs: \"kept\",",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M58: a card on screen leaves a second copy of what it has just said. Red: 'said on the card, and kept to be said again'.",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "    keepsTheAnswer: false,",
+  "to": "    keepsTheAnswer: true,",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M59: the same for the stroke card. Red: 'said on the card, and kept to be said again'.",
+  "file": "src/components/MatchStrokeKeeper.tsx",
+  "from": "    keepsTheAnswer: false,",
+  "to": "    keepsTheAnswer: true,",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M60: a kept copy the club has since taken still says the club does not have it. Red: 'the club has it, and the phone still keeps it as not taken'.",
+  "file": "src/components/usePendingCard.ts",
+  "from": "      if (keptNow.current && letGoOf.current !== sent) {",
+  "to": "      if (keptNow.current && letGoOf.current !== sent && n < 0) {",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M61: a taken save clears every kept card of the match. Red: 'a card the club still does not have went with it'.",
+  "file": "src/lib/domain/pending-card.ts",
+  "from": "!sameCard(kept, card) || !(laid || everyHoleIsIn(kept.copy, card.copy));",
+  "to": "(!sameCard(kept, card) && kept.matchId !== card.matchId) || !(laid || kept.v === 1 || everyHoleIsIn(kept.copy, card.copy));",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M62: any answer clears the kept copy, a refusal too. Red: 'the only copy went, or is there twice'.",
+  "file": "src/components/usePendingCard.ts",
+  "from": "      const last = lastWordIn(e, refusedIs);",
+  "to": "      const last = lastWordIn(e, refusedIs);\n      if (keptNow.current && last === null) clearKeptOnceTaken(window.localStorage, keptKey, keptCopy(keptNow.current, { copy: sent, words: \"\", at: \"\" }), true);",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M63: a second copy of the rule for another pair's answer is left in a keeper. Red: 'a third sender would be a third copy of this rule'.",
+  "file": "src/components/MatchStrokeKeeper.tsx",
+  "from": "          queue.letGoOrThrow(other, value);",
+  "to": "          if (!queue.letGo(other, value)) throw new Error(other.error);",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M64: a tapped copy at the round code is hidden once the phone is opened under another name. Red: 'opened as dee: what the phone holds is hidden'. [re-aimed for train 2]",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "  return makers || phones ? true : null;",
+  "to": "  return makers || (phones && !copy.strokes.some((v) => typeof v === \"string\")) ? true : null;",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M65: the block is shown while the list still offers that match with that pair. Red: 'said as stranded, and its card is one press away'. [re-aimed for train 2]",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "  const phones = offered !== null && !stillOffered(offered, matchId, copy.seen);",
+  "to": "  const phones = offered !== null && (matchId !== \"\" || !stillOffered(offered, matchId, copy.seen));",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M66: the list is asked for the match and not its pair, so a final drawn again under the same id is never found. Red: finder, 'drawn again', toEqual([\"holes m1\", \"scores m1\", \"scores m3\"]). [re-aimed: the lighter card page is on the train]",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "m.id === matchId && (pair ? m.seen[0] === pair[0]",
+  "to": "m.id === matchId && (matchId !== \"\" ? true : pair ? m.seen[0] === pair[0]",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M69: with no list handed over (a lineup not announced) every copy is the phone's. Red: finder, toEqual([\"scores m3\"]). [re-aimed for train 2]",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "  const phones = offered !== null && !stillOffered(offered, matchId, copy.seen);",
+  "to": "  const phones = offered === null || !stillOffered(offered, matchId, copy.seen);",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M70: the phone's stroke copy is said and sent as the opened player's own. Red: 'whose ball it is, is not said to a phone that is not Bea'.",
+  "file": "src/components/KeptCards.tsx",
+  "from": "  const holder = found.ball === reader.playerId ? null : kept.holder;",
+  "to": "  const holder = found.ball === null || found.ball !== reader.playerId ? null : kept.holder;",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M71: opening a page writes the reader's name on the copy. Red: 'only a card that takes it may'.",
+  "file": "src/components/KeptCards.tsx",
+  "from": "    push(recovered);",
+  "to": "    push({ ...recovered, by: kept.by });",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M72: the answer at the round code says 'you' and 'Your'. Red: 'is not answered in the ruling's words', the round code tapped; and S4b.",
+  "file": "src/lib/services/drawn-again.ts",
+  "from": "  if (!asked) return clubHasEveryFigure(answer(\"a-phone\"));",
+  "to": "  if (!asked) return clubHasEveryFigure(answer(inItBefore && !inItNow ? \"out-of-it\" : \"in-it\"));",
+  "audit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.audit.test.ts"
+  ]
+ },
+ {
+  "what": "M73: the club's line names the slot's player. Red: 'a phone nobody named is said to be somebody's'; S4b: the line names somebody.",
+  "file": "src/lib/services/drawn-again.ts",
+  "from": "  const whose = asked ? (names.get(who ?? \"\") ?? \"A player\") : null;",
+  "to": "  const whose = asked || who ? (names.get(who ?? \"\") ?? \"A player\") : null;",
+  "audit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.audit.test.ts"
+  ]
+ },
+ {
+  "what": "M74: My match hides a copy made at the round code. Red: finder, 'holes m2 (shown only)'; and no block. [re-aimed for train 2]",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "stageId: by.stageId }) ? false : null;",
+  "to": "stageId: by.stageId }) ? null : null;",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M75: My match sends a copy made at the round code. Red: 'sent by a page whose session is not the round's'. [re-aimed for train 2]",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "stageId: by.stageId }) ? false : null;",
+  "to": "stageId: by.stageId }) ? true : null;",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M76: the mark is not read: a refusal only for now is put away as not saved. Red: 'put away as not saved: the club would have taken it tomorrow', holes and scores.",
+  "file": "src/lib/domain/pending-card.ts",
+  "from": "  if (said.wait) return \"again\";",
+  "to": "  if (said.wait === \"never\") return \"again\";",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M77: the mark is dropped on its way from the answer. Red: the same, only for now.",
+  "file": "src/lib/domain/match-card-base.ts",
+  "from": "\"mayHold\", \"wait\"] as const",
+  "to": "\"mayHold\"] as const",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M78: a refusal only for now is tried on the timer. Red: 'tried again on a timer'.",
+  "file": "src/components/usePendingCard.ts",
+  "from": "  const forNow = answered?.wait !== undefined;",
+  "to": "  const forNow = answered?.wait !== undefined && playerId === \"\";",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M79: a refusal only for now is not tried when the signal returns. Red: 'not tried ONCE when the signal came back'.",
+  "file": "src/components/usePendingCard.ts",
+  "from": "      if (up) void attempt();",
+  "to": "      if (up && !forNow) void attempt();",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M80: the ended code's words and the others' are swapped. Red: 'what to do is not said' and 'the door's reason is not said'.",
+  "file": "src/components/KeptCards.tsx",
+  "from": "answered?.wait === \"code\" ? { is: \"code\" } : answered?.wait === \"later\" ||",
+  "to": "answered?.wait === \"later\" ? { is: \"code\" } : answered?.wait === \"code\" ||",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M81: the ended session is not marked. Red: marksOn, the code's session has ended, toEqual(['wait: code']).",
+  "file": "src/app/actions/play.ts",
+  "from": "  if (!session) return { ok: false, ...(await playEnded()) };",
+  "nth": 1,
+  "to": "  if (!session) return { ok: false, error: await playEndedWords() };",
+  "audit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.audit.test.ts"
+  ]
+ },
+ {
+  "what": "M82: not started is not marked. Red: marksOn, the tournament is not published yet, cards.",
+  "file": "src/app/actions/play.ts",
+  "from": "  if (notStarted) return { ok: false, error: notStarted, wait: \"later\" };",
+  "nth": 2,
+  "to": "  if (notStarted) return { ok: false, error: notStarted };",
+  "audit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.audit.test.ts"
+  ]
+ },
+ {
+  "what": "M83: no course chosen is not marked. Red: marksOn, two courses, holes.",
+  "file": "src/app/actions/play.ts",
+  "from": "  if (noCourse) return { ok: false, error: noCourse, wait: \"later\" };",
+  "nth": 1,
+  "to": "  if (noCourse) return { ok: false, error: noCourse };",
+  "audit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.audit.test.ts"
+  ]
+ },
+ {
+  "what": "M84: a lineup not announced is not marked. Red: marksOn, a cup lineup not announced, cards.",
+  "file": "src/app/actions/play.ts",
+  "from": "  if (lineupHidden(stage)) return { ok: false, error: LINEUP_HIDDEN, wait: \"later\" };",
+  "to": "  if (lineupHidden(stage)) return { ok: false, error: LINEUP_HIDDEN };",
+  "audit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.audit.test.ts"
+  ]
+ },
+ {
+  "what": "M85: the archived club is marked as only for now. Red: marksOn, the club is archived, toEqual([]).",
+  "file": "src/app/actions/play.ts",
+  "from": "  if (archived) return { ok: false, error: archived };",
+  "nth": 1,
+  "to": "  if (archived) return { ok: false, error: archived, wait: \"later\" };",
+  "audit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.audit.test.ts"
+  ]
+ },
+ {
+  "what": "M86: taken, and nothing is said. Red: 'no block says \"Saved: the club has it\"'.",
+  "file": "src/components/KeptCards.tsx",
+  "from": "  if (fate === \"taken\") return <Saved ",
+  "to": "  if (fate === \"taken\" && match !== \"\") return null;\n  if (fate === \"taken\") return <Saved ",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ }
+]
