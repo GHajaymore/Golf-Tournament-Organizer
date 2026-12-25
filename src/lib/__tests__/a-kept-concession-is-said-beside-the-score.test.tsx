@@ -127,6 +127,24 @@ describe.each(CARDS)("%s", (_card, screen) => {
   });
 });
 
+/** While the concession decides the match, the card kept by taps says who conceded over the way on. The line beside the score opens with the same words. */
+describe("a concession that stands over a card its own side has won, on the card kept by taps", () => {
+  const SHORT = `${ANN} conceded this match, so ${BEN} is the winner.`;
+  const LONG = `${SHORT} The scores on this card make ${ANN} the winner, 3&1, but the concession stands. If that is wrong, tell the organizer.`;
+  const card = (m: KeptMatch) =>
+    words(renderToStaticMarkup(<MatchKeeper {...drawnFor} match={{ ...m, concededBy: { side: "A", absent: false } }} holes={18} pars={FOURS} saveHoles={ok} saveResult={ok} next={<a href="/me">Back to today</a>} />));
+  it.each([
+    ["the card won: the whole line", WON, LONG],
+    ["the card not won: only who conceded", TWO_UP, SHORT],
+  ])("says who conceded once, and keeps the way on: %s", (_what, holes, says) => {
+    const drawn = card(match(holes, LONG));
+    expect(drawn).toContain(says);
+    expect(drawn.split("conceded this match").length - 1).toBe(1);
+    expect(drawn.includes("but the concession stands")).toBe(says === LONG);
+    expect(drawn).toContain("Back to today");
+  });
+});
+
 const wait = (ms = 10) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 
 describe("a tap on the card kept by taps", () => {

@@ -62,7 +62,7 @@ import { lineupHidden, LINEUP_HIDDEN } from "@/lib/domain/cup-lineup";
 import { CupSessionNav } from "@/components/CupSessionNav";
 import { CasualRoundScreen } from "@/components/CasualRoundScreen";
 import { RoundNeedsCourse, type RoundNeedingCourse } from "@/components/entry/RoundNeedsCourse";
-import { courseWithNoCardFor, roundWithNoCourse, roundsToPutRight } from "@/lib/services/course-not-chosen";
+import { courseWithNoCardFor, mayHaveNoCourseChosen, roundWithNoCourse, roundsToPutRight } from "@/lib/services/course-not-chosen";
 import { flightLabel } from "@/lib/domain/flight-label";
 import { dayAtClubForEvent } from "@/lib/services/club-clock";
 import { roundRefusalsFor } from "@/lib/services/round-change";
@@ -230,7 +230,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
     if (casualRound) return null;
     const scored = toPutRight.find((r) => r.stageId === stageId);
     if (scored) return { stageId, round: scored.round, scored: true, gross: scored.gross, said: scored.said };
-    const bare = await roundWithNoCourse(stageId, null);
+    const bare = mayHaveNoCourseChosen(state, stageId) ? await roundWithNoCourse(stageId, null) : null;
     if (bare && !bare.scored && bare.at === "not-chosen") return { stageId, round: bare.round, scored: false, gross: bare.gross };
     const round = state.stages.find((s) => s.id === stageId);
     if (!round || state.roundsWithResults.has(stageId) || isKnockoutRound(round.type) || matchKeptBy(round) === "holes") return null;

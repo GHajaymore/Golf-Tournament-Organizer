@@ -120,7 +120,7 @@ test("My match: a hole put back after a lost answer is what the club holds, and 
 /**
  * Ann is 2 up after 16 and has to go: she concedes. Then she gives herself 17 by mistake: 3&1 by the card. A concession is final between the
  * players (Rule 3.2b), so Ben is still the winner, and her phone is told by its own save, with nothing loaded again. Then 17 goes to Ben, as
- * it was played: 1 up with 1 to play is not won, and there is nothing to say. Last, the committee enters the 17 as Ann's from a screen that
+ * it was played: 1 up with 1 to play is not won, and only the concession is said. Who conceded is said once on her screen, never twice. Last, the committee enters the 17 as Ann's from a screen that
  * showed the concession (written here as that press leaves it): the card decides, and her page says what became of the concession.
  */
 test("My match: a concession over a won card is said, whole on the screen, and no longer once the score is put right", async ({ browser, baseURL }, info) => {
@@ -166,7 +166,9 @@ test("My match: a concession over a won card is said, whole on the screen, and n
     const said = page.getByRole("status").filter({ hasText: "conceded this match" });
     await open();
     await expect(chip(page, 17), "the card is not drawn, so nothing said on it proves nothing").toBeVisible();
-    await expect(said, "CONTROL: the concession decides, and nothing is said of the scores").toHaveCount(0);
+    /** What her card says of a concession the scores do not go against. */
+    const STANDS = `${ann} conceded this match, so ${ben} is the winner.`;
+    await expect(said, "CONTROL: the concession decides, and nothing is said of the scores").toHaveText(STANDS);
 
     /** The line, all of it on the screen. */
     const whole = async () => {
@@ -195,14 +197,14 @@ test("My match: a concession over a won card is said, whole on the screen, and n
       await whole();
     });
 
-    await test.step("17 put right: the line goes, the concession stands, and the page opened again says nothing of it", async () => {
+    await test.step("17 put right: the line goes, the concession stands, and the page opened again says only that", async () => {
       await give(page, 17, ben);
-      await expect(said, "the line is said over a card that is not won").toHaveCount(0);
+      await expect(said, "the line is said over a card that is not won").toHaveText(STANDS);
       await expect.poll(atTheClub, { timeout: 20_000, message: "the concession does not stand, or 17 was not stored" }).toEqual({ seventeen: "B", conceded: true });
       await open();
       await expect(chip(page, 17), "the card is not drawn").toBeVisible();
       await expect(chip(page, 17), "the page opened again does not show 17 as it was put right").toHaveAccessibleName(new RegExp(`won by ${literal(ben)}`));
-      await expect(said, "the page opened again still says it").toHaveCount(0);
+      await expect(said, "the page opened again still says it").toHaveText(STANDS);
     });
 
     await test.step("the committee's own 17 wins the card: the scores decide, and her page says the concession is kept beneath them", async () => {

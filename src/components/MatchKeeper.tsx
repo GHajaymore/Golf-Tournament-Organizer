@@ -30,6 +30,7 @@ import {
   type QueuedMatchCard,
   type RefusalMarks,
 } from "@/lib/domain/match-card-base";
+import { concessionLineHolds } from "@/lib/domain/concession-kept";
 import type { Sides } from "@/lib/domain/drawn-as-seen";
 import { DrawnAgainNote, DrawThisPageAgain, OpenMatch, ToldOfACopy, type Told } from "./DrawnAgainNote";
 import { CardConflict } from "./CardConflict";
@@ -212,6 +213,8 @@ function TapCard(props: MatchKeeperProps) {
   // Two ways a finished match arrives: tapped hole by hole as it was played,
   // or phoned in from the green as "3&2". Both write the same record.
   const [entryMode, setEntryMode] = useState<"holes" | "result">(phoned ? "result" : "holes");
+  /** Who conceded is said beside the score, by the line that says what the scores make of it. */
+  const saidBeside = entryMode === "holes" && !!m.concededLine && concessionLineHolds(m, holes);
   const [resultWinner, setResultWinner] = useState<"A" | "H" | "B">(stored?.winner ?? "A");
   // The Final result's own "saved", apart from the hole-by-hole one: sharing it
   // read "Saved" on a result nobody had sent.
@@ -737,12 +740,15 @@ function TapCard(props: MatchKeeperProps) {
       {told && <ToldOfACopy told={told} page={props.sides} />}
       {pageIsOld && <DrawThisPageAgain />}
 
-      {/* Over by a concession, so the way on is here, on both tabs: neither "Match over" box below says it as well. */}
-      {conceded && (
+      {/* Over by a concession, so the way on is here, on both tabs: neither "Match over" box below says it as well. Where the scores
+          go against it, the line beside them opens with this very sentence (`ConcessionBeneath`), and it is said once. */}
+      {conceded && (!saidBeside || props.next) && (
         <div className="card elev-sm" style={{ padding: "10px 12px", display: "flex", flexDirection: "column", gap: 8, marginBottom: 10 }}>
-          <p role="status" style={{ margin: 0, fontSize: 15, fontWeight: 600, overflowWrap: "anywhere" }}>
-            {conceded.absent ? `${gave} did not turn up for this match.` : `${gave} conceded this match, so ${won} is the winner.`}
-          </p>
+          {!saidBeside && (
+            <p role="status" style={{ margin: 0, fontSize: 15, fontWeight: 600, overflowWrap: "anywhere" }}>
+              {conceded.absent ? `${gave} did not turn up for this match.` : `${gave} conceded this match, so ${won} is the winner.`}
+            </p>
+          )}
           {props.next}
         </div>
       )}

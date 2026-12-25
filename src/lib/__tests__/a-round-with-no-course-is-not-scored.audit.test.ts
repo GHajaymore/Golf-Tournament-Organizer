@@ -33,7 +33,7 @@ const { applyMatchResult, importScores, importTeamScores, keepMyMatchCard, publi
   await import("@/app/actions/tournament");
 const { loadEventState } = await import("../services/tournament");
 const { roundCardLines } = await import("../services/round-card-lines");
-const { roundsStillToGetACourse } = await import("../services/course-not-chosen");
+const { mayHaveNoCourseChosen, roundsStillToGetACourse, roundWithNoCourse } = await import("../services/course-not-chosen");
 
 const prisma = new PrismaClient();
 const TAG = "zz-nocourse";
@@ -243,6 +243,20 @@ describe("two courses, and nobody has said which", () => {
     expect(await said()).toEqual([]);
     const gross = await tournament({ one: { ...MATCHES, scoringBasis: "gross" } });
     expect(await roundsStillToGetACourse((await loadEventState(gross.event))!), "a round that needs no card").toEqual([]);
+  });
+
+  // Score entry asks the round's own row on every draw, and only where this says it may have a course to choose.
+  it("what a screen has loaded says which rounds are worth asking: never no of one whose course nobody has chosen", async () => {
+    const asked = async (t: Made, stageId: string) => [mayHaveNoCourseChosen((await loadEventState(t.event))!, stageId), (await roundWithNoCourse(stageId, null))?.at ?? null];
+    const t = await tournament();
+    expect(await asked(t, t.one)).toEqual([true, "not-chosen"]);
+    expect(await asked(t, t.two), "a round that names its course").toEqual([false, null]);
+    const away = await tournament({ venues: [f.first, f.second], one: { courseId: await course("links taken off it", PAR_71, []) } });
+    expect(await asked(away, away.one), "a course no longer on the tournament").toEqual([true, "not-chosen"]);
+    const sole = await tournament({ venues: [f.first] });
+    expect(await asked(sole, sole.one), "one course: it is that one").toEqual([false, null]);
+    const none = await tournament({ venues: [] });
+    expect(await asked(none, none.one), "none at all: Score entry has its own words for that").toEqual([false, "none"]);
   });
 
   it("a round of cards takes none from the secretary, and takes them once the course is chosen", async () => {

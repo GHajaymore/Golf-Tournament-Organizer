@@ -144,7 +144,8 @@ describe("every viewport CI claims to test is actually tested", () => {
     // once the first two cuts left it the critical path (29:27 whole, 2026-11-04), then in THREE when its second
     // half ran into the 42-minute limit with 167 tests unrun (run 48948654156, 2026-12-12).
     expect(byProject.get("desktop")?.length, "the desktop leg is no longer three shards").toBe(3);
-    expect(byProject.get("phone")?.length, "the phone leg is no longer three shards").toBe(3);
+    // In FOUR since a third of it reached the 50-minute limit with none of its tests failed (run 51799634823, 2026-12-25).
+    expect(byProject.get("phone")?.length, "the phone leg is no longer four shards").toBe(4);
     expect(byProject.get("small-phone")?.length, "the small-phone leg is no longer three shards").toBe(3);
   });
 

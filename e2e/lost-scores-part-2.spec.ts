@@ -219,8 +219,14 @@ const putHoles = (matchId: string, holes: string, scoreStatus = "pending") =>
     },
   });
 
-/** A match's hole save, and nothing else: its body starts with the match's id and a card. */
-const isHoleSave = (matchId: string) => (req: Request) => req.method() === "POST" && (req.postData() ?? "").startsWith(`["${matchId}",[`);
+/**
+ * A match's hole save, and nothing else: its body starts with the match's id and a card, whose first hole is a side, a half or
+ * nothing yet. A Clear's starts with the id and the two sides it was drawn for, by their ids.
+ */
+const isHoleSave = (matchId: string) => (req: Request) => {
+  const body = req.postData() ?? "";
+  return req.method() === "POST" && body.startsWith(`["${matchId}",[`) && /^(?:null|"[ABH]")[,\]]/.test(body.slice(`["${matchId}",[`.length));
+};
 
 type Save = { url: string; headers: Record<string, string>; body: string; answer: () => void; lose: () => void };
 
@@ -467,7 +473,7 @@ type ClearLine = "answered" | "stored, answer lost" | "never reached the club";
 const CLEAR_IN_DOUBT = "We cannot tell whether that match was cleared. Reload to see what the club holds before you press Clear again.";
 
 const singlesHoles = () => holesOf(ids.singlesMatch);
-/** A Clear of the singles match, and nothing else pressed here: a hole save sends a card (`[`) after the match's id. */
+/** A Clear of the singles match, and nothing else pressed here: a hole save sends a card after the match's id. */
 const isClear = (req: Request) => {
   if (req.method() !== "POST") return false;
   const body = req.postData() ?? "";
@@ -663,16 +669,16 @@ test.describe("N-C2C: staff and team cards keep every score with no signal", () 
       for (const [n, who] of [p1, p2].entries()) {
         await pickPlayer(page, who);
         for (const [i, s] of typedFor(n).entries()) await expect(deskHole(page, i), `${who.name}'s hole ${i + 1} was lost when the page closed`).toHaveValue(String(s));
-        // The "Not saved yet" line is not drawn while a save is out, so it is read only when Save can be pressed again.
-        await expect(save, "the save before this one never ended").toBeEnabled({ timeout: 30_000 });
-        await expect(notSaved, `${who.name}'s card is not said to be unsaved before it is saved`).toContainText(who.name, { timeout: 20_000 });
-        await save.click();
+      }
+      expect(await strokesOf("scorecard", ids.medalRound, p1.id), "CONTROL: a card went to the club before Save was pressed").toEqual([]);
+      // One press sends every card the line names, whoever's is on the screen.
+      await save.click();
+      for (const [n, who] of [p1, p2].entries())
         await expect
           .poll(() => strokesOf("scorecard", ids.medalRound, who.id), { timeout: 30_000, message: `${who.name}'s card did not reach the club whole, once` })
           .toEqual([typedFor(n)]);
-        await expect(save, `${who.name}'s card is at the club and its save never ended`).toBeEnabled({ timeout: 30_000 });
-        await expect(notSaved.filter({ hasText: who.name }), `${who.name}'s card is at the club and is still said to be unsaved`).toHaveCount(0, { timeout: 20_000 });
-      }
+      // The line is not drawn while a save is out, so it is read only when Save can be pressed again.
+      await expect(save, "both cards are at the club and the save never ended").toBeEnabled({ timeout: 30_000 });
       await expect(notSaved, "everything is at the club and the screen still says it is not").toHaveCount(0, { timeout: 20_000 });
       expect(errs.filter((e) => !/Load failed|Failed to fetch|NetworkError|ERR_INTERNET_DISCONNECTED/.test(e))).toEqual([]);
     } finally {

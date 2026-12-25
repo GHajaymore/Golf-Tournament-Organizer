@@ -204,7 +204,7 @@ describe("a Final result and a Clear are one press on the whole match", () => {
   const cleared = (club: Club, p: Page) => {
     const press = pressOnTheWhole(p);
     if (press === null) throw new Error("the page counted no press");
-    const is = orderOfTheWhole({ page: p, press, writeNo: club.writeNo, sends: readSends(club.sends, 3), stored: club.card });
+    const is = orderOfTheWhole({ page: p, press, writeNo: club.writeNo, sends: readSends(club.sends, 3), stored: club.card, cards: [] });
     if (is !== "next") return is;
     club.writeNo += 1;
     club.sends = sendsColumn(

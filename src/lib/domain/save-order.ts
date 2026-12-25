@@ -18,7 +18,7 @@
  *   5  s is what the page read, and nobody has written
  *      the hole since the number it had taken in          written
  *   6  anything else                                      the whole save is refused, with the club's card
- * A Final result and a Clear are ONE press on the whole match (`orderOfTheWhole`).
+ * A Final result and a Clear are ONE press on the whole match (`orderOfTheWhole`), judged beside the match's stroke cards.
  *
  * A stamp is believed only while the hole still holds the value it was stamped with. So a writer that knows nothing of this
  * (a results file, a round cleared, a match worked again from its cards) leaves no untruth behind it.
@@ -218,13 +218,30 @@ export function pressOnTheWhole(page: Page): number | null {
  * THE SAME RULE for one press on the whole match, a Final result or a Clear. "older": this press, or a later one of that page
  * on any hole, is in already, so nothing is written (line 2). "since": somebody else has written a hole since the number the
  * page had taken in (line 6). "next": neither, and what the match may hold is the door's own question, asked as before.
+ *
+ * `cards`: what is kept beside each stroke card of the match. A stroke score moves its hole of the match in nobody's name
+ * (`sendsOfAMovedCard`), so a person who scored a hole and pressed Clear before the club had answered was told that somebody
+ * else had changed the match (25 Dec 2026): that hole is their own too (`movedByItsOwnCard`).
  */
-export function orderOfTheWhole(input: { page: Page; press: number; writeNo: number; sends: Sends; stored: readonly SavedCell[] }): "older" | "since" | "next" {
-  const { page, press, writeNo, sends, stored } = input;
+export function orderOfTheWhole(input: { page: Page; press: number; writeNo: number; sends: Sends; stored: readonly SavedCell[]; cards: readonly Sends[] }): "older" | "since" | "next" {
+  const { page, press, writeNo, sends, stored, cards } = input;
   const last = lastOf(sends, page);
   if (last.some((n) => Math.abs(n) >= press)) return "older";
-  const since = sends.holes.some((stamp, i) => writtenSince(stamp, page.seen, writeNo) && !isOwn(stamp, last[i] ?? 0, stored[i] ?? null));
+  const since = sends.holes.some(
+    (stamp, i) => writtenSince(stamp, page.seen, writeNo) && !isOwn(stamp, last[i] ?? 0, stored[i] ?? null) && !movedByItsOwnCard(stamp, stored[i] ?? null, cards, page, i),
+  );
   return since ? "since" : "next";
+}
+
+/**
+ * Was this hole of the match moved by a stroke card, and is every score the match's cards hold on it this same page's own last
+ * press there? With one that somebody else has put there it is not. The match says no more of who: a card's numbers are its own,
+ * so whether the page had heard that one cannot be told, and the press is asked about.
+ */
+function movedByItsOwnCard(stamp: Stamp | null, stored: SavedCell, cards: readonly Sends[], page: Page, hole: number): boolean {
+  if (stamp === null || stamp.under === undefined || stamp.value !== stored) return false;
+  const own = cards.filter((card) => (lastOf(card, page)[hole] ?? 0) > 0);
+  return own.length > 0 && cards.every((card) => own.includes(card) || (card.holes[hole]?.value ?? null) === null);
 }
 
 /** A page's one press, on every hole of the match: what `sendsAfter` is told of a Final result or a Clear. */

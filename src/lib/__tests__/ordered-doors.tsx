@@ -43,7 +43,7 @@ function write(after: Card, page: Page | null, took: readonly number[]) {
 /** Clear, one press on the whole of it: `clearMatch`. */
 function clearedInOrder(page: Page): Said {
   const press = pressOnTheWhole(page) ?? 0;
-  const is = orderOfTheWhole({ page, press, writeNo: row.writeNo, sends: row.sends, stored: club.held });
+  const is = orderOfTheWhole({ page, press, writeNo: row.writeNo, sends: row.sends, stored: club.held, cards: [] });
   if (is === "since") return { ok: false, stored: [...club.held], words: MATCH_CHANGED_ELSEWHERE, writeNo: row.writeNo };
   if (is === "older") return { ok: true, stored: [...club.held], words: "", writeNo: row.writeNo, notIn: byNumber(club.held.flatMap((v, i) => (v === null ? [] : [i]))) };
   const none: Card = club.held.map(() => null);
@@ -171,7 +171,7 @@ export function aMatchAtTheClub(total: number, first: MatchHeld) {
       const press = page === null ? null : pressOnTheWhole(page);
       const whole = page === null || press === null ? null : onEveryHole(page, press, total);
       if (whole !== null && press !== null) {
-        const is = orderOfTheWhole({ page: whole, press, writeNo, sends, stored: held.holes });
+        const is = orderOfTheWhole({ page: whole, press, writeNo, sends, stored: held.holes, cards: [] });
         if (is === "older") {
           const notIn = everyHole.filter((i) => held.holes[i] !== writing.holes[i]);
           return { ok: true, writeNo, ...stoodInstead(column, total, notIn), ...(notIn.length > 0 ? { notIn: byNumber(notIn) } : {}) };

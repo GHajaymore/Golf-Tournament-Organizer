@@ -235,7 +235,7 @@ export function pressInOrder(input: {
   /** The match's holes as they are, and as this press leaves them. */
   stored: readonly SavedCell[];
   after: readonly SavedCell[];
-  /** What is kept beside the stroke cards the press takes away with it: a later press of that page on one of them is later than this. */
+  /** What is kept beside each stroke card of the match: a later press of that page on one is later than this, and a hole its own score moved is its own. */
   cards: readonly Sends[];
 }): PressOnTheWhole {
   const { page, match, no, stored, after, cards } = input;
@@ -249,7 +249,7 @@ export function pressInOrder(input: {
   const took = after.map((_, i) => i);
   const older = laterPressIsIn(cards, page, press);
   return {
-    is: older ? "older" : orderOfTheWhole({ page, press, writeNo: match.writeNo, sends, stored }),
+    is: older ? "older" : orderOfTheWhole({ page, press, writeNo: match.writeNo, sends, stored, cards }),
     notIn: took.filter((i) => (stored[i] ?? null) !== (after[i] ?? null)),
     written: sendsColumn(sendsAfter({ sends, no, before: stored, after, page: whole, took, whole: true })),
     pressed: sendsColumn(sendsAfter({ sends, no: match.writeNo, before: stored, after: stored, page: whole, took, whole: false })),

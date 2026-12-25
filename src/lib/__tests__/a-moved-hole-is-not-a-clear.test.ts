@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { judgeSave, ownLaterScore, readSends, sendsColumn, sendsOfAMovedCard, sendsOfANewCard, withTheCardsPresses, type Page } from "@/lib/domain/save-order";
+import { judgeSave, orderOfTheWhole, ownLaterScore, readSends, sendsColumn, sendsOfAMovedCard, sendsOfANewCard, withTheCardsPresses, type Page } from "@/lib/domain/save-order";
 
 /**
  * A MATCH KEPT ON STROKE CARDS, AND A TAP THAT ARRIVES LATE (cases 19c and 22, the late tap, 25 Dec 2026).
@@ -57,6 +57,42 @@ describe("a hole a stroke card moved is not a Clear", () => {
     const after = sendsOfAMovedCard({ match: kept([[2, "A"], [2, "B"], 0], [[ZZ, [1, 2, 0]]]), no: 3, holds: ["A", "B", null], moved: [0] });
     expect(after.pages).toEqual([{ key: ZZ, last: [-1, 2, 0] }]);
     expect(after.holes[1]).toEqual({ no: 2, value: "B" });
+  });
+});
+
+/**
+ * A score typed on a stroke card, and Clear pressed before the club had answered: the match's hole had moved since the number the
+ * page knew, and the person was told that the match had been changed elsewhere (25 Dec 2026). The page read the match at 7; its
+ * own 6 on hole 1 moved the match to 8.
+ */
+describe("a Clear or a Final result after this page's own stroke score, not heard yet", () => {
+  const moved = sendsOfAMovedCard({ match: kept([[7, null], [7, null], [7, null]]), no: 8, holds: [null, null, null], moved: [0] });
+  const mine = kept([[8, 6], [7, null], [7, null]], [[ZZ, [3, 0, 0]]]);
+  const theirs = (value: number | null) => kept([[8, value], [7, null], [7, null]], [[OTHER, [1, 0, 0]]]);
+  const press = (cards: readonly ReturnType<typeof kept>[], match = moved, stored: (string | null)[] = [null, null, null]) =>
+    orderOfTheWhole({ page: page([4, 4, 4], 7), press: 4, writeNo: 8, sends: match, stored, cards });
+
+  it("goes: the only score on the hole is its own", () => {
+    expect(press([mine])).toBe("next");
+    expect(press([mine, theirs(null)]), "the other side's card holds nothing there").toBe("next");
+  });
+
+  it("CONTROL: the match alone cannot say whose it was, nor can another page's card", () => {
+    expect(press([])).toBe("since");
+    expect(press([theirs(5)])).toBe("since");
+  });
+
+  it("somebody else's score on the hole, on either card, is asked about", () => {
+    expect(press([mine, theirs(5)]), "the other side's card").toBe("since");
+    expect(press([kept([[9, 5], [7, null], [7, null]], [[ZZ, [-3, 0, 0]], [OTHER, [1, 0, 0]]])]), "written over its own on the same card").toBe("since");
+  });
+
+  it("a hole somebody TAPPED since is asked about, whatever its own card holds", () => {
+    expect(press([mine], kept([[8, "A"], [7, null], [7, null]]), ["A", null, null])).toBe("since");
+  });
+
+  it("a hole that no longer holds what the card left there is asked about", () => {
+    expect(press([mine], moved, ["B", null, null])).toBe("since");
   });
 });
 

@@ -225,6 +225,25 @@ describe("a Clear of a match kept on stroke cards", () => {
     const card = await prisma.matchScorecard.findFirst({ where: { matchId: ids.cardMatch }, select: { strokes: true } });
     expect(card === null ? null : JSON.parse(card.strokes)).toEqual(four);
   });
+
+  // Pressed before the club had answered the page's own score: the match had moved since the number it knew (25 Dec 2026).
+  it.each([["and nobody else's is there: cleared", false], ["CONTROL: and somebody else has scored the hole on the other card: asked, and both cards stand", true]])(
+    "this page's own stroke moved the match since it last heard, %s",
+    async (_, another) => {
+      await prisma.matchScorecard.deleteMany({ where: { matchId: ids.cardMatch } });
+      await prisma.match.update({ where: { id: ids.cardMatch }, data: { holes: JSON.stringify(new Array(18).fill(null)), sends: "", scoreStatus: "pending" } });
+      const blank = new Array<number | null>(18).fill(null);
+      const first = (n: number) => blank.map((_none, i) => (i === 0 ? n : null));
+      const at = await numberOf(ids.cardMatch);
+      expect((await saveMatchScorecard(ids.cardMatch, "A", first(6), blank, undefined, undefined, undefined, undefined, tap(1, 1, at, 18))).ok, "CONTROL: its own 6 is in").toBe(true);
+      const other = { ...tap(1, 1, at, 18), p: `zzother${String(row).padStart(4, "0")}` };
+      if (another) expect((await saveMatchScorecard(ids.cardMatch, "B", first(5), blank, undefined, undefined, undefined, undefined, other)).ok, "CONTROL: the other's 5 is in").toBe(true);
+      expect(await numberOf(ids.cardMatch), "CONTROL: the match has moved since the page last heard").toBeGreaterThan(at);
+      const cleared = await clearMatch(ids.cardMatch, undefined, [await held(ids.cardMatch)], "", { A: [first(6)], B: another ? [first(5)] : [] }, undefined, whole(2, at, 18));
+      expect(cleared.ok).toBe(!another);
+      expect(await prisma.matchScorecard.count({ where: { matchId: ids.cardMatch } })).toBe(another ? 2 : 0);
+    },
+  );
 });
 
 describe("what the club keeps of the presses stays at the club", () => {
