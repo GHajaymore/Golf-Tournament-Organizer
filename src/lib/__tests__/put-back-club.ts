@@ -110,7 +110,11 @@ const done = (what: string, answer: { ok: boolean }) => {
   if (!answer.ok) throw new Error(`${what} was refused: ${JSON.stringify(answer)}`);
 };
 
-export interface Fixture { eventId: string; stageId: string; groupId: string; a: string; b: string }
+export interface Fixture {
+  eventId: string; stageId: string; groupId: string; a: string; b: string;
+  /** Where it is given, this match as the real Score entry page hands it to the screen. Without it the page is made by hand here. */
+  page?: (matchId: string) => Promise<EntryMatch>;
+}
 type Way = "gross-cards" | "hole-results" | "match-result";
 const WAY_IN: Partial<Record<Press["did"], Way>> = { score: "gross-cards", tap: "hole-results", result: "match-result" };
 const NAMED: Record<Way, RegExp> = { "gross-cards": /^\s*Full scorecard/, "hole-results": /^\s*Hole-by-hole result/, "match-result": /^\s*Final result only/ };
@@ -168,11 +172,12 @@ export async function aMatch(at: Fixture, { start, presses }: History) {
   /** The page loaded, with the match as the club holds it. */
   const opens = async () => {
     const row = await read();
-    const shown: EntryMatch = {
+    const byHand: EntryMatch = {
       id, aId: at.a, bId: at.b, aName: "Ann Zz", bName: "Bea Yy", aHandicap: 0, bHandicap: 0, groupName: "", round: 1, label: "Match 1",
       holes: row.holes, resultOnly: readResultOnly(row), status: row.scoreStatus, aStrokes: row.a, bStrokes: row.b,
       scoredAt: row.scoredAt?.toISOString() ?? null, enteredBy: row.enteredBy, forfeitedBy: row.forfeitedBy,
     };
+    const shown = at.page ? await at.page(id) : byHand;
     phone.show(createElement("i"));
     phone.show(createElement(ScoreEntryClient, { pars: PARS, strokeIndex: INDEX, matches: [shown], format: "Match Play", isStaff: true, scoreInput: way }));
     await settles("opening the page");
