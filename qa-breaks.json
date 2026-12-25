@@ -1,0 +1,682 @@
+[
+ {
+  "what": "M87: Got it on the Saved block does not draw the page again. Red: 'the page was not drawn again'.",
+  "file": "src/components/KeptCards.tsx",
+  "from": "          router.refresh();",
+  "to": "          void router;",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M88: another phone's hole on the stored card is read as not taken: sent for ever. Red: 'it is sent for ever'.",
+  "file": "src/components/KeptCards.tsx",
+  "from": "theirsWins: true",
+  "to": "theirsWins: false",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M89: the club's answer replaces a kept card that does not say its pair. Red: 'the answer took the place of the kept card'.",
+  "file": "src/lib/domain/pending-card.ts",
+  "from": "  a.told === b.told && a.matchId === b.matchId",
+  "to": "  a.matchId === b.matchId",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M90: a full store: the answer is not said. Red: 'answered, and nobody is told'.",
+  "file": "src/components/KeptCards.tsx",
+  "from": "  if (fate === \"forgotten\") {",
+  "to": "  if (fate === \"forgotten\" && match === \"\") {",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M91: a full store: Got it leaves the copy in the queue. Red: 'it is sent and said for ever'.",
+  "file": "src/components/KeptCards.tsx",
+  "from": "            clearRecovered();\n",
+  "to": "            void clearRecovered;\n",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M92: what is not sent yet is under what was answered. Red: 'what the club does not have yet is under what is settled'.",
+  "file": "src/components/KeptCards.tsx",
+  "from": "  return (\n    <>\n      {reader &&\n        doors &&",
+  "to": "  const unsent = reader &&\n        doors &&",
+  "also": [
+   {
+    "from": "          ),\n        )}\n      {kept.map((record) => {",
+    "to": "          ),\n        );\n  return (\n    <>\n      {kept.map((record) => {"
+   },
+   {
+    "from": "        );\n      })}\n    </>",
+    "to": "        );\n      })}\n      {unsent}\n    </>"
+   }
+  ],
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M93: the store's writes are told to nobody: the block above a card is false until the next load. Red: 'kept, and not said until the page is opened again'.",
+  "file": "src/components/usePendingCard.ts",
+  "from": "        if (last.fate === \"kept\" || keepsTheAnswer) keptChanged();",
+  "to": "        if (keepsTheAnswer) keptChanged();",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M94: a kept card taken in the same visit is still said as not saved. Red: 'false: the club has it now'.",
+  "file": "src/components/usePendingCard.ts",
+  "from": "laid.current)) keptChanged();",
+  "to": "laid.current)) void keptChanged;",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M95: the tapped card's keeper takes the copy off the phone before it is put back. Red: 'taken off the phone to be sent, and could not be put back', holes.",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "    // Forgotten only on a road that sends nothing of it.",
+  "to": "    clearRecovered();\n    // Forgotten only on a road that sends nothing of it.",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M96: the stroke card's keeper does the same. Red: the same, scores.",
+  "file": "src/components/MatchStrokeKeeper.tsx",
+  "from": "    takeUp();\n    // Made for a pair",
+  "to": "    takeUp();\n    queue.clearRecovered();\n    // Made for a pair",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M97: the page hands no list. Red: 'does not tell the block what the round's list offers'.",
+  "file": "src/app/play/page.tsx",
+  "from": "offered: codeStage && lineupHidden(codeStage) ? null : { matches: await pairsOf(session.stageId) },",
+  "to": "offered: codeStage ? null : { matches: await pairsOf(session.stageId) },",
+  "audit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.audit.test.ts"
+  ]
+ },
+ {
+  "what": "M98: the list holds only this player's matches, so every other match looks gone. Red: 'Cat is in no match yet, and the list holds Ann v Bea'.",
+  "file": "src/app/play/page.tsx",
+  "from": "offered: codeStage && lineupHidden(codeStage) ? null : { matches: await pairsOf(session.stageId) },",
+  "to": "offered: codeStage && lineupHidden(codeStage) ? null : { matches: (await pairsOf(session.stageId)).filter((m) => drawn.some((d) => d.id === m.id)) },",
+  "audit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.audit.test.ts"
+  ]
+ },
+ {
+  "what": "M100: the round's list is handed over whatever the lineup",
+  "file": "src/app/play/page.tsx",
+  "from": "offered: codeStage && lineupHidden(codeStage) ? null : { matches: await pairsOf(session.stageId) },",
+  "to": "offered: codeStage && lineupHidden(codeStage) && session.stageId === \"\" ? null : { matches: await pairsOf(session.stageId) },",
+  "audit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.audit.test.ts"
+  ]
+ },
+ {
+  "what": "M101: the matches of a group this phone keeps are left out of `mine`. Red: 'a card this phone is keeping would be sent behind its back'.",
+  "file": "src/app/play/page.tsx",
+  "from": "mine: [...drawn, ...groupDrawn].map((m) => m.id),",
+  "to": "mine: drawn.map((m) => m.id),",
+  "audit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.audit.test.ts"
+  ]
+ },
+ {
+  "what": "M67: a stroke copy at the round code is the phone's even while the list offers that match with that pair. Red: 'said as stranded, and its card is one press away', scores; and the scorer's row, 'sent from the page of the ball's player'. [re-aimed for train 2]",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "  const phones = offered !== null && !stillOffered(offered, matchId, copy.seen);",
+  "to": "  const phones = offered !== null && (copy.strokes.some((v) => typeof v === \"number\") || !stillOffered(offered, matchId, copy.seen));",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M68: a stroke copy at the round code is its maker's for ever (4.2, before 5.2). Red: no block for Dee, 'strokes: their maker dropped from the match'. [re-aimed for train 2]",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "  return makers || phones ? true : null;",
+  "to": "  return makers || (phones && !copy.strokes.some((v) => typeof v === \"number\")) ? true : null;",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "Q1: a phone at the round code opened as somebody in neither pair writes no line (today's rule). Red: R '5.1. each keeps his own'; A S4b opened as dan.",
+  "file": "src/lib/services/drawn-again.ts",
+  "from": "    } else if (code && seen && !unknown && madeHere(cleanMadeIn(code.madeIn), { eventId, stageId: row.stageId })) {",
+  "to": "    } else if (mine.length > 99 && code && seen && !unknown && madeHere(cleanMadeIn(code.madeIn), { eventId, stageId: row.stageId })) {",
+  "audit": [
+   "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts",
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Q2: 5.1 does not ask where the copy says it was made. Red: R 'a card this round's code never made is on the club's record'.",
+  "file": "src/lib/services/drawn-again.ts",
+  "from": "    } else if (code && seen && !unknown && madeHere(cleanMadeIn(code.madeIn), { eventId, stageId: row.stageId })) {",
+  "to": "    } else if (code && seen && !unknown && (!!eventId || madeHere(cleanMadeIn(code.madeIn), { eventId, stageId: row.stageId }))) {",
+  "audit": [
+   "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Q3: 5.1 is read at a signed-in door too. Red: R 'a player who was never in the final wrote a line about it'.",
+  "file": "src/lib/services/drawn-again.ts",
+  "from": "    } else if (code && seen && !unknown && madeHere(cleanMadeIn(code.madeIn), { eventId, stageId: row.stageId })) {",
+  "to": "    } else if (seen && !unknown && (!code || madeHere(cleanMadeIn(code.madeIn), { eventId, stageId: row.stageId }))) {",
+  "audit": [
+   "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Q4: a copy with no pair from a phone in neither pair writes a line. Red: R 'a line for a phone that was never in it and says no pair'.",
+  "file": "src/lib/services/drawn-again.ts",
+  "from": "    } else if (code && seen && !unknown && madeHere(cleanMadeIn(code.madeIn), { eventId, stageId: row.stageId })) {",
+  "to": "    } else if (code && !unknown && (!seen || madeHere(cleanMadeIn(code.madeIn), { eventId, stageId: row.stageId }))) {",
+  "audit": [
+   "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Q5: that phone is told 'you are not in it' at the round code. Red: R ''you are not in it' says who holds a phone nobody named'.",
+  "file": "src/lib/services/drawn-again.ts",
+  "from": "answer(\"a-phone-untold\")",
+  "to": "answer(\"not-in-it\")",
+  "audit": [
+   "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Q6: a pair-less tapped card at the round code still sends the committee to ask Ann. Red: R 5.3a 'the committee is sent to ask a player who may never have held that phone'.",
+  "file": "src/lib/domain/card-write.ts",
+  "from": "`Nobody is named on that phone, so ask the players in this ${matchWord(input.match)}.`",
+  "to": "`Ask ${input.now.a} which match that phone was scoring.`",
+  "audit": [
+   "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Q7: a pair-less result at the round code says 'Your result'. Red: R 5.3a, a result, 'not the ruled sentence'.",
+  "file": "src/lib/domain/card-write.ts",
+  "from": ": `${its} result was not saved`;",
+  "to": ": `Your result was not saved`;",
+  "audit": [
+   "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Q8: strokes that wait are called holes. Red: 'the door's reason, or what happens next, is not said in the ruled words', scores. [re-aimed for train 2]",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "The club cannot take these ${what} yet: ",
+  "to": "The club cannot take these holes yet: ",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "Q9: the page's own refresh takes the Saved block away. Red: 'the page's own refresh took Saved away before anybody read it'.",
+  "file": "src/components/KeptCards.tsx",
+  "from": "    setStranded((was) => [...found, ...was.filter((one) => settledNow.current.includes(one.key) && !found.some(({ key }) => key === one.key))]);",
+  "to": "    setStranded(() => found);",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "Q10: Saved is kept on the phone and said again after a reload. Red: 'a record was kept of what the club holds'.",
+  "file": "src/components/usePendingCard.ts",
+  "from": "        setAnswered({ fate: \"taken\", words: \"\" });",
+  "to": "        if (keptNow.current) keepNotTaken(window.localStorage, keptKey, toldCopy(keptNow.current, { copy: sent, words: \"zz\", at: new Date().toISOString() }));\n        setAnswered({ fate: \"taken\", words: \"\" });",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "Q11: a player who has left the field is marked `wait: code`. Red: A marksOn, the player has left the field, toEqual([]).",
+  "file": "src/lib/play-ended.ts",
+  "from": "  return error === EXPIRED ? { error, wait: \"code\" } : { error };",
+  "to": "  return error ? { error, wait: \"code\" } : { error };",
+  "audit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Q12: a plain refusal that says the club may hold the card is kept as not taken. Red: 'read as the club's last word', 'kept as not taken, and the club may have it'.",
+  "file": "src/lib/domain/pending-card.ts",
+  "from": "  return said.mayHold === true ? \"again\" : plain;",
+  "to": "  return said.mayHold === \"never\" ? \"again\" : plain;",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "Q13: a copy over a Final result with every hole taken off is sent, blank. Red: 'a blank card was sent over a result nobody touched'. [re-aimed for train 2]",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "  if (copy.over === true && copy.strokes.every(",
+  "to": "  if (copy.over === true && matchId === \"\" && copy.strokes.every(",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "Q14: an answer heard after the last word is acted on. Red: 'the late answer put it back in the queue', or 'not ONE record'.",
+  "file": "src/components/usePendingCard.ts",
+  "from": "      if (lastWord.current) return;",
+  "to": "      if (lastWord.current && refusedIs === \"again\") return;",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "Q15: the block sends past `sendAsMade`, with the copy's `read` as it lies. Red: 'the scores sent before it were forgotten'.",
+  "file": "src/components/KeptCards.tsx",
+  "from": "await sendAsMade<HoleResult>({ ...asMade, copy: copy as QueuedMatchCard<HoleResult>, save: tapped(doors) })",
+  "to": "await tapped(doors)(matchId, (copy as QueuedMatchCard<HoleResult>).strokes, (copy as QueuedMatchCard<HoleResult>).read, copy.seen, copy.madeIn).then((r) => (r.ok ? { ok: true as const, serverHolds: null } : refusalOf(r, \"zz\")))",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "Q16: the club's line for strokes sent by another name names that phone's player. Red: A 'the line does not say whose scores they were, or says whose phone it was'.",
+  "file": "src/lib/services/drawn-again.ts",
+  "from": "(sent.kind === \"strokes\" && (own || !seen))",
+  "to": "(sent.kind === \"strokes\" && (own || !seen || !!code))",
+  "audit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.audit.test.ts"
+  ]
+ },
+ {
+  "what": "G1 (row by the builder, Golf 5.1): a hole of the Final result nobody touched is said as cleared, waiting and kept. Red: 'Bea is told she cleared a hole she never touched'. [re-aimed: the lighter card page is on the train]",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "Array.isArray(read) && over !== true ?",
+  "to": "Array.isArray(read) && (over !== true || !!strokes) ?",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "G2 (row by the builder, Golf 5.1 CONTROL): a hole the person did clear is not said either. Red: 'a real Clear is not said'. [re-aimed: the lighter card page is on the train]",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "Array.isArray(read) && over !== true ?",
+  "to": "Array.isArray(read) && typeof over === \"boolean\" && !over ?",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "G3 (row by the builder, Golf 5.2): the kept record is written and the copy stays in the queue, so it is sent again under the next name. Red: 'sent it again: the holes would stand against a name that did not enter them'.",
+  "file": "src/components/usePendingCard.ts",
+  "from": "          if (window.localStorage.getItem(key) === onDevice.current) forget();",
+  "to": "          if ((refusedIs === \"again\" || last.fate === \"forgotten\") && window.localStorage.getItem(key) === onDevice.current) forget();",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "G4 (row by the builder, Golf 5.2): an answered copy is its maker's only, though no card can hold it. Red: 'no block says Not saved: kept on this phone only', opened as Dee. [re-aimed: the lighter card page is on the train]",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "(keptFor(reader, kept) || isThePhones(reader, kept, offered))",
+  "to": "(keptFor(reader, kept) || (kept.matchId === \"\" && isThePhones(reader, kept, offered)))",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "G5 (row by the builder, Golf 5.2 CONTROL): it is shown to another name while the list still offers that match with that pair. Red: CONTROL, Dee is shown Bea's kept card. [re-aimed: the lighter card page is on the train]",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "  offered !== null && !stillOffered(offered, matchId, (copy as",
+  "to": "  offered !== null && (matchId !== \"\" || !!copy) && !stillOffered(matchId === \"\" ? offered : { matches: [] }, matchId, (copy as",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "B1 (C1): tapped holes beaten eight times are refused with no mark. Red: 'is put away as one it never will', both doors.",
+  "file": "src/lib/services/tapped-holes-write.ts",
+  "from": "Try again in a moment.\", wait: \"later\" };",
+  "to": "Try again in a moment.\" };",
+  "audit": [
+   "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B4 (C1): a side's card beaten to its write is refused with no mark. Red: 'reads as one it never will', four doors.",
+  "file": "src/lib/services/team-card-write.ts",
+  "from": "theirs: cellsOfRow(now, holes), wait: \"later\" };",
+  "to": "theirs: cellsOfRow(now, holes) };",
+  "audit": [
+   "src/lib/__tests__/a-stale-team-card-overwrites-nothing.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B5 (C1): the round code drops the mark of a tapped hole. Red: 'is put away as one it never will', the round code.",
+  "file": "src/app/actions/play.ts",
+  "from": "{ replaced: wrote.replaced } : {}), ...(wrote.wait ? { wait: wrote.wait } : {})",
+  "to": "{ replaced: wrote.replaced } : {})",
+  "audit": [
+   "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B6 (C1): the round code drops the mark of a stroke card. Red: 'is put away as one it never will', the round code. [re-aimed for train 2]",
+  "file": "src/app/actions/play.ts",
+  "from": "{ card: wrote.theirs, theirs: wrote.theirs } : {}), ...(wrote.wait ? { wait: wrote.wait } : {})",
+  "to": "{ card: wrote.theirs, theirs: wrote.theirs } : {})",
+  "audit": [
+   "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+  ],
+  "unit": [
+   "src/lib/__tests__/a-busy-tournament-takes-no-card.test.ts"
+  ]
+ },
+ {
+  "what": "B7 (C1): the round code drops the mark of a side's card. Red: 'reads as one it never will', the round code. [re-aimed for train 2]",
+  "file": "src/app/actions/play.ts",
+  "from": "{ card: strokesOfCells(wrote.theirs), theirs: wrote.theirs } : {}), ...(wrote.wait ? { wait: wrote.wait } : {})",
+  "to": "{ card: strokesOfCells(wrote.theirs), theirs: wrote.theirs } : {})",
+  "audit": [
+   "src/lib/__tests__/a-stale-team-card-overwrites-nothing.audit.test.ts"
+  ],
+  "unit": [
+   "src/lib/__tests__/a-busy-tournament-takes-no-card.test.ts"
+  ]
+ },
+ {
+  "what": "B8 (C1): My match drops the mark of a stroke card. Red: 'is put away as one it never will', My match. [re-aimed for train 2]",
+  "file": "src/app/actions/tournament.ts",
+  "from": "error: wrote.words, ...(wrote.theirs ? { theirs: wrote.theirs } : {}), ...(wrote.wait ? { wait: wrote.wait } : {}), match: await heldMatch(matchId)",
+  "to": "error: wrote.words, ...(wrote.theirs ? { theirs: wrote.theirs } : {}), match: await heldMatch(matchId)",
+  "audit": [
+   "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+  ],
+  "unit": [
+   "src/lib/__tests__/a-busy-tournament-takes-no-card.test.ts"
+  ]
+ },
+ {
+  "what": "B9 (C1): the save of a side's card drops the mark. Red: 'reads as one it never will', the console and the player app. [re-aimed for train 2]",
+  "file": "src/app/actions/tournament.ts",
+  "from": "error: wrote.words, theirs: wrote.theirs, ...(wrote.wait ? { wait: wrote.wait } : {})",
+  "to": "error: wrote.words, theirs: wrote.theirs",
+  "audit": [
+   "src/lib/__tests__/a-stale-team-card-overwrites-nothing.audit.test.ts"
+  ],
+  "unit": [
+   "src/lib/__tests__/a-busy-tournament-takes-no-card.test.ts"
+  ]
+ },
+ {
+  "what": "B10 (C1): My match drops the mark of a side's card. Red: 'reads as one it never will', the player app. [re-aimed for train 2]",
+  "file": "src/app/actions/tournament.ts",
+  "from": "{ mayHold: true as const } : {}), ...(res.wait ? { wait: res.wait } : {})",
+  "to": "{ mayHold: true as const } : {})",
+  "audit": [
+   "src/lib/__tests__/a-stale-team-card-overwrites-nothing.audit.test.ts"
+  ],
+  "unit": [
+   "src/lib/__tests__/a-busy-tournament-takes-no-card.test.ts"
+  ]
+ },
+ {
+  "what": "B11 (C1 CONTROL): two different scores on one hole are only for now, strokes. Red: CONTROL, 'strokes'.",
+  "file": "src/lib/services/match-side-card.ts",
+  "from": "words: cardConflictWords(verdict.conflicts, firstHole) };",
+  "to": "words: cardConflictWords(verdict.conflicts, firstHole), wait: \"later\" };",
+  "audit": [
+   "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B12 (C1 CONTROL): the same, a tapped hole. Red: CONTROL, 'a tapped hole'.",
+  "file": "src/lib/services/tapped-holes-write.ts",
+  "from": "error: tapConflictWords(verdict.conflicts, input.firstHole), holes: stored };",
+  "to": "error: tapConflictWords(verdict.conflicts, input.firstHole), holes: stored, wait: \"later\" };",
+  "audit": [
+   "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B13 (C2): a page brought back to the front tries nothing. Red: 'the page came back, and nothing was tried'.",
+  "file": "src/components/usePendingCard.ts",
+  "from": "if (forNow) document.addEventListener(\"visibilitychange\", shown);",
+  "to": "if (forNow && key === \"\") document.addEventListener(\"visibilitychange\", shown);",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "B14 (C2): it tries as the page goes away too. Red: 'tried as the page went away, or on a timer'.",
+  "file": "src/components/usePendingCard.ts",
+  "from": "if (document.visibilityState === \"visible\") wake();",
+  "to": "wake();",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "B15 (C2): the listener is left behind. Red: 'one more listener for each answer', or still listening once the page is left.",
+  "file": "src/components/usePendingCard.ts",
+  "from": "if (forNow) document.removeEventListener(\"visibilitychange\", shown);",
+  "to": "if (forNow && key === \"\") document.removeEventListener(\"visibilitychange\", shown);",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "B16: LINES_FROM_PHONES_AT_THE_CODE is fifty",
+  "file": "src/lib/domain/card-write.ts",
+  "from": "LINES_FROM_PHONES_AT_THE_CODE = 5;",
+  "to": "LINES_FROM_PHONES_AT_THE_CODE = 50;",
+  "audit": [
+   "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B17: no place left answers true",
+  "file": "src/lib/services/drawn-again.ts",
+  "from": "if (!place) return false;",
+  "to": "if (!place) return true;",
+  "audit": [
+   "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B18: a line is written with no id of its own",
+  "file": "src/lib/services/drawn-again.ts",
+  "from": "{ matchId, actor: who, id: place }",
+  "to": "{ matchId, actor: who }",
+  "audit": [
+   "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B19: a place taken a moment before is thrown",
+  "file": "src/lib/services/drawn-again.ts",
+  "from": "?.code !== \"P2002\") throw e;",
+  "to": "?.code !== \"\") throw e;",
+  "audit": [
+   "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B20: the line already there is not looked for",
+  "file": "src/lib/services/drawn-again.ts",
+  "from": "if (lines.some((l) => lineHolds(l.detail, atTheCode))) return true;",
+  "to": "if (lines.length < places.length && lines.some((l) => lineHolds(l.detail, atTheCode))) return true;",
+  "audit": [
+   "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B21 (CONTROL): the signed-in door goes the other way",
+  "file": "src/lib/services/drawn-again.ts",
+  "from": "atTheCode: code ? send : null",
+  "to": "atTheCode: send",
+  "audit": [
+   "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B22 (C4): only the same sentence is the same line. Red: 'the club reads one card twice', both ways round.",
+  "file": "src/lib/services/drawn-again.ts",
+  "from": "lineHolds(l.detail, atTheCode)",
+  "to": "l.detail === detail",
+  "audit": [
+   "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+  ]
+ },
+ {
+  "what": "T1 an ordinary tournament is asked for play-off holes: one read more a draw. Red: a tournament with no league in it is not asked for any",
+  "file": "src/lib/services/scores-shown.ts",
+  "from": "...(playoffs ? await playoffMarks(",
+  "to": "...(playoffs || rounds.length > 0 ? await playoffMarks(",
+  "audit": [
+   "src/lib/__tests__/clear-scores-marks-the-matches-it-draws.audit.test.ts"
+  ]
+ },
+ {
+  "what": "T2 a league's play-off hole is never marked, so its round can never be cleared. Red: one recorded on a level meeting, both rows",
+  "file": "src/lib/services/scores-shown.ts",
+  "from": "...(playoffs ? await playoffMarks(",
+  "to": "...(playoffs && rounds.length < 0 ? await playoffMarks(",
+  "audit": [
+   "src/lib/__tests__/clear-scores-marks-the-matches-it-draws.audit.test.ts"
+  ]
+ },
+ {
+  "what": "T3 the page looks for them whatever the tournament says. Red: a tournament with no league in it is not asked for any",
+  "file": "src/app/(app)/entry/page.tsx",
+  "from": "state.mayHavePlayoffHoles !== false",
+  "to": "state.mayHavePlayoffHoles !== null",
+  "audit": [
+   "src/lib/__tests__/clear-scores-marks-the-matches-it-draws.audit.test.ts"
+  ]
+ },
+ {
+  "what": "T4 a state that does not say is taken for no. Red: where the state the page was drawn from does not say",
+  "file": "src/app/(app)/entry/page.tsx",
+  "from": "state.mayHavePlayoffHoles !== false",
+  "to": "state.mayHavePlayoffHoles === true",
+  "audit": [
+   "src/lib/__tests__/clear-scores-marks-the-matches-it-draws.audit.test.ts"
+  ]
+ },
+ {
+  "what": "T5 a league whose pairs have been taken down is taken for no league. Red: its play-off hole is still marked; and the rule's own rows",
+  "file": "src/lib/domain/league-playoff.ts",
+  "from": "return isLeaguePointsSystem(leaguePoints) || sides",
+  "to": "return (isLeaguePointsSystem(leaguePoints) && sides.length > 999) || sides",
+  "unit": [
+   "src/lib/domain/__tests__/league-playoff.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/clear-scores-marks-the-matches-it-draws.audit.test.ts"
+  ]
+ },
+ {
+  "what": "T6 only a league with its scoring chosen is asked: one with it switched off keeps a play-off hole no clear can take. Red: with its scoring never chosen, or switched off since; and the rule's own rows",
+  "file": "src/lib/domain/league-playoff.ts",
+  "from": "sides.some((s) => s.clubGroupId !== null)",
+  "to": "sides.some((s) => s.clubGroupId !== null && s.clubGroupId === \"\")",
+  "unit": [
+   "src/lib/domain/__tests__/league-playoff.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/clear-scores-marks-the-matches-it-draws.audit.test.ts"
+  ]
+ },
+ {
+  "what": "T7 every side must play for a club. Red: one side among others plays for a club",
+  "file": "src/lib/domain/league-playoff.ts",
+  "from": "sides.some((s)",
+  "to": "sides.every((s)",
+  "unit": [
+   "src/lib/domain/__tests__/league-playoff.test.ts"
+  ]
+ },
+ {
+  "what": "T8 any word in the scoring is a league. Red: a scoring nobody knows",
+  "file": "src/lib/domain/league-playoff.ts",
+  "from": "return isLeaguePointsSystem(leaguePoints) ||",
+  "to": "return (isLeaguePointsSystem(leaguePoints) || leaguePoints !== \"\") ||",
+  "unit": [
+   "src/lib/domain/__tests__/league-playoff.test.ts"
+  ]
+ },
+ {
+  "what": "T9 the state does not hand the rule its sides. Red: with its scoring never chosen, or switched off since",
+  "file": "src/lib/services/tournament.ts",
+  "from": "playoffHolesCanBe(event.leaguePoints, teamSides)",
+  "to": "playoffHolesCanBe(event.leaguePoints, teamSides.slice(0, 0))",
+  "audit": [
+   "src/lib/__tests__/clear-scores-marks-the-matches-it-draws.audit.test.ts"
+  ]
+ },
+ {
+  "what": "T10 the state does not hand the rule the league's scoring. Red: a league whose pairs have all been taken down since",
+  "file": "src/lib/services/tournament.ts",
+  "from": "playoffHolesCanBe(event.leaguePoints, teamSides)",
+  "to": "playoffHolesCanBe(\"\", teamSides)",
+  "audit": [
+   "src/lib/__tests__/clear-scores-marks-the-matches-it-draws.audit.test.ts"
+  ]
+ },
+ {
+  "what": "KP7 (Kept copies fault 7): Remove deletes the whole key. KC5 must go red ('Dee's Remove took Cal's kept card too'). [re-aimed for train 2, from qa-breaks-redraw-pr2]",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "    if (left.length === 0) store.removeItem(key);",
+  "to": "    if (left.length < entries.length) store.removeItem(key);",
+  "unit": [
+   "src/lib/__tests__/a-kept-card-is-shown-and-never-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "KP11 (Kept copies fault 11): a malformed entry removed, or thrown on. KC7 must go red ('a malformed entry was thrown on' / 'reading removed or rewrote a malformed entry'). [re-aimed for train 2, from qa-breaks-redraw-pr2]",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "    .flatMap((key) => entriesAt(store.getItem(key)))",
+  "to": "    .flatMap((key) => {\n      const good = entriesAt(store.getItem(key)).filter((entry) => readKept(entry) !== null);\n      store.setItem(key, JSON.stringify(good));\n      return good;\n    })",
+  "unit": [
+   "src/lib/__tests__/a-kept-card-is-shown-and-never-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "SW5b (the draw sweep): the signed-in doors' helper says yes and never asks the verdict. Must go red ('says yes to a door and never asks'). [re-aimed for train 2, from qa-breaks-redraw-pr2]",
+  "file": "src/lib/services/drawn-again.ts",
+  "from": "  return (await refuseIfDrawnAgain({ eventId, row, actor, seen, sent: input.sent, shut })) ?? { ok: true, seen };",
+  "to": "  return actor.at === \"desk\" || input.sent || String(shut) ? { ok: true, seen } : { ok: true, seen };",
+  "unit": [
+   "src/lib/__tests__/every-player-match-write-asks-the-sink.test.ts"
+  ]
+ },
+ {
+  "what": "SF1 (C-1) the sentence goes while a figure is on its way, so the boxes go up and come back. Red: a figure on its way, and then taken",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "        {resultsOffWords && (\n          <div style",
+  "to": "        {resultsOffWords && saveState !== \"saving\" && (\n          <div style",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "SF2 (C-1) the line over it has no height of its own when it has no words. Red: a figure on its way, and then taken",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "style={{ lineHeight: 1.55, minHeight: \"1.55em\" }}",
+  "to": "style={{ lineHeight: 1.55 }}",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ }
+]
