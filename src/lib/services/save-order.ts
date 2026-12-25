@@ -146,7 +146,9 @@ async function madeUnlessClearedSince(
  * transaction, the look AFTER the insert: while this row is uncommitted nobody else can make a card of that key (the unique
  * key), so no Clear can take one and leave a number after the look. Where the number moved, `ClearedSince` is thrown: it takes
  * the insert, and anything else of its transaction, with it, and the caller judges the save again from the new number. It
- * takes no lock, so it can wait for nobody. False: the unique key refused the card (somebody made it first).
+ * takes no lock, so it can wait for nobody. False: the unique key refused the card (somebody made it first). On the plain client
+ * this opens a transaction of its own, which ends after five seconds: an insert that waits that long behind a Clear of the same
+ * key is thrown, the phone sends again, and that save is judged from the Clear's number.
  * `make` inserts with `skipDuplicates`. `from`: the number the save was judged from.
  */
 export async function firstCardOf(db: CardDb, where: { stageId: string; key: string }, from: number, make: (tx: Prisma.TransactionClient) => Promise<{ count: number }>): Promise<boolean> {

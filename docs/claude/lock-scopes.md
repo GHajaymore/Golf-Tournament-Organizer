@@ -190,7 +190,9 @@ look exactly as it did before that result was entered, so it is in the match's m
 **A cleared card leaves its number, under the same lock (24 Dec 2026, A082).** `clearRoundScores`, `generateCutRound` and `applyStrokeCut` read the cards
 they take inside the transaction that holds the event (`lockEventFirst`), the stroke cards `FOR UPDATE`, hand them to `cardsLeaveTheirNumber`
 (`services/save-order.ts`), which writes one number for the press on `Stage.cleared`, and delete BY THE IDS THEY READ: a card a save lands
-while the Clear runs is neither taken nor marked. A save takes no lock for this. It reads the round's mark only once its card is found
+while the Clear runs is neither taken nor marked. (`generateCutRound` alone deletes by the round: the cards it deals next would meet
+the unique key otherwise, and it holds every card of the round `FOR UPDATE` first.) A blank card nobody wrote on leaves no number, and
+a card a file begins starts from the number left, as a blank card dealt does (25 Dec 2026). A save takes no lock for this. It reads the round's mark only once its card is found
 missing, and the first insert of a card in no match is made by `firstCardOf`, which reads the mark again AFTER the insert, in the insert's
 own transaction, and throws the insert away if the number moved (`ClearedSince`): the unique key keeps two creators apart, so either the
 Clear saw the card and took it, or the save saw the Clear's number and is judged again. A match's cards leave their number on the match
