@@ -14,6 +14,10 @@ import { signedInNow } from "../scripts/session-cookie.mjs";
  *   Score entry, the scramble round  → Clear scores
  *   Clear the whole round             → the confirm says "This clears 3 side cards as well as 0 player cards", and that
  *                                       the league play-off result goes while the committee's decision stays
+ *   Yes, after somebody else changed a side's card → "Some scores here were saved or changed after this page was opened",
+ *                                       every side card kept
+ *   Open this page again              → the page loads at the same round with the changed score on it, and only then does
+ *                                       a second press clear it (19 Dec 2026)
  *   Yes — clear every score in Round 1 → "Cleared 3 cards and 1 play-off result.", 1 committee decision kept; no side
  *                                       card left in the round, the frozen handicaps released, the sides and members
  *                                       still there
@@ -88,7 +92,9 @@ test.beforeAll(async () => {
   // The scramble froze its handicaps at its first card, as a save would have.
   const players = await prisma.player.findMany({ where: { eventId: event.id }, select: { id: true } });
   await prisma.roundHandicap.createMany({ data: players.map((p) => ({ eventId: event.id, stageId: ids.scramble, playerId: p.id, frozen: 12, frozenExact: 12.4, frozenAt: new Date() })) });
-  // Two league meetings on the scramble: one level, settled by a play-off hole; one the committee overturned.
+  // The scramble was a week of a league whose scoring has been switched off since, so its sides still play for a club: only such a
+  // tournament can hold a play-off hole. Two meetings of it: one level, settled by that hole; one the committee overturned.
+  await prisma.team.updateMany({ where: { eventId: event.id, stageId: ids.scramble }, data: { clubGroupId: flight.id } });
   await prisma.leaguePlayoffHole.createMany({
     data: [
       { eventId: event.id, stageId: ids.scramble, clubLowId: `${MARK}-a`, clubHighId: `${MARK}-b`, winnerId: `${MARK}-a`, decidedBy: "Zz Organizer" },
@@ -133,6 +139,35 @@ test("the organizer clears a scramble round's side cards from its Score entry, a
     await expect(
       page.getByText("This also removes 1 play-off result, settled on these scores. 1 committee decision is kept: the league result the committee overturned stays as decided."),
     ).toBeVisible();
+
+    // Somebody else puts one side's card right after this page was drawn: the clear takes nothing it did not show.
+    const corrected = JSON.stringify([3, ...new Array(17).fill(4)]);
+    const one = await prisma.teamScorecard.findFirstOrThrow({ where: { eventId: ids.event, stageId: ids.scramble }, select: { id: true, teamId: true } });
+    const side = await prisma.team.findUniqueOrThrow({ where: { id: one.teamId }, select: { name: true } });
+    const firstHole = page.getByLabel(`${side.name}, hole 1, par 4`, { exact: true });
+    // A phone opens on Hole by hole; every box is on the Full card. Pressed until the page is awake enough to draw it.
+    const cardSays = (score: string, why: string) =>
+      expect(async () => {
+        await page.getByRole("button", { name: "Full card", exact: true }).click({ timeout: 5_000 });
+        await expect(firstHole, why).toHaveValue(score, { timeout: 2_000 });
+      }).toPass({ timeout: 30_000 });
+    await cardSays("4", "the page does not draw the side's card beside Clear scores");
+    await prisma.teamScorecard.update({ where: { id: one.id }, data: { strokes: corrected } });
+    await page.getByRole("button", { name: "Yes — clear every score in Round 1" }).click();
+    const changed = page.getByText("Some scores here were saved or changed after this page was opened, so nothing was cleared. Open this page again, look at the scores, then clear them.");
+    await expect(changed).toBeVisible({ timeout: 20_000 });
+    expect(await sideCards(ids.scramble), "a score the page never showed was cleared").toBe(3);
+    expect((await prisma.teamScorecard.findUniqueOrThrow({ where: { id: one.id } })).strokes).toBe(corrected);
+
+    // The way on that the refusal names, pressed: the page loads again at this round, the corrected score is on it BEFORE
+    // anything can be cleared, and the clear is asked again from the start.
+    await page.getByRole("button", { name: "Open this page again", exact: true }).click();
+    await expect(changed, "the page was not loaded again").toHaveCount(0, { timeout: 20_000 });
+    await cardSays("3", "the page opened again does not show the corrected score");
+    expect(new URL(page.url()).searchParams.get("round")).toBe(ids.scramble);
+    expect(await sideCards(ids.scramble)).toBe(3);
+    await page.getByRole("button", { name: "Clear scores", exact: true }).click();
+    await page.getByRole("button", { name: "Clear the whole round" }).click();
     await page.getByRole("button", { name: "Yes — clear every score in Round 1" }).click();
     await expect(
       page.getByText("Cleared 3 cards and 1 play-off result. 1 committee decision kept: the league result the committee overturned stays as decided."),

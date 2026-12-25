@@ -2549,6 +2549,10 @@ model Match {
    * is still the card it names: entering the card hole by hole replaces
    * `holes` and so clears it. Read through `readResultOnly`
    * (domain/result-only.ts), never parsed by hand.
+   *
+   * Or, since 19 Dec 2026, a JSON object saying that `holes` is what the
+   * match's own stroke cards made (`isWorkedFromCards`), so a later stroke is
+   * not refused as if somebody had entered it. That is no Final result.
    */
   resultOnly  String @default("")
   /**
@@ -2561,6 +2565,16 @@ model Match {
    * simply the match that was played.
    */
   absentSide  String @default("")
+  /**
+   * THE ENTRY KEPT UNDER SCORES (19 Dec 2026). A match somebody entered, that a
+   * stroke card then went over: what it said, whose it was, and the cards as
+   * they were, so the club puts it back in the save that takes the last of
+   * those scores off. A JSON object, or "" for nothing kept. Read through
+   * `keptUnder` (domain/entry-under.ts), never parsed by hand: it counts only
+   * while `holes` is what was written in its place. Every other write of a
+   * result empties it.
+   */
+  under       String @default("")
 
   /**
    * The venue this particular match was played at.

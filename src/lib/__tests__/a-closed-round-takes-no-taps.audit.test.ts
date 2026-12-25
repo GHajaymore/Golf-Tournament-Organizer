@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from "vitest";
+import { asShown } from "./as-shown";
 import { PrismaClient } from "@prisma/client";
 
 /**
@@ -294,7 +295,7 @@ describe("every player's match write, closed round", () => {
     expect(await clearMatch(m.id)).toEqual({ ok: false, error: ROUND_CLOSED_REFUSAL });
     expect(await snapshot(m.id)).toEqual(kept);
     await openRound(stages.holes);
-    expect(await clearMatch(m.id), "CONTROL: reopened, the clear is taken").toEqual({ ok: true });
+    expect(await clearMatch(m.id, undefined, [tapped("A")]), "CONTROL: reopened, the clear is taken").toMatchObject({ ok: true });
   });
 
   it("a team medal card (no match) is refused on a closed round", async () => {
@@ -318,7 +319,8 @@ describe("staff are exempt on a closed round (the committee corrects, or reopens
     await signIn("org");
     expect(await keepMyMatchHoles(m.id, tapped("B"))).toMatchObject({ ok: true });
     expect(await keepMyMatchResult(m.id, "A", "2&1")).toEqual({ ok: true });
-    expect(await clearMatch(m.id)).toEqual({ ok: true });
+    // As her screen sends it: a Final result is cleared by name (`match-started-from.ts`).
+    expect(await clearMatch(m.id, undefined, [JSON.parse((await snapshot(m.id)).holes)])).toMatchObject({ ok: true });
   });
 });
 
@@ -483,7 +485,7 @@ describe("a player's late save and a result in dispute, or one that confirmed it
     expect((await snapshot(m.id)).scoreStatus).toBe("pending");
 
     await put(m.id, "disputed", new Date(), WON);
-    expect((await confirmMatch(m.id)).ok, "Confirm").toBe(true);
+    expect((await confirmMatch(m.id, await asShown(m.id))).ok, "Confirm").toBe(true);
     expect((await snapshot(m.id)).scoreStatus).toBe("confirmed");
 
     await put(m.id, "disputed", new Date(), WON);
@@ -509,7 +511,7 @@ describe("a player's late save and a result in dispute, or one that confirmed it
     expect(await savePlayMatchResult(m.id, "A", "3&2")).toMatchObject({ ok: true });
     await put(m.id, "disputed", new Date());
     await signIn("b1");
-    expect((await confirmMatch(m.id)).ok).toBe(true);
+    expect((await confirmMatch(m.id, await asShown(m.id))).ok).toBe(true);
     expect((await snapshot(m.id)).scoreStatus).toBe("confirmed");
   });
 });

@@ -211,9 +211,6 @@ const MAY_GO_WITHOUT: Record<string, Record<string, string>> = {
   "src/components/players/EntriesHowInCard.tsx": {
     "saveTournamentSettings(blockSave(form, \"howIn\"))": "how players get in, rule 3 until ruled (review, 'Not built'); it never carries the tee policy",
   },
-  "src/app/actions/tournament.ts": {
-    "setPlayerTee(entered.id, match.teeId)": "the entry file's Tee column, put on an entry the same press has just made: no screen showed a set for it",
-  },
   "src/components/RegistrationClient.tsx": {
     "commitUpdate(p.id, { handicapType: kind })": "a kind for an entry with no index: there is no figure to have seen (review, 'Checked and right')",
   },
@@ -234,6 +231,16 @@ const MAY_GO_WITHOUT: Record<string, Record<string, string>> = {
         },
       }
     : {}),
+};
+/**
+ * Calls the server makes for a press of its own, on a row that press has just made: they say what was seen like any other (rule 1), but
+ * there is no screen and so no hook to keep it (rule 3). By the call's own words, `saw` and all: one that stops saying it is caught.
+ */
+const MADE_BY_THE_PRESS: Record<string, Record<string, string>> = {
+  "src/app/actions/tournament.ts": {
+    "setPlayerTee(entered[i], match.teeId, { saw: { teeId: null } })":
+      "the entry file's Tee column, put on an entry the same press has just made with no set: one chosen for him since, at another desk, stands (24 Dec 2026, A3)",
+  },
 };
 const said = (c: Call) => `${c.via}(${c.args.replace(/\s+/g, " ").trim()})`;
 const SCOPE = ["src/components", "src/app"];
@@ -445,7 +452,7 @@ describe("every caller of a door that judges what was seen says what its person 
   it("3. what was seen is kept by a hook that hears every answer, or the screen is named with how many calls", () => {
     const own: Record<string, number> = {};
     for (const c of calls) {
-      if (MAY_GO_WITHOUT[c.file]?.[said(c)] || startsAGame(c) || inAHooksSend(readSource(c.file), c)) continue;
+      if (MAY_GO_WITHOUT[c.file]?.[said(c)] || MADE_BY_THE_PRESS[c.file]?.[said(c)] || startsAGame(c) || inAHooksSend(readSource(c.file), c)) continue;
       const key = `${c.file}: ${c.via}`;
       own[key] = (own[key] ?? 0) + 1;
     }
@@ -483,8 +490,17 @@ describe("every caller of a door that judges what was seen says what its person 
     expect(byHand, "a member that lets a caller build or move what was seen by hand, and forget a lost answer").toEqual([]);
   });
 
+  it("a call named as made by the press itself is the server's, and says what was seen", () => {
+    const named = calls.filter((c) => MADE_BY_THE_PRESS[c.file]?.[said(c)]);
+    expect(named.length, "CONTROL: no named call is read").toBeGreaterThan(0);
+    for (const c of named) {
+      expect(readSource(c.file), `${c.file} is not a file of the server's own actions`).toMatch(/^\s*"use server";/);
+      expect(saysSeen(readSource(c.file), c), `${c.file}: ${said(c)} says nothing of what was seen`).toBe(true);
+    }
+  });
+
   it("the named calls hold only what is still there", () => {
-    const listed = Object.entries(MAY_GO_WITHOUT).flatMap(([file, whats]) => Object.keys(whats).map((what) => `${file}: ${what}`));
+    const listed = [...Object.entries(MAY_GO_WITHOUT), ...Object.entries(MADE_BY_THE_PRESS)].flatMap(([file, whats]) => Object.keys(whats).map((what) => `${file}: ${what}`));
     expect(listed.filter((l) => !calls.some((c) => l === `${c.file}: ${said(c)}`))).toEqual([]);
     const named = Object.entries(KEEPS_ITS_OWN_SEEN).flatMap(([file, doors]) => Object.keys(doors).map((via) => `${file}: ${via}`));
     expect(named.filter((n) => !calls.some((c) => n === `${c.file}: ${c.via}`)), "a screen named as keeping its own seen figures no longer calls that door").toEqual([]);

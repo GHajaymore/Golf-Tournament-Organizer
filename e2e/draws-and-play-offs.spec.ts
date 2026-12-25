@@ -19,6 +19,7 @@ import {
 import { RoundsScreen } from "./console/rounds";
 import { TeeTimesPage } from "./console/teeTimes";
 import { openDisclosure, openScreen } from "./console";
+import { ScoreEntryPage } from "./console/scoreEntry";
 import { live } from "./live";
 import { pressRadio } from "./press-radio";
 
@@ -38,6 +39,12 @@ import { pressRadio } from "./press-radio";
  *                            two who go through (the semis are an upset, so a
  *                            seed-order guess gives the wrong pair); made once —
  *                            a second secretary's press is refused beside it
+ *   its result taken back    "Clear the result" on Score entry, from a screen
+ *                            still showing the old result: refused in words
+ *                            naming who has won since, or, where the same player
+ *                            is still third, the new margin or the concession,
+ *                            which stays; reloaded, it clears the one it shows. One kept on both
+ *                            players' strokes goes with both its cards
  *   a named final            the two players the rule names, once; a second
  *                            press is refused beside it
  *   a reported result        turned down: the report is gone, nothing goes on
@@ -327,6 +334,205 @@ test("the play-off for third is between the two beaten semi-finalists, and is ma
     card = await openRound(page, ko.id);
     await expect(card.getByText(/The play-off is made/)).toBeVisible();
     await other.close();
+  } finally {
+    await dropClub(mark);
+  }
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+test("the play-off for third: Clear the result takes back only the result its own screen shows", async ({ page, context, baseURL }, testInfo) => {
+  test.skip(!WALKED.includes(testInfo.project.name), "walked at laptop and phone size");
+  const errors: string[] = [];
+  watchPageErrors(page, errors, "secretary");
+  const mark = markFor("third-cleared", testInfo.project.name);
+  const club = await makeClub(mark);
+  try {
+    const { event, stages, players } = await makeEvent(club, "Club Knockout", {
+      status: "live",
+      stages: [{ type: "Bracket Stage", format: "Match Play", scoringBasis: "gross" }],
+      players: 4,
+      event: KNOCKOUT,
+    });
+    const ko = stages[0];
+    await prisma.stage.update({ where: { id: ko.id }, data: { thirdPlace: true } });
+    // Set-up, not the thing under test: the semi-finals played, and the play-off between their two losers won 3&2.
+    await prisma.bracketWinner.createMany({
+      data: [
+        { eventId: event.id, key: "winners-0-0", winnerId: players[0].id, result: "3&2" },
+        { eventId: event.id, key: "winners-0-1", winnerId: players[2].id, result: "1 up" },
+      ],
+    });
+    const [a, b] = [players[3], players[1]];
+    const carrier = await prisma.group.create({ data: { eventId: event.id, stageId: ko.id, isCarrier: true, name: "Play-off for third", position: 10 } });
+    const { id: playOff } = await prisma.match.create({
+      data: {
+        eventId: event.id, stageId: ko.id, groupId: carrier.id, round: 0, playerAId: a.id, playerBId: b.id, teamAId: "", teamBId: "",
+        holes: JSON.stringify([...Array(3).fill("A"), ...Array(13).fill("H"), null, null]), scoreStatus: "pending", scoredAt: new Date(),
+      },
+    });
+    /** Holes up for the first player named, and holes played. */
+    const held = async () => {
+      const holes = JSON.parse((await prisma.match.findUniqueOrThrow({ where: { id: playOff }, select: { holes: true } })).holes) as (string | null)[];
+      return { up: holes.filter((h) => h === "A").length - holes.filter((h) => h === "B").length, played: holes.filter((h) => h !== null).length };
+    };
+    const card = (on: Page) => on.getByRole("listitem", { name: /^Play-off for third: / });
+    /** The two presses that take the play-off's result back. */
+    const clearIt = async (on: Page) => {
+      await card(on).getByRole("button", { name: "Change result, play-off for third" }).click();
+      await card(on).getByRole("button", { name: "Clear the result" }).click();
+    };
+    await signIn(context, baseURL!, club, event.id);
+    const other = await secondSecretary(page);
+    watchPageErrors(other, errors, "second secretary");
+
+    await test.step("both secretaries read the 3&2", async () => {
+      for (const on of [page, other]) {
+        await openScreen(on, ScoreEntryPage.path(ko.id));
+        await expect(card(on)).toContainText(`${a.name} won: third place.`, { timeout: 30_000 });
+      }
+    });
+
+    /** The result on this secretary's screen taken back, and this player's 2&1 recorded in its place. */
+    const recordsInstead = async (on: Page, who: { name: string }, stored: { up: number; played: number }) => {
+      await clearIt(on);
+      const margin = card(on).getByRole("textbox", { name: /^Margin, / });
+      await expect(margin, "Clear the result did not take back the result on its own screen").toBeVisible({ timeout: 20_000 });
+      expect(await held()).toEqual({ up: 0, played: 0 });
+      await margin.fill("2&1");
+      await card(on).getByRole("button", { name: `${who.name} won`, exact: true }).click();
+      await expect.poll(held, { timeout: 20_000, message: "the 2&1 was not stored" }).toEqual(stored);
+    };
+    /** The same player is third, so the draw has not moved: it is the result that this screen has not seen, and it is named. */
+    const refusedAsUnseen = async (standing: string) => {
+      await expect(card(page), "CONTROL: the first screen no longer shows the 3&2's winner").toContainText(`${a.name} won: third place.`);
+      await clearIt(page);
+      await expect(card(page).locator(".form-error"), "a result that had changed was cleared with nothing said, or said in other words").toHaveText(
+        `This match has a result you have not seen: ${standing}. Nothing was cleared. Reload to see it, then clear it if that is right.`,
+        { timeout: 20_000 },
+      );
+    };
+
+    await test.step("the second corrects it to 2&1, the same player's: the first's Clear is refused, naming the 2&1, which stays", async () => {
+      await recordsInstead(other, a, { up: 2, played: 17 });
+      await refusedAsUnseen(`${a.name} won 2&1`);
+      expect(await held(), "a margin the first secretary never saw was taken off").toEqual({ up: 2, played: 17 });
+    });
+
+    await test.step("won by a concession instead, still the same player's: refused, naming the concession, which stays", async () => {
+      // Set-up: how a concession comes to be on the row is not the thing under test.
+      await prisma.match.update({ where: { id: playOff }, data: { holes: JSON.stringify(Array(18).fill(null)), resultOnly: "", forfeitedBy: b.id } });
+      await refusedAsUnseen(`${a.name} won by concession`);
+      const { forfeitedBy } = await prisma.match.findUniqueOrThrow({ where: { id: playOff }, select: { forfeitedBy: true } });
+      expect(forfeitedBy, "a concession the first secretary never saw was taken off").toBe(b.id);
+    });
+
+    await test.step("the second takes it back and records the other player's 2&1", async () => {
+      await openScreen(other, ScoreEntryPage.path(ko.id));
+      await expect(card(other)).toContainText(`${a.name} won: third place.`, { timeout: 30_000 });
+      await recordsInstead(other, b, { up: -2, played: 17 });
+    });
+
+    await test.step("the first, still on the 3&2, presses Clear the result: refused, naming who has won since, and the 2&1 stays", async () => {
+      await expect(card(page), "CONTROL: the first screen already shows the new result").toContainText(`${a.name} won: third place.`);
+      await clearIt(page);
+      const refused = card(page).locator(".form-error");
+      await expect(refused, "a result that had changed was cleared with nothing said, or said in other words").toHaveText(
+        // The draw's own words for a result that has moved (24 Dec 2026), and the whole of them: who beat whom, and no margin.
+        `That result has changed since this page was loaded: ${b.name} beat ${a.name}, so nothing was taken back. Reload to see the draw as it is.`,
+        { timeout: 20_000 },
+      );
+      expect(await held(), "a result the first secretary never saw was taken off").toEqual({ up: -2, played: 17 });
+    });
+
+    await test.step("reloaded, the first reads the 2&1 and clears that", async () => {
+      await openScreen(page, ScoreEntryPage.path(ko.id));
+      await expect(card(page)).toContainText(`${b.name} won: third place.`, { timeout: 30_000 });
+      await clearIt(page);
+      await expect.poll(held, { timeout: 20_000, message: "the result on the screen was not cleared" }).toEqual({ up: 0, played: 0 });
+    });
+
+    // Golf Product Lead, 24 Dec 2026, sheet s: “won” here says whose concession its card drew, as Clear does.
+    await test.step("still to play on the first's screen, and a player has conceded since: “won” is told of it, and the concession stands", async () => {
+      const margin = card(page).getByRole("textbox", { name: /^Margin, / });
+      await expect(margin).toBeVisible({ timeout: 20_000 });
+      // Set-up: how a concession comes to be on the row is not the thing under test.
+      await prisma.match.update({ where: { id: playOff }, data: { forfeitedBy: a.id, scoredAt: new Date() } });
+      await margin.fill("2&1");
+      await card(page).getByRole("button", { name: `${a.name} won`, exact: true }).click();
+      await expect(card(page).locator(".form-error"), "the concession was replaced with nothing said, or said in other words").toHaveText(
+        `Not saved. This match has been entered somewhere else since you opened it: ${a.name} conceded. Reload to see it. If that is wrong, enter the result again.`,
+        { timeout: 20_000 },
+      );
+      const { forfeitedBy } = await prisma.match.findUniqueOrThrow({ where: { id: playOff }, select: { forfeitedBy: true } });
+      expect({ ...(await held()), forfeitedBy }).toEqual({ up: 0, played: 0, forfeitedBy: a.id });
+    });
+    await other.close();
+  } finally {
+    await dropClub(mark);
+  }
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+test("the play-off for third, kept on both players' strokes: Clear the result takes off the match and both cards", async ({ page, context, baseURL }, testInfo) => {
+  test.skip(!WALKED.includes(testInfo.project.name), "walked at laptop and phone size");
+  const errors: string[] = [];
+  watchPageErrors(page, errors, "secretary");
+  const mark = markFor("third-strokes", testInfo.project.name);
+  const club = await makeClub(mark);
+  try {
+    const { event, stages, players } = await makeEvent(club, "Club Knockout", {
+      status: "live",
+      stages: [{ type: "Bracket Stage", format: "Match Play", scoringBasis: "gross" }],
+      players: 4,
+      event: KNOCKOUT,
+    });
+    const ko = stages[0];
+    await prisma.stage.update({ where: { id: ko.id }, data: { thirdPlace: true } });
+    // Set-up, not the thing under test: the semi-finals played, and the play-off between their two losers returned as two stroke
+    // cards. One has 3 on each of the first three holes and 4 on the next thirteen, the other 4 on all sixteen: 3&2.
+    await prisma.bracketWinner.createMany({
+      data: [
+        { eventId: event.id, key: "winners-0-0", winnerId: players[0].id, result: "3&2" },
+        { eventId: event.id, key: "winners-0-1", winnerId: players[2].id, result: "1 up" },
+      ],
+    });
+    const [a, b] = [players[3], players[1]];
+    const carrier = await prisma.group.create({ data: { eventId: event.id, stageId: ko.id, isCarrier: true, name: "Play-off for third", position: 10 } });
+    const { id: playOff } = await prisma.match.create({
+      data: {
+        eventId: event.id, stageId: ko.id, groupId: carrier.id, round: 0, playerAId: a.id, playerBId: b.id, teamAId: "", teamBId: "",
+        holes: JSON.stringify([...Array(3).fill("A"), ...Array(13).fill("H"), null, null]), scoreStatus: "pending", scoredAt: new Date(),
+      },
+    });
+    const strokes = (firstThree: number) => JSON.stringify([...Array(3).fill(firstThree), ...Array(13).fill(4), null, null]);
+    await prisma.matchScorecard.createMany({
+      data: [
+        { eventId: event.id, matchId: playOff, slot: "A", strokes: strokes(3) },
+        { eventId: event.id, matchId: playOff, slot: "B", strokes: strokes(4) },
+      ],
+    });
+    /** Holes of the match with a result on them, and stroke cards the club holds of it. */
+    const held = async () => {
+      const holes = JSON.parse((await prisma.match.findUniqueOrThrow({ where: { id: playOff }, select: { holes: true } })).holes) as (string | null)[];
+      return { played: holes.filter((h) => h !== null).length, cards: await prisma.matchScorecard.count({ where: { matchId: playOff } }) };
+    };
+    const card = page.getByRole("listitem", { name: /^Play-off for third: / });
+    await signIn(context, baseURL!, club, event.id);
+
+    await test.step("the secretary reads the 3&2 in the list of ties", async () => {
+      await openScreen(page, ScoreEntryPage.path(ko.id));
+      await expect(card).toContainText(`${a.name} won: third place.`, { timeout: 30_000 });
+      expect(await held(), "CONTROL: the result and both cards are there to take off").toEqual({ played: 16, cards: 2 });
+    });
+
+    await test.step("Change result, then Clear the result: the match and both stroke cards go, and it is ready to be recorded again", async () => {
+      await card.getByRole("button", { name: "Change result, play-off for third" }).click();
+      await card.getByRole("button", { name: "Clear the result" }).click();
+      await expect(card.getByRole("textbox", { name: /^Margin, / }), "Clear the result did not take the result back").toBeVisible({ timeout: 20_000 });
+      await expect(card.getByRole("button", { name: `${a.name} won`, exact: true })).toBeVisible();
+      expect(await held(), "something of the play-off was left behind").toEqual({ played: 0, cards: 0 });
+      await expect(card.locator(".form-error")).toHaveCount(0);
+    });
   } finally {
     await dropClub(mark);
   }

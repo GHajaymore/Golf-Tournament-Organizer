@@ -24,7 +24,6 @@ import {
   type KeptAt,
   type MatchCardSave,
   type QueuedMatchCard,
-  type RefusalMarks,
 } from "@/lib/domain/match-card-base";
 import { DrawnAgainNote, DrawThisPageAgain, OpenMatch, ToldOfACopy, type Told } from "./DrawnAgainNote";
 import { cardGrossTotal } from "@/lib/domain/card-gross";
@@ -125,13 +124,18 @@ function StrokeCard(props: MatchStrokeKeeperProps) {
     holding: !forAnotherPair && !!props.submitWhole && filled < holeCount,
     drawnFrom: stamped({ strokes: drawn, read: drawn }),
     kept: whose,
+    refusedIs: "again",
+    keepsTheAnswer: false,
     cells: (v) => v.strokes,
     send: async (value) => {
       if (!queuedForThisDraw(value, page)) {
         // A copy for another pair: nothing of it goes on this card, whatever the answer, and it is sent past this card's sender.
         // A refusal that was the last word lets this card open.
         const other = await sendAsMade<CardCell>({ save: props.save, matchId: props.match.id, copy: value, holes: holeCount });
-        if (!other.ok && !heardTheLastOf(value, other)) throw new Error(other.error);
+        if (!other.ok) {
+          queue.letGoOrThrow(other, value);
+          setTold({ words: other.error, open: other.open });
+        }
         setForAnotherPair(null);
         if (other.ok) setPageIsOld(true);
         const { base } = now.current;
@@ -168,15 +172,16 @@ function StrokeCard(props: MatchStrokeKeeperProps) {
         : "sent";
     },
   });
-  const { recovered, clearRecovered, push } = queue;
+  const { recovered, takeUp, push } = queue;
   useEffect(() => {
     if (!recovered) return;
+    // It is pushed below on either road, so it stays on the phone until that push has written over it.
+    takeUp();
     // Made for a pair the match no longer holds: sent to the club as it was made, and never laid on this card (n13).
     if (!queuedForThisDraw(recovered, page)) {
       const copy: QueuedMatchCard<CardCell> = Array.isArray(recovered)
         ? { strokes: fitCard<CardCell>(recovered as CardCell[], holeCount), read: fitCard<CardCell>([], holeCount) }
         : recovered;
-      clearRecovered();
       setForAnotherPair({ names: namesOnTheCopy(copy) });
       push(copy);
       return;
@@ -188,11 +193,10 @@ function StrokeCard(props: MatchStrokeKeeperProps) {
     // Where the club already holds what was entered here, that is what has been read of it.
     const read = found.map((was, i) => (back[i] === drawn[i] ? drawn[i] : was));
     setScreen({ cells: back, base: read });
-    clearRecovered();
     push(queued({ strokes: back, read }));
     // Whose page this is cannot change under a mounted card (`key`), so `page` and `queued` are not named.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [recovered, clearRecovered, push, setScreen, sender, holeCount, drawn]);
+  }, [recovered, takeUp, push, setScreen, sender, holeCount, drawn]);
 
   // A card the club refused for good, still kept on this phone: shown and never sent, as `MatchKeeper`'s is.
   const { notTaken, showNotTaken } = queue;
@@ -209,13 +213,6 @@ function StrokeCard(props: MatchStrokeKeeperProps) {
     // Read once, as the card opens. Whose page this is cannot change under a mounted card (`key`).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [notTaken]);
-
-  /** The club's last word on a copy for another pair: said, and off the queue. False: it is still to be sent. */
-  function heardTheLastOf(copy: QueuedMatchCard<CardCell>, res: { error: string } & RefusalMarks): boolean {
-    if (!queue.letGo(res, copy)) return false;
-    setTold({ words: res.error, open: res.open });
-    return true;
-  }
 
   /** The card to go on with, having read the club's own: on the screen and in the queue in one breath. */
   function goOn(next: QueuedMatchCard<CardCell>) {

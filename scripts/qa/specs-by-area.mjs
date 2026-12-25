@@ -308,6 +308,8 @@ export const AREAS = {
       // B113: a round nobody has played is asked before it closes, and a match round counts matches.
       "e2e/closing-a-round-nobody-has-played.spec.ts",
       "e2e/closing-team-cup-and-tap-rounds.spec.ts",
+      // 18 Dec: a league held on a match-play round by one match still out, closed from the event home at 320 and 393 px.
+      "e2e/closing-a-match-round-with-one-out.spec.ts",
       // B106: the dashboard card's Close Round n follows its room to Score entry.
       "e2e/closing-from-the-status-card.spec.ts",
       // B186: the dashboard's knockout line (a reported result) follows its room to Score entry.
@@ -558,6 +560,8 @@ export const FULL_ONLY = [
   // club will never take, found after its match is gone, never sent again (the round code and My match).
   "e2e/a-final-drawn-again.spec.ts",
   "e2e/a-card-kept-on-the-phone.spec.ts",
+  // A hole entered with no signal, the final drawn again without its player: shown over "no match", sent once, the club told, Got it (both doors).
+  "e2e/an-unsent-score-finds-the-club-after-a-new-draw.spec.ts",
   "e2e/match-play-rules.spec.ts",
   "e2e/match-results.spec.ts",
   // N4: the organizer clears a scramble round on its own Score entry (side cards, the freeze), and a finished round is refused in words (scoring and handicaps: shared ground).
@@ -698,6 +702,8 @@ export const FULL_ONLY = [
   "e2e/a-score-left-unsent-is-sent-by-the-press.spec.ts",
   // 20 Dec 2026, rows B1 to B3: the same by round code (a reload, then signed), on a tapped match (confirmed at the desk), and after a second save that never arrived.
   "e2e/a-score-put-back-after-a-lost-answer.spec.ts",
+  // 19 Dec 2026: two phones on one match: a hole, a stroke, a Clear, a Confirm, a Dispute and a list approved from a screen that never saw the result change nothing and name it; a player's stroke kept with no signal, sent over the desk's result.
+  "e2e/two-phones-one-match.spec.ts",
   // 19 Dec 2026: a hole tapped while another tournament is open in the same browser: kept on neither, said, put in by doing what it says, and no stroke on the wrong card (match round and medal).
   "e2e/another-event-open-while-scoring.spec.ts",
   "e2e/staff-kept-cards.spec.ts",

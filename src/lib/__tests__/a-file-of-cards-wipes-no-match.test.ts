@@ -143,16 +143,35 @@ it("a blank row whose card is already in: the opponent's card scores the match w
   expect(holes()).toEqual(BY_HAND);
 });
 
-describe.each([["Round Robin", ""], ["Team Session", "ben"]])("a concession, in a %s", (type, after) => {
-  it(`a file of results, and a file of holes, leave it "${after}"`, async () => {
-    const rows = {
-      "match-results": { aId: "ann", bId: "ben", winner: "A" as const, margin: "3&2" },
-      "hole-results": { aId: "ann", bId: "ben", holes: ANN_WON as ("A" | "B" | "H")[] },
-    };
-    for (const [shape, row] of Object.entries(rows)) {
-      start(type, "Match Play", { ...base, holes: JSON.stringify(BLANK), forfeitedBy: "ben" });
-      expect((await importScores("s", shape as keyof typeof rows, [row])).ok, shape).toBe(true);
-      expect([holes(), db.match.forfeitedBy], shape).toEqual([shape === "match-results" ? THREE_AND_TWO : ANN_WON, after]);
+describe("a concession, and a file", () => {
+  const conceded = { ...base, holes: JSON.stringify(BLANK), forfeitedBy: "ben" };
+  const RESULT = { aId: "ann", bId: "ben", winner: "A" as const, margin: "3&2" };
+  const HOLES = { aId: "ann", bId: "ben", holes: ANN_WON as ("A" | "B" | "H")[] };
+
+  it("a file of results names no page that drew it, so it never takes it off: left as it was, and listed (Golf Product Lead, 24 Dec 2026)", async () => {
+    start("Round Robin", "Match Play", conceded);
+    expect(await importScores("s", "match-results", [RESULT])).toEqual({
+      ok: false, written: 0, problems: ["Ann Zz v Ben Zz: left as it was, because Ben Zz conceded this match. If the file is right, undo the concession and import again."],
+    });
+    expect([db.match, db.writes]).toEqual([conceded, 0]);
+  });
+  it("and the same of a pair that did not turn up, in words that say so: nobody conceded", async () => {
+    start("Round Robin", "Match Play", { ...conceded, absentSide: "ben" });
+    expect(await importScores("s", "match-results", [RESULT])).toEqual({
+      ok: false, written: 0, problems: ["Ann Zz v Ben Zz: left as it was, because Ben Zz did not turn up for this match. If the file is right, clear the match and import again."],
+    });
+    expect([db.match, db.writes]).toEqual([{ ...conceded, absentSide: "ben" }, 0]);
+  });
+  it("a file of holes that are a match won takes it off", async () => {
+    start("Round Robin", "Match Play", conceded);
+    expect((await importScores("s", "hole-results", [HOLES])).ok).toBe(true);
+    expect([holes(), db.match.forfeitedBy]).toEqual([ANN_WON, ""]);
+  });
+  it("in a cup either is stored beside it", async () => {
+    for (const [shape, row, stored] of [["match-results", RESULT, THREE_AND_TWO], ["hole-results", HOLES, ANN_WON]] as const) {
+      start("Team Session", "Match Play", conceded);
+      expect((await importScores("s", shape, [row])).ok, shape).toBe(true);
+      expect([holes(), db.match.forfeitedBy], shape).toEqual([stored, "ben"]);
     }
   });
 });

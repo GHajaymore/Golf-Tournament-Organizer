@@ -184,6 +184,12 @@ describe("an entry's index is one fact with its kind (review item 5; Golf, 23 De
     // The kind was not sent (rule 1), so it is not written: a nine-hole 9.8 plays as 19.6 over eighteen, an eighteen-hole 9.8 as 9.8.
     expect(await index(ids.player), "the kind nobody chose was written: the nine-hole entry became an eighteen-hole 9.8").toEqual({ handicap: 9.8, handicapType: "9" });
   });
+
+  it("U5e a handicap ID sent with the figure and what was seen: both are stored, and the ID is not dropped as something nobody judged", async () => {
+    const said = await updateSignup(ids.player, saw({ handicap: 9.8, ghin: "7001" }, { handicap: 12.4, handicapType: "18", ghin: "" }));
+    expect(said.ok, said.error).toBe(true);
+    expect(await prisma.player.findUniqueOrThrow({ where: { id: ids.player }, select: { handicap: true, ghin: true } })).toEqual({ handicap: 9.8, ghin: "7001" });
+  });
 });
 
 describe("a resend asking for Members as well is Saved only when Members holds it too (review item 7)", () => {

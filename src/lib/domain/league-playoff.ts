@@ -13,6 +13,16 @@
  *
  * Pure: ids and numbers in, meetings out.
  */
+import { isLeaguePointsSystem } from "./league-meeting";
+
+/**
+ * WHETHER THIS TOURNAMENT CAN HAVE A PLAY-OFF HOLE RECORDED, asked before one is looked for. One is recorded only for a meeting of two
+ * clubs (`setPlayoffHoleWinner`), and a meeting is drawn between sides that play for a club. The league's scoring need not be chosen
+ * for it, and may be switched off afterwards; with it on, a hole can outlast the sides. So either is enough.
+ */
+export function playoffHolesCanBe(leaguePoints: unknown, sides: readonly { clubGroupId: string | null }[]): boolean {
+  return isLeaguePointsSystem(leaguePoints) || sides.some((s) => s.clubGroupId !== null);
+}
 
 export const LEAGUE_PLAYOFF_SIZES = [0, 2, 4, 8] as const;
 export type LeaguePlayoffSize = (typeof LEAGUE_PLAYOFF_SIZES)[number];

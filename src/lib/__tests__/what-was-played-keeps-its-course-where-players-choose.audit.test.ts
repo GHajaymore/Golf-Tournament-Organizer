@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { randomBytes } from "node:crypto";
 import { STAMPED } from "@/lib/domain/drawn-as-seen";
+import { asShown } from "./as-shown";
 import { endCorrectionOn, openCorrectionOn } from "./correction-fixture";
 
 /**
@@ -35,7 +36,8 @@ vi.mock("@/lib/auth", () => ({ getSession: async () => session.current, setActiv
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
 const { nameMatchVenue, saveClubCourse, setEventCourses, setEventDefaultTee, setMatchCourse, setStageCourse } = await import("@/app/actions/courses");
-const { clearMatch, clearRoundScores, saveEvent, saveMatchScorecard, saveScorecard } = await import("@/app/actions/tournament");
+const { clearMatch, saveEvent, saveMatchScorecard, saveScorecard } = await import("@/app/actions/tournament");
+const { clearAsShown: clearRoundScores } = await import("./clear-as-shown");
 const { playedOnCourse } = await import("../services/course-played");
 const { freezeRoundHandicaps } = await import("../services/round-handicap");
 const { teamsByMatch } = await import("../services/teams");
@@ -124,10 +126,14 @@ async function tournament(over: Record<string, unknown> = {}) {
 }
 type Made = Awaited<ReturnType<typeof tournament>>;
 
+/** One side's card from a screen opened now: it names the match it shows, as a screen does. */
+const cardOn = async (matchId: string, side: "A" | "B", strokes: number[]) => saveMatchScorecard(matchId, side, strokes, undefined, undefined, [(await asShown(matchId)).card]);
 const matchCards = async (matchId: string) => {
-  expect(await saveMatchScorecard(matchId, "A", FIVES), "fixture: the cards are taken").toEqual({ ok: true });
-  expect(await saveMatchScorecard(matchId, "B", BENS), "fixture: the cards are taken").toEqual({ ok: true });
+  expect(await cardOn(matchId, "A", FIVES), "fixture: the cards are taken").toMatchObject({ ok: true });
+  expect(await cardOn(matchId, "B", BENS), "fixture: the cards are taken").toMatchObject({ ok: true });
 };
+/** Clear, from a screen that shows the match and its two cards: it takes off only what it names. */
+const clears = async (matchId: string) => clearMatch(matchId, undefined, [(await asShown(matchId)).card], "", { A: [FIVES], B: [BENS] });
 const medalCard = async (t: Made) => expect(await saveScorecard(t.medal, t.players.ann, FIVES), "fixture: the card is taken").toMatchObject({ ok: true });
 
 /** What the board reads the medal off (or another round of cards): the par of its card, and Ann's strokes. */
@@ -280,7 +286,7 @@ describe("a match that kept its course keeps the strokes its round froze", () =>
   it("the tees were changed after it was played: still 22 and 10, and a card saved again gives the same result", async () => {
     const t = await teesChangedSince();
     expect(await bothOf(t, t.matches.annBen)).toEqual([22, 10]);
-    expect(await saveMatchScorecard(t.matches.annBen, "B", BENS)).toEqual({ ok: true });
+    expect(await cardOn(t.matches.annBen, "B", BENS)).toMatchObject({ ok: true });
     expect(await matchNow(t, t.matches.annBen)).toMatchObject({ strokes: 22, index: ONE_TO_18, holes: AT_THE_FIRST });
   });
 
@@ -373,7 +379,7 @@ describe("a match scored with no card has no frozen strokes to keep, so it is wo
     await matchCards(annBen);
     expect(await bothOf(t, annBen), "a card typed later").toEqual([22, 10]);
     expect(await matchNow(t, annBen)).toMatchObject({ strokes: 22, index: ONE_TO_18, holes: AT_THE_FIRST });
-    expect(await saveMatchScorecard(annBen, "B", BENS)).toEqual({ ok: true });
+    expect(await cardOn(annBen, "B", BENS)).toMatchObject({ ok: true });
     expect(await matchNow(t, annBen), "a card saved again").toMatchObject({ strokes: 22, index: ONE_TO_18, holes: AT_THE_FIRST });
   });
 
@@ -381,7 +387,7 @@ describe("a match scored with no card has no frozen strokes to keep, so it is wo
     const t = await tournament();
     const { annBen, calDee, eveFay } = t.matches;
     await matchCards(eveFay);
-    expect(await clearMatch(eveFay)).toEqual({ ok: true });
+    expect(await clears(eveFay)).toMatchObject({ ok: true });
     const rows = await prisma.roundHandicap.findMany({ where: { stageId: t.singles, playerId: { in: [t.players.ann, t.players.ben] } }, select: { frozen: true } });
     expect(rows, "fixture: their rows are there, and empty").toEqual([{ frozen: null }, { frozen: null }]);
     await tapped(annBen);
@@ -447,7 +453,7 @@ describe("a match scored with no card has no frozen strokes to keep, so it is wo
     await matchCards(annBen);
     expect(await setMatchCourse(calDee, f.second)).toMatchObject({ ok: true });
     expect(await keptAt(annBen), "fixture: kept, with its strokes").toEqual({ courseId: f.first, courseKept: true });
-    expect(await clearMatch(annBen)).toEqual({ ok: true });
+    expect(await clears(annBen)).toMatchObject({ ok: true });
     expect(await frozenFor(t.singles, t.players.ann), "fixture: the round let its figures go").toBeNull();
     await matchCards(annBen);
     expect(await frozenFor(t.singles, t.players.ann), "fixture: frozen at no course").toBe(21);

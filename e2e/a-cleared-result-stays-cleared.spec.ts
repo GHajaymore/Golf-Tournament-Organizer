@@ -7,7 +7,6 @@ import { live } from "./live";
 import { pressRadio } from "./press-radio";
 import { signedInNow } from "../scripts/session-cookie.mjs";
 import { marginToHoles } from "../src/lib/domain/match";
-import { MATCH_CHANGED_ELSEWHERE } from "../src/lib/domain/pending-card";
 import { NO_NINES, resultOnlyColumn } from "../src/lib/domain/result-only";
 
 /**
@@ -17,7 +16,8 @@ import { NO_NINES, resultOnlyColumn } from "../src/lib/domain/result-only";
  * a hole by mistake and taps it off again, and presses nothing else. By the Golf Product Lead's ruling of 24 Dec 2026 the match has
  * no result on either page when both are opened again, her phone told her so once, and Save result pressed by her puts one on.
  *
- * The second test is the same mistake at the desk: Score entry is open twice, one page clears the match, and the hole is tapped on the other.
+ * The second test is the same mistake at the desk: Score entry is open twice, one page clears the match, and a hole is tapped on the other.
+ * The club refuses that hole, and its answer takes the old result and the hole off the page, so there is nothing to tap off again.
  *
  * What is written at each door is `a-cleared-result-stays-cleared.audit.test.ts`; the timers are `a-cleared-result-on-the-phone.test.tsx`.
  * Here the taps, the queue, the actions and the reload are the app's own. Its own club and two invented players, deleted afterwards.
@@ -198,7 +198,7 @@ const pressedAndAnswered = async (page: Page, control: Locator) => {
   await expect(page.getByRole("main").getByText("Saving…"), "Score entry is still saving").toHaveCount(0, { timeout: 30_000 });
 };
 
-test("one desk page clears a result, the other still shows it and taps a hole on and off: opened again, neither page has a result", async ({ page, browser, baseURL }, info) => {
+test("one desk page clears a result, the other still shows it and taps a hole: it is told, and opened again, neither page has a result", async ({ page, browser, baseURL }, info) => {
   test.setTimeout(240_000);
   const errors: string[] = [];
   let other: BrowserContext | null = null;
@@ -224,18 +224,18 @@ test("one desk page clears a result, the other still shows it and taps a hole on
     await pressedAndAnswered(clearing, clear);
     await expect.poll(club, { timeout: 30_000, message: "CONTROL: Clear did not empty the match" }).toBe(NOTHING);
 
-    // The 3rd by mistake, and off again. The club refuses the hole: it went over a match this page had not seen.
+    // The 3rd by mistake. The club refuses the hole: it went over a match this page had not seen.
     const third = main.getByRole("button", { name: "Hole 3 to Zz Ailsa", exact: true });
     await expect(main.getByText(noCard), "CONTROL: the page has drawn the match again by itself, so it no longer shows the old result").toBeVisible();
     await live(third, "the 3rd on Score entry");
     await pressedAndAnswered(page, third);
-    await expect(third, "CONTROL: the tap on the 3rd was not taken").toHaveAttribute("aria-pressed", "true");
-    await expect(main.getByText(MATCH_CHANGED_ELSEWHERE), "CONTROL: the hole was not refused, so nothing after it was tried").toBeVisible();
-    await pressedAndAnswered(page, third);
-    await expect(third, "CONTROL: the 3rd did not come off again").toHaveAttribute("aria-pressed", "false");
+    await expect(main.getByText(/this screen had hole 3: Zz Ailsa\./), "the hole that was refused is off the page, and nothing says so").toBeVisible();
+    await expect(third, "a hole the club refused is still drawn").toHaveAttribute("aria-pressed", "false");
 
     expect(await club(), "the result the other desk cleared is on the match again, and nobody pressed Apply result").toBe(NOTHING);
     await expect(main.getByText(TAKEN_OFF), "the desk must be told, once, that the result was taken off the match").toHaveCount(1);
+    await expect(main.getByText(`Not saved. ${TAKEN_OFF}`), "the hole was refused, so the sentence starts with Not saved.").toHaveCount(1);
+    await expect(main.getByText(noCard), "the page still shows the result the other desk cleared").toHaveCount(0);
     await expect(main.getByRole("status").filter({ hasText: /\bSaved\b/ }), "Score entry says Saved beside the sentence").toHaveCount(0);
     await expect(main.getByRole("button", { name: "Save them now", exact: true }), "a button offers to send the old result").toHaveCount(0);
 

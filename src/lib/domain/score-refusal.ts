@@ -122,6 +122,8 @@ export const SAVE_THEM_NOW = "Save them now";
 export const TRY_SAVING_AGAIN = "Try saving again";
 /** Said of a press that failed for no reason the app knows. */
 export const CANNOT_TELL_WHY = "Not saved, and the app cannot tell why. Press it again.";
+/** Said of a Clear whose answer never came. It may have cleared, and somebody may have scored the match since: never "press again". */
+export const CLEAR_ANSWER_LOST = "We cannot tell whether that match was cleared. Reload to see what the club holds before you press Clear again.";
 
 /**
  * A REFUSAL'S WORDS WITH WHAT TO DO NAMED, where "press it again" is the wrong advice (19 Dec 2026).

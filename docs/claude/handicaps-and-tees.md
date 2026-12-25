@@ -204,7 +204,8 @@ cards stayed, to be re-priced off today's indexes), team and singles matches bla
 handicaps (the committee's override stays), every side's start and a league play-off settled on the round, in ONE
 transaction with the Event locked first. A selection keeps the freeze and the starts; a side keeping one card, or a
 team match, is cleared as a unit. Money is never touched. Refused: an approved card, a signed-off match, a round
-marked finished, a round a cut was made from (`cutsMadeAfter`). `a-clear-reaches-every-result-table.test.ts` holds
+marked finished, a round a cut was made from (`cutsMadeAfter`), and a score its page did not show
+(`docs/claude/lock-scopes.md`). `a-clear-reaches-every-result-table.test.ts` holds
 the clear to every result table the completed-lock sweep lists; the invariant "no round holds a released freeze and
 a returned side card" is asserted after every clear in `clearing-a-round-clears-its-side-cards.audit.test.ts`.
 
@@ -575,6 +576,8 @@ Player row in the app and allows exactly one to set tees.
 - **The entry file's Tee column is level three, through the same writer** (E2, Golf Product Lead, 22 Dec 2026): the
   secretary sees each row's set on Check the list, and Import moves the player through `setPlayerTee` itself, matched by
   `matchFileTee` against the Tees box's own list (`fileTeesFor`); a blank never reaches for the member's record.
+  It says the entry was seen on no tees, so a set chosen for him at another desk since he went in stands, and he is named with why (24 Dec 2026),
+  in the import's own words (`chosenWhileImporting`, 25 Dec 2026), known by the refusal's `changed` set and never by its sentence.
 
 - **No starting point stores one set for the whole field** (14 Dec 2026): every template stores `own`, so a woman is priced off
   the women's set (Rule 6.1). "One" is a choice the organizer makes for one event; an event that stores it keeps it.

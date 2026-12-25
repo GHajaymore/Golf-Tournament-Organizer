@@ -5,6 +5,7 @@ import {
   needsPlayoffHole,
   playoffBracket,
   playoffChampion,
+  playoffHolesCanBe,
   playoffRoundCount,
   playoffRoundName,
   splitSeason,
@@ -19,6 +20,23 @@ const done = (clubA: string, clubB: string, pointsA: number, pointsB: number): M
   pointsA,
   pointsB,
   complete: true,
+});
+
+describe("whether a play-off hole can have been recorded", () => {
+  const club = { clubGroupId: "zz-oaks" };
+  const none = { clubGroupId: null };
+
+  it.each([
+    ["no league, and nobody plays for a club", "", [none, none], false],
+    ["no sides at all", "", [], false],
+    ["a scoring nobody knows, and nobody plays for a club", "zz", [none], false],
+    ["one side among others plays for a club, whatever the scoring says", "", [none, club], true],
+    ["a league, its pairs not named yet or all taken down", "match", [none], true],
+    ["a league, with no side at all", "nassau", [], true],
+    ["a league and its pairs", "holes", [club, club], true],
+  ] as const)("%s", (_what, points, sides, can) => {
+    expect(playoffHolesCanBe(points, sides)).toBe(can);
+  });
 });
 
 describe("the bracket", () => {

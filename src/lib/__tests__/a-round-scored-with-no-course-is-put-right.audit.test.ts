@@ -2,6 +2,7 @@ import "dotenv/config";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { randomBytes } from "node:crypto";
+import { asShown } from "./as-shown";
 
 /**
  * A ROUND SCORED WITH NO COURSE IS PUT RIGHT (the golf ruling of 19 Dec 2026), on real rows: the organizer's own press, and then
@@ -28,8 +29,9 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 
 const { chooseCoursePlayed, deleteClubCourse, setEventCourses, setStageCourse } = await import("@/app/actions/courses");
 const { addCupMatch, createCupTeams, publishCupLineup, setCupPlayerTeam } = await import("@/app/actions/cup");
-const { clearRoundScores, confirmMatch, openCorrection, saveEvent, saveMatchHoles, saveMatchScorecard, saveScorecard, saveTeamScorecard, setRoundClosed, setRoundHandicapOverride } =
+const { confirmMatch, openCorrection, saveEvent, saveMatchHoles, saveMatchScorecard, saveScorecard, saveTeamScorecard, setRoundClosed, setRoundHandicapOverride } =
   await import("@/app/actions/tournament");
+const { clearAsShown: clearRoundScores } = await import("./clear-as-shown");
 const { loadEventState } = await import("../services/tournament");
 const { coursesToChoose } = await import("../services/round-course-put-right");
 const { roundsToPutRight } = await import("../services/course-not-chosen");
@@ -396,7 +398,7 @@ describe("a match scored with no course", () => {
   it("is worked again from its cards at the course chosen, and waits to be approved", async () => {
     const { t, id, home } = await scoredMatch();
     expect({ result: await result(id), gets: await gets(t, id) }, "fixture: eleven strokes, all square").toEqual({ result: "0 after 18", gets: [21, 10] });
-    expect(await press(() => confirmMatch(id))).toEqual(DONE);
+    expect(await press(async () => confirmMatch(id, await asShown(id)))).toEqual(DONE);
     const { question } = await choose(t, home);
     expect(question.lines).toContain(`1 match result changes and needs approving again: ${ANN} v ${BEN} was all square, now ${ANN} 1 up.`);
     expect({ result: await result(id), gets: await gets(t, id) }).toEqual({ result: "1 after 18", gets: [22, 10] });
@@ -413,7 +415,7 @@ describe("a match scored with no course", () => {
     // Ben is two better on the hole of stroke index 12, so the stroke Ann now gets there does not win or halve it.
     const { t, id, home } = await scoredMatch(BETTER_ON_11.map((s, i) => (i === 11 ? 3 : s)));
     expect(await result(id)).toBe("-1 after 18");
-    expect(await press(() => confirmMatch(id))).toEqual(DONE);
+    expect(await press(async () => confirmMatch(id, await asShown(id)))).toEqual(DONE);
     const { question } = await choose(t, home);
     expect(question.lines.join(" ")).not.toContain("approving again");
     expect({ result: await result(id), gets: await gets(t, id) }).toEqual({ result: "-1 after 18", gets: [22, 10] });
@@ -1144,7 +1146,7 @@ describe("the player is told on his own card", () => {
     await choose(t, home);
     const said = async () => courseChosenNotes({ eventId: t.event, stageId: t.one, roundCourseId: home, playerId: t.ben, match: await matchRow(id) });
     expect(await said()).toEqual([`Your match was worked out again with the right strokes. It was all square; now ${ANN} is 1 up. Check it and approve it.`]);
-    expect(await press(() => confirmMatch(id))).toEqual(DONE);
+    expect(await press(async () => confirmMatch(id, await asShown(id)))).toEqual(DONE);
     expect(await said()).toEqual([]);
   });
 });

@@ -8,8 +8,8 @@
  * and the other phone waits only until the card is stored. So the staging passes that write over, and lands before the next.
  */
 
-/** Every column a card's own save writes on the match while it holds the row, unless it puts the entry back. */
-const KEPT_WITH_THE_CARD = ["under", "resultOnly"];
+/** Every column a card's own save writes on the match while it holds the row, its write number included, unless it puts the entry back. */
+const KEPT_WITH_THE_CARD = ["under", "resultOnly", "writeNo"];
 export const keptWithTheCard = (data: object): boolean => Object.keys(data).every((column) => KEPT_WITH_THE_CARD.includes(column));
 
 /**

@@ -29,6 +29,7 @@ whether it can be read and used.
 | The **Breaks** workflow on GitHub | Does each new test go red when the app is broken the way it is meant to catch? | With every change that adds a test. See "Proving a test by breaking the app". |
 | `npm run mutation` | Would the unit tests notice the foundation being broken, module by module? | The nightly round runs the arithmetic core with the ratchet on (the `mutation` layer); by hand after adding tests to a core module. See "How strong are the tests". |
 | `node scripts/qa/retro.mjs --write` | What did the last rounds cost, whose failures were they, and which layers found anything? | When deciding to change the testing. See "The retro". |
+| `node scripts/qa/put-back-account.mjs` | What must the club hold after these presses, when a score went over an entered match? Worked out from the presses alone, in every short history. | When a save of a match changes. The unit test walks the short version; `an-entry-comes-back.audit.test.ts` presses a sample on the real screen and rows. |
 | `node scripts/qa/quarantine.mjs` | Is every quarantined test sound and in date? | Before adding to `e2e/quarantine.json`; the nightly runs it. |
 
 `ci.yml` is not on this list because nobody runs it: it runs itself on every push, on one browser,

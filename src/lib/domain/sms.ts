@@ -263,28 +263,6 @@ export function textChoiceAfter(
   return held.smsOptIn && !textChoiceStands(held, next, writer) ? false : undefined;
 }
 
-/**
- * The row as it must still read for one save, made of several writes, to give a choice back.
- *
- * A save written a line at a time (the CSV import) asks again at the line that moves the number, and gives
- * the choice back at the end when `textChoiceStands(start, end, …)` holds. It is given back only to a row
- * nobody has saved since: off, both dates as the save found them (no tick, untick or STOP since), and the
- * number and email the save itself left. A number or email somebody else saved meanwhile was never agreed
- * for, so it stays asked.
- */
-export function textChoiceGivenBackOn(
-  start: { smsOptInAt: Date | null; smsOptOutAt: Date | null },
-  end: MemberContact,
-): MemberContact & { smsOptIn: false; smsOptInAt: Date | null; smsOptOutAt: Date | null } {
-  return {
-    phone: end.phone,
-    email: end.email,
-    smsOptIn: false,
-    smsOptInAt: start.smsOptInAt,
-    smsOptOutAt: start.smsOptOutAt,
-  };
-}
-
 export interface SmsRecipient {
   name: string;
   phone: string;

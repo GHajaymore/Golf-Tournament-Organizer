@@ -121,9 +121,11 @@ function readSourceValues(): Source {
   }
   const icons = readSource("scripts/gen-icons.mjs");
   const logo = readSource("src/components/Logo.tsx");
-  const themes = readSource("src/lib/themes.ts");
+  const grounds = readSource("src/lib/theme-grounds.ts");
   const ground = (name: string): Ground => {
-    const from = themes.slice(themes.indexOf(`export const ${name}`));
+    const at = grounds.indexOf(`export const ${name}`);
+    if (at < 0) throw new Error(`could not find ${name}`);
+    const from = grounds.slice(at);
     const b = from.slice(0, from.indexOf("};"));
     return {
       bg: grab(b, /\bbg:\s*"(#[0-9a-fA-F]{6})"/, `${name}.bg`),

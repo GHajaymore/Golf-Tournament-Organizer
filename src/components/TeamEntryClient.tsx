@@ -12,7 +12,7 @@ import { CardConflict } from "@/components/CardConflict";
 import { cardCame, cardChosen, cardGoes, firstDrawn, foundHere, type CardOnSave, type SaveAnswer, type SaveCameTo, type SaveGone } from "@/lib/domain/card-saves";
 import { twoAnswers, type CardCell } from "@/lib/domain/card-write";
 import { cardToSend, notOkAnswer, thrownAnswer } from "@/lib/domain/club-card";
-import { notSavedWords, putBack } from "@/lib/domain/kept-typing";
+import { clubSinceWords, notSavedWords, putBack } from "@/lib/domain/kept-typing";
 import { noSignal, NO_SIGNAL_WORDS } from "@/lib/domain/pending-card";
 import { drawSaidInOnePress } from "@/lib/domain/draw-said-in-one-press";
 import { reasonsNotSaved, scoreRefusalWords } from "@/lib/domain/score-refusal";
@@ -270,7 +270,16 @@ export function TeamEntryClient({
    * now. Nothing was written. With room for one, the second took the place of the first (see `StrokePlayEntry`).
    */
   const [conflicts, setConflicts] = useState<{ key: string; theirs: CardCell[] }[]>([]);
-  const noQuestion = (key: string) => setConflicts((asked) => asked.filter((c) => c.key !== key));
+  /**
+   * Per card, the score the club holds under one put back as typed (`clubSinceWords`). It stands until the club has the card, its
+   * own is taken in here, or the person chooses: a save that was lost or refused has settled nothing, and Clear scores would take it.
+   */
+  const [clubSince, setClubSince] = useState<Record<string, string>>({});
+  const settled = (key: string) => setClubSince((said) => (said[key] ? { ...said, [key]: "" } : said));
+  const noQuestion = (key: string) => {
+    setConflicts((asked) => asked.filter((c) => c.key !== key));
+    settled(key);
+  };
   const askWhich = (key: string, theirs: CardCell[]) =>
     setConflicts((asked) => (asked.some((c) => c.key === key) ? asked.map((c) => (c.key === key ? { key, theirs } : c)) : [...asked, { key, theirs }]));
   /** The club's card as this screen draws one: a "P" only where the round offers it. */
@@ -288,6 +297,7 @@ export function TeamEntryClient({
     const then = came(key, save, res.ok ? { is: "taken", stored: drawn(res.stored ?? [...save.sent]) } : { is: notOkAnswer(res).is, theirs });
     // Saved: a question still open was answered by what was typed since.
     if (then === "saved") noQuestion(key);
+    if (then === "again") settled(key);
     if (then === "ask" && theirs) askWhich(key, theirs);
     return then;
   };
@@ -299,11 +309,15 @@ export function TeamEntryClient({
     cards: everyCard.map(({ key }) => ({ id: key, now: cellsIn({ draft, picks }, key), ...savesOf(key).club })),
     found: (copies) => {
       for (const { id, kept } of copies) {
-        const back = putBack(kept, savesOf(id).club.read, holes);
+        const club = savesOf(id).club.read;
+        const back = putBack(kept, club, holes);
         if (!back) continue;
         hold(id);
         cardSaves.current[id] = foundHere<CardCell>(savesOf(id), { ...back, unheard: kept.unheard ?? null });
         showCells(id, () => back.cells);
+        const card = everyCard.find((x) => x.key === id);
+        const since = clubSinceWords(card?.who ?? "A card", back, club, cardOn(card?.t).firstHole);
+        if (since) setClubSince((said) => ({ ...said, [id]: since }));
       }
     },
   });
@@ -631,6 +645,7 @@ export function TeamEntryClient({
             )
           : ""
       }
+      notes={casual ? "" : Object.values(clubSince).filter(Boolean).join(" ")}
     />
   );
 

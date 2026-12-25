@@ -77,6 +77,18 @@ export const FILE_TEE_LINE: Record<FileTeeState, string> = {
 /** Said beside a row the file would skip as already in the field, when its cell names a set. */
 export const FILE_TEE_KEPT = "Their tees stay as they are.";
 
+/**
+ * The same row, where the entry is on no tees of its own and the cell names a set it could be put on: what is left when an import was
+ * stopped before it reached them. "They stay as they are" called that whole. The Golf Product Lead's words, 25 Dec 2026: the room is
+ * named as the sentences beside it name it, and "on no tees yet" read as if they could not play.
+ */
+export const FILE_TEE_NONE_YET = "Already in the field, so the file does not set their tees. Set theirs on Entries.";
+
+/** What Check the list says of the tees of a row already in the field: the file moves nobody who is in, whatever its cell says. */
+export function inFieldTeeCheck(cell: string, tees: FileTees, onNoTees: boolean): string {
+  return onNoTees && matchFileTee(cell, tees).kind === "set" ? FILE_TEE_NONE_YET : FILE_TEE_KEPT;
+}
+
 /** The Check beside one row, or null when there is nothing to say about its tees. */
 export function fileTeeCheck(match: FileTee): string | null {
   if (match.kind === "unknown") {
@@ -88,6 +100,15 @@ export function fileTeeCheck(match: FileTee): string | null {
       : `Two of this tournament's courses have tees called “${match.said}”. Set theirs on Entries after the import.`;
   }
   return null;
+}
+
+/**
+ * A set chosen by hand at the other desk while the list was importing: the file's was not put over it (the Golf Product Lead, 25 Dec
+ * 2026). The import's own words, after the player's name: no page of hers showed the set, so the Tees box's sentence for a press
+ * (`teesChosenSince`) is not hers. `held`: the set he is on now; null, one the list was not offered when it began.
+ */
+export function chosenWhileImporting(held: string | null, named: string): string {
+  return `Somebody chose ${held ?? "other tees"} while this list was importing, so the file's ${named} was not set. Change it on Entries if ${named} is right.`;
 }
 
 /** The import's line, when at least one player was put on the tees the file names. */

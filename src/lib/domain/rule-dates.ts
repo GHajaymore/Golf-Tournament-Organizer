@@ -14,8 +14,8 @@ import { isFinished } from "./lifecycle-state";
  * Never of the day a tournament was set up, which says nothing about what has been published.
  *
  * ONE LINE TO CHANGE: every date below is `RULES_CORRECTED_ON`, set to the day the corrections reach the clubs (00:00
- * UTC), but for the rules that ship later: each has its own line (`FLIGHT_OF_ONE_RULE_ON`, `BOARDS_NEED_AN_INDEX_ON`). The guide names each day where it says
- * the rule (`guide-steps.ts`); `rule-dates.test.ts` is red until it does, and refuses a date of this kind kept anywhere else.
+ * UTC), but for the rules that ship later: each has its own line (`FLIGHT_OF_ONE_RULE_ON`, `BOARDS_NEED_AN_INDEX_ON`,
+ * `ROUND_ROBIN_RULE_ON`). The guide names each day where it says the rule (`guide-steps.ts`); `rule-dates.test.ts` is red until it does, and refuses a date of this kind kept anywhere else.
  */
 export const RULES_CORRECTED_ON = "2026-12-12T00:00:00Z";
 
@@ -95,10 +95,26 @@ export const FLIGHT_OF_ONE_FROM = new Date(FLIGHT_OF_ONE_RULE_ON);
  *   - TOO LATE: a tournament completed after the release and before this day was told "Completing now gives nobody a place", and is then
  *     shown the made-up table for good. So never a day that is still to come: the tests that press Make results final complete one today.
  */
-export const BOARDS_NEED_AN_INDEX_ON = "2026-12-24T00:00:00Z";
+export const BOARDS_NEED_AN_INDEX_ON = "2026-12-25T00:00:00Z";
 
 /** Nothing is worked out hole by hole off a card with no stroke index (`board-without-an-index.ts`). Asked of the completion. */
 export const BOARDS_NEED_AN_INDEX_FROM = new Date(BOARDS_NEED_AN_INDEX_ON);
+
+/**
+ * THE DAY THE ROUND ROBIN'S RULE BEGINS (Golf, 24 Dec 2026): the day it ships, 00:00 UTC. Earlier or later are both wrong, and here is why.
+ *
+ *   - EARLIER: a league completed after this day but before the release was read out on the old round. When the release arrives, its
+ *     table moves to another round with nobody pressing anything.
+ *   - LATER: a league completed after the release but before this day is read by the old rule for good, because the answer is asked of
+ *     its completion and never changes. With a match of Week 2 never played, its final table stands on Week 2 and is added up only that far.
+ *
+ * So no other rule shares this line unless it ships in the same deploy. A release that goes live on another day moves THIS LINE, and the
+ * day the guide names under League (`guide-steps.ts`) with it.
+ */
+export const ROUND_ROBIN_RULE_ON = "2027-01-25T00:00:00Z";
+
+/** A round robin is on its earliest unfinished round, or the one whose day has come (`currentRoundIndex`). Asked of the completion. */
+export const ROUND_ROBIN_MOVES_ON_FROM = new Date(ROUND_ROBIN_RULE_ON);
 
 /** What the dates above are asked of. */
 export interface CompletedOn {

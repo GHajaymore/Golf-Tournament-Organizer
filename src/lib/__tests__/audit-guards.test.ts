@@ -456,9 +456,15 @@ describe("roster CSV import", () => {
     expect(body).toMatch(/figure === null\s*\?\s*\{\}/);
   });
 
-  it("keeps its in-file index current so one file can't duplicate a person", () => {
-    expect(body).toMatch(/byEmail\.set\(/);
-    expect(body).toMatch(/byName\.set\(/);
+  it("judges the whole file before it writes, on the members read once, so one file can't duplicate a person", () => {
+    // It kept two maps current as it wrote, and the last line of a name won (`roster-import.audit.test.ts` and RN-5 press it now).
+    const act = body.slice(0, body.indexOf("export async function updateMember"));
+    expect(act.length).toBeLessThan(body.length);
+    const judged = act.indexOf("judgeMemberFile(");
+    expect(judged).toBeGreaterThan(0);
+    for (const write of ["prisma.member.update(", "prisma.member.create("]) expect(act.indexOf(write), write).toBeGreaterThan(judged);
+    // And no question of the database for each line: one reading, whatever the length of the file.
+    expect(act.match(/prisma\.\w+\.(find|count|aggregate|groupBy)\w*\(/g)).toEqual(["prisma.member.findMany("]);
   });
 
   it("shares one parser with the entry-list importer", () => {
@@ -2200,7 +2206,7 @@ describe("confirming a match is not painted before the server answers", () => {
     expect(confirmHandler, "the promise must not be thrown away").not.toMatch(
       /void\s+confirmMatch\(/,
     );
-    expect(confirmHandler).toMatch(/await confirmMatch\(/);
+    expect(confirmHandler).toMatch(/await (?:inTurn\(\(\) => )?confirmMatch\(/);
   });
 
   it("takes the status from the server, not from the button", () => {
@@ -3354,7 +3360,9 @@ describe("every field action asks the one field rule", () => {
     applyManualCount: "the field limit, an entry term, never a lock",
   };
   // `tx` as well as `prisma` since J46: addSignup creates under the intake lock, on the transaction client.
-  const FIELD_WRITE = /\b(?:prisma|tx)\.player\.(create|createMany|delete|deleteMany)\(|prisma\.player\.update(Many)?\(\{[^;]*data: \{ (status|groupId)\b|\btx\.player\.update\(\{[^;]*data: \{\s*status\b|\bremoveSignup\(|\bintoFlight\(/;
+  // `takeOut(` since Delete selected moved the waiting list once after all its removals: it takes each entry out through
+  // the one body it shares with removeSignup, rather than calling removeSignup (which moved the list once per entry).
+  const FIELD_WRITE = /\b(?:prisma|tx)\.player\.(create|createMany|createManyAndReturn|delete|deleteMany)\(|prisma\.player\.update(Many)?\(\{[^;]*data: \{ (status|groupId)\b|\btx\.player\.update\(\{[^;]*data: \{\s*status\b|\bremoveSignup\(|\btakeOut\(|\bintoFlight\(/;
   const fieldActions = [...actions("tournament.ts"), ...actions("roster.ts")].filter((a) => FIELD_WRITE.test(a.body));
   const MUST = ["addSignup", "removeSignup", "removeSignups", "reinstateWithdrawn", "approveSignup", "movePlayerToGroup", "placeInFlight", "importCsvSignups", "addMembersToEvent"];
 

@@ -8,7 +8,8 @@ import { readFileSync } from "node:fs";
  * constraint or cascade: what depends on one belongs in an audit test. A transaction
  * that throws puts every row back, and knows nothing of two running at once.
  * `hooks.failing` names a write that throws ("match.update"); `hooks.onLock` runs
- * when a transaction takes its lock, which is what somebody else did while it waited. The one row it reads by hand is a
+ * when a transaction takes a lock, which is what somebody else did while it waited, and
+ * is told which lock: the statement, with "?" for each value. The one row it reads by hand is a
  * round's `closedAt` (`drawAgainIfClosed`), which takes no lock of the tournament's and so runs no `onLock`.
  * An operation it does not know throws, and says which.
  */
@@ -127,7 +128,7 @@ export function standInDb() {
     if (a.take != null) rows = rows.slice(0, a.take);
     return rows.map((r) => shape(model, r, a));
   }
-  const hooks: { failing: string; onLock: (() => void) | null } = { failing: "", onLock: null };
+  const hooks: { failing: string; onLock: ((sql: string) => void) | null } = { failing: "", onLock: null };
   /** Every row as it was, put back into the same objects, which a test may be holding. */
   const snapshot = () => {
     const was = Object.entries(db).map(([m, rows]) => [m, rows.map((r) => [r, { ...r }] as const)] as const);
@@ -181,8 +182,9 @@ export function standInDb() {
         }
       };
       if (p === "$queryRaw") return async (text: TemplateStringsArray, ...values: unknown[]) => {
-        if (Array.isArray(text) && text.join("?").startsWith('SELECT "closedAt" FROM "Stage"')) return (db.Stage ?? []).filter((r) => r.id === values[0] && r.eventId === values[1]).map((r) => ({ closedAt: r.closedAt }));
-        hooks.onLock?.();
+        const sql = Array.isArray(text) ? text.join("?") : "";
+        if (sql.startsWith('SELECT "closedAt" FROM "Stage"')) return (db.Stage ?? []).filter((r) => r.id === values[0] && r.eventId === values[1]).map((r) => ({ closedAt: r.closedAt }));
+        hooks.onLock?.(sql);
         return [];
       };
       if (["$executeRaw", "$executeRawUnsafe"].includes(p)) return async () => [];

@@ -3,7 +3,10 @@ import {
   tournamentStatus,
   statusRequestOf,
   playRefusalOf,
-  roundCloseCheck,
+  roundCloseCheck as closeCheck,
+  type RoundCloseFacts,
+  type RoundFacts,
+  type TournamentFacts,
   ALREADY_COMPLETED,
   ALREADY_LAUNCHED,
   NOT_LAUNCHED_TO_COMPLETE,
@@ -12,6 +15,7 @@ import {
 } from "../tournament-status";
 import { cardsNotFinal, cutBlockers } from "../cut-ready";
 import { FAMILY_FIXTURES, FAMILIES, facts, round, launched, playedOut, completed } from "./tournament-facts-fixtures";
+import { readSource } from "../../__tests__/source";
 
 /**
  * WHAT THE ACTIONS ASK THE MACHINE (state machine PR 4) — worked by hand from
@@ -25,6 +29,9 @@ import { FAMILY_FIXTURES, FAMILIES, facts, round, launched, playedOut, completed
  */
 
 const ask = (st: ReturnType<typeof tournamentStatus>, from: string, to: string) => statusRequestOf(st, from, to);
+/** A round with no match left to finish, unless the test names some. */
+const roundCloseCheck = (r: Omit<RoundCloseFacts, "unfinishedMatches"> & Partial<RoundCloseFacts>) =>
+  closeCheck({ unfinishedMatches: { left: 0, total: 0 }, ...r });
 
 describe("a status move is asked of the machine", () => {
   it("going live on a tournament setting up is Launch — refused in the button's own words", () => {
@@ -97,9 +104,124 @@ describe("a status move is asked of the machine", () => {
     expect(asks({ ...over, halvedNines: [] })).toBeNull();
   });
 
+  /**
+   * ROW 66 (Golf Product Lead, 25 Dec 2026, rulings 1 to 5; the golf is the Golf Pro's). A match stopped short is the Committee's to
+   * decide (Rule 5.7): no Rule halves it, and nobody has won it, for a side 2 up with 5 to play has not (Rule 3.2a(3)). While the
+   * tournament is live it waits. Once the results are final nobody can decide it, so neither side is ever paid for it, a nine
+   * already won included. A Committee may abandon a match, so Make results final ASKS and never refuses. Each count is worked by
+   * hand: six matches in a round, less the ones that are over. The sentences are the ruling's, letter for letter.
+   */
+  describe("a round robin or league match not finished", () => {
+    /** A round robin of six matches, every one of them over and the round closed, unless the test says otherwise. */
+    const rr = (position: number, over: Partial<RoundFacts> = {}) =>
+      round({ id: `r${position + 1}`, position, type: "Round Robin", format: "Match Play", drawsPairings: true, teeSheetSaved: null, matches: 6, matchesOver: 6, hasResult: true, closed: true, ...over });
+    const played = (rounds: RoundFacts[], over: Partial<TournamentFacts> = {}) => tournamentStatus(launched(facts({ rounds, ...over })));
+    const asks = (rounds: RoundFacts[], over: Partial<TournamentFacts> = {}) => {
+      const st = played(rounds, over);
+      expect(st.refusals.complete, "asked, never refused").toBeNull();
+      // One answer: the button's own question, and what the action answers a press with.
+      if (st.nextAction?.kind === "complete") expect(st.nextAction.asks).toBe(st.asks.complete);
+      expect(ask(st, "live", "completed")).toEqual({ kind: "complete", asks: st.asks.complete });
+      return st.asks.complete;
+    };
+    const ONE = "Making the results final leaves it out of the table, and neither side scores a point for it. To count it, finish it on Score entry before you make the results final.";
+    const MANY = "Making the results final leaves them out of the table, and neither side scores a point for them. To count them, finish them on Score entry before you make the results final.";
+    const GAVE_UP = "If one side gave it up, give the other side the holes left.";
+    const NASSAU_NINE = "making the results final halves that nine, so nobody wins it in a Nassau. If one side gave it up, give the other side the holes left first.";
+    const NASSAU_NINES = "making the results final halves each of those nines, so nobody wins them in a Nassau. If one side gave it up, give the other side the holes left first.";
+
+    it("Make results final with 1 of 6 matches not finished asks, saying how many", () => {
+      expect(asks([rr(0), rr(1, { matchesOver: 5 })])).toBe(`1 of 6 matches in Round 2 is not finished. ${ONE} ${GAVE_UP}`);
+    });
+
+    it.each([
+      { name: "three of six", rounds: [rr(0), rr(1, { matchesOver: 3 })], says: `3 of 6 matches in Round 2 are not finished. ${MANY}` },
+      { name: "all six, one of them begun", rounds: [rr(0, { matchesOver: 0 })], says: `6 of 6 matches in Round 1 are not finished. ${MANY}` },
+      { name: "the only match there is", rounds: [rr(0, { matches: 1, matchesOver: 0 })], says: `1 of 1 match in Round 1 is not finished. ${ONE}` },
+      { name: "the round still open", rounds: [rr(0, { matchesOver: 5, closed: false })], says: `1 of 6 matches in Round 1 is not finished. ${ONE}` },
+      // Several rounds: every match out, added up, and no "of" a total.
+      { name: "two rounds of four", rounds: [rr(0), rr(1, { matchesOver: 5 }), rr(2), rr(3, { matchesOver: 4 })], says: `3 matches in Rounds 2 and 4 are not finished. ${MANY}` },
+      { name: "a closed round and an open one", rounds: [rr(0, { matchesOver: 5 }), rr(1, { matchesOver: 5, closed: false })], says: `2 matches in Rounds 1 and 2 are not finished. ${MANY}` },
+    ])("how many, and where: $name", ({ rounds, says }) => {
+      expect(asks(rounds)).toBe(`${says} ${GAVE_UP}`);
+    });
+
+    it("where the league's points are a Nassau, a nine already won is said to score nothing either", () => {
+      const nassau = { league: true, leagueNassau: true };
+      expect(asks([rr(0, { label: "Week 1", matchesOver: 5 })], nassau)).toBe(
+        `1 of 6 matches in Week 1 is not finished. Making the results final leaves it out of the table, and neither side scores a point for it, not even for a nine already won. To count it, finish it on Score entry before you make the results final. ${GAVE_UP}`,
+      );
+      expect(asks([rr(0, { label: "Week 1", matchesOver: 5 }), rr(1, { label: "Week 2", matchesOver: 5 })], nassau)).toBe(
+        `2 matches in Weeks 1 and 2 are not finished. Making the results final leaves them out of the table, and neither side scores a point for them, not even for a nine already won. To count them, finish them on Score entry before you make the results final. ${GAVE_UP}`,
+      );
+    });
+
+    /** Never the same match twice: a nine is halved only where the match was won, so with a match out it is an "other" one. */
+    it("beside a nine the results halve: the matches first, the nine is another match's, and giving up is said once", () => {
+      expect(asks([rr(0), rr(1, { matchesOver: 5, closed: false })], { halvedNines: [{ label: "Round 2", count: 1 }] })).toBe(
+        `1 of 6 matches in Round 2 is not finished. ${ONE} 1 other match in Round 2 was won with a nine unfinished: ${NASSAU_NINE}`,
+      );
+      expect(
+        asks([rr(0, { matchesOver: 5 }), rr(1, { closed: false }), rr(2, { closed: false })], { halvedNines: [{ label: "Round 2", count: 1 }, { label: "Round 3", count: 1 }] }),
+      ).toBe(`1 of 6 matches in Round 1 is not finished. ${ONE} 2 other matches in Rounds 2 and 3 were won with a nine unfinished: ${NASSAU_NINES}`);
+    });
+
+    it("the order, in one question: the matches, the nines, the round nobody played, no stroke index, the games nobody won", () => {
+      const said = asks([rr(0, { matchesOver: 4 }), rr(1, { closed: false }), rr(2, { matchesOver: 0, hasResult: false, closed: false })], {
+        halvedNines: [{ label: "Round 2", count: 1 }],
+        notWorkedOut: { rounds: [], nobodyIsPlaced: false, netSkins: [{ round: "Round 1", course: "Zz Links", why: "no-index", itsBoardWaits: false }] },
+        unwonContests: ["Best shirt"],
+      });
+      const at = ["2 of 6 matches in Round 1 are not finished.", "1 other match in Round 2 was won", "Round 3 has no scores.", "Zz Links", "Nobody is named as the winner of Best shirt"].map((s) => (said ?? "").indexOf(s));
+      expect(at.every((i) => i >= 0), `not all said: ${said}`).toBe(true);
+      expect(at).toEqual([...at].sort((a, b) => a - b));
+      expect((said ?? "").split("gave it up").length - 1, "giving up is said twice").toBe(1);
+    });
+
+    it("a round with no result: its matches are not counted, for its own sentence says it", () => {
+      const NONE = { matchesOver: 0, hasResult: false };
+      expect(asks([rr(0), rr(1, { matchesOver: 5 }), rr(2, { ...NONE, closed: false })])).toBe(
+        `1 of 6 matches in Round 2 is not finished. ${ONE} ${GAVE_UP} Round 3 has no scores. Completing will close it as not played, and results will be decided on the rounds played.`,
+      );
+      // Closed with nothing played: asked about at its close, and no round of the competition.
+      expect(asks([rr(0), rr(1, NONE)])).toBeNull();
+    });
+
+    it("another match finished while the box was open: the question is another one, so the old yes is not a yes to it", () => {
+      expect(asks([rr(0, { matchesOver: 4 })])).not.toBe(asks([rr(0, { matchesOver: 5 })]));
+      expect(asks([rr(0)]), "every match finished").toBeNull();
+    });
+
+    it("CONTROLS, each with a match out: a friendly round, a single match, a cup's session and a knockout's tie are not asked about here", () => {
+      const out = { matches: 4, matchesOver: 3, hasResult: true, closed: true };
+      // No table and no Committee: a friendly round is never completed, and its question is never put, round robin or not.
+      for (const type of ["Round Robin", "Single Match Stage"]) {
+        const st = tournamentStatus({ ...FAMILY_FIXTURES.casual(), rounds: [round({ id: "r1", position: 0, type, format: "Match Play", ...out })] });
+        expect(st.asks.complete, type).toBeNull();
+        expect(st.refusals.complete, type).toBe(CASUAL_IS_NEVER_COMPLETED);
+      }
+      const single = FAMILY_FIXTURES.match();
+      expect(asks(single.rounds.map((r) => ({ ...r, matchesOver: 0, hasResult: true })), { confirmed: 2, groups: 1 })).toBeNull();
+      // The cup names its own sessions (`settleCup`), and the knockout its own Final.
+      const cup = FAMILY_FIXTURES.teamCup();
+      const settles = "1 match in the Saturday foursomes was never played.";
+      const { cup: teams, teams: sides } = cup;
+      expect(asks(cup.rounds.map((r) => ({ ...r, ...out })), { cup: teams, teams: sides, cupSettles: { ask: settles, refuse: null } })).toBe(settles);
+      const knockout = FAMILY_FIXTURES.knockout();
+      const draws = (knockout.knockout?.draws ?? []).map((d) => ({ ...d, finalDecided: true }));
+      expect(asks(knockout.rounds.map((r) => ({ ...r, ...out })), { groups: 0, knockout: { draws, thirdPlace: { on: false, decided: false } } })).toBeNull();
+    });
+
+    it("the count has one home: closing a round and Make results final count a round's matches in one place", () => {
+      const reader = readSource("src/lib/services/tournament-facts.ts");
+      expect(reader.match(/matchIsDone\(/g), "a second count of the matches that are over").toHaveLength(1);
+      expect(reader, "which rounds have matches to finish is `matchesNotFinished`'s").not.toContain('"Round Robin"');
+    });
+  });
+
   it("the question is asked whatever the button of the moment — a live league's button may be a day to set", () => {
     const league = launched(FAMILY_FIXTURES.league());
-    const weeks = league.rounds.map((r, i) => ({ ...r, hasResult: i === 0, closed: i === 0, scheduled: i !== 1 }));
+    const weeks = league.rounds.map((r, i) => ({ ...r, hasResult: i === 0, closed: i === 0, matchesOver: i === 0 ? r.matches : 0, scheduled: i !== 1 }));
     const st = tournamentStatus({ ...league, rounds: weeks });
     expect(st.nextAction?.kind).toBe("schedule");
     expect(st.asks.complete).toMatch(/^Rounds 2 and 3 have no scores/);
@@ -281,6 +403,59 @@ describe("closing a round with cards outstanding (TD Q4, Rule 3.3b, Rule 20.2b)"
       ask: "1 match has a nine unfinished: closing Week 2 halves it, so nobody wins that nine in a Nassau. If one side gave it up, give the other side the holes left first. Sam Reed’s card isn’t approved yet. Close Week 2 anyway? You can still approve it afterwards.",
     });
     expect(roundCloseCheck({ ...base, label: "Week 2", disputed: 1, halvedNines: 1 })).toHaveProperty("refuse");
+  });
+
+  /**
+   * A ROUND ROBIN WITH A MATCH OUT (the ruling of 18 Dec 2026, (c)): closing it moves the league on and leaves the match as it
+   * is, which is the Committee's decision, so it is told how many before it acts. The two sentences are the ruling's, letter for letter.
+   */
+  it("an unfinished match: ASKED, with how many of how many", () => {
+    const base = { label: "Round 1", staffApproves: true, unsigned: [] as string[], disputed: 0, played: true, halvedNines: 0, unwonContests: [] as string[] };
+    expect(roundCloseCheck({ ...base, unfinishedMatches: { left: 1, total: 6 } })).toEqual({
+      ask: "1 of 6 matches in Round 1 is not finished. It keeps the holes it has, and the committee decides it. Close Round 1 anyway?",
+    });
+    expect(roundCloseCheck({ ...base, unfinishedMatches: { left: 2, total: 6 } })).toEqual({
+      ask: "2 of 6 matches in Round 1 are not finished. They keep the holes they have, and the committee decides them. Close Round 1 anyway?",
+    });
+    // CONTROL: all six over, and nothing is asked.
+    expect(roundCloseCheck({ ...base, unfinishedMatches: { left: 0, total: 6 } })).toBeNull();
+  });
+
+  it("an unfinished match is said with a card and a contest, and a dispute still refuses", () => {
+    const base = { label: "Round 1", staffApproves: true, unsigned: [] as string[], disputed: 0, played: true, halvedNines: 1, unwonContests: [] as string[], unfinishedMatches: { left: 1, total: 6 } };
+    const left = "1 of 6 matches in Round 1 is not finished. It keeps the holes it has, and the committee decides it.";
+    expect(roundCloseCheck({ ...base, halvedNines: 0, unsigned: ["Sam Reed"] })).toEqual({
+      ask: `${left} Sam Reed’s card isn’t approved yet. Close Round 1 anyway? You can still approve it afterwards.`,
+    });
+    expect(roundCloseCheck({ ...base, halvedNines: 0, unwonContests: ["Long drive"] })).toEqual({
+      ask: `${left} Nobody is named as the winner of Long drive, so every stake in it goes back. Close Round 1 anyway? You can still name a winner afterwards.`,
+    });
+    expect(roundCloseCheck({ ...base, disputed: 1 })).toHaveProperty("refuse");
+  });
+
+  /**
+   * A MATCH NOT FINISHED BESIDE A NINE THE CLOSE HALVES (the Golf Pro, 25 Dec 2026), worked from Rule 3.2a(3). A 2 up with 5 to play
+   * has won nothing, so the close halves nothing in that match. A nine is halved only in a match won already, which is another one. Told
+   * "the committee decides it" and then "closing halves it", she read the two as one match. The words are the sheet's, letter for letter.
+   */
+  const GIVE_FIRST = "If one side gave it up, give the other side the holes left first. Close Round 2 anyway?";
+  const ONE_LEFT = "1 of 6 matches in Round 2 is not finished. It keeps the holes it has, and the committee decides it";
+  const THREE_LEFT = "3 of 6 matches in Round 2 are not finished. They keep the holes they have, and the committee decides them";
+  const ONE_OTHER = "1 other match was won with a nine unfinished: closing Round 2 halves that nine, so nobody wins it in a Nassau.";
+  const TWO_OTHER = "2 other matches were won with a nine unfinished: closing Round 2 halves each of those nines, so nobody wins them in a Nassau.";
+  it.each([
+    { left: 1, halvedNines: 1, ask: `${ONE_LEFT}: closing Round 2 halves nothing in it. ${ONE_OTHER} ${GIVE_FIRST}` },
+    { left: 3, halvedNines: 2, ask: `${THREE_LEFT}: closing Round 2 halves nothing in them. ${TWO_OTHER} ${GIVE_FIRST}` },
+    { left: 1, halvedNines: 2, ask: `${ONE_LEFT}: closing Round 2 halves nothing in it. ${TWO_OTHER} ${GIVE_FIRST}` },
+    { left: 3, halvedNines: 1, ask: `${THREE_LEFT}: closing Round 2 halves nothing in them. ${ONE_OTHER} ${GIVE_FIRST}` },
+    // CONTROLS: each alone keeps the words it had, and no match is another's "other".
+    { left: 1, halvedNines: 0, ask: `${ONE_LEFT}. Close Round 2 anyway?` },
+    { left: 3, halvedNines: 0, ask: `${THREE_LEFT}. Close Round 2 anyway?` },
+    { left: 0, halvedNines: 1, ask: `1 match has a nine unfinished: closing Round 2 halves it, so nobody wins that nine in a Nassau. ${GIVE_FIRST}` },
+    { left: 0, halvedNines: 2, ask: `2 matches have a nine unfinished: closing Round 2 halves each one, so nobody wins those nines in a Nassau. ${GIVE_FIRST}` },
+  ])("matches not finished: $left, and nines to halve in matches already won: $halvedNines", ({ left, halvedNines, ask }) => {
+    const round = { label: "Round 2", staffApproves: true, unsigned: [] as string[], disputed: 0, played: true, unwonContests: [] as string[] };
+    expect(roundCloseCheck({ ...round, halvedNines, unfinishedMatches: { left, total: 6 } })).toEqual({ ask });
   });
 
   it("nothing played: a dispute still REFUSES first (the order is refusal, then this question)", () => {

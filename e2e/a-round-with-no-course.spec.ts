@@ -407,10 +407,12 @@ test("a closed round of singles in the way is opened on Score entry, as the refu
       await expect(screen.closeLine(), "the tick she was sent to is not on the screen").toContainText("Round 2 is closed");
       const section = await screen.openClose();
       await expect(screen.finishedTick(section)).toBeChecked();
-      await expect(section).toContainText("The tick then goes and players can enter scores again, until Make results final closes the round.");
+      // A round robin can be ticked again (18 Dec 2026), so it is never told the tick goes, as an open knockout's does.
+      await expect(section).toContainText("Closed. Untick it to correct a match — nothing is lost either way.");
       await screen.finishedTick(section).click();
       await expect.poll(closedAt, { timeout: 20_000, message: "Round 2 was not opened" }).toBeNull();
-      await expect(screen.closeSection(), "the tick stayed after it was unticked").toHaveCount(0, { timeout: 20_000 });
+      // With no course to score on, this screen draws a round's tick only to open a closed one.
+      await expect(screen.closeSection(), "the section stayed after the round was opened").toHaveCount(0, { timeout: 20_000 });
     });
 
     await test.step("she chooses the course, and the strokes are worked out", async () => {
@@ -433,11 +435,12 @@ test("a closed round of singles in the way is opened on Score entry, as the refu
       ]);
     });
 
-    await test.step("Round 2 is open on Score entry, and has no tick", async () => {
+    await test.step("Round 2 is open on Score entry, with the tick to close it again", async () => {
       await screen.open(two);
-      await expect(screen.closeLine(), "an open round of singles is not headed for its window").toContainText("Scoring window for Round 2");
+      await expect(screen.closeLine(), "an open round robin of singles is not headed for closing it").toContainText("Close Round 2");
       const section = await screen.openClose();
-      await expect(screen.finishedTick(section), "an open round of singles has the tick").toHaveCount(0);
+      await expect(screen.finishedTick(section), "nothing to close the round robin again with").toBeVisible();
+      await expect(screen.finishedTick(section)).not.toBeChecked();
       expect(await closedAt(), "choosing Round 1's course closed Round 2").toBeNull();
     });
     expect(errors).toEqual([]);

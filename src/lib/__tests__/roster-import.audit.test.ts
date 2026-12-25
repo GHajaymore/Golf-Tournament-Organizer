@@ -1,7 +1,12 @@
 import "dotenv/config";
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
-import { parseCsv, hasNameColumn, nameFrom, cell } from "../csv";
+
+const auth = vi.hoisted(() => ({ session: null as null | Record<string, string> }));
+vi.mock("@/lib/auth", () => ({ getSession: async () => auth.session }));
+vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
+
+import { importCsvMembers } from "@/app/actions/roster";
 
 /**
  * The roster importer, against the real database.
@@ -12,80 +17,28 @@ import { parseCsv, hasNameColumn, nameFrom, cell } from "../csv";
  * roster doubles every month, wrong the other and a narrower export wipes
  * phone numbers off every member.
  *
- * This exercises the same matching and patching rules as importCsvMembers.
- * The action itself can't be called here — it reads a session from cookies —
- * so the logic is driven directly against Prisma with the same inputs, and a
- * source check below pins the action to these rules.
+ * THE ACTION ITSELF, since 24 Dec 2026. This file drove a copy of the import
+ * typed out here, so it stayed green whatever the import did. Who a line is,
+ * and who is left out, is `member-import-names-what-it-leaves.audit.test.ts`.
  *
  *   npx vitest run --config vitest.audit.config.ts
  */
 
 const prisma = new PrismaClient();
 const TAG = "ZZ-AUDIT-IMPORT";
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 let orgId = "";
 
-/** Mirrors importCsvMembers, minus the session lookup. */
+/** The import, pressed by the secretary of this club. Her tournament is made the first time she is asked for. */
 async function importInto(organizationId: string, csv: string) {
-  const table = parseCsv(csv);
-  if (!table) return { imported: 0, updated: 0, skippedDuplicates: 0, skippedInvalid: 0, error: "empty" };
-  if (!hasNameColumn(table)) {
-    return { imported: 0, updated: 0, skippedDuplicates: 0, skippedInvalid: 0, error: "no name column" };
-  }
-
-  const existing = await prisma.member.findMany({
-    where: { organizationId },
-    select: { id: true, name: true, email: true },
-  });
-  const byEmail = new Map(existing.filter((m) => m.email).map((m) => [m.email.toLowerCase(), m.id]));
-  const byName = new Map(existing.map((m) => [m.name.trim().toLowerCase(), m.id]));
-
-  let imported = 0, updated = 0, skippedDuplicates = 0, skippedInvalid = 0;
-
-  for (const row of table.rows) {
-    const name = nameFrom(table, row);
-    if (!name) { skippedInvalid += 1; continue; }
-    const email = cell(table, row, "email").toLowerCase();
-    if (email && !EMAIL_RE.test(email)) { skippedInvalid += 1; continue; }
-
-    const rawHandicap = cell(table, row, "handicap");
-    const parsed = parseFloat(rawHandicap);
-    const handicapText = cell(table, row, "handicapType");
-    const data = {
-      name: name.trim(),
-      email,
-      phone: cell(table, row, "phone"),
-      ghin: cell(table, row, "ghin"),
-      homeClub: cell(table, row, "homeClub"),
-      gender: cell(table, row, "gender"),
-      preferredTee: cell(table, row, "preferredTee"),
-      memberNumber: cell(table, row, "memberNumber"),
-      notes: cell(table, row, "notes"),
-      handicap: Number.isFinite(parsed) ? parsed : 0,
-      handicapType: handicapText.trim() === "9" || /\b9\b/.test(handicapText) ? "9" : "18",
-    };
-
-    const existingId = email ? byEmail.get(email) : byName.get(name.trim().toLowerCase());
-    if (existingId) {
-      const patch = Object.fromEntries(
-        Object.entries(data).filter(([k, v]) => {
-          if (k === "handicap") return rawHandicap.trim() !== "";
-          if (k === "handicapType") return handicapText.trim() !== "";
-          return v !== "";
-        }),
-      );
-      if (Object.keys(patch).length === 0) { skippedDuplicates += 1; continue; }
-      await prisma.member.update({ where: { id: existingId }, data: patch });
-      updated += 1;
-      continue;
-    }
-    const created = await prisma.member.create({ data: { ...data, organizationId } });
-    if (data.email) byEmail.set(data.email, created.id);
-    byName.set(data.name.toLowerCase(), created.id);
-    imported += 1;
-  }
-  return { imported, updated, skippedDuplicates, skippedInvalid };
+  const event =
+    (await prisma.event.findFirst({ where: { organizationId }, select: { id: true } })) ??
+    (await prisma.event.create({
+      data: { organizationId, name: `${TAG} medal`, dates: "", course: "", city: "", address: "", regDeadline: "", shareToken: `${TAG}-${organizationId}` },
+      select: { id: true },
+    }));
+  auth.session = { eventId: event.id, role: "admin", viewRole: "admin", email: "zz-secretary@example.invalid", name: `${TAG} Secretary` };
+  return importCsvMembers(csv);
 }
 
 const roster = () =>
@@ -143,13 +96,15 @@ describe("importing a club's membership list", () => {
     expect(rows[0].handicap).toBeCloseTo(10.1);
   });
 
-  it("matches on email even when the name has changed", async () => {
-    // Someone marries, or the export switches to "Doyle, Ann". Same person.
+  it("the same first name with another surname on her address: left out and named, and she keeps her name", async () => {
+    // This said the name was replaced: "someone marries, same person". It may be, and it may be a second Ann of the
+    // family, and the importer cannot tell. Golf, 24 Dec 2026 (RN-14): left out, and changed by hand in Members.
     await importInto(orgId, "name,email,handicap\nAnn Doyle,ann@x.test,12.4");
-    await importInto(orgId, "name,email,handicap\nAnn Fitzgerald,ann@x.test,12.4");
+    const r = await importInto(orgId, "name,email,handicap\nAnn Fitzgerald,ann@x.test,12.4");
+    expect(r).toMatchObject({ imported: 0, updated: 0, leftOut: [{ name: "Ann Fitzgerald", lines: 1 }] });
     const rows = await roster();
     expect(rows).toHaveLength(1);
-    expect(rows[0].name).toBe("Ann Fitzgerald");
+    expect(rows[0].name).toBe("Ann Doyle");
   });
 
   it("matches on name when there is no email to match on", async () => {
@@ -188,24 +143,24 @@ describe("importing a club's membership list", () => {
   it("reports a row that changes nothing rather than counting it as an update", async () => {
     await importInto(orgId, "name,email\nAnn Doyle,ann@x.test");
     const again = await importInto(orgId, "name,email\nAnn Doyle,ann@x.test");
-    // Name and email both still present, so this is an update of identical
-    // values — the count that matters is that nothing was created.
-    expect(again.imported).toBe(0);
+    expect(again).toMatchObject({ imported: 0, updated: 0, skippedDuplicates: 1 });
     expect(await prisma.member.count({ where: { organizationId: orgId } })).toBe(1);
   });
 
-  it("collapses two rows for the same person inside one file", async () => {
-    // Without keeping the in-memory index current, a file listing someone
-    // twice creates them twice — and the roster is wrong before anyone looks.
+  it("two rows for one person that do not agree: neither is taken, and she is not added twice", async () => {
+    // The second row used to win: 11.0, whichever way round the file had them. Golf, 24 Dec 2026 (4a, 5): nothing
+    // says which is right, so both are left out and named. The same row twice, word for word, is one row.
     const r = await importInto(
       orgId,
       "name,email,handicap\nAnn Doyle,ann@x.test,12.4\nAnn Doyle,ann@x.test,11.0",
     );
-    expect(r.imported).toBe(1);
-    expect(r.updated).toBe(1);
+    expect(r).toMatchObject({ imported: 0, updated: 0, leftOut: [{ name: "Ann Doyle", lines: 2 }], sameNameTwice: true });
+    expect(await roster()).toHaveLength(0);
+    const twice = await importInto(orgId, "name,email,handicap\nAnn Doyle,ann@x.test,12.4\nAnn Doyle,ann@x.test,12.4");
+    expect(twice).toMatchObject({ imported: 1, updated: 0, leftOut: [] });
     const rows = await roster();
     expect(rows).toHaveLength(1);
-    expect(rows[0].handicap).toBeCloseTo(11.0);
+    expect(rows[0].handicap).toBeCloseTo(12.4);
   });
 
   it("reads split names, quoted commas and a BOM in one go", async () => {

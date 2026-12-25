@@ -23,7 +23,7 @@ const ASKS_THE_SINK = /\b(?:mayWriteMatch|assertOwnMatch|roundClosedRefusal)\s*\
 // A side card is written through services/match-side-card.ts, by `writeMatchSideCard` for a door and `fileMatchSideCard` for a results file, both
 // through its one writer of the row, `putSideCard`: calling any of them is writing.
 const WRITES =
-  /\b[A-Za-z_$][\w$]*\.(?:match|matchScorecard|teamScorecard)\.(?:update|updateMany|upsert|create|createMany|delete|deleteMany)\b|\b(?:write|file)MatchSideCard\s*\(|\bputSideCard\s*\(|\bwriteTeamCard\s*\(/;
+  /\b[A-Za-z_$][\w$]*\.(?:match|matchScorecard|teamScorecard)\.(?:update|updateMany|updateManyAndReturn|upsert|create|createMany|delete|deleteMany)\b|\b(?:write|file)MatchSideCard\s*\(|\bputSideCard\s*\(|\bwriteTeamCard\s*\(/;
 // A CALL to a staff gate, never a role comparison: `applyMatchResult` compares roles to let staff skip ONE check and is a
 // player's door, so a comparison would excuse the very action this sweep is for (found by the mutation below).
 const STAFF_ONLY = /\b(?:requireAdmin|requireStaff|requireAdminEvent|requireStaffEvent)\s*\(/;
