@@ -44,6 +44,8 @@ const READS_MARKS: Record<string, string> = {
   "src/lib/services/group-cards.ts": "the partners' cards beside it",
   "src/lib/services/confirm-again.ts": "a round's holes before and after a correction, compared under an award",
   "src/lib/services/scores-shown.ts": "hands the column on with the strokes, into the fingerprint Clear scores compares: what a mark says is never read",
+  "src/lib/services/regroup.ts": "hands the column on with the strokes, to nobodyWroteOn: is a card about to be dealt again as it was given out",
+  "src/lib/services/stroke-cut.ts": "hands the column on with the strokes, to nobodyWroteOn: is a card the cut takes away as it was given out",
   "src/app/play/page.tsx": "the round code's card",
   "src/app/(app)/entry/page.tsx": "the console's Score entry",
 };
