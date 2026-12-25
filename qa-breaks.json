@@ -1,0 +1,263 @@
+[
+ {
+  "what": "the title names no holes for All 18",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "asksHoles ? ` · ${SCOPE_LABEL[view.scope]}` : \"\"",
+  "to": "asksHoles && view.scope !== \"full\" ? ` · ${SCOPE_LABEL[view.scope]}` : \"\"",
+  "unit": [
+   "src/lib/__tests__/a-skins-card-is-one-game.test.tsx"
+  ]
+ },
+ {
+  "what": "the title moves with the select",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "asksHoles ? ` · ${SCOPE_LABEL[view.scope]}` : \"\"",
+  "to": "asksHoles ? ` · ${SCOPE_LABEL[scope]}` : \"\"",
+  "unit": [
+   "src/lib/__tests__/a-skins-card-is-one-game.test.tsx"
+  ]
+ },
+ {
+  "what": "the names go to the holes the select says",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "setSkinsEntrants(activeStageId, view.net, view.scope, ticks, groupKey, {",
+  "to": "setSkinsEntrants(activeStageId, view.net, scope, ticks, groupKey, {",
+  "unit": [
+   "src/lib/__tests__/a-skins-card-is-one-game.test.tsx"
+  ]
+ },
+ {
+  "what": "Change can be pressed while Holes says another game",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "disabled={list ? list.sending : another}",
+  "to": "disabled={list ? list.sending : pending}",
+  "unit": [
+   "src/lib/__tests__/a-skins-card-is-one-game.test.tsx"
+  ]
+ },
+ {
+  "what": "Cancel is shut with the rest",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "disabled={list ? list.sending : another}",
+  "to": "disabled={list ? list.sending || another : another}",
+  "unit": [
+   "src/lib/__tests__/a-skins-card-is-one-game.test.tsx"
+  ]
+ },
+ {
+  "what": "Save who paid in can be pressed while Holes says another game",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "disabled={pending || another}\n                aria-describedby={whyShut}\n                onClick={saveList}",
+  "to": "disabled={pending}\n                aria-describedby={whyShut}\n                onClick={saveList}",
+  "unit": [
+   "src/lib/__tests__/a-skins-card-is-one-game.test.tsx"
+  ]
+ },
+ {
+  "what": "Everyone with a card can be pressed while Holes says another game",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "disabled={pending || another}\n                aria-describedby={whyShut}\n                onClick={() => tick(withCard, true)}",
+  "to": "disabled={pending}\n                aria-describedby={whyShut}\n                onClick={() => tick(withCard, true)}",
+  "unit": [
+   "src/lib/__tests__/a-skins-card-is-one-game.test.tsx"
+  ]
+ },
+ {
+  "what": "Tick in can be pressed while Holes says another game",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "disabled={pending || another}\n                  describedBy={whyShut}",
+  "to": "disabled={pending}\n                  describedBy={whyShut}",
+  "unit": [
+   "src/lib/__tests__/a-skins-card-is-one-game.test.tsx"
+  ]
+ },
+ {
+  "what": "Remove this pot can be pressed while Holes says another game",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "disabled={pending || locked || another}",
+  "to": "disabled={pending || locked}",
+  "unit": [
+   "src/lib/__tests__/a-skins-card-is-one-game.test.tsx"
+  ]
+ },
+ {
+  "what": "Holes stays on the other game after it is started",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "        setChosen(null);\n        setStarted(scope);",
+  "to": "        setStarted(scope);",
+  "unit": [
+   "src/lib/__tests__/a-skins-card-is-one-game.test.tsx"
+  ]
+ },
+ {
+  "what": "nothing says the game was started",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "        setChosen(null);\n        setStarted(scope);",
+  "to": "        setChosen(null);",
+  "unit": [
+   "src/lib/__tests__/a-skins-card-is-one-game.test.tsx"
+  ]
+ },
+ {
+  "what": "Holes stays on a game that already stands",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "        boxBack();\n        setChosen(null);\n      }\n",
+  "to": "        boxBack();\n      }\n",
+  "unit": [
+   "src/lib/__tests__/a-skins-card-is-one-game.test.tsx"
+  ]
+ },
+ {
+  "what": "the other game's figure stays in this card's box after a refusal",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "        boxBack();\n        setChosen(null);\n      }\n",
+  "to": "        setChosen(null);\n      }\n",
+  "unit": [
+   "src/lib/__tests__/a-skins-card-is-one-game.test.tsx"
+  ]
+ },
+ {
+  "what": "a completed tournament leaves the choice behind",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "asksHoles && !locked && chosen ?",
+  "to": "asksHoles && chosen ?",
+  "unit": [
+   "src/lib/__tests__/a-skins-card-is-one-game.test.tsx"
+  ]
+ },
+ {
+  "what": "a round cut to nine leaves the choice behind",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "asksHoles && !locked && chosen ?",
+  "to": "!locked && chosen ?",
+  "unit": [
+   "src/lib/__tests__/a-skins-card-is-one-game.test.tsx"
+  ]
+ },
+ {
+  "what": "Holes can be moved on a completed tournament",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "              disabled={locked}\n",
+  "to": "              disabled={pending}\n",
+  "unit": [
+   "src/lib/__tests__/a-skins-card-is-one-game.test.tsx"
+  ]
+ },
+ {
+  "what": "the card drawn again as the game started says it is on another card",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "{started && !another && started !== view.scope && (",
+  "to": "{started && !another && (",
+  "unit": [
+   "src/lib/__tests__/a-skins-card-is-one-game.test.tsx"
+  ]
+ },
+ {
+  "what": "the button still says Save",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "{another ? words.start : \"Save\"}",
+  "to": "{another ? \"Save\" : \"Save\"}",
+  "unit": [
+   "src/lib/__tests__/a-skins-card-is-one-game.test.tsx"
+  ]
+ },
+ {
+  "what": "a second start leaves the first one's line",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "                setStarted(null);\n                setChosen(e.target.value as SkinsScope);",
+  "to": "                setChosen(e.target.value as SkinsScope);",
+  "unit": [
+   "src/lib/__tests__/a-skins-card-is-one-game.test.tsx"
+  ]
+ },
+ {
+  "what": "the greyed controls do not say why",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "const whyShut = another ? `${fid}-whose-list` : undefined;",
+  "to": "const whyShut = another && locked ? `${fid}-whose-list` : undefined;",
+  "unit": [
+   "src/lib/__tests__/a-skins-card-is-one-game.test.tsx"
+  ]
+ },
+ {
+  "what": "a, not an, All 18 game",
+  "file": "src/lib/domain/game-press.ts",
+  "from": "start: `Start ${withArticle(`${SCOPE_LABEL[chosen]} game`)}`",
+  "to": "start: `Start a ${SCOPE_LABEL[chosen]} game`",
+  "unit": [
+   "src/lib/__tests__/a-skins-card-is-one-game.test.tsx"
+  ]
+ },
+ {
+  "what": "the round's other games are on no card",
+  "file": "src/components/money/GroupGames.tsx",
+  "from": "view && isOn(view) && view.potId !== roundPot?.potId",
+  "to": "view && isOn(view) && view.potId === null",
+  "audit": [
+   "src/lib/__tests__/a-casual-round-shows-every-skins-game.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a row nobody plays for is drawn",
+  "file": "src/components/money/GroupGames.tsx",
+  "from": "view && isOn(view) && view.potId !== roundPot?.potId",
+  "to": "view && view.potId !== roundPot?.potId",
+  "audit": [
+   "src/lib/__tests__/a-casual-round-shows-every-skins-game.audit.test.ts"
+  ]
+ },
+ {
+  "what": "only a game of other holes is found, not one of the other scoring",
+  "file": "src/components/money/GroupGames.tsx",
+  "from": ".filter((g) => g.net !== roundKey.net || g.scope !== roundKey.scope)",
+  "to": ".filter((g) => g.scope !== roundKey.scope)",
+  "audit": [
+   "src/lib/__tests__/a-casual-round-shows-every-skins-game.audit.test.ts"
+  ]
+ },
+ {
+  "what": "A nine-hole round's one game is told apart by the holes asked for, and drawn twice",
+  "file": "src/components/money/GroupGames.tsx",
+  "from": "view.potId !== roundPot?.potId && all.findIndex(",
+  "to": "all.findIndex(",
+  "audit": [
+   "src/lib/__tests__/a-casual-round-shows-every-skins-game.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Two old games on one nine are drawn twice",
+  "file": "src/components/money/GroupGames.tsx",
+  "from": "&& all.findIndex((other) => other.view?.potId === view.potId) === i ?",
+  "to": "&& all.length > i ?",
+  "audit": [
+   "src/lib/__tests__/a-casual-round-shows-every-skins-game.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Who paid in on a nine's out-of-date card makes a second game at no buy-in",
+  "file": "src/app/actions/skins.ts",
+  "from": "  if (!existing && scope !== \"full\" && !(await nineHoles(stageId))) return",
+  "to": "  if (!existing && scope !== scope && !(await nineHoles(stageId))) return",
+  "audit": [
+   "src/lib/__tests__/a-casual-round-shows-every-skins-game.audit.test.ts"
+  ]
+ },
+ {
+  "what": "A nine-hole round's own game can no longer be started by naming people",
+  "file": "src/app/actions/skins.ts",
+  "from": "  if (!existing && scope !== \"full\" && !(await nineHoles(stageId))) return",
+  "to": "  if (!existing && scope !== \"full\") return",
+  "audit": [
+   "src/lib/__tests__/a-casual-round-shows-every-skins-game.audit.test.ts"
+  ]
+ },
+ {
+  "what": "All 18 from a nine's card at nothing is answered yes, and nothing is made",
+  "file": "src/app/actions/skins.ts",
+  "from": "(scope !== \"full\" || sawNothing) &&",
+  "to": "scope !== \"full\" &&",
+  "audit": [
+   "src/lib/__tests__/a-casual-round-shows-every-skins-game.audit.test.ts"
+  ]
+ }
+]
