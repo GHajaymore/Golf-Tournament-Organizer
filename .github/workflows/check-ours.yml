@@ -1,0 +1,49 @@
+name: Check (stroke mutation part)
+# Throwaway: one machine, the nightly's own stroke part on the commit main holds, from the last results that hold no crash.
+on:
+  push:
+    branches: ["check/stroke-part-*"]
+permissions:
+  contents: read
+env:
+  DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tourneyhq_ci
+  PRISMA_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tourneyhq_ci
+  NEXT_TELEMETRY_DISABLED: "1"
+  NODE_OPTIONS: --max-old-space-size=6144
+jobs:
+  stroke:
+    name: Stroke part
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: tourneyhq_ci
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+        ports:
+          - 5432:5432
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          node-version: "22"
+      - name: Take the last results that hold no crash
+        uses: actions/cache/restore@v4
+        with:
+          path: reports/stryker-incremental.json
+          key: stryker-part-mutation-stroke-51690302630-1
+          fail-on-cache-miss: true
+      - name: The nightly's stroke part
+        run: node scripts/qa/mutation-part.mjs --part=stroke --concurrency 4
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: report-stroke
+          path: reports/mutation
