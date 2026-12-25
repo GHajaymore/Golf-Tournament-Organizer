@@ -1110,7 +1110,7 @@ async function gameNets(
          * here, it put "Bea pays Ann $10.00" under a result the board was
          * holding back.
          */
-        const sideBets = async <E,>(endingOf: (m: (typeof state.matches)[number]) => E) => {
+        const sideBets = async <E,>(endingOf: (m: NonNullable<typeof state>["matches"][number]) => E) => {
           // The people the group's bet was agreed between, kept through a redraw (`groupOfGame`).
           const betGroup = groupOfGame(game, stage.teeSheet ?? "");
           const inBet = betGroup ? new Set(betGroup) : null;
