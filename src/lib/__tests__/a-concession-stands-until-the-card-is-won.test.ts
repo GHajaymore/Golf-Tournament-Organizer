@@ -122,7 +122,7 @@ const A_FILE: Door = ["a file of holes", (w) => T.importScores("s", "hole-result
 /** And everybody else's: no card of theirs sets one aside, whatever their page had drawn. */
 const ANYBODY_ELSE: Door[] = [
   ["the desk's holes, the page not showing it", (w) => deskHoles(w, "")],
-  ["the desk's holes, an older page", (w) => deskHoles(w, undefined)],
+  ["the desk's holes, an older page", (w) => T.saveMatchHoles("m", holes(w), [holes(NINE)])],
   ["the desk's holes, the page showing Ann's", (w) => deskHoles(w, "ann")],
   ["the desk's holes, the page showing Bea as not there", (w) => deskHoles(w, "absent:bea")],
   ["the desk's stroke card, the page not showing it", (w) => deskCard(w, "")],

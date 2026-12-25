@@ -13,7 +13,7 @@ import type { HoleResult } from "../types";
  * card the conceder has won was won by scores sent after it, and the concession decides (Golf's ruling, 24 Dec 2026).
  */
 const card = (s: string): HoleResult[] => [...s.padEnd(18, ".")].map((h) => (h === "." ? null : (h as HoleResult)));
-const bet = (holes: HoleResult[], ending: MatchEnding, resultOnly: { front: null; back: null } | null = null) => ({
+const bet = (holes: HoleResult[], ending: MatchEnding, resultOnly: { front: HoleResult; back: HoleResult } | null = null) => ({
   matchId: "m", sideA: ["ann"], sideB: ["bea"], holes, startHole: 1, resultOnly, ending, stakeCents: 1000,
 });
 const ann = (nets: { playerId: string; netCents: number }[]) => nets.find((n) => n.playerId === "ann")?.netCents ?? 0;
