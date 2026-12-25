@@ -1,0 +1,32 @@
+[
+ {
+  "what": "WR3 the chip of a payer in another group now is still one press (EC-7)",
+  "file": "src/components/ContestsClient.tsx",
+  "from": "  return <AskFirstChip name={stakeKeptName(who)} note={takeOutWords(who, winGoesToo)} {...press} />;",
+  "to": "  return who.left ? <AskFirstChip name={stakeKeptName(who)} note={takeOutWords(who, winGoesToo)} {...press} /> : <PersonChip name={stakeKeptName(who)} on tone=\"in\" disabled={press.disabled} onClick={press.onTakeOut} />;",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-leaver-has-a-box-in-every-pot.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[course cards] Event details no longer sends a course the event only inherits from its club",
+  "file": "src/components/EventSetupClient.tsx",
+  "from": "              const inherited = !stored ? false : initial.courseId !== stored.courseId || (initial.course !== \"\" && initial.course !== stored.course);",
+  "to": "              const inherited = Boolean(stored) && initial.course.length > 9999;",
+  "unit": [
+   "src/lib/__tests__/a-lost-save-typed-over-event-setup-and-play-settings.test.tsx"
+  ]
+ },
+ {
+  "what": "[text choice] OVER-CLEAR, Edit: every Members edit turns texts off (controls: same number another way, email in capitals, a note, a first email, the email cleared)",
+  "file": "src/app/actions/roster.ts",
+  "from": "data: { ...data, smsOptIn: textChoiceAfter(member, contactAfter, \"staff\") },",
+  "to": "data: { ...data, smsOptIn: textChoiceAfter(member, contactAfter, \"staff\") ?? false },",
+  "audit": [
+   "src/lib/__tests__/a-members-text-choice-follows-their-number.audit.test.ts"
+  ]
+ }
+]
