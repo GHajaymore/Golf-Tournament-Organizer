@@ -1,0 +1,1219 @@
+[
+ {
+  "what": "WB11 side game: a tick wipes the people still asking to join (WC-4)",
+  "file": "src/app/actions/side-games.ts",
+  "from": "      where: { sideGameId, playerId: { in: takenOut }, confirmed: true, excluded: false },",
+  "to": "      where: { sideGameId, OR: [{ playerId: { in: takenOut } }, { confirmed: false }] },",
+  "audit": [
+   "src/lib/__tests__/a-tick-in-a-pot-changes-only-who-was-ticked-controls.audit.test.ts"
+  ]
+ },
+ {
+  "what": "WB12 contest: a tick wipes the people still asking to join (WC-4)",
+  "file": "src/app/actions/contests.ts",
+  "from": "      where: { contestId, playerId: { in: takenOut }, confirmed: true, excluded: false },",
+  "to": "      where: { contestId, OR: [{ playerId: { in: takenOut } }, { confirmed: false }] },",
+  "audit": [
+   "src/lib/__tests__/a-tick-in-a-pot-changes-only-who-was-ticked-controls.audit.test.ts"
+  ]
+ },
+ {
+  "what": "WB16 skins: a leaver's stake cannot be taken out, whoever unticks it (WC-15)",
+  "file": "src/app/actions/skins.ts",
+  "from": "      where: { potId: pot.id, playerId: { in: takenOut }, confirmed: true },",
+  "to": "      where: { potId: pot.id, playerId: { in: takenOut }, confirmed: true, player: { status: \"confirmed\" } },",
+  "audit": [
+   "src/lib/__tests__/a-tick-in-a-pot-changes-only-who-was-ticked-controls.audit.test.ts"
+  ]
+ },
+ {
+  "what": "WF2 only the newest list shown is read, so a tick sent again after a lost answer is no change (WC-1)",
+  "file": "src/lib/domain/who-is-in.ts",
+  "from": "  const shown = lists.map((ids) => new Set(ids));",
+  "to": "  const shown = lists.slice(0, 1).map((ids) => new Set(ids));",
+  "unit": [
+   "src/lib/domain/__tests__/who-is-in.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-tick-in-a-pot-changes-only-who-was-ticked-controls.audit.test.ts"
+  ]
+ },
+ {
+  "what": "WF3 only the list first drawn is read, so a tick whose answer was lost cannot be taken off (PT-5)",
+  "file": "src/lib/domain/who-is-in.ts",
+  "from": "  const shown = lists.map((ids) => new Set(ids));",
+  "to": "  const shown = lists.slice(-1).map((ids) => new Set(ids));",
+  "unit": [
+   "src/lib/domain/__tests__/who-is-in.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-tick-in-a-pot-changes-only-who-was-ticked-controls.audit.test.ts"
+  ]
+ },
+ {
+  "what": "WF8a side game: the same person ticked in at both desks is an error (WC-2, WI-5)",
+  "file": "src/app/actions/side-games.ts",
+  "from": "      skipDuplicates: true,\n    }),\n    prisma.sideGameEntry.count(",
+  "to": "    }),\n    prisma.sideGameEntry.count(",
+  "audit": [
+   "src/lib/__tests__/a-tick-in-a-pot-changes-only-who-was-ticked-controls.audit.test.ts",
+   "src/lib/__tests__/a-tick-in-a-pot-changes-only-who-was-ticked.audit.test.ts"
+  ]
+ },
+ {
+  "what": "WF8b skins: the same person ticked in at both desks is an error (WC-2, WI-5)",
+  "file": "src/app/actions/skins.ts",
+  "from": "      skipDuplicates: true,\n    }),\n    prisma.skinsEntry.count(",
+  "to": "    }),\n    prisma.skinsEntry.count(",
+  "audit": [
+   "src/lib/__tests__/a-tick-in-a-pot-changes-only-who-was-ticked-controls.audit.test.ts",
+   "src/lib/__tests__/a-tick-in-a-pot-changes-only-who-was-ticked.audit.test.ts"
+  ]
+ },
+ {
+  "what": "WF8c contest: the same person ticked in at both desks is an error (WC-2, WI-5)",
+  "file": "src/app/actions/contests.ts",
+  "from": "            skipDuplicates: true,\n          });\n          return { ok: true, inPot",
+  "to": "          });\n          return { ok: true, inPot",
+  "audit": [
+   "src/lib/__tests__/a-tick-in-a-pot-changes-only-who-was-ticked-controls.audit.test.ts",
+   "src/lib/__tests__/a-tick-in-a-pot-changes-only-who-was-ticked.audit.test.ts"
+  ]
+ },
+ {
+  "what": "WF1a side game: the door takes the whole list again, over whoever is in now (PT-1, PT-2)",
+  "file": "src/app/actions/side-games.ts",
+  "from": "namesTouched(playerIds, shownLists(press) ?? [inNow]);",
+  "to": "namesTouched(playerIds, shownLists(press)?.slice(0, 0).concat([inNow]) ?? [inNow]);",
+  "audit": [
+   "src/lib/__tests__/a-tick-in-a-pot-changes-only-who-was-ticked.audit.test.ts"
+  ]
+ },
+ {
+  "what": "WF1b skins: the door takes the whole list again, over whoever is in now (PT-1, PT-2)",
+  "file": "src/app/actions/skins.ts",
+  "from": "namesTouched(playerIds, shownLists(press) ?? [inNow]);",
+  "to": "namesTouched(playerIds, shownLists(press)?.slice(0, 0).concat([inNow]) ?? [inNow]);",
+  "audit": [
+   "src/lib/__tests__/a-tick-in-a-pot-changes-only-who-was-ticked.audit.test.ts"
+  ]
+ },
+ {
+  "what": "WF1c contest: the door takes the whole list again, over whoever is in now (PT-1, PT-2)",
+  "file": "src/app/actions/contests.ts",
+  "from": "namesTouched(playerIds, shownLists(press) ?? [",
+  "to": "namesTouched(playerIds, shownLists(press)?.slice(0, 0).concat([rows.map((e) => e.playerId)]) ?? [",
+  "audit": [
+   "src/lib/__tests__/a-tick-in-a-pot-changes-only-who-was-ticked.audit.test.ts"
+  ]
+ },
+ {
+  "what": "WF4 a list of more than eighteen names is not read (WI-7)",
+  "file": "src/lib/domain/who-is-in.ts",
+  "from": "return Array.isArray(ids) ? [ids.filter(isName)] : [];",
+  "to": "return Array.isArray(ids) && ids.length <= 18 ? [ids.filter(isName)] : [];",
+  "unit": [
+   "src/lib/domain/__tests__/who-is-in.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-tick-in-a-pot-changes-only-who-was-ticked.audit.test.ts"
+  ]
+ },
+ {
+  "what": "WF5 a page that showed nobody is read as a page that says nothing (WI-2)",
+  "file": "src/lib/domain/who-is-in.ts",
+  "from": "  return lists.length > 0 ? lists : null;",
+  "to": "  return lists.flat().length > 0 ? lists : null;",
+  "unit": [
+   "src/lib/domain/__tests__/who-is-in.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-tick-in-a-pot-changes-only-who-was-ticked.audit.test.ts"
+  ]
+ },
+ {
+  "what": "WF6a side game: the group is asked of every name sent (WI-11)",
+  "file": "src/app/actions/side-games.ts",
+  "from": "  if (broughtIn.some((id) => !allowed.has(id))) {",
+  "to": "  if (rows.some((r) => !allowed.has(r.id))) {",
+  "audit": [
+   "src/lib/__tests__/a-tick-in-a-pot-changes-only-who-was-ticked.audit.test.ts"
+  ]
+ },
+ {
+  "what": "WF6b skins: the group is asked of every name sent (WI-11)",
+  "file": "src/app/actions/skins.ts",
+  "from": "      const dropped = broughtIn.filter((id) => !inGroup.has(id));",
+  "to": "      const dropped = valid.map((p) => p.id).filter((id) => !inGroup.has(id));",
+  "audit": [
+   "src/lib/__tests__/a-tick-in-a-pot-changes-only-who-was-ticked.audit.test.ts"
+  ]
+ },
+ {
+  "what": "WF7a side game: whether they asked is asked of every name sent (WI-13)",
+  "file": "src/app/actions/side-games.ts",
+  "from": "consentRefusal(\"side\", game.stageId, game.groupKey, found.playerId, broughtIn)",
+  "to": "consentRefusal(\"side\", game.stageId, game.groupKey, found.playerId, rows.map((r) => r.id))",
+  "audit": [
+   "src/lib/__tests__/a-tick-in-a-pot-changes-only-who-was-ticked.audit.test.ts"
+  ],
+  "anchor": "the players door's question, now `consentRefusal`'s (re-anchored on 6b50210e4, the join with the final hook)"
+ },
+ {
+  "what": "WF7b skins: whether they asked is asked of every name sent (WI-13)",
+  "file": "src/app/actions/skins.ts",
+  "from": "consentRefusal(\"skins\", stageId, key, access.playerId, broughtIn)",
+  "to": "consentRefusal(\"skins\", stageId, key, access.playerId, valid.map((p) => p.id))",
+  "audit": [
+   "src/lib/__tests__/a-tick-in-a-pot-changes-only-who-was-ticked.audit.test.ts"
+  ],
+  "anchor": "the players door's question, now `consentRefusal`'s (re-anchored on 6b50210e4, the join with the final hook)"
+ },
+ {
+  "what": "WF9a side game: the record says how many were sent (WI-10)",
+  "file": "src/app/actions/side-games.ts",
+  "from": "`${game.kind}: ${inPot} in`",
+  "to": "`${game.kind}: ${inPot * 0 + playerIds.length} in`",
+  "audit": [
+   "src/lib/__tests__/a-tick-in-a-pot-changes-only-who-was-ticked.audit.test.ts"
+  ]
+ },
+ {
+  "what": "WF9b skins: the record says how many were sent (WI-10)",
+  "file": "src/app/actions/skins.ts",
+  "from": "`${potName(net, scope, key)}: ${inPot} in`",
+  "to": "`${potName(net, scope, key)}: ${inPot * 0 + playerIds.length} in`",
+  "audit": [
+   "src/lib/__tests__/a-tick-in-a-pot-changes-only-who-was-ticked.audit.test.ts"
+  ]
+ },
+ {
+  "what": "WF9c contest: the record says how many were sent (WI-10)",
+  "file": "src/app/actions/contests.ts",
+  "from": "`${contest.name}: ${done.inPot} in`",
+  "to": "`${contest.name}: ${done.inPot * 0 + playerIds.length} in`",
+  "audit": [
+   "src/lib/__tests__/a-tick-in-a-pot-changes-only-who-was-ticked.audit.test.ts"
+  ]
+ },
+ {
+  "what": "E1 a withdrawn entrant's 10.00 leaves the pot with him (Ann 22.50, Bea 7.50)",
+  "file": "src/lib/services/skins-pot.ts",
+  "from": "const inPot = players.filter((p) => entrantIds.includes(p.id));",
+  "to": "const inPot = players.filter((p) => entrantIds.includes(p.id) && p.status !== \"withdrawn\");",
+  "audit": [
+   "src/lib/__tests__/a-withdrawal-mid-round-keeps-the-skins-stake.audit.test.ts"
+  ]
+ },
+ {
+  "what": "E3 (re-aimed 24 Dec) amounts are said against names while the round is open and holes are unplayed",
+  "file": "src/lib/domain/skins-pot.ts",
+  "from": "const shares: PotShare[] = provisional ? [] : players.map((id, i) => {",
+  "to": "const shares: PotShare[] = players.map((id, i) => {",
+  "audit": [
+   "src/lib/__tests__/a-withdrawal-mid-round-keeps-the-skins-stake.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LC53 the holes of a card he never returned are compared: Cat's skin on the 1st goes (the withdrawal in a skins pot)",
+  "file": "src/lib/services/skins-pot.ts",
+  "from": "return aLeaversCardCounts(p.status, card, roundHoles) ? card : [];",
+  "to": "return card;",
+  "audit": [
+   "src/lib/__tests__/a-withdrawal-mid-round-keeps-the-skins-stake.audit.test.ts"
+  ]
+ },
+ {
+  "what": "KW4 (money-five's, whose line 13b rewrote) unticking is not recorded: a name taken out keeps its confirmed stake (C3)",
+  "file": "src/app/actions/skins.ts",
+  "from": "where: { potId: pot.id, playerId: { in: takenOut }, confirmed: true },",
+  "to": "where: { potId: pot.id, playerId: { in: takenOut.slice(0, 0) }, confirmed: true },",
+  "audit": [
+   "src/lib/__tests__/a-withdrawn-payer-keeps-the-skins-stake-controls.audit.test.ts"
+  ]
+ },
+ {
+  "what": "T1-J1 the absent pair's match written by League settings is not stamped, so a phone's older save goes over it",
+  "file": "src/app/actions/league.ts",
+  "from": "?? 18), ...STAMPED },",
+  "to": "?? 18), ...(STAMPED && {}) },",
+  "unit": [
+   "src/lib/__tests__/a-write-is-for-the-draw-it-saw.test.ts"
+  ]
+ },
+ {
+  "what": "E2 green row (policy one / flight / two courses): the policy is not asked, a file's tee is put on the tournament's set of that name",
+  "file": "src/app/actions/tournament.ts",
+  "from": "        preferredTee,\n        gender: (await memberGender(memberId)) || cell(table, cols, \"gender\"),",
+  "to": "        preferredTee,\n        teeId: preferredTee ? ((await prisma.tee.findFirst({ where: { name: { equals: preferredTee, mode: \"insensitive\" }, course: playedOnBy(eventId) } }))?.id ?? null) : null,\n        gender: (await memberGender(memberId)) || cell(table, cols, \"gender\"),",
+  "audit": [
+   "src/lib/__tests__/an-entry-files-tee-moves-nobody-it-should-not.audit.test.ts"
+  ]
+ },
+ {
+  "what": "E2 green row (no course with tees yet): the tournament's course is not asked, a file's tee is taken from any of the club's courses",
+  "file": "src/app/actions/tournament.ts",
+  "from": "        preferredTee,\n        gender: (await memberGender(memberId)) || cell(table, cols, \"gender\"),",
+  "to": "        preferredTee,\n        teeId: preferredTee ? ((await prisma.tee.findFirst({ where: { name: preferredTee, course: { organizationId: event.organizationId } } }))?.id ?? null) : null,\n        gender: (await memberGender(memberId)) || cell(table, cols, \"gender\"),",
+  "audit": [
+   "src/lib/__tests__/an-entry-files-tee-moves-nobody-it-should-not.audit.test.ts"
+  ]
+ },
+ {
+  "what": "E2 green row (Purple): a set the course doesn't have puts the player on the course's first set anyway",
+  "file": "src/app/actions/tournament.ts",
+  "from": "        preferredTee,\n        gender: (await memberGender(memberId)) || cell(table, cols, \"gender\"),",
+  "to": "        preferredTee,\n        teeId: preferredTee ? ((await prisma.tee.findFirst({ where: { course: playedOnBy(eventId) }, orderBy: { position: \"asc\" } }))?.id ?? null) : null,\n        gender: (await memberGender(memberId)) || cell(table, cols, \"gender\"),",
+  "audit": [
+   "src/lib/__tests__/an-entry-files-tee-moves-nobody-it-should-not.audit.test.ts"
+  ]
+ },
+ {
+  "what": "E2 green row (Gus): a blank Tee cell is filled from the member's record",
+  "file": "src/app/actions/tournament.ts",
+  "from": "    const preferredTee = cell(table, cols, \"preferredTee\").trim();",
+  "to": "    const preferredTee = cell(table, cols, \"preferredTee\").trim() || ((await prisma.member.findFirst({ where: { organizationId: event.organizationId, email: emailKey || \"-\" }, select: { preferredTee: true } }))?.preferredTee ?? \"\");",
+  "audit": [
+   "src/lib/__tests__/an-entry-files-tee-moves-nobody-it-should-not.audit.test.ts"
+  ]
+ },
+ {
+  "what": "E2 green row (Ivy): a duplicate's hand-set tee is overwritten by the file",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  const accepted = plan.filter((p) => !p.skip);",
+  "to": "  const accepted = plan.filter((p) => !p.skip);\n  for (const d of plan.filter((p) => p.skip === \"duplicate\" && p.entryEmail)) {\n    const named = cell(table, table.rows[d.row], \"preferredTee\").trim();\n    await prisma.player.updateMany({ where: { eventId, email: d.entryEmail }, data: { teeId: (await prisma.tee.findFirst({ where: { name: { equals: named, mode: \"insensitive\" }, course: playedOnBy(eventId) } }))?.id ?? null } });\n  }",
+  "audit": [
+   "src/lib/__tests__/an-entry-files-tee-moves-nobody-it-should-not.audit.test.ts"
+  ]
+ },
+ {
+  "what": "E2 green row (Bea and Max): the entry loses the file's Gender, so a woman with a blank cell is priced off the tournament's set",
+  "file": "src/app/actions/tournament.ts",
+  "from": "        gender: (await memberGender(memberId)) || cell(table, cols, \"gender\"),",
+  "to": "        gender: ((await memberGender(memberId)) && \"\") || \"\",",
+  "audit": [
+   "src/lib/__tests__/an-entry-files-tee-moves-nobody-it-should-not.audit.test.ts"
+  ]
+ },
+ {
+  "what": "E2 green row (CONTROL): a file with no Tee column is told about tees on Check the list",
+  "file": "src/app/actions/tournament.ts",
+  "from": "        rosterName: p.rosterName,",
+  "to": "        rosterName: p.rosterName || \"The Tee column moves nobody.\",",
+  "audit": [
+   "src/lib/__tests__/an-entry-files-tee-moves-nobody-it-should-not.audit.test.ts"
+  ]
+ },
+ {
+  "what": "E2 cure (ruling): a blank Tee cell is filled from the member's record (the deleted teeMatcherFor, back), so Gus is put on Blue",
+  "file": "src/app/actions/tournament.ts",
+  "from": "    const match = tees ? matchFileTee(preferredTee, tees) : null;",
+  "to": "    const match = tees ? matchFileTee(preferredTee || ((await prisma.member.findFirst({ where: { id: memberId ?? \"-\" }, select: { preferredTee: true } }))?.preferredTee ?? \"\"), tees) : null;",
+  "audit": [
+   "src/lib/__tests__/the-entry-files-tee-is-kept.audit.test.ts",
+   "src/lib/__tests__/an-entry-files-tee-moves-nobody-it-should-not.audit.test.ts"
+  ]
+ },
+ {
+  "what": "E2 cure (ruling): a duplicate's hand-set tee is overwritten by the file, through the writer itself",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  const accepted = plan.filter((p) => !p.skip);",
+  "to": "  const accepted = plan.filter((p) => !p.skip);\n  for (const d of plan.filter((p) => p.skip === \"duplicate\" && p.entryEmail && tees)) {\n    const m = matchFileTee(cell(table, table.rows[d.row], \"preferredTee\"), tees!);\n    const held = await prisma.player.findFirst({ where: { eventId, email: d.entryEmail } });\n    if (held && m.kind === \"set\") await setPlayerTee(held.id, m.teeId);\n  }",
+  "audit": [
+   "src/lib/__tests__/an-entry-files-tee-moves-nobody-it-should-not.audit.test.ts"
+  ]
+ },
+ {
+  "what": "UD7 Money: the stake typed in a box is sent a dollar over (SM-C1)",
+  "file": "src/components/ContestsClient.tsx",
+  "from": "saveSideGame(stageId, row.kind, cents, groupKey, undefined, { saw:",
+  "to": "saveSideGame(stageId, row.kind, cents + 100, groupKey, undefined, { saw:",
+  "unit": [
+   "src/lib/__tests__/an-untouched-money-or-settings-box-sends-nothing-controls.test.tsx"
+  ],
+  "anchor": "build head of claude/side-game-one-press (piece D): the stake box's press, now sent through useTypedBoxes"
+ },
+ {
+  "what": "UD8 Money: a stake box nobody typed in, holding what the club holds, sends it all the same (SM-C2)",
+  "file": "src/components/ContestsClient.tsx",
+  "from": "                      if (!sent) noteWhenTyped.current.delete(row.kind);",
+  "to": "                      if (!sent) void saveSideGame(stageId, row.kind, cents, groupKey, undefined, NOTHING_SEEN);",
+  "unit": [
+   "src/lib/__tests__/an-untouched-money-or-settings-box-sends-nothing-controls.test.tsx"
+  ],
+  "anchor": "the box's onBlur: a box the hook did not send is sent anyway (re-anchored on 6b50210e4, the join with the final hook)"
+ },
+ {
+  "what": "UD9 Skins: the buy-in typed is sent a dollar over (SP-C1)",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "saveSkinsPot(activeStageId, { buyInCents: cents, net: view.net, scope, groupKey, saw: saw ?? NOTHING_SEEN.saw })",
+  "to": "saveSkinsPot(activeStageId, { buyInCents: cents + 100, net: view.net, scope, groupKey, saw: saw ?? NOTHING_SEEN.saw })",
+  "unit": [
+   "src/lib/__tests__/an-untouched-money-or-settings-box-sends-nothing-controls.test.tsx"
+  ],
+  "anchor": "the skins card's Save (re-anchored on 6b50210e4, the join with the final hook)"
+ },
+ {
+  "what": "UD10 Cup tile: the holder chosen is not sent (CT-C1)",
+  "file": "src/components/CupTile.tsx",
+  "from": "setCupSettings(points, chosen, { saw })",
+  "to": "setCupSettings(points, chosen && \"\", { saw })",
+  "unit": [
+   "src/lib/__tests__/an-untouched-money-or-settings-box-sends-nothing-controls.test.tsx"
+  ]
+ },
+ {
+  "what": "UD11 League settings: the pairs typed are not sent, the figure drawn is (LS-C1)",
+  "file": "src/lib/domain/league-meeting.ts",
+  "from": "    pairs: form.system !== \"\" ? typed(form.pairs) : stored.pairs,",
+  "to": "    pairs: form.system !== \"\" ? stored.pairs : typed(form.pairs),",
+  "unit": [
+   "src/lib/__tests__/an-untouched-money-or-settings-box-sends-nothing-controls.test.tsx"
+  ]
+ },
+ {
+  "what": "UD12 Allowance line: the percentage typed is sent five over (RA-C1)",
+  "file": "src/components/RoundAllowance.tsx",
+  "from": "setStageAllowance(stageId, figure, force, { saw, by })",
+  "to": "setStageAllowance(stageId, by === \"typed\" ? Math.min(100, figure + 5) : figure, force, { saw, by })",
+  "unit": [
+   "src/lib/__tests__/an-untouched-money-or-settings-box-sends-nothing-controls.test.tsx"
+  ],
+  "anchor": "send (re-anchored on 6b50210e4, the join with the final hook)"
+ },
+ {
+  "what": "UD18 Skins: another nine chosen with the buy-in untouched is sent with no buy-in, not the one on screen (SP-S1)",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "saveSkinsPot(activeStageId, { buyInCents: cents, net: view.net, scope, groupKey, saw: saw ?? NOTHING_SEEN.saw })",
+  "to": "saveSkinsPot(activeStageId, { buyInCents: another ? 0 : cents, net: view.net, scope, groupKey, saw: saw ?? NOTHING_SEEN.saw })",
+  "unit": [
+   "src/lib/__tests__/an-untouched-money-or-settings-box-sends-nothing-controls.test.tsx"
+  ],
+  "anchor": "the skins card's Save, another nine (re-anchored on 6b50210e4, the join with the final hook)"
+ },
+ {
+  "what": "UD19 Rounds & formats: the points to win typed are sent one over (RC-C1)",
+  "file": "src/components/rounds/RoundsCard.tsx",
+  "from": "setCupSettings(to, holder, { saw, by })",
+  "to": "setCupSettings(to === undefined ? to : to + 1, holder, { saw, by })",
+  "unit": [
+   "src/lib/__tests__/an-untouched-money-or-settings-box-sends-nothing-controls.test.tsx"
+  ],
+  "anchor": "setCup (re-anchored on 6b50210e4, the join with the final hook)"
+ },
+ {
+  "what": "UD20 a team round's allowance typed is sent five over (RT-C1)",
+  "file": "src/components/RoundTeamScoring.tsx",
+  "from": "setStageAllowance(stageId, figure, force, { saw, by })",
+  "to": "setStageAllowance(stageId, by === \"typed\" ? Math.min(100, figure + 5) : figure, force, { saw, by })",
+  "unit": [
+   "src/lib/__tests__/an-untouched-money-or-settings-box-sends-nothing-controls.test.tsx"
+  ],
+  "anchor": "sendAllowance (re-anchored on 6b50210e4, the join with the final hook)"
+ },
+ {
+  "what": "[flights] F1 the flights go back to whole strokes (8.650 and 9.400 both 9, the seed decides a band edge)",
+  "file": "src/lib/services/regroup.ts",
+  "from": "handicap: divisionFigure(figures, p),",
+  "to": "handicap: figures.get(p.id) ?? divisionFigure(figures, p),",
+  "unit": [
+   "src/lib/__tests__/audit-guards.test.ts"
+  ]
+ },
+ {
+  "what": "HAND 2 flights in a tournament that keeps no set go off the first round again, so a set somebody is named on counts for nothing",
+  "file": "src/lib/services/division-handicap.ts",
+  "from": "  if (keepsNoSet(event)) {",
+  "to": "  if (keepsNoSet(event) && rounds.length < 0) {",
+  "unit": [
+   "src/lib/__tests__/roster-tees-keeps-no-set.test.ts",
+   "src/lib/__tests__/matrix.test.ts",
+   "src/lib/__tests__/audit-guards.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/roster-tees-keeps-no-set.audit.test.ts"
+  ]
+ },
+ {
+  "what": "HAND 5 the flights work out a tee of their own again beside the one loader",
+  "file": "src/lib/services/regroup.ts",
+  "from": "    divisionHandicaps(eventId),",
+  "to": "    divisionHandicaps(eventId),\n    Promise.resolve(((rosterTeeId: () => null) => rosterTeeId())(() => null)),",
+  "unit": [
+   "src/lib/__tests__/audit-guards.test.ts"
+  ]
+ },
+ {
+  "what": "JOIN1 a file of cards no longer freezes the round after the first card it stores (the store is an insert that skips, the freeze is on main)",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  if (returned) await freezeRoundHandicaps(eventId, stageId);",
+  "nth": 1,
+  "to": "  if (returned) await Promise.resolve(stageId);",
+  "unit": [
+   "src/lib/__tests__/audit-guards.test.ts"
+  ]
+ },
+ {
+  "what": "NI8 every completed tournament waits, also one that published its table before the day (C5) [aimed again]",
+  "file": "src/lib/services/tournament.ts",
+  "from": "return completedBefore(event, BOARDS_NEED_AN_INDEX_FROM) ? null :",
+  "to": "return completedBefore(event, BOARDS_NEED_AN_INDEX_FROM) && event.status === \"\" ? null :",
+  "audit": [
+   "src/lib/__tests__/completing-while-a-board-waits.audit.test.ts",
+   "src/lib/__tests__/best-net-without-an-index.audit.test.ts"
+  ]
+ },
+ {
+  "what": "NI32 Best net on a tournament completed before the day is taken away (A5) [aimed again]",
+  "file": "src/lib/services/tournament.ts",
+  "from": "strokeRounds.find((s) => playedIn(s.id) && noStrokesFrom(event, courseFor(s.id)));",
+  "to": "strokeRounds.find((s) => playedIn(s.id) && noStrokesFrom({ ...event, status: \"live\" }, courseFor(s.id)));",
+  "also": [
+   {
+    "from": "const why = noStrokesFrom(event, card);",
+    "to": "const why = noStrokesFrom({ ...event, status: \"live\" }, card);"
+   }
+  ],
+  "audit": [
+   "src/lib/__tests__/best-net-without-an-index.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R22 with no card at all Best net opens on an order with no strokes given (P1)",
+  "file": "src/lib/services/tournament.ts",
+  "from": "strokeRounds.find((s) => playedIn(s.id) && noStrokesFrom(event, courseFor(s.id)));",
+  "to": "strokeRounds.find((s) => playedIn(s.id) && noStrokesFrom(event, courseFor(s.id)) === \"no-index\");",
+  "audit": [
+   "src/lib/__tests__/best-net-without-an-index.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R23 one reason is said for both (P1)",
+  "file": "src/lib/domain/board-without-an-index.ts",
+  "from": "`No net order yet: ${lacks(course, why)}.",
+  "to": "`No net order yet: ${lacks(course, why === \"no-card\" ? \"no-index\" : why)}.",
+  "audit": [
+   "src/lib/__tests__/best-net-without-an-index.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R24 Best net waits on a whole card too (P3)",
+  "file": "src/lib/services/tournament.ts",
+  "from": "strokeRounds.find((s) => playedIn(s.id) && noStrokesFrom(event, courseFor(s.id)));",
+  "to": "strokeRounds.find((s) => playedIn(s.id));",
+  "also": [
+   {
+    "from": "return why && noNetOrderWords({ course: card.name, why });",
+    "to": "return noNetOrderWords({ course: card.name, why: why ?? \"no-index\" });"
+   }
+  ],
+  "audit": [
+   "src/lib/__tests__/best-net-without-an-index.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R25 Best gross waits with it (P1, P2)",
+  "file": "src/lib/services/tournament.ts",
+  "from": "(basis === \"gross\" ? false :",
+  "to": "(basis === \"gross\" ? netWaits !== null :",
+  "audit": [
+   "src/lib/__tests__/best-net-without-an-index.audit.test.ts"
+  ]
+ },
+ {
+  "what": "NI30 a round's own Best net places the field in gross order",
+  "file": "src/lib/services/prize-field.ts",
+  "from": "net: onScore(\"net\") },",
+  "to": "net: onScore(\"net\")?.map((p, i) => ({ ...p, place: p.place ?? i + 1 })) ?? null },",
+  "audit": [
+   "src/lib/__tests__/best-net-without-an-index.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a season with only its last day reads as if it were set",
+  "file": "src/components/SeasonPicker.tsx",
+  "from": "          : !start\n",
+  "to": "          : false\n",
+  "unit": [
+   "src/lib/__tests__/club-settings-calm.test.tsx"
+  ]
+ },
+ {
+  "what": "NI3 a bare true is a yes, as a page opened before the change sends it (C1) [aimed again]",
+  "file": "src/app/actions/tournament.ts",
+  "from": "if (request.asks && agreedTo !== request.asks) return",
+  "to": "if (request.asks && String(agreedTo) !== \"true\" && agreedTo !== request.asks) return",
+  "audit": [
+   "src/lib/__tests__/completing-while-a-board-waits.audit.test.ts"
+  ]
+ },
+ {
+  "what": "NI9 completing lets the made-up table back (C2, C5 on the day) [aimed again]",
+  "file": "src/lib/services/tournament.ts",
+  "from": "return completedBefore(event, BOARDS_NEED_AN_INDEX_FROM) ? null :",
+  "to": "return completedBefore(event, BOARDS_NEED_AN_INDEX_FROM) || isFinished(event.status) ? null :",
+  "audit": [
+   "src/lib/__tests__/completing-while-a-board-waits.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R12 the board reads the round's own word, and a Stableford stored gross is ranked (G1)",
+  "file": "src/lib/services/tournament.ts",
+  "from": "return givesStrokes(round.scoringBasis, round.format) &&",
+  "to": "return round.scoringBasis !== \"gross\" &&",
+  "audit": [
+   "src/lib/__tests__/completing-while-a-board-waits.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R13 Keep reads the round's own word (G2)",
+  "file": "src/lib/services/tournament-read.ts",
+  "from": "givesStrokes: givesStrokes(s.scoringBasis, s.format),",
+  "to": "givesStrokes: s.scoringBasis !== \"gross\",",
+  "audit": [
+   "src/lib/__tests__/completing-while-a-board-waits.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R14 the course's card reads the round's own word (G3)",
+  "file": "src/lib/domain/round-card-status.ts",
+  "from": "(!givesStrokes(round.scoringBasis, round.format) || c.hasIndex)",
+  "to": "(round.scoringBasis === \"gross\" || c.hasIndex)",
+  "audit": [
+   "src/lib/__tests__/completing-while-a-board-waits.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R15a a gross medal's board waits too (CONTROL G)",
+  "file": "src/lib/services/tournament.ts",
+  "from": "return givesStrokes(round.scoringBasis, round.format) &&",
+  "to": "return round.format !== \"none\" &&",
+  "also": [
+   {
+    "from": "rankingBasis === \"gross\" ? undefined : strokeRounds.find((s) => playedIn(s.id) && scoredOffNoIndex(",
+    "to": "strokeRounds.find((s) => playedIn(s.id) && scoredOffNoIndex("
+   }
+  ],
+  "audit": [
+   "src/lib/__tests__/completing-while-a-board-waits.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R15b a gross medal cannot be kept on its old card (CONTROL G)",
+  "file": "src/lib/services/tournament-read.ts",
+  "from": "givesStrokes: givesStrokes(s.scoringBasis, s.format),",
+  "to": "givesStrokes: s.format !== \"none\",",
+  "audit": [
+   "src/lib/__tests__/completing-while-a-board-waits.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R15c a gross medal needs a stroke index of its course (CONTROL G)",
+  "file": "src/lib/domain/round-card-status.ts",
+  "from": "(!givesStrokes(round.scoringBasis, round.format) || c.hasIndex)",
+  "to": "(round.format === \"none\" || c.hasIndex)",
+  "audit": [
+   "src/lib/__tests__/completing-while-a-board-waits.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R16a the board asks what would be WRITTEN, so a medal that says nothing is read as gross (CONTROL G)",
+  "file": "src/lib/services/tournament.ts",
+  "from": "return givesStrokes(round.scoringBasis, round.format) &&",
+  "to": "return basisFor(round.format, round.scoringBasis) !== \"gross\" &&",
+  "also": [
+   {
+    "from": "import { figureOnBasis, givesStrokes, isStablefordRound,",
+    "to": "import { basisFor, figureOnBasis, isStablefordRound,"
+   }
+  ],
+  "audit": [
+   "src/lib/__tests__/completing-while-a-board-waits.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R16b Keep asks what would be WRITTEN (CONTROL G)",
+  "file": "src/lib/services/tournament-read.ts",
+  "from": "givesStrokes: givesStrokes(s.scoringBasis, s.format),",
+  "to": "givesStrokes: basisFor(s.format, s.scoringBasis) !== \"gross\",",
+  "also": [
+   {
+    "from": "import { givesStrokes } from \"../domain/week-basis\";",
+    "to": "import { basisFor } from \"../domain/week-basis\";"
+   }
+  ],
+  "audit": [
+   "src/lib/__tests__/completing-while-a-board-waits.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R16c the course's card asks what would be WRITTEN (CONTROL G)",
+  "file": "src/lib/domain/round-card-status.ts",
+  "from": "(!givesStrokes(round.scoringBasis, round.format) || c.hasIndex)",
+  "to": "(basisFor(round.format, round.scoringBasis) === \"gross\" || c.hasIndex)",
+  "also": [
+   {
+    "from": "import { givesStrokes } from \"./week-basis\";",
+    "to": "import { basisFor } from \"./week-basis\";"
+   }
+  ],
+  "audit": [
+   "src/lib/__tests__/completing-while-a-board-waits.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R18 a yes is taken whatever it was shown (Q)",
+  "file": "src/app/actions/tournament.ts",
+  "from": "if (request.asks && agreedTo !== request.asks) return",
+  "to": "if (request.asks && !agreedTo) return",
+  "audit": [
+   "src/lib/__tests__/completing-while-a-board-waits.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R19 only how MANY things were asked is compared (Q, the first two)",
+  "file": "src/app/actions/tournament.ts",
+  "from": "if (request.asks && agreedTo !== request.asks) return",
+  "to": "if (request.asks && (!agreedTo || [\"has no scores\", \"can't be worked out\"].reduce((n, k) => n + String(agreedTo).split(k).length - String(request.asks).split(k).length, 0) !== 0)) return",
+  "audit": [
+   "src/lib/__tests__/completing-while-a-board-waits.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R20 asked again only where a KIND of thing has come up that was not shown (Q, the second)",
+  "file": "src/app/actions/tournament.ts",
+  "from": "if (request.asks && agreedTo !== request.asks) return",
+  "to": "if (request.asks && [\"has no scores\", \"can't be worked out\"].some((k) => String(request.asks).includes(k) && !String(agreedTo).includes(k))) return",
+  "audit": [
+   "src/lib/__tests__/completing-while-a-board-waits.audit.test.ts"
+  ]
+ },
+ {
+  "what": "R21 the yes is never taken (CONTROL Q)",
+  "file": "src/app/actions/tournament.ts",
+  "from": "if (request.asks && agreedTo !== request.asks) return",
+  "to": "if (request.asks && agreedTo !== null) return",
+  "audit": [
+   "src/lib/__tests__/completing-while-a-board-waits.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B9 the day is 12 December again: a table published since is taken back (C5, a week before)",
+  "file": "src/lib/domain/rule-dates.ts",
+  "from": "export const BOARDS_NEED_AN_INDEX_FROM = new Date(BOARDS_NEED_AN_INDEX_ON);",
+  "to": "export const BOARDS_NEED_AN_INDEX_FROM = new Date(RULES_CORRECTED_ON);",
+  "unit": [
+   "src/lib/domain/__tests__/rule-dates.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/completing-while-a-board-waits.audit.test.ts",
+   "src/lib/__tests__/net-skins-without-an-index.audit.test.ts"
+  ]
+ },
+ {
+  "what": "NI1 Complete refuses in place of asking, so a tournament with no index can never be finished (C2, C3)",
+  "file": "src/lib/domain/tournament-status.ts",
+  "from": "  const golf = completingTheGolf(f);\n  if (golf && \"refuse\" in golf) return golf;\n",
+  "to": "  const golf = completingTheGolf(f);\n  if (golf && \"refuse\" in golf) return golf;\n  if (f.notWorkedOut.rounds.length > 0) return { refuse: completingWithoutAnIndex(f.notWorkedOut) };\n",
+  "audit": [
+   "src/lib/__tests__/completing-while-a-board-waits.audit.test.ts"
+  ]
+ },
+ {
+  "what": "NI4 the waiting round is said before the round nobody played (C3)",
+  "file": "src/lib/domain/tournament-status.ts",
+  "from": "golf && \"ask\" in golf ? golf.ask : \"\", completingWithoutAnIndex(f.notWorkedOut),",
+  "to": "completingWithoutAnIndex(f.notWorkedOut), golf && \"ask\" in golf ? golf.ask : \"\",",
+  "audit": [
+   "src/lib/__tests__/completing-while-a-board-waits.audit.test.ts"
+  ]
+ },
+ {
+  "what": "NI5 the index is brought into it before a card in dispute (C10)",
+  "file": "src/lib/domain/tournament-status.ts",
+  "from": "(finishRefusal({ pendingConfirmations",
+  "to": "((completingWithoutAnIndex(f.notWorkedOut) || null) ?? finishRefusal({ pendingConfirmations",
+  "audit": [
+   "src/lib/__tests__/completing-while-a-board-waits.audit.test.ts"
+  ]
+ },
+ {
+  "what": "NI7 the players keep their places on points, for the prizes and the season (C2)",
+  "file": "src/lib/services/tournament.ts",
+  "from": "(basis === \"gross\" ? false : (basis === \"net\" ? netWaits : boardWaits) !== null)",
+  "to": "(basis === \"net\" && netWaits !== null)",
+  "audit": [
+   "src/lib/__tests__/completing-while-a-board-waits.audit.test.ts"
+  ]
+ },
+ {
+  "what": "NI10 a lapsed club's archive lets the made-up table back (C6)",
+  "file": "src/lib/services/tournament.ts",
+  "from": "strokeRounds.find((s) => playedIn(s.id) && scoredOffNoIndex(event, s, courseFor(s.id)));",
+  "to": "strokeRounds.find((s) => event.archivedAt == null && playedIn(s.id) && scoredOffNoIndex(event, s, courseFor(s.id)));",
+  "audit": [
+   "src/lib/__tests__/completing-while-a-board-waits.audit.test.ts"
+  ]
+ },
+ {
+  "what": "NI11 a completed one is kept on its card with no index, so the index can never give it a result (C4)",
+  "file": "src/lib/services/card-kept.ts",
+  "from": "if (!t.publishedWithoutAnIndex && onIt.some(",
+  "to": "if (!t.completed && onIt.some(",
+  "audit": [
+   "src/lib/__tests__/completing-while-a-board-waits.audit.test.ts"
+  ],
+  "unit": [
+   "src/lib/__tests__/how-a-card-is-kept.test.ts"
+  ]
+ },
+ {
+  "what": "NI27 Complete does not ask about net skins on a gross medal (C11)",
+  "file": "src/lib/services/tournament-facts.ts",
+  "from": "netSkins: await netSkinsNotWorkedOut(state, opts.under ?? prisma)",
+  "to": "netSkins: []",
+  "audit": [
+   "src/lib/__tests__/completing-while-a-board-waits.audit.test.ts"
+  ]
+ },
+ {
+  "what": "NI28 a pot with nobody in it is asked about (C11 CONTROL)",
+  "file": "src/lib/services/tournament-facts.ts",
+  "from": ", entrants: { some: { confirmed: true } } }, select: { stageId: true } });",
+  "to": " }, select: { stageId: true } });",
+  "audit": [
+   "src/lib/__tests__/completing-while-a-board-waits.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a season of another club, sent by hand, is taken",
+  "file": "src/lib/services/copy-season.ts",
+  "from": "where: { id: ask.countsFor, organizationId: ask.organizationId },",
+  "to": "where: { id: ask.countsFor },",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/copy-asks-its-season.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the copy carries the original's season whatever was answered",
+  "file": "src/app/actions/tournament.ts",
+  "from": "seriesId: counts.season?.id ?? null,",
+  "to": "seriesId: source.seriesId,",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/copy-asks-its-season.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the answer is asked, checked and never stored",
+  "file": "src/app/actions/tournament.ts",
+  "from": "seriesId: counts.season?.id ?? null,",
+  "to": "seriesId: null,",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/copy-asks-its-season.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a finished season takes a new tournament at both doors",
+  "file": "src/lib/domain/season-entry.ts",
+  "from": "if (finished(ask.season)) return",
+  "to": "if (finished(ask.season) && ask.shape === \"\") return",
+  "unit": [
+   "src/lib/domain/__tests__/season-entry.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/copy-asks-its-season.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a day in another year is taken where the club saved its season dates",
+  "file": "src/lib/domain/season-entry.ts",
+  "from": "if (window === null || inItsYears(season, day, window)) return null;",
+  "to": "if (window === null || inItsYears(season, day, window) || day) return null;",
+  "unit": [
+   "src/lib/domain/__tests__/season-entry.test.ts",
+   "src/lib/__tests__/copy-asks-its-season.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/copy-asks-its-season.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a finished season is offered",
+  "file": "src/lib/domain/season-entry.ts",
+  "from": "ask.seasons.filter((season) => copySeasonRefusal({ shape: \"\", season, day, window: ask.window }) === null)",
+  "to": "ask.seasons.filter((season) => copySeasonRefusal({ shape: \"\", season: { ...season, status: \"active\" }, day, window: ask.window }) === null)",
+  "unit": [
+   "src/lib/domain/__tests__/season-entry.test.ts",
+   "src/lib/__tests__/copy-asks-its-season.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/copy-asks-its-season.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the form offers a season for a day in another year that the action refuses",
+  "file": "src/lib/domain/season-entry.ts",
+  "from": "ask.seasons.filter((season) => copySeasonRefusal({ shape: \"\", season, day, window: ask.window }) === null)",
+  "to": "ask.seasons.filter((season) => !finished(season))",
+  "unit": [
+   "src/lib/domain/__tests__/season-entry.test.ts",
+   "src/lib/__tests__/copy-asks-its-season.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/copy-asks-its-season.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a copy in no season is not said on Home",
+  "file": "src/lib/domain/season-entry.ts",
+  "from": "? \"Counts for no season.\" : \"\";",
+  "to": "? \"\" : \"\";",
+  "unit": [
+   "src/lib/domain/__tests__/season-entry.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/copy-asks-its-season.audit.test.ts"
+  ]
+ },
+ {
+  "what": "no season dates saved: the winter league's January is refused again",
+  "file": "src/lib/domain/season-entry.ts",
+  "from": "if (window === null || inItsYears(season, day, window)) return null;",
+  "to": "if (inItsYears(season, day, window)) return null;",
+  "unit": [
+   "src/lib/domain/__tests__/season-entry.test.ts",
+   "src/lib/__tests__/copy-asks-its-season.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/copy-asks-its-season.audit.test.ts"
+  ]
+ },
+ {
+  "what": "no season dates saved: a day in another year is decided for the person, not asked",
+  "file": "src/lib/domain/season-entry.ts",
+  "from": "if (open && inItsYears(original, day, ask.window)) return",
+  "to": "if (open) return",
+  "unit": [
+   "src/lib/domain/__tests__/season-entry.test.ts",
+   "src/lib/__tests__/copy-asks-its-season.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/copy-asks-its-season.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a club that never saved its season dates is read as one that saved the calendar year",
+  "file": "src/lib/domain/club-season.ts",
+  "from": "return monthDay(startsOn) ? seasonWindow(startsOn, endsOn) : null;",
+  "to": "return seasonWindow(startsOn, endsOn);",
+  "unit": [
+   "src/lib/domain/__tests__/club-season.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/copy-asks-its-season.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a tournament with no date makes its season one that holds any day",
+  "file": "src/lib/services/copy-season.ts",
+  "from": ".filter((d) => d !== \"\").sort()",
+  "to": ".sort()",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/copy-asks-its-season.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a season's last day is read as its first",
+  "file": "src/lib/services/copy-season.ts",
+  "from": "last: days[days.length - 1] ?? \"\"",
+  "to": "last: days[0] ?? \"\"",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/copy-asks-its-season.audit.test.ts"
+  ]
+ },
+ {
+  "what": "two seasons of one name read the same",
+  "file": "src/lib/services/copy-season.ts",
+  "from": "{ ...season, name: `${season.name} (${apart.get(season.id)})` }",
+  "to": "season",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/copy-asks-its-season.audit.test.ts"
+  ]
+ },
+ {
+  "what": "somebody who runs two clubs is offered one club's seasons for the other's tournament",
+  "file": "src/lib/services/copy-season.ts",
+  "from": "rows.filter((r) => r.organizationId === id)",
+  "to": "rows",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/copy-asks-its-season.audit.test.ts"
+  ]
+ },
+ {
+  "what": "No is chosen silently when the original's season cannot take the copy and another can",
+  "file": "src/lib/domain/season-entry.ts",
+  "from": "if (seasons.length > 0) return { seasons, offered: null, why };",
+  "to": "if (seasons.length > 0) return { seasons, offered: \"\", why };",
+  "unit": [
+   "src/lib/domain/__tests__/season-entry.test.ts",
+   "src/lib/__tests__/copy-asks-its-season.test.tsx"
+  ],
+  "audit": []
+ },
+ {
+  "what": "Copy on a row does not wait for an answer still owed",
+  "file": "src/components/create/CopyThisEvent.tsx",
+  "from": "!!season.missing",
+  "to": "false",
+  "unit": [
+   "src/lib/__tests__/copy-asks-its-season.test.tsx"
+  ],
+  "audit": []
+ },
+ {
+  "what": "the first-tournament form sends no answer",
+  "file": "src/components/CreateFirstTournament.tsx",
+  "from": "countsFor: season.countsFor",
+  "to": "countsFor: \"\"",
+  "unit": [
+   "src/lib/__tests__/copy-asks-its-season.test.tsx"
+  ],
+  "audit": []
+ },
+ {
+  "what": "an answer given for one tournament is kept when another is picked to copy from",
+  "file": "src/lib/domain/season-entry.ts",
+  "from": "const given = pressed?.of === source ? pressed.answer : undefined;",
+  "to": "const given = pressed?.answer;",
+  "unit": [
+   "src/lib/domain/__tests__/season-entry.test.ts",
+   "src/lib/__tests__/copy-asks-its-season.test.tsx"
+  ],
+  "audit": []
+ },
+ {
+  "what": "the first-tournament page hands its form no seasons",
+  "file": "src/app/choose/page.tsx",
+  "from": "season: seasons.get(a.event.id)",
+  "to": "season: undefined",
+  "unit": [
+   "src/lib/__tests__/copy-asks-its-season.test.tsx"
+  ],
+  "audit": []
+ },
+ {
+  "what": "Copy on a row is handed no seasons",
+  "file": "src/components/EventSwitcher.tsx",
+  "from": "seasons={e.season}",
+  "to": "seasons={undefined}",
+  "unit": [
+   "src/lib/__tests__/copy-asks-its-season.test.tsx"
+  ],
+  "audit": []
+ },
+ {
+  "what": "LC7 the index press without the Event lock first: it and a draw are both thrown out (IB-2, and the lock's own guard)",
+  "file": "src/app/actions/player-index.ts",
+  "from": "    await lockEventFirst(tx, eventId);\n    const p = await tx.player.updateMany({",
+  "to": "    const p = await tx.player.updateMany({",
+  "unit": [
+   "src/lib/__tests__/event-lock-is-taken-first.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-index-door-answers-in-words.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FC8 a side's card is asked as a tapped hole, so the first one goes in",
+  "file": "src/app/actions/tournament.ts",
+  "from": "courseNotChosenRefusal(stageId, match?.id ?? null, scoreReader(session.role), \"strokes\")",
+  "to": "courseNotChosenRefusal(stageId, match?.id ?? null, scoreReader(session.role), \"holes\")",
+  "unit": [
+   "src/lib/__tests__/every-score-writer-asks-for-the-course.test.ts"
+  ]
+ },
+ {
+  "what": "T1-J4 a player's match card says a result is coming in, so its first strokes are taken with no card to score them on",
+  "file": "src/app/actions/play.ts",
+  "from": "courseNotChosenRefusal(match.stageId, matchId, \"player\", \"strokes\")",
+  "to": "courseNotChosenRefusal(match.stageId, matchId, \"player\", \"holes\")",
+  "unit": [
+   "src/lib/__tests__/every-score-writer-asks-for-the-course.test.ts"
+  ]
+ },
+ {
+  "what": "FC3 a cup session's format is changed without the question",
+  "file": "src/lib/services/cup-lineup.ts",
+  "from": "const cardless = await cardStopsTheChange(tx, { eventId, stageId, to: as, asksAnOrganizer });",
+  "to": "const cardless = null as string | null; void as; void asksAnOrganizer;",
+  "unit": [
+   "src/lib/__tests__/every-writer-of-a-format-asks-its-course-card.test.ts"
+  ]
+ },
+ {
+  "what": "[flights] H1 one course ticked: the flights go by the unrated first set",
+  "file": "src/lib/services/handicaps.ts",
+  "from": "if (!courseId && tees.every(",
+  "to": "if (!courseId && tees.length < 0 && tees.every(",
+  "audit": [
+   "src/lib/__tests__/flights-with-a-second-course-ticked.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[flights] H2 a second course ticked takes the first round off the course it had",
+  "file": "src/lib/services/round-venue.ts",
+  "from": "if (venues.length !== 1) return;",
+  "to": "if (venues.length > 0) return;",
+  "audit": [
+   "src/lib/__tests__/flights-with-a-second-course-ticked.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[flights] H3 (re-pointed 22 Dec) the set named for the tournament is read as the first set listed, unrated here",
+  "file": "src/lib/services/handicaps.ts",
+  "from": "return live(chain.matchTeeId) ?? live(chain.stageTeeId) ?? live(chain.eventDefaultTeeId);",
+  "to": "return live(chain.matchTeeId) ?? live(chain.stageTeeId) ?? (chain.eventDefaultTeeId ? (tees[0]?.id ?? null) : null);",
+  "audit": [
+   "src/lib/__tests__/flights-with-a-second-course-ticked.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[flights] F2 the division figure is worked off no round: the first set listed across both courses",
+  "file": "src/lib/services/division-handicap.ts",
+  "from": "    stage: firstPlayingRound(rounds),",
+  "to": "    stage: firstPlayingRound(rounds) && null,",
+  "unit": [
+   "src/lib/__tests__/matrix.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/flights-with-a-second-course-ticked.audit.test.ts"
+  ]
+ },
+ {
+  "what": "HAND 7 the member's help loses the line that asks for the tick again",
+  "file": "src/lib/player-help.ts",
+  "from": "      \"If your mobile number changes, tick “Also text me” again.\",\n",
+  "to": "      \"If you change your phone, tell the club about it.\",\n",
+  "unit": [
+   "src/lib/__tests__/guide-and-help-are-whole.test.ts"
+  ]
+ },
+ {
+  "what": "NI29 Keep is offered where net skins wait, and they can never be worked",
+  "file": "src/lib/services/card-kept.ts",
+  "from": "if (onIt.some((r) => netSkins.has(r.id)))",
+  "to": "if (netSkins.size < 0 && onIt.some((r) => netSkins.has(r.id)))",
+  "audit": [
+   "src/lib/__tests__/net-skins-without-an-index.audit.test.ts"
+  ],
+  "unit": [
+   "src/lib/__tests__/how-a-card-is-kept.test.ts"
+  ]
+ },
+ {
+  "what": "HAND 3 a tournament that keeps no set makes its flights off the other course's first set",
+  "file": "src/lib/services/division-handicap.ts",
+  "from": "      null, // nobody is given a set",
+  "to": "      teesForRoster(tees, event)[0]?.id ?? null, // nobody is given a set",
+  "unit": [
+   "src/lib/__tests__/roster-tees-keeps-no-set.test.ts",
+   "src/lib/__tests__/matrix.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/kept-results-keep-a-course-without-tees.audit.test.ts",
+   "src/lib/__tests__/roster-tees-keeps-no-set.audit.test.ts"
+  ]
+ },
+ {
+  "what": "T1-J3 the public board's stored shape keeps the number both sides had given it",
+  "file": "src/lib/services/live-board.ts",
+  "from": "export const LIVE_BOARD_SHAPE = 19;",
+  "to": "export const LIVE_BOARD_SHAPE = 18;",
+  "unit": [
+   "src/lib/__tests__/live-board-cache-knows-its-shape.test.ts"
+  ]
+ },
+ {
+  "what": "(7) the skins pot does not ask: it is final on the last hole typed while the side games wait [aimed again: team money 7]",
+  "file": "src/lib/services/skins-pot.ts",
+  "from": "unplayed, inDispute || waitsOnCards ||",
+  "to": "unplayed, inDispute || (waitsOnCards && inPot.length < 0) ||",
+  "unit": [
+   "src/lib/__tests__/matrix-skins-final-is-the-close.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/team-round-money-waits-for-the-close.audit.test.ts"
+  ]
+ },
+ {
+  "what": "(1) the old line put back: a side's stroke-play card is returned as soon as it is in, so the money is final on an open round",
+  "file": "src/lib/services/round-cards.ts",
+  "from": "    take(c.playerId, c.stageId, c.strokes, everyFigureHoled(c.strokes), inDispute, agreedInAMatch, !agreedInAMatch);",
+  "to": "    take(c.playerId, c.stageId, c.strokes, everyFigureHoled(c.strokes), inDispute, agreedInAMatch || c.teamId !== \"\", !agreedInAMatch && c.teamId === \"\");",
+  "unit": [
+   "src/lib/__tests__/matrix-skins-final-is-the-close.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/team-round-money-waits-for-the-close.audit.test.ts",
+   "src/lib/__tests__/team-round-money-finality.audit.test.ts",
+   "src/lib/__tests__/side-games-wait-for-the-second-wave-of-a-fourball.audit.test.ts",
+   "src/lib/__tests__/skins-wait-for-the-second-wave-of-a-fourball.audit.test.ts"
+  ]
+ },
+ {
+  "what": "(4) the casual exemption is dropped: a casual four-ball waits for a close nobody presses",
+  "file": "src/lib/domain/money-layout.ts",
+  "from": "  return input.cardsSigned && !input.returned;",
+  "to": "  return (input.cardsSigned || !input.cardsSigned) && !input.returned;",
+  "unit": [
+   "src/lib/__tests__/matrix.test.ts",
+   "src/lib/__tests__/matrix-skins-final-is-the-close.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/team-round-money-waits-for-the-close.audit.test.ts"
+  ]
+ },
+ {
+  "what": "(5b) closing the round, or completing the tournament, no longer releases a skins pot on held cards",
+  "file": "src/lib/services/skins-pot.ts",
+  "from": "  const holdingThePot = roundClosed",
+  "to": "  const holdingThePot = roundClosed && inPot.length < 0",
+  "unit": [
+   "src/lib/__tests__/matrix-skins-final-is-the-close.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/team-round-money-waits-for-the-close.audit.test.ts"
+  ]
+ },
+ {
+  "what": "(9a, the pot) a skins pot on a side's cards says \"not every card is returned yet\"",
+  "file": "src/lib/services/skins-pot.ts",
+  "from": "unplayed === 0 && waitsOnCards && !waitsOnASide,",
+  "to": "unplayed === 0 && waitsOnCards,",
+  "unit": [
+   "src/lib/__tests__/matrix-skins-final-is-the-close.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/team-round-money-waits-for-the-close.audit.test.ts"
+  ]
+ },
+ {
+  "what": "(9b) the wrong words, the other way: single players' written cards say \"final when the round is closed\"",
+  "file": "src/lib/services/round-cards.ts",
+  "from": "heldFromBoard(c.status), isReturnedStatus(c.status), false);",
+  "to": "heldFromBoard(c.status), isReturnedStatus(c.status), !isReturnedStatus(c.status));",
+  "unit": [
+   "src/lib/__tests__/matrix-skins-final-is-the-close.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/team-round-money-waits-for-the-close.audit.test.ts"
+  ]
+ }
+]
