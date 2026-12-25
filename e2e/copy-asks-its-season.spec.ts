@@ -4,6 +4,7 @@ import { prisma, makeClub, dropClub, makeEvent, signIn, addDays, dayIn, type Clu
 import { live } from "./live";
 import { pageSidewaysPx } from "./overflow";
 import { expectAtLeastPx } from "./at-least-px";
+import { innerTextsOf } from "./firefox-two-worlds"; // a Firefox 159 workaround; tripwire at Playwright 1.66
 
 /**
  * A COPY ASKS WHETHER IT COUNTS FOR THE CLUB'S SEASON (journey decision 10a, 19 Dec 2026).
@@ -155,7 +156,7 @@ test("Copy last event asks whether the copy counts for the season, and Home says
       const card = await fillTheCard(page, old.name, `${mark} Founders Medal, two of one name`, day);
       const asked = card.getByRole("radiogroup", { name: "Which season does the copy count for?", exact: true });
       await expect(asked.getByRole("radio")).toHaveCount(3);
-      const names = (await asked.locator("label").allInnerTexts()).map((t) => t.trim()).filter((t) => t !== "No season");
+      const names = (await innerTextsOf(asked.locator("label"))).map((t) => t.trim()).filter((t) => t !== "No season");
       expect(names).toHaveLength(2);
       for (const name of names) expect(name.startsWith(`${SEASON} (`), `"${name}" does not say which one it is`).toBe(true);
       expect(new Set(names).size, "two seasons read the same").toBe(2);

@@ -8,6 +8,7 @@ import { live } from "./live";
 import { openDisclosure } from "./console/index";
 import { MoneyScreen } from "./console/money";
 import { RoundsScreen } from "./console/rounds";
+import { textContentsOf } from "./firefox-two-worlds"; // a Firefox 159 workaround; tripwire at Playwright 1.66
 
 /**
  * A PRIZE GOES TO WHOEVER THE RESULT SAYS, AND ITS LINE FOLLOWS ITS FLIGHT (QA's gate on the prize lines, 18 and 19 Dec 2026).
@@ -74,7 +75,7 @@ async function makeFinal(page: Page, eventId: string) {
 async function placed(money: MoneyScreen, category: string): Promise<string[]> {
   const picker = money.winnerOf(category);
   await expect(picker, `the winner list of ${category} cannot be used`).toBeEnabled({ timeout: 30_000 });
-  const options = await picker.locator("option").evaluateAll((os) => os.map((o) => o.textContent ?? ""));
+  const options = await textContentsOf(picker.locator("option"));
   return options.map((t) => t.split(" · ")[0].trim()).filter((t) => /^\d+\. /.test(t));
 }
 
@@ -102,7 +103,14 @@ async function openReport(page: Page, shareToken: string) {
 async function prizeWinners(page: Page): Promise<string[][]> {
   const section = page.locator("section").filter({ has: page.getByRole("heading", { name: "Prize winners" }) });
   await expect(section, "the report has no prize winners").toBeVisible({ timeout: 30_000 });
-  return section.locator(".fr-other > div").evaluateAll((rows) => rows.map((r) => [r.querySelector("span")?.textContent?.trim() ?? "", r.querySelector("b")?.textContent?.trim() ?? ""]));
+  const rows = section.locator(".fr-other > div");
+  const winners: string[][] = [];
+  for (let i = 0, n = await rows.count(); i < n; i++) {
+    const [prize = ""] = await textContentsOf(rows.nth(i).locator("span"));
+    const [who = ""] = await textContentsOf(rows.nth(i).locator("b"));
+    winners.push([prize.trim(), who.trim()]);
+  }
+  return winners;
 }
 
 const prizeLines = async (eventId: string) =>
@@ -224,7 +232,9 @@ test("the cup's report names the session that clinched it, and a player only whe
       await openReport(page, event.shareToken);
       const figure = page.locator("figure").filter({ has: page.getByRole("heading", { name: "Session by session" }) });
       await expect(figure.locator(".fr-caption"), "the report does not say what clinched the cup, as the results do").toHaveText(sentence, { timeout: 30_000 });
-      const rows = await figure.locator("tbody tr").evaluateAll((trs) => trs.map((tr) => [...tr.querySelectorAll("td")].map((td) => td.textContent?.trim() ?? "")));
+      const sessions = figure.locator("tbody tr");
+      const rows: string[][] = [];
+      for (let i = 0, n = await sessions.count(); i < n; i++) rows.push((await textContentsOf(sessions.nth(i).locator("td"))).map((t) => t.trim()));
       expect(rows, "the cup after each session is not the hand-worked score").toEqual(after);
     };
 
