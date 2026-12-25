@@ -4,6 +4,7 @@ import { useStateHere } from "./useStateHere";
 import type { ReactNode } from "react";
 import { unstable_rethrow } from "next/navigation";
 import { usePendingCard } from "./usePendingCard";
+import { bringIntoView } from "@/lib/bring-into-view";
 import { MAX_STARTING_CARDS, noSignal, NO_SIGNAL_PRESS_AGAIN, recoveredMatchCard, RECOVERED_MATCH_SUPERSEDED, refusalThrown, RESULT_SAVED_NOT_THE_HOLE, SEND_PATIENCE_MS } from "@/lib/domain/pending-card";
 import { doing, refusedOnPurpose, TRY_SAVING_AGAIN } from "@/lib/domain/score-refusal";
 import { RESULT_TAKEN_OFF, resultOverWords, seenAtThePress, type ResultSaved } from "@/lib/domain/result-over-holes";
@@ -789,7 +790,7 @@ function TapCard(props: MatchKeeperProps) {
             </p>
           )}
           {error && (
-            <p role="alert" style={{ fontSize: 13, margin: 0, color: "var(--color-danger)" }}>
+            <p role="alert" ref={bringIntoView} style={{ fontSize: 13, margin: 0, color: "var(--color-danger)" }}>
               <Icon name="warning-circle" /> {error}
             </p>
           )}

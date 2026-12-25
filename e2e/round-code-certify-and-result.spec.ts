@@ -1,3 +1,4 @@
+import type { Request } from "@playwright/test";
 import { test, expect, type Page, type Browser } from "./coverage";
 import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
@@ -143,6 +144,12 @@ const matchRow = async () => {
     scored: m.scoredAt !== null,
   };
 };
+
+/**
+ * Whatever the phone sends about the match: its holes, its result, a card of it. Every one names the match. The screen also asks by itself, every
+ * 20 seconds, whether play is suspended (`SuspensionAlarm`): a server action too, and it saves nothing.
+ */
+const aboutTheMatch = (req: Request) => req.method() === "POST" && !!req.headers()["next-action"] && (req.postData() ?? "").includes(ids.match);
 
 async function signedOut(browser: Browser, baseURL: string | undefined) {
   return browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
@@ -369,7 +376,7 @@ test("a result typed on a page from before a concession is not taken, however of
       await page.getByPlaceholder(/3&2/).fill("2&1");
       const save = page.getByRole("button", { name: "Save result" });
       await expect(save, press).toBeEnabled({ timeout: 20_000 });
-      const answer = page.waitForResponse((r) => r.request().method() === "POST" && !!r.request().headers()["next-action"], { timeout: 20_000 });
+      const answer = page.waitForResponse((r) => aboutTheMatch(r.request()), { timeout: 20_000 });
       await save.click();
       await (await answer).finished();
       const refused = page.getByText(
@@ -422,8 +429,7 @@ test("a result the phone sends by itself when the signal is back does not take o
     const page = await ctx.newPage();
     watchPageErrors(page, errors, "Wren, by the code");
     await page.route("**/*", async (route) => {
-      const req = route.request();
-      if (req.method() !== "POST" || !req.headers()["next-action"]) return route.continue();
+      if (!aboutTheMatch(route.request())) return route.continue();
       sends += 1;
       if (!loses) return route.continue();
       // The club takes it and answers in full; only then is the answer dropped.
