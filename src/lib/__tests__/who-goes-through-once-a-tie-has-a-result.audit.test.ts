@@ -108,6 +108,9 @@ const LEVEL = "Players are level for the last qualifying place, so the draw wait
 const KEPT = "Fewer than two players hold a qualifying place on the scores as they stand, so the draw is kept as it was. It is checked again as scores go in.";
 const FLIGHTS_STAY = "The flights stay as they were divided, so the new number is not used yet. To use it, the Organizer presses Start again on the Bracket and divides the field again.";
 const FLIGHTS_STAY_TEE_TIMES = "The flights stay as they were divided, so the new number is not used yet. To use it, the Organizer presses Start again on Tee times & draw and divides the field again.";
+/** The two sentences of a card with no stroke index, said wherever its round cannot be worked out (`boardWaitsWords`). */
+const CARD = "Round 1's net scores can't be worked out yet: zz Links has no stroke index on its card. The scores entered are kept.";
+const CARD_AND_THE_DRAW = `${CARD} The draw already made stays as it is until the stroke index is added.`;
 const COMPLETED = "Locked because the tournament is completed. Reopen it on the dashboard to change who qualifies.";
 
 /**
@@ -121,6 +124,16 @@ const MEDAL = { Ann: 10, Bea: 2, Cal: 8, Dot: 12, Eve: 4, Fay: 0, Gus: 14, Hal: 
 const FLIGHTS = { A: ["Ann", "Cal", "Eve", "Gus"], B: ["Bea", "Dot", "Fay", "Hal"] };
 const HOW = ["scored by hand", "a medal"] as const;
 type How = (typeof HOW)[number];
+
+/** Everybody off nought, so that a net medal is in the order of its strokes, worked in the head. */
+const offNought = (field: Record<string, Figure>): Record<string, Figure> => Object.fromEntries(Object.keys(field).map((w) => [w, 0]));
+/** The card loses its stroke index, after the draw or the flights were made on it. Answers how to put it back. */
+const takeTheIndexOff = async (t: Club) => {
+  const where = { id: t.eventId };
+  const { customStrokeIndex } = await rows.event.findUniqueOrThrow({ where, select: { customStrokeIndex: true } });
+  await rows.event.update({ where, data: { course: "zz Links", customStrokeIndex: JSON.stringify(new Array<number>(18).fill(0)) } });
+  return () => rows.event.update({ where, data: { customStrokeIndex } });
+};
 
 /** Its qualifying round closed and its draw out, the Organizer signed in. */
 const published = async (how: How, more: Partial<SetUp> = {}, scores: Record<string, number> = MEDAL) => {
@@ -491,15 +504,45 @@ describe("d: drawn again, scored in the app", () => {
    * ruling 5). KEPT is for the row above, where the card is fine: here it named the wrong cause and sent her to wait for scores.
    */
   it("its card has no stroke index: the number is saved, the draw is kept, and the card alone is said", async () => {
-    const offNought: Record<string, Figure> = Object.fromEntries(Object.keys(EIGHT).map((w) => [w, 0]));
-    const t = await published("a medal", { rounds: [medal({ scoringBasis: "net" }), knockout()], field: offNought });
-    await rows.event.update({ where: { id: t.eventId }, data: { course: "zz Links", customStrokeIndex: JSON.stringify(new Array<number>(18).fill(0)) } });
+    const t = await published("a medal", { rounds: [medal({ scoringBasis: "net" }), knockout()], field: offNought(EIGHT) });
+    await takeTheIndexOff(t);
     await correction();
     const { answer, number: now, stored, record } = await pressed(t, () => setQualifyMode("overall", 2));
-    const card = "Round 1's net scores can't be worked out yet: zz Links has no stroke index on its card. The scores entered are kept. The draw already made stays as it is until the stroke index is added.";
     expect({ answer, now, stored, record }).toEqual({
-      answer: taken(card), now: "top 2", stored: ["Fay", "Bea", "Eve", "Hal"],
-      record: [`knockout.arrangement: The knockout now takes the top 2 overall. It was the top 4. ${card}`],
+      answer: taken(CARD_AND_THE_DRAW), now: "top 2", stored: ["Fay", "Bea", "Eve", "Hal"],
+      record: [`knockout.arrangement: The knockout now takes the top 2 overall. It was the top 4. ${CARD_AND_THE_DRAW}`],
+    });
+  });
+
+  /**
+   * THE DRAW STANDS, SO A WALKOVER IN IT IS TRUE WHATEVER THE CARD SAYS (the Golf Product Lead, 25 Dec 2026, sheet b, 7b), and this press is
+   * where she is told of it. Of the top 4 the first plays the last: Fay v Hal, and Hal has gone.
+   */
+  it("its card has no stroke index, and Hal has withdrawn: the card is said, then that Fay has a walkover, there and on the record", async () => {
+    const t = await published("a medal", { rounds: [medal({ scoringBasis: "net" }), knockout()], field: offNought(EIGHT) });
+    expect((await club.draw(t)).ties, "FIXTURE: who plays whom").toEqual(["Bea v Eve", "Fay v Hal"]);
+    await rows.player.update({ where: { id: t.id.Hal }, data: { status: "withdrawn" } });
+    await takeTheIndexOff(t);
+    await correction();
+    const { answer, stored, record } = await pressed(t, () => setQualifyMode("overall", 2));
+    const walkover = `${TAG} Hal withdrew, so ${TAG} Fay has a walkover.`;
+    expect({ answer, stored, record }).toEqual({
+      answer: taken(`${CARD_AND_THE_DRAW} ${walkover}`), stored: ["Fay", "Bea", "Eve", "Hal"],
+      record: [`knockout.arrangement: The knockout now takes the top 2 overall. It was the top 4. ${CARD_AND_THE_DRAW} ${walkover}`],
+    });
+    expect([answer.said, ...record].join(" "), "the scores are in, and she is not sent to wait for them").not.toMatch(/Fewer than two players|as scores go in/);
+  });
+
+  it("CONTROL: its scores cleared since, the card fine, and Hal has withdrawn: the scores are said, then the same walkover", async () => {
+    const t = await published("a medal");
+    await rows.player.update({ where: { id: t.id.Hal }, data: { status: "withdrawn" } });
+    await rows.scorecard.deleteMany({ where: { eventId: t.eventId } });
+    await correction();
+    const { answer, record } = await pressed(t, () => setQualifyMode("overall", 2));
+    const words = `${KEPT} ${TAG} Hal withdrew, so ${TAG} Fay has a walkover.`;
+    expect({ answer, record }).toEqual({
+      answer: taken(words),
+      record: [`knockout.arrangement: The knockout now takes the top 2 overall. It was the top 4. ${words}`],
     });
   });
 
@@ -599,6 +642,67 @@ describe("d: a knockout of three flights, and no result yet", () => {
     expect(await pressedInFlights(t, () => setQualifyPerGroup(1))).toEqual({
       answer: taken(FLIGHTS_STAY), number: "top 1 of each flight", same: true,
       record: ["knockout.arrangement: The knockout now takes the top 1 of each flight. It was the top 2. The flights stay as they were divided."],
+    });
+  });
+
+  /**
+   * THE FIELD IS PICKED BY A MEDAL, AND ITS CARD HAS NO STROKE INDEX (the Golf Product Lead, 25 Dec 2026, sheet b, 7a). Adding the index
+   * brings the flights no change, so nothing promises one; and nobody can be divided until it is there, so it comes before Start again.
+   * By the medal, off nought: Gil 0, Ben 2, Fin 4, Dan 6, Ann 8, Cat 10, Eve 12, Ida 14, Hap 16.
+   */
+  describe("divided on a net medal", () => {
+    const dividedOnTheMedal = async () => {
+      const net = { rounds: [medal({ scoringBasis: "net" }), knockout()], field: offNought(NINE), flights: THREES, inFlights: true, top: 8 };
+      const t = await published("a medal", net, { Gil: 0, Ben: 2, Fin: 4, Dan: 6, Ann: 8, Cat: 10, Eve: 12, Ida: 14, Hap: 16 });
+      expect(await divideIntoFlights("qualifying", [4, 2, 2]), "the field is divided").toEqual({ ok: true });
+      expect(await plan(t), "FIXTURE: in the medal's order").toEqual([["Gil", "Ben", "Fin", "Dan"], ["Ann", "Cat"], ["Eve", "Ida"]]);
+      return t;
+    };
+    const NUMBER = "knockout.arrangement: The knockout now takes the top 4 overall. It was the top 8.";
+
+    it.each([
+      { on: "the Bracket", search: null },
+      { on: "Tee times & draw", search: "?stepper=1&build=1" },
+    ])("its card has no stroke index: the card first, and the index before Start again on $on; the record has no instruction", async ({ on, search }) => {
+      const t = await dividedOnTheMedal();
+      await takeTheIndexOff(t);
+      await correction();
+      asked.search = search;
+      try {
+        const change = await pressedInFlights(t, () => setQualifyMode("overall", 4));
+        expect(change).toEqual({
+          answer: taken(
+            `${CARD} The flights stay as they were divided, so the new number is not used yet. To use it, add the stroke index, then the Organizer presses Start again on ${on} and divides the field again.`,
+          ),
+          number: "top 4", same: true, record: [`${NUMBER} ${CARD} The flights stay as they were divided.`],
+        });
+        expect([change.answer.said, ...change.record].join(" "), "the index brings the flights no change").not.toContain("until the stroke index is added");
+      } finally {
+        asked.search = null;
+      }
+    });
+
+    it("CONTROL: its card is fine: the flights' words as they were, and not one of the card", async () => {
+      const t = await dividedOnTheMedal();
+      await correction();
+      expect(await pressedInFlights(t, () => setQualifyMode("overall", 4))).toEqual({
+        answer: taken(FLIGHTS_STAY), number: "top 4", same: true, record: [`${NUMBER} The flights stay as they were divided.`],
+      });
+    });
+
+    /** What the words send her to do, in their order: the field is who the medal places, whichever way it is divided (`flightEntrants`). */
+    it("CONTROL: Start again before the index is added divides nobody, by any way; once it is there, the four the new number takes", async () => {
+      const t = await dividedOnTheMedal();
+      const putItBack = await takeTheIndexOff(t);
+      await correction();
+      expect((await setQualifyMode("overall", 4)).ok, "the number is taken").toBe(true);
+      expect(await clearFlights(), "Start again is taken").toEqual({ ok: true });
+      for (const way of ["qualifying", "handicap", "random"]) {
+        expect(await divideIntoFlights(way, [2, 2]), way).toEqual({ ok: false, error: "A knockout needs at least two players." });
+      }
+      await putItBack();
+      expect(await divideIntoFlights("qualifying", [2, 2]), "with the index the four are divided").toEqual({ ok: true });
+      expect(await plan(t)).toEqual([["Gil", "Ben"], ["Fin", "Dan"]]);
     });
   });
 
