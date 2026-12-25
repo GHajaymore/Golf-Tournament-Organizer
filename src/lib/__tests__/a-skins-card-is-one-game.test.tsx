@@ -1,24 +1,26 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /** What each door was sent, in order, and what it answers: the next of its list (an Error is thrown), else yes. */
-const club = vi.hoisted(() => {
+const { club, doors } = vi.hoisted(() => {
   // What React does with an error thrown on from a press. It is looked up as React loads, so it is given before anything is imported.
   (globalThis as { reportError?: (e: unknown) => void }).reportError = () => undefined;
-  return { answers: {} as Record<string, unknown[]>, sent: [] as { door: string; args: unknown[] }[] };
+  const told = { answers: {} as Record<string, unknown[]>, sent: [] as { door: string; args: unknown[] }[] };
+  /** Made in here: a mocked module is asked for before a line of this file has run. */
+  const doors = () =>
+    new Proxy({} as Record<string, unknown>, {
+      has: () => true,
+      get: (_t, key) =>
+        typeof key === "string" && key !== "then"
+          ? async (...args: unknown[]) => {
+              told.sent.push({ door: key, args });
+              const answer = told.answers[key]?.shift() ?? { ok: true };
+              if (answer instanceof Error) throw answer;
+              return answer;
+            }
+          : undefined,
+    });
+  return { club: told, doors };
 });
-const doors = () =>
-  new Proxy({} as Record<string, unknown>, {
-    has: () => true,
-    get: (_t, key) =>
-      typeof key === "string" && key !== "then"
-        ? async (...args: unknown[]) => {
-            club.sent.push({ door: key, args });
-            const answer = club.answers[key]?.shift() ?? { ok: true };
-            if (answer instanceof Error) throw answer;
-            return answer;
-          }
-        : undefined,
-  });
 vi.mock("next/navigation", async (original) => ({
   ...(await original<typeof import("next/navigation")>()),
   useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {} }),
