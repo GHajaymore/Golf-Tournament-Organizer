@@ -1,0 +1,1135 @@
+[
+ {
+  "what": "B1: 1 the day's total is not read again once the try is counted",
+  "file": "src/lib/services/email-code.ts",
+  "from": "  if ((await triesToday()) > EMAIL_CODE_DAILY_TRIES) return { ok: false, error: refusal.today };\n",
+  "to": "\n",
+  "audit": [
+   "src/lib/__tests__/code-tries-are-counted-reliably.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B1: 2 Send a new code sends nothing to a proved address with no password",
+  "file": "src/app/actions/auth.ts",
+  "from": "!user.password && (last.purpose === \"claim\" || last.purpose === \"signup\");",
+  "to": "!user.password && last.purpose === \"device\";",
+  "audit": [
+   "src/lib/__tests__/code-tries-are-counted-reliably.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B1: 3 Send a new code counts against the address only",
+  "file": "src/app/actions/auth.ts",
+  "from": "  const refused = await codeBudgetRefusal(clean);\n  if (refused) return { ok: false, error: refused };\n\n  const user = await prisma.user.findUnique({ where: { email: clean }, select:",
+  "to": "  const limit = await checkRateLimit(\"email-code-send\", clean);\n  if (!limit.allowed) return { ok: false, error: limit.message };\n\n  const user = await prisma.user.findUnique({ where: { email: clean }, select:",
+  "audit": [
+   "src/lib/__tests__/code-tries-are-counted-reliably.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B1: 4 an old claim could replace a password set since",
+  "file": "src/app/actions/auth.ts",
+  "from": "const choosingAPassword = !user.password && (last",
+  "to": "const choosingAPassword = (last",
+  "audit": [
+   "src/lib/__tests__/code-tries-are-counted-reliably.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B1: 5 Send a new code answers at once for an address nobody has used",
+  "file": "src/app/actions/auth.ts",
+  "from": "  if (!user || !last) {\n    await new Promise((resolve) => setTimeout(resolve, DECOY_SEND_MS));\n",
+  "to": "  if (!user || !last) {\n",
+  "audit": [
+   "src/lib/__tests__/code-tries-are-counted-reliably.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B1: 6 Send a new code answers at once for an address that has its password",
+  "file": "src/app/actions/auth.ts",
+  "from": "!choosingAPassword) {\n    await new Promise((resolve) => setTimeout(resolve, DECOY_SEND_MS));\n",
+  "to": "!choosingAPassword) {\n",
+  "audit": [
+   "src/lib/__tests__/code-tries-are-counted-reliably.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B1: 7 the twentieth try is refused",
+  "file": "src/lib/services/email-code.ts",
+  "from": "if ((await triesToday()) > EMAIL_CODE_DAILY_TRIES)",
+  "to": "if ((await triesToday()) >= EMAIL_CODE_DAILY_TRIES)",
+  "audit": [
+   "src/lib/__tests__/code-tries-are-counted-reliably.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B1: 8 a spent day costs a fresh code its tries",
+  "file": "src/lib/services/email-code.ts",
+  "from": "  if ((await triesToday()) >= EMAIL_CODE_DAILY_TRIES) return { ok: false, error: refusal.today };\n",
+  "to": "\n",
+  "audit": [
+   "src/lib/__tests__/code-tries-are-counted-reliably.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B1: 9 a slow older send spends the newest code",
+  "file": "src/lib/services/email-code.ts",
+  "from": "usedAt: null, createdAt: { lt: row.createdAt } }",
+  "to": "usedAt: null, id: { not: row.id } }",
+  "audit": [
+   "src/lib/__tests__/code-tries-are-counted-reliably.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B1: 10 an entry code from another tab hides the code to repeat",
+  "file": "src/lib/services/email-code.ts",
+  "from": "browserHash: browser, purpose: { not: \"entry\" } }",
+  "to": "browserHash: browser }",
+  "audit": [
+   "src/lib/__tests__/code-tries-are-counted-reliably.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B1: 11 a new code for one browser spends the code waiting in another",
+  "file": "src/lib/services/email-code.ts",
+  "from": "browserHash: browser, usedAt: null, createdAt: { lt: row.createdAt } }",
+  "to": "usedAt: null, createdAt: { lt: row.createdAt } }",
+  "audit": [
+   "src/lib/__tests__/code-tries-are-counted-reliably.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B1: 12 one code sent twice at the same moment is accepted twice",
+  "file": "src/lib/services/email-code.ts",
+  "from": "where: { id: row.id, usedAt: null }, data: { usedAt: now } });\n  if (spent.count === 0",
+  "to": "where: { id: row.id }, data: { usedAt: now } });\n  if (spent.count === 0",
+  "audit": [
+   "src/lib/__tests__/code-tries-are-counted-reliably.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B1: 13 every kind of code shares one day's tries",
+  "file": "src/lib/services/email-code.ts",
+  "from": "where: { userId: user.id, ...kind, createdAt:",
+  "to": "where: { userId: user.id, ...{ ...kind, purpose: undefined }, createdAt:",
+  "audit": [
+   "src/lib/__tests__/the-sign-in-doors-hold-up.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B1: 14 a first password chosen on the sign-up form gets no second code",
+  "file": "src/app/actions/auth.ts",
+  "from": "!user.password && (last.purpose === \"claim\" || last.purpose === \"signup\");",
+  "to": "!user.password && last.purpose === \"claim\";",
+  "audit": [
+   "src/lib/__tests__/code-tries-are-counted-reliably.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B1: 15 Send a new code sends nothing to staff on a new browser",
+  "file": "src/app/actions/auth.ts",
+  "from": "if (user.emailVerifiedAt && last.purpose !== \"device\" && last.purpose !== \"asked\" && !choosingAPassword) {",
+  "to": "if (user.emailVerifiedAt && last.purpose !== \"asked\" && !choosingAPassword) {",
+  "audit": [
+   "src/lib/__tests__/code-tries-are-counted-reliably.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B1: 16 Send a new code sends nothing to somebody who signed up again with an account",
+  "file": "src/app/actions/auth.ts",
+  "from": "if (user.emailVerifiedAt && last.purpose !== \"device\" && last.purpose !== \"asked\" && !choosingAPassword) {",
+  "to": "if (user.emailVerifiedAt && last.purpose !== \"device\" && !choosingAPassword) {",
+  "audit": [
+   "src/lib/__tests__/code-tries-are-counted-reliably.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B2: Contact support points at a mistyped address (the shared SUPPORT_EMAIL plus a stray letter)",
+  "file": "src/app/account/page.tsx",
+  "from": "<a href={`mailto:${SUPPORT_EMAIL}`} className=\"btn btn-secondary\">",
+  "to": "<a href={`mailto:${SUPPORT_EMAIL}x`} className=\"btn btn-secondary\">",
+  "spec": "e2e/account-contact-support.spec.ts",
+  "unit": [
+   "src/lib/__tests__/account-offers-contact-support.test.ts"
+  ],
+  "project": "phone"
+ },
+ {
+  "what": "B2: the browser is allowed to ask where the device is again (geolocation=(self))",
+  "file": "next.config.mjs",
+  "from": "microphone=(self), geolocation=(), payment=()",
+  "to": "microphone=(self), geolocation=(self), payment=()",
+  "spec": "e2e/a-course-typed-by-hand-takes-its-town-from-the-zip.spec.ts",
+  "unit": [
+   "src/lib/__tests__/public-surface.test.ts"
+  ]
+ },
+ {
+  "what": "B2: the privacy page's list stops naming Twilio, which still receives every phone number a text goes to",
+  "file": "src/app/privacy/page.tsx",
+  "from": "            <strong>Twilio</strong> — text messages, where they are switched on. When an organizer\n            sends a message by text, Twilio receives each recipient&rsquo;s phone number and the",
+  "to": "            <strong>Texts</strong> — text messages, where they are switched on. When an organizer\n            sends a message by text, it receives each recipient&rsquo;s phone number and the",
+  "unit": [
+   "src/lib/__tests__/every-outside-service-is-on-the-privacy-page.test.ts"
+  ]
+ },
+ {
+  "what": "B2: the zip lookup moves to a host nobody has classified or named on the privacy page",
+  "file": "src/components/event/EventWhere.tsx",
+  "from": "fetch(`https://api.zippopotam.us/us/${z}`)",
+  "to": "fetch(`https://api.zippopotam.org/us/${z}`)",
+  "unit": [
+   "src/lib/__tests__/every-outside-service-is-on-the-privacy-page.test.ts"
+  ]
+ },
+ {
+  "what": "B2: #1864 fault 5, written for the joined head (its line now also holds 1861's no-club): the new Help topic is left out of every group, so the player never sees it",
+  "file": "src/lib/player-help.ts",
+  "from": "ids: [\"email-code\", \"other-devices\", \"contact-support\", \"switch\", \"no-club\"]",
+  "to": "ids: [\"email-code\", \"other-devices\", \"switch\", \"no-club\"]",
+  "unit": [
+   "src/lib/__tests__/player-start-here.test.ts"
+  ]
+ },
+ {
+  "what": "B3: the Publish refusal is back above the buttons, after the long list, by hand",
+  "file": "src/components/launch/LaunchConfirm.tsx",
+  "from": "<RefusalLine words={launchRefused} style={{ flexBasis: \"100%\" }} />",
+  "to": "<RefusalLine words={launchRefused && \"\"} />",
+  "also": [
+   {
+    "from": "<div className=\"dialog-actions\">",
+    "to": "{launchRefused && (<p role=\"alert\">{launchRefused}</p>)}<div className=\"dialog-actions\">"
+   }
+  ],
+  "spec": "e2e/a-refusal-is-by-its-press.spec.ts",
+  "project": "phone",
+  "grep": "Publish, ",
+  "unit": [
+   "src/lib/__tests__/bring-into-view.test.ts"
+  ]
+ },
+ {
+  "what": "B3: a season's Save rules refusal is drawn as it was: by hand, nothing brings it into view",
+  "file": "src/components/SeriesClient.tsx",
+  "from": "<RefusalLine words={refusedAt(\"rules\")} />",
+  "to": "{refusedAt(\"rules\") && <p className=\"form-error\">{refusedAt(\"rules\")}</p>}",
+  "spec": "e2e/a-refusal-is-by-its-press.spec.ts",
+  "project": "small-phone",
+  "grep": "Save rules",
+  "unit": [
+   "src/lib/__tests__/bring-into-view.test.ts"
+  ]
+ },
+ {
+  "what": "B3: the Add member refusal is drawn far from its button",
+  "file": "src/components/RosterClient.tsx",
+  "from": "<RefusalLine words={refusedAt(\"form\")} />",
+  "to": "<RefusalLine words={refusedAt(\"form\")} style={{ position: \"relative\", top: 3000 }} />",
+  "spec": "e2e/a-refusal-is-by-its-press.spec.ts",
+  "project": "desktop",
+  "grep": "Add member"
+ },
+ {
+  "what": "B3: a member's row refusal is drawn far from its row",
+  "file": "src/components/RosterClient.tsx",
+  "from": "<RefusalLine words={refusedAt(`row:${m.id}`)} style={IN_A_WIDE_ROW} />",
+  "to": "<RefusalLine words={refusedAt(`row:${m.id}`)} style={{ ...IN_A_WIDE_ROW, position: \"relative\", top: 3000 }} />",
+  "spec": "e2e/a-refusal-is-by-its-press.spec.ts",
+  "project": "desktop",
+  "grep": "Set inactive"
+ },
+ {
+  "what": "B3: a member's row refusal starts at the row's start, off the left of a phone",
+  "file": "src/components/RefusalLine.tsx",
+  "from": "position: \"sticky\", left: 12,",
+  "to": "position: \"static\",",
+  "spec": "e2e/a-refusal-is-by-its-press.spec.ts",
+  "project": "small-phone",
+  "grep": "Set inactive"
+ },
+ {
+  "what": "B3: a refusal is drawn at every place on the screen, not only the one pressed",
+  "file": "src/components/useAction.ts",
+  "from": "at === where ? error : \"\"",
+  "to": "at !== where + \"x\" ? error : \"\"",
+  "spec": "e2e/a-refusal-is-by-its-press.spec.ts",
+  "project": "desktop",
+  "grep": "Add member"
+ },
+ {
+  "what": "B3: a refusal on Seasons is drawn by hand again, with nothing to bring it into view",
+  "file": "src/components/SeriesClient.tsx",
+  "from": "<RefusalLine words={refusedAt(\"event\")} style={{ flexBasis: \"100%\" }} />",
+  "to": "<RefusalLine words=\"\" />{refusedAt(\"event\") && <p className=\"form-error\">{refusedAt(\"event\")}</p>}",
+  "unit": [
+   "src/lib/__tests__/bring-into-view.test.ts"
+  ]
+ },
+ {
+  "what": "B3: a refusal brought into view stops behind the phone's top bar",
+  "file": "src/app/globals.css",
+  "from": "scroll-margin-top: max(0px, calc(78px + env(safe-area-inset-top, 0px) - var(--console-sticky-top, 0px)));",
+  "to": "scroll-margin-top: 0px;",
+  "spec": "e2e/a-refusal-is-by-its-press.spec.ts",
+  "project": "phone",
+  "grep": "Manage with"
+ },
+ {
+  "what": "B4: somebody waiting for approval is taken as already in, and never named",
+  "file": "src/lib/domain/roster-entry.ts",
+  "from": "  if (entries.some((e) => e.status === AWAITING_APPROVAL)) return \"waiting\";",
+  "to": "  if (entries.some((e) => e.status === AWAITING_APPROVAL)) return null;",
+  "unit": [
+   "src/lib/domain/__tests__/roster-entry.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B4: somebody who withdrew is not told apart from somebody in the field",
+  "file": "src/lib/domain/roster-entry.ts",
+  "from": "e.status !== AWAITING_APPROVAL && !hasLeftTheField(e.status)",
+  "to": "e.status !== AWAITING_APPROVAL && (hasLeftTheField(e.status) || true)",
+  "unit": [
+   "src/lib/domain/__tests__/roster-entry.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B4: a person who only ever played as a guest goes in as a member",
+  "file": "src/lib/domain/roster-entry.ts",
+  "from": "m.entries.length > 0 && m.entries.every((e) => isGuest(e))",
+  "to": "m.entries.length < 0 && m.entries.every((e) => isGuest(e))",
+  "unit": [
+   "src/lib/domain/__tests__/roster-entry.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B4: the name is asked about only when the member has no email, so an entry typed without one is entered twice",
+  "file": "src/lib/domain/roster-entry.ts",
+  "from": "sameEntrant(a, b) && (!addressKey(a.email) || !addressKey(b.email))",
+  "to": "sameEntrant(a, b) && !addressKey(b.email)",
+  "unit": [
+   "src/lib/domain/__tests__/roster-entry.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B4: the name is asked about only when the entry has no email, so a member without one is entered twice",
+  "file": "src/lib/domain/roster-entry.ts",
+  "from": "sameEntrant(a, b) && (!addressKey(a.email) || !addressKey(b.email))",
+  "to": "sameEntrant(a, b) && !addressKey(a.email)",
+  "unit": [
+   "src/lib/domain/__tests__/roster-entry.test.ts"
+  ]
+ },
+ {
+  "what": "B4: two people of one name with an email each are taken for one",
+  "file": "src/lib/domain/roster-entry.ts",
+  "from": "sameEntrant(a, b) && (!addressKey(a.email) || !addressKey(b.email))",
+  "to": "sameEntrant(a, b)",
+  "unit": [
+   "src/lib/domain/__tests__/roster-entry.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B4: an entry linked to another roster record of the same name is not asked about",
+  "file": "src/lib/domain/roster-entry.ts",
+  "from": "byName(personKey(m.name)).some((p) => couldBeOnePerson(p, m))",
+  "to": "byName(personKey(m.name)).some((p) => !p.memberId && couldBeOnePerson(p, m))",
+  "unit": [
+   "src/lib/domain/__tests__/roster-entry.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B4: two roster records of one name both go in",
+  "file": "src/lib/domain/roster-entry.ts",
+  "from": "  return oneOfEachName(plan);",
+  "to": "  return plan;",
+  "unit": [
+   "src/lib/domain/__tests__/roster-entry.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B4: of two records of one name the one with the email is not the one that goes in",
+  "file": "src/lib/domain/roster-entry.ts",
+  "from": "[...plan.take.filter((p) => addressKey(p.email)), ...without.filter(hasIndex),",
+  "to": "[...without.filter(hasIndex), ...plan.take.filter((p) => addressKey(p.email)),",
+  "unit": [
+   "src/lib/domain/__tests__/roster-entry.test.ts"
+  ]
+ },
+ {
+  "what": "B4: the refusal after publish does not say that nobody was added",
+  "file": "src/lib/domain/roster-entry.ts",
+  "from": "  \"Nobody was added. This tournament is published now,",
+  "to": "  \"This tournament is published now,",
+  "unit": [
+   "src/lib/domain/__tests__/roster-entry.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B4: the words before the press forget the waiting list",
+  "file": "src/lib/domain/roster-entry.ts",
+  "from": "  const now = places === null ? n : Math.min(n, Math.max(0, places));",
+  "to": "  const now = places === null ? n : Math.max(n, Math.max(0, places));",
+  "unit": [
+   "src/lib/domain/__tests__/roster-entry.test.ts"
+  ],
+  "spec": "e2e/whole-roster-in-one-press.spec.ts",
+  "project": "desktop",
+  "grep": "one press puts the whole roster in"
+ },
+ {
+  "what": "B4 (rewritten 25 Dec): a roster that changed under the screen goes in whatever the button showed. RED: \"swapped, the number unchanged\" (somebody she was never shown went in), and \"the roster changed under the screen\"",
+  "file": "src/app/actions/roster.ts",
+  "from": "if (take.length > 0 && !asTheButtonShowed(take, saw)) return { changedTo: take.length };",
+  "to": "if (take.length < 0 && !asTheButtonShowed(take, saw)) return { changedTo: take.length };",
+  "audit": [
+   "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B4 (rewritten 25 Dec): anything at all is taken from the wire. RED: \"an empty list, and anything but a list of records, is refused in words\" (its own sentence, \"Reload this screen\")",
+  "file": "src/app/actions/roster.ts",
+  "from": "  if (saw === null) return nobody(\"Nobody was added. Reload this screen, then press again.\");",
+  "to": "  if (saw === null && eventId === \"never\") return nobody(\"Nobody was added. Reload this screen, then press again.\");",
+  "also": [
+   {
+    "from": "!asTheButtonShowed(take, saw)",
+    "to": "!asTheButtonShowed(take, saw ?? [])"
+   }
+  ],
+  "audit": [
+   "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B4: after publish the one press still puts the whole roster in",
+  "file": "src/app/actions/roster.ts",
+  "from": "  if (await fieldRefusal(eventId, \"bulk\")) return nobody(WHOLE_ROSTER_AFTER_PUBLISH);",
+  "to": "  if ((await fieldRefusal(eventId, \"bulk\")) === \"never\") return nobody(WHOLE_ROSTER_AFTER_PUBLISH);",
+  "audit": [
+   "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+  ],
+  "also": [
+   {
+    "from": "now.status !== event.status && isLaunched(now.status)",
+    "to": "now.status !== event.status && isLaunched(now.status) && now.status === \"never\""
+   }
+  ]
+ },
+ {
+  "what": "B4: a casual round takes the whole roster",
+  "file": "src/app/actions/roster.ts",
+  "from": "  if (isMatch(event.shape)) return nobody(WHOLE_ROSTER_CASUAL);",
+  "to": "  if (isMatch(event.shape) && event.name === \"\") return nobody(WHOLE_ROSTER_CASUAL);",
+  "audit": [
+   "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B4: the field's limit is not asked, so everybody is confirmed",
+  "file": "src/app/actions/roster.ts",
+  "from": "    const status = unlimited || confirmedCount < capacity ? \"confirmed\" : \"waitlisted\";",
+  "to": "    const status = unlimited || confirmedCount < capacity + 999 ? \"confirmed\" : \"waitlisted\";",
+  "audit": [
+   "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B4: the entry lock is asked for shared, so two presses at once are not queued behind each other (seen by the held-lock tests, no race)",
+  "file": "src/lib/services/intake-lock.ts",
+  "from": "pg_advisory_xact_lock(hashtext(${eventId}))",
+  "to": "pg_advisory_xact_lock_shared(hashtext(${eventId}))",
+  "audit": [
+   "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B4: the sign-in is written outside the transaction, so a failed press leaves some behind",
+  "file": "src/app/actions/roster.ts",
+  "from": "await grantPlayerAccounts(tx, eventId,",
+  "to": "await grantPlayerAccounts(prisma, eventId,",
+  "audit": [
+   "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+  ],
+  "unit": [
+   "src/lib/__tests__/transactions-stay-on-their-own-connection.test.ts"
+  ]
+ },
+ {
+  "what": "B4: the older forms open with nothing chosen again",
+  "file": "src/lib/domain/start-from.ts",
+  "from": "  if (template.blank) return \"single\";",
+  "to": "  if (template.blank) return \"\";",
+  "unit": [
+   "src/lib/domain/__tests__/start-from.test.ts"
+  ],
+  "spec": "e2e/whole-roster-in-one-press.spec.ts",
+  "project": "desktop",
+  "grep": "Home's Create tournament"
+ },
+ {
+  "what": "B4: Home keeps no way to a new tournament while one is on",
+  "file": "src/app/(app)/dashboard/page.tsx",
+  "from": "{mayCreate && createHere.length === 0 && (",
+  "to": "{mayCreate && createHere.length > 99 && (",
+  "unit": [
+   "src/lib/__tests__/one-create-four-doors.test.ts"
+  ],
+  "spec": "e2e/whole-roster-in-one-press.spec.ts",
+  "project": "desktop",
+  "grep": "Home's Create tournament"
+ },
+ {
+  "what": "B4: Home draws the create while a tournament is on",
+  "file": "src/app/(app)/dashboard/page.tsx",
+  "from": "    mayCreate && home?.nothingOn && (await",
+  "to": "    mayCreate && home && (await",
+  "unit": [
+   "src/lib/__tests__/one-create-four-doors.test.ts"
+  ]
+ },
+ {
+  "what": "B4: the link on Home opens Events with nothing to land on",
+  "file": "src/components/EventSwitcher.tsx",
+  "from": "<div id=\"new-tournament\"",
+  "to": "<div data-new=\"new-tournament\"",
+  "unit": [
+   "src/lib/__tests__/jump-to-nav-lands.test.ts",
+   "src/lib/__tests__/one-create-four-doors.test.ts"
+  ]
+ },
+ {
+  "what": "B4: the first-tournament form says every shape is chosen",
+  "file": "src/components/CreateFirstTournament.tsx",
+  "from": "aria-pressed={active}",
+  "to": "aria-pressed={true}",
+  "unit": [
+   "src/lib/__tests__/render.test.tsx"
+  ]
+ },
+ {
+  "what": "B4: another club's members are read for the one press",
+  "file": "src/lib/services/roster.ts",
+  "from": "where: { organizationId, status: \"active\" },",
+  "to": "where: { OR: [{ organizationId }, { id: { not: \"\" } }], status: \"active\" },",
+  "audit": [
+   "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B4: members who are inactive are put in",
+  "file": "src/lib/services/roster.ts",
+  "from": "where: { organizationId, status: \"active\" },",
+  "to": "where: { organizationId, status: { in: [\"active\", \"inactive\"] } },",
+  "audit": [
+   "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B4: the one press is bare: with no signal the error page takes the screen",
+  "file": "src/components/RosterPicker.tsx",
+  "from": "await inWords(() => addWholeRosterToEvent(everybody), A_PRESS)",
+  "to": "await addWholeRosterToEvent(everybody)",
+  "unit": [
+   "src/lib/__tests__/roster-picker-says-it-first.test.tsx",
+   "src/lib/__tests__/a-failed-press-keeps-the-screen.test.ts"
+  ],
+  "spec": "e2e/whole-roster-in-one-press.spec.ts",
+  "project": "desktop",
+  "grep": "one press puts the whole roster in"
+ },
+ {
+  "what": "B4: the names left out are not shown after the one press",
+  "file": "src/components/RosterPicker.tsx",
+  "from": "setLeftOut(r.leftOut);",
+  "to": "setLeftOut(r.leftOut.slice(0, 0));",
+  "unit": [
+   "src/lib/__tests__/roster-picker-says-it-first.test.tsx"
+  ],
+  "spec": "e2e/whole-roster-in-one-press.spec.ts",
+  "project": "desktop",
+  "grep": "one press puts the whole roster in"
+ },
+ {
+  "what": "B4: the screen counts places the field does not have",
+  "file": "src/components/RegistrationClient.tsx",
+  "from": "event.capacity - confirmed.length) }",
+  "to": "event.capacity + 999 - confirmed.length) }",
+  "spec": "e2e/whole-roster-in-one-press.spec.ts",
+  "project": "desktop",
+  "grep": "one press puts the whole roster in"
+ },
+ {
+  "what": "B4: the one press is offered after publish",
+  "file": "src/components/RegistrationClient.tsx",
+  "from": "whole={doors.add || doors.bulk ? null : ",
+  "to": "whole={doors.add ? null : ",
+  "unit": [
+   "src/lib/__tests__/locked-actions-have-gated-controls.test.ts"
+  ],
+  "spec": "e2e/whole-roster-in-one-press.spec.ts",
+  "project": "desktop",
+  "grep": "one press puts the whole roster in"
+ },
+ {
+  "what": "B4: the member's own row does not say what to check before the tick",
+  "file": "src/components/RosterPicker.tsx",
+  "from": "rowWhy(c.leftOut) && (",
+  "to": "rowWhy(c.leftOut) === \"never\" && (",
+  "unit": [
+   "src/lib/__tests__/roster-picker-says-it-first.test.tsx"
+  ],
+  "spec": "e2e/whole-roster-in-one-press.spec.ts",
+  "project": "desktop",
+  "grep": "one press puts the whole roster in"
+ },
+ {
+  "what": "B4: it says everybody is already in when nobody is",
+  "file": "src/lib/domain/roster-entry.ts",
+  "from": "if (alreadyIn > 0) return \"Nobody was added.",
+  "to": "if (alreadyIn >= 0) return \"Nobody was added.",
+  "unit": [
+   "src/lib/domain/__tests__/roster-entry.test.ts"
+  ]
+ },
+ {
+  "what": "B4: two records of one name come in another order than by id",
+  "file": "src/lib/services/roster.ts",
+  "from": "orderBy: [{ name: \"asc\" }, { id: \"asc\" }],",
+  "to": "orderBy: [{ name: \"asc\" }, { id: \"desc\" }],",
+  "audit": [
+   "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B4: published while the press waited for the lock, the whole roster still goes in",
+  "file": "src/app/actions/roster.ts",
+  "from": "now.status !== event.status && isLaunched(now.status)",
+  "to": "now.status !== event.status && isLaunched(now.status) && now.status === \"never\"",
+  "audit": [
+   "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B4: the ticks' press does not take the entry lock",
+  "file": "src/app/actions/roster.ts",
+  "from": "withEventIntakeLock(eventId, (tx) => enterMembers(tx, eventId, members, terms))",
+  "to": "prisma.$transaction((tx) => enterMembers(tx, eventId, members, terms))",
+  "audit": [
+   "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B4: the ticks' press is bare again: with no signal the error page takes the screen",
+  "file": "src/components/RosterPicker.tsx",
+  "from": "await inWords(() => addMembersToEvent(ids), A_PRESS)",
+  "to": "await addMembersToEvent(ids)",
+  "unit": [
+   "src/lib/__tests__/roster-picker-says-it-first.test.tsx",
+   "src/lib/__tests__/a-failed-press-keeps-the-screen.test.ts"
+  ],
+  "spec": "e2e/whole-roster-in-one-press.spec.ts",
+  "project": "desktop",
+  "grep": "one press puts the whole roster in"
+ },
+ {
+  "what": "B4: of two records of one name with no email, the one with no index may go in",
+  "file": "src/lib/domain/roster-entry.ts",
+  "from": "...without.filter(hasIndex), ...without.filter((p) => !hasIndex(p))]",
+  "to": "...without.filter((p) => hasIndex(p) || true)]",
+  "unit": [
+   "src/lib/domain/__tests__/roster-entry.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B5: B1 a sign-up that says I play is given a club",
+  "file": "src/app/actions/auth.ts",
+  "from": "  if (checked.purpose === \"signup\" && pending.kind && isOrgKind(pending.kind)) {",
+  "to": "  if (checked.purpose === \"signup\" && pending.kind && (isOrgKind(pending.kind) || pending.kind === SIGNUP_PLAYER)) {",
+  "also": [
+   {
+    "from": "displayName: person.name, kind: pending.kind });",
+    "to": "displayName: person.name, kind: \"personal\" });"
+   }
+  ],
+  "audit": [
+   "src/lib/__tests__/an-address-is-proved-before-it-signs-in.audit.test.ts"
+  ],
+  "spec": "e2e/i-play-i-dont-run-a-club.spec.ts",
+  "project": "phone"
+ },
+ {
+  "what": "B5: B2 the server refuses I play",
+  "file": "src/lib/domain/signup-choice.ts",
+  "from": "  return v === SIGNUP_PLAYER || (typeof v === \"string\" && isOrgKind(v));",
+  "to": "  return typeof v === \"string\" && isOrgKind(v);",
+  "unit": [
+   "src/lib/domain/__tests__/signup-choice.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/an-address-is-proved-before-it-signs-in.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B5: B3 the server takes any answer sent to it",
+  "file": "src/app/actions/auth.ts",
+  "from": "  if (!isSignUpAnswer(kind)) return",
+  "to": "  if (!isSignUpAnswer(kind) && !kind) return",
+  "audit": [
+   "src/lib/__tests__/an-address-is-proved-before-it-signs-in.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B5: B4 a player's discount code is judged and can stop the sign-up",
+  "file": "src/app/actions/auth.ts",
+  "from": "const discountCode = kind === SIGNUP_PLAYER ? \"\" : normalizeDiscountCode(",
+  "to": "const discountCode = kind === SIGNUP_PLAYER && !discountInput ? \"\" : normalizeDiscountCode(",
+  "audit": [
+   "src/lib/__tests__/an-address-is-proved-before-it-signs-in.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B5: B5 after the code a player lands where everybody else does",
+  "file": "src/app/actions/auth.ts",
+  "from": "redirect(afterSignIn(nextAfterSignUp(inATournament ? null : pending.kind, next)));",
+  "to": "redirect(afterSignIn(nextAfterSignUp(inATournament ? null : pending.kind && null, next)));",
+  "audit": [
+   "src/lib/__tests__/an-address-is-proved-before-it-signs-in.audit.test.ts"
+  ],
+  "spec": "e2e/i-play-i-dont-run-a-club.spec.ts",
+  "project": "phone"
+ },
+ {
+  "what": "B5: B6 everybody who signs up is sent to the player app, clubs too",
+  "file": "src/lib/domain/signup-choice.ts",
+  "from": "  if (answer !== SIGNUP_PLAYER) return next ?? null;",
+  "to": "  if (answer === \"\") return next ?? null;",
+  "unit": [
+   "src/lib/domain/__tests__/signup-choice.test.ts"
+  ]
+ },
+ {
+  "what": "B5: B7 whoever runs a club is sent past the choose screen",
+  "file": "src/lib/domain/signup-choice.ts",
+  "from": "f.tournaments > 0 || f.runsAClub || f.stay || f.somethingToTell",
+  "to": "f.tournaments > 0 || f.stay || f.somethingToTell",
+  "unit": [
+   "src/lib/domain/__tests__/signup-choice.test.ts"
+  ]
+ },
+ {
+  "what": "B5: B8 asking to stay on the choose screen is ignored",
+  "file": "src/lib/domain/signup-choice.ts",
+  "from": "f.tournaments > 0 || f.runsAClub || f.stay || f.somethingToTell",
+  "to": "f.tournaments > 0 || f.runsAClub || f.somethingToTell",
+  "unit": [
+   "src/lib/domain/__tests__/signup-choice.test.ts"
+  ]
+ },
+ {
+  "what": "B5: B9 somebody whose tournament has gone is never told",
+  "file": "src/lib/domain/signup-choice.ts",
+  "from": "f.tournaments > 0 || f.runsAClub || f.stay || f.somethingToTell",
+  "to": "f.tournaments > 0 || f.runsAClub || f.stay",
+  "unit": [
+   "src/lib/domain/__tests__/signup-choice.test.ts"
+  ]
+ },
+ {
+  "what": "B5: B10 somebody in a tournament is sent past it",
+  "file": "src/lib/domain/signup-choice.ts",
+  "from": "f.tournaments > 0 || f.runsAClub || f.stay || f.somethingToTell",
+  "to": "f.runsAClub || f.stay || f.somethingToTell",
+  "unit": [
+   "src/lib/domain/__tests__/signup-choice.test.ts"
+  ]
+ },
+ {
+  "what": "B5: B11 /menu is read as the player app",
+  "file": "src/lib/domain/signup-choice.ts",
+  "from": "path.startsWith(\"/me/\")",
+  "to": "path.startsWith(\"/me\")",
+  "unit": [
+   "src/lib/domain/__tests__/signup-choice.test.ts"
+  ]
+ },
+ {
+  "what": "B5: B12 the answer is not on the form",
+  "file": "src/components/LoginPanel.tsx",
+  "from": "              {SIGNUP_KINDS.map((k) => (",
+  "to": "              {SIGNUP_KINDS.filter((k) => k.value !== SIGNUP_PLAYER).map((k) => (",
+  "unit": [
+   "src/lib/__tests__/i-play-is-an-answer-at-sign-up.test.tsx"
+  ],
+  "spec": "e2e/i-play-i-dont-run-a-club.spec.ts",
+  "project": "small-phone"
+ },
+ {
+  "what": "B5: B13 I play is already chosen when the form opens",
+  "file": "src/components/LoginPanel.tsx",
+  "from": "useState<SignUpAnswer | \"\">(\"\")",
+  "to": "useState<SignUpAnswer | \"\">(SIGNUP_PLAYER)",
+  "unit": [
+   "src/lib/__tests__/i-play-is-an-answer-at-sign-up.test.tsx"
+  ],
+  "spec": "e2e/i-play-i-dont-run-a-club.spec.ts",
+  "project": "small-phone"
+ },
+ {
+  "what": "B5: B14 somebody who only plays is asked for a discount code",
+  "file": "src/components/LoginPanel.tsx",
+  "from": "          kind !== SIGNUP_PLAYER &&",
+  "to": "          kind !== \"personal\" &&",
+  "unit": [
+   "src/lib/__tests__/i-play-is-an-answer-at-sign-up.test.tsx"
+  ],
+  "spec": "e2e/i-play-i-dont-run-a-club.spec.ts",
+  "project": "small-phone"
+ },
+ {
+  "what": "B5: B15 the choose screen does not send a player on to Events",
+  "file": "src/app/choose/page.tsx",
+  "from": "  if (played) redirect(played);",
+  "to": "  if (played === \"\") redirect(played);",
+  "spec": "e2e/i-play-i-dont-run-a-club.spec.ts",
+  "project": "phone"
+ },
+ {
+  "what": "B5: B16 See your events is not offered to somebody with no club",
+  "file": "src/app/choose/page.tsx",
+  "from": "{(club || (accounts.length === 0 && !runsAClub)) && (",
+  "to": "{club && (",
+  "spec": "e2e/i-play-i-dont-run-a-club.spec.ts",
+  "project": "phone"
+ },
+ {
+  "what": "B5: B17 the welcome tells a player only how to create a tournament",
+  "file": "src/lib/domain/choose-greeting.ts",
+  "from": "    line: runsAClub\n",
+  "to": "    line: runsAClub || tournaments === 0\n",
+  "unit": [
+   "src/lib/domain/__tests__/choose-greeting.test.ts"
+  ]
+ },
+ {
+  "what": "B5: B18 the form does not say the question is unanswered",
+  "file": "src/lib/domain/signup-missing.ts",
+  "from": "  if (!f.kind) missing.push(",
+  "to": "  if (f.kind === \"none\") missing.push(",
+  "unit": [
+   "src/lib/domain/__tests__/signup-missing.test.ts"
+  ]
+ },
+ {
+  "what": "B5: B19 invited people are sent to the player app and lose their link",
+  "file": "src/app/actions/auth.ts",
+  "from": "(await accessibleEvents(clean)).length > 0;",
+  "to": "(await accessibleEvents(clean)).length > 99;",
+  "audit": [
+   "src/lib/__tests__/an-address-is-proved-before-it-signs-in.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B5: B20 whoever runs a club is taken for a player",
+  "file": "src/app/choose/page.tsx",
+  "from": "const runsAClub = facts !== null;",
+  "to": "const runsAClub = facts !== null && facts.kind === \"\";",
+  "spec": "e2e/i-play-i-dont-run-a-club.spec.ts",
+  "project": "phone"
+ },
+ {
+  "what": "B5: B21 asking to stay is ignored by the page",
+  "file": "src/app/choose/page.tsx",
+  "from": "    stay: !!stay,",
+  "to": "    stay: !!stay && !next,",
+  "spec": "e2e/i-play-i-dont-run-a-club.spec.ts",
+  "project": "phone"
+ },
+ {
+  "what": "B5: B22 nobody is told their tournament has gone",
+  "file": "src/app/choose/page.tsx",
+  "from": "    somethingToTell: gone || !!session.openEventDeleted,",
+  "to": "    somethingToTell: !!session.openEventDeleted,",
+  "spec": "e2e/i-play-i-dont-run-a-club.spec.ts",
+  "project": "phone"
+ },
+ {
+  "what": "B5: B23 a new code forgets the answer",
+  "file": "src/app/actions/auth.ts",
+  "from": "purpose: last.purpose, pending: last.pending });",
+  "to": "purpose: last.purpose, pending: { ...last.pending, kind: \"\" } });",
+  "audit": [
+   "src/lib/__tests__/an-address-is-proved-before-it-signs-in.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Join: the one press asks the same name its own way, accents and handicap IDs and all, not the Entries doors' rule",
+  "file": "src/lib/domain/roster-entry.ts",
+  "from": "boolean => sameEntrant(a, b) && (",
+  "to": "boolean => a.name.trim().toLowerCase() === b.name.trim().toLowerCase() && (",
+  "unit": [
+   "src/lib/domain/__tests__/roster-entry.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Join: somebody on the roster is taken for the entry on their address though the handicap ID is another person's",
+  "file": "src/lib/domain/roster-entry.ts",
+  "from": "!p.memberId && sameEntrant(p, m)",
+  "to": "!p.memberId && personKey(p.name) === personKey(m.name)",
+  "unit": [
+   "src/lib/domain/__tests__/roster-entry.test.ts"
+  ]
+ },
+ {
+  "what": "Join: the member number of the member an entry is filed under is not read, so two of one name are one",
+  "file": "src/lib/services/roster.ts",
+  "from": "memberNumber: member?.memberNumber ?? \"\" }));",
+  "to": "memberNumber: (member?.memberNumber ?? \"\") && \"\" }));",
+  "audit": [
+   "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Join: a list's sign-ins make an organizer who plays a player",
+  "file": "src/lib/services/player-access.ts",
+  "from": "data: { name } });",
+  "to": "data: { name, role: \"player\" } });",
+  "audit": [
+   "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Join: a member entered by the one press loses her gender, and the ladies' tees with it",
+  "file": "src/app/actions/roster.ts",
+  "from": "        homeClub: m.homeClub,\n        gender: m.gender,",
+  "to": "        homeClub: m.homeClub,",
+  "unit": [
+   "src/lib/__tests__/a-member-entered-keeps-her-gender.test.ts"
+  ]
+ },
+ {
+  "what": "Join: Home: with every tournament of the club completed it does not say nothing is on",
+  "file": "src/lib/services/whats-next.ts",
+  "from": "nothingOn: running.length === 0 }",
+  "to": "nothingOn: running.length === -1 }",
+  "audit": [
+   "src/lib/__tests__/copy-last-event.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Join: Home loses the line saying which season the open event counts for, where its jobs are listed",
+  "file": "src/lib/services/whats-next.ts",
+  "from": "return { jobs: whatsNext({ events: lines }), mayAct, copyable, season, today, ...here };",
+  "to": "return { jobs: whatsNext({ events: lines }), mayAct, copyable, season: season && \"\", today, ...here };",
+  "audit": [
+   "src/lib/__tests__/copy-asks-its-season.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Join: the choose screen's copy no longer asks which season it counts for",
+  "file": "src/app/choose/page.tsx",
+  "from": ", season: seasons.get(a.event.id) }))}",
+  "to": ", season: seasons.get(\"\") }))}",
+  "unit": [
+   "src/lib/__tests__/copy-asks-its-season.test.tsx"
+  ]
+ },
+ {
+  "what": "Join: Members: an import whose answer was lost says nothing went in",
+  "file": "src/components/RosterClient.tsx",
+  "from": "refuse(\"file\", pressFailure(e, IMPORT_NOT_HEARD));",
+  "to": "refuse(\"file\", pressFailure(e, IMPORT_NOT_HEARD && \"Nobody was added.\"));",
+  "unit": [
+   "src/lib/__tests__/who-was-left-out-is-said.test.tsx"
+  ]
+ },
+ {
+  "what": "Join: the eleventh entrant of a free club is told the field is full",
+  "file": "src/components/RegisterClient.tsx",
+  "from": "export const EVERY_PLACE_TAKEN = \"Every place is taken\";",
+  "to": "export const EVERY_PLACE_TAKEN = \"The field is full\";",
+  "unit": [
+   "src/lib/__tests__/entry-receipt-leads-back.test.ts"
+  ]
+ },
+ {
+  "what": "Join: the entry email says the field is full again",
+  "file": "src/lib/email.ts",
+  "from": "\"Every place is taken, so you're on the waitlist",
+  "to": "\"The field is full, so you're on the waitlist",
+  "unit": [
+   "src/lib/__tests__/entry-receipt-leads-back.test.ts"
+  ]
+ },
+ {
+  "what": "Join: somebody who entered with no password is not told how to choose one",
+  "file": "src/components/RegisterClient.tsx",
+  "from": "noPassword: signIn ? NO_PASSWORD_YET : \"\"",
+  "to": "noPassword: signIn && !signIn ? NO_PASSWORD_YET : \"\"",
+  "unit": [
+   "src/lib/__tests__/entry-receipt-leads-back.test.ts"
+  ]
+ },
+ {
+  "what": "Join: somebody already signed in is told how to choose a first password",
+  "file": "src/components/RegisterClient.tsx",
+  "from": "noPassword: signIn ? NO_PASSWORD_YET : \"\"",
+  "to": "noPassword: signIn || signedIn ? NO_PASSWORD_YET : \"\"",
+  "unit": [
+   "src/lib/__tests__/entry-receipt-leads-back.test.ts"
+  ]
+ },
+ {
+  "what": "Join with group 4: the entry list is not judged again under the lock, so who the roster put in meanwhile goes in twice",
+  "file": "src/app/actions/tournament.ts",
+  "from": "read.judge(await fieldToJudge(tx, eventId))",
+  "to": "plan",
+  "audit": [
+   "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Join with group 4: the ticks read the field before the lock, so who the entry list put in meanwhile goes in twice",
+  "file": "src/app/actions/roster.ts",
+  "from": "const existing = await tx.player.findMany({",
+  "to": "const existing = await prisma.player.findMany({ take: 0,",
+  "audit": [
+   "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Join with group 4: a sign-in that was there does not take the name the club has",
+  "file": "src/lib/services/player-access.ts",
+  "from": "if (name !== undefined && name !== a.name) await",
+  "to": "if (name !== undefined && name === a.name) await",
+  "audit": [
+   "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+  ]
+ },
+ {
+  "what": "K1b F1: only the number is compared again, so one member swapped for another goes in unseen. RED: \"one made inactive and another added: four again\" (unit) and \"swapped, the number unchanged\" (real rows)",
+  "file": "src/lib/domain/roster-entry.ts",
+  "from": "  take.length === shown.length && take.every((m, i) => m.id === shown[i]);",
+  "to": "  take.length === shown.length && take.every((m, i) => m.id === shown[i] || true);",
+  "unit": [
+   "src/lib/domain/__tests__/roster-entry.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+  ],
+  "spec": "e2e/whole-roster-in-one-press.spec.ts",
+  "project": "desktop",
+  "grep": "one press puts the whole roster in"
+ },
+ {
+  "what": "K1b F1: who, but in any order, so the last place in the field goes to somebody the screen said would wait. RED: \"the same four, and the last place is another person's\" (unit) and \"the same people in another order\" (real rows)",
+  "file": "src/lib/domain/roster-entry.ts",
+  "from": "take.every((m, i) => m.id === shown[i]);",
+  "to": "take.every((m, i) => i >= 0 && shown.includes(m.id));",
+  "unit": [
+   "src/lib/domain/__tests__/roster-entry.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+  ]
+ },
+ {
+  "what": "K1b F1: an empty list is read as a list. RED: \"reads what a page sent: a list of records' ids, of any length, and nothing else\" (unit) and \"an empty list, and anything but a list of records\" (real rows)",
+  "file": "src/lib/domain/roster-entry.ts",
+  "from": "!Array.isArray(sent) || sent.length === 0) return null;",
+  "to": "!Array.isArray(sent)) return null;",
+  "unit": [
+   "src/lib/domain/__tests__/roster-entry.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+  ]
+ },
+ {
+  "what": "K1b F1: the screen sends its people back to front, so the press never matches and nobody can go in. RED: \"CONTROL: an answer that came back is drawn\" (sent a, b)",
+  "file": "src/components/RosterPicker.tsx",
+  "from": "available.filter((c) => !c.leftOut).map((c) => c.id);",
+  "to": "available.filter((c) => !c.leftOut).map((c) => c.id).reverse();",
+  "unit": [
+   "src/lib/__tests__/roster-picker-says-it-first.test.tsx"
+  ]
+ },
+ {
+  "what": "K1b F1: the same press sent again after a lost answer says the roster changed, where everybody is in. RED: \"the one press: the same list sent twice\" and \"two presses at once\"",
+  "file": "src/app/actions/roster.ts",
+  "from": "if (take.length > 0 && !asTheButtonShowed(take, saw))",
+  "to": "if (!asTheButtonShowed(take, saw))",
+  "audit": [
+   "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+  ]
+ },
+ {
+  "what": "K1b F2: Home imports the create form outright again, so every organizer downloads it. RED: \"Home takes the form in a file of its own\"",
+  "file": "src/app/(app)/dashboard/page.tsx",
+  "from": "from \"@/components/create/CreateEventLazy\";",
+  "to": "from \"@/components/create/CreateEvent\";",
+  "unit": [
+   "src/lib/__tests__/one-create-four-doors.test.ts"
+  ]
+ },
+ {
+  "what": "K1b F2: the server no longer draws Home's form, so it appears late and the page jumps. RED: \"Home takes the form in a file of its own, drawn by the server\", \"Home's comes in a file of its own, and the server draws the same form\", and \"holds no bare dynamic import\" (blank while it loads)",
+  "file": "src/components/create/CreateEventLazy.tsx",
+  "from": "import(\"./CreateEvent\").then((m) => m.CreateEvent)));",
+  "to": "import(\"./CreateEvent\").then((m) => m.CreateEvent)), { ssr: false });",
+  "unit": [
+   "src/lib/__tests__/one-create-four-doors.test.ts",
+   "src/lib/__tests__/create-event.test.tsx",
+   "src/lib/__tests__/every-dynamic-import-says-it-needs-signal.test.ts"
+  ]
+ },
+ {
+  "what": "K1b F3: the entry list gives nobody a sign-in, now that nothing after the lock does it a second time. RED: \"the entry list as well: a sign-in that was there keeps its role and takes the name on the list\", and \"everybody entered with an email can sign in\"",
+  "file": "src/app/actions/tournament.ts",
+  "from": "await grantPlayerAccounts(tx, eventId, going);",
+  "to": "await grantPlayerAccounts(tx, eventId, going.slice(0, 0));",
+  "audit": [
+   "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts",
+   "src/lib/__tests__/an-entry-list-stopped-or-sent-twice.audit.test.ts"
+  ]
+ },
+ {
+  "what": "K1b privacy: the foot of the page keeps a day of its own, and stays behind when the day is changed. RED: \"the day it last changed is written once\"",
+  "file": "src/app/privacy/page.tsx",
+  "from": "Last updated {PRIVACY_CHANGED_ON}.",
+  "to": "Last updated 27 December 2026.",
+  "unit": [
+   "src/lib/__tests__/every-outside-service-is-on-the-privacy-page.test.ts"
+  ]
+ }
+]
