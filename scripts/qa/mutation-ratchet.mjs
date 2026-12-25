@@ -86,6 +86,10 @@ const notCaught = (m) => m.status === "Survived" || m.status === "NoCoverage" ||
  * "2513 of 2513 mutant result(s) are reused", and skins-pot.ts stayed at 264 of 267 on the very
  * night its new tests should have caught 649 and 654. Taking these out of the file before Stryker
  * starts makes it test them again; every other result is still re-used.
+ *
+ * NOR IS A CRASH, for all this function is called (25 Dec 2026). A mutant whose test process died (RuntimeError), or that was never reached (Pending), has no
+ * answer at all, and Stryker re-uses that too: the night of 25 Dec was started again and failed in the same place on the same
+ * stored crash, while the mutant run afresh was judged like any other. An Ignored or CompileError one is the same every time.
  * @returns {{ report: unknown, dropped: number }} a copy without them, and how many went
  */
 export function withoutPlainTimeouts(incremental) {
@@ -93,9 +97,9 @@ export function withoutPlainTimeouts(incremental) {
   const files = {};
   for (const [file, entry] of Object.entries(incremental?.files ?? {})) {
     const mutants = (entry.mutants ?? []).filter((m) => {
-      const plain = m.status === "Timeout" && !caught(m);
-      if (plain) dropped += 1;
-      return !plain;
+      const unsettled = (m.status === "Timeout" && !caught(m)) || m.status === "RuntimeError" || m.status === "Pending";
+      if (unsettled) dropped += 1;
+      return !unsettled;
     });
     files[file] = { ...entry, mutants };
   }
