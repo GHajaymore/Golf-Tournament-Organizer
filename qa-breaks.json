@@ -1,0 +1,11 @@
+[
+ {
+  "what": "the names go to the holes the select says",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "setSkinsEntrants(activeStageId, view.net, view.scope, ticks, groupKey, {",
+  "to": "setSkinsEntrants(activeStageId, view.net, scope, ticks, groupKey, {",
+  "unit": [
+   "src/lib/__tests__/a-skins-card-is-one-game.test.tsx"
+  ]
+ }
+]
