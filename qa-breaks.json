@@ -1,0 +1,56 @@
+[
+ {
+  "what": "[course cards] P-COPY cure undone for a kept card whose course is still there: the copy carries the kept (old) card again",
+  "file": "src/app/actions/tournament.ts",
+  "from": "      ...copiedCourseFields(copied),",
+  "to": "      ...copiedCourseFields(copied.how === \"gone\" ? copied : { how: \"as-it-is\" }),",
+  "audit": [
+   "src/lib/__tests__/a-copied-event-plays-todays-card.audit.test.ts"
+  ],
+  "spec": "e2e/a-copied-event-plays-todays-card.spec.ts"
+ },
+ {
+  "what": "[course cards] The Copy last event card says nothing of an older card or a removed course before the press",
+  "file": "src/lib/services/whats-next.ts",
+  "from": "          courseNote: copyCourseNote(e.name, copiedCourse(e, coursesToday.get(e.fromCourseId) ?? null)),",
+  "to": "          courseNote: e.archivedAt ? copyCourseNote(e.name, copiedCourse(e, coursesToday.get(e.fromCourseId) ?? null)) : \"\",",
+  "spec": "e2e/a-copied-event-plays-todays-card.spec.ts"
+ },
+ {
+  "what": "[course cards] The Copy last event card says 'cards' again beside the course",
+  "file": "src/lib/domain/copied-course.ts",
+  "from": "  neverIts: \"Never its players, score cards, results, money or links.\",",
+  "to": "  neverIts: \"Never its players, cards, results, money or links.\",",
+  "unit": [
+   "src/lib/__tests__/secretary-home.test.tsx"
+  ],
+  "spec": "e2e/a-copied-event-plays-todays-card.spec.ts"
+ },
+ {
+  "what": "[course cards] A copy whose course was removed is never asked for one (Event details, the Now stop, the one job)",
+  "file": "src/lib/domain/copied-course.ts",
+  "from": "  if (!asksAfterItsCourse(event) || asked.stillThere || asked.linked) return null;",
+  "to": "  if (!asksAfterItsCourse(event) || asked.stillThere || !asked.linked) return null;",
+  "audit": [
+   "src/lib/__tests__/a-copied-event-plays-todays-card.audit.test.ts"
+  ],
+  "spec": "e2e/a-copied-event-plays-todays-card.spec.ts"
+ },
+ {
+  "what": "[course cards] D22: the take compares the club's card with itself, so a card saved in another tab since the check is written over",
+  "file": "src/app/actions/courses.ts",
+  "from": "  const asCompared = sameCard(seen.saw, course);",
+  "to": "  const asCompared = sameCard(course, course);",
+  "audit": [
+   "src/lib/__tests__/taking-the-directory-card-changes-only-the-card-judged.audit.test.ts"
+  ],
+  "spec": "e2e/taking-the-directory-card-changes-only-the-card-judged.spec.ts"
+ },
+ {
+  "what": "[course cards] The screen does not hand the door both halves of what was checked: the club's card is sent as the directory's",
+  "file": "src/components/CourseLibrary.tsx",
+  "from": "                                  shown: res.shown,",
+  "to": "                                  shown: res.compared,",
+  "spec": "e2e/taking-the-directory-card-changes-only-the-card-judged.spec.ts"
+ }
+]
