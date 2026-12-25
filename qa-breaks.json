@@ -1,0 +1,1011 @@
+[
+ {
+  "what": "[flights] F3 the first playing round is the first listed, not the first by position",
+  "file": "src/lib/domain/division-figure.ts",
+  "from": "if (first === null || r.position < first.position) first = r;",
+  "to": "if (first === null) first = r;",
+  "unit": [
+   "src/lib/__tests__/matrix.test.ts"
+  ]
+ },
+ {
+  "what": "[flights] F4 the division figure is the whole Course Handicap, not the exact one",
+  "file": "src/lib/domain/division-figure.ts",
+  "from": "return figures.exact(player.id) ?? player.handicap;",
+  "to": "return figures.get(player.id) ?? player.handicap;",
+  "unit": [
+   "src/lib/__tests__/matrix.test.ts"
+  ]
+ },
+ {
+  "what": "(5) closing the round no longer releases a held card's money (the side games)",
+  "file": "src/lib/services/expenses.ts",
+  "from": "        roundComplete: (matchesDone && !input.stillToStart) || input.eventCompleted || !!input.roundClosed,",
+  "to": "        roundComplete: (matchesDone && !input.stillToStart) || input.eventCompleted || (!!input.roundClosed && cardsToReturn === 0),",
+  "unit": [
+   "src/lib/__tests__/matrix.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/team-round-money-waits-for-the-close.audit.test.ts"
+  ]
+ },
+ {
+  "what": "(6) completing the tournament no longer releases a round never closed",
+  "file": "src/lib/services/expenses.ts",
+  "from": "        roundComplete: (matchesDone && !input.stillToStart) || input.eventCompleted || !!input.roundClosed,",
+  "to": "        roundComplete: (matchesDone && !input.stillToStart) || (input.eventCompleted && cardsToReturn === 0) || !!input.roundClosed,",
+  "unit": [
+   "src/lib/__tests__/matrix.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/team-round-money-waits-for-the-close.audit.test.ts"
+  ]
+ },
+ {
+  "what": "(8) the round's line does not ask while the figures do: the money waits and nothing says why",
+  "file": "src/lib/services/expenses.ts",
+  "from": "holesReturned >= holeCount && toReturn.some((c) => c.bySide);",
+  "to": "holesReturned >= holeCount && toReturn.some((c) => c.bySide && c.returned);",
+  "unit": [
+   "src/lib/__tests__/matrix.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/team-round-money-waits-for-the-close.audit.test.ts"
+  ]
+ },
+ {
+  "what": "(8c) the line is said while a card is still to come: every hole is not in",
+  "file": "src/lib/services/expenses.ts",
+  "from": "    !input.roundClosed && !input.eventCompleted && fieldIn && holesReturned >= holeCount && toReturn",
+  "to": "    !input.roundClosed && !input.eventCompleted && (fieldIn || holesReturned >= 0) && toReturn",
+  "unit": [
+   "src/lib/__tests__/matrix.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/team-round-money-waits-for-the-close.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B10 the pot of a tournament completed on the day is still paid (the first minute)",
+  "file": "src/lib/services/skins-pot.ts",
+  "from": "net && !completedBefore(event, BOARDS_NEED_AN_INDEX_FROM) ?",
+  "to": "net && !completedBefore(event, new Date(BOARDS_NEED_AN_INDEX_FROM.getTime() + 1)) ?",
+  "audit": [
+   "src/lib/__tests__/net-skins-without-an-index.audit.test.ts"
+  ]
+ },
+ {
+  "what": "NI12 the noughts are ranked 1 to 18 in hole order again, and net skins are won on them (S1)",
+  "file": "src/lib/services/skins-pot.ts",
+  "from": "const why = net && !completedBefore(event, BOARDS_NEED_AN_INDEX_FROM) ? whyNoStrokes(roundCard) : null;",
+  "to": "const why = net && roundCard.pars.length === 0 ? whyNoStrokes(roundCard) : null;",
+  "audit": [
+   "src/lib/__tests__/net-skins-without-an-index.audit.test.ts"
+  ]
+ },
+ {
+  "what": "NI13 the pot is not held: it settles with nobody a winner while the index can still come",
+  "file": "src/lib/services/skins-pot.ts",
+  "from": " || (notWorkedOut !== null && !notWorkedOut.over))",
+  "to": ")",
+  "audit": [
+   "src/lib/__tests__/net-skins-without-an-index.audit.test.ts"
+  ]
+ },
+ {
+  "what": "NI14 the full pot waits and the back nine is worked (S2)",
+  "file": "src/lib/services/skins-pot.ts",
+  "from": "const why = net && !completedBefore(event, BOARDS_NEED_AN_INDEX_FROM) ? whyNoStrokes(roundCard) : null;",
+  "to": "const why = net && scope === \"full\" && !completedBefore(event, BOARDS_NEED_AN_INDEX_FROM) ? whyNoStrokes(roundCard) : null;",
+  "audit": [
+   "src/lib/__tests__/net-skins-without-an-index.audit.test.ts"
+  ]
+ },
+ {
+  "what": "NI15 the gross pot waits as well (S3, CONTROL S3)",
+  "file": "src/lib/services/skins-pot.ts",
+  "from": "const why = net && !completedBefore(event, BOARDS_NEED_AN_INDEX_FROM) ? whyNoStrokes(roundCard) : null;",
+  "to": "const why = !completedBefore(event, BOARDS_NEED_AN_INDEX_FROM) ? whyNoStrokes(roundCard) : null;",
+  "audit": [
+   "src/lib/__tests__/net-skins-without-an-index.audit.test.ts"
+  ]
+ },
+ {
+  "what": "NI16 closing the round ends the wait, and the stakes go back (S5)",
+  "file": "src/lib/services/skins-pot.ts",
+  "from": " || (notWorkedOut !== null && !notWorkedOut.over))",
+  "to": " || (notWorkedOut !== null && !notWorkedOut.over && !roundClosed))",
+  "audit": [
+   "src/lib/__tests__/net-skins-without-an-index.audit.test.ts"
+  ]
+ },
+ {
+  "what": "NI17 completed, the pot still waits, and nobody gets a stake back (S6)",
+  "file": "src/lib/services/skins-pot.ts",
+  "from": "over: isFinished(event.status) };",
+  "to": "over: false };",
+  "audit": [
+   "src/lib/__tests__/net-skins-without-an-index.audit.test.ts"
+  ]
+ },
+ {
+  "what": "NI18 a game that could not be worked out is a week of the season's skins (S6)",
+  "file": "src/lib/services/skins-pot.ts",
+  "from": "!w.result.provisional && !w.notWorkedOut)",
+  "to": "!w.result.provisional)",
+  "audit": [
+   "src/lib/__tests__/net-skins-without-an-index.audit.test.ts"
+  ]
+ },
+ {
+  "what": "NI19 low net: a card with a hole missing is taken as whole, the hole counted as one (S9)",
+  "file": "src/lib/services/expenses.ts",
+  "from": ".filter((c) => !onTheTotal || cardGrossTotal({ ...c, holes })?.holed === holes);",
+  "to": ".map((c) => (onTheTotal ? { ...c, strokes: c.strokes.map((s) => s ?? 1) } : c));",
+  "audit": [
+   "src/lib/__tests__/net-skins-without-an-index.audit.test.ts"
+  ]
+ },
+ {
+  "what": "NI20 low net: nobody's card is full, and the most holes in wins",
+  "file": "src/lib/services/expenses.ts",
+  "from": ".filter((c) => !onTheTotal || cardGrossTotal({ ...c, holes })?.holed === holes);",
+  "to": ";",
+  "audit": [
+   "src/lib/__tests__/net-skins-without-an-index.audit.test.ts"
+  ]
+ },
+ {
+  "what": "NI21 low net goes by the holes the noughts give nobody a stroke on, so the low gross is paid (S4)",
+  "file": "src/lib/services/expenses.ts",
+  "from": "          game.kind === \"low-net\" &&\n",
+  "to": "          game.kind === \"low-net\" &&\n          game.buyInCents < 0 &&\n",
+  "audit": [
+   "src/lib/__tests__/net-skins-without-an-index.audit.test.ts"
+  ]
+ },
+ {
+  "what": "NI22 starting a game asks the tournament's course and not the round's own",
+  "file": "src/lib/services/skins-pot.ts",
+  "from": "  const venue = stage.courseId ? await prisma.course.findUnique({ where: { id: stage.courseId } }) : null;\n  if (whyNoStrokes(",
+  "to": "  const venue = null;\n  if (whyNoStrokes(",
+  "audit": [
+   "src/lib/__tests__/net-skins-without-an-index.audit.test.ts"
+  ]
+ },
+ {
+  "what": "NI23 gross skins are refused there too",
+  "file": "src/app/actions/skins.ts",
+  "from": "const noStrokes = net && ((buyIn ?? 0) > 0 || note) ?",
+  "to": "const noStrokes = (buyIn ?? 0) > 0 || note ?",
+  "audit": [
+   "src/lib/__tests__/net-skins-without-an-index.audit.test.ts"
+  ]
+ },
+ {
+  "what": "NI24 a stake cannot be set to nothing there",
+  "file": "src/app/actions/skins.ts",
+  "from": "const noStrokes = net && ((buyIn ?? 0) > 0 || note) ?",
+  "to": "const noStrokes = net ?",
+  "audit": [
+   "src/lib/__tests__/net-skins-without-an-index.audit.test.ts"
+  ]
+ },
+ {
+  "what": "NI25 a pot at a course with no card is refused, which Golf lets be made",
+  "file": "src/lib/services/skins-pot.ts",
+  "from": "venue)) !== \"no-index\") return null;",
+  "to": "venue)) === null) return null;",
+  "audit": [
+   "src/lib/__tests__/net-skins-without-an-index.audit.test.ts"
+  ]
+ },
+ {
+  "what": "NI26 net skins with no card at all are worked, an 18 on every hole",
+  "file": "src/lib/services/skins-pot.ts",
+  "from": "const why = net && !completedBefore(event, BOARDS_NEED_AN_INDEX_FROM) ? whyNoStrokes(roundCard) : null;",
+  "to": "const why = net && !completedBefore(event, BOARDS_NEED_AN_INDEX_FROM) && whyNoStrokes(roundCard) === \"no-index\" ? (\"no-index\" as const) : null;",
+  "audit": [
+   "src/lib/__tests__/net-skins-without-an-index.audit.test.ts"
+  ]
+ },
+ {
+  "what": "SW1 the door's Back words given their own copy: Best Ball says Back to 85%, a split round Back to 100%, not the button's words (F4b, F4d)",
+  "file": "src/app/actions/teams.ts",
+  "from": "const pressed = how === \"standard\" ? USE_THE_STANDARD : `Back to ${back}`;",
+  "to": "const pressed = how === \"standard\" ? USE_THE_STANDARD : `Back to ${back && effectiveAllowance(round.format, 0, round.type)}%`;",
+  "audit": [
+   "src/lib/__tests__/piece-d-cure-hard-cases.audit.test.ts"
+  ],
+  "anchor": "applies on cd437e1a2 (allowanceRefusal's Back call); run on the BUILD head: if the build no longer calls pressedOverUnseen(now, ...) in allowanceRefusal, re-anchor to its call. The baseline on cd437e1a2 is red by design (F4b, F4d)."
+ },
+ {
+  "what": "SW2 the split said as 100%: with no committee figure a split round names the format's flat figure, not the split in force (F4c, F4c-w, F4e)",
+  "file": "src/app/actions/teams.ts",
+  "from": "  const now = said(held);",
+  "to": "  const now = held > 0 || perSideRound(round.format) ? said(held) : `${effectiveAllowance(round.format, held, round.type)}%`;",
+  "audit": [
+   "src/lib/__tests__/piece-d-cure-hard-cases.audit.test.ts"
+  ],
+  "anchor": "applies on cd437e1a2 (allowanceRefusal's first half); run on the BUILD head, re-anchored if the build renames the line. On cd437e1a2 it changes nothing a test sees (the split is already said as 100%)."
+ },
+ {
+  "what": "SW3 'type it again' left on the split sentence: a figure typed over a split back in force is sent looking for a box that is not drawn (F4c, F4c-w, F4e)",
+  "file": "src/lib/domain/seen-figure.ts",
+  "from": "Your ${typed} was not saved.",
+  "to": "Your ${typed} was not saved: type it again to replace it.",
+  "audit": [
+   "src/lib/__tests__/piece-d-cure-hard-cases.audit.test.ts"
+  ],
+  "anchor": "Built: the ending is written once, in seen-figure.ts `typedOverSplit` (the build's local commit on 29ac37ba3); 'from' occurs once there (the pattern in saysChangedElsewhere is 'was not saved\\.', escaped). --check on the build head: applies. Not applied on cd437e1a2 or 29ac37ba3, which lack the ending."
+ },
+ {
+  "what": "SW4 (extra, F4c-s's screen half) the refusal's line drawn only beside the flat box: once the split is back the box goes and the line with it",
+  "file": "src/components/RoundTeamScoring.tsx",
+  "from": "<SeenLine words={seenWords?.kind === kind ? seenWords.says : null} />",
+  "to": "{(kind !== \"allowance\" || !info.shares || info.allowanceOverridden) && <SeenLine words={seenWords?.kind === kind ? seenWords.says : null} />}",
+  "unit": [
+   "src/lib/__tests__/piece-d-cure-hard-cases.test.tsx"
+  ],
+  "anchor": "applies on cd437e1a2; the baseline there is red by design (F4c-s's saysChangedElsewhere assert), so run on the BUILD head."
+ },
+ {
+  "what": "SS9 (extra, RF-10t) a format reaches the one-figure editor at another standard: Modified Stableford recommends 100%",
+  "file": "src/lib/round-allowance.ts",
+  "from": "  return f.allowance;",
+  "to": "  return f.engine === \"modified-stableford\" ? 100 : f.allowance;",
+  "unit": [
+   "src/lib/__tests__/piece-d-rounds-formats-words-guard.test.ts"
+  ],
+  "anchor": "recommendedAllowance's last line on 6ed22a50e (round-allowance.ts:68), read by individualAllowanceFor's recommended. The tripwire's own failure is its message: RF-10 is now reachable."
+ },
+ {
+  "what": "RFW5 (extra, RF-14d) the Teams & pairs panel's Back words given their own copy, not allowanceBackWords",
+  "file": "src/components/RoundTeamScoring.tsx",
+  "from": "{`Back to ${backTo}`}",
+  "to": "{`Back to ${info.recommendedAllowance}%`}",
+  "unit": [
+   "src/lib/__tests__/piece-d-rounds-formats-words-guard.test.ts"
+  ],
+  "anchor": "applies on 3b388da95 and on the build (Teams & pairs is unchanged by the ruling). RF-14d is green on 3b388da95, so this may run on either head."
+ },
+ {
+  "what": "RFW6 (extra, RF-14c) the door writes its own 'You pressed' sentence beside the one function",
+  "file": "src/app/actions/teams.ts",
+  "from": "pressedOverUnseen(now, pressed)",
+  "to": "(sent < 0 ? pressedOverUnseen(now, pressed) : `${now} You pressed ${pressed}: press it again to replace it.`)",
+  "unit": [
+   "src/lib/__tests__/piece-d-rounds-formats-words-guard.test.ts"
+  ],
+  "anchor": "Re-anchored on the build 6ed22a50e (QA, 23 Dec): way A and Back now share the door's one call, pressedOverUnseen(now, pressed) in allowanceRefusal (teams.ts:705), so the anchor is that call; the replacement is the same fault as before (a second 'You pressed' sentence written in teams.ts, beside the one function), and sent is never below 0, so the copy is the one said. RF-14c turns red on 'You pressed' outside seen-figure.ts. Was, on 3b388da95: from pressedOverUnseen(now, `Back to ${back}`)."
+ },
+ {
+  "what": "SS1 the split step sent with no saw: Use the standard clears a committee split another screen changed, blind (RF-15, RF-16p, RF-16c, RF-17, RF-19, RF-20; RF-16 goes green under it)",
+  "file": "src/components/rounds/RoundsCard.tsx",
+  "from": "setStageAllowanceWeights(r.id, [], false, { saw, by })",
+  "to": "setStageAllowanceWeights(r.id, [], false, saw ? { by } : { by })",
+  "audit": [
+   "src/lib/__tests__/piece-d-rounds-formats-words.audit.test.ts"
+  ],
+  "anchor": "clearSplit (re-anchored on 6b50210e4, the join with the final hook)"
+ },
+ {
+  "what": "SS2 the split said as a flat figure in the first half: 'Changed to 55% on another screen' where the round plays the 55 / 45 split (RF-15, RF-17, RF-19, RF-20)",
+  "file": "src/app/actions/teams.ts",
+  "from": "{ ...round, allowanceWeights: held }, round.handicapAllowance, 0,",
+  "to": "{ ...round, allowanceWeights: held }, round.handicapAllowance || (held[0] ?? 0), 0,",
+  "audit": [
+   "src/lib/__tests__/piece-d-rounds-formats-words.audit.test.ts"
+  ],
+  "anchor": "splitRefusal on 6ed22a50e (teams.ts:1074): the figure handed to allowanceRefusal as held. With no flat figure the first share is said as one, so allowanceInForceWords answers '55%', never the split."
+ },
+ {
+  "what": "SS3 Back to the split answered to way A's split step: the refusal quotes a button the shut line does not draw (RF-15)",
+  "file": "src/app/actions/teams.ts",
+  "from": "round.handicapAllowance, 0, \"standard\")",
+  "to": "round.handicapAllowance, 0, \"back\")",
+  "audit": [
+   "src/lib/__tests__/piece-d-rounds-formats-words.audit.test.ts"
+  ],
+  "anchor": "splitRefusal on 6ed22a50e (teams.ts:1074), the kind handed on. Only the split step: the figure step still says Use the standard (RF-1 to RF-6 stay green)."
+ },
+ {
+  "what": "SS4 'That is the standard.' on RF-19: the format's own 60 / 40 stored as the committee's is answered as the standard, Saved, though the line still reads changed",
+  "file": "src/app/actions/teams.ts",
+  "from": "if (stored && seen && !seen.ok) return clearRefusal(stored, stored.allowanceWeights);",
+  "to": "if (stored && seen && !seen.ok) return String(stored.allowanceWeights) === String(findFormat(stored.format).weightsBySideSize?.[findFormat(stored.format).sideSize]) ? { ok: true, said: changedToTheStandard(`the ${stored.allowanceWeights.join(\" / \")} split`) } : clearRefusal(stored, stored.allowanceWeights);",
+  "audit": [
+   "src/lib/__tests__/piece-d-rounds-formats-words.audit.test.ts"
+  ],
+  "anchor": "the split clearing branch's refusal on 6ed22a50e (teams.ts:1077), in the shape of heldIsTheStandard (Saved, said, nothing written). findFormat and changedToTheStandard are already imported there."
+ },
+ {
+  "what": "SS5 'each' answered as 'You chose 95%': the editor's Each round's own said by the first round's figure (RF-10)",
+  "file": "src/app/actions/teams.ts",
+  "from": "? choseOverUnseen(now, EACH_ROUNDS_OWN)",
+  "to": "? choseOverUnseen(now, EACH_ROUNDS_OWN && asked)",
+  "audit": [
+   "src/lib/__tests__/piece-d-rounds-formats-words.audit.test.ts"
+  ],
+  "anchor": "allowanceRefusal on 6ed22a50e (teams.ts:704); asked is `${recommended}%` with 0 sent, so round 1 (a medal) says 95%. EACH_ROUNDS_OWN stays used. The ruling lists this one under the rounds-formats list; the brief put it here."
+ },
+ {
+  "what": "SS6 (extra) press it again never saves: the door refuses every clear of a committee split it is told about, even over the split the person now sees (RF-16p, RF-20)",
+  "file": "src/app/actions/teams.ts",
+  "from": "if (stored && seen && !seen.ok) return clearRefusal(stored, stored.allowanceWeights);",
+  "to": "if (stored && seen && (!seen.ok || stored.allowanceWeights.length > 0)) return clearRefusal(stored, stored.allowanceWeights);",
+  "audit": [
+   "src/lib/__tests__/piece-d-rounds-formats-words.audit.test.ts"
+  ],
+  "anchor": "teams.ts:1077 on 6ed22a50e, the same line as SS4 and SS8 (each applied alone). RF-15 stays green under it (refused anyway); RF-16p's second press and RF-20's round 1 go red."
+ },
+ {
+  "what": "SS7 (extra) the split step before the figure step: a refused split leaves the flat figure A saw in place (RF-17)",
+  "file": "src/components/rounds/RoundsCard.tsx",
+  "from": "inTurn([() => setShare(r, 0, \"standard\"), r.team?.sharesOverridden === true && (() => clearSplit(r, \"standard\"))])",
+  "to": "inTurn([r.team?.sharesOverridden === true && (() => clearSplit(r, \"standard\")), () => setShare(r, 0, \"standard\")])",
+  "audit": [
+   "src/lib/__tests__/piece-d-rounds-formats-words.audit.test.ts"
+  ],
+  "anchor": "way A's send on 6ed22a50e (RoundsCard.tsx:1241). inTurn stops at a refusal, so the flat 50% is never taken off."
+ },
+ {
+  "what": "SS8 (extra) rule 4 broken for the split: a press for the format's own split, already in force, refused because the split seen moved (RF-18)",
+  "file": "src/app/actions/teams.ts",
+  "from": "if (stored && seen && !seen.ok) return clearRefusal(stored, stored.allowanceWeights);",
+  "to": "if (stored && seen && (!seen.ok || String(sawOf(press)?.weights) !== String(stored.allowanceWeights))) return clearRefusal(stored, stored.allowanceWeights);",
+  "audit": [
+   "src/lib/__tests__/piece-d-rounds-formats-words.audit.test.ts"
+  ],
+  "anchor": "teams.ts:1077 on 6ed22a50e, the same line as SS4 and SS6 (each applied alone). sawOf is already imported there."
+ },
+ {
+  "what": "SS12 (extra, RF-18's Recent changes half) a clear of the split that changed nothing writes a handicap split line in Recent changes",
+  "file": "src/app/actions/teams.ts",
+  "from": "await afterTermChange(eventId, gate.go, `${await roundWordsFor(eventId, stageId)}: handicap split ${shares(stored?.allowanceWeights ?? [])} → ${shares([])}`);",
+  "to": "await logAudit(eventId, \"round.recomputed\", `${await roundWordsFor(eventId, stageId)}: handicap split ${shares(stored?.allowanceWeights ?? [])} → ${shares([])}`);",
+  "audit": [
+   "src/lib/__tests__/piece-d-rounds-formats-words.audit.test.ts"
+  ],
+  "anchor": "teams.ts:1094 on 6ed22a50e, the ruling's 'not established' line. logAudit is already imported. On the build afterTermChange writes nothing here: gate.go is null whenever nothing changed or no card is in."
+ },
+ {
+  "what": "SS13 (LANDS WITH THE CURE, RF-21) the figure step's press again sends the figure the page shows, never the one the refusal named: Use the standard pressed again before the read-again is refused again",
+  "file": "src/components/rounds/RoundsCard.tsx",
+  "from": "setStageAllowance(r.id, to, force, { saw, by })",
+  "to": "setStageAllowance(r.id, to, force, { saw: saw && { allowance: shownShare(r) }, by })",
+  "audit": [
+   "src/lib/__tests__/piece-d-rounds-formats-words.audit.test.ts"
+  ],
+  "anchor": "setShare (re-anchored on 6b50210e4, the join with the final hook)"
+ },
+ {
+  "what": "SS14 (counts only WITH THE CURE, control RF-21c) an over-reaching cure: after a refusal the next allowance press is sent with nothing seen, so it writes over a third screen's 70% A never saw",
+  "file": "src/components/rounds/RoundsCard.tsx",
+  "from": "setStageAllowance(r.id, to, force, { saw, by })",
+  "to": "setStageAllowance(r.id, to, force, refused?.row === \"allowance\" ? { by } : { saw, by })",
+  "audit": [
+   "src/lib/__tests__/piece-d-rounds-formats-words.audit.test.ts"
+  ],
+  "anchor": "setShare (re-anchored on 6b50210e4, the join with the final hook)"
+ },
+ {
+  "what": "SS15 (LANDS WITH THE CURE, RF-16) the split step's press again sends the split the page shows, never the one the refusal named",
+  "file": "src/components/rounds/RoundsCard.tsx",
+  "from": "setStageAllowanceWeights(r.id, [], false, { saw, by })",
+  "to": "setStageAllowanceWeights(r.id, [], false, { saw: saw && { weights: shownSplit(r) }, by })",
+  "audit": [
+   "src/lib/__tests__/piece-d-rounds-formats-words.audit.test.ts"
+  ],
+  "anchor": "clearSplit (re-anchored on 6b50210e4, the join with the final hook)"
+ },
+ {
+  "what": "SS16 (counts only WITH THE CURE, control RF-16c) an over-reaching cure: after a refusal the split step is sent with nothing seen, so it clears a third screen's 65 / 35 A never saw",
+  "file": "src/components/rounds/RoundsCard.tsx",
+  "from": "setStageAllowanceWeights(r.id, [], false, { saw, by })",
+  "to": "setStageAllowanceWeights(r.id, [], false, refused?.row === \"allowance\" ? { by } : { saw, by })",
+  "audit": [
+   "src/lib/__tests__/piece-d-rounds-formats-words.audit.test.ts"
+  ],
+  "anchor": "clearSplit (re-anchored on 6b50210e4, the join with the final hook)"
+ },
+ {
+  "what": "SS17 (LANDS WITH THE BUILD, the design's own) the share fact given bare to the hook: it looks for changed['<round> share'], pins nothing, and the door hears nothing of the allowance seen (RF-21 red; RF-1 too)",
+  "file": "src/components/rounds/RoundsCard.tsx",
+  "from": "shown: { [fact]: { allowance: shownShare(r) } }",
+  "to": "shown: { [fact]: shownShare(r) }",
+  "audit": [
+   "src/lib/__tests__/piece-d-rounds-formats-words.audit.test.ts"
+  ],
+  "anchor": "setShare's pressSeen call as the design writes it (design-piece-d-on-1895-final, section 2). NOT on 2de7a39cf: --check says not applied until the build. The builder confirms the text once on the build's head."
+ },
+ {
+  "what": "SS18 (LANDS WITH THE BUILD) the editor's choice after a refusal starts again from the page's figure: the figure named is forgotten, so 100% or Each round's own chosen again is refused again (RF-21e, RF-10e)",
+  "file": "src/components/rounds/RoundsCard.tsx",
+  "from": "for (const r of shareAim.changes) seen.typed(`${r.id} share`, { allowance: shownShare(r) });",
+  "nth": 1,
+  "to": "for (const r of shareAim.changes) { seen.forget(`${r.id} share`); seen.typed(`${r.id} share`, { allowance: shownShare(r) }); }",
+  "audit": [
+   "src/lib/__tests__/piece-d-rounds-formats-words.audit.test.ts"
+  ],
+  "anchor": "the editor's onPick, the first of two (re-anchored on 6b50210e4, the join with the final hook)"
+ },
+ {
+  "what": "SS20 (LANDS WITH THE BUILD, the design's own) the cup's Save reads isTyped alone: points put back by a refusal travel with a Save of the holder, and are refused over a third screen's 12 (CU-2 red)",
+  "file": "src/components/rounds/RoundsCard.tsx",
+  "from": "seen.isTyped(fact) && (!cupPutBack.current.has(fact) || seen.unsure(fact))",
+  "to": "seen.isTyped(fact) && (cupPutBack.current.size >= 0 || seen.unsure(fact))",
+  "audit": [
+   "src/lib/__tests__/piece-d-rounds-formats-words.audit.test.ts"
+  ],
+  "anchor": "cupTyped (the design's typedSince) (re-anchored on 6b50210e4, the join with the final hook)"
+ },
+ {
+  "what": "SS21 (counts only WITH THE BUILD, the design's own) Use the standard on To win forgets the figure the refusal named first, so it says it saw the page's 16 and is refused again (CU-1 red)",
+  "file": "src/components/rounds/RoundsCard.tsx",
+  "from": "send: () => setCup(0, undefined, \"standard\")",
+  "to": "send: () => (seen.forget(\"pointsToWin\"), setCup(0, undefined, \"standard\"))",
+  "audit": [
+   "src/lib/__tests__/piece-d-rounds-formats-words.audit.test.ts"
+  ],
+  "anchor": "the To win line's way (re-anchored on 6b50210e4, the join with the final hook)"
+ },
+ {
+  "what": "SS22 (counts only WITH THE BUILD, the design's own) a cup press after a refusal is sent with nothing seen: it writes over a third screen's 12 A never saw (CU-1c red)",
+  "file": "src/components/rounds/RoundsCard.tsx",
+  "from": "setCupSettings(to, holder, { saw, by })",
+  "to": "setCupSettings(to, holder, refused?.row === \"to-win\" ? { by } : { saw, by })",
+  "audit": [
+   "src/lib/__tests__/piece-d-rounds-formats-words.audit.test.ts"
+  ],
+  "anchor": "setCup (re-anchored on 6b50210e4, the join with the final hook)"
+ },
+ {
+  "what": "SS23 (LANDS WITH THE BUILD) Use the standard on To win asks typedSince like the Save: after its refusal it sends nothing, so pressing again never replaces the 14 (CU-1 red)",
+  "file": "src/components/rounds/RoundsCard.tsx",
+  "from": "send: () => setCup(0, undefined, \"standard\")",
+  "to": "send: () => setCup(cupTyped(\"pointsToWin\") ? 0 : undefined, undefined, \"standard\")",
+  "audit": [
+   "src/lib/__tests__/piece-d-rounds-formats-words.audit.test.ts"
+  ],
+  "anchor": "the To win line's way (re-anchored on 6b50210e4, the join with the final hook)"
+ },
+ {
+  "what": "SS24 (LANDS WITH THE BUILD) typing the points after a refusal leaves the fact put back, so the Save sends nothing of the 15 typed (CU-3 red)",
+  "file": "src/components/rounds/RoundsCard.tsx",
+  "from": "cupPutBack.current.delete(\"pointsToWin\")",
+  "to": "cupPutBack.current.has(\"pointsToWin\")",
+  "audit": [
+   "src/lib/__tests__/piece-d-rounds-formats-words.audit.test.ts"
+  ],
+  "anchor": "onTarget (re-anchored on 6b50210e4, the join with the final hook)"
+ },
+ {
+  "what": "SS25 (LANDS WITH THE BUILD) pressSeen swallows a lost answer before the hook hears it: nothing is kept of what was sent, so the press again says one record seen (CU-4a, CU-4b, RF-22a, RF-22b red)",
+  "file": "src/components/rounds/RoundsCard.tsx",
+  "from": "        thrown = e;\n        throw e;",
+  "to": "        thrown = e;\n        return { ok: false, error: String(e) } as unknown as R;",
+  "audit": [
+   "src/lib/__tests__/piece-d-rounds-formats-words.audit.test.ts"
+  ],
+  "anchor": "pressSeen (re-anchored on 6b50210e4, the join with the final hook)"
+ },
+ {
+  "what": "SS26 (LANDS WITH THE BUILD) the cup's Use the standard refusal answered 'You cleared it': the standard press's sentence is turned back into the cleared one (CU-1 red on its exact sentence; CU-1c, and every refusedAt14 row on its staging)",
+  "file": "src/app/actions/cup.ts",
+  "from": "USE_THE_STANDARD)",
+  "to": "USE_THE_STANDARD).replace(/You pressed .*$/, \"You cleared it: clear it again to replace it.\")",
+  "audit": [
+   "src/lib/__tests__/piece-d-rounds-formats-words.audit.test.ts"
+  ],
+  "anchor": "the points refusal as the ruling writes it (cup words, 1, and its table: cup.ts:243 says pressedOverUnseen(now, USE_THE_STANDARD) for kind standard and 0 sent, in cupRefusal, reached from both refusal exits). NOT on ed8e75c82 (cup.ts never names USE_THE_STANDARD). The builder confirms it occurs once on the build's head. Compiles: a string's replace."
+ },
+ {
+  "what": "SS27 (LANDS WITH THE BUILD) the editor's emptied box answered 'You pressed Use the standard': the door says the button's words for any kind sent, not only standard (CU-1e red; CU-1t stays green, the tile sends no kind)",
+  "file": "src/app/actions/cup.ts",
+  "from": "=== \"standard\"",
+  "to": "!== undefined",
+  "audit": [
+   "src/lib/__tests__/piece-d-rounds-formats-words.audit.test.ts"
+  ],
+  "anchor": "the door's test of the kind (the ruling, 1: the button's words only for standard AND 0 points sent), however the build names the kind (by, pressKindOf(press)). NOT on ed8e75c82 (no kind in cup.ts). The builder confirms it occurs once on the build's head."
+ },
+ {
+  "what": "SS28 (counts only WITH THE BUILD) said dropped on the written exit: a yes that wrote answers { ok: true } before the kept sentence (CU-2s, CU-2n, CU-2h, CU-2hn red; CU-2r stays green, its said is the rule 4 exit's)",
+  "file": "src/app/actions/cup.ts",
+  "from": "\"cup.settings\", `Cup: ${said.join(\", \")}`);",
+  "to": "\"cup.settings\", `Cup: ${said.join(\", \")}`); await refresh(eventId); if (Number.isFinite(1)) return { ok: true };",
+  "audit": [
+   "src/lib/__tests__/piece-d-rounds-formats-words.audit.test.ts"
+  ],
+  "anchor": "the log line of the written exit, unchanged by the ruling (cup.ts:329, 'no audit-log change'). Applies on ed8e75c82 and changes nothing there (that exit answers { ok: true } today); bites only once the build adds said after it. If the build renames the log's said, re-anchor on the new line."
+ },
+ {
+  "what": "SS29 (counts only WITH THE BUILD) said dropped on the rule 4 exit: a resend over what the club holds already answers { ok: true } before the kept sentence (CU-2r red)",
+  "file": "src/app/actions/cup.ts",
+  "from": "written.holderGroupId === undefined) return ",
+  "to": "written.holderGroupId === undefined) return { ok: true } as CupSettingsResult; if (Number.isNaN(1)) return ",
+  "audit": [
+   "src/lib/__tests__/piece-d-rounds-formats-words.audit.test.ts"
+  ],
+  "anchor": "the rule 4 exit (cup.ts:312), whatever the build returns there. Applies on ed8e75c82 and changes nothing there; bites only once the build adds said. If the build writes that exit as a block, re-anchor."
+ },
+ {
+  "what": "SS30 (counts only WITH THE BUILD) the kept sentence said when nothing moved: every fact not sent is counted kept, moved or not (CU-2c red: 'The cup is saved.' gains the 14 nobody changed)",
+  "file": "src/lib/domain/seen-figure.ts",
+  "from": "if (!sawIt) kept.push(fact.name);",
+  "to": "if (sentParts.length === 0) kept.push(fact.name);",
+  "audit": [
+   "src/lib/__tests__/piece-d-rounds-formats-words.audit.test.ts"
+  ],
+  "anchor": "judgePress's kept (re-anchored on 6b50210e4, the join with the final hook)"
+ },
+ {
+  "what": "SS31 (LANDS WITH THE BUILD) the holder's kept fact said with the points' subject: 'The points to win was changed to <Rowan> ...' (CU-2h, CU-2hn red)",
+  "file": "src/app/actions/cup.ts",
+  "from": "\"The holder\"",
+  "to": "\"The points to win\"",
+  "audit": [
+   "src/lib/__tests__/piece-d-rounds-formats-words.audit.test.ts"
+  ],
+  "anchor": "the holder's subject handed to keptSentence (the ruling, 2: subject 'The holder'). NOT on ed8e75c82 (only 'The holder has to be one of the two teams.', which this does not match). The builder confirms it occurs once on the build's head."
+ },
+ {
+  "what": "RFW1 way A answered Back to 95%: the refusal to a press of Use the standard quotes a Back button Rounds & formats does not draw (RF-1, RF-2, RF-3, RF-4, RF-6)",
+  "file": "src/lib/domain/seen-figure.ts",
+  "from": "export const pressedOverUnseen = (now: string, pressed: string): string => `${changedElsewhere(now)} You pressed ${pressed}: press it again to replace it.`;",
+  "to": "export const pressedOverUnseen = (now: string, pressed: string): string => `${changedElsewhere(now)} You pressed ${pressed === \"Use the standard\" ? \"Back to 95%\" : pressed}: press it again to replace it.`;",
+  "audit": [
+   "src/lib/__tests__/piece-d-rounds-formats-words.audit.test.ts"
+  ],
+  "anchor": "applies on 3b388da95 and changes nothing a test sees there (no door yet says Use the standard). Run on the BUILD head: it bites when way A's words go through pressedOverUnseen with the button's words, whatever the constant is called (it compares the value). If the build gives way A a function of its own or changes this line, re-anchor to that function's 'You pressed' template, same replacement."
+ },
+ {
+  "what": "RFW2 a figure put in the button's text: the shut line's Use the standard reads '95% Use the standard' (RF-12)",
+  "file": "src/components/room/SetupRow.tsx",
+  "from": "onClick={toStandard}>",
+  "to": "onClick={toStandard}>{(standardSays ?? \"\").match(/\\d+%/)?.[0]}{\" \"}",
+  "audit": [
+   "src/lib/__tests__/piece-d-rounds-formats-words.audit.test.ts"
+  ],
+  "anchor": "applies on 3b388da95 and on the build if SetupRow keeps its toStandard handler. On 3b388da95 RF-12 is green, so this one may be run on either head."
+ },
+ {
+  "what": "RFW3 'You typed 100%' left on the 100% radio: a radio chosen is said as a figure typed (RF-8)",
+  "file": "src/lib/domain/seen-figure.ts",
+  "from": "export const choseOverUnseen = (now: string, chose: string): string => `${changedElsewhere(now)} You chose ${chose}: choose it again to replace it.`;",
+  "to": "export const choseOverUnseen = (now: string, chose: string): string => (chose === \"100%\" ? typedOverUnseen(now, chose) : `${changedElsewhere(now)} You chose ${chose}: choose it again to replace it.`);",
+  "audit": [
+   "src/lib/__tests__/piece-d-rounds-formats-words.audit.test.ts"
+  ],
+  "anchor": "applies on 3b388da95 (where RF-8 is red by design: the door says You typed 100% already). Run on the BUILD head: it bites when the radio's words go through choseOverUnseen; if the build words the radios elsewhere, re-anchor to that template."
+ },
+ {
+  "what": "RFW4 'press it again' left on sentence 5: held is the standard itself, the line no longer draws Use the standard, and the person is sent to press it (RF-11a, RF-11b)",
+  "file": "src/lib/domain/seen-figure.ts",
+  "from": "That is the standard.",
+  "to": "That is the standard. You pressed Use the standard: press it again to replace it.",
+  "audit": [
+   "src/lib/__tests__/piece-d-rounds-formats-words.audit.test.ts"
+  ],
+  "anchor": "Re-anchored on the build: sentence 5 is written once, in seen-figure.ts `changedToTheStandard`, and 'from' occurs once there (saysChangedElsewhere does not name it: the door SAVES here, `heldIsTheStandard` in teams.ts, and the screen says it after 'Allowance saved.'). NOT APPLIED on 3b388da95 by design."
+ },
+ {
+  "what": "(19) a round of sides is told its pot may be worked out sooner, which nobody can bring about",
+  "file": "src/components/ContestsClient.tsx",
+  "from": "{playedBySides\n                        ?",
+  "to": "{playedBySides && false\n                        ?",
+  "unit": [
+   "src/lib/__tests__/render.test.tsx"
+  ]
+ },
+ {
+  "what": "(20) the Prizes screen does not say that its round is played by sides",
+  "file": "src/app/(app)/prizes/page.tsx",
+  "from": "playedBySides={needsTeams(week.format)}",
+  "to": "playedBySides={needsTeams(week.format) && false}",
+  "unit": [
+   "src/lib/__tests__/render.test.tsx"
+  ]
+ },
+ {
+  "what": "HAND 4 where no set is kept, the set a flight names is not counted when the flights are made",
+  "file": "src/lib/services/division-handicap.ts",
+  "from": "      field.map((p) => ({ ...p, flightTeeId: flightTeeOf.get(p.id) ?? null })),",
+  "to": "      field.map((p) => ({ ...p, flightTeeId: flightTeeOf.size < 0 ? \"\" : null })),",
+  "unit": [
+   "src/lib/__tests__/roster-tees-keeps-no-set.test.ts"
+  ]
+ },
+ {
+  "what": "SS10 (extra, rounds-card.test.tsx:256) way A's figure step sent as a choice, not as Use the standard",
+  "file": "src/components/rounds/RoundsCard.tsx",
+  "from": "() => setShare(r, 0, \"standard\")",
+  "to": "() => setShare(r, 0, \"chose\")",
+  "unit": [
+   "src/lib/__tests__/rounds-card.test.tsx"
+  ],
+  "anchor": "RoundsCard.tsx:1241 on 6ed22a50e, inside the line SS7 changes (each applied alone). RF-1 to RF-6 in the audit file would go red too; only the unit file is named, to keep the run short."
+ },
+ {
+  "what": "SS11 (extra, rounds-card.test.tsx:191, 382, 400, 401) the editor's radios sent as a figure typed",
+  "file": "src/components/rounds/RoundsCard.tsx",
+  "from": "sharePick === \"standard\" && !standardShare ? \"each\" : \"chose\";",
+  "to": "sharePick === \"standard\" && !standardShare ? \"each\" : \"typed\";",
+  "unit": [
+   "src/lib/__tests__/rounds-card.test.tsx"
+  ],
+  "anchor": "shareBy on 6ed22a50e (RoundsCard.tsx:686)."
+ },
+ {
+  "what": "[course cards] D22: the take compares the directory with what was shown instead of what it answers now, so a changed directory card is taken",
+  "file": "src/app/actions/courses.ts",
+  "from": "  if (!sameCard(seen.shown, fresh.card)) {",
+  "to": "  if (!sameCard(fresh.card, fresh.card)) {",
+  "audit": [
+   "src/lib/__tests__/taking-the-directory-card-changes-only-the-card-judged.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[course cards] G-I5 a card save writes over a card somebody else saved while it ran (the take's own guard): the directory's card lands over the other tab's",
+  "file": "src/lib/services/corrected-card.ts",
+  "from": "  const theCardRead = { id: courseId, pars: old.pars, strokeIndex: old.strokeIndex };",
+  "to": "  const theCardRead = { id: courseId };",
+  "audit": [
+   "src/lib/__tests__/taking-the-directory-card-keeps-its-guards.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[course cards] G-I6 a take changes every course of the club holding the same card, so a twin of one name and one listing is changed too",
+  "file": "src/lib/services/corrected-card.ts",
+  "from": "  const theCardRead = { id: courseId, pars: old.pars, strokeIndex: old.strokeIndex };",
+  "to": "  const theCardRead = { organizationId, pars: old.pars, strokeIndex: old.strokeIndex };",
+  "audit": [
+   "src/lib/__tests__/taking-the-directory-card-keeps-its-guards.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[course cards] G-I4 a take with nothing changed does not mark the card checked by the person who compared it",
+  "file": "src/app/actions/courses.ts",
+  "from": "    ...(keptOwnIndex ? {} : { verifiedAt: new Date(), verifiedBy: session?.name ?? \"\" }),",
+  "to": "    ...(keptOwnIndex || session ? {} : { verifiedAt: new Date(), verifiedBy: session?.name ?? \"\" }),",
+  "audit": [
+   "src/lib/__tests__/taking-the-directory-card-keeps-its-guards.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[course cards] G-I7 a card pasted under a name the club already has makes a second course of that name",
+  "file": "src/lib/services/course-library.ts",
+  "from": "  if (already) {",
+  "to": "  if (already && name === \"\") {",
+  "audit": [
+   "src/lib/__tests__/taking-the-directory-card-keeps-its-guards.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[course cards] G-I9 taking the directory's card keeps the club's old yardage, so a directory whose yards alone changed since the check is not taken whole",
+  "file": "src/app/actions/courses.ts",
+  "from": "yards: JSON.stringify(fresh.card.yards),",
+  "to": "yards: course.yards,",
+  "audit": [
+   "src/lib/__tests__/taking-the-directory-card-keeps-its-guards.audit.test.ts"
+  ]
+ },
+ {
+  "what": "(2) a side's card on a round of MATCHES is held too, where the card names only its side and round (a blank matchId): C5",
+  "file": "src/lib/services/round-cards.ts",
+  "from": "    const agreedInAMatch = roundsWithFixtures.has(c.stageId);",
+  "to": "    const agreedInAMatch = c.matchId !== \"\" && roundsWithFixtures.has(c.stageId);",
+  "audit": [
+   "src/lib/__tests__/team-round-money-waits-for-the-close.audit.test.ts"
+  ]
+ },
+ {
+  "what": "(2b) every side's card is held, a match's too, however it is filed: C4",
+  "file": "src/lib/services/round-cards.ts",
+  "from": "    const agreedInAMatch = roundsWithFixtures.has(c.stageId);",
+  "to": "    const agreedInAMatch = c.teamId === \"\" && roundsWithFixtures.has(c.stageId);",
+  "audit": [
+   "src/lib/__tests__/team-round-money-waits-for-the-close.audit.test.ts"
+  ]
+ },
+ {
+  "what": "(3) a singles match card is held until the close: C7, the skins",
+  "file": "src/lib/services/round-cards.ts",
+  "from": "everyFigureHoled(c.strokes), heldFromBoard(c.match.scoreStatus), true, false);",
+  "to": "everyFigureHoled(c.strokes), heldFromBoard(c.match.scoreStatus), c.strokes === \"\", false);",
+  "audit": [
+   "src/lib/__tests__/team-round-money-waits-for-the-close.audit.test.ts"
+  ]
+ },
+ {
+  "what": "(18) a side's card is a match's wherever the TOURNAMENT holds a fixture: a medal beside a round of matches pays on the last hole typed (C14)",
+  "file": "src/lib/services/round-cards.ts",
+  "from": "    const agreedInAMatch = roundsWithFixtures.has(c.stageId);",
+  "to": "    const agreedInAMatch = fixtures.length > 0;",
+  "audit": [
+   "src/lib/__tests__/team-round-money-waits-for-the-close.audit.test.ts"
+  ]
+ },
+ {
+  "what": "E2: the entry import drops the Tee column from the entry",
+  "file": "src/app/actions/tournament.ts",
+  "from": "        preferredTee,\n        gender: (await memberGender(memberId)) || cell(table, cols, \"gender\"),",
+  "to": "        gender: (await memberGender(memberId)) || cell(table, cols, \"gender\"),",
+  "audit": [
+   "src/lib/__tests__/the-entry-files-tee-is-kept.audit.test.ts"
+  ]
+ },
+ {
+  "what": "E2: the entry import does not give the member's record the tee",
+  "file": "src/app/actions/tournament.ts",
+  "from": "phone, ghin, homeClub, preferredTee, handicap, handicapType: said",
+  "to": "phone, ghin, homeClub, handicap, handicapType: said",
+  "audit": [
+   "src/lib/__tests__/the-entry-files-tee-is-kept.audit.test.ts"
+  ]
+ },
+ {
+  "what": "E2: the Tee column under another heading (Preferred tee) is not read",
+  "file": "src/lib/csv.ts",
+  "from": "  preferredTee: [\"preferred tee\", \"tee\", \"tees\", \"default tee\"],",
+  "to": "  preferredTee: [\"tee\", \"tees\", \"default tee\"],",
+  "audit": [
+   "src/lib/__tests__/the-entry-files-tee-is-kept.audit.test.ts"
+  ]
+ },
+ {
+  "what": "E2: a blank Tee cell takes the tee off the member's record",
+  "file": "src/lib/services/roster.ts",
+  "from": "    if (!existing.preferredTee && input.preferredTee?.trim()) fill.preferredTee = input.preferredTee.trim();",
+  "to": "    if (!existing.preferredTee && input.preferredTee?.trim()) fill.preferredTee = input.preferredTee.trim();\n    else if (input.preferredTee !== undefined && !input.preferredTee.trim()) fill.preferredTee = \"\";",
+  "audit": [
+   "src/lib/__tests__/the-entry-files-tee-is-kept.audit.test.ts"
+  ]
+ },
+ {
+  "what": "E2 cure (ruling): the file's tee is matched without ignoring case, so \" yellow \" and \"white\" put nobody on a set",
+  "file": "src/lib/domain/entry-file-tees.ts",
+  "from": "const key = (name: string) => name.trim().toLowerCase();",
+  "to": "const key = (name: string) => name.trim();",
+  "audit": [
+   "src/lib/__tests__/the-entry-files-tee-is-kept.audit.test.ts"
+  ]
+ },
+ {
+  "what": "E2 cure (ruling): the policy is not asked, so Check the list says the column moves players under one set for everyone and under each flight's tees",
+  "file": "src/lib/domain/entry-file-tees.ts",
+  "from": "  if (playerTeeCounts(policy)) return \"moves\";",
+  "to": "  if (policy.length >= 0) return \"moves\";",
+  "audit": [
+   "src/lib/__tests__/the-entry-files-tee-is-kept.audit.test.ts"
+  ]
+ },
+ {
+  "what": "E2 cure: the import never calls the writer, so the file's White and Yellow are kept only as asked and nobody is moved",
+  "file": "src/app/actions/tournament.ts",
+  "from": "      const moved = await setPlayerTee(entered.id, match.teeId);",
+  "to": "      const moved = { ok: true as boolean, error: undefined as string | undefined };",
+  "audit": [
+   "src/lib/__tests__/the-entry-files-tee-is-kept.audit.test.ts"
+  ]
+ },
+ {
+  "what": "E2 cure: a set the course doesn't have is not named beside its row on Check the list",
+  "file": "src/lib/domain/entry-file-tees.ts",
+  "from": "  if (match.kind === \"unknown\") {",
+  "to": "  if (match.kind === (\"never\" as string)) {",
+  "audit": [
+   "src/lib/__tests__/the-entry-files-tee-is-kept.audit.test.ts"
+  ]
+ },
+ {
+  "what": "E2 cure: the line above the rows (what the Tee column will do) is not said on Check the list",
+  "file": "src/app/actions/tournament.ts",
+  "from": "    ...(tees ? { teeLine: FILE_TEE_LINE[tees.state] } : {}),",
+  "to": "    ...(tees ? {} : {}),",
+  "audit": [
+   "src/lib/__tests__/the-entry-files-tee-is-kept.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Join: the flights step past the set the file put a player on",
+  "file": "src/lib/services/division-handicap.ts",
+  "from": "    stage: firstPlayingRound(rounds),\n    event,",
+  "to": "    stage: firstPlayingRound(rounds),\n    event: event && { ...event, teePolicy: \"one\" },",
+  "audit": [
+   "src/lib/__tests__/the-entry-files-tee-is-kept.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Join: the import writes a player's tees itself, so a round already scored does not hold them",
+  "file": "src/app/actions/tournament.ts",
+  "from": "      const moved = await setPlayerTee(entered.id, match.teeId);",
+  "to": "      const moved: { ok: boolean; error?: string } = await prisma.player.update({ where: { id: entered.id }, data: { teeId: match.teeId } }).then(() => ({ ok: true }));",
+  "audit": [
+   "src/lib/__tests__/the-entry-files-tee-is-kept.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Join: a refusal from the Tees box's own action is not told beside the name",
+  "file": "src/app/actions/tournament.ts",
+  "from": "      else teesNotSet.push({ name, why: moved.error ?? \"Those tees weren't saved.\" });",
+  "to": "      else void moved.error;",
+  "audit": [
+   "src/lib/__tests__/the-entry-files-tee-is-kept.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LB8 the index resend is refused as another screen's: the club holds 15.3 and says it was changed meanwhile (IB-C, IB-3, D3)",
+  "lands": "applies and is caught today; re-anchor if the build moves the answer",
+  "file": "src/app/actions/player-index.ts",
+  "from": "if (index === f.from && kind === f.fromKind && f.stored.handicapSource !== \"none\" && membersHoldIt) {",
+  "to": "if (index === f.from && kind !== f.fromKind && f.stored.handicapSource !== \"none\" && membersHoldIt) {",
+  "audit": [
+   "src/lib/__tests__/the-index-door-answers-in-words.audit.test.ts",
+   "src/lib/__tests__/the-index-door-judges-every-figure-seen.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LC8 the index press lets a busy tournament throw instead of saying so (IB-1)",
+  "file": "src/app/actions/player-index.ts",
+  "from": "const stale = await refusedIfBusy(() => prisma",
+  "to": "const stale = await (async (go: () => Promise<boolean | \"member\">, _busy: string): Promise<boolean | \"member\" | { ok: false; error: string }> => go())(() => prisma",
+  "audit": [
+   "src/lib/__tests__/the-index-door-answers-in-words.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LC9 the same index sent again is Saved with no words (IB-3)",
+  "file": "src/app/actions/player-index.ts",
+  "from": "return { ok: true, plan, said: indexChangeDone({ name: f.name, to: index, toKind: kind, plan, alsoMember: !!input?.alsoMember }) };",
+  "to": "return { ok: true };",
+  "audit": [
+   "src/lib/__tests__/the-index-door-answers-in-words.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LC37 an assistant's figure already held, sent and on Members, is told it is done on Members (D6)",
+  "file": "src/app/actions/player-index.ts",
+  "from": "(!f.memberRefusal && !!f.member &&",
+  "to": "(!!f.member &&",
+  "audit": [
+   "src/lib/__tests__/the-index-door-judges-every-figure-seen.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LC38 the organizer's figure already held here and on Members is written again and recorded (D6 CONTROLS)",
+  "file": "src/app/actions/player-index.ts",
+  "from": "const membersHoldIt = !input?.alsoMember || (!f.memberRefusal",
+  "to": "const membersHoldIt = !input?.alsoMember || (input.alsoMember !== true && !f.memberRefusal",
+  "audit": [
+   "src/lib/__tests__/the-index-door-judges-every-figure-seen.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LC5 the last score's instant read on the shared client from behind the lock (the sweep of functions handed a client)",
+  "file": "src/lib/services/tournament-facts.ts",
+  "from": "lastScoredAt(found, db),",
+  "to": "lastScoredAt(found),",
+  "unit": [
+   "src/lib/__tests__/transactions-stay-on-their-own-connection.test.ts"
+  ]
+ },
+ {
+  "what": "LC5b a round's card lines read on the shared client from inside a transaction (the same sweep; it was so before the build)",
+  "file": "src/lib/services/round-venue.ts",
+  "from": "roundCardLines(at.eventId, moved, db)",
+  "to": "roundCardLines(at.eventId, moved)",
+  "unit": [
+   "src/lib/__tests__/transactions-stay-on-their-own-connection.test.ts"
+  ]
+ },
+ {
+  "what": "R26 where one course lacks its index and another its card, both are asked of each (the mix)",
+  "file": "src/lib/domain/board-without-an-index.ts",
+  "from": "lacking.size > 1 ? \"what each course is missing\" : [...lacking].join(\"\")",
+  "to": "[...lacking].join(\" and \")",
+  "unit": [
+   "src/lib/domain/__tests__/a-card-with-no-index-has-no-table.test.ts"
+  ]
+ },
+ {
+  "what": "R27 the mix's end where every course lacks the same (its CONTROL)",
+  "file": "src/lib/domain/board-without-an-index.ts",
+  "from": "lacking.size > 1 ? \"what",
+  "to": "lacking.size > 0 ? \"what",
+  "unit": [
+   "src/lib/domain/__tests__/a-card-with-no-index-has-no-table.test.ts"
+  ]
+ },
+ {
+  "what": "FC11 a whole card is called one with no strokes, so every net board shows words",
+  "file": "src/lib/domain/board-without-an-index.ts",
+  "from": "needsStrokeIndex(card.strokeIndex);",
+  "to": "card.strokeIndex.length > 0;",
+  "unit": [
+   "src/lib/domain/__tests__/a-card-with-no-index-has-no-table.test.ts"
+  ]
+ },
+ {
+  "what": "FC12 the picture of a shared board leaves the words out and draws an empty table",
+  "file": "src/lib/domain/results-card.ts",
+  "from": "  if (view.waits) return { rows: [], note: view.waits };\n",
+  "to": "  if (view.waits === \" \") return { rows: [], note: view.waits };\n",
+  "unit": [
+   "src/lib/domain/__tests__/a-card-with-no-index-has-no-table.test.ts"
+  ]
+ },
+ {
+  "what": "FC5 an assistant is sent to a course library he has not got",
+  "file": "src/lib/domain/round-card-status.ts",
+  "from": "const library = asksAnOrganizer ? ",
+  "to": "const library = asksAnOrganizer && as === \"\" ? ",
+  "unit": [
+   "src/lib/domain/__tests__/round-card-status.test.ts"
+  ]
+ },
+ {
+  "what": "T1-J2 the rule about a card with no stroke index begins on the other rule's day",
+  "file": "src/lib/domain/rule-dates.ts",
+  "from": "export const BOARDS_NEED_AN_INDEX_FROM = new Date(BOARDS_NEED_AN_INDEX_ON);",
+  "to": "export const BOARDS_NEED_AN_INDEX_FROM = new Date(FLIGHT_OF_ONE_RULE_ON);",
+  "unit": [
+   "src/lib/domain/__tests__/rule-dates.test.ts"
+  ]
+ },
+ {
+  "what": "B5 a stored Stableford is read as its own word says (the unit row)",
+  "file": "src/lib/domain/week-basis.ts",
+  "from": "return weekBasis(scoringBasis, format) !== \"gross\";",
+  "to": "return scoringBasis !== \"gross\" || format === \"none\";",
+  "unit": [
+   "src/lib/domain/__tests__/stableford-is-off-handicap.test.ts"
+  ]
+ },
+ {
+  "what": "LC54 two matches are said as one",
+  "file": "src/lib/domain/round-card-status.ts",
+  "from": "  return count === 1\n    ? { what:",
+  "to": "  return count >= 1\n    ? { what:",
+  "unit": [
+   "src/lib/domain/__tests__/tournament-status.test.ts"
+  ]
+ },
+ {
+  "what": "LC55 the rounds are counted, not their matches: two at one course are said as one",
+  "file": "src/lib/domain/round-card-status.ts",
+  "from": "const count = rounds.flatMap((r) => r.matches ?? []).reduce((sum, at) => sum + at.count, 0);",
+  "to": "const count = rounds.length;",
+  "unit": [
+   "src/lib/domain/__tests__/tournament-status.test.ts"
+  ]
+ },
+ {
+  "what": "LC56 the courses are counted, not the matches at each: two at one course are said as one",
+  "file": "src/lib/domain/round-card-status.ts",
+  "from": "reduce((sum, at) => sum + at.count, 0)",
+  "to": "length",
+  "unit": [
+   "src/lib/domain/__tests__/tournament-status.test.ts"
+  ]
+ },
+ {
+  "what": "LC57 Home says that it cannot be scored there, of a round that can",
+  "file": "src/lib/domain/tournament-status.ts",
+  "from": "consequence: matchesOwe([card]).so",
+  "to": "consequence: \"it cannot be scored there\"",
+  "unit": [
+   "src/lib/domain/__tests__/tournament-status.test.ts"
+  ]
+ },
+ {
+  "what": "WF4b a list of names is cut at eighteen (the rule's own test)",
+  "file": "src/lib/domain/who-is-in.ts",
+  "from": "return Array.isArray(ids) ? [ids.filter(isName)] : [];",
+  "to": "return Array.isArray(ids) ? [ids.filter(isName).slice(0, 18)] : [];",
+  "unit": [
+   "src/lib/domain/__tests__/who-is-in.test.ts"
+  ]
+ }
+]
