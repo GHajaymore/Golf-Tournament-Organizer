@@ -1,0 +1,669 @@
+[
+ {
+  "what": "The number is left for every player of the round, not only for the cards it took: a player who never had a card is refused on the first hole",
+  "file": "src/app/actions/tournament.ts",
+  "from": "...cardsTaken.map((c) => ({ key: cardKey({ playerId: c.playerId }), writeNo: c.writeNo, blank: nobodyWroteOn({ strokes: c.strokes, marks: c.pickUpMarks }) })),",
+  "to": "...cardsTaken.map((c) => ({ key: cardKey({ playerId: c.playerId }), writeNo: c.writeNo, blank: nobodyWroteOn({ strokes: c.strokes, marks: c.pickUpMarks }) })), ...(await tx.player.findMany({ where: { eventId }, select: { id: true } })).map((p) => ({ key: cardKey({ playerId: p.id }), writeNo: 0, blank: false })),",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-cleared-round-marks-only-the-cards-it-took.audit.test.ts",
+   "src/lib/__tests__/a-page-drawn-after-a-clear-is-told-its-number.audit.test.ts"
+  ]
+ },
+ {
+  "what": "The Clear's number is worked out without the marks already on the round: a card numbered from 1 under an old mark takes it back down",
+  "file": "src/lib/domain/save-order.ts",
+  "from": "return Math.max(0, ...numbersTaken, ...marksTaken) + 1;",
+  "to": "return Math.max(0, ...numbersTaken, ...marksTaken.map(() => 0)) + 1;",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-cleared-round-and-the-scores-after-it.audit.test.ts"
+  ]
+ },
+ {
+  "what": "The number is each press's own 1, whatever the cards were at: a save from before it is as new as the Clear",
+  "file": "src/lib/domain/save-order.ts",
+  "from": "return Math.max(0, ...numbersTaken, ...marksTaken) + 1;",
+  "to": "return Math.max(0, ...numbersTaken.map(() => 0), ...marksTaken.map(() => 0)) + 1;",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-cleared-round-marks-only-the-cards-it-took.audit.test.ts",
+   "src/lib/__tests__/a-cleared-round-and-the-scores-after-it.audit.test.ts"
+  ]
+ },
+ {
+  "what": "The blank cards given back to a cut's field are made with the defaults: number 0, nothing remembered",
+  "file": "src/app/actions/tournament.ts",
+  "from": "strokes: blank, writeNo: from(c.playerId).writeNo, sends: from(c.playerId).sends }",
+  "to": "strokes: blank, writeNo: from(c.playerId).writeNo * 0, sends: from(c.playerId).sends && \"\" }",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-cleared-round-gives-back-the-cards-of-a-cut.audit.test.ts"
+  ]
+ },
+ {
+  "what": "The blank cards of a cut dealt again are made with the defaults",
+  "file": "src/lib/services/regroup.ts",
+  "from": "strokes: emptyStrokes, writeNo: from(p.id).writeNo, sends: from(p.id).sends }",
+  "to": "strokes: emptyStrokes, writeNo: from(p.id).writeNo * 0, sends: from(p.id).sends && \"\" }",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-cleared-round-gives-back-the-cards-of-a-cut.audit.test.ts"
+  ]
+ },
+ {
+  "what": "The match half of a round's Clear writes the result away and no `sends`: a match's first card forgets the Clear",
+  "file": "src/app/actions/tournament.ts",
+  "from": "data: { ...noResult(n), ...STAMPED, writeNo: order.writeNo, sends: order.sends },",
+  "to": "data: { ...noResult(n), ...STAMPED, writeNo: order.writeNo },",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-cleared-round-stays-clear-when-the-save-is-sent-again.audit.test.ts",
+   "src/lib/__tests__/a-cleared-round-marks-only-the-cards-it-took.audit.test.ts"
+  ]
+ },
+ {
+  "what": "The cards' numbers are read outside the transaction, before the lock: a save that lands while the Clear waits is above its number",
+  "file": "src/app/actions/tournament.ts",
+  "from": "      async (tx): Promise<ClearScoresOutcome & { tally?: ClearTally }> => {",
+  "to": "      async (tx): Promise<ClearScoresOutcome & { tally?: ClearTally }> => { const numbersBeforeTheLock = await prisma.scorecard.findMany({ where: { eventId, stageId }, select: { id: true, writeNo: true } });",
+  "also": [
+   {
+    "from": "...cardsTaken.map((c) => ({ key: cardKey({ playerId: c.playerId }), writeNo: c.writeNo, blank: nobodyWroteOn({ strokes: c.strokes, marks: c.pickUpMarks }) })),",
+    "to": "...cardsTaken.map((c) => ({ key: cardKey({ playerId: c.playerId }), writeNo: numbersBeforeTheLock.find((b) => b.id === c.id)?.writeNo ?? 0, blank: nobodyWroteOn({ strokes: c.strokes, marks: c.pickUpMarks }) })),"
+   }
+  ],
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-save-lands-while-a-round-is-cleared.audit.test.ts"
+  ]
+ },
+ {
+  "what": "The key leaves the player out: a side's own ball and its one card answer for each other",
+  "file": "src/lib/domain/save-order.ts",
+  "from": "`t:${card.teamId}:${card.playerId}`",
+  "to": "`t:${card.teamId}:${card.playerId.slice(0, 0)}`",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-cleared-round-marks-only-the-cards-it-took.audit.test.ts"
+  ]
+ },
+ {
+  "what": "A card nobody has begun is handed the Clear's number and none of its stamps: a press from before it is written",
+  "file": "src/lib/services/save-order.ts",
+  "from": "return { writeNo: n, sends: clearedAt(n, holes) };",
+  "to": "return { writeNo: n, sends: readSends(\"\", holes) };",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-cleared-round-stays-clear-when-the-save-is-sent-again.audit.test.ts",
+   "src/lib/__tests__/a-cleared-round-marks-only-the-cards-it-took.audit.test.ts",
+   "src/lib/__tests__/a-cleared-round-and-the-scores-after-it.audit.test.ts"
+  ]
+ },
+ {
+  "what": "A card nobody has begun starts from nothing again: the fault as it was",
+  "file": "src/lib/services/save-order.ts",
+  "from": "const n = numberOfANewCard(stage?.cleared, where.key);",
+  "to": "const n = numberOfANewCard(stage?.cleared, where.key) * 0;",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-cleared-round-stays-clear-when-the-save-is-sent-again.audit.test.ts",
+   "src/lib/__tests__/a-cleared-round-marks-only-the-cards-it-took.audit.test.ts",
+   "src/lib/__tests__/a-cleared-round-and-the-scores-after-it.audit.test.ts",
+   "src/lib/__tests__/a-save-lands-while-a-round-is-cleared.audit.test.ts"
+  ]
+ },
+ {
+  "what": "clearedAt stamps the number under the Clear's",
+  "file": "src/lib/domain/save-order.ts",
+  "from": "(): Stamp => ({ no, value: null })",
+  "to": "(): Stamp => ({ no: no - 1, value: null })",
+  "unit": [
+   "src/lib/__tests__/a-cleared-card-leaves-its-number.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-cleared-round-stays-clear-when-the-save-is-sent-again.audit.test.ts"
+  ]
+ },
+ {
+  "what": "numberOfANewCard answers 1 for a card that was never cleared",
+  "file": "src/lib/domain/save-order.ts",
+  "from": "readCleared(column).get(key) ?? 0",
+  "to": "readCleared(column).get(key) ?? 1",
+  "unit": [
+   "src/lib/__tests__/a-cleared-card-leaves-its-number.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-cleared-round-marks-only-the-cards-it-took.audit.test.ts"
+  ]
+ },
+ {
+  "what": "/me/card, the player's own card: left at 0",
+  "file": "src/app/(player)/me/card/page.tsx",
+  "from": "initialWriteNo={me.round.card?.writeNo ?? me.round.newCardNo ?? 0}",
+  "to": "initialWriteNo={me.round.card?.writeNo ?? 0}",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-page-drawn-after-a-clear-is-told-its-number.audit.test.ts"
+  ]
+ },
+ {
+  "what": "/me/card, a partner's card: left at 0",
+  "file": "src/lib/services/group-cards.ts",
+  "from": "writeNo: row?.writeNo ?? numberOfANewCard(",
+  "to": "writeNo: row?.writeNo ?? 0 * numberOfANewCard(",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-page-drawn-after-a-clear-is-told-its-number.audit.test.ts"
+  ]
+ },
+ {
+  "what": "/play, the player's own card: left at 0",
+  "file": "src/app/play/page.tsx",
+  "from": "cardWriteNo={existing?.writeNo ?? numberOfANewCard(",
+  "to": "cardWriteNo={existing?.writeNo ?? 0 * numberOfANewCard(",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-page-drawn-after-a-clear-is-told-its-number.audit.test.ts"
+  ]
+ },
+ {
+  "what": "/play, a partner's card kept by the group's scorer: left at 0",
+  "file": "src/app/play/page.tsx",
+  "from": "writeNo: mateCards.find((c) => c.playerId === id)?.writeNo ?? numberOfANewCard(",
+  "to": "writeNo: mateCards.find((c) => c.playerId === id)?.writeNo ?? 0 * numberOfANewCard(",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-page-drawn-after-a-clear-is-told-its-number.audit.test.ts"
+  ]
+ },
+ {
+  "what": "/entry, a player's card: the marks are not put beside the cards' numbers",
+  "file": "src/app/(app)/entry/page.tsx",
+  "from": "...(everyCardBegun ? {} : numbersLeftForPlayers(clearedOfRound(stage.id))),",
+  "to": "...(everyCardBegun ? {} : numbersLeftForPlayers(\"\")),",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-page-drawn-after-a-clear-is-told-its-number.audit.test.ts"
+  ]
+ },
+ {
+  "what": "/entry, a side's card: left at 0",
+  "file": "src/app/(app)/entry/page.tsx",
+  "from": "(matchId === \"\" ? numberOfANewCard(cleared, cardKey({ teamId, playerId })) : 0);",
+  "to": "(matchId === \"\" ? 0 * numberOfANewCard(cleared, cardKey({ teamId, playerId })) : 0);",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-page-drawn-after-a-clear-is-told-its-number.audit.test.ts"
+  ]
+ },
+ {
+  "what": "The marks are handed to every read of a round",
+  "file": "src/lib/db.ts",
+  "from": "stage: { cleared: true },",
+  "to": "// stage: left out",
+  "unit": [
+   "src/lib/__tests__/one-score-rule-has-one-home.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "The answer no longer says it was a Clear, in the flag or in the words: the phone tells the player another phone changed the hole",
+  "file": "src/lib/services/scorecard-write.ts",
+  "from": "const byAClear = await clearedByTheClub(prisma, onItsRound, order, verdict.disputed);",
+  "to": "const byAClear = (await clearedByTheClub(prisma, onItsRound, order, verdict.disputed)) && false;",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-cleared-round-and-the-scores-after-it.audit.test.ts"
+  ]
+ },
+ {
+  "what": "A cut made again takes the card of a player it leaves out and leaves no number on the round: a save from before the cut is written on the card the player is given when he comes back",
+  "file": "src/lib/services/stroke-cut.ts",
+  "from": "    stale.map((c) => ({ key: cardKey({ playerId: c.playerId }), writeNo: c.writeNo, blank: nobodyWroteOn({ strokes: c.strokes, marks: c.pickUpMarks }) })),",
+  "to": "    stale.slice(0, 0).map((c) => ({ key: cardKey({ playerId: c.playerId }), writeNo: c.writeNo, blank: nobodyWroteOn({ strokes: c.strokes, marks: c.pickUpMarks }) })),",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-card-a-cut-took-out-stays-out.audit.test.ts"
+  ]
+ },
+ {
+  "what": "The first write of a card does not look at the round again after its insert: a card judged as new before a Clear, and written after a score and that Clear, stays",
+  "file": "src/lib/services/save-order.ts",
+  "from": "if (numberOfANewCard(stage?.cleared, where.key) !== from) throw new ClearedSince();",
+  "to": "if (numberOfANewCard(stage?.cleared, where.key) !== from && made.count < 0) throw new ClearedSince();",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-save-lands-while-a-round-is-cleared.audit.test.ts"
+  ]
+ },
+ {
+  "what": "The Clear deletes by the round, not by the cards it read: a first card that lands while it runs is taken and leaves no number",
+  "file": "src/app/actions/tournament.ts",
+  "from": "const cards = await tx.scorecard.deleteMany({ where: { id: { in: cardsTaken.map((c) => c.id) } } });",
+  "to": "const cards = await tx.scorecard.deleteMany({ where: whose });",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-save-lands-while-a-round-is-cleared.audit.test.ts"
+  ]
+ },
+ {
+  "what": "A match cleared with its round takes a number that is not above its cards': a card of the match begun after starts under a save from before the Clear",
+  "file": "src/lib/services/save-order.ts",
+  "from": "const no = numberOfAMatchClear(match, cards);",
+  "to": "const no = numberOfAMatchClear(match, []);",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-cleared-round-stays-clear-when-the-save-is-sent-again.audit.test.ts"
+  ]
+ },
+ {
+  "what": "1a A file's stroke card after a Clear is made with the defaults: number 0, nothing known, so a save from before the Clear fills the hole again",
+  "file": "src/app/actions/tournament.ts",
+  "from": "strokes: json, pickUpMarks, writeNo: starts?.writeNo ?? 0, sends: starts?.sends ?? \"\", ",
+  "to": "strokes: json, pickUpMarks, writeNo: 0, sends: \"\", ",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-file-after-a-clear-starts-from-its-number.audit.test.ts"
+  ]
+ },
+ {
+  "what": "1a A file's side card after a Clear is made with the defaults",
+  "file": "src/app/actions/tournament.ts",
+  "from": "strokes: JSON.stringify(strokes), writeNo: starts?.writeNo ?? 0, sends: starts?.sends ?? \"\" }],",
+  "to": "strokes: JSON.stringify(strokes), writeNo: 0, sends: \"\" }],",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-file-after-a-clear-starts-from-its-number.audit.test.ts"
+  ]
+ },
+ {
+  "what": "1b A blank card nobody wrote on leaves its number with a round's Clear: its player is told the club cleared a card he never had a score on",
+  "file": "src/app/actions/tournament.ts",
+  "from": "...cardsTaken.map((c) => ({ key: cardKey({ playerId: c.playerId }), writeNo: c.writeNo, blank: nobodyWroteOn({ strokes: c.strokes, marks: c.pickUpMarks }) })),",
+  "to": "...cardsTaken.map((c) => ({ key: cardKey({ playerId: c.playerId }), writeNo: c.writeNo, blank: false })),",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-cleared-round-marks-only-the-cards-it-took.audit.test.ts",
+   "src/lib/__tests__/a-cleared-round-gives-back-the-cards-of-a-cut.audit.test.ts"
+  ]
+ },
+ {
+  "what": "1b A match nobody had scored is marked cleared with its round: the first tap on it from a page opened before is refused",
+  "file": "src/lib/services/save-order.ts",
+  "from": "if (!scored && cards.length === 0 && match.sends === \"\") return { writeNo: { increment: 1 }, sends: \"\" };",
+  "to": "if (!scored && cards.length < 0) return { writeNo: { increment: 1 }, sends: match.sends };",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-cleared-round-marks-only-the-cards-it-took.audit.test.ts"
+  ]
+ },
+ {
+  "what": "1b A blank card of a cut made again leaves its number: the player given a card back is told of a Clear nobody made",
+  "file": "src/lib/services/stroke-cut.ts",
+  "from": "    stale.map((c) => ({ key: cardKey({ playerId: c.playerId }), writeNo: c.writeNo, blank: nobodyWroteOn({ strokes: c.strokes, marks: c.pickUpMarks }) })),",
+  "to": "    stale.map((c) => ({ key: cardKey({ playerId: c.playerId }), writeNo: c.writeNo, blank: false })),",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-card-a-cut-took-out-stays-out.audit.test.ts",
+   "src/lib/__tests__/a-cleared-round-gives-back-the-cards-of-a-cut.audit.test.ts"
+  ]
+ },
+ {
+  "what": "1b A blank card of a round dealt again leaves its number",
+  "file": "src/lib/services/regroup.ts",
+  "from": "          dealtBefore.map((c) => ({ key: cardKey({ playerId: c.playerId }), writeNo: c.writeNo, blank: nobodyWroteOn({ strokes: c.strokes, marks: c.pickUpMarks }) })),",
+  "to": "          dealtBefore.map((c) => ({ key: cardKey({ playerId: c.playerId }), writeNo: c.writeNo, blank: false })),",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-cleared-round-gives-back-the-cards-of-a-cut.audit.test.ts"
+  ]
+ },
+ {
+  "what": "23, the sides' twin: the Clear deletes the sides' cards by the round and not by the cards it read: a first card that lands while it waits is taken with no number left",
+  "file": "src/app/actions/tournament.ts",
+  "from": "const sideCards = await tx.teamScorecard.deleteMany({ where: { id: { in: sideCardsTaken.map((c) => c.id) } } });",
+  "to": "const sideCards = await tx.teamScorecard.deleteMany({ where: taken.sideCards });",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-save-lands-while-a-round-is-cleared.audit.test.ts"
+  ]
+ },
+ {
+  "what": "1d The chooser says its own sentence over the club's: a player whose holes the club cleared is told somebody changed a score",
+  "file": "src/components/CardConflict.tsx",
+  "from": "body: clubSaid ?? \"Somebody else, usually the committee,",
+  "to": "body: \"Somebody else, usually the committee,",
+  "unit": [
+   "src/lib/__tests__/the-club-says-it-cleared-the-card.test.tsx"
+  ],
+  "audit": []
+ },
+ {
+  "what": "1d The question drops the club's words: the chooser is never handed them",
+  "file": "src/components/useClubCard.ts",
+  "from": "theirs: taken.card, ...(clubSaid ? { said: clubSaid } : {}) });",
+  "to": "theirs: taken.card, ...(clubSaid ? {} : {}) });",
+  "unit": [
+   "src/lib/__tests__/the-club-says-it-cleared-the-card.test.tsx"
+  ],
+  "audit": []
+ },
+ {
+  "what": "1e `true` in the concession's place is left there: a page of before the join has its result read as conceded by nobody and pressed",
+  "file": "src/lib/domain/arguments-in-place.ts",
+  "from": "return typeof concession === \"boolean\" ? { concession: undefined, unpressed: unpressed ?? concession } : { concession, unpressed };",
+  "to": "return typeof concession === \"bigint\" ? { concession: undefined, unpressed: unpressed ?? concession } : { concession, unpressed };",
+  "unit": [
+   "src/lib/__tests__/an-argument-sent-one-place-earlier.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "1e What a Clear's page showed, sent one place early, is read as the cards it started from",
+  "file": "src/lib/domain/arguments-in-place.ts",
+  "from": "return given === undefined || given === null || Array.isArray(given) ? { startedFrom: startedFrom ?? undefined, showed } : { startedFrom: undefined, showed: showed ?? given };",
+  "to": "return given === undefined || given === null || Array.isArray(given) ? { startedFrom: startedFrom ?? undefined, showed } : { startedFrom, showed };",
+  "unit": [
+   "src/lib/__tests__/an-argument-sent-one-place-earlier.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "1e `applyMatchResult` no longer reads its arguments into place",
+  "file": "src/app/actions/tournament.ts",
+  "from": "({ concession, unpressed } = resultArgumentsInPlace(concession, unpressed));",
+  "to": "void resultArgumentsInPlace(concession, unpressed);",
+  "unit": [
+   "src/lib/__tests__/an-argument-sent-one-place-earlier.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "Late tap 1: a tap is judged on the match's own record, not beside its cards: that page's later stroke score is written over (19c, three doors)",
+  "file": "src/lib/services/tapped-holes-write.ts",
+  "from": "sends: withTheCardsPresses(sends, cards, page), sent,",
+  "to": "sends: cards.length < 0 ? withTheCardsPresses(sends, cards, page) : sends, sent,",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-late-save-on-real-rows.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Late tap 2, Score entry: a Final result is judged beside no cards: one held up behind a later score goes over it",
+  "file": "src/app/actions/tournament.ts",
+  "from": "after: written.holes, cards: page ? await pressesOnTheCards({ id: matchId, eventId }, total) : [] });",
+  "to": "after: written.holes, cards: page && total < 0 ? await pressesOnTheCards({ id: matchId, eventId }, total) : [] });",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-late-save-on-real-rows.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Late tap 2, the round code: a Final result is judged beside no cards",
+  "file": "src/app/actions/play.ts",
+  "from": "after: holes, cards: page ? await pressesOnTheCards({ id: matchId, eventId: session.eventId }, total) : [] });",
+  "to": "after: holes, cards: page && total < 0 ? await pressesOnTheCards({ id: matchId, eventId: session.eventId }, total) : [] });",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-late-save-on-real-rows.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Late tap 3: a card that moves a hole leaves the pages' presses on it as they were: the hole is still its page's own, and a tap from before the score is written (22)",
+  "file": "src/lib/domain/save-order.ts",
+  "from": "last: t.last.map((n, i) => (moved.includes(i) ? -Math.abs(n) : n)) }));",
+  "to": "last: t.last.map((n, i) => (moved.includes(i) ? n : n)) }));",
+  "unit": [
+   "src/lib/__tests__/a-moved-hole-is-not-a-clear.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-late-save-on-real-rows.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Late tap 4: the card's stamp is written without moving the match's number: a page opened between the card and the rework is asked about a hole nobody changed since",
+  "file": "src/lib/services/match-started-from.ts",
+  "from": "data: { under: left.under, resultOnly: left.resultOnly, ...STAMPED, ...(stamped === null ? {} : { sends: stamped }) },",
+  "to": "data: { under: left.under, resultOnly: left.resultOnly, ...(stamped === null ? {} : { sends: stamped }) },",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-late-save-on-real-rows.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Late tap 5: the record made for judging is stored on the match: the cards' presses are copied onto it, and a second card's first save with a lower press is dropped",
+  "file": "src/lib/services/tapped-holes-write.ts",
+  "from": "sends: sendsColumn(sendsAfter({ sends: kept, no: row.writeNo + 1, before: stored, after: verdict.card, page,",
+  "to": "sends: sendsColumn(sendsAfter({ sends: page ? withTheCardsPresses(kept, cards, page) : kept, no: row.writeNo + 1, before: stored, after: verdict.card, page,",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-late-save-on-real-rows.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Late tap 6: the holes a card moved are taken from its filled cells, not from the cells that changed: the same card sent again stamps every hole, and another phone's own tap is asked about",
+  "file": "src/lib/services/match-started-from.ts",
+  "from": ".filter((i) => (after[i] ?? null) !== (before[i] ?? null));",
+  "to": ".filter((i) => (after[i] ?? null) !== null);",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-late-save-on-real-rows.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Late tap 7: the tap's write no longer asks for the presses it was judged by: a stroke score that lands whole between its read and its write is written over",
+  "file": "src/lib/services/tapped-holes-write.ts",
+  "from": "under: row.under, sends: row.sends, scoreStatus: { not: \"confirmed\" } },",
+  "to": "under: row.under, scoreStatus: { not: \"confirmed\" } },",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/two-presses-at-the-club-together.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Late tap, Part B exactly as first designed: a moved hole does not say which Clear it was under, so a whole card in reads as a Clear and the other side's first score is refused",
+  "file": "src/lib/domain/save-order.ts",
+  "from": "{ no, value: holds[i] ?? null, under: clearedUnder(was) }",
+  "to": "{ no, value: holds[i] ?? null }",
+  "unit": [
+   "src/lib/__tests__/a-moved-hole-is-not-a-clear.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-late-save-on-real-rows.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Golf ruling 1: any hole not written is called that page's own later score: the sentence is dropped where somebody else's score stands",
+  "file": "src/lib/domain/save-order.ts",
+  "from": "return cards.some((card) => (lastOf(card, page)[hole] ?? 0) > mine);",
+  "to": "return cards.some((card) => (lastOf(card, page)[hole] ?? 0) >= mine);",
+  "unit": [
+   "src/lib/__tests__/a-moved-hole-is-not-a-clear.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "A player's press is read as the committee's",
+  "file": "src/lib/domain/concession-stands.ts",
+  "from": "session.role === \"player\" ? \"player\" : \"staff\"",
+  "to": "session.role === \"nobody\" ? \"player\" : \"staff\"",
+  "unit": [
+   "src/lib/__tests__/a-concession-stands-until-the-card-is-won.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "A player whose page drew the concession may set it aside",
+  "file": "src/lib/domain/concession-stands.ts",
+  "from": "return by === \"staff\" && drew === concessionMark(row)",
+  "to": "return by !== \"file\" && drew === concessionMark(row)",
+  "unit": [
+   "src/lib/__tests__/concession-stands.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "Staff on a page that drew another concession, or none, may set this one aside",
+  "file": "src/lib/domain/concession-stands.ts",
+  "from": "return by === \"staff\" && drew === concessionMark(row)",
+  "to": "return by === \"staff\" && drew !== \"?\"",
+  "unit": [
+   "src/lib/__tests__/concession-stands.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "A player's result goes over a concession kept beneath the committee's card",
+  "file": "src/lib/domain/concession-stands.ts",
+  "from": "if (row.forfeitedBy === \"\" && beneath && !cup && by !== \"staff\")",
+  "to": "if (row.forfeitedBy === \"\" && beneath && !cup && by === \"file\")",
+  "unit": [
+   "src/lib/__tests__/concession-stands.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "Whoever saves it, a won card takes the concession off",
+  "file": "src/lib/domain/concession-kept.ts",
+  "from": "if (standsOverAWonCard(input)) return { under: entryUnder };",
+  "to": "if (startHole < 0 && standsOverAWonCard(input)) return { under: entryUnder };",
+  "unit": [
+   "src/lib/domain/__tests__/concession-kept.test.ts",
+   "src/lib/__tests__/a-concession-stands-until-the-card-is-won.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "A pair that did not turn up is kept beneath a won card, and stands again",
+  "file": "src/lib/domain/concession-kept.ts",
+  "from": "(row.absentSide ? \"\" : row.forfeitedBy)",
+  "to": "(row.absentSide === \"?\" ? \"\" : row.forfeitedBy)",
+  "unit": [
+   "src/lib/domain/__tests__/concession-kept.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "The desk is told to tell the organizer, and the phone to press Undo concession",
+  "file": "src/lib/domain/concession-kept.ts",
+  "from": "return reader === \"desk\"",
+  "to": "return reader !== \"desk\"",
+  "unit": [
+   "src/lib/domain/__tests__/concession-kept.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "The history says it again each time the same card is sent",
+  "file": "src/lib/domain/concession-kept.ts",
+  "from": "if (over === null || wonByWhoeverConceded(was, starts.was) !== null) return null;",
+  "to": "if (over === null) return null;",
+  "unit": [
+   "src/lib/domain/__tests__/concession-kept.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "A press from a page before this release loses its order: it is read as a concession",
+  "file": "src/lib/domain/arguments-in-place.ts",
+  "from": "return typeof concession === \"object\" && concession !== null ?",
+  "to": "return typeof concession === \"bigint\" ?",
+  "unit": [
+   "src/lib/__tests__/an-argument-sent-one-place-earlier.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "A match bet is paid to the side that conceded and has since won the card",
+  "file": "src/lib/domain/derived-games.ts",
+  "from": "if (onTheCard !== null && onTheCard !== ending.concededBy) return onTheCard;",
+  "to": "if (onTheCard !== null) return onTheCard;",
+  "unit": [
+   "src/lib/domain/__tests__/a-match-ended-early-pays-its-bet.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "A Nassau's eighteen is paid to the side that conceded and has since won it",
+  "file": "src/lib/domain/nassau.ts",
+  "from": "const lostSince = (s: NassauSegment) => to !== null &&",
+  "to": "const lostSince = (s: NassauSegment) => to !== null && holes.length < 0 &&",
+  "unit": [
+   "src/lib/domain/__tests__/a-match-ended-early-pays-its-bet.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "A Final result beside a cup's concession pays the eighteen to the side that conceded",
+  "file": "src/lib/domain/nassau.ts",
+  "from": "if (resultOnly ? !outcome.segments.some(lostSince) :",
+  "to": "if (resultOnly ? outcome.segments.length > 0 :",
+  "unit": [
+   "src/lib/domain/__tests__/a-match-ended-early-pays-its-bet.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "A table counts the holes sent for a pair that was not there",
+  "file": "src/lib/domain/league-meeting.ts",
+  "from": "return rule !== \"whole-card\" && lostByAbsence(m) ? [] : holes;",
+  "to": "return rule === \"whole-card\" && lostByAbsence(m) ? [] : holes;",
+  "unit": [
+   "src/lib/domain/__tests__/absent-pair.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "The league's meetings read those holes, and the pairs' table does not",
+  "file": "src/lib/services/league.ts",
+  "from": "holes: holesForTheTable(onBoard(m), holes, rule),",
+  "to": "holes: holesForTheTable({ ...onBoard(m), absentSide: \"\" }, holes, rule),",
+  "unit": [
+   "src/lib/__tests__/a-league-season-worked-by-hand.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "A file of holes that would win a conceded match is written",
+  "file": "src/app/actions/tournament.ts",
+  "from": "if (standsOverAWonCard({ row: now, holes, startHole, cup: terms.cup, by: \"file\", drew: \"\" })) {",
+  "to": "if (startHole < 0 && standsOverAWonCard({ row: now, holes, startHole, cup: terms.cup, by: \"file\", drew: \"\" })) {",
+  "unit": [
+   "src/lib/__tests__/a-file-of-cards-wipes-no-match.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "The screen names the concession it holds when a kept score is sent again",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "const concession = press === \"tap\" ? concessionMark(m) : \"\";",
+  "to": "const concession = concessionMark(m);",
+  "unit": [
+   "src/lib/__tests__/the-press-sends-the-result-shown.test.tsx"
+  ],
+  "audit": []
+ },
+ {
+  "what": "A round code's card is taken as the committee's",
+  "file": "src/app/actions/play.ts",
+  "from": "entryUnder: \"\", by: \"player\", drew: \"\" })",
+  "to": "entryUnder: \"\", by: \"staff\", drew: row.forfeitedBy })",
+  "unit": [
+   "src/lib/__tests__/a-concession-stands-until-the-card-is-won.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-concession-is-not-lost-to-one-score.audit.test.ts"
+  ]
+ },
+ {
+  "what": "A phone's stroke card is taken as the committee's",
+  "file": "src/lib/services/match-from-cards.ts",
+  "from": "by: enteredBy.by, drew: enteredBy.drew })",
+  "to": "by: \"staff\", drew: row.forfeitedBy })",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-concession-is-not-lost-to-one-score.audit.test.ts"
+  ]
+ }
+]
