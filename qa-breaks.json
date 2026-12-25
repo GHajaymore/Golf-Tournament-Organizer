@@ -1,0 +1,100 @@
+[
+ {
+  "what": "M29: sent on every load, as the club sees it. Red: 'not sent ONCE'.",
+  "file": "src/components/usePendingCard.ts",
+  "from": "          if (window.localStorage.getItem(key) === onDevice.current) forget();",
+  "to": "          if (refusedIs === \"again\" && window.localStorage.getItem(key) === onDevice.current) forget();",
+  "spec": "e2e/an-unsent-score-finds-the-club-after-a-new-draw.spec.ts",
+  "project": "small-phone"
+ },
+ {
+  "what": "M31: nothing is sent, as the club sees it. Red: 'the club's answer is not shown'.",
+  "file": "src/components/KeptCards.tsx",
+  "from": "          found.sends ? (",
+  "to": "          found.sends && found.key === \"\" ? (",
+  "spec": "e2e/an-unsent-score-finds-the-club-after-a-new-draw.spec.ts",
+  "project": "small-phone"
+ },
+ {
+  "what": "M32: the block is drawn only where the page has a match. Red: 'is on no screen, and nobody will ever hear of it'.",
+  "file": "src/components/KeptCards.tsx",
+  "from": "        doors &&\n        unsentFirst.map(",
+  "to": "        doors &&\n        mine.length > 0 &&\n        unsentFirst.map(",
+  "spec": "e2e/an-unsent-score-finds-the-club-after-a-new-draw.spec.ts",
+  "project": "small-phone"
+ },
+ {
+  "what": "M34: forgotten on the club's answer, as the person sees it. Red: 'gone on a reload, and it was never answered'.",
+  "file": "src/components/usePendingCard.ts",
+  "from": "          if (last.fate === \"forgotten\" && keepsTheAnswer && keptNow.current) keepNotTaken(",
+  "to": "          if (last.fate === \"forgotten\" && keepsTheAnswer && keptNow.current && words === \"\") keepNotTaken(",
+  "spec": "e2e/an-unsent-score-finds-the-club-after-a-new-draw.spec.ts",
+  "project": "small-phone"
+ },
+ {
+  "what": "M48: Got it leaves the record on the phone. Red: 'it came back after Got it'.",
+  "file": "src/components/KeptCards.tsx",
+  "from": "<GotIt onClick={() => remove(record)} />",
+  "to": "<GotIt onClick={() => setKept((was) => was.filter((one) => one !== record))} />",
+  "spec": "e2e/an-unsent-score-finds-the-club-after-a-new-draw.spec.ts",
+  "project": "small-phone"
+ },
+ {
+  "what": "M54: the block is under the words that say there is no match. Red: 'the block is under the words'.",
+  "file": "src/app/(player)/me/match/page.tsx",
+  "from": "      {await myMatch({ session, state, me, searchParams, ...hers })}",
+  "to": "      {null}",
+  "also": [
+   {
+    "from": "    <>\n      {/* Above whatever this page draws, a match or none: what this phone",
+    "to": "    <>\n      {await myMatch({ session, state, me, searchParams, ...hers })}\n      {/* Above whatever this page draws, a match or none: what this phone"
+   }
+  ],
+  "spec": "e2e/an-unsent-score-finds-the-club-after-a-new-draw.spec.ts",
+  "project": "small-phone"
+ },
+ {
+  "what": "M55: a long name does not wrap, so a 320px phone scrolls sideways. Red: 'the page scrolls sideways'.",
+  "file": "src/components/KeptCards.tsx",
+  "from": "overflowWrap: \"anywhere\"",
+  "to": "whiteSpace: \"nowrap\"",
+  "spec": "e2e/an-unsent-score-finds-the-club-after-a-new-draw.spec.ts",
+  "project": "phone",
+  "grep": "two long names fit"
+ },
+ {
+  "what": "T6, in a browser. Red: the scramble round is never cleared",
+  "file": "src/lib/domain/league-playoff.ts",
+  "from": "sides.some((s) => s.clubGroupId !== null)",
+  "to": "sides.some((s) => s.clubGroupId !== null && s.clubGroupId === \"\")",
+  "spec": "e2e/clear-round-side-cards.spec.ts",
+  "grep": "the organizer clears a scramble round's side cards"
+ },
+ {
+  "what": "SF1, in a browser on a phone. Red: the first score box stays at one height",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "        {resultsOffWords && (\n          <div style",
+  "to": "        {resultsOffWords && saveState !== \"saving\" && (\n          <div style",
+  "spec": "e2e/a-typed-figure-stays.spec.ts",
+  "project": "phone",
+  "grep": "stays at one height"
+ },
+ {
+  "what": "SF2, in a browser on a phone. Red: the first score box stays at one height",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "style={{ lineHeight: 1.55, minHeight: \"1.55em\" }}",
+  "to": "style={{ lineHeight: 1.55 }}",
+  "spec": "e2e/a-typed-figure-stays.spec.ts",
+  "project": "phone",
+  "grep": "stays at one height"
+ },
+ {
+  "what": "4: Score entry reads the database once more to draw itself. Red: 121 over the ceiling of 120 (126 let it through)",
+  "file": "src/app/(app)/entry/page.tsx",
+  "from": "  const venues = await prisma.course.findMany({",
+  "to": "  await prisma.auditLog.findFirst({ select: { id: true } });\n  const venues = await prisma.course.findMany({",
+  "spec": "e2e/reads-per-draw.spec.ts",
+  "project": "phone",
+  "grep": "Score entry of a round scored on a typed card"
+ }
+]
