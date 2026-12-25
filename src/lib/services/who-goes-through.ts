@@ -83,11 +83,15 @@ export async function saveWhoGoesThrough(
           const told = await tellTheDraw(eventId, stored, by.flightsOn, tx);
           // Why the draw holds fewer than the number just set, as the Bracket says it (`drawIsShort`): the card's sentence cut or no
           // cut, the number's line where players were cut (rulings of 20 and 24 Dec 2026).
-          const short = (await loadEventStateUncached(eventId, undefined, tx))?.drawIsShort ?? [];
+          const state = await loadEventStateUncached(eventId, undefined, tx);
+          const short = state?.drawIsShort ?? [];
           if (!told) return { ok: true as const, said: short.join(" ") };
-          const detail = [whoGoesThroughRecord(change.now, change.was), told.record].filter(Boolean).join(" ");
+          // Kept because nobody can be ranked off a card with no stroke index: the card's sentence alone, here and on the record
+          // (ruling of 25 Dec 2026). "Fewer than two players hold a qualifying place" sent her to wait for scores that are in.
+          const cardIsWhy = told.kept && !!state?.drawWaitsForItsCard;
+          const detail = [whoGoesThroughRecord(change.now, change.was), cardIsWhy ? short.join(" ") : told.record].filter(Boolean).join(" ");
           await tx.auditLog.create({ data: { eventId, matchId: null, actor: by.actor, action: "knockout.arrangement", detail } });
-          return { ok: true as const, said: [told.said, ...short].filter(Boolean).join(" ") };
+          return { ok: true as const, said: [cardIsWhy ? "" : told.said, ...short].filter(Boolean).join(" ") };
         },
         { maxWait: 5_000, timeout: 15_000 },
       ),
@@ -95,20 +99,23 @@ export async function saveWhoGoesThrough(
   );
 }
 
-/** The draw asked of the new number: what is said and what is recorded, or null where nothing is out to the players yet. */
+/**
+ * The draw asked of the new number: what is said and what is recorded, or null where nothing is out to the players yet. `kept`: fewer
+ * than two hold a qualifying place, so there was nobody to draw it again from.
+ */
 async function tellTheDraw(
   eventId: string,
   stored: { bracketMode: string; bracketDraw: string },
   flightsOn: "teeTimes" | "bracket",
   tx: Prisma.TransactionClient,
-): Promise<{ said: string; record: string } | null> {
+): Promise<{ said: string; record: string; kept: boolean } | null> {
   if (stored.bracketMode === "flights") {
     const divided = parseFlightPlan(stored.bracketDraw);
-    return divided ? { said: flightsStayWords(flightsOn), record: FLIGHTS_STAY_RECORD } : null;
+    return divided ? { said: flightsStayWords(flightsOn), record: FLIGHTS_STAY_RECORD, kept: false } : null;
   }
   const asked = await keepPublishedDraw(tx, eventId, { again: true, newSetting: true });
   if (asked === "unasked") return null;
-  if (asked === "stands") return { said: "", record: "" };
+  if (asked === "stands") return { said: "", record: "", kept: false };
   const said = await whatTheDrawAnswered(tx, eventId, asked, parseBracketDraw(stored.bracketDraw), true);
-  return { said, record: drawWordsForTheRecord(said, "arrangement") };
+  return { said, record: drawWordsForTheRecord(said, "arrangement"), kept: asked === "kept" };
 }

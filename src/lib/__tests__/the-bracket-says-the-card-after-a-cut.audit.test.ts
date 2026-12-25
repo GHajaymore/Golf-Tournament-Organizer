@@ -232,8 +232,6 @@ describe("the Bracket after a cut, where the round it is drawn from has no strok
  */
 describe("a draw already made stays, and it is said cut or no cut", () => {
   const STAYS = "The draw already made stays as it is until the stroke index is added.";
-  /** What the press says of a draw it asked again and could not make: with a cut before the knockout it has always said the two together. */
-  const KEPT = "Fewer than two players hold a qualifying place on the scores as they stand, so the draw is kept as it was. It is checked again as scores go in.";
   const staysSentence = (t: Day) => `${boardWords("Round 1", t.courseName, "net scores", false)} ${STAYS}`;
 
   it("the draw was published before the index went: its eight stay, and staff read that it stays, once", async () => {
@@ -247,6 +245,8 @@ describe("a draw already made stays, and it is said cut or no cut", () => {
     expect(times(STAYS, read)).toBe(1);
     expect(read).not.toContain(ENDING);
     expect(await linesOn(told.t, false), "a player reads neither").toEqual([]);
+    // The press that changes the number is answered with that sentence alone, after a cut as with none.
+    expect(await asksFor(6)).toEqual({ ok: true, said: staysSentence(told.t) });
   });
 
   it("no cut, and nobody drawn yet: the same sentence as after a cut, and it goes with the index put back", async () => {
@@ -268,8 +268,10 @@ describe("a draw already made stays, and it is said cut or no cut", () => {
     await closes(told.t, 0);
     await takeTheIndexOff(told.t);
     expect([await drawn(told.t), await linesOn(told.t)]).toEqual([8, [staysSentence(told.t)]]);
-    // The press that changes the number: what became of the draw, and then why.
-    expect(await asksFor(6)).toEqual({ ok: true, said: `${KEPT} ${staysSentence(told.t)}` });
+    // The press that changes the number: the card's sentence and no other (ruling of 25 Dec 2026, 5), and the same on the record.
+    expect(await asksFor(6)).toEqual({ ok: true, said: staysSentence(told.t) });
+    const record = await prisma.auditLog.findMany({ where: { eventId: told.t.eventId, action: "knockout.arrangement" }, select: { detail: true } });
+    expect(record).toEqual([{ detail: `The knockout now takes the top 6 overall. It was the top 8. ${staysSentence(told.t)}` }]);
     expect(await drawn(told.t), "the draw that is out was moved by a number nobody can be drawn on").toBe(8);
   });
 

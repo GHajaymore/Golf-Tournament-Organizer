@@ -486,6 +486,23 @@ describe("d: drawn again, scored in the app", () => {
     });
   });
 
+  /**
+   * The scores are all in, and the card has lost its stroke index, so nobody can be ranked on them (the Golf Product Lead, 25 Dec 2026,
+   * ruling 5). KEPT is for the row above, where the card is fine: here it named the wrong cause and sent her to wait for scores.
+   */
+  it("its card has no stroke index: the number is saved, the draw is kept, and the card alone is said", async () => {
+    const offNought: Record<string, Figure> = Object.fromEntries(Object.keys(EIGHT).map((w) => [w, 0]));
+    const t = await published("a medal", { rounds: [medal({ scoringBasis: "net" }), knockout()], field: offNought });
+    await rows.event.update({ where: { id: t.eventId }, data: { course: "zz Links", customStrokeIndex: JSON.stringify(new Array<number>(18).fill(0)) } });
+    await correction();
+    const { answer, number: now, stored, record } = await pressed(t, () => setQualifyMode("overall", 2));
+    const card = "Round 1's net scores can't be worked out yet: zz Links has no stroke index on its card. The scores entered are kept. The draw already made stays as it is until the stroke index is added.";
+    expect({ answer, now, stored, record }).toEqual({
+      answer: taken(card), now: "top 2", stored: ["Fay", "Bea", "Eve", "Hal"],
+      record: [`knockout.arrangement: The knockout now takes the top 2 overall. It was the top 4. ${card}`],
+    });
+  });
+
   /** The medal decides, and it is not the handicaps' order: by handicap the four are Fay, Bea, Hal, Eve. Nothing is said of by hand. */
   it("a medal and then a round scored by hand: Top 4 to Top 2, drawn on the medal, in a medal's words", async () => {
     const t = await club.tournament({

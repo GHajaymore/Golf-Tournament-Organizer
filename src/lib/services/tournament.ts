@@ -1058,6 +1058,8 @@ export interface EventState {
    * otherwise where no cut was made before the knockout, or nobody is short. Optional only for hand-built test states.
    */
   drawIsShort?: string[];
+  /** The card is why: the round the draw is made from has no stroke index, and `drawIsShort` is that one sentence. Optional as above. */
+  drawWaitsForItsCard?: boolean;
   /** A cut was made into a round before the knockout (`aCutWasMadeBeforeTheKnockout`). Optional only for hand-built test states. */
   cutMadeBeforeTheKnockout?: boolean;
   /** The qualifying line in the qualifier's own unit — see where it is computed. Null before anybody qualifies. */
@@ -4213,6 +4215,7 @@ export async function loadEventStateUncached(
     qualifyingOverall,
     qualifyingGroups,
     drawIsShort,
+    drawWaitsForItsCard: bracketIdx > 0 && cardWaits !== null,
     cutMadeBeforeTheKnockout,
     scoredByHand,
     brackets,
