@@ -1,0 +1,11 @@
+[
+ {
+  "what": "D1 (re-aimed on 1909) a match worked again on a corrected card keeps the confirmation of its old result",
+  "file": "src/lib/services/match-from-cards.ts",
+  "from": "    scoreStatus: \"pending\",\n    confirmedById: null,\n    confirmedBy: \"\",\n    // Who wrote it,",
+  "to": "    scoreStatus: \"confirmed\",\n    // Who wrote it,",
+  "spec": "e2e/scoring-group-follow-walks.spec.ts",
+  "project": "phone",
+  "grep": "a card is corrected after its match was confirmed"
+ }
+]
