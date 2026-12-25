@@ -87,12 +87,12 @@ const notCaught = (m) => m.status === "Survived" || m.status === "NoCoverage" ||
  * night its new tests should have caught 649 and 654. Taking these out of the file before Stryker
  * starts makes it test them again; every other result is still re-used.
  *
- * NOR IS A CRASH (25 Dec 2026). A mutant whose test process died (RuntimeError), or that was never reached (Pending), has no
+ * NOR IS A CRASH, for all this function is called (25 Dec 2026). A mutant whose test process died (RuntimeError), or that was never reached (Pending), has no
  * answer at all, and Stryker re-uses that too: the night of 25 Dec was started again and failed in the same place on the same
  * stored crash, while the mutant run afresh was judged like any other. An Ignored or CompileError one is the same every time.
  * @returns {{ report: unknown, dropped: number }} a copy without them, and how many went
  */
-export function withoutUnsettled(incremental) {
+export function withoutPlainTimeouts(incremental) {
   let dropped = 0;
   const files = {};
   for (const [file, entry] of Object.entries(incremental?.files ?? {})) {

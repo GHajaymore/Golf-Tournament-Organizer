@@ -27,7 +27,7 @@ import {
   readPartLine,
   scoresOf,
   unansweredOf,
-  withoutUnsettled,
+  withoutPlainTimeouts,
 } from "../../../scripts/qa/mutation-ratchet.mjs";
 import { MUTATED_MODULES } from "../../../stryker.config.mjs";
 import { layersFor, partsFor } from "../../../scripts/qa/layers.mjs";
@@ -70,7 +70,7 @@ describe("the score of a module", () => {
 describe("the last night's results (15 Dec 2026: G133 re-used all 2513, so new tests never met 649 and 654)", () => {
   it("a plain timeout is taken out so Stryker tests it again; a kill, a stopped loop and a survivor are kept", () => {
     const last = { schemaVersion: "1", files: { "src/a.ts": { language: "typescript", ...report({ "src/a.ts": ["Killed", "Loop", "Timeout", "Survived", "Timeout"] }).files["src/a.ts"] } } };
-    const { report: out, dropped } = withoutUnsettled(last);
+    const { report: out, dropped } = withoutPlainTimeouts(last);
     const next = out as typeof last;
     expect(dropped).toBe(2);
     expect(next.files["src/a.ts"].mutants.map((m) => m.status)).toEqual(["Killed", "Timeout", "Survived"]);
@@ -83,15 +83,15 @@ describe("the last night's results (15 Dec 2026: G133 re-used all 2513, so new t
   // The night of 25 Dec 2026: one crash of 470, stored, and read back as its own answer when the check was run again.
   it.each(["RuntimeError", "Pending"])("one that ended with no answer (%s) is tried again, and what is the same every time is not", (status) => {
     const last = report({ "src/a.ts": ["Killed", status, "Ignored", "CompileError", "Survived"] });
-    const { report: out, dropped } = withoutUnsettled(last);
+    const { report: out, dropped } = withoutPlainTimeouts(last);
     expect(dropped).toBe(1);
     expect((out as typeof last).files["src/a.ts"].mutants.map((m) => m.status)).toEqual(["Killed", "Ignored", "CompileError", "Survived"]);
   });
 
   it("is what the nightly script does before Stryker starts", () => {
     const script = readSource("scripts", "mutation.mjs");
-    expect(script.indexOf("withoutUnsettled(")).toBeGreaterThan(-1);
-    expect(script.indexOf("withoutUnsettled(")).toBeLessThan(script.indexOf("const r = run()"));
+    expect(script.indexOf("withoutPlainTimeouts(")).toBeGreaterThan(-1);
+    expect(script.indexOf("withoutPlainTimeouts(")).toBeLessThan(script.indexOf("const r = run()"));
   });
 });
 

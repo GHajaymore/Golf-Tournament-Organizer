@@ -438,7 +438,7 @@ function everyLayer(abroad) {
         "a rule no unit test states at all; gameNets, the sink that reads the database (the audit suite holds it); the rest of the foundation in stryker.config.mjs (run `npm run mutation` by hand); an equivalent mutant, which counts against the score",
       // --concurrency 4: a GitHub runner has four cores. Incremental (reports/stryker-incremental.json,
       // kept between nights by round.yml, one for each part): a night re-tests only the mutants whose code or
-      // tests changed, and every plain timeout or crash (`withoutUnsettled`).
+      // tests changed, and every plain timeout or crash (`withoutPlainTimeouts`).
       // CUT INTO PARTS since 23 Dec 2026 (MUTATION_PARTS in mutation-ratchet.mjs, with the measurements): on
       // one machine it had grown to 2,547 mutants and two to three hours, the last of the round's parts to
       // finish every night. On GitHub each part runs `partCommand` with its own `--part=<name>` (round.mjs),
