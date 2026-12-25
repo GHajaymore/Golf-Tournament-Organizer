@@ -4173,9 +4173,9 @@ export async function applyMatchResult(
   /**
    * THE TWO PLACES A PAGE OF THE CHANGES THIS ONE IS JOINED ONTO SENDS ITS OWN ARGUMENTS IN (the concession it drew, and whether
    * the result was pressed). Arguments arrive by position, so `from` goes after them, last: in either of these places such a
-   * page's concession would be read as an order. Nothing here reads them.
+   * page's concession would be read as an order. Nothing here reads them. (`concessionDrawn`: this door has a `concession` of its own below.)
    */
-  concession?: unknown,
+  concessionDrawn?: unknown,
   unpressed?: unknown,
   /** Which page sends it, and which press on each hole is its last: `{ p, seen, n }` (`domain/save-order.ts`). Whatever was posted: `pageOf` reads it. LAST. */
   from?: unknown,
