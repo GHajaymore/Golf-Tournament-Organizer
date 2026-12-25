@@ -1,0 +1,399 @@
+[
+ {
+  "what": "joined: a team card's answer does not say so either",
+  "file": "src/app/actions/tournament.ts",
+  "from": "error: RESULT_STANDS_MEANWHILE, mayHold: true, ...(await held()) }",
+  "to": "error: RESULT_STANDS_MEANWHILE, ...(await held()) }",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "joined: Score entry reads that answer as a card the club never had",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "if (\"mayHold\" in res && res.mayHold) happened(",
+  "to": "if (\"mayHold\" in res && res.mayHold && m.id === \"\") happened(",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ],
+  "audit": []
+ },
+ {
+  "what": "joined: a side's card shares the match, so two cards of one match are ruled on together",
+  "file": "src/lib/services/match-side-card.ts",
+  "from": "WHERE id = ${matchId} FOR UPDATE`",
+  "to": "WHERE id = ${matchId} FOR SHARE`",
+  "unit": [
+   "src/lib/__tests__/every-match-write-asks-what-it-started-from.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-club-puts-an-entry-back.audit.test.ts"
+  ]
+ },
+ {
+  "what": "joined: an entry put back by a card is written with no stamp, so the database refuses it on a match drawn again",
+  "file": "src/lib/services/match-started-from.ts",
+  "from": "startOf({ ...match, holes: entry.holes }).startHole), ...STAMPED },",
+  "to": "startOf({ ...match, holes: entry.holes }).startHole) },",
+  "unit": [
+   "src/lib/__tests__/a-write-is-for-the-draw-it-saw.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "joined: an entry put back by a card does not ask the pair it was saved for",
+  "file": "src/lib/services/match-started-from.ts",
+  "nth": 1,
+  "from": "where: { id: match.id, ...asDrawn(sidesOf(match), match), ...asRead(row) },",
+  "to": "where: { id: match.id, ...asRead(row) },",
+  "unit": [
+   "src/lib/__tests__/a-write-is-for-the-draw-it-saw.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "joined: a Clear names nothing it shows, from the desk",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "clearMatch(m.id, seenOf(m), matchesStartedFrom(nowOf(m)), m.forfeitedBy ?? \"\", strokesStartedFrom(nowOf(m)))",
+  "to": "clearMatch(m.id, matchesStartedFrom(nowOf(m)), undefined, m.forfeitedBy ?? \"\", strokesStartedFrom(nowOf(m)))",
+  "unit": [
+   "src/lib/__tests__/the-press-sends-the-result-shown.test.tsx"
+  ],
+  "audit": []
+ },
+ {
+  "what": "base rule kept: NR2 (rows 6/47): the results file's hole results written without the pair they were matched to. Row 6 must go red ('is on Cat v Ann, where side A is Cat').",
+  "file": "src/app/actions/tournament.ts",
+  "from": "where: { id: found.id, eventId, ...asDrawn(seen, now), ...asRead(now) },",
+  "to": "where: { id: found.id, eventId, ...asRead(now) },",
+  "audit": [
+   "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+  ]
+ },
+ {
+  "what": "base rule kept: NR4 (row 8): a result worked from two cards stored on whoever is drawn now. Row 8 must go red ('a result worked from Ann's and Bea's cards was written on Cat v Ann').",
+  "file": "src/lib/services/match-from-cards.ts",
+  "from": "if (!drawnAsSeen({",
+  "to": "if (eventId === \"\" && !drawnAsSeen({",
+  "audit": [
+   "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+  ],
+  "also": [
+   {
+    "from": "where: { id: match.id, eventId, ...asDrawn(seen, row), ...asRead(row) },",
+    "to": "where: { id: match.id, eventId, ...(eventId === \"\" ? asDrawn(seen, row) : {}), ...asRead(row) },"
+   }
+  ]
+ },
+ {
+  "what": "base rule kept: SW3 (sweep 3): the desk's concession is a single-row update again. Must go red ('a result is written by a single-row update').",
+  "file": "src/app/actions/tournament.ts",
+  "from": "const moved = await tx.match.updateMany({ where: { id: matchId, eventId, ...asDrawn(drawn.seen, match), ...asRead(match) }, data: { ...data, ...STAMPED } });",
+  "to": "const moved = { count: (await tx.match.update({ where: { id: matchId }, data: { ...data, ...STAMPED } })) ? 1 : 0 };",
+  "unit": [
+   "src/lib/__tests__/a-write-is-for-the-draw-it-saw.test.ts"
+  ]
+ },
+ {
+  "what": "base rule kept: F6e (row 6e): the stamp left off the create, so the database refuses the right file (TQ013). Row 6e must go red ('the right file for Cat v Ann stopped half way with no words').",
+  "file": "src/lib/services/match-side-card.ts",
+  "from": "JSON.stringify(next), ...STAMPED_NEW },",
+  "to": "JSON.stringify(next) },",
+  "audit": [
+   "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+  ]
+ },
+ {
+  "what": "base rule kept: F6e (row 6e): the stamp left off the create, so the database refuses the right file (TQ013). Row 6e must go red ('the right file for Cat v Ann stopped half way with no words'). (the other side's card)",
+  "file": "src/lib/services/match-side-card.ts",
+  "from": "JSON.stringify(next), ...STAMPED_NEW }],",
+  "to": "JSON.stringify(next) }],",
+  "audit": [
+   "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+  ]
+ },
+ {
+  "what": "base rule kept: LK1 (row 4, the lock order): a side's card no longer takes the event before the match, so its first card and Draw again wait for each other and the database ends one. Row 4 must go red ('the redraw is refused for that and nothing else').",
+  "file": "src/lib/services/match-side-card.ts",
+  "from": "return whileSidesStand(eventId, async (tx): Promise<SideCardWrite> => {",
+  "to": "return prisma.$transaction(async (tx): Promise<SideCardWrite> => {",
+  "audit": [
+   "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+  ],
+  "unit": [
+   "src/lib/__tests__/event-lock-is-taken-first.test.ts"
+  ]
+ },
+ {
+  "what": "base rule kept: main 27. Ruling 4: the copy a desk screen keeps is without the memory. Must be red at 'ruling 4' (the walk, or the row) at Score entry's stroke doors",
+  "file": "src/components/useKeptTyping.ts",
+  "from": "unheard: memoryKept<C>(keeping.unheard) }",
+  "to": "unheard: memoryKept<C>(new Map()) }",
+  "unit": [
+   "src/lib/__tests__/typed-scores-survive.test.tsx",
+   "src/lib/__tests__/a-choice-a-late-answer-and-a-reload-lose-no-score.test.tsx"
+  ],
+  "audit": []
+ },
+ {
+  "what": "base rule kept: main 28. Ruling 4: the copy a desk screen keeps has only the latest score sent for each hole. Must be red at 'ruling 4' (the walk, or the row) at Score entry's stroke doors",
+  "file": "src/components/useKeptTyping.ts",
+  "from": "unheard: memoryKept<C>(keeping.unheard) }",
+  "to": "unheard: memoryKept<C>(keeping.unheard).map(([hole, values]) => [hole, values.slice(-1)]) }",
+  "unit": [
+   "src/lib/__tests__/a-choice-a-late-answer-and-a-reload-lose-no-score.test.tsx"
+  ],
+  "audit": []
+ },
+ {
+  "what": "base rule kept: main 34. Score entry: one side's card goes and the match is not told, so the device's copy does not say it went",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "return { next: withSide(now, event.slot, { out: { sent: event.sent, read: event.read } }) };",
+  "to": "return { next: now };",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "base rule kept: main 35. Score entry: a side's card refused in words stays on the device's copy as one that may still land",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "return { next: withSide(now, event.slot, { out: null }) };",
+  "to": "return { next: now };",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "put-back 29, moved for the join: 6: the desk's answer to a card leaves out the match",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  await refresh(eventId);\n  return { ok: true, ...drawForStaff(session, draw), match: await heldMatch(matchId) };\n}",
+  "to": "  await refresh(eventId);\n  return { ok: true, ...drawForStaff(session, draw) };\n}",
+  "nth": 2,
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/the-club-puts-an-entry-back.audit.test.ts"
+  ]
+ },
+ {
+  "what": "draw owed 16, moved for the join: the same match saved again answered before the draw is asked. Red: W1",
+  "file": "src/app/actions/tournament.ts",
+  "from": "    if (sent === stored) return { ok: true, ...(await savedAgain(session, eventId, owner.stageId)), match: heldAs(owner) };",
+  "to": "    if (sent === stored) return { ok: true, match: heldAs(owner) };",
+  "audit": [
+   "src/lib/__tests__/a-corrected-card-meets-a-close-or-a-busy-tournament.audit.test.ts"
+  ]
+ },
+ {
+  "what": "draw words 17, moved for the join: a match tapped while the tournament is busy says nothing of the draw. Red: the match on Score entry",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  if (clean.some((h) => h !== null)) await markScoreDay(eventId, owner.stageId);\n  await refresh(eventId);\n  return { ok: true, ...drawForStaff(session, draw), ...(startedFrom",
+  "to": "  if (clean.some((h) => h !== null)) await markScoreDay(eventId, owner.stageId);\n  await refresh(eventId);\n  return { ok: true, ...drawForStaff(session, draw && null), ...(startedFrom",
+  "unit": [
+   "src/lib/__tests__/what-one-press-says-of-the-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "redraw 124 and Part 1's 147, moved for the join: LK2 (the lock order, swapped and not removed): a side's card takes its match before the event, in the one place both locks of a card's save now begin. Must go red where the Event is asked to come before `return work(tx)`.",
+  "file": "src/lib/services/round-cards.ts",
+  "from": "    await tx.$queryRaw`SELECT id FROM \"Event\" WHERE id = ${eventId} FOR KEY SHARE`;\n    return work(tx);",
+  "to": "    if (eventId === \"\") return work(tx);\n    const done = await work(tx);\n    await tx.$queryRaw`SELECT id FROM \"Event\" WHERE id = ${eventId} FOR KEY SHARE`;\n    return done;",
+  "unit": [
+   "src/lib/__tests__/event-lock-is-taken-first.test.ts"
+  ]
+ },
+ {
+  "what": "join 1: the play-off's card does not say who it showed had won (two desks' half of the press). Red: the play-off's rows of what each press sends",
+  "file": "src/components/KnockoutTies.tsx",
+  "from": "clearMatch(p.matchId, seen, p.stands ? [p.stands] : undefined, p.concededBy, p.strokes, playOffShows(p))",
+  "to": "clearMatch(p.matchId, seen, p.stands ? [p.stands] : undefined, p.concededBy, p.strokes, playOffShows(p) && undefined)",
+  "unit": [
+   "src/lib/__tests__/each-press-on-a-tie-says-who-its-page-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "join 2: the play-off's card does not say who conceded, nor its strokes (put-back's half of the press). Red: the play-off's rows of what each press sends",
+  "file": "src/components/KnockoutTies.tsx",
+  "from": "clearMatch(p.matchId, seen, p.stands ? [p.stands] : undefined, p.concededBy, p.strokes, playOffShows(p))",
+  "to": "clearMatch(p.matchId, seen, p.stands ? [p.stands] : undefined, p.concededBy && undefined, p.strokes && undefined, playOffShows(p))",
+  "unit": [
+   "src/lib/__tests__/each-press-on-a-tie-says-who-its-page-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "(re-aimed on train 1: base-rows-4 row 125) join 3: Clear asks whether the holes are named, and not who the page showed had won. Red: 'a colleague has recorded Cal since' (other words), and the card that does not say what it showed",
+  "file": "src/app/actions/tournament.ts",
+  "from": "          const moved = match.round === 0 ? await playOffRefusedUnderLock(tx, { eventId, matchId, showed }) : \"\";\n          if (moved) return { ok: false, error: moved };",
+  "to": "          const moved = match.round === 0 ? await playOffRefusedUnderLock(tx, { eventId, matchId, showed }) : \"\";\n          if (moved && matchId === \"\") return { ok: false, error: moved };",
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts",
+   "src/lib/__tests__/a-knockout-result-is-taken-back-on-the-record.audit.test.ts"
+  ]
+ },
+ {
+  "what": "join 4: Clear on the play-off asks who the page showed had won, and not whether the holes are named. Red: 'a colleague has corrected it to Dee 3&2', which would be cleared",
+  "file": "src/app/actions/tournament.ts",
+  "from": "          if (unseen) return { ok: false, error: unseen };\n          // Asked again in the write itself: a sign-off",
+  "to": "          if (unseen && match.round !== 0) return { ok: false, error: unseen };\n          // Asked again in the write itself: a sign-off",
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts",
+   "src/lib/__tests__/a-knockout-result-is-taken-back-on-the-record.audit.test.ts"
+  ]
+ },
+ {
+  "what": "join 5: put-back's question is asked first, so the 19 Dec words answer where the 24 Dec ruling's must. Red: 'a colleague has recorded Cal since'",
+  "file": "src/app/actions/tournament.ts",
+  "from": "          const moved = match.round === 0 ? await playOffRefusedUnderLock(tx, { eventId, matchId, showed }) : \"\";\n          if (moved) return { ok: false, error: moved };\n",
+  "to": "          // Asked below, after the holes.\n",
+  "also": [
+   {
+    "from": "          if (unseen) return { ok: false, error: unseen };\n          // Asked again in the write itself: a sign-off",
+    "to": "          if (unseen) return { ok: false, error: unseen };\n          const moved = match.round === 0 ? await playOffRefusedUnderLock(tx, { eventId, matchId, showed }) : \"\";\n          if (moved) return { ok: false, error: moved };\n          // Asked again in the write itself: a sign-off"
+   }
+  ],
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "join 6: the play-off's row is not held while it is judged, so the write alone refuses, in other words. Red: 'a colleague's save of Cal's win is not finished'",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": "WHERE id = ${input.matchId} AND \"eventId\" = ${input.eventId} FOR UPDATE`;",
+  "to": "WHERE id = ${input.matchId} AND \"eventId\" = ${input.eventId}`;",
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "D5: a yes sends the match as the page first had it, not as the club said it is. Red: the screen's row of a yes",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "started = [over.holes];",
+  "to": "started = over.holes.length < 0 ? [over.holes] : from;",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "D14: that line names the player who did not concede. Red: the stand-in's row of a yes, and the real rows'",
+  "file": "src/lib/services/final-result.ts",
+  "from": "${side === \"A\" ? names.a : names.b}'s concession",
+  "to": "${side === \"B\" ? names.a : names.b}'s concession",
+  "unit": [
+   "src/lib/__tests__/a-concession-meets-the-committees-own-press.test.ts"
+  ]
+ },
+ {
+  "what": "A player's result refused over a concession carries no mark, so the phone sends it again by itself and wipes the concession",
+  "file": "src/lib/services/final-result.ts",
+  "from": "...(recorded ? clubHasEveryFigure(told.answer) : stoppedKept(told.answer.error, new Date())), match: heldAs(row)",
+  "to": "...told.answer, match: heldAs(row)",
+  "unit": [
+   "src/lib/__tests__/a-concession-stands-on-the-phone.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-concession-and-a-typed-result-meet.audit.test.ts"
+  ]
+ },
+ {
+  "what": "The same for an organizer keeping a match on a phone: the answer loses its mark with its question",
+  "file": "src/app/actions/tournament.ts",
+  "from": "{ ...saved, changed: undefined, forGood: true }",
+  "to": "{ ...saved, changed: undefined }",
+  "unit": [
+   "src/lib/__tests__/a-concession-stands-on-the-phone.test.tsx"
+  ]
+ },
+ {
+  "what": "A pair marked as not turning up is refused with no mark, so the queue sends the result again and wipes who was not there",
+  "file": "src/lib/services/final-result.ts",
+  "from": "return { ...elsewhere(), ...stoppedKept(MATCH_CHANGED_ELSEWHERE, new Date()) };",
+  "to": "return elsewhere();",
+  "unit": [
+   "src/lib/__tests__/a-concession-stands-on-the-phone.test.tsx"
+  ]
+ },
+ {
+  "what": "The round code's typed result does not ask who was absent, so an absence recorded meanwhile is written over",
+  "file": "src/app/actions/play.ts",
+  "from": "{ forfeitedBy: match.forfeitedBy, absentSide: match.absentSide }",
+  "to": "{ forfeitedBy: match.forfeitedBy }",
+  "unit": [
+   "src/lib/__tests__/a-concession-stands-on-the-phone.test.tsx"
+  ]
+ },
+ {
+  "what": "The signed-in door's typed result does not ask who was absent either",
+  "file": "src/app/actions/tournament.ts",
+  "from": "{ forfeitedBy: match.forfeitedBy, absentSide: match.absentSide }",
+  "to": "{ forfeitedBy: match.forfeitedBy }",
+  "unit": [
+   "src/lib/__tests__/a-concession-stands-on-the-phone.test.tsx"
+  ]
+ },
+ {
+  "what": "An absence with no loser written is taken for a sign-off, which nobody made",
+  "file": "src/lib/services/final-result.ts",
+  "from": "(row.forfeitedBy !== match.forfeitedBy || row.absentSide !== match.absentSide)",
+  "to": "row.forfeitedBy !== match.forfeitedBy",
+  "unit": [
+   "src/lib/__tests__/a-concession-stands-on-the-phone.test.tsx"
+  ]
+ },
+ {
+  "what": "Every typed result refused for a change elsewhere is called the last word, so a result over a concession taken back never lands",
+  "file": "src/lib/services/final-result.ts",
+  "from": "({ ok: false, error: MATCH_CHANGED_ELSEWHERE, match: heldAs(row) })",
+  "to": "({ ...stoppedKept(MATCH_CHANGED_ELSEWHERE, new Date()), match: heldAs(row) })",
+  "unit": [
+   "src/lib/__tests__/a-concession-stands-on-the-phone.test.tsx"
+  ]
+ },
+ {
+  "what": "The Final result tab still says the match is over by the result the club refused",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "{matchQueue.noMoreTries ? matchQueue.status.label : <>",
+  "to": "{matchQueue.gone ? matchQueue.status.label : <>",
+  "unit": [
+   "src/lib/__tests__/a-concession-stands-on-the-phone.test.tsx"
+  ]
+ },
+ {
+  "what": "A result kept by the phone is kept as a blank card, and read out as every hole taken off",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "if (matchQueue.letGo(no, { ...value, ...stands.result }, \"result\")) no.forGood = true;",
+  "to": "void value;",
+  "unit": [
+   "src/lib/__tests__/a-concession-stands-on-the-phone.test.tsx"
+  ]
+ },
+ {
+  "what": "A player whose result met a concession is asked whether to replace it",
+  "file": "src/lib/services/final-result.ts",
+  "from": "so ${won} is the winner. Reload to see it. If that is wrong, tell the organizer.`,",
+  "to": "so ${won} is the winner. Reload to see it. If that is wrong, tell the organizer.`, changed: { holes: holesIn(row.holes), result: true, conceded: true },",
+  "unit": [
+   "src/lib/__tests__/a-players-round-code-takes-a-prize-back-too.test.ts",
+   "src/lib/__tests__/a-concession-stands-on-the-phone.test.tsx"
+  ]
+ },
+ {
+  "what": "Clear on the play-off for third does not say which winner its card showed",
+  "file": "src/components/KnockoutTies.tsx",
+  "from": "p.concededBy, p.strokes, playOffShows(p)),",
+  "to": "p.concededBy, p.strokes),",
+  "unit": [
+   "src/lib/__tests__/the-press-sends-the-result-shown.test.tsx"
+  ]
+ },
+ {
+  "what": "The check of a typed result does not say which hole the match started from (re-aimed at the join of the desk and the phone)",
+  "file": "src/lib/services/final-result.ts",
+  "from": "resolveMatch(holes, 1)",
+  "to": "resolveMatch(holes)",
+  "unit": [
+   "src/lib/__tests__/match-start-hole-is-passed.test.ts"
+  ]
+ }
+]
