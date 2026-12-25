@@ -2084,7 +2084,7 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
    */
   const taken = new Set(read.filedUnder);
   /** The members this press put on the club's list itself: what it takes back, under the lock, for a line that turns out not to go in. */
-  const made = new Set<string>();
+  const madeHere = new Set<string>();
   const lines: Array<{
     /** Its row in the file, which is what it is judged again by. */
     row: number;
@@ -2143,7 +2143,7 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
       { name, email: emailKey, phone, ghin, memberNumber: p.memberNumber, homeClub, preferredTee, handicap, handicapType: said ?? "", handicapSource, gender: saidCell(table, cols, "gender"), guest },
       "staff",
       prisma,
-      { taken, held: read.roster, made },
+      { taken, held: read.roster, made: madeHere },
     );
     if (memberId) taken.add(memberId);
     lines.push({
@@ -2192,7 +2192,7 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
     const going = lines.filter((line) => !now[line.row].skip);
     const since = lines.map((line) => now[line.row]).filter((p) => p.skip);
     const goingAs = new Set(going.map((line) => line.memberId));
-    const notNeeded = lines.flatMap((line) => (line.memberId && made.has(line.memberId) && !goingAs.has(line.memberId) ? [line.memberId] : []));
+    const notNeeded = lines.flatMap((line) => (line.memberId && madeHere.has(line.memberId) && !goingAs.has(line.memberId) ? [line.memberId] : []));
     if (notNeeded.length > 0) await tx.member.deleteMany({ where: { id: { in: notNeeded }, organizationId: event.organizationId, entries: { none: {} } } });
     if (going.length === 0) return { going, entered: [] as string[], since };
     const confirmedCount = await tx.player.count({ where: { eventId, status: "confirmed" } });
