@@ -45,7 +45,7 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync, openSync, closeSync
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MUTATED_MODULES } from "../stryker.config.mjs";
-import { headline, modulesOfScope, raisedBaseline, ratchetFalls, ratchetSlack, scoresOf, withoutPlainTimeouts } from "./qa/mutation-ratchet.mjs";
+import { headline, modulesOfScope, raisedBaseline, ratchetFalls, ratchetSlack, scoresOf, withoutUnsettled } from "./qa/mutation-ratchet.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const REPORT = join(root, "reports", "mutation", "mutation.json");
@@ -94,13 +94,13 @@ function run() {
 }
 
 // A plain timeout is not caught (mutation-ratchet.mjs), so it is never carried from the last night:
-// Stryker would keep it, and a test written to catch it would never be run against it.
+// Stryker would keep it, and a test written to catch it would never be run against it. Nor is a crash, which is no answer.
 const INCREMENTAL = join(root, "reports", "stryker-incremental.json");
 if (!flag("--report-only") && existsSync(INCREMENTAL)) {
-  const { report, dropped } = withoutPlainTimeouts(JSON.parse(readFileSync(INCREMENTAL, "utf8")));
+  const { report, dropped } = withoutUnsettled(JSON.parse(readFileSync(INCREMENTAL, "utf8")));
   if (dropped > 0) {
     writeFileSync(INCREMENTAL, JSON.stringify(report));
-    if (!quiet) console.log(`Re-testing ${dropped} mutant(s) the last run left as a plain timeout.`);
+    if (!quiet) console.log(`Re-testing ${dropped} mutant(s) the last run left as a plain timeout or with no answer.`);
   }
 }
 

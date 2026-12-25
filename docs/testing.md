@@ -678,7 +678,7 @@ name, and its report is the artifact `report-mutation-<part>`.
 **What makes a night long is not how many mutants it tries.** A mutant in code that runs as a file loads is
 tried against the WHOLE unit suite, and when nothing catches it the timer cuts it off after 8 to 14 minutes of
 one core: a plain timeout. There were 37 on 23 Dec 2026, every one of that kind, and they are tried again every
-night (`withoutPlainTimeouts`, since 15 Dec): on 20 Dec, 2,477 of 2,513 results were remembered and the other 36
+night (`withoutUnsettled`, since 15 Dec; a mutant whose tests crashed as well, since 25 Dec): on 20 Dec, 2,477 of 2,513 results were remembered and the other 36
 took two hours. A test that catches one, or a line of code that cannot be broken that way, takes about ten
 minutes off a part for good.
 
