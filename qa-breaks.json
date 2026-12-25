@@ -1,0 +1,1000 @@
+[
+ {
+  "what": "b: the cards are taken again while the kept entry is still on the row",
+  "file": "src/lib/domain/entry-under.ts",
+  "from": "  if (kept?.by === \"cards\") {\n    // The row",
+  "to": "  if (kept?.by === \"cards\" && kept.over !== null) {\n    // The row",
+  "unit": [
+   "src/lib/domain/__tests__/entry-under.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-club-puts-an-entry-back.audit.test.ts"
+  ]
+ },
+ {
+  "what": "c: a save that changes nothing does not finish a working-out that stopped over an entry",
+  "file": "src/lib/domain/entry-under.ts",
+  "from": "? { may: \"yes\", then: \"work\", under: row.under } :",
+  "to": "? { may: \"yes\", then: puts ? \"work\" : \"leave\", under: row.under } :",
+  "unit": [
+   "src/lib/domain/__tests__/entry-under.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-club-puts-an-entry-back.audit.test.ts"
+  ]
+ },
+ {
+  "what": "c: nor one over a match nobody entered",
+  "file": "src/lib/domain/entry-under.ts",
+  "from": "if (!entered(row, before)) return { may: \"yes\", then: \"work\", under: \"\" };",
+  "to": "if (!entered(row, before)) return { may: \"yes\", then: puts ? \"work\" : \"leave\", under: \"\" };",
+  "unit": [
+   "src/lib/domain/__tests__/entry-under.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "d: a card with no hole on it, saved at the desk, goes over a Final result",
+  "file": "src/lib/domain/entry-under.ts",
+  "from": "return blank ? { then: \"leave\" } : { then: \"write\", under: store({ by: \"holes\"",
+  "to": "return blank ? { then: \"write\", under: \"\" } : { then: \"write\", under: store({ by: \"holes\"",
+  "unit": [
+   "src/lib/domain/__tests__/entry-under.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-club-puts-an-entry-back.audit.test.ts"
+  ]
+ },
+ {
+  "what": "d: a second hole at the desk that names the result ends it",
+  "file": "src/lib/domain/entry-under.ts",
+  "from": ": { then: \"write\", under: store({ ...kept, over: sent }) };",
+  "to": ": { then: \"write\", under: \"\" };",
+  "unit": [
+   "src/lib/domain/__tests__/entry-under.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-club-puts-an-entry-back.audit.test.ts"
+  ]
+ },
+ {
+  "what": "d: a hole at the desk that does not name the result carries it on",
+  "file": "src/lib/domain/entry-under.ts",
+  "from": "if (kept?.by === \"holes\" && namesTheMatch(startedFrom, kept.entry.holes, total)) {",
+  "to": "if (kept?.by === \"holes\" && (total > 0 || namesTheMatch(startedFrom, kept.entry.holes, total))) {",
+  "unit": [
+   "src/lib/domain/__tests__/entry-under.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "d: a hole tapped on a phone leaves what was kept",
+  "file": "src/lib/services/tapped-holes-write.ts",
+  "from": "        under: \"\",\n        scoreStatus: \"pending\",\n",
+  "to": "        scoreStatus: \"pending\",\n",
+  "unit": [
+   "src/lib/__tests__/every-match-write-asks-what-it-started-from.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "e: an entry comes back with an old date, so the clock signs it off",
+  "file": "src/lib/domain/entry-under.ts",
+  "from": "startHole) ? now : null,",
+  "to": "startHole) ? new Date(now.getTime() - 30 * 3_600_000) : null,",
+  "unit": [
+   "src/lib/domain/__tests__/entry-under.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-club-puts-an-entry-back.audit.test.ts"
+  ]
+ },
+ {
+  "what": "f: a disputed result comes back waiting, the dispute forgotten",
+  "file": "src/lib/domain/entry-under.ts",
+  "from": "entry.scoreStatus === \"disputed\" ? \"disputed\" : \"pending\",",
+  "to": "entry.scoreStatus === \"disputed\" ? \"pending\" : \"pending\",",
+  "unit": [
+   "src/lib/domain/__tests__/entry-under.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-club-puts-an-entry-back.audit.test.ts"
+  ]
+ },
+ {
+  "what": "f: a result goes back with its old sign-off",
+  "file": "src/lib/domain/entry-under.ts",
+  "from": "entry.scoreStatus === \"disputed\" ? \"disputed\" : \"pending\",",
+  "to": "entry.scoreStatus,",
+  "unit": [
+   "src/lib/domain/__tests__/entry-under.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-club-puts-an-entry-back.audit.test.ts"
+  ]
+ },
+ {
+  "what": "g: a first signature leaves what was kept",
+  "file": "src/app/actions/play.ts",
+  "from": "      under: \"\",\n      ...(outcome.status",
+  "to": "      ...(outcome.status",
+  "unit": [
+   "src/lib/__tests__/every-match-write-asks-what-it-started-from.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-club-puts-an-entry-back.audit.test.ts"
+  ]
+ },
+ {
+  "what": "g: a match or a play-off given other players keeps the old two's entry",
+  "file": "src/lib/services/round-cards.ts",
+  "from": "playerBId: to[1], drawnFrom, under: \"\" }",
+  "to": "playerBId: to[1], drawnFrom }",
+  "unit": [
+   "src/lib/__tests__/every-match-write-asks-what-it-started-from.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-knockout-result-is-taken-back-on-the-record.audit.test.ts",
+   "src/lib/__tests__/a-final-drawn-and-the-round-behind-it.audit.test.ts"
+  ]
+ },
+ {
+  "what": "joined: holes tapped, and an entry put back, are written without asking the pair the page drew",
+  "file": "src/app/actions/tournament.ts",
+  "from": "where: { id: matchId, eventId, ...asDrawn(drawn.seen, owner), ...asRead(owner) },",
+  "to": "where: { id: matchId, eventId, ...asRead(owner) },",
+  "unit": [
+   "src/lib/__tests__/a-write-is-for-the-draw-it-saw.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "h: the row says the old holes are the ones written over the entry, before any are",
+  "file": "src/lib/domain/entry-under.ts",
+  "from": "entry: entryOf(row), cards, over: null })",
+  "to": "entry: entryOf(row), cards, over: row.holes })",
+  "unit": [
+   "src/lib/domain/__tests__/entry-under.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-club-puts-an-entry-back.audit.test.ts"
+  ]
+ },
+ {
+  "what": "i: the course corrected, and what the row says was written over the entry stays the old holes",
+  "file": "src/lib/services/match-from-cards.ts",
+  "from": "JSON.stringify({ ...kept, over: JSON.stringify(next) })",
+  "to": "JSON.stringify({ ...kept, over: match.holes })",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/the-club-puts-an-entry-back.audit.test.ts"
+  ]
+ },
+ {
+  "what": "i: a result worked again from its cards, at any door, ends what was kept",
+  "file": "src/lib/services/match-from-cards.ts",
+  "from": "const under = kept ? JSON",
+  "to": "const under = next.length < 0 && kept ? JSON",
+  "unit": [
+   "src/lib/__tests__/every-match-write-asks-what-it-started-from.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-club-puts-an-entry-back.audit.test.ts"
+  ]
+ },
+ {
+  "what": "browser 0: older entry kept (newest)",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "(m && isThere(m) && !blank(m.card) ? m.seq : 0)",
+  "to": "(m && isThere(m) && !blank(m.card) ? 0 : 0)",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 2: earliest of two equal first (entriesHere)",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "...[...unanswered, ...out.map((o) => o.sent)].reverse(),",
+  "to": "...unanswered, ...out.map((o) => o.sent),",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 3: goes again over a match the answer brought",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "(sameMatch(was.shown, next.shown) || !standsOverScore(next, slot))",
+  "to": "true",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 4: never goes again where a match stands",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "(sameMatch(was.shown, next.shown) || !standsOverScore(next, slot))",
+  "to": "!standsOverScore(next, slot)",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 5: isAgain dropped (kept by cards)",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "(kept !== null && sameMatch(m, kept) && !isAgain(m))",
+  "to": "(kept !== null && sameMatch(m, kept))",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 6: isAgain: lost tap before it",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "|| was.unanswered.some((u) => u.seq < m.seq && sameMatch(u, match))",
+  "to": "/* out */",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 7: had dropped [rewritten 25 Dec: in words the type check surely takes]",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "had !== undefined && [had[slot], read",
+  "to": "now.length < 0 && had !== undefined && [had[slot], read",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 8: had asks no lost answer",
+  "file": "src/lib/domain/match-save.ts",
+  "from": ", read, ...unanswered].every((card)",
+  "to": ", read].every((card)",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 9: had kept after the club lost it",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "(sameHole(v, card[i] ?? null) ? v : null)) };",
+  "to": "v) };",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 10: underTheirs not asked",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "return underTheirs(now, sideRefused(now, event, works));",
+  "to": "return sideRefused(now, event, works);",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 11: underTheirs: not while out",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "const isOut = (m: SentMatch) => next.out.some((o) => o.sent.seq === m.seq);",
+  "to": "const isOut = (_m: SentMatch) => false;",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 12: unseen never set",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "unseen: fresh && gone.length === 0 }",
+  "to": "unseen: false }",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 13: unseen never cleared by drawing",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "unseen: next.unseen && !drawn }",
+  "to": "unseen: next.unseen }",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 14: told does not clear it",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "(now.out.length === 0 ? { ...now, unseen: false } : now)",
+  "to": "now",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 15: told while another is out",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "(now.out.length === 0 ? { ...now, unseen: false } : now)",
+  "to": "({ ...now, unseen: false })",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 16: refused tap not said",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "const off = answer === \"refused\" && press !== \"result\"",
+  "to": "const off = answer === \"lost\" && press !== \"result\"",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 17: refused tap named as sent",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "[now.typed, now.holes].find((m) => m?.seq === seq) ?? it",
+  "to": "it",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 18: heard counts a score maybe lost",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "[v, ...sides[slot].unanswered.map((card) => card[i] ?? null)].every",
+  "to": "[v].every",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 19: take-off here read as at the club",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "(v === null && gone(i) ? null : ",
+  "to": "(v === null && !gone(i) ? null : ",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 20: take-off in doubt is still under it",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "(v === null && gone(i) ? null : ",
+  "to": "(",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 21: tap keeps a result a score went over",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "typed: now.typed && isOver(now.typed, now.sides) ? null : sinceTheClear(now.typed) }",
+  "to": "typed: sinceTheClear(now.typed) }",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 22: own taken card hides the match",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "return staysShown(now, sideTaken(now, event, works));",
+  "to": "return sideTaken(now, event, works);",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 23: own lost card hides the match",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "return staysShown(now, { next: withSide(",
+  "to": "return ({ next: withSide(",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 24: held equal to the one waiting moves with it",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "!waits && sameMatch(held, was.shown)",
+  "to": "sameMatch(held, was.shown)",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 25: laid not named",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "const under = held.laid ?? held.kept;",
+  "to": "const under = held.kept;",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 26: kept not named",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "const under = held.laid ?? held.kept;",
+  "to": "const under = held.laid;",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 27: unseen match named",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "...(unseen && !blank(held.card) ? [] : [held.card])",
+  "to": "held.card",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 28: screen card not named",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "...unanswered.map((u) => u.card), shown.card];",
+  "to": "...unanswered.map((u) => u.card)];",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 29: stands never said",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "(shown.tapped || shown.result !== null) && [sides",
+  "to": "(shown.tapped && shown.result !== null) && [sides",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 30: stands always",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "(shown.tapped || shown.result !== null) && [sides",
+  "to": "true || [sides",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 31: stands on a score taken off",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "some((card) => newScore(card, sides[slot].now));",
+  "to": "some((card) => notAtTheClub(sides[slot].now, card).length > 0);",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 32: answer's match ignored after a score",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "put, match ? heard(match, put.sides) : asWorked(put, works), works, { taken: slot });",
+  "to": "put, asWorked(put, works), works, { taken: slot });",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 33: doubted drawn",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "if (!doubted && !isOver(held, sides))",
+  "to": "if (!isOver(held, sides))",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 34: lost Clear: its off dropped",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "off: blank(shown.card) ? undefined : all }",
+  "to": "off: undefined }",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 35 (and QA Q7): again sends past a waiting score",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "now.out.length === 0 && sidesAsHeld(now) ?",
+  "to": "now.out.length === 0 ?",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts",
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 36: again while out",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "again && now.out.length === 0 && sidesAsHeld(now)",
+  "to": "again && sidesAsHeld(now)",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 37: again enters it afresh",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "? sent(all, again, \"again\", again)",
+  "to": "? sent(all, again, \"again\")",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 38: last hole off does not show the result waiting",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "return onTop.find((m) => !blank(m.card)) ?? (held.result",
+  "to": "return onTop[0] ?? (held.result",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 39: kept back not drawn while the take-off waits",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "if (held.kept && ours && !sidesAsHeld(now))",
+  "to": "if (held.kept && !ours && !sidesAsHeld(now))",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 40: kept back drawn over another's",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "if (held.kept && ours && !sidesAsHeld(now))",
+  "to": "if (held.kept && !sidesAsHeld(now))",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 41: held drawn as worked",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "tapped: held.byHand && held.result === null };",
+  "to": "tapped: false };",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 42: fresh does not drop what waits",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "const drop = fresh && was.out.length === 0;",
+  "to": "const drop = false;",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 43: what stood before not said",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "if (score && before && was.unanswered.length === 0",
+  "to": "if (!score && before && was.unanswered.length === 0",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 44: moved says nothing",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "const off = [held.byHand && !holes && !typed ? held : null,",
+  "to": "const off = [null,",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 45: moved forgets what waits under it",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "...(over ? NONE : {}) },\n    gone: off",
+  "to": "...(over ? {} : NONE) },\n    gone: off",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 47: again drops what a Clear was to take off the cards",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "holes: now.holes && asked(now.holes) };",
+  "to": "holes: now.holes && asked(now.holes), sides: { A: { ...now.sides.A, off: undefined }, B: { ...now.sides.B, off: undefined } } };",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 48: a Clear in doubt waits for nothing",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "const mine = mineShown(now) ?? clearedInDoubt(now);",
+  "to": "const mine = mineShown(now);",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 49: tap keeps a result a Clear was to take off",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "isOver(now.typed, now.sides) ? null : sinceTheClear(now.typed) }",
+  "to": "isOver(now.typed, now.sides) ? null : now.typed }",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 50: a blank card over the club's result",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "(held.result && unanswered.length + out.length === 0 ? null : (onTop[0] ?? null))",
+  "to": "(onTop[0] ?? null)",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 51: the club's result drawn while a hole is out",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "unanswered.length + out.length === 0 ? null",
+  "to": "unanswered.length === 0 ? null",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 52: the club's result drawn while a hole may be there",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "unanswered.length + out.length === 0 ? null",
+  "to": "out.length === 0 ? null",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser s1: a stroke or a Clear does not name the entry kept under what the club holds",
+  "file": "src/lib/domain/match-started-from.ts",
+  "from": "...(under ? [under.card] : []), ",
+  "to": "...(under && now.out.length < 0 ? [under.card] : []), ",
+  "unit": [
+   "src/lib/domain/__tests__/match-started-from.test.ts",
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser s2: the desk's answer to a hole or a result is not read for the match",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "happened(m, { is: \"answered\", seq, answer, match: held });",
+  "to": "happened(m, { is: \"answered\", seq, answer, match: undefined });",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser s3: the answer to a stroke is not read for the match",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "happened(m, { is: \"side-taken\", slot, sent: card, match });",
+  "to": "happened(m, { is: \"side-taken\", slot, sent: card, match: undefined });",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser s4: the answer to a Clear is not read for the match",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "happened(m, { is: \"cleared\", answer, match: held });",
+  "to": "happened(m, { is: \"cleared\", answer, match: undefined });",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser s5: the page opened again does not know the entry kept under the scores",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "B: m.bStrokes, kept: m.kept });",
+  "to": "B: m.bStrokes, kept: null });",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser s7: after Save them now, the match that was waiting is not asked for again once its side cards are in",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "        sendAgain(m);\n",
+  "to": "        happened(m, { is: \"again\" });\n",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser s8: a stroke over the match shown is not said to leave it standing",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "standsOverScore(nowOf(m), slot)).catch",
+  "to": "false).catch",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser c1: the tournament is busy, and the desk's match card gives the database's own words",
+  "file": "src/lib/services/match-side-card.ts",
+  "from": "await refusedIfBusy(() => putSideCard(input, { read, holes, firstHole, over }), EVENT_BUSY_REFUSAL)",
+  "to": "(await putSideCard(input, { read, holes, firstHole, over })) as SideCardWrite | Awaited<ReturnType<typeof refusedIfBusy<SideCardWrite>>>",
+  "unit": [
+   "src/lib/__tests__/a-busy-tournament-takes-no-card.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser c2: the tournament is busy, and a side's first card gives the database's own words [rewritten 25 Dec: it would not compile]",
+  "file": "src/lib/services/team-card-write.ts",
+  "from": "const now = await refusedIfBusy(save, EVENT_BUSY_REFUSAL)",
+  "to": "const now = (await save()) as Awaited<ReturnType<typeof save>> | { ok: false; error: string }",
+  "unit": [
+   "src/lib/__tests__/a-busy-tournament-takes-no-card.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser c3: the tournament is busy, and a side's later card gives the database's own words [rewritten 25 Dec: it would not compile]",
+  "file": "src/lib/services/team-card-write.ts",
+  "from": "const swapped = await refusedIfBusy(save, EVENT_BUSY_REFUSAL)",
+  "to": "const swapped = (await save()) as Awaited<ReturnType<typeof save>> | { ok: false; error: string }",
+  "unit": [
+   "src/lib/__tests__/a-busy-tournament-takes-no-card.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser c4: a hole taken back over a Final result somebody else entered is refused",
+  "file": "src/app/actions/tournament.ts",
+  "from": "    if (from && rulingOnTappedHoles(owner,",
+  "to": "    if (from && from.length < 0 && rulingOnTappedHoles(owner,",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-stale-match-save-undoes-nothing.audit.test.ts"
+  ]
+ },
+ {
+  "what": "QA Q2: a match with no mark is not marked when its card is ruled, so a score off leaves its hole",
+  "file": "src/lib/domain/entry-under.ts",
+  "from": "resultOnly: toMark ? workedFromCardsColumn(byTheCards) : row.resultOnly }",
+  "to": "resultOnly: toMark ? row.resultOnly : row.resultOnly }",
+  "unit": [
+   "src/lib/domain/__tests__/entry-under.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-club-puts-an-entry-back.audit.test.ts"
+  ]
+ },
+ {
+  "what": "QA Q2: the mark is ruled and never written",
+  "file": "src/lib/services/match-started-from.ts",
+  "from": "else if (left.under !== row.under || left.resultOnly !== row.resultOnly) {",
+  "to": "else if (left.under !== row.under) {",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/the-club-puts-an-entry-back.audit.test.ts"
+  ]
+ },
+ {
+  "what": "QA Q2: the working-out is not told of the mark, so a signed-off match keeps the hole",
+  "file": "src/lib/services/match-started-from.ts",
+  "from": "over: standsKey({ ...row, resultOnly: left.resultOnly }),",
+  "to": "over: standsKey(row),",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/the-club-puts-an-entry-back.audit.test.ts"
+  ]
+ },
+ {
+  "what": "QA Q2 control: a hole somebody tapped is marked as the cards' own",
+  "file": "src/lib/domain/entry-under.ts",
+  "from": "ruling.then === \"work\" && ruling.under === \"\" ? holesIn(row.holes)",
+  "to": "ruling.then === \"work\" ? holesIn(row.holes)",
+  "unit": [
+   "src/lib/domain/__tests__/entry-under.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "QA Q2 control: a match nobody has begun is marked",
+  "file": "src/lib/domain/entry-under.ts",
+  "from": "byTheCards.some((h) => h !== null) && !isWorkedFromCards(row)",
+  "to": "!isWorkedFromCards(row)",
+  "unit": [
+   "src/lib/domain/__tests__/entry-under.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "QA Q4: a wait that ran out after the card is in stops the save",
+  "file": "src/lib/services/round-cards.ts",
+  "from": "    if (!redrawBusy(e)) throw e;",
+  "to": "    throw e;",
+  "unit": [
+   "src/lib/__tests__/a-busy-tournament-takes-no-card.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-club-puts-an-entry-back.audit.test.ts"
+  ]
+ },
+ {
+  "what": "QA Q4 control: every fault after the card is in is swallowed",
+  "file": "src/lib/services/round-cards.ts",
+  "from": "    if (!redrawBusy(e)) throw e;",
+  "to": "    if (!e) throw e;",
+  "unit": [
+   "src/lib/__tests__/a-busy-tournament-takes-no-card.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-club-puts-an-entry-back.audit.test.ts"
+  ]
+ },
+ {
+  "what": "QA Q4: a wait let go is not recorded",
+  "file": "src/lib/services/round-cards.ts",
+  "from": "throw e;\n    reportBusy(e);\n",
+  "to": "throw e;\n",
+  "unit": [
+   "src/lib/__tests__/a-busy-tournament-takes-no-card.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "QA Q4: a match card's save stops when the freeze is busy",
+  "file": "src/lib/services/match-side-card.ts",
+  "from": "await goOnIfBusy(async () => {",
+  "to": "await (async (f: () => Promise<unknown>): Promise<void> => void (await f()))(async () => {",
+  "unit": [
+   "src/lib/__tests__/a-busy-tournament-takes-no-card.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "QA Q4: a side card's save stops when the freeze is busy",
+  "file": "src/lib/services/team-card-write.ts",
+  "from": "await goOnIfBusy(async () => {",
+  "to": "await (async (f: () => Promise<unknown>): Promise<void> => void (await f()))(async () => {",
+  "unit": [
+   "src/lib/__tests__/a-busy-tournament-takes-no-card.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-club-puts-an-entry-back.audit.test.ts"
+  ]
+ },
+ {
+  "what": "QA Q6: the match entered elsewhere is not said on the screen",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "    if (theirs) setSaveNote(",
+  "to": "    if (theirs && m.id === \"\") setSaveNote(",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ],
+  "audit": []
+ },
+ {
+  "what": "QA Q6: the step does not say the match is somebody else's",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "theirs: taken && next.unseen && drawn && next.held.byHand,",
+  "to": "theirs: false,",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts",
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ],
+  "audit": []
+ },
+ {
+  "what": "QA Q6 control: every hole taken off is said to be entered elsewhere",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "theirs: taken && next.unseen && drawn && next.held.byHand,",
+  "to": "theirs: taken,",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ],
+  "audit": []
+ },
+ {
+  "what": "golf: an unfinished match comes back with a time, so the clock signs it off and the next hole is refused",
+  "file": "src/lib/domain/entry-under.ts",
+  "from": "scoredAt: entry.forfeitedBy !== \"\" || matchIsOver(holesIn(entry.holes), startHole) ? now : null,",
+  "to": "scoredAt: now,",
+  "unit": [
+   "src/lib/domain/__tests__/entry-under.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-club-puts-an-entry-back.audit.test.ts"
+  ]
+ },
+ {
+  "what": "golf: a concession over an unfinished match comes back with no time",
+  "file": "src/lib/domain/entry-under.ts",
+  "from": "scoredAt: entry.forfeitedBy !== \"\" || matchIsOver",
+  "to": "scoredAt: matchIsOver",
+  "unit": [
+   "src/lib/domain/__tests__/entry-under.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-club-puts-an-entry-back.audit.test.ts"
+  ]
+ },
+ {
+  "what": "golf: a card's save reads the entry from the start of the row it stands over, not its own",
+  "file": "src/lib/services/match-started-from.ts",
+  "from": "startOf({ ...match, holes: entry.holes }).startHole",
+  "to": "startHole",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/the-club-puts-an-entry-back.audit.test.ts"
+  ]
+ },
+ {
+  "what": "golf: a hole taken off at the desk does the same",
+  "file": "src/app/actions/tournament.ts",
+  "from": "startOf({ ...owner, holes: ruling.entry.holes }).startHole",
+  "to": "startHole",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/the-club-puts-an-entry-back.audit.test.ts"
+  ]
+ },
+ {
+  "what": "joined: the desk's answer does not say the card is in where a result landed meanwhile",
+  "file": "src/app/actions/tournament.ts",
+  "from": "error: RESULT_STANDS_MEANWHILE, mayHold: true, match: await heldMatch(matchId) }",
+  "to": "error: RESULT_STANDS_MEANWHILE, match: await heldMatch(matchId) }",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ }
+]
