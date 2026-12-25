@@ -54,6 +54,7 @@ vi.mock("next/cache", () => ({
 
 import { importCsvSignups } from "@/app/actions/tournament";
 import { addFieldToRoster } from "@/app/actions/roster";
+import { MAX_CSV_ROWS } from "@/lib/csv";
 import { MARK, asTheSecretary, cleanup, club, csv, hold, member, secretary } from "./entries-doors-fixtures";
 
 /**
@@ -88,12 +89,12 @@ const golfer = (i: number) => `${MARK} Golfer ${[676, 26, 1].map((p) => String.f
 const names = (n: number) => Array.from({ length: n }, (_, i) => golfer(i));
 
 /** A list of members: a guest is matched onto nobody, so a list of guests would never look at the members list. */
-async function imported(label: string, n: number) {
+async function imported(label: string, n: number, standing: "member" | "guest" = "member") {
   const c = await club(prisma, organizerId, label, 0);
   await asTheSecretary(jar, organizerId, c.eventId);
   counting.memberLists = 0;
   counting.entryWrites = 0;
-  const res = await importCsvSignups(csv("name,handicap,member or guest", ...names(n).map((who, i) => `${who},${i % 30},member`)));
+  const res = await importCsvSignups(csv("name,handicap,member or guest", ...names(n).map((who, i) => `${who},${i % 30},${standing}`)));
   const seen = { ...counting };
   expect(res.error, `the list of ${n} was refused`).toBeUndefined();
   return { c, res, seen };
@@ -110,6 +111,22 @@ describe("the entry list, however long it is", () => {
     expect(new Set(field.map((p) => p.memberId)).size, "two entries were filed under one member").toBe(1200);
     expect(seen.entryWrites, "the entries were written a row at a time inside the entry lock, which is held for five seconds at most").toBe(1);
   }, 300_000);
+
+  /*
+   * THE LONGEST LIST THE APP TAKES (24 Dec 2026, A4). 5,000 rows of some fourteen columns are more values than PostgreSQL takes in one
+   * statement, so this one press rests on the one write being cut up on its way to the database, and on all of it fitting inside the
+   * lock's five seconds: neither can be seen at 1,200. Guests, because what is asked is the write and not who each line is.
+   */
+  it("as many rows as a file may hold: all entered, in the file's order, in the one write", async () => {
+    const { c, res, seen } = await imported("longest list", MAX_CSV_ROWS, "guest");
+    expect(res.imported).toBe(MAX_CSV_ROWS);
+    const field = await prisma.player.findMany({ where: { eventId: c.eventId }, orderBy: { seed: "asc" }, select: { name: true, seed: true } });
+    expect(field.length).toBe(MAX_CSV_ROWS);
+    // One comparison and not five thousand: the first that is out of its place is what is printed.
+    const out = field.findIndex((p, i) => p.name !== golfer(i) || p.seed !== i + 1);
+    expect(out < 0 ? "all in their places" : `${field[out].name} is number ${field[out].seed}, row ${out + 1} of the file`).toBe("all in their places");
+    expect(seen.entryWrites, "the entries were written a row at a time inside the entry lock").toBe(1);
+  }, 600_000);
 
   it("the members list is read as often for 40 lines as for one", async () => {
     const one = await imported("one line", 1);
