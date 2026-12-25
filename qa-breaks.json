@@ -1,0 +1,1191 @@
+[
+ {
+  "what": "[text choice] UNDO, roster fill: the rule's answer is dropped from the fill (rows: Entries Add by email, by name, correction, entry list import, field to Members). The sweep refuses the write too",
+  "file": "src/lib/services/roster.ts",
+  "from": "        data: { ...fill, smsOptIn: textChoiceAfter(existing, contactAfter, byThePerson ? \"the person\" : \"staff\") },",
+  "to": "        data: { ...fill, smsOptIn: contactAfter && byThePerson && undefined },",
+  "unit": [
+   "src/lib/__tests__/member-contact-writes-ask-the-text-choice.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-members-text-choice-follows-their-number.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[text choice] PER LINE, NOT PER SAVE: the import never gives back a choice a file put back on its own number (control: changed and changed back in one file)",
+  "file": "src/app/actions/roster.ts",
+  "from": "    if (!start || !end || !textChoiceStands(start, end, \"staff\")) continue;",
+  "to": "    if (!start || !end || !textChoiceStands(start, end, \"staff\") || id) continue;",
+  "audit": [
+   "src/lib/__tests__/a-members-text-choice-follows-their-number.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[text choice] PUT BACK ALWAYS: the import gives the choice back to every member a file touched, whatever number the file left (row: B then C in one file)",
+  "file": "src/app/actions/roster.ts",
+  "from": "    if (!start || !end || !textChoiceStands(start, end, \"staff\")) continue;",
+  "to": "    if (!start || !end) continue;",
+  "audit": [
+   "src/lib/__tests__/a-members-text-choice-follows-their-number.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[text choice] RULE, the same number written another way is a new number (controls: import and Edit, same number another way)",
+  "file": "src/lib/domain/sms.ts",
+  "from": "  const sameNumber = heldPhone === nextPhone || samePhone(heldPhone, nextPhone);",
+  "to": "  const sameNumber = heldPhone === nextPhone;",
+  "unit": [
+   "src/lib/domain/__tests__/a-text-choice-stands-for-its-own-number.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-members-text-choice-follows-their-number.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[text choice] RULE, a replaced email is let through (row: Edit, new email)",
+  "file": "src/lib/domain/sms.ts",
+  "from": "  return !emailReplaced;",
+  "to": "  return !emailReplaced || true;",
+  "unit": [
+   "src/lib/domain/__tests__/a-text-choice-stands-for-its-own-number.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-members-text-choice-follows-their-number.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[text choice] RULE, a first email or an email cleared counts as replaced (controls: Edit, first email; Edit, email cleared)",
+  "file": "src/lib/domain/sms.ts",
+  "from": "  const emailReplaced = heldEmail !== \"\" && nextEmail !== \"\" && heldEmail !== nextEmail;",
+  "to": "  const emailReplaced = heldEmail !== nextEmail;",
+  "unit": [
+   "src/lib/domain/__tests__/a-text-choice-stands-for-its-own-number.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-members-text-choice-follows-their-number.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[text choice] RULE, the first-number exception for anybody, staff included (rows: import first number, Edit first number, Entries Add by email and by name, correction, entry list import, field to Members)",
+  "file": "src/lib/domain/sms.ts",
+  "from": "  const firstNumberOfTheirOwn = heldPhone === \"\" && nextPhone !== \"\" && writer === \"the person\";",
+  "to": "  const firstNumberOfTheirOwn = heldPhone === \"\" && nextPhone !== \"\" && writer !== undefined;",
+  "unit": [
+   "src/lib/domain/__tests__/a-text-choice-stands-for-its-own-number.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-members-text-choice-follows-their-number.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[text choice] DOOR, the entry link no longer counts as the member's own door (control: entry link, own first number)",
+  "file": "src/lib/services/roster.ts",
+  "from": "      const byThePerson = writer === \"public\" && !!email && (existing.email || \"\").trim().toLowerCase() === email;",
+  "to": "      const byThePerson = writer === \"public\" && !!email && (existing.email || \"\").trim().toLowerCase() === email && !email;",
+  "audit": [
+   "src/lib/__tests__/a-members-text-choice-follows-their-number.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[text choice] DOOR, every writer of the roster fill counts as the member themselves (row: Entries Add by the member's email)",
+  "file": "src/lib/services/roster.ts",
+  "from": "      const byThePerson = writer === \"public\" && !!email && (existing.email || \"\").trim().toLowerCase() === email;",
+  "to": "      const byThePerson = !!writer && !!email && (existing.email || \"\").trim().toLowerCase() === email;",
+  "audit": [
+   "src/lib/__tests__/a-members-text-choice-follows-their-number.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[text choice] PUT BACK, the put-back's list takes members who had not agreed (row: CONTROL, a member who never chose texts, changed and changed back in one file, stays off)",
+  "file": "src/app/actions/roster.ts",
+  "from": "      if (start.smsOptIn && !now.smsOptIn) askedAgain.add(existingId);",
+  "to": "      if (!now.smsOptIn) askedAgain.add(existingId);",
+  "audit": [
+   "src/lib/__tests__/a-members-text-choice-follows-their-number.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[text choice] PUT BACK, the put-back's where loses the number (row: a new number saved in Edit meanwhile, stays asked again; unit: the row a choice is given back on)",
+  "file": "src/lib/domain/sms.ts",
+  "from": "    phone: end.phone,",
+  "to": "    phone: undefined as unknown as string,",
+  "unit": [
+   "src/lib/domain/__tests__/a-text-choice-stands-for-its-own-number.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-members-text-choice-follows-their-number.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[text choice] PUT BACK, the put-back's where loses the email (row: a new email saved in Edit meanwhile, stays asked again; unit: the row a choice is given back on)",
+  "file": "src/lib/domain/sms.ts",
+  "from": "    email: end.email,",
+  "to": "    email: undefined as unknown as string,",
+  "unit": [
+   "src/lib/domain/__tests__/a-text-choice-stands-for-its-own-number.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-members-text-choice-follows-their-number.audit.test.ts"
+  ]
+ },
+ {
+  "what": "HAND 1 Edit no longer asks that the text choice is the one it read: a tick lands on the new number, a note puts an untick back",
+  "file": "src/app/actions/roster.ts",
+  "from": "      smsOptIn: member.smsOptIn,\n    };",
+  "to": "    };",
+  "audit": [
+   "src/lib/__tests__/a-members-text-choice-follows-their-number.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LB4 the hook forgets what a lost press sent: the next press says it saw only the figure the box opened on (every -1 row, TB-4)",
+  "lands": "caught once the screens press through useSeenFigures",
+  "file": "src/components/useStoredFacts.ts",
+  "from": "seen.current.set(fact, seenAfter(lists.get(fact)!, what.sent[fact], \"lost\") ?? []);",
+  "to": "seen.current.set(fact, seenAfter(lists.get(fact)!, what.sent[fact], \"no\") ?? []);",
+  "unit": [
+   "src/lib/__tests__/a-money-or-settings-box-after-a-lost-answer.test.tsx",
+   "src/lib/__tests__/a-tee-box-says-the-set-it-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "UD21 the two money doors read only the newest record of a list, so after a lost answer a press over her own older figure is refused for ever (GP-1; SG-LA1, SK-LA1)",
+  "file": "src/lib/domain/game-press.ts",
+  "from": "Array.isArray(raw.saw) ? raw.saw.slice(0, SEEN_MOST) : [raw.saw]",
+  "to": "Array.isArray(raw.saw) ? raw.saw.slice(0, Math.min(1, SEEN_MOST)) : [raw.saw]",
+  "unit": [
+   "src/lib/__tests__/a-money-or-settings-box-after-a-lost-answer.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-money-or-settings-press-after-a-lost-answer.audit.test.ts"
+  ]
+ },
+ {
+  "what": "UD22 a record of the list that is no record is kept, or refuses the whole press: a later bad one is no longer dropped (GP-2)",
+  "file": "src/lib/domain/game-press.ts",
+  "from": "records.length > 0 && records[0] ?",
+  "to": "records.length > 0 && records.every((r) => r !== null) ?",
+  "unit": [
+   "src/lib/__tests__/a-money-or-settings-box-after-a-lost-answer.test.tsx"
+  ]
+ },
+ {
+  "what": "UD23 the note a stake box showed is said beside money she sent herself, a figure the club never held, so her own landed stake is refused as another's (GP-5)",
+  "file": "src/lib/domain/game-press.ts",
+  "from": "was?.buyInCents === buyInCents || buyInCents <= 0 ? (was?.stakeNote ?? null) : \"\"",
+  "to": "was?.buyInCents === buyInCents || buyInCents >= 0 ? (was?.stakeNote ?? null) : \"\"",
+  "unit": [
+   "src/lib/__tests__/a-money-or-settings-box-after-a-lost-answer.test.tsx"
+  ]
+ },
+ {
+  "what": "LB1 only the NEWEST record seen is judged: the figure the box opened on is refused as another screen's when the lost press never landed (SG-LA1, SK-LA1, CU-LA1, LG-LA1, AL-LA1, T6 is the newest record and stays green)",
+  "lands": "caught once the five doors judge what was seen",
+  "file": "src/lib/domain/seen-figure.ts",
+  "from": "seen!.some((rec) => sawParts",
+  "to": "seen!.slice(0, 1).some((rec) => sawParts",
+  "audit": [
+   "src/lib/__tests__/a-money-or-settings-press-after-a-lost-answer.audit.test.ts",
+   "src/lib/__tests__/the-index-door-judges-every-figure-seen.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LB2 a fact that decides is never refused: whatever another desk chose is written over (every -LA2 row, T1, T4, T5, T7, SW-1, CB-1)",
+  "lands": "caught once the doors judge through judgePress",
+  "file": "src/lib/domain/seen-figure.ts",
+  "from": "if (fact.decides && !sawIt) {",
+  "to": "if (fact.decides && !sawIt && sentParts.length > 8) {",
+  "audit": [
+   "src/lib/__tests__/a-money-or-settings-press-after-a-lost-answer.audit.test.ts",
+   "src/lib/__tests__/a-tee-press-is-judged-against-the-set-it-showed.audit.test.ts",
+   "src/lib/__tests__/a-split-or-a-count-typed-over-one-never-seen.audit.test.ts"
+  ]
+ },
+ {
+  "what": "UD1 a stake typed in a side game is stored a dollar short (SG-C1, SG-C2, SG-C5)",
+  "file": "src/app/actions/side-games.ts",
+  "from": "  const sent = stakeSent(cents, note);",
+  "to": "  const sent = stakeSent(cents > 0 ? cents - 100 : cents, note);",
+  "audit": [
+   "src/lib/__tests__/a-money-or-settings-press-keeps-what-it-did-not-send-controls.audit.test.ts"
+  ],
+  "anchor": "build head of claude/side-game-one-press (piece D): the stake box's sent figure in saveSideGame"
+ },
+ {
+  "what": "UD2 the same stake sent twice is refused, so a resend after a lost answer is never Saved (SG-C3, rule 4)",
+  "file": "src/app/actions/side-games.ts",
+  "from": "  const casualRound = groupKey === \"\" && isMatch(",
+  "to": "  if (await prisma.sideGame.findFirst({ where: { stageId, kind, groupKey, buyInCents: cents } })) return { ok: false, error: \"That stake is already there.\" };\n  const casualRound = groupKey === \"\" && isMatch(",
+  "audit": [
+   "src/lib/__tests__/a-money-or-settings-press-keeps-what-it-did-not-send-controls.audit.test.ts"
+  ]
+ },
+ {
+  "what": "UD3 a skins buy-in typed is stored a dollar over (SK-C1, SK-C2, SK-C3)",
+  "file": "src/app/actions/skins.ts",
+  "from": "  const sent = stakeSent(buyIn, note);",
+  "to": "  const sent = stakeSent(buyIn !== undefined && buyIn > 0 ? buyIn + 100 : buyIn, note);",
+  "audit": [
+   "src/lib/__tests__/a-money-or-settings-press-keeps-what-it-did-not-send-controls.audit.test.ts"
+  ],
+  "anchor": "build head of claude/side-game-one-press (piece D): the skins card's sent figure in saveSkinsPot"
+ },
+ {
+  "what": "UD4 the cup's holder chosen is not stored (CU-C1, CU-C2, CU-C3)",
+  "file": "src/app/actions/cup.ts",
+  "from": "...(written.holderGroupId !== undefined ? { cupHolderGroupId: written.holderGroupId } : {}),",
+  "to": "...(written.holderGroupId !== undefined ? { cupHolderGroupId: \"\" } : {}),",
+  "audit": [
+   "src/lib/__tests__/a-money-or-settings-press-keeps-what-it-did-not-send-controls.audit.test.ts"
+  ]
+ },
+ {
+  "what": "UD5 the league's match bonus typed is stored one over (LG-C1, LG-C2, LG-C3)",
+  "file": "src/app/actions/league.ts",
+  "from": "...(written.matchBonus !== undefined ? { leagueMatchBonus: written.matchBonus } : {}),",
+  "to": "...(written.matchBonus !== undefined ? { leagueMatchBonus: written.matchBonus + 1 } : {}),",
+  "audit": [
+   "src/lib/__tests__/a-money-or-settings-press-keeps-what-it-did-not-send-controls.audit.test.ts"
+  ]
+ },
+ {
+  "what": "UD6 a round's allowance typed is stored five points low, and the field plays off the wrong figure (AL-C1, AL-C2, AL-C3)",
+  "file": "src/app/actions/teams.ts",
+  "from": "    data: { handicapAllowance: next },",
+  "to": "    data: { handicapAllowance: next > 5 ? next - 5 : next },",
+  "audit": [
+   "src/lib/__tests__/a-money-or-settings-press-keeps-what-it-did-not-send-controls.audit.test.ts"
+  ]
+ },
+ {
+  "what": "UD13 a note typed over a note is stored cut short, so rule 3's typed note is not what is saved (SG-NT3)",
+  "file": "src/app/actions/side-games.ts",
+  "from": "  const note = cents > 0 ? \"\" : (typeof stakeNote === \"string\" ? stakeNote : \"\").trim().slice(0, STAKE_NOTE_MAX);",
+  "to": "  const note = cents > 0 ? \"\" : (typeof stakeNote === \"string\" ? stakeNote : \"\").trim().slice(0, 3);",
+  "audit": [
+   "src/lib/__tests__/a-money-or-settings-press-keeps-what-it-did-not-send-controls.audit.test.ts"
+  ],
+  "anchor": "build head of claude/side-game-one-press (piece D): the door's note"
+ },
+ {
+  "what": "UD14 the start form is refused where nothing stands under the name: a fourball's game cannot be started (SB-C1)",
+  "file": "src/app/actions/side-games.ts",
+  "from": "  if (!KINDS.includes(kind)) return { ok: false, error: \"Unknown side game.\" };",
+  "to": "  if (!KINDS.includes(kind) || groupKey !== \"\") return { ok: false, error: \"Unknown side game.\" };",
+  "audit": [
+   "src/lib/__tests__/a-money-or-settings-press-keeps-what-it-did-not-send-controls.audit.test.ts"
+  ],
+  "nth": 2,
+  "anchor": "build head of claude/side-game-one-press (piece D): the line occurs twice now (the start's own refusal path first); the second is the door's"
+ },
+ {
+  "what": "UD15 another nine's new pot is started with no buy-in, not the one on the card (SK-S1, SK-S2)",
+  "file": "src/app/actions/skins.ts",
+  "from": "          buyInCents: sent.buyInCents ?? 0,",
+  "to": "          buyInCents: 0,",
+  "audit": [
+   "src/lib/__tests__/a-money-or-settings-press-keeps-what-it-did-not-send-controls.audit.test.ts"
+  ],
+  "anchor": "build head of claude/side-game-one-press (piece D): the skins card's create, where no pot stands"
+ },
+ {
+  "what": "UD16 Back to 95% stores 90%, so the round is not back on its recommendation and the field plays off 13, not 14 (AL-B2, AL-B3)",
+  "file": "src/app/actions/teams.ts",
+  "from": "  const next = Math.round(percent);",
+  "to": "  const next = Math.round(percent) || 90;",
+  "audit": [
+   "src/lib/__tests__/a-money-or-settings-press-keeps-what-it-did-not-send-controls.audit.test.ts"
+  ]
+ },
+ {
+  "what": "UD17 a round's recommended allowance is five low: individual stroke play recommends 90%, not Appendix C's 95% (AL-C0b, AL-B2, AL-B3)",
+  "file": "src/lib/round-allowance.ts",
+  "from": "  return f.allowance;",
+  "to": "  return f.allowance - 5;",
+  "audit": [
+   "src/lib/__tests__/a-money-or-settings-press-keeps-what-it-did-not-send-controls.audit.test.ts"
+  ]
+ },
+ {
+  "what": "SD12 a start's people are left out of the create, so the game is priced with nobody in it (SB-C1, SB-1f-s, SB-1o, SB-1q)",
+  "file": "src/app/actions/side-games.ts",
+  "from": "          entrants: { createMany: { data: asked.playerIds.map((playerId) => ({ playerId, confirmed: true })) } },",
+  "to": "          entrants: { createMany: { data: asked.playerIds.slice(0, 0).map((playerId) => ({ playerId, confirmed: true })) } },",
+  "anchor": "build head of claude/side-game-one-press (piece D): the start's nested create",
+  "audit": [
+   "src/lib/__tests__/a-money-or-settings-press-keeps-what-it-did-not-send.audit.test.ts",
+   "src/lib/__tests__/a-money-or-settings-press-keeps-what-it-did-not-send-controls.audit.test.ts"
+  ]
+ },
+ {
+  "what": "SD13 the skins start's people are left out of the create (SB-2f, SB-2f-s, SB-2c)",
+  "file": "src/app/actions/skins.ts",
+  "from": "          entrants: { createMany: { data: asked.playerIds.map((playerId) => ({ playerId, confirmed: true })) } },",
+  "to": "          entrants: { createMany: { data: asked.playerIds.slice(0, 0).map((playerId) => ({ playerId, confirmed: true })) } },",
+  "anchor": "build head of claude/side-game-one-press (piece D): the skins start's nested create",
+  "audit": [
+   "src/lib/__tests__/a-money-or-settings-press-keeps-what-it-did-not-send.audit.test.ts",
+   "src/lib/__tests__/a-money-or-settings-press-keeps-what-it-did-not-send-controls.audit.test.ts"
+  ]
+ },
+ {
+  "what": "SD1 a start over a standing game tells a tournament's staff, with Winners & money shown, to change it on Side games: the room they have no box in (SB-1c)",
+  "file": "src/lib/domain/group-games-door.ts",
+  "from": "  return to === href ? null : to;",
+  "to": "  return to === href || to.length > 0 ? null : to;",
+  "anchor": "main f1fa25d67; the door is ruled to ask groupGamesMovedTo (design section 5), so this line stays after the build",
+  "reanchor": "Check it still occurs once on the build head (#1883 and pieces A-C do not touch this file). Red is SB-1c's sentence AND its where.href.",
+  "audit": [
+   "src/lib/__tests__/a-money-or-settings-press-keeps-what-it-did-not-send.audit.test.ts"
+  ]
+ },
+ {
+  "what": "SD2 a casual round's organizer is sent to Winners & money, a room a casual round never has (SB-1d, run with the build preview on)",
+  "file": "src/lib/domain/console-merges.ts",
+  "from": "  { from: \"/group-games\", roles: [\"admin\", \"assistant\"], notCasual: true,",
+  "to": "  { from: \"/group-games\", roles: [\"admin\", \"assistant\"],",
+  "anchor": "main f1fa25d67 (the MOVES row for /group-games, line 298)",
+  "reanchor": "Stays as anchored: the build does not touch console-merges.ts. Red only if the door asks groupGamesMovedTo with the event's casual flag (the design's call: groupGamesMovedTo(role, casual, ...)).",
+  "audit": [
+   "src/lib/__tests__/a-money-or-settings-press-keeps-what-it-did-not-send.audit.test.ts"
+  ]
+ },
+ {
+  "what": "SD3 a player outside an ad-hoc game is let in as if it were his, so his start is answered with its stake ($15) and the room, not the name sentence (SB-1e)",
+  "file": "src/lib/services/game-access.ts",
+  "from": "  if (entrants.size === 0) return yes(eventId, me.id);",
+  "to": "  if (entrants.size >= 0) return yes(eventId, me.id);",
+  "anchor": "build head of claude/side-game-one-press (piece D): the branch stayed in requirePotAccess; the line as written applies",
+  "audit": [
+   "src/lib/__tests__/a-money-or-settings-press-keeps-what-it-did-not-send.audit.test.ts"
+  ]
+ },
+ {
+  "what": "SD4 the same start sent again after a lost answer is refused, because the presser is no longer recognised as in his own game (SB-1f, SB-1i, rule 4)",
+  "file": "src/lib/services/game-access.ts",
+  "from": "  if (entrants.has(me.id)) return yes(eventId, me.id);",
+  "to": "  if (entrants.has(me.id) && entrants.size < 0) return yes(eventId, me.id);",
+  "anchor": "build head of claude/side-game-one-press (piece D): the branch stayed in requirePotAccess; the line as written applies",
+  "audit": [
+   "src/lib/__tests__/a-money-or-settings-press-keeps-what-it-did-not-send.audit.test.ts"
+  ]
+ },
+ {
+  "what": "SD5 a fourball's skins start from the start form on an 18-hole round lands on the front nine, so it misses the All 18 pot at $8 and starts a second pot instead of being refused (SB-2)",
+  "file": "src/lib/services/skins-pot.ts",
+  "from": "  if (!stage || stage.holes !== 9) return asked;",
+  "to": "  if (!stage || stage.holes !== 9) return groupKey && asked === \"full\" ? \"front\" : asked;",
+  "anchor": "main f1fa25d67",
+  "reanchor": "Stays as anchored (design section 6: the standing pot is looked up after potScopeOn, step 8). #1883 edits services/skins-pot.ts: run --check on the build head. Red: SB-2's sentence and its pot count of 1.",
+  "audit": [
+   "src/lib/__tests__/a-money-or-settings-press-keeps-what-it-did-not-send.audit.test.ts"
+  ]
+ },
+ {
+  "what": "SD8 a start's rule-4 compare is a cent off, so the same start sent again after a lost answer is refused as 'already has' (SB-1f, SB-1f-s, SB-1i, SB-1q, SB-2f, SB-K4's first half)",
+  "file": "src/app/actions/side-games.ts",
+  "from": "      if (sameStart({ ...g, confirmed: g.entrants.map((e) => e.playerId) }, sent)) return { ok: true, id: g.id };",
+  "to": "      if (sameStart({ ...g, confirmed: g.entrants.map((e) => e.playerId) }, { ...sent, buyInCents: sent.buyInCents + 1 })) return { ok: true, id: g.id };",
+  "anchor": "build head of claude/side-game-one-press (piece D): the start's call of sameStart, over a standing game",
+  "audit": [
+   "src/lib/__tests__/a-money-or-settings-press-keeps-what-it-did-not-send.audit.test.ts"
+  ]
+ },
+ {
+  "what": "SD9 a start's rule-4 compare ignores who is in it, so a same-figure start with other people is Started over somebody else's game (SB-1h, SB-1j)",
+  "file": "src/app/actions/side-games.ts",
+  "from": "      if (sameStart({ ...g, confirmed: g.entrants.map((e) => e.playerId) }, sent)) return { ok: true, id: g.id };",
+  "to": "      if (sameStart({ ...g, confirmed: g.entrants.map((e) => e.playerId) }, { ...sent, playerIds: g.entrants.map((e) => e.playerId) })) return { ok: true, id: g.id };",
+  "anchor": "build head of claude/side-game-one-press (piece D): the start's call of sameStart, over a standing game",
+  "audit": [
+   "src/lib/__tests__/a-money-or-settings-press-keeps-what-it-did-not-send.audit.test.ts"
+  ]
+ },
+ {
+  "what": "SD10 the lock is asked only after the name is judged, so an outsider on a completed tournament is told the name sentence, not the lock (SB-K3)",
+  "file": "src/app/actions/side-games.ts",
+  "from": "        const locked = await refuseIfLocked(eventId, \"money\", \"start a side game\");",
+  "to": "        const locked = null as Awaited<ReturnType<typeof refuseIfLocked>>;",
+  "anchor": "build head of claude/side-game-one-press (piece D): the start's lock moved out of the `first` hook to after the name is judged",
+  "audit": [
+   "src/lib/__tests__/a-money-or-settings-press-keeps-what-it-did-not-send.audit.test.ts"
+  ],
+  "also": [
+   {
+    "from": "  const eventId = access.eventId;\n  if (!asked) return { ok: false, error: UNCLEAR_GAME_PRESS };",
+    "to": "  const eventId = access.eventId;\n  if (asked?.kind === \"start\") {\n    const late = await refuseIfLocked(eventId, \"money\", \"start a side game\");\n    if (late) return late;\n  }\n  if (!asked) return { ok: false, error: UNCLEAR_GAME_PRESS };"
+   }
+  ]
+ },
+ {
+  "what": "SD11 a press that says neither what it saw nor that it starts is taken as a start, so an old page's press makes or re-prices a game (SB-N1, SB-N2, SB-N3)",
+  "file": "src/app/actions/side-games.ts",
+  "from": "  const asked = gamePressOf(press);",
+  "to": "  const asked = gamePressOf(press) ?? { kind: \"start\" as const, playerIds: [] as string[] };",
+  "anchor": "build head of claude/side-game-one-press (piece D): the door's reading of the press: a press that is neither is read as a start with nobody",
+  "audit": [
+   "src/lib/__tests__/a-money-or-settings-press-keeps-what-it-did-not-send.audit.test.ts"
+  ]
+ },
+ {
+  "what": "SD14 a player's start is judged as staff's, so the presser need not be in it and he may name somebody who never asked (SB-1m, SB-1n, SB-1r, SB-1o-x)",
+  "file": "src/app/actions/side-games.ts",
+  "from": "    const people = await whoMayBeNamed({ eventId, stageId, groupKey, store: \"side\", isStaff: access.isStaff, playerId: access.playerId, ids: asked.playerIds });",
+  "to": "    const people = await whoMayBeNamed({ eventId, stageId, groupKey, store: \"side\", isStaff: true, playerId: access.playerId, ids: asked.playerIds });",
+  "anchor": "build head of claude/side-game-one-press (piece D): the start's call of whoMayBeNamed",
+  "audit": [
+   "src/lib/__tests__/a-money-or-settings-press-keeps-what-it-did-not-send.audit.test.ts"
+  ]
+ },
+ {
+  "what": "SD15 whoMayBeNamed asks 'has you in it' before 'is everybody in this round', so a list with a made-up id and without the presser is answered as the presser's (SB-1s)",
+  "file": "src/lib/services/game-people.ts",
+  "from": "  if (p.ids.some((id) => !audience.has(id))) return NOT_IN_THIS_GAME;\n  if (p.isStaff) return null;\n  if (!p.playerId || !p.ids.includes(p.playerId)) return START_NEEDS_YOU;",
+  "to": "  if (!p.isStaff && (!p.playerId || !p.ids.includes(p.playerId))) return START_NEEDS_YOU;\n  if (p.ids.some((id) => !audience.has(id))) return NOT_IN_THIS_GAME;\n  if (p.isStaff) return null;",
+  "anchor": "build head of claude/side-game-one-press (piece D): whoMayBeNamed's check 1 (in the audience) moved below check 2 (has you in it)",
+  "audit": [
+   "src/lib/__tests__/a-money-or-settings-press-keeps-what-it-did-not-send.audit.test.ts"
+  ]
+ },
+ {
+  "what": "SD16 two identical starts at once: the second's unique-key refusal is answered as a failure, not read again as standing (SB-1q)",
+  "file": "src/app/actions/side-games.ts",
+  "from": "      if (!isUniqueViolation(e)) throw e;\n      const first = await standingNow();\n      if (!first) throw e;\n      return overStanding(first);",
+  "to": "      if (!isUniqueViolation(e)) throw e;\n      return { ok: false, error: \"Could not start it.\" };",
+  "anchor": "build head of claude/side-game-one-press (piece D): the start's P2002 branch: answered as a failure, not read again",
+  "audit": [
+   "src/lib/__tests__/a-money-or-settings-press-keeps-what-it-did-not-send.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LC11 going net does not ask whether the round can be scored net (L2-1, L2-3) [aimed again: LC11]",
+  "file": "src/app/actions/tournament.ts",
+  "from": "const cardless = changed && value !== \"gross\" ? await",
+  "to": "const cardless = changed && value === \"gross\" ? await",
+  "audit": [
+   "src/lib/__tests__/a-net-match-is-never-left-at-a-course-with-no-card.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LB11 a draft's match may not be moved to a course with no card: set-up is refused where it should be allowed (every row of L1 and L2 stages it, so the controls fall)",
+  "lands": "applies and is caught today",
+  "file": "src/lib/services/match-course-saved.ts",
+  "from": "if (own.published && !own.casual) {",
+  "to": "if (!own.casual) {",
+  "audit": [
+   "src/lib/__tests__/a-net-match-is-never-left-at-a-course-with-no-card.audit.test.ts",
+   "src/lib/__tests__/what-the-course-doors-leave-alone.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LC10 the round's card line forgets the course its match names: published, and scored on a card nobody there played (L1-1 to L1-4, L2-1, L2-2)",
+  "file": "src/lib/services/round-card-lines.ts",
+  "from": "const away = bare.find((b) => b.stageId === s.id)?.at ?? [];",
+  "to": "const away = (bare.find((b) => b.stageId === s.id)?.at ?? []).slice(0, 0);",
+  "audit": [
+   "src/lib/__tests__/a-net-match-is-never-left-at-a-course-with-no-card.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LC12 a match already decided at a course with no card stops the tournament (the control: a result stands)",
+  "file": "src/lib/domain/round-card-status.ts",
+  "from": "m.venue !== null && !m.hasResult && !usableFor(round)(m.venue)",
+  "to": "m.venue !== null && !usableFor(round)(m.venue)",
+  "unit": [
+   "src/lib/domain/__tests__/round-card-status.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-net-match-is-never-left-at-a-course-with-no-card.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LC27 the leaver's stake chip on Everyone in the field says nothing of the win it takes (EC-13, turned round as 24f rules)",
+  "file": "src/components/ContestsClient.tsx",
+  "from": "winGoesToo={won.has(p.id)}",
+  "to": "winGoesToo={won.has(p.id) && c.entryMode !== \"opt-out\"}",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "LC52 the buy-in's Save with nothing typed leaves the last press's line at the foot of the card (WS-16)",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "      setError(\"\");\n      settled();",
+  "to": "      settled();",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "WB13 the skins card ticks nobody when nobody is in yet, so an untouched save puts nobody in (PT-6 on the card)",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "      ticks: view.entrantIds.length > 0 ? [...view.entrantIds] : withCard,",
+  "to": "      ticks: view.entrantIds.length > 0 ? [...view.entrantIds] : [],",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "WB14 a name pressed in sends only itself, so everybody shown as in reads as taken out (PT-1 on the chips)",
+  "file": "src/components/ContestsClient.tsx",
+  "from": "    const next = isIn ? entrantIds.filter((id) => id !== playerId) : [...entrantIds, playerId];",
+  "to": "    const next = isIn ? entrantIds.filter((id) => id !== playerId) : [playerId];",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "WB15 Everyone with a card ticks people who have no card (EC-4)",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "onClick={() => tick(withCard, true)}",
+  "to": "onClick={() => tick(view.field.map((f) => f.id), true)}",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "WB17 a leaver with a stake in a side game has no chip (EC-6 on the chips)",
+  "file": "src/components/ContestsClient.tsx",
+  "from": "{(game?.stakesKept ?? []).map((p) => (",
+  "to": "{(game?.stakesKept ?? []).slice(0, 0).map((p) => (",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "WB17b a leaver with a stake in a contest has no chip (EC-6 on the chips)",
+  "file": "src/components/ContestsClient.tsx",
+  "from": "{(c.stakesKept ?? []).map((p) => (",
+  "to": "{(c.stakesKept ?? []).slice(0, 0).map((p) => (",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "WF10 the skins card says its ticks were in already, so an untouched save puts nobody in (PT-6 on the card)",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "      shown: [[...view.entrantIds]],",
+  "to": "      shown: [view.entrantIds.length > 0 ? [...view.entrantIds] : withCard],",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "WF11 who was shown is read when Save is pressed, not when the list was opened (WS-3)",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "            saw: shown.map((playerIds) => ({ playerIds })),",
+  "to": "            saw: [...shown.slice(1), view.entrantIds].map((playerIds) => ({ playerIds })),",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "WF12 a lost answer closes the list and her ticks go with it (PT-5 on the card)",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "            now && { ...now, sending: false, shown:",
+  "to": "            now && mayHaveGoneThrough(answer.failed) ? null : now && { ...now, sending: false, shown:",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "WF13 a chip says the last list it sent was shown, so one press takes out a stake that had arrived (WS-5)",
+  "file": "src/components/ContestsClient.tsx",
+  "from": "    run(() => asSeen((saw) => setEntrants(potId, next, { saw })));",
+  "to": "    run(() => asSeen((saw) => setEntrants(potId, next, { saw: lastSent ? [{ playerIds: lastSent }, { playerIds: entrantIds }] : saw })));\n    setLastSent(next);",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ],
+  "also": [
+   {
+    "from": "  const caughtUp = useCaughtUp();",
+    "to": "  const caughtUp = useCaughtUp();\n  const [lastSent, setLastSent] = useState<string[] | null>(null);"
+   }
+  ]
+ },
+ {
+  "what": "WF15 Everyone with a card ticks somebody who has left (EC-3)",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "onClick={() => tick(withCard, true)}",
+  "to": "onClick={() => tick([...withCard, ...stakesKept.map((k) => k.id)], true)}",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "WF18 the line about a stake given back is always there (EC-5 CONTROL)",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "            {stakesKept.length > 0 && (",
+  "to": "            {stakesKept.length >= 0 && (",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "WF19 the skins card is kept when the round is changed (WS-6 to WS-8, WS-10, WS-11)",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "      key={props.activeStageId}\n      {...props}\n      picker={picker}",
+  "to": "      {...props}\n      picker={picker}",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "WF20 the games card is kept when the round is changed (WS-9, WS-12)",
+  "file": "src/components/ContestsClient.tsx",
+  "from": "  return <RoundGames key={props.stageId} {...props} />;",
+  "to": "  return <RoundGames {...props} />;",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "WR2 Keep takes her out (EC-9)",
+  "file": "src/components/ConfirmButton.tsx",
+  "from": "onClick={() => setArmed(false)}",
+  "to": "onClick={() => { setArmed(false); if (rest) onConfirm(); }}",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "WR9 the round is changed and the keyboard is given to no picker (WS-14)",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "    picker.current?.focus();",
+  "to": "    void picker.current;",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "WR10 the round is changed and every card's picker takes the keyboard (WS-14)",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "    const mine = asked.current === activeStageId;",
+  "to": "    const mine = asked.current === activeStageId || activeStageId !== \"\";",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "WR11 the keyboard is taken from where she has gone on to (WS-15)",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "at !== document.body)) return;",
+  "to": "at === document.body)) return;",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "WR12 a lost save of who paid in is said under the settle-up again (WS-16)",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "    setListPressed(true);",
+  "to": "    setListPressed(false);",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "[course cards] LB-S3y a take over yards nobody compared is written",
+  "file": "src/app/actions/courses.ts",
+  "from": "  if (!asCompared) return comparedCardMoved(course);",
+  "to": "  if (!asCompared && seen.saw.pars.length === 0) return comparedCardMoved(course);",
+  "audit": [
+   "src/lib/__tests__/a-press-that-saw-the-card-is-never-told-card-changed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[course cards] LB-S4b a take that does not say which directory card it was shown is judged as if it had",
+  "file": "src/app/actions/courses.ts",
+  "from": "  return saw && shown ? { saw, shown } : null;",
+  "to": "  return saw ? { saw, shown: shown ?? saw } : null;",
+  "audit": [
+   "src/lib/__tests__/a-press-that-saw-the-card-is-never-told-card-changed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "NI33 Best net has no places and does not say why",
+  "file": "src/lib/domain/prize-line.ts",
+  "from": "return line.basis === \"net\" ? (waits?.net ?? null) : null;",
+  "to": "return null;",
+  "unit": [
+   "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+  ]
+ },
+ {
+  "what": "CB10 BUILT HEAD ONLY: a winner pressed on sends only itself, so a tie can never be made on the card (CW-4 on the card)",
+  "file": "src/components/ContestsClient.tsx",
+  "from": ": [...c.winnerIds, p.id])}",
+  "to": ": [p.id])}",
+  "unit": [
+   "src/lib/__tests__/a-refused-winner-is-said-beside-the-winner-names.test.tsx"
+  ]
+ },
+ {
+  "what": "CB11 BUILT HEAD ONLY: a disqualified player's winner's chip says that he left, not DQ (CX-19 CONTROL on the card)",
+  "file": "src/components/ContestsClient.tsx",
+  "from": "name: `${p.name} · DQ`",
+  "to": "name: `${p.name} — left`",
+  "unit": [
+   "src/lib/__tests__/a-refused-winner-is-said-beside-the-winner-names.test.tsx"
+  ]
+ },
+ {
+  "what": "LC14d the list kept when the card is drawn again, and said for what it draws (CX-17). Two edits: either alone is made good by the other",
+  "file": "src/components/ContestsClient.tsx",
+  "from": "useLayoutEffect(() => seen.forget(\"winnerIds\"), [seen, drawn]);",
+  "to": "useLayoutEffect(() => (drawn === \"\" ? undefined : undefined), [seen, drawn]);",
+  "unit": [
+   "src/lib/__tests__/a-refused-winner-is-said-beside-the-winner-names.test.tsx"
+  ],
+  "also": [
+   {
+    "from": "setContestWinners(c.id, next, { saw: asDrawn(saw) })",
+    "to": "setContestWinners(c.id, next, { saw: saw as never })"
+   }
+  ]
+ },
+ {
+  "what": "LC19 a refused winner is said at the foot of the card, not beside the Winner names (CW-1, CX-14, CX-15)",
+  "file": "src/components/ContestsClient.tsx",
+  "from": "onRefused={(words) => setBehind({ contestId: c.id, words })}",
+  "to": "onRefused={() => setBehind(null)}",
+  "unit": [
+   "src/lib/__tests__/a-refused-winner-is-said-beside-the-winner-names.test.tsx"
+  ]
+ },
+ {
+  "what": "LC20 one hook for every contest: what was lost on one is said as seen on another (CX-16)",
+  "file": "src/components/ContestsClient.tsx",
+  "from": "  const seen = useSeenFigures();",
+  "to": "  const own = useSeenFigures();\n  const seen = (ONE_FOR_ALL.it ??= own);",
+  "unit": [
+   "src/lib/__tests__/a-refused-winner-is-said-beside-the-winner-names.test.tsx"
+  ],
+  "also": [
+   {
+    "from": "function ContestCard({",
+    "to": "const ONE_FOR_ALL: { it?: ReturnType<typeof useSeenFigures> } = {};\nfunction ContestCard({"
+   }
+  ]
+ },
+ {
+  "what": "LC23 the leaver's winner's chip only while the stake is in: she holds the prize and cannot be taken off (CX-19)",
+  "file": "src/components/ContestsClient.tsx",
+  "from": "const left = (c.left ?? []).filter((p) => ![...field, ...disqualified].some((f) => f.id === p.id));",
+  "to": "const left = (c.left ?? []).filter((p) => ![...field, ...disqualified].some((f) => f.id === p.id) && entered.has(p.id));",
+  "unit": [
+   "src/lib/__tests__/a-refused-winner-is-said-beside-the-winner-names.test.tsx"
+  ]
+ },
+ {
+  "what": "LC24 the leaver's winner's chip only while she holds the prize: nobody can name her (CX-18)",
+  "file": "src/components/ContestsClient.tsx",
+  "from": "const left = (c.left ?? []).filter((p) => ![...field, ...disqualified].some((f) => f.id === p.id));",
+  "to": "const left = (c.left ?? []).filter((p) => ![...field, ...disqualified].some((f) => f.id === p.id) && won.has(p.id));",
+  "unit": [
+   "src/lib/__tests__/a-refused-winner-is-said-beside-the-winner-names.test.tsx"
+  ]
+ },
+ {
+  "what": "LC50 the winner's chip says nothing of who the card drew as in, so the club never judges it (WO on the card)",
+  "file": "src/components/ContestsClient.tsx",
+  "from": "setContestWinners(c.id, next, { saw: asDrawn(saw) })",
+  "to": "setContestWinners(c.id, next, { saw: endingWithTheDrawn(saw, c.winnerIds) })",
+  "unit": [
+   "src/lib/__tests__/a-refused-winner-is-said-beside-the-winner-names.test.tsx"
+  ]
+ },
+ {
+  "what": "LC51 after a lost answer only the list the card drew says who was in (WO on the card, the lost answer)",
+  "file": "src/components/ContestsClient.tsx",
+  "from": ".map((shown) => ({ ...shown, playerIds: c.entrantIds }));",
+  "to": ".map((shown, i, all) => (i === all.length - 1 ? { ...shown, playerIds: c.entrantIds } : shown));",
+  "unit": [
+   "src/lib/__tests__/a-refused-winner-is-said-beside-the-winner-names.test.tsx"
+  ]
+ },
+ {
+  "what": "R28 net skins at a course with no card are worked again (both fixture lines)",
+  "file": "src/lib/services/skins-pot.ts",
+  "from": "BOARDS_NEED_AN_INDEX_FROM) ? whyNoStrokes(roundCard) : null;",
+  "to": "BOARDS_NEED_AN_INDEX_FROM) && whyNoStrokes(roundCard) === \"no-index\" ? (\"no-index\" as const) : null;",
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "SD17 the start form gives a player the whole field to tick, as staff (SB-F1)",
+  "file": "src/components/SideBetStart.tsx",
+  "from": "        {asPlayer && me ? (",
+  "to": "        {asPlayer && me && !asPlayer ? (",
+  "anchor": "build head of claude/side-game-one-press (piece D): Who is in: the player drawn the staff branch (the field's buckets)",
+  "unit": [
+   "src/lib/__tests__/a-side-game-starts-in-one-press.test.tsx"
+  ]
+ },
+ {
+  "what": "SD18 the start form matches `under` by name without regard to store, so a skins game's people are offered for a Birdie pot (SB-F3)",
+  "file": "src/components/SideBetStart.tsx",
+  "from": "under.filter((u) => u.store === store && u.name === trimmed)",
+  "to": "under.filter((u) => (u.store === store || u.name === trimmed) && u.name === trimmed)",
+  "anchor": "build head of claude/side-game-one-press (piece D): the offer's store test dropped (name only)",
+  "unit": [
+   "src/lib/__tests__/a-side-game-starts-in-one-press.test.tsx"
+  ]
+ },
+ {
+  "what": "SD19 the tick-in words: one of the three cards keeps 'Asked to join — take their money' / '<Name> · $5' / '— take $5' (SB-T1, SB-T2, SB-T3, SB-T4)",
+  "file": "src/components/ContestsClient.tsx",
+  "from": "                      <TickIn key={p.playerId} name={p.name} disabled={pending} onClick={() => run(() => confirmSideGameEntry(game.id, p.playerId, true))} />",
+  "to": "                      <PersonChip key={p.playerId} name={`${p.name} · ${money(game.buyInCents)}`} on={false} tone=\"in\" disabled={pending} onClick={() => run(() => confirmSideGameEntry(game.id, p.playerId, true))} />",
+  "anchor": "build head of claude/side-game-one-press (piece D): the side game card's asker control put back as the old chip",
+  "unit": [
+   "src/lib/__tests__/a-side-game-starts-in-one-press.test.tsx"
+  ]
+ },
+ {
+  "what": "(8b) the only round's line on the money card goes back to the general answer",
+  "file": "src/components/RoundMoney.tsx",
+  "from": "          ) : waitingOnTheClose.length > 0 ? (",
+  "to": "          ) : waitingOnTheClose.length > 99 ? (",
+  "unit": [
+   "src/lib/__tests__/a-sides-money-says-when-it-is-final.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/team-round-money-waits-for-the-close.audit.test.ts"
+  ]
+ },
+ {
+  "what": "(9a) the wrong words, one way: beside a round that has paid, a side's round says \"cards not returned yet\"",
+  "file": "src/components/RoundMoney.tsx",
+  "from": "                    : waitingOnTheClose.includes(r)",
+  "to": "                    : waitingOnTheClose.length > 99 && waitingOnTheClose.includes(r)",
+  "unit": [
+   "src/lib/__tests__/a-sides-money-says-when-it-is-final.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/team-round-money-waits-for-the-close.audit.test.ts"
+  ]
+ },
+ {
+  "what": "(9b, the pot) the skins card draws the close's words over single players' written cards",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "                : view.cardsNotReturned",
+  "to": "                : view.cardsNotReturned && view.finalAtTheClose",
+  "unit": [
+   "src/lib/__tests__/a-sides-money-says-when-it-is-final.test.tsx"
+  ]
+ },
+ {
+  "what": "LC58 a bill split by percent opens as shares again, 5040 and 4960 of them",
+  "file": "src/components/MoneyClient.tsx",
+  "from": "} else if (wasSplitByPercent(lines.map((s) => s.weight))) {",
+  "to": "} else if (wasSplitByPercent([])) {",
+  "unit": [
+   "src/lib/__tests__/a-split-opens-the-way-it-was-saved.test.tsx"
+  ]
+ },
+ {
+  "what": "LC59 a bill stored in whole percents, or in 60 and 40 shares, opens by percent too, and cannot be saved as it is",
+  "file": "src/lib/domain/percent-split.ts",
+  "from": "return weights.reduce((sum, w) => sum + w, 0) === PERCENT_WHOLE;",
+  "to": "return weights.reduce((sum, w) => sum + w, 0) >= 100;",
+  "unit": [
+   "src/lib/domain/__tests__/percent-split.test.ts",
+   "src/lib/__tests__/a-split-opens-the-way-it-was-saved.test.tsx"
+  ]
+ },
+ {
+  "what": "LC60 one person left on a bill split by percent has no box, and Save is off with nothing said",
+  "file": "src/components/MoneyClient.tsx",
+  "from": "const asksHowItDivides = shareIds.length > 1 || (shareIds.length === 1 && (splitMode === \"exact\" || splitMode === \"percent\"));",
+  "to": "const asksHowItDivides = shareIds.length > 1;",
+  "unit": [
+   "src/lib/__tests__/a-split-opens-the-way-it-was-saved.test.tsx"
+  ]
+ },
+ {
+  "what": "LB3 a press that says nothing of what it saw is refused: a page open across the release cannot save (C2 of the tee doors, SW-C, CB-C)",
+  "lands": "caught once the doors judge through judgePress; the builder says if a tee door judges elsewhere",
+  "file": "src/lib/domain/seen-figure.ts",
+  "from": "return sawParts.length === 0 || seen!.some(",
+  "to": "return sawParts.length > 0 && seen!.some(",
+  "audit": [
+   "src/lib/__tests__/a-tee-press-is-judged-against-the-set-it-showed.audit.test.ts",
+   "src/lib/__tests__/a-split-or-a-count-typed-over-one-never-seen.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LB9 a pair's shares are stored the wrong way round: 70/30 is 30/70 (SW-C)",
+  "lands": "applies and is caught today",
+  "file": "src/app/actions/teams.ts",
+  "from": "data: { allowanceWeights: wanted } });",
+  "to": "data: { allowanceWeights: [...wanted].reverse() } });",
+  "audit": [
+   "src/lib/__tests__/a-split-or-a-count-typed-over-one-never-seen.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LC28 a split is judged only when it is emptied: 70 / 30 is typed over a 50 / 50 she never saw (SW-1)",
+  "file": "src/app/actions/teams.ts",
+  "from": "if (judged && !pressAsSeen(facts,",
+  "to": "if (judged && weights.length === 0 && !pressAsSeen(facts,",
+  "audit": [
+   "src/lib/__tests__/a-split-or-a-count-typed-over-one-never-seen.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LC29 the count is not compared behind its own lock: three is written over the one that landed in between (CB-4)",
+  "file": "src/lib/services/round-handicap.ts",
+  "from": "if (over !== null && played(stage.countBest) !== played(over)) return \"moved\";",
+  "to": "if (over !== null && over > 99 && played(stage.countBest) !== played(over)) return \"moved\";",
+  "audit": [
+   "src/lib/__tests__/a-split-or-a-count-typed-over-one-never-seen.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LC30 Recent changes names the count read before the lock, not the one replaced (CB-6)",
+  "file": "src/app/actions/teams.ts",
+  "from": "countChangeAuditLine(label, replaced, toCount, said)",
+  "to": "countChangeAuditLine(label, fromCount, toCount, said)",
+  "audit": [
+   "src/lib/__tests__/a-split-or-a-count-typed-over-one-never-seen.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LC31 a press that says nothing of what it saw is judged all the same, and refused (CB-6)",
+  "file": "src/app/actions/teams.ts",
+  "from": "judged ? stage.countBest : null), EVENT_BUSY_REFUSAL",
+  "to": "stage.countBest), EVENT_BUSY_REFUSAL",
+  "audit": [
+   "src/lib/__tests__/a-split-or-a-count-typed-over-one-never-seen.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LC32 the same count landing in between is refused, not Saved (CB-5; CB-4's words)",
+  "file": "src/app/actions/teams.ts",
+  "from": "if (made === \"moved\") return landedSince();",
+  "to": "if (made === \"moved\") return { ok: false, error: EVENT_BUSY_REFUSAL };",
+  "audit": [
+   "src/lib/__tests__/a-split-or-a-count-typed-over-one-never-seen.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LB5 a flight's tees no longer ask the rounds rule behind the lock (R51 a flight, R2L)",
+  "lands": "applies today; the build changes the comparison on this line: re-anchor",
+  "file": "src/app/actions/courses.ts",
+  "from": "const frozen = (flight.teeId ?? null) !== (teeId ?? null) ? await acrossRoundsRefusalUnderLock(tx, eventId, { kind: \"field-tees\" }) : null;",
+  "to": "const frozen = (flight.teeId ?? null) !== (teeId ?? null) && teeId === \"\" ? await acrossRoundsRefusalUnderLock(tx, eventId, { kind: \"field-tees\" }) : null;",
+  "audit": [
+   "src/lib/__tests__/a-tee-press-and-a-first-card-meet.audit.test.ts",
+   "src/lib/__tests__/a-tee-press-is-judged-against-the-set-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LB6 a player's tees no longer ask the rounds rule behind the lock (R51 a player, R1L)",
+  "lands": "applies today; the build changes the comparison on this line: re-anchor",
+  "file": "src/app/actions/courses.ts",
+  "from": "const frozen = (player.teeId ?? null) !== (teeId ?? null) ? await acrossRoundsRefusalUnderLock(tx, eventId, { kind: \"field-tees\" }) : null;",
+  "to": "const frozen = (player.teeId ?? null) !== (teeId ?? null) && teeId === \"\" ? await acrossRoundsRefusalUnderLock(tx, eventId, { kind: \"field-tees\" }) : null;",
+  "audit": [
+   "src/lib/__tests__/a-tee-press-and-a-first-card-meet.audit.test.ts",
+   "src/lib/__tests__/a-tee-press-is-judged-against-the-set-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LB7 a course's standard tees cannot be cleared: No set chosen keeps the old one (C1 of the standard tees)",
+  "lands": "applies and is caught today",
+  "file": "src/lib/services/standing-tees.ts",
+  "from": "data: { standingTeeId: teeId } });",
+  "to": "data: { standingTeeId: teeId ?? course.standingTeeId } });",
+  "audit": [
+   "src/lib/__tests__/a-tee-press-is-judged-against-the-set-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LC1 the tournament's tees compared with the set read before the lock: Blue is answered Saved, and nothing keeps Round 1 on the White it was frozen off (R51)",
+  "file": "src/app/actions/courses.ts",
+  "from": "const held = was ? chosenEventTee(was) : null;",
+  "to": "const held = asRead.was ? chosenEventTee(asRead.was) : null;",
+  "audit": [
+   "src/lib/__tests__/a-tee-press-is-judged-against-the-set-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LC1b a flight's tees compared with the set read before the lock: Blue is answered Saved while the flight holds White (R51 a flight)",
+  "file": "src/app/actions/courses.ts",
+  "from": "if (flight.teeId === (teeId ?? null)) return null;",
+  "to": "if (heldBefore === (teeId ?? null)) return null;",
+  "audit": [
+   "src/lib/__tests__/a-tee-press-is-judged-against-the-set-it-showed.audit.test.ts"
+  ],
+  "also": [
+   {
+    "from": "const refused = (flight.teeId ?? null) !== (teeId ?? null) ? await acrossRoundsRefusal(eventId, { kind: \"field-tees\" }) : null;",
+    "to": "const heldBefore = flight.teeId;\n  const refused = (flight.teeId ?? null) !== (teeId ?? null) ? await acrossRoundsRefusal(eventId, { kind: \"field-tees\" }) : null;"
+   }
+  ]
+ },
+ {
+  "what": "LC2 the tournament's press compared with the column where the app kept a set nobody chose: refused over a set no screen shows as chosen (C3)",
+  "file": "src/app/actions/courses.ts",
+  "from": "const held = was ? chosenEventTee(was) : null;",
+  "to": "const held = was?.defaultTeeId ?? null;",
+  "audit": [
+   "src/lib/__tests__/a-tee-press-is-judged-against-the-set-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LC3 a course's press compared with the column where the box shows none: a set that lost its rating can never be chosen over (C4)",
+  "file": "src/lib/services/standing-tees.ts",
+  "from": "standard.state === \"set\" ? standard.tee.id : null",
+  "to": "standard.state === \"set\" ? standard.tee.id : course.standingTeeId",
+  "audit": [
+   "src/lib/__tests__/a-tee-press-is-judged-against-the-set-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LC4 the tee refusal said before the rounds rule: told to choose again, and then told the round has started (C5 a flight)",
+  "file": "src/app/actions/courses.ts",
+  "from": "const refused = (flight.teeId ?? null) !== (teeId ?? null) ? await acrossRoundsRefusal(eventId, { kind: \"field-tees\" }) : null;",
+  "to": "const early = await chosenOverUnseen(prisma, flight.teeId, teeId, press, { playedBy: flight.name });\n  if (early) return refusedAndDrawnAgain(early);\n  const refused = (flight.teeId ?? null) !== (teeId ?? null) ? await acrossRoundsRefusal(eventId, { kind: \"field-tees\" }) : null;",
+  "audit": [
+   "src/lib/__tests__/a-tee-press-is-judged-against-the-set-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LC33 a set kept is written over the one just chosen for the round (RK2). Two edits: either alone is made good by the other",
+  "file": "src/app/actions/courses.ts",
+  "from": "await tx.stage.updateMany({ where: { id: k.stageId, teeId: null }, data: { teeId: k.teeId } });",
+  "to": "await tx.stage.updateMany({ where: { id: k.stageId }, data: { teeId: k.teeId } });",
+  "audit": [
+   "src/lib/__tests__/a-tee-press-is-judged-against-the-set-it-showed.audit.test.ts"
+  ],
+  "also": [
+   {
+    "from": "was?.defaultTeeKept !== asRead.was?.defaultTeeKept || !sameRounds(asRead.rounds, rounds);",
+    "to": "was?.defaultTeeKept !== asRead.was?.defaultTeeKept;"
+   }
+  ]
+ },
+ {
+  "what": "LC34 the rounds are not compared behind the lock: the answer names a set Round 2 does not hold, and one left with none is not written (RK2, RK3)",
+  "file": "src/app/actions/courses.ts",
+  "from": "was?.defaultTeeKept !== asRead.was?.defaultTeeKept || !sameRounds(asRead.rounds, rounds);",
+  "to": "was?.defaultTeeKept !== asRead.was?.defaultTeeKept;",
+  "audit": [
+   "src/lib/__tests__/a-tee-press-is-judged-against-the-set-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LC35 the same tees saved at another desk: what a round keeps is said whatever it holds now (RK5)",
+  "file": "src/app/actions/courses.ts",
+  "from": "return { ok: true, said: kept ? asRead.said : null };",
+  "to": "return { ok: true, said: kept || !kept ? asRead.said : null };",
+  "audit": [
+   "src/lib/__tests__/a-tee-press-is-judged-against-the-set-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LC36 the same, and what a round keeps is never said (RK4)",
+  "file": "src/app/actions/courses.ts",
+  "from": "return { ok: true, said: kept ? asRead.said : null };",
+  "to": "return { ok: true, said: kept ? null : null };",
+  "audit": [
+   "src/lib/__tests__/a-tee-press-is-judged-against-the-set-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "WB1 skins: a player outside the group is added without a word instead of refused (WC-9)",
+  "file": "src/app/actions/skins.ts",
+  "from": "      if (dropped.length > 0) {",
+  "to": "      if (dropped.length > playerIds.length) {",
+  "audit": [
+   "src/lib/__tests__/a-tick-in-a-pot-changes-only-who-was-ticked-controls.audit.test.ts"
+  ]
+ },
+ {
+  "what": "WB2 side game: the group is not asked of the names brought in (WC-9)",
+  "file": "src/app/actions/side-games.ts",
+  "from": "  if (broughtIn.some((id) => !allowed.has(id))) {",
+  "to": "  if (broughtIn.some((id) => !allowed.has(id) && id === \"\")) {",
+  "audit": [
+   "src/lib/__tests__/a-tick-in-a-pot-changes-only-who-was-ticked-controls.audit.test.ts"
+  ]
+ },
+ {
+  "what": "WB3 skins: a player may put in somebody who never asked (WC-10)",
+  "file": "src/app/actions/skins.ts",
+  "from": "consentRefusal(\"skins\", stageId, key, access.playerId, broughtIn)",
+  "to": "consentRefusal(\"skins\", stageId, key, access.playerId, [])",
+  "audit": [
+   "src/lib/__tests__/a-tick-in-a-pot-changes-only-who-was-ticked-controls.audit.test.ts"
+  ],
+  "anchor": "the players door's question, now `consentRefusal`'s (re-anchored on 6b50210e4, the join with the final hook)"
+ },
+ {
+  "what": "WB4 side game: a player may put in somebody who never asked (WC-10)",
+  "file": "src/app/actions/side-games.ts",
+  "from": "consentRefusal(\"side\", game.stageId, game.groupKey, found.playerId, broughtIn)",
+  "to": "consentRefusal(\"side\", game.stageId, game.groupKey, found.playerId, [])",
+  "audit": [
+   "src/lib/__tests__/a-tick-in-a-pot-changes-only-who-was-ticked-controls.audit.test.ts"
+  ],
+  "anchor": "the players door's question, now `consentRefusal`'s (re-anchored on 6b50210e4, the join with the final hook)"
+ },
+ {
+  "what": "WB5 skins: naming who is in starts a game on a completed tournament (WC-13)",
+  "file": "src/app/actions/skins.ts",
+  "from": "  if (!existing) {",
+  "to": "  if (!existing && playerIds.length < 0) {",
+  "audit": [
+   "src/lib/__tests__/a-tick-in-a-pot-changes-only-who-was-ticked-controls.audit.test.ts"
+  ]
+ },
+ {
+  "what": "WB6 contest: a tick on somebody else forgets who won (WC-14, WI-12)",
+  "file": "src/app/actions/contests.ts",
+  "from": "            where: { contestId, playerId: { in: ids } },\n            data: { confirmed: true, excluded: false },",
+  "to": "            where: { contestId, OR: [{ playerId: { in: ids } }, { won: true }] },\n            data: { confirmed: true, excluded: false, won: false },",
+  "audit": [
+   "src/lib/__tests__/a-tick-in-a-pot-changes-only-who-was-ticked-controls.audit.test.ts",
+   "src/lib/__tests__/a-tick-in-a-pot-changes-only-who-was-ticked.audit.test.ts"
+  ]
+ },
+ {
+  "what": "WB7 contest: a player of another tournament is taken into the pot (WC-7)",
+  "file": "src/app/actions/contests.ts",
+  "from": "    where: { eventId, id: { in: [...new Set(playerIds.filter(Boolean))] } },",
+  "to": "    where: { OR: [{ eventId }, { eventId: { not: eventId } }], id: { in: [...new Set(playerIds.filter(Boolean))] } },",
+  "audit": [
+   "src/lib/__tests__/a-tick-in-a-pot-changes-only-who-was-ticked-controls.audit.test.ts"
+  ]
+ },
+ {
+  "what": "WB8 skins: a player of another tournament is taken into the pot (WC-7)",
+  "file": "src/app/actions/skins.ts",
+  "from": "    where: { id: { in: [...new Set(playerIds)] }, eventId, status: \"confirmed\" },",
+  "to": "    where: { id: { in: [...new Set(playerIds)] }, OR: [{ eventId }, { eventId: { not: eventId } }], status: \"confirmed\" },",
+  "audit": [
+   "src/lib/__tests__/a-tick-in-a-pot-changes-only-who-was-ticked-controls.audit.test.ts"
+  ]
+ },
+ {
+  "what": "WB9 skins: somebody who has left the field is ticked in as a new stake (WC-12)",
+  "file": "src/app/actions/skins.ts",
+  "from": "    where: { id: { in: [...new Set(playerIds)] }, eventId, status: \"confirmed\" },",
+  "to": "    where: { id: { in: [...new Set(playerIds)] }, eventId, status: { not: \"\" } },",
+  "audit": [
+   "src/lib/__tests__/a-tick-in-a-pot-changes-only-who-was-ticked-controls.audit.test.ts"
+  ]
+ },
+ {
+  "what": "WB10 skins: a tick wipes the people still asking to join (WC-4)",
+  "file": "src/app/actions/skins.ts",
+  "from": "      where: { potId: pot.id, playerId: { in: takenOut }, confirmed: true },",
+  "to": "      where: { potId: pot.id, OR: [{ playerId: { in: takenOut } }, { confirmed: false }] },",
+  "audit": [
+   "src/lib/__tests__/a-tick-in-a-pot-changes-only-who-was-ticked-controls.audit.test.ts"
+  ]
+ }
+]
