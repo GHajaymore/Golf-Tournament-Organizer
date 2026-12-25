@@ -1,0 +1,356 @@
+[
+ {
+  "what": "1: a score taken off counts as a new score",
+  "file": "src/lib/domain/entry-under.ts",
+  "from": "some((cell, i) => cell !== null && cell !== 0 && cell !== (was?.[i] ?? null))",
+  "to": "some((cell, i) => cell !== 0 && cell !== (was?.[i] ?? null))",
+  "unit": [
+   "src/lib/domain/__tests__/entry-under.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-club-puts-an-entry-back.audit.test.ts"
+  ]
+ },
+ {
+  "what": "1: a score corrected is not a new score",
+  "file": "src/lib/domain/entry-under.ts",
+  "from": "cell !== 0 && cell !== (was?.[i] ?? null))",
+  "to": "cell !== 0 && (was?.[i] ?? null) === null)",
+  "unit": [
+   "src/lib/domain/__tests__/entry-under.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "1: a save that only takes a score off an entry works the match again",
+  "file": "src/lib/domain/entry-under.ts",
+  "from": "if (!puts) return { may: \"yes\", then: \"leave\", under };",
+  "to": "if (!puts) return { may: \"yes\", then: \"work\", under };",
+  "unit": [
+   "src/lib/domain/__tests__/entry-under.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-club-puts-an-entry-back.audit.test.ts"
+  ]
+ },
+ {
+  "what": "2: a new score is never asked to name the entry it goes over",
+  "file": "src/lib/domain/entry-under.ts",
+  "from": "const unnamed = !named && (finished",
+  "to": "const unnamed = !named && total < 0 && (finished",
+  "unit": [
+   "src/lib/domain/__tests__/entry-under.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-club-puts-an-entry-back.audit.test.ts"
+  ]
+ },
+ {
+  "what": "2: 'the match shown stands' is honoured over a result the save does not name",
+  "file": "src/lib/domain/entry-under.ts",
+  "from": "if (input.stands === true && named) return { may: \"yes\", then: \"leave\", under: \"\" };",
+  "to": "if (input.stands === true) return { may: \"yes\", then: \"leave\", under: \"\" };",
+  "unit": [
+   "src/lib/domain/__tests__/entry-under.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-club-puts-an-entry-back.audit.test.ts"
+  ]
+ },
+ {
+  "what": "2: a sign-off or a dispute since the save read the match is not asked",
+  "file": "src/lib/domain/entry-under.ts",
+  "from": "&& standsKey(row) !== seen) return",
+  "to": "&& standsKey(row) !== seen && total < 0) return",
+  "unit": [
+   "src/lib/domain/__tests__/entry-under.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "3: the cards are kept as they are after the save, not before it",
+  "file": "src/lib/domain/entry-under.ts",
+  "from": "cards, over: null }) };",
+  "to": "cards: { ...cards, [key]: now }, over: null }) };",
+  "unit": [
+   "src/lib/domain/__tests__/entry-under.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-club-puts-an-entry-back.audit.test.ts"
+  ]
+ },
+ {
+  "what": "3: a ball picked up is read as no score",
+  "file": "src/lib/services/match-started-from.ts",
+  "from": "return p[i] === true ? \"P\" : typeof stroke",
+  "to": "return p[i] === true && stroke !== null ? \"P\" : typeof stroke",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/the-club-puts-an-entry-back.audit.test.ts"
+  ]
+ },
+ {
+  "what": "4: the entry is put back while another card still has a score over it",
+  "file": "src/lib/domain/entry-under.ts",
+  "from": "return anyNewScore(kept.cards, { ...cards, [key]: now }) ?",
+  "to": "return anyNewScore({ [key]: kept.cards[key] ?? [] }, { [key]: now }) ?",
+  "unit": [
+   "src/lib/domain/__tests__/entry-under.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-club-puts-an-entry-back.audit.test.ts"
+  ]
+ },
+ {
+  "what": "4: the entry never comes back",
+  "file": "src/lib/domain/entry-under.ts",
+  "from": ": { may: \"yes\", then: \"back\", entry: kept.entry };",
+  "to": ": { may: \"yes\", then: \"work\", under: \"\" };",
+  "unit": [
+   "src/lib/domain/__tests__/entry-under.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-club-puts-an-entry-back.audit.test.ts"
+  ]
+ },
+ {
+  "what": "4: an entry comes back under somebody else's name",
+  "file": "src/lib/domain/entry-under.ts",
+  "from": "  enteredBy: entry.enteredBy,\n  enteredById: entry.enteredById,\n  scoreStatus:",
+  "to": "  enteredBy: entry.enteredBy && \"\",\n  enteredById: entry.enteredById && \"\",\n  scoreStatus:",
+  "unit": [
+   "src/lib/domain/__tests__/entry-under.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-club-puts-an-entry-back.audit.test.ts"
+  ]
+ },
+ {
+  "what": "5: a Clear leaves what was kept",
+  "file": "src/lib/domain/clear-scores.ts",
+  "from": "  under: \"\",\n  forfeitedBy: \"\",\n",
+  "to": "  forfeitedBy: \"\",\n",
+  "unit": [
+   "src/lib/domain/__tests__/entry-under.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-club-puts-an-entry-back.audit.test.ts"
+  ]
+ },
+ {
+  "what": "5: an absence recorded leaves what was kept",
+  "file": "src/lib/domain/absent-pair.ts",
+  "from": "resultOnly: \"\", under: \"\" };",
+  "to": "resultOnly: \"\" };",
+  "unit": [
+   "src/lib/domain/__tests__/entry-under.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "5 (and QA Q3): the same result entered again does not end what was kept",
+  "file": "src/lib/services/match-started-from.ts",
+  "from": "if (match.under !== \"\") await prisma",
+  "to": "if (match.under === \"\") await prisma",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/the-club-puts-an-entry-back.audit.test.ts"
+  ]
+ },
+ {
+  "what": "5: a concession leaves what was kept",
+  "file": "src/app/actions/tournament.ts",
+  "from": "    under: \"\",\n    // Recording a forfeit",
+  "to": "    // Recording a forfeit",
+  "unit": [
+   "src/lib/__tests__/every-match-write-asks-what-it-started-from.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-club-puts-an-entry-back.audit.test.ts"
+  ]
+ },
+ {
+  "what": "5: an approval by staff leaves what was kept",
+  "file": "src/app/actions/tournament.ts",
+  "from": "...asRead(match) },\n    data: { scoreStatus: \"confirmed\", under: \"\", confirmedById",
+  "to": "...asRead(match) },\n    data: { scoreStatus: \"confirmed\", confirmedById",
+  "unit": [
+   "src/lib/__tests__/every-match-write-asks-what-it-started-from.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-club-puts-an-entry-back.audit.test.ts"
+  ]
+ },
+ {
+  "what": "5: an approval in a list leaves what was kept",
+  "file": "src/app/actions/tournament.ts",
+  "from": "    },\n    data: { scoreStatus: \"confirmed\", under: \"\", confirmedById",
+  "to": "    },\n    data: { scoreStatus: \"confirmed\", confirmedById",
+  "unit": [
+   "src/lib/__tests__/every-match-write-asks-what-it-started-from.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-club-puts-an-entry-back.audit.test.ts"
+  ]
+ },
+ {
+  "what": "5: a dispute at the desk leaves what was kept",
+  "file": "src/app/actions/tournament.ts",
+  "from": "data: { scoreStatus: \"disputed\", under: \"\" },",
+  "to": "data: { scoreStatus: \"disputed\" },",
+  "unit": [
+   "src/lib/__tests__/every-match-write-asks-what-it-started-from.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-club-puts-an-entry-back.audit.test.ts"
+  ]
+ },
+ {
+  "what": "5: a result opened again leaves what was kept",
+  "file": "src/app/actions/tournament.ts",
+  "from": "data: { scoreStatus: \"pending\", under: \"\", scoredAt: new Date(), confirmedById",
+  "to": "data: { scoreStatus: \"pending\", scoredAt: new Date(), confirmedById",
+  "unit": [
+   "src/lib/__tests__/every-match-write-asks-what-it-started-from.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-club-puts-an-entry-back.audit.test.ts"
+  ]
+ },
+ {
+  "what": "5: a signature through the signed-in door leaves what was kept",
+  "file": "src/app/actions/tournament.ts",
+  "from": "        under: \"\",\n        // Named only once",
+  "to": "        // Named only once",
+  "unit": [
+   "src/lib/__tests__/every-match-write-asks-what-it-started-from.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "5: a result entered on a round code leaves what was kept",
+  "file": "src/app/actions/play.ts",
+  "from": "      resultOnly: written.resultOnly,\n      under: \"\",\n",
+  "to": "      resultOnly: written.resultOnly,\n",
+  "unit": [
+   "src/lib/__tests__/every-match-write-asks-what-it-started-from.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "5: a whole card tapped on a round code leaves what was kept",
+  "file": "src/app/actions/play.ts",
+  "from": "      holes: JSON.stringify(clean),\n      under: \"\",\n",
+  "to": "      holes: JSON.stringify(clean),\n",
+  "unit": [
+   "src/lib/__tests__/every-match-write-asks-what-it-started-from.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "5: a dispute on a round code leaves what was kept",
+  "file": "src/app/actions/play.ts",
+  "from": "data: { scoreStatus: \"disputed\", under: \"\" } });",
+  "to": "data: { scoreStatus: \"disputed\" } });",
+  "unit": [
+   "src/lib/__tests__/every-match-write-asks-what-it-started-from.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "5: a file of cards keeps the result it replaced",
+  "file": "src/lib/services/match-from-cards.ts",
+  "from": "const under = judged ? await keptOnceWorked(sides, row, judged, worked.holes, holes.length) : \"\";",
+  "to": "const under = await keptOnceWorked(sides, row, judged ?? new Set<string>(), worked.holes, holes.length);",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/the-club-puts-an-entry-back.audit.test.ts"
+  ]
+ },
+ {
+  "what": "5: a file of holes leaves what was kept",
+  "file": "src/app/actions/tournament.ts",
+  "from": "data: { ...STAMPED, holes: JSON.stringify(holes), under: \"\", ...over,",
+  "to": "data: { ...STAMPED, holes: JSON.stringify(holes), ...over,",
+  "unit": [
+   "src/lib/__tests__/every-match-write-asks-what-it-started-from.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "5: a file of results leaves what was kept",
+  "file": "src/app/actions/tournament.ts",
+  "from": "resultOnly: resultOnlyColumn(synth, NO_NINES), under: \"\",",
+  "to": "resultOnly: resultOnlyColumn(synth, NO_NINES),",
+  "unit": [
+   "src/lib/__tests__/every-match-write-asks-what-it-started-from.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "5: new holes for a round leave what was kept",
+  "file": "src/lib/services/cup-lineup.ts",
+  "from": ".fill(null)), under: \"\", ...STAMPED }",
+  "to": ".fill(null)), ...STAMPED }",
+  "unit": [
+   "src/lib/__tests__/every-match-write-asks-what-it-started-from.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "6: the answer does not say what is kept",
+  "file": "src/lib/domain/entry-under.ts",
+  "from": "return { holes, resultOnly, forfeitedBy, absentSide, scoreStatus, kept };",
+  "to": "return { holes, resultOnly, forfeitedBy, absentSide, scoreStatus, kept: holes === \"\" ? kept : null };",
+  "unit": [
+   "src/lib/domain/__tests__/entry-under.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-club-puts-an-entry-back.audit.test.ts"
+  ]
+ },
+ {
+  "what": "lock: the match's row is not held while a card is judged",
+  "file": "src/lib/services/match-started-from.ts",
+  "from": "WHERE \"id\" = ${match.id} FOR UPDATE`",
+  "to": "WHERE \"id\" = ${match.id}`",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/the-club-puts-an-entry-back.audit.test.ts"
+  ]
+ },
+ {
+  "what": "lock: a side's card asks the match before the Event is held",
+  "file": "src/lib/services/side-in-round.ts",
+  "from": "const { before, done } = scored.overAMatch ? await whileSidesStand(eventId, save)",
+  "to": "const { before, done } = scored.overAMatch && unmarked ? await whileSidesStand(eventId, save)",
+  "unit": [
+   "src/lib/__tests__/event-lock-is-taken-first.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "a: the working-out goes over a row that no longer holds the kept entry",
+  "file": "src/lib/services/match-from-cards.ts",
+  "from": "where: { id: match.id, eventId, ...asDrawn(seen, row), ...asRead(row) },",
+  "to": "where: { id: match.id, eventId, ...asDrawn(seen, row), holes: row.holes },",
+  "unit": [
+   "src/lib/__tests__/every-match-write-asks-what-it-started-from.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-club-puts-an-entry-back.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a: an entry put back is written over by the first save's working-out",
+  "file": "src/lib/domain/entry-under.ts",
+  "from": "return entered(row, cardsUnderOf(cards, sides, total)) ? null : \"\";",
+  "to": "return entered(row, cardsUnderOf(cards, sides, total)) && total < 0 ? null : \"\";",
+  "unit": [
+   "src/lib/domain/__tests__/entry-under.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-club-puts-an-entry-back.audit.test.ts"
+  ]
+ }
+]
