@@ -37,7 +37,7 @@ import { SkinsPotClient, type SkinsView } from "@/components/SkinsPotClient";
 import { anotherGameWords, enterABuyIn } from "@/lib/domain/game-press";
 import type { Pressable } from "./pressable";
 import { ALL_WELL, theClubAnswers } from "./the-press-check";
-import { buttonSaying, byIdEnding, draw, enter, pressButton, the, typeInto, type Screen } from "./untouched-money-box-harness";
+import { buttonSaying, byIdEnding, draw, enter, pressButton, settled, the, typeInto, type Screen } from "./untouched-money-box-harness";
 
 /**
  * THE SKINS CARD IS ONE GAME, AND NAMES GO INTO THAT ONE (the Golf Product Lead's ruling of 25 Dec 2026; the hard cases are the ruling's,
@@ -288,6 +288,17 @@ describe("whatever is pressed on the card, only a start may name another game", 
       expect(listPresses()).toEqual([]);
       if (!open) screen.close();
     }
+  });
+
+  it("SC-16 and a press that reaches Save who paid in all the same, shut or not, names the game in the title", async () => {
+    screen = await draw(card({ entrantIds: [ANN] }));
+    await presses("Change");
+    ticks(BEA);
+    await chooses("front");
+    expect(shut("Save who paid in"), "CONTROL: it is shut").toBe(true);
+    screen.fire(buttonSaying(screen, "Save who paid in"), "onClick", {}); // the shut button's own press, as if it were not shut
+    await settled();
+    expect(sentTo("setSkinsEntrants").map((a) => [a[2], a[3]])).toEqual([["full", [ANN, BEA]]]);
   });
 });
 
