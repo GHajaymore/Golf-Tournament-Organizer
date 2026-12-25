@@ -542,6 +542,24 @@ describe("the round is Net, Ann 1 up after 17 with Ben's stroke there, Ben conce
     expect(await row()).toMatchObject({ holes: NOT_WON_THERE, forfeitedBy: ids.ben });
     expect(await lineOn("the desk")).toBe("no line");
   });
+  /**
+   * Ben birdies 17 and drops a shot on 18, and every other hole is halved. His stroke on 17: he wins 17 and loses 18, so the back
+   * nine is level. On 18: he still wins 17 and halves 18, so the back nine is his, 1 up. Nobody sent a score.
+   */
+  it("with a Nassau on the round, a back nine the course gave Ben is not said to be scores sent after he conceded", async () => {
+    const ben = PARS.map((par, i) => (i === 16 ? par - 1 : i === 17 ? par + 1 : par));
+    await prisma.match.update({ where: { id: matchId }, data: { holes: JSON.stringify([...H(16), "B", "A"]) } });
+    await prisma.matchScorecard.updateMany({ where: { matchId, slot: "A" }, data: { strokes: JSON.stringify(PARS) } });
+    await prisma.matchScorecard.updateMany({ where: { matchId, slot: "B" }, data: { strokes: JSON.stringify(ben) } });
+    const nassau = await prisma.sideGame.create({ data: { eventId, stageId, kind: "nassau", buyInCents: 1000, entryMode: "opt-out" } });
+    try {
+      await moveTo(18);
+      expect(await row(), "CONTROL: the cards were worked again, and Ben's concession stands").toMatchObject({ holes: [...H(16), "B", "H"], forfeitedBy: ids.ben });
+      expect(await prisma.auditLog.count({ where: { matchId, action: "match.late-scores" } })).toBe(0);
+    } finally {
+      await prisma.sideGame.delete({ where: { id: nassau.id } });
+    }
+  });
   it("G7: the won card, Undo concession, then moved back: under way, and no concession", async () => {
     await moveTo(18);
     expect(await forfeitMatch(matchId, "")).toMatchObject({ ok: true });

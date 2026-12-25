@@ -128,6 +128,43 @@ describe("case 15, a cup: a side's concession and a halved result, each pressed 
   });
 });
 
+describe("a round robin whose last nine are counted back before a sudden death: two matches level after eighteen", () => {
+  /** Level on the last nine as well, so the countback parts nothing and the two play off. */
+  const LEVEL_LAST_NINE = "ABHHHHHHHHHHHHHHHH";
+  const [CAT_AND_DOT_WAIT, CAT_AND_DOT_NEVER_PLAYED] = [
+    `${TAG} Cat v ${TAG} Dot is level after 18. The side game on the match waits for the play-off.`,
+    `${TAG} Cat v ${TAG} Dot finished level and no play-off was recorded, so the side game on the match pays nobody.`,
+  ];
+  /** Ann v Bea is level, and Bea has the last nine; Cat v Dot goes to the sudden death. $10 on each match. */
+  async function twoLevel() {
+    const e = await club.event({ matchTiebreakers: JSON.stringify(["last-9", "sudden-death"]) });
+    const { stageId } = await e.singles([["Ann", "Bea", LEVEL_CARD], ["Cat", "Dot", LEVEL_LAST_NINE]]);
+    await e.game(stageId, "match");
+    /** `held`: the organizer keeps the standings from players. */
+    return { e, round: async (who: Who, held: boolean) => (await roundMoneyFor(e.eventId, e.email(who), { held })).rounds[0] };
+  }
+
+  it("the one the last nine part pays nobody and waits for nobody; the other waits, and Ann, whose round it holds, is told so", async () => {
+    const { e, round } = await twoLevel();
+    expect((await moneyFor(e.eventId, e.email("Ann"))).gamesCents).toBe(0);
+    const said = (await eventReport(e.eventId))!.sideGames.filter((g) => g.title.startsWith("The match")).flatMap((g) => g.winners.map((w) => w.detail));
+    expect(said, "Ann v Bea is over and halved; Cat v Dot has no result yet").toEqual(["halved"]);
+    for (const held of [false, true]) {
+      for (const who of ["Ann", "Cat"] as const) {
+        expect(await round(who, held), `${who}, standings kept from players: ${held}`).toMatchObject({ final: false, awaitsPlayOff: true, playOffLines: [CAT_AND_DOT_WAIT] });
+      }
+    }
+  });
+
+  it("completed with no play-off recorded, it holds nobody's round: while the standings are kept from players only its own two are told", async () => {
+    const { e, round } = await twoLevel();
+    await prisma.event.update({ where: { id: e.eventId }, data: { status: "completed", completedAt: MATCH_ENDINGS_FROM } });
+    expect(await round("Ann", true)).toMatchObject({ final: true, awaitsPlayOff: false, playOffLines: [] });
+    expect(await round("Cat", true)).toMatchObject({ final: true, awaitsPlayOff: false, playOffLines: [CAT_AND_DOT_NEVER_PLAYED] });
+    expect((await round("Ann", false)).playOffLines, "CONTROL: with the standings shown she is told").toEqual([CAT_AND_DOT_NEVER_PLAYED]);
+  });
+});
+
 describe("case 4, a final level after eighteen, played off", () => {
   /** A medal (Ann 72, Bea 73, Cat 74, Dot 75), then its final, first against second: level after eighteen, both rounds closed. */
   async function finalLevel() {
@@ -150,12 +187,16 @@ describe("case 4, a final level after eighteen, played off", () => {
     expect(await readers(f.e, f.stageId)).toEqual({ annCents: 0, front: "A", back: "B", eighteen: "H", report: [] });
     expect(await f.round()).toMatchObject({ final: false, awaitsPlayOff: true, playOffLines: [WAITS] });
     expect((await f.money()).stake).toEqual({ games: 1, cents: 1000 });
+    // Both rounds are closed and every card is in. The public report shows no amounts, so nothing but the match itself tells it.
+    const settlesLater = async () => (await eventReport(f.e.eventId))!.moneyPending.includes("Side games settle");
+    expect(await settlesLater(), "the report calls the side games settled with a play-off to come").toBe(true);
 
     theSecretaryOf(f.e);
     expect(await settleFirstPlace([{ groupId: "", winnerId: f.e.id.Ann, endedAt: "19th" }])).toEqual({ ok: true });
     expect(await readers(f.e, f.stageId)).toEqual({ annCents: 1000, front: "A", back: "B", eighteen: "H", report: toAnn });
     expect(await f.round()).toMatchObject({ final: true, awaitsPlayOff: false, playOffLines: [], yourCents: 1000 });
     expect((await f.money()).stake).toEqual({ games: 0, cents: 0 });
+    expect(await settlesLater()).toBe(false);
   }, 60_000);
 
   it("completed with no play-off recorded: the side game on the match pays nobody, and says why", async () => {

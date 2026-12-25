@@ -768,8 +768,8 @@ interface GameNets {
   heldForDispute: boolean;
   /** A match with money on it is level, and its play-off is still to come (`waitsForThePlayOff`): its amount can still change. */
   awaitsPlayOff: boolean;
-  /** What is said of each match level on its card (`playOffMoneyWords`), and who is in it. */
-  playOffLines: Array<{ words: string; playerIds: string[] }>;
+  /** What is said of each match level on its card (`playOffMoneyWords`), who is in it, and whether it still waits. */
+  playOffLines: Array<{ words: string; playerIds: string[]; waits: boolean }>;
 }
 
 async function gameNets(
@@ -826,7 +826,7 @@ async function gameNets(
   const inDispute = new Set<string>();
   let heldForDispute = false;
   let awaitsPlayOff = false;
-  const playOffLines = new Map<string, string[]>();
+  const playOffLines = new Map<string, { playerIds: string[]; waits: boolean }>();
   // Each card-settled pot's own outcome, as it is added in — see `sidePotStates`.
   const sidePots: SidePotOutcome[] = [];
   /**
@@ -1184,9 +1184,10 @@ async function gameNets(
           const still = bets.filter((b) => matchBetWinner(b) === null && (open || waitsForThePlayOff(b)));
           if (game.buyInCents > 0 && still.length > 0) waiting = true;
           for (const b of game.buyInCents > 0 ? bets : []) {
-            if (waitsForThePlayOff(b)) awaitsPlayOff = true;
+            const waits = waitsForThePlayOff(b);
+            if (waits) awaitsPlayOff = true;
             const words = playOffMoneyWords(b, { a: sideNamed(b.sideA), b: sideNamed(b.sideB) });
-            if (words) playOffLines.set(words, [...b.sideA, ...b.sideB]);
+            if (words) playOffLines.set(words, { playerIds: [...b.sideA, ...b.sideB], waits });
           }
           const out = new Map<string, number>();
           for (const id of still.flatMap((b) => [...b.sideA, ...b.sideB])) out.set(id, (out.get(id) ?? 0) + 1);
@@ -1415,7 +1416,7 @@ async function gameNets(
     inDispute,
     heldForDispute,
     awaitsPlayOff,
-    playOffLines: [...playOffLines].map(([words, playerIds]) => ({ words, playerIds })),
+    playOffLines: [...playOffLines].map(([words, line]) => ({ words, ...line })),
     heldPots,
   };
 }
@@ -2474,7 +2475,8 @@ export async function roundMoneyFor(
       matchesOver,
       ninesWaiting,
       awaitsPlayOff: gn.awaitsPlayOff,
-      playOffLines: gn.playOffLines.filter((l) => !lens?.held || l.playerIds.some((id) => id === me?.id)).map((l) => l.words),
+      // One that waits holds everybody's round, so everybody is told what it waits for. One that pays nobody is told to its two.
+      playOffLines: gn.playOffLines.filter((l) => l.waits || !lens?.held || l.playerIds.some((id) => id === me?.id)).map((l) => l.words),
       cardsToReturn,
       waitsForTheClose,
       sharedBall: sharedBallRound(stage.format),

@@ -4882,7 +4882,7 @@ export function flightFinals(given: EventState): ReadonlyMap<string, FlightFinal
  * all of it is worked out from the state in hand. Asked only where a round has a side game on the match.
  */
 export function playOffsOf(state: EventState, stage: DbStage): PlayOffsOfRound {
-  const finals = [titleMatch(state), ...flightFinals(state).values()];
+  const finals = [titleMatch(state), ...(state.flightFinals ?? flightFinals(state)).values()];
   const steps = levelMatchSteps(stage.type, parseMatchTiebreakers(state.event.matchTiebreakers));
   const mayBeCountedBack = steps.includes("sudden-death") ? state.matches.filter((m) => m.stageId === stage.id) : [];
   const countedBack = mayBeCountedBack.filter((m) => breakMatchTie(holesIn(m.holes), state.countbackCardFor(m), steps, readResultOnly(m) !== null).decidedBy !== "sudden-death");

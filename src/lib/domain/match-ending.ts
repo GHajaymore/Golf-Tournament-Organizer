@@ -50,8 +50,8 @@ export interface PlayOffsOfRound {
   countedBack: ReadonlySet<string>;
 }
 
-/** A match as it is stored, with the hole it is read from beside it. */
-type MatchRow = Parameters<typeof sideThatConceded>[0] & { holes: string; startHole: number; absentSide?: string | null };
+/** A match as it is stored, with the hole it is read from beside it. Its concession and absence are REQUIRED: a row read without them would be silent. */
+type MatchRow = Parameters<typeof sideThatConceded>[0] & { holes: string; startHole: number; forfeitedBy: string | null; absentSide: string | null };
 type RoundAsked = { type: string; closedAt: Date | null };
 type EventAsked = CompletedOn & { matchTiebreakers: string };
 

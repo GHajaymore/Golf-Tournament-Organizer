@@ -353,10 +353,12 @@ export function levelMatchSteps(stageType: string, clubs: MatchTiebreakKey[]): M
 /**
  * WHETHER A MATCH LEVEL AFTER ITS LAST HOLE IS CARRIED ON, hole by hole (Golf Pro, 25 Dec 2026): a knockout's and a single match's
  * always, and a round robin's where the club's own steps come to a sudden death. A countback is not golf played, so a round
- * robin with countback steps only, or none, stays level; and so does a cup's, whatever the club's steps say.
+ * robin with countback steps only, or none, stays level; and so does a cup's, whatever the club's steps say. A step after
+ * "leave it halved" is never reached (`breakMatchTie` stops there), so whichever of the two comes first decides.
  */
 export function levelMatchPlaysOn(stageType: string, clubs: MatchTiebreakKey[]): boolean {
-  return levelMatchIs(stageType) === "extra-holes" || levelMatchSteps(stageType, clubs).includes("sudden-death");
+  if (levelMatchIs(stageType) === "extra-holes") return true;
+  return levelMatchSteps(stageType, clubs).find((k) => k === "halved" || k === "sudden-death") === "sudden-death";
 }
 
 /** The default sequence for a round of this many holes. */

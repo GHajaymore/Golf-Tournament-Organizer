@@ -114,6 +114,11 @@ describe("what a level match does, by the kind of round", () => {
       [true, true, false, false],
       [true, true, false, true],
     ]);
+    // Halved before the sudden death: the steps stop there, so a round robin's match is left level and nobody plays on.
+    expect([carriedOn(["halved", "sudden-death"]), carriedOn(["last-9", "sudden-death", "halved"])]).toEqual([
+      [true, true, false, false],
+      [true, true, false, true],
+    ]);
   });
 
   describe("two members' record against each other", () => {
