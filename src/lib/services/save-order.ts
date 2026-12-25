@@ -175,16 +175,24 @@ export async function firstCardOf(db: CardDb, where: { stageId: string; key: str
  * card that lands while the Clear runs is neither taken nor marked. ONLY UNDER THE TOURNAMENT'S LOCK (`lockEventFirst`): two
  * Clears of one round then never read the same column and write over each other. A match's cards are not for here: they
  * leave their number on the match.
+ *
+ * A CARD NOBODY WROTE ON LEAVES NOTHING (25 Dec 2026): a blank card a cut gave out, or one dealt, still at the number it began
+ * from (`blank`, and `writeNo` the round's number for its key). No save was ever made on it, so none can be on its way, and a
+ * number left for it told its player's first score that the club had cleared a card they never wrote on.
  */
-export async function cardsLeaveTheirNumber(tx: Pick<typeof prisma, "stage">, stageId: string, taken: readonly { key: string; writeNo: number }[]): Promise<ReadonlyMap<string, number>> {
+export async function cardsLeaveTheirNumber(tx: Pick<typeof prisma, "stage">, stageId: string, taken: readonly { key: string; writeNo: number; blank: boolean }[]): Promise<ReadonlyMap<string, number>> {
   const stage = await tx.stage.findUnique({ where: { id: stageId }, select: { cleared: true } });
   const marks = readCleared(stage?.cleared);
-  if (taken.length === 0) return marks;
-  const no = numberOfAClear(marks, taken);
-  for (const { key } of taken) marks.set(key, no);
+  const written = taken.filter((card) => !(card.blank && card.writeNo === (marks.get(card.key) ?? 0)));
+  if (written.length === 0) return marks;
+  const no = numberOfAClear(marks, written);
+  for (const { key } of written) marks.set(key, no);
   await tx.stage.update({ where: { id: stageId }, data: { cleared: clearedColumn(marks) } });
   return marks;
 }
+
+/** Is this card as it was given out: no figure on it, and no hole marked picked up? `marks`: a stroke card's pick-up marks, or a side's. */
+export const nobodyWroteOn = (card: { strokes: string; marks?: string | null }): boolean => !/\d|true/.test(`${card.strokes}${card.marks ?? ""}`);
 
 /**
  * What a blank card GIVEN OUT starts from (a cut's field after a Clear, a round's cards dealt again, a player the cut lets
@@ -263,11 +271,22 @@ export function pressInOrder(input: {
  * page (the organizer names all the round shows, and says no order). What its write says of the order: the number moved on to
  * the Clear's (`numberOfAMatchClear`), and every hole stamped cleared at it, so a card begun after it starts from the Clear
  * (`sendsOfANewCard`) and a press from before it is an old one. `cards`: every stroke card of the match the Clear takes.
+ *
+ * A MATCH NOBODY HAD SCORED IS NOT CLEARED (`scored` false, 25 Dec 2026): no hole, no result, no card and no press kept, so no
+ * save can be on its way from before. Its number moves by one as every write of a match does, and nothing is stamped: stamped
+ * cleared, its players' first score was refused as one the club had cleared.
  */
-export function clearedWithItsRound(match: { writeNo: number; sends: string }, stored: readonly SavedCell[], cards: readonly { writeNo: number }[]): { writeNo: { increment: number }; sends: string } {
+export function clearedWithItsRound(
+  match: { writeNo: number; sends: string },
+  stored: readonly SavedCell[],
+  cards: readonly { writeNo: number }[],
+  scored: boolean,
+): { writeNo: { increment: number }; sends: string } {
+  if (!scored && cards.length === 0 && match.sends === "") return { writeNo: { increment: 1 }, sends: "" };
   const no = numberOfAMatchClear(match, cards);
-  const inOrder = pressInOrder({ page: null, match, no, stored, after: stored.map(() => null), cards: [] });
-  return { writeNo: { increment: no - match.writeNo }, sends: inOrder.written };
+  const after = stored.map(() => null);
+  const sends = sendsAfter({ sends: readSends(match.sends, after.length), no, before: stored, after, page: null, took: [], whole: true });
+  return { writeNo: { increment: no - match.writeNo }, sends: sendsColumn(sends) };
 }
 
 /** The number of a round's first hole, for an answer that names one. */

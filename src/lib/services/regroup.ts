@@ -5,7 +5,7 @@ import "server-only";
 import { prisma } from "../db";
 import { enteredCardCount, lockEventFirst, redrawRefusalFor, redrawRefusalUnderLock } from "./round-cards";
 import { cardKey } from "../domain/save-order";
-import { blankCardFrom, cardsLeaveTheirNumber } from "./save-order";
+import { blankCardFrom, cardsLeaveTheirNumber, nobodyWroteOn } from "./save-order";
 import { formGroups, roundRobinSchedule } from "../domain";
 import { nextRoundFlights, roundHasSomethingToCutOn, roundRobinCutOutcome, type CutOutcome, type CutTie } from "../domain/cut";
 import type { Prisma, Stage as DbStage, Player as DbPlayer } from "@prisma/client";
@@ -753,8 +753,13 @@ export async function generateCutRound(
         if (says) return says;
         // The cards dealt before leave their number on the round, and the ones dealt now start from it (A082, row 49): a card whose
         // score was taken off is dealt again too, and a save from before that, still on its way, must find a newer card. Held above.
-        const dealtBefore = await tx.scorecard.findMany({ where: { eventId, stageId: stage.id }, select: { playerId: true, writeNo: true } });
-        const left = await cardsLeaveTheirNumber(tx, stage.id, dealtBefore.map((c) => ({ key: cardKey({ playerId: c.playerId }), writeNo: c.writeNo })));
+        const dealtBefore = await tx.scorecard.findMany({ where: { eventId, stageId: stage.id }, select: { playerId: true, strokes: true, pickUpMarks: true, writeNo: true } });
+        // A card dealt and never written on leaves nothing: dealt again, it is the same blank card, and its player's first score is a first score.
+        const left = await cardsLeaveTheirNumber(
+          tx,
+          stage.id,
+          dealtBefore.map((c) => ({ key: cardKey({ playerId: c.playerId }), writeNo: c.writeNo, blank: nobodyWroteOn({ strokes: c.strokes, marks: c.pickUpMarks }) })),
+        );
         const from = (playerId: string) => blankCardFrom(left, cardKey({ playerId }), holeCount);
         await tx.scorecard.deleteMany({ where: { eventId, stageId: stage.id } });
         await tx.scorecard.createMany({

@@ -23,7 +23,7 @@ import {
 import { isPlayingRound, isIndividualStrokeRound } from "../stage-types";
 import { holesPlayed } from "../domain/handicap";
 import { cardKey } from "../domain/save-order";
-import { blankCardFrom, cardsLeaveTheirNumber } from "./save-order";
+import { blankCardFrom, cardsLeaveTheirNumber, nobodyWroteOn } from "./save-order";
 import { logAudit } from "./action-shared";
 import { roundLabel, roundKicker } from "../domain/round-label";
 import { madeTheCutAndLeft, roundsDrawn } from "./cut-record";
@@ -400,7 +400,7 @@ export async function applyStrokeCut(tx: Prisma.TransactionClient, eventId: stri
   await tx.$queryRaw`SELECT id FROM "Scorecard" WHERE "eventId" = ${eventId} AND "stageId" = ${next.id} ORDER BY id FOR UPDATE`;
   const existing = await tx.scorecard.findMany({
     where: { eventId, stageId: next.id },
-    select: { id: true, playerId: true, strokes: true, writeNo: true },
+    select: { id: true, playerId: true, strokes: true, pickUpMarks: true, writeNo: true },
   });
   const hasStrokes = (json: string) => {
     try {
@@ -446,8 +446,13 @@ export async function applyStrokeCut(tx: Prisma.TransactionClient, eventId: stri
    * (A082, serious row 49, 24 Dec 2026). The player can come back: a card corrected in the round before and the cut made again
    * lets them through, and the committee can enter them again. The card they are then given is another card. Begun at nothing,
    * it took a save made on the first one, before the cut, that was still on its way.
+   * A blank card nobody wrote on leaves nothing (25 Dec 2026): taken out and given again, it is the card it was.
    */
-  const left = await cardsLeaveTheirNumber(tx, next.id, stale.map((c) => ({ key: cardKey({ playerId: c.playerId }), writeNo: c.writeNo })));
+  const left = await cardsLeaveTheirNumber(
+    tx,
+    next.id,
+    stale.map((c) => ({ key: cardKey({ playerId: c.playerId }), writeNo: c.writeNo, blank: nobodyWroteOn({ strokes: c.strokes, marks: c.pickUpMarks }) })),
+  );
   if (toGive.length > 0) {
     const from = (playerId: string) => blankCardFrom(left, cardKey({ playerId }), holeCount);
     await tx.scorecard.createMany({ data: toGive.map((playerId) => ({ eventId, stageId: next.id, playerId, strokes: emptyStrokes, writeNo: from(playerId).writeNo, sends: from(playerId).sends })) });

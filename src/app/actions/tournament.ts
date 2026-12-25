@@ -133,7 +133,7 @@ import { markKnockoutScoreDay, markScoreDay } from "@/lib/services/score-day";
 import { cellsOfRow, sentCells, writeTeamCard } from "@/lib/services/team-card-write";
 import { FINAL_RESULT_ELSEWHERE, blanksOverAReplacedResult, storedHoles, tapsInOrder, writeTappedHoles } from "@/lib/services/tapped-holes-write";
 import { concessionTerms, concessionThroughAPress, overTheConcession, recordConcession } from "@/lib/services/concession-kept";
-import { cardKey, ordered, readSends, sendsAfter, sendsColumn, type OrderAnswer } from "@/lib/domain/save-order";
+import { cardKey, ordered, readCleared, readSends, sendsAfter, sendsColumn, type OrderAnswer } from "@/lib/domain/save-order";
 import {
   blankCardFrom,
   cardsLeaveTheirNumber,
@@ -142,6 +142,7 @@ import {
   JUDGED_AT_MOST,
   keepThePress,
   namedNotIn,
+  nobodyWroteOn,
   numberOfAMatchClear,
   onlyAPressCame,
   pageOf,
@@ -9080,12 +9081,19 @@ export async function importScores(
             said: { kind: "holed" },
           }),
         );
+        /**
+         * A CARD A FILE BEGINS STARTS FROM THE NUMBER ITS LAST CLEAR LEFT (row 49, 25 Dec 2026), as a blank card given out does
+         * (`blankCardFrom`): a Clear and then a file is how a club scores a round again, and the card began at nothing, so a
+         * save from before the Clear, still on its way, was written on a hole the file left blank. The round is read only
+         * where there is no card. An update is the card's own: its number and its `sends` stay as they are.
+         */
+        const starts = row ? null : blankCardFrom(readCleared((await db.stage.findUnique({ where: { id: stageId }, select: { cleared: true } }))?.cleared), cardKey({ playerId: cardOf }), cardHoles);
         return {
           landed: true,
           result: await db.scorecard.upsert({
             where: { stageId_playerId: { stageId, playerId: cardOf } },
             update: { strokes: json, pickUpMarks, ...(status ? { status, ...returnedBy } : {}) },
-            create: { eventId, stageId, playerId: cardOf, strokes: json, pickUpMarks, ...(status ? { status, ...returnedBy } : {}) },
+            create: { eventId, stageId, playerId: cardOf, strokes: json, pickUpMarks, writeNo: starts?.writeNo ?? 0, sends: starts?.sends ?? "", ...(status ? { status, ...returnedBy } : {}) },
           }),
         };
       });
@@ -9343,14 +9351,20 @@ export async function importTeamScores(
     // What the row holds now, read inside the write's transaction (Best Ball only): a file imported twice starts no side.
     const was = async (db: ScoreDb) =>
       cardOfRow(await db.teamScorecard.findUnique({ where: { stageId_matchId_teamId_playerId: { stageId, matchId, teamId, playerId: cardPlayer } }, select: { strokes: true } }));
-    await scoreWrite(eventId, stage, { teamId, playerIds: cardPlayer ? [cardPlayer] : [], card: strokes, before: was }, async (db) => ({
-      landed: true,
-      result: await db.teamScorecard.upsert({
-        where: { stageId_matchId_teamId_playerId: { stageId, matchId, teamId, playerId: cardPlayer } },
-        update: { strokes: JSON.stringify(strokes) },
-        create: { eventId, stageId, matchId, teamId, playerId: cardPlayer, strokes: JSON.stringify(strokes) },
-      }),
-    }));
+    await scoreWrite(eventId, stage, { teamId, playerIds: cardPlayer ? [cardPlayer] : [], card: strokes, before: was }, async (db) => {
+      // A card in no match that this file begins starts from the number its last Clear left, as in `importScores` (row 49). A
+      // match's card is not for here: a file writes it beside the match, whose own number a Clear moved (Golf ruling 7).
+      const begins = matchId === "" && (await was(db)) === null;
+      const starts = begins ? blankCardFrom(readCleared((await db.stage.findUnique({ where: { id: stageId }, select: { cleared: true } }))?.cleared), cardKey({ teamId, playerId: cardPlayer }), holes) : null;
+      return {
+        landed: true,
+        result: await db.teamScorecard.upsert({
+          where: { stageId_matchId_teamId_playerId: { stageId, matchId, teamId, playerId: cardPlayer } },
+          update: { strokes: JSON.stringify(strokes) },
+          create: { eventId, stageId, matchId, teamId, playerId: cardPlayer, strokes: JSON.stringify(strokes), writeNo: starts?.writeNo ?? 0, sends: starts?.sends ?? "" },
+        }),
+      };
+    });
     done.add(key);
     if (match) touched.set(match.id, match);
     if (isReturnedCard(strokes)) returned = true;
@@ -9622,12 +9636,15 @@ export async function clearRoundScores(
          * are deleted BY THEIR IDS: a first card that lands while this runs was never read, so it is neither taken nor marked.
          * Only a card that was taken leaves a number: a player who had none is told nothing and refused nothing.
          */
-        const cardsTaken = await tx.scorecard.findMany({ where: whose, select: { id: true, playerId: true, strokes: true, writeNo: true } });
-        const sideCardsTaken = await tx.teamScorecard.findMany({ where: taken.sideCards, select: { id: true, matchId: true, teamId: true, playerId: true, writeNo: true } });
+        const cardsTaken = await tx.scorecard.findMany({ where: whose, select: { id: true, playerId: true, strokes: true, pickUpMarks: true, writeNo: true } });
+        const sideCardsTaken = await tx.teamScorecard.findMany({ where: taken.sideCards, select: { id: true, matchId: true, teamId: true, playerId: true, strokes: true, pickedUp: true, writeNo: true } });
         const left = await cardsLeaveTheirNumber(tx, stageId, [
-          ...cardsTaken.map((c) => ({ key: cardKey({ playerId: c.playerId }), writeNo: c.writeNo })),
+          // A blank card nobody wrote on leaves nothing (`blank`): its player was never cleared, and is told nothing.
+          ...cardsTaken.map((c) => ({ key: cardKey({ playerId: c.playerId }), writeNo: c.writeNo, blank: nobodyWroteOn({ strokes: c.strokes, marks: c.pickUpMarks }) })),
           // A side's card in a match leaves its number on the match, below.
-          ...sideCardsTaken.filter((c) => c.matchId === "").map((c) => ({ key: cardKey({ teamId: c.teamId, playerId: c.playerId }), writeNo: c.writeNo })),
+          ...sideCardsTaken
+            .filter((c) => c.matchId === "")
+            .map((c) => ({ key: cardKey({ teamId: c.teamId, playerId: c.playerId }), writeNo: c.writeNo, blank: nobodyWroteOn({ strokes: c.strokes, marks: c.pickedUp }) })),
         ]);
         const cameThrough = cutGaveOutCards(rounds, stageId) ? cardsTaken : null;
         const cards = await tx.scorecard.deleteMany({ where: { id: { in: cardsTaken.map((c) => c.id) } } });
@@ -9655,16 +9672,18 @@ export async function clearRoundScores(
          * above every stroke card of it taken below, and every hole stamped cleared at it. It wrote the holes away and nothing of
          * the order, so a match's first card after it began from nothing and took a save from before the Clear (row 49). One
          * statement a match, where it was one a length: each has its own number. The matches and their cards are held (above).
+         * A match nobody had scored (`held` false, no card, no press kept) is stamped with nothing: its number moves, as every
+         * write of a match does (`STAMPED`), and its players' first score is no score from before a Clear.
          */
         const matchCardsTaken = await tx.matchScorecard.findMany({ where: taken.matchCards, select: { matchId: true, writeNo: true } });
         const cardsOfMatch = (matchId: string) => [...matchCardsTaken, ...sideCardsTaken].filter((c) => c.matchId === matchId);
         for (const m of matches) {
           const n = matchHoleCount(m.holes);
-          const order = clearedWithItsRound(m, storedHoles(m.holes, n), cardsOfMatch(m.id));
+          const order = clearedWithItsRound(m, storedHoles(m.holes, n), cardsOfMatch(m.id), held(m));
           await tx.match.updateMany({
             where: { id: m.id, eventId },
             // A concession is a result (Rule 3.2b), so it goes with the holes (U2): left, the match was cleared and still won.
-            data: { ...noResult(n), writeNo: order.writeNo, sends: order.sends },
+            data: { ...noResult(n), ...STAMPED, writeNo: order.writeNo, sends: order.sends },
           });
         }
 
