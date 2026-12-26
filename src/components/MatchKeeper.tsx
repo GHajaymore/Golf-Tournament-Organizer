@@ -227,6 +227,9 @@ function TapCard(props: MatchKeeperProps) {
   // start, or what was given last time ("Add the nines" opens here).
   const [nines, setNines] = useState<ResultOnly>(phoned ?? NO_NINES);
   const [savedNote, setSavedNote] = useState("");
+  /** The form as it is now: an answer that comes back finds what has been chosen on it since its send left. */
+  const form = useRef({ winner: resultWinner, margin: resultMargin, nines });
+  form.current = { winner: resultWinner, margin: resultMargin, nines };
   /** A person's own presses of Save result, and those the club has taken: an older send's answer never speaks over one. */
   const presses = useRef({ made: 0, saved: 0 });
   /**
@@ -345,6 +348,9 @@ function TapCard(props: MatchKeeperProps) {
             under.current = { card: stands.card, result: { ...stands.result, nines: theirs } };
             const others = NINES.some((nine) => (given?.[nine] ?? theirs[nine]) !== theirs[nine]);
             if (others) setResultSaved(false);
+            // Taken with nothing said, so the form shows them: pressed with its blanks, it would put those over the club's. Not where
+            // somebody has begun something else on it.
+            else if (form.current.winner === winner && form.current.margin === margin && NINES.every((nine) => form.current.nines[nine] === (given?.[nine] ?? null))) setNines(theirs);
             setSavedNote(others ? ninesStoodWords(theirs, { a: sideA, b: sideB }, "phone", winner) : "");
           }
           return { serverHolds: stamped(fitCard<HoleResult>([], holeCount), stands.card) };
@@ -413,6 +419,8 @@ function TapCard(props: MatchKeeperProps) {
         return "gone on";
       }
       if (!res.ok) throw refusalThrown(res);
+      // Her own result was saved in the same breath, over these holes: their answer moves nothing here, as above.
+      if (presses.current.saved > pressesThen.saved) return { serverHolds: stamped(fitCard<HoleResult>([], holeCount), now.current.base), theirsWins: true };
       setAsked(null);
       said.add(res.changed?.filter((hole) => !own.includes(hole.index)));
       // READ BACK: the match as the row now holds it, another phone's holes with it.
@@ -422,6 +430,9 @@ function TapCard(props: MatchKeeperProps) {
       // Tapped off again while it was out, and no hole is left: the result stays under the card, and goes again (`standsOn`).
       if (!tappedSince || cells.some((h) => h !== null)) {
         under.current = null;
+        // Nor does the form go on saying that the result is saved, or what became of its nines (26 Dec 2026).
+        setResultSaved(false);
+        setSavedNote("");
         // The result is gone now, so a hole tapped since is sent as read from the holes, never from the result they replaced.
         if (tappedSince) goOn(cells, held);
         else take({ cells, base: held ?? now.current.base });

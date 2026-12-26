@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { aFreshPhoneForEachRow, doing, drawn, n, named, nextOut, pair, phone, post, settle, wait, type Save } from "./lost-score-doors";
+import { aFreshPhoneForEachRow, doing, drawn, n, named, nextOut, pair, phone, post, secondOut, settle, wait, type Save } from "./lost-score-doors";
 import { aMatchAtTheClub, resultWritten, type MatchHeld } from "./ordered-doors";
 import { act } from "./pressable";
 import { parkedRows } from "./parked-rows";
@@ -81,16 +81,18 @@ const tap = async (hole: number, v: "A" | "B" | "H") => {
   act(() => drawn.pages[0].onPick!(hole - 1, v));
   await wait(0);
 };
+/** By how much, on the open form. */
+const types = (margin: string) => {
+  const input = phone.box.all().filter((x) => x.nodeName === "INPUT" && x.props.inputMode === "text")[0];
+  act(() => (input.props.onChange as (e: unknown) => void)({ target: { value: margin } }));
+};
 /** Final result, the winner and the margin, and Save result. */
 const enterResult = async (margin: string) => {
   radio("playmode", 1);
   await wait(0);
   radio("playwinner", margin === "halved" ? 1 : 0);
   await wait(0);
-  if (margin !== "halved") {
-    const input = phone.box.all().filter((x) => x.nodeName === "INPUT" && x.props.inputMode === "text")[0];
-    act(() => (input.props.onChange as (e: unknown) => void)({ target: { value: margin } }));
-  }
+  if (margin !== "halved") types(margin);
   phone.press(phone.button(/^(Save result|Result saved)$/));
   await wait(10);
 };
@@ -537,6 +539,95 @@ describe("the nines of a result, on the phone", () => {
       await settle();
       expect([atTheClub.held(), handed]).toEqual([holding(MINE), [MINE]]);
       expect(await theForm()).not.toMatch(/recorded|Result saved|already saved|Not saved/);
+    });
+
+    /** What the form's own buttons show of each nine; nothing chosen is nobody's. */
+    const chosen = (): ResultOnly => {
+      const of = (which: string) => {
+        const row = phone.box.all().filter((x) => x.nodeName === "INPUT" && String(x.props.name).endsWith(`-${which}`));
+        expect(row, "CONTROL: the nine is asked").toHaveLength(3);
+        return (["A", "H", "B"] as const).find((_, i) => row[i].props.checked === true) ?? null;
+      };
+      return { front: of("front"), back: of("back") };
+    };
+
+    it("a hole lands over the result saved here, and stays on: the form says neither that it is saved nor anything of its nines", async () => {
+      await savedHere(MINE);
+      expect(phone.text(), "CONTROL: saved").toContain(ALL_THREE);
+      await tap(1, "B");
+      await settle();
+      expect(atTheClub.held(), "CONTROL: the club has one hole and no result").toEqual(tapped(1, "B"));
+      expect(await theForm()).not.toMatch(/recorded|Result saved|already saved/);
+      expect(phone.button("Save result")).toBeTruthy();
+    });
+
+    it("saved here with no nines, and somebody else adds them: the form shows the club's, so a press to be sure does not put blanks over them", async () => {
+      await savedHere(NO_NINES);
+      atTheClub.somebodyElsePuts(holding(THEIRS));
+      await onAndOff();
+      await settle();
+      await theForm();
+      expect(chosen()).toEqual(THEIRS);
+      phone.press(phone.button(/^(Save result|Result saved)$/));
+      await settle();
+      expect([atTheClub.held(), questions]).toEqual([holding(THEIRS), []]);
+      expect(phone.text()).toContain(ALL_THREE);
+    });
+
+    /** In the same breath: her result is answered between the hole's own answer being read and the card taking it in, two turns after it. */
+    it.each(["a moment later", "in the same breath"])("Save result is pressed while a hole is still out, and the hole is answered %s: that press stays saved", async (when) => {
+      await opensOn(cleared());
+      await tap(1, "B");
+      const hole = await nextOut();
+      radio("playmode", 1);
+      await wait(0);
+      givesMine();
+      await enterResult("3&2");
+      const pressed = await secondOut(hole);
+      expect(pressed, "CONTROL: her press left the phone while the hole was still out").toBeDefined();
+      await doing(pressed!.arrive);
+      await doing(hole.arrive);
+      expect(atTheClub.held(), "CONTROL: the hole came in after the result, and is not in").toEqual(holding(MINE));
+      if (when === "in the same breath") {
+        await act(async () => {
+          hole.answer();
+          await null;
+          await null;
+          pressed!.answer();
+        });
+      } else {
+        await doing(pressed!.answer);
+        await wait(10);
+        expect(phone.text(), "CONTROL: saved").toContain(ALL_THREE);
+        await doing(hole.answer);
+      }
+      await settle();
+      expect(atTheClub.held()).toEqual(holding(MINE));
+      expect(phone.button("Result saved")).toBeTruthy();
+      expect(phone.text()).toContain(ALL_THREE);
+    });
+
+    const halvesTheFront = () => {
+      const input = phone.box.all().filter((x) => x.nodeName === "INPUT" && String(x.props.name).endsWith("-front"))[1];
+      act(() => (input.props.onChange as () => void)());
+    };
+    it.each<[string, () => void, ResultOnly]>([
+      ["one nine", halvesTheFront, { front: "H", back: n }],
+      ["the other winner", () => radio("playwinner", 2), NO_NINES],
+      ["another margin", () => types("2&1"), NO_NINES],
+    ])("the club's nines come in while a person has chosen %s on the form: what is chosen stays, and none of theirs is added to it", async (_, chooses, stays) => {
+      await savedHere(NO_NINES);
+      atTheClub.somebodyElsePuts(holding(THEIRS));
+      await onAndOff();
+      const back = await nextOut();
+      expect(handed, "CONTROL: the result is on its way back").toHaveLength(2);
+      await theForm();
+      chooses();
+      await wait(0);
+      await doing(back.answer);
+      await settle();
+      expect(chosen()).toEqual(stays);
+      expect(atTheClub.held(), "CONTROL: theirs stand").toEqual(holding(THEIRS));
     });
   });
 });
