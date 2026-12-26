@@ -96,7 +96,7 @@ export function PlayCardStep(props: PlayProps) {
    */
   const holeCount0 = props.holes || props.pars?.length || 18;
   // The card as the server held it when this page was drawn: every hole on it is "Sent".
-  const [drawnCard] = useState<KeptHole[]>(() => Array.from({ length: holeCount0 }, (_, i) => props.card?.[i] ?? null));
+  const [drawnCard] = useState(kept);
   /**
    * The round and player this page was drawn for, the phone's own card whichever card is saved. The round code's save
    * goes to the round the phone is signed in to NOW, so a tab left open on an earlier round is refused (`drawnForAnother`).
@@ -125,11 +125,9 @@ export function PlayCardStep(props: PlayProps) {
       if (!held) throw refusalThrown(refusalOf(res, "Couldn't save that card."));
       return { ok: false, conflict: { revision: cardRevision(answersOf(held)), strokes: held, words: res.error }, ...ordered(res) };
     }
-    // Still certified, or not: the club's word, as on My card. A score that changes a certified card takes the signature off.
-    if (playerId === undefined && res.status) setCertified(res.status === "certified" || res.status === "approved");
     // READ BACK: the card as the row now holds it, so "Sent" is the record's word.
     const stored = held ?? keptCard([], [], holeCount0);
-    return { ok: true, revision: cardRevision(answersOf(stored)), stored, ...ordered(res) };
+    return { ok: true, status: res.status, revision: cardRevision(answersOf(stored)), stored, ...ordered(res) };
   };
   /** Who keeps cards on this phone, as the list above them reads it (`KeptCards`): the code's own round and name. */
   const reader = props.keptCards?.reader;
@@ -147,6 +145,8 @@ export function PlayCardStep(props: PlayProps) {
     // hole is in, then sent on its own.
     holding: !!props.submitWhole && card.filter((h) => typeof h === "number" && h > 0).length < holeCount0,
     write: (strokes, read, _revision, from) => saveByCode(strokes, read, from),
+    // Still certified, or not: the club's word, as on My card. A score that changes a certified card takes the signature off.
+    status: (now) => setCertified(now === "certified" || now === "approved"),
     shown: () => cardNow.current,
     take: (taken) => {
       putCard(taken.card);

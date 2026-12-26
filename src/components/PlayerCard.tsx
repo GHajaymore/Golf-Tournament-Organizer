@@ -287,7 +287,7 @@ function OneCard({
   /** The round and player these holes are entered for, as drawn: the server refuses them for any other (`drawnForAnother`). */
   const [drawnFor] = useState<DrawnFor>(() => ({ stageId, playerId }));
   /** The card as the server held it when this screen was drawn — the queue's starting point for "Sent". */
-  const [drawnCard] = useState<KeptHole[]>(() => Array.from({ length: holes }, (_, i) => initialStrokes[i] ?? null));
+  const [drawnCard] = useState(kept);
 
   const filled = strokes.filter((s) => s != null).length;
   const complete = filled >= holes;
@@ -379,16 +379,18 @@ function OneCard({
       const res = await saveScorecard(stageId, playerId, figuresOf(value), revision, from ? figuresOf(read) : undefined, { pickUps: marksOf(value), drawnFor, ...inOrder });
       if (!res.ok && res.refused) throw refusalThrown(refusalOf(res, res.refused));
       if (!res.ok) return { ok: false, conflict: { revision: res.conflict.revision, strokes: keptCard(res.conflict.strokes, res.conflict.pickUps, holes), words: res.conflict.words }, ...ordered(res) };
+      return { ok: true, status: res.status, revision: res.revision, stored: keptCard(res.stored, res.storedPickUps, holes), ...ordered(res) };
+    },
+    /**
+     * The badge is what the SERVER says the card is, not what this screen
+     * guessed a save would do to it: a save takes the signature back only
+     * when the numbers changed. Guessed here, a queued card going up
+     * unchanged a moment after the player signed told them they had not.
+     */
+    status: (now) => {
       setError("");
       setApprovedSince(false);
-      /**
-       * The badge is what the SERVER says the card is, not what this screen
-       * guessed a save would do to it: a save takes the signature back only
-       * when the numbers changed. Guessed here, a queued card going up
-       * unchanged a moment after the player signed told them they had not.
-       */
-      setState(res.status);
-      return { ok: true, revision: res.revision, stored: keptCard(res.stored, res.storedPickUps, holes), ...ordered(res) };
+      setState(now);
     },
     shown: () => latest.current,
     take: (taken) => {

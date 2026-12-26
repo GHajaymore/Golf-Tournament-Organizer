@@ -47,7 +47,7 @@ const revisionOf = (card: Card) => cardRevision(answersOf(card));
 const sameCard = (a: Card, b: Card): boolean => Array.from({ length: Math.max(a.length, b.length) }, (_, i) => sameAnswer(a[i] ?? null, b[i] ?? null)).every(Boolean);
 
 /** What the club says to a save: the card as its row holds it now, whether it took this one or not, and what it says of the order. Throw any other refusal. */
-export type ClubAnswer = ({ ok: true; revision: string; stored: Card } | { ok: false; conflict: { revision: string; strokes: Card; /** The club's own words for the refusal, where it has some. */ words?: string } }) & OrderAnswer;
+export type ClubAnswer = ({ ok: true; revision: string; stored: Card; /** What the card is at the club now, signed or not, in the club's word. */ status?: string } | { ok: false; conflict: { revision: string; strokes: Card; /** The club's own words for the refusal, where it has some. */ words?: string } }) & OrderAnswer;
 
 /** Two figures for one hole, for a person to choose between. `theirs` differs from `mine` on those holes and no others. */
 export type CardQuestion = { mine: Card; theirs: Card; /** The club cleared these holes with the round (`clearedByTheClub`): its sentence, said in place of the chooser's own (Golf ruling 6, 25 Dec 2026). */ said?: string };
@@ -96,6 +96,7 @@ export function useClubCard({
   take,
   ask,
   wait,
+  status,
 }: {
   stageId: string;
   playerId: string;
@@ -124,6 +125,11 @@ export function useClubCard({
   ask?: (question: CardQuestion | null) => void;
   /** The screen has a question of its own open about this card: nothing goes until it is answered, and everything is kept. */
   wait?: (card: Card) => boolean;
+  /**
+   * What a save taken says the card is now, for the badge. Never from an answer older than one already heard: a save that took thirty
+   * seconds said "certified" of a card the player had changed since, and Certify could not be pressed (26 Dec 2026).
+   */
+  status?: (now: string) => void;
 }) {
   const club = useRef({ card: drawn, revision });
   /** The card as the club last said it, or as the page was drawn: what this phone has SEEN there, whatever `club` is read as. */
@@ -207,7 +213,7 @@ export function useClubCard({
    * The last card this phone had stored, from this page or one left since (`landedKey`), and every card it had seen at
    * the club before that save. A page drawn from one of those was read before the save landed, so what the club holds of
    * it is this phone's own. A page drawn from any OTHER card has seen somebody else's change since: the same figure
-   * back again is then theirs, put back, and the player is asked (the review of #1774, finding 2).
+   * back again is then theirs, put back, and the player is asked (the review of #1774, finding 2). A signature heard ends it (`signed`).
    */
   const landed = landedKey(stageId, playerId);
   type Landed = { card: Card; after: string[] };
@@ -405,6 +411,7 @@ export function useClubCard({
       }
     }
     sends.current.answered = mine;
+    if (res.ok && res.status) status?.(res.status);
     const disputed = res.ok ? [] : holesNamed(res.disputed, sent.length);
     /** The club's sentence, where it cleared the holes in dispute with the round: the phone makes none of its own. */
     const clubSaid = !res.ok && res.clearedByTheClub ? res.conflict.words : undefined;
@@ -534,10 +541,12 @@ export function useClubCard({
     },
     /**
      * The player has signed the card as it is shown: what was set aside is done with. `writeNo`: its number since, for a signature is a
-     * press on every hole at the club. Not told it, this phone would be asked about its own card at the next tap.
+     * press on every hole at the club. Not told it, this phone would be asked about its own card at the next tap. Told it, what it had
+     * landed is done with: a refusal from here on is somebody else's doing, the same figures signed again on another phone included.
      */
     signed: (writeNo?: number) => {
       presses.answered(undefined, { taken: false, writeNo });
+      if (writeNo !== undefined) rememberLanded(null);
       remember({ ...known(), unheard: asideForgotten<KeptHole>(unheard.current) });
     },
     /** This phone no longer keeps the card: nothing it sent or set aside is remembered. */
@@ -585,7 +594,7 @@ export function useClubCard({
       if (typeof outcome === "object" && !outcome.theirsWins && saved === "saved" && cardRevision(shown()) === cardRevision(sent)) {
         queue.settle(outcome.serverHolds);
         // Said again of the card now seen: the signature that follows may land and its answer be lost, and a score of this phone's
-        // own is then what the club holds, at a number it never heard. That is gone over and not asked about (`own`).
+        // own is then what the club holds, at a number it never heard. That is gone over and not asked about (`own`), until it is heard.
         rememberLanded(outcome.serverHolds);
       }
       return saved;
