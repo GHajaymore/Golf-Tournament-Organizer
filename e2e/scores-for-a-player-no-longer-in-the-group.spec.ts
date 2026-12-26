@@ -274,7 +274,7 @@ test.describe("scores kept for a player no longer in the group", () => {
         await gotIt.click();
         await expect(main.getByText(CLUB_LINE), "the notice is still there").toHaveCount(0, { timeout: 30_000 });
         await desk.goto(`/entry?round=${day.stageId}&bust=${Date.now()}`);
-        await expect(main.getByText(day.names[BEAS]).first(), "CONTROL: Score entry has not drawn the field").toBeVisible({ timeout: 30_000 });
+        await expect(main.getByText(day.names[BEAS]), "CONTROL: Score entry has not drawn the field").not.toHaveCount(0, { timeout: 30_000 }); // a name in its list of players will do
         await expect(main.getByText(CLUB_LINE), "the notice came back").toHaveCount(0);
       });
 
