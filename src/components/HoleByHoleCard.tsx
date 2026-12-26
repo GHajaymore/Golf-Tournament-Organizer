@@ -79,7 +79,8 @@ export interface CardPlayer {
    * marker keeping the group's cards could step a partner's certified card —
    * walked: Faye signed a 72, her partner pressed + on the 1st, and the card
    * went back to unsigned at 73 with nothing said to either of them. Under
-   * Rule 3.3b a returned card is the committee's to correct.
+   * Rule 3.3b a returned card is the committee's to correct. True of the
+   * holder's own card too, until they press [[Change my card]].
    */
   signed?: boolean;
 }
@@ -451,7 +452,8 @@ export function HoleByHoleCard({
    * full-width bar, so the pad stays above the fold on a phone. The name says
    * what it does for a screen reader; the ring says it is listening.
    */
-  const micOn = !!(meId || voice) && showVoice;
+  // Nor where every card is signed: there is nothing for it to write.
+  const micOn = !!(meId || voice) && showVoice && !players.every((p) => p.signed);
   const micButton = micOn ? (
     <button
       type="button"
@@ -730,6 +732,9 @@ export function HoleByHoleCard({
           </>
         )}
 
+        {/* A signed card on its own has no tile and no pad to show the score on. */}
+        {solo && !lit && <p style={{ margin: "10px 0 0", fontSize: 18 }}>{said(players[0].id, hole)}</p>}
+
         {/* BELOW THE PAD, because they come and go when they like: a refusal is several lines, arrives a second
             after the press and leaves with the next one, and a partner may sign on their own phone at any time. */}
         {/* Where this hole's score is, in words: on the phone, sent, or not sent and why. ONE slot, and a refusal
@@ -752,7 +757,7 @@ export function HoleByHoleCard({
           </p>
         )}
 
-        {players.map((p, n) => p.signed && (
+        {players.map((p, n) => p.signed && p.id !== meId && (
           <p key={p.id} style={{ margin: "8px 0 0", fontSize: 14, lineHeight: 1.45 }}>
             {labels[n]}’s card is signed. Only the committee can change it.
           </p>

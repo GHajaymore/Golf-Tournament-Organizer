@@ -9,6 +9,7 @@ import { saveScorecard, certifyScorecard, disputeScorecard } from "@/app/actions
 import { ChangedHole, statusWithChanged } from "@/components/ChangedHole";
 import { useClubCard, type CardQuestion } from "@/components/useClubCard";
 import { CardConflict } from "@/components/CardConflict";
+import { CertifiedCard, OtherThanCertified, useTakenOff } from "@/components/CertifiedCard";
 import { RuleCite } from "@/components/RuleCite";
 import { toParText } from "@/lib/domain/stroke";
 import { askedNow, takenInWords } from "@/lib/domain/card-write";
@@ -20,7 +21,7 @@ import { answersOf, figuresOf, holedIn, keptCard, marksOf, pickedUpAt, saysMore,
 import { cardWorking, strokesOnHole, type HandicapParts, type Working } from "@/lib/domain/figure-working";
 import { FigureWhy } from "./FigureWhy";
 import { useFormatting } from "./CurrencyProvider";
-import { CARD_CHANGED_BEFORE_SIGNING, certifyPrompt, certifiedNote, LOCKED_CARD_REFUSAL } from "@/lib/domain/card-approval";
+import { CARD_NOT_REACHED_WORDS, CARD_OPENED_WORDS, certifyPrompt, LOCKED_CARD_REFUSAL, type CardOpens } from "@/lib/domain/card-approval";
 import { scoreRefusalWords } from "@/lib/domain/score-refusal";
 import type { DrawnFor } from "@/lib/domain/card-drawn-for";
 import { Icon } from "./Icon";
@@ -86,6 +87,7 @@ function OneCard({
   handicapParts = null,
   tee = null,
   status,
+  certifiedOpens,
   brand,
   initialStrokes,
   initialRevision = "",
@@ -174,6 +176,8 @@ function OneCard({
    */
   tee?: { name: string; rated: boolean } | null;
   status: string;
+  /** Whether the player may still open it, by the club's clock as the page was drawn. Absent: it is not certified. */
+  certifiedOpens?: CardOpens;
   /** The club's mark, for the head of the card — the badge that is on the
    *  paper one. Optional; an unbranded card simply has no header. */
   brand?: CardBrand | null;
@@ -226,8 +230,10 @@ function OneCard({
   );
   const strokes = useMemo(() => figuresOf(kept), [kept]);
   const [pending, startTransition] = useTransition();
-  const [note, setNote] = useState("");
   const [state, setState] = useStateHere(status);
+  const asCertified = staffApproves ? "approval" : "minutes";
+  /** Once it is certified, whether it still opens: the club's word, or what a card certified a moment ago says. */
+  const [opens, setOpens] = useStateHere<CardOpens>(certifiedOpens ?? asCertified);
   /** Hole by hole for the round; the full card for checking it after. */
   const [view, setView] = useState<"hole" | "card">("hole");
   /** Keeping score for yourself, or for the whole group on this phone. */
@@ -292,6 +298,8 @@ function OneCard({
   const filled = strokes.filter((s) => s != null).length;
   const complete = filled >= holes;
   const locked = state === "approved";
+  /** A certified card takes no score until its player opens it (Rule 3.3b(2)). A casual card is never certified (`signs`). */
+  const shut = signs && state === "certified";
   const knownCourse = pars.length > 0;
 
   /**
@@ -374,11 +382,11 @@ function OneCard({
     holding: !savePartial && !complete,
     // Each hole's figure with what was said of it, and the club's answer read the same way (A063).
     // With the order of its presses goes the card this phone read: a revision says only that the card moved, and not on which hole.
-    write: async (value, read, revision, from) => {
+    write: async (value, read, revision, from, certificate) => {
       const inOrder = from ? { from, readPickUps: marksOf(read) } : {};
-      const res = await saveScorecard(stageId, playerId, figuresOf(value), revision, from ? figuresOf(read) : undefined, { pickUps: marksOf(value), drawnFor, ...inOrder });
-      if (!res.ok && res.refused) throw refusalThrown(refusalOf(res, res.refused));
-      if (!res.ok) return { ok: false, conflict: { revision: res.conflict.revision, strokes: keptCard(res.conflict.strokes, res.conflict.pickUps, holes), words: res.conflict.words }, ...ordered(res) };
+      const res = await saveScorecard(stageId, playerId, figuresOf(value), revision, from ? figuresOf(read) : undefined, { pickUps: marksOf(value), drawnFor, ...inOrder, certificate });
+      if (!res.ok && res.refused && !res.certified) throw refusalThrown(refusalOf(res, res.refused));
+      if (!res.ok) return { ok: false, conflict: { revision: res.conflict.revision, strokes: keptCard(res.conflict.strokes, res.conflict.pickUps, holes), words: res.refused ?? res.conflict.words }, certified: res.certified, ...ordered(res) };
       return { ok: true, status: res.status, revision: res.revision, stored: keptCard(res.stored, res.storedPickUps, holes), ...ordered(res) };
     },
     /**
@@ -387,10 +395,11 @@ function OneCard({
      * when the numbers changed. Guessed here, a queued card going up
      * unchanged a moment after the player signed told them they had not.
      */
-    status: (now) => {
+    status: (now, stillOpens) => {
       setError("");
       setApprovedSince(false);
       setState(now);
+      if (stillOpens) setOpens(stillOpens);
     },
     shown: () => latest.current,
     take: (taken) => {
@@ -560,6 +569,22 @@ function OneCard({
    * people and `auto` for anybody who has asked for reduced motion.
    */
   const chooserOpen = !!chooser;
+  const ownDoing = useTakenOff({ stageId, playerId, status: chooserOpen || !signs ? "" : state, card: kept, firstHole, say: setClubChanged });
+  /** [[Change my card]], and what is sent once the club has opened it, if anything. Never in the queue: a press nobody heard has opened nothing. */
+  const change = (then?: () => void) =>
+    startTransition(async () => {
+      setError("");
+      setClubChanged("");
+      ownDoing(true);
+      try {
+        await card.change();
+        setClubChanged((said) => said || CARD_OPENED_WORDS);
+        then?.();
+      } catch (e) {
+        ownDoing(false);
+        sayRefused((!noSignal(e) && scoreRefusalWords(e)) || CARD_NOT_REACHED_WORDS);
+      }
+    });
   const chooserRef = useRef<HTMLDivElement>(null);
   const chooserWasOpen = useRef(false);
   useEffect(() => {
@@ -571,7 +596,6 @@ function OneCard({
 
   /** One hole onto the phone now, and to the server a moment later. */
   const keepHole = (hole: number, value: KeptHole) => {
-    setNote("");
     setClubChanged("");
     const next = [...latest.current];
     next[hole] = value;
@@ -695,9 +719,7 @@ function OneCard({
           // Every refusal is returned in words: a thrown one is blanked in a production build.
           setState(before);
           sayRefused(res.error ?? "Couldn't flag that card.");
-          return;
         }
-        setNote("");
       } catch (e) {
         setState(before);
         sayRefused(noSignal(e) ? NOT_FLAGGED_NO_SIGNAL : scoreRefusalWords(e) || "Couldn't flag that card.");
@@ -714,28 +736,17 @@ function OneCard({
         //
         // (The dispute path above deliberately does NOT save first — see it.)
         //
-        // Twice at most. A hole that changed at the club between the save and the signature is not signed (`certifyCard`): the second
-        // save brings it here and says it. Where only this player's own later press went in between, their card is signed as it is.
-        for (const again of [false, true]) {
-          const saved = await card.saveNow();
-          // Certifying is a statement under Rule 3.3b that these hole scores are
-          // right, so the player reads what the club changed before they sign it,
-          // and signs nothing while a hole is being asked about.
-          if (saved === "changed") setClubChanged((said) => said.replace(/Check it\.$/, "Check it, then certify."));
-          if (saved === "not-saved") setError("Couldn't save that card.");
-          if (saved !== "saved") return;
-          const signed = await certifyScorecard(stageId, playerId, drawnFor, card.read());
-          if (!signed.ok && !again && signed.error === CARD_CHANGED_BEFORE_SIGNING) continue;
-          if (!signed.ok) {
-            sayRefused(signed.error ?? "Couldn't certify that card.");
-            return;
-          }
+        const signed = await card.certify((shown) => certifyScorecard(stageId, playerId, drawnFor, shown));
+        // Certifying is a statement under Rule 3.3b that these hole scores are
+        // right, so the player reads what the club changed before they sign it,
+        // and signs nothing while a hole is being asked about.
+        if (signed === "changed") setClubChanged((said) => said.replace(/Check it\.$/, "Check it, then certify."));
+        else if (signed === "not-saved") setError("Couldn't save that card.");
+        else if (signed === "signed") {
           setClubChanged("");
-          card.signed(signed.writeNo);
+          setOpens(asCertified);
           setState("certified");
-          setNote(certifiedNote(staffApproves));
-          return;
-        }
+        } else if (signed !== "asking") sayRefused(signed.refused);
       } catch (e) {
         // The save that goes before the signature is refused by a throw, its reason in the digest.
         sayRefused(noSignal(e) ? NOT_SIGNED_NO_SIGNAL : scoreRefusalWords(e) || "Couldn't certify that card.");
@@ -939,7 +950,7 @@ function OneCard({
               pars={pars}
               yards={yards}
               strokeIndex={strokeIndex}
-              me={{ id: playerId, name: playerName, shotsOn: (hole: number) => shotsPerHole[hole] ?? 0 }}
+              me={{ id: playerId, name: playerName, shotsOn: (hole: number) => shotsPerHole[hole] ?? 0, signed: shut }}
               myStrokes={kept}
               onSetMine={keepHole}
               mySync={card.holes}
@@ -962,6 +973,7 @@ function OneCard({
                   name: playerName,
                   shotsOn: (hole: number) => shotsPerHole[hole] ?? 0,
                   shotsWhy,
+                  signed: shut,
                 },
               ]}
               cards={{ [playerId]: strokes }}
@@ -1009,7 +1021,7 @@ function OneCard({
               toggle, a second toggle, a collapsible, a text box, a button and a
               paragraph.
             */}
-            {voiceEntry && (
+            {voiceEntry && !shut && (
             <>
             <div
               style={{
@@ -1055,10 +1067,10 @@ function OneCard({
               brand={brand}
               courseName={courseName}
               venueIsHome={venueIsHome}
-              onSet={setHole}
+              onSet={shut ? undefined : setHole}
               pointsTable={pointsTable}
               pickedUp={pickedUp}
-              onPickUp={pointsTable ? pickUp : undefined}
+              onPickUp={pointsTable && !shut ? pickUp : undefined}
               roundOver={roundOver}
               firstHole={firstHole}
               sync={card.holes}
@@ -1087,17 +1099,30 @@ function OneCard({
           */}
           {chooser && (
             <div ref={chooserRef} style={{ margin: "12px 0" }}>
-              <CardConflict
-                kind={chooser.kind}
-                said={"said" in chooser ? chooser.said : undefined}
-                mine={chooser.mine}
-                theirs={chooser.theirs}
-                pars={pars}
-                firstHole={firstHole}
-                busy={pending}
-                onKeepMine={chooser.onKeepMine}
-                onTakeTheirs={chooser.onTakeTheirs}
-              />
+              {shut ? (
+                <OtherThanCertified
+                  mine={chooser.mine}
+                  theirs={chooser.theirs}
+                  firstHole={firstHole}
+                  opens={opens}
+                  busy={pending}
+                  onKeep={chooser.onTakeTheirs}
+                  // The club's own question is answered by the opening; one about holes found on this phone, by keeping them after it.
+                  onChange={() => change(open ? undefined : chooser.onKeepMine)}
+                />
+              ) : (
+                <CardConflict
+                  kind={chooser.kind}
+                  said={"said" in chooser ? chooser.said : undefined}
+                  mine={chooser.mine}
+                  theirs={chooser.theirs}
+                  pars={pars}
+                  firstHole={firstHole}
+                  busy={pending}
+                  onKeepMine={chooser.onKeepMine}
+                  onTakeTheirs={chooser.onTakeTheirs}
+                />
+              )}
             </div>
           )}
 
@@ -1170,17 +1195,18 @@ function OneCard({
               it&rsquo;s wrong.
             </p>
           )}
-          {signs && !approvedSince && (complete || state === "certified") && (
+          {shut && !approvedSince && !chooser && <CertifiedCard opens={opens} busy={pending} onChange={() => change()} />}
+          {signs && !approvedSince && complete && !shut && (
             <>
               <button
                 type="button"
                 className="btn btn-primary"
                 // Signing says these scores are right (Rule 3.3b): never while one is still asked about.
-                disabled={pending || !complete || state === "certified" || chooser !== null}
+                disabled={pending || chooser !== null}
                 onClick={certify}
                 style={{ width: "100%", minHeight: 52, marginTop: 10 }}
               >
-                <Icon name="check" /> {state === "certified" ? "Certified" : "Certify my card"}
+                <Icon name="check" /> Certify my card
               </button>
 
               <p style={{ margin: "10px 0 0", fontSize: 14, lineHeight: 1.55, color: "var(--color-neutral-400)" }}>
@@ -1260,11 +1286,6 @@ function OneCard({
               )}
             </div>
           </details>
-          {note && (
-            <p style={{ margin: "10px 0 0", fontSize: 13, color: "var(--color-accent-2-200)" }}>
-              <Icon name="check" /> {note}
-            </p>
-          )}
           {error && (
             <p ref={bringIntoView} role="alert" style={{ margin: "10px 0 0", fontSize: 14, lineHeight: 1.55, color: "var(--color-danger)" }}>
               <span ref={errorRef} tabIndex={-1}>

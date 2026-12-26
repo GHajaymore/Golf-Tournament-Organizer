@@ -944,6 +944,11 @@ export function landedKey(stageId: string, playerId: string): string {
   return `tourneyhq:landed-card:${stageId}:${playerId}`;
 }
 
+/** The card its player certified, as this phone last showed it, for as long as it is certified (`useTakenOff`): so that the club taking the certificate off is said. */
+export function certifiedHereKey(stageId: string, playerId: string): string {
+  return `tourneyhq:certified-card:${stageId}:${playerId}`;
+}
+
 export const PENDING = "tourneyhq:pending-card:";
 
 /** Where one card's pending copy lives. One key per card, never per player. */

@@ -13,10 +13,11 @@ import {
   modifiedStablefordForHole,
 } from "@/lib/domain/stroke";
 import { cardTotals, TOTAL_LABEL } from "@/lib/domain/card-totals";
-import { isCardLocked, LOCKED_CARD_REFUSAL } from "@/lib/domain/card-approval";
+import { CERTIFIED_CARD_REFUSAL, DESK_CERTIFIED_SINCE, DESK_CHANGES_CERTIFIED, isCardLocked, LOCKED_CARD_REFUSAL, type CertificateSays } from "@/lib/domain/card-approval";
 import { cardsAtTheClub, visibleSaveNote, lockedSaveNote, type SavedNote } from "@/lib/domain/save-note";
 import { saveScorecard, saveScorecards } from "@/app/actions/tournament";
 import { CardConflict } from "@/components/CardConflict";
+import { DeskCertifiedCard } from "@/components/DeskCertifiedCard";
 import { cardGrossTotal } from "@/lib/domain/card-gross";
 import { ChangedOnCards } from "@/components/ChangedHole";
 import { askedAbout, sameHole, twoAnswers } from "@/lib/domain/card-write";
@@ -279,7 +280,10 @@ export function StrokePlayEntry({
    * THE CARDS WITH TWO SCORES FOR ONE HOLE, asked about one after the other (20 Dec 2026): whose card, and what the server
    * holds now. Nothing was written. There was room for one, so the second card refused in a save took the place of the first.
    */
-  const [conflicts, setConflicts] = useState<{ id: string; theirs: KeptHole[]; /** The holes the club named, by index. */ disputed: number[] }[]>([]);
+  type Question = { id: string; theirs: KeptHole[]; /** The holes the club named, by index. */ disputed: number[]; /** The card is certified and the desk is asked before it is changed; "since": it was certified after this page read it. */ certified?: "since" | "known" };
+  const [conflicts, setConflicts] = useState<Question[]>([]);
+  /** The cards the club has said here are certified, since the page was drawn. */
+  const heardCertified = useRef(new Set<string>());
   /**
    * Per card, the score the club holds under one put back as typed (`clubSinceWords`). It stands until the club has the card, its
    * own is taken in here, or the person chooses: a save that was lost or refused has settled nothing, and Clear scores would take it.
@@ -290,8 +294,8 @@ export function StrokePlayEntry({
     setConflicts((asked) => asked.filter((c) => c.id !== id));
     settled(id);
   };
-  const askWhich = (id: string, theirs: KeptHole[], disputed: number[]) => {
-    const question = { id, theirs, disputed };
+  const askWhich = (id: string, theirs: KeptHole[], disputed: number[], certified?: Question["certified"]) => {
+    const question: Question = { id, theirs, disputed, certified };
     setConflicts((asked) => (asked.some((c) => c.id === id) ? asked.map((c) => (c.id === id ? question : c)) : [...asked, question]));
   };
   /** The cards as they are on screen now, for a send that outlives the render it began in. */
@@ -418,8 +422,9 @@ export function StrokePlayEntry({
    * note above, which goes with the next tap or the next player chosen: somebody else on the screen does not make a refused
    * card saved. A reason stands while that card has something not saved, and the next Save answers it. One whose card has
    * nothing left to send (`stays`: it went back to what the club holds) stands until that Save.
+   * `certified`: a player's own certified card, which is opened on My card and not here.
    */
-  const [refusals, setRefusals] = useState<{ id: string; why: string; stays: boolean }[]>([]);
+  const [refusals, setRefusals] = useState<{ id: string; why: string; stays: boolean; certified?: boolean }[]>([]);
   const refusalsNow = refusals.filter((r) => r.stays || notSaved.some((c) => c.id === r.id));
   /** Reopened on this page: whatever was said of the approved card is over, and Save sends it again. */
   const statusBefore = useRef(cardStatus);
@@ -540,12 +545,24 @@ export function StrokePlayEntry({
   /**
    * One card, saved on its own account: `why` is "" where the club has it, and `after` is the card that is true of. A save
    * refused over nothing but this screen's own earlier score goes once more here, never a second time (`cardCame`).
+   * `certificate`: "change", for the one card whose question the desk has just answered (`DeskCertifiedCard`). No other save says it.
    */
-  const saveOne = async (id: string, sent: KeptHole[], goneAgain = false): Promise<{ why: string; after: KeptHole[]; /** What it did to a knockout's draw, where the club has it. */ said?: string }> => {
+  const saveOne = async (id: string, sent: KeptHole[], certificate?: CertificateSays, goneAgain = false): Promise<{ why: string; after: KeptHole[]; /** What it did to a knockout's draw, where the club has it. */ said?: string; certified?: boolean }> => {
     const save = going(id, sent);
     try {
       // What was said of each hole goes beside its figure, for the card sent and the card read (A063).
-      const res = await saveScorecard(stageId, id, figuresOf(sent), undefined, figuresOf(save.read), { pickUps: marksOf(sent), readPickUps: marksOf(save.read), ...(save.from ? { from: save.from } : {}) });
+      const res = await saveScorecard(stageId, id, figuresOf(sent), undefined, figuresOf(save.read), { pickUps: marksOf(sent), readPickUps: marksOf(save.read), ...(save.from ? { from: save.from } : {}), ...(certificate ? { certificate } : {}) });
+      if (!res.ok && res.certified) {
+        // Nothing was written, and what was typed stays typed and waits. The desk is asked; a player opens their card on My card.
+        const { disputed } = came(id, save, { is: "refused" }, res);
+        const held = keptCard(res.conflict.strokes, res.conflict.pickUps, holes);
+        storedCards.current[id] = held;
+        if (!isStaff) return { why: CERTIFIED_CARD_REFUSAL, after: sent, certified: true };
+        const known = cardStatus[id] === "certified" || heardCertified.current.has(id);
+        heardCertified.current.add(id);
+        askWhich(id, held, disputed, known ? "known" : "since");
+        return { why: known ? DESK_CHANGES_CERTIFIED : DESK_CERTIFIED_SINCE, after: sent };
+      }
       if (!res.ok && res.refused) {
         // Nothing to choose between (no course chosen for the round): the words, and what was typed stays typed and still waits.
         came(id, save, { is: "refused" }, res);
@@ -556,7 +573,7 @@ export function StrokePlayEntry({
       const { then, noted, disputed } = came(id, save, res.ok ? { is: "taken", stored: held } : { is: "refused", theirs: held }, res);
       // What the record holds now: where a later Locked refusal puts this card back to.
       storedCards.current[id] = held;
-      if (then === "again" && !goneAgain) return saveOne(id, noted, true);
+      if (then === "again" && !goneAgain) return saveOne(id, noted, certificate, true);
       if (then === "saved") {
         noQuestion(id);
         return { why: "", after: noted, said };
@@ -587,7 +604,7 @@ export function StrokePlayEntry({
       return { why, after: back };
     }
   };
-  const saveCards = (cards: Record<string, KeptHole[]>, only?: string) =>
+  const saveCards = (cards: Record<string, KeptHole[]>, only?: string, certificate?: CertificateSays) =>
     startTransition(async () => {
       const onScreen = view === "hole" ? cardPlayers.map((p) => p.id) : [playerId];
       // A card cleared here still has its clearing to save: the club holds the scores.
@@ -618,7 +635,7 @@ export function StrokePlayEntry({
        * failure, which has no useful message of its own.
        */
       // An approved card with nothing typed on it was only passed over: the note says so, and it is no refusal.
-      const failed: Array<{ id: string; why: string }> = locked.filter(waits).map((id) => ({ id, why: APPROVED_NOT_SENT }));
+      const failed: Array<{ id: string; why: string; certified?: boolean }> = locked.filter(waits).map((id) => ({ id, why: APPROVED_NOT_SENT }));
       const taken: string[] = [];
       // What each of them did to a knockout's draw, where one was corrected in a closed round.
       const ofTheDraw: (string | undefined)[] = [];
@@ -626,11 +643,11 @@ export function StrokePlayEntry({
       const after: Record<string, KeptHole[]> = { ...cards };
       for (const id of targets.filter((id) => !locked.includes(id))) {
         // As it is when its turn comes: a score given while the card before it was on its way goes with it, and is the last press.
-        const { why, after: stands, said } = await saveOne(id, latestCards.current[id] ?? new Array(holes).fill(null));
+        const { why, after: stands, said, certified } = await saveOne(id, latestCards.current[id] ?? new Array(holes).fill(null), certificate);
         after[id] = stands;
         ofTheDraw.push(said);
         if (why === "") taken.push(id);
-        else failed.push({ id, why });
+        else failed.push({ id, why, certified });
       }
       const draw = drawSaidInOnePress(ofTheDraw);
       const named = (id: string) => players.find((p) => p.id === id)?.name ?? "A card";
@@ -876,8 +893,47 @@ export function StrokePlayEntry({
 
   /** The first card still to be asked about. One whose scores have come to agree meanwhile is passed over, never in the way of the next. */
   const asking = conflicts
-    .map(({ id, theirs, disputed }) => ({ id, theirs, both: twoAnswers({ shown: cards[id] ?? [], base: toSend(id, cards[id] ?? []).read, stored: theirs, disputed }) }))
+    .map(({ id, theirs, disputed, certified }) => {
+      const { read, waits } = toSend(id, cards[id] ?? []);
+      // Over a certified card every score waiting here is asked about: none of them goes without the answer.
+      return { id, theirs, certified, both: twoAnswers({ shown: cards[id] ?? [], base: read, stored: theirs, disputed: certified ? waits : disputed }) };
+    })
     .find((c) => c.both !== null);
+  // Said by the question itself while it is open.
+  const refusalsSaid = refusalsNow.filter((r) => !conflicts.some((c) => c.id === r.id && c.certified));
+  /** Keep mine, or Change it. */
+  const keepMine = () => {
+    if (!asking?.both) return;
+    // Adopt their card as what was read, so the next write is no longer
+    // stale, then send ours over it. The destructive choice, only ever
+    // reached by somebody pressing it.
+    const { id, theirs, both, certified } = asking;
+    const { mine } = both;
+    readAndShow(id, cardChosen<KeptHole>(savesOf(id), theirs), () => mine);
+    // Said again, by somebody who has now seen the club's.
+    pressesOf(id).again(mine, askedAbout(both));
+    noQuestion(id);
+    // Answered: its words go with the question, before the save that says it is on its way.
+    if (certified) setRefusals((said) => said.filter((r) => r.id !== id));
+    if (casual) {
+      refused.current = "";
+      setRetry((n) => n + 1);
+    } else saveCards({ ...cards, [id]: mine }, id, certified ? "change" : undefined);
+  };
+  const takeTheirs = () => {
+    if (!asking?.both) return;
+    // Theirs on the holes both changed; a hole only typed here stays typed, and goes now. So does theirs, said by somebody
+    // who has seen both, where this screen's own save may still land (a casual round sends by itself: the card has changed).
+    const { id, theirs, both } = asking;
+    const { mine, theirs: answer } = both;
+    const picked = theirsChosen<KeptHole>(savesOf(id), { holes: askedAbout(both), mine, theirs: answer });
+    const numbered = picked.goes.length > 0 && pressesOf(id).again(answer, picked.goes);
+    lastSent.current[id] = JSON.stringify(theirs);
+    readAndShow(id, cardChosen<KeptHole>(numbered ? picked.card : savesOf(id), theirs), () => answer);
+    noQuestion(id);
+    refused.current = "";
+    if (!casual && toSend(id, answer).waits.length > 0) saveCards({ ...cards, [id]: answer }, id);
+  };
   // Save is named only while it can send one of the cards. An approved one says what has to happen first, once: not again where its refusal does.
   const saveHelps = !casual && !readOnlyBecause && notSaved.some((c) => !approved(c.id));
   const approvedWaiting = readOnlyBecause ? [] : notSaved.filter((c) => isCardLocked(cardStatus[c.id] ?? "") && !refusalsNow.some((r) => r.id === c.id));
@@ -1146,6 +1202,19 @@ export function StrokePlayEntry({
       {/* TWO SCORES FOR ONE HOLE: only the holes both changed are asked about; every other hole keeps its score either way. */}
       {asking?.both && (
         <div style={{ margin: "12px 0" }}>
+          {asking.certified ? (
+          <DeskCertifiedCard
+            key={asking.id}
+            whose={nameOf(asking.id)}
+            since={asking.certified === "since"}
+            mine={asking.both.mine}
+            theirs={asking.both.theirs}
+            firstHole={firstHole}
+            busy={pending}
+            onKeep={takeTheirs}
+            onChange={keepMine}
+          />
+          ) : (
           <CardConflict
             key={asking.id}
             kind="opened"
@@ -1155,45 +1224,26 @@ export function StrokePlayEntry({
             pars={pars}
             firstHole={firstHole}
             busy={pending}
-            onKeepMine={() => {
-              // Adopt their card as what was read, so the next write is no longer
-              // stale, then send ours over it. The destructive choice, only ever
-              // reached by somebody pressing "Keep mine".
-              const { id, theirs } = asking;
-              const { mine } = asking.both!;
-              readAndShow(id, cardChosen<KeptHole>(savesOf(id), theirs), () => mine);
-              // Said again, by somebody who has now seen the club's.
-              pressesOf(id).again(mine, askedAbout(asking.both!));
-              noQuestion(id);
-              if (casual) {
-                refused.current = "";
-                setRetry((n) => n + 1);
-              } else saveCards({ ...cards, [id]: mine }, id);
-            }}
-            onTakeTheirs={() => {
-              // Theirs on the holes both changed; a hole only typed here stays typed, and goes now. So does theirs, said by somebody
-              // who has seen both, where this screen's own save may still land (a casual round sends by itself: the card has changed).
-              const { id, theirs } = asking;
-              const { mine, theirs: answer } = asking.both!;
-              const picked = theirsChosen<KeptHole>(savesOf(id), { holes: askedAbout(asking.both!), mine, theirs: answer });
-              const numbered = picked.goes.length > 0 && pressesOf(id).again(answer, picked.goes);
-              lastSent.current[id] = JSON.stringify(theirs);
-              readAndShow(id, cardChosen<KeptHole>(numbered ? picked.card : savesOf(id), theirs), () => answer);
-              noQuestion(id);
-              refused.current = "";
-              if (!casual && toSend(id, answer).waits.length > 0) saveCards({ ...cards, [id]: answer }, id);
-            }}
+            onKeepMine={keepMine}
+            onTakeTheirs={takeTheirs}
           />
+          )}
         </div>
       )}
 
       <ChangedOnCards cards={players.map((p) => ({ id: p.id, who: p.name, over: changedSince.of(p.id), firstHole }))} />
 
       {/* Who was not saved and why, directly over the button that was pressed. */}
-      {refusalsNow.length > 0 && (
+      {refusalsSaid.length > 0 && (
         <p role="alert" data-not-taken style={{ margin: "12px 0 0", fontSize: 14, lineHeight: 1.45, fontWeight: 600, color: "var(--color-danger)" }}>
-          {reasonsNotSaved(refusalsNow.map((r) => ({ who: nameOf(r.id), why: r.why }))).join(" ")}
+          {reasonsNotSaved(refusalsSaid.map((r) => ({ who: nameOf(r.id), why: r.why }))).join(" ")}
         </p>
+      )}
+      {/* Where the button those words name is. */}
+      {refusalsSaid.some((r) => r.certified) && (
+        <Link href={`/me/card?round=${encodeURIComponent(stageId)}`} className="btn btn-secondary" style={{ minHeight: 48, marginTop: 10 }}>
+          Open My card
+        </Link>
       )}
 
       {casual ? (

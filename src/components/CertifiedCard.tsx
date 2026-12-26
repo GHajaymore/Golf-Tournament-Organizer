@@ -1,0 +1,107 @@
+"use client";
+import { useEffect, useRef } from "react";
+import { Icon } from "./Icon";
+import { CERTIFIED_LINE, itOpens, otherThanCertifiedWords, takenOffWords, type CardOpens } from "@/lib/domain/card-approval";
+import { holeNumber } from "@/lib/domain/hole-number";
+import { certifiedHereKey } from "@/lib/domain/pending-card";
+import { answerOf, answersOf, holeWords, sameAnswer, type KeptHole } from "@/lib/domain/phone-card";
+
+/**
+ * A PLAYER'S OWN CERTIFIED CARD, on My card and by round code (Rule 3.3b(2), ruled 26 Dec 2026): what it says, the one button that
+ * opens it, and the question where this phone has another score than the card they certified. Whether it opens is the club's answer
+ * (`certifiedCardOpens`); nothing here reads the time.
+ */
+const BUTTON = "Change my card";
+
+export function CertifiedCard({ opens, busy, onChange }: { opens: CardOpens; busy: boolean; onChange: () => void }) {
+  return (
+    <div style={{ marginTop: 10 }}>
+      <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55 }}>
+        <Icon name="check" /> {CERTIFIED_LINE[opens]}
+      </p>
+      {itOpens(opens) && (
+        <button type="button" className="btn btn-secondary" disabled={busy} onClick={onChange} style={{ width: "100%", minHeight: 52, marginTop: 10 }}>
+          {BUTTON}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/**
+ * This phone's score against the certified card's (case 7). Nothing is written until one is chosen, and the certified card comes first:
+ * keeping it changes nothing. Where the card does not open any more there is nothing to choose, and the committee is named.
+ */
+export function OtherThanCertified({
+  mine,
+  theirs,
+  firstHole,
+  opens,
+  busy,
+  onKeep,
+  onChange,
+}: {
+  mine: readonly KeptHole[];
+  theirs: readonly KeptHole[];
+  firstHole: number;
+  opens: CardOpens;
+  busy: boolean;
+  onKeep: () => void;
+  onChange: () => void;
+}) {
+  const press = { flex: 1, minWidth: 140 };
+  return (
+    <section className="card elev-sm" role="alertdialog" aria-label="Another score than the card you certified" style={{ gap: 12, borderColor: "var(--color-danger)" }}>
+      {theirs.map((certified, i) =>
+        sameAnswer(mine[i] ?? null, certified) ? null : (
+          <p key={i} style={{ margin: 0, fontSize: 15, lineHeight: 1.55 }}>
+            {otherThanCertifiedWords({ number: holeNumber(i, firstHole), certified: holeWords(certified), phone: holeWords(mine[i]) }, itOpens(opens))}
+          </p>
+        ),
+      )}
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <button type="button" className="btn btn-primary touch-target" style={press} disabled={busy} onClick={onKeep}>
+          Keep the certified card
+        </button>
+        {itOpens(opens) && (
+          <button type="button" className="btn btn-secondary touch-target" style={press} disabled={busy} onClick={onChange}>
+            {BUTTON}
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/**
+ * THE CLUB TOOK THE CERTIFICATE OFF, said once: when an answer brings it, or when the card is next opened here. So the phone remembers
+ * the card its player certified for as long as it is certified. `status`: "certified", or "entered" for a card nobody has certified;
+ * anything else (approved, flagged, a question open) is neither remembered nor said. Answers what to tell while the player opens it
+ * themselves (true, and false where it did not open): that is nobody else's doing, and nothing is said of it.
+ */
+export function useTakenOff({ stageId, playerId, status, card, firstHole, say }: { stageId: string; playerId: string; status: string; card: readonly KeptHole[]; firstHole: number; say: (words: string) => void }): (own: boolean) => void {
+  const key = certifiedHereKey(stageId, playerId);
+  const now = JSON.stringify(answersOf(card));
+  const own = useRef(false);
+  useEffect(() => {
+    try {
+      if (status === "certified") {
+        own.current = false;
+        window.localStorage.setItem(key, now);
+      }
+      const was = status === "entered" ? window.localStorage.getItem(key) : null;
+      if (was === null) return;
+      window.localStorage.removeItem(key);
+      if (own.current) return;
+      const before = JSON.parse(was) as unknown[];
+      say(takenOffWords(card.flatMap((hole, i) => (answerOf(hole) === (before[i] ?? null) ? [] : [holeNumber(i, firstHole)]))));
+    } catch {
+      /* a blocked store remembers nothing, and the card itself says that it is not certified */
+    }
+    // `card` and `say` are of the same draw as `now`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, status, now]);
+  return (is) => {
+    own.current = is;
+  };
+}
