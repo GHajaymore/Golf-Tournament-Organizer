@@ -254,9 +254,40 @@ export async function GroupGames({
     casual && week && roundKey
       ? await skinsPotFor(session.eventId, week.id, roundKey.net, roundKey.scope, "")
       : null;
+  /** A game somebody has put something on: a stake, a "for a pint", or anybody in. */
+  const isOn = (v: { buyInCents: number; stakeNote: string; entrantIds: readonly string[] } | null) =>
+    !!v && (v.buyInCents > 0 || !!v.stakeNote?.trim() || v.entrantIds.length > 0);
+  /**
+   * AND EVERY OTHER GAME THE ROUND HAS (25 Dec 2026). Choosing Front 9 on the round's card starts a SECOND pot with everybody in it,
+   * and this page asked for the one pair above: the second was in the settle-up, on no card, so nobody could change it or take it off.
+   * The groups' pots were cured of the same fault on 9 Oct 2026 (`potsOfGroup`), and Prizes draws every one of the field's.
+   *
+   * Told apart by the ROW drawn, never by the holes asked for: a nine-hole round's one game keeps whatever holes it was stored under
+   * (`potScopeOn`), so a round made eighteen and cut to nine again has a game stored as All 18, and it was drawn twice.
+   */
+  const otherRoundPots =
+    casual && week && roundKey
+      ? (
+          await Promise.all(
+            potsOfGroup(
+              await prisma.skinsPot.findMany({
+                where: { stageId: week.id, groupKey: "" },
+                select: { groupKey: true, net: true, scope: true },
+                orderBy: [{ scope: "asc" }, { net: "asc" }],
+              }),
+              "",
+              false,
+            )
+              .filter((g) => g.net !== roundKey.net || g.scope !== roundKey.scope)
+              .map(async (g) => ({ key: potKey("round", g), view: await skinsPotFor(session.eventId, week.id, g.net, g.scope, "") })),
+          )
+        ).flatMap(({ key, view }, i, all) =>
+          view && isOn(view) && view.potId !== roundPot?.potId && all.findIndex((other) => other.view?.potId === view.potId) === i ? [{ key, view }] : [],
+        )
+      : [];
 
   /** The pots whose round was made eighteen holes: each card says what it is played over now, a group's and a casual round's own. */
-  const overEighteen = groupPotRows.length > 0 || roundPot?.potId ? await potsNowOverEighteen(session.eventId) : new Set<string>();
+  const overEighteen = groupPotRows.length > 0 || roundPot?.potId || otherRoundPots.length > 0 ? await potsNowOverEighteen(session.eventId) : new Set<string>();
   const isOverEighteen = (view: { potId: string | null }) => view.potId !== null && overEighteen.has(view.potId);
 
   /**
@@ -372,7 +403,7 @@ export async function GroupGames({
    * rounds". On a casual round the games ON (a stake, a "for a pint", or
    * anybody in) are shown; everything else is one fold below them.
    */
-  const potOn = !!roundPot && (roundPot.buyInCents > 0 || !!roundPot.stakeNote?.trim() || roundPot.entrantIds.length > 0);
+  const potOn = isOn(roundPot);
   const sideOn = roundSideGames.some((g) => g.buyInCents > 0 || g.stakeNote.trim() !== "");
 
   const fieldForBets = [...state.confirmed]
@@ -528,8 +559,9 @@ export async function GroupGames({
 
       {/* The whole round's pot. Everyone playing is in it. Once it is a game
           being played — otherwise it is under "Add a game" below. */}
-      {fieldGamesHere && roundPot && week && potOn && (
+      {fieldGamesHere && roundPot && roundKey && week && potOn && (
         <SkinsPotClient locked={moneyLocked}
+          key={potKey("round", roundKey)}
           rounds={rounds}
           activeStageId={week.id}
           view={roundPot}
@@ -539,6 +571,21 @@ export async function GroupGames({
           groupLabel="Everyone in this round"
         />
       )}
+
+      {fieldGamesHere &&
+        week &&
+        otherRoundPots.map(({ key, view }) => (
+          <SkinsPotClient locked={moneyLocked}
+            key={key}
+            rounds={rounds}
+            activeStageId={week.id}
+            view={view}
+            overAllEighteen={isOverEighteen(view)}
+            reader={reader}
+            groupKey=""
+            groupLabel="Everyone in this round"
+          />
+        ))}
 
       {pots.map(({ group, key, view }) =>
         view ? (
@@ -622,7 +669,7 @@ export async function GroupGames({
           when nothing is on yet, because then adding one is the only thing
           this screen is for. */}
       {fieldGamesHere && week && !noPerPlayerPot && (
-        <details open={!potOn && !sideOn} style={{ marginTop: 16 }}>
+        <details open={!potOn && !sideOn && otherRoundPots.length === 0} style={{ marginTop: 16 }}>
           <summary
             className="touch-target"
             style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer", fontSize: 15, fontWeight: 600, color: "var(--color-accent-200)", listStyle: "none" }}

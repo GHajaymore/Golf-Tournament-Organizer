@@ -186,12 +186,12 @@ describe("the skins card's Save: money, rule 1 and rule 2", () => {
     expect(seenIn(press ?? [], "stakeNote"), "the press does not say what A saw of the note").toBe("");
   });
 
-  it("SP-S2 B's $10 buy-in is redrawn on A's card; A chooses Front 9 and presses Save, the buy-in untouched: the new pot is started at $10, never the $5", async () => {
+  it("SP-S2 B's $10 buy-in is redrawn on A's card; A chooses Front 9 and starts it, the buy-in untouched: the new pot is started at $10, never the $5", async () => {
     screen = await draw(skins(500));
     screen.show(skins(1000));
     const holes = byIdEnding(screen, "-holes");
     await typeInto(holes, "front");
-    await pressButton(screen, buttonSaying(screen, "Save"));
+    await pressButton(screen, buttonSaying(screen, "Start a Front 9 game"));
     const front = pressesTo("saveSkinsPot").filter((a) => (a[1] as { scope?: string } | undefined)?.scope === "front");
     expect(front.map((a) => (a[1] as { buyInCents?: number }).buyInCents), "the Front 9 pot was started at the $5 the card first drew, not the $10 it shows").toEqual([1000]);
   });
