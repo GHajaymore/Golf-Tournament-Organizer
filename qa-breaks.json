@@ -1,0 +1,344 @@
+[
+  {
+    "what": "signed card 1a: certifying stamps no hole. Red: 'case 9' (the desk's 5, read before, is written) and 'case 14'.",
+    "file": "src/lib/services/scorecard-write.ts",
+    "from": "...stampsOfTheWhole({ writeNo: now.writeNo",
+    "to": "...((_: unknown) => ({}))({ writeNo: now.writeNo",
+    "audit": [
+      "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts"
+    ]
+  },
+  {
+    "what": "signed card 1b: the certificate's stamps are only of the holes that changed, so of none. Red: 'the newest press stands, a certificate stays until the figure moves...'.",
+    "file": "src/lib/services/save-order.ts",
+    "from": "page: null, took: [], whole: true })),",
+    "to": "page: null, took: [], whole: String(1) === \"2\" })),",
+    "unit": [
+      "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.test.tsx"
+    ]
+  },
+  {
+    "what": "signed card 2: certifying does not name what is kept of the presses, so one that landed in the gap is written over. Red: 'while it signs: a press that changes no figure lands'.",
+    "file": "src/lib/services/scorecard-write.ts",
+    "from": "strokes: card.strokes, pickUpMarks: card.pickUpMarks, sends: now.sends };",
+    "to": "strokes: card.strokes, pickUpMarks: card.pickUpMarks };",
+    "audit": [
+      "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts"
+    ]
+  },
+  {
+    "what": "signed card 3: the phone does not take in the certificate's number. Red: 'the same on a phone that keeps nothing for the tab: the certificate's number is enough'.",
+    "file": "src/components/useClubCard.ts",
+    "from": "      presses.answered(undefined, { taken: false, writeNo });\n",
+    "to": "      presses.answered(undefined, { taken: false, writeNo: writeNo === undefined ? writeNo : undefined });\n",
+    "unit": [
+      "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.test.tsx"
+    ]
+  },
+  {
+    "what": "signed card 4a: My card, theirs chosen on a certified card sends nothing. Red: 'a CERTIFIED card: theirs is chosen and goes as a press'.",
+    "file": "src/components/PlayerCard.tsx",
+    "from": "            card.theirs(found.asked, mine, state === \"certified\");",
+    "to": "            if (state !== \"certified\") card.theirs(found.asked, mine, state === \"certified\");",
+    "unit": [
+      "src/lib/__tests__/the-clubs-figure-is-chosen.test.tsx",
+      "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.test.tsx"
+    ]
+  },
+  {
+    "what": "signed card 4b: by round code, theirs chosen on a certified card sends nothing. Red: 'a CERTIFIED card: theirs is chosen and goes as a press'.",
+    "file": "src/components/useClubCard.ts",
+    "from": "if (whose === \"theirs\") theirsChosen(found, mine, card, base, true);",
+    "to": "if (whose === \"theirs\") void (String(1) === \"2\" && theirsChosen(found, mine, card, base, true));",
+    "unit": [
+      "src/lib/__tests__/the-clubs-figure-is-chosen.test.tsx",
+      "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.test.tsx"
+    ]
+  },
+  {
+    "what": "signed card 4c: the same at My card in the browser. Red: the 6 is at the club after the choice, 'the club does not hold the card the player certified'.",
+    "file": "src/components/PlayerCard.tsx",
+    "from": "            card.theirs(found.asked, mine, state === \"certified\");",
+    "to": "            if (state !== \"certified\") card.theirs(found.asked, mine, state === \"certified\");",
+    "spec": "e2e/a-certified-card-and-a-late-score.spec.ts",
+    "project": "phone",
+    "grep": "signed in: the club's 4 is chosen over a 6 made with no signal, and the 6 lands after"
+  },
+  {
+    "what": "signed card 5: a page opened again on a certified card forgets what it had sent there, so the choice has nothing to go over. Red: 'a CERTIFIED card: theirs is chosen and goes as a press'.",
+    "file": "src/components/useClubCard.ts",
+    "from": "asked, signed: signed && laid === null }) });",
+    "to": "asked, signed }) });",
+    "unit": [
+      "src/lib/__tests__/the-clubs-figure-is-chosen.test.tsx",
+      "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.test.tsx"
+    ]
+  },
+  {
+    "what": "signed card 6: round code does not take the club's word for whether the card is still certified. Red: 'the next score after certifying is the player's own' (the badge).",
+    "file": "src/components/PlayCardStep.tsx",
+    "from": "status: (now) => setCertified(now === \"certified\" || now === \"approved\"),",
+    "to": "status: (now) => (String(1) === \"2\" ? setCertified(now === \"certified\" || now === \"approved\") : undefined),",
+    "unit": [
+      "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.test.tsx"
+    ]
+  },
+  {
+    "what": "signed card 7: a certificate taken off leaves no line. Red: 'one line on the record says who took whose certificate off' and 'the desk changes a certified card'.",
+    "file": "src/lib/services/scorecard-write.ts",
+    "from": "  if (existing && reset) {\n    const signer",
+    "to": "  if (existing && reset && String(1) === \"2\") {\n    const signer",
+    "audit": [
+      "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts"
+    ]
+  },
+  {
+    "what": "signed card 8: a file that changes a certified card leaves the player's name on it. Red: 'changes it: returned by whoever imported it'.",
+    "file": "src/app/actions/tournament.ts",
+    "from": "before?.status === \"approved\" || before?.status === \"certified\"\n            ? same",
+    "to": "before?.status === \"approved\"\n            ? same",
+    "also": [
+      {
+        "from": "            : finished && said\n              ? \"certified\"",
+        "to": "            : finished && said && before?.status !== \"certified\"\n              ? \"certified\""
+      }
+    ],
+    "audit": [
+      "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts"
+    ]
+  },
+  {
+    "what": "signed card 9: the club signs whatever card it holds, and does not ask which one was shown. Red: the three '... lands: nothing is signed, she is told' rows (a marker's hole, the desk, a file).",
+    "file": "src/lib/services/scorecard-write.ts",
+    "from": "typeof input.shown === \"string\" && input.shown !== cardRevision(",
+    "to": "String(1) === \"2\" && input.shown !== cardRevision(",
+    "audit": [
+      "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts"
+    ]
+  },
+  {
+    "what": "signed card 10a: My card does not say which card it shows. Red: 'somebody's hole lands between Certify's save and its signature'.",
+    "file": "src/components/PlayerCard.tsx",
+    "from": "certifyScorecard(stageId, playerId, drawnFor, card.read())",
+    "to": "certifyScorecard(stageId, playerId, drawnFor, String(1) === \"2\" ? card.read() : undefined)",
+    "unit": [
+      "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.test.tsx"
+    ]
+  },
+  {
+    "what": "signed card 10b: round code does not say which card it shows. Red: 'somebody's hole lands between Certify's save and its signature'.",
+    "file": "src/components/PlayCardStep.tsx",
+    "from": "certifyPlayCard(drawnFor, cardQueue.read())",
+    "to": "certifyPlayCard(drawnFor, String(1) === \"2\" ? cardQueue.read() : undefined)",
+    "unit": [
+      "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.test.tsx"
+    ]
+  },
+  {
+    "what": "signed card 10c: a phone that follows does not say which card it shows. Red: 'is certified as it is drawn here'.",
+    "file": "src/components/PlayGroupKeeping.tsx",
+    "from": "certifyPlayCard(drawnFor, check.revision)",
+    "to": "certifyPlayCard(drawnFor, String(1) === \"2\" ? check.revision : undefined)",
+    "unit": [
+      "src/lib/__tests__/the-press-sends-the-result-shown.test.tsx"
+    ]
+  },
+  {
+    "what": "signed card 11a: My card, not signed because the club's card changed, does not bring that card in. Red: 'somebody's hole lands between...' (the club's 7 is not on the screen).",
+    "file": "src/components/PlayerCard.tsx",
+    "from": "if (!signed.ok && !again && ",
+    "to": "if (String(1) === \"2\" && !signed.ok && !again && ",
+    "unit": [
+      "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.test.tsx"
+    ]
+  },
+  {
+    "what": "signed card 11b: the same by round code. Red: 'somebody's hole lands between...'.",
+    "file": "src/components/PlayCardStep.tsx",
+    "from": "if (!res.ok && !again && ",
+    "to": "if (String(1) === \"2\" && !res.ok && !again && ",
+    "unit": [
+      "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.test.tsx"
+    ]
+  },
+  {
+    "what": "signed card 12: the card saved before the signature is not remembered as this phone's own. Red: 'the same where Certify's answer is lost, the last hole tapped in the same breath' (with nothing tapped before it, the save itself remembers enough).",
+    "file": "src/components/useClubCard.ts",
+    "from": "        rememberLanded(outcome.serverHolds);",
+    "to": "        if (String(1) === \"2\") rememberLanded(outcome.serverHolds);",
+    "unit": [
+      "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.test.tsx"
+    ]
+  },
+  {
+    "what": "signed card 13: a phone that follows does not tell its own card the number of the signature. Red: 'is certified as it is drawn here' (told).",
+    "file": "src/components/PlayGroupKeeping.tsx",
+    "from": "if (res.ok) onSigned?.(res.writeNo);",
+    "to": "if (res.ok && String(1) === \"2\") onSigned?.(res.writeNo);",
+    "unit": [
+      "src/lib/__tests__/the-press-sends-the-result-shown.test.tsx"
+    ]
+  },
+  {
+    "what": "signed card 6b: My card does not take the club's word for whether the card is still certified. Red: 'the next score after certifying is the player's own' (the badge).",
+    "file": "src/components/PlayerCard.tsx",
+    "from": "      setState(now);",
+    "to": "      if (String(1) === \"2\") setState(now);",
+    "unit": [
+      "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.test.tsx"
+    ]
+  },
+  {
+    "what": "signed card 14: My card opened again on a certified card does not send the choice that was made there. Red: 'case 4, the page left as theirs is chosen', signed in.",
+    "file": "src/components/PlayerCard.tsx",
+    "from": "const waits = !locked && card.inDoubt(back.card);",
+    "to": "const waits = !locked && state !== \"certified\" && card.inDoubt(back.card);",
+    "unit": [
+      "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.test.tsx"
+    ]
+  },
+  {
+    "what": "signed card 15: a press that lands while the card is being signed, and changes no figure, stops the signature. Red: 'while it signs: a press that changes no figure lands'.",
+    "file": "src/lib/services/scorecard-write.ts",
+    "from": "if (sameFigures && moved.status === card.status && triesLeft > 1) {",
+    "to": "if (sameFigures && moved.status === card.status && triesLeft > TRIES) {",
+    "audit": [
+      "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts"
+    ]
+  },
+  {
+    "what": "signed card 16: the number answered is the one from before the signature. Red: 'the next score after certifying is her own' (she is asked about it).",
+    "file": "src/lib/services/scorecard-write.ts",
+    "from": "  return { writeNo: now.writeNo + 1 };",
+    "to": "  return { writeNo: now.writeNo };",
+    "audit": [
+      "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts"
+    ]
+  },
+  {
+    "what": "signed card 17: the holes are stamped above the card's own number, which does not move. Red: 'the newest press stands, a certificate stays until the figure moves...'.",
+    "file": "src/lib/services/save-order.ts",
+    "from": "whole: true })),\n  writeNo: { increment: 1 },",
+    "to": "whole: true })),\n  writeNo: { increment: 0 },",
+    "also": [
+      {
+        "from": "): { sends: string; writeNo: { increment: 1 } } => ({",
+        "to": "): { sends: string; writeNo: { increment: number } } => ({"
+      }
+    ],
+    "unit": [
+      "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.test.tsx"
+    ]
+  },
+  {
+    "what": "signed card 18a: the round code's door drops the number of the signature. Red: every row that certifies by round code and is told the number ('certified', writeNo).",
+    "file": "src/app/actions/play.ts",
+    "from": "return { ok: true, writeNo: signed.writeNo };",
+    "to": "return { ok: true, writeNo: String(1) === \"2\" ? signed.writeNo : undefined };",
+    "audit": [
+      "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts"
+    ]
+  },
+  {
+    "what": "signed card 18b: the signed-in door drops the number of the signature. Red: every row that certifies signed in and is told the number ('certified', writeNo).",
+    "file": "src/app/actions/tournament.ts",
+    "from": "    await refresh(eventId);\n    return { ok: true, writeNo };",
+    "to": "    await refresh(eventId);\n    return { ok: true, writeNo: String(1) === \"2\" ? writeNo : undefined };",
+    "audit": [
+      "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts"
+    ]
+  },
+  {
+    "what": "signed card 18c: the round code's save does not say whether the card is still certified. Red: 'the next score after certifying is her own', by round code (status).",
+    "file": "src/app/actions/play.ts",
+    "from": "return { ok: true, card: stored, pickUps: marks, status, ...said,",
+    "to": "return { ok: true, card: stored, pickUps: marks, status: String(1) === \"2\" ? status : undefined, ...said,",
+    "audit": [
+      "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts"
+    ]
+  },
+  {
+    "what": "signed card 19: a file that says the same figures puts the importer's name over hers. Red: 'says the same figures: her certificate stays hers'.",
+    "file": "src/app/actions/tournament.ts",
+    "from": "            ? same\n              ? null",
+    "to": "            ? same && String(1) === \"2\"\n              ? null",
+    "audit": [
+      "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts"
+    ]
+  },
+  {
+    "what": "signed card 20: on a certified card, a page that says no order does not forget what it had sent where theirs is chosen, so it sends. Red: 'M1, the second way in ... \"Use theirs\": the club's 4 stays, and nothing is sent'.",
+    "file": "src/components/useClubCard.ts",
+    "from": "else if (signed && presses.orderAsOf(theirs) === undefined)",
+    "to": "else if (String(1) === \"2\" && signed && presses.orderAsOf(theirs) === undefined)",
+    "unit": [
+      "src/lib/__tests__/what-a-reopened-page-sends.test.tsx"
+    ]
+  },
+  {
+    "what": "signed card 21: the same as 4b in the browser, by round code. Red: the 6 is at the club after the choice, 'the club does not hold the card the player certified'.",
+    "file": "src/components/useClubCard.ts",
+    "from": "if (whose === \"theirs\") theirsChosen(found, mine, card, base, true);",
+    "to": "if (whose === \"theirs\") void (String(1) === \"2\" && theirsChosen(found, mine, card, base, true));",
+    "spec": "e2e/a-certified-card-and-a-late-score.spec.ts",
+    "project": "phone",
+    "grep": "by round code: the club's 4 is chosen over a 6 made with no signal, and the 6 lands after"
+  },
+  {
+    "what": "signed card 22 (L1): the badge is set from every answer, one older than what was heard included. Red, at both doors: 'a slow save of the same figures says \"certified\"' and 'the other way round: a slow save from before says \"entered\"'.",
+    "file": "src/components/useClubCard.ts",
+    "from": "      return mine < sends.current.answered ? heardAfter(",
+    "to": "      if (answer.ok && answer.status) status?.(answer.status);\n      return mine < sends.current.answered ? heardAfter(",
+    "unit": [
+      "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.test.tsx"
+    ]
+  },
+  {
+    "what": "signed card 23 (L2): what this phone had landed is still its own after the signature was heard. Red: 'certified and heard, then the desk corrects the 3rd and the player certifies again on another phone'.",
+    "file": "src/components/useClubCard.ts",
+    "from": "if (writeNo !== undefined) rememberLanded(null);",
+    "to": "if (writeNo !== undefined && String(1) === \"2\") rememberLanded(null);",
+    "unit": [
+      "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.test.tsx"
+    ]
+  },
+  {
+    "what": "signed card 24a: certifying stamps no hole, at the late saves. Red: both rows of 'case 46's twin' (hole 2 goes over a card signed since, unasked).",
+    "file": "src/lib/services/scorecard-write.ts",
+    "from": "...stampsOfTheWhole({ writeNo: now.writeNo",
+    "to": "...((_: unknown) => ({}))({ writeNo: now.writeNo",
+    "audit": [
+      "src/lib/__tests__/a-late-save-on-real-rows.audit.test.ts"
+    ]
+  },
+  {
+    "what": "signed card 24b: the number answered is the one from before the signature, at the late saves. Red: 'case 46' (she is asked about hole 2).",
+    "file": "src/lib/services/scorecard-write.ts",
+    "from": "  return { writeNo: now.writeNo + 1 };",
+    "to": "  return { writeNo: now.writeNo };",
+    "audit": [
+      "src/lib/__tests__/a-late-save-on-real-rows.audit.test.ts"
+    ]
+  },
+  {
+    "what": "signed card 25: a refusal does not move on the holes it did not name, so a press nobody disputes is refused again after Keep mine. Red: 'case 46 ... certified on another phone of theirs' at both doors, and 'case 46's twin ... signed on another page of hers'.",
+    "file": "src/lib/domain/page-presses.ts",
+    "from": "!disputed.includes(i) ? { ...press, asOf: writeNo } : press;",
+    "to": "!disputed.includes(i) ? { ...press, asOf: Math.min(press.asOf, writeNo) } : press;",
+    "unit": [
+      "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.test.tsx"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-late-save-on-real-rows.audit.test.ts"
+    ]
+  },
+  {
+    "what": "signed card 26: a closed round refuses no late save. Red: 'case 17' (its last step) and 'case 20', at both doors.",
+    "file": "src/lib/services/scorecard-write.ts",
+    "from": "  const refused = await roundClosedRefusal(eventId, stageId);\n  if (refused) throw",
+    "to": "  const refused = await roundClosedRefusal(eventId, stageId);\n  if (refused && stageId === \"\") throw",
+    "audit": [
+      "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts"
+    ]
+  }
+]
