@@ -1,5 +1,5 @@
 import { isStroke } from "./score-payload";
-import { joiningWords, readScoreToken, stoppedAtWords, transcriptTokens, unreadAt } from "./stroke";
+import { joiningWords, namesAHole, notAScore, onTheHole, readScoreToken, stopOf, transcriptTokens, wordsAsHeard, type SpokenStop } from "./stroke";
 
 /**
  * The two quick ways a player gets numbers onto a card without tapping every
@@ -56,8 +56,10 @@ export interface SpokenPlayer {
  * IN A GROUP IT STOPS AT THE FIRST WORD IT CANNOT READ (26 Dec 2026), as the
  * whole-card reader does. The word was passed over: "four to three" (four, two,
  * three) gave the third player's 3 to the second, and "Tom three", for somebody
- * not in this group, gave Tom's 3 to the next player here. One player's card has
- * no next player, so there a word that is no score is still passed over.
+ * not in this group, gave Tom's 3 to the next player here. Two players of the
+ * name said stop it too: the 5 of "Sam five" went to the first of them. One
+ * player's card has no next player, so there a word that is no score is still
+ * passed over. A hole named, and a number that is no score, stop both.
  *
  * Returns only what was heard. A player nobody mentioned is absent, not null,
  * so a partial dictation never blanks a score already on the card.
@@ -66,34 +68,41 @@ export function parseHoleTranscript(
   transcript: string,
   players: readonly SpokenPlayer[],
   par: number,
+  /** The course's own number of the hole, for "five on the 7th". */
+  hole = 0,
 ): Record<string, number> {
-  return readTheHole(transcript, players, par).scores;
+  return readTheHole(transcript, players, par, hole).scores;
 }
 
-/** Where the reader above stopped, for the scorer: "" where it read everything, or had a score for everybody by then. */
-export function holeStoppedWords(transcript: string, players: readonly SpokenPlayer[], par: number): string {
-  return stoppedAtWords(transcript, readTheHole(transcript, players, par).stoppedAt);
+/** Where the reader above stopped, for `holeStoppedWords`: null where it read everything, or had a score for everybody by then. */
+export function holeStop(transcript: string, players: readonly SpokenPlayer[], par: number, hole: number): SpokenStop | null {
+  return readTheHole(transcript, players, par, hole).stop;
 }
 
 function readTheHole(
   transcript: string,
   players: readonly SpokenPlayer[],
   par: number,
-): { scores: Record<string, number>; stoppedAt: string } {
+  hole: number,
+): { scores: Record<string, number>; stop: SpokenStop | null } {
+  const heard = wordsAsHeard(transcript);
   const tokens = transcriptTokens(transcript);
   const out: Record<string, number> = {};
+  const alone = players.length === 1;
 
-  const byFirstName = new Map<string, string>();
+  const byFirstName = new Map<string, SpokenPlayer | null>();
   for (const p of players) {
     const first = firstWord(p.name);
     // Two players with the same first name cannot be told apart by it; saying
     // it then names nobody rather than guessing between them.
-    if (first) byFirstName.set(first, byFirstName.has(first) ? "" : p.id);
+    if (first) byFirstName.set(first, byFirstName.has(first) ? null : p);
   }
   const me = players.find((p) => p.isMe)?.id;
 
   let target: string | null = null;
   let j = 0;
+  /** Where the reading stood just after a score. */
+  let scored = -1;
   /** The rest of the name just said: "Marcus Webb five" is one person. */
   let surname: string[] = [];
   while (j < tokens.length) {
@@ -103,33 +112,44 @@ function readTheHole(
       continue;
     }
     surname = [];
+    if (scored === j && onTheHole(tokens, j, hole)) {
+      j += 3;
+      continue;
+    }
     if ((t === "me" || t === "i" || t === "myself") && me) {
       target = me;
       j += 1;
       continue;
     }
     const named = byFirstName.get(t);
-    if (named !== undefined) {
-      target = named || null;
-      surname = transcriptTokens(players.find((p) => p.id === named)?.name ?? "").slice(1);
+    if (named) {
+      target = named.id;
+      surname = transcriptTokens(named.name).slice(1);
       j += 1;
       continue;
     }
-    const read = readScoreToken(tokens, j, par);
-    if (read && (isStroke(read.value) || players.length === 1)) {
+    const no = notAScore(tokens, j);
+    const read = no ? null : readScoreToken(tokens, j, par);
+    // Two figures run together are two players' ("45"), and whose is whose is not known.
+    if (read && (alone || (isStroke(read.value) && read.value <= 12))) {
       const who = target ?? players.find((p) => out[p.id] === undefined)?.id ?? null;
       if (who && isStroke(read.value)) out[who] = read.value;
       target = null;
-      j = read.next;
+      scored = j = read.next;
       continue;
     }
-    const joins = joiningWords(tokens, j);
-    if (joins === 0 && players.length > 1) {
-      return { scores: out, stoppedAt: players.every((p) => out[p.id] !== undefined) ? "" : unreadAt(tokens, j) };
+    const joins = no ? 0 : joiningWords(tokens, j);
+    const twins = named === null;
+    if (no || twins || namesAHole(tokens, j) || (joins === 0 && !alone)) {
+      // Nothing after it is anybody's. It is read on for one thing: a hole named anywhere means nothing of the sentence goes in.
+      const at = tokens.findIndex((_, k) => k >= j && namesAHole(tokens, k));
+      if (at >= 0) return { scores: {}, stop: { at: heard[at], why: "hole-named" } };
+      if (players.every((p) => out[p.id] !== undefined)) return { scores: out, stop: null };
+      return { scores: out, stop: stopOf(twins ? "two-of-that-name" : (no?.why ?? "word"), heard.slice(j, j + (no?.words ?? 1)).join(" "), tokens) };
     }
     j += joins || 1;
   }
-  return { scores: out, stoppedAt: "" };
+  return { scores: out, stop: null };
 }
 
 /** Lower-cased first word of a name, accents kept — "Síle" is said "Síle". */

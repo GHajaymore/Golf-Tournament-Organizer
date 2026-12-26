@@ -9,7 +9,7 @@ import {
   computeStrokeCard,
   toParText,
   parseStrokesTranscript,
-  strokesStoppedWords,
+  strokesStop,
   stablefordPointsForHole,
   modifiedStablefordForHole,
 } from "@/lib/domain/stroke";
@@ -23,7 +23,7 @@ import { DeskCertifiedCard } from "@/components/DeskCertifiedCard";
 import { cardGrossTotal } from "@/lib/domain/card-gross";
 import { ChangedOnCards } from "@/components/ChangedHole";
 import { askedAbout, sameHole, twoAnswers } from "@/lib/domain/card-write";
-import { micPressed, micStoppedWords, spokenOver, spokenShutWords, type ShutToSpeech, type StoppedBy } from "@/lib/domain/spoken-holes";
+import { cardStoppedWords, micPressed, micStoppedWords, spokenOver, spokenShutWords, type ShutToSpeech, type StoppedBy } from "@/lib/domain/spoken-holes";
 import { SpokenLeft, useSpokenLeft } from "./SpokenLeft";
 import { cardPickUps, pickUpFigure } from "@/lib/domain/card-points";
 import { pointsTableOf } from "@/lib/domain/points-table";
@@ -885,14 +885,15 @@ export function StrokePlayEntry({
         speech.current = null;
         setListening(false);
         const card = pars.slice(0, holes);
-        const parsed = parseStrokesTranscript(transcript, card, from.start);
+        const parsed = parseStrokesTranscript(transcript, card, from.start, firstHole);
         const as = shutNow.current(playerId);
         if (as !== "") {
           setListenHint(spokenShutWords(as, { who: nameOf(playerId), figure: parsed.length === 1 ? parsed[0] : undefined, already: mine.already }));
           return;
         }
-        const stopped = strokesStoppedWords(transcript, card, from.start, firstHole);
-        const { put, left } = spokenOver(from, parsed, cardNow());
+        const now = cardNow();
+        const { put, left } = spokenOver(from, parsed, now);
+        const stopped = cardStoppedWords(strokesStop(transcript, card, from.start, firstHole), { stopped: from.start + parsed.length, now, put, firstHole, who: nameOf(playerId) });
         for (const { hole, figure } of put) keepHole(playerId, hole, holedIn(figure), true);
         spoken.add(playerId, left);
         setListenHint(

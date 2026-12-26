@@ -10,8 +10,8 @@ import {
   matchStandingText,
   sideThatConceded,
 } from "@/lib/domain/match";
-import { parseStrokesTranscript, strokesStoppedWords } from "@/lib/domain/stroke";
-import { MATCH_CHANGED_WHILE_SPEAKING, micPressed, micStoppedWords, spokenOver, type StoppedBy } from "@/lib/domain/spoken-holes";
+import { parseStrokesTranscript, strokesStop } from "@/lib/domain/stroke";
+import { cardStoppedWords, MATCH_CHANGED_WHILE_SPEAKING, micPressed, micStoppedWords, spokenOver, type StoppedBy } from "@/lib/domain/spoken-holes";
 import { SpokenLeft, useSpokenLeft } from "./SpokenLeft";
 import type { HoleResult } from "@/lib/domain/types";
 import { useFormatting } from "@/components/CurrencyProvider";
@@ -1794,9 +1794,9 @@ function EntryScreen({
     startListen(`hcp-${slot}`, slot, (transcript) => {
       const strokes = nowOf(active).sides[slot].now;
       const card: number[] = pars.length ? pars.slice(0, totalHoles) : new Array(totalHoles).fill(4);
-      const parsed = parseStrokesTranscript(transcript, card, from.start);
-      const stopped = strokesStoppedWords(transcript, card, from.start, firstHole);
+      const parsed = parseStrokesTranscript(transcript, card, from.start, firstHole);
       const { put, left } = spokenOver(from, parsed, strokes);
+      const stopped = cardStoppedWords(strokesStop(transcript, card, from.start, firstHole), { stopped: from.start + parsed.length, now: strokes, put, firstHole, who: slot === "A" ? active.aName : active.bName });
       if (put.length) {
         const next = [...strokes];
         for (const { hole, figure } of put) next[hole] = figure;

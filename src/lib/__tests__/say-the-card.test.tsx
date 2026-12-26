@@ -111,6 +111,34 @@ for (const s of SCREENS) {
       expect(grid().strokes).toEqual([4, 5, 2, null]);
     });
 
+    it("a word that is no score stops it, and what she is told to do next is right: said again from there, the rest is on its holes", () => {
+      s.open([4, null, null, null]);
+      phone.press(phone.button(s.mic));
+      say("five to six");
+      expect(grid().strokes).toEqual([4, 5, null, null]);
+      expect(phone.text()).toContain("Stopped at “to”. Say it again from hole 3, or put hole 3 in by hand.");
+      phone.press(phone.button(s.mic));
+      say("two six");
+      expect(grid().strokes).toEqual([4, 5, 2, 6]);
+    });
+
+    it("on a full card it never says to go on speaking: the microphone would start again at the 1st", () => {
+      s.open([4, 4, 4, 4]);
+      phone.press(phone.button(s.mic));
+      say("five to six");
+      expect(grid().strokes).toEqual([5, 4, 4, 4]);
+      expect(phone.text()).toContain("Stopped at “to”. Put hole 2 and the holes after it in by hand.");
+      expect(phone.text()).not.toMatch(/say the rest|Say it again/);
+    });
+
+    it("a hole named: nothing goes in, and she is told where the microphone starts", () => {
+      s.open([4, null, null, null]);
+      phone.press(phone.button(s.mic));
+      say("five six on the 4th");
+      expect(grid().strokes).toEqual([4, null, null, null]);
+      expect(phone.text()).toContain("You named a hole, so nothing you said was put in. The microphone starts at hole 2: say only the scores, in order.");
+    });
+
     // It said "and what is said goes after it" until 26 Dec 2026: the 5 may have been for the 1st too, and nobody can know (Golf).
     it("a score put in by hand while the microphone is open is kept, and stops the microphone: nothing said goes in", () => {
       s.open(BLANK);

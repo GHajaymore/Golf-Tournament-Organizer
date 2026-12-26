@@ -13,7 +13,7 @@ import { CertifiedCard, OtherThanCertified, useTakenOff } from "@/components/Cer
 import { RuleCite } from "@/components/RuleCite";
 import { toParText } from "@/lib/domain/stroke";
 import { askedNow, sameHole, takenInWords } from "@/lib/domain/card-write";
-import { micPressed, micStoppedWords, spokenOver, spokenShutWords, type ShutToSpeech, type SpokenFrom, type StoppedBy } from "@/lib/domain/spoken-holes";
+import { cardStoppedWords, micPressed, micStoppedWords, spokenOver, spokenShutWords, type ShutToSpeech, type SpokenFrom, type StoppedBy } from "@/lib/domain/spoken-holes";
 import { SpokenLeft, useSpokenLeft } from "./SpokenLeft";
 import { holeNumber } from "@/lib/domain/hole-number";
 import { cardGrossTotal } from "@/lib/domain/card-gross";
@@ -31,7 +31,7 @@ import { Icon } from "./Icon";
 import { MicNote } from "./MicNote";
 import { bringIntoView } from "@/lib/bring-into-view";
 import { startDictation, type Dictation } from "@/lib/dictation";
-import { parseStrokesTranscript, strokesStoppedWords } from "@/lib/domain/stroke";
+import { parseStrokesTranscript, strokesStop } from "@/lib/domain/stroke";
 import { ConfirmButton } from "./ConfirmButton";
 import { GroupScoring, type GroupPartner } from "./GroupScoring";
 import type { PinSheet } from "@/lib/domain/pin-sheet";
@@ -710,9 +710,9 @@ function OneCard({
          * an already-narrowed card, and the honest fix is to stop re-narrowing
          * rather than to join the list.
          */
-        const parsed = parseStrokesTranscript(transcript, pars, from.start);
-        const stopped = strokesStoppedWords(transcript, pars, from.start, firstHole);
+        const parsed = parseStrokesTranscript(transcript, pars, from.start, firstHole);
         const { put, left } = spokenOver(from, parsed, latest.current);
+        const stopped = cardStoppedWords(strokesStop(transcript, pars, from.start, firstHole), { stopped: from.start + parsed.length, now: latest.current, put, firstHole });
         // Somebody else's score came in while they spoke: its line is not taken away by scores they gave before reading it.
         const cameIn = latest.current.some((now, i) => !sameHole(now, from.held[i]));
         for (const { hole, figure } of put) putHole(hole, holedIn(figure), cameIn);

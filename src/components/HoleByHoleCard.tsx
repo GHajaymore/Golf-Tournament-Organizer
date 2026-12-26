@@ -11,8 +11,8 @@ import { MAX_STROKES_PER_HOLE, scoreMark, scoreWord } from "@/lib/domain/score-p
 import { Icon } from "./Icon";
 import { MicNote } from "./MicNote";
 import { startDictation, type Dictation } from "@/lib/dictation";
-import { holeStoppedWords, parseHoleTranscript } from "@/lib/domain/score-entry-input";
-import { micStoppedWords, spokenOver, spokenShutWords, type ShutToSpeech, type StoppedBy } from "@/lib/domain/spoken-holes";
+import { holeStop, parseHoleTranscript } from "@/lib/domain/score-entry-input";
+import { holeStoppedWords, micStoppedWords, spokenOver, spokenShutWords, type ShutToSpeech, type StoppedBy } from "@/lib/domain/spoken-holes";
 import type { CardCell } from "@/lib/domain/card-write";
 import { SpokenLeft, useSpokenLeft } from "./SpokenLeft";
 import { firstToScore, holeComplete, nextPlace, type CardCursor } from "@/lib/domain/card-cursor";
@@ -455,7 +455,7 @@ export function HoleByHoleCard({
       onTranscript: (transcript) => {
         if (speech.current !== pressed) return;
         speech.current = null;
-        const got = parseHoleTranscript(transcript, pressed, par ?? 4);
+        const got = parseHoleTranscript(transcript, pressed, par ?? 4, holeNo);
         const put: string[] = [];
         const why: string[] = [];
         for (const { id, signed, shut, from } of pressed) {
@@ -485,7 +485,7 @@ export function HoleByHoleCard({
           const heardAll = holeComplete({ ...c, done: (id, i) => c.done(id, i) || (i === hole && put.includes(id)) }, hole);
           setPlace((p) => (p.hole === hole ? { ...p, wasComplete: heardAll } : p));
         }
-        const stopped = holeStoppedWords(transcript, pressed, par ?? 4);
+        const stopped = holeStoppedWords(holeStop(transcript, pressed, par ?? 4, holeNo), holeNo, solo);
         setHeard(
           (put.length
             ? `Heard “${transcript}” — ${put.map((id) => `${labelOf(id)} ${got[id]}`).join(", ")}. ${solo ? "Check it, and tap the right score to fix it." : "Check them. Tap a name to fix one."}`

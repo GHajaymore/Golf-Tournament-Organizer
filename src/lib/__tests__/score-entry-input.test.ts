@@ -39,8 +39,8 @@ describe("saying one hole's scores for the group", () => {
       { id: "a", name: "Sam Jones", isMe: true },
       { id: "b", name: "Sam Patel" },
     ];
-    // "Sam" is ambiguous, so the score falls to the next in order, not to a guess.
-    expect(parseHoleTranscript("Sam five", twins, 4)).toEqual({ a: 5 });
+    // "Sam" is ambiguous. Until 26 Dec 2026 the score fell to the next in order, which was a guess: a Sam was named, and which is not known.
+    expect(parseHoleTranscript("Sam five", twins, 4)).toEqual({});
   });
 
   it("returns only what was heard, so a partial dictation blanks nothing", () => {

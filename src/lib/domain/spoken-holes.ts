@@ -1,6 +1,7 @@
 import { holesListed, sameHole, type AnyHole } from "@/lib/domain/card-write";
 import { holeNumber } from "@/lib/domain/hole-number";
 import { holeWords, type KeptHole } from "@/lib/domain/phone-card";
+import type { SpokenStop } from "@/lib/domain/stroke";
 
 /**
  * A SPOKEN SCORE GOES ON THE HOLE IT WAS SAID FOR, OR NOWHERE (26 Dec 2026).
@@ -90,6 +91,33 @@ export function spokenLeftTogether(cards: readonly CardLeft[], firstHole: number
     }),
     alone: cards.map((c) => ({ ...c, left: c.left.filter((h) => !shared.includes(h.hole)) })),
   };
+}
+
+/**
+ * WHERE THE READING STOPPED, on a whole card, in golf's words. It never tells anybody to go on speaking where the next press of the
+ * microphone would start on another hole: that is asked of the card as it is with the scores in. `stopped`: the hole the unread word
+ * was said for, by index. `who`: whose card it is, at a desk.
+ */
+export function cardStoppedWords(stop: SpokenStop | null, on: { stopped: number; now: readonly (AnyHole | null)[]; put: readonly { hole: number }[]; firstHole: number; who?: string }): string {
+  if (!stop) return "";
+  const whose = on.who ? `${on.who}: ` : "";
+  const at = holeNumber(on.stopped, on.firstHole);
+  if (stop.why === "hole-named") {
+    return `${whose}You named a hole, so nothing you said was put in. The microphone starts at hole ${holeNumber(micPressed(on.now).start, on.firstHole)}: say only the scores, in order.`;
+  }
+  const empty = on.now.flatMap((hole, i) => (hole === null && !on.put.some((p) => p.hole === i) ? [i] : []));
+  const line = `${whose}Stopped at “${stop.at}”. `;
+  if (stop.why === "picked-up" && empty[0] === on.stopped && empty[1] === on.stopped + 1) return `${line}Put hole ${at} in by hand, then say the rest.`;
+  if (stop.why !== "picked-up" && empty[0] === on.stopped) return `${line}Say it again from hole ${at}, or put hole ${at} in by hand.`;
+  return `${line}Put hole ${at}${on.stopped + 1 < on.now.length ? " and the holes after it" : ""} in by hand.`;
+}
+
+/** The same for one hole: a player's own (`alone`), or a group's, who are never told to say it again, for that begins with the first of them. */
+export function holeStoppedWords(stop: SpokenStop | null, hole: number, alone: boolean): string {
+  if (!stop) return "";
+  if (stop.why === "hole-named") return `You named a hole, so nothing you said was put in. This microphone is for hole ${hole} only: say only the scores.`;
+  if (stop.why === "two-of-that-name") return `Stopped at “${stop.at}”: two players here have that name. Put those scores in by hand.`;
+  return `Stopped at “${stop.at}”. ${alone ? `Put hole ${hole} in by hand.` : "Nothing from there on was put in. Put those scores in by hand."}`;
 }
 
 /** How a card is shut to a spoken score, asked when the speech ends. "": it takes one. */
