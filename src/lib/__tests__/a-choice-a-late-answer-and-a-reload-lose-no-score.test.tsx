@@ -327,6 +327,38 @@ describe.each([ROUND_CODE, MY_CARD, PARTNER, MATCH_CARD, TAPPED])("the answer co
     expect(club.held).toEqual([n, x, z, n]);
   });
 
+  it("the phone's store takes nothing, and hole 3 is entered behind hole 2: hole 1 is entered on the page opened again, which has neither, and hole 3 is still sent", async () => {
+    await open(d, [n, n, n, n]);
+    vi.stubGlobal("localStorage", { ...localStorage, setItem: () => { throw new Error("QuotaExceededError: zz-full"); } });
+    const first = await sends(2, x);
+    await enter(3, z);
+    await reload();
+    expect({ screen: screen(), kept: kept() }, "CONTROL: hole 3 is on no page and not on the phone").toEqual({ screen: [n, n, n, n], kept: null });
+    await enter(1, w);
+    await doing(first.answer);
+    await settle();
+    expect(club.held).toEqual([w, x, z, n]);
+  });
+
+  it("hole 2 was put back over a save that took too long, and that landed; the page is left, and the first lands last: hole 2 as put back is on the phone again, and is sent", async () => {
+    await open(d, [n, y, n, n]);
+    const first = await sends(2, x);
+    await wait(21_000);
+    await enter(2, y);
+    const second = await secondOut(first);
+    if (!second) throw new Error("CONTROL: no second save went while the first was out");
+    await doing(second.answer);
+    expect({ club: club.held, kept: kept() }, "CONTROL: it is put back, and off the phone").toEqual({ club: [n, y, n, n], kept: null });
+    await shut();
+    await doing(first.arrive);
+    expect(club.held, "CONTROL: the first landed last").toEqual([n, x, n, n]);
+    await doing(first.answer);
+    await wait(0);
+    expect(kept()).toEqual([n, y, n, n]);
+    await settle();
+    expect(club.held).toEqual([n, y, n, n]);
+  });
+
   it("CONTROL: the page is left and not opened again: the copy goes with the answer", async () => {
     await open(d, [n, n, n, n]);
     const first = await sends(2, x);
