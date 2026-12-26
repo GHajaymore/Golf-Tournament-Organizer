@@ -353,12 +353,13 @@ describe("the nines of a result sent again at the desk", () => {
   let atTheClub: ReturnType<typeof aMatchAtTheClub>;
   const nine = (which: "front" | "back", v: "A" | "H" | "B") =>
     phone.fire(phone.box.all().filter((x) => x.nodeName === "INPUT" && String(x.props.name).endsWith(`-${which}`))[["A", "H", "B"].indexOf(v)], "onChange");
+  const marginIs = (value: string) => phone.fire(phone.box.all().filter((x) => x.nodeName === "INPUT" && x.props.placeholder === "3&2")[0], "onChange", { target: { value } });
   /** This margin to Ann, with these nines, typed and not yet sent. */
   const typed = async (margin: string, nines: ResultOnly) => {
     atTheClub = aMatchAtTheClub(4, { holes: [n, n, n, n], resultOnly: "", forfeitedBy: "" });
     vi.stubGlobal("confirm", () => true);
     await open(aDeskWithAResult(atTheClub, true), [n, n, n, n]);
-    phone.fire(phone.box.all().filter((x) => x.nodeName === "INPUT" && x.props.placeholder === "3&2")[0], "onChange", { target: { value: margin } });
+    marginIs(margin);
     if (nines.front) nine("front", nines.front);
     if (nines.back) nine("back", nines.back);
   };
@@ -372,7 +373,7 @@ describe("the nines of a result sent again at the desk", () => {
     const REFUSED = "Ann Zz can't win both nines and the match by only 1 up. Check the three results.";
     await typed("1 UP", { front: "A", back: "A" });
     expect(phone.text()).toContain(REFUSED);
-    await typed("2&1", { front: "A", back: "A" });
+    marginIs("2&1");
     expect(phone.text()).not.toContain(REFUSED);
   });
 
