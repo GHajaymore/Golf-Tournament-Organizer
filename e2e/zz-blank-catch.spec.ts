@@ -99,7 +99,9 @@ async function openOnce(page: Page, path: string, where: "inside" | "outside", n
   const drawn = await heading.waitFor({ state: "visible", timeout: 5000 }).then(() => true, () => false);
   if (drawn) return;
   const first = await whatThePageHeld(page);
-  await page.waitForTimeout(15_000);
+  const from = Date.now();
+  await heading.waitFor({ state: "visible", timeout: 90_000 }).catch(() => {});
+  console.log(`BLANK-FREED after ${Date.now() - from + 5000} ms, drawn ${await heading.isVisible()}`);
   const later = await heading.isVisible();
   const second = await whatThePageHeld(page);
   console.log(`BLANK-CAUGHT ${JSON.stringify({ path, way, n, seed, later, said, held, first })}`);
@@ -114,7 +116,7 @@ test.beforeEach(async ({ page }) => {
 test.describe("organizer", () => {
   test.use({ storageState: ORGANIZER });
   test("blank catch dashboard", async ({ page }, testInfo) => {
-    test.setTimeout(60_000);
+    test.setTimeout(150_000);
     await openOnce(page, "/dashboard", "inside", testInfo.repeatEachIndex);
   });
 });
@@ -122,7 +124,7 @@ test.describe("organizer", () => {
 test.describe("player", () => {
   test.use({ storageState: PLAYER });
   test("blank catch me", async ({ page }, testInfo) => {
-    test.setTimeout(60_000);
+    test.setTimeout(150_000);
     await openOnce(page, "/me", "inside", testInfo.repeatEachIndex);
   });
 });
@@ -130,7 +132,7 @@ test.describe("player", () => {
 test.describe("spectator", () => {
   test.use({ storageState: { cookies: [], origins: [] } });
   test("blank catch live", async ({ page }, testInfo) => {
-    test.setTimeout(60_000);
+    test.setTimeout(150_000);
     await openOnce(page, "/live/zz-error-screen-token", "outside", testInfo.repeatEachIndex);
   });
 });
