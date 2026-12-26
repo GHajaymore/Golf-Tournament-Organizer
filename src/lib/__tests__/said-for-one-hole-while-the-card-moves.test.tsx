@@ -120,6 +120,11 @@ const drawGroup = async (start: Cards, players?: CardPlayer[]) => {
 };
 const onTheFirst = () => Object.fromEntries(Object.entries(group.cards).map(([id, card]) => [id, card[0]]));
 const SPEAK = "Say the scores for hole 1";
+/** The card opens on the first hole nobody has a score on, so with one on the 1st she goes back to it. */
+const toTheFirst = async () => {
+  button(/^Hole 1/);
+  await wait(500);
+};
 
 describe("one hole, said for a group", () => {
   it("CONTROL nothing comes in: all three go in, and nothing more is said", async () => {
@@ -162,6 +167,7 @@ describe("one hole, said for a group", () => {
 
   it("CONTROL a score that was there when she pressed, and still is, is gone over", async () => {
     await drawGroup({ ...nobody(), Ben: [7, n, n] });
+    await toTheFirst();
     listen(SPEAK);
     await say("four five three");
     expect(onTheFirst()).toEqual({ Ann: 4, Ben: 5, Cy: 3 });

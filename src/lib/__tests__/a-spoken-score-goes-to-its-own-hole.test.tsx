@@ -1,5 +1,5 @@
 import { cloneElement, type ReactElement } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 // First, before any screen: the stand-ins are there.
 import { aFreshPhoneForEachRow, club, doing, drawn, enter, n, nextOut, open, phone, press, pressSave, put, screen, settle, wait, type Card, type Door, type Save } from "./lost-score-doors";
 import { aClubThatReadsTheOrder, DESK_CARDS_IN_ORDER, DESK_STROKES_IN_ORDER, MY_CARD_IN_ORDER, nines, row, theClubPuts } from "./ordered-doors";
@@ -31,6 +31,11 @@ vi.mock("@/lib/dictation", () => ({
 
 aFreshPhoneForEachRow();
 aClubThatReadsTheOrder();
+/**
+ * Every save a row left on its way is answered before the page is closed. React counts the waiting saves of every page in this file as
+ * one: with one never answered, the next page's Save stays disabled after its first save, and a second one can never be sent.
+ */
+afterEach(settle);
 
 /** One card with a microphone for the whole of it. `atDesk`: the line names the player, for somebody else is reading it. */
 type Mic = { name: string; door: Door; atDesk: boolean; full: () => Promise<void>; byHole: () => Promise<void>; press: () => Promise<void> };
@@ -103,6 +108,11 @@ const byHand = async (m: Mic, hole: number, v: number) => {
 const after = async (m: Mic) => {
   await m.byHole();
   const shown = screen();
+  if (m.door.save) {
+    // Every save before this one is answered, so the desk's Save is there to be pressed.
+    await wait(1_000);
+    expect(phone.button(m.door.save).props.disabled, "CONTROL: Save can be pressed").toBeFalsy();
+  }
   await pressSave();
   await settle();
   return { shown, then: screen(), club: [...club.held] };
