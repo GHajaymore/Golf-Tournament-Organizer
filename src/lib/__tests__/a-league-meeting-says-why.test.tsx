@@ -175,6 +175,7 @@ describe("the league table says when its points were corrected", () => {
     );
     expect(table(["play-order"])).toContain("Points corrected: a match is over when the lead is more than the holes its group had left to play.");
     expect(table(["play-order"])).not.toContain("tees");
+    expect(table(["no-show"]).split("Points corrected: holes sent after a pair did not turn up no longer count.")).toHaveLength(2);
   });
   it("and says a walkover's holes are not counted, only where one is in the table (ruling 7 of RD-08)", () => {
     const SAID = "A walkover scores its points. Its holes are not counted when clubs are level.";

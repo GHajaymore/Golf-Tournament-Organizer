@@ -180,7 +180,7 @@ function fingerprint(): string {
   const allA: HoleResult[] = Array(18).fill("A");
   const allB: HoleResult[] = Array(18).fill("B");
   // Every field of how a match ended, as it is where the match simply finished on its card.
-  const asPlayed: MatchEnding = { concededBy: null, absent: false, levelPlaysOn: false, roundClosed: false, playOff: null };
+  const asPlayed: MatchEnding = { concededBy: null, absent: false, levelPlaysOn: false, roundClosed: false, cardStands: false, playOff: null };
   const sides = (n: Net[]) => n.map((x) => `${x.playerId}=${x.netCents}`).join(",");
   parts.push(`sides:${sides(matchBetNets({ matchId: "m1", sideA: ["bo", "ana"], sideB: ["cy"], holes: allA, startHole: 1, ending: asPlayed, stakeCents: 1001 }))}`);
   parts.push(`sides:${sides(matchBetNets({ matchId: "m2", sideA: ["ana", "bo", "cy"], sideB: ["dee", "ed"], holes: allB, startHole: 1, ending: asPlayed, stakeCents: 7 }))}`);

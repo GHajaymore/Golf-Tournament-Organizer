@@ -3,7 +3,7 @@ import { matchIsOver, resolveMatch, storedMatchStart, type MatchResolution } fro
 import { PLAY_ORDER_CORRECTED } from "./match-start";
 import { nassauIsDecided, ninesWaiting, playNassau } from "./nassau";
 import { readResultOnly, type ResultOnly } from "./result-only";
-import { completedBefore, LEAGUE_POINTS_TO_CLOSEOUT_FROM, type CompletedOn } from "./rule-dates";
+import { completedBefore, LEAGUE_POINTS_TO_CLOSEOUT_FROM, MATCH_ENDINGS_FROM, type CompletedOn } from "./rule-dates";
 import type { HoleResult } from "./types";
 
 /**
@@ -160,6 +160,7 @@ export function leagueHolesRuleFor(event: CompletedOn): LeagueHolesRule {
 /** A corrected rule that can move points already on a league's table, in the order the table names them. */
 const POINTS_CORRECTIONS = {
   "gross": "a gross match gives no strokes",
+  "no-show": "holes sent after a pair did not turn up no longer count",
   "own-tees": "a pair that played off its own tees takes those tees' strokes",
   "play-order": PLAY_ORDER_CORRECTED,
   "side-pars": "a side takes the strokes for tees of a higher par",
@@ -188,10 +189,13 @@ export function forfeitingSide(m: { teamAId: string; teamBId: string; forfeitedB
  * THE HOLES A TABLE READS OFF A MATCH: none of them where a pair did not turn up and lost (Rule 5.3a; Golf's ruling, 24 Dec 2026).
  * It was marked before a hole was played (`markAbsentPair` refuses any other), so what a phone sent afterwards is on the card and
  * the match is worth what one conceded before play is, until the committee scores it or puts it back. Counted, those holes gave
- * the points to the pair every other screen said had lost. A tournament finished before the correction reads its card, as it did.
+ * the points to the pair every other screen said had lost.
+ *
+ * `event` is REQUIRED: a league completed before `MATCH_ENDINGS_FROM` was read out with those holes counted, and keeps its table (Golf,
+ * 25 Dec 2026: a final result never moves by itself). Opened again and made final again, it reads none of them, and says so (`no-show`).
  */
-export function holesForTheTable(m: { forfeitedBy: string; absentSide: string }, holes: HoleResult[], rule: PairingCard["rule"]): HoleResult[] {
-  return rule !== "whole-card" && lostByAbsence(m) ? [] : holes;
+export function holesForTheTable(m: { forfeitedBy: string; absentSide: string }, holes: HoleResult[], event: CompletedOn): HoleResult[] {
+  return !completedBefore(event, MATCH_ENDINGS_FROM) && lostByAbsence(m) ? [] : holes;
 }
 
 /**

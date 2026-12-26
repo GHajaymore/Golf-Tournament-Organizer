@@ -18,7 +18,7 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 vi.mock("@/lib/services/board-refresh", () => ({ boardChanged: () => {} }));
 
 const { settleFirstPlace } = await import("@/app/actions/first-place");
-const { applyMatchResult, forfeitMatch } = await import("@/app/actions/tournament");
+const { applyMatchResult, forfeitMatch, setEventStatus } = await import("@/app/actions/tournament");
 const { moneyFor, roundMoneyFor } = await import("../services/expenses");
 const { nassauBoard } = await import("../services/points-standings");
 const { eventReport } = await import("../services/event-report");
@@ -92,6 +92,31 @@ describe("a concession on a card that is level", () => {
     await prisma.event.update({ where: { id: e.eventId }, data: { completedAt: MATCH_ENDINGS_FROM } });
     expect(await readers(e, stageId)).toEqual({ annCents: 2000, front: "A", back: "B", eighteen: "A", report: toAnn });
   });
+});
+
+describe("a cup completed on 20 December, conceded, whose card the side that conceded has since won (Golf's ruling, 25 Dec 2026, d6)", () => {
+  /** Ann's side 1 up after fifteen when Cat's concedes; then a phone sends 16, 17 and 18 as Cat's: 2 up on the card. */
+  const LATE_WIN = "AHHHHHHHHHHHHHHBBB";
+  const oldFigures = { annCents: -2000, front: "A", back: "B", eighteen: "B", report: [`to ${TAG} side 2`] };
+  const newFigures = { annCents: 2000, front: "A", back: "B", eighteen: "A", report: [`to ${TAG} side 1`] };
+
+  it("every figure as it was; completed on the day the rule begins, or opened again by the organizer, the concession decides", async () => {
+    const e = await club.event({ status: "completed", launchedAt: new Date("2026-12-14T10:00:00Z"), completedAt: new Date("2026-12-20T18:00:00Z") });
+    const stageId = await e.stage({ type: "Team Session", format: "Four-Ball" });
+    const [annAndBea, catAndDot] = await e.sides(stageId);
+    const matchId = await e.sideMatch(stageId, annAndBea, catAndDot, LATE_WIN);
+    await prisma.match.update({ where: { id: matchId }, data: { forfeitedBy: catAndDot, scoreStatus: "confirmed" } });
+    await bothGames(e, stageId);
+    // As it paid, off the card: the match -10; Nassau +10, -10, -10.
+    expect(await readers(e, stageId), "completed on 20 December").toEqual(oldFigures);
+
+    theSecretaryOf(e);
+    expect(await setEventStatus(e.eventId, "live")).toEqual({ ok: true });
+    // The match +10; Nassau +10, -10, +10.
+    expect(await readers(e, stageId), "opened again").toEqual(newFigures);
+    await prisma.event.update({ where: { id: e.eventId }, data: { status: "completed", completedAt: MATCH_ENDINGS_FROM } });
+    expect(await readers(e, stageId), "made final again on the day the rule begins").toEqual(newFigures);
+  }, 60_000);
 });
 
 describe("a league's pair that did not turn up", () => {

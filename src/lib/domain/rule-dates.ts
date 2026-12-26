@@ -125,11 +125,14 @@ export const ROUND_ROBIN_MOVES_ON_FROM = new Date(ROUND_ROBIN_RULE_ON);
  *   - TOO LATE: a tournament completed after the release and before this day keeps the old figures for good: the winner every board names
  *     is paid nothing.
  *
+ * A LEAGUE'S TABLE READS THE SAME DAY (Golf, 25 Dec 2026): holes sent after a pair did not turn up stop counting (`holesForTheTable`). The
+ * two ship together. The guide names the day for it under League, where it says what a pair that does not turn up costs.
+ *
  * So no other rule shares this line unless it ships in the same deploy.
  */
 export const MATCH_ENDINGS_RULE_ON = "2027-01-08T00:00:00Z";
 
-/** The side games on a match follow how it ended, level card or not, and read no hole of a pair that was not there (`legsEndingOf`). Asked of the completion. */
+/** The side games on a match follow how it ended, level card or not, and read no hole of a pair that was not there (`legsEndingOf`); nor does a table (`holesForTheTable`). Asked of the completion. */
 export const MATCH_ENDINGS_FROM = new Date(MATCH_ENDINGS_RULE_ON);
 
 /** What the dates above are asked of. */

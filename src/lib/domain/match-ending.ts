@@ -1,6 +1,5 @@
 import { lostByAbsence } from "./concession-stands";
-import { matchIsOver, resolveMatch, sideThatConceded } from "./match";
-import { holesIn } from "./match-started-from";
+import { sideThatConceded } from "./match";
 import { levelMatchPlaysOn, parseMatchTiebreakers } from "./match-tiebreak";
 import { MATCH_ENDINGS_FROM, SIDE_GAME_RULES_FROM, completedBefore, type CompletedOn } from "./rule-dates";
 import { skinsRoundClosed } from "./skins";
@@ -29,6 +28,8 @@ export interface LegsEnding {
   levelPlaysOn: boolean;
   /** The committee has closed the round, or completed the tournament: no more holes are coming. */
   roundClosed: boolean;
+  /** Completed before the rule began: a match over on its card is its card's, whoever conceded it. That is what was paid. */
+  cardStands: boolean;
 }
 
 /**
@@ -50,32 +51,30 @@ export interface PlayOffsOfRound {
   countedBack: ReadonlySet<string>;
 }
 
-/** A match as it is stored, with the hole it is read from beside it. Its concession and absence are REQUIRED: a row read without them would be silent. */
-type MatchRow = Parameters<typeof sideThatConceded>[0] & { holes: string; startHole: number; forfeitedBy: string | null; absentSide: string | null };
+/** A match as it is stored. Its concession and absence are REQUIRED: a row read without them would be silent. */
+type MatchRow = Parameters<typeof sideThatConceded>[0] & { forfeitedBy: string | null; absentSide: string | null };
 type RoundAsked = { type: string; closedAt: Date | null };
 type EventAsked = CompletedOn & { matchTiebreakers: string };
-
-/** Every hole played and nobody ahead. A card nobody has started is not level. */
-const levelOnItsCard = (holes: ReturnType<typeof holesIn>, startHole: number): boolean =>
-  matchIsOver(holes, startHole) && resolveMatch(holes, startHole).winner === "H";
 
 /**
  * The ending as a Nassau is told it. A round or an event that is not there has no ending to give.
  *
- * A TOURNAMENT COMPLETED BEFORE THE RULE BEGAN KEEPS ITS FIGURES, and this is the only place that asks: before 12 December a
- * concession decided nothing; before `MATCH_ENDINGS_FROM` one on a level card did not, and an absent pair's holes were read. With no
- * concession told of a card that is complete and level, every leg is decided on it, which is exactly what was paid.
+ * A TOURNAMENT COMPLETED BEFORE THE RULE BEGAN KEEPS ITS FIGURES, and this is the only place that asks (Golf, 25 Dec 2026: a final
+ * result never moves by itself). Before 12 December a concession decided nothing. Before `MATCH_ENDINGS_FROM` it decided only what the
+ * card had not: a match over on its card, won or level, was paid by the card, and an absent pair's holes were read. Opening the
+ * tournament again and making its results final again is the only way it takes the new rule: that is a press.
  */
 export function legsEndingOf(row: MatchRow, round: RoundAsked | null, event: EventAsked | null): LegsEnding {
-  if (!round || !event) return { concededBy: null, absent: false, levelPlaysOn: false, roundClosed: false };
+  if (!round || !event) return { concededBy: null, absent: false, levelPlaysOn: false, roundClosed: false, cardStands: false };
   const corrected = !completedBefore(event, SIDE_GAME_RULES_FROM);
   const ruled = !completedBefore(event, MATCH_ENDINGS_FROM);
-  const gone = corrected && (ruled || !levelOnItsCard(holesIn(row.holes), row.startHole)) ? sideThatConceded(row) : null;
+  const gone = corrected ? sideThatConceded(row) : null;
   return {
     concededBy: gone,
     absent: ruled && gone !== null && lostByAbsence(row),
     levelPlaysOn: levelMatchPlaysOn(round.type, parseMatchTiebreakers(event.matchTiebreakers)),
     roundClosed: corrected && skinsRoundClosed(round, event),
+    cardStands: !ruled,
   };
 }
 

@@ -46,7 +46,7 @@ function storedRow(winner: NineResult, margin: string, nines: ResultOnly = NO_NI
 
 /** Read back as on a reload: held off the board if disputed, then the table's reading. */
 const readBack = (row: ReturnType<typeof storedRow>, roundClosed: boolean, wentOff = 1) =>
-  teamMatchPairingFromRow(onBoard(row), { wentOff, roundClosed, rule: "to-the-closeout", weekHoles: 18 });
+  teamMatchPairingFromRow(onBoard(row), { wentOff, roundClosed, rule: "to-the-closeout", weekHoles: 18, event: { status: "live", completedAt: null } });
 
 function table(row: ReturnType<typeof storedRow>, system: LeaguePointsSystem, roundClosed: boolean, wentOff = 1) {
   const rows = teamMatchStandings(["t1", "t2"], [readBack(row, roundClosed, wentOff)], [], system);

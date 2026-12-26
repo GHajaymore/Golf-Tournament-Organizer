@@ -219,7 +219,7 @@ export async function nassauBoard(eventId: string, stageId: string): Promise<Nas
       playerIds: [m.playerAId, m.playerBId] as [string, string],
       completed: event?.status === "completed",
       // A Final result's nines are the ones given, or they wait (QS2).
-      outcome: nassauWithEndings(parse(row.holes) as HoleResult[], startHole, readResultOnly(row), legsEndingOf({ ...row, startHole }, stage, event)),
+      outcome: nassauWithEndings(parse(row.holes) as HoleResult[], startHole, readResultOnly(row), legsEndingOf(row, stage, event)),
     };
   });
 }

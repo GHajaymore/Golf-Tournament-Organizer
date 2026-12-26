@@ -78,12 +78,12 @@ export interface TeamMatchStanding {
  */
 export function teamMatchPairingFromRow(
   row: { teamAId: string; teamBId: string; holes: string; resultOnly: string; forfeitedBy: string; absentSide: string },
-  /** `weekHoles`: how many holes the round is, which a match nobody has started cannot say (`PairingCard`). */
-  round: { wentOff: number; roundClosed: boolean; rule: PairingCard["rule"]; weekHoles: number },
+  /** `weekHoles`: how many holes the round is, which a match nobody has started cannot say (`PairingCard`). `event`: `holesForTheTable`. */
+  round: { wentOff: number; roundClosed: boolean; rule: PairingCard["rule"]; weekHoles: number; event: CompletedOn },
 ): TeamMatchPairing {
   let holes: HoleResult[] = [];
   try {
-    holes = holesForTheTable(row, JSON.parse(row.holes) as HoleResult[], round.rule);
+    holes = holesForTheTable(row, JSON.parse(row.holes) as HoleResult[], round.event);
   } catch {
     // An unreadable card is not a finished match, and a throw here would take the whole board down over one row.
     holes = [];

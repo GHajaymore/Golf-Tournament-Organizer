@@ -150,7 +150,11 @@ describe("a tournament completed before the rule began keeps the money it publis
   const only = (n: string) => CASES.find((c) => c.is.startsWith(`${n}. `))!;
   const theDayBefore = new Date(MATCH_ENDINGS_FROM.getTime() - 24 * 3_600_000);
 
-  // The Golf Pro's own last column: what was paid before the correction, case by case.
+  /**
+   * The Golf Pro's own last column, what was paid before the correction, but for cases 6 and 13. There the card had been won by the side
+   * that conceded, and a match over on its card was then the card's: those players were paid on it, and a final result never moves by
+   * itself (Golf's ruling, 25 Dec 2026). His column gave the new figure for both.
+   */
   it("completed after 12 December and before this rule: a level card halved the match, and an absent pair's holes were read", () => {
     const was = (n: string, round: Round) => paid(ended(only(n), round, { closed: true, event: completedOn(theDayBefore) }));
     expect(was("1", SINGLE)).toEqual({ match: 0, front: 10, back: -10, eighteen: 0, nassau: 0 });
@@ -160,10 +164,35 @@ describe("a tournament completed before the rule began keeps the money it publis
     expect(was("9", HALVED)).toEqual({ match: 0, front: null, back: null, eighteen: 0, nassau: 0 });
     expect(was("11", HALVED)).toEqual({ match: 10, front: -10, back: 10, eighteen: 10, nassau: 10 });
     expect(was("12", HALVED)).toEqual({ match: 0, front: 10, back: -10, eighteen: 0, nassau: 0 });
-    expect(was("13", HALVED)).toEqual({ match: 10, front: -10, back: 10, eighteen: 10, nassau: 10 });
+    // zz-Bo's 5&4 is the match and the eighteen; the back nine, still open on the card, was conceded.
+    expect(was("13", HALVED)).toEqual({ match: -10, front: -10, back: 10, eighteen: -10, nassau: -10 });
     expect(was("15", CUP)).toEqual({ match: 0, front: 0, back: 0, eighteen: 0, nassau: 0 });
     // The controls of the table paid then what they pay now.
-    for (const [n, round] of [["5", HALVED], ["6", HALVED], ["10", HALVED], ["14", HALVED], ["16", SINGLE]] as const) expect(was(n, round), n).toEqual(inTheTable(only(n)));
+    for (const [n, round] of [["5", HALVED], ["10", HALVED], ["14", HALVED], ["16", SINGLE]] as const) expect(was(n, round), n).toEqual(inTheTable(only(n)));
+  });
+
+  /**
+   * THE RULING'S OWN HARD CASE (25 Dec 2026, d6): a cup completed on 20 December, conceded, and later holes give the other side the card.
+   * By hand, zz-Ana 1 up after fifteen when zz-Bo concedes, and his 16, 17 and 18 arrive: his card, 2 up. As it was paid: the match and
+   * the eighteen his, the front hers, the back his. Completed on the day the rule begins, or opened again, the match and the eighteen are
+   * hers: two nines level, so she is up the match and one leg.
+   */
+  it("a cup completed on 20 December whose card the side that conceded has since won: every figure as it was, until it is opened again", () => {
+    for (const round of [CUP, SINGLE, HALVED]) {
+      const at = (event: { status: string; completedAt: Date | null }) => paid(ended(only("6"), round, { closed: true, event }));
+      const hers = { match: 10, front: 10, back: -10, eighteen: 10, nassau: 10 };
+      expect(at(completedOn("2026-12-20T18:00:00Z")), round.type).toEqual({ match: -10, front: 10, back: -10, eighteen: -10, nassau: -10 });
+      expect(at(IN_PLAY), `${round.type}, opened again`).toEqual(hers);
+      expect(at(completedOn(MATCH_ENDINGS_FROM)), `${round.type}, made final again`).toEqual(hers);
+    }
+  });
+
+  it("and a nine still open on that card was the other side's, conceded, and never halved", () => {
+    // By hand: zz-Bo takes the front and the 11th, 10 up with seven to play, so his card is over; the back nine is 1 up with seven to play.
+    const gone: Case = { is: "", rounds: [CUP], card: "BBBBBBBBB HB.......", conceded: "B", match: 0, front: 0, back: 0, eighteen: 0, nassau: 0 };
+    const at = (event: { status: string; completedAt: Date | null }) => paid(ended(gone, CUP, { closed: true, event }));
+    expect(at(completedOn("2026-12-20T18:00:00Z"))).toEqual({ match: -10, front: -10, back: 10, eighteen: -10, nassau: -10 });
+    expect(at(completedOn(MATCH_ENDINGS_FROM))).toEqual({ match: 10, front: -10, back: 10, eighteen: 10, nassau: 10 });
   });
 
   it("completed before 12 December: a concession decided nothing then", () => {

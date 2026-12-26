@@ -407,9 +407,9 @@ const onTheCard = ({ holes, startHole }: MatchOfABet) => (matchIsOver(holes, sta
 
 /** Who won the match a bet rides on, or null while it is still being played, its play-off included. */
 export function matchBetWinner(bet: MatchOfABet): "A" | "B" | "H" | null {
-  const { concededBy, playOff } = bet.ending;
-  if (concededBy !== null) return concededBy === "A" ? "B" : "A";
+  const { concededBy, playOff, cardStands } = bet.ending;
   const winner = onTheCard(bet);
+  if (concededBy !== null && !(cardStands && winner !== null)) return concededBy === "A" ? "B" : "A";
   if (winner !== "H") return winner;
   if (playOff === "A" || playOff === "B") return playOff;
   return playOff === "to-come" ? null : "H";

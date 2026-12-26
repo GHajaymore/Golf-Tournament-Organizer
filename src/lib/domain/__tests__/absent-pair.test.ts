@@ -16,7 +16,8 @@ import {
   weeksUpToTheLastOver,
   type AbsentPairAnswer,
 } from "../absent-pair";
-import { finishedPairingPoints, forfeitPoints, pairingWinner, unopposedPoints, type LeaguePointsSystem } from "../league-meeting";
+import { finishedPairingPoints, forfeitPoints, leagueHolesRuleFor, pairingWinner, unopposedPoints, type LeaguePointsSystem } from "../league-meeting";
+import { MATCH_ENDINGS_FROM, type CompletedOn } from "../rule-dates";
 import { teamMatchPairingFromRow } from "../team-match-standings";
 import { noPairWords, restingClub, sitsOutWords, unopposedPairs } from "../league-draw";
 import { cleanAbsentPair } from "../league-payload";
@@ -54,6 +55,15 @@ function worth(absent: string, answer: AbsentPairAnswer, weekHoles: number, syst
   );
 }
 
+const IN_PLAY: CompletedOn = { status: "live", completedAt: null };
+const completedOn = (at: string | Date): CompletedOn => ({ status: "completed", completedAt: new Date(at) });
+/** Pair A did not turn up and lost, and `holes` are what a phone sent since, read as the pairs' table reads them. */
+const sentSince = (holes: HoleResult[], event: CompletedOn, over = {}) =>
+  teamMatchPairingFromRow(
+    { teamAId: "a", teamBId: "b", ...absenceWritten("a", "loses", holes.length), holes: JSON.stringify(holes), ...over },
+    { wentOff: 1, roundClosed: false, rule: leagueHolesRuleFor(event), weekHoles: holes.length, event },
+  );
+
 describe("a pair that did not turn up", () => {
   for (const [answer, holes, want] of BY_HAND) {
     it.each(SYSTEMS)(`${ABSENT_PAIR_LABEL[answer]}, ${holes} holes, %s`, (system) => {
@@ -81,17 +91,34 @@ describe("a pair that did not turn up", () => {
     ["two holes and no more", ["A", "H"]],
   ])("and still is, in the pairs' table, once %s", (_what, sent) => {
     for (const weekHoles of [9, 18]) {
-      const holes = Array.from({ length: weekHoles }, (_, i) => sent[i] ?? null);
-      const row = { teamAId: "a", teamBId: "b", ...absenceWritten("a", "loses", weekHoles), holes: JSON.stringify(holes) };
-      const read = (rule: "to-the-closeout" | "whole-card", over = {}) =>
-        teamMatchPairingFromRow({ ...row, ...over }, { wentOff: 1, roundClosed: false, rule, weekHoles });
+      const holes = Array.from({ length: weekHoles }, (_, i) => (sent[i] ?? null) as HoleResult);
       for (const system of SYSTEMS) {
-        expect(pairingWinner(read("to-the-closeout"), system), system).toBe("B");
-        expect(finishedPairingPoints(read("to-the-closeout"), system, 2), `${system}, ${weekHoles} holes`).toEqual(worth("a", "loses", weekHoles, system));
+        expect(pairingWinner(sentSince(holes, IN_PLAY), system), system).toBe("B");
+        expect(finishedPairingPoints(sentSince(holes, IN_PLAY), system, 2), `${system}, ${weekHoles} holes`).toEqual(worth("a", "loses", weekHoles, system));
       }
-      expect(read("whole-card").holes, "a season finished before the correction reads its card, as it did").toEqual(holes);
-      expect(read("to-the-closeout", { absentSide: "" }).holes, "CONTROL: a pair that conceded was there, and its holes stand").toEqual(holes);
+      for (const before of ["2026-12-11T12:00:00Z", "2026-12-20T18:00:00Z"]) {
+        expect(sentSince(holes, completedOn(before)).holes, `a season finished before the correction reads its card, as it did: ${before}`).toEqual(holes);
+      }
+      expect(sentSince(holes, IN_PLAY, { absentSide: "" }).holes, "CONTROL: a pair that conceded was there, and its holes stand").toEqual(holes);
     }
+  });
+  /**
+   * A FINAL TABLE NEVER MOVES BY ITSELF (Golf's ruling, 25 Dec 2026, d6). By hand: the missing pair's phone sent five holes, all won. As the
+   * league was read out: those five are theirs and the thirteen left were conceded, 5-13, and two for the match beside them; the front nine,
+   * 5 up with four to play, was theirs and the other two legs were not. Completed on the day the rule begins, it is a walkover.
+   */
+  it.each([
+    ["match", [0, 1], [0, 1]],
+    ["holes", [5, 13], [0, 18]],
+    ["holes-and-match", [5, 15], [0, 20]],
+    ["nassau", [1, 2], [0, 3]],
+  ] as Array<[LeaguePointsSystem, number[], number[]]>)("%s: completed on 20 December it keeps its points; opened again, and made final again, it is a walkover", (system, was, now) => {
+    const holes = Array.from({ length: 18 }, (_, i): HoleResult => (i < 5 ? "A" : null));
+    const at = (event: CompletedOn) => finishedPairingPoints(sentSince(holes, event), system, 2);
+    expect(at(completedOn("2026-12-20T18:00:00Z")), "completed on 20 December").toEqual(was);
+    expect(at(completedOn(new Date(MATCH_ENDINGS_FROM.getTime() - 60_000))), "the last minute before the rule").toEqual(was);
+    expect(at(IN_PLAY), "opened again").toEqual(now);
+    expect(at(completedOn(MATCH_ENDINGS_FROM)), "made final again").toEqual(now);
   });
 });
 

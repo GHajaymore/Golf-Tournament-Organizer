@@ -66,6 +66,11 @@ describe("the one day", () => {
     expect(ruleDay(rule)).toBeLessThanOrEqual(newest);
   });
 
+  it("the same day is named for a league, whose table a pair that did not turn up moves (`holesForTheTable`)", () => {
+    const day = inTheGuide(new Date(ruleDay("MATCH_ENDINGS_FROM")));
+    expect(JSON.stringify(GUIDE_STEPS).split(`A league completed before ${day} keeps the points it was read out with.`)).toHaveLength(2);
+  });
+
   // By hand: a club that finished on the evening before was read the old places aloud, and keeps them. One that finishes on the day itself,
   // the first minute of it or the last, is read the new ones.
   it.each(OWN_DAYS)("$rule: completed the day before keeps what was read out; completed on the day, still in play, or reopened, the new rule", ({ rule }) => {

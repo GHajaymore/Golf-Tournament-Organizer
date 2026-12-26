@@ -126,13 +126,15 @@ function totalled(segments: NassauSegment[]): NassauOutcome {
  *
  * A Final result's nines were played and not reported, so they wait for "Add the nines" and a concession takes neither. The
  * eighteen it does: in a team cup a result is stored beside the concession, which decides.
+ *
+ * A tournament completed before this rule began was paid by its card: there a leg over on the card stands (`cardStands`).
  */
 export function nassauWithEndings(holes: HoleResult[], startHole: number, resultOnly: ResultOnly | null, ending: LegsEnding): NassauOutcome {
   if (ending.absent) return nassauWithEndings(holes.map(() => null), startHole, null, { ...ending, absent: false });
   const outcome = besideAPlayOff(playNassau(holes, startHole, resultOnly), ending.levelPlaysOn);
   const won = outcome.segments.some((s) => s.key === "overall" && s.result?.complete);
   const to = ending.concededBy === "A" ? "B" : ending.concededBy === "B" ? "A" : null;
-  const lostSince = (s: NassauSegment) => to !== null && s.key === "overall" && s.result?.complete === true && (s.result.winner === ending.concededBy || (s.result.winner === "H" && !ending.levelPlaysOn));
+  const lostSince = (s: NassauSegment) => to !== null && !ending.cardStands && s.key === "overall" && s.result?.complete === true && (s.result.winner === ending.concededBy || (s.result.winner === "H" && !ending.levelPlaysOn));
   if (resultOnly ? !outcome.segments.some(lostSince) : !to && !(ending.roundClosed && won)) return outcome;
   return totalled(
     outcome.segments.map((s) =>

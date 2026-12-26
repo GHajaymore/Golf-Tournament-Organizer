@@ -3,6 +3,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { randomBytes } from "node:crypto";
 import { prisma as appPrisma } from "@/lib/db";
+import { MATCH_ENDINGS_FROM } from "@/lib/domain/rule-dates";
+import { completeAnyway } from "./complete-anyway";
 
 /**
  * THE SAME PRESSES ON REAL ROWS (rulings 7 and 10, and H8's F1): what only the database decides.
@@ -21,7 +23,9 @@ vi.mock("next/cache", () => ({ unstable_cache: (fn: () => unknown) => fn, revali
 vi.mock("@/lib/services/board-refresh", () => ({ boardChanged: () => {} }));
 
 const { drawLeagueWeek, markAbsentPair, nominatePair, setLeagueSettings, withdrawPair } = await import("@/app/actions/league");
+const { setEventStatus } = await import("@/app/actions/tournament");
 const { leagueTable } = await import("@/lib/services/league");
+const { teamMatchBoard } = await import("@/lib/services/teams");
 
 const clubs: string[] = [];
 const players: string[][] = [[], []];
@@ -143,5 +147,96 @@ describe("one night, pressed in order", () => {
     // Played after all, hole by hole, in a league whose course card nobody has loaded: won 10&8, ten holes and the match.
     await prisma.match.update({ where: { id: second.id }, data: { holes: JSON.stringify(Array(18).fill("A")) } });
     expect((await points()).sort()).toEqual(["0 P0 W0", "12 P0 W0"]);
+  });
+});
+
+/**
+ * A LEAGUE ALREADY COMPLETED (Golf's ruling, 25 Dec 2026, d6): a final result never moves by itself. By hand, a hole a point over eighteen:
+ * club 1's pair did not turn up, and their phone has sent five holes, all won. The league was completed on 20 December and read out 13-5, the
+ * five theirs and the thirteen left conceded. Under the rule none of the five is read: 18-0. Only opening it again and making it final again
+ * takes it there, and then the table says why.
+ */
+describe("a league completed before the rule began", () => {
+  const LINE = ["no-show"];
+  let round = "";
+  let twoClubs: string[] = [];
+  beforeAll(async () => {
+    const org = await prisma.organization.create({
+      data: { name: `${TAG} club two`, kind: "club", subscription: { create: { plan: "club", planTermsApply: true } } },
+      select: { id: true },
+    });
+    const { id: eventId } = await prisma.event.create({
+      data: {
+        organizationId: org.id, name: `${TAG} league read out`, shape: "series", format: "stroke", formationRule: "balanced",
+        status: "completed", createdAt: new Date("2026-12-14T09:00:00Z"), launchedAt: new Date("2026-12-14T10:00:00Z"), completedAt: new Date("2026-12-20T18:00:00Z"),
+        dates: "", course: "", city: "", address: "", regDeadline: "", capacity: 0,
+        shareToken: randomBytes(12).toString("hex"), registrationToken: randomBytes(8).toString("hex"),
+        leaguePoints: "holes", leaguePairs: 1,
+      },
+      select: { id: true },
+    });
+    session.eventId = eventId;
+    round = (
+      await prisma.stage.create({
+        data: { eventId, position: 0, type: "Round Robin", format: "Four-Ball", holes: 18, scoringBasis: "gross", matchKeptBy: "holes", closedAt: new Date("2026-12-20T18:00:00Z") },
+        select: { id: true },
+      })
+    ).id;
+    twoClubs = [];
+    const sides: string[] = [];
+    for (const c of [0, 1]) {
+      const club = await prisma.group.create({ data: { eventId, name: `${TAG} read out ${c}`, position: c }, select: { id: true } });
+      twoClubs.push(club.id);
+      const side = await prisma.team.create({ data: { eventId, stageId: round, name: `${TAG} pair ${c}`, seed: 1, clubGroupId: club.id }, select: { id: true } });
+      sides.push(side.id);
+      for (const i of [0, 1]) {
+        const player = await prisma.player.create({
+          data: { eventId, name: `${TAG} read out ${c}-${i}`, email: `${TAG}.two.${c}.${i}@example.invalid`, handicap: 10, seed: c * 2 + i + 1, status: "confirmed", groupId: club.id },
+          select: { id: true },
+        });
+        await prisma.teamMember.create({ data: { teamId: side.id, playerId: player.id, position: i } });
+      }
+    }
+    const carrier = await prisma.group.create({ data: { eventId, name: `${TAG} fixtures`, position: 2, isCarrier: true }, select: { id: true } });
+    await prisma.match.create({
+      data: {
+        eventId, stageId: round, groupId: carrier.id, round: 1, playerAId: "", playerBId: "", teamAId: sides[0], teamBId: sides[1],
+        forfeitedBy: sides[1], absentSide: sides[1], scoreStatus: "confirmed",
+        holes: JSON.stringify([...Array(5).fill("B"), ...Array(13).fill(null)]),
+      },
+    });
+  }, 60_000);
+
+  /** The clubs' table, club 0 first, why it moved, and the pairs' own table. */
+  const read = async () => {
+    const { rows, corrected } = await leagueTable(session.eventId, "holes");
+    const pairs = await teamMatchBoard(session.eventId, round, "Four-Ball");
+    return {
+      clubs: twoClubs.map((id) => rows.find((r) => r.clubId === id)!.points),
+      corrected,
+      pairs: [0, 1].map((c) => pairs.find((r) => r.name === `${TAG} pair ${c}`)!.points),
+    };
+  };
+
+  it("keeps 13-5 on both tables, and is told nothing", async () => {
+    expect(await read()).toEqual({ clubs: [13, 5], corrected: [], pairs: [13, 5] });
+  });
+
+  it("opened again and made final again, each by its press: 18-0, and the table says why", async () => {
+    expect(await setEventStatus(session.eventId, "live")).toEqual({ ok: true });
+    expect(await read(), "opened again").toEqual({ clubs: [18, 0], corrected: LINE, pairs: [18, 0] });
+    // Pressed on the day the rule begins: the door reads the clock itself, and only the date is moved.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(MATCH_ENDINGS_FROM.getTime() + 3_600_000));
+    const answer = await completeAnyway((yes) => setEventStatus(session.eventId, "completed", false, yes)).finally(() => vi.useRealTimers());
+    expect(answer).toEqual({ ok: true });
+    const { status, completedAt } = await prisma.event.findUniqueOrThrow({ where: { id: session.eventId }, select: { status: true, completedAt: true } });
+    expect([status, completedAt!.getTime() >= MATCH_ENDINGS_FROM.getTime()], "STAGING: completed on the day").toEqual(["completed", true]);
+    expect(await read(), "made final again").toEqual({ clubs: [18, 0], corrected: LINE, pairs: [18, 0] });
+  }, 60_000);
+
+  it("CONTROL: one set up and completed after the rule never showed the old figures, so it has nothing to say", async () => {
+    await prisma.event.update({ where: { id: session.eventId }, data: { createdAt: MATCH_ENDINGS_FROM } });
+    expect(await read()).toEqual({ clubs: [18, 0], corrected: [], pairs: [18, 0] });
   });
 });

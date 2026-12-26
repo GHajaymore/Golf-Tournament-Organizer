@@ -958,7 +958,8 @@ export async function teamMatchBoard(
     prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { id: true, holes: true, closedAt: true, teeSheet: true } }),
   ]);
   const roundClosed = stage?.closedAt != null;
-  const rule = leagueHolesRuleFor(event ?? { status: "", completedAt: null });
+  const completion = event ?? { status: "", completedAt: null };
+  const rule = leagueHolesRuleFor(completion);
   const sheet = parseTeeSheet(stage?.teeSheet ?? "");
   const onSide = new Map(teams.map((t) => [t.id, t.members.map((m) => m.playerId)]));
 
@@ -969,6 +970,7 @@ export async function teamMatchBoard(
       roundClosed,
       rule,
       weekHoles: holes,
+      event: completion,
     }),
   );
 

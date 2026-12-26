@@ -5,7 +5,7 @@ import type { MatchEnding } from "../domain/match-ending";
  * never exported from the app: there every reader works its ending out (`matchEndingOf`, `legsEndingOf`), so none can leave one out.
  * It fits a Nassau's ending as well, which holds everything but the play-off.
  */
-export const AS_PLAYED: MatchEnding = { concededBy: null, absent: false, levelPlaysOn: false, roundClosed: false, playOff: null };
+export const AS_PLAYED: MatchEnding = { concededBy: null, absent: false, levelPlaysOn: false, roundClosed: false, cardStands: false, playOff: null };
 
 /** The same, but for what a test is about. */
 export const endingWith = (over: Partial<MatchEnding>): MatchEnding => ({ ...AS_PLAYED, ...over });
