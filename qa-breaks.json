@@ -1,0 +1,921 @@
+[
+ {
+  "what": "FN5: the signed-in door keeps the desk's nines and tells the phone that its own are in. Red: the real rows of the desk and of the player app.",
+  "file": "src/app/actions/tournament.ts",
+  "from": "...ninesOnIt(nines, goesIn)",
+  "to": "...ninesOnIt(nines, written)",
+  "audit": [
+   "src/lib/__tests__/a-press-on-the-whole-match-in-its-order.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FN6: the round code's door does the same. Red: the real rows of a round code.",
+  "file": "src/app/actions/play.ts",
+  "from": "...ninesOnIt(nines, goesIn)",
+  "to": "...ninesOnIt(nines, written)",
+  "audit": [
+   "src/lib/__tests__/a-press-on-the-whole-match-in-its-order.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FN7 (F3): the line is on the form only. Red: the F3 row and the F1 rows, which open no form first.",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "{!resultSaved && filled === 0 && under.current && note}",
+  "to": "{null}",
+  "unit": [
+   "src/lib/__tests__/a-result-and-the-holes-beneath-it.test.tsx"
+  ]
+ },
+ {
+  "what": "FN8 (F3): Hole by hole says Result saved over a blank card. Red: the control of what a press was told.",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "{!resultSaved && filled === 0 && under.current && note}",
+  "to": "{filled === 0 && under.current && note}",
+  "unit": [
+   "src/lib/__tests__/a-result-and-the-holes-beneath-it.test.tsx"
+  ]
+ },
+ {
+  "what": "FN9 (F3): the line stays beside a hole that has been tapped. Red: the F3 row, at the next hole.",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "{!resultSaved && filled === 0 && under.current && note}",
+  "to": "{!resultSaved && under.current && note}",
+  "unit": [
+   "src/lib/__tests__/a-result-and-the-holes-beneath-it.test.tsx"
+  ]
+ },
+ {
+  "what": "FN13 (F3): the line comes back over a match the club has cleared of the result. Since the saved line is wiped as a hole lands, either cure alone hides it, so both are taken out. Red: the last step of the F3 row.",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "{!resultSaved && filled === 0 && under.current && note}",
+  "to": "{!resultSaved && filled === 0 && note}",
+  "unit": [
+   "src/lib/__tests__/a-result-and-the-holes-beneath-it.test.tsx"
+  ],
+  "also": [
+   {
+    "from": "setSavedNote(\"\");",
+    "nth": 2,
+    "to": "setSavedNote((was) => was);"
+   }
+  ]
+ },
+ {
+  "what": "FN10 (words): a pairs' match is sent to Not played out, which Score entry does not have for one. Red: the two pairs' expectations, the door's pairs row and the phone's.",
+  "file": "src/lib/domain/result-only.ts",
+  "from": "const conceded = between === \"players\" ? ` ${IF_IT_WAS_CONCEDED}` : \"\";",
+  "to": "const conceded = between ? ` ${IF_IT_WAS_CONCEDED}` : \"\";",
+  "unit": [
+   "src/lib/__tests__/a-nine-nobody-gave-is-nobodys.test.ts",
+   "src/lib/__tests__/a-final-result-keeps-only-the-nines-asked.test.ts",
+   "src/lib/__tests__/a-result-and-the-holes-beneath-it.test.tsx"
+  ]
+ },
+ {
+  "what": "FN11 (words): the phone says it of every match. Red: the phone's row of two pairs.",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "m.side ? \"sides\" : \"players\"",
+  "to": "\"players\"",
+  "unit": [
+   "src/lib/__tests__/a-result-and-the-holes-beneath-it.test.tsx"
+  ]
+ },
+ {
+  "what": "FN12 (words): the door says it of every match. Red: the door's pairs row.",
+  "file": "src/lib/services/final-result.ts",
+  "from": "match.playerAId && match.playerBId ? \"players\" : \"sides\"",
+  "to": "\"players\"",
+  "unit": [
+   "src/lib/__tests__/a-final-result-keeps-only-the-nines-asked.test.ts"
+  ]
+ },
+ {
+  "what": "SL1: a hole lands over the result and the button goes on saying Result saved. Red: the row of a hole that stays on.",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "setResultSaved(false);",
+  "nth": 3,
+  "to": "setResultSaved((was) => was);",
+  "unit": [
+   "src/lib/__tests__/a-result-and-the-holes-beneath-it.test.tsx"
+  ]
+ },
+ {
+  "what": "SL2: the same, and the line of its nines stays. Red: the same row.",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "setSavedNote(\"\");",
+  "nth": 2,
+  "to": "setSavedNote((was) => was);",
+  "unit": [
+   "src/lib/__tests__/a-result-and-the-holes-beneath-it.test.tsx"
+  ]
+ },
+ {
+  "what": "SL3: the club's nines are taken with nothing said, and the form keeps its blanks. Red: the row of nines somebody else adds.",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "else if (form.current.winner === winner && form.current.margin === margin && NINES.every((nine) => form.current.nines[nine] === (given?.[nine] ?? null))) setNines(theirs);",
+  "to": "else if (form.current.winner === winner && form.current.margin === margin && NINES.every((nine) => form.current.nines[nine] === (given?.[nine] ?? null))) setNines((was) => was);",
+  "unit": [
+   "src/lib/__tests__/a-result-and-the-holes-beneath-it.test.tsx"
+  ]
+ },
+ {
+  "what": "SL4: they go over a nine a person has begun to choose. Red: one nine chosen.",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "else if (form.current.winner === winner && form.current.margin === margin && NINES.every((nine) => form.current.nines[nine] === (given?.[nine] ?? null))) setNines(theirs);",
+  "to": "else if (form.current.winner === winner && form.current.margin === margin) setNines(theirs);",
+  "unit": [
+   "src/lib/__tests__/a-result-and-the-holes-beneath-it.test.tsx"
+  ]
+ },
+ {
+  "what": "SL5: they go in under another winner. Red: the other winner chosen.",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "form.current.winner === winner && ",
+  "to": "winner !== null && ",
+  "unit": [
+   "src/lib/__tests__/a-result-and-the-holes-beneath-it.test.tsx"
+  ]
+ },
+ {
+  "what": "SL6: they go in under another margin. Red: another margin typed.",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "form.current.margin === margin && ",
+  "to": "margin !== null && ",
+  "unit": [
+   "src/lib/__tests__/a-result-and-the-holes-beneath-it.test.tsx"
+  ]
+ },
+ {
+  "what": "SL7: any answer of a hole wipes the form, an old one too. Red: the hole answered a moment after the press.",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "own = holesNamed(answer.own, holeCount);",
+  "to": "own = holesNamed(answer.own, holeCount); setResultSaved(false); setSavedNote(\"\");",
+  "unit": [
+   "src/lib/__tests__/a-result-and-the-holes-beneath-it.test.tsx"
+  ]
+ },
+ {
+  "what": "SL8: a hole answered in the same breath as the press is taken in over it. Red: the row of the same breath.",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "if (presses.current.saved > pressesThen.saved) return",
+  "to": "if (presses.current.saved < pressesThen.saved) return",
+  "unit": [
+   "src/lib/__tests__/a-result-and-the-holes-beneath-it.test.tsx"
+  ]
+ },
+ {
+  "what": "match money 1. a level card is read before the concession, so a conceded match pays nobody (cases 1, 2, 3)",
+  "file": "src/lib/domain/derived-games.ts",
+  "from": "if (concededBy !== null && !(cardStands",
+  "to": "if (concededBy !== null && winner !== \"H\" && !(cardStands",
+  "unit": [
+   "src/lib/domain/__tests__/the-money-of-a-match-that-ended-early.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-money-of-a-match-that-ended-early.audit.test.ts"
+  ]
+ },
+ {
+  "what": "match money 2. every level match is said to play on, so a round robin's and a cup's eighteen is halved over a concession (cases 2, 7, 9, 15)",
+  "file": "src/lib/domain/match-tiebreak.ts",
+  "from": "  if (levelMatchIs(stageType) === \"extra-holes\") return true;",
+  "to": "  if (stageType !== \"\") return true;",
+  "unit": [
+   "src/lib/domain/__tests__/the-money-of-a-match-that-ended-early.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-money-of-a-match-that-ended-early.audit.test.ts"
+  ]
+ },
+ {
+  "what": "match money 3. no level match plays on, so a play-off conceded gives away the eighteen too (cases 1, 3, 8)",
+  "file": "src/lib/domain/match-tiebreak.ts",
+  "from": "  if (levelMatchIs(stageType) === \"extra-holes\") return true;",
+  "to": "  if (levelMatchIs(stageType) === \"extra-holes\") return false;",
+  "unit": [
+   "src/lib/domain/__tests__/the-money-of-a-match-that-ended-early.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-money-of-a-match-that-ended-early.audit.test.ts"
+  ]
+ },
+ {
+  "what": "match money 4. an absence is read as an empty card, which is one leg long and pays 10 for 30 (cases 10 to 13)",
+  "file": "src/lib/domain/nassau.ts",
+  "from": "if (ending.absent) return nassauWithEndings(holes.map(() => null), startHole, null, { ...ending, absent: false });",
+  "to": "if (ending.absent) return nassauWithEndings([], startHole, null, { ...ending, absent: false });",
+  "unit": [
+   "src/lib/domain/__tests__/the-money-of-a-match-that-ended-early.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-money-of-a-match-that-ended-early.audit.test.ts"
+  ]
+ },
+ {
+  "what": "match money 5. the holes a phone sent for a pair that was not there are read (cases 11, 12, 13)",
+  "file": "src/lib/domain/nassau.ts",
+  "from": "if (ending.absent) return nassauWithEndings(holes.map(() => null), startHole, null, { ...ending, absent: false });",
+  "to": "if (ending.absent) return nassauWithEndings(holes, startHole, null, { ...ending, absent: false });",
+  "unit": [
+   "src/lib/domain/__tests__/the-money-of-a-match-that-ended-early.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-money-of-a-match-that-ended-early.audit.test.ts"
+  ]
+ },
+ {
+  "what": "match money 6. a play-off the committee recorded is never read (case 4)",
+  "file": "src/lib/domain/match-ending.ts",
+  "from": "if (row.playerBId && beatenIds.includes(row.playerBId)) return \"A\";",
+  "to": "if (row.playerBId && beatenIds.includes(row.playerBId)) return null;",
+  "unit": [
+   "src/lib/domain/__tests__/the-money-of-a-match-that-ended-early.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-money-of-a-match-that-ended-early.audit.test.ts"
+  ]
+ },
+ {
+  "what": "match money 7. a match the club's countback parted is held for a play-off nobody will play",
+  "file": "src/lib/domain/match-ending.ts",
+  "from": "if (!legs.levelPlaysOn || countedBack.has(row.id)) return null;",
+  "to": "if (!legs.levelPlaysOn || countedBack.has(`${row.id}?`)) return null;",
+  "unit": [
+   "src/lib/domain/__tests__/the-money-of-a-match-that-ended-early.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-money-of-a-match-that-ended-early.audit.test.ts"
+  ]
+ },
+ {
+  "what": "match money 7b. a countback is paid as a play-off (case 5; on real rows, the round robin's match its last nine part)",
+  "file": "src/lib/domain/match-ending.ts",
+  "from": "if (!legs.levelPlaysOn || countedBack.has(row.id)) return null;",
+  "to": "if (!legs.levelPlaysOn || countedBack.has(row.id)) return \"A\";",
+  "unit": [
+   "src/lib/domain/__tests__/the-money-of-a-match-that-ended-early.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-money-of-a-match-that-ended-early.audit.test.ts"
+  ]
+ },
+ {
+  "what": "match money 8. a play-off still to come is read as halved, and money is said to be final that can still change (R4)",
+  "file": "src/lib/domain/derived-games.ts",
+  "from": "return playOff === \"to-come\" ? null : \"H\";",
+  "to": "return playOff === \"to-come\" && bet.holes.length === 0 ? null : \"H\";",
+  "unit": [
+   "src/lib/domain/__tests__/the-money-of-a-match-that-ended-early.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-money-of-a-match-that-ended-early.audit.test.ts"
+  ]
+ },
+ {
+  "what": "match money 9. the report reads the match off the Nassau's eighteen again (cases 3, 4)",
+  "file": "src/lib/services/event-report-sections.ts",
+  "from": "return { row, winner: bet && matchBetWinner(bet), waits: bet !== null && waitsForThePlayOff(bet) };",
+  "to": "return { row, winner: bet && (matchBetWinner(bet), row.outcome.segments.find((s) => s.key === \"overall\")?.result?.winner) || null, waits: bet !== null && waitsForThePlayOff(bet) };",
+  "audit": [
+   "src/lib/__tests__/the-money-of-a-match-that-ended-early.audit.test.ts"
+  ]
+ },
+ {
+  "what": "match money 10. the rule's own day is not asked, so a tournament completed before it is worked out again",
+  "file": "src/lib/domain/match-ending.ts",
+  "from": "const ruled = !completedBefore(event, MATCH_ENDINGS_FROM);",
+  "to": "const ruled = !completedBefore(event, SIDE_GAME_RULES_FROM);",
+  "unit": [
+   "src/lib/domain/__tests__/the-money-of-a-match-that-ended-early.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-money-of-a-match-that-ended-early.audit.test.ts"
+  ]
+ },
+ {
+  "what": "match money 10b. the day is not asked of a play-off",
+  "file": "src/lib/domain/match-ending.ts",
+  "from": "return { ...legs, playOff: completedBefore(event, MATCH_ENDINGS_FROM) ? null : howItWasPlayedOff(row, legs, event, playOffs) };",
+  "to": "return { ...legs, playOff: completedBefore(event, SIDE_GAME_RULES_FROM) ? null : howItWasPlayedOff(row, legs, event, playOffs) };",
+  "unit": [
+   "src/lib/domain/__tests__/the-money-of-a-match-that-ended-early.test.ts"
+  ]
+ },
+ {
+  "what": "match money 11. a nine the side that conceded had already is said again on every hole after it",
+  "file": "src/lib/domain/scores-after-a-concession.ts",
+  "from": "return won?.winner === gave && decided(leg, was)?.winner !== gave ?",
+  "to": "return won?.winner === gave && decided(leg, was)?.winner !== \"H\" ?",
+  "unit": [
+   "src/lib/domain/__tests__/scores-after-a-concession.test.ts"
+  ]
+ },
+ {
+  "what": "match money 11b. a card level before the concession is said to have come out level after it",
+  "file": "src/lib/domain/scores-after-a-concession.ts",
+  "from": "const levelNow = decided(\"overall\", now)?.winner === \"H\" && decided(\"overall\", was)?.winner !== \"H\";",
+  "to": "const levelNow = decided(\"overall\", now)?.winner === \"H\" && decided(\"overall\", was)?.winner !== gave;",
+  "unit": [
+   "src/lib/domain/__tests__/scores-after-a-concession.test.ts"
+  ]
+ },
+ {
+  "what": "match money 12. a tournament completed with no play-off recorded waits for one for good",
+  "file": "src/lib/domain/match-ending.ts",
+  "from": "return event.status === \"completed\" ? \"not-recorded\" : \"to-come\";",
+  "to": "return event.status === \"archived\" ? \"not-recorded\" : \"to-come\";",
+  "unit": [
+   "src/lib/domain/__tests__/the-money-of-a-match-that-ended-early.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-money-of-a-match-that-ended-early.audit.test.ts"
+  ]
+ },
+ {
+  "what": "match money 13. a round whose only open match waits for its play-off is called final",
+  "file": "src/lib/services/expenses.ts",
+  "from": "const final = finality.final && !gn.heldForDispute && !gn.awaitsPlayOff;",
+  "to": "const final = finality.final && !gn.heldForDispute;",
+  "audit": [
+   "src/lib/__tests__/the-money-of-a-match-that-ended-early.audit.test.ts"
+  ]
+ },
+ {
+  "what": "match money 14. on a closed round the stake on a match still to be played off is no longer said to be in",
+  "file": "src/lib/services/expenses.ts",
+  "from": "const still = bets.filter((b) => matchBetWinner(b) === null && (open || waitsForThePlayOff(b)));",
+  "to": "const still = bets.filter((b) => matchBetWinner(b) === null && open);",
+  "audit": [
+   "src/lib/__tests__/the-money-of-a-match-that-ended-early.audit.test.ts"
+  ]
+ },
+ {
+  "what": "match money 15. Money calls a round still being played where only a play-off is to come",
+  "file": "src/components/RoundMoney.tsx",
+  "from": "const onTheCourse = stillPlaying.filter((r) => !waitingOnNines.includes(r) && !waitingOnPlayOff.includes(r));",
+  "to": "const onTheCourse = stillPlaying.filter((r) => !waitingOnNines.includes(r) && (waitingOnPlayOff.length < 0 || r.matchesOver >= 0));",
+  "unit": [
+   "src/lib/__tests__/a-waiting-nine-keeps-the-round-money-open.test.tsx"
+  ]
+ },
+ {
+  "what": "match money 16. the eighteen no longer says that a play-off does not change it",
+  "file": "src/lib/domain/nassau.ts",
+  "from": "if (s.playsOn) return \"Halved. A play-off does not change a Nassau.\";",
+  "to": "if (s.playsOn && s.result === null) return \"Halved. A play-off does not change a Nassau.\";",
+  "unit": [
+   "src/lib/domain/__tests__/the-money-of-a-match-that-ended-early.test.ts"
+  ]
+ },
+ {
+  "what": "match money 17. the final's beaten player is not read, so the settle-up never hears who won",
+  "file": "src/lib/services/tournament.ts",
+  "from": "beatenIds: finals.flatMap((f) => (f?.stageId === stage.id && f.beatenId ? [f.beatenId] : [])),",
+  "to": "beatenIds: finals.flatMap((f) => (f?.stageId !== stage.id && f?.beatenId ? [f.beatenId] : [])),",
+  "audit": [
+   "src/lib/__tests__/the-money-of-a-match-that-ended-early.audit.test.ts"
+  ]
+ },
+ {
+  "what": "match money 18. the Nassau board works out an ending of its own again",
+  "file": "src/lib/services/points-standings.ts",
+  "from": "readResultOnly(row), legsEndingOf(row, stage, event)),",
+  "to": "readResultOnly(row), { ...legsEndingOf(row, stage, event), levelPlaysOn: false }),",
+  "unit": [
+   "src/lib/__tests__/a-match-ending-is-worked-out-once.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-money-of-a-match-that-ended-early.audit.test.ts"
+  ]
+ },
+ {
+  "what": "match money 19. Recent changes speaks of a pair that did not turn up",
+  "file": "src/lib/services/concession-kept.ts",
+  "from": "if (gave === null || lostByAbsence(was) || (wrote.forfeitedBy ?? was.forfeitedBy) !== was.forfeitedBy) return;",
+  "to": "if (gave === null || (lostByAbsence(was) && was.id === \"\") || (wrote.forfeitedBy ?? was.forfeitedBy) !== was.forfeitedBy) return;",
+  "audit": [
+   "src/lib/__tests__/scores-after-a-concession.audit.test.ts"
+  ]
+ },
+ {
+  "what": "match money 20. the same scores sent again are a second line",
+  "file": "src/lib/services/on-the-record.ts",
+  "from": "if (!there) await logAudit(match.eventId, action, line, { matchId: match.id, actor });",
+  "to": "if (!there || line) await logAudit(match.eventId, action, line, { matchId: match.id, actor });",
+  "audit": [
+   "src/lib/__tests__/scores-after-a-concession.audit.test.ts"
+  ]
+ },
+ {
+  "what": "match money 21. a line is written where no Nassau reads the match",
+  "file": "src/lib/services/concession-kept.ts",
+  "from": "if (!(await ninesAskedFor({ eventId, stageId: was.stageId, holes: now.holes }))) return;",
+  "to": "if (!(await ninesAskedFor({ eventId, stageId: was.stageId, holes: now.holes })) && now.holes === \"\") return;",
+  "audit": [
+   "src/lib/__tests__/scores-after-a-concession.audit.test.ts"
+  ]
+ },
+ {
+  "what": "match money 22. a round robin that stays level is told its eighteen is halved",
+  "file": "src/lib/services/concession-kept.ts",
+  "from": "if (change.leg === \"level\" && !playsOn) continue;",
+  "to": "if (change.leg === \"level\" && !playsOn && gave === null) continue;",
+  "audit": [
+   "src/lib/__tests__/scores-after-a-concession.audit.test.ts"
+  ]
+ },
+ {
+  "what": "match money 23. on real rows, the match the countback parted waits for a play-off and the one to be played off does not",
+  "file": "src/lib/services/tournament.ts",
+  "from": "readResultOnly(m) !== null).decidedBy !== \"sudden-death\");",
+  "to": "readResultOnly(m) !== null).decidedBy === \"sudden-death\");",
+  "audit": [
+   "src/lib/__tests__/the-money-of-a-match-that-ended-early.audit.test.ts"
+  ]
+ },
+ {
+  "what": "match money 24. a match that waits is told only to the two in it, so another player's round is held with no reason given",
+  "file": "src/lib/services/expenses.ts",
+  "from": "return l.waits ? [aMatchWaitsWords(roundLabel(stages, stage.id))] : [];",
+  "to": "return l.waits && l.words === \"\" ? [aMatchWaitsWords(roundLabel(stages, stage.id))] : [];",
+  "audit": [
+   "src/lib/__tests__/the-money-of-a-match-that-ended-early.audit.test.ts"
+  ]
+ },
+ {
+  "what": "match money 25. with the standings kept from players, a match that finished level with no play-off is told to everybody",
+  "file": "src/lib/services/expenses.ts",
+  "from": "return l.waits ? [aMatchWaitsWords(roundLabel(stages, stage.id))] : [];",
+  "to": "return l.waits ? [aMatchWaitsWords(roundLabel(stages, stage.id))] : [l.words];",
+  "audit": [
+   "src/lib/__tests__/the-money-of-a-match-that-ended-early.audit.test.ts"
+  ]
+ },
+ {
+  "what": "match money 26. a sudden death after 'leave it halved' is read as played",
+  "file": "src/lib/domain/match-tiebreak.ts",
+  "from": ".find((k) => k === \"halved\" || k === \"sudden-death\") === \"sudden-death\";",
+  "to": ".find((k) => k === \"sudden-death\") === \"sudden-death\";",
+  "unit": [
+   "src/lib/__tests__/each-shape-prints-its-own-tie-rule.test.ts"
+  ]
+ },
+ {
+  "what": "match money 27. the report calls a closed round's side games settled while a match waits for its play-off",
+  "file": "src/lib/services/event-report-sections.ts",
+  "from": "if (rows.some((r) => r.winner === null && (r.waits || !skinsRoundClosed(stage, state.event)))) pending = true;",
+  "to": "if (rows.some((r) => r.winner === null && !skinsRoundClosed(stage, state.event))) pending = true;",
+  "audit": [
+   "src/lib/__tests__/the-money-of-a-match-that-ended-early.audit.test.ts"
+  ]
+ },
+ {
+  "what": "match money 28. a match given another course is said to have had scores sent after the concession",
+  "file": "src/lib/services/concession-kept.ts",
+  "from": "if (!moved && !movedCourse) await recordLateScores(",
+  "to": "if (!moved || movedCourse) await recordLateScores(",
+  "audit": [
+   "src/lib/__tests__/a-concession-is-not-lost-to-one-score.audit.test.ts"
+  ]
+ },
+ {
+  "what": "match money 33. with the standings kept from players, somebody outside the match is told who is level",
+  "file": "src/lib/services/expenses.ts",
+  "from": "return l.waits ? [aMatchWaitsWords(roundLabel(stages, stage.id))] : [];",
+  "to": "return l.waits ? [aMatchWaitsWords(l.words)] : [];",
+  "audit": [
+   "src/lib/__tests__/the-money-of-a-match-that-ended-early.audit.test.ts"
+  ]
+ },
+ {
+  "what": "stranded stroke N4: a copy is sent by the list and by the card on the page. Red: 'that card sends it, and two would'.",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "      if (page.drawn.includes(playerId)) return [];",
+  "to": "      if (page.drawn.length > 99) return [];",
+  "unit": [
+   "src/lib/__tests__/a-partners-copy-is-found-without-its-card.test.tsx"
+  ]
+ },
+ {
+  "what": "stranded stroke N5: a page with no card on it finds nothing. Red: 'a page with no card at all asks about every round'.",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "      if (page.stageId !== null && page.stageId !== stageId) return [];",
+  "to": "      if (page.stageId !== stageId) return [];",
+  "unit": [
+   "src/lib/__tests__/a-partners-copy-is-found-without-its-card.test.tsx"
+  ]
+ },
+ {
+  "what": "stranded stroke N6: an order made with another card is taken for this one's. Red: that row.",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "  const same = Array.isArray(of) && of.length === card.length && card.every((v, i) => sameAnswer(v, of[i] as KeptHole));",
+  "to": "  const same = Array.isArray(of) && (of.length !== 99 || sameAnswer(card[0], null));",
+  "unit": [
+   "src/lib/__tests__/a-partners-copy-is-found-without-its-card.test.tsx"
+  ]
+ },
+ {
+  "what": "stranded stroke G2: every read of a round is handed the groups it was drawn in before. Red: 'no page is handed it'.",
+  "file": "src/lib/db.ts",
+  "from": "  stage: { cleared: true, teeGroupsWas: true },",
+  "to": "  stage: { cleared: true },",
+  "unit": [
+   "src/lib/__tests__/who-was-drawn-together-is-remembered.test.ts"
+  ]
+ },
+ {
+  "what": "one score rule, club Whole match: this page's own hole is held against it",
+  "file": "src/lib/domain/save-order.ts",
+  "from": "&& !isOwn(sends, page, i, stored[i] ?? null) && !movedByItsOwnCard(",
+  "to": "&& (i >= 0 || !isOwn(sends, page, i, stored[i] ?? null)) && !movedByItsOwnCard(",
+  "unit": [
+   "src/lib/__tests__/save-order.test.ts"
+  ]
+ },
+ {
+  "what": "one score rule, club Door keepMyMatchHoles does not hand the order on",
+  "file": "src/app/actions/tournament.ts",
+  "from": "holes, undefined, read, seen, undefined, from);",
+  "to": "holes, undefined, read, seen, undefined, from && undefined);",
+  "unit": [
+   "src/lib/__tests__/one-score-rule-has-one-home.test.ts"
+  ]
+ },
+ {
+  "what": "one score rule, club Door keepMyMatchResult does not hand the order on",
+  "file": "src/app/actions/tournament.ts",
+  "from": "nines, startedFrom, seen, concession, unpressed, from);",
+  "to": "nines, startedFrom, seen, concession, unpressed, from && undefined);",
+  "unit": [
+   "src/lib/__tests__/one-score-rule-has-one-home.test.ts"
+  ]
+ },
+ {
+  "what": "one score rule, club Door keepMyMatchCard does not hand the order on, two players",
+  "file": "src/app/actions/tournament.ts",
+  "from": "seen, undefined, undefined, undefined, from);",
+  "to": "seen, undefined, undefined, undefined, from && undefined);",
+  "unit": [
+   "src/lib/__tests__/one-score-rule-has-one-home.test.ts"
+  ]
+ },
+ {
+  "what": "one score rule, club Door keepMyMatchCard does not hand the order on, sides",
+  "file": "src/app/actions/tournament.ts",
+  "from": "sent.pickedUp, read, undefined, from);",
+  "to": "sent.pickedUp, read, undefined, from && undefined);",
+  "unit": [
+   "src/lib/__tests__/one-score-rule-has-one-home.test.ts"
+  ]
+ },
+ {
+  "what": "one score rule, club Clear: its number is not above its cards'",
+  "file": "src/lib/services/save-order.ts",
+  "from": ".map((card) => card.writeNo)) + 1;",
+  "to": ".map((card) => card.writeNo * 0)) + 1;",
+  "audit": [
+   "src/lib/__tests__/a-press-on-the-whole-match-in-its-order.audit.test.ts"
+  ]
+ },
+ {
+  "what": "one score rule, phones Score entry: Clear says no order, so one held on its way takes off the hole pressed after it",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "strokesStartedFrom(nowOf(m)), undefined, ...inOrder(order));",
+  "to": "strokesStartedFrom(nowOf(m)), undefined, ...inOrder(order && undefined));",
+  "unit": [
+   "src/lib/__tests__/the-desk-says-the-order-of-its-presses.test.tsx"
+  ]
+ },
+ {
+  "what": "unsent match P4: the mark that the club may hold it is dropped on its way to the queue. Red: 'kept as not taken, and the club may have it'.",
+  "file": "src/lib/domain/pending-card.ts",
+  "from": "const MARKS = [\"forGood\", \"stopped\", \"at\", \"open\", \"mayHold\", \"wait\", \"waits\"]",
+  "to": "const MARKS = [\"forGood\", \"stopped\", \"at\", \"open\", \"wait\", \"waits\"]",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "unsent match P5: the last word is dropped on its way to the queue. Red: a card the club answered is still under its key.",
+  "file": "src/lib/domain/pending-card.ts",
+  "from": "const MARKS = [\"forGood\", \"stopped\", \"at\", \"open\", \"mayHold\", \"wait\", \"waits\"]",
+  "to": "const MARKS = [\"stopped\", \"at\", \"open\", \"mayHold\", \"wait\", \"waits\"]",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "unsent match M6: another player signed in on the phone is shown and sends Bea's copy. Red: 'another player is shown what Bea entered'.",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "    if (!makers) return null;",
+  "to": "    if (!makers && playerId === \"\") return null;",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "unsent match M7: `by` is ignored at My match: everybody in the copy's pair is its owner. Red: 'Ann's press is not Bea's, though Bea was in that match'.",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "  const makers = by.playerId === playerId && by.eventId === eventId;",
+  "to": "  const makers = by.eventId === eventId && (reader.door === \"me\" ? copy.seen?.includes(playerId) === true : by.playerId === playerId);",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "unsent match M8: a copy with no `by` is given to the players in its pair (the old fall back, ruled out). Red: 'Ann's press is not Bea's', with holes m5 in the list.",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "  const { by } = saidOnTheCopy(copy);",
+  "to": "  const by = saidOnTheCopy(copy).by ?? (copy.seen?.includes(reader.playerId) ? { door: reader.door, eventId: reader.eventId, stageId: \"s1\", playerId: reader.playerId } : undefined);",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "unsent match M10: a match the player still has is listed and sent behind its card's back (`mine` not asked). Red: 'sent behind the back of the card that holds it'.",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "      if (!card || page.mine.includes(card.matchId)) return [];",
+  "to": "      if (!card || (key === \"\" && page.mine.includes(card.matchId))) return [];",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "unsent match M16: where it was made is not asked: another event's or the other door's copy is listed. Red: 'toEqual([\"holes m1\"])'.",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "    if (madeHere(madeIn, { eventId })) return true;",
+  "to": "    if (madeIn !== \"\") return true;",
+  "also": [
+   {
+    "from": "  if (!madeHere(madeIn, { eventId, stageId: reader.stageId })) return null;",
+    "to": "  if (madeIn === \"\") return null;"
+   }
+  ],
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "unsent match M17: a copy that does not say where it was made is listed (a stroke-play card with it). Red: 'beside one that is found'.",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "  if (!by || madeIn === null) return null;",
+  "to": "  if (!by) return null;\n  if (madeIn === null) return by.playerId === reader.playerId ? true : null;",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "unsent match M18: an unreadable value stops the reading. Red: 'never thrown on'.",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "(found as StrandedMatchCopy[\"copy\"]) : null;\n  } catch {\n    return null;",
+  "to": "(found as StrandedMatchCopy[\"copy\"]) : null;\n  } catch (e) {\n    throw e;",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "unsent match M19: an unreadable value is removed. Red: 'something was removed'.",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "      const copy = copyRead(store.getItem(key));",
+  "to": "      const copy = copyRead(store.getItem(key));\n      if (!copy) store.removeItem(key);",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "unsent match M50: a stroke card is said to hold holes. Red: 'a line of the ruling is missing from the block'.",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "  const what = kept.kind === \"holes\" ? \"holes\" : \"scores\";",
+  "to": "  const what = kept.kind === \"card\" ? \"scores\" : \"holes\";",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "unsent match M64: a tapped copy at the round code is hidden once the phone is opened under another name. Red: 'opened as dee: what the phone holds is hidden'.",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "  return makers || phones ? true : null;",
+  "to": "  return makers || (phones && !copy.strokes.some((v) => typeof v === \"string\")) ? true : null;",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "unsent match M65: the block is shown while the list still offers that match with that pair. Red: 'said as stranded, and its card is one press away'.",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "  const phones = offered !== null && !stillOffered(offered, matchId, copy.seen);",
+  "to": "  const phones = offered !== null && (matchId !== \"\" || !stillOffered(offered, matchId, copy.seen));",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "unsent match M66: the list is asked for the match and not its pair, so a final drawn again under the same id is never found. Red: finder, 'drawn again', toEqual([\"holes m1\", \"scores m1\", \"scores m3\"]).",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "m.id === matchId && (pair ? m.seen[0] === pair[0]",
+  "to": "m.id === matchId && (matchId !== \"\" ? true : pair ? m.seen[0] === pair[0]",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "unsent match M69: with no list handed over (a lineup not announced) every copy is the phone's. Red: finder, toEqual([\"scores m3\"]).",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "  const phones = offered !== null && !stillOffered(offered, matchId, copy.seen);",
+  "to": "  const phones = offered === null || !stillOffered(offered, matchId, copy.seen);",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "unsent match M74: My match hides a copy made at the round code. Red: finder, 'holes m2 (shown only)'; and no block.",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "stageId: by.stageId }) ? false : null;",
+  "to": "stageId: by.stageId }) ? null : null;",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "unsent match M75: My match sends a copy made at the round code. Red: 'sent by a page whose session is not the round's'.",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "stageId: by.stageId }) ? false : null;",
+  "to": "stageId: by.stageId }) ? true : null;",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "unsent match M77: the mark is dropped on its way from the answer. Red: the same, only for now.",
+  "file": "src/lib/domain/pending-card.ts",
+  "from": "\"mayHold\", \"wait\", \"waits\"] as const",
+  "to": "\"mayHold\", \"waits\"] as const",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "unsent match M67: a stroke copy at the round code is the phone's even while the list offers that match with that pair. Red: 'said as stranded, and its card is one press away', scores; and the scorer's row, 'sent from the page of the ball's player'.",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "  const phones = offered !== null && !stillOffered(offered, matchId, copy.seen);",
+  "to": "  const phones = offered !== null && (copy.strokes.some((v) => typeof v === \"number\") || !stillOffered(offered, matchId, copy.seen));",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "unsent match M68: a stroke copy at the round code is its maker's for ever (4.2, before 5.2). Red: no block for Dee, 'strokes: their maker dropped from the match'.",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "  return makers || phones ? true : null;",
+  "to": "  return makers || (phones && !copy.strokes.some((v) => typeof v === \"number\")) ? true : null;",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "unsent match Q8: strokes that wait are called holes. Red: 'the door's reason, or what happens next, is not said in the ruled words', scores.",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "The club cannot take these ${what} yet: ",
+  "to": "The club cannot take these holes yet: ",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "unsent match Q13: a copy over a Final result with every hole taken off is sent, blank. Red: 'a blank card was sent over a result nobody touched'.",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "  if (copy.over === true && copy.strokes.every(",
+  "to": "  if (copy.over === true && matchId === \"\" && copy.strokes.every(",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "unsent match G1 (row by the builder, Golf 5.1): a hole of the Final result nobody touched is said as cleared, waiting and kept. Red: 'Bea is told she cleared a hole she never touched'.",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "Array.isArray(read) && over !== true ?",
+  "to": "Array.isArray(read) && (over !== true || !!strokes) ?",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "unsent match G2 (row by the builder, Golf 5.1 CONTROL): a hole the person did clear is not said either. Red: 'a real Clear is not said'.",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "Array.isArray(read) && over !== true ?",
+  "to": "Array.isArray(read) && typeof over === \"boolean\" && !over ?",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "unsent match G4 (row by the builder, Golf 5.2): an answered copy is its maker's only, though no card can hold it. Red: 'no block says Not saved: kept on this phone only', opened as Dee.",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "(keptFor(reader, kept) || isThePhones(reader, kept, offered))",
+  "to": "(keptFor(reader, kept) || (kept.matchId === \"\" && isThePhones(reader, kept, offered)))",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "unsent match G5 (row by the builder, Golf 5.2 CONTROL): it is shown to another name while the list still offers that match with that pair. Red: CONTROL, Dee is shown Bea's kept card.",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "  offered !== null && !stillOffered(offered, matchId, (copy as",
+  "to": "  offered !== null && (matchId !== \"\" || !!copy) && !stillOffered(matchId === \"\" ? offered : { matches: [] }, matchId, (copy as",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "unsent match B24 (C5): a kept card that says no pair is shown under every name. Red: 'a card that names no pair is shown under every name'.",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "pairKept(kept) !== \"\" &&",
+  "to": "typeof pairKept(kept) === \"string\" &&",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "unsent match B25 (C5 CONTROL): no kept card is the phone's. Red: CONTROL, Dee is not shown one with its pair.",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "pairKept(kept) !== \"\" &&",
+  "to": "pairKept(kept) === \"\" &&",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "match money 6 in the browser: the organizer names the play-off's winner and nobody is paid",
+  "file": "src/lib/domain/match-ending.ts",
+  "from": "if (row.playerAId && beatenIds.includes(row.playerAId)) return \"B\";",
+  "to": "if (row.playerAId && beatenIds.includes(row.playerAId)) return null;",
+  "spec": "e2e/a-play-off-for-first.spec.ts",
+  "grep": "a halved final"
+ },
+ {
+  "what": "stranded stroke P4: a waiting copy is let go. Red: 'the phone let the scores go'.",
+  "file": "src/lib/domain/pending-card.ts",
+  "from": "\"wait\", \"waits\"] as const",
+  "to": "\"wait\"] as const",
+  "spec": "e2e/scores-for-a-player-no-longer-in-the-group.spec.ts",
+  "project": "phone",
+  "grep": "the tee sheet hidden",
+  "unit": [
+   "src/lib/__tests__/a-partners-copy-is-found-without-its-card.test.tsx"
+  ]
+ },
+ {
+  "what": "JOIN 1 (the ledger keeps this branch's line): the guide's paragraph on paying for a plan opens with other words, so the ledger line kept by hand at the join is lost and a new one is unrecorded",
+  "file": "src/lib/guide-steps.ts",
+  "from": "**Paying for a plan**: on Club settings",
+  "to": "**Buying one**: on Club settings",
+  "unit": [
+   "src/lib/__tests__/guide-and-help-are-whole.test.ts"
+  ]
+ },
+ {
+  "what": "JOIN 2 (the ledger keeps main's lines): a line of the player's Help that came from main is reworded, so the ledger line kept by hand at the join is lost and a new one is unrecorded",
+  "file": "src/lib/player-help.ts",
+  "from": "\"Not in that event any more? It says so.\"",
+  "to": "\"It says so when you have left.\"",
+  "unit": [
+   "src/lib/__tests__/guide-and-help-are-whole.test.ts"
+  ]
+ },
+ {
+  "what": "JOIN 3 (the counts are the two sides together): one line of the ledger kept at the join is taken out, as a merge that took one side whole would, so the exact count and the whole-guide rows are red",
+  "file": "src/lib/__tests__/fixtures/guide-help-ledger.json",
+  "from": "\"k\":\"guide:finish:warn:paying for a plan: on club settings →\"",
+  "to": "\"k\":\"zz:finish:warn:paying for a plan: on club settings →\"",
+  "unit": [
+   "src/lib/__tests__/guide-and-help-are-whole.test.ts"
+  ]
+ },
+ {
+  "what": "JOIN 4 (the ledger keeps #1909's lines): a line of the player's Help that came with #1909 is reworded, so the ledger line kept by hand at this join is lost and a new one is unrecorded",
+  "file": "src/lib/player-help.ts",
+  "from": "\"A cleared result stays cleared until somebody enters it again.\"",
+  "to": "\"Clear it and it stays blank until it is entered again.\"",
+  "unit": [
+   "src/lib/__tests__/guide-and-help-are-whole.test.ts"
+  ]
+ },
+ {
+  "what": "RD1 (one rule day): the round robin's day is still to come, as it was. Red: the guide names the day of ROUND_ROBIN_MOVES_ON_FROM once.",
+  "file": "src/lib/domain/rule-dates.ts",
+  "from": "ROUND_ROBIN_RULE_ON = \"2026-12-26T00:00:00Z\"",
+  "to": "ROUND_ROBIN_RULE_ON = \"2027-01-25T00:00:00Z\"",
+  "unit": [
+   "src/lib/domain/__tests__/rule-dates.test.ts"
+  ]
+ },
+ {
+  "what": "RD2 (one rule day): the guide keeps the old day for the round a league was read out on. Red: the same row.",
+  "file": "src/lib/guide-steps.ts",
+  "from": "A league completed before 26 December 2026 keeps the round its table was read out on.",
+  "to": "A league completed before 25 January 2027 keeps the round its table was read out on.",
+  "unit": [
+   "src/lib/domain/__tests__/rule-dates.test.ts"
+  ]
+ }
+]
