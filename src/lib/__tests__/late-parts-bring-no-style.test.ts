@@ -101,7 +101,7 @@ describe("the console's three sheets come with every console page", () => {
 
   /**
    * They are on screens that draw no frame now, so a name of theirs used by another component would dress it. The sign-up poster had
-   * three of the phone foot's: on a phone its link would have covered the whole of Registration.
+   * three of the phone frame's: on a phone its link would have spread over whatever it stands in.
    */
   it("their class names are nobody else's", () => {
     const OWN = /^src\/components\/(?:LifecycleStepper\.tsx|next\/NowPress\.tsx|shell\/)/;
