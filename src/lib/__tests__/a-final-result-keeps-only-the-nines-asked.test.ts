@@ -68,6 +68,14 @@ describe("finalResultWrite stores the nines only where a Nassau reads the match"
     expect(await stored({ front: "B", back: "A" })).toEqual({ front: "B", back: "A", nines: { front: "B", back: "A" } });
   });
 
+  it("a 1 UP match whose winner is given both nines is refused in words, and 2 UP is stored", async () => {
+    // Two nines won are two up at least (the Golf Pro's row 9, 25 Dec 2026).
+    db.leaguePoints = "nassau";
+    const door = (margin: string) => finalResultWrite({ match, winner: "A", margin, total: 18, nines: { front: "A", back: "A" } });
+    expect(await door("1 UP")).toEqual({ ok: false, error: "zz-Ann can't win both nines and the match by only 1 up. Check the three results." });
+    expect(await door("2 UP")).toMatchObject({ ok: true, nines: { front: "A", back: "A" } });
+  });
+
   it("a Nassau on ANOTHER round reads nothing here: not stored", async () => {
     db.games = [{ kind: "nassau", stageId: "zz-other", buyInCents: 1000, stakeNote: "" }];
     expect((await stored({ front: "B", back: "A" })).nines).toEqual({ front: null, back: null });

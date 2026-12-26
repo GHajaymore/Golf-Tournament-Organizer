@@ -1,13 +1,14 @@
 import { placeClubs, recordMeeting, type ClubRecord, type HeadToHead } from "./league-order";
 import { storedMatchStart } from "./match";
-import { nassauPointsWaitingWords, readResultOnly } from "./result-only";
+import { isFinished } from "./lifecycle-state";
+import { readResultOnly } from "./result-only";
 import { completedBefore, PAIRS_TABLE_BY_THE_CHAIN_FROM, type CompletedOn } from "./rule-dates";
 import type { HoleResult, TiebreakerKey } from "./types";
 import {
   finishedPairingPoints,
   forfeitingSide,
   holesForTheTable,
-  nassauPointsWaiting,
+  ninesNotGivenLine,
   pairingFinished,
   pairingHolesWon,
   pairingWinner,
@@ -64,10 +65,12 @@ export interface TeamMatchStanding {
   holesDiff: number;
   points: number;
   /**
-   * This side's pairings WAITING on a Final result's Nassau nines, a sentence each. Such a pairing is not finished, so it
-   * is in no column until the nines are added, and the points are not complete while one is here.
+   * This side's pairings WAITING on a Final result's Nassau nines, a sentence each. Its match is counted, and its overall point; the
+   * points are not complete while one is here.
    */
   waiting: string[];
+  /** The same once the results are final: nobody can add those nines any more, so the points are complete without them. */
+  notGiven: string[];
   rank: number;
 }
 
@@ -98,6 +101,7 @@ export function teamMatchPairingFromRow(
     forfeitedBy: forfeitingSide(row),
     weekHoles: round.weekHoles,
     resultOnly: readResultOnly(row),
+    resultsFinal: isFinished(round.event.status),
   };
 }
 
@@ -140,6 +144,7 @@ export function teamMatchStandings(
     holesDiff: 0,
     points: 0,
     waiting: [],
+    notGiven: [],
   });
   const acc = new Map<string, ReturnType<typeof blank>>();
   const holes = new Map<string, { won: number; lost: number; finalOnly: boolean }>();
@@ -166,14 +171,10 @@ export function teamMatchStandings(
     a.points += pa;
     b.points += pb;
 
-    if (!pairingFinished(p, system)) {
-      const waits = nassauPointsWaitingWords(nassauPointsWaiting(p, system));
-      if (waits) {
-        a.waiting.push(waits);
-        b.waiting.push(waits);
-      }
-      continue;
-    }
+    const finished = pairingFinished(p, system);
+    const nines = ninesNotGivenLine(p, system);
+    if (nines) for (const side of [a, b]) side[finished && p.resultsFinal ? "notGiven" : "waiting"].push(nines);
+    if (!finished) continue;
 
     a.played += 1;
     b.played += 1;

@@ -50,7 +50,8 @@ function viewFields(): string[] {
 // 17: `boardFacts` and `cupRounds`, what the board opens on beside a team cup (2026-12-14).
 // 18: nested `draws[].flight`, for the line said where a flight holds one player (2026-12-24), bumped by hand.
 // 19: `waits`, the words in place of a table off a card with no stroke index (2026-12-24).
-const SHAPE = 19;
+// 20: nested `teamMatchRows[].notGiven`, the Nassau nines nobody gave, said once the results are final (2026-12-26), bumped by hand.
+const SHAPE = 20;
 const FIELDS = [
   "name", "dates", "venue", "teamFormat", "rows", "teamRows", "pairTotals", "teamMatchRows", "pointsSystem",
   "skins", "nassau", "modStableford", "skinsNet", "kind", "teamRound", "isStroke", "isStableford",

@@ -71,7 +71,7 @@ export async function finalResultWrite(input: {
   const nines = ninesToKeep(winner, total, asked ? sent : NO_NINES);
   if (nines.front !== null && nines.back !== null) {
     const names = await matchSideNames(match);
-    const refused = ninesRefusal(winner, nines, names);
+    const refused = ninesRefusal(winner, nines, names, margin);
     if (refused) return { ok: false, error: refused };
   }
   return { ok: true, holes, resultOnly: resultOnlyColumn(holes, nines), nines };

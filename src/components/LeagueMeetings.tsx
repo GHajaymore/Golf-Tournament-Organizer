@@ -2,8 +2,7 @@ import { Fragment, type ReactNode } from "react";
 import { absenceWords, DID_NOT_TURN_UP, NOT_PLAYED } from "@/lib/domain/absent-pair";
 import { noPairWords } from "@/lib/domain/league-draw";
 import { matchIsOver, resolveMatch } from "@/lib/domain/match";
-import { nassauPointsWaitingWords } from "@/lib/domain/result-only";
-import { forfeitThatCounts, nassauPointsWaiting, nineUnfinished, pairingHolesWon, type LeaguePointsSystem } from "@/lib/domain/league-meeting";
+import { forfeitThatCounts, nineUnfinished, ninesNotGivenLine, pairingHolesWon, type LeaguePointsSystem } from "@/lib/domain/league-meeting";
 import type { LeagueMeeting, LeaguePairing } from "@/lib/services/league";
 
 /** What the Match column says of a four-ball nobody played out: who was missing, or that it was conceded (H8, F6). */
@@ -125,8 +124,8 @@ export function LeagueMeetings({
                   // The meeting's own figures, so the rows add up to the total above them.
                   const [a, b] = p.points;
                   const nine = system === "nassau" ? nineUnfinished(p) : null;
-                  // Given as a Final result, with a nine nobody has said who won: in no table until they do.
-                  const waits = nassauPointsWaitingWords(nassauPointsWaiting(p, system));
+                  // Given as a Final result, with a nine nobody has said who won: the overall counts, that nine does not.
+                  const waits = ninesNotGivenLine(p, system);
                   /**
                    * The two sides may be stored either way round — `parentA`
                    * is whichever side the fixture named first, not whichever

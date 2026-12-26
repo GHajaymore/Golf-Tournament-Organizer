@@ -10,7 +10,7 @@ import { resolveMatch, type MatchResolution } from "./match";
 import { playOrderStart } from "./next-hole";
 import type { LegsEnding } from "./match-ending";
 import type { HoleResult } from "./types";
-import type { NineResult, ResultOnly } from "./result-only";
+import { ninesKnown, type NineResult, type ResultOnly } from "./result-only";
 
 export interface NassauSegment {
   key: "front" | "back" | "overall";
@@ -22,7 +22,7 @@ export interface NassauSegment {
   /**
    * Where this segment's answer comes from (QS2, 8 Dec 2026):
    *   card     the holes as tapped
-   *   given    a match phoned in as a Final result, and its caller said who won this nine
+   *   given    a match phoned in as a Final result, and its caller said who won this nine, or the result proves it (`ninesKnown`)
    *   waiting  phoned in, and nobody has said: held, never paid, shown as waiting
    *   level    phoned in HALVED with no nines given: the two nines were both halved
    *            or one each, and net to nothing either way. Settled, nobody to name
@@ -61,9 +61,10 @@ export interface NassauOutcome {
  * GAVE, or they wait. Never read off the invented card: "2 UP" is sixteen halves
  * and two wins on 17 and 18, which paid a back nine and halved a front nobody
  * reported. The overall is the result itself, written out from the 1st, so it is
- * read from the 1st wherever the group went off.
+ * read from the 1st wherever the group went off. A nine the result PROVES is as good as given (`ninesKnown`), here for the points and the
+ * money alike, but in a tournament made final before that rule began: `asPublished` reads the nines given and no more.
  */
-export function playNassau(holes: HoleResult[], startHole = 1, resultOnly: ResultOnly | null = null): NassauOutcome {
+export function playNassau(holes: HoleResult[], startHole = 1, resultOnly: ResultOnly | null = null, asPublished = false): NassauOutcome {
   const start = resultOnly ? 1 : playOrderStart(startHole, holes.length);
   const segment = (key: NassauSegment["key"], label: string, slice: HoleResult[], from = 1): NassauSegment => {
     const played = slice.filter((h) => h !== null).length;
@@ -73,14 +74,15 @@ export function playNassau(holes: HoleResult[], startHole = 1, resultOnly: Resul
 
   const overall = segment("overall", "Overall 18", holes);
   const phoned = resultOnly && overall.result?.complete ? overall.result.winner : null;
+  const nines = !resultOnly || phoned === null ? null : asPublished ? resultOnly : ninesKnown(phoned, resultOnly);
   const nine = (key: "front" | "back", label: string, from: number): NassauSegment => {
-    if (!resultOnly || phoned === null) return segment(key, label, holes.slice(from - 1, from + 8), from);
+    if (!nines) return segment(key, label, holes.slice(from - 1, from + 8), from);
     // A halved match with no nines given: both halved or one each, and either
     // way the two nines net to nothing. Settled, with nobody to name.
-    if (phoned === "H" && resultOnly.front === null && resultOnly.back === null) {
+    if (phoned === "H" && nines.front === null && nines.back === null) {
       return { key, label, result: null, played: 0, source: "level" };
     }
-    const given = resultOnly[key];
+    const given = nines[key];
     if (given === null) return { key, label, result: null, played: 0, source: "waiting" };
     return { key, label, result: givenNine(given), played: 0, source: "given" };
   };
@@ -125,19 +127,21 @@ function totalled(segments: NassauSegment[]): NassauOutcome {
  *     itself has no result, a close decides nothing: that is for the committee.
  *
  * A Final result's nines were played and not reported, so they wait for "Add the nines" and a concession takes neither. The
- * eighteen it does: in a team cup a result is stored beside the concession, which decides.
+ * eighteen it does: in a team cup a result is stored beside the concession, which decides. The result no longer holds there, so it
+ * proves no nine either (`ninesKnown`).
  *
- * A tournament completed before this rule began was paid by its card: there a leg over on the card stands (`cardStands`).
+ * A tournament completed before this rule began was paid by its card: there a leg over on the card stands (`cardStands`), and a nine
+ * the result only proves was paid to nobody.
  */
 export function nassauWithEndings(holes: HoleResult[], startHole: number, resultOnly: ResultOnly | null, ending: LegsEnding): NassauOutcome {
   if (ending.absent) return nassauWithEndings(holes.map(() => null), startHole, null, { ...ending, absent: false });
-  const outcome = besideAPlayOff(playNassau(holes, startHole, resultOnly), ending.levelPlaysOn);
+  const outcome = besideAPlayOff(playNassau(holes, startHole, resultOnly, ending.cardStands), ending.levelPlaysOn);
   const won = outcome.segments.some((s) => s.key === "overall" && s.result?.complete);
   const to = ending.concededBy === "A" ? "B" : ending.concededBy === "B" ? "A" : null;
   const lostSince = (s: NassauSegment) => to !== null && !ending.cardStands && s.key === "overall" && s.result?.complete === true && (s.result.winner === ending.concededBy || (s.result.winner === "H" && !ending.levelPlaysOn));
   if (resultOnly ? !outcome.segments.some(lostSince) : !to && !(ending.roundClosed && won)) return outcome;
   return totalled(
-    outcome.segments.map((s) =>
+    (resultOnly ? playNassau(holes, startHole, resultOnly, true) : outcome).segments.map((s) =>
       !lostSince(s) && (resultOnly || s.result?.complete) ? s : { ...s, result: givenNine(to ?? "H"), source: to ? ("conceded" as const) : ("halved" as const) },
     ),
   );
@@ -160,11 +164,11 @@ function besideAPlayOff(outcome: NassauOutcome, levelPlaysOn: boolean): NassauOu
  * 12th green and showed "Bea pays Ann $20.00" — then $10.00 after Bea won
  * the back. Measured on a casual round's screen.
  *
- * An untouched card is not decided, the same guard `matchIsOver` keeps.
+ * An untouched card is not decided, the same guard `matchIsOver` keeps. `asPublished` as `playNassau` reads it.
  */
-export function nassauIsDecided(holes: HoleResult[], startHole = 1, resultOnly: ResultOnly | null = null): boolean {
+export function nassauIsDecided(holes: HoleResult[], startHole = 1, resultOnly: ResultOnly | null = null, asPublished = false): boolean {
   if (!holes.some((h) => h !== null)) return false;
-  const n = playNassau(holes, startHole, resultOnly);
+  const n = playNassau(holes, startHole, resultOnly, asPublished);
   return n.decided === n.segments.length;
 }
 

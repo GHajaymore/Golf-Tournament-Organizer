@@ -63,9 +63,16 @@ describe("the sink: a round's money is not final while a Final result's Nassau n
   });
 
   it("one nine given, one waiting: still waiting", () => {
-    const f = finality([storedRow("A", "2 UP", { front: "B", back: null })], { nassau: true, roundClosed: true });
+    const f = finality([storedRow("A", "2 UP", { front: "A", back: null })], { nassau: true, roundClosed: true });
     expect(f.ninesWaiting).toBe(1);
     expect(f.final).toBe(false);
+  });
+
+  it("one nine given to the side that lost: the other is proved, so nothing waits and the round is final", () => {
+    // Whoever wins the match has won a nine (the Golf Pro, 25 Dec 2026).
+    const f = finality([storedRow("A", "2 UP", { front: "B", back: null })], { nassau: true, roundClosed: true });
+    expect(f.ninesWaiting).toBe(0);
+    expect(f.final).toBe(true);
   });
 
   it("a completed tournament refuses every score write, so the amount cannot change: final", () => {

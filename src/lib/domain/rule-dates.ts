@@ -128,6 +128,10 @@ export const ROUND_ROBIN_MOVES_ON_FROM = new Date(ROUND_ROBIN_RULE_ON);
  * A LEAGUE'S TABLE READS THE SAME DAY (Golf, 25 Dec 2026): holes sent after a pair did not turn up stop counting (`holesForTheTable`). The
  * two ship together. The guide names the day for it under League, where it says what a pair that does not turn up costs.
  *
+ * SO DO THE NASSAU NINES OF A FINAL RESULT (the Golf Pro, 25 Dec 2026): from this day its overall point counts while a nine waits, and a
+ * nine the result proves is the winner's (`ninesKnown`), in the table and the money alike. The guide names the day where it says when a
+ * four-ball goes into the table. TOO LATE is the dear way here: a league made final between the release and this day scores such a match 0-0.
+ *
  * So no other rule shares this line unless it ships in the same deploy.
  */
 export const MATCH_ENDINGS_RULE_ON = "2027-01-08T00:00:00Z";

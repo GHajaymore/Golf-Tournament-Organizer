@@ -106,7 +106,7 @@ import {
 } from "@/lib/services/teams";
 import * as leagueMeeting from "@/lib/domain/league-meeting";
 import { leagueHolesRuleFor, LEAGUE_POINTS_SYSTEMS, DEFAULT_MATCH_BONUS } from "@/lib/domain/league-meeting";
-import { LEAGUE_POINTS_TO_CLOSEOUT_FROM, MATCH_PLAY_ORDER_FROM, MATCH_PRICING_FROM } from "@/lib/domain/rule-dates";
+import { LEAGUE_POINTS_TO_CLOSEOUT_FROM, MATCH_ENDINGS_FROM, MATCH_PLAY_ORDER_FROM, MATCH_PRICING_FROM } from "@/lib/domain/rule-dates";
 import { matchStartsIn } from "@/lib/domain/match-start";
 import { pairingCard, pairingHolesWon, pairingPoints } from "./pairing-card";
 import { orderClubs, type ClubRecord, type HeadToHead } from "@/lib/domain/league-order";
@@ -3518,7 +3518,10 @@ describe("league points count only up to the closeout", () => {
     expect(LEAGUE_POINTS_TO_CLOSEOUT_FROM.toISOString()).toBe("2026-12-12T00:00:00.000Z");
     const at = (iso: string) => leagueHolesRuleFor({ status: "completed", completedAt: new Date(iso) });
     expect(at("2026-12-11T23:59:59.999Z")).toBe("whole-card");
-    expect(at("2026-12-12T00:00:00.000Z")).toBe("to-the-closeout");
+    // To the closeout from here, and as it was read before `MATCH_ENDINGS_FROM`: a Final result's nines were waited for (25 Dec 2026).
+    expect(at("2026-12-12T00:00:00.000Z")).toBe("nines-wait");
+    expect(at(new Date(MATCH_ENDINGS_FROM.getTime() - 1).toISOString())).toBe("nines-wait");
+    expect(at(MATCH_ENDINGS_FROM.toISOString())).toBe("to-the-closeout");
     // Completed before the app kept the day: finished long before the date.
     expect(leagueHolesRuleFor({ status: "completed", completedAt: null })).toBe("whole-card");
     // In play, or reopened (which clears the day): the Rules.
@@ -7236,7 +7239,9 @@ import {
  *
  * Invariants, from the Rules and the Golf Pro's ruling of 8 Dec 2026:
  *   - a Nassau pays EXACTLY what was declared: the overall to the match's
- *     winner, each nine given to its winner, a nine not given nothing; over
+ *     winner, each nine given to its winner, a nine not given nothing, unless the
+ *     one given was not the match winner's: whoever wins the match has won a nine, so
+ *     the other is his (the Golf Pro, 25 Dec 2026); over
  *     nine holes the match is the whole Nassau; a halve with no nines is level;
  *     every Nassau sums to nought;
  *   - league Nassau points are the same declared segments;
@@ -7267,19 +7272,22 @@ describe("matrix: a phoned-in result never contributes holes; a tapped card is u
         for (const front of NINES) {
           for (const back of NINES) {
             const nines = qsNinesToKeep(winner, total, { front, back });
-            if (qsNinesRefusal(winner, nines, { a: "zz-Ann", b: "zz-Bea" })) continue;
+            if (qsNinesRefusal(winner, nines, { a: "zz-Ann", b: "zz-Bea" }, margin)) continue;
             const ro = qsReadResultOnly({ holes, resultOnly: qsResultOnlyColumn(holes, nines) });
             expect(ro).toEqual(nines);
             cells += 1;
             const nets = qsNassauNets({ matchId: "m", sideA: ["ann"], sideB: ["bea"], holes, resultOnly: ro, startHole: 1, ending: AS_PLAYED, stakeCents: STAKE });
             const ann = nets.find((n) => n.playerId === "ann")?.netCents ?? 0;
             expect(nets.reduce((s, n) => s + n.netCents, 0)).toBe(0);
-            const declared = total <= 9 ? sign(winner) : sign(winner) + sign(nines.front) + sign(nines.back);
+            const notHis = (given: QsNine | null) => winner !== "H" && given !== null && given !== winner;
+            const front9 = nines.front ?? (notHis(nines.back) ? winner : null);
+            const back9 = nines.back ?? (notHis(nines.front) ? winner : null);
+            const declared = total <= 9 ? sign(winner) : sign(winner) + sign(front9) + sign(back9);
             expect(ann).toBe(declared * STAKE);
             const [pa, pb] = qsPairingPoints(pairingCard(holes, { resultOnly: ro }), "nassau");
             const half = (w: QsNine | null) => (w === null ? [0, 0] : w === "A" ? [1, 0] : w === "B" ? [0, 1] : [0.5, 0.5]);
             const segs: Array<QsNine | null> =
-              total <= 9 ? [winner] : winner === "H" && nines.front === null && nines.back === null ? ["H", "H", "H"] : [nines.front, nines.back, winner];
+              total <= 9 ? [winner] : winner === "H" && nines.front === null && nines.back === null ? ["H", "H", "H"] : [front9, back9, winner];
             const want = segs.map(half).reduce((s, x) => [s[0] + x[0], s[1] + x[1]], [0, 0]);
             expect([pa, pb]).toEqual(want);
           }
@@ -8525,7 +8533,7 @@ describe("matrix: a league week is drawn again one meeting at a time", () => {
   }
 });
 
-import { ninesTheCloseHalves, type MatchOfTheRound } from "@/lib/domain/nines-the-close-halves";
+import { ninesNobodyGave, ninesTheCloseHalves, type MatchOfTheRound } from "@/lib/domain/nines-the-close-halves";
 
 /**
  * P-NASSAU-ASK (Golf Product Lead, Q2 of 18 Dec 2026). Closing a round, or Make results final, halves a Nassau nine nobody
@@ -8533,6 +8541,9 @@ import { ninesTheCloseHalves, type MatchOfTheRound } from "@/lib/domain/nines-th
  * match ended. The expectation is worked by hand from Rule 3.2a and the Nassau's three legs, card by card, never asked of
  * the code: a match is counted when league Nassau points or a game with something staked ride on it, nobody conceded,
  * it was not a Final result, and its overall match was won with a nine still undecided.
+ *
+ * Beside it, the matches Make results final leaves with a nine nobody gave (the Golf Pro, 25 Dec 2026): over the same games, each Final
+ * result somebody won, with both its nines missing here. One halved has none missing. No match is ever in both counts.
  */
 describe("matrix: how many Nassau nines a close halves", () => {
   // Holes 1-18 as played, A Ann's side, H halved, . not played; and whether a nine is left undecided, by hand.
@@ -8584,17 +8595,22 @@ describe("matrix: how many Nassau nines a close halves", () => {
               };
             };
             const members: Record<string, string[]> = { ta1: ["a1"], tb1: ["b1"], ta2: ["a2"], tb2: ["b2"] };
-            const got = ninesTheCloseHalves({
+            const read = {
               leagueNassau: league,
               nassaus,
               teeSheetJson: SHEET,
               matches: [match(1, c1, e1), match(2, c2, e2)],
-              playersOf: (m) => (m.teamAId ? [...members[m.teamAId], ...members[m.teamBId]] : [m.playerAId, m.playerBId]),
-              startOf: (m) => m.start,
-            });
+              playersOf: (m: M) => (m.teamAId ? [...members[m.teamAId], ...members[m.teamBId]] : [m.playerAId, m.playerBId]),
+            };
+            const got = ninesTheCloseHalves({ ...read, startOf: (m: M) => m.start });
             const counts = (rides: boolean, c: (typeof CARDS)[number], e: (typeof ENDINGS)[number]) => (league || rides) && e === "played" && c.open;
             const want = Number(counts(RIDES[games][0], c1, e1)) + Number(counts(RIDES[games][1], c2, e2));
             if (got !== want) wrong.push(`${sides ? "sides" : "singles"} ${c1.name}/${e1} + ${c2.name}/${e2}: ${got}, want ${want}`);
+            // A result is written out from the 1st, so only the two cards that say who won from there are somebody's Final result.
+            const missing = (rides: boolean, c: (typeof CARDS)[number], e: (typeof ENDINGS)[number]) => (league || rides) && e === "final result" && c.start === 1 && c.name !== "level after 14, not over";
+            const short = Number(missing(RIDES[games][0], c1, e1)) + Number(missing(RIDES[games][1], c2, e2));
+            const gave = ninesNobodyGave(read);
+            if (gave.matches !== short || gave.nines !== short * 2) wrong.push(`nobody gave: ${c1.name}/${e1} + ${c2.name}/${e2}: ${gave.matches} and ${gave.nines}, want ${short}`);
           }
         }
         expect(wrong).toEqual([]);

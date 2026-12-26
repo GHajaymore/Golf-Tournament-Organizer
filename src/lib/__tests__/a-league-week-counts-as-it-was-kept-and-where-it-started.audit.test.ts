@@ -210,7 +210,7 @@ describe("a week kept by tapping who won each hole", () => {
 });
 
 describe("a four-ball of a Nassau week given as a Final result", () => {
-  it("waits for its nines in both tables, closing the round does not halve them, and giving them finishes it", async () => {
+  it("counts its overall at once, waits for its nines, closing the round does not halve them, and giving them finishes the meeting", async () => {
     const resultIs = async (nines: ResultOnly) => {
       const card = marginToHoles("A", "2 UP", 18);
       await prisma.match.update({
@@ -220,11 +220,12 @@ describe("a four-ball of a Nassau week given as a Final result", () => {
     };
     await resultIs({ front: null, back: null });
     await keep(week[1], HALVED);
-    expect(await meeting("nassau")).toEqual({ complete: false, points: [1.5, 1.5] });
-    expect(await pairs(week[0], "nassau")).toEqual([[0, 0], [0, 0]]);
+    // The overall is home's, 1 v 0, with the other four-ball's 1 1/2 each. The meeting is not Played: a nine can still turn it round.
+    expect(await meeting("nassau")).toEqual({ complete: false, points: [2.5, 1.5] });
+    expect(await pairs(week[0], "nassau")).toEqual([[1, 1], [1, 0]]);
     expect((await roundCloseFactsFor(eventId, weekId))?.halvedNines).toBe(0);
     await prisma.stage.update({ where: { id: weekId }, data: { closedAt: new Date() } });
-    expect(await meeting("nassau")).toEqual({ complete: false, points: [1.5, 1.5] });
+    expect(await meeting("nassau")).toEqual({ complete: false, points: [2.5, 1.5] });
     // The front to away, the back to home: 2 v 1, with the other four-ball's 1 1/2 each.
     await resultIs({ front: "B", back: "A" });
     expect(await meeting("nassau")).toEqual({ complete: true, points: [3.5, 2.5] });

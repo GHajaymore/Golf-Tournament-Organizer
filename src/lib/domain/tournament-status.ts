@@ -196,6 +196,11 @@ export interface TournamentFacts {
    */
   halvedNines: readonly { label: string; count: number }[];
   /**
+   * The rounds, closed or open, with a Final result whose Nassau nines nobody gave, by label: how many matches, and how many nines
+   * (`ninesNobodyGave`). After completing nobody can add one, so it asks first (the Golf Pro, 25 Dec 2026). REQUIRED, as above.
+   */
+  notGivenNines: readonly { label: string; matches: number; nines: number }[];
+  /**
    * League points are a Nassau (`Event.leaguePoints`): a match not finished then scores nothing even for a nine already won, which
    * completing says (`matchesLeftOut`).
    */
@@ -490,7 +495,7 @@ function playOverWords(f: TournamentFacts, family: Family): string {
  * The setup rail and the launch gate read this much (PR 2), on every set-up
  * screen, without paying for the rest.
  */
-export type SetupSideFacts = Omit<TournamentFacts, "today" | "knockout" | "cupDecided" | "cupSettles" | "unwonContests" | "halvedNines" | "notWorkedOut" | "review">;
+export type SetupSideFacts = Omit<TournamentFacts, "today" | "knockout" | "cupDecided" | "cupSettles" | "unwonContests" | "halvedNines" | "notGivenNines" | "notWorkedOut" | "review">;
 
 /**
  * THE FACTS THE SETUP FLOW TAKES — the same values, so its steps are its own.
@@ -1227,7 +1232,7 @@ function completingOf(f: TournamentFacts): ReturnType<typeof completingCheckFor>
   const nines = count > 0 ? inNines(count, roundsInWords(halved.map((r) => r.label)), "making the results final") : "";
   const gaveUp = matches && !nines ? "If one side gave it up, give the other side the holes left." : "";
   // The rounds nobody played and the Final are said before the scores that cannot be worked out (golf ruling, 24 Dec 2026).
-  const ask = [matches, gaveUp, nines, golf && "ask" in golf ? golf.ask : "", completingWithoutAnIndex(f.notWorkedOut), unwon && `${unwon} You can still name a winner afterwards.`].filter(Boolean).join(" ");
+  const ask = [matches, gaveUp, nines, ninesLeftWithNobody(f.notGivenNines, f.leagueNassau), golf && "ask" in golf ? golf.ask : "", completingWithoutAnIndex(f.notWorkedOut), unwon && `${unwon} You can still name a winner afterwards.`].filter(Boolean).join(" ");
   return ask ? { ask } : null;
 }
 
@@ -1247,6 +1252,25 @@ function matchesLeftOut(rounds: readonly { label: string; left: number; total: n
     `${many} in ${roundsInWords(rounds.map((r) => r.label))} ${one ? "is" : "are"} not finished. ` +
     `Making the results final leaves ${it} out of the table, and neither side scores a point for ${it}${leagueNassau ? ", not even for a nine already won" : ""}. ` +
     `To count ${it}, finish ${it} on Score entry before you make the results final.`
+  );
+}
+
+/**
+ * THE NASSAU NINES OF A FINAL RESULT THAT NOBODY GAVE, said by Make results final, or "" (the Golf Pro's words, 25 Dec 2026). Asked and never
+ * refused: the players may be gone. It says how to count them, and what to enter for a nine not finished. Points are spoken of only where
+ * the league's are a Nassau; a staked game alone has none. It never names the game, a group or a stake.
+ */
+function ninesLeftWithNobody(rounds: readonly { label: string; matches: number; nines: number }[], leagueNassau: boolean): string {
+  if (rounds.length === 0) return "";
+  const matches = rounds.reduce((n, r) => n + r.matches, 0);
+  const oneNine = matches === 1 && rounds[0].nines === 1;
+  const where = roundsInWords(rounds.map((r) => r.label));
+  const came = matches === 1 ? `1 match in ${where} came in as a final result with ${oneNine ? "a Nassau nine" : "its Nassau nines"}` : `${matches} matches in ${where} came in as final results with Nassau nines`;
+  const scores = leagueNassau ? (oneNine ? "scores no point and " : "score no point and ") : "";
+  return (
+    `${came} not given. Making the results final leaves ${oneNine ? "that nine" : "those nines"} with nobody: ${oneNine ? "it" : "they"} ${scores}${oneNine ? "pays" : "pay"} nobody in a Nassau. ` +
+    (leagueNassau ? "The side that won a match won at least one of its nines, so its points may be short. " : "") +
+    `To count ${oneNine ? "it" : "them"}, press Keep playing and add the nines on Score entry. Enter a nine the players did not finish as Halved.`
   );
 }
 
@@ -1771,7 +1795,7 @@ export function launchDialogOf(st: TournamentStatus, launched: boolean): LaunchC
  * launch dialog says from the whole status.
  */
 export function setupFlowOf(f: SetupSideFacts): SetupFlow | null {
-  const st = tournamentStatus({ ...f, today: "", knockout: null, cupDecided: null, cupSettles: null, unwonContests: [], halvedNines: [], notWorkedOut: ALL_WORKED_OUT, review: { pendingConfirmations: 0, disputed: 0 } });
+  const st = tournamentStatus({ ...f, today: "", knockout: null, cupDecided: null, cupSettles: null, unwonContests: [], halvedNines: [], notGivenNines: [], notWorkedOut: ALL_WORKED_OUT, review: { pendingConfirmations: 0, disputed: 0 } });
   return flowFromStatus(st, isLaunched(f.status));
 }
 

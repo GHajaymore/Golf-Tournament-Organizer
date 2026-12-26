@@ -366,11 +366,13 @@ describe("the nines of a result sent again at the desk", () => {
 
   it.each<[string, ResultOnly, string]>([
     ["other nines", THEIRS, "front nine Ann Zz, back nine halved"],
-    ["the front nine alone", { front: "B", back: n }, "front nine Ben Zz, back nine waiting"],
+    ["the front nine alone", { front: "A", back: n }, "front nine Ann Zz, back nine waiting"],
+    // Ann won the match, so a nine that is not hers makes the other hers.
+    ["the loser's front nine alone", { front: "B", back: n }, "front nine Ben Zz, back nine Ann Zz"],
     ["none", { front: n, back: n }, "front nine waiting, back nine waiting"],
     // One nine alone is not mine, either of them.
     ["another front nine", { front: "A", back: "A" }, "front nine Ann Zz, back nine Ann Zz"],
-    ["no back nine", { front: "H", back: n }, "front nine halved, back nine waiting"],
+    ["no back nine", { front: "H", back: n }, "front nine halved, back nine Ann Zz"],
   ])("mine landed, its answer was lost, and the match has %s since: the club's are named, never mine, and added again mine go in", async (_, theirs, holds) => {
     await applied();
     await lands();

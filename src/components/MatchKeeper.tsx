@@ -680,7 +680,7 @@ function TapCard(props: MatchKeeperProps) {
       matchQueue.settle(stamped(fitCard<HoleResult>([], holeCount), written));
       sender.replaced(written);
       // What the Nassau now holds, in the words its line uses (QS2): the nines the answer has, never the ones sent.
-      setSavedNote(theirs ? ninesStoodWords(theirs, { a: sideA, b: sideB }, "phone") : asksNines && club.nines ? savedWithNinesWords(club.nines) : "");
+      setSavedNote(theirs ? ninesStoodWords(theirs, { a: sideA, b: sideB }, "phone", resultWinner) : asksNines && club.nines ? savedWithNinesWords(club.nines, resultWinner, { a: sideA, b: sideB }) : "");
     });
   };
 
@@ -713,7 +713,7 @@ function TapCard(props: MatchKeeperProps) {
    */
   const marks = sideMarks(sideA, sideB);
   // Three results that cannot all be true are refused where the press is.
-  const ninesProblem = asksNines ? ninesRefusal(resultWinner, nines, { a: sideA, b: sideB }) : null;
+  const ninesProblem = asksNines ? ninesRefusal(resultWinner, nines, { a: sideA, b: sideB }, resultMargin) : null;
   const openIt = openNow && <OpenMatch name={openNow} />;
 
   return (

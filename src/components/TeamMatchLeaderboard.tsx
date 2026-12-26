@@ -63,8 +63,8 @@ export function TeamMatchLeaderboard({
                     </div>
                   )}
                   {/* A Final result's Nassau nines nobody has given, against the
-                      pairing: this side's points are not complete until they are (QS2). */}
-                  {(r.waiting ?? []).map((w, i) => (
+                      pairing: this side's points are not complete until they are (QS2), or the results are final. */}
+                  {[...(r.waiting ?? []), ...(r.notGiven ?? [])].map((w, i) => (
                     <div key={i} className="text-muted" style={{ fontSize: 13 }}>
                       {w}
                     </div>

@@ -105,6 +105,49 @@ describe("a status move is asked of the machine", () => {
   });
 
   /**
+   * A NASSAU NINE OF A FINAL RESULT THAT NOBODY GAVE (the Golf Pro, 25 Dec 2026). Once the results are final nobody can give it, so it is
+   * asked, and never refused: the players may be gone. The sentences are the ruling's, letter for letter.
+   */
+  describe("a final result with a Nassau nine not given", () => {
+    const over = playedOut(FAMILY_FIXTURES.stroke());
+    const asks = (notGivenNines: TournamentFacts["notGivenNines"], more: Partial<TournamentFacts> = {}) => {
+      const st = tournamentStatus({ ...over, leagueNassau: true, notGivenNines, ...more });
+      expect(st.refusals.complete, "asked, never refused").toBeNull();
+      return st.asks.complete;
+    };
+    const SHORT = "The side that won a match won at least one of its nines, so its points may be short.";
+    const ADD = "press Keep playing and add the nines on Score entry. Enter a nine the players did not finish as Halved.";
+    const ONE = `1 match in Round 2 came in as a final result with a Nassau nine not given. Making the results final leaves that nine with nobody: it scores no point and pays nobody in a Nassau. ${SHORT} To count it, ${ADD}`;
+
+    it("one match, one nine; one match, both; several matches in two rounds", () => {
+      expect(asks([{ label: "Round 2", matches: 1, nines: 1 }])).toBe(ONE);
+      expect(asks([{ label: "Round 2", matches: 1, nines: 2 }])).toBe(
+        `1 match in Round 2 came in as a final result with its Nassau nines not given. Making the results final leaves those nines with nobody: they score no point and pay nobody in a Nassau. ${SHORT} To count them, ${ADD}`,
+      );
+      expect(asks([{ label: "Round 2", matches: 2, nines: 3 }, { label: "Round 4", matches: 1, nines: 1 }])).toBe(
+        `3 matches in Rounds 2 and 4 came in as final results with Nassau nines not given. Making the results final leaves those nines with nobody: they score no point and pay nobody in a Nassau. ${SHORT} To count them, ${ADD}`,
+      );
+    });
+
+    it("only a staked Nassau, no league: nothing is said of points", () => {
+      expect(asks([{ label: "Round 2", matches: 1, nines: 1 }], { leagueNassau: false })).toBe(
+        `1 match in Round 2 came in as a final result with a Nassau nine not given. Making the results final leaves that nine with nobody: it pays nobody in a Nassau. To count it, ${ADD}`,
+      );
+      expect(asks([{ label: "Round 2", matches: 2, nines: 4 }], { leagueNassau: false })).toBe(
+        `2 matches in Round 2 came in as final results with Nassau nines not given. Making the results final leaves those nines with nobody: they pay nobody in a Nassau. To count them, ${ADD}`,
+      );
+    });
+
+    it("after the nines the close halves, before the games nobody won; and none missing asks nothing", () => {
+      const said = asks([{ label: "Round 2", matches: 1, nines: 1 }], { halvedNines: [{ label: "Round 1", count: 1 }], unwonContests: ["Best shirt"] });
+      expect(said).toBe(
+        `1 match in Round 1 has a nine unfinished: making the results final halves it, so nobody wins that nine in a Nassau. If one side gave it up, give the other side the holes left first. ${ONE} Nobody is named as the winner of Best shirt, so every stake in it goes back. You can still name a winner afterwards.`,
+      );
+      expect(asks([])).toBeNull();
+    });
+  });
+
+  /**
    * ROW 66 (Golf Product Lead, 25 Dec 2026, rulings 1 to 5; the golf is the Golf Pro's). A match stopped short is the Committee's to
    * decide (Rule 5.7): no Rule halves it, and nobody has won it, for a side 2 up with 5 to play has not (Rule 3.2a(3)). While the
    * tournament is live it waits. Once the results are final nobody can decide it, so neither side is ever paid for it, a nine

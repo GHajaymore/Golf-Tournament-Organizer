@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { LeagueMeetings } from "@/components/LeagueMeetings";
 import { LeagueTable } from "@/components/LeagueTable";
-import { finishedPairingPoints, meetingPoints, nineUnfinished, pairingFinished, type LeagueHolesRule, type LeaguePointsSystem, type PointsCorrection } from "@/lib/domain/league-meeting";
+import { finishedPairingPoints, meetingPoints, nineUnfinished, pairingSettled, type LeagueHolesRule, type LeaguePointsSystem, type PointsCorrection } from "@/lib/domain/league-meeting";
 import type { HoleResult } from "@/lib/domain/types";
 import { marginToHoles } from "@/lib/domain/match";
 import type { ResultOnly } from "@/lib/domain/result-only";
@@ -33,7 +33,7 @@ function draw(system: LeaguePointsSystem, holes: HoleResult[][], roundClosed = f
       ...p,
       aName: `zz one ${i}`, bName: `zz two ${i}`, clubA: "x", clubB: "y", clubAName: "zz X", clubBName: "zz Y",
       matchId: `m${i}`, aId: `one${i}`, bId: `two${i}`, absence: null,
-      finished: pairingFinished(p, system), points: finishedPairingPoints(p, system), corrected: [],
+      finished: pairingSettled(p, system), points: finishedPairingPoints(p, system), corrected: [],
     };
   });
   const by = new Map(meetingPoints(pairings, system).map((r) => [r.teamId, r.points]));
@@ -76,7 +76,9 @@ describe("a four-ball of a Nassau week given as a Final result", () => {
     for (const closed of [false, true]) {
       const html = phoned({ front: "A", back: null }, closed);
       expect(html).toContain("6&amp;5");
-      expect(html).toContain("Not in the table yet. Waiting on the back nine.");
+      expect(html).toContain("Overall counted. Waiting on the back nine.");
+      // The front and the match, and the meeting's own total with them.
+      expect(html.split("2.00 – 0.00")).toHaveLength(3);
       expect(html).not.toContain("halved");
       expect(html).not.toContain("points count when it is finished");
     }

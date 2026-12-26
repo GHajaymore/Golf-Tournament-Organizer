@@ -41,7 +41,7 @@ describe("a match table's columns, header against cell", () => {
     const system = Object.keys(LEAGUE_POINTS_LABEL)[0] as LeaguePointsSystem;
     const row = {
       teamId: "t1", name: "Zz Reds", members: [], memberIds: [], played: 6, wins: 3, halved: 1, losses: 2,
-      holesDiff: 4, points: 3.5, waiting: [], rank: 1,
+      holesDiff: 4, points: 3.5, waiting: [], notGiven: [], rank: 1,
     } as unknown as TeamMatchRow;
     const html = renderToStaticMarkup(<TeamMatchLeaderboard format="Four-Ball" rows={[row]} system={system} />);
     const c = columns(html);

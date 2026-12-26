@@ -1297,7 +1297,7 @@ function EntryScreen({
         if (res.ok && res.notIn) return { ...res, ok: false, error: MATCH_CHANGED_ELSEWHERE };
         // The nines the answer holds, never the ones sent (Golf's ruling d3, 25 Dec 2026).
         const theirs = res.changed?.nines;
-        if (sent && res.ok) ninesSaid = theirs ? `${versusOf(m)}: ${ninesStoodWords(theirs, { a: m.aName, b: m.bName }, "desk")}` : res.nines ? savedWithNinesWords(res.nines) : "";
+        if (sent && res.ok) ninesSaid = theirs ? `${versusOf(m)}: ${ninesStoodWords(theirs, { a: m.aName, b: m.bName }, "desk", by)}` : res.nines ? savedWithNinesWords(res.nines, by, { a: m.aName, b: m.bName }) : "";
         const over = res.changed;
         const gave = over?.conceded ? sideThatConceded({ forfeitedBy: res.match?.forfeitedBy, playerAId: m.aId, playerBId: m.bId }) : null;
         if (!over || gave === null) return res;
@@ -1464,7 +1464,7 @@ function EntryScreen({
    */
   const asksNines = !!active.asksNines && winner !== "H";
   const nines: ResultOnly = ninesFor.id === active.id ? ninesFor.value : active.resultOnly ?? NO_NINES;
-  const ninesProblem = asksNines ? ninesRefusal(winner, nines, { a: active.aName, b: active.bName }) : null;
+  const ninesProblem = asksNines ? ninesRefusal(winner, nines, { a: active.aName, b: active.bName }, margin) : null;
 
   const doApplyResult = () => {
     if (resultRefusal) return;

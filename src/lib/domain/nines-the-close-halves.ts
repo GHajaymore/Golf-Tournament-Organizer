@@ -1,5 +1,8 @@
 import { storedNineUnfinished } from "./league-meeting";
+import { ninesWaiting, playNassau } from "./nassau";
 import { groupOfGame } from "./pot-audience";
+import { readResultOnly } from "./result-only";
+import type { HoleResult } from "./types";
 
 /** A Nassau side game on the round, as the close reads it: whose matches it rides on, and whether anything is staked. */
 export interface NassauOnTheRound {
@@ -36,7 +39,35 @@ export interface MatchOfTheRound {
  *
  * Every argument is REQUIRED, so no reader can count a league's nines and forget a staked game's, or the reverse.
  */
-export function ninesTheCloseHalves<M extends MatchOfTheRound>(input: {
+export function ninesTheCloseHalves<M extends MatchOfTheRound>(input: NassauReaders<M> & {
+  /** The hole the match went off (`matchStartsOf`). */
+  startOf: (m: M) => number;
+}): number {
+  const ridesOn = aNassauReads(input);
+  return input.matches.filter((m) => ridesOn(m) && aNineTheCloseHalves(m, input.startOf(m))).length;
+}
+
+/**
+ * THE MATCHES MAKE RESULTS FINAL LEAVES WITH A NASSAU NINE THAT IS NOBODY'S (the Golf Pro, 25 Dec 2026), and how many nines each is
+ * short: a Final result whose nines were not given, after the ones the result proves (`ninesKnown`). While the tournament is live they
+ * can be added; once it is final nobody can, so the organizer is asked. The same Nassaus read a match as above, league or staked.
+ */
+export function ninesNobodyGave<M extends MatchOfTheRound>(input: NassauReaders<M>): { matches: number; nines: number } {
+  const ridesOn = aNassauReads(input);
+  const short = input.matches.filter((m) => ninesNotGiven(m) > 0 && ridesOn(m));
+  return { matches: short.length, nines: short.reduce((n, m) => n + ninesNotGiven(m), 0) };
+}
+
+/** The match's own half of that rule: how many of its nines nobody gave. None on a card, of a halve, or over nine holes. */
+export function ninesNotGiven(m: MatchOfTheRound): number {
+  const given = readResultOnly(m);
+  if (!given) return 0;
+  const waits = ninesWaiting(playNassau(JSON.parse(m.holes) as HoleResult[], 1, given));
+  return Number(waits.front) + Number(waits.back);
+}
+
+/** What says which matches a Nassau reads: the league's points, or a staked game that rides on them. */
+interface NassauReaders<M extends MatchOfTheRound> {
   /** The tournament scores league Nassau points (`event.leaguePoints === "nassau"`). */
   leagueNassau: boolean;
   /** The round's Nassau side games (`kind: "nassau"`), staked or not. */
@@ -46,18 +77,18 @@ export function ninesTheCloseHalves<M extends MatchOfTheRound>(input: {
   matches: readonly M[];
   /** Everybody on the match's two sides: the two players of a singles, the members of each side otherwise. */
   playersOf: (m: M) => readonly string[];
-  /** The hole the match went off (`matchStartsOf`). */
-  startOf: (m: M) => number;
-}): number {
+}
+
+/** Whether a Nassau reads a match: the one answer, for a nine the close halves and for one nobody gave. */
+function aNassauReads<M extends MatchOfTheRound>(input: NassauReaders<M>): (m: M) => boolean {
   const staked = input.nassaus.filter((g) => g.buyInCents > 0 || (g.stakeNote ?? "").trim() !== "");
   const groups = staked.map((g) => groupOfGame(g, input.teeSheetJson));
   const fieldWide = input.leagueNassau || groups.some((g) => g === null);
-  const ridesOn = (m: M): boolean => {
+  return (m) => {
     if (fieldWide) return true;
     const players = input.playersOf(m);
     return players.length > 0 && groups.some((g) => g !== null && players.every((id) => g.includes(id)));
   };
-  return input.matches.filter((m) => ridesOn(m) && aNineTheCloseHalves(m, input.startOf(m))).length;
 }
 
 /**

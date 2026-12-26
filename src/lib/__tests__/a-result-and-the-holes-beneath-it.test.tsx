@@ -227,7 +227,9 @@ describe("the nines of a result, on the phone", () => {
 
   it.each<[string, ResultOnly, string]>([
     ["other nines", THEIRS, "front nine Oaks, back nine halved"],
-    ["the front nine alone", { front: "B", back: n }, "front nine Pines, back nine waiting"],
+    ["the front nine alone", { front: "A", back: n }, "front nine Oaks, back nine waiting"],
+    // Oaks won the match, so with the front to Pines the back is Oaks's: it pays, and is not said to wait.
+    ["the loser's front nine alone", { front: "B", back: n }, "front nine Pines, back nine Oaks"],
   ])("mine is in, somebody else gives the match %s, and mine arrives again: the club's are named, and pressed again mine go in", async (_, theirs, holds) => {
     await enters({ between: () => atTheClub.somebodyElsePuts(holding(theirs)) });
     expect(atTheClub.held(), "theirs stand").toEqual(holding(theirs));
