@@ -86,7 +86,8 @@ describe("the console shell and the leaderboard import only the leaf they need",
     const layout = readSource("src/app/(app)/layout.tsx");
     expect(valueImports(layout)).not.toContain("@/components/LifecycleStepper");
     expect(valueImports(layout)).toContain("@/components/LifecycleStepperLazy");
-    // And the desktop frame (RD-15) and the phone's (RD-16) the same way: no page is sent it for a request that cannot draw it.
+    // And the desktop frame (RD-15) and the phone's (RD-16) the same way: no page is sent its script for a request that cannot draw it.
+    // Their style sheets do come with the page, on purpose (`late-parts-bring-no-style.test.ts`).
     expect(valueImports(layout).filter((s) => s.startsWith("@/components/shell/"))).toEqual(["@/components/shell/ConsoleFrameLazy", "@/components/shell/PhoneFrameLazy"]);
   });
 });

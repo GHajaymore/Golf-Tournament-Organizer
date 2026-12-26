@@ -216,11 +216,36 @@ function carriesReplayFix(label) {
   return false;
 }
 
+/** Style sheets that a part of ours loaded late would fetch for itself: docs/claude/design.md, "A part loaded late brings no style sheet". */
+export function lateSheets(parts) {
+  const ours = Object.entries(parts ?? {}).map(([part, held]) => [part.replaceAll("\\", "/"), held.files]).filter(([part]) => !part.startsWith("../"));
+  if (ours.length === 0) return ["no part of ours is loaded late in react-loadable-manifest.json: was this a Next build?"];
+  return ours.flatMap(([part, files]) => files.filter((f) => f.endsWith(".css")).map((f) => `${part}: ${f}`));
+}
+
+function bringsNoLateSheet(label) {
+  let parts = null;
+  try {
+    parts = JSON.parse(fs.readFileSync(path.join(dist, "react-loadable-manifest.json"), "utf8"));
+  } catch {
+    // Unreadable is a refusal too: lateSheets says so.
+  }
+  const found = lateSheets(parts);
+  if (found.length === 0) {
+    console.log(`[build-checked] ${label}: no part loaded late brings a style sheet`);
+    return true;
+  }
+  console.error(`[build-checked] ${label}: A STYLE SHEET COMES LATE. Import it in the module that loads the part.`);
+  for (const f of found) console.error(`  - ${f}`);
+  // The end-to-end build only warns: a planted fault has to reach the browser test (error-screen-way-back.spec.ts).
+  return !!process.env.NEXT_NO_STANDALONE;
+}
+
 const isMain = !!process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
 
 if (isMain) {
   if (process.argv.includes("--check")) {
-    process.exit(check("check") && carriesReplayFix("check") ? 0 : 1);
+    process.exit(check("check") && carriesReplayFix("check") && bringsNoLateSheet("check") ? 0 : 1);
   }
 
   const first = await build();
@@ -241,14 +266,14 @@ if (isMain) {
       console.error("[build-checked] build 2 failed as well — not retrying again.");
       process.exit(retry.code);
     }
-    process.exit(check("build 2") && carriesReplayFix("build 2") ? 0 : 1);
+    process.exit(check("build 2") && carriesReplayFix("build 2") && bringsNoLateSheet("build 2") ? 0 : 1);
   }
 
   // The manifests are the fault a rebuild can clear. A bundle without the fix is not: it fails here.
-  if (check("build 1")) process.exit(carriesReplayFix("build 1") ? 0 : 1);
+  if (check("build 1")) process.exit(carriesReplayFix("build 1") && bringsNoLateSheet("build 1") ? 0 : 1);
 
   console.error("[build-checked] Rebuilding once — see the note at the top of scripts/build-checked.mjs.");
   const second = await build();
   if (second.code !== 0) process.exit(second.code);
-  process.exit(check("build 2") && carriesReplayFix("build 2") ? 0 : 1);
+  process.exit(check("build 2") && carriesReplayFix("build 2") && bringsNoLateSheet("build 2") ? 0 : 1);
 }

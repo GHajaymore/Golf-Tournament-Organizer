@@ -1,5 +1,6 @@
 "use client";
 import dynamic from "next/dynamic";
+import "./lifecycle-stepper.css"; // here, not in the part: a part loaded late brings no style sheet of its own (docs/claude/design.md)
 import { orNeedsSignal } from "./LazyPanel";
 import type { LifecycleTrack } from "@/lib/domain/lifecycle-track";
 import type { StepperPress } from "./LifecycleStepper";
@@ -8,9 +9,12 @@ import type { StepperPress } from "./LifecycleStepper";
  * THE LIFECYCLE STEPPER, LOADED ONLY WHEN IT IS DRAWN (B180).
  *
  * The console's layout mounts the stepper on every screen of an event (a casual round and a club with no event have no track).
- * Made with `next/dynamic` it is its own chunk, fetched, with its style sheet, only by a request whose layout hands it a track, so
+ * Made with `next/dynamic` it is its own chunk, fetched only by a request whose layout hands it a track, so
  * a casual round's one screen and the eventless club screens never download it (`weight.spec.ts`). Rendered on the server
  * (`ssr` is left on), so the first paint is the same.
+ *
+ * ITS STYLE SHEET IS NOT LATE: it is imported here, so it comes with every console page (2 KB gzipped). A sheet that comes with a late
+ * part can leave a failed screen white (`late-parts-bring-no-style.test.ts`).
  */
 const Stepper = dynamic(() => orNeedsSignal(() => import("./LifecycleStepper").then(({ LifecycleStepper }) => LifecycleStepper)));
 

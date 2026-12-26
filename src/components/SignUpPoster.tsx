@@ -94,40 +94,40 @@ export function SignUpPoster({
               background: #fff; color: #000; border-radius: 10px; padding: 28px 20px; text-align: center;
               display: flex; flex-direction: column; align-items: center; gap: 10px;
             }
-            .signup-poster .sp-name { font-size: 24px; font-weight: 700; line-height: 1.2; text-wrap: balance; }
-            .signup-poster .sp-line { font-size: 15px; }
+            .signup-poster .poster-name { font-size: 24px; font-weight: 700; line-height: 1.2; text-wrap: balance; }
+            .signup-poster .poster-line { font-size: 15px; }
             .signup-poster svg { width: min(80mm, 72vw); height: auto; display: block; }
-            .signup-poster .sp-link { display: block; color: inherit; text-decoration: none; }
-            .signup-poster .sp-scan { font-size: 22px; font-weight: 700; }
-            .signup-poster .sp-url { font-size: 13px; overflow-wrap: anywhere; max-width: 60ch; }
+            .signup-poster .poster-link { display: block; color: inherit; text-decoration: none; }
+            .signup-poster .poster-scan { font-size: 22px; font-weight: 700; }
+            .signup-poster .poster-url { font-size: 13px; overflow-wrap: anywhere; max-width: 60ch; }
             @media print {
               body * { visibility: hidden; }
               #signup-poster, #signup-poster * { visibility: visible; }
               #signup-poster { position: absolute; left: 0; top: 0; width: 100%; }
               .signup-poster { border-radius: 0; padding-top: 20mm; }
-              .signup-poster .sp-name { font-size: 30pt; }
-              .signup-poster .sp-scan { font-size: 26pt; }
+              .signup-poster .poster-name { font-size: 30pt; }
+              .signup-poster .poster-scan { font-size: 26pt; }
             }
           `}</style>
           <div id="signup-poster">
             {drawn && (
               <section className="signup-poster" aria-label={`Sign-up poster for ${name}`} data-link={url}>
-                <div className="sp-name">{name}</div>
-                {(when || where) && <div className="sp-line">{[when, where].filter(Boolean).join(" · ")}</div>}
+                <div className="poster-name">{name}</div>
+                {(when || where) && <div className="poster-line">{[when, where].filter(Boolean).join(" · ")}</div>}
                 {/* Tappable (2026-11-05): the code is a link to its own address, so a phone showing the
                     poster can open what a camera would. On paper it is only ink. */}
-                <a href={url} target="_blank" rel="noopener noreferrer" className="sp-link" aria-label={`Open the sign-up link of ${name}`}>
+                <a href={url} target="_blank" rel="noopener noreferrer" className="poster-link" aria-label={`Open the sign-up link of ${name}`}>
                   <svg viewBox={`0 0 ${drawn.size} ${drawn.size}`} role="img" aria-label={`QR code for the sign-up link of ${name}`} shapeRendering="crispEdges">
                     <rect width={drawn.size} height={drawn.size} fill="#fff" />
                     <path d={drawn.d} fill="#000" />
                     {drawn.logo && <QrLogoMark logo={drawn.logo} />}
                   </svg>
                 </a>
-                <div className="sp-scan">Scan to sign up</div>
-                {guests && <div className="sp-line">{GUEST_WORDS.posterGuests}</div>}
-                <div className="sp-url">No camera? Go to {short}</div>
+                <div className="poster-scan">Scan to sign up</div>
+                {guests && <div className="poster-line">{GUEST_WORDS.posterGuests}</div>}
+                <div className="poster-url">No camera? Go to {short}</div>
                 {code && (
-                  <div className="sp-url" data-testid="poster-code">
+                  <div className="poster-url" data-testid="poster-code">
                     Or go to {host}/register and type <strong style={{ fontSize: 22, letterSpacing: "0.08em", whiteSpace: "nowrap" }}>{code}</strong>
                   </div>
                 )}

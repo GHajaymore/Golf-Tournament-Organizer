@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { manifestProblems } from "../../../scripts/build-checked.mjs";
+import { lateSheets, manifestProblems } from "../../../scripts/build-checked.mjs";
 
 /**
  * The check that turns the intermittent "Could not find the module … in the
@@ -29,5 +29,11 @@ describe("the client-manifest consistency check", () => {
   it("ignores framework entries outside the app's own source", () => {
     const withFramework = new Set([...page("A"), "/repo/node_modules/next/dist/client/x.js"]);
     expect(manifestProblems({ "a/page": withFramework, "b/page": page("A") })).toEqual([]);
+  });
+
+  it("names a style sheet a late part would fetch, and refuses a list with no part of ours", () => {
+    expect(lateSheets({ "components\\A.tsx -> ./B": { id: 1, files: ["static/chunks/1.js", "static/css/1.css"] } })).toEqual(["components/A.tsx -> ./B: static/css/1.css"]);
+    expect(lateSheets({ "components/A.tsx -> ./B": { id: 1, files: ["static/chunks/1.js"] } })).toEqual([]);
+    for (const none of [null, {}, { "../node_modules/next/x.js -> ../y": { id: 2, files: [] } }]) expect(lateSheets(none)[0]).toContain("no part of ours");
   });
 });

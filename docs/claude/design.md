@@ -69,6 +69,10 @@ Every redesigned set-up room is made of the parts in `src/components/room/`. Mea
 - **Cost.** `themeCss` works out only what it draws, and a ramp once solved is kept (`theme-css-does-no-extra-work.test.ts` counts the shades tried). The frame that draws above a room sets `--r-above` when its height changes.
 - **A block nobody draws yet** is listed with the room it is written for (`WAITS_FOR_ROOM` in `domain-is-reachable.test.ts`) and fails the day that room is switched on without it. A sample on `/styleguide` does not count as drawn.
 
+## A part loaded late brings no style sheet (26 Dec 2026)
+
+A component loaded with `dynamic()` or `lazy()` imports no style sheet, nor does anything it imports. **The module that loads it imports the sheet** (`LifecycleStepperLazy` brings `lifecycle-stepper.css`), so the style comes with the page and only the script comes late. Why: a screen whose server render failed is drawn in the browser, and React shows nothing of it until each style sheet it asked for is in. A sheet the page did not name is fetched through a link React adds itself; if that link is swept away before the sheet arrives, which happens when the files come in an unlucky order, the page stays white for a minute, with no message and no way back. Measured on a failed dashboard: 50 white in 1,200. A `loading` is not a cure. What it costs is style on console pages that do not draw the part (the stepper's and the two frames' sheets are about 6 KB gzipped together), and one more care: **a sheet that comes with every page may name nothing another component uses**. The sign-up poster shared three class names with the phone's frame, and on a phone its link would have spread over whatever it stands in. `late-parts-bring-no-style.test.ts` holds both; `package.json`'s `sideEffects` names the module that imports a sheet, so it moves with the import.
+
 ## A button that says a name wraps (23 Dec 2026)
 
 `.btn` is `white-space: nowrap`: right for "Save", wrong for "Replace <player>", which pushes a 320px page sideways. A name is never cut short with an ellipsis on a button that acts on a person, because two members can share their first 25 letters. So:
