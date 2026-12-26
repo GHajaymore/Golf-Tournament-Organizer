@@ -605,6 +605,22 @@ it("case 8: the marker's phone sends a 5 to her certified card: refused in the m
   expect(await opened()).toEqual([]);
 });
 
+it("case 8 by round code: she certifies while the group's scorer sends a 5 for her: refused in the marker's own words, with no card to choose from", async () => {
+  await prisma.stage.update({ where: { id: stageId }, data: { scoreKeeping: "group" } });
+  try {
+    signedIn = null;
+    code = { eventId, stageId, playerId: p.ben, playerName: `${TAG} ben`, roundLabel: "Round 1" };
+    meanwhile.run = () => prisma.scorecard.updateMany({ where: { stageId, playerId: p.ann }, data: { status: "certified", certifiedBy: `${TAG} ann`, certifiedAt: new Date() } });
+    const res = await play.savePlayCard(given(FOURS, 1, 5), { playerId: p.ann, read: FOURS });
+    expect(meanwhile.ran, "CONTROL: it was certified in between").toBe(1);
+    expect(res).toEqual({ ok: false, error: SIGNED_PARTNER_REFUSAL(`${TAG} ann`) });
+    expect(await stands()).toEqual({ first: 4, status: "certified" });
+  } finally {
+    await prisma.stage.update({ where: { id: stageId }, data: { scoreKeeping: "each" } });
+    await prisma.scoringKeeper.deleteMany({ where: { stageId } });
+  }
+});
+
 it("case 31: an organizer who plays, 20 minutes on: a player on My card, and the committee at the desk, by name", async () => {
   const page = await aPage();
   await certified(SIGNED_IN, page);
