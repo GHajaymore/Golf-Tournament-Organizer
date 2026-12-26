@@ -62,12 +62,12 @@ function walk(name: string, title: string, body: (w: Walk) => Promise<void>) {
  * by the club), so there she did it on her other phone, and this one is loaded again.
  */
 async function flag(page: Page, card: OwnCard, door: (typeof DOORS)[number]) {
-  if (door.key === "mine") {
-    await page.getByRole("button", { name: "Something on this card is wrong" }).click();
-    await page.getByRole("button", { name: "Flag it" }).click();
-  } else {
+  if (door.key === "code") {
     await prisma.scorecard.updateMany({ where: { stageId: card.stageId, playerId: card.ann.id }, data: { status: "disputed" } });
     await page.reload();
+  } else {
+    await page.getByRole("button", { name: "Something on this card is wrong" }).click();
+    await page.getByRole("button", { name: "Flag it" }).click();
   }
   await expect(page.getByText(FLAGGED), "a card flagged after it was certified does not say what can be done").toBeVisible({ timeout: 30_000 });
   await expect.poll(card.club, { timeout: 30_000, message: "CONTROL: it is not flagged at the club" }).toEqual({ seventh: 4, status: "disputed" });
