@@ -64,35 +64,41 @@ async function draft(club: Club, name: string, day: string) {
  * `toBeVisible` passes on words below the fold, and "in the window" passes on words behind a bar that stays put or scrolled out of their
  * own box. So each drawn line is asked two things: is it inside the window, and is it the thing on top at its own middle. The answer is the
  * lines that fail, in words, and empty when all of it can be read; words that draw no line at all are a failure too.
+ *
+ * The page is asked for the paragraph by what it says, never through the locator (`firefox-two-worlds.ts`): the one drawn with those words.
  */
 async function linesOutOfSight(words: Locator, settleMs = 1500): Promise<string[]> {
-  return words.evaluate(
-    (el, ms) =>
+  const said = await words.innerText();
+  return words.page().evaluate(
+    ({ said, settleMs }) =>
       new Promise<string[]>((resolve) => {
         const read = () => {
+          const drawn = [...document.querySelectorAll("p")].filter((p) => p.innerText === said && p.getClientRects().length > 0);
+          if (drawn.length !== 1) return resolve([`${drawn.length} paragraphs are drawn with these words`]);
+          const [paragraph] = drawn;
           const range = document.createRange();
-          range.selectNodeContents(el);
+          range.selectNodeContents(paragraph);
           const lines = [...range.getClientRects()].filter((r) => r.width > 1 && r.height > 1);
           if (lines.length === 0) return resolve(["no words are drawn"]);
           const wide = window.innerWidth;
           const high = window.innerHeight;
           const out: string[] = [];
           for (const [i, r] of lines.entries()) {
-            const said = `line ${i + 1} of ${lines.length}`;
+            const which = `line ${i + 1} of ${lines.length}`;
             if (r.top < -1 || r.left < -1 || r.bottom > high + 1 || r.right > wide + 1) {
-              out.push(`${said} is at ${Math.round(r.top)}-${Math.round(r.bottom)}px down a window of ${high}px`);
+              out.push(`${which} is at ${Math.round(r.top)}-${Math.round(r.bottom)}px down a window of ${high}px`);
               continue;
             }
             const top = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
-            if (!top || !el.contains(top)) out.push(`${said} is covered by ${top ? `${top.tagName.toLowerCase()}.${top.getAttribute("class") ?? ""}` : "nothing the window draws"}`);
+            if (!top || !paragraph.contains(top)) out.push(`${which} is covered by ${top ? `${top.tagName.toLowerCase()}.${top.getAttribute("class") ?? ""}` : "nothing the window draws"}`);
           }
           resolve(out);
         };
         const from = performance.now();
-        const tick = () => (performance.now() - from < ms ? void requestAnimationFrame(tick) : read());
+        const tick = () => (performance.now() - from < settleMs ? void requestAnimationFrame(tick) : read());
         requestAnimationFrame(tick);
       }),
-    settleMs,
+    { said, settleMs },
   );
 }
 
