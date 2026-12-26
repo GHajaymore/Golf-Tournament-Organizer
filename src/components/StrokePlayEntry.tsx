@@ -22,7 +22,7 @@ import { ChangedOnCards } from "@/components/ChangedHole";
 import { askedAbout, sameHole, twoAnswers } from "@/lib/domain/card-write";
 import { cardPickUps, pickUpFigure, pointsTableOf } from "@/lib/domain/card-points";
 import { figureOf, figuresOf, holedIn, holeWords, keptCard, marksOf, pickedUpAt, type KeptHole } from "@/lib/domain/phone-card";
-import { cardCame, cardChosen, cardGoes, firstDrawn, foundHere, holesNamed, orderOnCard, type CardOnSave, type SaveAnswer, type SaveGone } from "@/lib/domain/card-saves";
+import { cardCame, cardChosen, cardGoes, firstDrawn, foundHere, holesNamed, orderOnCard, theirsChosen, type CardOnSave, type SaveAnswer, type SaveGone } from "@/lib/domain/card-saves";
 import { pressesOnACard, type PressesOnACard } from "@/lib/domain/page-presses";
 import type { OrderAnswer } from "@/lib/domain/save-order";
 import { cardToSend, clubNow, notOkAnswer, thrownAnswer } from "@/lib/domain/club-card";
@@ -1171,11 +1171,14 @@ export function StrokePlayEntry({
               } else saveCards({ ...cards, [id]: mine }, id);
             }}
             onTakeTheirs={() => {
-              // Theirs on the holes both changed; a hole only typed here stays typed, and goes now.
+              // Theirs on the holes both changed; a hole only typed here stays typed, and goes now. So does theirs, said by somebody
+              // who has seen both, where this screen's own save may still land (a casual round sends by itself: the card has changed).
               const { id, theirs } = asking;
-              const { theirs: answer } = asking.both!;
+              const { mine, theirs: answer } = asking.both!;
+              const picked = theirsChosen<KeptHole>(savesOf(id), { holes: askedAbout(asking.both!), mine, theirs: answer });
+              const numbered = picked.goes.length > 0 && pressesOf(id).again(answer, picked.goes);
               lastSent.current[id] = JSON.stringify(theirs);
-              readAndShow(id, cardChosen<KeptHole>(savesOf(id), theirs), () => answer);
+              readAndShow(id, cardChosen<KeptHole>(numbered ? picked.card : savesOf(id), theirs), () => answer);
               noQuestion(id);
               refused.current = "";
               if (!casual && toSend(id, answer).waits.length > 0) saveCards({ ...cards, [id]: answer }, id);

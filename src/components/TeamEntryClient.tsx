@@ -11,7 +11,7 @@ import { NotSavedYet } from "@/components/NotSavedYet";
 import { CardConflict } from "@/components/CardConflict";
 import { ChangedOnCards } from "@/components/ChangedHole";
 import { useSaidOverCards } from "@/components/useSaidOver";
-import { cardCame, cardChosen, cardGoes, firstDrawn, foundHere, holesNamed, orderOnCard, type CardOnSave, type SaveAnswer, type SaveCameTo, type SaveGone } from "@/lib/domain/card-saves";
+import { cardCame, cardChosen, cardGoes, firstDrawn, foundHere, holesNamed, orderOnCard, theirsChosen, type CardOnSave, type SaveAnswer, type SaveCameTo, type SaveGone } from "@/lib/domain/card-saves";
 import { askedAbout, sameHole, twoAnswers, type CardCell } from "@/lib/domain/card-write";
 import { pressesOnACard, type PressesOnACard } from "@/lib/domain/page-presses";
 import type { OrderAnswer } from "@/lib/domain/save-order";
@@ -672,7 +672,10 @@ export function TeamEntryClient({
     const { key, theirs, both } = asking;
     const cells: readonly CardCell[] = both[whose];
     const card = asking.on!;
-    cardSaves.current[key] = cardChosen<CardCell>(savesOf(key), theirs);
+    // The club's, said by somebody who has seen both: a press too, where this screen's own save may still land.
+    const picked = whose === "theirs" ? theirsChosen<CardCell>(savesOf(key), { holes: askedAbout(both), mine: both.mine, theirs: both.theirs }) : null;
+    const numbered = picked !== null && picked.goes.length > 0 && pressesOf(key).again(both.theirs, picked.goes);
+    cardSaves.current[key] = cardChosen<CardCell>(numbered && picked ? picked.card : savesOf(key), theirs);
     showCells(key, () => cells);
     // Said again, by somebody who has now seen the club's.
     if (whose === "mine") pressesOf(key).again(cells, askedAbout(both));

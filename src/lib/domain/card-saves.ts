@@ -1,5 +1,5 @@
 import { adoptStored, sameHole, twoAnswers, type SaidOver } from "@/lib/domain/card-write";
-import { cardAnswered, cardSent, cardToSend, clubAgreed, clubHolds, clubNow, forgottenOn, heardLate, readWherePutBack, type ClubCard, type Unheard } from "@/lib/domain/club-card";
+import { cardAnswered, cardSent, cardToSend, clubAgreed, clubHolds, clubNow, clubsChosen, forgottenOn, heardLate, readWherePutBack, type ClubCard, type Unheard } from "@/lib/domain/club-card";
 import type { KeptCell } from "@/lib/domain/kept-typing";
 import { speaksForAll, type PressesOnACard } from "@/lib/domain/page-presses";
 import type { SaveFrom } from "@/lib/domain/save-order";
@@ -9,13 +9,14 @@ import type { SaveFrom } from "@/lib/domain/save-order";
  *
  * `club-card.ts` says what a card knows the club has. This is what such a screen does with it, card by card: each has its OWN
  * memory and its OWN numbered saves, so an answer goes to the card it was asked about and to no other. Both screens ask these
- * five, so neither holds a rule of its own:
+ * six, so neither holds a rule of its own:
  *
  *   firstDrawn   the card as the page drew it
  *   foundHere    a copy left on this phone is put back on the card
  *   cardGoes     a save goes: what it names as read, and its number
  *   cardCame     its answer: what the card knows now, what the screen shows, and what is to be done next
  *   cardChosen   the person answered "which score do you keep"
+ *   theirsChosen the same, with the club's score: which holes are a press of their own. Asked before `cardChosen`
  *
  * AND THE ORDER OF THE PRESSES (24 Dec 2026, `domain/page-presses.ts`): a save goes with the order its card says (`orderOnCard`),
  * and the club judges it by that. So what the club refused is a hole somebody else has written since, and is asked about however it
@@ -151,6 +152,15 @@ export function cardCame<C extends KeptCell>(
   const show = (now: readonly (C | null)[]) => adoptStored<C | null>(now, asked, stored);
   return { card: { ...numbered, club: agreed, said: stored }, show, then: cardToSend<C>(show(shown), agreed).waits.length > 0 ? "again" : "saved", over: [] };
 }
+
+/** Use theirs (`clubsChosen`): the holes that are a press of their own, and the card that remembers what this page had there. Before `cardChosen`. */
+export const theirsChosen = <C extends KeptCell>(
+  card: CardOnSave<C>,
+  chosen: { holes: readonly number[]; mine: readonly (C | null)[]; theirs: readonly (C | null)[] },
+): { card: CardOnSave<C>; goes: number[] } => {
+  const picked = clubsChosen<C>(card.club, { ...chosen, base: card.club.read, said: card.said });
+  return { card: { ...card, club: { ...card.club, unheard: picked.unheard } }, goes: picked.goes };
+};
 
 /** Keep mine, or Use theirs: either way this card has now read the club's (`clubAgreed`). */
 export const cardChosen = <C extends KeptCell>(card: CardOnSave<C>, theirs: readonly (C | null)[]): CardOnSave<C> => ({

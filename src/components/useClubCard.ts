@@ -80,6 +80,7 @@ const withMine = (taken: TakenIn, shown: Card): Card => taken.card.map((v, i) =>
  *
  * THE CLUB'S FIGURE CHOSEN IS A PRESS TOO (26 Dec 2026, `clubsChosen`). This phone's own older save may land after "Use theirs", so where
  * it still can the choice is numbered and goes, and the club takes the older press for what it is. A page that says no order is left as it was.
+ * A match kept on a phone (`matchCardSender`) and Score entry's cards (`card-saves.ts`) ask the same rule.
  */
 export function useClubCard({
   stageId,
@@ -421,7 +422,9 @@ export function useClubCard({
     remember(cardAnswered<KeptHole>(known(), mine, res.ok ? { is: "taken", stored: now.card } : { is: "refused" }));
     // The club says these are in dispute: where somebody has written them since, an older save of this page's is refused there too. A copy opened
     // again cannot say what it had read, so there it can still land, and a choice of the club's figure puts it back in doubt (`clubsChosen`).
-    if (disputed.length > 0) remember({ ...known(), unheard: forgottenOn<KeptHole>(unheard.current, disputed) });
+    // So only where the screen still shows what this save sent: a hole scored again since, or the club's figure chosen, has a later press to go.
+    const asSent = disputed.filter((i) => sameAnswer(shown()[i] ?? null, sent[i] ?? null));
+    if (asSent.length > 0) remember({ ...known(), unheard: forgottenOn<KeptHole>(unheard.current, asSent) });
     if (res.ok) rememberLanded(revisionOf(now.card) === revisionOf(sent) ? now.card : null);
     // Taken, and a hole this phone sent is not in the row: not landed, whatever the answer called itself. The queue says so.
     const changedHere = read.map((v, i) => (older.includes(i) ? (sent[i] ?? null) : v));

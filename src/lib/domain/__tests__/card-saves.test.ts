@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { writeWhatChanged } from "../card-write";
-import { cardCame, cardChosen, cardGoes, firstDrawn, foundHere, holesNamed, orderOnCard, type CardOnSave, type SaveAnswer } from "../card-saves";
+import { cardCame, cardChosen, cardGoes, firstDrawn, foundHere, holesNamed, orderOnCard, theirsChosen, type CardOnSave, type SaveAnswer } from "../card-saves";
 import { cardToSend, memoryFound, memoryKept } from "../club-card";
 import { openPage, pressesOnACard } from "../page-presses";
 
@@ -174,6 +174,24 @@ describe("three scores for one hole, none heard of, and the first score put back
     const wrong = ways.map((way) => ({ way: way.map((p) => `${p.v}${p.lands ? "" : " lost"}`).join(", "), ...play(way) }))
       .filter((r) => JSON.stringify([r.club, r.hole1, r.left, r.asked]) !== JSON.stringify([[4, 3], 4, [], false]));
     expect(wrong).toEqual([]);
+  });
+});
+
+/** "Use theirs" (26 Dec 2026). The club said 4, and a 6 is on the screen that may be on its way there. */
+describe("the club's score is chosen over the one here", () => {
+  const picks = (theirs: Hole) => {
+    const { card, goes } = theirsChosen<number>(firstDrawn<number>([4]), { holes: [0], mine: [6], theirs: [theirs] });
+    return { goes, card: cardChosen<number>(card, [theirs]) };
+  };
+
+  it("the 4 the club had said: a press of its own, and the hole waits, naming the 6, until a save is taken", () => {
+    const { goes, card } = picks(4);
+    expect({ goes, ...waiting(card, [4]) }).toEqual({ goes: [0], read: [6], waits: [0] });
+    expect(waiting(saved(card, [4], { is: "taken", stored: [4] }).card, [4])).toEqual({ read: [4], waits: [] });
+  });
+  it("a 7 somebody else has put there since: no press, and nothing waits", () => {
+    const { goes, card } = picks(7);
+    expect({ goes, ...waiting(card, [7]) }).toEqual({ goes: [], read: [7], waits: [] });
   });
 });
 

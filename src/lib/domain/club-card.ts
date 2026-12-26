@@ -119,7 +119,11 @@ export function clubAgreed<C extends KeptCell>(
  *
  * `mine` is the card on the screen as the person chose, `theirs` the one that takes its place; `base` and `said` are `clubAgreed`'s. Not
  * where the club's figure is somebody else's for certain: the club refuses the older save there, so nothing more need go. Nor on a
- * hole set aside. Remembered as sent before anything this page sends, so the first save the club takes answers for it.
+ * hole set aside.
+ *
+ * Remembered as sent before anything this page sends, whether it was remembered already or not, and in its own place: a refusal of the
+ * save that carried it answers for nothing, and a save the club takes answers for it. A 7 was sent, the club's 4 chosen before its answer,
+ * and the 7 refused: the hole was then in no doubt, the choice was never sent, and a 6 from before them both landed under the 4.
  */
 export function clubsChosen<C extends KeptCell>(
   club: ClubCard<C>,
@@ -131,7 +135,8 @@ export function clubsChosen<C extends KeptCell>(
   for (const hole of goes) {
     const v = mine[hole] ?? null;
     const before = unheard.get(hole) ?? [];
-    if (!before.some((e) => sameHole(e.v, v))) unheard.set(hole, [...before, { v, first: 0, last: 0 }]);
+    const there = before.some((e) => sameHole(e.v, v));
+    unheard.set(hole, there ? before.map((e) => (sameHole(e.v, v) ? { v: e.v, first: 0, last: e.last } : e)) : [...before, { v, first: 0, last: 0 }]);
   }
   return { goes, unheard };
 }

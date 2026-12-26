@@ -287,7 +287,11 @@ function StrokeCard(props: MatchStrokeKeeperProps) {
               sender.again(question.mine, askedAbout(question));
               goOn(question.keep);
             }}
-            onTakeTheirs={() => goOn(question.take)}
+            onTakeTheirs={() => {
+              // The club's, said by somebody who has seen both: a press too, where this phone's own may still land.
+              sender.theirs(askedAbout(question), question.mine, question.take.strokes, now.current.base);
+              goOn(question.take);
+            }}
           />
         </div>
       )}

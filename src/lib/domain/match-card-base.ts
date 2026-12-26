@@ -1,6 +1,6 @@
 import { adoptStored, differsOnlyWhereUntouched, sameHole, twoAnswers, type AnyHole, type CardCell, type PairNames, type SaidOver } from "@/lib/domain/card-write";
 import { holesNamed } from "@/lib/domain/card-saves";
-import { cardAnswered, cardSent, cardToSend, clubAgreed, clubHolds, clubNow, heardLate, memoryFound, memoryKept, notOkAnswer, readWhenReopened, readWherePutBack, TakenLate, thrownAnswer, type ClubCard, type KeptMemory } from "@/lib/domain/club-card";
+import { cardAnswered, cardSent, cardToSend, clubAgreed, clubHolds, clubNow, clubsChosen, heardLate, memoryFound, memoryKept, notOkAnswer, readWhenReopened, readWherePutBack, TakenLate, thrownAnswer, type ClubCard, type KeptMemory } from "@/lib/domain/club-card";
 import { cleanSeen, copyIsForThisDraw, madeInOf, type Sides } from "@/lib/domain/drawn-as-seen";
 import { pressesOnACard, speaksForAll } from "@/lib/domain/page-presses";
 import { namesRead, refusalOf, type KeptAs, type RefusalMarks } from "@/lib/domain/pending-card";
@@ -321,6 +321,9 @@ export function ownWritesAfter<C extends AnyHole>(input: {
  * stays in doubt (20 Dec 2026), because an older save still on its way lands whatever was chosen here; all but a hole somebody
  * else has scored since `base`, the card this screen had read, and since the club last said what it held (`clubAgreed`).
  *
+ * `theirs`, before it, where the club's figure was CHOSEN (26 Dec 2026): a press of its own on the holes where this page's own save may
+ * still land, so that the older one goes over nothing (`clubsChosen`). A page or a copy that says no order is left as it was.
+ *
  * `replaced`: the club took a Final result over every hole sent from here. It answers for all of them, as a taken save does.
  *
  * SENDS ARE NUMBERED. A save given up on may be answered after a newer one was, and what it says of the club is then out of
@@ -399,6 +402,12 @@ export function matchCardSender<C extends AnyHole = CardCell>(drawn: readonly (C
     club = clubNow<C>(club, stored);
     return { ...res, putBack: (shown, base) => readWherePutBack<C>(asItWas, { sent, shown, base: fitCard<C | null>(base, holes), stored }) };
   };
+  /** The club's figure is chosen on these holes (`clubsChosen`): a press where this page's own may still land. Before `holds`, which moves what the club has said. */
+  const theirs = (asked: readonly number[], mine: readonly (C | null)[], chosen: readonly (C | null)[], base: readonly (C | null)[]): void => {
+    const card = fitCard<C | null>(chosen, holes);
+    const picked = clubsChosen<C>(club, { holes: asked, mine: fitCard<C | null>(mine, holes), theirs: card, base: fitCard<C | null>(base, holes), said });
+    if (picked.goes.length > 0 && presses.again(card, picked.goes)) club = { ...club, unheard: picked.unheard };
+  };
   const holds = (card: readonly (C | null)[], base: readonly (C | null)[]): void => {
     club = clubAgreed<C>(club, fitCard<C | null>(card, holes), fitCard<C | null>(base, holes), said);
     said = club.read;
@@ -440,7 +449,7 @@ export function matchCardSender<C extends AnyHole = CardCell>(drawn: readonly (C
     return readWhenReopened<C>(found.unheard, read, found.read);
   };
   const { pressed, again, whole, answered } = presses;
-  return Object.assign(send, { reading, holds, replaced, copyOf, remembers, tookUp, pressed, again, whole, answered, forgets: presses.replaced });
+  return Object.assign(send, { reading, theirs, holds, replaced, copyOf, remembers, tookUp, pressed, again, whole, answered, forgets: presses.replaced });
 }
 
 /**

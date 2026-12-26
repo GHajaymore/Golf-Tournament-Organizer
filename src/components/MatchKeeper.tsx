@@ -888,7 +888,11 @@ function TapCard(props: MatchKeeperProps) {
               sender.again(question.mine, askedAbout(question));
               goOnFrom(question.mine, asked.theirs);
             }}
-            onTakeTheirs={() => goOnFrom(question.theirs, asked.theirs)}
+            onTakeTheirs={() => {
+              // The club's, said by somebody who has seen both: a press too, where this phone's own may still land.
+              sender.theirs(askedAbout(question), question.mine, question.theirs, now.current.base);
+              goOnFrom(question.theirs, asked.theirs);
+            }}
           />
         )}
         <div style={{ display: "flex", gap: 14, fontSize: 13 }}>

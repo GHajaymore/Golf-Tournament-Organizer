@@ -563,6 +563,38 @@ describe("the holes an answer names, on a card of nine", () => {
   });
 });
 
+/**
+ * "USE THEIRS" (26 Dec 2026). The club said 4, a 6 is on this card that may still land there, and the person is put the two. Hole 1 of two.
+ */
+describe("the club's figure is chosen over this card's own (theirs)", () => {
+  const four: MatchCardCells = [4, null];
+  const chosen = (club: MatchCardCells, writeNo: number | undefined) => {
+    const send = matchCardSender<CardCell>(four, 2, { writeNo });
+    send.pressed(0, 6);
+    const mine = send.copyOf({ strokes: [6, null], read: four }).from?.n[0] ?? 0;
+    send.theirs([0], [6, null], club, four);
+    send.holds(club, four);
+    return { send, mine, read: send.reading(club, club), order: send.copyOf({ strokes: club, read: club }).from };
+  };
+
+  it("the 4 the club had said: a press after the 6, and the hole waits, naming the 6, until a save is taken", async () => {
+    const { send, mine, read, order } = chosen(four, 5);
+    expect(mine, "CONTROL: the 6 was a press").toBeGreaterThan(0);
+    expect({ read, order: order?.n }).toEqual({ read: [6, null], order: [mine + 1, null] });
+    const value = send.copyOf({ strokes: four, read: four });
+    await send({ save: async () => ({ ok: true, card: four, writeNo: 5 }), matchId: "m", value });
+    expect(send.reading(four, four)).toEqual(four);
+  });
+  it("a 7 somebody else has put there since: no press, and nothing waits", () => {
+    const { read, order } = chosen([7, null], 5);
+    expect({ read, order: order?.n }).toEqual({ read: [7, null], order: [null, null] });
+  });
+  it("a page that says no order is left as it was", () => {
+    const { read, order } = chosen(four, undefined);
+    expect({ read, order }).toEqual({ read: four, order: undefined });
+  });
+});
+
 describe("a card in the queue and a concession (queuedFor)", () => {
   /**
    * Only a person's press of a result says what its page drew, and a card in the queue is no such press (24 Dec 2026, second pass). It
