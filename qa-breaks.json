@@ -1,0 +1,245 @@
+[
+  {
+    "what": "N1 a plain timeout is taken out for the extra run too, so it is tried twice in one night",
+    "file": "scripts/qa/mutation-crashes.mjs",
+    "from": "=> m.status === \"RuntimeError\");",
+    "to": "=> m.status === \"RuntimeError\" || m.status === \"Timeout\");",
+    "unit": [
+      "src/lib/__tests__/a-crashed-mutant-is-asked-again.test.ts"
+    ]
+  },
+  {
+    "what": "N2 the extra run's flag is ignored: mutation.mjs drops the plain timeouts again",
+    "file": "scripts/mutation.mjs",
+    "from": "!flag(\"--keep-timeouts\") && existsSync(INCREMENTAL)",
+    "to": "existsSync(INCREMENTAL)",
+    "unit": [
+      "src/lib/__tests__/a-crashed-mutant-is-asked-again.test.ts"
+    ]
+  },
+  {
+    "what": "N3 the extra run is started without the flag",
+    "file": "scripts/qa/mutation-part.mjs",
+    "from": "[...command, \"--keep-timeouts\"]",
+    "to": "[...command]",
+    "unit": [
+      "src/lib/__tests__/a-crashed-mutant-is-asked-again.test.ts"
+    ]
+  },
+  {
+    "what": "N4 the flag of ours is handed on to Stryker, which does not know it",
+    "file": "scripts/mutation.mjs",
+    "from": "\"--quiet\", \"--keep-timeouts\"];",
+    "to": "\"--quiet\"];",
+    "unit": [
+      "src/lib/__tests__/a-crashed-mutant-is-asked-again.test.ts"
+    ]
+  },
+  {
+    "what": "N5 a mutant lost twice over is counted as not caught instead of left without an answer",
+    "file": "scripts/qa/mutation-crashes.mjs",
+    "from": "return now ? { ...m, status: now.status,",
+    "to": "return now ? { ...m, status: now.status === \"RuntimeError\" ? \"Survived\" : now.status,",
+    "unit": [
+      "src/lib/__tests__/a-crashed-mutant-is-asked-again.test.ts"
+    ]
+  },
+  {
+    "what": "N6 a mutant the extra run does not have at all is counted as caught",
+    "file": "scripts/qa/mutation-crashes.mjs",
+    "from": "      return now ? { ...m, status: now.status, statusReason: now.statusReason } : m;",
+    "to": "      return now ? { ...m, status: now.status, statusReason: now.statusReason } : asked.has(key) ? { ...m, status: \"Killed\" } : m;",
+    "unit": [
+      "src/lib/__tests__/a-crashed-mutant-is-asked-again.test.ts"
+    ]
+  },
+  {
+    "what": "N7 every answer of the extra run is taken, so a slow mutant is re-rolled",
+    "file": "scripts/qa/mutation-crashes.mjs",
+    "from": "const now = asked.has(key) ? answers.get(key) : undefined;",
+    "to": "const now = answers.get(key);",
+    "unit": [
+      "src/lib/__tests__/a-crashed-mutant-is-asked-again.test.ts"
+    ]
+  },
+  {
+    "what": "N8 what the extra run answered otherwise is saved for the next night",
+    "file": "scripts/qa/mutation-crashes.mjs",
+    "from": "saved: without(second.saved, (key) => other.has(key))",
+    "to": "saved: without(second.saved, (key) => other.has(`${key} `))",
+    "unit": [
+      "src/lib/__tests__/a-crashed-mutant-is-asked-again.test.ts"
+    ]
+  },
+  {
+    "what": "N9 the cap on lost mutants is one too high",
+    "file": "scripts/qa/mutation-crashes.mjs",
+    "from": "if (lost > MAX_ASKED_AGAIN) return",
+    "to": "if (lost > MAX_ASKED_AGAIN + 1) return",
+    "unit": [
+      "src/lib/__tests__/a-crashed-mutant-is-asked-again.test.ts"
+    ]
+  },
+  {
+    "what": "N10 an extra run is started however little time is left",
+    "file": "scripts/qa/mutation-crashes.mjs",
+    "from": "if (minutes + EXTRA_RUN_MINUTES > limit) return",
+    "to": "if (minutes > limit) return",
+    "unit": [
+      "src/lib/__tests__/a-crashed-mutant-is-asked-again.test.ts"
+    ]
+  },
+  {
+    "what": "N11 the extra run is not stopped before the part itself is",
+    "file": "scripts/qa/mutation-crashes.mjs",
+    "from": "(limit - minutes - MINUTES_TO_FINISH) * 60_000",
+    "to": "(limit + MINUTES_TO_FINISH) * 60_000",
+    "unit": [
+      "src/lib/__tests__/a-crashed-mutant-is-asked-again.test.ts"
+    ]
+  },
+  {
+    "what": "N12 the extra run is asked for again while a mutant is still lost",
+    "file": "scripts/qa/mutation-crashes.mjs",
+    "from": "  const second = run(withoutCrashes(saved));\n",
+    "to": "  let second = run(withoutCrashes(saved));\n  if (second.report && crashedOf(second.report, pieces, cuts).length) second = run(withoutCrashes(saved));\n",
+    "unit": [
+      "src/lib/__tests__/a-crashed-mutant-is-asked-again.test.ts"
+    ]
+  },
+  {
+    "what": "N13 an extra run that broke off still has its report read",
+    "file": "scripts/qa/mutation-crashes.mjs",
+    "from": "if (!second.report || !second.saved) {",
+    "to": "if (!second.why && !second.report) {",
+    "unit": [
+      "src/lib/__tests__/a-crashed-mutant-is-asked-again.test.ts"
+    ]
+  },
+  {
+    "what": "N14 the first run's results are not put back after an extra run that broke off",
+    "file": "scripts/qa/mutation-crashes.mjs",
+    "from": "return { report: first, saved, ran: true,",
+    "to": "return { report: first, saved: null, ran: true,",
+    "unit": [
+      "src/lib/__tests__/a-crashed-mutant-is-asked-again.test.ts"
+    ]
+  },
+  {
+    "what": "N15 the deaths Stryker's own second try hid are not counted: only the words under a lost mutant",
+    "file": "scripts/qa/mutation-crashes.mjs",
+    "from": "matchAll(/ChildProcessProxy Child process",
+    "to": "matchAll(/Error: Child process",
+    "unit": [
+      "src/lib/__tests__/a-crashed-mutant-is-asked-again.test.ts"
+    ]
+  },
+  {
+    "what": "N16 a night with no log is said to have had no deaths",
+    "file": "scripts/qa/mutation-crashes.mjs",
+    "from": "aborts === null ? \"not counted, there is no Stryker log\"",
+    "to": "aborts === null ? \"0\"",
+    "unit": [
+      "src/lib/__tests__/a-crashed-mutant-is-asked-again.test.ts"
+    ]
+  },
+  {
+    "what": "N17 the log's line of deaths is not printed",
+    "file": "scripts/qa/mutation-part.mjs",
+    "from": "for (const l of night) console.log(l);",
+    "to": "for (const l of night.slice(1)) console.log(l);",
+    "unit": [
+      "src/lib/__tests__/a-crashed-mutant-is-asked-again.test.ts"
+    ]
+  },
+  {
+    "what": "N18 a part with a lost mutant ends green",
+    "file": "scripts/qa/mutation-part.mjs",
+    "from": "process.exit(empty.length || Object.keys(unanswered).length ? 1 : 0);",
+    "to": "process.exit(empty.length ? 1 : 0);",
+    "unit": [
+      "src/lib/__tests__/a-crashed-mutant-is-asked-again.test.ts"
+    ]
+  },
+  {
+    "what": "N19 the first run's log is lost under the extra run's",
+    "file": "scripts/qa/mutation-part.mjs",
+    "from": "if (existsSync(LOG)) copyFileSync(LOG, FIRST_LOG);",
+    "to": "if (!existsSync(LOG)) copyFileSync(LOG, FIRST_LOG);",
+    "unit": [
+      "src/lib/__tests__/a-crashed-mutant-is-asked-again.test.ts"
+    ]
+  },
+  {
+    "what": "N20 a mutant is known by its place alone, so two changes in one place are mixed up",
+    "file": "scripts/qa/mutation-crashes.mjs",
+    "from": "m.mutatorName ?? \"\", m.replacement ?? \"\"]);",
+    "to": "m.mutatorName ?? \"\"]);",
+    "unit": [
+      "src/lib/__tests__/a-crashed-mutant-is-asked-again.test.ts"
+    ]
+  },
+  {
+    "what": "N21 a stopped loop and a slow mutant are read as the same answer",
+    "file": "scripts/qa/mutation-crashes.mjs",
+    "from": "|| caught(was) !== caught(m)",
+    "to": "|| false",
+    "unit": [
+      "src/lib/__tests__/a-crashed-mutant-is-asked-again.test.ts"
+    ]
+  },
+  {
+    "what": "N22 without saved results the whole part is run over again",
+    "file": "scripts/qa/mutation-crashes.mjs",
+    "from": "  if (!saved) return asIs(",
+    "to": "  if (saved === undefined) return asIs(",
+    "unit": [
+      "src/lib/__tests__/a-crashed-mutant-is-asked-again.test.ts"
+    ]
+  },
+  {
+    "what": "N23 a part takes the extra run's flag for its first run",
+    "file": "scripts/qa/mutation-part.mjs",
+    "from": "if (passThrough.includes(\"--keep-timeouts\")) refusals",
+    "to": "if (passThrough.includes(\"--keep-timeout\")) refusals",
+    "unit": [
+      "src/lib/__tests__/a-crashed-mutant-is-asked-again.test.ts"
+    ]
+  },
+  {
+    "what": "N24 the night's results are kept only when the part is green",
+    "file": ".github/workflows/round.yml",
+    "from": "      - name: Keep this night's mutation results\n        if: always() &&",
+    "to": "      - name: Keep this night's mutation results\n        if: success() &&",
+    "unit": [
+      "src/lib/__tests__/a-crashed-mutant-is-asked-again.test.ts"
+    ]
+  },
+  {
+    "what": "N25 another part's lost mutants are asked again by this one",
+    "file": "scripts/qa/mutation-crashes.mjs",
+    "from": "Object.entries(keepPieces(report, [piece], cuts).files)",
+    "to": "Object.entries(piece ? report.files : {})",
+    "unit": [
+      "src/lib/__tests__/a-crashed-mutant-is-asked-again.test.ts"
+    ]
+  },
+  {
+    "what": "N26 the new answers are printed and not counted",
+    "file": "scripts/qa/mutation-part.mjs",
+    "from": "  report = again.report;\n",
+    "to": "  void again.report;\n",
+    "unit": [
+      "src/lib/__tests__/a-crashed-mutant-is-asked-again.test.ts"
+    ]
+  },
+  {
+    "what": "N27 the first run's results are not written back after an extra run that broke off",
+    "file": "scripts/qa/mutation-part.mjs",
+    "from": "if (again.saved) writeFileSync(",
+    "to": "if (!again.ran) writeFileSync(",
+    "unit": [
+      "src/lib/__tests__/a-crashed-mutant-is-asked-again.test.ts"
+    ]
+  }
+]
