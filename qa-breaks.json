@@ -1,0 +1,805 @@
+[
+ {
+  "what": "SW1: \"your card\" is said of a partner's. Red: every row of the cleared round with zz-Bea's name, and the copy with no name.",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "const card = kept.by.playerId === kept.matchId ? \"your card\"",
+  "to": "const card = kept.by.playerId !== \"\" ? \"your card\"",
+  "unit": [
+   "src/lib/__tests__/a-partners-copy-is-found-without-its-card.test.tsx"
+  ]
+ },
+ {
+  "what": "SW2: the list shows the door's own sentence again (\"The club cleared your card ... Enter them again\"). Red: the same rows.",
+  "file": "src/components/KeptCards.tsx",
+  "from": "refusalOf(cleared ? { ...res, error: cleared } : res,",
+  "to": "refusalOf(res,",
+  "unit": [
+   "src/lib/__tests__/a-partners-copy-is-found-without-its-card.test.tsx"
+  ]
+ },
+ {
+  "what": "SW3: the reader's own copy is said to be somebody else's. Red: the own copy's row.",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "const card = kept.by.playerId === kept.matchId ? \"your card\"",
+  "to": "const card = kept.by.playerId === \"\" ? \"your card\"",
+  "unit": [
+   "src/lib/__tests__/a-partners-copy-is-found-without-its-card.test.tsx"
+  ]
+ },
+ {
+  "what": "SW4: one hole is said as several. Red: the one-hole row of the list.",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "const one = holes.length === 1;",
+  "to": "const one = holes.length === 0;",
+  "unit": [
+   "src/lib/__tests__/a-partners-copy-is-found-without-its-card.test.tsx"
+  ]
+ },
+ {
+  "what": "SW5: My card's door drops the holes the club named. Red: what the signed-in door says reaches the list.",
+  "file": "src/components/KeptRoundCards.tsx",
+  "from": "error: res.conflict.words, card: res.conflict.strokes, pickUps: res.conflict.pickUps, ...ordered(res) }",
+  "to": "error: res.conflict.words, card: res.conflict.strokes, pickUps: res.conflict.pickUps, ...ordered({ ...res, disputed: undefined }) }",
+  "unit": [
+   "src/lib/__tests__/a-partners-copy-is-found-without-its-card.test.tsx"
+  ]
+ },
+ {
+  "what": "SW6: staff read the player's sentence. Red: the desk rows, both screens.",
+  "file": "src/lib/domain/kept-typing.ts",
+  "from": "if (!isStaff || holes.length === 0) return words;",
+  "to": "if (isStaff || holes.length === 0) return words;",
+  "unit": [
+   "src/lib/__tests__/a-cleared-card-saved-at-the-desk.test.tsx"
+  ]
+ },
+ {
+  "what": "SW7: a player at their own card on Score entry reads the desk's. Red: that control.",
+  "file": "src/lib/domain/kept-typing.ts",
+  "from": "if (!isStaff || holes.length === 0) return words;",
+  "to": "if (holes.length === 0) return words;",
+  "unit": [
+   "src/lib/__tests__/a-cleared-card-saved-at-the-desk.test.tsx"
+  ]
+ },
+ {
+  "what": "SW8: the stroke card's own Save says the door's words. Red: staff, the stroke card, one at a time.",
+  "file": "src/components/StrokePlayEntry.tsx",
+  "from": "why: saidAtTheDesk(res, (res.ok ? \"\" : res.conflict.words) || \"This card was changed elsewhere.\", isStaff), after",
+  "to": "why: (res.ok ? \"\" : res.conflict.words) || \"This card was changed elsewhere.\", after",
+  "unit": [
+   "src/lib/__tests__/a-cleared-card-saved-at-the-desk.test.tsx"
+  ]
+ },
+ {
+  "what": "SW9: the stroke cards sent together say the door's words. Red: sent with every other card, the stroke card.",
+  "file": "src/components/StrokePlayEntry.tsx",
+  "from": "const why = saidAtTheDesk(r, r.error ?? \"It didn't save — try again.\", isStaff);",
+  "to": "const why = r.error ?? \"It didn't save — try again.\";",
+  "unit": [
+   "src/lib/__tests__/a-cleared-card-saved-at-the-desk.test.tsx"
+  ]
+ },
+ {
+  "what": "SW10: a side's card saved alone says the door's words. Red: staff, the side's card.",
+  "file": "src/components/TeamEntryClient.tsx",
+  "from": "saidAtTheDesk(res, res.error ?? \"not saved\", isStaff));",
+  "to": "res.error ?? \"not saved\");",
+  "unit": [
+   "src/lib/__tests__/a-cleared-card-saved-at-the-desk.test.tsx"
+  ]
+ },
+ {
+  "what": "SW11: the sides' cards sent together say the door's words. Red: sent with every other card, the side's card.",
+  "file": "src/components/TeamEntryClient.tsx",
+  "from": "const why = res ? saidAtTheDesk(res, res.error ?? \"not saved\", isStaff) : \"not saved\";",
+  "to": "const why = res?.error ?? \"not saved\";",
+  "unit": [
+   "src/lib/__tests__/a-cleared-card-saved-at-the-desk.test.tsx"
+  ]
+ },
+ {
+  "what": "SW12: Score entry does not say that staff are at the stroke cards. Red: the page's row.",
+  "file": "src/components/EntryModes.tsx",
+  "from": "photoFolded={!isStaff}\n          isStaff={isStaff}",
+  "to": "photoFolded={!isStaff}",
+  "unit": [
+   "src/lib/__tests__/a-cleared-card-saved-at-the-desk.test.tsx"
+  ]
+ },
+ {
+  "what": "SW13: nor at the sides' cards. Red: the same row.",
+  "file": "src/app/(app)/entry/page.tsx",
+  "from": "casual={casualRound}\n          isStaff={isStaff}",
+  "to": "casual={casualRound}",
+  "unit": [
+   "src/lib/__tests__/a-cleared-card-saved-at-the-desk.test.tsx"
+  ]
+ },
+ {
+  "what": "SW14: the L2 sentence stands on every line. Red: today's words, whole, for every reason.",
+  "file": "src/lib/domain/card-write.ts",
+  "from": "${beforeAClear ? `${mayBeFromBefore(player, one)} ` : \"\"}",
+  "to": "${`${mayBeFromBefore(player, one)} `}",
+  "unit": [
+   "src/lib/__tests__/scores-for-a-player-no-longer-in-the-group-in-words.test.ts",
+   "src/lib/domain/__tests__/the-clubs-line-is-read-back.test.ts"
+  ]
+ },
+ {
+  "what": "SW15: the withdrawn ending is lost: the new sentence is not taken off the reason before it is compared. Red: a withdrawn player's line with it.",
+  "file": "src/lib/domain/card-write.ts",
+  "from": "{ player, why: why.slice(0, -ending.length), beforeAClear: true }",
+  "to": "{ player, why, beforeAClear: true }",
+  "unit": [
+   "src/lib/domain/__tests__/the-clubs-line-is-read-back.test.ts"
+  ]
+ },
+ {
+  "what": "SW16: the notice under such a line still says to enter them. Red: the ruled ending, and the line read back.",
+  "file": "src/lib/domain/card-write.ts",
+  "from": "if (beforeAClear) return `Enter",
+  "to": "if (beforeAClear && player === \"\") return `Enter",
+  "unit": [
+   "src/lib/__tests__/scores-for-a-player-no-longer-in-the-group-in-words.test.ts",
+   "src/lib/domain/__tests__/the-clubs-line-is-read-back.test.ts"
+  ]
+ },
+ {
+  "what": "SW17: a page told the Clear's own number counts as older than it. Red: one number either way.",
+  "file": "src/lib/domain/save-order.ts",
+  "from": "order.seen < numberOfANewCard(column, key)",
+  "to": "order.seen <= numberOfANewCard(column, key)",
+  "unit": [
+   "src/lib/__tests__/a-cleared-card-leaves-its-number.test.ts"
+  ]
+ },
+ {
+  "what": "SW18: the L3 line at once. Red: held back for four seconds.",
+  "file": "src/components/KeptListComing.tsx",
+  "from": "const SAID_AFTER = 5_000;",
+  "to": "const SAID_AFTER = 1;",
+  "unit": [
+   "src/lib/__tests__/a-list-that-has-not-come-says-so.test.tsx"
+  ]
+ },
+ {
+  "what": "SW19: the line stays when the list has come. Red: it goes when the list comes; another player's phone.",
+  "file": "src/components/KeptListComing.tsx",
+  "from": "      clearTimeout(timer);\n      setLate(false);",
+  "to": "      clearTimeout(timer);",
+  "unit": [
+   "src/lib/__tests__/a-list-that-has-not-come-says-so.test.tsx"
+  ]
+ },
+ {
+  "what": "SW20: the timer runs on after the page is left. Red: the page left before the five seconds.",
+  "file": "src/components/KeptListComing.tsx",
+  "from": "    return () => {\n      clearTimeout(timer);\n      came.current = null;",
+  "to": "    return () => {\n      came.current = null;",
+  "unit": [
+   "src/lib/__tests__/a-list-that-has-not-come-says-so.test.tsx"
+  ]
+ },
+ {
+  "what": "SW21: a list that came in time does not stop the wait. Red: come within the five seconds.",
+  "file": "src/components/KeptListComing.tsx",
+  "from": "    came.current = () => {\n      clearTimeout(timer);\n      setLate(false);",
+  "to": "    came.current = () => {\n      setLate(false);",
+  "unit": [
+   "src/lib/__tests__/a-list-that-has-not-come-says-so.test.tsx"
+  ]
+ },
+ {
+  "what": "SW22: the Clear's number is asked of another card. Red: every line of a moved and cleared player, by all three doors.",
+  "file": "src/lib/services/scores-not-taken.ts",
+  "from": "stage.cleared, cardKey({ playerId }))",
+  "to": "stage.cleared, cardKey({ playerId: sender.id }))",
+  "audit": [
+   "src/lib/__tests__/scores-for-a-player-no-longer-in-the-group.audit.test.ts"
+  ]
+ },
+ {
+  "what": "SW23: a second send takes the sentence off the line. Red: a second send, from a page opened since; and the line after Got it.",
+  "file": "src/lib/services/scores-not-taken.ts",
+  "from": "beforeAClear || saidSo)",
+  "to": "beforeAClear)",
+  "audit": [
+   "src/lib/__tests__/scores-for-a-player-no-longer-in-the-group.audit.test.ts"
+  ]
+ },
+ {
+  "what": "SW24: every send is taken for one from before a Clear. Red: a page opened after it, no order, no Clear.",
+  "file": "src/lib/services/scores-not-taken.ts",
+  "from": "    beforeAClear,\n    says: (all, mayBeFromBefore) =>",
+  "to": "    beforeAClear: true,\n    says: (all, mayBeFromBefore) =>",
+  "audit": [
+   "src/lib/__tests__/scores-for-a-player-no-longer-in-the-group.audit.test.ts"
+  ]
+ },
+ {
+  "what": "SW25: under two phones' lines only the newer one is asked. Red: another phone's line after it.",
+  "file": "src/lib/services/scores-not-taken.ts",
+  "from": "name ?? \"the player\", beforeAClear.has(whose))",
+  "to": "name ?? \"the player\")",
+  "audit": [
+   "src/lib/__tests__/scores-for-a-player-no-longer-in-the-group.audit.test.ts"
+  ]
+ },
+ {
+  "what": "SW26 (S15 of the stranded-stroke list, whose line this change moved): a later send writes over the line in place of adding to it. Red: the club's only record of hole 1: 6 is gone.",
+  "file": "src/lib/services/scores-not-taken.ts",
+  "from": "says(withTheNewSend(had, sent), ",
+  "to": "says(withTheNewSend(new Map(), sent), ",
+  "audit": [
+   "src/lib/__tests__/scores-for-a-player-no-longer-in-the-group.audit.test.ts"
+  ]
+ },
+ {
+  "what": "moved partner J1: My card fetches the list for every phone. Red: 'My card asks for the list's file only where the phone holds something'.",
+  "file": "src/components/KeptRoundCards.tsx",
+  "from": "if (mayHaveKept(drawn, localStorage)) setAsked(true);",
+  "to": "if (mayHaveKept(drawn, localStorage) || drawn.length > 0) setAsked(true);",
+  "unit": [
+   "src/lib/__tests__/a-partners-copy-is-found-without-its-card.test.tsx"
+  ]
+ },
+ {
+  "what": "moved partner J2: a card answered for on the open page is not listed until the page is opened again. Red: 'and for a card the club answers for on the page that is open, at once'.",
+  "file": "src/components/KeptRoundCards.tsx",
+  "from": "    return onKeptChange(look);",
+  "to": "    return onKeptChange(() => {});",
+  "unit": [
+   "src/lib/__tests__/a-partners-copy-is-found-without-its-card.test.tsx"
+  ]
+ },
+ {
+  "what": "moved partner J3: an answer still to be read does not bring the list. Red: 'an answer is read there whoever is drawn'.",
+  "file": "src/lib/domain/pending-card.ts",
+  "from": "(key) => key.startsWith(NOT_TAKEN) || (",
+  "to": "(key) => (",
+  "unit": [
+   "src/lib/__tests__/a-partners-copy-is-found-without-its-card.test.tsx"
+  ]
+ },
+ {
+  "what": "moved partner J4: a copy for a player with no card does not bring the list. Red: 'nothing the list would find is missed by it'.",
+  "file": "src/lib/domain/pending-card.ts",
+  "from": "(key.startsWith(MADE_BY) && !drawn.includes(",
+  "to": "(key.startsWith(MADE_BY) && drawn.includes(",
+  "unit": [
+   "src/lib/__tests__/a-partners-copy-is-found-without-its-card.test.tsx"
+  ]
+ },
+ {
+  "what": "moved partner J5: a round the club cleared is said as somebody else's score. Red: 'the club cleared the round meanwhile'.",
+  "file": "src/components/KeptCards.tsx",
+  "from": "if (stored && !res.clearedByTheClub) throw",
+  "to": "if (stored) throw",
+  "unit": [
+   "src/lib/__tests__/a-partners-copy-is-found-without-its-card.test.tsx"
+  ]
+ },
+ {
+  "what": "moved partner J6: the signed-in door does not say the club cleared it. Red: 'what the signed-in door says of a round the club cleared reaches the list'.",
+  "file": "src/components/KeptRoundCards.tsx",
+  "from": "pickUps: res.conflict.pickUps, ...ordered(res) };",
+  "to": "pickUps: res.conflict.pickUps };",
+  "unit": [
+   "src/lib/__tests__/a-partners-copy-is-found-without-its-card.test.tsx"
+  ]
+ },
+ {
+  "what": "moved partner J7: nor its sentence. Red: the same row.",
+  "file": "src/components/KeptRoundCards.tsx",
+  "from": "error: res.conflict.words, card:",
+  "to": "card:",
+  "unit": [
+   "src/lib/__tests__/a-partners-copy-is-found-without-its-card.test.tsx"
+  ]
+ },
+ {
+  "what": "moved partner J8: the list comes down with every player's card. Red: 'KeptRoundCards.tsx imports none of'.",
+  "file": "src/components/KeptRoundCards.tsx",
+  "from": "import type { RoundCardDoor } from \"./KeptCards\";",
+  "to": "import { type RoundCardDoor, KeptCards as Now } from \"./KeptCards\";\nvoid Now;",
+  "unit": [
+   "src/lib/__tests__/the-console-shell-stays-light.test.ts"
+  ]
+ },
+ {
+  "what": "DLR1: the desk takes 'ok, and not written' for saved, as before the cure. Red: the three rows 'it landed, its answer was lost, and somebody else has ... since'. The three 'never landed' rows stay green.",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "if (res.ok && res.notIn) return { ...res, ok: false, error: MATCH_CHANGED_ELSEWHERE };",
+  "to": "if (res.ok && res.notIn && !result) return { ...res, ok: false, error: MATCH_CHANGED_ELSEWHERE };",
+  "unit": [
+   "src/lib/__tests__/the-desk-says-the-order-of-its-presses.test.tsx"
+  ]
+ },
+ {
+  "what": "DLR2: every result the club takes is refused, changed or not. Red: 'CONTROL: it landed, its answer was lost, and nothing has changed: saved, and nothing else is said', and the rows where another is applied here.",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "if (res.ok && res.notIn) return { ...res, ok: false, error: MATCH_CHANGED_ELSEWHERE };",
+  "to": "if (res.ok) return { ...res, ok: false, error: MATCH_CHANGED_ELSEWHERE };",
+  "unit": [
+   "src/lib/__tests__/the-desk-says-the-order-of-its-presses.test.tsx"
+  ]
+ },
+ {
+  "what": "DLR3: the words are put on the answer and it still counts as saved. Red: the same three rows as DLR1.",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "if (res.ok && res.notIn) return { ...res, ok: false, error: MATCH_CHANGED_ELSEWHERE };",
+  "to": "if (res.ok && res.notIn) return { ...res, ok: true, error: MATCH_CHANGED_ELSEWHERE };",
+  "unit": [
+   "src/lib/__tests__/the-desk-says-the-order-of-its-presses.test.tsx"
+  ]
+ },
+ {
+  "what": "GR1: the card never stands, so a cup completed on 20 December is paid again by the new rule. Red: the 20 December rows.",
+  "file": "src/lib/domain/match-ending.ts",
+  "from": "cardStands: !ruled,",
+  "to": "cardStands: false,",
+  "unit": [
+   "src/lib/domain/__tests__/the-money-of-a-match-that-ended-early.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-money-of-a-match-that-ended-early.audit.test.ts"
+  ]
+ },
+ {
+  "what": "GR2: the card stands for everybody, after the rule's day as well. Red: opened again, and made final again; the conceded cases.",
+  "file": "src/lib/domain/match-ending.ts",
+  "from": "cardStands: !ruled,",
+  "to": "cardStands: true,",
+  "unit": [
+   "src/lib/domain/__tests__/the-money-of-a-match-that-ended-early.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-money-of-a-match-that-ended-early.audit.test.ts"
+  ]
+ },
+ {
+  "what": "GR3: a concession is told of no match completed before the rule's day, as if none had been made. Red: the nine still open on the card, and the cases conceded on an open card.",
+  "file": "src/lib/domain/match-ending.ts",
+  "from": "const gone = corrected ? sideThatConceded(row) : null;",
+  "to": "const gone = ruled ? sideThatConceded(row) : null;",
+  "unit": [
+   "src/lib/domain/__tests__/the-money-of-a-match-that-ended-early.test.ts"
+  ]
+ },
+ {
+  "what": "GR4: the match bet asks the concession before the card. Red: the match of the 20 December rows.",
+  "file": "src/lib/domain/derived-games.ts",
+  "from": "if (concededBy !== null && !(cardStands && winner !== null))",
+  "to": "if (concededBy !== null)",
+  "unit": [
+   "src/lib/domain/__tests__/the-money-of-a-match-that-ended-early.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-money-of-a-match-that-ended-early.audit.test.ts"
+  ]
+ },
+ {
+  "what": "GR5: the match bet lets the card stand though it is not over: nobody has won. Red: the matches conceded on an open card, before the day.",
+  "file": "src/lib/domain/derived-games.ts",
+  "from": "!(cardStands && winner !== null)",
+  "to": "!cardStands",
+  "unit": [
+   "src/lib/domain/__tests__/the-money-of-a-match-that-ended-early.test.ts"
+  ]
+ },
+ {
+  "what": "GR6: the eighteen of a Nassau goes to the other side though its card was over. Red: the eighteen of the 20 December rows.",
+  "file": "src/lib/domain/nassau.ts",
+  "from": "to !== null && !ending.cardStands && s.key",
+  "to": "to !== null && s.key",
+  "unit": [
+   "src/lib/domain/__tests__/the-money-of-a-match-that-ended-early.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-money-of-a-match-that-ended-early.audit.test.ts"
+  ]
+ },
+ {
+  "what": "GR7: a table reads no hole of a missing pair, whenever it was completed. Red: the four ways of scoring at 20 December, and the season by hand.",
+  "file": "src/lib/domain/league-meeting.ts",
+  "from": "return !completedBefore(event, MATCH_ENDINGS_FROM) && lostByAbsence(m) ? [] : holes;",
+  "to": "return lostByAbsence(m) ? [] : holes;",
+  "unit": [
+   "src/lib/domain/__tests__/absent-pair.test.ts",
+   "src/lib/__tests__/a-league-season-worked-by-hand.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-pair-that-did-not-turn-up.audit.test.ts"
+  ]
+ },
+ {
+  "what": "GR8: a table reads those holes for good. Red: opened again, and made final again.",
+  "file": "src/lib/domain/league-meeting.ts",
+  "from": "return !completedBefore(event, MATCH_ENDINGS_FROM) && lostByAbsence(m) ? [] : holes;",
+  "to": "return completedBefore(event, new Date(0)) && lostByAbsence(m) ? [] : holes;",
+  "unit": [
+   "src/lib/domain/__tests__/absent-pair.test.ts",
+   "src/lib/__tests__/a-league-season-worked-by-hand.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-pair-that-did-not-turn-up.audit.test.ts"
+  ]
+ },
+ {
+  "what": "GR9: a pair that conceded, and was there, loses its holes too. Red: the control of the missing pair.",
+  "file": "src/lib/domain/league-meeting.ts",
+  "from": "MATCH_ENDINGS_FROM) && lostByAbsence(m) ? [] : holes;",
+  "to": "MATCH_ENDINGS_FROM) && m.forfeitedBy !== \"\" ? [] : holes;",
+  "unit": [
+   "src/lib/domain/__tests__/absent-pair.test.ts"
+  ]
+ },
+ {
+  "what": "GR10: the league's meeting is not told the tournament's completion. Red: the meeting's points at 20 December.",
+  "file": "src/lib/services/league.ts",
+  "from": "holes: holesForTheTable(onBoard(m), holes, event),",
+  "to": "holes: holesForTheTable(onBoard(m), holes, { status: \"\", completedAt: null }),",
+  "unit": [
+   "src/lib/__tests__/a-league-season-worked-by-hand.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-pair-that-did-not-turn-up.audit.test.ts"
+  ]
+ },
+ {
+  "what": "GR11: the pairs' own table is not told it. Red: the pairs' points at 20 December.",
+  "file": "src/lib/services/teams.ts",
+  "from": "      event: completion,",
+  "to": "      event: { status: \"\", completedAt: null },",
+  "unit": [
+   "src/lib/__tests__/a-league-season-worked-by-hand.test.ts"
+  ]
+ },
+ {
+  "what": "GR12: the points move and the table says nothing. Red: opened again, the correction is named.",
+  "file": "src/lib/services/league.ts",
+  "from": "if (differs({ ...played, holes })) corrected.push(\"no-show\");",
+  "to": "if (differs({ ...played, holes })) corrected.push();",
+  "unit": [
+   "src/lib/__tests__/a-league-season-worked-by-hand.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-pair-that-did-not-turn-up.audit.test.ts"
+  ]
+ },
+ {
+  "what": "GR13: a league set up since the rule says its points were corrected. Red: the control on the day it was set up.",
+  "file": "src/lib/services/league.ts",
+  "from": "event.createdAt.getTime() < began(why)",
+  "to": "began(why) > 0",
+  "unit": [
+   "src/lib/__tests__/a-league-season-worked-by-hand.test.ts"
+  ]
+ },
+ {
+  "what": "GR14: the new line is asked of the older rule's day, so no league set up since 12 December is told. Red on real rows only: the league set up after it.",
+  "file": "src/lib/services/league.ts",
+  "from": "(why === \"no-show\" || why === \"final-result\" ? MATCH_ENDINGS_FROM",
+  "to": "(why === \"final-result\" ? MATCH_ENDINGS_FROM",
+  "audit": [
+   "src/lib/__tests__/a-pair-that-did-not-turn-up.audit.test.ts"
+  ]
+ },
+ {
+  "what": "GR15: the reason under the table is another. Red: the line's words.",
+  "file": "src/lib/domain/league-meeting.ts",
+  "from": "holes sent after a pair did not turn up no longer count",
+  "to": "a match was scored again",
+  "unit": [
+   "src/lib/__tests__/a-league-meeting-says-why.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-pair-that-did-not-turn-up.audit.test.ts"
+  ]
+ },
+ {
+  "what": "GR17: the desk says \"elsewhere\" again, though it may be its own press. Red: the note under a result, and the hole and result notes.",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "The match has been changed since, so the club’s card is shown.",
+  "to": "The match was changed elsewhere since, so the club’s card is shown.",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx",
+   "src/lib/__tests__/the-desk-says-the-order-of-its-presses.test.tsx"
+  ]
+ },
+ {
+  "what": "GR18: a result kept on the device is said without why. Red: the kept result over a phone's hole.",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "const because = cleared ? asked : CHANGED_SINCE;",
+  "to": "const because = asked;",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "GR19: a hole kept on the device is said without why. Red: the tapped hole a phone has given to the other side.",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "so that is shown.\" : CHANGED_SINCE;",
+  "to": "so that is shown.\" : asked;",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "GR20: other nines under the same holes are not told apart. Red: the desk's three rows, the phone's two, and the real rows.",
+  "file": "src/lib/domain/result-over-holes.ts",
+  "from": "if (notIn.length === 0 && !other) return {};",
+  "to": "if (notIn.length === 0) return {};",
+  "unit": [
+   "src/lib/__tests__/the-desk-says-the-order-of-its-presses.test.tsx",
+   "src/lib/__tests__/a-result-and-the-holes-beneath-it.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-press-on-the-whole-match-in-its-order.audit.test.ts"
+  ]
+ },
+ {
+  "what": "GR21: a nine nobody gave is said not to be saved. Red: the front nine alone, and the back nine added since.",
+  "file": "src/lib/domain/result-over-holes.ts",
+  "from": "given[nine] !== null && given[nine] !== nines[nine]",
+  "to": "given[nine] !== nines[nine]",
+  "unit": [
+   "src/lib/__tests__/the-desk-says-the-order-of-its-presses.test.tsx"
+  ]
+ },
+ {
+  "what": "GR22: only the front nine is compared. Red: the desk's row with no back nine.",
+  "file": "src/lib/domain/result-over-holes.ts",
+  "from": "([\"front\", \"back\"] as const)",
+  "to": "([\"front\"] as const)",
+  "unit": [
+   "src/lib/__tests__/the-desk-says-the-order-of-its-presses.test.tsx"
+  ]
+ },
+ {
+  "what": "GR41: the back nine is read off the front. Red: the words, and every row whose two nines differ.",
+  "file": "src/lib/domain/result-only.ts",
+  "from": "back nine ${nine(known.back)}`;",
+  "to": "back nine ${nine(known.front)}`;",
+  "unit": [
+   "src/lib/__tests__/a-phoned-in-result-has-no-holes.test.ts",
+   "src/lib/__tests__/the-desk-says-the-order-of-its-presses.test.tsx",
+   "src/lib/__tests__/a-result-and-the-holes-beneath-it.test.tsx"
+  ]
+ },
+ {
+  "what": "GR42: only the back nine is compared. Red: the desk's row with another front nine.",
+  "file": "src/lib/domain/result-over-holes.ts",
+  "from": "([\"front\", \"back\"] as const)",
+  "to": "([\"back\"] as const)",
+  "unit": [
+   "src/lib/__tests__/the-desk-says-the-order-of-its-presses.test.tsx"
+  ]
+ },
+ {
+  "what": "GR23: no answer says the nines the club holds. Red: all three recorded, at the desk and on the phone.",
+  "file": "src/lib/domain/result-over-holes.ts",
+  "from": "return nines ? { nines } : {};",
+  "to": "return nines ? {} : {};",
+  "unit": [
+   "src/lib/__tests__/the-desk-says-the-order-of-its-presses.test.tsx",
+   "src/lib/__tests__/a-result-and-the-holes-beneath-it.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-press-on-the-whole-match-in-its-order.audit.test.ts"
+  ]
+ },
+ {
+  "what": "GR24: the line names the winner of a nine the wrong way round. Red: the words, and every row that names a side.",
+  "file": "src/lib/domain/result-only.ts",
+  "from": "v === \"A\" ? names.a : names.b);",
+  "to": "v === \"B\" ? names.a : names.b);",
+  "unit": [
+   "src/lib/__tests__/a-phoned-in-result-has-no-holes.test.ts",
+   "src/lib/__tests__/the-desk-says-the-order-of-its-presses.test.tsx",
+   "src/lib/__tests__/a-result-and-the-holes-beneath-it.test.tsx"
+  ]
+ },
+ {
+  "what": "GR25: a nine the club does not hold is said to be halved. Red: the waiting nine.",
+  "file": "src/lib/domain/result-only.ts",
+  "from": "v === null ? \"waiting\" : v === \"H\"",
+  "to": "v === null ? \"halved\" : v === \"H\"",
+  "unit": [
+   "src/lib/__tests__/a-phoned-in-result-has-no-holes.test.ts",
+   "src/lib/__tests__/the-desk-says-the-order-of-its-presses.test.tsx",
+   "src/lib/__tests__/a-result-and-the-holes-beneath-it.test.tsx"
+  ]
+ },
+ {
+  "what": "GR26: the phone is given the desk's words after a press of Save result. Red: the phone's rows of other nines.",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "\"phone\", resultWinner)",
+  "to": "\"desk\", resultWinner)",
+  "unit": [
+   "src/lib/__tests__/a-result-and-the-holes-beneath-it.test.tsx"
+  ]
+ },
+ {
+  "what": "GR26-b: the same where the phone puts a result back by itself. Red: the rows of a hole tapped on and off over other nines.",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "\"phone\", winner)",
+  "to": "\"desk\", winner)",
+  "unit": [
+   "src/lib/__tests__/a-result-and-the-holes-beneath-it.test.tsx"
+  ]
+ },
+ {
+  "what": "GR27: the desk names the nines it sent. Red: the desk's three rows.",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "ninesStoodWords(theirs, {",
+  "to": "ninesStoodWords(sent, {",
+  "unit": [
+   "src/lib/__tests__/the-desk-says-the-order-of-its-presses.test.tsx"
+  ]
+ },
+ {
+  "what": "GR28: the desk says the plain line though the club's are others. Red: the desk's three rows.",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "const theirs = res.changed?.nines;",
+  "to": "const theirs = undefined as ResultOnly | undefined;",
+  "unit": [
+   "src/lib/__tests__/the-desk-says-the-order-of-its-presses.test.tsx"
+  ]
+ },
+ {
+  "what": "GR29: the desk never puts the line up. Red: every row of the nines at the desk.",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "if (ninesSaid && answer === \"saved\") setSaveNote(ninesSaid);",
+  "to": "if (ninesSaid && answer === \"refused\") setSaveNote(ninesSaid);",
+  "unit": [
+   "src/lib/__tests__/the-desk-says-the-order-of-its-presses.test.tsx"
+  ]
+ },
+ {
+  "what": "GR30: the phone does not read the club's nines. Red: the phone's two rows.",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "const theirs = asksNines ? club.changed?.nines : undefined;",
+  "to": "const theirs = undefined as ResultOnly | undefined;",
+  "unit": [
+   "src/lib/__tests__/a-result-and-the-holes-beneath-it.test.tsx"
+  ]
+ },
+ {
+  "what": "GR31: the phone's button says \"Result saved\" over nines that were not. Red: the phone's two rows.",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "setResultSaved(!theirs);",
+  "to": "setResultSaved(true);",
+  "unit": [
+   "src/lib/__tests__/a-result-and-the-holes-beneath-it.test.tsx"
+  ]
+ },
+ {
+  "what": "GR32: the phone's answer is dropped, so it never knows what the club holds. Red: every row of the nines on the phone.",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "club = res;",
+  "to": "club = { ok: res.ok };",
+  "unit": [
+   "src/lib/__tests__/a-result-and-the-holes-beneath-it.test.tsx"
+  ]
+ },
+ {
+  "what": "GR33: the line is drawn only beside \"Result saved\", so nobody sees it. Red: the phone's two rows.",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "const note = savedNote && (",
+  "to": "const note = resultSaved && savedNote && (",
+  "unit": [
+   "src/lib/__tests__/a-result-and-the-holes-beneath-it.test.tsx"
+  ]
+ },
+ {
+  "what": "GR34: Score entry's door answers without what stands. Red on real rows: the desk's and the player app's.",
+  "file": "src/app/actions/tournament.ts",
+  "from": "...stoodInstead(row, total, inOrder.notIn, written), ...ninesOnIt(nines, row), ",
+  "to": "...stoodInstead(row, total, inOrder.notIn, { ...written, resultOnly: row.resultOnly }), ...ninesOnIt(nines, row), ",
+  "audit": [
+   "src/lib/__tests__/a-press-on-the-whole-match-in-its-order.audit.test.ts"
+  ]
+ },
+ {
+  "what": "GR35: the round code's door answers without what stands. Red on real rows: the round code's.",
+  "file": "src/app/actions/play.ts",
+  "from": "...stoodInstead(row, total, inOrder.notIn, written), ...ninesOnIt(nines, row), ",
+  "to": "...stoodInstead(row, total, inOrder.notIn, { ...written, resultOnly: row.resultOnly }), ...ninesOnIt(nines, row), ",
+  "audit": [
+   "src/lib/__tests__/a-press-on-the-whole-match-in-its-order.audit.test.ts"
+  ]
+ },
+ {
+  "what": "GR36: Score entry's door does not say the nines it has just written. Red on real rows: the first press.",
+  "file": "src/app/actions/tournament.ts",
+  "from": "writeNo: writeNo + 1, ...ninesOnIt(nines, goesIn), ",
+  "to": "writeNo: writeNo + 1, ",
+  "audit": [
+   "src/lib/__tests__/a-press-on-the-whole-match-in-its-order.audit.test.ts"
+  ]
+ },
+ {
+  "what": "GR37: the round code's door does not say the nines it has just written. Red on real rows: the first press.",
+  "file": "src/app/actions/play.ts",
+  "from": "writeNo: writeNo + 1, ...ninesOnIt(nines, goesIn), ",
+  "to": "writeNo: writeNo + 1, ",
+  "audit": [
+   "src/lib/__tests__/a-press-on-the-whole-match-in-its-order.audit.test.ts"
+  ]
+ },
+ {
+  "what": "GR38: a match with no hole on it is said to have 0 holes. Red: the words, and the phone's two rows over a cleared match.",
+  "file": "src/lib/domain/result-over-holes.ts",
+  "from": "  if (n === 0) {",
+  "to": "  if (n < 0) {",
+  "unit": [
+   "src/lib/__tests__/a-final-result-replaces-nothing-unseen.test.tsx",
+   "src/lib/__tests__/a-result-and-the-holes-beneath-it.test.tsx"
+  ]
+ },
+ {
+  "what": "GR39: one hole is said to be no score. Red: one hole is said as one, and the holes another phone tapped.",
+  "file": "src/lib/domain/result-over-holes.ts",
+  "from": "  if (n === 0) {",
+  "to": "  if (n >= 0) {",
+  "unit": [
+   "src/lib/__tests__/a-final-result-replaces-nothing-unseen.test.tsx"
+  ]
+ },
+ {
+  "what": "GR40: after a no the button goes on saying \"Result saved\". Red: the result saved here before.",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "            setResultSaved(false);\n            if (!res.changed.result) takeInTheirs(",
+  "to": "            setResultSaved(true);\n            if (!res.changed.result) takeInTheirs(",
+  "unit": [
+   "src/lib/__tests__/a-result-and-the-holes-beneath-it.test.tsx"
+  ]
+ },
+ {
+  "what": "GR43: Score entry's door does not say the nines of a result that is there already. Red on real rows: the desk's very result.",
+  "file": "src/app/actions/tournament.ts",
+  "from": "writeNo, ...ninesOnIt(nines, written), ...asked",
+  "to": "writeNo, ...asked",
+  "audit": [
+   "src/lib/__tests__/a-press-on-the-whole-match-in-its-order.audit.test.ts"
+  ]
+ },
+ {
+  "what": "GR44: the round code's door does not say them. Red on real rows: the same.",
+  "file": "src/app/actions/play.ts",
+  "from": "writeNo, ...ninesOnIt(nines, written), ...(may.epoch",
+  "to": "writeNo, ...(may.epoch",
+  "audit": [
+   "src/lib/__tests__/a-press-on-the-whole-match-in-its-order.audit.test.ts"
+  ]
+ },
+ {
+  "what": "MN1: a nine the result proves is not worked out. Red: rows 3, 4 and 5.",
+  "file": "src/lib/domain/result-only.ts",
+  "from": "return { front: nines.front ?? other, back: nines.back ?? other };",
+  "to": "return { front: nines.front ?? (other && null), back: nines.back ?? (other && null) };",
+  "unit": [
+   "src/lib/__tests__/a-nine-nobody-gave-is-nobodys.test.ts"
+  ]
+ },
+ {
+  "what": "MN2: a halved nine proves nothing. Red: row 3.",
+  "file": "src/lib/domain/result-only.ts",
+  "from": "if (given === null || (winner !== \"H\" && given === winner)) return nines;",
+  "to": "if (given === null || (winner !== \"H\" && (given === winner || given === \"H\"))) return nines;",
+  "unit": [
+   "src/lib/__tests__/a-nine-nobody-gave-is-nobodys.test.ts"
+  ]
+ },
+ {
+  "what": "MN3: a nine given to the winner proves the other. Red: rows 2 and 8.",
+  "file": "src/lib/domain/result-only.ts",
+  "from": "if (given === null || (winner !== \"H\" && given === winner)) return nines;",
+  "to": "if (given === null) return nines;",
+  "unit": [
+   "src/lib/__tests__/a-nine-nobody-gave-is-nobodys.test.ts"
+  ]
+ }
+]
