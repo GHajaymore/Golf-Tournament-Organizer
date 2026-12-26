@@ -521,6 +521,29 @@ describe("the save that waited is refused", () => {
     // Two saves, and each is asked once more: what the club has there was on this screen (`goesOnceMore`).
     expect(gone.length).toBeLessThanOrEqual(4);
   });
+
+  /** The card moved as it was being written: the club brings the card it has now, says so in words, and names no hole (`CHANGED_WHILE_SAVING`). */
+  it("and no hole is named, with another phone's 7 on the 3rd: it is shown, nothing more goes by itself, and the other four wait for a press", async () => {
+    await opened();
+    const MOVED = "This card was changed elsewhere while you were saving. Nothing was overwritten.";
+    const takes = club.send;
+    const first = await fiveTyped();
+    anotherPhonePuts(3, 7);
+    club.send = (sent: SideSent) => {
+      gone.push(sent);
+      return post<Said>(() => ({ ok: false, stored: [...atTheClub.m1.A.held], words: MOVED, writeNo: atTheClub.m1.no }), (words) => ({ ok: false, stored: null, words }));
+    };
+    await ended(first, (s) => s.lose());
+    await ended(await nextOut(), (s) => s.answer());
+    expect({ out: out().length, saves: gone.length }, "the one that was lost, the one refused, and no third").toEqual({ out: 0, saves: 2 });
+    expect({ club: holds(), screen: shows(), line: line() }).toEqual({ club: [n, n, 7, n, n], screen: [4, 5, 7, 6, 4], line: { saving: false, saved: false } });
+    expect(says()).toContain(MOVED);
+    expect(says()).toContain("Not saved yet: Ann Zz (4 holes)");
+    club.send = takes;
+    await press(SAVE_THEM_NOW);
+    await everyAnswer();
+    expect({ club: holds(), waits: waits() }).toEqual({ club: [4, 5, 7, 6, 4], waits: false });
+  });
 });
 
 /** A press clears what the last answer left to be said, whether it has a save of its own or goes with one that waits. */
