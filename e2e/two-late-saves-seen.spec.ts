@@ -221,6 +221,7 @@ async function asksAndSheTakesTheirs(page: Page, mine: number, then: "it goes" |
     // The road QA read: the choice is a press of its own, and the club, which holds that figure already, keeps the press.
     expect(orderIn(sent.postData() ?? "")?.n?.[HOLE - 1] ?? null, "CONTROL: Use theirs went with no press on hole 1, which is not the road QA read").not.toBeNull();
   } else await choose();
+  await chip(page, HOLE).click(); // an entry moves the card on to hole 2
   await expect(scoreBox(page), "the club's figure she chose is not on her card").toHaveValue(String(CLUBS), { timeout: 20_000 });
   await saysSent(page);
 }
