@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // First, before any screen: its stand-ins are what the screen below is built on.
 import { aFreshPhoneForEachRow, club, doing, drawn, MATCH_CARD, n, nextOut, open, out, phone, post, press, reload, says, shut, wait, type Card, type Cell, type Door, type Said, type Save, type SideSent } from "./lost-score-doors";
 import { ScoreEntryClient, type EntryMatch } from "@/components/ScoreEntryClient";
@@ -26,6 +26,18 @@ import { act } from "./pressable";
  * is held until the row says what becomes of it.
  */
 aFreshPhoneForEachRow();
+
+/** Only the browser's recogniser is stood in for: `say` is what it hands over, when the row says so. */
+const heard = vi.hoisted(() => ({ say: null as null | ((words: string) => void) }));
+vi.mock("@/lib/dictation", () => ({
+  startDictation: (on: { onTranscript: (words: string) => void; onEnd: () => void }) => {
+    heard.say = (words) => {
+      on.onTranscript(words);
+      on.onEnd();
+    };
+    return { stop: () => {} };
+  },
+}));
 
 const HOLES = 18;
 type Slot = "A" | "B";
@@ -237,6 +249,30 @@ describe("five scores typed on one side while the first save is out", () => {
     expect({ club: holds(), screen: shows(), line: line() }, "CONTROL: only the 3rd is left").toEqual({ club: left, screen: left, line: SAVED });
     expect(saves()).toEqual([{ id: "m1:A", card: [4, n, n, n, n] }, { id: "m1:A", card: left }]);
   });
+});
+
+/** Speech puts its scores on the card through the same line as a thumb does. Two things put right together, and this is where they meet. */
+it("two scores SPOKEN while one save is out and one waits: they go in the save that waits, and nothing is sent for them alone", async () => {
+  await opened({ casual: false });
+  await type("A", 1, 4);
+  const first = await nextOut();
+  await type("A", 2, 5);
+  await press(/^\s*Full card$/);
+  heard.say = null;
+  phone.press(phone.find("the microphone for Ann", (x) => x.nodeName === "BUTTON" && /^Dictate Ann/.test(x.getAttribute("title") ?? "")));
+  await wait(0);
+  expect(heard.say, "CONTROL: the microphone is on").not.toBeNull();
+  act(() => heard.say!("three six"));
+  await wait(10);
+  expect(says(), "CONTROL: both were heard and are on the card").toContain("filled 2 holes");
+  expect({ out: out().length, left: gone.length }, "CONTROL: the first save is still on its way").toEqual({ out: 1, left: 1 });
+  await ended(first, (s) => s.answer());
+  await everyAnswer();
+  const card = [4, 5, 3, 6, n];
+  expect(saves()).toEqual([{ id: "m1:A", card: [4, n, n, n, n] }, { id: "m1:A", card }]);
+  expect({ club: holds(), line: line() }).toEqual({ club: card, line: SAVED });
+  await press(/^\s*Hole by hole$/);
+  expect(shows()).toEqual(card);
 });
 
 describe("a save that has left waits no longer", () => {
