@@ -72,7 +72,10 @@ describe("finalResultWrite stores the nines only where a Nassau reads the match"
     // Two nines won are two up at least (the Golf Pro's row 9, 25 Dec 2026).
     db.leaguePoints = "nassau";
     const door = (margin: string) => finalResultWrite({ match, winner: "A", margin, total: 18, nines: { front: "A", back: "A" } });
-    expect(await door("1 UP")).toEqual({ ok: false, error: "zz-Ann can't win both nines and the match by only 1 up. Check the three results." });
+    expect(await door("1 UP")).toEqual({
+      ok: false,
+      error: "zz-Ann can't win both nines and the match by only 1 up. Check the three results. If the match was conceded, the organizer records it under Not played out on Score entry.",
+    });
     expect(await door("2 UP")).toMatchObject({ ok: true, nines: { front: "A", back: "A" } });
   });
 

@@ -528,6 +528,8 @@ Ten faults at the cut and the draw after it, each now one function with one answ
   against each other, over the pairs' six matches. `drawControlsOf` says which ONE press draws a round, `drawSideMatches`
   (`services/draw-sides.ts`) writes it for both presses, and a cut of sides out of a round robin of sides is `sideCutOutcome` over
   the pairs' own table. A side that goes through and is not in the next round is named (`sidesInNextRound`), never dropped.
+  `sideCutOutcome` refuses while a Final result's Nassau nines wait (26 Dec 2026), as the play-offs' draw does, and not once the results
+  are final. Only a league counts in Nassau, and a league's weeks take no cut, so no press says those words today.
 - **Any redraw asks first, with the number.** `generateNextRound(stageId, replace)` answers `needsConfirm` and `existing`; a round
   with a score in it is still refused outright, before the question. A CONCEDED match counts as played here (`matchResultStored`,
   inside `enteredCardCount`), and the refusal says so. **Generate flights** asks the same way (`matchesTheFlightsReplace`): it never

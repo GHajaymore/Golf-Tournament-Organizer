@@ -117,12 +117,13 @@ export const ROUND_ROBIN_RULE_ON = "2027-01-25T00:00:00Z";
 export const ROUND_ROBIN_MOVES_ON_FROM = new Date(ROUND_ROBIN_RULE_ON);
 
 /**
- * THE DAY THE MONEY OF A MATCH THAT ENDED EARLY IS READ BY HOW IT ENDED (Golf, 25 Dec 2026): THE DAY IT SHIPS, 00:00 UTC. SET THIS LINE ON
- * THE SHIP DAY, and the day the guide names where it says what a conceded match pays (`guide-steps.ts`) with it.
+ * THE DAY THE MONEY OF A MATCH THAT ENDED EARLY IS READ BY HOW IT ENDED (Golf, 25 Dec 2026): THE UTC DAY OF THE MERGE TO MAIN, 00:00 UTC,
+ * AND NEVER A DAY STILL TO COME (Golf, 26 Dec 2026). If the merge falls on another day, move this line, the three places the guide names
+ * the day (`guide-steps.ts`) and the note in `money-rules-version.test.ts` with it.
  *
- *   - TOO EARLY: a tournament completed after this day and before the release has been settled up. When the release arrives a match its
- *     players were told was halved pays one of them, with nobody pressing anything.
- *   - TOO LATE: a tournament completed after the release and before this day keeps the old figures for good: the winner every board names
+ *   - TOO EARLY, the harmless side: a tournament completed after this day and before the release moves once, to the corrected figure, when
+ *     the release arrives. A release held past midnight therefore leaves this line alone.
+ *   - TOO LATE, for good: a tournament completed after the release and before this day keeps the old figures: the winner every board names
  *     is paid nothing.
  *
  * A LEAGUE'S TABLE READS THE SAME DAY (Golf, 25 Dec 2026): holes sent after a pair did not turn up stop counting (`holesForTheTable`). The
@@ -131,10 +132,11 @@ export const ROUND_ROBIN_MOVES_ON_FROM = new Date(ROUND_ROBIN_RULE_ON);
  * SO DO THE NASSAU NINES OF A FINAL RESULT (the Golf Pro, 25 Dec 2026): from this day its overall point counts while a nine waits, and a
  * nine the result proves is the winner's (`ninesKnown`), in the table and the money alike. The guide names the day where it says when a
  * four-ball goes into the table. TOO LATE is the dear way here: a league made final between the release and this day scores such a match 0-0.
+ * `a-nine-nobody-gave-is-nobodys.audit.test.ts` makes a league final at the real clock, so it is red while this day is ahead.
  *
  * So no other rule shares this line unless it ships in the same deploy.
  */
-export const MATCH_ENDINGS_RULE_ON = "2027-01-08T00:00:00Z";
+export const MATCH_ENDINGS_RULE_ON = "2026-12-26T00:00:00Z";
 
 /** The side games on a match follow how it ended, level card or not, and read no hole of a pair that was not there (`legsEndingOf`); nor does a table (`holesForTheTable`). Asked of the completion. */
 export const MATCH_ENDINGS_FROM = new Date(MATCH_ENDINGS_RULE_ON);

@@ -146,7 +146,7 @@ describe("QS2: a Nassau on a phoned-in match pays only what was declared (cases 
 
   it("6. three results that cannot all be true are refused, in words", () => {
     expect(ninesRefusal("A", { front: "B", back: "B" }, names, "2 UP")).toBe(
-      "zz-Bea can't win both nines and lose the match. Check the three results.",
+      "zz-Bea can't win both nines and lose the match. Check the three results. If the match was conceded, the organizer records it under Not played out on Score entry.",
     );
     expect(ninesRefusal("B", { front: "A", back: "H" }, names, "2 UP")).toMatch(/^zz-Ann won a nine and halved one\. That can't lose the match\./);
     expect(ninesRefusal("A", { front: "H", back: "H" }, names, "2 UP")).toBe(

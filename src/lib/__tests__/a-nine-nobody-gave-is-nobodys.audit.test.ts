@@ -2,6 +2,7 @@ import "dotenv/config";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { randomBytes } from "node:crypto";
+import { readResultOnly } from "@/lib/domain/result-only";
 import { MATCH_ENDINGS_FROM } from "@/lib/domain/rule-dates";
 import { completeAnyway } from "./complete-anyway";
 import { moneyClub } from "./money-fixture";
@@ -182,6 +183,26 @@ describe("a Nassau league", () => {
     expect(await read()).toEqual({ clubs: [[2, 1, 1], [1, 1, 0]], corrected: LINE, pair: [2, 1, 1] });
     expect((await setEventStatus(eventId, "completed")).error ?? "").not.toContain("Nassau");
   }, 60_000);
+
+  /**
+   * THE DAY THE RULE BEGINS IS NEVER AHEAD OF THE CLOCK (the Golf Product Lead, 26 Dec 2026). Every other row here takes its moment from
+   * `MATCH_ENDINGS_FROM`, so they are green with the day set to next year, while a league made final today is 0-0 for good. This one moves no
+   * clock and names no date: it is red for as long as the day is still to come.
+   */
+  it("made final now, at the real clock, with no nines given: the match is 1-0, played by both", async () => {
+    // As the rows before leave it, or on its own: the season alone, in play.
+    await prisma.stage.deleteMany({ where: { id: final } });
+    await prisma.event.update({ where: { id: eventId }, data: { leaguePlayoffClubs: 0, status: "live", completedAt: null } });
+    expect(vi.isFakeTimers(), "STAGING: no clock is moved").toBe(false);
+    await entered(null);
+    const before = Date.now();
+    expect(await completeAnyway((yes) => setEventStatus(eventId, "completed", false, yes))).toEqual({ ok: true });
+    const { status, completedAt } = await prisma.event.findUniqueOrThrow({ where: { id: eventId }, select: { status: true, completedAt: true } });
+    expect([status, Math.abs(completedAt!.getTime() - before) < 60_000], "STAGING: completed just now").toEqual(["completed", true]);
+    expect(await read(), "a league made final today scores the match 0-0: MATCH_ENDINGS_RULE_ON is ahead of the clock").toEqual({
+      clubs: [[1, 1, 1], [0, 1, 0]], corrected: LINE, pair: [1, 1, 1, NOT_GIVEN],
+    });
+  }, 60_000);
 });
 
 /** $10 a leg, singles, no league. Ann beat Bea 3&2. */
@@ -210,5 +231,27 @@ describe("a staked Nassau and no league", () => {
     // The front -10, the back +10 because it can only be Ann's, the overall +10.
     expect(await ann()).toBe(1000);
     expect((await setEventStatus(e.eventId, "completed")).error ?? "").not.toContain("Nassau");
+  }, 60_000);
+});
+
+/**
+ * A CASUAL ROUND TAKES A FINAL RESULT WITH ITS NINES, by the same door: its one screen offers "Enter it a different way", and a friend's phone
+ * the same form. It is never completed, so nothing in it is "as it was read out", and it follows the rule from the day it ships.
+ */
+describe("a casual round with a staked Nassau", () => {
+  it.each([
+    // The front level, the back +10 because it can only be Ann's, the match +10. Before: +10.
+    { is: "3. 3&2, front halved", front: "H", stored: { front: "H", back: null }, ann: 2000 },
+    // The front -10, the back +10, the match +10. Before: nought.
+    { is: "4. 3&2, front Bea's", front: "B", stored: { front: "B", back: null }, ann: 1000 },
+  ])("$is, the back not given", async ({ front, stored, ann }) => {
+    const e = await money.event({ shape: "match", launchedAt: new Date() });
+    const { stageId, matchIds } = await e.singles([["Ann", "Bea", ".................."]]);
+    await e.game(stageId, "nassau");
+    desk(e.eventId);
+    expect(await applyMatchResult(matchIds[0], "A", "3&2", { front })).toMatchObject({ ok: true });
+    expect(readResultOnly(await prisma.match.findUniqueOrThrow({ where: { id: matchIds[0] } })), "STAGING: the one nine is kept").toEqual(stored);
+    const cents = async (w: "Ann" | "Bea") => (await moneyFor(e.eventId, e.email(w))).gamesCents;
+    expect([await cents("Ann"), await cents("Bea")]).toEqual([ann, -ann]);
   }, 60_000);
 });

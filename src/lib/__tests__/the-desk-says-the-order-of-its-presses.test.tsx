@@ -370,7 +370,7 @@ describe("the nines of a result sent again at the desk", () => {
   };
 
   it("1 up with both nines Ann's is refused on the form, before it is sent; 2&1 with both is not (the Golf Pro's row 9, 25 Dec 2026)", async () => {
-    const REFUSED = "Ann Zz can't win both nines and the match by only 1 up. Check the three results.";
+    const REFUSED = "Ann Zz can't win both nines and the match by only 1 up. Check the three results. If the match was conceded, the organizer records it under Not played out on Score entry.";
     await typed("1 UP", { front: "A", back: "A" });
     expect(phone.text()).toContain(REFUSED);
     marginIs("2&1");

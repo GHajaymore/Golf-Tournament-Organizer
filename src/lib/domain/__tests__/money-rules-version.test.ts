@@ -70,7 +70,7 @@ const HISTORY: Array<{ version: string; note: string }> = [
   {
     version: "m8bxyvn",
     note:
-      "2027-01-08: a conceded match whose card is level pays the match to the side it was conceded to, and the eighteen of its " +
+      "2026-12-26: a conceded match whose card is level pays the match to the side it was conceded to, and the eighteen of its " +
       "Nassau too where a level match stays level; it paid neither. A play-off that was played pays the match to its winner. A pair " +
       "that did not turn up loses the match and all three legs, whatever holes arrive later. The fingerprint adds those four; every " +
       "other figure in it is unchanged. A tournament completed before that day keeps what it paid.",

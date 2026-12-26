@@ -1,5 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { marginToHoles } from "@/lib/domain/match";
+import { NO_NINES, resultOnlyColumn, type ResultOnly } from "@/lib/domain/result-only";
+import { MATCH_ENDINGS_FROM } from "@/lib/domain/rule-dates";
 import { drawnWords } from "./drawn-words";
 import { seed, type Row } from "./medal-fixture";
 
@@ -134,5 +137,82 @@ describe("what else reads the pairs' table", () => {
     expect(read(await publicBoard(false)), "on the public link").toEqual(BY_HOLES);
     roundRobin({ status: "completed", completedAt: new Date("2026-12-14T18:00:00Z") });
     expect(await table()).toEqual(COMMITTEE);
+  });
+});
+
+/**
+ * THE CUT WAITS FOR A FINAL RESULT'S NASSAU NINES (the Golf Product Lead, 26 Dec 2026). Three sides, two go through, a point a leg, by hand:
+ *   Ash beat Birch 3&2, a Final result. Cedar beat Ash on a card, front Ash, back and match Cedar: 2-1. Birch beat Cedar the same way: 2-1.
+ * No nines given: Cedar 1+2 = 3, Ash 1+1 = 2, Birch 0+2 = 2. Second place is level on a point that is short. With the front Ash's and the back
+ * halved Ash has 2½ of that match and Birch ½: Ash 3½, Cedar 3, Birch 2½.
+ */
+describe("a cut out of a Nassau round robin of sides", () => {
+  /** Off the first tee: one down on the front, two up on the back, so the match is one up. */
+  const FRONT_LOST = JSON.stringify([...("B" + "H".repeat(8) + "AA" + "H".repeat(7))]);
+  const NINES: ResultOnly = { front: "A", back: "H" };
+  function threeSides(nines: ResultOnly, event: Row = {}) {
+    seed(fake, {
+      event: { format: "match", leaguePoints: "nassau", ...event },
+      stage: { type: "Round Robin", format: "Four-Ball", closedAt: null },
+      field: FIELD.slice(0, 6),
+      flights: ["A"],
+    });
+    ([["Ash", "a1", "a2"], ["Birch", "b1", "b2"], ["Cedar", "c1", "c2"]] as const).forEach(([name, ...players], i) => {
+      fake.add("Team", { id: name, eventId: "e", stageId: "s0", name: `zz-${name}`, seed: i + 1 });
+      players.forEach((playerId, position) => fake.add("TeamMember", { teamId: name, playerId, position }));
+    });
+    const match = (round: number, teamAId: string, teamBId: string, holes: string, resultOnly = "") =>
+      fake.add("Match", { eventId: "e", stageId: "s0", groupId: "A", round, playerAId: "", playerBId: "", teamAId, teamBId, holes, resultOnly, scoreStatus: "confirmed" });
+    const typed = marginToHoles("A", "3&2", 18);
+    match(1, "Ash", "Birch", JSON.stringify(typed), resultOnlyColumn(typed, nines));
+    match(2, "Cedar", "Ash", FRONT_LOST);
+    match(3, "Birch", "Cedar", FRONT_LOST);
+  }
+  const cutToTwo = async () => {
+    const cut = { cutScope: "overall", cutMode: "count", cutCount: 2, cutPercent: 0, cutTies: "countback", cutTieDecisions: "" };
+    const made = await sideCutOutcome("e", { id: "s0", format: "Four-Ball", holes: 18 }, cut, new Set());
+    return "refused" in made ? made.refused : [...made.outcome.through].sort();
+  };
+  const points = async () => Object.fromEntries((await teamMatchBoard("e", "s0", "Four-Ball")).map((r) => [r.teamId, r.points]));
+  const WAITS = "zz-Ash has a match waiting on its Nassau nines. Add them on Score entry, then make the cut. If nobody can say who won a nine, the committee decides it.";
+
+  it("no nines given: refused in words, with the table as it stands under it", async () => {
+    threeSides(NO_NINES);
+    expect(await points(), "STAGING").toEqual({ Cedar: 3, Ash: 2, Birch: 2 });
+    expect(await cutToTwo()).toBe(WAITS);
+    threeSides({ front: "A", back: null });
+    expect(await cutToTwo(), "one nine still to come").toBe(WAITS);
+  });
+
+  it("CONTROL: the nines given, or proved, and the cut is made", async () => {
+    threeSides(NINES);
+    expect(await points()).toEqual({ Ash: 3.5, Cedar: 3, Birch: 2.5 });
+    expect(await cutToTwo()).toEqual(["Ash", "Cedar"]);
+    // The front to Birch, so the back is Ash's: 2-1. Ash 3, Cedar 3, Birch 3, and nothing waits.
+    threeSides({ front: "B", back: null });
+    expect(await points()).toEqual({ Ash: 3, Cedar: 3, Birch: 3 });
+    expect(await cutToTwo(), "a nine the result proves waits for nobody").not.toBe(WAITS);
+  });
+
+  it("CONTROL: a round robin counted a point a match waits for no nine", async () => {
+    threeSides(NO_NINES, { leaguePoints: "" });
+    expect(await points()).toEqual({ Ash: 1, Birch: 1, Cedar: 1 });
+    expect(await cutToTwo()).not.toBe(WAITS);
+  });
+
+  it("CONTROL: a match between two sides who have both left holds up nobody", async () => {
+    threeSides(NO_NINES);
+    for (const p of fake.db.Player) if (/^[ab]/.test(String(p.id))) p.status = "withdrawn";
+    expect(await cutToTwo()).toEqual(["Cedar"]);
+  });
+
+  it("not once the results are final, by the rule as it is or as it was before the day: nobody can add a nine then", async () => {
+    // Ash and Birch are level on 2, and Ash beat Birch.
+    threeSides(NO_NINES, { status: "completed", completedAt: MATCH_ENDINGS_FROM });
+    expect(await cutToTwo()).toEqual(["Ash", "Cedar"]);
+    // Completed before the day, the match counted for nothing: Cedar 3, Birch 2, Ash 1. The table still says it waits.
+    threeSides(NO_NINES, { status: "completed", completedAt: new Date("2026-12-20T18:00:00Z") });
+    expect(await points()).toEqual({ Cedar: 3, Birch: 2, Ash: 1 });
+    expect(await cutToTwo()).toEqual(["Birch", "Cedar"]);
   });
 });

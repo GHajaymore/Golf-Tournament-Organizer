@@ -30,7 +30,7 @@ import { endingWith } from "./match-endings";
  *
  * The rows are the ruling's own table, numbered as it numbers them, and every figure is copied from it, none from the app. A beat B unless
  * said; a point a leg, shared where it is halved; ten a leg, so `money` is A's net. Each row starts as the match is STORED, and is read by
- * the pairs' table and by the settle-up. Row 9 is a refusal, and has its own test. Row 6 is the one row not built: see it below.
+ * the pairs' table and by the settle-up. Row 9 is a refusal, and has its own test. Row 6 reads as row 1 does (the Golf Product Lead, 26 Dec 2026): see it below.
  */
 
 const [A, B] = ["zz-pair-a", "zz-pair-b"];
@@ -115,21 +115,42 @@ describe("the ruling's table, points and money", () => {
   });
 
   /**
-   * ROW 6 IS NOT BUILT, and this pins what is done instead. Off the 1st a 6&4 proves the front (2-0, and 20); off the 10th it proves the
-   * back; in a shotgun it proves neither by itself. A Final result does not know the hole its match began on (`storedMatchStart`), and a
-   * nine proved wrongly is paid to the wrong side. So nothing is proved, both nines are asked for, and it reads as row 1 does.
+   * ROW 6, AS DECIDED (the Golf Product Lead, 26 Dec 2026). Some nine is the winner's, as in every match won; which one is not known, so it is
+   * nobody's until it is given. Paid for 6&4 and not for 3&2 it would be two answers to one fact. It is asked about as row 1 is.
    */
-  it("6. 6&4, no nines: the start is not known, so nothing is proved and both nines are asked about", () => {
+  it("6. 6&4, no nines: some nine is the winner's, as in every match won, and which is not known, so it is nobody's until it is given", () => {
     const r = typed("6&4");
-    expect(points(r, LIVE, false)).toEqual([1, 0]);
-    expect(money(r, LIVE, false)).toBe(10);
+    for (const [when, event, closed] of [["live", LIVE, false], ["round closed", LIVE, true], ["final", FINAL, true]] as const) {
+      expect(points(r, event, closed), when).toEqual([1, 0]);
+      expect(money(r, event, closed), when).toBe(10);
+    }
     expect(ninesKnown("A", NO_NINES)).toEqual(NO_NINES);
+  });
+
+  it("6&4 with the front to the side that lost is taken as given: true off the 10th, and nobody has said where it began", () => {
+    // Front 0-1, back 1-0 because no other result fits, the match 1-0: 2-1. Lost ten, won ten, won ten.
+    expect(ninesRefusal("A", { front: "B", back: n }, names, "6&4")).toBeNull();
+    expect(ninesRefusal("A", { front: "B", back: "A" }, names, "6&4"), "and with the back typed too").toBeNull();
+    const r = typed("6&4", { front: "B", back: n });
+    for (const [when, event, closed] of [["live", LIVE, false], ["round closed", LIVE, true], ["final", FINAL, true]] as const) {
+      expect(points(r, event, closed), when).toEqual([2, 1]);
+      expect(money(r, event, closed), when).toBe(10);
+    }
   });
 
   it("9. 1 UP with both nines A's is refused, in words; 2 UP and up with both is not", () => {
     const both: ResultOnly = { front: "A", back: "A" };
-    for (const margin of ["1 UP", "1up", " 1 up "]) expect(ninesRefusal("A", both, names, margin), margin).toBe("zz-Ann can't win both nines and the match by only 1 up. Check the three results.");
+    const CONCEDED = "If the match was conceded, the organizer records it under Not played out on Score entry.";
+    for (const margin of ["1 UP", "1up", " 1 up "]) {
+      expect(ninesRefusal("A", both, names, margin), margin).toBe(`zz-Ann can't win both nines and the match by only 1 up. Check the three results. ${CONCEDED}`);
+    }
     expect(ninesRefusal("B", { front: "B", back: "B" }, names, "1 UP")).toContain("zz-Bea can't win both nines");
+    expect(ninesRefusal("B", both, names, "3&2")).toBe(`zz-Ann can't win both nines and lose the match. Check the three results. ${CONCEDED}`);
+    // The refusals no concession explains do not send anybody to look for one.
+    for (const [overall, nines] of [["H", both], ["A", { front: "H", back: "H" }], ["B", { front: "A", back: "H" }]] as const) {
+      const said = ninesRefusal(overall, nines, names, "2 UP");
+      expect(said, `${overall}: CONTROL, refused`).toMatch(/Check the three results\.$/);
+    }
     for (const margin of ["2 UP", "2&1", "10&8"]) expect(ninesRefusal("A", both, names, margin), margin).toBeNull();
     expect(ninesRefusal("A", { front: "A", back: "H" }, names, "1 UP"), "a nine won and a nine halved is 1 up").toBeNull();
   });

@@ -156,6 +156,9 @@ export function ninesToKeep(overall: NineResult, holeCount: number, nines: Resul
   return { front: nines.front, back: nines.back };
 }
 
+/** Where a conceded match is entered, said where a margin is refused. The phone has no such button, so one sentence serves it and the desk. */
+const IF_IT_WAS_CONCEDED = "If the match was conceded, the organizer records it under Not played out on Score entry.";
+
 /**
  * Why these three results cannot all be true, or null when they can.
  *
@@ -170,6 +173,9 @@ export function ninesToKeep(overall: NineResult, holeCount: number, nines: Resul
  * And a side that wins both nines is at least 2 up over the eighteen, so no match won 1 UP has one winner of both.
  *
  * Asked only when both nines are given; one nine alone fits any result.
+ *
+ * Two of these refusals can meet a true result, a match CONCEDED (Golf, 26 Dec 2026): 1 up after seventeen with a nine won and a nine level,
+ * and the other side concedes, is every leg to the winner. That is entered as a concession and not as a margin, so both say where.
  */
 export function ninesRefusal(
   overall: NineResult,
@@ -186,10 +192,10 @@ export function ninesRefusal(
   }
   if (front === back) {
     const side = front as "A" | "B";
-    if (overall === side) return /^1\s*UP$/i.test(margin.trim()) ? `${name(side)} can't win both nines and the match by only 1 up. Check the three results.` : null;
+    if (overall === side) return /^1\s*UP$/i.test(margin.trim()) ? `${name(side)} can't win both nines and the match by only 1 up. Check the three results. ${IF_IT_WAS_CONCEDED}` : null;
     return overall === "H"
       ? `${name(side)} can't win both nines and halve the match. Check the three results.`
-      : `${name(side)} can't win both nines and lose the match. Check the three results.`;
+      : `${name(side)} can't win both nines and lose the match. Check the three results. ${IF_IT_WAS_CONCEDED}`;
   }
   if (front === "H" || back === "H") {
     const side = (front === "H" ? back : front) as "A" | "B";
