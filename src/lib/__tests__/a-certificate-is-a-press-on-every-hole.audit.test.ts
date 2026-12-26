@@ -27,12 +27,30 @@ import { completeAnyway } from "./complete-anyway";
 
 /** Another write, made to land just before the app's next write of a card. `ran` proves that it did. */
 const meanwhile = vi.hoisted(() => ({ run: null as null | (() => Promise<unknown>), ran: 0 }));
+/**
+ * Another write, made to land just after a door was told whether the round is closed, and so before the card's service reads the round
+ * for itself. `told` is every answer a door was given, in order: `roundClosedRefusal` is the one read of that column and no other.
+ */
+const doorAsked = vi.hoisted(() => ({ run: null as null | (() => Promise<unknown>), told: [] as ("open" | "closed")[] }));
 vi.mock("@/lib/db", async () => {
   const { PrismaClient: Client } = await import("@prisma/client");
   const { landsFreely } = await import("./lands-in-between");
   return {
     prisma: new Client().$extends({
       query: {
+        stage: {
+          async findFirst({ args, query }) {
+            const answered = await query(args);
+            if (Object.keys(args.select ?? {}).join() !== "closedAt") return answered;
+            doorAsked.told.push((answered as unknown as { closedAt: Date | null } | null)?.closedAt ? "closed" : "open");
+            const run = doorAsked.run;
+            if (run) {
+              doorAsked.run = null;
+              await landsFreely(run);
+            }
+            return answered;
+          },
+        },
         scorecard: {
           async updateMany({ args, query }) {
             const run = meanwhile.run;
@@ -114,6 +132,7 @@ afterAll(async () => {
 /** Ann's card and Ben's, as nobody has certified or pressed them; the club's record empty; nobody else accepts a card. */
 beforeEach(async () => {
   Object.assign(meanwhile, { run: null, ran: 0 });
+  Object.assign(doorAsked, { run: null, told: [] });
   await prisma.event.update({ where: { id: eventId }, data: { status: "live", completedAt: null, scoreApproval: "players" } });
   await prisma.stage.update({ where: { id: stageId }, data: { closedAt: null, cleared: "", scoringBasis: "gross", endCheck: "off", holes: 18 } });
   await prisma.player.updateMany({ where: { eventId }, data: { status: "confirmed" } });
@@ -771,6 +790,25 @@ describe.each([BY_CODE, SIGNED_IN])("a certified card, $name", (door) => {
     expect([final === "taken", final === NOT_OPENED_WORDS.passed], final).toEqual([false, false]);
     expect(await annsRow()).toEqual(before);
     expect(await opened()).toEqual([]);
+  });
+
+  it("case 30, the close lands once the door has let her in: Change my card is refused in the closed round's words all the same, and the card stays certified", async () => {
+    const page = await aPage();
+    await certified(door, page);
+    // Well inside the 15 minutes: nothing but the close is in the way.
+    await certifiedAgo(5);
+    const before = await annsRow();
+    const closes = (closedAt: Date | null) => prisma.stage.update({ where: { id: stageId }, data: { closedAt } });
+    doorAsked.run = () => closes(new Date());
+    doorAsked.told = [];
+    expect(await wordsTo(page.opens(door.save))).toBe(ROUND_CLOSED_REFUSAL);
+    // The door asked once and was told "open", so the refusal is not the door's: it is the service's, which read the round after the close.
+    expect(doorAsked, "CONTROL: it landed after the door had asked").toEqual({ run: null, told: ["open"] });
+    expect(await annsRow(), "not a column of it moved").toEqual(before);
+    expect(await opened()).toEqual([]);
+    await closes(null);
+    expect(await page.opens(door.save), "CONTROL: but for the close, it opens").toMatchObject({ ok: true, status: "entered", card: FOURS });
+    expect((await opened()).length).toBe(1);
   });
 
   it("case 33: Stableford: a 7 changed to an 8 scores the same no points, and is still a change: refused, and taken once she has opened it", async () => {
