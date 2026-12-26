@@ -360,6 +360,16 @@ describe("whose concession the screen drew is the newest press's word", () => {
       { id: "m1:B", card: [4, 5, n, n, n], drew: "m1b" },
     ]);
   });
+
+  it("the holes sent once more after a refusal say it too", async () => {
+    await opened({ conceded: "m1b" });
+    const first = await fiveTyped();
+    anotherPhonePuts(3, 7);
+    await ended(first, (s) => s.answer());
+    await everyAnswer();
+    expect(holds(), "CONTROL: theirs stands and the others are in").toEqual([4, 5, 7, 6, 4]);
+    expect(gone.map((s) => s.concession ?? "")).toEqual(["m1b", "m1b", "m1b"]);
+  });
 });
 
 it("Clear pressed while one save is out and one waits: it goes after both, the match is blank, and the score typed after it is in", async () => {
