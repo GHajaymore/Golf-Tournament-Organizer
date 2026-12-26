@@ -73,7 +73,7 @@ async function openOnce(page: Page, path: string, where: "inside" | "outside", n
   const said: string[] = [];
   page.on("console", (m) => said.push(`${m.type()}: ${m.text().slice(0, 300)}`));
   page.on("pageerror", (e) => said.push(`pageerror: ${String(e).slice(0, 400)}`));
-  const way = ["plain", "plain", "slow processor", "files held back"][n % 4];
+  const way = "files held back" as string;
   const seed = n * 7919 + Number(process.env.GITHUB_RUN_ID ?? 1);
   if (way === "slow processor") {
     const cdp = await page.context().newCDPSession(page);
