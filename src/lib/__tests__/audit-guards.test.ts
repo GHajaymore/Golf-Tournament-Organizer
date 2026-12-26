@@ -1966,7 +1966,8 @@ describe("the pending-card queue never clears a card it did not send", () => {
     // which answer is out of date. Set as each save came back, a slow one put "Certified" on a card that was not.
     for (const door of [card, byCode]) expect(door).toMatch(/return \{ ok: true, status: res\.status, /);
     expect(card).toMatch(/\bstatus: \(now\) => \{[^}]*\bsetState\(now\);\s*\}/);
-    expect(byCode).toMatch(/\bstatus: \(now\) => setCertified\(now === "certified" \|\| now === "approved"\)/);
+    // The committee's approval is not the player's signature: it moves nothing, and every other word sets the badge.
+    expect(byCode).toMatch(/\bstatus: \(now\) => \{\s*if \(now !== "approved"\) setCertified\(now === "certified"\);\s*\}/);
     for (const door of [card, byCode]) expect(door, "the badge is set from an answer nobody has judged").not.toMatch(/\bset(?:State|Certified)\(res\b/);
     const club = stripComments(readSource("src", "components", "useClubCard.ts"));
     expect(club).toMatch(/sends\.current\.answered = mine;\s*if \(res\.ok && res\.status\) status\?\.\(res\.status\);/);
