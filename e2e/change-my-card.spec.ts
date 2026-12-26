@@ -246,6 +246,7 @@ for (const door of DOORS) {
     await expect(old.page.getByText(ASKED), "loaded again, the question is gone").toBeVisible({ timeout: 30_000 });
     await keepTheCertified(old.page).click();
     await expect(old.page.getByText(FLAGGED), "kept, and the phone does not say that the card is flagged").toBeVisible({ timeout: 30_000 });
+    await expect(old.page.getByRole("status").filter({ hasText: /Sent/ }).first()).toBeVisible({ timeout: 30_000 });
     await shot(old.page, "kept-still-flagged-" + door.key);
     expect(await card.club()).toEqual({ seventh: 4, status: "disputed" });
   });
@@ -289,6 +290,9 @@ walk("flagclosed", "case 42: flagged, and the round closed since: Certify on My 
 
   await prisma.stage.update({ where: { id: card.stageId }, data: { closedAt: new Date() } });
   // A closed round refuses every save, so one sent before the signature would leave her with no way back. None is let through here either.
+  await page.reload();
+  await expect(page.getByText(/Flagged as wrong/).first()).toBeVisible({ timeout: 30_000 });
+  await shot(page, "flagged-closed-");
   const saves = await noSignalForTheCard(page, door.path, card.isSave);
   await certify(page).click();
   await expect(certifiedLine(page), "she could not take the flag back").toBeVisible({ timeout: 30_000 });
