@@ -297,14 +297,6 @@ test("the secretary adds, corrects, retires, imports and enters members from the
 });
 
 /**
- * MEMBERS WITH THEIR HISTORY, ON ONE SCREEN (R7, behind the redesign switch).
- *
- * In a club of this spec's own the Commissioner adds a member on Members; opens her history in the section under
- * the list (the address `/member` used to be); and, once she has entered a tournament, reads it there after a
- * reload. A player of the same club is then turned away from the screen and never sees her name. The entry is
- * set up with Prisma (the history is read from entries, which Registration makes); the add is the press.
- */
-/**
  * THE NAME AND ITS PRESSES ARE ON THE SCREEN TOGETHER (UI/UX review, 23 Dec 2026). The table was 820px wide on a phone, so Edit and
  * Set inactive were a sideways scroll away, with no name on the screen when they were pressed. Below 641px a member is a card. A
  * club of its own, one member with a long name and a long address; looked at, never pressed. Each project is one width: 320, 393
@@ -358,6 +350,14 @@ test("a member's name and presses are on the screen together, 48px under a finge
   }
 });
 
+/**
+ * MEMBERS WITH THEIR HISTORY, ON ONE SCREEN (R7, behind the redesign switch).
+ *
+ * In a club of this spec's own the Commissioner adds a member on Members; opens her history in the section under
+ * the list (the address `/member` used to be); and, once she has entered a tournament, reads it there after a
+ * reload. A player of the same club is then turned away from the screen and never sees her name. The entry is
+ * set up with Prisma (the history is read from entries, which Registration makes); the add is the press.
+ */
 test.describe("@redesign", () => {
   test("a member is added on Members, her history opens under the list and is read again after a reload, and a player is turned away", async ({ browser, baseURL }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop", "one project: the list is a table at desktop width");
