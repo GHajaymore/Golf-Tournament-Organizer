@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 // First, before any screen: the stand-ins are there.
 import { aFreshPhoneForEachRow, asking, club, doing, end, n, named, nextOut, open, out, press, put, reload, says, screen, secondOut, settle, shut, wait, type Card, type Door, type Save as OnItsWay } from "./lost-score-doors";
 import { aClubThatReadsTheOrder, certifiedAtTheClub, FROM_BEFORE, judged, MY_CARD_IN_ORDER, ROUND_CODE_IN_ORDER, row, theClubPuts } from "./ordered-doors";
-import { CARD_CHANGED_BEFORE_SIGNING, certificateAfter } from "@/lib/domain/card-approval";
+import { CARD_CHANGED_BEFORE_SIGNING, CERTIFIED_LINE, certificateAfter } from "@/lib/domain/card-approval";
 import { openPage, pressesOnACard } from "@/lib/domain/page-presses";
 import { cleanSaveFrom, judgeSave, readSends, sendsAfter, type Page, type SaveFrom } from "@/lib/domain/save-order";
 
@@ -483,13 +483,16 @@ describe("the committee accepts a card while the page is open: by round code", (
     expect(says()).toContain(APPROVED);
   });
 
-  it("CONTROL: signed by the player first: the page goes on saying Certified after a save of the same figures", async () => {
+  it("signed by the player first: after a save of the same figures the page says that the committee has approved it, and offers neither Certify nor Change my card", async () => {
     await open(ROUND_CODE_IN_ORDER, WHOLE);
     await certify();
     refuses();
     await put(1, 4);
     await settle();
-    expect({ badge: badge(), row: row.status }, page()).toEqual({ badge: "Certified", row: "approved" });
+    const said = says().replace(/\s+/g, " ");
+    expect({ badge: badge(), approved: said.includes(CERTIFIED_LINE.approved), change: said.includes("Change my card"), row: row.status }, page()).toEqual({
+      badge: "neither", approved: true, change: false, row: "approved",
+    });
   });
 });
 

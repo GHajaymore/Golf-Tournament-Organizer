@@ -44,8 +44,7 @@ for (const { door, staffApproves, landings } of ROWS) {
       const open: BrowserContext[] = [];
       try {
         const card = await ownCard(mark, door, { staffApproves });
-        const { ctx, page } = await card.phone(browser, baseURL!, info.project.use, errors, "the phone with the 6");
-        open.push(ctx);
+        const { page } = await card.phone(browser, baseURL!, info.project.use, errors, "the phone with the 6", open);
         // 1. A 6 on the 7th with no signal, and the page is left.
         const signal = await noSignalForTheCard(page, door.path, card.isSave);
         await score(page, 7, 6);
@@ -55,8 +54,7 @@ for (const { door, staffApproves, landings } of ROWS) {
         expect(await card.club(), "CONTROL: the 6 is not at the club when the page is left").toEqual({ seventh: 4, status: "entered" });
 
         // 2. The nine fours are certified on another phone.
-        const other = await card.phone(browser, baseURL!, info.project.use, errors, "the phone that certifies");
-        open.push(other.ctx);
+        const other = await card.phone(browser, baseURL!, info.project.use, errors, "the phone that certifies", open);
         await expect(certify(other.page)).toBeEnabled({ timeout: 30_000 });
         await certify(other.page).click();
         await expect(certifiedLine(other.page), "the phone does not say the card is certified").toBeVisible({ timeout: 30_000 });

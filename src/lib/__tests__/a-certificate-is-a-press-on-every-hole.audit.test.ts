@@ -675,13 +675,14 @@ it("case 10: the desk changes a certified card once it has said yes: one line on
 /* ── the card she was shown is the card that is signed ────────────────── */
 
 /** What changes Ann's card between the save that goes before Certify and the signature. */
-const CHANGES: { who: string; changes: (card: Save) => Promise<unknown> }[] = [
+const CHANGES: { who: string; changes: (card: Save) => Promise<unknown>; signs?: string }[] = [
   { who: "a marker's hole", changes: byAMarker },
   { who: "a correction at the desk", changes: atTheDesk },
-  { who: "a file", changes: ({ cells }) => imports(cells) },
+  // A file returns a whole card itself, so the card she is shown next is certified already, and its certificate stands (`certifyCard`).
+  { who: "a file", changes: ({ cells }) => imports(cells), signs: `${TAG} desk (from a file)` },
 ];
 describe.each([BY_CODE, SIGNED_IN])("between Certify's save and its signature, $name", (door) => {
-  it.each(CHANGES)("$who lands: nothing is signed, she is told, and the card she is shown next is signed", async ({ changes }) => {
+  it.each(CHANGES)("$who lands: nothing is signed, she is told, and the card she is shown next is signed", async ({ changes, signs }) => {
     const shown = cardRevision(FOURS);
     const seven = given(FOURS, 2, 7);
     await changes({ cells: seven, read: FOURS });
@@ -690,7 +691,7 @@ describe.each([BY_CODE, SIGNED_IN])("between Certify's save and its signature, $
     expect(await door.certify(shown)).toEqual({ ok: false, error: CARD_CHANGED_BEFORE_SIGNING, cardChanged: true });
     expect(await annsRow(), "not a column of it moved").toEqual(before);
     expect(await door.certify(cardRevision(seven))).toMatchObject({ ok: true });
-    expect(await annsRow()).toMatchObject({ status: "certified", certifiedBy: door === BY_CODE ? `${TAG} ann` : email("ann") });
+    expect(await annsRow()).toMatchObject({ status: "certified", certifiedBy: signs ?? (door === BY_CODE ? `${TAG} ann` : email("ann")) });
   });
 
   it("CONTROL: a page from before does not say which card it showed, and signs as it did", async () => {
@@ -743,9 +744,10 @@ describe("a file of cards over a certified one", () => {
   it("she opens her card and changes it while the file comes in: her score stands, not certified, and the file says that the card changed", async () => {
     const page = await aPage();
     await certified(SIGNED_IN, page);
-    page.enter(1, 5);
     meanwhile.run = async () => {
+      // Opened first: the pad is not offered on a certified card, and a score is pressed on the open one.
       expect((await page.opens(SIGNED_IN.save)).ok, "CONTROL: opened").toBe(true);
+      page.enter(1, 5);
       expect((await page.sends(SIGNED_IN.save)).ok, "CONTROL: her score goes in").toBe(true);
       asStaff();
     };

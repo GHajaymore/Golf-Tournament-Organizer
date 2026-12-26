@@ -1,5 +1,4 @@
-import type { ReactNode } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 // First, before any screen: the stand-ins are there.
 import { aFreshPhoneForEachRow, asking, club, DESK_SAVED, doing, end, enter, nextOut, open, out, phone, press, put, reload, says, screen, settle, wait, type Card, type Door } from "./lost-score-doors";
 import { aClubThatReadsTheOrder, certifiedAtTheClub, CLOSED_WORDS, MY_CARD_IN_ORDER, posted, ROUND_CODE_IN_ORDER, row, theClubPuts } from "./ordered-doors";
@@ -18,7 +17,6 @@ import { holedIn } from "@/lib/domain/phone-card";
  * `row.opens`, and no page works it out. `change-my-card.audit` asks the same of real rows and of the clock.
  * Four holes, par 4, every one a 4.
  */
-vi.mock("next/link", () => ({ default: (p: { href: string; children: ReactNode }) => <a data-href={p.href}>{p.children}</a> }));
 
 const WHOLE: Card = [4, 4, 4, 4];
 const CHANGE = "Change my card";
@@ -225,7 +223,7 @@ describe("a certified card at Score entry", () => {
     certifiedAtTheClub();
     await enter(3, 5);
     await settle();
-    const way = phone.box.all().filter((x) => x.nodeName === "A" && x.textContent === "Open My card").map((x) => x.getAttribute("data-href"));
+    const way = phone.box.all().filter((x) => x.nodeName === "A" && x.textContent === "Open My card").map((x) => x.getAttribute("href"));
     expect({ row: row.status, club: [...club.held], hole: screen()[2], says: told(CERTIFIED_CARD_REFUSAL), way, asked: buttons(KEEP, "Change it") }, page()).toEqual({
       row: "certified", club: WHOLE, hole: 5, says: CERTIFIED_CARD_REFUSAL, way: ["/me/card?round=s1"], asked: [],
     });

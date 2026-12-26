@@ -165,7 +165,7 @@ vi.mock("@/components/HoleResultCard", async () => {
 vi.mock("@/components/ScorecardTable", () => ({ ScorecardTable: () => null, ScoreCell: () => null }));
 vi.mock("@/components/CoursePicker", () => ({ CoursePicker: () => null }));
 vi.mock("@/components/PlayShell", () => ({ Shell: (p: { children: ReactElement }) => <div>{p.children}</div> }));
-vi.mock("@/components/RoomLink", () => ({ default: (p: { children: ReactElement }) => <a>{p.children}</a> }));
+vi.mock("@/components/RoomLink", () => ({ default: (p: { href?: string; children: ReactElement }) => <a href={p.href}>{p.children}</a> }));
 vi.mock("next/dynamic", () => {
   const Nothing = () => null;
   return { default: () => Nothing };

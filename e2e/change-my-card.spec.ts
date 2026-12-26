@@ -4,7 +4,7 @@ import { ScoreEntryPage } from "./console/scoreEntry";
 import { live } from "./live";
 import { expectFitsAt320 } from "./overflow";
 import { certifiedLine } from "./score-pad";
-import { DOORS, certify, changeMyCard, hole, keepTheCertified, noSignalForTheCard, otherErrors, ownCard, press, score } from "./own-card";
+import { DOORS, aDevice, certify, changeMyCard, hole, keepTheCertified, noSignalForTheCard, otherErrors, ownCard, press, score } from "./own-card";
 
 /**
  * CHANGE MY CARD (Rule 3.3b(2), ruled 26 Dec 2026): a certified card is returned, no save changes it, and one press opens it again.
@@ -54,8 +54,7 @@ function walk(name: string, title: string, body: (w: Walk) => Promise<void>) {
 for (const door of DOORS) {
   walk(`open-${door.key}`, `cases 1 and 2, ${door.name}: a certified card takes no score until Change my card, and is certified again`, async ({ mark, open, errors, device, baseURL, browser }) => {
     const card = await ownCard(mark, door, { staffApproves: door.key === "code" });
-    const { ctx, page } = await card.phone(browser, baseURL, device, errors, "Ann's phone");
-    open.push(ctx);
+    const { page } = await card.phone(browser, baseURL, device, errors, "Ann's phone", open);
     await certify(page).click();
     await expect(page.getByText(LINE[door.key]), "the card does not say how long it can be changed").toBeVisible({ timeout: 30_000 });
     expect(await card.club()).toEqual({ seventh: 4, status: "certified" });
@@ -84,8 +83,7 @@ for (const door of DOORS) {
 
   walk(`nosignal-${door.key}`, `case 3, ${door.name}: Change my card with no signal leaves it certified, and nothing goes later`, async ({ mark, open, errors, device, baseURL, browser }) => {
     const card = await ownCard(mark, door);
-    const { ctx, page } = await card.phone(browser, baseURL, device, errors, "Ann's phone");
-    open.push(ctx);
+    const { page } = await card.phone(browser, baseURL, device, errors, "Ann's phone", open);
     await certify(page).click();
     await expect(changeMyCard(page)).toBeVisible({ timeout: 30_000 });
 
@@ -106,10 +104,8 @@ for (const door of DOORS) {
   for (const answer of ["kept", "changed"] as const) {
     walk(`second-${door.key}-${answer}`, `case 7, ${door.name}: a phone that read the card before it was certified is asked, and it is ${answer}`, async ({ mark, open, errors, device, baseURL, browser }) => {
       const card = await ownCard(mark, door);
-      const old = await card.phone(browser, baseURL, device, errors, "the phone that read it first");
-      open.push(old.ctx);
-      const other = await card.phone(browser, baseURL, device, errors, "the phone that certifies");
-      open.push(other.ctx);
+      const old = await card.phone(browser, baseURL, device, errors, "the phone that read it first", open);
+      const other = await card.phone(browser, baseURL, device, errors, "the phone that certifies", open);
       await certify(other.page).click();
       await expect(certifiedLine(other.page)).toBeVisible({ timeout: 30_000 });
 
@@ -134,8 +130,7 @@ for (const door of DOORS) {
 walk("desk", "cases 9 and 10: Score entry asks before it changes a certified card, and the player is told", async ({ mark, open, errors, device, baseURL, browser }) => {
   const card = await ownCard(mark, DOORS[1]);
   // The desk reads the card, and types a 5 for the 4 on it.
-  const deskCtx = await browser.newContext({ viewport: { width: 1280, height: 900 }, baseURL, serviceWorkers: "block", storageState: { cookies: [], origins: [] } });
-  open.push(deskCtx);
+  const deskCtx = await aDevice(browser, baseURL, { viewport: { width: 1280, height: 900 } }, open);
   await signIn(deskCtx, baseURL, card.society, card.eventId);
   const desk = await deskCtx.newPage();
   await new ScoreEntryPage(desk).open(card.stageId);
@@ -150,8 +145,7 @@ walk("desk", "cases 9 and 10: Score entry asks before it changes a certified car
   await seventh.fill("5");
 
   // Ann certifies it meanwhile.
-  const { ctx, page } = await card.phone(browser, baseURL, device, errors, "Ann's phone");
-  open.push(ctx);
+  const { page } = await card.phone(browser, baseURL, device, errors, "Ann's phone", open);
   await certify(page).click();
   await expect(certifiedLine(page)).toBeVisible({ timeout: 30_000 });
 

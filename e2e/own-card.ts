@@ -18,6 +18,13 @@ export const DOORS = [
 export type Door = (typeof DOORS)[number];
 export const hole = (page: Page, n: number): Locator => page.getByRole("button", { name: new RegExp(`^Hole ${n},`) });
 
+/** A device of the test's own, with no worker (one would go round a save a test holds). It is on `open`, the list the test closes, before anything can go wrong on it. */
+export async function aDevice(browser: Browser, baseURL: string, device: object, open: BrowserContext[]): Promise<BrowserContext> {
+  const ctx = await browser.newContext({ ...device, baseURL, serviceWorkers: "block", storageState: { cookies: [], origins: [] } });
+  open.push(ctx);
+  return ctx;
+}
+
 /** `staffApproves`: the committee accepts each card; without it nobody does, and a certified card opens for 15 minutes. */
 export async function ownCard(mark: string, door: Door, { staffApproves = true }: { staffApproves?: boolean } = {}) {
   const society = await makeClub(mark, { timeZone: "UTC" });
@@ -53,9 +60,9 @@ export async function ownCard(mark: string, door: Door, { staffApproves = true }
       const row = await prisma.scorecard.findUniqueOrThrow({ where: { stageId_playerId: { stageId, playerId: ann.id } } });
       return { seventh: (JSON.parse(row.strokes) as (number | null)[])[6], status: row.status };
     },
-    /** One of Ann's phones, open on her card. It has no worker, which would go round a save a test holds. */
-    phone: async (browser: Browser, baseURL: string, device: object, errors: string[], who: string): Promise<{ ctx: BrowserContext; page: Page }> => {
-      const ctx = await browser.newContext({ ...device, baseURL, serviceWorkers: "block", storageState: { cookies: [], origins: [] } });
+    /** One of Ann's phones, open on her card. `open`: the test's devices, which it closes. */
+    phone: async (browser: Browser, baseURL: string, device: object, errors: string[], who: string, open: BrowserContext[]): Promise<{ page: Page }> => {
+      const ctx = await aDevice(browser, baseURL, device, open);
       const page = await ctx.newPage();
       watchPageErrors(page, errors, who);
       if (door.key === "code") {
@@ -69,7 +76,7 @@ export async function ownCard(mark: string, door: Door, { staffApproves = true }
         await page.goto("/me/card");
       }
       await expect(hole(page, 7), `${who} never drew the card`).toBeVisible({ timeout: 30_000 });
-      return { ctx, page };
+      return { page };
     },
     /** Is this POST a save of Ann's card? It opens with the card itself, or names whose it is first. */
     isSave: (body: string) => body.startsWith(door.key === "code" ? "[[" : `["${stageId}","${ann.id}",[`),
