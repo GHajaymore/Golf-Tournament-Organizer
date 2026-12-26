@@ -332,7 +332,7 @@ export const DESK_TAPPED: Door = {
   name: "Score entry's tapped match",
   id: "",
   // There is no choice of the two on this screen: it says the match was changed, and nothing is written.
-  asks: /changed elsewhere/i,
+  asks: /changed elsewhere|has been changed since/i,
   screen: () => tappedAtTheDesk(true),
 };
 /** The same match at a club's desk, where the whole card is buttons and Clear is beside it. Pressed by name: there is no one-hole card to `enter` on. */

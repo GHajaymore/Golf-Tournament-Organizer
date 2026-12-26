@@ -622,6 +622,17 @@ describe("a result another phone entered, and a stroke or a Clear from this scre
       expect(phone.text()).not.toContain("this device had");
     });
 
+    it("a hole tapped here and never sent, and a phone has given it to the other side by the time the page is opened again: said in words that name nobody", async () => {
+      await open("hole-results", theMatch("m1"));
+      says("nosignal");
+      await press(ann(3));
+      club.held.m1.holes = [n, n, "B", n];
+      await reopenTaps();
+      expect(onScreen(), "the club's card").toEqual([n, n, "B", n]);
+      expect(phone.text()).toContain("Ann Zz v Ben Yy: this device had scores not saved (hole 3: Ann Zz). The match has been changed since, so the club’s card is shown. Tap again anything that is missing.");
+      nothingWaits();
+    });
+
     it("one hole entered elsewhere since, and the 4th tapped here after the Clear: those two are on the screen, and no old one", async () => {
       await clearLost("lost");
       says("nosignal");
@@ -741,6 +752,17 @@ describe("a Final result on the desk", () => {
       expect(thereIs(SAVE)).toBe(false);
       expect(club.held.m1.holes).toEqual(blank);
     });
+  });
+
+  it("never sent, and a phone has entered a hole by the time the page is opened again: it is not put back over that, and is said in words that name nobody", async () => {
+    await open("match-result", theMatch("m1"));
+    says("nosignal");
+    await apply();
+    await open("match-result", theMatch("m1", { holes: ["B", n, n, n] }));
+    expect(phone.text()).toContain(
+      "Ann Zz v Ben Yy: this device had a final result not saved (Ann Zz won 2&1). The match has been changed since, so the club’s card is shown. Enter the result again if it still stands.",
+    );
+    expect(thereIs(SAVE)).toBe(false);
   });
 
   it("the nines a Nassau asked for go with it the second time too", async () => {
@@ -1507,7 +1529,7 @@ describe("a Final result on the desk", () => {
         Object.assign(club.held.m1, { holes: [n, "B", n, n], mark: "" });
         await press(ann(3));
         expect(onScreen(), "the club's card").toEqual([n, "B", n, n]);
-        expect(phone.text()).toContain(`Ann Zz v Ben Yy: this screen had hole 3: Ann Zz. The match was changed elsewhere since, so the club’s card is shown. ${MISSING}`);
+        expect(phone.text()).toContain(`Ann Zz v Ben Yy: this screen had hole 3: Ann Zz. The match has been changed since, so the club’s card is shown. ${MISSING}`);
         expect([times(OFF), times(NOTE)], "nobody cleared it").toEqual([0, 0]);
       });
 
@@ -2078,7 +2100,7 @@ describe("a Final result on the desk", () => {
       if (thereIs(SAVE)) await press(SAVE);
       expect(club.held.m1).toEqual(theirs);
       expect(says2and1(), "the result is on the screen, or said").toBe(true);
-      if (bens === "was") expect(phone.text()).toContain(`${OFF} The match was changed elsewhere since, so the club’s card is shown.`);
+      if (bens === "was") expect(phone.text()).toContain(`${OFF} The match has been changed since, so the club’s card is shown.`);
       expect(phone.text()).not.toMatch(SAYS_SAVED);
     });
 

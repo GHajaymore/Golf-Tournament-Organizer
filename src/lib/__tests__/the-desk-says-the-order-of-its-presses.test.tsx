@@ -48,7 +48,7 @@ const savesThem = async () => {
   await press(SAVE_THEM_NOW);
   await settle();
 };
-const asked = () => /changed elsewhere/i.test(says());
+const asked = () => /changed elsewhere|has been changed since/i.test(says());
 
 describe.each(DESKS)("the last press stands: $name", ({ d, is, shows }) => {
   const start: Card = [d.third, n, n, n];
@@ -254,7 +254,7 @@ describe("a Final result sent again at the desk", () => {
   const BLANK: MatchHeld = { holes: [n, n, n, n], resultOnly: "", forfeitedBy: "" };
   const SAYS_SAVED = /\bSaved(?![a-z])/;
   /** The result, by name, in words that say it is not on the match and what to do. */
-  const TOLD = "the final result that was on this screen (Ann Zz won 2&1) has been taken off it. The match was changed elsewhere since, so the club’s card is shown. Enter the result again if it still stands.";
+  const TOLD = "the final result that was on this screen (Ann Zz won 2&1) has been taken off it. The match has been changed since, so the club’s card is shown. Enter the result again if it still stands.";
   let atTheClub: ReturnType<typeof aMatchAtTheClub>;
   let questions: string[];
   const openDesk = async () => {
@@ -292,7 +292,7 @@ describe("a Final result sent again at the desk", () => {
     await applies();
     await settle();
     expect(now()).toEqual({ club: TWO_AND_ONE, saved: true, waiting: false, asked: [] });
-    expect(says()).not.toContain("changed elsewhere");
+    expect(says()).not.toMatch(/changed elsewhere|changed since/);
   };
 
   it.each(ELSEWHERE)("it landed, its answer was lost, and somebody else has $what since: never said to be saved, named, and entered again it goes in", async ({ put }) => {

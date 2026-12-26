@@ -323,6 +323,8 @@ const TAG_CLASS: Record<MatchStatusKey, string> = {
 /** One shared empty card, so "no match selected" keeps the same identity
  *  between renders and the `useMemo` depending on it can actually memoize. */
 const NO_HOLES: HoleResult[] = [];
+/** The match is not as this screen had it, and it cannot tell whose press that was: it may be this desk's own (Golf's words, 25 Dec 2026). */
+const CHANGED_SINCE = "The match has been changed since, so the club’s card is shown.";
 
 /**
  * A save that was not taken: whose match, which of its cards (or Clear, where it was played, or a press that signs it off),
@@ -569,7 +571,7 @@ function EntryScreen({
     const because =
       why === "moved"
         ? "The course for this match was changed, so its result was worked out again from the two cards."
-        : "The match was changed elsewhere since, so the club’s card is shown.";
+        : CHANGED_SINCE;
     // Not "is not at the club": strokes refused do not say whether they came before that result or after it.
     if (match.result) return `${versusOf(m)}: the final result that was on this screen (${resultSaid(m, match.result)}) has been taken off it. ${because} Enter the result again if it still stands.`;
     const { won, holes } = holesWon(m, match.card, club);
@@ -692,7 +694,7 @@ function EntryScreen({
           const fate = recoveredMatchCard(back.cells as string[], m.holes, m.holes.length, back.read as string[]);
           if (overResult ? holes.length === 0 : fate === "drop") continue;
           if (settled || overResult || fate === "conflict") {
-            const since = overResult ? "The club holds a final result for this match, so that is shown." : "The match was changed elsewhere since, so the club’s card is shown.";
+            const since = overResult ? "The club holds a final result for this match, so that is shown." : CHANGED_SINCE;
             said.push(notPutBackWords(versusOf(m), holes, won, from, settled ? finished : `${since} Tap again anything that is missing.`));
             continue;
           }
@@ -710,7 +712,7 @@ function EntryScreen({
           const known = onlyOurs<KeptCell>(copy.kept.unheard ?? new Map(), [...new Array<null>(RESULT_CELLS).fill(null), ...m.holes], copy.kept.read);
           const cleared = !!copy.kept.off;
           if (settled || cleared || !known) {
-            const because = cleared ? asked : "The match was changed elsewhere since, so the club’s card is shown.";
+            const because = cleared ? asked : CHANGED_SINCE;
             const why = settled ? finished : `${because} Enter the result again if it still stands.`;
             said.push(`${versusOf(m)}: this device had a final result not saved (${resultSaid(m, back.result)}). ${why}`);
             continue;
