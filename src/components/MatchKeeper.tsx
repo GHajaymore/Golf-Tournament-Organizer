@@ -221,12 +221,12 @@ function TapCard(props: MatchKeeperProps) {
   const [resultWinner, setResultWinner] = useState<"A" | "H" | "B">(stored?.winner ?? "A");
   // The Final result's own "saved", apart from the hole-by-hole one: sharing it
   // read "Saved" on a result nobody had sent.
-  const [resultSaved, setResultSaved] = useState(false);
+  const [resultSaved, setResultSaved] = useStateHere(false);
   const [resultMargin, setResultMargin] = useState(stored && stored.resultText !== "AS" ? stored.resultText : "");
   // Who won each nine, where a Nassau reads this match: nothing chosen to
   // start, or what was given last time ("Add the nines" opens here).
-  const [nines, setNines] = useState<ResultOnly>(phoned ?? NO_NINES);
-  const [savedNote, setSavedNote] = useState("");
+  const [nines, setNines] = useStateHere<ResultOnly>(phoned ?? NO_NINES);
+  const [savedNote, setSavedNote] = useStateHere("");
   /** The form as it is now: an answer that comes back finds what has been chosen on it since its send left. */
   const form = useRef({ winner: resultWinner, margin: resultMargin, nines });
   form.current = { winner: resultWinner, margin: resultMargin, nines };
