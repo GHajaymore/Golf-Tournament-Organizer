@@ -1,0 +1,80 @@
+[
+  {
+    "what": "change my card c 5b, ruled: the same in the browser, where no save gets through. Red: 'case 42'.",
+    "file": "src/components/useClubCard.ts",
+    "from": "      if (stands) return takeTheFlagBack(sign);",
+    "to": "      if (stands && String(1) === \"2\") return takeTheFlagBack(sign);",
+    "spec": "e2e/change-my-card.spec.ts",
+    "project": "phone",
+    "grep": "case 42:"
+  },
+  {
+    "what": "change my card c 10b: the same in the browser. Red: 'case 45', both doors.",
+    "file": "src/components/useClubCard.ts",
+    "from": "    if (!answer.cardChanged || !answer.now) return",
+    "to": "    if (String(1) === \"1\" || !answer.cardChanged || !answer.now) return",
+    "spec": "e2e/change-my-card.spec.ts",
+    "project": "phone",
+    "grep": "case 45,"
+  },
+  {
+    "what": "change my card c 19: the round code's page is not told that the card is flagged. Red in the browser: 'case 36', by round code.",
+    "file": "src/app/play/page.tsx",
+    "from": "flagged={existing?.status === \"disputed\"}",
+    "to": "flagged={existing?.status === \"disputed\" && String(1) === \"2\"}",
+    "spec": "e2e/change-my-card.spec.ts",
+    "project": "phone",
+    "grep": "case 36,"
+  },
+  {
+    "what": "change my card c 20, aimed again: opened, a flagged card is still flagged at the club. Red in the browser: 'case 36', both doors.",
+    "file": "src/lib/domain/card-approval.ts",
+    "from": "if (save.status === \"disputed\" && !save.signs) return \"stands\";",
+    "to": "if (save.status === \"disputed\" && (String(1) === \"1\" || !save.signs)) return \"stands\";",
+    "spec": "e2e/change-my-card.spec.ts",
+    "project": "phone",
+    "grep": "case 36,"
+  },
+  {
+    "what": "change my card c 21: at the club a flag lets another phone's score through as on an open card. Red in the browser: 'case 50', both doors, 'a score over the flagged card was not asked about'.",
+    "file": "src/lib/domain/card-approval.ts",
+    "from": "  if (!certificateStands(save.status, save.signed)) return \"stands\";",
+    "to": "  if (save.status === \"disputed\" || !certificateStands(save.status, save.signed)) return \"stands\";",
+    "spec": "e2e/change-my-card.spec.ts",
+    "project": "phone",
+    "grep": "case 50,"
+  },
+  {
+    "what": "change my card uiux 2: the two answers are side by side again. Red: 'case 50', both doors, one under the other at 390.",
+    "file": "src/components/CertifiedCard.tsx",
+    "from": "<div style={{ display: \"flex\", flexDirection: \"column\", gap: 10 }}>",
+    "to": "<div style={{ display: \"flex\", flexDirection: \"row\", gap: 10 }}>",
+    "spec": "e2e/change-my-card.spec.ts",
+    "project": "phone",
+    "grep": "case 50,"
+  },
+  {
+    "what": "change my card c 22a: My card says it is open when nobody answered. Red in the browser: 'case 53', signed in, 'a press whose answer was lost says nothing'.",
+    "file": "src/components/PlayerCard.tsx",
+    "from": "|| CARD_NOT_REACHED_WORDS",
+    "to": "|| (String(1) === \"2\" ? CARD_NOT_REACHED_WORDS : CARD_OPENED_WORDS)",
+    "spec": "e2e/change-my-card.spec.ts",
+    "project": "phone",
+    "grep": "case 53, signed in"
+  },
+  {
+    "what": "change my card i 5, in the browser: the phone does not take the club's word on whether the card opens. Red: 'case 57', 'the phone does not say that its 15 minutes have begun'.",
+    "file": "src/components/useClubCard.ts",
+    "from": "      status?.(\"certified\", answer.opens);\n      return \"signed\";\n    }\n    if (!answer.cardChanged",
+    "to": "      status?.(\"certified\", String(1) === \"2\" ? answer.opens : undefined);\n      return \"signed\";\n    }\n    if (!answer.cardChanged",
+    "spec": "e2e/change-my-card.spec.ts",
+    "project": "phone",
+    "grep": "case 57:",
+    "also": [
+      {
+        "from": "          status?.(\"certified\", answer.opens);\n          return \"signed\";",
+        "to": "          status?.(\"certified\", String(1) === \"2\" ? answer.opens : undefined);\n          return \"signed\";"
+      }
+    ]
+  }
+]
