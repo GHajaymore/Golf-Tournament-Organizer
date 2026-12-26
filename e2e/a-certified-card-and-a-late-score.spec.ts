@@ -8,7 +8,8 @@ import { DOORS, arrivesLate, certify, hole, keepTheCertified, noSignalForTheCard
  *
  *   1  with no signal a 6 is put on the 7th of nine fours, and the page is left. One save of it is still on its way;
  *   2  the player certifies the nine fours on another phone, which never heard of the 6;
- *   3  the first phone is opened again. It holds the 6 over a certified 4, and it asks: keep the certified card, or change it?
+ *   3  the first phone is opened again, still with no signal for the card. It holds the 6 over a certified 4, and it asks by itself, with
+ *      nothing sent: keep the certified card, or change it?
  *   4  the player keeps the certified card, and the save of the 6 lands, AFTER the choice or BEFORE it.
  *
  * Either way the club holds the 4 and the card is certified, on the phone and at the club, and after a reload (Rule 3.3b: a player
@@ -60,11 +61,16 @@ for (const { door, staffApproves, landings } of ROWS) {
         await expect(certifiedLine(other.page), "the phone does not say the card is certified").toBeVisible({ timeout: 30_000 });
         expect(await card.club(), "CONTROL: certified at the club").toEqual({ seventh: 4, status: "certified" });
 
-        // 3. Opened again: the player is asked, and nothing has gone.
+        // 3. Opened again: the player is asked, and nothing has gone. No save gets through: one sent first would be refused by the club, which
+        // asks the same question, so with signal nobody could tell whether the phone had asked by itself.
+        const saves = await noSignalForTheCard(page, door.path, card.isSave);
         await page.goto(door.path);
         await expect(keepTheCertified(page), "the player is not asked about the 6 on this phone").toBeVisible({ timeout: 30_000 });
-        await expect(page.getByText("This phone has another score for hole 7 than the card you certified. Certified card: 4. This phone: 6.")).toBeVisible();
+        const asked = page.getByRole("alertdialog", { name: "Another score than the card you certified" });
+        await expect(asked).toContainText("This phone has another score for hole 7 than the card you certified. Certified card: 4. This phone: 6.");
+        expect(saves.tried(), "a save was tried while the player was being asked").toBe(0);
         expect(await card.club(), "something was sent while the player was being asked").toEqual({ seventh: 4, status: "certified" });
+        await saves.returns();
 
         // 4. The 6 lands, before the choice or after it.
         if (lands === "before") {
@@ -80,7 +86,7 @@ for (const { door, staffApproves, landings } of ROWS) {
         await page.reload();
         await expect(certifiedLine(page), "after a reload the phone does not say Certified").toBeVisible({ timeout: 30_000 });
         await hole(page, 7).click();
-        await expect(page.getByText("4, par", { exact: true }), "after a reload the phone shows another score than the club holds").toBeVisible();
+        await expect(page.locator("main").first().getByText("4, par", { exact: true }), "after a reload the phone shows another score than the club holds").toBeVisible();
         expect(otherErrors(errors)).toEqual([]);
       } finally {
         await closeAll(...open);
