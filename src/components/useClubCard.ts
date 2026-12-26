@@ -265,8 +265,11 @@ export function useClubCard({
     const from = orderOf(card);
     if (from) made.current = { card: [...card], from, kept: JSON.stringify({ card, from }) };
     try {
-      if (made.current) window.localStorage.setItem(orderKey, made.current.kept);
-      else window.localStorage.removeItem(orderKey);
+      // The order goes with its copy: where the copy there is not this page's, neither is the order.
+      if (queue.mayKeep()) {
+        if (made.current) window.localStorage.setItem(orderKey, made.current.kept);
+        else window.localStorage.removeItem(orderKey);
+      }
     } catch {
       /* the queue says it where the card itself could not be kept */
     }

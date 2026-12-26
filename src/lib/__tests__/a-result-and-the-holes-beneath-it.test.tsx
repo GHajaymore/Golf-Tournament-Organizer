@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { aFreshPhoneForEachRow, doing, drawn, n, named, nextOut, pair, phone, post, settle, wait, type Save } from "./lost-score-doors";
 import { aMatchAtTheClub, resultWritten, type MatchHeld } from "./ordered-doors";
 import { act } from "./pressable";
@@ -8,6 +8,19 @@ import { marginToHoles } from "@/lib/domain/match";
 import { NO_NINES, readResultOnly, resultOnlyColumn, type ResultOnly } from "@/lib/domain/result-only";
 import type { HoleResult } from "@/lib/domain/types";
 
+const fake = await vi.hoisted(async () => (await import("./stand-in-db")).standInDb());
+const who = vi.hoisted(() => ({ role: "player" }));
+vi.mock("@/lib/db", () => ({ prisma: fake.prisma }));
+vi.mock("@/lib/services/course-not-chosen", async (orig) => ({ ...(await orig<object>()), courseNotChosenRefusal: async () => null }));
+vi.mock("next/cache", () => ({ unstable_cache: (fn: () => unknown) => fn, revalidatePath: () => {}, revalidateTag: () => {} }));
+vi.mock("next/headers", () => ({ headers: async () => new Map(), cookies: async () => ({ get: () => undefined, set: () => {}, delete: () => {} }) }));
+vi.mock("@/lib/auth", async (orig) => ({
+  ...(await orig<object>()),
+  getSession: async () => ({ userId: who.role, name: `zz ${who.role}`, email: `${who.role}@example.invalid`, role: who.role, viewRole: who.role, eventId: "e", organizationId: "o" }),
+}));
+vi.mock("@/lib/play-auth", () => ({ getPlaySession: async () => ({ eventId: "e", stageId: "s", playerId: "bea", playerName: "zz Bea" }), createPlaySession: async () => {}, destroyPlaySession: async () => {} }));
+vi.mock("@/lib/services/board-refresh", () => ({ boardChanged: () => {} }));
+
 /**
  * A FINAL RESULT, AND THE HOLES BENEATH IT (20 Dec 2026). The QA Director's list for the lost-score fix, where one person enters
  * a finished match and its holes on one phone, and an earlier save comes in late. Worked from the list, never from the code.
@@ -15,7 +28,8 @@ import type { HoleResult } from "@/lib/domain/types";
  * RED is wrong on main today, NEW was not known until it ran. The person's last word stands; a Clear or a concession somebody
  * else made since is never written over unsaid. 3&2 in a match of six holes is three up with two to play.
  *
- * The club is `aMatchAtTheClub` (`ordered-doors.tsx`): its two rules, with the order each save says (24 Dec 2026).
+ * The club is `aMatchAtTheClub` (`ordered-doors.tsx`): its two rules, with the order each save says (24 Dec 2026). The last rows ask
+ * the club's real doors instead, over a database in memory.
  */
 parkedRows("a-result-and-the-holes-beneath-it.test.tsx");
 aFreshPhoneForEachRow();
@@ -34,14 +48,9 @@ let atTheClub = aMatchAtTheClub(SIX, cleared());
 /** What the person is asked before a result goes: only that the match was entered, or given up, by somebody else. */
 let questions: string[] = [];
 const askedOfAnother = () => questions.filter((q) => !/^This replaces the \d+ holes? already entered/.test(q));
-/** The match on the phone. "Yes" to everything asked, unless the row says otherwise. */
-const onThePhone = async (held: MatchHeld, answer = true) => {
-  atTheClub = aMatchAtTheClub(SIX, held);
-  questions = [];
-  vi.stubGlobal("confirm", (words: string) => {
-    questions.push(words);
-    return answer;
-  });
+/** The match as the club holds it now, drawn on the phone. */
+const drawnNow = async () => {
+  const held = atTheClub.held();
   phone.show(
     <MatchKeeper sides={{ ids: ["", ""], names: ["", ""] }} drawnAgain={false} kept={null}
       match={{ ...pair, holes: held.holes, writeNo: atTheClub.writeNo(), ...(held.resultOnly ? { resultOnly: NO_NINES } : {}) }} holes={SIX} pars={new Array<number>(SIX).fill(4)} stageId="s1"
@@ -50,6 +59,16 @@ const onThePhone = async (held: MatchHeld, answer = true) => {
     />,
   );
   await wait(10);
+};
+/** The match on the phone. "Yes" to everything asked, unless the row says otherwise. */
+const onThePhone = async (held: MatchHeld, answer = true) => {
+  atTheClub = aMatchAtTheClub(SIX, held);
+  questions = [];
+  vi.stubGlobal("confirm", (words: string) => {
+    questions.push(words);
+    return answer;
+  });
+  await drawnNow();
 };
 const radio = (name: string, at: number) => {
   const input = phone.box.all().filter((x) => x.nodeName === "INPUT" && x.props.name === name)[at];
@@ -434,5 +453,198 @@ describe("a result unheard, and the committee records a concession", () => {
     await enterResult("3&2");
     await settle();
     expect({ row: atTheClub.held(), asked: askedOfAnother().map((q) => /conce/i.test(q)) }).toEqual({ row: { ...result("2&1"), forfeitedBy: "a" }, asked: [true] });
+  });
+});
+
+describe("a hole tapped over a Final result, its answer not heard (26 Dec 2026)", () => {
+  const ELSEWHERE = /changed elsewhere/;
+  const ends = () => ({ row: atTheClub.held(), toldElsewhere: ELSEWHERE.test(phone.text()) });
+  const over = async () => {
+    await onThePhone(result("2&1"));
+    await tap(2, "B");
+    return nextOut();
+  };
+
+  it("RED: it is taken off again: the result goes back by itself, and nobody is told that the match was changed elsewhere", async () => {
+    await unheard(await over());
+    await tap(2, "B");
+    await settle();
+    expect(ends()).toEqual({ row: result("2&1"), toldElsewhere: false });
+  });
+
+  it("RED: it is taken off while the first save is out, and that one is answered after: the same", async () => {
+    const two = await over();
+    await doing(two.arrive);
+    await tap(2, "B");
+    await doing(two.answer);
+    await settle();
+    expect(ends()).toEqual({ row: result("2&1"), toldElsewhere: false });
+  });
+
+  it("RED: it is left on, and hole 4 is tapped: both are on the card", async () => {
+    await unheard(await over());
+    await tap(4, "A");
+    await settle();
+    expect(ends()).toEqual({ row: { ...tapped(2, "B"), holes: tapped(2, "B").holes.map((was, i) => (i === 3 ? "A" : was)) }, toldElsewhere: false });
+  });
+
+  it("RED: hole 4 is tapped behind it, the page is left and opened again, and hole 4 is changed there before the first save is answered: the card is as it was last pressed", async () => {
+    const two = await over();
+    await tap(4, "A");
+    phone.show(<i />);
+    await wait(10);
+    await drawnNow();
+    await tap(4, "B");
+    await doing(two.answer);
+    await settle();
+    expect({ ...ends(), asked: askedOfAnother() }).toEqual({ row: { ...tapped(2, "B"), holes: tapped(2, "B").holes.map((was, i) => (i === 3 ? "B" : was)) }, toldElsewhere: false, asked: [] });
+  });
+
+  it("CONTROL: the tap is heard, and then taken off: the match is blank, as it was before, and nobody is told anything", async () => {
+    await doing((await over()).answer);
+    await settle();
+    expect(atTheClub.held(), "CONTROL: the tap took the result off").toEqual(tapped(2, "B"));
+    await tap(2, "B");
+    await settle();
+    expect(ends()).toEqual({ row: cleared(), toldElsewhere: false });
+  });
+
+  it.each<{ what: string; theirs: MatchHeld }>([
+    { what: "another hole", theirs: { ...tapped(2, "B"), holes: tapped(2, "B").holes.map((was, i) => (i === 4 ? "A" : was)) } },
+    { what: "another result", theirs: { ...column("B", "3&2"), forfeitedBy: "" } },
+    { what: "a Clear", theirs: cleared() },
+  ])("CONTROL: somebody else enters $what before it is taken off: theirs stands", async ({ theirs }) => {
+    await unheard(await over());
+    atTheClub.somebodyElsePuts(theirs);
+    await tap(2, "B");
+    await settle();
+    expect(atTheClub.held()).toEqual(theirs);
+    expect(phone.text(), "and the person is told").toMatch(/changed elsewhere|taken off the match since|entered as a final result/i);
+  });
+});
+
+/** The club's real doors, each told the order as its own page says it. Hole 2 goes to Bea over a typed 2&1. */
+describe("the same at the club's real doors (26 Dec 2026)", () => {
+  const HOLES = 18;
+  const typed = (winner: "A" | "B", margin: string) => marginToHoles(winner, margin, HOLES);
+  const R = typed("A", "2&1");
+  const OTHER = typed("B", "3&2");
+  const holes = (word: string): HoleResult[] => [...word.padEnd(HOLES, ".")].map((h) => (h === "." ? null : (h as HoleResult)));
+  const at = (press: Record<number, number>) => Array.from({ length: HOLES }, (_, i) => press[i + 1] ?? null);
+  const row = () => (fake.db.Match as Record<string, unknown>[])[0];
+  const stands = () => ({ holes: JSON.parse(String(row().holes)) as HoleResult[], result: row().resultOnly !== "" && readResultOnly(row() as { holes: string; resultOnly: string }) !== null });
+  const seenNow = () => Number(row().writeNo ?? 0);
+
+  type Answer = Promise<{ ok: boolean; error?: string }>;
+  type From = { p: string; seen: number; n: (number | null)[] };
+  type RealDoor = { door: string; role: string; holesTo: (sent: HoleResult[], read: HoleResult[], from: From) => Answer; resultTo: (margin: string, over: HoleResult[][], from: From) => Answer };
+  const real = async () => ({
+    P: await vi.importActual<typeof import("@/app/actions/play")>("@/app/actions/play"),
+    T: await vi.importActual<typeof import("@/app/actions/tournament")>("@/app/actions/tournament"),
+  });
+  const REAL_DOORS: RealDoor[] = [
+    {
+      door: "a phone on the round code", role: "player",
+      holesTo: async (sent, read, from) => (await real()).P.savePlayMatchHoles("m", sent, { readHoles: read, from }),
+      resultTo: async (margin, over, from) => (await real()).P.savePlayMatchResult("m", "A", margin, { startedFrom: over, concession: "", unpressed: true, from }),
+    },
+    ...["player", "admin"].map((role): RealDoor => ({
+      door: `a phone signed in (${role})`, role,
+      holesTo: async (sent, read, from) => (await real()).T.keepMyMatchHoles("m", sent, read, undefined, undefined, from),
+      resultTo: async (margin, over, from) => (await real()).T.keepMyMatchResult("m", "A", margin, null, over, undefined, undefined, "", true, from),
+    })),
+    {
+      door: "Score entry", role: "admin",
+      holesTo: async (sent, read, from) => (await real()).T.saveMatchHoles("m", sent, [read], undefined, undefined, "", from),
+      resultTo: async (margin, over, from) => (await real()).T.applyMatchResult("m", "A", margin, null, over, undefined, "", undefined, from),
+    },
+  ];
+  const DESK = REAL_DOORS[3];
+  /** Another page of somebody else's, opened now. */
+  const somebodyElse = async (press: (from: (n: Record<number, number>) => From) => Answer) => {
+    const mine = who.role;
+    who.role = "admin";
+    const seen = seenNow();
+    expect(await press((n) => ({ p: "zzotherpage", seen, n: at(n) })), "STAGING: theirs is taken").toMatchObject({ ok: true });
+    who.role = mine;
+  };
+  /** This page: it has heard the number the match was drawn with, and nothing since. */
+  const page = (n: Record<number, number>): From => ({ p: "zzbeaspage", seen: 1, n: at(n) });
+
+  beforeEach(() => {
+    for (const k of Object.keys(fake.db)) fake.db[k] = [];
+    const FOURS = JSON.stringify(new Array<number>(HOLES).fill(4));
+    fake.add("Organization", { id: "o", name: "zz club", kind: "club" });
+    fake.add("Event", {
+      id: "e", organizationId: "o", name: "zz event", dates: "6 June 2026", format: "match", course: "zz course", city: "", address: "", regDeadline: "", shareToken: "zz", status: "live",
+      launchedAt: new Date("2026-06-01T00:00:00Z"), scoreEntryBy: "players", customPars: FOURS, customStrokeIndex: JSON.stringify(Array.from({ length: HOLES }, (_, i) => i + 1)),
+    });
+    for (const [i, id] of ["ann", "bea"].entries()) fake.add("Player", { id, eventId: "e", name: `zz ${id}`, handicap: 0, seed: i + 1, email: `${id === "bea" ? "player" : id}@example.invalid` });
+    fake.add("Stage", { id: "s", eventId: "e", position: 0, type: "Round Robin", format: "Match Play", scoringBasis: "gross" });
+    fake.add("Match", { id: "m", eventId: "e", stageId: "s", groupId: "", round: 1, playerAId: "ann", playerBId: "bea", holes: JSON.stringify(R), resultOnly: resultOnlyColumn(R, NO_NINES), scoredAt: new Date(), writeNo: 1 });
+  });
+
+  describe.each(REAL_DOORS)("$door", ({ role, holesTo, resultTo }) => {
+    beforeEach(() => void (who.role = role));
+    const ONE = holes(".B");
+    const pressed = async () => {
+      expect(await holesTo(ONE, R, page({ 2: 1 }))).toMatchObject({ ok: true });
+      expect(stands(), "CONTROL: the tap took the result off").toEqual({ holes: ONE, result: false });
+    };
+
+    it.each(["2&1", "3&2"])("RED: nothing heard, and a result of %s: it stands", async (margin) => {
+      await pressed();
+      expect(await resultTo(margin, [R, ONE], page({ 2: 2 }))).toMatchObject({ ok: true });
+      expect(stands()).toEqual({ holes: typed("A", margin), result: true });
+    });
+
+    it("RED: nothing heard, and another hole, and then the result: each is taken", async () => {
+      await pressed();
+      const two = holes(".B..A");
+      expect(await holesTo(two, R, page({ 2: 1, 5: 2 }))).toMatchObject({ ok: true });
+      expect(stands()).toEqual({ holes: two, result: false });
+      expect(await resultTo("2&1", [R, ONE, two], page({ 2: 1, 5: 3 }))).toMatchObject({ ok: true });
+      expect(stands()).toEqual({ holes: R, result: true });
+    });
+
+    it("RED: the result is back, and the tap comes in again: the result stands", async () => {
+      await pressed();
+      await resultTo("2&1", [R, ONE], page({ 2: 2 }));
+      await holesTo(ONE, R, page({ 2: 1 }));
+      expect(stands()).toMatchObject({ result: true });
+    });
+
+    it("CONTROL: somebody else's hole in between: the result is refused, and both holes stand", async () => {
+      await pressed();
+      await somebodyElse((from) => DESK.holesTo(holes(".B..A"), ONE, from({ 5: 1 })));
+      expect(await resultTo("2&1", [R, ONE], page({ 2: 2 }))).toMatchObject({ ok: false });
+      expect(stands()).toEqual({ holes: holes(".B..A"), result: false });
+    });
+
+    it("CONTROL: somebody else's result in between: this one is refused, and theirs stands", async () => {
+      await pressed();
+      await somebodyElse(async (from) => (await real()).T.applyMatchResult("m", "B", "3&2", null, [ONE], undefined, "", undefined, from({ 2: 1 })));
+      expect(await resultTo("2&1", [R, ONE], page({ 2: 2 }))).toMatchObject({ ok: false });
+      expect(stands()).toEqual({ holes: OTHER, result: true });
+    });
+
+    it("CONTROL: two phones over the same result: the second tap is refused, and so is the result it puts back", async () => {
+      const seen = seenNow();
+      await somebodyElse((from) => DESK.holesTo(holes("...A"), R, { ...from({ 4: 1 }), seen }));
+      expect(await holesTo(ONE, R, page({ 2: 1 }))).toMatchObject({ ok: false });
+      expect(await resultTo("2&1", [R, ONE], page({ 2: 2 }))).toMatchObject({ ok: false });
+      expect(stands()).toEqual({ holes: holes("...A"), result: false });
+    });
+  });
+
+  it("RED: at Score entry the tap taken off puts the result back, unheard: the next hole starts a card from it", async () => {
+    who.role = "admin";
+    const ONE = holes(".B");
+    const presses = async (sent: HoleResult[], n: Record<number, number>) => (await real()).T.saveMatchHoles("m", sent, [R, ONE], undefined, undefined, "", page(n));
+    expect(await presses(ONE, { 2: 1 })).toMatchObject({ ok: true });
+    expect(await presses(holes(""), { 2: 2 })).toMatchObject({ ok: true });
+    expect(stands(), "CONTROL: the result is back").toEqual({ holes: R, result: true });
+    expect(await presses(holes("....A"), { 2: 2, 5: 3 })).toMatchObject({ ok: true });
+    expect(stands()).toEqual({ holes: holes("....A"), result: false });
   });
 });

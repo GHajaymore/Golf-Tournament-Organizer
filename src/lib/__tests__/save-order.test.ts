@@ -269,6 +269,74 @@ describe("a Final result and a Clear are one press on the whole match", () => {
   });
 });
 
+describe("a hole pressed over a Final result takes the whole of it off, and that is its own page's doing (26 Dec 2026)", () => {
+  const R: Card = ["A", "A", "H"];
+  /** Page "one" presses its hole 2 over the result as press 2, and nothing is heard of it. It has seen number 1. */
+  const over = () => {
+    const club = new Club([null, null, null]);
+    club.put(R);
+    club.put([null, "B", null], page("one", [null, 2, null], 1), [1]);
+    return club;
+  };
+  /** That page, or another, puts a result on the match as one press. */
+  const putBack = (club: Club, key: string, press = 3, seen = 1) =>
+    orderOfTheWhole({ page: page(key, [press, press, press], seen), press, writeNo: club.writeNo, sends: readSends(club.sends, 3), stored: club.card, cards: [] });
+
+  it("the same page may put the result back, and no other page that has not heard", () => {
+    expect([putBack(over(), "one"), putBack(over(), "two")]).toEqual(["next", "since"]);
+  });
+
+  it("its next hole goes in, for the blank there is its own", () => {
+    const club = over();
+    expect(club.save(page("one", [null, 2, 3], 1), [null, "B", "A"], [null, null, null])).toEqual({ wrote: [2], notIn: [] });
+    expect(putBack(club, "one", 4), "and the result may still go back over both").toBe("next");
+  });
+
+  it("a hole somebody else has written since is theirs, on a hole it blanked and on the one it pressed", () => {
+    for (const theirs of [["H", "B", null], [null, "A", null]] as Card[]) {
+      const club = over();
+      club.put(theirs);
+      expect(putBack(club, "one")).toBe("since");
+    }
+  });
+
+  it("a page that only agrees about the hole did not take the result off", () => {
+    const club = over();
+    expect(club.save(page("two", [null, 1, null], 1), [null, "B", null], null)).toEqual({ wrote: [], notIn: [] });
+    expect(putBack(club, "two")).toBe("since");
+    expect(putBack(club, "one"), "and the page that did still has").toBe("next");
+  });
+
+  it("the holes it blanked were not pressed: a score that page entered before, still on its way, is no older press", () => {
+    const club = over();
+    expect(club.save(page("one", [1, 2, null], 1), ["A", "B", null], [null, null, null])).toEqual({ wrote: [0], notIn: [] });
+    const begun = sendsOfANewCard(readSends(club.sends, 3));
+    expect(judgeSave({ page: page("one", [null, null, 1], 1), writeNo: 9, sends: begun, sent: [null, null, 5], stored: [null, null, null], read: [null, null, null] })).toMatchObject({ ok: true, write: [2] });
+  });
+
+  it("the result put back by a tap taken off at Score entry is that page's as a whole, and its next hole starts from it", () => {
+    const club = over();
+    const p = page("one", [null, 3, null], 1);
+    club.put(R, p, [1]);
+    expect(wholeIsOwn({ page: p, sends: readSends(club.sends, 3), stored: R })).toBe(true);
+    expect(wholeIsOwn({ page: page("two", [1, 1, 1], 1), sends: readSends(club.sends, 3), stored: R })).toBe(false);
+    const played = [...R.slice(0, 2), null];
+    const short = new Club([null, null, null]);
+    short.put(played);
+    short.put([null, "B", null], page("one", [null, 2, null], 1), [1]);
+    short.put(played, p, [1]);
+    expect(wholeIsOwn({ page: p, sends: readSends(short.sends, 3), stored: played }), "a hole nobody played goes with the result").toBe(true);
+    short.put(R);
+    expect(wholeIsOwn({ page: p, sends: readSends(short.sends, 3), stored: R }), "and is somebody else's once they have written it").toBe(false);
+  });
+
+  it("is read back as it was stored", () => {
+    const sends = readSends(over().sends, 3);
+    expect(sends.pages).toEqual([{ key: "ann.one", last: [0, 2, 0], over: 2 }]);
+    expect(readSends(sendsColumn(sends), 3)).toEqual(sends);
+  });
+});
+
 describe("a match's first stroke card starts from its match", () => {
   const p = page("one", [2, 2, 2]);
   const after = (holes: Card) => sendsAfter({ sends: NOTHING, no: 6, before: ["A", "B", null], after: holes, page: p, took: [0, 1, 2], whole: true });

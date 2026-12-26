@@ -14,7 +14,8 @@
  *   1  not pressed                                        never written, whatever the card says
  *   2  this press, or a later one of that page, is in     not written; named to the phone (`notIn`) where s is not v
  *   3  s is v                                             nothing to write; the press is kept
- *   4  s is this page's own last press                    written
+ *   4  s is this page's own last press, or what a press of
+ *      it did to the hole over a Final result (`isOwn`)   written
  *   5  s is what the page read, and nobody has written
  *      the hole since the number it had taken in          written
  *   6  anything else                                      the whole save is refused, with the club's card
@@ -77,6 +78,8 @@ interface Taken {
   key: string;
   /** Per hole, the last press taken, 0 for none. Negative once the hole holds something else than that press said. */
   last: readonly number[];
+  /** The number of the write in which this page took a Final result off, or put one back, with a press on one hole (`isOwn`). None: it never did. */
+  over?: number;
 }
 /** What `sends` holds. */
 export interface Sends {
@@ -142,7 +145,8 @@ export function readSends(column: unknown, holes: number): Sends {
     pages: pages.flatMap((one): Taken[] => {
       if (!Array.isArray(one) || typeof one[0] !== "string" || !Array.isArray(one[1])) return [];
       const last: unknown[] = one[1];
-      return [{ key: one[0], last: Array.from({ length: holes }, (_, i) => (wholeWithin(last[i], -MOST_PRESSES, MOST_PRESSES) ? (last[i] as number) : 0)) }];
+      const over: unknown = one[2];
+      return [{ key: one[0], last: Array.from({ length: holes }, (_, i) => (wholeWithin(last[i], -MOST_PRESSES, MOST_PRESSES) ? (last[i] as number) : 0)), ...(wholeWithin(over, 1, Number.MAX_SAFE_INTEGER) ? { over } : {}) }];
     }),
   };
 }
@@ -150,12 +154,22 @@ export function readSends(column: unknown, holes: number): Sends {
 /** The column to store. "" while nothing is known. */
 export function sendsColumn(sends: Sends): string {
   if (sends.pages.length === 0 && sends.holes.every((s) => s === null)) return "";
-  return JSON.stringify({ h: sends.holes.map((s) => (s ? (s.under === undefined ? [s.no, s.value] : [s.no, s.value, s.under]) : 0)), p: sends.pages.map((t) => [t.key, t.last]) });
+  return JSON.stringify({ h: sends.holes.map((s) => (s ? (s.under === undefined ? [s.no, s.value] : [s.no, s.value, s.under]) : 0)), p: sends.pages.map((t) => (t.over === undefined ? [t.key, t.last] : [t.key, t.last, t.over])) });
 }
 
-const lastOf = (sends: Sends, page: Page): readonly number[] => sends.pages.find((t) => t.key === page.key)?.last ?? [];
-/** Does the hole hold what this page's last press on it said (line 4)? */
-const isOwn = (stamp: Stamp | null, last: number, stored: SavedCell): boolean => last > 0 && stamp !== null && stamp.value === stored;
+const takenOf = (sends: Sends, page: Page): Taken | undefined => sends.pages.find((t) => t.key === page.key);
+const lastOf = (sends: Sends, page: Page): readonly number[] => takenOf(sends, page)?.last ?? [];
+/**
+ * Does the hole hold what this page's last press on it said (line 4)? Or what its press on another hole did to it: a hole pressed
+ * over a Final result takes the whole result off, and the page that did it was told that somebody else had changed the match when
+ * it put the result back (26 Dec 2026). Those holes carry the number of that write (`over`) until anybody writes them again. They
+ * were not pressed, so `last` says nothing of them: a score of that page's still on its way to one is no older press.
+ */
+const isOwn = (sends: Sends, page: Page, hole: number, stored: SavedCell): boolean => {
+  const stamp = sends.holes[hole] ?? null;
+  const taken = takenOf(sends, page);
+  return stamp !== null && taken !== undefined && stamp.value === stored && ((taken.last[hole] ?? 0) > 0 || stamp.no === taken.over);
+};
 /** Has anybody written the hole since the number the page had taken in? A card on a lower number than that is another card: begun again since. */
 const writtenSince = (stamp: Stamp | null, seen: number, writeNo: number): boolean => seen > writeNo || (stamp !== null && stamp.no > seen);
 
@@ -205,7 +219,7 @@ export function judgeSave(input: {
       continue;
     }
     const asRead = read !== null && (read[i] ?? null) === s && !writtenSince(stamp, page.seen, writeNo);
-    if (isOwn(stamp, before, s) || asRead) {
+    if (isOwn(sends, page, i, s) || asRead) {
       write.push(i); // 4 and 5
       took.push(i);
     } else disputed.push(i); // 6
@@ -233,7 +247,7 @@ export function orderOfTheWhole(input: { page: Page; press: number; writeNo: num
   const last = lastOf(sends, page);
   if (last.some((n) => Math.abs(n) >= press)) return "older";
   const since = sends.holes.some(
-    (stamp, i) => writtenSince(stamp, page.seen, writeNo) && !isOwn(stamp, last[i] ?? 0, stored[i] ?? null) && !movedByItsOwnCard(stamp, stored[i] ?? null, cards, page, i),
+    (stamp, i) => writtenSince(stamp, page.seen, writeNo) && !isOwn(sends, page, i, stored[i] ?? null) && !movedByItsOwnCard(stamp, stored[i] ?? null, cards, page, i),
   );
   return since ? "since" : "next";
 }
@@ -252,10 +266,14 @@ function movedByItsOwnCard(stamp: Stamp | null, stored: SavedCell, cards: readon
 /** A page's one press, on every hole of the match: what `sendsAfter` is told of a Final result or a Clear. */
 export const onEveryHole = (page: Page, press: number, holes: number): Page => ({ ...page, n: new Array<number>(holes).fill(press) });
 
-/** Is what the whole match holds this page's own last press on it? Its next hole then starts from that, whatever it has heard since. */
+/**
+ * Is what the whole match holds this page's own last press on it? Its next hole then starts from that, whatever it has heard since.
+ * A result that page put back is its own with the holes nobody played, which were blank before and are not written again.
+ */
 export function wholeIsOwn(input: { page: Page; sends: Sends; stored: readonly SavedCell[] }): boolean {
-  const last = lastOf(input.sends, input.page);
-  return input.stored.length > 0 && input.stored.every((cell, i) => isOwn(input.sends.holes[i] ?? null, last[i] ?? 0, cell));
+  const over = takenOf(input.sends, input.page)?.over ?? 0;
+  const notPlayed = (cell: SavedCell, i: number) => cell === null && (input.sends.holes[i]?.no ?? 0) < over;
+  return input.stored.length > 0 && input.stored.every((cell, i) => isOwn(input.sends, input.page, i, cell) || notPlayed(cell, i));
 }
 
 /** The pages to go on remembering, the one just heard last: at most eight of one writer's, and thirty-two in all. */
@@ -296,10 +314,12 @@ export function sendsAfter(input: {
   });
   // What another page's last press said is no longer what the hole holds, wherever the hole was stamped just now.
   const said = (last: readonly number[]) => after.map((_, i) => (holes[i] !== (sends.holes[i] ?? null) ? -Math.abs(last[i] ?? 0) : (last[i] ?? 0)));
-  const pages = sends.pages.map((t) => ({ key: t.key, last: said(t.last) }));
+  const pages = sends.pages.map((t): Taken => ({ ...t, last: said(t.last) }));
   if (page === null || took.length === 0) return { holes, pages };
-  const mine = pages.find((t) => t.key === page.key)?.last ?? after.map(() => 0);
-  const heard: Taken = { key: page.key, last: mine.map((n, i) => (took.includes(i) ? (page.n[i] ?? n) : n)) };
+  const mine = pages.find((t) => t.key === page.key) ?? { key: page.key, last: after.map(() => 0) };
+  // A save writes the holes it pressed and no other, but over a Final result: that comes off, or goes back, as a whole.
+  const besides = after.some((_, i) => !took.includes(i) && cell(before, i) !== cell(after, i));
+  const heard: Taken = { ...mine, last: mine.last.map((n, i) => (took.includes(i) ? (page.n[i] ?? n) : n)), ...(besides ? { over: no } : {}) };
   return { holes, pages: remembered([...pages.filter((t) => t.key !== page.key), heard]) };
 }
 
@@ -342,7 +362,7 @@ export function withTheCardsPresses(match: Sends, cards: readonly Sends[], page:
     return later > Math.abs(mine) ? -later : mine;
   });
   if (merged.every((n, i) => n === (own[i] ?? 0))) return match;
-  return { holes: match.holes, pages: [...match.pages.filter((t) => t.key !== page.key), { key: page.key, last: merged }] };
+  return { holes: match.holes, pages: [...match.pages.filter((t) => t.key !== page.key), { ...takenOf(match, page), key: page.key, last: merged }] };
 }
 
 /**
@@ -364,7 +384,7 @@ export function ownLaterScore(match: Sends, cards: readonly Sends[], page: Page,
 export function sendsOfAMovedCard(input: { match: Sends; no: number; holds: readonly SavedCell[]; moved: readonly number[] }): Sends {
   const { match, no, holds, moved } = input;
   const holes = match.holes.map((was, i): Stamp | null => (moved.includes(i) ? { no, value: holds[i] ?? null, under: clearedUnder(was) } : was));
-  const pages = match.pages.map((t) => ({ key: t.key, last: t.last.map((n, i) => (moved.includes(i) ? -Math.abs(n) : n)) }));
+  const pages = match.pages.map((t) => ({ ...t, last: t.last.map((n, i) => (moved.includes(i) ? -Math.abs(n) : n)) }));
   return { holes, pages };
 }
 
