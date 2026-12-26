@@ -1,25 +1,6 @@
 import { describe, it, expect } from "vitest";
-import {
-  reviewCards,
-  approvalSummary,
-  needsAttention,
-  filledHoles,
-  isCardLocked,
-  CERTIFIED_LINE,
-  CHANGE_MY_CARD_MS,
-  cardOpensAsDrawn,
-  certificateAfter,
-  certificateSays,
-  certifiedByAFile,
-  certifiedCardOpens,
-  itOpens,
-  otherThanCertifiedWords,
-  takenOffWords,
-  type CardForReview,
-  type CardOpens,
-  type CertificateAfter,
-  type CertificateSays,
-} from "../card-approval";
+import { filledHoles, isCardLocked, CERTIFIED_LINE, CHANGE_MY_CARD_MS, cardOpensAsDrawn, certificateAfter, certificateSays, certifiedByAFile, certifiedCardOpens, itOpens, otherThanCertifiedWords, takenOffWords, type CardOpens, type CertificateAfter, type CertificateSays } from "../card-approval";
+import { reviewCards, approvalSummary, needsAttention, type CardForReview } from "../card-review";
 
 /**
  * The blanket approval must never be a rubber stamp.

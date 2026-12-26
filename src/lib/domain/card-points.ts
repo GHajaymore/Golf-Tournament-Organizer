@@ -3,10 +3,8 @@ import {
 } from "./stroke";
 import { holeOnCard, strokesOnCardHole } from "./hole-on-card";
 import { netDoubleBogey } from "./handicap-record";
-import { isStablefordRound } from "./week-basis";
 import { pickUpsOf, type PickUpMark } from "./pick-up-mark";
 import { figuresOf, marksOf, type KeptHole } from "./phone-card";
-import { boardKind } from "../formats";
 
 /** Which Stableford table a round is scored on, or none. */
 export type PointsTable = "standard" | "modified";
@@ -134,22 +132,6 @@ function walkCard(...[strokes, pars, strokeIndex, shotsPerHole, playingHandicap,
  */
 export function stablefordPickUp(par: number, strokesReceived: number): number {
   return netDoubleBogey(par, strokesReceived);
-}
-
-/**
- * The Stableford table a round is scored on, or null where it is not won on
- * points: a round the board scores on points (`isStablefordRound`, so a legacy
- * Stroke Play round stored on a "stableford" basis too), on the table its
- * format names.
- */
-export function pointsTableOf(scoringBasis: string | null | undefined, format: string | null | undefined): PointsTable | null {
-  if (boardKind(format) === "modified-stableford") return "modified";
-  return isStablefordRound(scoringBasis, format) ? "standard" : null;
-}
-
-/** Whether a round's card offers a Stableford pick-up: either table (Golf Pro, 8 Dec 2026). */
-export function offersPickUp(scoringBasis: string | null | undefined, format: string | null | undefined): boolean {
-  return pointsTableOf(scoringBasis, format) !== null;
 }
 
 /**

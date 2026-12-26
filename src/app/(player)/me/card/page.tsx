@@ -3,7 +3,7 @@ import { screenMetadata } from "@/lib/screen-metadata";
 import { redirect } from "next/navigation";
 import { isManualFormat, needsTeams } from "@/lib/formats";
 import { oneCardPerSide } from "@/lib/domain/team-entry";
-import { pointsTableOf } from "@/lib/domain/card-points";
+import { pointsTableOf } from "@/lib/domain/points-table";
 import { skinsRoundClosed } from "@/lib/domain/skins";
 import { isStablefordRound } from "@/lib/domain/week-basis";
 import { sideCardWords } from "@/lib/domain/side-figures-words";

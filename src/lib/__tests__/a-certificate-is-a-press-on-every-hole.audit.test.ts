@@ -1,8 +1,7 @@
 import "dotenv/config";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  CARD_CHANGED_BEFORE_SIGNING, cardChangedDuringImportWords, CERTIFIED_CARD_REFUSAL, CERTIFIED_CARD_REFUSAL_STAFF, LOCKED_CARD_REFUSAL, NOT_OPENED_WORDS, shownCard, SIGNED_PARTNER_REFUSAL, type CertificateSays,
-} from "@/lib/domain/card-approval";
+import { CARD_CHANGED_BEFORE_SIGNING, CERTIFIED_CARD_REFUSAL, CERTIFIED_CARD_REFUSAL_STAFF, LOCKED_CARD_REFUSAL, NOT_OPENED_WORDS, SIGNED_PARTNER_REFUSAL, type CertificateSays } from "@/lib/domain/card-approval";
+import { cardChangedDuringImportWords, shownCard } from "@/lib/domain/card-review";
 import { openPage, pressesOnACard } from "@/lib/domain/page-presses";
 import { cardRevision } from "@/lib/domain/pending-card";
 import type { SaveFrom } from "@/lib/domain/save-order";

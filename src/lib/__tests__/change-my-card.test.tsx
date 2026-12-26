@@ -3,9 +3,8 @@ import { describe, expect, it } from "vitest";
 import { aFreshPhoneForEachRow, asking, club, DESK_SAVED, doing, end, enter, nextOut, open, out, phone, press, put, reload, says, screen, settle, wait, type Card, type Door } from "./lost-score-doors";
 import { aClubThatReadsTheOrder, certifiedAtTheClub, CLOSED_WORDS, MY_CARD_IN_ORDER, posted, ROUND_CODE_IN_ORDER, row, theClubPuts } from "./ordered-doors";
 import { StrokePlayEntry } from "@/components/StrokePlayEntry";
-import {
-  CARD_NOT_REACHED_WORDS, CARD_OPENED_WORDS, CERTIFIED_CARD_REFUSAL, CERTIFIED_LINE, DESK_CERTIFIED_SINCE, DESK_CHANGES_CERTIFIED, NOT_OPENED_WORDS, type CardOpens,
-} from "@/lib/domain/card-approval";
+import { CARD_NOT_REACHED_WORDS, CARD_OPENED_WORDS, CERTIFIED_CARD_REFUSAL, CERTIFIED_LINE, NOT_OPENED_WORDS, type CardOpens } from "@/lib/domain/card-approval";
+import { DESK_CERTIFIED_SINCE, DESK_CHANGES_CERTIFIED } from "@/lib/domain/card-review";
 import { holedIn } from "@/lib/domain/phone-card";
 
 /**

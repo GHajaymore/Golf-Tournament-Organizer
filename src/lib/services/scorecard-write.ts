@@ -53,7 +53,7 @@ import {
   type PickUpMark,
   type Said,
 } from "../domain/pick-up-mark";
-import { offersPickUp } from "../domain/card-points";
+import { offersPickUp } from "../domain/points-table";
 import { ScoreRefused } from "../domain/score-refusal";
 import { firstHoleForRound, holeNumber } from "../domain/hole-number";
 import { signsCards, NO_SIGNING_REFUSAL } from "../tournament-shape";

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { usePendingCard, type PendingCard } from "./usePendingCard";
 import { useSaidOver } from "./useSaidOver";
 import { useStateHere } from "./useStateHere";
-import { holesNamed } from "@/lib/domain/card-saves";
+import { holesNamed } from "@/lib/domain/hole-number";
 import { differsOnlyWhereUntouched, takeInStored, type TakenIn } from "@/lib/domain/card-write";
 import {
   asideForgotten,

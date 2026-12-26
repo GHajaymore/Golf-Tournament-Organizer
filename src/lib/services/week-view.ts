@@ -42,7 +42,7 @@ import { standingsThroughRound } from "./standings-through";
 import { cardsOnBoard } from "../domain/board-hold";
 import { countbackCardOn, netCountbackMethodFor } from "../domain/stroke-countback";
 import { skinsRoundClosed } from "../domain/skins";
-import { pointsTableOf } from "../domain/card-points";
+import { pointsTableOf } from "../domain/points-table";
 
 /**
  * One week of a league, gathered in the order a member reads it.

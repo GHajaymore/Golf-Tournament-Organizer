@@ -1,5 +1,5 @@
 import { sameHole, type AnyHole, type SaidOver } from "@/lib/domain/card-write";
-import { holesNamed } from "@/lib/domain/card-saves";
+import { holesNamed } from "@/lib/domain/hole-number";
 import type { HeldMatch } from "@/lib/domain/entry-under";
 import { waitingNow, type MatchCard, type MatchNow, type MatchPress, type SentMatch, type Slot } from "@/lib/domain/match-save";
 import { pressesOnACard, speaksForAll, type OpenPage } from "@/lib/domain/page-presses";

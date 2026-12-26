@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { useRouter } from "next/navigation";
 import { Icon } from "./Icon";
 import { onKeptChange, usePendingCard, type PendingCard } from "./usePendingCard";
-import { holesNamed } from "@/lib/domain/card-saves";
+import { holesNamed } from "@/lib/domain/hole-number";
 import { changedElsewhereWords, sameHole, type AnyHole, type CardCell, type SaidOver } from "@/lib/domain/card-write";
 import { dateWordsFor, fieldsAt, writeDate } from "@/lib/domain/date-words";
 import { DEFAULT_LOCALE } from "@/lib/domain/locale";

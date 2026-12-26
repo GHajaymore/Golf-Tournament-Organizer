@@ -8,7 +8,7 @@ import { ScoreEntryClient, type EntryMatch } from "@/components/ScoreEntryClient
 import { StrokePlayEntry } from "@/components/StrokePlayEntry";
 import type { CardBrand } from "@/components/ScorecardTable";
 import { RoundApproval } from "@/components/RoundApproval";
-import { cardsForReview } from "@/lib/domain/card-approval";
+import { cardsForReview } from "@/lib/domain/card-review";
 import { RoundVenue } from "@/components/RoundVenue";
 import { RoundNeedsCourse, type RoundNeedingCourse } from "@/components/entry/RoundNeedsCourse";
 import { ScoresNotTakenNotice } from "@/components/entry/ScoresNotTakenNotice";

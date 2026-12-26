@@ -13,7 +13,8 @@ import {
   modifiedStablefordForHole,
 } from "@/lib/domain/stroke";
 import { cardTotals, TOTAL_LABEL } from "@/lib/domain/card-totals";
-import { CERTIFIED_CARD_REFUSAL, DESK_CERTIFIED_SINCE, DESK_CHANGES_CERTIFIED, isCardLocked, LOCKED_CARD_REFUSAL, type CertificateSays } from "@/lib/domain/card-approval";
+import { CERTIFIED_CARD_REFUSAL, isCardLocked, LOCKED_CARD_REFUSAL, type CertificateSays } from "@/lib/domain/card-approval";
+import { DESK_CERTIFIED_SINCE, DESK_CHANGES_CERTIFIED } from "@/lib/domain/card-review";
 import { cardsAtTheClub, visibleSaveNote, lockedSaveNote, type SavedNote } from "@/lib/domain/save-note";
 import { saveScorecard, saveScorecards } from "@/app/actions/tournament";
 import { CardConflict } from "@/components/CardConflict";
@@ -21,9 +22,11 @@ import { DeskCertifiedCard } from "@/components/DeskCertifiedCard";
 import { cardGrossTotal } from "@/lib/domain/card-gross";
 import { ChangedOnCards } from "@/components/ChangedHole";
 import { askedAbout, sameHole, twoAnswers } from "@/lib/domain/card-write";
-import { cardPickUps, pickUpFigure, pointsTableOf } from "@/lib/domain/card-points";
+import { cardPickUps, pickUpFigure } from "@/lib/domain/card-points";
+import { pointsTableOf } from "@/lib/domain/points-table";
 import { figureOf, figuresOf, holedIn, holeWords, keptCard, marksOf, pickedUpAt, type KeptHole } from "@/lib/domain/phone-card";
-import { cardCame, cardChosen, cardGoes, firstDrawn, foundHere, holesNamed, orderOnCard, theirsChosen, type CardOnSave, type SaveAnswer, type SaveGone } from "@/lib/domain/card-saves";
+import { cardCame, cardChosen, cardGoes, firstDrawn, foundHere, orderOnCard, theirsChosen, type CardOnSave, type SaveAnswer, type SaveGone } from "@/lib/domain/card-saves";
+import { holesNamed } from "@/lib/domain/hole-number";
 import { pressesOnACard, type PressesOnACard } from "@/lib/domain/page-presses";
 import type { OrderAnswer } from "@/lib/domain/save-order";
 import { cardToSend, clubNow, notOkAnswer, thrownAnswer } from "@/lib/domain/club-card";

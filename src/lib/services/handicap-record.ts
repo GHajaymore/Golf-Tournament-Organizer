@@ -7,7 +7,8 @@ import { courseHandicap, courseHandicapExact, holesPlayed, teeIdFor, indexForHol
 import { resolveRoundHandicap } from "../domain/round-handicap";
 import { handicapCardFor } from "./handicap-card";
 import { feedsClubHandicap } from "../domain/handicap-feed";
-import { pickedUpHoles, pointsTableOf } from "../domain/card-points";
+import { pickedUpHoles } from "../domain/card-points";
+import { pointsTableOf } from "../domain/points-table";
 import { storedPickUpMarks } from "../domain/pick-up-mark";
 import { playingHandicapInRound } from "../round-allowance";
 import {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { writeWhatChanged } from "../card-write";
-import { cardCame, cardChosen, cardGoes, firstDrawn, foundHere, holesNamed, orderOnCard, theirsChosen, type CardOnSave, type SaveAnswer } from "../card-saves";
+import { cardCame, cardChosen, cardGoes, firstDrawn, foundHere, orderOnCard, theirsChosen, type CardOnSave, type SaveAnswer } from "../card-saves";
+import { holesNamed } from "../hole-number";
 import { cardToSend, memoryFound, memoryKept } from "../club-card";
 import { openPage, pressesOnACard } from "../page-presses";
 

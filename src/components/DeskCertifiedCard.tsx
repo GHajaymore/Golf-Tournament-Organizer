@@ -1,5 +1,5 @@
 "use client";
-import { DESK_CERTIFIED_SINCE, DESK_CHANGES_CERTIFIED } from "@/lib/domain/card-approval";
+import { DESK_CERTIFIED_SINCE, DESK_CHANGES_CERTIFIED } from "@/lib/domain/card-review";
 import { holeNumber } from "@/lib/domain/hole-number";
 import { holeWords, sameAnswer, type KeptHole } from "@/lib/domain/phone-card";
 

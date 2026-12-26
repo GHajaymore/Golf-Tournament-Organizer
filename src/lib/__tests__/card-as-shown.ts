@@ -1,5 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
-import { shownCard, strokesAsShown, type ShownCard } from "@/lib/domain/card-approval";
+import { shownCard, strokesAsShown, type ShownCard } from "@/lib/domain/card-review";
 
 /**
  * THE CARD AS SCORE ENTRY SHOWS IT, for a test that presses [[Approve anyway]] (D19-IMPORT-ONLY): `approveScorecard` approves
