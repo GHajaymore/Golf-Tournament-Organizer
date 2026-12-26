@@ -6,7 +6,13 @@
  * Its own sheet, imported by the two screens, so a player's page never loads it. The child selectors outrank the
  * shared `.table` rules whichever sheet comes first.
  */
-.table.people-members { min-width: 820px; }
+/*
+ * Members: the four presses never wrap, so the name, the contact and the last event give way instead. No width is asked of the
+ * table itself: 820px, and an address that could not break, put Set inactive and the bin past the edge of a 1280 window (26 Dec 2026).
+ */
+.people-members .people-name { min-width: 140px; overflow-wrap: anywhere; }
+.people-members .people-line { min-width: 104px; overflow-wrap: anywhere; }
+.people-members .people-last { min-width: 84px; overflow-wrap: anywhere; }
 /* Staff & access has about 600px at a 1280 window, beside the Add staff box: five columns fit it only if the words may wrap. */
 .table.people-staff th,
 .table.people-staff td { padding-inline: 8px; white-space: normal; }
@@ -16,6 +22,15 @@
 .people-staff .tag { white-space: normal; border-radius: var(--radius-md); }
 /* The Yes press carries the person's whole name; `.btn` never wraps, so a long one widened the column. */
 .people-role .btn { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+/* Below 1280 the Add staff box beside the list leaves it too little room, so the box goes under it. */
+@media (max-width: 1279px) {
+  .page-split.people-split { grid-template-columns: minmax(0, 1fr) !important; }
+}
+/* A tablet: closer columns, and Last event may take two lines. */
+@media (min-width: 641px) and (max-width: 1100px) {
+  .table.people-members > thead > tr > th { padding-inline: 6px; white-space: normal; }
+  .table.people-members > tbody > tr > td { padding-inline: 6px; }
+}
 
 @media (max-width: 640px) {
   .stat-grid.people-tiles { display: none; }

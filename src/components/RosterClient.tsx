@@ -893,11 +893,11 @@ export function RosterClient({
                     />
                   </label>
                 </th>
-                <th style={{ minWidth: 190 }}>Name</th>
+                <th>Name</th>
                 <th style={{ width: 70 }}>Index</th>
-                <th style={{ minWidth: 150 }}>Contact</th>
+                <th>Contact</th>
                 <th style={{ width: 66 }}>Played</th>
-                <th style={{ minWidth: 150 }}>Last event</th>
+                <th>Last event</th>
                 <th style={{ width: 122 }} />
               </tr>
             </thead>
@@ -995,7 +995,7 @@ export function RosterClient({
                     {m.phone && <div>{m.phone}</div>}
                   </td>
                   <td className="people-fact" data-label="Played" style={{ textAlign: "center", fontVariantNumeric: "tabular-nums" }}>{m.entryCount}</td>
-                  <td className="text-muted people-fact" data-label="Last event" style={{ fontSize: 13 }}>{m.lastEvent || "—"}</td>
+                  <td className="text-muted people-fact people-last" data-label="Last event" style={{ fontSize: 13 }}>{m.lastEvent || "—"}</td>
                   <td className="people-do" style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                     {/* What this member's own approved cards say they should
                         play off. Opened one member at a time: the record costs

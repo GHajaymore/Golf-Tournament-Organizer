@@ -290,7 +290,7 @@ export function OrganizationAccess({
       )}
 
       {/* ── Staff ─────────────────────────────────────────────────────── */}
-      <div className="page-split" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 320px", gap: 16, alignItems: "start" }}>
+      <div className="page-split people-split" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 320px", gap: 16, alignItems: "start" }}>
         <div className="card elev-sm">
           {/* The outfit's own word, capitalised for a heading — "Organization
               staff" over a page headed "Club settings" is the same mismatch
