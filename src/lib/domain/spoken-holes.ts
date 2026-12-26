@@ -107,7 +107,7 @@ export function cardStoppedWords(stop: SpokenStop | null, on: { stopped: number;
   }
   const empty = on.now.flatMap((hole, i) => (hole === null && !on.put.some((p) => p.hole === i) ? [i] : []));
   const line = `${whose}Stopped at “${stop.at}”. `;
-  if (stop.why === "picked-up" && empty[0] === on.stopped && empty[1] === on.stopped + 1) return `${line}Put hole ${at} in by hand, then say the rest.`;
+  if (stop.why === "picked-up" && empty.find((i) => i !== on.stopped) === on.stopped + 1) return `${line}Put hole ${at} in by hand, then say the rest.`;
   if (stop.why !== "picked-up" && empty[0] === on.stopped) return `${line}Say it again from hole ${at}, or put hole ${at} in by hand.`;
   return `${line}Put hole ${at}${on.stopped + 1 < on.now.length ? " and the holes after it" : ""} in by hand.`;
 }

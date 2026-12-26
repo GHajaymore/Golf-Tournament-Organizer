@@ -26,6 +26,7 @@ describe("where a whole card's reading stopped", () => {
     ["as the microphone wrote it", "five Tom six", [4, n, n, n], "Stopped at “Tom”. Say it again from hole 3, or put hole 3 in by hand."],
     ["a number that is no score", "five two putts six", [4, n, n, n], "Stopped at “two putts”. Say it again from hole 3, or put hole 3 in by hand."],
     ["picked up", "five picked up six", [4, n, n, n], "Stopped at “picked up”. Put hole 3 in by hand, then say the rest."],
+    ["picked up over a score that is there", "five picked up six", [4, n, 4, n], "Stopped at “picked up”. Put hole 3 in by hand, then say the rest."],
     ["picked up, and no score at all", "picked up", [4, n, n, n], "Stopped at “picked up”. Put hole 2 in by hand, then say the rest."],
     ["a full card: the next press starts at the 1st", "five to six", [4, 4, 4, 4], "Stopped at “to”. Put hole 2 and the holes after it in by hand."],
     ["picked up, and the hole after it is in: the next press starts later", "five picked up six", [4, n, n, 4, n], "Stopped at “picked up”. Put hole 3 and the holes after it in by hand."],

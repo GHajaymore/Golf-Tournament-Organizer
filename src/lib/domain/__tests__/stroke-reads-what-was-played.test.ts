@@ -114,11 +114,12 @@ describe("golf's words for a score read as strokes relative to the hole's par", 
   });
 
   it("\"on the 18th\" is not three more holes", () => {
-    // From the 1st it names a hole the 5 is not going on, so nothing goes in (Golf, 26 Dec 2026). From the 18th it is the 18th's.
+    // Read from the 1st it was [5] until 26 Dec 2026, and that 5 went on the 1st. A hole that is not the score's own says the reader
+    // is counting from somewhere else, so nothing is placed (Golf Product Lead).
     expect(parseStrokesTranscript("five on the 18th", [4, 4, 4, 4], 0)).toEqual([]);
     expect(parseStrokesTranscript("five on the 1st", [4, 4, 4, 4], 0)).toEqual([5]);
-    expect(parseStrokesTranscript("five on the 18th", Array<number>(18).fill(4), 17)).toEqual([5]);
-    expect(parseStrokesTranscript("five on the 18th", Array<number>(9).fill(4), 8, 10)).toEqual([5]);
+    expect(parseStrokesTranscript("five on the 18th", new Array<number>(18).fill(4), 17)).toEqual([5]);
+    expect(parseStrokesTranscript("five on the 18th", new Array<number>(9).fill(4), 8, 10), "a back nine's own number").toEqual([5]);
     expect(expandDigitRuns(["18th"])).toEqual(["18th"]);
     expect(expandDigitRuns(["#18"])).toEqual(["#18"]);
   });

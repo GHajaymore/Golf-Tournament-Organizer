@@ -1,5 +1,5 @@
 import { cloneElement, type ReactElement } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 // First, before any screen: the stand-ins are there.
 import { aFreshPhoneForEachRow, club, doing, drawn, enter, n, nextOut, open, phone, press, pressSave, put, screen, settle, wait, type Card, type Door, type Save } from "./lost-score-doors";
 import { aClubThatReadsTheOrder, DESK_CARDS_IN_ORDER, DESK_STROKES_IN_ORDER, MY_CARD_IN_ORDER, nines, row, theClubPuts } from "./ordered-doors";
@@ -31,6 +31,11 @@ vi.mock("@/lib/dictation", () => ({
 
 aFreshPhoneForEachRow();
 aClubThatReadsTheOrder();
+/**
+ * Every save a row left on its way is answered before the page is closed. React counts the waiting saves of every page in this file as
+ * one: with one never answered, the next page's Save stays disabled after its first save, and a second one can never be sent.
+ */
+afterEach(settle);
 
 /** One card with a microphone for the whole of it. `atDesk`: the line names the player, for somebody else is reading it. */
 type Mic = { name: string; door: Door; atDesk: boolean; full: () => Promise<void>; byHole: () => Promise<void>; press: () => Promise<void> };
@@ -103,6 +108,11 @@ const byHand = async (m: Mic, hole: number, v: number) => {
 const after = async (m: Mic) => {
   await m.byHole();
   const shown = screen();
+  if (m.door.save) {
+    // Every save before this one is answered, so the desk's Save is there to be pressed.
+    await wait(1_000);
+    expect(phone.button(m.door.save).props.disabled, "CONTROL: Save can be pressed").toBeFalsy();
+  }
   await pressSave();
   await settle();
   return { shown, then: screen(), club: [...club.held] };
@@ -112,6 +122,10 @@ const words = () => phone.text().replace(/\s+/g, " ");
 /** Golf's line for one hole, as this card says it. */
 const line = (m: Mic, hole: number, now: number, said: number) =>
   `${m.atDesk ? `is now ${now} on hole ${hole}.` : `Hole ${hole} is now ${now}.`} The ${said} you said was not put in. If ${said} is right, put it in by hand.`;
+/** The same, with the name a desk puts in front in its short form. */
+const told = () => words().replaceAll("Ann Zz: ", "Ann: ");
+/** A line about the whole sentence: a desk says whose card first. */
+const forCard = (m: Mic, sentence: string) => `${m.atDesk ? "Ann: " : ""}${sentence}`;
 const LEFT_OUT = /you said was not put in|were not put in|Nothing you said/;
 
 describe("somebody else scores a hole while she is speaking", () => {
@@ -160,6 +174,7 @@ describe("somebody else scores a hole while she is speaking", () => {
     expect(screen(), "the first empty hole is the 4th, and nobody said a score for it").toEqual([5, 4, 3, n]);
     expect(club.carried.length - sent, "saves that left").toBe(0);
     expect(said).toContain("Holes 2 and 3 changed while you spoke, so these were not put in: 5 on hole 2 (now 4), 6 on hole 3 (now 3). If yours are right, put them in by hand.");
+    if (m.atDesk) expect(said.replaceAll("Ann Zz: ", "Ann: "), "whose card it is").toContain("Ann: Holes 2 and 3 changed");
     expect(said, "nothing went in, so nothing is claimed").not.toMatch(/filled \d|Check them\.|no scores in|didn’t catch/);
   });
 
@@ -279,12 +294,13 @@ describe("the line stays until the hole is answered", () => {
     expect(words(), "answered").not.toContain(line(m, 2, 4, 5));
   });
 
-  it("a player's own card: it is there on the one-hole view too, where the 2nd is put right", async () => {
-    const save = await speaksWithASaveOut(OWN, [n, n, n, n]);
+  it.each(each)("$on: it is there on the other view too, and the 2nd is put right on the one-hole view", async ({ m }) => {
+    const save = await speaksWithASaveOut(m, [n, n, n, n]);
     await meanwhile(save, [2, 4]);
     await say("five six");
-    await OWN.byHole();
-    expect(words()).toContain(line(OWN, 2, 4, 5));
+    if (m === STROKE_DESK) await press(/^\s*Full card$/);
+    else await m.byHole();
+    expect(words()).toContain(line(m, 2, 4, 5));
   });
 
   it("a player's own card: that somebody changed the 2nd is still said after her own words went in", async () => {
@@ -332,6 +348,19 @@ describe("Score entry's stroke card, certified or approved while the desk is spe
     expect(said).not.toMatch(/filled \d/);
   });
 
+  it.each(["certified", "approved"])("%s, and she said two scores: none goes in, and the line is of all she said", async (status) => {
+    row.staff = true;
+    await open(readAgain("entered"), [5, n, n, n]);
+    await listen(STROKE_DESK);
+    Object.assign(row, { status, signed: true });
+    await open(readAgain(status), [5, n, n, n]);
+    await say("five six");
+    const said = words();
+    await wait(3_000);
+    expect(screen()).toEqual([5, n, n, n]);
+    expect(said).toMatch(new RegExp(`Ann( Zz)?’s card was ${status} while you spoke\\. Nothing you said was put in\\.`));
+  });
+
   it("CONTROL the page is drawn again with nothing certified, and the 5 goes in", async () => {
     row.staff = true;
     await open(readAgain("entered"), [5, n, n, n]);
@@ -361,6 +390,32 @@ describe("a back nine is said by its own numbers", () => {
     await say("five six");
     expect(words()).toMatch(/filled 2 holes from 11\b/);
   });
+
+  const fromTheEleventh = async (m: Mic, sentence: string) => {
+    fromTheTenth();
+    await open(backNine(m).door, [5, n, n, n]);
+    await m.full();
+    await listen(m);
+    await say(sentence);
+  };
+
+  it.each(each)("$on: stopped at the 12th, it is the 12th she is told to say", async ({ m }) => {
+    await fromTheEleventh(m, "five to six");
+    expect(told()).toContain(forCard(m, "Stopped at “to”. Say it again from hole 12, or put hole 12 in by hand."));
+  });
+
+  it.each(each)("CONTROL $on: \"five on the 11th six\" is two scores, for the 5 did go on the 11th", async ({ m }) => {
+    await fromTheEleventh(m, "five on the 11th six");
+    await m.byHole();
+    expect(screen()).toEqual([5, 5, 6, n]);
+  });
+
+  it("a player's own card: \"five on the 2nd six\" is another hole than the 11th, so nothing goes in", async () => {
+    await fromTheEleventh(OWN, "five on the 2nd six");
+    expect(words()).toContain("You named a hole, so nothing you said was put in. The microphone starts at hole 11: say only the scores, in order.");
+    await OWN.byHole();
+    expect(screen()).toEqual([5, n, n, n]);
+  });
 });
 
 describe("a word that is no score stops the reading, for the holes after it cannot be known", () => {
@@ -382,6 +437,76 @@ describe("a word that is no score stops the reading, for the holes after it cann
     await listen(OWN);
     await say("five picked up six");
     expect(words()).toContain("Stopped at “picked up”. Put hole 3 in by hand, then say the rest.");
+  });
+
+  it.each(each)("$on: said again from the hole it names, the rest go where they belong, and the line goes with that press", async ({ m }) => {
+    await open(m.door, [5, n, n, n]);
+    await m.full();
+    await listen(m);
+    await say("five to six");
+    expect(told()).toContain(forCard(m, "Stopped at “to”. Say it again from hole 3, or put hole 3 in by hand."));
+    await listen(m);
+    expect(words(), "after the microphone").not.toMatch(/Stopped at/);
+    await say("two six");
+    expect(await after(m)).toEqual(all([5, 5, 2, 6]));
+  });
+
+  // The next press on a full card goes back to the 1st, so to say the rest would write over the top of it.
+  it.each(each)("$on: on a full card she is told to put the rest in by hand, and never to say it", async ({ m }) => {
+    await open(m.door, [5, 4, 4, 3]);
+    await m.full();
+    await listen(m);
+    await say("six to five");
+    expect(told()).toContain(forCard(m, "Stopped at “to”. Put hole 2 and the holes after it in by hand."));
+    expect(words()).not.toMatch(/say the rest|say it again/i);
+    expect(await after(m)).toEqual(all([6, 4, 4, 3]));
+  });
+
+  it.each<[string, Card, string, Card]>([
+    ["six to", [5, n, 4, n], "Stopped at “to”. Put hole 3 and the holes after it in by hand.", [5, 6, 4, n]],
+    ["six picked up", [5, n, 4, n], "Stopped at “picked up”. Put hole 3 in by hand, then say the rest.", [5, 6, 4, n]],
+    ["six picked up", [5, n, n, 4], "Stopped at “picked up”. Put hole 3 and the holes after it in by hand.", [5, 6, n, 4]],
+    ["six five four to", [5, 4, 4, 3], "Stopped at “to”. Put hole 4 in by hand.", [6, 5, 4, 3]],
+    ["picked up", [5, 4, 4, n], "Stopped at “picked up”. Put hole 4 in by hand.", [5, 4, 4, n]],
+    ["picked up", [5, n, n, n], "Stopped at “picked up”. Put hole 2 in by hand, then say the rest.", [5, n, n, n]],
+    ["five one over six", [5, n, n, n], "Stopped at “one over”. Say it again from hole 3, or put hole 3 in by hand.", [5, 5, n, n]],
+    ["five two putts six", [5, n, n, n], "Stopped at “two putts”. Say it again from hole 3, or put hole 3 in by hand.", [5, 5, n, n]],
+    ["five Tom six", [5, n, n, n], "Stopped at “Tom”. Say it again from hole 3, or put hole 3 in by hand.", [5, 5, n, n]],
+  ])("a player's own card: \"%s\" on %j is \"%s\"", async (sentence, held, stop, card) => {
+    await open(OWN.door, held);
+    await OWN.full();
+    await listen(OWN);
+    await say(sentence);
+    expect(words()).toContain(stop);
+    expect(words()).not.toMatch(/no scores in/);
+    await OWN.byHole();
+    expect(screen()).toEqual(card);
+  });
+
+  it.each(each.flatMap(({ on, m }) => ["hole two five six", "five six on the 8th", "five hole three six"].map((sentence) => ({ on, m, sentence }))))(
+    "$on: \"$sentence\" names a hole, so nothing goes in, nothing is sent, and it is said",
+    async ({ m, sentence }) => {
+      await open(m.door, [5, n, n, n]);
+      await m.full();
+      await listen(m);
+      await say(sentence);
+      const said = told();
+      await wait(3_000);
+      await m.byHole();
+      expect(screen()).toEqual([5, n, n, n]);
+      expect(club.carried).toEqual([]);
+      expect(said).toContain(forCard(m, "You named a hole, so nothing you said was put in. The microphone starts at hole 2: say only the scores, in order."));
+      expect(said).not.toMatch(/filled \d/);
+    },
+  );
+
+  it.each(each)("CONTROL $on: \"four hole in one five\" is three scores, and names no hole", async ({ m }) => {
+    await open(m.door, [5, n, n, n]);
+    await m.full();
+    await listen(m);
+    await say("four hole in one five");
+    expect(words()).not.toMatch(/You named a hole|Stopped at/);
+    expect(await after(m)).toEqual(all([5, 4, 1, 5]));
   });
 
   it.each(each)("CONTROL $on: \"five and then six\" is two scores", async ({ m }) => {

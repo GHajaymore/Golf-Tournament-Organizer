@@ -92,6 +92,17 @@ describe("what she is told", () => {
 
   it("at a desk it says whose", () => {
     expect(spokenLeftWords(left([1, 5, "H4"]), 1, "Bea")).toBe("Bea is now 4 on hole 2. The 5 you said was not put in. If 5 is right, put it in by hand.");
+    expect(spokenLeftWords(left([1, 5, n]), 1, "Bea")).toBe("Bea’s hole 2 was cleared while you spoke. The 5 you said was not put in. If 5 is right, put it in by hand.");
+    expect(spokenLeftWords(left([1, 5, "H4"], [2, 6, "H3"]), 1, "Bea")).toBe(
+      "Bea: Holes 2 and 3 changed while you spoke, so these were not put in: 5 on hole 2 (now 4), 6 on hole 3 (now 3). If yours are right, put them in by hand.",
+    );
+    expect(spokenLeftWords(left([1, 5, "H4"], [2, 6, "H3"], [3, 7, "H4"], [4, 5, "H4"], [5, 5, "H4"]), 1, "Bea")).toBe(
+      "Bea: Holes 2 to 6 changed while you spoke, so what you said for them was not put in. Check each one.",
+    );
+  });
+
+  it("a hole cleared meanwhile is said so in a list", () => {
+    expect(spokenLeftWords(left([1, 5, n], [2, 6, "H3"]), 1)).toContain("5 on hole 2 (now cleared), 6 on hole 3 (now 3).");
   });
 
   it("a back nine is said by its own numbers, in one and in several", () => {

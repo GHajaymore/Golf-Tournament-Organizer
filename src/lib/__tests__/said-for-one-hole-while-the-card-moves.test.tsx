@@ -120,6 +120,11 @@ const drawGroup = async (start: Cards, players?: CardPlayer[]) => {
 };
 const onTheFirst = () => Object.fromEntries(Object.entries(group.cards).map(([id, card]) => [id, card[0]]));
 const SPEAK = "Say the scores for hole 1";
+/** The card opens on the first hole nobody has a score on, so with one on the 1st she goes back to it. */
+const toTheFirst = async () => {
+  button(/^Hole 1/);
+  await wait(500);
+};
 
 describe("one hole, said for a group", () => {
   it("CONTROL nothing comes in: all three go in, and nothing more is said", async () => {
@@ -162,6 +167,7 @@ describe("one hole, said for a group", () => {
 
   it("CONTROL a score that was there when she pressed, and still is, is gone over", async () => {
     await drawGroup({ ...nobody(), Ben: [7, n, n] });
+    await toTheFirst();
     listen(SPEAK);
     await say("four five three");
     expect(onTheFirst()).toEqual({ Ann: 4, Ben: 5, Cy: 3 });
@@ -250,6 +256,57 @@ describe("one hole, said for a group", () => {
   });
 });
 
+describe("one hole, said for a group: what is no score, whose name it is, and a hole named", () => {
+  it.each<[string, Card, string]>([
+    ["Tom three", [n, n, n], "Tom"],
+    ["Ben one over", [n, n, n], "one over"],
+    ["four to three", [4, n, n], "to"],
+  ])("\"%s\": nothing from there on goes in, and she is told to put it in by hand, never to say it again", async (sentence, [ann, ben, cy], at) => {
+    await drawGroup(nobody());
+    listen(SPEAK);
+    await say(sentence);
+    expect(onTheFirst()).toEqual({ Ann: ann, Ben: ben, Cy: cy });
+    expect(words()).toContain(`Stopped at “${at}”. Nothing from there on was put in. Put those scores in by hand.`);
+    // Said in order, the next sentence begins with the first player again.
+    expect(words()).not.toMatch(/say it again|say the rest/i);
+  });
+
+  it("\"Sam five\" with two of that name: it goes to neither, and it is said", async () => {
+    await drawGroup(nobody(), [{ id: "Ann", name: "Sam Zz" }, { id: "Ben", name: "Sam Yy" }, { id: "Cy", name: "Cy Zz" }]);
+    listen(SPEAK);
+    await say("Sam five");
+    expect(onTheFirst()).toEqual({ Ann: n, Ben: n, Cy: n });
+    expect(words()).toContain("Stopped at “Sam”: two players here have that name. Put those scores in by hand.");
+  });
+
+  it("\"four five three on the 8th\", with the 1st open: nothing goes in, and it is said", async () => {
+    await drawGroup(nobody());
+    listen(SPEAK);
+    await say("four five three on the 8th");
+    expect(group.wrote).toEqual([]);
+    expect(words()).toContain("You named a hole, so nothing you said was put in. This microphone is for hole 1 only: say only the scores.");
+  });
+
+  it("CONTROL \"four five three on the 1st\": it is the hole that is open", async () => {
+    await drawGroup(nobody());
+    listen(SPEAK);
+    await say("four five three on the 1st");
+    expect(onTheFirst()).toEqual({ Ann: 4, Ben: 5, Cy: 3 });
+    expect(words()).not.toMatch(/You named a hole|Stopped at/);
+  });
+
+  it("two of them are cleared while she speaks: both stay cleared, and the line says so", async () => {
+    await drawGroup({ Ann: [n, n, n], Ben: [7, n, n], Cy: [4, n, n] });
+    await toTheFirst();
+    listen(SPEAK);
+    group.arrives("Ben", 1, n);
+    group.arrives("Cy", 1, n);
+    await say("four five three");
+    expect(onTheFirst()).toEqual({ Ann: 4, Ben: n, Cy: n });
+    expect(words()).toContain("On hole 1, these were not put in: Ben 5 (now cleared), Cy 3 (now cleared). If yours are right, put them in by hand.");
+  });
+});
+
 /* ── A player's own card ────────────────────────────────────────────────────────────────────────────────────────────── */
 
 const drawOwn = async (card: Card, more: Partial<ComponentProps<typeof PlayerCard>> = {}) => {
@@ -320,6 +377,37 @@ describe("one hole, said on a player's own card", () => {
     await wait(3_000);
     expect(club.drawn).toEqual([5, 4, n, n]);
     expect(sentSince(), "a save over the 4").toEqual([]);
+  });
+});
+
+const NAMED_THE_2ND = "You named a hole, so nothing you said was put in. This microphone is for hole 2 only: say only the scores.";
+
+describe("one hole, said on a player's own card: what is no score of it", () => {
+  it.each([
+    ["hole seven five", NAMED_THE_2ND],
+    ["one over", "Stopped at “one over”. Put hole 2 in by hand."],
+    ["two putts", "Stopped at “two putts”. Put hole 2 in by hand."],
+    ["picked up", "Stopped at “picked up”. Put hole 2 in by hand."],
+  ])("\"%s\": nothing goes in, nothing is sent, and it is said", async (sentence, line) => {
+    await drawOwn([5, n, n, n]);
+    listen("Say your score for hole 2");
+    await say(sentence);
+    const said = words();
+    await wait(3_000);
+    expect(await card()).toEqual([5, n, n, n]);
+    expect(asked().map((a) => a.card)).toEqual([]);
+    expect(said).toContain(line);
+  });
+
+  it.each([
+    ["five on the 2nd", 1],
+    ["five on the 11th", 10],
+    ["I had a five", 1],
+  ])("CONTROL \"%s\" on a card from hole %i: the 5 goes in", async (sentence, firstHole) => {
+    await drawOwn([5, n, n, n], { firstHole });
+    listen(/^Say your score for hole/);
+    await say(sentence);
+    expect(await card()).toEqual([5, 5, n, n]);
   });
 });
 
@@ -472,6 +560,16 @@ describe("one hole, said on a player's own card in a match", () => {
     expect(words()).toContain("2/4 holes");
     await wait(3_000);
     expect(lastSent()).toEqual([5, 5, n, n]);
+  });
+
+  it("\"hole seven five\" with the 2nd open: nothing goes in, nothing is sent, and it is said", async () => {
+    await drawMatch([5, n, n, n]);
+    listen("Say your score for hole 2");
+    await say("hole seven five");
+    expect(words(), "on her screen").toContain("1/4 holes");
+    expect(words()).toContain(NAMED_THE_2ND);
+    await wait(3_000);
+    expect(match.sent.map((s) => s.cells)).toEqual([]);
   });
 
   it("the match is drawn again while she speaks: her score is for a match that is not there, so none is sent and none is on the new card", async () => {

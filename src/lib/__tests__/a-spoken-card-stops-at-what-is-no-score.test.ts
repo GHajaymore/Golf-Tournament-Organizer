@@ -9,8 +9,9 @@ import { parseStrokesTranscript } from "@/lib/domain/stroke";
  * for a hole all the same ("picked up"), or was a score the browser misheard ("to" for two). Passed over, it takes its hole with it,
  * and every score after it is stored a hole early. So the scores before it stand, and nothing after it is placed.
  *
- * Only the words that join two scores ("and", "then", "had a") are for no hole, and are passed over. A hole named that is not the one
- * just scored means the scores before it are on the wrong holes too, so nothing goes in (the golf ruling's second part).
+ * The words passed over are a short list, each with its row here (Golf Product Lead, 26 Dec 2026). A number said of something else
+ * ("one over", "two putts") is no score either. And a hole named anywhere but straight after its own score says the reader is counting
+ * from another hole, so nothing at all is placed. The lines on the screens are `a-spoken-score-goes-to-its-own-hole`'s.
  */
 const PARS = [4, 3, 4, 3, 4, 5, 4, 4, 3];
 const read = (sentence: string, from = 0) => parseStrokesTranscript(sentence, PARS, from);
@@ -64,10 +65,103 @@ describe("the whole card, read from its first hole", () => {
     ["five on the 1st six", [5, 6]],
     ["4536", [4, 5, 3, 6]],
     ["4 10 5", [4, 10, 5]],
+    ["4 11 5", [4, 11, 5]],
+    ["4 12 5", [4, 12, 5]],
+    ["one two three", [1, 2, 3]],
     // Par 4, par 3, par 4, par 3.
     ["par birdie bogey double bogey", [4, 2, 5, 5]],
   ])("CONTROL \"%s\"", (sentence, scores) => {
     expect(read(sentence)).toEqual(scores);
+  });
+});
+
+describe("a number that is no score of the hole: the reading stops before it", () => {
+  it.each([
+    "five one over six",
+    "five two under six",
+    "five one up six",
+    "five two down six",
+    "five one putt six",
+    "five two putts six",
+    "5 2 putts 6",
+    "five plus one six",
+    "five minus one six",
+    "five +1 six",
+    // A hyphen is read as a space, which made it a 1.
+    "five -1 six",
+    // An albatross to an American, and a double and an eagle to anybody else.
+    "five double eagle",
+    "5 13 6",
+    "5 31 6",
+  ])("\"%s\": the 5, and nothing after", (sentence) => {
+    expect(read(sentence)).toEqual([5]);
+  });
+
+  it.each([
+    ["four hole in one five", [4, 1, 5]],
+    ["four hole in 1 five", [4, 1, 5]],
+    // Par 4, then par 3: a double bogey and an eagle, each said whole.
+    ["double bogey eagle", [6, 1]],
+    ["double five", [6, 5]],
+  ])("CONTROL \"%s\"", (sentence, scores) => {
+    expect(read(sentence)).toEqual(scores);
+  });
+});
+
+describe("a hole named: nothing from that sentence goes in", () => {
+  // From the 2nd.
+  it.each([
+    "hole two five six",
+    "holes two and three five",
+    "five hole three six",
+    "five six on the 8th",
+    "five six on the eighth",
+    "first five then six",
+    // Its own hole, and not after the score.
+    "on the 2nd five",
+  ])("\"%s\"", (sentence) => {
+    expect(read(sentence, 1)).toEqual([]);
+  });
+
+  it("\"five on the 2nd six\" from the 1st: the 5 went on the 1st", () => {
+    expect(read("five on the 2nd six")).toEqual([]);
+  });
+
+  const FIGURES = Array.from({ length: 18 }, (_, i) => `${i + 1}${["st", "nd", "rd"][i] ?? "th"}`);
+  const WORDS =
+    "first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth".split(" ");
+  it.each([
+    ["in figures", FIGURES],
+    ["in words", WORDS],
+  ])("every hole of the course, %s", (_, holes) => {
+    expect(holes.filter((hole) => read(`five the ${hole} six`).length > 0)).toEqual([]);
+  });
+
+  it.each([
+    ["five on the 2nd six", [5, 6]],
+    ["five on the second six", [5, 6]],
+    ["five on the 2nd six on the 3rd", [5, 6]],
+  ])("CONTROL \"%s\": the hole its score went on", (sentence, scores) => {
+    expect(read(sentence, 1)).toEqual(scores);
+  });
+});
+
+describe("the words passed over, and no others", () => {
+  const HAD = ["had", "had a", "had an", "got", "got a", "got an", "made a", "made an"];
+  it.each(["and", "then", ...HAD, ...HAD.map((words) => `I ${words}`)])("\"four %s five\" is two scores", (words) => {
+    expect(read(`four ${words} five`)).toEqual([4, 5]);
+  });
+
+  // The first six are what a microphone writes for a score, beside "to" and "for" above.
+  it.each(["too", "on", "a", "ate", "won", "is", "me", "made", "I", "erm"])("\"five %s six\" stops at it", (word) => {
+    expect(read(`five ${word} six`)).toEqual([5]);
+  });
+
+  it("\"I had a five and then a six\": a bare \"a\" is not on the list", () => {
+    expect(read("I had a five and then a six")).toEqual([5]);
+  });
+  it("CONTROL \"I had a five then had a six\"", () => {
+    expect(read("I had a five then had a six")).toEqual([5, 6]);
   });
 });
 
@@ -114,9 +208,48 @@ describe("one hole, read out for a group in the order of the card", () => {
     expect(parseHoleTranscript("hole in one", [group[0]], 4, 2)).toEqual({ ann: 1 });
   });
 
+  it.each(["one over", "two putts", "plus one", "-1", "double eagle", "13"])("\"Ann five Ben %s\": Ben has no score", (words) => {
+    expect(said(`Ann five Ben ${words}`)).toEqual({ ann: 5 });
+  });
+
+  it("\"Ben one over\": nobody has", () => {
+    expect(said("Ben one over")).toEqual({});
+  });
+
+  it("\"Ben Tom five\": Tom is not Ben's other name, and the 5 may be Tom's", () => {
+    expect(said("Ben Tom five")).toEqual({});
+  });
+
+  it.each<[string, Record<string, number>]>([
+    ["Ben five me four", { ben: 5, ann: 4 }],
+    ["Ben five myself four", { ben: 5, ann: 4 }],
+    ["Ben five I had a four", { ben: 5, ann: 4 }],
+    ["Ben Zz five Cy Zz three", { ben: 5, cy: 3 }],
+    ["four had a five then got a three", { ann: 4, ben: 5, cy: 3 }],
+  ])("CONTROL \"%s\"", (sentence, scores) => {
+    expect(said(sentence)).toEqual(scores);
+  });
+
   it("CONTROL a name says whose it is, and \"and\" is for nobody", () => {
     expect(said("four five three")).toEqual({ ann: 4, ben: 5, cy: 3 });
     expect(said("Ben five and me four")).toEqual({ ann: 4, ben: 5 });
     expect(said("four and five and then three")).toEqual({ ann: 4, ben: 5, cy: 3 });
+  });
+});
+
+describe("one player on one hole: other words are passed over, and what is no score still stops it", () => {
+  const said = (sentence: string) => parseHoleTranscript(sentence, [{ id: "ann", name: "Ann Zz", isMe: true }], 4);
+
+  it.each(["one over", "two putts", "plus one", "-1", "double eagle", "13", "picked up seven"])("\"%s\" is no score", (sentence) => {
+    expect(said(sentence)).toEqual({});
+  });
+
+  it.each([
+    ["erm five", 5],
+    ["it was a five", 5],
+    ["I had a five", 5],
+    ["hole in one", 1],
+  ])("CONTROL \"%s\"", (sentence, score) => {
+    expect(said(sentence)).toEqual({ ann: score });
   });
 });
