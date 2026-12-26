@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
-import { applySubscriptionWrite, handleStripeEvent, stripeClient, syncDiscountRedemptions } from "@/lib/services/billing";
+import { applySubscriptionWrite, handleStripeEvent, stripeClient, subscriptionAsItIs, syncDiscountRedemptions } from "@/lib/services/billing";
 import { discountCodeOf } from "@/lib/domain/discount";
-import type { StripeSubscriptionLike } from "@/lib/domain/billing";
 
 /**
  * Stripe's webhook: the only way a club's plan changes after a payment.
@@ -30,7 +29,8 @@ export async function POST(req: Request): Promise<Response> {
 
   try {
     const outcome = await handleStripeEvent(event as unknown as { type: string; data: { object: Record<string, unknown> } }, {
-      retrieveSubscription: async (id) => (await stripe.subscriptions.retrieve(id)) as unknown as StripeSubscriptionLike,
+      // With its latest invoice: a first payment still clearing is not a paid plan (F-DELAYED-PAY).
+      retrieveSubscription: (id) => subscriptionAsItIs(stripe, id),
       apply: (write) => applySubscriptionWrite(write),
     });
     // A paid checkout that carried a discount code: copy Stripe's count of the

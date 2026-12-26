@@ -36,20 +36,35 @@ export interface ClubDeletionInput {
 }
 
 import { mayDeleteClub } from "./membership-rule";
+import { isFirstPaymentState } from "./billing";
 
-/** Whether a paid plan is still running through Stripe for this club. */
+/** Whether a paid plan, or a first payment for one, is still running through Stripe for this club. */
 export function paidPlanRunning(sub: ClubDeletionInput["subscription"]): boolean {
   if (!sub) return false;
-  return sub.provider === "stripe" && Boolean(sub.providerSubscriptionId) && sub.plan !== "free" && STILL_BILLING.has(sub.status);
+  if (!sub.providerSubscriptionId) return false;
+  // A first payment that has not cleared: the club is on Par, but Stripe still holds the subscription
+  // and will take the debit or retry it. Deleted now, Stripe would bill a club nobody can cancel for.
+  // (Such a row is not marked with the provider, so a grandfathered club keeps its standing.)
+  if (isFirstPaymentState(sub.status)) return true;
+  return sub.provider === "stripe" && sub.plan !== "free" && STILL_BILLING.has(sub.status);
+}
+
+/**
+ * Why the club cannot be deleted while Stripe holds a payment for its plan: our row says so
+ * (`paidPlanRunning`), or Stripe, asked, does (`stillAtStripe`: a first payment Stripe holds
+ * `incomplete`, which writes no row, or one whose news has not reached the row yet; code review of
+ * #1891, M3). `couldNotAsk`: Stripe could not be asked, so nothing is deleted (it may hold one).
+ */
+export function stillAtStripeRefusal(noun: string, couldNotAsk: boolean): string {
+  if (couldNotAsk) return `Couldn't check with Stripe whether this ${noun} has a payment there, so nothing was deleted. Try again in a moment.`;
+  return `This ${noun} has a paid plan running, or a first payment for one at Stripe. Cancel it in Manage billing first; once it has ended, the ${noun} can be deleted.`;
 }
 
 /** Why this deletion cannot happen, or null when it may. */
 export function clubDeletionRefusal(input: ClubDeletionInput): string | null {
   const noun = input.noun || "club";
   if (!mayDeleteClub(input.role)) return `Only the ${noun}'s owner can delete it.`;
-  if (paidPlanRunning(input.subscription)) {
-    return `This ${noun} has a paid plan running. Cancel it in Manage billing first; once the plan has ended, the ${noun} can be deleted.`;
-  }
+  if (paidPlanRunning(input.subscription)) return stillAtStripeRefusal(noun, false);
   if (input.typedName.trim() !== input.clubName.trim() || !input.clubName.trim()) {
     return `Type the ${noun}'s name exactly as it appears to confirm.`;
   }

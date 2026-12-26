@@ -3,9 +3,9 @@ import { headers } from "next/headers";
 import { sessionOnScreen } from "@/lib/services/shown-event";
 import { prisma } from "@/lib/db";
 import { organizationAccess } from "@/lib/services/org-access";
-import { checkoutUrl, portalUrl } from "@/lib/services/billing";
+import { STRIPE_DOWN, checkoutUrl, paymentAtStripeFor, firstPaymentOnRow, portalUrl } from "@/lib/services/billing";
 import { storedPricingOverrides } from "@/lib/services/platform-pricing";
-import { isBillingInterval, isPurchasablePlan } from "@/lib/domain/billing";
+import { ALREADY_SUBSCRIBED, secondPayRefusal, isBillingInterval, isPurchasablePlan } from "@/lib/domain/billing";
 import { siteOrigin } from "@/lib/site";
 import { normalizeDiscountCode, quoteCountryFor } from "@/lib/plans";
 import { discountRefusal, discountSaid, type DiscountRow } from "@/lib/domain/discount";
@@ -61,6 +61,16 @@ export async function checkDiscountCode(input: string): Promise<{ ok: true; code
   return { ok: true, code: found.row.code, said: discountSaid(found.row.percentOff) };
 }
 
+/**
+ * Why a club whose row holds a subscription may not start another. A first payment that has not
+ * cleared is said in its own words (F-DELAYED-PAY, ruling 1 and 5), the plan's name asked of Stripe;
+ * anything else is the club that already has one.
+ */
+async function whyNotAgain(organizationId: string, status: string): Promise<string> {
+  const open = await firstPaymentOnRow(organizationId, status);
+  return open ? secondPayRefusal(open) : ALREADY_SUBSCRIBED;
+}
+
 export async function startCheckout(planInput: string, intervalInput: string, discountInput: string = ""): Promise<BillingResult> {
   if (!isPurchasablePlan(planInput)) return { ok: false, error: "That plan can't be bought online." };
   if (!isBillingInterval(intervalInput)) return { ok: false, error: "Choose monthly or yearly." };
@@ -77,13 +87,26 @@ export async function startCheckout(planInput: string, intervalInput: string, di
 
   const club = await prisma.organization.findUnique({
     where: { id: org.organizationId },
-    select: { currency: true, country: true, subscription: { select: { plan: true, status: true, providerSubscriptionId: true } } },
+    select: { currency: true, country: true, subscription: { select: { plan: true, status: true, providerSubscriptionId: true, providerCustomerId: true } } },
   });
   // A club already paying changes plan in the portal, where Stripe prorates —
   // a second checkout would start a second subscription and charge twice.
   const sub = club?.subscription;
   if (sub?.providerSubscriptionId && sub.status !== "canceled") {
-    return { ok: false, error: "This club already has a subscription — use Manage billing to change it." };
+    return { ok: false, error: await whyNotAgain(org.organizationId, sub.status) };
+  }
+  // A PAYMENT AT STRIPE THAT OUR ROW DOES NOT KNOW OF YET (F-DELAYED-PAY): Stripe's news has not
+  // arrived (a card already through, or a first payment on its way or bounced), or Stripe holds the
+  // subscription `incomplete` while a bank debit clears. Asked of
+  // Stripe before any page is made, so a refused press leaves nothing open to pay on.
+  if (sub?.providerCustomerId) {
+    const open = await paymentAtStripeFor(org.organizationId).catch((err: unknown) => {
+      console.error("stripe first-payment check failed", err);
+      return "unasked" as const;
+    });
+    // Nothing is handed out while Stripe cannot say whether a payment is already on its way.
+    if (open === "unasked") return { ok: false, error: STRIPE_DOWN };
+    if (open) return { ok: false, error: secondPayRefusal(open) };
   }
 
   const overrides = await storedPricingOverrides();

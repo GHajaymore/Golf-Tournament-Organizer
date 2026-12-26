@@ -383,7 +383,7 @@
 {"k":"guide:finish:steps:the report's settings are one line on the","t":"the report's settings are one line on the report screen — e.g. \"anyone with the board link can see this report","w":137},
 {"k":"guide:finish:steps:a player who would rather not be named","t":"a player who would rather not be named in public: tick don't show name on public pages beside them on registra","w":46},
 {"k":"guide:finish:warn:on the free par plan a completed tournament","t":"on the free par plan a completed tournament stays open to view, read-only, for 15 days, and is then deleted fo","w":113},
-{"k":"guide:finish:warn:if a payment fails, the club keeps its","t":"if a payment fails, the club keeps its plan while stripe tries the card again, and club settings → your plan (","w":204},
+{"k":"guide:finish:warn:if a payment fails, the club keeps its","t":"if a payment fails, the club keeps its plan while stripe tries the card again, and club settings → your plan (","w":214},
 {"k":"guide:recipes","t":"Part 11 - Recipes by event type","w":4},
 {"k":"guide:recipes:recipe:monthly medal or stableford","t":"Monthly medal or Stableford","w":8},
 {"k":"guide:recipes:recipe:monthly medal or stableford:template stableford or stroke play.","t":"template stableford or stroke play.","w":5},
@@ -1491,5 +1491,6 @@
 {"k":"guide:day:steps:a round played in pairs or teams has","t":"a round played in pairs or teams has a screen of its own, with its sides' cards or its matches. choose the rou","w":82},
 {"k":"help:sent:scores still on this phone show","t":"scores still on this phone show above your match. they send by themselves.","w":13},
 {"k":"help:sent:then the card says what the","t":"then the card says what the club did with them.","w":10},
-{"k":"guide:money:steps:set the buy-in and holes (all 18, front","t":"set the buy-in and holes (all 18, front 9 or back 9), then save. each card is one game, and its title says whi","w":78}
+{"k":"guide:money:steps:set the buy-in and holes (all 18, front","t":"set the buy-in and holes (all 18, front 9 or back 9), then save. each card is one game, and its title says whi","w":78},
+{"k":"guide:finish:warn:paying for a plan: on club settings →","t":"paying for a plan: on club settings → your plan, press the plan and pay by card on stripe's own page (apple pa","w":201}
 ]
