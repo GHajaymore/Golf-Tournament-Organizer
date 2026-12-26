@@ -5,7 +5,7 @@ import {
   aFreshPhoneForEachRow, asking, backTo, byRoundCode, club, DESK_CASUAL, DESK_SAVED, DESK_SIDE, doing, drawn, end, enter, MY_CARD, n, nextOut, open, out, phone, press, put, reload, ROUND_CODE, says, screen, settle, shut, TEAM, tryAgain, wait,
   type Card, type Door, type Save,
 } from "./lost-score-doors";
-import { aClubThatReadsTheOrder, DESK_CARDS_IN_ORDER, FROM_BEFORE, IN_ORDER, MATCH_CARD_IN_ORDER, MY_CARD_IN_ORDER, ROUND_CODE_IN_ORDER, row, SIDE_CARD_IN_ORDER, TAPPED_IN_ORDER, theClubPuts } from "./ordered-doors";
+import { aClubThatReadsTheOrder, DESK_CARDS_IN_ORDER, FROM_BEFORE, IN_ORDER, MATCH_CARD_IN_ORDER, MY_CARD_IN_ORDER, PARTNERS_IN_ORDER, ROUND_CODE_IN_ORDER, row, SIDE_CARD_IN_ORDER, TAPPED_IN_ORDER, theClubPuts } from "./ordered-doors";
 
 /**
  * THE CLUB'S FIGURE IS CHOSEN, AND THIS PAGE'S OWN OLDER SAVE LANDS (26 Dec 2026). A person is put two figures for one hole and presses
@@ -190,6 +190,57 @@ describe.each(OWN)("the club's figure is chosen on a card found on the phone, $n
     await doing(first.arrive);
     await settle();
     expect({ ...end(), sent: club.carried.length - opened, certified: /\bCertified\b/.test(says()) }, page()).toEqual({ club: [6, 4, 4, 4], screen: whole, asked: false, sent: 0, certified: true });
+  });
+});
+
+/** By round code only: My card sends nothing while it asks about a card found on the phone. */
+describe(`the score is changed under the question, ${ROUND_CODE_IN_ORDER.name}`, () => {
+  it("the score is changed under the question, that save is refused after theirs is chosen, and the first 6 lands: the 4 stands", async () => {
+    const first = await askedAfterAReload(ROUND_CODE_IN_ORDER);
+    await put(1, 7);
+    const changed = await nextOut();
+    expect({ asked: asking(), screen: screen()[0] }, "CONTROL: still asked, with the 7 on the screen").toEqual({ asked: true, screen: 7 });
+    await press(THEIRS);
+    await doing(changed.arrive);
+    expect(club.held, "CONTROL: the 7 was refused").toEqual([4, n, n, n]);
+    await doing(changed.answer);
+    await settle();
+    expect(end(), "CONTROL: the 4 is chosen, with the first 6 still on its way").toEqual(stands([4, n, n, n]));
+    await doing(first.arrive);
+    await settle();
+    expect(end(), page()).toEqual(stands([4, n, n, n]));
+  });
+});
+
+/**
+ * Nobody is asked about somebody else's card: the club's figure is taken and said ("you had 3"), and the marker presses again. That is
+ * so too where the save the club refused was not the last press, and an older one of this phone's is still on its way.
+ */
+describe.each(PARTNERS_IN_ORDER)("the marker presses again while a save is out, $name", (d) => {
+  it.each([
+    { what: "another figure", puts: [7], holds: 7 },
+    { what: "another figure, and the first one back", puts: [7, 4], holds: 4 },
+  ])("CONTROL: the club puts $what and refuses that save: the club's stands and is said, the first 6 goes over nothing, and the next press goes in", async ({ puts, holds }) => {
+    await open(d, [4, n, n, n]);
+    await put(1, 6);
+    const first = await nextOut();
+    await doing(first.lose);
+    await put(1, 5);
+    const refused = await nextOut();
+    puts.forEach((v) => theClubPuts(1, v));
+    await put(1, 3);
+    await doing(refused.arrive);
+    expect(club.held, "CONTROL: the 5 was refused").toEqual([holds, n, n, n]);
+    await doing(refused.answer);
+    await settle();
+    // On this card "asked" is that the figure taken off is named.
+    expect({ ...end(), named: /you had 3\b/.test(says()) }, page()).toEqual({ club: [holds, n, n, n], screen: [holds, n, n, n], asked: true, named: true });
+    await doing(first.arrive);
+    await settle();
+    expect(end(), page()).toEqual({ club: [holds, n, n, n], screen: [holds, n, n, n], asked: true });
+    await put(1, 3);
+    await settle();
+    expect(end(), page()).toEqual(stands([3, n, n, n]));
   });
 });
 
