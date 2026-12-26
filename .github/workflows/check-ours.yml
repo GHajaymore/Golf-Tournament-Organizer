@@ -1,0 +1,55 @@
+name: Check (upgrade)
+# Throwaway: main's database with data in it takes this change's migrations, as a deploy does. Never merged.
+on:
+  push:
+    branches: ["check/upgrade-*"]
+permissions:
+  contents: read
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tourneyhq_ci
+  PRISMA_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tourneyhq_ci
+  SHADOW_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tourneyhq_shadow
+  ADMIN_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+  NEXT_TELEMETRY_DISABLED: "1"
+  NODE_OPTIONS: --max-old-space-size=6144
+jobs:
+  rows:
+    name: Main takes the new migrations
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: tourneyhq_ci
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+        ports:
+          - 5432:5432
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 8e1734469edccdc7732122d91785742ab51d8a16
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+      - name: Data on main's shape
+        run: |
+          npx tsx prisma/seed.ts
+          psql "$DATABASE_URL" -c 'select (select count(*) from "Scorecard") cards, (select count(*) from "Match") matches, (select count(*) from "Stage") rounds, (select md5(string_agg(t::text, chr(10) order by t.id)) from "Match" t) matches_hash'
+      - name: The new migrations, as a deploy applies them
+        run: |
+          git fetch -q origin 64cf4ee5a52bf4bc626e4efeda619d3f29fd2fb7
+          git checkout -q 64cf4ee5a52bf4bc626e4efeda619d3f29fd2fb7 -- prisma
+          npx prisma migrate deploy
+          npx prisma migrate deploy
+          npx prisma migrate status
+          psql "$DATABASE_URL" -c 'select migration_name, finished_at is not null done from _prisma_migrations order by finished_at desc limit 6'
+          psql "$DATABASE_URL" -c 'select (select count(*) from "Scorecard") cards, (select count(*) from "Match") matches, (select count(*) from "Stage") rounds, (select count(*) from "Match" where sends <> $$$$) sends_not_empty, (select count(*) from "Stage" where cleared <> $$$$ or "teeGroupsWas" <> $$$$) stage_not_empty'
+          npx prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel prisma/schema.prisma --exit-code
