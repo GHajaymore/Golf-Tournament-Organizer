@@ -5,7 +5,7 @@ import { act } from "./pressable";
 import { parkedRows } from "./parked-rows";
 import { MatchKeeper } from "@/components/MatchKeeper";
 import { marginToHoles } from "@/lib/domain/match";
-import { NO_NINES, resultOnlyColumn, type ResultOnly } from "@/lib/domain/result-only";
+import { NO_NINES, readResultOnly, resultOnlyColumn, type ResultOnly } from "@/lib/domain/result-only";
 import type { HoleResult } from "@/lib/domain/types";
 
 /**
@@ -189,6 +189,13 @@ describe("the nines of a result, on the phone", () => {
   const THEIRS: ResultOnly = { front: "A", back: "H" };
   const holding = (nines: ResultOnly) => resultWritten("A", "3&2", SIX, nines);
   const ALL_THREE = "Result saved. Nassau: all three recorded.";
+  /** This phone's nines, on the open form. */
+  const givesMine = () => {
+    for (const [which, v] of Object.entries(MINE)) {
+      const input = phone.box.all().filter((x) => x.nodeName === "INPUT" && String(x.props.name).endsWith(`-${which}`))[["A", "H", "B"].indexOf(String(v))];
+      act(() => (input.props.onChange as () => void)());
+    }
+  };
   /** What happens between the two arrivals of the next save, where it is to arrive twice. */
   let again: (() => void) | undefined;
   /** 3&2 to the Oaks with these nines, on a match a Nassau reads. `between`: the save reaches the club twice, and this happens in between. */
@@ -216,10 +223,7 @@ describe("the nines of a result, on the phone", () => {
     await wait(10);
     radio("playmode", 1);
     await wait(0);
-    for (const [which, v] of Object.entries(MINE)) {
-      const input = phone.box.all().filter((x) => x.nodeName === "INPUT" && String(x.props.name).endsWith(`-${which}`))[["A", "H", "B"].indexOf(String(v))];
-      act(() => (input.props.onChange as () => void)());
-    }
+    givesMine();
     before?.();
     await enterResult("3&2");
     await settle();
@@ -292,6 +296,132 @@ describe("the nines of a result, on the phone", () => {
     await enters({});
     expect(atTheClub.held()).toEqual(holding(MINE));
     expect(phone.text()).toContain(ALL_THREE);
+  });
+
+  /**
+   * THE SAME, WHERE THE PHONE PUTS THE RESULT BACK BY ITSELF (26 Dec 2026). A hole tapped on and off sends the result again, and nobody
+   * pressed Save result. The nines somebody else has given it since stand then, are said on the form as after a press, and are the
+   * ones that go back the next time.
+   */
+  describe("put back by the phone itself, a hole having been tapped on and off", () => {
+    const STOOD = "Result already saved. The nines here were not. The club has front nine Oaks, back nine halved. Enter them again if yours are right.";
+    /** The nines each send of the result had. */
+    let handed: (ResultOnly | null)[] = [];
+    const opensOn = async (held: MatchHeld) => {
+      atTheClub = aMatchAtTheClub(SIX, held);
+      [handed, questions] = [[], []];
+      vi.stubGlobal("confirm", (words: string) => (questions.push(words), true));
+      phone.show(
+        <MatchKeeper sides={{ ids: ["", ""], names: ["", ""] }} drawnAgain={false} kept={null}
+          match={{ ...pair, asksNines: true, holes: held.holes, resultOnly: readResultOnly(held), writeNo: atTheClub.writeNo() }} holes={SIX} pars={new Array<number>(SIX).fill(4)} stageId="s1"
+          saveHoles={(_id, card, read, _seen, _madeIn, order) => post(() => atTheClub.takesHoles(card, read, order), (error) => ({ ok: false, error }))}
+          saveResult={(_id, winner, margin, nines, startedFrom, _seen, _madeIn, _concession, unpressed, order) => {
+            handed.push(nines);
+            return post(() => atTheClub.takesResult(resultWritten(winner, margin, SIX, nines ?? NO_NINES), startedFrom, order, unpressed, nines), (error) => ({ ok: false, error }));
+          }}
+        />,
+      );
+      await wait(10);
+    };
+    /** 3&2 is entered here, with these nines or with none, and the club has it. */
+    const savedHere = async (nines: ResultOnly) => {
+      await opensOn(cleared());
+      radio("playmode", 1);
+      await wait(0);
+      if (nines === MINE) givesMine();
+      await enterResult("3&2");
+      await settle();
+      expect(atTheClub.held(), "CONTROL: it is in").toEqual(holding(nines));
+    };
+    /** Hole 1 is tapped and taken off, before either has left the phone. */
+    const onAndOff = async () => {
+      await tap(1, "B");
+      await tap(1, "B");
+    };
+    const theForm = async () => {
+      radio("playmode", 1);
+      await wait(0);
+      return phone.text();
+    };
+    /** Theirs are at the club, the form says so and claims none of mine, and the next hole tapped on and off sends theirs back. */
+    const theirsStand = async () => {
+      expect(atTheClub.held(), "theirs stand").toEqual(holding(THEIRS));
+      const said = await theForm();
+      expect(said).toContain(STOOD);
+      expect(said).not.toMatch(/recorded|Result saved/);
+      const sends = handed.length;
+      await onAndOff();
+      await settle();
+      expect(atTheClub.held(), "and stand after another hole tapped on and off").toEqual(holding(THEIRS));
+      expect(handed.length, "CONTROL: the result went again").toBeGreaterThan(sends);
+      expect(handed.at(-1), "with the nines the club holds").toEqual(THEIRS);
+      expect(await theForm()).toContain(STOOD);
+      expect(questions).toEqual([]);
+    };
+
+    it("its answer is lost, somebody else gives other nines, and it is sent again: theirs stand and are named, then and at the next tap", async () => {
+      await savedHere(MINE);
+      expect(phone.text(), "CONTROL: saved").toContain(ALL_THREE);
+      await onAndOff();
+      await unheard(await nextOut());
+      expect(atTheClub.held(), "CONTROL: the club holds it as it was").toEqual(holding(MINE));
+      atTheClub.somebodyElsePuts(holding(THEIRS));
+      await settle();
+      await theirsStand();
+    });
+
+    it("no answer is lost: the match was opened here before somebody else gave the other nines: the same", async () => {
+      await opensOn(holding(MINE));
+      atTheClub.somebodyElsePuts(holding(THEIRS));
+      await onAndOff();
+      await settle();
+      await theirsStand();
+    });
+
+    it("the same, and the club has refused the hole before it is taken off", async () => {
+      await opensOn(holding(MINE));
+      atTheClub.somebodyElsePuts(holding(THEIRS));
+      await tap(1, "B");
+      await settle();
+      expect([atTheClub.held(), handed], "CONTROL: the hole is not taken, and no result has gone back").toEqual([holding(THEIRS), []]);
+      await tap(1, "B");
+      await settle();
+      await theirsStand();
+    });
+
+    it("saved here with no nines, and somebody else adds them: they stand, and none is said to wait, nor any of mine to be refused", async () => {
+      await savedHere(NO_NINES);
+      expect(phone.text(), "CONTROL: both wait").toContain("Front nine and back nine waiting.");
+      atTheClub.somebodyElsePuts(holding(THEIRS));
+      for (let times = 0; times < 2; times += 1) {
+        await onAndOff();
+        await settle();
+        expect(atTheClub.held()).toEqual(holding(THEIRS));
+        expect(await theForm()).not.toMatch(/nine waiting|already saved/);
+      }
+      expect(handed.at(-1)).toEqual(THEIRS);
+    });
+
+    it("CONTROL: the club holds the same nines: the form goes on saying that all three are recorded, and nothing else", async () => {
+      await savedHere(MINE);
+      const sends = handed.length;
+      await onAndOff();
+      await settle();
+      expect(handed.length, "CONTROL: the result went again").toBeGreaterThan(sends);
+      expect(atTheClub.held()).toEqual(holding(MINE));
+      const said = await theForm();
+      expect(said).toContain(ALL_THREE);
+      expect(phone.button("Result saved")).toBeTruthy();
+      expect(said).not.toContain("already saved");
+    });
+
+    it("CONTROL: opened on a result nobody has touched since: it goes back as it was, and nothing is said", async () => {
+      await opensOn(holding(MINE));
+      await onAndOff();
+      await settle();
+      expect([atTheClub.held(), handed]).toEqual([holding(MINE), [MINE]]);
+      expect(await theForm()).not.toMatch(/recorded|Result saved|already saved|Not saved/);
+    });
   });
 });
 

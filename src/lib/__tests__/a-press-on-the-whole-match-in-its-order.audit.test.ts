@@ -177,9 +177,9 @@ describe.each(RESULTS)("$name", ({ send, taps }) => {
  * a halved back. A round of eighteen with a Nassau on it, or no nines are kept (`ninesAskedFor`).
  */
 describe.each([
-  { name: "the desk (applyMatchResult)", send: (read: HoleResult[], nines: Nines, from?: unknown) => applyMatchResult(ids.nassau, "A", "3&2", nines, [read], undefined, undefined, undefined, from) },
-  { name: "the player app (keepMyMatchResult)", send: (read: HoleResult[], nines: Nines, from?: unknown) => keepMyMatchResult(ids.nassau, "A", "3&2", nines, [read], undefined, undefined, "", false, from) },
-  { name: "a round code (savePlayMatchResult)", send: (read: HoleResult[], nines: Nines, from?: unknown) => savePlayMatchResult(ids.nassau, "A", "3&2", { startedFrom: [read], from }, nines) },
+  { name: "the desk (applyMatchResult)", send: (read: HoleResult[], nines: Nines, from?: unknown, unpressed = false) => applyMatchResult(ids.nassau, "A", "3&2", nines, [read], undefined, undefined, unpressed, from) },
+  { name: "the player app (keepMyMatchResult)", send: (read: HoleResult[], nines: Nines, from?: unknown, unpressed = false) => keepMyMatchResult(ids.nassau, "A", "3&2", nines, [read], undefined, undefined, "", unpressed, from) },
+  { name: "a round code (savePlayMatchResult)", send: (read: HoleResult[], nines: Nines, from?: unknown, unpressed = false) => savePlayMatchResult(ids.nassau, "A", "3&2", { startedFrom: [read], from, unpressed }, nines) },
 ])("the nines of a result sent again: $name", ({ send }) => {
   const MINE: Nines = { front: "H", back: "A" };
   const THEIRS: Nines = { front: "A", back: "H" };
@@ -220,6 +220,18 @@ describe.each([
     await theDeskEnters(MINE);
     const mine = await send(BLANK, MINE, whole(1, at, 18));
     expect({ ok: mine.ok, nines: mine.nines, changed: mine.changed }).toEqual({ ok: true, nines: MINE, changed: undefined });
+  });
+
+  it("theirs is in, and a screen puts mine back by itself: not written, whatever it has heard, and the answer names theirs; pressed, mine go in", async () => {
+    await theDeskEnters();
+    const [result, at] = [await held(ids.nassau), await numberOf(ids.nassau)];
+    for (const [press, seen] of [[1, at - 1], [2, at]]) {
+      const back = await send(result, MINE, whole(press, seen, 18), true);
+      expect({ ok: back.ok, changed: back.changed }).toEqual({ ok: false, changed: { holes: result, result: true, nines: THEIRS } });
+      expect(await nines()).toEqual(THEIRS);
+    }
+    expect((await send(result, MINE, whole(3, at, 18))).ok, "CONTROL: a person's press is taken").toBe(true);
+    expect(await nines()).toEqual(MINE);
   });
 
   it("the other order: theirs is in and mine arrives after: not taken, and theirs stand", async () => {

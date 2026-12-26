@@ -56,6 +56,7 @@ import { isResultWrittenOut, typedResultOf, type TypedResult } from "@/lib/domai
 type Saved = { ok: boolean; error?: string; holes?: HoleResult[]; replaced?: HoleResult[] } & OrderAnswer & RefusalMarks;
 /** The holes as they were tapped, and what this phone had heard the club hold when they were. `over`: that was a Final result, so the card was blank. */
 type QueuedTaps = QueuedMatchCard<HoleResult> & { over?: boolean };
+const NINES = ["front", "back"] as const;
 
 export interface MatchKeeperProps {
   match: KeptMatch;
@@ -161,6 +162,8 @@ function TapCard(props: MatchKeeperProps) {
    */
   const conceded = m.concededBy ?? null;
   const [gave, won] = conceded?.side === "B" ? [m.bName, m.aName] : [m.aName, m.bName];
+  // Names, never "us" and "them": see the note where the answers are drawn.
+  const [sideA, sideB] = matchSideLabels(m);
 
   // The match as the server held it when this card was drawn: every hole on it is "Sent".
   const [drawn] = useState<HoleResult[]>(() => fitCard<HoleResult>(m.holes, holeCount));
@@ -331,10 +334,19 @@ function TapCard(props: MatchKeeperProps) {
         }
         // Taken as a press the club has already, and somebody has entered something else since: that stands, and is drawn.
         const stoodSince = back.ok && (back.notIn?.length ?? 0) > 0;
-        if (back.ok && !stoodSince) {
+        // This very result, and the nines the club holds on it. Given since by somebody else, they stand (Golf's ruling d3) and are what goes
+        // back from here on; and where this phone's are others, the form says so, as after a press (`saveResult`).
+        const theirs = stoodSince ? undefined : back.changed?.nines ?? back.nines;
+        if (theirs || (back.ok && !stoodSince)) {
           sentOver.current = [];
           // Told to the sender too: the hole the result has replaced is this phone's own no more, and the same one from another phone is asked about.
           sender.replaced(stands.card);
+          if (theirs && NINES.some((nine) => theirs[nine] !== (given?.[nine] ?? null))) {
+            under.current = { card: stands.card, result: { ...stands.result, nines: theirs } };
+            const others = NINES.some((nine) => (given?.[nine] ?? theirs[nine]) !== theirs[nine]);
+            if (others) setResultSaved(false);
+            setSavedNote(others ? ninesStoodWords(theirs, { a: sideA, b: sideB }, "phone", winner) : "");
+          }
           return { serverHolds: stamped(fitCard<HoleResult>([], holeCount), stands.card) };
         }
         if (!stoodSince && (!back.changed || back.changed.result)) {
@@ -586,8 +598,6 @@ function TapCard(props: MatchKeeperProps) {
   // a halved match's two nines net to nothing whichever way they went.
   const asksNines = !!m.asksNines && resultWinner !== "H";
 
-  // Names, never "us" and "them": see the note where the answers are drawn.
-  const [sideA, sideB] = matchSideLabels(m);
   const changed = { over: said.over, firstHole: props.firstHole ?? 1, sides: { a: sideA, b: sideB } };
   /** The result as typed, written out as the club stores it; and a match's standing in golf's words. */
   const typed = () => fitCard<HoleResult>(marginToHoles(resultWinner, resultMargin, holeCount), holeCount);

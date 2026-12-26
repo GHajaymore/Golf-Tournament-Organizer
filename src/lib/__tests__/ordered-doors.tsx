@@ -180,7 +180,8 @@ export function aMatchAtTheClub(total: number, first: MatchHeld) {
           return { ok: true, writeNo, ...stoodInstead(column, total, notIn, writing), ...ninesOnIt(nines, column), ...(notIn.length > 0 ? { notIn: byNumber(notIn) } : {}) };
         }
         if (over === "already") keepThePress(whole, everyHole);
-        else if (is === "since") return { ...changedSince(column, total), writeNo };
+        // What the match may hold is asked before who wrote it since, as at the doors.
+        else if (over === "write" && is === "since") return { ...changedSince(column, total), writeNo };
       }
       if (over === "already") return { ok: true, writeNo, ...ninesOnIt(nines, writing) };
       if (over !== "write") return { ...refusedOver(over), writeNo };

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { marginToHoles } from "@/lib/domain/match";
 import { MATCH_CHANGED_ELSEWHERE } from "@/lib/domain/pending-card";
-import { NO_NINES, resultOnlyColumn } from "@/lib/domain/result-only";
+import { NO_NINES, resultOnlyColumn, type ResultOnly } from "@/lib/domain/result-only";
 import { refusedOver, resultOver } from "@/lib/domain/result-over-holes";
 import type { HoleResult } from "@/lib/domain/types";
 
@@ -73,6 +73,14 @@ describe("the club holds a match that is not blank", () => {
 
   it("U4: the result is there already: nothing to write", () => {
     expect(ask({ holds: R, from: [R], pressed: false }), "the club held this very result and was going to write it again").toBe("already");
+  });
+
+  it("the same 2&1 is there with nines somebody has given it since: put back by itself it writes nothing and they are named; pressed, it is written", () => {
+    const given: ResultOnly = { front: "A", back: "H" };
+    const again = (pressed: boolean) =>
+      resultOver({ row: { holes: JSON.stringify(R), resultOnly: resultOnlyColumn(R, given) }, total: SIX, writing: { holes: R, resultOnly: MARK }, startedFrom: [R], pressed });
+    expect(again(false), "the nines the desk gave were taken off by a phone, and nobody pressed Save result").toEqual({ holes: R, result: true, nines: given });
+    expect(again(true), "CONTROL: a person may give the match other nines, or none").toBe("write");
   });
 
   it("somebody else's hole is there: theirs stands, pressed or not", () => {

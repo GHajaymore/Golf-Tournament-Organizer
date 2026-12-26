@@ -14,7 +14,7 @@ import type { HoleResult } from "@/lib/domain/types";
 export type ResultOver = {
   holes: HoleResult[];
   result: boolean;
-  /** Of a result that stands instead, or of this same one with other nines (`stoodInstead`), who won each nine. */
+  /** Of a result that stands instead, or of this same one with other nines (`stoodInstead`, and `resultOver` of one nobody pressed), who won each nine. */
   nines?: ResultOnly;
   /** Somebody conceded it, which its holes do not say: a screen that words this from the holes cannot ask about it. */
   conceded?: true;
@@ -82,7 +82,12 @@ export function resultOver(input: {
   const stored = holesOf(row, total);
   if (stored.every((h) => h === null)) return pressed ? "write" : { holes: stored, result: false };
   const held = cardRevision(stored);
-  if (!undoesConcession && held === cardRevision(writing.holes) && (row.resultOnly ?? "") === writing.resultOnly) return "already";
+  if (!undoesConcession && held === cardRevision(writing.holes)) {
+    if ((row.resultOnly ?? "") === writing.resultOnly) return "already";
+    // Put back by itself, and the club holds this very result with other nines: given since, they stand, and are named for the screen to take.
+    const nines = pressed ? null : readResultOnly(row);
+    if (nines) return { holes: stored, result: true, nines };
+  }
   const from = cleanStartingCards(startedFrom, total, MAX_STARTING_CARDS);
   if (from?.some((card) => cardRevision(card) === held)) return "write";
   return { holes: stored, result: readResultOnly(row) !== null };
