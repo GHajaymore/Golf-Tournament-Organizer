@@ -130,8 +130,8 @@ const THEIRS = /^(Use theirs|Discard them)$/;
 
 describe.each([ROUND_CODE, MY_CARD])("the club's score is chosen on the hole itself, $name", (d) => {
   aClubThatReadsTheOrder();
-  /** The club's 4, a 6 entered over it and not heard of, and the page opened again: the player is asked, 6 or 4. The 6 lands, and the 4 is chosen. */
-  const fourChosen = async (held: Card) => {
+  /** The club's 4, a 6 entered over it and not heard of, and the page opened again: the player is asked, 6 or 4. The 4 is chosen, before the 6 lands or after. */
+  const fourChosen = async (held: Card, sixLands: "before" | "after") => {
     await open(sayingItsOrder(d), held);
     await put(1, 6);
     const first = await nextOut();
@@ -140,21 +140,36 @@ describe.each([ROUND_CODE, MY_CARD])("the club's score is chosen on the hole its
     for (const s of out()) await doing(s.lose);
     await settle();
     expect({ asked: asking(), screen: screen()[0], club: club.held[0] }, "CONTROL: asked, the 6 on the screen and the 4 at the club").toEqual({ asked: true, screen: 6, club: 4 });
-    await lands(first, 6);
+    if (sixLands === "before") await lands(first, 6);
     await press(THEIRS);
+    await settle();
+    if (sixLands === "before") return;
+    expect(ended(), "CONTROL: answered, with the 6 still on its way").toEqual(stands(held));
+    await doing(first.arrive);
     await settle();
   };
 
   it("the 6 lands while the question is open, and the club's 4 is chosen: the club ends with the 4", async () => {
-    await fourChosen([4, n, n, n]);
+    await fourChosen([4, n, n, n], "before");
     expect(ended()).toEqual(stands([4, n, n, n]));
   });
 
-  it("the same on a whole card, and Certify is pressed: no other card than the one shown is signed", async () => {
-    await fourChosen([4, 4, 4, 4]);
+  it("the club's 4 is chosen, and the 6 lands after that: the club ends with the 4", async () => {
+    await fourChosen([4, n, n, n], "after");
+    expect(ended()).toEqual(stands([4, n, n, n]));
+  });
+
+  it.each([
+    { when: "the 6 lands and the club's 4 is chosen", sixLands: "before" },
+    { when: "the club's 4 is chosen and the 6 lands after that", sixLands: "after" },
+  ] as const)("on a whole card, $when, and Certify is pressed: no other card than the one shown is signed, and a 6 on it is said", async ({ sixLands }) => {
+    await fourChosen([4, 4, 4, 4], sixLands);
     await press(/Certify my card/);
     await settle();
-    expect({ screen: screen(), signedOverAnother: club.signed.length > 0 && club.held.join() !== "4,4,4,4" }).toEqual({ screen: [...club.held], signedOverAnother: false });
+    const four = club.held.join() === "4,4,4,4";
+    expect({ screen: screen(), signedOverAnother: club.signed.length > 0 && !four, silent: !four && !bare(says()).includes(bare("Hole 1 is now 6")) }).toEqual({
+      screen: [...club.held], signedOverAnother: false, silent: false,
+    });
   });
 });
 
