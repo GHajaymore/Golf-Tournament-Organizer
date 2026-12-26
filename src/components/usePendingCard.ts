@@ -171,6 +171,9 @@ function sameCells(a: readonly unknown[], b: readonly unknown[]): boolean {
   return true;
 }
 
+/** The page that last put each card on the phone, by its key. Every page of this tab is here, one that was left included: its answers still come. */
+const putBy = new Map<string, object>();
+
 export function usePendingCard<T>({
   stageId,
   playerId,
@@ -330,15 +333,49 @@ export function usePendingCard<T>({
     clubNow.current = card;
     setOnServer(card);
   }, [setOnServer]);
+  /** This page, and whether it has been left. A save sent as it went goes on, and its answer still comes back here. */
+  const page = useRef({ left: false });
+  useEffect(() => {
+    const me = page.current;
+    me.left = false;
+    return () => {
+      me.left = true;
+    };
+  }, []);
+  /**
+   * IS THE COPY ON THE PHONE THIS PAGE'S OWN? Asked before anything is written or removed under the card's keys by an answer. A page
+   * that was left is answered when the card may be open again and scored on: it took the newer copy off the phone, or wrote its own
+   * older card over it, and a hole not sent yet was then on that screen only (26 Dec 2026). Two pages may put the same card there, so
+   * a page that was left asks who did it as well. A store that cannot be read has nothing to lose.
+   */
+  const isOurs = useCallback((): boolean => {
+    try {
+      if (window.localStorage.getItem(key) !== onDevice.current) return false;
+    } catch {
+      return true;
+    }
+    return !page.current.left || (putBy.get(key) ?? page.current) === page.current;
+  }, [key]);
+  /** May this page keep a card on the phone? The page that is open always may. */
+  const mayKeep = useCallback(() => !page.current.left || isOurs(), [isOurs]);
+  /**
+   * Left, and another page has put its card there since: that one has all this one had, so this page's older card is not sent over it.
+   * With no such page this one goes on, for its last try may be the only one its last hole gets.
+   */
+  const passedOn = useCallback(() => page.current.left && (putBy.get(key) ?? page.current) !== page.current, [key]);
   /** The copy and what it was made over, gone together. */
-  const forget = useCallback(() => {
+  const takeOff = useCallback(() => {
     try {
       window.localStorage.removeItem(key);
       window.localStorage.removeItem(heldKey);
+      onDevice.current = null;
     } catch {
       /* a blocked store holds nothing to forget */
     }
   }, [key, heldKey]);
+  const forget = useCallback(() => {
+    if (isOurs()) takeOff();
+  }, [isOurs, takeOff]);
 
   /** Anything left from a previous visit means the last one did not finish. */
   useEffect(() => {
@@ -370,6 +407,7 @@ export function usePendingCard<T>({
     if (gone) return;
     if (holding && waits.current) due.current = true;
     if (!enabled || holding || value.current === null || !waits.current) return;
+    if (passedOn()) return;
     /**
      * ONE CARD ON ITS WAY AT A TIME (2026-10-13).
      *
@@ -486,7 +524,7 @@ export function usePendingCard<T>({
         waits.current = true;
         madeOver.current = clubNow.current;
         try {
-          if (Array.isArray(madeOver.current) && window.localStorage.getItem(key) === onDevice.current) window.localStorage.setItem(heldKey, JSON.stringify(madeOver.current));
+          if (Array.isArray(madeOver.current) && isOurs()) window.localStorage.setItem(heldKey, JSON.stringify(madeOver.current));
         } catch {
           /* said when the card itself could not be kept */
         }
@@ -499,11 +537,7 @@ export function usePendingCard<T>({
       // the device nor the server is holding the scorer's holes. And only the
       // copy THIS screen put there: one left and opened again keeps its newer
       // card under the same key, while this answer was still on its way.
-      try {
-        if (window.localStorage.getItem(key) === onDevice.current) forget();
-      } catch {
-        /* a full or blocked store is not a reason to report a failed save */
-      }
+      forget();
       waits.current = false;
       setQueued(false);
       setRefused(false);
@@ -545,7 +579,7 @@ export function usePendingCard<T>({
           if (last.fate === "kept" && keptNow.current) keepNotTaken(window.localStorage, keptKey, keptCopy(keptNow.current, { copy: sent, words, at: last.at }));
           // The club's answer the same way, where no card is here to say it: written first, or a reload finds neither.
           if (last.fate === "forgotten" && keepsTheAnswer && keptNow.current) keepNotTaken(window.localStorage, keptKey, toldCopy(keptNow.current, { copy: sent, words, at: last.at || new Date().toISOString() }));
-          if (window.localStorage.getItem(key) === onDevice.current) forget();
+          forget();
         } catch {
           /* still under the queue's key, and sent again when the card is next opened */
         }
@@ -616,24 +650,30 @@ export function usePendingCard<T>({
     // send, so the debounced attempt has to be the new one (`latestAttempt`: the
     // timer held the old one, which was still holding, and a finished card sat
     // on the phone until the next retry).
-  }, [enabled, holding, gone, stageId, key, heldKey, keptKey, refusedIs, keepsTheAnswer, forget, against, holdsNow, holesOf, send, setAnswered, setGone, setHeld, setOnPhone, setQueued, setRefusal, setRefused, setSending, setStopped]);
+  }, [enabled, holding, gone, stageId, key, heldKey, keptKey, refusedIs, keepsTheAnswer, forget, isOurs, passedOn, against, holdsNow, holesOf, send, setAnswered, setGone, setHeld, setOnPhone, setQueued, setRefusal, setRefused, setSending, setStopped]);
   latestAttempt.current = attempt;
 
   const push = useCallback(
     (next: T) => {
+      if (passedOn()) return;
       value.current = next;
       waits.current = true;
       lastWord.current = false;
       // THE DEVICE FIRST. Synchronous, before any await, so a request that
       // never returns cannot leave this hole existing only in memory.
+      // Named before it is written: in a full store the copy stays an older page's, and the card is this page's all the same.
+      const keeps = mayKeep();
+      if (keeps) putBy.set(key, page.current);
       try {
         const kept = JSON.stringify(next);
         madeOver.current ??= clubNow.current;
         // A match's copy carries its own read (`QueuedMatchCard`); a plain card's is kept beside it.
-        if (madeOver.current !== null && Array.isArray(next)) window.localStorage.setItem(heldKey, JSON.stringify(madeOver.current));
-        else window.localStorage.removeItem(heldKey);
-        window.localStorage.setItem(key, kept);
-        onDevice.current = kept;
+        if (keeps && madeOver.current !== null && Array.isArray(next)) window.localStorage.setItem(heldKey, JSON.stringify(madeOver.current));
+        else if (keeps) window.localStorage.removeItem(heldKey);
+        if (keeps) {
+          window.localStorage.setItem(key, kept);
+          onDevice.current = kept;
+        }
         setUnkept(false);
       } catch {
         // Private mode or a full store: carry on, the network may still work —
@@ -655,7 +695,7 @@ export function usePendingCard<T>({
         void latestAttempt.current();
       }, debounceMs);
     },
-    [debounceMs, key, heldKey, queued, setHeld, setOnPhone, setQueued, setRefused, setStopped, setUnkept],
+    [debounceMs, key, heldKey, mayKeep, passedOn, queued, setHeld, setOnPhone, setQueued, setRefused, setStopped, setUnkept],
   );
   latestPush.current = push;
 
@@ -848,7 +888,7 @@ export function usePendingCard<T>({
       queuedAt.current = 0;
       setQueued(false);
       setGone(false);
-      forget();
+      takeOff();
       try {
         window.localStorage.removeItem(unansweredKey(stageId, playerId));
         window.localStorage.removeItem(goneRoundKey(stageId));
