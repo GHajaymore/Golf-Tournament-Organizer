@@ -5809,7 +5809,7 @@ export async function saveScorecards(
         undefined,
         // What the screen read, when it says: only what it changed is written.
         card?.read === undefined ? undefined : Array.isArray(card.read) ? card.read : [],
-        { pickUps: card?.pickUps, readPickUps: card?.readPickUps, typed: card?.typed, from: card?.from, certificate: card?.certificate },
+        { pickUps: card?.pickUps, readPickUps: card?.readPickUps, typed: card?.typed, certificate: card?.certificate, from: card?.from },
       );
       out.push(
         r.ok

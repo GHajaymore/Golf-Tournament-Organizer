@@ -580,7 +580,12 @@ export function useClubCard({
       await queue.landed();
       const over = open.current?.now.card;
       const { saved } = await exchange([...club.current.card], () => Promise.reject(new Error("")), true);
-      if (!over || saved === "asking") return;
+      if (!over) return;
+      if (saved === "asking") {
+        // The club's card is still the one they answered about, though not the one this phone had read before it: answered once is enough.
+        if (open.current && sameCard(open.current.now.card, over)) chose("mine");
+        return;
+      }
       const mine = [...shown()];
       presses.again(mine, mine.flatMap((v, i) => (sameAnswer(v, over[i] ?? null) ? [] : [i])));
       push(mine);
