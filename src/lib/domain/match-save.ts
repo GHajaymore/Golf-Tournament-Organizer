@@ -527,12 +527,23 @@ const ownDoing = ({ read, unanswered }: SideNow, theirs: Strokes, hole: number) 
 const refusedOverOurOwn = (now: MatchNow, slot: Slot, { sent, read, theirs }: { sent: Strokes; read: Strokes; theirs: Strokes }): boolean =>
   notAtTheClub(sent, read).every((i) => sameHole(sent[i], theirs[i]) || ownDoing(now.sides[slot], theirs, i));
 
+const nothingNewStandsOver = (was: MatchNow, next: MatchNow, slot: Slot): boolean => sameMatch(was.shown, next.shown) || !standsOverScore(next, slot);
+
 /**
  * DOES IT GO ONCE MORE AT THE SAME PRESS? Refused over this screen's own earlier saves, yes: unless the answer put a match on the
  * screen that was not there, and it stands over this score. That is for a person to look at.
  */
 export const goesOnceMore = (was: MatchNow, next: MatchNow, slot: Slot, refused: { sent: Strokes; read: Strokes; theirs: Strokes }): boolean =>
-  refusedOverOurOwn(was, slot, refused) && (sameMatch(was.shown, next.shown) || !standsOverScore(next, slot));
+  refusedOverOurOwn(was, slot, refused) && nothingNewStandsOver(was, next, slot);
+
+/**
+ * AND WHERE THE CLUB NAMED THE HOLES SOMEBODY ELSE HAS SCORED SINCE, DO THE OTHERS GO (26 Dec 2026)? One save carries every score typed
+ * while the one before it was out, and one hole in dispute refuses the whole of it. Those holes show the club's score now and are said;
+ * the ones beside them were pressed for and nobody disputes them. Yes, where there is one, and no new match stands over it. Only for a
+ * refusal that names its holes: any other may bring the card as well, and would be refused again for the same reason.
+ */
+export const theRestGoes = (was: MatchNow, next: MatchNow, slot: Slot, theirs: Strokes): boolean =>
+  notAtTheClub(next.sides[slot].now, theirs).length > 0 && nothingNewStandsOver(was, next, slot);
 
 /**
  * What was entered here and waits, where the club's card that has come now has a score over it: somebody else's, so it goes, and is

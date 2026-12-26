@@ -9,7 +9,7 @@ import { heldAs, rulingOnTappedHoles, type HeldMatch, type RowHeld } from "../en
 import { keptCopy } from "../kept-typing";
 import { matchesStartedFrom } from "../match-started-from";
 import {
-  SLOTS, goesOnceMore, keptOfMatch, matchAtStart, nextMatch, sideToKeep, sideToSend, standsOverScore, waitingNow,
+  SLOTS, goesOnceMore, keptOfMatch, matchAtStart, nextMatch, sideToKeep, sideToSend, standsOverScore, theRestGoes, waitingNow,
   type MatchCard, type MatchEvent, type MatchNow, type MatchStep,
 } from "../match-save";
 import { marginToHoles } from "../match";
@@ -422,6 +422,35 @@ describe("the cases each rule was written for", () => {
       const { next } = nextMatch(before, { is: "side-refused", slot: "A", ...both }, () => BLANK.card);
       expect(goesOnceMore(before, next, "A", both), "a person has to see the 7 first").toBe(false);
       expect(sideToSend(next, "A")).toEqual({ card: [4, 7, n, n], read: [5, 7, n, n], waits: true });
+    });
+
+    /** One save carries every score typed while another was out, so one hole in dispute refuses all of it (26 Dec 2026). */
+    describe("refused, with the 1st named as scored by somebody else since", () => {
+      const theirs: Strokes = [7, n, n, n];
+      const refusedAs = (typed: Strokes, match?: HeldMatch) => {
+        const start = after(BLANK, { is: "strokes", slot: "A", card: typed }, { is: "side-sent", slot: "A", sent: typed, read: NONE }).next;
+        const { next } = nextMatch(start, { is: "side-refused", slot: "A", sent: typed, read: NONE, theirs, disputed: [0], match }, () => BLANK.card);
+        return { start, next };
+      };
+
+      it("theirs is on the 1st, and the 6 beside it goes", () => {
+        const { start, next } = refusedAs([4, 6, n, n]);
+        expect(sideToSend(next, "A"), "CONTROL: what goes, and what it names as read").toEqual({ card: [7, 6, n, n], read: theirs, waits: true });
+        expect(theRestGoes(start, next, "A", theirs)).toBe(true);
+      });
+
+      it("nothing goes where the 1st was all there was", () => {
+        const { start, next } = refusedAs([4, n, n, n]);
+        expect(sideToSend(next, "A").card, "CONTROL: theirs is shown").toEqual(theirs);
+        expect(theRestGoes(start, next, "A", theirs)).toBe(false);
+      });
+
+      it("nothing goes by itself where the answer brought a result that stands over the 6: a person looks at that first", () => {
+        const result = heldAs({ ...clubRow({ holes: ONE_UP.card, mark: resultOnlyColumn(ONE_UP.card, NO_NINES), sides: { A: theirs, B: NONE } }) });
+        const { start, next } = refusedAs([4, 6, n, n], result);
+        expect([read(next.shown), sideToSend(next, "A").waits], "CONTROL: it is on the screen, and the 6 still waits").toEqual([read(ONE_UP), true]);
+        expect(theRestGoes(start, next, "A", theirs)).toBe(false);
+      });
     });
 
     /**

@@ -48,6 +48,7 @@ import {
   sideToSend,
   SLOTS,
   standsOverScore,
+  theRestGoes,
   waitingNow,
   wordsAfter,
   type Gone,
@@ -626,9 +627,18 @@ function EntryScreen({
    * stall the ones behind it.
    */
   const sideChain = useRef<Promise<unknown>>(Promise.resolve());
+  /**
+   * What stands in that line: how many turns are not over yet, and THE ONE SAVE THAT WAITS FOR EACH SIDE, by match and side (QA, 26 Dec 2026).
+   * A save sends the card as it is when it leaves, so one that waits speaks for every score typed on that side before it goes: 36 scores
+   * typed at once were 36 saves, and "Saving…" stood for half a minute. One that has left, or that has nothing ahead of it, waits for nothing.
+   * No score is typed after a Clear or a change of course and goes before it: the match takes none until those are answered (`shut`).
+   */
+  const [line] = useState(() => ({ turns: 0, waiting: new Map<string, { m: EntryMatch; concession: string }>() }));
   const inTurn = <T,>(run: () => Promise<T>): Promise<T> => {
+    line.turns += 1;
     const turn = sideChain.current.then(run, run);
-    sideChain.current = turn.catch(() => undefined);
+    const over = () => void (line.turns -= 1);
+    sideChain.current = turn.then(over, over);
     return turn;
   };
 
@@ -1008,14 +1018,15 @@ function EntryScreen({
   const outstanding = useRef(0);
   const failures = useRef(new Map<string, FailedSave>());
   const [failed, setFailed] = useState<FailedSave[]>([]);
-  const pressStarts = (at: NoteAt) => {
+  /** `joins`: a score that goes with a save already waiting, which is counted. The press is said all the same. */
+  const pressStarts = (at: NoteAt, joins = false) => {
     if (outstanding.current === 0) {
       failures.current.clear();
       setOfTheDraw([]);
       // She has left any other match, and was told. With a save still out nothing is dropped: its answer may be the first to say it.
       setClearedOff((prev) => prev.filter((id) => id === selectedId));
     }
-    outstanding.current += 1;
+    if (!joins) outstanding.current += 1;
     setNoteAt(at);
     setSaveState("saving");
     setSaveNote("");
@@ -1049,8 +1060,10 @@ function EntryScreen({
    *
    * `of` is the card it was: the match's holes, its Final result, or one side's strokes. A match's holes and its result are
    * one card: each replaces the other. Clear and a change of course are saves too: they replace the whole of it.
+   *
+   * `run` is handed the way to say an answer that was not its last: a card refused for one hole, whose others then went (`saveSide`).
    */
-  const save = (run: () => Promise<unknown>, of: Pick<FailedSave, "id" | "part" | "match">, onOutcome?: (outcome: SaveAnswer) => void, at: NoteAt = "save") => {
+  const save = (run: (alsoSaid: (res: unknown) => void) => Promise<unknown>, of: Pick<FailedSave, "id" | "part" | "match">, onOutcome?: (outcome: SaveAnswer) => void, at: NoteAt = "save") => {
     pressStarts(at);
     const holesCard = `${of.id}:holes`;
     const card = of.part === "result" ? holesCard : `${of.id}:${of.part}`;
@@ -1064,26 +1077,28 @@ function EntryScreen({
       if (of.part === "clear") return CLEAR_ANSWER_LOST;
       return noSignal(err) ? `That ${of.part === "result" ? "result" : "score"} is ${NO_SIGNAL_WORDS} Press it again when the signal is back.` : CANNOT_TELL_WHY;
     };
+    const answered = (res: unknown): SaveAnswer => {
+      // A write that REFUSED in words (a match changed elsewhere since this
+      // screen loaded it) is said as it was given, not as an outage.
+      if (res && typeof res === "object" && "ok" in res && res.ok === false) {
+        const error = "error" in res && typeof res.error === "string" ? res.error : "";
+        // One that brought the club's card has changed what is on this screen: a later save goes over that, and does not unsay it.
+        notTaken(error || (of.part === "venue" ? "Couldn't change where this match was played." : CANNOT_TELL_WHY), true, "theirs" in res ? `${card}:${failures.current.size}` : card);
+        hearOpen(res);
+        return "refused";
+      }
+      failures.current.delete(card);
+      drawAnswered(res);
+      // The club works the match out from the two cards, so what was tapped before is not waiting on anything. A result it
+      // refused is another matter: that is off the screen, and nothing but these words says so.
+      const match = failures.current.get(holesCard);
+      if ((of.part === "A" || of.part === "B") && !(match?.part === "result" && match.refused)) failures.current.delete(holesCard);
+      return "saved";
+    };
     startTransition(async () => {
       try {
-        const res = await run();
-        // A write that REFUSED in words (a match changed elsewhere since this
-        // screen loaded it) is said as it was given, not as an outage.
-        if (res && typeof res === "object" && "ok" in res && res.ok === false) {
-          const error = "error" in res && typeof res.error === "string" ? res.error : "";
-          // One that brought the club's card has changed what is on this screen: a later save goes over that, and does not unsay it.
-          notTaken(error || (of.part === "venue" ? "Couldn't change where this match was played." : CANNOT_TELL_WHY), true, "theirs" in res ? `${card}:${failures.current.size}` : card);
-          hearOpen(res);
-          onOutcome?.("refused");
-        } else {
-          failures.current.delete(card);
-          drawAnswered(res);
-          // The club works the match out from the two cards, so what was tapped before is not waiting on anything. A result it
-          // refused is another matter: that is off the screen, and nothing but these words says so.
-          const match = failures.current.get(holesCard);
-          if ((of.part === "A" || of.part === "B") && !(match?.part === "result" && match.refused)) failures.current.delete(holesCard);
-          onOutcome?.("saved");
-        }
+        const outcome = answered(await run(answered));
+        onOutcome?.(outcome);
       } catch (err) {
         // Deliberately sticky: the entered value is still on screen and is
         // *not* stored, and clearing that warning on a timer would hide it.
@@ -1655,7 +1670,8 @@ function EntryScreen({
     if (words.length > 0) setSaveNote(words.join(" "));
   };
   /**
-   * One side's card to the club, once. `more`: refused over this screen's own earlier saves and nothing else.
+   * One side's card to the club, once. `more`: refused, and it goes once more at the same press: over this screen's own earlier saves and
+   * nothing else (`goesOnceMore`), or, where the club `named` holes somebody else has scored since, for the holes beside them (`theRestGoes`).
    *
    * ONLY THE CARD (19 Dec 2026). A match somebody entered is the club's to keep under a score and to put back
    * (`domain/entry-under.ts`), and every answer says which match it holds. This sent the match again by itself.
@@ -1681,7 +1697,7 @@ function EntryScreen({
       const { now: before, off = [] } = nowOf(m).sides[slot];
       const { next } = happened(m, { is: "side-taken", slot, sent: card, stored, match });
       if (stored) sayWhatStands(m, slot, { before, after: next.sides[slot].now, over: pressesOf(m).notWritten(slot, { order, sent: card, stands: stored, notIn, off }), off });
-      return { res, more: false };
+      return { res, more: false, named: false };
     }
     // The card is in all the same (`mayHold`), so it is one the club may have when the next is judged.
     if ("mayHold" in res && res.mayHold) happened(m, { is: "side-lost", slot, sent: card });
@@ -1691,18 +1707,39 @@ function EntryScreen({
     const was = nowOf(m);
     const theirs = "theirs" in res ? res.theirs : undefined;
     const { next } = happened(m, { is: "side-refused", slot, sent: card, read, theirs, disputed: pressesOf(m).inDispute(res), match });
-    // Somebody else has written one of its holes since: that is for a person to answer, whatever score it is.
-    const asked = "disputed" in res && res.disputed !== undefined;
-    return { res, more: theirs !== undefined && !asked && goesOnceMore(was, next, slot, { sent: card, read, theirs }) };
+    // Somebody else has written one of its holes since: that is for a person to answer, whatever score it is. The others are not in dispute,
+    // and go with the save that waits behind this one, where there is one.
+    const named = "disputed" in res && res.disputed !== undefined;
+    const goes = (club: (number | null)[]) =>
+      named ? !line.waiting.has(`${m.id}:${slot}`) && theRestGoes(was, next, slot, club) : goesOnceMore(was, next, slot, { sent: card, read, theirs: club });
+    return { res, more: theirs !== undefined && goes(theirs), named };
   };
-  /** One side's card to the club. `concession`: whose the screen drew where the score was typed, and "" for one sent again (`persist`). */
+  /**
+   * One side's card to the club. `concession`: whose the screen drew where the score was typed, and "" for one sent again (`persist`).
+   *
+   * Where one waits for this side already, this press goes with it, and it says what this press was typed under: the match as drawn now, and
+   * whose concession. It leaves its place as it LEAVES the phone, not when it is answered: a score typed after that needs another.
+   */
   const saveSide = (m: EntryMatch, slot: Slot, concession: string) => {
-    const run = async () => {
-      const first = await sendSide(m, slot, concession);
-      // Once more, at the same press, and not refused for that again: no answer is in doubt now.
-      return first.more ? (await sendSide(m, slot, concession)).res : first.res;
+    const side = `${m.id}:${slot}`;
+    const waits = line.waiting.get(side);
+    if (waits) {
+      Object.assign(waits, { m, concession });
+      pressStarts("save", true);
+      return;
+    }
+    const mine = { m, concession };
+    if (line.turns > 0) line.waiting.set(side, mine);
+    const run = async (alsoSaid: (res: unknown) => void) => {
+      if (line.waiting.get(side) === mine) line.waiting.delete(side);
+      const first = await sendSide(mine.m, slot, mine.concession);
+      if (!first.more) return first.res;
+      // The holes in dispute are said, whatever becomes of the others.
+      if (first.named) alsoSaid(first.res);
+      // Once more, and never again without a press: no answer is in doubt now, and a hole disputed since is for the person too.
+      return (await sendSide(mine.m, slot, mine.concession)).res;
     };
-    save(() => inTurn(run), { id: m.id, part: slot });
+    save((alsoSaid) => inTurn(() => run(alsoSaid)), { id: m.id, part: slot });
   };
   /** False where nothing was entered: the match is being changed, and `happened` has said so. */
   const applyStrokes = (slot: Slot, next: (number | null)[], at: number[]): boolean => {
