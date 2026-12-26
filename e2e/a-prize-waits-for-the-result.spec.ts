@@ -2,6 +2,10 @@ import { test, expect } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import * as rf from "./rounds-fixture";
 import { live } from "./live";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { expectFitsAt320 } from "./overflow";
+import { expectAtLeastPx } from "./at-least-px";
 
 /**
  * A PRIZE IS AWARDED ONCE PLAY IS OVER, AND A COMPLETED EVENT SAYS WHY ITS OFFER CONTROLS ARE SHUT (walk A, WA-1 and WA-37).
@@ -37,6 +41,24 @@ test("an award waits for play to be over; completed shuts the offer controls and
     await expect(winnerOf(), "a skill prize can be awarded while the round is open").toBeDisabled();
     await expect(page.getByText(WAITS).locator("visible=true").first(), "the reason is not said beside the picker").toBeVisible();
     expect(await winnerId(), "an award was recorded while the round was open").toBeNull();
+
+    // ── on a phone the picker has its width and the reason a line of its own (UI/UX review, 23 Dec 2026) ─
+    // It was a blank box about 42px wide: the reason sat beside it, over three lines. Each project is one width: 320, 393, 1280.
+    const width = page.viewportSize()!.width;
+    if (width <= 640) {
+      const picker = (await winnerOf().boundingBox())!;
+      const reason = (await page.getByText(WAITS).locator("visible=true").first().boundingBox())!;
+      expectAtLeastPx(picker.width, width < 360 ? 220 : 150, "the winner picker, across");
+      expectAtLeastPx(picker.height, 48, "the winner picker, down");
+      expect(reason.y, "the reason is beside the picker, not under it").toBeGreaterThanOrEqual(picker.y + picker.height - 1);
+      const bin = (await page.getByRole("button", { name: "Remove prize" }).locator("visible=true").first().boundingBox())!;
+      expectAtLeastPx(bin.width, 48, "Remove prize, across");
+      expect(bin.x + bin.width, "Remove prize runs past the edge").toBeLessThanOrEqual(width + 1);
+    }
+    const pictures = join("test-results", "standard-setup-under-ten-names");
+    mkdirSync(pictures, { recursive: true });
+    await page.screenshot({ path: join(pictures, `prizes-${width}.png`), fullPage: true, animations: "disabled" });
+    if (width === 320) await expectFitsAt320(page, page.locator("main").first(), "Prizes, waiting for play to be over", [winnerOf()]);
 
     // ── every round closed: play is over, and the award is accepted ─────────────────────────────────────
     await rf.prisma.stage.update({ where: { id: stages[0].id }, data: { closedAt: new Date() } });

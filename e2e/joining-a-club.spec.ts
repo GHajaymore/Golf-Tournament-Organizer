@@ -109,6 +109,10 @@ async function signIn(page: Page, baseURL: string, session: string, eventId?: st
   ]);
 }
 
+/** The role offered beside somebody still asking. Once let in they have a role of the same name on the club's own list, so only this card is read. */
+const roleAsked = (page: Page, name: string) =>
+  page.locator(".card", { has: page.locator(".card-title", { hasText: /^Asked to join/ }) }).last().getByLabel(`Role for ${name}`);
+
 /** A newcomer's first tournament, run by the club's name — which already exists. */
 async function askToJoin(page: Page, tournament: string, note: string) {
   await page.goto(`/choose?bust=${Date.now()}`);
@@ -157,7 +161,7 @@ test("two newcomers ask to join a club that exists; the secretary adds one and d
     await page.getByLabel("Role for Zz Pat Asker").selectOption("member");
     const patRow = page.locator("div", { has: page.getByLabel("Role for Zz Pat Asker") }).last();
     await patRow.getByRole("button", { name: "Add them" }).click();
-    await expect(page.getByLabel("Role for Zz Pat Asker")).toHaveCount(0, { timeout: 20_000 });
+    await expect(roleAsked(page, "Zz Pat Asker"), "the ask is still offered").toHaveCount(0, { timeout: 20_000 });
     const pat = await prisma.organizationMember.findFirst({ where: { organizationId: ids.org, userId: ids.pat } });
     expect(pat?.role, "Zz Pat Asker was not added as the role chosen").toBe("member");
     expect((await prisma.joinRequest.findFirst({ where: { organizationId: ids.org, userId: ids.pat } }))?.status).toBe("approved");
