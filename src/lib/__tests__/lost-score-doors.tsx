@@ -41,7 +41,7 @@ export type Said = { ok: boolean; stored: Card | null; words: string; mayHold?: 
 const asHeld = ({ stored, writeNo }: Said) =>
   stored && writeNo !== undefined ? { match: { holes: JSON.stringify(stored), resultOnly: "", forfeitedBy: "", absentSide: "", scoreStatus: "pending", kept: null, writeNo } } : {};
 /** What Certify is answered. */
-export type Signed = { ok: boolean; error?: string; writeNo?: number; cardChanged?: true; /** Where it was changed: the card the club holds. */ now?: { strokes: (number | null)[]; pickUps: (boolean | null)[]; writeNo: number } };
+export type Signed = { ok: boolean; error?: string; writeNo?: number; /** Whether the card still opens, from a club that keeps a certificate (`ordered-doors`). */ opens?: CardOpens; cardChanged?: true; /** Where it was changed: the card the club holds. */ now?: { strokes: (number | null)[]; pickUps: (boolean | null)[]; writeNo: number } };
 /** What a door passes on of a refusal, whichever shape its own answer has. */
 const perhapsHeld = (res: Said) => (res.mayHold ? { mayHold: true } : {});
 /** A club that keeps what was said of each hole beside its figure, for the one row that needs it: `savePlayCard`'s own answer. */
@@ -76,6 +76,8 @@ const club = vi.hoisted(() => ({
   flags: null as null | (() => Signed),
   /** Score entry's Final result, where a row has a club that takes one (`aDeskWithAResult`). */
   result: null as null | ((winner: "A" | "B" | "H", margin: string, from: HoleResult[][], order?: SaveFrom, nines?: ResultOnly | null) => Promise<unknown>),
+  /** What is drawn where a page waits for another file (`next/dynamic`), by what that part is given. Null: nothing. */
+  part: null as null | ((given: Record<string, unknown>) => ReactElement | null),
 }));
 export { club, drawn };
 /** Certify, at either of its doors. `shown`: the card on the phone, by its revision. */
@@ -169,8 +171,8 @@ vi.mock("@/components/CoursePicker", () => ({ CoursePicker: () => null }));
 vi.mock("@/components/PlayShell", () => ({ Shell: (p: { children: ReactElement }) => <div>{p.children}</div> }));
 vi.mock("@/components/RoomLink", () => ({ default: (p: { href?: string; children: ReactElement }) => <a href={p.href}>{p.children}</a> }));
 vi.mock("next/dynamic", () => {
-  const Nothing = () => null;
-  return { default: () => Nothing };
+  const Part = (given: Record<string, unknown>) => club.part?.(given) ?? null;
+  return { default: () => Part };
 });
 vi.mock("next/navigation", async (original) => ({
   ...(await original<typeof import("next/navigation")>()),
@@ -551,6 +553,7 @@ export const aFreshPhoneForEachRow = () => {
     club.signs = null;
     club.flags = null;
     club.result = null;
+    club.part = null;
     club.send = (sent) => {
       club.carried.push(sent);
       let wrote = false;

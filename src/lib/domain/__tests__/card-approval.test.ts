@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { CARD_NOT_REACHED_WORDS, CERTIFIED_LINE, CHANGE_MY_CARD_MS, cardOpensAsDrawn, certificateAfter, certificateSays, certificateStands, certifiedByAFile, certifiedCardOpens, filledHoles, flaggedLine, FOLLOWER_CERTIFIED_LINE, isCardLocked, itOpens, KEPT_COPY_CERTIFIED_WORDS, opensSince, otherThanCertifiedWords, takenOffWords, type CardOpens, type CertificateAfter, type CertificateSays } from "../card-approval";
+import { CARD_NOT_REACHED_WORDS, CERTIFIED_LINE, CHANGE_MY_CARD_MS, cardOpensAsDrawn, certificateAfter, certificateSays, certificateStands, certifiedByAFile, certifiedCardOpens, filledHoles, flaggedLine, FOLLOWER_CERTIFIED_LINE, isCardLocked, itOpens, KEPT_COPY_CERTIFIED_WORDS, opensSince, otherThanCertifiedWords, signerOf, stillSpeaks, takenOffWords, underAFlag, type CardOpens, type CertificateAfter, type CertificateSays } from "../card-approval";
 import { reviewCards, approvalSummary, needsAttention, type CardForReview } from "../card-review";
 
 /**
@@ -168,8 +168,12 @@ describe("what a stored card may be written out of", () => {
     ["player", "open", false, "approval", "off"],
     ["player", "open", false, "passed", "refused"],
     ["player", "open", false, "file", "refused"],
-    ["staff", null, true, "passed", "stands"],
-    ["staff", "change", true, "approval", "stands"],
+    // Changed: the certificate stays under the flag and keeps the card shut, and does not speak for the new figure (case 57).
+    ["staff", null, true, "passed", "changed"],
+    ["staff", "change", true, "approval", "changed"],
+    // Sent again as it is, by a save of the whole group: it still speaks for it.
+    ["staff", null, false, "passed", "stands"],
+    ["staff", "change", false, "approval", "stands"],
     // An organizer who plays, on their own card: the button is the player's, by the minutes.
     ["staff", "open", false, "passed", "refused"],
     ["staff", "open", false, "minutes", "off"],
@@ -293,11 +297,48 @@ describe("may the player still open it (Golf's decision, 26 Dec 2026)", () => {
     // The club's own answer comes first: refused as passed, and just opened.
     expect(opensSince("minutes", "certified", "passed", "minutes")).toBe("passed");
     expect(opensSince("minutes", "entered", null, "minutes")).toBeNull();
+    // And in the answer to Certify: a card changed under its flag has a new certificate, and its own 15 minutes (case 57). Where staff
+    // came to approve cards since the page was drawn, the club's word is that one, and not the page's own.
+    expect(opensSince("passed", "certified", "minutes", "approval")).toBe("minutes");
+    expect(opensSince("minutes", "certified", "approval", "minutes")).toBe("approval");
     // Approved, whatever was said before; reopened by an organizer and flagged, there is no certificate (case 46).
     expect(opensSince("minutes", "approved", undefined, "minutes")).toBe("approved");
     expect(opensSince("approved", "disputed", undefined, "minutes")).toBeNull();
     // CONTROL: a card nobody certified, flagged or not.
     expect([opensSince(null, "disputed", undefined, "minutes"), opensSince(null, "entered", undefined, "minutes")]).toEqual([null, null]);
+  });
+});
+
+describe("a certificate under a flag speaks for the figures it was given for (Rule 3.3b(2), ruled 26 Dec 2026)", () => {
+  const SIGNERS = ["zz Ann", "zz.ann@example.invalid", "", certifiedByAFile("zz Desk"), certifiedByAFile("")];
+
+  it("RED: the flag marks it, and who signed is read as it was", () => {
+    for (const signer of SIGNERS) {
+      expect([stillSpeaks(signer), stillSpeaks(underAFlag(signer)), signerOf(underAFlag(signer)), signerOf(signer)], signer).toEqual([false, true, signer, signer]);
+    }
+  });
+
+  it("RED: marked once, however often: a second mark would be left in the name", () => {
+    for (const signer of SIGNERS) {
+      expect(underAFlag(underAFlag(signer)), signer).toBe(underAFlag(signer));
+      expect(stillSpeaks(signerOf(underAFlag(underAFlag(signer)))), signer).toBe(false);
+    }
+  });
+
+  it("RED: a name that begins with the mark is no mark once it is a signer: neither a player's nor an importer's", () => {
+    const named = underAFlag("zz Ann");
+    // As Certify and a file's card write it.
+    expect(stillSpeaks(signerOf(named))).toBe(false);
+    expect(certifiedByAFile(named)).toBe(certifiedByAFile("zz Ann"));
+    expect(certifiedByAFile(underAFlag(""))).toBe(certifiedByAFile(""));
+    for (const again of [underAFlag(named), `${named} ${named}`]) expect(stillSpeaks(signerOf(again)), again).toBe(false);
+  });
+
+  it("RED: a file's certificate is still a file's with the mark on it, so its player never opens that card", () => {
+    const now = new Date("2026-06-06T10:01:00.000Z");
+    const asked = (certifiedBy: string) => certifiedCardOpens({ certifiedBy, certifiedAt: new Date("2026-06-06T10:00:00.000Z"), staffApproves: false, roundClosed: false, now });
+    expect(asked(underAFlag(certifiedByAFile("zz Desk")))).toBe("file");
+    expect(asked(underAFlag("zz Ann")), "CONTROL: her own opens for its 15 minutes").toBe("minutes");
   });
 });
 

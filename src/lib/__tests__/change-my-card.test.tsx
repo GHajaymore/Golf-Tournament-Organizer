@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 // First, before any screen: the stand-ins are there.
-import { aFreshPhoneForEachRow, asking, club, DESK_SAVED, doing, end, enter, nextOut, open, out, phone, press, put, reload, says, screen, settle, wait, type Card, type Door } from "./lost-score-doors";
+import { aFreshPhoneForEachRow, asking, backTo, byRoundCode, club, DESK_SAVED, doing, end, enter, nextOut, open, out, phone, press, put, reload, says, screen, settle, wait, type Card, type Door } from "./lost-score-doors";
 import { aClubThatReadsTheOrder, certifiedAtTheClub, CLOSED_WORDS, flaggedAtTheClub, MY_CARD_IN_ORDER, posted, ROUND_CODE_IN_ORDER, row, theClubPuts } from "./ordered-doors";
+import { EndCheckPanel, type EndCheckView } from "@/components/PlayGroupKeeping";
 import { StrokePlayEntry } from "@/components/StrokePlayEntry";
-import { CARD_NOT_REACHED_WORDS, CARD_OPENED_WORDS, CERTIFIED_CARD_REFUSAL, CERTIFIED_LINE, flaggedLine, NOT_OPENED_WORDS, type CardOpens } from "@/lib/domain/card-approval";
+import { CARD_NOT_REACHED_WORDS, CARD_OPENED_WORDS, CERTIFIED_CARD_REFUSAL, CERTIFIED_LINE, flaggedLine, FOLLOWER_CERTIFIED_LINE, NOT_OPENED_WORDS, type CardOpens } from "@/lib/domain/card-approval";
 import { DESK_CERTIFIED_SINCE, DESK_CHANGES_CERTIFIED } from "@/lib/domain/card-review";
+import { cardRevision } from "@/lib/domain/pending-card";
 import { holedIn } from "@/lib/domain/phone-card";
 import { ROUND_DELETED_HEADING, ROUND_DELETED_LINE } from "@/lib/domain/round-gone";
 import type { Pressable } from "./pressable";
@@ -261,6 +263,51 @@ describe.each([ROUND_CODE_IN_ORDER, MY_CARD_IN_ORDER])("a player's own certified
     expect({ ...now(), signed: club.signed.length }, page()).toEqual({ ...certified([4, 4, 5, 4]), signed: 1 });
   });
 
+  it("RED: case 57: her 15 minutes were over when the desk changed the flagged card: certified, it is a new certificate, and the phone says its 15 minutes there and then", async () => {
+    await opensFlagged("passed");
+    theClubPuts(3, 5);
+    await pressed(/Certify my card/);
+    expect({ row: row.status, button: buttons(CHANGE, CERTIFY) }, "CONTROL: shown the 5, not signed, and it does not open").toEqual({ row: "disputed", button: [CERTIFY] });
+    const no = row.writeNo;
+    await pressed(/Certify my card/);
+    expect({ ...now(), says: told(CERTIFIED_LINE.minutes), button: buttons(CHANGE, CERTIFY), writeNo: row.writeNo }, page()).toEqual({ ...certified([4, 4, 5, 4]), says: CERTIFIED_LINE.minutes, button: [CHANGE], writeNo: no + 1 });
+    // And the button does what the line says.
+    await pressed(CHANGE);
+    expect({ ...now(), says: told(CARD_OPENED_WORDS) }, page()).toEqual({ ...opened([4, 4, 5, 4]), says: CARD_OPENED_WORDS });
+  });
+
+  it("RED: case 76: the same, and the answer to that Certify is lost: pressed again, it is that one certificate, and the phone says that it is certified and opens", async () => {
+    await opensFlagged("passed");
+    theClubPuts(3, 5);
+    await pressed(/Certify my card/);
+    club.signs = (shown) => {
+      expect(certifiedAtTheClub(shown).ok, "CONTROL: signed at the club").toBe(true);
+      throw new TypeError("Failed to fetch");
+    };
+    await pressed(/Certify my card/);
+    const no = row.writeNo;
+    expect({ row: row.status, says: says().includes(CERTIFIED_LINE.minutes), button: buttons(CHANGE, CERTIFY) }, "CONTROL: signed, and the page has not heard").toEqual({ row: "certified", says: false, button: [CERTIFY] });
+    club.signs = certifiedAtTheClub;
+    await pressed(/Certify my card/);
+    expect({ ...now(), says: told(CERTIFIED_LINE.minutes), button: buttons(CHANGE, CERTIFY), writeNo: row.writeNo }, page()).toEqual({ ...certified([4, 4, 5, 4]), says: CERTIFIED_LINE.minutes, button: [CHANGE], writeNo: no });
+  });
+
+  it("RED: case 76, and never flagged: the answer to Certify is lost, and it is pressed again after the 15 minutes: it is that one certificate, and the phone says that they have passed", async () => {
+    row.opens = "minutes";
+    await open(d, WHOLE);
+    club.signs = (shown) => {
+      expect(certifiedAtTheClub(shown).ok, "CONTROL: signed at the club").toBe(true);
+      throw new TypeError("Failed to fetch");
+    };
+    await pressed(/Certify my card/);
+    const no = row.writeNo;
+    expect({ row: row.status, says: says().includes(CERTIFIED_LINE.minutes), button: buttons(CHANGE, CERTIFY) }, "CONTROL: signed, and the page has not heard").toEqual({ row: "certified", says: false, button: [CERTIFY] });
+    row.opens = "passed";
+    club.signs = certifiedAtTheClub;
+    await pressed(/Certify my card/);
+    expect({ ...now(), says: told(CERTIFIED_LINE.passed), button: buttons(CHANGE, CERTIFY), writeNo: row.writeNo }, page()).toEqual({ ...certified(WHOLE), says: CERTIFIED_LINE.passed, button: [], writeNo: no });
+  });
+
   it("RED: case 50: certified and flagged on her other phone, and another score kept on this one: refused, asked about with the certified card first, and the flag stays", async () => {
     await open(d, WHOLE);
     certifiedAtTheClub();
@@ -445,6 +492,27 @@ describe.each([ROUND_CODE_IN_ORDER, MY_CARD_IN_ORDER])("a player's own certified
     certifiedAtTheClub();
     await pressed(/Certify my card/);
     expect({ asked: asking(), says: told(DELETED), buttons: buttons(KEEP, CHANGE, CERTIFY) }, page()).toEqual({ asked: true, says: DELETED, buttons: [KEEP, CHANGE] });
+  });
+});
+
+describe("a card confirmed by round code on a phone that follows the group", () => {
+  aFreshPhoneForEachRow();
+  aClubThatReadsTheOrder();
+  const GROUP = { title: "Group 1", me: "ann", members: [{ id: "ann", name: "Ann Zz" }, { id: "ben", name: "Ben Zz" }], keeperId: "ben", keeperName: "Ben Zz", epoch: null };
+
+  it("RED: the page was opened before any score was in, and the scorer has entered them since: that phone keeps no card, so it does not take the empty one for the card that was certified", async () => {
+    club.part = (given) => (given.part === "follow" ? <EndCheckPanel check={given.check as EndCheckView} onSigned={given.onSigned as (writeNo?: number) => void} /> : null);
+    await open(ROUND_CODE_IN_ORDER, WHOLE);
+    const check: EndCheckView = { kind: "card", drawnFor: { stageId: "s1", playerId: "ann" }, complete: true, status: "entered", disputable: false, revision: cardRevision(WHOLE) };
+    await backTo(byRoundCode({ group: GROUP, endCheck: check, card: [null, null, null, null] }));
+    await pressed(/Confirm my card/);
+    expect({ row: row.status, says: told(FOLLOWER_CERTIFIED_LINE) }, "CONTROL: certified, and it says so").toEqual({ row: "certified", says: FOLLOWER_CERTIFIED_LINE });
+    // The desk changes the 3rd, and the certificate comes off. Then the same phone is opened on Ann's own card.
+    theClubPuts(3, 5);
+    await reload();
+    expect(now(), "CONTROL: her own card is drawn, and it is not certified").toEqual(opened([4, 4, 5, 4]));
+    // With the empty card taken for the certified one, it said that the club changed holes 1 to 4.
+    expect(says(), page()).not.toContain("is not certified now");
   });
 });
 

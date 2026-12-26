@@ -103,6 +103,8 @@ export interface ClaimResult {
    */
   certified?: CardOpens;
   certifiedCard?: { strokes: (number | null)[]; pickUps: (boolean | null)[] };
+  /** Certify: signed, and whether the card still opens, by the certificate now on it. */
+  opens?: CardOpens;
   /** Certify: not signed, because the club's card is another one than the screen's. */
   cardChanged?: true;
   /** Beside `cardChanged`: that card. */
@@ -902,8 +904,9 @@ export async function savePlayCard(strokes: (number | null)[], opts?: PlaySaveOp
   const cutField = await toldCutField(session.eventId, session.stageId);
   if (cutField && !cutField.has(asked)) return { ok: false, error: MISSED_THE_CUT_REFUSAL };
   const stood = await resultsUnderAwards(session.eventId, session.stageId);
-  // Opened and not entered: the club's record has its own line for it (`card.open`).
-  const opening = certificateSays(opts?.certificate) === "open";
+  // Opened and not entered: the club's record has its own line for it (`card.open`). Their own card alone, as it is handed on below:
+  // anybody else's is a score, and has its line.
+  const opening = asked === session.playerId && certificateSays(opts?.certificate) === "open";
   let stored: (number | null)[] = [];
   let marks: (boolean | null)[] = [];
   let said: OrderAnswer = {};
@@ -1020,7 +1023,7 @@ export async function certifyPlayCard(drawnFor?: DrawnFor, shown?: string): Prom
   const notStarted = await playRefusedBecause(session.eventId);
   if (notStarted) return { ok: false, error: notStarted };
 
-  let signed: { writeNo: number };
+  let signed: { writeNo: number; opens: CardOpens };
   try {
     signed = await certifyCard({
       eventId: session.eventId,
@@ -1028,6 +1031,9 @@ export async function certifyPlayCard(drawnFor?: DrawnFor, shown?: string): Prom
       playerId: session.playerId,
       by: session.playerName,
       byRoundCode: true,
+      // The session's own player: this door takes nobody else's card.
+      own: true,
+      staffApproves: !allowsAutoConfirm(settings),
       shown,
     });
   } catch (e) {
@@ -1038,7 +1044,7 @@ export async function certifyPlayCard(drawnFor?: DrawnFor, shown?: string): Prom
 
   boardChanged(session.eventId);
   revalidatePath("/", "layout");
-  return { ok: true, writeNo: signed.writeNo };
+  return { ok: true, writeNo: signed.writeNo, opens: signed.opens };
 }
 
 /**

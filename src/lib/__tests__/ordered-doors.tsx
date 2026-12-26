@@ -35,6 +35,8 @@ export const row = {
   status: "entered",
   /** Its player certified it, and nothing has taken that off since: it stays under a flag. The row's own `certifiedAt`. */
   signed: false,
+  /** Under a flag: that certificate speaks for the figures on the card (`stillSpeaks`). The flag says so, and a change of the card ends it. */
+  speaks: false,
   /** Whether its player may still open it once it is certified: the club's clock and settings, which these pages never work out. */
   opens: "approval" as CardOpens,
   /** Whose screen sends: the desk's, or a player's. */
@@ -59,6 +61,7 @@ function write(after: Card, page: Page | null, took: readonly number[]) {
   row.sends = sendsAfter({ sends: row.sends, no: row.writeNo + 1, before, after, page, took, whole: false });
   if (moved) {
     row.writeNo += 1;
+    row.speaks = false;
     if (row.status !== "disputed") Object.assign(row, { status: "entered", signed: false });
   }
   club.held = [...after];
@@ -69,19 +72,22 @@ export function certifiedAtTheClub(shown?: string): Signed {
   if (shown !== undefined && shown !== cardRevision(club.held)) {
     return { ok: false, error: CARD_CHANGED_BEFORE_SIGNING, cardChanged: true, now: { strokes: club.held as (number | null)[], pickUps: holedOut(club.held), writeNo: row.writeNo } };
   }
-  // Certified already: the first certificate stands, and a flag over it comes off with no press on any hole.
-  if (!stands()) {
+  // Certified already: the first certificate stands, and a flag over it comes off with no press on any hole while it speaks for the card.
+  if (row.status !== "certified" && !(stands() && row.speaks)) {
+    // A new one in the place of one under a flag: its 15 minutes begin now, where the first one's had passed.
+    if (stands() && row.opens === "passed") row.opens = "minutes";
     row.writeNo += 1;
     row.sends = sendsAfter({ sends: row.sends, no: row.writeNo, before: club.held, after: club.held, page: null, took: [], whole: true });
   }
-  Object.assign(row, { status: "certified", signed: true });
-  return { ok: true, writeNo: row.writeNo };
+  Object.assign(row, { status: "certified", signed: true, speaks: false });
+  return { ok: true, writeNo: row.writeNo, opens: row.opens };
 }
 
 /** "Something on this card is wrong" at the club (`flagCard`): the figures are not touched, and a certificate stays under the flag. */
 export function flaggedAtTheClub(): Signed {
   if (row.status === "approved") return { ok: false, error: LOCKED_CARD_REFUSAL };
-  Object.assign(row, { status: "disputed", signed: stands() });
+  // Flagged already: nothing is written.
+  if (row.status !== "disputed") Object.assign(row, { status: "disputed", signed: stands(), speaks: stands() });
   return { ok: true };
 }
 
@@ -169,7 +175,7 @@ export const aClubThatReadsTheOrder = () => {
   beforeEach(() => {
     row.writeNo = 7;
     row.sends = readSends("", HOLES);
-    Object.assign(row, { status: "entered", signed: false, opens: "approval", staff: false });
+    Object.assign(row, { status: "entered", signed: false, speaks: false, opens: "approval", staff: false });
     club.signs = certifiedAtTheClub;
     club.flags = flaggedAtTheClub;
     Object.assign(nines, { page: 1, club: 1 });

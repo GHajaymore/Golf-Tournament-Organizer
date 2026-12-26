@@ -302,8 +302,6 @@ export function PlayCardStep(props: PlayProps) {
         } else if (signed === "not-saved") setError(failed);
         else if (signed === "signed") {
           setClubChanged("");
-          // A flag taken back: the first certificate stands again, and opens as it did.
-          if (!shut) setOpens(asCertified);
           setCertified(true);
           setFlagged(false);
         } else if (signed !== "asking") setError(signed.refused);

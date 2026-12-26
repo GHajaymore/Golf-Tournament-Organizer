@@ -60,9 +60,29 @@ export const certificateSays = (v: unknown): CertificateSays | null => (v === "o
 /** How long a player may open a card nobody else has to accept, from when they certified it (Committee Procedures 5A(5), ruled 26 Dec 2026). */
 export const CHANGE_MY_CARD_MS = 15 * 60_000;
 
+/**
+ * A CERTIFICATE SPEAKS FOR THE FIGURES IT WAS GIVEN FOR (Rule 3.3b(2), ruled 26 Dec 2026). A card's certificate stands under a flag,
+ * and Certify gives it back as it was only while it still speaks for the card. The flag says so, with this mark in front of the
+ * signer (`flagCard`), and every write of another figure or pick-up on that card takes it off in the same statement. No mark is
+ * always safe: the player then certifies the card anew, in their own name and at that time.
+ *
+ * In front, so that a file's certificate still ends as one (`FROM_A_FILE`). It is not part of the name: who signed is read through
+ * `signerOf` wherever it is said, and every new certificate is written through it, so no name is ever taken for the mark.
+ */
+const STILL_SPEAKS = "as certified: ";
+export const stillSpeaks = (certifiedBy: string): boolean => certifiedBy.startsWith(STILL_SPEAKS);
+/** Who certified the card, without the mark. */
+export const signerOf = (certifiedBy: string): string => {
+  let signer = certifiedBy;
+  while (signer.startsWith(STILL_SPEAKS)) signer = signer.slice(STILL_SPEAKS.length);
+  return signer;
+};
+/** That certificate under a flag, speaking for the figures on the card. Marked once, however often it is asked. */
+export const underAFlag = (certifiedBy: string): string => `${STILL_SPEAKS}${signerOf(certifiedBy)}`;
+
 /** Who returned a card that came in a file, as `certifiedBy` holds it. Such a card is the committee's: its player never opens it. */
 const FROM_A_FILE = " (from a file)";
-export const certifiedByAFile = (importer: string): string => `${importer || "The committee"}${FROM_A_FILE}`;
+export const certifiedByAFile = (importer: string): string => `${signerOf(importer) || "The committee"}${FROM_A_FILE}`;
 
 /**
  * MAY THE PLAYER STILL OPEN THEIR CERTIFIED CARD: until the committee approves it where staff approve, for 15 minutes where nobody
@@ -103,6 +123,7 @@ export function cardOpensAsDrawn(
 /**
  * The same on a phone, after what the club has said of the card since the page was drawn. Null: no certificate stands on it. The page
  * keeps what it was told for as long as the certificate does, a flag over it included: a flag taken back starts no new 15 minutes.
+ * The club's answer to Certify says it, for only the club knows whether a card that was flagged has its first certificate or a new one.
  *
  *   now      what the card is, in the club's word
  *   said     whether it still opens, where the club said that too: null where it was just opened
@@ -129,9 +150,10 @@ export function opensSince(was: CardOpens | null, now: string, said: CardOpens |
  *
  * A FLAGGED card with its certificate under it is judged as a certified one for its player. The committee puts its score right as
  * it always has: that is not asked about, and the flag stays, because an edit must never clear it. So does a flag on a card with no
- * certificate, whoever saves it.
+ * certificate, whoever saves it. Where the committee's save changes something the certificate stays there and keeps the card shut,
+ * and no longer speaks for it ("changed", `stillSpeaks`).
  */
-export type CertificateAfter = "stands" | "off" | "refused";
+export type CertificateAfter = "stands" | "changed" | "off" | "refused";
 export function certificateAfter(save: {
   status: string;
   signed: boolean;
@@ -143,7 +165,8 @@ export function certificateAfter(save: {
 }): CertificateAfter {
   if (!certificateStands(save.status, save.signed)) return "stands";
   // Flagged: a casual card is never shut, and the committee's own correction leaves the flag where it is.
-  if (save.status === "disputed" && (!save.signs || (save.staff && save.says !== "open"))) return "stands";
+  if (save.status === "disputed" && !save.signs) return "stands";
+  if (save.status === "disputed" && save.staff && save.says !== "open") return save.changed ? "changed" : "stands";
   if (save.says === "open") return !save.signs || itOpens(save.opens) ? "off" : "refused";
   if (!save.changed) return "stands";
   return !save.signs || (save.says === "change" && save.staff) ? "off" : "refused";

@@ -761,8 +761,6 @@ function OneCard({
         } else if (signed === "not-saved") setError("Couldn't save that card.");
         else if (signed === "signed") {
           setClubChanged("");
-          // A flag taken back: the first certificate stands again, and opens as it did.
-          if (!shut) setOpens(asCertified);
           setState("certified");
         } else if (signed !== "asking") sayRefused(signed.refused);
       } catch (e) {
