@@ -129,6 +129,12 @@ describe("a status move is asked of the machine", () => {
       );
     });
 
+    it("two matches with a nine each are nines, never a nine", () => {
+      expect(asks([{ label: "Round 2", matches: 1, nines: 1 }, { label: "Round 4", matches: 1, nines: 1 }])).toContain(
+        "2 matches in Rounds 2 and 4 came in as final results with Nassau nines not given. Making the results final leaves those nines with nobody: they score no point",
+      );
+    });
+
     it("only a staked Nassau, no league: nothing is said of points", () => {
       expect(asks([{ label: "Round 2", matches: 1, nines: 1 }], { leagueNassau: false })).toBe(
         `1 match in Round 2 came in as a final result with a Nassau nine not given. Making the results final leaves that nine with nobody: it pays nobody in a Nassau. To count it, ${ADD}`,

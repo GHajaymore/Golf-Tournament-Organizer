@@ -20,6 +20,7 @@ import {
 import { MATCH_ENDINGS_FROM, type CompletedOn } from "@/lib/domain/rule-dates";
 import { teamMatchPairingFromRow, teamMatchStandings } from "@/lib/domain/team-match-standings";
 import type { HoleResult } from "@/lib/domain/types";
+import { endingWith } from "./match-endings";
 
 /**
  * A NASSAU NINE NOBODY GAVE IS NOBODY'S, IN THE TABLE AND IN THE MONEY (the Golf Pro's ruling, 25 Dec 2026).
@@ -142,6 +143,8 @@ describe("which nine a result proves", () => {
     expect([known("A", n), known(n, "A"), known(n, n), known("B", "A")]).toEqual([["A", n], [n, "A"], [n, n], ["B", "A"]]);
     // The same match the other way round.
     expect(ninesKnown("B", { front: "A", back: n })).toEqual({ front: "A", back: "B" });
+    // A halved match: both nines were halved, or they won one each.
+    expect([ninesKnown("H", { front: "A", back: n }), ninesKnown("H", { front: n, back: "H" })]).toEqual([{ front: "A", back: "B" }, { front: "H", back: "H" }]);
   });
 
   it("is said after the save, by name, and what still waits is said as it was", () => {
@@ -151,6 +154,23 @@ describe("which nine a result proves", () => {
     expect(said({ front: "B", back: "A" })).toBe("Result saved. Nassau: all three recorded.");
     expect(said({ front: "A", back: n })).toBe("Result saved. Nassau: overall recorded. Back nine waiting.");
     expect(said(NO_NINES)).toBe("Result saved. Nassau: overall recorded. Front nine and back nine waiting.");
+  });
+});
+
+describe("a result a concession has since overturned, as a team cup keeps the two together", () => {
+  it("proves no nine: A won 3&2 with the front B's, then A conceded", () => {
+    const annWins = (concededBy: "A" | null) => {
+      const r = typed("3&2", { front: "B", back: n });
+      const nets = nassauNets({
+        matchId: "zz-m", sideA: ["ann"], sideB: ["bea"], holes: JSON.parse(r.holes) as HoleResult[], resultOnly: readResultOnly(r), startHole: 1, stakeCents: 1000,
+        ending: endingWith({ concededBy }),
+      });
+      return nets.find((x) => x.playerId === "ann")?.netCents;
+    };
+    // The front -10 and the eighteen -10. The back is nobody's: A did not win the match, so nothing says it was A's.
+    expect(annWins("A")).toBe(-2000);
+    // CONTROL: row 4, with nobody conceding.
+    expect(annWins(null)).toBe(1000);
   });
 });
 
@@ -202,6 +222,19 @@ describe("a tournament made final before the day", () => {
     expect(a).toMatchObject({ played: 0, wins: 0, points: 0, waiting: ["Not in the table yet. Waiting on the front and back nine."], notGiven: [] });
     expect(points(typed("3&2"), LIVE, true)).toEqual([1, 0]);
     expect(pointsCorrectedLine(["final-result"])).toBe("Points corrected: a match entered as a final result scores its overall point.");
+  });
+
+  it("says which nine it waited for, a proved one too", () => {
+    expect(table(typed("3&2", { front: "B", back: n }), BEFORE, true)[0].waiting).toEqual(["Not in the table yet. Waiting on the back nine."]);
+  });
+
+  it("one completed on 1 December, before points stopped at the closeout, keeps what its card paid and says nothing", () => {
+    // Then the match over was enough: the eighteen A's, the front B's as given, and the back nobody's.
+    const EARLIER: CompletedOn = { status: "completed", completedAt: new Date("2026-12-01T18:00:00Z") };
+    const r = typed("3&2", { front: "B", back: n });
+    expect(points(r, EARLIER, true)).toEqual([1, 1]);
+    expect(money(r, EARLIER, true)).toBe(0);
+    expect(table(r, EARLIER, true)[0]).toMatchObject({ played: 1, wins: 1, waiting: [], notGiven: [] });
   });
 
   it("the first moment of the day is the rule's", () => {

@@ -174,6 +174,13 @@ describe("a Nassau league", () => {
     expect(await read()).toEqual({ clubs: [[0, 0, 0], [0, 0, 0]], corrected: [], pair: [0, 0, 0, "Not in the table yet. Waiting on the front and back nine."] });
     expect(await setEventStatus(eventId, "live")).toEqual({ ok: true });
     expect(await read()).toEqual({ clubs: [[1, 0, 0], [0, 0, 0]], corrected: LINE, pair: [1, 1, 1, WAITS] });
+    // Its week was closed when it was made final, and stays closed. A nine is still missing, so it is asked about again.
+    expect((await prisma.stage.findUniqueOrThrow({ where: { id: week } })).closedAt).not.toBeNull();
+    expect((await setEventStatus(eventId, "completed")).error).toContain("1 match in Week 1 came in as a final result with its Nassau nines not given.");
+    // Then the nine is added: 2-1, and nothing of it is asked.
+    await entered({ front: "B" });
+    expect(await read()).toEqual({ clubs: [[2, 1, 1], [1, 1, 0]], corrected: LINE, pair: [2, 1, 1] });
+    expect((await setEventStatus(eventId, "completed")).error ?? "").not.toContain("Nassau");
   }, 60_000);
 });
 
