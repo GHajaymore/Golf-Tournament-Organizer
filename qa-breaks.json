@@ -1,0 +1,11 @@
+[
+  {
+    "what": "change my card way out 11a: a round closed after the door asked, and before the card is opened, is not refused there. Red: 'case 30, the close lands once the door has let her in' at both doors.",
+    "file": "src/lib/services/scorecard-write.ts",
+    "from": "  if (stage?.closedAt) throw new ScoreRefused(ROUND_CLOSED_REFUSAL);\n  if (card &&",
+    "to": "  if (stage?.closedAt && String(1) === \"2\") throw new ScoreRefused(ROUND_CLOSED_REFUSAL);\n  if (card &&",
+    "audit": [
+      "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts"
+    ]
+  }
+]
