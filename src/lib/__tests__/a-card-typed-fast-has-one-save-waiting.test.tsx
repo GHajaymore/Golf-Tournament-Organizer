@@ -430,6 +430,90 @@ describe("the screen is left with one waiting", () => {
 });
 
 /**
+ * WHAT ONE SAVE FOR MANY PRESSES BRINGS WITH IT, added with the cure. The holes nobody disputes go once more by themselves, once: after
+ * that they are on the screen and said to wait. (The match drawn again as another pair, and a change of course, with a save waiting: `score-entry-says-what-is-waiting`.)
+ */
+describe("the save that waited is refused", () => {
+  /** The save that waited, with holes 2 to 5, and another phone's 7 on the 3rd: refused, and the holes beside it are on their way. */
+  const theRestOut = async (): Promise<Save> => {
+    await opened();
+    const first = await fiveTyped();
+    anotherPhonePuts(3, 7);
+    await ended(first, (s) => s.answer());
+    await ended(await nextOut(), (s) => s.answer());
+    const rest = await nextOut();
+    expect(saves().at(-1)!.card, "CONTROL: theirs on the 3rd, and the others as typed").toEqual([4, 5, 7, 6, 4]);
+    expect(line(), "CONTROL: nothing is said to be saved yet").toEqual({ saving: true, saved: false });
+    return rest;
+  };
+
+  it("and another phone scores one more of its holes before the others arrive: both of theirs stand and are said, and what is left waits for a press", async () => {
+    const rest = await theRestOut();
+    anotherPhonePuts(5, 8);
+    await ended(rest, (s) => s.answer());
+    expect(out(), "it is not sent a third time by itself").toEqual([]);
+    expect({ club: holds(), screen: shows(), line: line() }).toEqual({ club: [4, n, 7, n, 8], screen: [4, 5, 7, 6, 8], line: { saving: false, saved: false } });
+    expect(says()).toContain("hole 3 is now 7, you have 3");
+    expect(says()).toContain("hole 5 is now 8, you have 4");
+    expect(says()).toContain("Not saved yet: Ann Zz (2 holes)");
+    await press(SAVE_THEM_NOW);
+    await everyAnswer();
+    expect({ club: holds(), waits: waits() }).toEqual({ club: [4, 5, 7, 6, 8], waits: false });
+  });
+
+  it("and there is no signal for the others: theirs is said, and the others are said to wait", async () => {
+    const rest = await theRestOut();
+    await ended(rest, (s) => s.lose());
+    expect({ out: out().length, club: holds(), screen: shows(), saved: line().saved }).toEqual({ out: 0, club: [4, n, 7, n, n], screen: [4, 5, 7, 6, 4], saved: false });
+    expect(says()).toContain("hole 3 is now 7, you have 3");
+    expect(says()).toContain("Not saved yet: Ann Zz (3 holes)");
+    await press(SAVE_THEM_NOW);
+    await everyAnswer();
+    expect({ club: holds(), waits: waits() }).toEqual({ club: [4, 5, 7, 6, 4], waits: false });
+  });
+
+  it("CONTROL: a score typed while the others are on their way has a save of its own", async () => {
+    const rest = await theRestOut();
+    await type("A", 1, 6);
+    await ended(rest, (s) => s.answer());
+    await everyAnswer();
+    expect({ club: holds(), screen: shows(), last: saves().at(-1)!.card, saves: gone.length }).toEqual({ club: [6, 5, 7, 6, 4], screen: [6, 5, 7, 6, 4], last: [6, 5, 7, 6, 4], saves: 4 });
+  });
+
+  it("the same hole typed again while the first save is out, and another phone has scored it: theirs stands over both, and the hole typed beside it goes in", async () => {
+    await opened();
+    await type("A", 1, 4);
+    const first = await nextOut();
+    await type("A", 1, 6);
+    await type("A", 2, 5);
+    anotherPhonePuts(1, 7);
+    await ended(first, (s) => s.answer());
+    await everyAnswer();
+    expect({ club: holds(), screen: shows(), line: line() }).toEqual({ club: [7, 5, n, n, n], screen: [7, 5, n, n, n], line: { saving: false, saved: false } });
+    expect(says()).toContain("hole 1 is now 7, you have 6");
+    expect(saves().map((s) => s.card)).toEqual([[4, n, n, n, n], [6, 5, n, n, n], [7, 5, n, n, n]]);
+  });
+
+  /** A round with no course refuses every score and brings the card as well, and names no hole: nothing on it is anybody else's. */
+  it("for the round and not for a hole: the scores stay on the screen and wait, and it is not sent over and over", async () => {
+    await opened();
+    const NO_COURSE = "This match has no course to its name yet.";
+    club.send = (sent: SideSent) => {
+      gone.push(sent);
+      return post<Said>(() => ({ ok: false, stored: blank(), words: NO_COURSE }), (words) => ({ ok: false, stored: null, words }));
+    };
+    const first = await fiveTyped();
+    await ended(first, (s) => s.answer());
+    await everyAnswer();
+    expect({ screen: shows(), saved: line().saved }).toEqual({ screen: ALL_FIVE, saved: false });
+    expect(says()).toContain(NO_COURSE);
+    expect(says()).toContain("Not saved yet: Ann Zz (5 holes)");
+    // Two saves, and each is asked once more: what the club has there was on this screen (`goesOnceMore`).
+    expect(gone.length).toBeLessThanOrEqual(4);
+  });
+});
+
+/**
  * THE CARD OF THE NIGHTLY THAT FOUND IT: 36 presses in 22 seconds, and the 36th save leaving at 51.7, so a press each 0.6 s and 1.4 s
  * there and back. By hand, with one save out at a time: the last press is made at 21 s, by when 21 / 1.4 = 15 have been answered and
  * a 16th is out; one may wait behind it for each side. That is 18 at the most, and the last is answered 3 x 1.4 = 4.2 s after that press.
