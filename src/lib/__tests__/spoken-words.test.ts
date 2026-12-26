@@ -62,7 +62,7 @@ describe("the words passed over are one list, and nothing else is on it", () => 
 it("a hole with no par: par and bogey are read off nothing, so they stop it, and a figure is a figure", () => {
   const pars = [4, undefined as unknown as number, 4];
   expect(parseStrokesTranscript("five bogey four", pars, 0)).toEqual([5]);
-  expect(strokesStop("five bogey four", pars, 0)?.at).toBe("bogey");
+  expect(strokesStop("five bogey four", pars, 0, 1)?.at).toBe("bogey");
   expect(parseStrokesTranscript("five five four", pars, 0), "CONTROL").toEqual([5, 5, 4]);
   expect(parseStrokesTranscript("five bogey four", [4, 4, 4], 0), "CONTROL: with a par").toEqual([5, 5, 4]);
 });

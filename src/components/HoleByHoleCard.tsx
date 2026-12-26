@@ -152,7 +152,7 @@ export function HoleByHoleCard({
   /** Whether a card takes a spoken score, asked when the speech ENDS: one certified meanwhile takes none. Absent: every card does. */
   shutAs?: (playerId: string) => ShutToSpeech;
   /** What was said and not put in, where the screen keeps it and draws it (it has a full card too). Absent: kept and drawn here. */
-  spoken?: ReturnType<typeof useSpokenLeft>;
+  spoken?: Omit<ReturnType<typeof useSpokenLeft>, "kept">;
   /** Raised by a press outside this card that ends the listening (Certify): nothing heard goes in. */
   stopMic?: number;
   /** This card went, or drew other players, while somebody was speaking: nothing said goes in, and the screen above says so. Absent: said here, where this card is still drawn. */
