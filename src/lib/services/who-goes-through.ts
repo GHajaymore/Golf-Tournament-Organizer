@@ -1,12 +1,12 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { drawWordsForTheRecord, parseBracketDraw, sameSetting, settingInUse, type DrawSetting } from "@/lib/domain/bracket";
+import { drawWordsForTheRecord, parseBracketDraw, sameSetting, settingInUse, walkoverWords, type DrawSetting } from "@/lib/domain/bracket";
 import { parseFlightPlan } from "@/lib/domain/bracket-flights";
 import type { ScopeLock } from "@/lib/domain/tournament-status";
-import { FLIGHTS_STAY_RECORD, flightsStayWords, WHO_GOES_THROUGH_REFUSAL, whoGoesThroughRecord } from "@/lib/domain/who-goes-through";
+import { flightsStayRecord, flightsStayWords, WHO_GOES_THROUGH_REFUSAL, whoGoesThroughRecord } from "@/lib/domain/who-goes-through";
 import { isStraightKnockout } from "@/lib/stage-types";
-import { drawHeldUnderLock, keepPublishedDraw, whatTheDrawAnswered } from "./knockout-result";
+import { drawHeldUnderLock, keepPublishedDraw, walkoversDue, whatTheDrawAnswered } from "./knockout-result";
 import { loadEventStateUncached } from "./tournament";
 import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "./round-cards";
 import { refuseIfCompleted } from "./tournament-status";
@@ -80,14 +80,29 @@ export async function saveWhoGoesThrough(
           const change = await changeOfWhoGoesThrough(eventId, sent, tx);
           const stored = await tx.event.update({ where: { id: eventId }, data: sent, select: { bracketMode: true, bracketDraw: true } });
           if (!change) return { ok: true as const, said: "" };
-          const told = await tellTheDraw(eventId, stored, by.flightsOn, tx);
-          // Where players were cut, why the draw holds fewer than the number just set (ruling, 20 Dec 2026): said at the press.
-          const cutSet = (await tx.stage.count({ where: { eventId, cutEnabled: true } })) > 0;
-          const short = cutSet ? ((await loadEventStateUncached(eventId, undefined, tx))?.drawIsShort ?? []) : [];
+          const told = await tellTheDraw(eventId, stored, tx);
+          // Why the draw holds fewer than the number just set, as the Bracket says it (`drawIsShort`): the card's sentence cut or no
+          // cut, the number's line where players were cut (rulings of 20 and 24 Dec 2026).
+          const state = await loadEventStateUncached(eventId, undefined, tx);
+          const short = state?.drawIsShort ?? [];
           if (!told) return { ok: true as const, said: short.join(" ") };
-          const detail = [whoGoesThroughRecord(change.now, change.was), told.record].filter(Boolean).join(" ");
+          let words: { said: string[]; record: string[] };
+          if (told === "flights") {
+            // The card's own two sentences go first, and `short` is not said: "stays as it is until the stroke index is added" is not true
+            // of flights, which the index does not move (ruling of 25 Dec 2026, 7a).
+            const cardWaits = state?.drawWaitsForItsCard ?? null;
+            words = { said: [flightsStayWords(by.flightsOn, cardWaits), ...(cardWaits ? [] : short)], record: [flightsStayRecord(cardWaits)] };
+          } else {
+            // Kept because nobody can be ranked off a card with no stroke index: the card's sentence, here and on the record, in place of
+            // "Fewer than two players hold a qualifying place", which sent her to wait for scores that are in. The draw stands, so
+            // whoever has a walkover in it is still told of here, after it (rulings of 25 Dec 2026).
+            const cardIsWhy = told.kept && !!state?.drawWaitsForItsCard;
+            const walkovers = cardIsWhy && state ? walkoverWords(walkoversDue(state)) : [];
+            words = { said: [cardIsWhy ? "" : told.said, ...short].concat(walkovers), record: [cardIsWhy ? short.join(" ") : told.record, ...walkovers] };
+          }
+          const detail = [whoGoesThroughRecord(change.now, change.was), ...words.record].filter(Boolean).join(" ");
           await tx.auditLog.create({ data: { eventId, matchId: null, actor: by.actor, action: "knockout.arrangement", detail } });
-          return { ok: true as const, said: [told.said, ...short].filter(Boolean).join(" ") };
+          return { ok: true as const, said: words.said.filter(Boolean).join(" ") };
         },
         { maxWait: 5_000, timeout: 15_000 },
       ),
@@ -95,20 +110,22 @@ export async function saveWhoGoesThrough(
   );
 }
 
-/** The draw asked of the new number: what is said and what is recorded, or null where nothing is out to the players yet. */
+/**
+ * The draw asked of the new number: what is said and what is recorded, or null where nothing is out to the players yet. `kept`: fewer
+ * than two hold a qualifying place, so there was nobody to draw it again from. "flights": divided already, so they stay.
+ */
 async function tellTheDraw(
   eventId: string,
   stored: { bracketMode: string; bracketDraw: string },
-  flightsOn: "teeTimes" | "bracket",
   tx: Prisma.TransactionClient,
-): Promise<{ said: string; record: string } | null> {
+): Promise<{ said: string; record: string; kept: boolean } | "flights" | null> {
   if (stored.bracketMode === "flights") {
     const divided = parseFlightPlan(stored.bracketDraw);
-    return divided ? { said: flightsStayWords(flightsOn), record: FLIGHTS_STAY_RECORD } : null;
+    return divided ? "flights" : null;
   }
   const asked = await keepPublishedDraw(tx, eventId, { again: true, newSetting: true });
   if (asked === "unasked") return null;
-  if (asked === "stands") return { said: "", record: "" };
+  if (asked === "stands") return { said: "", record: "", kept: false };
   const said = await whatTheDrawAnswered(tx, eventId, asked, parseBracketDraw(stored.bracketDraw), true);
-  return { said, record: drawWordsForTheRecord(said, "arrangement") };
+  return { said, record: drawWordsForTheRecord(said, "arrangement"), kept: asked === "kept" };
 }

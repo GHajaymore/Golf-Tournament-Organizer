@@ -10,7 +10,7 @@ import { cutTieDecisionsOf, qualifyingCutoffText } from "@/lib/domain/cut";
 import { toParText } from "@/lib/domain/stroke";
 import { pts } from "@/lib/format";
 import { playsOffForThird, resolveThirdPlace } from "@/lib/domain/third-place";
-import { drawsSeeded, qualifiedDrawWords, qualifyingPlayed as qualifyingWasPlayed } from "@/lib/domain/draw-seeding";
+import { drawsSeeded, flightsDrawWords, qualifiedDrawWords, qualifyingPlayed as qualifyingWasPlayed } from "@/lib/domain/draw-seeding";
 import { roundKicker, roundLabel } from "@/lib/domain/round-label";
 import { parsePlayBy, roundPlayBy } from "@/lib/domain/knockout-play-by";
 import { formattingForEvent } from "@/lib/services/organization";
@@ -23,11 +23,12 @@ import { isFinished } from "@/lib/domain/lifecycle-state";
 import { loneFlightsOf } from "@/lib/services/lone-flights";
 
 /**
- * WHAT A QUALIFIED DRAW IS MADE ON, in the one sentence (`qualifiedDrawWords`): under the Bracket's heading, and on the Draw line of the
- * redesigned Rounds & formats (QA, 20 Dec 2026: that line said "seeded from the standings" where a round scored by hand puts the
- * players in by handicap). One function, so the two screens cannot say different things about one draw.
+ * WHAT A DRAW IS MADE ON, in the one sentence (`qualifiedDrawWords`, or `flightsDrawWords` once the field is divided): under the Bracket's
+ * heading, and on the Draw line of the redesigned Rounds & formats (QA, 20 Dec 2026: that line said "seeded from the standings" where a
+ * round scored by hand puts the players in by handicap). One function, so the two screens cannot say different things about one draw.
  */
 export function drawMadeOn(state: EventState): string {
+  if (state.flights) return flightsDrawWords(state, state.flights.plan.criterion);
   return qualifiedDrawWords({
     byHand: state.scoredByHand?.decides ? roundInTheDrawsWords(state, state.scoredByHand.decides) : "",
     played: qualifyingWasPlayed(state.stages, state.roundsWithResults),
@@ -277,13 +278,13 @@ export async function bracketViewFor(state: EventState, who: { isStaff: boolean 
     mainLabel,
     secondLabel,
     straight,
-    /** What a qualified draw is made on, in a sentence: the one under the draw's heading. */
+    /** What the draw is made on, in a sentence: the one under the draw's heading. A straight knockout in one draw has the screen's own. */
     madeOn: drawMadeOn(state),
     koStage,
     third,
     provisional,
     levelAtLine,
-    /** Staff only: why the draw holds fewer than the number, where players were cut (`drawIsShortWords`). */
+    /** Staff only: why the draw holds fewer than the number: the card it is made from, or that players were cut (`drawIsShortWords`). */
     drawIsShort: who.isStaff ? (state.drawIsShort ?? []) : [],
     /** Staff only: two level for the last place both came through one play-off at the cut, which did not order them (G1). */
     playOffAtTheCut: who.isStaff ? playOffAtTheCutWords(state) : [],

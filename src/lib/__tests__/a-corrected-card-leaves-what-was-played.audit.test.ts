@@ -476,6 +476,19 @@ describe("the rounds still to play", () => {
     expect.soft(await holds(t)).toMatchObject({ courseId: null, customPars: JSON.stringify(TYPED.pars), customStrokeIndex: JSON.stringify(TYPED.index) });
   });
 
+  /** Golf ruling, 24 Dec 2026, batch b, row 1. The name makes it a press that writes, so it is not answered as one the club held already. */
+  inAClub("another desk has just re-scored them on this very card: Keep, sent with a new name, is saved, and no round is said to be kept", async () => {
+    const links = await course("links", OLD);
+    const t = await tournament("medal", { course: links, rounds: [{ cards: [FOURS, FOURS] }] });
+    expect(await correct(links, NEW), "FIXTURE: this desk is asked").toMatchObject({ ok: false, needsConfirm: true });
+    expect(await correct(links, NEW, "rescore"), "FIXTURE: the other desk re-scores").toMatchObject({ ok: true });
+    const again = { id: links, name: `${TAG} links again`, city: "", pars: NEW.pars, yards: NEW.pars.map(() => 380), strokeIndex: NEW.index };
+    const answer = await saveClubCourse({ ...again, played: "keep-history" });
+    expect(answer).toMatchObject({ ok: true });
+    expect([answer.already, answer.kept, afterKeepWords(answer)]).toEqual([undefined, undefined, ""]);
+    expect((await reads(t)).par, "it is on the corrected card").toBe(sum(NEW.pars));
+  });
+
   inAClub("the corrected card has no stroke index: day two is played on the typed card as well, and nothing is said of another", async () => {
     const { links, t } = await twoDays();
     const answer = await correct(links, { pars: NEW.pars, index: ZEROS }, "keep-history");

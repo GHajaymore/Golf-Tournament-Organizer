@@ -497,7 +497,7 @@ export async function saveClubCourse(sent: ClubCourseEdit): Promise<CourseResult
     const settled = scoringChanged ? await settlePlayedCards(existing, organizationId, mode, next) : null;
     if (settled && "refused" in settled) { await refresh(); return settled.refused; }
 
-    const worked = await writeScoringCard(existing, organizationId, edit, next, settled && { mode, asked: settled.asked });
+    const worked = await writeScoringCard(existing, organizationId, edit, next, settled && { mode, asked: settled.asked, door: "editor" });
     // Refused over somebody else's card: the screen still holds the one before it, and a save from that would undo theirs.
     if (!worked.ok) {
       await refresh();
@@ -1904,7 +1904,7 @@ export async function applySourceCard(
     // Accepting the differences hole by hole is checking the card; an index nobody compared is not checked.
     ...(keptOwnIndex ? {} : { verifiedAt: new Date(), verifiedBy: session?.name ?? "" }),
   };
-  const worked = await writeScoringCard(course, organizationId, data, next, settled && { mode, asked: settled.asked });
+  const worked = await writeScoringCard(course, organizationId, data, next, settled && { mode, asked: settled.asked, door: "directory" });
   // The guard on its write, or the look it takes with every tournament locked, found another card saved after the door's one read:
   // the Check source sentence, with the card they left. Nothing was copied and no link was cut.
   if (worked.error === CARD_CHANGED) return comparedCardMoved(course);

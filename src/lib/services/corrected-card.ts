@@ -6,13 +6,14 @@ import { isWholeCard, parseHoleArray } from "../courses";
 import { SCORE_CORRECTED } from "../domain/confirm-again";
 import { cannotKeepWords, type CannotKeep, type TournamentLeft } from "../domain/card-corrected-words";
 import type { CourseResult, PlayedCardChoice } from "../domain/course-payload";
-import { NO_LONGER_IN_DISPUTE } from "../domain/course-put-right";
+import { NO_LONGER_IN_DISPUTE, type CardDoor } from "../domain/course-put-right";
 import { logAudit } from "./action-shared";
 import { boardChanged } from "./board-refresh";
 import { keepOnRecord, roundsToWork, takeOffRecord, type RoundToWork } from "./card-correction";
 import { grossRoundsOffNoIndex, howACasualRoundIsKept, howItIsKept, keepACasualRoundsCard, keepItsCard, roundsWithNoCard, type Keeping, type OldCard } from "./card-kept";
 import { archiveRefusalFor } from "./club-archive";
 import { takeBackAwardsIfChanged } from "./confirm-again";
+import { cardStillNeeded, CourseNotSaved, takenFromTheCard, toPlayOnTheCard, type ToPlayAsItWas } from "./course-after-scores";
 import { canKeepHistory, playedOnCourse } from "./course-played";
 import { gamesOffTheCard } from "./games-off-the-card";
 import { drawAgainIfClosed } from "./knockout-result";
@@ -176,6 +177,8 @@ type Written =
       kept: ReadonlySet<string>;
       /** The completed and archived ones, by id, where the results were to be scored again. */
       stays: ReadonlyMap<string, TournamentLeft>;
+      /** Keep was answered, and a tournament of the club's was kept on the old card by it. */
+      keptOnTheOld: boolean;
       stillToPlay: boolean;
     };
 
@@ -216,8 +219,11 @@ export async function writeScoringCard(
   data: Prisma.CourseUncheckedUpdateManyInput,
   /** What the course will hold of its scoring half once this is saved: what was sent, and the half as it was read where it was not. */
   next: ScoringCard,
-  /** What was answered, and the tournaments it was answered for; or null where this save changes nothing they are scored with. */
-  answer: { mode: PlayedCardChoice; asked: readonly string[] } | null,
+  /**
+   * What was answered, the tournaments it was answered for, and the door it was pressed at, whose words a refusal is said in; or null
+   * where this save changes nothing they are scored with.
+   */
+  answer: { mode: PlayedCardChoice; asked: readonly string[]; door: CardDoor } | null,
 ): Promise<CourseResult> {
   const courseId = old.id;
   const keeping = answer?.mode === "keep-history";
@@ -233,7 +239,9 @@ export async function writeScoringCard(
           async (tx: Prisma.TransactionClient): Promise<Written> => {
             const kept = new Set<string>();
             const stays = new Map<string, TournamentLeft>();
+            let keptOnTheOld = false;
             let stillToPlay = false;
+            let needTheCard: ToPlayAsItWas[] = [];
             if (answer) {
               const held = await holdEveryTournamentAt(tx, courseId);
               if (held === null) return { refused: { ok: false, error: EVENT_BUSY_REFUSAL } };
@@ -246,6 +254,8 @@ export async function writeScoringCard(
               const unanswered = scoredOn.some((e) => !answer.asked.includes(e.t.id) || e.keeping.how === "cannot");
               const again = keeping ? (unanswered ? theQuestion(scoredOn) : null) : playedCardQuestion(old, next, scoredOn, answer.mode);
               if (again) return { refused: again };
+              // Its scores are answered for. The published rounds still to play are read as they stand now, before anything is written.
+              needTheCard = await toPlayOnTheCard(tx, read, organizationId, old, next);
 
               // Under Keep, everyone. Under Re-score, whoever is over or archived: the new card would move results that are final.
               const toKeep: { t: TournamentRead; keeping: Keeping }[] = [];
@@ -273,6 +283,7 @@ export async function writeScoringCard(
                 }
                 await keepItsCard(tx, t, old, how, newIsWhole);
                 kept.add(t.id);
+                if (keeping) keptOnTheOld = true;
                 const toPlay = newIsWhole ? roundsToPlayOn(t, courseId) : [];
                 if (toPlay.length === 0) continue;
                 await tx.stage.updateMany({ where: { id: { in: toPlay } }, data: { courseId } });
@@ -283,7 +294,10 @@ export async function writeScoringCard(
             // Prisma answers an updateMany with nothing in `data` with a count of 0, which would read as a card somebody else changed.
             const count = Object.keys(data).length === 0 ? await tx.course.count({ where: theCardRead }) : (await tx.course.updateMany({ where: theCardRead, data })).count;
             if (count === 0) throw new CardMoved();
-            return { kept, stays, stillToPlay };
+            // Asked of what is now written, and thrown, so that the card and every tournament kept on it go back together.
+            const stillNeeded = answer && (await cardStillNeeded(tx, needTheCard, takenFromTheCard(old, next), answer.door));
+            if (stillNeeded) throw new CourseNotSaved(stillNeeded);
+            return { kept, stays, keptOnTheOld, stillToPlay };
           },
           { maxWait: 5_000, timeout: 15_000 },
         ),
@@ -291,8 +305,9 @@ export async function writeScoringCard(
     );
     written = "ok" in done ? { refused: done } : done;
   } catch (e) {
-    if (!(e instanceof CardMoved)) throw e;
-    written = { refused: { ok: false, error: CARD_CHANGED } };
+    if (e instanceof CourseNotSaved) written = { refused: { ok: false, error: e.message } };
+    else if (e instanceof CardMoved) written = { refused: { ok: false, error: CARD_CHANGED } };
+    else throw e;
   }
   if ("refused" in written) {
     // Nothing is owed for a card that was not saved. What an earlier save left is still owed.
@@ -300,7 +315,7 @@ export async function writeScoringCard(
     return written.refused;
   }
 
-  const { kept, stays, stillToPlay } = written;
+  const { kept, stays, keptOnTheOld, stillToPlay } = written;
   // On the card they were scored on: nothing in them is worked again, so this save owes them nothing. What an earlier one left is finished.
   const rounds: RoundToWork[] = [];
   for (const round of listed) {
@@ -371,6 +386,7 @@ export async function writeScoringCard(
     ok: true,
     ...(notFinished.length > 0 ? { notFinished } : {}),
     ...(left.size > 0 ? { leftAsTheyWere: [...left.values()] } : {}),
+    ...(keptOnTheOld ? { kept: true } : {}),
     ...(stillToPlay ? { stillToPlay } : {}),
   };
 }
