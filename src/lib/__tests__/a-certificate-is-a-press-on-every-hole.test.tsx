@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 // First, before any screen: the stand-ins are there.
-import { aFreshPhoneForEachRow, asking, club, doing, end, n, nextOut, open, out, press, put, reload, says, screen, settle, shut, type Card, type Door } from "./lost-score-doors";
+import { aFreshPhoneForEachRow, asking, club, doing, end, n, nextOut, open, out, press, put, reload, says, screen, secondOut, settle, shut, wait, type Card, type Door, type Save as OnItsWay } from "./lost-score-doors";
 import { aClubThatReadsTheOrder, certifiedAtTheClub, FROM_BEFORE, MY_CARD_IN_ORDER, ROUND_CODE_IN_ORDER, row, theClubPuts } from "./ordered-doors";
 import { CARD_CHANGED_BEFORE_SIGNING } from "@/lib/domain/card-approval";
 import { openPage, pressesOnACard } from "@/lib/domain/page-presses";
@@ -189,6 +189,21 @@ const keepsNothingForTheTab = () => {
 const loseAll = async () => {
   for (const s of out()) await doing(s.lose);
 };
+/** One hole pressed, and its save reaches the club and is not answered for. After twenty seconds the phone may send another past it. */
+const slowAnswer = async (hole: number, strokes: number): Promise<OnItsWay> => {
+  await put(hole, strokes);
+  const slow = await nextOut();
+  await doing(slow.arrive);
+  await wait(21_000);
+  return slow;
+};
+/** Everything that leaves is answered but `slow`. */
+const answerAllBut = async (slow: OnItsWay) => {
+  for (let t = 0; t < 3_000; t += 500) {
+    for (const s of out()) if (s !== slow) await doing(s.answer);
+    await wait(500);
+  }
+};
 
 describe.each(OWN)("a player's own card is certified: $name", (d: Door) => {
   aFreshPhoneForEachRow();
@@ -228,14 +243,19 @@ describe.each(OWN)("a player's own card is certified: $name", (d: Door) => {
     expect(ended(), page()).toEqual(notCertified([5, 4, 4, 4]));
   });
 
-  it("the same where Certify's answer is lost: the club has signed it, and the player's next score is not asked about", async () => {
+  it.each([
+    { tapped: "nothing tapped before it", first: 4 },
+    // The save that goes before the signature is then the first the club hears of the hole, and nothing else has said it was this phone's.
+    { tapped: "the last hole tapped in the same breath", first: 6 },
+  ])("the same where Certify's answer is lost, $tapped: the club has signed it, and the player's next score is not asked about", async ({ first }) => {
     await open(d, WHOLE);
+    if (first !== 4) await put(1, first);
     club.signs = (shown) => {
       expect(certifiedAtTheClub(shown).ok, "CONTROL: signed at the club").toBe(true);
       throw new TypeError("Failed to fetch");
     };
     await certify();
-    expect({ row: row.status, badge: badge() }, "CONTROL: signed, and the page has not heard").toEqual({ row: "certified", badge: "Certify my card" });
+    expect({ row: row.status, badge: badge(), hole: club.held[0] }, "CONTROL: signed, and the page has not heard").toEqual({ row: "certified", badge: "Certify my card", hole: first });
     await put(1, 5);
     await settle();
     expect(ended(), page()).toEqual(notCertified([5, 4, 4, 4]));
@@ -255,6 +275,47 @@ describe.each(OWN)("a player's own card is certified: $name", (d: Door) => {
     await put(2, 6);
     await settle();
     expect(ended(), page()).toEqual(notCertified([5, 6, 4, 4]));
+  });
+
+  it("certified and heard, then the desk corrects the 3rd and the player certifies again on another phone: a tap here is asked about, and that certificate stands", async () => {
+    await open(d, WHOLE);
+    await certify();
+    expect(ended(), "CONTROL: certified, and heard here").toEqual(certified(WHOLE));
+    theClubPuts(3, 5);
+    expect(certifiedAtTheClub().ok, "CONTROL: certified again, on the other phone").toBe(true);
+    await put(1, 6);
+    await settle();
+    // The club's 4 on the 1st is the figure this phone landed. It is that phone's signature that stands on it now.
+    expect({ asked: asking(), club: [...club.held], screen: screen()[0], row: row.status }, page()).toEqual({ asked: true, club: [4, 4, 5, 4], screen: 6, row: "certified" });
+  });
+
+  it("a slow save of the same figures says \"certified\", and is heard after the save that took the certificate off: the page does not say Certified", async () => {
+    await open(d, WHOLE);
+    await certify();
+    const slow = await slowAnswer(1, 4);
+    expect(row.status, "CONTROL: the same figures leave the certificate where it is").toBe("certified");
+    await put(1, 5);
+    await secondOut(slow);
+    await answerAllBut(slow);
+    expect({ ...ended(), slow: slow.waiting }, "CONTROL: the 5 was heard first").toEqual({ ...notCertified([5, 4, 4, 4]), slow: true });
+    await doing(slow.answer);
+    await wait(500);
+    expect(ended(), page()).toEqual(notCertified([5, 4, 4, 4]));
+  });
+
+  it("the other way round: a slow save from before says \"entered\", and is heard after Certify: the page still says Certified", async () => {
+    await open(d, WHOLE);
+    const slow = await slowAnswer(1, 5);
+    expect({ hole: club.held[0], row: row.status }, "CONTROL: the 5 is in").toEqual({ hole: 5, row: "entered" });
+    await put(1, 4);
+    await secondOut(slow);
+    await answerAllBut(slow);
+    await press(CERTIFY);
+    await answerAllBut(slow);
+    expect({ ...ended(), slow: slow.waiting }, "CONTROL: certified, and heard first").toEqual({ ...certified(WHOLE), slow: true });
+    await doing(slow.answer);
+    await wait(500);
+    expect(ended(), page()).toEqual(certified(WHOLE));
   });
 
   it("somebody's hole lands between Certify's save and its signature: nothing is signed, the club's card is on the screen and is said, and Certify signs that one", async () => {

@@ -1960,10 +1960,17 @@ describe("the pending-card queue never clears a card it did not send", () => {
   });
 
   it("does not let the phone decide what a save did to a signature", () => {
-    const card = stripComments(
-      readFileSync(join(process.cwd(), "src", "components", "PlayerCard.tsx"), "utf8"),
-    );
-    expect(card).toMatch(/setState\(res\.status\)/);
+    const card = stripComments(readSource("src", "components", "PlayerCard.tsx"));
+    const byCode = stripComments(readSource("src", "components", "PlayCardStep.tsx"));
+    // The club's word goes in the save's answer, and the badge is set where `useClubCard` hands it on (26 Dec 2026): it knows
+    // which answer is out of date. Set as each save came back, a slow one put "Certified" on a card that was not.
+    for (const door of [card, byCode]) expect(door).toMatch(/return \{ ok: true, status: res\.status, /);
+    expect(card).toMatch(/\bstatus: \(now\) => \{[^}]*\bsetState\(now\);\s*\}/);
+    expect(byCode).toMatch(/\bstatus: \(now\) => setCertified\(now === "certified" \|\| now === "approved"\)/);
+    for (const door of [card, byCode]) expect(door, "the badge is set from an answer nobody has judged").not.toMatch(/\bset(?:State|Certified)\(res\b/);
+    const club = stripComments(readSource("src", "components", "useClubCard.ts"));
+    expect(club).toMatch(/sends\.current\.answered = mine;\s*if \(res\.ok && res\.status\) status\?\.\(res\.status\);/);
+    expect(club.match(/\bstatus\?\.\(/g), "handed on in one place").toHaveLength(1);
     // The guess that was there. Its absence is the fix.
     expect(card, "the screen must not re-derive a de-certification").not.toMatch(
       /=== "certified" \? "entered"/,
