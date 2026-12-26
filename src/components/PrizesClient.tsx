@@ -1,4 +1,5 @@
 "use client";
+import "./prizes.css";
 import { figureOr, readDecimal } from "@/lib/domain/decimal-text";
 import { Fragment, useId, useOptimistic, useRef, useState } from "react";
 import { useSaveQueue } from "./useSaveQueue";
