@@ -1,0 +1,4 @@
+[
+ {"what": "LS3b (gate 3): the club does not write a hole given back to side B: the tap Ailsa made while hole 1 was saving is not at the club. Red: 'the tap she made while hole 1 was saving is not at the club'", "file": "src/lib/services/tapped-holes-write.ts", "from": "(judged.write.includes(n) ? sent[n] : h)", "to": "(judged.write.includes(n) && sent[n] !== \"B\" ? sent[n] : h)", "spec": "e2e/lost-scores-part-2.spec.ts", "project": "phone", "grep": "CONTROL: hole 1 is Edda's"},
+ {"what": "LS3c (gate 3): the answer to a save is drawn over what was tapped while it was out, so that tap is never sent. Red: 'the tap she made while hole 1 was saving is not at the club'", "file": "src/lib/domain/card-saves.ts", "from": "      show: (now) => adoptStored<C | null>(now, known, answer.stored),", "to": "      show: (now) => (now.length < 0 ? known : [...answer.stored]),", "spec": "e2e/lost-scores-part-2.spec.ts", "project": "phone", "grep": "CONTROL: hole 1 is Edda's"}
+]
