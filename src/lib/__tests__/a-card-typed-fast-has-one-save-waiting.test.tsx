@@ -513,6 +513,26 @@ describe("the save that waited is refused", () => {
   });
 });
 
+/** A press clears what the last answer left to be said, whether it has a save of its own or goes with one that waits. */
+it.each([
+  { what: "nothing more is typed: it is said to the end", more: false },
+  { what: "CONTROL: a score is typed that goes with the save still waiting: it is read, and the line says Saved", more: true },
+])("another phone's 5th hole comes with the first answer, and $what", async ({ more }) => {
+  await opened();
+  await type("A", 1, 4);
+  const first = await nextOut();
+  await type("B", 1, 5);
+  await type("A", 2, 5);
+  anotherPhonePuts(5, 7);
+  await ended(first, (s) => s.answer());
+  expect({ gone: gone.map(({ id }) => id), screen: shows() }, "CONTROL: Ben's is on its way, Ann's waits, and the 7 is on the screen").toEqual({ gone: ["m1:A", "m1:B"], screen: [4, 5, n, n, 7] });
+  if (more) await type("A", 3, 3);
+  await everyAnswer();
+  expect(holds()).toEqual([4, 5, more ? 3 : n, n, 7]);
+  expect(says().includes("Hole 5 is now 7"), "said").toBe(!more);
+  expect(line().saving).toBe(false);
+});
+
 /**
  * THE CARD OF THE NIGHTLY THAT FOUND IT: 36 presses in 22 seconds, and the 36th save leaving at 51.7, so a press each 0.6 s and 1.4 s
  * there and back. By hand, with one save out at a time: the last press is made at 21 s, by when 21 / 1.4 = 15 have been answered and
