@@ -466,6 +466,33 @@ describe.each(OWN)("a player's own card is certified: $name", (d: Door) => {
   });
 });
 
+describe("the committee accepts a card while the page is open: by round code", () => {
+  aFreshPhoneForEachRow();
+  aClubThatReadsTheOrder();
+  const APPROVED = "zz That card has been approved.";
+  const refuses = () => {
+    row.status = "approved";
+    club.signs = () => ({ ok: false, error: APPROVED });
+  };
+
+  it("not signed by the player: Certify is refused and says why, and the page never says Certified", async () => {
+    await open(ROUND_CODE_IN_ORDER, WHOLE);
+    refuses();
+    await certify();
+    expect({ badge: badge(), signed: club.signed.length, row: row.status }, page()).toEqual({ badge: "Certify my card", signed: 0, row: "approved" });
+    expect(says()).toContain(APPROVED);
+  });
+
+  it("CONTROL: signed by the player first: the page goes on saying Certified after a save of the same figures", async () => {
+    await open(ROUND_CODE_IN_ORDER, WHOLE);
+    await certify();
+    refuses();
+    await put(1, 4);
+    await settle();
+    expect({ badge: badge(), row: row.status }, page()).toEqual({ badge: "Certified", row: "approved" });
+  });
+});
+
 /** A page drawn before the club said its number says no order, and signs and scores as it did. */
 describe.each(FROM_BEFORE.filter((d) => OWN.some((own) => own.key === d.key)))("a page from before: $name", (d: Door) => {
   aFreshPhoneForEachRow();

@@ -14,6 +14,8 @@ import { DOORS, arrivesLate, certify, hole, keepTheCertified, noSignalForTheCard
  * Either way the club holds the 4 and the card is certified, on the phone and at the club, and after a reload (Rule 3.3b: a player
  * answers for the hole scores they certified).
  *
+ * The last row is a round where the players sign and nobody approves: the certificate is the last word there, so no one would find the 6.
+ *
  * Until slice 2 the 6 was put on the certified card itself, and landing BEFORE the choice it took the certificate off. A certified card
  * now takes no score and no save changes it, so the 6 is made before the certificate and the two orders end the same: on purpose.
  *
@@ -25,16 +27,23 @@ import { DOORS, arrivesLate, certify, hole, keepTheCertified, noSignalForTheCard
 // The saves are held by `page.route`, which a service worker would go round.
 test.use({ serviceWorkers: "block" });
 
-for (const door of DOORS) {
-  for (const lands of ["after", "before"] as const) {
-    test(`a certified card ${door.name}: it is kept over a 6 made with no signal, and the 6 lands ${lands} that`, async ({ browser, baseURL }, info) => {
+const ROWS = [
+  { door: DOORS[0], staffApproves: true, landings: ["after", "before"] },
+  { door: DOORS[1], staffApproves: true, landings: ["after", "before"] },
+  { door: DOORS[0], staffApproves: false, landings: ["after"] },
+] as const;
+
+for (const { door, staffApproves, landings } of ROWS) {
+  const signs = staffApproves ? "" : ", where nobody approves";
+  for (const lands of landings) {
+    test(`a certified card ${door.name}${signs}: it is kept over a 6 made with no signal, and the 6 lands ${lands} that`, async ({ browser, baseURL }, info) => {
       test.skip(info.project.name !== "phone", "a player's own card on a phone: nothing here is about a width");
       test.setTimeout(240_000);
-      const mark = `zz-certlate-${door.key}-${lands}`;
+      const mark = `zz-certlate-${door.key}-${lands}-${staffApproves ? "staff" : "players"}`;
       const errors: string[] = [];
       const open: BrowserContext[] = [];
       try {
-        const card = await ownCard(mark, door);
+        const card = await ownCard(mark, door, { staffApproves });
         const { ctx, page } = await card.phone(browser, baseURL!, info.project.use, errors, "the phone with the 6");
         open.push(ctx);
         // 1. A 6 on the 7th with no signal, and the page is left.

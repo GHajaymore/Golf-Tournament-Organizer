@@ -153,10 +153,11 @@ export function PlayCardStep(props: PlayProps) {
     // hole is in, then sent on its own.
     holding: !!props.submitWhole && card.filter((h) => typeof h === "number" && h > 0).length < holeCount0,
     write: (strokes, read, _revision, from, certificate) => saveByCode(strokes, read, from, undefined, certificate),
-    // Still certified, or not, and whether it still opens: the club's word, as on My card.
+    // Still certified, or not, and whether it still opens: the club's word, as on My card. The committee's approval is no signature of
+    // the player's: one they had not signed stays unsigned, and Certify is refused with its reason. One they had signed is said to be approved.
     status: (now, stillOpens) => {
-      setCertified(now === "certified" || now === "approved");
-      if (stillOpens) setOpens(stillOpens);
+      if (now !== "approved") setCertified(now === "certified");
+      setOpens((was) => (now === "approved" ? "approved" : (stillOpens ?? (was === "approved" ? asCertified : was))));
     },
     shown: () => cardNow.current,
     take: (taken) => {
