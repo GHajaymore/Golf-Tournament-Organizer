@@ -1,0 +1,74 @@
+[
+  {
+    "what": "#1886 D19 cure (D-S): the last Admin's Member choice is greyed instead of refused in words at the press",
+    "file": "src/components/OrganizationAccess.tsx",
+    "from": "      commissionerCount: ownerCount === 0 ? 0 : Math.max(ownerCount, 2), adminCount: 2, targetIsActor: false });",
+    "to": "      commissionerCount: ownerCount === 0 ? 0 : Math.max(ownerCount, 2), adminCount: staff.filter((p) => p.orgRole === \"admin\").length, targetIsActor: false });",
+    "spec": "e2e/a-clubs-last-admin-is-kept.spec.ts",
+    "project": "desktop"
+  },
+  {
+    "what": "Join: an answered ask stays on Club settings (the two-newcomers walk must see it has not gone)",
+    "file": "src/lib/services/join-requests.ts",
+    "from": "where: { organizationId, status: \"pending\" },",
+    "to": "where: { organizationId },",
+    "spec": "e2e/joining-a-club.spec.ts",
+    "project": "desktop"
+  },
+  {
+    "what": "Join: an answered ask stays on Club settings (the refusals walk must see it has not gone)",
+    "file": "src/lib/services/join-requests.ts",
+    "from": "where: { organizationId, status: \"pending\" },",
+    "to": "where: { organizationId },",
+    "spec": "e2e/joining-a-club-refusals.spec.ts",
+    "project": "phone"
+  },
+  {
+    "what": "Bracket: the line under the heading no longer says what the draw is made on",
+    "file": "src/lib/services/bracket-view.ts",
+    "from": "    madeOn: drawMadeOn(state),\n",
+    "to": "    madeOn: drawMadeOn(state) && \"\",\n",
+    "spec": "e2e/organizer-knockout.spec.ts",
+    "grep": "is by lot",
+    "project": "desktop"
+  },
+  {
+    "what": "2 Members: the 820px table is back on a phone, and a member is no card",
+    "file": "src/components/people-table.css",
+    "from": "@media (max-width: 640px) {",
+    "to": "@media (max-width: 64px) {",
+    "spec": "e2e/members.spec.ts",
+    "grep": "name and presses are on the screen together",
+    "project": "phone"
+  },
+  {
+    "what": "2 Members: the counting tiles are back on a phone",
+    "file": "src/components/people-table.css",
+    "from": "  .stat-grid.people-tiles { display: none; }\n",
+    "to": "  .stat-grid.people-tiles { display: grid; }\n",
+    "spec": "e2e/members.spec.ts",
+    "grep": "name and presses are on the screen together",
+    "project": "small-phone"
+  },
+  {
+    "what": "2 Members: a press is 34px again on a phone",
+    "file": "src/components/people-table.css",
+    "from": "  .people-table .btn.btn-icon { width: 48px; height: 48px; }\n",
+    "to": "  .people-table .btn.btn-icon { width: 34px; height: 34px; }\n",
+    "spec": "e2e/members.spec.ts",
+    "grep": "name and presses are on the screen together",
+    "project": "phone"
+  },
+  {
+    "what": "3 Staff & access: the four radios are back in the table",
+    "file": "src/components/OrganizationAccess.tsx",
+    "from": "                      <select\n                        className=\"input people-pick\"\n                        aria-label={`Role for ${p.name || p.email}`}\n                        value={(confirm?.memberId === p.memberId ? confirm.next : null) ?? p.orgRole ?? \"\"}\n                        disabled={!canEdit || pending}\n                        // Re-picking the role they hold just withdraws the question.\n                        onChange={(e) => setConfirm(e.target.value === p.orgRole ? null : { memberId: p.memberId!, next: e.target.value })}\n                      >\n                        {ORG_ROLE_OPTS.map((o) => (\n                          <option key={o.v} value={o.v} disabled={p.orgRole !== o.v && !mayDo(p.orgRole, o.v).ok}>\n                            {o.l}\n                          </option>\n                        ))}\n                      </select>\n",
+    "to": "                      <div className=\"seg\">\n                        {ORG_ROLE_OPTS.map((o) => (\n                          <label className=\"seg-opt\" key={o.v}>\n                            <input\n                              type=\"radio\"\n                              name={`orgrole-${p.memberId}`}\n                              checked={((confirm?.memberId === p.memberId ? confirm.next : null) ?? p.orgRole) === o.v}\n                              disabled={!canEdit || pending || (p.orgRole !== o.v && !mayDo(p.orgRole, o.v).ok)}\n                              // Re-picking the role they hold just withdraws the question.\n                              onChange={() => setConfirm(p.orgRole === o.v ? null : { memberId: p.memberId!, next: o.v })}\n                            />\n                            {o.l}\n                          </label>\n                        ))}\n                      </div>\n",
+    "spec": "e2e/club-staff.spec.ts",
+    "grep": "a person on the staff list is whole on the screen",
+    "project": "desktop",
+    "unit": [
+      "src/lib/__tests__/render.test.tsx"
+    ]
+  }
+]
