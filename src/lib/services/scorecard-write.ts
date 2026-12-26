@@ -210,13 +210,13 @@ export function refuseANewPickUp(
 
 /** A save whose row moved while it was judged is judged again; more than this is a row that will not settle. */
 const TRIES = 8;
-/** Every hole as the order of a save compares it: a pick-up with its figure, so one pressed again at a new figure is another press. */
 /**
  * WHO A LINE OF THE RECORD NAMES, AND NEVER AN ADDRESS. A signature made signed in is kept under the person's address, and the record is
  * read on screen by the whole committee. A guest's and a round code's are names, and are said.
  */
 const nameForTheRecord = (by: string | null | undefined): string => (by?.includes("@") ? "Somebody signed in" : by || "Somebody");
 
+/** Every hole as the order of a save compares it: a pick-up with its figure, so one pressed again at a new figure is another press. */
 const orderCells = (strokes: readonly (number | null)[], marks: readonly PickUpMark[]): SavedCell[] =>
   strokes.map((v, i) => (v == null ? null : marks[i] === true ? `P${v}` : v));
 
