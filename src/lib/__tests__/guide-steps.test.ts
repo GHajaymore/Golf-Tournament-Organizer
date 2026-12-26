@@ -43,6 +43,9 @@ const PINNED: [label: string, file: string][] = [
   ["Save them now", "src/lib/domain/score-refusal.ts"],
   ["Try saving again", "src/lib/domain/score-refusal.ts"],
   ["Certify my card", "src/components/PlayerCard.tsx"],
+  ["Change my card", "src/components/CertifiedCard.tsx"],
+  ["Keep the certified card", "src/components/DeskCertifiedCard.tsx"],
+  ["Change it", "src/components/DeskCertifiedCard.tsx"],
   ["Draw sides automatically", "src/components/TeamsClient.tsx"],
   // A team cup's lineup has one door (H10, 14 Dec 2026).
   ["Remove match", "src/components/CupLineup.tsx"],
