@@ -274,7 +274,7 @@ describe("a series with nothing left to play", () => {
  * A tournament completed before the rule began keeps the round its table was read out on: the first holding a match nobody
  * had touched, else the last drawn. One hole was enough to let a round go, which is what the ruling corrected.
  */
-describe("the round a tournament completed before 4 Jan 2027 finished on", () => {
+describe("the round a tournament completed before the rule began finished on", () => {
   it.each([
     ["a match of Round 1 never touched, and Round 2 played", [m("r1", over), m("r1", empty), m("r2", over)], 1],
     ["a match of Round 1 one hole old, and Round 2 not begun", [m("r1", over), m("r1", played), m("r2", empty)], 2],

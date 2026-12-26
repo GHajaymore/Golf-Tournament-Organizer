@@ -108,10 +108,11 @@ export const BOARDS_NEED_AN_INDEX_FROM = new Date(BOARDS_NEED_AN_INDEX_ON);
  *   - LATER: a league completed after the release but before this day is read by the old rule for good, because the answer is asked of
  *     its completion and never changes. With a match of Week 2 never played, its final table stands on Week 2 and is added up only that far.
  *
- * So no other rule shares this line unless it ships in the same deploy. A release that goes live on another day moves THIS LINE, and the
- * day the guide names under League (`guide-steps.ts`) with it.
+ * IT SHIPS WITH THE MATCH ENDINGS BELOW, IN ONE DEPLOY, SO THE TWO DAYS ARE ONE DAY (QA, 26 Dec 2026): never a day still to come, and a deploy
+ * on a later day leaves both lines alone where nothing was completed in between. No other rule shares it unless it ships in the same deploy.
+ * A day that has to move moves BOTH LINES, and the day the guide names under League (`guide-steps.ts`) with it.
  */
-export const ROUND_ROBIN_RULE_ON = "2027-01-25T00:00:00Z";
+export const ROUND_ROBIN_RULE_ON = "2026-12-26T00:00:00Z";
 
 /** A round robin is on its earliest unfinished round, or the one whose day has come (`currentRoundIndex`). Asked of the completion. */
 export const ROUND_ROBIN_MOVES_ON_FROM = new Date(ROUND_ROBIN_RULE_ON);
@@ -134,7 +135,7 @@ export const ROUND_ROBIN_MOVES_ON_FROM = new Date(ROUND_ROBIN_RULE_ON);
  * four-ball goes into the table. TOO LATE is the dear way here: a league made final between the release and this day scores such a match 0-0.
  * `a-nine-nobody-gave-is-nobodys.audit.test.ts` makes a league final at the real clock, so it is red while this day is ahead.
  *
- * So no other rule shares this line unless it ships in the same deploy.
+ * The round robin's rule ships in the same deploy, so `ROUND_ROBIN_RULE_ON` is this same day. No other rule shares it unless it does too.
  */
 export const MATCH_ENDINGS_RULE_ON = "2026-12-26T00:00:00Z";
 
