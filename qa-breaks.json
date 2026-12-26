@@ -1,0 +1,11 @@
+[
+ {
+  "what": "signed card 21b: the same where the players sign and nobody approves. Red: the 6 is at the club after the choice, \"the club does not hold the card the player certified\".",
+  "file": "src/components/useClubCard.ts",
+  "from": "if (whose === \"theirs\") theirsChosen(found, mine, card, base, true);",
+  "to": "if (whose === \"theirs\") void (String(1) === \"2\" && theirsChosen(found, mine, card, base, true));",
+  "spec": "e2e/a-certified-card-and-a-late-score.spec.ts",
+  "project": "phone",
+  "grep": "by round code, where nobody approves: the club's 4 is chosen over a 6 made with no signal, and the 6 lands after"
+ }
+]
