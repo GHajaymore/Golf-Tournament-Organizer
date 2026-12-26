@@ -1,0 +1,274 @@
+[
+ {
+  "what": "TP1: the choice of the club's figure is remembered and sent, and is no press. Red: \"the club's 4 is chosen, and the 6 lands after that\", by round code and on My card.",
+  "file": "src/components/useClubCard.ts",
+  "from": "if (chosen.goes.length > 0 && presses.again(theirs, chosen.goes)) remember(",
+  "to": "if (chosen.goes.length > 0) remember(",
+  "unit": [
+   "src/lib/__tests__/the-clubs-is-shown-only-while-it-is.test.tsx"
+  ]
+ },
+ {
+  "what": "TP2: what this phone had there is not put back in doubt, so the choice never goes. Red: \"the 6 lands while the question is open, and the club's 4 is chosen\", by round code; and the clubsChosen rows.",
+  "file": "src/lib/domain/club-card.ts",
+  "from": "  return { goes, unheard };",
+  "to": "  return { goes, unheard: unheard.size < 0 ? unheard : club.unheard };",
+  "unit": [
+   "src/lib/__tests__/the-clubs-is-shown-only-while-it-is.test.tsx",
+   "src/lib/domain/__tests__/club-card.test.ts"
+  ]
+ },
+ {
+  "what": "TP3: My card does not say the choice is a press. Red: \"the club's 4 is chosen, and the 6 lands after that\", on My card alone.",
+  "file": "src/components/PlayerCard.tsx",
+  "from": "else card.theirs(found.asked, mine);",
+  "to": "else if (mine.length < 0) card.theirs(found.asked, mine);",
+  "unit": [
+   "src/lib/__tests__/the-clubs-is-shown-only-while-it-is.test.tsx"
+  ]
+ },
+ {
+  "what": "TP4: the press is numbered with this phone's figure and not the one chosen, so it is no press of what is sent. Red: \"the club's 4 is chosen, and the 6 lands after that\", both doors.",
+  "file": "src/components/useClubCard.ts",
+  "from": "presses.again(theirs, chosen.goes)",
+  "to": "presses.again(mine, chosen.goes)",
+  "unit": [
+   "src/lib/__tests__/the-clubs-is-shown-only-while-it-is.test.tsx"
+  ]
+ },
+ {
+  "what": "TP5: the choice goes though the figure is somebody else's for certain. Red: row 10 (their last one stands, nobody is asked) on the two own cards; and the clubsChosen rows on 7.",
+  "file": "src/lib/domain/club-card.ts",
+  "from": "!isAside<C>(club.unheard, hole) && !somebodyElses<C>(theirs, base, said, hole)",
+  "to": "!isAside<C>(club.unheard, hole) && !somebodyElses<C>(base, base, said, hole)",
+  "unit": [
+   "src/lib/__tests__/every-press-is-judged-in-its-order.test.tsx",
+   "src/lib/domain/__tests__/club-card.test.ts"
+  ]
+ },
+ {
+  "what": "TP6: a hole said again is always answered as going with an order. Red: \"a hole said again answers whether it goes with an order\", both rows.",
+  "file": "src/lib/domain/page-presses.ts",
+  "from": "      return clubNo !== undefined && !unsaid && asked.length > 0;",
+  "to": "      return true;",
+  "unit": [
+   "src/lib/__tests__/a-press-says-its-order.test.ts"
+  ]
+ },
+ {
+  "what": "TP7: a copy that says no order is answered as going with one. Red: \"no, on a copy that says no order, until it is answered for\".",
+  "file": "src/lib/domain/page-presses.ts",
+  "from": "      return clubNo !== undefined && !unsaid && asked.length > 0;",
+  "to": "      return clubNo !== undefined && asked.length > 0;",
+  "unit": [
+   "src/lib/__tests__/a-press-says-its-order.test.ts"
+  ]
+ },
+ {
+  "what": "TP8: a hole set aside is made a press by the choice. Red: \"a hole set aside stays set aside, and is no press\".",
+  "file": "src/lib/domain/club-card.ts",
+  "from": "!isAside<C>(club.unheard, hole) && !somebodyElses<C>(theirs, base, said, hole)",
+  "to": "!somebodyElses<C>(theirs, base, said, hole)",
+  "unit": [
+   "src/lib/domain/__tests__/club-card.test.ts"
+  ]
+ },
+ {
+  "what": "TP9: what is put back in doubt is numbered past every save, so the choice being taken does not answer for it and the hole waits for ever. Red: \"the hole then waits ... until a save is taken\".",
+  "file": "src/lib/domain/club-card.ts",
+  "from": ": [...before, { v, first: 0, last: 0 }]);",
+  "to": ": [...before, { v, first: 0, last: 1_000_000 }]);",
+  "unit": [
+   "src/lib/domain/__tests__/club-card.test.ts"
+  ]
+ },
+ {
+  "what": "TP10: a figure already remembered keeps the number of the save that carried it, so the refusal of that save lets it go and the choice is never sent. Red: \"a 7 that is out as the third save when the 4 is chosen\", and the 7 refused after the club's 4 is chosen, on the own cards.",
+  "file": "src/lib/domain/club-card.ts",
+  "from": "{ v: e.v, first: 0, last: e.last }",
+  "to": "{ v: e.v, first: e.first, last: e.last }",
+  "unit": [
+   "src/lib/domain/__tests__/club-card.test.ts",
+   "src/lib/__tests__/the-clubs-figure-is-chosen.test.tsx"
+  ]
+ },
+ {
+  "what": "TP11: a refused save lets go what is remembered on every hole it names, though the club's figure was chosen since. Red: the 7 refused after the club's 4 is chosen, on the own cards.",
+  "file": "src/components/useClubCard.ts",
+  "from": "disputed.filter((i) => sameAnswer(shown()[i] ?? null, sent[i] ?? null))",
+  "to": "disputed.filter((i) => i >= 0)",
+  "unit": [
+   "src/lib/__tests__/the-clubs-figure-is-chosen.test.tsx"
+  ]
+ },
+ {
+  "what": "TP12: a kept match's choice is remembered and is no press. Red: \"the score is changed under the question\", both orders, on the tapped match, the match card and the side's ball; and the match-card-base rows on theirs.",
+  "file": "src/lib/domain/match-card-base.ts",
+  "from": "if (picked.goes.length > 0 && presses.again(card, picked.goes)) club =",
+  "to": "if (picked.goes.length > 0) club =",
+  "unit": [
+   "src/lib/__tests__/the-clubs-figure-is-chosen.test.tsx",
+   "src/lib/__tests__/match-card-base.test.ts"
+  ]
+ },
+ {
+  "what": "TP13: the tapped match does not say the choice is a press. Red: \"the score is changed under the question\", the tapped match only.",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "sender.theirs(askedAbout(question), question.mine, question.theirs, now.current.base);",
+  "to": "if (question.mine.length < 0) sender.theirs(askedAbout(question), question.mine, question.theirs, now.current.base);",
+  "unit": [
+   "src/lib/__tests__/the-clubs-figure-is-chosen.test.tsx"
+  ]
+ },
+ {
+  "what": "TP14: the match card and the side's ball do not say the choice is a press. Red: \"the score is changed under the question\", those two only.",
+  "file": "src/components/MatchStrokeKeeper.tsx",
+  "from": "sender.theirs(askedAbout(question), question.mine, question.take.strokes, now.current.base);",
+  "to": "if (question.mine.length < 0) sender.theirs(askedAbout(question), question.mine, question.take.strokes, now.current.base);",
+  "unit": [
+   "src/lib/__tests__/the-clubs-figure-is-chosen.test.tsx"
+  ]
+ },
+ {
+  "what": "TP15: the desk's stroke cards do not say the choice is a press. Red: the club's figure chosen and the older save landing after, at the desk's stroke cards only.",
+  "file": "src/components/StrokePlayEntry.tsx",
+  "from": "const numbered = picked.goes.length > 0 &&",
+  "to": "const numbered = picked.goes.length < 0 &&",
+  "unit": [
+   "src/lib/__tests__/the-clubs-figure-is-chosen.test.tsx"
+  ]
+ },
+ {
+  "what": "TP16: the side cards do not say the choice is a press. Red: the club's figure chosen and the older save landing after, at the side cards only.",
+  "file": "src/components/TeamEntryClient.tsx",
+  "from": "picked !== null && picked.goes.length > 0 &&",
+  "to": "picked !== null && picked.goes.length < 0 &&",
+  "unit": [
+   "src/lib/__tests__/the-clubs-figure-is-chosen.test.tsx"
+  ]
+ },
+ {
+  "what": "TP17: the desk asks what the page had read, and not the figure chosen. Red: the row of the 7 in card-saves, and \"goes back to what this page had read\" at the desk's doors.",
+  "file": "src/lib/domain/card-saves.ts",
+  "from": "{ ...chosen, base: card.club.read, said: card.said }",
+  "to": "{ ...chosen, theirs: card.club.read, base: card.club.read, said: card.said }",
+  "unit": [
+   "src/lib/domain/__tests__/card-saves.test.ts",
+   "src/lib/__tests__/the-clubs-figure-is-chosen.test.tsx"
+  ]
+ },
+ {
+  "what": "TP18: a partner's card, which asks nobody, keeps an older score in doubt after a refusal and sends one more save. Red: the desk's 6 entered after the refusal is written over, on both partner doors.",
+  "file": "src/components/useClubCard.ts",
+  "from": "const asSent = ask ? ",
+  "to": "const asSent = shown ? ",
+  "unit": [
+   "src/lib/__tests__/the-clubs-figure-is-chosen.test.tsx"
+  ]
+ },
+ {
+  "what": "LS1: the lifecycle stepper brings its own sheet again, late. Red: \"no late part leads to a style sheet, through anything it imports\".",
+  "file": "src/components/LifecycleStepper.tsx",
+  "from": "import { usePathname } from \"next/navigation\";\n",
+  "to": "import { usePathname } from \"next/navigation\";\nimport \"./lifecycle-stepper.css\";\n",
+  "unit": [
+   "src/lib/__tests__/late-parts-bring-no-style.test.ts"
+  ]
+ },
+ {
+  "what": "LS2: the desktop frame brings its own sheet again, late. Red: \"no late part leads to a style sheet, through anything it imports\".",
+  "file": "src/components/shell/ConsoleFrame.tsx",
+  "from": "import { usePathname } from \"next/navigation\";\n",
+  "to": "import { usePathname } from \"next/navigation\";\nimport \"./shell.css\";\n",
+  "unit": [
+   "src/lib/__tests__/late-parts-bring-no-style.test.ts"
+  ]
+ },
+ {
+  "what": "LS3: the phone's top bar brings its own sheet again, late. Red: \"no late part leads to a style sheet, through anything it imports\".",
+  "file": "src/components/shell/PhoneBar.tsx",
+  "from": "import { usePathname } from \"next/navigation\";\n",
+  "to": "import { usePathname } from \"next/navigation\";\nimport \"./phone.css\";\n",
+  "unit": [
+   "src/lib/__tests__/late-parts-bring-no-style.test.ts"
+  ]
+ },
+ {
+  "what": "LS4: the phone's foot brings its own sheet again, late. Red: \"no late part leads to a style sheet, through anything it imports\".",
+  "file": "src/components/shell/PhoneFoot.tsx",
+  "from": "import { usePathname, useSearchParams } from \"next/navigation\";\n",
+  "to": "import { usePathname, useSearchParams } from \"next/navigation\";\nimport \"./phone.css\";\n",
+  "unit": [
+   "src/lib/__tests__/late-parts-bring-no-style.test.ts"
+  ]
+ },
+ {
+  "what": "LS5: a sheet two files into a late part (the frame's rail's Now block). Red: \"no late part leads to a style sheet, through anything it imports\", by the walk alone.",
+  "file": "src/components/shell/RailNow.tsx",
+  "from": "import type { StepperPress } from \"@/components/LifecycleStepper\";\n",
+  "to": "import type { StepperPress } from \"@/components/LifecycleStepper\";\nimport \"./shell.css\";\n",
+  "unit": [
+   "src/lib/__tests__/late-parts-bring-no-style.test.ts"
+  ]
+ },
+ {
+  "what": "LS6: the sweep stops at the late part and follows none of its imports but a sheet. Red: \"a planted late sheet is found, near and far\", the far one.",
+  "file": "src/lib/__tests__/late-parts.ts",
+  "from": "          waiting.push(to);",
+  "to": "          if (SHEET.test(to)) waiting.push(to);",
+  "unit": [
+   "src/lib/__tests__/late-parts-bring-no-style.test.ts"
+  ]
+ },
+ {
+  "what": "LS7: the stepper's sheet is imported by nobody, so it is drawn with no style. Red: \"is imported by the module that loads its part, and by nothing else\".",
+  "file": "src/components/LifecycleStepperLazy.tsx",
+  "from": "import \"./lifecycle-stepper.css\";",
+  "to": "/* planted: the sheet is gone */",
+  "unit": [
+   "src/lib/__tests__/late-parts-bring-no-style.test.ts"
+  ]
+ },
+ {
+  "what": "LS8: a late part whose file is named outside the call, so nobody can follow it. Red: \"every dynamic() and lazy() names its part inside the call\".",
+  "file": "src/components/shell/ConsoleFrameLazy.tsx",
+  "from": "const Frame = dynamic(() => orNeedsSignal(() => import(\"./ConsoleFrame\").then(({ ConsoleFrame }) => ConsoleFrame)));",
+  "to": "const loadFrame = () => orNeedsSignal(() => import(\"./ConsoleFrame\").then(({ ConsoleFrame }) => ConsoleFrame));\nconst Frame = dynamic(loadFrame);",
+  "unit": [
+   "src/lib/__tests__/late-parts-bring-no-style.test.ts"
+  ]
+ },
+ {
+  "what": "LS9: the sign-up poster takes the phone foot's class name again, whose sheet is on its page now. Red: \"their class names are nobody else's\".",
+  "file": "src/components/SignUpPoster.tsx",
+  "from": "className=\"poster-link\"",
+  "to": "className=\"sp-link\"",
+  "unit": [
+   "src/lib/__tests__/late-parts-bring-no-style.test.ts"
+  ]
+ },
+ {
+  "what": "LS10: the stepper's sheet comes late again, in a real build. Red: \"the failed dashboard is drawn without waiting for them\", saying the server failed on cue and the screen was never drawn. In one file, because a break may touch only one: the loader asks for the sheet beside the part.",
+  "file": "src/components/LifecycleStepperLazy.tsx",
+  "from": "import \"./lifecycle-stepper.css\";",
+  "to": "/* planted: the sheet comes late */",
+  "also": [
+   {
+    "from": "import(\"./LifecycleStepper\").then(({ LifecycleStepper }) => LifecycleStepper)",
+    "to": "Promise.all([\n    import(\"./LifecycleStepper\"),\n    // @ts-expect-error planted: a style sheet has no type\n    import(\"./lifecycle-stepper.css\"),\n  ]).then(([{ LifecycleStepper }]) => LifecycleStepper)"
+   }
+  ],
+  "spec": "e2e/error-screen-way-back.spec.ts",
+  "project": "phone",
+  "grep": "drawn without waiting for them"
+ },
+ {
+  "what": "LS11: the check on the build no longer knows a style sheet when it sees one. Red: \"names a style sheet a late part would fetch\".",
+  "file": "scripts/build-checked.mjs",
+  "from": "files.filter((f) => f.endsWith(\".css\"))",
+  "to": "files.filter((f) => f.endsWith(\".scss\"))",
+  "unit": [
+   "src/lib/__tests__/client-manifest-check.test.ts"
+  ]
+ }
+]
