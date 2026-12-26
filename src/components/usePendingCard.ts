@@ -358,14 +358,11 @@ export function usePendingCard<T>({
   }, [key]);
   /** May this page keep a card on the phone? The page that is open always may. */
   const mayKeep = useCallback(() => !page.current.left || isOurs(), [isOurs]);
-  /** Did the last card written here reach the phone's store? What did not, no page opened after this one can have. */
-  const reached = useRef(true);
   /**
    * Left, and another page has put its card there since: that one has all this one had, so this page's older card is not sent over it.
-   * With no such page this one goes on, for its last try may be the only one its last hole gets. So it does where the store would not
-   * take its last card (a full or a blocked one): the other page never had that hole, and it went to nobody (26 Dec 2026).
+   * With no such page this one goes on, for its last try may be the only one its last hole gets.
    */
-  const passedOn = useCallback(() => page.current.left && reached.current && (putBy.get(key) ?? page.current) !== page.current, [key]);
+  const passedOn = useCallback(() => page.current.left && (putBy.get(key) ?? page.current) !== page.current, [key]);
   /** The copy and what it was made over, gone together. */
   const takeOff = useCallback(() => {
     try {
@@ -676,13 +673,11 @@ export function usePendingCard<T>({
         if (keeps) {
           window.localStorage.setItem(key, kept);
           onDevice.current = kept;
-          reached.current = true;
         }
         setUnkept(false);
       } catch {
         // Private mode or a full store: carry on, the network may still work —
         // but "On your phone" would now be untrue past this tab, so it is said.
-        reached.current = false;
         setUnkept(true);
       }
       setOnPhone(next);
