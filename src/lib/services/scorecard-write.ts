@@ -675,10 +675,12 @@ export async function certifyCard(input: {
   // Signed only while it is the card just read: an approval or a score landing in between is not signed over. What is kept of its
   // presses is named too, so none is written over; where nothing else moved, it is the same card, and is signed over them as they are.
   let now = card;
+  const before = orderCells(strokes, marks);
   for (let triesLeft = TRIES; ; triesLeft -= 1) {
+    const asItWasRead = { id: card.id, status: card.status, strokes: card.strokes, pickUpMarks: card.pickUpMarks, sends: now.sends };
     const signed = await prisma.scorecard.updateMany({
-      where: { id: card.id, status: card.status, strokes: card.strokes, pickUpMarks: card.pickUpMarks, sends: now.sends },
-      data: { status: "certified", certifiedBy: input.by, certifiedAt: new Date(), ...stampsOfTheWhole({ writeNo: now.writeNo, sends: readSends(now.sends, holes), before: orderCells(strokes, marks) }) },
+      where: asItWasRead,
+      data: { status: "certified", certifiedBy: input.by, certifiedAt: new Date(), ...stampsOfTheWhole({ writeNo: now.writeNo, sends: readSends(now.sends, holes), before }) },
     });
     if (signed.count > 0) break;
     const moved = await prisma.scorecard.findUnique({ where: { id: card.id }, select: asRead });
