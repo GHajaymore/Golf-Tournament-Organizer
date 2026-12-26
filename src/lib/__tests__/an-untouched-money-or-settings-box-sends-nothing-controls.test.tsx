@@ -117,10 +117,10 @@ describe("a box A typed in is sent, as typed", () => {
     expect(press?.[1]).toMatchObject({ buyInCents: 800, net: true, scope: "full" });
   });
 
-  it("SP-S1 Skins: Front 9 chosen with the $5 buy-in untouched and Save pressed: a new Front 9 pot is started at the $5 on screen (Golf, 23 Dec, piece D 2)", async () => {
+  it("SP-S1 Skins: Front 9 chosen with the $5 buy-in untouched and its start pressed: a new Front 9 pot is started at the $5 on screen (Golf, 23 Dec, piece D 2)", async () => {
     screen = await draw(skins(500));
     await typeInto(byIdEnding(screen, "-holes"), "front");
-    await pressButton(screen, buttonSaying(screen, "Save"));
+    await pressButton(screen, buttonSaying(screen, "Start a Front 9 game"));
     const [press] = pressesTo("saveSkinsPot");
     expect(press?.[1], "another nine is a new pot, a create: the buy-in on screen goes with it").toMatchObject({ buyInCents: 500, net: true, scope: "front" });
   });

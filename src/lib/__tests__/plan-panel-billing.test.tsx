@@ -6,6 +6,7 @@ vi.mock("@/app/actions/billing", () => ({ startCheckout: vi.fn(), openBillingPor
 
 import { PlanPanel } from "@/components/PlanPanel";
 import { PLANS, parsePricingOverrides } from "@/lib/plans";
+import { PAYMENT_WORDS } from "@/lib/domain/billing";
 
 /**
  * The plan panel in its three billing states. With billing off it must read
@@ -68,6 +69,29 @@ describe("buying a plan from the plan panel", () => {
 
   it("says plainly when the last payment failed", () => {
     expect(panel("club", { enabled: true, hasSubscription: true, pastDue: true, canEdit: true })).toMatch(/last payment didn.t go through/);
+  });
+
+  it("a FIRST payment on its way says so and that Par's limits apply; one that bounced says the club is still on Par, never 'update the card' (F-DELAYED-PAY)", () => {
+    const seen = (state: "clearing" | "first_failed") =>
+      text(
+        renderToStaticMarkup(
+          <PlanPanel
+            country=""
+            planKey="free"
+            overrides={NONE}
+            currency="USD"
+            billing={{ enabled: true, hasSubscription: true, pastDue: false, canEdit: true, firstPayment: { state, plan: "society" } }}
+          />,
+        ),
+      );
+    // Drawn without `standing`, the panel makes the stricter claim (the page always hands it: the audit
+    // test `a-bank-payment-gives-the-plan-only-when-it-clears` reads the real page, held and not).
+    expect(seen("clearing")).toContain(PAYMENT_WORDS.onItsWay("society", "free", true));
+    expect(seen("clearing")).not.toContain(PAYMENT_WORDS.firstFailed("society", "free"));
+    expect(seen("first_failed")).toContain(PAYMENT_WORDS.firstFailed("society", "free"));
+    expect(seen("first_failed")).not.toMatch(/last payment didn.t go through|Payment on its way/);
+    // CONTROL: no first payment open, neither line.
+    expect(panel("free", { enabled: true, hasSubscription: false, pastDue: false, canEdit: true })).not.toMatch(/Payment on its way|Your first payment/);
   });
 
   it("someone who can't change club settings is told so, not shown buttons", () => {

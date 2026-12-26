@@ -13,7 +13,7 @@ import { moneyBoxRefusal } from "@/lib/domain/money-format";
 import { MAX_EXPENSE_CENTS } from "@/lib/domain/expenses";
 import { pressFailure } from "@/lib/domain/shown-event";
 import { FORM_MAY_NOT_HAVE_SAVED } from "@/lib/domain/typed-box";
-import { NOTHING_SEEN } from "@/lib/domain/game-press";
+import { NOTHING_SEEN, anotherGameWords } from "@/lib/domain/game-press";
 import { stakeKeptName, type StakeKept } from "@/lib/domain/who-is-in";
 import { inWords, mayHaveGoneThrough, type PressFailure } from "@/lib/press-in-words";
 import { Icon } from "./Icon";
@@ -193,7 +193,23 @@ function RoundSkins({
   const [buyIn, setBuyIn] = useState(money(view.buyInCents));
   const [typed, setTyped] = useState(false);
   const shownBuyIn = typed ? buyIn : money(view.buyInCents);
-  const [scope, setScope] = useState<SkinsScope>(view.scope);
+  /**
+   * A CARD IS ONE GAME (Golf, 25 Dec 2026): the one its title names. Choosing other Holes does not change it: Save then starts a
+   * SECOND game, and says so, and everything below that writes to this card's own game (who is in, a tick-in, taking it off) waits
+   * until Holes is back. Read as "change this game to the front nine", the names ticked next went into the All 18 game unseen.
+   *
+   * `chosen` is only what was picked and not started yet; null is the card's own, WHATEVER THAT IS NOW. So a card the page draws
+   * again as the game just started, a tournament locked meanwhile and a round cut to nine holes all fall back to its own game.
+   */
+  const [chosen, setChosen] = useState<SkinsScope | null>(null);
+  const asksHoles = view.roundHoles !== 9;
+  const scope: SkinsScope = asksHoles && !locked && chosen ? chosen : view.scope;
+  const another = scope !== view.scope;
+  /** The second game started from here, said until the next press on the card. */
+  const [started, setStarted] = useState<SkinsScope | null>(null);
+  const words = anotherGameWords(view.scope, scope);
+  /** The greyed controls point at the line that says whose list it is. */
+  const whyShut = another ? `${fid}-whose-list` : undefined;
   const [renaming, setRenaming] = useState(false);
   const [newName, setNewName] = useState("");
   /* A refused name is said in the rename box, where Save name was pressed — not at the foot of
@@ -229,8 +245,15 @@ function RoundSkins({
   const [setupError, setSetupError] = useState("");
   /* And who paid in, beside its own Save: the list stays open after a refusal or a lost answer, and the line is why. */
   const [listPressed, setListPressed] = useState(false);
+  /** The buy-in box is the club's again, unless a Save of it was never answered. */
+  const boxBack = () => {
+    const owed = seen.unsure("stake");
+    if (!owed) seen.forget("stake");
+    setTyped(owed);
+  };
   const saveSetup = () => {
     setListPressed(false);
+    setStarted(null);
     setSetupPressed(true);
     const cents = parseBuyIn(shownBuyIn);
     const refused = moneyBoxRefusal(shownBuyIn, cents, MAX_EXPENSE_CENTS);
@@ -238,14 +261,14 @@ function RoundSkins({
     if (refused) return;
     const settled = () => {
       setSetupPressed(false);
-      // The box is the club's again, unless a Save of it was never answered (another nine was saved since).
-      const owed = seen.unsure("stake");
-      if (!owed) seen.forget("stake");
-      setTyped(owed);
+      boxBack();
+      if (another) {
+        setChosen(null);
+        setStarted(scope);
+      }
     };
     // ANOTHER NINE IS ANOTHER POT (Golf, 23 Dec, piece D 2): started at the buy-in on screen, having seen nothing there. The door
     // refuses it where that pot already stands, and never starts one at nothing.
-    const another = scope !== view.scope;
     // The same pot, nothing typed: nothing to send (rule 1), so a figure another screen saved since is never written over. The last
     // press's line goes, as `run` takes it away where something is sent: kept, it would be said at the foot of the card, beside no press.
     if (!another && !seen.isTyped("stake")) {
@@ -262,8 +285,13 @@ function RoundSkins({
         saveSkinsPot(activeStageId, { buyInCents: cents, net: view.net, scope, groupKey, saw: saw ?? NOTHING_SEEN.saw }),
       );
       if ("failed" in res) return mayHaveGoneThrough(res.failed) ? { ok: false, error: FORM_MAY_NOT_HAVE_SAVED } : res;
-      // Another nine refused is changed on its own card, never by pressing here again: this card still showed nothing of it.
-      if (another && !res.ok && res.changed) seen.forget(fact);
+      // Another nine refused because it stands is changed on its own card, never by pressing here again: this card still showed nothing
+      // of it. So Holes and the buy-in go back to this card's own, or one more press would price this game with the other one's figure.
+      if (another && !res.ok && res.changed) {
+        seen.forget(fact);
+        boxBack();
+        setChosen(null);
+      }
       return res;
     }, settled);
   };
@@ -273,6 +301,7 @@ function RoundSkins({
     if (!list) return;
     const { ticks, shown } = list;
     setSetupPressed(false);
+    setStarted(null);
     setListPressed(true);
     setList({ ...list, sending: true });
     run(
@@ -322,11 +351,11 @@ function RoundSkins({
         <span className="card-title" style={{ fontSize: 15 }}>
           {/* The group's name leads when there is one, because on a page of
               several pots "Skins — net" four times over names nothing. */}
-          {/* And the nine, when it is not all eighteen: a group's front-nine
-              and full-round pots read identically, one above the other. */}
+          {/* And the holes, All 18 too (Golf, 25 Dec 2026): with two cards on the page, the one with
+              no holes named is the one names go into by mistake. */}
           {`${groupLabel ? `${groupLabel} — ` : ""}Skins — ${view.net ? "net" : "gross"}${
             // Not on a nine-hole round: the stored scope names nothing there.
-            view.roundHoles !== 9 && view.scope !== "full" ? ` · ${SCOPE_LABEL[view.scope]}` : ""
+            asksHoles ? ` · ${SCOPE_LABEL[view.scope]}` : ""
           }`}
         </span>
         {/*
@@ -466,10 +495,19 @@ function RoundSkins({
         {/* NOT ASKED OF A NINE-HOLE ROUND. There is only the nine: "All 18",
             "Front 9" and "Back 9" all played the same holes, and each used
             to save its own pot beside the last. */}
-        {view.roundHoles !== 9 && (
+        {asksHoles && (
           <div className="field" style={{ width: 150 }}>
             <label htmlFor={`${fid}-holes`}>Holes</label>
-            <select id={`${fid}-holes`} className="input" value={scope} onChange={(e) => setScope(e.target.value as SkinsScope)}>
+            <select
+              id={`${fid}-holes`}
+              className="input"
+              value={scope}
+              disabled={locked}
+              onChange={(e) => {
+                setStarted(null);
+                setChosen(e.target.value as SkinsScope);
+              }}
+            >
               {(["full", "front", "back"] as const).map((s) => (
                 <option key={s} value={s}>{SCOPE_LABEL[s]}</option>
               ))}
@@ -477,11 +515,22 @@ function RoundSkins({
           </div>
         )}
         <button type="button" className="btn btn-primary" disabled={pending || locked} onClick={saveSetup}>
-          Save
+          {another ? words.start : "Save"}
         </button>
         {setupRefusal && (
           <p className="form-error" role="alert" style={{ margin: 0, flexBasis: "100%" }} ref={bringIntoView}>
             <Icon name="warning-circle" /> {setupRefusal}
+          </p>
+        )}
+        {another && (
+          <p id={whyShut} role="status" style={{ margin: 0, flexBasis: "100%", fontSize: 13.5, lineHeight: 1.5 }}>
+            {words.whoseList}
+          </p>
+        )}
+        {/* Not on a card the page has drawn again as the very game that was started. */}
+        {started && !another && started !== view.scope && (
+          <p role="status" style={{ margin: 0, flexBasis: "100%", fontSize: 13.5, lineHeight: 1.5 }}>
+            {anotherGameWords(view.scope, started).started}
           </p>
         )}
       </div>
@@ -504,8 +553,14 @@ function RoundSkins({
             type="button"
             className="btn btn-secondary"
             style={{ padding: "2px 10px", fontSize: 13, marginLeft: "auto" }}
-            disabled={list?.sending ?? false}
-            onClick={() => (list ? setList(null) : openList())}
+            // Cancel is never shut by Holes: it writes nothing.
+            disabled={list ? list.sending : another}
+            aria-describedby={list ? undefined : whyShut}
+            onClick={() => {
+              setStarted(null);
+              if (list) setList(null);
+              else openList();
+            }}
           >
             {list ? "Cancel" : "Change"}
           </button>
@@ -542,10 +597,12 @@ function RoundSkins({
                 <TickIn
                   key={id}
                   name={name(id)}
-                  disabled={pending}
+                  disabled={pending || another}
+                  describedBy={whyShut}
                   onClick={() => {
                     setSetupPressed(false);
                     setListPressed(false);
+                    setStarted(null);
                     run(() => confirmSkinsEntry(activeStageId, view.net, view.scope, groupKey, id, true));
                   }}
                 />
@@ -565,7 +622,8 @@ function RoundSkins({
                   <input
                     type="checkbox"
                     checked={list.ticks.includes(f.id)}
-                    disabled={list.sending}
+                    disabled={list.sending || another}
+                    aria-describedby={whyShut}
                     onChange={(e) => tick([f.id], e.target.checked)}
                   />
                   <span className="dot" />
@@ -578,7 +636,8 @@ function RoundSkins({
                   <input
                     type="checkbox"
                     checked={list.ticks.includes(k.id)}
-                    disabled={list.sending}
+                    disabled={list.sending || another}
+                    aria-describedby={whyShut}
                     onChange={(e) => tick([k.id], e.target.checked)}
                   />
                   <span className="dot" />
@@ -595,7 +654,8 @@ function RoundSkins({
               <button
                 type="button"
                 className="btn btn-primary"
-                disabled={pending}
+                disabled={pending || another}
+                aria-describedby={whyShut}
                 onClick={saveList}
               >
                 Save who paid in
@@ -603,7 +663,8 @@ function RoundSkins({
               <button
                 type="button"
                 className="btn btn-ghost"
-                disabled={pending}
+                disabled={pending || another}
+                aria-describedby={whyShut}
                 onClick={() => tick(withCard, true)}
               >
                 Everyone with a card
@@ -802,10 +863,12 @@ function RoundSkins({
           title="Remove this pot"
           confirmLabel="Remove the pot"
           note={`${view.entrantIds.length} ${view.entrantIds.length === 1 ? "person has" : "people have"} paid in.`}
-          disabled={pending || locked}
+          disabled={pending || locked || another}
+          describedBy={whyShut}
           onConfirm={() => {
             setSetupPressed(false);
             setListPressed(false);
+            setStarted(null);
             run(() => removeSkinsPot(activeStageId, view.net, view.scope, groupKey));
           }}
         />

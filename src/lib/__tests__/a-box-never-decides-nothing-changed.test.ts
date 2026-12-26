@@ -214,9 +214,6 @@ const FORMS_JUDGED: Record<string, Record<string, string>> = {
     "JSON.stringify(carryDraft) !== JSON.stringify": "the same",
     "left.length === unplayed.length": "how many rounds could not be changed",
   },
-  // Piece D (23 Dec 2026): which pot the Save is for. Another nine is another pot, sent having seen nothing there, and the door refuses
-  // it where one already stands; the same pot sends only what was typed, with what the box showed (`useSeenFigures`).
-  "src/components/SkinsPotClient.tsx": { "scope !== view.scope": "which pot the Save is for: another nine is sent having seen nothing there, and the door refuses it where one stands" },
   "src/components/ScoringClient.tsx": { "i === order.length": WHICH },
   "src/components/StrokePlayEntry.tsx": { "JSON.stringify(snapshot[id] ?? []) !== lastSent.current": LAST_SENT, "c.id === id": WHICH },
   "src/components/ThemePicker.tsx": {

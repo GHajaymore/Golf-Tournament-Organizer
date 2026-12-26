@@ -3,7 +3,7 @@ import { wholeMoney } from "@/lib/domain/money-format";
 import { golfTermsFor, inClubWords, type GolfTerm } from "@/lib/domain/golf-terms";
 import type { OrgLimits } from "@/lib/services/limits";
 import { Suspense } from "react";
-import { PURCHASABLE_PLANS } from "@/lib/domain/billing";
+import { PURCHASABLE_PLANS, type PaymentAtStripe } from "@/lib/domain/billing";
 import { Icon } from "./Icon";
 import { PlanBilling } from "./PlanBilling";
 
@@ -62,6 +62,13 @@ export function PlanPanel({
     archive?: { lapsed: string; until: string; tournaments: number } | null;
     /** Stripe gave up on the card but the subscription is still there: paying it carries on. */
     unpaid?: boolean;
+    /** A FIRST payment that has not cleared (`firstPaymentOnRow`): the club stays on its plan until it does. */
+    firstPayment?: PaymentAtStripe | null;
+    /**
+     * The row's subscription is in a paying status, so its plan is one a payment that CLEARED put on,
+     * not merely one on the row (an owner-given plan beside a first payment still clearing, M4).
+     */
+    paying?: boolean;
     discountCode?: string;
     discountNote?: { ok: boolean; text: string };
   };
@@ -229,6 +236,10 @@ export function PlanPanel({
           it off, the panel says what it always said. */}
       {billing?.enabled ? (
         <Suspense fallback={null}>
+          {/* While a first payment clears the club stays on the plan it is on, and the limits clause asks
+              the one question the 11th entry's refusal asks (`standing.enforced`, never the terms alone).
+              The page always hands `standing`; drawn without it, the stricter claim is made. The return
+              line names a plan only when a payment that cleared put it on (`paying`, M4). */}
           <PlanBilling
             offers={PURCHASABLE_PLANS.filter((k) => k !== current.key).flatMap((k) => {
               const p = PLANS[k];
@@ -242,6 +253,10 @@ export function PlanPanel({
             canEdit={billing.canEdit}
             archive={billing.archive ?? undefined}
             unpaid={billing.unpaid}
+            firstPayment={
+              billing.firstPayment ? { ...billing.firstPayment, current: current.key, enforced: standing?.enforced ?? true } : null
+            }
+            planOn={billing.hasSubscription && billing.paying && current.key !== "free" ? current.key : null}
             discountCode={billing.discountCode}
             discountNote={billing.discountNote}
           />
