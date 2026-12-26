@@ -1,6 +1,5 @@
 "use client";
 import { usePathname, useSearchParams } from "next/navigation";
-import "./phone.css";
 import Link from "@/components/RoomLink";
 import { Icon } from "@/components/Icon";
 import type { StepperPress } from "@/components/LifecycleStepper";

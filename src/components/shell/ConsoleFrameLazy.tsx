@@ -1,5 +1,6 @@
 "use client";
 import dynamic from "next/dynamic";
+import "./shell.css";
 import { orNeedsSignal } from "../LazyPanel";
 import type { ConsoleFrameProps } from "./ConsoleFrame";
 

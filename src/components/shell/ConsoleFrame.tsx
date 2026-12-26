@@ -1,7 +1,6 @@
 "use client";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
-import "./shell.css";
 import { KEEPS_SIDEBAR, clubScreens, keepsSidebar } from "@/lib/shell-here";
 import { EventRail, type EventRailProps } from "./EventRail";
 import { TopBar, type TopBarProps } from "./TopBar";

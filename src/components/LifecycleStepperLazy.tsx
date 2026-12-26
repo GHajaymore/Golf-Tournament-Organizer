@@ -1,5 +1,6 @@
 "use client";
 import dynamic from "next/dynamic";
+import "./lifecycle-stepper.css";
 import { orNeedsSignal } from "./LazyPanel";
 import type { LifecycleTrack } from "@/lib/domain/lifecycle-track";
 import type { StepperPress } from "./LifecycleStepper";

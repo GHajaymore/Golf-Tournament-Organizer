@@ -1,5 +1,6 @@
 "use client";
 import dynamic from "next/dynamic";
+import "./phone.css";
 import { orNeedsSignal } from "../LazyPanel";
 import type { PhoneBarProps } from "./PhoneBar";
 import type { PhoneFootProps } from "./PhoneFoot";
