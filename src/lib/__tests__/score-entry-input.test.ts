@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { parseHoleTranscript, type SpokenPlayer } from "@/lib/domain/score-entry-input";
-import { parseStrokesTranscript } from "@/lib/domain/stroke";
+import { parseStrokesTranscript } from "@/lib/domain/spoken-figures";
 
 const group: SpokenPlayer[] = [
   { id: "me", name: "Alex Rowan", isMe: true },

@@ -1,7 +1,7 @@
 import { holesListed, sameHole, type AnyHole } from "@/lib/domain/card-write";
 import { holeNumber } from "@/lib/domain/hole-number";
 import { holeWords, type KeptHole } from "@/lib/domain/phone-card";
-import type { SpokenStop } from "@/lib/domain/stroke";
+import type { SpokenStop } from "@/lib/domain/spoken-figures";
 
 /**
  * A SPOKEN SCORE GOES ON THE HOLE IT WAS SAID FOR, OR NOWHERE (26 Dec 2026).
@@ -117,8 +117,16 @@ export function holeStoppedWords(stop: SpokenStop | null, hole: number, alone: b
   if (!stop) return "";
   if (stop.why === "hole-named") return `You named a hole, so nothing you said was put in. This microphone is for hole ${hole} only: say only the scores.`;
   if (stop.why === "two-of-that-name") return `Stopped at “${stop.at}”: two players here have that name. Put those scores in by hand.`;
-  return `Stopped at “${stop.at}”. ${alone ? `Put hole ${hole} in by hand.` : "Nothing from there on was put in. Put those scores in by hand."}`;
+  const next = alone
+    ? `Put hole ${hole} in by hand.`
+    : stop.why === "picked-up-last"
+      ? "If somebody picked up, put that in by hand."
+      : "Nothing from there on was put in. Put those scores in by hand.";
+  return `Stopped at “${stop.at}”. ${next}`;
 }
+
+/** Said whole of every sentence that was lost whole. A line that says it is kept over a change of view: she may still be speaking. */
+export const NOTHING_PUT_IN = "Nothing you said was put in.";
 
 /** How a card is shut to a spoken score, asked when the speech ends. "": it takes one. */
 export type ShutToSpeech = "" | "certified" | "approved" | "flagged";
@@ -129,18 +137,18 @@ export type ShutToSpeech = "" | "certified" | "approved" | "flagged";
  */
 export function spokenShutWords(as: ShutToSpeech, on: { who?: string; figure?: number; already?: boolean } = {}): string {
   const card = `${on.who ? `${on.who}’s` : "This"} card ${on.already ? `is ${as}` : `was ${as} while you spoke`}.`;
-  const lost = on.figure === undefined ? "Nothing you said was put in." : `The ${on.figure} you said was not put in.`;
+  const lost = on.figure === undefined ? NOTHING_PUT_IN : `The ${on.figure} you said was not put in.`;
   return `${card} ${lost}${on.who || as === "approved" ? "" : " To change a score, press Change my card."}`;
 }
 
 /** Drawn again, or being changed at the desk: a figure said for one pair is never put on another's card. */
-export const MATCH_CHANGED_WHILE_SPEAKING = "This match was changed while you spoke. Nothing you said was put in.";
+export const MATCH_CHANGED_WHILE_SPEAKING = `This match was changed while you spoke. ${NOTHING_PUT_IN}`;
 
 const STOPPED_BY = {
   hand: "You put a score in by hand",
   clear: "You pressed Clear",
   certify: "You pressed Certify",
-  card: "The card on the screen changed",
+  card: "The screen changed",
 };
 export type StoppedBy = keyof typeof STOPPED_BY;
 
@@ -149,5 +157,5 @@ export type StoppedBy = keyof typeof STOPPED_BY;
  * and 4, and nobody can know which. Saying it again is safe, because nothing went in.
  */
 export function micStoppedWords(by: StoppedBy): string {
-  return `${STOPPED_BY[by]}, so the microphone stopped. Nothing you said was put in.`;
+  return `${STOPPED_BY[by]}, so the microphone stopped. ${NOTHING_PUT_IN}`;
 }

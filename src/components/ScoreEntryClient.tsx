@@ -10,8 +10,8 @@ import {
   matchStandingText,
   sideThatConceded,
 } from "@/lib/domain/match";
-import { parseStrokesTranscript, strokesStop } from "@/lib/domain/stroke";
-import { cardStoppedWords, MATCH_CHANGED_WHILE_SPEAKING, micPressed, micStoppedWords, spokenOver, type StoppedBy } from "@/lib/domain/spoken-holes";
+import { parseStrokesTranscript, strokesStop } from "@/lib/domain/spoken-figures";
+import { cardStoppedWords, MATCH_CHANGED_WHILE_SPEAKING, micPressed, micStoppedWords, NOTHING_PUT_IN, spokenOver, type StoppedBy } from "@/lib/domain/spoken-holes";
 import { SpokenLeft, useSpokenLeft } from "./SpokenLeft";
 import type { HoleResult } from "@/lib/domain/types";
 import { useFormatting } from "@/components/CurrencyProvider";
@@ -929,6 +929,19 @@ function EntryScreen({
     recognitionRef.current?.stop();
     setListening(null);
     setListenHint(micStoppedWords(by));
+  };
+  // The screen was left: what is heard after that goes nowhere.
+  useEffect(
+    () => () => {
+      speech.current = null;
+      recognitionRef.current?.stop();
+    },
+    [],
+  );
+  /** Another view of the card. What was heard on the last one is read by then; that nothing went in is said here too. */
+  const show = (view: "hole" | "card") => {
+    if (listening === null && !listenHint.includes(NOTHING_PUT_IN)) setListenHint("");
+    setCardView(view);
   };
   /** What was said and is not on a side's card, by its match and side: until that hole is pressed, or reads it. */
   const spoken = useSpokenLeft((id) => {
@@ -2579,7 +2592,7 @@ function EntryScreen({
                     key={v}
                     type="button"
                     className="btn btn-secondary"
-                    onClick={() => setCardView(v)}
+                    onClick={() => show(v)}
                     aria-pressed={cardView === v}
                     style={
                       cardView === v
@@ -2611,6 +2624,8 @@ function EntryScreen({
                   meId={meId === active.aId ? "A" : meId === active.bId ? "B" : undefined}
                   voice={casual}
                   onSet={(pid, i, v, bySpeech) => {
+                    // The full card's line on the last speech has been read by the next score.
+                    if (speech.current === null) setListenHint("");
                     if (!applyStroke(pid === "A" ? "A" : "B", i, v, bySpeech)) return MATCH_CHANGED_WHILE_SPEAKING;
                   }}
                   spoken={{
@@ -2618,6 +2633,7 @@ function EntryScreen({
                     add: (id, left) => spoken.add(`${active.id}:${id}`, left),
                     pressed: (id, hole) => spoken.pressed(`${active.id}:${id}`, hole),
                   }}
+                  onMicLost={() => setListenHint(micStoppedWords("card"))}
                 />
               ) : (
               <div className="sc-wrap">
@@ -2787,15 +2803,15 @@ function EntryScreen({
                   mic does. Only beside the grid, where those mics are. The
                   screen's one note used to sit with the hole-results mic (gone,
                   2026-11-09), in a mode never shown with this one, so these
-                  mics had no note on screen at all. */}
-              {cardView === "card" && (
-                <>
-                  <p className="text-muted" style={{ fontSize: 13, margin: "8px 0 0" }}>
-                    {listenHint || "Tap a player's mic and read their scores in order, e.g. “four, par, birdie, six”."}
-                  </p>
-                  <MicNote style={{ marginTop: 4 }} />
-                </>
+                  mics had no note on screen at all. WHAT A MIC DID is said on
+                  both views (26 Dec 2026): she may have gone to the holes, or
+                  from them, while it listened. */}
+              {(cardView === "card" || listenHint !== "") && (
+                <p className="text-muted" style={{ fontSize: 13, margin: "8px 0 0" }}>
+                  {listenHint || "Tap a player's mic and read their scores in order, e.g. “four, par, birdie, six”."}
+                </p>
               )}
+              {cardView === "card" && <MicNote style={{ marginTop: 4 }} />}
               <SpokenLeft cards={SLOTS.map((slot) => ({ who: slot === "A" ? active.aName : active.bName, left: spoken.of(`${active.id}:${slot}`) }))} firstHole={firstHole} />
             </div>
           )}
@@ -2883,7 +2899,7 @@ function EntryScreen({
                   type="button"
                   className="btn btn-secondary"
                   style={{ minHeight: 44 }}
-                  onClick={() => setCardView(cardView === "hole" ? "card" : "hole")}
+                  onClick={() => show(cardView === "hole" ? "card" : "hole")}
                 >
                   <Icon name={cardView === "hole" ? "ph ph-table" : "ph ph-flag"} />{" "}
                   {cardView === "hole" ? "See the full card" : "Back to the hole"}

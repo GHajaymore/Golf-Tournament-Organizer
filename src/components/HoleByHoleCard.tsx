@@ -155,7 +155,7 @@ export function HoleByHoleCard({
   spoken?: ReturnType<typeof useSpokenLeft>;
   /** Raised by a press outside this card that ends the listening (Certify): nothing heard goes in. */
   stopMic?: number;
-  /** This card went, or drew other players, while somebody was speaking: nothing said goes in, and only the screen above can say so. */
+  /** This card went, or drew other players, while somebody was speaking: nothing said goes in, and the screen above says so. Absent: said here, where this card is still drawn. */
   onMicLost?: () => void;
   /** The holes can be looked at and none changed: a copy for another pair is still on its way (`DrawnAgainNote` says so above). */
   readOnly?: boolean;
@@ -285,6 +285,8 @@ export function HoleByHoleCard({
     return openOn(fresh ?? last);
   });
   const { hole } = place;
+  const holeNow = useRef(hole);
+  holeNow.current = hole;
   /**
    * WHOSE SCORE THE PAD TAKES. Kept, never worked out from who is missing: a
    * partner's card arriving from their own phone must not change whose key is
@@ -427,8 +429,9 @@ export function HoleByHoleCard({
     speech.current = null;
     dictationRef.current?.stop();
     setListening(false);
-    setNotTaken(micStoppedWords(by));
-    if (by === "card") latest.current.onMicLost?.();
+    // Said once: by the screen above where it can, for this pad may be gone.
+    if (by === "card" && latest.current.onMicLost) latest.current.onMicLost();
+    else setNotTaken(micStoppedWords(by));
   };
   const onTheCard = players.map((p) => p.id).join(" ");
   // The cards on the screen are others now, or it is gone: a score said for one is never put on another.
@@ -460,11 +463,10 @@ export function HoleByHoleCard({
         const why: string[] = [];
         for (const { id, signed, shut, from } of pressed) {
           const figure = got[id];
-          // A card signed before the press takes nothing from here, so it is not said to have.
-          if (figure === undefined || signed) continue;
+          if (figure === undefined) continue;
           const as = latest.current.shutAs?.(id) || (latest.current.players.find((p) => p.id === id)?.signed ? "certified" : "");
           if (as !== "") {
-            why.push(spokenShutWords(as, solo ? {} : { who: labelOf(id), figure, already: shut !== "" }));
+            why.push(spokenShutWords(as, solo ? {} : { who: labelOf(id), figure, already: signed || shut !== "" }));
             continue;
           }
           const over = spokenOver(from, [figure], latest.current.cellsOf(id));
@@ -486,12 +488,16 @@ export function HoleByHoleCard({
           setPlace((p) => (p.hole === hole ? { ...p, wasComplete: heardAll } : p));
         }
         const stopped = holeStoppedWords(holeStop(transcript, pressed, par ?? 4, holeNo), holeNo, solo);
+        // She may be on another hole by now, and a score tapped there puts nothing right on this one.
+        const movedOn = holeNow.current !== hole;
+        const what = `Heard “${transcript}”${movedOn ? ` for hole ${holeNo}` : ""}`;
+        const fix = movedOn ? `To change it, go back to hole ${holeNo}.` : solo ? "Check it, and tap the right score to fix it." : "Check them. Tap a name to fix one.";
         setHeard(
           (put.length
-            ? `Heard “${transcript}” — ${put.map((id) => `${labelOf(id)} ${got[id]}`).join(", ")}. ${solo ? "Check it, and tap the right score to fix it." : "Check them. Tap a name to fix one."}`
+            ? `${what} — ${put.map((id) => `${labelOf(id)} ${got[id]}`).join(", ")}. ${fix}`
             : any || stopped
-              ? `Heard “${transcript}”.`
-              : `Heard “${transcript}” but no scores in it. Try “four five three four”.`) + (stopped && ` ${stopped}`),
+              ? `${what}.`
+              : `${what} but no scores in it. Try “four five three four”.`) + (stopped && ` ${stopped}`),
         );
       },
       onError: () => {

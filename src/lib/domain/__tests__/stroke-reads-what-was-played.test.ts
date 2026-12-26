@@ -1,13 +1,6 @@
 import { describe, it, expect } from "vitest";
-import {
-  computeStrokeCard,
-  expandDigitRuns,
-  parseStrokesTranscript,
-  rankStrokeIndex,
-  readScoreToken,
-  strokesReceivedOnHolesPlayed,
-  transcriptTokens,
-} from "@/lib/domain/stroke";
+import { expandDigitRuns, parseStrokesTranscript, readScoreToken, transcriptTokens } from "@/lib/domain/spoken-figures";
+import { computeStrokeCard, rankStrokeIndex, strokesReceivedOnHolesPlayed } from "@/lib/domain/stroke";
 
 /**
  * WHAT `stroke.ts` COUNTS IS WHAT WAS PLAYED, AND WHAT WAS SAID (2026-11-02).

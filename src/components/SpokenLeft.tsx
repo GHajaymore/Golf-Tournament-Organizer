@@ -1,15 +1,16 @@
 "use client";
 import type { AnyHole } from "@/lib/domain/card-write";
 import { spokenLeftTogether, spokenLeftWords, type CardLeft, type LeftOut } from "@/lib/domain/spoken-holes";
-import { useSaidOverCards } from "./useSaidOver";
+import { useSaidOverCards, type ToldKept } from "./useSaidOver";
 
 /**
  * WHAT WAS SAID AND NOT PUT IN, card by card: until that hole is pressed, or reads what was said. Held as every other score that is not
- * on the card is (`useSaidOverCards`), so a hole changed once more is named with its last score.
+ * on the card is (`useSaidOverCards`), so a hole changed once more is named with its last score. `keptBy`: another's `kept`.
  */
-export function useSpokenLeft(cellsOf: (id: string) => readonly (AnyHole | null)[]) {
-  const said = useSaidOverCards(cellsOf);
+export function useSpokenLeft(cellsOf: (id: string) => readonly (AnyHole | null)[], keptBy?: ToldKept) {
+  const said = useSaidOverCards(cellsOf, keptBy);
   return {
+    kept: said.kept,
     of: (id: string): LeftOut[] => said.of(id).flatMap(({ index, mine, now }) => (typeof mine === "number" ? [{ hole: index, figure: mine, now }] : [])),
     add: (id: string, left: readonly LeftOut[]): void => said.add(id, left.map(({ hole, figure, now }) => ({ index: hole, mine: figure, now }))),
     pressed: said.pressed,

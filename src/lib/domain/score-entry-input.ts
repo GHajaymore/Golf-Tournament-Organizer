@@ -1,5 +1,5 @@
 import { isStroke } from "./score-payload";
-import { joiningWords, namesAHole, notAScore, onTheHole, readScoreToken, stopOf, transcriptTokens, wordsAsHeard, type SpokenStop } from "./stroke";
+import { joiningWords, namesAHole, notAScore, onTheHole, readScoreToken, stopOf, transcriptTokens, wordsAsHeard, type SpokenStop } from "./spoken-figures";
 
 /**
  * The two quick ways a player gets numbers onto a card without tapping every
@@ -61,6 +61,9 @@ export interface SpokenPlayer {
  * player's card has no next player, so there a word that is no score is still
  * passed over. A hole named, and a number that is no score, stop both.
  *
+ * "SEVEN, PICKED UP" IS NOT A 7 (Golf Product Lead, 26 Dec 2026). It is how a golfer says it, and picked up and holed in 7 are two
+ * answers. On one player's hole nothing goes in; where everybody in a group has a score by then, the scores stay and it is said.
+ *
  * Returns only what was heard. A player nobody mentioned is absent, not null,
  * so a partial dictation never blanks a score already on the card.
  */
@@ -74,7 +77,7 @@ export function parseHoleTranscript(
   return readTheHole(transcript, players, par, hole).scores;
 }
 
-/** Where the reader above stopped, for `holeStoppedWords`: null where it read everything, or had a score for everybody by then. */
+/** Where the reader above stopped, for `holeStoppedWords`: null where it read everything, or had a score for everybody and nobody picked up. */
 export function holeStop(transcript: string, players: readonly SpokenPlayer[], par: number, hole: number): SpokenStop | null {
   return readTheHole(transcript, players, par, hole).stop;
 }
@@ -141,11 +144,15 @@ function readTheHole(
     const joins = no ? 0 : joiningWords(tokens, j);
     const twins = named === null;
     if (no || twins || namesAHole(tokens, j) || (joins === 0 && !alone)) {
-      // Nothing after it is anybody's. It is read on for one thing: a hole named anywhere means nothing of the sentence goes in.
+      // Nothing after it is anybody's. It is read on for two things: a hole named anywhere means nothing of the sentence goes in,
+      // and "picked up" is somebody's hole that no score here answers.
       const at = tokens.findIndex((_, k) => k >= j && namesAHole(tokens, k));
       if (at >= 0) return { scores: {}, stop: { at: heard[at], why: "hole-named" } };
-      if (players.every((p) => out[p.id] !== undefined)) return { scores: out, stop: null };
-      return { scores: out, stop: stopOf(twins ? "two-of-that-name" : (no?.why ?? "word"), heard.slice(j, j + (no?.words ?? 1)).join(" "), tokens) };
+      const up = tokens.findIndex((_, k) => k >= j && notAScore(tokens, k)?.why === "picked-up");
+      const pickedUp = up >= 0 ? stopOf(notAScore(tokens, up), heard, tokens, up) : null;
+      if (alone && pickedUp) return { scores: {}, stop: pickedUp };
+      if (players.some((p) => out[p.id] === undefined)) return { scores: out, stop: stopOf(twins ? { words: 1, why: "two-of-that-name" } : no, heard, tokens, j) };
+      return { scores: out, stop: pickedUp && { ...pickedUp, why: "picked-up-last" } };
     }
     j += joins || 1;
   }

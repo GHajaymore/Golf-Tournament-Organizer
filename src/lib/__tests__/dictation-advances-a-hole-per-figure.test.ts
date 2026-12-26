@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseStrokesTranscript, expandDigitRuns } from "@/lib/domain/stroke";
+import { parseStrokesTranscript, expandDigitRuns } from "@/lib/domain/spoken-figures";
 
 /**
  * SAYING A CARD STRAIGHT THROUGH FILLS A HOLE PER FIGURE.

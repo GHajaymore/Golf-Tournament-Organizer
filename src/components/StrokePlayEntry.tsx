@@ -8,11 +8,10 @@ import { ScorecardTable, type CardBrand } from "@/components/ScorecardTable";
 import {
   computeStrokeCard,
   toParText,
-  parseStrokesTranscript,
-  strokesStop,
   stablefordPointsForHole,
   modifiedStablefordForHole,
 } from "@/lib/domain/stroke";
+import { parseStrokesTranscript, strokesStop } from "@/lib/domain/spoken-figures";
 import { cardTotals, TOTAL_LABEL } from "@/lib/domain/card-totals";
 import { CERTIFIED_CARD_REFUSAL, isCardLocked, LOCKED_CARD_REFUSAL, type CertificateSays } from "@/lib/domain/card-approval";
 import { DESK_CERTIFIED_SINCE, DESK_CHANGES_CERTIFIED } from "@/lib/domain/card-review";
@@ -23,7 +22,7 @@ import { DeskCertifiedCard } from "@/components/DeskCertifiedCard";
 import { cardGrossTotal } from "@/lib/domain/card-gross";
 import { ChangedOnCards } from "@/components/ChangedHole";
 import { askedAbout, sameHole, twoAnswers } from "@/lib/domain/card-write";
-import { cardStoppedWords, micPressed, micStoppedWords, spokenOver, spokenShutWords, type ShutToSpeech, type StoppedBy } from "@/lib/domain/spoken-holes";
+import { cardStoppedWords, micPressed, micStoppedWords, NOTHING_PUT_IN, spokenOver, spokenShutWords, type ShutToSpeech, type StoppedBy } from "@/lib/domain/spoken-holes";
 import { SpokenLeft, useSpokenLeft } from "./SpokenLeft";
 import { cardPickUps, pickUpFigure } from "@/lib/domain/card-points";
 import { pointsTableOf } from "@/lib/domain/points-table";
@@ -94,6 +93,8 @@ export function progressLine(card: { front: number; back: number; played: number
 
 /** Said of an approved card with scores typed on it: never sent, and the way to change it, in the words the Save note uses. */
 const APPROVED_NOT_SENT = "the card is already approved, so it was not changed. An organizer can reopen it below to correct it.";
+
+const TAP_THE_MIC = "Tap the mic and read scores in order, e.g. “four, par, birdie, six”.";
 
 export function StrokePlayEntry({
   players,
@@ -385,7 +386,7 @@ export function StrokePlayEntry({
   };
 
   const [listening, setListening] = useState(false);
-  const [listenHint, setListenHint] = useState("Tap the mic and read scores in order, e.g. “four, par, birdie, six”.");
+  const [listenHint, setListenHint] = useState(TAP_THE_MIC);
   const recognitionRef = useRef<Dictation | null>(null);
   /** The card being spoken for; null once nothing heard may go in. */
   const speech = useRef<{ id: string } | null>(null);
@@ -397,6 +398,14 @@ export function StrokePlayEntry({
     setListening(false);
     setListenHint(micStoppedWords(by));
   };
+  // The screen was left: what is heard after that goes nowhere.
+  useEffect(
+    () => () => {
+      speech.current = null;
+      recognitionRef.current?.stop();
+    },
+    [],
+  );
   /** The cards as they are NOW: the microphone answers seconds after it was pressed, and a score may go in meanwhile. */
   const cardsNow = useRef(cards);
   cardsNow.current = cards;
@@ -1204,9 +1213,15 @@ export function StrokePlayEntry({
             meId={meId && cardPlayers.some((p) => p.id === meId) ? meId : undefined}
             voice={casual}
             // A score put in here was holed out in it, whatever the figure (A063).
-            onSet={(pid, i, v, bySpeech) => keepHole(pid, i, holedIn(v), bySpeech)}
+            onSet={(pid, i, v, bySpeech) => {
+              // That nothing went in is read by the next score.
+              if (speech.current === null && listenHint.includes(NOTHING_PUT_IN)) setListenHint(TAP_THE_MIC);
+              keepHole(pid, i, holedIn(v), bySpeech);
+            }}
             shutAs={shutAs}
             spoken={spoken}
+            // Said beside the desk's own microphone, which a casual round has not.
+            onMicLost={casual ? undefined : () => setListenHint(micStoppedWords("card"))}
             // The phones' own button: the committee sees which holes were picked up, and puts one right.
             {...(table ? { pickedUp: Object.fromEntries(cardPlayers.map((p) => [p.id, pickedUpOn(p.id)])), onPickUp: pickUp } : {})}
           />

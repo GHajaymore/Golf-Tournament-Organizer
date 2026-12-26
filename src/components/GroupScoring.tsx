@@ -12,6 +12,9 @@ import { cardPickUps, pickUpFigure, type PointsTable } from "@/lib/domain/card-p
 import { figuresOf, holedIn, keptCard, marksOf, pickedUpAt, type KeptHole } from "@/lib/domain/phone-card";
 import { isPartnerCardSigned } from "@/lib/domain/card-approval";
 import type { ShutToSpeech } from "@/lib/domain/spoken-holes";
+import { distinctLabels } from "@/lib/format";
+import { SpokenLeft, useSpokenLeft } from "./SpokenLeft";
+import type { ToldKept } from "./useSaidOver";
 import type { DrawnFor } from "@/lib/domain/card-drawn-for";
 import { ordered, type SaveFrom } from "@/lib/domain/save-order";
 
@@ -99,6 +102,12 @@ type GroupScoringProps = {
   myShutAs?: ShutToSpeech;
   stopMic?: number;
   onMicLost?: () => void;
+  /**
+   * What was said and not put in, by player, kept by the screen above: this view goes when she looks at Me or the full card, and a
+   * line about a score she thinks went in must be there when she comes back, and on her own card before she certifies it. Absent:
+   * kept here.
+   */
+  saidLeft?: ToldKept;
   partners: GroupPartner[];
   /** The tournament takes whole cards only: keep them on the phone until whole. */
   holding: (strokes: (number | null)[]) => boolean;
@@ -153,6 +162,7 @@ function GroupCards({
   myShutAs = "",
   stopMic,
   onMicLost,
+  saidLeft,
   partners,
   holding,
   startHole = 1,
@@ -217,6 +227,9 @@ function GroupCards({
     return !isPartnerCardSigned(status) ? "" : status === "approved" || status === "certified" ? status : "flagged";
   };
 
+  const spoken = useSpokenLeft((id) => (id === me.id ? myStrokes : cards[id]) ?? [], saidLeft);
+  const labels = distinctLabels([me.name, ...partners.map((p) => p.name)]);
+
   return (
     <div>
       {partners.map((p) => (
@@ -264,6 +277,7 @@ function GroupCards({
         sync={groupSync}
         refusal={myRefusal}
         shutAs={shutAs}
+        spoken={spoken}
         stopMic={stopMic}
         onMicLost={onMicLost}
         {...(pointsTable
@@ -282,6 +296,14 @@ function GroupCards({
               };
             })()
           : {})}
+      />
+      {/* A signed card is not hers to put right here. */}
+      <SpokenLeft
+        cards={[
+          { who: labels[0], left: me.signed ? [] : spoken.of(me.id) },
+          ...partners.map((p, i) => ({ who: labels[i + 1], left: isPartnerCardSigned(p.status) ? [] : spoken.of(p.id) })),
+        ]}
+        firstHole={firstHole}
       />
 
       {/* Where each partner's card has got to — the same words the player's

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseHoleTranscript, type SpokenPlayer } from "@/lib/domain/score-entry-input";
-import { parseStrokesTranscript } from "@/lib/domain/stroke";
+import { parseStrokesTranscript } from "@/lib/domain/spoken-figures";
 
 /**
  * A SPOKEN CARD STOPS AT WHAT IS NO SCORE (26 Dec 2026).
