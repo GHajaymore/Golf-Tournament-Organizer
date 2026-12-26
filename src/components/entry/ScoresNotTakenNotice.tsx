@@ -1,6 +1,6 @@
 "use client";
 import { DrawnAgainNote } from "@/components/DrawnAgainNote";
-import { Icon } from "@/components/Icon";
+import { RefusalLine } from "@/components/RefusalLine";
 import { useAction } from "@/components/useAction";
 import { dismissScoresNotTaken } from "@/app/actions/tournament";
 import type { ScoresNotTaken } from "@/lib/services/scores-not-taken";
@@ -43,11 +43,7 @@ export function ScoresNotTakenNotice({ stageId, about, opens, onOpen }: { stageI
       >
         Got it
       </button>
-      {error && (
-        <p className="form-error" style={{ margin: 0 }}>
-          <Icon name="warning-circle" /> {error}
-        </p>
-      )}
+      <RefusalLine words={error} />
     </DrawnAgainNote>
   );
 }
