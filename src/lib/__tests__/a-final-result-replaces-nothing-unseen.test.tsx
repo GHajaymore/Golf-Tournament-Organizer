@@ -222,6 +222,18 @@ describe("what a result may write over", () => {
     expect(seenAtThePress(pressed, ["A", "B", n])).toEqual(["A", "B", n]);
     expect(seenAtThePress(pressed, ["A", "B", "H"])).toEqual(["A", "B", n]);
   });
+  // The club holds nothing: there is nothing to replace, and nothing on the card to look at (Golf's ruling d3, 25 Dec 2026).
+  it("no hole at all is said as no score, never as 0 holes", () => {
+    expect(resultOverWords({ holes: [n, n, n], result: false }, "Not started", "zz-Ann won 2&1")).toEqual({
+      ask: "The club has no score for this match now. Save zz-Ann won 2&1?",
+      kept: "Not saved. The club has no score for this match. Press Save result to enter it.",
+    });
+  });
+  it("CONTROL: a match conceded before a hole was played is a result, and is asked about as one", () => {
+    expect(resultOverWords({ holes: [n, n, n], result: true, conceded: true }, "zz-Bea conceded", "zz-Ann won 2&1").ask).toBe(
+      "This match has been entered somewhere else since you opened it: zz-Bea conceded. Replace that with zz-Ann won 2&1?",
+    );
+  });
   it("one hole is said as one", () => {
     const words = resultOverWords({ holes: ["A", n, n], result: false }, "Oaks 1 up with 2 to play", "Halved");
     expect(words.ask).toBe("1 hole of this match has been entered somewhere else since you opened it: Oaks 1 up with 2 to play. Replace it with Halved?");

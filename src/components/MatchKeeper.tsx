@@ -647,6 +647,8 @@ function TapCard(props: MatchKeeperProps) {
           }
           const words = resultOverWords(res.changed, standing(res.changed.holes, res.changed.result), standing(typed(), true));
           if (!window.confirm(words.ask)) {
+            // The club holds something else, so the button is not to go on saying "Result saved" of an earlier press.
+            setResultSaved(false);
             if (!res.changed.result) takeInTheirs(res.changed.holes);
             setError(words.kept);
             return;

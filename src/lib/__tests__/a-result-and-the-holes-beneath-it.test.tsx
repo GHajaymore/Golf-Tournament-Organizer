@@ -189,12 +189,14 @@ describe("the nines of a result, on the phone", () => {
   const THEIRS: ResultOnly = { front: "A", back: "H" };
   const holding = (nines: ResultOnly) => resultWritten("A", "3&2", SIX, nines);
   const ALL_THREE = "Result saved. Nassau: all three recorded.";
+  /** What happens between the two arrivals of the next save, where it is to arrive twice. */
+  let again: (() => void) | undefined;
   /** 3&2 to the Oaks with these nines, on a match a Nassau reads. `between`: the save reaches the club twice, and this happens in between. */
   const enters = async ({ between, before, answer = true }: { between?: () => void; before?: () => void; answer?: boolean }) => {
     atTheClub = aMatchAtTheClub(SIX, cleared());
     questions = [];
     vi.stubGlobal("confirm", (words: string) => (questions.push(words), answer));
-    let again = between;
+    again = between;
     phone.show(
       <MatchKeeper sides={{ ids: ["", ""], names: ["", ""] }} drawnAgain={false} kept={null}
         match={{ ...pair, asksNines: true, holes: BLANK, writeNo: atTheClub.writeNo() }} holes={SIX} pars={new Array<number>(SIX).fill(4)} stageId="s1"
@@ -244,6 +246,38 @@ describe("the nines of a result, on the phone", () => {
     expect(questions).toHaveLength(1);
     expect(atTheClub.held()).toEqual(holding(THEIRS));
     expect(phone.text()).not.toMatch(/recorded|Result saved|already saved/);
+  });
+
+  const NO_SCORE = "The club has no score for this match now. Save Oaks 3&2?";
+  it("mine is in, somebody else clears the match, and mine arrives again: asked, told that the club has no score, and on a no it stays clear", async () => {
+    await enters({ between: () => atTheClub.somebodyElsePuts(cleared()), answer: false });
+    expect(questions).toEqual([NO_SCORE]);
+    expect(atTheClub.held()).toEqual(cleared());
+    expect(phone.text()).toContain("Not saved. The club has no score for this match. Press Save result to enter it.");
+    expect(phone.text()).not.toMatch(/recorded|Result saved|0 holes/);
+    phone.press(phone.button("Save result"));
+    await settle();
+    expect(atTheClub.held(), "pressed again, it goes in").toEqual(holding(MINE));
+  });
+
+  it("the same of a result saved here before: after a no the button does not go on saying that it is saved", async () => {
+    await enters({});
+    expect(phone.text(), "CONTROL: saved").toContain(ALL_THREE);
+    again = () => atTheClub.somebodyElsePuts(cleared());
+    vi.stubGlobal("confirm", (words: string) => (questions.push(words), false));
+    phone.press(phone.button("Result saved"));
+    await settle();
+    expect(questions).toEqual([NO_SCORE]);
+    expect(atTheClub.held()).toEqual(cleared());
+    expect(phone.text()).toContain("Press Save result to enter it.");
+    expect(phone.text()).not.toMatch(/recorded|Result saved/);
+  });
+
+  it("the same, and on a yes it goes in", async () => {
+    await enters({ between: () => atTheClub.somebodyElsePuts(cleared()) });
+    expect(questions).toEqual([NO_SCORE]);
+    expect(atTheClub.held()).toEqual(holding(MINE));
+    expect(phone.text()).toContain(ALL_THREE);
   });
 
   it("CONTROL: mine is in and arrives again with nothing between: all three recorded", async () => {

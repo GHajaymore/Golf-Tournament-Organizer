@@ -129,6 +129,13 @@ export function resultOverWords(over: ResultOver, standing: string, mine: string
     };
   }
   const n = over.holes.filter((h) => h !== null).length;
+  // Cleared since: there is nothing to replace, and it said "0 holes" (Golf's ruling d3, 25 Dec 2026). A concession over a blank card is a result, above.
+  if (n === 0) {
+    return {
+      ask: `The club has no score for this match now. Save ${mine}?`,
+      kept: "Not saved. The club has no score for this match. Press Save result to enter it.",
+    };
+  }
   const holes = `${n} hole${n === 1 ? "" : "s"}`;
   return {
     ask: `${holes} of this match ${n === 1 ? "has" : "have"} been entered somewhere else since you opened it: ${standing}. Replace ${n === 1 ? "it" : "them"} with ${mine}?`,
