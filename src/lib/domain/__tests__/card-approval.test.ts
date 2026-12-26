@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { filledHoles, isCardLocked, CERTIFIED_LINE, CHANGE_MY_CARD_MS, cardOpensAsDrawn, certificateAfter, certificateSays, certifiedByAFile, certifiedCardOpens, itOpens, otherThanCertifiedWords, takenOffWords, type CardOpens, type CertificateAfter, type CertificateSays } from "../card-approval";
+import { CARD_NOT_REACHED_WORDS, CERTIFIED_LINE, CHANGE_MY_CARD_MS, cardOpensAsDrawn, certificateAfter, certificateSays, certificateStands, certifiedByAFile, certifiedCardOpens, filledHoles, flaggedLine, FOLLOWER_CERTIFIED_LINE, isCardLocked, itOpens, KEPT_COPY_CERTIFIED_WORDS, opensSince, otherThanCertifiedWords, takenOffWords, type CardOpens, type CertificateAfter, type CertificateSays } from "../card-approval";
 import { reviewCards, approvalSummary, needsAttention, type CardForReview } from "../card-review";
 
 /**
@@ -151,21 +151,65 @@ describe("what a stored card may be written out of", () => {
     ["staff", "open", false, "file", "refused"],
   ];
   it.each(RULED)("RED: certified, %s says %s, changes something: %s, may be opened: %s: %s", (who, says, changed, opens, is) => {
-    expect(certificateAfter({ status: "certified", signs: true, changed, says, staff: who === "staff", opens })).toBe(is);
+    expect(certificateAfter({ status: "certified", signed: true, signs: true, changed, says, staff: who === "staff", opens })).toBe(is);
   });
 
-  it("CONTROL: a card that is not certified has nothing to take off, and a flag stays across any edit", () => {
+  /**
+   * FLAGGED WITH THE CERTIFICATE UNDER IT ("A flag never opens a certified card", ruled 26 Dec 2026). To its player it is the certified
+   * card it was: the flag is a question to the committee and not a key. The committee puts the score right as it always has, and the
+   * flag stays on through it.
+   */
+  const FLAGGED: Row[] = [
+    ["player", null, true, "minutes", "refused"],
+    ["player", null, true, "approval", "refused"],
+    ["player", "change", true, "approval", "refused"],
+    ["player", null, false, "approval", "stands"],
+    ["player", "open", false, "minutes", "off"],
+    ["player", "open", false, "approval", "off"],
+    ["player", "open", false, "passed", "refused"],
+    ["player", "open", false, "file", "refused"],
+    ["staff", null, true, "passed", "stands"],
+    ["staff", "change", true, "approval", "stands"],
+    // An organizer who plays, on their own card: the button is the player's, by the minutes.
+    ["staff", "open", false, "passed", "refused"],
+    ["staff", "open", false, "minutes", "off"],
+  ];
+  it.each(FLAGGED)("RED: flagged after it was certified, %s says %s, changes something: %s, may be opened: %s: %s (cases 34 to 37, 40, 44)", (who, says, changed, opens, is) => {
+    expect(certificateAfter({ status: "disputed", signed: true, signs: true, changed, says, staff: who === "staff", opens })).toBe(is);
+  });
+
+  it("RED: a casual round's flagged card stops nobody, a certificate from before under it or not (case 51)", () => {
+    for (const signed of [true, false]) {
+      for (const says of [null, "open"] as const) {
+        expect(certificateAfter({ status: "disputed", signed, signs: false, changed: true, says, staff: false, opens: "passed" }), `${signed} ${says}`).toBe("stands");
+      }
+    }
+  });
+
+  it("whether a certificate stands: a certified card, and a flagged one that was certified first", () => {
+    const asked = (["entered", "certified", "disputed", "approved"] as const).map((status) => [status, certificateStands(status, false), certificateStands(status, true)]);
+    expect(asked).toEqual([
+      ["entered", false, false],
+      ["certified", true, true],
+      ["disputed", false, true],
+      ["approved", false, false],
+    ]);
+  });
+
+  it("CONTROL: a card that was never certified has nothing to take off, and a flag stays across any edit (case 47)", () => {
     // A dispute says this card is wrong and must never silently become approved: clearing it on an edit would hand the flag's own
     // subject the way to remove it.
     for (const status of ["disputed", "entered", "", "approved"]) {
       for (const says of [null, "open", "change"] as const) {
-        expect(certificateAfter({ status, signs: true, changed: true, says, staff: true, opens: "approval" }), `${status} ${says}`).toBe("stands");
+        for (const staff of [true, false]) {
+          expect(certificateAfter({ status, signed: false, signs: true, changed: true, says, staff, opens: "approval" }), `${status} ${says} ${staff}`).toBe("stands");
+        }
       }
     }
   });
 
   it("CONTROL: a round where nobody certifies refuses nobody over a certificate left from before", () => {
-    const left = { status: "certified", signs: false, staff: false, opens: "passed" as const };
+    const left = { status: "certified", signed: true, signs: false, staff: false, opens: "passed" as const };
     expect(certificateAfter({ ...left, changed: true, says: null })).toBe("off");
     expect(certificateAfter({ ...left, changed: false, says: null })).toBe("stands");
     expect(certificateAfter({ ...left, changed: false, says: "open" })).toBe("off");
@@ -227,11 +271,61 @@ describe("may the player still open it (Golf's decision, 26 Dec 2026)", () => {
     expect(CERTIFIED_LINE.minutes).not.toMatch(/committee|approve/i);
   });
 
-  it("the page asks it of a certified card alone, and says approved of an approved one", () => {
+  it("the page asks it of a card with a certificate on it, flagged since or not, and says approved of an approved one", () => {
     const round = { staffApproves: true, roundClosed: false, now: after(0) };
     const row = (status: string) => ({ status, certifiedBy: "Zed Zed", certifiedAt: TEN });
-    expect(["entered", "disputed", "certified", "approved"].map((status) => cardOpensAsDrawn(row(status), round))).toEqual([undefined, undefined, "approval", "approved"]);
+    expect(["entered", "disputed", "certified", "approved"].map((status) => cardOpensAsDrawn(row(status), round))).toEqual([undefined, "approval", "approval", "approved"]);
     expect(cardOpensAsDrawn(null, round)).toBeUndefined();
+    // Flagged, and nobody ever certified it: its pad is open, as it was.
+    expect(cardOpensAsDrawn({ status: "disputed", certifiedBy: "", certifiedAt: null }, round)).toBeUndefined();
+    // The flag starts no new 15 minutes and stops none.
+    const nobodyApproves = { staffApproves: false, roundClosed: false };
+    expect(cardOpensAsDrawn(row("disputed"), { ...nobodyApproves, now: after(14 * MINUTE) })).toBe("minutes");
+    expect(cardOpensAsDrawn(row("disputed"), { ...nobodyApproves, now: after(16 * MINUTE) })).toBe("passed");
+  });
+
+  it("a phone keeps what it was told for as long as the certificate stands, through a flag and back (cases 38 and 39)", () => {
+    // Flagged, and certified again: what the page was told, and never a new 15 minutes.
+    expect(opensSince("passed", "disputed", undefined, "minutes")).toBe("passed");
+    expect(opensSince("passed", "certified", undefined, "minutes")).toBe("passed");
+    // Certified on this phone a moment ago.
+    expect(opensSince(null, "certified", undefined, "minutes")).toBe("minutes");
+    // The club's own answer comes first: refused as passed, and just opened.
+    expect(opensSince("minutes", "certified", "passed", "minutes")).toBe("passed");
+    expect(opensSince("minutes", "entered", null, "minutes")).toBeNull();
+    // Approved, whatever was said before; reopened by an organizer and flagged, there is no certificate (case 46).
+    expect(opensSince("minutes", "approved", undefined, "minutes")).toBe("approved");
+    expect(opensSince("approved", "disputed", undefined, "minutes")).toBeNull();
+    // CONTROL: a card nobody certified, flagged or not.
+    expect([opensSince(null, "disputed", undefined, "minutes"), opensSince(null, "entered", undefined, "minutes")]).toEqual([null, null]);
+  });
+});
+
+describe("what a flagged card with its certificate under it says", () => {
+  const every: CardOpens[] = ["approval", "minutes", "passed", "file", "closed", "approved"];
+  it("RED: names the buttons that are there, and nobody but the committee where neither is", () => {
+    for (const opens of every.filter(itOpens)) {
+      expect(flaggedLine(opens, true), opens).toBe(
+        "Flagged as wrong. It stays off the leaderboard until this is settled. Press Change my card to put a score right. If it was right after all, press Certify my card.",
+      );
+    }
+    for (const opens of ["passed", "file", "closed"] as const) {
+      expect(flaggedLine(opens, true), opens).toBe(
+        "Flagged as wrong. It stays off the leaderboard until the committee settles it. If it was right after all, press Certify my card.",
+      );
+    }
+    // The committee cleared a hole: it cannot be certified, so nobody is told to.
+    for (const opens of every) expect(flaggedLine(opens, false), opens).toBe("Flagged as wrong. It stays off the leaderboard until the committee settles it.");
+  });
+
+  it("a certified card a phone may not open sends them to the committee, and names no button that phone does not draw (case 52)", () => {
+    expect(FOLLOWER_CERTIFIED_LINE).toBe("You've confirmed your card. Ask the committee if a score is wrong.");
+    expect(KEPT_COPY_CERTIFIED_WORDS).toBe("This card is certified, so nothing was saved. Ask the committee if a score is wrong.");
+    for (const words of [FOLLOWER_CERTIFIED_LINE, KEPT_COPY_CERTIFIED_WORDS]) expect(words).not.toMatch(/Change my card/);
+  });
+
+  it("Change my card with no answer says it may already be open, and what to do (cases 53 and 54)", () => {
+    expect(CARD_NOT_REACHED_WORDS).toBe("The club did not answer, so your card may already be open. No score was changed. Press Change my card again when you have signal.");
   });
 });
 

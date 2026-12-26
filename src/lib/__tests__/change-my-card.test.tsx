@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 // First, before any screen: the stand-ins are there.
 import { aFreshPhoneForEachRow, asking, club, DESK_SAVED, doing, end, enter, nextOut, open, out, phone, press, put, reload, says, screen, settle, wait, type Card, type Door } from "./lost-score-doors";
-import { aClubThatReadsTheOrder, certifiedAtTheClub, CLOSED_WORDS, MY_CARD_IN_ORDER, posted, ROUND_CODE_IN_ORDER, row, theClubPuts } from "./ordered-doors";
+import { aClubThatReadsTheOrder, certifiedAtTheClub, CLOSED_WORDS, flaggedAtTheClub, MY_CARD_IN_ORDER, posted, ROUND_CODE_IN_ORDER, row, theClubPuts } from "./ordered-doors";
 import { StrokePlayEntry } from "@/components/StrokePlayEntry";
-import { CARD_NOT_REACHED_WORDS, CARD_OPENED_WORDS, CERTIFIED_CARD_REFUSAL, CERTIFIED_LINE, NOT_OPENED_WORDS, type CardOpens } from "@/lib/domain/card-approval";
+import { CARD_NOT_REACHED_WORDS, CARD_OPENED_WORDS, CERTIFIED_CARD_REFUSAL, CERTIFIED_LINE, flaggedLine, NOT_OPENED_WORDS, type CardOpens } from "@/lib/domain/card-approval";
 import { DESK_CERTIFIED_SINCE, DESK_CHANGES_CERTIFIED } from "@/lib/domain/card-review";
 import { holedIn } from "@/lib/domain/phone-card";
 
@@ -86,7 +86,7 @@ describe.each([ROUND_CODE_IN_ORDER, MY_CARD_IN_ORDER])("a player's own certified
     expect({ ...now(), says: told(CLOSED_WORDS) }, page()).toEqual({ ...certified(WHOLE), says: CLOSED_WORDS });
   });
 
-  it("case 3: no signal: the page says that it is still certified, nothing goes later by itself, and the button is there to press again", async () => {
+  it("case 3: no signal: the page says that the club did not answer, nothing goes later by itself, and the button is there to press again", async () => {
     await opensCertified();
     await press(CHANGE);
     await doing((await nextOut()).lose);
@@ -102,15 +102,21 @@ describe.each([ROUND_CODE_IN_ORDER, MY_CARD_IN_ORDER])("a player's own certified
     expect(now(), page()).toEqual(opened(WHOLE));
   });
 
-  it("the club opened it and the answer was lost: pressed again, the card is open, with nothing else changed", async () => {
-    await opensCertified();
+  it.each([
+    { how: "case 53: the club opened it and the answer was lost", arrives: true },
+    { how: "case 54: it never reached the club", arrives: false },
+  ])("$how: the same words, for the phone cannot know; pressed again after the 15 minutes, the club says which", async ({ arrives }) => {
+    await opensCertified("minutes");
     await press(CHANGE);
     const save = await nextOut();
-    await doing(save.arrive);
+    if (arrives) await doing(save.arrive);
     await doing(save.lose);
     await wait(500);
+    expect({ says: told(CARD_NOT_REACHED_WORDS), button: buttons(CHANGE), row: row.status }, page()).toEqual({ says: CARD_NOT_REACHED_WORDS, button: [CHANGE], row: arrives ? "entered" : "certified" });
+    row.opens = "passed";
     await pressed(CHANGE);
-    expect({ ...now(), says: told(CARD_OPENED_WORDS) }, page()).toEqual({ ...opened(WHOLE), says: CARD_OPENED_WORDS });
+    const words = arrives ? CARD_OPENED_WORDS : NOT_OPENED_WORDS.passed;
+    expect({ ...now(), says: told(words) }, page()).toEqual({ ...(arrives ? opened(WHOLE) : certified(WHOLE)), says: words });
   });
 
   const question = (holes: [hole: number, certified: number, phone: number][], opens = true) =>
@@ -173,6 +179,122 @@ describe.each([ROUND_CODE_IN_ORDER, MY_CARD_IN_ORDER])("a player's own certified
     await reload();
     expect(screen(), "CONTROL: the card is drawn").toEqual(WHOLE);
     expect(says()).not.toContain("is not certified now");
+  });
+
+  /** Certified, and flagged since: the page is opened on it, as after a flag on another phone of theirs. */
+  const opensFlagged = async (opens: CardOpens = "approval", held: Card = WHOLE) => {
+    await opensCertified(opens);
+    expect(flaggedAtTheClub().ok, "CONTROL: flagged").toBe(true);
+    club.held = [...held];
+    await reload();
+  };
+  const CERTIFY = "Certify my card";
+  const flagged = (card: Card) => ({ club: card, screen: card, asked: false, row: "disputed" });
+
+  it.each([
+    { opens: "approval", button: [CHANGE, CERTIFY] },
+    { opens: "minutes", button: [CHANGE, CERTIFY] },
+    { opens: "passed", button: [CERTIFY] },
+    { opens: "file", button: [CERTIFY] },
+    { opens: "closed", button: [CERTIFY] },
+  ] as { opens: CardOpens; button: string[] }[])("RED: flagged after it was certified, $opens: the ruled words, and the buttons they name", async ({ opens, button }) => {
+    await opensFlagged(opens);
+    const words = flaggedLine(opens, true);
+    expect({ ...now(), says: told(words), button: buttons(CHANGE, CERTIFY), sent: club.carried.length }, page()).toEqual({ ...flagged(WHOLE), says: words, button, sent: 0 });
+    expect(says(), "nobody took the certificate off").not.toContain("is not certified now");
+  });
+
+  it("flagged, and the committee has cleared a hole of it: nobody is told to certify it, and there is no button that would", async () => {
+    await opensFlagged("passed", [4, null, 4, 4]);
+    const words = flaggedLine("passed", false);
+    expect({ says: told(words), right: says().includes("right after all"), button: buttons(CHANGE, CERTIFY) }, page()).toEqual({ says: words, right: false, button: [] });
+  });
+
+  it("case 36: flagged while it still opens: Change my card opens it, the flag is gone, and the next score goes in", async () => {
+    await opensFlagged("minutes");
+    await pressed(CHANGE);
+    expect({ ...now(), says: told(CARD_OPENED_WORDS), flag: says().includes("Flagged as wrong") }, page()).toEqual({ ...opened(WHOLE), says: CARD_OPENED_WORDS, flag: false });
+    await put(1, 5);
+    await settle();
+    expect(now(), page()).toEqual(opened([5, 4, 4, 4]));
+  });
+
+  it("case 37: flagged inside the 15 minutes and Change my card pressed after them: not opened, and still flagged", async () => {
+    await opensFlagged("minutes");
+    row.opens = "passed";
+    await pressed(CHANGE);
+    const line = flaggedLine("passed", true);
+    expect({ ...now(), says: [told(NOT_OPENED_WORDS.passed), told(line)], button: buttons(CHANGE, CERTIFY) }, page()).toEqual({ ...flagged(WHOLE), says: [NOT_OPENED_WORDS.passed, line], button: [CERTIFY] });
+  });
+
+  it.each(["passed", "closed", "minutes"] as CardOpens[])("RED: cases 38, 39 and 42, %s: Certify takes the flag back with nothing saved first, and the card opens as it did before the flag", async (opens) => {
+    await opensFlagged(opens);
+    const no = row.writeNo;
+    await pressed(/Certify my card/);
+    expect({ ...now(), says: told(CERTIFIED_LINE[opens]), button: buttons(CHANGE, CERTIFY), sent: club.carried.length, writeNo: row.writeNo }, page()).toEqual({
+      ...certified(WHOLE), says: CERTIFIED_LINE[opens], button: opens === "minutes" ? [CHANGE] : [], sent: 0, writeNo: no,
+    });
+  });
+
+  it("RED: case 45: the desk changed a hole since: nothing is signed, she is shown the hole first, and signs it with her next press", async () => {
+    await opensFlagged("passed");
+    theClubPuts(3, 5);
+    await pressed(/Certify my card/);
+    const words = "Your card was changed at the club or on another phone. Hole 3 is now 5. Check it, then certify.";
+    expect({ ...now(), says: told(words), signed: club.signed.length, sent: club.carried.length }, page()).toEqual({ ...flagged([4, 4, 5, 4]), says: words, signed: 0, sent: 0 });
+    await pressed(/Certify my card/);
+    expect({ ...now(), signed: club.signed.length }, page()).toEqual({ ...certified([4, 4, 5, 4]), signed: 1 });
+  });
+
+  it("RED: case 50: certified and flagged on her other phone, and another score kept on this one: refused, asked about with the certified card first, and the flag stays", async () => {
+    await open(d, WHOLE);
+    certifiedAtTheClub();
+    flaggedAtTheClub();
+    await asksOver([1, 5]);
+    const lines = question([[1, 4, 5]]);
+    expect({ club: [...club.held], row: row.status, asked: asking(), says: lines.map(told), buttons: buttons(KEEP, CHANGE) }, page()).toEqual({ club: WHOLE, row: "disputed", asked: true, says: lines, buttons: [KEEP, CHANGE] });
+    await pressed(KEEP);
+    const line = flaggedLine("approval", true);
+    expect({ ...now(), says: told(line) }, page()).toEqual({ ...flagged(WHOLE), says: line });
+  });
+
+  it("CONTROL: case 47: flagged and never certified: its pad is open, a score goes in, the flag stays, and Certify is the one button", async () => {
+    await open(d, WHOLE);
+    expect(flaggedAtTheClub().ok).toBe(true);
+    await reload();
+    expect(buttons(CHANGE, CERTIFY)).toEqual([CERTIFY]);
+    await put(1, 5);
+    await settle();
+    expect({ ...now(), stays: says().includes("It stays off the leaderboard") }, page()).toEqual({ ...flagged([5, 4, 4, 4]), stays: false });
+  });
+});
+
+describe("Something on this card is wrong, pressed on My card", () => {
+  aFreshPhoneForEachRow();
+  aClubThatReadsTheOrder();
+  const flag = async () => {
+    await press(/Something on this card is wrong/);
+    await pressed(/Flag it/);
+  };
+
+  it("RED: case 34: on a certified card: it stays shut, and says so at once in the words for it", async () => {
+    await open(MY_CARD_IN_ORDER, WHOLE);
+    row.opens = "passed";
+    certifiedAtTheClub();
+    await reload();
+    await flag();
+    const words = flaggedLine("passed", true);
+    expect({ ...now(), says: told(words), button: buttons(CHANGE, "Certify my card") }, page()).toEqual({ club: WHOLE, screen: WHOLE, asked: false, row: "disputed", says: words, button: ["Certify my card"] });
+  });
+
+  it("CONTROL: on a card nobody has certified: the words it always had, and its pad is open", async () => {
+    await open(MY_CARD_IN_ORDER, WHOLE);
+    await flag();
+    const words = "Flagged as wrong. The committee won’t accept it until it’s sorted.";
+    expect(told(words), page()).toBe(words);
+    await put(1, 5);
+    await settle();
+    expect(now(), page()).toEqual({ club: [5, 4, 4, 4], screen: [5, 4, 4, 4], asked: false, row: "disputed" });
   });
 });
 

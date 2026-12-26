@@ -373,7 +373,7 @@ test("five", async ({ page, context, baseURL }, testInfo) => {
         note(`Faye's signed card in Delphine's group view: can be scored=${steppers}; screen says: ${says}`);
         expect(steppers, "a partner's signed card must not be editable").toBe(0);
         // The whole sentence, wherever the card puts it: a window cut after her first mention ended before it (round G829-1).
-        expect(t).toMatch(/Faye\S* card is signed\. Only the committee can change it\./);
+        expect(t).toMatch(/Faye\S* card is signed or flagged, so it takes no score here\. If it is wrong, tell them or the committee\./);
       });
       await phone.close();
     });

@@ -33,7 +33,7 @@ type Save = { card: Score[]; read: Score[]; from: SaveFrom | undefined; presses:
 function oneHoleAtTheClub() {
   const at = { held: [4] as Score[], writeNo: 3, sends: readSends("", 1), certified: false };
   const certificate = (changed: boolean, says: "open" | null, staff: boolean) =>
-    certificateAfter({ status: at.certified ? "certified" : "entered", signs: true, changed, says, staff, opens: "approval" });
+    certificateAfter({ status: at.certified ? "certified" : "entered", signed: at.certified, signs: true, changed, says, staff, opens: "approval" });
   /** Certify, and Change my card after it: each a press on the whole card. */
   const pressedWhole = (certified: boolean): void => {
     const { sends, writeNo } = stampsOfTheWhole({ writeNo: at.writeNo, sends: at.sends, before: at.held });

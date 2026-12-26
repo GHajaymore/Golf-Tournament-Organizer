@@ -41,7 +41,7 @@ export type Said = { ok: boolean; stored: Card | null; words: string; mayHold?: 
 const asHeld = ({ stored, writeNo }: Said) =>
   stored && writeNo !== undefined ? { match: { holes: JSON.stringify(stored), resultOnly: "", forfeitedBy: "", absentSide: "", scoreStatus: "pending", kept: null, writeNo } } : {};
 /** What Certify is answered. */
-export type Signed = { ok: boolean; error?: string; writeNo?: number; cardChanged?: true };
+export type Signed = { ok: boolean; error?: string; writeNo?: number; cardChanged?: true; /** Where it was changed: the card the club holds. */ now?: { strokes: (number | null)[]; pickUps: (boolean | null)[]; writeNo: number } };
 /** What a door passes on of a refusal, whichever shape its own answer has. */
 const perhapsHeld = (res: Said) => (res.mayHold ? { mayHold: true } : {});
 /** A club that keeps what was said of each hole beside its figure, for the one row that needs it: `savePlayCard`'s own answer. */
@@ -72,6 +72,8 @@ const club = vi.hoisted(() => ({
   signed: [] as string[],
   /** What the club makes of Certify. Null: every card is signed, and no number said. */
   signs: null as null | ((shown?: string) => Signed | Promise<Signed>),
+  /** What the club makes of a flag. Null: it is taken, and the row says nothing of it. */
+  flags: null as null | (() => Signed),
   /** Score entry's Final result, where a row has a club that takes one (`aDeskWithAResult`). */
   result: null as null | ((winner: "A" | "B" | "H", margin: string, from: HoleResult[][], order?: SaveFrom, nines?: ResultOnly | null) => Promise<unknown>),
 }));
@@ -142,7 +144,7 @@ export const post = <T,>(write: () => T, no: (words: string) => T): Promise<T> =
   });
 
 /** Holed out in what was typed, as the row says of it (`pick-up-mark.ts`). */
-const holedOut = (card: Card) => card.map((v) => (v === null ? null : false));
+export const holedOut = (card: Card) => card.map((v) => (v === null ? null : false));
 
 vi.mock("@/components/HoleByHoleCard", async () => {
   const { useContext } = await import("react");
@@ -185,7 +187,7 @@ vi.mock("@/app/actions/play", () => ({
     if (marked) return post(() => marked(card as (number | null)[], opts.pickUps, opts.read as (number | null)[], opts.readPickUps), (error) => ({ ok: false, error }));
     const res = await club.send!({ card, read: opts.read, id: opts.playerId ?? "", order: opts.from, signs: true, certificate: opts.certificate });
     // The certified card goes under a name of its own: a page from before reads `card` as two scores to choose between.
-    if (res.certified && res.stored) return { ok: false, error: res.words, certified: res.certified, certifiedCard: { strokes: res.stored, pickUps: holedOut(res.stored) }, ...ordered(res) };
+    if (res.certified && res.stored) return { ok: false, error: res.words, certified: res.certified, status: res.status, certifiedCard: { strokes: res.stored, pickUps: holedOut(res.stored) }, ...ordered(res) };
     const held = { ...(res.stored ? { card: res.stored, pickUps: holedOut(res.stored) } : {}), ...ordered(res) };
     return res.ok ? { ok: true, ...held, ...(res.status ? { status: res.status } : {}) } : { ok: false, error: res.words, ...perhapsHeld(res), ...held };
   },
@@ -198,7 +200,8 @@ vi.mock("@/app/actions/tournament", () => {
     return res.ok ? { ok: true, stored: res.stored, ...ordered(res) } : { ok: false, error: res.words, ...perhapsHeld(res), ...(res.stored ? { theirs: res.stored } : {}), ...ordered(res) };
   };
   return {
-    readScorecardPhoto: unused, approveScorecard: unused, certifyScorecard: (_stage: string, _player: string, _drawnFor?: unknown, shown?: string) => certifies("signed in", shown), disputeScorecard: unused,
+    readScorecardPhoto: unused, approveScorecard: unused, certifyScorecard: (_stage: string, _player: string, _drawnFor?: unknown, shown?: string) => certifies("signed in", shown),
+    disputeScorecard: async () => club.flags?.() ?? { ok: true },
     confirmMatch: unused, confirmMatches: unused, disputeMatch: unused, forfeitMatch: unused, reopenMatch: unused,
     clearMatch: async (id: string, _seen?: unknown, _from?: unknown, _concession?: unknown, _strokes?: unknown, _showed?: unknown, order?: SaveFrom) => {
       const res = await club.send!({ card: [], clear: true, id, order });
@@ -224,7 +227,7 @@ vi.mock("@/app/actions/tournament", () => {
       const now = cardRevision(res.stored);
       return res.ok
         ? { ok: true, revision: now, status: res.status ?? "entered", stored: res.stored, storedPickUps: pickUps, ...ordered(res) }
-        : { ok: false, conflict: { strokes: res.stored, pickUps, revision: now, words: res.words || undefined }, ...(res.certified ? { refused: res.words, certified: res.certified } : {}), ...ordered(res) };
+        : { ok: false, conflict: { strokes: res.stored, pickUps, revision: now, words: res.words || undefined }, ...(res.certified ? { refused: res.words, certified: res.certified, status: res.status } : {}), ...ordered(res) };
     },
     saveScorecards: async (_stage: string, cards: { playerId: string; strokes: Card; read: Card; from?: SaveFrom; certificate?: unknown }[]) =>
       Promise.all(
@@ -546,6 +549,7 @@ export const aFreshPhoneForEachRow = () => {
     club.carried = [];
     club.signed = [];
     club.signs = null;
+    club.flags = null;
     club.result = null;
     club.send = (sent) => {
       club.carried.push(sent);

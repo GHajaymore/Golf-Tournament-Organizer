@@ -125,6 +125,18 @@ export async function noSignalForTheCard(page: Page, path: string, isSave: (body
     returns: () => page.unroute(here),
   };
 }
+/** The next save of this card reaches the club and its answer reaches nobody; the ones after it go as they do. Answers how many were lost. */
+export async function losesTheNextAnswer(page: Page, path: string, isSave: (body: string) => boolean) {
+  const lost = { answers: 0 };
+  await page.route((url: URL) => url.pathname === path, async (route) => {
+    const body = route.request().method() === "POST" ? (route.request().postData() ?? "") : "";
+    if (lost.answers > 0 || !isSave(body)) return route.fallback();
+    lost.answers += 1;
+    await route.fetch(); // the club has it, and its answer goes no further
+    await route.abort("connectionfailed").catch(() => undefined);
+  });
+  return () => lost.answers;
+}
 /** The old request, as it was sent, less what the request context sets itself. */
 export async function arrivesLate(page: Page, save: Late) {
   const headers = Object.fromEntries(Object.entries(save.headers).filter(([k]) => !["host", "content-length", "cookie", "connection"].includes(k.toLowerCase())));

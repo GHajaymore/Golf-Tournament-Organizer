@@ -378,7 +378,7 @@
    "e2e/scores-for-a-player-no-longer-in-the-group.spec.ts": 300,
    "e2e/skins-card-holes.spec.ts": 10,
    "e2e/a-certified-card-and-a-late-score.spec.ts": 90,
-   "e2e/change-my-card.spec.ts": 160
+   "e2e/change-my-card.spec.ts": 310
   },
   "desktop": {
    "e2e/a-bill-split-by-percent-is-split-as-typed.spec.ts": 18.2,

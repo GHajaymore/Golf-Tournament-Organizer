@@ -1,6 +1,6 @@
 import "dotenv/config";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { CARD_CHANGED_BEFORE_SIGNING, CERTIFIED_CARD_REFUSAL, CERTIFIED_CARD_REFUSAL_STAFF, LOCKED_CARD_REFUSAL, NOT_OPENED_WORDS, SIGNED_PARTNER_REFUSAL, type CertificateSays } from "@/lib/domain/card-approval";
+import { CARD_CHANGED_BEFORE_SIGNING, cardOpensAsDrawn, CERTIFIED_CARD_REFUSAL, CERTIFIED_CARD_REFUSAL_STAFF, LOCKED_CARD_REFUSAL, NOT_OPENED_WORDS, SIGNED_PARTNER_REFUSAL, type CertificateSays } from "@/lib/domain/card-approval";
 import { cardChangedDuringImportWords, shownCard } from "@/lib/domain/card-review";
 import { openPage, pressesOnACard } from "@/lib/domain/page-presses";
 import { cardRevision } from "@/lib/domain/pending-card";
@@ -17,6 +17,8 @@ import { completeAnyway } from "./complete-anyway";
  * - No save changes a certified card, whichever page sends it and whenever it was made. Its player opens it first (until the committee
  *   approves it, or for 15 minutes by the club's clock where nobody does), or the desk says yes to its question.
  * - Every door that takes a certificate off leaves one line on the club's record, by whoever did it.
+ * - A flag is a question to the committee and not a key: a card flagged after it was certified is to its player the certified card it
+ *   was, and Certify on it takes the flag back and nothing else (cases 34 to 54, "A flag never opens a certified card", 26 Dec 2026).
  *
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts
  */
@@ -111,7 +113,7 @@ afterAll(async () => {
 beforeEach(async () => {
   Object.assign(meanwhile, { run: null, ran: 0 });
   await prisma.event.update({ where: { id: eventId }, data: { status: "live", completedAt: null, scoreApproval: "players" } });
-  await prisma.stage.update({ where: { id: stageId }, data: { closedAt: null, cleared: "", scoringBasis: "gross" } });
+  await prisma.stage.update({ where: { id: stageId }, data: { closedAt: null, cleared: "", scoringBasis: "gross", endCheck: "off" } });
   await prisma.player.updateMany({ where: { eventId }, data: { status: "confirmed" } });
   await prisma.scorecard.deleteMany({ where: { eventId } });
   await prisma.auditLog.deleteMany({ where: { eventId } });
@@ -146,7 +148,7 @@ type Door = { name: string; save: (save: Save) => Promise<Answer>; certify: (sho
 const saveSignedIn = async ({ cells, read, from, certificate }: Save): Promise<Answer> => {
   const res = await desk.saveScorecard(stageId, p.ann, cells, undefined, read, { ...(from ? { from } : {}), ...(certificate ? { certificate } : {}) });
   if (res.ok) return { ok: true, said: "", card: res.stored, writeNo: res.writeNo, status: res.status };
-  return { ok: false, said: res.refused ?? res.conflict.words ?? "", card: res.conflict.strokes, writeNo: res.writeNo, certified: res.certified };
+  return { ok: false, said: res.refused ?? res.conflict.words ?? "", card: res.conflict.strokes, writeNo: res.writeNo, status: res.status, certified: res.certified };
 };
 const BY_CODE: Door = {
   name: "by round code",
@@ -250,6 +252,26 @@ const approves = async () => {
 const certifiedAgo = (minutes: number) =>
   prisma.scorecard.update({ where: { stageId_playerId: { stageId, playerId: p.ann } }, data: { certifiedAt: new Date(Date.now() - minutes * 60_000) } });
 
+/** Her certificate, and what else is on the row beside the flag. */
+const certificate = ({ strokes, certifiedBy, certifiedAt, writeNo, sends }: Awaited<ReturnType<typeof annsRow>>) => ({ strokes, certifiedBy, certifiedAt, writeNo, sends });
+/** "Something on this card is wrong", pressed on My card. */
+const flags = async () => {
+  asPlayer("ann");
+  expect(await desk.disputeScorecard(stageId, p.ann), "CONTROL: flagged").toMatchObject({ ok: true });
+  expect((await annsRow()).status).toBe("disputed");
+};
+/** Certified so long ago, flagged since, and the row as that left it. */
+async function certifiedThenFlagged(door: Door, minutes: number, page?: Page) {
+  await certified(door, page);
+  const first = await certifiedAgo(minutes);
+  await flags();
+  const row = await annsRow();
+  expect(certificate(row), "a flag moves nothing but the status").toEqual(certificate(first));
+  return { first, row };
+}
+/** The players on the board, best first. */
+const ranked = async () => (await loadEventState(eventId))?.strokeStandings.filter((s) => s.thru > 0).map((s) => s.player.id) ?? [];
+
 /* ── the ruling's cases ───────────────────────────────────────────────── */
 
 describe.each([BY_CODE, SIGNED_IN])("a certified card, $name", (door) => {
@@ -292,7 +314,8 @@ describe.each([BY_CODE, SIGNED_IN])("a certified card, $name", (door) => {
     expect(await stands()).toEqual({ first: 5, status: "certified" });
   });
 
-  it("case 16: certified and then flagged as wrong: a late older score changes nothing, the next one goes in, and the card stays flagged", async () => {
+  // Turned round by the later ruling of 26 Dec 2026: the next score used to go in.
+  it("case 16: certified and then flagged as wrong: a late older score changes nothing, the next one is refused, and the card stays flagged", async () => {
     const page = await aPage();
     page.enter(1, 5);
     const five = page.made();
@@ -304,9 +327,167 @@ describe.each([BY_CODE, SIGNED_IN])("a certified card, $name", (door) => {
     expect(await wordsTo(door.save(five)), "an older press: taken, and nothing written").toBe("taken");
     expect(await stands()).toEqual({ first: 4, status: "disputed" });
     page.enter(1, 6);
-    expect((await page.sends(door.save)).ok).toBe(true);
-    expect(await stands()).toEqual({ first: 6, status: "disputed" });
+    expect((await page.sends(door.save)).ok).toBe(false);
+    expect(await stands()).toEqual({ first: 4, status: "disputed" });
     expect(await opened(), "nothing certified was taken off").toEqual([]);
+  });
+
+  /* ── a flag never opens a certified card (cases 34 to 54) ── */
+
+  it.each([
+    { how: "case 34: certified an hour ago, and a 5 from a page drawn before that", minutes: 60, opens: "passed" },
+    { how: "case 35: certified five minutes ago, and a 5 without Change my card", minutes: 5, opens: "minutes" },
+  ])("$how: refused as over a certified card, not a column moves, and nothing is on the record", async ({ minutes, opens }) => {
+    const older = await aPage();
+    older.enter(7, 5);
+    const { row } = await certifiedThenFlagged(door, minutes);
+    expect(await older.sends(door.save)).toMatchObject({ ok: false, said: CERTIFIED_CARD_REFUSAL, certified: opens, status: "disputed", card: FOURS });
+    expect(await annsRow()).toEqual(row);
+    expect(await opened()).toEqual([]);
+  });
+
+  it("she certifies and flags it while a page from before, which says no order, sends a 5: refused as a certified card, never as one \"changed elsewhere\"", async () => {
+    meanwhile.run = async () => {
+      await certified(SIGNED_IN);
+      await flags();
+    };
+    expect(await door.save({ cells: given(FOURS, 7, 5), read: FOURS })).toMatchObject({ ok: false, said: CERTIFIED_CARD_REFUSAL, status: "disputed" });
+    expect(meanwhile.ran, "CONTROL: it landed in between").toBe(1);
+    expect(await stands()).toEqual({ first: 4, status: "disputed" });
+  });
+
+  it("case 36: flagged, and Change my card inside the 15 minutes: open, the certificate and the flag both off, no figure moved, one line, and no address on the record", async () => {
+    const page = await aPage();
+    await certifiedThenFlagged(door, 10, page);
+    expect(await page.opens(door.save)).toMatchObject({ ok: true, status: "entered", card: FOURS });
+    expect(await annsRow()).toMatchObject({ strokes: JSON.stringify(FOURS), status: "entered", certifiedBy: "", certifiedAt: null });
+    // Case 53: the answer was lost, and she presses it again after the 15 minutes. It is open already: said so, and written once.
+    expect(await page.opens(door.save)).toMatchObject({ ok: true, status: "entered", card: FOURS });
+    expect((await opened()).map((l) => l.actor)).toEqual([`${TAG} ann`]);
+    page.enter(7, 5);
+    expect((await page.sends(door.save)).ok).toBe(true);
+    const record = await prisma.auditLog.findMany({ where: { eventId }, select: { action: true, actor: true, detail: true } });
+    expect(record.map((l) => l.action), "CONTROL: her flag is on it").toContain("card.dispute");
+    expect(JSON.stringify(record), "an address on the record").not.toContain("@");
+  });
+
+  it("case 37: Change my card after the 15 minutes, on a flagged card: refused in those words, and it is still flagged and still certified under it", async () => {
+    const page = await aPage();
+    const { row } = await certifiedThenFlagged(door, 16, page);
+    expect(await page.opens(door.save)).toMatchObject({ ok: false, said: NOT_OPENED_WORDS.passed, certified: "passed", status: "disputed" });
+    expect(await annsRow()).toEqual(row);
+    expect(await opened()).toEqual([]);
+  });
+
+  it.each([
+    { how: "case 39: 14 minutes after she first certified", minutes: 14, opens: true },
+    { how: "cases 38 and 39: 16 minutes after she first certified", minutes: 16, opens: false },
+  ])("$how, a flag taken back with Certify: the first certificate, its time with it, so it opens: $opens", async ({ minutes, opens }) => {
+    const page = await aPage();
+    const { first } = await certifiedThenFlagged(door, minutes, page);
+    await certified(door, page);
+    expect(await annsRow(), "the certificate she first made, and no press on any hole").toEqual({ ...first, status: "certified" });
+    expect((await page.opens(door.save)).ok).toBe(opens);
+    expect((await annsRow()).status).toBe(opens ? "entered" : "certified");
+  });
+
+  it("case 40: a card a file returned, flagged: her 5 is refused, and Certify leaves it the committee's, with their name on it", async () => {
+    expect(await imports(given(FOURS, 2, 7))).toMatchObject({ ok: true });
+    const filed = await annsRow();
+    expect(filed.certifiedBy, "CONTROL: the file returned it").toBe(`${TAG} desk (from a file)`);
+    await flags();
+    const page = await aPage();
+    const before = page.revision();
+    page.enter(1, 5);
+    expect(await page.sends(door.save)).toMatchObject({ ok: false, certified: "file" });
+    expect((await door.certify(before)).ok).toBe(true);
+    expect(await annsRow()).toEqual(filed);
+  });
+
+  it("case 41: staff approve, certified yesterday and flagged today: a 5 is refused, and Change my card opens it", async () => {
+    await prisma.event.update({ where: { id: eventId }, data: { scoreApproval: "staff" } });
+    const page = await aPage();
+    await certifiedThenFlagged(door, 24 * 60, page);
+    page.enter(1, 5);
+    expect(await page.sends(door.save)).toMatchObject({ ok: false, certified: "approval" });
+    expect(await stands()).toEqual({ first: 4, status: "disputed" });
+    expect(await page.opens(door.save)).toMatchObject({ ok: true, status: "entered", card: FOURS });
+    expect(await stands()).toEqual({ first: 4, status: "entered" });
+  });
+
+  it("case 42: flagged, and the round closed since: Certify still takes the flag back, with the first time on it, and she is on the board again", async () => {
+    const page = await aPage();
+    // The round is begun by a score, as every round is, before its board is read.
+    page.enter(1, 4);
+    expect((await page.sends(door.save)).ok).toBe(true);
+    await certified(door, page);
+    const first = await certifiedAgo(60);
+    expect(await ranked(), "CONTROL: on the board").toContain(p.ann);
+    await flags();
+    expect(await ranked(), "CONTROL: held off it").not.toContain(p.ann);
+    await prisma.stage.update({ where: { id: stageId }, data: { closedAt: new Date() } });
+    await certified(door, page);
+    expect(await annsRow()).toEqual({ ...first, status: "certified" });
+    expect(await ranked()).toContain(p.ann);
+  });
+
+  it("case 43: flagged, and the results are final: Certify is refused in those words, and the flag stays", async () => {
+    const { row } = await certifiedThenFlagged(door, 60);
+    await prisma.event.update({ where: { id: eventId }, data: { status: "completed", completedAt: new Date() } });
+    expect(await door.certify(cardRevision(FOURS))).toMatchObject({ ok: false, error: "Locked because the tournament is completed. Reopen it on the dashboard to certify a card." });
+    expect(await annsRow()).toEqual(row);
+  });
+
+  it("case 45: flagged, and the desk puts a 5 in: Certify on the 4 she sees signs nothing, and answers with the card to show her; signed next, it is the first certificate", async () => {
+    const { first } = await certifiedThenFlagged(door, 60);
+    const five = given(FOURS, 7, 5);
+    expect((await atTheDesk({ cells: five, read: FOURS })).ok, "CONTROL: the committee's").toBe(true);
+    const before = await annsRow();
+    expect(await door.certify(cardRevision(FOURS))).toEqual({
+      ok: false, error: CARD_CHANGED_BEFORE_SIGNING, cardChanged: true, now: { strokes: five, pickUps: expect.any(Array), writeNo: before.writeNo },
+    });
+    expect(await annsRow(), "not signed, and still flagged").toEqual(before);
+    expect((await door.certify(cardRevision(five))).ok).toBe(true);
+    expect(await annsRow()).toMatchObject({ strokes: JSON.stringify(five), status: "certified", certifiedBy: first.certifiedBy, certifiedAt: first.certifiedAt });
+  });
+
+  it("case 47, CONTROL: flagged and never certified: her 5 goes in, the flag stays, and Certify signs it as any card, as of now", async () => {
+    await flags();
+    const page = await aPage();
+    page.enter(1, 5);
+    expect(await page.sends(door.save)).toMatchObject({ ok: true, status: "disputed" });
+    expect(await stands()).toEqual({ first: 5, status: "disputed" });
+    const before = await annsRow();
+    await certified(door, page);
+    const row = await annsRow();
+    expect([row.status, row.writeNo], "a press on every hole").toEqual(["certified", before.writeNo + 1]);
+    expect(Date.now() - row.certifiedAt!.getTime()).toBeLessThan(60_000);
+  });
+
+  it("case 48: opened, and flagged after that: there is no certificate, so a 5 long after goes in, and the flag stays", async () => {
+    const page = await aPage();
+    await certified(door, page);
+    await certifiedAgo(5);
+    expect((await page.opens(door.save)).ok).toBe(true);
+    await flags();
+    expect(await annsRow()).toMatchObject({ certifiedBy: "", certifiedAt: null });
+    page.enter(1, 5);
+    expect((await page.sends(door.save)).ok).toBe(true);
+    expect(await stands()).toEqual({ first: 5, status: "disputed" });
+  });
+
+  it("case 51: a casual round, where nobody certifies: an old certificate under a flag stops nobody", async () => {
+    const { shape } = await prisma.event.findUniqueOrThrow({ where: { id: eventId }, select: { shape: true } });
+    await certifiedThenFlagged(door, 60);
+    await prisma.event.update({ where: { id: eventId }, data: { shape: "match" } });
+    try {
+      const page = await aPage();
+      page.enter(1, 5);
+      expect((await page.sends(door.save)).ok).toBe(true);
+      expect(holes(await annsRow())[0]).toBe(5);
+    } finally {
+      await prisma.event.update({ where: { id: eventId }, data: { shape } });
+    }
   });
 
   it("case 17: nobody else accepts the card. A 6 held up on the certified card, the club's 4 chosen, and the 6 lands: the result does not move, and is final on the 4", async () => {
@@ -579,6 +760,74 @@ describe.each([BY_CODE, SIGNED_IN])("a certified card, $name", (door) => {
   });
 });
 
+it("case 44: the committee is untouched by her flag: a 5 at the desk goes in unasked with the flag still on, and Approve anyway makes it theirs", async () => {
+  await prisma.event.update({ where: { id: eventId }, data: { scoreApproval: "staff" } });
+  await certifiedThenFlagged(SIGNED_IN, 60);
+  const five = given(FOURS, 7, 5);
+  expect(await atTheDesk({ cells: five, read: FOURS })).toMatchObject({ ok: true, status: "disputed" });
+  expect(await opened(), "no certificate was taken off").toEqual([]);
+  expect(await desk.approveScorecard(stageId, p.ann, shownCard(five, "disputed"))).toMatchObject({ ok: true });
+  const row = await annsRow();
+  expect([holes(row)[6], row.status]).toEqual([5, "approved"]);
+  expect(cardOpensAsDrawn(row, { staffApproves: true, roundClosed: false, now: new Date() }), "what her phone is told").toBe("approved");
+});
+
+/** The two doors a card is flagged by, each as its player presses it. */
+const FLAG_DOORS: { name: string; flag: () => Promise<{ ok: boolean; error?: string }> }[] = [
+  {
+    name: "signed in",
+    flag: () => {
+      asPlayer("ann");
+      return desk.disputeScorecard(stageId, p.ann);
+    },
+  },
+  {
+    name: "by round code",
+    flag: async () => {
+      await prisma.stage.update({ where: { id: stageId }, data: { endCheck: "on" } });
+      byCode();
+      return play.disputePlayCard();
+    },
+  },
+];
+describe.each(FLAG_DOORS)("a card flagged as wrong, $name", ({ flag }) => {
+  it("case 46: approved, reopened by an organizer and flagged: the old certificate is not on it, so her 5 goes in and the flag stays", async () => {
+    await certified(SIGNED_IN);
+    await approves();
+    expect(await desk.reopenScorecard(stageId, p.ann), "CONTROL: reopened").toMatchObject({ ok: true });
+    expect((await annsRow()).certifiedAt, "CONTROL: reopening leaves it there").not.toBeNull();
+    expect(await flag()).toMatchObject({ ok: true });
+    expect(await annsRow()).toMatchObject({ status: "disputed", certifiedBy: "", certifiedAt: null });
+    const page = await aPage();
+    page.enter(1, 5);
+    expect((await page.sends(SIGNED_IN.save)).ok).toBe(true);
+    expect(await stands()).toEqual({ first: 5, status: "disputed" });
+  });
+
+  it("case 49: the committee approves the card as the flag is pressed: the approval stands, the flag is refused in those words, and nothing says it was flagged", async () => {
+    await prisma.event.update({ where: { id: eventId }, data: { scoreApproval: "staff" } });
+    await certified(SIGNED_IN);
+    meanwhile.run = async () => {
+      const was = { signedIn, code };
+      await approves();
+      ({ signedIn, code } = was);
+    };
+    expect(await flag()).toMatchObject({ ok: false, error: LOCKED_CARD_REFUSAL });
+    expect(meanwhile.ran, "CONTROL: it landed in between").toBe(1);
+    expect((await annsRow()).status).toBe("approved");
+    expect(await prisma.auditLog.count({ where: { eventId, action: "card.dispute" } })).toBe(0);
+  });
+
+  it("pressed twice: flagged once, with one line, and its certificate is where it was", async () => {
+    await certified(SIGNED_IN);
+    const first = await annsRow();
+    expect(await flag()).toMatchObject({ ok: true });
+    expect(await flag()).toMatchObject({ ok: true });
+    expect(await annsRow()).toEqual({ ...first, status: "disputed" });
+    expect(await prisma.auditLog.count({ where: { eventId, action: "card.dispute" } })).toBe(1);
+  });
+});
+
 it("case 19: withdrawn after she certified: a late score is refused, and the card stays as certified", async () => {
   // By round code there is no page to send it: `getPlaySession` answers nobody who has left the field.
   const page = await aPage();
@@ -688,7 +937,7 @@ describe.each([BY_CODE, SIGNED_IN])("between Certify's save and its signature, $
     await changes({ cells: seven, read: FOURS });
     const before = await annsRow();
     expect(holes(before), "CONTROL: it landed").toEqual(seven);
-    expect(await door.certify(shown)).toEqual({ ok: false, error: CARD_CHANGED_BEFORE_SIGNING, cardChanged: true });
+    expect(await door.certify(shown)).toEqual({ ok: false, error: CARD_CHANGED_BEFORE_SIGNING, cardChanged: true, now: { strokes: seven, pickUps: expect.any(Array), writeNo: before.writeNo } });
     expect(await annsRow(), "not a column of it moved").toEqual(before);
     expect(await door.certify(cardRevision(seven))).toMatchObject({ ok: true });
     expect(await annsRow()).toMatchObject({ status: "certified", certifiedBy: signs ?? (door === BY_CODE ? `${TAG} ann` : email("ann")) });
@@ -728,9 +977,10 @@ describe.each([BY_CODE, SIGNED_IN])("between Certify's save and its signature, $
     const other = await aPage();
     other.enter(2, 7);
     meanwhile.run = () => other.sends(door.save);
-    expect(await door.certify(cardRevision(FOURS))).toEqual({ ok: false, error: CARD_CHANGED_BEFORE_SIGNING, cardChanged: true });
+    const told = await door.certify(cardRevision(FOURS));
     expect(meanwhile.ran, "CONTROL: it landed in between").toBe(1);
     const row = await annsRow();
+    expect(told).toEqual({ ok: false, error: CARD_CHANGED_BEFORE_SIGNING, cardChanged: true, now: { strokes: given(FOURS, 2, 7), pickUps: expect.any(Array), writeNo: row.writeNo } });
     expect([holes(row)[1], row.status, row.certifiedBy]).toEqual([7, "entered", ""]);
   });
 });
