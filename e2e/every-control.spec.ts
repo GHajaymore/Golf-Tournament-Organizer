@@ -367,7 +367,7 @@ const RULED: Array<{ screen: string; says: RegExp; why: string }> = [
    */
   {
     screen: "/group-games",
-    says: /^\s*Enter a buy-in per player to start a (Front|Back) 9 game\.\s*$/,
+    says: /^\s*Enter a buy-in per player to start (a (Front|Back) 9|an All 18) game\.\s*$/,
     why: "another nine is another pot, and a pot is not started at nothing; the refusal says to enter a buy-in",
   },
 ];

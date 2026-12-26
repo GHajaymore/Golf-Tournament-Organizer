@@ -371,7 +371,8 @@
    "e2e/weight.spec.ts": 12.9,
    "e2e/whats-next-close-follows-score-entry.spec.ts": 6,
    "e2e/where-a-match-is-played.spec.ts": 137.4,
-   "e2e/who-goes-through-on-a-published-draw.spec.ts": 26.5
+   "e2e/who-goes-through-on-a-published-draw.spec.ts": 26.5,
+   "e2e/skins-card-holes.spec.ts": 10
   },
   "desktop": {
    "e2e/a-bill-split-by-percent-is-split-as-typed.spec.ts": 18.2,
@@ -743,7 +744,8 @@
    "e2e/weight.spec.ts": 0,
    "e2e/whats-next-close-follows-score-entry.spec.ts": 5.7,
    "e2e/where-a-match-is-played.spec.ts": 128.7,
-   "e2e/who-goes-through-on-a-published-draw.spec.ts": 22.7
+   "e2e/who-goes-through-on-a-published-draw.spec.ts": 22.7,
+   "e2e/skins-card-holes.spec.ts": 10
   },
   "small-phone": {
    "e2e/a-bill-split-by-percent-is-split-as-typed.spec.ts": 0,
@@ -1115,7 +1117,8 @@
    "e2e/weight.spec.ts": 0,
    "e2e/whats-next-close-follows-score-entry.spec.ts": 6.4,
    "e2e/where-a-match-is-played.spec.ts": 28.2,
-   "e2e/who-goes-through-on-a-published-draw.spec.ts": 28.2
+   "e2e/who-goes-through-on-a-published-draw.spec.ts": 28.2,
+   "e2e/skins-card-holes.spec.ts": 10
   }
  }
 }

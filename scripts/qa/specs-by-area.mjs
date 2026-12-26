@@ -671,6 +671,8 @@ export const FULL_ONLY = [
   "e2e/side-game-renamed.spec.ts",
   "e2e/sides-and-splits.spec.ts",
   "e2e/skins-pot.spec.ts",
+  // 25 Dec 2026: a second skins game started from the first one's card, and whose list the names go into, desk, phone and 320px.
+  "e2e/skins-card-holes.spec.ts",
   "e2e/slow-signal-scoring.spec.ts",
   // 24 Dec 2026: a score typed as the save before it is answered stays on a match's full card, and is at the club.
   "e2e/a-typed-figure-stays.spec.ts",
