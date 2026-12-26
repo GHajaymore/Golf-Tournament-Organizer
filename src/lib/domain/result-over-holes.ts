@@ -1,5 +1,5 @@
 import { cardRevision, MATCH_CHANGED_ELSEWHERE, MAX_STARTING_CARDS } from "@/lib/domain/pending-card";
-import { NO_NINES, readResultOnly, type ResultOnly } from "@/lib/domain/result-only";
+import { NO_NINES, readResultOnly, resultOnlyColumn, type ResultOnly } from "@/lib/domain/result-only";
 import { cleanHoleResults, cleanStartingCards } from "@/lib/domain/score-payload";
 import type { RefusalMarks } from "@/lib/domain/match-card-base";
 import type { HoleResult } from "@/lib/domain/types";
@@ -91,6 +91,18 @@ export function resultOver(input: {
   const from = cleanStartingCards(startedFrom, total, MAX_STARTING_CARDS);
   if (from?.some((card) => cardRevision(card) === held)) return "write";
   return { holes: stored, result: readResultOnly(row) !== null };
+}
+
+/**
+ * A RESULT PUT BACK BY ITSELF GOES BACK AS THE CLUB HAD IT, NINES AND ALL (26 Dec 2026). A hole tapped over a Final result takes it off, and
+ * the nines somebody at the desk had given it with it; the phone that puts it back names the nines it knew, which may be older ones. The
+ * row still has them: a tap leaves the result's mark there, lapsed (`readResultOnly`). So the club's own nines are written, and the
+ * answer names them (`ninesOnIt`), whether or not the phone ever heard that its tap had landed. Pressed, a person's nines are what is
+ * written; and where the last result typed on the match is another, or there is none, there are no others to keep.
+ */
+export function asTheClubHadIt(row: { resultOnly?: string | null }, writing: ResultWritten, pressed: boolean): ResultWritten {
+  const kept = pressed ? null : readResultOnly({ holes: writing.holes, resultOnly: row.resultOnly });
+  return kept ? { ...writing, resultOnly: resultOnlyColumn(writing.holes, kept) } : writing;
 }
 
 /** The same refusal where the match has been written since the person looked, though it may hold what it held (`domain/save-order.ts`). Cleared since, there is nothing to replace: the words alone. */

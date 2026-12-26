@@ -51,7 +51,7 @@ import { markScoreDay } from "@/lib/services/score-day";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { firstHoleForRound } from "@/lib/domain/hole-number";
 import { drawnForAnother, type DrawnFor } from "@/lib/domain/card-drawn-for";
-import { changedSince, ninesOnIt, refusedOver, resultOver, stoodInstead, type ResultOver, type ResultSaved } from "@/lib/domain/result-over-holes";
+import { asTheClubHadIt, changedSince, ninesOnIt, refusedOver, resultOver, stoodInstead, type ResultOver, type ResultSaved } from "@/lib/domain/result-over-holes";
 import { logAudit } from "@/lib/services/action-shared";
 import { lineupHidden, LINEUP_HIDDEN } from "@/lib/domain/cup-lineup";
 import { keptByRefusal } from "@/lib/services/match-kept-by";
@@ -700,6 +700,7 @@ export async function savePlayMatchResult(
       if (standing === "stands" || standing === "beneath" || standing === "gone") return { ...(await overConcession({ standing, row, writing: written, phoneOf: session.playerName })), writeNo };
       if (over !== "write") return { ...refusedOver(over), writeNo };
       if (inOrder.is === "since") return { ...changedSince(row, total), writeNo };
+      const goesIn = asTheClubHadIt(row, written, pressed);
       /**
        * CONDITIONAL, AS `saveMatchHoles` IS (Security SHOULD 2 on #1659, 9 Dec 2026).
        * `mayWriteMatch` read the row as not signed off; a sign-off landing between
@@ -718,7 +719,7 @@ export async function savePlayMatchResult(
           ...STAMPED,
           sends: inOrder.written,
           holes: JSON.stringify(holes),
-          resultOnly: written.resultOnly,
+          resultOnly: goesIn.resultOnly,
           under: "",
           // No concession is left here to come off (asked above). Who was not there does, where the week still waits for its answer.
           ...undone,
@@ -744,7 +745,7 @@ export async function savePlayMatchResult(
         await drawAgainIfClosed(session.eventId, row.stageId, "round code");
         boardChanged(session.eventId);
         revalidatePath("/", "layout");
-        return { ok: true, writeNo: writeNo + 1, ...ninesOnIt(nines, written), ...(may.epoch !== null ? { epoch: may.epoch } : {}) };
+        return { ok: true, writeNo: writeNo + 1, ...ninesOnIt(nines, goesIn), ...(may.epoch !== null ? { epoch: may.epoch } : {}) };
       }
     }
     const told = await drawnAgainAtTheCode(session, matchId, entered);

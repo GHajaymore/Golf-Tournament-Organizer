@@ -434,6 +434,103 @@ describe("the nines of a result, on the phone", () => {
       expect(said).not.toContain("already saved");
     });
 
+    /**
+     * THE TAP LANDS ON ITS SECOND TRY (F1, 26 Dec 2026). The desk gave the match other nines, so the first tap is refused. Tapped off and on
+     * again it is a new press over the match as it is now: it is taken, and the result and the desk's nines come off the match together.
+     * The phone has never heard of those nines, and the hole is taken off while its answer is out.
+     */
+    const takesTheDesksOff = async (theirs: ResultOnly) => {
+      await opensOn(holding(MINE));
+      atTheClub.somebodyElsePuts(holding(theirs));
+      await tap(1, "B");
+      await settle();
+      expect([atTheClub.held(), handed], "CONTROL: the first tap is refused, and no result has gone back").toEqual([holding(theirs), []]);
+      await onAndOff();
+      const save = await nextOut();
+      await doing(save.arrive);
+      expect(atTheClub.held(), "CONTROL: the second is taken, and the result is off with its nines").toEqual(tapped(1, "B"));
+      return save;
+    };
+    /** On Hole by hole, where the hole was taken off, and once: no form has been opened. */
+    const saidWhereSheIs = () => expect(phone.text().split(STOOD), "said on the screen the person is on, once").toHaveLength(2);
+
+    it.each(["is heard after the hole was taken off", "never comes back"])("F1 RED: a hole takes the result and the desk's nines off, its answer %s, and the result goes back: with the desk's nines, and it is said there and then", async (how) => {
+      const save = await takesTheDesksOff(THEIRS);
+      if (how === "never comes back") {
+        await doing(save.lose);
+        await wait(10);
+        await tap(1, "B");
+      } else {
+        await tap(1, "B");
+        await doing(save.answer);
+      }
+      await settle();
+      expect(handed[0], "CONTROL: the phone sent the nines it knew").toEqual(MINE);
+      expect(atTheClub.held(), "the desk's nines were replaced by older ones, and nobody pressed Save result").toEqual(holding(THEIRS));
+      saidWhereSheIs();
+      await theirsStand();
+    });
+
+    it("F1 RED: the answer to the result it put back is lost as well: the desk's nines are in all the same, and said at the next try", async () => {
+      const save = await takesTheDesksOff(THEIRS);
+      await doing(save.lose);
+      await wait(10);
+      await tap(1, "B");
+      await unheard(await nextOut());
+      expect(atTheClub.held(), "CONTROL: the result is back").toEqual(holding(THEIRS));
+      await settle();
+      saidWhereSheIs();
+      await theirsStand();
+    });
+
+    it.each(["is heard", "never comes back"])("CONTROL: the same road and the same nines, the answer %s: they go back, and nothing is said", async (how) => {
+      const save = await takesTheDesksOff(MINE);
+      if (how === "never comes back") await doing(save.lose);
+      await tap(1, "B");
+      if (how === "is heard") await doing(save.answer);
+      await settle();
+      expect(atTheClub.held()).toEqual(holding(MINE));
+      expect(phone.text()).not.toMatch(/recorded|Result saved|already saved|Not saved/);
+      expect(await theForm()).not.toMatch(/recorded|Result saved|already saved|Not saved/);
+    });
+
+    it("CONTROL: the hole is left on, and then a person presses Save result: a press, so the nines on that form go in", async () => {
+      const save = await takesTheDesksOff(THEIRS);
+      await doing(save.answer);
+      await settle();
+      expect(atTheClub.held(), "CONTROL: the hole stands").toEqual(tapped(1, "B"));
+      radio("playmode", 1);
+      await wait(0);
+      phone.press(phone.button("Save result"));
+      await settle();
+      expect(atTheClub.held()).toEqual(holding(MINE));
+    });
+
+    it("F3: the line is said on Hole by hole without opening the form, and goes with the result it is about", async () => {
+      await opensOn(holding(MINE));
+      atTheClub.somebodyElsePuts(holding(THEIRS));
+      await onAndOff();
+      await settle();
+      saidWhereSheIs();
+      expect((await theForm()).split(STOOD), "and once on the form").toHaveLength(2);
+      await tap(2, "B");
+      expect(phone.text(), "a hole is on the card: the line is not beside it").not.toContain("already saved");
+      await settle();
+      expect(atTheClub.held(), "CONTROL: the hole took the result off").toEqual(tapped(2, "B"));
+      await tap(2, "B");
+      await settle();
+      expect(atTheClub.held(), "CONTROL: the match has nothing on it").toEqual(cleared());
+      expect(phone.text(), "the club has no nines now, and the card does not say that it has").not.toContain("already saved");
+    });
+
+    it("CONTROL: what a press of Save result was told stays on the form: Hole by hole does not say Result saved over a blank card", async () => {
+      await savedHere(MINE);
+      radio("playmode", 0);
+      await wait(0);
+      expect(phone.text()).not.toMatch(/recorded|Result saved/);
+      expect(await theForm()).toContain(ALL_THREE);
+    });
+
     it("CONTROL: opened on a result nobody has touched since: it goes back as it was, and nothing is said", async () => {
       await opensOn(holding(MINE));
       await onAndOff();
@@ -441,6 +538,24 @@ describe("the nines of a result, on the phone", () => {
       expect([atTheClub.held(), handed]).toEqual([holding(MINE), [MINE]]);
       expect(await theForm()).not.toMatch(/recorded|Result saved|already saved|Not saved/);
     });
+  });
+});
+
+/** Two nines won are two up at least. Between two players it may be a concession, which has its place on Score entry; a pairs' match has none there. */
+describe("three results that cannot all be true, on the phone", () => {
+  it.each([
+    { whose: "two players", side: false, ends: "Check the three results. If the match was conceded, the organizer records it under Not played out on Score entry." },
+    { whose: "two pairs", side: true, ends: "Check the three results." },
+  ])("1 up with both nines, between $whose", async ({ side, ends }) => {
+    phone.show(
+      <MatchKeeper sides={{ ids: ["", ""], names: ["", ""] }} drawnAgain={false} kept={null}
+        match={{ ...pair, side, asksNines: true, holes: marginToHoles("A", "1 UP", SIX), resultOnly: { front: "A", back: "A" }, writeNo: 7 }} holes={SIX} pars={new Array<number>(SIX).fill(4)} stageId="s1"
+        saveHoles={async () => ({ ok: true })} saveResult={async () => ({ ok: true })}
+      />,
+    );
+    await wait(10);
+    expect(phone.text()).toContain(`Oaks can't win both nines and the match by only 1 up. ${ends}`);
+    expect(phone.text().includes("Not played out"), "a place Score entry does not have for a match of pairs").toBe(!side);
   });
 });
 

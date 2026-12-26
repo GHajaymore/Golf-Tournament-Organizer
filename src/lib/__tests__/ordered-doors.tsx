@@ -11,7 +11,7 @@ import { cardConflictWords, tapConflictWords, writeWhatChanged, type CardCell, t
 import { cardRevision, MATCH_CHANGED_ELSEWHERE } from "@/lib/domain/pending-card";
 import { holedIn, type KeptHole } from "@/lib/domain/phone-card";
 import { cleanSaveFrom, judgeSave, onEveryHole, ordered, orderOfTheWhole, pressOnTheWhole, readSends, sendsAfter, wholeIsOwn, type OrderAnswer, type Page, type SaveFrom, type Sends } from "@/lib/domain/save-order";
-import { changedSince, ninesOnIt, refusedOver, resultOver, stoodInstead, type ResultSaved } from "@/lib/domain/result-over-holes";
+import { asTheClubHadIt, changedSince, ninesOnIt, refusedOver, resultOver, stoodInstead, type ResultSaved } from "@/lib/domain/result-over-holes";
 import { marginToHoles } from "@/lib/domain/match";
 import { NO_NINES, readResultOnly, resultOnlyColumn, type ResultOnly } from "@/lib/domain/result-only";
 import type { HoleResult } from "@/lib/domain/types";
@@ -118,6 +118,8 @@ export type MatchHeld = { holes: HoleResult[]; resultOnly: string; forfeitedBy: 
  */
 export function aMatchAtTheClub(total: number, first: MatchHeld) {
   let held = first;
+  /** The mark as its column has it: a hole tapped over a result leaves it there, lapsed, though `held` says there is none. */
+  let mark = first.resultOnly;
   let writeNo = 7;
   let sends: Sends = readSends("", total);
   const blank: HoleResult[] = new Array<HoleResult>(total).fill(null);
@@ -130,6 +132,7 @@ export function aMatchAtTheClub(total: number, first: MatchHeld) {
     writeNo += 1;
     sends = sendsAfter({ sends, no: writeNo, before: held.holes, after: next.holes, page, took, whole });
     held = next;
+    if (whole) mark = next.resultOnly;
   };
   /** A press that says what the match holds already is kept, and nothing else moves. */
   const keepThePress = (page: Page, took: readonly number[]) => {
@@ -168,7 +171,7 @@ export function aMatchAtTheClub(total: number, first: MatchHeld) {
     },
     /** `nines`: as the save gave them, for the answer; null where the page asks for none. They are in `writing` too. */
     takesResult: (writing: { holes: HoleResult[]; resultOnly: string }, startedFrom: HoleResult[][], order: SaveFrom | undefined, unpressed?: boolean, nines: ResultOnly | null = null): ResultSaved => {
-      const column = { holes: JSON.stringify(held.holes), resultOnly: held.resultOnly };
+      const column = { holes: JSON.stringify(held.holes), resultOnly: mark };
       const over = resultOver({ row: column, total, writing, startedFrom, undoesConcession: held.forfeitedBy !== "", pressed: unpressed !== true });
       const page = pageSaying(order);
       const press = page === null ? null : pressOnTheWhole(page);
@@ -185,8 +188,9 @@ export function aMatchAtTheClub(total: number, first: MatchHeld) {
       }
       if (over === "already") return { ok: true, writeNo, ...ninesOnIt(nines, writing) };
       if (over !== "write") return { ...refusedOver(over), writeNo };
-      put({ ...writing, forfeitedBy: "" }, whole, whole === null ? [] : everyHole, true);
-      return { ok: true, writeNo, ...ninesOnIt(nines, writing) };
+      const goesIn = asTheClubHadIt(column, writing, unpressed !== true);
+      put({ ...goesIn, forfeitedBy: "" }, whole, whole === null ? [] : everyHole, true);
+      return { ok: true, writeNo, ...ninesOnIt(nines, goesIn) };
     },
   };
 }

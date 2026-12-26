@@ -129,8 +129,8 @@ describe("the ruling's table, points and money", () => {
 
   it("6&4 with the front to the side that lost is taken as given: true off the 10th, and nobody has said where it began", () => {
     // Front 0-1, back 1-0 because no other result fits, the match 1-0: 2-1. Lost ten, won ten, won ten.
-    expect(ninesRefusal("A", { front: "B", back: n }, names, "6&4")).toBeNull();
-    expect(ninesRefusal("A", { front: "B", back: "A" }, names, "6&4"), "and with the back typed too").toBeNull();
+    expect(ninesRefusal("A", { front: "B", back: n }, names, "6&4", "players")).toBeNull();
+    expect(ninesRefusal("A", { front: "B", back: "A" }, names, "6&4", "players"), "and with the back typed too").toBeNull();
     const r = typed("6&4", { front: "B", back: n });
     for (const [when, event, closed] of [["live", LIVE, false], ["round closed", LIVE, true], ["final", FINAL, true]] as const) {
       expect(points(r, event, closed), when).toEqual([2, 1]);
@@ -142,17 +142,20 @@ describe("the ruling's table, points and money", () => {
     const both: ResultOnly = { front: "A", back: "A" };
     const CONCEDED = "If the match was conceded, the organizer records it under Not played out on Score entry.";
     for (const margin of ["1 UP", "1up", " 1 up "]) {
-      expect(ninesRefusal("A", both, names, margin), margin).toBe(`zz-Ann can't win both nines and the match by only 1 up. Check the three results. ${CONCEDED}`);
+      expect(ninesRefusal("A", both, names, margin, "players"), margin).toBe(`zz-Ann can't win both nines and the match by only 1 up. Check the three results. ${CONCEDED}`);
     }
-    expect(ninesRefusal("B", { front: "B", back: "B" }, names, "1 UP")).toContain("zz-Bea can't win both nines");
-    expect(ninesRefusal("B", both, names, "3&2")).toBe(`zz-Ann can't win both nines and lose the match. Check the three results. ${CONCEDED}`);
+    expect(ninesRefusal("B", { front: "B", back: "B" }, names, "1 UP", "players")).toContain("zz-Bea can't win both nines");
+    expect(ninesRefusal("B", both, names, "3&2", "players")).toBe(`zz-Ann can't win both nines and lose the match. Check the three results. ${CONCEDED}`);
+    // A pairs' match has no Not played out on Score entry, so nobody is sent to it.
+    expect(ninesRefusal("A", both, names, "1 UP", "sides")).toBe("zz-Ann can't win both nines and the match by only 1 up. Check the three results.");
+    expect(ninesRefusal("B", both, names, "3&2", "sides")).toBe("zz-Ann can't win both nines and lose the match. Check the three results.");
     // The refusals no concession explains do not send anybody to look for one.
     for (const [overall, nines] of [["H", both], ["A", { front: "H", back: "H" }], ["B", { front: "A", back: "H" }]] as const) {
-      const said = ninesRefusal(overall, nines, names, "2 UP");
+      const said = ninesRefusal(overall, nines, names, "2 UP", "players");
       expect(said, `${overall}: CONTROL, refused`).toMatch(/Check the three results\.$/);
     }
-    for (const margin of ["2 UP", "2&1", "10&8"]) expect(ninesRefusal("A", both, names, margin), margin).toBeNull();
-    expect(ninesRefusal("A", { front: "A", back: "H" }, names, "1 UP"), "a nine won and a nine halved is 1 up").toBeNull();
+    for (const margin of ["2 UP", "2&1", "10&8"]) expect(ninesRefusal("A", both, names, margin, "players"), margin).toBeNull();
+    expect(ninesRefusal("A", { front: "A", back: "H" }, names, "1 UP", "players"), "a nine won and a nine halved is 1 up").toBeNull();
   });
 });
 
@@ -250,10 +253,11 @@ describe("a tournament made final before the day", () => {
   });
 
   it("one completed on 1 December, before points stopped at the closeout, keeps what its card paid and says nothing", () => {
-    // Then the match over was enough: the eighteen A's, the front B's as given, and the back nobody's.
+    // Then the points were the whole stored card's, and the nine given was not read: a typed 3&2 is halves to the 13th and A's
+    // 14, 15 and 16, so the front is halved and the back and the eighteen are A's. The money did read it: -10 and +10.
     const EARLIER: CompletedOn = { status: "completed", completedAt: new Date("2026-12-01T18:00:00Z") };
     const r = typed("3&2", { front: "B", back: n });
-    expect(points(r, EARLIER, true)).toEqual([1, 1]);
+    expect(points(r, EARLIER, true)).toEqual([2.5, 0.5]);
     expect(money(r, EARLIER, true)).toBe(0);
     expect(table(r, EARLIER, true)[0]).toMatchObject({ played: 1, wins: 1, waiting: [], notGiven: [] });
   });

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { marginToHoles } from "@/lib/domain/match";
 import { MATCH_CHANGED_ELSEWHERE } from "@/lib/domain/pending-card";
-import { NO_NINES, resultOnlyColumn, type ResultOnly } from "@/lib/domain/result-only";
-import { refusedOver, resultOver } from "@/lib/domain/result-over-holes";
+import { NO_NINES, readResultOnly, resultOnlyColumn, workedFromCardsColumn, type ResultOnly } from "@/lib/domain/result-only";
+import { asTheClubHadIt, refusedOver, resultOver } from "@/lib/domain/result-over-holes";
 import type { HoleResult } from "@/lib/domain/types";
 
 /**
@@ -88,6 +88,35 @@ describe("the club holds a match that is not blank", () => {
     for (const pressed of [false, true]) {
       expect(ask({ holds: theirs, from: [R, THIRD], pressed }), "a hole another phone entered after the Clear was written over unasked").toEqual({ holes: theirs, result: false });
     }
+  });
+});
+
+/**
+ * WHICH NINES GO BACK WITH IT (F1, 26 Dec 2026). The desk gave the 2&1 other nines, and a hole tapped over it took the result and those
+ * nines off. The row's mark is as the desk left it. The phone puts back the 2&1 it knew, with the nines it knew.
+ */
+describe("the nines of a result put back over the hole that took it off", () => {
+  const OLD: ResultOnly = { front: "H", back: "A" };
+  const DESKS: ResultOnly = { front: "A", back: "H" };
+  const writing = { holes: R, resultOnly: resultOnlyColumn(R, OLD) };
+  const goesIn = (mark: string, pressed = false) => {
+    const put = asTheClubHadIt({ resultOnly: mark }, writing, pressed);
+    expect(put.holes, "the result itself is never another").toEqual(R);
+    return readResultOnly(put);
+  };
+
+  it("nobody pressed it: the desk's nines go back, a nine the desk left waiting among them", () => {
+    expect(goesIn(resultOnlyColumn(R, DESKS)), "the nines the desk gave were lost to a phone, and nobody pressed Save result").toEqual(DESKS);
+    expect(goesIn(resultOnlyColumn(R, { front: "A", back: n })), "nor is the one still waiting filled in with the phone's").toEqual({ front: "A", back: n });
+  });
+
+  it("CONTROL: a person pressed Save result: the nines they gave", () => {
+    expect(goesIn(resultOnlyColumn(R, DESKS), true)).toEqual(OLD);
+  });
+
+  it("CONTROL: the row says nothing of this result: the phone's own, for there are no others", () => {
+    const other = marginToHoles("B", "2&1", SIX);
+    for (const mark of [resultOnlyColumn(other, DESKS), workedFromCardsColumn(R), "", "not a mark"]) expect(goesIn(mark), mark).toEqual(OLD);
   });
 });
 

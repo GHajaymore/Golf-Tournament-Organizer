@@ -723,8 +723,14 @@ function TapCard(props: MatchKeeperProps) {
    */
   const marks = sideMarks(sideA, sideB);
   // Three results that cannot all be true are refused where the press is.
-  const ninesProblem = asksNines ? ninesRefusal(resultWinner, nines, { a: sideA, b: sideB }, resultMargin) : null;
+  const ninesProblem = asksNines ? ninesRefusal(resultWinner, nines, { a: sideA, b: sideB }, resultMargin, m.side ? "sides" : "players") : null;
   const openIt = openNow && <OpenMatch name={openNow} />;
+  /** What became of the result and its nines: under the form, and on the hole card while the result it is about still stands under a blank one. */
+  const note = savedNote && (
+    <p role="status" style={{ fontSize: 13, margin: 0, overflowWrap: "anywhere" }}>
+      {savedNote}
+    </p>
+  );
 
   return (
     <>
@@ -846,11 +852,7 @@ function TapCard(props: MatchKeeperProps) {
           <button type="button" className="btn btn-primary" disabled={pending || !!forAnotherPair || !!resultRefusal || !!ninesProblem} onClick={saveResult}>
             {pending ? "Saving…" : resultSaved ? "Result saved" : "Save result"}
           </button>
-          {savedNote && (
-            <p role="status" style={{ fontSize: 13, margin: 0 }}>
-              {savedNote}
-            </p>
-          )}
+          {note}
           {error && (
             <p role="alert" ref={bringIntoView} style={{ fontSize: 13, margin: 0, color: "var(--color-danger)" }}>
               <Icon name="warning-circle" /> {error}
@@ -970,6 +972,8 @@ function TapCard(props: MatchKeeperProps) {
         />
 
         <ChangedHole {...changed} />
+        {/* The club's nines were kept: said where the hole was taken off, never "Result saved" (its own press says that, on the form). */}
+        {!resultSaved && filled === 0 && under.current && note}
 
         {error && (
           <p style={{ fontSize: 13, margin: 0, color: "var(--color-danger)" }}>

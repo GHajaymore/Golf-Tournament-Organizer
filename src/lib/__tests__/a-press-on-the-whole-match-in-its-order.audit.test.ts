@@ -23,7 +23,7 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 let play: { eventId: string; stageId: string; playerId: string; playerName: string; roundLabel: string } | null = null;
 vi.mock("@/lib/play-auth", () => ({ getPlaySession: async () => play, createPlaySession: async () => {}, destroyPlaySession: async () => {} }));
 
-const { applyMatchResult, clearMatch, keepMyMatchResult, saveMatchHoles, saveMatchScorecard } = await import("@/app/actions/tournament");
+const { applyMatchResult, clearMatch, keepMyMatchHoles, keepMyMatchResult, saveMatchHoles, saveMatchScorecard } = await import("@/app/actions/tournament");
 const { savePlayMatchHoles, savePlayMatchResult } = await import("@/app/actions/play");
 const { prisma: theApps } = await import("@/lib/db");
 
@@ -177,10 +177,10 @@ describe.each(RESULTS)("$name", ({ send, taps }) => {
  * a halved back. A round of eighteen with a Nassau on it, or no nines are kept (`ninesAskedFor`).
  */
 describe.each([
-  { name: "the desk (applyMatchResult)", send: (read: HoleResult[], nines: Nines, from?: unknown, unpressed = false) => applyMatchResult(ids.nassau, "A", "3&2", nines, [read], undefined, undefined, unpressed, from) },
-  { name: "the player app (keepMyMatchResult)", send: (read: HoleResult[], nines: Nines, from?: unknown, unpressed = false) => keepMyMatchResult(ids.nassau, "A", "3&2", nines, [read], undefined, undefined, "", unpressed, from) },
-  { name: "a round code (savePlayMatchResult)", send: (read: HoleResult[], nines: Nines, from?: unknown, unpressed = false) => savePlayMatchResult(ids.nassau, "A", "3&2", { startedFrom: [read], from, unpressed }, nines) },
-])("the nines of a result sent again: $name", ({ send }) => {
+  { name: "the desk (applyMatchResult)", send: (read: HoleResult[], nines: Nines, from?: unknown, unpressed = false) => applyMatchResult(ids.nassau, "A", "3&2", nines, [read], undefined, undefined, unpressed, from), taps: (holes: HoleResult[], read: HoleResult[], from: unknown) => saveMatchHoles(ids.nassau, holes, undefined, read, undefined, undefined, from) },
+  { name: "the player app (keepMyMatchResult)", send: (read: HoleResult[], nines: Nines, from?: unknown, unpressed = false) => keepMyMatchResult(ids.nassau, "A", "3&2", nines, [read], undefined, undefined, "", unpressed, from), taps: (holes: HoleResult[], read: HoleResult[], from: unknown) => keepMyMatchHoles(ids.nassau, holes, read, undefined, undefined, from) },
+  { name: "a round code (savePlayMatchResult)", send: (read: HoleResult[], nines: Nines, from?: unknown, unpressed = false) => savePlayMatchResult(ids.nassau, "A", "3&2", { startedFrom: [read], from, unpressed }, nines), taps: (holes: HoleResult[], read: HoleResult[], from: unknown) => savePlayMatchHoles(ids.nassau, holes, { readHoles: read, from }) },
+])("the nines of a result sent again: $name", ({ send, taps }) => {
   const MINE: Nines = { front: "H", back: "A" };
   const THEIRS: Nines = { front: "A", back: "H" };
   const BLANK = new Array<HoleResult>(18).fill(null);
@@ -232,6 +232,27 @@ describe.each([
     }
     expect((await send(result, MINE, whole(3, at, 18))).ok, "CONTROL: a person's press is taken").toBe(true);
     expect(await nines()).toEqual(MINE);
+  });
+
+  /** A hole tapped over the result takes it off with the nines the desk gave it, and the screen that puts it back knows only the older ones (F1, 26 Dec 2026). */
+  it("theirs is in, a hole of mine takes the result off, and mine is put back by itself: theirs go back in, and the answer names them, then and when it is sent again; pressed, mine go in", async () => {
+    await theDeskEnters();
+    const [result, at] = [await held(ids.nassau), await numberOf(ids.nassau)];
+    const ONE = BLANK.map((was, i): HoleResult => (i === 0 ? "B" : was));
+    const takesItOff = async (press: number, seen: number) => {
+      expect((await taps(ONE, result, tap(1, press, seen, 18))).ok, "CONTROL: the hole is in").toBe(true);
+      expect([await held(ids.nassau), await nines()], "CONTROL: the result is off, and its nines").toEqual([ONE, null]);
+    };
+    await takesItOff(1, at);
+    const back = await send(ONE, MINE, whole(2, at, 18), true);
+    expect({ ok: back.ok, nines: back.nines }).toEqual({ ok: true, nines: THEIRS });
+    expect([await held(ids.nassau), await nines()], "the desk's nines were lost to a phone, and nobody pressed Save result").toEqual([result, THEIRS]);
+    const again = await send(ONE, MINE, whole(2, at, 18), true);
+    expect({ ok: again.ok, nines: again.changed?.nines ?? again.nines }, "its answer was lost: named at the next try").toEqual({ ok: true, nines: THEIRS });
+    expect(await nines()).toEqual(THEIRS);
+    await takesItOff(3, await numberOf(ids.nassau));
+    expect((await send(ONE, MINE, whole(4, await numberOf(ids.nassau), 18))).ok, "CONTROL: a person's press is taken").toBe(true);
+    expect([await held(ids.nassau), await nines()]).toEqual([result, MINE]);
   });
 
   it("the other order: theirs is in and mine arrives after: not taken, and theirs stand", async () => {

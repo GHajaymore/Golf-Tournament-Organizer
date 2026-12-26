@@ -7272,7 +7272,7 @@ describe("matrix: a phoned-in result never contributes holes; a tapped card is u
         for (const front of NINES) {
           for (const back of NINES) {
             const nines = qsNinesToKeep(winner, total, { front, back });
-            if (qsNinesRefusal(winner, nines, { a: "zz-Ann", b: "zz-Bea" }, margin)) continue;
+            if (qsNinesRefusal(winner, nines, { a: "zz-Ann", b: "zz-Bea" }, margin, "players")) continue;
             const ro = qsReadResultOnly({ holes, resultOnly: qsResultOnlyColumn(holes, nines) });
             expect(ro).toEqual(nines);
             cells += 1;

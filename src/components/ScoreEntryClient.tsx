@@ -1464,7 +1464,7 @@ function EntryScreen({
    */
   const asksNines = !!active.asksNines && winner !== "H";
   const nines: ResultOnly = ninesFor.id === active.id ? ninesFor.value : active.resultOnly ?? NO_NINES;
-  const ninesProblem = asksNines ? ninesRefusal(winner, nines, { a: active.aName, b: active.bName }, margin) : null;
+  const ninesProblem = asksNines ? ninesRefusal(winner, nines, { a: active.aName, b: active.bName }, margin, "players") : null;
 
   const doApplyResult = () => {
     if (resultRefusal) return;

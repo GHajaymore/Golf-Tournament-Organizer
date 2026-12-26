@@ -145,21 +145,21 @@ describe("QS2: a Nassau on a phoned-in match pays only what was declared (cases 
   });
 
   it("6. three results that cannot all be true are refused, in words", () => {
-    expect(ninesRefusal("A", { front: "B", back: "B" }, names, "2 UP")).toBe(
+    expect(ninesRefusal("A", { front: "B", back: "B" }, names, "2 UP", "players")).toBe(
       "zz-Bea can't win both nines and lose the match. Check the three results. If the match was conceded, the organizer records it under Not played out on Score entry.",
     );
-    expect(ninesRefusal("B", { front: "A", back: "H" }, names, "2 UP")).toMatch(/^zz-Ann won a nine and halved one\. That can't lose the match\./);
-    expect(ninesRefusal("A", { front: "H", back: "H" }, names, "2 UP")).toBe(
+    expect(ninesRefusal("B", { front: "A", back: "H" }, names, "2 UP", "players")).toMatch(/^zz-Ann won a nine and halved one\. That can't lose the match\./);
+    expect(ninesRefusal("A", { front: "H", back: "H" }, names, "2 UP", "players")).toBe(
       "A halved front and a halved back is an all-square match. Check the three results.",
     );
     // The table's other rows are allowed: one each fits anything; one nine alone fits anything.
     for (const overall of ["A", "B", "H"] as const) {
-      expect(ninesRefusal(overall, { front: "A", back: "B" }, names, "1 UP")).toBeNull();
-      expect(ninesRefusal(overall, { front: "B", back: null }, names, "1 UP")).toBeNull();
+      expect(ninesRefusal(overall, { front: "A", back: "B" }, names, "1 UP", "players")).toBeNull();
+      expect(ninesRefusal(overall, { front: "B", back: null }, names, "1 UP", "players")).toBeNull();
     }
-    expect(ninesRefusal("A", { front: "A", back: "A" }, names, "2 UP")).toBeNull();
-    expect(ninesRefusal("A", { front: "A", back: "H" }, names, "1 UP")).toBeNull();
-    expect(ninesRefusal("H", { front: "H", back: "H" }, names, "")).toBeNull();
+    expect(ninesRefusal("A", { front: "A", back: "A" }, names, "2 UP", "players")).toBeNull();
+    expect(ninesRefusal("A", { front: "A", back: "H" }, names, "1 UP", "players")).toBeNull();
+    expect(ninesRefusal("H", { front: "H", back: "H" }, names, "", "players")).toBeNull();
   });
 
   it("7. four-ball at $10 a player, side A 3&2, front A, back B: each +$10.00 / -$10.00, sum 0", () => {

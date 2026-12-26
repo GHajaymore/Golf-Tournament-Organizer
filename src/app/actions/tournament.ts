@@ -332,7 +332,7 @@ import type { MatchEntryMode } from "@/lib/domain/match-entry";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { firstHoleForRound } from "@/lib/domain/hole-number";
 import { drawnForAnother, type DrawnFor } from "@/lib/domain/card-drawn-for";
-import { changedSince, ninesOnIt, refusedOver, resultOver, stoodInstead, type ResultSaved } from "@/lib/domain/result-over-holes";
+import { asTheClubHadIt, changedSince, ninesOnIt, refusedOver, resultOver, stoodInstead, type ResultSaved } from "@/lib/domain/result-over-holes";
 import type { RefusalMarks } from "@/lib/domain/match-card-base";
 import { logAudit, roundWordsFor } from "@/lib/services/action-shared";
 import { acrossRoundsRefusal, afterTermChange, beforeTermChange, roundRefusal, roundVerdictFor } from "@/lib/services/round-change";
@@ -4948,6 +4948,7 @@ export async function applyMatchResult(
       if (standing === "stands" || standing === "beneath" || standing === "gone") return { ...(await overConcession({ standing, row, writing: written, phoneOf })), writeNo };
       if (over !== "write") return { ...refusedOver(over), writeNo, match: heldAs(row) };
       if (inOrder.is === "since") return { ...changedSince(row, total), writeNo, match: heldAs(row) };
+      const goesIn = asTheClubHadIt(row, written, pressed);
       /**
        * A PLAYER'S RESULT IS WRITTEN ONLY OVER ONE NOT SIGNED OFF (Security SHOULD 2
        * on #1659, 9 Dec 2026), as `saveMatchHoles` writes. `assertOwnMatch` read the
@@ -4965,7 +4966,7 @@ export async function applyMatchResult(
       const savedResult = await prisma.match.updateMany({
         // Only over the presses it was judged by, so a later one of its page's is never written over; and one that says no order keeps every press there.
         where: { id: matchId, eventId, ...asDrawn(drawn.seen, row), ...(player ? { scoreStatus: { not: "confirmed" } } : {}), ...(clears ? { forfeitedBy: row.forfeitedBy, absentSide: row.absentSide } : {}), ...(startedFrom !== undefined ? { holes: row.holes } : {}), sends: row.sends },
-        data: { ...STAMPED, sends: inOrder.written, holes: JSON.stringify(written.holes), resultOnly: written.resultOnly, under: "", ...undone, scoreStatus: "pending", scoredAt: new Date(), confirmedById: null, confirmedBy: "", enteredBy: session.name, enteredById: await authorPlayerId(eventId, session), attestedBy: "[]" },
+        data: { ...STAMPED, sends: inOrder.written, holes: JSON.stringify(written.holes), resultOnly: goesIn.resultOnly, under: "", ...undone, scoreStatus: "pending", scoredAt: new Date(), confirmedById: null, confirmedBy: "", enteredBy: session.name, enteredById: await authorPlayerId(eventId, session), attestedBy: "[]" },
       });
       if (savedResult.count > 0) {
         if (standing === "may-go") await concessionReplaced(row, written, session.name);
@@ -4973,7 +4974,7 @@ export async function applyMatchResult(
         await takeBackAwardsIfChanged(eventId, row.stageId, stood, SCORE_CORRECTED);
         const draw = await drawAgainIfClosed(eventId, row.stageId);
         await refresh(eventId);
-        return { ok: true, writeNo: writeNo + 1, ...ninesOnIt(nines, written), ...drawForStaff(session, draw), ...(startedFrom === undefined ? {} : { match: await heldMatch(matchId) }) };
+        return { ok: true, writeNo: writeNo + 1, ...ninesOnIt(nines, goesIn), ...drawForStaff(session, draw), ...(startedFrom === undefined ? {} : { match: await heldMatch(matchId) }) };
       }
     }
     const again = await forThisDraw(press);

@@ -156,7 +156,7 @@ export function ninesToKeep(overall: NineResult, holeCount: number, nines: Resul
   return { front: nines.front, back: nines.back };
 }
 
-/** Where a conceded match is entered, said where a margin is refused. The phone has no such button, so one sentence serves it and the desk. */
+/** Where a conceded match is entered, said where a margin is refused. The phone has no such button, so one sentence serves it and the desk. Of a match between two players only: Score entry has no such place for a pairs' match. */
 const IF_IT_WAS_CONCEDED = "If the match was conceded, the organizer records it under Not played out on Score entry.";
 
 /**
@@ -175,7 +175,8 @@ const IF_IT_WAS_CONCEDED = "If the match was conceded, the organizer records it 
  * Asked only when both nines are given; one nine alone fits any result.
  *
  * Two of these refusals can meet a true result, a match CONCEDED (Golf, 26 Dec 2026): 1 up after seventeen with a nine won and a nine level,
- * and the other side concedes, is every leg to the winner. That is entered as a concession and not as a margin, so both say where.
+ * and the other side concedes, is every leg to the winner. That is entered as a concession and not as a margin, so both say where, of a
+ * match between two players.
  */
 export function ninesRefusal(
   overall: NineResult,
@@ -183,8 +184,11 @@ export function ninesRefusal(
   names: { a: string; b: string },
   /** As typed: "3&2", "1 UP". Not read of a halve. */
   margin: string,
+  /** Whose match it is: two players', or two sides'. */
+  between: "players" | "sides",
 ): string | null {
   const { front, back } = nines;
+  const conceded = between === "players" ? ` ${IF_IT_WAS_CONCEDED}` : "";
   if (front === null || back === null) return null;
   const name = (side: "A" | "B") => (side === "A" ? names.a : names.b);
   if (front === "H" && back === "H") {
@@ -192,10 +196,10 @@ export function ninesRefusal(
   }
   if (front === back) {
     const side = front as "A" | "B";
-    if (overall === side) return /^1\s*UP$/i.test(margin.trim()) ? `${name(side)} can't win both nines and the match by only 1 up. Check the three results. ${IF_IT_WAS_CONCEDED}` : null;
+    if (overall === side) return /^1\s*UP$/i.test(margin.trim()) ? `${name(side)} can't win both nines and the match by only 1 up. Check the three results.${conceded}` : null;
     return overall === "H"
       ? `${name(side)} can't win both nines and halve the match. Check the three results.`
-      : `${name(side)} can't win both nines and lose the match. Check the three results. ${IF_IT_WAS_CONCEDED}`;
+      : `${name(side)} can't win both nines and lose the match. Check the three results.${conceded}`;
   }
   if (front === "H" || back === "H") {
     const side = (front === "H" ? back : front) as "A" | "B";

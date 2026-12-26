@@ -26,6 +26,12 @@ vi.mock("@/lib/db", () => ({
         { id: "zz-b", name: "zz-Bea" },
       ],
     },
+    team: {
+      findMany: async () => [
+        { id: "zz-t1", name: "zz-Ann & zz-Cat" },
+        { id: "zz-t2", name: "zz-Bea & zz-Dot" },
+      ],
+    },
   },
 }));
 
@@ -77,6 +83,15 @@ describe("finalResultWrite stores the nines only where a Nassau reads the match"
       error: "zz-Ann can't win both nines and the match by only 1 up. Check the three results. If the match was conceded, the organizer records it under Not played out on Score entry.",
     });
     expect(await door("2 UP")).toMatchObject({ ok: true, nines: { front: "A", back: "A" } });
+  });
+
+  it("the same of a match of pairs is refused without the last sentence: Score entry has no Not played out for one", async () => {
+    db.leaguePoints = "nassau";
+    const pairs = { ...match, playerAId: "", playerBId: "", teamAId: "zz-t1", teamBId: "zz-t2" };
+    expect(await finalResultWrite({ match: pairs, winner: "A", margin: "1 UP", total: 18, nines: { front: "A", back: "A" } })).toEqual({
+      ok: false,
+      error: "zz-Ann & zz-Cat can't win both nines and the match by only 1 up. Check the three results.",
+    });
   });
 
   it("a Nassau on ANOTHER round reads nothing here: not stored", async () => {
