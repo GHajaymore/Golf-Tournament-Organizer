@@ -600,6 +600,19 @@ describe("the whole of a player's own card, said while it is picked up on, certi
     expect(words()).toContain("This card was certified while you spoke. Nothing you said was put in. To change a score, press Change my card.");
   });
 
+  it("she presses Certify while the hole's own microphone listens: it stops too, and nothing said is put in", async () => {
+    await drawOwn([5, 4, 4, 3]);
+    listen(/^Say your score for hole/);
+    button(/Certify my card/);
+    await wait(100);
+    expect(words()).toContain("You pressed Certify, so the microphone stopped. Nothing you said was put in.");
+    await say("six");
+    await answered([5, 4, 4, 3]);
+    await wait(3_000);
+    expect(club.certified, "CONTROL: it was signed").toBe(1);
+    expect(asked().map((a) => a.card), "nothing is sent over a signature").toEqual([[5, 4, 4, 3]]);
+  });
+
   it("she leaves My card while it listens: it stops, and nothing said is saved where nobody can read what was heard", async () => {
     await drawOwn([5, n, n, n]);
     await view("Full card");
