@@ -280,6 +280,62 @@ describe("a score put in by hand stops the microphone on a full card", () => {
   });
 });
 
+describe("the full card's microphone is pressed, and she goes to the holes while it listens", () => {
+  const LEFT = [OWN, MATCH_DESK].map((m) => ({ on: m.name, m }));
+  const goesToTheHoles = async (m: Mic, held: Card = [5, n, n, n]) => {
+    await open(m.door, held);
+    await m.full();
+    await listen(m);
+    await m.byHole();
+  };
+
+  it.each(LEFT)("$on: what it filled is said on the holes, where she is", async ({ m }) => {
+    await goesToTheHoles(m);
+    await say("five six");
+    expect(words()).toMatch(/filled 2 holes/);
+    expect(screen()).toEqual([5, 5, 6, n]);
+  });
+
+  it.each(LEFT)("$on: and so is where it stopped", async ({ m }) => {
+    await goesToTheHoles(m);
+    await say("five to six");
+    expect(told()).toContain(forCard(m, "Stopped at “to”. Say it again from hole 3, or put hole 3 in by hand."));
+  });
+
+  it.each(LEFT)("$on: she taps a score there: that it stopped is said there, and goes with the next score", async ({ m }) => {
+    await goesToTheHoles(m);
+    await put(2, 4);
+    expect(words()).toContain("You put a score in by hand, so the microphone stopped. Nothing you said was put in.");
+    await put(3, 4);
+    expect(words(), "read by now").not.toContain("the microphone stopped");
+  });
+
+  it.each(LEFT)("CONTROL $on: what was heard and read on the full card does not follow her to the holes", async ({ m }) => {
+    await open(m.door, [5, n, n, n]);
+    await m.full();
+    await listen(m);
+    await say("five six");
+    expect(words(), "CONTROL: it was said").toMatch(/filled 2 holes/);
+    await m.byHole();
+    expect(words()).not.toMatch(/filled 2 holes/);
+  });
+});
+
+describe("Clear is pressed while Score entry's match card listens", () => {
+  it("nothing said goes on the cleared card, and she is told which press stopped the microphone", async () => {
+    await open(MATCH_DESK.door, [5, 4, n, n]);
+    await MATCH_DESK.full();
+    await listen(MATCH_DESK);
+    await press("Clear");
+    expect(words()).toContain("You pressed Clear, so the microphone stopped. Nothing you said was put in.");
+    await say("five six");
+    await settle();
+    await MATCH_DESK.byHole();
+    expect(screen()).toEqual([n, n, n, n]);
+    expect(club.held).toEqual([n, n, n, n]);
+  });
+});
+
 describe("the line stays until the hole is answered", () => {
   it.each(each)("$on: a score on another hole and another press of the microphone leave it, and a score on the 2nd takes it away", async ({ m }) => {
     const save = await speaksWithASaveOut(m, [n, n, n, n]);

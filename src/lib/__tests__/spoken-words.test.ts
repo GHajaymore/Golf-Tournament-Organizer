@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { holeStop, parseHoleTranscript, type SpokenPlayer } from "@/lib/domain/score-entry-input";
 import { cardStoppedWords, holeStoppedWords, micPressed, micStoppedWords, spokenLeftTogether, spokenOver, spokenShutWords } from "@/lib/domain/spoken-holes";
-import { parseStrokesTranscript, strokesStop } from "@/lib/domain/stroke";
+import { parseStrokesTranscript, strokesStop } from "@/lib/domain/spoken-figures";
 import { readSource } from "./source";
 
 /**
@@ -59,6 +59,14 @@ describe("the words passed over are one list, and nothing else is on it", () => 
   });
 });
 
+it("a hole with no par: par and bogey are read off nothing, so they stop it, and a figure is a figure", () => {
+  const pars = [4, undefined as unknown as number, 4];
+  expect(parseStrokesTranscript("five bogey four", pars, 0)).toEqual([5]);
+  expect(strokesStop("five bogey four", pars, 0)?.at).toBe("bogey");
+  expect(parseStrokesTranscript("five five four", pars, 0), "CONTROL").toEqual([5, 5, 4]);
+  expect(parseStrokesTranscript("five bogey four", [4, 4, 4], 0), "CONTROL: with a par").toEqual([5, 5, 4]);
+});
+
 describe("where one hole's reading stopped", () => {
   const group: SpokenPlayer[] = [{ id: "ann", name: "Ann Zz", isMe: true }, { id: "ben", name: "Ben Zz" }, { id: "cy", name: "Cy Zz" }];
   const told = (sentence: string, players: SpokenPlayer[] = group) => holeStoppedWords(holeStop(sentence, players, 4, 3), 3, players.length === 1);
@@ -70,6 +78,10 @@ describe("where one hole's reading stopped", () => {
     ["four five three on the 3rd", ""],
     ["four five three thank you", ""],
     ["hello there", ""],
+    // Everybody has a score by then, and picked up is somebody's: which, nobody can know.
+    ["four five seven picked up", "Stopped at “picked up”. If somebody picked up, put that in by hand."],
+    ["four five seven but he picked up", "Stopped at “picked up”. If somebody picked up, put that in by hand."],
+    ["four five picked up", "Stopped at “picked up”. Nothing from there on was put in. Put those scores in by hand."],
   ])("a group, \"%s\"", (sentence, words) => {
     expect(told(sentence)).toBe(words);
   });
@@ -81,8 +93,22 @@ describe("where one hole's reading stopped", () => {
     ["one over", "Stopped at “one over”. Put hole 3 in by hand."],
     ["hole seven five", "You named a hole, so nothing you said was put in. This microphone is for hole 3 only: say only the scores."],
     ["I took a five", ""],
+    ["seven picked up", "Stopped at “picked up”. Put hole 3 in by hand."],
+    ["picked up seven", "Stopped at “picked up”. Put hole 3 in by hand."],
+    ["seven one over picked up", "Stopped at “picked up”. Put hole 3 in by hand."],
+    ["seven", ""],
   ])("one player, \"%s\"", (sentence, words) => {
     expect(told(sentence, [group[0]])).toBe(words);
+  });
+  it.each<[string, SpokenPlayer[], Record<string, number>]>([
+    ["seven picked up", [group[0]], {}],
+    ["picked up seven", [group[0]], {}],
+    ["seven", [group[0]], { ann: 7 }],
+    ["four five seven picked up", group, { ann: 4, ben: 5, cy: 7 }],
+    ["four five picked up", group, { ann: 4, ben: 5 }],
+    ["four five three on the 8th", group, {}],
+  ])("\"%s\": picked up is no score of one player's hole, and takes no score from a group that has all of its own", (sentence, players, scores) => {
+    expect(parseHoleTranscript(sentence, players, 4, 3)).toEqual(scores);
   });
   it("a name said whole is one person: the word after the first name is hers, and is not a word it cannot read", () => {
     expect(parseHoleTranscript("Ben Zz five Cy Zz four", group, 4, 3)).toEqual({ ben: 5, cy: 4 });
@@ -112,6 +138,9 @@ describe("a card shut to what was said, and a microphone a press has stopped", (
   it("says which press stopped it", () => {
     expect(micStoppedWords("hand")).toBe("You put a score in by hand, so the microphone stopped. Nothing you said was put in.");
     expect(micStoppedWords("certify")).toBe("You pressed Certify, so the microphone stopped. Nothing you said was put in.");
+    expect(micStoppedWords("clear")).toBe("You pressed Clear, so the microphone stopped. Nothing you said was put in.");
+    // Never "the card changed": that is what the app says when somebody changed her scores.
+    expect(micStoppedWords("card")).toBe("The screen changed, so the microphone stopped. Nothing you said was put in.");
   });
 });
 
