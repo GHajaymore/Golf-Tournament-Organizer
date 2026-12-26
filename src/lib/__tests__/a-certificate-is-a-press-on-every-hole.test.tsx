@@ -427,6 +427,36 @@ describe.each(OWN)("a player's own card is certified: $name", (d: Door) => {
     expect({ ...ended(), signed: club.signed.length }, page()).toEqual({ ...certified([4, 7, 4, 4]), signed: 1 });
   });
 
+  /**
+   * THE LAST HOLE IS PUT IN AND CERTIFY IS PRESSED WHILE THAT SAVE IS OUT, and its answer brings a hole somebody else has scored (QA, 26 Dec 2026).
+   * It was drawn, signed and its line taken off in one breath. A certificate is for the card the player was shown when they pressed.
+   */
+  it("Certify is pressed while the last hole's save is out, and its answer brings a 7 somebody else put on the 2nd: nothing is signed, the 7 is said, and the next press signs it", async () => {
+    await open(d, WHOLE);
+    await put(4, 5);
+    const last = await nextOut();
+    theClubPuts(2, 7);
+    await press(CERTIFY);
+    expect({ hole: screen()[1], signed: club.signed.length, out: last.waiting }, "CONTROL: at the press the 2nd is a 4, and the save is out").toEqual({ hole: 4, signed: 0, out: true });
+    await doing(last.answer);
+    await settle();
+    expect({ ...ended(), signed: club.signed.length }, page()).toEqual({ ...notCertified([4, 7, 4, 5]), signed: 0 });
+    expect(named(2), `the player is told of the 2nd. ${page()}`).toBe(true);
+    expect(says(), "and what to do").toMatch(/Check it, then certify\./);
+    await certify();
+    expect({ ...ended(), signed: club.signed.length }, page()).toEqual({ ...certified([4, 7, 4, 5]), signed: 1 });
+  });
+
+  it("CONTROL: the same press, and nothing of anybody else's comes with the answer: one press signs", async () => {
+    await open(d, WHOLE);
+    await put(4, 5);
+    const last = await nextOut();
+    await press(CERTIFY);
+    await doing(last.answer);
+    await settle();
+    expect({ ...ended(), signed: club.signed.length }, page()).toEqual({ ...certified([4, 4, 4, 5]), signed: 1 });
+  });
+
   it("a hole lands in that gap both times: nothing is signed, and the page says the card was changed", async () => {
     await open(d, WHOLE);
     let [times, hole] = [0, 1];
