@@ -38,6 +38,14 @@ const FLAGGED = "Flagged as wrong. It stays off the leaderboard until this is se
 const ASKED = "This phone has another score for hole 7 than the card you certified. Certified card: 4. This phone: 5.";
 
 type Walk = { mark: string; open: BrowserContext[]; errors: string[]; device: object; baseURL: string; browser: Browser };
+async function shot(page: Page, name: string) {
+  const was = page.viewportSize();
+  for (const width of [320, 393]) {
+    await page.setViewportSize({ width, height: 760 });
+    await page.screenshot({ path: `test-results/shots/${name}-${width}.png`, fullPage: true });
+  }
+  if (was) await page.setViewportSize(was);
+}
 /** One test: a phone only, its own club and phones, closed and dropped whatever happens. */
 function walk(name: string, title: string, body: (w: Walk) => Promise<void>) {
   test(title, async ({ browser, baseURL }, info) => {
@@ -90,11 +98,13 @@ for (const door of DOORS) {
 
     // A narrow phone: the button is whole, and as tall as a thumb.
     await expectFitsAt320(page, page.locator("main").first(), "a certified card", [changeMyCard(page)]);
+    await shot(page, "certified-" + door.key);
     expect((await changeMyCard(page).boundingBox())!.height, "Change my card is under the touch target").toBeGreaterThanOrEqual(44);
 
     // 2. Opened, a 5 for the 4, and certified again.
     await changeMyCard(page).click();
     await expect(page.getByText(OPENED)).toBeVisible({ timeout: 30_000 });
+    await shot(page, "opened-" + door.key);
     expect(await card.club(), "opening it changed a score, or left it certified").toEqual({ seventh: 4, status: "entered" });
     await score(page, 7, 5);
     await expect.poll(card.club, { timeout: 45_000, message: "the 5 did not reach the club" }).toEqual({ seventh: 5, status: "entered" });
@@ -114,6 +124,7 @@ for (const door of DOORS) {
     const signal = await noSignalForTheCard(page, door.path, card.isSave);
     await changeMyCard(page).click();
     await expect(page.getByText(NOT_REACHED), "a press that reached nobody says nothing").toBeVisible({ timeout: 30_000 });
+    await shot(page, "club-did-not-answer-" + door.key);
     await expect(certifiedLine(page), "the card reads as open, and nobody has said that it is").toBeVisible();
     expect(signal.tried(), "CONTROL: the press sent nothing, so there was nothing to lose").toBe(1);
 
@@ -153,6 +164,7 @@ for (const door of DOORS) {
     await expect(page.getByText("4, par", { exact: true })).toBeVisible();
     await expect(page.getByRole("group", { name: "Score for hole 7", exact: true }), "a flag gave the pad back on a certified card").toHaveCount(0);
     await expectFitsAt320(page, page.locator("main").first(), "a flagged card", [changeMyCard(page), certify(page)]);
+    await shot(page, "flagged-opens-" + door.key);
 
     await changeMyCard(page).click();
     await expect(page.getByText(OPENED)).toBeVisible({ timeout: 30_000 });
@@ -175,6 +187,7 @@ for (const door of DOORS) {
     await prisma.scorecard.updateMany({ where: { stageId: card.stageId, playerId: card.ann.id }, data: { strokes: JSON.stringify(nine), writeNo: { increment: 1 } } });
     await certify(page).click();
     await expect(page.getByText("Your card was changed at the club or on another phone. Hole 7 is now 5. Check it, then certify."), "the desk's 5 is not said").toBeVisible({ timeout: 30_000 });
+    await shot(page, "desk-changed-it-" + door.key);
     expect(await card.club(), "it was certified on a score she had not seen").toEqual({ seventh: 5, status: "disputed" });
     await hole(page, 7).click();
     await expect(page.getByText("5, bogey", { exact: true }), "the 5 is said, and the card still shows the 4").toBeVisible();
@@ -194,11 +207,13 @@ for (const door of DOORS) {
 
     await press(old.page, 7, 5);
     await expect(old.page.getByText(ASKED), "a score over the flagged card was not asked about").toBeVisible({ timeout: 45_000 });
+    await shot(old.page, "two-scores-flagged-" + door.key);
     expect(await card.club(), "a flag let the score go over a certified card").toEqual({ seventh: 4, status: "disputed" });
     const asked = old.page.getByRole("alertdialog", { name: "Another score than the card you certified" });
     await expect(asked.getByRole("button").first(), "the certified card does not come first").toHaveText("Keep the certified card");
     await keepTheCertified(old.page).click();
     await expect(old.page.getByText(FLAGGED), "kept, and the phone does not say that the card is flagged").toBeVisible({ timeout: 30_000 });
+    await shot(old.page, "kept-still-flagged-" + door.key);
     expect(await card.club()).toEqual({ seventh: 4, status: "disputed" });
   });
 
@@ -212,6 +227,7 @@ for (const door of DOORS) {
 
       await press(old.page, 7, 5);
       await expect(old.page.getByText(ASKED), "a score over the certified card was not asked about").toBeVisible({ timeout: 45_000 });
+    await shot(old.page, "two-scores-" + door.key + answer);
       expect(await card.club(), "the certified card changed before anybody chose").toEqual({ seventh: 4, status: "certified" });
       if (answer === "kept") {
         await keepTheCertified(old.page).click();
@@ -292,5 +308,6 @@ walk("desk", "cases 9 and 10: Score entry asks before it changes a certified car
   // Ann's phone says so when it is next opened, and asks for the certificate again.
   await page.reload();
   await expect(page.getByText("Your card is not certified now: the club changed hole 7. Check it, then certify it again.")).toBeVisible({ timeout: 30_000 });
+    await shot(page, "taken-off-" + "");
   await expect(certify(page)).toBeEnabled();
 });
