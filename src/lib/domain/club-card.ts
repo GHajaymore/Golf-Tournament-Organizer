@@ -78,6 +78,10 @@ const remembered = <C extends KeptCell>(unheard: Unheard<C>, hole: number, held:
 const mayBeOurs = <C extends KeptCell>(unheard: Unheard<C>, hole: number, held: AnyHole | undefined): boolean =>
   !isAside<C>(unheard, hole) && remembered<C>(unheard, hole, held);
 
+/** Somebody else's, for certain (QA's ruling, 20 Dec 2026): not what the club last said, and not the card this screen had read. */
+const somebodyElses = <C extends KeptCell>(card: readonly (C | null)[], base: readonly (C | null)[], said: readonly (C | null | undefined)[], hole: number): boolean =>
+  said[hole] !== undefined && !sameHole(card[hole], said[hole]) && !sameHole(card[hole], base[hole]);
+
 /**
  * `clubNow`, where the person has the club's card in front of them: chosen, or agreed with. A hole SOMEBODY ELSE has scored since
  * is out of doubt: putting this phone's own old score back there would write over the one just chosen. On every other hole the
@@ -102,10 +106,34 @@ export function clubAgreed<C extends KeptCell>(
   base: readonly (C | null)[],
   said: readonly (C | null | undefined)[],
 ): ClubCard<C> {
-  const moved = (hole: number) => said[hole] !== undefined && !sameHole(card[hole], said[hole]) && !sameHole(card[hole], base[hole]);
+  const moved = (hole: number) => somebodyElses<C>(card, base, said, hole);
   const ours = (hole: number) => remembered<C>(club.unheard, hole, card[hole]);
   const answered = (hole: number) => (isAside<C>(club.unheard, hole) ? ours(hole) || moved(hole) : moved(hole) && !ours(hole));
   return { read: card, unheard: new Map([...club.unheard].filter(([hole]) => !answered(hole))) };
+}
+
+/**
+ * THE CLUB'S FIGURE IS CHOSEN OVER THIS PHONE'S OWN ("Use theirs", 26 Dec 2026). What this phone had there may be at the club, or still
+ * on its way: a 6 sent and never answered for landed after the club's 4 was chosen, and the card said 4 and "Sent" with a 6 at the
+ * club. So the choice is a press like any other (`goes`, for the page to number), and the hole is in doubt until it is answered for.
+ *
+ * `mine` is the card on the screen as the person chose, `theirs` the one that takes its place; `base` and `said` are `clubAgreed`'s. Not
+ * where the club's figure is somebody else's for certain: the club refuses the older save there, so nothing more need go. Nor on a
+ * hole set aside. Remembered as sent before anything this page sends, so the first save the club takes answers for it.
+ */
+export function clubsChosen<C extends KeptCell>(
+  club: ClubCard<C>,
+  chosen: { holes: readonly number[]; mine: readonly (C | null)[]; theirs: readonly (C | null)[]; base: readonly (C | null)[]; said: readonly (C | null | undefined)[] },
+): { goes: number[]; unheard: Unheard<C> } {
+  const { holes, mine, theirs, base, said } = chosen;
+  const goes = holes.filter((hole) => !sameHole(mine[hole], theirs[hole]) && !isAside<C>(club.unheard, hole) && !somebodyElses<C>(theirs, base, said, hole));
+  const unheard = new Map(club.unheard);
+  for (const hole of goes) {
+    const v = mine[hole] ?? null;
+    const before = unheard.get(hole) ?? [];
+    if (!before.some((e) => sameHole(e.v, v))) unheard.set(hole, [...before, { v, first: 0, last: 0 }]);
+  }
+  return { goes, unheard };
 }
 
 /**

@@ -98,8 +98,11 @@ export function pressesOnACard<C extends SavedCell>(card: { holes: number; write
   return {
     /** A person pressed: this hole now says this. Called in the handler of the press. */
     pressed: one,
-    /** The person has the club's card in front of them, and says these again (Keep mine): each is a press of its own. */
-    again: (cells: readonly (C | null)[], asked: readonly number[]): void => asked.forEach((hole) => one(hole, cells[hole] ?? null)),
+    /** The person has the club's card in front of them, and says these again (Keep mine) or says the club's (Use theirs): each is a press of its own. Answers whether what it numbered goes with an order. */
+    again: (cells: readonly (C | null)[], asked: readonly number[]): boolean => {
+      asked.forEach((hole) => one(hole, cells[hole] ?? null));
+      return clubNo !== undefined && !unsaid && asked.length > 0;
+    },
     /** One press on the whole match, a Final result: called in its handler. */
     whole: (): SaveFrom | undefined => (clubNo === undefined || unsaid ? undefined : { p: (name ??= page.name()), seen: clubNo, n: [page.next()] }),
     /** The order these cells go to the club with, and are kept on the phone with. */

@@ -109,6 +109,26 @@ describe("a copy found on the phone", () => {
   });
 });
 
+describe("a hole said again answers whether it goes with an order", () => {
+  it("yes, where the page was told the club's number; no, with no number, or no hole", () => {
+    const c = card();
+    expect(c.again([4, null, null], [0])).toBe(true);
+    expect(numbers(c.orderOf([4, null, null])), "CONTROL: it is numbered").toEqual([1, null, null]);
+    expect(c.again([4, null, null], [])).toBe(false);
+    const before = pressesOnACard<number>({ holes: HOLES, writeNo: undefined, same, page: openPage() });
+    expect(before.again([4, null, null], [0])).toBe(false);
+  });
+
+  it("no, on a copy that says no order, until it is answered for", () => {
+    const c = card();
+    c.takeUp(undefined, [6, null, null]);
+    expect(c.again([4, null, null], [0])).toBe(false);
+    expect(c.orderOf([4, null, null])).toBeUndefined();
+    c.answered(undefined, { taken: true, writeNo: 6 });
+    expect(c.again([4, null, null], [0])).toBe(true);
+  });
+});
+
 /**
  * THE ORDER IS THE SIXTH THING A MATCH'S SAVE IS TOLD, AT EVERY DOOR. The player app hands its action to the list of kept cards as it
  * is, and the round code's own door is told whose ball it is as well. Both are read whatever they hold, so a name where the order
