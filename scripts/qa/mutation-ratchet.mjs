@@ -74,7 +74,7 @@ export function modulesOfScope(scope, all) {
  * `timeoutMS` in stryker.config.mjs is long enough that a mutant whose tests
  * merely run slowly finishes and is judged on its assertions.
  */
-const caught = (m) => m.status === "Killed" || (m.status === "Timeout" && /hit limit/i.test(m.statusReason ?? ""));
+export const caught = (m) => m.status === "Killed" || (m.status === "Timeout" && /hit limit/i.test(m.statusReason ?? ""));
 const notCaught = (m) => m.status === "Survived" || m.status === "NoCoverage" || (m.status === "Timeout" && !caught(m));
 
 /**
@@ -376,7 +376,7 @@ export function keepPieces(report, pieces, cuts = MODULE_CUTS) {
 /**
  * The mutants of each piece that ENDED WITH NO ANSWER, counted by status (RuntimeError, CompileError, Ignored, Pending):
  * neither caught nor not caught, so `scoresOf` leaves them out without a word, and a module could be judged on fewer
- * mutants than it has (QA, 23 Dec 2026). None has been seen: 0 of 2,547 on 23 Dec. A piece with none is absent.
+ * mutants than it has (QA, 23 Dec 2026). One whose test process died is asked once more first (`mutation-crashes.mjs`). A piece with none is absent.
  * @returns {Record<string, Record<string, number>>}
  */
 export function unansweredOf(report, pieces, cuts = MODULE_CUTS) {
