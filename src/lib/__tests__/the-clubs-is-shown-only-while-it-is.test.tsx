@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
-  aFreshPhoneForEachRow, asking, backTo, club, doing, MY_CARD, n, nextOut, open, out, PARTNER, PARTNER_SIGNED_IN, phone, press, put, ROUND_CODE, says, screen, settle, shut,
+  aFreshPhoneForEachRow, asking, backTo, club, doing, enter, MY_CARD, n, nextOut, open, out, PARTNER, PARTNER_SIGNED_IN, phone, press, put, reload, ROUND_CODE, says, screen, settle, shut,
   type Card, type Cell, type Door, type Save,
 } from "./lost-score-doors";
-import { aClubThatReadsTheOrder, sayingItsOrder } from "./ordered-doors";
+import { aClubThatReadsTheOrder, DESK_CARDS_IN_ORDER, IN_ORDER, sayingItsOrder, theClubPuts } from "./ordered-doors";
 import { parkedRows } from "./parked-rows";
 
 /**
@@ -101,5 +101,82 @@ describe.each([ROUND_CODE, MY_CARD])("signing over it, $name", (d) => {
     expect({ signed: club.signed.length, club: [...club.held], screen: screen(), asked: asking(), claims: claims() }).toEqual({
       signed: 0, club: [n, 4, 4, 4], screen: [n, 4, 4, 4], asked: false, claims: false,
     });
+  });
+});
+
+/**
+ * SOMEBODY PRESSES AFTER THE SAVE HAS LANDED LATE (QA's ruling on this sentence, 26 Dec 2026, condition 3). What was pressed is the
+ * person's last word: it was pressed after the old score was entered, and before anybody told them that the old one was in. So the club
+ * ends with it, the screen shows it, and nobody is asked again. A club left on the old score under a card that says the other is a wrong
+ * score that nobody is told of.
+ */
+const stands = (card: Card) => ({ club: card, screen: card, asked: false, claims: false });
+const ended = () => ({ club: [...club.held], screen: screen(), asked: asking(), claims: claims() });
+
+describe.each(ROWS)("the figure the page shows is pressed, $name", ({ d, entered }) => {
+  aClubThatReadsTheOrder();
+
+  it("the save lands after the page was drawn, and the 4 it shows is pressed: the club ends with the 4", async () => {
+    const first = await openedWithOneOut(d, [4, n, n, n], entered);
+    await lands(first, entered);
+    await put(1, 4);
+    await settle();
+    expect(ended()).toEqual(stands([4, n, n, n]));
+  });
+});
+
+/** The question's button for the club's score, by either of its names. A partner's card asks none, and Score entry's match has no such choice. */
+const THEIRS = /^(Use theirs|Discard them)$/;
+
+describe.each([ROUND_CODE, MY_CARD])("the club's score is chosen on the hole itself, $name", (d) => {
+  aClubThatReadsTheOrder();
+  /** The club's 4, a 6 entered over it and not heard of, and the page opened again: the player is asked, 6 or 4. The 6 lands, and the 4 is chosen. */
+  const fourChosen = async (held: Card) => {
+    await open(sayingItsOrder(d), held);
+    await put(1, 6);
+    const first = await nextOut();
+    await doing(first.lose);
+    await reload();
+    for (const s of out()) await doing(s.lose);
+    await settle();
+    expect({ asked: asking(), screen: screen()[0], club: club.held[0] }, "CONTROL: asked, the 6 on the screen and the 4 at the club").toEqual({ asked: true, screen: 6, club: 4 });
+    await lands(first, 6);
+    await press(THEIRS);
+    await settle();
+  };
+
+  it("the 6 lands while the question is open, and the club's 4 is chosen: the club ends with the 4", async () => {
+    await fourChosen([4, n, n, n]);
+    expect(ended()).toEqual(stands([4, n, n, n]));
+  });
+
+  it("the same on a whole card, and Certify is pressed: no other card than the one shown is signed", async () => {
+    await fourChosen([4, 4, 4, 4]);
+    await press(/Certify my card/);
+    await settle();
+    expect({ screen: screen(), signedOverAnother: club.signed.length > 0 && club.held.join() !== "4,4,4,4" }).toEqual({ screen: [...club.held], signedOverAnother: false });
+  });
+});
+
+describe.each([...IN_ORDER, ...DESK_CARDS_IN_ORDER])("the club's score is chosen on another hole, $name", (d) => {
+  aClubThatReadsTheOrder();
+
+  it("hole 1 was put back over a save not heard of, the page opened again, and the question is about the 3rd; the save lands, and theirs is chosen: hole 1 stays as put back, and the 3rd is theirs", async () => {
+    await open(d, [d.mine, n, n, n]);
+    await enter(1, d.other);
+    const first = await nextOut();
+    await doing(first.lose);
+    await put(1, d.mine);
+    await reload();
+    for (const s of out()) await doing(s.lose);
+    theClubPuts(3, d.other);
+    await enter(3, d.three);
+    await doing((await nextOut()).answer);
+    expect({ asked: asking(), club: [...club.held] }, "CONTROL: asked, and nothing is written").toEqual({ asked: true, club: [d.mine, n, d.other, n] });
+    await doing(first.arrive);
+    expect(club.held, "CONTROL: the first save landed while the question was open").toEqual([d.other, n, d.other, n]);
+    await press(THEIRS);
+    await settle();
+    expect(ended()).toEqual(stands([d.mine, n, d.other, n]));
   });
 });
