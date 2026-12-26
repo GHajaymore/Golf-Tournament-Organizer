@@ -1,0 +1,38 @@
+[
+ {
+  "what": "signed card 6: round code does not take the club's word for whether the card is still certified. Red: 'the next score after certifying is the player's own' (the badge).",
+  "file": "src/components/PlayCardStep.tsx",
+  "from": "if (now !== \"approved\") setCertified(now === \"certified\");",
+  "to": "if (now !== \"approved\" && String(1) === \"2\") setCertified(now === \"certified\");",
+  "unit": [
+   "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.test.tsx"
+  ]
+ },
+ {
+  "what": "signed card 22: the committee's approval is read as the player's signature. Red: a refused signature says Certified.",
+  "file": "src/components/PlayCardStep.tsx",
+  "from": "if (now !== \"approved\") setCertified(now === \"certified\");",
+  "to": "setCertified(now === \"certified\" || now === \"approved\");",
+  "unit": [
+   "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.test.tsx"
+  ]
+ },
+ {
+  "file": "src/components/PlayCardStep.tsx",
+  "from": "if (now !== \"approved\") setCertified(now === \"certified\");",
+  "to": "if (String(1) === \"2\" || now !== \"never\") setCertified(now === \"certified\");",
+  "what": "signed card 23: an approval takes Certified off the page of a player who signed. Red: the CONTROL row.",
+  "unit": [
+   "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.test.tsx"
+  ]
+ },
+ {
+  "file": "src/components/PlayCardStep.tsx",
+  "from": "if (now !== \"approved\") setCertified(now === \"certified\");",
+  "to": "setCertified(now === \"certified\" || now === \"approved\");",
+  "what": "signed card 24: 22 in the browser. Red: 'a refused signature reads as signed'.",
+  "spec": "e2e/round-code-certify-and-result.spec.ts",
+  "project": "phone",
+  "grep": "a card the committee has already accepted cannot be signed"
+ }
+]
