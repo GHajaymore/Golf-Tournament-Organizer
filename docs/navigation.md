@@ -134,7 +134,8 @@ row, so the rail is the menu and the progress track at once and decides nothing.
   and any address named in `KEEPS_SIDEBAR` (`lib/shell-here.ts`, empty, address to reason: it only shrinks, and RD-36 deletes it with the
   sidebar). The browser asks the address (`shell/ConsoleFrame`, the layout is not drawn again between screens).
   `the-frame-says-it-once.test.tsx` draws the frame at EVERY page under `src/app/(app)`. While every room is "building" nobody has a
-  frame, and no page is sent its script or sheet (`ConsoleFrameLazy`). `/account` is outside the console layout and is not part of it.
+  frame, and no page is sent its script (`ConsoleFrameLazy`; its style sheet comes with every console page, see `docs/claude/design.md`,
+  "A part loaded late brings no style sheet"). `/account` is outside the console layout and is not part of it.
 - **Said once.** `shell.css` takes away what the frame says: the event bar, the strip and, on Home, the stepper's head, track and "Every
   step". The Home box keeps the Now and its press. The rail's own Now block stands aside on Home and in a room with a foot of its own
   (`DOCKED_ROOMS`, `lib/shell-here.ts`: **a room that gains a Dock adds its address there**; `the-frame-says-it-once.test.tsx` refuses a
@@ -168,7 +169,7 @@ row is a room the person may not open (`nav-phone.test.ts`, every role, shape, f
 - **The dock** of a room stands on the tabs (`--r-tabs`, set by `phone.css`), and the old strip is hidden wherever the foot is drawn, so a
   room that has a dock has one thing that says what is next.
 - **Off, nothing changes**: while every room is "building" the old bar, strip, tabs and drawer are drawn as they were, and no page is sent
-  this frame's script or sheet (`PhoneFrameLazy`).
+  this frame's script (`PhoneFrameLazy`). Its style sheet is sent, and draws nothing until the frame is there.
 
 ## Wired in S3 (6 Dec 2026): What's next, the status card press and the home head
 

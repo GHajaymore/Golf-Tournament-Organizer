@@ -1,6 +1,7 @@
 /*
- * THE ORGANIZER'S PHONE FRAME (RD-16): one top bar, and one foot with the Now line, the tabs and More. Sent only with `PhoneBar` and
- * `PhoneFoot`, which are drawn only with the new frame. Colours are tokens only: the club's theme, and the card's roles, which the
+ * THE ORGANIZER'S PHONE FRAME (RD-16): one top bar, and one foot with the Now line, the tabs and More. Sent with EVERY console page
+ * (`PhoneFrameLazy` imports it), though `PhoneBar` and `PhoneFoot` are drawn only with the new frame: so every rule asks for the frame by
+ * its own class, and no other component may use those names. Colours are tokens only: the club's theme, and the card's roles, which the
  * layout puts under `.sh-frame`.
  *
  * ALL OF IT IS UNDER ONE QUESTION, "820px and under", the same one that hides the desktop's bar and rail (`.app-sidebar`, globals.css) and

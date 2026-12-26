@@ -1,7 +1,8 @@
 /*
- * THE ORGANIZER'S DESKTOP FRAME (RD-15): one top bar, one rail. Sent only with `ConsoleFrame`, which is drawn only on a new-look
- * room. Colours are tokens only: the club's theme, and the card's roles, which the layout puts under `.sh-frame` as it puts them
- * under a room's own wrapper (`cardCss`).
+ * THE ORGANIZER'S DESKTOP FRAME (RD-15): one top bar, one rail. Sent with EVERY console page (`ConsoleFrameLazy` imports it), though
+ * `ConsoleFrame` is drawn only once a new-look room is shown: so every rule asks for the frame by its own class. Colours are tokens
+ * only: the club's theme, and the card's roles, which the layout puts under `.sh-frame` as it puts them under a room's own wrapper
+ * (`cardCss`).
  *
  * ALL OF IT IS UNDER ONE QUESTION, "a screen wider than 820px": at 820 and under, and on paper, the console hides `.app-sidebar`,
  * which both parts are, and the phone keeps its own bar, strip and tab bar until RD-16.
