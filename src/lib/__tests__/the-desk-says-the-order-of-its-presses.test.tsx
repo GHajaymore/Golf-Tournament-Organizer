@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { SAVE_THEM_NOW } from "@/lib/domain/score-refusal";
+import type { ResultOnly } from "@/lib/domain/result-only";
 import { cleanSaveFrom, type SaveFrom } from "@/lib/domain/save-order";
 import { aFreshPhoneForEachRow, club, doing, drawn, n, nextOut, open, out, phone, press, says, secondOut, settle, wait, type Card, type Cell, type Door } from "./lost-score-doors";
 import { aClubThatReadsTheOrder, aDeskWithAResult, aMatchAtTheClub, DESK_FROM_BEFORE, DESK_IN_ORDER, DESK_STROKES_IN_ORDER, posted, resultWritten, row, theClubPuts, type MatchHeld } from "./ordered-doors";
@@ -335,6 +336,85 @@ describe("a Final result sent again at the desk", () => {
     await settle();
     expect(now()).toEqual({ club: resultWritten("A", "1 UP", 4), saved: true, waiting: false, asked: [] });
     expect(says()).not.toMatch(/changed elsewhere|taken off/);
+  });
+});
+
+/**
+ * THE LINE UNDER A RESULT TAKEN AGAIN NAMES THE NINES THE CLUB HOLDS (Golf's ruling d3, 25 Dec 2026). A Nassau pays on them. The desk
+ * said "all three recorded" of the ones it had sent, over a match that held others. Ann won 2&1, and the nines typed here are a halved
+ * front and Ann's back; the desk upstairs has Ann's front and a halved back. Either way Ann has won the match.
+ */
+describe("the nines of a result sent again at the desk", () => {
+  const MINE: ResultOnly = { front: "H", back: "A" };
+  const THEIRS: ResultOnly = { front: "A", back: "H" };
+  const NOT_SAVED = (holds: string) => `Ann Zz v Ben Zz: the result was already saved. The nines typed here were not: the club holds ${holds}, entered since. Add the nines again if yours are right.`;
+  const ALL_THREE = "Result saved. Nassau: all three recorded.";
+  const holding = (nines: ResultOnly) => resultWritten("A", "2&1", 4, nines);
+  let atTheClub: ReturnType<typeof aMatchAtTheClub>;
+  const nine = (which: "front" | "back", v: "A" | "H" | "B") =>
+    phone.fire(phone.box.all().filter((x) => x.nodeName === "INPUT" && String(x.props.name).endsWith(`-${which}`))[["A", "H", "B"].indexOf(v)], "onChange");
+  /** 2&1 to Ann with these nines, and Apply result: the save is on its way. */
+  const applied = async (nines: ResultOnly = MINE) => {
+    atTheClub = aMatchAtTheClub(4, { holes: [n, n, n, n], resultOnly: "", forfeitedBy: "" });
+    vi.stubGlobal("confirm", () => true);
+    await open(aDeskWithAResult(atTheClub, true), [n, n, n, n]);
+    phone.fire(phone.box.all().filter((x) => x.nodeName === "INPUT" && x.props.placeholder === "3&2")[0], "onChange", { target: { value: "2&1" } });
+    if (nines.front) nine("front", nines.front);
+    if (nines.back) nine("back", nines.back);
+    await press(/Apply result/);
+  };
+
+  it.each<[string, ResultOnly, string]>([
+    ["other nines", THEIRS, "front nine Ann Zz, back nine halved"],
+    ["the front nine alone", { front: "B", back: n }, "front nine Ben Zz, back nine waiting"],
+    ["none", { front: n, back: n }, "front nine waiting, back nine waiting"],
+    // One nine alone is not mine, either of them.
+    ["another front nine", { front: "A", back: "A" }, "front nine Ann Zz, back nine Ann Zz"],
+    ["no back nine", { front: "H", back: n }, "front nine halved, back nine waiting"],
+  ])("mine landed, its answer was lost, and the match has %s since: the club's are named, never mine, and added again mine go in", async (_, theirs, holds) => {
+    await applied();
+    await lands();
+    expect(atTheClub.held(), "CONTROL: mine landed").toEqual(holding(MINE));
+    atTheClub.somebodyElsePuts(holding(theirs));
+    await savesThem();
+    expect(atTheClub.held(), "theirs stand").toEqual(holding(theirs));
+    expect(says()).toContain(NOT_SAVED(holds));
+    expect(says()).not.toContain("recorded");
+    expect(button(SAVE_THEM_NOW), "nothing waits to be sent").toBeUndefined();
+    await press(/Apply result/);
+    await settle();
+    expect(atTheClub.held()).toEqual(holding(MINE));
+    expect(says()).toContain(ALL_THREE);
+  });
+
+  it("the other order: theirs is in and mine never arrived: theirs stand, and mine are not said to be recorded", async () => {
+    await applied();
+    await noSignal();
+    atTheClub.somebodyElsePuts(holding(THEIRS));
+    await savesThem();
+    expect(atTheClub.held()).toEqual(holding(THEIRS));
+    expect(says()).toContain("This match was changed elsewhere");
+    expect(says()).not.toMatch(/recorded|already saved/);
+  });
+
+  it("CONTROL: mine landed, its answer was lost, and nothing has changed: all three recorded", async () => {
+    await applied();
+    await lands();
+    await savesThem();
+    expect(atTheClub.held()).toEqual(holding(MINE));
+    expect(says()).toContain(ALL_THREE);
+    expect(says()).not.toContain("already saved");
+  });
+
+  // Nothing typed here is missing at the club, so the line is the plain one; and it counts the back nine somebody else gave.
+  it("mine gave the front nine alone, and the back nine was added since: all three are recorded, as the club has them", async () => {
+    await applied({ front: "H", back: n });
+    await lands();
+    atTheClub.somebodyElsePuts(holding(MINE));
+    await savesThem();
+    expect(atTheClub.held()).toEqual(holding(MINE));
+    expect(says()).toContain(ALL_THREE);
+    expect(says()).not.toContain("already saved");
   });
 });
 

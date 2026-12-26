@@ -18,6 +18,7 @@ import {
   ninesToKeep,
   readResultOnly,
   resultOnlyColumn,
+  ninesStoodWords,
   savedWithNinesWords,
   type NineResult,
   type ResultOnly,
@@ -95,6 +96,15 @@ describe("QS2: a Nassau on a phoned-in match pays only what was declared (cases 
     // the overall point is not in it while the nines wait.
     expect(nassauPointsWaitingWords(waits)).toBe("Not in the table yet. Waiting on the front and back nine.");
     expect(savedWithNinesWords(NO_NINES)).toBe("Result saved. Nassau: overall recorded. Front nine and back nine waiting.");
+    // Where the club has other nines under this result, they are the ones named (ruling d3, 25 Dec 2026), in each screen's own words.
+    const names = { a: "zz-Ann", b: "zz-Bea" };
+    expect(ninesStoodWords({ front: "A", back: "H" }, names, "desk")).toBe(
+      "the result was already saved. The nines typed here were not: the club holds front nine zz-Ann, back nine halved, entered since. Add the nines again if yours are right.",
+    );
+    expect(ninesStoodWords({ front: "A", back: "H" }, names, "phone")).toBe(
+      "Result already saved. The nines here were not. The club has front nine zz-Ann, back nine halved. Enter them again if yours are right.",
+    );
+    expect(ninesStoodWords({ front: "B", back: null }, names, "phone")).toContain("front nine zz-Bea, back nine waiting.");
     // A waiting nine is not a decided Nassau, but it holds up nothing else (below).
     expect(nassauIsDecided(p.holes, 1, p.resultOnly)).toBe(false);
   });

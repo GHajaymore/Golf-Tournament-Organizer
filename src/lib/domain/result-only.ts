@@ -261,6 +261,18 @@ export function savedWithNinesWords(nines: ResultOnly): string {
   return `Result saved. Nassau: overall recorded. ${one.charAt(0).toUpperCase()}${one.slice(1)} waiting.`;
 }
 
+/**
+ * The line under a result the club had already, where the nines it holds are not the ones given here (Golf's ruling d3, 25 Dec 2026).
+ * It names the club's, never the ones sent: the nines pay, and "all three recorded" was said over three nobody had stored.
+ */
+export function ninesStoodWords(club: ResultOnly, names: { a: string; b: string }, at: "desk" | "phone"): string {
+  const nine = (v: NineResult | null) => (v === null ? "waiting" : v === "H" ? "halved" : v === "A" ? names.a : names.b);
+  const holds = `front nine ${nine(club.front)}, back nine ${nine(club.back)}`;
+  return at === "desk"
+    ? `the result was already saved. The nines typed here were not: the club holds ${holds}, entered since. Add the nines again if yours are right.`
+    : `Result already saved. The nines here were not. The club has ${holds}. Enter them again if yours are right.`;
+}
+
 /** The countback on a result-only halve: nothing to count back. */
 export const RESULT_ONLY_COUNTBACK =
   "All square. This match came in as a final result, so there are no holes to count back. Enter the card hole by hole, or record the winner the Committee decides.";

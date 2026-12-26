@@ -1,5 +1,5 @@
 import { cardRevision, MATCH_CHANGED_ELSEWHERE, MAX_STARTING_CARDS } from "@/lib/domain/pending-card";
-import { readResultOnly, type ResultOnly } from "@/lib/domain/result-only";
+import { NO_NINES, readResultOnly, type ResultOnly } from "@/lib/domain/result-only";
 import { cleanHoleResults, cleanStartingCards } from "@/lib/domain/score-payload";
 import type { RefusalMarks } from "@/lib/domain/match-card-base";
 import type { HoleResult } from "@/lib/domain/types";
@@ -14,17 +14,22 @@ import type { HoleResult } from "@/lib/domain/types";
 export type ResultOver = {
   holes: HoleResult[];
   result: boolean;
-  /** Of a result that stands instead (`stoodInstead`), who won each nine. */
+  /** Of a result that stands instead, or of this same one with other nines (`stoodInstead`), who won each nine. */
   nines?: ResultOnly;
   /** Somebody conceded it, which its holes do not say: a screen that words this from the holes cannot ask about it. */
   conceded?: true;
 };
+
+/** A Final result as it is stored: written out as a card, with its mark. */
+type ResultWritten = { holes: HoleResult[]; resultOnly: string };
 
 /** A result's refusal where the club holds something the person has not seen. `changed` is for a screen that can ask. */
 export type ResultSaved = {
   ok: boolean;
   error?: string;
   changed?: ResultOver;
+  /** Who won each nine as the club holds it, to a save that was taken and gave some (`ninesOnIt`): what the screen says of them, never what it sent. */
+  nines?: ResultOnly;
   /** What the save did to a knockout's draw, for staff alone: "" where it was asked and has no words, absent where it was not (`drawForStaff`). */
   said?: string;
   /** The match's number now (`OrderAnswer`, `domain/save-order.ts`). */
@@ -64,7 +69,7 @@ export function resultOver(input: {
   row: { holes: string; resultOnly?: string | null };
   /** The round's length. */
   total: number;
-  writing: { holes: HoleResult[]; resultOnly: string };
+  writing: ResultWritten;
   /** The match as the screen had it: any of these. Whatever was posted; what is no list of cards is a match nobody read. */
   startedFrom: unknown;
   /** The row holds a concession, and this save takes it off. */
@@ -89,11 +94,22 @@ export function changedSince(row: { holes: string; resultOnly?: string | null },
   return holes.every((h) => h === null) ? { ok: false, error: MATCH_CHANGED_ELSEWHERE } : refusedOver({ holes, result: readResultOnly(row) !== null });
 }
 
-/** Taken, and not written, for a later press of that page is in (`notIn`): what stands instead, for a screen to draw. Nothing where the match says the same. */
-export function stoodInstead(row: { holes: string; resultOnly?: string | null }, total: number, notIn: readonly number[]): Pick<ResultSaved, "changed"> {
-  if (notIn.length === 0) return {};
+/**
+ * Taken, and not written, for that press or a later one of its page is in (`notIn`): what stands instead, for a screen to draw. Nothing
+ * where the match says the same: its holes, and each nine that was given (Golf's ruling d3, 25 Dec 2026). A nine left out disagrees with none.
+ */
+export function stoodInstead(row: { holes: string; resultOnly?: string | null }, total: number, notIn: readonly number[], writing: ResultWritten): Pick<ResultSaved, "changed"> {
   const nines = readResultOnly(row);
+  const given = readResultOnly(writing) ?? NO_NINES;
+  const other = nines !== null && (["front", "back"] as const).some((nine) => given[nine] !== null && given[nine] !== nines[nine]);
+  if (notIn.length === 0 && !other) return {};
   return { changed: { holes: holesOf(row, total), result: nines !== null, ...(nines ? { nines } : {}) } };
+}
+
+/** `ResultSaved.nines`, off the row that stands or the one just written. Nothing to a save that gave none, nor where the match is a card by now. */
+export function ninesOnIt(given: unknown, on: { holes: string | readonly HoleResult[]; resultOnly?: string | null }): Pick<ResultSaved, "nines"> {
+  const nines = given ? readResultOnly(on) : null;
+  return nines ? { nines } : {};
 }
 
 /**

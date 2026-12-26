@@ -1,7 +1,8 @@
 import "dotenv/config";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import type { HoleResult } from "@/lib/domain";
+import { readResultOnly, type ResultOnly as Nines } from "@/lib/domain/result-only";
 
 /**
  * A FINAL RESULT AND A CLEAR, IN THE ORDER THEY WERE PRESSED, ON REAL ROWS (24 Dec 2026; the rule is `domain/save-order.ts`).
@@ -22,11 +23,11 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 let play: { eventId: string; stageId: string; playerId: string; playerName: string; roundLabel: string } | null = null;
 vi.mock("@/lib/play-auth", () => ({ getPlaySession: async () => play, createPlaySession: async () => {}, destroyPlaySession: async () => {} }));
 
-const { applyMatchResult, clearMatch, saveMatchHoles, saveMatchScorecard } = await import("@/app/actions/tournament");
+const { applyMatchResult, clearMatch, keepMyMatchResult, saveMatchHoles, saveMatchScorecard } = await import("@/app/actions/tournament");
 const { savePlayMatchHoles, savePlayMatchResult } = await import("@/app/actions/play");
 const { prisma: theApps } = await import("@/lib/db");
 
-const ids = { event: "", taps: "", match: "", cards: "", cardMatch: "" };
+const ids = { event: "", taps: "", match: "", cards: "", cardMatch: "", nassauRound: "", nassau: "" };
 /** The tapped round's length, read from the row the fixture made. */
 let nine = 0;
 
@@ -58,6 +59,8 @@ beforeAll(async () => {
       data: { eventId: event.id, position: 1, type: "Round Robin", format: "Match Play", holes: 18, scoringBasis: "gross", scoreInput: "gross-cards", lineupPublished: true },
     })
   ).id;
+  ids.nassauRound = (await prisma.stage.create({ data: { eventId: event.id, position: 2, type: "Round Robin", format: "Match Play", scoringBasis: "gross", holes: 18 } })).id;
+  await prisma.sideGame.create({ data: { eventId: event.id, stageId: ids.nassauRound, kind: "nassau", buyInCents: 1000 } });
   const group = await prisma.group.create({ data: { eventId: event.id, name: `${MARK} flight`, position: 0 } });
   const player = async (who: string, seed: number) =>
     (await prisma.player.create({ data: { eventId: event.id, groupId: group.id, name: `${MARK} ${who}`, email: `${MARK}.${who.toLowerCase()}@example.invalid`, handicap: 0, seed, status: "confirmed" } })).id;
@@ -67,6 +70,7 @@ beforeAll(async () => {
     (await prisma.match.create({ data: { eventId: event.id, stageId, groupId: group.id, round: 1, playerAId: ann, playerBId: ben, holes: JSON.stringify(new Array(holes).fill(null)) } })).id;
   ids.match = await match(taps.id, nine);
   ids.cardMatch = await match(ids.cards, 18);
+  ids.nassau = await match(ids.nassauRound, 18);
 }, 120_000);
 
 afterAll(async () => {
@@ -164,6 +168,65 @@ describe.each(RESULTS)("$name", ({ send, taps }) => {
     await changedAndPutBack();
     expect((await send("B", "2&1", card("A"), from)).ok).toBe(true);
     expect(await held()).not.toEqual(card("A"));
+  });
+});
+
+/**
+ * THE SAME RESULT AGAIN, AND OTHER NINES ON IT BY THEN (Golf's ruling d3, 25 Dec 2026). The answer holds the nines the row has, for the
+ * screen to name; the row is not written. Two people enter 3&2 to Ann: this page a halved front and her back, the desk her front and
+ * a halved back. A round of eighteen with a Nassau on it, or no nines are kept (`ninesAskedFor`).
+ */
+describe.each([
+  { name: "the desk (applyMatchResult)", send: (read: HoleResult[], nines: Nines, from?: unknown) => applyMatchResult(ids.nassau, "A", "3&2", nines, [read], undefined, undefined, undefined, from) },
+  { name: "the player app (keepMyMatchResult)", send: (read: HoleResult[], nines: Nines, from?: unknown) => keepMyMatchResult(ids.nassau, "A", "3&2", nines, [read], undefined, undefined, "", false, from) },
+  { name: "a round code (savePlayMatchResult)", send: (read: HoleResult[], nines: Nines, from?: unknown) => savePlayMatchResult(ids.nassau, "A", "3&2", { startedFrom: [read], from }, nines) },
+])("the nines of a result sent again: $name", ({ send }) => {
+  const MINE: Nines = { front: "H", back: "A" };
+  const THEIRS: Nines = { front: "A", back: "H" };
+  const BLANK = new Array<HoleResult>(18).fill(null);
+  const nines = async () => readResultOnly(await prisma.match.findUniqueOrThrow({ where: { id: ids.nassau }, select: { holes: true, resultOnly: true } }));
+  beforeEach(async () => {
+    play = { ...play!, stageId: ids.nassauRound };
+    await prisma.match.update({ where: { id: ids.nassau }, data: { holes: JSON.stringify(BLANK), resultOnly: "", under: "", forfeitedBy: "", scoreStatus: "pending" } });
+  });
+  afterEach(() => {
+    play = { ...play!, stageId: ids.taps };
+  });
+  /** Somebody else, at the desk, with the match in front of them as the club has it. */
+  const theDeskEnters = async (given = THEIRS) => {
+    expect((await applyMatchResult(ids.nassau, "A", "3&2", given, [await held(ids.nassau)])).ok, "CONTROL: the desk's is in").toBe(true);
+    expect(await nines()).toEqual(given);
+  };
+
+  it("mine is in, then theirs, and mine arrives again: taken, no hole named, nothing written, and the answer holds theirs", async () => {
+    const at = await numberOf(ids.nassau);
+    const first = await send(BLANK, MINE, whole(1, at, 18));
+    expect({ ok: first.ok, nines: first.nines, changed: first.changed }, "CONTROL: mine is in, and the answer holds it").toEqual({ ok: true, nines: MINE, changed: undefined });
+    await theDeskEnters();
+    const again = await send(BLANK, MINE, whole(1, at, 18));
+    expect({ ok: again.ok, notIn: again.notIn ?? [], changed: again.changed }).toEqual({ ok: true, notIn: [], changed: { holes: await held(ids.nassau), result: true, nines: THEIRS } });
+    expect(await nines()).toEqual(THEIRS);
+  });
+
+  it("CONTROL: mine is in and arrives again with nothing between: nothing else stands, and the answer holds mine", async () => {
+    const at = await numberOf(ids.nassau);
+    expect((await send(BLANK, MINE, whole(1, at, 18))).ok).toBe(true);
+    const again = await send(BLANK, MINE, whole(1, at, 18));
+    expect({ ok: again.ok, nines: again.nines, changed: again.changed }).toEqual({ ok: true, nines: MINE, changed: undefined });
+  });
+
+  it("CONTROL: the desk has entered this very result, nines and all, and mine arrives after: taken, and the answer holds them", async () => {
+    const at = await numberOf(ids.nassau);
+    await theDeskEnters(MINE);
+    const mine = await send(BLANK, MINE, whole(1, at, 18));
+    expect({ ok: mine.ok, nines: mine.nines, changed: mine.changed }).toEqual({ ok: true, nines: MINE, changed: undefined });
+  });
+
+  it("the other order: theirs is in and mine arrives after: not taken, and theirs stand", async () => {
+    const at = await numberOf(ids.nassau);
+    await theDeskEnters();
+    expect((await send(BLANK, MINE, whole(1, at, 18))).ok).toBe(false);
+    expect(await nines()).toEqual(THEIRS);
   });
 });
 

@@ -332,7 +332,7 @@ import type { MatchEntryMode } from "@/lib/domain/match-entry";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { firstHoleForRound } from "@/lib/domain/hole-number";
 import { drawnForAnother, type DrawnFor } from "@/lib/domain/card-drawn-for";
-import { changedSince, refusedOver, resultOver, stoodInstead, type ResultSaved } from "@/lib/domain/result-over-holes";
+import { changedSince, ninesOnIt, refusedOver, resultOver, stoodInstead, type ResultSaved } from "@/lib/domain/result-over-holes";
 import type { RefusalMarks } from "@/lib/domain/match-card-base";
 import { logAudit, roundWordsFor } from "@/lib/services/action-shared";
 import { acrossRoundsRefusal, afterTermChange, beforeTermChange, roundRefusal, roundVerdictFor } from "@/lib/services/round-change";
@@ -4938,11 +4938,11 @@ export async function applyMatchResult(
     // In its order (`domain/save-order.ts`): an older press than one that is in writes nothing, and one the match has moved on since is asked about.
     const inOrder = pressInOrder({ page, match: row, no: row.writeNo + 1, stored: storedHoles(row.holes, total), after: written.holes, cards: page ? await pressesOnTheCards({ id: matchId, eventId }, total) : [] });
     const { writeNo } = row;
-    if (inOrder.is === "older") return { ok: true, writeNo, match: heldAs(row), ...stoodInstead(row, total, inOrder.notIn), ...namedNotIn(matchId, inOrder.notIn, await firstHoleOf(row.stageId)) };
+    if (inOrder.is === "older") return { ok: true, writeNo, match: heldAs(row), ...stoodInstead(row, total, inOrder.notIn, written), ...ninesOnIt(nines, row), ...namedNotIn(matchId, inOrder.notIn, await firstHoleOf(row.stageId)) };
     if (over === "already" && (inOrder.pressed === row.sends || (await keepThePress(row, drawn.seen, inOrder.pressed)))) {
       await enteredAgain(row);
       const asked = await savedAgain(session, eventId, row.stageId);
-      return { ok: true, writeNo, ...asked, ...(startedFrom === undefined ? {} : { match: await heldMatch(matchId) }) };
+      return { ok: true, writeNo, ...ninesOnIt(nines, written), ...asked, ...(startedFrom === undefined ? {} : { match: await heldMatch(matchId) }) };
     }
     if (over !== "already") {
       if (standing === "stands" || standing === "beneath" || standing === "gone") return { ...(await overConcession({ standing, row, writing: written, phoneOf })), writeNo };
@@ -4973,7 +4973,7 @@ export async function applyMatchResult(
         await takeBackAwardsIfChanged(eventId, row.stageId, stood, SCORE_CORRECTED);
         const draw = await drawAgainIfClosed(eventId, row.stageId);
         await refresh(eventId);
-        return { ok: true, writeNo: writeNo + 1, ...drawForStaff(session, draw), ...(startedFrom === undefined ? {} : { match: await heldMatch(matchId) }) };
+        return { ok: true, writeNo: writeNo + 1, ...ninesOnIt(nines, written), ...drawForStaff(session, draw), ...(startedFrom === undefined ? {} : { match: await heldMatch(matchId) }) };
       }
     }
     const again = await forThisDraw(press);

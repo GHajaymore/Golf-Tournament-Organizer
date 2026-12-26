@@ -51,7 +51,7 @@ import { markScoreDay } from "@/lib/services/score-day";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { firstHoleForRound } from "@/lib/domain/hole-number";
 import { drawnForAnother, type DrawnFor } from "@/lib/domain/card-drawn-for";
-import { changedSince, refusedOver, resultOver, stoodInstead, type ResultOver } from "@/lib/domain/result-over-holes";
+import { changedSince, ninesOnIt, refusedOver, resultOver, stoodInstead, type ResultOver, type ResultSaved } from "@/lib/domain/result-over-holes";
 import { logAudit } from "@/lib/services/action-shared";
 import { lineupHidden, LINEUP_HIDDEN } from "@/lib/domain/cup-lineup";
 import { keptByRefusal } from "@/lib/services/match-kept-by";
@@ -116,6 +116,8 @@ export interface ClaimResult {
   keptBy?: string;
   /** A Final result not saved, because the club holds something this phone had not seen (`resultOver`): the person is asked. */
   changed?: ResultOver;
+  /** Who won each nine as the club holds it, to a result that gave some. */
+  nines?: ResultSaved["nines"];
   /**
    * Refused, and the club holds every figure of it: the match was drawn again with other players after this was entered
    * (`refuseIfDrawnAgain`), or conceded as this was sent (`landedMeanwhile`). The phone may forget its copy, and must not send it again.
@@ -689,10 +691,10 @@ export async function savePlayMatchResult(
     const over = resultOver({ row, total, writing: written, startedFrom, undoesConcession: standing === "may-go", pressed });
     const inOrder = pressInOrder({ page, match: row, no: row.writeNo + 1, stored: storedHoles(row.holes, total), after: holes, cards: page ? await pressesOnTheCards({ id: matchId, eventId: session.eventId }, total) : [] });
     const { writeNo } = row;
-    if (inOrder.is === "older") return { ok: true, writeNo, ...stoodInstead(row, total, inOrder.notIn), ...namedNotIn(matchId, inOrder.notIn, await firstHoleOf(row.stageId)), ...(may.epoch !== null ? { epoch: may.epoch } : {}) };
+    if (inOrder.is === "older") return { ok: true, writeNo, ...stoodInstead(row, total, inOrder.notIn, written), ...ninesOnIt(nines, row), ...namedNotIn(matchId, inOrder.notIn, await firstHoleOf(row.stageId)), ...(may.epoch !== null ? { epoch: may.epoch } : {}) };
     if (over === "already" && (inOrder.pressed === row.sends || (await keepThePress(row, seen, inOrder.pressed)))) {
       await enteredAgain(row);
-      return { ok: true, writeNo, ...(may.epoch !== null ? { epoch: may.epoch } : {}) };
+      return { ok: true, writeNo, ...ninesOnIt(nines, written), ...(may.epoch !== null ? { epoch: may.epoch } : {}) };
     }
     if (over !== "already") {
       if (standing === "stands" || standing === "beneath" || standing === "gone") return { ...(await overConcession({ standing, row, writing: written, phoneOf: session.playerName })), writeNo };
@@ -742,7 +744,7 @@ export async function savePlayMatchResult(
         await drawAgainIfClosed(session.eventId, row.stageId, "round code");
         boardChanged(session.eventId);
         revalidatePath("/", "layout");
-        return { ok: true, writeNo: writeNo + 1, ...(may.epoch !== null ? { epoch: may.epoch } : {}) };
+        return { ok: true, writeNo: writeNo + 1, ...ninesOnIt(nines, written), ...(may.epoch !== null ? { epoch: may.epoch } : {}) };
       }
     }
     const told = await drawnAgainAtTheCode(session, matchId, entered);

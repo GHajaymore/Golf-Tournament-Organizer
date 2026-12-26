@@ -21,7 +21,7 @@ import { HoleResultCard } from "@/components/HoleResultCard";
 import { distinctLabels, initials } from "@/lib/format";
 import { MATCH_ENTRY_MODES, entryModesFor, type MatchEntryMode } from "@/lib/domain/match-entry";
 import { marginRefusal, marginToHoles, storedMatchStart } from "@/lib/domain/match";
-import { NO_NINES, RESULT_ONLY_NO_CARD, cardToTapFrom, ninesRefusal, savedWithNinesWords, type ResultOnly } from "@/lib/domain/result-only";
+import { NO_NINES, RESULT_ONLY_NO_CARD, cardToTapFrom, ninesRefusal, ninesStoodWords, savedWithNinesWords, type ResultOnly } from "@/lib/domain/result-only";
 import { RESULT_TAKEN_OFF, resultOverWords } from "@/lib/domain/result-over-holes";
 import { concessionMark, lostByAbsence } from "@/lib/domain/concession-stands";
 import { NassauNinesField } from "./NassauNinesField";
@@ -1287,6 +1287,7 @@ function EntryScreen({
      *
      * The last word sent says that somebody pressed it: over a match cleared since it goes in, for a person ends a Clear (`resultOver`).
      */
+    let ninesSaid = "";
     const enter = async () => {
       let started = from;
       let concession = press === "result" ? concessionMark(m) : "";
@@ -1294,6 +1295,9 @@ function EntryScreen({
         held = undefined;
         const res = heard(await applyMatchResult(id, by, score, sent, started, seenOf(m), concession, false, ...inOrder(order)));
         if (res.ok && res.notIn) return { ...res, ok: false, error: MATCH_CHANGED_ELSEWHERE };
+        // The nines the answer holds, never the ones sent (Golf's ruling d3, 25 Dec 2026).
+        const theirs = res.changed?.nines;
+        if (sent && res.ok) ninesSaid = theirs ? `${versusOf(m)}: ${ninesStoodWords(theirs, { a: m.aName, b: m.bName }, "desk")}` : res.nines ? savedWithNinesWords(res.nines) : "";
         const over = res.changed;
         const gave = over?.conceded ? sideThatConceded({ forfeitedBy: res.match?.forfeitedBy, playerAId: m.aId, playerBId: m.bId }) : null;
         if (!over || gave === null) return res;
@@ -1308,7 +1312,7 @@ function EntryScreen({
     save(enter, { id, part: "result", match: { sent: match, press } }, (answer) => {
       answered(answer);
       // What the Nassau now holds, in its own line's words (QS2).
-      if (sent && answer === "saved") setSaveNote(savedWithNinesWords(sent));
+      if (ninesSaid && answer === "saved") setSaveNote(ninesSaid);
     });
   };
   /** What waits of the match, to the club again: "Save them now", and nothing else. A Final result goes as the result it was typed as. */

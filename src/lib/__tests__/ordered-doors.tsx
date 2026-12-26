@@ -11,9 +11,9 @@ import { cardConflictWords, tapConflictWords, writeWhatChanged, type CardCell, t
 import { cardRevision, MATCH_CHANGED_ELSEWHERE } from "@/lib/domain/pending-card";
 import { holedIn, type KeptHole } from "@/lib/domain/phone-card";
 import { cleanSaveFrom, judgeSave, onEveryHole, ordered, orderOfTheWhole, pressOnTheWhole, readSends, sendsAfter, wholeIsOwn, type OrderAnswer, type Page, type SaveFrom, type Sends } from "@/lib/domain/save-order";
-import { changedSince, refusedOver, resultOver, stoodInstead, type ResultSaved } from "@/lib/domain/result-over-holes";
+import { changedSince, ninesOnIt, refusedOver, resultOver, stoodInstead, type ResultSaved } from "@/lib/domain/result-over-holes";
 import { marginToHoles } from "@/lib/domain/match";
-import { NO_NINES, resultOnlyColumn } from "@/lib/domain/result-only";
+import { NO_NINES, readResultOnly, resultOnlyColumn, type ResultOnly } from "@/lib/domain/result-only";
 import type { HoleResult } from "@/lib/domain/types";
 
 /**
@@ -166,7 +166,8 @@ export function aMatchAtTheClub(total: number, first: MatchHeld) {
       else if (!aResult && took.length > 0) keepThePress(page, took);
       return { ok: true, holes: held.holes, writeNo, ...(notIn.length > 0 ? { notIn: byNumber(notIn) } : {}) };
     },
-    takesResult: (writing: { holes: HoleResult[]; resultOnly: string }, startedFrom: HoleResult[][], order: SaveFrom | undefined, unpressed?: boolean): ResultSaved => {
+    /** `nines`: as the save gave them, for the answer; null where the page asks for none. They are in `writing` too. */
+    takesResult: (writing: { holes: HoleResult[]; resultOnly: string }, startedFrom: HoleResult[][], order: SaveFrom | undefined, unpressed?: boolean, nines: ResultOnly | null = null): ResultSaved => {
       const column = { holes: JSON.stringify(held.holes), resultOnly: held.resultOnly };
       const over = resultOver({ row: column, total, writing, startedFrom, undoesConcession: held.forfeitedBy !== "", pressed: unpressed !== true });
       const page = pageSaying(order);
@@ -176,33 +177,33 @@ export function aMatchAtTheClub(total: number, first: MatchHeld) {
         const is = orderOfTheWhole({ page: whole, press, writeNo, sends, stored: held.holes, cards: [] });
         if (is === "older") {
           const notIn = everyHole.filter((i) => held.holes[i] !== writing.holes[i]);
-          return { ok: true, writeNo, ...stoodInstead(column, total, notIn), ...(notIn.length > 0 ? { notIn: byNumber(notIn) } : {}) };
+          return { ok: true, writeNo, ...stoodInstead(column, total, notIn, writing), ...ninesOnIt(nines, column), ...(notIn.length > 0 ? { notIn: byNumber(notIn) } : {}) };
         }
         if (over === "already") keepThePress(whole, everyHole);
         else if (is === "since") return { ...changedSince(column, total), writeNo };
       }
-      if (over === "already") return { ok: true, writeNo };
+      if (over === "already") return { ok: true, writeNo, ...ninesOnIt(nines, writing) };
       if (over !== "write") return { ...refusedOver(over), writeNo };
       put({ ...writing, forfeitedBy: "" }, whole, whole === null ? [] : everyHole, true);
-      return { ok: true, writeNo };
+      return { ok: true, writeNo, ...ninesOnIt(nines, writing) };
     },
   };
 }
 
 /** A Final result as the club stores it, over a round of so many holes. */
-export const resultWritten = (winner: "A" | "B" | "H", margin: string, total: number): MatchHeld => {
+export const resultWritten = (winner: "A" | "B" | "H", margin: string, total: number, nines: ResultOnly = NO_NINES): MatchHeld => {
   const holes = marginToHoles(winner, margin, total);
-  return { holes, resultOnly: resultOnlyColumn(holes, NO_NINES), forfeitedBy: "" };
+  return { holes, resultOnly: resultOnlyColumn(holes, nines), forfeitedBy: "" };
 };
 /**
  * SCORE ENTRY ON ONE MATCH ENTERED AS A FINAL RESULT, AND THAT MATCH AT THE CLUB (25 Dec 2026). Every answer carries the match as it is
- * held, as `applyMatchResult` and `saveMatchHoles` do. Called in a row, after `aFreshPhoneForEachRow`.
+ * held, as `applyMatchResult` and `saveMatchHoles` do. Called in a row, after `aFreshPhoneForEachRow`. `asksNines`: a Nassau reads the match.
  */
-export function aDeskWithAResult(at: ReturnType<typeof aMatchAtTheClub>): Door {
+export function aDeskWithAResult(at: ReturnType<typeof aMatchAtTheClub>, asksNines = false): Door {
   const none = [null, null, null, null];
   const match = () => ({ ...at.held(), holes: JSON.stringify(at.held().holes), absentSide: "", scoreStatus: "pending", kept: null, writeNo: at.writeNo() });
-  club.result = (winner, margin, from, order) =>
-    post<unknown>(() => ({ ...at.takesResult(resultWritten(winner, margin, HOLES), from, order), match: match() }), (error) => ({ ok: false, error }));
+  club.result = (winner, margin, from, order, nines) =>
+    post<unknown>(() => ({ ...at.takesResult(resultWritten(winner, margin, HOLES, nines ?? NO_NINES), from, order, false, nines), match: match() }), (error) => ({ ok: false, error }));
   club.send = (sent) =>
     post<Said>(() => {
       const read = sent.from?.find((card) => cardRevision(card) === cardRevision(at.held().holes)) ?? none;
@@ -212,7 +213,7 @@ export function aDeskWithAResult(at: ReturnType<typeof aMatchAtTheClub>): Door {
   const screen = () => {
     const entry: EntryMatch = {
       id: "m1", aId: "a", bId: "b", aName: "Ann Zz", bName: "Ben Zz", aHandicap: 0, bHandicap: 0, groupName: "", round: 1, label: "Match 1", status: "pending",
-      holes: at.held().holes, aStrokes: none, bStrokes: none, writeNo: at.writeNo(), ...(at.held().resultOnly ? { resultOnly: NO_NINES } : {}),
+      holes: at.held().holes, aStrokes: none, bStrokes: none, writeNo: at.writeNo(), ...(at.held().resultOnly ? { resultOnly: readResultOnly(at.held()) ?? NO_NINES } : {}), ...(asksNines ? { asksNines } : {}),
     };
     return <ScoreEntryClient pars={four.pars} strokeIndex={four.strokeIndex} matches={[entry]} format="Match Play" isStaff scoreInput="match-result" />;
   };

@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { aFreshPhoneForEachRow, doing, drawn, n, named, nextOut, pair, phone, post, settle, wait, type Save } from "./lost-score-doors";
-import { aMatchAtTheClub, type MatchHeld } from "./ordered-doors";
+import { aMatchAtTheClub, resultWritten, type MatchHeld } from "./ordered-doors";
 import { act } from "./pressable";
 import { parkedRows } from "./parked-rows";
 import { MatchKeeper } from "@/components/MatchKeeper";
 import { marginToHoles } from "@/lib/domain/match";
-import { NO_NINES, resultOnlyColumn } from "@/lib/domain/result-only";
+import { NO_NINES, resultOnlyColumn, type ResultOnly } from "@/lib/domain/result-only";
 import type { HoleResult } from "@/lib/domain/types";
 
 /**
@@ -176,6 +176,86 @@ describe("a result, and then a hole tapped", () => {
     await doing(late.arrive);
     await settle();
     expect(atTheClub.held()).toEqual(cleared());
+  });
+});
+
+/**
+ * THE LINE UNDER A RESULT NAMES THE NINES THE CLUB HOLDS (Golf's ruling d3, 25 Dec 2026). The Oaks won 3&2, and the nines typed here are
+ * a halved front and their back. Each press of Save result is a new one, so the phone meets its own older press only where ONE save
+ * reaches the club twice; what somebody entered in between stands, and "all three recorded" was said of the nines on this screen.
+ */
+describe("the nines of a result, on the phone", () => {
+  const MINE: ResultOnly = { front: "H", back: "A" };
+  const THEIRS: ResultOnly = { front: "A", back: "H" };
+  const holding = (nines: ResultOnly) => resultWritten("A", "3&2", SIX, nines);
+  const ALL_THREE = "Result saved. Nassau: all three recorded.";
+  /** 3&2 to the Oaks with these nines, on a match a Nassau reads. `between`: the save reaches the club twice, and this happens in between. */
+  const enters = async ({ between, before, answer = true }: { between?: () => void; before?: () => void; answer?: boolean }) => {
+    atTheClub = aMatchAtTheClub(SIX, cleared());
+    questions = [];
+    vi.stubGlobal("confirm", (words: string) => (questions.push(words), answer));
+    let again = between;
+    phone.show(
+      <MatchKeeper sides={{ ids: ["", ""], names: ["", ""] }} drawnAgain={false} kept={null}
+        match={{ ...pair, asksNines: true, holes: BLANK, writeNo: atTheClub.writeNo() }} holes={SIX} pars={new Array<number>(SIX).fill(4)} stageId="s1"
+        saveHoles={async () => ({ ok: true })}
+        saveResult={(_id, winner, margin, nines, startedFrom, _seen, _madeIn, _concession, unpressed, order) =>
+          post(() => {
+            const take = () => atTheClub.takesResult(resultWritten(winner, margin, SIX, nines ?? NO_NINES), startedFrom, order, unpressed, nines);
+            if (again) {
+              expect(take().ok, "CONTROL: it is in the first time").toBe(true);
+              again();
+              again = undefined;
+            }
+            return take();
+          }, (error) => ({ ok: false, error }))}
+      />,
+    );
+    await wait(10);
+    radio("playmode", 1);
+    await wait(0);
+    for (const [which, v] of Object.entries(MINE)) {
+      const input = phone.box.all().filter((x) => x.nodeName === "INPUT" && String(x.props.name).endsWith(`-${which}`))[["A", "H", "B"].indexOf(String(v))];
+      act(() => (input.props.onChange as () => void)());
+    }
+    before?.();
+    await enterResult("3&2");
+    await settle();
+  };
+
+  it.each<[string, ResultOnly, string]>([
+    ["other nines", THEIRS, "front nine Oaks, back nine halved"],
+    ["the front nine alone", { front: "B", back: n }, "front nine Pines, back nine waiting"],
+  ])("mine is in, somebody else gives the match %s, and mine arrives again: the club's are named, and pressed again mine go in", async (_, theirs, holds) => {
+    await enters({ between: () => atTheClub.somebodyElsePuts(holding(theirs)) });
+    expect(atTheClub.held(), "theirs stand").toEqual(holding(theirs));
+    expect(phone.text()).toContain(`Result already saved. The nines here were not. The club has ${holds}. Enter them again if yours are right.`);
+    expect(phone.text()).not.toMatch(/recorded|Result saved/);
+    expect(questions).toEqual([]);
+    phone.press(phone.button("Save result"));
+    await settle();
+    expect(atTheClub.held()).toEqual(holding(MINE));
+    expect(phone.text()).toContain(ALL_THREE);
+    expect(phone.text()).not.toContain("already saved");
+  });
+
+  it("the other order: theirs is in before mine is pressed: asked, and on a no theirs stand and nothing of mine is said to be recorded", async () => {
+    await enters({ before: () => atTheClub.somebodyElsePuts(holding(THEIRS)), answer: false });
+    expect(questions).toHaveLength(1);
+    expect(atTheClub.held()).toEqual(holding(THEIRS));
+    expect(phone.text()).not.toMatch(/recorded|Result saved|already saved/);
+  });
+
+  it("CONTROL: mine is in and arrives again with nothing between: all three recorded", async () => {
+    await enters({ between: () => {} });
+    expect(atTheClub.held()).toEqual(holding(MINE));
+    expect(phone.text()).toContain(ALL_THREE);
+  });
+
+  it("CONTROL: mine arrives once: all three recorded", async () => {
+    await enters({});
+    expect(atTheClub.held()).toEqual(holding(MINE));
+    expect(phone.text()).toContain(ALL_THREE);
   });
 });
 

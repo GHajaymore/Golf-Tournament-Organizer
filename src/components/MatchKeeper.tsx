@@ -45,7 +45,7 @@ import { firstName } from "@/lib/format";
 import { matchSideLabels, sideMarks, wonBy } from "@/lib/domain/match-sides";
 import type { KeptMatch } from "@/lib/services/match-card";
 import { NassauNinesField } from "./NassauNinesField";
-import { NO_NINES, RESULT_ONLY_NO_CARD, ninesRefusal, savedWithNinesWords, type ResultOnly } from "@/lib/domain/result-only";
+import { NO_NINES, RESULT_ONLY_NO_CARD, ninesRefusal, ninesStoodWords, savedWithNinesWords, type ResultOnly } from "@/lib/domain/result-only";
 import { isResultWrittenOut, typedResultOf, type TypedResult } from "@/lib/domain/typed-result";
 
 /**
@@ -232,6 +232,7 @@ function TapCard(props: MatchKeeperProps) {
    */
   const resultIsOff = (madeThen: number, words: string) => {
     setResultSaved(false);
+    setSavedNote("");
     if (presses.current.made === madeThen) setError(words);
   };
 
@@ -619,8 +620,10 @@ function TapCard(props: MatchKeeperProps) {
     let from = sender.whole();
     presses.current.made += 1;
     tappedSinceResult.current = false;
+    setSavedNote("");
     setResultOut(true);
     startTransition(async () => {
+      let club: ResultSaved = { ok: true };
       try {
         // A hole still on its way goes first, so the club's match is the one this person was looking at.
         await Promise.race([matchQueue.landed(), new Promise((r) => setTimeout(r, SEND_PATIENCE_MS))]);
@@ -630,7 +633,10 @@ function TapCard(props: MatchKeeperProps) {
           const res = await sendResult(resultWinner, resultMargin, asksNines ? nines : null, [seen], pairDrawn(props.sides), madeInAt(props.kept), m.concession, false, from);
           sender.answered(from, { taken: res.ok, writeNo: res.writeNo });
           // Taken, and not written where a later press of this page is in: what stands is asked about like any other.
-          if (res.ok && !(res.notIn?.length && res.changed)) break;
+          if (res.ok && !(res.notIn?.length && res.changed)) {
+            club = res;
+            break;
+          }
           if (!res.changed) {
             // Pressed beside the queue, so what the queue would have kept is kept here.
             const pressedCopy = { winner: resultWinner, margin: resultWinner === "H" ? "" : resultMargin, nines: asksNines ? nines : null };
@@ -657,10 +663,12 @@ function TapCard(props: MatchKeeperProps) {
         setResultOut(false);
       }
       presses.current.saved += 1;
-      setResultSaved(true);
+      // The same result, and other nines entered since: they stand, and this screen's were not saved (Golf's ruling d3, 25 Dec 2026).
+      const theirs = asksNines ? club.changed?.nines : undefined;
+      setResultSaved(!theirs);
       // The club now holds a result and no card: a hole tapped next starts a card of its own, having read that result.
       const written = typed();
-      under.current = { card: written, result: { winner: resultWinner, margin: resultMargin, nines: asksNines ? nines : null } };
+      under.current = { card: written, result: { winner: resultWinner, margin: resultMargin, nines: theirs ?? (asksNines ? nines : null) } };
       sentOver.current = [];
       take({ cells: fitCard<HoleResult>([], holeCount), base: written });
       // A hole tapped since, on a card that has been left: its copy stays on the phone, and the match opened again says it is not saved.
@@ -669,8 +677,8 @@ function TapCard(props: MatchKeeperProps) {
       // The holes it replaced, with any not sent yet: none of them goes after it.
       matchQueue.settle(stamped(fitCard<HoleResult>([], holeCount), written));
       sender.replaced(written);
-      // What the Nassau now holds, in the words its line uses (QS2).
-      setSavedNote(asksNines ? savedWithNinesWords(nines) : "");
+      // What the Nassau now holds, in the words its line uses (QS2): the nines the answer has, never the ones sent.
+      setSavedNote(theirs ? ninesStoodWords(theirs, { a: sideA, b: sideB }, "phone") : asksNines && club.nines ? savedWithNinesWords(club.nines) : "");
     });
   };
 
@@ -826,7 +834,7 @@ function TapCard(props: MatchKeeperProps) {
           <button type="button" className="btn btn-primary" disabled={pending || !!forAnotherPair || !!resultRefusal || !!ninesProblem} onClick={saveResult}>
             {pending ? "Saving…" : resultSaved ? "Result saved" : "Save result"}
           </button>
-          {resultSaved && savedNote && (
+          {savedNote && (
             <p role="status" style={{ fontSize: 13, margin: 0 }}>
               {savedNote}
             </p>

@@ -12,6 +12,7 @@ import { TeamEntryClient } from "@/components/TeamEntryClient";
 import { cardConflictWords, tapConflictWords, writeWhatChanged, type CardCell, type HoleConflict } from "@/lib/domain/card-write";
 import { cardRevision, MATCH_CHANGED_ELSEWHERE, overwritesUnseen, overwritesUnseenFromAll, type HoleSync } from "@/lib/domain/pending-card";
 import { holedIn, type KeptHole } from "@/lib/domain/phone-card";
+import type { ResultOnly } from "@/lib/domain/result-only";
 import { ordered, type OrderAnswer, type SaveFrom } from "@/lib/domain/save-order";
 import type { HoleResult } from "@/lib/domain/types";
 import { act, pressable, type Pressable } from "./pressable";
@@ -67,7 +68,7 @@ const club = vi.hoisted(() => ({
   /** Every card signed. */
   signed: [] as string[],
   /** Score entry's Final result, where a row has a club that takes one (`aDeskWithAResult`). */
-  result: null as null | ((winner: "A" | "B" | "H", margin: string, from: HoleResult[][], order?: SaveFrom) => Promise<unknown>),
+  result: null as null | ((winner: "A" | "B" | "H", margin: string, from: HoleResult[][], order?: SaveFrom, nines?: ResultOnly | null) => Promise<unknown>),
 }));
 export { club, drawn };
 export const n = null;
@@ -188,8 +189,8 @@ vi.mock("@/app/actions/tournament", () => {
       const res = await club.send!({ card: [], clear: true, id, order });
       return res.ok ? { ok: true, ...asHeld(res), ...ordered(res) } : { ok: false, error: res.words, ...asHeld(res), ...ordered(res) };
     },
-    applyMatchResult: async (_id: string, winner: "A" | "B" | "H", margin: string, _nines: unknown, from: HoleResult[][], _seen?: unknown, _concession?: unknown, _unpressed?: unknown, order?: SaveFrom) =>
-      club.result?.(winner, margin, from, order),
+    applyMatchResult: async (_id: string, winner: "A" | "B" | "H", margin: string, nines: ResultOnly | null, from: HoleResult[][], _seen?: unknown, _concession?: unknown, _unpressed?: unknown, order?: SaveFrom) =>
+      club.result?.(winner, margin, from, order, nines),
     /** Score entry's card for one side of a match. What the match holds is worked from the two cards, so no answer says it here. */
     saveMatchScorecard: async (id: string, slot: string, card: Card, read: Card, _seen?: unknown, _from?: unknown, _stands?: unknown, _concession?: unknown, order?: SaveFrom) => {
       const res = await club.send!({ card, read, id: `${id}:${slot}`, order });
