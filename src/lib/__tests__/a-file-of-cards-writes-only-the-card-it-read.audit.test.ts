@@ -62,7 +62,7 @@ vi.mock("@/lib/db", async () => {
   const wanted = (model: "scorecard" | "teamScorecard", method: string, args: Args): boolean => {
     const s = args?.select ?? {};
     if (gap.on === "import" && model === "scorecard") {
-      if (method === "findUnique") return !!s.status && !!s.strokes && !s.id && !s.pickUpMarks && keyOf(args, "stageId_playerId")?.playerId === gap.who;
+      if (method === "findUnique") return !!s.status && !!s.strokes && !s.id && keyOf(args, "stageId_playerId")?.playerId === gap.who;
       return method === "findMany" && !!s.playerId && !!s.status && !!s.strokes && !s.id;
     }
     if (gap.on === "team" && model === "teamScorecard") {

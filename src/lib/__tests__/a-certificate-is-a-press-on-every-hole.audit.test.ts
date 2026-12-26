@@ -223,9 +223,9 @@ const stands = async () => {
   const row = await annsRow();
   return { first: holes(row)[0], status: row.status };
 };
-const signedLines = () => prisma.auditLog.findMany({ where: { eventId, action: "card.certify" }, select: { actor: true, detail: true } });
-const opened = () => prisma.auditLog.findMany({ where: { eventId, action: "card.open" }, select: { actor: true, detail: true } });
-const flagLines = () => prisma.auditLog.findMany({ where: { eventId, action: "card.dispute" }, select: { actor: true, detail: true } });
+const signedLines = () => prisma.auditLog.findMany({ where: { eventId, action: "card.certify" }, orderBy: { createdAt: "asc" }, select: { actor: true, detail: true } });
+const opened = () => prisma.auditLog.findMany({ where: { eventId, action: "card.open" }, orderBy: { createdAt: "asc" }, select: { actor: true, detail: true } });
+const flagLines = () => prisma.auditLog.findMany({ where: { eventId, action: "card.dispute" }, orderBy: { createdAt: "asc" }, select: { actor: true, detail: true } });
 /** A flag taken back at that door, on her Round 1 card, as the record says it. */
 const flagTakenBack = (door: Door, signer: string) => ({
   actor: `${TAG} ann`,
