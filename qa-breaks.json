@@ -1,0 +1,1050 @@
+[
+ {
+  "what": "MN4: of a halved match, the other nine goes the same way. Red: which nine a result proves.",
+  "file": "src/lib/domain/result-only.ts",
+  "from": "given === \"A\" ? \"B\" : given === \"B\" ? \"A\" : \"H\";",
+  "to": "given;",
+  "unit": [
+   "src/lib/__tests__/a-nine-nobody-gave-is-nobodys.test.ts"
+  ]
+ },
+ {
+  "what": "MN5: 1 up is read only with one space. Red: row 9, \"1up\".",
+  "file": "src/lib/domain/result-only.ts",
+  "from": "return /^1\\s*UP$/i.test(",
+  "to": "return /^1 UP$/i.test(",
+  "unit": [
+   "src/lib/__tests__/a-nine-nobody-gave-is-nobodys.test.ts"
+  ]
+ },
+ {
+  "what": "MN6: any win by holes up with both nines is refused. Red: row 9, 2 UP.",
+  "file": "src/lib/domain/result-only.ts",
+  "from": "return /^1\\s*UP$/i.test(",
+  "to": "return /^\\d\\s*UP$/i.test(",
+  "unit": [
+   "src/lib/__tests__/a-nine-nobody-gave-is-nobodys.test.ts"
+  ]
+ },
+ {
+  "what": "MN7: the door does not say the margin. Red: 1 UP refused at the door.",
+  "file": "src/lib/services/final-result.ts",
+  "from": "ninesRefusal(winner, nines, names, margin, ",
+  "to": "ninesRefusal(winner, nines, names, \"\", ",
+  "unit": [
+   "src/lib/__tests__/a-final-result-keeps-only-the-nines-asked.test.ts"
+  ]
+ },
+ {
+  "what": "MN8: the desk's form does not say the margin. Red: 1 up refused on the form.",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "{ a: active.aName, b: active.bName }, margin, \"players\") : null;",
+  "to": "{ a: active.aName, b: active.bName }, \"\", \"players\") : null;",
+  "unit": [
+   "src/lib/__tests__/the-desk-says-the-order-of-its-presses.test.tsx"
+  ]
+ },
+ {
+  "what": "MN9: the words after a save say a proved nine waits. Red: is said after the save.",
+  "file": "src/lib/domain/result-only.ts",
+  "from": "const known = ninesKnown(winner, nines);",
+  "to": "const known = winner ? nines : nines;",
+  "unit": [
+   "src/lib/__tests__/a-nine-nobody-gave-is-nobodys.test.ts"
+  ]
+ },
+ {
+  "what": "MN10: the proved nine is said to be the other side's. Red: is said after the save.",
+  "file": "src/lib/domain/result-only.ts",
+  "from": "${won === \"A\" ? names.a : won === \"B\" ? names.b : \"halved\"}",
+  "to": "${won === \"A\" ? names.b : won === \"B\" ? names.a : \"halved\"}",
+  "unit": [
+   "src/lib/__tests__/a-nine-nobody-gave-is-nobodys.test.ts"
+  ]
+ },
+ {
+  "what": "MN11: the nines the club holds are said without the proved one. Red: the front to zz-Bea.",
+  "file": "src/lib/domain/result-only.ts",
+  "from": "const known = ninesKnown(winner, club);",
+  "to": "const known = winner ? club : club;",
+  "unit": [
+   "src/lib/__tests__/a-phoned-in-result-has-no-holes.test.ts"
+  ]
+ },
+ {
+  "what": "MN12: the desk says who won wrongly to that line. Red: the front nine alone.",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "{ a: m.aName, b: m.bName }, \"desk\", by)",
+  "to": "{ a: m.aName, b: m.bName }, \"desk\", \"H\")",
+  "unit": [
+   "src/lib/__tests__/the-desk-says-the-order-of-its-presses.test.tsx"
+  ]
+ },
+ {
+  "what": "MN13: the phone says who won wrongly to that line. Red: the front nine alone.",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "{ a: sideA, b: sideB }, \"phone\", resultWinner)",
+  "to": "{ a: sideA, b: sideB }, \"phone\", \"H\")",
+  "unit": [
+   "src/lib/__tests__/a-result-and-the-holes-beneath-it.test.tsx"
+  ]
+ },
+ {
+  "what": "MN14: two nines \"was not given\". Red: what the table says beside it.",
+  "file": "src/lib/domain/result-only.ts",
+  "from": "${both ? \"were\" : \"was\"} not given.",
+  "to": "${both ? \"was\" : \"was\"} not given.",
+  "unit": [
+   "src/lib/__tests__/a-nine-nobody-gave-is-nobodys.test.ts"
+  ]
+ },
+ {
+  "what": "MN15: a tournament made final before the day pays a proved nine. Red: its rows with a halved nine and the loser's.",
+  "file": "src/lib/domain/nassau.ts",
+  "from": "playNassau(holes, startHole, resultOnly, ending.cardStands)",
+  "to": "playNassau(holes, startHole, resultOnly, ending.cardStands && String(1) === \"2\")",
+  "unit": [
+   "src/lib/__tests__/a-nine-nobody-gave-is-nobodys.test.ts"
+  ]
+ },
+ {
+  "what": "MN16: the nines given are read past a proved one, for the points and the money. Red: rows 3, 4 and 5.",
+  "file": "src/lib/domain/nassau.ts",
+  "from": "asPublished ? resultOnly : ninesKnown(phoned, resultOnly);",
+  "to": "asPublished || phoned ? resultOnly : ninesKnown(phoned, resultOnly);",
+  "unit": [
+   "src/lib/__tests__/a-nine-nobody-gave-is-nobodys.test.ts"
+  ]
+ },
+ {
+  "what": "MN17: a result a concession overturned still proves a nine. Red: A won 3&2, then conceded.",
+  "file": "src/lib/domain/nassau.ts",
+  "from": "(resultOnly ? playNassau(holes, startHole, resultOnly, true) : outcome).segments",
+  "to": "(resultOnly ? playNassau(holes, startHole, resultOnly, false) : outcome).segments",
+  "unit": [
+   "src/lib/__tests__/a-nine-nobody-gave-is-nobodys.test.ts"
+  ]
+ },
+ {
+  "what": "MN18: one made final before the day follows the new rule. Red: its rows.",
+  "file": "src/lib/domain/league-meeting.ts",
+  "from": "return completedBefore(event, MATCH_ENDINGS_FROM) ? \"nines-wait\" : \"to-the-closeout\";",
+  "to": "return completedBefore(event, MATCH_ENDINGS_FROM) ? \"to-the-closeout\" : \"to-the-closeout\";",
+  "unit": [
+   "src/lib/__tests__/a-nine-nobody-gave-is-nobodys.test.ts"
+  ]
+ },
+ {
+  "what": "MN19: THE FAULT ITSELF: nothing of a final result counts until its nines are in. Red: rows 1, 2, 7 and 8.",
+  "file": "src/lib/domain/league-meeting.ts",
+  "from": "(p.resultOnly ? !asPublished(p) : p.roundClosed);",
+  "to": "(p.resultOnly ? asPublished(p) && false : p.roundClosed);",
+  "unit": [
+   "src/lib/__tests__/a-nine-nobody-gave-is-nobodys.test.ts"
+  ]
+ },
+ {
+  "what": "MN20: a final result made final before the day counts. Red: before the day, no nines.",
+  "file": "src/lib/domain/league-meeting.ts",
+  "from": "(p.resultOnly ? !asPublished(p) : p.roundClosed);",
+  "to": "(p.resultOnly ? asPublished(p) || true : p.roundClosed);",
+  "unit": [
+   "src/lib/__tests__/a-nine-nobody-gave-is-nobodys.test.ts"
+  ]
+ },
+ {
+  "what": "MN21: before the day a proved nine finishes the match. Red: before the day, the loser's nine alone.",
+  "file": "src/lib/domain/league-meeting.ts",
+  "from": "return nassauIsDecided(p.holes, p.startHole, p.resultOnly, asPublished(p));",
+  "to": "return nassauIsDecided(p.holes, p.startHole, p.resultOnly, asPublished(p) && String(1) === \"2\");",
+  "unit": [
+   "src/lib/__tests__/a-nine-nobody-gave-is-nobodys.test.ts"
+  ]
+ },
+ {
+  "what": "MN22: the points of 1 December gain a proved nine. Red: completed on 1 December.",
+  "file": "src/lib/domain/league-meeting.ts",
+  "from": "playNassau(p.holes, p.startHole, p.resultOnly, asPublished(p)).segments",
+  "to": "playNassau(p.holes, p.startHole, p.resultOnly, asPublished(p) && String(1) === \"2\").segments",
+  "unit": [
+   "src/lib/__tests__/a-nine-nobody-gave-is-nobodys.test.ts"
+  ]
+ },
+ {
+  "what": "MN23: one of 1 December says its nines are missing. Red: completed on 1 December.",
+  "file": "src/lib/domain/league-meeting.ts",
+  "from": "if (system !== \"nassau\" || !p.resultOnly || p.rule === \"whole-card\") return",
+  "to": "if (system !== \"nassau\" || !p.resultOnly) return",
+  "unit": [
+   "src/lib/__tests__/a-nine-nobody-gave-is-nobodys.test.ts"
+  ]
+ },
+ {
+  "what": "MN24: before the day the proved nine is not said to be waited for. Red: says which nine it waited for.",
+  "file": "src/lib/domain/league-meeting.ts",
+  "from": "return ninesWaiting(playNassau(p.holes, 1, p.resultOnly, asPublished(p)));",
+  "to": "return ninesWaiting(playNassau(p.holes, 1, p.resultOnly, asPublished(p) && String(1) === \"2\"));",
+  "unit": [
+   "src/lib/__tests__/a-nine-nobody-gave-is-nobodys.test.ts"
+  ]
+ },
+ {
+  "what": "MN25: final results are still said to wait. Red: what the table says beside it.",
+  "file": "src/lib/domain/league-meeting.ts",
+  "from": "p.resultsFinal ? \"final\" : \"open\");",
+  "to": "p.resultsFinal ? \"open\" : \"open\");",
+  "unit": [
+   "src/lib/__tests__/a-nine-nobody-gave-is-nobodys.test.ts"
+  ]
+ },
+ {
+  "what": "MN26: before the day the line says the overall counted. Red: says what it always said.",
+  "file": "src/lib/domain/league-meeting.ts",
+  "from": "asPublished(p) ? \"not-counted\" : p.resultsFinal",
+  "to": "asPublished(p) && String(1) === \"2\" ? \"not-counted\" : p.resultsFinal",
+  "unit": [
+   "src/lib/__tests__/a-nine-nobody-gave-is-nobodys.test.ts"
+  ]
+ },
+ {
+  "what": "MN27: a club meeting never ends without its nines. Red: the club meeting waits.",
+  "file": "src/lib/domain/league-meeting.ts",
+  "from": "return p.resultsFinal || (!waits.front && !waits.back);",
+  "to": "return !waits.front && !waits.back;",
+  "unit": [
+   "src/lib/__tests__/a-nine-nobody-gave-is-nobodys.test.ts"
+  ]
+ },
+ {
+  "what": "MN28: a club meeting does not wait for its nines. Red: the club meeting waits.",
+  "file": "src/lib/domain/league-meeting.ts",
+  "from": "return p.resultsFinal || (!waits.front && !waits.back);",
+  "to": "return p.resultsFinal || waits !== null;",
+  "unit": [
+   "src/lib/__tests__/a-nine-nobody-gave-is-nobodys.test.ts"
+  ]
+ },
+ {
+  "what": "MN29: the reason the points moved is not the ruled one. Red: opened again it says so.",
+  "file": "src/lib/domain/league-meeting.ts",
+  "from": "\"a match entered as a final result scores its overall point\"",
+  "to": "\"a match entered as a final result scores its point\"",
+  "unit": [
+   "src/lib/__tests__/a-nine-nobody-gave-is-nobodys.test.ts"
+  ]
+ },
+ {
+  "what": "MN30: the results are never final on the pairs' table. Red: what the table says beside it.",
+  "file": "src/lib/domain/team-match-standings.ts",
+  "from": "resultsFinal: isFinished(round.event.status),",
+  "to": "resultsFinal: isFinished(round.event.status) && false,",
+  "unit": [
+   "src/lib/__tests__/a-nine-nobody-gave-is-nobodys.test.ts"
+  ]
+ },
+ {
+  "what": "MN31: a nine still waited for is said to be not given. Red: the same.",
+  "file": "src/lib/domain/team-match-standings.ts",
+  "from": "side[finished && p.resultsFinal ? \"notGiven\" : \"waiting\"]",
+  "to": "side[finished ? \"notGiven\" : \"waiting\"]",
+  "unit": [
+   "src/lib/__tests__/a-nine-nobody-gave-is-nobodys.test.ts"
+  ]
+ },
+ {
+  "what": "MN32: before the day, a nine waited for moves to not given. Red: says what it always said.",
+  "file": "src/lib/domain/team-match-standings.ts",
+  "from": "side[finished && p.resultsFinal ? \"notGiven\" : \"waiting\"]",
+  "to": "side[p.resultsFinal ? \"notGiven\" : \"waiting\"]",
+  "unit": [
+   "src/lib/__tests__/a-nine-nobody-gave-is-nobodys.test.ts"
+  ]
+ },
+ {
+  "what": "MN33: the board does not print a nine that was not given. Red: the sides table says it.",
+  "file": "src/components/TeamMatchLeaderboard.tsx",
+  "from": "...(r.notGiven ?? [])]",
+  "to": "...(r.notGiven ?? []).slice(1)]",
+  "unit": [
+   "src/lib/__tests__/the-match-tables-read-won-lost-halved.test.tsx"
+  ]
+ },
+ {
+  "what": "MN34: the meeting card says a live nine was not given. Red: the back nine waited for.",
+  "file": "src/components/LeagueMeetings.tsx",
+  "from": "const waits = ninesNotGivenLine(p, system);",
+  "to": "const waits = ninesNotGivenLine({ ...p, resultsFinal: true }, system);",
+  "unit": [
+   "src/lib/__tests__/a-league-meeting-says-why.test.tsx"
+  ]
+ },
+ {
+  "what": "MN35: the board's cache keeps the old shape. Red: SHAPE.",
+  "file": "src/lib/services/live-board.ts",
+  "from": "export const LIVE_BOARD_SHAPE = 20;",
+  "to": "export const LIVE_BOARD_SHAPE = 19;",
+  "unit": [
+   "src/lib/__tests__/live-board-cache-knows-its-shape.test.ts"
+  ]
+ },
+ {
+  "what": "MN36: a match no Nassau reads is counted. Red: rows 10 to 18, and no Nassau.",
+  "file": "src/lib/domain/nines-the-close-halves.ts",
+  "from": "ninesNotGiven(m) > 0 && ridesOn(m)",
+  "to": "ninesNotGiven(m) > 0 && (ridesOn(m) || true)",
+  "unit": [
+   "src/lib/__tests__/a-nine-nobody-gave-is-nobodys.test.ts"
+  ]
+ },
+ {
+  "what": "MN37: both nines missing are counted as one. Red: counts each match once.",
+  "file": "src/lib/domain/nines-the-close-halves.ts",
+  "from": "return Number(waits.front) + Number(waits.back);",
+  "to": "return Number(waits.front || waits.back);",
+  "unit": [
+   "src/lib/__tests__/a-nine-nobody-gave-is-nobodys.test.ts"
+  ]
+ },
+ {
+  "what": "MN38: Make results final asks nothing. Red: every row of the question.",
+  "file": "src/lib/domain/tournament-status.ts",
+  "from": "ninesLeftWithNobody(f.notGivenNines, f.leagueNassau),",
+  "to": "ninesLeftWithNobody([], f.leagueNassau),",
+  "unit": [
+   "src/lib/domain/__tests__/tournament-status-actions.test.ts"
+  ]
+ },
+ {
+  "what": "MN39: a staked game alone is told of points that may be short. Red: only a staked Nassau.",
+  "file": "src/lib/domain/tournament-status.ts",
+  "from": "(leagueNassau ? \"The side that won a match",
+  "to": "(leagueNassau || true ? \"The side that won a match",
+  "unit": [
+   "src/lib/domain/__tests__/tournament-status-actions.test.ts"
+  ]
+ },
+ {
+  "what": "MN40: one match with both nines missing is said to miss one. Red: one match, both.",
+  "file": "src/lib/domain/tournament-status.ts",
+  "from": "const oneNine = matches === 1 && rounds[0].nines === 1;",
+  "to": "const oneNine = matches === 1 && rounds[0].nines > 0;",
+  "unit": [
+   "src/lib/domain/__tests__/tournament-status-actions.test.ts"
+  ]
+ },
+ {
+  "what": "MN41: two matches with a nine each are said to miss one. Red: nines, never a nine.",
+  "file": "src/lib/domain/tournament-status.ts",
+  "from": "const oneNine = matches === 1 && rounds[0].nines === 1;",
+  "to": "const oneNine = matches > 0 && rounds[0].nines === 1;",
+  "unit": [
+   "src/lib/domain/__tests__/tournament-status-actions.test.ts"
+  ]
+ },
+ {
+  "what": "MN42: the facts never look for a nine nobody gave. Red: Make results final asks.",
+  "file": "src/lib/services/tournament-facts.ts",
+  "from": "(ninesNotGiven(m) > 0 || (open.has(m.stageId)",
+  "to": "((ninesNotGiven(m) > 0 && String(1) === \"2\") || (open.has(m.stageId)",
+  "audit": [
+   "src/lib/__tests__/a-nine-nobody-gave-is-nobodys.audit.test.ts"
+  ]
+ },
+ {
+  "what": "MN43: only an open round is asked about. Red: made final again, its week closed.",
+  "file": "src/lib/services/tournament-facts.ts",
+  "from": "c.facts.rounds.filter((r) => r.playing) : [];",
+  "to": "c.facts.rounds.filter((r) => r.playing && !r.closed) : [];",
+  "audit": [
+   "src/lib/__tests__/a-nine-nobody-gave-is-nobodys.audit.test.ts"
+  ]
+ },
+ {
+  "what": "MN44: a staked Nassau's nines are not asked about. Red: a staked Nassau and no league.",
+  "file": "src/lib/services/tournament-facts.ts",
+  "from": "if (!leagueNassau && nassaus.length === 0) return out;",
+  "to": "if (!leagueNassau) return out;",
+  "audit": [
+   "src/lib/__tests__/a-nine-nobody-gave-is-nobodys.audit.test.ts"
+  ]
+ },
+ {
+  "what": "MN45: the league never reads its results as final. Red: answered yes, the meeting is played.",
+  "file": "src/lib/services/league.ts",
+  "from": "resultsFinal: isFinished(event.status),",
+  "to": "resultsFinal: isFinished(event.status) && false,",
+  "audit": [
+   "src/lib/__tests__/a-nine-nobody-gave-is-nobodys.audit.test.ts"
+  ]
+ },
+ {
+  "what": "MN46: a club meeting is played while its nines wait. Red: with no nines the match counts at once, and the final is drawn.",
+  "file": "src/lib/services/league.ts",
+  "from": "finished: pairingSettled(played, system),",
+  "to": "finished: pairingSettled(played, system) || played.resultOnly !== null,",
+  "audit": [
+   "src/lib/__tests__/a-nine-nobody-gave-is-nobodys.audit.test.ts"
+  ]
+ },
+ {
+  "what": "MN47: the league does not say why its points moved. Red: every row that names it.",
+  "file": "src/lib/services/league.ts",
+  "from": "if (played.resultOnly && rule === \"to-the-closeout\" &&",
+  "to": "if (played.resultOnly && rule === \"whole-card\" &&",
+  "audit": [
+   "src/lib/__tests__/a-nine-nobody-gave-is-nobodys.audit.test.ts"
+  ]
+ },
+ {
+  "what": "MN48: a league begun on 14 December is not told. Red: the same.",
+  "file": "src/lib/services/league.ts",
+  "from": "(why === \"no-show\" || why === \"final-result\" ?",
+  "to": "(why === \"no-show\" ?",
+  "audit": [
+   "src/lib/__tests__/a-nine-nobody-gave-is-nobodys.audit.test.ts"
+  ]
+ },
+ {
+  "what": "MN49: the play-offs say only that the meeting is not finished. Red: the final is not drawn.",
+  "file": "src/app/actions/league.ts",
+  "from": "|| pairingFinished(p, system));",
+  "to": "|| !pairingFinished(p, system));",
+  "audit": [
+   "src/lib/__tests__/a-nine-nobody-gave-is-nobodys.audit.test.ts"
+  ]
+ },
+ {
+  "what": "NR1 (M1): the day is still to come, as it was. Red: made final now, at the real clock (0-0). Every other row stays green.",
+  "file": "src/lib/domain/rule-dates.ts",
+  "from": "MATCH_ENDINGS_RULE_ON = \"2026-12-26T00:00:00Z\"",
+  "to": "MATCH_ENDINGS_RULE_ON = \"2099-01-08T00:00:00Z\"",
+  "audit": [
+   "src/lib/__tests__/a-nine-nobody-gave-is-nobodys.audit.test.ts"
+  ]
+ },
+ {
+  "what": "NR2 (M1): the guide keeps the old day for a league's points.",
+  "file": "src/lib/guide-steps.ts",
+  "from": "A league completed before 26 December 2026 keeps the points it was read out with.",
+  "to": "A league completed before 8 January 2027 keeps the points it was read out with.",
+  "unit": [
+   "src/lib/domain/__tests__/rule-dates.test.ts"
+  ]
+ },
+ {
+  "what": "NR3 (M1): the guide keeps the old day for a league's table.",
+  "file": "src/lib/guide-steps.ts",
+  "from": "A league completed before 26 December 2026 keeps the table it was read out with.",
+  "to": "A league completed before 8 January 2027 keeps the table it was read out with.",
+  "unit": [
+   "src/lib/domain/__tests__/rule-dates.test.ts"
+  ]
+ },
+ {
+  "what": "NR4 (M1): the guide keeps the old day for the side games.",
+  "file": "src/lib/guide-steps.ts",
+  "from": "A tournament completed before 26 December 2026 keeps what its side games paid.",
+  "to": "A tournament completed before 8 January 2027 keeps what its side games paid.",
+  "unit": [
+   "src/lib/domain/__tests__/rule-dates.test.ts"
+  ]
+ },
+ {
+  "what": "NR5 (M2): the cut is made while a nine waits. Red: no nines given.",
+  "file": "src/lib/services/draw-sides.ts",
+  "from": "r.waiting.length > 0 &&",
+  "to": "r.waiting.length > 99 &&",
+  "unit": [
+   "src/lib/__tests__/the-pairs-table-follows-the-committee.test.tsx"
+  ]
+ },
+ {
+  "what": "NR6 (M2): only the side at the top of the table is asked. Red: no nines given (Cedar is first and waits for nothing).",
+  "file": "src/lib/services/draw-sides.ts",
+  "from": "const waits = table.find(",
+  "to": "const waits = table.slice(0, 1).find(",
+  "unit": [
+   "src/lib/__tests__/the-pairs-table-follows-the-committee.test.tsx"
+  ]
+ },
+ {
+  "what": "NR7 (M2): refused for good once the results are final, for a nine nobody can add. Red: not once the results are final (the tournament completed before the day).",
+  "file": "src/lib/services/draw-sides.ts",
+  "from": "?.status ?? \"\")) {",
+  "to": "?.status ? \"\" : \"\")) {",
+  "unit": [
+   "src/lib/__tests__/the-pairs-table-follows-the-committee.test.tsx"
+  ]
+ },
+ {
+  "what": "NR8 (M2): the refusal names the side at the top and not the one that waits. Red: no nines given.",
+  "file": "src/lib/services/draw-sides.ts",
+  "from": "refused: `${waits.name ||",
+  "to": "refused: `${table[0].name ||",
+  "unit": [
+   "src/lib/__tests__/the-pairs-table-follows-the-committee.test.tsx"
+  ]
+ },
+ {
+  "what": "NR9 (M2): the play-offs' words are said of a cut. Red: no nines given.",
+  "file": "src/lib/services/draw-sides.ts",
+  "from": "Add them on Score entry, then make the cut.",
+  "to": "Add them on Score entry, then draw the play-offs.",
+  "unit": [
+   "src/lib/__tests__/the-pairs-table-follows-the-committee.test.tsx"
+  ]
+ },
+ {
+  "what": "NR10 (M2): two sides who have both left hold up the cut. Red: a match between two sides who have both left.",
+  "file": "src/lib/services/draw-sides.ts",
+  "from": "read.rows.some((side) => side.id === r.teamId)",
+  "to": "read.rows.some((side) => side.id !== \"\" && r.teamId !== \"\")",
+  "unit": [
+   "src/lib/__tests__/the-pairs-table-follows-the-committee.test.tsx"
+  ]
+ },
+ {
+  "what": "NR13 (M3): a halved match is sent to look for a concession too. Red: the refusals no concession explains.",
+  "file": "src/lib/domain/result-only.ts",
+  "from": "and halve the match. Check the three results.`",
+  "to": "and halve the match. Check the three results. ${IF_IT_WAS_CONCEDED}`",
+  "unit": [
+   "src/lib/__tests__/a-nine-nobody-gave-is-nobodys.test.ts"
+  ]
+ },
+ {
+  "what": "NR14 (M3): the sentence names a place that is not on Score entry. Red: row 9.",
+  "file": "src/lib/domain/result-only.ts",
+  "from": "records it under Not played out on Score entry.\"",
+  "to": "records it under Concede on Score entry.\"",
+  "unit": [
+   "src/lib/__tests__/a-nine-nobody-gave-is-nobodys.test.ts"
+  ]
+ },
+ {
+  "what": "NR11-b (M3): 1 up with both nines does not say where a concession goes. Red: row 9, the desk, the door and the phone's row of two players.",
+  "file": "src/lib/domain/result-only.ts",
+  "from": "and the match by only 1 up. Check the three results.${conceded}`",
+  "to": "and the match by only 1 up. Check the three results.`",
+  "unit": [
+   "src/lib/__tests__/a-nine-nobody-gave-is-nobodys.test.ts",
+   "src/lib/__tests__/a-final-result-keeps-only-the-nines-asked.test.ts",
+   "src/lib/__tests__/the-desk-says-the-order-of-its-presses.test.tsx",
+   "src/lib/__tests__/a-result-and-the-holes-beneath-it.test.tsx"
+  ]
+ },
+ {
+  "what": "NR12-b (M3): both nines and the match lost does not say it. Red: row 9 and the older refusal row.",
+  "file": "src/lib/domain/result-only.ts",
+  "from": "and lose the match. Check the three results.${conceded}`",
+  "to": "and lose the match. Check the three results.`",
+  "unit": [
+   "src/lib/__tests__/a-nine-nobody-gave-is-nobodys.test.ts",
+   "src/lib/__tests__/a-phoned-in-result-has-no-holes.test.ts"
+  ]
+ },
+ {
+  "what": "PB1: the put-back never reads the nines the club holds. Red: the lost-answer row (the form still says all three recorded), both rows opened before the desk's change, and the row with no nines.",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "const theirs = stoodSince ? undefined : back.changed?.nines ?? back.nines;",
+  "to": "const theirs = stoodSince || back.ok || back.changed ? undefined : back.nines;",
+  "unit": [
+   "src/lib/__tests__/a-result-and-the-holes-beneath-it.test.tsx"
+  ]
+ },
+ {
+  "what": "PB2: said, but this phone's own nines go back at the next tap. Red: the nines handed over at the next hole tapped on and off, in the three rows of other nines and the row with none.",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "under.current = { card: stands.card, result: { ...stands.result, nines: theirs } };",
+  "to": "under.current = { card: stands.card, result: { ...stands.result, nines: given } };",
+  "unit": [
+   "src/lib/__tests__/a-result-and-the-holes-beneath-it.test.tsx"
+  ]
+ },
+ {
+  "what": "PB3: the button goes on saying Result saved over nines the club does not hold. Red: the three rows of other nines.",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "if (others) setResultSaved(false);",
+  "to": "if (others) setResultSaved(true);",
+  "unit": [
+   "src/lib/__tests__/a-result-and-the-holes-beneath-it.test.tsx"
+  ]
+ },
+ {
+  "what": "PB4: a phone that gave no nines is told that its nines were not saved. Red: the row saved with no nines.",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "const others = NINES.some((nine) => (given?.[nine] ?? theirs[nine]) !== theirs[nine]);",
+  "to": "const others = NINES.some((nine) => given?.[nine] !== theirs[nine]);",
+  "unit": [
+   "src/lib/__tests__/a-result-and-the-holes-beneath-it.test.tsx"
+  ]
+ },
+ {
+  "what": "PB5: the same nines are taken for other ones. Red: the control saved here (all three recorded is wiped).",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "if (theirs && NINES.some((nine) => theirs[nine] !== (given?.[nine] ?? null))) {",
+  "to": "if (theirs && NINES.some((nine) => theirs[nine] !== null || given === null)) {",
+  "unit": [
+   "src/lib/__tests__/a-result-and-the-holes-beneath-it.test.tsx"
+  ]
+ },
+ {
+  "what": "PB6: the club writes a result nobody pressed over other nines given since. Red: the rule's own row, the rows opened before the desk's change, and the real rows at the three doors.",
+  "file": "src/lib/domain/result-over-holes.ts",
+  "from": "if (nines) return { holes: stored, result: true, nines };",
+  "to": "if (nines && pressed) return { holes: stored, result: true, nines };",
+  "unit": [
+   "src/lib/__tests__/a-result-nobody-pressed.test.ts",
+   "src/lib/__tests__/a-result-and-the-holes-beneath-it.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-press-on-the-whole-match-in-its-order.audit.test.ts"
+  ]
+ },
+ {
+  "what": "PB7: a person's press of other nines is refused as if the phone had sent it. Red: the control of the rule's own row, and of the real rows.",
+  "file": "src/lib/domain/result-over-holes.ts",
+  "from": "const nines = pressed ? null : readResultOnly(row);",
+  "to": "const nines = pressed && !pressed ? null : readResultOnly(row);",
+  "unit": [
+   "src/lib/__tests__/a-result-nobody-pressed.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-press-on-the-whole-match-in-its-order.audit.test.ts"
+  ]
+ },
+ {
+  "what": "PC1 left-never-noted: a page that was left is never marked as left, so it goes on as if open. Red: 'its older card is not written over the newer' and 'its older score is not sent, and nobody is asked' (choice file).",
+  "file": "src/components/usePendingCard.ts",
+  "from": "      me.left = true;",
+  "to": "      me.left = false;",
+  "unit": [
+   "src/lib/__tests__/a-choice-a-late-answer-and-a-reload-lose-no-score.test.tsx"
+  ]
+ },
+ {
+  "what": "PC2 isours-store-not-asked: isOurs: a left page does not ask whether the copy on the phone is still the one it put there. Red: 'the card was taken off the phone after the page was left' (choice file), stroke doors.",
+  "file": "src/components/usePendingCard.ts",
+  "from": "      if (window.localStorage.getItem(key) !== onDevice.current) return false;",
+  "to": "      if (!page.current.left && window.localStorage.getItem(key) !== onDevice.current) return false;",
+  "unit": [
+   "src/lib/__tests__/a-choice-a-late-answer-and-a-reload-lose-no-score.test.tsx"
+  ]
+ },
+ {
+  "what": "PC3 isours-left-owns-nothing: isOurs: a left page owns nothing, its own copy included. Red: 'CONTROL: the page is left and not opened again: the copy goes with the answer' (choice file); 'the answer comes to a screen that is gone' (last tap file).",
+  "file": "src/components/usePendingCard.ts",
+  "from": "    return !page.current.left || (putBy.get(key) ?? page.current) === page.current;",
+  "to": "    return !page.current.left;",
+  "unit": [
+   "src/lib/__tests__/a-choice-a-late-answer-and-a-reload-lose-no-score.test.tsx",
+   "src/lib/__tests__/the-last-tap-goes-when-the-screen-is-left.test.tsx"
+  ]
+ },
+ {
+  "what": "PC4 isours-open-page-asked-who: isOurs: the open page too is asked who put the copy there, so it leaves an older page's copy behind. Red: 'a save that landed and whose answer was lost is forgotten, never sent over what the committee has put right since' (two phones file).",
+  "file": "src/components/usePendingCard.ts",
+  "from": "    return !page.current.left || (putBy.get(key) ?? page.current) === page.current;",
+  "to": "    return (putBy.get(key) ?? page.current) === page.current;",
+  "unit": [
+   "src/lib/__tests__/two-phones-tap-one-match.test.tsx"
+  ]
+ },
+ {
+  "what": "PC5 isours-who-not-asked: isOurs: who put the copy there is not asked, only whether it looks the same. Red: the told rows of 'it was put back and not sent: the card looks like the one that was left, and stays' at the round code, my card and a partner's (choice file).",
+  "file": "src/components/usePendingCard.ts",
+  "from": "    return !page.current.left || (putBy.get(key) ?? page.current) === page.current;",
+  "to": "    return true;",
+  "unit": [
+   "src/lib/__tests__/a-choice-a-late-answer-and-a-reload-lose-no-score.test.tsx"
+  ]
+ },
+ {
+  "what": "PC6 maykeep-always: mayKeep: a left page may always write. Red: 'the card was taken off the phone after the page was left' (choice file).",
+  "file": "src/components/usePendingCard.ts",
+  "from": "  const mayKeep = useCallback(() => !page.current.left || isOurs(), [isOurs]);",
+  "to": "  const mayKeep = useCallback(() => true, []);",
+  "unit": [
+   "src/lib/__tests__/a-choice-a-late-answer-and-a-reload-lose-no-score.test.tsx"
+  ]
+ },
+ {
+  "what": "PC7 attempt-passed-on-not-asked: a left page sends again though the page opened since has the card now. Red: 'that hole is changed on the open page: its older score is not sent, and nobody is asked' (choice file).",
+  "file": "src/components/usePendingCard.ts",
+  "from": "|| !waits.current) return;\n    if (passedOn()) return;",
+  "to": "|| !waits.current) return;",
+  "unit": [
+   "src/lib/__tests__/a-choice-a-late-answer-and-a-reload-lose-no-score.test.tsx"
+  ]
+ },
+ {
+  "what": "PC8 passedon-every-left-page: passedOn: no left page sends again, though nobody took its card over, so its last hole never goes. Red: 'CONTROL: the page is left and not opened again, and somebody else's hole 4 comes: hole 3 is still kept, and sent' and 'the card was taken off the phone after the page was left' (choice file); 'goes to the club' (last tap file).",
+  "file": "src/components/usePendingCard.ts",
+  "from": "page.current.left && (putBy.get(key) ?? page.current) !== page.current, [key]);",
+  "to": "page.current.left, [key]);",
+  "unit": [
+   "src/lib/__tests__/a-choice-a-late-answer-and-a-reload-lose-no-score.test.tsx",
+   "src/lib/__tests__/the-last-tap-goes-when-the-screen-is-left.test.tsx"
+  ]
+ },
+ {
+  "what": "PC9 passedon-open-page-too: passedOn: the open page is stopped too, while the copy still carries the left page's name, so its first hole is dropped. Red: 'hole 1, entered on the open page and not sent, stays on the phone' (choice file).",
+  "file": "src/components/usePendingCard.ts",
+  "from": "useCallback(() => page.current.left && (putBy.get(key) ?? page.current) !== page.current, [key]);",
+  "to": "useCallback(() => (putBy.get(key) ?? page.current) !== page.current, [key]);",
+  "unit": [
+   "src/lib/__tests__/a-choice-a-late-answer-and-a-reload-lose-no-score.test.tsx"
+  ]
+ },
+ {
+  "what": "PC10 putby-never-named: the page that keeps a card on the phone does not put its name down, so the left page never learns the card has passed on. Red: 'its older score is not sent, and nobody is asked' (choice file).",
+  "file": "src/components/usePendingCard.ts",
+  "from": "      if (keeps) putBy.set(key, page.current);",
+  "to": "      if (keeps) putBy.delete(key);",
+  "unit": [
+   "src/lib/__tests__/a-choice-a-late-answer-and-a-reload-lose-no-score.test.tsx"
+  ]
+ },
+ {
+  "what": "PC11 copy-written-whoevers: a left page writes its card on the phone whoever's is there, or none. Red: 'the card was taken off the phone after the page was left' (choice file).",
+  "file": "src/components/usePendingCard.ts",
+  "from": "        if (keeps) {\n          window.localStorage.setItem(key, kept);",
+  "to": "        if (kept) {\n          window.localStorage.setItem(key, kept);",
+  "unit": [
+   "src/lib/__tests__/a-choice-a-late-answer-and-a-reload-lose-no-score.test.tsx"
+  ]
+ },
+ {
+  "what": "PC12 held-written-by-left-page: the card it was made over is written beside the copy by a left page that keeps no copy. Red: 'the card was taken off the phone after the page was left' (choice file), stroke doors.",
+  "file": "src/components/usePendingCard.ts",
+  "from": "        if (keeps && madeOver.current !== null && Array.isArray(next))",
+  "to": "        if (madeOver.current !== null && Array.isArray(next))",
+  "unit": [
+   "src/lib/__tests__/a-choice-a-late-answer-and-a-reload-lose-no-score.test.tsx"
+  ]
+ },
+ {
+  "what": "PC13 held-written-at-the-answer: the same at the answer: what the club held is written though the copy is not this page's. Red: 'the card was taken off the phone after the page was left' (choice file), stroke doors.",
+  "file": "src/components/usePendingCard.ts",
+  "from": "          if (Array.isArray(madeOver.current) && isOurs())",
+  "to": "          if (Array.isArray(madeOver.current))",
+  "unit": [
+   "src/lib/__tests__/a-choice-a-late-answer-and-a-reload-lose-no-score.test.tsx"
+  ]
+ },
+ {
+  "what": "PC14 settle-takes-off-anybodys: settle takes off whatever copy is there. Red: 'the first save is taken, after a newer one: hole 1, entered on the open page and not sent, stays on the phone' (choice file), stroke doors.",
+  "file": "src/components/usePendingCard.ts",
+  "from": "      setRecovered(null);\n      forget();",
+  "to": "      setRecovered(null);\n      takeOff();",
+  "unit": [
+   "src/lib/__tests__/a-choice-a-late-answer-and-a-reload-lose-no-score.test.tsx"
+  ]
+ },
+ {
+  "what": "PC15 sent-takes-off-anybodys: a taken send takes off whatever copy is there. Red: the same row, the match doors above all (choice file).",
+  "file": "src/components/usePendingCard.ts",
+  "from": "      forget();\n      waits.current = false;",
+  "to": "      takeOff();\n      waits.current = false;",
+  "unit": [
+   "src/lib/__tests__/a-choice-a-late-answer-and-a-reload-lose-no-score.test.tsx"
+  ]
+ },
+ {
+  "what": "PC16 order-kept-without-its-copy: the order of the presses is written though the copy on the phone is not this page's. Red: the told rows of 'its older card is not written over the newer' (what is beside the card changed) and 'the card was taken off the phone after the page was left' (choice file), stroke doors.",
+  "file": "src/components/useClubCard.ts",
+  "from": "      if (queue.mayKeep()) {",
+  "to": "      if (made.current || queue.mayKeep()) {",
+  "unit": [
+   "src/lib/__tests__/a-choice-a-late-answer-and-a-reload-lose-no-score.test.tsx"
+  ]
+ },
+ {
+  "what": "PC17 isown-over-ignored: isOwn: the holes a press over a Final result blanked are not that page's. Red: 'the same page may put the result back, and no other page that has not heard' (save-order); 'it is taken off again' at the real doors (result file).",
+  "file": "src/lib/domain/save-order.ts",
+  "from": "((taken.last[hole] ?? 0) > 0 || stamp.no === taken.over)",
+  "to": "((taken.last[hole] ?? 0) > 0)",
+  "unit": [
+   "src/lib/__tests__/save-order.test.ts",
+   "src/lib/__tests__/a-result-and-the-holes-beneath-it.test.tsx"
+  ]
+ },
+ {
+  "what": "PC18 isown-number-not-compared: isOwn: a page that ever took a result off owns every hole, whoever wrote it since. Red: 'a hole somebody else has written since is theirs, on a hole it blanked and on the one it pressed' (save-order); the CONTROL with somebody else in between (result file).",
+  "file": "src/lib/domain/save-order.ts",
+  "from": "stamp.no === taken.over);",
+  "to": "taken.over !== undefined);",
+  "unit": [
+   "src/lib/__tests__/save-order.test.ts",
+   "src/lib/__tests__/a-result-and-the-holes-beneath-it.test.tsx"
+  ]
+ },
+ {
+  "what": "PC19 isown-value-not-compared: isOwn: the stamp is believed though the hole holds something else. Red: 'a stamp is believed only while the hole holds what was stamped' (save-order).",
+  "file": "src/lib/domain/save-order.ts",
+  "from": "taken !== undefined && stamp.value === stored && (",
+  "to": "taken !== undefined && (",
+  "unit": [
+   "src/lib/__tests__/save-order.test.ts"
+  ]
+ },
+ {
+  "what": "PC20 isown-press-written-over-counts: isOwn: a press somebody else has written over still counts as this page's. Red: 'line 4: somebody else wrote the same figure since: it is their hole now, and is asked about' (save-order).",
+  "file": "src/lib/domain/save-order.ts",
+  "from": "((taken.last[hole] ?? 0) > 0 || stamp.no",
+  "to": "((taken.last[hole] ?? 0) !== 0 || stamp.no",
+  "unit": [
+   "src/lib/__tests__/save-order.test.ts"
+  ]
+ },
+ {
+  "what": "PC21 isown-own-press-forgotten: isOwn: only a result taken off counts, not the page's own last press. Red: 'line 4: this page's own last press is replaced by its next one' (save-order).",
+  "file": "src/lib/domain/save-order.ts",
+  "from": "((taken.last[hole] ?? 0) > 0 || stamp.no === taken.over)",
+  "to": "(stamp.no === taken.over)",
+  "unit": [
+   "src/lib/__tests__/save-order.test.ts"
+  ]
+ },
+ {
+  "what": "PC22 judge-over-ignored: judgeSave takes only a hole this page pressed as its own, not one it blanked. Red: 'its next hole goes in, for the blank there is its own' (save-order); 'hole 4 is tapped: both are on the card' (result file).",
+  "file": "src/lib/domain/save-order.ts",
+  "from": "    if (isOwn(sends, page, i, s) || asRead) {",
+  "to": "    if ((before > 0 && isOwn(sends, page, i, s)) || asRead) {",
+  "unit": [
+   "src/lib/__tests__/save-order.test.ts",
+   "src/lib/__tests__/a-result-and-the-holes-beneath-it.test.tsx"
+  ]
+ },
+ {
+  "what": "PC23 whole-order-over-ignored: orderOfTheWhole does the same: the result cannot go back over the holes it blanked. Red: 'the same page may put the result back, and no other page that has not heard' (save-order).",
+  "file": "src/lib/domain/save-order.ts",
+  "from": "!isOwn(sends, page, i, stored[i] ?? null) &&",
+  "to": "!((last[i] ?? 0) > 0 && isOwn(sends, page, i, stored[i] ?? null)) &&",
+  "unit": [
+   "src/lib/__tests__/save-order.test.ts"
+  ]
+ },
+ {
+  "what": "PC24 notplayed-never: wholeIsOwn: a hole nobody played keeps the result put back from being the page's own. Red: 'a hole nobody played goes with the result' in 'the result put back by a tap taken off at Score entry' (save-order); 'the next hole starts a card from it' (result file).",
+  "file": "src/lib/domain/save-order.ts",
+  "from": "(input.sends.holes[i]?.no ?? 0) < over;",
+  "to": "(input.sends.holes[i]?.no ?? 0) < Math.min(over, 0);",
+  "unit": [
+   "src/lib/__tests__/save-order.test.ts",
+   "src/lib/__tests__/a-result-and-the-holes-beneath-it.test.tsx"
+  ]
+ },
+ {
+  "what": "PC25 over-never-written: sendsAfter never notes that a press took a result off. Red: 'is read back as it was stored', its first line, and 'the same page may put the result back' (save-order).",
+  "file": "src/lib/domain/save-order.ts",
+  "from": "...(besides ? { over: no } : {})",
+  "to": "...(besides && no < 0 ? { over: no } : {})",
+  "unit": [
+   "src/lib/__tests__/save-order.test.ts"
+  ]
+ },
+ {
+  "what": "PC26 over-given-to-any-press: sendsAfter notes it of any press taken. Red: 'a page that only agrees about the hole did not take the result off' (save-order).",
+  "file": "src/lib/domain/save-order.ts",
+  "from": "...(besides ? { over: no } : {})",
+  "to": "...(besides || took.length > 0 ? { over: no } : {})",
+  "unit": [
+   "src/lib/__tests__/save-order.test.ts"
+  ]
+ },
+ {
+  "what": "PC27 besides-counts-the-pressed-hole: besides: the pressed hole itself counts as one changed beside it, so the next press moves the number on. Red: 'its next hole goes in', its second line: the result may still go back over both (save-order).",
+  "file": "src/lib/domain/save-order.ts",
+  "from": "  const besides = after.some((_, i) => !took.includes(i) && cell(before, i) !== cell(after, i));",
+  "to": "  const besides = after.some((_, i) => cell(before, i) !== cell(after, i));",
+  "unit": [
+   "src/lib/__tests__/save-order.test.ts"
+  ]
+ },
+ {
+  "what": "PC28 over-dropped-by-own-next-press: the page's own next press drops the number. Red: the same row, its second line (save-order).",
+  "file": "src/lib/domain/save-order.ts",
+  "from": "{ ...mine, last: mine.last.map(",
+  "to": "{ key: mine.key, last: mine.last.map(",
+  "unit": [
+   "src/lib/__tests__/save-order.test.ts"
+  ]
+ },
+ {
+  "what": "PC29 over-dropped-by-another-page: another page's save drops the number from every page. Red: 'a page that only agrees about the hole did not take the result off', its last line: and the page that did still has (save-order).",
+  "file": "src/lib/domain/save-order.ts",
+  "from": "({ ...t, last: said(t.last) })",
+  "to": "({ key: t.key, last: said(t.last) })",
+  "unit": [
+   "src/lib/__tests__/save-order.test.ts"
+  ]
+ },
+ {
+  "what": "PC30 blanked-counted-as-pressed: the holes a press blanked are noted as pressed, so an earlier score still on its way is thrown out as old. Red: 'the holes it blanked were not pressed' (save-order).",
+  "file": "src/lib/domain/save-order.ts",
+  "from": "(took.includes(i) ? (page.n[i] ?? n) : n)",
+  "to": "(took.includes(i) || besides ? (page.n[i] ?? pressOnTheWhole(page) ?? n) : n)",
+  "unit": [
+   "src/lib/__tests__/save-order.test.ts"
+  ]
+ },
+ {
+  "what": "PC31 over-not-read-back: the stored third part is not read. Red: 'is read back as it was stored' (save-order).",
+  "file": "src/lib/domain/save-order.ts",
+  "from": "const over: unknown = one[2];",
+  "to": "const over: unknown = one[3];",
+  "unit": [
+   "src/lib/__tests__/save-order.test.ts"
+  ]
+ },
+ {
+  "what": "PC32 over-not-stored: the third part is not stored. Red: the same row (save-order).",
+  "file": "src/lib/domain/save-order.ts",
+  "from": "(t.over === undefined ? [t.key, t.last] : [t.key, t.last, t.over])",
+  "to": "[t.key, t.last]",
+  "unit": [
+   "src/lib/__tests__/save-order.test.ts"
+  ]
+ },
+ {
+  "what": "F2-4: the copy goes off the phone and this page still thinks it is there. Red: the row where hole 2 was put back over a save that took too long and the page is left (the hole is not kept on the phone again), at every door not told the club's number.",
+  "file": "src/components/usePendingCard.ts",
+  "from": "onDevice.current = null;",
+  "to": "void onDevice.current;",
+  "unit": [
+   "src/lib/__tests__/a-choice-a-late-answer-and-a-reload-lose-no-score.test.tsx"
+  ]
+ },
+ {
+  "what": "GAP-1 named-after-the-write: the page that has the card is named only once the store has taken it, so with a full store the page that was left sends its older score. Red: 'the phone's store takes nothing, and the card is opened again and hole 3 entered otherwise' (choice file).",
+  "file": "src/components/usePendingCard.ts",
+  "from": "      if (keeps) putBy.set(key, page.current);",
+  "to": "      if (keeps) void page.current;",
+  "also": [
+   {
+    "from": "          onDevice.current = kept;",
+    "to": "          onDevice.current = kept;\n          putBy.set(key, page.current);"
+   }
+  ],
+  "unit": [
+   "src/lib/__tests__/a-choice-a-late-answer-and-a-reload-lose-no-score.test.tsx"
+  ]
+ },
+ {
+  "what": "GAP-2 open-page-store-not-asked: isOurs: the open page does not ask whether the copy is still its own, so its answer takes another tab's off the phone. Red: 'two tabs: the first tab's save is taken' (choice file).",
+  "file": "src/components/usePendingCard.ts",
+  "from": "      if (window.localStorage.getItem(key) !== onDevice.current) return false;",
+  "to": "      if (page.current.left && window.localStorage.getItem(key) !== onDevice.current) return false;",
+  "unit": [
+   "src/lib/__tests__/a-choice-a-late-answer-and-a-reload-lose-no-score.test.tsx"
+  ]
+ },
+ {
+  "what": "GAP-3 maykeep-open-page-asks: mayKeep: the open page too may write only over its own copy, so a hole entered after another tab wrote there is not kept. Red: 'two tabs: hole 3 landed from the second, and hole 1 is entered in the first' (choice file).",
+  "file": "src/components/usePendingCard.ts",
+  "from": "() => !page.current.left || isOurs(), [isOurs]);",
+  "to": "() => isOurs(), [isOurs]);",
+  "unit": [
+   "src/lib/__tests__/a-choice-a-late-answer-and-a-reload-lose-no-score.test.tsx"
+  ]
+ },
+ {
+  "what": "GAP-4 whose-written-by-left-page: a page that was left writes whose card it is though it keeps no copy. Red: 'the card says whose it is, and was taken off the phone after the page was left' (choice file).",
+  "file": "src/components/usePendingCard.ts",
+  "from": "if (keeps && keptNow.current && Array.isArray(next))",
+  "to": "if (keptNow.current && Array.isArray(next))",
+  "unit": [
+   "src/lib/__tests__/a-choice-a-late-answer-and-a-reload-lose-no-score.test.tsx"
+  ]
+ },
+ {
+  "what": "GAP-5 over-lost-beside-the-cards: withTheCardsPresses drops the number at which the page took a result off. Red: 'with a later score of its own on a stroke card' (save-order).",
+  "file": "src/lib/domain/save-order.ts",
+  "from": "{ ...takenOf(match, page), key: page.key, last: merged }",
+  "to": "{ key: page.key, last: merged }",
+  "unit": [
+   "src/lib/__tests__/save-order.test.ts"
+  ]
+ },
+ {
+  "what": "GAP-6 over-lost-by-a-moved-hole: sendsOfAMovedCard drops the same number. Red: 'a stroke card has moved another hole of the match since' (save-order).",
+  "file": "src/lib/domain/save-order.ts",
+  "from": "const pages = match.pages.map((t) => ({ ...t, last:",
+  "to": "const pages = match.pages.map((t) => ({ key: t.key, last:",
+  "unit": [
+   "src/lib/__tests__/save-order.test.ts"
+  ]
+ },
+ {
+  "what": "GAP-7 over-carried-to-a-new-card: sendsOfANewCard carries a number of the match's onto a card with numbers of its own. Red: 'a card begun after it is not told of it' (save-order).",
+  "file": "src/lib/domain/save-order.ts",
+  "from": "({ key: t.key, last: t.last.map((n) => -Math.abs(n)) })",
+  "to": "({ ...t, last: t.last.map((n) => -Math.abs(n)) })",
+  "unit": [
+   "src/lib/__tests__/save-order.test.ts"
+  ]
+ },
+ {
+  "what": "GAP-8 notplayed-number-not-compared: wholeIsOwn: any blank goes with the result, one somebody else made since too. Red: 'a blank somebody else has made since is theirs' (save-order).",
+  "file": "src/lib/domain/save-order.ts",
+  "from": "cell === null && (input.sends.holes[i]?.no ?? 0) < over;",
+  "to": "cell === null && over > 0;",
+  "unit": [
+   "src/lib/__tests__/save-order.test.ts"
+  ]
+ },
+ {
+  "what": "FN1: a result put back by itself carries the phone's own nines, as before F1. Red: the rule's own row, the F1 rows on the phone (answer heard after, never back, put-back unheard too), and the real rows at the three doors.",
+  "file": "src/lib/domain/result-over-holes.ts",
+  "from": "const kept = pressed ? null : readResultOnly({ holes: writing.holes, resultOnly: row.resultOnly });",
+  "to": "const kept = pressed || !pressed ? null : readResultOnly({ holes: writing.holes, resultOnly: row.resultOnly });",
+  "unit": [
+   "src/lib/__tests__/a-result-nobody-pressed.test.ts",
+   "src/lib/__tests__/a-result-and-the-holes-beneath-it.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-press-on-the-whole-match-in-its-order.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FN2: a person's own press of Save result is given the club's old nines instead of theirs. Red: the control of the rule, the control on the phone, and the last step of the real rows.",
+  "file": "src/lib/domain/result-over-holes.ts",
+  "from": "const kept = pressed ? null : readResultOnly({ holes: writing.holes, resultOnly: row.resultOnly });",
+  "to": "const kept = pressed && !pressed ? null : readResultOnly({ holes: writing.holes, resultOnly: row.resultOnly });",
+  "unit": [
+   "src/lib/__tests__/a-result-nobody-pressed.test.ts",
+   "src/lib/__tests__/a-result-and-the-holes-beneath-it.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-press-on-the-whole-match-in-its-order.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FN3: the signed-in door writes the phone's nines over the desk's. Red: the real rows of the desk and of the player app.",
+  "file": "src/app/actions/tournament.ts",
+  "from": "holes: JSON.stringify(written.holes), resultOnly: goesIn.resultOnly,",
+  "to": "holes: JSON.stringify(written.holes), resultOnly: written.resultOnly,",
+  "audit": [
+   "src/lib/__tests__/a-press-on-the-whole-match-in-its-order.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FN4: the round code's door writes the phone's nines over the desk's. Red: the real rows of a round code.",
+  "file": "src/app/actions/play.ts",
+  "from": "resultOnly: goesIn.resultOnly,",
+  "to": "resultOnly: written.resultOnly,",
+  "audit": [
+   "src/lib/__tests__/a-press-on-the-whole-match-in-its-order.audit.test.ts"
+  ]
+ },
+ {
+  "what": "moved partner J7 again: the list says the sentence the player reads at their own card, not whose card the club cleared. Red: 'what the signed-in door says of a round the club cleared reaches the list'.",
+  "file": "src/components/KeptCards.tsx",
+  "from": "const cleared = res.clearedByTheClub && res.disputed?.length ? clearedOffThePageWords(kept, res.disputed) : null;",
+  "to": "const cleared = res.clearedByTheClub && res.disputed?.length ? null : null;",
+  "unit": [
+   "src/lib/__tests__/a-partners-copy-is-found-without-its-card.test.tsx"
+  ]
+ }
+]
