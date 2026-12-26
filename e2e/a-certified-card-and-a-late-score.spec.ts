@@ -68,6 +68,10 @@ for (const { door, staffApproves, landings } of ROWS) {
         await expect(keepTheCertified(page), "the player is not asked about the 6 on this phone").toBeVisible({ timeout: 30_000 });
         const asked = page.getByRole("alertdialog", { name: "Another score than the card you certified" });
         await expect(asked).toContainText("This phone has another score for hole 7 than the card you certified. Certified card: 4. This phone: 6.");
+        // Counted well after the 0.6 seconds a card waits before it is sent, with the saves still held: as the question is drawn, a phone
+        // that asks and sends its 6 as well has not sent it yet.
+        const longAfter = Date.now() + 3_000;
+        await expect.poll(() => saves.tried() > 0 || Date.now() > longAfter, { timeout: 15_000 }).toBe(true);
         expect(saves.tried(), "a save was tried while the player was being asked").toBe(0);
         expect(await card.club(), "something was sent while the player was being asked").toEqual({ seventh: 4, status: "certified" });
         await saves.returns();

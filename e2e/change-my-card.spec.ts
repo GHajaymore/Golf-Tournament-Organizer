@@ -78,21 +78,24 @@ async function flag(page: Page, card: OwnCard, door: (typeof DOORS)[number]) {
  * design has them, and the words inside each with room round them.
  */
 async function holdTheirWords(page: Page) {
-  const measured = (button: ReturnType<typeof changeMyCard>) =>
-    button.evaluate((el) => {
-      const range = document.createRange();
-      range.selectNodeContents(el);
-      const [words, edge] = [range.getBoundingClientRect(), el.getBoundingClientRect()];
-      return { top: edge.top, bottom: edge.bottom, room: Math.min(words.left - edge.left, edge.right - words.right, words.top - edge.top, edge.bottom - words.bottom) };
-    });
   const before = page.viewportSize();
   await page.setViewportSize({ width: 390, height: 844 });
-  const keep = await measured(keepTheCertified(page));
-  const change = await measured(changeMyCard(page));
+  // Both in one reading: the page scrolls a question that is cut off back into view, and between two readings that would move the second.
+  const answers = await page.evaluate(() =>
+    Array.from(document.querySelectorAll('[role="alertdialog"] button'), (answer) => {
+      const range = document.createRange();
+      range.selectNodeContents(answer);
+      const [words, edge] = [range.getBoundingClientRect(), answer.getBoundingClientRect()];
+      const room = Math.min(words.left - edge.left, edge.right - words.right, words.top - edge.top, edge.bottom - words.bottom);
+      return { name: answer.textContent, top: edge.top, bottom: edge.bottom, room };
+    }),
+  );
+  expect(answers.map((answer) => answer.name), "CONTROL: the question's two answers, the certified card first").toEqual(["Keep the certified card", "Change my card"]);
+  const [keep, change] = answers;
   expect(change.top, "the two answers are not one under the other at 390").toBeGreaterThanOrEqual(keep.bottom);
-  for (const [name, is] of [["Keep the certified card", keep], ["Change my card", change]] as const) {
-    expect(is.room, `"${name}": its words touch the edge of the button at 390`).toBeGreaterThanOrEqual(8);
-    expect(Math.round(is.bottom - is.top), `"${name}" is not as tall as the design has it`).toBeGreaterThanOrEqual(52);
+  for (const { name, top, bottom, room } of answers) {
+    expect(room, `"${name}": its words touch the edge of the button at 390`).toBeGreaterThanOrEqual(8);
+    expect(Math.round(bottom - top), `"${name}" is not as tall as the design has it`).toBeGreaterThanOrEqual(52);
   }
   if (before) await page.setViewportSize(before);
 }
