@@ -110,6 +110,9 @@ interface Answer<T> {
   own?: number[];
   /** The match's number after a stroke score, where the door says it. */
   matchNo?: number;
+  /** The card's own number, and the holes a refusal is about, by number: what a page of today hears with its answer (`saveHeard`). */
+  writeNo?: number;
+  disputed?: number[];
 }
 type Door<T> = (sent: Sent<T>) => Promise<Answer<T>>;
 let pages = 0;
@@ -158,6 +161,18 @@ function aPhone<T extends KeptCell | null>(holds: readonly T[], order?: { writeN
     /** Saved, and the club's answer heard. */
     async save(door: Door<T>): Promise<Answer<T>> {
       const answer = await door(sent());
+      this.hears(answer);
+      return answer;
+    },
+    /**
+     * The same, with all a page of today hears (`useClubCard`): the club's number, and which holes it disputes. Its presses are then answered
+     * for. `save` tells the presses nothing, so a page there stands on the number it was drawn with.
+     */
+    async saveHeard(door: Door<T>): Promise<Answer<T>> {
+      const one = sent();
+      const answer = await door(one);
+      const { ok: taken, writeNo, disputed } = answer;
+      presses.answered(one.from, { taken, writeNo, ...(disputed ? { disputed: disputed.map((hole) => hole - 1) } : {}) });
       this.hears(answer);
       return answer;
     },
@@ -279,6 +294,12 @@ const annsCard: Door<Score> = async (sent) => {
   phoneOf(medal, ann());
   const res = await play.savePlayCard(sent.cells, { read: sent.heard, from: sent.from });
   return { ok: res.ok, club: res.card };
+};
+/** The same door, with the card's number and the holes in dispute in its answer. */
+const annsCardNumbered: Door<Score> = async (sent) => {
+  phoneOf(medal, ann());
+  const res = await play.savePlayCard(sent.cells, { read: sent.heard, from: sent.from });
+  return { ok: res.ok, club: res.card, writeNo: res.writeNo, disputed: res.disputed };
 };
 const rowOf = (playerId: string) => prisma.scorecard.findUnique({ where: { stageId_playerId: { stageId: medal.stageId, playerId } } });
 const cardOf = async (playerId: string): Promise<Score[]> => {
@@ -1088,22 +1109,57 @@ describe("the figure the club holds came from somewhere else since", () => {
 /* ── 5.4: a signed card, and a save the club already has ──────────────── */
 
 describe("a signed card, and a save the club already has", () => {
-  it("case 46 (Part 2) RED: 5 unheard, signed, reopened and put back to 4; sent again, then hole 2 is 3: hole 1 stays 4", async () => {
+  /**
+   * CASE 46 BY THE ROADS A PHONE CAN TAKE (26 Dec 2026). A signature is a press on every hole, so the club's number moves on it. Certify saves
+   * the card first, and signs nothing until that save has been answered (`saveNow`): the page that signs has heard its own 5. A page that has
+   * not heard the signature is asked about the next hole, which it scored without knowing of it (the ruling, point 4), and the hole goes in
+   * once it is said again. The phone itself is on the same roads in `a-certificate-is-a-press-on-every-hole.test`.
+   */
+  const aFiveUnheard = async () => {
     await holding([FOURS, null, null, null]);
     const phone = aPhone<Score>(FOURS, AS_DRAWN);
     phone.enter(1, 5);
-    const five = await phone.unheard(annsCard);
+    return { phone, five: await phone.unheard(annsCard) };
+  };
+  const isSigned = async (): Promise<number | undefined> => {
     phoneOf(medal, ann());
     const signed = await play.certifyPlayCard();
-    expect(signed, "CONTROL: signed").toMatchObject({ ok: true });
-    // A signature is a press on every hole, and the phone it was pressed on is told its number (26 Dec 2026).
-    phone.isTold(signed.writeNo);
+    expect(signed, "CONTROL: signed").toMatchObject({ ok: true, writeNo: expect.any(Number) });
+    return signed.writeNo;
+  };
+  /** The desk takes the signature off and puts the 4 back, and then the 5 comes again. */
+  const reopenedOnTheFour = async (five: Sent<Score>) => {
     staffOf(medal.eventId);
     expect(await desk.reopenScorecard(medal.stageId, ann())).toMatchObject({ ok: true });
     await deskGives(FOURS);
-    await annsCard(five);
+    expect((await annsCard(five)).ok, "an older press, and nobody is asked about it").toBe(true);
+    expect((await cardOf(ann())).slice(0, 2)).toEqual([4, 4]);
+  };
+
+  it("case 46 (Part 2) RED: 5 unheard, Certify saves it again and signs, reopened and put back to 4; sent again, then hole 2 is 3: hole 1 stays 4, and hole 2 goes in unasked", async () => {
+    const { phone, five } = await aFiveUnheard();
+    expect((await phone.saveHeard(annsCardNumbered)).ok, "CONTROL: the save before the signature").toBe(true);
+    phone.isTold(await isSigned());
+    await reopenedOnTheFour(five);
     phone.enter(2, 3);
-    await phone.save(annsCard);
+    const answer = await phone.saveHeard(annsCardNumbered);
+    expect({ asked: !answer.ok, holes: (await cardOf(ann())).slice(0, 2) }).toEqual({ asked: false, holes: [4, 3] });
+  });
+
+  it.each([
+    // Certify's own save was heard, and the signature was not. The phone knows the club's 4 for its own there, and says the 3 again by itself.
+    { how: "Certify's answer is lost", savesFirst: true },
+    { how: "it is signed on another page of hers", savesFirst: false },
+  ])("case 46's twin (26 Dec 2026): the same, and $how: asked about hole 2 and not hole 1, nothing is written over, and said again hole 2 is in", async ({ savesFirst }) => {
+    const { phone, five } = await aFiveUnheard();
+    if (savesFirst) expect((await phone.saveHeard(annsCardNumbered)).ok, "CONTROL: the save before the signature").toBe(true);
+    await isSigned();
+    await reopenedOnTheFour(five);
+    phone.enter(2, 3);
+    const answer = await phone.saveHeard(annsCardNumbered);
+    expect({ asked: !answer.ok, about: answer.disputed, holes: (await cardOf(ann())).slice(0, 2) }).toEqual({ asked: true, about: [2], holes: [4, 4] });
+    phone.enter(2, 3);
+    expect((await phone.saveHeard(annsCardNumbered)).ok, "asked once, and no more").toBe(true);
     expect((await cardOf(ann())).slice(0, 2)).toEqual([4, 3]);
   });
 

@@ -174,6 +174,11 @@ const byAMarker = (save: Save): Promise<Answer> => {
   asPlayer("ben");
   return saveSignedIn(save);
 };
+/**
+ * What a door says to one save, in words, and "taken" where it takes it. A closed round is one sentence said two ways: `saveScorecard`
+ * throws it (`ScoreRefused`, its words in the digest for the phone), and `savePlayCard` answers with it.
+ */
+const wordsTo = (save: Promise<Answer>): Promise<string> => save.then((a) => (a.ok ? "taken" : a.said), (e: unknown) => (e instanceof Error ? e.message : String(e)));
 const imports = (strokes: Score[]) => {
   asStaff();
   return desk.importScores(stageId, "strokes", [{ playerId: p.ann, strokes }]);
@@ -272,7 +277,7 @@ describe.each([BY_CODE, SIGNED_IN])("a certified card, $name", (door) => {
     await certified(door, page);
     asPlayer("ann");
     expect(await desk.disputeScorecard(stageId, p.ann), "CONTROL: flagged").toMatchObject({ ok: true });
-    await door.save(five);
+    expect(await wordsTo(door.save(five)), "an older press: taken, and nothing written").toBe("taken");
     expect(await stands()).toEqual({ first: 4, status: "disputed" });
     page.enter(1, 6);
     expect((await page.sends(door.save)).ok).toBe(true);
@@ -293,7 +298,7 @@ describe.each([BY_CODE, SIGNED_IN])("a certified card, $name", (door) => {
     const six = page.made();
     page.enter(1, 4);
     expect((await page.sends(door.save)).ok).toBe(true);
-    await door.save(six);
+    expect(await wordsTo(door.save(six)), "an older press: taken, and nothing written").toBe("taken");
     expect(await stands()).toEqual({ first: 4, status: "certified" });
     expect(await board()).toEqual(was);
     // Ben's too, so that no card is waited for.
@@ -301,7 +306,10 @@ describe.each([BY_CODE, SIGNED_IN])("a certified card, $name", (door) => {
     expect(await desk.certifyScorecard(stageId, p.ben)).toMatchObject({ ok: true });
     asStaff();
     expect(await completeAnyway((yes) => desk.setEventStatus(eventId, "completed", true, yes)), "Make results final").toMatchObject({ ok: true });
-    await door.save(six);
+    // Final, and its round is closed with it: the 6 is refused at the door, and is not even looked at.
+    const final = await annsRow();
+    expect(await wordsTo(door.save(six))).toBe(ROUND_CLOSED_REFUSAL);
+    expect(await annsRow()).toEqual(final);
     expect(await stands()).toEqual({ first: 4, status: "certified" });
   });
 
@@ -311,8 +319,7 @@ describe.each([BY_CODE, SIGNED_IN])("a certified card, $name", (door) => {
     page.enter(1, 5);
     await prisma.stage.update({ where: { id: stageId }, data: { closedAt: new Date() } });
     const before = await annsRow();
-    const said = await page.sends(door.save).then((a) => (a.ok ? "taken" : a.said), (e: unknown) => (e instanceof Error ? e.message : String(e)));
-    expect(said).toBe(ROUND_CLOSED_REFUSAL);
+    expect(await wordsTo(page.sends(door.save))).toBe(ROUND_CLOSED_REFUSAL);
     expect(await annsRow()).toEqual(before);
   });
 
@@ -363,7 +370,8 @@ it("case 19: withdrawn after she certified: a late score is refused, and the car
   page.enter(1, 5);
   await prisma.player.update({ where: { id: p.ann }, data: { status: "withdrawn" } });
   const before = await annsRow();
-  expect((await page.sends(SIGNED_IN.save)).ok).toBe(false);
+  // Answered and not thrown: the club takes the figure onto its record, and none of it goes on the card (`scoresNotTaken`).
+  expect(await wordsTo(page.sends(SIGNED_IN.save))).toMatch(/^You are not in this round now, so hole 1 was not saved on your card\./);
   expect(await annsRow()).toEqual(before);
 });
 

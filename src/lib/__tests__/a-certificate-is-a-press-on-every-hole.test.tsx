@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 // First, before any screen: the stand-ins are there.
-import { aFreshPhoneForEachRow, asking, club, doing, end, n, nextOut, open, out, press, put, reload, says, screen, secondOut, settle, shut, wait, type Card, type Door, type Save as OnItsWay } from "./lost-score-doors";
-import { aClubThatReadsTheOrder, certifiedAtTheClub, FROM_BEFORE, MY_CARD_IN_ORDER, ROUND_CODE_IN_ORDER, row, theClubPuts } from "./ordered-doors";
+import { aFreshPhoneForEachRow, asking, club, doing, end, n, named, nextOut, open, out, press, put, reload, says, screen, secondOut, settle, shut, wait, type Card, type Door, type Save as OnItsWay } from "./lost-score-doors";
+import { aClubThatReadsTheOrder, certifiedAtTheClub, FROM_BEFORE, judged, MY_CARD_IN_ORDER, ROUND_CODE_IN_ORDER, row, theClubPuts } from "./ordered-doors";
 import { CARD_CHANGED_BEFORE_SIGNING } from "@/lib/domain/card-approval";
 import { openPage, pressesOnACard } from "@/lib/domain/page-presses";
 import { cleanSaveFrom, judgeSave, readSends, sendsAfter, type Page, type SaveFrom } from "@/lib/domain/save-order";
@@ -205,6 +205,35 @@ const answerAllBut = async (slow: OnItsWay) => {
   }
 };
 
+/**
+ * Case 46: each way the card comes to be certified over a 5 whose answer was lost, and whether the player is then asked about their next hole.
+ * Certify signs nothing until the save before it is answered, so the page that signs has heard its own 5.
+ */
+const CERTIFIED_BY: { how: string; asked: boolean; signs: () => Promise<void> }[] = [
+  { how: "certified here", asked: false, signs: certify },
+  {
+    how: "certified here, and the answer to Certify is lost",
+    asked: false,
+    signs: async () => {
+      club.signs = (shown) => {
+        expect(certifiedAtTheClub(shown).ok, "CONTROL: signed at the club").toBe(true);
+        throw new TypeError("Failed to fetch");
+      };
+      await certify();
+    },
+  },
+  {
+    how: "certified on a page that takes in no number and keeps nothing for the tab",
+    asked: true,
+    signs: async () => {
+      keepsNothingForTheTab();
+      club.signs = (shown) => ({ ok: certifiedAtTheClub(shown).ok });
+      await certify();
+    },
+  },
+  { how: "certified on another phone of theirs", asked: true, signs: async () => void certifiedAtTheClub() },
+];
+
 describe.each(OWN)("a player's own card is certified: $name", (d: Door) => {
   aFreshPhoneForEachRow();
   aClubThatReadsTheOrder();
@@ -221,6 +250,28 @@ describe.each(OWN)("a player's own card is certified: $name", (d: Door) => {
     await doing(five.arrive);
     await settle();
     expect(ended(), page()).toEqual(certified(WHOLE));
+  });
+
+  it.each(CERTIFIED_BY)("case 46: a 5 whose answer is lost, $how; the desk opens the card and puts the 4 back, and the 5 comes again: the next hole reaches the club, and the 4 is said", async ({ asked, signs }) => {
+    await open(d, WHOLE);
+    await put(1, 5);
+    const five = await nextOut();
+    await doing(five.arrive);
+    await doing(five.lose);
+    await signs();
+    expect([...club.held, row.status], "CONTROL: certified on the 5").toEqual([5, 4, 4, 4, "certified"]);
+    theClubPuts(1, 4);
+    expect(judged(club.carried[0]).ok, "the 5 again: an older press").toBe(true);
+    expect([...club.held, row.status], "CONTROL: opened, and the 4 put back").toEqual([4, 4, 4, 4, "entered"]);
+    await put(2, 3);
+    await settle();
+    if (asked) {
+      expect({ asked: asking(), named: named(2), club: [...club.held], hole: screen()[1] }, page()).toEqual({ asked: true, named: true, club: WHOLE, hole: 3 });
+      await press(MINE);
+      await settle();
+    }
+    expect(ended(), page()).toEqual(notCertified([4, 3, 4, 4]));
+    expect(named(1), `the player is told of the 1st. ${page()}`).toBe(true);
   });
 
   it("the next score after certifying is the player's own: it comes in, nobody is asked, and the card is not certified and does not say so", async () => {
