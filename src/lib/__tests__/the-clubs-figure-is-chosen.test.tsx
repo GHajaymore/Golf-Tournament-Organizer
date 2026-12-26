@@ -242,6 +242,28 @@ describe.each(PARTNERS_IN_ORDER)("the marker presses again while a save is out, 
     await settle();
     expect(end(), page()).toEqual(stands([3, n, n, n]));
   });
+
+  /**
+   * The club's 4 came on to this screen with no press, so it is nobody's word here and nothing may go for it. The figure this phone sent
+   * first is the likely one for the committee to enter, and a 4 that named that 6 as read would go over it. A save is written here only when
+   * it is let land, in `settle`, so one that left with the answer lands after the committee's 6; and it is counted, whenever it left.
+   */
+  it("the club's first figure is back and that save is refused, and then the committee enters the 6 this phone had sent first: nothing more goes, and the committee's 6 stands", async () => {
+    await open(d, [4, n, n, n]);
+    await put(1, 6);
+    await doing((await nextOut()).lose);
+    await put(1, 5);
+    const refused = await nextOut();
+    theClubPuts(1, 7);
+    theClubPuts(1, 4);
+    await put(1, 3);
+    const gone = club.carried.length;
+    await doing(refused.answer);
+    expect({ club: [...club.held], screen: screen()[0] }, "CONTROL: the 5 was refused, and the club's 4 is on the screen").toEqual({ club: [4, n, n, n], screen: 4 });
+    theClubPuts(1, 6);
+    await settle();
+    expect({ club: [...club.held], sentSince: club.carried.slice(gone).map((s) => s.card) }, page()).toEqual({ club: [6, n, n, n], sentSince: [] });
+  });
 });
 
 describe.each(FROM_BEFORE.filter((d) => d.key === ROUND_CODE.key || d.key === MY_CARD.key))("a page from before the order of presses, $name", (d) => {
