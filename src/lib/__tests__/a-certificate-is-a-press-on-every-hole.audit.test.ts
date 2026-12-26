@@ -1201,7 +1201,7 @@ describe("a flagged card with a certificate under the flag, and two hands on it 
     const res = await imports(given(FOURS, 2, 7));
     expect(meanwhile.ran, "CONTROL: it landed in between").toBe(1);
     expect(res.problems).toEqual([cardChangedDuringImportWords(`${TAG} ann`)]);
-    expect(await annsRow()).toMatchObject({ strokes: JSON.stringify(FOURS), status: "disputed", certifiedBy: `${TAG} ann` });
+    expect(await annsRow()).toMatchObject({ strokes: JSON.stringify(FOURS), status: "disputed", certifiedBy: email("ann") });
   });
 
   it("the committee presses Certify on her flagged card as she certifies it herself and flags it again: the certificate on it stays hers, and they are told whose it is", async () => {
@@ -1217,7 +1217,7 @@ describe("a flagged card with a certificate under the flag, and two hands on it 
     asStaff();
     expect(await desk.certifyScorecard(stageId, p.ann, undefined, cardRevision(FOURS))).toMatchObject({ ok: false, error: FLAGGED_ONLY_ITS_PLAYER });
     expect(meanwhile.ran, "CONTROL: it landed in between").toBe(1);
-    expect(hers.certifiedBy, "CONTROL: hers").toBe(underAFlag(`${TAG} ann`));
+    expect(hers.certifiedBy, "CONTROL: hers").toBe(underAFlag(email("ann")));
     expect(await annsRow(), "not a column of it moved").toEqual(hers);
   });
 });

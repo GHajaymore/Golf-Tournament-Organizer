@@ -530,6 +530,8 @@ describe.each([BY_CODE, SIGNED_IN])("a certificate speaks for the figures it was
 
   it("case 74, by a file: the file's certificate is the one her Certify gives back", async () => {
     const returned = `${TAG} desk (from a file)`;
+    // The 7th was said to be holed, as a file says of a hole it changes: so the second file leaves the card the same but for whose certificate it has.
+    await prisma.scorecard.update({ where: { stageId_playerId: { stageId, playerId: p.ann } }, data: { pickUpMarks: pickUpMarksColumn(FOURS.map((_, i) => (i === 6 ? false : null))) } });
     await certifiedThenFlagged(door);
     landsMeanwhile(async () => {
       await theFilePuts(FIVE);
