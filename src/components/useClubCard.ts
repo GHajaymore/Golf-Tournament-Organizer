@@ -12,6 +12,7 @@ import {
   cardSent,
   cardToSend,
   clubAgreed,
+  clubsChosen,
   forgottenOn,
   heardLate,
   isAside,
@@ -76,6 +77,9 @@ const withMine = (taken: TakenIn, shown: Card): Card => taken.card.map((v, i) =>
  * AND THE ORDER OF THE PRESSES (24 Dec 2026, `domain/page-presses.ts`), where the page was told the card's write number: each save
  * says which press on each hole is the last. The club then judges it by that, so nothing here guesses whose a figure is: a refusal is
  * a hole somebody else has written since, and is put to the person. `over`: a press the club has, and somebody else has changed since.
+ *
+ * THE CLUB'S FIGURE CHOSEN IS A PRESS TOO (26 Dec 2026, `clubsChosen`). This phone's own older save may land after "Use theirs", so where
+ * it still can the choice is numbered and goes, and the club takes the older press for what it is. A page that says no order is left as it was.
  */
 export function useClubCard({
   stageId,
@@ -313,6 +317,15 @@ export function useClubCard({
   /** On a signed card the player took the club's score on these holes: nothing this phone sent there is to be gone over. */
   const tookTheClubs = (holes: number[]) => remember({ ...known(), unheard: forgottenOn<KeptHole>(unheard.current, holes) });
 
+  /**
+   * The club's figure is chosen on these holes, and `theirs` is the card that says so: a press of its own where this phone's may still
+   * land (`clubsChosen`). A page that says no order is left as it was. Before `settleOn`, which moves what the club has said.
+   */
+  const theirsChosen = (holes: readonly number[], mine: Card, theirs: Card, base: Card) => {
+    const chosen = clubsChosen<KeptHole>(known(), { holes, mine, theirs, base, said: seen.current });
+    if (chosen.goes.length > 0 && presses.again(theirs, chosen.goes)) remember({ ...known(), unheard: chosen.unheard });
+  };
+
   /** The person has chosen, having seen both figures: what else the club changed still comes in, and is still said. */
   const chose = (whose: "mine" | "theirs") => {
     if (!open.current) return;
@@ -325,9 +338,11 @@ export function useClubCard({
       settleOn({ card, changed: [], both: [] }, now, base);
       return;
     }
-    const taken = takeInStored({ shown: shown(), base: asRead(base), stored: now.card, disputed });
-    // Said again, by somebody who has now seen the club's.
-    if (whose === "mine") presses.again(shown(), taken.both);
+    const mine = [...shown()];
+    const taken = takeInStored({ shown: mine, base: asRead(base), stored: now.card, disputed });
+    // Said again, by somebody who has now seen the club's; or the club's, said by somebody who has seen both.
+    if (whose === "mine") presses.again(mine, taken.both);
+    else theirsChosen(taken.both, mine, taken.card, base);
     settleOn({ card: whose === "mine" ? withMine(taken, shown()) : taken.card, changed: taken.changed.filter((c) => !c.both), both: [] }, now, base);
   };
 
@@ -404,7 +419,8 @@ export function useClubCard({
     const asItWas = known();
     // Taken, it answers for every save before it too. Refused, an older one that was never answered for may still land.
     remember(cardAnswered<KeptHole>(known(), mine, res.ok ? { is: "taken", stored: now.card } : { is: "refused" }));
-    // Somebody has written these since, so an older save of this page's is refused there too: nothing of them is in doubt.
+    // The club says these are in dispute: where somebody has written them since, an older save of this page's is refused there too. A copy opened
+    // again cannot say what it had read, so there it can still land, and a choice of the club's figure puts it back in doubt (`clubsChosen`).
     if (disputed.length > 0) remember({ ...known(), unheard: forgottenOn<KeptHole>(unheard.current, disputed) });
     if (res.ok) rememberLanded(revisionOf(now.card) === revisionOf(sent) ? now.card : null);
     // Taken, and a hole this phone sent is not in the row: not landed, whatever the answer called itself. The queue says so.
@@ -477,6 +493,8 @@ export function useClubCard({
     again: (holes: readonly number[]) => presses.again(shown(), holes),
     settle,
     inDoubt,
+    /** `theirsChosen`, for a screen that asks about a found card itself (`PlayerCard`): called once the club's figure is on the screen. */
+    theirs: (holes: readonly number[], mine: Card) => theirsChosen(holes, mine, shown(), club.current.card),
     /** `forgottenOn`, for a screen that asks about a found card itself (`PlayerCard`). */
     tookTheClubs,
     /** The holes set aside and not pressed since, each with the score this phone had there (null: cleared here). */

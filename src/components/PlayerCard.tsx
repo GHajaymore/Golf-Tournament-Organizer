@@ -493,12 +493,14 @@ function OneCard({
             card.push(latest.current);
           },
           onTakeTheirs: () => {
+            const mine = latest.current;
             const next = withTheClubs(found);
             setFound(null);
             foundNow.current = null;
             putCard(next);
             if (state === "certified") card.tookTheClubs(found.asked);
-            // The club holds exactly this: nothing to send. Otherwise the holes nobody disagrees about still go.
+            else card.theirs(found.asked, mine);
+            // The club holds exactly this, and nothing from here can still land: nothing to send. Otherwise it goes, with the holes nobody disagrees about.
             if (cardRevision(next) === cardRevision(found.club) && !card.inDoubt(next)) card.settle(next);
             else card.push(next);
           },
