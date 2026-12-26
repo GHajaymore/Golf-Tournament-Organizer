@@ -2,6 +2,7 @@ import { test, expect, closeAll, type Browser, type BrowserContext, type Page } 
 import { prisma, dropClub, signIn } from "./rounds-fixture";
 import { ScoreEntryPage } from "./console/scoreEntry";
 import { live } from "./live";
+import { underAFlag } from "../src/lib/domain/card-approval";
 import { expectFitsAt320 } from "./overflow";
 import { certifiedLine } from "./score-pad";
 import { DOORS, aDevice, certify, changeMyCard, hole, keepTheCertified, losesTheNextAnswer, noSignalForTheCard, otherErrors, ownCard, press, score, type OwnCard } from "./own-card";
@@ -15,10 +16,11 @@ import { DOORS, aDevice, certify, changeMyCard, hole, keepTheCertified, losesThe
  *   3      both doors   pressed with no signal: the club did not answer, nothing changed, and the press is not kept to go later
  *   36     both doors   flagged as wrong after it was certified: shut, said so, and Change my card opens it with the flag gone
  *   42     My card      flagged, and the round closed since: Certify takes the flag back with nothing saved first, and its first time stays
- *   45     both doors   flagged, and the desk put a 5 in: Certify signs nothing before it has shown her that 5
+ *   45     both doors   flagged, and the desk put a 5 in: Certify signs nothing before it has shown her that 5, and is then a new certificate
  *   50     both doors   certified and flagged on one phone, and another score on the other: refused, asked, and still flagged. The question is
  *                       alone on the screen, and its two buttons fit at 320 and hold their words at 390
  *   53     both doors   the answer to Change my card was lost: the same words as case 3, and pressed again the card is open
+ *   57     My card      an hour after she certified, flagged, and the desk changed it: certified anew, and the phone says its 15 minutes unloaded
  *   7      both doors   a phone that read the card before it was certified sends a 5: refused, and asked. Kept, and changed
  *   9, 10  the desk     typed before it was certified, then knowingly: asked both times, and the player's phone says the club changed it
  *
@@ -58,13 +60,16 @@ function walk(name: string, title: string, body: (w: Walk) => Promise<void>) {
   });
 }
 
+const certificate = (card: OwnCard) =>
+  prisma.scorecard.findUniqueOrThrow({ where: { stageId_playerId: { stageId: card.stageId, playerId: card.ann.id } }, select: { certifiedBy: true, certifiedAt: true } });
 /**
  * She says that a score on her certified card is wrong. On My card, with its own button; the round code's card has none (its page is told
- * by the club), so there she did it on her other phone, and this one is loaded again.
+ * by the club), so there she did it on her other phone, and this one is loaded again: the row as the club's own flag leaves it (`flagCard`).
  */
 async function flag(page: Page, card: OwnCard, door: (typeof DOORS)[number]) {
   if (door.key === "code") {
-    await prisma.scorecard.updateMany({ where: { stageId: card.stageId, playerId: card.ann.id }, data: { status: "disputed" } });
+    const { certifiedBy } = await certificate(card);
+    await prisma.scorecard.updateMany({ where: { stageId: card.stageId, playerId: card.ann.id }, data: { status: "disputed", certifiedBy: underAFlag(certifiedBy) } });
     await page.reload();
   } else {
     await page.getByRole("button", { name: "Something on this card is wrong" }).click();
@@ -99,8 +104,25 @@ async function holdTheirWords(page: Page) {
   }
   if (before) await page.setViewportSize(before);
 }
-const certificate = (card: OwnCard) =>
-  prisma.scorecard.findUniqueOrThrow({ where: { stageId_playerId: { stageId: card.stageId, playerId: card.ann.id } }, select: { certifiedBy: true, certifiedAt: true } });
+
+/** The committee puts the 7th of her flagged card right at Score entry, as a secretary does. It is not asked about, and the flag stays. */
+async function theDeskPutsAFive(card: OwnCard, browser: Browser, baseURL: string, open: BrowserContext[]) {
+  const deskCtx = await aDevice(browser, baseURL, { viewport: { width: 1280, height: 900 } }, open);
+  await signIn(deskCtx, baseURL, card.society, card.eventId);
+  const desk = await deskCtx.newPage();
+  await new ScoreEntryPage(desk).open(card.stageId);
+  const picker = desk.getByLabel("Player", { exact: true });
+  await live(picker);
+  await picker.selectOption(card.ann.id);
+  const seventh = desk.getByLabel("Hole 7, par 4", { exact: true });
+  const full = desk.getByRole("button", { name: "Full card" });
+  await expect(full.or(seventh).first()).toBeVisible({ timeout: 30_000 });
+  if (await full.count()) await full.click();
+  await expect(seventh, "CONTROL: the desk's card is not the one the club holds").toHaveValue("4");
+  await seventh.fill("5");
+  await desk.getByRole("button", { name: /^Save scorecard/ }).click();
+  await expect.poll(card.club, { timeout: 45_000, message: "the desk's 5 did not reach the club, or took the flag off" }).toEqual({ seventh: 5, status: "disputed" });
+}
 
 for (const door of DOORS) {
   walk(`open-${door.key}`, `cases 1 and 2, ${door.name}: a certified card takes no score until Change my card, and is certified again`, async ({ mark, open, errors, device, baseURL, browser }) => {
@@ -189,17 +211,16 @@ for (const door of DOORS) {
     await expect.poll(card.club, { timeout: 45_000, message: "the 5 did not reach the club" }).toEqual({ seventh: 5, status: "entered" });
   });
 
-  walk(`flagdesk-${door.key}`, `case 45, ${door.name}: the desk put a 5 on her flagged card: Certify shows it to her before it signs`, async ({ mark, open, errors, device, baseURL, browser }) => {
+  walk(`flagdesk-${door.key}`, `case 45, ${door.name}: the desk put a 5 on her flagged card: Certify shows it to her before it signs, and it is certified anew`, async ({ mark, open, errors, device, baseURL, browser }) => {
     const card = await ownCard(mark, door, { staffApproves: false });
     const { page } = await card.phone(browser, baseURL, device, errors, "Ann's phone", open);
     await certify(page).click();
     await expect(certifiedLine(page)).toBeVisible({ timeout: 30_000 });
-    await flag(page, card, door);
     const first = await certificate(card);
+    await flag(page, card, door);
 
     // The committee puts the 7th right. Her page has not heard.
-    const nine = new Array<number>(9).fill(4).map((v, i) => (i === 6 ? 5 : v));
-    await prisma.scorecard.updateMany({ where: { stageId: card.stageId, playerId: card.ann.id }, data: { strokes: JSON.stringify(nine), writeNo: { increment: 1 } } });
+    await theDeskPutsAFive(card, browser, baseURL, open);
     await certify(page).click();
     await expect(page.getByText("Your card was changed at the club or on another phone. Hole 7 is now 5. Check it, then certify."), "the desk's 5 is not said").toBeVisible({ timeout: 30_000 });
     expect(await card.club(), "it was certified on a score she had not seen").toEqual({ seventh: 5, status: "disputed" });
@@ -208,7 +229,10 @@ for (const door of DOORS) {
     await certify(page).click();
     await expect(certifiedLine(page)).toBeVisible({ timeout: 30_000 });
     expect(await card.club()).toEqual({ seventh: 5, status: "certified" });
-    expect(await certificate(card), "a flag taken back made a new certificate").toEqual(first);
+    // Hers, and new: she certified the 5 just now, and nothing before that (case 57).
+    const second = await certificate(card);
+    expect(second.certifiedBy, "it is not in her own name").toBe(first.certifiedBy);
+    expect(second.certifiedAt!.getTime(), "it was given her first certificate's time").toBeGreaterThan(first.certifiedAt!.getTime());
   });
 
   walk(`flagsecond-${door.key}`, `case 50, ${door.name}: certified and flagged on one phone, another score on the other: asked, and it stays flagged`, async ({ mark, open, errors, device, baseURL, browser }) => {
@@ -267,9 +291,10 @@ walk("flagclosed", "case 42: flagged, and the round closed since: Certify on My 
   const { page } = await card.phone(browser, baseURL, device, errors, "Ann's phone", open);
   await certify(page).click();
   await expect(certifiedLine(page)).toBeVisible({ timeout: 30_000 });
-  await flag(page, card, door);
   const first = await certificate(card);
-  expect(first.certifiedAt, "CONTROL: her certificate is under the flag").not.toBeNull();
+  expect(first.certifiedAt, "CONTROL: her certificate").not.toBeNull();
+  await flag(page, card, door);
+  expect((await certificate(card)).certifiedAt, "CONTROL: it is under the flag").toEqual(first.certifiedAt);
 
   await prisma.stage.update({ where: { id: card.stageId }, data: { closedAt: new Date() } });
   // A closed round refuses every save, so one sent before the signature would leave her with no way back. None is let through here either.
@@ -279,6 +304,39 @@ walk("flagclosed", "case 42: flagged, and the round closed since: Certify on My 
   expect(await card.club()).toEqual({ seventh: 4, status: "certified" });
   expect(saves.tried(), "Certify saved the card first").toBe(0);
   expect(await certificate(card), "a flag taken back made a new certificate").toEqual(first);
+});
+
+walk("flagagain", "case 57: a flagged card the desk changed is certified anew on My card, and the phone says its 15 minutes at once", async ({ mark, open, errors, device, baseURL, browser }) => {
+  const [, door] = DOORS;
+  const card = await ownCard(mark, door, { staffApproves: false });
+  const { page } = await card.phone(browser, baseURL, device, errors, "Ann's phone", open);
+  await certify(page).click();
+  await expect(certifiedLine(page)).toBeVisible({ timeout: 30_000 });
+  // An hour goes by, and her phone is told that her card does not open any more. What it says at the end can then only be the club's answer.
+  await prisma.scorecard.updateMany({ where: { stageId: card.stageId, playerId: card.ann.id }, data: { certifiedAt: new Date(Date.now() - 60 * 60_000) } });
+  await page.reload();
+  await expect(page.getByText("Certified. The 15 minutes for changing it have passed. Ask the committee if a score is wrong."), "CONTROL: her first 15 minutes are not over").toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Something on this card is wrong" }).click();
+  await page.getByRole("button", { name: "Flag it" }).click();
+  await expect(page.getByText("Flagged as wrong. It stays off the leaderboard until the committee settles it. If it was right after all, press Certify my card.")).toBeVisible({ timeout: 30_000 });
+  await expect.poll(card.club, { timeout: 30_000, message: "CONTROL: it is not flagged at the club" }).toEqual({ seventh: 4, status: "disputed" });
+  const first = await certificate(card);
+
+  // The committee puts the 7th right. Her page has not heard.
+  await theDeskPutsAFive(card, browser, baseURL, open);
+
+  // She is shown the 5 before anything is signed.
+  await certify(page).click();
+  await expect(page.getByText("Your card was changed at the club or on another phone. Hole 7 is now 5. Check it, then certify."), "the desk's 5 is not said").toBeVisible({ timeout: 30_000 });
+  expect(await card.club(), "it was certified on a score she had not seen").toEqual({ seventh: 5, status: "disputed" });
+
+  // Certified: her new 15 minutes are said here and now, on the page as it stands, with the button that goes with them.
+  await certify(page).click();
+  await expect(page.getByText(LINE.mine), "a new certificate, and the phone does not say that its 15 minutes have begun").toBeVisible({ timeout: 30_000 });
+  await expect(changeMyCard(page)).toBeEnabled({ timeout: 30_000 });
+  expect(await card.club()).toEqual({ seventh: 5, status: "certified" });
+  expect((await certificate(card)).certifiedAt!.getTime(), "it was given her first certificate's time").toBeGreaterThan(first.certifiedAt!.getTime());
+  expect(await prisma.auditLog.count({ where: { eventId: card.eventId, action: "card.correct" } }), "the desk's change is not on the record once").toBe(1);
 });
 
 walk("desk", "cases 9 and 10: Score entry asks before it changes a certified card, and the player is told", async ({ mark, open, errors, device, baseURL, browser }) => {

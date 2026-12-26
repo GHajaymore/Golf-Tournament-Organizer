@@ -261,6 +261,35 @@ describe.each([ROUND_CODE_IN_ORDER, MY_CARD_IN_ORDER])("a player's own certified
     expect({ ...now(), signed: club.signed.length }, page()).toEqual({ ...certified([4, 4, 5, 4]), signed: 1 });
   });
 
+  it("RED: case 57: her 15 minutes were over when the desk changed the flagged card: certified, it is a new certificate, and the phone says its 15 minutes there and then", async () => {
+    await opensFlagged("passed");
+    theClubPuts(3, 5);
+    await pressed(/Certify my card/);
+    expect({ row: row.status, button: buttons(CHANGE, CERTIFY) }, "CONTROL: shown the 5, not signed, and it does not open").toEqual({ row: "disputed", button: [CERTIFY] });
+    const no = row.writeNo;
+    await pressed(/Certify my card/);
+    expect({ ...now(), says: told(CERTIFIED_LINE.minutes), button: buttons(CHANGE, CERTIFY), writeNo: row.writeNo }, page()).toEqual({ ...certified([4, 4, 5, 4]), says: CERTIFIED_LINE.minutes, button: [CHANGE], writeNo: no + 1 });
+    // And the button does what the line says.
+    await pressed(CHANGE);
+    expect({ ...now(), says: told(CARD_OPENED_WORDS) }, page()).toEqual({ ...opened([4, 4, 5, 4]), says: CARD_OPENED_WORDS });
+  });
+
+  it("RED: case 76: the same, and the answer to that Certify is lost: pressed again, it is that one certificate, and the phone says that it is certified and opens", async () => {
+    await opensFlagged("passed");
+    theClubPuts(3, 5);
+    await pressed(/Certify my card/);
+    club.signs = (shown) => {
+      expect(certifiedAtTheClub(shown).ok, "CONTROL: signed at the club").toBe(true);
+      throw new TypeError("Failed to fetch");
+    };
+    await pressed(/Certify my card/);
+    const no = row.writeNo;
+    expect({ row: row.status, says: says().includes(CERTIFIED_LINE.minutes), button: buttons(CHANGE, CERTIFY) }, "CONTROL: signed, and the page has not heard").toEqual({ row: "certified", says: false, button: [CERTIFY] });
+    club.signs = certifiedAtTheClub;
+    await pressed(/Certify my card/);
+    expect({ ...now(), says: told(CERTIFIED_LINE.minutes), button: buttons(CHANGE, CERTIFY), writeNo: row.writeNo }, page()).toEqual({ ...certified([4, 4, 5, 4]), says: CERTIFIED_LINE.minutes, button: [CHANGE], writeNo: no });
+  });
+
   it("RED: case 50: certified and flagged on her other phone, and another score kept on this one: refused, asked about with the certified card first, and the flag stays", async () => {
     await open(d, WHOLE);
     certifiedAtTheClub();

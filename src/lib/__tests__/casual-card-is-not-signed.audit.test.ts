@@ -99,7 +99,7 @@ describe("a casual card", () => {
 
   it("refuses a signature by round code, which signs through the same function", async () => {
     await expect(
-      certifyCard({ eventId: casual.event, stageId: casual.stage, playerId: casual.player, by: "Ann" }),
+      certifyCard({ eventId: casual.event, stageId: casual.stage, playerId: casual.player, by: "Ann", own: true, staffApproves: true }),
     ).rejects.toThrow(NO_SIGNING_REFUSAL);
     expect(await status(casual)).toBe("entered");
   });

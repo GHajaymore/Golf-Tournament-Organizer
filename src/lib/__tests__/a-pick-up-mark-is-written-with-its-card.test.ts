@@ -189,6 +189,19 @@ describe("a mark is part of what was signed", () => {
     await save(card, { pickUps: at(NONE, { 5: true }), certificate: "change" });
     expect(row()).toMatchObject({ marks: at(NONE, { 5: true }), status: "entered", certifiedBy: "" });
   });
+
+  it("RED: sent again with the same figures, and \"holed out\" said of a hole nothing was said of: nothing of the certified card moves, and an entered one takes it", async () => {
+    const card = at(BLANK, { 5: 7, 6: 4 });
+    for (const path of [{}, { readCard: card }, { expectedRevision: cardRevision(card) }]) {
+      given(card, at(NONE, { 6: false }), "certified");
+      const r = await save(card, { pickUps: at(NONE, { 5: false }), ...path });
+      expect(r.ok && [r.storedPickUps, r.status], JSON.stringify(path)).toEqual([at(NONE, { 6: false }), "certified"]);
+      expect(row(), JSON.stringify(path)).toMatchObject({ strokes: card, marks: at(NONE, { 6: false }), status: "certified", certifiedBy: "zz" });
+    }
+    given(card, at(NONE, { 6: false }));
+    await save(card, { pickUps: at(NONE, { 5: false, 6: false }) });
+    expect(row().marks, "CONTROL: nobody has signed this one").toEqual(at(NONE, { 5: false, 6: false }));
+  });
 });
 
 describe("the boundary", () => {

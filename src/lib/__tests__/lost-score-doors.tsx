@@ -41,7 +41,7 @@ export type Said = { ok: boolean; stored: Card | null; words: string; mayHold?: 
 const asHeld = ({ stored, writeNo }: Said) =>
   stored && writeNo !== undefined ? { match: { holes: JSON.stringify(stored), resultOnly: "", forfeitedBy: "", absentSide: "", scoreStatus: "pending", kept: null, writeNo } } : {};
 /** What Certify is answered. */
-export type Signed = { ok: boolean; error?: string; writeNo?: number; cardChanged?: true; /** Where it was changed: the card the club holds. */ now?: { strokes: (number | null)[]; pickUps: (boolean | null)[]; writeNo: number } };
+export type Signed = { ok: boolean; error?: string; writeNo?: number; /** Whether the card still opens, from a club that keeps a certificate (`ordered-doors`). */ opens?: CardOpens; cardChanged?: true; /** Where it was changed: the card the club holds. */ now?: { strokes: (number | null)[]; pickUps: (boolean | null)[]; writeNo: number } };
 /** What a door passes on of a refusal, whichever shape its own answer has. */
 const perhapsHeld = (res: Said) => (res.mayHold ? { mayHold: true } : {});
 /** A club that keeps what was said of each hole beside its figure, for the one row that needs it: `savePlayCard`'s own answer. */

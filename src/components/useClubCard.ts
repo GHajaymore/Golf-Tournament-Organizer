@@ -56,7 +56,7 @@ export type CardQuestion = { mine: Card; theirs: Card; /** The club cleared thes
 /** What a save made beside the queue came to: `changed` took holes in that the person has not seen. */
 export type SavedNow = "saved" | "changed" | "asking" | "not-saved";
 /** What the club says to a signature: `cardChanged`, its card is another one than the screen's, and nothing is signed. */
-export type SignAnswer = { ok: boolean; error?: string; writeNo?: number; cardChanged?: true; /** With `cardChanged`: that card. */ now?: { strokes: (number | null)[]; pickUps: (boolean | null)[]; writeNo: number } };
+export type SignAnswer = { ok: boolean; error?: string; writeNo?: number; /** Signed: whether the card still opens, by the certificate now on it (`certifiedCardOpens`). */ opens?: CardOpens; cardChanged?: true; /** With `cardChanged`: that card. */ now?: { strokes: (number | null)[]; pickUps: (boolean | null)[]; writeNo: number } };
 
 /** The card taken in, with this phone's own figure on the holes both changed: what is sent if the person keeps theirs. */
 const withMine = (taken: TakenIn, shown: Card): Card => taken.card.map((v, i) => (taken.both.includes(i) ? (shown[i] ?? null) : v));
@@ -134,7 +134,8 @@ export function useClubCard({
   /**
    * What a save taken says the card is now, for the badge. Never from an answer older than one already heard: a save that took thirty
    * seconds said "certified" of a card the player had changed since, and Certify could not be pressed (26 Dec 2026). `opens`: said
-   * where a save was refused for the certificate, and null where the player has just opened the card (`opensSince`).
+   * where a save was refused for the certificate and in the answer to Certify, and null where the player has just opened the card
+   * (`opensSince`).
    */
   status?: (now: string, opens?: CardOpens | null) => void;
 }) {
@@ -529,18 +530,21 @@ export function useClubCard({
    * The player has signed the card as it is shown: what was set aside is done with. `writeNo`: its number since, for a signature is a
    * press on every hole at the club. Not told it, this phone would be asked about its own card at the next tap. Told it, what it had
    * landed is done with: a refusal from here on is somebody else's doing, the same figures signed again on another phone included.
+   * `opens`: the club's word on whether the card still opens, for the certificate on it may be the first one or a new one (`opensSince`).
    */
-  const signed = (writeNo?: number) => {
+  const signed = (writeNo?: number, opens?: CardOpens) => {
     presses.answered(undefined, { taken: false, writeNo });
     if (writeNo !== undefined) rememberLanded(null);
     remember({ ...known(), unheard: asideForgotten<KeptHole>(unheard.current) });
+    status?.("certified", opens);
   };
 
   /**
-   * CERTIFY ON A CARD FLAGGED AFTER IT WAS CERTIFIED (`certificateStands`, ruled 26 Dec 2026): the flag comes off, and the first
-   * certificate is itself again. NOTHING IS SAVED FIRST. Its pad is shut, so there is nothing to send, and a closed round refuses a
-   * save, which would leave its player with no way back. Where the club holds another card than this screen, nothing is signed: that
-   * card is taken in here and said, or asked about where this phone has a score of its own there.
+   * CERTIFY ON A CARD FLAGGED AFTER IT WAS CERTIFIED (`certificateStands`, ruled 26 Dec 2026): the flag comes off, and the club says
+   * whether the first certificate is itself again or a new one was given (`stillSpeaks`). NOTHING IS SAVED FIRST. Its pad is shut, so
+   * there is nothing to send, and a closed round refuses a save, which would leave its player with no way back. Where the club holds
+   * another card than this screen, nothing is signed: that card is taken in here and said, or asked about where this phone has a
+   * score of its own there.
    */
   const takeTheFlagBack = async (sign: (shown: string) => Promise<SignAnswer>): Promise<"signed" | "changed" | "asking" | { refused: string }> => {
     await queue.landed();
@@ -548,7 +552,7 @@ export function useClubCard({
     if (foundAsked(mine) || wait?.(mine)) return "asking";
     const answer = await sign(revisionOf(mine));
     if (answer.ok) {
-      signed(answer.writeNo);
+      signed(answer.writeNo, answer.opens);
       return "signed";
     }
     if (!answer.cardChanged || !answer.now) return { refused: answer.error ?? "Couldn't certify that card." };
@@ -600,7 +604,7 @@ export function useClubCard({
         if (saved !== "saved") return saved;
         const answer = await sign(revisionOf(seen.current));
         if (answer.ok) {
-          signed(answer.writeNo);
+          signed(answer.writeNo, answer.opens);
           return "signed";
         }
         if (again || !answer.cardChanged) return { refused: answer.error ?? "Couldn't certify that card." };

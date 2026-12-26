@@ -1207,7 +1207,8 @@ describe("an accepted result is only undone by someone entitled to undo it", () 
       expect(body, name).toMatch(/LOCKED_CARD_REFUSAL/);
     }
     // And both flag doors go through the last, which writes only over the status it read: an approval landing in between was flagged over.
-    expect(cardService("flagCard").body).toMatch(/where: \{ id: now\.id, status: now\.status \}/);
+    // And only over the certificate it read, for it marks that one (`underAFlag`), and a file may put its own there in between.
+    expect(cardService("flagCard").body).toMatch(/where: \{ id: now\.id, status: now\.status, certifiedBy: now\.certifiedBy \}/);
     for (const flags of [fn("disputeScorecard"), actions("play.ts").find((x) => x.name === "disputePlayCard")?.body ?? ""]) {
       expect(flags).toMatch(/await flagCard\(/);
       expect(flags, "a second write of the flag").not.toMatch(/\bscorecard\.update/);
@@ -1956,7 +1957,7 @@ describe("the pending-card queue never clears a card it did not send", () => {
     // status it was judged on, and says what it left there: the status it wrote, or the one the row had to have to be written.
     expect(writer).toMatch(/where: \{ id: existing\.id, strokes: existing\.strokes, pickUpMarks: existing\.pickUpMarks, status: existing\.status, sends: existing\.sends \}/);
     expect(writer).toMatch(/const status = reset \?\? existing\?\.status \?\? "entered";/);
-    expect(writer).toMatch(/return \{ ok: true, revision: cardRevision\(cardCells\(clean, cleanMarks\)\), status, stored: clean, storedPickUps: cleanMarks, writeNo \};/);
+    expect(writer).toMatch(/return \{ ok: true, revision: cardRevision\(cardCells\(clean, cleanMarks\)\), status, stored: clean, storedPickUps: cleanMarks, writeNo, \.\.\.\(underFlag \? \{ underFlag: true as const \} : \{\}\) \};/);
     // `certificateAfter` is asked once in the writer's file, and what a save writes over a certificate is its answer. A second copy
     // of that rule is the bug.
     expect(readSource("src", "lib", "services", "scorecard-write.ts").match(/\bcertificateAfter\(/g)).toHaveLength(1);
@@ -1985,7 +1986,9 @@ describe("the pending-card queue never clears a card it did not send", () => {
     // card still opens: in the same one place.
     expect(club).toMatch(/sends\.current\.answered = mine;\s*if \(certified\) status\?\.\(\(!res\.ok && res\.status\) \|\| "certified", certified\);\s*else if \(res\.ok && res\.status\) status\?\.\(res\.status, opens \? null : undefined\);/);
     for (const door of [card, byCode]) expect(door).toMatch(/certified: res\.certified, status: res\.status,/);
-    expect(club.match(/\bstatus\?\.\(/g), "handed on in one place").toHaveLength(2);
+    // And the answer to Certify, in the one place a signature is told to the phone: whether the card still opens is the club's word.
+    expect(club).toMatch(/const signed = \(writeNo\?: number, opens\?: CardOpens\) => \{[^}]*?\{ taken: false, writeNo \}[\s\S]*?status\?\.\("certified", opens\);\s*\};/);
+    expect(club.match(/\bstatus\?\.\(/g), "a save's answer in one place, and Certify's in one").toHaveLength(3);
     // The guess that was there. Its absence is the fix.
     expect(card, "the screen must not re-derive a de-certification").not.toMatch(
       /=== "certified" \? "entered"/,
