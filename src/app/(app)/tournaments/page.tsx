@@ -6,6 +6,9 @@ import { orgSetupFactsFor, organizationsForOrganizer } from "@/lib/services/orga
 import { createFactsOf } from "@/lib/domain/org-setup";
 import { EventSwitcher } from "@/components/EventSwitcher";
 import { CreateEvent } from "@/components/create/CreateEvent";
+import "@/components/card/card.css"; // the create's sheets come with the page, never with the part (docs/claude/design.md)
+import "@/components/room/room.css";
+import "@/components/create/create.css";
 import { createContextsFor } from "@/lib/services/create-contexts";
 import { screensShownFor } from "@/lib/services/screens-shown";
 import { isMatch } from "@/lib/tournament-shape";

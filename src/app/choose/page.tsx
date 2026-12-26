@@ -23,6 +23,9 @@ import { RoundGoneOnPhone } from "@/components/RoundGoneOnPhone";
 import { CreateFirstTournament } from "@/components/CreateFirstTournament";
 import { CreateEvent } from "@/components/create/CreateEvent";
 import { CreateGround } from "@/components/create/CreateGround";
+import "@/components/card/card.css"; // the create's sheets come with the page, never with the part (docs/claude/design.md)
+import "@/components/room/room.css";
+import "@/components/create/create.css";
 import { createContextsFor } from "@/lib/services/create-contexts";
 import { screensShownFor } from "@/lib/services/screens-shown";
 import { orgProfile } from "@/lib/domain/org-profile";

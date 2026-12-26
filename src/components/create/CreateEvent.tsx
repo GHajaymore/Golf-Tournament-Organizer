@@ -49,7 +49,6 @@ import { JoinAsks } from "./JoinAsks";
 import { NamesakeAsk } from "./NamesakeAsk";
 import { RetentionNotice } from "./RetentionNotice";
 import { useKeepingPreview } from "@/lib/use-keeping-preview";
-import "./create.css";
 
 /** The four doors that draw this form, and only they (`one-create-four-doors.test.ts`). It owns no route. */
 export type CreateDoor = "gate" | "events" | "new" | "home";

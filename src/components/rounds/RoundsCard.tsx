@@ -150,6 +150,8 @@ import { OneRound, RoundPart, type PartRound } from "./RoundsMore";
 import { ScoringTile, type ScoringTileEvent } from "./ScoringTile";
 import { Launched, MatchTiebreakControl, SCORE_WORDS, ServerToday, SetupLocked } from "./shared";
 import type { RoundCardProps } from "./use-round-ctx";
+import "../card/card.css";
+import "../room/room.css";
 import "../create/create.css";
 
 /** A team cup's two teams, its points to win (0: more than half) and who holds it ("": nobody). */
