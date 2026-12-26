@@ -664,9 +664,9 @@ async function swapCard(input: {
   else await handicapsFollowAgain(eventId, stageId);
   // The write above blanked whose signature it was, so the record says it: whose card, which round, who had signed.
   if (existing && reset) {
-    const signer = existing.certifiedBy || "Somebody";
+    const signer = nameForTheRecord(existing.certifiedBy);
     const what = opens ? "was opened to be changed" : "changed after it was certified";
-    await logAudit(eventId, "card.open", `${playerId}'s ${await roundWordsFor(eventId, stageId)} card ${what}, so it is not certified now. ${signer} had certified it.`, { actor: by });
+    await logAudit(eventId, "card.open", `${playerId}'s ${await roundWordsFor(eventId, stageId)} card ${what}, so it is not certified now. ${signer} had certified it.`, { actor: nameForTheRecord(by) });
   }
   // What the row holds: this landed only while the row still said `existing.status`, and wrote the rest.
   const status = reset ?? existing?.status ?? "entered";
@@ -704,6 +704,12 @@ export async function assertSignsCards(eventId: string): Promise<void> {
   const event = await prisma.event.findUnique({ where: { id: eventId }, select: { shape: true } });
   if (event && !signsCards(event.shape)) throw new ScoreRefused(NO_SIGNING_REFUSAL);
 }
+
+/**
+ * WHO A LINE OF THE RECORD NAMES, AND NEVER AN ADDRESS. A signature made signed in is kept under the person's address, and the record is
+ * read on screen by the whole committee. A guest's and a round code's are names, and are said.
+ */
+const nameForTheRecord = (by: string | null | undefined): string => (by?.includes("@") ? "Somebody signed in" : by || "Somebody");
 
 /** The card at the club is not the one the signer was shown: nothing is signed, and the phone knows it by its class (`cardChanged` at both doors), never by the sentence. */
 export class CardChangedBeforeSigning extends ScoreRefused {

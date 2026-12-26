@@ -351,6 +351,8 @@ describe.each([BY_CODE, SIGNED_IN])("a certified card, $name", (door) => {
     const page = await aPage();
     await certified(door, page);
     const before = await annsRow();
+    // Signed in, the row keeps her address and the record says only that somebody signed in had certified it.
+    const signer = door === SIGNED_IN ? "Somebody signed in" : before.certifiedBy;
     page.enter(1, 5);
     expect(await page.sends(door.save)).toMatchObject({ ok: false, said: CERTIFIED_CARD_REFUSAL, certified: "minutes", card: FOURS });
     expect(await annsRow(), "not a column of it moved").toEqual(before);
@@ -360,7 +362,7 @@ describe.each([BY_CODE, SIGNED_IN])("a certified card, $name", (door) => {
     expect(await annsRow(), "not one figure moved, and nobody has certified it").toMatchObject({ strokes: before.strokes, status: "entered", certifiedBy: "", certifiedAt: null });
     const lines = await opened();
     expect(lines.map((l) => l.actor)).toEqual([`${TAG} ann`]);
-    expect(lines[0].detail).toContain(`${p.ann}'s Round 1 card was opened to be changed, so it is not certified now. ${before.certifiedBy} had certified it.`);
+    expect(lines[0].detail).toContain(`${p.ann}'s Round 1 card was opened to be changed, so it is not certified now. ${signer} had certified it.`);
 
     page.again(1);
     expect((await page.sends(door.save)).ok).toBe(true);
@@ -654,9 +656,10 @@ it("case 11: the desk's yes changes the card it was asked about: a groupmate's c
   expect(await bens()).toEqual(before);
 });
 
-it("case 10: the desk changes a certified card once it has said yes: one line on the record, by the desk, naming who had certified it", async () => {
+it("case 10: the desk changes a certified card once it has said yes: one line on the record, by the desk, and no address on it", async () => {
   const secretary = await aPage();
   await certified(SIGNED_IN, secretary);
+  expect((await annsRow()).certifiedBy, "CONTROL: signed in, the row keeps her address").toBe(email("ann"));
   secretary.enter(1, 5);
   expect(await secretary.sends(atTheDesk)).toMatchObject({ ok: false, said: CERTIFIED_CARD_REFUSAL_STAFF });
   expect(await opened()).toEqual([]);
@@ -665,7 +668,8 @@ it("case 10: the desk changes a certified card once it has said yes: one line on
   expect(await stands()).toEqual({ first: 5, status: "entered" });
   const lines = await opened();
   expect(lines.map((l) => l.actor)).toEqual([`${TAG} desk`]);
-  expect(lines[0].detail).toContain(`${email("ann")} had certified it.`);
+  expect(lines[0].detail).toContain("Somebody signed in had certified it.");
+  expect(lines[0].detail, "an address on the record").not.toContain("@");
 });
 
 /* ── the card she was shown is the card that is signed ────────────────── */

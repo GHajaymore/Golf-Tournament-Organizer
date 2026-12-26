@@ -1968,7 +1968,8 @@ describe("the pending-card queue never clears a card it did not send", () => {
     // which answer is out of date. Set as each save came back, a slow one put "Certified" on a card that was not.
     for (const door of [card, byCode]) expect(door).toMatch(/return \{ ok: true, status: res\.status, /);
     expect(card).toMatch(/\bstatus: \(now, stillOpens\) => \{[^}]*\bsetState\(now\);/);
-    expect(byCode).toMatch(/\bstatus: \(now, stillOpens\) => \{\s*setCertified\(now === "certified" \|\| now === "approved"\);/);
+    // The committee's approval is not the player's signature: it moves nothing, and every other word sets the badge.
+    expect(byCode).toMatch(/\bstatus: \(now, stillOpens\) => \{\s*if \(now !== "approved"\) setCertified\(now === "certified"\);/);
     for (const door of [card, byCode]) expect(door, "the badge is set from an answer nobody has judged").not.toMatch(/\bset(?:State|Certified)\(res\b/);
     const club = stripComments(readSource("src", "components", "useClubCard.ts"));
     // A save refused for the certificate says so too, and whether the card still opens: in the same one place.
