@@ -1455,7 +1455,7 @@
 {"k":"help:match:old scores still on this phone","t":"old scores still on this phone go to the club first.","w":11},
 {"k":"help:match:the card takes no taps until","t":"the card takes no taps until the club answers.","w":9},
 {"k":"guide:day:list:players on their phones — hole by hole","t":"players on their phones — hole by hole or a full card, by tap or by voice for strokes; who won a match hole is","w":254},
-{"k":"guide:day:steps:enter the card hole by hole or as","t":"enter the card hole by hole or as a full card, or use voice entry (“four, par, birdie, six…”). press save scor","w":284},
+{"k":"guide:day:steps:enter the card hole by hole or as","t":"enter the card hole by hole or as a full card, or use voice entry (“four, par, birdie, six…”). press save scor","w":356},
 {"k":"guide:day:steps:enter a hole-by-hole result, a full scorecard, or","t":"enter a hole-by-hole result, a full scorecard, or the final result only — winner and margin such as 3&2, then ","w":542},
 {"k":"guide:faq:faq:“another event is open in this browser now”:answer:you opened another event in a second tab ~68560f411d","t":"you opened another event in a second tab or window, or the one on this screen was deleted on another device. n","w":113},
 {"k":"help:sent:keeping a match? put right what","t":"keeping a match? put right what it says, then tap try saving again.","w":13},
@@ -1520,5 +1520,9 @@
 {"k":"help:wrong:asked about another score? keep the","t":"asked about another score? keep the certified card changes nothing.","w":10},
 {"k":"help:wrong:card approved? your {organizer} reopens it","t":"card approved? your {organizer} reopens it first.","w":7},
 {"k":"guide:wrongscore:tip:what the player is told: “signed already? tap","t":"what the player is told: “signed already? tap change my card.” they can, until you approve the card, or for 15","w":63},
-{"k":"help:wrong:flagged by mistake? tap certify my","t":"flagged by mistake? tap certify my card to take it back.","w":11}
+{"k":"help:wrong:flagged by mistake? tap certify my","t":"flagged by mistake? tap certify my card to take it back.","w":11},
+{"k":"help:card:using the microphone? say only the","t":"using the microphone? say only the scores, one after another.","w":10},
+{"k":"help:card:on full card they go in","t":"on full card they go in from the first empty hole.","w":11},
+{"k":"help:card:a word it does not know","t":"a word it does not know stops it. it then tells you which hole to put in.","w":17},
+{"k":"help:card:put a score in by hand","t":"put a score in by hand and the microphone stops.","w":10}
 ]
