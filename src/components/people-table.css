@@ -42,7 +42,8 @@
   .table.people-members > tbody > tr > .people-do,
   .table.people-table > tbody > tr > td[colspan] { flex: 1 0 100%; }
 
-  .people-tick { display: inline-grid; place-items: center; min-width: 48px; min-height: 48px; }
+  /* Named by its table: the 44px every ticked label gets under a finger (`globals.css`) outranks one class. */
+  .table.people-table .people-tick { display: inline-grid; place-items: center; min-width: 48px; min-height: 48px; }
   .people-do .btn + .btn { margin-left: 4px; }
   .people-name a { display: inline-flex; align-items: center; min-height: 48px; }
   .people-table .btn.btn { min-height: 48px; }
