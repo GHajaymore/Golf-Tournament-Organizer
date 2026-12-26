@@ -1,6 +1,4 @@
 "use client";
-import dynamic from "next/dynamic";
-import { orNeedsSignal } from "./LazyPanel";
 import type { LifecycleTrack } from "@/lib/domain/lifecycle-track";
 import type { StepperPress } from "./LifecycleStepper";
 
@@ -12,7 +10,7 @@ import type { StepperPress } from "./LifecycleStepper";
  * a casual round's one screen and the eventless club screens never download it (`weight.spec.ts`). Rendered on the server
  * (`ssr` is left on), so the first paint is the same.
  */
-const Stepper = dynamic(() => orNeedsSignal(() => import("./LifecycleStepper").then(({ LifecycleStepper }) => LifecycleStepper)));
+import { LifecycleStepper as Stepper } from "./LifecycleStepper";
 
 export function LifecycleStepperLazy({
   track,
