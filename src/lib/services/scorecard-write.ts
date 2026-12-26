@@ -803,7 +803,7 @@ export const FLAGGED_ONLY_ITS_PLAYER =
  * What the record says of a flagged card certified ANEW, after whose card it is: a certificate stood under the flag and does not speak
  * for the card any more (`stillSpeaks`). Golf's words (ruling 3a, 26 Dec 2026), true whether or not a figure of it was changed.
  */
-export const certifiedAgainWords = (byRoundCode: boolean): string => `was certified again${byRoundCode ? " by round code" : ""}, so its flag is off.`;
+const certifiedAgainWords = (byRoundCode: boolean): string => `was certified again${byRoundCode ? " by round code" : ""}, so its flag is off.`;
 
 /**
  * Signing a card — Rule 3.3b, and the same three lines wherever it is done.

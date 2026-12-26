@@ -78,7 +78,10 @@ const { prisma } = await import("@/lib/db");
 const desk = await import("@/app/actions/tournament");
 const play = await import("@/app/actions/play");
 const { loadEventState } = await import("@/lib/services/tournament");
-const { certifiedAgainWords, FLAGGED_ONLY_ITS_PLAYER, ROUND_CLOSED_REFUSAL } = await import("@/lib/services/scorecard-write");
+const { FLAGGED_ONLY_ITS_PLAYER, ROUND_CLOSED_REFUSAL } = await import("@/lib/services/scorecard-write");
+/** Golf's words (ruling 3a, 26 Dec 2026), written out here so that the sentence is never checked against itself. */
+const certifiedAgainWords = (byRoundCode: boolean): string =>
+  byRoundCode ? "was certified again by round code, so its flag is off." : "was certified again, so its flag is off.";
 
 const TAG = "ZZ-AUDIT-CERTIFICATE";
 type Score = number | null;
