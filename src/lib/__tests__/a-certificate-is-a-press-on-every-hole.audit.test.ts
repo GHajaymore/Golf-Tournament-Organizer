@@ -454,7 +454,7 @@ describe.each([BY_CODE, SIGNED_IN])("a certified card, $name", (door) => {
   it("case 43: flagged, and the results are final: Certify is refused in those words, and the flag stays", async () => {
     const { row } = await certifiedThenFlagged(door, 60);
     await prisma.event.update({ where: { id: eventId }, data: { status: "completed", completedAt: new Date() } });
-    expect(await door.certify(cardRevision(FOURS))).toMatchObject({ ok: false, error: "Locked because the tournament is completed. Reopen it on the dashboard to certify a card." });
+    expect(await door.certify(cardRevision(FOURS))).toMatchObject({ ok: false, error: "Locked because the tournament is completed. Ask the Organizer to reopen it on the dashboard to certify a card." });
     expect(await annsRow()).toEqual(row);
   });
 
