@@ -14,7 +14,7 @@ import { isInMatch, mayWriteMatch, playersInMatch } from "@/lib/services/match-m
 import { keeperGate, claimGroup, handOverKeeping } from "@/lib/services/group-keeping";
 import { attestMatch, matchSidesOf, endCheckRule } from "@/lib/services/attestation";
 import { effectiveScoreStatus } from "@/lib/services/tournament";
-import { isCardLocked, isPartnerCardSigned, LOCKED_CARD_REFUSAL, SIGNED_PARTNER_REFUSAL } from "@/lib/domain/card-approval";
+import { certificateSays, isCardLocked, isPartnerCardSigned, LOCKED_CARD_REFUSAL, SIGNED_PARTNER_REFUSAL, type CardOpens } from "@/lib/domain/card-approval";
 import { assertSignsCards } from "@/lib/services/scorecard-write";
 import { checkRateLimit, clearRateLimit } from "@/lib/rate-limit";
 import { clientAddress } from "@/lib/client-address";
@@ -31,7 +31,7 @@ import { notTaken, ScoreRefused } from "@/lib/domain/score-refusal";
 import { matchStartsFor } from "@/lib/services/match-start";
 import { finalResultWrite, landedMeanwhile, overConcession } from "@/lib/services/final-result";
 import { concessionStands } from "@/lib/domain/concession-stands";
-import { writeScorecard, certifyCard, assertRoundOpen } from "@/lib/services/scorecard-write";
+import { writeScorecard, certifyCard, CardChangedBeforeSigning, assertRoundOpen } from "@/lib/services/scorecard-write";
 import { MISSED_THE_CUT_REFUSAL, toldCutField } from "@/lib/services/stroke-cut";
 import { writeMatchSideCard } from "@/lib/services/match-side-card";
 import { EVENT_BUSY_REFUSAL, redrawBusy, reportBusy } from "@/lib/services/round-cards";
@@ -96,6 +96,15 @@ export interface ClaimResult {
   pickUps?: (boolean | null)[];
   /** The status that card has after a save (`SaveCardResult`): whether it is still certified is the club's to say, never the phone's to guess. */
   status?: string;
+  /**
+   * Refused: the player's own card is certified, and no save changes it (`SaveCardResult`). Whether they may still open it, by the
+   * club's clock; and that card, under a name of its own: a page from before 26 Dec 2026 reads `card` beside a refusal as two scores
+   * to choose between, and would ask for ever.
+   */
+  certified?: CardOpens;
+  certifiedCard?: { strokes: (number | null)[]; pickUps: (boolean | null)[] };
+  /** Certify: not signed, because the club's card is another one than the screen's. */
+  cardChanged?: true;
   /** A side's card in a match, beside `card`: "P" where the ball was picked up (C3, 12 Dec 2026). */
   cells?: CardCell[];
   /** A match card refused because it changed since it was read: the card as it stands, "P" where the ball was picked up. */
@@ -211,6 +220,8 @@ export interface PlaySaveOptions {
   madeIn?: unknown;
   /** Which page sends it, and which press on each hole is its last: `{ p, seen, n }` (`domain/save-order.ts`). Whatever was posted, read by `pageOf`. */
   from?: unknown;
+  /** "open": the player's own Change my card (`CertificateSays`; `savePlayCard` only), pressed and never sent later. Whatever was posted. */
+  certificate?: unknown;
 }
 
 /** The epoch as sent, or undefined — a `"use server"` argument is whatever was posted. */
@@ -889,6 +900,8 @@ export async function savePlayCard(strokes: (number | null)[], opts?: PlaySaveOp
   const cutField = await toldCutField(session.eventId, session.stageId);
   if (cutField && !cutField.has(asked)) return { ok: false, error: MISSED_THE_CUT_REFUSAL };
   const stood = await resultsUnderAwards(session.eventId, session.stageId);
+  // Opened and not entered: the club's record has its own line for it (`card.open`).
+  const opening = certificateSays(opts?.certificate) === "open";
   let stored: (number | null)[] = [];
   let marks: (boolean | null)[] = [];
   let said: OrderAnswer = {};
@@ -907,7 +920,17 @@ export async function savePlayCard(strokes: (number | null)[], opts?: PlaySaveOp
       pickUps: opts?.pickUps,
       readPickUps: opts?.readPickUps,
       order: { from: opts?.from, writer: codeWriter(session) },
+      // Their own card: a scorer never opens a groupmate's.
+      certificate: asked === session.playerId ? opts?.certificate : undefined,
     });
+    if (!result.ok && result.certified) {
+      if (asked === session.playerId) {
+        return { ok: false, error: result.refused, ...ordered(result), certified: result.certified, certifiedCard: { strokes: result.conflict.strokes, pickUps: result.conflict.pickUps } };
+      }
+      // Certified between the question above and the write: a scorer is told what they are told there.
+      const target = await prisma.player.findFirst({ where: { id: asked, eventId: session.eventId }, select: { name: true } });
+      return { ok: false, error: SIGNED_PARTNER_REFUSAL(target?.name ?? "That player") };
+    }
     // Nothing to choose between: the words alone, and the card stays on the phone.
     if (!result.ok && result.refused) return { ok: false, error: result.refused };
     if (!result.ok) {
@@ -928,12 +951,14 @@ export async function savePlayCard(strokes: (number | null)[], opts?: PlaySaveOp
   }
   await takeBackAwardsIfChanged(session.eventId, session.stageId, stood, SCORE_CORRECTED, session.playerName);
 
-  await logAudit(
-    session.eventId,
-    "score",
-    asked === session.playerId ? "Card entered via round code" : `${asked}'s card entered via round code by the group's scorer`,
-    { actor: session.playerName },
-  );
+  if (!opening) {
+    await logAudit(
+      session.eventId,
+      "score",
+      asked === session.playerId ? "Card entered via round code" : `${asked}'s card entered via round code by the group's scorer`,
+      { actor: session.playerName },
+    );
+  }
   await drawAgainIfClosed(session.eventId, session.stageId, "round code");
   boardChanged(session.eventId);
   revalidatePath("/", "layout");
@@ -1005,7 +1030,7 @@ export async function certifyPlayCard(drawnFor?: DrawnFor, shown?: string): Prom
   } catch (e) {
     // Refused rather than crashed — no card yet, or one the committee has
     // already accepted. Both are sentences a player should read.
-    return { ok: false, error: e instanceof Error ? e.message : "Couldn't certify that card." };
+    return { ok: false, error: e instanceof Error ? e.message : "Couldn't certify that card.", ...(e instanceof CardChangedBeforeSigning ? { cardChanged: true as const } : {}) };
   }
 
   await logAudit(session.eventId, "card.certify", "Card certified via round code", { actor: session.playerName });

@@ -17,6 +17,7 @@
  * rows and decides what to do with the verdict.
  */
 
+import { holesListed } from "./card-write";
 import { cardRevision } from "./pending-card";
 import { plural } from "../format";
 
@@ -88,8 +89,8 @@ export function isCardLocked(status: string): boolean {
 /**
  * A PARTNER'S CARD THAT IS NO LONGER THE MARKER'S TO CHANGE (2026-10-09):
  * certified by its player, flagged by them, or approved. Wider than
- * `isCardLocked`, which is about the committee: a player may still fix their
- * OWN card until it is approved, but a returned card is not their marker's to
+ * `isCardLocked`, which is about the committee: a player may still open their
+ * OWN card (`certifiedCardOpens`), but a returned card is not their marker's to
  * alter (Rule 3.3b). Walked: a partner stepped a signed 72 to a 73 and the
  * card silently lost its signature.
  */
@@ -103,25 +104,109 @@ export const SIGNED_PARTNER_REFUSAL = (name: string) =>
 export const LOCKED_CARD_REFUSAL =
   "That card has been approved. An organizer has to reopen it before it can be changed.";
 
+/** What a screen says when it opens a certified card to be changed, or changes one over its certificate (`certificateAfter`). */
+export type CertificateSays = "open" | "change";
+/** The same out of a save, which is anybody's payload: anything else says nothing. */
+export const certificateSays = (v: unknown): CertificateSays | null => (v === "open" || v === "change" ? v : null);
+
+/** How long a player may open a card nobody else has to accept, from when they certified it (Committee Procedures 5A(5), ruled 26 Dec 2026). */
+export const CHANGE_MY_CARD_MS = 15 * 60_000;
+
+/** Who returned a card that came in a file, as `certifiedBy` holds it. Such a card is the committee's: its player never opens it. */
+const FROM_A_FILE = " (from a file)";
+export const certifiedByAFile = (importer: string): string => `${importer || "The committee"}${FROM_A_FILE}`;
+
+/**
+ * MAY THE PLAYER STILL OPEN THEIR CERTIFIED CARD: until the committee approves it where staff approve, for 15 minutes where nobody
+ * does, and never once the round is closed or where a file returned it. Asked with the CLUB'S clock, at the club and by the page as
+ * it is drawn: the phone is told the answer and never works it out.
+ *   approval, minutes                 it opens, and which of the two is said beside the button
+ *   passed, file, closed, approved    it does not, and why
+ */
+export type CardOpens = "approval" | "minutes" | "passed" | "file" | "closed" | "approved";
+export function certifiedCardOpens(card: { certifiedBy: string; certifiedAt: Date | null; staffApproves: boolean; roundClosed: boolean; now: Date }): CardOpens {
+  if (card.roundClosed) return "closed";
+  if (card.certifiedBy.endsWith(FROM_A_FILE)) return "file";
+  if (card.staffApproves) return "approval";
+  return card.certifiedAt !== null && card.now.getTime() - card.certifiedAt.getTime() < CHANGE_MY_CARD_MS ? "minutes" : "passed";
+}
+export const itOpens = (opens: CardOpens): boolean => opens === "approval" || opens === "minutes";
+/** The same, for a page being drawn from the card's row. Undefined: the card is not certified, and there is nothing to open. */
+export function cardOpensAsDrawn(
+  row: { status: string; certifiedBy: string; certifiedAt: Date | null } | null,
+  round: { staffApproves: boolean; roundClosed: boolean; now: Date },
+): CardOpens | undefined {
+  if (row?.status === "approved") return "approved";
+  return row?.status === "certified" ? certifiedCardOpens({ certifiedBy: row.certifiedBy, certifiedAt: row.certifiedAt, ...round }) : undefined;
+}
+
+/**
+ * WHAT A SAVE DOES TO THE CERTIFICATE ON THE CARD: THE ONE PLACE IT IS DECIDED (Rule 3.3b(2), ruled 26 Dec 2026).
+ *
+ * A certified card is returned, and no save changes it. "open" is the player's own [[Change my card]]: the certificate comes off
+ * and no figure moves. "change" is the committee at the desk, once it has been asked; it is honoured for staff only. Nothing here
+ * asks the role of anybody else: an organizer who plays is a player on their own card.
+ *
+ *   changed   the save would change a figure, or whether a hole was picked up
+ *   signs     false on a casual round (`signsCards`): a certificate left on one from before 7 Oct 2026 stops nobody
+ *
+ * A DISPUTED card is not certified, so this says "stands" and the flag stays: an edit must never clear it.
+ */
+export type CertificateAfter = "stands" | "off" | "refused";
+export function certificateAfter(save: {
+  status: string;
+  signs: boolean;
+  changed: boolean;
+  says: CertificateSays | null;
+  staff: boolean;
+  opens: CardOpens;
+}): CertificateAfter {
+  if (save.status !== "certified") return "stands";
+  if (save.says === "open") return !save.signs || itOpens(save.opens) ? "off" : "refused";
+  if (!save.changed) return "stands";
+  return !save.signs || (save.says === "change" && save.staff) ? "off" : "refused";
+}
+
+/** What a save over a certified card is told. A page with the button asks its own question; these are for one drawn before it, and a kept copy. */
+export const CERTIFIED_CARD_REFUSAL =
+  "This card is certified, so nothing was saved. Press Change my card first. If you do not see that button, load this page again.";
+export const CERTIFIED_CARD_REFUSAL_STAFF = "This card is certified. Load this page again to change it.";
+/** What [[Change my card]] is told where the card does not open any more. A closed round is refused before this, in its own words. */
+export const NOT_OPENED_WORDS: Record<"passed" | "file", string> = {
+  passed: "The 15 minutes for changing this card have passed, so it was not opened. Ask the committee if a score is wrong.",
+  file: "The committee certified this card, so it was not opened. Ask the committee if a score is wrong.",
+};
+
+/** What a player's own certified card says of itself, on both phones: beside [[Change my card]] where it opens. The Golf Pro's words, 26 Dec 2026. */
+export const CERTIFIED_LINE: Record<CardOpens, string> = {
+  approval: "Certified. Until the committee approves it you can change a score: press Change my card. You will have to certify it again.",
+  minutes: "Certified. For 15 minutes you can still change a score: press Change my card. You will have to certify it again.",
+  passed: "Certified. The 15 minutes for changing it have passed. Ask the committee if a score is wrong.",
+  file: "Certified by the committee. Ask the committee if a score is wrong.",
+  closed: "Certified. This round is closed. Ask the committee if a score is wrong.",
+  approved: "Approved by the committee. Ask the committee if a score is wrong.",
+};
+/** After [[Change my card]]: the club opened it, or nobody can say that it did. */
+export const CARD_OPENED_WORDS = "Your card is open again and is not certified. Change it, then certify it.";
+export const CARD_NOT_REACHED_WORDS = "Couldn't reach the club. Your card is still certified and nothing was changed.";
+
+/** One hole of a phone that has another score than the card its player certified. `opens`: they may still change it. */
+export const otherThanCertifiedWords = (hole: { number: number; certified: string; phone: string }, opens: boolean): string =>
+  `This phone has another score for hole ${hole.number} than the card you certified. Certified card: ${hole.certified}. This phone: ${hole.phone}.${
+    opens ? "" : ` The ${hole.certified} stands. Ask the committee if it is wrong.`
+  }`;
+
+/** The club took the certificate off since this phone last showed it. `holes`: the ones it changed, by the number on the card, where there are any. */
+export const takenOffWords = (holes: readonly number[]): string =>
+  `Your card is not certified now${holes.length > 0 ? `: the club changed hole${holes.length === 1 ? "" : "s"} ${holesListed(holes)}` : ""}. Check it, then certify it again.`;
+
+/** The desk's question before it changes a certified card, and what it is told of one certified since it was read. */
+export const DESK_CHANGES_CERTIFIED = "This card is certified. Changing it takes the certificate off. Change it?";
+export const DESK_CERTIFIED_SINCE = "This card was certified after you opened it. Nothing was saved. Look at it again.";
+
 /** The card at the club is not the one that was on the signer's screen. A phone that keeps the card brings the club's in and says what changed. */
 export const CARD_CHANGED_BEFORE_SIGNING = "This card was changed while you were signing it, so it is not signed. Reload it, check it and sign again.";
 
-/**
- * Whether returning a new set of strokes invalidates the sign-off already on
- * the card.
- *
- * A certification is a statement about the numbers that were on the card when
- * it was given — change them and it vouches for something nobody read. Match
- * play has always worked this way: every score edit resets `scoreStatus` to
- * pending "so a correction always goes back through approval".
- *
- * A DISPUTED card is deliberately not reset. Disputed means someone says this
- * card is wrong and it must never silently become approved; letting an edit
- * clear that would hand the flag's own subject the way to remove it.
- */
-export function statusAfterEdit(status: string): CardStatus | null {
-  return status === "certified" ? "entered" : null;
-}
 
 export function filledHoles(strokes: (number | null)[], holes: number): number {
   let n = 0;
@@ -314,12 +399,6 @@ export function cardStanding(
   return { label: "Entered, not yet certified", tone: "waiting", action: "Finish my card" };
 }
 
-/** The line shown on the card itself the moment a player signs it. */
-export function certifiedNote(staffApproves: boolean): string {
-  return staffApproves
-    ? "Certified. It's with the committee now."
-    : "Certified. That's your card — nobody else has to accept it.";
-}
 
 /**
  * The sentence under the Certify button — one copy, for both cards.

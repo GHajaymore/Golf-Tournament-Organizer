@@ -34,6 +34,7 @@ import { holeStrokesReceived } from "@/lib/domain/stroke";
 import { isHeadToHead } from "@/lib/stage-types";
 import { needsTeams } from "@/lib/formats";
 import { signsCards } from "@/lib/tournament-shape";
+import { cardOpensAsDrawn } from "@/lib/domain/card-approval";
 import { skinsRoundClosed } from "@/lib/domain/skins";
 import { answersOf, figuresOf, keptCard, type KeptHole } from "@/lib/domain/phone-card";
 import { cardRevision } from "@/lib/domain/pending-card";
@@ -409,7 +410,7 @@ async function playRound({ session, searchParams }: { session: PlaySession; sear
       // erase a round somebody entered on the ninth tee.
       const existing = await prisma.scorecard.findFirst({
         where: { eventId: event.id, stageId: cardStage.id, playerId: session.playerId },
-        select: { strokes: true, pickUpMarks: true, status: true, writeNo: true },
+        select: { strokes: true, pickUpMarks: true, status: true, writeNo: true, certifiedBy: true, certifiedAt: true },
       });
       const holeCount = holesPlayed(cardStage.holes);
       // Each hole's figure with what was said of it, so a pick-up opens as one and a score as a score.
@@ -519,6 +520,7 @@ async function playRound({ session, searchParams }: { session: PlaySession; sear
           /* Signed already (or approved): the card opens saying so, not offering to be signed again
              (2026-10-21 — found by the first browser test to certify a card by code). */
           signed={existing?.status === "certified" || existing?.status === "approved"}
+          certifiedOpens={cardOpensAsDrawn(existing, { staffApproves: !allowsAutoConfirm(settings), roundClosed: skinsRoundClosed(cardStage, event), now: new Date() })}
           /* How the round is scored, so the card reports the figure it is won
              on. A Stableford showed gross and to-par — the two numbers the
              format exists to stop a first-timer reading. */

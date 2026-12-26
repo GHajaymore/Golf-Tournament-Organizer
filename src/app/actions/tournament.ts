@@ -118,6 +118,9 @@ import { PAIRS_KNOCKOUT_REFUSAL, isPairsKnockout, pairsDrawRefusal, roundShapeMi
 import { cleanIsoDate, dueBeforePlayed, roundDates, planSeasonDates, proposedRoundDays } from "@/lib/domain/round-dates";
 import { reviewCards, isCardLocked, isPartnerCardSigned, filledHoles, LOCKED_CARD_REFUSAL, SIGNED_PARTNER_REFUSAL } from "@/lib/domain/card-approval";
 import {
+  certificateSays,
+  certifiedByAFile,
+  type CardOpens,
   needsAttention,
   shownCard,
   isShownCard,
@@ -171,7 +174,7 @@ import {
 } from "@/lib/services/save-order";
 import { outOfDateWords, type CardCell } from "@/lib/domain/card-write";
 import { cardCells, marksAfterWrite, pickUpMarksColumn, storedPickUpMarks, type PickUpMark } from "@/lib/domain/pick-up-mark";
-import { writeScorecard, certifyCard, assertSignsCards, assertRoundOpen, roundClosedRefusal, storedCard, type SaveCardResult } from "@/lib/services/scorecard-write";
+import { writeScorecard, certifyCard, CardChangedBeforeSigning, assertSignsCards, assertRoundOpen, roundClosedRefusal, storedCard, type SaveCardResult } from "@/lib/services/scorecard-write";
 import { flightLabel } from "@/lib/domain/flight-label";
 import { carryPrizeLines, prizeLinesToRename, takeOffLinesOfFlightsGone, type RenamedFlight } from "@/lib/services/prize-lines-follow-a-flight";
 import { prizeLinesRecorded, prizeLinesSaid, prizeRemovedWords, prizesRenamedRecorded, wonPrizesRenamedSaid, type PrizeLinesMoved } from "@/lib/domain/prize-line";
@@ -736,10 +739,13 @@ async function assertPartnerCardUnsigned(eventId: string, stageId: string, playe
     where: { eventId, stageId, playerId },
     select: { status: true },
   });
-  if (theirs && isPartnerCardSigned(theirs.status)) {
-    const who = await prisma.player.findFirst({ where: { id: playerId, eventId }, select: { name: true } });
-    throw new ScoreRefused(SIGNED_PARTNER_REFUSAL(who?.name ?? "That player"));
-  }
+  if (theirs && isPartnerCardSigned(theirs.status)) throw new ScoreRefused(await signedPartnerWords(eventId, playerId));
+}
+
+/** `SIGNED_PARTNER_REFUSAL`, by the player's name. */
+async function signedPartnerWords(eventId: string, playerId: string): Promise<string> {
+  const who = await prisma.player.findFirst({ where: { id: playerId, eventId }, select: { name: true } });
+  return SIGNED_PARTNER_REFUSAL(who?.name ?? "That player");
 }
 
 /**
@@ -5590,8 +5596,9 @@ export type { SaveCardResult };
  *   typed        its numbers were typed off a card, so each one it changes is a score somebody holed.
  *   drawnFor     the round and player the card was drawn for (`domain/card-drawn-for.ts`): another one's is refused.
  *   from         which page sends it, and which press on each hole is its last (`domain/save-order.ts`).
+ *   certificate  "open" is a player's Change my card, "change" the desk's yes to its question (`CertificateSays`). No queue ever says either.
  */
-export type CardSays = { pickUps?: (boolean | null)[]; readPickUps?: (boolean | null)[]; typed?: boolean; drawnFor?: DrawnFor; from?: unknown };
+export type CardSays = { pickUps?: (boolean | null)[]; readPickUps?: (boolean | null)[]; typed?: boolean; drawnFor?: DrawnFor; from?: unknown; certificate?: unknown };
 
 export async function saveScorecard(
   stageId: string,
@@ -5624,7 +5631,8 @@ export async function saveScorecard(
   await assertEventStage(eventId, stageId);
   await assertEventPlayer(eventId, playerId);
   // Asked before whose card it is, which would refuse it as a stranger's and lose the scores: the club takes the figures.
-  if (session.role === "player" && !drawnForAnother(says?.drawnFor, { stageId, playerId })) {
+  // Opening a card sends no score, so there is none to take.
+  if (session.role === "player" && certificateSays(says?.certificate) !== "open" && !drawnForAnother(says?.drawnFor, { stageId, playerId })) {
     const notTheirs = await scoresNotTaken({ eventId, stageId, playerId, by: { door: "signed-in", who: session }, sent: { strokes, pickUps: says?.pickUps, read: readCard, readPickUps: says?.readPickUps, from: says?.from } });
     if (notTheirs) return asCardAnswer(notTheirs);
   }
@@ -5676,6 +5684,8 @@ export async function saveScorecard(
         ])
       : null;
   const stood = await resultsUnderAwards(eventId, stageId);
+  /** A groupmate's card, which this player only keeps: never theirs to open. */
+  const onlyMarksIt = async () => session.role === "player" && !(await ownPlayerIds(session, eventId)).has(playerId);
   const result = await writeScorecard({
     eventId,
     stageId,
@@ -5690,7 +5700,12 @@ export async function saveScorecard(
     readPickUps: says?.readPickUps,
     ...(says?.typed === true ? { figuresAre: "holed" as const } : {}),
     order: { from: says?.from, writer: writerOf(session) },
+    certificate: says?.certificate && (await onlyMarksIt()) ? undefined : says?.certificate,
   });
+  // Certified between the question above and the write: a marker is told what they are told there (Rule 3.3b).
+  if (!result.ok && result.certified && (await onlyMarksIt())) {
+    return { ok: false, refused: await signedPartnerWords(eventId, playerId), conflict: result.conflict };
+  }
   if (result.ok && correcting) {
     const [before, stage] = correcting;
     if (before && (before.approvedAt || stage?.closedAt)) {
@@ -5737,6 +5752,8 @@ export type SavedCardAnswer = {
   /** Not ok, and the club has every figure of it on its record; or refused only for now (`SaveCardResult`). */
   forGood?: true;
   waits?: true;
+  /** Not ok, and nothing was written: the card is certified (`SaveCardResult`), and `theirs` is that card. */
+  certified?: CardOpens;
   stored?: (number | null)[];
   theirs?: (number | null)[];
   pickUps?: PickUpMark[];
@@ -5792,7 +5809,7 @@ export async function saveScorecards(
         undefined,
         // What the screen read, when it says: only what it changed is written.
         card?.read === undefined ? undefined : Array.isArray(card.read) ? card.read : [],
-        { pickUps: card?.pickUps, readPickUps: card?.readPickUps, typed: card?.typed, from: card?.from },
+        { pickUps: card?.pickUps, readPickUps: card?.readPickUps, typed: card?.typed, from: card?.from, certificate: card?.certificate },
       );
       out.push(
         r.ok
@@ -5802,7 +5819,8 @@ export async function saveScorecards(
               ok: false,
               error: r.refused ?? r.conflict.words ?? "This card was changed elsewhere — reload to see it.",
               // The newer card, so the screen can put both in front of the person. A refusal in words has nothing to choose between.
-              ...(r.refused ? {} : { theirs: r.conflict.strokes, pickUps: r.conflict.pickUps }),
+              ...(r.refused && !r.certified ? {} : { theirs: r.conflict.strokes, pickUps: r.conflict.pickUps }),
+              ...(r.certified ? { certified: r.certified } : {}),
               ...(r.forGood ? { forGood: r.forGood } : {}),
               ...(r.waits ? { waits: r.waits } : {}),
               ...ordered(r),
@@ -10004,7 +10022,7 @@ export async function importScores(
    * name stood over figures they had never seen. The same figures leave both.
    */
   const cardHoles = holesPlayed(stage.holes);
-  const returnedBy = { certifiedBy: `${importedBy || "The committee"} (from a file)`, certifiedAt: new Date() };
+  const returnedBy = { certifiedBy: certifiedByAFile(importedBy), certifiedAt: new Date() };
 
   for (const row of rows) {
     // Both stroke shapes, gross and net: they arrive as the same per-player
@@ -10895,7 +10913,7 @@ export async function certifyScorecard(
   drawnFor?: DrawnFor,
   /** The card on that screen, by its revision: another card at the club is not signed (`certifyCard`). A page from before this sends none. */
   shown?: string,
-): Promise<{ ok: boolean; error?: string; /** The card's number now that it is signed: what the page has seen from here on. */ writeNo?: number }> {
+): Promise<{ ok: boolean; error?: string; /** The card's number now that it is signed: what the page has seen from here on. */ writeNo?: number; /** Not signed: the club's card is another one than the screen's. */ cardChanged?: true }> {
   stageId = oneId(stageId) ?? "";
   playerId = oneId(playerId) ?? "";
   try {
@@ -10923,7 +10941,7 @@ export async function certifyScorecard(
     await refresh(eventId);
     return { ok: true, writeNo };
   } catch (e) {
-    return refusalAnswer(e);
+    return { ...refusalAnswer(e), ...(e instanceof CardChangedBeforeSigning ? { cardChanged: true as const } : {}) };
   }
 }
 

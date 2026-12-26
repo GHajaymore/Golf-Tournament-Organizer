@@ -76,9 +76,15 @@ export const namedDisputed = (disputed: readonly number[], firstHole: number): {
 /**
  * A write that says no order is judged by its door's own question, which asks nothing of the presses. So where it missed because a
  * press came in and nothing else of the row moved, it is right as it stands, over the presses as they are now (24 Dec 2026).
+ * `columns`: everything else the write named, as it was read.
  */
-export const onlyAPressCame = <R extends { sends: string } & MatchStands>(was: R, now: R | null): now is R =>
-  now !== null && now.sends !== was.sends && Object.entries(asRead(was)).every(([column, value]) => (now as Record<string, unknown>)[column] === value);
+const pressesAlone = (was: { sends: string }, now: { sends: string } | null, columns: object): boolean =>
+  now !== null && now.sends !== was.sends && Object.entries(columns).every(([column, value]) => (now as Record<string, unknown>)[column] === value);
+/** Of a match. */
+export const onlyAPressCame = <R extends { sends: string } & MatchStands>(was: R, now: R | null): now is R => pressesAlone(was, now, asRead(was));
+/** Of a stroke card. */
+export const onlyAPressOnTheCard = <C extends { sends: string; strokes: string; pickUpMarks: string | null; status: string }>(was: C, now: C | null): now is C =>
+  pressesAlone(was, now, { strokes: was.strokes, pickUpMarks: was.pickUpMarks, status: was.status });
 
 /** A card as its writer read it: the number of its last write, what is kept of its presses, and its holes. */
 export interface CardInOrder {

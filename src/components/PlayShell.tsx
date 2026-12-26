@@ -7,6 +7,7 @@ import type { GroupPartner } from "./GroupScoring";
 import type { EndCheckView, GroupKeepingView } from "./PlayGroupKeeping";
 import type { KeptMatch, MatchStrokeCard } from "@/lib/services/match-card";
 import type { DrawnSides } from "@/lib/domain/match-card-base";
+import type { CardOpens } from "@/lib/domain/card-approval";
 import type { KeptHole } from "@/lib/domain/phone-card";
 import type { MatchesOnThePage, RoundCardsOnThePage } from "@/lib/domain/kept-copies";
 import type { KeptReader } from "@/lib/domain/pending-card";
@@ -141,6 +142,8 @@ export interface PlayProps {
    * It started unsigned on every visit, so a signed card offered "Certify my card" again.
    */
   signed?: boolean;
+  /** Whether its player may still open it, by the club's clock as the page was drawn (`cardOpensAsDrawn`). Absent: not certified. */
+  certifiedOpens?: CardOpens;
   /**
    * That this round is temporary, in words, or "" for a tournament.
    *
