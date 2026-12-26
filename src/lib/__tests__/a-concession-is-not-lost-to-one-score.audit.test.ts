@@ -5,6 +5,7 @@ import { concessionMark } from "@/lib/domain/concession-stands";
 import type { HoleResult } from "@/lib/domain/types";
 import { asShown } from "./as-shown";
 import { drawn } from "./drawn";
+import { drawnWords } from "./drawn-words";
 
 /**
  * A CONCESSION IS NOT LOST TO ONE MISTAKEN SCORE (Golf's rulings, 20 and 24 Dec 2026; Rule 3.2b(2): a concession is final), on
@@ -223,9 +224,7 @@ async function wordsOn(screen: Screen): Promise<string> {
     withCode(who);
     html = await drawn(await PlayPage({ searchParams: asked }));
   }
-  const words = html
-    .replace(/<!--.*?-->/g, "")
-    .replace(/<[^>]+>/g, "")
+  const words = drawnWords(html)
     .replace(/&#x27;|&#39;/g, "'")
     .replace(/&quot;/g, '"')
     .replace(/&amp;/g, "&")

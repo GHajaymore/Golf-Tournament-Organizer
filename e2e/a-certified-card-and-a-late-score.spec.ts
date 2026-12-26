@@ -15,6 +15,8 @@ import { leaveWithNoSignal } from "./score-pad";
  *   after    the club holds the 4 and the card is certified, on the phone and at the club, and after a reload
  *   before   the 6 took the certificate off, so the 4 goes back on, the phone does not say Certified, and Certify is offered and signs it
  *
+ * The last row is a round where the players sign and nobody approves: the certificate is the last word there, so no one would find the 6.
+ *
  * Until then "Use theirs" on a certified card sent nothing, so a 6 landing after it stood at the club, under a phone that said
  * Certified with a 4 (Rule 3.3b: a player answers for the hole scores they certified).
  *
@@ -41,6 +43,12 @@ const certify = (page: Page) => page.getByRole("button", { name: "Certify my car
 const certified = (page: Page) => page.getByRole("button", { name: "Certified", exact: true });
 /** The club's score, by either name of its button in the question. */
 const theirs = (page: Page) => page.getByRole("button", { name: /^(Use theirs|Discard them)$/ });
+
+const ROWS = [
+  { door: DOORS[0], approval: "staff", landings: ["after", "before"] },
+  { door: DOORS[1], approval: "staff", landings: ["after", "before"] },
+  { door: DOORS[0], approval: "players", landings: ["after"] },
+] as const;
 
 /** Press a figure on the card's own pad, then go back to the hole: the card moves on by itself. */
 async function score(page: Page, n: number, strokes: number) {
@@ -87,12 +95,13 @@ const nothingWaiting = (page: Page) =>
     })
     .toBe(0);
 
-for (const door of DOORS) {
-  for (const lands of ["after", "before"] as const) {
-    test(`a certified card ${door.name}: the club's 4 is chosen over a 6 made with no signal, and the 6 lands ${lands} that`, async ({ page, baseURL }, info) => {
+for (const { door, approval, landings } of ROWS) {
+  const signs = approval === "players" ? ", where nobody approves" : "";
+  for (const lands of landings) {
+    test(`a certified card ${door.name}${signs}: the club's 4 is chosen over a 6 made with no signal, and the 6 lands ${lands} that`, async ({ page, baseURL }, info) => {
       test.skip(info.project.name !== "phone", "a player's own card on a phone: nothing here is about a width");
       test.setTimeout(240_000);
-      const mark = `zz-certlate-${door.key}-${lands}`;
+      const mark = `zz-certlate-${door.key}-${lands}-${approval}`;
       const errors: string[] = [];
       try {
         const society = await makeClub(mark, { timeZone: "UTC" });
@@ -108,7 +117,7 @@ for (const door of DOORS) {
             customStrokeIndex: JSON.stringify(Array.from({ length: 18 }, (_, i) => i + 1)),
             scoreEntryBy: "players",
             scoreEntryWindow: "during",
-            scoreApproval: "staff",
+            scoreApproval: approval,
             ...(door.key === "code" ? { playerAccess: "code" } : {}),
           },
         });
