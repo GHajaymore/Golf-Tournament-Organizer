@@ -3,7 +3,7 @@ import { SAVE_THEM_NOW } from "@/lib/domain/score-refusal";
 import type { ResultOnly } from "@/lib/domain/result-only";
 import { cleanSaveFrom, type SaveFrom } from "@/lib/domain/save-order";
 import { aFreshPhoneForEachRow, club, doing, drawn, n, nextOut, open, out, phone, press, says, secondOut, settle, wait, type Card, type Cell, type Door } from "./lost-score-doors";
-import { aClubThatReadsTheOrder, aDeskWithAResult, aMatchAtTheClub, DESK_FROM_BEFORE, DESK_IN_ORDER, DESK_STROKES_IN_ORDER, posted, resultWritten, row, theClubPuts, type MatchHeld } from "./ordered-doors";
+import { aClubThatReadsTheOrder, aDeskWithAResult, aMatchAtTheClub, DESK_FROM_BEFORE, DESK_IN_ORDER, DESK_STROKES_IN_ORDER, posted, resultWritten, row, theClubPuts, theirsIsDrawn, type MatchHeld } from "./ordered-doors";
 import { act } from "./pressable";
 
 /**
@@ -443,5 +443,73 @@ describe.each(DESK_FROM_BEFORE)("row 11: a page drawn before the club said its n
     await settle();
     expect(club.held).toEqual([d.mine, n, d.three, n]);
     expect(posted.map(({ order }) => order)).toEqual([undefined, undefined]);
+  });
+});
+
+/**
+ * SOMEBODY ELSE'S FIGURE COMES IN WHILE THE FINGER IS ON ITS WAY DOWN (26 Dec 2026; written before the cure). An answer draws the strokes
+ * another person gave a hole, and the desk types into that hole in the same instant. Nobody has read it yet: the club's stands and is on
+ * the screen, the desk is told, and a second press goes in. This card asks nothing: it says so, in the club's words, which are the
+ * harness's own here, so the two figures in them are not read. The phones' rows are in `every-press-is-judged-in-its-order`.
+ */
+describe("a stroke just after somebody else's is drawn, in a match at the desk", () => {
+  const { d, is, shows } = STROKES;
+  const theirs: Card = [d.third, d.other, d.three, n];
+  const now = () => ({ club: club.held, screen: shows(), asked: asked() });
+  const stillTheirs = () => expect(now()).toEqual({ club: theirs, screen: theirs, asked: true });
+
+  it.each([
+    { what: "another score", v: d.mine },
+    { what: "the box emptied", v: n },
+  ])("at once, $what: the club's stands and is on the screen, the desk is told, and the press after that goes in", async ({ v }) => {
+    await theirsIsDrawn(d);
+    await is(2, v);
+    await settle();
+    stillTheirs();
+    await is(2, v);
+    await settle();
+    const card = [d.third, v, d.three, n];
+    expect(now()).toEqual({ club: card, screen: card, asked: false });
+  });
+
+  it("CONTROL: half a second after it was drawn: it goes in, and the desk is told nothing", async () => {
+    await theirsIsDrawn(d);
+    await wait(500);
+    await is(2, d.mine);
+    await settle();
+    const card = [d.third, d.mine, d.three, n];
+    expect(now()).toEqual({ club: card, screen: card, asked: false });
+  });
+
+  it("CONTROL: at once, and it is the figure they gave: the two agree, and the desk is told nothing", async () => {
+    await theirsIsDrawn(d);
+    await is(2, d.other);
+    await settle();
+    expect(now()).toEqual({ club: theirs, screen: theirs, asked: false });
+  });
+
+  it("at once, and that save is lost, and changed again two seconds later: theirs still stands, and the desk is told", async () => {
+    await theirsIsDrawn(d);
+    await is(2, d.mine);
+    await noSignal();
+    await wait(2_000);
+    await is(2, d.third);
+    await settle();
+    stillTheirs();
+  });
+
+  it("a refusal of hole 3 draws their 4th as well, and the 4th is typed over at once: theirs stands, and the desk is told", async () => {
+    await open(d, [d.third, n, n, n]);
+    await is(3, d.mine);
+    const save = await nextOut();
+    theClubPuts(3, d.other);
+    theClubPuts(4, d.other);
+    await doing(save.answer);
+    await wait(0);
+    const card = [d.third, n, d.other, d.other];
+    expect(now(), "CONTROL: refused, and both are drawn").toEqual({ club: card, screen: card, asked: true });
+    await is(4, d.mine);
+    await settle();
+    expect(now()).toEqual({ club: card, screen: card, asked: true });
   });
 });

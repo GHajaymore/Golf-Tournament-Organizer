@@ -1,6 +1,6 @@
-import { beforeEach } from "vitest";
+import { beforeEach, expect } from "vitest";
 // First, before any screen: its stand-ins are what the screens below are built on.
-import { byRoundCode, club, clubWrites, DESK_CASUAL, DESK_GRID, DESK_SAVED, DESK_SIDE, DESK_TAPPED, deskStrokes, holedOut, MATCH_CARD, MY_CARD, pair, PARTNER, PARTNER_SIGNED_IN, post, ROUND_CODE, SIDE_CARD, sideEntry, TAPPED, TEAM, type Card, type Door, type Said, type Sent, type Signed } from "./lost-score-doors";
+import { byRoundCode, club, clubWrites, DESK_CASUAL, DESK_GRID, DESK_SAVED, DESK_SIDE, DESK_TAPPED, deskStrokes, doing, enter, holedOut, MATCH_CARD, MY_CARD, nextOut, open, pair, PARTNER, PARTNER_SIGNED_IN, phone, post, ROUND_CODE, screen as shown, SIDE_CARD, sideEntry, TAPPED, TEAM, wait, type Card, type Door, type Said, type Sent, type Signed } from "./lost-score-doors";
 import type { ComponentProps } from "react";
 import { GroupScoring } from "@/components/GroupScoring";
 import { MatchKeeper } from "@/components/MatchKeeper";
@@ -169,6 +169,23 @@ export function judged(sent: Sent): Said {
 
 /** The desk, once it has said yes to its question, or a file, gives a hole its score at the club: none of this page's, and a certificate comes off. */
 export const theClubPuts = (hole: number, v: Card[number]) => write(club.held.map((was, i) => (i === hole - 1 ? v : was)), null, []);
+
+/**
+ * THE MOMENT AFTER AN ANSWER HAS DRAWN SOMEBODY ELSE'S FIGURE (26 Dec 2026). Hole 3 is scored here, and while that save is on its way
+ * somebody else gives hole 2, blank until now, its score. The answer to the save brings it. Not one millisecond has passed since it was
+ * drawn, so nobody has read it. The card is then `third`, `other`, `three` and a blank.
+ */
+export const theirsIsDrawn = async (d: Door): Promise<void> => {
+  await open(d, [d.third, null, null, null]);
+  await enter(3, d.three);
+  const save = await nextOut();
+  theClubPuts(2, d.other);
+  await doing(save.answer);
+  await wait(0);
+  expect({ club: club.held, screen: shown() }, "CONTROL: theirs has come in, at the club and on the screen").toEqual({ club: [d.third, d.other, d.three, null], screen: [d.third, d.other, d.three, null] });
+};
+/** The question's two rows, as they are drawn: whose each is, and its figures. */
+export const twoFigures = (): string[] => phone.box.all().filter((x) => x.nodeName === "TR").map((x) => x.textContent.trim()).filter((row) => /^(Mine|Theirs)/.test(row));
 
 /** Called after `aFreshPhoneForEachRow`: a club with nothing written, that reads the order of each save. */
 export const aClubThatReadsTheOrder = () => {

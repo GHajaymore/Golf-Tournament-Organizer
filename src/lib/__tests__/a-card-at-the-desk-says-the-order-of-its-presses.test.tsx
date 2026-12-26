@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cleanSaveFrom, type SaveFrom } from "@/lib/domain/save-order";
-import { aFreshPhoneForEachRow, asking, backTo, club, DESK_CASUAL, DESK_SAVED, DESK_SIDE, doing, end, enter, n, nextOut, open, press, put, reload, says, screen, settle, shut, TEAM, tryAgain, type Card, type Door } from "./lost-score-doors";
-import { aClubThatReadsTheOrder, DESK_CARDS_IN_ORDER, posted, row, theClubPuts } from "./ordered-doors";
+import { aFreshPhoneForEachRow, asking, backTo, club, DESK_CASUAL, DESK_SAVED, DESK_SIDE, doing, end, enter, n, nextOut, open, press, put, reload, says, screen, settle, shut, TEAM, tryAgain, wait, type Card, type Door } from "./lost-score-doors";
+import { aClubThatReadsTheOrder, DESK_CARDS_IN_ORDER, posted, row, theClubPuts, theirsIsDrawn, twoFigures } from "./ordered-doors";
 
 /**
  * AN OLDER PRESS NEVER LANDS OVER A NEWER ONE ON SCORE ENTRY'S OTHER CARDS EITHER (24 Dec 2026): a player's strokes, and a side's
@@ -249,5 +249,99 @@ describe.each([DESK_CASUAL, DESK_SAVED, DESK_SIDE, TEAM])("row 11: a page drawn 
     await settle();
     expect(screen()).toEqual([d.mine, n, d.three, n]);
     expect(typeof cleanSaveFrom(posted.at(-1)!.order, 4)).toBe("object");
+  });
+});
+
+/**
+ * SOMEBODY ELSE'S FIGURE COMES IN WHILE THE FINGER IS ON ITS WAY DOWN (26 Dec 2026; written before the cure). An answer draws the score
+ * another person gave a hole, and the desk types into that hole in the same instant. Nobody has read it yet, so the club's stands and the
+ * desk is asked; half a second later it is the desk's to change. The phones' rows are in `every-press-is-judged-in-its-order`.
+ */
+describe.each(DESK_CARDS_IN_ORDER)("a press just after somebody else's figure is drawn: $name", (d: Door) => {
+  const theirs: Card = [d.third, d.other, d.three, n];
+  const mine: Card = [d.third, d.mine, d.three, n];
+  const stillTheirs = () => expect({ club: club.held, asked: asking() }).toEqual({ club: theirs, asked: true });
+
+  it("at once: the club's stands, both figures are put to the desk, and its own goes in when it says so", async () => {
+    await theirsIsDrawn(d);
+    await enter(2, d.mine);
+    await settle();
+    stillTheirs();
+    expect(twoFigures()).toEqual([`Mine${d.mine}`, `Theirs${d.other}`]);
+    await press("Keep mine");
+    await settle();
+    quietly(mine);
+  });
+
+  it("CONTROL: half a second after it was drawn: it goes in, and nothing is asked or said", async () => {
+    await theirsIsDrawn(d);
+    await wait(500);
+    await enter(2, d.mine);
+    await settle();
+    quietly(mine);
+  });
+
+  it("at once, and it is the box emptied: the club's stands, and the desk is asked", async () => {
+    await theirsIsDrawn(d);
+    await enter(2, n);
+    await settle();
+    stillTheirs();
+  });
+
+  it("CONTROL: at once, and it is the figure they gave: the two agree, and nothing is asked", async () => {
+    await theirsIsDrawn(d);
+    await enter(2, d.other);
+    await settle();
+    quietly(theirs);
+  });
+
+  it("at once, and changed again before the club has answered: the desk's own figure covered theirs, so it is still asked", async () => {
+    await theirsIsDrawn(d);
+    await put(2, d.mine);
+    await wait(700);
+    await enter(2, d.third);
+    await settle();
+    stillTheirs();
+  });
+
+  it("at once, and that save is lost, and changed again two seconds later: still asked", async () => {
+    await theirsIsDrawn(d);
+    await enter(2, d.mine);
+    await noSignal();
+    await wait(2_000);
+    await enter(2, d.third);
+    await settle();
+    stillTheirs();
+  });
+
+  /** Asked about hole 3 alone; meanwhile somebody has scored hole 4 as well, and the answer draws it. */
+  const answered = async (answer: string) => {
+    await open(d, [d.third, n, n, n]);
+    await enter(3, d.mine);
+    const save = await nextOut();
+    theClubPuts(3, d.other);
+    theClubPuts(4, d.other);
+    await doing(save.answer);
+    await wait(0);
+    expect({ asked: asking(), rows: twoFigures() }, "CONTROL: asked about hole 3, and hole 4 is not in the question").toEqual({ asked: true, rows: [`Mine${d.mine}`, `Theirs${d.other}`] });
+    await wait(2_000);
+    await press(answer);
+    expect(screen()[3], "CONTROL: the answer drew hole 4").toBe(d.other);
+  };
+
+  // The question came with the club's newer card, and hole 4 was not on the screen until it was answered: what the desk has seen of it begins there.
+  it.each(["Use theirs", "Keep mine"])("the question is answered with %s, which draws their 4th as well, and the 4th is typed over at once: theirs stands, and the desk is asked about it", async (answer) => {
+    await answered(answer);
+    await enter(4, d.mine);
+    await settle();
+    expect({ fourth: club.held[3], asked: asking() }).toEqual({ fourth: d.other, asked: true });
+  });
+
+  it("CONTROL: the same with Use theirs, and the 4th is typed over half a second later: it goes in, and nothing is asked", async () => {
+    await answered("Use theirs");
+    await wait(500);
+    await enter(4, d.mine);
+    await settle();
+    quietly([d.third, n, d.other, d.mine]);
   });
 });

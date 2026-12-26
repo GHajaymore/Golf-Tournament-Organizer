@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { cleanSaveFrom, type SaveFrom } from "@/lib/domain/save-order";
-import { aFreshPhoneForEachRow, asking, backTo, club, doing, drawn, enter, end, n, nextOut, open, press, reload, says, screen, secondOut, settle, shut, wait, type Door } from "./lost-score-doors";
-import { aClubThatReadsTheOrder, FROM_BEFORE, IN_ORDER, nines, PARTNERS_IN_ORDER, posted, row, TAPPED_IN_ORDER, theClubPuts } from "./ordered-doors";
+import { aFreshPhoneForEachRow, asking, backTo, club, doing, drawn, enter, end, n, nextOut, open, press, put, reload, says, screen, secondOut, settle, shut, wait, type Door } from "./lost-score-doors";
+import {
+  aClubThatReadsTheOrder, FROM_BEFORE, IN_ORDER, MATCH_CARD_IN_ORDER, MY_CARD_IN_ORDER, nines, PARTNERS_IN_ORDER, posted, ROUND_CODE_IN_ORDER, row, SIDE_CARD_IN_ORDER, TAPPED_IN_ORDER, theClubPuts, theirsIsDrawn, twoFigures,
+} from "./ordered-doors";
 
 /**
  * AN OLDER PRESS NEVER LANDS OVER A NEWER ONE, AT EVERY PAGE THAT SENDS A SCORE (24 Dec 2026). Written before the pages said an
@@ -363,5 +365,138 @@ describe.each(FROM_BEFORE)("row 11: a page drawn before the club said its number
     await settle();
     expect(screen()).toEqual([d.mine, n, d.three, n]);
     expect(typeof cleanSaveFrom(posted.at(-1)!.order, 4)).toBe("object");
+  });
+});
+
+/**
+ * SOMEBODY ELSE'S FIGURE COMES IN WHILE THE FINGER IS ON ITS WAY DOWN (26 Dec 2026; written before the cure). "Two people gave one hole
+ * different scores and one has not seen the other: ask, and the club's stands until then." An answer draws their figure, and this person
+ * presses the same hole in the same instant. Nobody reads a new figure in no time at all, so the press was made without seeing it, and is
+ * put to them like one made the instant before. Half a second later it is theirs to change, and they are asked nothing.
+ */
+const CHOOSES = [MY_CARD_IN_ORDER, ROUND_CODE_IN_ORDER, MATCH_CARD_IN_ORDER, SIDE_CARD_IN_ORDER];
+describe.each([...CHOOSES, ...PARTNERS_IN_ORDER])("a press just after somebody else's figure is drawn: $name", (d: Door) => {
+  const asks = CHOOSES.includes(d);
+  const theirs = [d.third, d.other, d.three, n];
+  const mine = [d.third, d.mine, d.three, n];
+  const stillTheirs = () => expect({ club: club.held, asked: asking() }).toEqual({ club: theirs, asked: true });
+
+  it("at once: the club's stands, both figures are put to the person, and theirs goes in when they say it again", async () => {
+    await theirsIsDrawn(d);
+    await enter(2, d.mine);
+    await settle();
+    stillTheirs();
+    if (asks) {
+      expect(twoFigures()).toEqual([`Mine${d.mine}`, `Theirs${d.other}`]);
+      await press("Keep mine");
+    } else {
+      expect(says()).toContain(`Hole 2 is now ${d.other}, you had ${d.mine}`);
+      await enter(2, d.mine);
+    }
+    await settle();
+    quietly(mine);
+  });
+
+  it("CONTROL: half a second after it was drawn: it goes in, and nothing is asked or said", async () => {
+    await theirsIsDrawn(d);
+    await wait(500);
+    await enter(2, d.mine);
+    await settle();
+    quietly(mine);
+  });
+
+  it("at once, and it is the box emptied: the club's stands, and the person is asked", async () => {
+    await theirsIsDrawn(d);
+    await enter(2, n);
+    await settle();
+    stillTheirs();
+  });
+
+  it("CONTROL: at once, and it is the figure they gave: the two agree, and nothing is asked", async () => {
+    await theirsIsDrawn(d);
+    await enter(2, d.other);
+    await settle();
+    expect(end()).toEqual({ club: theirs, screen: theirs, asked: false });
+  });
+
+  it("at once, and changed again before the club has answered: this person's own figure covered theirs, so they are still asked", async () => {
+    await theirsIsDrawn(d);
+    await put(2, d.mine);
+    await wait(700);
+    await enter(2, d.third);
+    await settle();
+    stillTheirs();
+  });
+
+  it("at once, and that save is lost, and changed again two seconds later: still asked", async () => {
+    await theirsIsDrawn(d);
+    await enter(2, d.mine);
+    await doing((await nextOut()).lose);
+    await wait(2_000);
+    await enter(2, d.third);
+    await settle();
+    stillTheirs();
+  });
+});
+
+describe.each(CHOOSES)("the answer to a question brings one more of somebody else's figures: $name", (d: Door) => {
+  /** Asked about hole 3 alone; meanwhile somebody has scored hole 4 as well, and the answer draws it. */
+  const answered = async (answer: string) => {
+    await open(d, [d.third, n, n, n]);
+    await enter(3, d.mine);
+    const save = await nextOut();
+    theClubPuts(3, d.other);
+    theClubPuts(4, d.other);
+    await doing(save.answer);
+    await wait(0);
+    expect({ asked: asking(), rows: twoFigures() }, "CONTROL: asked about hole 3, and hole 4 is not in the question").toEqual({ asked: true, rows: [`Mine${d.mine}`, `Theirs${d.other}`] });
+    await wait(2_000);
+    await press(answer);
+    expect(screen()[3], "CONTROL: the answer drew hole 4").toBe(d.other);
+  };
+
+  it.each(["Use theirs", "Keep mine"])("%s, and hole 4 is pressed at once: the club's 4th stands, and the person is asked about it", async (answer) => {
+    await answered(answer);
+    await enter(4, d.mine);
+    await settle();
+    expect({ fourth: club.held[3], asked: asking() }).toEqual({ fourth: d.other, asked: true });
+  });
+
+  it("CONTROL: Use theirs, and hole 4 is pressed half a second later: it goes in, and nothing is asked", async () => {
+    await answered("Use theirs");
+    await wait(500);
+    await enter(4, d.mine);
+    await settle();
+    const card = [d.third, n, d.other, d.mine];
+    expect(end()).toEqual({ club: card, screen: card, asked: false });
+  });
+});
+
+describe.each([MY_CARD_IN_ORDER, ROUND_CODE_IN_ORDER, ...PARTNERS_IN_ORDER])("the line that says the club's figure has come in: $name", (d: Door) => {
+  const SAID = `Hole 2 is now ${d.other}`;
+  const drawnAndSaid = async () => {
+    await theirsIsDrawn(d);
+    expect(says(), "CONTROL: it is said").toContain(SAID);
+  };
+
+  it.each([2, 4])("hole %i is pressed at once: it stays, for nobody has read it", async (hole) => {
+    await drawnAndSaid();
+    await put(hole, d.mine);
+    expect(says()).toContain(SAID);
+  });
+
+  it("hole 2 is pressed at once and the club has not answered: hole 4, two seconds later, does not take it away", async () => {
+    await drawnAndSaid();
+    await put(2, d.mine);
+    await wait(2_000);
+    await put(4, d.mine);
+    expect(says()).toContain(SAID);
+  });
+
+  it.each([2, 4])("CONTROL: hole %i is pressed half a second later: it goes", async (hole) => {
+    await drawnAndSaid();
+    await wait(500);
+    await put(hole, d.mine);
+    expect(says()).not.toContain(SAID);
   });
 });
