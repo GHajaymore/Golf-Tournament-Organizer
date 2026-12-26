@@ -2184,6 +2184,13 @@ model Stage {
    */
   cutMadeAt  DateTime?
   /**
+   * THE NUMBER EACH CLEARED CARD LEFT BEHIND (A082, 24 Dec 2026): one JSON object, the card's key (`cardKey`,
+   * `domain/save-order.ts`) to the write number its Clear was. "" while nothing was ever cleared. A card begun after a Clear
+   * starts from that number, so a save from before it is an old one there too. Read and written by the rule alone, and left
+   * out of every read that does not name it (`KEPT_FROM_READS`, `lib/db.ts`).
+   */
+  cleared    String    @default("")
+  /**
    * HOW A TIE FOR THE LAST PLACE AT THIS STROKE CUT IS SETTLED (2026-10-23):
    * "ties" (everybody level on the score goes through — the default), "playoff"
    * (the committee records who won it) or "countback" (last 9, 6, 3, 1 on the
@@ -2351,6 +2358,12 @@ model Stage {
    * Whether players may see it. Drafts stay the organizer's.
    */
   teeSheetPublished Boolean @default(false)
+  /**
+   * The groups a change to the SHOWN sheet left behind (A083, 24 Dec 2026): JSON [{ at, players: [ids] }], oldest first, the
+   * newest 300. So a door can tell a one-time partner from a stranger (`groupsLeftBehind`, `onceDrawnTogether`). Written with
+   * the sheet, in the same UPDATE, and left out of every read that does not name it (`lib/db.ts`).
+   */
+  teeGroupsWas      String  @default("")
   /**
    * A team cup session's lineup has been announced (Ajay, 2026-10-06).
    * Until then the captains' pairings are the organizer's draft: players and
@@ -2520,6 +2533,15 @@ model Match {
    * written without it on a match drawn again (SQLSTATE TQ013).
    */
   writeNo   Int    @default(0)
+  /**
+   * WHICH PRESS PUT EACH HOLE THERE (A079, 24 Dec 2026): per hole the write
+   * that did and what it wrote, and per page the last press taken on it, so a
+   * save that arrives late never replaces a newer one. JSON, "" for nothing
+   * known. A Clear is kept here too, because it takes the cards away. Read and
+   * written only through domain/save-order.ts, and left out of every read that
+   * does not name it (lib/db.ts): it never reaches a browser.
+   */
+  sends     String @default("")
   // JSON array of 'A' | 'B' | 'H' | null, one per hole.
   holes     String @default("[]")
 
@@ -2903,6 +2925,10 @@ model TeamScorecard {
    * written before it, which reads as nobody picking up anywhere.
    */
   pickedUp String @default("[]")
+  /// Moved on by every write that changes the card (A079). Left out of a read that does not name it; a page may be told it (lib/db.ts).
+  writeNo  Int    @default(0)
+  /// Which press put each hole there (A079): JSON, as `Match.sends`.
+  sends    String @default("")
 
   event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
   team  Team  @relation(fields: [teamId], references: [id], onDelete: Cascade)
@@ -2946,6 +2972,10 @@ model Scorecard {
   playerId String
   // JSON array of per-hole gross strokes (number | null), one per hole.
   strokes  String @default("[]")
+  /// Moved on by every write that changes the card (A079). Left out of a read that does not name it; a page may be told it (lib/db.ts).
+  writeNo  Int    @default(0)
+  /// Which press put each hole there (A079): JSON, as `Match.sends`.
+  sends    String @default("")
 
   /**
    * Per hole, what the scorer SAID (A063): a JSON array, true = picked up,
@@ -3123,6 +3153,8 @@ model MatchScorecard {
   strokes String @default("[]")
   /// Moved on by every write of the card (A075), as `Match.writeNo` is by a result.
   writeNo Int    @default(0)
+  /// Which press put each hole there (A079): JSON, as `Match.sends`.
+  sends   String @default("")
 
   event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
   match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)

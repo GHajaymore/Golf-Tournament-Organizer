@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { cardRevision, overwritesUnseenFromAll } from "@/lib/domain/pending-card";
+import { cardRevision } from "@/lib/domain/pending-card";
+import { readSends, sendsAfter, sendsColumn } from "@/lib/domain/save-order";
 import type { HoleResult } from "@/lib/domain/types";
 import { DEFAULT_SETTINGS } from "@/lib/tournament-settings";
 import { parkedRows } from "./parked-rows";
@@ -15,8 +16,8 @@ import { parkedRows } from "./parked-rows";
  * The club's own writers are run here, on a stand-in database of one row. `no-score-is-lost-between-two-sends.test.tsx` walks
  * the same fault through the screens.
  *
- * FOR WHOEVER BUILDS THE FIX: `nth` is the order the person typed in. No writer has a place for it today. When a save says its
- * order (or whatever is chosen instead), pass it in each door's `save`, and leave the rule and the orders as they are.
+ * `nth` is the order the person typed in. Since 24 Dec 2026 a save says it (`domain/save-order.ts`): each door below is told which
+ * page sends it and which press on hole 1 is its last (`inTurn`). The rule and the orders are as they were.
  */
 const fake = vi.hoisted(() => {
   const table = () => {
@@ -29,12 +30,16 @@ const fake = vi.hoisted(() => {
       findFirst: async (a: { where: Record<string, unknown> }) => (matches(a.where) ? { ...t.row } : null),
       updateMany: async (a: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
         if (!matches(a.where)) return { count: 0 };
-        t.row = { ...t.row!, ...a.data };
+        // The write number is moved on, as the database does it.
+        const moved = a.data.writeNo === undefined ? {} : { writeNo: Number(t.row!.writeNo) + 1 };
+        t.row = { ...t.row!, ...a.data, ...moved };
         return { count: 1 };
       },
     };
   };
-  return { match: table(), scorecard: table(), stage: { findUnique: async () => ({ holes: 9, nine: "front", format: "Stroke Play", scoringBasis: "net" }) } };
+  // A tapped match is judged beside its stroke cards (`pressesOnTheCards`): this one has none.
+  const none = { findMany: async () => [] };
+  return { match: table(), scorecard: table(), matchScorecard: none, teamScorecard: none, stage: { findUnique: async () => ({ holes: 9, nine: "front", format: "Stroke Play", scoringBasis: "net" }) } };
 });
 vi.mock("@/lib/db", () => ({ prisma: fake }));
 vi.mock("@/lib/services/tournament-status", () => ({ refuseScoreWriteIfCompleted: async () => null }));
@@ -43,7 +48,8 @@ vi.mock("@/lib/services/match-start", () => ({ matchStartsFor: async () => () =>
 vi.mock("@/lib/services/course-not-chosen", async (orig) => ({ ...(await orig<object>()), courseNotChosenRefusal: async () => null }));
 vi.mock("@/lib/services/score-day", () => ({ scoreDayMarked: () => true, markScoreDay: async () => {} }));
 const { writeScorecard } = await import("@/lib/services/scorecard-write");
-const { writeTappedHoles } = await import("@/lib/services/tapped-holes-write");
+const { tapsInOrder, writeTappedHoles } = await import("@/lib/services/tapped-holes-write");
+const { pageOf } = await import("@/lib/services/save-order");
 
 type Value = number | "A" | "B" | "H";
 /** One save as the screen makes it: the hole's new value, and what the phone last heard the club hold. `before` is what it typed and sent since. */
@@ -54,14 +60,17 @@ const NINE = 9;
 const strokes = (v: Value) => [v as number, ...new Array<null>(NINE - 1).fill(null)];
 const taps = (v: Value): HoleResult[] => [v as HoleResult, ...new Array<null>(NINE - 1).fill(null)];
 const putCard = (v: Value) =>
-  (fake.scorecard.t.row = { id: "zz-card", eventId: "e", stageId: "s", playerId: "p", status: "entered", pickUpMarks: null, certifiedBy: "", strokes: JSON.stringify(strokes(v)) });
+  (fake.scorecard.t.row = { id: "zz-card", eventId: "e", stageId: "s", playerId: "p", status: "entered", pickUpMarks: null, certifiedBy: "", strokes: JSON.stringify(strokes(v)), writeNo: 0, sends: "" });
 const putMatch = (v: Value) =>
   (fake.match.t.row = {
-    id: "m", eventId: "e", stageId: "s", holes: JSON.stringify(taps(v)), resultOnly: "", forfeitedBy: "", scoreStatus: "pending", playerAId: "a", playerBId: "b", teamAId: "", teamBId: "", drawnFrom: "",
+    id: "m", eventId: "e", stageId: "s", holes: JSON.stringify(taps(v)), resultOnly: "", forfeitedBy: "", scoreStatus: "pending", playerAId: "a", playerBId: "b", teamAId: "", teamBId: "", drawnFrom: "", under: "", writeNo: 0, sends: "",
   });
 const holdsCard = () => JSON.parse(String(fake.scorecard.t.row!.strokes))[0] as Value;
 const holdsMatch = () => JSON.parse(String(fake.match.t.row!.holes))[0] as Value;
 const card = { eventId: "e", stageId: "s", playerId: "p", settings: DEFAULT_SETTINGS, role: "admin" as const };
+
+/** What the save says of its order: one page, which has heard nothing back, and this press the last on hole 1. */
+const inTurn = (nth: number) => ({ from: { p: "zzannspage1", seen: 0, n: [nth + 1, ...new Array<null>(NINE - 1).fill(null)] }, writer: "zz-ann" });
 
 const TAPPED: Door = {
   name: "a match tapped on a phone (writeTappedHoles)",
@@ -69,8 +78,8 @@ const TAPPED: Door = {
   others: ["B", "H"],
   put: putMatch,
   holds: holdsMatch,
-  save: async ({ sent, read }) =>
-    (await writeTappedHoles({ eventId: "e", matchId: "m", holes: NINE, firstHole: 1, read: taps(read), sent: taps(sent), mayBePartial: true, seen: null, enteredBy: { name: "Ann Zz", playerId: "a" } })).ok,
+  save: async ({ nth, sent, read }) =>
+    (await writeTappedHoles({ eventId: "e", matchId: "m", holes: NINE, firstHole: 1, read: taps(read), sent: taps(sent), mayBePartial: true, seen: null, enteredBy: { name: "Ann Zz", playerId: "a" }, terms: { cup: false, clock: false }, by: "player", order: inTurn(nth) })).ok,
 };
 const READ: Door = {
   name: "a stroke card that says what it read (writeScorecard, readCard: round code and Score entry)",
@@ -78,7 +87,7 @@ const READ: Door = {
   others: [5, 6],
   put: putCard,
   holds: holdsCard,
-  save: async ({ sent, read }) => (await writeScorecard({ ...card, strokes: strokes(sent), readCard: strokes(read) })).ok,
+  save: async ({ nth, sent, read }) => (await writeScorecard({ ...card, strokes: strokes(sent), readCard: strokes(read), order: inTurn(nth) })).ok,
 };
 const REVISION: Door = {
   name: "a stroke card that names its revision (writeScorecard, expectedRevision: My card and a partner's card)",
@@ -86,7 +95,7 @@ const REVISION: Door = {
   others: [5, 6],
   put: putCard,
   holds: holdsCard,
-  save: async ({ sent, read }) => (await writeScorecard({ ...card, strokes: strokes(sent), expectedRevision: cardRevision(strokes(read)) })).ok,
+  save: async ({ nth, sent, read }) => (await writeScorecard({ ...card, strokes: strokes(sent), expectedRevision: cardRevision(strokes(read)), order: inTurn(nth) })).ok,
 };
 /** The rule `saveMatchHoles` asks, on the cards Score entry names: the last one answered, every one sent since, and the one before this tap. */
 const DESK_MATCH: Door = {
@@ -95,10 +104,18 @@ const DESK_MATCH: Door = {
   others: ["B", "H"],
   put: putMatch,
   holds: holdsMatch,
-  save: async ({ sent, read, before }) => {
-    const from = [read, ...before].map((v) => cardRevision(taps(v)));
-    if (overwritesUnseenFromAll(from, cardRevision(taps(holdsMatch())), cardRevision(taps(sent)))) return false;
-    putMatch(sent);
+  save: async ({ nth, sent, read, before }) => {
+    const row = fake.match.t.row!;
+    const stored = taps(holdsMatch());
+    const writeNo = Number(row.writeNo);
+    const sends = readSends(row.sends, NINE);
+    const { from, writer } = inTurn(nth);
+    const page = pageOf({ from, writer }, NINE, "m")!;
+    const named = [read, ...before].some((v) => v === stored[0]);
+    const judged = tapsInOrder({ page, writeNo, sends, read: named ? stored : null, sent: taps(sent), stored, result: false, firstHole: 1, cards: [] });
+    if (!judged.ok) return false;
+    const no = writeNo + (judged.wrote.length > 0 ? 1 : 0);
+    fake.match.t.row = { ...row, holes: JSON.stringify(judged.card), writeNo: no, sends: sendsColumn(sendsAfter({ sends, no, before: stored, after: judged.card, page, took: judged.took, whole: false })) };
     return true;
   },
 };
@@ -188,9 +205,27 @@ describe.each([TAPPED, READ, REVISION, DESK_MATCH])("the same save sent again: $
     expect([await d.save(save), d.holds()]).toEqual([true, mine]);
   });
 });
+describe("a whole stroke card that names nothing it was built on, and a press taken while it is written", () => {
+  it("the card is in, and the press is still known, so the older one writes nothing", async () => {
+    putCard(4);
+    const between = vi.fn(async () => expect(await READ.save({ nth: 1, sent: 4, read: 4, before: [5] }), "CONTROL: the second press is taken").toBe(true));
+    const write = fake.scorecard.updateMany;
+    const first = vi.spyOn(fake.scorecard, "updateMany").mockImplementationOnce(async (a) => {
+      await between();
+      return write(a);
+    });
+    const whole = [4, 3, ...new Array<null>(NINE - 2).fill(null)];
+    const answer = await writeScorecard({ ...card, strokes: whole });
+    first.mockRestore();
+    expect(between, "CONTROL: it landed between the read and the write").toHaveBeenCalledTimes(1);
+    expect([answer.ok, fake.scorecard.t.row!.strokes]).toEqual([true, JSON.stringify(whole)]);
+    expect(await READ.save({ nth: 0, sent: 5, read: 4, before: [] })).toBe(true);
+    expect(holdsCard(), "the second press was forgotten, and the first went over it").toBe(4);
+  });
+});
 describe("the row is busy, and the save fails every time it is tried", () => {
   const busy = [
-    { name: "a match tapped on a phone", door: TAPPED, rows: fake.match, write: () => writeTappedHoles({ eventId: "e", matchId: "m", holes: NINE, firstHole: 1, read: taps("A"), sent: taps("B"), mayBePartial: true, seen: null, enteredBy: { name: "Ann Zz", playerId: "a" } }) },
+    { name: "a match tapped on a phone", door: TAPPED, rows: fake.match, write: () => writeTappedHoles({ eventId: "e", matchId: "m", holes: NINE, firstHole: 1, read: taps("A"), sent: taps("B"), mayBePartial: true, seen: null, enteredBy: { name: "Ann Zz", playerId: "a" }, terms: { cup: false, clock: false }, by: "player" }) },
     { name: "a stroke card", door: READ, rows: fake.scorecard, write: () => writeScorecard({ ...card, strokes: strokes(5), readCard: strokes(4) }) },
   ];
   it.each(busy)("case 18 (Part 2) NEW: $name: the answer is \"Not saved\", and never that somebody changed it elsewhere", async ({ door, rows, write }) => {

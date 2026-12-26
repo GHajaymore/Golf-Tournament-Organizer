@@ -35,8 +35,11 @@ import {
   type MatchStands,
   type SeenByClear,
 } from "@/lib/domain/match-started-from";
+import { concessionOnRecord } from "@/lib/domain/concession-kept";
 import type { MatchOfTheSheet } from "@/lib/domain/match-start";
 import { asDrawn, sidesOf, STAMPED } from "@/lib/domain/drawn-as-seen";
+import { readSends, sendsColumn, sendsOfAMovedCard, type Sends } from "@/lib/domain/save-order";
+import { underStillKept } from "@/lib/services/concession-kept";
 import { matchStartsFor } from "@/lib/services/match-start";
 import { matchSideNames } from "@/lib/services/side-names";
 import { effectiveScoreStatus, settingsOf } from "@/lib/services/tournament";
@@ -84,6 +87,8 @@ export interface OverAMatch {
   startedFrom: unknown;
   /** "The match shown stands over these scores" (`rulingOnACard`). */
   stands?: boolean;
+  /** Who saves the card, for the history where an entry comes back with its concession. */
+  by: string;
 }
 /** What becomes of the match: left as it is, worked from its cards next, or put back already. */
 export type MatchThen = "leave" | "work" | "back";
@@ -102,39 +107,60 @@ export type RuledOnACard =
  *
  * An entry is its own pair's. Drawn again with other players, a match keeps none (`redrawMatchSides`), and what is written here is
  * written for the two sides the save was let in for, and stamped: the database refuses a result that names no draw (A075).
+ *
+ * A CARD THAT MOVES A HOLE SAYS SO ON ITS MATCH, HERE (the late tap, cases 19c and 22, 25 Dec 2026). The match is worked from
+ * its cards after this transaction by a writer that says nothing of the order, and a tap from before the score could land in
+ * between and be written over it. So `finish` stamps each hole whose cell differs (`sendsOfAMovedCard`) at the match's next
+ * number, with `STAMPED`, always: the number and the stamp move together. It needs no page, so a card from a page that says
+ * no order is covered too. A card sent again as it is moves no cell, and says nothing.
  */
 export async function ruleOnTheCard(tx: Prisma.TransactionClient, over: OverAMatch, key: string, now: (stored: readonly CardCell[]) => CardCell[], total: number): Promise<RuledOnACard> {
   const { match, startedFrom, stands } = over;
   const sides: Sides = { teamAId: match.teamAId, teamBId: match.teamBId };
   await tx.$queryRaw`SELECT "id" FROM "Match" WHERE "id" = ${match.id} FOR UPDATE`;
-  const row = await tx.match.findUnique({ where: { id: match.id }, select: ROW_HELD });
+  const row = await tx.match.findUnique({ where: { id: match.id }, select: { ...ROW_HELD, scoredAt: true, writeNo: true, sends: true } });
   if (!row) return { may: "no", words: "That match is no longer in this tournament." };
+  // A concession beneath a result the clock has approved is not kept again with the entry these scores go over.
+  const standing = { ...row, under: await underStillKept(match.id, row, tx) };
   const cards = await matchCards({ id: match.id, ...sides }, total, tx);
   const sheet = { ...match, holes: row.holes };
   const startOf = await matchStartsFor(match.eventId, tx);
   const { startHole } = startOf(sheet);
-  const ruling = rulingOnACard({ row, sides, cards, key, now: now(cards[key] ?? new Array<CardCell>(total).fill(null)), total, startHole, startedFrom, seen: standsKey(match), stands });
+  const before = cards[key] ?? new Array<CardCell>(total).fill(null);
+  const after = now(before);
+  /** The holes whose cell this save changes: what it moves, whatever was pressed. */
+  const moved = Array.from({ length: total }, (_, i) => i).filter((i) => (after[i] ?? null) !== (before[i] ?? null));
+  const ruling = rulingOnACard({ row: standing, sides, cards, key, now: after, total, startHole, startedFrom, seen: standsKey(match), stands });
   if (ruling.may === "no") {
     if (ruling.why === "signed") return { may: "no", words: RESULT_STANDS_MEANWHILE };
     if (ruling.why === "holes") return { may: "no", words: strokesNotSavedOverHolesWords(holesWithScores(row.holes, [])) };
     return { may: "no", words: strokesNotSavedWords(resultInWords(row.holes, startHole, await matchSideNames(match, tx)), sides.teamAId && sides.teamBId ? "sides" : "players") };
   }
-  const left = ruling.then === "back" ? row : leftOnTheRow(row, ruling);
+  const left = ruling.then === "back" ? row : leftOnTheRow(standing, ruling);
   return {
     may: "yes",
     then: ruling.then,
     over: standsKey({ ...row, resultOnly: left.resultOnly }),
     finish: async () => {
+      const holds = Array.from({ length: total }, (_, i) => {
+        const hole = list(row.holes)[i];
+        return typeof hole === "string" ? hole : null;
+      });
+      const stamped = moved.length > 0 ? sendsColumn(sendsOfAMovedCard({ match: readSends(row.sends, total), no: row.writeNo + 1, holds, moved })) : null;
       if (ruling.then === "back") {
         const { entry } = ruling;
-        await tx.match.updateMany({
+        const startsAt = startOf({ ...match, holes: entry.holes }).startHole;
+        const back = putBack(entry, new Date(), startsAt);
+        const { count } = await tx.match.updateMany({
           where: { id: match.id, ...asDrawn(sidesOf(match), match), ...asRead(row) },
-          data: { ...putBack(entry, new Date(), startOf({ ...match, holes: entry.holes }).startHole), ...STAMPED },
+          data: { ...back, ...STAMPED, ...(stamped === null ? {} : { sends: stamped }) },
         });
-      } else if (left.under !== row.under || left.resultOnly !== row.resultOnly) {
+        const line = count > 0 ? concessionOnRecord({ ...match, forfeitedBy: row.forfeitedBy }, back, startsAt) : null;
+        if (line) await tx.auditLog.create({ data: { eventId: match.eventId, matchId: match.id, actor: over.by || "system", ...line } });
+      } else if (stamped !== null || left.under !== row.under || left.resultOnly !== row.resultOnly) {
         await tx.match.updateMany({
           where: { id: match.id, ...asDrawn(sidesOf(match), match), ...asRead(row) },
-          data: { under: left.under, resultOnly: left.resultOnly, ...STAMPED },
+          data: { under: left.under, resultOnly: left.resultOnly, ...STAMPED, ...(stamped === null ? {} : { sends: stamped }) },
         });
       }
     },
@@ -143,7 +169,7 @@ export async function ruleOnTheCard(tx: Prisma.TransactionClient, over: OverAMat
 
 /** The match as the club holds it now, for the answer to a save (`heldAs`). */
 export async function heldMatch(matchId: string): Promise<HeldMatch | undefined> {
-  const row = await prisma.match.findUnique({ where: { id: matchId }, select: ROW_HELD });
+  const row = await prisma.match.findUnique({ where: { id: matchId }, select: { ...ROW_HELD, writeNo: true } });
   return row ? heldAs(row) : undefined;
 }
 
@@ -157,12 +183,18 @@ const standingOf = async (match: StandingMatch, db: Db = prisma): Promise<string
   standingInWords(match, (await matchStartsFor(match.eventId, db))(match).startHole, await matchSideNames(match, db));
 
 /** Every stroke card this match has, players' and sides', as a Clear reads them before it takes them off. */
-type CardOnIt = CardHeld & { id: string };
+type CardOnIt = CardHeld & { id: string; writeNo: number; sends: string };
 export async function cardsOnTheMatch(match: { id: string; eventId: string }, db: Db): Promise<{ players: CardOnIt[]; sides: CardOnIt[] }> {
   const where = { eventId: match.eventId, matchId: match.id };
-  const players = await db.matchScorecard.findMany({ where, select: { id: true, slot: true, strokes: true } });
-  const sides = await db.teamScorecard.findMany({ where, select: { id: true, strokes: true, pickedUp: true } });
+  const players = await db.matchScorecard.findMany({ where, select: { id: true, slot: true, strokes: true, writeNo: true, sends: true } });
+  const sides = await db.teamScorecard.findMany({ where, select: { id: true, strokes: true, pickedUp: true, writeNo: true, sends: true } });
   return { players: players.map((c) => ({ ...c, pickedUp: "[]" })), sides: sides.map((c) => ({ ...c, slot: "" })) };
+}
+
+/** What each stroke card of a match keeps of its presses, for a tap or a Final result that is judged beside them (`withTheCardsPresses`, `pressInOrder`). */
+export async function pressesOnTheCards(match: { id: string; eventId: string }, holes: number, db: Db = prisma): Promise<Sends[]> {
+  const { players, sides } = await cardsOnTheMatch(match, db);
+  return [...players, ...sides].map((card) => readSends(card.sends, holes));
 }
 
 /**

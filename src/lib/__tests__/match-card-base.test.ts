@@ -548,6 +548,53 @@ describe("a phone's own correction pressed while its last save was out (CI run 4
   });
 });
 
+/** The club names a hole by its round's nine, and a match may be played over the other: 3 and 12 are both the third hole of a card of nine. */
+describe("the holes an answer names, on a card of nine", () => {
+  const card = at(blank(), [2, 5]);
+  it.each([{ named: [1, 3, 9], says: "1 to 9" }, { named: [10, 12, 18], says: "10 to 18" }])("are the same three places, whichever nine it says them by: $says", async ({ named }) => {
+    const older = await sendAgainstBase<CardCell>({ save: async () => ({ ok: true, card: blank(), notIn: named }), matchId: "m", sent: card, base: blank(), holes: HOLES });
+    expect(older.ok && older.notIn).toEqual([0, 2, 8]);
+    const refused = await sendAgainstBase<CardCell>({ save: async () => ({ ok: false, error: "zz", card: blank(), theirs: blank(), disputed: named }), matchId: "m", sent: card, base: blank(), holes: HOLES });
+    expect(!refused.ok && refused.disputed).toEqual([0, 2, 8]);
+  });
+  it("CONTROL: a number that is on no such card is no hole of it", async () => {
+    const older = await sendAgainstBase<CardCell>({ save: async () => ({ ok: true, card: blank(), notIn: [0, 19, 3] }), matchId: "m", sent: card, base: blank(), holes: HOLES });
+    expect(older.ok && older.notIn).toEqual([2]);
+  });
+});
+
+/**
+ * "USE THEIRS" (26 Dec 2026). The club said 4, a 6 is on this card that may still land there, and the person is put the two. Hole 1 of two.
+ */
+describe("the club's figure is chosen over this card's own (theirs)", () => {
+  const four: MatchCardCells = [4, null];
+  const chosen = (club: MatchCardCells, writeNo: number | undefined) => {
+    const send = matchCardSender<CardCell>(four, 2, { writeNo });
+    send.pressed(0, 6);
+    const mine = send.copyOf({ strokes: [6, null], read: four }).from?.n[0] ?? 0;
+    send.theirs([0], [6, null], club, four);
+    send.holds(club, four);
+    return { send, mine, read: send.reading(club, club), order: send.copyOf({ strokes: club, read: club }).from };
+  };
+
+  it("the 4 the club had said: a press after the 6, and the hole waits, naming the 6, until a save is taken", async () => {
+    const { send, mine, read, order } = chosen(four, 5);
+    expect(mine, "CONTROL: the 6 was a press").toBeGreaterThan(0);
+    expect({ read, order: order?.n }).toEqual({ read: [6, null], order: [mine + 1, null] });
+    const value = send.copyOf({ strokes: four, read: four });
+    await send({ save: async () => ({ ok: true, card: four, writeNo: 5 }), matchId: "m", value });
+    expect(send.reading(four, four)).toEqual(four);
+  });
+  it("a 7 somebody else has put there since: no press, and nothing waits", () => {
+    const { read, order } = chosen([7, null], 5);
+    expect({ read, order: order?.n }).toEqual({ read: [7, null], order: [null, null] });
+  });
+  it("a page that says no order is left as it was", () => {
+    const { read, order } = chosen(four, undefined);
+    expect({ read, order }).toEqual({ read: four, order: undefined });
+  });
+});
+
 describe("a card in the queue and a concession (queuedFor)", () => {
   /**
    * Only a person's press of a result says what its page drew, and a card in the queue is no such press (24 Dec 2026, second pass). It
@@ -595,7 +642,7 @@ describe("the keeper is wired to it (wiring)", () => {
     expect(src).toMatch(/queue\.push\(queued\(\{ strokes: nextCard, read: sender\.reading\(nextCard, screen\.base\) \}\)\)/);
     // The queued card goes, whole, to the one sender the card keeps for its life (which lifts the read past this
     // phone's own landed saves); the keeper does not build a read of its own beside it.
-    expect(src).toMatch(/useState\(\(\) => matchCardSender<CardCell>\(drawn, holeCount\)\)/);
+    expect(src).toMatch(/useState\(\(\) => matchCardSender<CardCell>\(drawn, holeCount, \{ writeNo: props\.card\.writeNo \}\)\)/);
     expect(src).toMatch(/await sender\(\{ save: props\.save, matchId: props\.match\.id, value \}\)/);
     expect(src).not.toMatch(/sendAgainstBase\(/);
     expect(src).not.toMatch(/base\.current/);

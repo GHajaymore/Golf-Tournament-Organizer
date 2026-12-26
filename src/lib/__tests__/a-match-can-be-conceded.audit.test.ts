@@ -268,7 +268,9 @@ describe("the screen offers it", () => {
   it("offers the undo too, and only once there is one", () => {
     const src = client();
     expect(src).toContain('doForfeit("")');
-    expect(src).toContain("active.forfeitedBy &&");
+    // One on the match, or one kept beneath a card that is won (24 Dec 2026).
+    expect(src).toContain("const concededHere = !!active.forfeitedBy || !!active.concededLine;");
+    expect(src.slice(0, src.indexOf('doForfeit("")')).slice(-900)).toContain("isAdmin && concededHere && (");
   });
 
   it("is organizer-only, matching the action", () => {

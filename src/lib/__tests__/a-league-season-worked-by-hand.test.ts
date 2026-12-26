@@ -31,7 +31,7 @@ const { tournamentFactsFor } = await import("@/lib/services/tournament-facts");
 const { loadEventState } = await import("@/lib/services/tournament");
 const { liveBoard } = await import("@/lib/services/live-board");
 const { LeagueMeetings } = await import("@/components/LeagueMeetings");
-const { RULES_CORRECTED_ON } = await import("@/lib/domain/rule-dates");
+const { MATCH_ENDINGS_FROM, RULES_CORRECTED_ON } = await import("@/lib/domain/rule-dates");
 const { resultOnlyColumn, NO_NINES } = await import("@/lib/domain/result-only");
 
 type Row = Record<string, unknown>;
@@ -211,5 +211,29 @@ describe("the week's sheet and the meeting's card", () => {
     expect(html).toContain("Conceded");
     expect(html).toContain("zz A pair 1 conceded.");
     expect(html).not.toContain("—");
+  });
+  it("a pair that did not turn up has lost, whatever a phone sends for it after: in the meeting and in the pairs' table", async () => {
+    // Five up with four to play, tapped onto the match once A's pair was marked missing. It is on the card, and the point is B's.
+    Object.assign(matchRow("m0-0-0"), { holes: JSON.stringify(["A", "A", "A", "A", "A", null, null, null, null]) });
+    const inTheMeeting = async () => (await leagueMeetings("e", "s0", "match")).flatMap((m) => m.pairings).find((p) => p.matchId === "m0-0-0")!;
+    expect((await inTheMeeting()).points, "CONTROL: nobody marked, and those holes win it").toEqual([1, 0]);
+    Object.assign(matchRow("m0-0-0"), { forfeitedBy: "s0A0", absentSide: "s0A0" });
+    expect(await inTheMeeting()).toMatchObject({ points: [0, 1], finished: true, absence: { answer: "loses" } });
+    const board = await teamMatchBoard("e", "s0", "Four-Ball", 100, 9);
+    expect(board.find((r) => r.teamId === "s0A0")).toMatchObject({ played: 1, wins: 0, losses: 1, points: 0 });
+  });
+  it("a league completed on 20 December was read out with those holes: it keeps the point, and opened again it says why that moved (d6, 25 Dec 2026)", async () => {
+    Object.assign(matchRow("m0-0-0"), { holes: JSON.stringify(["A", "A", "A", "A", "A", null, null, null, null]), forfeitedBy: "s0A0", absentSide: "s0A0" });
+    const said = async () => ({
+      meeting: (await leagueMeetings("e", "s0", "match")).flatMap((m) => m.pairings).find((p) => p.matchId === "m0-0-0")!.points,
+      pairs: (await teamMatchBoard("e", "s0", "Four-Ball", 100, 9)).find((r) => r.teamId === "s0A0")!.points,
+      corrected: (await leagueTable("e", "match", 2)).corrected,
+    });
+    Object.assign(fake.db.Event[0], { status: "completed", completedAt: new Date("2026-12-20T18:00:00Z") });
+    expect(await said()).toEqual({ meeting: [1, 0], pairs: 1, corrected: [] });
+    Object.assign(fake.db.Event[0], { status: "live", completedAt: null });
+    expect(await said(), "opened again").toEqual({ meeting: [0, 1], pairs: 0, corrected: ["no-show"] });
+    Object.assign(fake.db.Event[0], { createdAt: MATCH_ENDINGS_FROM });
+    expect((await said()).corrected, "CONTROL: one set up since never showed the old point").toEqual([]);
   });
 });

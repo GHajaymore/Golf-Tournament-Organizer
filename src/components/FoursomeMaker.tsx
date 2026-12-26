@@ -919,20 +919,20 @@ export function FoursomeMaker({
       </div>
       )}
 
-      {(saveState.savedAt || saveError) && (
-        <p style={{ fontSize: 13, margin: "0 0 10px", color: saveError ? "var(--color-danger)" : "var(--color-neutral-500)" }}>
-          {saveError ? (
-            <><Icon name="warning-circle" /> {saveError}</>
-          ) : (
-            <>
-              <Icon name={saveState.published ? "ph ph-megaphone" : "ph ph-floppy-disk"} />{" "}
-              {sheetStatusLine({
-                published: saveState.published,
-                onScreenIsSaved: shown.source === "saved" || sameSheet(previewSheet, savedSnapshot),
-              })}
-              {shown.source === "saved" && !groupStarted && !publishDoor ? " Re-draw it to change it." : ""}
-            </>
-          )}
+      {/* Save, publish or take back refused: said under the buttons, read out, and kept on the screen while the page settles. */}
+      {saveError && (
+        <p className="form-error" role="alert" style={{ margin: "0 0 10px" }} ref={bringIntoView}>
+          <Icon name="warning-circle" /> {saveError}
+        </p>
+      )}
+      {saveState.savedAt && !saveError && (
+        <p style={{ fontSize: 13, margin: "0 0 10px", color: "var(--color-neutral-500)" }}>
+          <Icon name={saveState.published ? "ph ph-megaphone" : "ph ph-floppy-disk"} />{" "}
+          {sheetStatusLine({
+            published: saveState.published,
+            onScreenIsSaved: shown.source === "saved" || sameSheet(previewSheet, savedSnapshot),
+          })}
+          {shown.source === "saved" && !groupStarted && !publishDoor ? " Re-draw it to change it." : ""}
         </p>
       )}
       {saveWarning && !saveError && (

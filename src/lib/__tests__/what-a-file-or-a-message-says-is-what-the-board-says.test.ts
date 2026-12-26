@@ -9,6 +9,7 @@ import { record as fmtRecord, pts as fmtPts } from "../format";
 import { DEFAULT_SCORING } from "../domain/types";
 import type { HoleResult, Match, Player } from "../domain/types";
 import { readSource } from "./source";
+import { endingWith } from "./match-endings";
 
 /**
  * WHAT GOES OUT OF THE APP SAYS WHAT THE BOARD SAYS (hunt H14, 13 Dec 2026). Invented names only.
@@ -61,7 +62,7 @@ describe("the Nassau file names every leg as the board does (F2)", () => {
 
   it("a conceded match: every leg is decided for the other side, says so, and is never 'in play'", () => {
     // Ann concedes after four holes (Rule 3.2b): all three legs go to Bea.
-    const out = nassauWithEndings(holes18("AAHH"), 1, null, { concededBy: "A", roundClosed: false });
+    const out = nassauWithEndings(holes18("AAHH"), 1, null, endingWith({ concededBy: "A" }));
     expect(out.segments.length).toBe(3);
     for (const s of out.segments) {
       expect(words(s)).toBe("Bea Yew won it, conceded");

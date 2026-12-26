@@ -238,7 +238,7 @@ async function storedStrokes(r: Round): Promise<number[]> {
       { eventId: r.eventId, stageId: r.stage.id, teamId: r.cd.id, matchId: r.match.id, playerId: "", strokes: JSON.stringify(cd) },
     ],
   });
-  await recomputeTeamMatch(r.eventId, r.match, r.stage.format, 18, { name: `${TAG} host`, playerId: "" });
+  await recomputeTeamMatch(r.eventId, r.match, r.stage.format, 18, { name: `${TAG} host`, playerId: "", by: "staff", drew: "" });
   const stored = await prisma.match.findUniqueOrThrow({ where: { id: r.match.id }, select: { holes: true, teamAId: true } });
   const holes = JSON.parse(stored.holes) as Array<"A" | "B" | "H" | null>;
   const cdSlot = stored.teamAId === r.cd.id ? "A" : "B";
@@ -357,7 +357,7 @@ async function storedFourBall(r: Round, gross: Map<Golfer, number[]>): Promise<S
       strokes: JSON.stringify(gross.get(g)),
     })),
   });
-  await recomputeTeamMatch(r.eventId, r.match, r.stage.format, 18, { name: `${TAG} host`, playerId: "" });
+  await recomputeTeamMatch(r.eventId, r.match, r.stage.format, 18, { name: `${TAG} host`, playerId: "", by: "staff", drew: "" });
   const stored = await prisma.match.findUniqueOrThrow({ where: { id: r.match.id }, select: { holes: true, teamAId: true } });
   const holes = JSON.parse(stored.holes) as Array<Slot | null>;
   expect(holes.every((x) => x !== null), "every hole has a stored result").toBe(true);
@@ -456,7 +456,7 @@ describe("a singles match played from its own tees: the tap card and the stored 
           { eventId: r.eventId, matchId: r.match.id, slot: "B", strokes: JSON.stringify(aIsAlder ? grossCedar : grossAlder) },
         ],
       });
-      await deriveMatchFromItsCards(r.eventId, r.match, { name: `${TAG} host`, playerId: "" });
+      await deriveMatchFromItsCards(r.eventId, r.match, { name: `${TAG} host`, playerId: "", by: "staff", drew: "" });
       const stored = JSON.parse((await prisma.match.findUniqueOrThrow({ where: { id: r.match.id }, select: { holes: true } })).holes) as Slot[];
       const byHand = holesByHand([{ gross: grossAlder, strokes: dealt(0, SI) }], [{ gross: grossCedar, strokes: dealt(c - a, SI) }]);
       expect(stored.map((x) => (x === "H" ? "H" : (x === "A") === aIsAlder ? "A" : "B")), "the stored result").toEqual(byHand);

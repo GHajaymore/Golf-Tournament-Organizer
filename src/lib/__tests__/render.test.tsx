@@ -2206,7 +2206,8 @@ describe("roster CSV import", () => {
     entered: false, ...over,
   });
   const result = (over: Partial<MemberImportResult> = {}): MemberImportResult => ({
-    imported: 0, updated: 0, skippedDuplicates: 0, skippedInvalid: 0, unknownColumns: [], nineReplaced: 0, ...over,
+    imported: 0, updated: 0, skippedDuplicates: 0, skippedInvalid: 0, unknownColumns: [], nineReplaced: 0,
+    leftOut: [], sameNameTwice: false, emailNotSaved: [], checkTheName: [], ...over,
   });
 
   it("says how many nine-hole indexes a file replaced without saying 9 or 18, and nothing when there are none", () => {

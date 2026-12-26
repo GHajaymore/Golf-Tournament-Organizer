@@ -14,8 +14,8 @@ import { isFinished } from "./lifecycle-state";
  * Never of the day a tournament was set up, which says nothing about what has been published.
  *
  * ONE LINE TO CHANGE: every date below is `RULES_CORRECTED_ON`, set to the day the corrections reach the clubs (00:00
- * UTC), but for the rules that ship later: each has its own line (`FLIGHT_OF_ONE_RULE_ON`, `BOARDS_NEED_AN_INDEX_ON`). The guide names each day where it says
- * the rule (`guide-steps.ts`); `rule-dates.test.ts` is red until it does, and refuses a date of this kind kept anywhere else.
+ * UTC), but for the rules that ship later: each has its own line (`FLIGHT_OF_ONE_RULE_ON`, `BOARDS_NEED_AN_INDEX_ON`,
+ * `ROUND_ROBIN_RULE_ON`, `MATCH_ENDINGS_RULE_ON`). The guide names each day where it says the rule (`guide-steps.ts`); `rule-dates.test.ts` is red until it does, and refuses a date of this kind kept anywhere else.
  */
 export const RULES_CORRECTED_ON = "2026-12-12T00:00:00Z";
 
@@ -99,6 +99,48 @@ export const BOARDS_NEED_AN_INDEX_ON = "2026-12-25T00:00:00Z";
 
 /** Nothing is worked out hole by hole off a card with no stroke index (`board-without-an-index.ts`). Asked of the completion. */
 export const BOARDS_NEED_AN_INDEX_FROM = new Date(BOARDS_NEED_AN_INDEX_ON);
+
+/**
+ * THE DAY THE ROUND ROBIN'S RULE BEGINS (Golf, 24 Dec 2026): the day it ships, 00:00 UTC. Earlier or later are both wrong, and here is why.
+ *
+ *   - EARLIER: a league completed after this day but before the release was read out on the old round. When the release arrives, its
+ *     table moves to another round with nobody pressing anything.
+ *   - LATER: a league completed after the release but before this day is read by the old rule for good, because the answer is asked of
+ *     its completion and never changes. With a match of Week 2 never played, its final table stands on Week 2 and is added up only that far.
+ *
+ * IT SHIPS WITH THE MATCH ENDINGS BELOW, IN ONE DEPLOY, SO THE TWO DAYS ARE ONE DAY (QA, 26 Dec 2026): never a day still to come, and a deploy
+ * on a later day leaves both lines alone where nothing was completed in between. No other rule shares it unless it ships in the same deploy.
+ * A day that has to move moves BOTH LINES, and the day the guide names under League (`guide-steps.ts`) with it.
+ */
+export const ROUND_ROBIN_RULE_ON = "2026-12-26T00:00:00Z";
+
+/** A round robin is on its earliest unfinished round, or the one whose day has come (`currentRoundIndex`). Asked of the completion. */
+export const ROUND_ROBIN_MOVES_ON_FROM = new Date(ROUND_ROBIN_RULE_ON);
+
+/**
+ * THE DAY THE MONEY OF A MATCH THAT ENDED EARLY IS READ BY HOW IT ENDED (Golf, 25 Dec 2026): THE UTC DAY OF THE MERGE TO MAIN, 00:00 UTC,
+ * AND NEVER A DAY STILL TO COME (Golf, 26 Dec 2026). If the merge falls on another day, move this line, the three places the guide names
+ * the day (`guide-steps.ts`) and the note in `money-rules-version.test.ts` with it.
+ *
+ *   - TOO EARLY, the harmless side: a tournament completed after this day and before the release moves once, to the corrected figure, when
+ *     the release arrives. A release held past midnight therefore leaves this line alone.
+ *   - TOO LATE, for good: a tournament completed after the release and before this day keeps the old figures: the winner every board names
+ *     is paid nothing.
+ *
+ * A LEAGUE'S TABLE READS THE SAME DAY (Golf, 25 Dec 2026): holes sent after a pair did not turn up stop counting (`holesForTheTable`). The
+ * two ship together. The guide names the day for it under League, where it says what a pair that does not turn up costs.
+ *
+ * SO DO THE NASSAU NINES OF A FINAL RESULT (the Golf Pro, 25 Dec 2026): from this day its overall point counts while a nine waits, and a
+ * nine the result proves is the winner's (`ninesKnown`), in the table and the money alike. The guide names the day where it says when a
+ * four-ball goes into the table. TOO LATE is the dear way here: a league made final between the release and this day scores such a match 0-0.
+ * `a-nine-nobody-gave-is-nobodys.audit.test.ts` makes a league final at the real clock, so it is red while this day is ahead.
+ *
+ * The round robin's rule ships in the same deploy, so `ROUND_ROBIN_RULE_ON` is this same day. No other rule shares it unless it does too.
+ */
+export const MATCH_ENDINGS_RULE_ON = "2026-12-26T00:00:00Z";
+
+/** The side games on a match follow how it ended, level card or not, and read no hole of a pair that was not there (`legsEndingOf`); nor does a table (`holesForTheTable`). Asked of the completion. */
+export const MATCH_ENDINGS_FROM = new Date(MATCH_ENDINGS_RULE_ON);
 
 /** What the dates above are asked of. */
 export interface CompletedOn {

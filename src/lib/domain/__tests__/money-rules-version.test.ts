@@ -26,7 +26,7 @@ import { moneyRulesVersion, moneyRulesFingerprint } from "@/lib/domain/money-rul
  * `moneyRulesVersion() === moneyRulesVersion()` passes forever and protects
  * nothing.
  */
-const RECORDED = "mrxprh6";
+const RECORDED = "m1yfs9sb";
 
 const HISTORY: Array<{ version: string; note: string }> = [
   // { version: "m…", note: "2026-09-01 — remainder went to the largest share, not the first" },
@@ -59,6 +59,21 @@ const HISTORY: Array<{ version: string; note: string }> = [
     note:
       "2026-12-12 — a conceded match pays (Rule 3.2b(1)): the match to the other side, and every leg of a Nassau not yet " +
       "decided. It paid nothing before. The fingerprint adds that match; every other figure in it is unchanged.",
+  },
+  {
+    version: "mrxprh6",
+    note:
+      "2026-12-25: a match conceded, whose card the side that conceded has since won (scores sent after it), pays the other " +
+      "side, and so does the eighteen of its Nassau; a nine won on the card stands. It paid the side that had conceded. The " +
+      "fingerprint adds that match; every other figure in it is unchanged.",
+  },
+  {
+    version: "m8bxyvn",
+    note:
+      "2026-12-26: a conceded match whose card is level pays the match to the side it was conceded to, and the eighteen of its " +
+      "Nassau too where a level match stays level; it paid neither. A play-off that was played pays the match to its winner. A pair " +
+      "that did not turn up loses the match and all three legs, whatever holes arrive later. The fingerprint adds those four; every " +
+      "other figure in it is unchanged. A tournament completed before that day keeps what it paid.",
   },
 ];
 

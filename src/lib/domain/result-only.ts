@@ -156,6 +156,9 @@ export function ninesToKeep(overall: NineResult, holeCount: number, nines: Resul
   return { front: nines.front, back: nines.back };
 }
 
+/** Where a conceded match is entered, said where a margin is refused. The phone has no such button, so one sentence serves it and the desk. Of a match between two players only: Score entry has no such place for a pairs' match. */
+const IF_IT_WAS_CONCEDED = "If the match was conceded, the organizer records it under Not played out on Score entry.";
+
 /**
  * Why these three results cannot all be true, or null when they can.
  *
@@ -167,14 +170,25 @@ export function ninesToKeep(overall: NineResult, holeCount: number, nines: Resul
  *   both nines halved                    the match is halved
  *   one nine each                        anything
  *
+ * And a side that wins both nines is at least 2 up over the eighteen, so no match won 1 UP has one winner of both.
+ *
  * Asked only when both nines are given; one nine alone fits any result.
+ *
+ * Two of these refusals can meet a true result, a match CONCEDED (Golf, 26 Dec 2026): 1 up after seventeen with a nine won and a nine level,
+ * and the other side concedes, is every leg to the winner. That is entered as a concession and not as a margin, so both say where, of a
+ * match between two players.
  */
 export function ninesRefusal(
   overall: NineResult,
   nines: ResultOnly,
   names: { a: string; b: string },
+  /** As typed: "3&2", "1 UP". Not read of a halve. */
+  margin: string,
+  /** Whose match it is: two players', or two sides'. */
+  between: "players" | "sides",
 ): string | null {
   const { front, back } = nines;
+  const conceded = between === "players" ? ` ${IF_IT_WAS_CONCEDED}` : "";
   if (front === null || back === null) return null;
   const name = (side: "A" | "B") => (side === "A" ? names.a : names.b);
   if (front === "H" && back === "H") {
@@ -182,10 +196,10 @@ export function ninesRefusal(
   }
   if (front === back) {
     const side = front as "A" | "B";
-    if (overall === side) return null;
+    if (overall === side) return /^1\s*UP$/i.test(margin.trim()) ? `${name(side)} can't win both nines and the match by only 1 up. Check the three results.${conceded}` : null;
     return overall === "H"
       ? `${name(side)} can't win both nines and halve the match. Check the three results.`
-      : `${name(side)} can't win both nines and lose the match. Check the three results.`;
+      : `${name(side)} can't win both nines and lose the match. Check the three results.${conceded}`;
   }
   if (front === "H" || back === "H") {
     const side = (front === "H" ? back : front) as "A" | "B";
@@ -196,6 +210,22 @@ export function ninesRefusal(
   }
   // One nine each: the match can have gone either way, or been halved.
   return null;
+}
+
+/**
+ * THE NINES A FINAL RESULT GIVES, AND THE ONE IT PROVES (the Golf Pro, 25 Dec 2026). The one answer to which nines are known, for the
+ * league's points, the money and the words: a nine still null here is nobody's, scores nothing and pays nobody.
+ *
+ * Whoever wins the match has won at least one nine. So where one nine was given and it is not the match winner's, the other IS the
+ * winner's, whatever the margin and wherever the match began. Of a halved match, the other nine goes the other way. A nine given to
+ * the winner proves nothing of the other. Both nines not given prove nothing here either: off the 1st a 6&4 or bigger proves the front,
+ * off the 10th the back, but a Final result does not know the hole it began on (`storedMatchStart`), so none is worked out.
+ */
+export function ninesKnown(winner: NineResult, nines: ResultOnly): ResultOnly {
+  const given = nines.front ?? nines.back;
+  if (given === null || (winner !== "H" && given === winner)) return nines;
+  const other: NineResult = winner !== "H" ? winner : given === "A" ? "B" : given === "B" ? "A" : "H";
+  return { front: nines.front ?? other, back: nines.back ?? other };
 }
 
 /** Read a nine as sent from a form: "A", "B", "H", or nothing given. */
@@ -250,15 +280,34 @@ export const NINES_HEADING = "Nassau: who won each nine?";
 export const NINES_HELP =
   "Leave these if you don't know yet. The match result saves now. The front and back nine wait until you add them.";
 
-/** After a save that left a nine waiting. */
-export function savedWithNinesWords(nines: ResultOnly): string {
-  const waiting = [nines.front === null ? "Front nine" : null, nines.back === null ? "back nine" : null].filter(
+/** After a save: what the Nassau holds, what waits, and the nine the result proved (`ninesKnown`), which nobody typed. */
+export function savedWithNinesWords(nines: ResultOnly, winner: NineResult, names: { a: string; b: string }): string {
+  const known = ninesKnown(winner, nines);
+  const waiting = [known.front === null ? "Front nine" : null, known.back === null ? "back nine" : null].filter(
     (w): w is string => w !== null,
   );
-  if (waiting.length === 0) return "Result saved. Nassau: all three recorded.";
+  if (waiting.length === 0) {
+    const proved = nines.front === null ? "Front" : nines.back === null ? "Back" : null;
+    const won = known[proved === "Front" ? "front" : "back"];
+    return `Result saved. Nassau: all three recorded.${proved ? ` ${proved} nine: ${won === "A" ? names.a : won === "B" ? names.b : "halved"}. No other result fits.` : ""}`;
+  }
   if (waiting.length === 2) return "Result saved. Nassau: overall recorded. Front nine and back nine waiting.";
   const one = waiting[0];
   return `Result saved. Nassau: overall recorded. ${one.charAt(0).toUpperCase()}${one.slice(1)} waiting.`;
+}
+
+/**
+ * The line under a result the club had already, where the nines it holds are not the ones given here (Golf's ruling d3, 25 Dec 2026).
+ * It names the club's, never the ones sent: the nines pay, and "all three recorded" was said over three nobody had stored. A nine the
+ * result proves is named too (`ninesKnown`): it pays, so it is not waiting.
+ */
+export function ninesStoodWords(club: ResultOnly, names: { a: string; b: string }, at: "desk" | "phone", winner: NineResult): string {
+  const nine = (v: NineResult | null) => (v === null ? "waiting" : v === "H" ? "halved" : v === "A" ? names.a : names.b);
+  const known = ninesKnown(winner, club);
+  const holds = `front nine ${nine(known.front)}, back nine ${nine(known.back)}`;
+  return at === "desk"
+    ? `the result was already saved. The nines typed here were not: the club holds ${holds}, entered since. Add the nines again if yours are right.`
+    : `Result already saved. The nines here were not. The club has ${holds}. Enter them again if yours are right.`;
 }
 
 /** The countback on a result-only halve: nothing to count back. */
@@ -267,15 +316,16 @@ export const RESULT_ONLY_COUNTBACK =
 
 /**
  * A league or team table counted in Nassau points, against a pairing whose
- * nines wait: "Not in the table yet. Waiting on the front and back nine."
+ * nines nobody has given (the Golf Pro, 25 Dec 2026). The match is over, so its overall point is in the table at once:
  *
- * Nothing of the pairing is in the table while a nine waits, not even the
- * overall: a table counts a pairing once it is finished, every column at once
- * (`pairingFinished`, the team-match train's rule, which supersedes "1 of 3
- * points in" from the first cut of QS2).
+ *   open         the nines can still be added: "Overall counted. Waiting on the front and back nine."
+ *   final        the results are final and nobody can: "Overall only. The front and back nine were not given."
+ *   not-counted  a tournament made final before that rule keeps its table, where nothing of the match was counted.
  */
-export function nassauPointsWaitingWords(waiting: { front: boolean; back: boolean }): string | null {
+export function nassauPointsWaitingWords(waiting: { front: boolean; back: boolean }, is: "open" | "final" | "not-counted"): string | null {
   if (!waiting.front && !waiting.back) return null;
-  const which = waiting.front && waiting.back ? "the front and back nine" : waiting.front ? "the front nine" : "the back nine";
-  return `Not in the table yet. Waiting on ${which}.`;
+  const both = waiting.front && waiting.back;
+  const which = both ? "the front and back nine" : waiting.front ? "the front nine" : "the back nine";
+  if (is === "final") return `Overall only. T${which.slice(1)} ${both ? "were" : "was"} not given.`;
+  return `${is === "open" ? "Overall counted" : "Not in the table yet"}. Waiting on ${which}.`;
 }

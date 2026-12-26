@@ -161,6 +161,20 @@ describe("the entry list imported from a file with a Tee column", () => {
     expect(row?.courseHandicap).toBe(9);
   });
 
+  it("a cell that says there is nothing in it asks for nothing: N/A is a blank at the check, at the import and on Members", async () => {
+    as(own);
+    const file = ["Name,Email,Phone,Handicap,Tee", `${name("Fin")},${at("fin")},07700 900149,9,N/A`, `${name("Joy")},${at("joy")},07700 900150,9,none`];
+    const check = await checkTheList(file);
+    expect(wordsIn(rowOf(check, "Fin"))).not.toMatch(/tees called/);
+    expect(wordsIn(rowOf(check, "Joy"))).not.toMatch(/tees called/);
+    const res = await bringIn(file);
+    expect(res.teesNotSet, "named as a player whose tees could not be found").toBeUndefined();
+    for (const who of ["fin", "joy"]) {
+      expect(await entry(who)).toMatchObject({ preferredTee: "", teeId: null });
+      expect(await onMembers(who)).toBe("");
+    }
+  });
+
   it("CONTROL: a file with no Tee column still comes in, with nothing said about tees", async () => {
     as(own);
     await bringIn(["Name,Email,Phone,Handicap", `${name("Eve")},${at("eve")},07700 900145,9`]);
@@ -264,6 +278,29 @@ describe("Check the list says what the Tee column will do, before anything is sa
     const res = await checkTheList(["Name,Email,Phone,Handicap,Tee", `${name("Uma")},${at("uma")},07700 900158,11,Yellow`]);
     expect(wordsIn(res)).toContain(SAID.noCourse);
     expect(wordsIn(res)).not.toContain(SAID.ownLine);
+  });
+
+  /*
+   * A file sent again after the first press was stopped (A1): everybody is in, and those the press never reached are on no tees of their
+   * own. "Their tees stay as they are." called that whole. The row is skipped all the same: it says so, and where to set them.
+   */
+  it("a player already in the field on no tees yet: the row says so and where to set them, and only where a set of their own counts", async () => {
+    as(own);
+    const row = (who: string, phone: string, tee: string) => `${name(who)},${at(who.toLowerCase())},07700 ${phone},11,${tee}`;
+    await bringIn(["Name,Email,Phone,Handicap,Tee", row("Nia", "900176", ""), row("Vic", "900177", "")]);
+    const res = await checkTheList(["Name,Email,Phone,Handicap,Tee", row("Nia", "900176", "yellow"), row("Vic", "900177", "Purple")]);
+    expect(rowOf(res, "Nia").skip).toBe("duplicate");
+    expect(wordsIn(rowOf(res, "Nia"))).toContain(SAID.duplicateOnNone);
+    expect(wordsIn(rowOf(res, "Nia")), "called whole when she is on no tees of her own").not.toContain(SAID.duplicateKeeps);
+    // CONTROL: a cell that names no set of the course asks for nothing that could be set.
+    expect(wordsIn(rowOf(res, "Vic"))).not.toContain(SAID.duplicateOnNone);
+    expect(wordsIn(rowOf(res, "Vic"))).toContain(SAID.duplicateKeeps);
+    // CONTROL: one set of tees for everyone. A set of his own would not count, so he is not sent to Entries for one.
+    as(one);
+    await bringIn(["Name,Email,Phone,Handicap,Tee", row("Sam", "900178", "")]);
+    const there = await checkTheList(["Name,Email,Phone,Handicap,Tee", row("Sam", "900178", "Yellow")]);
+    expect(rowOf(there, "Sam").skip).toBe("duplicate");
+    expect(wordsIn(rowOf(there, "Sam"))).not.toContain(SAID.duplicateOnNone);
   });
 
   it("says a hand-set tee stays, on the row the file would skip", async () => {

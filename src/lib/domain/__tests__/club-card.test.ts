@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { writeWhatChanged } from "../card-write";
 import {
-  asideForgotten, asideHoles, cardAnswered, cardSent, cardToSend, clubAgreed, clubHolds, clubNow, forgottenOn, heardLate, isAside, keptOverOurOwn, memoryFound, memoryKept, memoryLeft,
+  asideForgotten, asideHoles, cardAnswered, cardSent, cardToSend, clubAgreed, clubHolds, clubNow, clubsChosen, forgottenOn, heardLate, isAside, keptOverOurOwn, memoryFound, memoryKept, memoryLeft,
   notOkAnswer, onlyAside, onlyOurs, pressedOn, readWherePutBack, reopened, thrownAnswer,
   type ClubCard, type KeptMemory, type Unheard,
 } from "../club-card";
@@ -334,5 +334,72 @@ describe("a page opened again", () => {
     expect(left([], [], [[0, [6]]], false), "handed over meanwhile: nothing comes back").toEqual([]);
     expect(left([[0, [6]], [1, [3]]], [[0, [6]]], []), "the 6 is in: the other page's 3 stays").toEqual([[1, [3]]]);
     expect(left([[0, [5, 6], 1]], [[0, [5]]], []), "the 5 is in: the mark on the 6 stays").toEqual([[0, [6], 1]]);
+  });
+});
+
+/**
+ * THE CLUB'S FIGURE IS CHOSEN OVER THIS PHONE'S OWN (26 Dec 2026): "Use theirs" on hole 1. The club has a 4 there, this phone a 6 that
+ * may be at the club or still on its way. The two at the screens are in `the-clubs-is-shown-only-while-it-is.test.tsx`.
+ */
+describe("the club's figure is chosen over this phone's own", () => {
+  type Asked = { mine: Hole; theirs: Hole; base: Hole; said: Hole | undefined };
+  const chosen = ({ mine, theirs, base, said }: Asked, club: ClubCard<number> = clubHolds<number>([4])) =>
+    clubsChosen<number>(club, { holes: [0], mine: [mine], theirs: [theirs], base: [base], said: [said] });
+
+  it.each<Asked & { goes: boolean; why: string }>([
+    { mine: 6, theirs: 4, base: 4, said: 4, goes: true, why: "the 4 this page was drawn with: the 6 can still land on it" },
+    { mine: 6, theirs: 4, base: null, said: 4, goes: true, why: "a found card read as blank: the 4 was there all along" },
+    { mine: 6, theirs: 7, base: 7, said: 4, goes: true, why: "the 7 this card was read as" },
+    { mine: 6, theirs: 7, base: 4, said: undefined, goes: true, why: "the club was never heard on this hole: not known, so it goes" },
+    { mine: null, theirs: 4, base: 4, said: 4, goes: true, why: "a blank is a score like any other" },
+    { mine: 6, theirs: 7, base: 4, said: 4, goes: false, why: "somebody else's for certain: the club refuses the 6 there" },
+    { mine: 6, theirs: 7, base: null, said: 4, goes: false, why: "the same, on a found card" },
+    { mine: 4, theirs: 4, base: 4, said: 4, goes: false, why: "nothing was chosen between" },
+  ])("$mine here, $theirs chosen, read as $base, last said $said: it is a press is $goes ($why)", ({ goes, mine, ...asked }) => {
+    const { goes: pressed, unheard } = chosen({ mine, ...asked });
+    expect({ pressed, unheard: memoryKept<number>(unheard) }).toEqual(goes ? { pressed: [0], unheard: [[0, [mine]]] } : { pressed: [], unheard: [] });
+  });
+
+  it("the hole then waits, though the card says what the club last said, until a save is taken; a refusal answers for nothing", () => {
+    const { unheard } = chosen({ mine: 6, theirs: 4, base: 4, said: 4 });
+    const club: ClubCard<number> = { read: [4], unheard };
+    expect(cardToSend<number>([4], club)).toEqual({ read: [6], waits: [0] });
+    const going = cardSent(club, { sent: [4], read: [6], n: 3 });
+    expect(cardToSend<number>([4], cardAnswered(going, 3, { is: "taken", stored: [4] }))).toEqual({ read: [4], waits: [] });
+    expect(cardToSend<number>([4], cardAnswered(going, 3, { is: "refused" }))).toEqual({ read: [6], waits: [0] });
+  });
+
+  it("a 6 remembered already is not added again, and one sent before another stays beside it", () => {
+    const sent = (v: number) => cardSent(clubHolds<number>([4]), { sent: [v], read: [4], n: 1 });
+    const asked: Asked = { mine: 6, theirs: 4, base: 4, said: 4 };
+    expect(memoryKept<number>(chosen(asked, sent(6)).unheard)).toEqual([[0, [6]]]);
+    expect(memoryKept<number>(chosen(asked, sent(5)).unheard)).toEqual([[0, [5, 6]]]);
+  });
+
+  it("a 7 that is out as the third save when the 4 is chosen: that save refused answers for nothing, and the hole waits until a save is taken", () => {
+    const out = cardSent(clubHolds<number>([4]), { sent: [7], read: [4], n: 3 });
+    const { unheard } = chosen({ mine: 7, theirs: 4, base: 4, said: 4 }, out);
+    const refused = cardAnswered<number>({ read: [4], unheard }, 3, { is: "refused" });
+    expect(cardToSend<number>([4], refused)).toEqual({ read: [7], waits: [0] });
+    expect(cardToSend<number>([4], cardAnswered<number>(out, 3, { is: "refused" })).waits, "CONTROL: nothing chosen, and the 7 is known not to be there").toEqual([]);
+    const going = cardSent(refused, { sent: [4], read: [7], n: 4 });
+    expect(cardToSend<number>([4], cardAnswered(going, 4, { is: "taken", stored: [4] }))).toEqual({ read: [4], waits: [] });
+  });
+
+  it("the 6 chosen over keeps its place before a 7 sent after it: the latest is still the one named", () => {
+    const six = cardSent(clubHolds<number>([4]), { sent: [6], read: [4], n: 1 });
+    const seven = cardSent(six, { sent: [7], read: [4], n: 2 });
+    expect(memoryKept<number>(chosen({ mine: 6, theirs: 4, base: 4, said: 4 }, seven).unheard)).toEqual([[0, [6, 7]]]);
+  });
+
+  it("a hole set aside stays set aside, and is no press", () => {
+    const aside = memoryFound<number>([[0, [6], 1]]);
+    const { goes, unheard } = chosen({ mine: 6, theirs: 4, base: 4, said: 4 }, { read: [4], unheard: aside });
+    expect({ goes, unheard: memoryKept<number>(unheard) }).toEqual({ goes: [], unheard: [[0, [6], 1]] });
+  });
+
+  it("only the holes asked about, each judged for itself", () => {
+    const { goes, unheard } = clubsChosen<number>(clubHolds<number>([4, 4, 4]), { holes: [0, 1], mine: [6, 6, 6], theirs: [4, 7, 4], base: [4, 4, 4], said: [4, 4, 4] });
+    expect({ goes, unheard: memoryKept<number>(unheard) }).toEqual({ goes: [0], unheard: [[0, [6]]] });
   });
 });

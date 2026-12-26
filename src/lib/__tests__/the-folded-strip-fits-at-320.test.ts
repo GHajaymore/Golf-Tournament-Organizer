@@ -126,18 +126,23 @@ describe("A7: the folded strip fits at 320 and 393", () => {
       ["results-final", ACT_WORDS.award],
       ["complete", ACT_WORDS.reopen],
       ["live", ACT_WORDS.closeRound("Session 12")],
-      // Between rounds and before the first tee the act is the next sheet (Close is only pressed while a round is live).
+      // Between rounds and before the first tee the act is the next sheet.
       ["between-rounds", publishTimesAct("Round 12")],
+      // …or, every match of a league's round over and the next round's day still to come, the round's close (18 Dec 2026).
+      ["between-rounds", ACT_WORDS.closeRound("Round 12")],
+      // A league held on a round by one match still out (18 Dec 2026): while it is live, and between its evenings.
+      ["live", ACT_WORDS.openRoundScores("Round 12")],
+      ["between-rounds", ACT_WORDS.openRoundScores("Round 12")],
       ["upcoming", publishTimesAct("Round 12")],
     ];
     const all = [...strips, ...acts.map(([phase, a]) => ({ cell: `act · ${phase} · ${a}`, phase, phaseWord: PHASE_WORDS[phase], refused: false, presses: [a] }))];
     expect(strips.length).toBeGreaterThan(30);
     const tight = all.filter((s) => !fitsAt(320, fixedParts(s)) || !fitsAt(393, fixedParts(s))).map((s) => s.cell);
     expect(tight).toEqual([]);
-    // At 393 and 320 only the longest sheet press takes a second row: beside the long phase at 393, beside either at 320.
+    // At 393 only the longest sheet press takes a second row, beside the long phase; at 320 beside either, and so does a league's scores press.
     const rows = (viewport: number) => [...new Set(all.filter((s) => !oneRow(viewport, fixedParts(s))).map((s) => s.cell.startsWith("act · ") ? s.cell : `${s.phase} strip`))].sort();
     expect(rows(393)).toEqual(["act · between-rounds · Publish Round 12's tee times"]);
-    expect(rows(320)).toEqual(["act · between-rounds · Publish Round 12's tee times", "act · upcoming · Publish Round 12's tee times"]);
+    expect(rows(320)).toEqual(["act · between-rounds · Open Round 12 scores", "act · between-rounds · Publish Round 12's tee times", "act · upcoming · Publish Round 12's tee times"]);
     // …and past 430 every strip is one row, which is where the stylesheet stops allowing a second.
     expect(rows(WRAPS_BELOW)).toEqual([]);
   });

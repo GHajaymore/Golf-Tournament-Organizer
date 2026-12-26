@@ -4,7 +4,7 @@ import { useStateHere } from "./useStateHere";
 import { HoleByHoleCard, type CardPlayer } from "@/components/HoleByHoleCard";
 import { saveScorecard } from "@/app/actions/tournament";
 import { useClubCard, type ClubAnswer } from "@/components/useClubCard";
-import { cardRevision, combineHoleSyncs, setAsideWords, type HoleSync, type SyncStatus } from "@/lib/domain/pending-card";
+import { cardRevision, combineHoleSyncs, refusalOf, refusalThrown, setAsideWords, strokeCardKeptAs, type CardsKeptBy, type HoleSync, type KeptAs, type SyncStatus } from "@/lib/domain/pending-card";
 import type { AsideHole } from "@/lib/domain/club-card";
 import { takenInWords, type TakenIn } from "@/lib/domain/card-write";
 import type { PinSheet } from "@/lib/domain/pin-sheet";
@@ -12,6 +12,7 @@ import { cardPickUps, pickUpFigure, type PointsTable } from "@/lib/domain/card-p
 import { figuresOf, holedIn, keptCard, marksOf, pickedUpAt, type KeptHole } from "@/lib/domain/phone-card";
 import { isPartnerCardSigned } from "@/lib/domain/card-approval";
 import type { DrawnFor } from "@/lib/domain/card-drawn-for";
+import { ordered, type SaveFrom } from "@/lib/domain/save-order";
 
 export interface GroupPartner {
   id: string;
@@ -19,6 +20,8 @@ export interface GroupPartner {
   /** Each hole's figure and what was said of it (`KeptHole`). Plain figures are a card nobody has marked. */
   strokes: KeptHole[];
   revision: string;
+  /** The club's number for the card, 0 where nobody has begun one: what each save says it has seen (`useClubCard`). */
+  writeNo?: number;
   /**
    * Handicap strokes per hole for THIS partner, resolved on the server the
    * same way as the holder's own. Absent means none to show.
@@ -38,16 +41,22 @@ export type PartnerSave = (
   card: KeptHole[],
   revision: string,
   read: KeptHole[],
+  /** Which press on each hole is the last, where the page says it. */
+  from?: SaveFrom,
 ) => Promise<ClubAnswer>;
 
-/** The signed-in marker's door, with what was said of each hole beside its figure (A063). */
-const saveSignedIn = async (stageId: string, partnerId: string, card: KeptHole[], revision: string, drawnFor: DrawnFor): Promise<ClubAnswer> => {
-  const res = await saveScorecard(stageId, partnerId, figuresOf(card), revision, undefined, { pickUps: marksOf(card), drawnFor });
-  // Another round's card: nobody's figure to choose between, so it is a refusal in words and the holes stay on the phone.
-  if (!res.ok && res.refused) throw new Error(res.refused);
+/**
+ * The signed-in marker's door, with what was said of each hole beside its figure (A063). With the order of its presses goes the card
+ * this phone read as well: a revision says only that the card has moved, and not that nobody touched the hole pressed here.
+ */
+const saveSignedIn = async (stageId: string, partnerId: string, card: KeptHole[], revision: string, drawnFor: DrawnFor, read: KeptHole[], from: SaveFrom | undefined): Promise<ClubAnswer> => {
+  const inOrder = from ? { from, readPickUps: marksOf(read) } : {};
+  const res = await saveScorecard(stageId, partnerId, figuresOf(card), revision, from ? figuresOf(read) : undefined, { pickUps: marksOf(card), drawnFor, ...inOrder });
+  // Nobody's figure to choose between, so it is a refusal in words, with every mark the club put on it: whether the holes stay on the phone.
+  if (!res.ok && res.refused) throw refusalThrown(refusalOf(res, res.refused));
   return res.ok
-    ? { ok: true, revision: res.revision, stored: keptCard(res.stored, res.storedPickUps, card.length) }
-    : { ok: false, conflict: { revision: res.conflict.revision, strokes: keptCard(res.conflict.strokes, res.conflict.pickUps, card.length) } };
+    ? { ok: true, revision: res.revision, stored: keptCard(res.stored, res.storedPickUps, card.length), ...ordered(res) }
+    : { ok: false, conflict: { revision: res.conflict.revision, strokes: keptCard(res.conflict.strokes, res.conflict.pickUps, card.length) }, ...ordered(res) };
 };
 
 type GroupScoringProps = {
@@ -57,6 +66,8 @@ type GroupScoringProps = {
    * group's epoch, 2026-11-05) — the same answer shape, so the same queue.
    */
   savePartner?: PartnerSave;
+  /** Who keeps these cards on this phone, and the round by its label: written beside each partner's copy (`strokeCardKeptAs`). */
+  keptBy?: CardsKeptBy | null;
   /**
    * A STABLEFORD round, and which table: every row on the hole may pick up
    * (Rule 21.1b), recorded as that player's own net double bogey, the handicap
@@ -142,6 +153,7 @@ function GroupCards({
   firstHole = 1,
   pointsTable = null,
   savePartner,
+  keptBy = null,
 }: GroupScoringProps) {
   const [cards, setCards] = useStateHere<Record<string, KeptHole[]>>(() =>
     Object.fromEntries(partners.map((p) => [p.id, Array.from({ length: holes }, (_, i) => p.strokes[i] ?? null)])),
@@ -203,6 +215,7 @@ function GroupCards({
           presses={presses}
           holding={holding(figuresOf(cards[p.id] ?? []))}
           save={savePartner}
+          kept={strokeCardKeptAs(keptBy, { stageId, playerId: p.id, name: p.name, firstHole })}
           onStatus={report}
           onTheirs={takeTheirs}
           onKept={putCard}
@@ -291,6 +304,7 @@ function PartnerQueue({
   presses,
   holding,
   save,
+  kept,
   onStatus,
   onTheirs,
   onKept,
@@ -306,6 +320,8 @@ function PartnerQueue({
   holding: boolean;
   /** Absent: the signed-in card's own `saveScorecard`, looked up only when a card is sent. */
   save?: PartnerSave;
+  /** Whose card this is and who keeps it, for its copy on the phone. */
+  kept: KeptAs | null;
   onStatus: (id: string, s: SyncStatus, holes: HoleSync[]) => void;
   onTheirs: (id: string, name: string, taken: TakenIn) => void;
   /** The card with this phone's unsent holes put back. */
@@ -322,8 +338,14 @@ function PartnerQueue({
     // The partner's card as the server held it when this view opened.
     drawn,
     revision: partner.revision,
-    write: (card, read, revision) =>
-      save ? save(stageId, partner.id, card, revision, read) : saveSignedIn(stageId, partner.id, card, revision, drawnFor),
+    writeNo: partner.writeNo,
+    kept,
+    write: (card, read, revision, from) =>
+      save
+        ? from
+          ? save(stageId, partner.id, card, revision, read, from)
+          : save(stageId, partner.id, card, revision, read)
+        : saveSignedIn(stageId, partner.id, card, revision, drawnFor, read, from),
     shown,
     take: (taken) => onTheirs(partner.id, partner.name, taken),
   });

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { levelMatchIs, levelMatchSteps, type MatchTiebreakKey } from "../domain/match-tiebreak";
+import { levelMatchIs, levelMatchPlaysOn, levelMatchSteps, type MatchTiebreakKey } from "../domain/match-tiebreak";
 import { DEFAULT_TIEBREAKERS } from "../domain/types";
 import { isSinglesMatchRound, singlesMatchAllowance } from "../round-allowance";
 import { tournamentTerms, type TermsInput } from "../rules";
@@ -107,6 +107,18 @@ describe("what a level match does, by the kind of round", () => {
     expect(["Bracket Stage", "Single Match Stage", "Team Session", "Round Robin"].map(levelMatchIs)).toEqual(["extra-holes", "extra-holes", "halved", "countback"]);
     expect(["Bracket Stage", "Single Match Stage", "Team Session"].map((t) => levelMatchSteps(t, COUNTBACK))).toEqual([[], [], []]);
     expect(levelMatchSteps("Round Robin", COUNTBACK)).toEqual(COUNTBACK);
+    // Carried on, hole by hole: always in the first two, never in a cup, and in a round robin where the club's steps come to it.
+    const carriedOn = (steps: MatchTiebreakKey[]) => ["Bracket Stage", "Single Match Stage", "Team Session", "Round Robin"].map((t) => levelMatchPlaysOn(t, steps));
+    expect([carriedOn([]), carriedOn(["last-9", "last-1"]), carriedOn(["last-9", "sudden-death"])]).toEqual([
+      [true, true, false, false],
+      [true, true, false, false],
+      [true, true, false, true],
+    ]);
+    // Halved before the sudden death: the steps stop there, so a round robin's match is left level and nobody plays on.
+    expect([carriedOn(["halved", "sudden-death"]), carriedOn(["last-9", "sudden-death", "halved"])]).toEqual([
+      [true, true, false, false],
+      [true, true, false, true],
+    ]);
   });
 
   describe("two members' record against each other", () => {

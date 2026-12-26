@@ -39,8 +39,11 @@ export function CloseThisRound({
   today,
   missing,
   withdrawDoor,
+  held = "",
   lockedBecause = "",
 }: {
+  /** A league held here by a match still out or by the next round's own day (`eventNext`'s `held`): what opens the next round, over the tick that does it. "" for none. */
+  held?: string;
   /** The tournament is completed (WA-7): why the tick is shut, "" while it is open. */
   lockedBecause?: string;
   stageId: string;
@@ -69,7 +72,7 @@ export function CloseThisRound({
 }) {
   const waiting = !closed && missing.length > 0;
   const working = noCardReturnedWords(label);
-  // A round with no tick holds only the window, and says so: an open knockout or round of match points has no place for closing to take.
+  // A round with no tick holds only the window, and says so: an open knockout or cup session of match points has no place for closing to take.
   const title = tick ? `Close ${label}` : `Scoring window for ${label}`;
   // A match round counts MATCHES (`matchesState`), never cards or places; any other round without cards says only open or closed.
   const state = cardsCounted
@@ -92,6 +95,7 @@ export function CloseThisRound({
         )}
         {tick && (
           <div>
+            {held && <p data-round-held style={{ margin: "0 0 10px", fontSize: 14, overflowWrap: "anywhere" }}>{held}</p>}
             <p className="card-title" style={{ fontSize: 14, margin: "0 0 6px" }}>Is this round over?</p>
             <RoundClosedControl stageId={stageId} closed={closed} kind={kind} tickGoes={tickGoes} infoBehind lockedBecause={lockedBecause} />
           </div>

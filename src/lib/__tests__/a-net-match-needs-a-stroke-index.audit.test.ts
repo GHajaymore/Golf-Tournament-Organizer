@@ -122,13 +122,13 @@ const storedHoles = async (id: string) => JSON.parse((await prisma.match.findUni
 describe("a singles match on a card with pars and no stroke index", () => {
   it("NET: refused in words, and nothing is stored", async () => {
     const m = await singles("net");
-    await expect(deriveMatchFromItsCards(eventId, m, { name: "The committee", playerId: "" })).rejects.toThrow(WORDS);
+    await expect(deriveMatchFromItsCards(eventId, m, { name: "The committee", playerId: "", by: "staff", drew: "" })).rejects.toThrow(WORDS);
     expect((await storedHoles(m.id)).every((h: unknown) => h === null)).toBe(true);
   });
 
   it("CONTROL, GROSS: the same card scores. Hole 1 is the 4 against the 5, the other seventeen halved", async () => {
     const m = await singles("gross");
-    await deriveMatchFromItsCards(eventId, m, { name: "The committee", playerId: "" });
+    await deriveMatchFromItsCards(eventId, m, { name: "The committee", playerId: "", by: "staff", drew: "" });
     expect(await storedHoles(m.id)).toEqual(["A", ...new Array(17).fill("H")]);
   });
 });
@@ -137,14 +137,14 @@ describe("a team match on a card with pars and no stroke index", () => {
   it("NET: refused in words, and nothing is stored", async () => {
     const { row, stageId } = await team("net");
     await expect(
-      recomputeTeamMatch(eventId, { id: row.id, stageId, teamAId: row.teamAId, teamBId: row.teamBId }, "Scramble", 18, { name: "The committee", playerId: "" }),
+      recomputeTeamMatch(eventId, { id: row.id, stageId, teamAId: row.teamAId, teamBId: row.teamBId }, "Scramble", 18, { name: "The committee", playerId: "", by: "staff", drew: "" }),
     ).rejects.toThrow(WORDS);
     expect((await storedHoles(row.id)).every((h: unknown) => h === null)).toBe(true);
   });
 
   it("CONTROL, GROSS: the same card scores. Hole 1 is the 4 against the 5, the other seventeen halved", async () => {
     const { row, stageId } = await team("gross");
-    await recomputeTeamMatch(eventId, { id: row.id, stageId, teamAId: row.teamAId, teamBId: row.teamBId }, "Scramble", 18, { name: "The committee", playerId: "" });
+    await recomputeTeamMatch(eventId, { id: row.id, stageId, teamAId: row.teamAId, teamBId: row.teamBId }, "Scramble", 18, { name: "The committee", playerId: "", by: "staff", drew: "" });
     expect(await storedHoles(row.id)).toEqual(["A", ...new Array(17).fill("H")]);
   });
 });

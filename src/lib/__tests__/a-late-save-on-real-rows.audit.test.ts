@@ -3,6 +3,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { PrismaClient } from "@prisma/client";
 import { cardAnswered, cardSent, cardToSend, clubHolds, type ClubCard } from "@/lib/domain/club-card";
 import type { KeptCell } from "@/lib/domain/kept-typing";
+import { openPage, pressesOnACard, type OpenPage } from "@/lib/domain/page-presses";
+import type { SaveFrom } from "@/lib/domain/save-order";
 import type { HoleResult } from "@/lib/domain/types";
 import { cardAsShown } from "./card-as-shown";
 import { asShown } from "./as-shown";
@@ -21,20 +23,30 @@ import { parkedRows } from "./parked-rows";
  * leaving it, handed to a door now, later, or twice. WHATEVER A SAVE COMES TO CARRY (the page's name, its number, what
  * each hole was a press of) is added in `sent()` and read in the doors below it, and nowhere else in this file.
  *
+ * Since 24 Dec 2026 a page that was told the club's number says the order of its presses, by the app's own maker of it
+ * (`pressesOnACard`). A phone here is such a page where it is given that number, and a page from before it where it is not.
+ *
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/a-late-save-on-real-rows.audit.test.ts
  */
 const prisma = new PrismaClient();
 const TAG = "ZZ-AUDIT-LATESAVE";
 
-const at = vi.hoisted(() => ({ worksThatFail: 0 }));
+const at = vi.hoisted(() => ({ worksThatFail: 0, landsBeforeTheWork: null as null | (() => Promise<unknown>) }));
 let signedIn: { eventId: string; email: string; viewRole: string; name: string; role: string } | null = null;
 let code: { eventId: string; stageId: string; playerId: string; playerName: string; roundLabel: string } | null = null;
 vi.mock("@/lib/auth", () => ({ getSession: async () => signedIn, setActiveEvent: async () => {} }));
 vi.mock("@/lib/play-auth", () => ({ getPlaySession: async () => code, createPlaySession: async () => {}, destroyPlaySession: async () => {} }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
-/** Working a match from its cards, made to fail when a row asks for it (case 37). Otherwise the app's own. */
+/** Working a match from its cards, made to fail when a row asks for it (case 37), or to wait while another phone's save lands whole. Otherwise the app's own. */
 vi.mock("@/lib/services/match-from-cards", async (original) => {
   const real = await original<typeof import("@/lib/services/match-from-cards")>();
+  const { landsFreely } = await import("./lands-in-between");
+  /** The card is stored by now, and nothing is held. */
+  const letItLand = async () => {
+    const run = at.landsBeforeTheWork;
+    at.landsBeforeTheWork = null;
+    if (run) await landsFreely(run);
+  };
   const perhapsFail = () => {
     if (at.worksThatFail === 0) return;
     at.worksThatFail -= 1;
@@ -44,10 +56,12 @@ vi.mock("@/lib/services/match-from-cards", async (original) => {
     ...real,
     deriveMatchFromItsCards: async (...args: Parameters<typeof real.deriveMatchFromItsCards>) => {
       perhapsFail();
+      await letItLand();
       return real.deriveMatchFromItsCards(...args);
     },
     recomputeTeamMatch: async (...args: Parameters<typeof real.recomputeTeamMatch>) => {
       perhapsFail();
+      await letItLand();
       return real.recomputeTeamMatch(...args);
     },
   };
@@ -82,30 +96,55 @@ interface Sent<T> {
   heard: T[];
   page: string;
   press: number;
+  /** Which press on each hole is the last. None from a page that was never told the club's number. */
+  from?: SaveFrom;
+  /** The same for a Final result: one press on the whole match, numbered as it is made. */
+  whole?: SaveFrom;
 }
 interface Answer<T> {
   ok: boolean;
   club?: T[];
+  /** Taken, but for these holes by number: a later press of the same page is in. */
+  notIn?: number[];
+  /** Of those, the holes where what stands is that page's own later stroke score: its screen says nothing of them. */
+  own?: number[];
+  /** The match's number after a stroke score, where the door says it. */
+  matchNo?: number;
 }
 type Door<T> = (sent: Sent<T>) => Promise<Answer<T>>;
 let pages = 0;
-function aPhone<T extends KeptCell | null>(holds: readonly T[]) {
+/** The card as nobody has written it yet: every arena is put back to this before its row. */
+const AS_DRAWN = { writeNo: 0 };
+/** `order`: the club's number for the card as this page drew it, and the page itself where one page keeps two cards. */
+function aPhone<T extends KeptCell | null>(holds: readonly T[], order?: { writeNo: number; page?: OpenPage }) {
   let screen = [...holds];
   let club: ClubCard<KeptCell> = clubHolds<KeptCell>(holds);
   let press = 0;
   pages += 1;
   const page = `zz-page-${pages}`;
+  const presses = pressesOnACard<KeptCell>({ holes: holds.length, writeNo: order?.writeNo, same: Object.is, page: order?.page ?? openPage() });
   const sent = (): Sent<T> => {
     press += 1;
     const read = cardToSend<KeptCell>(screen, club).read;
     club = cardSent<KeptCell>(club, { sent: screen, read, n: press });
-    return { cells: [...screen], heard: read as T[], page, press };
+    return { cells: [...screen], heard: read as T[], page, press, from: presses.orderOf(screen), whole: presses.whole() };
   };
   return {
     sent,
     enter(hole: number, value: T) {
       screen = given(screen, hole, value);
+      presses.pressed(hole - 1, value);
     },
+    /** Asked which score is right, the person says the club's. That is no press on the hole. */
+    usesTheirs(hole: number, value: T) {
+      screen = given(screen, hole, value);
+    },
+    /** The club's number for this card, heard with another card's answer: a stroke score at Score entry comes back with its match's. */
+    isTold(writeNo: number | undefined) {
+      presses.answered(undefined, { taken: false, writeNo });
+    },
+    /** Clear, pressed on this phone: one press on the whole match. */
+    clears: () => presses.whole(),
     wipe(blank: readonly T[]) {
       screen = [...blank];
     },
@@ -146,6 +185,8 @@ interface Arena {
   matchId: string;
   /** Who holds the phone, on side A. */
   me: string;
+  /** Somebody on side B, with a phone of their own. */
+  them: string;
   /** Each side's own id: a player's in singles, a team's otherwise. */
   sideA: string;
   sideB: string;
@@ -196,7 +237,7 @@ async function aSideMatch(name: string, format: "Foursomes" | "Four-Ball", kind:
   const match = await prisma.match.create({
     data: { eventId, stageId, groupId: carrier.id, round: 1, playerAId: "", playerBId: "", teamAId: sideA, teamBId: sideB, holes: JSON.stringify(NO_HOLES) },
   });
-  return { eventId, stageId, matchId: match.id, me: ids[0], sideA, sideB, kind };
+  return { eventId, stageId, matchId: match.id, me: ids[0], them: ids[1], sideA, sideB, kind };
 }
 
 parkedRows("a-late-save-on-real-rows.audit.test.ts");
@@ -214,7 +255,7 @@ beforeAll(async () => {
   const match = await prisma.match.create({
     data: { eventId: pair.eventId, stageId, groupId: pair.groupId, round: 1, playerAId: pair.ids[0], playerBId: pair.ids[1], holes: JSON.stringify(NO_HOLES) },
   });
-  singles = { eventId: pair.eventId, stageId, matchId: match.id, me: pair.ids[0], sideA: pair.ids[0], sideB: pair.ids[1], kind: "singles" };
+  singles = { eventId: pair.eventId, stageId, matchId: match.id, me: pair.ids[0], them: pair.ids[1], sideA: pair.ids[0], sideB: pair.ids[1], kind: "singles" };
   oneBall = await aSideMatch("foursomes", "Foursomes", "one ball");
   ownBalls = await aSideMatch("four-ball", "Four-Ball", "own balls");
 }, 120_000);
@@ -227,6 +268,7 @@ afterAll(async () => {
 });
 beforeEach(() => {
   at.worksThatFail = 0;
+  at.landsBeforeTheWork = null;
 });
 
 /* ── the medal's doors and rows ──────────────────────────────────────── */
@@ -235,7 +277,7 @@ const ann = () => medal.ids[0];
 /** The round-code stroke card: Ann's own. */
 const annsCard: Door<Score> = async (sent) => {
   phoneOf(medal, ann());
-  const res = await play.savePlayCard(sent.cells, { read: sent.heard });
+  const res = await play.savePlayCard(sent.cells, { read: sent.heard, from: sent.from });
   return { ok: res.ok, club: res.card };
 };
 const rowOf = (playerId: string) => prisma.scorecard.findUnique({ where: { stageId_playerId: { stageId: medal.stageId, playerId } } });
@@ -255,6 +297,7 @@ async function holding(cards: Array<Score[] | null>) {
   await prisma.event.update({ where: { id: medal.eventId }, data: { status: "live", completedAt: null } });
   await prisma.scorecard.deleteMany({ where: { eventId: medal.eventId } });
   await prisma.prize.deleteMany({ where: { eventId: medal.eventId } });
+  await prisma.stage.update({ where: { id: medal.stageId }, data: { cleared: "" } });
   for (const [i, card] of cards.entries()) {
     if (card) await prisma.scorecard.create({ data: { eventId: medal.eventId, stageId: medal.stageId, playerId: medal.ids[i], strokes: JSON.stringify(card) } });
   }
@@ -265,24 +308,24 @@ async function holding(cards: Array<Score[] | null>) {
 type Winner = "A" | "B" | "H";
 type Nines = { front?: unknown; back?: unknown } | null;
 type ResultDoor = (arena: Arena, winner: Winner, margin: string, nines?: Nines) => Door<HoleResult>;
-const tap = (arena: Arena): Door<HoleResult> => async (sent) => {
-  phoneOf(arena, arena.me);
-  const res = await play.savePlayMatchHoles(arena.matchId, sent.cells, { readHoles: sent.heard });
-  return { ok: res.ok, club: res.holes };
+const tap = (arena: Arena, who = arena.me): Door<HoleResult> => async (sent) => {
+  phoneOf(arena, who);
+  const res = await play.savePlayMatchHoles(arena.matchId, sent.cells, { readHoles: sent.heard, from: sent.from });
+  return { ok: res.ok, club: res.holes, notIn: res.notIn, own: res.own };
 };
-const strokeCard = (arena: Arena): Door<Score> => async (sent) => {
-  phoneOf(arena, arena.me);
-  const res = await play.savePlayMatchCard(arena.matchId, sent.cells, { read: sent.heard });
+const strokeCard = (arena: Arena, who = arena.me): Door<Score> => async (sent) => {
+  phoneOf(arena, who);
+  const res = await play.savePlayMatchCard(arena.matchId, sent.cells, { read: sent.heard, from: sent.from });
   return { ok: res.ok, club: res.card };
 };
 const codeResult: ResultDoor = (arena, winner, margin, nines = null) => async (sent) => {
   phoneOf(arena, arena.me);
-  return { ok: (await play.savePlayMatchResult(arena.matchId, winner, margin, { readHoles: sent.heard }, nines)).ok };
+  return { ok: (await play.savePlayMatchResult(arena.matchId, winner, margin, { readHoles: sent.heard, from: sent.whole }, nines)).ok };
 };
 /** The same result from a signed-in player's own page. */
 const appResult: ResultDoor = (arena, winner, margin, nines = null) => async (sent) => {
   signedIn = { eventId: arena.eventId, email: email("ann"), viewRole: "player", name: "Ann", role: "player" };
-  return { ok: (await desk.keepMyMatchResult(arena.matchId, winner, margin, nines, [sent.heard])).ok };
+  return { ok: (await desk.keepMyMatchResult(arena.matchId, winner, margin, nines, [sent.heard], undefined, undefined, undefined, undefined, sent.whole)).ok };
 };
 
 /** The match as it stands, with each side's card where there is one. In a four-ball the partners have none. */
@@ -290,9 +333,10 @@ async function standing(arena: Arena, holes: HoleResult[], cards?: { mine: Score
   await prisma.prize.deleteMany({ where: { eventId: arena.eventId } });
   await prisma.matchScorecard.deleteMany({ where: { matchId: arena.matchId } });
   await prisma.teamScorecard.deleteMany({ where: { matchId: arena.matchId } });
+  await prisma.stage.update({ where: { id: arena.stageId }, data: { cleared: "" } });
   await prisma.match.update({
     where: { id: arena.matchId },
-    data: { holes: JSON.stringify(holes), resultOnly: "", under: "", forfeitedBy: "", attestedBy: "[]", scoreStatus: "pending", confirmedById: null, confirmedBy: "", enteredBy: "", enteredById: "", scoredAt: null },
+    data: { holes: JSON.stringify(holes), resultOnly: "", under: "", forfeitedBy: "", attestedBy: "[]", scoreStatus: "pending", confirmedById: null, confirmedBy: "", enteredBy: "", enteredById: "", scoredAt: null, writeNo: 0, sends: "" },
   });
   if (!cards) return;
   for (const slot of ["A", "B"]) {
@@ -317,8 +361,45 @@ async function myCard(arena: Arena): Promise<Score[]> {
       : await prisma.teamScorecard.findFirst({ where: { matchId: arena.matchId, teamId: arena.sideA } });
   return row ? (JSON.parse(row.strokes) as Score[]) : NO_CARD;
 }
-/** Another phone, with the match as it stands on its screen, clears it: a Clear names what it takes off. */
-async function cleared(arena: Arena) {
+/** Side B's stroke card in a singles match. */
+async function theirCard(arena: Arena): Promise<Score[]> {
+  const row = await prisma.matchScorecard.findFirst({ where: { matchId: arena.matchId, slot: "B" } });
+  return row ? (JSON.parse(row.strokes) as Score[]) : NO_CARD;
+}
+/** Score entry's three doors. One page there keeps the holes, both sides' strokes and the Final result, all in one count of presses. */
+const deskHoles = (arena: Arena): Door<HoleResult> => async (sent) => {
+  staffOf(arena.eventId);
+  const res = await desk.saveMatchHoles(arena.matchId, sent.cells, [sent.heard], undefined, undefined, undefined, sent.from);
+  return res.ok ? { ok: true, notIn: res.notIn } : { ok: false };
+};
+const deskCard = (arena: Arena, slot: "A" | "B" = "A"): Door<Score> => async (sent) => {
+  staffOf(arena.eventId);
+  const res = await desk.saveMatchScorecard(arena.matchId, slot, sent.cells, sent.heard, undefined, [await holesOf(arena)], undefined, undefined, sent.from);
+  return res.ok ? { ok: true, club: res.card, matchNo: res.match?.writeNo } : { ok: false };
+};
+const deskResult: ResultDoor = (arena, winner, margin, nines = null) => async (sent) => {
+  staffOf(arena.eventId);
+  return { ok: (await desk.applyMatchResult(arena.matchId, winner, margin, nines, [sent.heard], undefined, undefined, undefined, sent.whole)).ok };
+};
+
+/** A page opened now: it draws the match, and its number, as the club has them. */
+async function openedNow(arena: Arena) {
+  const { holes, writeNo } = await matchRow(arena);
+  return aPhone<HoleResult>(JSON.parse(holes) as HoleResult[], { writeNo });
+}
+/** A stroke score is saved, and `other` happens whole once the score is stored and before the match is worked from it. */
+async function beforeTheWork(save: () => Promise<Answer<Score>>, other: () => Promise<void>): Promise<Answer<Score>> {
+  let landed = 0;
+  at.landsBeforeTheWork = async () => {
+    await other();
+    landed += 1;
+  };
+  const answer = await save();
+  expect(landed, "CONTROL: it happened between the score and the match worked from it").toBe(1);
+  return answer;
+}
+/** The match is cleared by a screen that shows it as it stands: a Clear names what it takes off. `from`: whose press it is, where it is a phone's here. */
+async function cleared(arena: Arena, from?: SaveFrom) {
   staffOf(arena.eventId);
   if ((await prisma.teamScorecard.count({ where: { matchId: arena.matchId } })) > 0) {
     // Between sides, once a card is in, that is the organizer's Clear scores: set-up, so back to draft for the press (as case 23c).
@@ -329,7 +410,7 @@ async function cleared(arena: Arena) {
   } else {
     const cardsOn = async (slot: "A" | "B") => (await prisma.matchScorecard.findMany({ where: { matchId: arena.matchId, slot } })).map((c) => JSON.parse(c.strokes) as Score[]);
     const shown = { A: await cardsOn("A"), B: await cardsOn("B") };
-    expect(await desk.clearMatch(arena.matchId, undefined, [await holesOf(arena)], "", shown), "CONTROL: the match was cleared").toMatchObject({ ok: true });
+    expect(await desk.clearMatch(arena.matchId, undefined, [await holesOf(arena)], "", shown, undefined, from), "CONTROL: the match was cleared").toMatchObject({ ok: true });
   }
   expect(await holesOf(arena), "CONTROL: nothing is left on it").toEqual(NO_HOLES);
 }
@@ -391,50 +472,68 @@ describe("one phone and its own saves", () => {
       const lists = cardsReturned(players, rows, new Set<string>());
       const state = await loadEventState(medal.eventId);
       if (!state) throw new Error("CONTROL: the board was not read");
-      staffOf(medal.eventId);
-      const approved = await desk.approveScorecard(medal.stageId, ann(), await cardAsShown(prisma, medal.stageId, ann())).then(
-        (a) => a.ok,
-        () => false,
-      );
       return {
         card: await cardOf(ann()),
         aCardIsIn: await roundHasReturnedCard(medal.eventId, medal.stageId),
         begun: lists.notReturned.filter((l) => l.state !== "none").length + lists.returned.length,
         onTheBoard: state.strokeStandings.filter((s) => s.thru > 0).length,
-        approved,
       };
     };
-    const NOBODY = { card: NO_CARD, aCardIsIn: false, begun: 0, onTheBoard: 0, approved: false };
-
-    it("case 14 (Part 2) NEW: the 5 arrives last: blank, and the board, the count and Approve say nobody has returned one", async () => {
+    const itIsApproved = async () => {
+      staffOf(medal.eventId);
+      return desk.approveScorecard(medal.stageId, ann(), await cardAsShown(prisma, medal.stageId, ann())).then(
+        (a) => a.ok,
+        () => false,
+      );
+    };
+    const NOBODY = { card: NO_CARD, aCardIsIn: false, begun: 0, onTheBoard: 0 };
+    const theFiveArrivesLast = async () => {
       await holding([null, null, null, null]);
-      const phone = aPhone<Score>(NO_CARD);
+      const phone = aPhone<Score>(NO_CARD, AS_DRAWN);
       phone.enter(1, 5);
       const five = phone.sent();
       phone.enter(1, null);
       expect((await annsCard(phone.sent())).ok).toBe(true);
       await annsCard(five);
-      expect(await whatIsSaid()).toEqual(NOBODY);
-    });
-    it("case 14 (Part 2) NEW: the 5 heard, then taken off and heard: the same is said", async () => {
+    };
+    const bothAreHeard = async () => {
       await holding([null, null, null, null]);
-      const phone = aPhone<Score>(NO_CARD);
+      const phone = aPhone<Score>(NO_CARD, AS_DRAWN);
       phone.enter(1, 5);
       expect((await phone.save(annsCard)).ok).toBe(true);
       phone.enter(1, null);
       expect((await phone.save(annsCard)).ok).toBe(true);
+    };
+    /** The card and what is counted of it. Approve is asked in the two rows after these, which wait for a cure of their own. */
+    it.each<[string, () => Promise<void>]>([
+      ["the 5 arrives last", theFiveArrivesLast],
+      ["the 5 heard, then taken off and heard", bothAreHeard],
+    ])("case 14, the card (Part 2): %s: blank, and the board and the count say nobody has returned one", async (_what, happens) => {
+      await happens();
       expect(await whatIsSaid()).toEqual(NOBODY);
+    });
+
+    it("case 14 (Part 2) NEW: the 5 arrives last: blank, and the board, the count and Approve say nobody has returned one", async () => {
+      await theFiveArrivesLast();
+      expect({ ...(await whatIsSaid()), approved: await itIsApproved() }).toEqual({ ...NOBODY, approved: false });
+    });
+    it("case 14 (Part 2) NEW: the 5 heard, then taken off and heard: the same is said", async () => {
+      await bothAreHeard();
+      expect({ ...(await whatIsSaid()), approved: await itIsApproved() }).toEqual({ ...NOBODY, approved: false });
     });
   });
 
   describe("a hole holed, then picked up, and the other way round", () => {
+    /** One page's first and second press on hole 1, made while it had heard nothing since it was drawn. */
+    const press = (no: 1 | 2): SaveFrom => ({ p: "zzonephonefifteen", seen: 0, n: [no] });
     /** Ann's card with what she said of hole 1. The screen heard a 4, with nothing said of it. */
-    const says = async (figure: number, pickedUp: boolean) => {
+    const says = async (figure: number, pickedUp: boolean, no: 1 | 2) => {
       phoneOf(medal, ann());
       return play.savePlayCard(given<Score>(FOURS, 1, figure), {
         read: FOURS,
         pickUps: NO_CARD.map((_, i) => (i === 0 ? pickedUp : null)),
         readPickUps: NO_CARD.map(() => null),
+        from: press(no),
       });
     };
     const holeOne = async () => {
@@ -447,9 +546,9 @@ describe("one phone and its own saves", () => {
       ["a 5 picked up, its answer lost, then a 5 holed", true, false],
     ])("case 15 (Part 2) RED: %s", async (_what, first, last) => {
       await holding([FOURS, null, null, null]);
-      expect((await says(5, first)).ok).toBe(true);
+      expect((await says(5, first, 1)).ok).toBe(true);
       expect(await holeOne(), "CONTROL: the first one is stored").toEqual({ figure: 5, pickedUp: first });
-      const answer = await says(5, last);
+      const answer = await says(5, last, 2);
       expect({ asked: !answer.ok, ...(await holeOne()) }).toEqual({ asked: false, figure: 5, pickedUp: last });
     });
     it.each<[string, number | "P", number | "P"]>([
@@ -457,18 +556,18 @@ describe("one phone and its own saves", () => {
       ["picked up, its answer lost, then a 5 holed", "P", 5],
     ])("case 15 (Part 2) RED: a side's own ball: %s", async (_what, first, last) => {
       await standing(ownBalls, NO_HOLES, { mine: FOURS, theirs: FOURS });
-      const ball = async (cell: number | "P") => {
+      const ball = async (cell: number | "P", no: 1 | 2) => {
         phoneOf(ownBalls, ownBalls.me);
-        return play.savePlayMatchCard(ownBalls.matchId, FOURS.map((v, i) => (i === 0 ? cell : v)), { read: FOURS });
+        return play.savePlayMatchCard(ownBalls.matchId, FOURS.map((v, i) => (i === 0 ? cell : v)), { read: FOURS, from: press(no) });
       };
       const stored = async () => {
         const row = await prisma.teamScorecard.findFirstOrThrow({ where: { matchId: ownBalls.matchId, teamId: ownBalls.sideA } });
         if ((JSON.parse(row.pickedUp) as boolean[])[0] === true) return "P";
         return (JSON.parse(row.strokes) as Score[])[0];
       };
-      expect((await ball(first)).ok).toBe(true);
+      expect((await ball(first, 1)).ok).toBe(true);
       expect(await stored(), "CONTROL: the first one is stored").toBe(first);
-      const answer = await ball(last);
+      const answer = await ball(last, 2);
       expect({ asked: !answer.ok, hole: await stored() }).toEqual({ asked: false, hole: last });
     });
   });
@@ -489,13 +588,13 @@ describe("one phone and its own saves", () => {
     /** The desk's own phone keeping the match by tapping. */
     const deskTaps: Door<HoleResult> = async (sent) => {
       staffOf(singles.eventId);
-      const res = await desk.keepMyMatchHoles(singles.matchId, sent.cells, sent.heard);
+      const res = await desk.keepMyMatchHoles(singles.matchId, sent.cells, sent.heard, undefined, undefined, sent.from);
       return { ok: res.ok, club: res.holes };
     };
     it("case 63 (Part 2) NEW: hole 1 given to Ben: his, the rest blank, and not asked", async () => {
       await standing(singles, FOUR_HOLES);
-      const phone = aPhone<HoleResult>(FOUR_HOLES);
-      await cleared(singles);
+      const phone = aPhone<HoleResult>(FOUR_HOLES, AS_DRAWN);
+      await cleared(singles, phone.clears());
       phone.wipe(NO_HOLES);
       phone.enter(1, "B");
       const answer = await phone.save(deskTaps);
@@ -521,7 +620,7 @@ describe("one phone and its own saves", () => {
 describe.each(SINGLES_AND_SIDES)("the last thing entered stands: %s", (_kind, arena) => {
   it("case 19a (Part 2) STAY: a tap held up, then a result: the tap arrives and the result stands", async () => {
     await standing(arena(), FOUR_HOLES);
-    const phone = aPhone<HoleResult>(FOUR_HOLES);
+    const phone = aPhone<HoleResult>(FOUR_HOLES, AS_DRAWN);
     phone.enter(1, "B");
     const late = phone.sent();
     expect((await codeResult(arena(), "A", "3&2")(phone.sent())).ok).toBe(true);
@@ -531,7 +630,7 @@ describe.each(SINGLES_AND_SIDES)("the last thing entered stands: %s", (_kind, ar
   });
   it("case 19a with a Clear (Part 2) RED: the result cleared by another phone, then the tap arrives: still clear", async () => {
     await standing(arena(), NO_HOLES);
-    const phone = aPhone<HoleResult>(NO_HOLES);
+    const phone = aPhone<HoleResult>(NO_HOLES, AS_DRAWN);
     phone.enter(5, "A");
     const late = phone.sent();
     expect((await codeResult(arena(), "A", "3&2")(phone.sent())).ok).toBe(true);
@@ -541,7 +640,7 @@ describe.each(SINGLES_AND_SIDES)("the last thing entered stands: %s", (_kind, ar
   });
   it("case 19b (Part 2) STAY: a result held up, then a hole: the result arrives and the hole stands", async () => {
     await standing(arena(), FOUR_HOLES);
-    const phone = aPhone<HoleResult>(FOUR_HOLES);
+    const phone = aPhone<HoleResult>(FOUR_HOLES, AS_DRAWN);
     const late = phone.sent();
     phone.enter(5, "A");
     expect((await phone.save(tap(arena()))).ok).toBe(true);
@@ -550,7 +649,7 @@ describe.each(SINGLES_AND_SIDES)("the last thing entered stands: %s", (_kind, ar
   });
   it("case 19b with a Clear (Part 2) RED: the hole cleared by another phone, then the result arrives: still clear", async () => {
     await standing(arena(), NO_HOLES);
-    const phone = aPhone<HoleResult>(NO_HOLES);
+    const phone = aPhone<HoleResult>(NO_HOLES, AS_DRAWN);
     const late = phone.sent();
     phone.enter(5, "A");
     expect((await phone.save(tap(arena()))).ok).toBe(true);
@@ -561,22 +660,40 @@ describe.each(SINGLES_AND_SIDES)("the last thing entered stands: %s", (_kind, ar
   it("case 19c (Part 2) RED: a tap held up, then a stroke score on the same hole: the tap arrives and the score stands", async () => {
     // Ann 4 4 4 4 against 5 3 5 4: Ann, Ben, Ann, halved.
     await standing(arena(), FOUR_HOLES, { mine: firstHoles(4, 4, 4, 4), theirs: firstHoles(5, 3, 5, 4) });
-    const taps = aPhone<HoleResult>(FOUR_HOLES);
+    const onePage = { ...AS_DRAWN, page: openPage() };
+    const taps = aPhone<HoleResult>(FOUR_HOLES, onePage);
     taps.enter(1, "B");
     const late = taps.sent();
-    const strokes = aPhone<Score>(firstHoles(4, 4, 4, 4));
+    const strokes = aPhone<Score>(firstHoles(4, 4, 4, 4), onePage);
     strokes.enter(1, 3);
     expect((await strokes.save(strokeCard(arena()))).ok).toBe(true);
     expect(await holesOf(arena()), "CONTROL: a 3 against a 5 is Ann's hole").toEqual(FOUR_HOLES);
-    await tap(arena())(late);
-    expect({ holes: await holesOf(arena()), card: (await myCard(arena()))[0] }).toEqual({ holes: FOUR_HOLES, card: 3 });
+    const { notIn } = await tap(arena())(late);
+    expect({ holes: await holesOf(arena()), card: (await myCard(arena()))[0], notIn }, "her older tap gave the hole to Ben over her own later score, and she was not told").toEqual({ holes: FOUR_HOLES, card: 3, notIn: [1] });
+  });
+  // The card's presses are laid beside the match to judge a tap and are never stored on it: stored, the page's own later score is no
+  // longer told from the match's, and a person whose own score stands is told somebody else changed it.
+  it("CONTROL case 19c, and a tap on hole 7 in between: the tap held up is still named as under the page's own later score", async () => {
+    await standing(arena(), FOUR_HOLES, { mine: firstHoles(4, 4, 4, 4), theirs: firstHoles(5, 3, 5, 4) });
+    const onePage = { ...AS_DRAWN, page: openPage() };
+    const taps = aPhone<HoleResult>(FOUR_HOLES, onePage);
+    taps.enter(1, "B");
+    const late = taps.sent();
+    const strokes = aPhone<Score>(firstHoles(4, 4, 4, 4), onePage);
+    strokes.enter(1, 3);
+    expect((await strokes.save(strokeCard(arena()))).ok).toBe(true);
+    taps.enter(7, "A");
+    expect((await tap(arena())(taps.sent())).ok, "CONTROL: hole 7 is in").toBe(true);
+    const { notIn, own } = await tap(arena())(late);
+    expect({ holes: await holesOf(arena()), card: (await myCard(arena()))[0], notIn, own }).toEqual({ holes: given<HoleResult>(FOUR_HOLES, 7, "A"), card: 3, notIn: [1], own: [1] });
   });
   it("case 19c with a Clear (Part 2) RED: the score cleared by another phone, then the tap arrives: still clear", async () => {
     await standing(arena(), NO_HOLES, { mine: NO_CARD, theirs: firstHoles(5) });
-    const taps = aPhone<HoleResult>(NO_HOLES);
+    const onePage = { ...AS_DRAWN, page: openPage() };
+    const taps = aPhone<HoleResult>(NO_HOLES, onePage);
     taps.enter(1, "B");
     const late = taps.sent();
-    const strokes = aPhone<Score>(NO_CARD);
+    const strokes = aPhone<Score>(NO_CARD, onePage);
     strokes.enter(1, 4);
     expect((await strokes.save(strokeCard(arena()))).ok).toBe(true);
     await cleared(arena());
@@ -585,10 +702,11 @@ describe.each(SINGLES_AND_SIDES)("the last thing entered stands: %s", (_kind, ar
   });
   it("case 34 (Part 2) STAY: hole 5 tapped and never arrived, then a stroke score on it; the tap is sent again: the score stands", async () => {
     await standing(arena(), FOUR_HOLES, { mine: firstHoles(4, 4, 4, 4), theirs: firstHoles(5, 3, 5, 4, 4) });
-    const taps = aPhone<HoleResult>(FOUR_HOLES);
+    const onePage = { ...AS_DRAWN, page: openPage() };
+    const taps = aPhone<HoleResult>(FOUR_HOLES, onePage);
     taps.enter(5, "A");
     const late = taps.sent();
-    const strokes = aPhone<Score>(firstHoles(4, 4, 4, 4));
+    const strokes = aPhone<Score>(firstHoles(4, 4, 4, 4), onePage);
     strokes.enter(5, 5);
     expect((await strokes.save(strokeCard(arena()))).ok).toBe(true);
     await tap(arena())(late);
@@ -596,15 +714,186 @@ describe.each(SINGLES_AND_SIDES)("the last thing entered stands: %s", (_kind, ar
   });
   it("case 34 with a Clear (Part 2) RED: the score cleared by another phone, then the tap is sent again: still clear", async () => {
     await standing(arena(), FOUR_HOLES, { mine: firstHoles(4, 4, 4, 4), theirs: firstHoles(5, 3, 5, 4, 4) });
-    const taps = aPhone<HoleResult>(FOUR_HOLES);
+    const onePage = { ...AS_DRAWN, page: openPage() };
+    const taps = aPhone<HoleResult>(FOUR_HOLES, onePage);
     taps.enter(5, "A");
     const late = taps.sent();
-    const strokes = aPhone<Score>(firstHoles(4, 4, 4, 4));
+    const strokes = aPhone<Score>(firstHoles(4, 4, 4, 4), onePage);
     strokes.enter(5, 5);
     expect((await strokes.save(strokeCard(arena()))).ok).toBe(true);
     await cleared(arena());
     await tap(arena())(late);
     expect(await holesOf(arena())).toEqual(NO_HOLES);
+  });
+
+  /* A stroke score moves a hole of the match, and says so on it: what another phone read before that is asked about. */
+  it("a stroke score and another phone (Part 2) RED: their tap on the hole is held up and arrives after the score: they are asked, and the score stands", async () => {
+    await standing(arena(), FOUR_HOLES, { mine: firstHoles(4, 4, 4, 4), theirs: firstHoles(5, 3, 5, 4) });
+    const there = aPhone<HoleResult>(FOUR_HOLES, AS_DRAWN);
+    there.enter(1, "B");
+    const late = there.sent();
+    const strokes = aPhone<Score>(firstHoles(4, 4, 4, 4), AS_DRAWN);
+    strokes.enter(1, 3);
+    expect((await strokes.save(strokeCard(arena()))).ok).toBe(true);
+    const answer = await tap(arena(), arena().them)(late);
+    expect({ asked: !answer.ok, holes: await holesOf(arena()), card: (await myCard(arena()))[0] }, "their tap from before the score took the hole off Ann, and nobody was asked").toEqual({ asked: true, holes: FOUR_HOLES, card: 3 });
+  });
+  it("a stroke score and another phone (Part 2) RED: their tap lands once the score is stored and before the match is worked from it: they are asked, and the score stands", async () => {
+    await standing(arena(), FOUR_HOLES, { mine: firstHoles(4, 4, 4, 4), theirs: firstHoles(5, 3, 5, 4) });
+    const there = aPhone<HoleResult>(FOUR_HOLES, AS_DRAWN);
+    there.enter(1, "B");
+    const late = there.sent();
+    const strokes = aPhone<Score>(firstHoles(4, 4, 4, 4), AS_DRAWN);
+    strokes.enter(1, 3);
+    const asked: boolean[] = [];
+    const saved = await beforeTheWork(
+      () => strokes.save(strokeCard(arena())),
+      async () => {
+        asked.push(!(await tap(arena(), arena().them)(late)).ok);
+        phoneOf(arena(), arena().me);
+      },
+    );
+    expect({ asked, taken: saved.ok, holes: await holesOf(arena()), card: (await myCard(arena()))[0] }, "their tap was taken over a score the club already had").toEqual({ asked: [true], taken: true, holes: FOUR_HOLES, card: 3 });
+  });
+  it("CONTROL: a tap on hole 7 held up, then a stroke score on hole 5 of the same page: both are in, and nobody is asked", async () => {
+    await standing(arena(), FOUR_HOLES, { mine: firstHoles(4, 4, 4, 4), theirs: firstHoles(5, 3, 5, 4, 4) });
+    const onePage = { ...AS_DRAWN, page: openPage() };
+    const taps = aPhone<HoleResult>(FOUR_HOLES, onePage);
+    taps.enter(7, "A");
+    const late = taps.sent();
+    const strokes = aPhone<Score>(firstHoles(4, 4, 4, 4), onePage);
+    strokes.enter(5, 5);
+    expect((await strokes.save(strokeCard(arena()))).ok).toBe(true);
+    const answer = await tap(arena())(late);
+    expect({ asked: !answer.ok, holes: await holesOf(arena()) }).toEqual({ asked: false, holes: given<HoleResult>(given<HoleResult>(FOUR_HOLES, 5, "B"), 7, "A") });
+  });
+  it("CONTROL: another phone, opened after a stroke score, taps the hole once the same card has reached the club again: written, and nobody is asked", async () => {
+    await standing(arena(), FOUR_HOLES, { mine: firstHoles(4, 4, 4, 4), theirs: firstHoles(5, 3, 5, 4) });
+    const strokes = aPhone<Score>(firstHoles(4, 4, 4, 4), AS_DRAWN);
+    strokes.enter(1, 3);
+    const three = await strokes.unheard(strokeCard(arena()));
+    const there = await openedNow(arena());
+    expect((await strokeCard(arena())(three)).ok, "CONTROL: the same card again").toBe(true);
+    there.enter(1, "B");
+    const answer = await there.save(tap(arena(), arena().them));
+    expect({ asked: !answer.ok, holes: await holesOf(arena()) }).toEqual({ asked: false, holes: given<HoleResult>(FOUR_HOLES, 1, "B") });
+  });
+  it("CONTROL: another phone, opened after a stroke score, taps the hole: written, and nobody is asked", async () => {
+    await standing(arena(), FOUR_HOLES, { mine: firstHoles(4, 4, 4, 4), theirs: firstHoles(5, 3, 5, 4) });
+    const strokes = aPhone<Score>(firstHoles(4, 4, 4, 4), AS_DRAWN);
+    strokes.enter(1, 3);
+    expect((await strokes.save(strokeCard(arena()))).ok).toBe(true);
+    const there = await openedNow(arena());
+    there.enter(1, "B");
+    const answer = await there.save(tap(arena(), arena().them));
+    expect({ asked: !answer.ok, holes: await holesOf(arena()) }).toEqual({ asked: false, holes: given<HoleResult>(FOUR_HOLES, 1, "B") });
+  });
+  it("CONTROL: another phone, opened once a stroke score is stored and before the match is worked from it, taps the hole: written, and nobody is asked", async () => {
+    await standing(arena(), FOUR_HOLES, { mine: firstHoles(4, 4, 4, 4), theirs: firstHoles(5, 3, 5, 4) });
+    const strokes = aPhone<Score>(firstHoles(4, 4, 4, 4), AS_DRAWN);
+    // A score before it, so the match says already that its holes are the cards', and the next one has nothing else to write on it.
+    strokes.enter(3, 3);
+    expect((await strokes.save(strokeCard(arena()))).ok).toBe(true);
+    strokes.enter(1, 3);
+    const opened: Array<Awaited<ReturnType<typeof openedNow>>> = [];
+    const saved = await beforeTheWork(
+      () => strokes.save(strokeCard(arena())),
+      async () => {
+        opened.push(await openedNow(arena()));
+      },
+    );
+    expect(saved.ok).toBe(true);
+    const [there] = opened;
+    there.enter(1, "B");
+    const answer = await there.save(tap(arena(), arena().them));
+    expect({ asked: !answer.ok, holes: await holesOf(arena()) }).toEqual({ asked: false, holes: given<HoleResult>(FOUR_HOLES, 1, "B") });
+  });
+});
+
+describe("one page of Score entry keeps a match by holes and by strokes", () => {
+  const FOUR_CARDS = { mine: firstHoles(4, 4, 4, 4), theirs: firstHoles(5, 3, 5, 4) };
+  const onePage = () => ({ ...AS_DRAWN, page: openPage() });
+
+  it("case 19c at Score entry (Part 2) RED: a tap held up, then a stroke score on the same hole: the tap arrives and the score stands", async () => {
+    await standing(singles, FOUR_HOLES, FOUR_CARDS);
+    const page = onePage();
+    const taps = aPhone<HoleResult>(FOUR_HOLES, page);
+    taps.enter(1, "B");
+    const late = taps.sent();
+    const strokes = aPhone<Score>(firstHoles(4, 4, 4, 4), page);
+    strokes.enter(1, 3);
+    expect((await strokes.save(deskCard(singles))).ok).toBe(true);
+    expect(await holesOf(singles), "CONTROL: a 3 against a 5 is Ann's hole").toEqual(FOUR_HOLES);
+    const { notIn } = await deskHoles(singles)(late);
+    expect({ holes: await holesOf(singles), card: (await myCard(singles))[0], notIn }, "the older tap gave the hole to Ben over the later score, and the scorer was not told").toEqual({ holes: FOUR_HOLES, card: 3, notIn: [1] });
+  });
+  it("CONTROL: a stroke score, its answer heard, then a tap on that hole: the tap is written, and nobody is asked", async () => {
+    await standing(singles, FOUR_HOLES, FOUR_CARDS);
+    const page = onePage();
+    const taps = aPhone<HoleResult>(FOUR_HOLES, page);
+    const strokes = aPhone<Score>(firstHoles(4, 4, 4, 4), page);
+    strokes.enter(1, 3);
+    const saved = await strokes.save(deskCard(singles));
+    expect(saved.ok).toBe(true);
+    expect(saved.matchNo, "CONTROL: the match's number comes back with the score").toBe((await matchRow(singles)).writeNo);
+    taps.isTold(saved.matchNo);
+    taps.enter(1, "B");
+    const answer = await taps.save(deskHoles(singles));
+    expect({ asked: !answer.ok, notIn: answer.notIn, holes: await holesOf(singles) }).toEqual({ asked: false, notIn: undefined, holes: given<HoleResult>(FOUR_HOLES, 1, "B") });
+  });
+  it("CONTROL: Ben's first score is held up behind Ann's on the same hole, and a tap on another: his arrives last and is in", async () => {
+    await standing(singles, NO_HOLES);
+    const page = onePage();
+    const bens = aPhone<Score>(NO_CARD, page);
+    bens.enter(1, 5);
+    const late = bens.sent();
+    const anns = aPhone<Score>(NO_CARD, page);
+    anns.enter(1, 4);
+    expect((await anns.save(deskCard(singles))).ok).toBe(true);
+    const taps = aPhone<HoleResult>(NO_HOLES, page);
+    taps.enter(7, "A");
+    expect((await taps.save(deskHoles(singles))).ok).toBe(true);
+    const answer = await deskCard(singles, "B")(late);
+    expect({ asked: !answer.ok, card: (await theirCard(singles))[0] }, "Ben's score was taken for an older press of Ann's").toEqual({ asked: false, card: 5 });
+  });
+  it("CONTROL: the whole of Ann's card, then the first score of Ben's: it is in, and nobody is asked", async () => {
+    await standing(singles, NO_HOLES);
+    const page = onePage();
+    const [anns, bens] = [aPhone<Score>(NO_CARD, page), aPhone<Score>(NO_CARD, page)];
+    for (let hole = 1; hole <= 18; hole += 1) anns.enter(hole, 4);
+    expect((await anns.save(deskCard(singles))).ok).toBe(true);
+    bens.enter(1, 5);
+    const answer = await bens.save(deskCard(singles, "B"));
+    expect({ asked: !answer.ok, card: (await theirCard(singles))[0], hole: (await holesOf(singles))[0] }, "eighteen holes with no winner yet were taken for a Clear").toEqual({ asked: false, card: 5, hole: "A" });
+  });
+});
+
+it("CONTROL: a match is cleared, and two phones opened after it give their first score on hole 1: both are in, and nobody is asked", async () => {
+  await standing(singles, FOUR_HOLES, { mine: firstHoles(4, 4, 4, 4), theirs: firstHoles(5, 3, 5, 4) });
+  await cleared(singles);
+  const { writeNo } = await matchRow(singles);
+  const [anns, bens] = [aPhone<Score>(NO_CARD, { writeNo }), aPhone<Score>(NO_CARD, { writeNo })];
+  anns.enter(1, 4);
+  bens.enter(1, 5);
+  const first = await anns.save(strokeCard(singles));
+  const second = await bens.save(strokeCard(singles, singles.them));
+  expect({ asked: [!first.ok, !second.ok], cards: [(await myCard(singles))[0], (await theirCard(singles))[0]], hole: (await holesOf(singles))[0] }).toEqual({ asked: [false, false], cards: [4, 5], hole: "A" });
+});
+
+/** The page's one count runs over the match and its cards, so a Final result pressed before a stroke score is the older of the two. */
+describe.each<[string, ResultDoor, (arena: Arena) => Door<Score>]>([
+  ["the round code", codeResult, (arena) => strokeCard(arena)],
+  ["Score entry", deskResult, (arena) => deskCard(arena)],
+])("a final result held up behind a stroke score at %s", (_door, enter, strokesAt) => {
+  it("case 19c with a result (Part 2) RED: the result arrives after the later score: the holes and the score stand, and the person is not asked", async () => {
+    await standing(singles, FOUR_HOLES, { mine: firstHoles(4, 4, 4, 4), theirs: firstHoles(5, 3, 5, 4) });
+    const onePage = { ...AS_DRAWN, page: openPage() };
+    const late = aPhone<HoleResult>(FOUR_HOLES, onePage).sent();
+    const strokes = aPhone<Score>(firstHoles(4, 4, 4, 4), onePage);
+    strokes.enter(1, 3);
+    expect((await strokes.save(strokesAt(singles))).ok).toBe(true);
+    const answer = await enter(singles, "A", "3&2")(late);
+    expect({ asked: !answer.ok, holes: await holesOf(singles), card: (await myCard(singles))[0] }, "the older result went over the holes, and over the score given after it").toEqual({ asked: false, holes: FOUR_HOLES, card: 3 });
   });
 });
 
@@ -617,21 +906,21 @@ describe.each<[string, ResultDoor]>([
     ["halved", "H", ""],
   ])("case 21 (Part 2) RED: 3&2, its answer lost, then %s: not asked", async (_what, winner, margin) => {
     await standing(singles, FOUR_HOLES);
-    const phone = aPhone<HoleResult>(FOUR_HOLES);
+    const phone = aPhone<HoleResult>(FOUR_HOLES, AS_DRAWN);
     await phone.unheard(enter(singles, "A", "3&2"));
     const answer = await enter(singles, winner, margin)(phone.sent());
     expect({ asked: !answer.ok, holes: await holesOf(singles) }).toEqual({ asked: false, holes: winner === "H" ? new Array(18).fill("H") : ANN_2_AND_1 });
   });
   it("case 21, the nines (Part 2) RED: 3&2 with the back nine Ann's, its answer lost, then the front nine hers: not asked", async () => {
     await standing(singles, FOUR_HOLES);
-    const phone = aPhone<HoleResult>(FOUR_HOLES);
+    const phone = aPhone<HoleResult>(FOUR_HOLES, AS_DRAWN);
     await phone.unheard(enter(singles, "A", "3&2", { front: "H", back: "A" }));
     const answer = await enter(singles, "A", "3&2", { front: "A", back: "H" })(phone.sent());
     expect({ asked: !answer.ok, nines: readResultOnly(await matchRow(singles)) }).toMatchObject({ asked: false, nines: { front: "A", back: "H" } });
   });
   it("case 21's twin (Part 2) RED: the match cleared there in between: asked, and nothing written", async () => {
     await standing(singles, FOUR_HOLES);
-    const phone = aPhone<HoleResult>(FOUR_HOLES);
+    const phone = aPhone<HoleResult>(FOUR_HOLES, AS_DRAWN);
     await phone.unheard(enter(singles, "A", "3&2"));
     await cleared(singles);
     const answer = await enter(singles, "A", "2&1")(phone.sent());
@@ -652,7 +941,7 @@ describe("two phones on one hole", () => {
   it("case 22 (Part 2) NEW: hole 3 tapped Ann's and unheard; stroke cards give it her too; tapped halved here: asked", async () => {
     const two: HoleResult[] = ["A", "B", ...new Array<HoleResult>(16).fill(null)];
     await standing(singles, two, { mine: firstHoles(4, 4, 4), theirs: firstHoles(5, 3) });
-    const phone = aPhone<HoleResult>(two);
+    const phone = aPhone<HoleResult>(two, AS_DRAWN);
     phone.enter(3, "A");
     await phone.unheard(tap(singles));
     // Ben's own phone gives his 5 on hole 3, and the match is worked from the two cards.
@@ -661,12 +950,12 @@ describe("two phones on one hole", () => {
     expect((await holesOf(singles))[2], "CONTROL: the cards give Ann hole 3").toBe("A");
     phone.enter(3, "H");
     const answer = await phone.save(tap(singles));
-    expect({ asked: !answer.ok, hole: (await holesOf(singles))[2] }).toEqual({ asked: true, hole: "A" });
+    expect({ asked: !answer.ok, hole: (await holesOf(singles))[2] }, "the hole two stroke cards had made was halved, and nobody was asked").toEqual({ asked: true, hole: "A" });
   });
 
   it("case 55 (Part 2) RED: 5 unheard, the desk puts back 4, then 6 here: asked", async () => {
     await holding([FOURS, null, null, null]);
-    const phone = aPhone<Score>(FOURS);
+    const phone = aPhone<Score>(FOURS, AS_DRAWN);
     phone.enter(1, 5);
     await phone.unheard(annsCard);
     await deskGives(FOURS);
@@ -686,7 +975,7 @@ describe("two phones on one hole", () => {
   });
   it("case 55, a tapped match (Part 2) RED: hole 1 Ben's and unheard, put back to Ann there, then halved here: asked", async () => {
     await standing(singles, FOUR_HOLES);
-    const phone = aPhone<HoleResult>(FOUR_HOLES);
+    const phone = aPhone<HoleResult>(FOUR_HOLES, AS_DRAWN);
     phone.enter(1, "B");
     await phone.unheard(tap(singles));
     staffOf(singles.eventId);
@@ -696,21 +985,25 @@ describe("two phones on one hole", () => {
     expect({ asked: !answer.ok, hole: (await holesOf(singles))[0] }).toEqual({ asked: true, hole: "A" });
   });
 
-  it("case 68 (Part 2) RED: 5 unheard, the desk puts back 4, twelve page loads on four phones, then hole 2 here: hole 1 stays 4", async () => {
+  /** The club goes on remembering eight pages of one person, so the first is forgotten here and is asked (QA, 20 Dec): waiting, and not lost. */
+  it("case 68 (Part 2): 5 unheard, the desk puts back 4, twelve page loads on four phones, then hole 2 here: asked, hole 1 stays 4, and hole 2 is in once theirs is used", async () => {
     const started = firstHoles(4);
     await holding([started, null, null, null]);
-    const phone = aPhone<Score>(started);
+    const phone = aPhone<Score>(started, AS_DRAWN);
     phone.enter(1, 5);
     await phone.unheard(annsCard);
     await deskGives(started);
     // Each load is a page of its own that gives the next hole, from hole 3 on.
     for (let load = 0; load < 12; load += 1) {
-      const page = aPhone<Score>(await cardOf(ann()));
+      const page = aPhone<Score>(await cardOf(ann()), { writeNo: (await rowOf(ann()))?.writeNo ?? 0 });
       page.enter(3 + load, 4);
       expect((await page.save(annsCard)).ok, `page ${load + 1}`).toBe(true);
     }
     phone.enter(2, 3);
-    await phone.save(annsCard);
+    const answer = await phone.save(annsCard);
+    expect({ asked: !answer.ok, holes: (await cardOf(ann())).slice(0, 2) }).toEqual({ asked: true, holes: [4, null] });
+    phone.usesTheirs(1, 4);
+    expect((await phone.save(annsCard)).ok).toBe(true);
     expect((await cardOf(ann())).slice(0, 2)).toEqual([4, 3]);
   });
 
@@ -729,9 +1022,9 @@ describe("two phones on one hole", () => {
 
 describe("the figure the club holds came from somewhere else since", () => {
   /** Ann's 5, stored, its answer lost. */
-  const aFiveUnheard = async () => {
+  const aFiveUnheard = async (order?: { writeNo: number }) => {
     await holding([FOURS, null, null, null]);
-    const phone = aPhone<Score>(FOURS);
+    const phone = aPhone<Score>(FOURS, order);
     phone.enter(1, 5);
     await phone.unheard(annsCard);
     return phone;
@@ -760,7 +1053,7 @@ describe("the figure the club holds came from somewhere else since", () => {
     expect({ asked: !answer.ok, hole: (await cardOf(ann()))[0] }).toEqual({ asked: true, hole: 6 });
   });
   it("case 44 (Part 2) NEW: 5 unheard, a file writes 5, then 4 here: asked", async () => {
-    const phone = await aFiveUnheard();
+    const phone = await aFiveUnheard(AS_DRAWN);
     await aFileGives(given<Score>(FOURS, 1, 5));
     phone.enter(1, 4);
     const answer = await phone.save(annsCard);
@@ -797,7 +1090,7 @@ describe("the figure the club holds came from somewhere else since", () => {
 describe("a signed card, and a save the club already has", () => {
   it("case 46 (Part 2) RED: 5 unheard, signed, reopened and put back to 4; sent again, then hole 2 is 3: hole 1 stays 4", async () => {
     await holding([FOURS, null, null, null]);
-    const phone = aPhone<Score>(FOURS);
+    const phone = aPhone<Score>(FOURS, AS_DRAWN);
     phone.enter(1, 5);
     const five = await phone.unheard(annsCard);
     phoneOf(medal, ann());
@@ -815,7 +1108,7 @@ describe("a signed card, and a save the club already has", () => {
     /** 5 held up, 4 put back and heard. */
     const theFiveIsLate = async () => {
       await holding([FOURS, null, null, null]);
-      const phone = aPhone<Score>(FOURS);
+      const phone = aPhone<Score>(FOURS, AS_DRAWN);
       phone.enter(1, 5);
       const late = phone.sent();
       phone.enter(1, 4);
@@ -863,7 +1156,7 @@ describe("a signed card, and a save the club already has", () => {
     ],
   ])("case 62 (Part 2) NEW: a save the club has is sent again, %s: answered as taken, and no column moves", async (_since, happens) => {
     await holding([FOURS, null, null, null]);
-    const phone = aPhone<Score>(FOURS);
+    const phone = aPhone<Score>(FOURS, AS_DRAWN);
     phone.enter(1, 5);
     const five = await phone.unheard(annsCard);
     await happens();
@@ -877,9 +1170,9 @@ describe("a signed card, and a save the club already has", () => {
 
 describe.each(EVERY_KIND)("the server fails after a stroke card is stored: %s", (_kind, arena) => {
   /** Hole 1 holds 4 against their 4 and is given 5: theirs, so the match moves from halved to side B. */
-  const aFive = async () => {
+  const aFive = async (order?: { writeNo: number }) => {
     await standing(arena(), given<HoleResult>(NO_HOLES, 1, "H"), { mine: firstHoles(4), theirs: firstHoles(4) });
-    const phone = aPhone<Score>(firstHoles(4));
+    const phone = aPhone<Score>(firstHoles(4), order);
     phone.enter(1, 5);
     return phone.sent();
   };
@@ -905,7 +1198,7 @@ describe.each(EVERY_KIND)("the server fails after a stroke card is stored: %s", 
     ["no prize given", false],
     ["a prize given since, and it stands", true],
   ])("case 40 (Part 2) NEW: stored, the connection drops, and the same save comes again: written once; %s", async (_what, prized) => {
-    const five = await aFive();
+    const five = await aFive(AS_DRAWN);
     expect((await strokeCard(arena())(five)).ok).toBe(true);
     // The other side signs the result, and the committee gives a prize on it.
     await prisma.match.update({ where: { id: arena().matchId }, data: { attestedBy: JSON.stringify([arena().sideB]) } });

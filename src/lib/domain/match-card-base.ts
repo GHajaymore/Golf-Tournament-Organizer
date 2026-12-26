@@ -1,8 +1,14 @@
-import { adoptStored, differsOnlyWhereUntouched, sameHole, twoAnswers, type AnyHole, type CardCell, type PairNames } from "@/lib/domain/card-write";
-import { cardAnswered, cardSent, cardToSend, clubAgreed, clubHolds, clubNow, heardLate, memoryFound, memoryKept, notOkAnswer, readWhenReopened, readWherePutBack, TakenLate, thrownAnswer, type ClubCard, type KeptMemory } from "@/lib/domain/club-card";
+import { adoptStored, differsOnlyWhereUntouched, sameHole, twoAnswers, type AnyHole, type CardCell, type PairNames, type SaidOver } from "@/lib/domain/card-write";
+import { holesNamed } from "@/lib/domain/card-saves";
+import { cardAnswered, cardSent, cardToSend, clubAgreed, clubHolds, clubNow, clubsChosen, heardLate, memoryFound, memoryKept, notOkAnswer, readWhenReopened, readWherePutBack, TakenLate, thrownAnswer, type ClubCard, type KeptMemory } from "@/lib/domain/club-card";
 import { cleanSeen, copyIsForThisDraw, madeInOf, type Sides } from "@/lib/domain/drawn-as-seen";
-import { namesRead, type KeptAs } from "@/lib/domain/pending-card";
+import { pressesOnACard, speaksForAll } from "@/lib/domain/page-presses";
+import { namesRead, refusalOf, type KeptAs, type RefusalMarks } from "@/lib/domain/pending-card";
+import type { OrderAnswer, SaveFrom } from "@/lib/domain/save-order";
 import type { HoleResult } from "@/lib/domain/types";
+
+/** Where the match pages have always found them. A player's own card has the queue and not this file, so their home is beside the queue. */
+export { marksOf, refusalOf, type RefusalMarks } from "@/lib/domain/pending-card";
 
 /**
  * THE SCREEN AND THE `read` ARE ONE THING (F1 part 2, 7 Dec 2026).
@@ -34,52 +40,25 @@ export type MatchCardSave<C extends AnyHole = CardCell> = (
   seen?: Sides,
   /** Where it was made (`madeInOf`): the COPY's own too, and after the pair always. */
   madeIn?: string,
+  /** Which press on each hole is the last (`domain/page-presses.ts`): the COPY's own too, and after where it was made always. */
+  from?: SaveFrom,
 ) => Promise<
-  { ok: boolean; error?: string; card?: (number | null)[] | (C | null)[]; /** The same with where a ball was picked up; a side's card is read from here. */ cells?: (C | null)[]; theirs?: (C | null)[] } & RefusalMarks
+  { ok: boolean; error?: string; card?: (number | null)[] | (C | null)[]; /** The same with where a ball was picked up; a side's card is read from here. */ cells?: (C | null)[]; theirs?: (C | null)[] } & OrderAnswer & RefusalMarks
 >;
 
 /**
  * THE CLUB'S TWO DOORS FOR A MATCH CARD, as a page hands them to whatever sends a copy its own card does not hold (`KeptCards`):
- * the holes of a tapped card, or one ball's scores. Each is told what the card had read, its pair and where it was made, the
- * COPY's own. `ball`: whose scores, at the round code, where one phone may keep another player's.
+ * the holes of a tapped card, or one ball's scores. Each is told what the card had read, its pair, where it was made and the order
+ * of its presses, the COPY's own. `ball`: whose scores, at the round code, where one phone may keep another player's.
+ *
+ * `ball` IS THE LAST OF ALL, after the order: the player app hands its action here as it is, whose sixth argument is the order too
+ * and is read whatever it holds. A name in that place would be an order nobody can read, and no type would say so
+ * (`a-press-says-its-order.test.ts` holds the two to one place).
  */
 export type MatchDoors = {
-  holes: (matchId: string, cells: HoleResult[], read: HoleResult[], seen?: Sides, madeIn?: string) => Promise<{ ok: boolean; error?: string; holes?: HoleResult[] } & RefusalMarks>;
-  scores: (matchId: string, cells: CardCell[], read: CardCell[], seen?: Sides, madeIn?: string, ball?: string) => ReturnType<MatchCardSave<CardCell>>;
+  holes: (matchId: string, cells: HoleResult[], read: HoleResult[], seen?: Sides, madeIn?: string, from?: SaveFrom) => Promise<{ ok: boolean; error?: string; holes?: HoleResult[] } & OrderAnswer & RefusalMarks>;
+  scores: (matchId: string, cells: CardCell[], read: CardCell[], seen?: Sides, madeIn?: string, from?: SaveFrom, ball?: string) => ReturnType<MatchCardSave<CardCell>>;
 };
-
-/** What a refusal can carry beside its words (n13): each is the door's to say, and none is worked out from the sentence. */
-export type RefusalMarks = {
-  /** The club has every figure on its record (a pair no longer in the match; a result sent as the match was conceded): the phone may forget it. */
-  forGood?: true;
-  /** No other try can change it, and the club holds nothing of it: the phone keeps the card and stops sending it. */
-  stopped?: "kept";
-  /** The club's instant, beside that mark. */
-  at?: string;
-  /** The match as it is now, by name, for somebody who has it to go to ("Open zz-Cat v zz-Ann"). */
-  open?: string;
-  /** It failed once the card was in, or nobody can say (`notTaken`): the club may hold it, so the phone goes on remembering it (`notOkAnswer`). */
-  mayHold?: boolean;
-  /**
-   * Refused only FOR NOW: the same card is taken once something else has happened. `code`: the round code on this phone has
-   * ended, and entering it again is what helps. `later`: play has not begun, something is not decided yet, the tournament
-   * is busy, or another save landed first (said by the writer of the card; two different scores on one hole are never this).
-   */
-  wait?: "code" | "later";
-};
-
-/** Every mark there is. Carried by name, and read only where each means something (`sendFate`, and `notOkAnswer` for `mayHold`). */
-const MARKS = ["forGood", "stopped", "at", "open", "mayHold", "wait"] as const satisfies readonly (keyof RefusalMarks)[];
-
-/** The marks an answer came with, and nothing else of it. */
-export function marksOf(res: RefusalMarks): RefusalMarks {
-  return Object.fromEntries(MARKS.flatMap((mark) => (res[mark] ? [[mark, res[mark]]] : []))) as RefusalMarks;
-}
-
-/** THE ONE REBUILD of a refusal on its way from a door to the queue: every mark it came with goes on, or the queue never hears it. */
-export function refusalOf(res: { error?: string } & RefusalMarks, plain: string): { ok: false; error: string } & RefusalMarks {
-  return { ok: false, error: res.error ?? plain, ...marksOf(res) };
-}
 
 export type MatchCardSent<C extends AnyHole = CardCell> =
   | {
@@ -90,10 +69,19 @@ export type MatchCardSent<C extends AnyHole = CardCell> =
       theirsWins: boolean;
       /** The stored card taken into `current`, the screen now. `base`: the card that screen had read, before this answer. */
       adopt: (current: readonly (C | null)[], base: readonly (C | null)[]) => (C | null)[];
+      /** The card's write number now. */
+      writeNo?: number;
+      /** The holes, by index, whose press in this save is an older one than what the card holds. */
+      notIn?: number[];
+      /** Of those, the ones to tell the person of: nothing was pressed there since, and the card holds something else. */
+      changed?: SaidOver[];
     }
   | ({
       ok: false;
       error: string;
+      writeNo?: number;
+      /** The holes, by index, the club says are in dispute (`twoAnswers`). */
+      disputed?: number[];
       /** The card as it stands, where it changed since it was read (`matchCardQuestion`). */
       theirs?: (C | null)[];
       /** `base` with each hole put back over this phone's own unheard score read as the club has it, so it is not asked about (`readWherePutBack`). */
@@ -124,6 +112,12 @@ export type QueuedMatchCard<C extends AnyHole = CardCell> = {
   names?: readonly [string, string];
   /** Where it was made (`madeInOf`). None: the desk's, or a copy from before this. */
   madeIn?: string;
+  /**
+   * WHICH PRESS ON EACH HOLE IS THE LAST, AND WHAT THE PAGE HAD SEEN (24 Dec 2026, `domain/page-presses.ts`): put on the copy as it
+   * is made (`copyOf`) and sent with it exactly so, however often and from whatever page. None: a copy from before this, which is
+   * sent, and judged, as it always was.
+   */
+  from?: SaveFrom;
   /**
    * WHOSE IT IS (23 Dec 2026), written so that a copy can be told apart, and said in words, once its match is gone from the
    * page: who pressed and by which door; what the match was called; 10 where the card starts there; and on a stroke card the
@@ -233,14 +227,14 @@ export function laidOver<C extends AnyHole>(copy: { strokes?: readonly (C | null
  * A pick-up is an answer like a score: the desk's pick-up over a score typed here is asked about in those words, and one on
  * a hole this phone did not touch is drawn and kept.
  */
-export function matchCardQuestion(input: { shown: MatchCardCells; base: CardCell[]; theirs: CardCell[] }): {
+export function matchCardQuestion(input: { shown: MatchCardCells; base: CardCell[]; theirs: CardCell[]; /** The holes the club says are in dispute. */ disputed?: readonly number[] }): {
   mine: CardCell[];
   theirs: CardCell[];
   keep: QueuedMatchCard<CardCell>;
   take: QueuedMatchCard<CardCell>;
 } | null {
-  const { shown, base, theirs } = input;
-  const answers = twoAnswers<CardCell>({ shown, base, stored: theirs });
+  const { shown, base, theirs, disputed } = input;
+  const answers = twoAnswers<CardCell>({ shown, base, stored: theirs, disputed });
   if (!answers) return null;
   return { ...answers, keep: matchCardOver(answers.mine, theirs), take: matchCardOver(answers.theirs, theirs) };
 }
@@ -327,6 +321,9 @@ export function ownWritesAfter<C extends AnyHole>(input: {
  * stays in doubt (20 Dec 2026), because an older save still on its way lands whatever was chosen here; all but a hole somebody
  * else has scored since `base`, the card this screen had read, and since the club last said what it held (`clubAgreed`).
  *
+ * `theirs`, before it, where the club's figure was CHOSEN (26 Dec 2026): a press of its own on the holes where this page's own save may
+ * still land, so that the older one goes over nothing (`clubsChosen`). A page or a copy that says no order is left as it was.
+ *
  * `replaced`: the club took a Final result over every hole sent from here. It answers for all of them, as a taken save does.
  *
  * SENDS ARE NUMBERED. A save given up on may be answered after a newer one was, and what it says of the club is then out of
@@ -335,9 +332,15 @@ export function ownWritesAfter<C extends AnyHole>(input: {
  *
  * `copyOf` puts the memory into the phone's own copy of a card, less what the copy says by itself, and `remembers` takes both up
  * and answers with what the copy is to count as read against the card just drawn (`readWhenReopened`).
+ *
+ * AND THE ORDER OF THE PRESSES (24 Dec 2026, `domain/page-presses.ts`), where the page was told the card's write number: `copyOf` is
+ * the one place a copy is given it. A save with an order is judged by it at the club, so one answered late needs nothing sent again
+ * over it. `tookUp`: a copy found on the phone is on this card, with its own order or none. `forgets`: that copy is done with, and
+ * the club has all of it. Every way through a keeper that lays a copy down calls one of the two.
  */
-export function matchCardSender<C extends AnyHole = CardCell>(drawn: readonly (C | null)[], holes: number) {
+export function matchCardSender<C extends AnyHole = CardCell>(drawn: readonly (C | null)[], holes: number, asDrawn: { writeNo: number | undefined } = { writeNo: undefined }) {
   let club: ClubCard<C> = clubHolds<C>(fitCard<C | null>(drawn, holes));
+  const presses = pressesOnACard<C>({ holes, writeNo: asDrawn.writeNo, same: (a, b) => sameHole(a, b) });
   /** The card as the club last SAID it, before any refusal still being asked about. `club.read` moves at the refusal, and a kept copy's read can be the score in doubt. */
   let said: readonly (C | null)[] = club.read;
   const noneOwn = (): OwnWrites<C> => new Array<C | null | undefined>(holes).fill(undefined);
@@ -355,8 +358,10 @@ export function matchCardSender<C extends AnyHole = CardCell>(drawn: readonly (C
     // Over a Final result the card was blank, so what was tapped is what this save changes, the same as the result or not.
     const changed = { sent, read: input.overResult ? fitCard<C | null>([], holes) : read, n };
     club = cardSent<C>(club, changed);
-    /** Answered after a newer save was. Refused, there is nothing to do with it. */
+    const { from } = input.value;
+    /** Answered after a newer save was. Refused, there is nothing to do with it; nor where it said its order, for it went over nothing newer. */
     const late = (was: { is: "taken" | "refused" | "lost" }): Promise<never> => {
+      if (from) return oldNews();
       const doubt = heardLate<C>(club, changed, was);
       if (!doubt) return oldNews();
       club = doubt;
@@ -364,7 +369,7 @@ export function matchCardSender<C extends AnyHole = CardCell>(drawn: readonly (C
     };
     let res: MatchCardSent<C>;
     try {
-      res = await sendAgainstBase({ save: input.save, matchId: input.matchId, sent, base: read, seen: input.value.seen, madeIn: input.value.madeIn, holes });
+      res = await sendAgainstBase({ save: input.save, matchId: input.matchId, sent, base: read, seen: input.value.seen, madeIn: input.value.madeIn, from, holes });
     } catch (e) {
       const was = thrownAnswer(e);
       if (n < sends.answered) return late(was);
@@ -378,8 +383,15 @@ export function matchCardSender<C extends AnyHole = CardCell>(drawn: readonly (C
       if (res.serverHolds) own = ownWritesAfter<C>({ own, sent, read, stored: res.serverHolds });
       club = cardAnswered<C>(club, n, { is: "taken", stored: res.serverHolds ?? club.read });
       if (res.serverHolds) said = club.read;
-      return res;
+      presses.answered(from, { taken: true, writeNo: res.writeNo });
+      const { notIn = [], serverHolds } = res;
+      const over = notIn.flatMap((i): SaidOver[] => {
+        const [mine, now] = [sent[i] ?? null, serverHolds?.[i] ?? null];
+        return serverHolds && presses.isLast(from, i) && !sameHole(mine, now) ? [{ index: i, mine, now }] : [];
+      });
+      return over.length > 0 ? { ...res, changed: over } : res;
     }
+    presses.answered(from, { taken: false, writeNo: res.writeNo, disputed: res.disputed });
     const was = notOkAnswer(res);
     if (was.is === "refused") sends.answered = n;
     const asItWas = club;
@@ -389,6 +401,12 @@ export function matchCardSender<C extends AnyHole = CardCell>(drawn: readonly (C
     const stored = fitCard<C | null>(res.theirs, holes);
     club = clubNow<C>(club, stored);
     return { ...res, putBack: (shown, base) => readWherePutBack<C>(asItWas, { sent, shown, base: fitCard<C | null>(base, holes), stored }) };
+  };
+  /** The club's figure is chosen on these holes (`clubsChosen`): a press where this page's own may still land. Before `holds`, which moves what the club has said. */
+  const theirs = (asked: readonly number[], mine: readonly (C | null)[], chosen: readonly (C | null)[], base: readonly (C | null)[]): void => {
+    const card = fitCard<C | null>(chosen, holes);
+    const picked = clubsChosen<C>(club, { holes: asked, mine: fitCard<C | null>(mine, holes), theirs: card, base: fitCard<C | null>(base, holes), said });
+    if (picked.goes.length > 0 && presses.again(card, picked.goes)) club = { ...club, unheard: picked.unheard };
   };
   const holds = (card: readonly (C | null)[], base: readonly (C | null)[]): void => {
     club = clubAgreed<C>(club, fitCard<C | null>(card, holes), fitCard<C | null>(base, holes), said);
@@ -402,27 +420,36 @@ export function matchCardSender<C extends AnyHole = CardCell>(drawn: readonly (C
     club = cardAnswered<C>(club, sends.out, { is: "taken", stored: fitCard<C | null>(by, holes) });
     said = club.read;
     own = noneOwn();
+    presses.replaced();
   };
+  /** The order these holes go with. */
+  const orderOf = (strokes: readonly (C | null)[], read: readonly (C | null)[]): SaveFrom | undefined =>
+    speaksForAll<C>(presses.orderOf(strokes), strokes, [read, club.read], (a, b) => sameHole(a, b));
   /**
    * `over`: tapped over a Final result, so every hole on the copy was tapped, the same as the result or not.
    * The memory is put on the copy here, so it is in the type whatever card was handed in.
    */
-  const copyOf = <Q extends QueuedMatchCard<C> & { over?: boolean }>(copy: Q): Q & { unheard?: KeptMemory<C> } => {
+  const copyOf = <Q extends QueuedMatchCard<C> & { over?: boolean }>(copy: Q): Q & { unheard?: KeptMemory<C>; from?: SaveFrom } => {
     const { strokes, read, over } = copy;
+    const from = orderOf(fitCard<C | null>(strokes, holes), fitCard<C | null>(over ? [] : read, holes));
+    const inOrder = from ? { ...copy, from } : copy;
     const inCopy = (hole: number, v: C | null) => sameHole(v, strokes[hole]) && !sameHole(strokes[hole], over ? null : read[hole]);
     const unheard: KeptMemory<C> = memoryKept<C>(club.unheard)
       .map(([hole, values]): KeptMemory<C>[number] => [hole, values.filter((v) => !inCopy(hole, v))])
       .filter(([, values]) => values.length > 0);
-    return unheard.length > 0 ? { ...copy, unheard } : copy;
+    return unheard.length > 0 ? { ...inOrder, unheard } : inOrder;
   };
+  const tookUp = (copy: { strokes: readonly (C | null)[]; from?: unknown }): void => void presses.takeUp(copy.from, fitCard<C | null>(copy.strokes, holes));
   const remembers = (copy: QueuedMatchCard<C>): (C | null)[] => {
     // The copy itself may have been sent, and the answer not come: what it changed is in doubt with the rest.
     const found: ClubCard<C> = { read: club.read, unheard: memoryFound<C>(copy.unheard) };
     const read = fitCard<C | null>(copy.read, holes);
+    tookUp(copy);
     club = cardSent<C>(found, { sent: fitCard<C | null>(copy.strokes, holes), read, n: 0 });
     return readWhenReopened<C>(found.unheard, read, found.read);
   };
-  return Object.assign(send, { reading, holds, replaced, copyOf, remembers });
+  const { pressed, again, whole, answered } = presses;
+  return Object.assign(send, { reading, theirs, holds, replaced, copyOf, remembers, tookUp, pressed, again, whole, answered, forgets: presses.replaced });
 }
 
 /**
@@ -432,10 +459,11 @@ export function matchCardSender<C extends AnyHole = CardCell>(drawn: readonly (C
  */
 export function sendAsMade<C extends AnyHole = CardCell>(input: { save: MatchCardSave<C>; matchId: string; copy: QueuedMatchCard<C> & { over?: boolean }; holes: number }): Promise<MatchCardSent<C>> {
   const { save, matchId, copy, holes } = input;
+  const { from } = copy;
   const sent = fitCard<C | null>(copy.strokes, holes);
   const read = fitCard<C | null>(copy.read, holes);
   const base = copy.over ? read : cardToSend<C>(sent, { read, unheard: memoryFound<C>(copy.unheard) }).read;
-  return sendAgainstBase<C>({ save, matchId, sent, base, seen: copy.seen, madeIn: copy.madeIn, holes });
+  return sendAgainstBase<C>({ save, matchId, sent, base, seen: copy.seen, madeIn: copy.madeIn, from, holes });
 }
 
 /**
@@ -444,6 +472,8 @@ export function sendAsMade<C extends AnyHole = CardCell>(input: { save: MatchCar
  * A hole is the person's own since the send where the screen differs from what it had read, with the holes this save changed at
  * what it sent (20 Dec 2026). It was "differs from what was sent": a hole turned to the other phone's by the last answer and
  * put back while this save was out was exactly what was sent, so it read as untouched and turned to theirs again.
+ *
+ * A hole the club says is not in (`notIn`) counts as one this phone did not change: the save is done, and what stands there is the club's.
  */
 export async function sendAgainstBase<C extends AnyHole = CardCell>(input: {
   save: MatchCardSave<C>;
@@ -454,19 +484,28 @@ export async function sendAgainstBase<C extends AnyHole = CardCell>(input: {
   seen?: Sides;
   /** Where the card says it was made, the same way. */
   madeIn?: string;
+  /** The order of its presses, the same way. */
+  from?: SaveFrom;
   holes: number;
 }): Promise<MatchCardSent<C>> {
-  const { save, matchId, sent, base, seen, madeIn, holes } = input;
-  const res = await (madeIn ? save(matchId, sent, base, seen, madeIn) : seen ? save(matchId, sent, base, seen) : save(matchId, sent, base));
-  if (!res.ok) return { ...refusalOf(res, "Couldn't save that card."), ...(res.theirs ? { theirs: fitCard<C | null>(res.theirs, holes) } : {}) };
+  const { save, matchId, sent, base, seen, madeIn, from, holes } = input;
+  const res = await (from ? save(matchId, sent, base, seen, madeIn, from) : madeIn ? save(matchId, sent, base, seen, madeIn) : seen ? save(matchId, sent, base, seen) : save(matchId, sent, base));
+  const number = res.writeNo !== undefined ? { writeNo: res.writeNo } : {};
+  if (!res.ok) {
+    const disputed = holesNamed(res.disputed, holes);
+    return { ...refusalOf(res, "Couldn't save that card."), ...number, ...(disputed.length > 0 ? { disputed } : {}), ...(res.theirs ? { theirs: fitCard<C | null>(res.theirs, holes) } : {}) };
+  }
   const answered = (res.cells ?? res.card) as (C | null)[] | undefined;
-  if (!answered) return { ok: true, base, serverHolds: null, theirsWins: false, adopt: (current) => fitCard<C | null>(current, holes) };
+  if (!answered) return { ok: true, base, serverHolds: null, theirsWins: false, adopt: (current) => fitCard<C | null>(current, holes), ...number };
   const stored = fitCard<C | null>(answered, holes);
+  const notIn = holesNamed(res.notIn, holes);
   return {
     ok: true,
     base: stored,
     serverHolds: stored,
-    theirsWins: differsOnlyWhereUntouched(sent, base, stored),
+    ...number,
+    ...(notIn.length > 0 ? { notIn } : {}),
+    theirsWins: differsOnlyWhereUntouched(sent, base.map((v, i) => (notIn.includes(i) ? (sent[i] ?? null) : v)), stored),
     adopt: (current, screenBase) => {
       const known = Array.from({ length: holes }, (_, i) => (sameHole(sent[i], base[i]) ? (screenBase[i] ?? null) : (sent[i] ?? null)));
       return adoptStored<C | null>(fitCard<C | null>(current, holes), known, stored);

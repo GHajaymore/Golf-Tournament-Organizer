@@ -92,11 +92,12 @@ describe("cards saved together", () => {
       { playerId: ids.bea, strokes: NINE.map((s) => (s == null ? null : s + 1)) },
     ]);
     // `stored` is the card as the row now holds it, sent back so the screen can show what is really there, and
-    // `pickUps` what was said of each hole: nothing, from a screen that says nothing.
+    // `pickUps` what was said of each hole: nothing, from a screen that says nothing. `writeNo` is the card's number, 1 for a first
+    // card: each card's next press says it has seen it (`OrderAnswer`).
     const pickUps = NINE.map(() => null);
     expect(res).toEqual([
-      { playerId: ids.ann, ok: true, stored: NINE, pickUps },
-      { playerId: ids.bea, ok: true, stored: NINE.map((s) => (s == null ? null : s + 1)), pickUps },
+      { playerId: ids.ann, ok: true, stored: NINE, pickUps, writeNo: 1 },
+      { playerId: ids.bea, ok: true, stored: NINE.map((s) => (s == null ? null : s + 1)), pickUps, writeNo: 1 },
     ]);
     const rows = await prisma.scorecard.findMany({ where: { stageId: ids.stageA }, select: { playerId: true, strokes: true } });
     const byPlayer = Object.fromEntries(rows.map((r) => [r.playerId, JSON.parse(r.strokes)]));

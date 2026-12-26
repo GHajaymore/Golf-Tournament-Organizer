@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
-  aFreshPhoneForEachRow, asking, backTo, club, DESK_SAVED, DESK_TAPPED, doing, end, enter, EVERY_DOOR, MATCH_CARD, MY_CARD, n, named, nextOut, ON_A_PHONE, onMain, onTab, open, out, PARTNER, PARTNER_SIGNED_IN, press, put,
-  reload, ROUND_CODE, says, screen, secondOut, settle, shut, SIDE_CARD, TAPPED, tryAgain, wait,
+  aFreshPhoneForEachRow, asking, backTo, club, DESK_CASUAL, DESK_SAVED, DESK_SIDE, DESK_TAPPED, doing, end, enter, EVERY_DOOR, MATCH_CARD, MY_CARD, n, named, nextOut, ON_A_PHONE, onMain, onTab, open, out, PARTNER, PARTNER_SIGNED_IN, press, put,
+  reload, ROUND_CODE, says, screen, secondOut, settle, shut, SIDE_CARD, TAPPED, TEAM, tryAgain, wait,
   type Card, type Cell, type Door, type Save,
 } from "./lost-score-doors";
+import { aClubThatReadsTheOrder, sayingItsOrder, theClubPuts } from "./ordered-doors";
 import { parkedRows } from "./parked-rows";
 
 /**
@@ -15,6 +16,10 @@ import { parkedRows } from "./parked-rows";
  *
  * "Unheard" is a save the club stored and the phone never heard of. "Never arrived" is one the club never had. "Asked" is the
  * two figures put to the person with nothing written; "named" is the screen saying which hole. Hole 1 starts at `mine`.
+ *
+ * Since 24 Dec 2026 a page says the order of its presses. The groups with rows of Part 2 in them are here on a page that says it
+ * (`startInOrder`), with a club that reads it and gives somebody else's score a number of its own (`theClubPuts`). The others are a
+ * page from before that, which is still judged as it was.
  */
 parkedRows("two-people-on-one-hole.test.tsx");
 aFreshPhoneForEachRow();
@@ -24,6 +29,7 @@ const unheard = async (save: Save) => {
   await doing(save.lose);
 };
 const start = (d: Door) => open(d, [d.mine, n, n, n]);
+const startInOrder = (d: Door) => open(sayingItsOrder(d), [d.mine, n, n, n]);
 const sends = async (hole: number, v: Cell) => {
   await enter(hole, v);
   return nextOut();
@@ -41,17 +47,18 @@ const there = (hole: number, v: Cell) => {
  */
 const TABLE = EVERY_DOOR.flatMap((d) => (d === DESK_TAPPED ? [true, false] : [true]).map((beside) => ({ d, beside, name: `${d.name}${beside ? "" : ", nothing beside it"}` })));
 describe.each(TABLE)("the two-phone table, $name", ({ d, beside }) => {
+  aClubThatReadsTheOrder();
   const four: Cell = beside ? d.third : n;
   /** The club's hole 1 as the other phone or this one left it, and the other phone's hole beside it. */
   const clubNow = (one: Cell) => {
-    there(1, one);
-    there(4, four);
+    theClubPuts(1, one);
+    theClubPuts(4, four);
   };
   const asked = (one: Cell) => ({ club: [one, n, n, four], asked: true });
   const ending = () => ({ club: [...club.held], asked: asking() });
 
   it("R1 (Part 1) STAY: nothing entered on hole 1 here, and they have changed it: theirs comes in with the next hole", async () => {
-    await start(d);
+    await startInOrder(d);
     clubNow(d.other);
     await enter(2, d.oneAgain);
     await settle();
@@ -60,7 +67,7 @@ describe.each(TABLE)("the two-phone table, $name", ({ d, beside }) => {
 
   /** Entered here once. The signal is good, or the first send never arrives and the card goes again. */
   const enteredOnce = async (theirs: Cell, signal: "good" | "lost once") => {
-    await start(d);
+    await startInOrder(d);
     clubNow(theirs);
     if (signal === "lost once") {
       await doing((await sends(1, d.other)).lose);
@@ -85,7 +92,7 @@ describe.each(TABLE)("the two-phone table, $name", ({ d, beside }) => {
 
   /** Entered here, then changed to `then`; what the club holds in between, and whether the first save ever got there. */
   const enteredTwice = async (first: "unheard" | "never arrived", clubHolds: Cell, then: Cell) => {
-    await start(d);
+    await startInOrder(d);
     const five = await sends(1, d.other);
     if (first === "unheard") await doing(five.arrive);
     await doing(five.lose);
@@ -94,6 +101,17 @@ describe.each(TABLE)("the two-phone table, $name", ({ d, beside }) => {
     await settle();
     return five;
   };
+  /**
+   * R7 and R10 say two things: the person is asked, and is not told it was somebody else. The asking stands on its own here, because it is
+   * what keeps the score. The words are in the two rows below: with the order said, the club knows that it WAS somebody else's save.
+   */
+  it.each([{ what: "I put it back", then: d.mine }, { what: "I entered a third", then: d.third }])(
+    "R7 and R10, the asking (Part 2): my first score never arrived, they entered that same score, and $what: asked, and nothing is written",
+    async ({ then }) => {
+      await enteredTwice("never arrived", d.other, then);
+      expect(ending()).toEqual(asked(d.other));
+    },
+  );
   it("R7, case 45 (Part 2) RED: my first score never arrived, they entered that same score, and I put it back: asked, and not told it was somebody else", async () => {
     await enteredTwice("never arrived", d.other, d.mine);
     expect({ ...ending(), saysSomebodyElse: /somebody else/i.test(says()) }).toEqual({ ...asked(d.other), saysSomebodyElse: false });
@@ -154,10 +172,15 @@ describe("the two-phone table, a partner's card kept by a marker who is signed i
  * its score had gone, so it goes again: the correction stands, and the phone says the hole is not as it was entered here. The
  * other phone has hole 4 beside it (case 12), but at Score entry's tapped match, which sends its whole card.
  */
+/** Score entry's own cards put a found copy back on the screen and send it when Save is pressed: nobody else can press it for them. */
+const WAITS_FOR_SAVE = [DESK_CASUAL, DESK_SAVED, DESK_SIDE, TEAM];
 type Way = { way: string; next: boolean; after: (d: Door) => Promise<void> };
 const WAYS: Way[] = [
   { way: "the card goes again by itself, or on Try again", next: false, after: tryAgain },
-  { way: "the page is loaded again", next: false, after: reload },
+  { way: "the page is loaded again", next: false, after: async (d) => {
+    await reload();
+    if (WAITS_FOR_SAVE.includes(d)) await tryAgain();
+  } },
   { way: "the next hole is entered", next: true, after: (d) => enter(2, d.oneAgain) },
   { way: "the page is loaded again and the next hole is entered", next: true, after: async (d) => {
     await reload();
@@ -167,15 +190,16 @@ const WAYS: Way[] = [
 /** Score entry's tapped match keeps nothing over a reload and sends nothing by itself: only its next tap can do this. */
 const CORRECTED = EVERY_DOOR.flatMap((d) => WAYS.filter((w) => d !== DESK_TAPPED || w === WAYS[2]).map((w) => ({ d, ...w, name: d.name })));
 describe.each(CORRECTED)("a stored score put right by somebody else, $name, and $way", ({ d, next, after }) => {
+  aClubThatReadsTheOrder();
   it.each([{ what: "put back to what it was", holds: d.mine, no: "R11, cases 5, 24, 26" }, { what: "cleared", holds: n, no: "R12, cases 5, 25" }])(
     "$no (Part 2) RED: $what: it stays so, the hole is named, and the next hole is in",
     async ({ holds }) => {
       const four: Cell = d === DESK_TAPPED ? n : d.third;
-      await start(d);
+      await startInOrder(d);
       expect(named(1), "CONTROL: nothing names hole 1 before").toBe(false);
       await unheard(await sends(1, d.other));
-      there(1, holds);
-      there(4, four);
+      theClubPuts(1, holds);
+      theClubPuts(4, four);
       await after(d);
       await settle();
       const right: Card = [holds, next ? d.oneAgain : n, n, four];
@@ -186,11 +210,12 @@ describe.each(CORRECTED)("a stored score put right by somebody else, $name, and 
 
 /** CASE 68: the memory of who entered what is not to be cut short by a number of page loads. */
 describe.each([TAPPED, MATCH_CARD, ROUND_CODE, DESK_SAVED])("twelve page loads, $name", (d) => {
+  aClubThatReadsTheOrder();
   it("case 68 (Part 2) RED: a score unheard, put right by the committee, twelve page loads, and the next hole: the committee's stands", async () => {
-    await start(d);
+    await startInOrder(d);
     const five = await sends(1, d.other);
     await unheard(five);
-    there(1, d.mine);
+    theClubPuts(1, d.mine);
     for (let i = 0; i < 12; i++) {
       await reload();
       // No signal yet: whatever the page sends as it opens does not arrive.
@@ -234,12 +259,15 @@ describe.each(CHOOSES)("a choice between two figures, $name", (d) => {
       expect(end()).toEqual(stands([d.other, d.oneAgain, later, n]));
     },
   );
+});
 
+describe.each(CHOOSES)("a choice between two figures, and the order they were entered in is said, $name", (d) => {
+  aClubThatReadsTheOrder();
   it("case 57 (Part 2) RED: my score unheard, the committee puts it back and changes hole 3, I enter hole 3 and keep mine: theirs on hole 1, named, and mine on hole 3", async () => {
-    await start(d);
+    await startInOrder(d);
     await unheard(await sends(1, d.other));
-    there(1, d.mine);
-    there(3, d.other);
+    theClubPuts(1, d.mine);
+    theClubPuts(3, d.other);
     await enter(3, d.three);
     await settle();
     expect(asking(), "CONTROL: asked about hole 3").toBe(true);
@@ -251,13 +279,14 @@ describe.each(CHOOSES)("a choice between two figures, $name", (d) => {
 
 /** The partner's card takes theirs by itself and says so; every other screen here is told by a press. */
 describe.each([...CHOOSES, PARTNER])("theirs is used, and my first save is still on its way, $name", (d) => {
+  aClubThatReadsTheOrder();
   it.each([{ first: "after the send failed", opened: false }, { first: "after a reload", opened: true }])(
     "case 64, R19 (Part 2) RED: no answer, and $first theirs is used; they change it, and my first save arrives last: theirs, as they changed it",
     async ({ opened }) => {
-      await start(d);
+      await startInOrder(d);
       const five = await sends(1, d.other);
       await doing(five.lose);
-      there(1, d.third);
+      theClubPuts(1, d.third);
       if (opened) await reload();
       else await tryAgain();
       for (let t = 0; t < 2 && !asking(); t++) {
@@ -267,7 +296,7 @@ describe.each([...CHOOSES, PARTNER])("theirs is used, and my first save is still
       expect([asking(), club.held[0]], "CONTROL: asked, and nothing written over").toEqual([true, d.third]);
       if (d !== PARTNER) await press(/^(Use theirs|Discard them)$/);
       await settle();
-      there(1, d.mine);
+      theClubPuts(1, d.mine);
       await doing(five.arrive);
       await settle();
       expect(club.held).toEqual([d.mine, n, n, n]);
@@ -341,8 +370,9 @@ describe.each([PARTNER, MY_CARD])("a tap between two sends, $name", (d) => {
 
 /** Two tabs of one browser share what the phone keeps. (Each has its own tab store in life; here they share that too.) */
 describe.each([TAPPED, MATCH_CARD, ROUND_CODE])("two tabs of one phone, $name", (d) => {
+  aClubThatReadsTheOrder();
   const twoTabs = async () => {
-    await start(d);
+    await startInOrder(d);
     const five = await sends(1, d.other);
     await doing(five.lose);
     await onTab(1);
@@ -386,7 +416,9 @@ describe.each([TAPPED, MATCH_CARD, ROUND_CODE])("two tabs of one phone, $name", 
     await onTab(1);
     await settle();
     console.info(`case 31, ${d.name}: hole 3, entered on the closed tab, is ${club.held[2] === n ? "lost" : "at the club"}`);
-    expect(club.held[0]).toBe(d.third);
+    // By round code the open tab took the first tab's copy up, and a copy does not say what it had read (`takeUp`): its next press on
+    // that hole is put to the person beside the club's figure, as in the two rows above. Asked is not lost; neither is not allowed.
+    expect(club.held[0] === d.third || asking(), `the open tab's hole is neither at the club nor put to this person: the club has ${club.held[0]}`).toBe(true);
     expect([n, d.three], "the closed tab's hole is in, or lost, and never another figure").toContain(club.held[2]);
   });
 

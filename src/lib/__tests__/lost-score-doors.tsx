@@ -12,6 +12,8 @@ import { TeamEntryClient } from "@/components/TeamEntryClient";
 import { cardConflictWords, tapConflictWords, writeWhatChanged, type CardCell, type HoleConflict } from "@/lib/domain/card-write";
 import { cardRevision, MATCH_CHANGED_ELSEWHERE, overwritesUnseen, overwritesUnseenFromAll, type HoleSync } from "@/lib/domain/pending-card";
 import { holedIn, type KeptHole } from "@/lib/domain/phone-card";
+import type { ResultOnly } from "@/lib/domain/result-only";
+import { ordered, type OrderAnswer, type SaveFrom } from "@/lib/domain/save-order";
 import type { HoleResult } from "@/lib/domain/types";
 import { act, pressable, type Pressable } from "./pressable";
 
@@ -28,12 +30,15 @@ import { act, pressable, type Pressable } from "./pressable";
 export type Cell = number | "A" | "B" | "H" | "P" | null;
 export type Card = Cell[];
 /** One save as it reaches the club: its card, and whichever of the three ways its screen says what it had read. */
-export type Sent = { card: Card; read?: Card; revision?: string; from?: Card[]; id: string; clear?: boolean };
+export type Sent = { card: Card; read?: Card; revision?: string; from?: Card[]; id: string; clear?: boolean; /** The order of its presses. These pages are never told the club's number, so they say none: the ordered doors have rows of their own. */ order?: SaveFrom };
 /**
  * `stored` null: refused in words, with no card in the answer. `mayHold`: not ok, and the card was in by then, as the server says
  * of a save that failed half way (`notTaken`). A save refused before it arrived has no such word, for nothing was written.
  */
-export type Said = { ok: boolean; stored: Card | null; words: string; mayHold?: boolean };
+export type Said = { ok: boolean; stored: Card | null; words: string; mayHold?: boolean } & OrderAnswer;
+/** The match in one of Score entry's answers, from a club that says its number; the others here give none, as a page from before had none. */
+const asHeld = ({ stored, writeNo }: Said) =>
+  stored && writeNo !== undefined ? { match: { holes: JSON.stringify(stored), resultOnly: "", forfeitedBy: "", absentSide: "", scoreStatus: "pending", kept: null, writeNo } } : {};
 /** What a door passes on of a refusal, whichever shape its own answer has. */
 const perhapsHeld = (res: Said) => (res.mayHold ? { mayHold: true } : {});
 /** A club that keeps what was said of each hole beside its figure, for the one row that needs it: `savePlayCard`'s own answer. */
@@ -62,6 +67,8 @@ const club = vi.hoisted(() => ({
   carried: [] as Sent[],
   /** Every card signed. */
   signed: [] as string[],
+  /** Score entry's Final result, where a row has a club that takes one (`aDeskWithAResult`). */
+  result: null as null | ((winner: "A" | "B" | "H", margin: string, from: HoleResult[][], order?: SaveFrom, nines?: ResultOnly | null) => Promise<unknown>),
 }));
 export { club, drawn };
 export const n = null;
@@ -160,53 +167,61 @@ vi.mock("@/app/actions/courses", () => ({ setMatchCourse: vi.fn() }));
 vi.mock("@/app/actions/play", () => ({
   leavePlay: vi.fn(),
   certifyPlayCard: async () => (club.signed.push("by round code"), { ok: true }),
-  savePlayCard: async (card: Card, opts: { read: Card; pickUps: (boolean | null)[]; readPickUps: (boolean | null)[]; playerId?: string }) => {
+  savePlayCard: async (card: Card, opts: { read: Card; pickUps: (boolean | null)[]; readPickUps: (boolean | null)[]; playerId?: string; from?: SaveFrom }) => {
     const marked = club.marked;
     if (marked) return post(() => marked(card as (number | null)[], opts.pickUps, opts.read as (number | null)[], opts.readPickUps), (error) => ({ ok: false, error }));
-    const res = await club.send!({ card, read: opts.read, id: opts.playerId ?? "" });
-    const held = res.stored ? { card: res.stored, pickUps: holedOut(res.stored) } : {};
+    const res = await club.send!({ card, read: opts.read, id: opts.playerId ?? "", order: opts.from });
+    const held = { ...(res.stored ? { card: res.stored, pickUps: holedOut(res.stored) } : {}), ...ordered(res) };
     return res.ok ? { ok: true, ...held } : { ok: false, error: res.words, ...perhapsHeld(res), ...held };
   },
 }));
 vi.mock("@/app/actions/tournament", () => {
   const unused = vi.fn();
   /** One side card's answer, the same from both of its doors. */
-  const side = async (id: string, card: Card, read: Card) => {
-    const res = await club.send!({ card, read, id });
-    return res.ok ? { ok: true, stored: res.stored } : { ok: false, error: res.words, ...perhapsHeld(res), ...(res.stored ? { theirs: res.stored } : {}) };
+  const side = async (id: string, card: Card, read: Card, order?: SaveFrom) => {
+    const res = await club.send!({ card, read, id, order });
+    return res.ok ? { ok: true, stored: res.stored, ...ordered(res) } : { ok: false, error: res.words, ...perhapsHeld(res), ...(res.stored ? { theirs: res.stored } : {}), ...ordered(res) };
   };
   return {
     readScorecardPhoto: unused, approveScorecard: unused, certifyScorecard: async () => (club.signed.push("signed in"), { ok: true }), disputeScorecard: unused,
     confirmMatch: unused, confirmMatches: unused, disputeMatch: unused, forfeitMatch: unused, reopenMatch: unused,
-    clearMatch: async (id: string) => {
-      const res = await club.send!({ card: [], clear: true, id });
-      return res.ok ? { ok: true } : { ok: false, error: res.words };
+    clearMatch: async (id: string, _seen?: unknown, _from?: unknown, _concession?: unknown, _strokes?: unknown, _showed?: unknown, order?: SaveFrom) => {
+      const res = await club.send!({ card: [], clear: true, id, order });
+      return res.ok ? { ok: true, ...asHeld(res), ...ordered(res) } : { ok: false, error: res.words, ...asHeld(res), ...ordered(res) };
     },
-    saveMatchScorecard: unused, applyMatchResult: unused,
-    saveMatchHoles: async (id: string, card: Card, from: Card[]) => {
-      const res = await club.send!({ card, from, id });
-      return res.ok ? { ok: true } : { ok: false, error: res.words };
+    applyMatchResult: async (_id: string, winner: "A" | "B" | "H", margin: string, nines: ResultOnly | null, from: HoleResult[][], _seen?: unknown, _concession?: unknown, _unpressed?: unknown, order?: SaveFrom) =>
+      club.result?.(winner, margin, from, order, nines),
+    /** Score entry's card for one side of a match. What the match holds is worked from the two cards, so no answer says it here. */
+    saveMatchScorecard: async (id: string, slot: string, card: Card, read: Card, _seen?: unknown, _from?: unknown, _stands?: unknown, _concession?: unknown, order?: SaveFrom) => {
+      const res = await club.send!({ card, read, id: `${id}:${slot}`, order });
+      return res.ok
+        ? { ok: true, ...(order && res.stored ? { card: res.stored } : {}), ...ordered(res) }
+        : { ok: false, error: res.words, ...perhapsHeld(res), ...(res.stored ? { theirs: res.stored } : {}), ...ordered(res) };
     },
-    saveScorecard: async (_stage: string, id: string, card: Card, revision: string | undefined, read: Card | undefined) => {
-      const res = await club.send!({ card, read, revision, id });
+    saveMatchHoles: async (id: string, card: Card, from: Card[], _read?: unknown, _seen?: unknown, _concession?: unknown, order?: SaveFrom) => {
+      const res = await club.send!({ card, from, id, order });
+      return res.ok ? { ok: true, ...asHeld(res), ...ordered(res) } : { ok: false, error: res.words, ...asHeld(res), ...ordered(res) };
+    },
+    saveScorecard: async (_stage: string, id: string, card: Card, revision: string | undefined, read: Card | undefined, says?: { from?: SaveFrom }) => {
+      const res = await club.send!({ card, read, revision, id, order: says?.from });
       if (!res.stored) throw new Error(res.words);
       const pickUps = holedOut(res.stored);
       const now = cardRevision(res.stored);
       return res.ok
-        ? { ok: true, revision: now, status: "entered", stored: res.stored, storedPickUps: pickUps }
-        : { ok: false, conflict: { strokes: res.stored, pickUps, revision: now, words: res.words || undefined } };
+        ? { ok: true, revision: now, status: "entered", stored: res.stored, storedPickUps: pickUps, ...ordered(res) }
+        : { ok: false, conflict: { strokes: res.stored, pickUps, revision: now, words: res.words || undefined }, ...ordered(res) };
     },
-    saveScorecards: async (_stage: string, cards: { playerId: string; strokes: Card; read: Card }[]) =>
+    saveScorecards: async (_stage: string, cards: { playerId: string; strokes: Card; read: Card; from?: SaveFrom }[]) =>
       Promise.all(
-        cards.map(async ({ playerId, strokes, read }) => {
-          const res = await club.send!({ card: strokes, read, id: playerId });
-          const held = res.stored ? { pickUps: holedOut(res.stored), ...(res.ok ? { stored: res.stored } : { theirs: res.stored }) } : {};
+        cards.map(async ({ playerId, strokes, read, from }) => {
+          const res = await club.send!({ card: strokes, read, id: playerId, order: from });
+          const held = { ...(res.stored ? { pickUps: holedOut(res.stored), ...(res.ok ? { stored: res.stored } : { theirs: res.stored }) } : {}), ...ordered(res) };
           return res.ok ? { playerId, ok: true, ...held } : { playerId, ok: false, error: res.words, ...perhapsHeld(res), ...held };
         }),
       ),
-    saveTeamScorecard: async (_team: string, playerId: string, _match: string, card: Card, _pickUps: unknown, read: Card) => side(playerId, card, read),
-    saveTeamScorecards: async (cards: { playerId: string; strokes: Card; read: Card }[]) =>
-      Promise.all(cards.map(({ playerId, strokes, read }) => side(playerId, strokes, read))),
+    saveTeamScorecard: async (_team: string, playerId: string, _match: string, card: Card, _pickUps: unknown, read: Card, _concession?: unknown, from?: SaveFrom) => side(playerId, card, read, from),
+    saveTeamScorecards: async (cards: { playerId: string; strokes: Card; read: Card; from?: SaveFrom }[]) =>
+      Promise.all(cards.map(({ playerId, strokes, read, from }) => side(playerId, strokes, read, from))),
   };
 });
 
@@ -283,21 +298,22 @@ export const ROUND_CODE: Door = {
   screen: () => byRoundCode(),
   signed: () => byRoundCode({ signed: true }),
 };
-const deskStrokes = (casual: boolean) => (
+/** `writeNo`: the club's number for the card, on a page that is told it. */
+export const deskStrokes = (casual: boolean, writeNo?: number) => (
   <StrokePlayEntry
     {...four} casual={casual} yards={[]} stageId="s1" players={[{ id: "ann", name: "Ann Zz", handicap: 0 }] as never}
-    cardsByPlayer={{ ann: holed() }}
+    cardsByPlayer={{ ann: holed() }} {...(writeNo === undefined ? {} : { writeNoByPlayer: { ann: writeNo } })}
   />
 );
 export const DESK_CASUAL: Door = { ...STROKES, key: "desk casual", name: "Score entry's stroke card that saves by itself", id: "ann", screen: () => deskStrokes(true) };
 export const DESK_SAVED: Door = { ...STROKES, key: "desk saved", name: "Score entry's stroke card with its Save button", id: "ann", screen: () => deskStrokes(false), save: /Save scorecard/ };
-const sideEntry = (casual: boolean) => (
+export const sideEntry = (casual: boolean, writeNo?: number) => (
   <TeamEntryClient
     {...({
       ...four, casual, stageId: "s1", round: "R1", note: "",
       teams: [{
         teamId: "ta", teamName: "Ann & Bea", matchId: "", opponentName: "", playingHandicap: 0, grossTotal: 0, netTotal: 0, played: 0,
-        cards: [{ playerId: "ann", playerName: "Ann Zz", handicap: 0, strokes: figures() }],
+        cards: [{ playerId: "ann", playerName: "Ann Zz", handicap: 0, strokes: figures(), ...(writeNo === undefined ? {} : { writeNo }) }],
       }],
     } as unknown as Parameters<typeof TeamEntryClient>[0])}
   />
@@ -317,7 +333,7 @@ export const DESK_TAPPED: Door = {
   name: "Score entry's tapped match",
   id: "",
   // There is no choice of the two on this screen: it says the match was changed, and nothing is written.
-  asks: /changed elsewhere/i,
+  asks: /changed elsewhere|has been changed since/i,
   screen: () => tappedAtTheDesk(true),
 };
 /** The same match at a club's desk, where the whole card is buttons and Clear is beside it. Pressed by name: there is no one-hole card to `enter` on. */
@@ -514,6 +530,7 @@ export const aFreshPhoneForEachRow = () => {
     club.marked = null;
     club.carried = [];
     club.signed = [];
+    club.result = null;
     club.send = (sent) => {
       club.carried.push(sent);
       let wrote = false;

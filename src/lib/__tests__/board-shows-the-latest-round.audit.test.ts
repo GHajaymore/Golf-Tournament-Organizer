@@ -125,7 +125,8 @@ beforeAll(async () => {
         round: 1,
         playerAId: players[0].id,
         playerBId: players[1].id,
-        holes: JSON.stringify(["A", "A", "A", "A", "A", ...new Array(13).fill(null)]),
+        // Won 10&8: ten up with eight to play (Rule 3.2a(3)). Five up with thirteen to play is nobody's match yet.
+        holes: JSON.stringify([...new Array(10).fill("A"), ...new Array(8).fill(null)]),
       },
     });
     const w2 = await stage(eventId, 1, "Week 2", "Round Robin", "Stroke Play");
@@ -146,7 +147,7 @@ beforeAll(async () => {
   }
 
   /**
-   * THE CASE THAT KEEPS THE FIX NARROW. Week 1 is played out; week 2 is DRAWN
+   * THE CASE THAT KEEPS THE FIX NARROW. Week 1 is played out, won 10&8; week 2 is DRAWN
    * and not started. `currentRoundIndex` calls week 2 current — that is its
    * rule, and it is the right one for "which round are we on" — while the
    * last round with results is week 1. A fix reading the played round outright
@@ -164,7 +165,7 @@ beforeAll(async () => {
         round: 1,
         playerAId: players[0].id,
         playerBId: players[1].id,
-        holes: JSON.stringify(["A", "A", "A", "A", "A", ...new Array(13).fill(null)]),
+        holes: JSON.stringify([...new Array(10).fill("A"), ...new Array(8).fill(null)]),
       },
     });
     const w2 = await stage(eventId, 1, "Week 2", "Round Robin", "Match Play");
@@ -207,7 +208,8 @@ beforeAll(async () => {
         round: 1,
         playerAId: players[0].id,
         playerBId: players[1].id,
-        holes: JSON.stringify(["A", "A", "A", "A", "A", ...new Array(13).fill(null)]),
+        // Won 10&8: ten up with eight to play (Rule 3.2a(3)). Five up with thirteen to play is nobody's match yet.
+        holes: JSON.stringify([...new Array(10).fill("A"), ...new Array(8).fill(null)]),
       },
     });
     const w2 = await stage(eventId, 1, "Week 2", "Stroke Play Round", "Stroke Play");

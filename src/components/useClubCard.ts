@@ -1,7 +1,9 @@
 "use client";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { usePendingCard, type PendingCard } from "./usePendingCard";
+import { useSaidOver } from "./useSaidOver";
 import { useStateHere } from "./useStateHere";
+import { holesNamed } from "@/lib/domain/card-saves";
 import { differsOnlyWhereUntouched, takeInStored, type TakenIn } from "@/lib/domain/card-write";
 import {
   asideForgotten,
@@ -10,6 +12,7 @@ import {
   cardSent,
   cardToSend,
   clubAgreed,
+  clubsChosen,
   forgottenOn,
   heardLate,
   isAside,
@@ -29,8 +32,10 @@ import {
   type ClubCard,
   type Unheard,
 } from "@/lib/domain/club-card";
+import { pressesOnACard, speaksForAll } from "@/lib/domain/page-presses";
 import { answersOf, sameAnswer, type KeptHole } from "@/lib/domain/phone-card";
-import { cardRevision, clearedSince, foundOnThePhone, keptHolesOver, landedKey, MAX_STARTING_CARDS, pendingKey, stillAsked, unansweredKey, type SendOutcome } from "@/lib/domain/pending-card";
+import { cardRevision, clearedSince, foundOnThePhone, keptHolesOver, landedKey, MAX_STARTING_CARDS, NeverTaken, pendingKey, pressOrderKey, stillAsked, unansweredKey, withChanged, type KeptAs, type SendOutcome } from "@/lib/domain/pending-card";
+import type { OrderAnswer, SaveFrom } from "@/lib/domain/save-order";
 
 /** Each hole's figure and what was said of it, in one value (`KeptHole`): the mark goes wherever the score goes. */
 type Card = KeptHole[];
@@ -38,11 +43,14 @@ type Card = KeptHole[];
 /** The card's revision as the server works it out: on its answers, "P" for a pick-up (`cardCells`). */
 const revisionOf = (card: Card) => cardRevision(answersOf(card));
 
-/** What the club says to a save: the card as its row holds it now, whether it took this one or not. Throw any other refusal. */
-export type ClubAnswer = { ok: true; revision: string; stored: Card } | { ok: false; conflict: { revision: string; strokes: Card } };
+/** Do two cards say the same of every hole? */
+const sameCard = (a: Card, b: Card): boolean => Array.from({ length: Math.max(a.length, b.length) }, (_, i) => sameAnswer(a[i] ?? null, b[i] ?? null)).every(Boolean);
+
+/** What the club says to a save: the card as its row holds it now, whether it took this one or not, and what it says of the order. Throw any other refusal. */
+export type ClubAnswer = ({ ok: true; revision: string; stored: Card } | { ok: false; conflict: { revision: string; strokes: Card; /** The club's own words for the refusal, where it has some. */ words?: string } }) & OrderAnswer;
 
 /** Two figures for one hole, for a person to choose between. `theirs` differs from `mine` on those holes and no others. */
-export type CardQuestion = { mine: Card; theirs: Card };
+export type CardQuestion = { mine: Card; theirs: Card; /** The club cleared these holes with the round (`clearedByTheClub`): its sentence, said in place of the chooser's own (Golf ruling 6, 25 Dec 2026). */ said?: string };
 
 /** What a save made beside the queue came to: `changed` took holes in that the person has not seen. */
 export type SavedNow = "saved" | "changed" | "asking" | "not-saved";
@@ -65,12 +73,22 @@ const withMine = (taken: TakenIn, shown: Card): Card => taken.card.map((v, i) =>
  *
  * A HOLE THE PAGE PUT BACK IS NOT A HOLE SOMEBODY PRESSED (20 Dec 2026). A page opened again may show the club's score where this
  * phone had another: the hole is SET ASIDE (`club-card.ts`), named by the screen (`aside`), and goes only when it is `pressed`.
+ *
+ * AND THE ORDER OF THE PRESSES (24 Dec 2026, `domain/page-presses.ts`), where the page was told the card's write number: each save
+ * says which press on each hole is the last. The club then judges it by that, so nothing here guesses whose a figure is: a refusal is
+ * a hole somebody else has written since, and is put to the person. `over`: a press the club has, and somebody else has changed since.
+ *
+ * THE CLUB'S FIGURE CHOSEN IS A PRESS TOO (26 Dec 2026, `clubsChosen`). This phone's own older save may land after "Use theirs", so where
+ * it still can the choice is numbered and goes, and the club takes the older press for what it is. A page that says no order is left as it was.
+ * A match kept on a phone (`matchCardSender`) and Score entry's cards (`card-saves.ts`) ask the same rule.
  */
 export function useClubCard({
   stageId,
   playerId,
   drawn,
   revision = "",
+  writeNo,
+  kept,
   enabled = true,
   holding,
   write,
@@ -84,10 +102,17 @@ export function useClubCard({
   /** The card as the club held it when this screen was drawn, and its revision where the save compares one. */
   drawn: Card;
   revision?: string;
+  /** The club's number for the card as it was drawn, 0 for a card nobody has begun. None: a page from before this, which says no order. */
+  writeNo?: number;
+  /**
+   * Whose card it is and who keeps it, in words, written beside the copy: with no card on the screen to send it, nothing else can
+   * say (`strandedCardsFor`). Null: the page does not say, and such a copy stays where it is. REQUIRED, so no caller can forget.
+   */
+  kept: KeptAs | null;
   enabled?: boolean;
   holding: boolean;
-  /** One save: the card, the card this phone read, and that one's revision. */
-  write: (card: Card, read: Card, revision: string) => Promise<ClubAnswer>;
+  /** One save: the card, the card this phone read, that one's revision, and the order of its presses where it has one. */
+  write: (card: Card, read: Card, revision: string, from: SaveFrom | undefined) => Promise<ClubAnswer>;
   /** The card on the screen NOW, a press of this instant included: a ref, never the last render's. */
   shown: () => Card;
   /** Put this card on the screen, now (what `shown` answers included), and say each hole in `changed`. */
@@ -104,7 +129,15 @@ export function useClubCard({
   /** The card as the club last said it, or as the page was drawn: what this phone has SEEN there, whatever `club` is read as. */
   const seen = useRef<Card>(drawn);
   /** The question with the person. `found`: these holes of a SIGNED card found on the phone, and nothing was sent to ask it (`takeUp`). */
-  const open = useRef<{ base: Card; now: { card: Card; revision: string }; found?: number[] } | null>(null);
+  const open = useRef<{ base: Card; now: { card: Card; revision: string }; found?: number[]; /** The holes the club named, by index. */ disputed?: number[] } | null>(null);
+  /** The presses on this card, for as long as it is on the screen. */
+  const [presses] = useState(() => pressesOnACard<KeptHole>({ holes: drawn.length, writeNo, same: (a, b) => sameAnswer(a, b) }));
+  /** The order the card in the queue was made with, and as it is kept on the phone beside it. */
+  const made = useRef<{ card: Card; from: SaveFrom; kept: string } | null>(null);
+  const orderKey = pressOrderKey(stageId, playerId);
+  /** The order found on the phone as this page opened, for the copy found with it. */
+  const foundOrder = useRef<{ card: Card; from: unknown } | null>(null);
+  const said = useSaidOver(shown());
 
   /**
    * THIS PHONE'S OWN SCORES, WHEN THE CLUB'S DISAGREES WITH THE CARD IT READ.
@@ -149,6 +182,14 @@ export function useClubCard({
       /* a blocked store: remembered until this screen is left */
     }
   };
+  useEffect(() => {
+    try {
+      const kept = JSON.parse(window.localStorage.getItem(orderKey) ?? "null") as { card?: unknown; from?: unknown } | null;
+      foundOrder.current = kept && Array.isArray(kept.card) ? { card: kept.card as Card, from: kept.from } : null;
+    } catch {
+      foundOrder.current = null;
+    }
+  }, [orderKey]);
   useEffect(() => {
     try {
       const before = new Map([...onThePhone(), ...unheard.current]);
@@ -197,13 +238,49 @@ export function useClubCard({
     holding,
     drawnFrom: drawn,
     cells: answersOf,
-    // A player's own card belongs to no pair: a refusal of it is one to put right, and it is never kept apart.
-    kept: null,
+    // A card of a round belongs to no pair, and a plain refusal of it is one to put right. Where the club has every figure of it
+    // on its record instead, that answer is kept until it has been read: the card may be off the screen a moment later.
+    kept,
+    copyKept: (card) => ({ strokes: card, read: club.current.card, from: made.current && sameCard(made.current.card, card) ? made.current.from : undefined }),
     refusedIs: "again",
-    keepsTheAnswer: false,
+    keepsTheAnswer: kept !== null,
     unheard: () => unheard.current,
     send: (card) => send.current(card),
   });
+
+  /** The order a card goes with: the one it was kept with, or as the presses are now. */
+  const orderOf = (card: Card): SaveFrom | undefined =>
+    made.current && sameCard(made.current.card, card)
+      ? made.current.from
+      : speaksForAll<KeptHole>(presses.orderOf(card), card, [cardToSend<KeptHole>(card, known()).read], (a, b) => sameAnswer(a, b));
+  /** The order goes with the copy it was made for: only what this page kept there is taken off. */
+  const dropOrder = () => {
+    const kept = made.current?.kept;
+    made.current = null;
+    try {
+      if (kept !== undefined && window.localStorage.getItem(orderKey) === kept) window.localStorage.removeItem(orderKey);
+    } catch {
+      /* a blocked store holds none */
+    }
+  };
+  /** A card for the queue, with the order of its presses beside its copy: one breath, and always made anew. */
+  const pushNow = useRef<(card: Card) => void>(() => {});
+  pushNow.current = (card) => {
+    made.current = null;
+    const from = orderOf(card);
+    if (from) made.current = { card: [...card], from, kept: JSON.stringify({ card, from }) };
+    try {
+      // The order goes with its copy: where the copy there is not this page's, neither is the order.
+      if (queue.mayKeep()) {
+        if (made.current) window.localStorage.setItem(orderKey, made.current.kept);
+        else window.localStorage.removeItem(orderKey);
+      }
+    } catch {
+      /* the queue says it where the card itself could not be kept */
+    }
+    queue.push(card);
+  };
+  const push = useCallback((card: Card) => pushNow.current(card), []);
 
   /**
    * `base`, for the QUESTION after a refusal: a hole put back to it while this phone's own score may be at the club counts as
@@ -215,6 +292,7 @@ export function useClubCard({
   /** Nothing waits. What is remembered says what the card says: kept, the next page would name it as a score that was not sent. */
   const settle = (holds: Card) => {
     remember({ ...known(), unheard: onlyAside<KeptHole>(unheard.current) });
+    dropOrder();
     queue.settle(holds);
   };
 
@@ -234,24 +312,38 @@ export function useClubCard({
     // Exactly alike, what is said of each hole included: a 7 said to be holed over a 7 nobody spoke of still goes.
     if (!waits && cardRevision(taken.card) === cardRevision(now.card)) {
       settle(now.card);
-    } else queue.push(taken.card);
+    } else push(taken.card);
   };
 
   /** On a signed card the player took the club's score on these holes: nothing this phone sent there is to be gone over. */
   const tookTheClubs = (holes: number[]) => remember({ ...known(), unheard: forgottenOn<KeptHole>(unheard.current, holes) });
 
+  /**
+   * The club's figure is chosen on these holes, and `theirs` is the card that says so: a press of its own where this phone's may still
+   * land (`clubsChosen`). A page that says no order is left as it was. Before `settleOn`, which moves what the club has said.
+   */
+  const theirsChosen = (holes: readonly number[], mine: Card, theirs: Card, base: Card) => {
+    const chosen = clubsChosen<KeptHole>(known(), { holes, mine, theirs, base, said: seen.current });
+    if (chosen.goes.length > 0 && presses.again(theirs, chosen.goes)) remember({ ...known(), unheard: chosen.unheard });
+  };
+
   /** The person has chosen, having seen both figures: what else the club changed still comes in, and is still said. */
   const chose = (whose: "mine" | "theirs") => {
     if (!open.current) return;
-    const { base, now, found } = open.current;
+    const { base, now, found, disputed } = open.current;
     if (found) {
       // Nothing was sent, so nothing else has come in: the card on the screen, or the club's score on the holes asked about.
       if (whose === "theirs") tookTheClubs(found);
+      else presses.again(shown(), found);
       const card = shown().map((v, i) => (whose === "theirs" && found.includes(i) ? (now.card[i] ?? null) : v));
       settleOn({ card, changed: [], both: [] }, now, base);
       return;
     }
-    const taken = takeInStored({ shown: shown(), base: asRead(base), stored: now.card });
+    const mine = [...shown()];
+    const taken = takeInStored({ shown: mine, base: asRead(base), stored: now.card, disputed });
+    // Said again, by somebody who has now seen the club's; or the club's, said by somebody who has seen both.
+    if (whose === "mine") presses.again(mine, taken.both);
+    else theirsChosen(taken.both, mine, taken.card, base);
     settleOn({ card: whose === "mine" ? withMine(taken, shown()) : taken.card, changed: taken.changed.filter((c) => !c.both), both: [] }, now, base);
   };
 
@@ -264,23 +356,30 @@ export function useClubCard({
     sends.current.out += 1;
     const mine = sends.current.out;
     let read = club.current.card;
+    let from: SaveFrom | undefined;
     const asked = async () => {
       // A hole put back over a save never answered for is read as that save left it, and what goes is remembered before it goes.
       read = cardToSend<KeptHole>(sent, known()).read;
+      from = orderOf(sent);
       remember(cardSent<KeptHole>(known(), { sent, read, n: mine }));
       const heardAfter = (was: CardAnswer<KeptHole>["is"]) => {
+        // It said its order, so it went over nothing newer, and nothing goes again over it.
+        if (from) return late("refused");
         const doubt = heardLate<KeptHole>(known(), { sent, read, n: mine }, { is: was });
         if (doubt) remember(doubt);
         return late(doubt ? "lost" : "refused");
       };
       let answer: ClubAnswer;
       try {
-        answer = await write(sent, read, club.current.revision);
+        answer = await write(sent, read, club.current.revision, from);
       } catch (e) {
-        const was = thrownAnswer(e);
+        const was = e instanceof NeverTaken ? ({ is: "refused" } as const) : thrownAnswer(e);
         if (mine < sends.current.answered) return heardAfter(was.is);
         if (was.is === "refused") sends.current.answered = mine;
-        remember(cardAnswered<KeptHole>(known(), mine, was));
+        // The club has every figure of it on its record: the copy goes from this phone, and with it its order and what was sent before.
+        const forgotten = e instanceof NeverTaken && e.fate === "forgotten";
+        remember(forgotten ? { ...known(), unheard: new Map() } : cardAnswered<KeptHole>(known(), mine, was));
+        if (forgotten && made.current && sameCard(made.current.card, sent)) dropOrder();
         throw e;
       }
       // Answered after a newer send was: what it says of the club is out of date, and moves nothing on the screen.
@@ -292,7 +391,8 @@ export function useClubCard({
     const before = last && last.after.includes(revisionOf(seen.current)) ? fitted(last.card) : null;
     /** A hole both changed, where the club's figure is the one this phone sent: nobody disagrees, the later press goes. */
     const own = (i: number, now: KeptHole | undefined) => before !== null && sameAnswer(now, before[i]);
-    if (!res.ok) {
+    // With an order there is nothing to guess: what the club refused is a hole somebody else has written since.
+    if (!res.ok && !from) {
       const holds = fitted(res.conflict.strokes);
       // Every hole the club holds differently is one THIS phone sent, or there is nothing on its card this one lacks: another
       // phone entered the same score. Nobody is written over, so this one goes on from it, in the same press. Otherwise what
@@ -305,6 +405,12 @@ export function useClubCard({
       }
     }
     sends.current.answered = mine;
+    const disputed = res.ok ? [] : holesNamed(res.disputed, sent.length);
+    /** The club's sentence, where it cleared the holes in dispute with the round: the phone makes none of its own. */
+    const clubSaid = !res.ok && res.clearedByTheClub ? res.conflict.words : undefined;
+    /** Taken, but the press here is an older one than what the card holds. */
+    const older = res.ok ? holesNamed(res.notIn, sent.length) : [];
+    presses.answered(from, { taken: res.ok, writeNo: res.writeNo, ...(disputed.length > 0 ? { disputed } : {}) });
 
     // READ BACK: the card as the row holds it, at the length this phone holds cards.
     const now = res.ok
@@ -314,26 +420,41 @@ export function useClubCard({
     const asItWas = known();
     // Taken, it answers for every save before it too. Refused, an older one that was never answered for may still land.
     remember(cardAnswered<KeptHole>(known(), mine, res.ok ? { is: "taken", stored: now.card } : { is: "refused" }));
+    // The club says these are in dispute: where somebody has written them since, an older save of this page's is refused there too. A copy opened
+    // again cannot say what it had read, so there it can still land, and a choice of the club's figure puts it back in doubt (`clubsChosen`).
+    // So only where the screen still shows what this save sent: a hole scored again since, or the club's figure chosen, has a later press to go.
+    // A card that asks nobody takes the club's figure with no press, so nothing more may go from it: there the holes are forgotten as before.
+    const asSent = ask ? disputed.filter((i) => sameAnswer(shown()[i] ?? null, sent[i] ?? null)) : disputed;
+    if (asSent.length > 0) remember({ ...known(), unheard: forgottenOn<KeptHole>(unheard.current, asSent) });
     if (res.ok) rememberLanded(revisionOf(now.card) === revisionOf(sent) ? now.card : null);
     // Taken, and a hole this phone sent is not in the row: not landed, whatever the answer called itself. The queue says so.
-    if (res.ok && !differsOnlyWhereUntouched(sent, read, now.card)) return { outcome: { serverHolds: now.card }, saved: "not-saved" };
+    const changedHere = read.map((v, i) => (older.includes(i) ? (sent[i] ?? null) : v));
+    if (res.ok && !differsOnlyWhereUntouched(sent, changedHere, now.card)) return { outcome: { serverHolds: now.card }, saved: "not-saved" };
+    // The club has it, so its order is done with. A newer card in the queue has its own.
+    if (res.ok && made.current && sameCard(made.current.card, sent)) dropOrder();
+    /** Of those, the holes nothing was pressed on since: what stands is somebody else's, and is said until they are pressed. */
+    const passed = older.filter((i) => presses.isLast(from, i) && !sameAnswer(sent[i] ?? null, now.card[i]));
+    said.add(passed.map((index) => ({ index, mine: sent[index] ?? null, now: now.card[index] ?? null })));
 
     // What the screen is built on: the card it last took in, with the holes this save wrote.
     const took = res.ok;
     const base = took
       ? club.current.card.map((held, i) => ((sent[i] ?? null) !== (read[i] ?? null) ? (sent[i] ?? null) : held))
       : readWherePutBack<KeptHole>(asItWas, { sent, shown: shown(), base: club.current.card, stored: now.card });
-    const found = takeInStored({ shown: shown(), base: took ? base : asRead(base), stored: now.card });
+    const found = takeInStored({ shown: shown(), base: took ? base : asRead(base), stored: now.card, disputed });
     // A score this phone sent is not somebody else's: it is said as its own, and one pressed since goes over it unasked.
     const mineAgain = found.both.filter((i) => own(i, now.card[i]));
+    presses.again(shown(), mineAgain);
+    /** On the player's own card such a hole has a sentence of its own (`over`); a partner's is said with the others. */
+    const saidApart = (i: number) => ask !== undefined && passed.includes(i);
     const taken: TakenIn = {
       card: withMine({ ...found, both: mineAgain }, shown()),
-      changed: found.changed.filter((c) => !mineAgain.includes(c.index)).map((c) => (own(c.index, c.now) ? { ...c, ours: true } : c)),
+      changed: found.changed.filter((c) => !mineAgain.includes(c.index) && !saidApart(c.index)).map((c) => (own(c.index, c.now) ? { ...c, ours: true } : c)),
       both: found.both.filter((i) => !mineAgain.includes(i)),
     };
     if (ask && taken.both.length > 0) {
-      open.current = { base, now };
-      ask({ mine: withMine(taken, shown()), theirs: taken.card });
+      open.current = { base, now, disputed };
+      ask({ mine: withMine(taken, shown()), theirs: taken.card, ...(clubSaid ? { said: clubSaid } : {}) });
       queue.heard(now.card);
       return { outcome: "held", saved: "asking" };
     }
@@ -345,7 +466,7 @@ export function useClubCard({
       return { outcome: { serverHolds: now.card }, saved: "saved" };
     }
     settleOn(taken, now, base);
-    return { outcome: { serverHolds: now.card, theirsWins: true }, saved: taken.changed.length > 0 ? "changed" : took ? "saved" : "not-saved" };
+    return { outcome: { serverHolds: now.card, theirsWins: true }, saved: taken.changed.length > 0 || passed.length > 0 ? "changed" : took ? "saved" : "not-saved" };
   };
 
   /** Does a hole of this card wait for the club, the ones an older save may still change included? */
@@ -367,16 +488,27 @@ export function useClubCard({
 
   return {
     ...queue,
+    push,
+    /** Where each hole is, and "Changed" on the ones in `over`. */
+    holes: withChanged(queue.holes, said.over.map((h) => h.index)),
+    /** The holes whose press here is not on the card: the club has it, and somebody else has changed the hole since. */
+    over: said.over,
+    /** The person has seen the club's figure on these holes and says theirs again, for a screen that asks about a found card itself. */
+    again: (holes: readonly number[]) => presses.again(shown(), holes),
     settle,
     inDoubt,
+    /** `theirsChosen`, for a screen that asks about a found card itself (`PlayerCard`): called once the club's figure is on the screen. */
+    theirs: (holes: readonly number[], mine: Card) => theirsChosen(holes, mine, shown(), club.current.card),
     /** `forgottenOn`, for a screen that asks about a found card itself (`PlayerCard`). */
     tookTheClubs,
     /** The holes set aside and not pressed since, each with the score this phone had there (null: cleared here). */
     aside,
     /** Somebody pressed this hole, the figure it already showed included: what was set aside there is theirs again, and the card goes. */
     pressed: (hole: number, card: Card) => {
+      presses.pressed(hole, card[hole] ?? null);
+      said.pressed(hole);
       remember({ ...known(), unheard: pressedOn<KeptHole>(unheard.current, hole, sends.current.out + 1) });
-      queue.push(card);
+      push(card);
     },
     /**
      * A CARD FOUND ON THIS PHONE, `found`, made while the club said `had`: what goes on the screen, and the holes to ask about.
@@ -384,18 +516,27 @@ export function useClubCard({
      * takes nothing from here. What does not go back on the screen is set aside, and so is what was set aside before.
      */
     reopen: (found: Card, had: Card, signed: boolean): { card: Card; asked: number[] } => {
-      const kept = drawn.map((v, i) => (isAside<KeptHole>(unheard.current, i) ? v : (found[i] ?? null)));
+      // The copy's presses are this card's from here, exactly as they were made. A copy that says none goes with none.
+      const laid = presses.takeUp(foundOrder.current && sameCard(foundOrder.current.card, found) ? foundOrder.current.from : undefined, found);
+      foundOrder.current = null;
+      const { n: numbers } = laid ?? { n: [] };
+      /** Nobody pressed this hole on the copy, which says so: what is there is only the club's figure of that time. */
+      const nobodys = (i: number) => laid !== null && (numbers[i] ?? null) === null;
+      const kept = drawn.map((v, i) => (isAside<KeptHole>(unheard.current, i) || nobodys(i) ? v : (found[i] ?? null)));
       const ours = (hole: number) => keptOverOurOwn<KeptHole>({ read: had, unheard: unheard.current }, kept, drawn, hole);
       const own = ask ? foundOnThePhone({ kept, club: drawn, had, holes: drawn.length, signed, ours }) : null;
       const card = own ? own.card : signed ? [...drawn] : keptHolesOver(kept, drawn, drawn.length, had, ours).card;
       const asked = own ? own.asked : [];
       remember({ ...known(), unheard: reopened<KeptHole>(unheard.current, { kept, had, drawn, shown: card, asked, signed }) });
+      // It says nothing the page does not: the next press is an ordinary one.
+      if (laid === null && sameCard(card, drawn)) presses.replaced();
       return { card, asked };
     },
     /** The player has signed the card as it is shown: what was set aside is done with. */
     signed: () => remember({ ...known(), unheard: asideForgotten<KeptHole>(unheard.current) }),
     /** This phone no longer keeps the card: nothing it sent or set aside is remembered. */
     forgetSent: () => {
+      dropOrder();
       if (unheard.current.size) remember({ ...known(), unheard: new Map() });
     },
     /**
@@ -414,7 +555,7 @@ export function useClubCard({
       if (asked.length > 0) {
         open.current = { base: drawn, now: { card: drawn, revision: club.current.revision }, found: asked };
         ask?.({ mine: found, theirs: found.map((v, i) => (asked.includes(i) ? (drawn[i] ?? null) : v)) });
-        queue.push(found);
+        push(found);
         return;
       }
       const was = (i: number) => over[i] ?? null;
@@ -422,7 +563,7 @@ export function useClubCard({
       const asDrawn = (i: number) =>
         isAside<KeptHole>(unheard.current, i) || sameAnswer(found[i], drawn[i]) || keptOverOurOwn<KeptHole>({ read: over, unheard: unheard.current }, found, drawn, i);
       club.current = { ...club.current, card: found.map((_, i) => (asDrawn(i) ? (drawn[i] ?? null) : readIt(i) ? was(i) : null)) };
-      if (cardRevision(found) !== cardRevision(drawn) || inDoubt(found)) queue.push(found);
+      if (cardRevision(found) !== cardRevision(drawn) || inDoubt(found)) push(found);
     },
     /** Saves beside the queue, once nothing of it is on its way (signing). The answer is taken in as every other is. */
     saveNow: async (): Promise<SavedNow> => {
@@ -431,7 +572,7 @@ export function useClubCard({
       if (foundAsked(sent) || wait?.(sent)) return "asking";
       const { outcome, saved } = await exchange(sent, (was) => {
         // The club may hold it: a hole put back over it goes by itself, unless a question about this card is open.
-        if (was === "lost" && !open.current && inDoubt(shown())) queue.push([...shown()]);
+        if (was === "lost" && !open.current && inDoubt(shown())) push([...shown()]);
         return Promise.reject(new Error("A newer score went in first. Press again."));
       });
       // The same card may still be in the queue, from a send that failed: it is in now, unless a hole was pressed since.

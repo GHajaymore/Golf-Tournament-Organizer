@@ -46,7 +46,7 @@ export const asRead = (row: MatchStands): MatchStands => ({
   under: row.under,
 });
 
-/** One result and its sign-off, as a key. A concession is not in it: it leaves the card as it was (`scoreOverConcession`). */
+/** One result and its sign-off, as a key. A concession is not in it: it leaves the card as it was (`domain/concession-kept.ts`). */
 export const standsKey = (row: Pick<MatchStands, "holes" | "resultOnly" | "scoreStatus">): string => JSON.stringify([row.holes, row.resultOnly, row.scoreStatus]);
 
 /** Where each side has a score on its stroke cards, hole by hole. "sides": one partner's ball may win a hole alone. */

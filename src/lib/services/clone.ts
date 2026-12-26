@@ -471,6 +471,8 @@ export const NOT_CLONED_STAGE_FIELDS: Record<string, string> = {
     "a score in last year's round changed after it was closed, and its knockout draw is owed a question. A copy has no scores and no draw",
   cutMadeAt:
     "when last year's cut was made into this round. A copy's cut has not been made — carrying it would read the copy's first cut as a re-made one, and keep the card of a player it leaves out",
+  cleared:
+    "the numbers last year's cleared cards left behind (A082). A copy has no cards and no pages open on it, so nothing was cleared there",
   cutTieDecisions:
     "who won last year's play-off or draw for the last place — about last year's players, never this year's",
   deadline: "same — a copied deadline is always in the past",
@@ -482,6 +484,7 @@ export const NOT_CLONED_STAGE_FIELDS: Record<string, string> = {
   optDeadline: "a date, like the others",
   teeSheet: "last year's draw, made from last year's field",
   teeSheetPublished: "belongs to the tee sheet that was not copied",
+  teeGroupsWas: "the groups that sheet had before: last year's players, and nobody in the copy has been drawn with anybody",
   lineupPublished: "belongs to a cup lineup, and lineups are pairings — never copied, so a copy's sessions start as drafts",
   pinSheet: "where the holes were cut on last year's day — a committee moves them every round",
   printLog: "what the Print kit printed for last year's round — a copy has printed nothing yet",

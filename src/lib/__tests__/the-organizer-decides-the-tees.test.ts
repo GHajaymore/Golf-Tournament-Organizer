@@ -274,7 +274,7 @@ describe("the doors", () => {
   /** Every write to a Player row in a file — create, update, upsert and their Many forms — as the text of the call. */
   function playerWrites(code: string): string[] {
     const out: string[] = [];
-    for (const verb of ["create", "createMany", "update", "updateMany", "upsert"]) {
+    for (const verb of ["create", "createMany", "createManyAndReturn", "update", "updateMany", "upsert"]) {
       const needle = `.player.${verb}(`;
       let at = code.indexOf(needle);
       while (at >= 0) {
@@ -378,7 +378,7 @@ describe("the doors", () => {
   it("nothing creates a player already on a set of tees", () => {
     const creates = files.flatMap((f) =>
       playerWrites(codeOf.get(f)!)
-        .filter((call) => /^\.player\.(create|createMany|upsert)\(/.test(call))
+        .filter((call) => /^\.player\.(create|createMany|createManyAndReturn|upsert)\(/.test(call))
         .filter(setsTees)
         .map(() => f),
     );

@@ -31,6 +31,7 @@ import { PrismaClient } from "@prisma/client";
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/an-unfinished-nassau-nine-is-asked-about.audit.test.ts
  */
 
+import { WIPE_ON_CLOSE } from "@/lib/domain/close-terms";
 import { holesOf, moneyClub, type MoneyEvent } from "./money-fixture";
 
 const who = vi.hoisted(() => ({ session: null as Record<string, unknown> | null }));
@@ -178,5 +179,94 @@ describe("Make results final asks too", () => {
     expect(r.error ?? "", "Make results final did not say the ruled sentence").toContain(ONE_ON_COMPLETE);
     expect((await prisma.event.findUniqueOrThrow({ where: { id: e.eventId } })).status, "asked, and completed anyway").toBe("live");
     expect(await closedAt(stageId)).toBeNull();
+  });
+});
+
+/**
+ * ROW 66: A MATCH NOT FINISHED, ON REAL ROWS (Golf Product Lead, 25 Dec 2026, rulings 1 to 5; the example is the Golf Pro's).
+ *
+ *   STOPPED     AAAAAHHHHBBBH.....  A wins 1 to 5: the front is his, 5&4. 6 to 9 halved. B wins 10, 11 and 12, 13 halved, and it is dark.
+ *                                   Overall A 5, B 3: A 2 up with 5 to play, UNDECIDED (Rule 3.2a(3)). Back: B 3 up with 5 to play,
+ *                                   UNDECIDED. No Rule halves it, so it is not finished, and the league pays neither side, the front included.
+ *   PLAYED_OUT  AAAHHHHHHAAAHHHHHH  every hole played: the front, the back and the match are all won.
+ */
+const STOPPED = "AAAAAHHHHBBBH.....";
+const PLAYED_OUT = "AAAHHHHHHAAAHHHHHH";
+const TO_COUNT_IT = "To count it, finish it on Score entry before you make the results final.";
+const NASSAU_LEFT_OUT = `1 of 2 matches in Week 1 is not finished. Making the results final leaves it out of the table, and neither side scores a point for it, not even for a nine already won. ${TO_COUNT_IT} If one side gave it up, give the other side the holes left.`;
+const LEFT_OUT = `1 of 2 matches in Round 1 is not finished. Making the results final leaves it out of the table, and neither side scores a point for it. ${TO_COUNT_IT}`;
+const statusOf = async (eventId: string) => (await prisma.event.findUniqueOrThrow({ where: { id: eventId } })).status;
+
+describe("Make results final asks about a match not finished", () => {
+  it("a Nassau league's round closed with a match stopped in the dark: the close asked, the final asks the same count, and a yes goes through once", async () => {
+    const e = await anEvent({ leaguePoints: "nassau" });
+    const { stageId, matchIds } = await e.singles([["Ann", "Bea", STOPPED], ["Cat", "Dot", PLAYED_OUT]]);
+    await agreed(stageId);
+    const close = await setRoundClosed(stageId, true);
+    expect(close.error ?? "", "the close's own count").toContain("1 of 2 matches in Week 1 is not finished.");
+    expect(await setRoundClosed(stageId, true, true)).toMatchObject({ ok: true });
+
+    const asked = { ok: false, needsUnplayedConfirm: true, error: NASSAU_LEFT_OUT };
+    expect(await setEventStatus(e.eventId, "completed"), "the table was made final a match short, and nobody was asked").toEqual(asked);
+    // A yes to another question is not a yes to this one.
+    expect(await setEventStatus(e.eventId, "completed", false, "Round 2 has no scores."), "a yes to another question was taken").toEqual(asked);
+    expect(await statusOf(e.eventId), "asked, and completed anyway").toBe("live");
+
+    // The press sent again with the question it was shown goes through, once: pressed after that, it is already completed.
+    expect(await setEventStatus(e.eventId, "completed", false, NASSAU_LEFT_OUT)).toMatchObject({ ok: true });
+    expect(await statusOf(e.eventId)).toBe("completed");
+    expect((await setEventStatus(e.eventId, "completed", false, NASSAU_LEFT_OUT)).ok, "completed twice").toBe(false);
+
+    // Ruling 5: reopened and the match finished, it is in the table, and nothing is left to ask.
+    expect(await setEventStatus(e.eventId, "live")).toMatchObject({ ok: true });
+    await prisma.match.update({ where: { id: matchIds[0] }, data: { holes: holesOf("AAAAAHHHHBBBHAAAAA") } });
+    expect(await setEventStatus(e.eventId, "completed"), "asked with every match finished").toMatchObject({ ok: true });
+  });
+
+  it("a match out and another match's nine to halve, the round still open: two sentences, the nine another match's, giving up said once", async () => {
+    const e = await anEvent();
+    const { stageId } = await e.singles([["Ann", "Bea", STOPPED], ["Cat", "Dot", WON_5_4]]);
+    await agreed(stageId);
+    await e.game(stageId, "nassau");
+    expect(await setEventStatus(e.eventId, "completed")).toEqual({
+      ok: false,
+      needsUnplayedConfirm: true,
+      error: `${LEFT_OUT} 1 other match in Round 1 was won with a nine unfinished: making the results final halves that nine, so nobody wins it in a Nassau. If one side gave it up, give the other side the holes left first.`,
+    });
+    expect(await statusOf(e.eventId)).toBe("live");
+  });
+
+  it("a match with no hole played is one of them, in the same count; conceded before play it is a result, and nothing is asked", async () => {
+    const e = await anEvent();
+    const { stageId, matchIds } = await e.singles([["Ann", "Bea", ".................."], ["Cat", "Dot", PLAYED_OUT]]);
+    await agreed(stageId);
+    expect(await setEventStatus(e.eventId, "completed")).toMatchObject({ ok: false, needsUnplayedConfirm: true, error: `${LEFT_OUT} If one side gave it up, give the other side the holes left.` });
+    await prisma.match.update({ where: { id: matchIds[0] }, data: { forfeitedBy: e.id.Bea } });
+    expect(await setEventStatus(e.eventId, "completed")).toMatchObject({ ok: true });
+  });
+
+  /** Ruling 4: a free club cannot reopen. The golf's question first, then the keeping notice, and nothing is final until the second yes. */
+  it("a free club: two boxes, this question first, and nothing final until the second yes", async () => {
+    const free = moneyClub(prisma, `${TAG}-free`);
+    try {
+      await free.open();
+      const e = await free.event({ launchedAt: new Date() });
+      await prisma.subscription.create({ data: { organizationId: e.organizationId, plan: "free", planTermsApply: true } });
+      await prisma.account.create({ data: { eventId: e.eventId, email: DESK, name: `${TAG} desk`, role: "admin" } });
+      who.session = { eventId: e.eventId, email: DESK, name: `${TAG} desk`, role: "admin" };
+      const { stageId } = await e.singles([["Ann", "Bea", STOPPED], ["Cat", "Dot", PLAYED_OUT]]);
+      await agreed(stageId);
+      const words = `${LEFT_OUT} If one side gave it up, give the other side the holes left.`;
+      const golf = { ok: false, needsUnplayedConfirm: true, error: words };
+      expect(await setEventStatus(e.eventId, "completed")).toEqual(golf);
+      expect(await setEventStatus(e.eventId, "completed", true), "the keeping notice's yes answered the golf's question").toEqual(golf);
+      expect(await setEventStatus(e.eventId, "completed", false, words)).toEqual({ ok: false, needsDeleteConfirm: true, error: WIPE_ON_CLOSE });
+      expect(WIPE_ON_CLOSE, "the second box no longer says the results cannot be reopened").toContain("read-only");
+      expect(await statusOf(e.eventId), "final before the second yes").toBe("live");
+      expect(await setEventStatus(e.eventId, "completed", true, words)).toMatchObject({ ok: true });
+      expect(await statusOf(e.eventId)).toBe("completed");
+    } finally {
+      await free.scrub();
+    }
   });
 });

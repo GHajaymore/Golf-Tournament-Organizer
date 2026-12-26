@@ -423,7 +423,8 @@ walk("roundRobinFlights", "nine players in a four and a five", [
     name: "seven of sixteen matches over: live",
     f: patch(live(rr()), [{ hasResult: true, matchesOver: 7 }]),
     step: "live",
-    next: { kind: "complete", enabled: true, asks: null },
+    // Sixteen less seven (row 66, 25 Dec 2026): a match not finished is left out of the table, so it is asked about.
+    next: { kind: "complete", enabled: true, asks: /^9 of 16 matches in Round 1 are not finished\. / },
     locked: allBy("launch"),
     rounds: ["under-way"],
   },
@@ -460,7 +461,7 @@ walk("roundRobinFlights", "a second round added after publishing needs its pairi
     name: "round 1 closed, round 2 added with no pairings: the next action is to draw them",
     f: {
       ...live(rr()),
-      rounds: [rrRound(flightMatches([4, 5]), { hasResult: true, closed: true }), rrRound(0, { id: "rr2", position: 1 })],
+      rounds: [rrRound(flightMatches([4, 5]), { hasResult: true, matchesOver: 16, closed: true }), rrRound(0, { id: "rr2", position: 1 })],
     },
     step: "live",
     next: { kind: "draw", enabled: true, label: "Generate Round 2 pairings" },
@@ -470,7 +471,7 @@ walk("roundRobinFlights", "a second round added after publishing needs its pairi
     name: "pairings drawn: back to Complete (round 2 is unplayed, so it asks)",
     f: {
       ...live(rr()),
-      rounds: [rrRound(flightMatches([4, 5]), { hasResult: true, closed: true }), rrRound(flightMatches([4, 5]), { id: "rr2", position: 1 })],
+      rounds: [rrRound(flightMatches([4, 5]), { hasResult: true, matchesOver: 16, closed: true }), rrRound(flightMatches([4, 5]), { id: "rr2", position: 1 })],
     },
     step: "live",
     next: { kind: "complete", enabled: true, asks: /^Round 2 has no scores/ },
@@ -851,6 +852,7 @@ function season(o: { dated?: number[]; played?: number; under?: number | null; o
       hasResult: i < (o.played ?? 0) || i === o.under,
       closed: i < (o.played ?? 0),
       matches: i === o.owed ? 0 : MEETINGS,
+      matchesOver: i < (o.played ?? 0) ? MEETINGS : 0,
     }),
   );
 }

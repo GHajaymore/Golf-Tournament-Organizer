@@ -308,6 +308,8 @@ export const AREAS = {
       // B113: a round nobody has played is asked before it closes, and a match round counts matches.
       "e2e/closing-a-round-nobody-has-played.spec.ts",
       "e2e/closing-team-cup-and-tap-rounds.spec.ts",
+      // 18 Dec: a league held on a match-play round by one match still out, closed from the event home at 320 and 393 px.
+      "e2e/closing-a-match-round-with-one-out.spec.ts",
       // B106: the dashboard card's Close Round n follows its room to Score entry.
       "e2e/closing-from-the-status-card.spec.ts",
       // B186: the dashboard's knockout line (a reported result) follows its room to Score entry.
@@ -605,6 +607,10 @@ export const FULL_ONLY = [
   "e2e/stableford-pick-up-is-marked.spec.ts",
   // C2b (11 Dec): a group's card on one phone: 72 presses for four, a double tap is one score, no key moves, offline, refused, a pick-up.
   "e2e/group-score-pad.spec.ts",
+  // 23 Dec: two holes kept for a partner with no signal, the partner moved to another group meanwhile: the club has them, or the scorer is told.
+  "e2e/a-partner-moved-keeps-the-holes.spec.ts",
+  // 23 Dec: scores kept for a player moved out of the group: what the scorer is told, the desk's notice and line, a hidden sheet, a second player on the phone.
+  "e2e/scores-for-a-player-no-longer-in-the-group.spec.ts",
   "e2e/pot-on-the-scores.spec.ts",
   // Walk A (6 Dec): an award waits for play to be over, and a completed event says why its offer controls are shut; two amounts typed in a row are both kept.
   "e2e/a-prize-waits-for-the-result.spec.ts",
@@ -706,6 +712,8 @@ export const FULL_ONLY = [
   "e2e/two-phones-one-match.spec.ts",
   // 19 Dec 2026: a hole tapped while another tournament is open in the same browser: kept on neither, said, put in by doing what it says, and no stroke on the wrong card (match round and medal).
   "e2e/another-event-open-while-scoring.spec.ts",
+  // Lost scores Part 2, the hard cases (22 Dec): a late save, a tap while a hole saves, the tap after a lost Clear, staff cards with no signal.
+  "e2e/lost-scores-part-2.spec.ts",
   "e2e/staff-kept-cards.spec.ts",
   // The state machine's family walks (PR 3): the core lifecycle every tournament goes through.
   // PR 4: each action that now asks the machine, pressed once in the state it refuses (launch, complete, close a round, every door into scoring).

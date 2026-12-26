@@ -975,7 +975,7 @@ describe("Clear the result on the play-off for third, from the 1st tee and from 
     expect(await clear(w.id.Dee), "the card on the screen says that Dee won, and the club would not take it back").toMatchObject({ ok: true });
     expect(await holes()).toEqual(Array(18).fill(null));
     expect(await cleared()).toBe(1);
-    expect(await clear(w.id.Dee)).toEqual({ ok: false, error: NONE, match: holding(Array(18).fill(null)) });
+    expect(await clear(w.id.Dee)).toEqual({ ok: false, error: NONE, writeNo: expect.any(Number), match: holding(Array(18).fill(null)) });
   });
 
   it.each(TEES)("off the %s: the card shows Dee, and a colleague has recorded Cal since: refused, naming Cal's win, which stands", async (tee) => {
@@ -984,7 +984,7 @@ describe("Clear the result on the play-off for third, from the 1st tee and from 
     expect(await clear(w.id.Dee)).toEqual({
       ok: false,
       error: `That result has changed since this page was loaded: ${TAG} Cal beat ${TAG} Dee, so nothing was taken back. Reload to see the draw as it is.`,
-      match: holding(CARDS[tee]("B")),
+      writeNo: expect.any(Number), match: holding(CARDS[tee]("B")),
     });
     expect(await holes(), "the colleague's result was cleared").toEqual(CARDS[tee]("B"));
     expect(await cleared()).toBe(0);
@@ -1003,7 +1003,7 @@ describe("Clear the result on the play-off for third, from the 1st tee and from 
     expect(await clear(w.id.Dee)).toEqual({
       ok: false,
       error: `This match has a result you have not seen: ${TAG} Dee won 3&2. Nothing was cleared. Reload to see it, then clear it if that is right.`,
-      match: holding(threeAndTwo),
+      writeNo: expect.any(Number), match: holding(threeAndTwo),
     });
     expect(await holes(), "a result nobody at this desk had seen was cleared").toEqual(threeAndTwo);
     expect(await cleared()).toBe(0);
@@ -1019,7 +1019,7 @@ describe("Clear the result on the play-off for third, from the 1st tee and from 
     expect(answer).toEqual({
       ok: false,
       error: `That result has changed since this page was loaded: ${TAG} Cal beat ${TAG} Dee, so nothing was taken back. Reload to see the draw as it is.`,
-      match: holding(CARDS["1st"]("B")),
+      writeNo: expect.any(Number), match: holding(CARDS["1st"]("B")),
     });
     expect(await cleared()).toBe(0);
   });

@@ -1,6 +1,5 @@
 "use client";
 import { usePathname } from "next/navigation";
-import "./phone.css";
 import Link from "@/components/RoomLink";
 import { Icon } from "@/components/Icon";
 import { LOGO_SIZE } from "@/components/Logo";

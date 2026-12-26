@@ -11,10 +11,8 @@ import { setRequirePhone, approveSignup, rotatePublicToken } from "@/app/actions
 import { Fragment, useId, useState, useRef, useEffect, useTransition, useSyncExternalStore, useOptimistic } from "react";
 import { setPlayerIndex, indexChangeFacts } from "@/app/actions/player-index";
 import { addSignup, removeSignup, removeSignups, updateSignup, importCsvSignups, previewCsvSignups, setInviteMessage, placeInFlight, type CsvImportResult, type CsvPreviewRow } from "@/app/actions/tournament";
-import { fileTeesPlacedLine } from "@/lib/domain/entry-file-tees";
 import {
   CHECK_WORDS,
-  CODES_TURNED_ON,
   CSV_STANDING_GUIDE,
   CSV_TEMPLATE_HEADER,
   ENTRY_STANDINGS,
@@ -65,9 +63,19 @@ import { PLAYER_LINK_WORDS } from "@/lib/domain/player-link";
 import { EMAIL_MAX, PERSON_NAME_MAX, PHONE_MAX, PLACE_MAX } from "@/lib/domain/typed-limits";
 import { HANDICAP_BODIES, bodyInProse, bodyShortLabel, handicapBody as bodyById } from "@/lib/domain/handicap-body";
 import Link from "@/components/RoomLink";
+import { EntryListAnswer } from "@/components/EntryListAnswer";
+import { ENTRIES_NOT_HEARD } from "@/lib/domain/left-out-words";
 
 /** Each field change's refusal, or null where it is open (`fieldDoors`). */
 export type FieldDoors = Record<FieldChange, string | null>;
+
+/** Why a row of the file will not be entered, in the preview. */
+const SKIPPED_WORDS: Record<NonNullable<CsvPreviewRow["skip"]>, string> = {
+  duplicate: "Already in the field: skipped",
+  invalid: "Skipped: no name, a broken email or no mobile",
+  "same-name": "Left out: nothing tells it apart from another row of that name",
+  "email-taken": "Email used by another player: left out",
+};
 
 /** The page's origin never changes while it is open, so nothing to subscribe to. */
 const noSubscription = () => () => {};
@@ -535,8 +543,21 @@ export function RegistrationClient({
     const ids = rows.filter((r) => selected.has(r.id)).map((r) => r.id);
     if (ids.length === 0) return;
     const names = ids.map((id) => rows.find((r) => r.id === id)?.name ?? "").filter(Boolean);
+    /**
+     * WHO MOVES IN, SAID FIRST (Golf, 22 Dec 2026, Q1): the waiting list moves once, after the removals, and the server
+     * does it; the question says so before the press. Places freed are the confirmed entries removed, against the limit.
+     */
+    const freeing = confirmed.filter((r) => ids.includes(r.id)).length;
+    const room = event.capacity <= 0 ? freeing : Math.max(0, Math.min(freeing, event.capacity - (confirmed.length - freeing)));
+    const moving = Math.min(room, waitlist.filter((r) => !ids.includes(r.id)).length);
+    const whoMoves =
+      moving === 0
+        ? ""
+        : moving === 1
+          ? "1 place will be free, so the first on the waiting list moves in and is emailed."
+          : `${moving} places will be free, so the first ${moving} on the waiting list move in and are emailed.`;
     // Deleting a signup can end someone's tournament. It is worth a sentence.
-    if (!window.confirm(`Remove ${names.length === 1 ? names[0] : `${names.length} players`} from this tournament?\n\nAnyone who has already played is withdrawn instead, so their results stay.`)) {
+    if (!window.confirm(`Remove ${names.length === 1 ? names[0] : `${names.length} players`}${whoMoves ? `? ${whoMoves}` : " from this tournament?"}\n\nAnyone who has already played is withdrawn instead, so their results stay.`)) {
       return;
     }
     startTransition(async () => {
@@ -547,10 +568,17 @@ export function RegistrationClient({
       }
       // It WORKED, so the note is not a refusal: said as a note, and the badge says Saved.
       setRowError("");
+      const removed = res.deleted + res.withdrawn;
       setRemoveNote(
-        res.withdrawn
-          ? `${res.withdrawn} ${res.withdrawn === 1 ? "player has" : "players have"} played, so ${res.withdrawn === 1 ? "that entry was" : "those entries were"} withdrawn rather than deleted — their results are kept.`
-          : "",
+        [
+          removed ? `${removed} removed.` : "",
+          res.movedIn?.length ? `Moved in from the waiting list: ${res.movedIn.join(", ")}.` : "",
+          res.withdrawn
+            ? `${res.withdrawn} ${res.withdrawn === 1 ? "player has" : "players have"} played, so ${res.withdrawn === 1 ? "that entry was" : "those entries were"} withdrawn rather than deleted — their results are kept.`
+            : "",
+        ]
+          .filter(Boolean)
+          .join(" "),
       );
     });
     setSelected((prev) => {
@@ -726,14 +754,15 @@ export function RegistrationClient({
         setPreview(null);
         setChoices({});
       } catch (e) {
-        // A rejected body, a dropped connection, a timeout. Whatever it was,
-        // the organizer needs to know it did not happen rather than be left
-        // looking at an unchanged screen.
+        // No answer came back: a dropped connection, a timeout. The players
+        // may all be in the field, so it never says "nothing was added" (the
+        // check above writes nothing, and does). Sending the list again is
+        // safe: anybody already entered is skipped.
         setImportResult({
           imported: 0,
           skippedDuplicates: 0,
           skippedInvalid: 0,
-          error: pressFailure(e, "That import didn't go through. Check your connection and try again — nothing was added."),
+          error: pressFailure(e, ENTRIES_NOT_HEARD),
         });
       }
     });
@@ -1814,41 +1843,9 @@ export function RegistrationClient({
               {phoneRequired ? "" : "phone, "}handicap, handicap type (9/18), tee. With no 9/18, a handicap is taken as an 18-hole index. A tee puts the player on the set
               it names, where you decide player by player. {CSV_STANDING_GUIDE} You check the list before
               anything is added. Rows with no name or a broken email are skipped, and so is a row whose email (or, with
-              no email, whose name) is already in the field.
+              no email, whose name) is already in the field under the same name. A row whose email another player has is left out and named.
             </MoreInfo>
-            {importResult && (
-              importResult.error ? (
-                <p style={{ fontSize: 13, margin: "8px 0 0", color: "var(--color-danger)" }}>
-                  <Icon name="warning-circle" /> {importResult.error}
-                </p>
-              ) : (
-                <p className="text-muted" style={{ fontSize: 13, margin: "8px 0 0" }} role="status">
-                  <Icon name="check-circle" style={{ color: "var(--color-accent-2-200)" }} /> Imported {importResult.imported}
-                  {importResult.members !== undefined && importResult.guests !== undefined
-                    ? ` (${importResult.members} ${importResult.members === 1 ? "member" : "members"}, ${importResult.guests} ${importResult.guests === 1 ? "guest" : "guests"})`
-                    : ""}
-                  {importResult.skippedDuplicates > 0 ? `, skipped ${importResult.skippedDuplicates} duplicate${importResult.skippedDuplicates === 1 ? "" : "s"}` : ""}
-                  {importResult.skippedInvalid > 0 ? `, skipped ${importResult.skippedInvalid} invalid row${importResult.skippedInvalid === 1 ? "" : "s"}` : ""}.
-                  {importResult.codesTurnedOn ? ` ${CODES_TURNED_ON}` : ""}
-                  {importResult.onFileTees ? ` ${fileTeesPlacedLine(importResult.onFileTees)}` : ""}
-                </p>
-              )
-            )}
-            {/* THE ROWS THE FILE'S TEE COLUMN DID NOT MOVE, and why (E2): entered, on the tees they would play anyway. */}
-            {importResult && !importResult.error && importResult.teesLine && (
-              <p className="text-muted" style={{ fontSize: 13, margin: "4px 0 0" }}>
-                {importResult.teesLine}
-              </p>
-            )}
-            {importResult && !importResult.error && importResult.teesNotSet?.length ? (
-              <ul className="text-muted" style={{ fontSize: 13, margin: "4px 0 0", paddingLeft: 18, minWidth: 0, overflowWrap: "anywhere" }}>
-                {importResult.teesNotSet.map((t, i) => (
-                  <li key={`${i}-${t.name}`}>
-                    {t.name}: {t.why}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
+            {importResult && <EntryListAnswer result={importResult} />}
           </div>
         </div>
         </div>
@@ -1908,7 +1905,7 @@ export function RegistrationClient({
                         <td>
                           {r.skip ? (
                             <span className="text-muted">
-                              {r.skip === "duplicate" ? "Already in the field: skipped" : "Skipped: no name, a broken email or no mobile"}
+                              {SKIPPED_WORDS[r.skip]}
                             </span>
                           ) : (
                             <>

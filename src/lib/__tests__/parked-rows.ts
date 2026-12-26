@@ -15,6 +15,24 @@ import parked from "./parked-rows.json";
 const PIECES = {
   "Part 2": { owner: "whoever builds Part 2 of the lost-score fix", aim: "8 Jan 2027", latest: "15 Jan 2027", run: true },
   "Part 2, a race": { owner: "whoever builds Part 2 of the lost-score fix", aim: "8 Jan 2027", latest: "15 Jan 2027", run: false },
+  /**
+   * Found on the first run of `two-people-on-one-hole` (25 Dec 2026), by reading and not yet by a run of the cure. On My card a copy
+   * found on the phone is put to the player BEFORE anything is sent, where the club holds another score for a hole (`PlayerCard`'s own
+   * question, 12 Dec 2026). So after a reload the screen keeps the player's figure, and the next hole waits on the phone behind the
+   * question. Nothing is lost and the club's correction stands, but it is a question the club can now answer itself: the copy says the
+   * order of its presses. By round code the send asks (`PlayCardStep`), and these rows are green there. The cure is the same on My card,
+   * for a card that is not signed; it changes the chooser `e2e/offline.spec.ts` presses, so it is not built without a run.
+   */
+  "My card asks before it sends": { owner: "whoever builds Part 2 of the lost-score fix", aim: "8 Jan 2027", latest: "15 Jan 2027", run: true },
+  /**
+   * Found by reading (25 Dec 2026). A save out when the page is opened again may land after the page was drawn. The page goes on saying that
+   * the score was "not sent" and that "the club's is shown", with the club's old score on the card, until the next save is answered or the
+   * page is opened again. No score is lost or signed by it: the green rows beside these say so. `what-a-reopened-page-sends` holds the same
+   * sentence on a page from before the order of presses (N5, N6, N7b), and changes with it. The words are the Golf Product Lead's.
+   */
+  "The club's is shown, and it is not": { owner: "whoever builds Part 2 of the lost-score fix, with the Golf Product Lead's words", aim: "8 Jan 2027", latest: "15 Jan 2027", run: true },
+  /** Golf's ruling 4b (25 Dec 2026), MEDIUM: a single match stopped part-way is made final without a word. Nobody is named first, and the money is right. */
+  "Ruling 4b, a single match stopped part-way": { owner: "whoever builds K8", aim: "20 Jan 2027", latest: "20 Jan 2027", run: true },
 } as const;
 type Piece = keyof typeof PIECES;
 type Parked = { piece: string; under: string; rows: string[] };

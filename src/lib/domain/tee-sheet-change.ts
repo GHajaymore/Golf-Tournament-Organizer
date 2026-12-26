@@ -21,7 +21,9 @@
  *     is a warning, not a refusal: a no-show at 9:00 is the everyday case.
  *   - TAKING A PUBLISHED SHEET BACK (S4 slice 3; unpublishing, or saving it as a draft): its players are sent one notice that a
  *     new time will follow. REFUSED once the round holds any score (the Golf Product Lead, 9 Dec, point 6): the field is out
- *     playing from it, so its times are corrected on the sheet, which tells only the players it moves.
+ *     playing from it, so its times are corrected on the sheet, which tells only the players it moves. And refused once any
+ *     GROUP has started (the Golf Product Lead, 23 Dec): its time has come at the club, or a card of it is in (`shownSheetStays`).
+ *     A round moved to another day has nobody out, so its sheet can be taken back.
  *   - AFTER SCORES IN THIS ROUND: otherwise open, and the GROUPS decide. A round with scores
  *     does not shut its whole sheet: a no-show at 9:00 while 7:30 is out playing
  *     is the league day this was built for. A group that has teed off or holds a
@@ -44,6 +46,7 @@ import { teeTimeNotices } from "./tee-time-notice";
 import type { SlotLocks } from "./tee-sheet-moves";
 import type { TeeSheet } from "./tee-sheet";
 import type { RoundFacts, TournamentFacts, WayOut } from "./tournament-status";
+import { groupsWere, type GroupLeft } from "./who-was-drawn-together";
 
 /** What each of the tee sheet's writers does, as the rule is asked it. */
 export const TEE_SHEET_CHANGES = ["save", "publish", "unpublish", "place", "move", "replace"] as const;
@@ -158,6 +161,70 @@ export function startedGroupsRefusal(previous: TeeSheet, next: TeeSheet, locks: 
     if (group && !kept.has(key(group))) return `${why} Its players, time and hole stay as they are. Change the groups that have not started.`;
   }
   return null;
+}
+
+/**
+ * A SHOWN SHEET STAYS SHOWN once any group has started (`slotLocks`, what a move asks): the phones that keep a group's scores
+ * take the group from the sheet, and hiding it loses them the group. The first such group's own sentence, one ending and the next step, or null
+ * where nobody has started. The step is the page opened again, where the moves are offered; never Save & publish, which a fresh draw over
+ * a started group is refused as well (`startedGroupsRefusal`). "Started" is true of all the lock holds: a time that has come, a group out, a group already in.
+ */
+export function shownSheetStays(locks: SlotLocks): string | null {
+  const [why] = Object.values(locks);
+  return why ? `${why} The tee sheet stays shown once a group has started. To change a group that has not started, open this page again.` : null;
+}
+
+/* ── WHAT A CHANGE LEAVES BEHIND (A083, 24 Dec 2026): why the round keeps it, and who asks, is `who-was-drawn-together.ts` ── */
+
+/** How many a round keeps: the newest. A group left again is moved to the newest place and never written twice, so repeats take no room. */
+const GROUPS_KEPT = 300;
+
+/**
+ * THE GROUPS A CHANGE LEAVES BEHIND, for the update that makes it: each group of two or more on a shown sheet that does not stay
+ * whole in `next`, and on a hide every one of them. Nothing to add leaves the column alone. `was` is the column as it stands.
+ */
+export function groupsLeftBehind(
+  previous: TeeSheet | null,
+  next: TeeSheet | null,
+  how: { wasPublished: boolean; hides: boolean; at: string; was: string },
+): { teeGroupsWas?: string } {
+  if (!how.wasPublished || !previous) return {};
+  const staysWhole = (group: readonly string[]): boolean => !how.hides && !!next && next.groups.some((g) => group.every((id) => g.playerIds.includes(id)));
+  const left = previous.groups.map((g): GroupLeft => ({ at: how.at, players: [...new Set(g.playerIds)] })).filter(({ players }) => players.length >= 2 && !staysWhole(players));
+  if (left.length === 0) return {};
+  const leftAgain = ({ players }: GroupLeft): boolean => left.some((g) => g.players.length === players.length && g.players.every((id) => players.includes(id)));
+  const kept = groupsWere(how.was).filter((g) => !leftAgain(g));
+  return { teeGroupsWas: JSON.stringify([...kept, ...left].slice(-GROUPS_KEPT)) };
+}
+
+/**
+ * WHOSE SCORES A CHANGE CAN STRAND, by id: those who had company on the shown sheet, lost some of it, and are not in the place they
+ * had. A whole group given another time keeps its scorer, and the players somebody left have not moved.
+ */
+export function movedOutOfTheirGroup(previous: TeeSheet | null, next: TeeSheet | null): string[] {
+  if (!previous || !next) return [];
+  const placeOf = (g: TeeSheet["groups"][number]): string => `${g.name}@${g.time}#${g.startHole}`;
+  return previous.groups.flatMap((was) => {
+    if (was.playerIds.length < 2) return [];
+    return was.playerIds.filter((id) => {
+      const now = next.groups.find((g) => g.playerIds.includes(id));
+      if (!now) return true;
+      return was.playerIds.some((other) => !now.playerIds.includes(other)) && placeOf(now) !== placeOf(was);
+    });
+  });
+}
+
+/**
+ * WHAT A MOVE CAN COST ON THE DAY OF PLAY (golf ruling, 23 Dec 2026, section 4), said under what the players were sent: on the
+ * round's own day, or for a round with none. A secretary moves players all week, and a warning on every press is one nobody reads.
+ * `moved`: names. `day`: the round's. `today`: the CLUB's (`clubToday`), told and never read off a clock here.
+ */
+export function movedPlayersNote({ moved, day, today }: { moved: readonly string[]; day: string; today: string }): string {
+  if (moved.length === 0 || (day !== "" && day !== today)) return "";
+  const told = "You will be told on Score entry if that happens.";
+  return moved.length === 1
+    ? `If ${moved[0]} had already teed off, scores entered for ${moved[0]} on the old group's phone will not be saved. ${told}`
+    : `If any player moved had already teed off, scores entered for them on their old group's phone will not be saved. ${told}`;
 }
 
 /** EVERY CHANGE'S REFUSAL AS A SENTENCE for one round, or null where open — what the screen draws its controls from. */

@@ -41,11 +41,27 @@ describe("a match table's columns, header against cell", () => {
     const system = Object.keys(LEAGUE_POINTS_LABEL)[0] as LeaguePointsSystem;
     const row = {
       teamId: "t1", name: "Zz Reds", members: [], memberIds: [], played: 6, wins: 3, halved: 1, losses: 2,
-      holesDiff: 4, points: 3.5, waiting: [], rank: 1,
+      holesDiff: 4, points: 3.5, waiting: [], notGiven: [], rank: 1,
     } as unknown as TeamMatchRow;
     const html = renderToStaticMarkup(<TeamMatchLeaderboard format="Four-Ball" rows={[row]} system={system} />);
     const c = columns(html);
     expect([c.played, c.won, c.lost, c.halved], "P, W, L, ½ read at their own headings").toEqual(["6", "3", "2", "1"]);
     expect(html, "the footnote names them in the same order").toContain("P played, W won, L lost, ½ halved");
+  });
+
+  it("the sides table says a Nassau nine nobody gave: not complete while it waits, and complete without it once the results are final", () => {
+    const drawn = (waiting: string[], notGiven: string[]) => {
+      const row = {
+        teamId: "t1", name: "Zz Reds", members: [], memberIds: [], played: 1, wins: 1, halved: 0, losses: 0,
+        holesDiff: 3, points: 1, waiting, notGiven, rank: 1,
+      } as unknown as TeamMatchRow;
+      return drawnWords(renderToStaticMarkup(<TeamMatchLeaderboard format="Four-Ball" rows={[row]} system="nassau" />));
+    };
+    const waits = drawn(["Overall counted. Waiting on the back nine."], []);
+    expect(waits).toContain("Overall counted. Waiting on the back nine.");
+    expect(waits).toContain("(not complete)");
+    const final = drawn([], ["Overall only. The back nine was not given."]);
+    expect(final).toContain("Overall only. The back nine was not given.");
+    expect(final).not.toContain("(not complete)");
   });
 });

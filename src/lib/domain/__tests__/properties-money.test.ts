@@ -6,6 +6,7 @@ import { skinsPot } from "../skins-pot";
 import { derivedNets, nassauNets, DERIVED_KINDS, type PotCard } from "../derived-games";
 import { shareOf, balances } from "../expenses";
 import { floorDiv, playMatch, strokesByHandingOut, type Hole } from "./properties-reference";
+import { AS_PLAYED } from "@/lib/__tests__/match-endings";
 
 /**
  * PROPERTIES OF MONEY (foundation pass, layer 8, 2026-10-23, at the testing
@@ -147,7 +148,7 @@ describe("a Nassau: three bets, each paid when it is decided", () => {
       fc.property(card, fc.integer({ min: 1, max: 5000 }), fc.integer({ min: 1, max: 2 }), (holes, stake, size) => {
         const sideA = Array.from({ length: size }, (_, i) => `a${i}`);
         const sideB = Array.from({ length: size }, (_, i) => `b${i}`);
-        const nets = nassauNets({ matchId: "m", sideA, sideB, holes, startHole: 1, ending: { concededBy: null, roundClosed: false }, stakeCents: stake });
+        const nets = nassauNets({ matchId: "m", sideA, sideB, holes, startHole: 1, ending: AS_PLAYED, stakeCents: stake });
         expect(total(nets)).toBe(0);
         // A referee's walk of each segment.
         let aUp = 0;
@@ -185,7 +186,7 @@ describe("a Nassau: three bets, each paid when it is decided", () => {
             sideA: reversed ? [...sideA].reverse() : sideA,
             sideB: reversed ? [...sideB].reverse() : sideB,
             holes,
-            startHole: 1, ending: { concededBy: null, roundClosed: false }, stakeCents: stake,
+            startHole: 1, ending: AS_PLAYED, stakeCents: stake,
           });
           expect(total(nets)).toBe(0);
 

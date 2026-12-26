@@ -5,6 +5,8 @@ import { handicapPolicyOf, refuseHandByHand } from "../domain/handicap-policy";
 import { clubHandicapBody, homeBodyId } from "../domain/handicap-body";
 import { contactGap, type ContactNeeds } from "../domain/registration-intake";
 import { askedInEighteens, eighteenHoleFigure, indexKind, kindOfFigure, saidKind, storedIndex, type StoredIndex } from "../domain/stored-index";
+import { idKey, numberKey, whoIsEntering } from "../domain/entry-member";
+import { membersAlreadyIn } from "../domain/roster-link";
 import { phoneRequiredFor } from "../plans";
 import { textChoiceAfter } from "../domain/sms";
 
@@ -55,6 +57,15 @@ export async function organizationIdForEvent(eventId: string): Promise<string | 
   if (!eventId) return null;
   const event = await prisma.event.findUnique({ where: { id: eventId }, select: { organizationId: true } });
   return event?.organizationId ?? null;
+}
+
+/** The members of the club who already have an entry in this event (`membersAlreadyIn`): `upsertMember`'s `taken`. An edit leaves its own entry out. */
+export async function membersInTheEvent(organizationId: string, eventId: string, exceptPlayerId = ""): Promise<Set<string>> {
+  const [players, members] = await Promise.all([
+    prisma.player.findMany({ where: { eventId }, select: { id: true, name: true, memberId: true, email: true } }),
+    prisma.member.findMany({ where: { organizationId }, select: { id: true, name: true, email: true } }),
+  ]);
+  return membersAlreadyIn(players.filter((p) => p.id !== exceptPlayerId), members);
 }
 
 /**
@@ -169,6 +180,8 @@ export interface MemberIdentity {
   email?: string;
   phone?: string;
   ghin?: string;
+  /** The club's membership number, where the door was given one (the entry list's "member number" column). */
+  memberNumber?: string;
   /** The body `ghin` is with — "" for the club's own; a visitor's is their country's. Staff only. */
   handicapBodyId?: string;
   homeClub?: string;
@@ -213,6 +226,10 @@ export type MemberWriter =
    *  to push every handicap edit on Registration through to Members silently). */
   | "staff-details";
 
+/** What `upsertMember` reads of every member of a club to find who somebody is, and what a list of them (`pinned.held`) holds. */
+export const MEMBER_HELD = { id: true, name: true, email: true, ghin: true, memberNumber: true, handicap: true, handicapSource: true } as const;
+export type HeldMember = { id: string; name: string; email: string; ghin: string; memberNumber: string; handicap: number; handicapSource: string };
+
 /**
  * Find this person on the club roster, or add them.
  *
@@ -220,10 +237,17 @@ export type MemberWriter =
  * a player is also how they join the roster — an organizer never has to
  * maintain the club list as a separate chore.
  *
- * Matching is by email where there is one (stable across name changes and
- * spelling variants), falling back to an exact case-insensitive name match —
- * except for a GUEST, who is matched onto nobody and always gets a row of their
- * own (`MemberIdentity.guest`).
+ * WHO THEY ARE is `whoIsEntering` (`domain/entry-member.ts`, 22 Dec 2026), the
+ * one answer every Entries door asks: the name first (capitals and accents
+ * aside), then the handicap ID, the email and the member number. It used to be
+ * the email without the name, or the name alone with whichever member of it the
+ * database gave first, so a father and a son of one name were written over each
+ * other and a family address filed one person on another's record. Where
+ * nothing settles who it is, NOTHING is written and null is returned: the entry
+ * stands, filed under nobody. A PUBLIC door links only the member holding the
+ * address it proved. A GUEST is matched onto nobody and always gets a row of
+ * their own (`MemberIdentity.guest`). An entry already filed under a member
+ * keeps them (`pinned.known`: Edit, Golf 22 Dec Q2), and nobody is found again.
  * Details on an existing member are filled in but not overwritten: a blank
  * phone in a CSV should not wipe the number the club already had.
  *
@@ -253,26 +277,53 @@ export async function upsertMember(
   writer: MemberWriter,
   /** The client to write on: the shared one, or a transaction's, so a press that may be refused leaves nothing behind. */
   db: Prisma.TransactionClient = prisma,
+  /**
+   * `known`: the member the entry is already filed under, which an edit keeps. `taken`: members who already have an
+   * entry in the event, or were given one earlier in this press, never chosen twice. Add player, Edit, the entry list and
+   * "Add to the roster" pass it. A guest is matched onto nobody, so his doors need none; and the entry link finds a member
+   * only by the address the entrant has proved, and writes no index on him.
+   *
+   * `held`: every member of the club (`MEMBER_HELD`), read ONCE by a caller that puts in a whole list, and kept as the club has
+   * them by each call: who it adds and what it fills in is there for the next line. Without it they are read here, which is right
+   * for one person: a list of 300 at a club of 2,000 read 2,000 rows 300 times over.
+   *
+   * `made`: told of every row this call CREATED, and of no other: a member found, or made by somebody else at the same moment, is
+   * not in it. For a press that may yet find its line was not needed, and must take back its own row and nobody else's.
+   */
+  pinned: { known?: string | null; taken?: ReadonlySet<string>; held?: HeldMember[]; made?: Set<string> } = {},
 ): Promise<string | null> {
   const name = input.name.trim();
   if (!organizationId || !name) return null;
   // A guest's row holds no email, as a guest's entry holds none.
   const email = input.guest ? "" : (input.email ?? "").trim().toLowerCase();
 
-  const [existing, org] = await Promise.all([
-    // A guest is matched onto nobody: always a row of their own (`guest` above).
-    input.guest
-      ? null
-      : email
-        ? db.member.findFirst({ where: { organizationId, email } })
-        : db.member.findFirst({
-            where: { organizationId, name: { equals: name, mode: "insensitive" } },
-          }),
-    db.organization.findUnique({
-      where: { id: organizationId },
-      select: { handicapPolicy: true, handicapAuthorityId: true, country: true },
-    }),
-  ]);
+  const org = await db.organization.findUnique({
+    where: { id: organizationId },
+    select: { handicapPolicy: true, handicapAuthorityId: true, country: true },
+  });
+  // A guest is matched onto nobody: always a row of their own (`guest` above).
+  let existing = input.guest || !pinned.known ? null : await db.member.findFirst({ where: { id: pinned.known, organizationId } });
+  // The address a NEW member may carry: none where another member of the club holds it (`whoIsEntering`).
+  let newEmail = email;
+  if (!input.guest && !existing) {
+    const held: readonly HeldMember[] = pinned.held ?? (await db.member.findMany({ where: { organizationId }, select: MEMBER_HELD }));
+    const who = whoIsEntering(
+      {
+        name,
+        email,
+        ghin: input.ghin ?? "",
+        memberNumber: input.memberNumber ?? "",
+        handicap: (input.handicapSource ?? "manual") !== "none" && Number.isFinite(input.handicap) ? (input.handicap as number) : null,
+      },
+      held.map((m) => ({ ...m, handicap: m.handicapSource === "none" ? null : m.handicap })),
+      writer === "public" ? "public" : "staff",
+      pinned.taken,
+    );
+    // Nothing settles who it is: nobody is written, linked or made (design 6.2).
+    if (who.is === "unsure") return null;
+    if (who.is === "member") existing = await db.member.findFirst({ where: { id: who.id, organizationId } });
+    else newEmail = who.email;
+  }
   const policy = handicapPolicyOf(org?.handicapPolicy);
   const body = clubHandicapBody(org ?? {});
   // A visitor's own body is the club's word, never a public form's: saying
@@ -289,9 +340,17 @@ export async function upsertMember(
     const fill: Record<string, string | number> & Partial<StoredIndex> = {};
     // Only fill gaps — except the handicap, which is the one field the latest
     // entry is authoritative for (it's what the organizer just typed).
-    if (!existing.email && email) fill.email = email;
+    // Never an address or a handicap ID another member of the club holds (4c): ours stays blank.
+    if (!existing.email && email && !(await db.member.findFirst({ where: { organizationId, email, id: { not: existing.id } }, select: { id: true } }))) {
+      fill.email = email;
+    }
     if (!existing.phone && input.phone?.trim()) fill.phone = input.phone.trim();
-    if (!existing.ghin && input.ghin?.trim()) fill.ghin = input.ghin.trim();
+    if (!existing.ghin && idKey(input.ghin ?? "")) {
+      const ours = existing.id;
+      const others = pinned.held?.filter((o) => o.id !== ours) ?? (await db.member.findMany({ where: { organizationId, id: { not: ours }, ghin: { not: "" } }, select: { ghin: true } }));
+      if (!others.some((o) => idKey(o.ghin) === idKey(input.ghin ?? ""))) fill.ghin = (input.ghin ?? "").trim();
+    }
+    if (!existing.memberNumber && numberKey(input.memberNumber ?? "")) fill.memberNumber = (input.memberNumber ?? "").trim();
     if (!existing.handicapBodyId && theirBody) fill.handicapBodyId = theirBody;
     if (!existing.homeClub && input.homeClub?.trim()) fill.homeClub = input.homeClub.trim();
     if (!existing.gender && input.gender?.trim()) fill.gender = input.gender.trim();
@@ -338,10 +397,13 @@ export async function upsertMember(
         phone: typeof fill.phone === "string" ? fill.phone : existing.phone,
         email: typeof fill.email === "string" ? fill.email : existing.email,
       };
-      await db.member.update({
+      const now = await db.member.update({
         where: { id: existing.id },
         data: { ...fill, smsOptIn: textChoiceAfter(existing, contactAfter, byThePerson ? "the person" : "staff") },
+        select: MEMBER_HELD,
       });
+      const listed = pinned.held?.find((m) => m.id === now.id);
+      if (listed) Object.assign(listed, now);
     }
     return existing.id;
   }
@@ -375,9 +437,10 @@ export async function upsertMember(
     data: {
       organizationId,
       name,
-      email,
+      email: newEmail,
       phone: (input.phone ?? "").trim(),
       ghin: newGhin,
+      memberNumber: numberKey(input.memberNumber ?? "") ? (input.memberNumber ?? "").trim() : "",
       handicapBodyId: theirBody,
       homeClub: (input.homeClub ?? "").trim(),
       gender: (input.gender ?? "").trim(),
@@ -387,15 +450,21 @@ export async function upsertMember(
       // scratch golfer by hand (2026-10-10).
       ...storedIndex(mayRecordIndex ? (input.handicap ?? null) : null, said ?? "18", input.handicapSource ?? "manual"),
     },
+    select: MEMBER_HELD,
+    })
+    .then((row) => {
+      pinned.made?.add(row.id);
+      return row;
     })
     .catch(async (err: unknown) => {
       const duplicateAddress =
-        !!email && typeof err === "object" && err !== null && (err as { code?: string }).code === "P2002";
+        !!newEmail && typeof err === "object" && err !== null && (err as { code?: string }).code === "P2002";
       if (!duplicateAddress) throw err;
-      const winner = await db.member.findFirst({ where: { organizationId, email }, select: { id: true } });
+      const winner = await db.member.findFirst({ where: { organizationId, email: newEmail }, select: MEMBER_HELD });
       if (!winner) throw err;
       return winner;
     });
+  if (pinned.held && !pinned.held.some((m) => m.id === createdRow.id)) pinned.held.push(createdRow);
   return createdRow.id;
 }
 

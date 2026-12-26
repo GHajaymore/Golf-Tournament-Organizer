@@ -404,6 +404,12 @@ const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object"
 
 const NO_NUMBERS = (what: string): JsonRule => ({ kind: "no-ids", why: `${what}: numbers / words, no row id` });
 
+/**
+ * Per hole a write number and what it wrote; per page a key and its last press on each hole. The key is made of who sent it (a user's
+ * or a player's id, or an address), but only as a short digest (`pageOf`, services/save-order.ts): it is compared, and leads to no row.
+ */
+const PRESSES: JsonRule = { kind: "no-ids", why: "domain/save-order.ts: write numbers, hole figures and press numbers, and a page's key, which is a digest of who sent it and not an id" };
+
 const JSON_COLUMNS: Record<string, JsonRule> = {
   "Match.attestedBy": {
     kind: "points",
@@ -467,6 +473,11 @@ const JSON_COLUMNS: Record<string, JsonRule> = {
 
   "Match.drawnFrom": { kind: "outlives", why: "schema.prisma (A075): the sides the match was drawn with before, by PLAYER id; kept when a player's entry is deleted, so a save made for that pair is still known for one and answered in words" },
 
+  // A mark is asked for by the key of a card that is being made (`numberOfANewCard`), and by nothing else. A player or a side that is
+  // deleted can have no card made again (an id is never given twice), so its mark is read by nobody and leads to no row: it is left.
+  "Stage.cleared": { kind: "outlives", why: "schema.prisma (A082): the number a Clear left for each card it took, keyed by `cardKey` (a PLAYER's id, or a TEAM's with its player); kept when the player or the side is deleted, where no card can be made under that key again" },
+  "Stage.teeGroupsWas": { kind: "outlives", why: "schema.prisma (A083): the groups a change to a shown sheet left behind, by PLAYER id; kept when a player's entry is deleted, so the others of that group are still known to have been drawn together. The id that went is looked up by nobody: a send names a player the club has, asked first (services/scores-not-taken.ts)" },
+
   "Match.under": {
     kind: "points",
     empty: [""],
@@ -498,6 +509,10 @@ const JSON_COLUMNS: Record<string, JsonRule> = {
   "MatchScorecard.strokes": NO_NUMBERS("gross strokes per hole"),
   "TeamScorecard.strokes": NO_NUMBERS("gross strokes per hole"),
   "TeamScorecard.pickedUp": NO_NUMBERS("booleans per hole"),
+  "Match.sends": PRESSES,
+  "MatchScorecard.sends": PRESSES,
+  "Scorecard.sends": PRESSES,
+  "TeamScorecard.sends": PRESSES,
 };
 
 /**

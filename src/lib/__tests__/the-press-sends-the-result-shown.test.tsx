@@ -4,6 +4,7 @@ import { ConfirmMatchResult } from "@/components/ConfirmMatchResult";
 import { KnockoutTies } from "@/components/KnockoutTies";
 import { EndCheckPanel, type EndCheckView } from "@/components/PlayGroupKeeping";
 import { ScoreEntryClient, type EntryMatch } from "@/components/ScoreEntryClient";
+import { concessionMark } from "@/lib/domain/concession-stands";
 import type { HoleResult } from "@/lib/domain/types";
 import { act, pressable } from "./pressable";
 
@@ -102,10 +103,25 @@ describe("Score entry", () => {
     expect(sent(action)).toEqual([["m2", { card: [n, n, n, n], forfeitedBy: "m2b" }]]);
   });
 
+  /** Golf's ruling, 24 Dec 2026: only a page that drew the concession may set a card over it, and "Save them now" is a press for every match that waits. */
+  it("a hole tapped: the concession the screen draws; and none when Save them now sends it again", async () => {
+    const conceded = { forfeitedBy: "m1b" };
+    const quiet = throwsFor("saveMatchHoles");
+    await scoreEntry(theMatch("m1", { holes: ["H", "A", n, n], ...conceded }));
+    await press("Hole 3 halved");
+    expect(sent("saveMatchHoles").map((a) => a[5]), "CONTROL: the tap").toEqual([concessionMark(conceded)]);
+    expect(concessionMark(conceded), "CONTROL: a mark, and not the empty one").not.toBe("");
+    delete club.says.saveMatchHoles;
+    await press(/Save them now/);
+    expect(sent("saveMatchHoles").map((a) => [a[1], a[5]]).slice(1)).toEqual([[["H", "A", "H", n], ""]]);
+    quiet.mockRestore();
+  });
+
   it("Clear: the concession it says and each player's strokes, beside the cards it started from", async () => {
     await scoreEntry(theMatch("m1", { forfeitedBy: "m1b", bStrokes: [5, n, n, n] }));
     await press("Clear");
-    expect(sent("clearMatch")).toEqual([["m1", ["m1a", "m1b"], [TWO_AND_ONE], "m1b", { A: [[n, n, n, n]], B: [[5, n, n, n]] }]]);
+    // Then the place held for what a page of before showed, which this page says nothing in; its order goes after that, where it has one.
+    expect(sent("clearMatch")).toEqual([["m1", ["m1a", "m1b"], [TWO_AND_ONE], "m1b", { A: [[n, n, n, n]], B: [[5, n, n, n]] }, undefined]]);
   });
 
   describe("Approve, over a list", () => {

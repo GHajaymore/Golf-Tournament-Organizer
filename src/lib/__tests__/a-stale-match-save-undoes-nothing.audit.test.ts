@@ -320,15 +320,15 @@ describe("the tap card's save, as the browser posted it (no starting card)", () 
 
   it("the signed-off card itself, sent again, is taken without a write — still signed off", async () => {
     const fiveAndFour = await signedOffFiveAndFour();
-    expect(await keepMyMatchHoles(ids.match, fiveAndFour)).toEqual({ ok: true, holes: fiveAndFour });
+    expect(await keepMyMatchHoles(ids.match, fiveAndFour)).toEqual({ ok: true, holes: fiveAndFour, writeNo: expect.any(Number) });
     expect(await stored()).toEqual({ holes: fiveAndFour, status: "confirmed" });
   });
 
   it("CONTROL: on a match not signed off it is the old write — a scorer tapping on, over somebody else's card too", async () => {
     await prisma.match.update({ where: { id: ids.match }, data: { holes: JSON.stringify(card("B")) } });
-    expect(await saveMatchHoles(ids.match, card("A"))).toEqual({ ok: true });
+    expect(await saveMatchHoles(ids.match, card("A"))).toEqual({ ok: true, writeNo: expect.any(Number) });
     expect((await stored()).holes).toEqual(card("A"));
-    expect(await keepMyMatchHoles(ids.match, card("A", "H"))).toEqual({ ok: true, holes: card("A", "H") });
+    expect(await keepMyMatchHoles(ids.match, card("A", "H"))).toEqual({ ok: true, holes: card("A", "H"), writeNo: expect.any(Number) });
     expect(await stored()).toEqual({ holes: card("A", "H"), status: "pending" });
   });
 });

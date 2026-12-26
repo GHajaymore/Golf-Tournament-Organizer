@@ -6,13 +6,15 @@ import { useSeenOnce } from "./useSeenOnce";
 import { HoleByHoleCard } from "@/components/HoleByHoleCard";
 import { ScorecardTable, type CardBrand } from "@/components/ScorecardTable";
 import { saveScorecard, certifyScorecard, disputeScorecard } from "@/app/actions/tournament";
+import { ChangedHole, statusWithChanged } from "@/components/ChangedHole";
 import { useClubCard, type CardQuestion } from "@/components/useClubCard";
 import { CardConflict } from "@/components/CardConflict";
 import { RuleCite } from "@/components/RuleCite";
 import { toParText } from "@/lib/domain/stroke";
 import { askedNow, takenInWords } from "@/lib/domain/card-write";
 import { cardGrossTotal } from "@/lib/domain/card-gross";
-import { cardRevision, clearedSince, GROUP_KEPT_ON_PHONE, noSignal, NOT_FLAGGED_NO_SIGNAL, NOT_SIGNED_NO_SIGNAL, partnersHoldUnsent, setAsideWords, stillAsked } from "@/lib/domain/pending-card";
+import { ordered } from "@/lib/domain/save-order";
+import { cardRevision, clearedSince, GROUP_KEPT_ON_PHONE, noSignal, NOT_FLAGGED_NO_SIGNAL, NOT_SIGNED_NO_SIGNAL, partnersHoldUnsent, refusalOf, refusalThrown, setAsideWords, stillAsked, strokeCardKeptAs, type CardsKeptBy } from "@/lib/domain/pending-card";
 import { cardPickUps, pickUpFigure, type PointsTable } from "@/lib/domain/card-points";
 import { answersOf, figuresOf, holedIn, keptCard, marksOf, pickedUpAt, saysMore, type KeptHole } from "@/lib/domain/phone-card";
 import { cardWorking, strokesOnHole, type HandicapParts, type Working } from "@/lib/domain/figure-working";
@@ -68,6 +70,7 @@ export function PlayerCard(props: PlayerCardProps) {
 type PlayerCardProps = Parameters<typeof OneCard>[0];
 
 function OneCard({
+  eventId,
   stageId,
   playerId,
   playerName,
@@ -86,6 +89,7 @@ function OneCard({
   brand,
   initialStrokes,
   initialRevision = "",
+  initialWriteNo,
   savePartial = true,
   staffApproves = true,
   signs = true,
@@ -136,6 +140,8 @@ function OneCard({
   partners?: GroupPartner[];
   /** Where this player’s group teed off, so the card opens on the hole they are playing. */
   startHole?: number;
+  /** The tournament. With it each card kept here says beside its copy whose it is and who keeps it (`strokeCardKeptAs`). */
+  eventId?: string;
   stageId: string;
   playerId: string;
   playerName: string;
@@ -184,6 +190,8 @@ function OneCard({
    * a caller that has not been given one behaves exactly as before.
    */
   initialRevision?: string;
+  /** The club's number for that card, 0 where nobody has begun one: what each save says it has seen (`useClubCard`). */
+  initialWriteNo?: number;
   /**
    * Whether this viewer may send a half-filled card — `mayReportPartialCard`,
    * resolved on the server, which is the same rule `saveScorecard` enforces.
@@ -348,23 +356,29 @@ function OneCard({
    * lost the holes they had entered — and the screen went on showing them
    * until it reloaded. See domain/pending-card.ts.
    */
+  /** Who keeps cards on this phone: the person signed in, for their own and for each partner's. */
+  const keptBy: CardsKeptBy | null = eventId ? { door: "me", eventId, playerId, round: roundLabel } : null;
   // What each answer does to the card on the screen, the retry's and Certify's included: `useClubCard`.
   const card = useClubCard({
     stageId,
     playerId,
+    kept: strokeCardKeptAs(keptBy, { stageId, playerId, name: playerName, firstHole }),
     // What the server held when this screen was drawn: every hole on it is "Sent".
     drawn: drawnCard,
     revision: initialRevision,
+    writeNo: initialWriteNo,
     enabled: !locked,
     // This tournament takes the whole card and this one is not whole yet. The
     // holes still go to the device on every tap; only the request waits, and
     // the hole that completes the card releases it.
     holding: !savePartial && !complete,
     // Each hole's figure with what was said of it, and the club's answer read the same way (A063).
-    write: async (value, _read, revision) => {
-      const res = await saveScorecard(stageId, playerId, figuresOf(value), revision, undefined, { pickUps: marksOf(value), drawnFor });
-      if (!res.ok && res.refused) throw new Error(res.refused);
-      if (!res.ok) return { ok: false, conflict: { revision: res.conflict.revision, strokes: keptCard(res.conflict.strokes, res.conflict.pickUps, holes) } };
+    // With the order of its presses goes the card this phone read: a revision says only that the card moved, and not on which hole.
+    write: async (value, read, revision, from) => {
+      const inOrder = from ? { from, readPickUps: marksOf(read) } : {};
+      const res = await saveScorecard(stageId, playerId, figuresOf(value), revision, from ? figuresOf(read) : undefined, { pickUps: marksOf(value), drawnFor, ...inOrder });
+      if (!res.ok && res.refused) throw refusalThrown(refusalOf(res, res.refused));
+      if (!res.ok) return { ok: false, conflict: { revision: res.conflict.revision, strokes: keptCard(res.conflict.strokes, res.conflict.pickUps, holes), words: res.conflict.words }, ...ordered(res) };
       setError("");
       setApprovedSince(false);
       /**
@@ -374,7 +388,7 @@ function OneCard({
        * unchanged a moment after the player signed told them they had not.
        */
       setState(res.status);
-      return { ok: true, revision: res.revision, stored: keptCard(res.stored, res.storedPickUps, holes) };
+      return { ok: true, revision: res.revision, stored: keptCard(res.stored, res.storedPickUps, holes), ...ordered(res) };
     },
     shown: () => latest.current,
     take: (taken) => {
@@ -465,7 +479,7 @@ function OneCard({
    */
   const open = question && askedNow(question, kept);
   const chooser = open
-    ? { kind: "conflict" as const, ...open, onKeepMine: card.keepMine, onTakeTheirs: card.useTheirs }
+    ? { kind: "conflict" as const, ...open, said: question?.said, onKeepMine: card.keepMine, onTakeTheirs: card.useTheirs }
     : found && stillAsked(found, kept)
       ? {
           // A hole the club had and has cleared was sent once, and somebody took it out: the words say that, not "never sent".
@@ -475,15 +489,18 @@ function OneCard({
           onKeepMine: () => {
             setFound(null);
             foundNow.current = null;
+            card.again(found.asked);
             card.push(latest.current);
           },
           onTakeTheirs: () => {
+            const mine = latest.current;
             const next = withTheClubs(found);
             setFound(null);
             foundNow.current = null;
             putCard(next);
             if (state === "certified") card.tookTheClubs(found.asked);
-            // The club holds exactly this: nothing to send. Otherwise the holes nobody disagrees about still go.
+            else card.theirs(found.asked, mine);
+            // The club holds exactly this, and nothing from here can still land: nothing to send. Otherwise it goes, with the holes nobody disagrees about.
             if (cardRevision(next) === cardRevision(found.club) && !card.inDoubt(next)) card.settle(next);
             else card.push(next);
           },
@@ -919,6 +936,7 @@ function OneCard({
               mySync={card.holes}
               myRefusal={card.refusal}
               partners={partners}
+              keptBy={keptBy}
               startHole={startHole}
               holding={(s) => !savePartial && s.filter((v) => v != null).length < holes}
               showVoice={voiceEntry}
@@ -1062,6 +1080,7 @@ function OneCard({
             <div ref={chooserRef} style={{ margin: "12px 0" }}>
               <CardConflict
                 kind={chooser.kind}
+                said={"said" in chooser ? chooser.said : undefined}
                 mine={chooser.mine}
                 theirs={chooser.theirs}
                 pars={pars}
@@ -1106,10 +1125,12 @@ function OneCard({
             {card.status.tone === "working" && (<><Icon name="circle-notch" /> {card.status.label}</>)}
             {card.status.tone === "queued" && (<><Icon name="cloud-arrow-up" /> {card.status.label}</>)}
             {card.status.tone === "warn" && (<><Icon name="warning-circle" /> {card.status.label}</>)}
-            {card.status.tone === "idle" && filled > 0 && (
+            {card.status.tone === "idle" && card.over.length > 0 && <>{statusWithChanged(card.status, { over: card.over, firstHole })}</>}
+            {card.status.tone === "idle" && card.over.length === 0 && filled > 0 && (
               <><Icon name="check" /> {card.status.label} — {filled} of {holes} holes in</>
             )}
           </div>
+          <ChangedHole over={card.over} firstHole={firstHole} />
 
           {/* After the line above, which is the first thing read: what the club changed while this card was open. */}
           {clubChanged && (

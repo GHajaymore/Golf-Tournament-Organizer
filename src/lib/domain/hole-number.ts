@@ -37,8 +37,11 @@ export function holeNumber(index: number, firstHole = 1): number {
  * card — a tee time, a push notice. A nine-hole round set to the back nine
  * starts at 10; anything else at 1. Agrees with `applyNine` for every round
  * that can be set up: the back nine is only offered on an eighteen-hole card.
+ *
+ * BOTH ARE ASKED FOR (24 Dec 2026): a back-nine round made eighteen keeps `nine: "back"`, so the nine alone named
+ * its 3rd the 12th, and a round read without its length would name a true back nine from 1. Neither key may be left out.
  */
-export function firstHoleForRound(stage: { holes?: number | null; nine?: string | null } | null | undefined): number {
+export function firstHoleForRound(stage: { holes: number | null | undefined; nine: string | null | undefined } | null | undefined): number {
   return stage?.holes === 9 && stage.nine === "back" ? 10 : 1;
 }
 

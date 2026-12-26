@@ -591,7 +591,7 @@ describe("a card saved after the round is closed draws again only where it chang
     expect(await round()).toEqual(["p01 v p02"]);
     await T.removeSignup("p02");
     (fake.db.Match as Row[])[5].scoreStatus = "pending";
-    expect(await T.saveMatchHoles("m5", won(1)), "taken, and the draw was asked and has no words").toEqual({ ok: true, said: "" });
+    expect(await T.saveMatchHoles("m5", won(1)), "taken, and the draw was asked and has no words").toEqual({ ok: true, writeNo: expect.any(Number), said: "" });
     expect(await round(), "p03 is not brought in").toEqual(["p01 v p02"]);
   });
 });

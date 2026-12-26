@@ -91,7 +91,13 @@ export function RoundMoney({
    * for what it waits on, never under "Still being played".
    */
   const waitingOnNines = stillPlaying.filter((r) => (r.ninesWaiting ?? 0) > 0 && r.matchesOver === r.matchesTotal);
-  const onTheCourse = stillPlaying.filter((r) => !waitingOnNines.includes(r));
+  /**
+   * NOR IS A ROUND WAITING ONLY ON A PLAY-OFF: every match in it has been played, and one with money on it is level (R4,
+   * 25 Dec 2026). The line that says which match is `playOffLines`, worded where the rule is (`playOffMoneyWords`).
+   */
+  const waitingOnPlayOff = stillPlaying.filter((r) => r.awaitsPlayOff && r.matchesOver === r.matchesTotal && !waitingOnNines.includes(r));
+  const onTheCourse = stillPlaying.filter((r) => !waitingOnNines.includes(r) && !waitingOnPlayOff.includes(r));
+  const playOffLines = [...new Set(view.rounds.flatMap((r) => r.playOffLines ?? []))];
   /**
    * EVERY HOLE IN, AND FINAL WHEN THE ROUND IS CLOSED: a round of sides' stroke-play cards, which only the close returns
    * (Golf Product Lead, 24 Dec 2026). Named by one line wherever it waits, with money settled elsewhere or none yet: it is
@@ -203,6 +209,13 @@ export function RoundMoney({
         </p>
       )}
 
+      {/* A match level on its card, with money on it: that it waits for its play-off, or that none was recorded. */}
+      {playOffLines.map((words) => (
+        <p key={words} className="text-muted" data-play-off-money style={{ fontSize: 14, margin: 0, lineHeight: 1.5, overflowWrap: "anywhere" }}>
+          {words}
+        </p>
+      ))}
+
       {/* Net skins on a card with no stroke index wait for the card, whether or not their round is over. */}
       {notWorkedOut.map((game) => (
         <p key={`${game.why} ${game.course}`} className="text-muted" data-not-worked-out style={{ fontSize: 14, margin: 0, lineHeight: 1.5 }}>
@@ -279,6 +292,11 @@ export function RoundMoney({
             <MoreInfo short={`Nothing settled yet: ${waitingOnTheClose.map((r) => finalAtTheClose(r.label)).join(", ")}.`}>
               A score can still be corrected until then, so the pots are worked out when the round is closed.
             </MoreInfo>
+          ) : outstanding && stillPlaying.length === waitingOnPlayOff.length ? (
+            // The line above says what it waits for. "Once every hole is in" would be untrue: every hole is.
+            <p className="text-muted" style={{ fontSize: 14, margin: 0 }}>
+              Nothing settled yet.
+            </p>
           ) : outstanding || view.rounds.length === 0 ? (
             <MoreInfo short="Nothing settled yet.">
               A round&rsquo;s pots are worked out once every hole is in — a skins pot can carry to the last

@@ -4,11 +4,14 @@ import { useStateHere } from "./useStateHere";
 import type { ReactNode } from "react";
 import { usePendingCard } from "./usePendingCard";
 import { CardConflict } from "./CardConflict";
+import { ConcessionBeneath } from "./ConcessionBeneath";
 import { HoleByHoleCard } from "./HoleByHoleCard";
 import { matchStandingText, resolveMatch, storedMatchStart } from "@/lib/domain/match";
 import { matchSideLabels } from "@/lib/domain/match-sides";
-import { adoptStored, heldForTheClubWords, matchWord, type CardCell, type PairNames } from "@/lib/domain/card-write";
-import { refusalThrown } from "@/lib/domain/pending-card";
+import { ChangedHole, statusWithChanged } from "./ChangedHole";
+import { useSaidOver } from "./useSaidOver";
+import { adoptStored, askedAbout, heldForTheClubWords, matchWord, type CardCell, type PairNames } from "@/lib/domain/card-write";
+import { refusalThrown, withChanged } from "@/lib/domain/pending-card";
 import {
   fitCard,
   keptAs,
@@ -92,7 +95,7 @@ function StrokeCard(props: MatchStrokeKeeperProps) {
   const now = useRef(screen);
   now.current = screen;
   /** The card the club holds, where somebody else scored a hole this phone also scored: the person is asked. */
-  const [theirs, setTheirs] = useStateHere<CardCell[] | null>(null);
+  const [asked, setAsked] = useStateHere<{ theirs: CardCell[]; /** By index, as the club named them. */ disputed?: number[] } | null>(null);
   /** The match as it is now, where a save was refused because this page draws the pair before. */
   const [openNow, setOpenNow] = useStateHere<string | null>(null);
   /** A copy made for another pair is on its way: this card takes no score until the club answers. */
@@ -101,9 +104,12 @@ function StrokeCard(props: MatchStrokeKeeperProps) {
   const [told, setTold] = useStateHere<Told | null>(null);
   /** The club took that copy: the match holds that pair again, and this page is the old one. */
   const [pageIsOld, setPageIsOld] = useStateHere(false);
-  // One sender for the life of the card: it remembers what the server last answered and which holes are its own.
-  const [sender] = useState(() => matchCardSender<CardCell>(drawn, holeCount));
+  // One sender for the life of the card: it remembers what the server last answered, which holes are its own and the order of its presses.
+  const [sender] = useState(() => matchCardSender<CardCell>(drawn, holeCount, { writeNo: props.card.writeNo }));
   const card = screen.cells;
+  /** Holes whose score here is an older press than what the club holds: said until that hole is entered again. */
+  const said = useSaidOver(card);
+  const changed = { over: said.over, firstHole: props.firstHole };
   const pickedUp = card.map((v) => v === "P");
   const strokes = card.map((v) => (typeof v === "number" ? v : null));
   // A hole picked up is a hole finished, not one still to enter: the server's own rule for a whole card.
@@ -154,8 +160,8 @@ function StrokeCard(props: MatchStrokeKeeperProps) {
         now.current = { cells, base: read };
         setScreen(now.current);
         const base = sender.reading(cells, read);
-        if (matchCardQuestion({ shown: cells, base, theirs: res.theirs })) {
-          setTheirs(res.theirs);
+        if (matchCardQuestion({ shown: cells, base, theirs: res.theirs, disputed: res.disputed })) {
+          setAsked({ theirs: res.theirs, disputed: res.disputed });
           return "held";
         }
         // Typed to agree while it was out: there is nothing to ask, and the rest goes on from the card as it stands.
@@ -163,7 +169,8 @@ function StrokeCard(props: MatchStrokeKeeperProps) {
         return "gone on";
       }
       if (!res.ok) throw refusalThrown(res);
-      setTheirs(null);
+      setAsked(null);
+      said.add(res.changed);
       // The screen takes in the card the server returned (another phone's hole appears here too) and the base moves on.
       setScreen((s) => ({ cells: res.adopt(s.cells, s.base), base: res.serverHolds ?? s.base }));
       // READ BACK: the card as its row now holds it. Another phone's holes it brought back do not make it unsent.
@@ -209,6 +216,8 @@ function StrokeCard(props: MatchStrokeKeeperProps) {
     const laid = laidOver<CardCell>(notTaken.copy, drawn, holeCount);
     if (!laid) return;
     setScreen(laid);
+    // The next score sends its holes again: with the order they were pressed in, or with none where the copy says none.
+    sender.tookUp({ strokes: laid.cells, from: notTaken.copy.from });
     showNotTaken(queued({ strokes: laid.cells, read: laid.base }));
     // Read once, as the card opens. Whose page this is cannot change under a mounted card (`key`).
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -217,7 +226,7 @@ function StrokeCard(props: MatchStrokeKeeperProps) {
   /** The card to go on with, having read the club's own: on the screen and in the queue in one breath. */
   function goOn(next: QueuedMatchCard<CardCell>) {
     sender.holds(next.read, now.current.base);
-    setTheirs(null);
+    setAsked(null);
     setScreen({ cells: next.strokes, base: next.read });
     push(queued(next));
   }
@@ -227,6 +236,8 @@ function StrokeCard(props: MatchStrokeKeeperProps) {
     setOpenNow(null);
     const nextCard = Array.from({ length: holeCount }, (_, i) => card[i] ?? null);
     nextCard[hole] = value;
+    sender.pressed(hole, value);
+    said.pressed(hole);
     // The read goes with the card: the base the screen held when this was pressed.
     // Same snapshot as the queued read below: the cells are built on `screen`, so the base is `screen.base`,
     // never the newest (`s.base`), which a save's answer may have moved on since this render.
@@ -235,7 +246,7 @@ function StrokeCard(props: MatchStrokeKeeperProps) {
     // A save still out, or one whose answer was lost, may have changed the hole just put back: the read says so (`reading`).
     queue.push(queued({ strokes: nextCard, read: sender.reading(nextCard, screen.base) }));
   }
-  const question = theirs && matchCardQuestion({ shown: card, base: sender.reading(card, screen.base), theirs });
+  const question = asked && matchCardQuestion({ shown: card, base: sender.reading(card, screen.base), theirs: asked.theirs, disputed: asked.disputed });
 
   const [sideA, sideB] = matchSideLabels(props.match);
   const padded = Array.from({ length: holeCount }, (_, i) => props.match.holes[i] ?? null);
@@ -271,8 +282,16 @@ function StrokeCard(props: MatchStrokeKeeperProps) {
             theirs={question.theirs}
             pars={props.pars}
             firstHole={props.firstHole}
-            onKeepMine={() => goOn(question.keep)}
-            onTakeTheirs={() => goOn(question.take)}
+            onKeepMine={() => {
+              // Each hole asked about is said again, by somebody who has now seen the club's.
+              sender.again(question.mine, askedAbout(question));
+              goOn(question.keep);
+            }}
+            onTakeTheirs={() => {
+              // The club's, said by somebody who has seen both: a press too, where this phone's own may still land.
+              sender.theirs(askedAbout(question), question.mine, question.take.strokes, now.current.base);
+              goOn(question.take);
+            }}
           />
         </div>
       )}
@@ -296,6 +315,7 @@ function StrokeCard(props: MatchStrokeKeeperProps) {
               ? `Match over: ${matchStandingText(standing, sideA, sideB)}.`
               : matchStandingText(standing, sideA, sideB)}
         </p>
+        <ConcessionBeneath match={props.match} holes={padded} />
 
         <HoleByHoleCard
           players={[{ id: "me", name: props.holderName, shotsOn: (h: number) => props.card.shots[h] ?? 0 }]}
@@ -314,13 +334,15 @@ function StrokeCard(props: MatchStrokeKeeperProps) {
           showVoice={props.voiceEntry ?? true}
           // Where each hole is — on this phone, sent, or not sent — from the queue itself.
           // While a copy for another pair is on its way the queue holds THAT card, and none of it is this one's.
-          sync={forAnotherPair ? undefined : queue.holes}
+          sync={forAnotherPair ? undefined : withChanged(queue.holes, said.over.map((h) => h.index))}
           refusal={queue.refusal}
           readOnly={!!forAnotherPair}
         />
 
+        <ChangedHole {...changed} />
+
         <p role="status" style={{ fontSize: 14, margin: 0, lineHeight: 1.5 }}>
-          {queue.status.label}
+          {statusWithChanged(queue.status, changed)}
         </p>
         {openNow && <OpenMatch name={openNow} />}
         {standing.complete && props.next}

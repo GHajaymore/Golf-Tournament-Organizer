@@ -415,7 +415,8 @@ describe("a session's format and holes, with its lineup in it", () => {
     await pick("s3");
     expect(await tournament.setStageHoles("s3", 18)).toEqual(OK);
     event().status = "live";
-    expect(await tournament.applyMatchResult(matchesOf("s3")[0].id as string, "A", "7&6")).toEqual(OK);
+    // With the match's number: what the page's next press says it has seen (`OrderAnswer`).
+    expect(await tournament.applyMatchResult(matchesOf("s3")[0].id as string, "A", "7&6")).toEqual({ ...OK, writeNo: expect.any(Number) });
 
     setUpCup(fake);
     await pick("s3");

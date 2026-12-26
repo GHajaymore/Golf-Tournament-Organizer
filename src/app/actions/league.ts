@@ -32,7 +32,7 @@ import { seatLatePair } from "@/lib/services/league-seat";
 import { unopposedThisWeek } from "@/lib/services/league-unopposed";
 import { leagueWeekPlan, type LeagueWeekPlan } from "@/lib/services/league-week";
 import type { ScopeLock } from "@/lib/domain/tournament-status";
-import { isLeaguePointsSystem, LEAGUE_POINTS_LABEL, type LeaguePointsSystem } from "@/lib/domain/league-meeting";
+import { isLeaguePointsSystem, LEAGUE_POINTS_LABEL, pairingFinished, type LeaguePointsSystem } from "@/lib/domain/league-meeting";
 import { choseOverUnseen, typedOverUnseen, type Saw, type SeenFact } from "@/lib/domain/seen-figure";
 import { onlyWritten, pressAsSeen } from "@/lib/services/seen-press";
 import { leagueWeekMeetings, noPairWords, unopposedPairs } from "@/lib/domain/league-draw";
@@ -871,9 +871,14 @@ export async function drawLeagueWeek(
       if (playoffRound === 0) missing += Math.max(0, meetingsAWeek - played.length);
       const open = played.filter((m) => !m.complete);
       if (open.length > 0) {
+        const between = `${open[0].clubAName} v ${open[0].clubBName}`;
+        // Every match of it over, and only a Final result's nines to come: who qualifies may turn on one.
+        const ninesOnly = open[0].pairings.every((p) => p.absence?.who === "both" || pairingFinished(p, system));
         return {
           ok: false,
-          error: `${open[0].clubAName} v ${open[0].clubBName} is not finished yet. The play-offs are drawn once every meeting before them has a result.`,
+          error: ninesOnly
+            ? `${between} is waiting on its Nassau nines. Add them on Score entry, then draw the play-offs. If nobody can say who won a nine, the committee decides it.`
+            : `${between} is not finished yet. The play-offs are drawn once every meeting before them has a result.`,
         };
       }
     }

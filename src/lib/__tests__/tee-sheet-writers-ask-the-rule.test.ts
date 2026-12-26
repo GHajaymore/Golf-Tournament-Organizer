@@ -15,6 +15,10 @@ import { readSource } from "./source";
  * the one conditional write that shows or hides a sheet) must ask
  * the door BEFORE its first write, and none may ask the setup lock or the field
  * rule's "place-in-group" in its stead (a second answer to the same question).
+ *
+ * A SHOWN SHEET IS HIDDEN ONE WAY (23 Dec 2026): `hideSheet`, which asks the groups under the Event lock before it writes. So an
+ * exported action shows a sheet with the word `true` and hides one only by calling it: a third press that hid a sheet its own way
+ * would take the group from the phones that are keeping its scores.
  */
 
 const ACTIONS = join(process.cwd(), "src", "app", "actions");
@@ -31,8 +35,8 @@ function exported(src: string): { name: string; body: string }[] {
   return out;
 }
 
-/** A Stage write whose data names the sheet: `stage.update` / `updateMany`, on prisma or a transaction; or a call to `showSheet`. */
-const WRITES_SHEET = /await showSheet\(|\b(?:prisma|tx)\.stage\.update(?:Many)?\(\s*\{[^]*?data:\s*\{[^}]*\bteeSheet(?:Published)?\b/;
+/** A Stage write whose data names the sheet: `stage.update` / `updateMany`, on prisma or a transaction; or a call to `showSheet` or `hideSheet`. */
+const WRITES_SHEET = /await (?:show|hide)Sheet\(|\b(?:prisma|tx)\.stage\.update(?:Many)?\(\s*\{[^]*?data:\s*\{[^}]*\bteeSheet(?:Published)?\b/;
 
 /** Names of the exported actions in `src` that write a sheet without asking the door first, or that ask another answer. */
 export function sheetWritersThatSkipTheRule(src: string): string[] {
@@ -46,6 +50,32 @@ export function sheetWritersThatSkipTheRule(src: string): string[] {
   }
   return bad;
 }
+
+/** Exported actions that can hide a sheet without `hideSheet`: the flag written false or by a variable, or `showSheet` told anything but `true`. */
+export function hidesItsOwnWay(src: string): string[] {
+  const writes = /\bdata:\s*\{[^{}]*\bteeSheetPublished\b(?!:\s*true\b)/;
+  return exported(src)
+    .filter((f) => writes.test(f.body) || [...f.body.matchAll(/\bshowSheet\(([^)]*)\)/g)].some((m) => m[1].split(",")[3]?.trim() !== "true"))
+    .map((f) => f.name);
+}
+
+/** What `hideSheet` does, in the order it must: each step on the transaction, and the answer returned before the write. */
+const HIDES_IN_ORDER = [
+  /prisma\.\$transaction\(async \(tx\)/,
+  /await lockEventFirst\(tx, eventId\)/,
+  /await refuseIfCompleted\(eventId, "teeSheet", "change the tee sheet", tx\)/,
+  /await tx\.stage\.findFirst\(/,
+  /await slotLocksFor\(eventId, stageId, \w+, tx\)/,
+  /shownSheetStays\(/,
+  /return \{ ok: false, error: \w+ \}/,
+  /await showSheet\(tx, eventId, stageId, false\b/,
+];
+/** The steps of `HIDES_IN_ORDER` that are missing from the hider's body or stand before the one above them. */
+export function outOfOrder(body: string): number[] {
+  const at = HIDES_IN_ORDER.map((step) => body.search(step));
+  return at.flatMap((where, i) => (where === -1 || (i > 0 && where < at[i - 1]) ? [i] : []));
+}
+const hider = (src: string): string => src.split("async function hideSheet(")[1]?.split(/\n\}\r?\n/)[0] ?? "";
 
 describe("every tee-sheet writer asks the one rule", () => {
   const files = readdirSync(ACTIONS).filter((f) => f.endsWith(".ts"));
@@ -80,5 +110,40 @@ describe("every tee-sheet writer asks the one rule", () => {
   it("CONTROL: a writer that asks first is passed", () => {
     const ok = `export async function goodSave(stageId: string) {\n  const v = await teeSheetVerdictFor(e, stageId, { kind: "save", publish: false });\n  await prisma.stage.update({ where: { id: stageId }, data: { teeSheet: "{}" } });\n}\n`;
     expect(sheetWritersThatSkipTheRule(ok)).toEqual([]);
+  });
+});
+
+describe("a shown sheet is hidden one way, and the groups are asked under the lock", () => {
+  it("no exported action hides a sheet its own way, and the two that hide one call hideSheet", () => {
+    const files = readdirSync(ACTIONS).filter((f) => f.endsWith(".ts"));
+    expect(files.flatMap((f) => hidesItsOwnWay(readSource("src", "app", "actions", f)).map((n) => `${f}: ${n}`))).toEqual([]);
+    const hiding = exported(readSource("src", "app", "actions", "tee-sheet.ts")).filter((f) => /await hideSheet\(/.test(f.body));
+    expect(hiding.map((f) => f.name).sort()).toEqual(["saveTeeSheet", "setTeeSheetPublished"]);
+  });
+
+  it("hideSheet locks the Event, reads the sheet and its groups on the transaction, answers, and only then writes", () => {
+    expect(outOfOrder(hider(readSource("src", "app", "actions", "tee-sheet.ts"))), "a step is missing or out of its turn").toEqual([]);
+  });
+
+  it("CONTROL: a press that hides its own way is seen, and one that only shows is passed", () => {
+    const flag = `export async function sneakyHide(id: string) {\n  await prisma.stage.updateMany({ where: { id }, data: { teeSheetPublished: false } });\n}\n`;
+    const told = `export async function sneakyFlag(id: string, on: boolean) {\n  await showSheet(prisma, e, id, on);\n}\n`;
+    const shows = `export async function goodShow(id: string) {\n  await showSheet(prisma, e, id, true, { teeSheet: json });\n  await hideSheet(e, id, null);\n}\n`;
+    expect(hidesItsOwnWay(flag)).toEqual(["sneakyHide"]);
+    expect(hidesItsOwnWay(told)).toEqual(["sneakyFlag"]);
+    expect(hidesItsOwnWay(shows)).toEqual([]);
+  });
+
+  it("CONTROL: groups asked before the lock, off the transaction, or after the write are seen", () => {
+    const [open, lock, read, ask] = ["prisma.$transaction(async (tx) => {", "await lockEventFirst(tx, eventId);", "const now = await tx.stage.findFirst({});", "const locks = await slotLocksFor(eventId, stageId, was, tx);"];
+    const over = 'const completed = await refuseIfCompleted(eventId, "teeSheet", "change the tee sheet", tx);';
+    const [says, back, write] = ["const stays = shownSheetStays(locks);", "if (stays) return { ok: false, error: stays };", "await showSheet(tx, eventId, stageId, false);"];
+    const good = [open, lock, over, read, ask, says, back, write];
+    expect(outOfOrder(good.join("\n"))).toEqual([]);
+    expect(outOfOrder([open, over, read, ask, lock, says, back, write].join("\n"))).not.toEqual([]);
+    expect(outOfOrder(good.join("\n").replace("was, tx)", "was)"))).toEqual([4]);
+    expect(outOfOrder(good.join("\n").replace(over, "")), "completion not asked again").toEqual([2]);
+    expect(outOfOrder([open, lock, over, read, ask, says, write, back].join("\n"))).toEqual([7]);
+    expect(outOfOrder([open, over, read, ask, says, back, write].join("\n"))).toContain(1);
   });
 });

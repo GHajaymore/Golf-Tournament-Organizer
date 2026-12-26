@@ -3,13 +3,12 @@ import {
   aFreshPhoneForEachRow, asking, club, DESK_CASUAL, DESK_SAVED, DESK_SIDE, doing, enter, MATCH_CARD, n, nextOut, open, pair, phone, post, press, ROUND_CODE, screen, settle, SIDE_CARD, TAPPED, wait,
   type Cell, type Door,
 } from "./lost-score-doors";
+import { aClubThatReadsTheOrder, aMatchAtTheClub, sayingItsOrder } from "./ordered-doors";
 import { act } from "./pressable";
 import { parkedRows } from "./parked-rows";
 import { MatchKeeper } from "@/components/MatchKeeper";
 import { marginToHoles } from "@/lib/domain/match";
 import { NO_NINES, resultOnlyColumn } from "@/lib/domain/result-only";
-import { refusedOver, resultOver, type ResultSaved } from "@/lib/domain/result-over-holes";
-import type { HoleResult } from "@/lib/domain/types";
 
 /**
  * THREE RARE WAYS A SCORE IS LOST WHILE SAVES ARE ON THEIR WAY (20 Dec 2026). Written before the fix.
@@ -189,11 +188,15 @@ const backAgain = async (d: Door, then: Cell, the5: "never arrives" | "arrives f
 };
 const EVERY_DOOR = [TAPPED, MATCH_CARD, SIDE_CARD, ROUND_CODE, DESK_CASUAL, DESK_SAVED, DESK_SIDE];
 
-describe.each(EVERY_DOOR)("3. a save whose answer was lost: $name", (d) => {
-  it("EXPECTED RED TODAY: changed and changed back, the lost save arriving LAST: the last score typed stands (today the club ends on the one taken back, and this screen says nothing)", async () => {
+/** Told by the order the two were entered in, which a page says since 24 Dec 2026 (`ordered-doors.tsx`). */
+describe.each(EVERY_DOOR.map(sayingItsOrder))("3. a save whose answer was lost, and the order of the two is said: $name", (d) => {
+  aClubThatReadsTheOrder();
+  it("changed and changed back, the lost save arriving LAST: the last score typed stands", async () => {
     expect(await backAgain(d, d.mine, "arrives last")).toEqual({ club: d.mine, screen: d.mine });
   });
+});
 
+describe.each(EVERY_DOOR)("3. a save whose answer was lost: $name", (d) => {
   it("EXPECTED RED TODAY: changed and changed back, the lost save having arrived FIRST: the last score typed stands (today changing it back is read as no change, and the club keeps the one taken back)", async () => {
     expect(await backAgain(d, d.mine, "arrives first")).toEqual({ club: d.mine, screen: d.mine });
   });
@@ -220,15 +223,7 @@ describe("3. a save whose answer was lost: the Final result form", () => {
     const holes = marginToHoles("A", margin, 6);
     return { holes, resultOnly: resultOnlyColumn(holes, NO_NINES) };
   };
-  let row: { holes: string; resultOnly: string };
-  const rowOf = (margin: string) => ({ holes: JSON.stringify(column(margin).holes), resultOnly: column(margin).resultOnly });
-  /** The club's rule for a result over a match already entered (`resultOver`), as `applyMatchResult` asks it. */
-  const clubWritesResult = (margin: string, startedFrom: HoleResult[][], unpressed?: boolean): ResultSaved => {
-    const over = resultOver({ row, total: 6, writing: column(margin), startedFrom, pressed: unpressed !== true });
-    if (over !== "write" && over !== "already") return refusedOver(over);
-    row = rowOf(margin);
-    return { ok: true };
-  };
+  const rowOf = (margin: string) => ({ ...column(margin), forfeitedBy: "" });
   const save = async (margin: string) => {
     const input = phone.box.all().filter((x) => x.nodeName === "INPUT" && x.props.inputMode === "text")[0];
     act(() => (input.props.onChange as (e: unknown) => void)({ target: { value: margin } }));
@@ -236,11 +231,12 @@ describe("3. a save whose answer was lost: the Final result form", () => {
     await wait(10);
   };
   const corrected = async (then: string, the32: "never arrives" | "arrives first" | "arrives last") => {
-    row = rowOf("2&1");
+    // The club's rule for a result over a match already entered, with the order the page says (`applyMatchResult`).
+    const atTheClub = aMatchAtTheClub(6, rowOf("2&1"));
     phone.show(
       <MatchKeeper sides={{ ids: ["", ""], names: ["", ""] }} drawnAgain={false} kept={null}
-        match={{ ...pair, holes: column("2&1").holes, resultOnly: NO_NINES }} holes={6} pars={[4, 4, 4, 4, 4, 4]} stageId="s1"
-        saveHoles={async () => ({ ok: true })} saveResult={(_id, _winner, margin, _nines, startedFrom, _seen, _madeIn, _concession, unpressed) => post(() => clubWritesResult(margin, startedFrom, unpressed), (words) => ({ ok: false, error: words }))}
+        match={{ ...pair, holes: column("2&1").holes, resultOnly: NO_NINES, writeNo: atTheClub.writeNo() }} holes={6} pars={[4, 4, 4, 4, 4, 4]} stageId="s1"
+        saveHoles={async () => ({ ok: true })} saveResult={(_id, _winner, margin, _nines, startedFrom, _seen, _madeIn, _concession, unpressed, order) => post(() => atTheClub.takesResult(column(margin), startedFrom, order, unpressed), (words) => ({ ok: false, error: words }))}
       />,
     );
     await wait(10);
@@ -253,7 +249,7 @@ describe("3. a save whose answer was lost: the Final result form", () => {
     await settle();
     if (the32 === "arrives last") await doing(unheard.arrive);
     await settle();
-    return row;
+    return atTheClub.held();
   };
 
   it("EXPECTED RED TODAY: 2&1, then 3&2 with no answer, then 2&1, the 3&2 arriving LAST: the club has 2&1 (today it ends on 3&2 under \"Result saved\")", async () => {

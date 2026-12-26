@@ -576,7 +576,7 @@ describe("a player in two events, saving a card of one after a tap opened the ot
 
     // CONTROL: the open event was the only thing in the way, and the holes the phone kept are not lost.
     expect(await tap(mine.event)).toEqual(sentTo("/me"));
-    expect(await keepMyMatchHoles(mine.match, TAPPED, READ)).toEqual({ ok: true, holes: TAPPED });
+    expect(await keepMyMatchHoles(mine.match, TAPPED, READ)).toEqual({ ok: true, holes: TAPPED, writeNo: expect.any(Number) });
     expect(JSON.parse((await prisma.match.findUniqueOrThrow({ where: { id: mine.match }, select: { holes: true } })).holes)).toEqual(TAPPED);
     expect(await whole(other.event), "something landed on the event the alert opened").toBe(before[1]);
   });

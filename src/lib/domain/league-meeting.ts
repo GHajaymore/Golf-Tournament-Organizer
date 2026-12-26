@@ -1,8 +1,9 @@
+import { lostByAbsence } from "./concession-stands";
 import { matchIsOver, resolveMatch, storedMatchStart, type MatchResolution } from "./match";
 import { PLAY_ORDER_CORRECTED } from "./match-start";
 import { nassauIsDecided, ninesWaiting, playNassau } from "./nassau";
-import { readResultOnly, type ResultOnly } from "./result-only";
-import { completedBefore, LEAGUE_POINTS_TO_CLOSEOUT_FROM, type CompletedOn } from "./rule-dates";
+import { nassauPointsWaitingWords, readResultOnly, type ResultOnly } from "./result-only";
+import { completedBefore, LEAGUE_POINTS_TO_CLOSEOUT_FROM, MATCH_ENDINGS_FROM, type CompletedOn } from "./rule-dates";
 import type { HoleResult } from "./types";
 
 /**
@@ -76,7 +77,7 @@ export const LEAGUE_POINTS_HELP: Record<LeaguePointsSystem, string> = {
   holes:
     "Holes won and nothing else. Every hole counts equally, up to the hole the match was won on: closing a match out early costs a side the holes it never played, and holes played on afterwards count for nobody. A four-ball's points go into the table when it is finished, not hole by hole.",
   nassau:
-    "Three points a pairing: the front nine, the back nine, and the match overall. Each is its own match, and halves split each one. A pairing's points go into the table once all three are decided. If the match is won early, play on: the holes left still count for the nine they are on. If the players walk in instead, a nine still undecided is halved when the round is closed. A nine-hole week is one point — there is only the nine.",
+    "Three points a pairing: the front nine, the back nine, and the match overall. Each is its own match, and halves split each one. A pairing's points go into the table once all three are decided; a final result scores the match at once, and each nine once it is known. If the match is won early, play on: the holes left still count for the nine they are on. If the players walk in instead, a nine still undecided is halved when the round is closed. A nine-hole week is one point — there is only the nine.",
 };
 
 /** What the bonus is worth when the system has one. A club may change it. */
@@ -115,6 +116,8 @@ export interface PairingCard {
    * are a margin written out (QS2), so nothing here may read a nine off them.
    */
   resultOnly: ResultOnly | null;
+  /** The tournament's results are final (`isFinished`): a nine nobody gave can no longer be added, so nothing waits for it. */
+  resultsFinal: boolean;
 }
 
 export interface PairingResult extends PairingCard {
@@ -137,8 +140,11 @@ function split(aWon: number, bWon: number, halved: number, stake: number): [numb
   return [aWon * stake + (halved * stake) / 2, bWon * stake + (halved * stake) / 2];
 }
 
-/** Which holes of a four-ball a league's points are worked on. */
-export type LeagueHolesRule = "to-the-closeout" | "whole-card";
+/**
+ * Which holes of a four-ball a league's points are worked on. `nines-wait` is to the closeout too, as it was read before
+ * `MATCH_ENDINGS_FROM`: under a Nassau nothing of a Final result counted until both its nines were given.
+ */
+export type LeagueHolesRule = "to-the-closeout" | "nines-wait" | "whole-card";
 
 /**
  * LEAGUE POINTS STOP AT THE CLOSEOUT FROM `LEAGUE_POINTS_TO_CLOSEOUT_FROM`
@@ -151,14 +157,20 @@ export type LeagueHolesRule = "to-the-closeout" | "whole-card";
  * creation because a season still being played should finish on the Rules, and
  * its table says its points were corrected (`LeagueTable.corrected`).
  * Reopening a finished one clears its day, so it then reads the Rules.
+ *
+ * One completed since, but before `MATCH_ENDINGS_FROM`, was read out with nothing for a match whose Nassau nines nobody had given, and
+ * keeps that (the Golf Pro, 25 Dec 2026): `nines-wait`.
  */
 export function leagueHolesRuleFor(event: CompletedOn): LeagueHolesRule {
-  return completedBefore(event, LEAGUE_POINTS_TO_CLOSEOUT_FROM) ? "whole-card" : "to-the-closeout";
+  if (completedBefore(event, LEAGUE_POINTS_TO_CLOSEOUT_FROM)) return "whole-card";
+  return completedBefore(event, MATCH_ENDINGS_FROM) ? "nines-wait" : "to-the-closeout";
 }
 
 /** A corrected rule that can move points already on a league's table, in the order the table names them. */
 const POINTS_CORRECTIONS = {
+  "final-result": "a match entered as a final result scores its overall point",
   "gross": "a gross match gives no strokes",
+  "no-show": "holes sent after a pair did not turn up no longer count",
   "own-tees": "a pair that played off its own tees takes those tees' strokes",
   "play-order": PLAY_ORDER_CORRECTED,
   "side-pars": "a side takes the strokes for tees of a higher par",
@@ -181,6 +193,19 @@ export function pointsCorrectedLine(corrected: readonly PointsCorrection[]): str
 export function forfeitingSide(m: { teamAId: string; teamBId: string; forfeitedBy: string }): PairingSide | null {
   if (!m.forfeitedBy) return null;
   return m.forfeitedBy === m.teamAId ? "A" : m.forfeitedBy === m.teamBId ? "B" : null;
+}
+
+/**
+ * THE HOLES A TABLE READS OFF A MATCH: none of them where a pair did not turn up and lost (Rule 5.3a; Golf's ruling, 24 Dec 2026).
+ * It was marked before a hole was played (`markAbsentPair` refuses any other), so what a phone sent afterwards is on the card and
+ * the match is worth what one conceded before play is, until the committee scores it or puts it back. Counted, those holes gave
+ * the points to the pair every other screen said had lost.
+ *
+ * `event` is REQUIRED: a league completed before `MATCH_ENDINGS_FROM` was read out with those holes counted, and keeps its table (Golf,
+ * 25 Dec 2026: a final result never moves by itself). Opened again and made final again, it reads none of them, and says so (`no-show`).
+ */
+export function holesForTheTable(m: { forfeitedBy: string; absentSide: string }, holes: HoleResult[], event: CompletedOn): HoleResult[] {
+  return !completedBefore(event, MATCH_ENDINGS_FROM) && lostByAbsence(m) ? [] : holes;
 }
 
 /**
@@ -259,12 +284,22 @@ export function nineUnfinished({ holes, startHole, rule, resultOnly }: Pick<Pair
 }
 
 /**
- * THE NASSAU POINTS STILL WAITING: the nines of a Final result nobody has given. Nothing waits under another system or
- * on a card. While one waits the pairing is not finished, whatever has closed, so a table says it beside the pairing.
+ * THE NASSAU POINTS STILL WAITING: the nines of a Final result nobody has given and the result does not prove (`ninesKnown`). Nothing
+ * waits under another system, on a card, or under the whole-card rule, which paid the card.
  */
 export function nassauPointsWaiting(p: PairingCard, system: LeaguePointsSystem): { front: boolean; back: boolean } {
-  if (system !== "nassau" || !p.resultOnly) return { front: false, back: false };
-  return ninesWaiting(playNassau(p.holes, 1, p.resultOnly));
+  if (system !== "nassau" || !p.resultOnly || p.rule === "whole-card") return { front: false, back: false };
+  return ninesWaiting(playNassau(p.holes, 1, p.resultOnly, asPublished(p)));
+}
+
+/** Before `MATCH_ENDINGS_FROM` a nine was the one given and nothing was proved: such a table keeps its figures. */
+function asPublished(p: Pick<PairingCard, "rule">): boolean {
+  return p.rule !== "to-the-closeout";
+}
+
+/** What a table says beside a pairing with a nine nobody gave, or null. The one answer, for the pairs' table and the clubs'. */
+export function ninesNotGivenLine(p: PairingCard, system: LeaguePointsSystem): string | null {
+  return nassauPointsWaitingWords(nassauPointsWaiting(p, system), asPublished(p) ? "not-counted" : p.resultsFinal ? "final" : "open");
 }
 
 /** `nineUnfinished` of a stored result, for the round being closed. One that cannot be read halves nothing. */
@@ -300,13 +335,14 @@ export function storedNineUnfinished(m: { holes: string; resultOnly: string }, s
  * for the committee.
  *
  * A Final result's nines are the ones its caller gave. One halved with none given is level, half a point a nine: both
- * were halved or they won one each, and either way it is 1½ apiece. A nine nobody has given is worth nothing yet.
+ * were halved or they won one each, and either way it is 1½ apiece. A nine nobody has given, and the result does not prove, is
+ * nobody's: worth nothing to either side, now or once the results are final.
  */
 function nassauPoints(p: PairingCard): [number, number] {
   const walkedIn = p.roundClosed && nineUnfinished(p) !== null;
   let a = 0;
   let b = 0;
-  for (const { result, source } of playNassau(p.holes, p.startHole, p.resultOnly).segments) {
+  for (const { result, source } of playNassau(p.holes, p.startHole, p.resultOnly, asPublished(p)).segments) {
     const halved = source === "level" || walkedIn;
     const [pa, pb]: [number, number] = result?.complete ? matchPoint(result) : halved ? [0.5, 0.5] : [0, 0];
     a += pa;
@@ -370,7 +406,7 @@ export function pairingPoints(
 /** Decided on its card alone: the match over, and under Nassau all three of its matches. No forfeit, no close. */
 function decidedOnTheCard(p: PairingCard, system: LeaguePointsSystem): boolean {
   if (p.rule === "whole-card" || system !== "nassau") return matchOver(p);
-  return nassauIsDecided(p.holes, p.startHole, p.resultOnly);
+  return nassauIsDecided(p.holes, p.startHole, p.resultOnly, asPublished(p));
 }
 
 /**
@@ -398,14 +434,25 @@ export function forfeitThatCounts(p: PairingCard, system: LeaguePointsSystem): P
  *     halved. One whose overall match is itself undecided stays unfinished at the close, for the committee;
  *   - any of them: it was forfeited before it was decided (Rule 3.2b(1)).
  *
- * A FINAL RESULT is over at once. Under Nassau it is finished when its nines are given, or it was halved, and NOT by the
- * round being closed: a nine nobody reported was played, so it waits for "Add the nines" with nothing in the table.
+ * A FINAL RESULT is over at once, under Nassau too (the Golf Pro, 25 Dec 2026): who won and by how much cannot be lost, so its overall
+ * point counts as it does in the money. A nine nobody has given adds nothing until it is, whether the round is closed or not.
  *
- * A tournament finished before the correction keeps its old answer: the match over, a Nassau's nines or not.
+ * A tournament finished before a correction keeps its old answer: the match over, a Nassau's nines or not (`whole-card`), or nothing
+ * of a Final result until both its nines were given (`nines-wait`).
  */
 export function pairingFinished(p: PairingCard, system: LeaguePointsSystem): boolean {
   if (forfeitThatCounts(p, system) || decidedOnTheCard(p, system)) return true;
-  return system === "nassau" && p.roundClosed && !p.resultOnly && matchOver(p);
+  return system === "nassau" && matchOver(p) && (p.resultOnly ? !asPublished(p) : p.roundClosed);
+}
+
+/**
+ * WHETHER A CLUB MEETING CAN READ IT AS DONE: finished, and no nine of it still to come. A nine can turn a meeting round, so the
+ * clubs' Played, Won and head-to-head wait for it, until the results are final and nobody can add one.
+ */
+export function pairingSettled(p: PairingCard, system: LeaguePointsSystem): boolean {
+  if (!pairingFinished(p, system)) return false;
+  const waits = nassauPointsWaiting(p, system);
+  return p.resultsFinal || (!waits.front && !waits.back);
 }
 
 /**

@@ -5,6 +5,7 @@ import { cutLineOutcome, cutTieDecisionsOf, cutTieRuleOf, type CutOutcome, type 
 import { cutRuleOf } from "../domain/cut-ready";
 import { holesPlayed } from "../domain/handicap";
 import { hasLeftTheField } from "../domain/left-the-field";
+import { isFinished } from "../domain/lifecycle-state";
 import { sideCutRows, sidesInNextRound, type CutSide } from "../domain/side-cut";
 import { sidesOfRound } from "../round-allowance";
 import { carrierNamesFor } from "./match-carrier";
@@ -127,6 +128,13 @@ async function sidesPlaying(eventId: string, stageId: string, inTheCut: Readonly
  * WHO GOES THROUGH A CUT OUT OF A ROUND ROBIN OF SIDES: the sides at the top of the pairs' own table (`teamMatchBoard`,
  * the one the board shows), under the same rule, the same tie rule and the same recorded decisions as any other cut
  * (`cutLineOutcome`). `next` is the round the cut feeds.
+ *
+ * REFUSED WHILE A FINAL RESULT'S NASSAU NINES WAIT (Golf, 26 Dec 2026), as the league's play-offs are not drawn: who goes through can turn
+ * on a nine, and one added later would move the table under a cut already made. The table's own `waiting` is the answer
+ * (`ninesNotGivenLine`), asked of the sides in the cut. Not once the results are final, when nobody can add one: the status is read only
+ * where something waits, because a tournament completed before `MATCH_ENDINGS_FROM` still says "waiting".
+ * A pairs' table counts in Nassau only in an interclub league, whose weeks take no cut (`sidesNotDrawnHere` answers that press first, and
+ * `setStageCut` sets none), so today only the tie card of a cut set before the league was switched on meets this.
  */
 export async function sideCutOutcome(
   eventId: string,
@@ -138,6 +146,12 @@ export async function sideCutOutcome(
   const rule = cutRuleOf(next);
   const read = sideCutRows(table, sides, rule.scope);
   if ("refused" in read) return read;
+  const waits = table.find((r) => r.waiting.length > 0 && read.rows.some((side) => side.id === r.teamId));
+  if (waits && !isFinished((await prisma.event.findUnique({ where: { id: eventId }, select: { status: true } }))?.status ?? "")) {
+    return {
+      refused: `${waits.name || "A side"} has a match waiting on its Nassau nines. Add them on Score entry, then make the cut. If nobody can say who won a nine, the committee decides it.`,
+    };
+  }
   return {
     outcome: cutLineOutcome(read.rows, rule, cutTieRuleOf(next.cutTies), cutTieDecisionsOf(next.cutTieDecisions)),
     names: new Map(sides.map((s) => [s.id, s.name || "A side"])),

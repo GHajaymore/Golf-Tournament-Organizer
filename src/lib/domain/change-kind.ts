@@ -53,11 +53,18 @@ const SCORE_ACTIONS = [
   "single-match", "third-place", "league-playoff-hole",
   // Scores a phone sent for a pair no longer in the match, and the organizer saying the notice has been read (23 Dec 2026).
   "old-pair.sent", "old-pair.read",
+  // The same for a player no longer in the group of the phone that sent them (24 Dec 2026).
+  "scores-not-taken", "scores-not-taken.read",
   // A conceded match IS its result. Found filed under "Other" by
   // `every-change-has-a-heading.test.ts`, 2026-09-28.
   "match.forfeit", "match.forfeit.undo",
+  // The scores of a conceded match made a winner, the concession standing again once they no longer do, and one that stands over
+  // a card the side that conceded has won (24 Dec 2026).
+  "match.concession.beneath", "match.concession.again", "match.concession.stands",
   // A result a player's phone sent as the match was being conceded: not taken, and the club is told (24 Dec 2026).
   "match.result-not-taken",
+  // Scores sent over a concession that gave the side that conceded a nine, or made the card level, where a Nassau reads it (25 Dec 2026).
+  "match.late-scores",
   // A match worked again because its round was given the course it was played on (19 Dec 2026).
   "match.course-chosen",
   // A league pair that did not turn up, and the match put back (ruling 7): it is the match's result too.

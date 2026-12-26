@@ -78,6 +78,17 @@ describe("row 35: drawnAsSeen, asDrawn, copyIsForThisDraw, cleanSeen, readDrawnF
     expect(drawnAsSeen({ now, seen, slotted, drawnAgain })).toBe(taken);
   });
 
+  it("stillThisDraw is drawnAsSeen, slotted, of the match's own row (asked before a press is judged in its order)", async () => {
+    const mod = await theRule();
+    const { stillThisDraw } = mod as RuleModule & { stillThisDraw: (row: Row & { drawnFrom: string }, seen: Sides | null) => boolean };
+    for (const r of DRAWN_AS_SEEN.filter((x) => x.slotted)) {
+      const row = { teamAId: "", teamBId: "", playerAId: r.now[0], playerBId: r.now[1], drawnFrom: r.drawnAgain ? '[{"a":"","b":"","at":""}]' : "" };
+      expect(stillThisDraw(row, r.seen), r.why).toBe(r.taken);
+    }
+    const sides = { teamAId: "zz-oaks", teamBId: "zz-pines", playerAId: "", playerBId: "", drawnFrom: "" };
+    expect([stillThisDraw(sides, ["zz-oaks", "zz-pines"]), stillThisDraw(sides, ["zz-pines", "zz-oaks"])], "a match of sides, by its team ids").toEqual([true, false]);
+  });
+
   it("copyIsForThisDraw is drawnAsSeen, slotted (a copy on a phone is a match's)", async () => {
     const { copyIsForThisDraw, drawnAsSeen } = await theRule();
     for (const r of DRAWN_AS_SEEN.filter((x) => x.slotted)) {
@@ -249,7 +260,8 @@ describe("row 43: the club's line for a stroke card, by hand (1-d; RED on main: 
  * words it: it is on screen today in ten files for team sides (`MatchKeeper.tsx`, `guide-steps.ts`, `cup.ts`, ...), so
  * it is swept over the redraw's own homes only, where it would be the 7-e fault.
  */
-const WORD_HOMES = ["lib/domain/card-write.ts", "lib/services/knockout-result.ts"];
+/** `kept-copies.ts` is where the words of a card still on the phone live (`notSentYetWords`): moved out of `card-write.ts`, whole, for the weight of My card. */
+const WORD_HOMES = ["lib/domain/card-write.ts", "lib/domain/kept-copies.ts", "lib/services/knockout-result.ts"];
 const REDRAW_HOMES = [...WORD_HOMES, "lib/services/drawn-again.ts", "lib/services/single-match.ts", "lib/domain/drawn-as-seen.ts"];
 const ONLY_1A = [
   /first-named player on its card/i,

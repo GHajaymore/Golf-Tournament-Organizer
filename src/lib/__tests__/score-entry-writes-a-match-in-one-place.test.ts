@@ -82,8 +82,8 @@ describe("score entry writes a match in one place", () => {
   });
 
   it.each([
-    ["sendSide", "const sendSide = async (m: EntryMatch, slot: Slot) => {"],
-    ["saveSide", "const saveSide = (m: EntryMatch, slot: Slot) => {"],
+    ["sendSide", "const sendSide = async (m: EntryMatch, slot: Slot, concession: string) => {"],
+    ["saveSide", "const saveSide = (m: EntryMatch, slot: Slot, concession: string) => {"],
     ["applyStrokes", "const applyStrokes = (slot: Slot, next: (number | null)[], at: number[]): boolean => {"],
   ])("CONTROL: a match sent after a score (%s) is caught", (by, opens) => {
     expect(code.split(opens), "CONTROL: the place").toHaveLength(2);

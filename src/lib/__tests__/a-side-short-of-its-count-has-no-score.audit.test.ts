@@ -185,7 +185,7 @@ afterAll(async () => {
 
 describe("the stored bracket match, counting two of a side of two", () => {
   it("a pick-up leaves A with no score (B wins hole 1); a blank decides nothing (hole 2); A wins 3-18 on 8 against 9", async () => {
-    await recomputeTeamMatch(eventId, match, "Best Ball", 18, { name: "The committee", playerId: "" });
+    await recomputeTeamMatch(eventId, match, "Best Ball", 18, { name: "The committee", playerId: "", by: "staff", drew: "" });
     const row = await prisma.match.findUniqueOrThrow({ where: { id: match.id }, select: { holes: true } });
     const holes = JSON.parse(row.holes) as ("A" | "B" | "H" | null)[];
     expect(holes[0], "A's 4 and a pick-up is no score against B's 4+5").toBe("B");

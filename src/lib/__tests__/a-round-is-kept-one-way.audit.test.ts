@@ -176,7 +176,7 @@ describe("a round kept on stroke cards", () => {
   it("the committee may still record a result — a walkover, a decision", async () => {
     const m = await matchIn(stages.cards);
     await signIn("org");
-    expect(await keepMyMatchResult(m.id, "A", "3&2")).toEqual({ ok: true });
+    expect(await keepMyMatchResult(m.id, "A", "3&2")).toEqual({ ok: true, writeNo: expect.any(Number) });
   });
 });
 
@@ -184,7 +184,7 @@ describe("CONTROL: a round nobody has decided takes both, as it always did", () 
   it("a card and then a tap are both stored", async () => {
     const m = await matchIn(stages.open);
     await signIn("a1");
-    expect(await saveTeamScorecard(m.teamAId, p.a1, m.id, card({ 0: 4 }))).toEqual({ ok: true });
+    expect(await saveTeamScorecard(m.teamAId, p.a1, m.id, card({ 0: 4 }))).toEqual({ ok: true, writeNo: expect.any(Number) });
     expect(await keepMyMatchHoles(m.id, tapped("H"))).toMatchObject({ ok: true });
     expect((await holesOf(stages.open))[0]).toBe("H");
   });

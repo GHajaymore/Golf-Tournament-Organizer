@@ -4,29 +4,31 @@ import { HOLE_SYNC_WORDS, type HoleSync } from "@/lib/domain/pending-card";
 /**
  * WHERE A HOLE'S SCORE IS, DRAWN — the honest card (2026-10-25).
  *
- * Two pieces, one vocabulary (`HOLE_SYNC_WORDS`), used by every card a player
+ * One vocabulary (`HOLE_SYNC_WORDS`), used by every card a player
  * keeps score on: the medal card, the group card, the round-code card and both
  * match cards.
  *
  *   `HoleSyncMark`   a quiet mark in the corner of a hole on the strip — a ring
- *                    for "On your phone", a tick for "Sent", a solid dot for
+ *                    for "On your phone", a tick for "Sent", a diamond for "Changed", a solid dot for
  *                    "Not sent" and "Not saved". Inside the chip, so a 320px strip is no wider.
  *   `HoleSyncWords`  the same thing in words, beside the hole being played.
  *
+ * What stands on a hole that was changed is said by `ChangedHole`.
+ *
  * Drawn in the text colour, not a status colour: the mark is read in sunlight
  * at arm's length, and `--color-text` is the one token every theme holds well
- * past 7:1 on its own ground. Ring and tick differ by SHAPE, so nobody has to
+ * past 7:1 on its own ground. Ring, tick and diamond differ by SHAPE, so nobody has to
  * tell two tints apart outdoors. Only "Not sent" and "Not saved" take a colour,
  * the warning token, measured at 7.35:1 on the dark surface.
  *
  * Nothing here decides anything. The state comes from the queue
  * (`usePendingCard().holes`), which works it out from the card it holds to send
  * and what the server read back — so a hole cannot be drawn "Sent" while the
- * sender still holds it.
+ * sender still holds it. "Changed" is put on by the card (`useSaidOver`), over a hole that is sent.
  */
 export function HoleSyncMark({ sync }: { sync: HoleSync }) {
   if (sync === "none") return null;
-  // DRAWN, NOT LETTERED: three shapes in borders, so no glyph is set below the
+  // DRAWN, NOT LETTERED: shapes in borders, so no glyph is set below the
   // type floor (`brand-consistency`, `console-type-floor`) and nothing depends
   // on a font having arrived on one bar of signal.
   const common = { position: "absolute" as const, pointerEvents: "none" as const, boxSizing: "border-box" as const };
@@ -56,6 +58,16 @@ export function HoleSyncMark({ sync }: { sync: HoleSync }) {
           borderBottom: "2px solid var(--color-text)",
           transform: "rotate(45deg)",
         }}
+      />
+    );
+  }
+  if (sync === "changed") {
+    // A diamond: sent, and what stands is somebody else's.
+    return (
+      <span
+        aria-hidden="true"
+        data-hole-sync-mark="changed"
+        style={{ ...common, top: 3, right: 4, width: 8, height: 8, border: "2px solid var(--color-text)", transform: "rotate(45deg)" }}
       />
     );
   }
@@ -98,7 +110,7 @@ export function HoleSyncWords({ sync, refusal = "" }: { sync: HoleSync | undefin
         fontWeight: warns ? 600 : 500,
       }}
     >
-      <Icon name={sync === "sent" ? "check" : warns ? "warning-circle" : "cloud-arrow-up"} style={{ flex: "none" }} />
+      <Icon name={sync === "sent" ? "check" : warns || sync === "changed" ? "warning-circle" : "cloud-arrow-up"} style={{ flex: "none" }} />
       <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>
         {HOLE_SYNC_WORDS[sync]}
         {stopped && refusal && <span style={{ fontWeight: 400 }}>{`. ${refusal}`}</span>}

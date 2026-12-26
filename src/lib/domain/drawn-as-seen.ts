@@ -59,6 +59,15 @@ export function drawnAsSeen(input: { now: Sides; seen: Sides | null; slotted: bo
 }
 
 /**
+ * The same question asked of a match's ROW: is it still the match this write is for? A door that judges a press in its order
+ * (`domain/save-order.ts`) asks it first of the very row it judges by, so a press for an old pair is never judged against the
+ * new one's presses, and never kept among them.
+ */
+export function stillThisDraw(row: { teamAId: string; teamBId: string; playerAId: string; playerBId: string; drawnFrom: string }, seen: Sides | null): boolean {
+  return drawnAsSeen({ now: sidesOf(row), seen, slotted: true, drawnAgain: !!row.drawnFrom });
+}
+
+/**
  * The sides a write holds in its WHERE, so a redraw that lands between the door's read and its write leaves it 0 rows:
  * the player ids (or a match of sides' team ids) as sent, or, with no pair, a match never drawn again.
  */

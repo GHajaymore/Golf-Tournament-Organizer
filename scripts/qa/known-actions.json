@@ -441,6 +441,7 @@
   "app/actions/tee-sheet.ts:placeInTeeGroup": "e2e/day-of-tee-sheet.spec.ts",
   "app/actions/tee-sheet.ts:replaceInTeeSheet": "e2e/tee-sheet-replace.spec.ts",
   "app/actions/tournament.ts:dismissOldPairNotice": "e2e/a-final-drawn-again.spec.ts",
+  "app/actions/tournament.ts:dismissScoresNotTaken": "e2e/scores-for-a-player-no-longer-in-the-group.spec.ts",
   "app/actions/tournament.ts:endCorrection": "e2e/locked-setup-refuses-in-words.spec.ts",
   "app/actions/tournament.ts:openCorrection": "e2e/locked-setup-refuses-in-words.spec.ts",
   "app/actions/tournament.ts:placeInFlight": "e2e/day-of-field-changes.spec.ts",

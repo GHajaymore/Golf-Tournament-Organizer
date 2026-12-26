@@ -6,6 +6,7 @@ import {
 import { contestNets, potOf, type Contest } from "../domain/contests";
 import { derivedNets, nassauNets, matchBetNets, DERIVED_KINDS, type PotCard, type Net } from "../domain/derived-games";
 import type { HoleResult } from "../domain/types";
+import { AS_PLAYED } from "./match-endings";
 
 /**
  * MONEY FINALITY: "FINAL ONLY, NEVER LIVE" (foundation row M; CLAUDE.md, "Money: what may be reported while a round is live").
@@ -132,7 +133,7 @@ describe("why a bet between two sides may pay when decided: nothing still to pla
       const c = s[i] ?? ".";
       return c === "A" || c === "B" || c === "H" ? c : null;
     });
-  const bet = (holes: HoleResult[]) => ({ matchId: "zz-m", sideA: ["a"], sideB: ["b"], holes, startHole: 1, ending: { concededBy: null, roundClosed: false }, stakeCents: 500 });
+  const bet = (holes: HoleResult[]) => ({ matchId: "zz-m", sideA: ["a"], sideB: ["b"], holes, startHole: 1, ending: AS_PLAYED, stakeCents: 500 });
   const netOf = (n: Net[], id: string) => n.find((x) => x.playerId === id)?.netCents ?? 0;
   const each = ["A", "B", "H", "."];
   const tails = (len: number): string[] => (len === 0 ? [""] : tails(len - 1).flatMap((t) => each.map((c) => c + t)));

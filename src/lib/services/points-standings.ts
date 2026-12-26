@@ -7,8 +7,7 @@ import { nassauWithEndings, type NassauOutcome } from "../domain/nassau";
 import { modifiedStablefordForHole, holeStrokesReceived, blankHolePoints, pickedUpPoints } from "../domain/stroke";
 import { storedPickUpMarks } from "../domain/pick-up-mark";
 import { readResultOnly } from "../domain/result-only";
-import { sideThatConceded } from "../domain/match";
-import { completedBefore, SIDE_GAME_RULES_FROM } from "../domain/rule-dates";
+import { legsEndingOf } from "../domain/match-ending";
 import { matchStartsFor } from "./match-start";
 import type { HoleResult } from "../domain/types";
 import { holesPlayed } from "../domain/handicap";
@@ -199,31 +198,30 @@ export async function nassauBoard(eventId: string, stageId: string): Promise<Nas
     prisma.match.findMany({ where: { eventId, stageId }, orderBy: { round: "asc" } }),
     prisma.player.findMany({ where: { eventId }, select: { id: true, name: true } }),
     matchStartsFor(eventId),
-    prisma.stage.findUnique({ where: { id: stageId }, select: { closedAt: true } }),
-    prisma.event.findUnique({ where: { id: eventId }, select: { status: true, completedAt: true } }),
+    prisma.stage.findUnique({ where: { id: stageId }, select: { type: true, closedAt: true } }),
+    prisma.event.findUnique({ where: { id: eventId }, select: { status: true, completedAt: true, matchTiebreakers: true } }),
   ]);
-  // As the money reads it: a concession loses what was undecided, a nine walked in is halved once the round is closed.
-  const corrected = !!event && !completedBefore(event, SIDE_GAME_RULES_FROM);
-  const roundClosed = corrected && !!stage && skinsRoundClosed(stage, event);
   const nameById = new Map(players.map((p) => [p.id, p.name]));
   // A four-ball or foursomes match is kept for its SIDES and names no player.
   const sideById = await sideNamesOf(eventId, matches.flatMap((m) => [m.teamAId, m.teamBId]));
   const named = (playerId: string, teamId: string) =>
     nameById.get(playerId) ?? sideById.get(teamId) ?? "—";
 
-  return matches.map((m) => ({
-    matchId: m.id,
-    aName: named(m.playerAId, m.teamAId),
-    bName: named(m.playerBId, m.teamBId),
-    playerIds: [m.playerAId, m.playerBId] as [string, string],
-    completed: event?.status === "completed",
-    // A match in dispute is held, as on every board (`onBoard`), and read from the hole its group went off. A Final
-    // result's nines are the ones given, or they wait (QS2).
-    outcome: nassauWithEndings(parse(onBoard(m).holes) as HoleResult[], startOf(onBoard(m)).startHole, readResultOnly(onBoard(m)), {
-      concededBy: corrected ? sideThatConceded(onBoard(m)) : null,
-      roundClosed,
-    }),
-  }));
+  return matches.map((m) => {
+    // A match in dispute is held, as on every board (`onBoard`), and read from the hole its group went off. How it ended is asked
+    // where the money asks it (`legsEndingOf`): a concession, a pair that was not there, a nine walked in at the close.
+    const row = onBoard(m);
+    const { startHole } = startOf(row);
+    return {
+      matchId: m.id,
+      aName: named(m.playerAId, m.teamAId),
+      bName: named(m.playerBId, m.teamBId),
+      playerIds: [m.playerAId, m.playerBId] as [string, string],
+      completed: event?.status === "completed",
+      // A Final result's nines are the ones given, or they wait (QS2).
+      outcome: nassauWithEndings(parse(row.holes) as HoleResult[], startHole, readResultOnly(row), legsEndingOf(row, stage, event)),
+    };
+  });
 }
 
 export interface ModStablefordRow {

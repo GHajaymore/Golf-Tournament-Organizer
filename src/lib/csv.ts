@@ -9,7 +9,9 @@
  * understood by one screen and rejected by the other.
  */
 import { HANDICAP_BODIES } from "./domain/handicap-body";
+import { idKey, numberKey, saysNothing } from "./domain/entry-member";
 import { standingWritten, type EntryStanding } from "./domain/entry-standing";
+import { DEFAULT_LOCALE } from "./domain/locale";
 
 /** Splits one CSV line, honouring quoted fields containing commas. */
 export function splitCsvLine(line: string): string[] {
@@ -190,6 +192,49 @@ export function cell(table: CsvTable, row: string[], field: string): string {
   return first === -1 ? "" : (row[first] ?? "").trim();
 }
 
+/** The first of a field's columns whose cell `holds` something, trimmed, or "". */
+function cellHolding(table: CsvTable, row: string[], field: string, holds: (value: string) => boolean): string {
+  for (let i = 0; i < table.columns.length; i += 1) {
+    if (table.columns[i] !== field) continue;
+    const value = (row[i] ?? "").trim();
+    if (holds(value)) return value;
+  }
+  return "";
+}
+
+/**
+ * A CELL THAT SAYS SOMETHING, READ ONCE FOR EVERY IMPORTER (Golf, 24 Dec 2026). "N/A", "none", "-" and the like are a blank, by one
+ * list (`saysNothing`), in every cell a file fills in but the name and the handicap, which have readers of their own. In the phone
+ * cell they were kept as the member's phone, and as a new number they asked again for a yes to texts; in the notes they were notes.
+ */
+export function saidCell(table: CsvTable, row: string[], field: string): string {
+  return cellHolding(table, row, field, (v) => !saysNothing(v));
+}
+
+/**
+ * The three cells that say who a row is. In the email cell "N/A" was read as a broken address, so a club whose system writes it down
+ * the column had every line of its file refused; in the entry list's handicap ID cell it was stored, and made a guest a member.
+ */
+export function emailCell(table: CsvTable, row: string[]): string {
+  return saidCell(table, row, "email").toLowerCase();
+}
+export function handicapIdCell(table: CsvTable, row: string[]): string {
+  return cellHolding(table, row, "ghin", (v) => idKey(v) !== "");
+}
+export function memberNumberCell(table: CsvTable, row: string[]): string {
+  return cellHolding(table, row, "memberNumber", (v) => numberKey(v) !== "");
+}
+
+/**
+ * A row as it is written, to know the same row twice: word for word, capitals, the spaces around a cell and the empty columns at the
+ * end aside. Asked by both importers.
+ */
+export function lineAsWritten(row: string[]): string {
+  const cells = row.map((c) => c.trim().toLowerCase());
+  while (cells.length > 0 && cells[cells.length - 1] === "") cells.pop();
+  return JSON.stringify(cells);
+}
+
 /**
  * What the row's own member-or-guest column says, or null when the file says
  * nothing readable (no such column, a blank, a word like "Social"). A
@@ -254,6 +299,18 @@ export function hasNameColumn(table: CsvTable): boolean {
  * be rejected by the platform is the same silent failure with extra steps.
  */
 export const MAX_CSV_BYTES = 900_000;
+
+/** The most rows an import of people reads (22 Dec 2026): a big club's whole list fits, and a longer file is split. */
+export const MAX_CSV_ROWS = 5_000;
+
+/** Why a file of this many rows is not imported, or null. Asked on the server, by every importer of people, before a row is read. */
+export function csvRowsRefusal(rows: number): string | null {
+  if (rows <= MAX_CSV_ROWS) return null;
+  return (
+    `That file has more than ${MAX_CSV_ROWS.toLocaleString(DEFAULT_LOCALE)} rows, which is too many to read in one go. ` +
+    `Nothing was imported. Split it into a few smaller files and import them one after another.`
+  );
+}
 
 /**
  * Why this file cannot be uploaded, or null when it can.

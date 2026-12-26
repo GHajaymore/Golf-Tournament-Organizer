@@ -1,6 +1,7 @@
 import { byAddress } from "@/lib/domain/my-entry";
 import { mayPlayThroughLink, type GuestIdentity } from "@/lib/domain/player-link";
 import { prisma } from "@/lib/db";
+import { cardKey, numberOfANewCard } from "@/lib/domain/save-order";
 import { rankedScore, withStrokeBasis } from "@/lib/domain/ranked-score";
 import { snapshotStanding, cardsIn, isFinished } from "@/lib/domain/lifecycle-state";
 import { isMatch } from "@/lib/tournament-shape";
@@ -292,7 +293,11 @@ export interface MyRound {
      * correction made in the meantime with nobody noticing.
      */
     revision: string;
+    /** The card's write number: what a save says the page had seen (`domain/save-order.ts`). */
+    writeNo: number;
   } | null;
+  /** With no card yet: the number a card begun now starts from, which a Clear of this round left (`numberOfANewCard`). 0 where none did. */
+  newCardNo?: number;
 }
 
 export interface Me {
@@ -680,9 +685,12 @@ export async function meFor(
 
   const row = await prisma.scorecard.findFirst({
     where: { eventId: state.event.id, stageId: stage.id, playerId },
-    select: { strokes: true, pickUpMarks: true, status: true },
+    select: { strokes: true, pickUpMarks: true, status: true, writeNo: true },
   });
   let card: MyRound["card"] = null;
+  // No card: what a Clear of this round left for it, so the page's first score says the number the card will start from. Read with
+  // the rounds, in `state`'s one read of them (`clearedByRound`): no read of its own.
+  const newCardNo = row ? 0 : numberOfANewCard(state.clearedByRound?.[stage.id] ?? "", cardKey({ playerId }));
   if (row) {
     let strokes: (number | null)[] = [];
     try {
@@ -706,6 +714,7 @@ export async function meFor(
       // on its answers ("P" for a pick-up) as the server does, so the two sides
       // hash the same array rather than two shapes of it.
       revision: cardRevision(answersOf(kept)),
+      writeNo: row.writeNo,
     };
   }
   // A closed round with nothing of this player's on it — see the field. Not
@@ -883,6 +892,7 @@ export async function meFor(
       tieReport,
       knockout: isKnockoutRound(stage.type),
       card,
+      newCardNo,
     },
     otherCards,
   };

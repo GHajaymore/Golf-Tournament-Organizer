@@ -159,3 +159,41 @@ What goes with them:
   `DROP TRIGGER IF EXISTS "match_card_says_its_pair" ON "MatchScorecard";`), and when the new build is back put them back
   with the migration's own two `CREATE TRIGGER` statements.
 - `the-database-holds-the-tie-rule.audit.test.ts` asks `pg_trigger` for all four, and reads both files for replaying.
+
+## A score remembers which press put it there: A079 (24 Dec 2026)
+
+`A079_a_score_remembers_which_press_put_it_there` adds `sends` to `Match`, `MatchScorecard`, `Scorecard` and `TeamScorecard`,
+and `writeNo` to the two that had none. Adding only, constant defaults, no row filled in, no trigger, safe to run twice. An
+empty `sends` means nobody known, and is judged as every score was before.
+
+- **No read is handed `sends`, nor `writeNo` of a stroke card or a side's card, unless it names it** (`KEPT_FROM_READS` in
+  `lib/db.ts`, the client's own `omit`): `select: { sends: true }`, or `omit: { sends: false }` on a whole row. The row's TYPE still
+  lists them, so a read that forgot finds `undefined`, not a type error. `sends` never reaches a browser; `writeNo` may be named in
+  a door's answer, because it is what a page says it has seen.
+- **A roll-back past A079 is safe with the columns in place.** A build that does not know them writes the score alone, and a
+  stamp is believed only while the hole holds the value it was stamped with.
+
+## A cleared card leaves its number on its round: A082 (24 Dec 2026)
+
+`A082_a_cleared_card_leaves_its_number` adds `Stage.cleared`: one JSON object, the key of each card a Clear took (`p:<player>`
+for a stroke card, `t:<side>:<player>` for a side's card in no match) to the write number that Clear was. Adding only, a constant
+default, no row filled in, no trigger, safe to run twice. `""` means nothing was ever cleared, and is judged as every round was.
+
+- **Read and written by the rule alone** (`readCleared`, `clearedColumn`, `numberOfANewCard` in `domain/save-order.ts`), and
+  **left out of every read that does not name it** (`KEPT_FROM_READS.stage`): a round is read on nearly every page. A loader
+  that tells a page the number of a card nobody has begun names it: `select: { cleared: true }`.
+- **A roll-back is safe with the column in place.** Old code leaves no mark and begins a card at 1; the next Clear by new code
+  goes above the higher of the mark and the card. A copied tournament does not carry it (`NOT_CLONED_STAGE_FIELDS`).
+- Drafted by hand from the schema (STANDARDS l): nothing was generated or applied from the worktree.
+
+## A round remembers who was drawn together: A083 (24 Dec 2026)
+
+`A083_a_round_remembers_who_was_drawn_together` adds `Stage.teeGroupsWas`: the groups a change to a SHOWN tee sheet left behind,
+JSON `[{ at, players }]`, oldest first, the newest 300. Adding only, a constant default, no row filled in, no trigger, safe to run
+twice. `""` is a round nobody has been moved in.
+
+- **Every writer of a stored sheet spreads `groupsLeftBehind(...)` into the same update** and is conditional on the sheet, the shown
+  flag and this column as it read them (`actions/tee-sheet.ts`). `onceDrawnTogether` is the one reader.
+- **No read is handed it unless it names it** (`KEPT_FROM_READS`, as `sends` above).
+- **While the old build still answers, and after a roll-back past A083, a move leaves nothing behind.** Scores a phone then sends for
+  that player are refused in the words of a stranger, as they were before it, and stay on the phone.

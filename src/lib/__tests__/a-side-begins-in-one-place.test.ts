@@ -187,7 +187,8 @@ describe("the sweeps: one writer of when a side began, and every card write goes
     // No door is excused (12 Dec 2026): `writeScorecard`'s plain save read its card before the transaction opened, and a
     // clear landing in between lost the side its start (window N1).
     expect(listed, "the `before` of an upsert must read db.<model>.findUnique with the upsert's own where").toEqual([]);
-    expect([...readSource("src/lib/services/scorecard-write.ts").matchAll(/\bscoreWrite\s*\(/g)].length, "the player's own card is not swept").toBeGreaterThan(1);
+    // One write for every caller since 24 Dec 2026 (`swapCard`), which lands only over the strokes its `before` answers with.
+    expect([...readSource("src/lib/services/scorecard-write.ts").matchAll(/\bscoreWrite\s*\(/g)].length, "the player's own card is not swept").toBe(1);
     // The sweep reads the doors it is for: the one writer of a side's card (whole, and against what was read), the console's
     // import of a file, and no write of its own left in the round code (12 Dec 2026: both go to `writeTeamCard`).
     const seen = (f: string) => [...readSource(f).matchAll(/\bscoreWrite\s*\(/g)].length;

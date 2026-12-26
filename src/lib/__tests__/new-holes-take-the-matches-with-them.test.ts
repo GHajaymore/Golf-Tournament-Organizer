@@ -71,7 +71,8 @@ describe.each([["a round robin", roundRobin], ["a league week", leagueWeek]] as 
     const { round, match } = setUp(9);
     expect(await setStageHoles(round, 18)).toEqual(OK);
     expect([stage(round).holes, lengths(round)]).toEqual([18, [18]]);
-    expect(await applyMatchResult(match, "A", "7&6")).toEqual(OK);
+    // The answer names the match's number as well: what the page's next press says it has seen (`OrderAnswer`).
+    expect(await applyMatchResult(match, "A", "7&6")).toEqual({ ...OK, writeNo: expect.any(Number) });
     expect(resultOf(match)).toEqual([18, "A", "7&6"]);
   });
 
@@ -80,7 +81,7 @@ describe.each([["a round robin", roundRobin], ["a league week", leagueWeek]] as 
     expect(await setStageHoles(round, 9)).toEqual(OK);
     expect([stage(round).holes, lengths(round)]).toEqual([9, [9]]);
     await expect(applyMatchResult(match, "B", "7&6")).rejects.toThrow('"7&6" can\'t happen over 9 holes.');
-    expect(await applyMatchResult(match, "B", "3&2")).toEqual(OK);
+    expect(await applyMatchResult(match, "B", "3&2")).toEqual({ ...OK, writeNo: expect.any(Number) });
     expect(resultOf(match)).toEqual([9, "B", "3&2"]);
   });
 

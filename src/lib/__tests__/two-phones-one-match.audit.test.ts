@@ -267,7 +267,7 @@ describe.each(doors)("a Final result this phone read, with another phone's holes
     async (_what, _was, sent, mark) => {
       expect([RESULT[2], RESULT[13]], "CONTROL: 3&2 is written out with the 3rd halved and the 14th won by A").toEqual(["H", "A"]);
       await clubHas(THEIRS, mark);
-      expect(await save(sent, RESULT)).toEqual({ ok: false, error: MATCH_CHANGED_ELSEWHERE, replaced: THEIRS });
+      expect(await save(sent, RESULT)).toEqual({ ok: false, error: MATCH_CHANGED_ELSEWHERE, replaced: THEIRS, writeNo: expect.any(Number) });
       expect(await tapRow()).toMatchObject({ holes: JSON.stringify(THEIRS), enteredById: "", resultOnly: mark });
       // And the phone goes on from that match: its own tap goes in, and theirs stays.
       const both = THEIRS.map((h, i) => sent[i] ?? h);

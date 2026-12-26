@@ -171,9 +171,10 @@ export const resultSaid = (winner: HoleWon, margin: string, sides: PairNames): s
 /** One tapped hole: "hole 1 won by zz-Ann", "hole 2 halved", "hole 3 cleared". */
 export const holeSaid = (h: { hole: number; won: HoleWon | null }, sides: PairNames): string =>
   h.won === null ? `hole ${h.hole} cleared` : h.won === "H" ? `hole ${h.hole} halved` : `hole ${h.hole} won by ${wonBy(h.won, sides)}`;
+/** A score in words. `none`: what a hole with no score is, taken off by a press or never entered. */
+const scoreSaid = (cell: CardCell, none: "cleared" | "blank"): string => (cell === null ? none : cell === "P" ? "picked up" : String(cell));
 /** One hole of a stroke card: "hole 1: 5", "hole 2: picked up", "hole 3: cleared". */
-export const strokesSaid = (h: { hole: number; strokes: CardCell }): string =>
-  `hole ${h.hole}: ${h.strokes === null ? "cleared" : h.strokes === "P" ? "picked up" : h.strokes}`;
+export const strokesSaid = (h: { hole: number; strokes: CardCell }): string => `hole ${h.hole}: ${scoreSaid(h.strokes, "cleared")}`;
 
 /** The match as it is now, said to one reader. */
 const NOW_LEAD = {
@@ -360,7 +361,8 @@ export function clubHasEveryFigure<R extends { ok: false; error: string }>(refus
 
 /** A card the club did not take, as the phone wrote it down: what is said of it once its match cannot be looked up. */
 export type KeptOnThePhone = {
-  kind: "holes" | "scores" | "result";
+  /** `card`: a stroke card of a round, for a player and not for a match. */
+  kind: "holes" | "scores" | "result" | "card";
   /** The pair it was made for. Null: the copy did not say. */
   names: readonly [string, string] | null;
   matchWord: string | null;
@@ -370,7 +372,173 @@ export type KeptOnThePhone = {
   copy: unknown;
   /** The number of the card's first hole: 10 on a back nine. */
   firstHole?: number;
+  /** The round, by its label, for a card of a round. */
+  round?: string;
 };
+
+/* ── SCORES A PHONE SENDS FOR A PLAYER ITS KEEPER WAS ONCE DRAWN WITH (Golf Product Lead, 23 Dec 2026) ──────────────────
+ *
+ * Moved, withdrawn, disqualified, or the card approved since: they are not that phone's to put on a card. The club takes the
+ * FIGURES, on its record, and a person puts them on. Every sentence of it is here, and what is read back off the line is read
+ * by `readBack`, beside the one that writes it.
+ */
+
+/** Why they were not taken. `sender gone`: the one who kept them has left the field. */
+export type NotTakenWhy =
+  | { is: "another group"; group: string }
+  | { is: "no group" }
+  | { is: "withdrawn" }
+  | { is: "disqualified" }
+  | { is: "approved" }
+  | { is: "sender gone"; how: "withdrawn" | "disqualified" };
+
+/** One hole of them: its number, what was sent (oldest first, where two sends differ) and what the card has. Null sent: cleared by a press. */
+export type HoleNotTaken = { hole: number; sent: CardCell | readonly CardCell[]; card: CardCell };
+
+/**
+ * THE HOLES A STROKE COPY HOLDS, as its keeper left them. `pressed`: the number of each hole's last press, where the copy says it
+ * (`SaveFrom`): those holes and no others, and one of them with no score was cleared. Without it, the holes with a score that is not
+ * just the one the page had read. A blank is then left out: cleared or never entered, nobody can say.
+ */
+export function holesOfACopy(copy: { cells: readonly CardCell[]; read: readonly CardCell[]; pressed: readonly (number | null)[] | null }): { index: number; cell: CardCell }[] {
+  const { cells, read, pressed } = copy;
+  return cells.flatMap((cell, index) => ((pressed ? (pressed[index] ?? null) !== null : cell !== null && cell !== (read[index] ?? null)) ? [{ index, cell }] : []));
+}
+
+const PUT_BACK = "Nothing to do unless";
+const theirs = (name: string): string => `${name}'s`;
+
+/**
+ * SENT FROM A PAGE OLDER THAN A CLEAR OF THAT CARD (Golf Product Lead, 25 Dec 2026): it stands on the club's line after the reason. "May be",
+ * never "were": the scorer may have no signal and be keeping the round being played now on that old page. Whether a page is older:
+ * `fromBeforeAClear` (`domain/save-order.ts`).
+ */
+const mayBeFromBefore = (player: string, one: boolean): string => `${one ? "It" : "They"} may be from before the club cleared ${theirs(player)} card.`;
+
+/** What the notice says under a player's last line, once. `one`: one hole of them. `beforeAClear`: a line of theirs says `mayBeFromBefore`, so nobody is sent to enter them all. */
+function notTakenTail(kind: "enter" | "put back" | "reopen", player: string, one: boolean, beforeAClear: boolean): string {
+  if (kind === "put back") return `${PUT_BACK} ${player} is put back.`;
+  if (kind === "reopen") return `If the card is wrong, reopen it and enter ${one ? "it" : "them"}.`;
+  if (beforeAClear) return `Enter ${one ? "it" : "them"} on ${theirs(player)} card only if ${one ? "it belongs" : "they belong"} to the round being played now.`;
+  return `If ${player} played ${one ? "that hole, enter it" : "those holes, enter them"} on ${theirs(player)} card.`;
+}
+
+/**
+ * The three sentences: the phone's, the club's line, and what the notice says under it. `own`: the player's own phone, and the first of
+ * them is said to them. `beforeAClear`: some of it was sent from a page older than a Clear of that card, which the club's two say.
+ */
+export function scoresNotTakenWords(input: { sender: string; player: string; own?: boolean; why: NotTakenWhy; holes: readonly HoleNotTaken[]; beforeAClear?: boolean }): { phone: string; club: string; tail: string } {
+  const { sender, player, own, why, holes, beforeAClear = false } = input;
+  const one = holes.length === 1;
+  const numbers = holes.map((h) => h.hole);
+  const youHaveGone = "You are not in this round now";
+  const [phoneWhy, clubWhy] = ((): [string, string] => {
+    switch (why.is) {
+      case "another group":
+        return [`${player} is in another group now`, `${player} is in ${why.group} now, not ${theirs(sender)} group.`];
+      case "no group":
+        return [`${player} is not in your group now`, `${player} is not in a group on the tee sheet.`];
+      case "withdrawn":
+      case "disqualified":
+        return [own ? youHaveGone : `${player} is not in this round now`, `${player} is ${why.is}.`];
+      case "approved":
+        return [`${theirs(player)} card is approved`, `${theirs(player)} card is approved.`];
+      case "sender gone":
+        return [youHaveGone, `${sender} is ${why.how} and does not keep score now.`];
+    }
+  })();
+  const sent = holes.map((h) => `hole ${h.hole}: ${(Array.isArray(h.sent) ? (h.sent as readonly CardCell[]) : [h.sent as CardCell]).map((cell) => scoreSaid(cell, "cleared")).join(", then ")}`).join(", ");
+  const has = holes.map((h) => `hole ${h.hole}: ${scoreSaid(h.card, "blank")}`).join(", ");
+  return {
+    phone: `${phoneWhy}, so ${one ? "hole" : "holes"} ${holesListed(numbers)} ${wasOrWere(holes.length)} not saved on ${own ? "your" : why.is === "sender gone" ? theirs(player) : "their"} card. The club has been told the scores.`,
+    club: `${theirs(sender)} phone sent ${own ? `${theirs(player)} scores` : `scores for ${player}`}, ${sent}. ${one ? "It was" : "They were"} not saved: ${clubWhy} ${beforeAClear ? `${mayBeFromBefore(player, one)} ` : ""}${theirs(player)} card has ${has}.`,
+    tail: notTakenTail(why.is === "withdrawn" || why.is === "disqualified" ? "put back" : why.is === "approved" ? "reopen" : "enter", player, one, beforeAClear),
+  };
+}
+
+/** The sheet is only hidden: nothing is told, and nothing goes. */
+export const sheetHiddenWords = (player: string): string =>
+  `The club has hidden the tee sheet for this round, so ${theirs(player)} scores cannot be sent yet. They are kept on this phone and will be sent when the tee sheet is shown again.`;
+
+const SAID_CELL = "(?:picked up|cleared|\\d+)";
+/** What follows the player's name: the holes sent, whole and at once, and then the reason and the card. */
+const HOLES_SENT = new RegExp(`^(hole \\d+: ${SAID_CELL}(?:, (?:then|hole \\d+:) ${SAID_CELL})*)\\. (?:They were|It was) not saved: ([^]*)$`);
+/** And what ends the line, after "card has": the same holes, as the card has them. */
+const CARD_HAS = /^hole \d+: (?:picked up|blank|\d+)(?:, hole \d+: (?:picked up|blank|\d+))*\.$/;
+
+/**
+ * ONE OF THE CLUB'S OWN LINES, TAKEN APART: whose card it is, by the name it was written with, the holes sent, and the reason. A person
+ * may be called anything, the line's own words included, so nothing is looked for in the middle of it. `sender`: the name it was
+ * written with (it is on the line's row). It gives the start, and what is left is a player's name only where the holes stand right after
+ * it and the same name stands again before what the card has. Null: not one of these.
+ */
+function readBack(line: string, sender: string): { player: string; holes: string; why: string } | null {
+  const opening = `${theirs(sender)} phone sent `;
+  if (!line.startsWith(opening)) return null;
+  const said = line.slice(opening.length);
+  const by = (player: string, from: number): { player: string; holes: string; why: string } | null => {
+    const [, holes, rest] = HOLES_SENT.exec(said.slice(from)) ?? [];
+    if (holes === undefined || rest === undefined) return null;
+    const ends = ` ${theirs(player)} card has `;
+    const at = rest.lastIndexOf(ends);
+    return at >= 0 && CARD_HAS.test(rest.slice(at + ends.length)) ? { player, holes, why: rest.slice(0, at) } : null;
+  };
+  const ownScores = `${theirs(sender)} scores, `;
+  const own = said.startsWith(ownScores) ? by(sender, ownScores.length) : null;
+  if (own) return own;
+  const scoresFor = "scores for ";
+  if (!said.startsWith(scoresFor)) return null;
+  // The longest name that fits.
+  for (let at = said.lastIndexOf(", hole "); at > scoresFor.length; at = said.lastIndexOf(", hole ", at - 1)) {
+    const found = by(said.slice(scoresFor.length, at), at + 2);
+    if (found) return found;
+  }
+  return null;
+}
+
+/** What one of the club's own lines holds, read back off it: each hole and every figure sent for it, oldest first. */
+export function sentOnTheLine(line: string, sender: string): Map<number, CardCell[]> {
+  const holes = readBack(line, sender)?.holes ?? "";
+  const cell = (said: string): CardCell => (said === "picked up" ? "P" : said === "cleared" ? null : Number(said));
+  return new Map(
+    [...holes.matchAll(new RegExp(`hole (\\d+): (${SAID_CELL}(?:, then ${SAID_CELL})*)`, "g"))].map(([, hole, said]): [number, CardCell[]] => [Number(hole), said.split(", then ").map(cell)]),
+  );
+}
+
+/**
+ * The line's reason alone, and whether it says `mayBeFromBefore` behind it: taken off only as the exact ending with that player's name,
+ * for the reason is compared whole. A line stored before there was such a sentence has none, and is read as it always was.
+ */
+function reasonOn(line: string, sender: string): { player: string; why: string; beforeAClear: boolean } | null {
+  const said = readBack(line, sender);
+  if (!said) return null;
+  const { player, why } = said;
+  const ending = ` ${mayBeFromBefore(player, sentOnTheLine(line, sender).size === 1)}`;
+  return why.endsWith(ending) ? { player, why: why.slice(0, -ending.length), beforeAClear: true } : { player, why, beforeAClear: false };
+}
+
+/** Whether the line says that what is on it may be from before a Clear: it goes on saying so when another send adds to it. */
+export const saysBeforeTheClear = (line: string, sender: string): boolean => reasonOn(line, sender)?.beforeAClear === true;
+
+/** That line with another send ADDED: nothing sent before goes from it. A figure sent again is not said twice, and the newest stands last. */
+export function withTheNewSend(had: ReadonlyMap<number, readonly CardCell[]>, sent: readonly { hole: number; cell: CardCell }[]): Map<number, CardCell[]> {
+  const now = new Map([...had].map(([hole, cells]): [number, CardCell[]] => [hole, [...cells]]));
+  for (const { hole, cell } of sent) now.set(hole, [...(now.get(hole) ?? []).filter((was) => was !== cell), cell]);
+  return new Map([...now].sort(([a], [b]) => a - b));
+}
+
+/**
+ * What a line says is to be done about it, for the notice: the sentence, and whether the card is one to open. Its reason is compared
+ * whole with the ones that ask for something else. `player`: the name they have now. `above`: a line shown over this one says that its
+ * scores may be from before a Clear, and the sentence is said once, for them all.
+ */
+export function toDoAbout(line: string, sender: string, player: string, above = false): { tail: string; opens: boolean } {
+  const said = reasonOn(line, sender);
+  const isWhy = (...whys: string[]): boolean => !!said && whys.includes(said.why);
+  const was = said?.player ?? player;
+  const kind = isWhy(`${was} is withdrawn.`, `${was} is disqualified.`) ? "put back" : isWhy(`${theirs(was)} card is approved.`) ? "reopen" : "enter";
+  return { tail: notTakenTail(kind, player, sentOnTheLine(line, sender).size === 1, above || said?.beforeAClear === true), opens: kind !== "put back" };
+}
 
 /** The match as it is now, for the one press beside the words ("Open zz-Cat v zz-Ann"): said here, joined nowhere else. */
 export function matchAsItIs(now: PairNames): string {
@@ -419,10 +587,15 @@ export function twoAnswers<C extends AnyHole>(input: {
   /** The card this screen had read. */
   base: readonly C[];
   stored: readonly C[];
+  /**
+   * The holes the club itself says are in dispute, by index (`OrderAnswer`): asked about wherever the two differ. One that was
+   * changed and put back reads just as this screen had it, so nothing here can tell, and it was sent and refused for ever.
+   */
+  disputed?: readonly number[];
 }): { mine: (C | null)[]; theirs: (C | null)[] } | null {
-  const { shown, base, stored } = input;
-  const adopted = adoptStored<C>(shown, base, stored);
-  const both = adopted.map((mine, i) => !sameHole(mine, stored[i]) && !sameHole(stored[i], base[i]));
+  const { shown, base, stored, disputed } = input;
+  const adopted = adoptStored<C>(shown, base, stored).map((mine, i) => (disputed?.includes(i) ? (shown[i] ?? null) : mine));
+  const both = adopted.map((mine, i) => !sameHole(mine, stored[i]) && (!sameHole(stored[i], base[i]) || disputed?.includes(i) === true));
   if (!both.some(Boolean)) return null;
   return { mine: adopted, theirs: adopted.map((mine, i) => (both[i] ? (stored[i] ?? null) : mine)) };
 }
@@ -434,6 +607,73 @@ export function twoAnswers<C extends AnyHole>(input: {
 export function askedNow<C extends AnyHole>(question: { mine: readonly C[]; theirs: readonly C[] }, shown: readonly C[]): { mine: C[]; theirs: C[] } | null {
   const mine = question.mine.map((was, i) => (sameHole(was, question.theirs[i]) ? was : shown[i]));
   return mine.some((m, i) => !sameHole(m, question.theirs[i])) ? { mine, theirs: [...question.theirs] } : null;
+}
+
+/** The holes those two answers differ on: what was asked, and what a press on Keep mine says again. */
+export const askedAbout = <C extends AnyHole>(question: { mine: readonly (C | null)[]; theirs: readonly (C | null)[] }): number[] =>
+  question.mine.flatMap((mine, i) => (sameHole(mine, question.theirs[i]) ? [] : [i]));
+
+/** A hole whose last press here is an older one than what the club holds (`notIn`, `domain/save-order.ts`): what was pressed, and what stands. */
+export type SaidOver = { index: number; mine: AnyHole | null; now: AnyHole | null };
+
+/**
+ * THAT PRESS IS NOT ON THE CARD, SAID (Golf Product Lead, 22 Dec 2026). `sides`: the two sides of a match kept by tapping, whose
+ * holes are won; without them the holes are scores. One hole is a sentence for the card; two or more are one for its status line.
+ */
+export function changedElsewhereWords(over: readonly SaidOver[], firstHole = 1, sides: PairNames | null = null): string {
+  const at = (h: SaidOver): number => holeNumber(h.index, firstHole);
+  const won = (v: AnyHole | null): string | null => (!isWon(v ?? undefined) ? null : v === "H" ? "halved" : `won by ${v === "A" ? sides?.a : sides?.b}`);
+  const stands = (v: AnyHole | null): string => won(v) ?? holeWords((v ?? undefined) as KeptHole | "P" | undefined);
+  const is = (h: SaidOver): string => {
+    const words = stands(h.now);
+    return words === "blank" ? `has no ${sides ? "result" : "score"}` : `is ${words}`;
+  };
+  if (over.length === 0) return "";
+  if (over.length > 1) {
+    const each = over.map((h) => `hole ${at(h)} ${is(h)} (yours ${stands(h.mine)})`).join(", ");
+    return `Holes ${holesListed(over.map(at))} were changed at the club or on another phone: ${each}. If yours are right, ${sides ? "tap" : "enter"} them again.`;
+  }
+  const [one] = over;
+  const mine = stands(one.mine);
+  const yours =
+    mine === "blank"
+      ? "Your blank is not on the card. If that is right, clear it again."
+      : won(one.mine) !== null
+        ? `Your "${mine}" is not on the card. If that is right, tap it again.`
+        : mine === "picked up"
+          ? "Your pick-up is not on the card. If that is right, enter it again."
+          : `Your ${mine} is not on the card. If ${mine} is right, enter it again.`;
+  return `Hole ${at(one)} ${is(one)}, changed at the club or on another phone. ${yours}`;
+}
+
+/**
+ * A HOLE THE CLUB CLEARED WITH THE ROUND, SAID (Golf Product Lead, 24 Dec 2026). Not "changed at the club or on another phone":
+ * the club did it, and on purpose (a round started again, a wrong course, practice scores). So the player is not told to put
+ * the score back because it was right: only if it belongs to the round being played now. Made at the club, by the door that
+ * refuses the save (`clearedByTheClub`), so a phone is handed the sentence and makes none. The holes are said as every list of
+ * holes is (`holesListed`).
+ *
+ * It speaks to the player whose card it is, at that card. Two screens show the answer to somebody else, and say it their own way from its
+ * mark and its holes (25 Dec 2026): a copy with no card on the page (`clearedOffThePageWords`, `domain/kept-copies.ts`), and staff at
+ * Score entry (`saidAtTheDesk`, `domain/kept-typing.ts`). Those two are there and not here because My card downloads this file at once.
+ */
+export function clearedByTheClubWords(over: readonly SaidOver[], firstHole = 1): string {
+  if (over.length === 0) return "";
+  const at = (h: SaidOver): number => holeNumber(h.index, firstHole);
+  const lead = "The club cleared your card for this round.";
+  const unsure = "Not sure? Ask the organizer.";
+  if (over.length > 1) {
+    return `${lead} Your scores on holes ${holesListed(over.map(at))} are not on it. Enter them again only if they belong to the round you are playing now. ${unsure}`;
+  }
+  const [one] = over;
+  const mine = holeWords((one.mine ?? undefined) as KeptHole | "P" | undefined);
+  return `${lead} Your ${mine === "picked up" ? "pick-up" : mine} on hole ${at(one)} is not on it. Enter it again only if it belongs to the round you are playing now. ${unsure}`;
+}
+
+/** The card's status line once its save is in: the club took it, and these holes stand as somebody else has them. */
+export function savedButChangedWords(over: readonly SaidOver[], firstHole = 1, sides: PairNames | null = null): string {
+  if (over.length === 0) return "";
+  return over.length > 1 ? changedElsewhereWords(over, firstHole, sides) : `Saved. Hole ${holeNumber(over[0].index, firstHole)} was changed at the club or on another phone.`;
 }
 
 export type TakenIn<C extends KeptHole = KeptHole> = {
@@ -456,17 +696,20 @@ export type TakenIn<C extends KeptHole = KeptHole> = {
  * Whoever calls this moves what the phone has READ on to `stored` in the same breath as the screen takes `card`.
  * Moving the read alone is the fault this was written for: the old figure still on the screen then looks like a change,
  * and the next save puts it back over the committee's.
+ *
+ * `disputed`: the holes the club itself says are in dispute, by index, as `twoAnswers` is told them. Both changed those, however
+ * the figures look: one given a score and cleared again since reads just as this phone had it.
  */
-type Takes<C extends KeptHole> = { shown: readonly (C | null)[]; base: readonly (C | null)[]; stored: readonly (C | null)[] };
+type Takes<C extends KeptHole> = { shown: readonly (C | null)[]; base: readonly (C | null)[]; stored: readonly (C | null)[]; disputed?: readonly number[] };
 /** A card that holds figures and nothing else (the console's side cards) gets figures back. */
 export function takeInStored(input: Takes<number>): TakenIn<number>;
 export function takeInStored(input: Takes<KeptHole>): TakenIn;
 export function takeInStored(input: Takes<KeptHole>): TakenIn {
-  const { shown, base, stored } = input;
-  const adopted = adoptStored<KeptHole>(shown, base, stored);
+  const { shown, base, stored, disputed } = input;
+  const adopted = adoptStored<KeptHole>(shown, base, stored).map((mine, i) => (disputed?.includes(i) ? (shown[i] ?? null) : mine));
   const both = adopted.flatMap((mine, i) => {
     const club = stored[i] ?? null;
-    return !sameAnswer(mine, club) && !sameAnswer(club, base[i]) ? [i] : [];
+    return !sameAnswer(mine, club) && (!sameAnswer(club, base[i]) || disputed?.includes(i) === true) ? [i] : [];
   });
   const card = adopted.map((mine, i) => (both.includes(i) ? (stored[i] ?? null) : mine));
   const changed = card.flatMap((now, i) => {

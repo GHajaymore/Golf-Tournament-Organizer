@@ -1,12 +1,13 @@
 "use client";
-import { Suspense, useActionState, useEffect, useState, useTransition } from "react";
+import { useActionState, useEffect, useState, useTransition } from "react";
 import dynamic from "next/dynamic";
 import { usePageIsLive } from "./usePageIsLive";
 import { takeHeldPress, dropHeldPress } from "./HeldBeforeLoad";
 import { openCode as askTheDoor, openCodeForm } from "@/app/actions/code-box";
 import { boxStepFor, codeShapeOf, CODE_WORDS } from "@/lib/domain/code-shape";
-import { claimPlayerSlot, claimPlayerSlotForm, leavePlay, savePlayMatchCard, savePlayMatchHoles } from "@/app/actions/play";
+import { claimPlayerSlot, claimPlayerSlotForm, leavePlay, savePlayCard, savePlayMatchCard, savePlayMatchHoles } from "@/app/actions/play";
 import { Icon } from "./Icon";
+import { KeptListComing } from "./KeptListComing";
 import { MoreInfo } from "./MoreInfo";
 import { Shell, type PlayProps } from "./PlayShell";
 import { filterNames, showsNameFilter } from "@/lib/domain/name-filter";
@@ -25,6 +26,7 @@ import {
   type PlayTarget,
 } from "@/lib/domain/play-groups";
 import type { MatchDoors } from "@/lib/domain/match-card-base";
+import type { RoundCardDoor } from "./KeptCards";
 import type { ClaimFormState } from "@/app/actions/play";
 
 /**
@@ -43,9 +45,13 @@ const MatchStep = dynamic(() => untilItComes(() => import("./PlayMatchStep").the
 const KeptList = dynamic(() => untilItComes(() => import("./KeptCards").then(({ KeptCards }) => KeptCards)));
 /** The two doors it sends a copy through, where no card on this page holds it: what it read, its own pair and where it was made, and whose ball. */
 const KEPT_LIST_DOORS: MatchDoors = {
-  holes: (matchId, cells, read, seen, madeIn) => savePlayMatchHoles(matchId, cells, { readHoles: read, seen, madeIn }),
-  scores: (matchId, cells, read, seen, madeIn, ball) => savePlayMatchCard(matchId, cells, { read, seen, madeIn, playerId: ball }),
+  holes: (matchId, cells, read, seen, madeIn, from) => savePlayMatchHoles(matchId, cells, { readHoles: read, seen, madeIn, from }),
+  scores: (matchId, cells, read, seen, madeIn, from, ball) => savePlayMatchCard(matchId, cells, { read, seen, madeIn, from, playerId: ball }),
 };
+
+/** And the one for a stroke card with no card on this page to send it. `drawnFor` names the phone's own player, as every save here does. */
+const KEPT_CARD_DOOR: RoundCardDoor = ({ stageId, playerId, by, card, read, pickUps, readPickUps, from }) =>
+  savePlayCard(card, { playerId, read, pickUps, readPickUps, drawnFor: { stageId, playerId: by }, from });
 
 /** The same files, as the code page asks for them ahead of the tap. */
 const FILES: Record<PlayFile, () => Promise<unknown>> = {
@@ -148,12 +154,12 @@ export function PlayClient(props: PlayProps) {
       {/* The page's one main landmark, drawn here so the page's own source can be seen to have it (`every-page-has-a-main`). */}
       <main>
         {props.stage !== "code" && props.keptCards ? (
-          <Suspense fallback={null}>
-            {/* `calc` keeps the page's 16px gutter on a phone: the padding is inside the screen below. */}
-            <div style={{ maxWidth: 560, width: "calc(100% - 32px)", margin: "0 auto" }}>
-              <KeptList {...props.keptCards} doors={KEPT_LIST_DOORS} />
-            </div>
-          </Suspense>
+          /* `calc` keeps the page's 16px gutter on a phone: the padding is inside the screen below. */
+          <div style={{ maxWidth: 560, width: "calc(100% - 32px)", margin: "0 auto" }}>
+            <KeptListComing>
+              <KeptList {...props.keptCards} doors={KEPT_LIST_DOORS} cards={props.keptCards.cards && { ...props.keptCards.cards, send: KEPT_CARD_DOOR }} />
+            </KeptListComing>
+          </div>
         ) : null}
         <Screen key={`${props.stage}:${props.stageId ?? ""}:${props.playerId ?? ""}:${props.match?.id ?? ""}`} {...props} />
       </main>

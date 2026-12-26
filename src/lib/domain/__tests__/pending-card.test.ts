@@ -676,8 +676,8 @@ describe("where each hole is", () => {
     expect(serverHoldsAfter("held", [4, 6])).toBeNull();
   });
 
-  it("has four words, and they are the ones on the screen", () => {
-    expect(HOLE_SYNC_WORDS).toEqual({ phone: "On your phone", sent: "Sent", refused: "Not sent", notSaved: "Not saved" });
+  it("has five words, and they are the ones on the screen", () => {
+    expect(HOLE_SYNC_WORDS).toEqual({ phone: "On your phone", sent: "Sent", refused: "Not sent", notSaved: "Not saved", changed: "Changed" });
   });
 });
 
@@ -777,14 +777,17 @@ describe("the marks on every card come from the queue that sends it", () => {
     for (const file of ["PlayerCard.tsx", "PlayCardStep.tsx", "MatchKeeper.tsx", "MatchStrokeKeeper.tsx"]) {
       const src = readSource("src", "components", file);
       expect(src, file).toMatch(/usePendingCard<|useClubCard\(/);
-      expect(src, `${file} keeps a queue and draws no marks from it`).toMatch(/sync=\{(?:forAnotherPair \? undefined : )?(card|cardQueue|matchQueue|queue)\.holes\}/);
+      expect(src, `${file} keeps a queue and draws no marks from it`).toMatch(/sync=\{(?:forAnotherPair \? undefined : )?(?:(card|cardQueue)\.holes|withChanged\((matchQueue|queue)\.holes, said\.over\.map\(\(h\) => h\.index\)\))\}/);
     }
-    // `useClubCard` is the same queue, its marks handed on untouched.
+    // `useClubCard` is the same queue, its marks handed on with one word more: "Changed", over "Sent", where the club says so.
     const club = readSource("src", "components", "useClubCard.ts");
     expect(club).toMatch(/const queue[^=]*= usePendingCard<Card>\(/);
-    // What it hands on: the queue whole, and no `holes` of its own beside it. An argument of that name elsewhere is not a mark.
+    // What it hands on: the queue whole, and no `holes` of its own beside it but those. An argument of that name elsewhere is not a mark.
     const ownMarks = /^ {4}(?:get )?["']?holes\b/m;
-    const handedOn = /\r?\n {2}return \{\r?\n( {4}\.\.\.queue,\r?\n[\s\S]*?)\r?\n {2}\};/.exec(club)?.[1] ?? "";
+    const whole = /\r?\n {2}return \{\r?\n( {4}\.\.\.queue,\r?\n[\s\S]*?)\r?\n {2}\};/.exec(club)?.[1] ?? "";
+    const withTheWord = "    holes: withChanged(queue.holes, said.over.map((h) => h.index)),";
+    expect(whole.split(withTheWord), "the queue's own marks, once").toHaveLength(2);
+    const handedOn = whole.replace(withTheWord, "");
     expect(handedOn, "what useClubCard hands on, the queue first").toMatch(/^ {4}aside,\r?$/m);
     expect(handedOn.match(/^ {4}\.\.\./gm), "only the queue is spread into it").toHaveLength(1);
     expect(handedOn, "marks of its own").not.toMatch(ownMarks);

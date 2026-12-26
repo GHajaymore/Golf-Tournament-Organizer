@@ -1051,14 +1051,19 @@ for (const door of DOORS) {
         await expect(refused).toBeVisible();
       });
 
-      await test.step("the desk clears the match, as the phone's words say, and the stroke goes in by itself", async () => {
+      // Cleared stays clear until a person enters it again: his 4 is from before the Clear, so it is put to him.
+      await test.step("the desk clears the match, as the phone's words say: his phone asks about the stroke, and Keep mine puts it in", async () => {
         await openEntry(a, ids.cardsStage);
         await clear(a).click();
         await expect.poll(() => row(ids.cardsMatch), { timeout: 20_000, message: "the desk's Clear did not empty the match" }).toEqual(IS_BLANK);
+        const keep = bram.getByRole("button", { name: "Keep mine", exact: true });
+        await expect(keep, "his phone never asked about the stroke it holds").toBeVisible({ timeout: 45_000 });
+        expect(await cards(), "a stroke from before the Clear went in with nobody asked").toEqual([]);
+        await keep.click();
         await expect
           .poll(async () => (await cards()).map((c) => `${c.slot}:${(JSON.parse(c.strokes) as (number | null)[])[0]}`), {
             timeout: 45_000,
-            message: "the kept stroke never went in once the match was clear",
+            message: "Keep mine was pressed, and the stroke never went in",
           })
           .toEqual(["B:4"]);
         await expect(bram.getByRole("status").filter({ hasText: /^Sent$/ })).toBeVisible({ timeout: 20_000 });

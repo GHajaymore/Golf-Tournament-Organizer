@@ -29,6 +29,7 @@ import { readSource } from "./source";
  *   it wrote none        the kept card as already ruled (`Not saved: kept on this phone only`, Remove from this phone)
  *   it TOOK it           `Saved: the club has it`, the match, what it saved, Got it, which draws the page again
  *   only for now         (`wait`) still Not sent yet, with why; it goes again on each opening and with the signal, on no timer
+ *   only for a moment    (`wait: "moment"`) another save landed first, or the tournament was busy: still Not sent yet, tried again by itself
  *   no answer            nothing changes, and it goes again when it can
  *
  * WHOSE IT IS. At My match a person has proved who they are, so a copy is its maker's and nobody else's. At the round code a name
@@ -155,6 +156,8 @@ const ENTER_THE_CODE: Record<Kind, string> = {
 const LEFT_THE_FIELD = "You're not in this round any more. Ask the organizer.";
 /** Part 1's own answer that is not a last word: the club was busy, or failed after the card may have been written. */
 const BUSY = "Something else on this tournament is being saved right now. Try again in a moment.";
+/** The writer of tapped holes says this: the row moved between the read and the write, and the same send is taken a moment later. */
+const BEATEN = "This match is being changed on another phone. Try again in a moment.";
 /** Golf 4.2: strokes on a phone opened as somebody who is not the ball's player. */
 const HOLDS_BEAS = "This phone holds scores entered for zz-Bea in zz-Ann v zz-Bea. The club does not have them yet. They are being sent to the club.";
 /** S7 and S4b (Golf 3a): on the CARD, where this phone still has the match. */
@@ -174,9 +177,9 @@ const DOORS_AND_CARDS: Array<[Door, Kind]> = [["me", "holes"], ["me", "scores"],
 /* ── The club ──────────────────────────────────────────────────────────────────────────────────────────────────────── */
 
 /** THE MARKS (part of the one adapter below) of a refusal that is only for now: the code's session ended, and everything else. */
-const WAIT = { ended: { wait: "code" }, later: { wait: "later" } } as const;
+const WAIT = { ended: { wait: "code" }, later: { wait: "later" }, beaten: { wait: "moment" } } as const;
 type Sent = { door: Door; kind: Kind; matchId: string; cells: unknown[]; read?: unknown[]; seen?: unknown; madeIn?: unknown; ball?: unknown };
-type Answer = "no signal" | "told" | "no line" | "refused" | "left" | "busy" | "later" | "ended" | "fault" | "taken" | "taken beside another phone's" | "hold";
+type Answer = "no signal" | "told" | "no line" | "refused" | "left" | "busy" | "later" | "ended" | "beaten" | "fault" | "taken" | "taken beside another phone's" | "hold";
 let club: { answer: Answer; heard: Sent[]; release: (answer: Exclude<Answer, "hold" | "no signal">) => void };
 function answerTo(sent: Sent, answer: Answer): unknown {
   if (answer === "fault") throw new Error("zz-the club could not write its line");
@@ -187,6 +190,7 @@ function answerTo(sent: Sent, answer: Answer): unknown {
   if (answer === "busy") return { ok: false, error: BUSY, mayHold: true };
   if (answer === "later") return { ok: false, error: NOT_STARTED, ...WAIT.later };
   if (answer === "ended") return { ok: false, error: CODE_ENDED, ...WAIT.ended };
+  if (answer === "beaten") return { ok: false, error: BEATEN, ...WAIT.beaten };
   // The stored card may hold a hole another phone saved: hole 3, which this phone never entered.
   const stored = answer === "taken" ? sent.cells : sent.cells.map((v, i) => (i === 2 ? (sent.kind === "holes" ? "B" : 6) : v));
   return { ok: true, holes: stored, card: stored, cells: stored };
@@ -806,6 +810,22 @@ describe.each(DOORS_AND_CARDS)("what part 1 opened, %s, %s (RED on the base)", (
     expect(club.heard[1].seen, "the second try lost its pair").toEqual(["ann", "bea"]);
     expect(phone.text()).toContain(SAVED);
     expect(phone.kept.has(key)).toBe(false);
+  });
+
+  it("another save landed first (`wait: moment`): nothing is wrong with the copy and nobody has to do anything, so it is tried again by itself on the page left open, and Saved when it is taken", async () => {
+    const key = await openedAfterTheRedraw(door, kind, "beaten");
+    expect(club.heard, "CONTROL: it was sent").toHaveLength(1);
+    expect(blockUnder(NOT_SENT).textContent, "says the club cannot take it yet, or that only opening the page again sends it").toContain("They are being sent to the club.");
+    expect(waiting(key), "the only copy left the queue").not.toBeNull();
+    expect(records(), "kept as not taken, and the club takes it in a moment").toEqual([]);
+    club.answer = "taken";
+    await wait(21_000);
+    expect(club.heard, "the page stayed open, and it was never tried again").toHaveLength(2);
+    expect(club.heard[1].seen, "the second try lost its pair").toEqual(["ann", "bea"]);
+    expect(phone.text()).toContain(SAVED);
+    expect(phone.kept.has(key)).toBe(false);
+    await wait(60_000);
+    expect(club.heard, "taken, and sent again").toHaveLength(2);
   });
 
   it("an answer heard after a later one: the club is told once, it is said once, and there is no third send", async () => {

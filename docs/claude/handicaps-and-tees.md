@@ -576,6 +576,8 @@ Player row in the app and allows exactly one to set tees.
 - **The entry file's Tee column is level three, through the same writer** (E2, Golf Product Lead, 22 Dec 2026): the
   secretary sees each row's set on Check the list, and Import moves the player through `setPlayerTee` itself, matched by
   `matchFileTee` against the Tees box's own list (`fileTeesFor`); a blank never reaches for the member's record.
+  It says the entry was seen on no tees, so a set chosen for him at another desk since he went in stands, and he is named with why (24 Dec 2026),
+  in the import's own words (`chosenWhileImporting`, 25 Dec 2026), known by the refusal's `changed` set and never by its sentence.
 
 - **No starting point stores one set for the whole field** (14 Dec 2026): every template stores `own`, so a woman is priced off
   the women's set (Rule 6.1). "One" is a choice the organizer makes for one event; an event that stores it keeps it.

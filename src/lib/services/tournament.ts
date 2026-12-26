@@ -34,7 +34,9 @@ import { roundReadyForCut, cutProgress, cutFeederOf } from "../domain/cut-ready"
 import { cutFieldOf, type CutMoment } from "../domain/cut-field";
 import { aCutWasMadeBeforeTheKnockout, drawIsShortWords, flightsAsTheCutStands, whoMayBeDrawn, type DrawLine } from "../domain/who-may-be-drawn";
 import { flightsAsOf } from "../domain/flights-then";
-import { cleanMatchTiebreakers, type MatchTiebreakKey } from "../domain/match-tiebreak";
+import { breakMatchTie, levelMatchSteps, parseMatchTiebreakers, type MatchTiebreakKey } from "../domain/match-tiebreak";
+import type { PlayOffsOfRound } from "../domain/match-ending";
+import { holesIn } from "../domain/match-started-from";
 import { unitIsNet, toParOnBasis } from "../domain/ranked-score";
 import { prisma } from "../db";
 import { playingHandicapInRound, playingHandicapPartsInRound, sidesOfRound, matchPricing } from "../round-allowance";
@@ -80,7 +82,7 @@ import {
 } from "../domain/stroke-countback";
 import { placesOnCountback, roundsOfTheCompetition, roundStandsAlone } from "../domain/round-competition";
 import { boardRulesFor } from "../domain/board-rules";
-import { BOARDS_NEED_AN_INDEX_FROM, completedBefore, LOWER_INDEX_FROM, type CompletedOn } from "../domain/rule-dates";
+import { BOARDS_NEED_AN_INDEX_FROM, completedBefore, LOWER_INDEX_FROM, ROUND_ROBIN_MOVES_ON_FROM, type CompletedOn } from "../domain/rule-dates";
 import { inAPlayoff, playoffNote, readPlayoffs, settleFirstPlaces, settleHalvedFinal, type FirstPlace, type FlightPlayoff } from "../domain/first-place";
 import { placesWithin } from "../domain/flight-places";
 import { isBesideACup } from "../domain/default-board-is";
@@ -100,7 +102,7 @@ import { zoneOfEventOn, zoneOfOrganization } from "./club-clock";
 import type { LockDb } from "./tournament-facts";
 import { drawWasEverPublished } from "./flights-fixed";
 import { cleanIsoDate } from "../domain/round-dates";
-import { roundIsFinished, roundIsUnderWay, roundsOfTheDay, roundTheFieldIsOn, type RoundPart } from "../domain/current-round";
+import { drawnRoundRobinOfItsDay, roundIsFinished, roundIsUnderWay, roundsOfTheDay, roundTheFieldIsOn, type RoundPart } from "../domain/current-round";
 import { pts as fmtPts, record as fmtRecord, diff as fmtDiff, placeOrdinal, listNames } from "../format";
 import type { StandingRow } from "@/components/LeaderboardTable";
 import {
@@ -283,8 +285,16 @@ export function matchSettled(m: { holes: string; forfeitedBy?: string | null }):
 /**
  * Which round is being played now, as an index into the Round Robin stages.
  *
- * The EARLIEST generated round that still holds a match nobody has written a
- * score on. -1 when no round has been generated at all.
+ * The earliest generated round that is not over, every match of it decided
+ * (`matchIsDone`), or closed; and the next one once more than half its matches
+ * have begun, so a match never finished holds nobody. It is the rule a day with
+ * several rounds is read by (`roundTheFieldIsOn`). With every match over and the
+ * round not closed, it waits for the next round's own day, if that is still to
+ * come. -1 when no round has been generated at all.
+ *
+ * It left Round 1 when the last of its matches had ONE HOLE in (F-RR-NEXT): the
+ * table went to Round 2's zeroes, and Score entry to Round 2, with everybody
+ * still out on Round 1.
  *
  * "The latest round that has matches" looked equivalent and isn't. Every round
  * robin without a cut line is scheduled up front, in one pass, so a two-round
@@ -399,20 +409,70 @@ export function currentPlayedRoundIndex(
   return last >= 0 ? last : 0;
 }
 
+/**
+ * THE LEAGUE IS ON ITS EARLIEST UNFINISHED ROUND, until the next round's own day comes or more than half of the next round
+ * is out (the Golf Product Lead's ruling, 18 Dec 2026). What it is told of above `currentDatedRoundIndex`; two things more:
+ *
+ * - `dayRound`, the drawn round robin whose own day came last (`drawnRoundRobinOfItsDay`), counts as out from that day, with
+ *   nothing scored on it: league night is the calendar, and a Week 1 match postponed for illness holds nobody else. So the
+ *   answer is never before it again, and goes past it once it is finished.
+ * - A ROUND WITH EVERY MATCH OVER AND NOT CLOSED KEEPS THE LEAGUE while the next drawn round's own day is still to come: the
+ *   night's table stays up, not next week's zeroes. The committee closes it to go sooner. With no day on the next round there
+ *   is nothing to wait for.
+ * - WITH EVERY ROUND FINISHED it is the last one with a match begun: completing a tournament closes every round it has, and a
+ *   league stopped after Round 2 finished on Round 2, not on a Round 3 nobody played.
+ */
 export function currentRoundIndex(
+  rrStages: Array<{ id: string; closedAt: Date | null; playedOn: string }>,
+  matches: Array<{ stageId: string; holes: string; forfeitedBy?: string | null; absentSide?: string | null; startHole: number }>,
+  /** The id of the drawn round robin whose own day came last, or null: undated, or that day held another round too. */
+  dayRound: string | null,
+  /** The club's day, yyyy-mm-dd. */
+  today: string,
+): number {
+  const generated = rrStages.flatMap((s, i) => (matches.some((m) => m.stageId === s.id) ? [i] : []));
+  const standing = (i: number) => {
+    const own = matches.filter((m) => m.stageId === rrStages[i].id);
+    // A forfeited match is over, and one neither pair came to: reading holes alone
+    // pinned the tournament on the round a concession was recorded in. A cut into
+    // the next round holds nothing here: that round has no matches until it is made.
+    return {
+      finished: roundIsFinished({
+        closed: rrStages[i].closedAt !== null,
+        cardsIn: own.filter((m) => matchIsDone(m, m.startHole)).length,
+        owed: own.length,
+        cutWaits: false,
+      }),
+      underWay: rrStages[i].id === dayRound || roundIsUnderWay({ started: own.filter((m) => matchSettled(m)).length, total: own.length }),
+    };
+  };
+  if (generated.every((i) => standing(i).finished)) {
+    const begun = generated.filter((i) => matches.some((m) => m.stageId === rrStages[i].id && matchSettled(m)));
+    if (begun.length > 0) return begun[begun.length - 1];
+  }
+  /** Not closed, and the next drawn round the committee has not closed has a day still to come. */
+  const waitsForTheNextDay = (i: number): boolean => {
+    const next = generated.find((j) => j > i && rrStages[j].closedAt === null);
+    return rrStages[i].closedAt === null && next !== undefined && cleanIsoDate(rrStages[next].playedOn) > today;
+  };
+  return roundTheFieldIsOn(generated, (i) => {
+    const at = standing(i);
+    return { finished: at.finished && !waitsForTheNextDay(i), underWay: at.underWay };
+  });
+}
+
+/**
+ * THE ROUND A TOURNAMENT COMPLETED BEFORE `ROUND_ROBIN_MOVES_ON_FROM` FINISHED ON: the first drawn round holding a match
+ * nobody had touched, else the last drawn. Its table was read out and its prizes given on that round, so it keeps it. Asked
+ * of those tournaments only; every other reads `currentRoundIndex`.
+ */
+export function roundIndexAsPublished(
   rrStages: Array<{ id: string }>,
   matches: Array<{ stageId: string; holes: string; forfeitedBy?: string | null }>,
 ): number {
-  let lastGenerated = -1;
-  for (let i = 0; i < rrStages.length; i += 1) {
-    const own = matches.filter((m) => m.stageId === rrStages[i].id);
-    if (own.length === 0) continue;
-    lastGenerated = i;
-    // A forfeited match counts as decided — see matchSettled. Reading holes
-    // alone pinned the tournament on the round a concession was recorded in.
-    if (own.some((m) => !matchSettled(m))) return i;
-  }
-  return lastGenerated;
+  const generated = rrStages.flatMap((s, i) => (matches.some((m) => m.stageId === s.id) ? [i] : []));
+  const untouched = generated.find((i) => matches.some((m) => m.stageId === rrStages[i].id && !matchSettled(m)));
+  return untouched ?? generated[generated.length - 1] ?? -1;
 }
 
 /** A match as the state carries it: its row, and the hole it is read from (`services/match-start.ts`). */
@@ -575,6 +635,12 @@ export interface EventState {
   };
   /** Whether a league's play-off hole can be recorded here (`playoffHolesCanBe`). Optional for the same reason: left out, one can. */
   mayHavePlayoffHoles?: boolean;
+  /**
+   * What each round's cleared cards left on it (`Stage.cleared`), by round id: the number a card nobody has begun since starts from
+   * (`numberOfANewCard`), for a screen that tells its cards their number (Score entry). Read with the rounds, in their one read.
+   * Optional only so hand-built test states stay valid; `loadEventState` always sets it.
+   */
+  clearedByRound?: Readonly<Record<string, string>>;
   /**
    * ROUNDS SOMEBODY HAS ACTUALLY RETURNED SOMETHING FOR.
    *
@@ -1138,17 +1204,10 @@ export interface EventState {
   qualifiers: Player[];
 }
 
-/** Every stage of type "Round Robin", in play order. */
-/** Stored JSON to a clean sequence; anything unparseable means "leave it halved". */
-export function parseMatchTiebreakers(raw: string | null | undefined): MatchTiebreakKey[] {
-  if (!raw) return [];
-  try {
-    return cleanMatchTiebreakers(JSON.parse(raw));
-  } catch {
-    return [];
-  }
-}
+// The club's steps for a level match, read where their rule is (`domain/match-tiebreak.ts`).
+export { parseMatchTiebreakers };
 
+/** Every stage of type "Round Robin", in play order. */
 export function roundRobinStages(stages: DbStage[]): DbStage[] {
   return stages.filter((s) => s.type === "Round Robin");
 }
@@ -1449,7 +1508,7 @@ export async function loadEventStateUncached(
   if (!stored) return null;
   const event = whoQualified ? { ...stored, bracketDraw: "" } : stored;
 
-  const [accounts, entered, groups, storedStages, storedMatches, bracketWinners, storedCards, matchCards, teamCards, teamSides, venues, tees, roundHandicaps] = await Promise.all([
+  const [accounts, entered, groups, roundsAsStored, storedMatches, bracketWinners, storedCards, matchCards, teamCards, teamSides, venues, tees, roundHandicaps] = await Promise.all([
     db.account.findMany({ where: { eventId }, orderBy: { name: "asc" } }),
     db.player.findMany({ where: { eventId }, orderBy: { seed: "asc" } }),
     /**
@@ -1464,7 +1523,9 @@ export async function loadEventStateUncached(
      * carrier as a flight card reading "avg hcp 0 — No players assigned."
      */
     db.group.findMany({ where: { eventId, isCarrier: false }, orderBy: { position: "asc" } }),
-    db.stage.findMany({ where: { eventId }, orderBy: { position: "asc" } }),
+    // With what each round's cleared cards left on it (`Stage.cleared`), asked for by name in this one read of the rounds: an ordinary
+    // read is not handed it. It goes on apart (`clearedByRound`), and the rows themselves are as every reader has always had them.
+    db.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, omit: { cleared: false } }),
     /**
      * Ordered, and it has to be.
      *
@@ -1485,7 +1546,8 @@ export async function loadEventStateUncached(
       orderBy: [{ round: "asc" }, { groupId: "asc" }, { id: "asc" }],
     }),
     db.bracketWinner.findMany({ where: { eventId } }),
-    db.scorecard.findMany({ where: { eventId } }),
+    // With each card's write number, which Score entry says it has seen (`domain/save-order.ts`): an ordinary read is not handed it.
+    db.scorecard.findMany({ where: { eventId }, omit: { writeNo: false } }),
     /**
      * The strokes recorded for match play.
      *
@@ -1537,6 +1599,13 @@ export async function loadEventStateUncached(
   const scorecards = whoQualified ? storedCards.map((c) => (heldFromBoard(c.status) ? { ...c, status: "certified" } : c)) : storedCards;
   const matchRows = whoQualified ? storedMatches.map((m) => (heldFromBoard(m.scoreStatus) ? { ...m, scoreStatus: "pending" } : m)) : storedMatches;
   // Every match with the hole it is read from, here where the data is built, so no reader below can forget the start.
+  const clearedByRound: Record<string, string> = {};
+  const storedStages = roundsAsStored.map((round) => {
+    const { cleared, ...row } = round;
+    clearedByRound[round.id] = cleared;
+    // A round as every other read gives it: its type lists the column, and the row holds none (`KEPT_FROM_READS`, db.ts).
+    return row as DbStage;
+  });
   const matches = await withMatchStarts(eventId, event, storedStages, matchRows, db);
 
   const stages = asFinished ? storedStages.map((s) => (s.id === throughStageId && !s.closedAt ? { ...s, closedAt: new Date() } : s)) : storedStages;
@@ -1786,7 +1855,6 @@ export async function loadEventStateUncached(
   };
 
   const playRounds = playingStages(stages);
-  const activeRrIdx = currentRoundIndex(rrStages, matches);
   // A dated stroke-play league is read off the calendar; an undated one is read
   // off its cards. The old fallback here was "the last playing round", which is
   // right for a single-round event and wrong for every other one — on the
@@ -1829,6 +1897,16 @@ export async function loadEventStateUncached(
     underWay: underWay(playRounds[i]),
   }));
   const playedIdx = datedIdx >= 0 ? datedIdx : currentPlayedRoundIndex(playRounds, playedCards, matches);
+  /** Completed before the rule began: the table and the board stay on the round they were read out on. */
+  const asPublished = completedBefore(event, ROUND_ROBIN_MOVES_ON_FROM);
+  const dayRoundRobin = drawnRoundRobinOfItsDay(
+    playRounds.map((s) => ({ playedOn: s.playedOn, drawn: rrStages.includes(s) && matches.some((m) => m.stageId === s.id) })),
+    event.startOn,
+    clubToday(timeZone),
+  );
+  const activeRrIdx = asPublished
+    ? roundIndexAsPublished(rrStages, matches)
+    : currentRoundIndex(rrStages, matches, playRounds[dayRoundRobin]?.id ?? null, clubToday(timeZone));
   /**
    * WITH NO GROUP MATCHES DRAWN ANYWHERE, the round being played is the
    * calendar's or the cards' answer, not the LAST round robin (2026-10-16).
@@ -1839,9 +1917,9 @@ export async function loadEventStateUncached(
    */
   const chainStage = rrStages[activeRrIdx] ?? null;
   /**
-   * ON A DAY WITH SEVERAL ROUNDS, the day's answer comes first, whatever the rounds are: the chain counts a match with one
-   * hole in as settled, so it had left Round 1 for Round 2 by the second green, and a medal played before a round robin was
-   * never its answer at all. Once the whole day is finished the chain may be past it, as it always could.
+   * ON A DAY WITH SEVERAL ROUNDS, the day's answer comes first, whatever the rounds are: the chain knows round robins only,
+   * so a medal played before one was never its answer at all. Once the whole day is finished the chain may be past it, as
+   * it always could.
    */
   const onTheDay = roundsOfTheDay(playRounds, event.startOn, clubToday(timeZone)).map((i) => playRounds[i]);
   const dayRounds = onTheDay.length > 1 ? onTheDay : [];
@@ -1965,10 +2043,16 @@ export async function loadEventStateUncached(
    * for a plain league — nothing moves unless the field has genuinely gone
    * past the chain — and lets a medal round reach the board, which is the
    * defect.
+   *
+   * BETWEEN TWO ROUND ROBINS THE CHAIN ALONE ANSWERS (18 Dec 2026): the board, the table, Score entry and What's next name
+   * one round. A pair who played their Round 2 match early took the board to Round 2 over Round 1's table, with half of
+   * Round 1 still out. A round robin set to a medal keeps cards, no match, and is not the chain's to answer for.
    */
   const playedStage = playRounds[playedIdx] ?? null;
   const orderOf = (s: DbStage | null) => (s ? playRounds.findIndex((r) => r.id === s.id) : -1);
-  const lastPlayed = orderOf(playedStage) > orderOf(activeStage) ? playedStage : activeStage;
+  const ofMatches = (s: DbStage | null) => !!s && rrStages.includes(s) && !roundIsStroke(s.type, s.format);
+  const chainAnswers = !asPublished && ofMatches(activeStage) && ofMatches(playedStage);
+  const lastPlayed = !chainAnswers && orderOf(playedStage) > orderOf(activeStage) ? playedStage : activeStage;
   /**
    * PAST A CLOSED ROUND ONCE THE NEXT ONE IS READY TO PLAY (2026-10-09).
    *
@@ -4062,6 +4146,7 @@ export async function loadEventStateUncached(
     matches,
     // `storedCards`, never `scorecards`: a "who qualified" reading rewrites the status in those.
     scoreRows: { cards: storedCards, sideCards: teamCards, matchCards },
+    clearedByRound,
     mayHavePlayoffHoles: playoffHolesCanBe(event.leaguePoints, teamSides),
     /**
      * Every table a round's result can live in, ONE rule — `roundsWithResultsFrom`,
@@ -4786,6 +4871,25 @@ export function flightFinals(given: EventState): ReadonlyMap<string, FlightFinal
   }
   if (found.size === 0 || (found.size === 1 && [...found.values()][0].stageId === overall?.stageId)) return NO_FLIGHT_FINALS;
   return new Map(state.groups.flatMap((g) => (found.has(g.id) ? [[g.id, found.get(g.id)!] as const] : [])));
+}
+
+/**
+ * WHAT THE PLAY-OFFS OF ONE ROUND CAME TO, for the side game on its matches (`matchEndingOf`, 25 Dec 2026): who lost one the
+ * committee recorded, read through the one reader of a final (`titleMatch`, `flightFinals`), and which level matches nobody plays
+ * off, because a step of the club's before the sudden death has parted them or left them halved.
+ *
+ * Any other play-off is entered as a Final result, so its match is won on its card and nothing is asked here. Nothing is read:
+ * all of it is worked out from the state in hand. Asked only where a round has a side game on the match.
+ */
+export function playOffsOf(state: EventState, stage: DbStage): PlayOffsOfRound {
+  const finals = [titleMatch(state), ...(state.flightFinals ?? flightFinals(state)).values()];
+  const steps = levelMatchSteps(stage.type, parseMatchTiebreakers(state.event.matchTiebreakers));
+  const mayBeCountedBack = steps.includes("sudden-death") ? state.matches.filter((m) => m.stageId === stage.id) : [];
+  const countedBack = mayBeCountedBack.filter((m) => breakMatchTie(holesIn(m.holes), state.countbackCardFor(m), steps, readResultOnly(m) !== null).decidedBy !== "sudden-death");
+  return {
+    beatenIds: finals.flatMap((f) => (f?.stageId === stage.id && f.beatenId ? [f.beatenId] : [])),
+    countedBack: new Set(countedBack.map((m) => m.id)),
+  };
 }
 
 /** The state whose table the flights are placed on: the rounds' before any final, whatever round the board is on. */

@@ -159,9 +159,10 @@ describe("a file of cards on a match-play night", () => {
     expect(await prisma.matchScorecard.count({ where: { matchId: n.first.id } })).toBe(0);
     expect(await importScores(n.stageId, "strokes", [{ playerId: n.ids.ann, strokes: ANN }])).toMatchObject({ ok: true, written: 1 });
     expect(await row()).toEqual(before);
-    // CONTROL: the other card in, and the match is scored from the pair.
+    // CONTROL: the other card in, and the match is scored from the pair. The concession stands: a file is no press on the match, so it
+    // never sets one aside (Golf's ruling, 24 Dec 2026; `domain/concession-stands.ts`).
     expect((await importScores(n.stageId, "strokes", [{ playerId: n.ids.bea, strokes: BEA }])).problems ?? []).toEqual([]);
-    expect([await holesOf(n.first.id), (await row()).forfeitedBy]).toEqual([BY_HAND, ""]);
+    expect([await holesOf(n.first.id), (await row()).forfeitedBy]).toEqual([BY_HAND, n.ids.bea]);
   });
 
   it("names a player the round has not drawn in a match, instead of writing a card nobody reads", async () => {

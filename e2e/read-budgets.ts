@@ -52,12 +52,13 @@ export const READ_BUDGETS = {
     hardTop: 98,
   },
   // No LeaguePlayoffHole here: Clear scores looks for one only where a league's could be recorded (`playoffHolesCanBe`), and a league's
-  // Score entry is one read more than this. Counted again by CI (25 Dec 2026), 126 before: Clear scores is marked from the rows already read.
-  // Raised from 120 by the QA Director, 25 Dec 2026: the two rounds ask one question, three reads where Prisma joins the two and six where
-  // it does not, and the same code did both (runs 51852964744 and 51853030040). Back down, to 117, with `mayHaveNoCourseChosen`.
+  // Score entry is one read more than this. Counted again by CI (25 Dec 2026), 126 before: Clear scores is marked from the rows already read,
+  // and a round is asked for its course only where the loaded tournament says none may be chosen.
   "scored-entry": {
     what: "Score entry of a round scored on a typed card (/entry)",
-    ceiling: { Event: 18, Stage: 14, Player: 13, Organization: 8, Course: 6, Group: 6, Scorecard: 6, EventCourse: 5, MatchScorecard: 4, OrganizationMember: 4, SideGame: 4, TeamScorecard: 4, Tee: 4, Account: 3, AuditLog: 3, RoundHandicap: 3, BracketWinner: 2, Match: 2, SkinsPot: 2, Subscription: 2, Team: 2, User: 2, BracketReport: 1, Contest: 1, Member: 1, PlatformSetting: 1, Prize: 1, Settlement: 1 },
+    // The scores a phone sent for a player it no longer keeps score for are one AuditLog read (golf ruling, 23 Dec 2026). The cards
+    // returned are counted from the rows the page already holds, one Scorecard read fewer, so the whole did not go up.
+    ceiling: { Event: 16, Player: 13, Stage: 12, Organization: 8, Course: 6, Group: 6, Scorecard: 5, MatchScorecard: 4, OrganizationMember: 4, SideGame: 4, TeamScorecard: 4, Tee: 4, Account: 3, AuditLog: 4, EventCourse: 3, RoundHandicap: 3, BracketWinner: 2, Match: 2, SkinsPot: 2, Subscription: 2, Team: 2, User: 2, BracketReport: 1, Contest: 1, Member: 1, PlatformSetting: 1, Prize: 1, Settlement: 1 },
     hardTop: 126,
   },
 } as const satisfies Record<string, ReadBudget>;

@@ -62,6 +62,8 @@ const KNOWN_OFF_CLIENT: Record<string, string> = {
     "pure: `domain/bracket.ts` words, from what `keepPublishedDraw` answered on this scope's own `db`",
   "src/lib/services/knockout-result.ts  return drawAskedWords(":
     "pure: `domain/bracket.ts` words, from the state and reports this scope has just read on its own `db`",
+  "src/lib/services/save-order.ts  return leftByAClear({ no: numberOfANewCard(stage?.cleared, where.key), sends: card.sends, stored: card.before, holes: disputed });":
+    "pure: `domain/save-order.ts` compares numbers, from the round this scope has just read on its own `db`",
   'src/lib/services/knockout-result.ts  return aTieIsPlayedIn(key.slice(0, key.indexOf("-")), [...recorded.map((r) => r.key), ...reported]) ? null : open;':
     "pure: `domain/who-may-be-drawn.ts` reads the keys it is handed, from the results and reports this scope has just read on its own `tx`",
   "src/lib/services/knockout-result.ts  return parseBracketDraw(state.event.bracketDraw) !== null || (await roundsOnceClosed(eventId, tx)).has(open.id);":

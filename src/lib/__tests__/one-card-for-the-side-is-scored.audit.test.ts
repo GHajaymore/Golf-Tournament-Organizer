@@ -94,7 +94,7 @@ const board = (stageId: string, format: string, countBest = 0) =>
 
 describe("a gross four-ball entered as one card for the side", () => {
   it("saves the side's card and the board scores it, off no handicap", async () => {
-    expect(await saveTeamScorecard(ids.s1, "", "", card(4))).toEqual({ ok: true });
+    expect(await saveTeamScorecard(ids.s1, "", "", card(4))).toEqual({ ok: true, writeNo: expect.any(Number) });
     const [row] = await board(ids.oneCard, "Four-Ball");
     expect([row.played, row.gross, row.toPar]).toEqual([18, 72, 0]);
   });
@@ -116,7 +116,7 @@ describe("a gross four-ball entered as one card for the side", () => {
 describe("CONTROL: the same format without the setting", () => {
   it("still wants a card each, and refuses the side's", async () => {
     expect((await saveTeamScorecard(ids.s3, "", "", card(4))).ok).toBe(false);
-    expect(await saveTeamScorecard(ids.s3, ids.p[4], "", card(4))).toEqual({ ok: true });
+    expect(await saveTeamScorecard(ids.s3, ids.p[4], "", card(4))).toEqual({ ok: true, writeNo: expect.any(Number) });
     const [row] = await board(ids.perPlayer, "Four-Ball");
     expect([row.played, row.gross]).toEqual([18, 72]);
   });

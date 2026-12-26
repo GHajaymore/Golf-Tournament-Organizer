@@ -13,8 +13,9 @@ import { randomBytes } from "node:crypto";
  * Help says it in one line: "If your mobile number changes, tick 'Also text me' again."
  * Staff doors ask again even on the secretary's own row.
  *
- * Judged once per save, on the number the save ends with: one file that changes a number
- * and changes it back keeps the choice; two files that do it ask again. The same number
+ * Judged once per save, on the number the save ends with: two files that change a number and
+ * change it back ask again. ONE FILE WITH A MEMBER ON TWO LINES SAVES NEITHER (Golf, 24 Dec 2026):
+ * both lines are left out and named, so the number and the choice stay as they were. The same number
  * written another way ("+44 7700 900123" for "07700 900123") is the same number. A first
  * email, or an email cleared, keeps it. A first number the member gives themselves, on the
  * entry link at their own proved address, keeps a choice made while no number was held,
@@ -191,6 +192,12 @@ async function expectKept(id: string, door: string) {
   expect(row.smsOptOutAt, `${door}: no stop is recorded`).toBeNull();
 }
 
+/** The file saved nothing for this name: its lines are left out, and named, and nobody was added or changed. */
+function expectLeftOut(res: Awaited<ReturnType<typeof importCsvMembers>>, name: string, lines: number) {
+  expect(res.leftOut, "the name is left out, with how many of its lines").toEqual([{ name, lines }]);
+  expect([res.imported, res.updated], "nobody was added or changed").toEqual([0, 0]);
+}
+
 /** Exactly what the Members Edit form sends; an index left out, so the edit leaves it alone. */
 const editForm = (m: { name: string; email: string }, phone: string, extra: { email?: string; notes?: string } = {}) => ({
   name: m.name,
@@ -265,27 +272,29 @@ describe("Members: the CSV import", () => {
     await expectKept(m.id, "import, handicap only");
   });
 
-  it("CONTROL: a line of the same name with another email is somebody new, and the member keeps the choice", async () => {
+  it("CONTROL: a line of the same name with another email is left out and named, and the member keeps the choice", async () => {
     const m = await agreed("ivy", num(113));
     const res = await importMembers(`name,email,phone,handicap\n${m.name},${at("ivy-other")},${num(114)},12\n`);
-    expect(res.imported, "the line made a new member").toBe(1);
-    const newcomer = await prisma.member.findFirstOrThrow({ where: { organizationId: orgId, email: at("ivy-other") }, select: { smsOptIn: true } });
-    expect(newcomer.smsOptIn, "a new member starts with texts off").toBe(false);
+    expectLeftOut(res, m.name, 1);
+    expect(await prisma.member.count({ where: { organizationId: orgId, name: m.name } }), "no second member of the name was made").toBe(1);
     expect((await contact(m.id)).phone).toBe(num(113));
     await expectKept(m.id, "import, namesake with another email");
   });
 
-  it("CONTROL: one file that changes the number and changes it back keeps the choice", async () => {
+  it("CONTROL: a member on two lines, the number changed and changed back, is left out and named, and keeps the choice", async () => {
     const m = await agreed("ilse", num(115));
-    await importMembers(`name,email,phone,handicap\n${m.name},${m.email},${num(116)},12\n${m.name},${m.email},${num(115)},12\n`);
-    expect((await contact(m.id)).phone, "the file ended on the number the member gave").toBe(num(115));
+    const res = await importMembers(`name,email,phone,handicap\n${m.name},${m.email},${num(116)},12\n${m.name},${m.email},${num(115)},12\n`);
+    expectLeftOut(res, m.name, 2);
+    expect((await contact(m.id)).phone, "the number is as it was").toBe(num(115));
     await expectKept(m.id, "import, changed and changed back in one file");
   });
 
-  it("one file that changes the number twice asks again", async () => {
+  it("CONTROL: a member on two lines, two new numbers, is left out and named, and keeps the number and the choice", async () => {
     const m = await agreed("ira", num(117));
-    await importMembers(`name,email,phone,handicap\n${m.name},${m.email},${num(118)},12\n${m.name},${m.email},${num(119)},12\n`);
-    await expectAskedAgain(m.id, "import, two new numbers in one file", { phone: num(119) });
+    const res = await importMembers(`name,email,phone,handicap\n${m.name},${m.email},${num(118)},12\n${m.name},${m.email},${num(119)},12\n`);
+    expectLeftOut(res, m.name, 2);
+    expect((await contact(m.id)).phone, "neither new number was saved").toBe(num(117));
+    await expectKept(m.id, "import, two new numbers in one file");
   });
 
   it("a number changed by one file and changed back by the next stays asked again", async () => {
@@ -295,14 +304,15 @@ describe("Members: the CSV import", () => {
     await expectAskedAgain(m.id, "import, changed back by a second file", { phone: num(120) });
   });
 
-  it("CONTROL: a member who never chose texts, changed and changed back in one file, stays off", async () => {
+  it("CONTROL: a member who never chose texts, on two lines of a file, is left out and named, and stays off", async () => {
     const m = await neverChose("uma", num(122));
     const before = await contact(m.id);
     expect(before.smsOptIn, "the member starts with texts off").toBe(false);
     expect(before.smsOptInAt, "and has never chosen them").toBeNull();
-    await importMembers(`name,email,phone,handicap\n${m.name},${m.email},${num(123)},12\n${m.name},${m.email},${num(122)},12\n`);
+    const res = await importMembers(`name,email,phone,handicap\n${m.name},${m.email},${num(123)},12\n${m.name},${m.email},${num(122)},12\n`);
+    expectLeftOut(res, m.name, 2);
     const row = await contact(m.id);
-    expect(row.phone, "the file ended on the member's own number").toBe(num(122));
+    expect(row.phone, "the member's own number is as it was").toBe(num(122));
     expect(row.smsOptIn, `the import turned "text me" on for a member who never chose it`).toBe(false);
     expect(row.smsOptInAt, "no choice is dated").toBeNull();
     expect(row.smsOptOutAt, "no stop is recorded").toBeNull();
@@ -311,43 +321,45 @@ describe("Members: the CSV import", () => {
 
 describe("Members: the CSV import while somebody saves the same member in Edit", () => {
   /**
-   * The file changes the member's number and changes it back, and `edit` lands once, after the file's last
-   * line and before the import gives the choice back (its one `member.updateMany`).
+   * The member is on two lines of the file, and `edit` lands once, after the import has read the members and before it
+   * could write. Both lines are left out and named, so what Edit saved is what stands: the file writes nothing over it.
    */
-  async function importWhile(csv: string, edit: () => Promise<void>) {
+  async function importWhile(m: { name: string }, csv: string, edit: () => Promise<void>) {
     let landed = false;
-    const realUpdateMany = appPrisma.member.updateMany.bind(appPrisma.member);
-    vi.spyOn(appPrisma.member, "updateMany").mockImplementation((async (args: never) => {
+    const realFindMany = appPrisma.member.findMany.bind(appPrisma.member);
+    vi.spyOn(appPrisma.member, "findMany").mockImplementation((async (args: never) => {
+      const read = await realFindMany(args);
       if (!landed) {
         landed = true;
         await edit();
       }
-      return realUpdateMany(args);
+      return read;
     }) as never);
     try {
-      await importMembers(csv);
+      expectLeftOut(await importMembers(csv), m.name, 2);
     } finally {
       vi.restoreAllMocks();
     }
-    expect(landed, "the Edit landed between the file's lines and the choice given back").toBe(true);
+    expect(landed, "the Edit landed after the import read the members").toBe(true);
   }
 
-  it("a new number saved in Edit meanwhile: stays asked again", async () => {
+  it("a new number saved in Edit meanwhile stands, asked again by Edit, and both lines are left out and named", async () => {
     const m = await agreed("una", num(124));
-    await importWhile(`name,email,phone,handicap\n${m.name},${m.email},${num(125)},12\n${m.name},${m.email},${num(124)},12\n`, async () => {
+    await importWhile(m, `name,email,phone,handicap\n${m.name},${m.email},${num(125)},12\n${m.name},${m.email},${num(124)},12\n`, async () => {
       const res = await updateMember(m.id, editForm(m, num(126)));
       expect(res.ok, res.error).toBe(true);
     });
     await expectAskedAgain(m.id, "a new number in Edit during an import", { phone: num(126) });
   });
 
-  it("a new email saved in Edit meanwhile: stays asked again", async () => {
+  it("CONTROL: a note saved in Edit meanwhile stands, both lines are left out and named, and the choice is kept", async () => {
     const m = await agreed("uli", num(127));
-    await importWhile(`name,email,phone,handicap\n${m.name},${m.email},${num(128)},12\n${m.name},${m.email},${num(127)},12\n`, async () => {
-      const res = await updateMember(m.id, editForm(m, num(127), { email: at("uli-new") }));
+    await importWhile(m, `name,email,phone,handicap\n${m.name},${m.email},${num(128)},12\n${m.name},${m.email},${num(129)},12\n`, async () => {
+      const res = await updateMember(m.id, editForm(m, num(127), { notes: "Plays Tuesdays" }));
       expect(res.ok, res.error).toBe(true);
     });
-    await expectAskedAgain(m.id, "a new email in Edit during an import", { phone: num(127), email: at("uli-new") });
+    expect((await contact(m.id)).phone, "neither number of the file was saved").toBe(num(127));
+    await expectKept(m.id, "a note in Edit during an import");
   });
 });
 

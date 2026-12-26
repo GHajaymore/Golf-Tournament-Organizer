@@ -12,7 +12,7 @@ import type { Me, MyRound } from "@/lib/services/me";
 const at = vi.hoisted(() => ({ round: {} as object, unsigned: null as object | null, onward: null as object | null, back: null as object | null, type: "Bracket Stage", format: "Match Play", entry: "players" }));
 vi.mock("next/navigation", () => ({ redirect: (to: string) => { throw new Error(`redirected to ${to}`); }, usePathname: () => "/me/card", useSearchParams: () => new URLSearchParams(), useRouter: () => ({}) }));
 vi.mock("@/lib/page-helpers", () => ({ requirePlayingViewer: async () => ({ eventId: "e", email: "zz-ann@example.invalid", role: "player", viewRole: "player", guest: null }) }));
-vi.mock("@/lib/services/organization", async (orig) => ({ ...(await orig<object>()), cardBrand: async () => null, golfTermsForEvent: async () => ({ organizer: "organizer" }) }));
+vi.mock("@/lib/services/organization", async (orig) => ({ ...(await orig<object>()), cardBrand: async () => null, golfTermsForEvent: async () => ({ organizer: "organizer" }), formattingForEvent: async () => ({ locale: "en-US" }) }));
 vi.mock("@/lib/services/tournament", async (orig) => ({
   ...(await orig<object>()),
   settingsOf: () => ({ scoreEntryBy: at.entry, scoreEntryWindow: "during", scoreConfirmation: "staff" }),

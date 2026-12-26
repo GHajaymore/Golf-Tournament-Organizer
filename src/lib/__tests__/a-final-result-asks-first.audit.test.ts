@@ -170,12 +170,22 @@ describe("a score sent over a concession", () => {
   const FOURS = new Array<number>(18).fill(4);
   /** Ben's card beside Ann's fours that gives those holes. */
   const ben = (h: HoleResult[]) => h.map((r) => (r === null ? null : r === "A" ? 5 : r === "B" ? 3 : 4));
-  const SENDS: Array<[string, (h: HoleResult[]) => Promise<{ ok: boolean; error?: string }>]> = [
-    ["the desk's holes", (h) => (staff(), saveMatchHoles(matchId, h, [FOUR]))],
-    ["a stroke card", (h) => (staff(), saveMatchScorecard(matchId, "B", ben(h)))],
-    ["a file of holes", (h) => (staff(), importScores(stageId, "hole-results", [{ aId: ids[0], bId: ids[1], holes: h }]))],
+  type Send = [string, (h: HoleResult[]) => Promise<{ ok: boolean; error?: string }>];
+  /** The committee's two doors, from a screen that drew the concession. */
+  const COMMITTEE: Send[] = [
+    ["the desk's holes", (h) => (staff(), saveMatchHoles(matchId, h, [FOUR], undefined, undefined, ids[1]))],
+    ["a stroke card", (h) => (staff(), saveMatchScorecard(matchId, "B", ben(h), undefined, undefined, undefined, undefined, ids[1]))],
+  ];
+  const PAGES: Send[] = [
+    ["the desk's holes, the page not showing it", (h) => (staff(), saveMatchHoles(matchId, h, [FOUR]))],
+    ["a stroke card, the page not showing it", (h) => (staff(), saveMatchScorecard(matchId, "B", ben(h)))],
     ["the player app, an older page", (h) => keepMyMatchHoles(matchId, h)],
     ["a round code, an older page", (h) => savePlayMatchHoles(matchId, h)],
+  ];
+  const SENDS: Send[] = [
+    ...COMMITTEE,
+    ...PAGES,
+    ["a file of holes", (h) => (staff(), importScores(stageId, "hole-results", [{ aId: ids[0], bId: ids[1], holes: h }]))],
   ];
   const now = async () => {
     const m = await prisma.match.findUniqueOrThrow({ where: { id: matchId } });
@@ -193,15 +203,19 @@ describe("a score sent over a concession", () => {
     expect(await send(LEVEL)).toMatchObject({ ok: true });
     expect(await now()).toEqual({ holes: LEVEL, forfeitedBy: ids[1], scoredAt: SETTLED });
   });
-  it.each(SENDS)("%s: a card that is won takes it off", async (_door, send) => {
+  it.each(COMMITTEE)("%s: a card that is won decides, and the concession comes off", async (_door, send) => {
     expect(await send(WON)).toMatchObject({ ok: true });
     expect(await now()).toMatchObject({ holes: WON, forfeitedBy: "" });
+  });
+  it.each(PAGES)("%s: a card that is won is kept, and the concession still decides (Golf's ruling, 24 Dec 2026)", async (_door, send) => {
+    expect(await send(WON)).toMatchObject({ ok: true });
+    expect(await now()).toEqual({ holes: WON, forfeitedBy: ids[1], scoredAt: SETTLED });
   });
   it("CONTROL: in a cup it is the organizer's, and a won card leaves it", async () => {
     await prisma.stage.update({ where: { id: stageId }, data: { type: "Team Session", lineupPublished: true } });
     try {
       staff();
-      expect(await saveMatchHoles(matchId, WON, [FOUR])).toMatchObject({ ok: true });
+      expect(await saveMatchHoles(matchId, WON, [FOUR], undefined, undefined, ids[1])).toMatchObject({ ok: true });
       expect(await now()).toMatchObject({ holes: WON, forfeitedBy: ids[1] });
     } finally {
       await prisma.stage.update({ where: { id: stageId }, data: { type: "Round Robin", lineupPublished: false } });

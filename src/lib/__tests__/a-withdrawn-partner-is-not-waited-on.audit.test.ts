@@ -220,14 +220,14 @@ const stored = async (id: string) => {
 
 describe("a partner who has left the field, in the stored bracket match", () => {
   it("counting two, a partner withdrawn before a ball: A has no score on any hole, B wins, the match is over", async () => {
-    await recomputeTeamMatch(eventId, countTwo, "Best Ball", 18, { name: "The committee", playerId: "" });
+    await recomputeTeamMatch(eventId, countTwo, "Best Ball", 18, { name: "The committee", playerId: "", by: "staff", drew: "" });
     const { holes, scoredAt } = await stored(countTwo.id);
     expect(holes, "every hole B's: A cannot return two scores").toEqual(new Array(18).fill("B"));
     expect(scoredAt, "the match is over, so the bracket can move on").not.toBeNull();
   });
 
   it("counting one, a partner withdrawn after nine: halved but for 12, where nobody plays it for A; over", async () => {
-    await recomputeTeamMatch(eventId, countOne, "Four-Ball", 18, { name: "The committee", playerId: "" });
+    await recomputeTeamMatch(eventId, countOne, "Four-Ball", 18, { name: "The committee", playerId: "", by: "staff", drew: "" });
     const { holes, scoredAt } = await stored(countOne.id);
     expect(holes[11], "A1 picked up and A2 has gone: A conceded 12").toBe("B");
     // CONTROL: every other hole, A's one partner left (and A2's 4s before the turn) halves B's best 4.

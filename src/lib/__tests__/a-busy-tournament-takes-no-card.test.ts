@@ -101,8 +101,8 @@ describe("a card saved while the tournament is busy", () => {
       throw new Error("canceling statement due to lock timeout");
     };
     const before = JSON.stringify(fake.db);
-    // `wait`: a phone with no card of that match on its screen sends its copy again, and never puts it away as not saved.
-    expect(await send()).toMatchObject({ ok: false, error: EVENT_BUSY_REFUSAL, wait: "later" });
+    // Only for now (`RefusalMarks.wait`): a copy whose card is on no screen goes again, and is not put away as not saved.
+    expect(await send()).toMatchObject({ ok: false, error: EVENT_BUSY_REFUSAL, wait: "moment" });
     expect(JSON.stringify(fake.db), "something was stored").toBe(before);
     expect(asked, "CONTROL: it was the card's own wait that ran out").toEqual([expect.stringMatching(/"Event".* FOR KEY SHARE$/)]);
 

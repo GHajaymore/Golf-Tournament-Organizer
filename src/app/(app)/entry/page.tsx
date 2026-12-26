@@ -14,6 +14,7 @@ import { casualCardGroups } from "@/lib/domain/casual-card-groups";
 import { organizationIdsForPlayer } from "@/lib/services/organization";
 import { distanceUnitFor } from "@/lib/services/round-card";
 import { cardBrand } from "@/lib/services/organization";
+import { eventNextFor } from "@/lib/services/event-next";
 import { loadEventState, effectiveScoreStatus, settingsOf, type StartedMatch } from "@/lib/services/tournament";
 import { hasAnyStroke } from "@/lib/domain/cut-ready";
 import { canEnterScores, canSeeLeaderboard, allowsAutoConfirm } from "@/lib/tournament-settings";
@@ -23,6 +24,7 @@ import { otherResultsReported } from "@/lib/services/knockout-result";
 import { EntryModes, type EntryRound } from "@/components/EntryModes";
 import { CourseSetupPrompt, TeamEntryClient, TeamScoreImport, TeamClearScores, MatchKeeper, ConfirmMatchResult, ReopenMatchResult } from "@/components/entry/lazy";
 import { prisma } from "@/lib/db";
+import { cardKey, numberOfANewCard, numbersLeftForPlayers } from "@/lib/domain/save-order";
 import { resolveCourse, hasCourseData, needsCourseData, parseHoleArray, hasUsableIndex } from "@/lib/courses";
 import {
   courseForMatch,
@@ -60,7 +62,7 @@ import { lineupHidden, LINEUP_HIDDEN } from "@/lib/domain/cup-lineup";
 import { CupSessionNav } from "@/components/CupSessionNav";
 import { CasualRoundScreen } from "@/components/CasualRoundScreen";
 import { RoundNeedsCourse, type RoundNeedingCourse } from "@/components/entry/RoundNeedsCourse";
-import { courseWithNoCardFor, roundWithNoCourse, roundsToPutRight } from "@/lib/services/course-not-chosen";
+import { courseWithNoCardFor, mayHaveNoCourseChosen, roundWithNoCourse, roundsToPutRight } from "@/lib/services/course-not-chosen";
 import { flightLabel } from "@/lib/domain/flight-label";
 import { dayAtClubForEvent } from "@/lib/services/club-clock";
 import { roundRefusalsFor } from "@/lib/services/round-change";
@@ -68,6 +70,7 @@ import Link from "@/components/RoomLink";
 import { Fragment, type ComponentProps, type ReactNode } from "react";
 import { DistanceUnitProvider } from "@/components/DistanceUnitProvider";
 import { matchCardFor } from "@/lib/services/match-card";
+import { concessionLine, concessionTermsOf } from "@/lib/services/concession-kept";
 import { sidesOf } from "@/lib/domain/drawn-as-seen";
 import { matchWordOf } from "@/lib/domain/title-match";
 import { ninesAskedOnRound } from "@/lib/services/final-result";
@@ -75,7 +78,8 @@ import { readResultOnly } from "@/lib/domain/result-only";
 import { heldAs, keptUnder } from "@/lib/domain/entry-under";
 import { matchKeptBy } from "@/lib/domain/match-kept-by";
 import { listOffersClearScores, offersClearScores } from "@/lib/domain/clear-scores-offered";
-import { lostByAbsence } from "@/lib/domain/concession-stands";
+import { concededWords } from "@/lib/domain/concession-kept";
+import { concessionMark, lostByAbsence } from "@/lib/domain/concession-stands";
 import { keepMyMatchHoles, keepMyMatchResult } from "@/app/actions/tournament";
 import { matchIsDone } from "@/lib/domain/absent-pair";
 import { resolveMatch, matchIsOver } from "@/lib/domain/match";
@@ -83,6 +87,7 @@ import { scoreEntryTies, thirdPlaceCard } from "@/lib/domain/knockout-ties";
 import { strokesDrawn } from "@/lib/domain/match-started-from";
 import { bracketDraws } from "@/lib/domain/my-tie";
 import { keepingPreview, screensShownFor } from "@/lib/services/screens-shown";
+import { scoresNotTakenFor } from "@/lib/services/scores-not-taken";
 import { strokeCutField } from "@/lib/services/stroke-cut";
 import { cutNowOf } from "@/lib/services/cut-now";
 import { CutOutOfStepCard } from "@/components/CutOutOfStepCard";
@@ -112,6 +117,9 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
   // A quick round, not a tournament. Read once: three things on this screen
   // turn on it and a second call would be a second answer waiting to differ.
   const casualRound = isMatch(state.event.shape);
+  // What each round's cleared cards left on it (`Stage.cleared`), read with the rounds in `state`'s one read of them: no read of its
+  // own. Asked for a card this screen draws that nobody has begun (`numberOfANewCard`).
+  const clearedOfRound = (stageId: string): string => state.clearedByRound?.[stageId] ?? "";
   // Whether a play-off hole is among what Clear scores may take. Not said is yes: one left unmarked refuses every clear of its round.
   const playoffs = state.mayHavePlayoffHoles !== false;
   // What Clear scores may take, for the rounds that offer it (`offersClearScores`, as its buttons ask), from the rows `state` was read
@@ -223,7 +231,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
     if (casualRound) return null;
     const scored = toPutRight.find((r) => r.stageId === stageId);
     if (scored) return { stageId, round: scored.round, scored: true, gross: scored.gross, said: scored.said };
-    const bare = await roundWithNoCourse(stageId, null);
+    const bare = mayHaveNoCourseChosen(state, stageId) ? await roundWithNoCourse(stageId, null) : null;
     if (bare && !bare.scored && bare.at === "not-chosen") return { stageId, round: bare.round, scored: false, gross: bare.gross };
     const round = state.stages.find((s) => s.id === stageId);
     if (!round || state.roundsWithResults.has(stageId) || isKnockoutRound(round.type) || matchKeptBy(round) === "holes") return null;
@@ -264,6 +272,8 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
       payments: await paymentsRecorded(session.eventId),
     };
   };
+  /** A round's own cards, of the rows `state` was read with: the ones the list below draws, so the two say one thing and are read once. */
+  const cardsOf = (stageId: string) => (state.scoreRows?.cards ?? []).filter((c) => c.stageId === stageId);
   const closingFor = async (markedOut: readonly string[]): Promise<ReactNode> => {
     if (!shown.has("scoreEntry") || !isStaff || casualRound || !activeStage || !isPlayingRound(activeStage.type)) return null;
     const launched = isLaunched(state.event.status);
@@ -291,10 +301,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
     let missing: { id: string; name: string }[] = [];
     if (individual) {
       const cutField = await strokeCutField(session.eventId, activeStage.id);
-      const cards = await prisma.scorecard.findMany({
-        where: { eventId: session.eventId, stageId: activeStage.id },
-        select: { playerId: true, strokes: true },
-      });
+      const cards = cardsOf(activeStage.id);
       missing = playersWithNoCard(
         state.confirmed.filter((p) => !cutField || cutField.has(p.id)).map((p) => ({ id: p.id, name: p.name })),
         new Set(cards.filter((c) => hasAnyStroke(c.strokes)).map((c) => c.playerId)),
@@ -303,8 +310,11 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
     }
     const closed = activeStage.closedAt !== null;
     const tick = closingTickShown({ ...activeStage, closed });
+    // The sentence What's next says, word for word (`eventNext`): what holds the league on this round, over the tick that lets it go.
+    const held = activeStage.type === "Round Robin" ? (await eventNextFor(session.eventId, state.today))?.held : null;
     return (
       <CloseThisRound
+        held={held?.roundId === activeStage.id ? held.text : ""}
         stageId={activeStage.id}
         label={roundOrWeekLabel(state.stages, activeStage.id, leagueOf(state.event)) || activeStage.description}
         closed={closed}
@@ -404,10 +414,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
       return null;
     }
     const cutField = await strokeCutField(session.eventId, activeStage.id);
-    const cards = await prisma.scorecard.findMany({
-      where: { eventId: session.eventId, stageId: activeStage.id },
-      select: { playerId: true, status: true, strokes: true },
-    });
+    const cards = cardsOf(activeStage.id);
     return (
       <CardsReturnedPanel
         round={roundLabel(state.stages, activeStage.id) || activeStage.description}
@@ -679,7 +686,17 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
     }
     const cards = await prisma.teamScorecard.findMany({
       where: { eventId: session.eventId, stageId: activeStage.id },
+      // Each card's write number is asked for by name: an ordinary read is not handed it.
+      omit: { writeNo: false },
     });
+    // A side's card in no match that nobody has begun: the number a Clear of this round left for it. Asked only where one is missing.
+    const begun = (teamId: string, playerId: string) => cards.some((c) => c.teamId === teamId && c.matchId === "" && c.playerId === playerId);
+    const allBegun = teams.every((t) => (sideOnly ? begun(t.id, "") : t.members.every((m) => begun(t.id, m.playerId))));
+    const cleared = stageMatches.length > 0 || allBegun ? "" : clearedOfRound(activeStage.id);
+    /** Each card's number, from the row its scores are read from; one nobody has begun starts from its match's, or from what a Clear left. */
+    const writeNoOf = (teamId: string, matchId: string, playerId: string): number =>
+      (cards.find((c) => c.teamId === teamId && c.matchId === matchId && c.playerId === playerId) ?? stageMatches.find((m) => m.id === matchId))?.writeNo ??
+      (matchId === "" ? numberOfANewCard(cleared, cardKey({ teamId, playerId })) : 0);
     const strokesFor = (teamId: string, matchId: string, playerId: string): (number | null)[] => {
       const row = cards.find(
         (c) => c.teamId === teamId && c.matchId === matchId && c.playerId === playerId,
@@ -784,6 +801,19 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
       const m = stageMatches.find((x) => x.id === matchId);
       return m ? storedMatchLine(m.holes, teamById.get(m.teamAId)?.name ?? "", teamById.get(m.teamBId)?.name ?? "", m.startHole) : "";
     };
+    /**
+     * WHO GAVE THE MATCH UP, said over its cards (24 Dec 2026). A pair that did not turn up has lost, and this screen showed their
+     * card as any other: only staff whose screen showed it may win a card over it (`concessionStands`), so it is shown, and the save
+     * says that it was (`concession`). Not in a cup, where no card takes one off.
+     */
+    const concededOn = (matchId: string): Pick<TeamEntryRow, "concession" | "concededLine"> => {
+      const m = stageMatches.find((x) => x.id === matchId);
+      const terms = concessionTermsOf(activeStage.type, state.event);
+      if (!m || terms.cup) return {};
+      const names = { a: teamById.get(m.teamAId)?.name ?? "—", b: teamById.get(m.teamBId)?.name ?? "—" };
+      const line = concessionLine(terms, m, m.startHole, names, session.viewRole === "admin" ? "desk" : "phone") ?? concededWords(m, names);
+      return line === null ? {} : { concession: concessionMark(m), concededLine: line };
+    };
     const pushRow = (teamId: string, matchId: string, opponentName?: string) => {
       // A medal row has no match (""), and reads the round's tees.
       const t = sidesOf(matchId).get(teamId);
@@ -826,6 +856,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
               shots: matchStrokesPerHole(playsOffHere(t.playingHandicap), low, rowStrokeIndex),
               strokes: strokesFor(teamId, matchId, ""),
               pickedUp: picksOf(teamId, matchId, ""),
+              writeNo: writeNoOf(teamId, matchId, ""),
             }]
           : t.members.map((m) => ({
               playerId: m.playerId,
@@ -838,6 +869,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
               shots: matchStrokesPerHole(playsOffHere(m.playing ?? 0), low, rowStrokeIndex),
               strokes: strokesFor(teamId, matchId, m.playerId),
               pickedUp: picksOf(teamId, matchId, m.playerId),
+              writeNo: writeNoOf(teamId, matchId, m.playerId),
             }));
       const card =
         sideOnly
@@ -881,6 +913,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         netKnown: card.netKnown,
         played: card.played,
         matchLine: matchLineOf(matchId),
+        ...concededOn(matchId),
         // Said to whoever keeps the side's card, never skipped in silence. Not in a match (the hole is conceded) and not
         // on points (the hole is worth none).
         noScore:
@@ -938,6 +971,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
           key={activeStage.id}
           stageId={activeStage.id}
           casual={casualRound}
+          isStaff={isStaff}
           // A cup session by the name the club gave it — "Saturday foursomes" —
           // with the format beside it; any other team round by its format. And
           // its number first on a day with several rounds, which may share both.
@@ -1289,8 +1323,15 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
       const distanceUnit = await distanceUnitFor(roundCourse, state.event.organizationId);
 
       // The rows Clear scores marked above, not a read of this round's own: what is drawn is what a clear may take.
-      const cards = (state.scoreRows?.cards ?? []).filter((c) => c.stageId === stage.id);
+      const cards = cardsOf(stage.id);
       const cardsByPlayer: Record<string, KeptHole[]> = {};
+      // Each card's number, from the row its scores are read from: what the screen says it had seen when a score is pressed.
+      // A player with no card yet is told what a Clear of this round left for it (`numberOfANewCard`): asked only where one is missing.
+      const everyCardBegun = state.players.every((p) => cards.some((c) => c.playerId === p.id));
+      const writeNoByPlayer: Record<string, number> = {
+        ...(everyCardBegun ? {} : numbersLeftForPlayers(clearedOfRound(stage.id))),
+        ...Object.fromEntries(cards.map((c) => [c.playerId, c.writeNo])),
+      };
       // Where each card is between "written down" and "accepted". Sent so the
       // approval panel can show the split without a second round trip.
       const cardStatus: Record<string, string> = {};
@@ -1310,6 +1351,8 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         ? await prisma.matchScorecard.findMany({ where: { eventId: session.eventId, matchId: { in: stageMatchIds } } })
         : [];
       const matchStrokesByKey: Record<string, (number | null)[]> = {};
+      // Each card's number, from the row its strokes are read from: what the screen says it had seen when a score is pressed.
+      const cardNumbers = new Map(matchCards.map((c) => [`${c.matchId}:${c.slot}`, c.writeNo]));
       for (const c of matchCards) {
         try {
           matchStrokesByKey[`${c.matchId}:${c.slot}`] = JSON.parse(c.strokes) as (number | null)[];
@@ -1416,6 +1459,8 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
             // screen carried it, so no screen could show or clear one.
             forfeitedBy: m.forfeitedBy ?? "",
             absentSide: m.absentSide,
+            // And the same of one kept beneath a card that is won, in the words both sides' own cards say it in.
+            concededLine: concessionLine(concessionTermsOf(stage.type, state.event), m, m.startHole, { a: nameById.get(m.playerAId) ?? "—", b: nameById.get(m.playerBId) ?? "—" }, session.viewRole === "admin" ? "desk" : "phone") ?? undefined,
             holes,
             startHole: m.wentOff,
             // A Final result rather than a card, and its nines (QS2).
@@ -1426,6 +1471,9 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
             status: effectiveScoreStatus(m, allowsAutoConfirm(settings)),
             aStrokes: matchStrokesByKey[`${m.id}:A`] ?? new Array(holeCount).fill(null),
             bStrokes: matchStrokesByKey[`${m.id}:B`] ?? new Array(holeCount).fill(null),
+            writeNo: m.writeNo,
+            aWriteNo: cardNumbers.get(`${m.id}:A`),
+            bWriteNo: cardNumbers.get(`${m.id}:B`),
             courseId: m.courseId,
             nine: m.nine,
             scoredAt: m.scoredAt ? m.scoredAt.toISOString() : null,
@@ -1543,6 +1591,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
           holes: holeCount,
           stageId: stage.id,
           cardsByPlayer,
+          writeNoByPlayer,
           over: skinsRoundClosed(stage, state.event),
           cardStatus,
           // What each player plays off IN THIS ROUND, from the round's own resolver (READ only): the figure the net is worked from,
@@ -1744,6 +1793,8 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
       // Of the rounds it draws the cards of, and no other: a clear of one it does not draw is refused whatever its buttons say.
       scoresShown={Object.fromEntries(rrStages.filter((s) => listOffersClearScores({ sides: needsTeams(s.format), knockout: isKnockoutRound(s.type) })).map((s) => [s.id, scoresShown[s.id] ?? []]))}
       paymentsRecorded={await paymentsRecorded(session.eventId)}
+      // What phones sent for players they no longer keep score for, until staff have read it. The club's, and never on a casual round.
+      scoresNotTaken={isStaff && !casualRound ? await scoresNotTakenFor(session.eventId) : {}}
       completedBecause={completedWords}
       meId={casualRound ? await hostPlayerId() : undefined}
       sessionNav={cupNav}

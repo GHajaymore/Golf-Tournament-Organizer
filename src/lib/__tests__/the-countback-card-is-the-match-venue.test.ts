@@ -157,6 +157,8 @@ export function cardCalls(code: string, fileName = "x.ts"): CardCall[] {
     const x = follow(card);
     if (ts.isCallExpression(x) && ts.isIdentifier(x.expression) && x.expression.text === "countbackCardsFor") return true;
     if (ts.isPropertyAccessExpression(x) && x.name.text === "countbackCardFor") return true;
+    // `breakMatchTie` ranks one match, so it takes one card: the state's, ASKED for that match (`playOffsOf` in tournament.ts).
+    if (ts.isCallExpression(x) && ts.isPropertyAccessExpression(x.expression) && x.expression.name.text === "countbackCardFor") return true;
     if (ts.isIdentifier(x) && !locals.has(x.text)) return isDeciderParameter(x);
     return false;
   };
@@ -292,6 +294,9 @@ describe("the card a halved match is decided on is the match's venue", () => {
       decidedOutcome(m, { ...{ sequence: s }, strokeIndex: state.countbackCardFor });
       decidedOutcome(m, { strokeIndex: resolveCourse(e).strokeIndex, ...{ strokeIndex: state.countbackCardFor } });`;
     expect(cardCalls(right).map((c) => c.ok)).toEqual([true, true, true, true]);
+    // ONE match's card, asked of the state for it; the tournament's, whatever it is asked with, is not the answer.
+    const oneCard = (card: string) => cardCalls(`breakMatchTie(m.holes, ${card}, seq);`).map((c) => c.ok);
+    expect([oneCard("state.countbackCardFor(m)"), oneCard("resolveCourse(e).strokeIndex"), oneCard("state.strokeCourseFor(m)")]).toEqual([[true], [false], [false]]);
     // A CHOICE is judged on both its sides, and the side that hands over nothing is no card (head-to-head.ts).
     const bound = `const right = { strokeIndex: state.countbackCardFor }; const wrong = { strokeIndex: resolveCourse(e).strokeIndex };`;
     const choosing = (arg: string) => cardCalls(`${bound} decidedOutcome(m, ${arg});`).map((c) => c.ok);

@@ -22,6 +22,8 @@ import {
 } from "../domain/cut";
 import { isPlayingRound, isIndividualStrokeRound } from "../stage-types";
 import { holesPlayed } from "../domain/handicap";
+import { cardKey } from "../domain/save-order";
+import { blankCardFrom, cardsLeaveTheirNumber, nobodyWroteOn } from "./save-order";
 import { logAudit } from "./action-shared";
 import { roundLabel, roundKicker } from "../domain/round-label";
 import { divisionFollowsTheCut, madeTheCutAndLeft, roundsDrawn } from "./cut-record";
@@ -392,11 +394,15 @@ export async function applyStrokeCut(tx: Prisma.TransactionClient, eventId: stri
   if (refusal || !made) return null;
   const { state, outcome, feeder, next, all } = made;
   const through = outcome.through;
-  const emptyStrokes = JSON.stringify(new Array(holesPlayed(next.holes)).fill(null));
+  const holeCount = holesPlayed(next.holes);
+  const emptyStrokes = JSON.stringify(new Array(holeCount).fill(null));
 
+  // The next round's cards are held before they are read: a hole saved on one is an UPDATE, which waits for no Event lock, and a
+  // card taken out below must leave the number it had when it was taken (A082). After the Event, as a Clear of the round holds them.
+  await tx.$queryRaw`SELECT id FROM "Scorecard" WHERE "eventId" = ${eventId} AND "stageId" = ${next.id} ORDER BY id FOR UPDATE`;
   const existing = await tx.scorecard.findMany({
     where: { eventId, stageId: next.id },
-    select: { id: true, playerId: true, strokes: true },
+    select: { id: true, playerId: true, strokes: true, pickUpMarks: true, writeNo: true },
   });
   const hasStrokes = (json: string) => {
     try {
@@ -436,11 +442,24 @@ export async function applyStrokeCut(tx: Prisma.TransactionClient, eventId: stri
 
   // One statement for them all: the event's lock is held while this runs, and a field can send sixty through.
   const toGive = [...through].filter((id) => !holding.has(id));
+  const stale = existing.filter((c) => !through.has(c.playerId) && (first || !hasStrokes(c.strokes)));
+  /**
+   * A CARD THE CUT TAKES OUT LEAVES ITS NUMBER ON THE ROUND, AND A BLANK CARD GIVEN STARTS FROM THE ONE ITS PLAYER'S LAST LEFT
+   * (A082, serious row 49, 24 Dec 2026). The player can come back: a card corrected in the round before and the cut made again
+   * lets them through, and the committee can enter them again. The card they are then given is another card. Begun at nothing,
+   * it took a save made on the first one, before the cut, that was still on its way.
+   * A blank card nobody wrote on leaves nothing (25 Dec 2026): taken out and given again, it is the card it was.
+   */
+  const left = await cardsLeaveTheirNumber(
+    tx,
+    next.id,
+    stale.map((c) => ({ key: cardKey({ playerId: c.playerId }), writeNo: c.writeNo, blank: nobodyWroteOn({ strokes: c.strokes, marks: c.pickUpMarks }) })),
+  );
   if (toGive.length > 0) {
-    await tx.scorecard.createMany({ data: toGive.map((playerId) => ({ eventId, stageId: next.id, playerId, strokes: emptyStrokes })) });
+    const from = (playerId: string) => blankCardFrom(left, cardKey({ playerId }), holeCount);
+    await tx.scorecard.createMany({ data: toGive.map((playerId) => ({ eventId, stageId: next.id, playerId, strokes: emptyStrokes, writeNo: from(playerId).writeNo, sends: from(playerId).sends })) });
   }
-  const stale = existing.filter((c) => !through.has(c.playerId) && (first || !hasStrokes(c.strokes))).map((c) => c.id);
-  if (stale.length > 0) await tx.scorecard.deleteMany({ where: { id: { in: stale } } });
+  if (stale.length > 0) await tx.scorecard.deleteMany({ where: { id: { in: stale.map((c) => c.id) } } });
   if (first) await tx.stage.update({ where: { id: next.id }, data: { cutMadeAt: new Date() } });
   // A knockout already divided into flights loses at once anybody this cut, as it now stands, leaves out (G4).
   await divisionFollowsTheCut(tx, eventId);

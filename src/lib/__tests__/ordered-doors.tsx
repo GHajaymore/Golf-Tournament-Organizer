@@ -1,0 +1,337 @@
+import { beforeEach } from "vitest";
+// First, before any screen: its stand-ins are what the screens below are built on.
+import { byRoundCode, club, clubWrites, DESK_CASUAL, DESK_GRID, DESK_SAVED, DESK_SIDE, DESK_TAPPED, deskStrokes, MATCH_CARD, MY_CARD, pair, PARTNER, PARTNER_SIGNED_IN, post, ROUND_CODE, SIDE_CARD, sideEntry, TAPPED, TEAM, type Card, type Door, type Said, type Sent } from "./lost-score-doors";
+import type { ComponentProps } from "react";
+import { GroupScoring } from "@/components/GroupScoring";
+import { MatchKeeper } from "@/components/MatchKeeper";
+import { MatchStrokeKeeper } from "@/components/MatchStrokeKeeper";
+import { PlayerCard } from "@/components/PlayerCard";
+import { ScoreEntryClient, type EntryMatch } from "@/components/ScoreEntryClient";
+import { cardConflictWords, tapConflictWords, writeWhatChanged, type CardCell, type HoleConflict } from "@/lib/domain/card-write";
+import { cardRevision, MATCH_CHANGED_ELSEWHERE } from "@/lib/domain/pending-card";
+import { holedIn, type KeptHole } from "@/lib/domain/phone-card";
+import { cleanSaveFrom, judgeSave, onEveryHole, ordered, orderOfTheWhole, pressOnTheWhole, readSends, sendsAfter, wholeIsOwn, type OrderAnswer, type Page, type SaveFrom, type Sends } from "@/lib/domain/save-order";
+import { asTheClubHadIt, changedSince, ninesOnIt, refusedOver, resultOver, stoodInstead, type ResultSaved } from "@/lib/domain/result-over-holes";
+import { marginToHoles } from "@/lib/domain/match";
+import { NO_NINES, readResultOnly, resultOnlyColumn, type ResultOnly } from "@/lib/domain/result-only";
+import type { HoleResult } from "@/lib/domain/types";
+
+/**
+ * THE SAME SCREENS, TOLD THE CLUB'S WRITE NUMBER, AND A CLUB THAT READS THE ORDER THEY SAY (24 Dec 2026). `lost-score-doors` has the
+ * screens, the phone and the way a save is held, lost and answered; the pages there are never told a number, so they say no order,
+ * and stand for a page from before this. Here the number is drawn with the card, and each save is judged by the club's own rule
+ * (`judgeSave`), with the presses it keeps (`sendsAfter`).
+ */
+export const four = { pars: [4, 4, 4, 4], strokeIndex: [1, 2, 3, 4], holes: 4 };
+const HOLES = 4;
+/** The card as its row holds it, beside `club.held`. */
+export const row = { writeNo: 0, sends: readSends("", HOLES) as Sends };
+/** The number of the first hole: `page`, as the card is drawn; `club`, as its answers name a hole. A match may be played over another nine than its round. */
+export const nines = { page: 1, club: 1 };
+/** The holes an answer names, by their number at the club. */
+const byNumber = (at: readonly number[]) => at.map((i) => i + nines.club);
+/** Every order exactly as it was posted, whatever the club made of it. */
+export const posted: { order: SaveFrom | undefined; card: Card }[] = [];
+
+/** One write to the row, by whoever: the number moves on where a hole changed. */
+function write(after: Card, page: Page | null, took: readonly number[]) {
+  const before = club.held;
+  const moved = after.some((v, i) => v !== (before[i] ?? null));
+  row.sends = sendsAfter({ sends: row.sends, no: row.writeNo + 1, before, after, page, took, whole: false });
+  if (moved) row.writeNo += 1;
+  club.held = [...after];
+}
+
+/** Clear, one press on the whole of it: `clearMatch`. */
+function clearedInOrder(page: Page): Said {
+  const press = pressOnTheWhole(page) ?? 0;
+  const is = orderOfTheWhole({ page, press, writeNo: row.writeNo, sends: row.sends, stored: club.held, cards: [] });
+  if (is === "since") return { ok: false, stored: [...club.held], words: MATCH_CHANGED_ELSEWHERE, writeNo: row.writeNo };
+  if (is === "older") return { ok: true, stored: [...club.held], words: "", writeNo: row.writeNo, notIn: byNumber(club.held.flatMap((v, i) => (v === null ? [] : [i]))) };
+  const none: Card = club.held.map(() => null);
+  row.writeNo += 1;
+  row.sends = sendsAfter({ sends: row.sends, no: row.writeNo, before: club.held, after: none, page: onEveryHole(page, press, HOLES), took: none.map((_, i) => i), whole: true });
+  club.held = none;
+  return { ok: true, stored: [...none], words: "", writeNo: row.writeNo };
+}
+
+/** What the club makes of one save. */
+export function judged(sent: Sent): Said {
+  // Score entry's tapped match names the cards it may have started from: one of them is there, or it cannot say which hole it read.
+  const named = sent.from?.some((card) => cardRevision(card) === cardRevision(club.held)) ? club.held : null;
+  const from = cleanSaveFrom(sent.order, HOLES);
+  if (typeof from === "string" && !sent.read) {
+    const was = club.held;
+    const said = clubWrites(sent);
+    const now = club.held;
+    club.held = was;
+    if (said.ok) write(now, null, []);
+    return { ...said, stored: [...club.held], writeNo: row.writeNo };
+  }
+  const read = sent.read ?? named;
+  if (typeof from === "string") {
+    const verdict = writeWhatChanged<Card[number]>({ read: read ?? [], sent: sent.card, stored: club.held });
+    if (!verdict.ok) {
+      const tapped = verdict.conflicts.some((c) => typeof c.mine === "string" || typeof c.theirs === "string");
+      return { ok: false, stored: [...club.held], words: tapped ? tapConflictWords(verdict.conflicts) : cardConflictWords(verdict.conflicts as HoleConflict[]), writeNo: row.writeNo };
+    }
+    write(verdict.card, null, []);
+    return { ok: true, stored: [...club.held], words: "", writeNo: row.writeNo };
+  }
+  const page: Page = { key: `ann.${from.p}`, seen: from.seen, n: from.n };
+  if (sent.clear) return clearedInOrder(page);
+  const verdict = judgeSave({ page, writeNo: row.writeNo, sends: row.sends, sent: sent.card, stored: club.held, read });
+  if (!verdict.ok) return { ok: false, stored: [...club.held], words: sent.from ? MATCH_CHANGED_ELSEWHERE : sent.id === "m1:A" ? "This card was changed elsewhere." : "Two scores for one hole.", writeNo: row.writeNo, disputed: byNumber(verdict.disputed) };
+  write(club.held.map((v, i) => (verdict.write.includes(i) ? (sent.card[i] ?? null) : v)), page, verdict.took);
+  return { ok: true, stored: [...club.held], words: "", writeNo: row.writeNo, ...(verdict.notIn.length > 0 ? { notIn: byNumber(verdict.notIn) } : {}) };
+}
+
+/** Somebody else, or a file, gives a hole its score at the club: a write like any other, and none of this page's. */
+export const theClubPuts = (hole: number, v: Card[number]) => write(club.held.map((was, i) => (i === hole - 1 ? v : was)), null, []);
+
+/** Called after `aFreshPhoneForEachRow`: a club with nothing written, that reads the order of each save. */
+export const aClubThatReadsTheOrder = () => {
+  beforeEach(() => {
+    row.writeNo = 7;
+    row.sends = readSends("", HOLES);
+    Object.assign(nines, { page: 1, club: 1 });
+    posted.length = 0;
+    club.send = (sent) => {
+      club.carried.push(sent);
+      posted.push({ order: sent.order, card: sent.card });
+      let wrote = false;
+      const take = () => {
+        const said = judged(sent);
+        wrote = said.ok;
+        return said;
+      };
+      return post<Said>(take, (words) => ({ ok: false, stored: null, words, ...(wrote ? { mayHold: true } : {}) }));
+    };
+  });
+};
+
+/** One match as its row holds it. */
+export type MatchHeld = { holes: HoleResult[]; resultOnly: string; forfeitedBy: string };
+/**
+ * ONE MATCH AT THE CLUB THAT IS TAPPED HOLE BY HOLE AND ENTERED AS A FINAL RESULT, each save judged in its order: what `writeTappedHoles`
+ * and `applyMatchResult` ask, over a row that is held here. A save that says no order is judged by the two rules that were there before.
+ */
+export function aMatchAtTheClub(total: number, first: MatchHeld) {
+  let held = first;
+  /** The mark as its column has it: a hole tapped over a result leaves it there, lapsed, though `held` says there is none. */
+  let mark = first.resultOnly;
+  let writeNo = 7;
+  let sends: Sends = readSends("", total);
+  const blank: HoleResult[] = new Array<HoleResult>(total).fill(null);
+  const everyHole = blank.map((_, i) => i);
+  const pageSaying = (order: SaveFrom | undefined): Page | null => {
+    const from = cleanSaveFrom(order, total);
+    return typeof from === "string" ? null : { key: `ann.${from.p}`, seen: from.seen, n: from.n };
+  };
+  const put = (next: MatchHeld, page: Page | null, took: readonly number[], whole: boolean) => {
+    writeNo += 1;
+    sends = sendsAfter({ sends, no: writeNo, before: held.holes, after: next.holes, page, took, whole });
+    held = next;
+    if (whole) mark = next.resultOnly;
+  };
+  /** A press that says what the match holds already is kept, and nothing else moves. */
+  const keepThePress = (page: Page, took: readonly number[]) => {
+    sends = sendsAfter({ sends, no: writeNo, before: held.holes, after: held.holes, page, took, whole: false });
+  };
+  return {
+    held: () => held,
+    writeNo: () => writeNo,
+    /** Somebody else enters the match, or clears it: one press on the whole of it, and none of this page's. */
+    somebodyElsePuts: (next: MatchHeld): void => put(next, null, [], true),
+    concededBy: (side: string): void => {
+      held = { ...held, forfeitedBy: side };
+      writeNo += 1;
+    },
+    takesHoles: (sent: HoleResult[], read: HoleResult[], order: SaveFrom | undefined): { ok: boolean; error?: string; holes?: HoleResult[] } & OrderAnswer => {
+      const page = pageSaying(order);
+      const aResult = held.resultOnly !== "";
+      const elsewhere = { ok: false, error: "This match was entered as a final result. Nothing was overwritten. Reload to see it.", writeNo };
+      const asRead = held.holes.every((h, i) => h === (read[i] ?? null));
+      if (page === null) {
+        if (aResult && !asRead) return elsewhere;
+        const old = writeWhatChanged<HoleResult>({ read, sent, stored: held.holes });
+        if (!old.ok) return { ok: false, error: tapConflictWords(old.conflicts), holes: held.holes, writeNo };
+        if (old.wrote.length > 0) put({ ...held, holes: old.card, resultOnly: "" }, null, [], false);
+        return { ok: true, holes: held.holes, writeNo };
+      }
+      // No hole of a result was played, so its card is blank: for the page that entered it, and for one that has read it.
+      const own = aResult && wholeIsOwn({ page, sends, stored: held.holes });
+      const stored = aResult ? blank : held.holes;
+      const verdict = judgeSave({ page: own ? { ...page, seen: writeNo } : page, writeNo, sends, sent, stored, read: aResult ? (own || asRead ? blank : null) : read });
+      if (!verdict.ok) return aResult ? elsewhere : { ok: false, error: tapConflictWords(verdict.disputed.map((index) => ({ index }))), holes: held.holes, writeNo, disputed: byNumber(verdict.disputed) };
+      const { write: wrote, took, notIn } = verdict;
+      if (wrote.length > 0) put({ ...held, holes: stored.map((h, i) => (wrote.includes(i) ? (sent[i] ?? null) : h)), resultOnly: "" }, page, took, false);
+      else if (!aResult && took.length > 0) keepThePress(page, took);
+      return { ok: true, holes: held.holes, writeNo, ...(notIn.length > 0 ? { notIn: byNumber(notIn) } : {}) };
+    },
+    /** `nines`: as the save gave them, for the answer; null where the page asks for none. They are in `writing` too. */
+    takesResult: (writing: { holes: HoleResult[]; resultOnly: string }, startedFrom: HoleResult[][], order: SaveFrom | undefined, unpressed?: boolean, nines: ResultOnly | null = null): ResultSaved => {
+      const column = { holes: JSON.stringify(held.holes), resultOnly: mark };
+      const over = resultOver({ row: column, total, writing, startedFrom, undoesConcession: held.forfeitedBy !== "", pressed: unpressed !== true });
+      const page = pageSaying(order);
+      const press = page === null ? null : pressOnTheWhole(page);
+      const whole = page === null || press === null ? null : onEveryHole(page, press, total);
+      if (whole !== null && press !== null) {
+        const is = orderOfTheWhole({ page: whole, press, writeNo, sends, stored: held.holes, cards: [] });
+        if (is === "older") {
+          const notIn = everyHole.filter((i) => held.holes[i] !== writing.holes[i]);
+          return { ok: true, writeNo, ...stoodInstead(column, total, notIn, writing), ...ninesOnIt(nines, column), ...(notIn.length > 0 ? { notIn: byNumber(notIn) } : {}) };
+        }
+        if (over === "already") keepThePress(whole, everyHole);
+        // What the match may hold is asked before who wrote it since, as at the doors.
+        else if (over === "write" && is === "since") return { ...changedSince(column, total), writeNo };
+      }
+      if (over === "already") return { ok: true, writeNo, ...ninesOnIt(nines, writing) };
+      if (over !== "write") return { ...refusedOver(over), writeNo };
+      const goesIn = asTheClubHadIt(column, writing, unpressed !== true);
+      put({ ...goesIn, forfeitedBy: "" }, whole, whole === null ? [] : everyHole, true);
+      return { ok: true, writeNo, ...ninesOnIt(nines, goesIn) };
+    },
+  };
+}
+
+/** A Final result as the club stores it, over a round of so many holes. */
+export const resultWritten = (winner: "A" | "B" | "H", margin: string, total: number, nines: ResultOnly = NO_NINES): MatchHeld => {
+  const holes = marginToHoles(winner, margin, total);
+  return { holes, resultOnly: resultOnlyColumn(holes, nines), forfeitedBy: "" };
+};
+/**
+ * SCORE ENTRY ON ONE MATCH ENTERED AS A FINAL RESULT, AND THAT MATCH AT THE CLUB (25 Dec 2026). Every answer carries the match as it is
+ * held, as `applyMatchResult` and `saveMatchHoles` do. Called in a row, after `aFreshPhoneForEachRow`. `asksNines`: a Nassau reads the match.
+ */
+export function aDeskWithAResult(at: ReturnType<typeof aMatchAtTheClub>, asksNines = false): Door {
+  const none = [null, null, null, null];
+  const match = () => ({ ...at.held(), holes: JSON.stringify(at.held().holes), absentSide: "", scoreStatus: "pending", kept: null, writeNo: at.writeNo() });
+  club.result = (winner, margin, from, order, nines) =>
+    post<unknown>(() => ({ ...at.takesResult(resultWritten(winner, margin, HOLES, nines ?? NO_NINES), from, order, false, nines), match: match() }), (error) => ({ ok: false, error }));
+  club.send = (sent) =>
+    post<Said>(() => {
+      const read = sent.from?.find((card) => cardRevision(card) === cardRevision(at.held().holes)) ?? none;
+      const res = at.takesHoles(sent.card as HoleResult[], read as HoleResult[], sent.order);
+      return { ok: res.ok, stored: res.holes ?? null, words: res.error ?? "", ...ordered(res) };
+    }, (words) => ({ ok: false, stored: null, words }));
+  const screen = () => {
+    const entry: EntryMatch = {
+      id: "m1", aId: "a", bId: "b", aName: "Ann Zz", bName: "Ben Zz", aHandicap: 0, bHandicap: 0, groupName: "", round: 1, label: "Match 1", status: "pending",
+      holes: at.held().holes, aStrokes: none, bStrokes: none, writeNo: at.writeNo(), ...(at.held().resultOnly ? { resultOnly: readResultOnly(at.held()) ?? NO_NINES } : {}), ...(asksNines ? { asksNines } : {}),
+    };
+    return <ScoreEntryClient pars={four.pars} strokeIndex={four.strokeIndex} matches={[entry]} format="Match Play" isStaff scoreInput="match-result" />;
+  };
+  return { ...DESK_GRID, key: "desk result", name: "Score entry's Final result", screen };
+}
+
+export const sides = { sides: { ids: ["", ""] as [string, string], names: ["", ""] as [string, string] }, drawnAgain: false, kept: null };
+/** `numbered`: the page was drawn with the club's number. One from before this was not. */
+export const tapped = (numbered = true) => (
+  <MatchKeeper {...sides}
+    match={{ ...pair, holes: club.held as HoleResult[], ...(numbered ? { writeNo: row.writeNo } : {}) }} holes={HOLES} pars={four.pars} firstHole={nines.page} stageId="s1" saveResult={async () => ({ ok: true })}
+    saveHoles={async (_id, card, read, _seen, _madeIn, order) => {
+      const res = await club.send!({ card, read, id: "m1", order });
+      const held = res.stored ? { holes: res.stored as HoleResult[] } : {};
+      return res.ok ? { ok: true, ...held, ...ordered(res) } : { ok: false, error: res.words, ...held, ...ordered(res) };
+    }}
+  />
+);
+export const strokes = (sideBall: boolean, numbered = true) => (
+  <MatchStrokeKeeper {...sides}
+    {...four} yards={[]} firstHole={nines.page} stageId="s1" holderId="ann" holderName="Ann Zz"
+    match={{ ...pair, holes: [null, null, null, null] }}
+    card={{ strokes: club.held as CardCell[], pickUps: sideBall, shots: [], sideBall, ...(numbered ? { writeNo: row.writeNo } : {}) }}
+    save={async (_id, card, read, _seen, _madeIn, order) => {
+      const res = await club.send!({ card: card as Card, read: read as Card, id: "ann", order });
+      if (!res.stored) return { ok: false, error: res.words };
+      const cells = res.stored as CardCell[];
+      const stands = cells.map((v) => (typeof v === "number" ? v : null));
+      return res.ok ? { ok: true, card: stands, cells, ...ordered(res) } : { ok: false, error: res.words, card: stands, theirs: cells, ...ordered(res) };
+    }}
+  />
+);
+
+const holed = (card: Card): KeptHole[] => card.map((v) => (v === null ? null : holedIn(v as number)));
+/** The signed-in player's own stroke card, `/me/card`. */
+export const myCard = (numbered = true) => (
+  <PlayerCard
+    {...four} firstHole={nines.page} stageId="s1" playerId="ann" playerName="Ann Zz" roundLabel="Round 1" yards={[]} shotsPerHole={[0, 0, 0, 0]} status="entered"
+    initialStrokes={holed(club.held)} initialRevision={cardRevision(club.held)} {...(numbered ? { initialWriteNo: row.writeNo } : {})}
+  />
+);
+/** A partner's card kept on this phone. By round code its save is the page's own; signed in, `saveScorecard`. */
+const savePartnerByCode: ComponentProps<typeof GroupScoring>["savePartner"] = async (_stage, id, card, _revision, read, order) => {
+  const plain = (c: readonly KeptHole[]): Card => c.map((v) => (v === null ? null : Number(String(v).replace(/[^0-9]/g, ""))));
+  const res = await club.send!({ card: plain(card), read: plain(read), id, order });
+  if (!res.stored) throw new Error(res.words);
+  const [stored, revision] = [holed(res.stored), cardRevision(res.stored)];
+  return res.ok ? { ok: true, revision, stored, ...ordered(res) } : { ok: false, conflict: { revision, strokes: stored }, ...ordered(res) };
+};
+export const partnersCard = (savePartner: ComponentProps<typeof GroupScoring>["savePartner"], numbered = true) => (
+  <GroupScoring
+    {...four} firstHole={nines.page} stageId="s1" yards={[]} me={{ id: "me", name: "Ann Zz" }} myStrokes={[null, null, null, null]} onSetMine={() => {}}
+    mySync={["sent", "sent", "sent", "sent"]} holding={() => false} savePartner={savePartner}
+    partners={[{ id: "ben", name: "Ben Zz", strokes: holed(club.held), revision: cardRevision(club.held), ...(numbered ? { writeNo: row.writeNo } : {}) }]}
+  />
+);
+
+/** Score entry's match, on the card its round is kept on. One row stands for the match and Ann's card, so one number is drawn with both. */
+const atTheDesk = (keptBy: "hole-results" | "gross-cards", numbered: boolean, casual = false) => {
+  const none = [null, null, null, null];
+  const onStrokes = keptBy === "gross-cards";
+  const match: EntryMatch = {
+    id: "m1", aId: "a", bId: "b", aName: "Ann Zz", bName: "Ben Zz", aHandicap: 0, bHandicap: 0, groupName: "", round: 1, label: "Match 1", status: "pending",
+    holes: onStrokes ? none : (club.held as HoleResult[]), aStrokes: onStrokes ? (club.held as (number | null)[]) : none, bStrokes: none,
+    ...(numbered ? { writeNo: row.writeNo, aWriteNo: row.writeNo, bWriteNo: row.writeNo } : {}),
+  };
+  return <ScoreEntryClient pars={four.pars} strokeIndex={four.strokeIndex} matches={[match]} format="Match Play" isStaff scoreInput={keptBy} casual={casual} />;
+};
+/** Who won each hole, tapped on the grid: its holes are read off its buttons (`onTheGrid`). */
+export const DESK_IN_ORDER: Door = { ...DESK_GRID, screen: () => atTheDesk("hole-results", true) };
+/** The same match in a casual round, one hole at a time. */
+const DESK_TAPPED_IN_ORDER: Door = { ...DESK_TAPPED, screen: () => atTheDesk("hole-results", true, true) };
+/** Ann's strokes in the match. */
+export const DESK_STROKES_IN_ORDER: Door = { ...MATCH_CARD, key: "desk strokes", name: "Score entry's stroke card in a match", id: "A", screen: () => atTheDesk("gross-cards", true) };
+export const DESK_FROM_BEFORE: Door[] = [
+  { ...DESK_IN_ORDER, screen: () => atTheDesk("hole-results", false) },
+  { ...DESK_STROKES_IN_ORDER, screen: () => atTheDesk("gross-cards", false) },
+];
+
+/** Score entry's cards outside a match: a player's strokes and a side's card, each saving by itself (a casual round) and by its Save button. */
+export const DESK_CARDS_IN_ORDER: Door[] = [
+  { ...DESK_CASUAL, screen: () => deskStrokes(true, row.writeNo) },
+  { ...DESK_SAVED, screen: () => deskStrokes(false, row.writeNo) },
+  { ...DESK_SIDE, screen: () => sideEntry(true, row.writeNo) },
+  { ...TEAM, screen: () => sideEntry(false, row.writeNo) },
+];
+
+export const TAPPED_IN_ORDER: Door = { ...TAPPED, screen: () => tapped() };
+export const MATCH_CARD_IN_ORDER: Door = { ...MATCH_CARD, screen: () => strokes(false) };
+export const SIDE_CARD_IN_ORDER: Door = { ...SIDE_CARD, screen: () => strokes(true) };
+export const ROUND_CODE_IN_ORDER: Door = { ...ROUND_CODE, screen: () => byRoundCode({ cardWriteNo: row.writeNo, firstHole: nines.page }) };
+export const MY_CARD_IN_ORDER: Door = { ...MY_CARD, screen: () => myCard() };
+/** The doors where a person is put two figures, and chooses. */
+export const IN_ORDER = [TAPPED_IN_ORDER, MATCH_CARD_IN_ORDER, SIDE_CARD_IN_ORDER, ROUND_CODE_IN_ORDER, MY_CARD_IN_ORDER];
+/** Somebody else's card: the club's figure is taken and said, and the marker presses again. */
+export const PARTNERS_IN_ORDER: Door[] = [
+  { ...PARTNER, screen: () => partnersCard(savePartnerByCode) },
+  { ...PARTNER_SIGNED_IN, screen: () => partnersCard(undefined) },
+];
+const TOLD_THE_NUMBER: Door[] = [...IN_ORDER, ...PARTNERS_IN_ORDER, ...DESK_CARDS_IN_ORDER, DESK_IN_ORDER, DESK_TAPPED_IN_ORDER];
+/** This door on a page that was told the club's number, and so says its order. For the rows written ahead of it (`parked-rows.ts`). */
+export const sayingItsOrder = (d: Door): Door => {
+  const told = TOLD_THE_NUMBER.find((one) => one.key === d.key);
+  if (told === undefined) throw new Error(`No page of "${d.name}" is told the club's number.`);
+  return told;
+};
+/** The same doors on a page drawn before the club said its number. */
+export const FROM_BEFORE: Door[] = [
+  { ...TAPPED, screen: () => tapped(false) },
+  { ...MATCH_CARD, screen: () => strokes(false, false) },
+  { ...SIDE_CARD, screen: () => strokes(true, false) },
+  { ...ROUND_CODE, screen: () => byRoundCode() },
+  { ...MY_CARD, screen: () => myCard(false) },
+  { ...PARTNER, screen: () => partnersCard(savePartnerByCode, false) },
+  { ...PARTNER_SIGNED_IN, screen: () => partnersCard(undefined, false) },
+];

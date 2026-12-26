@@ -2,6 +2,7 @@
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { keepGroup, handOverGroup, confirmPlayMatch, disputePlayMatch, disputePlayCard, certifyPlayCard } from "@/app/actions/play";
+import { ConcessionBeneath } from "./ConcessionBeneath";
 import { Icon } from "./Icon";
 import { inWords, useAction } from "./useAction";
 import { holeNumber } from "@/lib/domain/hole-number";
@@ -323,13 +324,15 @@ export function MatchFollow({ match, holes, firstHole = 1 }: { match: KeptMatch;
   const cells: HoleResult[] = Array.from({ length: holes }, (_, i) => match.holes?.[i] ?? null);
   const [aLabel, bLabel] = matchSideLabels(match);
   const [aMark, bMark] = sideMarks(aLabel, bLabel);
-  const standing = matchStandingText(resolveMatch(cells, storedMatchStart(cells, match.startHole ?? 1)), aLabel, bLabel);
+  const result = resolveMatch(cells, storedMatchStart(cells, match.startHole ?? 1));
+  const standing = matchStandingText(result, aLabel, bLabel);
   return (
     <section aria-label="The match" className="card elev-sm" style={{ gap: 8 }}>
       <span className="card-title">
         {match.aName} v {match.bName}
       </span>
       <p role="status" style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>{standing}</p>
+      <ConcessionBeneath match={match} holes={cells} />
       <div style={{ overflowX: "auto", minWidth: 0 }}>
         <ol aria-label="Who won each hole" style={{ display: "flex", gap: 4, listStyle: "none", margin: 0, padding: 0 }}>
           {cells.map((h, i) => (

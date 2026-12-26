@@ -15,9 +15,11 @@ import { pairingCard } from "./pairing-card";
  * winner and a margin, not a card, so a Nassau's nines are the ones the caller
  * GAVE, or they wait. The train's ruling (8 Dec): a table counts a pairing only
  * once it is FINISHED (`pairingFinished`), every column at once — never a point
- * beside Played 0. Together: a phoned-in Nassau whose nines wait is not
- * finished and puts nothing in the table, not even its overall; one whose nines
- * are given, or a halve (which needs none), is finished at once.
+ * beside Played 0. Together, until 25 Dec: a phoned-in Nassau whose nines waited
+ * put nothing in the table. The Golf Pro's ruling of 25 Dec 2026 replaced that: the
+ * match is over, so it is finished at once and its overall point counts; each nine
+ * counts when it is given, or when the result proves it. The whole of that ruling is
+ * `a-nine-nobody-gave-is-nobodys.test.ts`.
  *
  * Every pairing here starts as the STORED ROW — the card `marginToHoles` writes
  * and the mark `resultOnlyColumn` writes beside it, both as strings — and is read
@@ -40,12 +42,13 @@ function storedRow(winner: NineResult, margin: string, nines: ResultOnly = NO_NI
     resultOnly: resultOnlyColumn(card, ninesToKeep(winner, 18, nines)),
     scoreStatus,
     forfeitedBy,
+    absentSide: "",
   };
 }
 
 /** Read back as on a reload: held off the board if disputed, then the table's reading. */
 const readBack = (row: ReturnType<typeof storedRow>, roundClosed: boolean, wentOff = 1) =>
-  teamMatchPairingFromRow(onBoard(row), { wentOff, roundClosed, rule: "to-the-closeout", weekHoles: 18 });
+  teamMatchPairingFromRow(onBoard(row), { wentOff, roundClosed, rule: "to-the-closeout", weekHoles: 18, event: { status: "live", completedAt: null } });
 
 function table(row: ReturnType<typeof storedRow>, system: LeaguePointsSystem, roundClosed: boolean, wentOff = 1) {
   const rows = teamMatchStandings(["t1", "t2"], [readBack(row, roundClosed, wentOff)], [], system);
@@ -85,26 +88,27 @@ describe("a phoned-in win: zz-Ann's pair 2 UP", () => {
     expect(meeting(storedRow("A", "2 UP"), "holes", false)).toEqual([10, 8]);
   });
 
-  it('"nassau", no nines given, round open: not finished — nothing in the table, not even the overall, and the row says why', () => {
+  it('"nassau", no nines given, round open: the match is over, so the overall counts in every column, and the row says what waits', () => {
     const row = storedRow("A", "2 UP");
     const { t1, t2 } = table(row, "nassau", false);
-    expect([t1.points, t2.points]).toEqual([0, 0]);
-    expect([t1.played, t2.played]).toEqual([0, 0]);
-    expect([t1.wins, t2.losses]).toEqual([0, 0]);
-    expect(t1.holesDiff).toBe(0);
-    expect(t1.waiting).toEqual(["Not in the table yet. Waiting on the front and back nine."]);
-    expect(t2.waiting).toEqual(["Not in the table yet. Waiting on the front and back nine."]);
-    expect(meeting(row, "nassau", false)).toEqual([0, 0]);
+    expect([t1.points, t2.points]).toEqual([1, 0]);
+    expect([t1.played, t2.played]).toEqual([1, 1]);
+    expect([t1.wins, t2.losses]).toEqual([1, 1]);
+    expect([t1.holesDiff, t2.holesDiff]).toEqual([2, -2]);
+    expect(t1.waiting).toEqual(["Overall counted. Waiting on the front and back nine."]);
+    expect(t2.waiting).toEqual(["Overall counted. Waiting on the front and back nine."]);
+    expect(meeting(row, "nassau", false)).toEqual([1, 0]);
   });
 
-  it('"nassau", no nines given, round CLOSED: still not finished — a nine nobody reported is not a walk-in, and is never halved', () => {
+  it('"nassau", no nines given, round CLOSED: the same — a nine nobody reported is not a walk-in, and is never halved', () => {
     const row = storedRow("A", "2 UP");
     const p = readBack(row, true);
-    expect(pairingFinished(p, "nassau")).toBe(false);
-    expect(finishedPairingPoints(p, "nassau")).toEqual([0, 0]);
+    expect(pairingFinished(p, "nassau")).toBe(true);
+    expect(finishedPairingPoints(p, "nassau")).toEqual([1, 0]);
     const { t1 } = table(row, "nassau", true);
-    expect([t1.points, t1.played]).toEqual([0, 0]);
-    expect(meeting(row, "nassau", true)).toEqual([0, 0]);
+    expect([t1.points, t1.played]).toEqual([1, 1]);
+    expect(t1.waiting).toEqual(["Overall counted. Waiting on the front and back nine."]);
+    expect(meeting(row, "nassau", true)).toEqual([1, 0]);
   });
 
   it("the question asked before a round is closed does not count it: closing halves nothing here, so it may not say so", () => {
@@ -181,16 +185,16 @@ describe("a phoned-in halve in a Nassau", () => {
   });
 });
 
-describe("a forfeit stored on a phoned-in Nassau (Golf Pro ruling, 9 Dec 2026: the nines WAIT, never dropped)", () => {
+describe("a forfeit stored on a phoned-in Nassau (Golf Pro ruling, 9 Dec 2026: the nines WAIT, never conceded)", () => {
   it("is ignored: the result was decided and its nines were played, so nothing is conceded and nothing goes to the other side", () => {
     // Worked by hand: Rule 3.2b(1) allows a concession only before the match is decided. zz-Ann's pair won 2 UP, so a
     // forfeit by zz-Ann's pair later concedes nothing. Counting it would hand zz-Bea's pair the two waiting nines and
-    // the overall (0-3), on golf nobody reported. The pairing still waits for its nines: 0-0, not finished.
+    // the overall (0-3), on golf nobody reported. The overall is zz-Ann's pair's, 1-0, and the nines wait.
     for (const gone of ["t1", "t2"]) {
       const p = readBack(storedRow("A", "2 UP", NO_NINES, "final", gone), true);
       expect(p.forfeitedBy, "the forfeit is on the row").toBe(gone === "t1" ? "A" : "B");
-      expect(pairingFinished(p, "nassau")).toBe(false);
-      expect(finishedPairingPoints(p, "nassau")).toEqual([0, 0]);
+      expect(pairingFinished(p, "nassau")).toBe(true);
+      expect(finishedPairingPoints(p, "nassau")).toEqual([1, 0]);
       expect(finishedPairingPoints(p, "match")).toEqual([1, 0]);
       expect(pairingWinner(p, "match")).toBe("A");
     }
@@ -211,7 +215,7 @@ describe("what decides a pairing is REQUIRED, so a table written later cannot re
     const src = readSource("src/lib/domain/league-meeting.ts");
     const at = src.indexOf("export interface PairingCard {");
     const body = src.slice(at, src.indexOf("\n}", at));
-    for (const field of ["holes", "startHole", "rule", "roundClosed", "forfeitedBy", "weekHoles", "resultOnly"]) expect(body).toContain(`\n  ${field}: `);
+    for (const field of ["holes", "startHole", "rule", "roundClosed", "forfeitedBy", "weekHoles", "resultOnly", "resultsFinal"]) expect(body).toContain(`\n  ${field}: `);
     expect(body).not.toMatch(/\w\?:/);
     // CONTROL: the check sees an optional field.
     expect("  resultOnly?: ResultOnly | null;").toMatch(/\w\?:/);

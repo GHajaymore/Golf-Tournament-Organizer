@@ -1,5 +1,6 @@
 import { COURSE_REF } from "@/lib/services/course-resolution";
 import { prisma } from "@/lib/db";
+import { cardKey, numberOfANewCard } from "@/lib/domain/save-order";
 import { sideNamesOf } from "@/lib/services/side-names";
 import { getPlaySession, type PlaySession } from "@/lib/play-auth";
 import { NOT_IN_THIS_ROUND, playEndedWords } from "@/lib/play-ended";
@@ -216,6 +217,8 @@ async function playRound({ session, searchParams }: { session: PlaySession; sear
     locale: (await formattingForEvent(event.id)).locale,
     mine: [...drawn, ...groupDrawn].map((m) => m.id),
     offered: codeStage && lineupHidden(codeStage) ? null : { matches: await pairsOf(session.stageId) },
+    // The scorer's card has the whole group's. A phone that follows holds none to send, so the group's are not its to send either.
+    cards: { stageId: session.stageId, drawn: keeping ? [session.playerId, ...keeping.members] : [session.playerId] },
   };
   /**
    * This round's course was chosen after it was scored, and his own strokes or his own match moved with it: said over his card.
@@ -339,7 +342,8 @@ async function playRound({ session, searchParams }: { session: PlaySession; sear
       // `format` too: a Modified Stableford round is won on points whatever the
       // basis says, and `cardTotals` needs the format to know that.
       // `closedAt`: a closed round scores a blank as the board does (`blankHolePoints`).
-      select: { id: true, type: true, holes: true, nine: true, scoringBasis: true, format: true, courseId: true, closedAt: true },
+      // `cleared`: the number a card nobody has begun starts from, where a Clear took the one before it (`numberOfANewCard`).
+      select: { id: true, type: true, holes: true, nine: true, scoringBasis: true, format: true, courseId: true, closedAt: true, cleared: true },
     });
 
     /**
@@ -404,7 +408,7 @@ async function playRound({ session, searchParams }: { session: PlaySession; sear
       // erase a round somebody entered on the ninth tee.
       const existing = await prisma.scorecard.findFirst({
         where: { eventId: event.id, stageId: cardStage.id, playerId: session.playerId },
-        select: { strokes: true, pickUpMarks: true, status: true },
+        select: { strokes: true, pickUpMarks: true, status: true, writeNo: true },
       });
       const holeCount = holesPlayed(cardStage.holes);
       // Each hole's figure with what was said of it, so a pick-up opens as one and a score as a score.
@@ -456,7 +460,7 @@ async function playRound({ session, searchParams }: { session: PlaySession; sear
       const mateCards = mates.length
         ? await prisma.scorecard.findMany({
             where: { eventId: event.id, stageId: cardStage.id, playerId: { in: mates } },
-            select: { playerId: true, strokes: true, pickUpMarks: true, status: true },
+            select: { playerId: true, strokes: true, pickUpMarks: true, status: true, writeNo: true },
           })
         : [];
       const cardsByPlayer: Record<string, KeptHole[]> = Object.fromEntries(
@@ -472,6 +476,7 @@ async function playRound({ session, searchParams }: { session: PlaySession; sear
                 name: memberNames.get(id) ?? "",
                 strokes: cardsByPlayer[id] ?? [],
                 revision: "",
+                writeNo: mateCards.find((c) => c.playerId === id)?.writeNo ?? numberOfANewCard(cardStage.cleared, cardKey({ playerId: id })),
                 status: mateCards.find((c) => c.playerId === id)?.status,
                 shots: roundCard
                   ? Array.from({ length: holeCount }, (_, h) => holeStrokesReceived(theirs, roundCard.strokeIndex[h] ?? 18, holeCount))
@@ -509,6 +514,7 @@ async function playRound({ session, searchParams }: { session: PlaySession; sear
           strokeIndex={roundCard?.strokeIndex ?? []}
           firstHole={firstHoleOf(roundCard)}
           card={entered}
+          cardWriteNo={existing?.writeNo ?? numberOfANewCard(cardStage.cleared, cardKey({ playerId: session.playerId }))}
           /* Signed already (or approved): the card opens saying so, not offering to be signed again
              (2026-10-21 — found by the first browser test to certify a card by code). */
           signed={existing?.status === "certified" || existing?.status === "approved"}

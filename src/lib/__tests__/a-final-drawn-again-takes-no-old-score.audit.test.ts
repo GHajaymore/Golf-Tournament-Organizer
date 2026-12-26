@@ -1612,35 +1612,42 @@ describe("section 10, n13 rows, a press refused for the old pair (RED on main un
       expect(raced.ran, "its tries were not all beaten: this step did not run").toBe(8);
       expect(res.ok).toBe(false);
       expect((await w.now()).tapped[0], "CONTROL: hole 1 did not land").toBeNull();
-      expect(withNoCard(res), "a hole the club takes in a moment is put away as one it never will").toEqual({ wait: "later", fate: "again" });
+      expect(withNoCard(res), "a hole the club takes in a moment is put away as one it never will").toEqual({ wait: "moment", fate: "again" });
       expect(await answered(() => taps(w, won("A"))), "CONTROL: the same send a moment later is taken").toMatchObject({ ok: true });
     });
 
-    /**
-     * A STROKE CARD IS NEVER BEATEN TO ITS WRITE NOW: it holds the match for itself first (`putSideCard`), and the other phone waits.
-     * So the two rows below: both are in, and what is refused only for now is the wait that ran out.
-     */
     const CARDS = DOORS.flatMap((d) => [{ ...d, first: false, which: "a card already in" }, { ...d, first: true, which: "the side's first card" }]);
     const hers = async (w: Final) => JSON.parse((await cardsOf(w.oldId)).find((c) => c.slot === "A")?.strokes ?? "null") as Cell[] | null;
     const givenHole2 = async (w: Final) => void (await watch.matchScorecard.create({ data: { eventId: w.eventId, matchId: w.oldId, slot: "A", strokes: JSON.stringify(strokes(null, 4)) } }));
     const atItsWrite = (first: boolean): Fires => (model, op) => model === "MatchScorecard" && op === (first ? "createMany" : "updateMany");
 
-    it.each(CARDS)("$door, strokes, $which: the wait for the match runs out as it writes: nothing is in, for now, and it goes again", async ({ as, card: sends, first }) => {
+    /**
+     * Another phone's card for the same match cannot land between this one's read and its write: the match is held for each in turn.
+     * What is left is a wait that ran out, as the database says it (`refusedIfBusy`), and a card whose own record of its presses moved.
+     */
+    const HELD_UP = [
+      { which: "a card already in, the tournament busy as it is written", first: false, busy: true },
+      { which: "the side's first card, the tournament busy as it is written", first: true, busy: true },
+      { which: "a card already in, a press kept beside it since it was read", first: false, busy: false },
+    ];
+    it.each(DOORS.flatMap((d) => HELD_UP.map((h) => ({ ...d, ...h }))))("$door, strokes, $which: for now, and it goes again (RED before)", async ({ as, card: sends, first, busy }) => {
       const w = await final(false, "cards");
       if (!first) await givenHole2(w);
       const before = await hers(w);
       raced.arms.push({
         when: atItsWrite(first),
         run: async () => {
-          throw new Error("canceling statement due to lock timeout");
+          if (busy) throw new Error("canceling statement due to lock timeout");
+          await watch.matchScorecard.updateMany({ where: { matchId: w.oldId, slot: "A" }, data: { sends: JSON.stringify({ h: [], p: [] }) } });
         },
       });
       as(w);
       const res = await answered(() => sends(w, strokes(5)));
       expect(raced.ran, "the card never reached its write: this step did not run").toBe(1);
-      expect(res).toMatchObject({ ok: false, error: expect.stringMatching(/being saved right now/) });
+      expect(res.ok).toBe(false);
+      if (busy) expect(res.error).toMatch(/being saved right now/);
       expect(await hers(w), "half a save is in").toEqual(before);
-      expect(withNoCard(res), "a card the club takes in a moment is put away as one it never will").toEqual({ wait: "later", fate: "again" });
+      expect(withNoCard(res), "a card the club takes in a moment is put away as one it never will").toEqual({ wait: "moment", fate: "again" });
       expect(await answered(() => sends(w, strokes(5))), "CONTROL: the same send a moment later is taken").toMatchObject({ ok: true });
     });
 
@@ -1677,6 +1684,75 @@ describe("section 10, n13 rows, a press refused for the old pair (RED on main un
       await watch.matchScorecard.create({ data: { eventId: byCards.eventId, matchId: byCards.oldId, slot: "A", strokes: JSON.stringify(strokes(6)) } });
       as(byCards);
       expect(withNoCard(await answered(() => sends(byCards, strokes(5)))), "strokes").toEqual({ wait: undefined, fate: "kept" });
+    });
+  });
+
+  /**
+   * TWO QUESTIONS OF ONE PRESS, IN THIS ORDER (24 Dec 2026): is this still the match it was made for, and then which press is the newer.
+   * One page of the secretary's sends its first press for Ann v Bea on a poor line. The final is drawn again, and from the same page
+   * the second press goes on Cat v Ann and is in. By hand: the first press is told the final was drawn again. Asked the other way round
+   * it is an older press of that page, and is answered as saved: a press on Ann v Bea counted among Cat v Ann's.
+   */
+  describe("a press for the old pair is not judged among the new pair's", () => {
+    const PAGE = "zzdeskpage1";
+    const from = (press: number) => ({ p: PAGE, seen: 0, n: [press] });
+    /** Where the door reads the match it judges the press by, its own question asked already. */
+    const readsTheMatch: Fires = (model, op, args) => {
+      const { select, include } = args as { select?: Record<string, unknown>; include?: unknown };
+      return model === "Match" && op === "findFirst" && !include && (!select || (select.sends === true && select.stage !== undefined));
+    };
+    const FIRST: { door: string; press: (w: Final) => Promise<unknown>; said: RegExp }[] = [
+      { door: "a Final result", press: (w) => applyMatchResult(w.oldId, "A", "3&2", null, [NONE], [w.ids.ann, w.ids.bea], undefined, undefined, from(1)), said: SAID23.deskResult },
+      { door: "a tapped hole", press: (w) => saveMatchHoles(w.oldId, won("A"), [NONE], undefined, [w.ids.ann, w.ids.bea], undefined, from(1)), said: SAID.desk },
+      { door: "a Clear", press: (w) => clearMatch(w.oldId, [w.ids.ann, w.ids.bea], [NONE], "", { A: [], B: [] }, undefined, from(1)), said: SAID23.deskClear },
+    ];
+    it.each(FIRST)("$door: told the final was drawn again, and nothing of it is kept beside Cat v Ann (RED with the questions the other way round)", async ({ press, said }) => {
+      const w = await final(true);
+      let after: Awaited<ReturnType<Final["now"]>> | undefined;
+      raced.arms.push({
+        when: readsTheMatch,
+        run: async () => {
+          expect(await w.drawAgain(), "fixture: drawn again between the two").toEqual({ ok: true });
+          expect(await answered(() => applyMatchResult(w.oldId, "B", "2&1", null, [NONE], [w.ids.cat, w.ids.ann], undefined, undefined, from(2)) as Promise<Answer>), "fixture: the second press is in").toMatchObject({ ok: true });
+          after = await w.now();
+        },
+      });
+      const res = await answered(() => press(w) as Promise<Answer>);
+      expect(raced.ran, "the door never read the match: this step did not run").toBe(1);
+      expect(after?.sends, "CONTROL: the second press is kept beside Cat v Ann").not.toBe("");
+      toldDrawnAgain(res, "the first press", said);
+      const m = await w.now();
+      expect({ sends: m.sends, holes: m.holes, resultOnly: m.resultOnly, writeNo: m.writeNo }).toEqual({ sends: after?.sends, holes: after?.holes, resultOnly: after?.resultOnly, writeNo: after?.writeNo });
+    });
+
+    /** Ann taps hole 1 and takes it off, and only the second press gets through: the match says what it says already, so only the press is kept. */
+    const offAgain = (w: Final) => answered(() => keepMyMatchHoles(w.oldId, NONE, NONE, [w.ids.ann, w.ids.bea], undefined, { p: "zzannspage1", seen: 0, n: [2] }) as Promise<Answer>);
+    it("a hole taken off, the final drawn again as its press is kept: it is not kept beside Cat v Ann (RED with no pair in that write)", async () => {
+      const w = await final(true);
+      raced.arms.push({
+        when: (model, op, args) => model === "Match" && op === "updateMany" && Object.keys((dataOf(args) ?? {}) as object).join() === "sends",
+        run: async () => {
+          asStaff();
+          expect(await w.drawAgain(), "fixture: drawn again just before").toEqual({ ok: true });
+          asPlayer("ann");
+        },
+      });
+      asPlayer("ann");
+      const res = await offAgain(w);
+      expect(raced.ran, "the press was never kept: this step did not run").toBe(1);
+      expect(res.ok, "answered as saved, for a pair that is no longer drawn").toBe(false);
+      expect((await w.now()).sends, "Ann's press on Ann v Bea is counted on Cat v Ann").toBe("");
+      await newDrawStandsBlank(w, "a hole taken off");
+    });
+
+    it("the presses kept beside Ann v Bea go with the pair when the final is drawn again (RED before the join)", async () => {
+      const w = await final(true);
+      asPlayer("ann");
+      expect(await offAgain(w)).toMatchObject({ ok: true });
+      expect((await w.now()).sends, "CONTROL: her press is kept beside Ann v Bea").not.toBe("");
+      asStaff();
+      expect(await w.drawAgain()).toEqual({ ok: true });
+      expect((await w.now()).sends).toBe("");
     });
   });
 

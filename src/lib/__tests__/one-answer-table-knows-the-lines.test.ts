@@ -154,6 +154,11 @@ describe("the one-answer table names the job of every line the machine says", ()
       ["Round 1 is part played. It can be closed once the last match is finished", "wait"],
       ["Play is suspended in Round 1. Resume play when the course is ready", "wait"],
       ["Round 2 has no date, so players cannot see when they play.", "day"],
+      // A league held on a round (#1837, `heldRoundWords`): a match still out is its scores; every match over is its close.
+      ["Round 1: 5 of 6 matches finished. Round 2 opens when the last one is in, or when you close Round 1.", "score"],
+      ["Open Week 1 scores", "score"],
+      ["Round 1: all 6 matches finished. Round 2 opens on Thu 7 Jan, or sooner if you close Round 1.", "close"],
+      ["Round 1: the match is finished. Round 2 opens on Thu 7 Jan, or sooner if you close Round 1.", "close"],
       // What the broken fallback read: a stop's name and its state say no job.
       ["Round 1 Now", null],
     ];

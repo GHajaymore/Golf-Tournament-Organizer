@@ -309,6 +309,15 @@ function answersOf({ event, stages }: LoadedTournament): { id: string; at: Cours
 }
 
 /**
+ * May this round have a course to choose, off the tournament as its screen has loaded it? Only then is the round itself worth asking
+ * (`roundWithNoCourse`), which reads it, the tournament and its courses again: Score entry asks on every draw, and nearly every round
+ * has its card. With no `courses` loaded there is nothing to tell it by, so it may.
+ */
+export function mayHaveNoCourseChosen(loaded: LoadedTournament, stageId: string): boolean {
+  return loaded.event.courses === undefined || answersOf(loaded).some((r) => r.id === stageId && r.at === "not-chosen");
+}
+
+/**
  * Every round of a tournament that can be put right, in playing order.
  *
  * ASKED ON HOME AND ON EVERY DRAW OF SCORE ENTRY, so from the tournament already loaded. A round with no course is asked for itself.

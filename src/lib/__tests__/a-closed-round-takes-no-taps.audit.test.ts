@@ -301,14 +301,14 @@ describe("every player's match write, closed round", () => {
   it("a team medal card (no match) is refused on a closed round", async () => {
     await signIn("a1");
     const strokes = PARS.map((par, h) => (h % 3 === 0 ? par + 1 : par));
-    expect(await saveTeamScorecard(medalTeam, p.a1, "", strokes), "CONTROL: the open round takes it").toEqual({ ok: true });
+    expect(await saveTeamScorecard(medalTeam, p.a1, "", strokes), "CONTROL: the open round takes it").toEqual({ ok: true, writeNo: expect.any(Number) });
     await prisma.teamScorecard.deleteMany({ where: { stageId: stages.medal } });
     await closeRound(stages.medal);
     expect(await saveTeamScorecard(medalTeam, p.a1, "", strokes)).toEqual({ ok: false, error: ROUND_CLOSED_REFUSAL });
     expect(await prisma.teamScorecard.count({ where: { stageId: stages.medal } })).toBe(0);
     // Staff exemption: the committee writes on a closed round.
     await signIn("org");
-    expect(await saveTeamScorecard(medalTeam, p.a1, "", strokes), "staff are exempt: the committee corrects").toEqual({ ok: true });
+    expect(await saveTeamScorecard(medalTeam, p.a1, "", strokes), "staff are exempt: the committee corrects").toEqual({ ok: true, writeNo: expect.any(Number) });
   });
 });
 
@@ -318,7 +318,7 @@ describe("staff are exempt on a closed round (the committee corrects, or reopens
     await closeRound(stages.holes);
     await signIn("org");
     expect(await keepMyMatchHoles(m.id, tapped("B"))).toMatchObject({ ok: true });
-    expect(await keepMyMatchResult(m.id, "A", "2&1")).toEqual({ ok: true });
+    expect(await keepMyMatchResult(m.id, "A", "2&1")).toEqual({ ok: true, writeNo: expect.any(Number) });
     // As her screen sends it: a Final result is cleared by name (`match-started-from.ts`).
     expect(await clearMatch(m.id, undefined, [JSON.parse((await snapshot(m.id)).holes)])).toMatchObject({ ok: true });
   });
@@ -354,7 +354,7 @@ describe("a result the committee signed off takes no player's write", () => {
     const m = await matchIn(stages.holes);
     await signedOff(m);
     await signIn("org");
-    expect(await keepMyMatchResult(m.id, "B", "3&2")).toEqual({ ok: true });
+    expect(await keepMyMatchResult(m.id, "B", "3&2")).toEqual({ ok: true, writeNo: expect.any(Number) });
     expect((await snapshot(m.id)).scoreStatus).toBe("pending");
   });
 });
@@ -435,10 +435,10 @@ describe("a player's late save and a result in dispute, or one that confirmed it
     // Phoned in as 3&2, then ten holes tapped over it. The older page may still show the result, over a blank card.
     const stood = await put(m.id, "pending", new Date(), WON);
     await marked(resultOnlyColumn(marginToHoles("B", "3&2", 18), NO_NINES));
-    expect(await savePlayMatchHoles(m.id, tapped("B")), "one hole sent, nine blank over the club's").toEqual({ ok: false, error: MATCH_CHANGED_ELSEWHERE });
+    expect(await savePlayMatchHoles(m.id, tapped("B")), "one hole sent, nine blank over the club's").toEqual({ ok: false, error: MATCH_CHANGED_ELSEWHERE, writeNo: expect.any(Number) });
     expect(await snapshot(m.id), "the ten holes stand").toEqual(stood);
     // And a page that says it read the 3&2: refused, and handed the holes that took its place, or the phone has nothing to ask about.
-    expect(await savePlayMatchHoles(m.id, tapped("B"), { readHoles: marginToHoles("B", "3&2", 18) }), "the answer does not say what the club holds now").toEqual({ ok: false, error: MATCH_CHANGED_ELSEWHERE, replaced: TEN_UP });
+    expect(await savePlayMatchHoles(m.id, tapped("B"), { readHoles: marginToHoles("B", "3&2", 18) }), "the answer does not say what the club holds now").toEqual({ ok: false, error: MATCH_CHANGED_ELSEWHERE, replaced: TEN_UP, writeNo: expect.any(Number) });
     expect(await snapshot(m.id), "and the ten holes still stand").toEqual(stood);
     expect(await putRight(m.id), "the same card from a page that says it read the ten").toMatchObject({ ok: true });
     expect((await snapshot(m.id)).holes).toBe(JSON.stringify(tapped("B")));
@@ -481,7 +481,7 @@ describe("a player's late save and a result in dispute, or one that confirmed it
     const m = await matchIn(stages.holes);
     await put(m.id, "disputed", new Date(), WON);
     await signIn("org");
-    expect(await keepMyMatchResult(m.id, "B", "3&2"), "a corrected result").toEqual({ ok: true });
+    expect(await keepMyMatchResult(m.id, "B", "3&2"), "a corrected result").toEqual({ ok: true, writeNo: expect.any(Number) });
     expect((await snapshot(m.id)).scoreStatus).toBe("pending");
 
     await put(m.id, "disputed", new Date(), WON);

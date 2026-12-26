@@ -1,0 +1,12 @@
+-- A cleared card leaves its number on its round (24 Dec 2026), so a save from before a Clear never fills the round again.
+--
+-- A079 keeps, beside each card, which write put each hole there. A Clear of a round takes the card away, and what was kept went
+-- with it: the next card began at nothing, and an old save still on its way was written on it. "cleared" keeps, for each card a
+-- Clear took (a player's stroke card, or a side's card in no match), the number that Clear was, as one JSON object by the card's
+-- key. A card begun after it starts from that number with every hole cleared at it (domain/save-order.ts). A match's cards leave
+-- theirs on the match, which A079 already has.
+--
+-- Adding only, with a constant default: no row is rewritten and none is filled in. '' is "nothing was ever cleared here", which
+-- is judged as every round was before. No trigger. A build that does not know the column goes on working, and a roll-back leaves
+-- it in place. Safe to run twice.
+ALTER TABLE "Stage" ADD COLUMN IF NOT EXISTS "cleared" TEXT NOT NULL DEFAULT '';

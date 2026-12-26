@@ -3,7 +3,6 @@
 import Link from "@/components/RoomLink";
 import { useId, type CSSProperties } from "react";
 import { usePathname } from "next/navigation";
-import "./lifecycle-stepper.css";
 import { Icon } from "./Icon";
 import { LaunchOffer, NowPress, type PublishDialog } from "./next/NowPress";
 import { RefusedAction } from "./RefusedAction";

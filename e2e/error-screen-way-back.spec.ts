@@ -33,6 +33,7 @@ import { DARK_GROUND, LIGHT_GROUND } from "../src/lib/themes";
  *                  button at least 44px tall and 8px from the next
  *   - /live/<zz>   "Enter a round code" to /play (the public board has no club wrapper: the default ground)
  *   - /me when the LAYOUT fails (393): the default dark ground, though the club chose light
+ *   - /dashboard with every LATE style sheet held back 8 s (393): the screen is drawn all the same, inside the 5 s
  * and it SAVES a picture of each, `error-<screen>-<width>-<ground>.png` (`shard-proof/error-screens/`, handed in
  * by CI as an artifact of the shard; `ERROR_SCREEN_CAPTURE=<dir>` puts them elsewhere).
  *
@@ -124,20 +125,30 @@ async function capture(page: Page, testInfo: TestInfo, name: string, ground: Gro
 }
 
 /**
+ * Why the error screen is not there. The server that was never told to fail and the screen that was never drawn look the same from
+ * the heading alone, and a blank page once read as the first of them.
+ */
+async function whyNotDrawn(page: Page, path: string, status: number | undefined): Promise<string> {
+  if (status !== 500) return `${path} answered ${status ?? "nothing"}, not 500: the server was not started with E2E_FORCE_ERROR_KEY (NOT REACHED)`;
+  const held = await page.evaluate(() => ({ id: document.documentElement.id, body: document.body?.innerHTML.length ?? 0 }));
+  return `${path} answered 500, so the server failed on cue, and the error screen was never drawn: <html id="${held.id}">, ${held.body} characters in the body`;
+}
+
+/**
  * Open an address the test server has been told to fail, and wait for the error screen itself.
  * `where` "inside" fails the segment under the layout (the club's ground); "outside" fails the layout.
+ * `from` is the moment the 5 seconds start: the page's load, or its document alone when a test is holding files back.
  */
-async function openFailing(page: Page, path: string, where: "inside" | "outside") {
+async function openFailing(page: Page, path: string, where: "inside" | "outside", from: "load" | "domcontentloaded" = "load") {
   await page.setExtraHTTPHeaders({
     "x-e2e-force-error": E2E_FORCE_ERROR_KEY,
     ...(where === "inside" ? { "x-e2e-force-error-at": "inside" } : {}),
   });
-  await page.goto(path);
+  const answer = await page.goto(path, { waitUntil: from });
   const heading = page.getByRole("heading", { name: /This screen didn.t load/ });
-  await expect(
-    heading,
-    `${path} did not show the error screen: the server was not started with E2E_FORCE_ERROR_KEY (NOT REACHED)`,
-  ).toBeVisible();
+  await expect(heading).toBeVisible().catch(async (e: Error) => {
+    throw new Error(`${await whyNotDrawn(page, path, answer?.status())}\n\n${e.message}`);
+  });
   await expect(heading).toBeFocused();
   return page.locator("main").filter({ has: heading });
 }
@@ -224,6 +235,41 @@ for (const size of SIZES) {
         await expect(main).not.toContainText("zz-error-screen-token");
         expect(await overflowing(page), "the error screen scrolls sideways").toEqual([]);
         await capture(page, testInfo, `error-live-${size.name}-dark`, "dark", false);
+      });
+    });
+
+    /**
+     * A FAILED SCREEN WAITS FOR NO STYLE SHEET THAT COMES LATE (26 Dec 2026). A failed page is drawn in the browser, and nothing of it
+     * is shown until every style sheet it has asked for is in. One that came only with a part loaded late left the page white for a
+     * minute in 50 of 1,200 openings. The order of files that did it cannot be set from here, so this holds what it stood on: a style
+     * sheet the document does not name is kept back 8 s, and the screen has to be there in 5. The rule itself is
+     * `late-parts-bring-no-style.test.ts`. The service worker is blocked, or a file it fetches would pass the hold by.
+     */
+    test.describe("with its late style sheets held back", () => {
+      test.use({ storageState: ORGANIZER, serviceWorkers: "block" });
+      test("the failed dashboard is drawn without waiting for them", async ({ page }, testInfo) => {
+        test.skip(size.name !== "393", "one size is enough to show it");
+        const LATE_BY = 8_000;
+        const named = page
+          .waitForResponse((r) => r.request().isNavigationRequest() && new URL(r.url()).pathname === "/dashboard")
+          .then((r) => r.text())
+          .catch(() => "");
+        const withThePage: string[] = [];
+        const late: string[] = [];
+        await page.route(/\/_next\/static\/css\//, async (route) => {
+          const file = new URL(route.request().url()).pathname.split("/").pop() ?? "";
+          if ((await named).includes(file)) withThePage.push(file);
+          else {
+            late.push(file);
+            await new Promise((r) => setTimeout(r, LATE_BY));
+          }
+          // The page may be gone by then: nobody is waiting for the file.
+          await route.continue().catch(() => {});
+        });
+        await openFailing(page, "/dashboard", "inside", "domcontentloaded");
+        await expect(page.getByRole("link", { name: "Back to the dashboard" })).toBeVisible();
+        testInfo.annotations.push({ type: "style sheets", description: `${withThePage.length} named by the document, held back: ${late.join(", ") || "none"}` });
+        expect(withThePage.length, "CONTROL: no style sheet of the page's own was seen, so nothing late could have been held").toBeGreaterThan(0);
       });
     });
 

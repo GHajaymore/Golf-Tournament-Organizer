@@ -12,17 +12,19 @@ import { courseIdPlayed, roundCourseHandicaps, flightTeeByPlayer, confirmedField
 import { roundHandicapRows } from "./round-handicap";
 import { playersInMatch, roundHandicapExactOf, roundParStrokesOf, type RoundHandicapRow } from "../domain/round-handicap";
 import { hasLeftTheField } from "../domain/left-the-field";
-import { completedBefore, LEAGUE_EVERY_MEETING_FROM, LEAGUE_GROSS_LEVEL_FROM, LEAGUE_OWN_TEES_FROM, LEAGUE_POINTS_TO_CLOSEOUT_FROM, SIDE_PAR_STROKES_FROM, type CompletedOn } from "../domain/rule-dates";
+import { isFinished } from "../domain/lifecycle-state";
+import { completedBefore, LEAGUE_EVERY_MEETING_FROM, LEAGUE_GROSS_LEVEL_FROM, LEAGUE_OWN_TEES_FROM, LEAGUE_POINTS_TO_CLOSEOUT_FROM, MATCH_ENDINGS_FROM, SIDE_PAR_STROKES_FROM, type CompletedOn } from "../domain/rule-dates";
 import {
   leagueHolesRuleFor,
   finishedPairingHoles,
   finishedPairingPoints,
   forfeitThatCounts,
   forfeitingSide,
+  holesForTheTable,
   isLeaguePointsSystem,
   meetingPoints,
   meetingsIn,
-  pairingFinished,
+  pairingSettled,
   type LeaguePointsSystem,
   type PairingResult,
   type PointsCorrection,
@@ -427,7 +429,7 @@ export async function leagueMeetings(
     const cardOf = (holes: PairingResult["holes"], startHole: number): PairingResult => ({
       parentA: clubA,
       parentB: clubB,
-      holes,
+      holes: holesForTheTable(onBoard(m), holes, event),
       startHole,
       rule,
       roundClosed,
@@ -435,6 +437,7 @@ export async function leagueMeetings(
       weekHoles: lengthOf(ownCard),
       // Only while the holes in hand ARE the Final result's: a week read off its cards has none.
       resultOnly: readResultOnly({ holes, resultOnly: m.resultOnly }),
+      resultsFinal: isFinished(event.status),
     });
     // A week goes off in a shotgun, so most of its four-balls do not start on the 1st.
     const played = cardOf(holes, startOf(m, holes).startHole);
@@ -443,6 +446,8 @@ export async function leagueMeetings(
     const differs = (was: PairingResult) => finishedPairingPoints(was, system, matchBonus).some((p, i) => p !== points[i]);
     const corrected: PointsCorrection[] = [];
     if (played.startHole !== 1 && differs(cardOf(holes, 1))) corrected.push("play-order");
+    if (differs({ ...played, holes })) corrected.push("no-show");
+    if (played.resultOnly && rule === "to-the-closeout" && differs({ ...played, rule: "nines-wait" })) corrected.push("final-result");
     if (!isNetBasis(stage.scoringBasis) && strokesGiven === undefined) {
       const withStrokes = holesOff(ownHcp, ownCard, STROKES_AS_PUBLISHED);
       if (differs(cardOf(withStrokes, startOf(m, withStrokes).startHole))) corrected.push("gross");
@@ -464,7 +469,7 @@ export async function leagueMeetings(
       aId: a.id,
       bId: b.id,
       absence: lapsed ? null : marked,
-      finished: pairingFinished(played, system),
+      finished: pairingSettled(played, system),
       points,
       corrected,
       aName: a.name,
@@ -553,7 +558,8 @@ export interface LeagueTable {
   unsettled: number;
   /**
    * Which corrected rules changed the points on it, in a tournament begun
-   * before `LEAGUE_POINTS_TO_CLOSEOUT_FROM` and not completed before it; empty
+   * before the rule was (`LEAGUE_POINTS_TO_CLOSEOUT_FROM`; `MATCH_ENDINGS_FROM`
+   * for a pair that did not turn up) and not completed before it; empty
    * for every other. The table says so in one line (`pointsCorrectedLine`),
    * because a club that read it last week will see it differ.
    */
@@ -881,8 +887,9 @@ export async function leagueTable(
   }));
   const rows = orderClubs(records, chain, h2h);
   const places = placeClubs(records, chain, h2h).map(({ place }) => place);
-  // One begun since never showed the old figures, so it has nothing to say.
-  const corrected = event && event.createdAt.getTime() < LEAGUE_POINTS_TO_CLOSEOUT_FROM.getTime() ? [...moved].sort() : [];
+  // One begun since never showed the old figures, so it has nothing to say: asked of each rule's own day.
+  const began = (why: PointsCorrection) => (why === "no-show" || why === "final-result" ? MATCH_ENDINGS_FROM : LEAGUE_POINTS_TO_CLOSEOUT_FROM).getTime();
+  const corrected = event ? [...moved].filter((why) => event.createdAt.getTime() < began(why)).sort() : [];
   return { rows, places, orderNote: clubOrderNote(chain, tiebreakerLabel), unsettled, corrected, walkover };
 }
 

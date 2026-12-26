@@ -18,12 +18,14 @@ import {
   ninesToKeep,
   readResultOnly,
   resultOnlyColumn,
+  ninesStoodWords,
   savedWithNinesWords,
   type NineResult,
   type ResultOnly,
 } from "@/lib/domain/result-only";
 import { pairingCard } from "./pairing-card";
 import { roundMoneyFinality } from "@/lib/services/expenses";
+import { AS_PLAYED } from "./match-endings";
 
 /**
  * A PHONED-IN RESULT HAS NO HOLES (QS2, QS3, QG2) — every worked case of the
@@ -59,7 +61,7 @@ const card = (s: string): HoleResult[] => [...s].map((c) => (c === "A" || c === 
 const sum = (nets: Array<{ netCents: number }>) => nets.reduce((n, x) => n + x.netCents, 0);
 const net = (nets: Array<{ playerId: string; netCents: number }>, id: string) => nets.find((n) => n.playerId === id)?.netCents ?? 0;
 const nassau = (p: ReturnType<typeof phoned>, a = ["ann"], b = ["bea"]) =>
-  nassauNets({ matchId: "m", sideA: a, sideB: b, holes: p.holes, resultOnly: p.resultOnly, startHole: 1, ending: { concededBy: null, roundClosed: false }, stakeCents: STAKE });
+  nassauNets({ matchId: "m", sideA: a, sideB: b, holes: p.holes, resultOnly: p.resultOnly, startHole: 1, ending: AS_PLAYED, stakeCents: STAKE });
 
 describe("whether a final result was ever typed is asked of the mark by name (19 Dec 2026)", () => {
   const holes = marginToHoles("A", "2 UP", 18);
@@ -79,7 +81,7 @@ describe("whether a final result was ever typed is asked of the mark by name (19
 });
 
 describe("QS2: a Nassau on a phoned-in match pays only what was declared (cases 1-8)", () => {
-  it("1. Ann 2 UP, no nines: the overall pays now, the nines wait; league 1-0 as it stands, nothing in the table", () => {
+  it("1. Ann 2 UP, no nines: the overall pays now, the nines wait; league 1-0, and the table says what waits", () => {
     const p = phoned("A", "2 UP", 18);
     const nets = nassau(p);
     expect(net(nets, "ann")).toBe(1000);
@@ -90,10 +92,19 @@ describe("QS2: a Nassau on a phoned-in match pays only what was declared (cases 
     expect(pairingPoints(asPairing(p), "nassau")).toEqual([1, 0]);
     const waits = nassauPointsWaiting(asPairing(p), "nassau");
     expect(waits).toEqual({ front: true, back: true });
-    // The table counts a pairing once it is finished (the team-match train), so
-    // the overall point is not in it while the nines wait.
-    expect(nassauPointsWaitingWords(waits)).toBe("Not in the table yet. Waiting on the front and back nine.");
-    expect(savedWithNinesWords(NO_NINES)).toBe("Result saved. Nassau: overall recorded. Front nine and back nine waiting.");
+    // The match is over, so its overall point is in the table at once (the Golf Pro, 25 Dec 2026).
+    expect(nassauPointsWaitingWords(waits, "open")).toBe("Overall counted. Waiting on the front and back nine.");
+    expect(savedWithNinesWords(NO_NINES, "A", names)).toBe("Result saved. Nassau: overall recorded. Front nine and back nine waiting.");
+    // Where the club has other nines under this result, they are the ones named (ruling d3, 25 Dec 2026), in each screen's own words.
+    expect(ninesStoodWords({ front: "A", back: "H" }, names, "desk", "A")).toBe(
+      "the result was already saved. The nines typed here were not: the club holds front nine zz-Ann, back nine halved, entered since. Add the nines again if yours are right.",
+    );
+    expect(ninesStoodWords({ front: "A", back: "H" }, names, "phone", "A")).toBe(
+      "Result already saved. The nines here were not. The club has front nine zz-Ann, back nine halved. Enter them again if yours are right.",
+    );
+    expect(ninesStoodWords({ front: "A", back: null }, names, "phone", "A")).toContain("front nine zz-Ann, back nine waiting.");
+    // Ann won the match, so a front that is Bea's makes the back hers: it pays, so it is not said to wait.
+    expect(ninesStoodWords({ front: "B", back: null }, names, "phone", "A")).toContain("front nine zz-Bea, back nine zz-Ann.");
     // A waiting nine is not a decided Nassau, but it holds up nothing else (below).
     expect(nassauIsDecided(p.holes, 1, p.resultOnly)).toBe(false);
   });
@@ -134,21 +145,21 @@ describe("QS2: a Nassau on a phoned-in match pays only what was declared (cases 
   });
 
   it("6. three results that cannot all be true are refused, in words", () => {
-    expect(ninesRefusal("A", { front: "B", back: "B" }, names)).toBe(
-      "zz-Bea can't win both nines and lose the match. Check the three results.",
+    expect(ninesRefusal("A", { front: "B", back: "B" }, names, "2 UP", "players")).toBe(
+      "zz-Bea can't win both nines and lose the match. Check the three results. If the match was conceded, the organizer records it under Not played out on Score entry.",
     );
-    expect(ninesRefusal("B", { front: "A", back: "H" }, names)).toMatch(/^zz-Ann won a nine and halved one\. That can't lose the match\./);
-    expect(ninesRefusal("A", { front: "H", back: "H" }, names)).toBe(
+    expect(ninesRefusal("B", { front: "A", back: "H" }, names, "2 UP", "players")).toMatch(/^zz-Ann won a nine and halved one\. That can't lose the match\./);
+    expect(ninesRefusal("A", { front: "H", back: "H" }, names, "2 UP", "players")).toBe(
       "A halved front and a halved back is an all-square match. Check the three results.",
     );
     // The table's other rows are allowed: one each fits anything; one nine alone fits anything.
     for (const overall of ["A", "B", "H"] as const) {
-      expect(ninesRefusal(overall, { front: "A", back: "B" }, names)).toBeNull();
-      expect(ninesRefusal(overall, { front: "B", back: null }, names)).toBeNull();
+      expect(ninesRefusal(overall, { front: "A", back: "B" }, names, "1 UP", "players")).toBeNull();
+      expect(ninesRefusal(overall, { front: "B", back: null }, names, "1 UP", "players")).toBeNull();
     }
-    expect(ninesRefusal("A", { front: "A", back: "A" }, names)).toBeNull();
-    expect(ninesRefusal("A", { front: "A", back: "H" }, names)).toBeNull();
-    expect(ninesRefusal("H", { front: "H", back: "H" }, names)).toBeNull();
+    expect(ninesRefusal("A", { front: "A", back: "A" }, names, "2 UP", "players")).toBeNull();
+    expect(ninesRefusal("A", { front: "A", back: "H" }, names, "1 UP", "players")).toBeNull();
+    expect(ninesRefusal("H", { front: "H", back: "H" }, names, "", "players")).toBeNull();
   });
 
   it("7. four-ball at $10 a player, side A 3&2, front A, back B: each +$10.00 / -$10.00, sum 0", () => {
@@ -175,7 +186,7 @@ describe("QS2: a Nassau on a phoned-in match pays only what was declared (cases 
   it("control: a card TAPPED in exactly the invented shape pays on its holes, as it always has", () => {
     // Sixteen halves and 17, 18 to Ann, played: the back nine and the match are Ann's.
     const tapped = card("HHHHHHHHHHHHHHHHAA");
-    const nets = nassauNets({ matchId: "m", sideA: ["ann"], sideB: ["bea"], holes: tapped, startHole: 1, ending: { concededBy: null, roundClosed: false }, stakeCents: STAKE });
+    const nets = nassauNets({ matchId: "m", sideA: ["ann"], sideB: ["bea"], holes: tapped, startHole: 1, ending: AS_PLAYED, stakeCents: STAKE });
     expect(net(nets, "ann")).toBe(2000);
     expect(pairingPoints(pairingCard(tapped), "nassau")).toEqual([2.5, 0.5]);
   });
@@ -197,7 +208,7 @@ describe("the mark: a result can be told from a card for ever, and the card clea
     const tapped = card("AAHHHHHHHHHHHHHHHH");
     expect(readResultOnly({ holes: JSON.stringify(tapped), resultOnly: column })).toBeNull();
     // The nines typed earlier are dropped in favour of the card: front and overall Ann, back halved.
-    const nets = nassauNets({ matchId: "m", sideA: ["ann"], sideB: ["bea"], holes: tapped, resultOnly: readResultOnly({ holes: tapped, resultOnly: column }), startHole: 1, ending: { concededBy: null, roundClosed: false }, stakeCents: STAKE });
+    const nets = nassauNets({ matchId: "m", sideA: ["ann"], sideB: ["bea"], holes: tapped, resultOnly: readResultOnly({ holes: tapped, resultOnly: column }), startHole: 1, ending: AS_PLAYED, stakeCents: STAKE });
     expect(net(nets, "ann")).toBe(2000);
   });
 
@@ -404,10 +415,10 @@ describe("the margin readers keep the margin (case 14)", () => {
     expect(holesDiffOf(s2.get("ann")!)).toBe(2);
     expect(holesDiffOf(s1.get("bea")!)).toBe(-2);
     expect(holesDiffOf(s2.get("bea")!)).toBe(-2);
-    expect(net(matchBetNets({ matchId: "m", sideA: ["ann"], sideB: ["bea"], holes: p.holes, startHole: 1, ending: { concededBy: null, roundClosed: false }, stakeCents: STAKE }), "ann")).toBe(1000);
+    expect(net(matchBetNets({ matchId: "m", sideA: ["ann"], sideB: ["bea"], holes: p.holes, startHole: 1, ending: AS_PLAYED, stakeCents: STAKE }), "ann")).toBe(1000);
   });
 
-  it("a team table counted in Nassau points marks the pairing whose nines wait, and counts none of it yet", () => {
+  it("a team table counted in Nassau points marks the pairing whose nines wait, and counts its overall", () => {
     const p = phoned("A", "2 UP", 18);
     const rows = teamMatchStandings(
       ["t1", "t2"],
@@ -416,10 +427,10 @@ describe("the margin readers keep the margin (case 14)", () => {
       "nassau",
     );
     const t1 = rows.find((r) => r.teamId === "t1")!;
-    // Not finished (`pairingFinished`): every column waits together, the overall point too.
-    expect(t1.points).toBe(0);
-    expect(t1.played).toBe(0);
-    expect(t1.waiting).toEqual(["Not in the table yet. Waiting on the front and back nine."]);
-    expect(t1.holesDiff).toBe(0);
+    // The match is over (`pairingFinished`): every column counts it together, and only the nines wait.
+    expect(t1.points).toBe(1);
+    expect(t1.played).toBe(1);
+    expect(t1.waiting).toEqual(["Overall counted. Waiting on the front and back nine."]);
+    expect(t1.holesDiff).toBe(2);
   });
 });

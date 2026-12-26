@@ -4,6 +4,7 @@ import type { CardCell } from "@/lib/domain/card-write";
 import { memoryKept } from "@/lib/domain/club-card";
 import type { Sides } from "@/lib/domain/drawn-as-seen";
 import { keptCopy, readKeptTyping, typedKey, waitsOnTheClub, type KeptCell, type KeptTyping, type ToKeep } from "@/lib/domain/kept-typing";
+import type { SaveFrom } from "@/lib/domain/save-order";
 
 const NONE_HELD: readonly string[] = [];
 
@@ -11,8 +12,9 @@ const NONE_HELD: readonly string[] = [];
  * One card: as it stands on the screen NOW, as the club last said it held it, and every score sent there and not heard about
  * (`ClubCard`). `unheard` null: a match kept by tapping, or its result, whose `read` is what it waits against already.
  * `seen` and `names`: the pair of a match's card, by id and by name (n13).
+ * `from`: the order of its presses, asked for as the copy is written, so a page opened again sends it exactly as it was made.
  */
-type KeptCard<C extends KeptCell> = { id: string; seen?: Sides; names?: readonly [string, string] } & ToKeep<C>;
+type KeptCard<C extends KeptCell> = { id: string; seen?: Sides; names?: readonly [string, string]; from?: () => SaveFrom | undefined } & ToKeep<C>;
 
 /**
  * EVERY HOLE TYPED ON SCORE ENTRY IS KEPT ON THE DEVICE UNTIL THE CLUB HAS IT (`domain/kept-typing.ts` holds the rule).
@@ -79,11 +81,12 @@ export function useKeptTyping<C extends KeptCell = CardCell>({
     .filter((c) => c.holes > 0);
 
   /** Writes the copy of a card that has one (`keptCopy`): true, whether or not the device took it. */
-  const write = ({ id, seen, names, ...card }: KeptCard<C>): boolean => {
+  const write = ({ id, seen, names, from: orderNow, ...card }: KeptCard<C>): boolean => {
     const keeping = keptCopy<C>(card);
     // Held: the figures of a pair no longer in the match are on this copy and nowhere else, whoever asks for it to be written.
     if (!keeping || held.includes(id)) return false;
-    const copy = JSON.stringify({ ...keeping, ...(keeping.unheard ? { unheard: memoryKept<C>(keeping.unheard) } : {}), ...(seen ? { seen, names } : {}) });
+    const from = orderNow?.();
+    const copy = JSON.stringify({ ...keeping, ...(keeping.unheard ? { unheard: memoryKept<C>(keeping.unheard) } : {}), ...(seen ? { seen, names } : {}), ...(from ? { from } : {}) });
     if (written.current[id] === copy) return true;
     try {
       window.localStorage.setItem(typedKey(stageId, id), copy);
