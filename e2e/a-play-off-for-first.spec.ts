@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import type { BrowserContext, Page } from "@playwright/test";
 import { test, expect, closeAll } from "./coverage";
 import { watchPageErrors } from "./page-errors";
@@ -31,9 +32,9 @@ import { readList, staffBoard, totalNote, onTheScoreboard, leadersOnToday } from
  * asks; the play-off's winner is first, the other second, on the organizer's board, the public's, the report, the prize
  * picker, the honours board and a player's phone; and TAKEN BACK (Reopen, complete, "Change", "They share first place")
  * the boards go back to sharing. The final has a $10.00 side game on the match (25 Dec): on the winner's own Money it waits for
- * the play-off, pays him $10.00 as soon as that is saved, and waits again once it is taken back. It is read before the results are
- * made final: a tournament completed before the rule's own day keeps the old figures (`the-money-of-a-match-that-ended-early.audit`
- * has the completed ones). Par here is the fixture's 71 (CARD_PARS), handicap 0: the medal card is par + the extras
+ * the play-off, pays him $10.00 as soon as that is saved, and waits again once it is taken back. Once the results are final it is the one
+ * line of the settle-up, his own statement says who owes him it, and the file of the standings puts him first. (A tournament completed
+ * before 26 December 2026 keeps the old figures: `the-money-of-a-match-that-ended-early.audit`.) Par here is the fixture's 71 (CARD_PARS), handicap 0: the medal card is par + the extras
  * named in `HALVED_CARDS`, so the four gross rows are 71, 72, 74 and 89, worked by hand.
  */
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -250,6 +251,39 @@ test("a halved final: first place is shared until the play-off is said, then eve
     await expect(totalNote(page, playoff), "the organizer's board does not say who won the final").toBeVisible();
     await onPublicBoard(settled, "the play-off's winner is not first");
     await expect(publicBoard.getByText(playoff).locator("visible=true").first(), "the public board does not say who won the final").toBeVisible();
+
+    // 4b. The money of the completed tournament (25 Dec 2026): the settle-up, the winner's own statement and the file. The one side game is the
+    //     match at $10.00 a player, so one payment settles the day: the other finalist pays the winner $10.00. A club settles outside the
+    //     app unless it says otherwise, so this tournament is told to split its costs for as long as these are read.
+    const split = (moneyMode: string) => rf.prisma.event.update({ where: { id: event.id }, data: { moneyMode } });
+    await split("split");
+    await page.goto(`/reports/final?bust=${Date.now()}`);
+    const section = (on: Page, name: string) => on.locator("section", { has: on.getByRole("heading", { level: 2, name, exact: true }) });
+    await expect(section(page, "Settle up"), "the report has no settle-up once the results are final").toContainText(`${p1} pays ${p2}`, { timeout: 30_000 });
+    await expect(section(page, "Settle up"), "the settle-up is not the $10.00 on the match").toContainText(/\$10(\.00)?(?!\d)/);
+    await expect(section(page, "Settle up").getByText(/ pays /), "one side game, two players: one payment").toHaveCount(1);
+    await expect(section(page, "Side games"), "the report does not give the match to the play-off's winner").toContainText(`to ${p2}`);
+    await expect(section(page, "Side games")).not.toContainText("halved");
+    await me.goto(`/live/${event.shareToken}/report?bust=${Date.now()}`);
+    await expect(me.getByRole("status").filter({ hasText: /^You are owed/ }), "the winner's own copy does not say what he is owed, and by whom").toHaveText(
+      new RegExp(`^You are owed \\$10(\\.00)?: ${p1} pays you \\$10(\\.00)?\\.$`), { timeout: 30_000 },
+    );
+    await me.goto(`/me/money?bust=${Date.now()}`);
+    const owed = me.locator("section.card", { has: me.getByText(/^You(’|')re owed$/) });
+    await expect(owed, "his Money does not lead with the $10.00 he is owed").toContainText(/\$10(\.00)?(?!\d)/, { timeout: 30_000 });
+
+    await page.goto(`/reports?bust=${Date.now()}`);
+    const everybody = page.locator("div", { has: page.getByText("Full standings", { exact: true }) }).filter({ has: page.getByRole("button", { name: "Export CSV", exact: true }) }).last();
+    const exports = everybody.getByRole("button", { name: "Export CSV", exact: true });
+    await expect(exports, "Results has no file of the standings").toBeVisible({ timeout: 30_000 });
+    await live(exports, "Export CSV on Results");
+    const [file] = await Promise.all([page.waitForEvent("download", { timeout: 30_000 }), exports.click()]);
+    const lines = readFileSync(await file.path(), "utf8").replace(/^\uFEFF/, "").trim().split(/\r?\n/).map((l) => l.split(",").map((cell) => cell.replace(/^"|"$/g, "")));
+    const column = (name: string) => lines[0].indexOf(name);
+    expect(lines.slice(1).map((l) => [l[column("Rank")], l[column("Player")], l[column("Gross")]]), "the file does not put the play-off's winner first").toEqual([
+      ["1", p2, "72"], ["2", p1, "71"], ["3", p3, "74"], ["4", p4, "89"],
+    ]);
+    await split("");
 
     // 5. The report: Winner, Second, Third. The finalists' places come from the final, so no score stands against them; third's comes from
     //    the round, par 71 and three over, off a handicap of 0. Read as the document holds it: the stylesheet draws the labels in capitals.

@@ -274,5 +274,47 @@
         "'R12, cases 5, 25' (Part 2) RED: 'cleared': it stays so, the hole is named, and the next hole is in"
       ]
     }
+  ],
+  "the-clubs-is-shown-only-while-it-is.test.tsx": [
+    {
+      "piece": "The club's is shown, and it is not",
+      "under": "a page opened again with a save out: a partner's card kept on this phone",
+      "rows": [
+        "the save lands after the page was drawn: the page does not say that the club's is shown while the club holds something else"
+      ]
+    },
+    {
+      "piece": "The club's is shown, and it is not",
+      "under": "a page opened again with a save out: a partner's card kept by a marker who is signed in",
+      "rows": [
+        "the save lands after the page was drawn: the page does not say that the club's is shown while the club holds something else"
+      ]
+    },
+    {
+      "piece": "The club's is shown, and it is not",
+      "under": "a page opened again with a save out: a player's own card by round code",
+      "rows": [
+        "the save lands after the page was drawn: the page does not say that the club's is shown while the club holds something else"
+      ]
+    },
+    {
+      "piece": "The club's is shown, and it is not",
+      "under": "a page opened again with a save out: the signed-in player's card",
+      "rows": [
+        "the save lands after the page was drawn: the page does not say that the club's is shown while the club holds something else"
+      ]
+    }
+  ],
+  "the-money-of-a-match-that-ended-early.audit.test.ts": [
+    {
+      "piece": "Ruling 4b, a single match stopped part-way",
+      "under": "ruling 4b (Golf, 25 Dec 2026): a single match stopped part-way",
+      "rows": [
+        "the only round: Make results final asks, in the ruling's words, and nothing is final until it is answered",
+        "the only round: the results are final, and the report reads \"Not finished. Ann 2 up after 13.\"",
+        "a final after a medal: Make results final asks, in the ruling's words, and nothing is final until it is answered",
+        "a final after a medal: the results are final, and the report reads \"Not finished. Ann 2 up after 13.\""
+      ]
+    }
   ]
 }

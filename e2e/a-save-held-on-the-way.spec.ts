@@ -3,7 +3,11 @@ import type { Request } from "@playwright/test";
 import { test, expect, type Page } from "./coverage";
 import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
+import { live } from "./live";
+import { pressRadio } from "./press-radio";
 import { signedInNow } from "../scripts/session-cookie.mjs";
+import { marginToHoles } from "../src/lib/domain/match";
+import { NO_NINES, readResultOnly, resultOnlyColumn } from "../src/lib/domain/result-only";
 
 /**
  * A HOLE SAVE THAT IS HELD ON THE WAY: what a real browser decides and the unit rows cannot (the QA Director's list
@@ -20,9 +24,12 @@ import { signedInNow } from "../scripts/session-cookie.mjs";
  *   B6         the same save lands after the committee signed the match off: nothing moves
  *   66         her save was stored and its answer lost, the organizer put the hole back, she taps on: the organizer's
  *              hole stands, the screen names it, and 15 and 45 seconds later the phone has asked for nothing more
+ *   fault 1    a hole tapped by mistake over a Final result, and taken off before its save is answered: the result is back
+ *   67         the match is left with a save out, opened again and scored on: the old answer leaves the newer hole on the phone
  *
  * B6 and 66 are cured since 24 Dec 2026: the phone says the order of its taps, and a hole somebody else has given since reads
- * "Changed", with a sentence that names it.
+ * "Changed", with a sentence that names it. Fault 1 and 67 are cured since 26 Dec 2026: the club knows whose tap took the result off, and
+ * a page that was left takes nothing off the phone that it did not put there.
  *
  * A late request is posted by hand, as `stale-match-save.spec.ts` says why. The service worker is blocked (a route does
  * not see what it handles). Its own club, one tapped match, four invented players and two accounts, deleted afterwards.
@@ -139,17 +146,23 @@ const club = async () => {
   const row = await prisma.match.findUniqueOrThrow({ where: { id: ids.match }, select: { holes: true } });
   return (JSON.parse(row.holes) as (string | null)[]).map((h) => h ?? "-").join("");
 };
-const put = (holes: string, scoreStatus = "pending") =>
+const put = (holes: string, scoreStatus = "pending", resultOnly = "") =>
   prisma.match.update({
     where: { id: ids.match },
     data: {
       holes: JSON.stringify(holes.padEnd(HOLES, "-").split("").map((h) => (h === "-" ? null : h))),
       scoreStatus,
+      resultOnly,
       scoredAt: new Date(),
       confirmedById: null,
       confirmedBy: scoreStatus === "confirmed" ? "Zz Organizer" : "",
     },
   });
+
+/** "Ailsa's side won 3&2", entered as a Final result. */
+const RESULT = marginToHoles("A", "3&2", HOLES);
+/** Whether what the match holds is a Final result, and not a card of holes: asked of the app's own reader of the mark. */
+const isAResult = async () => readResultOnly(await prisma.match.findUniqueOrThrow({ where: { id: ids.match }, select: { holes: true, resultOnly: true } })) !== null;
 
 /** This match's hole save, and nothing else: its body starts with the match's id and a card. */
 const isHoleSave = (req: Request) => req.method() === "POST" && (req.postData() ?? "").startsWith(`["${ids.match}",[`);
@@ -183,7 +196,7 @@ async function holdSaves(page: Page, count: number, stored: boolean) {
     await expect.poll(() => held.length, { timeout: 30_000, message: `save ${n} never left the phone: this step did not run` }).toBeGreaterThanOrEqual(n);
     return held[n - 1];
   };
-  return { out, seen };
+  return { out, seen, held };
 }
 
 /** The old request, as it was sent, less what the request context sets itself. */
@@ -211,10 +224,11 @@ const nothingWaiting = (page: Page) =>
     })
     .toBe(false);
 
+const MATCH_OVER = /Match over: .*3&2\. Nothing more to enter\./;
 const errors: string[] = [];
-async function open(page: Page, baseURL: string, holes: string) {
+async function open(page: Page, baseURL: string, holes: string, resultOnly = "") {
   errors.length = 0;
-  await put(holes);
+  await put(holes, "pending", resultOnly);
   watchPageErrors(page, errors, "Ailsa");
   await page.context().clearCookies();
   await page.context().addCookies([
@@ -222,6 +236,13 @@ async function open(page: Page, baseURL: string, holes: string) {
     { name: "ng_active_event", value: sign(ids.event), url: baseURL },
   ]);
   await page.goto(`/me/match?m=${encodeURIComponent(ids.match)}&bust=${Date.now()}`);
+  if (resultOnly) {
+    // A match with a Final result opens on the result: she goes to the card herself.
+    const card = page.getByRole("radio", { name: "Hole by hole" });
+    await expect(page.getByRole("main").getByText(MATCH_OVER), "CONTROL: her phone does not show the result").toBeVisible({ timeout: 30_000 });
+    await live(card, "her match card");
+    await pressRadio(card);
+  }
   await expect(strip(page, 1)).toBeVisible({ timeout: 30_000 });
 }
 /** A save the test lost is the step's own doing. */
@@ -319,5 +340,61 @@ test("case 66 (Part 2): the organizer put a hole back while her answer was lost:
     await expect(main, "the screen does not say which hole is different").toContainText(/\bhole 1\b/i);
     expect(seen.saves, "the phone went on sending").toBe(asked);
   }
+  noOtherErrors();
+});
+
+test("fault 1: a hole tapped by mistake over a Final result is taken off before its save is answered: the result is back, by itself", async ({ page, baseURL }) => {
+  test.setTimeout(150_000);
+  const won = RESULT.map((h) => h ?? "-").join("");
+  await open(page, baseURL!, won, resultOnlyColumn(RESULT, NO_NINES));
+  const { out } = await holdSaves(page, 1, true);
+  await tap(page, 4, "Zz Edda");
+  const tapped = Date.now();
+  const mistake = await out(1);
+  expect(await club(), "CONTROL: the club stored the hole, and it took the result off").toBe("---B-----");
+  // Pressed twice within 400 ms the card takes it for one tap, so she waits.
+  await expect.poll(() => Date.now() - tapped, { timeout: 5_000 }).toBeGreaterThan(600);
+  await strip(page, 4).click();
+  await page.getByRole("group", { name: "Who won hole 4", exact: true }).getByRole("button", { name: /^Hole 4 to .*Zz Edda/ }).click();
+  await expect(strip(page, 4), "CONTROL: the 4th did not come off again").toHaveAccessibleName(/not played/);
+  mistake.answer();
+  await expect.poll(async () => ({ holes: await club(), aResult: await isAResult() }), { timeout: 45_000, message: "the result she had tapped over is not on the match again" }).toEqual({ holes: won, aResult: true });
+  await expect(page.getByRole("main").getByText(/changed elsewhere/), "she is told that somebody else changed the match").toHaveCount(0);
+  // And it stands: the match as the club draws it now.
+  await page.reload();
+  await expect(page.getByRole("main").getByText(MATCH_OVER), "opened again, her phone does not show the result").toBeVisible({ timeout: 30_000 });
+  expect({ holes: await club(), aResult: await isAResult() }).toEqual({ holes: won, aResult: true });
+  noOtherErrors();
+});
+
+test("case 67: the match is left with a save out, opened again and scored on, and the first save is answered: the newer hole stays on the phone and reaches the club", async ({ page, baseURL }) => {
+  test.setTimeout(150_000);
+  await open(page, baseURL!, "");
+  // Every save is held: what the newer page has not sent is on the phone, and nowhere else.
+  const { out, held } = await holdSaves(page, Number.POSITIVE_INFINITY, false);
+  await tap(page, 1, "Zz Ailsa");
+  const first = await out(1);
+  // Left inside the app, as she does it: the page is gone and its save goes on. A reload would end the save as well.
+  await page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Board" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Board" }), "CONTROL: she did not get to the Board").toBeVisible({ timeout: 30_000 });
+  await page.goBack();
+  await expect(strip(page, 1), "CONTROL: opened again, her hole 1 is not on the card").toHaveAccessibleName(/won by .*Zz Ailsa/, { timeout: 30_000 });
+  await tap(page, 2, "Zz Ailsa");
+  // The only save that is let go, so the only answer that comes.
+  const heard = page.waitForResponse((r) => isHoleSave(r.request()), { timeout: 30_000 });
+  first.answer();
+  await (await heard).finished();
+  expect(await club(), "CONTROL: the first save landed, and hole 2 has not").toBe("A--------");
+  // What that answer does to the phone it does at once and says nowhere. A second is ample.
+  await page.waitForTimeout(1_000);
+  await page.reload();
+  await expect(strip(page, 2), "hole 2 was only on the phone, and the answer to the page she had left took it off").toHaveAccessibleName(/won by .*Zz Ailsa/, { timeout: 30_000 });
+  await expect(strip(page, 1)).toHaveAccessibleName(/won by .*Zz Ailsa/);
+  expect(await club(), "CONTROL: hole 2 is still on the phone alone").toBe("A--------");
+  // The signal is back: nothing more is held, and what was on the way is lost.
+  await page.unroute("**/me/match**");
+  for (const save of held) save.lose();
+  await expect.poll(club, { timeout: 45_000, message: "the newer hole never reached the club" }).toBe("AA-------");
+  await saysSent(page, 2);
   noOtherErrors();
 });

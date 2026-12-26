@@ -3,6 +3,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { PrismaClient } from "@prisma/client";
 import { LEVEL, moneyClub, type MoneyEvent, type Who } from "./money-fixture";
 import { MATCH_ENDINGS_FROM } from "../domain/rule-dates";
+import { completeAnyway } from "./complete-anyway";
+import { parkedRows } from "./parked-rows";
 
 /**
  * THE MONEY OF A MATCH THAT ENDED EARLY, ON REAL ROWS (F1, 25 Dec 2026). The arithmetic of all sixteen hard cases is worked by
@@ -22,6 +24,9 @@ const { applyMatchResult, forfeitMatch, setEventStatus } = await import("@/app/a
 const { moneyFor, roundMoneyFor } = await import("../services/expenses");
 const { nassauBoard } = await import("../services/points-standings");
 const { eventReport } = await import("../services/event-report");
+const { championSuggestions } = await import("../services/honours");
+
+parkedRows("the-money-of-a-match-that-ended-early.audit.test.ts");
 
 const prisma = new PrismaClient();
 const TAG = "zz-audit-early-money";
@@ -238,4 +243,92 @@ describe("case 4, a final level after eighteen, played off", () => {
       playOffLines: [`${TAG} Ann v ${TAG} Bea finished level and no play-off was recorded, so the side game on the match pays nobody.`],
     });
   });
+});
+
+describe("ruling 5 (Golf, 25 Dec 2026): a round robin's Nassau eighteen under a concession, by the steps the club chose for a level match", () => {
+  /**
+   * WORKED FROM THE RULING. Ann is 2 up after sixteen, Bea has the 17th and the 18th, and Bea conceded. The front is Ann's 1 up and the
+   * back Bea's 1 up, over on the card, so they pay +10 and -10 whatever came after. The match is Ann's: +10. The eighteen is level on the
+   * card, and there the steps decide. A sudden death reached before "leave it halved" means the two played on, so it was conceded on an
+   * extra hole and holes 1 to 18 were halved: 0. With none, or one that is never reached, nobody plays on, so the match was conceded on
+   * the course and the eighteen went with it: +10. Ann's $10 in the first, $20 in the second. The steps are read back beside the
+   * figures, with the two facts that say which rule is asked: the tournament is live, and was never completed.
+   */
+  const SUDDEN_DEATH = { annCents: 1000, front: "A", back: "B", eighteen: "H", report: toAnn };
+  const NOBODY_PLAYS_ON = { annCents: 2000, front: "A", back: "B", eighteen: "A", report: toAnn };
+  it.each<[string, string[], typeof SUDDEN_DEATH]>([
+    ["sudden death", ["sudden-death"], SUDDEN_DEATH],
+    ["sudden death, and \"leave it halved\" after it", ["sudden-death", "halved"], SUDDEN_DEATH],
+    ["\"leave it halved\", and a sudden death after it that is never reached", ["halved", "sudden-death"], NOBODY_PLAYS_ON],
+    ["the last nine only", ["last-9"], NOBODY_PLAYS_ON],
+    ["none", [], NOBODY_PLAYS_ON],
+  ])("the steps are %s", async (_steps, steps, wanted) => {
+    const e = await club.event({ matchTiebreakers: JSON.stringify(steps) });
+    const { stageId } = await e.singles([["Ann", "Bea", LATE_HOLES, "Bea"]]);
+    await bothGames(e, stageId);
+    const stored = await prisma.event.findUniqueOrThrow({ where: { id: e.eventId }, select: { matchTiebreakers: true, status: true, completedAt: true } });
+    expect({ steps: JSON.parse(stored.matchTiebreakers), status: stored.status, completedAt: stored.completedAt, ...(await readers(e, stageId)) }).toEqual({
+      steps, status: "live", completedAt: null, ...wanted,
+    });
+  });
+});
+
+describe("ruling 4b (Golf, 25 Dec 2026): a single match stopped part-way", () => {
+  /** Ann has the 1st and the 2nd and nothing more is won: 2 up after 13, with five to play. The front nine is hers, and the back is level with five to play. */
+  const TWO_UP_AFTER_13 = "AAHHHHHHHHHHH.....";
+  /** The match alone, or the final after a medal (Ann 72, Bea 73, Cat 74, Dot 75). Its round is marked finished, so that nothing but the match is left to say. */
+  async function stopped(only: boolean) {
+    const closed = { closedAt: new Date() };
+    const e = await club.event({ launchedAt: new Date(), format: only ? "match" : "stroke" });
+    if (!only) {
+      const medal = await e.stage(closed);
+      for (const [over, who] of (["Ann", "Bea", "Cat", "Dot"] as Who[]).entries()) {
+        await e.card(medal, e.id[who], [4 + over, ...LEVEL.slice(1)], { status: "approved" });
+      }
+    }
+    const { stageId } = await e.singles([["Ann", "Bea", TWO_UP_AFTER_13]], { ...closed, type: "Single Match Stage", ...(only ? {} : { singleMatchRule: JSON.stringify({ kind: "seeds", a: 1, b: 2 }) }) });
+    await prisma.match.updateMany({ where: { stageId }, data: { scoreStatus: "confirmed" } });
+    await bothGames(e, stageId);
+    theSecretaryOf(e);
+    return { e, stageId };
+  }
+  const statusOf = async (eventId: string) => (await prisma.event.findUniqueOrThrow({ where: { id: eventId }, select: { status: true } })).status;
+  /** Who is first, by the report and by the club's honours, and whether the report says anywhere that Ann won. */
+  async function firstOf(e: MoneyEvent) {
+    const report = (await eventReport(e.eventId))!;
+    return { first: report.first, firstRows: report.rows.filter((r) => r.first).map((r) => r.name), saysAnnWon: new RegExp(`${TAG} Ann (won|wins|beat)\\b`).test(JSON.stringify(report)) };
+  }
+  const NOBODY_FIRST = { first: null, firstRows: [], saysAnnWon: false };
+  /** The match pays nobody. Nassau: the front +10, the back and the eighteen nobody's. */
+  const FRONT_NINE_ONLY = { annCents: 1000, front: "A", back: null, eighteen: null, report: [] };
+
+  // A loop, so that each name is as it is written here: the parked rows are found by theirs.
+  for (const { it: what, only } of [{ it: "the only round", only: true }, { it: "a final after a medal", only: false }]) {
+    it(`${what}: nobody is first, the match pays nobody and the Nassau pays the front nine alone, before the results are final and after`, async () => {
+      const { e, stageId } = await stopped(only);
+      expect(await readers(e, stageId), "before").toEqual(FRONT_NINE_ONLY);
+      expect(await firstOf(e), "before").toEqual(NOBODY_FIRST);
+      expect(await completeAnyway((yes) => setEventStatus(e.eventId, "completed", false, yes))).toMatchObject({ ok: true });
+      expect(await statusOf(e.eventId), "STAGING: the results are final").toBe("completed");
+      expect(await readers(e, stageId), "after").toEqual(FRONT_NINE_ONLY);
+      expect(await firstOf(e), "after").toEqual(NOBODY_FIRST);
+      const honours = (await championSuggestions(e.organizationId)).find((p) => p.eventId === e.eventId);
+      expect(honours?.suggestion.ok, "no champion is put to the committee").toBe(false);
+    }, 60_000);
+
+    it(`${what}: Make results final asks, in the ruling's words, and nothing is final until it is answered`, async () => {
+      const { e } = await stopped(only);
+      const asked = await setEventStatus(e.eventId, "completed");
+      expect(asked).toMatchObject({ ok: false, needsUnplayedConfirm: true });
+      expect(asked.error).toMatch(/^The match in .+ is not finished: \S+ Ann is 2 up after 13\. Making the results final records it with no winner\. To give it one, finish it on Score entry, or enter the result the Committee decides, before you make the results final\./);
+      expect(await statusOf(e.eventId)).toBe("live");
+    }, 60_000);
+
+    it(`${what}: the results are final, and the report reads "Not finished. Ann 2 up after 13."`, async () => {
+      const { e } = await stopped(only);
+      await completeAnyway((yes) => setEventStatus(e.eventId, "completed", false, yes));
+      expect(await statusOf(e.eventId), "STAGING: the results are final").toBe("completed");
+      expect(JSON.stringify(await eventReport(e.eventId))).toContain(`Not finished. ${TAG} Ann 2 up after 13.`);
+    }, 60_000);
+  }
 });

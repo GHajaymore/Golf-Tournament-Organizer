@@ -24,6 +24,15 @@ const PIECES = {
    * for a card that is not signed; it changes the chooser `e2e/offline.spec.ts` presses, so it is not built without a run.
    */
   "My card asks before it sends": { owner: "whoever builds Part 2 of the lost-score fix", aim: "8 Jan 2027", latest: "15 Jan 2027", run: true },
+  /**
+   * Found by reading (25 Dec 2026). A save out when the page is opened again may land after the page was drawn. The page goes on saying that
+   * the score was "not sent" and that "the club's is shown", with the club's old score on the card, until the next save is answered or the
+   * page is opened again. No score is lost or signed by it: the green rows beside these say so. `what-a-reopened-page-sends` holds the same
+   * sentence on a page from before the order of presses (N5, N6, N7b), and changes with it. The words are the Golf Product Lead's.
+   */
+  "The club's is shown, and it is not": { owner: "whoever builds Part 2 of the lost-score fix, with the Golf Product Lead's words", aim: "8 Jan 2027", latest: "15 Jan 2027", run: true },
+  /** Golf's ruling 4b (25 Dec 2026), MEDIUM: a single match stopped part-way is made final without a word. Nobody is named first, and the money is right. */
+  "Ruling 4b, a single match stopped part-way": { owner: "whoever builds K8", aim: "20 Jan 2027", latest: "20 Jan 2027", run: true },
 } as const;
 type Piece = keyof typeof PIECES;
 type Parked = { piece: string; under: string; rows: string[] };
