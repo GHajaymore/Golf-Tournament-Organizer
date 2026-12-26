@@ -306,7 +306,7 @@ function OneCard({
   /** Signed: nothing found on this phone goes over it unasked. */
   const isSigned = shut || state === "certified";
   /** On a flagged card Change my card is the filled button, and Certify the outlined one. */
-  const changeLeads = shut && flagged && !(certifyNext && clubChanged !== "" && complete);
+  const changeLeads = shut && flagged && !(certifyNext && clubChanged !== "");
   const knownCourse = pars.length > 0;
 
   /**
@@ -753,8 +753,11 @@ function OneCard({
         // right, so the player reads what the club changed before they sign it,
         // and signs nothing while a hole is being asked about.
         if (signed === "changed") {
-          setClubChanged((said) => said.replace(/Check it\.$/, "Check it, then certify."));
-          setCertifyNext(shut);
+          // With a hole missing there is no Certify, and nobody is told to (ruled 26 Dec 2026): asked of the card just taken in.
+          if (figuresOf(latest.current).every((s) => s !== null)) {
+            setClubChanged((said) => said.replace(/Check it\.$/, "Check it, then certify."));
+            setCertifyNext(shut);
+          }
         } else if (signed === "not-saved") setError("Couldn't save that card.");
         else if (signed === "signed") {
           setClubChanged("");

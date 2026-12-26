@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 // First, before any screen: the stand-ins are there.
 import { aFreshPhoneForEachRow, asking, club, DESK_SAVED, doing, end, enter, nextOut, open, out, phone, press, put, reload, says, screen, settle, wait, type Card, type Door } from "./lost-score-doors";
 import { aClubThatReadsTheOrder, certifiedAtTheClub, CLOSED_WORDS, flaggedAtTheClub, MY_CARD_IN_ORDER, posted, ROUND_CODE_IN_ORDER, row, theClubPuts } from "./ordered-doors";
@@ -7,6 +7,7 @@ import { CARD_NOT_REACHED_WORDS, CARD_OPENED_WORDS, CERTIFIED_CARD_REFUSAL, CERT
 import { DESK_CERTIFIED_SINCE, DESK_CHANGES_CERTIFIED } from "@/lib/domain/card-review";
 import { holedIn } from "@/lib/domain/phone-card";
 import { ROUND_DELETED_HEADING, ROUND_DELETED_LINE } from "@/lib/domain/round-gone";
+import type { Pressable } from "./pressable";
 
 /**
  * CHANGE MY CARD (the ruling on a signed card and its later decision, 26 Dec 2026). A certified card is changed by no save. Its player
@@ -316,11 +317,28 @@ describe.each([ROUND_CODE_IN_ORDER, MY_CARD_IN_ORDER])("a player's own certified
     expect({ row: row.status, filled: filledButtons() }, page()).toEqual({ row: "certified", filled: [] });
   });
 
-  it("flagged, and the hole the club changed is now blank: there is no Certify to fill, so it is Change my card", async () => {
-    await opensFlagged("minutes");
+  /** The club's change, said of a card with a hole missing (point 7.1 of the later decision): nothing in it asks her to certify. */
+  const NOW_BLANK = "Hole 3 is now blank. Check it.";
+
+  it.each([
+    { opens: "minutes", left: [CHANGE] },
+    { opens: "passed", left: [] },
+  ] as { opens: CardOpens; left: string[] }[])("flagged, $opens, and the hole the club changed is now blank: nobody is told to certify it, and Certify is neither there nor filled", async ({ opens, left }) => {
+    await opensFlagged(opens);
     theClubPuts(3, null);
     await pressed(/Certify my card/);
-    expect({ ...now(), certifies: says().includes("Check it, then certify."), filled: filledButtons(), buttons: buttons(CHANGE, CERTIFY) }, page()).toEqual({ ...flagged(CLEARED_THIRD), certifies: true, filled: [CHANGE], buttons: [CHANGE] });
+    expect({ ...now(), says: told(NOW_BLANK), certifies: says().includes("then certify"), filled: filledButtons(), buttons: buttons(CHANGE, CERTIFY) }, page()).toEqual({
+      ...flagged(CLEARED_THIRD), says: NOW_BLANK, certifies: false, filled: left, buttons: left,
+    });
+  });
+
+  it("neither certified nor flagged, and the desk has cleared a hole when Certify is pressed: nothing is signed, and nobody is told to certify it", async () => {
+    await open(d, WHOLE);
+    theClubPuts(3, null);
+    await pressed(/Certify my card/);
+    expect({ ...now(), says: told(NOW_BLANK), certifies: says().includes("then certify"), buttons: buttons(CHANGE, CERTIFY), signed: club.signed.length }, page()).toEqual({
+      ...opened(CLEARED_THIRD), says: NOW_BLANK, certifies: false, buttons: [], signed: 0,
+    });
   });
 
   it("flagged, and another change of the club's is said, which does not ask her to certify: it is still Change my card", async () => {
@@ -358,6 +376,43 @@ describe.each([ROUND_CODE_IN_ORDER, MY_CARD_IN_ORDER])("a player's own certified
     expect(statusLines(), "the line itself stays, empty, for a reader to hear what comes next").toContain("");
     await pressed(KEEP);
     expect({ ...now(), certifies: buttons(CERTIFY).length, wrongs: wrongs() }, page()).toEqual({ ...(flag ? flagged(WHOLE) : certified(WHOLE)), certifies: flag ? 1 : 0, wrongs: flag ? 0 : wrong });
+  });
+
+  /** Who has the keyboard: the question itself, a control by its words, or nobody (the pressed key has gone from the page). */
+  const keyboard = () => {
+    const on = phone.box.ownerDocument.activeElement;
+    return on === null ? "nobody" : on.getAttribute("role") === "alertdialog" ? "the question" : on.textContent.trim();
+  };
+
+  it("the question opens and nobody has the keyboard: the question is given it, once, and the page is not scrolled for it", async () => {
+    await open(d, WHOLE);
+    certifiedAtTheClub();
+    expect(keyboard(), "CONTROL").toBe("nobody");
+    const focus = vi.spyOn(Object.getPrototypeOf(phone.box) as Pressable, "focus");
+    await asksOver([1, 5]);
+    const given = [...focus.mock.calls];
+    focus.mockRestore();
+    expect({ asked: asking(), keyboard: keyboard(), given }, page()).toEqual({ asked: true, keyboard: "the question", given: [[{ preventScroll: true }]] });
+  });
+
+  it("the question opens while somebody is on a control: it stays theirs", async () => {
+    await open(d, WHOLE);
+    certifiedAtTheClub();
+    const theirs = phone.find("a control that stays", (x) => ["BUTTON", "SUMMARY"].includes(x.nodeName) && ["Sign out", "Rules"].includes(x.textContent.trim()));
+    theirs.focus();
+    await asksOver([1, 5]);
+    expect({ asked: asking(), there: phone.box.all().includes(theirs), keyboard: keyboard() }, page()).toEqual({ asked: true, there: true, keyboard: theirs.textContent.trim() });
+  });
+
+  it("the question is drawn again after a press that reached nobody: it does not take the keyboard a second time", async () => {
+    await open(d, WHOLE);
+    certifiedAtTheClub();
+    await asksOver([1, 5]);
+    phone.box.ownerDocument.activeElement = null;
+    await press(CHANGE);
+    await doing((await nextOut()).lose);
+    await wait(500);
+    expect({ says: told(CARD_NOT_REACHED_WORDS), asked: asking(), keyboard: keyboard() }, page()).toEqual({ says: CARD_NOT_REACHED_WORDS, asked: true, keyboard: "nobody" });
   });
 
   it("the page is loaded again under the question over a flagged card: asked again, alone, and kept it is still flagged", async () => {

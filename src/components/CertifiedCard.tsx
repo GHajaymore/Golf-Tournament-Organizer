@@ -51,8 +51,15 @@ export function OtherThanCertified({
   onChange: () => void;
 }) {
   const press = { width: "100%", minHeight: 52 };
+  // The button that was pressed goes as the question opens, and the keyboard with it: the question takes it, and a reader says it is there.
+  // Never from a control somebody is on, and never again while it stands. The page does the scrolling.
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const on = document.activeElement;
+    if (!on || on === document.body) box.current?.focus({ preventScroll: true });
+  }, []);
   return (
-    <section className="card elev-sm" role="alertdialog" aria-label="Another score than the card you certified" style={{ gap: 12, borderColor: "var(--color-danger)" }}>
+    <section ref={box} tabIndex={-1} className="card elev-sm" role="alertdialog" aria-label="Another score than the card you certified" style={{ gap: 12, borderColor: "var(--color-danger)", outline: "none" }}>
       {theirs.map((certified, i) =>
         sameAnswer(mine[i] ?? null, certified) ? null : (
           <p key={i} style={{ margin: 0, fontSize: 15, lineHeight: 1.55 }}>

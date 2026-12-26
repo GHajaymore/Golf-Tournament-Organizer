@@ -246,7 +246,7 @@ export function PlayCardStep(props: PlayProps) {
   const filledHoles = card.filter((h) => typeof h === "number" && h > 0).length;
   const cardComplete = filledHoles === holeCount;
   /** On a flagged card Change my card is the filled button, and Certify the outlined one, as on My card. */
-  const changeLeads = shut && saysFlagged && !(certifyNext && clubChanged !== "" && cardComplete);
+  const changeLeads = shut && saysFlagged && !(certifyNext && clubChanged !== "");
   const pars = props.pars ?? [];
   /**
    * The figures THIS ROUND is won on, computed the way the console does.
@@ -294,8 +294,11 @@ export function PlayCardStep(props: PlayProps) {
         }, shut);
         // Signing says these scores are right (Rule 3.3b), so the player reads what the club changed before they sign it.
         if (signed === "changed") {
-          setClubChanged((said) => said.replace(/Check it\.$/, "Check it, then certify."));
-          setCertifyNext(shut);
+          // With a hole missing there is no Certify, and nobody is told to (ruled 26 Dec 2026): asked of the card just taken in.
+          if (figuresOf(cardNow.current).every((s) => s !== null)) {
+            setClubChanged((said) => said.replace(/Check it\.$/, "Check it, then certify."));
+            setCertifyNext(shut);
+          }
         } else if (signed === "not-saved") setError(failed);
         else if (signed === "signed") {
           setClubChanged("");
