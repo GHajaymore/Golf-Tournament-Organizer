@@ -28,11 +28,10 @@ describe("saying one hole's scores for the group", () => {
   });
 
   it("never writes to anybody outside the group, whatever name is said", () => {
-    // "Tom" is in the field, perhaps, but not in this group: his score lands
-    // on nobody, and the next number goes to the next player in order.
-    const out = parseHoleTranscript("Tom three", group, 4);
-    expect(Object.keys(out).every((id) => group.some((p) => p.id === id))).toBe(true);
-    expect(out).toEqual({ me: 3 });
+    // "Tom" is in the field, perhaps, but not in this group: his score lands on nobody. Until 26 Dec 2026 it went to the next
+    // player in order, who had said nothing: the reader stops at the first word it cannot read, and a name not here is one.
+    expect(parseHoleTranscript("Tom three", group, 4)).toEqual({});
+    expect(parseHoleTranscript("Marcus five Tom three", group, 4)).toEqual({ mw: 5 });
   });
 
   it("names nobody when two players share the first name said", () => {

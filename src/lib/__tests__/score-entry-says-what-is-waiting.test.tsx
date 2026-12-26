@@ -2298,7 +2298,8 @@ describe("a Final result on the desk", () => {
       expect(says2and1()).toBe(false);
     });
 
-    it("scores read out after a stroke typed while the mic was listening: they go after it, not over it", async () => {
+    // They went after it until 26 Dec 2026. The "four" may have been for either hole, and nobody can know (Golf): said again, it is safe.
+    it("a stroke typed while the mic was listening stops it: it is on the card, and nothing read out goes in", async () => {
       const mic: { onresult?: (e: { results: { transcript: string }[][] }) => void; start: () => void; stop: () => void } = { start: () => {}, stop: () => {} };
       vi.stubGlobal("SpeechRecognition", function listens() {
         return mic;
@@ -2309,7 +2310,8 @@ describe("a Final result on the desk", () => {
       await stroke(5);
       act(() => mic.onresult!({ results: [[{ transcript: "four" }]] }));
       await wait();
-      expect(club.held.m1.sides.A).toEqual([5, 4, n, n]);
+      expect(club.held.m1.sides.A).toEqual([5, n, n, n]);
+      expect(phone.text()).toContain("You put a score in by hand, so the microphone stopped. Nothing you said was put in.");
     });
   });
 });

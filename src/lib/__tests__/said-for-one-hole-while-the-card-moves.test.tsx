@@ -316,6 +316,7 @@ describe("one hole, said on a player's own card", () => {
     await answered([5, 4, n, n]);
     expect(club.drawn, "CONTROL: the 4 is on her screen").toEqual([5, 4, n, n]);
     await say("five");
+    expect(words(), "the microphone she left is said to have stopped").toContain("The card on the screen changed, so the microphone stopped. Nothing you said was put in.");
     await wait(3_000);
     expect(club.drawn).toEqual([5, 4, n, n]);
     expect(sentSince(), "a save over the 4").toEqual([]);

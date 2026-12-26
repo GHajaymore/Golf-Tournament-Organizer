@@ -256,8 +256,8 @@ export function HoleByHoleCard({
   // For the timer and the microphone, which answer after this render: the card as it is THEN.
   const now = useRef(cursor);
   now.current = cursor;
-  const latest = useRef({ cellsOf, onSet, shutAs, onMicLost });
-  latest.current = { cellsOf, onSet, shutAs, onMicLost };
+  const latest = useRef({ players, cellsOf, onSet, shutAs, onMicLost });
+  latest.current = { players, cellsOf, onSet, shutAs, onMicLost };
   const openOn = (i: number, lit = firstToScore(now.current, i)): Place => ({ hole: i, lit, wasComplete: holeComplete(now.current, i) });
 
   // Open where the card has got to.
@@ -462,7 +462,7 @@ export function HoleByHoleCard({
           const figure = got[id];
           // A card signed before the press takes nothing from here, so it is not said to have.
           if (figure === undefined || signed) continue;
-          const as = latest.current.shutAs?.(id) ?? "";
+          const as = latest.current.shutAs?.(id) || (latest.current.players.find((p) => p.id === id)?.signed ? "certified" : "");
           if (as !== "") {
             why.push(spokenShutWords(as, solo ? {} : { who: labelOf(id), figure, already: shut !== "" }));
             continue;

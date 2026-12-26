@@ -884,13 +884,13 @@ export function StrokePlayEntry({
         if (speech.current !== mine) return;
         speech.current = null;
         setListening(false);
-        const as = shutNow.current(playerId);
-        if (as !== "") {
-          setListenHint(spokenShutWords(as, { who: nameOf(playerId), already: mine.already }));
-          return;
-        }
         const card = pars.slice(0, holes);
         const parsed = parseStrokesTranscript(transcript, card, from.start);
+        const as = shutNow.current(playerId);
+        if (as !== "") {
+          setListenHint(spokenShutWords(as, { who: nameOf(playerId), figure: parsed.length === 1 ? parsed[0] : undefined, already: mine.already }));
+          return;
+        }
         const stopped = strokesStoppedWords(transcript, card, from.start, firstHole);
         const { put, left } = spokenOver(from, parsed, cardNow());
         for (const { hole, figure } of put) keepHole(playerId, hole, holedIn(figure), true);

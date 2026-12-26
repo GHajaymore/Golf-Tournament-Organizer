@@ -111,12 +111,14 @@ for (const s of SCREENS) {
       expect(grid().strokes).toEqual([4, 5, 2, null]);
     });
 
-    it("a score put in by hand while the microphone is open is kept, and what is said goes after it", () => {
+    // It said "and what is said goes after it" until 26 Dec 2026: the 5 may have been for the 1st too, and nobody can know (Golf).
+    it("a score put in by hand while the microphone is open is kept, and stops the microphone: nothing said goes in", () => {
       s.open(BLANK);
       phone.press(phone.button(s.mic));
       act(() => grid().onSet(0, 7));
       say("five three");
-      expect(grid().strokes).toEqual([7, 5, 3, null]);
+      expect(grid().strokes).toEqual([7, null, null, null]);
+      expect(phone.text()).toContain("You put a score in by hand, so the microphone stopped. Nothing you said was put in.");
     });
   });
 }
