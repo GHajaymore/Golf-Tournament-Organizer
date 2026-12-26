@@ -146,7 +146,10 @@ export function PlayCardStep(props: PlayProps) {
     holding: !!props.submitWhole && card.filter((h) => typeof h === "number" && h > 0).length < holeCount0,
     write: (strokes, read, _revision, from) => saveByCode(strokes, read, from),
     // Still certified, or not: the club's word, as on My card. A score that changes a certified card takes the signature off.
-    status: (now) => setCertified(now === "certified" || now === "approved"),
+    // The committee's approval is no signature of the player's: it changes nothing here, and Certify is refused with its reason.
+    status: (now) => {
+      if (now !== "approved") setCertified(now === "certified");
+    },
     shown: () => cardNow.current,
     take: (taken) => {
       putCard(taken.card);
