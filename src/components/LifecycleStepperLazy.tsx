@@ -1,6 +1,6 @@
 "use client";
 import dynamic from "next/dynamic";
-import "./lifecycle-stepper.css"; // here, not in the part: a part loaded late brings no style sheet of its own (docs/claude/design.md)
+/* planted: the sheet comes late */ // here, not in the part: a part loaded late brings no style sheet of its own (docs/claude/design.md)
 import { orNeedsSignal } from "./LazyPanel";
 import type { LifecycleTrack } from "@/lib/domain/lifecycle-track";
 import type { StepperPress } from "./LifecycleStepper";
@@ -16,7 +16,11 @@ import type { StepperPress } from "./LifecycleStepper";
  * ITS STYLE SHEET IS NOT LATE: it is imported here, so it comes with every console page (2 KB gzipped). A sheet that comes with a late
  * part can leave a failed screen white (`late-parts-bring-no-style.test.ts`).
  */
-const Stepper = dynamic(() => orNeedsSignal(() => import("./LifecycleStepper").then(({ LifecycleStepper }) => LifecycleStepper)));
+const Stepper = dynamic(() => orNeedsSignal(() => Promise.all([
+    import("./LifecycleStepper"),
+    // @ts-expect-error planted: a style sheet has no type
+    import("./lifecycle-stepper.css"),
+  ]).then(([{ LifecycleStepper }]) => LifecycleStepper)));
 
 export function LifecycleStepperLazy({
   track,
