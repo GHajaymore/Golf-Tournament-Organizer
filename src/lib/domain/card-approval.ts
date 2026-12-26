@@ -170,14 +170,16 @@ export const CERTIFIED_LINE: Record<CardOpens, string> = {
 };
 /**
  * What a player's own card says once they have flagged it, its certificate under it (`certificateStands`): beside [[Change my card]]
- * where it opens, and [[Certify my card]] where every hole is on it. The committee may have cleared one, and then only they settle it.
+ * where it opens, and [[Certify my card]] where every hole is on it. The committee may have cleared one: it cannot be certified as it is,
+ * so nobody is told to, and where it does not open either only the committee settles it (cases 55 and 56).
  */
 const FLAGGED = "Flagged as wrong. It stays off the leaderboard until";
+const PUT_IT_RIGHT = "this is settled. Press Change my card to put a score right.";
 const RIGHT_AFTER_ALL = "If it was right after all, press Certify my card.";
 export const flaggedLine = (opens: CardOpens, complete: boolean): string => {
-  if (!complete) return `${FLAGGED} the committee settles it.`;
+  if (!complete) return itOpens(opens) ? `${FLAGGED} ${PUT_IT_RIGHT}` : `${FLAGGED} the committee settles it.`;
   return itOpens(opens)
-    ? `${FLAGGED} this is settled. Press Change my card to put a score right. ${RIGHT_AFTER_ALL}`
+    ? `${FLAGGED} ${PUT_IT_RIGHT} ${RIGHT_AFTER_ALL}`
     : `${FLAGGED} the committee settles it. ${RIGHT_AFTER_ALL}`;
 };
 /** Under the card of somebody whose group keeps it on another phone, once they have certified it: this phone has no [[Change my card]]. */

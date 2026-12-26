@@ -4,6 +4,7 @@ import { CARD_CHANGED_BEFORE_SIGNING, cardOpensAsDrawn, CERTIFIED_CARD_REFUSAL, 
 import { cardChangedDuringImportWords, shownCard } from "@/lib/domain/card-review";
 import { openPage, pressesOnACard } from "@/lib/domain/page-presses";
 import { cardRevision } from "@/lib/domain/pending-card";
+import { cardCells, pickUpMarksColumn, storedPickUpMarks } from "@/lib/domain/pick-up-mark";
 import type { SaveFrom } from "@/lib/domain/save-order";
 import { completeAnyway } from "./complete-anyway";
 
@@ -18,7 +19,8 @@ import { completeAnyway } from "./complete-anyway";
  *   approves it, or for 15 minutes by the club's clock where nobody does), or the desk says yes to its question.
  * - Every door that takes a certificate off leaves one line on the club's record, by whoever did it.
  * - A flag is a question to the committee and not a key: a card flagged after it was certified is to its player the certified card it
- *   was, and Certify on it takes the flag back and nothing else (cases 34 to 54, "A flag never opens a certified card", 26 Dec 2026).
+ *   was, and Certify on it takes the flag back and nothing else (cases 34 to 56, "A flag never opens a certified card", 26 Dec 2026).
+ * - Certify asks for every hole at the club as the button does (point 7.2 of the same ruling).
  *
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts
  */
@@ -113,7 +115,7 @@ afterAll(async () => {
 beforeEach(async () => {
   Object.assign(meanwhile, { run: null, ran: 0 });
   await prisma.event.update({ where: { id: eventId }, data: { status: "live", completedAt: null, scoreApproval: "players" } });
-  await prisma.stage.update({ where: { id: stageId }, data: { closedAt: null, cleared: "", scoringBasis: "gross", endCheck: "off" } });
+  await prisma.stage.update({ where: { id: stageId }, data: { closedAt: null, cleared: "", scoringBasis: "gross", endCheck: "off", holes: 18 } });
   await prisma.player.updateMany({ where: { eventId }, data: { status: "confirmed" } });
   await prisma.scorecard.deleteMany({ where: { eventId } });
   await prisma.auditLog.deleteMany({ where: { eventId } });
@@ -201,6 +203,12 @@ const stands = async () => {
 };
 const signedLines = () => prisma.auditLog.findMany({ where: { eventId, action: "card.certify" }, select: { actor: true, detail: true } });
 const opened = () => prisma.auditLog.findMany({ where: { eventId, action: "card.open" }, select: { actor: true, detail: true } });
+const flagLines = () => prisma.auditLog.findMany({ where: { eventId, action: "card.dispute" }, select: { actor: true, detail: true } });
+/** A flag taken back at that door, on her Round 1 card, as the record says it. */
+const flagTakenBack = (door: Door, signer: string) => ({
+  actor: `${TAG} ann`,
+  detail: `${p.ann}'s Round 1 card had its flag taken back${door === BY_CODE ? " by round code" : ""}, so it is certified as it was. ${signer} had certified it.`,
+});
 
 /** A page with Ann's card on it, as the club has it now: what it shows, what it has read, and the order of its presses, by the app's own maker of it. */
 async function aPage() {
@@ -269,6 +277,13 @@ async function certifiedThenFlagged(door: Door, minutes: number, page?: Page) {
   expect(certificate(row), "a flag moves nothing but the status").toEqual(certificate(first));
   return { first, row };
 }
+/** The desk clears a hole of her card, as it is shown there now. */
+const theDeskClears = async (hole: number) => {
+  const secretary = await aPage();
+  secretary.enter(hole, null);
+  expect((await secretary.sends(atTheDesk)).ok, "CONTROL: the committee's").toBe(true);
+  expect(holes(await annsRow())[hole - 1], "CONTROL: cleared").toBeNull();
+};
 /** The players on the board, best first. */
 const ranked = async () => (await loadEventState(eventId))?.strokeStandings.filter((s) => s.thru > 0).map((s) => s.player.id) ?? [];
 
@@ -387,6 +402,10 @@ describe.each([BY_CODE, SIGNED_IN])("a certified card, $name", (door) => {
     const { first } = await certifiedThenFlagged(door, minutes, page);
     await certified(door, page);
     expect(await annsRow(), "the certificate she first made, and no press on any hole").toEqual({ ...first, status: "certified" });
+    // The record: certified once, and the flag taken back once, which names whose certificate it is and never an address.
+    const lines = await signedLines();
+    expect(lines.filter((l) => l.detail.includes("flag"))).toEqual([flagTakenBack(door, door === SIGNED_IN ? "Somebody signed in" : `${TAG} ann`)]);
+    expect([lines.length, JSON.stringify(lines).includes("@")], "lines in all, and an address among them").toEqual([2, false]);
     expect((await page.opens(door.save)).ok).toBe(opens);
     expect((await annsRow()).status).toBe(opens ? "entered" : "certified");
   });
@@ -402,6 +421,7 @@ describe.each([BY_CODE, SIGNED_IN])("a certified card, $name", (door) => {
     expect(await page.sends(door.save)).toMatchObject({ ok: false, certified: "file" });
     expect((await door.certify(before)).ok).toBe(true);
     expect(await annsRow()).toEqual(filed);
+    expect(await signedLines(), "she took the flag back, and the certificate is not said to be hers").toEqual([flagTakenBack(door, `${TAG} desk (from a file)`)]);
   });
 
   it("case 41: staff approve, certified yesterday and flagged today: a 5 is refused, and Change my card opens it", async () => {
@@ -449,6 +469,75 @@ describe.each([BY_CODE, SIGNED_IN])("a certified card, $name", (door) => {
     expect(await annsRow(), "not signed, and still flagged").toEqual(before);
     expect((await door.certify(cardRevision(five))).ok).toBe(true);
     expect(await annsRow()).toMatchObject({ strokes: JSON.stringify(five), status: "certified", certifiedBy: first.certifiedBy, certifiedAt: first.certifiedAt });
+  });
+
+  it.each([
+    { how: "case 55: her page is loaded 10 minutes after she certified", minutes: 10, says: "minutes", opens: true },
+    { how: "case 56: it is loaded 16 minutes after", minutes: 16, says: "passed", opens: false },
+  ])("flagged, and the desk clears the 7th; $how: it is told $says, and Change my card opens it with the 7th blank: $opens", async ({ minutes, says, opens }) => {
+    await certifiedThenFlagged(door, minutes);
+    await theDeskClears(7);
+    const cleared = given(FOURS, 7, null);
+    const row = await annsRow();
+    expect([row.status, holes(row)], "CONTROL: the 7th alone, and still flagged").toEqual(["disputed", cleared]);
+    expect(cardOpensAsDrawn(row, { staffApproves: false, roundClosed: false, now: new Date() })).toBe(says);
+    const page = await aPage();
+    expect(await page.opens(door.save)).toMatchObject(opens ? { ok: true, status: "entered", card: cleared } : { ok: false, said: NOT_OPENED_WORDS.passed });
+    expect({ card: holes(await annsRow()), status: (await annsRow()).status }).toEqual({ card: cleared, status: opens ? "entered" : "disputed" });
+  });
+
+  /* ── Certify asks for every hole at the club as the button does (point 7.2) ── */
+
+  const EVERY_HOLE_FIRST = { ok: false, error: "Certify once all 18 holes are in." };
+
+  it("point 7.2: a hole is missing: Certify is refused in the button's words, not a column moves, and nothing is on the record; that hole entered, it is certified", async () => {
+    const short = given(FOURS, 7, null);
+    await prisma.scorecard.updateMany({ where: { stageId, playerId: p.ann }, data: { strokes: JSON.stringify(short) } });
+    const before = await annsRow();
+    expect(await door.certify(cardRevision(short))).toEqual(EVERY_HOLE_FIRST);
+    expect(await door.certify(), "a page from before, which does not say what it showed").toEqual(EVERY_HOLE_FIRST);
+    expect(await annsRow()).toEqual(before);
+    expect(await signedLines()).toEqual([]);
+    const page = await aPage();
+    page.enter(7, 4);
+    expect((await page.sends(door.save)).ok).toBe(true);
+    await certified(door, page);
+    expect((await annsRow()).status).toBe("certified");
+  });
+
+  it("point 7.2, where a certificate stands under a flag and the desk has cleared a hole: she is shown the card first, then refused in the same words, and it is still flagged", async () => {
+    await certifiedThenFlagged(door, 5);
+    await theDeskClears(7);
+    const short = given(FOURS, 7, null);
+    const before = await annsRow();
+    const lines = (await signedLines()).length;
+    expect(await door.certify(cardRevision(FOURS))).toMatchObject({ ok: false, cardChanged: true, now: { strokes: short } });
+    expect(await door.certify(cardRevision(short))).toEqual(EVERY_HOLE_FIRST);
+    expect(await annsRow()).toEqual(before);
+    expect((await signedLines()).length).toBe(lines);
+  });
+
+  it("point 7.2, CONTROL: a round of nine is certified at nine holes, and not at eight", async () => {
+    await prisma.stage.update({ where: { id: stageId }, data: { holes: 9 } });
+    const nine = FOURS.slice(0, 9);
+    const eight = given(nine, 9, null);
+    const holds = (card: Score[]) => prisma.scorecard.updateMany({ where: { stageId, playerId: p.ann }, data: { strokes: JSON.stringify(card) } });
+    await holds(eight);
+    expect(await door.certify(cardRevision(eight))).toEqual({ ok: false, error: "Certify once all 9 holes are in." });
+    await holds(nine);
+    expect(await door.certify(cardRevision(nine))).toMatchObject({ ok: true });
+    expect((await annsRow()).status).toBe("certified");
+  });
+
+  it("point 7.2, CONTROL: a Stableford card with a hole picked up is certified: a pick-up is on the card", async () => {
+    await prisma.stage.update({ where: { id: stageId }, data: { scoringBasis: "stableford" } });
+    const card = given(FOURS, 7, 6);
+    const pickUpMarks = pickUpMarksColumn(card.map((_, i) => i === 6));
+    await prisma.scorecard.updateMany({ where: { stageId, playerId: p.ann }, data: { strokes: JSON.stringify(card), pickUpMarks } });
+    const marks = storedPickUpMarks((await annsRow()).pickUpMarks, 18);
+    expect(marks[6], "CONTROL: it is a pick-up to the app").toBe(true);
+    expect(await door.certify(cardRevision(cardCells(card, marks)))).toMatchObject({ ok: true });
+    expect(await annsRow()).toMatchObject({ status: "certified", strokes: JSON.stringify(card), pickUpMarks });
   });
 
   it("case 47, CONTROL: flagged and never certified: her 5 goes in, the flag stays, and Certify signs it as any card, as of now", async () => {
@@ -773,9 +862,10 @@ it("case 44: the committee is untouched by her flag: a 5 at the desk goes in una
 });
 
 /** The two doors a card is flagged by, each as its player presses it. */
-const FLAG_DOORS: { name: string; flag: () => Promise<{ ok: boolean; error?: string }> }[] = [
+const FLAG_DOORS: { name: string; said: string; flag: () => Promise<{ ok: boolean; error?: string }> }[] = [
   {
     name: "signed in",
+    said: "card was disputed.",
     flag: () => {
       asPlayer("ann");
       return desk.disputeScorecard(stageId, p.ann);
@@ -783,6 +873,7 @@ const FLAG_DOORS: { name: string; flag: () => Promise<{ ok: boolean; error?: str
   },
   {
     name: "by round code",
+    said: "card was disputed by round code.",
     flag: async () => {
       await prisma.stage.update({ where: { id: stageId }, data: { endCheck: "on" } });
       byCode();
@@ -790,7 +881,7 @@ const FLAG_DOORS: { name: string; flag: () => Promise<{ ok: boolean; error?: str
     },
   },
 ];
-describe.each(FLAG_DOORS)("a card flagged as wrong, $name", ({ flag }) => {
+describe.each(FLAG_DOORS)("a card flagged as wrong, $name", ({ flag, said }) => {
   it("case 46: approved, reopened by an organizer and flagged: the old certificate is not on it, so her 5 goes in and the flag stays", async () => {
     await certified(SIGNED_IN);
     await approves();
@@ -824,7 +915,7 @@ describe.each(FLAG_DOORS)("a card flagged as wrong, $name", ({ flag }) => {
     expect(await flag()).toMatchObject({ ok: true });
     expect(await flag()).toMatchObject({ ok: true });
     expect(await annsRow()).toEqual({ ...first, status: "disputed" });
-    expect(await prisma.auditLog.count({ where: { eventId, action: "card.dispute" } })).toBe(1);
+    expect(await flagLines(), "whose card, which round and who flagged it").toEqual([{ actor: `${TAG} ann`, detail: `${p.ann}'s Round 1 ${said}` }]);
   });
 });
 
@@ -985,15 +1076,17 @@ describe.each([BY_CODE, SIGNED_IN])("between Certify's save and its signature, $
   });
 });
 
-it("signed in under a name that is an address: neither line of the record holds it", async () => {
+it("signed in under a name that is an address: no line of the record holds it, a flag's and a flag taken back among them", async () => {
   asPlayer("ann");
   signedIn = { ...signedIn!, name: email("ann") };
   expect(await desk.certifyScorecard(stageId, p.ann)).toMatchObject({ ok: true });
+  expect(await desk.disputeScorecard(stageId, p.ann)).toMatchObject({ ok: true });
+  expect(await desk.certifyScorecard(stageId, p.ann)).toMatchObject({ ok: true });
   expect(await desk.saveScorecard(stageId, p.ann, FOURS, undefined, FOURS, { certificate: "open" })).toMatchObject({ ok: true });
-  const [signed, off] = [await signedLines(), await opened()];
-  expect([signed.length, off.length], "CONTROL: one line each").toEqual([1, 1]);
-  expect([...signed, ...off].map((l) => l.actor)).toEqual(["Somebody signed in", "Somebody signed in"]);
-  expect(JSON.stringify([signed, off]), "an address on the record").not.toContain("@");
+  const [signed, flagged, off] = [await signedLines(), await flagLines(), await opened()];
+  expect([signed.length, flagged.length, off.length], "CONTROL: certified, flagged, taken back and opened").toEqual([2, 1, 1]);
+  expect(new Set([...signed, ...flagged, ...off].map((l) => l.actor))).toEqual(new Set(["Somebody signed in"]));
+  expect(JSON.stringify([signed, flagged, off]), "an address on the record").not.toContain("@");
 });
 
 /* ── a file ───────────────────────────────────────────────────────────── */

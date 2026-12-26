@@ -1482,12 +1482,11 @@ export async function disputePlayCard(): Promise<ClaimResult> {
   }
   let flagged: boolean;
   try {
-    flagged = await flagCard({ eventId: session.eventId, stageId: session.stageId, playerId: session.playerId });
+    flagged = await flagCard({ eventId: session.eventId, stageId: session.stageId, playerId: session.playerId, by: session.playerName, byRoundCode: true });
   } catch (e) {
     return notTaken(e, "Couldn't flag that card.");
   }
   if (flagged) {
-    await logAudit(session.eventId, "card.dispute", `${session.playerId}'s card disputed via round code`, { actor: session.playerName });
     boardChanged(session.eventId);
     revalidatePath("/", "layout");
   }

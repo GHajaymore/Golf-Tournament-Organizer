@@ -204,10 +204,20 @@ describe.each([ROUND_CODE_IN_ORDER, MY_CARD_IN_ORDER])("a player's own certified
     expect(says(), "nobody took the certificate off").not.toContain("is not certified now");
   });
 
-  it("flagged, and the committee has cleared a hole of it: nobody is told to certify it, and there is no button that would", async () => {
-    await opensFlagged("passed", [4, null, 4, 4]);
+  const CLEARED: Card = [4, null, 4, 4];
+
+  it("case 56: flagged, and the committee has cleared a hole of it: nobody is told to certify it, and there is no button that would", async () => {
+    await opensFlagged("passed", CLEARED);
     const words = flaggedLine("passed", false);
     expect({ says: told(words), right: says().includes("right after all"), button: buttons(CHANGE, CERTIFY) }, page()).toEqual({ says: words, right: false, button: [] });
+  });
+
+  it.each(["approval", "minutes"] as CardOpens[])("case 55, %s: the same while it still opens: it names Change my card and nothing else, and that opens it with the hole blank", async (opens) => {
+    await opensFlagged(opens, CLEARED);
+    const words = "Flagged as wrong. It stays off the leaderboard until this is settled. Press Change my card to put a score right.";
+    expect({ says: told(words), others: /right after all|the committee settles it/.test(says()), button: buttons(CHANGE, CERTIFY) }, page()).toEqual({ says: words, others: false, button: [CHANGE] });
+    await pressed(CHANGE);
+    expect({ ...now(), says: told(CARD_OPENED_WORDS), button: buttons(CHANGE, CERTIFY) }, page()).toEqual({ ...opened(CLEARED), says: CARD_OPENED_WORDS, button: [] });
   });
 
   it("case 36: flagged while it still opens: Change my card opens it, the flag is gone, and the next score goes in", async () => {

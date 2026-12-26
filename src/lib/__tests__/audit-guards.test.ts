@@ -1264,7 +1264,12 @@ describe("an accepted result is only undone by someone entitled to undo it", () 
     // explicit `null` for it. The assertion is still that these two NAME
     // themselves in the log, which is the part a committee needs.
     expect(fn("clearMatch")).toMatch(/logAudit\(eventId, "match\.clear"/);
-    expect(fn("disputeScorecard")).toMatch(/logAudit\(eventId, "card\.dispute"/);
+    // The flag's line is in the one function both of its doors go through (26 Dec 2026), by name; neither door says it a second time.
+    expect(cardService("flagCard").body).toMatch(/logAudit\(eventId, "card\.dispute"[^\n]*actor: nameForTheRecord\(/);
+    for (const door of [fn("disputeScorecard"), actions("play.ts").find((x) => x.name === "disputePlayCard")?.body ?? ""]) {
+      expect(door).toMatch(/await flagCard\(/);
+      expect(door, "a second line for one flag").not.toMatch(/logAudit\(/);
+    }
   });
 });
 

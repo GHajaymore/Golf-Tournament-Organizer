@@ -314,8 +314,16 @@ describe("what a flagged card with its certificate under it says", () => {
         "Flagged as wrong. It stays off the leaderboard until the committee settles it. If it was right after all, press Certify my card.",
       );
     }
-    // The committee cleared a hole: it cannot be certified, so nobody is told to.
-    for (const opens of every) expect(flaggedLine(opens, false), opens).toBe("Flagged as wrong. It stays off the leaderboard until the committee settles it.");
+  });
+
+  it("RED: a hole is missing: nobody is told to certify it, and the committee is named only where Change my card is not there (cases 55 and 56)", () => {
+    for (const opens of every) {
+      expect(flaggedLine(opens, false), opens).toBe(
+        opens === "approval" || opens === "minutes"
+          ? "Flagged as wrong. It stays off the leaderboard until this is settled. Press Change my card to put a score right."
+          : "Flagged as wrong. It stays off the leaderboard until the committee settles it.",
+      );
+    }
   });
 
   it("a certified card a phone may not open sends them to the committee, and names no button that phone does not draw (case 52)", () => {

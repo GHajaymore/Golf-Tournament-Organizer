@@ -10967,14 +10967,8 @@ export async function disputeScorecard(stageId: string, playerId: string): Promi
     // Nobody accepts a casual card, so nobody can be asked not to.
     await assertSignsCards(eventId);
 
-    if (!(await flagCard({ eventId, stageId, playerId }))) return { ok: true };
-    // `logAudit` records who; the detail has to record which, because a card has
-    // no matchId to hang the row on. The match-play counterpart has logged its
-    // disputes since it existed and stroke play logged nothing at all — the
-    // format where one person enters three other people's rounds.
-    // The player by id — `recentChanges` turns it back into their name — and the
-    // round by its words, since any other id reads as a departed player.
-    await logAudit(eventId, "card.dispute", `${playerId}'s ${await roundWordsFor(eventId, stageId)} card disputed`, { actor: session.name });
+    // The line on the record is `flagCard`'s, once for both doors.
+    if (!(await flagCard({ eventId, stageId, playerId, by: session.name }))) return { ok: true };
     await refresh(eventId);
     return { ok: true };
   } catch (e) {
