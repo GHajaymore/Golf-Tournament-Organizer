@@ -251,6 +251,9 @@ interface ScorecardToWrite {
   certificate?: unknown;
 }
 
+/** The ONE sentence a closed round gives a player (B128). */
+export const ROUND_CLOSED_REFUSAL = "The committee has closed this round, so nothing was saved. If a score is missing or wrong, tell the committee.";
+
 /** The columns of a card its writer judges by. */
 const CARD_READ = { id: true, status: true, certifiedBy: true, certifiedAt: true, strokes: true, pickUpMarks: true, writeNo: true, sends: true } as const;
 
@@ -684,9 +687,6 @@ export async function assertRoundOpen(eventId: string, stageId: string): Promise
   const refused = await roundClosedRefusal(eventId, stageId);
   if (refused) throw new ScoreRefused(refused);
 }
-
-/** The ONE sentence a closed round gives a player (B128). */
-export const ROUND_CLOSED_REFUSAL = "The committee has closed this round, so nothing was saved. If a score is missing or wrong, tell the committee.";
 
 /** `ROUND_CLOSED_REFUSAL` while the round is closed, else null: the answer `assertRoundOpen` throws and `mayWriteMatch` returns. */
 export async function roundClosedRefusal(eventId: string, stageId: string): Promise<string | null> {
