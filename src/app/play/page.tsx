@@ -520,6 +520,7 @@ async function playRound({ session, searchParams }: { session: PlaySession; sear
           /* Signed already (or approved): the card opens saying so, not offering to be signed again
              (2026-10-21 — found by the first browser test to certify a card by code). */
           signed={existing?.status === "certified" || existing?.status === "approved"}
+          flagged={existing?.status === "disputed"}
           certifiedOpens={cardOpensAsDrawn(existing, { staffApproves: !allowsAutoConfirm(settings), roundClosed: skinsRoundClosed(cardStage, event), now: new Date() })}
           /* How the round is scored, so the card reports the figure it is won
              on. A Stableford showed gross and to-par — the two numbers the

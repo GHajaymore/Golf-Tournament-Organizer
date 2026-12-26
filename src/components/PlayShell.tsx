@@ -142,7 +142,9 @@ export interface PlayProps {
    * It started unsigned on every visit, so a signed card offered "Certify my card" again.
    */
   signed?: boolean;
-  /** Whether its player may still open it, by the club's clock as the page was drawn (`cardOpensAsDrawn`). Absent: not certified. */
+  /** Its player has said it is wrong (disputed). With `certifiedOpens`, its certificate still stands under the flag (`certificateStands`). */
+  flagged?: boolean;
+  /** Whether its player may still open it, by the club's clock as the page was drawn (`cardOpensAsDrawn`). Absent: no certificate stands on it. */
   certifiedOpens?: CardOpens;
   /**
    * That this round is temporary, in words, or "" for a tournament.

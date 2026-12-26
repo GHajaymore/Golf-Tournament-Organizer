@@ -20,7 +20,7 @@ import { toParText } from "@/lib/domain/stroke";
 import { cardPickUps, pickUpFigure } from "@/lib/domain/card-points";
 import { pointsTableOf } from "@/lib/domain/points-table";
 import { answersOf, figuresOf, holedIn, keptCard, marksOf, pickedUpAt, type KeptHole } from "@/lib/domain/phone-card";
-import { CARD_NOT_REACHED_WORDS, CARD_OPENED_WORDS, certifyPrompt, type CardOpens } from "@/lib/domain/card-approval";
+import { CARD_NOT_REACHED_WORDS, CARD_OPENED_WORDS, certificateStands, certifyPrompt, opensSince, type CardOpens } from "@/lib/domain/card-approval";
 import { askedNow, takenInWords } from "@/lib/domain/card-write";
 import { cardRevision, noSignal, NOT_SIGNED_NO_SIGNAL, refusalOf, refusalThrown, setAsideWords, strokeCardKeptAs, type CardsKeptBy } from "@/lib/domain/pending-card";
 import { ordered, type SaveFrom } from "@/lib/domain/save-order";
@@ -61,10 +61,16 @@ export function PlayCardStep(props: PlayProps) {
   // saving and signing are different statements — see the buttons.
   const [certified, setCertified] = useState(props.signed === true);
   const asCertified = props.staffApproves ? "approval" : "minutes";
-  /** Once it is certified, whether it still opens: the club's word, or what a card certified a moment ago says. */
-  const [opens, setOpens] = useStateHere<CardOpens>(props.certifiedOpens ?? asCertified);
-  /** A certified card takes no score until its player opens it (Rule 3.3b(2)), as on My card. */
-  const shut = certified && props.signs !== false;
+  /** Its player has flagged it as wrong, here, on My card or on another phone. */
+  const [flagged, setFlagged] = useStateHere(props.flagged === true);
+  /** Whether it still opens: the club's word, or what a card certified a moment ago says. Null: no certificate stands on it. */
+  const [opens, setOpens] = useStateHere<CardOpens | null>(props.certifiedOpens ?? (props.signed ? asCertified : null));
+  /** A certified card takes no score until its player opens it (Rule 3.3b(2)), flagged since or not, as on My card. */
+  const shut = props.signs !== false && certificateStands(flagged ? "disputed" : certified ? "certified" : "entered", opens !== null);
+  /** Said, and to be taken back: once the committee approves the card it is theirs, and says so. */
+  const saysFlagged = flagged && opens !== "approved";
+  /** Signed: nothing found on this phone goes over it unasked. */
+  const isSigned = shut || certified;
   // The player's own card, for a round with no opponent in it. Sized to the
   // ROUND rather than to what arrived, so a short stored card still draws
   // every hole the round is played over. Each hole is its figure and what was
@@ -132,7 +138,7 @@ export function PlayCardStep(props: PlayProps) {
     const held = at ? keptCard(at.strokes, at.pickUps, holeCount0) : res.card ? keptCard(res.card, res.pickUps, holeCount0) : null;
     if (!res.ok) {
       if (!held) throw refusalThrown(refusalOf(res, "Couldn't save that card."));
-      return { ok: false, conflict: { revision: cardRevision(answersOf(held)), strokes: held, words: res.error }, certified: res.certified, ...ordered(res) };
+      return { ok: false, conflict: { revision: cardRevision(answersOf(held)), strokes: held, words: res.error }, certified: res.certified, status: res.status, ...ordered(res) };
     }
     // READ BACK: the card as the row now holds it, so "Sent" is the record's word.
     const stored = held ?? keptCard([], [], holeCount0);
@@ -155,10 +161,12 @@ export function PlayCardStep(props: PlayProps) {
     holding: !!props.submitWhole && card.filter((h) => typeof h === "number" && h > 0).length < holeCount0,
     write: (strokes, read, _revision, from, certificate) => saveByCode(strokes, read, from, undefined, certificate),
     // Still certified, or not, and whether it still opens: the club's word, as on My card. The committee's approval is no signature of
-    // the player's: one they had not signed stays unsigned, and Certify is refused with its reason. One they had signed is said to be approved.
+    // the player's: one they had not signed stays unsigned, and Certify is refused with its reason. One they had signed, or flagged, is said
+    // to be approved.
     status: (now, stillOpens) => {
       if (now !== "approved") setCertified(now === "certified");
-      setOpens((was) => (now === "approved" ? "approved" : (stillOpens ?? (was === "approved" ? asCertified : was))));
+      setFlagged((was) => now === "disputed" || (was && now === "approved"));
+      setOpens((was) => opensSince(was, now, stillOpens, asCertified));
     },
     shown: () => cardNow.current,
     take: (taken) => {
@@ -191,13 +199,13 @@ export function PlayCardStep(props: PlayProps) {
     }
     if (!cardRecovered) return;
     const had = cardRecoveredOver ?? [];
-    const { card: back, asked } = reopen(cardRecovered, had, certified);
+    const { card: back, asked } = reopen(cardRecovered, had, isSigned);
     // Not signed, it is the send that asks. While a signed card's question stands, what the club held then stays kept.
-    const first = certified ? asked : [];
+    const first = isSigned ? asked : [];
     putCard(back);
     clearCardRecovered(first.length > 0);
     takeUp(back, had, first);
-  }, [cardRecovered, cardRecoveredOver, clearCardRecovered, takeUp, reopen, forgetSent, putCard, following, certified]);
+  }, [cardRecovered, cardRecoveredOver, clearCardRecovered, takeUp, reopen, forgetSent, putCard, following, isSigned]);
 
   /**
    * THE CARD MOVED TO ANOTHER PHONE: this one's unsent holes are forgotten —
@@ -277,14 +285,16 @@ export function PlayCardStep(props: PlayProps) {
         const signed = await cardQueue.certify((shown) => {
           failed = "Couldn't certify that card. Press Certify again.";
           return certifyPlayCard(drawnFor, shown);
-        });
+        }, shut);
         // Signing says these scores are right (Rule 3.3b), so the player reads what the club changed before they sign it.
         if (signed === "changed") setClubChanged((said) => said.replace(/Check it\.$/, "Check it, then certify."));
         else if (signed === "not-saved") setError(failed);
         else if (signed === "signed") {
           setClubChanged("");
-          setOpens(asCertified);
+          // A flag taken back: the first certificate stands again, and opens as it did.
+          if (!shut) setOpens(asCertified);
           setCertified(true);
+          setFlagged(false);
         } else if (signed !== "asking") setError(signed.refused);
       } catch (e) {
         setError(noSignal(e) ? NOT_SIGNED_NO_SIGNAL : scoreRefusalWords(e) || failed);
@@ -294,7 +304,7 @@ export function PlayCardStep(props: PlayProps) {
   const ownDoing = useTakenOff({
     stageId: props.stageId ?? "play",
     playerId: props.playerId ?? "code",
-    status: open || props.signs === false || opens === "approved" ? "" : certified ? "certified" : "entered",
+    status: open || props.signs === false || opens === "approved" ? "" : flagged ? "disputed" : certified ? "certified" : "entered",
     card: kept,
     firstHole: props.firstHole ?? 1,
     say: setClubChanged,
@@ -477,7 +487,7 @@ export function PlayCardStep(props: PlayProps) {
         {open && (
           <div ref={bringIntoView}>
             {shut ? (
-              <OtherThanCertified mine={open.mine} theirs={open.theirs} firstHole={props.firstHole ?? 1} opens={opens} busy={pending} onKeep={cardQueue.useTheirs} onChange={changeCard} />
+              <OtherThanCertified mine={open.mine} theirs={open.theirs} firstHole={props.firstHole ?? 1} opens={opens ?? asCertified} busy={pending} onKeep={cardQueue.useTheirs} onChange={changeCard} />
             ) : (
               <CardConflict
                 said={question?.said}
@@ -546,8 +556,9 @@ export function PlayCardStep(props: PlayProps) {
             it&rsquo;s wrong.
           </p>
         )}
-        {shut && !open && <CertifiedCard opens={opens} busy={pending} onChange={changeCard} />}
-        {props.signs !== false && cardComplete && !shut && (
+        {shut && !open && <CertifiedCard opens={opens ?? asCertified} flagged={saysFlagged} complete={cardComplete} busy={pending} onChange={changeCard} />}
+        {/* On a card flagged after it was certified it takes the flag back. */}
+        {props.signs !== false && cardComplete && (!shut || saysFlagged) && (
         <>
         <button
           type="button"

@@ -11,7 +11,7 @@ import { readSource } from "./source";
  * written is red here until it asks (`drawAgainIfClosed`) or is named below with the fact that makes it not need to.
  */
 const WRITES =
-  /\b(prisma|tx|db)\.(match|matchScorecard|teamScorecard|scorecard|roundHandicap)\.(upsert|create|createMany|update|updateMany|updateManyAndReturn|delete|deleteMany)\(|\b(writeScorecard|writeTeamCard|writeMatchSideCard|writeTappedHoles|certifyCard|reworkSide|saveScorecard|saveTeamScorecard|drawSideMatches|putMatchAt)\(/;
+  /\b(prisma|tx|db)\.(match|matchScorecard|teamScorecard|scorecard|roundHandicap)\.(upsert|create|createMany|update|updateMany|updateManyAndReturn|delete|deleteMany)\(|\b(writeScorecard|writeTeamCard|writeMatchSideCard|writeTappedHoles|certifyCard|flagCard|reworkSide|saveScorecard|saveTeamScorecard|drawSideMatches|putMatchAt)\(/;
 const ASKS = /\bdrawAgain(IfClosed|AfterACut)?\(/;
 const TAKES_BACK = /\btakeBackAwards(With|IfChanged)?\(/;
 

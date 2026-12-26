@@ -1509,7 +1509,7 @@
 {"k":"help:sent:they are sent when the club","t":"they are sent when the club shows the tee sheet again.","w":11},
 {"k":"guide:money:steps:set the buy-in and holes (all 18, front","t":"set the buy-in and holes (all 18, front 9 or back 9), then save. each card is one game, and its title says whi","w":78},
 {"k":"guide:finish:warn:paying for a plan: on club settings →","t":"paying for a plan: on club settings → your plan, press the plan and pay by card on stripe's own page (apple pa","w":202},
-{"k":"guide:day:steps:a certified card is returned: no save changes","t":"a certified card is returned: no save changes it unasked. where you approve cards, the player can press change","w":103},
+{"k":"guide:day:steps:a certified card is returned: no save changes","t":"a certified card is returned: no save changes it unasked. where you approve cards, the player can press change","w":129},
 {"k":"help:sign:a certified card takes no more","t":"a certified card takes no more scores.","w":7},
 {"k":"help:sign:signed too soon? tap change my","t":"signed too soon? tap change my card, then certify it again.","w":11},
 {"k":"help:wrong:signed already? tap change my card.","t":"signed already? tap change my card.","w":6},
@@ -1519,5 +1519,6 @@
 {"k":"help:wrong:no button? your {organizer} can still","t":"no button? your {organizer} can still correct it.","w":8},
 {"k":"help:wrong:asked about another score? keep the","t":"asked about another score? keep the certified card changes nothing.","w":10},
 {"k":"help:wrong:card approved? your {organizer} reopens it","t":"card approved? your {organizer} reopens it first.","w":7},
-{"k":"guide:wrongscore:tip:what the player is told: “signed already? tap","t":"what the player is told: “signed already? tap change my card.” they can, until you approve the card, or for 15","w":63}
+{"k":"guide:wrongscore:tip:what the player is told: “signed already? tap","t":"what the player is told: “signed already? tap change my card.” they can, until you approve the card, or for 15","w":63},
+{"k":"help:wrong:flagged by mistake? tap certify my","t":"flagged by mistake? tap certify my card to take it back.","w":11}
 ]

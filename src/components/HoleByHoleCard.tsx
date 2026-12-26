@@ -759,7 +759,7 @@ export function HoleByHoleCard({
 
         {players.map((p, n) => p.signed && p.id !== meId && (
           <p key={p.id} style={{ margin: "8px 0 0", fontSize: 14, lineHeight: 1.45 }}>
-            {labels[n]}’s card is signed. Only the committee can change it.
+            {labels[n]}’s card is signed or flagged, so it takes no score here. If it is wrong, tell them or the committee.
           </p>
         ))}
         {/* What the last press did, for a screen reader: the key keeps the focus while the pad changes hands. */}

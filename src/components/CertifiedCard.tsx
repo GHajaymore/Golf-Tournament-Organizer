@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef } from "react";
 import { Icon } from "./Icon";
-import { CERTIFIED_LINE, itOpens, otherThanCertifiedWords, takenOffWords, type CardOpens } from "@/lib/domain/card-approval";
+import { CERTIFIED_LINE, flaggedLine, itOpens, otherThanCertifiedWords, takenOffWords, type CardOpens } from "@/lib/domain/card-approval";
 import { holeNumber } from "@/lib/domain/hole-number";
 import { certifiedHereKey } from "@/lib/domain/pending-card";
 import { answerOf, answersOf, holeWords, sameAnswer, type KeptHole } from "@/lib/domain/phone-card";
@@ -9,15 +9,15 @@ import { answerOf, answersOf, holeWords, sameAnswer, type KeptHole } from "@/lib
 /**
  * A PLAYER'S OWN CERTIFIED CARD, on My card and by round code (Rule 3.3b(2), ruled 26 Dec 2026): what it says, the one button that
  * opens it, and the question where this phone has another score than the card they certified. Whether it opens is the club's answer
- * (`certifiedCardOpens`); nothing here reads the time.
+ * (`certifiedCardOpens`); nothing here reads the time. Flagged since (`certificateStands`), it says that instead, and opens as it did.
  */
 const BUTTON = "Change my card";
 
-export function CertifiedCard({ opens, busy, onChange }: { opens: CardOpens; busy: boolean; onChange: () => void }) {
+export function CertifiedCard({ opens, flagged, complete, busy, onChange }: { opens: CardOpens; flagged: boolean; /** Every hole is on it. */ complete: boolean; busy: boolean; onChange: () => void }) {
   return (
     <div style={{ marginTop: 10 }}>
-      <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55 }}>
-        <Icon name="check" /> {CERTIFIED_LINE[opens]}
+      <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55, ...(flagged ? { color: "var(--color-danger)" } : {}) }}>
+        <Icon name={flagged ? "warning-circle" : "check"} /> {flagged ? flaggedLine(opens, complete) : CERTIFIED_LINE[opens]}
       </p>
       {itOpens(opens) && (
         <button type="button" className="btn btn-secondary" disabled={busy} onClick={onChange} style={{ width: "100%", minHeight: 52, marginTop: 10 }}>

@@ -5,6 +5,7 @@ import { Icon } from "./Icon";
 import { onKeptChange, usePendingCard, type PendingCard } from "./usePendingCard";
 import { holesNamed } from "@/lib/domain/hole-number";
 import { changedElsewhereWords, sameHole, type AnyHole, type CardCell, type SaidOver } from "@/lib/domain/card-write";
+import { KEPT_COPY_CERTIFIED_WORDS, type CardOpens } from "@/lib/domain/card-approval";
 import { dateWordsFor, fieldsAt, writeDate } from "@/lib/domain/date-words";
 import { DEFAULT_LOCALE } from "@/lib/domain/locale";
 import {
@@ -294,8 +295,8 @@ export type RoundCardSent = {
   readPickUps: PickUpMark[];
   from: SaveFrom | undefined;
 };
-/** The club's door for one, and its answer: the card as it stands, where it says it. Not ok with a card: somebody else scored one of these holes, or the club cleared them with the round. `disputed`: which, by number. */
-export type RoundCardDoor = (sent: RoundCardSent) => Promise<{ ok: boolean; error?: string; card?: (number | null)[]; pickUps?: PickUpMark[]; notIn?: number[]; clearedByTheClub?: true; disputed?: number[] } & RefusalMarks>;
+/** The club's door for one, and its answer: the card as it stands, where it says it. Not ok with a card: somebody else scored one of these holes, or the club cleared them with the round. `disputed`: which, by number. `certified`: not ok, because the card is certified. */
+export type RoundCardDoor = (sent: RoundCardSent) => Promise<{ ok: boolean; error?: string; certified?: CardOpens; card?: (number | null)[]; pickUps?: PickUpMark[]; notIn?: number[]; clearedByTheClub?: true; disputed?: number[] } & RefusalMarks>;
 
 /**
  * STROKES STILL TO BE SENT FOR A PLAYER THIS PAGE DRAWS NO CARD FOR (24 Dec 2026): one moved out of the scorer's group, withdrawn, or
@@ -330,7 +331,9 @@ function StrandedStrokes({ found, send, onSettled, onDone }: { found: StrandedSt
         if (stored && !res.clearedByTheClub) throw refusalThrown({ error: "Somebody else has scored one of these holes since.", wait: "later" });
         // The door's own words of it are the player's at their card. There is none here, and the reader is mostly somebody else.
         const cleared = res.clearedByTheClub && res.disputed?.length ? clearedOffThePageWords(kept, res.disputed) : null;
-        const no = refusalOf(cleared ? { ...res, error: cleared } : res, "Couldn't save that card.");
+        // Nor is there a button here to change a certified card with, so its words are the list's too.
+        const words = cleared ?? (res.certified ? KEPT_COPY_CERTIFIED_WORDS : null);
+        const no = refusalOf(words ? { ...res, error: words } : res, "Couldn't save that card.");
         if (sendFate(no, "kept") !== "again") forget();
         throw refusalThrown(no);
       }

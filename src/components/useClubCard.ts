@@ -34,7 +34,7 @@ import {
 } from "@/lib/domain/club-card";
 import type { CardOpens } from "@/lib/domain/card-approval";
 import { pressesOnACard, speaksForAll } from "@/lib/domain/page-presses";
-import { answersOf, sameAnswer, type KeptHole } from "@/lib/domain/phone-card";
+import { answersOf, keptCard, sameAnswer, type KeptHole } from "@/lib/domain/phone-card";
 import { cardRevision, clearedSince, foundOnThePhone, keptHolesOver, landedKey, MAX_STARTING_CARDS, NeverTaken, pendingKey, pressOrderKey, stillAsked, unansweredKey, withChanged, type KeptAs, type SendOutcome } from "@/lib/domain/pending-card";
 import type { OrderAnswer, SaveFrom } from "@/lib/domain/save-order";
 
@@ -48,7 +48,7 @@ const revisionOf = (card: Card) => cardRevision(answersOf(card));
 const sameCard = (a: Card, b: Card): boolean => Array.from({ length: Math.max(a.length, b.length) }, (_, i) => sameAnswer(a[i] ?? null, b[i] ?? null)).every(Boolean);
 
 /** What the club says to a save: the card as its row holds it now, whether it took this one or not, and what it says of the order. Throw any other refusal. */
-export type ClubAnswer = ({ ok: true; revision: string; stored: Card; /** What the card is at the club now, signed or not, in the club's word. */ status?: string } | { ok: false; conflict: { revision: string; strokes: Card; /** The club's own words for the refusal, where it has some. */ words?: string }; /** The card is certified and stays as it is; whether its player may still open it. */ certified?: CardOpens }) & OrderAnswer;
+export type ClubAnswer = ({ ok: true; revision: string; stored: Card; /** What the card is at the club now, signed or not, in the club's word. */ status?: string } | { ok: false; conflict: { revision: string; strokes: Card; /** The club's own words for the refusal, where it has some. */ words?: string }; /** The card is certified and stays as it is; whether its player may still open it. */ certified?: CardOpens; /** With it: what the card is, in the club's word, for it may be flagged as well. */ status?: string }) & OrderAnswer;
 
 /** Two figures for one hole, for a person to choose between. `theirs` differs from `mine` on those holes and no others. */
 export type CardQuestion = { mine: Card; theirs: Card; /** The club cleared these holes with the round (`clearedByTheClub`): its sentence, said in place of the chooser's own (Golf ruling 6, 25 Dec 2026). */ said?: string };
@@ -56,7 +56,7 @@ export type CardQuestion = { mine: Card; theirs: Card; /** The club cleared thes
 /** What a save made beside the queue came to: `changed` took holes in that the person has not seen. */
 export type SavedNow = "saved" | "changed" | "asking" | "not-saved";
 /** What the club says to a signature: `cardChanged`, its card is another one than the screen's, and nothing is signed. */
-export type SignAnswer = { ok: boolean; error?: string; writeNo?: number; cardChanged?: true };
+export type SignAnswer = { ok: boolean; error?: string; writeNo?: number; cardChanged?: true; /** With `cardChanged`: that card. */ now?: { strokes: (number | null)[]; pickUps: (boolean | null)[]; writeNo: number } };
 
 /** The card taken in, with this phone's own figure on the holes both changed: what is sent if the person keeps theirs. */
 const withMine = (taken: TakenIn, shown: Card): Card => taken.card.map((v, i) => (taken.both.includes(i) ? (shown[i] ?? null) : v));
@@ -134,9 +134,9 @@ export function useClubCard({
   /**
    * What a save taken says the card is now, for the badge. Never from an answer older than one already heard: a save that took thirty
    * seconds said "certified" of a card the player had changed since, and Certify could not be pressed (26 Dec 2026). `opens`: said
-   * where a save was refused for the certificate.
+   * where a save was refused for the certificate, and null where the player has just opened the card (`opensSince`).
    */
-  status?: (now: string, opens?: CardOpens) => void;
+  status?: (now: string, opens?: CardOpens | null) => void;
 }) {
   const club = useRef({ card: drawn, revision });
   /** The card as the club last said it, or as the page was drawn: what this phone has SEEN there, whatever `club` is read as. */
@@ -421,8 +421,8 @@ export function useClubCard({
       }
     }
     sends.current.answered = mine;
-    if (certified) status?.("certified", certified);
-    else if (res.ok && res.status) status?.(res.status);
+    if (certified) status?.((!res.ok && res.status) || "certified", certified);
+    else if (res.ok && res.status) status?.(res.status, opens ? null : undefined);
     if (opens && !res.ok) {
       presses.answered(undefined, { taken: false, writeNo: res.writeNo });
       throw new Error(res.conflict.words);
@@ -536,6 +536,39 @@ export function useClubCard({
     remember({ ...known(), unheard: asideForgotten<KeptHole>(unheard.current) });
   };
 
+  /**
+   * CERTIFY ON A CARD FLAGGED AFTER IT WAS CERTIFIED (`certificateStands`, ruled 26 Dec 2026): the flag comes off, and the first
+   * certificate is itself again. NOTHING IS SAVED FIRST. Its pad is shut, so there is nothing to send, and a closed round refuses a
+   * save, which would leave its player with no way back. Where the club holds another card than this screen, nothing is signed: that
+   * card is taken in here and said, or asked about where this phone has a score of its own there.
+   */
+  const takeTheFlagBack = async (sign: (shown: string) => Promise<SignAnswer>): Promise<"signed" | "changed" | "asking" | { refused: string }> => {
+    await queue.landed();
+    const mine = [...shown()];
+    if (foundAsked(mine) || wait?.(mine)) return "asking";
+    const answer = await sign(revisionOf(mine));
+    if (answer.ok) {
+      signed(answer.writeNo);
+      return "signed";
+    }
+    if (!answer.cardChanged || !answer.now) return { refused: answer.error ?? "Couldn't certify that card." };
+    presses.answered(undefined, { taken: false, writeNo: answer.now.writeNo });
+    const card = keptCard(answer.now.strokes, answer.now.pickUps, mine.length);
+    const now = { card, revision: revisionOf(card) };
+    const base = club.current.card;
+    const read = asRead(base);
+    const disputed = mine.flatMap((v, i) => (sameAnswer(v, card[i] ?? null) || sameAnswer(v, read[i] ?? null) ? [] : [i]));
+    const taken = takeInStored({ shown: mine, base: read, stored: card, disputed });
+    if (ask && taken.both.length > 0) {
+      open.current = { base, now, disputed, certified: true };
+      ask({ mine: withMine(taken, mine), theirs: taken.card });
+      queue.heard(card);
+      return "asking";
+    }
+    settleOn(taken, now, base);
+    return "changed";
+  };
+
   // Late and refused, there is nothing to tell the queue. Late and perhaps at the club, the queue sends the newest card again.
   send.current = async (card) =>
     foundAsked(card) || wait?.(card) ? "held" : (await exchange(card, (was) => (was === "lost" ? Promise.reject(new TakenLate()) : new Promise<never>(() => {})))).outcome;
@@ -558,8 +591,10 @@ export function useClubCard({
      * `sign` is asked to sign, by its revision. Twice at most: where it changed at the club in between, nothing is signed, and the second
      * save brings it here and says it. Where only this player's own later press went in between, their card is signed as it is.
      * Nothing is signed that the person has not seen: any answer but "signed" says why. A send that did not arrive is thrown.
+     * `stands`: the card is shut under a flag, and nothing is saved first (`takeTheFlagBack`).
      */
-    certify: async (sign: (shown: string) => Promise<SignAnswer>): Promise<"signed" | Exclude<SavedNow, "saved"> | { refused: string }> => {
+    certify: async (sign: (shown: string) => Promise<SignAnswer>, stands: boolean): Promise<"signed" | Exclude<SavedNow, "saved"> | { refused: string }> => {
+      if (stands) return takeTheFlagBack(sign);
       for (let again = false; ; again = true) {
         const saved = await saveNow();
         if (saved !== "saved") return saved;

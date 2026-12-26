@@ -365,6 +365,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "Then the card can be corrected.",
       "Someone else kept your card? Tap [[Something on this card is wrong]].",
       "The committee settles it before it counts.",
+      "Flagged by mistake? Tap [[Certify my card]] to take it back.",
       "Tournament completed? The results are final.",
       "Flagging is refused: Locked because the tournament is completed.",
       "Your {organizer} reopens the tournament.",

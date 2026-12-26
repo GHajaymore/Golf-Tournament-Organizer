@@ -21,7 +21,7 @@ import { answersOf, figuresOf, holedIn, keptCard, marksOf, pickedUpAt, saysMore,
 import { cardWorking, strokesOnHole, type HandicapParts, type Working } from "@/lib/domain/figure-working";
 import { FigureWhy } from "./FigureWhy";
 import { useFormatting } from "./CurrencyProvider";
-import { CARD_NOT_REACHED_WORDS, CARD_OPENED_WORDS, certifyPrompt, LOCKED_CARD_REFUSAL, type CardOpens } from "@/lib/domain/card-approval";
+import { CARD_NOT_REACHED_WORDS, CARD_OPENED_WORDS, certificateStands, certifyPrompt, LOCKED_CARD_REFUSAL, opensSince, type CardOpens } from "@/lib/domain/card-approval";
 import { scoreRefusalWords } from "@/lib/domain/score-refusal";
 import type { DrawnFor } from "@/lib/domain/card-drawn-for";
 import { Icon } from "./Icon";
@@ -176,7 +176,7 @@ function OneCard({
    */
   tee?: { name: string; rated: boolean } | null;
   status: string;
-  /** Whether the player may still open it, by the club's clock as the page was drawn. Absent: it is not certified. */
+  /** Whether the player may still open it, by the club's clock as the page was drawn. Absent: no certificate stands on it. */
   certifiedOpens?: CardOpens;
   /** The club's mark, for the head of the card — the badge that is on the
    *  paper one. Optional; an unbranded card simply has no header. */
@@ -232,8 +232,8 @@ function OneCard({
   const [pending, startTransition] = useTransition();
   const [state, setState] = useStateHere(status);
   const asCertified = staffApproves ? "approval" : "minutes";
-  /** Once it is certified, whether it still opens: the club's word, or what a card certified a moment ago says. */
-  const [opens, setOpens] = useStateHere<CardOpens>(certifiedOpens ?? asCertified);
+  /** Whether it still opens: the club's word, or what a card certified a moment ago says. Null: no certificate stands on it. */
+  const [opens, setOpens] = useStateHere<CardOpens | null>(certifiedOpens ?? (status === "certified" ? asCertified : null));
   /** Hole by hole for the round; the full card for checking it after. */
   const [view, setView] = useState<"hole" | "card">("hole");
   /** Keeping score for yourself, or for the whole group on this phone. */
@@ -298,8 +298,11 @@ function OneCard({
   const filled = strokes.filter((s) => s != null).length;
   const complete = filled >= holes;
   const locked = state === "approved";
-  /** A certified card takes no score until its player opens it (Rule 3.3b(2)). A casual card is never certified (`signs`). */
-  const shut = signs && state === "certified";
+  /** A certified card takes no score until its player opens it (Rule 3.3b(2)), flagged since or not. A casual card is never certified (`signs`). */
+  const shut = signs && certificateStands(state, opens !== null);
+  const flagged = state === "disputed";
+  /** Signed: nothing found on this phone goes over it unasked. */
+  const isSigned = shut || state === "certified";
   const knownCourse = pars.length > 0;
 
   /**
@@ -386,7 +389,7 @@ function OneCard({
       const inOrder = from ? { from, readPickUps: marksOf(read) } : {};
       const res = await saveScorecard(stageId, playerId, figuresOf(value), revision, from ? figuresOf(read) : undefined, { pickUps: marksOf(value), drawnFor, ...inOrder, certificate });
       if (!res.ok && res.refused && !res.certified) throw refusalThrown(refusalOf(res, res.refused));
-      if (!res.ok) return { ok: false, conflict: { revision: res.conflict.revision, strokes: keptCard(res.conflict.strokes, res.conflict.pickUps, holes), words: res.refused ?? res.conflict.words }, certified: res.certified, ...ordered(res) };
+      if (!res.ok) return { ok: false, conflict: { revision: res.conflict.revision, strokes: keptCard(res.conflict.strokes, res.conflict.pickUps, holes), words: res.refused ?? res.conflict.words }, certified: res.certified, status: res.status, ...ordered(res) };
       return { ok: true, status: res.status, revision: res.revision, stored: keptCard(res.stored, res.storedPickUps, holes), ...ordered(res) };
     },
     /**
@@ -399,7 +402,7 @@ function OneCard({
       setError("");
       setApprovedSince(false);
       setState(now);
-      if (stillOpens) setOpens(stillOpens);
+      setOpens((was) => opensSince(was, now, stillOpens, asCertified));
     },
     shown: () => latest.current,
     take: (taken) => {
@@ -445,7 +448,7 @@ function OneCard({
     // The committee has approved the card: nothing on it moves here.
     if (locked && recoveredDiffers) return;
     const clubs = latest.current;
-    const back = card.reopen(recoveredFitted, card.recoveredOver ?? [], state === "certified");
+    const back = card.reopen(recoveredFitted, card.recoveredOver ?? [], isSigned);
     // While a question stands, what the club held then stays kept: the page may be loaded again before it is answered.
     card.clearRecovered(back.asked.length > 0);
     // Nothing to decide and nothing to send: the last send did land. A score said to be holed that the club has only as a
@@ -510,7 +513,7 @@ function OneCard({
             setFound(null);
             foundNow.current = null;
             putCard(next);
-            card.theirs(found.asked, mine, state === "certified");
+            card.theirs(found.asked, mine, isSigned);
             // The club holds exactly this, and nothing from here can still land: nothing to send. Otherwise it goes, with the holes nobody disagrees about.
             if (cardRevision(next) === cardRevision(found.club) && !card.inDoubt(next)) card.settle(next);
             else card.push(next);
@@ -734,9 +737,10 @@ function OneCard({
         // hole still on its way goes before it (`saveNow`), and the queue is
         // told what the row now holds, so the same card is not sent again.
         //
-        // (The dispute path above deliberately does NOT save first — see it.)
+        // (The dispute path above deliberately does NOT save first — see it. Nor does a card flagged after it was certified,
+        // whose pad is shut: `takeTheFlagBack`.)
         //
-        const signed = await card.certify((shown) => certifyScorecard(stageId, playerId, drawnFor, shown));
+        const signed = await card.certify((shown) => certifyScorecard(stageId, playerId, drawnFor, shown), shut);
         // Certifying is a statement under Rule 3.3b that these hole scores are
         // right, so the player reads what the club changed before they sign it,
         // and signs nothing while a hole is being asked about.
@@ -744,7 +748,8 @@ function OneCard({
         else if (signed === "not-saved") setError("Couldn't save that card.");
         else if (signed === "signed") {
           setClubChanged("");
-          setOpens(asCertified);
+          // A flag taken back: the first certificate stands again, and opens as it did.
+          if (!shut) setOpens(asCertified);
           setState("certified");
         } else if (signed !== "asking") sayRefused(signed.refused);
       } catch (e) {
@@ -1104,7 +1109,7 @@ function OneCard({
                   mine={chooser.mine}
                   theirs={chooser.theirs}
                   firstHole={firstHole}
-                  opens={opens}
+                  opens={opens ?? asCertified}
                   busy={pending}
                   onKeep={chooser.onTakeTheirs}
                   // The club's own question is answered by the opening; one about holes found on this phone, by keeping them after it.
@@ -1195,8 +1200,9 @@ function OneCard({
               it&rsquo;s wrong.
             </p>
           )}
-          {shut && !approvedSince && !chooser && <CertifiedCard opens={opens} busy={pending} onChange={() => change()} />}
-          {signs && !approvedSince && complete && !shut && (
+          {shut && !approvedSince && !chooser && <CertifiedCard opens={opens ?? asCertified} flagged={flagged} complete={complete} busy={pending} onChange={() => change()} />}
+          {/* On a card flagged after it was certified it takes the flag back. */}
+          {signs && !approvedSince && complete && (!shut || flagged) && (
             <>
               <button
                 type="button"
@@ -1254,7 +1260,7 @@ function OneCard({
               />
             </div>
           )}
-          {signs && state === "disputed" && (
+          {signs && flagged && !shut && (
             <p style={{ margin: "10px 0 0", fontSize: 14, lineHeight: 1.55, color: "var(--color-danger)" }}>
               <Icon name="warning-circle" /> Flagged as wrong. The committee won&rsquo;t accept it until
               it&rsquo;s sorted.

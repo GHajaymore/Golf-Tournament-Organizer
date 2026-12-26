@@ -196,7 +196,7 @@ describe("where the answer comes from", () => {
     for (const f of ["src/components/PlayerCard.tsx", "src/components/PlayCardStep.tsx"]) {
       const src = readSource(f);
       expect(src, f).toMatch(/const asCertified = (?:props\.)?staffApproves \? "approval" : "minutes";/);
-      expect(src, f).toMatch(/<CertifiedCard opens=\{opens\}/);
+      expect(src, f).toMatch(/<CertifiedCard opens=\{opens \?\? asCertified\}/);
       expect(src, f).not.toMatch(/Until the committee approves it/);
     }
   });

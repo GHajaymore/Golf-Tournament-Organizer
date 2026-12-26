@@ -6,6 +6,7 @@ import {
   CARD_CHANGED_BEFORE_SIGNING,
   certificateAfter,
   certificateSays,
+  certificateStands,
   certifiedCardOpens,
   CERTIFIED_CARD_REFUSAL,
   CERTIFIED_CARD_REFUSAL_STAFF,
@@ -150,6 +151,8 @@ export type SaveCardResult =
        * clock (`certifiedCardOpens`). `disputed` names the holes that would have changed, and `conflict` is the certified card.
        */
       certified?: CardOpens;
+      /** With `certified`: what the card is, "certified" or, flagged with its certificate under it, "disputed" (`certificateStands`). */
+      status?: string;
       conflict: {
         strokes: (number | null)[];
         /** What the stored card says of each of those holes: a chooser shows a pick-up as one, and Use theirs keeps it. */
@@ -271,7 +274,8 @@ async function certificateFor(
   changed: boolean,
 ): Promise<{ is: CertificateAfter; opens: CardOpens }> {
   // Most cards are not certified, and nothing more is read for one.
-  const event = card?.status === "certified" ? await prisma.event.findUnique({ where: { id: input.eventId }, select: { shape: true } }) : null;
+  const signed = !!card && card.certifiedAt !== null;
+  const event = card && certificateStands(card.status, signed) ? await prisma.event.findUnique({ where: { id: input.eventId }, select: { shape: true } }) : null;
   const opens = certifiedCardOpens({
     certifiedBy: card?.certifiedBy ?? "",
     certifiedAt: card?.certifiedAt ?? null,
@@ -282,11 +286,11 @@ async function certificateFor(
   });
   const says = certificateSays(input.certificate);
   const signs = !event || signsCards(event.shape);
-  return { is: certificateAfter({ status: card?.status ?? "entered", signs, changed, says, staff: input.role !== "player", opens }), opens };
+  return { is: certificateAfter({ status: card?.status ?? "entered", signed, signs, changed, says, staff: input.role !== "player", opens }), opens };
 }
 
 /**
- * [[Change my card]]: the certificate comes off, and not one figure moves, whatever figures came with it. A press on the whole
+ * [[Change my card]]: the certificate comes off, and a flag over it, and not one figure moves, whatever figures came with it. A press on the whole
  * card, as the certificate was (`stampsOfTheWhole`): a page that has not heard of it is asked. Completed is refused before this;
  * closed and approved are refused here, first, and the row is swapped as every save's is, so an approval that lands first wins.
  * On a card that is not certified it writes nothing and answers the card as it is: the phone then shows that.
@@ -309,7 +313,7 @@ async function openCard(input: ScorecardToWrite, triesLeft: number): Promise<Sav
   const order: CardInOrder = { ...begins, before: orderCells(strokes, marks) };
   const { is, opens } = await certificateFor(input, card, false, false);
   if (is === "refused") {
-    return { ok: false, refused: NOT_OPENED_WORDS[opens === "file" ? "file" : "passed"], certified: opens, writeNo: order.writeNo, conflict: { strokes, pickUps: marks, revision } };
+    return { ok: false, refused: NOT_OPENED_WORDS[opens === "file" ? "file" : "passed"], certified: opens, status: card?.status, writeNo: order.writeNo, conflict: { strokes, pickUps: marks, revision } };
   }
   if (is === "stands") return { ok: true, revision, status: card?.status ?? "entered", stored: strokes, storedPickUps: marks, writeNo: order.writeNo };
   const round = { id: stageId, format: stage?.format ?? "" };
@@ -467,6 +471,7 @@ export async function writeScorecard(input: ScorecardToWrite, triesLeft = TRIES)
         ok: false,
         refused: role === "player" ? CERTIFIED_CARD_REFUSAL : CERTIFIED_CARD_REFUSAL_STAFF,
         certified: opens,
+        status: existing?.status,
         writeNo: order.writeNo,
         ...namedDisputed(holes, firstHole),
         conflict: { strokes: base, pickUps: storedMarks, revision: stored },
@@ -644,8 +649,9 @@ async function swapCard(input: {
   if (!landed) {
     const now = await prisma.scorecard.findFirst({ where: { eventId, stageId, playerId }, select: CARD_READ });
     // A save that says its order is judged on the card as it is now. So is any other where nothing moved but what is kept of the
-    // presses, or where the card is certified by now: that is refused as a certified card is, never as one "changed elsewhere".
-    if (mayAskAgain && (page !== null || whole || now?.status === "certified" || (existing !== null && onlyAPressOnTheCard(existing, now)))) return "again";
+    // presses, or where a certificate stands on it by now: that is refused as a certified card is, never as one "changed elsewhere".
+    const signed = now !== null && certificateStands(now.status, now.certifiedAt !== null);
+    if (mayAskAgain && (page !== null || whole || signed || (existing !== null && onlyAPressOnTheCard(existing, now)))) return "again";
     const theirs = storedCard(now?.strokes ?? "[]", roundHoles);
     const theirMarks = storedPickUpMarks(now?.pickUpMarks ?? null, roundHoles);
     // The same card from two phones is no disagreement: it is in.
@@ -711,11 +717,42 @@ export async function assertSignsCards(eventId: string): Promise<void> {
   if (event && !signsCards(event.shape)) throw new ScoreRefused(NO_SIGNING_REFUSAL);
 }
 
+/** The card as the club holds it, for a phone that asked for another one to be signed: what it shows next, and the number it has then seen. */
+export interface CardAtTheClub {
+  strokes: (number | null)[];
+  pickUps: PickUpMark[];
+  writeNo: number;
+}
+
 /** The card at the club is not the one the signer was shown: nothing is signed, and the phone knows it by its class (`cardChanged` at both doors), never by the sentence. */
 export class CardChangedBeforeSigning extends ScoreRefused {
-  constructor() {
+  constructor(readonly now: CardAtTheClub) {
     super(CARD_CHANGED_BEFORE_SIGNING);
   }
+}
+
+/**
+ * FLAGGING A CARD AS WRONG, whichever door it came by (Rule 3.3b; ruled 26 Dec 2026). A question to the committee: it changes no
+ * figure, and it is not a way to open a certified card, whose certificate stands under the flag (`certificateStands`). A card that is
+ * not certified may still carry an old one, for `reopenScorecard` leaves it there: it is taken off here, or it would shut that card.
+ *
+ * Written only while the card has the status that was read: an approval landing in between is the committee's, and is not flagged.
+ * Answers whether this press flagged it. Who may, and the line on the record, are the caller's, as with a signature.
+ */
+export async function flagCard(card: { eventId: string; stageId: string; playerId: string }): Promise<boolean> {
+  for (let triesLeft = TRIES; triesLeft > 0; triesLeft -= 1) {
+    const { eventId, stageId, playerId } = card;
+    const now = await prisma.scorecard.findFirst({ where: { eventId, stageId, playerId }, select: { id: true, status: true } });
+    if (!now) throw new ScoreRefused("There's no card to dispute yet.");
+    if (isCardLocked(now.status)) throw new ScoreRefused(LOCKED_CARD_REFUSAL);
+    if (now.status === "disputed") return false;
+    const flagged = await prisma.scorecard.updateMany({
+      where: { id: now.id, status: now.status },
+      data: { status: "disputed", ...(now.status === "certified" ? {} : { certifiedBy: "", certifiedAt: null }) },
+    });
+    if (flagged.count > 0) return true;
+  }
+  throw new ScoreRefused("This card kept changing while you flagged it, so it is not flagged. Press again.");
 }
 
 /**
@@ -747,6 +784,10 @@ export class CardChangedBeforeSigning extends ScoreRefused {
  * AND THE RECORD SAYS IT ONCE, whichever door it came by (26 Dec 2026). The round code's door wrote its own line and the signed-in one
  * wrote none, so a card certified on My card left nothing in Recent changes. A press on a card certified already signs nothing, and
  * says nothing.
+ *
+ * ON A CARD FLAGGED AFTER IT WAS CERTIFIED IT TAKES THE FLAG BACK (`certificateStands`, ruled 26 Dec 2026): the first certificate
+ * comes back as it was, its time and its signer with it. A new time would buy another 15 minutes for each flag, and a new signer
+ * would put a player's name over the committee's on a card a file returned.
  */
 export async function certifyCard(input: {
   eventId: string;
@@ -776,7 +817,7 @@ export async function certifyCard(input: {
   const holes = holesPlayed(stage?.holes);
   const strokes = storedCard(card.strokes, holes);
   const marks = storedPickUpMarks(card.pickUpMarks, holes);
-  if (typeof input.shown === "string" && input.shown !== cardRevision(cardCells(strokes, marks))) throw new CardChangedBeforeSigning();
+  if (typeof input.shown === "string" && input.shown !== cardRevision(cardCells(strokes, marks))) throw new CardChangedBeforeSigning({ strokes, pickUps: marks, writeNo: card.writeNo });
   // Certified already: the first certificate stands, with its time. A second press would start its player's 15 minutes again without
   // the card having been opened, and would put a player's name over the committee's on a card a file returned (`certifiedCardOpens`).
   if (card.status === "certified") return { writeNo: card.writeNo };
@@ -785,12 +826,19 @@ export async function certifyCard(input: {
   // presses is named too, so none is written over; where nothing else moved, it is the same card, and is signed over them as they are.
   let now = card;
   const before = orderCells(strokes, marks);
+  /** The certificate this press left there: one that stood under a flag is itself again, and no press on any hole. */
+  let writeNo = 0;
   for (let triesLeft = TRIES; ; triesLeft -= 1) {
     const asItWasRead = { id: card.id, status: card.status, strokes: card.strokes, pickUpMarks: card.pickUpMarks, sends: now.sends };
+    const stood = certificateStands(now.status, now.certifiedAt !== null);
     const signed = await prisma.scorecard.updateMany({
       where: asItWasRead,
-      data: { status: "certified", certifiedBy: input.by, certifiedAt: new Date(), ...stampsOfTheWhole({ writeNo: now.writeNo, sends: readSends(now.sends, holes), before }) },
+      data: {
+        status: "certified",
+        ...(stood ? {} : { certifiedBy: input.by, certifiedAt: new Date(), ...stampsOfTheWhole({ writeNo: now.writeNo, sends: readSends(now.sends, holes), before }) }),
+      },
     });
+    writeNo = stood ? now.writeNo : now.writeNo + 1;
     if (signed.count > 0) break;
     const moved = await prisma.scorecard.findUnique({ where: { id: card.id }, select: CARD_READ });
     if (moved && isCardLocked(moved.status)) throw new ScoreRefused(LOCKED_CARD_REFUSAL);
@@ -800,7 +848,7 @@ export async function certifyCard(input: {
     }
     // The same press arriving twice: it is signed, as it stands.
     if (moved?.status === "certified" && moved.strokes === card.strokes && moved.pickUpMarks === card.pickUpMarks) return { writeNo: moved.writeNo };
-    throw new CardChangedBeforeSigning();
+    throw new CardChangedBeforeSigning({ strokes: storedCard(moved?.strokes ?? "[]", holes), pickUps: storedPickUpMarks(moved?.pickUpMarks ?? null, holes), writeNo: moved?.writeNo ?? now.writeNo });
   }
   await logAudit(input.eventId, "card.certify", `${input.playerId}'s ${await roundWordsFor(input.eventId, input.stageId)} card was certified${input.byRoundCode ? " by round code" : ""}.`, {
     actor: nameForTheRecord(input.actor ?? input.by),
@@ -810,5 +858,5 @@ export async function certifyCard(input: {
     const { drawAgainIfClosed } = await import("./knockout-result");
     await drawAgainIfClosed(input.eventId, input.stageId);
   }
-  return { writeNo: now.writeNo + 1 };
+  return { writeNo };
 }

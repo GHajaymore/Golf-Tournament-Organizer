@@ -116,7 +116,7 @@ import { defaultFormatFor } from "@/lib/side-style";
 import { carriedForm, formatFitsRound, naturalFormatFor, newRoundBasis } from "@/lib/domain/round-choices";
 import { PAIRS_KNOCKOUT_REFUSAL, isPairsKnockout, pairsDrawRefusal, roundShapeMismatch } from "@/lib/domain/round-shape";
 import { cleanIsoDate, dueBeforePlayed, roundDates, planSeasonDates, proposedRoundDays } from "@/lib/domain/round-dates";
-import { certificateSays, certifiedByAFile, isCardLocked, isPartnerCardSigned, filledHoles, LOCKED_CARD_REFUSAL, SIGNED_PARTNER_REFUSAL, type CardOpens } from "@/lib/domain/card-approval";
+import { certificateSays, certifiedByAFile, isPartnerCardSigned, filledHoles, SIGNED_PARTNER_REFUSAL, type CardOpens } from "@/lib/domain/card-approval";
 import {
   reviewCards,
   needsAttention,
@@ -172,7 +172,7 @@ import {
 } from "@/lib/services/save-order";
 import { outOfDateWords, type CardCell } from "@/lib/domain/card-write";
 import { cardCells, marksAfterWrite, pickUpMarksColumn, storedPickUpMarks, type PickUpMark } from "@/lib/domain/pick-up-mark";
-import { writeScorecard, certifyCard, CardChangedBeforeSigning, assertSignsCards, assertRoundOpen, roundClosedRefusal, storedCard, type SaveCardResult } from "@/lib/services/scorecard-write";
+import { writeScorecard, certifyCard, flagCard, CardChangedBeforeSigning, assertSignsCards, assertRoundOpen, roundClosedRefusal, storedCard, type CardAtTheClub, type SaveCardResult } from "@/lib/services/scorecard-write";
 import { flightLabel } from "@/lib/domain/flight-label";
 import { carryPrizeLines, prizeLinesToRename, takeOffLinesOfFlightsGone, type RenamedFlight } from "@/lib/services/prize-lines-follow-a-flight";
 import { prizeLinesRecorded, prizeLinesSaid, prizeRemovedWords, prizesRenamedRecorded, wonPrizesRenamedSaid, type PrizeLinesMoved } from "@/lib/domain/prize-line";
@@ -10911,7 +10911,7 @@ export async function certifyScorecard(
   drawnFor?: DrawnFor,
   /** The card on that screen, by its revision: another card at the club is not signed (`certifyCard`). A page from before this sends none. */
   shown?: string,
-): Promise<{ ok: boolean; error?: string; /** The card's number now that it is signed: what the page has seen from here on. */ writeNo?: number; /** Not signed: the club's card is another one than the screen's. */ cardChanged?: true }> {
+): Promise<{ ok: boolean; error?: string; /** The card's number now that it is signed: what the page has seen from here on. */ writeNo?: number; /** Not signed: the club's card is another one than the screen's. */ cardChanged?: true; /** Beside `cardChanged`: that card. */ now?: CardAtTheClub }> {
   stageId = oneId(stageId) ?? "";
   playerId = oneId(playerId) ?? "";
   try {
@@ -10939,7 +10939,7 @@ export async function certifyScorecard(
     await refresh(eventId);
     return { ok: true, writeNo };
   } catch (e) {
-    return { ...refusalAnswer(e), ...(e instanceof CardChangedBeforeSigning ? { cardChanged: true as const } : {}) };
+    return { ...refusalAnswer(e), ...(e instanceof CardChangedBeforeSigning ? { cardChanged: true as const, now: e.now } : {}) };
   }
 }
 
@@ -10967,15 +10967,7 @@ export async function disputeScorecard(stageId: string, playerId: string): Promi
     // Nobody accepts a casual card, so nobody can be asked not to.
     await assertSignsCards(eventId);
 
-    const card = await prisma.scorecard.findFirst({
-      where: { eventId, stageId, playerId },
-      select: { id: true, status: true },
-    });
-    if (!card) throw new ScoreRefused("There's no card to dispute yet.");
-    if (isCardLocked(card.status)) throw new ScoreRefused(LOCKED_CARD_REFUSAL);
-    if (card.status === "disputed") return { ok: true };
-
-    await prisma.scorecard.update({ where: { id: card.id }, data: { status: "disputed" } });
+    if (!(await flagCard({ eventId, stageId, playerId }))) return { ok: true };
     // `logAudit` records who; the detail has to record which, because a card has
     // no matchId to hang the row on. The match-play counterpart has logged its
     // disputes since it existed and stroke play logged nothing at all — the

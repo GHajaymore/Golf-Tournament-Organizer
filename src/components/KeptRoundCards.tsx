@@ -21,7 +21,7 @@ const KeptList = dynamic(() => untilItComes(() => import("./KeptCards").then(({ 
 const signedIn: RoundCardDoor = async ({ stageId, playerId, card, read, pickUps, readPickUps, from }) => {
   const res = await saveScorecard(stageId, playerId, card, undefined, read, { pickUps, readPickUps, drawnFor: { stageId, playerId }, from });
   if (res.ok) return { ok: true, card: res.stored, pickUps: res.storedPickUps, ...ordered(res) };
-  return res.refused ? refusalOf(res, res.refused) : { ok: false, error: res.conflict.words, card: res.conflict.strokes, pickUps: res.conflict.pickUps, ...ordered(res) };
+  return res.refused ? { ...refusalOf(res, res.refused), certified: res.certified } : { ok: false, error: res.conflict.words, card: res.conflict.strokes, pickUps: res.conflict.pickUps, ...ordered(res) };
 };
 
 /**

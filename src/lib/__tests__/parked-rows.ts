@@ -31,6 +31,12 @@ const PIECES = {
    * sentence on a page from before the order of presses (N5, N6, N7b), and changes with it. The words are the Golf Product Lead's.
    */
   "The club's is shown, and it is not": { owner: "whoever builds Part 2 of the lost-score fix, with the Golf Product Lead's words", aim: "8 Jan 2027", latest: "15 Jan 2027", run: true },
+  /**
+   * Row 44b (F5 of the read of Change my card; Golf's second ruling on it, 26 Dec 2026), LOW: a file writes the same score this phone sent
+   * and never heard about, on a card not finished, so nothing certifies it; the player's own later score then goes over the file's unasked.
+   * What stands is her own score on her own card, and she must still certify it. The cure: a file is a press on each hole it writes.
+   */
+  "A file is a press on each hole it writes": { owner: "whoever next opens importScores, and no later than the date", aim: "12 February 2027", latest: "12 February 2027", run: true },
   /** Golf's ruling 4b (25 Dec 2026), MEDIUM: a single match stopped part-way is made final without a word. Nobody is named first, and the money is right. */
   "Ruling 4b, a single match stopped part-way": { owner: "whoever builds K8", aim: "20 Jan 2027", latest: "20 Jan 2027", run: true },
 } as const;

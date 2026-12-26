@@ -409,7 +409,7 @@ describe("what arrives while a thumb is on the pad", () => {
     c.tap(5);
     expect(kept.sent).toEqual([["Ann", 1, 5]]);
     expect(c.tile("Cy").props.disabled).toBe(true);
-    expect(c.text()).toContain("Cy’s card is signed. Only the committee can change it.");
+    expect(c.text()).toContain("Cy’s card is signed or flagged, so it takes no score here. If it is wrong, tell them or the committee.");
   });
 
   it("another group on the same screen opens on its own first player", async () => {

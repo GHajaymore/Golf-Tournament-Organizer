@@ -14,7 +14,7 @@ import { isInMatch, mayWriteMatch, playersInMatch } from "@/lib/services/match-m
 import { keeperGate, claimGroup, handOverKeeping } from "@/lib/services/group-keeping";
 import { attestMatch, matchSidesOf, endCheckRule } from "@/lib/services/attestation";
 import { effectiveScoreStatus } from "@/lib/services/tournament";
-import { certificateSays, isCardLocked, isPartnerCardSigned, LOCKED_CARD_REFUSAL, SIGNED_PARTNER_REFUSAL, type CardOpens } from "@/lib/domain/card-approval";
+import { certificateSays, isPartnerCardSigned, SIGNED_PARTNER_REFUSAL, type CardOpens } from "@/lib/domain/card-approval";
 import { assertSignsCards } from "@/lib/services/scorecard-write";
 import { checkRateLimit, clearRateLimit } from "@/lib/rate-limit";
 import { clientAddress } from "@/lib/client-address";
@@ -31,7 +31,7 @@ import { notTaken, ScoreRefused } from "@/lib/domain/score-refusal";
 import { matchStartsFor } from "@/lib/services/match-start";
 import { finalResultWrite, landedMeanwhile, overConcession } from "@/lib/services/final-result";
 import { concessionStands } from "@/lib/domain/concession-stands";
-import { writeScorecard, certifyCard, CardChangedBeforeSigning, assertRoundOpen } from "@/lib/services/scorecard-write";
+import { writeScorecard, certifyCard, flagCard, CardChangedBeforeSigning, assertRoundOpen, type CardAtTheClub } from "@/lib/services/scorecard-write";
 import { MISSED_THE_CUT_REFUSAL, toldCutField } from "@/lib/services/stroke-cut";
 import { writeMatchSideCard } from "@/lib/services/match-side-card";
 import { EVENT_BUSY_REFUSAL, redrawBusy, reportBusy } from "@/lib/services/round-cards";
@@ -105,6 +105,8 @@ export interface ClaimResult {
   certifiedCard?: { strokes: (number | null)[]; pickUps: (boolean | null)[] };
   /** Certify: not signed, because the club's card is another one than the screen's. */
   cardChanged?: true;
+  /** Beside `cardChanged`: that card. */
+  now?: CardAtTheClub;
   /** A side's card in a match, beside `card`: "P" where the ball was picked up (C3, 12 Dec 2026). */
   cells?: CardCell[];
   /** A match card refused because it changed since it was read: the card as it stands, "P" where the ball was picked up. */
@@ -925,7 +927,7 @@ export async function savePlayCard(strokes: (number | null)[], opts?: PlaySaveOp
     });
     if (!result.ok && result.certified) {
       if (asked === session.playerId) {
-        return { ok: false, error: result.refused, ...ordered(result), certified: result.certified, certifiedCard: { strokes: result.conflict.strokes, pickUps: result.conflict.pickUps } };
+        return { ok: false, error: result.refused, ...ordered(result), certified: result.certified, status: result.status, certifiedCard: { strokes: result.conflict.strokes, pickUps: result.conflict.pickUps } };
       }
       // Certified between the question above and the write: a scorer is told what they are told there.
       const target = await prisma.player.findFirst({ where: { id: asked, eventId: session.eventId }, select: { name: true } });
@@ -1031,7 +1033,7 @@ export async function certifyPlayCard(drawnFor?: DrawnFor, shown?: string): Prom
   } catch (e) {
     // Refused rather than crashed — no card yet, or one the committee has
     // already accepted. Both are sentences a player should read.
-    return { ok: false, error: e instanceof Error ? e.message : "Couldn't certify that card.", ...(e instanceof CardChangedBeforeSigning ? { cardChanged: true as const } : {}) };
+    return { ok: false, error: e instanceof Error ? e.message : "Couldn't certify that card.", ...(e instanceof CardChangedBeforeSigning ? { cardChanged: true as const, now: e.now } : {}) };
   }
 
   boardChanged(session.eventId);
@@ -1478,14 +1480,13 @@ export async function disputePlayCard(): Promise<ClaimResult> {
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "This round's cards aren't signed." };
   }
-  const card = await prisma.scorecard.findFirst({
-    where: { eventId: session.eventId, stageId: session.stageId, playerId: session.playerId },
-    select: { id: true, status: true },
-  });
-  if (!card) return { ok: false, error: "There's no card to dispute yet." };
-  if (isCardLocked(card.status)) return { ok: false, error: LOCKED_CARD_REFUSAL };
-  if (card.status !== "disputed") {
-    await prisma.scorecard.updateMany({ where: { id: card.id, eventId: session.eventId }, data: { status: "disputed" } });
+  let flagged: boolean;
+  try {
+    flagged = await flagCard({ eventId: session.eventId, stageId: session.stageId, playerId: session.playerId });
+  } catch (e) {
+    return notTaken(e, "Couldn't flag that card.");
+  }
+  if (flagged) {
     await logAudit(session.eventId, "card.dispute", `${session.playerId}'s card disputed via round code`, { actor: session.playerName });
     boardChanged(session.eventId);
     revalidatePath("/", "layout");

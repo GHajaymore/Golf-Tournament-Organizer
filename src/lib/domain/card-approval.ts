@@ -79,13 +79,41 @@ export function certifiedCardOpens(card: { certifiedBy: string; certifiedAt: Dat
   return card.certifiedAt !== null && card.now.getTime() - card.certifiedAt.getTime() < CHANGE_MY_CARD_MS ? "minutes" : "passed";
 }
 export const itOpens = (opens: CardOpens): boolean => opens === "approval" || opens === "minutes";
-/** The same, for a page being drawn from the card's row. Undefined: the card is not certified, and there is nothing to open. */
+
+/**
+ * A CERTIFICATE STANDS ON THIS CARD: THE ONE PLACE IT IS ASKED, at the club and on both phones (ruled 26 Dec 2026).
+ *
+ * A flag is a question to the committee and not a key: saying "this is wrong" does not un-return a card. So a card flagged after
+ * it was certified is shut to its player as a certified one is, and opens exactly when a certified one would. A card flagged that
+ * was not certified has none: both flag doors take an old one off it (`flagCard`).
+ *
+ *   signed   there is a certificate on the row. The club reads `certifiedAt`; a phone was told whether the card still opens.
+ */
+export const certificateStands = (status: string, signed: boolean): boolean => status === "certified" || (status === "disputed" && signed);
+
+/** The same as `certifiedCardOpens`, for a page being drawn from the card's row. Undefined: no certificate stands on it, and there is nothing to open. */
 export function cardOpensAsDrawn(
   row: { status: string; certifiedBy: string; certifiedAt: Date | null } | null,
   round: { staffApproves: boolean; roundClosed: boolean; now: Date },
 ): CardOpens | undefined {
   if (row?.status === "approved") return "approved";
-  return row?.status === "certified" ? certifiedCardOpens({ certifiedBy: row.certifiedBy, certifiedAt: row.certifiedAt, ...round }) : undefined;
+  return row && certificateStands(row.status, row.certifiedAt !== null) ? certifiedCardOpens({ certifiedBy: row.certifiedBy, certifiedAt: row.certifiedAt, ...round }) : undefined;
+}
+
+/**
+ * The same on a phone, after what the club has said of the card since the page was drawn. Null: no certificate stands on it. The page
+ * keeps what it was told for as long as the certificate does, a flag over it included: a flag taken back starts no new 15 minutes.
+ *
+ *   now      what the card is, in the club's word
+ *   said     whether it still opens, where the club said that too: null where it was just opened
+ *   mine     what a card certified on this phone a moment ago says
+ */
+export function opensSince(was: CardOpens | null, now: string, said: CardOpens | null | undefined, mine: CardOpens): CardOpens | null {
+  if (now === "approved") return "approved";
+  if (said !== undefined) return said;
+  const kept = was === "approved" ? null : was;
+  if (now === "certified") return kept ?? mine;
+  return now === "disputed" ? kept : null;
 }
 
 /**
@@ -97,19 +125,25 @@ export function cardOpensAsDrawn(
  *
  *   changed   the save would change a figure, or whether a hole was picked up
  *   signs     false on a casual round (`signsCards`): a certificate left on one from before 7 Oct 2026 stops nobody
+ *   signed    there is a certificate on the row (`certificateStands`)
  *
- * A DISPUTED card is not certified, so this says "stands" and the flag stays: an edit must never clear it.
+ * A FLAGGED card with its certificate under it is judged as a certified one for its player. The committee puts its score right as
+ * it always has: that is not asked about, and the flag stays, because an edit must never clear it. So does a flag on a card with no
+ * certificate, whoever saves it.
  */
 export type CertificateAfter = "stands" | "off" | "refused";
 export function certificateAfter(save: {
   status: string;
+  signed: boolean;
   signs: boolean;
   changed: boolean;
   says: CertificateSays | null;
   staff: boolean;
   opens: CardOpens;
 }): CertificateAfter {
-  if (save.status !== "certified") return "stands";
+  if (!certificateStands(save.status, save.signed)) return "stands";
+  // Flagged: a casual card is never shut, and the committee's own correction leaves the flag where it is.
+  if (save.status === "disputed" && (!save.signs || (save.staff && save.says !== "open"))) return "stands";
   if (save.says === "open") return !save.signs || itOpens(save.opens) ? "off" : "refused";
   if (!save.changed) return "stands";
   return !save.signs || (save.says === "change" && save.staff) ? "off" : "refused";
@@ -134,9 +168,25 @@ export const CERTIFIED_LINE: Record<CardOpens, string> = {
   closed: "Certified. This round is closed. Ask the committee if a score is wrong.",
   approved: "Approved by the committee. Ask the committee if a score is wrong.",
 };
-/** After [[Change my card]]: the club opened it, or nobody can say that it did. */
+/**
+ * What a player's own card says once they have flagged it, its certificate under it (`certificateStands`): beside [[Change my card]]
+ * where it opens, and [[Certify my card]] where every hole is on it. The committee may have cleared one, and then only they settle it.
+ */
+const FLAGGED = "Flagged as wrong. It stays off the leaderboard until";
+const RIGHT_AFTER_ALL = "If it was right after all, press Certify my card.";
+export const flaggedLine = (opens: CardOpens, complete: boolean): string => {
+  if (!complete) return `${FLAGGED} the committee settles it.`;
+  return itOpens(opens)
+    ? `${FLAGGED} this is settled. Press Change my card to put a score right. ${RIGHT_AFTER_ALL}`
+    : `${FLAGGED} the committee settles it. ${RIGHT_AFTER_ALL}`;
+};
+/** Under the card of somebody whose group keeps it on another phone, once they have certified it: this phone has no [[Change my card]]. */
+export const FOLLOWER_CERTIFIED_LINE = "You've confirmed your card. Ask the committee if a score is wrong.";
+/** A kept copy sent from the list, where the card at the club is certified: that list draws no [[Change my card]] to name. */
+export const KEPT_COPY_CERTIFIED_WORDS = "This card is certified, so nothing was saved. Ask the committee if a score is wrong.";
+/** After [[Change my card]]: the club opened it, or nobody can say whether it did. Pressed again, it is right either way. */
 export const CARD_OPENED_WORDS = "Your card is open again and is not certified. Change it, then certify it.";
-export const CARD_NOT_REACHED_WORDS = "Couldn't reach the club. Your card is still certified and nothing was changed.";
+export const CARD_NOT_REACHED_WORDS = "The club did not answer, so your card may already be open. No score was changed. Press Change my card again when you have signal.";
 
 /** One hole of a phone that has another score than the card its player certified. `opens`: they may still change it. */
 export const otherThanCertifiedWords = (hole: { number: number; certified: string; phone: string }, opens: boolean): string =>
