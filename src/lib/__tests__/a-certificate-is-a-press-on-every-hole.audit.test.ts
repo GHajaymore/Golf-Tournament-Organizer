@@ -326,7 +326,8 @@ describe.each([BY_CODE, SIGNED_IN])("a certified card, $name", (door) => {
   it("the next score after certifying is her own: it goes in unasked, and one line on the record says who took whose certificate off", async () => {
     const page = await aPage();
     await certified(door, page);
-    const signer = (await annsRow()).certifiedBy;
+    // Signed in, the row keeps her address and the record says only that somebody signed in had certified it.
+    const signer = door === SIGNED_IN ? "Somebody signed in" : (await annsRow()).certifiedBy;
     page.enter(1, 5);
     expect(await page.sends(door.save)).toMatchObject({ ok: true, status: "entered" });
     expect(await stands()).toEqual({ first: 5, status: "entered" });
@@ -375,15 +376,17 @@ it("case 19: withdrawn after she certified: a late score is refused, and the car
   expect(await annsRow()).toEqual(before);
 });
 
-it("the desk changes a certified card: one line on the record, by the desk, naming who had certified it", async () => {
+it("the desk changes a certified card: one line on the record, by the desk, and no address on it", async () => {
   const secretary = await aPage();
   await certified(SIGNED_IN, secretary);
+  expect((await annsRow()).certifiedBy, "CONTROL: signed in, the row keeps her address").toBe(email("ann"));
   secretary.enter(1, 5);
   expect((await secretary.sends(atTheDesk)).ok).toBe(true);
   expect(await stands()).toEqual({ first: 5, status: "entered" });
   const lines = await opened();
   expect(lines.map((l) => l.actor)).toEqual([`${TAG} desk`]);
-  expect(lines[0].detail).toContain(`${email("ann")} had certified it.`);
+  expect(lines[0].detail).toContain("Somebody signed in had certified it.");
+  expect(lines[0].detail, "an address on the record").not.toContain("@");
 });
 
 /* ── the card she was shown is the card that is signed ────────────────── */

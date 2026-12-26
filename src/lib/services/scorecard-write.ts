@@ -575,7 +575,9 @@ async function swapCard(input: {
   else await handicapsFollowAgain(eventId, stageId);
   // The write above blanked whose signature it was, so the record says it: whose card, which round, who had signed.
   if (existing && reset) {
-    const signer = existing.certifiedBy || "Somebody";
+    // Never an address: a signature made signed in is kept under one, and the record is read on screen.
+    const signedAs = existing.certifiedBy || "Somebody";
+    const signer = signedAs.includes("@") ? "Somebody signed in" : signedAs;
     await logAudit(eventId, "card.open", `${playerId}'s ${await roundWordsFor(eventId, stageId)} card changed after it was certified, so it is not certified now. ${signer} had certified it.`, { actor: by });
   }
   // What the row holds: this landed only while the row still said `existing.status`, and wrote the rest.
