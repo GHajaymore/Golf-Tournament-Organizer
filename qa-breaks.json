@@ -1,0 +1,864 @@
+[
+ {
+  "what": "change my card 9a: the refusal is left out where a save that says its order meets the certificate. Red: 'case 7' at both doors.",
+  "file": "src/lib/services/scorecard-write.ts",
+  "from": "      const { refusal } = await certificate(verdict.disputed);\n      if (refusal) return refusal;",
+  "to": "      const { refusal } = await certificate(verdict.disputed);\n      if (refusal && String(1) === \"2\") return refusal;",
+  "audit": [
+   "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts"
+  ]
+ },
+ {
+  "what": "change my card 9b: the refusal is left out where a page from before said what it read, and the hole has changed. Red: 'a page from before whose hole the club has changed too'.",
+  "file": "src/lib/services/scorecard-write.ts",
+  "from": "      const { refusal } = await certificate(verdict.conflicts.map((c) => c.index));\n      if (refusal) return refusal;",
+  "to": "      const { refusal } = await certificate(verdict.conflicts.map((c) => c.index));\n      if (refusal && String(1) === \"2\") return refusal;",
+  "audit": [
+   "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts"
+  ]
+ },
+ {
+  "what": "change my card 9c: the refusal is left out where a page from before said only which card it read. Red: 'a page from before that says only which card it had read'.",
+  "file": "src/lib/services/scorecard-write.ts",
+  "from": "      const { refusal } = await certificate(changes);\n      if (refusal) return refusal;",
+  "to": "      const { refusal } = await certificate(changes);\n      if (refusal && String(1) === \"2\") return refusal;",
+  "audit": [
+   "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts"
+  ]
+ },
+ {
+  "what": "change my card 9d: the refusal is left out at the write. Red: 'cases 1 and 2' (her next score goes over her certificate).",
+  "file": "src/lib/services/scorecard-write.ts",
+  "from": "  const { off, refusal } = await certificate(changes);\n  if (refusal) return refusal;",
+  "to": "  const { off, refusal } = await certificate(changes);\n  if (refusal && String(1) === \"2\") return refusal;",
+  "audit": [
+   "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts"
+  ]
+ },
+ {
+  "what": "change my card 10: a mark alone is no change, so a hole made picked up leaves the certificate on. Red: case 12.",
+  "file": "src/lib/services/scorecard-write.ts",
+  "from": "|| (cleanMarks[i] === true) !== (storedMarks[i] === true) ? [i] : []));",
+  "to": "|| (String(1) === \"2\" && (cleanMarks[i] === true) !== (storedMarks[i] === true)) ? [i] : []));",
+  "audit": [
+   "src/lib/__tests__/a-pick-up-is-marked.audit.test.ts"
+  ]
+ },
+ {
+  "what": "change my card 11: opening a card writes the figures that came with it. Red: 'opening writes none of the figures that come with it'.",
+  "file": "src/lib/services/scorecard-write.ts",
+  "from": "clean: strokes, cleanMarks: marks, reset: \"entered\", opens: true",
+  "to": "clean: input.strokes, cleanMarks: marks, reset: \"entered\", opens: true",
+  "audit": [
+   "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts"
+  ]
+ },
+ {
+  "what": "change my card 12: opening a card stamps no hole, so a second old page's 5 goes in unasked. Red: 'opening writes none of the figures..., and is a press on every hole'.",
+  "file": "src/lib/services/scorecard-write.ts",
+  "from": "...(opens ? stampsOfTheWhole(order)",
+  "to": "...(opens && String(1) === \"2\" ? stampsOfTheWhole(order)",
+  "audit": [
+   "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts"
+  ]
+ },
+ {
+  "what": "change my card 13a: the desk's \"change\" is honoured for a player. Red: the table.",
+  "file": "src/lib/domain/card-approval.ts",
+  "from": "(save.says === \"change\" && save.staff)",
+  "to": "(save.says === \"change\")",
+  "unit": [
+   "src/lib/domain/__tests__/card-approval.test.ts"
+  ]
+ },
+ {
+  "what": "change my card 13b: the same at the club. Red: 'the desk's \"change\" is nothing in a player's mouth'.",
+  "file": "src/lib/domain/card-approval.ts",
+  "from": "(save.says === \"change\" && save.staff)",
+  "to": "(save.says === \"change\")",
+  "audit": [
+   "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts"
+  ]
+ },
+ {
+  "what": "change my card 14: \"change\" takes the certificate off where nothing changed, so a group save un-certifies a partner. Red: 'case 11'.",
+  "file": "src/lib/domain/card-approval.ts",
+  "from": "  if (!save.changed) return \"stands\";",
+  "to": "  if (!save.changed && save.says !== \"change\") return \"stands\";",
+  "audit": [
+   "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts"
+  ]
+ },
+ {
+  "what": "change my card 15: the rule asks the role: an organizer who plays opens their own card when they like. Red: 'case 31'.",
+  "file": "src/lib/domain/card-approval.ts",
+  "from": "!save.signs || itOpens(save.opens) ?",
+  "to": "!save.signs || save.staff || itOpens(save.opens) ?",
+  "audit": [
+   "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts"
+  ]
+ },
+ {
+  "what": "change my card 16: Change my card that did not arrive is tried again by itself later. Red: 'case 3', both phones.",
+  "file": "src/components/useClubCard.ts",
+  "from": "await exchange([...club.current.card], () => Promise.reject(new Error(\"\")), true);",
+  "to": "await exchange([...club.current.card], () => Promise.reject(new Error(\"\")), true).catch((e: unknown) => {\n        window.setTimeout(() => void exchange([...club.current.card], () => Promise.reject(new Error(\"\")), true).catch(() => undefined), 15_000);\n        throw e;\n      });",
+  "unit": [
+   "src/lib/__tests__/change-my-card.test.tsx"
+  ]
+ },
+ {
+  "what": "change my card 17: by round code the certified card goes under the name `card`, so a page from before asks which of two scores for ever. Red: the audit's round-code rows, 'the certified card goes under a name of its own'.",
+  "file": "src/app/actions/play.ts",
+  "from": "certified: result.certified, status: result.status, certifiedCard: {",
+  "to": "certified: result.certified, status: result.status, card: result.conflict.strokes, certifiedCard: {",
+  "audit": [
+   "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts"
+  ]
+ },
+ {
+  "what": "change my card golf 1a: the 15 minutes are left out. Red: the table, 'nobody approves: for 15 minutes'.",
+  "file": "src/lib/domain/card-approval.ts",
+  "from": "card.now.getTime() - card.certifiedAt.getTime() < CHANGE_MY_CARD_MS ?",
+  "to": "card.now.getTime() - card.certifiedAt.getTime() < CHANGE_MY_CARD_MS * 10_000 ?",
+  "unit": [
+   "src/lib/domain/__tests__/card-approval.test.ts"
+  ]
+ },
+ {
+  "what": "change my card golf 1b: the same at the club. Red: 'cases 25 and 26' and 'case 31'.",
+  "file": "src/lib/domain/card-approval.ts",
+  "from": "card.now.getTime() - card.certifiedAt.getTime() < CHANGE_MY_CARD_MS ?",
+  "to": "card.now.getTime() - card.certifiedAt.getTime() < CHANGE_MY_CARD_MS * 10_000 ?",
+  "audit": [
+   "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts"
+  ]
+ },
+ {
+  "what": "change my card golf 2a: the club takes the page's word that the minutes are not over, and asks no clock at the press. Red: 'cases 25 and 26'.",
+  "file": "src/lib/services/scorecard-write.ts",
+  "from": "    roundClosed,\n    now: new Date(),",
+  "to": "    roundClosed,\n    now: card?.certifiedAt ?? new Date(),",
+  "audit": [
+   "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts"
+  ]
+ },
+ {
+  "what": "change my card golf 2b: My card goes by what it was drawn with and not by the club's answer. Red: 'case 27', signed in.",
+  "file": "src/components/PlayerCard.tsx",
+  "from": "setOpens((was) => opensSince(was, now, stillOpens, asCertified));",
+  "to": "setOpens((was) => opensSince(was, now, String(1) === \"2\" ? stillOpens : undefined, asCertified));",
+  "unit": [
+   "src/lib/__tests__/change-my-card.test.tsx"
+  ]
+ },
+ {
+  "what": "change my card golf 2c: the same by round code. Red: 'case 27', by round code.",
+  "file": "src/components/PlayCardStep.tsx",
+  "from": "setOpens((was) => opensSince(was, now, stillOpens, asCertified));",
+  "to": "setOpens((was) => opensSince(was, now, String(1) === \"2\" ? stillOpens : undefined, asCertified));",
+  "unit": [
+   "src/lib/__tests__/change-my-card.test.tsx"
+  ]
+ },
+ {
+  "what": "change my card way out 1: the button is not on the certified card. Red: the words and button of each state, and 'it opens with one press'.",
+  "file": "src/components/CertifiedCard.tsx",
+  "from": "      {itOpens(opens) && (\n        <button type=\"button\" className=\"btn btn-secondary\" disabled",
+  "to": "      {itOpens(opens) && String(1) === \"2\" && (\n        <button type=\"button\" className=\"btn btn-secondary\" disabled",
+  "unit": [
+   "src/lib/__tests__/change-my-card.test.tsx"
+  ]
+ },
+ {
+  "what": "change my card way out 2: the question over a certified card offers no change. Red: 'case 7'.",
+  "file": "src/components/CertifiedCard.tsx",
+  "from": "        {itOpens(opens) && (\n          <button",
+  "to": "        {itOpens(opens) && String(1) === \"2\" && (\n          <button",
+  "unit": [
+   "src/lib/__tests__/change-my-card.test.tsx"
+  ]
+ },
+ {
+  "what": "change my card way out 3a: Keep the certified card does nothing by round code. Red: 'case 7' kept, and 'case 32'.",
+  "file": "src/components/PlayCardStep.tsx",
+  "from": "onKeep={cardQueue.useTheirs}",
+  "to": "onKeep={() => undefined}",
+  "unit": [
+   "src/lib/__tests__/change-my-card.test.tsx"
+  ]
+ },
+ {
+  "what": "change my card way out 3b: the same on My card.",
+  "file": "src/components/PlayerCard.tsx",
+  "from": "onKeep={chooser.onTakeTheirs}",
+  "to": "onKeep={() => undefined}",
+  "unit": [
+   "src/lib/__tests__/change-my-card.test.tsx"
+  ]
+ },
+ {
+  "what": "change my card way out 4: the question answered with Change my card opens the card and forgets this phone's score. Red: 'case 7' changed.",
+  "file": "src/components/useClubCard.ts",
+  "from": "      if (!over) return;\n",
+  "to": "      if (!over || String(1) === \"1\") return;\n",
+  "unit": [
+   "src/lib/__tests__/change-my-card.test.tsx"
+  ]
+ },
+ {
+  "what": "change my card way out 5: the desk's Change it does not say so to the club, and is asked for ever. Red: 'the desk is asked before it changes one'.",
+  "file": "src/components/StrokePlayEntry.tsx",
+  "from": "certified ? \"change\" : undefined",
+  "to": "certified && String(1) === \"2\" ? \"change\" : undefined",
+  "unit": [
+   "src/lib/__tests__/change-my-card.test.tsx"
+  ]
+ },
+ {
+  "what": "change my card way out 6: a player at Score entry is told to press a button that is not there, with no way to it. Red: 'a player at Score entry is told...'.",
+  "file": "src/components/StrokePlayEntry.tsx",
+  "from": "{refusalsSaid.some((r) => r.certified) && (",
+  "to": "{refusalsSaid.some((r) => r.certified && String(1) === \"2\") && (",
+  "unit": [
+   "src/lib/__tests__/change-my-card.test.tsx"
+  ]
+ },
+ {
+  "what": "change my card way out 7a: a marker is asked about a card certified while they saved. By the signed-in door. Red: 'case 8'.",
+  "file": "src/app/actions/tournament.ts",
+  "from": "if (!result.ok && result.certified && (await onlyMarksIt())) {",
+  "to": "if (!result.ok && result.certified && String(1) === \"2\" && (await onlyMarksIt())) {",
+  "audit": [
+   "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts"
+  ]
+ },
+ {
+  "what": "change my card way out 7b: the same by round code, the group's scorer. Red: 'case 8 by round code'.",
+  "file": "src/app/actions/play.ts",
+  "from": "      if (asked === session.playerId) {\n        return { ok: false, error: result.refused",
+  "to": "      if (asked === session.playerId || String(1) === \"1\") {\n        return { ok: false, error: result.refused",
+  "audit": [
+   "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts"
+  ]
+ },
+ {
+  "what": "change my card way out 8a: a press that reached nobody says nothing on My card. Red: 'case 3', signed in.",
+  "file": "src/components/PlayerCard.tsx",
+  "from": "        sayRefused((!noSignal(e) && scoreRefusalWords(e)) || CARD_NOT_REACHED_WORDS);",
+  "to": "        if (String(1) === \"2\") sayRefused((!noSignal(e) && scoreRefusalWords(e)) || CARD_NOT_REACHED_WORDS);",
+  "unit": [
+   "src/lib/__tests__/change-my-card.test.tsx"
+  ]
+ },
+ {
+  "what": "change my card way out 8b: the same by round code.",
+  "file": "src/components/PlayCardStep.tsx",
+  "from": "        setError((!noSignal(e) && scoreRefusalWords(e)) || CARD_NOT_REACHED_WORDS);",
+  "to": "        if (String(1) === \"2\") setError((!noSignal(e) && scoreRefusalWords(e)) || CARD_NOT_REACHED_WORDS);",
+  "unit": [
+   "src/lib/__tests__/change-my-card.test.tsx"
+  ]
+ },
+ {
+  "what": "change my card way out 9: the player is not told that the club took the certificate off. Red: 'the club takes the certificate off: said once'.",
+  "file": "src/components/CertifiedCard.tsx",
+  "from": "      if (own.current) return;",
+  "to": "      if (own.current || String(1) === \"1\") return;",
+  "unit": [
+   "src/lib/__tests__/change-my-card.test.tsx"
+  ]
+ },
+ {
+  "what": "change my card way out 10: a player who opened the card themselves is told that the club did. Red: 'the player opened it themselves'.",
+  "file": "src/components/CertifiedCard.tsx",
+  "from": "      if (own.current) return;",
+  "to": "      if (own.current && String(1) === \"2\") return;",
+  "unit": [
+   "src/lib/__tests__/change-my-card.test.tsx"
+  ]
+ },
+ {
+  "what": "change my card way out 11a: a closed round is not said before the button is refused. Red: 'case 30'.",
+  "file": "src/lib/services/scorecard-write.ts",
+  "from": "  if (stage?.closedAt) throw new ScoreRefused(ROUND_CLOSED_REFUSAL);\n  if (card &&",
+  "to": "  if (stage?.closedAt && String(1) === \"2\") throw new ScoreRefused(ROUND_CLOSED_REFUSAL);\n  if (card &&",
+  "audit": [
+   "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts"
+  ]
+ },
+ {
+  "what": "change my card way out 11b: an approved card is not said to be approved when the button is pressed. Red: 'case 15'.",
+  "file": "src/lib/services/scorecard-write.ts",
+  "from": "  if (card && isCardLocked(card.status)) throw",
+  "to": "  if (card && String(1) === \"2\" && isCardLocked(card.status)) throw",
+  "audit": [
+   "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts"
+  ]
+ },
+ {
+  "what": "change my card way out 12: a card that came in a file opens for its player. Red: 'never once the round is closed, and never a card a file returned'.",
+  "file": "src/lib/domain/card-approval.ts",
+  "from": "  if (card.certifiedBy.endsWith(FROM_A_FILE)) return \"file\";",
+  "to": "  if (String(1) === \"2\" && card.certifiedBy.endsWith(FROM_A_FILE)) return \"file\";",
+  "unit": [
+   "src/lib/domain/__tests__/card-approval.test.ts"
+  ]
+ },
+ {
+  "what": "change my card way out 13: an approval that lands while the card is being opened is lost. Red: 'the committee approves it while it is being opened'.",
+  "file": "src/lib/services/scorecard-write.ts",
+  "from": "status: existing.status, sends: existing.sends },",
+  "to": "...(String(1) === \"2\" ? { status: existing.status } : {}), sends: existing.sends },",
+  "audit": [
+   "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts"
+  ]
+ },
+ {
+  "what": "change my card way out 14: pressing Certify on a card that is certified starts the 15 minutes again. Red: 'case 29'.",
+  "file": "src/lib/services/scorecard-write.ts",
+  "from": "  if (card.status === \"certified\") return { writeNo: card.writeNo };",
+  "to": "  if (card.status === \"certified\") {\n    await prisma.scorecard.updateMany({ where: { id: card.id }, data: { certifiedAt: new Date() } });\n    return { writeNo: card.writeNo };\n  }",
+  "audit": [
+   "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts"
+  ]
+ },
+ {
+  "what": "change my card way out 15: a round with no certificates refuses over one left from before. Red: 'CONTROL: a round where nobody certifies'.",
+  "file": "src/lib/domain/card-approval.ts",
+  "from": "  return !save.signs || (save.says",
+  "to": "  return (save.says",
+  "unit": [
+   "src/lib/domain/__tests__/card-approval.test.ts"
+  ]
+ },
+ {
+  "what": "change my card browser 1: the club does not refuse a save over a certificate it had not heard of. Red: 'case 7' at both doors.",
+  "file": "src/lib/services/scorecard-write.ts",
+  "from": "      const { refusal } = await certificate(verdict.disputed);\n      if (refusal) return refusal;",
+  "to": "      const { refusal } = await certificate(verdict.disputed);\n      if (refusal && String(1) === \"2\") return refusal;",
+  "spec": "e2e/change-my-card.spec.ts",
+  "project": "phone"
+ },
+ {
+  "what": "change my card browser 2: the button is not on the certified card. Red: 'cases 1 and 2'.",
+  "file": "src/components/CertifiedCard.tsx",
+  "from": "      {itOpens(opens) && (\n        <button type=\"button\" className=\"btn btn-secondary\" disabled",
+  "to": "      {itOpens(opens) && String(1) === \"2\" && (\n        <button type=\"button\" className=\"btn btn-secondary\" disabled",
+  "spec": "e2e/change-my-card.spec.ts",
+  "project": "phone"
+ },
+ {
+  "what": "change my card browser 3: the desk's Change it does not say so to the club. Red: 'cases 9 and 10'.",
+  "file": "src/components/StrokePlayEntry.tsx",
+  "from": "certified ? \"change\" : undefined",
+  "to": "certified && String(1) === \"2\" ? \"change\" : undefined",
+  "spec": "e2e/change-my-card.spec.ts",
+  "project": "phone"
+ },
+ {
+  "what": "change my card browser 4: My card found with another score than the certified one asks nothing, and the certified card is put on the screen unsaid. Red: 'it is kept over a 6 made with no signal', both doors.",
+  "file": "src/components/useClubCard.ts",
+  "from": "      const asked = own ? own.asked : [];",
+  "to": "      const asked = own && String(1) === \"2\" ? own.asked : [];",
+  "spec": "e2e/a-certified-card-and-a-late-score.spec.ts",
+  "project": "phone"
+ },
+ {
+  "what": "change my card b 1: the desk changes a certified card with nothing asked. Red: 'CONTROL: without the desk's yes'.",
+  "file": "src/lib/domain/card-approval.ts",
+  "from": "(save.says === \"change\" && save.staff)",
+  "to": "save.staff",
+  "unit": [
+   "src/lib/__tests__/a-knockout-draw-never-moves.test.ts"
+  ]
+ },
+ {
+  "what": "change my card b 2: the way to My card does not say which round. Red: 'a player at Score entry is told'.",
+  "file": "src/components/StrokePlayEntry.tsx",
+  "from": "href={`/me/card?round=${encodeURIComponent(stageId)}`}",
+  "to": "href={\"/me/card\"}",
+  "unit": [
+   "src/lib/__tests__/change-my-card.test.tsx"
+  ]
+ },
+ {
+  "what": "change my card b 3: the desk's own browser window is opened and never closed. Red: 'no spec leaves a context open'.",
+  "file": "e2e/change-my-card.spec.ts",
+  "from": "const deskCtx = await aDevice(browser, baseURL, { viewport: { width: 1280, height: 900 } }, open);",
+  "to": "void aDevice;\n  const deskCtx = await browser.newContext({ viewport: { width: 1280, height: 900 }, baseURL, serviceWorkers: \"block\" });",
+  "unit": [
+   "src/lib/__tests__/every-context-is-closed.test.ts"
+  ]
+ },
+ {
+  "what": "change my card b 4a: round code does not take the club's word for whether the card is still certified. Red: 'certifies, opens the card'.",
+  "file": "src/components/PlayCardStep.tsx",
+  "from": "if (now !== \"approved\") setCertified(now === \"certified\");",
+  "to": "if (now !== \"approved\" && String(1) === \"2\") setCertified(now === \"certified\");",
+  "unit": [
+   "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.test.tsx"
+  ]
+ },
+ {
+  "what": "change my card b 4b: the committee's approval is read as the player's signature. Red: 'not signed by the player'.",
+  "file": "src/components/PlayCardStep.tsx",
+  "from": "if (now !== \"approved\") setCertified(now === \"certified\");",
+  "to": "setCertified(now === \"certified\" || now === \"approved\");",
+  "unit": [
+   "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.test.tsx"
+  ]
+ },
+ {
+  "what": "change my card b 4c: an approval offers Certify again to a player who had signed. Red: 'signed by the player first'.",
+  "file": "src/components/PlayCardStep.tsx",
+  "from": "if (now !== \"approved\") setCertified(now === \"certified\");",
+  "to": "if (String(1) === \"2\" || now !== \"never\") setCertified(now === \"certified\");",
+  "unit": [
+   "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.test.tsx"
+  ]
+ },
+ {
+  "what": "change my card b 4d: 4b in the browser. Red: 'a refused signature reads as signed'.",
+  "file": "src/components/PlayCardStep.tsx",
+  "from": "if (now !== \"approved\") setCertified(now === \"certified\");",
+  "to": "setCertified(now === \"certified\" || now === \"approved\");",
+  "spec": "e2e/round-code-certify-and-result.spec.ts",
+  "project": "phone",
+  "grep": "a card the committee has already accepted cannot be signed"
+ },
+ {
+  "what": "change my card b 4e: a card the committee approved while the page was open still offers Change my card. Red: 'signed by the player first'.",
+  "file": "src/lib/domain/card-approval.ts",
+  "from": "  if (now === \"approved\") return \"approved\";",
+  "to": "  if (now === \"approved\" && String(1) === \"2\") return \"approved\";",
+  "unit": [
+   "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.test.tsx"
+  ]
+ },
+ {
+  "what": "change my card b 6a: a file goes over a card its player opened and changed while it came in. Red: 'she opens her card and changes it while the file comes in'.",
+  "file": "src/app/actions/tournament.ts",
+  "from": "where: { eventId, stageId, playerId: cardOf, status: before.status, strokes: before.strokes },",
+  "to": "where: { eventId, stageId, playerId: cardOf },",
+  "audit": [
+   "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts"
+  ]
+ },
+ {
+  "what": "change my card b 6b: Certify puts the player's name over a file's own certificate. Red: 'a file lands', both doors.",
+  "file": "src/lib/services/scorecard-write.ts",
+  "from": "  if (card.status === \"certified\") return { writeNo: card.writeNo };",
+  "to": "  if (card.status === \"certified\") {\n    await prisma.scorecard.updateMany({ where: { id: card.id }, data: { certifiedBy: input.by } });\n    return { writeNo: card.writeNo };\n  }",
+  "audit": [
+   "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts"
+  ]
+ },
+ {
+  "what": "change my card b 7a: nothing on the record says that a card was certified. Red: 'the record says once', both doors.",
+  "file": "src/lib/services/scorecard-write.ts",
+  "from": "await logAudit(input.eventId, \"card.certify\",",
+  "to": "if (String(1) === \"2\") await logAudit(input.eventId, \"card.certify\",",
+  "audit": [
+   "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts"
+  ]
+ },
+ {
+  "what": "change my card b 7b: only the round code's certificate is on the record. Red: the same row, signed in.",
+  "file": "src/lib/services/scorecard-write.ts",
+  "from": "await logAudit(input.eventId, \"card.certify\",",
+  "to": "if (input.byRoundCode) await logAudit(input.eventId, \"card.certify\",",
+  "audit": [
+   "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts"
+  ]
+ },
+ {
+  "what": "change my card b 7c: the round code's door writes a line of its own as well. Red: the same row, by round code.",
+  "file": "src/app/actions/play.ts",
+  "from": "  return { ok: true, writeNo: signed.writeNo };",
+  "to": "  await logAudit(session.eventId, \"card.certify\", \"Card certified via round code\", { actor: session.playerName });\n  return { ok: true, writeNo: signed.writeNo };",
+  "audit": [
+   "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts"
+  ]
+ },
+ {
+  "what": "change my card b 7d: the record names a signed-in signer by their address. Red: the same row, signed in.",
+  "file": "src/lib/services/scorecard-write.ts",
+  "from": "actor: nameForTheRecord(input.actor ?? input.by),",
+  "to": "actor: input.by,",
+  "audit": [
+   "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts"
+  ]
+ },
+ {
+  "what": "change my card b 7e: a name that is an address goes on the record as it is, on both lines. Red: 'signed in under a name that is an address' and 'case 10'.",
+  "file": "src/lib/services/scorecard-write.ts",
+  "from": "(by?.includes(\"@\") ? \"Somebody signed in\" : by || \"Somebody\")",
+  "to": "(by || \"Somebody\")",
+  "audit": [
+   "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts"
+  ]
+ },
+ {
+  "what": "change my card b 7f: a second press of Certify is on the record too. Red: 'the record says once', both doors.",
+  "file": "src/lib/services/scorecard-write.ts",
+  "from": "if (card.status === \"certified\") return { writeNo: card.writeNo };",
+  "to": "if (card.status === \"certified\") {\n    await logAudit(input.eventId, \"card.certify\", \"zz again\", { actor: \"zz\" });\n    return { writeNo: card.writeNo };\n  }",
+  "audit": [
+   "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts"
+  ]
+ },
+ {
+  "what": "change my card c 1a, ruled: the flag is read as open. Red: the table of flagged cards.",
+  "file": "src/lib/domain/card-approval.ts",
+  "from": "|| (status === \"disputed\" && signed);",
+  "to": "|| (status === \"disputed\" && signed && String(1) === \"2\");",
+  "unit": [
+   "src/lib/domain/__tests__/card-approval.test.ts"
+  ]
+ },
+ {
+  "what": "change my card c 1b, ruled: the same at the club. Red: cases 34 and 40, both doors.",
+  "file": "src/lib/domain/card-approval.ts",
+  "from": "|| (status === \"disputed\" && signed);",
+  "to": "|| (status === \"disputed\" && signed && String(1) === \"2\");",
+  "audit": [
+   "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts"
+  ]
+ },
+ {
+  "what": "change my card c 1c, ruled: the same on both phones. Red: 'flagged after it was certified', both doors.",
+  "file": "src/lib/domain/card-approval.ts",
+  "from": "|| (status === \"disputed\" && signed);",
+  "to": "|| (status === \"disputed\" && signed && String(1) === \"2\");",
+  "unit": [
+   "src/lib/__tests__/change-my-card.test.tsx"
+  ]
+ },
+ {
+  "what": "change my card c 2, ruled: Certify on a flagged card starts a new 15 minutes. Red: 'cases 38 and 39', both doors.",
+  "file": "src/lib/services/scorecard-write.ts",
+  "from": "...(stood ? {} : { certifiedBy: input.by, certifiedAt: new Date(),",
+  "to": "...(stood ? { certifiedAt: new Date() } : { certifiedBy: input.by, certifiedAt: new Date(),",
+  "audit": [
+   "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts"
+  ]
+ },
+ {
+  "what": "change my card c 3, ruled: Certify on a flagged card puts her name over the committee's. Red: 'case 40', both doors.",
+  "file": "src/lib/services/scorecard-write.ts",
+  "from": "...(stood ? {} : { certifiedBy: input.by, certifiedAt: new Date(),",
+  "to": "...(stood ? { certifiedBy: input.by } : { certifiedBy: input.by, certifiedAt: new Date(),",
+  "audit": [
+   "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts"
+  ]
+ },
+ {
+  "what": "change my card c 4, ruled: a flag leaves an old certificate on a card that is not certified. Red: 'case 46', both flag doors.",
+  "file": "src/lib/services/scorecard-write.ts",
+  "from": "...(now.status === \"certified\" ? {} : { certifiedBy: \"\", certifiedAt: null })",
+  "to": "...(now.status === \"certified\" || String(1) !== \"2\" ? {} : { certifiedBy: \"\", certifiedAt: null })",
+  "audit": [
+   "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts"
+  ]
+ },
+ {
+  "what": "change my card c 5a, ruled: Certify on a flagged card saves it first. Red: 'cases 38, 39 and 42', both phones.",
+  "file": "src/components/useClubCard.ts",
+  "from": "      if (stands) return takeTheFlagBack(sign);",
+  "to": "      if (stands && String(1) === \"2\") return takeTheFlagBack(sign);",
+  "unit": [
+   "src/lib/__tests__/change-my-card.test.tsx"
+  ]
+ },
+ {
+  "what": "change my card c 5b, ruled: the same in the browser, where no save gets through. Red: 'case 42'.",
+  "file": "src/components/useClubCard.ts",
+  "from": "      if (stands) return takeTheFlagBack(sign);",
+  "to": "      if (stands && String(1) === \"2\") return takeTheFlagBack(sign);",
+  "spec": "e2e/change-my-card.spec.ts",
+  "project": "phone",
+  "grep": "case 42:"
+ },
+ {
+  "what": "change my card c 6: a flag is written whatever the card has become. Red: 'case 49', both flag doors.",
+  "file": "src/lib/services/scorecard-write.ts",
+  "from": "      where: { id: now.id, status: now.status },",
+  "to": "      where: { id: now.id },",
+  "audit": [
+   "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts"
+  ]
+ },
+ {
+  "what": "change my card c 7: a page from before is told \"changed elsewhere\" of a card certified and flagged as it saved. Red: 'she certifies and flags it while a page from before'.",
+  "file": "src/lib/services/scorecard-write.ts",
+  "from": "whole || signed ||",
+  "to": "whole || now?.status === \"certified\" ||",
+  "audit": [
+   "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts"
+  ]
+ },
+ {
+  "what": "change my card c 8: a card certified again on a phone reads as just certified, whatever the page was told. Red: 'a phone keeps what it was told'.",
+  "file": "src/lib/domain/card-approval.ts",
+  "from": "  if (now === \"certified\") return kept ?? mine;",
+  "to": "  if (now === \"certified\") return mine;",
+  "unit": [
+   "src/lib/domain/__tests__/card-approval.test.ts"
+  ]
+ },
+ {
+  "what": "change my card c 9a: on My card a flag taken back offers another 15 minutes. Red: 'cases 38, 39 and 42, passed'.",
+  "file": "src/components/PlayerCard.tsx",
+  "from": "if (!shut) setOpens(asCertified);",
+  "to": "setOpens(asCertified);",
+  "unit": [
+   "src/lib/__tests__/change-my-card.test.tsx"
+  ]
+ },
+ {
+  "what": "change my card c 9b: the same by round code.",
+  "file": "src/components/PlayCardStep.tsx",
+  "from": "if (!shut) setOpens(asCertified);",
+  "to": "setOpens(asCertified);",
+  "unit": [
+   "src/lib/__tests__/change-my-card.test.tsx"
+  ]
+ },
+ {
+  "what": "change my card c 10a: the card the desk changed is refused and not shown to her. Red: 'case 45', both phones.",
+  "file": "src/components/useClubCard.ts",
+  "from": "    if (!answer.cardChanged || !answer.now) return",
+  "to": "    if (String(1) === \"1\" || !answer.cardChanged || !answer.now) return",
+  "unit": [
+   "src/lib/__tests__/change-my-card.test.tsx"
+  ]
+ },
+ {
+  "what": "change my card c 10b: the same in the browser. Red: 'case 45', both doors.",
+  "file": "src/components/useClubCard.ts",
+  "from": "    if (!answer.cardChanged || !answer.now) return",
+  "to": "    if (String(1) === \"1\" || !answer.cardChanged || !answer.now) return",
+  "spec": "e2e/change-my-card.spec.ts",
+  "project": "phone",
+  "grep": "case 45,"
+ },
+ {
+  "what": "change my card c 11a: the round code's Certify does not answer with the club's card. Red: 'case 45' by round code.",
+  "file": "src/app/actions/play.ts",
+  "from": "{ cardChanged: true as const, now: e.now }",
+  "to": "{ cardChanged: true as const }",
+  "audit": [
+   "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts"
+  ]
+ },
+ {
+  "what": "change my card c 11b: My card's Certify does not. Red: 'case 45' signed in.",
+  "file": "src/app/actions/tournament.ts",
+  "from": "{ cardChanged: true as const, now: e.now }",
+  "to": "{ cardChanged: true as const }",
+  "audit": [
+   "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts"
+  ]
+ },
+ {
+  "what": "change my card c 12: a flagged card with a hole cleared tells her to press a Certify that is not there. Red: 'a hole is missing', and 'case 55' and 'case 56' at both doors.",
+  "file": "src/lib/domain/card-approval.ts",
+  "from": "  if (!complete) return itOpens(opens) ?",
+  "to": "  if (!complete && String(1) === \"2\") return itOpens(opens) ?",
+  "unit": [
+   "src/lib/domain/__tests__/card-approval.test.ts",
+   "src/lib/__tests__/change-my-card.test.tsx"
+  ]
+ },
+ {
+  "what": "change my card c 13: a follower whose card is approved is told only that they confirmed it. Red: 'case 52: approved'.",
+  "file": "src/components/PlayGroupKeeping.tsx",
+  "from": "status === \"approved\" ? CERTIFIED_LINE.approved",
+  "to": "status === \"approved\" && String(1) === \"2\" ? CERTIFIED_LINE.approved",
+  "unit": [
+   "src/lib/__tests__/the-press-sends-the-result-shown.test.tsx"
+  ]
+ },
+ {
+  "what": "change my card c 14a: the kept list names a button it does not have. Red: 'the card was certified meanwhile'.",
+  "file": "src/components/KeptCards.tsx",
+  "from": "(res.certified ? KEPT_COPY_CERTIFIED_WORDS : null)",
+  "to": "(res.certified && String(1) === \"2\" ? KEPT_COPY_CERTIFIED_WORDS : null)",
+  "unit": [
+   "src/lib/__tests__/a-partners-copy-is-found-without-its-card.test.tsx"
+  ]
+ },
+ {
+  "what": "change my card c 14b: My card's list is not told that the card is certified. Red: 'and what it says of a card certified since does'.",
+  "file": "src/components/KeptRoundCards.tsx",
+  "from": "{ ...refusalOf(res, res.refused), certified: res.certified }",
+  "to": "{ ...refusalOf(res, res.refused) }",
+  "unit": [
+   "src/lib/__tests__/a-partners-copy-is-found-without-its-card.test.tsx"
+  ]
+ },
+ {
+  "what": "change my card c 15: a casual card with an old certificate under a flag is judged as a certified one. Red: 'a casual round's flagged card stops nobody'.",
+  "file": "src/lib/domain/card-approval.ts",
+  "from": "(!save.signs || (save.staff && save.says !== \"open\"))",
+  "to": "(save.staff && save.says !== \"open\")",
+  "unit": [
+   "src/lib/domain/__tests__/card-approval.test.ts"
+  ]
+ },
+ {
+  "what": "change my card c 16: the desk is refused on a flagged card. Red: 'case 44' and 'case 45'.",
+  "file": "src/lib/domain/card-approval.ts",
+  "from": "(!save.signs || (save.staff && save.says !== \"open\"))",
+  "to": "(!save.signs || (save.staff && save.says === \"change\"))",
+  "audit": [
+   "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts"
+  ]
+ },
+ {
+  "what": "change my card c 17: an organizer who plays cannot open their own flagged card. Red: the table, 'staff says open'.",
+  "file": "src/lib/domain/card-approval.ts",
+  "from": "(!save.signs || (save.staff && save.says !== \"open\"))",
+  "to": "(!save.signs || save.staff)",
+  "unit": [
+   "src/lib/domain/__tests__/card-approval.test.ts"
+  ]
+ },
+ {
+  "what": "change my card c 18: a card flagged and never certified is drawn as certified. Red: 'the page asks it of a card with a certificate on it'.",
+  "file": "src/lib/domain/card-approval.ts",
+  "from": "certificateStands(row.status, row.certifiedAt !== null)",
+  "to": "certificateStands(row.status, true)",
+  "unit": [
+   "src/lib/domain/__tests__/card-approval.test.ts"
+  ]
+ },
+ {
+  "what": "change my card c 19: the round code's page is not told that the card is flagged. Red in the browser: 'case 36', by round code.",
+  "file": "src/app/play/page.tsx",
+  "from": "flagged={existing?.status === \"disputed\"}",
+  "to": "flagged={existing?.status === \"disputed\" && String(1) === \"2\"}",
+  "spec": "e2e/change-my-card.spec.ts",
+  "project": "phone",
+  "grep": "case 36, by round code"
+ },
+ {
+  "what": "change my card c 20: opened, a flagged card is still flagged at the club. Red in the browser: 'case 36', both doors.",
+  "file": "src/lib/domain/card-approval.ts",
+  "from": "(!save.signs || (save.staff && save.says !== \"open\"))",
+  "to": "(String(1) === \"1\" || !save.signs)",
+  "spec": "e2e/change-my-card.spec.ts",
+  "project": "phone",
+  "grep": "case 36,"
+ },
+ {
+  "what": "change my card c 21: at the club a flag lets another phone's score through as on an open card. Red in the browser: 'case 50', both doors, 'a score over the flagged card was not asked about'.",
+  "file": "src/lib/domain/card-approval.ts",
+  "from": "  if (!certificateStands(save.status, save.signed)) return \"stands\";",
+  "to": "  if (save.status !== \"certified\") return \"stands\";",
+  "spec": "e2e/change-my-card.spec.ts",
+  "project": "phone",
+  "grep": "case 50,"
+ },
+ {
+  "what": "change my card c 22a: My card says it is open when nobody answered. Red in the browser: 'case 53', signed in.",
+  "file": "src/components/PlayerCard.tsx",
+  "from": "|| CARD_NOT_REACHED_WORDS",
+  "to": "|| CARD_OPENED_WORDS",
+  "spec": "e2e/change-my-card.spec.ts",
+  "project": "phone",
+  "grep": "case 53, signed in"
+ },
+ {
+  "what": "change my card c 22b: the round code's card says so with no signal. Red in the browser: 'case 3', by round code.",
+  "file": "src/components/PlayCardStep.tsx",
+  "from": "|| CARD_NOT_REACHED_WORDS",
+  "to": "|| CARD_OPENED_WORDS",
+  "spec": "e2e/change-my-card.spec.ts",
+  "project": "phone",
+  "grep": "case 3, by round code"
+ },
+ {
+  "what": "change my card c 23: a flagged card on My card has no Certify to take the flag back. Red: 'flagged after it was certified', signed in.",
+  "file": "src/components/PlayerCard.tsx",
+  "from": "complete && (!shut || flagged) &&",
+  "to": "complete && !shut &&",
+  "unit": [
+   "src/lib/__tests__/change-my-card.test.tsx"
+  ]
+ },
+ {
+  "what": "change my card c 24: the same by round code.",
+  "file": "src/components/PlayCardStep.tsx",
+  "from": "cardComplete && (!shut || saysFlagged) &&",
+  "to": "cardComplete && !shut &&",
+  "unit": [
+   "src/lib/__tests__/change-my-card.test.tsx"
+  ]
+ },
+ {
+  "what": "change my card c 25: the round code's card does not hear from the club that it is flagged. Red: 'case 50', by round code.",
+  "file": "src/components/PlayCardStep.tsx",
+  "from": "setFlagged((was) => now === \"disputed\" || (was && now === \"approved\"));",
+  "to": "setFlagged((was) => (now === \"disputed\" && String(1) === \"2\") || (was && now === \"approved\"));",
+  "unit": [
+   "src/lib/__tests__/change-my-card.test.tsx"
+  ]
+ },
+ {
+  "what": "change my card c 26: a flag is said to be the club taking the certificate off. Red: 'flagged after it was certified', by round code.",
+  "file": "src/components/PlayCardStep.tsx",
+  "from": "\"\" : flagged ? \"disputed\" :",
+  "to": "\"\" :",
+  "unit": [
+   "src/lib/__tests__/change-my-card.test.tsx"
+  ]
+ },
+ {
+  "what": "change my card c 27: a partner's shut card is not said to be. Red: the words in the group's card.",
+  "file": "src/components/HoleByHoleCard.tsx",
+  "from": "card is signed or flagged, so it takes no score here.",
+  "to": "card is signed.",
+  "unit": [
+   "src/lib/__tests__/group-score-pad.test.tsx"
+  ]
+ },
+ {
+  "what": "change my card d 1, ruled: a flagged card with a hole cleared that still opens says that only the committee settles it, over a button that does. Red: 'a hole is missing' in the table, and 'case 55' at both doors.",
+  "file": "src/lib/domain/card-approval.ts",
+  "from": "  if (!complete) return itOpens(opens) ?",
+  "to": "  if (!complete) return itOpens(opens) && String(1) === \"2\" ?",
+  "unit": [
+   "src/lib/domain/__tests__/card-approval.test.ts",
+   "src/lib/__tests__/change-my-card.test.tsx"
+  ]
+ },
+ {
+  "what": "change my card d 2, ruled: Certify does not ask for every hole at the club. Red: 'point 7.2', the three that refuse, both doors.",
+  "file": "src/lib/services/scorecard-write.ts",
+  "from": "  if (filledHoles(strokes, holes) < holes) throw",
+  "to": "  if (filledHoles(strokes, holes) < holes && String(1) === \"2\") throw",
+  "audit": [
+   "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts"
+  ]
+ },
+ {
+  "what": "change my card d 3a: a flag taken back is on the record as a card she certified. Red: 'cases 38 and 39' and 'case 40', both doors.",
+  "file": "src/lib/services/scorecard-write.ts",
+  "from": "  const what = stood ? `had its flag",
+  "to": "  const what = stood && String(1) === \"2\" ? `had its flag",
+  "audit": [
+   "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts"
+  ]
+ },
+ {
+  "what": "change my card d 3b: the flag's line names who pressed it as they are signed in, an address among them. Red: 'signed in under a name that is an address'.",
+  "file": "src/lib/services/scorecard-write.ts",
+  "from": "{ actor: nameForTheRecord(card.by) }",
+  "to": "{ actor: card.by }",
+  "audit": [
+   "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts"
+  ]
+ }
+]
