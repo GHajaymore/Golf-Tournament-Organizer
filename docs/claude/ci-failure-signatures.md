@@ -419,6 +419,17 @@ The pad moves on by itself 160 ms after a score (`ADVANCE_MS`) and scrolls the h
 one button and comes up on another, so the browser gives no click. By reading of the trace, not by a replay. The scores were right. In a
 spec, wait for the hole the pad moves on to, then press the strip. Seen where the spec already waits: read it again, it is not this.
 
+## A mutation part red on "ended with no answer (RuntimeError 1)": Prisma's engine took the test process down (25 Dec 2026)
+
+`✗ src/lib/domain/<module>.ts: 1 mutant(s) ended with no answer (RuntimeError 1)` in a `mutation-*` part of the nightly, and in its
+`stryker.log`: `WARN ChildProcessProxy Child process [pid N] exited unexpectedly with exit code null (SIGABRT)`, then
+`panicked at query-engine/query-engine-node-api/src/engine.rs:76:45: Failed to deserialize constructor options`. It is not that mutant, nor the app:
+17 of these in seven nights of main, at least one every night. Stryker tries twice by itself; an answer is lost when both tries die (`stroke.ts` 248,
+run 51733260550; `handicap.ts` 550, run 51853030040). LIKELY cause, not proven: a unit test imports `src/lib/db.ts`, whose Prisma client starts loading
+its native engine, and vitest ends that thread first. Since 25 Dec the part asks the lost mutants once more by itself (`scripts/qa/mutation-crashes.mjs`),
+so a red that is left means both runs lost it, more than 3 were lost, or there was no time: the part's log says which. Never count such a mutant
+as caught or leave it out, and do not lower a floor for it. The count of deaths is in every part's log ("Test processes that died").
+
 ## Moved here from CLAUDE.md (18 Dec 2026), verbatim
 
 - **A red CI job your change cannot explain** is one of five known faults — Chromium `SEGV_MAPERR` (signal 11,

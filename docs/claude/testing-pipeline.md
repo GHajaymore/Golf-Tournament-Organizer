@@ -81,6 +81,9 @@ Since 23 Dec 2026 there are seven entries a night, one for each part (`stryker-p
 each), and the old single `stryker-incremental-*` is read only by a part that has none of its own. Measured that
 day: 10.8 GB in 17 entries, 13 of them CodeQL's `codeql-overlay-base-database-*` at about 800 MB, one for each push
 to main. No night from 13 to 23 Dec missed its Stryker entry, but a dozen pushes between two nights could evict it.
+Since 25 Dec 2026 a part may run Stryker twice (a mutant whose test process died, `docs/testing.md`). The cache step comes
+after the part, so what is kept is the LAST run's results, or the first run's when the extra run did not finish. The longest
+part measured is 57 minutes; the extra run is allowed 40 and is stopped before round.mjs stops the part at 115.
 
 ## Moved here from CLAUDE.md (18 Dec 2026), verbatim
 
