@@ -353,16 +353,28 @@ describe("the nines of a result sent again at the desk", () => {
   let atTheClub: ReturnType<typeof aMatchAtTheClub>;
   const nine = (which: "front" | "back", v: "A" | "H" | "B") =>
     phone.fire(phone.box.all().filter((x) => x.nodeName === "INPUT" && String(x.props.name).endsWith(`-${which}`))[["A", "H", "B"].indexOf(v)], "onChange");
-  /** 2&1 to Ann with these nines, and Apply result: the save is on its way. */
-  const applied = async (nines: ResultOnly = MINE) => {
+  /** This margin to Ann, with these nines, typed and not yet sent. */
+  const typed = async (margin: string, nines: ResultOnly) => {
     atTheClub = aMatchAtTheClub(4, { holes: [n, n, n, n], resultOnly: "", forfeitedBy: "" });
     vi.stubGlobal("confirm", () => true);
     await open(aDeskWithAResult(atTheClub, true), [n, n, n, n]);
-    phone.fire(phone.box.all().filter((x) => x.nodeName === "INPUT" && x.props.placeholder === "3&2")[0], "onChange", { target: { value: "2&1" } });
+    phone.fire(phone.box.all().filter((x) => x.nodeName === "INPUT" && x.props.placeholder === "3&2")[0], "onChange", { target: { value: margin } });
     if (nines.front) nine("front", nines.front);
     if (nines.back) nine("back", nines.back);
+  };
+  /** 2&1 to Ann with these nines, and Apply result: the save is on its way. */
+  const applied = async (nines: ResultOnly = MINE) => {
+    await typed("2&1", nines);
     await press(/Apply result/);
   };
+
+  it("1 up with both nines Ann's is refused on the form, before it is sent; 2&1 with both is not (the Golf Pro's row 9, 25 Dec 2026)", async () => {
+    const REFUSED = "Ann Zz can't win both nines and the match by only 1 up. Check the three results.";
+    await typed("1 UP", { front: "A", back: "A" });
+    expect(phone.text()).toContain(REFUSED);
+    await typed("2&1", { front: "A", back: "A" });
+    expect(phone.text()).not.toContain(REFUSED);
+  });
 
   it.each<[string, ResultOnly, string]>([
     ["other nines", THEIRS, "front nine Ann Zz, back nine halved"],
