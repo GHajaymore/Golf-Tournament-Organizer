@@ -743,12 +743,19 @@ export class CardChangedBeforeSigning extends ScoreRefused {
  * the card's number: a file changes a card and leaves its number. A page from before this sends none and signs what the club holds.
  *
  * AND IT IS A PRESS ON EVERY HOLE (`stampsOfTheWhole`), so the card's number moves: it is answered, for the page to say it has seen.
+ *
+ * AND THE RECORD SAYS IT ONCE, whichever door it came by (26 Dec 2026). The round code's door wrote its own line and the signed-in one
+ * wrote none, so a card certified on My card left nothing in Recent changes. A press on a card certified already signs nothing, and
+ * says nothing.
  */
 export async function certifyCard(input: {
   eventId: string;
   stageId: string;
   playerId: string;
   by: string;
+  /** Who the record says it was, by name, where `by` is an address: an address is never on the record (`nameForTheRecord`). */
+  actor?: string;
+  byRoundCode?: boolean;
   /** Posted, so unvalidated: anything but a string is a page that says none. */
   shown?: unknown;
 }): Promise<{ writeNo: number }> {
@@ -795,6 +802,9 @@ export async function certifyCard(input: {
     if (moved?.status === "certified" && moved.strokes === card.strokes && moved.pickUpMarks === card.pickUpMarks) return { writeNo: moved.writeNo };
     throw new CardChangedBeforeSigning();
   }
+  await logAudit(input.eventId, "card.certify", `${input.playerId}'s ${await roundWordsFor(input.eventId, input.stageId)} card was certified${input.byRoundCode ? " by round code" : ""}.`, {
+    actor: nameForTheRecord(input.actor ?? input.by),
+  });
   // A card that was in dispute counts again.
   if (card.status === "disputed") {
     const { drawAgainIfClosed } = await import("./knockout-result");

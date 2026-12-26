@@ -198,6 +198,7 @@ const stands = async () => {
   const row = await annsRow();
   return { first: holes(row)[0], status: row.status };
 };
+const signedLines = () => prisma.auditLog.findMany({ where: { eventId, action: "card.certify" }, select: { actor: true, detail: true } });
 const opened = () => prisma.auditLog.findMany({ where: { eventId, action: "card.open" }, select: { actor: true, detail: true } });
 
 /** A page with Ann's card on it, as the club has it now: what it shows, what it has read, and the order of its presses, by the app's own maker of it. */
@@ -700,6 +701,16 @@ describe.each([BY_CODE, SIGNED_IN])("between Certify's save and its signature, $
     expect((await annsRow()).status).toBe("certified");
   });
 
+  it("the record says once that she certified it, by name and never by address; a second press of Certify, and one that signs nothing, say nothing", async () => {
+    expect(await door.certify(cardRevision(given(FOURS, 2, 7))), "CONTROL: another card than the club's").toMatchObject({ ok: false });
+    expect(await signedLines()).toEqual([]);
+    expect(await door.certify(cardRevision(FOURS))).toMatchObject({ ok: true });
+    expect(await door.certify(cardRevision(FOURS)), "CONTROL: pressed again").toMatchObject({ ok: true });
+    const lines = await signedLines();
+    expect(lines).toEqual([{ actor: `${TAG} ann`, detail: `${p.ann}'s Round 1 card was certified${door === BY_CODE ? " by round code" : ""}.` }]);
+    expect(JSON.stringify(lines), "an address on the record").not.toContain("@");
+  });
+
   it("while it signs: a press that changes no figure lands, and the card is signed, and that press is still remembered", async () => {
     const other = await aPage();
     other.enter(1, 5);
@@ -723,6 +734,17 @@ describe.each([BY_CODE, SIGNED_IN])("between Certify's save and its signature, $
     const row = await annsRow();
     expect([holes(row)[1], row.status, row.certifiedBy]).toEqual([7, "entered", ""]);
   });
+});
+
+it("signed in under a name that is an address: neither line of the record holds it", async () => {
+  asPlayer("ann");
+  signedIn = { ...signedIn!, name: email("ann") };
+  expect(await desk.certifyScorecard(stageId, p.ann)).toMatchObject({ ok: true });
+  expect(await desk.saveScorecard(stageId, p.ann, FOURS, undefined, FOURS, { certificate: "open" })).toMatchObject({ ok: true });
+  const [signed, off] = [await signedLines(), await opened()];
+  expect([signed.length, off.length], "CONTROL: one line each").toEqual([1, 1]);
+  expect([...signed, ...off].map((l) => l.actor)).toEqual(["Somebody signed in", "Somebody signed in"]);
+  expect(JSON.stringify([signed, off]), "an address on the record").not.toContain("@");
 });
 
 /* ── a file ───────────────────────────────────────────────────────────── */

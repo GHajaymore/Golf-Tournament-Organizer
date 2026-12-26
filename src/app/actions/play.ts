@@ -1025,6 +1025,7 @@ export async function certifyPlayCard(drawnFor?: DrawnFor, shown?: string): Prom
       stageId: session.stageId,
       playerId: session.playerId,
       by: session.playerName,
+      byRoundCode: true,
       shown,
     });
   } catch (e) {
@@ -1033,7 +1034,6 @@ export async function certifyPlayCard(drawnFor?: DrawnFor, shown?: string): Prom
     return { ok: false, error: e instanceof Error ? e.message : "Couldn't certify that card.", ...(e instanceof CardChangedBeforeSigning ? { cardChanged: true as const } : {}) };
   }
 
-  await logAudit(session.eventId, "card.certify", "Card certified via round code", { actor: session.playerName });
   boardChanged(session.eventId);
   revalidatePath("/", "layout");
   return { ok: true, writeNo: signed.writeNo };

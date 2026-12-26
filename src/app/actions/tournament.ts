@@ -10936,8 +10936,8 @@ export async function certifyScorecard(
      * The guards above are what did not move. Who may sign is this action's
      * question and the play surface asks a different one.
      */
-    // A guest has no address: their name signs, as a round code's holder does.
-    const { writeNo } = await certifyCard({ eventId, stageId, playerId, by: session.email || session.name, shown });
+    // A guest has no address: their name signs, as a round code's holder does. The record says the name either way.
+    const { writeNo } = await certifyCard({ eventId, stageId, playerId, by: session.email || session.name, actor: session.name, shown });
     await refresh(eventId);
     return { ok: true, writeNo };
   } catch (e) {
