@@ -1,0 +1,860 @@
+[
+ {
+  "what": "HC6/HC2 CONTROL: an active subscription is read as not yet bought, so no paid plan is ever given (card or cleared debit)",
+  "file": "src/lib/domain/billing.ts",
+  "from": "      return \"active\";",
+  "to": "      return \"pending\";",
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "HC8 and HC4d CONTROL: a renewal that bounced lapses a paying club at once (past due read as unpaid)",
+  "file": "src/lib/domain/billing.ts",
+  "from": "      return \"past_due\";",
+  "to": "      return \"unpaid\";",
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "HC3d CONTROL: a club that has only a customer (a page left unpaid) is refused every payment page",
+  "file": "src/app/actions/billing.ts",
+  "from": "  if (sub?.providerSubscriptionId && sub.status !== \"canceled\") {",
+  "to": "  if (sub && sub.status !== \"zz-broken\") {",
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "HC5c CONTROL: a club whose first payment Stripe cancelled is refused a fresh payment page for ever",
+  "file": "src/app/actions/billing.ts",
+  "from": "  if (sub?.providerSubscriptionId && sub.status !== \"canceled\") {",
+  "to": "  if (sub?.providerSubscriptionId) {",
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "HC8 and HC4d CONTROL: a renewal that bounced is told the first payment's words, not today's 'update the card' alert",
+  "file": "src/components/PlanBilling.tsx",
+  "from": "The last payment didn&rsquo;t go through. Update the card in Manage billing — Stripe will try again.",
+  "to": "Your first payment for Birdie didn&rsquo;t go through. Pay the open bill in Manage billing.",
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "HC8b CONTROL: a paying club that Stripe leaves unpaid after its renewal bounced keeps its plan and never lapses",
+  "file": "src/lib/domain/billing.ts",
+  "from": "  if (status === \"canceled\" || status === \"unpaid\") {",
+  "to": "  if (status === \"canceled\") {",
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "HC12d CONTROL: a club with nothing at Stripe but a closed, unpaid page is refused deletion",
+  "file": "src/app/actions/club-deletion.ts",
+  "from": "  if (refusal) return { ok: false, error: refusal };",
+  "to": "  if (refusal || typedName !== \"zz-broken\") return { ok: false, error: refusal ?? \"zz-broken: every deletion refused\" };",
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "M4c CONTROL: a plan already on the row (the owner's gift) is kept, so a payment that cleared never replaces it (RE-POINTED to the correction pass's write)",
+  "file": "src/lib/services/billing.ts",
+  "from": "    const paidFor = { plan: w.plan, currentPeriodEnd: w.currentPeriodEnd };",
+  "to": "    const paidFor = { plan: row?.plan && row.plan !== \"free\" ? row.plan : w.plan, currentPeriodEnd: w.currentPeriodEnd };",
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "HC11b CONTROL (RE-POINTED): a subscription read without its invoices fails closed by lapsing the club to Par, not by leaving the row alone",
+  "file": "src/lib/domain/billing.ts",
+  "from": "  if (never === null) return null;",
+  "to": "  if (never === null) return { ...base, plan: \"free\", status, planTermsApply: true, lapsedAt: now };",
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ],
+  "unit": [
+   "src/lib/domain/__tests__/billing.test.ts"
+  ]
+ },
+ {
+  "what": "M4e CONTROL (green on 4cfd6588c): the owner's master switch holds no club, so a grandfathered club with it on is let past Par's ten (and, words following enforced, told it is not held)",
+  "file": "src/lib/services/limits.ts",
+  "from": "  if (enforcementEnabled(await storedLimitOverrides())) return true;",
+  "to": "  if (enforcementEnabled(await storedLimitOverrides()) && organizationId === \"zz-broken\") return true;",
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "M4d (its agreement part): the owner's master switch is read as on whatever was saved, so a grandfathered club with it off is held to Par's ten (and told Par's limits apply)",
+  "file": "src/lib/plans.ts",
+  "from": "  return overrides.enforce === true;",
+  "to": "  return overrides.enforce === true || overrides.plans !== undefined;",
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "HC1b CONTROL (RE-POINTED again): an incomplete subscription (debit processing) is read as active AND its unpaid first invoice is not looked at, so it is given the plan",
+  "file": "src/lib/domain/billing.ts",
+  "from": "      return \"pending\";",
+  "to": "      return \"active\";",
+  "also": [
+   {
+    "from": "  const never = neverPaid(sub);",
+    "to": "  const never = sub.status === \"incomplete\" ? false : neverPaid(sub);"
+   }
+  ],
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FIX: a first payment still clearing (or bounced) is read as paid, so the plan is given before the money clears (HC1, HC4, HC5) (RE-POINTED to the correction pass)",
+  "file": "src/lib/domain/billing.ts",
+  "from": "  if (invoice.billing_reason === \"subscription_create\") return true;",
+  "to": "  if (invoice.billing_reason === \"subscription_create\") return false;",
+  "unit": [
+   "src/lib/domain/__tests__/billing.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FIX: a first payment Stripe cancelled before it ever cleared lapses the club as a paid plan that ended (archive, lapsedAt, terms) (HC5) (RE-POINTED to the correction pass)",
+  "file": "src/lib/domain/billing.ts",
+  "from": "  if (never && status === \"canceled\") return { ...base, plan: \"free\", status: \"canceled\" };",
+  "to": "  if (never && status === \"canceled\" && sub.status === \"zz-broken\") return { ...base, plan: \"free\", status: \"canceled\" };",
+  "also": [
+   {
+    "from": "  if (never) {",
+    "to": "  if (never && status !== \"canceled\") {"
+   }
+  ],
+  "unit": [
+   "src/lib/domain/__tests__/billing.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FIX: a first payment Stripe left unpaid after the bounce lapses the club (HC5b) (RE-POINTED to the correction pass)",
+  "file": "src/lib/domain/billing.ts",
+  "from": "  if (never) {",
+  "to": "  if (never && status !== \"unpaid\") {",
+  "unit": [
+   "src/lib/domain/__tests__/billing.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FIX: a first payment that never cleared puts a grandfathered club on Par's published terms (HC5, terms false) (RE-POINTED to the correction pass)",
+  "file": "src/lib/domain/billing.ts",
+  "from": "  if (never && status === \"canceled\") return { ...base, plan: \"free\", status: \"canceled\" };",
+  "to": "  if (never && status === \"canceled\") return { ...base, plan: \"free\", status: \"canceled\", planTermsApply: true };",
+  "unit": [
+   "src/lib/domain/__tests__/billing.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FIX: a first payment on its way is stored as bounced and a bounced one as on its way (HC1 panel, HC3 words, HC4)",
+  "file": "src/lib/domain/billing.ts",
+  "from": "status === \"active\" || status === \"trialing\" ? \"clearing\" : \"first_failed\"",
+  "to": "status === \"active\" || status === \"trialing\" ? \"first_failed\" : \"clearing\"",
+  "unit": [
+   "src/lib/domain/__tests__/billing.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FIX: Stripe's word that a bank debit cleared on Checkout is ignored, so the club never gets the plan it paid for (HC2b)",
+  "file": "src/lib/domain/billing.ts",
+  "from": "  \"checkout.session.async_payment_succeeded\",",
+  "to": "  \"checkout.session.async_payment_pending\",",
+  "unit": [
+   "src/lib/domain/__tests__/billing.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FIX: an incomplete subscription whose debit is processing lets a second page out (HC3c)",
+  "note": "MOVED by the billing join (claude/billing-join-build): the one answer now also reads the club's paid pages, and HC3c's page is complete and unpaid, so paymentOfPaidPage answers `clearing` from the page and HC3c stays green under this break. It is still caught by src/lib/domain/__tests__/billing.test.ts line 281 (paymentAtStripe, incomplete and processing, is clearing). Expect the unit red, not HC3c.",
+  "file": "src/lib/domain/billing.ts",
+  "from": "  if (sub.status === \"incomplete\") return firstIntentStatus === \"processing\" ? { state: \"clearing\", plan } : null;",
+  "to": "  if (sub.status === \"incomplete\") return firstIntentStatus === \"succeeded\" ? { state: \"clearing\", plan } : null;",
+  "unit": [
+   "src/lib/domain/__tests__/billing.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FIX: a refused second Pay is told the other state's words (HC3, HC3b, HC3c, HC4b)",
+  "file": "src/lib/domain/billing.ts",
+  "from": "  return open.state === \"clearing\" ? PAYMENT_WORDS.stillClearing(open.plan) : PAYMENT_WORDS.firstFailedRefusal(open.plan);",
+  "to": "  return open.state === \"clearing\" ? PAYMENT_WORDS.firstFailedRefusal(open.plan) : PAYMENT_WORDS.stillClearing(open.plan);",
+  "unit": [
+   "src/lib/domain/__tests__/billing.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FIX: the webhook reads the subscription without its latest invoice, so a debit still clearing is a paid plan again (HC1)",
+  "file": "src/lib/services/billing.ts",
+  "from": "stripe.subscriptions.retrieve(id, { expand: [\"latest_invoice\"] })",
+  "to": "stripe.subscriptions.retrieve(id)",
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ],
+  "unit": [
+   "src/lib/__tests__/every-stripe-subscription-read-asks-for-its-invoice.test.ts"
+  ]
+ },
+ {
+  "what": "FIX: Checkout offers a bank debit beside the card (HC6, HC9)",
+  "file": "src/lib/services/billing.ts",
+  "from": "      payment_method_types: [\"card\"],",
+  "to": "      payment_method_types: [\"card\", \"sepa_debit\"],",
+  "unit": [
+   "src/lib/__tests__/a-discount-comes-off-the-first-payment.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FIX: before Stripe's news reaches us, a second Pay is not asked of Stripe and is handed a second page (HC3b, HC3c)",
+  "note": "MOVED by the billing join (claude/billing-join-build): with the check before the page taken out, the page closing now refuses the same press in the same words and closes the page it made, so HC3b, HC3c and HC3e stay green. What still goes red is A1 (the treasurer's refused press MADE a page: `pagesOf` holds two). Same file, so the list is unchanged; expect A1, not HC3b.",
+  "file": "src/app/actions/billing.ts",
+  "from": "  if (sub?.providerCustomerId) {",
+  "to": "  if (sub?.providerCustomerId === \"never\") {",
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FIX: the plan panel names no plan in 'Payment on its way' (HC1) (RE-POINTED to the correction pass)",
+  "file": "src/components/PlanBilling.tsx",
+  "from": "{PAYMENT_WORDS.onItsWay(firstPayment.plan, firstPayment.current, firstPayment.enforced)}",
+  "to": "{PAYMENT_WORDS.onItsWay(null, firstPayment.current, firstPayment.enforced)}",
+  "unit": [
+   "src/lib/__tests__/plan-panel-billing.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FIX: a FIRST payment that bounced is shown the renewal's 'update the card' words (HC4) (RE-POINTED to the correction pass)",
+  "file": "src/components/PlanBilling.tsx",
+  "from": "<Icon name=\"warning-circle\" /> {PAYMENT_WORDS.firstFailed(firstPayment.plan, firstPayment.current)}",
+  "to": "<Icon name=\"warning-circle\" /> The last payment didn&rsquo;t go through. Update the card in Manage billing — Stripe will try again.",
+  "unit": [
+   "src/lib/__tests__/plan-panel-billing.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FIX: back from Stripe, the panel says the payment was received (HC10)",
+  "file": "src/components/PlanBilling.tsx",
+  "from": "{planOn ? PAYMENT_WORDS.planIsOn(planOn) : PAYMENT_WORDS.backFromStripe}",
+  "to": "{planOn ? PAYMENT_WORDS.planIsOn(planOn) : \"Thanks — payment received. Your plan updates here as soon as Stripe confirms it, usually within a minute.\"}",
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FIX: the club settings page never asks which first payment is open, so the panel says nothing (HC1, HC4)",
+  "file": "src/app/(app)/organization/page.tsx",
+  "from": "            firstPayment: await firstPaymentOnRow(org.id, org.subscription?.status),",
+  "to": "            firstPayment: await firstPaymentOnRow(org.id, \"active\"),",
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FIX: a club whose first payment is clearing or bounced can be deleted while Stripe still holds its subscription",
+  "file": "src/lib/domain/club-deletion.ts",
+  "from": "  if (isFirstPaymentState(sub.status)) return true;",
+  "to": "  if (isFirstPaymentState(sub.status)) return sub.provider === \"stripe\";",
+  "unit": [
+   "src/lib/domain/__tests__/club-deletion.test.ts"
+  ]
+ },
+ {
+  "what": "FIX: a write that bought nothing marks the club as paying through Stripe, so a grandfathered club is held to Par's limits for having tried to pay",
+  "file": "src/lib/domain/billing.ts",
+  "from": "  return w.plan !== \"free\" || w.lapsedAt !== undefined;",
+  "to": "  return w.plan !== \"free\" || w.lapsedAt !== undefined || w.providerSubscriptionId !== \"\";",
+  "unit": [
+   "src/lib/domain/__tests__/billing.test.ts"
+  ]
+ },
+ {
+  "what": "FIX (Fable HC3e): a card already through at Stripe, its news not yet here, is told the bank-debit words",
+  "file": "src/lib/domain/billing.ts",
+  "from": "  return write.plan !== \"free\" && PAYING_STATUSES.includes(write.status) ? { state: \"paid\", plan } : null;",
+  "to": "  return write.plan !== \"free\" && PAYING_STATUSES.includes(write.status) ? { state: \"clearing\", plan } : null;",
+  "unit": [
+   "src/lib/domain/__tests__/billing.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FIX (Fable HC5e): a first subscription Stripe left unpaid (its bill still open) lets a fresh page out beside it",
+  "file": "src/lib/domain/billing.ts",
+  "from": "  if (!write) return null;",
+  "to": "  if (!write || sub.status === \"unpaid\") return null;",
+  "unit": [
+   "src/lib/domain/__tests__/billing.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FIX (Fable HC10c, caught only once the HC10c row is in #1889): back from Stripe with the plan already on, the panel still says it starts when the payment clears (RE-POINTED to the correction pass)",
+  "file": "src/components/PlanPanel.tsx",
+  "from": "            planOn={billing.hasSubscription && billing.paying && current.key !== \"free\" ? current.key : null}",
+  "to": "            planOn={null}",
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "S1 (HC4c, HC5f): Stripe's answer to 'was any bill paid' is read as yes, so a first debit that never cleared is a paid plan a bill later",
+  "file": "src/lib/services/billing.ts",
+  "from": "  return { ...sub, everPaid: paid.data.length > 0 };",
+  "to": "  return { ...sub, everPaid: paid.data.length >= 0 };",
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "S1 (HC4c, HC5f): never paid is read from the latest invoice only again: an unpaid renewal means 'has paid'",
+  "file": "src/lib/domain/billing.ts",
+  "from": "  return typeof sub.everPaid === \"boolean\" ? !sub.everPaid : null;",
+  "to": "  return typeof sub.everPaid === \"boolean\" ? false : null;",
+  "unit": [
+   "src/lib/domain/__tests__/billing.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "HC4d / HC7 / HC8 CONTROL for the S1 cure: an unpaid later bill is 'never paid' whatever Stripe says of the earlier ones, so a club that paid its first bill is put back in the first-payment state",
+  "file": "src/lib/domain/billing.ts",
+  "from": "  return typeof sub.everPaid === \"boolean\" ? !sub.everPaid : null;",
+  "to": "  return typeof sub.everPaid === \"boolean\" ? true : null;",
+  "unit": [
+   "src/lib/domain/__tests__/billing.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "HC11 (M1): read without its invoices, the plan is given by the subscription's status alone (fail OPEN)",
+  "file": "src/lib/domain/billing.ts",
+  "from": "  if (never === null) return null;",
+  "to": "  if (never === null) return { ...base, plan: planKey, status };",
+  "unit": [
+   "src/lib/domain/__tests__/billing.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "HC11 (main's decision): the row left alone over an unread invoice is not logged",
+  "file": "src/lib/services/billing.ts",
+  "from": "    console.error(\"stripe subscription read without its invoices: the club's plan was left as it is\", event.type, sub.id);",
+  "to": "    void sub.id;",
+  "unit": [
+   "src/lib/domain/__tests__/billing.test.ts"
+  ]
+ },
+ {
+  "what": "S1: the webhook's re-read does not ask whether any bill was ever paid (only the Pay / panel list does)",
+  "file": "src/lib/services/billing.ts",
+  "from": "  return withEverPaid(stripe, sub);",
+  "to": "  return sub;",
+  "unit": [
+   "src/lib/__tests__/every-stripe-subscription-read-asks-for-its-invoice.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "M1 guard: the Pay / panel / deletion list asks Stripe without the latest invoice",
+  "file": "src/lib/services/billing.ts",
+  "from": "expand: [\"data.latest_invoice.payments\"] });",
+  "to": "expand: [\"data.default_payment_method\"] });",
+  "unit": [
+   "src/lib/__tests__/every-stripe-subscription-read-asks-for-its-invoice.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Small item: the Stripe client has no timeout (the SDK's 80 seconds)",
+  "file": "src/lib/services/billing.ts",
+  "from": "  client ??= new Stripe(key, { timeout: STRIPE_TIMEOUT_MS, maxNetworkRetries: 0 });",
+  "to": "  client ??= new Stripe(key, STRIPE_TIMEOUT_MS ? {} : {});",
+  "unit": [
+   "src/lib/__tests__/every-stripe-subscription-read-asks-for-its-invoice.test.ts"
+  ]
+ },
+ {
+  "what": "Second review, item 1: the Stripe client retries a timed-out call (the SDK's default twice more), so one slow call waits about three times the 8 seconds",
+  "file": "src/lib/services/billing.ts",
+  "from": "  client ??= new Stripe(key, { timeout: STRIPE_TIMEOUT_MS, maxNetworkRetries: 0 });",
+  "to": "  client ??= new Stripe(key, { timeout: STRIPE_TIMEOUT_MS, maxNetworkRetries: 2 });",
+  "unit": [
+   "src/lib/__tests__/every-stripe-subscription-read-asks-for-its-invoice.test.ts"
+  ]
+ },
+ {
+  "what": "M2 (HC5g): a late lapse of the OLD subscription replaces the row of a first payment that is clearing on the new one",
+  "file": "src/lib/services/billing.ts",
+  "from": "      ((row.plan !== \"free\" && PAYING_STATUSES.includes(row.status)) || isFirstPaymentState(row.status));",
+  "to": "      row.plan !== \"free\" && PAYING_STATUSES.includes(row.status);",
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "M3 (HC12, HC12b, HC12c): Delete club does not refuse when Stripe, asked, holds a first payment (only when it cannot be asked)",
+  "file": "src/app/actions/club-deletion.ts",
+  "from": "  if (atStripe) {",
+  "to": "  if (atStripe === \"unasked\") {",
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "M3: Stripe not answering is told as a payment it holds (the could-not-ask words lost)",
+  "file": "src/lib/domain/club-deletion.ts",
+  "from": "  if (couldNotAsk) return",
+  "to": "  if (couldNotAsk && !couldNotAsk) return",
+  "unit": [
+   "src/lib/domain/__tests__/club-deletion.test.ts"
+  ]
+ },
+ {
+  "what": "M4 (M4a, M4b): a write that bought nothing writes Par over the plan TourneyHQ's owner gave the club",
+  "file": "src/lib/services/billing.ts",
+  "from": "      ...(bought ? { provider: \"stripe\", ...paidFor } : {}),",
+  "to": "      ...(bought ? { provider: \"stripe\" } : {}),\n      ...paidFor,",
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "M4 (M4a): back from Stripe, an owner-given plan beside a first payment still clearing is announced as 'Your Eagle plan is on'",
+  "file": "src/components/PlanPanel.tsx",
+  "from": "            planOn={billing.hasSubscription && billing.paying && current.key !== \"free\" ? current.key : null}",
+  "to": "            planOn={billing.hasSubscription && current.key !== \"free\" ? current.key : null}",
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "M4 (M4a): the club settings page says every row is paying, so the gift is announced as a cleared payment",
+  "file": "src/app/(app)/organization/page.tsx",
+  "from": "            paying: PAYING_STATUSES.includes(org.subscription?.status ?? \"\"),",
+  "to": "            paying: PAYING_STATUSES.includes(org.subscription?.status ?? \"\") || true,",
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "M4 (M4a, M4b): the panel names Par as the club's plan while a payment clears, whatever it is on",
+  "file": "src/components/PlanPanel.tsx",
+  "from": "{ ...billing.firstPayment, current: current.key, enforced: standing?.enforced ?? true }",
+  "to": "{ ...billing.firstPayment, current: \"free\", enforced: standing?.enforced ?? true }",
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Grandfathered limits (M4e): the limits clause follows planTermsApply, not limitStatus(org).enforced, so a grandfathered club held by the master switch is not told",
+  "file": "src/components/PlanPanel.tsx",
+  "from": "{ ...billing.firstPayment, current: current.key, enforced: standing?.enforced ?? true }",
+  "to": "{ ...billing.firstPayment, current: current.key, enforced: termsApply }",
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "M4 words: 'Payment on its way' always names Par as the plan the club stays on",
+  "file": "src/lib/domain/billing.ts",
+  "from": "    const on = PLANS[current].name;",
+  "to": "    const on = PLANS.free.name;",
+  "unit": [
+   "src/lib/domain/__tests__/billing.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Grandfathered limits (M4d): 'Payment on its way' always says the limits apply, held or not",
+  "file": "src/lib/domain/billing.ts",
+  "from": "Until it clears, the club stays on ${on}${enforced ? ` and ${on}'s limits apply` : \"\"}.",
+  "to": "Until it clears, the club stays on ${on}${enforced || !enforced ? ` and ${on}'s limits apply` : \"\"}.",
+  "unit": [
+   "src/lib/domain/__tests__/billing.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "M4 words (M4b): the bounce sentence always says the club is still on Par",
+  "file": "src/lib/domain/billing.ts",
+  "from": "so the club is still on ${PLANS[current].name}.",
+  "to": "so the club is still on ${PLANS.free.name}.",
+  "unit": [
+   "src/lib/domain/__tests__/billing.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "J1: a page completed by a bank debit (payment_status unpaid) is read as paid, so a payment still clearing is told it has gone through",
+  "file": "src/lib/domain/billing.ts",
+  "from": "  return { state: page.payment_status === \"unpaid\" ? \"clearing\" : \"paid\", plan: isPurchasablePlan(plan) ? plan : null };",
+  "to": "  return { state: \"paid\", plan: isPurchasablePlan(plan) ? plan : null };",
+  "note": "Anchored on the build (claude/billing-join-build): paymentOnPage's return, verbatim as the design wrote it. Red: J1, A3.",
+  "unit": [
+   "src/lib/__tests__/one-payment-page-at-a-time.test.ts"
+  ]
+ },
+ {
+  "what": "J2: the page closing asks the subscription's status alone again, so an incomplete subscription whose debit is processing lets the page out, and a bounced first payment is told it went through",
+  "file": "src/lib/services/billing.ts",
+  "from": "    const held = await paymentAtStripeOf(stripe, customer, organizationId);",
+  "to": "    const held = (await stripe.subscriptions.list({ customer, limit: 20, expand: [\"data.latest_invoice.payments\"] })).data.some((s) => s.metadata?.organizationId === organizationId && [\"active\", \"trialing\", \"past_due\", \"paused\", \"unpaid\"].includes(s.status)) ? { state: \"paid\" as const, plan: null } : null;",
+  "note": "Anchored on the build: whyNotThisPage's one ask (inside its try, so four spaces). J11 also goes red (a second subscriptions.list).",
+  "unit": [
+   "src/lib/__tests__/one-payment-page-at-a-time.test.ts"
+  ]
+ },
+ {
+  "what": "J3: a subscription whose first payment bounced is passed over for the paid page, so it is told it is still clearing (or let through)",
+  "file": "src/lib/services/billing.ts",
+  "from": "    if (open) return open;",
+  "to": "    if (open && open.state !== \"first_failed\") return open;",
+  "note": "Anchored on the build: the subscription loop of paymentAtStripeOf. The paid-page loop says `if (onPage) return onPage;`, so the text is found once and no nth is needed.",
+  "unit": [
+   "src/lib/__tests__/one-payment-page-at-a-time.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "J4: a first payment that bounced, found at the page closing, lets the new page out beside its open bill",
+  "file": "src/lib/services/billing.ts",
+  "from": "    if (held) {",
+  "to": "    if (held && held.state !== \"first_failed\") {",
+  "note": "Anchored on the build: whyNotThisPage's test on `held`, found once.",
+  "unit": [
+   "src/lib/__tests__/one-payment-page-at-a-time.test.ts"
+  ]
+ },
+ {
+  "what": "J5 CONTROL: a declined card (incomplete, its payment not processing) is refused as a first payment that failed, so the club cannot try another card",
+  "file": "src/lib/domain/billing.ts",
+  "from": "  if (sub.status === \"incomplete\") return firstIntentStatus === \"processing\" ? { state: \"clearing\", plan } : null;",
+  "to": "  if (sub.status === \"incomplete\") return firstIntentStatus === \"processing\" ? { state: \"clearing\", plan } : { state: \"first_failed\", plan };",
+  "unit": [
+   "src/lib/__tests__/one-payment-page-at-a-time.test.ts"
+  ]
+ },
+ {
+  "what": "J6: a refusal that comes from a throw (Stripe's answer without its bills) leaves the page just made open",
+  "file": "src/lib/services/billing.ts",
+  "from": "    await Promise.allSettled([stripe.checkout.sessions.expire(page.id)]);",
+  "to": "    void page.id;",
+  "note": "Anchored on the build: the close in whyNotThisPage's catch, before it rethrows. The close of a held payment is written `Array.from(new Set([newest.id, page.id]), ...)`, the unclosed exit and the club-gone exit call closePages, so this text is found once. Red: J6, J7, J9.",
+  "unit": [
+   "src/lib/__tests__/one-payment-page-at-a-time.test.ts"
+  ]
+ },
+ {
+  "what": "J7: Stripe not answering for subscriptions after the page is made hands the page out (fails open)",
+  "file": "src/lib/services/billing.ts",
+  "from": "    const held = await paymentAtStripeOf(stripe, customer, organizationId);",
+  "to": "    const held = await paymentAtStripeOf(stripe, customer, organizationId).catch(() => null);",
+  "note": "Anchored on the build: J2's line; the break swallows its throw. Red: J6, J7.",
+  "unit": [
+   "src/lib/__tests__/one-payment-page-at-a-time.test.ts"
+  ]
+ },
+ {
+  "what": "J7b: an older page that will not close refuses the press but leaves the page just made open beside it",
+  "file": "src/lib/services/billing.ts",
+  "from": "    if (unclosed) {",
+  "to": "    if (unclosed) return STRIPE_DOWN;\n    if (unclosed) {",
+  "note": "Anchored on the build: whyNotThisPage's exit for an older page that would not close. It is its own exit (not a throw), so this break is not J6's: it returns STRIPE_DOWN before the page just made is closed. Found once (Delete club's line reads `if (unclosed) throw`).",
+  "unit": [
+   "src/lib/__tests__/one-payment-page-at-a-time.test.ts"
+  ]
+ },
+ {
+  "what": "J8 CONTROL: a subscription whose metadata names another club is read as this club's, so the club is refused its page",
+  "file": "src/lib/services/billing.ts",
+  "from": "    if (sub.metadata?.organizationId !== organizationId) continue;",
+  "to": "    if (sub.metadata?.organizationId === \"zz-never\") continue;",
+  "unit": [
+   "src/lib/__tests__/one-payment-page-at-a-time.test.ts"
+  ]
+ },
+ {
+  "what": "J9: the list of open pages is believed when Stripe says there are more, so a page beyond the first answer stays open beside the one handed out",
+  "file": "src/lib/services/billing.ts",
+  "from": "  if (list.has_more) throw new Error(",
+  "to": "  if (list.has_more && customer === \"zz-never\") throw new Error(",
+  "note": "Anchored on the build: openPagesOf's has_more check.",
+  "unit": [
+   "src/lib/__tests__/one-payment-page-at-a-time.test.ts"
+  ]
+ },
+ {
+  "what": "J10: the club is not read again before the page is handed out, so a club deleted meanwhile is handed a payable page",
+  "file": "src/lib/services/billing.ts",
+  "from": "    const stillThere = await prisma.organization.findUnique({ where: { id: req.organizationId }, select: { id: true } }).catch(() => null);",
+  "to": "    const stillThere = { id: req.organizationId };",
+  "note": "Anchored on the build: checkoutUrl's second read of the club (a read that fails counts as gone, hence the catch on the same line); the break answers 'still there' without asking.",
+  "unit": [
+   "src/lib/__tests__/one-payment-page-at-a-time.test.ts"
+  ]
+ },
+ {
+  "what": "J11: the replaced sentence comes back into the billing domain",
+  "file": "src/lib/domain/billing.ts",
+  "from": "export const ALREADY_SUBSCRIBED = \"This club already has a subscription — use Manage billing to change it.\";",
+  "to": "export const ALREADY_SUBSCRIBED = \"This club already has a subscription — use Manage billing to change it.\";\nexport const PAYMENT_BEING_CONFIRMED =\n  \"Stripe already has a payment for this club's plan and is confirming it. Don't pay again — reload this page in a minute.\";",
+  "unit": [
+   "src/lib/__tests__/one-payment-page-at-a-time.test.ts"
+  ]
+ },
+ {
+  "what": "J12: a second door asks for a payment page past the check of the club's own row",
+  "file": "src/lib/services/billing.ts",
+  "from": "export function billingEnabled(): boolean {",
+  "to": "export const checkoutFromElsewhere = (req: CheckoutRequest) => checkoutUrl(req);\n\nexport function billingEnabled(): boolean {",
+  "unit": [
+   "src/lib/__tests__/one-payment-page-at-a-time.test.ts"
+  ]
+ },
+ {
+  "what": "J13: a lapsed club whose row Stripe holds unpaid passes the club's own row check and is handed a payment page",
+  "file": "src/app/actions/billing.ts",
+  "from": "  if (sub?.providerSubscriptionId && sub.status !== \"canceled\") {",
+  "to": "  if (sub?.providerSubscriptionId && sub.status !== \"canceled\" && sub.status !== \"unpaid\") {",
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "J14: a second press no longer closes the older pages, so the owner's and the treasurer's pages are both payable",
+  "file": "src/lib/services/billing.ts",
+  "from": "  const closes = await Promise.allSettled(pages.map((p) => stripe.checkout.sessions.expire(p.id)));",
+  "to": "  const closes = await Promise.allSettled(pages.map((p) => Promise.resolve(p)));",
+  "note": "Anchored on the build: closePages's expire of each page; the break closes nothing and reports every page closed. Delete club's close goes through the same line, so J15 goes red too.",
+  "unit": [
+   "src/lib/__tests__/one-payment-page-at-a-time.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "J15: Delete club does not close the club's open payment pages, so one can be paid after the club is gone",
+  "file": "src/lib/services/billing.ts",
+  "from": "  const { unclosed } = await closePages(stripe, await openPagesOf(stripe, row.providerCustomerId));",
+  "to": "  const { unclosed } = { unclosed: false };",
+  "note": "Anchored on the build: paymentAtStripeAfterClosingPages's call of closePages (returns only `unclosed`, Amendment 1).",
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "J16: Delete club goes ahead when a page would not close and still reads open",
+  "file": "src/lib/services/billing.ts",
+  "from": "  if (unclosed) throw new Error(",
+  "to": "  if (unclosed && organizationId === \"zz-never\") throw new Error(",
+  "note": "Anchored on the build: paymentAtStripeAfterClosingPages's throw; found once (Pay's seam reads `if (unclosed) {`).",
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "J17: Delete club, having closed the pages, does not ask what Stripe holds, so a club is deleted with a card payment Stripe has taken",
+  "file": "src/lib/services/billing.ts",
+  "from": "  return paymentAtStripeOf(stripe, row.providerCustomerId, organizationId);",
+  "to": "  return null;",
+  "nth": 2,
+  "note": "Anchored on the build: the text is found twice, word for word; the first is paymentAtStripeFor's last line, the SECOND (nth 2) is paymentAtStripeAfterClosingPages's, which sits below it. Red: J17 (both cases), A2, J17b.",
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "J17b: Delete club asks Stripe before it closes the pages, so a payment landing as the open pages are read is made for a club that is then deleted",
+  "file": "src/lib/services/billing.ts",
+  "from": "  const { unclosed } = await closePages(stripe, await openPagesOf(stripe, row.providerCustomerId));",
+  "to": "  const asked = await paymentAtStripeOf(stripe, row.providerCustomerId, organizationId);\n  const { unclosed } = await closePages(stripe, await openPagesOf(stripe, row.providerCustomerId));",
+  "also": [
+   {
+    "from": "  return paymentAtStripeOf(stripe, row.providerCustomerId, organizationId);",
+    "to": "  return asked;",
+    "nth": 2
+   }
+  ],
+  "note": "Anchored on the build: J15's line, then J17's at nth 2 (the inserted `const asked = await paymentAtStripeOf(...)` line does not hold `return paymentAtStripeOf`, so the count stays two). The break moves the one ask of Stripe before the page list and the close; J17b catches it by behaviour.",
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "J18 CONTROL: Delete club asks Stripe for a club with no customer on its row",
+  "file": "src/app/actions/club-deletion.ts",
+  "from": "import { paymentAtStripeAfterClosingPages } from \"@/lib/services/billing\";",
+  "to": "import { paymentAtStripeAfterClosingPages, stripeClient } from \"@/lib/services/billing\";",
+  "also": [
+   {
+    "from": "  if (refusal) return { ok: false, error: refusal };",
+    "to": "  if (refusal) return { ok: false, error: refusal };\n  await stripeClient()?.subscriptions.list({ limit: 1, expand: [\"data.latest_invoice\"] });"
+   }
+  ],
+  "note": "Anchored on the build: deleteClub's import line as built. The break asks Stripe before the row says there is no customer.",
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Re-pinned #1827 rows: the page closing refuses a payment at Stripe in a literal sentence, not the ruled words",
+  "file": "src/lib/services/billing.ts",
+  "from": "      return secondPayRefusal(held);",
+  "to": "      return \"Stripe already has a payment for this club's plan. Don't pay again.\";",
+  "note": "Anchored on the build: whyNotThisPage's return of the ruled words (inside its try, six spaces). J11 also goes red (no secondPayRefusal( in the seam).",
+  "unit": [
+   "src/lib/__tests__/one-payment-page-at-a-time.test.ts"
+  ]
+ },
+ {
+  "what": "Amendment 1 (A1, A2, A3, A4): the club's paid pages are not read, so a page paid before the press, its subscription not in Stripe's list, lets a second page out and lets the club be deleted",
+  "file": "src/lib/services/billing.ts",
+  "from": "checkout.sessions.list({ customer, status: \"complete\", limit: 10 })",
+  "to": "checkout.sessions.list({ customer, status: \"expired\", limit: 10 })",
+  "note": "Anchored on the build: the paid-page read inside paymentAtStripeOf; the break reads closed pages in place of paid ones, so no paid page is seen and the code still compiles.",
+  "unit": [
+   "src/lib/__tests__/one-payment-page-at-a-time.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Amendment 1 (A5, HC5c): a paid page whose subscription has since ended is answered from the page, so a club that paid, cancelled and buys again is refused",
+  "file": "src/lib/domain/billing.ts",
+  "from": "  return paymentAtStripe(sub, null);",
+  "to": "  return paymentAtStripe(sub, null) ?? paymentOnPage(page);",
+  "note": "Anchored on the build: paymentOfPaidPage's answer for a subscription that is not incomplete, found once.",
+  "unit": [
+   "src/lib/__tests__/one-payment-page-at-a-time.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Amendment 1 (A6): a paid page whose metadata names another club is read as this club's, so the club is refused its page",
+  "file": "src/lib/services/billing.ts",
+  "from": "    if (page.metadata?.organizationId !== organizationId) continue;",
+  "to": "    if (page.metadata?.organizationId === \"zz-never\") continue;",
+  "note": "Anchored on the build: the other-club skip of the paid-page loop in paymentAtStripeOf (J8's fault breaks the subscription loop's skip).",
+  "unit": [
+   "src/lib/__tests__/one-payment-page-at-a-time.test.ts"
+  ]
+ },
+ {
+  "what": "Amendment 1 (A4b, the 'one still incomplete' row): a paid page whose subscription is still incomplete is not answered from the page, so a card already through lets a second page out",
+  "file": "src/lib/domain/billing.ts",
+  "from": "  if (sub.status === \"incomplete\") return paymentAtStripe(sub, firstIntentStatus) ?? paymentOnPage(page);",
+  "to": "  if (sub.status === \"incomplete\") return paymentAtStripe(sub, firstIntentStatus);",
+  "note": "Review of the build (23 Dec), change 3. Expected red: the 'one still incomplete' case and A4b (card), each handed a page address. A4b (bank debit) stays green: paymentAtStripe answers a processing payment itself.",
+  "unit": [
+   "src/lib/__tests__/one-payment-page-at-a-time.test.ts"
+  ]
+ },
+ {
+  "what": "JOIN 1 (the ledger keeps this branch's line): the guide's paragraph on paying for a plan opens with other words, so the ledger line kept by hand at the join is lost and a new one is unrecorded",
+  "file": "src/lib/guide-steps.ts",
+  "from": "**Paying for a plan**: on Club settings",
+  "to": "**Buying one**: on Club settings",
+  "unit": [
+   "src/lib/__tests__/guide-and-help-are-whole.test.ts"
+  ]
+ },
+ {
+  "what": "JOIN 2 (the ledger keeps main's lines): a line of the player's Help that came from main is reworded, so the ledger line kept by hand at the join is lost and a new one is unrecorded",
+  "file": "src/lib/player-help.ts",
+  "from": "\"Not in that event any more? It says so.\"",
+  "to": "\"It says so when you have left.\"",
+  "unit": [
+   "src/lib/__tests__/guide-and-help-are-whole.test.ts"
+  ]
+ },
+ {
+  "what": "JOIN 3 (the counts are the two sides together): one line of the ledger kept at the join is taken out, as a merge that took one side whole would, so the exact count and the whole-guide rows are red",
+  "file": "src/lib/__tests__/fixtures/guide-help-ledger.json",
+  "from": "\"k\":\"guide:finish:warn:paying for a plan: on club settings →\"",
+  "to": "\"k\":\"zz:finish:warn:paying for a plan: on club settings →\"",
+  "unit": [
+   "src/lib/__tests__/guide-and-help-are-whole.test.ts"
+  ]
+ },
+ {
+  "what": "JOIN 4 (the ledger keeps #1909's lines): a line of the player's Help that came with #1909 is reworded, so the ledger line kept by hand at this join is lost and a new one is unrecorded",
+  "file": "src/lib/player-help.ts",
+  "from": "\"A cleared result stays cleared until somebody enters it again.\"",
+  "to": "\"Clear it and it stays blank until it is entered again.\"",
+  "unit": [
+   "src/lib/__tests__/guide-and-help-are-whole.test.ts"
+  ]
+ }
+]
