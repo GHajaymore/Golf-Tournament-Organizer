@@ -103,6 +103,9 @@ export const SIGNED_PARTNER_REFUSAL = (name: string) =>
 export const LOCKED_CARD_REFUSAL =
   "That card has been approved. An organizer has to reopen it before it can be changed.";
 
+/** The card at the club is not the one that was on the signer's screen. A phone that keeps the card brings the club's in and says what changed. */
+export const CARD_CHANGED_BEFORE_SIGNING = "This card was changed while you were signing it, so it is not signed. Reload it, check it and sign again.";
+
 /**
  * Whether returning a new set of strokes invalidates the sign-off already on
  * the card.

@@ -315,35 +315,35 @@ export function useClubCard({
     } else push(taken.card);
   };
 
-  /** On a signed card the player took the club's score on these holes: nothing this phone sent there is to be gone over. */
-  const tookTheClubs = (holes: number[]) => remember({ ...known(), unheard: forgottenOn<KeptHole>(unheard.current, holes) });
-
   /**
    * The club's figure is chosen on these holes, and `theirs` is the card that says so: a press of its own where this phone's may still
-   * land (`clubsChosen`). A page that says no order is left as it was. Before `settleOn`, which moves what the club has said.
+   * land (`clubsChosen`). A page that says no order is left as it was, and on a card that is `signed` it sends nothing more there: what it
+   * sent is forgotten. Before `settleOn`, which moves what the club has said.
    */
-  const theirsChosen = (holes: readonly number[], mine: Card, theirs: Card, base: Card) => {
+  const theirsChosen = (holes: readonly number[], mine: Card, theirs: Card, base: Card, signed: boolean) => {
     const chosen = clubsChosen<KeptHole>(known(), { holes, mine, theirs, base, said: seen.current });
-    if (chosen.goes.length > 0 && presses.again(theirs, chosen.goes)) remember({ ...known(), unheard: chosen.unheard });
+    if (presses.again(theirs, chosen.goes)) remember({ ...known(), unheard: chosen.unheard });
+    else if (signed && presses.orderAsOf(theirs) === undefined) remember({ ...known(), unheard: forgottenOn<KeptHole>(unheard.current, holes) });
   };
 
   /** The person has chosen, having seen both figures: what else the club changed still comes in, and is still said. */
   const chose = (whose: "mine" | "theirs") => {
     if (!open.current) return;
     const { base, now, found, disputed } = open.current;
+    const mine = [...shown()];
     if (found) {
-      // Nothing was sent, so nothing else has come in: the card on the screen, or the club's score on the holes asked about.
-      if (whose === "theirs") tookTheClubs(found);
-      else presses.again(shown(), found);
-      const card = shown().map((v, i) => (whose === "theirs" && found.includes(i) ? (now.card[i] ?? null) : v));
+      // Nothing was sent, so nothing else has come in: the card on the screen, or the club's score on the holes asked about. That
+      // one goes as a press too where this phone's own may still land: the same figures leave the signature as it is.
+      const card = mine.map((v, i) => (whose === "theirs" && found.includes(i) ? (now.card[i] ?? null) : v));
+      if (whose === "theirs") theirsChosen(found, mine, card, base, true);
+      else presses.again(card, found);
       settleOn({ card, changed: [], both: [] }, now, base);
       return;
     }
-    const mine = [...shown()];
     const taken = takeInStored({ shown: mine, base: asRead(base), stored: now.card, disputed });
     // Said again, by somebody who has now seen the club's; or the club's, said by somebody who has seen both.
     if (whose === "mine") presses.again(mine, taken.both);
-    else theirsChosen(taken.both, mine, taken.card, base);
+    else theirsChosen(taken.both, mine, taken.card, base, false);
     settleOn({ card: whose === "mine" ? withMine(taken, shown()) : taken.card, changed: taken.changed.filter((c) => !c.both), both: [] }, now, base);
   };
 
@@ -498,9 +498,9 @@ export function useClubCard({
     settle,
     inDoubt,
     /** `theirsChosen`, for a screen that asks about a found card itself (`PlayerCard`): called once the club's figure is on the screen. */
-    theirs: (holes: readonly number[], mine: Card) => theirsChosen(holes, mine, shown(), club.current.card),
-    /** `forgottenOn`, for a screen that asks about a found card itself (`PlayerCard`). */
-    tookTheClubs,
+    theirs: (holes: readonly number[], mine: Card, signed: boolean) => theirsChosen(holes, mine, shown(), club.current.card, signed),
+    /** The card a signature here is for, by its revision: the club's, as it last answered and as this screen took it in. */
+    read: () => revisionOf(seen.current),
     /** The holes set aside and not pressed since, each with the score this phone had there (null: cleared here). */
     aside,
     /** Somebody pressed this hole, the figure it already showed included: what was set aside there is theirs again, and the card goes. */
@@ -527,13 +527,19 @@ export function useClubCard({
       const own = ask ? foundOnThePhone({ kept, club: drawn, had, holes: drawn.length, signed, ours }) : null;
       const card = own ? own.card : signed ? [...drawn] : keptHolesOver(kept, drawn, drawn.length, had, ours).card;
       const asked = own ? own.asked : [];
-      remember({ ...known(), unheard: reopened<KeptHole>(unheard.current, { kept, had, drawn, shown: card, asked, signed }) });
+      remember({ ...known(), unheard: reopened<KeptHole>(unheard.current, { kept, had, drawn, shown: card, asked, signed: signed && laid === null }) });
       // It says nothing the page does not: the next press is an ordinary one.
       if (laid === null && sameCard(card, drawn)) presses.replaced();
       return { card, asked };
     },
-    /** The player has signed the card as it is shown: what was set aside is done with. */
-    signed: () => remember({ ...known(), unheard: asideForgotten<KeptHole>(unheard.current) }),
+    /**
+     * The player has signed the card as it is shown: what was set aside is done with. `writeNo`: its number since, for a signature is a
+     * press on every hole at the club. Not told it, this phone would be asked about its own card at the next tap.
+     */
+    signed: (writeNo?: number) => {
+      presses.answered(undefined, { taken: false, writeNo });
+      remember({ ...known(), unheard: asideForgotten<KeptHole>(unheard.current) });
+    },
     /** This phone no longer keeps the card: nothing it sent or set aside is remembered. */
     forgetSent: () => {
       dropOrder();
@@ -578,6 +584,9 @@ export function useClubCard({
       // The same card may still be in the queue, from a send that failed: it is in now, unless a hole was pressed since.
       if (typeof outcome === "object" && !outcome.theirsWins && saved === "saved" && cardRevision(shown()) === cardRevision(sent)) {
         queue.settle(outcome.serverHolds);
+        // Said again of the card now seen: the signature that follows may land and its answer be lost, and a score of this phone's
+        // own is then what the club holds, at a number it never heard. That is gone over and not asked about (`own`).
+        rememberLanded(outcome.serverHolds);
       }
       return saved;
     },

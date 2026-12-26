@@ -381,6 +381,8 @@ export type EndCheckView =
       kind: "card";
       /** The round and player this card is (`domain/card-drawn-for.ts`). */
       drawnFor: DrawnFor;
+      /** That card as the page read it, by its revision: the one a signature is for (`certifyCard`). */
+      revision: string;
       /** Every hole of this player's own card is in. */
       complete: boolean;
       status: string;
@@ -398,7 +400,7 @@ export type EndCheckView =
  * the board until they settle it (`heldFromBoard`) — said here, where it
  * happened.
  */
-export function EndCheckPanel({ check }: { check: EndCheckView }) {
+export function EndCheckPanel({ check, onSigned }: { check: EndCheckView; /** The player's card is signed, and this is its number now: the phone may keep that card itself a moment later. */ onSigned?: (writeNo?: number) => void }) {
   // The one way a press reports its refusal (`useAction`): always in words, and the page redrawn after.
   const { run: act, pending, error } = useAction({ refresh: true });
   const [asking, setAsking] = useState(false);
@@ -483,6 +485,12 @@ export function EndCheckPanel({ check }: { check: EndCheckView }) {
 
   // A stroke card: this player's own, entered by whoever kept the group.
   if (!check.complete && status !== "disputed") return null;
+  /** For the card as it is drawn here: the group's scorer may have changed a hole since, and that is not signed unseen. */
+  const certifyMine = async () => {
+    const res = await certifyPlayCard(drawnFor, check.revision);
+    if (res.ok) onSigned?.(res.writeNo);
+    return res;
+  };
   const signed = status === "certified" || status === "approved";
   return (
     <section aria-label="Check your card" className="card elev-sm" style={{ gap: 8, marginTop: 12 }}>
@@ -509,7 +517,7 @@ export function EndCheckPanel({ check }: { check: EndCheckView }) {
         <>
           <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>Check your scores on the group&rsquo;s card, then confirm them.</p>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-            <button type="button" className="btn btn-primary" style={{ minHeight: 48 }} disabled={pending} onClick={() => run(() => certifyPlayCard(drawnFor), "certified")}>
+            <button type="button" className="btn btn-primary" style={{ minHeight: 48 }} disabled={pending} onClick={() => run(certifyMine, "certified")}>
               <Icon name="check" /> Confirm my card
             </button>
             {check.disputable && (
