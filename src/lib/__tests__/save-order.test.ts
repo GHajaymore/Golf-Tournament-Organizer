@@ -11,8 +11,10 @@ import {
   readSends,
   sendsAfter,
   sendsColumn,
+  sendsOfAMovedCard,
   sendsOfANewCard,
   wholeIsOwn,
+  withTheCardsPresses,
   type Page,
   type SavedCell,
   type Sends,
@@ -328,6 +330,40 @@ describe("a hole pressed over a Final result takes the whole of it off, and that
     expect(wholeIsOwn({ page: p, sends: readSends(short.sends, 3), stored: played }), "a hole nobody played goes with the result").toBe(true);
     short.put(R);
     expect(wholeIsOwn({ page: p, sends: readSends(short.sends, 3), stored: R }), "and is somebody else's once they have written it").toBe(false);
+  });
+
+  it("a blank somebody else has made since is theirs, and the result put back is no longer the page's as a whole", () => {
+    const played: Card = ["A", "A", null];
+    const p = page("one", [null, 3, null], 1);
+    const club = new Club([null, null, null]);
+    club.put(played);
+    club.put([null, "B", null], page("one", [null, 2, null], 1), [1]);
+    club.put(played, p, [1]);
+    expect(wholeIsOwn({ page: p, sends: readSends(club.sends, 3), stored: played }), "CONTROL: it is the page's until then").toBe(true);
+    club.put(["A", "A", "H"]);
+    club.put(played);
+    expect(wholeIsOwn({ page: p, sends: readSends(club.sends, 3), stored: played })).toBe(false);
+  });
+
+  it("with a later score of its own on a stroke card, its next hole still goes in over the blank it made", () => {
+    const club = over();
+    const card = sendsAfter({ sends: NOTHING, no: 1, before: [null, null, null], after: [4, null, null], page: page("one", [3, null, null], 1), took: [0], whole: false });
+    const beside = (p: Page) =>
+      judgeSave({ page: p, writeNo: club.writeNo, sends: withTheCardsPresses(readSends(club.sends, 3), [card], p), sent: ["A", "B", "A"], stored: club.card, read: [null, null, null] });
+    expect(beside(page("one", [1, null, null], 1)), "CONTROL: the card's later score makes a tap from before it the older").toEqual({ ok: true, write: [], took: [], notIn: [0] });
+    expect(beside(page("one", [null, null, 4], 1))).toEqual({ ok: true, write: [2], took: [2], notIn: [] });
+  });
+
+  it("a stroke card has moved another hole of the match since: that hole is not the page's, and the blanks it made still are", () => {
+    const moved = sendsOfAMovedCard({ match: readSends(over().sends, 3), no: 3, holds: ["H", "B", null], moved: [0] });
+    const tap = (n: (number | null)[]) => judgeSave({ page: page("one", n, 1), writeNo: 3, sends: moved, sent: ["A", "B", "A"], stored: ["H", "B", null], read: [null, null, null] });
+    expect([tap([null, null, 3]), tap([3, null, null])]).toEqual([{ ok: true, write: [2], took: [2], notIn: [] }, { ok: false, disputed: [0] }]);
+  });
+
+  it("a card begun after it is not told of it: the number is the match's, and a card has numbers of its own", () => {
+    const match = readSends(over().sends, 3);
+    expect(match.pages.map((t) => t.over), "CONTROL: the match keeps it").toEqual([2]);
+    expect(sendsOfANewCard(match).pages.map((t) => [t.key, t.over])).toEqual([["ann.one", undefined]]);
   });
 
   it("is read back as it was stored", () => {

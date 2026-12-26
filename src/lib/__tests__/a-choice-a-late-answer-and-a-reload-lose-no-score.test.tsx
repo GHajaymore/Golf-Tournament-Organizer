@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  aFreshPhoneForEachRow, asking, club, doing, drawn, DESK_TAPPED, end, enter, EVERY_DOOR, MATCH_CARD, MY_CARD, n, named, nextOut,
-  ON_A_PHONE, open, out, PARTNER, PARTNER_SIGNED_IN, phone, press, pressSave, put, reload,
+  aFreshPhoneForEachRow, asking, byRoundCode, club, doing, drawn, DESK_TAPPED, end, enter, EVERY_DOOR, MATCH_CARD, MY_CARD, n, named, nextOut,
+  ON_A_PHONE, onTab, open, out, PARTNER, PARTNER_SIGNED_IN, phone, press, pressSave, put, reload,
   ROUND_CODE, screen, secondOut, settle, shut, SIDE_CARD, TAPPED, wait, type Card, type Cell, type Door, type Save,
 } from "./lost-score-doors";
 import { aClubThatReadsTheOrder, sayingItsOrder } from "./ordered-doors";
@@ -338,6 +338,25 @@ describe.each([ROUND_CODE, MY_CARD, PARTNER, MATCH_CARD, TAPPED].flatMap((d) => 
     expect(club.held).toEqual([n, x, z, n]);
   });
 
+  it("hole 2 was put back over a save that took too long, and that landed; the page is left, and the first lands last: hole 2 as put back is on the phone again, and is sent", async () => {
+    await open(d, [n, y, n, n]);
+    const first = await sends(2, x);
+    await wait(21_000);
+    await enter(2, y);
+    const second = await secondOut(first);
+    if (!second) throw new Error("CONTROL: no second save went while the first was out");
+    await doing(second.answer);
+    expect({ club: club.held, kept: kept() }, "CONTROL: it is put back, and off the phone").toEqual({ club: [n, y, n, n], kept: null });
+    await shut();
+    await doing(first.arrive);
+    expect(club.held, "CONTROL: the first landed last").toEqual([n, x, n, n]);
+    await doing(first.answer);
+    await wait(0);
+    expect(kept()).toEqual([n, y, n, n]);
+    await settle();
+    expect(club.held).toEqual([n, y, n, n]);
+  });
+
   it("CONTROL: the page is left and not opened again: the copy goes with the answer", async () => {
     await open(told ? sayingItsOrder(d) : d, [n, n, n, n]);
     const first = await sends(2, x);
@@ -357,5 +376,94 @@ describe.each([ROUND_CODE, MY_CARD, PARTNER, MATCH_CARD, TAPPED].flatMap((d) => 
     expect(kept()?.[2]).toBe(z);
     await settle();
     expect({ club: club.held, kept: kept() }).toEqual({ club: [n, x, z, w], kept: null });
+  });
+
+  it("the phone's store takes nothing, and the card is opened again and hole 3 entered otherwise: its older score is not sent from the page that was left", async () => {
+    await open(told ? sayingItsOrder(d) : d, [n, n, n, n]);
+    vi.stubGlobal("localStorage", { ...localStorage, setItem: () => { throw new Error("QuotaExceededError: zz-full"); } });
+    const first = await sends(2, x);
+    await enter(3, z);
+    await reload();
+    expect({ screen: screen(), kept: kept() }, "CONTROL: nothing was kept, so the card is blank").toEqual({ screen: [n, n, n, n], kept: null });
+    await enter(3, y);
+    await doing(first.answer);
+    await settle();
+    expect(club.carried.some((s) => s.card[2] === z), "hole 3 as it was on the page that was left went to the club").toBe(false);
+    expect(club.held).toEqual([n, x, y, n]);
+  });
+
+  it("hole 2 landed and its answer is late; it was changed on the open page, that landed, and it was put back and not sent: the answer leaves the only copy of it", async () => {
+    const first = await leftWithOneOut();
+    await doing(first.arrive);
+    await theRestLands(first);
+    await enter(2, y);
+    await theRestLands(first);
+    expect(club.held, "CONTROL: the change landed, over the first").toEqual([n, y, n, n]);
+    await enter(2, x);
+    expect(kept(), "CONTROL: it is on the phone").toEqual([n, x, n, n]);
+    await doing(first.answer);
+    expect({ club: club.held, kept: kept() }).toEqual({ club: [n, y, n, n], kept: [n, x, n, n] });
+  });
+
+  // A page that is not told the club's number still sends its older score here: the order of the presses is what refuses it.
+  if (told)
+    it("hole 2 was changed on the open page and that landed, and only then does the first save reach the club: the change stands", async () => {
+      const first = await leftWithOneOut();
+      await enter(2, y);
+      await theRestLands(first);
+      expect(club.held, "CONTROL: the change landed").toEqual([n, y, n, n]);
+      await doing(first.answer);
+      await settle();
+      expect(club.held).toEqual([n, y, n, n]);
+    });
+
+  /** The card is open in two tabs, and neither is left. Hole 2 went from the first, and hangs; the second has it from the phone, and hole 3 is entered there. */
+  const inTwoTabs = async (): Promise<Save> => {
+    await open(told ? sayingItsOrder(d) : d, [n, n, n, n]);
+    const first = await sends(2, x);
+    await onTab(1);
+    if (asking()) await press(/^(Send these holes|Keep mine)$/);
+    await enter(3, z);
+    expect(kept(), "CONTROL: the second tab's card is on the phone").toEqual([n, x, z, n]);
+    return first;
+  };
+
+  it("two tabs: the first tab's save is taken, and hole 3, entered in the second and not sent, stays on the phone", async () => {
+    const first = await inTwoTabs();
+    await doing(first.answer);
+    expect(club.held, "CONTROL: the first tab's save landed").toEqual([n, x, n, n]);
+    expect(kept()).toEqual([n, x, z, n]);
+    expect(await openedWithNoSignal()).toEqual([n, x, z, n]);
+  });
+
+  it("two tabs: hole 3 landed from the second, and hole 1 is entered in the first, which had not heard: hole 1 is kept on the phone", async () => {
+    const first = await inTwoTabs();
+    await wait(700);
+    for (const s of out().filter((one) => one !== first)) await doing(s.answer);
+    expect(club.held, "CONTROL: the second tab's save landed").toEqual([n, x, z, n]);
+    await onTab(0);
+    await enter(1, w);
+    expect(kept()?.[0]).toBe(w);
+    expect((await openedWithNoSignal())[0]).toBe(w);
+  });
+});
+
+/** A card that says whose it is and who keeps it: that is written beside the copy too, and only with it. */
+describe("the answer comes to a page that was left, on a card that says whose it is", () => {
+  const whose = () => [...phone.kept.keys()].filter((key) => key.startsWith("tourneyhq:card-made-by:")).length;
+  const keptCards = { reader: { door: "code", eventId: "zz-e1", stageId: "s1", playerId: "ann" }, zone: "UTC", locale: "en-GB" } as never;
+
+  it("the card says whose it is, and was taken off the phone after the page was left; somebody else's hole 4 comes with the answer: nothing is written there again", async () => {
+    await open({ ...ROUND_CODE, screen: () => byRoundCode({ keptCards }) }, [n, n, n, n]);
+    const first = await sends(2, 7);
+    await enter(3, 6);
+    expect(whose(), "CONTROL: whose it is, is on the phone beside the card").toBe(1);
+    await shut();
+    for (const key of [...phone.kept.keys()]) phone.kept.delete(key);
+    club.held[3] = 5;
+    await doing(first.answer);
+    expect([...phone.kept.keys()]).toEqual([]);
+    await settle();
+    expect({ club: club.held, whose: whose() }).toEqual({ club: [n, 7, 6, 5], whose: 0 });
   });
 });
