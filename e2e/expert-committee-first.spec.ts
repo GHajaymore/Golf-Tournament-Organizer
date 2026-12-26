@@ -2,7 +2,7 @@ import { test, expect, type Page, type Browser, type BrowserContext } from "./co
 import { watchPageErrors } from "./page-errors";
 import { keepCardOf } from "./keep-on-play";
 import { live } from "./live";
-import { scoreFor, tileOf } from "./score-pad";
+import { certifiedLine, scoreFor, tileOf } from "./score-pad";
 import { ScoreEntryPage } from "./console/scoreEntry";
 import { CARD_PARS, prisma, makeClub, makeEvent, dropClub, signIn, dayIn, type Club } from "./rounds-fixture";
 
@@ -481,7 +481,7 @@ test.describe("The desk corrects a hole while a phone is still sending", () => {
       const certify = phone.page.getByRole("button", { name: "Certify my card" });
       await expect(certify).toBeEnabled({ timeout: 20_000 });
       await certify.click();
-      await expect(phone.page.getByRole("button", { name: "Certified" })).toBeVisible({ timeout: 30_000 });
+      await expect(certifiedLine(phone.page)).toBeVisible({ timeout: 30_000 });
 
       const held = await clubHolds(own, own.ann, 18);
       expect(held[1], "certifying wrote the old hole 2 back over the desk's correction").toBe(6);

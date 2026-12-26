@@ -594,12 +594,18 @@ describe("whether a card may be sent now", () => {
     expect(hook).toContain("if (value.current !== null && value.current !== sent) {");
     expect(hook).toContain("if (goAgain) void latestAttempt.current();");
     // And signing a card waits for a hole that is still on its way.
-    const card = readSource("src", "components", "PlayerCard.tsx");
-    const saves = card.indexOf("await card.saveNow()");
-    expect(saves, "signing does not save the card first").toBeGreaterThan(0);
-    expect(card.indexOf("await certifyScorecard(", saves), "the card is signed before it is saved").toBeGreaterThan(saves);
     const club = readSource("src", "components", "useClubCard.ts");
-    const at = club.indexOf("await queue.landed();", club.indexOf("saveNow: async"));
+    const signs = club.indexOf("certify: async (");
+    const saves = club.indexOf("await saveNow()", signs);
+    expect(signs, "one loop signs a card on both phones").toBeGreaterThan(0);
+    expect(saves, "signing does not save the card first").toBeGreaterThan(signs);
+    expect(club.indexOf("await sign(", signs), "the card is signed before it is saved").toBeGreaterThan(saves);
+    for (const [file, by] of [["PlayerCard.tsx", "certifyScorecard"], ["PlayCardStep.tsx", "certifyPlayCard"]]) {
+      const phone = readSource("src", "components", file);
+      expect(phone, file).toMatch(/\.certify\(\(shown\) =>/);
+      expect(phone.match(new RegExp(`\\b${by}\\(`, "g")), `${file} signs beside the loop`).toHaveLength(1);
+    }
+    const at = club.indexOf("await queue.landed();", club.indexOf("const saveNow = async"));
     expect(at, "signing does not wait for a save that is out").toBeGreaterThan(0);
     expect(club.indexOf("await exchange(sent", at), "the wait is not before the save it protects").toBeGreaterThan(at);
   });

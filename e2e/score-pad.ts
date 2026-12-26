@@ -45,6 +45,12 @@ export async function scoreLit(page: Page, name: string, hole: number, strokes: 
   await keyOn(page, hole, strokes).click();
 }
 
+/**
+ * A player's own card says it is certified, on both phones. A line since 26 Dec 2026, not a button: a certified card has nothing left
+ * to sign, and [[Change my card]] under it is what opens it. The icon leaves a space before the word.
+ */
+export const certifiedLine = (page: Page): Locator => page.getByText(/^\s*Certified\. /);
+
 /** Tap the player's name, then their score: any order, and how a wrong one is put right. */
 export async function scoreFor(page: Page, name: string, hole: number, strokes: number) {
   await tileOf(page, name, hole).click();

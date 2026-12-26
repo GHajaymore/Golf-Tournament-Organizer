@@ -3,7 +3,7 @@ import { test, expect, type Browser, type BrowserContext, type Locator, type Pag
 import { watchPageErrors } from "./page-errors";
 import { live } from "./live";
 import { pressRadio } from "./press-radio";
-import { scoreFor, tileOf } from "./score-pad";
+import { certifiedLine, scoreFor, tileOf } from "./score-pad";
 import { innerTextsOf } from "./firefox-two-worlds";
 import { ScoreEntryPage } from "./console/scoreEntry";
 import { prisma, makeClub, makeEvent, dropClub, signIn, signInWith, memberSession, dayIn, type Club } from "./rounds-fixture";
@@ -620,7 +620,7 @@ test("PART A, the player: a Stableford on two phones, a pick-up on three cards, 
       const certify = page.getByRole("button", { name: "Certify my card" });
       await expect(certify, `${NAME[who]}'s Certify my card does not arrive with the 18th`).toBeEnabled({ timeout: 40_000 });
       await certify.click();
-      await expect(page.getByRole("button", { name: "Certified", exact: true }), `${NAME[who]}'s card did not certify`).toBeVisible({ timeout: 30_000 });
+      await expect(certifiedLine(page), `${NAME[who]}'s card did not certify`).toBeVisible({ timeout: 30_000 });
     }
     for (const k of KEYS) {
       await expect.poll(async () => storedCard(day!, k), { timeout: 30_000, message: `${NAME[k]}'s eighteen holes are not stored` }).toEqual(CARD[k]);

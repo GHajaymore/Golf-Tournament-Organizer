@@ -27,6 +27,8 @@ aClubThatReadsTheOrder();
 /** The question's two buttons, each by either of its names. */
 const THEIRS = /^(Use theirs|Discard them)$/;
 const MINE = /^(Keep mine|Send these holes)$/;
+/** Over a certified card. */
+const KEEP = "Keep the certified card";
 const stands = (card: Card) => ({ club: card, screen: card, asked: false });
 const loseAll = async () => {
   for (const s of out()) await doing(s.lose);
@@ -173,30 +175,29 @@ describe.each(OWN)("the club's figure is chosen on a card found on the phone, $n
   });
 
   /**
-   * A CERTIFIED card, and a 6 entered on it that nobody answers for (case 4 of the ruling on a signed card, 26 Dec 2026). A person's own
-   * score on their own card comes in and takes the signature off, so the 6 is a press like any other, and so is the 4 chosen over it.
+   * A 6 that nobody answers for, and the card certified since at the club's 4, on another phone of theirs (cases 4 and 7 of the ruling on
+   * a signed card, 26 Dec 2026). No save changes a certified card, so the 6 goes over nothing whenever it lands, and the 4 chosen is a press.
    */
   const whole: Card = [4, 4, 4, 4];
   const askedOnACertifiedCard = async () => {
     await open(d, whole);
-    expect(certifiedAtTheClub().ok).toBe(true);
-    await reload();
-    expect(badge(), "CONTROL: the page is drawn certified").toBe("Certified");
     await put(1, 6);
     const first = await nextOut();
     await doing(first.lose);
+    expect(certifiedAtTheClub().ok).toBe(true);
     await shut();
     await loseAll();
     const opened = club.carried.length;
     await backTo(d.screen());
     await settle();
     expect({ asked: asking(), screen: screen()[0], club: [...club.held], sent: club.carried.length - opened }, "CONTROL: asked, on a certified card, and nothing went").toEqual({ asked: true, screen: 6, club: whole, sent: 0 });
+    expect(badge(), "CONTROL: the page is drawn certified").toBe("Certified");
     return { first, opened };
   };
 
-  it("a CERTIFIED card: theirs is chosen and goes as a press, so the 6 that lands after it is an older one: the 4 stands, and the card is still certified", async () => {
+  it("a CERTIFIED card: it is kept, and that goes as a press, so the 6 that lands after it is an older one: the 4 stands, and the card is still certified", async () => {
     const { first, opened } = await askedOnACertifiedCard();
-    await press(THEIRS);
+    await press(KEEP);
     await settle();
     expect({ ...end(), sent: club.carried.length - opened, row: row.status, badge: badge() }, page()).toEqual({ ...stands(whole), sent: 1, row: "certified", badge: "Certified" });
     await doing(first.arrive);
@@ -204,16 +205,23 @@ describe.each(OWN)("the club's figure is chosen on a card found on the phone, $n
     expect({ ...end(), sent: club.carried.length - opened, row: row.status, badge: badge() }, page()).toEqual({ ...stands(whole), sent: 1, row: "certified", badge: "Certified" });
   });
 
-  it("the same with the 6 landing before the choice: the 4 stands, the card is not certified and does not say so, and Certify signs it again", async () => {
+  it("the same with the 6 landing before the choice: it goes over nothing, and the card is certified before the choice and after it", async () => {
     const { first } = await askedOnACertifiedCard();
     await doing(first.arrive);
-    expect({ club: club.held[0], row: row.status }, "CONTROL: the 6 is in, and took the certificate off").toEqual({ club: 6, row: "entered" });
-    await press(THEIRS);
+    expect({ club: club.held[0], row: row.status }).toEqual({ club: 4, row: "certified" });
+    await press(KEEP);
     await settle();
-    expect({ ...end(), row: row.status, badge: badge() }, page()).toEqual({ ...stands(whole), row: "entered", badge: "Certify my card" });
+    expect({ ...end(), row: row.status, badge: badge() }, page()).toEqual({ ...stands(whole), row: "certified", badge: "Certified" });
+  });
+
+  it("the 6 is chosen with Change my card: the card is opened, the 6 is in, and Certify signs it again", async () => {
+    await askedOnACertifiedCard();
+    await press("Change my card");
+    await settle();
+    expect({ ...end(), row: row.status, badge: badge() }, page()).toEqual({ ...stands([6, 4, 4, 4]), row: "entered", badge: "Certify my card" });
     await press(/Certify my card/);
     await settle();
-    expect({ ...end(), row: row.status, badge: badge(), signed: club.signed.length }, page()).toEqual({ ...stands(whole), row: "certified", badge: "Certified", signed: 1 });
+    expect({ ...end(), row: row.status, badge: badge(), signed: club.signed.length }, page()).toEqual({ ...stands([6, 4, 4, 4]), row: "certified", badge: "Certified", signed: 1 });
   });
 });
 

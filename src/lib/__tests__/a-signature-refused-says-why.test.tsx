@@ -38,6 +38,8 @@ const FINISHED = "This tournament has finished, so its results are closed.";
 let phone: Awaited<ReturnType<typeof pressable>>;
 const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 const offered = (name: string) => phone.box.all().some((n) => n.nodeName === "BUTTON" && n.textContent.includes(name));
+/** The card calls itself certified: a line of its own, no button (`CertifiedCard`, 26 Dec 2026). */
+const certified = () => phone.text().includes("Certified.");
 const press = async (name: RegExp) => {
   phone.press(phone.button(name));
   await wait(10);
@@ -74,7 +76,7 @@ describe("Certify my card, refused", () => {
     await certify();
     expect(club.signed, "CONTROL: the press was sent").toBe(1);
     expect(phone.text()).toContain(FINISHED);
-    expect(offered("Certified")).toBe(false);
+    expect(certified()).toBe(false);
     expect(offered("Certify my card"), "it can be pressed again").toBe(true);
   });
 
@@ -91,7 +93,7 @@ describe("Certify my card, refused", () => {
     await certify();
     expect(phone.text()).toContain("Couldn't certify that card.");
     expect(phone.text()).not.toMatch(MACHINE);
-    expect(offered("Certified")).toBe(false);
+    expect(certified()).toBe(false);
   });
 
   it("no signal is still called no signal", async () => {
@@ -102,7 +104,7 @@ describe("Certify my card, refused", () => {
 
   it("CONTROL: taken, it says Certified", async () => {
     await certify();
-    expect(offered("Certified")).toBe(true);
+    expect(certified()).toBe(true);
   });
 });
 

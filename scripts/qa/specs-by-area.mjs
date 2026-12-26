@@ -708,8 +708,10 @@ export const FULL_ONLY = [
   "e2e/a-score-left-unsent-is-sent-by-the-press.spec.ts",
   // 20 Dec 2026, rows B1 to B3: the same by round code (a reload, then signed), on a tapped match (confirmed at the desk), and after a second save that never arrived.
   "e2e/a-score-put-back-after-a-lost-answer.spec.ts",
-  // 26 Dec 2026, case 4 of the signed card: the club's score chosen on a certified card, both doors, with the phone's own older score landing after the choice and before it.
+  // 26 Dec 2026, cases 5 and 7 of the signed card: a certified card kept over the phone's own older score, both doors, that score landing after the choice and before it.
   "e2e/a-certified-card-and-a-late-score.spec.ts",
+  // 26 Dec 2026, slice 2: Change my card on both doors (opened and certified again, no signal, a second phone asked), and Score entry asking before it changes a certified card.
+  "e2e/change-my-card.spec.ts",
   // 19 Dec 2026: two phones on one match: a hole, a stroke, a Clear, a Confirm, a Dispute and a list approved from a screen that never saw the result change nothing and name it; a player's stroke kept with no signal, sent over the desk's result.
   "e2e/two-phones-one-match.spec.ts",
   // 19 Dec 2026: a hole tapped while another tournament is open in the same browser: kept on neither, said, put in by doing what it says, and no stroke on the wrong card (match round and medal).

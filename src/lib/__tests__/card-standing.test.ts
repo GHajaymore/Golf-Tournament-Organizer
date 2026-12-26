@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { cardStanding, certifyPrompt, certifiedNote } from "@/lib/domain/card-approval";
+import { cardStanding, certifyPrompt } from "@/lib/domain/card-approval";
 import { readSource } from "./source";
 
 /**
@@ -154,13 +154,6 @@ describe("the sentence under the Certify button", () => {
   });
 });
 
-describe("the note the moment a card is signed", () => {
-  it("hands it over only when there is somebody to hand it to", () => {
-    expect(certifiedNote(true)).toContain("committee");
-    expect(certifiedNote(false)).not.toContain("committee");
-    expect(certifiedNote(false)).toMatch(/that's your card/i);
-  });
-});
 
 /**
  * And every screen has to actually ASK.
@@ -198,6 +191,13 @@ describe("where the answer comes from", () => {
       expect(src).toMatch(/certifyPrompt\(/);
       expect(src).not.toMatch(/The committee accepts it after that/);
     }
-    expect(readSource("src/components/PlayerCard.tsx")).toMatch(/certifiedNote\(staffApproves\)/);
+    // What a certified card says (`CERTIFIED_LINE`, and `card-approval.test.ts` for its words) is one component on both, and which of
+    // its lines a card certified a moment ago shows is the round's own setting too.
+    for (const f of ["src/components/PlayerCard.tsx", "src/components/PlayCardStep.tsx"]) {
+      const src = readSource(f);
+      expect(src, f).toMatch(/const asCertified = (?:props\.)?staffApproves \? "approval" : "minutes";/);
+      expect(src, f).toMatch(/<CertifiedCard opens=\{opens\}/);
+      expect(src, f).not.toMatch(/Until the committee approves it/);
+    }
   });
 });

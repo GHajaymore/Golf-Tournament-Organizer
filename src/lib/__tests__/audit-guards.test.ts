@@ -1948,15 +1948,17 @@ describe("the pending-card queue never clears a card it did not send", () => {
     expect(writer).toMatch(/where: \{ id: existing\.id, strokes: existing\.strokes, pickUpMarks: existing\.pickUpMarks, status: existing\.status, sends: existing\.sends \}/);
     expect(writer).toMatch(/const status = reset \?\? existing\?\.status \?\? "entered";/);
     expect(writer).toMatch(/return \{ ok: true, revision: cardRevision\(cardCells\(clean, cleanMarks\)\), status, stored: clean, storedPickUps: cleanMarks, writeNo \};/);
-    // `statusAfterEdit` is asked once. A second copy of that rule is the bug.
-    expect(writer.match(/\bstatusAfterEdit\(/g)).toHaveLength(1);
+    // `certificateAfter` is asked once in the writer's file, and what a save writes over a certificate is its answer. A second copy
+    // of that rule is the bug.
+    expect(readSource("src", "lib", "services", "scorecard-write.ts").match(/\bcertificateAfter\(/g)).toHaveLength(1);
+    expect(writer).toMatch(/const reset = off \? "entered" : null;/);
     // And there is no write of the card beside it, which would answer for a row it never looked at.
     expect(writer).not.toMatch(/\bscorecard\.(?:upsert|update)\(/);
     // And the action still hands that answer straight back, rather than
     // rebuilding one of its own on the way out.
     const save = actions("tournament.ts").find((a) => a.name === "saveScorecard")!.body;
     expect(save).toMatch(/return result;/);
-    expect(save, "no second opinion about what the save did").not.toMatch(/statusAfterEdit\(/);
+    expect(save, "no second opinion about what the save did").not.toMatch(/certificateAfter\(|certifiedCardOpens\(/);
   });
 
   it("does not let the phone decide what a save did to a signature", () => {
@@ -1965,12 +1967,13 @@ describe("the pending-card queue never clears a card it did not send", () => {
     // The club's word goes in the save's answer, and the badge is set where `useClubCard` hands it on (26 Dec 2026): it knows
     // which answer is out of date. Set as each save came back, a slow one put "Certified" on a card that was not.
     for (const door of [card, byCode]) expect(door).toMatch(/return \{ ok: true, status: res\.status, /);
-    expect(card).toMatch(/\bstatus: \(now\) => \{[^}]*\bsetState\(now\);\s*\}/);
-    expect(byCode).toMatch(/\bstatus: \(now\) => setCertified\(now === "certified" \|\| now === "approved"\)/);
+    expect(card).toMatch(/\bstatus: \(now, stillOpens\) => \{[^}]*\bsetState\(now\);/);
+    expect(byCode).toMatch(/\bstatus: \(now, stillOpens\) => \{\s*setCertified\(now === "certified" \|\| now === "approved"\);/);
     for (const door of [card, byCode]) expect(door, "the badge is set from an answer nobody has judged").not.toMatch(/\bset(?:State|Certified)\(res\b/);
     const club = stripComments(readSource("src", "components", "useClubCard.ts"));
-    expect(club).toMatch(/sends\.current\.answered = mine;\s*if \(res\.ok && res\.status\) status\?\.\(res\.status\);/);
-    expect(club.match(/\bstatus\?\.\(/g), "handed on in one place").toHaveLength(1);
+    // A save refused for the certificate says so too, and whether the card still opens: in the same one place.
+    expect(club).toMatch(/sends\.current\.answered = mine;\s*if \(certified\) status\?\.\("certified", certified\);\s*else if \(res\.ok && res\.status\) status\?\.\(res\.status\);/);
+    expect(club.match(/\bstatus\?\.\(/g), "handed on in one place").toHaveLength(2);
     // The guess that was there. Its absence is the fix.
     expect(card, "the screen must not re-derive a de-certification").not.toMatch(
       /=== "certified" \? "entered"/,
@@ -1984,11 +1987,13 @@ describe("the pending-card queue never clears a card it did not send", () => {
     // since. The save beside the queue is `useClubCard`'s `saveNow` (13 Dec 2026),
     // one for every screen that signs.
     const card = readSource("src", "components", "PlayerCard.tsx");
-    const certify = card.slice(card.indexOf("const certify ="));
-    // Nothing is signed that the save did not take whole: a correction taken in is read first.
-    expect(certify).toMatch(/const saved = await card\.saveNow\(\);[\s\S]{0,400}if \(saved !== "saved"\) return;\s*const signed = await certifyScorecard\(/);
     const club = readSource("src", "components", "useClubCard.ts");
-    const saveNow = club.slice(club.indexOf("saveNow: async"));
+    // Nothing is signed that the save did not take whole: a correction taken in is read first. One loop for both phones (26 Dec 2026).
+    const certify = club.slice(club.indexOf("certify: async ("));
+    expect(certify).toMatch(/const saved = await saveNow\(\);\s*if \(saved !== "saved"\) return saved;\s*const answer = await sign\(/);
+    expect(card).toMatch(/await card\.certify\(\(shown\) => certifyScorecard\(stageId, playerId, drawnFor, shown\)\)/);
+    expect(readSource("src", "components", "PlayCardStep.tsx")).toMatch(/await cardQueue\.certify\(\(shown\) => \{[^}]*return certifyPlayCard\(drawnFor, shown\);/);
+    const saveNow = club.slice(club.indexOf("const saveNow = async"));
     expect(saveNow).toMatch(/const sent = \[\.\.\.shown\(\)\];/);
     expect(saveNow).toMatch(/saved === "saved" && cardRevision\(shown\(\)\) === cardRevision\(sent\)\) \{\s*queue\.settle\(outcome\.serverHolds\);/);
     // Settled with the card the save READ BACK (the honest card, 2026-10-25), so

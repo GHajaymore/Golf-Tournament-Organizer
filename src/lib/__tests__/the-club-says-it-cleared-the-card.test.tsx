@@ -65,7 +65,8 @@ describe("the sentence comes from the club's answer, and the phone makes none", 
   });
 
   it("RED: both cards a player keeps hand the club's words on, and the chooser of each is given them", () => {
-    expect(readSource("src/components/PlayerCard.tsx")).toMatch(/words: res\.conflict\.words/);
+    // A refusal over a certified card has its own words (`refused`), and says nothing of a clear.
+    expect(readSource("src/components/PlayerCard.tsx")).toMatch(/words: res\.refused \?\? res\.conflict\.words/);
     expect(readSource("src/components/PlayerCard.tsx")).toMatch(/said: question\?\.said/);
     expect(readSource("src/components/PlayCardStep.tsx")).toMatch(/words: res\.error/);
     expect(readSource("src/components/PlayCardStep.tsx")).toMatch(/said=\{question\?\.said\}/);

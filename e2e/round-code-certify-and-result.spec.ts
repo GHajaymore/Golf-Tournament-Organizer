@@ -3,6 +3,7 @@ import { test, expect, type Page, type Browser } from "./coverage";
 import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
 import { keepCardOf } from "./keep-on-play";
+import { certifiedLine } from "./score-pad";
 import { concedesAsItIsSaved } from "./concedes-as-it-is-saved";
 import { pressRadio } from "./press-radio";
 import { marginToHoles } from "../src/lib/domain/match";
@@ -193,7 +194,7 @@ test("a round-code player signs their own card, and it is stored and shown as ce
     await expect(sign, "a finished card cannot be signed").toBeEnabled({ timeout: 10_000 });
     await expect(page.getByText("Certifying says these hole scores are correct. The committee accepts it after that.")).toBeVisible();
     await sign.click();
-    await expect(page.getByRole("button", { name: "Certified" }), "the screen does not say the card is signed").toBeVisible({ timeout: 20_000 });
+    await expect(certifiedLine(page), "the screen does not say the card is signed").toBeVisible({ timeout: 20_000 });
 
     await expect.poll(async () => (await card(ids.wren))?.status, { timeout: 15_000, message: "the card was not stored as certified" }).toBe("certified");
     const kept = await card(ids.wren);
@@ -230,7 +231,7 @@ test("a signed card still reads as signed when the player opens it again", async
     await enter(page, MEDAL, WREN);
     await expect(page.getByText("9/9 holes")).toBeVisible({ timeout: 20_000 });
     await expect(
-      page.getByRole("button", { name: "Certified" }),
+      certifiedLine(page),
       "a card the player has signed offers to be signed again",
     ).toBeVisible({ timeout: 10_000 });
   } finally {
@@ -260,7 +261,7 @@ test("a card the committee has already accepted cannot be signed, and the screen
     const refused = page.getByText("That card has been approved. An organizer has to reopen it before it can be changed.");
     await expect(refused, "the refusal was not said").toBeVisible({ timeout: 20_000 });
     await expect(refused, "the refusal is not on screen where Certify was pressed").toBeInViewport();
-    await expect(page.getByRole("button", { name: "Certified" }), "a refused signature reads as signed").toHaveCount(0);
+    await expect(certifiedLine(page), "a refused signature reads as signed").toHaveCount(0);
     const kept = await card(ids.thea);
     expect(kept?.status, "an approved card changed status").toBe("approved");
     expect(kept?.certifiedBy, "a refused signature was recorded").toBe("");

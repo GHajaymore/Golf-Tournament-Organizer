@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
+import { certifiedLine } from "./score-pad";
 
 /**
  * SCORING ON ONE BAR OF SIGNAL: HOLES ENTERED FASTER THAN THEY SAVE.
@@ -177,6 +178,6 @@ test("the rest of the card entered in a burst and signed at once is certified, w
   const after = await stored();
   expect(after.strokes.filter((s) => s == null), "the certified card is missing a hole that was entered").toEqual([]);
   expect(after.status, "a late save took the signature back off").toBe("certified");
-  await expect(page.getByRole("button", { name: "Certified" }), "the screen does not say the card is certified").toBeVisible();
+  await expect(certifiedLine(page), "the screen does not say the card is certified").toBeVisible();
   expect(errors, "the card threw").toEqual([]);
 });

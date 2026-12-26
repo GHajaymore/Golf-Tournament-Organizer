@@ -3,7 +3,7 @@ import { test, expect, closeAll, type Browser, type BrowserContext, type Page } 
 import { watchPageErrors } from "./page-errors";
 import { prisma, makeClub, makeEvent, dropClub, signIn, signInWith, memberSession, dayIn, CARD_PARS } from "./rounds-fixture";
 import { keepCardOf } from "./keep-on-play";
-import { scoreFor, tileOf, tiles } from "./score-pad";
+import { certifiedLine, scoreFor, tileOf, tiles } from "./score-pad";
 
 /**
  * A SCORE STAYS WITH THE ROUND, THE MATCH AND THE PLAYER IT WAS GIVEN TO (13 Dec 2026, H9).
@@ -103,7 +103,7 @@ test("My card stays on Round 1 until it is signed, and Round 2 opens blank when 
     await expect(offer, "Round 2 is ready and not offered").toContainText("Round 2 is ready", { timeout: 30_000 });
     await expect(heading(1), "the card moved on to Round 2 by itself").toBeVisible();
     await page.getByRole("button", { name: "Certify my card" }).click();
-    await expect(page.getByRole("button", { name: "Certified" })).toBeVisible({ timeout: 30_000 });
+    await expect(certifiedLine(page)).toBeVisible({ timeout: 30_000 });
 
     const played = [...CARD_PARS.slice(0, 17), last];
     expect(await cardIn(0), "Round 1 is not the card that was signed").toEqual({ strokes: played, status: "certified" });

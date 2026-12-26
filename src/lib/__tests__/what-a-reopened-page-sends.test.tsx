@@ -615,11 +615,11 @@ describe.each(OWN)("signing, with a hole set aside, $name", (d) => {
 });
 
 /**
- * A CARD ALREADY SIGNED TAKES NOTHING FROM THE PHONE WITHOUT ASKING (Rule 3.3b). A send, even one made so as to be asked, would
- * take the signature off: where the club holds a score this phone sent, the send goes over it and nobody is asked.
+ * A CARD ALREADY SIGNED TAKES NOTHING FROM THE PHONE WITHOUT ASKING (Rule 3.3b). Nothing is sent so as to be asked: the page asks,
+ * the certified card first, and this phone's score goes in only once the player has opened the card.
  */
-const THEIRS = /^(Use theirs|Discard them)$/;
-const MINE = /^(Keep mine|Send these holes)$/;
+const THEIRS = "Keep the certified card";
+const MINE = "Change my card";
 const whole: Card = [4, 4, 4, 4];
 /** Signed, and the club's figures say nothing of how each hole was finished. By round code the card is drawn so already. */
 const signedUnmarked = (d: Door) => (d === MY_CARD ? mySignedCardUnmarked() : d.signed!());
@@ -656,7 +656,7 @@ describe.each(OWN)("a score put back, nobody answered, and the card signed since
     expect(now()).toEqual({ sent: [], club: five, screen: whole, asked: true });
   });
 
-  it("M1, \"Keep mine\": the 4 goes, and stands", async () => {
+  it("M1, \"Change my card\": the card is opened, and the 4 goes, and stands", async () => {
     await signedOver(five);
     await press(MINE);
     await settle();
@@ -664,7 +664,7 @@ describe.each(OWN)("a score put back, nobody answered, and the card signed since
     expect({ held, shown, asked }).toEqual({ held: whole, shown: whole, asked: false });
   });
 
-  it("M1, \"Use theirs\": the 5 stays, and nothing is sent or named, then or the next time the page is opened", async () => {
+  it("M1, the certified card is kept: the 5 stays, and nothing is sent or named, then or the next time the page is opened", async () => {
     await signedOver(five);
     await press(THEIRS);
     await settle();
@@ -673,7 +673,7 @@ describe.each(OWN)("a score put back, nobody answered, and the card signed since
     expect({ sent: sent(), ...ends("") }).toEqual({ sent: [], ...right(five, five, "") });
   });
 
-  it("M1, the second way in: a 6, the 4 again and a 6, none of them landed, and \"Use theirs\": the club's 4 stays, and nothing is sent, then or later", async () => {
+  it("M1, the second way in: a 6, the 4 again and a 6, none of them landed, and the certified card is kept: the club's 4 stays, and nothing is sent, then or later", async () => {
     await starts(d, whole);
     for (const v of [6, 4, 6]) await unheard([1, v]);
     await opensSigned();
@@ -685,7 +685,7 @@ describe.each(OWN)("a score put back, nobody answered, and the card signed since
     expect({ sent: sent(), ...ends("") }).toEqual({ sent: [], ...right(whole, whole, "") });
   });
 
-  it("M1, \"Use theirs\", and the 2nd pressed again at the club's own figure: nothing is sent", async () => {
+  it("M1, the certified card is kept, and the 2nd was pressed at the club's own figure: nothing is sent", async () => {
     await starts(d, whole);
     await lands(await unheard([1, 5], [2, 4]), 5);
     await unheard([1, 4]);

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SETTINGS } from "@/lib/tournament-settings";
 import { cardRevision } from "@/lib/domain/pending-card";
+import { CERTIFIED_CARD_REFUSAL_STAFF } from "@/lib/domain/card-approval";
 
 /**
  * THE CARD WRITER KEEPS WHAT WAS SAID OF EACH HOLE (A063, PE design sections 5 and 6), on a stand-in database: one
@@ -25,6 +26,8 @@ const fake = vi.hoisted(() => {
   const fresh = (data: Record<string, unknown>) => ({ id: "zz-card", status: "entered", pickUpMarks: null, certifiedBy: "", ...data });
   const prisma = {
     stage: { findUnique: async () => state.stage },
+    // Asked of a certified card: whether anybody signs cards here.
+    event: { findUnique: async () => ({ shape: "tournament" }) },
     scorecard: {
       findUnique: async () => (state.row ? { ...state.row } : null),
       findFirst: async (a: { where: Record<string, unknown> }) => (matches(a.where) ? { ...state.row } : null),
@@ -152,7 +155,8 @@ describe("two keepers of one card", () => {
 });
 
 describe("a mark is part of what was signed", () => {
-  it("a pick-up pressed again at a corrected figure is stored, and retracts the signature, on every path", async () => {
+  // Turned round on 26 Dec 2026: no save changes a certified card (`certificateAfter`). Each of these used to be written over it.
+  it("RED: a pick-up pressed again at a corrected figure is refused on every path, and stored once the desk has said so", async () => {
     // Hole 5, a par 4: one stroke there off the old handicap, so the pick-up was written 7; two off the corrected one, 8.
     const picked = at(NONE, { 5: true });
     const was = at(BLANK, { 5: 7 });
@@ -160,7 +164,10 @@ describe("a mark is part of what was signed", () => {
     for (const path of paths) {
       const named = Object.keys(path).join() || "whole card";
       given(was, picked, "certified");
-      const r = await save(at(BLANK, { 5: 8 }), { pickUps: picked, ...path });
+      const refused = await save(at(BLANK, { 5: 8 }), { pickUps: picked, ...path });
+      expect([refused.ok, !refused.ok && refused.refused], named).toEqual([false, CERTIFIED_CARD_REFUSAL_STAFF]);
+      expect(row(), named).toMatchObject({ strokes: was, marks: picked, status: "certified", certifiedBy: "zz" });
+      const r = await save(at(BLANK, { 5: 8 }), { pickUps: picked, ...path, certificate: "change" });
       expect(r.ok && [r.status, r.stored[4]], named).toEqual(["entered", 8]);
       expect(row(), named).toMatchObject({ strokes: at(BLANK, { 5: 8 }), marks: picked, status: "entered", certifiedBy: "" });
       // The control: the same pick-up at the same figure moves nothing, so what was signed stays signed.
@@ -170,15 +177,17 @@ describe("a mark is part of what was signed", () => {
     }
   });
 
-  it("changing only the mark retracts the signature; sending the same card and marks again does not", async () => {
+  it("RED: a certified 7 holed out is not made a 7 picked up; sending the same card and marks again is no change", async () => {
     const card = at(BLANK, { 5: 7 });
     given(card, at(NONE, { 5: false }), "certified");
     await save(card, { pickUps: at(NONE, { 5: false }) });
     expect(row()).toMatchObject({ status: "certified", certifiedBy: "zz" });
     await save(card);
     expect(row()).toMatchObject({ status: "certified", certifiedBy: "zz" });
-    await save(card, { pickUps: at(NONE, { 5: true }) });
-    expect(row()).toMatchObject({ status: "entered", certifiedBy: "" });
+    expect((await save(card, { pickUps: at(NONE, { 5: true }) })).ok).toBe(false);
+    expect(row()).toMatchObject({ marks: at(NONE, { 5: false }), status: "certified", certifiedBy: "zz" });
+    await save(card, { pickUps: at(NONE, { 5: true }), certificate: "change" });
+    expect(row()).toMatchObject({ marks: at(NONE, { 5: true }), status: "entered", certifiedBy: "" });
   });
 });
 

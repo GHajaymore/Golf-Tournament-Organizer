@@ -27,6 +27,7 @@ vi.mock("@/lib/play-auth", () => ({ getPlaySession: async () => play, createPlay
 
 const { saveScorecard, saveScorecards, importScores } = await import("@/app/actions/tournament");
 const { savePlayCard } = await import("@/app/actions/play");
+const { CERTIFIED_CARD_REFUSAL_STAFF } = await import("@/lib/domain/card-approval");
 const { memberHandicapRecord } = await import("@/lib/services/handicap-record");
 const { moneyFor } = await import("@/lib/services/expenses");
 const { skinsPotFor } = await import("@/lib/services/skins-pot");
@@ -185,9 +186,13 @@ describe("two keepers of one card, each having read hole 5 blank", () => {
     expect((await stored("ann")).marks).toEqual(on(NONE, { 5: true }));
   });
 
-  it("changing only the mark retracts a signature given for the other answer", async () => {
+  // Case 12 of the ruling on a signed card (26 Dec 2026). Until then the mark went in by itself and took the signature off.
+  it("changing only the mark is a change of a certified card: refused, and it goes in with the desk's yes", async () => {
     await given("ann", seven, on(NONE, { 5: false }), "certified");
-    expect((await saveScorecard(stableford, id.ann, seven, undefined, seven, { pickUps: on(NONE, { 5: true }), readPickUps: on(NONE, { 5: false }) })).ok).toBe(true);
+    const marked = { pickUps: on(NONE, { 5: true }), readPickUps: on(NONE, { 5: false }) };
+    expect(await saveScorecard(stableford, id.ann, seven, undefined, seven, marked)).toMatchObject({ ok: false, refused: CERTIFIED_CARD_REFUSAL_STAFF });
+    expect(await stored("ann")).toMatchObject({ status: "certified", marks: on(NONE, { 5: false }) });
+    expect((await saveScorecard(stableford, id.ann, seven, undefined, seven, { ...marked, certificate: "change" })).ok).toBe(true);
     expect(await stored("ann")).toMatchObject({ status: "entered", marks: on(NONE, { 5: true }) });
   });
 });
