@@ -1,0 +1,106 @@
+[
+ {
+  "what": "change my card browser 1: the club does not refuse a save over a certificate it had not heard of. Red: 'case 7' at both doors.",
+  "file": "src/lib/services/scorecard-write.ts",
+  "from": "      const { refusal } = await certificate(verdict.disputed);\n      if (refusal) return refusal;",
+  "to": "      const { refusal } = await certificate(verdict.disputed);\n      if (refusal && String(1) === \"2\") return refusal;",
+  "spec": "e2e/change-my-card.spec.ts",
+  "project": "phone"
+ },
+ {
+  "what": "change my card browser 2: the button is not on the certified card. Red: 'cases 1 and 2'.",
+  "file": "src/components/CertifiedCard.tsx",
+  "from": "      {itOpens(opens) && (\n        <button type=\"button\" className=\"btn btn-secondary\" disabled",
+  "to": "      {itOpens(opens) && String(1) === \"2\" && (\n        <button type=\"button\" className=\"btn btn-secondary\" disabled",
+  "spec": "e2e/change-my-card.spec.ts",
+  "project": "phone"
+ },
+ {
+  "what": "change my card browser 3: the desk's Change it does not say so to the club. Red: 'cases 9 and 10'.",
+  "file": "src/components/StrokePlayEntry.tsx",
+  "from": "certified ? \"change\" : undefined",
+  "to": "certified && String(1) === \"2\" ? \"change\" : undefined",
+  "spec": "e2e/change-my-card.spec.ts",
+  "project": "phone"
+ },
+ {
+  "what": "change my card browser 4: My card found with another score than the certified one asks nothing, and the certified card is put on the screen unsaid. Red: 'it is kept over a 6 made with no signal', both doors.",
+  "file": "src/components/useClubCard.ts",
+  "from": "      const asked = own ? own.asked : [];",
+  "to": "      const asked = own && String(1) === \"2\" ? own.asked : [];",
+  "spec": "e2e/a-certified-card-and-a-late-score.spec.ts",
+  "project": "phone"
+ },
+ {
+  "what": "change my card b 4d: 4b in the browser. Red: 'a refused signature reads as signed'.",
+  "file": "src/components/PlayCardStep.tsx",
+  "from": "if (now !== \"approved\") setCertified(now === \"certified\");",
+  "to": "setCertified(now === \"certified\" || now === \"approved\");",
+  "spec": "e2e/round-code-certify-and-result.spec.ts",
+  "project": "phone",
+  "grep": "a card the committee has already accepted cannot be signed"
+ },
+ {
+  "what": "change my card c 5b, ruled: the same in the browser, where no save gets through. Red: 'case 42'.",
+  "file": "src/components/useClubCard.ts",
+  "from": "      if (stands) return takeTheFlagBack(sign);",
+  "to": "      if (stands && String(1) === \"2\") return takeTheFlagBack(sign);",
+  "spec": "e2e/change-my-card.spec.ts",
+  "project": "phone",
+  "grep": "case 42:"
+ },
+ {
+  "what": "change my card c 10b: the same in the browser. Red: 'case 45', both doors.",
+  "file": "src/components/useClubCard.ts",
+  "from": "    if (!answer.cardChanged || !answer.now) return",
+  "to": "    if (String(1) === \"1\" || !answer.cardChanged || !answer.now) return",
+  "spec": "e2e/change-my-card.spec.ts",
+  "project": "phone",
+  "grep": "case 45,"
+ },
+ {
+  "what": "change my card c 19: the round code's page is not told that the card is flagged. Red in the browser: 'case 36', by round code.",
+  "file": "src/app/play/page.tsx",
+  "from": "flagged={existing?.status === \"disputed\"}",
+  "to": "flagged={existing?.status === \"disputed\" && String(1) === \"2\"}",
+  "spec": "e2e/change-my-card.spec.ts",
+  "project": "phone",
+  "grep": "case 36, by round code"
+ },
+ {
+  "what": "change my card c 20: opened, a flagged card is still flagged at the club. Red in the browser: 'case 36', both doors.",
+  "file": "src/lib/domain/card-approval.ts",
+  "from": "(!save.signs || (save.staff && save.says !== \"open\"))",
+  "to": "(String(1) === \"1\" || !save.signs)",
+  "spec": "e2e/change-my-card.spec.ts",
+  "project": "phone",
+  "grep": "case 36,"
+ },
+ {
+  "what": "change my card c 21: at the club a flag lets another phone's score through as on an open card. Red in the browser: 'case 50', both doors, 'a score over the flagged card was not asked about'.",
+  "file": "src/lib/domain/card-approval.ts",
+  "from": "  if (!certificateStands(save.status, save.signed)) return \"stands\";",
+  "to": "  if (save.status !== \"certified\") return \"stands\";",
+  "spec": "e2e/change-my-card.spec.ts",
+  "project": "phone",
+  "grep": "case 50,"
+ },
+ {
+  "what": "change my card c 22a: My card says it is open when nobody answered. Red in the browser: 'case 53', signed in.",
+  "file": "src/components/PlayerCard.tsx",
+  "from": "|| CARD_NOT_REACHED_WORDS",
+  "to": "|| CARD_OPENED_WORDS",
+  "spec": "e2e/change-my-card.spec.ts",
+  "project": "phone",
+  "grep": "case 53, signed in"
+ },
+ {
+  "what": "change my card c 22b: the round code's card says so with no signal. Red in the browser: 'case 3', by round code.",
+  "file": "src/components/PlayCardStep.tsx",
+  "from": "|| CARD_NOT_REACHED_WORDS",
+  "to": "|| CARD_OPENED_WORDS",
+  "spec": "e2e/change-my-card.spec.ts",
+  "project": "phone",
+  "grep": "case 3, by round code"
+ }
+]
