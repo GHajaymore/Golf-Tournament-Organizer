@@ -11,7 +11,10 @@ import { MAX_STROKES_PER_HOLE, scoreMark, scoreWord } from "@/lib/domain/score-p
 import { Icon } from "./Icon";
 import { MicNote } from "./MicNote";
 import { startDictation, type Dictation } from "@/lib/dictation";
-import { parseHoleTranscript } from "@/lib/domain/score-entry-input";
+import { holeStoppedWords, parseHoleTranscript } from "@/lib/domain/score-entry-input";
+import { micStoppedWords, spokenOver, spokenShutWords, type ShutToSpeech, type StoppedBy } from "@/lib/domain/spoken-holes";
+import type { CardCell } from "@/lib/domain/card-write";
+import { SpokenLeft, useSpokenLeft } from "./SpokenLeft";
 import { firstToScore, holeComplete, nextPlace, type CardCursor } from "@/lib/domain/card-cursor";
 import { nextHoleToPlay } from "@/lib/domain/next-hole";
 import { pinLong, pinShort, type PinSheet } from "@/lib/domain/pin-sheet";
@@ -141,7 +144,19 @@ export function HoleByHoleCard({
   sync,
   refusal = "",
   readOnly = false,
+  shutAs,
+  spoken: keptByTheCard,
+  stopMic = 0,
+  onMicLost,
 }: {
+  /** Whether a card takes a spoken score, asked when the speech ENDS: one certified meanwhile takes none. Absent: every card does. */
+  shutAs?: (playerId: string) => ShutToSpeech;
+  /** What was said and not put in, where the screen keeps it and draws it (it has a full card too). Absent: kept and drawn here. */
+  spoken?: ReturnType<typeof useSpokenLeft>;
+  /** Raised by a press outside this card that ends the listening (Certify): nothing heard goes in. */
+  stopMic?: number;
+  /** This card went, or drew other players, while somebody was speaking: nothing said goes in, and only the screen above can say so. */
+  onMicLost?: () => void;
   /** The holes can be looked at and none changed: a copy for another pair is still on its way (`DrawnAgainNote` says so above). */
   readOnly?: boolean;
   /**
@@ -182,7 +197,8 @@ export function HoleByHoleCard({
   yards: number[];
   strokeIndex: number[];
   holes: number;
-  onSet: (playerId: string, hole: number, value: number | null) => void;
+  /** `bySpeech`: heard, not pressed. The screen may refuse one of those, and answers with why in words. */
+  onSet: (playerId: string, hole: number, value: number | null, bySpeech?: boolean) => string | void;
   /**
    * The player holding the phone. When given, the hole gets a microphone:
    * "four five three four", or "Marcus five, me four". Names resolve against
@@ -214,6 +230,8 @@ export function HoleByHoleCard({
   const [listening, setListening] = useState(false);
   const dictationRef = useRef<Dictation | null>(null);
   const [heard, setHeard] = useState("");
+  /** Why nothing said was put in: not beside the microphone, which goes away with the pad of a certified card. */
+  const [notTaken, setNotTaken] = useState("");
   /**
    * "Or say it: four, par, bogey" is how somebody learns the mic exists. Once
    * they have pressed it they know, and the line goes — the button and its
@@ -225,6 +243,9 @@ export function HoleByHoleCard({
   const micHint = useSeenOnce("mic-hint");
 
   const strokesOf = (id: string) => cards[id] ?? new Array(holes).fill(null);
+  const cellsOf = (id: string): CardCell[] => strokesOf(id).map((v: number | null, i: number) => (pickedUp?.[id]?.[i] === true ? "P" : v));
+  const keptHere = useSpokenLeft(cellsOf);
+  const spoken = keptByTheCard ?? keptHere;
   /** The card as `card-cursor` reads it. A pick-up finishes a hole as a score does. */
   const cursor: CardCursor = {
     players: players.map((p) => p.id),
@@ -235,6 +256,8 @@ export function HoleByHoleCard({
   // For the timer and the microphone, which answer after this render: the card as it is THEN.
   const now = useRef(cursor);
   now.current = cursor;
+  const latest = useRef({ cellsOf, onSet, shutAs, onMicLost });
+  latest.current = { cellsOf, onSet, shutAs, onMicLost };
   const openOn = (i: number, lit = firstToScore(now.current, i)): Place => ({ hole: i, lit, wasComplete: holeComplete(now.current, i) });
 
   // Open where the card has got to.
@@ -362,6 +385,8 @@ export function HoleByHoleCard({
   const set = (playerId: string, v: number | null, moveOn = true) => {
     if (moveOn && settle.refused()) return;
     onSet(playerId, hole, v);
+    spoken.pressed(playerId, hole);
+    setNotTaken("");
     if (moveOn && v != null) advanceFrom(place);
     else cancelAdvance();
   };
@@ -389,10 +414,32 @@ export function HoleByHoleCard({
    * a misheard "four" for "five" is seen and fixed on the pad. It never moves
    * the hole: what was heard has to be read first, and the tap that fixes it
    * does not move it either (`wasComplete`).
+   *
+   * THE HOLE AND WHAT EACH CARD HELD THERE ARE THOSE OF THE PRESS
+   * (`spoken-holes.ts`). A player whose hole was changed while they spoke keeps
+   * what it says now, and it is said; the others' scores go in. Whether a card
+   * is certified, and what it holds, is asked of the card as it is THEN.
    */
+  const speech = useRef<object | null>(null);
+  /** Nothing heard from here goes in, what a browser hands over after it was stopped included. */
+  const dropSpeech = (by: StoppedBy) => {
+    if (speech.current === null) return;
+    speech.current = null;
+    dictationRef.current?.stop();
+    setListening(false);
+    setNotTaken(micStoppedWords(by));
+    if (by === "card") latest.current.onMicLost?.();
+  };
+  const onTheCard = players.map((p) => p.id).join(" ");
+  // The cards on the screen are others now, or it is gone: a score said for one is never put on another.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- it reads refs only, and must run as the cards change
+  useEffect(() => () => dropSpeech("card"), [onTheCard]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the same, as Certify is pressed
+  useEffect(() => () => dropSpeech("certify"), [stopMic]);
   const listen = () => {
     // A second tap stops it. The ring said "listening" and the tap did
     // nothing, so the only way to stop the mic was to wait for it to give up.
+    // What was said before it still goes in: that tap ends the sentence.
     if (listening) {
       dictationRef.current?.stop();
       dictationRef.current = null;
@@ -400,35 +447,68 @@ export function HoleByHoleCard({
       return;
     }
     setHeard("");
+    setNotTaken("");
     micHint.markSeen();
+    const pressed = players.map((p) => ({ id: p.id, name: p.name, isMe: p.id === meId, signed: p.signed, shut: shutAs?.(p.id) ?? "", from: { start: hole, held: cellsOf(p.id) } }));
+    speech.current = pressed;
     const started = startDictation({
       onTranscript: (transcript) => {
-        const got = parseHoleTranscript(
-          transcript,
-          players.map((p) => ({ id: p.id, name: p.name, isMe: p.id === meId })),
-          par ?? 4,
-        );
-        // A signed card takes nothing from here, so it is not said to have.
-        const names = players.filter((p) => got[p.id] !== undefined && !p.signed);
-        for (const p of names) onSet(p.id, hole, got[p.id]);
-        if (names.length) {
+        if (speech.current !== pressed) return;
+        speech.current = null;
+        const got = parseHoleTranscript(transcript, pressed, par ?? 4);
+        const put: string[] = [];
+        const why: string[] = [];
+        for (const { id, signed, shut, from } of pressed) {
+          const figure = got[id];
+          // A card signed before the press takes nothing from here, so it is not said to have.
+          if (figure === undefined || signed) continue;
+          const as = latest.current.shutAs?.(id) ?? "";
+          if (as !== "") {
+            why.push(spokenShutWords(as, solo ? {} : { who: labelOf(id), figure, already: shut !== "" }));
+            continue;
+          }
+          const over = spokenOver(from, [figure], latest.current.cellsOf(id));
+          spoken.add(id, over.left);
+          if (over.put.length === 0) continue;
+          const refused = latest.current.onSet(id, hole, figure, true);
+          if (typeof refused === "string") why.push(refused);
+          else {
+            spoken.pressed(id, hole);
+            put.push(id);
+          }
+        }
+        setNotTaken([...new Set(why)].join(" "));
+        const any = Object.keys(got).length > 0;
+        if (any) {
           cancelAdvance();
           const c = now.current;
-          const heardAll = holeComplete({ ...c, done: (id, i) => c.done(id, i) || (i === hole && names.some((p) => p.id === id)) }, hole);
+          const heardAll = holeComplete({ ...c, done: (id, i) => c.done(id, i) || (i === hole && put.includes(id)) }, hole);
           setPlace((p) => (p.hole === hole ? { ...p, wasComplete: heardAll } : p));
         }
+        const stopped = holeStoppedWords(transcript, pressed, par ?? 4);
         setHeard(
-          names.length
-            ? `Heard “${transcript}” — ${names.map((p) => `${labelOf(p.id)} ${got[p.id]}`).join(", ")}. ${solo ? "Check it, and tap the right score to fix it." : "Check them. Tap a name to fix one."}`
-            : `Heard “${transcript}” but no scores in it. Try “four five three four”.`,
+          (put.length
+            ? `Heard “${transcript}” — ${put.map((id) => `${labelOf(id)} ${got[id]}`).join(", ")}. ${solo ? "Check it, and tap the right score to fix it." : "Check them. Tap a name to fix one."}`
+            : any || stopped
+              ? `Heard “${transcript}”.`
+              : `Heard “${transcript}” but no scores in it. Try “four five three four”.`) + (stopped && ` ${stopped}`),
         );
       },
-      onError: () => setHeard("Didn’t catch that. Try again, or tap the scores in."),
-      onEnd: () => setListening(false),
+      onError: () => {
+        if (speech.current === pressed) setHeard("Didn’t catch that. Try again, or tap the scores in.");
+      },
+      onEnd: () => {
+        if (speech.current !== null && speech.current !== pressed) return;
+        speech.current = null;
+        setListening(false);
+      },
     });
     dictationRef.current = started;
     if (started) setListening(true);
-    else setHeard("This browser can’t listen. Tap the scores in instead.");
+    else {
+      speech.current = null;
+      setHeard("This browser can’t listen. Tap the scores in instead.");
+    }
   };
 
   /**
@@ -578,6 +658,8 @@ export function HoleByHoleCard({
             // The second half of a double tap is not "undo": it left the hole blank with nothing said.
             if (settle.refused() || (!on && settle.justTapped())) return;
             onPickUp(lit.id, hole, on);
+            spoken.pressed(lit.id, hole);
+            setNotTaken("");
             // Out of the hole is a hole finished: on to the next.
             if (on) advanceFrom(place);
             else cancelAdvance();
@@ -782,6 +864,13 @@ export function HoleByHoleCard({
             <MicNote />
           </div>
         )}
+        {/* Under it, for these come and go: what was said and is not on the card. */}
+        {notTaken && (
+          <p role="status" style={{ margin: "8px 0 0", fontSize: 14, lineHeight: 1.45 }}>
+            {notTaken}
+          </p>
+        )}
+        {!keptByTheCard && <SpokenLeft cards={players.map((p, n) => ({ who: solo ? "" : labels[n], left: p.signed ? [] : spoken.of(p.id) }))} firstHole={firstHole} />}
       </div>
 
       {/* THE READ-BACK (C2a). The card moves on 160ms after a press, so the score just entered is

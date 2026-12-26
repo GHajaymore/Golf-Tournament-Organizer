@@ -1,5 +1,5 @@
 import { isStroke } from "./score-payload";
-import { transcriptTokens, readScoreToken } from "./stroke";
+import { joiningWords, readScoreToken, stoppedAtWords, transcriptTokens, unreadAt } from "./stroke";
 
 /**
  * The two quick ways a player gets numbers onto a card without tapping every
@@ -51,7 +51,13 @@ export interface SpokenPlayer {
  * NAMES RESOLVE AGAINST THE PLAYERS PASSED IN AND NOTHING WIDER — the rule
  * `domain/attest.ts` states for exactly this path: dictation is free text
  * straight into a score, and a name matched against the whole field would let
- * anyone write anyone's card. A word that is nobody here is ignored.
+ * anyone write anyone's card.
+ *
+ * IN A GROUP IT STOPS AT THE FIRST WORD IT CANNOT READ (26 Dec 2026), as the
+ * whole-card reader does. The word was passed over: "four to three" (four, two,
+ * three) gave the third player's 3 to the second, and "Tom three", for somebody
+ * not in this group, gave Tom's 3 to the next player here. One player's card has
+ * no next player, so there a word that is no score is still passed over.
  *
  * Returns only what was heard. A player nobody mentioned is absent, not null,
  * so a partial dictation never blanks a score already on the card.
@@ -61,6 +67,19 @@ export function parseHoleTranscript(
   players: readonly SpokenPlayer[],
   par: number,
 ): Record<string, number> {
+  return readTheHole(transcript, players, par).scores;
+}
+
+/** Where the reader above stopped, for the scorer: "" where it read everything, or had a score for everybody by then. */
+export function holeStoppedWords(transcript: string, players: readonly SpokenPlayer[], par: number): string {
+  return stoppedAtWords(transcript, readTheHole(transcript, players, par).stoppedAt);
+}
+
+function readTheHole(
+  transcript: string,
+  players: readonly SpokenPlayer[],
+  par: number,
+): { scores: Record<string, number>; stoppedAt: string } {
   const tokens = transcriptTokens(transcript);
   const out: Record<string, number> = {};
 
@@ -75,8 +94,15 @@ export function parseHoleTranscript(
 
   let target: string | null = null;
   let j = 0;
+  /** The rest of the name just said: "Marcus Webb five" is one person. */
+  let surname: string[] = [];
   while (j < tokens.length) {
     const t = tokens[j];
+    if (surname.includes(t)) {
+      j += 1;
+      continue;
+    }
+    surname = [];
     if ((t === "me" || t === "i" || t === "myself") && me) {
       target = me;
       j += 1;
@@ -85,23 +111,29 @@ export function parseHoleTranscript(
     const named = byFirstName.get(t);
     if (named !== undefined) {
       target = named || null;
+      surname = transcriptTokens(players.find((p) => p.id === named)?.name ?? "").slice(1);
       j += 1;
       continue;
     }
     const read = readScoreToken(tokens, j, par);
-    if (read) {
+    if (read && (isStroke(read.value) || players.length === 1)) {
       const who = target ?? players.find((p) => out[p.id] === undefined)?.id ?? null;
       if (who && isStroke(read.value)) out[who] = read.value;
       target = null;
       j = read.next;
       continue;
     }
-    j += 1;
+    const joins = joiningWords(tokens, j);
+    if (joins === 0 && players.length > 1) {
+      return { scores: out, stoppedAt: players.every((p) => out[p.id] !== undefined) ? "" : unreadAt(tokens, j) };
+    }
+    j += joins || 1;
   }
-  return out;
+  return { scores: out, stoppedAt: "" };
 }
 
 /** Lower-cased first word of a name, accents kept — "Síle" is said "Síle". */
 function firstWord(name: string): string {
-  return name.trim().split(/\s+/)[0]?.toLowerCase().replace(/[.,]/g, "") ?? "";
+  // A name in two parts is said as two words ("Sang-woo"), and the reader hears a hyphen as a space.
+  return name.trim().split(/[\s-]+/)[0]?.toLowerCase().replace(/[.,]/g, "") ?? "";
 }

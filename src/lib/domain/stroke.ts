@@ -1,4 +1,5 @@
 import { holesPlayed } from "./handicap";
+import { holeNumber } from "./hole-number";
 // Stroke-play scoring: gross/net/to-par from per-hole gross strokes.
 
 export interface StrokeCard {
@@ -301,19 +302,68 @@ const NUMBER_WORDS: Record<string, number> = {
  * Parse a spoken sequence of hole scores — digits, number words ("four"),
  * or par/birdie/eagle/bogey/double/triple relative to each hole's par — into
  * gross strokes, starting at `startIndex` and advancing one hole per
- * recognized token. Unrecognized filler words ("and", "then") are skipped.
+ * recognized token. IT STOPS AT THE FIRST WORD IT CANNOT READ (26 Dec 2026):
+ * see `readUntilUnread`. What came before is on its own hole and stays.
  */
 export function parseStrokesTranscript(transcript: string, pars: number[], startIndex: number): number[] {
-  const tokens = expandDigitRuns(transcriptTokens(transcript));
-  const results: number[] = [];
-  let hole = startIndex;
+  return readUntilUnread(transcript, pars, startIndex).figures;
+}
+
+/**
+ * Where the reader above stopped, in golf's words, and "" where it read everything or no score was said at all. The hole named is the
+ * one the unread word was said for: put in by hand, the microphone starts after it.
+ */
+export function strokesStoppedWords(transcript: string, pars: number[], startIndex: number, firstHole: number): string {
+  const { figures, stoppedAt } = readUntilUnread(transcript, pars, startIndex);
+  return stoppedAtWords(transcript, stoppedAt, holeNumber(startIndex + figures.length, firstHole));
+}
+
+/** The words both readers stop with, and "" where no score was said at all. `hole`: on a whole card, the one to put in; one hole read out for a group has none. */
+export function stoppedAtWords(transcript: string, stoppedAt: string, hole?: number): string {
+  const heard = transcriptTokens(transcript);
+  if (stoppedAt === "" || !heard.some((_, j) => readScoreToken(heard, j, 4))) return "";
+  return `Stopped at “${stoppedAt}”. ${hole === undefined ? "Put the rest in by hand." : `Put hole ${hole} in by hand, then say the rest.`}`;
+}
+
+/**
+ * THE WORDS SAID BETWEEN TWO SCORES THAT ARE NOBODY'S SCORE, and there are no others. "On the 18th" is one of them only whole: "on"
+ * by itself is what a microphone makes of "one", and "4th" of "four".
+ */
+const JOINING = /^(?:and|then|on the \d+(?:st|nd|rd|th))(?= |$)/;
+/** How many words of a join are said at `j`; 0 where the word there is not one. */
+export function joiningWords(tokens: readonly string[], j: number): number {
+  return JOINING.exec(tokens.slice(j, j + 3).join(" "))?.[0].split(" ").length ?? 0;
+}
+
+/** A run of figures with a nought in it: "405" is not 4, nothing, 5. A 10 is a score. */
+const runWithANought = (token: string): boolean => /^\d+$/.test(token) && token.includes("0") && token !== "10";
+
+/** The word a reader stopped at, as it is said back: "picked up" is one thing said. */
+export const unreadAt = (tokens: readonly string[], j: number): string => (/^pick(?:ed)?$/.test(tokens[j]) && tokens[j + 1] === "up" ? `${tokens[j]} up` : tokens[j]);
+
+/**
+ * AN UNREAD WORD MAY BE A SCORE, so nothing after it can be put on a hole. It used to be passed over: "five to six" (five, two, six)
+ * put the 6 on the hole the "to" was said for, and every later score one hole early, on a card somebody certifies.
+ */
+function readUntilUnread(transcript: string, pars: number[], startIndex: number): { figures: number[]; stoppedAt: string } {
+  const heard = transcriptTokens(transcript);
+  const nought = heard.findIndex(runWithANought);
+  const tokens = expandDigitRuns(nought < 0 ? heard : heard.slice(0, nought));
+  const figures: number[] = [];
   let j = 0;
-  while (j < tokens.length && hole < pars.length) {
-    const read = readScoreToken(tokens, j, pars[hole] ?? 4);
-    if (read) { results.push(read.value); j = read.next; hole += 1; continue; }
-    j += 1;
+  while (startIndex + figures.length < pars.length) {
+    if (j >= tokens.length) return { figures, stoppedAt: heard[nought] ?? "" };
+    const read = readScoreToken(tokens, j, pars[startIndex + figures.length] ?? 4);
+    const joins = joiningWords(tokens, j);
+    // Under 1 is no score: "zero", or an albatross heard on a par 3.
+    if (read && read.value >= 1) {
+      figures.push(read.value);
+      j = read.next;
+    } else if (joins > 0) j += joins;
+    else return { figures, stoppedAt: unreadAt(tokens, j) };
   }
-  return results;
+  // The card is full: figures past its last hole are nobody's, as they always were.
+  return { figures, stoppedAt: "" };
 }
 
 /**
@@ -359,9 +409,8 @@ export function expandDigitRuns(tokens: readonly string[]): string[] {
        *
        * That rule is `parseTypedCard`'s, in its own words — "'4510' could be
        * 4,5,10 or 4,5,1,0; a card is not the place to guess" — and it is the
-       * house rule rather than a new one. Dropping the run leaves those holes
-       * empty, the read-back line shows what was heard, and the player says it
-       * again or types it.
+       * house rule rather than a new one. The reader stops where the run was
+       * said (`readUntilUnread`), so no score after it is put on a hole.
        */
       if (t.includes("0")) continue;
       for (const d of t) out.push(d);

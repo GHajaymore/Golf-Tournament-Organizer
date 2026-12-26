@@ -10,7 +10,9 @@ import {
   matchStandingText,
   sideThatConceded,
 } from "@/lib/domain/match";
-import { parseStrokesTranscript } from "@/lib/domain/stroke";
+import { parseStrokesTranscript, strokesStoppedWords } from "@/lib/domain/stroke";
+import { MATCH_CHANGED_WHILE_SPEAKING, micPressed, micStoppedWords, spokenOver, type StoppedBy } from "@/lib/domain/spoken-holes";
+import { SpokenLeft, useSpokenLeft } from "./SpokenLeft";
 import type { HoleResult } from "@/lib/domain/types";
 import { useFormatting } from "@/components/CurrencyProvider";
 import { useDistanceWords } from "@/components/DistanceUnitProvider";
@@ -917,6 +919,23 @@ function EntryScreen({
    */
   const [listenHint, setListenHint] = useState("");
   const recognitionRef = useRef<Dictation | null>(null);
+  /** The side being spoken for, on its own match; null once nothing heard may go in (`spoken-holes.ts`). */
+  const speech = useRef<{ matchId: string; slot: Slot } | null>(null);
+  /** A press by hand on that card: nothing heard goes in, what a browser hands over after it was stopped included. */
+  const dropSpeech = (matchId: string, slots: readonly Slot[], by: StoppedBy) => {
+    const on = speech.current;
+    if (on === null || on.matchId !== matchId || !slots.includes(on.slot)) return;
+    speech.current = null;
+    recognitionRef.current?.stop();
+    setListening(null);
+    setListenHint(micStoppedWords(by));
+  };
+  /** What was said and is not on a side's card, by its match and side: until that hole is pressed, or reads it. */
+  const spoken = useSpokenLeft((id) => {
+    const at = id.lastIndexOf(":");
+    const m = matches.find((x) => x.id === id.slice(0, at));
+    return m ? nowOf(m).sides[id.slice(at + 1) === "B" ? "B" : "A"].now : [];
+  });
   const entryRef = useRef<HTMLDivElement>(null);
   const [, startTransition] = useTransition();
   // This card saves on every keystroke and has no Save button, so without
@@ -1488,6 +1507,7 @@ function EntryScreen({
     // nothing is entered on this match until it is answered: a stroke typed
     // while it was out went with the rest when the answer came.
     if (happened(m, { is: "shut" }).refused) return;
+    dropSpeech(m.id, SLOTS, "clear");
     const order = pressesOf(m).clear();
     let held: HeldMatch | undefined;
     const clear = async () => {
@@ -1674,6 +1694,7 @@ function EntryScreen({
   /** False where nothing was entered: the match is being changed, and `happened` has said so. */
   const applyStrokes = (slot: Slot, next: (number | null)[], at: number[]): boolean => {
     if (happened(active, { is: "strokes", slot, card: next, at }).refused) return false;
+    for (const hole of at) spoken.pressed(`${active.id}:${slot}`, hole);
     pressesOf(active).typed(slot, next, at);
     setStatus(active.id, "pending");
     saveSide(active, slot, concessionMark(active));
@@ -1689,10 +1710,11 @@ function EntryScreen({
    * is left with the only job that is actually this screen's: putting it in
    * the right player's row and re-deriving the match from it.
    */
-  const applyStroke = (slot: Slot, i: number, value: number | null) => {
+  const applyStroke = (slot: Slot, i: number, value: number | null, bySpeech = false): boolean => {
+    if (!bySpeech) dropSpeech(active.id, [slot], "hand");
     const next = [...nowOf(active).sides[slot].now];
     next[i] = value;
-    applyStrokes(slot, next, [i]);
+    return applyStrokes(slot, next, [i]);
   };
 
   /** Everything typed here that the club does not have, sent again: by a person's press, never by itself. */
@@ -1727,6 +1749,7 @@ function EntryScreen({
 
   const startListen = (
     key: string,
+    slot: Slot,
     onTranscript: (transcript: string) => void,
   ) => {
     if (listening === key) {
@@ -1736,18 +1759,27 @@ function EntryScreen({
       setListening(null);
       return;
     }
+    const mine = { matchId: active.id, slot };
+    speech.current = mine;
     const started = startDictation({
       onTranscript: (transcript) => {
-        onTranscript(transcript);
+        if (speech.current !== mine) return;
+        speech.current = null;
         setListening(null);
+        onTranscript(transcript);
       },
       onError: () => {
-        setListenHint("Didn’t catch that — try again or type it.");
+        if (speech.current === mine) setListenHint("Didn’t catch that — try again or type it.");
+      },
+      onEnd: () => {
+        // A microphone pressed since is another speech, and is still listening.
+        if (speech.current !== null && speech.current !== mine) return;
+        speech.current = null;
         setListening(null);
       },
-      onEnd: () => setListening(null),
     });
     if (!started) {
+      speech.current = null;
       setListenHint("Voice entry isn’t supported in this browser — type it instead.");
       return;
     }
@@ -1756,22 +1788,33 @@ function EntryScreen({
     setListenHint("Listening…");
   };
 
-  const toggleListenStrokes = (slot: Slot) =>
-    startListen(`hcp-${slot}`, (transcript) => {
-      // The card as it is now, not as it was when the mic was pressed: a stroke typed while it listened went with the old one.
+  const toggleListenStrokes = (slot: Slot) => {
+    // The hole it starts from, and what each hole held, are those of the press. The scores go on the card as it is by then.
+    const from = micPressed(nowOf(active).sides[slot].now);
+    startListen(`hcp-${slot}`, slot, (transcript) => {
       const strokes = nowOf(active).sides[slot].now;
-      const startIndex = Math.max(0, strokes.findIndex((s) => s == null));
-      const parsed = parseStrokesTranscript(transcript, pars.length ? pars.slice(0, totalHoles) : new Array(totalHoles).fill(4), startIndex);
-      if (parsed.length) {
+      const card: number[] = pars.length ? pars.slice(0, totalHoles) : new Array(totalHoles).fill(4);
+      const parsed = parseStrokesTranscript(transcript, card, from.start);
+      const stopped = strokesStoppedWords(transcript, card, from.start, firstHole);
+      const { put, left } = spokenOver(from, parsed, strokes);
+      if (put.length) {
         const next = [...strokes];
-        parsed.forEach((v, i) => { next[startIndex + i] = v; });
-        if (!applyStrokes(slot, next, parsed.map((_, i) => startIndex + i))) {
+        for (const { hole, figure } of put) next[hole] = figure;
+        if (!applyStrokes(slot, next, put.map(({ hole }) => hole))) {
           setListenHint(`Heard: “${transcript}” — not entered, because this match was being changed. Say it again.`);
           return;
         }
       }
-      setListenHint(parsed.length ? `Heard: “${transcript}” — filled ${parsed.length} hole${parsed.length === 1 ? "" : "s"}.` : `Heard: “${transcript}” — didn’t catch any scores.`);
+      spoken.add(`${active.id}:${slot}`, left);
+      setListenHint(
+        (put.length
+          ? `Heard: “${transcript}” — filled ${put.length} hole${put.length === 1 ? "" : "s"}.`
+          : parsed.length || stopped
+            ? `Heard: “${transcript}”.`
+            : `Heard: “${transcript}” — didn’t catch any scores.`) + (stopped && ` ${stopped}`),
+      );
     });
+  };
 
   const holesWonA = cardHoles.filter((h) => h === "A").length;
   const holesWonB = cardHoles.filter((h) => h === "B").length;
@@ -2567,7 +2610,14 @@ function EntryScreen({
                   // The phone's holder, by slot, so the mic hears "me".
                   meId={meId === active.aId ? "A" : meId === active.bId ? "B" : undefined}
                   voice={casual}
-                  onSet={(pid, i, v) => applyStroke(pid === "A" ? "A" : "B", i, v)}
+                  onSet={(pid, i, v, bySpeech) => {
+                    if (!applyStroke(pid === "A" ? "A" : "B", i, v, bySpeech)) return MATCH_CHANGED_WHILE_SPEAKING;
+                  }}
+                  spoken={{
+                    of: (id) => spoken.of(`${active.id}:${id}`),
+                    add: (id, left) => spoken.add(`${active.id}:${id}`, left),
+                    pressed: (id, hole) => spoken.pressed(`${active.id}:${id}`, hole),
+                  }}
                 />
               ) : (
               <div className="sc-wrap">
@@ -2746,6 +2796,7 @@ function EntryScreen({
                   <MicNote style={{ marginTop: 4 }} />
                 </>
               )}
+              <SpokenLeft cards={SLOTS.map((slot) => ({ who: slot === "A" ? active.aName : active.bName, left: spoken.of(`${active.id}:${slot}`) }))} firstHole={firstHole} />
             </div>
           )}
 

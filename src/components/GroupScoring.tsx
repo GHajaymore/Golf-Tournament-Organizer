@@ -11,6 +11,7 @@ import type { PinSheet } from "@/lib/domain/pin-sheet";
 import { cardPickUps, pickUpFigure, type PointsTable } from "@/lib/domain/card-points";
 import { figuresOf, holedIn, keptCard, marksOf, pickedUpAt, type KeptHole } from "@/lib/domain/phone-card";
 import { isPartnerCardSigned } from "@/lib/domain/card-approval";
+import type { ShutToSpeech } from "@/lib/domain/spoken-holes";
 import type { DrawnFor } from "@/lib/domain/card-drawn-for";
 import { ordered, type SaveFrom } from "@/lib/domain/save-order";
 
@@ -94,6 +95,10 @@ type GroupScoringProps = {
   mySync: HoleSync[];
   /** The server's words for a refusal of the holder's own card. */
   myRefusal?: string;
+  /** How the holder's own card is shut to a spoken score, and what stops the microphone from outside: both as `HoleByHoleCard` has them. */
+  myShutAs?: ShutToSpeech;
+  stopMic?: number;
+  onMicLost?: () => void;
   partners: GroupPartner[];
   /** The tournament takes whole cards only: keep them on the phone until whole. */
   holding: (strokes: (number | null)[]) => boolean;
@@ -145,6 +150,9 @@ function GroupCards({
   onSetMine,
   mySync,
   myRefusal = "",
+  myShutAs = "",
+  stopMic,
+  onMicLost,
   partners,
   holding,
   startHole = 1,
@@ -202,6 +210,12 @@ function GroupCards({
     putCard(playerId, next);
     presses.current[playerId]?.(hole, next);
   };
+  /** A partner's card certified while somebody was speaking takes none of it. */
+  const shutAs = (id: string): ShutToSpeech => {
+    if (id === me.id) return myShutAs;
+    const status = partners.find((p) => p.id === id)?.status;
+    return !isPartnerCardSigned(status) ? "" : status === "approved" || status === "certified" ? status : "flagged";
+  };
 
   return (
     <div>
@@ -249,6 +263,9 @@ function GroupCards({
         firstHole={firstHole}
         sync={groupSync}
         refusal={myRefusal}
+        shutAs={shutAs}
+        stopMic={stopMic}
+        onMicLost={onMicLost}
         {...(pointsTable
           ? (() => {
               const shotsOf = (id: string) =>

@@ -22,6 +22,7 @@ import { pointsTableOf } from "@/lib/domain/points-table";
 import { answersOf, figuresOf, holedIn, keptCard, marksOf, pickedUpAt, type KeptHole } from "@/lib/domain/phone-card";
 import { CARD_NOT_REACHED_WORDS, CARD_OPENED_WORDS, certificateStands, certifyPrompt, opensSince, type CardOpens } from "@/lib/domain/card-approval";
 import { askedNow, takenInWords } from "@/lib/domain/card-write";
+import type { ShutToSpeech } from "@/lib/domain/spoken-holes";
 import { cardRevision, noSignal, NOT_SIGNED_NO_SIGNAL, refusalOf, refusalThrown, setAsideWords, strokeCardKeptAs, type CardsKeptBy } from "@/lib/domain/pending-card";
 import { ordered, type SaveFrom } from "@/lib/domain/save-order";
 import { scoreRefusalWords } from "@/lib/domain/score-refusal";
@@ -60,6 +61,8 @@ export function PlayCardStep(props: PlayProps) {
   // Whether this card has been signed. Held apart from its saving, because
   // saving and signing are different statements — see the buttons.
   const [certified, setCertified] = useState(props.signed === true);
+  /** Certify was pressed: the microphone stops, and nothing it heard goes in. */
+  const [micStops, setMicStops] = useState(0);
   const asCertified = props.staffApproves ? "approval" : "minutes";
   /** Its player has flagged it as wrong, here, on My card or on another phone. */
   const [flagged, setFlagged] = useStateHere(props.flagged === true);
@@ -279,8 +282,11 @@ export function PlayCardStep(props: PlayProps) {
 
   /** The question as it stands: a hole scored again under it shows the new score. */
   const open = question && askedNow(question, kept);
+  /** Whether a spoken score may go on this card: none may on one certified while it was said. */
+  const shutAs: ShutToSpeech = opens === "approved" ? "approved" : shut ? "certified" : "";
   const certifyCard = () => {
     setError("");
+    setMicStops((n) => n + 1);
     startTransition(async () => {
       // Save first: signing a card the server has not seen would certify
       // numbers nobody stored. Same order as the console's own card, and a hole
@@ -444,6 +450,8 @@ export function PlayCardStep(props: PlayProps) {
             onSetMine={setMine}
             mySync={cardQueue.holes}
             myRefusal={cardQueue.refusal}
+            myShutAs={shutAs}
+            stopMic={micStops}
             partners={props.partners ?? []}
             holding={(s) => !!props.submitWhole && s.filter((v) => typeof v === "number" && v > 0).length < holeCount}
             firstHole={props.firstHole ?? 1}
@@ -473,6 +481,8 @@ export function PlayCardStep(props: PlayProps) {
           // Where each hole is — on this phone, sent, or not sent — from the queue itself.
           sync={cardQueue.holes}
           refusal={cardQueue.refusal}
+          shutAs={() => shutAs}
+          stopMic={micStops}
           // STABLEFORD PICK-UP (Rule 21.1b, 2026-10-08) — the round code is
           // how the charity day's Stableford is scored, so a player here may
           // pick up exactly as on their own card: net double bogey recorded,

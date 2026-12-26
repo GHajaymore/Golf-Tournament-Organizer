@@ -11,6 +11,7 @@ import { matchSideLabels } from "@/lib/domain/match-sides";
 import { ChangedHole, statusWithChanged } from "./ChangedHole";
 import { useSaidOver } from "./useSaidOver";
 import { adoptStored, askedAbout, heldForTheClubWords, matchWord, type CardCell, type PairNames } from "@/lib/domain/card-write";
+import { MATCH_CHANGED_WHILE_SPEAKING } from "@/lib/domain/spoken-holes";
 import { refusalThrown, withChanged } from "@/lib/domain/pending-card";
 import {
   fitCard,
@@ -49,8 +50,19 @@ import type { KeptMatch, MatchStrokeCard } from "@/lib/services/match-card";
  * hands in its own save, which answers a refusal in words.
  */
 export function MatchStrokeKeeper(props: MatchStrokeKeeperProps) {
+  /** The match was drawn again while somebody was speaking: said above the key, for the card they spoke for is gone. Until the next score. */
+  const [spokeForAnother, setSpokeForAnother] = useState(false);
   // One ball's card in one match and no other's: see `TapCard` in MatchKeeper.
-  return <StrokeCard key={`${props.match.id}:${props.sides.ids.join(":")}:${props.holderId}`} {...props} />;
+  return (
+    <>
+      {spokeForAnother && (
+        <p role="status" style={{ margin: "0 0 12px", fontSize: 14, lineHeight: 1.45 }}>
+          {MATCH_CHANGED_WHILE_SPEAKING}
+        </p>
+      )}
+      <StrokeCard key={`${props.match.id}:${props.sides.ids.join(":")}:${props.holderId}`} {...props} onSpokenForAnother={setSpokeForAnother} />
+    </>
+  );
 }
 
 type MatchStrokeKeeperProps = {
@@ -81,7 +93,7 @@ type MatchStrokeKeeperProps = {
   footer?: ReactNode;
 };
 
-function StrokeCard(props: MatchStrokeKeeperProps) {
+function StrokeCard(props: MatchStrokeKeeperProps & { onSpokenForAnother: (is: boolean) => void }) {
   const holeCount = props.holes || props.pars.length || 18;
   // The card as the server held it when this was drawn: every hole on it is "Sent".
   const [drawn] = useState<CardCell[]>(() => Array.from({ length: holeCount }, (_, i) => props.card.strokes[i] ?? null));
@@ -233,18 +245,20 @@ function StrokeCard(props: MatchStrokeKeeperProps) {
   /** One hole of this card: a score, picked up, or nothing. */
   function put(hole: number, value: CardCell) {
     if (forAnotherPair) return;
+    props.onSpokenForAnother(false);
     setOpenNow(null);
-    const nextCard = Array.from({ length: holeCount }, (_, i) => card[i] ?? null);
+    // The cells and the base of ONE moment, and that moment is now, as `MatchKeeper`'s are: a spoken score comes seconds after its
+    // render was drawn, and built on that one it took off the screen, and out of the queue, a hole tapped meanwhile (26 Dec 2026).
+    const { cells, base } = now.current;
+    const nextCard = Array.from({ length: holeCount }, (_, i) => cells[i] ?? null);
     nextCard[hole] = value;
     sender.pressed(hole, value);
     said.pressed(hole);
-    // The read goes with the card: the base the screen held when this was pressed.
-    // Same snapshot as the queued read below: the cells are built on `screen`, so the base is `screen.base`,
-    // never the newest (`s.base`), which a save's answer may have moved on since this render.
-    setScreen({ cells: nextCard, base: screen.base });
-    now.current = { cells: nextCard, base: screen.base };
+    // The read goes with the card: the base those cells were built on, never the newest one (`s.base`).
+    setScreen({ cells: nextCard, base });
+    now.current = { cells: nextCard, base };
     // A save still out, or one whose answer was lost, may have changed the hole just put back: the read says so (`reading`).
-    queue.push(queued({ strokes: nextCard, read: sender.reading(nextCard, screen.base) }));
+    queue.push(queued({ strokes: nextCard, read: sender.reading(nextCard, base) }));
   }
   const question = asked && matchCardQuestion({ shown: card, base: sender.reading(card, screen.base), theirs: asked.theirs, disputed: asked.disputed });
 
@@ -326,7 +340,8 @@ function StrokeCard(props: MatchStrokeKeeperProps) {
           holes={holeCount}
           firstHole={props.firstHole}
           startHole={props.match.startHole ?? 1}
-          onSet={(_id, hole, value) => put(hole, value)}
+          // The match is drawn again, as the club has just said: a score said for the pair before is nobody's on this card.
+          onSet={(_id, hole, value, bySpeech) => (bySpeech && (forAnotherPair || openNow) ? MATCH_CHANGED_WHILE_SPEAKING : put(hole, value))}
           {...(props.card.pickUps
             ? { pickedUp: { me: pickedUp }, onPickUp: (_id: string, hole: number, on: boolean) => put(hole, on ? "P" : null) }
             : {})}
@@ -337,6 +352,7 @@ function StrokeCard(props: MatchStrokeKeeperProps) {
           sync={forAnotherPair ? undefined : withChanged(queue.holes, said.over.map((h) => h.index))}
           refusal={queue.refusal}
           readOnly={!!forAnotherPair}
+          onMicLost={() => props.onSpokenForAnother(true)}
         />
 
         <ChangedHole {...changed} />
