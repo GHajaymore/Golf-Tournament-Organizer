@@ -7,7 +7,7 @@ import { perPlayerPotRefusal } from "@/lib/domain/shared-ball";
 import { parseTeeSheet } from "@/lib/domain/tee-sheet";
 import { requirePotAccess } from "@/lib/services/game-access";
 import {
-  NAME_TAKEN, UNCLEAR_GAME_PRESS, alreadyAPot, alreadyHas, enterABuyIn, gamePressOf, groupNameIsTheirs, judgeStake, nameHeldByAGame, sameStart, skinsGameLabel,
+  NAME_TAKEN, NO_SUCH_SKINS_GAME, UNCLEAR_GAME_PRESS, alreadyAPot, alreadyHas, enterABuyIn, gamePressOf, groupNameIsTheirs, judgeStake, nameHeldByAGame, sameStart, skinsGameLabel,
   stakeRefusal, stakeSent, type GamePress, type WhereToChange,
 } from "@/lib/domain/game-press";
 import { consentRefusal, isUniqueViolation, whereToChange, whoMayBeNamed } from "@/lib/services/game-people";
@@ -297,8 +297,9 @@ export async function saveSkinsPot(
   };
   const judged = judgeStake(held, sent, asked.saw);
   if (!judged.ok) return refused(standing);
-  // Another nine with nothing on the card's buy-in: nothing is started (Golf, piece D 2).
-  if (!standing && scope !== "full" && !(sent.buyInCents ?? 0) && !sent.stakeNote) return { ok: false, error: enterABuyIn(scope) };
+  // Another game with nothing on the card's buy-in: nothing is started (Golf, piece D 2). All 18 is another game too, from a nine's card,
+  // which says so by having seen nothing there: answered yes, that card said the All 18 game was started.
+  if (!standing && (scope !== "full" || sawNothing) && !(sent.buyInCents ?? 0) && !sent.stakeNote) return { ok: false, error: enterABuyIn(scope) };
   if (judged.write.length === 0) return { ok: true, ...(standing ? { id: standing.id } : {}) };
 
   let id: string;
@@ -493,6 +494,10 @@ export async function setSkinsEntrants(
     const locked = await refuseIfLocked(eventId, "money", "start a skins game");
     if (locked) return locked;
   }
+  // A NINE IS NEVER STARTED BY NAMING PEOPLE ON EIGHTEEN HOLES. Every card offers All 18, so a card for a nine is of a game that stood
+  // when it was drawn. It has since been taken off, or its round was made eighteen and the game with it: started here, the names went
+  // into a second game at no buy-in, and the one they paid for did not have them.
+  if (!existing && scope !== "full" && !(await nineHoles(stageId))) return { ok: false, error: NO_SUCH_SKINS_GAME };
   const pot = await prisma.skinsPot.upsert({
     where: { stageId_net_scope_groupKey: { stageId, net, scope, groupKey: key } },
     create: { eventId, stageId, net, scope, groupKey: key },
@@ -573,7 +578,7 @@ export async function removeSkinsPot(
   const gone = await prisma.skinsPot.deleteMany({ where: { stageId, eventId, net, scope, groupKey: key } });
   // A game the round does not have was "removed", and recorded as removed.
   // It says so now, and the record holds only what happened (2026-10-11).
-  if (gone.count === 0) return { ok: false, error: "That skins game isn't on this round — it may already have been taken off." };
+  if (gone.count === 0) return { ok: false, error: NO_SUCH_SKINS_GAME };
   await logAudit(eventId, "skins.pot.remove", `Removed ${potName(net, scope, key)}`);
   refresh();
   return { ok: true };

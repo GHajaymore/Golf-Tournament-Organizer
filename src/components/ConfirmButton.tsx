@@ -48,6 +48,7 @@ export function ConfirmButton({
   note,
   saysAName = false,
   disabled = false,
+  describedBy,
   className = "btn btn-icon",
   style,
 }: {
@@ -74,6 +75,8 @@ export function ConfirmButton({
    */
   saysAName?: boolean;
   disabled?: boolean;
+  /** The id of a line on the screen that says why it is greyed. */
+  describedBy?: string;
   className?: string;
   style?: React.CSSProperties;
 } & AtRest) {
@@ -99,6 +102,7 @@ export function ConfirmButton({
           className={saysAName ? "btn btn-name touch-target" : "btn touch-target"}
           style={{ fontSize: 13, color: "var(--color-danger)", whiteSpace: saysAName ? undefined : "nowrap" }}
           disabled={disabled}
+          aria-describedby={describedBy}
           onClick={() => {
             setArmed(false);
             onConfirm();
@@ -133,6 +137,7 @@ export function ConfirmButton({
       title={title}
       aria-label={label ? undefined : title}
       disabled={disabled}
+      aria-describedby={describedBy}
       style={style}
       onClick={() => setArmed(true)}
     >

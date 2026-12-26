@@ -64,7 +64,7 @@ test("a crew's game is renamed with its pots and its people, and a clash with an
       birdies: (await prisma.sideGame.findUniqueOrThrow({ where: { id: birdies.id }, include: { entrants: true } })),
       theirs: (await prisma.skinsPot.findUniqueOrThrow({ where: { id: theirs.id }, include: { entrants: true } })),
     });
-    const potCard = (name: string) => page.locator(".card", { has: page.getByText(`${name} — Skins — net`, { exact: true }) }).last();
+    const potCard = (name: string) => page.locator(".card", { has: page.getByText(`${name} — Skins — net · All 18`, { exact: true }) }).last();
 
     await openSideGames(page);
     let card = potCard(FROM);
@@ -129,7 +129,7 @@ test.describe("@redesign", () => {
       const skins = await prisma.skinsPot.create({ data: { eventId: event.id, stageId, groupKey: FROM, net: true, scope: "full", buyInCents: 500 } });
       await prisma.skinsEntry.createMany({ data: players.slice(0, 3).map((p) => ({ potId: skins.id, playerId: p.id })) });
       await signIn(context, baseURL!, club, event.id);
-      const potCard = (name: string) => page.locator(".card", { has: page.getByText(`${name} — Skins — net`, { exact: true }) }).last();
+      const potCard = (name: string) => page.locator(".card", { has: page.getByText(`${name} — Skins — net · All 18`, { exact: true }) }).last();
       const open = async () => {
         await page.goto(consoleUrl("/group-games", "build"));
         await page.locator("h1").first().waitFor({ state: "visible", timeout: 30_000 });

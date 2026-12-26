@@ -145,8 +145,10 @@ describe("a field's pots and contests are mounted once", () => {
       expect(prizesPage.slice(Math.max(0, m.index! - 160), m.index!), `${m[1]} on Prizes is not behind fieldGamesHere`).toContain("fieldGamesHere");
     }
     expect((prizesPage.match(/fieldGamesHere &&/g) ?? []).length).toBeGreaterThanOrEqual(3);
-    // Group games: the field's pot, its side games and the "Add a game" fold are the casual round's, asked as the same boolean.
-    expect((gamesPage.match(/fieldGamesHere &&/g) ?? []).length).toBe(3);
+    // Group games: the field's pot, its other games (25 Dec 2026), its side games and the "Add a game" fold are the casual round's, asked as the same boolean.
+    expect((gamesPage.match(/fieldGamesHere &&/g) ?? []).length).toBe(4);
+    // …and a card of the round's other games is drawn behind it.
+    expect(gamesPage).toMatch(/\{fieldGamesHere &&\s*week &&\s*otherRoundPots\.map\(/);
     expect(gamesPage).not.toMatch(/\{casual && week/);
   });
 

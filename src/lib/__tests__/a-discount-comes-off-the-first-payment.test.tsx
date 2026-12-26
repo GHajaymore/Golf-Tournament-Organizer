@@ -33,10 +33,14 @@ vi.mock("stripe", () => ({
       sessions: {
         create: async (s: Record<string, unknown>) => {
           stripeCalls.sessions.push(s);
-          return { url: "https://checkout.example.invalid/zz" };
+          return { id: `cs_zz${stripeCalls.sessions.length}`, created: stripeCalls.sessions.length, url: "https://checkout.example.invalid/zz" };
         },
+        // No other page is open and nothing is paid: `one-payment-page-at-a-time.test.ts` is where that is asked.
+        list: async () => ({ data: [], has_more: false }),
+        expire: async () => ({}),
       },
     };
+    subscriptions = { list: async () => ({ data: [], has_more: false }) };
   },
 }));
 vi.mock("@/lib/db", () => ({
@@ -132,6 +136,8 @@ describe("what Stripe is asked for", () => {
     await checkoutUrl({ ...base, discount: null });
     expect(stripeCalls.sessions[2]).not.toHaveProperty("discounts");
     expect(stripeCalls.sessions[2].allow_promotion_codes).toBe(true);
+    // Cards only, asked by the app, with a code or without (F-DELAYED-PAY, ruling 6).
+    for (const page of stripeCalls.sessions) expect(page.payment_method_types).toEqual(["card"]);
     delete process.env.STRIPE_SECRET_KEY;
   });
 

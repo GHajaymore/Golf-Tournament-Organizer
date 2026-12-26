@@ -375,7 +375,8 @@
    "e2e/closing-a-match-round-with-one-out.spec.ts": 42.8,
    "e2e/lost-scores-part-2.spec.ts": 307.9,
    "e2e/a-partner-moved-keeps-the-holes.spec.ts": 160,
-   "e2e/scores-for-a-player-no-longer-in-the-group.spec.ts": 300
+   "e2e/scores-for-a-player-no-longer-in-the-group.spec.ts": 300,
+   "e2e/skins-card-holes.spec.ts": 10
   },
   "desktop": {
    "e2e/a-bill-split-by-percent-is-split-as-typed.spec.ts": 18.2,
@@ -751,7 +752,8 @@
    "e2e/closing-a-match-round-with-one-out.spec.ts": 44.4,
    "e2e/lost-scores-part-2.spec.ts": 306.5,
    "e2e/a-partner-moved-keeps-the-holes.spec.ts": 0,
-   "e2e/scores-for-a-player-no-longer-in-the-group.spec.ts": 0
+   "e2e/scores-for-a-player-no-longer-in-the-group.spec.ts": 0,
+   "e2e/skins-card-holes.spec.ts": 10
   },
   "small-phone": {
    "e2e/a-bill-split-by-percent-is-split-as-typed.spec.ts": 0,
@@ -1127,7 +1129,8 @@
    "e2e/closing-a-match-round-with-one-out.spec.ts": 45.1,
    "e2e/lost-scores-part-2.spec.ts": 0,
    "e2e/a-partner-moved-keeps-the-holes.spec.ts": 160,
-   "e2e/scores-for-a-player-no-longer-in-the-group.spec.ts": 300
+   "e2e/scores-for-a-player-no-longer-in-the-group.spec.ts": 300,
+   "e2e/skins-card-holes.spec.ts": 10
   }
  }
 }

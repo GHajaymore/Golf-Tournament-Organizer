@@ -6126,10 +6126,10 @@ describe("side bets", () => {
        * front-nine pot and its full-round pot both read "Skins — gross", one
        * above the other; so would a league's front and back pots on Prizes.
        */
-      it("names the nine in the heading, and says nothing for all eighteen", async () => {
+      it("names the holes in the heading, All 18 too (Golf, 25 Dec 2026)", async () => {
         expect(await skins({ scope: "front" })).toMatch(/card-title[^>]*>[^<]*Skins — net · Front 9</);
         expect(await skins({ scope: "back" })).toMatch(/card-title[^>]*>[^<]*Skins — net · Back 9</);
-        expect(await skins()).toMatch(/card-title[^>]*>[^<]*Skins — net</);
+        expect(await skins()).toMatch(/card-title[^>]*>[^<]*Skins — net · All 18</);
       });
 
       it("says a pot is played over all 18 once its round was made 18, and no more once it has settled (ruling 10)", async () => {
