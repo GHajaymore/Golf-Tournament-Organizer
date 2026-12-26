@@ -714,6 +714,8 @@ export const FULL_ONLY = [
   "e2e/another-event-open-while-scoring.spec.ts",
   // Lost scores Part 2, the hard cases (22 Dec): a late save, a tap while a hole saves, the tap after a lost Clear, staff cards with no signal.
   "e2e/lost-scores-part-2.spec.ts",
+  // 26 Dec 2026: a save with no order that lands after "Use theirs" (heard, and unheard then Certify), and the desk entering the figure the phone had landed: what each screen says.
+  "e2e/two-late-saves-seen.spec.ts",
   "e2e/staff-kept-cards.spec.ts",
   // The state machine's family walks (PR 3): the core lifecycle every tournament goes through.
   // PR 4: each action that now asks the machine, pressed once in the state it refuses (launch, complete, close a round, every door into scoring).
