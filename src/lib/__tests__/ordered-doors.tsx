@@ -1,12 +1,13 @@
 import { beforeEach } from "vitest";
 // First, before any screen: its stand-ins are what the screens below are built on.
-import { byRoundCode, club, clubWrites, DESK_CASUAL, DESK_GRID, DESK_SAVED, DESK_SIDE, DESK_TAPPED, deskStrokes, MATCH_CARD, MY_CARD, pair, PARTNER, PARTNER_SIGNED_IN, post, ROUND_CODE, SIDE_CARD, sideEntry, TAPPED, TEAM, type Card, type Door, type Said, type Sent } from "./lost-score-doors";
+import { byRoundCode, club, clubWrites, DESK_CASUAL, DESK_GRID, DESK_SAVED, DESK_SIDE, DESK_TAPPED, deskStrokes, MATCH_CARD, MY_CARD, pair, PARTNER, PARTNER_SIGNED_IN, post, ROUND_CODE, SIDE_CARD, sideEntry, TAPPED, TEAM, type Card, type Door, type Said, type Sent, type Signed } from "./lost-score-doors";
 import type { ComponentProps } from "react";
 import { GroupScoring } from "@/components/GroupScoring";
 import { MatchKeeper } from "@/components/MatchKeeper";
 import { MatchStrokeKeeper } from "@/components/MatchStrokeKeeper";
 import { PlayerCard } from "@/components/PlayerCard";
 import { ScoreEntryClient, type EntryMatch } from "@/components/ScoreEntryClient";
+import { CARD_CHANGED_BEFORE_SIGNING } from "@/lib/domain/card-approval";
 import { cardConflictWords, tapConflictWords, writeWhatChanged, type CardCell, type HoleConflict } from "@/lib/domain/card-write";
 import { cardRevision, MATCH_CHANGED_ELSEWHERE } from "@/lib/domain/pending-card";
 import { holedIn, type KeptHole } from "@/lib/domain/phone-card";
@@ -25,7 +26,7 @@ import type { HoleResult } from "@/lib/domain/types";
 export const four = { pars: [4, 4, 4, 4], strokeIndex: [1, 2, 3, 4], holes: 4 };
 const HOLES = 4;
 /** The card as its row holds it, beside `club.held`. */
-export const row = { writeNo: 0, sends: readSends("", HOLES) as Sends };
+export const row = { writeNo: 0, sends: readSends("", HOLES) as Sends, /** A score that changes a certified card takes the signature off. */ status: "entered" };
 /** The number of the first hole: `page`, as the card is drawn; `club`, as its answers name a hole. A match may be played over another nine than its round. */
 export const nines = { page: 1, club: 1 };
 /** The holes an answer names, by their number at the club. */
@@ -38,8 +39,20 @@ function write(after: Card, page: Page | null, took: readonly number[]) {
   const before = club.held;
   const moved = after.some((v, i) => v !== (before[i] ?? null));
   row.sends = sendsAfter({ sends: row.sends, no: row.writeNo + 1, before, after, page, took, whole: false });
-  if (moved) row.writeNo += 1;
+  if (moved) {
+    row.writeNo += 1;
+    row.status = "entered";
+  }
   club.held = [...after];
+}
+
+/** Certify at the club (`certifyCard`): the card on the phone is signed where the club holds that card, and every hole of it is then pressed. */
+export function certifiedAtTheClub(shown?: string): Signed {
+  if (shown !== undefined && shown !== cardRevision(club.held)) return { ok: false, error: CARD_CHANGED_BEFORE_SIGNING };
+  row.writeNo += 1;
+  row.sends = sendsAfter({ sends: row.sends, no: row.writeNo, before: club.held, after: club.held, page: null, took: [], whole: true });
+  row.status = "certified";
+  return { ok: true, writeNo: row.writeNo };
 }
 
 /** Clear, one press on the whole of it: `clearMatch`. */
@@ -94,6 +107,8 @@ export const aClubThatReadsTheOrder = () => {
   beforeEach(() => {
     row.writeNo = 7;
     row.sends = readSends("", HOLES);
+    row.status = "entered";
+    club.signs = certifiedAtTheClub;
     Object.assign(nines, { page: 1, club: 1 });
     posted.length = 0;
     club.send = (sent) => {
@@ -103,7 +118,7 @@ export const aClubThatReadsTheOrder = () => {
       const take = () => {
         const said = judged(sent);
         wrote = said.ok;
-        return said;
+        return { ...said, status: row.status };
       };
       return post<Said>(take, (words) => ({ ok: false, stored: null, words, ...(wrote ? { mayHold: true } : {}) }));
     };
@@ -253,10 +268,10 @@ export const strokes = (sideBall: boolean, numbered = true) => (
 );
 
 const holed = (card: Card): KeptHole[] => card.map((v) => (v === null ? null : holedIn(v as number)));
-/** The signed-in player's own stroke card, `/me/card`. */
+/** The signed-in player's own stroke card, `/me/card`, as its row stands: certified, where it is. */
 export const myCard = (numbered = true) => (
   <PlayerCard
-    {...four} firstHole={nines.page} stageId="s1" playerId="ann" playerName="Ann Zz" roundLabel="Round 1" yards={[]} shotsPerHole={[0, 0, 0, 0]} status="entered"
+    {...four} firstHole={nines.page} stageId="s1" playerId="ann" playerName="Ann Zz" roundLabel="Round 1" yards={[]} shotsPerHole={[0, 0, 0, 0]} status={row.status}
     initialStrokes={holed(club.held)} initialRevision={cardRevision(club.held)} {...(numbered ? { initialWriteNo: row.writeNo } : {})}
   />
 );
@@ -309,7 +324,7 @@ export const DESK_CARDS_IN_ORDER: Door[] = [
 export const TAPPED_IN_ORDER: Door = { ...TAPPED, screen: () => tapped() };
 export const MATCH_CARD_IN_ORDER: Door = { ...MATCH_CARD, screen: () => strokes(false) };
 export const SIDE_CARD_IN_ORDER: Door = { ...SIDE_CARD, screen: () => strokes(true) };
-export const ROUND_CODE_IN_ORDER: Door = { ...ROUND_CODE, screen: () => byRoundCode({ cardWriteNo: row.writeNo, firstHole: nines.page }) };
+export const ROUND_CODE_IN_ORDER: Door = { ...ROUND_CODE, screen: () => byRoundCode({ cardWriteNo: row.writeNo, firstHole: nines.page, signed: row.status === "certified" }) };
 export const MY_CARD_IN_ORDER: Door = { ...MY_CARD, screen: () => myCard() };
 /** The doors where a person is put two figures, and chooses. */
 export const IN_ORDER = [TAPPED_IN_ORDER, MATCH_CARD_IN_ORDER, SIDE_CARD_IN_ORDER, ROUND_CODE_IN_ORDER, MY_CARD_IN_ORDER];
@@ -330,7 +345,7 @@ export const FROM_BEFORE: Door[] = [
   { ...TAPPED, screen: () => tapped(false) },
   { ...MATCH_CARD, screen: () => strokes(false, false) },
   { ...SIDE_CARD, screen: () => strokes(true, false) },
-  { ...ROUND_CODE, screen: () => byRoundCode() },
+  { ...ROUND_CODE, screen: () => byRoundCode({ signed: row.status === "certified" }) },
   { ...MY_CARD, screen: () => myCard(false) },
   { ...PARTNER, screen: () => partnersCard(savePartnerByCode, false) },
   { ...PARTNER_SIGNED_IN, screen: () => partnersCard(undefined, false) },

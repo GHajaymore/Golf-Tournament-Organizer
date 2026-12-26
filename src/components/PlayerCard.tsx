@@ -20,7 +20,7 @@ import { answersOf, figuresOf, holedIn, keptCard, marksOf, pickedUpAt, saysMore,
 import { cardWorking, strokesOnHole, type HandicapParts, type Working } from "@/lib/domain/figure-working";
 import { FigureWhy } from "./FigureWhy";
 import { useFormatting } from "./CurrencyProvider";
-import { certifyPrompt, certifiedNote, LOCKED_CARD_REFUSAL } from "@/lib/domain/card-approval";
+import { CARD_CHANGED_BEFORE_SIGNING, certifyPrompt, certifiedNote, LOCKED_CARD_REFUSAL } from "@/lib/domain/card-approval";
 import { scoreRefusalWords } from "@/lib/domain/score-refusal";
 import type { DrawnFor } from "@/lib/domain/card-drawn-for";
 import { Icon } from "./Icon";
@@ -287,7 +287,7 @@ function OneCard({
   /** The round and player these holes are entered for, as drawn: the server refuses them for any other (`drawnForAnother`). */
   const [drawnFor] = useState<DrawnFor>(() => ({ stageId, playerId }));
   /** The card as the server held it when this screen was drawn — the queue's starting point for "Sent". */
-  const [drawnCard] = useState<KeptHole[]>(() => Array.from({ length: holes }, (_, i) => initialStrokes[i] ?? null));
+  const [drawnCard] = useState(kept);
 
   const filled = strokes.filter((s) => s != null).length;
   const complete = filled >= holes;
@@ -379,16 +379,18 @@ function OneCard({
       const res = await saveScorecard(stageId, playerId, figuresOf(value), revision, from ? figuresOf(read) : undefined, { pickUps: marksOf(value), drawnFor, ...inOrder });
       if (!res.ok && res.refused) throw refusalThrown(refusalOf(res, res.refused));
       if (!res.ok) return { ok: false, conflict: { revision: res.conflict.revision, strokes: keptCard(res.conflict.strokes, res.conflict.pickUps, holes), words: res.conflict.words }, ...ordered(res) };
+      return { ok: true, status: res.status, revision: res.revision, stored: keptCard(res.stored, res.storedPickUps, holes), ...ordered(res) };
+    },
+    /**
+     * The badge is what the SERVER says the card is, not what this screen
+     * guessed a save would do to it: a save takes the signature back only
+     * when the numbers changed. Guessed here, a queued card going up
+     * unchanged a moment after the player signed told them they had not.
+     */
+    status: (now) => {
       setError("");
       setApprovedSince(false);
-      /**
-       * The badge is what the SERVER says the card is, not what this screen
-       * guessed a save would do to it: a save takes the signature back only
-       * when the numbers changed. Guessed here, a queued card going up
-       * unchanged a moment after the player signed told them they had not.
-       */
-      setState(res.status);
-      return { ok: true, revision: res.revision, stored: keptCard(res.stored, res.storedPickUps, holes), ...ordered(res) };
+      setState(now);
     },
     shown: () => latest.current,
     take: (taken) => {
@@ -440,7 +442,8 @@ function OneCard({
     // Nothing to decide and nothing to send: the last send did land. A score said to be holed that the club has only as a
     // figure is the same score, and still goes, unless the card is signed (`saysMore`). So does a card the same as the club's
     // with a hole an older save may still change: nothing was sent for it, and the 5 landed under a 4 marked "Sent" (20 Dec 2026).
-    const waits = !locked && state !== "certified" && card.inDoubt(back.card);
+    // On a signed card too (26 Dec 2026): the same figures leave the signature where it is.
+    const waits = !locked && card.inDoubt(back.card);
     if (!waits && cardRevision(answersOf(back.card)) === cardRevision(answersOf(clubs)) && !saysMore(back.card, clubs)) return;
     const ask = back.asked.length > 0 ? { club: clubs, asked: back.asked, cleared: back.asked.some((i) => clearedSince(card.recoveredOver?.[i], clubs[i])) } : null;
     setFound(ask);
@@ -498,8 +501,7 @@ function OneCard({
             setFound(null);
             foundNow.current = null;
             putCard(next);
-            if (state === "certified") card.tookTheClubs(found.asked);
-            else card.theirs(found.asked, mine);
+            card.theirs(found.asked, mine, state === "certified");
             // The club holds exactly this, and nothing from here can still land: nothing to send. Otherwise it goes, with the holes nobody disagrees about.
             if (cardRevision(next) === cardRevision(found.club) && !card.inDoubt(next)) card.settle(next);
             else card.push(next);
@@ -711,22 +713,29 @@ function OneCard({
         // told what the row now holds, so the same card is not sent again.
         //
         // (The dispute path above deliberately does NOT save first — see it.)
-        const saved = await card.saveNow();
-        // Certifying is a statement under Rule 3.3b that these hole scores are
-        // right, so the player reads what the club changed before they sign it,
-        // and signs nothing while a hole is being asked about.
-        if (saved === "changed") setClubChanged((said) => said.replace(/Check it\.$/, "Check it, then certify."));
-        if (saved === "not-saved") setError("Couldn't save that card.");
-        if (saved !== "saved") return;
-        const signed = await certifyScorecard(stageId, playerId, drawnFor);
-        if (!signed.ok) {
-          sayRefused(signed.error ?? "Couldn't certify that card.");
+        //
+        // Twice at most. A hole that changed at the club between the save and the signature is not signed (`certifyCard`): the second
+        // save brings it here and says it. Where only this player's own later press went in between, their card is signed as it is.
+        for (const again of [false, true]) {
+          const saved = await card.saveNow();
+          // Certifying is a statement under Rule 3.3b that these hole scores are
+          // right, so the player reads what the club changed before they sign it,
+          // and signs nothing while a hole is being asked about.
+          if (saved === "changed") setClubChanged((said) => said.replace(/Check it\.$/, "Check it, then certify."));
+          if (saved === "not-saved") setError("Couldn't save that card.");
+          if (saved !== "saved") return;
+          const signed = await certifyScorecard(stageId, playerId, drawnFor, card.read());
+          if (!signed.ok && !again && signed.error === CARD_CHANGED_BEFORE_SIGNING) continue;
+          if (!signed.ok) {
+            sayRefused(signed.error ?? "Couldn't certify that card.");
+            return;
+          }
+          setClubChanged("");
+          card.signed(signed.writeNo);
+          setState("certified");
+          setNote(certifiedNote(staffApproves));
           return;
         }
-        setClubChanged("");
-        card.signed();
-        setState("certified");
-        setNote(certifiedNote(staffApproves));
       } catch (e) {
         // The save that goes before the signature is refused by a throw, its reason in the digest.
         sayRefused(noSignal(e) ? NOT_SIGNED_NO_SIGNAL : scoreRefusalWords(e) || "Couldn't certify that card.");

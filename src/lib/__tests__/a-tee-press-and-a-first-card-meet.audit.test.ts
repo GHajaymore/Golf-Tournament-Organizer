@@ -270,7 +270,7 @@ async function medal(policy: Policy, format = "Stroke Play", rounds = 1): Promis
 /** Dan's first card in a round (Round 1 unless told), through the sink every card door writes through: the card, then the round's freeze (`writeScorecard`). */
 async function firstCard(t: Made, stageId: string = t.round): Promise<unknown> {
   const event = await prisma.event.findUniqueOrThrow({ where: { id: t.event } });
-  return writeScorecard({ eventId: t.event, stageId, playerId: t.dan, strokes: DANS_CARD, settings: settingsOf(event), role: "admin" });
+  return writeScorecard({ eventId: t.event, stageId, playerId: t.dan, strokes: DANS_CARD, settings: settingsOf(event), role: "admin", by: "zz desk" });
 }
 
 /**

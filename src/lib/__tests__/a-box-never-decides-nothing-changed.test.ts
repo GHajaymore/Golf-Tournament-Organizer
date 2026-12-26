@@ -205,6 +205,7 @@ const FORMS_JUDGED: Record<string, Record<string, string>> = {
     "country !== props.country": STILL_OPEN,
     "brandDisplay !== props.brandDisplay": STILL_OPEN,
   },
+  "src/components/PlayCardStep.tsx": { "res.error === CARD_CHANGED_BEFORE_SIGNING": "which refusal the club gave to Certify: the card is saved again and signed once more, whatever the screen holds" },
   "src/components/PlayClient.tsx": { "g.key === group": WHICH },
   "src/components/PlaySettings.tsx": { "teeId !== defaultTeeId": STILL_OPEN },
   "src/components/RegistrationClient.tsx": { "v === p.id": WHICH, "rowSaid.at === p.id": WHICH, "linkFor === p.id": WHICH },

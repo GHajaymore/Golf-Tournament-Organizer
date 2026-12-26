@@ -35,7 +35,8 @@ import { isHeadToHead } from "@/lib/stage-types";
 import { needsTeams } from "@/lib/formats";
 import { signsCards } from "@/lib/tournament-shape";
 import { skinsRoundClosed } from "@/lib/domain/skins";
-import { figuresOf, keptCard, type KeptHole } from "@/lib/domain/phone-card";
+import { answersOf, figuresOf, keptCard, type KeptHole } from "@/lib/domain/phone-card";
+import { cardRevision } from "@/lib/domain/pending-card";
 import { storedPickUpMarks } from "@/lib/domain/pick-up-mark";
 import { expiryNotice, expiryShort, hoursLeft } from "@/lib/domain/round-expiry";
 import { casualKeepRefusalFor } from "@/lib/services/close-terms";
@@ -487,7 +488,7 @@ async function playRound({ session, searchParams }: { session: PlaySession; sear
       const ownComplete = figuresOf(entered).filter((h) => h !== null && h > 0).length >= holeCount;
       const signsHere = signsCards(event.shape);
       const cardCheck: EndCheckView | undefined = signsHere
-        ? { kind: "card", drawnFor: { stageId: session.stageId, playerId: session.playerId }, complete: ownComplete, status: existing?.status ?? "entered", disputable: checkOn }
+        ? { kind: "card", drawnFor: { stageId: session.stageId, playerId: session.playerId }, revision: cardRevision(answersOf(entered)), complete: ownComplete, status: existing?.status ?? "entered", disputable: checkOn }
         : undefined;
 
       return (

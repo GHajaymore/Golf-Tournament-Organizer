@@ -187,8 +187,10 @@ export function cardAnswered<C extends KeptCell>(club: ClubCard<C>, n: number, a
  *
  * Set aside is a hole where the screen does not show what this phone had: another score is drawn in its place, or it was cleared
  * here and is not blank at the club. A copy that does not say what the club had says nothing with a blank. A hole the copy has as
- * the card shows it is never set aside: the person put it there, and it goes. On a card that is SIGNED nothing goes by itself, so
- * such a hole is settled, and what was sent there is forgotten, as signing it here would. With no copy, every hole remembered is
+ * the card shows it is never set aside: the person put it there, and it goes. On a card that is SIGNED, from a page that says no
+ * order, nothing goes by itself (`signed`), so such a hole is settled, and what was sent there is forgotten, as signing it here
+ * would. Where the presses are numbered it goes on a signed card too: the same figures leave the signature as it is, and a 5 this
+ * phone sent before its 4 is then an old press, however late it lands (26 Dec 2026). With no copy, every hole remembered is
  * set aside (U4): there is nothing to say who put the score on the card. Drawn holding what this phone remembers, a hole was heard
  * of, and is forgotten.
  *

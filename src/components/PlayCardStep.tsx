@@ -18,7 +18,7 @@ import { computeStrokeCard, stablefordPointsForHole, modifiedStablefordForHole }
 import { toParText } from "@/lib/domain/stroke";
 import { cardPickUps, pickUpFigure, pointsTableOf } from "@/lib/domain/card-points";
 import { answersOf, figuresOf, holedIn, keptCard, marksOf, pickedUpAt, type KeptHole } from "@/lib/domain/phone-card";
-import { certifyPrompt } from "@/lib/domain/card-approval";
+import { CARD_CHANGED_BEFORE_SIGNING, certifyPrompt } from "@/lib/domain/card-approval";
 import { askedNow, takenInWords } from "@/lib/domain/card-write";
 import { cardRevision, noSignal, NOT_SIGNED_NO_SIGNAL, refusalOf, refusalThrown, setAsideWords, strokeCardKeptAs, type CardsKeptBy } from "@/lib/domain/pending-card";
 import { ordered, type SaveFrom } from "@/lib/domain/save-order";
@@ -96,7 +96,7 @@ export function PlayCardStep(props: PlayProps) {
    */
   const holeCount0 = props.holes || props.pars?.length || 18;
   // The card as the server held it when this page was drawn: every hole on it is "Sent".
-  const [drawnCard] = useState<KeptHole[]>(() => Array.from({ length: holeCount0 }, (_, i) => props.card?.[i] ?? null));
+  const [drawnCard] = useState(kept);
   /**
    * The round and player this page was drawn for, the phone's own card whichever card is saved. The round code's save
    * goes to the round the phone is signed in to NOW, so a tab left open on an earlier round is refused (`drawnForAnother`).
@@ -127,7 +127,7 @@ export function PlayCardStep(props: PlayProps) {
     }
     // READ BACK: the card as the row now holds it, so "Sent" is the record's word.
     const stored = held ?? keptCard([], [], holeCount0);
-    return { ok: true, revision: cardRevision(answersOf(stored)), stored, ...ordered(res) };
+    return { ok: true, status: res.status, revision: cardRevision(answersOf(stored)), stored, ...ordered(res) };
   };
   /** Who keeps cards on this phone, as the list above them reads it (`KeptCards`): the code's own round and name. */
   const reader = props.keptCards?.reader;
@@ -145,6 +145,11 @@ export function PlayCardStep(props: PlayProps) {
     // hole is in, then sent on its own.
     holding: !!props.submitWhole && card.filter((h) => typeof h === "number" && h > 0).length < holeCount0,
     write: (strokes, read, _revision, from) => saveByCode(strokes, read, from),
+    // Still certified, or not: the club's word, as on My card. A score that changes a certified card takes the signature off.
+    // The committee's approval is no signature of the player's: it changes nothing here, and Certify is refused with its reason.
+    status: (now) => {
+      if (now !== "approved") setCertified(now === "certified");
+    },
     shown: () => cardNow.current,
     take: (taken) => {
       putCard(taken.card);
@@ -257,31 +262,36 @@ export function PlayCardStep(props: PlayProps) {
       // numbers nobody stored. Same order as the console's own card, and a hole
       // still on its way goes before it (`saveNow`): the last hole is tapped
       // and the card signed in one breath.
-      let saved: Awaited<ReturnType<typeof cardQueue.saveNow>>;
-      try {
-        saved = await cardQueue.saveNow();
-      } catch (e) {
-        setError(noSignal(e) ? NOT_SIGNED_NO_SIGNAL : scoreRefusalWords(e) || "Couldn't save that card.");
+      // Twice at most: a card that changed at the club after that save is not signed, and the second save brings it here, as on My card.
+      for (const again of [false, true]) {
+        let saved: Awaited<ReturnType<typeof cardQueue.saveNow>>;
+        try {
+          saved = await cardQueue.saveNow();
+        } catch (e) {
+          setError(noSignal(e) ? NOT_SIGNED_NO_SIGNAL : scoreRefusalWords(e) || "Couldn't save that card.");
+          return;
+        }
+        // Signing says these scores are right (Rule 3.3b), so the player reads what the club changed before they sign it.
+        if (saved === "changed") setClubChanged((said) => said.replace(/Check it\.$/, "Check it, then certify."));
+        if (saved === "not-saved") setError("Couldn't save that card.");
+        if (saved !== "saved") return;
+        let res: Awaited<ReturnType<typeof certifyPlayCard>>;
+        try {
+          res = await certifyPlayCard(drawnFor, cardQueue.read());
+        } catch (e) {
+          setError(noSignal(e) ? NOT_SIGNED_NO_SIGNAL : "Couldn't certify that card. Press Certify again.");
+          return;
+        }
+        if (!res.ok && !again && res.error === CARD_CHANGED_BEFORE_SIGNING) continue;
+        if (!res.ok) {
+          setError(res.error ?? "Couldn't certify that card.");
+          return;
+        }
+        setClubChanged("");
+        cardQueue.signed(res.writeNo);
+        setCertified(true);
         return;
       }
-      // Signing says these scores are right (Rule 3.3b), so the player reads what the club changed before they sign it.
-      if (saved === "changed") setClubChanged((said) => said.replace(/Check it\.$/, "Check it, then certify."));
-      if (saved === "not-saved") setError("Couldn't save that card.");
-      if (saved !== "saved") return;
-      let res: Awaited<ReturnType<typeof certifyPlayCard>>;
-      try {
-        res = await certifyPlayCard(drawnFor);
-      } catch (e) {
-        setError(noSignal(e) ? NOT_SIGNED_NO_SIGNAL : "Couldn't certify that card. Press Certify again.");
-        return;
-      }
-      if (!res.ok) {
-        setError(res.error ?? "Couldn't certify that card.");
-        return;
-      }
-      setClubChanged("");
-      cardQueue.signed();
-      setCertified(true);
     });
   };
 
@@ -352,7 +362,7 @@ export function PlayCardStep(props: PlayProps) {
       <Shell brand={props.brand} notice={props.expiryNotice} short={props.expiryShort} boardHref={props.boardHref}>
         {header}
         {bar}
-        <GroupPart part="follow" view={props.group} holes={holeCount} firstHole={props.firstHole ?? 1} pars={pars} check={props.endCheck} />
+        <GroupPart part="follow" view={props.group} holes={holeCount} firstHole={props.firstHole ?? 1} pars={pars} check={props.endCheck} onSigned={cardQueue.signed} />
         {signOut}
       </Shell>
     );

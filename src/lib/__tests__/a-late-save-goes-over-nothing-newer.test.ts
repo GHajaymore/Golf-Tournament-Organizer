@@ -67,7 +67,7 @@ const putMatch = (v: Value) =>
   });
 const holdsCard = () => JSON.parse(String(fake.scorecard.t.row!.strokes))[0] as Value;
 const holdsMatch = () => JSON.parse(String(fake.match.t.row!.holes))[0] as Value;
-const card = { eventId: "e", stageId: "s", playerId: "p", settings: DEFAULT_SETTINGS, role: "admin" as const };
+const card = { eventId: "e", stageId: "s", playerId: "p", settings: DEFAULT_SETTINGS, role: "admin" as const, by: "zz-ann" };
 
 /** What the save says of its order: one page, which has heard nothing back, and this press the last on hole 1. */
 const inTurn = (nth: number) => ({ from: { p: "zzannspage1", seen: 0, n: [nth + 1, ...new Array<null>(NINE - 1).fill(null)] }, writer: "zz-ann" });

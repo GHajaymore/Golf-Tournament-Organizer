@@ -1,11 +1,10 @@
-import { cloneElement, type ReactElement } from "react";
 import { describe, expect, it } from "vitest";
 // First, before any screen: the stand-ins are there.
 import {
-  aFreshPhoneForEachRow, asking, backTo, byRoundCode, club, DESK_CASUAL, DESK_SAVED, DESK_SIDE, doing, drawn, end, enter, MY_CARD, n, nextOut, open, out, phone, press, put, reload, ROUND_CODE, says, screen, settle, shut, TEAM, tryAgain, wait,
+  aFreshPhoneForEachRow, asking, backTo, club, DESK_CASUAL, DESK_SAVED, DESK_SIDE, doing, drawn, end, enter, MY_CARD, n, nextOut, open, out, phone, press, put, reload, ROUND_CODE, says, screen, settle, shut, TEAM, tryAgain, wait,
   type Card, type Door, type Save,
 } from "./lost-score-doors";
-import { aClubThatReadsTheOrder, DESK_CARDS_IN_ORDER, FROM_BEFORE, IN_ORDER, MATCH_CARD_IN_ORDER, MY_CARD_IN_ORDER, PARTNERS_IN_ORDER, ROUND_CODE_IN_ORDER, row, SIDE_CARD_IN_ORDER, TAPPED_IN_ORDER, theClubPuts } from "./ordered-doors";
+import { aClubThatReadsTheOrder, certifiedAtTheClub, DESK_CARDS_IN_ORDER, FROM_BEFORE, IN_ORDER, MATCH_CARD_IN_ORDER, MY_CARD_IN_ORDER, PARTNERS_IN_ORDER, ROUND_CODE_IN_ORDER, row, SIDE_CARD_IN_ORDER, TAPPED_IN_ORDER, theClubPuts } from "./ordered-doors";
 
 /**
  * THE CLUB'S FIGURE IS CHOSEN, AND THIS PAGE'S OWN OLDER SAVE LANDS (26 Dec 2026). A person is put two figures for one hole and presses
@@ -34,6 +33,8 @@ const loseAll = async () => {
 };
 /** Does the page say anything at all of a score that is not as it was entered here? */
 const told = () => /not on the (card|match)|changed at the club|another score|is now \d|not saved|not sent/i.test(says());
+/** What the button to sign a player's own card says. */
+const badge = () => (/Certify my card/.test(says()) ? "Certify my card" : /\bCertified\b/.test(says()) ? "Certified" : "neither");
 /** For a red: what the page did say. */
 const page = () => `the page says: "${says().replace(/\s+/g, " ").trim()}"`;
 
@@ -171,25 +172,48 @@ describe.each(OWN)("the club's figure is chosen on a card found on the phone, $n
     expect(end(), page()).toEqual(stands([6, n, n, n]));
   });
 
-  it("KNOWN LIMIT, a SIGNED card: theirs is chosen and nothing is sent, so the 6 that lands after it is at the club under a 4 that says Certified", async () => {
-    const whole: Card = [4, 4, 4, 4];
+  /**
+   * A CERTIFIED card, and a 6 entered on it that nobody answers for (case 4 of the ruling on a signed card, 26 Dec 2026). A person's own
+   * score on their own card comes in and takes the signature off, so the 6 is a press like any other, and so is the 4 chosen over it.
+   */
+  const whole: Card = [4, 4, 4, 4];
+  const askedOnACertifiedCard = async () => {
     await open(d, whole);
+    expect(certifiedAtTheClub().ok).toBe(true);
+    await reload();
+    expect(badge(), "CONTROL: the page is drawn certified").toBe("Certified");
     await put(1, 6);
     const first = await nextOut();
     await doing(first.lose);
     await shut();
     await loseAll();
     const opened = club.carried.length;
-    const signed = d === ROUND_CODE_IN_ORDER ? byRoundCode({ signed: true, cardWriteNo: row.writeNo }) : cloneElement(d.screen() as ReactElement<{ status: string }>, { status: "certified" });
-    await backTo(signed);
+    await backTo(d.screen());
     await settle();
-    expect({ asked: asking(), screen: screen()[0], club: [...club.held] }, "CONTROL: asked, on a signed card").toEqual({ asked: true, screen: 6, club: whole });
+    expect({ asked: asking(), screen: screen()[0], club: [...club.held], sent: club.carried.length - opened }, "CONTROL: asked, on a certified card, and nothing went").toEqual({ asked: true, screen: 6, club: whole, sent: 0 });
+    return { first, opened };
+  };
+
+  it("a CERTIFIED card: theirs is chosen and goes as a press, so the 6 that lands after it is an older one: the 4 stands, and the card is still certified", async () => {
+    const { first, opened } = await askedOnACertifiedCard();
     await press(THEIRS);
     await settle();
-    expect({ ...end(), sent: club.carried.length - opened }, "CONTROL: the 4 is chosen, and nothing went").toEqual({ ...stands(whole), sent: 0 });
+    expect({ ...end(), sent: club.carried.length - opened, row: row.status, badge: badge() }, page()).toEqual({ ...stands(whole), sent: 1, row: "certified", badge: "Certified" });
     await doing(first.arrive);
     await settle();
-    expect({ ...end(), sent: club.carried.length - opened, certified: /\bCertified\b/.test(says()) }, page()).toEqual({ club: [6, 4, 4, 4], screen: whole, asked: false, sent: 0, certified: true });
+    expect({ ...end(), sent: club.carried.length - opened, row: row.status, badge: badge() }, page()).toEqual({ ...stands(whole), sent: 1, row: "certified", badge: "Certified" });
+  });
+
+  it("the same with the 6 landing before the choice: the 4 stands, the card is not certified and does not say so, and Certify signs it again", async () => {
+    const { first } = await askedOnACertifiedCard();
+    await doing(first.arrive);
+    expect({ club: club.held[0], row: row.status }, "CONTROL: the 6 is in, and took the certificate off").toEqual({ club: 6, row: "entered" });
+    await press(THEIRS);
+    await settle();
+    expect({ ...end(), row: row.status, badge: badge() }, page()).toEqual({ ...stands(whole), row: "entered", badge: "Certify my card" });
+    await press(/Certify my card/);
+    await settle();
+    expect({ ...end(), row: row.status, badge: badge(), signed: club.signed.length }, page()).toEqual({ ...stands(whole), row: "certified", badge: "Certified", signed: 1 });
   });
 });
 

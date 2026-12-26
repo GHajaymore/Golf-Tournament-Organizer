@@ -103,7 +103,7 @@ async function roundWith(countBest: number, onSide: Who[]) {
   ).id;
   const teamId = (await prisma.team.create({ data: { eventId, stageId, name: `${TAG} side ${made}`, seed: 1 } })).id;
   await prisma.teamMember.createMany({ data: onSide.map((who, position) => ({ teamId, playerId: p[who], position })) });
-  const save = (strokes: (number | null)[]) => writeScorecard({ eventId, stageId, playerId: p.scorer, strokes, settings: DEFAULT_SETTINGS, role: "admin" });
+  const save = (strokes: (number | null)[]) => writeScorecard({ eventId, stageId, playerId: p.scorer, strokes, settings: DEFAULT_SETTINGS, role: "admin", by: "zz desk" });
   // The card opened and saved with nothing on it: a row, and no round begun by it.
   await save(EMPTY);
   expect(await prisma.roundHandicap.count({ where: { stageId, frozen: { not: null } } }), "an empty card froze the round").toBe(0);

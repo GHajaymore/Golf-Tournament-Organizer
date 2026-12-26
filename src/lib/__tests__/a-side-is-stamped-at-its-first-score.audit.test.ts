@@ -66,7 +66,7 @@ async function cleanup() {
 }
 
 const save = (stageKey: string, who: string, strokes: (number | null)[], readCard?: (number | null)[]) =>
-  writeScorecard({ eventId, stageId: stage[stageKey], playerId: player[who], strokes, settings: DEFAULT_SETTINGS, role: "admin", ...(readCard ? { readCard } : {}) });
+  writeScorecard({ eventId, stageId: stage[stageKey], playerId: player[who], strokes, settings: DEFAULT_SETTINGS, role: "admin", by: "zz desk", ...(readCard ? { readCard } : {}) });
 
 /** What a player's own card in the Best Ball round holds, read on the client `scoreWrite` hands over. */
 const ownCard = (who: string) => async (db: ScoreDb) =>

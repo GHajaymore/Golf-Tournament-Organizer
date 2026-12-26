@@ -310,6 +310,7 @@ async function buildFinished(orgId: string, courseId: string, teeId: string, tok
         strokes: demoCard(`${token}:${position}`, i, DEMO_FIELD[i][1]),
         settings,
         role: "admin",
+        by: "The committee",
       });
     }
   }
@@ -415,7 +416,7 @@ export async function advanceDemoReplay(input: { mark: string; at?: Date }): Pro
       // Nothing to write when every played hole already reads the script.
       if (next.every((s, h) => s === (before[h] ?? null))) continue;
       try {
-        await writeScorecard({ eventId: event.id, stageId: stage.id, playerId: player.id, strokes: next, settings, role: "admin" });
+        await writeScorecard({ eventId: event.id, stageId: stage.id, playerId: player.id, strokes: next, settings, role: "admin", by: "The committee" });
       } catch {
         // One card that will not take a write (say, locked) does not stop the rest of the field.
         continue;

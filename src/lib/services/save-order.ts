@@ -93,6 +93,16 @@ export function stampsOf(card: CardInOrder, after: readonly SavedCell[], page: P
   return after.some((v, i) => v !== (card.before[i] ?? null)) ? { sends, writeNo: { increment: 1 } } : { sends };
 }
 
+/**
+ * What signing a card writes of its order (Rule 3.3b, 26 Dec 2026): the player has said every hole of it, so it is a press on them
+ * all, as a Clear is. A score pressed before it and still on its way is then an older one (line 2), and a page that has not heard
+ * the number is asked (line 6). The figures stay as they are: signed on hole 7 for a 4, the card took a 5 from before it.
+ */
+export const stampsOfTheWhole = (card: CardInOrder): { sends: string; writeNo: { increment: 1 } } => ({
+  sends: sendsColumn(sendsAfter({ sends: card.sends, no: card.writeNo + 1, before: card.before, after: card.before, page: null, took: [], whole: true })),
+  writeNo: { increment: 1 },
+});
+
 /** The card's number once that write is in: moved on where a hole changed. */
 export const numberAfter = (card: CardInOrder, after: readonly SavedCell[]): number => (after.some((v, i) => v !== (card.before[i] ?? null)) ? card.writeNo + 1 : card.writeNo);
 

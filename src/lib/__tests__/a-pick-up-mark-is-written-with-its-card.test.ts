@@ -52,6 +52,8 @@ const fake = vi.hoisted(() => {
 vi.mock("@/lib/services/course-not-chosen", async (orig) => ({ ...(await orig<object>()), courseNotChosenRefusal: async () => null }));
 vi.mock("@/lib/db", () => ({ prisma: fake.prisma }));
 vi.mock("@/lib/services/tournament-status", () => ({ refuseScoreWriteIfCompleted: async () => null }));
+/** The club's record of a certificate taken off: its line is `a-certificate-is-a-press-on-every-hole.audit`'s. */
+vi.mock("@/lib/services/action-shared", async (orig) => ({ ...(await orig<object>()), logAudit: async () => {}, roundWordsFor: async () => "Round 1" }));
 vi.mock("@/lib/services/round-handicap", () => ({ freezeRoundHandicaps: async () => {}, handicapsFollowAgain: async () => false }));
 
 const { writeScorecard, NO_PICK_UP_HERE_REFUSAL } = await import("@/lib/services/scorecard-write");
@@ -64,7 +66,7 @@ const at = <T,>(base: readonly T[], changes: Record<number, T>): T[] => base.map
 const NONE: Marks = new Array(9).fill(N);
 
 const save = (strokes: Card, more: Partial<Parameters<typeof writeScorecard>[0]> = {}) =>
-  writeScorecard({ eventId: "e", stageId: "s", playerId: "p", strokes, settings: DEFAULT_SETTINGS, role: "admin", ...more });
+  writeScorecard({ eventId: "e", stageId: "s", playerId: "p", strokes, settings: DEFAULT_SETTINGS, role: "admin", by: "zz desk", ...more });
 const given = (strokes: Card, marks: Marks | null, status = "entered") => {
   fake.state.row = { id: "zz-card", eventId: "e", stageId: "s", playerId: "p", status, strokes: JSON.stringify(strokes), pickUpMarks: marks ? JSON.stringify(marks) : null, certifiedBy: status === "certified" ? "zz" : "" };
 };

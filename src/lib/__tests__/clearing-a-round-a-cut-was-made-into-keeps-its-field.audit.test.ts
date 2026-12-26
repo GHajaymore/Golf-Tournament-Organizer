@@ -82,7 +82,7 @@ async function tournament(format: "stroke" | "match", first: Record<string, unkn
     p.push(id);
   }
   const type = (playerId: string, strokes: (number | null)[]) =>
-    writeScorecard({ eventId, stageId: r2, playerId, strokes, settings: DEFAULT_SETTINGS, role: "admin" });
+    writeScorecard({ eventId, stageId: r2, playerId, strokes, settings: DEFAULT_SETTINGS, role: "admin", by: "zz desk" });
   return { eventId, r1, r2, p, flights, type };
 }
 type T = Awaited<ReturnType<typeof tournament>>;

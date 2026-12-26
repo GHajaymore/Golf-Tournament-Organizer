@@ -94,6 +94,8 @@ export interface ClaimResult {
   card?: (number | null)[];
   /** What that row says of each hole beside those strokes: true picked up, false holed out, null not said. */
   pickUps?: (boolean | null)[];
+  /** The status that card has after a save (`SaveCardResult`): whether it is still certified is the club's to say, never the phone's to guess. */
+  status?: string;
   /** A side's card in a match, beside `card`: "P" where the ball was picked up (C3, 12 Dec 2026). */
   cells?: CardCell[];
   /** A match card refused because it changed since it was read: the card as it stands, "P" where the ball was picked up. */
@@ -890,6 +892,7 @@ export async function savePlayCard(strokes: (number | null)[], opts?: PlaySaveOp
   let stored: (number | null)[] = [];
   let marks: (boolean | null)[] = [];
   let said: OrderAnswer = {};
+  let status = "";
   try {
     const result = await writeScorecard({
       eventId: session.eventId,
@@ -898,6 +901,7 @@ export async function savePlayCard(strokes: (number | null)[], opts?: PlaySaveOp
       strokes,
       settings,
       role: "player",
+      by: session.playerName,
       expectedRevision: undefined,
       ...(opts?.read !== undefined ? { readCard: opts.read as (number | null)[] } : {}),
       pickUps: opts?.pickUps,
@@ -913,6 +917,7 @@ export async function savePlayCard(strokes: (number | null)[], opts?: PlaySaveOp
     }
     stored = result.stored;
     marks = result.storedPickUps;
+    status = result.status;
     said = ordered(result);
   } catch (e) {
     // `writeScorecard` throws on an invalid payload, a partial card that is
@@ -933,7 +938,7 @@ export async function savePlayCard(strokes: (number | null)[], opts?: PlaySaveOp
   boardChanged(session.eventId);
   revalidatePath("/", "layout");
   // The card as the row holds it, so the phone's "Sent" is the record's word.
-  return { ok: true, card: stored, pickUps: marks, ...said, ...(kept.applies && kept.ok ? { epoch: kept.epoch } : {}) };
+  return { ok: true, card: stored, pickUps: marks, status, ...said, ...(kept.applies && kept.ok ? { epoch: kept.epoch } : {}) };
 }
 
 /**
@@ -953,8 +958,10 @@ export async function savePlayCard(strokes: (number | null)[], opts?: PlaySaveOp
  * reason `savePlayCard` gives at length — and is recorded by name, because a
  * code holder has no account and the record's job is to say who claimed the
  * scores were right.
+ *
+ * `shown`: the card on that screen, by its revision. Another card at the club is not signed (`certifyCard`).
  */
-export async function certifyPlayCard(drawnFor?: DrawnFor): Promise<ClaimResult> {
+export async function certifyPlayCard(drawnFor?: DrawnFor, shown?: string): Promise<ClaimResult> {
   const session = await getPlaySession();
   if (!session) return { ok: false, error: await playEndedWords() };
   const anothers = drawnForAnother(drawnFor, { stageId: session.stageId, playerId: session.playerId });
@@ -986,12 +993,14 @@ export async function certifyPlayCard(drawnFor?: DrawnFor): Promise<ClaimResult>
   const notStarted = await playRefusedBecause(session.eventId);
   if (notStarted) return { ok: false, error: notStarted };
 
+  let signed: { writeNo: number };
   try {
-    await certifyCard({
+    signed = await certifyCard({
       eventId: session.eventId,
       stageId: session.stageId,
       playerId: session.playerId,
       by: session.playerName,
+      shown,
     });
   } catch (e) {
     // Refused rather than crashed — no card yet, or one the committee has
@@ -1002,7 +1011,7 @@ export async function certifyPlayCard(drawnFor?: DrawnFor): Promise<ClaimResult>
   await logAudit(session.eventId, "card.certify", "Card certified via round code", { actor: session.playerName });
   boardChanged(session.eventId);
   revalidatePath("/", "layout");
-  return { ok: true };
+  return { ok: true, writeNo: signed.writeNo };
 }
 
 /**

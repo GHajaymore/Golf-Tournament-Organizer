@@ -5683,6 +5683,7 @@ export async function saveScorecard(
     strokes,
     settings,
     role: session.role,
+    by: session.name,
     expectedRevision,
     ...(readCard !== undefined ? { readCard } : {}),
     pickUps: says?.pickUps,
@@ -9998,7 +9999,9 @@ export async function importScores(
    *
    * And a file that CHANGES an accepted card sends it back to returned. The
    * strokes were overwritten under an "approved" status, so a result moved
-   * without the committee seeing it move.
+   * without the committee seeing it move. A card its player CERTIFIED is
+   * returned by whoever imported it too, once the file changes it: the player's
+   * name stood over figures they had never seen. The same figures leave both.
    */
   const cardHoles = holesPlayed(stage.holes);
   const returnedBy = { certifiedBy: `${importedBy || "The committee"} (from a file)`, certifiedAt: new Date() };
@@ -10090,11 +10093,11 @@ export async function importScores(
       const status =
         before?.status === "disputed"
           ? null
-          : before?.status === "approved"
+          : before?.status === "approved" || before?.status === "certified"
             ? same
               ? null
               : "certified"
-            : finished && said && before?.status !== "certified"
+            : finished && said
               ? "certified"
               : null;
       // What the row holds now, read inside the write's transaction (Best Ball only): a file imported twice starts no side.
@@ -10890,7 +10893,9 @@ export async function certifyScorecard(
   playerId: string,
   /** The round and player the card on the screen was drawn for: a signature is for the hole scores somebody was looking at. */
   drawnFor?: DrawnFor,
-): Promise<{ ok: boolean; error?: string }> {
+  /** The card on that screen, by its revision: another card at the club is not signed (`certifyCard`). A page from before this sends none. */
+  shown?: string,
+): Promise<{ ok: boolean; error?: string; /** The card's number now that it is signed: what the page has seen from here on. */ writeNo?: number }> {
   stageId = oneId(stageId) ?? "";
   playerId = oneId(playerId) ?? "";
   try {
@@ -10914,9 +10919,9 @@ export async function certifyScorecard(
      * question and the play surface asks a different one.
      */
     // A guest has no address: their name signs, as a round code's holder does.
-    await certifyCard({ eventId, stageId, playerId, by: session.email || session.name });
+    const { writeNo } = await certifyCard({ eventId, stageId, playerId, by: session.email || session.name, shown });
     await refresh(eventId);
-    return { ok: true };
+    return { ok: true, writeNo };
   } catch (e) {
     return refusalAnswer(e);
   }

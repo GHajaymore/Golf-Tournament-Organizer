@@ -279,7 +279,6 @@ export function approvedWords(approved: number, left: readonly { match: string; 
 /** The card is kept and the result is not worked from it: another result, a sign-off or a dispute landed while it was being saved. */
 export const RESULT_STANDS_MEANWHILE = "A result was entered or signed off for this match while you were saving. It stands. Reload to see it.";
 export const NOT_FINISHED_TO_DISPUTE = "This match isn't finished yet, so there's no result to dispute.";
-export const CARD_CHANGED_BEFORE_SIGNING = "This card was changed while you were signing it, so it is not signed. Reload it, check it and sign again.";
 
 /**
  * THE MATCHES SCORE ENTRY NAMES WITH A STROKE OR A CLEAR: what the club last said it held, the entry it keeps under that, which is
