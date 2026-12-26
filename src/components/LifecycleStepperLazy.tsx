@@ -12,7 +12,7 @@ import type { StepperPress } from "./LifecycleStepper";
  * a casual round's one screen and the eventless club screens never download it (`weight.spec.ts`). Rendered on the server
  * (`ssr` is left on), so the first paint is the same.
  */
-const Stepper = dynamic(() => orNeedsSignal(() => import("./LifecycleStepper").then(({ LifecycleStepper }) => LifecycleStepper)));
+const Stepper = dynamic(() => orNeedsSignal(() => import("./LifecycleStepper").then(({ LifecycleStepper }) => LifecycleStepper)), { loading: () => null });
 
 export function LifecycleStepperLazy({
   track,
