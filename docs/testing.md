@@ -680,8 +680,18 @@ name, and its report is the artifact `report-mutation-<part>`.
 tried against the WHOLE unit suite, and when nothing catches it the timer cuts it off after 8 to 14 minutes of
 one core: a plain timeout. There were 37 on 23 Dec 2026, every one of that kind, and they are tried again every
 night (`withoutPlainTimeouts`, since 15 Dec; a mutant whose tests crashed as well, since 25 Dec): on 20 Dec, 2,477 of 2,513 results were remembered and the other 36
-took two hours. A test that catches one, or a line of code that cannot be broken that way, takes about ten
+took two hours. The night's own extra run (below) leaves them alone. A test that catches one, or a line of code that cannot be broken that way, takes about ten
 minutes off a part for good.
+
+**A mutant whose test process died is asked once more, in the same night** (25 Dec 2026, the QA Director's ruling).
+Prisma's engine takes a test process down with it at least once every night (SIGABRT: 17 times in seven nights of
+main). Stryker tries that mutant a second time by itself; when both tries die it is left `RuntimeError`, which is no
+answer, and the night was red on it twice in those seven. So after its run a part takes ONLY those mutants out of the
+saved results and runs Stryker once more (`scripts/qa/mutation-crashes.mjs`). A mutant still without an answer is RED,
+as before; no plain timeout is tried again in that run; there is at most one, and none when more than 3 mutants were
+lost, or when less than 40 minutes of the part's 115 are left. The part's log says every night how many test processes
+died ("Test processes that died, first run: 3 (SIGABRT pid …)"), also when nothing was lost by it. The first run's own
+Stryker log is kept in the same artifact, as `stryker-first-run.log`.
 
 **A timeout counts as caught only when Stryker stopped an endless loop** (its "hit limit"). A
 timeout because the tests merely ran slowly depends on the machine's load, and counts as not

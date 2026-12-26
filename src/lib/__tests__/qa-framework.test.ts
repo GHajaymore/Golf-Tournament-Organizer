@@ -304,6 +304,7 @@ describe("how much testing a changed file asks for", () => {
   it("a developer-only diagnostic is tooling, so it needs no round", () => {
     expect(tierOf("scripts/prisma-client-check.mjs")).toBe("tests");
     expect(tierOf("scripts/prisma-client-check.mjs")).not.toBe("function");
+    expect(tierOf("scripts/mutation.mjs")).toBe("tests");
     // Its neighbours in the same list stay where they are.
     expect(tierOf("scripts/seed-club.mjs")).toBe("tests");
     // A script the app runs is still function, not tooling.
