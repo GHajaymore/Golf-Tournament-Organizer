@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { matchCardSender, sendAsMade } from "@/lib/domain/match-card-base";
 import { openPage, PAST_A_COPY, pressesOnACard } from "@/lib/domain/page-presses";
-import { cleanSaveFrom, type SaveFrom } from "@/lib/domain/save-order";
+import { cleanSaveFrom, judgeSave, readSends, sendsAfter, type Page, type SaveFrom } from "@/lib/domain/save-order";
 import { readSource } from "./source";
 
 /**
@@ -45,7 +45,7 @@ describe("the page's own count", () => {
     c.pressed(1, 5);
     expect(numbers(c.orderAsOf([null, 5, null]))).toEqual([null, 2, null]);
     expect(numbers(c.orderAsOf([4, 5, null]))).toEqual([1, 2, null]);
-    c.drawnOver([4, 5, null], [7, 5, null]);
+    c.drawnOver([4, 5, null], [7, 5, null], []);
     expect(numbers(c.orderAsOf([4, 5, null])), "a 4 there again is nobody's press here").toEqual([null, 2, null]);
   });
 
@@ -191,4 +191,340 @@ it("nothing but the page's own module makes an order, and every copy is given it
     expect(source.match(/orderOnCard</g), `${file}: as a save goes, and as the copy is kept`).toHaveLength(2);
     expect(source.match(/\)\.pressed\((id|key), |\)\.pressed\(hole, value\)/g), file).toHaveLength(1);
   }
+});
+
+/**
+ * WHAT THE PERSON HAD SEEN, AND NOT WHAT THE PAGE HELD (26 Dec 2026; written before the cure). "Two people gave one hole different scores
+ * and one has not seen the other: ask, and the club's stands until then." An answer draws somebody else's 6 on hole 2, and for half a
+ * second nobody can have read it: a press there says the club's number from before the 6, and that is all the club needs to ask.
+ *
+ * The page was drawn at 5. Hole 1 is scored here; meanwhile somebody gives hole 2 a 6, and the answer brings it: the club is at 7.
+ */
+describe("a press on a hole whose new figure nobody can have read yet", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+  type Card = (number | null)[];
+  const wait = (ms: number) => void vi.advanceTimersByTime(ms);
+  const theirsIsDrawn = (chosen: readonly number[] = []) => {
+    const c = card();
+    c.pressed(0, 4);
+    c.answered(c.orderOf([4, null, null]), { taken: true, writeNo: 7 });
+    c.drawnOver([4, null, null], [4, 6, null], chosen);
+    return c;
+  };
+  /** The club's number this card's next save would go with. */
+  const seen = (c: ReturnType<typeof card>, cells: Card) => c.orderOf(cells)?.seen;
+
+  it.each([
+    { at: 0, says: 5 },
+    { at: 499, says: 5 },
+    { at: 500, says: 7 },
+  ])("pressed $at ms after it was drawn: made as of $says", ({ at, says }) => {
+    const c = theirsIsDrawn();
+    wait(at);
+    c.pressed(1, 4);
+    expect(seen(c, [4, 4, null])).toBe(says);
+  });
+
+  it.each([{ hole: 0, cells: [5, 6, null] }, { hole: 2, cells: [4, 6, 5] }])("CONTROL: index $hole, which did not change, pressed at once: as of the club's number now", ({ hole, cells }) => {
+    const c = theirsIsDrawn();
+    c.pressed(hole, cells[hole]);
+    expect(seen(c, cells)).toBe(7);
+  });
+
+  it("a 1 at 100 ms, and the 0 that makes it a 10 at 900, with no answer between: the 1 covered their 6, so as of before it", () => {
+    const c = theirsIsDrawn();
+    wait(100);
+    c.pressed(1, 1);
+    wait(800);
+    c.pressed(1, 10);
+    expect(seen(c, [4, 10, null])).toBe(5);
+  });
+
+  it.each([
+    { how: "taken", answer: { taken: true, writeNo: 8 }, says: 8 },
+    { how: "refused, and hole 2 named", answer: { taken: false, writeNo: 9, disputed: [1] }, says: 9 },
+    { how: "refused for another hole, so hole 2 was judged", answer: { taken: false, writeNo: 9, disputed: [2] }, says: 9 },
+  ])("CONTROL: the 1 was $how, and then the 10: as of the club's number now", ({ answer, says }) => {
+    const c = theirsIsDrawn();
+    c.pressed(1, 1);
+    c.answered(c.orderOf([4, 1, null]), answer);
+    wait(900);
+    c.pressed(1, 10);
+    expect(seen(c, [4, 10, null])).toBe(says);
+  });
+
+  // A phone says nothing of a save that was lost; a card at the desk says that it was not taken, with no number and no hole.
+  it.each([{ told: false }, { told: true }])("its answer is lost (said to the card: $told), and it is pressed again two seconds later: as of before theirs", ({ told }) => {
+    const c = theirsIsDrawn();
+    c.pressed(1, 4);
+    const sent = c.orderOf([4, 4, null]);
+    if (told) c.answered(sent, { taken: false });
+    wait(2_000);
+    c.pressed(1, 3);
+    expect(seen(c, [4, 3, null])).toBe(5);
+  });
+
+  it("the save that was answered went before the press: it has judged nothing of it", () => {
+    const c = theirsIsDrawn();
+    c.pressed(2, 5);
+    const sent = c.orderOf([4, 6, 5]);
+    c.pressed(1, 4);
+    c.answered(sent, { taken: true, writeNo: 8 });
+    c.drawnOver([4, 4, 5], [4, 4, 5], []);
+    wait(700);
+    c.pressed(1, 3);
+    expect(seen(c, [4, 3, 5])).toBe(5);
+  });
+
+  it("CONTROL: Keep mine, said at once: they have both figures in front of them, then and from then on", () => {
+    const c = theirsIsDrawn();
+    c.again([4, 4, null], [1]);
+    expect(seen(c, [4, 4, null])).toBe(7);
+    wait(100);
+    c.pressed(1, 3);
+    expect(seen(c, [4, 3, null])).toBe(7);
+  });
+
+  it("CONTROL: Keep mine, after a press nobody has judged", () => {
+    const c = theirsIsDrawn();
+    c.pressed(1, 4);
+    c.again([4, 4, null], [1]);
+    expect(seen(c, [4, 4, null])).toBe(7);
+  });
+
+  it("CONTROL: Use theirs drew it, so they had read it in the question: pressed at once, as of the club's number now", () => {
+    const c = theirsIsDrawn([1]);
+    c.pressed(1, 4);
+    expect(seen(c, [4, 4, null])).toBe(7);
+  });
+
+  it("Use theirs on hole 2, and a figure on hole 3 that was not in the question came with it: only hole 3 is new to them", () => {
+    const both = () => {
+      const c = card();
+      c.pressed(1, 4);
+      c.answered(c.orderOf([null, 4, null]), { taken: false, writeNo: 7, disputed: [1] });
+      c.drawnOver([null, 4, null], [null, 6, 5], [1]);
+      return c;
+    };
+    const [second, third] = [both(), both()];
+    second.pressed(1, 3);
+    third.pressed(2, 3);
+    expect([seen(second, [null, 3, 5]), seen(third, [null, 6, 3])]).toEqual([7, 5]);
+  });
+
+  it("CONTROL: a press nobody has judged, and then their figure is chosen there: they have read it now", () => {
+    const c = theirsIsDrawn();
+    c.pressed(1, 4);
+    c.drawnOver([4, 4, null], [4, 6, null], [1]);
+    c.pressed(1, 3);
+    expect(seen(c, [4, 3, null])).toBe(7);
+  });
+
+  it("a question draws nothing: what its answer then draws is new from there, and the screen was last in step before the question", () => {
+    const c = card();
+    c.pressed(0, 4);
+    c.answered(c.orderOf([4, null, null]), { taken: false, writeNo: 7, disputed: [0] });
+    wait(5_000);
+    c.drawnOver([4, null, null], [3, 6, null], [0]);
+    c.pressed(1, 4);
+    expect(seen(c, [3, 4, null])).toBe(5);
+  });
+
+  /** Hole 1 is changed here and saved, and the answer draws `now`. */
+  const drawnAgain = (c: ReturnType<typeof card>, writeNo: number, now: Card) => {
+    c.pressed(0, 5);
+    c.answered(c.orderOf([5, 6, null]), { taken: true, writeNo });
+    c.drawnOver([5, 6, null], now, []);
+  };
+
+  it.each([0, 499])("drawn over twice, 200 ms apart, and pressed %i ms after the second: as of before the first", (at) => {
+    const c = theirsIsDrawn();
+    wait(200);
+    drawnAgain(c, 9, [5, 3, null]);
+    wait(at);
+    c.pressed(1, 4);
+    expect(seen(c, [5, 4, null])).toBe(5);
+  });
+
+  it("drawn over twice, a second apart: they had read the first, so as of the first", () => {
+    const c = theirsIsDrawn();
+    wait(1_000);
+    drawnAgain(c, 9, [5, 3, null]);
+    c.pressed(1, 4);
+    expect(seen(c, [5, 4, null])).toBe(7);
+  });
+
+  it("hole 3 drawn 200 ms after hole 2: each hole has its own half second", () => {
+    const pressedAt550 = (hole: number, cells: Card) => {
+      const c = theirsIsDrawn();
+      wait(200);
+      drawnAgain(c, 9, [5, 6, 5]);
+      wait(350);
+      c.pressed(hole, cells[hole]);
+      return seen(c, cells);
+    };
+    expect({ hole2: pressedAt550(1, [5, 4, 5]), hole3: pressedAt550(2, [5, 6, 4]) }).toEqual({ hole2: 9, hole3: 7 });
+  });
+
+  it("an answer that changes nothing here keeps the screen in step: the next one's figure is as of that answer", () => {
+    const c = card();
+    c.pressed(0, 4);
+    c.answered(c.orderOf([4, null, null]), { taken: true, writeNo: 6 });
+    c.drawnOver([4, null, null], [4, null, null], []);
+    c.pressed(0, 5);
+    c.answered(c.orderOf([5, null, null]), { taken: true, writeNo: 8 });
+    c.drawnOver([5, null, null], [5, 6, null], []);
+    c.pressed(1, 4);
+    expect(seen(c, [5, 4, null])).toBe(6);
+  });
+
+  it("CONTROL: the whole match was replaced, or a copy was taken up: nothing drawn before it is asked about", () => {
+    const [replaced, copied] = [theirsIsDrawn(), theirsIsDrawn()];
+    replaced.replaced();
+    replaced.pressed(1, 4);
+    const made: SaveFrom = { p: "zzannspage1", seen: 3, n: [2, null, null] };
+    copied.takeUp(made, [4, 6, null]);
+    copied.answered(made, { taken: true, writeNo: 8 });
+    copied.pressed(1, 4);
+    expect([seen(replaced, [null, 4, null]), seen(copied, [4, 4, null])]).toEqual([7, 8]);
+  });
+
+  it("CONTROL: a page that was never told the club's number still says no order", () => {
+    const c = pressesOnACard<number>({ holes: HOLES, writeNo: undefined, same, page: openPage() });
+    c.drawnOver([4, null, null], [4, 6, null], []);
+    c.pressed(1, 4);
+    expect(c.orderOf([4, 4, null])).toBeUndefined();
+  });
+
+  describe("on a screen that draws late, or often", () => {
+    it.each([
+      { at: 0, says: 5 },
+      { at: 100, says: 5 },
+      { at: 499, says: 5 },
+      { at: 500, says: 7 },
+    ])("on the screen 800 ms after the answer, and pressed $at ms after that: made as of $says", ({ at, says }) => {
+      const c = theirsIsDrawn();
+      wait(800);
+      c.onScreen();
+      wait(at);
+      c.pressed(1, 4);
+      expect(seen(c, [4, 4, null])).toBe(says);
+    });
+
+    it("CONTROL: the screen is drawn again for something else: the half second is not begun again", () => {
+      const c = theirsIsDrawn();
+      c.onScreen();
+      wait(300);
+      c.onScreen();
+      wait(200);
+      c.onScreen();
+      c.pressed(1, 4);
+      expect(seen(c, [4, 4, null])).toBe(7);
+    });
+
+    it("CONTROL: and not by another hole's figure either", () => {
+      const c = theirsIsDrawn();
+      c.onScreen();
+      wait(200);
+      drawnAgain(c, 9, [5, 6, 5]);
+      c.onScreen();
+      wait(300);
+      c.pressed(1, 4);
+      expect(seen(c, [5, 4, 5])).toBe(9);
+    });
+  });
+
+  /** What keeps the line "Hole 2 is now 6." on the page. */
+  describe("a press answers whether anything on this card is still not seen", () => {
+    it.each([1, 2])("index %i pressed at once: yes", (hole) => {
+      expect(theirsIsDrawn().pressed(hole, 4)).toBe(true);
+    });
+
+    it.each([1, 2])("CONTROL: index %i pressed half a second later: no", (hole) => {
+      const c = theirsIsDrawn();
+      wait(500);
+      expect(c.pressed(hole, 4)).toBe(false);
+    });
+
+    it("hole 2 pressed at once, and hole 3 two seconds later: yes until the club has judged the first, and then no", () => {
+      const c = theirsIsDrawn();
+      c.pressed(1, 4);
+      const sent = c.orderOf([4, 4, null]);
+      wait(2_000);
+      expect(c.pressed(2, 5)).toBe(true);
+      c.answered(sent, { taken: false, writeNo: 7, disputed: [1] });
+      expect(c.pressed(2, 4)).toBe(false);
+    });
+
+    it("CONTROL: nothing was drawn over, or the page was never told the club's number: no", () => {
+      const never = pressesOnACard<number>({ holes: HOLES, writeNo: undefined, same, page: openPage() });
+      never.drawnOver([4, null, null], [4, 6, null], []);
+      expect([card().pressed(1, 4), never.pressed(1, 4)]).toEqual([false, false]);
+    });
+  });
+
+  /** The same, put to the club's own rule, with the numbers the club writes beside each hole. */
+  describe("and what the club makes of it", () => {
+    const BLANK: Card = [null, null, null];
+    const STANDS: Card = [4, 6, null];
+    /** Somebody gives hole 2 a 6 (the club's 6th write), and hole 1 goes in from this page (its 7th). */
+    const atTheClub = () => {
+      const c = card();
+      const pageOf = (order: SaveFrom | undefined): Page => {
+        if (order === undefined) throw new Error("CONTROL: this page says its order");
+        return { key: `writer.${order.p}`, seen: order.seen, n: order.n };
+      };
+      c.pressed(0, 4);
+      const first = c.orderOf([4, null, null]);
+      const theirs = sendsAfter({ sends: readSends("", HOLES), no: 6, before: BLANK, after: [null, 6, null], page: null, took: [], whole: false });
+      const judged = judgeSave({ page: pageOf(first), writeNo: 6, sends: theirs, sent: [4, null, null], stored: [null, 6, null], read: BLANK });
+      expect(judged, "CONTROL: hole 1 goes in beside their 6").toEqual({ ok: true, write: [0], took: [0], notIn: [] });
+      const sends = sendsAfter({ sends: theirs, no: 7, before: [null, 6, null], after: STANDS, page: pageOf(first), took: [0], whole: false });
+      c.answered(first, { taken: true, writeNo: 7 });
+      c.drawnOver([4, null, null], STANDS, []);
+      /** This card as it is on the screen, sent by a page that has read what the club holds. */
+      const saves = (cells: Card) => judgeSave({ page: pageOf(c.orderOf(cells)), writeNo: 7, sends, sent: cells, stored: STANDS, read: STANDS });
+      return { c, saves };
+    };
+    const ASKED = { ok: false, disputed: [1] };
+    const WRITTEN = { ok: true, write: [1], took: [1], notIn: [] };
+
+    it.each([
+      { what: "a 4", v: 4, at: 0, is: ASKED },
+      { what: "a 4", v: 4, at: 500, is: WRITTEN },
+      { what: "the box emptied", v: null, at: 0, is: ASKED },
+      { what: "the box emptied", v: null, at: 500, is: WRITTEN },
+      { what: "their own 6", v: 6, at: 0, is: { ok: true, write: [], took: [1], notIn: [] } },
+    ])("$what, $at ms after their 6 was drawn: $is", ({ v, at, is }) => {
+      const { c, saves } = atTheClub();
+      wait(at);
+      c.pressed(1, v);
+      expect(saves([4, v, null])).toEqual(is);
+    });
+
+    it("a 5 at once, and a 4 a second later before anything was sent: their 6 is in dispute", () => {
+      const { c, saves } = atTheClub();
+      c.pressed(1, 5);
+      wait(1_000);
+      c.pressed(1, 4);
+      expect(saves([4, 4, null])).toEqual(ASKED);
+    });
+
+    it("a 4 at once, asked, and Keep mine in the same breath: it goes in, and is not asked twice", () => {
+      const { c, saves } = atTheClub();
+      c.pressed(1, 4);
+      const sent = c.orderOf([4, 4, null]);
+      expect(saves([4, 4, null])).toEqual(ASKED);
+      c.answered(sent, { taken: false, writeNo: 7, disputed: [1] });
+      c.again([4, 4, null], [1]);
+      expect(saves([4, 4, null])).toEqual(WRITTEN);
+    });
+
+    it("CONTROL: hole 3, which nobody else has scored, at once: it goes in", () => {
+      const { c, saves } = atTheClub();
+      c.pressed(2, 5);
+      expect(saves([4, 6, 5])).toEqual({ ok: true, write: [2], took: [2], notIn: [] });
+    });
+  });
 });
