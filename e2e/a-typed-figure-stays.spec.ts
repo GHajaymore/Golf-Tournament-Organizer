@@ -1,7 +1,10 @@
+import type { Browser, TestInfo } from "@playwright/test";
 import { test, expect, type Locator, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { live } from "./live";
-import { prisma, makeClub, dropClub, makeEvent, signIn, centre } from "./rounds-fixture";
+import { ScoreEntryPage } from "./console/scoreEntry";
+import { keepCardOf } from "./keep-on-play";
+import { prisma, makeClub, dropClub, makeEvent, signIn, signInWith, memberSession, dayIn, centre, type Club } from "./rounds-fixture";
 import { noResult } from "../src/lib/domain/clear-scores";
 import { marginToHoles } from "../src/lib/domain/match";
 import { NO_NINES, resultOnlyColumn } from "../src/lib/domain/result-only";
@@ -21,6 +24,8 @@ import { NO_NINES, resultOnlyColumn } from "../src/lib/domain/result-only";
  *
  * WHAT IT CANNOT PROMISE: the moment inside the browser is the browser's own. Each box is one chance, so a green run on a card
  * that loses figures is possible; the case with nothing left to chance is `a-figure-the-box-was-put-back-over.test.tsx`.
+ *
+ * The last four are a player's own card on a phone, where the answer brings another phone's score to the box she is typing in.
  */
 const WALKED = ["desktop", "phone"];
 const PARS = [4, 5, 3, 4, 4, 4, 3, 4, 5, 4, 4, 3, 4, 5, 4, 3, 4, 4];
@@ -96,13 +101,13 @@ async function openFullCard(page: Page) {
   await expect(whole).toHaveAttribute("aria-pressed", "true");
 }
 
-/** The club takes every save of this match at once; its answer waits for `letOneGo`, one at a time, until `letAllGo`. */
-async function holdTheAnswers(page: Page, matchId: string) {
+/** The club takes every save that names this match (or player) at once; its answer waits for `letOneGo`, one at a time, until `letAllGo`. */
+async function holdTheAnswers(page: Page, named: string, screen: "/entry" | "/me/card" | "/play" = "/entry") {
   const waiting: (() => void)[] = [];
   let open = false;
-  await page.route(/\/entry(?:\?.*)?$/, async (route) => {
+  await page.route((url) => url.pathname === screen, async (route) => {
     const req = route.request();
-    if (req.method() !== "POST" || !(req.postData() ?? "").includes(matchId)) return route.fallback();
+    if (req.method() !== "POST" || !(req.postData() ?? "").includes(named)) return route.fallback();
     const response = await route.fetch();
     if (!open) await new Promise<void>((go) => void waiting.push(go));
     // The page may be closed by now, where the test has already failed.
@@ -266,3 +271,186 @@ test("a card typed over a cleared result: the first score box stays at one heigh
   }
   expect(errors, errors.join("\n")).toEqual([]);
 });
+
+/*
+ * THE SAME MOMENT, AND ANOTHER PHONE'S SCORE IN IT (26 Dec 2026; the QA Director's list of 24 Dec, 2C). Ann keeps her own card. Her
+ * save of the 1st is out. The secretary, on another phone, has put a 4 on her 2nd, and the answer to Ann's save brings it. Ann types a
+ * 6 on the 2nd: the browser writes the 6, the answer redraws the card with the 4 over it, and only then is the page told of the 6.
+ *
+ * What is right does not hang on that moment. Two people have each given the hole a score, and Ann has not seen the other one, so she
+ * is asked, as she is where the page hears of the 6 just before the answer (the second CONTROL), and the club keeps the 4 until then.
+ *
+ * NOTHING IS LEFT TO CHANCE. In an ordinary run the redraw falls between the figure and the word of it once in many cards. Here the
+ * browser's own word of the 6 (its `input` event) is stopped at the window, before the page hears it, and given when the box shows the
+ * 4. The order is the browser's own; only the wait between is made longer.
+ */
+const FOURS = new Array<number>(18).fill(4);
+const ALPHABET = "ABCDEFGHJKMNPQRTWXYZ2346789";
+const roundCode = () => "ZZ" + Array.from({ length: 6 }, () => ALPHABET[Math.floor(Math.random() * ALPHABET.length)]).join("");
+
+/** A figure the browser has written into a box, and has not told the page of. */
+type Untold = { box: HTMLInputElement; wrote: string; data: string | null; inputType: string };
+/** The next figure typed is written into its box, and the page is not told. */
+const keepTheNextFigure = (page: Page) =>
+  page.evaluate(() => {
+    const here = window as unknown as { zzUntold?: Untold };
+    here.zzUntold = undefined;
+    window.addEventListener(
+      "input",
+      (e) => {
+        const { data, inputType } = e as InputEvent;
+        const box = e.target as HTMLInputElement;
+        e.stopImmediatePropagation();
+        here.zzUntold = { box, wrote: box.value, data, inputType };
+      },
+      { capture: true, once: true },
+    );
+  });
+/** What the browser wrote, and says was typed. */
+const theUntold = (page: Page) =>
+  page.evaluate(() => {
+    const { zzUntold: kept } = window as unknown as { zzUntold?: Untold };
+    return kept ? { wrote: kept.wrote, data: kept.data } : null;
+  });
+/** The page is told now, in the browser's own words. False where the box has left the page since. */
+const tellThePage = (page: Page) =>
+  page.evaluate(() => {
+    const { zzUntold: kept } = window as unknown as { zzUntold?: Untold };
+    if (!kept?.box.isConnected) return false;
+    kept.box.dispatchEvent(new InputEvent("input", { bubbles: true, composed: true, data: kept.data, inputType: kept.inputType }));
+    return true;
+  });
+
+/** The secretary's phone: a 4 on Ann's 2nd, at Score entry, and saved. */
+async function secretaryPutsFour(browser: Browser, info: TestInfo, baseURL: string, at: { club: Club; eventId: string; stageId: string; errors: string[] }) {
+  const phone = await browser.newContext({ ...info.project.use, baseURL, serviceWorkers: "block", storageState: { cookies: [], origins: [] } });
+  try {
+    await signIn(phone, baseURL, at.club, at.eventId);
+    const page = await phone.newPage();
+    watchPageErrors(page, at.errors, "the secretary");
+    await new ScoreEntryPage(page).open(at.stageId);
+    const picker = page.getByLabel("Player", { exact: true });
+    const anns = await picker.locator("option", { hasText: ANN }).first().getAttribute("value");
+    await live(picker, "the player picker");
+    await picker.selectOption(anns!);
+    const second = page.getByLabel("Hole 2, par 4", { exact: true });
+    const whole = page.getByRole("button", { name: "Full card", exact: true });
+    await expect(whole.or(second).first(), "Ann's card is not open at Score entry").toBeVisible({ timeout: 20_000 });
+    if (await whole.isVisible()) await whole.click();
+    await second.fill("4");
+    await page.getByRole("button", { name: /^Save scorecard/ }).click();
+    await expect.poll(() => firstTwo(at.stageId), { timeout: 30_000, message: "CONTROL: the secretary's 4 never reached the club" }).toEqual([null, 4]);
+  } finally {
+    await phone.close();
+  }
+}
+/** Ann's 1st and 2nd as the club holds them. Nobody else has a card in this round. */
+async function firstTwo(stageId: string): Promise<(number | null)[]> {
+  const row = await prisma.scorecard.findFirst({ where: { stageId }, select: { strokes: true } });
+  const strokes = JSON.parse(row?.strokes ?? "[]") as (number | null)[];
+  return [strokes[0] ?? null, strokes[1] ?? null];
+}
+
+type Typed = "nothing" | "just before" | "in the same redraw";
+const MEETINGS: { door: "/me/card" | "/play"; typed: Typed; title: string }[] = [
+  { door: "/me/card", typed: "nothing", title: "CONTROL: another phone's 4 arrives on hole 2 and nothing is typed: the box shows the 4, it is said, and the club keeps it" },
+  { door: "/me/card", typed: "just before", title: "CONTROL: another phone's 4 arrives on hole 2 just after a 6 is typed there: the player is asked, and the club keeps the 4" },
+  { door: "/me/card", typed: "in the same redraw", title: "another phone's 4 arrives on hole 2 in the same redraw as a 6 is typed there, signed in: the player is asked, and the club keeps the 4" },
+  { door: "/play", typed: "in the same redraw", title: "another phone's 4 arrives on hole 2 in the same redraw as a 6 is typed there, by round code: the player is asked, and the club keeps the 4" },
+];
+
+for (const [n, { door, typed, title }] of MEETINGS.entries()) {
+  test(title, async ({ page, browser, baseURL }, info) => {
+    test.skip(info.project.name !== "phone", "a player's own card on a phone: nothing here is about a width");
+    test.setTimeout(180_000);
+    const errors: string[] = [];
+    watchPageErrors(page, errors, "Ann");
+    const mark = `zz-stays-meets-${n}`;
+    let letAllGo = () => {};
+    try {
+      const club = await makeClub(mark, { timeZone: "UTC" });
+      const { event, stages, players } = await makeEvent(club, "Winter Medal", {
+        status: "live",
+        stages: [{ scoringBasis: "gross", holes: 9, ...(door === "/me/card" ? { playedOn: dayIn("UTC") } : {}) }],
+        players: 2,
+        flights: 1,
+        event: {
+          launchedAt: new Date(),
+          customPars: JSON.stringify(FOURS),
+          customYards: JSON.stringify(FOURS.map((p) => p * 95)),
+          customStrokeIndex: JSON.stringify(FOURS.map((_, i) => i + 1)),
+          scoreEntryBy: "players",
+          scoreEntryWindow: "during",
+          ...(door === "/play" ? { playerAccess: "code" } : {}),
+        },
+      });
+      const stageId = stages[0].id;
+      const ann = players[0];
+      await prisma.player.update({ where: { id: ann.id }, data: { name: ANN } });
+
+      await page.context().clearCookies();
+      if (door === "/play") {
+        const code = roundCode();
+        await prisma.stage.update({ where: { id: stageId }, data: { accessCode: code, nine: "front" } });
+        await page.goto("/play");
+        await expect(page.getByLabel("Your code")).toBeEnabled({ timeout: 20_000 });
+        await page.getByLabel("Your code").fill(code);
+        await page.getByRole("button", { name: "Continue" }).click();
+        await keepCardOf(page, ANN);
+      } else {
+        const { session } = await memberSession(event.id, ann.email!, ANN);
+        await signInWith(page.context(), baseURL!, session, event.id);
+        await page.goto("/me/card");
+      }
+      const box = (hole: number) => page.getByLabel(`Strokes on hole ${hole}`, { exact: true });
+      const keys = (hole: number) => page.getByRole("group", { name: `Score for hole ${hole}`, exact: true }).getByRole("button");
+      const asked = page.getByRole("alertdialog");
+      await expect(box(1), "Ann's card is not open on the 1st with its pad live").toBeEnabled({ timeout: 30_000 });
+
+      // Her card was drawn with nothing on it. The 4 is at the club after that, and before her 5.
+      await secretaryPutsFour(browser, info, baseURL!, { club, eventId: event.id, stageId, errors });
+      const answers = await holdTheAnswers(page, ann.id, door);
+      letAllGo = answers.letAllGo;
+      await keys(1).filter({ hasText: /^5/ }).click();
+      await answers.ready(2);
+      expect(await firstTwo(stageId), "CONTROL: the club has her 5 beside the 4, and only its answer waits").toEqual([5, 4]);
+      // The card has moved on by itself, and its keys take a press again: nothing redraws it now but the answer.
+      await expect(box(2), "CONTROL: her phone knew of the 4 before the answer").toHaveValue("");
+      await expect(keys(2).first()).not.toHaveAttribute("aria-disabled", "true");
+
+      await box(2).click();
+      if (typed === "in the same redraw") await keepTheNextFigure(page);
+      if (typed !== "nothing") await box(2).pressSequentially("6");
+      if (typed === "just before") await expect(box(2), "CONTROL: the page did not hear of the 6").toHaveValue("6");
+      if (typed === "in the same redraw") expect(await theUntold(page), "CONTROL: the browser did not write the 6, or the page has heard of it").toEqual({ wrote: "6", data: "6" });
+      answers.letAllGo();
+      if (typed !== "just before") await expect(box(2), "CONTROL: the answer did not bring the other phone's 4 to the box").toHaveValue("4", { timeout: 20_000 });
+      if (typed === "in the same redraw") expect(await tellThePage(page), "CONTROL: the box she typed in has left the page").toBe(true);
+
+      if (typed === "nothing") {
+        await expect(page.getByText("Hole 2 is now 4.").first(), "nobody told her that the 4 is another phone's").toBeVisible();
+        await expect
+          .poll(() => page.evaluate(() => Object.keys(window.localStorage).filter((k) => k.startsWith("tourneyhq:pending-card:")).length), {
+            timeout: 30_000,
+            message: "the phone still has a card to send",
+          })
+          .toBe(0);
+        await expect(box(2)).toHaveValue("4");
+        await expect(asked, "she typed nothing there, and is asked").toHaveCount(0);
+      } else {
+        const outcome = async () => {
+          if (await asked.isVisible()) return "asked";
+          const [, second] = await firstTwo(stageId);
+          return second === 6 ? "her 6 is at the club over the other phone's 4, and nobody was asked" : `nobody is asked, and the club holds ${second}`;
+        };
+        await expect.poll(outcome, { timeout: 30_000, message: "two people gave hole 2 a score, and she has not seen the other one" }).toBe("asked");
+      }
+      expect(await firstTwo(stageId), "the club does not hold the other phone's 4").toEqual([5, 4]);
+    } finally {
+      letAllGo();
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+      await dropClub(mark);
+    }
+    expect(errors, errors.join("\n")).toEqual([]);
+  });
+}
