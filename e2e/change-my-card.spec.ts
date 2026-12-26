@@ -16,7 +16,8 @@ import { DOORS, aDevice, certify, changeMyCard, hole, keepTheCertified, losesThe
  *   36     both doors   flagged as wrong after it was certified: shut, said so, and Change my card opens it with the flag gone
  *   42     My card      flagged, and the round closed since: Certify takes the flag back with nothing saved first, and its first time stays
  *   45     both doors   flagged, and the desk put a 5 in: Certify signs nothing before it has shown her that 5
- *   50     both doors   certified and flagged on one phone, and another score on the other: refused, asked, and still flagged
+ *   50     both doors   certified and flagged on one phone, and another score on the other: refused, asked, and still flagged. The question is
+ *                       alone on the screen, and its two buttons fit at 320 and hold their words at 390
  *   53     both doors   the answer to Change my card was lost: the same words as case 3, and pressed again the card is open
  *   7      both doors   a phone that read the card before it was certified sends a 5: refused, and asked. Kept, and changed
  *   9, 10  the desk     typed before it was certified, then knowingly: asked both times, and the player's phone says the club changed it
@@ -71,6 +72,29 @@ async function flag(page: Page, card: OwnCard, door: (typeof DOORS)[number]) {
   }
   await expect(page.getByText(FLAGGED), "a card flagged after it was certified does not say what can be done").toBeVisible({ timeout: 30_000 });
   await expect.poll(card.club, { timeout: 30_000, message: "CONTROL: it is not flagged at the club" }).toEqual({ seventh: 4, status: "disputed" });
+}
+/**
+ * The question's two buttons at 390, where they stood side by side and the words touched the edge: one under the other, as tall as the
+ * design has them, and the words inside each with room round them.
+ */
+async function holdTheirWords(page: Page) {
+  const measured = (button: ReturnType<typeof changeMyCard>) =>
+    button.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const [words, edge] = [range.getBoundingClientRect(), el.getBoundingClientRect()];
+      return { top: edge.top, bottom: edge.bottom, room: Math.min(words.left - edge.left, edge.right - words.right, words.top - edge.top, edge.bottom - words.bottom) };
+    });
+  const before = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const keep = await measured(keepTheCertified(page));
+  const change = await measured(changeMyCard(page));
+  expect(change.top, "the two answers are not one under the other at 390").toBeGreaterThanOrEqual(keep.bottom);
+  for (const [name, is] of [["Keep the certified card", keep], ["Change my card", change]] as const) {
+    expect(is.room, `"${name}": its words touch the edge of the button at 390`).toBeGreaterThanOrEqual(8);
+    expect(Math.round(is.bottom - is.top), `"${name}" is not as tall as the design has it`).toBeGreaterThanOrEqual(52);
+  }
+  if (before) await page.setViewportSize(before);
 }
 const certificate = (card: OwnCard) =>
   prisma.scorecard.findUniqueOrThrow({ where: { stageId_playerId: { stageId: card.stageId, playerId: card.ann.id } }, select: { certifiedBy: true, certifiedAt: true } });
@@ -197,6 +221,12 @@ for (const door of DOORS) {
     expect(await card.club(), "a flag let the score go over a certified card").toEqual({ seventh: 4, status: "disputed" });
     const asked = old.page.getByRole("alertdialog", { name: "Another score than the card you certified" });
     await expect(asked.getByRole("button").first(), "the certified card does not come first").toHaveText("Keep the certified card");
+    await expect(old.page.getByText(/choose which to keep/), "a second question is asked under the first").toHaveCount(0);
+    await expect(certify(old.page), "Certify is drawn under the question").toHaveCount(0);
+    await holdTheirWords(old.page);
+    // Loaded again to be measured: the phone kept the 5, so she is asked again.
+    await expectFitsAt320(old.page, old.page.locator("main").first(), "the question over a certified card", [keepTheCertified(old.page), changeMyCard(old.page)]);
+    await expect(old.page.getByText(ASKED), "loaded again, the question is gone").toBeVisible({ timeout: 30_000 });
     await keepTheCertified(old.page).click();
     await expect(old.page.getByText(FLAGGED), "kept, and the phone does not say that the card is flagged").toBeVisible({ timeout: 30_000 });
     expect(await card.club()).toEqual({ seventh: 4, status: "disputed" });

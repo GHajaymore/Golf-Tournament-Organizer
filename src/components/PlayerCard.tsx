@@ -285,6 +285,8 @@ function OneCard({
   const [question, setQuestion] = useStateHere<CardQuestion | null>(null);
   /** What the club changed on this card while it was open, said until the next press. */
   const [clubChanged, setClubChanged] = useStateHere("");
+  /** That line ends "Check it, then certify.": Certify on a flagged card brought it, and signed nothing. It is the filled button while the line is up. */
+  const [certifyNext, setCertifyNext] = useStateHere(false);
   /** Holes found on this phone that say another score than the club's, as this screen was drawn: the player is asked. */
   const [found, setFound] = useStateHere<{ club: KeptHole[]; asked: number[]; cleared: boolean } | null>(null);
   // As of now, for the send: a press and its debounce fall between renders.
@@ -303,6 +305,8 @@ function OneCard({
   const flagged = state === "disputed";
   /** Signed: nothing found on this phone goes over it unasked. */
   const isSigned = shut || state === "certified";
+  /** On a flagged card Change my card is the filled button, and Certify the outlined one. */
+  const changeLeads = shut && flagged && !(certifyNext && clubChanged !== "" && complete);
   const knownCourse = pars.length > 0;
 
   /**
@@ -407,7 +411,9 @@ function OneCard({
     shown: () => latest.current,
     take: (taken) => {
       putCard(taken.card);
-      if (taken.changed.length > 0) setClubChanged(takenInWords("Your", taken.changed, firstHole));
+      if (taken.changed.length === 0) return;
+      setClubChanged(takenInWords("Your", taken.changed, firstHole));
+      setCertifyNext(false);
     },
     ask: setQuestion,
     // A question is open about holes found on this phone: nothing goes until it is answered, and everything is kept.
@@ -572,6 +578,8 @@ function OneCard({
    * people and `auto` for anybody who has asked for reduced motion.
    */
   const chooserOpen = !!chooser;
+  /** The question over a certified card (`OtherThanCertified`) is up: nothing under it asks again until it is answered. */
+  const askedOverCertified = shut && chooserOpen;
   const ownDoing = useTakenOff({ stageId, playerId, status: chooserOpen || !signs ? "" : state, card: kept, firstHole, say: setClubChanged });
   /** [[Change my card]], and what is sent once the club has opened it, if anything. Never in the queue: a press nobody heard has opened nothing. */
   const change = (then?: () => void) =>
@@ -744,8 +752,10 @@ function OneCard({
         // Certifying is a statement under Rule 3.3b that these hole scores are
         // right, so the player reads what the club changed before they sign it,
         // and signs nothing while a hole is being asked about.
-        if (signed === "changed") setClubChanged((said) => said.replace(/Check it\.$/, "Check it, then certify."));
-        else if (signed === "not-saved") setError("Couldn't save that card.");
+        if (signed === "changed") {
+          setClubChanged((said) => said.replace(/Check it\.$/, "Check it, then certify."));
+          setCertifyNext(shut);
+        } else if (signed === "not-saved") setError("Couldn't save that card.");
         else if (signed === "signed") {
           setClubChanged("");
           // A flag taken back: the first certificate stands again, and opens as it did.
@@ -1163,7 +1173,7 @@ function OneCard({
             */}
             {card.status.tone === "working" && (<><Icon name="circle-notch" /> {card.status.label}</>)}
             {card.status.tone === "queued" && (<><Icon name="cloud-arrow-up" /> {card.status.label}</>)}
-            {card.status.tone === "warn" && (<><Icon name="warning-circle" /> {card.status.label}</>)}
+            {card.status.tone === "warn" && !(askedOverCertified && card.status.held) && (<><Icon name="warning-circle" /> {card.status.label}</>)}
             {card.status.tone === "idle" && card.over.length > 0 && <>{statusWithChanged(card.status, { over: card.over, firstHole })}</>}
             {card.status.tone === "idle" && card.over.length === 0 && filled > 0 && (
               <><Icon name="check" /> {card.status.label} — {filled} of {holes} holes in</>
@@ -1200,13 +1210,13 @@ function OneCard({
               it&rsquo;s wrong.
             </p>
           )}
-          {shut && !approvedSince && !chooser && <CertifiedCard opens={opens ?? asCertified} flagged={flagged} complete={complete} busy={pending} onChange={() => change()} />}
+          {shut && !approvedSince && !chooser && <CertifiedCard opens={opens ?? asCertified} flagged={flagged} lead={changeLeads} complete={complete} busy={pending} onChange={() => change()} />}
           {/* On a card flagged after it was certified it takes the flag back. */}
-          {signs && !approvedSince && complete && (!shut || flagged) && (
+          {signs && !approvedSince && complete && (!shut || (flagged && !chooser)) && (
             <>
               <button
                 type="button"
-                className="btn btn-primary"
+                className={changeLeads ? "btn btn-secondary" : "btn btn-primary"}
                 // Signing says these scores are right (Rule 3.3b): never while one is still asked about.
                 disabled={pending || chooser !== null}
                 onClick={certify}
@@ -1242,7 +1252,7 @@ function OneCard({
               approved one is locked — `disputeScorecard` refuses it, so a
               button here would be one that only ever errors — and a disputed
               one is already said. */}
-          {signs && !approvedSince && state !== "disputed" && filled > 0 && (
+          {signs && !approvedSince && state !== "disputed" && filled > 0 && !askedOverCertified && (
             <div style={{ marginTop: 10 }}>
               {/* A plain line rather than a full-width button: the door has
                   to be there, it does not have to be the loudest thing under

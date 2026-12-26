@@ -89,6 +89,8 @@ export function PlayCardStep(props: PlayProps) {
   const [question, setQuestion] = useStateHere<CardQuestion | null>(null);
   /** What the club changed on this card while it was open, said until the next press. */
   const [clubChanged, setClubChanged] = useStateHere("");
+  /** That line ends "Check it, then certify.": Certify on a flagged card brought it, and signed nothing. It is the filled button while the line is up. */
+  const [certifyNext, setCertifyNext] = useStateHere(false);
 
   /**
    * "SAVES AS YOU GO" — AND NOW IT DOES (2026-09-19).
@@ -171,7 +173,9 @@ export function PlayCardStep(props: PlayProps) {
     shown: () => cardNow.current,
     take: (taken) => {
       putCard(taken.card);
-      if (taken.changed.length > 0) setClubChanged(takenInWords("Your", taken.changed, props.firstHole ?? 1));
+      if (taken.changed.length === 0) return;
+      setClubChanged(takenInWords("Your", taken.changed, props.firstHole ?? 1));
+      setCertifyNext(false);
     },
     ask: setQuestion,
   });
@@ -241,6 +245,8 @@ export function PlayCardStep(props: PlayProps) {
   const holeCount = props.holes || props.pars?.length || 18;
   const filledHoles = card.filter((h) => typeof h === "number" && h > 0).length;
   const cardComplete = filledHoles === holeCount;
+  /** On a flagged card Change my card is the filled button, and Certify the outlined one, as on My card. */
+  const changeLeads = shut && saysFlagged && !(certifyNext && clubChanged !== "" && cardComplete);
   const pars = props.pars ?? [];
   /**
    * The figures THIS ROUND is won on, computed the way the console does.
@@ -287,8 +293,10 @@ export function PlayCardStep(props: PlayProps) {
           return certifyPlayCard(drawnFor, shown);
         }, shut);
         // Signing says these scores are right (Rule 3.3b), so the player reads what the club changed before they sign it.
-        if (signed === "changed") setClubChanged((said) => said.replace(/Check it\.$/, "Check it, then certify."));
-        else if (signed === "not-saved") setError(failed);
+        if (signed === "changed") {
+          setClubChanged((said) => said.replace(/Check it\.$/, "Check it, then certify."));
+          setCertifyNext(shut);
+        } else if (signed === "not-saved") setError(failed);
         else if (signed === "signed") {
           setClubChanged("");
           // A flag taken back: the first certificate stands again, and opens as it did.
@@ -516,9 +524,12 @@ export function PlayCardStep(props: PlayProps) {
         ))}
 
         {/* Where the card is — the same words the signed-in card uses, and the
-            same words as the marks on each hole above. */}
+            same words as the marks on each hole above. Not a held card's under the question over a certified one: it asks
+            the same again, and says that there is a choice where there may be none. */}
         <p role="status" style={{ fontSize: 14, margin: 0, lineHeight: 1.5 }}>
-          {cardQueue.status.tone === "idle"
+          {shut && open && cardQueue.status.held
+            ? ""
+            : cardQueue.status.tone === "idle"
             ? cardQueue.over.length > 0
               ? statusWithChanged(cardQueue.status, { over: cardQueue.over, firstHole: props.firstHole ?? 1 })
               : filledHoles > 0
@@ -556,13 +567,13 @@ export function PlayCardStep(props: PlayProps) {
             it&rsquo;s wrong.
           </p>
         )}
-        {shut && !open && <CertifiedCard opens={opens ?? asCertified} flagged={saysFlagged} complete={cardComplete} busy={pending} onChange={changeCard} />}
+        {shut && !open && <CertifiedCard opens={opens ?? asCertified} flagged={saysFlagged} lead={changeLeads} complete={cardComplete} busy={pending} onChange={changeCard} />}
         {/* On a card flagged after it was certified it takes the flag back. */}
-        {props.signs !== false && cardComplete && (!shut || saysFlagged) && (
+        {props.signs !== false && cardComplete && (!shut || (saysFlagged && !open)) && (
         <>
         <button
           type="button"
-          className="btn btn-primary"
+          className={changeLeads ? "btn btn-secondary" : "btn btn-primary"}
           disabled={pending || !!question}
           onClick={certifyCard}
           style={{ minHeight: 52 }}

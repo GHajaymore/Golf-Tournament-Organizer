@@ -6,6 +6,7 @@ import { StrokePlayEntry } from "@/components/StrokePlayEntry";
 import { CARD_NOT_REACHED_WORDS, CARD_OPENED_WORDS, CERTIFIED_CARD_REFUSAL, CERTIFIED_LINE, flaggedLine, NOT_OPENED_WORDS, type CardOpens } from "@/lib/domain/card-approval";
 import { DESK_CERTIFIED_SINCE, DESK_CHANGES_CERTIFIED } from "@/lib/domain/card-review";
 import { holedIn } from "@/lib/domain/phone-card";
+import { ROUND_DELETED_HEADING, ROUND_DELETED_LINE } from "@/lib/domain/round-gone";
 
 /**
  * CHANGE MY CARD (the ruling on a signed card and its later decision, 26 Dec 2026). A certified card is changed by no save. Its player
@@ -26,6 +27,8 @@ const told = (words: string) => (bare(says()).includes(bare(words)) ? words : sa
 const page = () => `the page says: "${says().replace(/\s+/g, " ").trim()}"`;
 /** Which of these buttons the page has, in the order it draws them. */
 const buttons = (...names: string[]) => phone.box.all().filter((x) => x.nodeName === "BUTTON").map((x) => x.textContent.trim()).filter((said) => names.includes(said));
+/** Every filled button on the page. */
+const filledButtons = () => phone.box.all().filter((x) => x.nodeName === "BUTTON" && String(x.props.className).split(" ").includes("btn-primary")).map((x) => x.textContent.trim());
 const now = () => ({ ...end(), row: row.status });
 const certified = (card: Card) => ({ club: card, screen: card, asked: false, row: "certified" });
 const opened = (card: Card) => ({ club: card, screen: card, asked: false, row: "entered" });
@@ -205,6 +208,7 @@ describe.each([ROUND_CODE_IN_ORDER, MY_CARD_IN_ORDER])("a player's own certified
   });
 
   const CLEARED: Card = [4, null, 4, 4];
+  const CLEARED_THIRD: Card = [4, 4, null, 4];
 
   it("case 56: flagged, and the committee has cleared a hole of it: nobody is told to certify it, and there is no button that would", async () => {
     await opensFlagged("passed", CLEARED);
@@ -276,6 +280,116 @@ describe.each([ROUND_CODE_IN_ORDER, MY_CARD_IN_ORDER])("a player's own certified
     await put(1, 5);
     await settle();
     expect({ ...now(), stays: says().includes("It stays off the leaderboard") }, page()).toEqual({ ...flagged([5, 4, 4, 4]), stays: false });
+  });
+
+  /**
+   * WHICH BUTTON IS FILLED, AND THE QUESTION BY ITSELF (the UI/UX Lead's review, 26 Dec 2026). On a flagged card the brightest thing is
+   * Change my card: Certify, pressed from habit, takes the flag back. One filled button on a screen, or none.
+   */
+  it.each([
+    { opens: "approval", flag: false, filled: [], then: "" },
+    { opens: "passed", flag: false, filled: [], then: "" },
+    { opens: "approval", flag: true, filled: [CHANGE], then: "" },
+    { opens: "minutes", flag: true, filled: [CHANGE], then: "" },
+    { opens: "passed", flag: true, filled: [], then: "" },
+    { opens: "closed", flag: true, filled: [], then: "" },
+    { opens: "minutes", flag: false, filled: [CERTIFY], then: CHANGE },
+    { opens: "minutes", flag: true, filled: [CERTIFY], then: CHANGE },
+  ] as { opens: CardOpens; flag: boolean; filled: string[]; then: string }[])("the filled button: $opens, flagged $flag, pressed \"$then\"", async ({ opens, flag, filled, then }) => {
+    if (flag) await opensFlagged(opens);
+    else await opensCertified(opens);
+    if (then) await pressed(then);
+    expect(filledButtons(), page()).toEqual(filled);
+  });
+
+  it.each([
+    { opens: "minutes", was: [CHANGE], both: [CHANGE, CERTIFY] },
+    { opens: "passed", was: [], both: [CERTIFY] },
+  ] as { opens: CardOpens; was: string[]; both: string[] }[])("flagged, $opens, and the club changed a hole: Certify is the filled one for as long as the line says to certify", async ({ opens, was, both }) => {
+    await opensFlagged(opens);
+    theClubPuts(3, 5);
+    expect(filledButtons(), "CONTROL: nobody has said it here yet").toEqual(was);
+    await pressed(/Certify my card/);
+    const words = "Hole 3 is now 5. Check it, then certify.";
+    expect({ says: told(words), filled: filledButtons(), buttons: buttons(CHANGE, CERTIFY) }, page()).toEqual({ says: words, filled: [CERTIFY], buttons: both });
+    await pressed(/Certify my card/);
+    expect({ row: row.status, filled: filledButtons() }, page()).toEqual({ row: "certified", filled: [] });
+  });
+
+  it("flagged, and the hole the club changed is now blank: there is no Certify to fill, so it is Change my card", async () => {
+    await opensFlagged("minutes");
+    theClubPuts(3, null);
+    await pressed(/Certify my card/);
+    expect({ ...now(), certifies: says().includes("Check it, then certify."), filled: filledButtons(), buttons: buttons(CHANGE, CERTIFY) }, page()).toEqual({ ...flagged(CLEARED_THIRD), certifies: true, filled: [CHANGE], buttons: [CHANGE] });
+  });
+
+  it("flagged, and another change of the club's is said, which does not ask her to certify: it is still Change my card", async () => {
+    await open(d, WHOLE);
+    theClubPuts(4, 7);
+    certifiedAtTheClub();
+    flaggedAtTheClub();
+    await asksOver([1, 5]);
+    await pressed(KEEP);
+    const words = "Hole 4 is now 7. Check it.";
+    expect({ ...now(), says: told(words), filled: filledButtons(), buttons: buttons(CHANGE, CERTIFY) }, page()).toEqual({ ...flagged([4, 4, 4, 7]), says: words, filled: [CHANGE], buttons: [CHANGE, CERTIFY] });
+  });
+
+  /** What a held card says under the ordinary choice between two scores. */
+  const HELD = "This card also changed elsewhere — choose which to keep. Your holes are still on this phone.";
+  const saysHeld = () => bare(says()).includes(bare(HELD));
+  /** "Something on this card is wrong" is on My card only: the round code's page has no such button. */
+  const wrongs = () => phone.box.all().filter((x) => x.nodeName === "BUTTON" && x.textContent.includes("Something on this card is wrong")).length;
+  const wrong = d.key === "my card" ? 1 : 0;
+  /** The line that says where the card is, and every other one like it. */
+  const statusLines = () => phone.box.all().filter((x) => x.getAttribute("role") === "status").map((x) => x.textContent.trim());
+
+  it.each([
+    { opens: "approval", flag: false, asks: [KEEP, CHANGE] },
+    { opens: "passed", flag: false, asks: [KEEP] },
+    { opens: "approval", flag: true, asks: [KEEP, CHANGE] },
+    { opens: "passed", flag: true, asks: [KEEP] },
+  ] as { opens: CardOpens; flag: boolean; asks: string[] }[])("the question is alone on the screen: $opens, flagged $flag, and what was under it comes back with the answer", async ({ opens, flag, asks }) => {
+    await open(d, WHOLE);
+    row.opens = opens;
+    certifiedAtTheClub();
+    if (flag) flaggedAtTheClub();
+    await asksOver([1, 5]);
+    expect({ asked: asking(), held: saysHeld(), buttons: buttons(KEEP, CHANGE, CERTIFY), wrongs: wrongs(), filled: filledButtons() }, page()).toEqual({ asked: true, held: false, buttons: asks, wrongs: 0, filled: [KEEP] });
+    expect(statusLines(), "the line itself stays, empty, for a reader to hear what comes next").toContain("");
+    await pressed(KEEP);
+    expect({ ...now(), certifies: buttons(CERTIFY).length, wrongs: wrongs() }, page()).toEqual({ ...(flag ? flagged(WHOLE) : certified(WHOLE)), certifies: flag ? 1 : 0, wrongs: flag ? 0 : wrong });
+  });
+
+  it("the page is loaded again under the question over a flagged card: asked again, alone, and kept it is still flagged", async () => {
+    await open(d, WHOLE);
+    certifiedAtTheClub();
+    flaggedAtTheClub();
+    await asksOver([1, 5]);
+    await reload();
+    await settle();
+    expect({ asked: asking(), held: saysHeld(), buttons: buttons(KEEP, CHANGE, CERTIFY), filled: filledButtons() }, page()).toEqual({ asked: true, held: false, buttons: [KEEP, CHANGE], filled: [KEEP] });
+    await pressed(KEEP);
+    expect({ ...now(), filled: filledButtons() }, page()).toEqual({ ...flagged(WHOLE), filled: [CHANGE] });
+  });
+
+  it("CONTROL: two scores on a card nobody has certified: the ordinary choice keeps its sentence, Certify and the way to say it is wrong", async () => {
+    await open(d, WHOLE);
+    theClubPuts(1, 6);
+    await asksOver([1, 5]);
+    expect({ asked: asking(), held: saysHeld(), buttons: buttons(KEEP, CHANGE, CERTIFY), wrongs: wrongs() }, page()).toEqual({ asked: true, held: true, buttons: [CERTIFY], wrongs: wrong });
+  });
+
+  it("the club said that the round was deleted: that is still said while the question over a certified card is up", async () => {
+    const DELETED = `${ROUND_DELETED_HEADING} ${ROUND_DELETED_LINE}`;
+    await open(d, WHOLE);
+    await put(1, 5);
+    const save = await nextOut();
+    await doing(() => save.refuse(ROUND_DELETED_LINE));
+    await wait(500);
+    expect(told(DELETED), "CONTROL: said with no question up").toBe(DELETED);
+    certifiedAtTheClub();
+    await pressed(/Certify my card/);
+    expect({ asked: asking(), says: told(DELETED), buttons: buttons(KEEP, CHANGE, CERTIFY) }, page()).toEqual({ asked: true, says: DELETED, buttons: [KEEP, CHANGE] });
   });
 });
 

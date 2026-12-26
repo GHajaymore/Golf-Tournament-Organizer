@@ -404,6 +404,13 @@ describe("a card held back by a conflict", () => {
     expect(held({ waitingMs: NAG_AFTER_MS * 2 }).safeToLeave).toBe(false);
   });
 
+  it("says of itself that it is the held one, and nothing said before it or in its place does", () => {
+    // A screen with its own question over a certified card leaves this sentence out, and no other (26 Dec 2026).
+    expect(held().held).toBe(true);
+    const others: Partial<PendingState>[] = [{ held: true, gone: true }, { gone: true }, { refused: true }, { stopped: true }, { unkept: true }, { online: false }, { holding: true }, {}];
+    expect(others.map((over) => at({ queued: true, ...over }).held)).toEqual(others.map(() => undefined));
+  });
+
   it("is not the same thing as a refusal", () => {
     // `refused` is the server saying no for a reason nobody on this screen can
     // act on — a locked card, a closed round. A conflict has an answer, and it

@@ -416,6 +416,8 @@ export interface SyncStatus {
    * than this phone before they put it in a pocket.
    */
   safeToLeave: boolean;
+  /** It is the held card's sentence, for a screen whose own question over the card says it better (`OtherThanCertified`). */
+  held?: true;
 }
 
 export function syncStatus(s: PendingState): SyncStatus {
@@ -436,6 +438,7 @@ export function syncStatus(s: PendingState): SyncStatus {
       tone: "warn",
       label: "This card also changed elsewhere — choose which to keep. Your holes are still on this phone.",
       safeToLeave: false,
+      held: true,
     };
   }
 

@@ -10,17 +10,18 @@ import { answerOf, answersOf, holeWords, sameAnswer, type KeptHole } from "@/lib
  * A PLAYER'S OWN CERTIFIED CARD, on My card and by round code (Rule 3.3b(2), ruled 26 Dec 2026): what it says, the one button that
  * opens it, and the question where this phone has another score than the card they certified. Whether it opens is the club's answer
  * (`certifiedCardOpens`); nothing here reads the time. Flagged since (`certificateStands`), it says that instead, and opens as it did.
+ * `lead`: it is the screen's filled button, on a flagged card. Certify is then the outlined one: pressed from habit it takes the flag back.
  */
 const BUTTON = "Change my card";
 
-export function CertifiedCard({ opens, flagged, complete, busy, onChange }: { opens: CardOpens; flagged: boolean; /** Every hole is on it. */ complete: boolean; busy: boolean; onChange: () => void }) {
+export function CertifiedCard({ opens, flagged, lead, complete, busy, onChange }: { opens: CardOpens; flagged: boolean; lead: boolean; /** Every hole is on it. */ complete: boolean; busy: boolean; onChange: () => void }) {
   return (
     <div style={{ marginTop: 10 }}>
       <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55, ...(flagged ? { color: "var(--color-danger)" } : {}) }}>
         <Icon name={flagged ? "warning-circle" : "check"} /> {flagged ? flaggedLine(opens, complete) : CERTIFIED_LINE[opens]}
       </p>
       {itOpens(opens) && (
-        <button type="button" className="btn btn-secondary" disabled={busy} onClick={onChange} style={{ width: "100%", minHeight: 52, marginTop: 10 }}>
+        <button type="button" className={lead ? "btn btn-primary" : "btn btn-secondary"} disabled={busy} onClick={onChange} style={{ width: "100%", minHeight: 52, marginTop: 10 }}>
           {BUTTON}
         </button>
       )}
@@ -49,7 +50,7 @@ export function OtherThanCertified({
   onKeep: () => void;
   onChange: () => void;
 }) {
-  const press = { flex: 1, minWidth: 140 };
+  const press = { width: "100%", minHeight: 52 };
   return (
     <section className="card elev-sm" role="alertdialog" aria-label="Another score than the card you certified" style={{ gap: 12, borderColor: "var(--color-danger)" }}>
       {theirs.map((certified, i) =>
@@ -59,7 +60,7 @@ export function OtherThanCertified({
           </p>
         ),
       )}
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         <button type="button" className="btn btn-primary touch-target" style={press} disabled={busy} onClick={onKeep}>
           Keep the certified card
         </button>
