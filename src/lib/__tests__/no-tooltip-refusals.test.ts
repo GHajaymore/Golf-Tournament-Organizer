@@ -139,11 +139,6 @@ const ALLOWED: Array<{ fragment: string; because: string }> = [
     because:
       "Elaboration of a visibly labelled button, the same shape as the import control beside it. The label carries the action; the title adds detail.",
   },
-  {
-    fragment: "Use my current location",
-    because:
-      "A NAME for the action, not a reason — it is over the word threshold only because the action needs four words to say. Nothing is explained here that the button does not do.",
-  },
 ];
 
 /**

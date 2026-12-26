@@ -4,6 +4,7 @@ import { requireSession } from "@/lib/page-helpers";
 import { cookies } from "next/headers";
 import { verify } from "@/lib/auth";
 import { chooseGreeting } from "@/lib/domain/choose-greeting";
+import { playerLanding } from "@/lib/domain/signup-choice";
 import { enterTournament, signOutAction } from "@/app/actions/auth";
 import { PushEndpointField } from "@/components/PushEndpointField";
 import { homeFor } from "@/lib/roles";
@@ -126,9 +127,24 @@ export default async function ChooseTournamentPage({
    */
   const lastOpen = accounts.length === 0 ? verify((await cookies()).get("ng_active_event")?.value) : null;
   const gone = lastOpen ? !(await prisma.event.findUnique({ where: { id: lastOpen }, select: { id: true } })) : false;
+  /**
+   * SOMEBODY WHO ONLY PLAYS is not asked to create a tournament (19 Dec 2026):
+   * they said so at sign-up, or followed a link into the player app, and they
+   * are in nothing and run nothing yet. Their Events says where a club's
+   * tournaments will appear and offers a casual round.
+   */
+  const runsAClub = facts !== null;
+  const played = playerLanding({
+    next,
+    tournaments: accounts.length,
+    runsAClub,
+    stay: !!stay,
+    somethingToTell: gone || !!session.openEventDeleted,
+  });
+  if (played) redirect(played);
   /** What "Counts for <Season>?" is asked with, for each one this person may copy. */
   const seasons = await copySeasonsFor(accounts.filter((a) => a.role === "admin").map((a) => a.event));
-  const greeting = chooseGreeting({ tournaments: accounts.length, lastOpenRemoved: gone, clubName: club?.name ?? null });
+  const greeting = chooseGreeting({ tournaments: accounts.length, lastOpenRemoved: gone, clubName: club?.name ?? null, runsAClub });
 
   return (
     <main
@@ -181,7 +197,8 @@ export default async function ChooseTournamentPage({
             {OPEN_EVENT_DELETED_LINE}
           </p>
         )}
-        {club && (
+        {/* Their own way on for anybody who runs no club, whether or not one has them on its list yet. */}
+        {(club || (accounts.length === 0 && !runsAClub)) && (
           <p style={{ margin: "-12px 0 28px" }}>
             <Link href="/me/events" className="btn btn-secondary">
               <Icon name="calendar-check" /> See your events

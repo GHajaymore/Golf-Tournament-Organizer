@@ -566,6 +566,16 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
     ],
   },
   {
+    id: "no-club",
+    question: "Events says no tournaments yet. What now?",
+    href: "/me/events",
+    steps: [
+      "Your club's tournaments show once it adds your email.",
+      "Use the same email your club has for you.",
+      "No club is fine. Tap [[Play a casual round]].",
+    ],
+  },
+  {
     id: "money",
     question: "What do I owe, or what have I won?",
     href: "/me/money",
@@ -686,6 +696,18 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "Sign back in with the same password.",
     ],
   },
+  {
+    id: "contact-support",
+    question: "I'm stuck and need a person.",
+    href: "/me",
+    steps: [
+      "Tap the sign-out button, top right.",
+      "Open Your account.",
+      "Under Need a hand? tap [[Contact support]].",
+      "Your email app opens, ready to write to us.",
+      "Say what you were doing and what you saw.",
+    ],
+  },
 ];
 
 /** A topic's line with its [[labels]] as plain words — what the page prints. */
@@ -719,7 +741,7 @@ export const PLAYER_HELP_GROUPS: readonly { title: string; ids: readonly string[
     ids: ["card", "sent", "match", "who-keeps", "end-check", "suspended", "strokes", "working", "uncarded", "knockout", "rules"],
   },
   { title: "After the round", ids: ["sign", "wrong", "board", "which-rounds-count", "money", "messages"] },
-  { title: "Your account", ids: ["email-code", "other-devices", "switch"] },
+  { title: "Your account", ids: ["email-code", "other-devices", "contact-support", "switch", "no-club"] },
 ];
 
 /** What a topic is searched on: its question and every line, as plain words. */

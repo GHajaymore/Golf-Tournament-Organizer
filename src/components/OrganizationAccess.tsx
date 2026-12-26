@@ -12,13 +12,14 @@ import type { PendingAsk } from "@/lib/services/join-requests";
 import type { OpenNamesakeNotice } from "@/lib/services/namesake-notice";
 import { Icon } from "./Icon";
 import { MoreInfo } from "./MoreInfo";
+import { RefusalLine } from "./RefusalLine";
+import { bringIntoView } from "@/lib/bring-into-view";
 import { useAction } from "./useAction";
 import { roleName, orgRoleName } from "@/lib/roles";
 import { mayChangeMembership } from "@/lib/domain/membership-rule";
 import { describeOrgRoleChange, describeStaffRemoval } from "@/lib/access-roles";
 import { seatsEndedWords } from "@/lib/domain/staff-leaving";
 import { RoleChangeConfirm } from "./AccessClient";
-import { bringIntoView } from "@/lib/bring-into-view";
 import { EMAIL_MAX, PERSON_NAME_MAX } from "@/lib/domain/typed-limits";
 
 /**
@@ -111,7 +112,7 @@ export function OrganizationAccess({
   const [role, setRole] = useState("member");
   /** The role each waiting person would be given, keyed by request. */
   const [grant, setGrant] = useState<Record<string, string>>({});
-  const { pending, error, run } = useAction();
+  const { pending, run, refusedAt: wordsAt } = useAction();
   // The role change waiting for a second, deliberate press: one at a time, as on a tournament's
   // access screen. Picking a role on another row moves the question there.
   // `next: null` is the question before somebody is removed.
@@ -129,21 +130,14 @@ export function OrganizationAccess({
    * off the screen, so the button looked as though it had done nothing. The
    * same thing the course editor did, found the same morning.
    */
-  const [pressed, setPressed] = useState("");
   const press = (where: string, fn: Parameters<typeof run>[0], after?: () => void) => {
-    setPressed(where);
     setSaid("");
-    run(fn, after);
+    run(fn, after, where);
   };
-  const refusedAt = (where: string) =>
-    error && pressed === where ? (
-      // Brought into view once: said under the row's button, which can be the
-      // last thing on the screen — Staff & access opens near the top since
-      // Club settings became tabs, so nothing scrolls the row up first.
-      <p role="alert" className="form-error" style={{ margin: "6px 0 0" }} ref={bringIntoView}>
-        <Icon name="warning-circle" /> {error}
-      </p>
-    ) : null;
+  // Brought into view once: said under the row's button, which can be the
+  // last thing on the screen — Staff & access opens near the top since
+  // Club settings became tabs, so nothing scrolls the row up first.
+  const refusedAt = (where: string) => <RefusalLine words={wordsAt(where)} style={{ margin: "6px 0 0" }} />;
 
   const staff = report.people.filter((p) => p.orgRole);
   // The count the server guards on, so "the only Commissioner" reads the same in the warning as in the refusal.
@@ -159,13 +153,6 @@ export function OrganizationAccess({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      {/* Only a refusal that belongs to no press in particular. */}
-      {error && !pressed && (
-        <p role="alert" style={{ fontSize: 13, margin: 0, color: "var(--color-danger)" }}>
-          <Icon name="warning-circle" /> {error}
-        </p>
-      )}
-
       {/* ── Somebody asking to be let in ──────────────────────────────────
           ABOVE THE STAFF LIST, because it is the only thing on this screen
           with a person waiting on the other end of it. The same-name warning

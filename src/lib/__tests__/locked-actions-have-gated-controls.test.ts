@@ -242,7 +242,10 @@ describe("every control that reaches a lock-refusing action knows the lock", () 
       .filter(([f]) => !DOORS.test(readSource(f)))
       .map(([f, names]) => `${f} → ${names.join(", ")}`);
     expect(blind, "controls reaching a field action without the field's doors").toEqual([]);
-    expect(readSource("src", "components", "RegistrationClient.tsx")).toMatch(/<RosterPicker [^>]*locked=\{!!doors\.add\}/);
+    const entries = readSource("src", "components", "RegistrationClient.tsx");
+    expect(entries).toMatch(/<RosterPicker [^>]*locked=\{!!doors\.add\}/);
+    // The one press for the whole roster is a list as well, so it goes with `bulk` too (`addWholeRosterToEvent` asks both).
+    expect(entries).toMatch(/whole=\{doors\.add \|\| doors\.bulk \? null : /);
   });
 
   /**
