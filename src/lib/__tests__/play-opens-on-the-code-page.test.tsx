@@ -273,7 +273,7 @@ describe("the split draws what was drawn before", () => {
 
   it("a phone that follows: the card to read, no pad, and its own card to confirm", async () => {
     const html = await drawn(
-      <PlayClient {...card} group={group("zz-mate")} endCheck={{ kind: "card", drawnFor: { stageId: "s1", playerId: "p1" }, complete: true, status: "entered", disputable: false }} />,
+      <PlayClient {...card} group={group("zz-mate")} endCheck={{ kind: "card", drawnFor: { stageId: "s1", playerId: "p1" }, complete: true, status: "entered", disputable: false, revision: "r1" }} />,
     );
     expect(html).toContain('data-keeping="follower"');
     expect(html).toContain("The group’s card");

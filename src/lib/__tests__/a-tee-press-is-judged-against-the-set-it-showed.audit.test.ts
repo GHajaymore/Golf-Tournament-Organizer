@@ -206,7 +206,7 @@ const STANDARD: Door = {
 
 const firstCard = async (t: Made): Promise<unknown> => {
   const event = await prisma.event.findUniqueOrThrow({ where: { id: t.event } });
-  return writeScorecard({ eventId: t.event, stageId: t.round, playerId: t.dan, strokes: PARS.map((p) => p + 1), settings: settingsOf(event), role: "admin" });
+  return writeScorecard({ eventId: t.event, stageId: t.round, playerId: t.dan, strokes: PARS.map((p) => p + 1), settings: settingsOf(event), role: "admin", by: "zz desk" });
 };
 const frozen = async (t: Made) => (await prisma.roundHandicap.findUnique({ where: { stageId_playerId: { stageId: t.round, playerId: t.dan } }, select: { frozen: true } }))?.frozen ?? null;
 

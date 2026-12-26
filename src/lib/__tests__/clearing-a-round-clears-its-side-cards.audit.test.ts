@@ -438,7 +438,7 @@ describe("clearing a round un-plays it for everybody, whatever card they kept (N
     // with no rating to convert by) the Course Handicap is the index: 14.7 x 113/113 + (72 - 72) = 14.7, which plays
     // as 15 (nearest whole number). The old figure was 10.4, which played as 10.
     await prisma.player.update({ where: { id: player.bb3 }, data: { handicap: 14.7 } });
-    const saved = await writeScorecard({ eventId, stageId: stage.bb, playerId: player.bb3, strokes: [5, ...new Array<number | null>(17).fill(null)], settings: DEFAULT_SETTINGS, role: "admin" });
+    const saved = await writeScorecard({ eventId, stageId: stage.bb, playerId: player.bb3, strokes: [5, ...new Array<number | null>(17).fill(null)], settings: DEFAULT_SETTINGS, role: "admin", by: "zz desk" });
     expect(saved.ok).toBe(true);
     const row = await prisma.roundHandicap.findFirstOrThrow({ where: { eventId, stageId: stage.bb, playerId: player.bb3 } });
     expect(row.frozenExact).toBeCloseTo(14.7, 5);

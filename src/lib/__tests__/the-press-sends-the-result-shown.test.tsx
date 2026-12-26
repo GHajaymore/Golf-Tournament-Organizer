@@ -4,6 +4,7 @@ import { ConfirmMatchResult } from "@/components/ConfirmMatchResult";
 import { KnockoutTies } from "@/components/KnockoutTies";
 import { EndCheckPanel, type EndCheckView } from "@/components/PlayGroupKeeping";
 import { ScoreEntryClient, type EntryMatch } from "@/components/ScoreEntryClient";
+import { CARD_CHANGED_BEFORE_SIGNING } from "@/lib/domain/card-approval";
 import { concessionMark } from "@/lib/domain/concession-stands";
 import type { HoleResult } from "@/lib/domain/types";
 import { act, pressable } from "./pressable";
@@ -213,6 +214,28 @@ describe("the end-of-round check on a round code", () => {
     await press("That’s not right");
     await press("Yes, it’s not right");
     expect(sent("disputePlayMatch")).toEqual([["m1", seen]]);
+  });
+});
+
+describe("a player's own card, on a phone that follows the group", () => {
+  const check: EndCheckView = { kind: "card", drawnFor: { stageId: "s1", playerId: "p1" }, complete: true, status: "entered", disputable: false, revision: "r1" };
+
+  it("is certified as it is drawn here, and the phone is told the card's number since, for it may keep that card itself a moment later", async () => {
+    const told: (number | undefined)[] = [];
+    club.says.certifyPlayCard = { ok: true, writeNo: 9 };
+    phone.show(<EndCheckPanel check={check} onSigned={(writeNo) => void told.push(writeNo)} />);
+    await press(/Confirm my card/);
+    expect(sent("certifyPlayCard")).toEqual([[{ stageId: "s1", playerId: "p1" }, "r1"]]);
+    expect(told).toEqual([9]);
+  });
+
+  it("is not certified where the group's scorer has changed it since: the page says so, and nothing is told", async () => {
+    const told: (number | undefined)[] = [];
+    club.says.certifyPlayCard = { ok: false, error: CARD_CHANGED_BEFORE_SIGNING };
+    phone.show(<EndCheckPanel check={check} onSigned={(writeNo) => void told.push(writeNo)} />);
+    await press(/Confirm my card/);
+    expect(phone.text()).toContain(CARD_CHANGED_BEFORE_SIGNING);
+    expect(told).toEqual([]);
   });
 });
 

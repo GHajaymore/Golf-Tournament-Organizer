@@ -1094,7 +1094,10 @@ describe("a signed card, and a save the club already has", () => {
     phone.enter(1, 5);
     const five = await phone.unheard(annsCard);
     phoneOf(medal, ann());
-    expect(await play.certifyPlayCard(), "CONTROL: signed").toMatchObject({ ok: true });
+    const signed = await play.certifyPlayCard();
+    expect(signed, "CONTROL: signed").toMatchObject({ ok: true });
+    // A signature is a press on every hole, and the phone it was pressed on is told its number (26 Dec 2026).
+    phone.isTold(signed.writeNo);
     staffOf(medal.eventId);
     expect(await desk.reopenScorecard(medal.stageId, ann())).toMatchObject({ ok: true });
     await deskGives(FOURS);

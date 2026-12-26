@@ -112,7 +112,7 @@ describe("a card drawn for Saturday, sent to Sunday", () => {
   it("CONTROL: the card drawn for Sunday is saved and signed at both doors", async () => {
     const mine = { stageId: sun, playerId: ann };
     expect((await saveScorecard(sun, ann, PARS, undefined, undefined, { drawnFor: mine })).ok).toBe(true);
-    expect(await certifyScorecard(sun, ann, mine)).toEqual({ ok: true });
+    expect(await certifyScorecard(sun, ann, mine)).toEqual({ ok: true, writeNo: expect.any(Number) });
     await prisma.scorecard.deleteMany({ where: { eventId } });
     const saved = await savePlayCard(SATURDAY, { drawnFor: mine });
     expect(saved.ok, saved.error).toBe(true);

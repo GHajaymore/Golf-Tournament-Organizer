@@ -376,7 +376,8 @@
    "e2e/lost-scores-part-2.spec.ts": 307.9,
    "e2e/a-partner-moved-keeps-the-holes.spec.ts": 160,
    "e2e/scores-for-a-player-no-longer-in-the-group.spec.ts": 300,
-   "e2e/skins-card-holes.spec.ts": 10
+   "e2e/skins-card-holes.spec.ts": 10,
+   "e2e/a-certified-card-and-a-late-score.spec.ts": 60
   },
   "desktop": {
    "e2e/a-bill-split-by-percent-is-split-as-typed.spec.ts": 18.2,
@@ -753,7 +754,8 @@
    "e2e/lost-scores-part-2.spec.ts": 306.5,
    "e2e/a-partner-moved-keeps-the-holes.spec.ts": 0,
    "e2e/scores-for-a-player-no-longer-in-the-group.spec.ts": 0,
-   "e2e/skins-card-holes.spec.ts": 10
+   "e2e/skins-card-holes.spec.ts": 10,
+   "e2e/a-certified-card-and-a-late-score.spec.ts": 0
   },
   "small-phone": {
    "e2e/a-bill-split-by-percent-is-split-as-typed.spec.ts": 0,
@@ -1130,7 +1132,8 @@
    "e2e/lost-scores-part-2.spec.ts": 0,
    "e2e/a-partner-moved-keeps-the-holes.spec.ts": 160,
    "e2e/scores-for-a-player-no-longer-in-the-group.spec.ts": 300,
-   "e2e/skins-card-holes.spec.ts": 10
+   "e2e/skins-card-holes.spec.ts": 10,
+   "e2e/a-certified-card-and-a-late-score.spec.ts": 0
   }
  }
 }

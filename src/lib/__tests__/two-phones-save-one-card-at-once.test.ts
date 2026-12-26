@@ -58,7 +58,7 @@ const stored = () => JSON.parse((fake.state.row as { strokes: string }).strokes)
 const put = (strokes: Card, status = "entered") =>
   (fake.state.row = fake.fresh({ eventId: "e", stageId: "s", playerId: "p", strokes: JSON.stringify(strokes), status }));
 const save = (strokes: Card, expectedRevision: string) =>
-  writeScorecard({ eventId: "e", stageId: "s", playerId: "p", strokes, settings: DEFAULT_SETTINGS, role: "admin", expectedRevision });
+  writeScorecard({ eventId: "e", stageId: "s", playerId: "p", strokes, settings: DEFAULT_SETTINGS, role: "admin", by: "zz-ann", expectedRevision });
 
 beforeEach(() => {
   fake.state.row = null;
