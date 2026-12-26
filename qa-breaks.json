@@ -1,0 +1,75 @@
+[
+  {
+    "what": "change my card browser 1: the club does not refuse a save over a certificate it had not heard of. Red: 'case 7' at both doors.",
+    "file": "src/lib/services/scorecard-write.ts",
+    "from": "      const { refusal } = await certificate(verdict.disputed);\n      if (refusal) return refusal;",
+    "to": "      const { refusal } = await certificate(verdict.disputed);\n      if (refusal && String(1) === \"2\") return refusal;",
+    "spec": "e2e/change-my-card.spec.ts",
+    "project": "phone"
+  },
+  {
+    "what": "change my card browser 2: the button is not on the certified card. Red: 'cases 1 and 2'.",
+    "file": "src/components/CertifiedCard.tsx",
+    "from": "      {itOpens(opens) && (\n        <button type=\"button\" className=",
+    "to": "      {itOpens(opens) && String(1) === \"2\" && (\n        <button type=\"button\" className=",
+    "spec": "e2e/change-my-card.spec.ts",
+    "project": "phone"
+  },
+  {
+    "what": "change my card browser 3: the desk's Change it does not say so to the club. Red: 'cases 9 and 10'.",
+    "file": "src/components/StrokePlayEntry.tsx",
+    "from": "certified ? \"change\" : undefined",
+    "to": "certified && String(1) === \"2\" ? \"change\" : undefined",
+    "spec": "e2e/change-my-card.spec.ts",
+    "project": "phone"
+  },
+  {
+    "what": "change my card c 22b: the round code's card says so with no signal. Red in the browser: 'case 3', by round code, 'a press that reached nobody says nothing'.",
+    "file": "src/components/PlayCardStep.tsx",
+    "from": "|| CARD_NOT_REACHED_WORDS",
+    "to": "|| (String(1) === \"2\" ? CARD_NOT_REACHED_WORDS : CARD_OPENED_WORDS)",
+    "spec": "e2e/change-my-card.spec.ts",
+    "project": "phone",
+    "grep": "case 3, by round code"
+  },
+  {
+    "what": "change my card browser 4, aimed again: a card found on the phone over a certified one asks nothing, and the certified card is put on the screen. Red: 'the player is not asked about the 6 on this phone', both doors.",
+    "file": "src/components/useClubCard.ts",
+    "from": "const own = ask ? foundOnThePhone(",
+    "to": "const own = ask && !signed ? foundOnThePhone(",
+    "spec": "e2e/a-certified-card-and-a-late-score.spec.ts",
+    "project": "phone"
+  },
+  {
+    "what": "change my card browser 4, as first written: the phone asks nothing by itself about a card found over a certified one, and sends its 6. Red since the saves are held while the question comes: 'the player is not asked about the 6 on this phone', both doors.",
+    "file": "src/components/useClubCard.ts",
+    "from": "      const asked = own ? own.asked : [];",
+    "to": "      const asked = own && String(1) === \"2\" ? own.asked : [];",
+    "spec": "e2e/a-certified-card-and-a-late-score.spec.ts",
+    "project": "phone"
+  },
+  {
+    "what": "change my card F4: by round code the phone asks about the 6 it found and sends it as well. Red: 'a save was tried while the player was being asked', by round code.",
+    "file": "src/components/useClubCard.ts",
+    "from": "    foundAsked(card) || wait?.(card) ? \"held\"",
+    "to": "    wait?.(card) ? \"held\"",
+    "spec": "e2e/a-certified-card-and-a-late-score.spec.ts",
+    "project": "phone",
+    "grep": "by round code"
+  },
+  {
+    "what": "change my card b 4d, aimed again: the committee's approval is read as the player's own signature, in the line as well as the mark. Red: 'a refused signature reads as signed'.",
+    "file": "src/components/PlayCardStep.tsx",
+    "from": "if (now !== \"approved\") setCertified(now === \"certified\");",
+    "to": "setCertified(now === \"certified\" || now === \"approved\");",
+    "spec": "e2e/round-code-certify-and-result.spec.ts",
+    "project": "phone",
+    "grep": "a card the committee has already accepted cannot be signed",
+    "also": [
+      {
+        "from": "setOpens((was) => opensSince(was, now, stillOpens, asCertified));",
+        "to": "setOpens((was) => opensSince(was, now === \"approved\" ? \"certified\" : now, stillOpens, asCertified));"
+      }
+    ]
+  }
+]
