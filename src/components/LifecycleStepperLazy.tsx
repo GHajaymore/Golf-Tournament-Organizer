@@ -1,6 +1,6 @@
 "use client";
 import dynamic from "next/dynamic";
-import "./lifecycle-stepper.css"; // here, not in the part: a part loaded late brings no style sheet of its own (docs/claude/design.md)
+
 import { orNeedsSignal } from "./LazyPanel";
 import type { LifecycleTrack } from "@/lib/domain/lifecycle-track";
 import type { StepperPress } from "./LifecycleStepper";

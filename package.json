@@ -13,7 +13,7 @@
     "src/app/fonts.ts",
     "src/app/layout.tsx",
     "src/components/EventSwitcher.tsx",
-    "src/components/LifecycleStepperLazy.tsx",
+    "src/components/LifecycleStepper.tsx",
     "src/components/PlayStatusControl.tsx",
     "src/components/create/CreateEvent.tsx",
     "src/components/event/EventDetails.tsx",
