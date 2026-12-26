@@ -4,7 +4,7 @@ import { clubToday } from "../src/lib/domain/club-clock";
 import { watchPageErrors } from "./page-errors";
 import { projectTag } from "./journey";
 import { live } from "./live";
-import { scoreFor, scoreLit, tileOf, tiles } from "./score-pad";
+import { leaveWithNoSignal, scoreFor, scoreLit, tileOf, tiles } from "./score-pad";
 
 /**
  * HOLES KEPT FOR A PARTNER WITH NO SIGNAL, AND THE DESK CHANGES THE GROUPS MEANWHILE (23 Dec 2026).
@@ -203,7 +203,7 @@ async function walk({ browser, baseURL }: { browser: Browser; baseURL: string | 
       await test.step("the signal comes back, and the other partners' holes arrive", async () => {
         if (row.openedAgain) {
           // The phone let the page go while there was no signal; what it kept is all there is.
-          await scorer.goto("about:blank");
+          await leaveWithNoSignal(scorer);
           await phone.setOffline(false);
           await openTheGroup(scorer);
         } else {

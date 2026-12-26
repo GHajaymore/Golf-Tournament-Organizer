@@ -50,3 +50,15 @@ export async function scoreFor(page: Page, name: string, hole: number, strokes: 
   await tileOf(page, name, hole).click();
   await scoreLit(page, name, hole, strokes);
 }
+
+/**
+ * The page is let go while the phone has no signal. A card sends its last tap as its page is left (`useSaveBeforeLeaving`), and
+ * Chromium's `setOffline` does not hold that one: it lets go of the page first, and the save reached the club in 18 of 24 runs
+ * (26 Dec 2026). A phone with no signal sends nothing, so here that last try fails as every one before it did.
+ */
+export async function leaveWithNoSignal(page: Page) {
+  await page.evaluate(() => {
+    window.fetch = () => Promise.reject(new TypeError("Failed to fetch"));
+  });
+  await page.goto("about:blank");
+}

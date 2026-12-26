@@ -5,7 +5,7 @@ import { watchPageErrors } from "./page-errors";
 import { projectTag } from "./journey";
 import { live } from "./live";
 import { pageSidewaysPx } from "./overflow";
-import { scoreLit, tiles } from "./score-pad";
+import { leaveWithNoSignal, scoreLit, tiles } from "./score-pad";
 
 /**
  * SCORES KEPT FOR A PLAYER WHO IS NO LONGER IN THE GROUP: WHAT THE SCORER AND THE DESK SEE (golf ruling of 23 Dec 2026, rows T1, T3 to
@@ -178,7 +178,8 @@ async function twoHolesKept(day: Day) {
   }
   expect(await copyOnThePhone(page, day), "CONTROL: Bea's holes are on the scorer's phone").toBe(true);
   // The page goes while there is no signal, so nothing it holds is sent on the way out.
-  await page.goto("about:blank");
+  await leaveWithNoSignal(page);
+  for (let i = 0; i < 4; i += 1) expect(await day.atTheClub(i), `CONTROL: a score of ${day.names[i]}'s reached the club with no signal`).toEqual([null, null]);
   sent.length = 0;
   return { phone, page, sent };
 }
