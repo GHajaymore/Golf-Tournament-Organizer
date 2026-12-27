@@ -1,0 +1,553 @@
+[
+ {
+  "what": "My card: the hole it starts from is looked for when the words come",
+  "file": "src/components/PlayerCard.tsx",
+  "from": "        if (speech.current !== from) return;\n",
+  "to": "        if (speech.current !== from) return;\n        from.start = micPressed(latest.current).start;\n",
+  "unit": [
+   "src/lib/__tests__/a-spoken-score-goes-to-its-own-hole.test.tsx"
+  ]
+ },
+ {
+  "what": "Score entry's stroke card: the same",
+  "file": "src/components/StrokePlayEntry.tsx",
+  "from": "        const card = pars.slice(0, holes);\n        const parsed",
+  "to": "        const card = pars.slice(0, holes);\n        from.start = micPressed(cardNow()).start;\n        const parsed",
+  "unit": [
+   "src/lib/__tests__/a-spoken-score-goes-to-its-own-hole.test.tsx"
+  ]
+ },
+ {
+  "what": "A match's stroke cards: the same",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "      const strokes = nowOf(active).sides[slot].now;\n      const card",
+  "to": "      const strokes = nowOf(active).sides[slot].now;\n      from.start = micPressed(strokes).start;\n      const card",
+  "unit": [
+   "src/lib/__tests__/a-spoken-score-goes-to-its-own-hole.test.tsx"
+  ]
+ },
+ {
+  "what": "a hole somebody else scored is spoken over",
+  "file": "src/lib/domain/spoken-holes.ts",
+  "from": "else if (!sameHole(is, figure)) left.push({ hole, figure, now: is });",
+  "to": "else if (!sameHole(is, figure)) { left.push({ hole, figure, now: is }); put.push({ hole, figure }); }",
+  "unit": [
+   "src/lib/__tests__/spoken-holes.test.ts",
+   "src/lib/__tests__/a-spoken-score-goes-to-its-own-hole.test.tsx"
+  ]
+ },
+ {
+  "what": "My card: what each hole held is read when the words come",
+  "file": "src/components/PlayerCard.tsx",
+  "from": "spokenOver(from, parsed, latest.current);",
+  "to": "spokenOver({ ...from, held: latest.current }, parsed, latest.current);",
+  "unit": [
+   "src/lib/__tests__/a-spoken-score-goes-to-its-own-hole.test.tsx"
+  ]
+ },
+ {
+  "what": "the hole's own microphone: what each card held is read when the words come",
+  "file": "src/components/HoleByHoleCard.tsx",
+  "from": "const over = spokenOver(from, [figure],",
+  "to": "const over = spokenOver({ ...from, held: latest.current.cellsOf(id) }, [figure],",
+  "unit": [
+   "src/lib/__tests__/said-for-one-hole-while-the-card-moves.test.tsx"
+  ]
+ },
+ {
+  "what": "My card: the line on what the club changed goes with her own words",
+  "file": "src/components/PlayerCard.tsx",
+  "from": "putHole(hole, holedIn(figure), cameIn);",
+  "to": "putHole(hole, holedIn(figure), cameIn && hole < 0);",
+  "unit": [
+   "src/lib/__tests__/a-spoken-score-goes-to-its-own-hole.test.tsx"
+  ]
+ },
+ {
+  "what": "a match card: a spoken score is put on the card as its render had it",
+  "file": "src/components/MatchStrokeKeeper.tsx",
+  "from": "const { cells, base } = now.current;\n    const nextCard",
+  "to": "const { cells, base } = now.current && screen;\n    const nextCard",
+  "unit": [
+   "src/lib/__tests__/said-for-one-hole-while-the-card-moves.test.tsx"
+  ]
+ },
+ {
+  "what": "My card: the microphone wipes what was not put in",
+  "file": "src/components/PlayerCard.tsx",
+  "from": "    setListenHint(\"\");\n    micHint.markSeen();\n    const from",
+  "to": "    setListenHint(\"\");\n    for (let i = 0; i < holes; i += 1) spoken.pressed(playerId, i);\n    micHint.markSeen();\n    const from",
+  "unit": [
+   "src/lib/__tests__/a-spoken-score-goes-to-its-own-hole.test.tsx"
+  ]
+ },
+ {
+  "what": "My card: a late transcript of a stopped microphone is let in",
+  "file": "src/components/PlayerCard.tsx",
+  "from": "        if (speech.current !== from) return;\n",
+  "to": "        if (speech.current !== from && !transcript) return;\n",
+  "unit": [
+   "src/lib/__tests__/a-spoken-score-goes-to-its-own-hole.test.tsx",
+   "src/lib/__tests__/say-the-card.test.tsx"
+  ]
+ },
+ {
+  "what": "Score entry's stroke card: a late transcript is let in",
+  "file": "src/components/StrokePlayEntry.tsx",
+  "from": "        if (speech.current !== mine) return;\n",
+  "to": "        if (speech.current !== mine && !transcript) return;\n",
+  "unit": [
+   "src/lib/__tests__/a-spoken-score-goes-to-its-own-hole.test.tsx",
+   "src/lib/__tests__/say-the-card.test.tsx"
+  ]
+ },
+ {
+  "what": "My card: certified is read as the microphone is pressed",
+  "file": "src/components/PlayerCard.tsx",
+  "from": "        if (shutNow.current !== \"\") {",
+  "to": "        if (shutThen !== \"\") {",
+  "unit": [
+   "src/lib/__tests__/said-for-one-hole-while-the-card-moves.test.tsx"
+  ],
+  "also": [
+   {
+    "from": "    const from = micPressed(latest.current);\n",
+    "to": "    const from = micPressed(latest.current);\n    const shutThen = shutNow.current;\n"
+   }
+  ]
+ },
+ {
+  "what": "Score entry's stroke card: certified is read as the microphone is pressed",
+  "file": "src/components/StrokePlayEntry.tsx",
+  "from": "        const as = shutNow.current(playerId);\n",
+  "to": "        const as = shutAs(playerId);\n",
+  "unit": [
+   "src/lib/__tests__/a-spoken-score-goes-to-its-own-hole.test.tsx"
+  ]
+ },
+ {
+  "what": "a score put in by hand on a full card does not stop the microphone",
+  "file": "src/components/PlayerCard.tsx",
+  "from": "    if (!dropSpeech(\"hand\") && !hintByTheMic) setListenHint(\"\");\n",
+  "to": "    if (hole < 0) dropSpeech(\"hand\");\n    if (!hintByTheMic) setListenHint(\"\");\n",
+  "unit": [
+   "src/lib/__tests__/a-spoken-score-goes-to-its-own-hole.test.tsx",
+   "src/lib/__tests__/say-the-card.test.tsx"
+  ]
+ },
+ {
+  "what": "the pad goes, and what is said after goes in",
+  "file": "src/components/HoleByHoleCard.tsx",
+  "from": "  useEffect(() => () => dropSpeech(\"card\"), [onTheCard]);\n",
+  "to": "  useEffect(() => () => void onTheCard, [onTheCard]);\n",
+  "unit": [
+   "src/lib/__tests__/said-for-one-hole-while-the-card-moves.test.tsx"
+  ]
+ },
+ {
+  "what": "a match drawn again while she speaks: nothing is said of it",
+  "file": "src/components/MatchStrokeKeeper.tsx",
+  "from": "          onMicLost={() => props.onSpokenForAnother(true)}\n",
+  "to": "          onMicLost={() => undefined}\n",
+  "unit": [
+   "src/lib/__tests__/said-for-one-hole-while-the-card-moves.test.tsx"
+  ]
+ },
+ {
+  "what": "a match held for the pair before takes a spoken score in silence",
+  "file": "src/components/MatchStrokeKeeper.tsx",
+  "from": "bySpeech && (forAnotherPair || openNow) ? MATCH_CHANGED_WHILE_SPEAKING : put(hole, value)",
+  "to": "bySpeech && openNow ? MATCH_CHANGED_WHILE_SPEAKING : put(hole, value)",
+  "unit": [
+   "src/lib/__tests__/said-for-one-hole-while-the-card-moves.test.tsx"
+  ]
+ },
+ {
+  "what": "the reader goes on after a word it cannot read",
+  "file": "src/lib/domain/spoken-figures.ts",
+  "from": "      if (!stop) return { figures, stop };\n",
+  "to": "      if (!stop || stop.why === \"word\") stop = null;\n",
+  "unit": [
+   "src/lib/__tests__/a-spoken-card-stops-at-what-is-no-score.test.ts",
+   "src/lib/__tests__/spoken-words.test.ts"
+  ]
+ },
+ {
+  "what": "a run with a 1 in it is split again",
+  "file": "src/lib/domain/spoken-figures.ts",
+  "from": "if (/[01]/.test(t)) continue;",
+  "to": "if (/[0]/.test(t)) continue;",
+  "unit": [
+   "src/lib/__tests__/a-spoken-card-stops-at-what-is-no-score.test.ts"
+  ]
+ },
+ {
+  "what": "\"one over\" is read as 1",
+  "file": "src/lib/domain/spoken-figures.ts",
+  "from": "(?:over|under|up|down|putts?)",
+  "to": "(?:under|up|down|putts?)",
+  "unit": [
+   "src/lib/__tests__/a-spoken-card-stops-at-what-is-no-score.test.ts",
+   "src/lib/__tests__/spoken-words.test.ts"
+  ]
+ },
+ {
+  "what": "a hole named: the 5 before it is kept (\"five six on the 8th\")",
+  "file": "src/lib/domain/spoken-figures.ts",
+  "from": "return { figures: [], stop: { at: heard[j], why: \"hole-named\" } };",
+  "to": "return { figures, stop: { at: heard[j], why: \"hole-named\" } };",
+  "unit": [
+   "src/lib/__tests__/a-spoken-card-stops-at-what-is-no-score.test.ts"
+  ]
+ },
+ {
+  "what": "\"say it again\" is said on a full card",
+  "file": "src/lib/domain/spoken-holes.ts",
+  "from": "if (stop.why !== \"picked-up\" && empty[0] === on.stopped) return",
+  "to": "if (stop.why !== \"picked-up\") return",
+  "unit": [
+   "src/lib/__tests__/spoken-words.test.ts",
+   "src/lib/__tests__/say-the-card.test.tsx"
+  ]
+ },
+ {
+  "what": "a group: Tom's 3 is given to the holder",
+  "file": "src/lib/domain/score-entry-input.ts",
+  "from": "(joins === 0 && !alone)",
+  "to": "(joins === 0 && !alone && scored >= 0)",
+  "unit": [
+   "src/lib/__tests__/a-spoken-card-stops-at-what-is-no-score.test.ts",
+   "src/lib/__tests__/spoken-words.test.ts"
+  ]
+ },
+ {
+  "what": "a group: two Sams, and the first is given the 5",
+  "file": "src/lib/domain/score-entry-input.ts",
+  "from": "    const twins = named === null;\n",
+  "to": "    const twins = named === null && j < 0;\n",
+  "unit": [
+   "src/lib/__tests__/a-spoken-card-stops-at-what-is-no-score.test.ts",
+   "src/lib/__tests__/spoken-words.test.ts"
+  ],
+  "also": [
+   {
+    "from": "(joins === 0 && !alone)",
+    "to": "(joins === 0 && !alone && named !== null)"
+   }
+  ]
+ },
+ {
+  "what": "a match's stroke cards: a late transcript is let in",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "        if (speech.current !== mine) return;\n",
+  "to": "        if (speech.current !== mine && !transcript) return;\n",
+  "unit": [
+   "src/lib/__tests__/a-spoken-score-goes-to-its-own-hole.test.tsx"
+  ]
+ },
+ {
+  "what": "Score entry's stroke card: what each hole held is read when the words come",
+  "file": "src/components/StrokePlayEntry.tsx",
+  "from": "spokenOver(from, parsed, now);",
+  "to": "spokenOver({ ...from, held: now }, parsed, now);",
+  "unit": [
+   "src/lib/__tests__/a-spoken-score-goes-to-its-own-hole.test.tsx"
+  ]
+ },
+ {
+  "what": "a match's stroke cards: the same",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "spokenOver(from, parsed, strokes);",
+  "to": "spokenOver({ ...from, held: strokes }, parsed, strokes);",
+  "unit": [
+   "src/lib/__tests__/a-spoken-score-goes-to-its-own-hole.test.tsx"
+  ]
+ },
+ {
+  "what": "Score entry's stroke card: a score put in by hand does not stop the microphone",
+  "file": "src/components/StrokePlayEntry.tsx",
+  "from": "    if (!bySpeech) dropSpeech(id, \"hand\");\n",
+  "to": "    if (!bySpeech && hole < 0) dropSpeech(id, \"hand\");\n",
+  "unit": [
+   "src/lib/__tests__/a-spoken-score-goes-to-its-own-hole.test.tsx"
+  ]
+ },
+ {
+  "what": "a match's stroke cards: the same",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "    if (!bySpeech) dropSpeech(active.id, [slot], \"hand\");\n",
+  "to": "    if (!bySpeech && i < 0) dropSpeech(active.id, [slot], \"hand\");\n",
+  "unit": [
+   "src/lib/__tests__/a-spoken-score-goes-to-its-own-hole.test.tsx"
+  ]
+ },
+ {
+  "what": "Clear on a match does not stop the microphone",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "    dropSpeech(m.id, SLOTS, \"clear\");\n",
+  "to": "    if (m.id === \"\") dropSpeech(m.id, SLOTS, \"clear\");\n",
+  "unit": [
+   "src/lib/__tests__/a-spoken-score-goes-to-its-own-hole.test.tsx"
+  ]
+ },
+ {
+  "what": "the hole's own microphone: a late transcript is let in",
+  "file": "src/components/HoleByHoleCard.tsx",
+  "from": "        if (speech.current !== pressed) return;\n",
+  "to": "        if (speech.current !== pressed && !transcript) return;\n",
+  "unit": [
+   "src/lib/__tests__/said-for-one-hole-while-the-card-moves.test.tsx",
+   "src/lib/__tests__/the-microphone-she-left-says-so.test.tsx"
+  ]
+ },
+ {
+  "what": "the hole's own microphone: certified is read as it is pressed",
+  "file": "src/components/HoleByHoleCard.tsx",
+  "from": "const as = latest.current.shutAs?.(id) || (latest.current.players.find((p) => p.id === id)?.signed ? \"certified\" : \"\");",
+  "to": "const as = shut || (signed ? \"certified\" : \"\");",
+  "unit": [
+   "src/lib/__tests__/said-for-one-hole-while-the-card-moves.test.tsx"
+  ]
+ },
+ {
+  "what": "Certify does not stop the hole's own microphone",
+  "file": "src/components/HoleByHoleCard.tsx",
+  "from": "  useEffect(() => () => dropSpeech(\"certify\"), [stopMic]);\n",
+  "to": "  useEffect(() => () => void stopMic, [stopMic]);\n",
+  "unit": [
+   "src/lib/__tests__/said-for-one-hole-while-the-card-moves.test.tsx"
+  ]
+ },
+ {
+  "what": "\"say the rest\" is said where the next hole is already in",
+  "file": "src/lib/domain/spoken-holes.ts",
+  "from": "empty.find((i) => i !== on.stopped) === on.stopped + 1",
+  "to": "on.stopped + 1 < on.now.length",
+  "unit": [
+   "src/lib/__tests__/spoken-words.test.ts"
+  ]
+ },
+ {
+  "what": "a group's sentence that names a hole keeps its scores",
+  "file": "src/lib/domain/score-entry-input.ts",
+  "from": "if (at >= 0) return { scores: {}, stop:",
+  "to": "if (at >= 0) return { scores: out, stop:",
+  "unit": [
+   "src/lib/__tests__/a-spoken-card-stops-at-what-is-no-score.test.ts",
+   "src/lib/__tests__/spoken-words.test.ts"
+  ]
+ },
+ {
+  "what": "\"to\" is passed over",
+  "file": "src/lib/domain/spoken-figures.ts",
+  "from": "const JOINING = /^(?:and|then|",
+  "to": "const JOINING = /^(?:and|to|then|",
+  "unit": [
+   "src/lib/__tests__/a-spoken-card-stops-at-what-is-no-score.test.ts",
+   "src/lib/__tests__/spoken-words.test.ts"
+  ]
+ },
+ {
+  "what": "\"on the 8th\" is taken for any hole",
+  "file": "src/lib/domain/spoken-figures.ts",
+  "from": "holeNamedBy(words[j + 2]) === hole;",
+  "to": "holeNamedBy(words[j + 2]) * hole > 0;",
+  "unit": [
+   "src/lib/__tests__/a-spoken-card-stops-at-what-is-no-score.test.ts"
+  ]
+ },
+ {
+  "what": "fix 1: the group's line is lost on Me and back",
+  "file": "src/components/PlayerCard.tsx",
+  "from": "              saidLeft={spoken.kept}\n",
+  "to": "              saidLeft={undefined}\n",
+  "unit": [
+   "src/lib/__tests__/said-for-one-hole-while-the-card-moves.test.tsx"
+  ]
+ },
+ {
+  "what": "fix 1: her own line is said twice in the group's view",
+  "file": "src/components/PlayerCard.tsx",
+  "from": "{!shut && !groupOpen && <SpokenLeft",
+  "to": "{!shut && <SpokenLeft",
+  "unit": [
+   "src/lib/__tests__/said-for-one-hole-while-the-card-moves.test.tsx"
+  ]
+ },
+ {
+  "what": "fix 2: she has gone on to another hole, and is told to tap the score there",
+  "file": "src/components/HoleByHoleCard.tsx",
+  "from": "const movedOn = holeNow.current !== hole;",
+  "to": "const movedOn = holeNow.current < 0;",
+  "unit": [
+   "src/lib/__tests__/said-for-one-hole-while-the-card-moves.test.tsx"
+  ]
+ },
+ {
+  "what": "fix 3: My card: what the full card's microphone did is not said on the holes",
+  "file": "src/components/PlayerCard.tsx",
+  "from": "{!hintByTheMic && micSaid}",
+  "to": "{view === \"card\" && !hintByTheMic && micSaid}",
+  "unit": [
+   "src/lib/__tests__/a-spoken-score-goes-to-its-own-hole.test.tsx"
+  ]
+ },
+ {
+  "what": "fix 3: a match's stroke cards: the same",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "{(cardView === \"card\" || listenHint !== \"\") && (",
+  "to": "{cardView === \"card\" && (",
+  "unit": [
+   "src/lib/__tests__/a-spoken-score-goes-to-its-own-hole.test.tsx",
+   "src/lib/__tests__/the-microphone-she-left-says-so.test.tsx"
+  ]
+ },
+ {
+  "what": "fix 3: My card: what was read on the full card follows her, and that nothing went in does not",
+  "file": "src/components/PlayerCard.tsx",
+  "from": "if (!listening && !listenHint.includes(NOTHING_PUT_IN))",
+  "to": "if (!listening && listenHint.includes(NOTHING_PUT_IN))",
+  "unit": [
+   "src/lib/__tests__/a-spoken-score-goes-to-its-own-hole.test.tsx"
+  ]
+ },
+ {
+  "what": "fix 3: a match's stroke cards: the same",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "if (listening === null && !listenHint.includes(NOTHING_PUT_IN))",
+  "to": "if (listening === null && listenHint.includes(NOTHING_PUT_IN))",
+  "unit": [
+   "src/lib/__tests__/a-spoken-score-goes-to-its-own-hole.test.tsx",
+   "src/lib/__tests__/the-microphone-she-left-says-so.test.tsx"
+  ]
+ },
+ {
+  "what": "fix 4: Score entry's stroke card: the view is changed while she speaks, in silence",
+  "file": "src/components/StrokePlayEntry.tsx",
+  "from": "onMicLost={casual ? undefined : () => setListenHint(micStoppedWords(\"card\"))}",
+  "to": "onMicLost={casual ? undefined : () => undefined}",
+  "unit": [
+   "src/lib/__tests__/the-microphone-she-left-says-so.test.tsx"
+  ]
+ },
+ {
+  "what": "fix 4: a match's stroke cards: the same",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "onMicLost={() => setListenHint(micStoppedWords(\"card\"))}",
+  "to": "onMicLost={() => undefined}",
+  "unit": [
+   "src/lib/__tests__/the-microphone-she-left-says-so.test.tsx"
+  ]
+ },
+ {
+  "what": "fix 4: the group is made up again while she speaks, and it is said twice",
+  "file": "src/components/HoleByHoleCard.tsx",
+  "from": "    else setNotTaken(micStoppedWords(by));\n",
+  "to": "    setNotTaken(micStoppedWords(by));\n",
+  "unit": [
+   "src/lib/__tests__/said-for-one-hole-while-the-card-moves.test.tsx"
+  ]
+ },
+ {
+  "what": "fix 5: My card is left, and the microphone goes on",
+  "file": "src/components/PlayerCard.tsx",
+  "from": "      speech.current = null;\n      dictationRef.current?.stop();\n",
+  "to": "      if (speech.current === null) dictationRef.current?.stop();\n",
+  "unit": [
+   "src/lib/__tests__/said-for-one-hole-while-the-card-moves.test.tsx"
+  ]
+ },
+ {
+  "what": "fix 5: Score entry's stroke card: the same",
+  "file": "src/components/StrokePlayEntry.tsx",
+  "from": "      speech.current = null;\n      recognitionRef.current?.stop();\n",
+  "to": "      if (speech.current === null) recognitionRef.current?.stop();\n",
+  "unit": [
+   "src/lib/__tests__/the-microphone-she-left-says-so.test.tsx"
+  ]
+ },
+ {
+  "what": "fix 5: a match's stroke cards: the same",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "      speech.current = null;\n      recognitionRef.current?.stop();\n",
+  "to": "      if (speech.current === null) recognitionRef.current?.stop();\n",
+  "unit": [
+   "src/lib/__tests__/the-microphone-she-left-says-so.test.tsx"
+  ]
+ },
+ {
+  "what": "fix 6: a score said for a card signed before the press is dropped in silence",
+  "file": "src/components/HoleByHoleCard.tsx",
+  "from": "          if (figure === undefined) continue;\n",
+  "to": "          if (figure === undefined || signed) continue;\n",
+  "unit": [
+   "src/lib/__tests__/said-for-one-hole-while-the-card-moves.test.tsx"
+  ]
+ },
+ {
+  "what": "third reading: she is told the card changed, when it was the screen",
+  "file": "src/lib/domain/spoken-holes.ts",
+  "from": "card: \"The screen changed\",",
+  "to": "card: \"The card on the screen changed\",",
+  "unit": [
+   "src/lib/__tests__/spoken-words.test.ts",
+   "src/lib/__tests__/said-for-one-hole-while-the-card-moves.test.tsx"
+  ]
+ },
+ {
+  "what": "third reading: \"seven, picked up\" is a 7 on one player's hole",
+  "file": "src/lib/domain/score-entry-input.ts",
+  "from": "if (alone && pickedUp) return { scores: {}, stop: pickedUp };",
+  "to": "if (alone && pickedUp) return { scores: out, stop: pickedUp };",
+  "unit": [
+   "src/lib/__tests__/spoken-words.test.ts",
+   "src/lib/__tests__/said-for-one-hole-while-the-card-moves.test.tsx"
+  ]
+ },
+ {
+  "what": "third reading: a group with everybody scored, and a pick-up said after is not answered",
+  "file": "src/lib/domain/score-entry-input.ts",
+  "from": "stop: pickedUp && { ...pickedUp, why: \"picked-up-last\" } };",
+  "to": "stop: null };",
+  "unit": [
+   "src/lib/__tests__/spoken-words.test.ts",
+   "src/lib/__tests__/said-for-one-hole-while-the-card-moves.test.tsx"
+  ]
+ },
+ {
+  "what": "Certify on the full card does not stop its microphone",
+  "file": "src/components/PlayerCard.tsx",
+  "from": "const spoke = dropSpeech(\"certify\");",
+  "to": "const spoke = speech.current !== null;",
+  "unit": [
+   "src/lib/__tests__/said-for-one-hole-while-the-card-moves.test.tsx"
+  ]
+ },
+ {
+  "what": "certified while she spoke: it is not said once the card is signed",
+  "file": "src/components/PlayerCard.tsx",
+  "from": "setListenHint(spoke ? spokenShutWords(\"certified\") : \"\");",
+  "to": "setListenHint(spoke ? \"\" : \"\");",
+  "unit": [
+   "src/lib/__tests__/said-for-one-hole-while-the-card-moves.test.tsx"
+  ]
+ },
+ {
+  "what": "approved while she spoke: the approved card does not say what became of her words",
+  "file": "src/components/PlayerCard.tsx",
+  "from": "          {micSaid}\n          <ScorecardTable",
+  "to": "          {view === \"hole\" && micSaid}\n          <ScorecardTable",
+  "unit": [
+   "src/lib/__tests__/said-for-one-hole-while-the-card-moves.test.tsx"
+  ]
+ },
+ {
+  "what": "a hole with no par: \"bogey\" is read off a par of 4 that nobody gave it",
+  "file": "src/lib/domain/spoken-figures.ts",
+  "from": "pars[hole] || NaN",
+  "to": "pars[hole] || 4",
+  "unit": [
+   "src/lib/__tests__/spoken-words.test.ts"
+  ]
+ }
+]
