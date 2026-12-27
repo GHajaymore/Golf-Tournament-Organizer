@@ -87,20 +87,28 @@ export function WhatsNext({
   jobs,
   mayAct,
   openEventId,
+  named,
   children,
 }: {
   jobs: NextLine[];
   mayAct: boolean;
   openEventId: string;
+  /**
+   * The list's name where something over it draws its heading (Home's aside, K7 piece H6: "Your other events"). The region is
+   * then named by it and the card's own "What's next" is not drawn, so the list has one name. Absent, it is today's.
+   */
+  named?: string;
   children?: ReactNode;
 }) {
   const lines = jobs.filter((j) => j.eventId !== openEventId);
   return (
-    <section aria-label="What's next" style={{ marginBottom: 16, display: "flex", flexDirection: "column", gap: 10 }}>
+    <section aria-label={named ?? "What's next"} style={{ marginBottom: 16, display: "flex", flexDirection: "column", gap: 10 }}>
       <div className="card elev-sm" style={{ gap: 0 }}>
-        <span className="card-kicker" style={{ marginBottom: 4 }}>
-          What&rsquo;s next
-        </span>
+        {!named && (
+          <span className="card-kicker" style={{ marginBottom: 4 }}>
+            What&rsquo;s next
+          </span>
+        )}
         {lines.length === 0 && (
           <p className="text-muted" style={{ fontSize: 14, margin: "6px 0" }}>
             Nothing is waiting on you in the club&rsquo;s other tournaments.

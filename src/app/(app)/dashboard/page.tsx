@@ -8,6 +8,7 @@ import { relocate } from "@/lib/domain/console-merges";
 import { consoleUrl } from "@/lib/console-url";
 import { ShareCard } from "@/components/home/ShareCard";
 import { HomeCard } from "@/components/home/HomeCard";
+import { HOME_ASIDE_WORDS, HomeAside } from "@/components/home/HomeAside";
 import { homeFacts, homeKicker } from "@/lib/domain/home-card";
 import { stopFamilyOf } from "@/lib/domain/event-next";
 import { casualHome, requireEventSession, requireState } from "@/lib/page-helpers";
@@ -813,6 +814,33 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
     };
   })();
 
+  /**
+   * HOME'S ASIDE (K7, piece H6), beside Home's card or under it: the share card, the club's other events and the club's own
+   * setup, each made ONCE here and drawn in one of two places: in the aside while the card is drawn for somebody on the staff,
+   * and where it always was otherwise. A member has no aside: the three are the staff's.
+   */
+  const asideOn = !!homeCard && isStaff;
+  const clubSetup = isStaff && orgSetup ? <OrgSetupChecklist state={orgSetup} shut={shut} currentPath="/dashboard" /> : null;
+  /* The list draws nothing once the club is set up, and a part that draws nothing must not hold the aside open. */
+  const clubInAside = orgSetup && !orgSetup.ready ? clubSetup : null;
+  const othersList = home ? (
+    <WhatsNext jobs={home.jobs} mayAct={home.mayAct} openEventId={session.eventId} named={asideOn ? HOME_ASIDE_WORDS.others : undefined} />
+  ) : null;
+  /* THE SHARE CARD (R10a): who can see the board, its links and the round codes, drawn here only while Home is shown;
+     the Event card stops drawing them by the same key (`shareHere`, event/page.tsx). One folded line on a phone. */
+  const shareCard =
+    isStaff && shown.has("home") ? (
+      <div data-home-screen style={{ minWidth: 0 }}>
+        <ShareCard
+          settings={settings}
+          shareToken={event.shareToken}
+          rounds={state.stages.map((s) => ({ stageId: s.id, label: roundCodeName(state.stages, s), code: s.accessCode }))}
+          eventName={event.name}
+          canEdit={isAdmin}
+        />
+      </div>
+    ) : null;
+
   return (
     <>
       {/* The ORGANIZATION checklist, above the per-tournament one below it.
@@ -825,13 +853,13 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
           Staff only, and it renders nothing once everything that applies is
           done, so an established club never sees it. A player never sees it
           either — they run no organization, so the facts come back null. */}
-      {isStaff && orgSetup && (
+      {clubSetup && !asideOn && (
         <div style={{ marginBottom: 16 }}>
           {/* No step points at /dashboard today, so this changes nothing now.
               Passed anyway: it is a fact about where the component is mounted,
               and it means a future step pointing here cannot become the same
               link-to-the-page-you-are-on that /choose carried for weeks. */}
-          <OrgSetupChecklist state={orgSetup} shut={shut} currentPath="/dashboard" />
+          {clubSetup}
         </div>
       )}
 
@@ -906,6 +934,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
                 </>
               ) : null
             }
+            aside={asideOn ? <HomeAside share={shareCard} others={othersList} club={clubInAside} /> : null}
           />
         </div>
       )}
@@ -1039,7 +1068,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
           next job in every tournament this person runs at the club, in the
           order they fall due, each with the button that does it — buttons only
           for somebody who may (`canEdit`). */}
-      {home && <WhatsNext jobs={home.jobs} mayAct={home.mayAct} openEventId={session.eventId} />}
+      {!asideOn && othersList}
 
       {/* WHAT IT COUNTS FOR (journey decision 10a): a medal in no season is missing from the table and nothing said so. */}
       {home?.mayAct && home.season && !homeCard && (
@@ -1250,17 +1279,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
       {/* THE SHARE CARD (R10a): who can see the board, its links and the round codes, drawn here only while Home is shown;
           the Event card stops drawing them by the same key (`shareHere`, event/page.tsx). Under What's next and the
           shortcuts, because what is waiting outranks sharing; one folded line on a phone. */}
-      {isStaff && shown.has("home") && (
-        <div data-home-screen style={{ minWidth: 0 }}>
-          <ShareCard
-            settings={settings}
-            shareToken={event.shareToken}
-            rounds={state.stages.map((s) => ({ stageId: s.id, label: roundCodeName(state.stages, s), code: s.accessCode }))}
-            eventName={event.name}
-            canEdit={isAdmin}
-          />
-        </div>
-      )}
+      {!asideOn && shareCard}
 
       {/* COPY LAST EVENT (the secretary's home, 2026-10-24). Below the shortcuts:
           what is waiting today outranks the next tournament. Only for somebody

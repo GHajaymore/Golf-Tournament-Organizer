@@ -275,7 +275,12 @@ function sentWith(tree: Tree, entry: string): Set<string> {
   return new Set([...seen].filter((f) => /\.css$/.test(f) || /^\s*["']use client["']/.test(tree.get(f) ?? "")));
 }
 
-const HOME_IMPORTS = ['import { HomeCard } from "@/components/home/HomeCard";', 'import { homeFacts, homeKicker } from "@/lib/domain/home-card";'];
+const HOME_IMPORTS = [
+  'import { HomeCard } from "@/components/home/HomeCard";',
+  // The aside (piece H6) comes with the card and is held to the same: no script, no sheet.
+  'import { HOME_ASIDE_WORDS, HomeAside } from "@/components/home/HomeAside";',
+  'import { homeFacts, homeKicker } from "@/lib/domain/home-card";',
+];
 
 /** The same tree with one file's text changed. */
 const withFile = (tree: Tree, file: string, source: string): Tree => new Map<string, string>([...tree, [file, source] as [string, string]]);
