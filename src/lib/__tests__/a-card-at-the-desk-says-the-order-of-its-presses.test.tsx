@@ -423,7 +423,7 @@ describe("Picked up, just after somebody else's answer is drawn, at the desk", (
   });
 });
 
-/** A figure a file put there says no number of its own, so only the figure can show that somebody has been there. */
+/** Where a figure says no number of its own, only the figure can show that somebody has been there. */
 describe.each(DESK_CARDS_IN_ORDER)("a figure that came with no number of its own: $name", (d: Door) => {
   const mine: Card = [d.third, d.mine, d.three, n];
 

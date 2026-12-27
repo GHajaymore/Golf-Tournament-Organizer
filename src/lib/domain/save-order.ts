@@ -21,8 +21,9 @@
  *   6  anything else                                      the whole save is refused, with the club's card
  * A Final result and a Clear are ONE press on the whole match (`orderOfTheWhole`), judged beside the match's stroke cards.
  *
- * A stamp is believed only while the hole still holds the value it was stamped with. So a writer that knows nothing of this
- * (a results file, a round cleared, a match worked again from its cards) leaves no untruth behind it.
+ * A stamp is believed only while the hole still holds the value it was stamped with. So a writer that knows nothing of this leaves
+ * no untruth behind it; but nor is anybody asked about its figure, so every writer of a score says what it wrote, the club's own
+ * too (a file of scores, a match worked again from its cards: `stampsOfTheClub`, services/save-order.ts, 27 Dec 2026).
  *
  * A save that says no order is judged by its own door as it always was, and only its stamps are kept (`page: null`).
  * Pure, and every argument is required. `sends` is read and written nowhere else, and never reaches a browser (`lib/db.ts`). The

@@ -48,19 +48,8 @@ const ASK_THE_RULE = [
  * the blank cards it, a round dealt again and a cut give out, which start from the number the card before them left.
  */
 const KNOWS_NOTHING_OF_IT: Record<string, { writes: number; why: string }> = {
-  // A card a file BEGINS starts from the number its last Clear left (25 Dec 2026), and is stamped. Over a card that is there, it goes only
-  // where the card is still the one it read (`strokes`, and a stroke card's `status`), and the card's number and presses stay as they were:
-  // a stamp is believed only with its own value, so a figure the file wrote has none, and the next press on a phone is judged by what it read.
-  "src/app/actions/tournament.ts: importScores": { writes: 3, why: "a file of results goes over what is there, as its screen says: a match's holes, its result, and a stroke card there already" },
-  "src/app/actions/tournament.ts: importTeamScores": { writes: 1, why: "the same, a side's card that is there already" },
   "src/app/actions/tournament.ts: forfeitMatch": { writes: 1, why: "a concession: who gave the match up, and no hole is written" },
-  "src/app/actions/league.ts: markAbsentPair": { writes: 1, why: "a pair that did not come: no hole was played" },
-  "src/app/actions/league.ts: setLeagueSettings": { writes: 1, why: "the same matches, when the club changes what an absence is worth" },
   "src/lib/services/cup-lineup.ts: roundHolesOn": { writes: 2, why: "a round's length, while nothing is recorded in it" },
-  "src/lib/services/match-from-cards.ts: storeFromCards": { writes: 1, why: "worked from the stroke cards, which keep their own order" },
-  "src/lib/services/match-from-cards.ts: moveMatchTo": { writes: 1, why: "where it is played; the holes are worked again from the cards" },
-  "src/lib/services/match-from-cards.ts: workAgainOnTheNewCard": { writes: 1, why: "a course card corrected: worked again from the cards" },
-  "src/lib/services/round-course-put-right.ts: chooseTheCourseItWasPlayedOn": { writes: 1, why: "worked again from the cards, on the course they were played on" },
   "src/lib/services/round-venue.ts: nameWhereAResultWasPlayed": { writes: 1, why: "where it is played, never a hole" },
   "src/lib/services/round-venue.ts: writeRoundVenue": { writes: 1, why: "where it is played, never a hole" },
 };
@@ -118,7 +107,7 @@ function dataOf(call: string): string {
 /** On a card, its strokes. On a match, its holes, or a row handed over whole; a match just made has none. */
 const isAScore = (model: string, verb: string, data: string): boolean =>
   model === "match" ? !verb.startsWith("create") && /\bholes\s*:|\.\.\.(?!STAMPED\b|\()|\bdata\s*:\s*[a-z]/.test(data) : /\bstrokes\s*:/.test(data);
-const STAMPS = /\bsends\b|\bstampsOf(?:TheFirst)?\(/;
+const STAMPS = /\bsends\b|\bstampsOf(?:TheFirst|TheClub|TheClubsFirst|AnAbsence)?\(/;
 
 /** Every write of a score in a source, by the top-level function it is in, and whether it stamps what it writes. */
 function scoresWrittenIn(src: string): { inFunction: string; stamps: boolean }[] {
@@ -127,6 +116,16 @@ function scoresWrittenIn(src: string): { inFunction: string; stamps: boolean }[]
     const data = dataOf(inBrackets(src, m.index + m[0].length - 1));
     if (!isAScore(m[1], m[2], data)) return [];
     return [{ inFunction: names.filter((f) => f.at < m.index).at(-1)?.name ?? "", stamps: STAMPS.test(data) }];
+  });
+}
+
+/** Every write the club makes of its own over a row that is there, and whether its where names the presses that row was read with. */
+function clubsOwnIn(src: string): { inFunction: string; names: boolean }[] {
+  const names = [...src.matchAll(FUNCTION)].map((m) => ({ at: m.index, name: m[1] ?? m[2] }));
+  return [...src.matchAll(WRITE)].flatMap((m) => {
+    const call = inBrackets(src, m.index + m[0].length - 1);
+    if (!/\bstampsOf(?:TheClub|AnAbsence)\(/.test(dataOf(call))) return [];
+    return [{ inFunction: names.filter((f) => f.at < m.index).at(-1)?.name ?? "", names: /\.\.\.(?:still\b|stillInOrder\()/.test(call) }];
   });
 }
 
@@ -398,7 +397,19 @@ describe("every write of a score stamps it, or is named with why it need not", (
     // (24 Dec 2026): each match of a round cleared, and the blank cards given out by a round's Clear, a round dealt again and a cut.
     // And two that say what a card a file begins starts from (25 Dec 2026): a player's stroke card, and a side's.
     // And the entry a stroke card puts back (`ruleOnTheCard`, the late tap, 25 Dec 2026): it says on the match which holes the card moved.
-    expect(stamping, "CONTROL: the sweep reads the writers that do").toBe(21);
+    // And ten that the club writes of its own (27 Dec 2026), each named above until then as one that need not: a file's stroke card over a
+    // card, who won each hole, a result, and a side's card; a match worked from its cards, moved to another course, worked again on a
+    // corrected card, and on the course its round was given; and a league's absent pair, recorded and judged again (`stampsOfTheClub`).
+    expect(stamping, "CONTROL: the sweep reads the writers that do").toBe(31);
+  });
+
+  /** A press can land between the read and the write and move nothing but what is kept of the presses: written over, it is gone. */
+  it("and every write of the club's own goes only over the presses it read", () => {
+    const own = [...sources].flatMap(([file, src]) => clubsOwnIn(src).map((write) => ({ file, ...write })));
+    expect(own, "CONTROL: the ten above, and the entry a stroke card puts back").toHaveLength(11);
+    expect(own.filter(({ names }) => !names).map(({ file, inFunction }) => `${file}: ${inFunction}`), "spread `still` or `stillInOrder(row)` in its where").toEqual([]);
+    const write = (where: string) => `async function zz() {\n  await db.match.updateMany({ where: { id${where} }, data: { ...stampsOfTheClub(was, after, "holes") } });\n}\n`;
+    expect([write(""), write(", ...still")].map((src) => clubsOwnIn(src)[0].names), "CONTROL: one that names none is seen").toEqual([false, true]);
   });
 
   it("and every function that takes a card away is named, with what a press from before it meets", () => {

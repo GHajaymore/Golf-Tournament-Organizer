@@ -1,0 +1,336 @@
+import "dotenv/config";
+import { randomBytes } from "node:crypto";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { PrismaClient } from "@prisma/client";
+import { readSends, sendsColumn, sendsOfANewCard } from "@/lib/domain/save-order";
+
+/**
+ * WHAT THE CLUB WRITES ON A MATCH BY ITSELF IS A WRITE LIKE ANY OTHER (27 Dec 2026), on real rows: a match moved to another course, one
+ * whose course card was corrected, one whose round is given its course afterwards, an entry put back when the last score over it comes
+ * off, and a league's pair that did not turn up. A phone drawn with the result as it is now, still holding a tap from before it, is asked.
+ *
+ * BY HAND. Both cards are fours. zz-Ann is given one stroke, on the hole of stroke index 1, and wins that hole; the rest are halved.
+ *   the first course   index 1 is the 1st: A on the 1st
+ *   the second         index 1 is the 2nd: A on the 2nd, and the 1st is halved
+ *
+ * And the one that must not turn: a match whose holes all go blank (the halves of a pair that turned up after all come off) is no Clear,
+ * so a player's first score on a page opened before it goes in, and nobody is asked.
+ *
+ *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/a-match-worked-again-says-its-order.audit.test.ts
+ */
+/** A press made to land just before the app's next write of a match's holes. `ran` proves that it did. */
+const meanwhile = vi.hoisted(() => ({ run: null as null | (() => Promise<unknown>), ran: 0 }));
+vi.mock("@/lib/db", async (original) => {
+  const real = await original<typeof import("@/lib/db")>();
+  const { landsFreely } = await import("./lands-in-between");
+  return {
+    ...real,
+    prisma: real.prisma.$extends({
+      query: {
+        match: {
+          async updateMany({ args, query }) {
+            const { run } = meanwhile;
+            if (run && "holes" in args.data) {
+              meanwhile.run = null;
+              await landsFreely(run);
+              meanwhile.ran += 1;
+            }
+            return query(args);
+          },
+        },
+      },
+    }),
+  };
+});
+
+const TAG = "zz-worked-again";
+const session = { email: `${TAG}@example.invalid`, name: `${TAG} desk`, eventId: "", role: "admin", viewRole: "admin" };
+vi.mock("@/lib/auth", () => ({ getSession: async () => session, setActiveEvent: async () => {} }));
+vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
+let play: { eventId: string; stageId: string; playerId: string; playerName: string; roundLabel: string } | null = null;
+vi.mock("@/lib/play-auth", () => ({ getPlaySession: async () => play, createPlaySession: async () => {}, destroyPlaySession: async () => {} }));
+
+const { applyMatchResult, saveMatchScorecard } = await import("@/app/actions/tournament");
+const { savePlayMatchCard, savePlayMatchHoles } = await import("@/app/actions/play");
+const { chooseCoursePlayed, setMatchCourse } = await import("@/app/actions/courses");
+const { markAbsentPair, setLeagueSettings } = await import("@/app/actions/league");
+const { workAgainOnTheNewCard } = await import("@/lib/services/match-from-cards");
+
+type Won = "A" | "B" | "H" | null;
+const prisma = new PrismaClient();
+const FOURS = new Array<number>(18).fill(4);
+const NONE = new Array<Won>(18).fill(null);
+const HALVED = new Array<Won>(18).fill("H");
+const oneUpOn = (hole: number): Won[] => HALVED.map((h, i) => (i === hole - 1 ? "A" : h));
+/** Stroke index 1 on this hole, and the rest in order. */
+const indexOneOn = (hole: number) => JSON.stringify([...Array(18)].map((_, i) => (i === hole - 1 ? 1 : i < hole - 1 ? i + 2 : i + 1)));
+
+const f = { org: "", first: "", second: "" };
+let made = 0;
+async function scrub() {
+  await prisma.event.deleteMany({ where: { name: { startsWith: TAG } } });
+  await prisma.course.deleteMany({ where: { name: { startsWith: TAG } } });
+  await prisma.organization.deleteMany({ where: { name: { startsWith: TAG } } });
+}
+async function course(name: string, hole: number): Promise<string> {
+  const { id } = await prisma.course.create({
+    data: { organizationId: f.org, name: `${TAG} ${name}`, city: "", pars: JSON.stringify(FOURS), yards: JSON.stringify(FOURS.map(() => 380)), strokeIndex: indexOneOn(hole) },
+  });
+  await prisma.tee.create({ data: { courseId: id, name: "White", position: 0, courseRating: 72, slopeRating: 113, par: 72 } });
+  return id;
+}
+beforeAll(async () => {
+  await scrub();
+  f.org = (await prisma.organization.create({ data: { name: `${TAG} club`, kind: "club", subscription: { create: { plan: "club", planTermsApply: true } } } })).id;
+}, 120_000);
+beforeEach(() => {
+  Object.assign(meanwhile, { run: null, ran: 0 });
+  play = null;
+});
+afterAll(async () => {
+  try {
+    await scrub();
+  } finally {
+    await prisma.$disconnect();
+  }
+});
+
+async function tournament(data: Record<string, unknown> = {}) {
+  made += 1;
+  const event = await prisma.event.create({
+    data: {
+      organizationId: f.org, name: `${TAG} day ${made}`, status: "live", launchedAt: new Date(), shape: "single", format: "stroke", formationRule: "balanced", dates: "", course: "", city: "",
+      address: "", regDeadline: "", capacity: 40, shareToken: randomBytes(12).toString("hex"), registrationToken: randomBytes(8).toString("hex"),
+      scoreEntryBy: "players", scoreEntryWindow: "during", playerAccess: "code", ...data,
+    },
+  });
+  session.eventId = event.id;
+  await prisma.account.create({ data: { eventId: event.id, email: session.email, name: session.name, role: "admin" } });
+  return event.id;
+}
+/** One net match, zz-Ann given a stroke, both cards in. */
+async function scored(at: { venues: ("first" | "second")[]; plays: "first" | null }) {
+  f.first = await course(`first ${made}`, 1);
+  f.second = await course(`second ${made}`, 2);
+  const eventId = await tournament();
+  for (const venue of at.venues) await prisma.eventCourse.create({ data: { eventId, courseId: f[venue] } });
+  const stage = await prisma.stage.create({
+    data: { eventId, position: 0, type: "Round Robin", format: "Match Play", holes: 18, scoringBasis: "net", handicapAllowance: 100, nine: "full", ...(at.plays ? { courseId: f[at.plays] } : {}) },
+  });
+  const group = await prisma.group.create({ data: { eventId, name: `${TAG} flight`, position: 0 } });
+  const player = async (who: string, seed: number, handicap: number) =>
+    (await prisma.player.create({ data: { eventId, groupId: group.id, name: `zz-${who}`, email: `${TAG}.${who.toLowerCase()}@example.invalid`, handicap, seed, status: "confirmed" } })).id;
+  const [ann, ben] = [await player("Ann", 1, 1), await player("Ben", 2, 0)];
+  const { id } = await prisma.match.create({ data: { eventId, stageId: stage.id, groupId: group.id, round: 1, playerAId: ann, playerBId: ben, holes: JSON.stringify(NONE) } });
+  await saveMatchScorecard(id, "A", FOURS);
+  await saveMatchScorecard(id, "B", FOURS);
+  play = { eventId, stageId: stage.id, playerId: ann, playerName: "zz-Ann", roundLabel: "Round 1" };
+  return { eventId, stageId: stage.id, id };
+}
+type Scored = Awaited<ReturnType<typeof scored>>;
+
+const rowOf = async (id: string) => {
+  const row = await prisma.match.findUniqueOrThrow({ where: { id }, select: { holes: true, writeNo: true, sends: true } });
+  return { holes: JSON.parse(row.holes) as Won[], writeNo: row.writeNo, sends: row.sends };
+};
+const kept = (sends: string) => readSends(sends, 18);
+/** A tap on one hole, from a page told this number and drawn with these holes. */
+const taps = (id: string, holes: Won[], hole: number, value: Won, seen: number, press = 1) =>
+  savePlayMatchHoles(id, holes.map((h, i) => (i === hole - 1 ? value : h)), { readHoles: holes, from: { p: "zzthephoneofann", seen, n: holes.map((_, i) => (i === hole - 1 ? press : null)) } });
+
+const MOVES = "the course it is played on is corrected (moveMatchTo)";
+const WAYS: { name: string; start: () => Promise<Scored>; again: (m: Scored) => Promise<unknown> }[] = [
+  {
+    name: MOVES,
+    start: () => scored({ venues: ["first", "second"], plays: "first" }),
+    again: async (m) => expect(await setMatchCourse(m.id, f.second)).toMatchObject({ ok: true }),
+  },
+  {
+    name: "its course card is corrected (workAgainOnTheNewCard)",
+    start: () => scored({ venues: ["first"], plays: "first" }),
+    again: async (m) => {
+      const { holes } = await prisma.match.findUniqueOrThrow({ where: { id: m.id }, select: { holes: true } });
+      await prisma.course.update({ where: { id: f.first }, data: { strokeIndex: indexOneOn(2) } });
+      expect(await workAgainOnTheNewCard({ eventId: m.eventId, stageId: m.stageId, matchId: m.id, holes })).toMatchObject({ disputeEnded: false });
+    },
+  },
+  {
+    name: "its round is given its course afterwards (chooseTheCourseItWasPlayedOn)",
+    // Two courses and neither chosen since the cards came in on the first, which was the only one then and had no rated tees.
+    start: async () => {
+      const rated = { courseRating: 72, slopeRating: 113 };
+      const m = await scored({ venues: ["first"], plays: null });
+      await prisma.tee.updateMany({ where: { courseId: f.first }, data: { courseRating: 0, slopeRating: 0 } });
+      await prisma.matchScorecard.deleteMany({ where: { matchId: m.id } });
+      await prisma.match.update({ where: { id: m.id }, data: { holes: JSON.stringify(NONE) } });
+      await prisma.roundHandicap.deleteMany({ where: { eventId: m.eventId } });
+      await saveMatchScorecard(m.id, "A", FOURS);
+      await saveMatchScorecard(m.id, "B", FOURS);
+      await prisma.tee.updateMany({ where: { courseId: f.first }, data: rated });
+      await prisma.eventCourse.create({ data: { eventId: m.eventId, courseId: f.second } });
+      return m;
+    },
+    again: async (m) => {
+      const { id: tee } = await prisma.tee.findFirstOrThrow({ where: { courseId: f.second } });
+      const asked = await chooseCoursePlayed(m.stageId, f.second, tee, null);
+      if (asked.ok || !asked.needsConfirm) throw new Error(`no question was asked: ${JSON.stringify(asked)}`);
+      expect(await chooseCoursePlayed(m.stageId, f.second, tee, asked.seen)).toMatchObject({ ok: true });
+    },
+  },
+];
+
+describe.each(WAYS)("a match worked again from its cards: $name", ({ start, again }) => {
+  it("each hole whose result changed is the club's, under no Clear, and the number goes up by one", async () => {
+    const m = await start();
+    const was = await rowOf(m.id);
+    expect(was.holes, "CONTROL: by hand, off the first card").toEqual(oneUpOn(1));
+    await again(m);
+    const now = await rowOf(m.id);
+    expect(now.holes, "CONTROL: by hand, off the second").toEqual(oneUpOn(2));
+    expect(now.writeNo).toBe(was.writeNo + 1);
+    expect(kept(now.sends).holes.slice(0, 2)).toEqual([{ no: now.writeNo, value: "H", under: 0 }, { no: now.writeNo, value: "A", under: 0 }]);
+    expect(kept(now.sends).holes.slice(2), "a hole that came out the same is nobody's").toEqual(kept(was.sends).holes.slice(2));
+  });
+
+  it("a tap from before it, on a page drawn with it: asked, and nothing is written", async () => {
+    const m = await start();
+    const { writeNo: told } = await rowOf(m.id);
+    await again(m);
+    const now = await rowOf(m.id);
+    expect(await taps(m.id, now.holes, 2, "B", told), "the tap from before went over the result as it was worked again").toMatchObject({ ok: false, disputed: [2] });
+    expect(await rowOf(m.id)).toEqual(now);
+  });
+});
+
+/** A press kept at the match's own number, made to land just before the app's next write: what is kept moves, and nothing else of the row does. */
+async function aPressLandsOn(id: string) {
+  const { holes, pages } = kept((await rowOf(id)).sends);
+  const pressed = sendsColumn({ holes, pages: [...pages, { key: "zz.press", last: NONE.map((_, i) => (i === 4 ? 3 : 0)) }] });
+  meanwhile.run = () => prisma.match.update({ where: { id }, data: { sends: pressed } });
+}
+/** Which press it was; the sign says only whether the hole has changed since (`domain/save-order.ts`). */
+const pressKept = async (id: string) => Math.abs(kept((await rowOf(id)).sends).pages.find((p) => p.key === "zz.press")?.last[4] ?? 0);
+
+describe("a press that lands between the read and the write of a match worked again", () => {
+  it.each(WAYS)("$name: it is kept, and the match is worked again all the same", async ({ start, again }) => {
+    const m = await start();
+    await aPressLandsOn(m.id);
+    await again(m);
+    expect(meanwhile.ran, "CONTROL: it landed in between").toBe(1);
+    expect((await rowOf(m.id)).holes).toEqual(oneUpOn(2));
+    expect(await pressKept(m.id), "the match worked again wiped the press from what is kept").toBe(3);
+  });
+});
+
+describe("an entry put back when the last score over it comes off (ruleOnTheCard)", () => {
+  it("every hole is the entry's, and a tap from before it on a page drawn with it is asked", async () => {
+    const m = await scored({ venues: ["first"], plays: "first" });
+    await prisma.matchScorecard.deleteMany({ where: { matchId: m.id } });
+    await prisma.match.update({ where: { id: m.id }, data: { holes: JSON.stringify(NONE), sends: "", scoredAt: null } });
+    expect(await applyMatchResult(m.id, "A", "2&1")).toMatchObject({ ok: true });
+    const entry = await rowOf(m.id);
+    const over = FOURS.map((_, i) => (i === 4 ? 5 : null));
+    const blank = FOURS.map(() => null);
+    const names = async () => [(await rowOf(m.id)).holes];
+    await saveMatchScorecard(m.id, "A", over, blank, undefined, [...(await names()), entry.holes]);
+    const { writeNo: told, holes: shown } = await rowOf(m.id);
+    expect(shown, "CONTROL: worked from the one score").toEqual(NONE);
+    await saveMatchScorecard(m.id, "A", blank, over, undefined, await names());
+    const now = await rowOf(m.id);
+    expect(now.holes, "CONTROL: 2 and 1 is back").toEqual(entry.holes);
+    expect(kept(now.sends).holes.map((s) => s && { no: s.no, value: s.value })).toEqual(entry.holes.map((value) => ({ no: now.writeNo, value })));
+    expect(await taps(m.id, now.holes, 2, "B", told)).toMatchObject({ ok: false });
+    expect(await rowOf(m.id)).toEqual(now);
+  });
+});
+
+describe("a league's pair that did not turn up", () => {
+  const settings = (absentPair: string) => setLeagueSettings({ points: "holes-and-match", matchBonus: 2, pairs: 1, playoffs: 0, absentPair } as Parameters<typeof setLeagueSettings>[0]);
+  async function week() {
+    const eventId = await tournament({ shape: "series", leaguePoints: "holes-and-match", leagueMatchBonus: 2, leaguePairs: 1, customPars: JSON.stringify(FOURS), customYards: JSON.stringify(FOURS.map(() => 400)), customStrokeIndex: indexOneOn(1) });
+    const stage = await prisma.stage.create({ data: { eventId, position: 0, type: "Round Robin", format: "Four-Ball", holes: 18, scoringBasis: "gross" } });
+    const teams: string[] = [];
+    const players: string[] = [];
+    for (const c of [0, 1]) {
+      const club = await prisma.group.create({ data: { eventId, name: `${TAG} club ${c}`, position: c } });
+      const members: string[] = [];
+      for (const i of [0, 1]) {
+        members.push((await prisma.player.create({ data: { eventId, groupId: club.id, name: `zz-${c}${i}`, email: `${TAG}.${c}${i}@example.invalid`, handicap: 0, seed: c * 2 + i + 1, status: "confirmed" } })).id);
+      }
+      players.push(...members);
+      teams.push((await prisma.team.create({ data: { eventId, stageId: stage.id, name: `${TAG} pair ${c}`, clubGroupId: club.id, members: { create: members.map((playerId, position) => ({ playerId, position })) } } })).id);
+    }
+    const carrier = await prisma.group.create({ data: { eventId, name: `${TAG} week`, position: 9, stageId: stage.id, isCarrier: true } });
+    const { id } = await prisma.match.create({ data: { eventId, stageId: stage.id, groupId: carrier.id, round: 1, playerAId: "", playerBId: "", teamAId: teams[0], teamBId: teams[1], holes: JSON.stringify(NONE) } });
+    play = { eventId, stageId: stage.id, playerId: players[0], playerName: "zz-00", roundLabel: "Week 1" };
+    // A second match, not played: a week whose every match is decided is over, and keeps the answer it was played under.
+    const others: string[] = [];
+    for (const team of teams) {
+      const { clubGroupId } = await prisma.team.findUniqueOrThrow({ where: { id: team }, select: { clubGroupId: true } });
+      others.push((await prisma.team.create({ data: { eventId, stageId: stage.id, name: `${TAG} second pair ${others.length}`, clubGroupId } })).id);
+    }
+    await prisma.match.create({ data: { eventId, stageId: stage.id, groupId: carrier.id, round: 1, playerAId: "", playerBId: "", teamAId: others[0], teamBId: others[1], holes: JSON.stringify(NONE) } });
+    expect(await settings("halve"), "fixture").toEqual({ ok: true });
+    return { id, absent: teams[1] };
+  }
+
+  it("halved: a result on every hole, and a tap from before it on a page drawn with it is asked", async () => {
+    const m = await week();
+    const { writeNo: told } = await rowOf(m.id);
+    expect(await markAbsentPair(m.id, m.absent)).toEqual({ ok: true });
+    const now = await rowOf(m.id);
+    expect(now.holes, "CONTROL").toEqual(HALVED);
+    expect(kept(now.sends).holes).toEqual(NONE.map(() => ({ no: told + 1, value: "H" })));
+    expect(await taps(m.id, now.holes, 2, "A", told)).toMatchObject({ ok: false });
+    expect(await rowOf(m.id)).toEqual(now);
+  });
+
+  it("said again on a match that is halved for it already: no hole changes, and none is stamped", async () => {
+    const m = await week();
+    expect(await markAbsentPair(m.id, m.absent)).toEqual({ ok: true });
+    const halved = await rowOf(m.id);
+    expect(await markAbsentPair(m.id, m.absent)).toEqual({ ok: true });
+    const now = await rowOf(m.id);
+    expect({ holes: now.holes, sends: now.sends }).toEqual({ holes: HALVED, sends: halved.sends });
+    // The match's own number goes up at every write of it. A tap told the one before is asked nothing.
+    expect(await taps(m.id, now.holes, 2, "A", halved.writeNo)).toMatchObject({ ok: true });
+  });
+
+  it("a press that lands between the read and the write is kept: recorded, and judged again when the club changes what it is worth", async () => {
+    const m = await week();
+    await aPressLandsOn(m.id);
+    expect(await markAbsentPair(m.id, m.absent)).toEqual({ ok: true });
+    expect([meanwhile.ran, (await rowOf(m.id)).holes, await pressKept(m.id)], "recorded").toEqual([1, HALVED, 3]);
+    await prisma.match.update({ where: { id: m.id }, data: { sends: "" } });
+    await aPressLandsOn(m.id);
+    expect(await settings("loses")).toEqual({ ok: true });
+    expect([meanwhile.ran, (await rowOf(m.id)).holes, await pressKept(m.id)], "judged again").toEqual([2, NONE, 3]);
+  });
+
+  it("they turned up after all: the halves come off, that is no Clear, and a first score from a page opened before it all goes in", async () => {
+    const m = await week();
+    const { writeNo: told } = await rowOf(m.id);
+    expect(await markAbsentPair(m.id, m.absent)).toEqual({ ok: true });
+    expect(await markAbsentPair(m.id, "")).toEqual({ ok: true });
+    const now = await rowOf(m.id);
+    expect(now.holes, "CONTROL: nothing on any hole").toEqual(NONE);
+    expect(sendsOfANewCard(kept(now.sends)).holes, "the match reads as cleared: a player's first score is asked about").toEqual(NONE);
+    const card = FOURS.map((v, i) => (i === 1 ? v : null));
+    const first = await savePlayMatchCard(m.id, card, { read: FOURS.map(() => null), from: { p: "zzthephoneofann", seen: told, n: card.map((v) => (v === null ? null : 1)) } });
+    expect(first, "a player's first score is refused").toMatchObject({ ok: true });
+  });
+
+  it("the club changes what an absence is worth: the halves come off as no Clear, and go on again as a result", async () => {
+    const m = await week();
+    expect(await markAbsentPair(m.id, m.absent)).toEqual({ ok: true });
+    const halved = await rowOf(m.id);
+    expect(await settings("loses")).toEqual({ ok: true });
+    const lost = await rowOf(m.id);
+    expect([lost.holes, lost.writeNo]).toEqual([NONE, halved.writeNo + 1]);
+    expect(sendsOfANewCard(kept(lost.sends)).holes).toEqual(NONE);
+    expect(await settings("halve")).toEqual({ ok: true });
+    const again = await rowOf(m.id);
+    expect([again.holes, again.writeNo]).toEqual([HALVED, lost.writeNo + 1]);
+    expect(kept(again.sends).holes[1]).toEqual({ no: again.writeNo, value: "H" });
+  });
+});

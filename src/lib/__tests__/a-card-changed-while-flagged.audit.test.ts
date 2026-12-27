@@ -442,7 +442,8 @@ describe.each([BY_CODE, SIGNED_IN])("a certificate speaks for the figures it was
     const row = await annsRow();
     expect({ strokes: row.strokes, status: row.status, signer: signerOf(row.certifiedBy) }).toEqual({ strokes: JSON.stringify(FIVE), status: "disputed", signer: returned });
     expect(row.certifiedAt?.getTime(), "the time of the import").toBeGreaterThanOrEqual(imported);
-    expect(row.writeNo, "CONTROL: a file leaves the card's number").toBe(first.writeNo);
+    // The same number until 27 Dec 2026: the hole the file changed is a write now (`stampsOfTheClub`).
+    expect(row.writeNo, "a file that changes a hole takes the card's next number").toBe(first.writeNo + 1);
     const filed = await certifiedAgo(3);
     expect(await ranked(), "a flagged card is on the board").not.toContain(p.ann);
     await isShown(door, FIVE);

@@ -656,7 +656,7 @@ describe.each([
   });
 });
 
-/** A figure a file put there says no number of its own, so only the figure can show that somebody has been there (`every-press-is-judged-in-its-order`). */
+/** Where a figure says no number of its own, only the figure can show that somebody has been there (`every-press-is-judged-in-its-order`). */
 describe("a figure that came with no number of its own, at the desk", () => {
   it.each([
     { name: "who won the hole", desk: TAPS, drawnThere: () => theirsIsOnTheMatch(TAPS, n, TAPS.d.other, theFilePuts), third: n },

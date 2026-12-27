@@ -23,6 +23,9 @@ const fake = vi.hoisted(() => {
     "scorecard.findMany": () => (state.card ? [state.card] : []),
     "scorecard.findUnique": () => state.card,
     "teamScorecard.findUnique": () => state.side,
+    // The card read again just before the file's write, for what is kept of its presses (27 Dec 2026).
+    "scorecard.findFirst": () => state.card,
+    "teamScorecard.findFirst": () => state.side,
     "matchScorecard.findUnique": () => state.matchCard,
     "scorecard.upsert": (a: { update: object; create: object }) => (state.card = state.card ? { ...state.card, ...a.update } : { ...a.create }),
     "teamScorecard.upsert": (a: { update: object; create: object }) => (state.side = state.side ? { ...state.side, ...a.update } : { ...a.create }),

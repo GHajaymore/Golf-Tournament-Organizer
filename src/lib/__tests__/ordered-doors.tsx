@@ -19,6 +19,7 @@ import { holedIn, pickedUpAt, type KeptHole } from "@/lib/domain/phone-card";
 import { cleanSaveFrom, judgeSave, onEveryHole, ordered, orderOfTheWhole, pressOnTheWhole, readSends, sendsAfter, wholeIsOwn, type OrderAnswer, type Page, type SaveFrom, type Sends } from "@/lib/domain/save-order";
 import { asTheClubHadIt, changedSince, ninesOnIt, refusedOver, resultOver, stoodInstead, type ResultSaved } from "@/lib/domain/result-over-holes";
 import { marginToHoles } from "@/lib/domain/match";
+import { stampsOfTheClub } from "@/lib/services/save-order";
 import { NO_NINES, readResultOnly, resultOnlyColumn, type ResultOnly } from "@/lib/domain/result-only";
 import type { HoleResult } from "@/lib/domain/types";
 
@@ -173,9 +174,18 @@ export function judged(sent: Sent): Said {
 /** The desk, once it has said yes to its question, or a file, gives a hole its score at the club: none of this page's, and a certificate comes off. */
 export const theClubPuts = (hole: number, v: Card[number]) => write(club.held.map((was, i) => (i === hole - 1 ? v : was)), null, []);
 
+/** A file gives a hole its score, or a match is worked again: the club's own write, stamped by the club's own function. */
+export const theFileSays = (hole: number, v: Card[number]): void => {
+  const after = club.held.map((was, i) => (i === hole - 1 ? v : was));
+  const { sends, writeNo } = stampsOfTheClub({ writeNo: row.writeNo, sends: row.sends, before: club.held }, after, "holes");
+  row.sends = readSends(sends, HOLES);
+  row.writeNo += writeNo?.increment ?? 0;
+  club.held = after;
+};
+
 /**
- * A file, or another of the club's own doors, gives a hole its score and does not say which write that was: the figure changes and neither
- * the card's number nor the hole's own stamp does. Only the figure itself can show that somebody has been there.
+ * The same from BEFORE THE RELEASE of 27 Dec 2026: it did not say which write that was, so the figure changed and neither the card's number
+ * nor the hole's own stamp did: only the figure itself shows that somebody has been there, and that is enough to ask.
  */
 export const theFilePuts = (hole: number, v: Card[number]): void => {
   club.held = club.held.map((was, i) => (i === hole - 1 ? v : was));

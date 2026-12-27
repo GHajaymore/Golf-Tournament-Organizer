@@ -1184,9 +1184,12 @@ describe("a flagged card with a certificate under the flag, and two hands on it 
     meanwhile.run = async () => {
       expect(await imports(given(FOURS, 2, 7)), "CONTROL: the first file").toMatchObject({ ok: true, written: 1 });
       expect(await imports(FOURS), "CONTROL: the second file").toMatchObject({ ok: true, written: 1 });
-      expect(await annsRow(), "CONTROL: the same card, but for whose certificate it is").toMatchObject({
-        strokes: row.strokes, pickUpMarks: row.pickUpMarks, status: row.status, sends: row.sends, certifiedBy: underAFlag(`${TAG} desk (from a file)`),
+      // What is kept of its presses was the same too until 27 Dec 2026: the 2nd the files changed and changed back is two writes now.
+      const now = await annsRow();
+      expect(now, "CONTROL: the same card, but for whose certificate it is").toMatchObject({
+        strokes: row.strokes, pickUpMarks: row.pickUpMarks, status: row.status, writeNo: row.writeNo + 2, certifiedBy: underAFlag(`${TAG} desk (from a file)`),
       });
+      expect(now.sends).not.toBe(row.sends);
     };
     expect(await secretary.sends(atTheDesk)).toMatchObject({ ok: true });
     expect(meanwhile.ran, "CONTROL: they landed in between").toBe(1);

@@ -28,6 +28,8 @@ import { matchResultStored } from "@/lib/domain/committee-figure";
 import { noResult } from "@/lib/domain/clear-scores";
 import { STAMPED } from "@/lib/domain/drawn-as-seen";
 import { takeBackAwardsWith } from "@/lib/services/confirm-again";
+import { IN_ORDER, matchInOrder, overThePresses, stampsOfTheClub } from "@/lib/services/save-order";
+import { holesIn } from "@/lib/domain/match-started-from";
 import { seatLatePair } from "@/lib/services/league-seat";
 import { unopposedThisWeek } from "@/lib/services/league-unopposed";
 import { leagueWeekPlan, type LeagueWeekPlan } from "@/lib/services/league-week";
@@ -406,6 +408,16 @@ async function wonUnopposed(tx: Prisma.TransactionClient, eventId: string, pair:
 }
 
 /**
+ * What an absence recorded, judged again or taken back says of the order. A halved match is a result over every hole; a pair that loses,
+ * plays later or turned up after all leaves the holes as they are, or takes the halves off, and that is no Clear. Halved already, no hole
+ * is changed by saying so again, and none is stamped.
+ */
+const stampsOfAnAbsence = (row: Parameters<typeof matchInOrder>[0], written: string, holes: number) => {
+  const after = Array.from({ length: holes }, (_, i) => holesIn(written)[i] ?? null);
+  return stampsOfTheClub(matchInOrder(row, holes), after, after.every((h) => h === "H") && row.holes !== written ? "whole" : "worked");
+};
+
+/**
  * A PAIR DID NOT TURN UP (ruling 7, 14 Dec 2026), said on the match by whoever is running the night.
  *
  * `absentArg` is the pair that is not there, "both" when neither is, or "" to put the match back. What it costs is the
@@ -471,11 +483,18 @@ export async function markAbsentPair(matchIdArg: string, absentArg: string): Pro
     const completed = await refuseIfCompleted(eventId, "sides", "record a pair that did not turn up", tx);
     if (completed) return completed;
     // As it was read: a score saved on a phone in between is the match, and is never written over.
-    const now = await tx.match.updateMany({
-      where: { id: matchId, eventId, holes: match.holes, forfeitedBy: match.forfeitedBy, absentSide: match.absentSide },
-      data: { ...written, ...STAMPED },
-    });
-    if (now.count === 0) return { ok: false, error: "This match has just been changed. Look at it again before recording who did not turn up." };
+    const landed = await overThePresses(
+      tx,
+      (tx) => tx.match.findFirst({ where: { id: matchId, eventId, holes: match.holes, forfeitedBy: match.forfeitedBy, absentSide: match.absentSide }, select: IN_ORDER }),
+      async (tx, row, still) => {
+        const now = await tx.match.updateMany({
+          where: { id: matchId, eventId, holes: match.holes, forfeitedBy: match.forfeitedBy, absentSide: match.absentSide, ...still },
+          data: { ...written, ...stampsOfAnAbsence(row, written.holes, holes), ...STAMPED },
+        });
+        return now.count;
+      },
+    );
+    if (landed === 0) return { ok: false, error: "This match has just been changed. Look at it again before recording who did not turn up." };
   });
   if (!saved.ok) return saved;
   await logAudit(
@@ -700,10 +719,19 @@ export async function setLeagueSettings(input: {
             if (refusal) return { ok: false as const, error: refusal };
             await writeOver(tx, { leagueAbsentPair });
             for (const m of judged) {
-              await tx.match.updateMany({
-                where: { id: m.id, eventId, holes: m.holes, forfeitedBy: m.forfeitedBy, absentSide: m.absentSide },
-                data: { ...absenceWritten(m.absentSide, absentAnswer, lengthOf.get(m.stageId) ?? 18), ...STAMPED },
-              });
+              const holes = lengthOf.get(m.stageId) ?? 18;
+              const written = absenceWritten(m.absentSide, absentAnswer, holes);
+              await overThePresses(
+                tx,
+                (tx) => tx.match.findFirst({ where: { id: m.id, eventId, holes: m.holes, forfeitedBy: m.forfeitedBy, absentSide: m.absentSide }, select: IN_ORDER }),
+                async (tx, row, still) => {
+                  const now = await tx.match.updateMany({
+                    where: { id: m.id, eventId, holes: m.holes, forfeitedBy: m.forfeitedBy, absentSide: m.absentSide, ...still },
+                    data: { ...written, under: "", ...stampsOfAnAbsence(row, written.holes, holes), ...STAMPED },
+                  });
+                  return now.count;
+                },
+              );
             }
           });
           if (!saved.ok) return saved;

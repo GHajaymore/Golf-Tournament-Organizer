@@ -206,7 +206,7 @@ interface Kept {
   row: () => Promise<unknown>;
   held: () => Promise<Card>;
   writeNo: () => Promise<number>;
-  /** Written straight into the row, with no number of its own: a results file, or a hand in the database. */
+  /** Written straight into the row, with no number of its own: a hand in the database. */
   file: (card: Card) => Promise<unknown>;
   /** Somebody else's press, from another screen. */
   other: (card: Card, read: Card) => Promise<unknown>;

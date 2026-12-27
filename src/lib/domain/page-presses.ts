@@ -215,7 +215,7 @@ export function pressesOnACard<C extends SavedCell>(card: { holes: number; write
      * named again. Pressed as of the club's card as it is now, and the club holding there what that save had read, it is not put to them twice.
      * Nor is a score made over a figure they had read, whatever has been written since: left out here it keeps its own number, nothing of a
      * refused save is written, and the next one says that number. Where somebody has written the hole after all, it is asked about then.
-     * One made over a figure they had NOT read is never left out: a file's figure comes with no number of its own, so nothing later would show it.
+     * One made over a figure they had NOT read is never left out: where the figure came with no number of its own, nothing later would show it.
      */
     answered: (sent: SaveFrom | undefined, answer: AnsweredAs): number[] => {
       const { taken, writeNo } = answer;

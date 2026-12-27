@@ -230,6 +230,9 @@ export const nameForTheRecord = (by: string | null | undefined): string => (by?.
 /** Every hole as the order of a save compares it: a pick-up with its figure, so one pressed again at a new figure is another press. */
 const orderCells = (strokes: readonly (number | null)[], marks: readonly PickUpMark[]): SavedCell[] =>
   strokes.map((v, i) => (v == null ? null : marks[i] === true ? `P${v}` : v));
+/** The same of a card as it is stored, for a writer with no page: cut to the round, or a hole short of it blank. */
+export const cellsInOrder = (strokes: readonly (number | null)[], marks: readonly PickUpMark[], holes: number): SavedCell[] =>
+  orderCells(Array.from({ length: holes }, (_, i) => strokes[i] ?? null), marks);
 
 interface ScorecardToWrite {
   eventId: string;

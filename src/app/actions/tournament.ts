@@ -153,7 +153,7 @@ import { cellsOfRow, sentCells, writeTeamCard } from "@/lib/services/team-card-w
 import { FINAL_RESULT_ELSEWHERE, blanksOverAReplacedResult, storedHoles, tapsInOrder, writeTappedHoles } from "@/lib/services/tapped-holes-write";
 import { cardsInOverConcession, concessionBeneath, concessionTerms, concessionThroughAPress, overTheConcession, recordConcession } from "@/lib/services/concession-kept";
 import { clearArgumentsInPlace, pressArgumentsInPlace, resultArgumentsInPlace } from "@/lib/domain/arguments-in-place";
-import { cardKey, ordered, readCleared, readSends, sendsAfter, sendsColumn, type OrderAnswer } from "@/lib/domain/save-order";
+import { cardKey, ordered, readSends, sendsAfter, sendsColumn, type OrderAnswer } from "@/lib/domain/save-order";
 import {
   blankCardFrom,
   cardsLeaveTheirNumber,
@@ -161,18 +161,24 @@ import {
   firstHoleOf,
   JUDGED_AT_MOST,
   keepThePress,
+  matchInOrder,
   namedNotIn,
   namedOwn,
   nobodyWroteOn,
   numberOfAMatchClear,
   onlyAPressCame,
+  orderOfANewCard,
+  overThePresses,
   pageOf,
   pressInOrder,
+  stampsOfTheClub,
+  stampsOfTheClubsFirst,
+  stillInOrder,
   writerOf,
 } from "@/lib/services/save-order";
 import { outOfDateWords, type CardCell } from "@/lib/domain/card-write";
 import { cardCells, marksAfterWrite, pickUpMarksColumn, storedPickUpMarks, type PickUpMark } from "@/lib/domain/pick-up-mark";
-import { writeScorecard, certifyCard, flagCard, CardChangedBeforeSigning, assertSignsCards, assertRoundOpen, nameForTheRecord, roundClosedRefusal, storedCard, type CardAtTheClub, type SaveCardResult } from "@/lib/services/scorecard-write";
+import { writeScorecard, cellsInOrder, certifyCard, flagCard, CardChangedBeforeSigning, assertSignsCards, assertRoundOpen, nameForTheRecord, roundClosedRefusal, storedCard, type CardAtTheClub, type SaveCardResult } from "@/lib/services/scorecard-write";
 import { flightLabel } from "@/lib/domain/flight-label";
 import { carryPrizeLines, prizeLinesToRename, takeOffLinesOfFlightsGone, type RenamedFlight } from "@/lib/services/prize-lines-follow-a-flight";
 import { prizeLinesRecorded, prizeLinesSaid, prizeRemovedWords, prizesRenamedRecorded, wonPrizesRenamedSaid, type PrizeLinesMoved } from "@/lib/domain/prize-line";
@@ -10129,37 +10135,49 @@ export async function importScores(
          * somebody pressed into a score. Read on the write's own `db`, just before it, so a pick-up pressed since
          * the file was opened is seen.
          */
-        const row = await db.scorecard.findUnique({ where: { stageId_playerId: { stageId, playerId: cardOf } }, select: { strokes: true, pickUpMarks: true } });
-        const pickUpMarks = pickUpMarksColumn(
+        const markedOver = (row: { strokes: string; pickUpMarks: string | null } | null) =>
           marksAfterWrite({
             storedStrokes: cardOfRow(row) ?? [],
             storedMarks: storedPickUpMarks(row?.pickUpMarks, strokes.length),
             written: strokes,
             said: { kind: "holed" },
-          }),
-        );
+          });
         /**
          * WRITTEN ONLY OVER THE CARD IT READ (D19-IMPORT-ONLY, 22 Dec 2026; #1593 rebuilt on main). This was an upsert keyed
          * on the player alone, so a card that moved after `before` was read (an approval, a dispute, a phone's save, a first
          * card a phone made) was written over from the stale read. The update names the status, strokes and certificate read; a first
          * card is an insert the unique key skips a second of (skipped, not caught, so Best Ball's transaction never aborts).
+         * Each hole whose figure it changes is stamped (`stampsOfTheClub`, 27 Dec 2026): a phone's score made on the older one is asked about.
          */
         const returning = status ? { status, ...returnedBy } : underFlag ? { certifiedBy: underAFlag(returnedBy.certifiedBy), certifiedAt: returnedBy.certifiedAt } : {};
         if (before) {
-          const won = await db.scorecard.updateMany({
-            where: { eventId, stageId, playerId: cardOf, status: before.status, strokes: before.strokes, certifiedBy: before.certifiedBy },
-            data: { strokes: json, pickUpMarks, ...returning },
-          });
-          return { landed: won.count > 0, result: won.count > 0 };
+          const asItWas = { eventId, stageId, playerId: cardOf, status: before.status, strokes: before.strokes, certifiedBy: before.certifiedBy };
+          const won = await overThePresses(
+            db,
+            (db) => db.scorecard.findFirst({ where: asItWas, select: { strokes: true, pickUpMarks: true, writeNo: true, sends: true } }),
+            async (db, row, still) => {
+              const marks = markedOver(row);
+              const was = { writeNo: row.writeNo, sends: readSends(row.sends, cardHoles), before: cellsInOrder(held, storedPickUpMarks(row.pickUpMarks, cardHoles), cardHoles) };
+              const [after, pickUpMarks] = [cellsInOrder(strokes, marks, cardHoles), pickUpMarksColumn(marks)];
+              const { count } = await db.scorecard.updateMany({ where: { ...asItWas, ...still }, data: { ...stampsOfTheClub(was, after, "holes"), strokes: json, pickUpMarks, ...returning } });
+              return count;
+            },
+          );
+          return { landed: won > 0, result: won > 0 };
         }
         /**
          * A CARD A FILE BEGINS STARTS FROM THE NUMBER ITS LAST CLEAR LEFT (row 49, 25 Dec 2026), as a blank card given out does
          * (`blankCardFrom`): a Clear and then a file is how a club scores a round again, and the card began at nothing, so a
          * save from before the Clear, still on its way, was written on a hole the file left blank. The round is read only
-         * where there is no card. An update is the card's own: its number and its `sends` stay as they are.
+         * where there is no card. Each figure on it is stamped, as a first save's are.
          */
-        const starts = blankCardFrom(readCleared((await db.stage.findUnique({ where: { id: stageId }, select: { cleared: true } }))?.cleared), cardKey({ playerId: cardOf }), cardHoles);
-        const made = await db.scorecard.createMany({ data: [{ eventId, stageId, playerId: cardOf, strokes: json, pickUpMarks, writeNo: starts?.writeNo ?? 0, sends: starts?.sends ?? "", ...returning }], skipDuplicates: true });
+        const starts = await orderOfANewCard(db, { stageId, key: cardKey({ playerId: cardOf }) }, cardHoles);
+        const marks = markedOver(null);
+        const figures = cellsInOrder(strokes, marks, cardHoles);
+        const made = await db.scorecard.createMany({
+          data: [{ eventId, stageId, playerId: cardOf, strokes: json, pickUpMarks: pickUpMarksColumn(marks), ...stampsOfTheClubsFirst(starts, figures), ...returning }],
+          skipDuplicates: true,
+        });
         return { landed: made.count > 0, result: made.count > 0 };
       });
       if (!landed) {
@@ -10222,7 +10240,7 @@ export async function importScores(
       let conceded: string | null = null;
       let drawnAgain = false;
       for (let i = 0; i < 5 && landed === 0; i += 1) {
-        const now = await prisma.match.findFirst({ where: { id: found.id, eventId }, select: { ...MATCH_STANDS, absentSide: true, scoredAt: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true } });
+        const now = await prisma.match.findFirst({ where: { id: found.id, eventId }, select: { ...MATCH_STANDS, absentSide: true, scoredAt: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, writeNo: true, sends: true } });
         if (!now) break;
         drawnAgain = !drawnAsSeen({ now: sidesOf(now), seen, slotted: true, drawnAgain: false });
         if (drawnAgain) break;
@@ -10235,8 +10253,8 @@ export async function importScores(
         }
         const over = { holes: JSON.stringify(holes), ...overTheConcession(terms, { row: now, holes, startHole, entryUnder: "", by: "file", drew: "" }) };
         const { count } = await prisma.match.updateMany({
-          where: { id: found.id, eventId, ...asDrawn(seen, now), ...asRead(now) },
-          data: { ...STAMPED, ...over, scoreStatus: "pending", confirmedById: null, confirmedBy: "", enteredBy: importedBy },
+          where: { id: found.id, eventId, ...asDrawn(seen, now), ...asRead(now), ...stillInOrder(now) },
+          data: { ...stampsOfTheClub(matchInOrder(now, holes.length), holes, "holes"), ...STAMPED, ...over, scoreStatus: "pending", confirmedById: null, confirmedBy: "", enteredBy: importedBy },
         });
         landed = count;
         if (count > 0) await recordConcession(eventId, { ...now, id: found.id, stageId: found.stageId }, over);
@@ -10285,17 +10303,20 @@ export async function importScores(
       let filed = 0;
       let conceded: string | null = null;
       for (let i = 0; i < 5 && filed === 0; i += 1) {
-        const now = await prisma.match.findFirst({ where: { id: found.id, eventId } });
+        const now = await prisma.match.findFirst({ where: { id: found.id, eventId }, omit: { sends: false } });
         if (!now || !drawnAsSeen({ now: sidesOf(now), seen, slotted: true, drawnAgain: false })) break;
         if (["stands", "beneath"].includes(concessionStands({ row: now, by: "file", drew: undefined, cup, beneath: await concessionBeneath(found.id, now) }))) {
           conceded = await leftAsConceded(now);
           break;
         }
+        // A result is every hole at once. The one the match holds already is no other, so the same file again stamps nothing.
+        const was = matchInOrder(now, synth.length);
+        const heldAlready = readResultOnly(now) && synth.every((h, i) => h === (was.before[i] ?? null));
         const { count } = await prisma.match.updateMany({
-          where: { id: found.id, eventId, ...asDrawn(seen, now), ...(cup ? {} : { forfeitedBy: now.forfeitedBy, absentSide: now.absentSide }) },
+          where: { id: found.id, eventId, ...asDrawn(seen, now), ...(cup ? {} : { forfeitedBy: now.forfeitedBy, absentSide: now.absentSide }), ...stillInOrder(now) },
           // A result from a file is a result, not a card (QS2): no nines in it,
           // so any Nassau's front and back wait for somebody to add them.
-          data: { ...STAMPED, holes: JSON.stringify(synth), resultOnly: resultOnlyColumn(synth, NO_NINES), under: "", ...undone, scoreStatus: "pending", scoredAt: new Date(), confirmedById: null, confirmedBy: "", enteredBy: importedBy },
+          data: { ...stampsOfTheClub(was, synth, heldAlready ? "holes" : "whole"), ...STAMPED, holes: JSON.stringify(synth), resultOnly: resultOnlyColumn(synth, NO_NINES), under: "", ...undone, scoreStatus: "pending", scoredAt: new Date(), confirmedById: null, confirmedBy: "", enteredBy: importedBy },
         });
         filed = count;
       }
@@ -10461,17 +10482,26 @@ export async function importTeamScores(
     // Written only over the card it read, as in `importScores` (D19-IMPORT-ONLY): a side's card saved meanwhile is left and named.
     const landed = await scoreWrite(eventId, stage, { teamId, playerIds: cardPlayer ? [cardPlayer] : [], card: strokes, before: was }, async (db) => {
       if (heldRow) {
-        const won = await db.teamScorecard.updateMany({
-          where: { stageId, matchId, teamId, playerId: cardPlayer, strokes: heldRow.strokes },
-          data: { strokes: JSON.stringify(strokes) },
-        });
-        return { landed: won.count > 0, result: won.count > 0 };
+        const asItWas = { stageId, matchId, teamId, playerId: cardPlayer, strokes: heldRow.strokes };
+        const json = JSON.stringify(strokes);
+        // A pick-up on the card stays one, as in `writeTeamCard`: a file says nothing of it, so its hole is no change.
+        const won = await overThePresses(
+          db,
+          (db) => db.teamScorecard.findFirst({ where: asItWas, select: { strokes: true, pickedUp: true, writeNo: true, sends: true } }),
+          async (db, row, still) => {
+            const was = { writeNo: row.writeNo, sends: readSends(row.sends, holes), before: cellsOfRow(row, holes) };
+            const after = cellsOfRow({ ...row, strokes: json }, holes);
+            const { count } = await db.teamScorecard.updateMany({ where: { ...asItWas, ...still }, data: { strokes: json, ...stampsOfTheClub(was, after, "holes") } });
+            return count;
+          },
+        );
+        return { landed: won > 0, result: won > 0 };
       }
-      // A card in no match that this file begins starts from the number its last Clear left, as in `importScores` (row 49). A
-      // match's card is not for here: a file writes it beside the match, whose own number a Clear moved (Golf ruling 7).
-      const starts = matchId === "" ? blankCardFrom(readCleared((await db.stage.findUnique({ where: { id: stageId }, select: { cleared: true } }))?.cleared), cardKey({ teamId, playerId: cardPlayer }), holes) : null;
+      // A card this file begins starts from the number its last Clear left, as in `importScores` (row 49): on the round where it is in
+      // no match, and on the match where it is in one, whose own number a Clear moved (Golf ruling 7).
+      const starts = await orderOfANewCard(db, matchId ? { matchId } : { stageId, key: cardKey({ teamId, playerId: cardPlayer }) }, holes);
       const made = await db.teamScorecard.createMany({
-        data: [{ eventId, stageId, matchId, teamId, playerId: cardPlayer, strokes: JSON.stringify(strokes), writeNo: starts?.writeNo ?? 0, sends: starts?.sends ?? "" }],
+        data: [{ eventId, stageId, matchId, teamId, playerId: cardPlayer, strokes: JSON.stringify(strokes), ...stampsOfTheClubsFirst(starts, strokes.slice(0, holes)) }],
         skipDuplicates: true,
       });
       return { landed: made.count > 0, result: made.count > 0 };
