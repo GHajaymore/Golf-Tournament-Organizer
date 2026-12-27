@@ -23,7 +23,7 @@ import { cardPickUps, pickUpFigure, type PointsTable } from "@/lib/domain/card-p
 import { answersOf, figuresOf, holedIn, keptCard, marksOf, pickedUpAt, saysMore, type KeptHole } from "@/lib/domain/phone-card";
 import { cardWorking, strokesOnHole, type HandicapParts, type Working } from "@/lib/domain/figure-working";
 import { FigureWhy } from "./FigureWhy";
-import { useFormatting } from "./CurrencyProvider";
+import { useFormatting } from "./ClubFormatting";
 import { CARD_NOT_REACHED_WORDS, CARD_OPENED_WORDS, certificateStands, certifyPrompt, LOCKED_CARD_REFUSAL, opensSince, type CardOpens } from "@/lib/domain/card-approval";
 import { scoreRefusalWords } from "@/lib/domain/score-refusal";
 import type { DrawnFor } from "@/lib/domain/card-drawn-for";

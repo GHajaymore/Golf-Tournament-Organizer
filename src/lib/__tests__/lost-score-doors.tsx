@@ -147,8 +147,10 @@ export const post = <T,>(write: () => T, no: (words: string) => T): Promise<T> =
     club.sends.push(one);
   });
 
-/** Holed out in what was typed, as the row says of it (`pick-up-mark.ts`). */
-export const holedOut = (card: Card) => card.map((v) => (v === null ? null : false));
+/** What the row says of each hole (`pick-up-mark.ts`): holed out in what was typed, or picked up. */
+export const holedOut = (card: Card) => card.map((v) => (v === null ? null : v === "P"));
+/** The figures the row has: a pick-up on a par 4 is recorded as a 6, and only its mark says that it was no score. */
+export const recorded = (card: Card) => card.map((v) => (v === "P" ? 6 : v));
 
 vi.mock("@/components/HoleByHoleCard", async () => {
   const { useContext } = await import("react");
@@ -191,8 +193,8 @@ vi.mock("@/app/actions/play", () => ({
     if (marked) return post(() => marked(card as (number | null)[], opts.pickUps, opts.read as (number | null)[], opts.readPickUps), (error) => ({ ok: false, error }));
     const res = await club.send!({ card, read: opts.read, id: opts.playerId ?? "", order: opts.from, signs: true, certificate: opts.certificate });
     // The certified card goes under a name of its own: a page from before reads `card` as two scores to choose between.
-    if (res.certified && res.stored) return { ok: false, error: res.words, certified: res.certified, status: res.status, certifiedCard: { strokes: res.stored, pickUps: holedOut(res.stored) }, ...ordered(res) };
-    const held = { ...(res.stored ? { card: res.stored, pickUps: holedOut(res.stored) } : {}), ...ordered(res) };
+    if (res.certified && res.stored) return { ok: false, error: res.words, certified: res.certified, status: res.status, certifiedCard: { strokes: recorded(res.stored), pickUps: holedOut(res.stored) }, ...ordered(res) };
+    const held = { ...(res.stored ? { card: recorded(res.stored), pickUps: holedOut(res.stored) } : {}), ...ordered(res) };
     return res.ok ? { ok: true, ...held, ...(res.status ? { status: res.status } : {}) } : { ok: false, error: res.words, ...perhapsHeld(res), ...held };
   },
 }));
@@ -231,8 +233,8 @@ vi.mock("@/app/actions/tournament", () => {
       const pickUps = holedOut(res.stored);
       const now = cardRevision(res.stored);
       return res.ok
-        ? { ok: true, revision: now, status: res.status ?? "entered", stored: res.stored, storedPickUps: pickUps, ...ordered(res) }
-        : { ok: false, conflict: { strokes: res.stored, pickUps, revision: now, words: res.words || undefined }, ...(res.certified ? { refused: res.words, certified: res.certified, status: res.status } : {}), ...ordered(res) };
+        ? { ok: true, revision: now, status: res.status ?? "entered", stored: recorded(res.stored), storedPickUps: pickUps, ...ordered(res) }
+        : { ok: false, conflict: { strokes: recorded(res.stored), pickUps, revision: now, words: res.words || undefined }, ...(res.certified ? { refused: res.words, certified: res.certified, status: res.status } : {}), ...ordered(res) };
     },
     saveScorecards: async (_stage: string, cards: { playerId: string; strokes: Card; read: Card; from?: SaveFrom; certificate?: unknown }[]) =>
       Promise.all(

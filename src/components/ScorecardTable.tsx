@@ -2,7 +2,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { toParText } from "@/lib/domain/stroke";
 import { cardWorking, type HandicapParts } from "@/lib/domain/figure-working";
-import { useFormatting } from "./CurrencyProvider";
+import { useFormatting } from "./ClubFormatting";
 import { cardGrossTotal } from "@/lib/domain/card-gross";
 import { cardHeading } from "@/lib/domain/card-heading";
 import { scoreMark, scoreWord, type TypedScore } from "@/lib/domain/score-payload";

@@ -279,6 +279,7 @@ describe("no screen words a date by asking the platform", () => {
    */
   const MAY_ASK: Record<string, string> = {
     "src/lib/domain/locale.ts": "the owner: the platform is its answer for a tag the table does not hold",
+    "src/lib/domain/platform-clock.ts": "the owner's other half: a clock time in a shape or a tag the table does not hold",
     "src/lib/domain/round-dates.ts": "shortDate's answer for a tag the table does not hold",
     "src/lib/domain/club-clock.ts": "the club's day and time read back as FIGURES; and the wall clock for a tag the table does not hold",
     "src/lib/domain/date-words.ts": "an instant's day and time in a zone, read back as figures",

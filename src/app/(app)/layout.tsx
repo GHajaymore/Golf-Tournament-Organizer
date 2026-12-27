@@ -55,7 +55,7 @@ import { DEFAULT_LOCALE } from "@/lib/domain/locale";
  */
 export const metadata = { robots: NOINDEX };
 import { DEFAULT_CURRENCY } from "@/lib/domain/money-format";
-import { CurrencyProvider } from "@/components/CurrencyProvider";
+import { CurrencyProvider } from "@/components/ClubFormatting";
 import { ClubClockAdopter } from "@/components/ClubClockAdopter";
 import { OrgProfileProvider } from "@/components/OrgProfileProvider";
 import { DistanceUnitProvider } from "@/components/DistanceUnitProvider";

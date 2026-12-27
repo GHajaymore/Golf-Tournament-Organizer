@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 // First, before any screen: the stand-ins are there.
-import { aFreshPhoneForEachRow, asking, backTo, byRoundCode, club, DESK_SAVED, doing, end, enter, nextOut, open, out, phone, press, put, reload, says, screen, settle, wait, type Card, type Door } from "./lost-score-doors";
+import { aFreshPhoneForEachRow, asking, backTo, byRoundCode, club, DESK_SAVED, doing, end, enter, nextOut, open, out, phone, press, put, reload, says, screen, settle, shut, wait, type Card, type Door } from "./lost-score-doors";
 import { aClubThatReadsTheOrder, certifiedAtTheClub, CLOSED_WORDS, flaggedAtTheClub, MY_CARD_IN_ORDER, posted, ROUND_CODE_IN_ORDER, row, theClubPuts } from "./ordered-doors";
 import { EndCheckPanel, type EndCheckView } from "@/components/PlayGroupKeeping";
 import { StrokePlayEntry } from "@/components/StrokePlayEntry";
@@ -259,6 +259,35 @@ describe.each([ROUND_CODE_IN_ORDER, MY_CARD_IN_ORDER])("a player's own certified
     await pressed(/Certify my card/);
     const words = "Your card was changed at the club or on another phone. Hole 3 is now 5. Check it, then certify.";
     expect({ ...now(), says: told(words), signed: club.signed.length, sent: club.carried.length }, page()).toEqual({ ...flagged([4, 4, 5, 4]), says: words, signed: 0, sent: 0 });
+    await pressed(/Certify my card/);
+    expect({ ...now(), signed: club.signed.length }, page()).toEqual({ ...certified([4, 4, 5, 4]), signed: 1 });
+  });
+
+  /**
+   * NOTHING IS SAVED BEFORE A FLAG IS TAKEN BACK, AND A SAVE MAY STILL BE OUT (QA, 26 Dec 2026). A 5 was sent and not heard of, the 4 put back,
+   * and the page opened again: the 4 goes by itself, for the 5 may still land, on a card that is shut as well. Its answer brings the club's card.
+   */
+  it("flagged, and Certify is pressed while a save this phone sends by itself is out, whose answer brings the desk's 5 on the 3rd: nothing is signed, she is shown it, and signs it with her next press", async () => {
+    const loseAll = async () => {
+      for (const s of out()) await doing(s.lose);
+    };
+    await open(d, WHOLE);
+    await put(1, 5);
+    await doing((await nextOut()).lose);
+    await put(1, 4);
+    await doing((await nextOut()).lose);
+    await shut();
+    await loseAll();
+    expect([certifiedAtTheClub().ok, flaggedAtTheClub().ok, club.held], "CONTROL: certified and flagged on her other phone").toEqual([true, true, WHOLE]);
+    await reload();
+    const itself = await nextOut();
+    theClubPuts(3, 5);
+    await press(/Certify my card/);
+    expect({ screen: screen(), signed: club.signed.length, out: itself.waiting }, "CONTROL: at the press the 3rd is a 4, and the save is out").toEqual({ screen: WHOLE, signed: 0, out: true });
+    await doing(itself.answer);
+    await settle();
+    const words = "Your card was changed at the club or on another phone. Hole 3 is now 5. Check it, then certify.";
+    expect({ ...now(), says: told(words), signed: club.signed.length }, page()).toEqual({ ...flagged([4, 4, 5, 4]), says: words, signed: 0 });
     await pressed(/Certify my card/);
     expect({ ...now(), signed: club.signed.length }, page()).toEqual({ ...certified([4, 4, 5, 4]), signed: 1 });
   });
