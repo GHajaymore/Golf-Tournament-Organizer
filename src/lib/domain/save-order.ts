@@ -5,7 +5,7 @@
  * (`writeWhatChanged`) cannot see it: 4, then 5, then 4 again looks like a hole nobody touched, and a blank somebody made on
  * purpose looks like the blank this phone read. So a save may say its ORDER as well, `from = { p, seen, n }`:
  *   p     the page that sends it: a name it made up when it was opened, 8 to 24 of a-z and 0-9 (a UUID with its hyphens is not one)
- *   seen  the card's write number (`writeNo`) the page last took in; for a card nobody has begun, its match's
+ *   seen  the number (`writeNo`) of the card the person had in front of them; for a card nobody has begun, its match's
  *   n     per hole, the number of the person's last press on it; null where nobody pressed. ONE COUNT OF PRESSES PER PAGE, across
  *         a match and all its cards, never begun again while the page keeps its name: a card takes over its match's presses
  *         (`sendsOfANewCard`), so a count begun again for a card would make its first stroke an older press, and not written
