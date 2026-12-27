@@ -709,6 +709,41 @@ describe("a press on a hole whose new figure nobody can have read yet", () => {
       expect(c.answered(sent, { taken: false, writeNo: 7, disputed: [1, 2], readStill: (hole: number) => hole !== 1 })).toEqual([1, 2]);
     });
 
+    /**
+     * THE SAME WHERE HOLE 2 WAS READ AND SCORED IN THE ORDINARY WAY. Their 6 and 5 came with one answer; hole 3 is scored over at once, hole 2 a second
+     * later, and one save has both. Somebody has written hole 1 since, so the club's number is not the one either was made over.
+     */
+    const read = () => {
+      const c = card();
+      c.answered(undefined, { taken: false, writeNo: 7, readStill });
+      c.drawnOver([null, null, null], [null, 6, 5], []);
+      c.pressed(2, 3);
+      wait(1_200);
+      c.pressed(1, 4);
+      const sent = c.orderOf([null, 4, 3]);
+      expect(sent?.seen, "CONTROL: the save says the number from before the 5").toBe(5);
+      return { c, sent };
+    };
+
+    it("hole 2 was scored over a figure that had been read, and somebody has written hole 1 since: hole 3 alone, and hole 2 then goes as of the number it was made over", () => {
+      const { c, sent } = read();
+      expect(c.answered(sent, { taken: false, writeNo: 8, disputed: [1, 2], readStill })).toEqual([2]);
+      c.again([null, 4, 3], [2]);
+      expect(seen(c, [null, 4, 3])).toBe(7);
+    });
+
+    it("CONTROL: that next save is refused for hole 2 as well: somebody has written it since, and it is asked about", () => {
+      const { c, sent } = read();
+      c.answered(sent, { taken: false, writeNo: 8, disputed: [1, 2], readStill });
+      c.again([null, 4, 3], [2]);
+      expect(c.answered(c.orderOf([null, 4, 3]), { taken: false, writeNo: 8, disputed: [1], readStill })).toEqual([1]);
+    });
+
+    it("CONTROL: the club holds another figure on hole 2 by now: both", () => {
+      const { c, sent } = read();
+      expect(c.answered(sent, { taken: false, writeNo: 8, disputed: [1, 2], readStill: (hole: number) => hole !== 1 })).toEqual([1, 2]);
+    });
+
     it("a save that said no order: the holes as the club gave them; and one that was taken, or was lost: none", () => {
       expect(kept().answered(undefined, { taken: false, writeNo: 7, disputed: [1, 2], readStill })).toEqual([1, 2]);
       const [taken, lost] = [both(), both()];

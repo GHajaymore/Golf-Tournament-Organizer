@@ -67,6 +67,8 @@ interface Press<C extends SavedCell> {
   said: C | null;
   /** The club has answered that it has it. */
   heard: boolean;
+  /** Said again with the club's card in front of them (Keep mine, Use theirs), and not a score of its own. */
+  again: boolean;
 }
 
 /** An answer of the club drawn over a hole, and what the person had seen there. */
@@ -128,9 +130,9 @@ export function pressesOnACard<C extends SavedCell>(card: { holes: number; write
     const { asOf, was: before } = unseen(hole) ?? { asOf: screenNo, was };
     return { asOf, was: before, now, at: Date.now(), drawn: false, press: null, agrees: false };
   };
-  const one = (hole: number, value: C | null, asOf: number | undefined = clubNo): void => {
+  const one = (hole: number, value: C | null, asOf: number | undefined = clubNo, again = false): void => {
     if (asOf === undefined || hole < 0 || hole >= holes) return;
-    presses[hole] = { no: page.next(), asOf, said: value, heard: false };
+    presses[hole] = { no: page.next(), asOf, said: value, heard: false, again };
   };
   /** The presses that are still what this card says. */
   const standing = (cells: readonly (C | null)[]) => presses.map((press, i) => (press !== null && same(press.said, cells[i] ?? null) ? press : null));
@@ -165,7 +167,7 @@ export function pressesOnACard<C extends SavedCell>(card: { holes: number; write
     },
     /** The person has the club's card in front of them, and says these again (Keep mine) or says the club's (Use theirs): each is a press of its own. Answers whether what it numbered goes with an order. */
     again: (cells: readonly (C | null)[], asked: readonly number[]): boolean => {
-      asked.forEach((hole) => one(hole, cells[hole] ?? null));
+      asked.forEach((hole) => one(hole, cells[hole] ?? null, clubNo, true));
       fresh = fresh.map((record, i) => (asked.includes(i) ? null : record));
       return clubNo !== undefined && !unsaid && asked.length > 0;
     },
@@ -211,6 +213,8 @@ export function pressesOnACard<C extends SavedCell>(card: { holes: number; write
      * ANSWERS WITH THE HOLES TO ASK THE PERSON ABOUT, which are not always all the club names. A save says one number for every hole, the
      * older one where a press on it was made on a figure nobody had read: a hole they had answered about already (Keep mine) is then
      * named again. Pressed as of the club's card as it is now, and the club holding there what that save had read, it is not put to them twice.
+     * Nor is a score made over a figure they had read, whatever has been written since: left out here it keeps its own number, nothing of a
+     * refused save is written, and the next one says that number. Where somebody has written the hole after all, it is asked about then.
      */
     answered: (sent: SaveFrom | undefined, answer: AnsweredAs): number[] => {
       const { taken, writeNo } = answer;
@@ -223,7 +227,8 @@ export function pressesOnACard<C extends SavedCell>(card: { holes: number; write
       const { n: numbers, seen } = sent;
       const answeredAlready = (hole: number): boolean => {
         const press = presses[hole] ?? null;
-        return !answer.taken && press !== null && press.no === numbers[hole] && press.asOf === writeNo && seen < press.asOf && answer.readStill(hole);
+        if (answer.taken || press === null || writeNo === undefined || press.no !== numbers[hole] || seen >= press.asOf) return false;
+        return (press.again ? press.asOf === writeNo : press.asOf <= writeNo) && answer.readStill(hole);
       };
       const ask = (disputed ?? []).filter((hole) => !answeredAlready(hole));
       const judged = taken || (writeNo !== undefined && disputed !== undefined);
@@ -259,7 +264,7 @@ export function pressesOnACard<C extends SavedCell>(card: { holes: number; write
       const { p, seen, n: numbers } = made;
       name = p;
       page.past(Math.max(0, ...numbers.map((no) => no ?? 0)) + PAST_A_COPY);
-      presses = numbers.map((no, i) => (no === null ? null : { no, asOf: seen, said: cells[i] ?? null, heard: false }));
+      presses = numbers.map((no, i) => (no === null ? null : { no, asOf: seen, said: cells[i] ?? null, heard: false, again: false }));
       return made;
     },
   };

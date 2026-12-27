@@ -1,7 +1,7 @@
 import { cloneElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { cleanSaveFrom, type SaveFrom } from "@/lib/domain/save-order";
-import { aFreshPhoneForEachRow, asking, backTo, club, doing, drawn, enter, end, n, nextOut, open, phone, press, put, reload, says, screen, secondOut, settle, shut, wait, type Cell, type Door } from "./lost-score-doors";
+import { aFreshPhoneForEachRow, asking, backTo, club, doing, drawn, enter, end, n, nextOut, open, out, phone, press, put, reload, says, screen, secondOut, settle, shut, wait, type Cell, type Door } from "./lost-score-doors";
 import {
   aClubThatReadsTheOrder, FROM_BEFORE, HER_OWN_IN_A_GROUP, holeOnTheCard, IN_ORDER, MATCH_CARD_IN_ORDER, MY_CARD_IN_ORDER, nines, onTheScreen, PARTNERS_IN_ORDER, PICKED_UP_ON_A_PHONE, place, posted, pressPickedUp, pressWho, ROUND_CODE_IN_ORDER, row,
   SIDE_CARD_IN_ORDER, strokes, TAPPED_IN_ORDER, theClubKeepsMarks, theClubPuts, theFilePuts, theirsIsDrawn, theirsIsDrawnOver, theRealCards, turnTo, twoFigures,
@@ -786,6 +786,40 @@ it("a figure that came with no number, and she presses the one she had there bef
   theClubsStands([d.third, d.other, d.three, n]);
   await settle();
   expect(posted.length - before, "one press, one save, one question").toBe(1);
+});
+
+describe.each([MY_CARD_IN_ORDER, MATCH_CARD_IN_ORDER])("one save has a hole scored over at once and one scored over once it was read: $name", (d: Door) => {
+  /** Their 2nd and 3rd come with one answer. She scores over the 3rd at once, the 2nd over a second later, and somebody scores the 1st meanwhile. */
+  it.each([
+    { what: "their 2nd still stands", again: false },
+    { what: "somebody has given the 2nd that same score once more", again: true },
+  ])("the 3rd is scored over at once and the 2nd once it was read, and $what: she is asked about the 3rd first, and the 2nd is judged by its own press", async ({ again }) => {
+    await open(d, [d.third, n, n, n]);
+    await enter(4, d.oneAgain);
+    const save = await nextOut();
+    theClubPuts(2, d.other);
+    theClubPuts(3, d.three);
+    await doing(save.answer);
+    await wait(0);
+    expect(screen(), "CONTROL: both are drawn").toEqual([d.third, d.other, d.three, d.oneAgain]);
+    await put(3, d.mine);
+    await wait(1_200);
+    for (const early of out()) await doing(early.lose);
+    await enter(2, d.mine);
+    theClubPuts(1, d.one);
+    if (again) for (const v of [d.third, d.other]) theClubPuts(2, v);
+    let both = await nextOut(20_000);
+    for (let i = 0; i < 3 && (posted.at(-1)!.order!.n[1] === null || posted.at(-1)!.order!.n[2] === null); i += 1) {
+      await doing(both.lose);
+      both = await nextOut(20_000);
+    }
+    await doing(both.answer);
+    await wait(10);
+    expect({ held: club.held, rows: twoFigures() }).toEqual({ held: [d.one, d.other, d.three, d.oneAgain], rows: [`Mine${d.mine}`, `Theirs${d.three}`] });
+    await press("Keep mine");
+    await settle();
+    expect({ held: club.held, asked: asking() }).toEqual({ held: [d.one, again ? d.other : d.mine, again ? d.three : d.mine, d.oneAgain], asked: again });
+  });
 });
 
 /**

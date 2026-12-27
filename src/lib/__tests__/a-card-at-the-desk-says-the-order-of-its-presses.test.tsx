@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cleanSaveFrom, type SaveFrom } from "@/lib/domain/save-order";
-import { aFreshPhoneForEachRow, asking, backTo, club, DESK_CASUAL, DESK_SAVED, DESK_SIDE, doing, end, enter, n, nextOut, open, press, put, reload, says, screen, settle, shut, TEAM, tryAgain, wait, type Card, type Cell, type Door } from "./lost-score-doors";
+import { aFreshPhoneForEachRow, asking, backTo, club, DESK_CASUAL, DESK_SAVED, DESK_SIDE, doing, end, enter, n, nextOut, open, out, press, put, reload, says, screen, settle, shut, TEAM, tryAgain, wait, type Card, type Cell, type Door } from "./lost-score-doors";
 import {
   aClubThatReadsTheOrder, DESK_CARDS_IN_ORDER, holeOnTheCard, onTheScreen, PICKED_UP_AT_THE_DESK, posted, pressPickedUp, row, theClubKeepsMarks, theClubPuts, theFilePuts, theirsIsDrawn, theirsIsDrawnOver, theRealCards, turnTo, twoFigures,
 } from "./ordered-doors";
@@ -443,6 +443,41 @@ describe.each(DESK_CARDS_IN_ORDER)("a figure that came with no number of its own
     await enter(2, d.mine);
     await settle();
     quietly(mine);
+  });
+});
+
+describe.each(DESK_CARDS_IN_ORDER)("one save has a hole typed over at once and one typed over once it was read: $name", (d: Door) => {
+  /** Their 2nd and 3rd come with one answer. The desk types over the 3rd at once, the 2nd over a second later, and somebody scores the 1st meanwhile. */
+  it.each([
+    { what: "their 2nd still stands", again: false },
+    { what: "somebody has given the 2nd that same score once more", again: true },
+  ])("the 3rd is typed over at once and the 2nd once it was read, and $what: the desk is asked about the 3rd first, and the 2nd is judged by its own press", async ({ again }) => {
+    await open(d, [d.third, n, n, n]);
+    await enter(4, d.oneAgain);
+    const save = await nextOut();
+    theClubPuts(2, d.other);
+    theClubPuts(3, d.three);
+    await doing(save.answer);
+    await wait(0);
+    expect(screen(), "CONTROL: both are drawn").toEqual([d.third, d.other, d.three, d.oneAgain]);
+    await put(3, d.mine);
+    await wait(1_200);
+    for (const early of out()) await doing(early.lose);
+    await enter(2, d.mine);
+    theClubPuts(1, d.one);
+    if (again) for (const v of [d.third, d.other]) theClubPuts(2, v);
+    let both = await nextOut(20_000);
+    for (let i = 0; i < 3 && (posted.at(-1)!.order!.n[1] === null || posted.at(-1)!.order!.n[2] === null); i += 1) {
+      await doing(both.lose);
+      await tryAgain();
+      both = await nextOut(20_000);
+    }
+    await doing(both.answer);
+    await wait(10);
+    expect({ held: club.held, rows: twoFigures() }).toEqual({ held: [d.one, d.other, d.three, d.oneAgain], rows: [`Mine${d.mine}`, `Theirs${d.three}`] });
+    await press("Keep mine");
+    await settle();
+    expect({ held: club.held, asked: asking() }).toEqual({ held: [d.one, again ? d.other : d.mine, again ? d.three : d.mine, d.oneAgain], asked: again });
   });
 });
 
