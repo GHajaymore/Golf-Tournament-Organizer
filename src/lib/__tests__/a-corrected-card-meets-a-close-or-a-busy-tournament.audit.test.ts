@@ -603,8 +603,8 @@ describe("F1, THE CUT made in the same close", () => {
     // Signed by the players, whose signature is what makes a card final here: a cut is made on final cards only.
     await watch.scorecard.updateMany({ where: { eventId, stageId: one }, data: { status: "certified", certifiedAt: new Date(), certifiedBy: `${TAG} player` } });
     const through = async () => (await watch.scorecard.findMany({ where: { eventId, stageId: two }, select: { playerId: true } })).map((c) => p.indexOf(c.playerId) + 1).sort();
-    /** p5's 74 is really a 70: 70, 70, 71 are through, and p3's 72 is fourth. */
-    const p5Corrected = () => saveScorecard(one, p[4], card(70), undefined, card(74));
+    /** p5's 74 is really a 70: 70, 70, 71 are through, and p3's 72 is fourth. The desk has said yes to changing a certified card. */
+    const p5Corrected = () => saveScorecard(one, p[4], card(70), undefined, card(74), { certificate: "change" });
     return { eventId, one, two, through, p5Corrected };
   }
   const SAID = `${TAG} p5 goes through and has no Round 2 card, and ${TAG} p3 does not.`;

@@ -87,7 +87,7 @@ describe("hole numbers on a card go through one rule", () => {
    * so taking the page's first hole off gives no hole at all, and what the club said of it was dropped without a word.
    */
   it("a hole the club names is put on the card by its place, never by taking a first hole off", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
-    expect(sources().filter((f) => TAKEN_OFF.test(readSource(f))), "ask `holesNamed` (domain/card-saves.ts)").toEqual([]);
+    expect(sources().filter((f) => TAKEN_OFF.test(readSource(f))), "ask `holesNamed` (domain/hole-number.ts)").toEqual([]);
     for (const reader of ["src/lib/domain/match-card-base.ts", "src/components/useClubCard.ts", "src/lib/domain/match-presses.ts", "src/components/StrokePlayEntry.tsx", "src/components/TeamEntryClient.tsx"]) {
       expect(readSource(reader), `${reader} reads the club's hole numbers some other way`).toMatch(/\bholesNamed\(/);
     }

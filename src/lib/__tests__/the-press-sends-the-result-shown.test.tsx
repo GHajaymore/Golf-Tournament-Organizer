@@ -4,7 +4,7 @@ import { ConfirmMatchResult } from "@/components/ConfirmMatchResult";
 import { KnockoutTies } from "@/components/KnockoutTies";
 import { EndCheckPanel, type EndCheckView } from "@/components/PlayGroupKeeping";
 import { ScoreEntryClient, type EntryMatch } from "@/components/ScoreEntryClient";
-import { CARD_CHANGED_BEFORE_SIGNING } from "@/lib/domain/card-approval";
+import { CARD_CHANGED_BEFORE_SIGNING, CERTIFIED_LINE, FOLLOWER_CERTIFIED_LINE } from "@/lib/domain/card-approval";
 import { concessionMark } from "@/lib/domain/concession-stands";
 import type { HoleResult } from "@/lib/domain/types";
 import { act, pressable } from "./pressable";
@@ -227,6 +227,18 @@ describe("a player's own card, on a phone that follows the group", () => {
     await press(/Confirm my card/);
     expect(sent("certifyPlayCard")).toEqual([[{ stageId: "s1", playerId: "p1" }, "r1"]]);
     expect(told).toEqual([9]);
+    expect(phone.text(), "and who to ask").toContain(FOLLOWER_CERTIFIED_LINE);
+  });
+
+  // This phone has no Change my card, so neither line names one.
+  it.each([
+    { status: "certified", line: FOLLOWER_CERTIFIED_LINE },
+    { status: "approved", line: CERTIFIED_LINE.approved },
+  ])("case 52: $status already when the page is drawn: it says so, and who to ask if a score is wrong", async ({ status, line }) => {
+    phone.show(<EndCheckPanel check={{ ...check, status }} />);
+    expect(phone.text()).toContain(line);
+    expect(line).toMatch(/Ask the committee if a score is wrong\.$/);
+    expect(phone.text()).not.toMatch(/Change my card|Confirm my card/);
   });
 
   it("is not certified where the group's scorer has changed it since: the page says so, and nothing is told", async () => {

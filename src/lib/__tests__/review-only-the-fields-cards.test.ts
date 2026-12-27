@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { cardsForReview, reviewCards, needsAttention } from "@/lib/domain/card-approval";
+import { cardsForReview, reviewCards, needsAttention } from "@/lib/domain/card-review";
 
 /**
  * THE APPROVAL PANEL REVIEWS THE FIELD'S CARDS ONLY (2026-10-09).

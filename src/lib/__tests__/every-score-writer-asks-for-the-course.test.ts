@@ -14,7 +14,7 @@ import { readSource } from "./source";
  * a tapped hole or a typed result, so every ask says which it is, and a door of strokes that said "holes" would let the first card in.
  */
 const WRITES =
-  /\b(writeScorecard|writeTeamCard|writeMatchSideCard|writeTappedHoles|finalResultWrite)\(|\b(prisma|tx|db)\.match\.(update|updateMany)\([^;]*\bholes:|\b(prisma|tx|db)\.(scorecard|teamScorecard|matchScorecard)\.(upsert|create|createMany|update|updateMany)\(/;
+  /\b(writeScorecard|writeTeamCard|writeMatchSideCard|writeTappedHoles|finalResultWrite|flagCard)\(|\b(prisma|tx|db)\.match\.(update|updateMany)\([^;]*\bholes:|\b(prisma|tx|db)\.(scorecard|teamScorecard|matchScorecard)\.(upsert|create|createMany|update|updateMany)\(/;
 const ASKS = /\bcourseNotChosenRefusal\(|\bwriteScorecard\(/;
 
 const NOT_A_SCORE: Record<string, string> = {

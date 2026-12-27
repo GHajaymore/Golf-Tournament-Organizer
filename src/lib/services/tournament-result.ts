@@ -8,7 +8,7 @@ import { parseStrokeCards, playingStages, roundWaitsFor } from "./tournament";
 import { tournamentResult, CONCEDED, type OutingLine, type RoundOutcome } from "../domain/tournament-result";
 import { roundLabel } from "../domain/round-label";
 import { isManualFormat, needsTeams, boardKind, stablefordTableFor } from "../formats";
-import { pointsTableOf } from "../domain/card-points";
+import { pointsTableOf } from "../domain/points-table";
 import { skinsRoundClosed } from "../domain/skins";
 import { skinsBoard, nassauBoard } from "./points-standings";
 import { roundUnit, holesToWinRound } from "../domain/round-unit";

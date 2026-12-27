@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { RoundApproval } from "@/components/RoundApproval";
-import type { CardForReview } from "@/lib/domain/card-approval";
+import type { CardForReview } from "@/lib/domain/card-review";
 
 /**
  * DONE IS NOT ATTENTION (2026-10-09). Walked as a club secretary: 117 of a

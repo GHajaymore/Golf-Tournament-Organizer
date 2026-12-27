@@ -1,6 +1,7 @@
 import { savedBeforeReload } from "./save-settled";
 import { test, expect, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
+import { certifiedLine } from "./score-pad";
 import { playScratch } from "./round-basis";
 import { verifyByCode } from "./verify-by-code";
 import { seedOrganizer, teardownOrganizer, medalEmail, MEDAL_PARS, MEDAL_COURSE } from "./organizer-fixture.mjs";
@@ -171,7 +172,7 @@ test("a member enters from the link, signs in, and scores their own card", async
       }
       await expect(member.getByText(/18 of 18 holes in/)).toBeVisible({ timeout: 30_000 });
       await member.getByRole("button", { name: /Certify my card/ }).click();
-      await expect(member.getByRole("button", { name: /Certified/ })).toBeVisible({ timeout: 20_000 });
+      await expect(certifiedLine(member)).toBeVisible({ timeout: 20_000 });
     });
 
     const PAR = MEDAL_PARS.reduce((a: number, b: number) => a + b, 0);

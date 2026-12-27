@@ -404,6 +404,13 @@ describe("a card held back by a conflict", () => {
     expect(held({ waitingMs: NAG_AFTER_MS * 2 }).safeToLeave).toBe(false);
   });
 
+  it("says of itself that it is the held one, and nothing said before it or in its place does", () => {
+    // A screen with its own question over a certified card leaves this sentence out, and no other (26 Dec 2026).
+    expect(held().held).toBe(true);
+    const others: Partial<PendingState>[] = [{ held: true, gone: true }, { gone: true }, { refused: true }, { stopped: true }, { unkept: true }, { online: false }, { holding: true }, {}];
+    expect(others.map((over) => at({ queued: true, ...over }).held)).toEqual(others.map(() => undefined));
+  });
+
   it("is not the same thing as a refusal", () => {
     // `refused` is the server saying no for a reason nobody on this screen can
     // act on — a locked card, a closed round. A conflict has an answer, and it
@@ -594,12 +601,18 @@ describe("whether a card may be sent now", () => {
     expect(hook).toContain("if (value.current !== null && value.current !== sent) {");
     expect(hook).toContain("if (goAgain) void latestAttempt.current();");
     // And signing a card waits for a hole that is still on its way.
-    const card = readSource("src", "components", "PlayerCard.tsx");
-    const saves = card.indexOf("await card.saveNow()");
-    expect(saves, "signing does not save the card first").toBeGreaterThan(0);
-    expect(card.indexOf("await certifyScorecard(", saves), "the card is signed before it is saved").toBeGreaterThan(saves);
     const club = readSource("src", "components", "useClubCard.ts");
-    const at = club.indexOf("await queue.landed();", club.indexOf("saveNow: async"));
+    const signs = club.indexOf("certify: async (");
+    const saves = club.indexOf("await saveNow()", signs);
+    expect(signs, "one loop signs a card on both phones").toBeGreaterThan(0);
+    expect(saves, "signing does not save the card first").toBeGreaterThan(signs);
+    expect(club.indexOf("await sign(", signs), "the card is signed before it is saved").toBeGreaterThan(saves);
+    for (const [file, by] of [["PlayerCard.tsx", "certifyScorecard"], ["PlayCardStep.tsx", "certifyPlayCard"]]) {
+      const phone = readSource("src", "components", file);
+      expect(phone, file).toMatch(/\.certify\(\(shown\) =>/);
+      expect(phone.match(new RegExp(`\\b${by}\\(`, "g")), `${file} signs beside the loop`).toHaveLength(1);
+    }
+    const at = club.indexOf("await queue.landed();", club.indexOf("const saveNow = async"));
     expect(at, "signing does not wait for a save that is out").toBeGreaterThan(0);
     expect(club.indexOf("await exchange(sent", at), "the wait is not before the save it protects").toBeGreaterThan(at);
   });

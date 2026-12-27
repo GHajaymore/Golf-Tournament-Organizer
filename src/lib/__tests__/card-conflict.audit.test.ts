@@ -29,6 +29,7 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 
 const { saveScorecard } = await import("@/app/actions/tournament");
 const { cardRevision, NO_CARD_REVISION } = await import("@/lib/domain/pending-card");
+const { CERTIFIED_CARD_REFUSAL_STAFF } = await import("@/lib/domain/card-approval");
 
 let eventId = "";
 let stageId = "";
@@ -327,7 +328,7 @@ describe("a queued card written before any card existed", () => {
 /**
  * A signature survives a rewrite that changes nothing.
  *
- * `statusAfterEdit` was applied to every save without comparing the incoming
+ * Every save used to take the certificate off without comparing the incoming
  * strokes to the stored ones, so writing back the identical eighteen numbers
  * set a card from certified to entered and blanked the signature.
  *
@@ -386,14 +387,16 @@ describe("re-saving a card that has already been signed", () => {
     expect((await statusNow()).status).toBe("certified");
   });
 
-  it("still retracts it the moment a hole actually changes", async () => {
-    // The rule this is protecting, not weakening: new strokes retract a
-    // signature given for the old ones.
+  it("a hole that actually changes is refused, and with the desk's yes it goes in and takes the certificate off", async () => {
+    // Until 26 Dec 2026 the changed hole went in and retracted the signature
+    // by itself. A certified card is returned: the desk is asked first.
     const card = PARS.map((p, i) => (i < 18 ? p : null));
     const rev = await signed(card);
 
     const edited = card.map((s, i) => (i === 5 ? 9 : s));
-    const res = await saveScorecard(stageId, playerId, edited, rev);
+    expect(await saveScorecard(stageId, playerId, edited, rev)).toMatchObject({ ok: false, refused: CERTIFIED_CARD_REFUSAL_STAFF });
+    expect((await statusNow()).status).toBe("certified");
+    const res = await saveScorecard(stageId, playerId, edited, rev, undefined, { certificate: "change" });
     expect(res.ok).toBe(true);
 
     const after = await statusNow();
@@ -402,12 +405,13 @@ describe("re-saving a card that has already been signed", () => {
     expect(after.certifiedAt).toBeNull();
   });
 
-  it("retracts it when a hole is rubbed out, too", async () => {
+  it("a hole rubbed out is a change, too", async () => {
     const card = PARS.map((p, i) => (i < 18 ? p : null));
     const rev = await signed(card);
 
     const erased = card.map((s, i) => (i === 5 ? null : s));
-    const res = await saveScorecard(stageId, playerId, erased, rev);
+    expect((await saveScorecard(stageId, playerId, erased, rev)).ok).toBe(false);
+    const res = await saveScorecard(stageId, playerId, erased, rev, undefined, { certificate: "change" });
     expect(res.ok).toBe(true);
     expect((await statusNow()).status).toBe("entered");
   });

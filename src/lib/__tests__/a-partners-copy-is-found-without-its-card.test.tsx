@@ -4,6 +4,7 @@ import { GroupScoring } from "@/components/GroupScoring";
 import { KeptCards, type RoundCardDoor, type RoundCardSent } from "@/components/KeptCards";
 import { KeptRoundCards } from "@/components/KeptRoundCards";
 import { PlayGroupPart } from "@/components/PlayGroupPart";
+import { CERTIFIED_CARD_REFUSAL, KEPT_COPY_CERTIFIED_WORDS } from "@/lib/domain/card-approval";
 import { clearedByTheClubWords } from "@/lib/domain/card-write";
 import { strandedCardsFor, type RoundCardsOnThePage } from "@/lib/domain/kept-copies";
 import {
@@ -38,7 +39,7 @@ vi.mock("@/components/HoleByHoleCard", () => ({
     return null;
   },
 }));
-const marker = vi.hoisted(() => ({ sends: 0, says: null as null | { refused?: string; forGood?: true; waits?: true; clearedByTheClub?: true; disputed?: number[]; conflict?: object } }));
+const marker = vi.hoisted(() => ({ sends: 0, says: null as null | { refused?: string; certified?: "minutes"; forGood?: true; waits?: true; clearedByTheClub?: true; disputed?: number[]; conflict?: object } }));
 vi.mock("@/app/actions/tournament", () => ({
   // The club's door for the card on the screen: no signal, or refused in words.
   saveScorecard: async () => {
@@ -377,6 +378,14 @@ describe("a card made on the scorer's phone, and its player gone from the page",
     notThePlayersOwn();
   });
 
+  it("and what it says of a card certified since does, in the list's words: there is no Change my card there to press", async () => {
+    lay(phone.kept, ANN);
+    marker.says = { refused: CERTIFIED_CARD_REFUSAL, certified: "minutes" };
+    await myCard(["ann", "cat"], <b>zz-the card</b>);
+    expect(phone.text()).toContain(KEPT_COPY_CERTIFIED_WORDS);
+    expect(phone.text()).not.toContain("Change my card");
+  });
+
   it("and for a card the club answers for on the page that is open, at once", async () => {
     await myCard(["ann", "bea"], group(ANN));
     expect(file.asked).toHaveLength(0);
@@ -472,6 +481,13 @@ describe("what becomes of it, for every answer", () => {
     expect(sent, "a cleared round takes it no better the second time").toHaveLength(1);
     expect(phone.text(), "and it is said again whenever the page is opened").toContain(BEAS_CLEARED);
     expect(phone.text()).toContain(HELD);
+  });
+
+  it("the card was certified meanwhile: nothing was saved, the committee is named and no button that is not here, and the scores are kept to be read", async () => {
+    answers = { ok: false, error: CERTIFIED_CARD_REFUSAL, certified: "minutes" };
+    await open();
+    for (const words of ["Not saved: kept on this phone only", "zz-Bea, Round 1", KEPT_COPY_CERTIFIED_WORDS, HELD]) expect(phone.text()).toContain(words);
+    expect(phone.text()).not.toContain("Change my card");
   });
 
   it("one hole of it: said as one", async () => {

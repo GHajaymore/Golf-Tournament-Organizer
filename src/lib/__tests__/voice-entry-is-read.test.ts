@@ -39,7 +39,8 @@ describe("the Voice entry setting reaches every player microphone", () => {
       for (const u of uses) expect(u, tag).toContain("showVoice={voiceEntry}");
     }
     const say = src.indexOf("Say the card");
-    const gate = src.lastIndexOf("{voiceEntry && (", say);
+    // Nor over a certified card, which takes no score by voice or by thumb (`shut`).
+    const gate = src.lastIndexOf("{voiceEntry && !shut && (", say);
     expect(gate, "Say the card sits inside the voiceEntry gate").toBeGreaterThan(0);
     // Still open when the button is drawn: the gate's fragment closes after it.
     expect(src.slice(gate, say)).not.toContain("</>");

@@ -35,7 +35,8 @@ import { aLeaversCardCounts } from "../domain/left-the-field";
 import { cardHoldsTheMoney } from "../domain/money-layout";
 import { anyNotStarted, roundFieldFor } from "./round-field";
 import { loadEventState } from "./tournament";
-import { pickedUpHoles, pointsTableOf } from "../domain/card-points";
+import { pickedUpHoles } from "../domain/card-points";
+import { pointsTableOf } from "../domain/points-table";
 import { storedPickUpMarks } from "../domain/pick-up-mark";
 import { stakesKept, type StakeKept } from "../domain/who-is-in";
 

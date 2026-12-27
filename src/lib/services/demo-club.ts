@@ -416,7 +416,9 @@ export async function advanceDemoReplay(input: { mark: string; at?: Date }): Pro
       // Nothing to write when every played hole already reads the script.
       if (next.every((s, h) => s === (before[h] ?? null))) continue;
       try {
-        await writeScorecard({ eventId: event.id, stageId: stage.id, playerId: player.id, strokes: next, settings, role: "admin", by: "The committee" });
+        const saved = await writeScorecard({ eventId: event.id, stageId: stage.id, playerId: player.id, strokes: next, settings, role: "admin", by: "The committee" });
+        // Not taken (a card somebody has certified, say): nothing of it was written, so none of it is counted.
+        if (!saved.ok) continue;
       } catch {
         // One card that will not take a write (say, locked) does not stop the rest of the field.
         continue;

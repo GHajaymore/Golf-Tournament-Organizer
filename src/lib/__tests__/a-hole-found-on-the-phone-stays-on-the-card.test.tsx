@@ -177,7 +177,9 @@ describe("a card already signed (Rule 3.3b), by the rule itself", () => {
   it("on the screen: asked, and the signed card is not touched until it is answered", async () => {
     await open([4, null, null, null], '["H4","H5",null,null]', "certified");
     await wait(20_000);
-    expect(asks()).toBe(true);
+    // In a certified card's own words (`OtherThanCertified`), the certified card first.
+    expect(phone.box.textContent).toContain("This phone has another score for hole 2 than the card you certified.");
+    expect(phone.box.textContent).toContain("Keep the certified card");
     expect(club.saves).toEqual([]);
   });
   it("a question is open only while a score asked about still differs", () => {

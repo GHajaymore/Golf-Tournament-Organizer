@@ -1,5 +1,5 @@
 import { adoptStored, differsOnlyWhereUntouched, sameHole, twoAnswers, type AnyHole, type CardCell, type PairNames, type SaidOver } from "@/lib/domain/card-write";
-import { holesNamed } from "@/lib/domain/card-saves";
+import { holesNamed } from "@/lib/domain/hole-number";
 import { cardAnswered, cardSent, cardToSend, clubAgreed, clubHolds, clubNow, clubsChosen, heardLate, memoryFound, memoryKept, notOkAnswer, readWhenReopened, readWherePutBack, TakenLate, thrownAnswer, type ClubCard, type KeptMemory } from "@/lib/domain/club-card";
 import { cleanSeen, copyIsForThisDraw, madeInOf, type Sides } from "@/lib/domain/drawn-as-seen";
 import { pressesOnACard, speaksForAll } from "@/lib/domain/page-presses";

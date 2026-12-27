@@ -129,7 +129,7 @@ export const WRONG_SCORE_PART: GuideSection = {
       kind: "table",
       head: ["The tournament is…", "Do this", "Who may"],
       rows: [
-        ["Round still open", "Correct the card on " + ENTRY + " and save it.", "{Organizer} or assistant"],
+        ["Round still open", "Correct the card on " + ENTRY + " and save it. A certified card asks first.", "{Organizer} or assistant"],
         ["Card approved, round open", "Reopen the card, correct it, approve it again.", "{Organizer} or assistant"],
         ["Round closed, tournament not final", "Take the tick off “Is this round over?” on " + ROUNDS + ", then correct the card.", "{Organizer} or assistant"],
         ["Results final", "Reopen tournament on " + DASHBOARD + ", correct the card, then make the results final again.", "{Organizer}"],
@@ -174,7 +174,7 @@ export const WRONG_SCORE_PART: GuideSection = {
     },
     {
       kind: "tip",
-      text: "What the player is told: “Signed already? Ask your {organizer} to reopen it.” They cannot change a signed or final card themselves. Players' Help says so under “Something on my card is wrong.” Export the corrected results again from " + REPORTS + ".",
+      text: "What the player is told: “Signed already? Tap Change my card.” They can, until you approve the card, or for 15 minutes where nobody approves cards. After that, and once the results are final, they cannot change it themselves and are told to ask you. Players' Help says so under “Something on my card is wrong.” Export the corrected results again from " + REPORTS + ".",
     },
   ],
 };

@@ -1,13 +1,15 @@
 import { beforeEach } from "vitest";
 // First, before any screen: its stand-ins are what the screens below are built on.
-import { byRoundCode, club, clubWrites, DESK_CASUAL, DESK_GRID, DESK_SAVED, DESK_SIDE, DESK_TAPPED, deskStrokes, MATCH_CARD, MY_CARD, pair, PARTNER, PARTNER_SIGNED_IN, post, ROUND_CODE, SIDE_CARD, sideEntry, TAPPED, TEAM, type Card, type Door, type Said, type Sent, type Signed } from "./lost-score-doors";
+import { byRoundCode, club, clubWrites, DESK_CASUAL, DESK_GRID, DESK_SAVED, DESK_SIDE, DESK_TAPPED, deskStrokes, holedOut, MATCH_CARD, MY_CARD, pair, PARTNER, PARTNER_SIGNED_IN, post, ROUND_CODE, SIDE_CARD, sideEntry, TAPPED, TEAM, type Card, type Door, type Said, type Sent, type Signed } from "./lost-score-doors";
 import type { ComponentProps } from "react";
 import { GroupScoring } from "@/components/GroupScoring";
 import { MatchKeeper } from "@/components/MatchKeeper";
 import { MatchStrokeKeeper } from "@/components/MatchStrokeKeeper";
 import { PlayerCard } from "@/components/PlayerCard";
 import { ScoreEntryClient, type EntryMatch } from "@/components/ScoreEntryClient";
-import { CARD_CHANGED_BEFORE_SIGNING } from "@/lib/domain/card-approval";
+import {
+  CARD_CHANGED_BEFORE_SIGNING, certificateAfter, certificateSays, certificateStands, CERTIFIED_CARD_REFUSAL, CERTIFIED_CARD_REFUSAL_STAFF, itOpens, LOCKED_CARD_REFUSAL, NOT_OPENED_WORDS, type CardOpens,
+} from "@/lib/domain/card-approval";
 import { cardConflictWords, tapConflictWords, writeWhatChanged, type CardCell, type HoleConflict } from "@/lib/domain/card-write";
 import { cardRevision, MATCH_CHANGED_ELSEWHERE } from "@/lib/domain/pending-card";
 import { holedIn, type KeptHole } from "@/lib/domain/phone-card";
@@ -26,7 +28,22 @@ import type { HoleResult } from "@/lib/domain/types";
 export const four = { pars: [4, 4, 4, 4], strokeIndex: [1, 2, 3, 4], holes: 4 };
 const HOLES = 4;
 /** The card as its row holds it, beside `club.held`. */
-export const row = { writeNo: 0, sends: readSends("", HOLES) as Sends, /** A score that changes a certified card takes the signature off. */ status: "entered" };
+export const row = {
+  writeNo: 0,
+  sends: readSends("", HOLES) as Sends,
+  /** No save of a stroke card changes a "certified" one (`certificateAfter`); somebody else's own write here, a file or the desk's yes, takes it off. */
+  status: "entered",
+  /** Its player certified it, and nothing has taken that off since: it stays under a flag. The row's own `certifiedAt`. */
+  signed: false,
+  /** Under a flag: that certificate speaks for the figures on the card (`stillSpeaks`). The flag says so, and a change of the card ends it. */
+  speaks: false,
+  /** Whether its player may still open it once it is certified: the club's clock and settings, which these pages never work out. */
+  opens: "approval" as CardOpens,
+  /** Whose screen sends: the desk's, or a player's. */
+  staff: false,
+};
+/** What a closed round answers, at both doors (`ROUND_CLOSED_REFUSAL`; the writer's file holds the words, and a page may not read that). */
+export const CLOSED_WORDS = "The committee has closed this round, so nothing was saved. If a score is missing or wrong, tell the committee.";
 /** The number of the first hole: `page`, as the card is drawn; `club`, as its answers name a hole. A match may be played over another nine than its round. */
 export const nines = { page: 1, club: 1 };
 /** The holes an answer names, by their number at the club. */
@@ -34,25 +51,44 @@ const byNumber = (at: readonly number[]) => at.map((i) => i + nines.club);
 /** Every order exactly as it was posted, whatever the club made of it. */
 export const posted: { order: SaveFrom | undefined; card: Card }[] = [];
 
-/** One write to the row, by whoever: the number moves on where a hole changed. */
+/** A certificate stands on it, flagged since or not: the app's own rule. */
+const stands = () => certificateStands(row.status, row.signed);
+
+/** One write to the row, by whoever: the number moves on where a hole changed. A flag stays across it, with what is under it. */
 function write(after: Card, page: Page | null, took: readonly number[]) {
   const before = club.held;
   const moved = after.some((v, i) => v !== (before[i] ?? null));
   row.sends = sendsAfter({ sends: row.sends, no: row.writeNo + 1, before, after, page, took, whole: false });
   if (moved) {
     row.writeNo += 1;
-    row.status = "entered";
+    row.speaks = false;
+    if (row.status !== "disputed") Object.assign(row, { status: "entered", signed: false });
   }
   club.held = [...after];
 }
 
 /** Certify at the club (`certifyCard`): the card on the phone is signed where the club holds that card, and every hole of it is then pressed. */
 export function certifiedAtTheClub(shown?: string): Signed {
-  if (shown !== undefined && shown !== cardRevision(club.held)) return { ok: false, error: CARD_CHANGED_BEFORE_SIGNING };
-  row.writeNo += 1;
-  row.sends = sendsAfter({ sends: row.sends, no: row.writeNo, before: club.held, after: club.held, page: null, took: [], whole: true });
-  row.status = "certified";
-  return { ok: true, writeNo: row.writeNo };
+  if (shown !== undefined && shown !== cardRevision(club.held)) {
+    return { ok: false, error: CARD_CHANGED_BEFORE_SIGNING, cardChanged: true, now: { strokes: club.held as (number | null)[], pickUps: holedOut(club.held), writeNo: row.writeNo } };
+  }
+  // Certified already: the first certificate stands, and a flag over it comes off with no press on any hole while it speaks for the card.
+  if (row.status !== "certified" && !(stands() && row.speaks)) {
+    // A new one in the place of one under a flag: its 15 minutes begin now, where the first one's had passed.
+    if (stands() && row.opens === "passed") row.opens = "minutes";
+    row.writeNo += 1;
+    row.sends = sendsAfter({ sends: row.sends, no: row.writeNo, before: club.held, after: club.held, page: null, took: [], whole: true });
+  }
+  Object.assign(row, { status: "certified", signed: true, speaks: false });
+  return { ok: true, writeNo: row.writeNo, opens: row.opens };
+}
+
+/** "Something on this card is wrong" at the club (`flagCard`): the figures are not touched, and a certificate stays under the flag. */
+export function flaggedAtTheClub(): Signed {
+  if (row.status === "approved") return { ok: false, error: LOCKED_CARD_REFUSAL };
+  // Flagged already: nothing is written.
+  if (row.status !== "disputed") Object.assign(row, { status: "disputed", signed: stands(), speaks: stands() });
+  return { ok: true };
 }
 
 /** Clear, one press on the whole of it: `clearMatch`. */
@@ -68,12 +104,39 @@ function clearedInOrder(page: Page): Said {
   return { ok: true, stored: [...none], words: "", writeNo: row.writeNo };
 }
 
+/** The holes of the card that would not be as they are. */
+const moves = (after: Card) => after.flatMap((v, i) => ((v ?? null) === (club.held[i] ?? null) ? [] : [i]));
+
+/** What the certificate on the card says to a save that would change those holes, by the app's own rule. Null: it is no bar to it. */
+function certificateSaid(sent: Sent, would: readonly number[]): Said | null {
+  if (!sent.signs) return null;
+  const is = certificateAfter({ status: row.status, signed: row.signed, signs: true, changed: would.length > 0, says: certificateSays(sent.certificate), staff: row.staff, opens: row.opens });
+  if (is !== "refused") return null;
+  const words = row.staff ? CERTIFIED_CARD_REFUSAL_STAFF : CERTIFIED_CARD_REFUSAL;
+  return { ok: false, stored: [...club.held], words, certified: row.opens, writeNo: row.writeNo, disputed: byNumber(would) };
+}
+
+/** Change my card (`openCard`): the certificate comes off and not one figure moves; a press on the whole card. A closed round answers in words alone. */
+function opened(): Said {
+  if (row.opens === "closed") return { ok: false, stored: null, words: CLOSED_WORDS };
+  const card = { stored: [...club.held], writeNo: row.writeNo };
+  if (!stands()) return { ok: true, words: "", ...card };
+  if (!itOpens(row.opens)) return { ok: false, words: NOT_OPENED_WORDS[row.opens === "file" ? "file" : "passed"], certified: row.opens, ...card };
+  row.writeNo += 1;
+  row.sends = sendsAfter({ sends: row.sends, no: row.writeNo, before: club.held, after: club.held, page: null, took: [], whole: true });
+  Object.assign(row, { status: "entered", signed: false });
+  return { ok: true, words: "", ...card, writeNo: row.writeNo };
+}
+
 /** What the club makes of one save. */
 export function judged(sent: Sent): Said {
+  if (sent.signs && certificateSays(sent.certificate) === "open") return opened();
   // Score entry's tapped match names the cards it may have started from: one of them is there, or it cannot say which hole it read.
   const named = sent.from?.some((card) => cardRevision(card) === cardRevision(club.held)) ? club.held : null;
   const from = cleanSaveFrom(sent.order, HOLES);
   if (typeof from === "string" && !sent.read) {
+    const stays = certificateSaid(sent, moves(sent.card));
+    if (stays) return stays;
     const was = club.held;
     const said = clubWrites(sent);
     const now = club.held;
@@ -84,6 +147,8 @@ export function judged(sent: Sent): Said {
   const read = sent.read ?? named;
   if (typeof from === "string") {
     const verdict = writeWhatChanged<Card[number]>({ read: read ?? [], sent: sent.card, stored: club.held });
+    const stays = certificateSaid(sent, verdict.ok ? moves(verdict.card) : verdict.conflicts.map((c) => c.index));
+    if (stays) return stays;
     if (!verdict.ok) {
       const tapped = verdict.conflicts.some((c) => typeof c.mine === "string" || typeof c.theirs === "string");
       return { ok: false, stored: [...club.held], words: tapped ? tapConflictWords(verdict.conflicts) : cardConflictWords(verdict.conflicts as HoleConflict[]), writeNo: row.writeNo };
@@ -94,12 +159,15 @@ export function judged(sent: Sent): Said {
   const page: Page = { key: `ann.${from.p}`, seen: from.seen, n: from.n };
   if (sent.clear) return clearedInOrder(page);
   const verdict = judgeSave({ page, writeNo: row.writeNo, sends: row.sends, sent: sent.card, stored: club.held, read });
+  const after: Card = verdict.ok ? club.held.map((v, i) => (verdict.write.includes(i) ? (sent.card[i] ?? null) : v)) : club.held;
+  const stays = certificateSaid(sent, verdict.ok ? moves(after) : verdict.disputed);
+  if (stays) return stays;
   if (!verdict.ok) return { ok: false, stored: [...club.held], words: sent.from ? MATCH_CHANGED_ELSEWHERE : sent.id === "m1:A" ? "This card was changed elsewhere." : "Two scores for one hole.", writeNo: row.writeNo, disputed: byNumber(verdict.disputed) };
-  write(club.held.map((v, i) => (verdict.write.includes(i) ? (sent.card[i] ?? null) : v)), page, verdict.took);
+  write(after, page, verdict.took);
   return { ok: true, stored: [...club.held], words: "", writeNo: row.writeNo, ...(verdict.notIn.length > 0 ? { notIn: byNumber(verdict.notIn) } : {}) };
 }
 
-/** Somebody else, or a file, gives a hole its score at the club: a write like any other, and none of this page's. */
+/** The desk, once it has said yes to its question, or a file, gives a hole its score at the club: none of this page's, and a certificate comes off. */
 export const theClubPuts = (hole: number, v: Card[number]) => write(club.held.map((was, i) => (i === hole - 1 ? v : was)), null, []);
 
 /** Called after `aFreshPhoneForEachRow`: a club with nothing written, that reads the order of each save. */
@@ -107,8 +175,9 @@ export const aClubThatReadsTheOrder = () => {
   beforeEach(() => {
     row.writeNo = 7;
     row.sends = readSends("", HOLES);
-    row.status = "entered";
+    Object.assign(row, { status: "entered", signed: false, speaks: false, opens: "approval", staff: false });
     club.signs = certifiedAtTheClub;
+    club.flags = flaggedAtTheClub;
     Object.assign(nines, { page: 1, club: 1 });
     posted.length = 0;
     club.send = (sent) => {
@@ -268,11 +337,13 @@ export const strokes = (sideBall: boolean, numbered = true) => (
 );
 
 const holed = (card: Card): KeptHole[] => card.map((v) => (v === null ? null : holedIn(v as number)));
+/** What a page is drawn with of the certificate (`cardOpensAsDrawn`), and whether staff approve in this tournament. */
+const ofTheCertificate = () => ({ staffApproves: row.opens === "approval", ...(stands() ? { certifiedOpens: row.opens } : {}) });
 /** The signed-in player's own stroke card, `/me/card`, as its row stands: certified, where it is. */
 export const myCard = (numbered = true) => (
   <PlayerCard
     {...four} firstHole={nines.page} stageId="s1" playerId="ann" playerName="Ann Zz" roundLabel="Round 1" yards={[]} shotsPerHole={[0, 0, 0, 0]} status={row.status}
-    initialStrokes={holed(club.held)} initialRevision={cardRevision(club.held)} {...(numbered ? { initialWriteNo: row.writeNo } : {})}
+    initialStrokes={holed(club.held)} initialRevision={cardRevision(club.held)} {...(numbered ? { initialWriteNo: row.writeNo } : {})} {...ofTheCertificate()}
   />
 );
 /** A partner's card kept on this phone. By round code its save is the page's own; signed in, `saveScorecard`. */
@@ -324,7 +395,7 @@ export const DESK_CARDS_IN_ORDER: Door[] = [
 export const TAPPED_IN_ORDER: Door = { ...TAPPED, screen: () => tapped() };
 export const MATCH_CARD_IN_ORDER: Door = { ...MATCH_CARD, screen: () => strokes(false) };
 export const SIDE_CARD_IN_ORDER: Door = { ...SIDE_CARD, screen: () => strokes(true) };
-export const ROUND_CODE_IN_ORDER: Door = { ...ROUND_CODE, screen: () => byRoundCode({ cardWriteNo: row.writeNo, firstHole: nines.page, signed: row.status === "certified" }) };
+export const ROUND_CODE_IN_ORDER: Door = { ...ROUND_CODE, screen: () => byRoundCode({ cardWriteNo: row.writeNo, firstHole: nines.page, signed: row.status === "certified", flagged: row.status === "disputed", ...ofTheCertificate() }) };
 export const MY_CARD_IN_ORDER: Door = { ...MY_CARD, screen: () => myCard() };
 /** The doors where a person is put two figures, and chooses. */
 export const IN_ORDER = [TAPPED_IN_ORDER, MATCH_CARD_IN_ORDER, SIDE_CARD_IN_ORDER, ROUND_CODE_IN_ORDER, MY_CARD_IN_ORDER];
@@ -345,7 +416,7 @@ export const FROM_BEFORE: Door[] = [
   { ...TAPPED, screen: () => tapped(false) },
   { ...MATCH_CARD, screen: () => strokes(false, false) },
   { ...SIDE_CARD, screen: () => strokes(true, false) },
-  { ...ROUND_CODE, screen: () => byRoundCode({ signed: row.status === "certified" }) },
+  { ...ROUND_CODE, screen: () => byRoundCode({ signed: row.status === "certified", ...ofTheCertificate() }) },
   { ...MY_CARD, screen: () => myCard(false) },
   { ...PARTNER, screen: () => partnersCard(savePartnerByCode, false) },
   { ...PARTNER_SIGNED_IN, screen: () => partnersCard(undefined, false) },

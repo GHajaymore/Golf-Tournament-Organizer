@@ -385,7 +385,7 @@ argument required, asked once in `memberHandicapRecord`:
 - **A Modified Stableford pick-up is -3, and so is a blank once the round is over** (Golf Pro, 8 Dec 2026). Not
   holing out earns the worst result the form can give (Rules 21.1b, 21.1c), and on the Modified table that is -3.
   `pickedUpPoints` and `blankHolePoints` (`domain/stroke.ts`) are the one answer for the card, the board, the
-  standings and the week sheet; `pointsTableOf` (`domain/card-points.ts`) is the one answer to which table. While
+  standings and the week sheet; `pointsTableOf` (`domain/points-table.ts`) is the one answer to which table. While
   the round is live a blank is a hole still to come. A Modified card offered no pick-up before the mark, so there
   an unmarked figure is always a score. Tests: `matrix-modified-stableford-pickup.test.ts`,
   `a-modified-stableford-blank-is-minus-three.audit.test.ts`.

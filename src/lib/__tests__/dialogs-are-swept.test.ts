@@ -83,8 +83,13 @@ describe("every dialog is accounted for", () => {
     // measured at every width by `e2e/go-live-switch.spec.ts`, where it is opened.
     expect(found).toEqual([
       { file: "CardConflict.tsx", modal: false, announced: true },
+      // A phone's score against the card its player certified (26 Dec 2026): in the page beside the card, as the chooser above is.
+      // Measured at 320 px by `e2e/change-my-card.spec.ts`.
+      { file: "CertifiedCard.tsx", modal: false, announced: true },
       // The committee correction's dialog (state machine PR 5b): which part of setup, and why.
       { file: "CommitteeCorrection.tsx", modal: true, announced: true },
+      // The same question at the desk, before a certified card is changed: over Save, on Score entry.
+      { file: "DeskCertifiedCard.tsx", modal: false, announced: true },
       // The launch dialog, lifted out of LifecycleBar (R10b): the card and the shell press this one.
       { file: "launch/LaunchConfirm.tsx", modal: true, announced: true },
       { file: "LifecycleBar.tsx", modal: true, announced: true },

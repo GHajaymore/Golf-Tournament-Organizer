@@ -416,6 +416,8 @@ export interface SyncStatus {
    * than this phone before they put it in a pocket.
    */
   safeToLeave: boolean;
+  /** It is the held card's sentence, for a screen whose own question over the card says it better (`OtherThanCertified`). */
+  held?: true;
 }
 
 export function syncStatus(s: PendingState): SyncStatus {
@@ -436,6 +438,7 @@ export function syncStatus(s: PendingState): SyncStatus {
       tone: "warn",
       label: "This card also changed elsewhere — choose which to keep. Your holes are still on this phone.",
       safeToLeave: false,
+      held: true,
     };
   }
 
@@ -942,6 +945,11 @@ export function pressOrderKey(stageId: string, playerId: string): string {
  */
 export function landedKey(stageId: string, playerId: string): string {
   return `tourneyhq:landed-card:${stageId}:${playerId}`;
+}
+
+/** The card its player certified, as this phone last showed it, for as long as it is certified (`useTakenOff`): so that the club taking the certificate off is said. */
+export function certifiedHereKey(stageId: string, playerId: string): string {
+  return `tourneyhq:certified-card:${stageId}:${playerId}`;
 }
 
 export const PENDING = "tourneyhq:pending-card:";

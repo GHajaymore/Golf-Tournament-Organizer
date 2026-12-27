@@ -25,6 +25,9 @@ const LABEL_SOURCE: Record<string, string> = {
   "Join the waiting list": "src/components/EnterButton.tsx",
   "Full card": "src/components/PlayerCard.tsx",
   "Certify my card": "src/components/PlayerCard.tsx",
+  // A certified card, opened by its player (26 Dec 2026).
+  "Change my card": "src/components/CertifiedCard.tsx",
+  "Keep the certified card": "src/components/CertifiedCard.tsx",
   "Something on this card is wrong": "src/components/PlayerCard.tsx",
   "Can’t make it? Withdraw": "src/components/WithdrawButton.tsx",
   "Play a casual round": "src/app/(player)/me/events/page.tsx",

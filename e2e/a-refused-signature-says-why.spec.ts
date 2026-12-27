@@ -2,6 +2,7 @@ import { test, expect, type Browser, type BrowserContext, type Page } from "./co
 import { prisma, makeClub, dropClub, makeEvent, memberSession, signInWith, dayIn, CARD_PARS, NAMES } from "./rounds-fixture";
 import { live } from "./live";
 import { watchPageErrors } from "./page-errors";
+import { certifiedLine } from "./score-pad";
 
 /**
  * A SCORE, OR A SIGNATURE, REFUSED WHILE THE CARD IS OPEN: the golfer reads the reason (19 Dec 2026).
@@ -73,7 +74,6 @@ const chip = (page: Page, hole: number) => page.getByRole("button", { name: new 
 const pad = (page: Page, hole: number) => page.getByRole("group", { name: `Score for hole ${hole}`, exact: true });
 const key = (page: Page, hole: number, strokes: number) => pad(page, hole).getByRole("button", { name: new RegExp(`^${strokes}(\\D|$)`) });
 const certify = (page: Page) => page.getByRole("button", { name: "Certify my card", exact: true });
-const certified = (page: Page) => page.getByRole("button", { name: "Certified", exact: true });
 const isWrong = (page: Page) => page.getByRole("button", { name: "Something on this card is wrong" });
 const chooser = (page: Page) => page.getByRole("alertdialog");
 const reads = (page: Page, words: RegExp) => page.getByText(words).locator("visible=true").first();
@@ -130,7 +130,7 @@ const approve = (w: World) =>
 async function refusedSaying(page: Page, why: RegExp) {
   await expect(reads(page, why), "the press was refused and the screen does not say why").toBeVisible({ timeout: ANSWERED });
   expect(await page.locator("body").innerText(), "the machine's own words are on the golfer's screen").not.toMatch(MACHINE_WORDS);
-  await expect(certified(page), "the screen says Certified and nothing was signed").toHaveCount(0);
+  await expect(certifiedLine(page), "the screen says Certified and nothing was signed").toHaveCount(0);
 }
 
 test.afterAll(async () => {

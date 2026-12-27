@@ -4,6 +4,7 @@ import { prisma, makeClub, dropClub, makeEvent, signIn, signInWith, memberSessio
 import { keepCardOf } from "./keep-on-play";
 import { live } from "./live";
 import { watchPageErrors } from "./page-errors";
+import { certifiedLine } from "./score-pad";
 
 /**
  * A SCORE PUT BACK AFTER ITS SAVE'S ANSWER WAS LOST: rows B1, B2 and B3 of the QA Director's list for the lost scores (20 Dec 2026).
@@ -188,7 +189,7 @@ for (const row of B1) {
       if (row.last) await score(page, row.last.at, row.last.strokes);
       const signed = await shown(page);
       await page.getByRole("button", { name: "Certify my card" }).click();
-      await expect(page.getByRole("button", { name: "Certified" }), "the phone does not say the card is signed").toBeVisible({ timeout: 30_000 });
+      await expect(certifiedLine(page), "the phone does not say the card is signed").toBeVisible({ timeout: 30_000 });
       const card = await held();
       expect({ status: card.status, by: card.certifiedBy }, "the card is not signed by the player").toEqual({ status: "certified", by: ann.name });
       // Rule 3.3b: the player certifies the hole scores. What was signed for is what they were shown.

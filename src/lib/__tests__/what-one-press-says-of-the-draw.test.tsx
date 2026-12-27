@@ -193,17 +193,19 @@ const TWO_V_THREE = "m3";
 const THREE_V_FOUR = "m5";
 
 type RealAnswer = { ok: boolean; error?: string; said?: string };
+/** These cards are certified, so the desk has said yes to its question first (26 Dec 2026). */
+const theDeskMakesIt = async (n: number, total: number) => (await T.saveScorecard("s0", P(n), strokes(total), undefined, undefined, { certificate: "change" })) as RealAnswer;
 const eighthIsLastEitherWay = async (closed: boolean) => {
   medal(closed);
-  return (await T.saveScorecard("s0", P(8), strokes(79))) as RealAnswer;
+  return theDeskMakesIt(8, 79);
 };
 /** p05's 75 made p04's 74, hole for hole, so no matching of cards parts them: two are level for the fourth place, and the draw is taken away. */
-const fifthLevelWithFourth = async () => (await T.saveScorecard("s0", P(5), strokes(74))) as RealAnswer;
+const fifthLevelWithFourth = () => theDeskMakesIt(5, 74);
 /** Then the last man's card, which leaves them level. */
 const eighthLeavesThemLevel = async (closed: boolean) => {
   medal(closed);
   await fifthLevelWithFourth();
-  return (await T.saveScorecard("s0", P(8), strokes(79))) as RealAnswer;
+  return theDeskMakesIt(8, 79);
 };
 const thirdWinsByOneAndNotTwo = async (closed: boolean) => {
   matches(closed);

@@ -20,12 +20,12 @@ import { ownRoundOfTheDay } from "@/lib/domain/current-round";
 import { isCupSession } from "@/lib/domain/cup-lineup";
 import { afterItsFinal, boardIsStableford, flightFinals, flightPlacesOf, overallView, standingRows, settingsOf, parseMatchTiebreakers, type EventState } from "@/lib/services/tournament";
 import { playersMayEnter } from "@/lib/domain/round-scoring";
-import { cardIsFinished, filledHoles } from "@/lib/domain/card-approval";
+import { cardIsFinished, cardOpensAsDrawn, filledHoles, type CardOpens } from "@/lib/domain/card-approval";
 import { hasAnyStroke } from "@/lib/domain/cut-ready";
 import { cardRoundFor } from "@/lib/domain/my-card-round";
 import { playingRoundDays } from "@/lib/domain/round-dates";
 import { positionLabel } from "@/lib/domain/shared-position";
-import { canSeeLeaderboard } from "@/lib/tournament-settings";
+import { allowsAutoConfirm, canSeeLeaderboard } from "@/lib/tournament-settings";
 import { flightLabel } from "@/lib/domain/flight-label";
 import { placeOrdinal } from "@/lib/format";
 import { roundLabel, roundKicker } from "@/lib/domain/round-label";
@@ -295,6 +295,8 @@ export interface MyRound {
     revision: string;
     /** The card's write number: what a save says the page had seen (`domain/save-order.ts`). */
     writeNo: number;
+    /** Whether the player may still open it, once it is certified (`cardOpensAsDrawn`). */
+    opens?: CardOpens;
   } | null;
   /** With no card yet: the number a card begun now starts from, which a Clear of this round left (`numberOfANewCard`). 0 where none did. */
   newCardNo?: number;
@@ -685,7 +687,7 @@ export async function meFor(
 
   const row = await prisma.scorecard.findFirst({
     where: { eventId: state.event.id, stageId: stage.id, playerId },
-    select: { strokes: true, pickUpMarks: true, status: true, writeNo: true },
+    select: { strokes: true, pickUpMarks: true, status: true, writeNo: true, certifiedBy: true, certifiedAt: true },
   });
   let card: MyRound["card"] = null;
   // No card: what a Clear of this round left for it, so the page's first score says the number the card will start from. Read with
@@ -715,6 +717,11 @@ export async function meFor(
       // hash the same array rather than two shapes of it.
       revision: cardRevision(answersOf(kept)),
       writeNo: row.writeNo,
+      opens: cardOpensAsDrawn(row, {
+        staffApproves: !allowsAutoConfirm(settingsOf(state.event)),
+        roundClosed: stage.closedAt != null || isFinished(state.event.status),
+        now: new Date(),
+      }),
     };
   }
   // A closed round with nothing of this player's on it — see the field. Not

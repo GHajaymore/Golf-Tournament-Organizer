@@ -47,7 +47,8 @@ import type { HandicapParts, TieWith } from "../domain/figure-working";
 import {
   holeStrokesReceived, stablefordPointsForHole, modifiedStablefordForHole, allocationHoles } from "../domain";
 import { skinsRoundClosed } from "../domain/skins";
-import { offersPickUp, pointsTableOf, saidPickedUp } from "../domain/card-points";
+import { saidPickedUp } from "../domain/card-points";
+import { offersPickUp, pointsTableOf } from "../domain/points-table";
 import { storedPickUpMarks } from "../domain/pick-up-mark";
 import {
   aggregateStroke,

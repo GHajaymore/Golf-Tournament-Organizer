@@ -28,7 +28,8 @@ import { contestLedger, contestNets, isContestKind, isDecided, potOf } from "../
 import { contestTitle } from "../domain/contest-board";
 import { contestsToConfirmAgain } from "./confirm-again";
 import { isMatch, signsCards } from "../tournament-shape";
-import { pointsTableOf, saidPickedUp } from "../domain/card-points";
+import { saidPickedUp } from "../domain/card-points";
+import { pointsTableOf } from "../domain/points-table";
 import { storedPickUpMarks } from "../domain/pick-up-mark";
 import {
   derivedNets,

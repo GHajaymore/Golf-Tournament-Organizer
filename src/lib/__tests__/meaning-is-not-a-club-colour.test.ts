@@ -293,7 +293,7 @@ const LEGACY_MEANING_ON_THE_SECOND_COLOUR: Record<string, number> = {
   "src/components/PaceOfPlay.tsx": 1,
   "src/components/PersonChip.tsx": 1,
   "src/components/PlanBilling.tsx": 2,
-  "src/components/PlayerCard.tsx": 3,
+  "src/components/PlayerCard.tsx": 2,
   "src/components/PlayerLeaderboard.tsx": 3,
   "src/components/RegisterClient.tsx": 1,
   "src/components/RegistrationClient.tsx": 1,

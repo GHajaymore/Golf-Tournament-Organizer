@@ -1372,7 +1372,7 @@ describe("an answer about a result is about the result that was read", () => {
 
 describe("a stroke card is signed as it was read", () => {
   const ROUND = JSON.stringify(new Array(18).fill(4));
-  const sign = () => certifyCard({ eventId, stageId: medal, playerId: p.ann, by: `${TAG} ann` }).then((): Answer => ({ ok: true }));
+  const sign = () => certifyCard({ eventId, stageId: medal, playerId: p.ann, by: `${TAG} ann`, own: true, staffApproves: true }).then((): Answer => ({ ok: true }));
   const card = () => prisma.scorecard.findFirstOrThrow({ where: { eventId, stageId: medal, playerId: p.ann }, select: { status: true, strokes: true, certifiedBy: true } });
   beforeEach(async () => {
     await prisma.scorecard.deleteMany({ where: { eventId } });

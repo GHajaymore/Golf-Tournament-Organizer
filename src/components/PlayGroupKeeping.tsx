@@ -5,6 +5,7 @@ import { keepGroup, handOverGroup, confirmPlayMatch, disputePlayMatch, disputePl
 import { ConcessionBeneath } from "./ConcessionBeneath";
 import { Icon } from "./Icon";
 import { inWords, useAction } from "./useAction";
+import { CERTIFIED_LINE, FOLLOWER_CERTIFIED_LINE } from "@/lib/domain/card-approval";
 import { holeNumber } from "@/lib/domain/hole-number";
 import { answerOf, figuresOf, type KeptHole } from "@/lib/domain/phone-card";
 import { matchStandingText, resolveMatch, storedMatchStart } from "@/lib/domain/match";
@@ -499,7 +500,7 @@ export function EndCheckPanel({ check, onSigned }: { check: EndCheckView; /** Th
         disputed
       ) : signed ? (
         <p role="status" style={{ margin: 0, fontSize: 14 }} data-check="confirmed">
-          <Icon name="check" /> You&rsquo;ve confirmed your card.
+          <Icon name="check" /> {status === "approved" ? CERTIFIED_LINE.approved : FOLLOWER_CERTIFIED_LINE}
         </p>
       ) : asking ? (
         <div role="group" aria-label="Dispute your card" style={{ display: "flex", flexDirection: "column", gap: 8 }}>

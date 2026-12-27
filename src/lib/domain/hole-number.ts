@@ -46,6 +46,14 @@ export function firstHoleForRound(stage: { holes: number | null | undefined; nin
 }
 
 /**
+ * THE HOLES OF AN ANSWER, BY INDEX, AND THE ONE PLACE THAT READS THEM. The club names a hole by its ROUND's nine: 10 and up on a round
+ * of the back nine. The card may be drawn by another: a match arranged on the other nine, or a course of nine holes. So the first hole
+ * the page draws is never taken off (24 Dec 2026): 3 and 12 are both the third hole of a card of nine.
+ */
+export const holesNamed = (named: readonly number[] | undefined, holes: number): number[] =>
+  (named ?? []).map((hole) => (holes <= 9 && hole > 9 ? hole - 10 : hole - 1)).filter((i) => i >= 0 && i < holes);
+
+/**
  * A tee sheet's start hole — stored as a POSITION on the round's card, 1..n —
  * as the number on the course. "Hole 3" on a back-nine shotgun is the 12th.
  */

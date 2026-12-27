@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
-import { holesNamed } from "@/lib/domain/card-saves";
+import { holesNamed } from "@/lib/domain/hole-number";
 import { MATCH_CHANGED_ELSEWHERE } from "@/lib/domain/pending-card";
 import type { HoleResult } from "@/lib/domain";
 

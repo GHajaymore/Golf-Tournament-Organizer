@@ -281,7 +281,8 @@ export default defineConfig({
     // A round (scripts/qa/round.mjs) starts the server itself, once, from one build, and says so:
     // on CI this would otherwise build a second bundle and collide with it on the port.
     reuseExistingServer: !process.env.CI || process.env.E2E_REUSE_SERVER === "1",
-    timeout: 240_000,
+    // A planted-fault or repeat machine builds the app first, and a slow one took over 240 s (three times on 26 Dec 2026).
+    timeout: 600_000,
     // The server's own lines in the job log (the default is to drop them), so a stalled navigation has
     // the server's side beside it (B112).
     stdout: "pipe",

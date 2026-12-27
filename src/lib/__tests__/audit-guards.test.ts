@@ -962,7 +962,7 @@ describe("a round code obeys the tournament's score-entry setting", () => {
   // a result's status, a statement about it like a signature.
   const writers = actions("play.ts").filter(
     (a) =>
-      /prisma\.match\.update(Many)?\(|writeScorecard\(|certifyCard\(|writeMatchSideCard\(|writeTeamCard\(|matchScorecard\.upsert\(|teamScorecard\.upsert\(|scorecard\.updateMany\(/.test(
+      /prisma\.match\.update(Many)?\(|writeScorecard\(|certifyCard\(|flagCard\(|writeMatchSideCard\(|writeTeamCard\(|matchScorecard\.upsert\(|teamScorecard\.upsert\(|scorecard\.updateMany\(/.test(
         a.body,
       ),
   );
@@ -1194,19 +1194,24 @@ describe("an accepted result is only undone by someone entitled to undo it", () 
     // SAYS did not ask at all, so the same row was writable through a
     // neighbouring door. One shared predicate now, rather than three copies of
     // a condition that were never going to stay in step.
-    expect(fn("disputeScorecard")).toMatch(/isCardLocked\(/);
-    expect(fn("disputeScorecard")).toMatch(/LOCKED_CARD_REFUSAL/);
     /**
-     * And the two functions in `services/scorecard-write.ts` the other doors
-     * go through: the one that changes what a card SAYS and the one that
-     * SIGNS it. `certifyScorecard` delegated the day a fourth door needed the
+     * The three functions in `services/scorecard-write.ts` the doors
+     * go through: the one that changes what a card SAYS, the one that
+     * SIGNS it and the one that FLAGS it (`flagCard`, 26 Dec 2026). `certifyScorecard` delegated the day a fourth door needed the
      * same rule — the Round Code surface — and this went red on the move,
      * which is what it is for.
      */
-    for (const name of ["writeScorecard", "certifyCard"]) {
+    for (const name of ["writeScorecard", "certifyCard", "flagCard"]) {
       const body = cardService(name).body;
       expect(body, name).toMatch(/isCardLocked\(/);
       expect(body, name).toMatch(/LOCKED_CARD_REFUSAL/);
+    }
+    // And both flag doors go through the last, which writes only over the status it read: an approval landing in between was flagged over.
+    // And only over the certificate it read, for it marks that one (`underAFlag`), and a file may put its own there in between.
+    expect(cardService("flagCard").body).toMatch(/where: \{ id: now\.id, status: now\.status, certifiedBy: now\.certifiedBy \}/);
+    for (const flags of [fn("disputeScorecard"), actions("play.ts").find((x) => x.name === "disputePlayCard")?.body ?? ""]) {
+      expect(flags).toMatch(/await flagCard\(/);
+      expect(flags, "a second write of the flag").not.toMatch(/\bscorecard\.update/);
     }
   });
 
@@ -1260,7 +1265,12 @@ describe("an accepted result is only undone by someone entitled to undo it", () 
     // explicit `null` for it. The assertion is still that these two NAME
     // themselves in the log, which is the part a committee needs.
     expect(fn("clearMatch")).toMatch(/logAudit\(eventId, "match\.clear"/);
-    expect(fn("disputeScorecard")).toMatch(/logAudit\(eventId, "card\.dispute"/);
+    // The flag's line is in the one function both of its doors go through (26 Dec 2026), by name; neither door says it a second time.
+    expect(cardService("flagCard").body).toMatch(/logAudit\(eventId, "card\.dispute"[^\n]*actor: nameForTheRecord\(/);
+    for (const door of [fn("disputeScorecard"), actions("play.ts").find((x) => x.name === "disputePlayCard")?.body ?? ""]) {
+      expect(door).toMatch(/await flagCard\(/);
+      expect(door, "a second line for one flag").not.toMatch(/logAudit\(/);
+    }
   });
 });
 
@@ -1943,20 +1953,22 @@ describe("the pending-card queue never clears a card it did not send", () => {
     // `services/scorecard-write.ts` — see `cardWriter` — and this went red on
     // the move, which is the assertion working.
     const writer = cardWriter().body;
-    // Every card is written by `swapCard` (24 Dec 2026), which lands only while the row still holds the strokes, the marks and the
-    // status it was judged on, and says what it left there: the status it wrote, or the one the row had to have to be written.
-    expect(writer).toMatch(/where: \{ id: existing\.id, strokes: existing\.strokes, pickUpMarks: existing\.pickUpMarks, status: existing\.status, sends: existing\.sends \}/);
+    // Every card is written by `swapCard` (24 Dec 2026), which lands only while the row still holds the strokes, the marks, the
+    // status and the certificate it was judged on, and says what it left there: the status it wrote, or the one the row had to have to be written.
+    expect(writer).toMatch(/where: \{ id: existing\.id, strokes: existing\.strokes, pickUpMarks: existing\.pickUpMarks, status: existing\.status, sends: existing\.sends, certifiedBy: existing\.certifiedBy \}/);
     expect(writer).toMatch(/const status = reset \?\? existing\?\.status \?\? "entered";/);
-    expect(writer).toMatch(/return \{ ok: true, revision: cardRevision\(cardCells\(clean, cleanMarks\)\), status, stored: clean, storedPickUps: cleanMarks, writeNo \};/);
-    // `statusAfterEdit` is asked once. A second copy of that rule is the bug.
-    expect(writer.match(/\bstatusAfterEdit\(/g)).toHaveLength(1);
+    expect(writer).toMatch(/return \{ ok: true, revision: cardRevision\(cardCells\(clean, cleanMarks\)\), status, stored: clean, storedPickUps: cleanMarks, writeNo, \.\.\.\(underFlag \? \{ underFlag: true as const \} : \{\}\) \};/);
+    // `certificateAfter` is asked once in the writer's file, and what a save writes over a certificate is its answer. A second copy
+    // of that rule is the bug.
+    expect(readSource("src", "lib", "services", "scorecard-write.ts").match(/\bcertificateAfter\(/g)).toHaveLength(1);
+    expect(writer).toMatch(/const reset = off \? "entered" : null;/);
     // And there is no write of the card beside it, which would answer for a row it never looked at.
     expect(writer).not.toMatch(/\bscorecard\.(?:upsert|update)\(/);
     // And the action still hands that answer straight back, rather than
     // rebuilding one of its own on the way out.
     const save = actions("tournament.ts").find((a) => a.name === "saveScorecard")!.body;
     expect(save).toMatch(/return result;/);
-    expect(save, "no second opinion about what the save did").not.toMatch(/statusAfterEdit\(/);
+    expect(save, "no second opinion about what the save did").not.toMatch(/certificateAfter\(|certifiedCardOpens\(/);
   });
 
   it("does not let the phone decide what a save did to a signature", () => {
@@ -1965,13 +1977,23 @@ describe("the pending-card queue never clears a card it did not send", () => {
     // The club's word goes in the save's answer, and the badge is set where `useClubCard` hands it on (26 Dec 2026): it knows
     // which answer is out of date. Set as each save came back, a slow one put "Certified" on a card that was not.
     for (const door of [card, byCode]) expect(door).toMatch(/return \{ ok: true, status: res\.status, /);
-    expect(card).toMatch(/\bstatus: \(now\) => \{[^}]*\bsetState\(now\);\s*\}/);
+    expect(card).toMatch(/\bstatus: \(now, stillOpens\) => \{[^}]*\bsetState\(now\);/);
     // The committee's approval is not the player's signature: it moves nothing, and every other word sets the badge.
-    expect(byCode).toMatch(/\bstatus: \(now\) => \{\s*if \(now !== "approved"\) setCertified\(now === "certified"\);\s*\}/);
+    expect(byCode).toMatch(/\bstatus: \(now, stillOpens\) => \{\s*if \(now !== "approved"\) setCertified\(now === "certified"\);/);
     for (const door of [card, byCode]) expect(door, "the badge is set from an answer nobody has judged").not.toMatch(/\bset(?:State|Certified)\(res\b/);
     const club = stripComments(readSource("src", "components", "useClubCard.ts"));
-    expect(club).toMatch(/sends\.current\.answered = mine;\s*if \(res\.ok && res\.status\) status\?\.\(res\.status\);/);
-    expect(club.match(/\bstatus\?\.\(/g), "handed on in one place").toHaveLength(1);
+    // A save refused for the certificate says so too, in the club's word for it (a card flagged since is still that), and whether the
+    // card still opens: in the same one place.
+    expect(club).toMatch(/sends\.current\.answered = mine;\s*if \(certified\) status\?\.\(\(!res\.ok && res\.status\) \|\| "certified", certified\);\s*else if \(res\.ok && res\.status\) status\?\.\(res\.status, opens \? null : undefined\);/);
+    for (const door of [card, byCode]) expect(door).toMatch(/certified: res\.certified, status: res\.status,/);
+    // And the answer to Certify, on both of its ways: whether the card still opens is the club's word, and no page writes its own over it.
+    expect(club.match(/\bsigned\(answer\.writeNo\);\s*status\?\.\("certified", answer\.opens\);\s*return "signed";/g)).toHaveLength(2);
+    expect(club.match(/\bstatus\?\.\(/g), "a save's answer in one place, and Certify's two ways").toHaveLength(4);
+    for (const door of [card, byCode]) expect(door.match(/\bsetOpens\(/g), "the club's word, and nothing of the page's own").toHaveLength(1);
+    // A card confirmed on a phone that follows the group goes through `signed` too, and that phone keeps no card: it moves nothing here.
+    const signed = club.slice(club.indexOf("const signed ="), club.indexOf("const takeTheFlagBack ="));
+    expect(signed).toMatch(/^const signed = \(writeNo\?: number\) => \{/);
+    expect(signed).not.toContain("status");
     // The guess that was there. Its absence is the fix.
     expect(card, "the screen must not re-derive a de-certification").not.toMatch(
       /=== "certified" \? "entered"/,
@@ -1985,11 +2007,13 @@ describe("the pending-card queue never clears a card it did not send", () => {
     // since. The save beside the queue is `useClubCard`'s `saveNow` (13 Dec 2026),
     // one for every screen that signs.
     const card = readSource("src", "components", "PlayerCard.tsx");
-    const certify = card.slice(card.indexOf("const certify ="));
-    // Nothing is signed that the save did not take whole: a correction taken in is read first.
-    expect(certify).toMatch(/const saved = await card\.saveNow\(\);[\s\S]{0,400}if \(saved !== "saved"\) return;\s*const signed = await certifyScorecard\(/);
     const club = readSource("src", "components", "useClubCard.ts");
-    const saveNow = club.slice(club.indexOf("saveNow: async"));
+    // Nothing is signed that the save did not take whole: a correction taken in is read first. One loop for both phones (26 Dec 2026).
+    const certify = club.slice(club.indexOf("certify: async ("));
+    expect(certify).toMatch(/const saved = await saveNow\(\);\s*if \(saved !== "saved"\) return saved;\s*const answer = await sign\(/);
+    expect(card).toMatch(/await card\.certify\(\(shown\) => certifyScorecard\(stageId, playerId, drawnFor, shown\), shut\)/);
+    expect(readSource("src", "components", "PlayCardStep.tsx")).toMatch(/await cardQueue\.certify\(\(shown\) => \{[^}]*return certifyPlayCard\(drawnFor, shown\);\s*\}, shut\);/);
+    const saveNow = club.slice(club.indexOf("const saveNow = async"));
     expect(saveNow).toMatch(/const sent = \[\.\.\.shown\(\)\];/);
     expect(saveNow).toMatch(/saved === "saved" && cardRevision\(shown\(\)\) === cardRevision\(sent\)\) \{\s*queue\.settle\(outcome\.serverHolds\);/);
     // Settled with the card the save READ BACK (the honest card, 2026-10-25), so

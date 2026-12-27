@@ -14,7 +14,7 @@ import { readSource } from "./source";
  * (#339).
  *
  * So the app could RENDER a disputed card — `cardStanding` gives it a problem
- * tone, `reviewCards` refuses to blanket-approve one, `statusAfterEdit`
+ * tone, `reviewCards` refuses to blanket-approve one, `certificateAfter`
  * deliberately will not clear it — and could never PRODUCE one.
  *
  * It matters most in the case this format is built around, and the schema says
@@ -48,8 +48,8 @@ describe("the control on a player's own card", () => {
   it("is offered after signing, which is when it matters most", () => {
     /**
      * A certified card is one the marker has vouched for. Editing it silently
-     * is exactly what certification exists to prevent — `statusAfterEdit`
-     * knocks it back to `entered` — so "this is wrong" has to be sayable
+     * is exactly what certification exists to prevent — no save changes one
+     * (`certificateAfter`) — so "this is wrong" has to be sayable
      * WITHOUT quietly rewriting the numbers being objected to.
      */
     expect(render({ status: "certified" })).toContain("Something on this card is wrong");
@@ -149,9 +149,10 @@ describe("how it sends", () => {
     const handler = s.slice(s.indexOf("const dispute ="), s.indexOf("const certify ="));
     expect(handler, "the result of the action is never read").toMatch(/=\s*await disputeScorecard\(/);
     expect(handler, "the returned refusal is not checked").toContain("!res.ok");
-    const branch = handler.slice(handler.indexOf("!res.ok"), handler.indexOf("setNote("));
+    const branch = handler.slice(handler.indexOf("!res.ok"), handler.indexOf("} catch"));
     expect(branch, "a refusal leaves the card showing as disputed").toContain("setState(before)");
     expect(branch, "a refusal is not said where it was pressed").toContain("res.error");
-    expect(branch, "a refusal falls through to the success path").toContain("return");
+    // Nothing is done after the answer is read (the note that was emptied there is gone), so a refusal falls through to nothing.
+    expect(branch.replace(/\s+/g, " "), "something is done after the refusal, whatever the answer").toMatch(/^!res\.ok\) \{[^}]*\} $/);
   });
 });

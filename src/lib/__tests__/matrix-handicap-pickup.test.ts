@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { handicapRecordFrom, type RoundForRecord } from "../domain/handicap-record";
 import { feedsClubHandicap } from "../domain/handicap-feed";
-import { offersPickUp, pickedUpHoles, stablefordPickUp } from "../domain/card-points";
+import { pickedUpHoles, stablefordPickUp } from "../domain/card-points";
+import { offersPickUp } from "../domain/points-table";
 import { stablefordPointsForHole } from "../domain/stroke";
 import { courseHandicap, courseHandicapExact, NO_PAR_STROKES } from "../domain/handicap";
 import { playingHandicapInRound } from "../round-allowance";

@@ -1,16 +1,7 @@
 "use client";
 import { useMemo, useTransition, useState } from "react";
 import { approveRound, approveScorecard, reopenScorecard } from "@/app/actions/tournament";
-import {
-  reviewCards,
-  approvalSummary,
-  approveRoundNote,
-  needsAttention,
-  shownCard,
-  EXCEPTION_LABEL,
-  type CardForReview,
-  type ShownCard,
-} from "@/lib/domain/card-approval";
+import { reviewCards, approvalSummary, approveRoundNote, needsAttention, shownCard, EXCEPTION_LABEL, type CardForReview, type ShownCard } from "@/lib/domain/card-review";
 import { RuleCite } from "./RuleCite";
 import { Icon } from "./Icon";
 import { MoreInfo } from "./MoreInfo";

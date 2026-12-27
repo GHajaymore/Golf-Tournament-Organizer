@@ -42,6 +42,7 @@ const T = await import("@/app/actions/tournament");
 const { undoTieResult } = await import("@/app/actions/knockout-results");
 const { disqualifyPlayer, reinstatePlayer } = await import("@/app/actions/disqualify");
 const { disqualifiedInDraw } = await import("@/lib/services/knockout-result");
+const { CERTIFIED_CARD_REFUSAL_STAFF } = await import("@/lib/domain/card-approval");
 const { bracketDraws, myTie, myTieLine } = await import("@/lib/domain/my-tie");
 const { KNOCKOUT_PLACES_FROM_THE_DRAW_FROM } = await import("@/lib/domain/rule-dates");
 
@@ -56,6 +57,8 @@ const gross = (g: number) => {
 const P = (n: number) => `p${String(n).padStart(2, "0")}`;
 const MEDAL = { type: "Stroke Play Round", format: "Stroke Play", scoringBasis: "gross" };
 const KNOCKOUT = { type: "Bracket Stage", format: "Match Play" };
+/** The committee corrects a certified card, on a closed round too: at the desk, with its yes to the desk's question (26 Dec 2026). */
+const atTheDesk = (player: string, g: number) => T.saveScorecard("s0", player, JSON.parse(gross(g)), undefined, undefined, { certificate: "change" });
 
 beforeEach(() => {
   for (const k of Object.keys(fake.db)) fake.db[k] = [];
@@ -263,7 +266,7 @@ describe("the qualifying round re-opened and closed again asks the draw, and onl
     expect(await round(), "while it is open the players see the draw they were told").toEqual(given ? [FOUR[0], `${FOUR[1]} > p02`] : FOUR);
     for (const c of fake.db.Scorecard as Row[]) c.status = "certified";
   }
-  const correct = async (n: number, g: number) => expect(await T.saveScorecard("s0", P(n), JSON.parse(gross(g)))).toMatchObject({ ok: true });
+  const correct = async (n: number, g: number) => expect(await atTheDesk(P(n), g)).toMatchObject({ ok: true });
   const close = () => T.setRoundClosed("s0", true, true);
 
   it("a) p03 has withdrawn and no card is changed: the draw as published, and p02 has the walkover", async () => {
@@ -368,7 +371,7 @@ describe("a qualifier disqualified after the draw is published: his going moves 
     expect(await ruledOut()).toEqual({ playerId: "p03", said: ADVICE("zz p05 comes in and the draw is made again"), round: { stageId: "s0", name: "Round 1", open: false } });
     expect(event().bracketDraw).toBe(AS_PUBLISHED);
     for (const c of fake.db.Scorecard as Row[]) c.status = "certified";
-    expect(await T.saveScorecard("s0", "p07", JSON.parse(gross(76)))).toMatchObject({ ok: true });
+    expect(await atTheDesk("p07", 76)).toMatchObject({ ok: true });
     expect(event().bracketDraw).toBe(AS_PUBLISHED);
     expect(await round()).toEqual(FOUR);
   });
@@ -461,7 +464,13 @@ describe("a card saved after the round is closed draws again only where it chang
     // Re-opened to be corrected: an approved card takes no correction.
     for (const c of fake.db.Scorecard as Row[]) c.status = "certified";
   }
-  const save = async (n: number, g: number) => expect(await T.saveScorecard("s0", P(n), JSON.parse(gross(g)))).toMatchObject({ ok: true });
+  const save = async (n: number, g: number) => expect(await atTheDesk(P(n), g)).toMatchObject({ ok: true });
+
+  it("CONTROL: without the desk's yes a certified card is not changed, and the draw is not asked again", async () => {
+    await closed();
+    expect(await T.saveScorecard("s0", "p08", JSON.parse(gross(69)))).toMatchObject({ ok: false, refused: CERTIFIED_CARD_REFUSAL_STAFF });
+    expect(await round()).toEqual(FOUR);
+  });
 
   it.each([["a stroke better, still last", 77], ["the same card again", 78]])("p03 has withdrawn and p08's card is saved, %s: nobody moves", async (_, g) => {
     await closed();

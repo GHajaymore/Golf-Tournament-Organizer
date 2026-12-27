@@ -39,7 +39,7 @@ vi.mock("next/headers", () => ({
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
 
 import { createSession, setActiveEvent } from "@/lib/auth";
-import { LOCKED_CARD_REFUSAL } from "@/lib/domain/card-approval";
+import { CERTIFIED_CARD_REFUSAL, LOCKED_CARD_REFUSAL } from "@/lib/domain/card-approval";
 import {
   saveScorecard,
   disputeScorecard,
@@ -254,17 +254,21 @@ describe("S2 — an approved scorecard is the committee's", () => {
     expect(card.approvedBy).toBe(COMMITTEE);
   });
 
-  it("retracts a certification when the strokes underneath it change", async () => {
+  it("keeps a certified card as it was certified, until its player opens it: then nobody's name vouches for the new strokes", async () => {
     // The half-step version of the same bug. A marker certifies an 82; the
     // player then edits the card and certifiedBy still vouches for numbers
-    // nobody read back. Match play has always reset confirmation on any edit.
+    // nobody read back. Until 26 Dec 2026 the edit went in and blanked the
+    // name; since then the card is opened first (Rule 3.3b(2)), and that does.
     await resetCard({ status: "certified", certifiedBy: at("loser"), approvedBy: "" });
     await signIn("player");
-    await saveScorecard(cardStageId, playerAId, IMPROVED_76);
+    expect(await saveScorecard(cardStageId, playerAId, IMPROVED_76)).toMatchObject({ ok: false, refused: CERTIFIED_CARD_REFUSAL });
+    const kept = await storedCard();
+    expect([JSON.parse(kept.strokes), kept.status, kept.certifiedBy]).toEqual([APPROVED_82, "certified", at("loser")]);
 
+    expect((await saveScorecard(cardStageId, playerAId, IMPROVED_76, undefined, undefined, { certificate: "open" })).ok).toBe(true);
+    await saveScorecard(cardStageId, playerAId, IMPROVED_76);
     const card = await storedCard();
-    expect(card.status).toBe("entered");
-    expect(card.certifiedBy).toBe("");
+    expect([JSON.parse(card.strokes), card.status, card.certifiedBy]).toEqual([IMPROVED_76, "entered", ""]);
   });
 
   /**
@@ -299,16 +303,18 @@ describe("S2 — an approved scorecard is the committee's", () => {
     expect(replay.ok && replay.status, "the action must report what it kept").toBe("certified");
   });
 
-  it("still reports the retraction when the replay carries different numbers", async () => {
+  it("reports the card as not certified once its player has opened it, and for the save after it", async () => {
     // The other half, and the one that makes the assertion above mean
-    // something: a save that DOES change the card must come back as "entered",
+    // something: a card whose certificate came off must come back as "entered",
     // or "always report certified" would pass the test above just as well.
     await resetCard({ status: "certified", certifiedBy: at("player"), approvedBy: "" });
     await signIn("player");
+    const opened = await saveScorecard(cardStageId, playerAId, APPROVED_82, undefined, undefined, { certificate: "open" });
+    expect(opened.ok && opened.status, "the action must report the retraction too").toBe("entered");
     const edit = await saveScorecard(cardStageId, playerAId, IMPROVED_76);
 
     expect((await storedCard()).status).toBe("entered");
-    expect(edit.ok && edit.status, "the action must report the retraction too").toBe("entered");
+    expect(edit.ok && edit.status).toBe("entered");
   });
 
   it("does NOT let an edit clear a dispute", async () => {

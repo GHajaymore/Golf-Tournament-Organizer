@@ -3,7 +3,7 @@ import { screenMetadata } from "@/lib/screen-metadata";
 import { redirect } from "next/navigation";
 import { isManualFormat, needsTeams } from "@/lib/formats";
 import { oneCardPerSide } from "@/lib/domain/team-entry";
-import { pointsTableOf } from "@/lib/domain/card-points";
+import { pointsTableOf } from "@/lib/domain/points-table";
 import { skinsRoundClosed } from "@/lib/domain/skins";
 import { isStablefordRound } from "@/lib/domain/week-basis";
 import { sideCardWords } from "@/lib/domain/side-figures-words";
@@ -605,6 +605,7 @@ async function myCard({ session, state, me, asked, drawing }: { session: Viewer;
       // 10 on a back nine, so the 10th tee reads "Hole 10" (`firstHoleOf`).
       firstHole={known ? firstHoleOf(card) : 1}
       status={me.round.card?.status ?? "entered"}
+      certifiedOpens={me.round.card?.opens}
       // Whether signing this card hands it to anybody. Under player
       // confirmation nothing approves a scorecard — `certifyCard` writes
       // "certified" and the only paths out are staff actions — so the card

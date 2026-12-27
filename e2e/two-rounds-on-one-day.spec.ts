@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { test, expect, closeAll } from "./coverage";
 import { watchPageErrors } from "./page-errors";
+import { certifiedLine } from "./score-pad";
 import { prisma, makeClub, makeEvent, dropClub, signIn, signInWith, memberSession, dayIn, CARD_PARS } from "./rounds-fixture";
 
 /**
@@ -136,7 +137,7 @@ test("both rounds today and one player never comes for the first: nobody is held
     // The save is answered and the page drawn again before he signs. With no sheet out, Round 2 is never called ready.
     await expect(otherRound(player)).toContainText("it isn't signed yet. Round 2 is also today.", { timeout: 30_000 });
     await player.getByRole("button", { name: "Certify my card" }).click();
-    await expect(player.getByRole("button", { name: "Certified" })).toBeVisible({ timeout: 30_000 });
+    await expect(certifiedLine(player)).toBeVisible({ timeout: 30_000 });
     expect(await stored(me.id), "the card signed is not Round 1's").toEqual({ "Round 1": CARD_PARS });
     await playerIsOn(2, "his own Round 1 signed, and no Round 2 sheet published");
     await deskIsOn(1, "one card of four in");

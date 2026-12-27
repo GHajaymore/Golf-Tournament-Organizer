@@ -31,6 +31,7 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 
 const { saveScorecard, certifyScorecard, disputeScorecard } = await import("@/app/actions/tournament");
 const { DISQUALIFIED_WORDS, WITHDRAWN_WORDS } = await import("@/lib/domain/score-refusal");
+const { CERTIFIED_CARD_REFUSAL } = await import("@/lib/domain/card-approval");
 
 let eventId = "";
 let stageId = "";
@@ -201,10 +202,14 @@ describe("a player keeping score for their group", () => {
     }
   });
 
-  it("CONTROL: may still fix its OWN card after signing it, until the committee approves", async () => {
+  // Until 26 Dec 2026 the changed card went in by itself and took the signature off: a certified card is opened first now.
+  it("CONTROL: may still fix its OWN card after signing it, until the committee approves, once it has opened it", async () => {
     await saveScorecard(stageId, ids.me, [...NINE.slice(0, 9), 4, 4, 3, 5, 4, 4, 3, 4, 5]);
     await certifyScorecard(stageId, ids.me);
     const fixed = [5, ...NINE.slice(1, 9), 4, 4, 3, 5, 4, 4, 3, 4, 5];
+    expect(await saveScorecard(stageId, ids.me, fixed)).toMatchObject({ ok: false, refused: CERTIFIED_CARD_REFUSAL });
+    expect(await saveScorecard(stageId, ids.me, fixed, undefined, undefined, { certificate: "open" })).toMatchObject({ ok: true, status: "entered" });
+    expect(JSON.parse((await cardOf(ids.me))!.strokes)[0], "opened, and not one figure moved").toBe(NINE[0]);
     expect((await saveScorecard(stageId, ids.me, fixed)).ok).toBe(true);
     expect(JSON.parse((await cardOf(ids.me))!.strokes)[0]).toBe(5);
   });
