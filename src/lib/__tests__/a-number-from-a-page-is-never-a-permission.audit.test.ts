@@ -52,6 +52,7 @@ const { setGuestCookie } = await import("@/lib/guest-auth");
 
 type Cell = number | HoleResult;
 type Card = Cell[];
+const blank = (holes: number): null[] => new Array<null>(holes).fill(null);
 const ids = { event: "", stroke: "", grouped: "", taps: "", match: "", cards: "", cardMatch: "", sides: "", sideMatch: "", annsSide: "", ann: "", ben: "", eve: "", gil: "" };
 
 async function scrub() {
@@ -163,7 +164,6 @@ afterEach(() => {
   jar.clear();
 });
 
-const blank = (holes: number): null[] => new Array<null>(holes).fill(null);
 /** These on the first holes, and nothing after. */
 const first = (holes: number, ...cells: Card): Card => blank(holes).map((none, i) => cells[i] ?? none);
 const inJson = (card: Card) => JSON.stringify(card);

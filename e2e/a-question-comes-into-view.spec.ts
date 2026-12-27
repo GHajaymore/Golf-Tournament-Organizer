@@ -54,12 +54,22 @@ async function isAskedInView(page: Page, info: TestInfo, at: { hole: number; min
   const notInView = async () => {
     const out: string[] = [];
     for (const [name, part] of parts) {
-      const whole = await part.evaluate((el) => {
-        const { left, top, bottom } = el.getBoundingClientRect();
-        if (top < 0 || bottom > window.innerHeight || left < 0) return false;
-        const seenAt = (y: number) => el.contains(document.elementFromPoint(left + 12, y));
-        return seenAt(top + 6) && seenAt(bottom - 6);
-      });
+      // Where it is, and what it says, are asked of the element; what is drawn there is asked of the page, which is handed no element (e2e/firefox-two-worlds.ts).
+      const place = await part.boundingBox();
+      const words = await part.textContent();
+      const whole =
+        place !== null &&
+        (await page.evaluate(
+          ({ left, top, bottom, says }) => {
+            if (top < 0 || bottom > window.innerHeight || left < 0) return false;
+            const seenAt = (y: number) => {
+              const drawn = document.elementFromPoint(left + 12, y)?.closest("tr, button");
+              return !!drawn?.closest('[role="alertdialog"]') && drawn.textContent === says;
+            };
+            return seenAt(top + 6) && seenAt(bottom - 6);
+          },
+          { left: place.x, top: place.y, bottom: place.y + place.height, says: words },
+        ));
       if (!whole) out.push(name);
     }
     return out;
