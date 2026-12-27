@@ -1,0 +1,11 @@
+[
+ {
+  "what": "a match card: a score is put on the card as it was last drawn, so a tap that comes before her spoken score is drawn loses it",
+  "file": "src/components/MatchStrokeKeeper.tsx",
+  "from": "const { cells, base } = now.current;\n    const nextCard",
+  "to": "const { cells, base } = now.current && screen;\n    const nextCard",
+  "unit": [
+   "src/lib/__tests__/said-for-one-hole-while-the-card-moves.test.tsx"
+  ]
+ }
+]
