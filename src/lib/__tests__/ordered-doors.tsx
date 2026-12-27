@@ -1,18 +1,20 @@
-import { beforeEach, expect } from "vitest";
+import { beforeAll, beforeEach, expect, vi } from "vitest";
 // First, before any screen: its stand-ins are what the screens below are built on.
-import { byRoundCode, club, clubWrites, DESK_CASUAL, DESK_GRID, DESK_SAVED, DESK_SIDE, DESK_TAPPED, deskStrokes, doing, enter, holedOut, MATCH_CARD, MY_CARD, nextOut, open, pair, PARTNER, PARTNER_SIGNED_IN, phone, post, recorded, ROUND_CODE, screen as shown, SIDE_CARD, sideEntry, TAPPED, TEAM, wait, type Card, type Door, type Said, type Sent, type Signed } from "./lost-score-doors";
-import type { ComponentProps } from "react";
+import { byRoundCode, club, clubWrites, DESK_CASUAL, DESK_GRID, DESK_SAVED, DESK_SIDE, DESK_TAPPED, deskStrokes, doing, drawn, enter, holedOut, MATCH_CARD, MY_CARD, nextOut, open, pair, PARTNER, PARTNER_SIGNED_IN, phone, post, recorded, ROUND_CODE, screen as shown, SIDE_CARD, sideEntry, TAPPED, TEAM, wait, type Card, type Door, type Drawn, type Said, type Sent, type Signed } from "./lost-score-doors";
+import { createElement, type ComponentProps } from "react";
 import { GroupScoring } from "@/components/GroupScoring";
 import { MatchKeeper } from "@/components/MatchKeeper";
 import { MatchStrokeKeeper } from "@/components/MatchStrokeKeeper";
 import { PlayerCard } from "@/components/PlayerCard";
+import type { PlayProps } from "@/components/PlayShell";
 import { ScoreEntryClient, type EntryMatch } from "@/components/ScoreEntryClient";
+import { TeamEntryClient } from "@/components/TeamEntryClient";
 import {
   CARD_CHANGED_BEFORE_SIGNING, certificateAfter, certificateSays, certificateStands, CERTIFIED_CARD_REFUSAL, CERTIFIED_CARD_REFUSAL_STAFF, itOpens, LOCKED_CARD_REFUSAL, NOT_OPENED_WORDS, type CardOpens,
 } from "@/lib/domain/card-approval";
 import { cardConflictWords, tapConflictWords, writeWhatChanged, type CardCell, type HoleConflict } from "@/lib/domain/card-write";
 import { cardRevision, MATCH_CHANGED_ELSEWHERE } from "@/lib/domain/pending-card";
-import { holedIn, type KeptHole } from "@/lib/domain/phone-card";
+import { holedIn, pickedUpAt, type KeptHole } from "@/lib/domain/phone-card";
 import { cleanSaveFrom, judgeSave, onEveryHole, ordered, orderOfTheWhole, pressOnTheWhole, readSends, sendsAfter, wholeIsOwn, type OrderAnswer, type Page, type SaveFrom, type Sends } from "@/lib/domain/save-order";
 import { asTheClubHadIt, changedSince, ninesOnIt, refusedOver, resultOver, stoodInstead, type ResultSaved } from "@/lib/domain/result-over-holes";
 import { marginToHoles } from "@/lib/domain/match";
@@ -171,19 +173,36 @@ export function judged(sent: Sent): Said {
 export const theClubPuts = (hole: number, v: Card[number]) => write(club.held.map((was, i) => (i === hole - 1 ? v : was)), null, []);
 
 /**
- * THE MOMENT AFTER AN ANSWER HAS DRAWN SOMEBODY ELSE'S FIGURE (26 Dec 2026). Hole 3 is scored here, and while that save is on its way
- * somebody else gives hole 2, blank until now, its score. The answer to the save brings it. Not one millisecond has passed since it was
- * drawn, so nobody has read it. The card is then `third`, `other`, `three` and a blank.
+ * A file, or another of the club's own doors, gives a hole its score and does not say which write that was: the figure changes and neither
+ * the card's number nor the hole's own stamp does. Only the figure itself can show that somebody has been there.
  */
-export const theirsIsDrawn = async (d: Door): Promise<void> => {
-  await open(d, [d.third, null, null, null]);
+export const theFilePuts = (hole: number, v: Card[number]): void => {
+  club.held = club.held.map((was, i) => (i === hole - 1 ? v : was));
+};
+
+/** The card as this page draws it, a hole picked up as a "P": some screens draw a pick-up's figure beside the mark, and some a blank. */
+export const onTheScreen = (d: Door): Card => {
+  const up = Object.values(drawn.pages)[0].pickedUp?.[d.id];
+  return shown().map((v, i) => (up?.[i] ? "P" : v));
+};
+
+/**
+ * THE MOMENT AFTER AN ANSWER HAS DRAWN SOMEBODY ELSE'S FIGURE (26 Dec 2026). Hole 3 is scored here, and while that save is on its way
+ * somebody else gives hole 2, `had` until now, `theirs`. The answer to the save brings it. Not one millisecond has passed since it was
+ * drawn, so nobody has read it. The card is then `third`, `theirs`, `three` and a blank. `comes`: how it reached the club.
+ */
+export const theirsIsDrawnOver = async (d: Door, had: Card[number], theirs: Card[number], comes: (hole: number, v: Card[number]) => void = theClubPuts): Promise<void> => {
+  await open(d, [d.third, had, null, null]);
   await enter(3, d.three);
   const save = await nextOut();
-  theClubPuts(2, d.other);
+  comes(2, theirs);
   await doing(save.answer);
   await wait(0);
-  expect({ club: club.held, screen: shown() }, "CONTROL: theirs has come in, at the club and on the screen").toEqual({ club: [d.third, d.other, d.three, null], screen: [d.third, d.other, d.three, null] });
+  const card = [d.third, theirs, d.three, null];
+  expect({ club: club.held, screen: onTheScreen(d) }, "CONTROL: theirs has come in, at the club and on the screen").toEqual({ club: card, screen: card });
 };
+/** The same, over a hole nobody had scored, with the other phone's score. */
+export const theirsIsDrawn = (d: Door): Promise<void> => theirsIsDrawnOver(d, null, d.other);
 /** The question's two rows, as they are drawn: whose each is, and its figures. */
 export const twoFigures = (): string[] => phone.box.all().filter((x) => x.nodeName === "TR").map((x) => x.textContent.trim()).filter((row) => /^(Mine|Theirs)/.test(row));
 
@@ -338,11 +357,11 @@ export const tapped = (numbered = true) => (
     }}
   />
 );
-export const strokes = (sideBall: boolean, numbered = true) => (
+export const strokes = (sideBall: boolean, numbered = true, pickUps = sideBall) => (
   <MatchStrokeKeeper {...sides}
     {...four} yards={[]} firstHole={nines.page} stageId="s1" holderId="ann" holderName="Ann Zz"
     match={{ ...pair, holes: [null, null, null, null] }}
-    card={{ strokes: club.held as CardCell[], pickUps: sideBall, shots: [], sideBall, ...(numbered ? { writeNo: row.writeNo } : {}) }}
+    card={{ strokes: club.held as CardCell[], pickUps, shots: [], sideBall, ...(numbered ? { writeNo: row.writeNo } : {}) }}
     save={async (_id, card, read, _seen, _madeIn, order) => {
       const res = await club.send!({ card: card as Card, read: read as Card, id: "ann", order });
       if (!res.stored) return { ok: false, error: res.words };
@@ -353,14 +372,15 @@ export const strokes = (sideBall: boolean, numbered = true) => (
   />
 );
 
-const holed = (card: Card): KeptHole[] => card.map((v) => (v === null ? null : holedIn(v as number)));
+/** A pick-up on a par 4 with no shot is recorded as a 6 (net double bogey), and its mark says that nobody holed out in it. */
+const holed = (card: Card): KeptHole[] => card.map((v) => (v === "P" ? pickedUpAt(6) : v === null ? null : holedIn(v as number)));
 /** What a page is drawn with of the certificate (`cardOpensAsDrawn`), and whether staff approve in this tournament. */
 const ofTheCertificate = () => ({ staffApproves: row.opens === "approval", ...(stands() ? { certifiedOpens: row.opens } : {}) });
 /** The signed-in player's own stroke card, `/me/card`, as its row stands: certified, where it is. */
-export const myCard = (numbered = true) => (
+export const myCard = (numbered = true, more: Partial<ComponentProps<typeof PlayerCard>> = {}) => (
   <PlayerCard
     {...four} firstHole={nines.page} stageId="s1" playerId="ann" playerName="Ann Zz" roundLabel="Round 1" yards={[]} shotsPerHole={[0, 0, 0, 0]} status={row.status}
-    initialStrokes={holed(club.held)} initialRevision={cardRevision(club.held)} {...(numbered ? { initialWriteNo: row.writeNo } : {})} {...ofTheCertificate()}
+    initialStrokes={holed(club.held)} initialRevision={cardRevision(club.held)} {...(numbered ? { initialWriteNo: row.writeNo } : {})} {...ofTheCertificate()} {...more}
   />
 );
 /** A partner's card kept on this phone. By round code its save is the page's own; signed in, `saveScorecard`. */
@@ -371,10 +391,10 @@ const savePartnerByCode: ComponentProps<typeof GroupScoring>["savePartner"] = as
   const [stored, revision] = [holed(res.stored), cardRevision(res.stored)];
   return res.ok ? { ok: true, revision, stored, ...ordered(res) } : { ok: false, conflict: { revision, strokes: stored }, ...ordered(res) };
 };
-export const partnersCard = (savePartner: ComponentProps<typeof GroupScoring>["savePartner"], numbered = true) => (
+export const partnersCard = (savePartner: ComponentProps<typeof GroupScoring>["savePartner"], numbered = true, pointsTable: "standard" | null = null) => (
   <GroupScoring
     {...four} firstHole={nines.page} stageId="s1" yards={[]} me={{ id: "me", name: "Ann Zz" }} myStrokes={[null, null, null, null]} onSetMine={() => {}}
-    mySync={["sent", "sent", "sent", "sent"]} holding={() => false} savePartner={savePartner}
+    mySync={["sent", "sent", "sent", "sent"]} holding={() => false} savePartner={savePartner} pointsTable={pointsTable}
     partners={[{ id: "ben", name: "Ben Zz", strokes: holed(club.held), revision: cardRevision(club.held), ...(numbered ? { writeNo: row.writeNo } : {}) }]}
   />
 );
@@ -393,7 +413,7 @@ const atTheDesk = (keptBy: "hole-results" | "gross-cards", numbered: boolean, ca
 /** Who won each hole, tapped on the grid: its holes are read off its buttons (`onTheGrid`). */
 export const DESK_IN_ORDER: Door = { ...DESK_GRID, screen: () => atTheDesk("hole-results", true) };
 /** The same match in a casual round, one hole at a time. */
-const DESK_TAPPED_IN_ORDER: Door = { ...DESK_TAPPED, screen: () => atTheDesk("hole-results", true, true) };
+export const DESK_TAPPED_IN_ORDER: Door = { ...DESK_TAPPED, screen: () => atTheDesk("hole-results", true, true) };
 /** Ann's strokes in the match. */
 export const DESK_STROKES_IN_ORDER: Door = { ...MATCH_CARD, key: "desk strokes", name: "Score entry's stroke card in a match", id: "A", screen: () => atTheDesk("gross-cards", true) };
 export const DESK_FROM_BEFORE: Door[] = [
@@ -412,7 +432,8 @@ export const DESK_CARDS_IN_ORDER: Door[] = [
 export const TAPPED_IN_ORDER: Door = { ...TAPPED, screen: () => tapped() };
 export const MATCH_CARD_IN_ORDER: Door = { ...MATCH_CARD, screen: () => strokes(false) };
 export const SIDE_CARD_IN_ORDER: Door = { ...SIDE_CARD, screen: () => strokes(true) };
-export const ROUND_CODE_IN_ORDER: Door = { ...ROUND_CODE, screen: () => byRoundCode({ cardWriteNo: row.writeNo, firstHole: nines.page, signed: row.status === "certified", flagged: row.status === "disputed", ...ofTheCertificate() }) };
+const roundCodeInOrder = (more: Partial<PlayProps> = {}) => byRoundCode({ cardWriteNo: row.writeNo, firstHole: nines.page, signed: row.status === "certified", flagged: row.status === "disputed", ...ofTheCertificate(), ...more });
+export const ROUND_CODE_IN_ORDER: Door = { ...ROUND_CODE, screen: () => roundCodeInOrder() };
 export const MY_CARD_IN_ORDER: Door = { ...MY_CARD, screen: () => myCard() };
 /** The doors where a person is put two figures, and chooses. */
 export const IN_ORDER = [TAPPED_IN_ORDER, MATCH_CARD_IN_ORDER, SIDE_CARD_IN_ORDER, ROUND_CODE_IN_ORDER, MY_CARD_IN_ORDER];
@@ -438,3 +459,83 @@ export const FROM_BEFORE: Door[] = [
   { ...PARTNER, screen: () => partnersCard(savePartnerByCode, false) },
   { ...PARTNER_SIGNED_IN, screen: () => partnersCard(undefined, false) },
 ];
+
+/**
+ * THE SAME CARDS WHERE A BALL CAN BE PICKED UP: a Stableford round, or a ball of a side in a match. The mark goes with the figure
+ * (`club.marks`), and is a "P" at the club. Called after `aClubThatReadsTheOrder`, for the rows that press "Picked up".
+ */
+export const theClubKeepsMarks = (): void => {
+  beforeEach(() => {
+    club.marks = true;
+  });
+};
+const STABLEFORD = "Stableford";
+export const PICKED_UP_ON_A_PHONE: Record<"own" | "code" | "partner" | "side", Door> = {
+  own: { ...MY_CARD, screen: () => myCard(true, { pointsTable: "standard" }) },
+  code: { ...ROUND_CODE, screen: () => roundCodeInOrder({ card: holed(club.held), scoringBasis: "stableford", roundFormat: STABLEFORD }) },
+  partner: { ...PARTNER_SIGNED_IN, screen: () => partnersCard(undefined, true, "standard") },
+  side: SIDE_CARD_IN_ORDER,
+};
+/** Ann's ball at the desk, on a side's card that takes a pick-up: its cell is a "P", and it has no figure. */
+const teamWithPickUps = () => (
+  <TeamEntryClient
+    {...({
+      ...four, casual: true, pickUp: true, stageId: "s1", round: "R1", note: "",
+      teams: [{
+        teamId: "ta", teamName: "Ann & Bea", matchId: "", opponentName: "", playingHandicap: 0, grossTotal: 0, netTotal: 0, played: 0,
+        cards: [{ playerId: "ann", playerName: "Ann Zz", handicap: 0, strokes: club.held.map((v) => (typeof v === "number" ? v : null)), pickedUp: club.held.map((v) => v === "P"), writeNo: row.writeNo }],
+      }],
+    } as unknown as Parameters<typeof TeamEntryClient>[0])}
+  />
+);
+export const PICKED_UP_AT_THE_DESK: Record<"strokes" | "team", Door> = {
+  strokes: { ...DESK_CASUAL, screen: () => deskStrokes(true, row.writeNo, { scoringBasis: "stableford", format: STABLEFORD, cardsByPlayer: { ann: holed(club.held) } }) },
+  team: { ...DESK_SIDE, screen: teamWithPickUps },
+};
+
+/**
+ * THE REAL CARDS, DRAWN AND PRESSED BY THEIR BUTTONS. Everywhere else what a card was given is kept and nothing is drawn; a switch (who won
+ * the hole, Picked up) and whether the card moves on are the card's own work, so those rows need its buttons.
+ */
+export const theRealCards = (): void => {
+  let real: typeof drawn.draws = null;
+  // Before the clock is a stand-in: a file is being read.
+  beforeAll(async () => {
+    const { HoleByHoleCard } = await vi.importActual<typeof import("@/components/HoleByHoleCard")>("@/components/HoleByHoleCard");
+    const { HoleResultCard } = await vi.importActual<typeof import("@/components/HoleResultCard")>("@/components/HoleResultCard");
+    real = {
+      HoleByHoleCard: (p: Drawn) => createElement(HoleByHoleCard, p as unknown as ComponentProps<typeof HoleByHoleCard>),
+      HoleResultCard: (p: Drawn) => createElement(HoleResultCard, p as unknown as ComponentProps<typeof HoleResultCard>),
+    };
+  });
+  beforeEach(() => {
+    drawn.draws = real;
+  });
+};
+const called = (x: (typeof phone.box)["childNodes"][number]): string => x.getAttribute("aria-label") ?? x.textContent;
+const strip = () => phone.box.all().filter((x) => x.nodeName === "BUTTON" && x.props.className === "hole-nav-btn");
+/** The hole the card is on, by its number. */
+export const holeOnTheCard = (): number => strip().findIndex((x) => x.getAttribute("aria-current") === "true") + 1;
+/** The card is turned to that hole by its number in the strip, which gives no score. `who`: whose score the pad then takes, on a card of several. */
+export const turnTo = async (hole: number, who?: string): Promise<void> => {
+  expect(strip().length, "CONTROL: the real card is drawn, a number for each hole").toBe(HOLES);
+  phone.press(strip()[hole - 1]);
+  await wait(0);
+  if (who !== undefined) phone.press(phone.button(new RegExp(`^${who}, hole ${hole}\\b`)));
+  await wait(0);
+  expect(holeOnTheCard()).toBe(hole);
+};
+/** Whose score the pad takes, and on which hole: what a press moves on from. */
+export const place = (): string => `${holeOnTheCard()} ${phone.box.all().filter((x) => x.props.className === "sc-tile" && x.getAttribute("aria-current") === "true").map((x) => called(x).split(",")[0]).join()}`;
+/** "Picked up", on the hole the card is on. */
+export const pressPickedUp = async (hole: number): Promise<void> => {
+  phone.press(phone.button(new RegExp(` picked up on hole ${hole}$`)));
+  await wait(0);
+};
+/** Who won the hole the card is on: the answer's own button. */
+export const pressWho = async (v: "A" | "H" | "B"): Promise<void> => {
+  const [button, second] = phone.box.all().filter((x) => x.nodeName === "BUTTON" && x.props["data-result"] === v);
+  expect([!!button, !!second], "CONTROL: one button for that answer").toEqual([true, false]);
+  phone.press(button);
+  await wait(0);
+};

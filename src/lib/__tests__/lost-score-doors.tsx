@@ -50,7 +50,7 @@ const perhapsHeld = (res: Said) => (res.mayHold ? { mayHold: true } : {});
 export type MarkedClub = (card: (number | null)[], marks: (boolean | null)[], read: (number | null)[], readMarks: (boolean | null)[]) => Record<string, unknown>;
 /** A save that has left the phone. It reaches the club when it `arrive`s; the phone hears by `answer` or `refuse`, or never (`lose`). */
 export type Save = { waiting: boolean; arrive: () => void; answer: () => void; lose: () => void; refuse: (words: string) => void };
-type Drawn = {
+export type Drawn = {
   holes?: Card | number;
   onPick?: (hole: number, v: Cell) => void;
   cards?: Record<string, Card>;
@@ -62,7 +62,12 @@ type Drawn = {
 };
 
 /** What each page has drawn last. Page 0 is this phone; page 1 is a second tab of the same browser. */
-const drawn = vi.hoisted(() => ({ pages: {} as Record<number, Drawn>, page: null as unknown }));
+const drawn = vi.hoisted(() => ({
+  pages: {} as Record<number, Drawn>,
+  page: null as unknown,
+  /** The real cards, where a row presses their buttons (`theRealCards`, `ordered-doors`). Null: only what each was given is kept. */
+  draws: null as null | { HoleByHoleCard: (p: Drawn) => ReactElement | null; HoleResultCard: (p: Drawn) => ReactElement | null },
+}));
 const club = vi.hoisted(() => ({
   held: [] as Cell[],
   sends: [] as Save[],
@@ -78,6 +83,8 @@ const club = vi.hoisted(() => ({
   flags: null as null | (() => Signed),
   /** Score entry's Final result, where a row has a club that takes one (`aDeskWithAResult`). */
   result: null as null | ((winner: "A" | "B" | "H", margin: string, from: HoleResult[][], order?: SaveFrom, nines?: ResultOnly | null) => Promise<unknown>),
+  /** The mark sent beside each figure is read, and a hole said to be picked up is a "P" at the club. Only the rows that offer one ask for it. */
+  marks: false,
   /** What is drawn where a page waits for another file (`next/dynamic`), by what that part is given. Null: nothing. */
   part: null as null | ((given: Record<string, unknown>) => ReactElement | null),
 }));
@@ -151,13 +158,17 @@ export const post = <T,>(write: () => T, no: (words: string) => T): Promise<T> =
 export const holedOut = (card: Card) => card.map((v) => (v === null ? null : v === "P"));
 /** The figures the row has: a pick-up on a par 4 is recorded as a 6, and only its mark says that it was no score. */
 export const recorded = (card: Card) => card.map((v) => (v === "P" ? 6 : v));
+/** A card as it is sent, figures and marks apart, in one: a hole said to be picked up is a "P". */
+const withMarks = (card: Card, marks: readonly (boolean | null)[] | undefined): Card => (club.marks && marks ? card.map((v, i) => (marks[i] === true ? "P" : v)) : card);
+/** The other way: what the row's own column of figures has. */
+const inFigures = (card: Card): Card => (club.marks ? recorded(card) : card);
 
 vi.mock("@/components/HoleByHoleCard", async () => {
   const { useContext } = await import("react");
   return {
     HoleByHoleCard: function HoleByHoleCard(p: Drawn) {
       drawn.pages[useContext(drawn.page as typeof Page)] = p;
-      return null;
+      return drawn.draws?.HoleByHoleCard(p) ?? null;
     },
   };
 });
@@ -166,7 +177,7 @@ vi.mock("@/components/HoleResultCard", async () => {
   return {
     HoleResultCard: function HoleResultCard(p: Drawn) {
       drawn.pages[useContext(drawn.page as typeof Page)] = p;
-      return null;
+      return drawn.draws?.HoleResultCard(p) ?? null;
     },
   };
 });
@@ -191,7 +202,7 @@ vi.mock("@/app/actions/play", () => ({
   savePlayCard: async (card: Card, opts: { read: Card; pickUps: (boolean | null)[]; readPickUps: (boolean | null)[]; playerId?: string; from?: SaveFrom; certificate?: unknown }) => {
     const marked = club.marked;
     if (marked) return post(() => marked(card as (number | null)[], opts.pickUps, opts.read as (number | null)[], opts.readPickUps), (error) => ({ ok: false, error }));
-    const res = await club.send!({ card, read: opts.read, id: opts.playerId ?? "", order: opts.from, signs: true, certificate: opts.certificate });
+    const res = await club.send!({ card: withMarks(card, opts.pickUps), read: withMarks(opts.read, opts.readPickUps), id: opts.playerId ?? "", order: opts.from, signs: true, certificate: opts.certificate });
     // The certified card goes under a name of its own: a page from before reads `card` as two scores to choose between.
     if (res.certified && res.stored) return { ok: false, error: res.words, certified: res.certified, status: res.status, certifiedCard: { strokes: recorded(res.stored), pickUps: holedOut(res.stored) }, ...ordered(res) };
     const held = { ...(res.stored ? { card: recorded(res.stored), pickUps: holedOut(res.stored) } : {}), ...ordered(res) };
@@ -227,8 +238,8 @@ vi.mock("@/app/actions/tournament", () => {
       const res = await club.send!({ card, from, id, order });
       return res.ok ? { ok: true, ...asHeld(res), ...ordered(res) } : { ok: false, error: res.words, ...asHeld(res), ...ordered(res) };
     },
-    saveScorecard: async (_stage: string, id: string, card: Card, revision: string | undefined, read: Card | undefined, says?: { from?: SaveFrom; certificate?: unknown }) => {
-      const res = await club.send!({ card, read, revision, id, order: says?.from, signs: true, certificate: says?.certificate });
+    saveScorecard: async (_stage: string, id: string, card: Card, revision: string | undefined, read: Card | undefined, says?: { from?: SaveFrom; certificate?: unknown; pickUps?: (boolean | null)[]; readPickUps?: (boolean | null)[] }) => {
+      const res = await club.send!({ card: withMarks(card, says?.pickUps), read: read && withMarks(read, says?.readPickUps), revision, id, order: says?.from, signs: true, certificate: says?.certificate });
       if (!res.stored) throw new Error(res.words);
       const pickUps = holedOut(res.stored);
       const now = cardRevision(res.stored);
@@ -236,17 +247,17 @@ vi.mock("@/app/actions/tournament", () => {
         ? { ok: true, revision: now, status: res.status ?? "entered", stored: recorded(res.stored), storedPickUps: pickUps, ...ordered(res) }
         : { ok: false, conflict: { strokes: recorded(res.stored), pickUps, revision: now, words: res.words || undefined }, ...(res.certified ? { refused: res.words, certified: res.certified, status: res.status } : {}), ...ordered(res) };
     },
-    saveScorecards: async (_stage: string, cards: { playerId: string; strokes: Card; read: Card; from?: SaveFrom; certificate?: unknown }[]) =>
+    saveScorecards: async (_stage: string, cards: { playerId: string; strokes: Card; read: Card; from?: SaveFrom; certificate?: unknown; pickUps?: (boolean | null)[]; readPickUps?: (boolean | null)[] }[]) =>
       Promise.all(
-        cards.map(async ({ playerId, strokes, read, from, certificate }) => {
-          const res = await club.send!({ card: strokes, read, id: playerId, order: from, signs: true, certificate });
-          const held = { ...(res.stored ? { pickUps: holedOut(res.stored), ...(res.ok ? { stored: res.stored } : { theirs: res.stored }) } : {}), ...ordered(res) };
+        cards.map(async ({ playerId, strokes, read, from, certificate, pickUps, readPickUps }) => {
+          const res = await club.send!({ card: withMarks(strokes, pickUps), read: withMarks(read, readPickUps), id: playerId, order: from, signs: true, certificate });
+          const held = { ...(res.stored ? { pickUps: holedOut(res.stored), ...(res.ok ? { stored: inFigures(res.stored) } : { theirs: inFigures(res.stored) }) } : {}), ...ordered(res) };
           return res.ok ? { playerId, ok: true, ...held } : { playerId, ok: false, error: res.words, ...perhapsHeld(res), ...(res.certified ? { certified: res.certified } : {}), ...held };
         }),
       ),
-    saveTeamScorecard: async (_team: string, playerId: string, _match: string, card: Card, _pickUps: unknown, read: Card, _concession?: unknown, from?: SaveFrom) => side(playerId, card, read, from),
-    saveTeamScorecards: async (cards: { playerId: string; strokes: Card; read: Card; from?: SaveFrom }[]) =>
-      Promise.all(cards.map(({ playerId, strokes, read, from }) => side(playerId, strokes, read, from))),
+    saveTeamScorecard: async (_team: string, playerId: string, _match: string, card: Card, pickUps: boolean[] | undefined, read: Card, _concession?: unknown, from?: SaveFrom) => side(playerId, withMarks(card, pickUps), read, from),
+    saveTeamScorecards: async (cards: { playerId: string; strokes: Card; pickedUp?: boolean[]; read: Card; from?: SaveFrom }[]) =>
+      Promise.all(cards.map(({ playerId, strokes, pickedUp, read, from }) => side(playerId, withMarks(strokes, pickedUp), read, from))),
   };
 });
 
@@ -324,10 +335,10 @@ export const ROUND_CODE: Door = {
   signed: () => byRoundCode({ signed: true }),
 };
 /** `writeNo`: the club's number for the card, on a page that is told it. */
-export const deskStrokes = (casual: boolean, writeNo?: number) => (
+export const deskStrokes = (casual: boolean, writeNo?: number, more: Partial<ComponentProps<typeof StrokePlayEntry>> = {}) => (
   <StrokePlayEntry
     {...four} casual={casual} yards={[]} stageId="s1" players={[{ id: "ann", name: "Ann Zz", handicap: 0 }] as never}
-    cardsByPlayer={{ ann: holed() }} {...(writeNo === undefined ? {} : { writeNoByPlayer: { ann: writeNo } })}
+    cardsByPlayer={{ ann: holed() }} {...(writeNo === undefined ? {} : { writeNoByPlayer: { ann: writeNo } })} {...more}
   />
 );
 export const DESK_CASUAL: Door = { ...STROKES, key: "desk casual", name: "Score entry's stroke card that saves by itself", id: "ann", screen: () => deskStrokes(true) };
@@ -559,6 +570,8 @@ export const aFreshPhoneForEachRow = () => {
     club.flags = null;
     club.result = null;
     club.part = null;
+    club.marks = false;
+    drawn.draws = null;
     club.send = (sent) => {
       club.carried.push(sent);
       let wrote = false;
