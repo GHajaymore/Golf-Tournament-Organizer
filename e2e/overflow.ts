@@ -15,6 +15,9 @@ export async function overflowing(page: Page) {
     document.querySelectorAll("body *").forEach((el) => {
       const cs = getComputedStyle(el);
       if (cs.display === "none" || cs.visibility === "hidden") return;
+      // Not drawn either: the words folded away in a closed "more" (`<details>`). Firefox answers with the width they had
+      // before the window was made narrower, so a fold nobody has opened read as running off the page (27 Dec 2026).
+      if (!el.checkVisibility()) return;
       const r = el.getBoundingClientRect();
       if (!r.width || r.right <= vw + 1) return;
       // Inside something that scrolls horizontally is fine — that is a table
