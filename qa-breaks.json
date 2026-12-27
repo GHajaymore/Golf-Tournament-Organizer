@@ -1,0 +1,154 @@
+[
+  {
+    "what": "each press has a save of its own again",
+    "file": "src/components/ScoreEntryClient.tsx",
+    "from": "const waits = line.waiting.get(side);",
+    "to": "const waits = line.waiting.get(`${side}:none`);",
+    "unit": [
+      "src/lib/__tests__/a-card-typed-fast-has-one-save-waiting.test.tsx"
+    ]
+  },
+  {
+    "what": "a save keeps its place until it is answered: a score typed while it is out joins it and is never sent",
+    "file": "src/components/ScoreEntryClient.tsx",
+    "from": "      if (line.waiting.get(side) === mine) line.waiting.delete(side);",
+    "to": "      const over = () => line.waiting.get(side) === mine && line.waiting.delete(side);",
+    "unit": [
+      "src/lib/__tests__/a-card-typed-fast-has-one-save-waiting.test.tsx"
+    ],
+    "also": [
+      {
+        "from": "      if (!first.more) return first.res;",
+        "to": "      over();\n      if (!first.more) return first.res;"
+      }
+    ]
+  },
+  {
+    "what": "one place for both sides of a match",
+    "file": "src/components/ScoreEntryClient.tsx",
+    "from": "    const side = `${m.id}:${slot}`;",
+    "to": "    const side = `${m.id}:${slot && \"\"}`;",
+    "unit": [
+      "src/lib/__tests__/a-card-typed-fast-has-one-save-waiting.test.tsx"
+    ]
+  },
+  {
+    "what": "one place for a side of every match",
+    "file": "src/components/ScoreEntryClient.tsx",
+    "from": "    const side = `${m.id}:${slot}`;",
+    "to": "    const side = `${m.id && \"\"}:${slot}`;",
+    "unit": [
+      "src/lib/__tests__/a-card-typed-fast-has-one-save-waiting.test.tsx"
+    ]
+  },
+  {
+    "what": "a press that joins does not bring whose concession the screen drew",
+    "file": "src/components/ScoreEntryClient.tsx",
+    "from": "Object.assign(waits, { m, concession });",
+    "to": "Object.assign(waits, { m, concession: waits.concession });",
+    "unit": [
+      "src/lib/__tests__/a-card-typed-fast-has-one-save-waiting.test.tsx"
+    ]
+  },
+  {
+    "what": "a press that joins is counted as a save: Saving never ends",
+    "file": "src/components/ScoreEntryClient.tsx",
+    "from": "if (!joins) outstanding.current += 1;",
+    "to": "outstanding.current += joins ? 1 : 1;",
+    "unit": [
+      "src/lib/__tests__/a-card-typed-fast-has-one-save-waiting.test.tsx"
+    ]
+  },
+  {
+    "what": "a press that joins is not said: the old note stays",
+    "file": "src/components/ScoreEntryClient.tsx",
+    "from": "      pressStarts(\"save\", true);",
+    "to": "      if (line.turns < 0) pressStarts(\"save\", true);",
+    "unit": [
+      "src/lib/__tests__/a-card-typed-fast-has-one-save-waiting.test.tsx"
+    ]
+  },
+  {
+    "what": "a waiting save refused for one hole keeps the others back",
+    "file": "src/lib/domain/match-save.ts",
+    "from": "  notAtTheClub(next.sides[slot].now, theirs).length > 0 && nothingNewStandsOver",
+    "to": "  notAtTheClub(next.sides[slot].now, theirs).length > 99 && nothingNewStandsOver",
+    "unit": [
+      "src/lib/__tests__/a-card-typed-fast-has-one-save-waiting.test.tsx",
+      "src/lib/domain/__tests__/match-save.test.ts"
+    ]
+  },
+  {
+    "what": "the others go by themselves though a save waits that has them",
+    "file": "src/components/ScoreEntryClient.tsx",
+    "from": "named ? !line.waiting.has(`${m.id}:${slot}`) && theRestGoes",
+    "to": "named ? line.waiting.size >= 0 && theRestGoes",
+    "unit": [
+      "src/lib/__tests__/a-card-typed-fast-has-one-save-waiting.test.tsx"
+    ]
+  },
+  {
+    "what": "the hole in dispute is not said once the others are in",
+    "file": "src/components/ScoreEntryClient.tsx",
+    "from": "if (first.named) alsoSaid(first.res);",
+    "to": "if (first.named && line.turns < 0) alsoSaid(first.res);",
+    "unit": [
+      "src/lib/__tests__/a-card-typed-fast-has-one-save-waiting.test.tsx"
+    ]
+  },
+  {
+    "what": "the others go again and again, not once",
+    "file": "src/components/ScoreEntryClient.tsx",
+    "from": "      return (await sendSide(mine.m, slot, mine.concession)).res;",
+    "to": "      let again = await sendSide(mine.m, slot, mine.concession);\n      for (let i = 0; i < 9 && again.more; i += 1) again = await sendSide(mine.m, slot, mine.concession);\n      return again.res;",
+    "unit": [
+      "src/lib/__tests__/a-card-typed-fast-has-one-save-waiting.test.tsx"
+    ]
+  },
+  {
+    "what": "the others go under a result that has come to stand over them",
+    "file": "src/lib/domain/match-save.ts",
+    "from": ".length > 0 && nothingNewStandsOver(was, next, slot);",
+    "to": ".length > 0 && (nothingNewStandsOver(was, next, slot) || was !== next);",
+    "unit": [
+      "src/lib/domain/__tests__/match-save.test.ts"
+    ]
+  },
+  {
+    "what": "a change of course goes at once, past the save that waits",
+    "file": "src/components/ScoreEntryClient.tsx",
+    "from": "      () => inTurn(run),",
+    "to": "      () => (line.turns < 0 ? inTurn(run) : run()),",
+    "unit": [
+      "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+    ]
+  },
+  {
+    "what": "a Clear goes at once, past the save that waits",
+    "file": "src/components/ScoreEntryClient.tsx",
+    "from": "      () => inTurn(clear),",
+    "to": "      () => (line.turns < 0 ? inTurn(clear) : clear()),",
+    "unit": [
+      "src/lib/__tests__/a-card-typed-fast-has-one-save-waiting.test.tsx"
+    ]
+  },
+  {
+    "what": "the holes sent once more do not say whose concession the screen drew",
+    "file": "src/components/ScoreEntryClient.tsx",
+    "from": "      return (await sendSide(mine.m, slot, mine.concession)).res;",
+    "to": "      return (await sendSide(mine.m, slot, \"\")).res;",
+    "unit": [
+      "src/lib/__tests__/a-card-typed-fast-has-one-save-waiting.test.tsx"
+    ]
+  },
+  {
+    "what": "a refusal that names no hole sends the rest as well",
+    "file": "src/components/ScoreEntryClient.tsx",
+    "from": "      named ? !line.waiting.has(",
+    "to": "      named || !line.turns || line.turns > 0 ? !line.waiting.has(",
+    "unit": [
+      "src/lib/__tests__/a-card-typed-fast-has-one-save-waiting.test.tsx",
+      "src/lib/__tests__/typed-scores-survive.test.tsx"
+    ]
+  }
+]
