@@ -50,6 +50,9 @@ import { CARD_PARS, centre, dropClub, gotoStages, makeClub, makeEvent, openCusto
  * refused in words that are on the screen, ticked again, nothing stored, and the way out it names works: the second course
  * chosen on Event details, the first one comes off and the players have the second course's strokes.
  *
+ * And on another, at the same two sizes (24 Dec): every stroke index box emptied on the course a published round is still to be played
+ * at → "Not saved." beside Save, what was typed still in the boxes, the club's card whole; the index put back, and it saves.
+ *
  * The fixture could not reach the last three: its own tournament carries its
  * card itself, so no stored course of the club's had a score on it, and the
  * first draft of this spec printed "NOT WALKED" there. It makes its own.
@@ -313,6 +316,78 @@ test.describe("the tournament's own course, unticked", () => {
       });
 
       await test.step("and the player has the second course's 25", () => playsOff(/plays off 25(?!\d)/));
+    } finally {
+      await dropClub(mark);
+    }
+    expect(errors, "a screen threw").toEqual([]);
+  });
+});
+
+/**
+ * A PUBLISHED ROUND IS STILL TO BE PLAYED THERE (golf ruling, 24 Dec 2026). With every stroke index box emptied the round was scored on
+ * another card, and nothing said so. The rule is held on real rows by `a-round-to-play-keeps-its-card.audit.test.ts`; this is what the
+ * secretary sees: the refusal beside the button she pressed, and nothing she typed taken away. Laptop and phone.
+ */
+test.describe("every stroke index box emptied under a round still to be played there", () => {
+  test.use({ storageState: { cookies: [], origins: [] }, serviceWorkers: "block" });
+
+  test("is refused beside Save with the boxes left as typed; the index put back, it is saved", async ({ page, context, baseURL }, testInfo) => {
+    test.skip(!["desktop", "phone"].includes(testInfo.project.name), "walked at laptop and phone size");
+    test.setTimeout(180_000);
+    const errors: string[] = [];
+    watchPageErrors(page, errors);
+    const mark = `zz-emptied-${testInfo.project.name}`;
+    const club = await makeClub(mark);
+    try {
+      const whole = { pars: JSON.stringify(PARS), yards: JSON.stringify(YARDS), strokeIndex: JSON.stringify(SI) };
+      const own = await prisma.course.create({ data: { organizationId: club.orgId, name: `${mark} Fairhaven`, city: "Invented Bay", source: "manual", distanceUnit: "yards", ...whole } });
+      const { event, stages } = await makeEvent(club, "Spring Cup", {
+        status: "live",
+        stages: [{ scoringBasis: "net" }],
+        players: 2,
+        event: { course: own.name, city: own.city, courseId: own.id, customPars: "", customStrokeIndex: "" },
+      });
+      await prisma.eventCourse.create({ data: { eventId: event.id, courseId: own.id } });
+      await prisma.stage.update({ where: { id: stages[0].id }, data: { description: "Round 1" } });
+      await signIn(context, baseURL!, club, event.id);
+      const kept = () => prisma.course.findUniqueOrThrow({ where: { id: own.id }, select: { city: true, pars: true, yards: true, strokeIndex: true } });
+
+      const courses = await open(page);
+      const edit = courses.locator("tbody tr").filter({ hasText: own.name }).first().getByRole("button", { name: "Edit", exact: true });
+      await live(edit, "the course's Edit");
+      await edit.click();
+      await expect(box(courses, "Course name"), "the editor did not open on the course that was asked for").toHaveValue(own.name);
+      const index = row(courses, /^S\.I\.$/);
+      expect(await values(index), "the boxes do not hold the stroke index the club has").toEqual(SI.map(String));
+      for (let hole = 0; hole < 18; hole += 1) await index.nth(hole).fill("");
+      await box(courses, "City").fill("Invented Harbour");
+      const save = courses.getByRole("button", { name: "Save course" });
+      const refused = courses.getByText(
+        `Not saved. Round 1 of ${event.name} is still to be played at ${own.name} and needs its stroke index. Put the stroke index back for every hole, or choose another course for Round 1 on Rounds & formats first.`,
+      );
+
+      await test.step("refused in words beside the button, and what was typed is still there", async () => {
+        await save.click();
+        await expect(refused, "the stroke index a published round needs was emptied, and the screen does not say it was not saved").toBeVisible({ timeout: 20_000 });
+        await expect(save, "the editor does not take another press after the refusal").toBeEnabled({ timeout: 20_000 });
+        const [said, pressed] = await Promise.all([refused.boundingBox(), save.boundingBox()]);
+        expect(said && pressed, "could not measure the refusal or Save course").toBeTruthy();
+        const gap = Math.max(0, said!.y - (pressed!.y + pressed!.height), pressed!.y - (said!.y + said!.height));
+        expect(gap, `the refusal is ${Math.round(gap)}px from Save course`).toBeLessThanOrEqual(100);
+        expect((await values(index)).join(""), "the refusal filled the boxes she had emptied").toBe("");
+        expect(await values(row(courses, /^Par$/)), "the refusal took the pars out of their boxes").toEqual(PARS.map(String));
+        await expect(box(courses, "City"), "the refusal took away the town she typed").toHaveValue("Invented Harbour");
+        expect(await kept(), "a refused press stored something").toEqual({ city: "Invented Bay", ...whole });
+      });
+
+      await test.step("the way out it names: the stroke index put back, and the same press is saved", async () => {
+        await box(courses, /^Paste the card/).fill(CARD);
+        await expect(courses.getByText(/^\s*Read 18 pars and 18 stroke indexes and 18 lengths in yards\./), "the card is not said to have been read").toBeVisible();
+        await save.click();
+        await expect.poll(kept, { timeout: 20_000, message: "with the stroke index put back the course was not saved" }).toEqual({ city: "Invented Harbour", ...whole });
+        await expect(courses.getByText(`${own.name} saved to the`), "the screen does not say the course was saved").toBeVisible({ timeout: 20_000 });
+        await expect(refused).toHaveCount(0);
+      });
     } finally {
       await dropClub(mark);
     }

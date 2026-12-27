@@ -53,10 +53,12 @@ describe("the words in place of the table", () => {
     expect(boardWaitsWords({ round: "Round 1", course: "", points: true, over: false })).toContain("the tournament's own course has no stroke index");
   });
 
-  it("on the Bracket after a cut (ruling 3 of four, 24 Dec 2026): the board's own sentence, and what puts the draw right", () => {
-    expect(nobodyDrawnWords(boardWaitsWords({ round: "Round 1", course: "zz-Links", points: false, over: false }))).toBe(
-      "Round 1's net scores can't be worked out yet: zz-Links has no stroke index on its card. The scores entered are kept. Nobody can be drawn until the stroke index is added.",
-    );
+  it("on the Bracket (rulings of 24 Dec 2026): the board's own sentence, and what the draw does until the index is there", () => {
+    const waits = boardWaitsWords({ round: "Round 1", course: "zz-Links", points: false, over: false });
+    const says = "Round 1's net scores can't be worked out yet: zz-Links has no stroke index on its card. The scores entered are kept.";
+    expect(nobodyDrawnWords(waits, false)).toBe(`${says} Nobody can be drawn until the stroke index is added.`);
+    // Over a draw that holds players: it is kept, so nobody is told that nobody can be drawn (batch b, row 5).
+    expect(nobodyDrawnWords(waits, true)).toBe(`${says} The draw already made stays as it is until the stroke index is added.`);
   });
 
   it("the tournament completed: the same without \"yet\"", () => {

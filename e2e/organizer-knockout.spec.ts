@@ -459,8 +459,8 @@ test("the plain bracket page says a flight draw by lot is by lot, and kicks a pl
     await staff.goto(`/bracket?bust=${Date.now()}`);
     await expect(staff.locator("main").getByText("Each flight is its own knockout, drawn by lot."), "a draw by lot is said to be seeded").toBeVisible({ timeout: 30_000 });
     // The sentence under the heading, not the whole page: the note under the draw says "Inside a flight the players are seeded in order",
-    // which is true of a flight whatever drew it.
-    await expect(staff.locator("main")).not.toContainText("Each flight is its own knockout, seeded in order.");
+    // which is true of a flight whatever drew it. Nothing is before this knockout, so divided any other way it would say "by handicap".
+    await expect(staff.locator("main")).not.toContainText(/Each flight is its own knockout, (?:seeded|by handicap)/);
     await expect(staff.locator("main .page-kicker").first(), "the organizer's bracket is not kicked Manage").toHaveText("Manage");
 
     const { session } = await memberSession(event.id, `${mark}-p0@example.invalid`, players[0].name);

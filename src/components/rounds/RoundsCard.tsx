@@ -191,6 +191,8 @@ export interface RoundsCardExtras {
   cup: CupSettingsView | null;
   /** What a qualified draw is made on, the Bracket's own sentence (`drawMadeOn`): the Draw line says it after who goes through. */
   drawMadeOn: string;
+  /** The field is divided into the knockout's flights (`state.flights`): the sentence is then said of a first round too. Not `flights` below, the groups. */
+  drawDivided: boolean;
   /** When each knockout round is played by (null before the draw), and the room it is set in. Null with no knockout. */
   playBy: { rounds: { label: string; iso: string }[] | null; href: string } | null;
   flights: { count: number; by: string } | null;
@@ -420,7 +422,7 @@ export function RoundsCard(p: RoundsCardProps) {
   const knockoutFirst = knockout !== undefined && stages[0]?.id === knockout.id;
   const draw =
     knockout && arrangement
-      ? drawFace({ mode: arrangement.mode, label: BRACKET_MODES.find((m) => m.key === arrangement.mode)?.label ?? arrangement.mode, first: knockoutFirst, qualify: qual, madeOn: p.drawMadeOn })
+      ? drawFace({ mode: arrangement.mode, label: BRACKET_MODES.find((m) => m.key === arrangement.mode)?.label ?? arrangement.mode, first: knockoutFirst, divided: p.drawDivided, qualify: qual, madeOn: p.drawMadeOn })
       : null;
   const playBy = p.playBy ? playByFace(p.playBy.rounds, locale) : null;
   const signed = (label: "Cards" | "Results") =>

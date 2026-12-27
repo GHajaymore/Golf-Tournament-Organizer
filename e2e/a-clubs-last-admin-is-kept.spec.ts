@@ -1,6 +1,7 @@
 import { test, expect, closeAll } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { openSettingsTab } from "./settings-tabs";
+import { live } from "./live";
 import { prisma, makeClub, dropClub, makeEvent, signIn } from "./rounds-fixture";
 
 /**
@@ -17,7 +18,7 @@ import { prisma, makeClub, dropClub, makeEvent, signIn } from "./rounds-fixture"
  * The Golf Product Lead's ruling (22 Dec 2026, question 5): the same pattern as the last Commissioner on Staff &
  * access. The choice stays PRESSABLE and the refusal is said at the press, in these words: "You are this club's
  * only Admin and it has no Commissioner, so nobody would be left to run it. Make somebody else a Commissioner
- * first." A disabled radio does NOT count (it gives no reason). The other doors (remove, leave, delete the
+ * first." A greyed choice does NOT count (it gives no reason). The other doors (remove, leave, delete the
  * account, two Admins at once) are held against real rows in `a-club-keeps-somebody-to-run-it.audit.test.ts`.
  */
 
@@ -45,12 +46,14 @@ test("the only Admin of a club with no Commissioner picks Member on their own ro
     await page.goto(`/organization?bust=${Date.now()}`);
     await openSettingsTab(page, "Staff & access");
     const row = page.locator("tbody tr", { hasText: `${mark}-secretary@example.invalid` }).first();
-    const toMember = row.locator("label.seg-opt", { hasText: /^\s*Member\s*$/ });
-    await expect(toMember, "the secretary's own row has no Member choice").toBeVisible({ timeout: 30_000 });
+    // The role is a drop-down named for the person (the five screen repairs, 23 Dec 2026).
+    const role = row.getByLabel(/^Role for /);
+    await expect(role, "the secretary's own row has no role to choose").toBeVisible({ timeout: 30_000 });
 
-    // The choice stays pressable: a disabled radio is a refusal with no reason, and does not count.
-    await expect(toMember.locator("input"), "the Member choice is greyed out instead of refused, in words, at the press").toBeEnabled();
-    await toMember.click();
+    // The choice stays pressable: a greyed one is a refusal with no reason, and does not count.
+    await expect(role.locator('option[value="member"]'), "the Member choice is greyed out instead of refused, in words, at the press").toBeEnabled();
+    await live(role);
+    await role.selectOption("member");
     const yes = row.getByRole("button", { name: /^Yes — make / });
     await expect(yes, "picking Member did not ask first").toBeVisible();
     const answered = page.waitForResponse(
