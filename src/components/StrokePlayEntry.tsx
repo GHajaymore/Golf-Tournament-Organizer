@@ -18,6 +18,7 @@ import { DESK_CERTIFIED_SINCE, DESK_CHANGES_CERTIFIED } from "@/lib/domain/card-
 import { cardsAtTheClub, visibleSaveNote, lockedSaveNote, type SavedNote } from "@/lib/domain/save-note";
 import { saveScorecard, saveScorecards } from "@/app/actions/tournament";
 import { CardConflict } from "@/components/CardConflict";
+import { bringIntoView } from "@/lib/bring-into-view";
 import { DeskCertifiedCard } from "@/components/DeskCertifiedCard";
 import { cardGrossTotal } from "@/lib/domain/card-gross";
 import { ChangedOnCards } from "@/components/ChangedHole";
@@ -1298,18 +1299,19 @@ export function StrokePlayEntry({
             onChange={keepMine}
           />
           ) : (
-          <CardConflict
-            key={asking.id}
-            kind="opened"
-            whose={nameOf(asking.id)}
-            mine={asking.both.mine}
-            theirs={asking.both.theirs}
-            pars={pars}
-            firstHole={firstHole}
-            busy={pending}
-            onKeepMine={keepMine}
-            onTakeTheirs={takeTheirs}
-          />
+          <div key={asking.id} ref={bringIntoView}>
+            <CardConflict
+              kind="opened"
+              whose={nameOf(asking.id)}
+              mine={asking.both.mine}
+              theirs={asking.both.theirs}
+              pars={pars}
+              firstHole={firstHole}
+              busy={pending}
+              onKeepMine={keepMine}
+              onTakeTheirs={takeTheirs}
+            />
+          </div>
           )}
         </div>
       )}

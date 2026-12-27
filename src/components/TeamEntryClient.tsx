@@ -9,6 +9,7 @@ import { useSaveBeforeLeaving } from "@/components/useSaveBeforeLeaving";
 import { useKeptTyping } from "@/components/useKeptTyping";
 import { NotSavedYet } from "@/components/NotSavedYet";
 import { CardConflict } from "@/components/CardConflict";
+import { bringIntoView } from "@/lib/bring-into-view";
 import { ChangedOnCards } from "@/components/ChangedHole";
 import { useSaidOverCards } from "@/components/useSaidOver";
 import { cardCame, cardChosen, cardGoes, firstDrawn, foundHere, orderOnCard, theirsChosen, type CardOnSave, type SaveAnswer, type SaveCameTo, type SaveGone } from "@/lib/domain/card-saves";
@@ -736,18 +737,19 @@ export function TeamEntryClient({
       )}
 
       {asking?.both && (
-        <CardConflict
-          key={asking.key}
-          kind="opened"
-          whose={asking.on?.who}
-          mine={asking.both.mine}
-          theirs={asking.both.theirs}
-          pars={cardOn(asking.on?.t).pars}
-          firstHole={cardOn(asking.on?.t).firstHole}
-          busy={pending}
-          onKeepMine={() => choose("mine")}
-          onTakeTheirs={() => choose("theirs")}
-        />
+        <div key={asking.key} ref={bringIntoView}>
+          <CardConflict
+            kind="opened"
+            whose={asking.on?.who}
+            mine={asking.both.mine}
+            theirs={asking.both.theirs}
+            pars={cardOn(asking.on?.t).pars}
+            firstHole={cardOn(asking.on?.t).firstHole}
+            busy={pending}
+            onKeepMine={() => choose("mine")}
+            onTakeTheirs={() => choose("theirs")}
+          />
+        </div>
       )}
 
       {teams.length === 0 && (

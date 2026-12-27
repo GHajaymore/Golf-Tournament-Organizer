@@ -4,6 +4,7 @@ import { useStateHere } from "./useStateHere";
 import type { ReactNode } from "react";
 import { usePendingCard } from "./usePendingCard";
 import { CardConflict } from "./CardConflict";
+import { bringIntoView } from "@/lib/bring-into-view";
 import { ConcessionBeneath } from "./ConcessionBeneath";
 import { HoleByHoleCard } from "./HoleByHoleCard";
 import { matchStandingText, resolveMatch, storedMatchStart } from "@/lib/domain/match";
@@ -311,7 +312,7 @@ function StrokeCard(props: MatchStrokeKeeperProps & { onSpokenForAnother: (is: b
       {pageIsOld && <DrawThisPageAgain />}
 
       {question && (
-        <div style={{ marginBottom: 14 }}>
+        <div ref={bringIntoView} style={{ marginBottom: 14 }}>
           <CardConflict
             mine={question.mine}
             theirs={question.theirs}

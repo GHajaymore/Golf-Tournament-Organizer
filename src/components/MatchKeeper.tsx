@@ -887,24 +887,26 @@ function TapCard(props: MatchKeeperProps) {
       {entryMode === "holes" && (
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         {question && asked && (
-          <CardConflict
-            kind="tapped"
-            won={{ A: wonBy(sideA), H: "Halved", B: wonBy(sideB) }}
-            mine={question.mine}
-            theirs={question.theirs}
-            pars={props.pars ?? []}
-            firstHole={props.firstHole ?? 1}
-            onKeepMine={() => {
-              // Each hole asked about is said again, by somebody who has now seen the club's.
-              sender.again(question.mine, askedAbout(question));
-              goOnFrom(question.mine, asked.theirs, askedAbout(question));
-            }}
-            onTakeTheirs={() => {
-              // The club's, said by somebody who has seen both: a press too, where this phone's own may still land.
-              sender.theirs(askedAbout(question), question.mine, question.theirs, now.current.base);
-              goOnFrom(question.theirs, asked.theirs, askedAbout(question));
-            }}
-          />
+          <div ref={bringIntoView}>
+            <CardConflict
+              kind="tapped"
+              won={{ A: wonBy(sideA), H: "Halved", B: wonBy(sideB) }}
+              mine={question.mine}
+              theirs={question.theirs}
+              pars={props.pars ?? []}
+              firstHole={props.firstHole ?? 1}
+              onKeepMine={() => {
+                // Each hole asked about is said again, by somebody who has now seen the club's.
+                sender.again(question.mine, askedAbout(question));
+                goOnFrom(question.mine, asked.theirs, askedAbout(question));
+              }}
+              onTakeTheirs={() => {
+                // The club's, said by somebody who has seen both: a press too, where this phone's own may still land.
+                sender.theirs(askedAbout(question), question.mine, question.theirs, now.current.base);
+                goOnFrom(question.theirs, asked.theirs, askedAbout(question));
+              }}
+            />
+          </div>
         )}
         <div style={{ display: "flex", gap: 14, fontSize: 13 }}>
           <span>{sideA} <b>{aHoles}</b></span>
