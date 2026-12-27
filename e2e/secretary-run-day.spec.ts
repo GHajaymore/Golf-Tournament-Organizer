@@ -212,22 +212,53 @@ test("J9 secretary-finish: results final, two prizes awarded, the event finished
     await walk.press(award, "“Award prizes”");
     await page.waitForURL((u) => u.pathname === "/prizes" || u.pathname === "/money", { timeout: 30_000 });
 
-    // 3. The winner and the runner-up, chosen from each prize's list.
+    /**
+     * 3. The winner and the runner-up, awarded to the people each prize's list OFFERS, who must be the net leaders (F2, 27 Dec
+     * 2026). This awarded the first two players by seed, which stays green when the list opens on the wrong person.
+     *
+     * BY HAND, from the fixture and the Rules, never from the app. Every card is eighteen fours, 72 gross (`cardsIn`). The eight
+     * indexes are 10.0 to 17.0 in seed order, all on one set of tees (Blue, 71.5 / 125 / par 72). On one set of tees a higher
+     * index is given more strokes (Rules of Handicapping 6.1, 6.2a), so on equal gross the NET order is the seed order backwards:
+     * the eighth seed first, the seventh second. One row in full: index 17.0 is 17 × 125 / 113 + (71.5 − 72) = 18.3053, at 95%
+     * 17.39, 17 strokes, net 55; index 16.0 is 17.1991, 16.34, 16 strokes, net 56; index 10.0, the first seed, is 10.5619, 10.03,
+     * 10 strokes, net 62, last. So a list in seed order, in name order or in gross order (all level) puts somebody else on top.
+     */
     const players = await prisma.player.findMany({ where: { eventId: f.eventId }, orderBy: { seed: "asc" }, select: { id: true, name: true } });
-    const pick = async (category: string, who: { id: string; name: string }) => {
+    expect(players, "CONTROL: the fixture's field is not its eight").toHaveLength(8);
+    const netFirst = players[7];
+    const netSecond = players[6];
+    /** What a prize's list offers: each option's own words and the player it would award, in the list's order. */
+    const offeredBy = async (category: string) => {
       const list = page.getByLabel(`Winner of ${category}`).locator("visible=true").first();
       await expect(list, `DEAD END: Award prizes arrived at ${new URL(page.url()).pathname}, which has no winner list for “${category}” (NAV-3)`).toBeVisible({ timeout: 30_000 });
       await expect(list, `“${category}” cannot be awarded on a finished event`).toBeEnabled();
-      await walk.choose(list, who.id, `the winner of ${category}`);
+      const options = list.locator("option");
+      const offered: Array<{ words: string; id: string }> = [];
+      for (let i = 0, n = await options.count(); i < n; i++) {
+        offered.push({ words: ((await options.nth(i).textContent()) ?? "").trim(), id: (await options.nth(i).getAttribute("value")) ?? "" });
+      }
+      return { list, offered };
     };
-    await pick(winnerCat, players[0]);
-    await pick(runnerCat, players[1]);
+    const pick = async (category: string, place: number, leader: { id: string; name: string }) => {
+      const { list, offered } = await offeredBy(category);
+      // The places the list gives, in its own order: the first two it names are the net leaders, by name.
+      const placed = offered.filter((o) => /^\d+\. /.test(o.words)).map((o) => o.words.split(" · ")[0]);
+      expect(placed.slice(0, 2), `“${category}” does not list the net leaders first`).toEqual([`1. ${netFirst.name}`, `2. ${netSecond.name}`]);
+      // The list opens on the leader: under "Not awarded", its first name is the one in first place (one prize per player is off here).
+      expect(offered[1]?.words.split(" · ")[0], `“${category}” opens on somebody other than the net leader`).toBe(`1. ${netFirst.name}`);
+      // The person the list offers for THIS place, and the player that option would award.
+      const offer = offered.find((o) => o.words.startsWith(`${place}. `));
+      expect(offer?.id, `the option “${category}” gives place ${place} would not award ${leader.name}`).toBe(leader.id);
+      await walk.choose(list, offer!.id, `the winner of ${category}, as its list offers`);
+    };
+    await pick(winnerCat, 1, netFirst);
+    await pick(runnerCat, 2, netSecond);
     await expect
       .poll(async () => (await prisma.prize.findMany({ where: { id: { in: [winner.id, runner.id] } }, orderBy: { position: "asc" }, select: { winnerId: true } })).map((p) => p.winnerId), {
         message: "the two awards were not recorded",
         timeout: 30_000,
       })
-      .toEqual([players[0].id, players[1].id]);
+      .toEqual([netFirst.id, netSecond.id]);
     walk.stop();
 
     // The event reads finished, on a fresh load of the dashboard.
