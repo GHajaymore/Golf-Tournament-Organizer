@@ -1,9 +1,11 @@
 /*
- * THE CLUB'S LISTS OF PEOPLE ON A PHONE: Members and Staff & access (UI/UX review, 23 Dec 2026). Both are wider than
- * a phone, so the presses sat a sideways scroll away from the name they act on. Below 641px each row is drawn as a
- * card: the name first, then what is said about them, then the presses at 48px. ONE copy of the controls, laid out twice.
- * Above it only the column widths and the wrapping of a long name or address are said here.
- * Its own sheet, imported by the two screens, so a player's page never loads it. The child selectors outrank the
+ * THE CLUB'S LISTS OF PEOPLE WHERE THEY HAVE NO ROOM: Members, and Staff & access with its report of who can access what (UI/UX
+ * review, 23 Dec 2026). They are wider than a phone, so the presses sat a sideways scroll away from the name they act on. Where the
+ * list has under about 700px each row is drawn as a card: the name first, then what is said about them, then the presses at 48px.
+ * ONE copy of the controls, laid out twice. That is a window up to 700px, and one of 821px to 999px, where the console's side menu
+ * stands beside the list and takes the room (a tablet held upright, 27 Dec 2026). The card's rules are last in this file, so they
+ * win over the column widths above them; at every other width only those, and the wrapping of a long name or address, are said here.
+ * Its own sheet, imported by the screens that draw these lists, so a player's page never loads it. The child selectors outrank the
  * shared `.table` rules whichever sheet comes first.
  */
 /*
@@ -20,8 +22,8 @@
 .people-staff .people-line { min-width: 120px; overflow-wrap: anywhere; }
 .people-staff .people-role { min-width: 166px; }
 .people-staff .tag { white-space: normal; border-radius: var(--radius-md); }
-/* The Yes press carries the person's whole name; `.btn` never wraps, so a long one widened the column. */
-.people-role .btn { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+/* The Yes press carries the person's whole name; `.btn` never wraps, so a long one widened the column. Wrapped, it needs room above and below. */
+.people-role .btn { max-width: 100%; padding-block: 6px; white-space: normal; overflow-wrap: anywhere; text-align: left; }
 /* Below 1280 the Add staff box beside the list leaves it too little room, so the box goes under it. */
 @media (max-width: 1279px) {
   .page-split.people-split { grid-template-columns: minmax(0, 1fr) !important; }
@@ -32,8 +34,36 @@
   .table.people-members > tbody > tr > td { padding-inline: 6px; }
 }
 
+/*
+ * Entries: a row of boxes, 582px at a 1280 window beside the Add box (27 Dec 2026). The address and the phone stand under the name,
+ * and the columns are closer, so every box and the last press are on the screen. Not a card: it is worked down its columns.
+ */
+.table.people-entries > thead > tr > th,
+.table.people-entries > tbody > tr > td { padding-inline: 3px; }
+/* A drop-down here is as narrow as its words, so its arrow stands nearer the edge than `select.input`'s own, with that much room kept for it. */
+.people-entries select.input {
+  padding: 3px 17px 3px 4px; font-size: 13px; text-overflow: ellipsis;
+  background-position: calc(100% - 9px) calc(50% + 1px), calc(100% - 4px) calc(50% + 1px);
+}
+/* The name takes what the boxes leave, about 160px; the least it asks is less, so the row still fits while Remove is being asked. */
+.people-entries .people-name { min-width: 96px; overflow-wrap: anywhere; }
+.people-entries .people-reach {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin-top: 4px;
+  font-size: 13px; font-weight: 400; color: var(--color-text-muted);
+}
+.people-entries .people-reach .input { flex: 1 1 100%; min-width: 0; max-width: 280px; }
+
+/* The report of who can access what is read, never pressed, and as wide as the club has tournaments: it scrolls beside its names. */
+.table.people-report { min-width: 520px; }
+.table.people-report .people-in { text-align: center; }
+/* A tournament's name wraps over its column, between its words: on one line, one long name put the next tournament off the screen. */
+.table.people-report > thead > tr > th { white-space: normal; vertical-align: bottom; }
+
 @media (max-width: 640px) {
   .stat-grid.people-tiles { display: none; }
+}
+
+@media (max-width: 700px), (min-width: 821px) and (max-width: 999px) {
   .table.people-table,
   .table.people-table > thead,
   .table.people-table > tbody { display: block; width: 100%; min-width: 0; }
@@ -47,12 +77,16 @@
   .table.people-table > tbody > tr > td { width: auto; min-width: 0; padding: 0; border-bottom: 0; }
   /* The headings name columns that are gone. Members keeps Select all, and the word beside it. */
   .table.people-table > thead > tr > th:nth-child(n + 3),
-  .table.people-staff > thead { display: none; }
+  .table.people-staff > thead,
+  .table.people-report > thead { display: none; }
 
   .table.people-table > tbody > tr > .people-name { flex: 1 1 140px; overflow-wrap: anywhere; }
   .table.people-table > tbody > tr > .people-line { flex: 1 0 100%; overflow-wrap: anywhere; }
   .table.people-table > tbody > tr > .people-fact { flex: 0 1 auto; overflow-wrap: anywhere; }
   .table.people-table > tbody > tr > .people-fact::before { content: attr(data-label) ": "; color: var(--color-text-muted); }
+  /* The report: the role, then each tournament, on a line of its own. One they have no part in is left out of the card. */
+  .table.people-report > tbody > tr > .people-fact { flex: 1 0 100%; text-align: left; }
+  .table.people-report > tbody > tr > .people-none { display: none; }
   .table.people-table > tbody > tr > .people-do { flex: 1 0 auto; }
   .table.people-members > tbody > tr > .people-do,
   .table.people-table > tbody > tr > td[colspan] { flex: 1 0 100%; }

@@ -1,5 +1,5 @@
 "use client";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useOrgProfile } from "@/components/OrgProfileProvider";
 import {
   addOrganizationMember,
@@ -13,6 +13,7 @@ import type { OpenNamesakeNotice } from "@/lib/services/namesake-notice";
 import { Icon } from "./Icon";
 import { MoreInfo } from "./MoreInfo";
 import { useAction } from "./useAction";
+import { useWiderThanItsFrame } from "./useWiderThanItsFrame";
 import { roleName, orgRoleName } from "@/lib/roles";
 import { mayChangeMembership } from "@/lib/domain/membership-rule";
 import { describeOrgRoleChange, describeStaffRemoval } from "@/lib/access-roles";
@@ -156,6 +157,8 @@ export function OrganizationAccess({
       // Commissioner is told so, because making one is its way out (the last Admin's refusal names it, 22 Dec 2026).
       // The last Admin is pressable for the same reason as the last Commissioner, so the Admins are held at two too.
       commissionerCount: ownerCount === 0 ? 0 : Math.max(ownerCount, 2), adminCount: 2, targetIsActor: false });
+  const reportFrame = useRef<HTMLDivElement>(null);
+  const reportScrolls = useWiderThanItsFrame(reportFrame);
   const eventOnly = report.people.filter((p) => !p.orgRole);
 
   return (
@@ -558,14 +561,21 @@ export function OrganizationAccess({
           // is wider than its card whenever the club has several tournaments, so somebody without a
           // mouse could not reach the columns past the edge at all (found by the first accessibility
           // audit, 2026-10-13). A stop in the tab order with a name, and the arrow keys do the rest.
-          <div className="table-scroll" tabIndex={0} role="region" aria-label="Who is in which tournament — scroll sideways for more">
-            <table className="table" style={{ fontSize: 13, minWidth: 520 }}>
+          // Where it scrolls, and only there, a line above says so, to the eye and with its name: on a phone each person is a card.
+          <>
+          {reportScrolls && (
+            <p id={`${fid}-report-more`} className="text-muted" style={{ fontSize: 13, margin: "0 0 4px" }}>
+              Scroll sideways for more tournaments.
+            </p>
+          )}
+          <div ref={reportFrame} className="table-scroll" tabIndex={0} role="region" aria-label="Who is in which tournament" aria-describedby={reportScrolls ? `${fid}-report-more` : undefined}>
+            <table className="table people-table people-report" style={{ fontSize: 13 }}>
               <thead>
                 <tr>
                   <th style={{ minWidth: 170 }}>Person</th>
                   <th style={{ width: 90 }}>Org role</th>
                   {report.events.map((e) => (
-                    <th key={e.id} style={{ textAlign: "center", minWidth: 110 }}>
+                    <th key={e.id} className="people-in" style={{ minWidth: 110 }}>
                       {e.name || "Untitled"}
                     </th>
                   ))}
@@ -574,11 +584,11 @@ export function OrganizationAccess({
               <tbody>
                 {report.people.map((p) => (
                   <tr key={p.email}>
-                    <td>
+                    <td className="people-line">
                       <div style={{ fontWeight: 500 }}>{p.name || p.email}</div>
                       {p.name && <div className="text-muted" style={{ fontSize: 13 }}>{p.email}</div>}
                     </td>
-                    <td>
+                    <td className="people-fact" data-label="Org role">
                       {p.orgRole ? (
                         <span className={`tag ${p.orgRole === "owner" ? "tag-accent" : "tag-neutral"}`}>
                           {orgRoleName(p.orgRole)}
@@ -590,7 +600,7 @@ export function OrganizationAccess({
                     {report.events.map((e) => {
                       const a = p.access[e.id];
                       return (
-                        <td key={e.id} style={{ textAlign: "center" }}>
+                        <td key={e.id} className={a ? "people-in people-fact" : "people-in people-none"} data-label={e.name || "Untitled"}>
                           {a ? (
                             <span
                               className={`tag ${a.role === "admin" ? "tag-accent" : "tag-neutral"}`}
@@ -610,6 +620,7 @@ export function OrganizationAccess({
               </tbody>
             </table>
           </div>
+          </>
         )}
 
         {eventOnly.length > 0 && (
