@@ -1,0 +1,13 @@
+[
+ {
+  "what": "PS15: the save names as read the figure nobody had time to read. Red: E \"the save says the older number and the blank she had seen\"; D \"a figure that came with no number of its own\".",
+  "file": "src/lib/domain/page-presses.ts",
+  "from": "pressedUnread.some((record) => record !== null) ? read.map(",
+  "to": "pressedUnread.some((record) => record !== null && record.at < 0) ? read.map(",
+  "unit": [
+   "src/lib/__tests__/a-press-says-its-order.test.ts",
+   "src/lib/__tests__/every-press-is-judged-in-its-order.test.tsx",
+   "src/lib/__tests__/the-desk-says-the-order-of-its-presses.test.tsx"
+  ]
+ }
+]
