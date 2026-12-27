@@ -140,6 +140,7 @@ export function HoleByHoleCard({
   firstHole = 1,
   pickedUp,
   onPickUp,
+  seenPickedUp,
   voice = false,
   sync,
   refusal = "",
@@ -187,6 +188,11 @@ export function HoleByHoleCard({
    */
   pickedUp?: Record<string, boolean[]>;
   onPickUp?: (playerId: string, hole: number, on: boolean) => void;
+  /**
+   * Was the hole picked up as this person had SEEN it, where somebody else's answer has only just been drawn there? Null: it is as it shows.
+   * One button sets and takes off, so what a press means is read from that; the button goes on showing what the card holds.
+   */
+  seenPickedUp?: (playerId: string, hole: number) => boolean | null;
   /** The round's pin sheet, one entry per hole of the card. Empty for none. */
   pins?: PinSheet;
   /** The course's number for the first hole on this card — 10 on a back nine (`firstHoleOf`). */
@@ -660,7 +666,8 @@ export function HoleByHoleCard({
           // ONE WIDTH, pressed or not, so a press re-wraps neither the shots nor the button. 124px is the
           // least that holds the longer words in two lines (34px of the 44); past 204 they are one line.
           style={{ flex: "0 0 clamp(124px, 50%, 204px)", padding: "0 8px" }}
-          onToggle={(on) => {
+          onToggle={() => {
+            const on = !(seenPickedUp?.(lit.id, hole) ?? pickedAt(lit.id, hole));
             // The second half of a double tap is not "undo": it left the hole blank with nothing said.
             if (settle.refused() || (!on && settle.justTapped())) return;
             onPickUp(lit.id, hole, on);
@@ -922,7 +929,8 @@ function PickUpToggle({
   name: string;
   hole: number;
   on: boolean;
-  onToggle: (on: boolean) => void;
+  /** Pressed. What that means is the card's to say. */
+  onToggle: () => void;
   style?: React.CSSProperties;
   /** False until the page's script is running: a tap before then is lost. */
   live?: boolean;
@@ -937,7 +945,7 @@ function PickUpToggle({
       aria-label={`${name} picked up on hole ${hole}`}
       disabled={!live}
       aria-disabled={holding ? "true" : undefined}
-      onClick={() => onToggle(!on)}
+      onClick={onToggle}
       style={{
         minHeight: 44,
         fontSize: 14,

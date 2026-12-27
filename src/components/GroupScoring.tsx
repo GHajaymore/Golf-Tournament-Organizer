@@ -63,6 +63,9 @@ const saveSignedIn = async (stageId: string, partnerId: string, card: KeptHole[]
     : { ok: false, conflict: { revision: res.conflict.revision, strokes: keptCard(res.conflict.strokes, res.conflict.pickUps, card.length) }, ...ordered(res) };
 };
 
+/** What a card of the group is asked at a press: the press itself, which answers whether anything the club changed there is still not read, and what had been seen on a hole. */
+type PressesHere = { pressed: (hole: number, card: KeptHole[]) => boolean; seenOn: (hole: number) => { value: KeptHole } | null };
+
 type GroupScoringProps = {
   /**
    * How a partner's card is saved. The signed-in card's `saveScorecard` by
@@ -94,6 +97,8 @@ type GroupScoringProps = {
   me: CardPlayer;
   myStrokes: KeptHole[];
   onSetMine: (hole: number, value: KeptHole) => void;
+  /** What the holder had seen on a hole of their own card whose new figure they cannot have read yet (`useClubCard`). */
+  mySeenOn?: PressesHere["seenOn"];
   /** Where the holder's own holes are, from `PlayerCard`'s queue. */
   mySync: HoleSync[];
   /** The server's words for a refusal of the holder's own card. */
@@ -157,6 +162,7 @@ function GroupCards({
   me,
   myStrokes,
   onSetMine,
+  mySeenOn,
   mySync,
   myRefusal = "",
   myShutAs = "",
@@ -183,7 +189,7 @@ function GroupCards({
   /** The holes set aside on each partner's card, as their own queue reports them: named until they are pressed. */
   const [asides, setAsides] = useState<Record<string, AsideHole<KeptHole>[]>>({});
   /** Each partner's queue, for a press on one of their holes: it is told which hole, and the card goes. */
-  const presses = useRef<Record<string, (hole: number, card: KeptHole[]) => void>>({});
+  const presses = useRef<Record<string, PressesHere>>({});
 
   const report = useCallback((id: string, s: SyncStatus, holesNow: HoleSync[]) => {
     setStatuses((prev) => (prev[id]?.label === s.label && prev[id]?.tone === s.tone ? prev : { ...prev, [id]: s }));
@@ -214,11 +220,12 @@ function GroupCards({
     // A signed partner's card is not this phone's to write — a heard "Faye
     // five" included. The server refuses it too; this keeps it off the queue.
     if (isPartnerCardSigned(partners.find((p) => p.id === playerId)?.status)) return;
-    setNotes((prev) => (prev[playerId] ? { ...prev, [playerId]: "" } : prev));
     const next = [...(cardsNow.current[playerId] ?? [])];
     next[hole] = value;
     putCard(playerId, next);
-    presses.current[playerId]?.(hole, next);
+    // The line on what the club changed on this card stays while nobody can have read it.
+    if (presses.current[playerId]?.pressed(hole, next)) return;
+    setNotes((prev) => (prev[playerId] ? { ...prev, [playerId]: "" } : prev));
   };
   /** A partner's card certified while somebody was speaking takes none of it. */
   const shutAs = (id: string): ShutToSpeech => {
@@ -287,6 +294,10 @@ function GroupCards({
               const all: Record<string, KeptHole[]> = { [me.id]: myStrokes, ...cards };
               return {
                 pickedUp: Object.fromEntries(Object.entries(all).map(([id, card]) => [id, cardPickUps(card, pointsTable)])),
+                seenPickedUp: (id: string, hole: number) => {
+                  const seen = (id === me.id ? mySeenOn?.(hole) : presses.current[id]?.seenOn(hole)) ?? null;
+                  return seen && cardPickUps([seen.value], pointsTable)[0];
+                },
                 onPickUp: (id: string, hole: number, on: boolean) => {
                   // No par on the card, no figure to record (P44-B1): never a par of 4 put in.
                   const figure = pickUpFigure(pars, shotsOf(id), hole, holes);
@@ -355,7 +366,7 @@ function PartnerQueue({
   /** The same card as of this instant, a press not yet drawn included. */
   shown: () => KeptHole[];
   /** Where this card's queue is told of a press on one of its holes. */
-  presses: RefObject<Record<string, (hole: number, card: KeptHole[]) => void>>;
+  presses: RefObject<Record<string, PressesHere>>;
   holding: boolean;
   /** Absent: the signed-in card's own `saveScorecard`, looked up only when a card is sent. */
   save?: PartnerSave;
@@ -389,7 +400,7 @@ function PartnerQueue({
     take: (taken) => onTheirs(partner.id, partner.name, taken),
   });
 
-  const { push, recovered, recoveredOver, clearRecovered, aside, pressed } = queue;
+  const { push, recovered, recoveredOver, clearRecovered, aside, pressed, seenOn } = queue;
   // Through a ref: both are made anew at every render, and the copy is taken up once.
   const club = useRef({ inDoubt: queue.inDoubt, reopen: queue.reopen });
   club.current = { inDoubt: queue.inDoubt, reopen: queue.reopen };
@@ -399,8 +410,8 @@ function PartnerQueue({
    * A card nobody presses is not sent: a partner's blank one was, the moment this view opened (11 Oct 2026).
    */
   useEffect(() => {
-    presses.current[partner.id] = pressed;
-  }, [presses, partner.id, pressed]);
+    presses.current[partner.id] = { pressed, seenOn };
+  }, [presses, partner.id, pressed, seenOn]);
 
   useEffect(() => {
     if (!recovered) return;
