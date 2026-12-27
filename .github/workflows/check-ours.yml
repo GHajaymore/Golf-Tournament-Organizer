@@ -1,0 +1,64 @@
+name: Check (scenario)
+# Throwaway: one machine; one tournament of e2e/scenarios with EVERY phase, by the same script a round uses.
+# Put on a check/scenario-* branch by run-scenario.sh, never merged.
+on:
+  push:
+    branches: ["check/scenario-*"]
+permissions:
+  contents: read
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tourneyhq_ci
+  PRISMA_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tourneyhq_ci
+  SHADOW_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tourneyhq_shadow
+  ADMIN_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+  NEXT_TELEMETRY_DISABLED: "1"
+  NODE_OPTIONS: --max-old-space-size=6144
+jobs:
+  scenario:
+    name: One tournament, every phase
+    runs-on: ubuntu-latest
+    timeout-minutes: 110
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
+      options: --ipc=host --user 1001
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: tourneyhq_ci
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          database-host: postgres
+      - name: Every phase of the tournament
+        shell: bash
+        run: |
+          set +e
+          KEY="${GITHUB_REF_NAME#check/scenario-}"; KEY="${KEY%%-*}"
+          node scripts/qa/round.mjs S1 --build --no-audit --only=scenarios --scenario="$KEY" | tee scenario-output.txt
+          tail -40 .qa/rounds/S1/scenario-"$KEY"/*.run.log | cut -c1-400
+          # Only the round's own word for a tournament walked to its end is a pass, and every phase must have left its log.
+          grep -Eq "scenario $KEY \(.*\): clean" scenario-output.txt || { echo "::error::tournament $KEY did not finish"; exit 1; }
+          WANT=$(node -e 'import("./scripts/qa/layers.mjs").then(m=>console.log(m.SCENARIOS.find(s=>s.key===process.argv[1]).phases.length))' "$KEY")
+          GOT=$(ls .qa/rounds/S1/scenario-"$KEY"/*.run.log | wc -l)
+          echo "phases walked: $GOT of $WANT"; [ "$GOT" = "$WANT" ]
+      - name: Keep what it wrote
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: scenario
+          include-hidden-files: true
+          path: |
+            .qa/rounds/
+            .qa/tmp/
+          retention-days: 7
