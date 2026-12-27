@@ -151,6 +151,24 @@ const isLive = (page: Page) =>
     return !!box && Object.keys(box).some((k) => k.startsWith("__reactFiber$"));
   });
 
+/**
+ * WHEN THE CARD WAS DRAWN, AND WHEN ITS PAD WOKE, on the clock and not on Playwright's step (2026-12-27). An `expect` looks
+ * at 100, 350, 850, 1,350, 1,850 and 2,350 ms, so every figure this file printed was one of those: a card there at 1,860 was
+ * written down as 2,349 and failed a limit of 2,000. The page looks at every frame instead. Started BEFORE the press it
+ * times; the time is the page's `Date.now()`, and the browser is on this machine, so it is the same clock as the test's.
+ */
+const cardAndPad = (page: Page) =>
+  Promise.all([
+    page.waitForFunction(() => {
+      const box = document.querySelector('[aria-label="Strokes on hole 1"]');
+      return box && box.getClientRects().length > 0 ? Date.now() : 0;
+    }, null, { polling: "raf", timeout: 60_000 }).then((h) => h.jsonValue()),
+    page.waitForFunction(() => {
+      const pad = document.querySelector(".sc-pad button:not(:disabled)");
+      return pad && pad.getClientRects().length > 0 ? Date.now() : 0;
+    }, null, { polling: "raf", timeout: 60_000 }).then((h) => h.jsonValue()),
+  ]);
+
 async function phone(browser: import("@playwright/test").Browser, baseURL: string | undefined, testInfo: import("@playwright/test").TestInfo) {
   const u = testInfo.project.use;
   return browser.newContext({
@@ -199,12 +217,13 @@ test.describe("a round code on slow 3G", () => {
 
       await me.click();
       // The one confirmation (2026-11-04): drawn on the phone, no trip to the server.
+      const seen = cardAndPad(page);
       await page.getByRole("button", { name: "Yes, that's right" }).click();
-      await expect(page.getByLabel("Strokes on hole 1")).toBeVisible({ timeout: 60_000 });
-      const card = Date.now() - opened;
-      const pad = page.getByRole("button", { name: /Par$/ }).first();
-      await expect(pad).toBeEnabled({ timeout: 60_000 });
-      const ready = Date.now() - opened;
+      const [cardAt, padAt] = await seen;
+      const card = cardAt - opened;
+      const ready = padAt - opened;
+      await expect(page.getByLabel("Strokes on hole 1")).toBeVisible();
+      await expect(page.getByRole("button", { name: /Par$/ }).first()).toBeEnabled();
       const w = net.weighed();
 
       console.log(
@@ -248,11 +267,13 @@ test.describe("a round code on slow 3G", () => {
       await page.waitForTimeout(1_500);
       const tapped = Date.now() - opened;
       await me.click();
+      const seen = cardAndPad(page);
       await page.getByRole("button", { name: "Yes, that's right" }).click();
-      await expect(page.getByLabel("Strokes on hole 1")).toBeVisible({ timeout: 60_000 });
-      const card = Date.now() - opened;
-      await expect(page.getByRole("button", { name: /Par$/ }).first()).toBeEnabled({ timeout: 60_000 });
-      const ready = Date.now() - opened;
+      const [cardAt, padAt] = await seen;
+      const card = cardAt - opened;
+      const ready = padAt - opened;
+      await expect(page.getByLabel("Strokes on hole 1")).toBeVisible();
+      await expect(page.getByRole("button", { name: /Par$/ }).first()).toBeEnabled();
       console.log(
         `[3g human pace] from opening /play: box drawn ${drawn} ms, Continue pressed ${pressed} ms (page live then: ${liveAtPress ? "yes" : "no"}) · ` +
           `names ${names} ms · name tapped ${tapped} ms · card drawn ${card} ms · pad takes a score ${ready} ms — ` +
@@ -299,13 +320,14 @@ test.describe("a round code on slow 3G", () => {
       await expect(yes).toBeVisible();
       // THE PROMISE: from the confirmed name to a pad that takes a score.
       net.reset();
+      const seen = cardAndPad(page);
       t = Date.now();
       await yes.click();
-      await expect(page.getByLabel("Strokes on hole 1")).toBeVisible({ timeout: 60_000 });
-      const cardDrawn = Date.now() - t;
-      const pad = page.getByRole("button", { name: /Par$/ }).first();
-      await expect(pad).toBeEnabled({ timeout: 60_000 });
-      const cardLive = Date.now() - t;
+      const [cardAt, padAt] = await seen;
+      const cardDrawn = cardAt - t;
+      const cardLive = padAt - t;
+      await expect(page.getByLabel("Strokes on hole 1")).toBeVisible();
+      await expect(page.getByRole("button", { name: /Par$/ }).first()).toBeEnabled();
       // The claim's answer can still be closing when the pad wakes; weigh it once it has.
       await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});
       const w = net.weighed();
