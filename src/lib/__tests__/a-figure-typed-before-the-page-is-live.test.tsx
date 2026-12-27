@@ -268,6 +268,19 @@ describe("a figure typed before the page is live", () => {
     await leaves();
     expect([kept, sent, box().value]).toEqual([[], [], "30"]);
   });
+
+  it("what stood in a password box is not kept on it, and in a text box it is", () => {
+    const keptIn = (type: string) => {
+      const el = { tagName: "INPUT", type, value: "zz stood" } as unknown as Pressable;
+      const hears = theFirstScript();
+      hears("focusin", el);
+      hears("beforeinput", el);
+      el.value = "zz typed";
+      hears("input", el);
+      return (el as unknown as { __thqStood?: string }).__thqStood;
+    };
+    expect([keptIn("password"), keptIn("text")]).toEqual([undefined, "zz stood"]);
+  });
 });
 
 /**
