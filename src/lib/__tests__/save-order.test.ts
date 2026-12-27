@@ -393,6 +393,56 @@ describe("a match's first stroke card starts from its match", () => {
   });
 });
 
+/**
+ * A LOWER NUMBER IS NEVER A PERMISSION (27 Dec 2026). A page may say the number of the card from before a figure it has just drawn, for its person had
+ * not seen that figure. Said of a card, the lower of two numbers it has had can only ask about more: over everything a hole can hold, be stamped
+ * with and have been told, it writes nothing the higher one would not. Beside each stands a hole nobody disputes, one that is disputed, or none.
+ */
+describe("two numbers a card has had, and one save", () => {
+  const NO = 3;
+  const CELLS: SavedCell[] = [null, 4, 5, "P"];
+  const STAMPS: Sends["holes"] = [null, ...[1, 2, 3].flatMap((no) => ([null, 4, 5] as SavedCell[]).map((value) => ({ no, value })))];
+  const NUMBERS = [0, 1, 2, 3].flatMap((low) => [1, 2, 3].filter((high) => high > low).map((high) => ({ low, high })));
+  /** The second hole: not pressed; pressed as it was read, by nobody since; and one somebody has written at the last number. */
+  const BESIDE: { stamp: Sends["holes"][number]; press: number | null }[] = [
+    { stamp: null, press: null },
+    { stamp: null, press: 2 },
+    { stamp: { no: NO, value: 6 }, press: 2 },
+  ];
+
+  it("the lower never writes a hole the higher would not", () => {
+    const wrong: string[] = [];
+    const count = { both: 0, higherAlone: 0, neither: 0 };
+    for (const beside of BESIDE)
+      for (const stored of CELLS)
+        for (const stamp of STAMPS)
+          for (const last of [null, 0, 1, -1, 2, -2])
+            for (const over of last === null ? [undefined] : [undefined, stamp?.no])
+              for (const press of [null, 1, 2])
+                for (const sent of [null, 4, 5])
+                  for (const read of [undefined, null, 4, 5]) {
+                    const sends: Sends = { holes: [stamp, beside.stamp], pages: last === null ? [] : [{ key: "ann.one", last: [last, 0], ...(over !== undefined ? { over } : {}) }] };
+                    const writes = (seen: number): number[] => {
+                      const judged = judgeSave({ page: page("one", [press, beside.press], seen), writeNo: NO, sends, sent: [sent, 7], stored: [stored, 6], read: read === undefined ? null : [read, 6] });
+                      return judged.ok ? judged.write : [];
+                    };
+                    for (const { low, high } of NUMBERS) {
+                      const [lower, higher] = [writes(low), writes(high)];
+                      if (lower.some((hole) => !higher.includes(hole))) wrong.push(JSON.stringify({ stored, stamp, last, over, press, sent, read, beside, low, high, lower, higher }));
+                      count[lower.length > 0 ? "both" : higher.length > 0 ? "higherAlone" : "neither"] += 1;
+                    }
+                  }
+    expect(wrong.slice(0, 5)).toEqual([]);
+    // CONTROL: the sweep has holes that both write, that only the higher does, and that neither may.
+    expect(Object.entries(count).filter(([, times]) => times === 0)).toEqual([]);
+  });
+
+  it("CONTROL: a number the card has never had writes nothing at all where the read is all it has to go by", () => {
+    const at = (seen: number) => judgeSave({ page: page("one", [1, null, null], seen), writeNo: NO, sends: NOTHING, sent: [5, 4, 4], stored: [4, 4, 4], read: [4, 4, 4] });
+    expect([at(NO), at(NO + 1)]).toEqual([{ ok: true, write: [0], took: [0], notIn: [] }, { ok: false, disputed: [0] }]);
+  });
+});
+
 describe("the order a save was posted with", () => {
   const good = { p: "zzpage0001", seen: 3, n: [1, null, 2] };
   it("is taken as it is, a short list filled with holes nobody pressed", () => {

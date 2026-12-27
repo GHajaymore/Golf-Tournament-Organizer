@@ -10,6 +10,7 @@ import { builtScreenPaths } from "./console/index";
 import { sweep, keyOf, ratchet, knownFile, knownFor, SWEEP_WIDTH, REASON_WITHIN_PX, type Violation } from "./console-sweep";
 import { controlsOn, inventoryLine, screenLine } from "./form-controls";
 import { joinFormControls } from "../scripts/qa/form-controls.mjs";
+import { live } from "./live";
 
 /**
  * THE CONSOLE SWEEP (master backlog J51, the part left unbuilt): every screen
@@ -219,6 +220,7 @@ test.describe("the console sweep", () => {
       const day = dayFromNow(10);
       await prisma.event.update({ where: { id: f.eventId }, data: { dates: "Saturday medal", startOn: day, endOn: day } });
       await page.goto(`/dashboard?bust=${Date.now()}`);
+      await live(page.getByRole("button", { name: "Publish to players" }).first(), "Publish to players");
       await page.getByRole("button", { name: "Publish to players" }).first().click();
       const dialog = page.getByRole("dialog");
       await expect(dialog.getByRole("region", { name: "Still open" })).toBeVisible({ timeout: 15_000 });

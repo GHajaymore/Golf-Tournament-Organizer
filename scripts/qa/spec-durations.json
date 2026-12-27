@@ -38,6 +38,7 @@
    "e2e/a-prize-amount-typed-as-the-phone-is-turned.spec.ts": 26.6,
    "e2e/a-prize-waits-for-the-result.spec.ts": 4.5,
    "e2e/a-refusal-is-by-its-press.spec.ts": 110,
+   "e2e/a-question-comes-into-view.spec.ts": 75,
    "e2e/a-refusal-is-seen-where-it-was-pressed.spec.ts": 7.5,
    "e2e/a-refusal-stays-put.spec.ts": 1.8,
    "e2e/a-refused-signature-says-why.spec.ts": 18.7,
@@ -273,6 +274,7 @@
    "e2e/round-allowance.spec.ts": 25.4,
    "e2e/round-changes-after-scores.spec.ts": 16.1,
    "e2e/round-code-before-the-script.spec.ts": 35.1,
+   "e2e/a-stake-typed-before-the-script.spec.ts": 5.1,
    "e2e/round-code-box-starts-empty.spec.ts": 2.1,
    "e2e/round-code-certify-and-result.spec.ts": 16.6,
    "e2e/round-code-decided-match.spec.ts": 10.2,
@@ -383,7 +385,9 @@
    "e2e/skins-card-holes.spec.ts": 10,
    "e2e/a-certified-card-and-a-late-score.spec.ts": 90,
    "e2e/change-my-card.spec.ts": 310,
-   "e2e/whole-roster-in-one-press.spec.ts": 32
+   "e2e/whole-roster-in-one-press.spec.ts": 32,
+   "e2e/certify-pressed-while-a-save-is-out.spec.ts": 25,
+   "e2e/an-imported-score-is-asked-about.spec.ts": 120
   },
   "desktop": {
    "e2e/a-bill-split-by-percent-is-split-as-typed.spec.ts": 18.2,
@@ -422,6 +426,7 @@
    "e2e/a-prize-amount-typed-as-the-phone-is-turned.spec.ts": 0,
    "e2e/a-prize-waits-for-the-result.spec.ts": 5.5,
    "e2e/a-refusal-is-by-its-press.spec.ts": 35,
+   "e2e/a-question-comes-into-view.spec.ts": 18,
    "e2e/a-refusal-is-seen-where-it-was-pressed.spec.ts": 0,
    "e2e/a-refusal-stays-put.spec.ts": 2.2,
    "e2e/a-refused-signature-says-why.spec.ts": 21.7,
@@ -657,6 +662,7 @@
    "e2e/round-allowance.spec.ts": 22.2,
    "e2e/round-changes-after-scores.spec.ts": 12.2,
    "e2e/round-code-before-the-script.spec.ts": 0,
+   "e2e/a-stake-typed-before-the-script.spec.ts": 0,
    "e2e/round-code-box-starts-empty.spec.ts": 1,
    "e2e/round-code-certify-and-result.spec.ts": 19.3,
    "e2e/round-code-decided-match.spec.ts": 9.3,
@@ -767,7 +773,9 @@
    "e2e/skins-card-holes.spec.ts": 10,
    "e2e/a-certified-card-and-a-late-score.spec.ts": 0,
    "e2e/change-my-card.spec.ts": 0,
-   "e2e/whole-roster-in-one-press.spec.ts": 32
+   "e2e/whole-roster-in-one-press.spec.ts": 32,
+   "e2e/certify-pressed-while-a-save-is-out.spec.ts": 0,
+   "e2e/an-imported-score-is-asked-about.spec.ts": 0
   },
   "small-phone": {
    "e2e/a-bill-split-by-percent-is-split-as-typed.spec.ts": 0,
@@ -806,6 +814,7 @@
    "e2e/a-prize-amount-typed-as-the-phone-is-turned.spec.ts": 0,
    "e2e/a-prize-waits-for-the-result.spec.ts": 6.2,
    "e2e/a-refusal-is-by-its-press.spec.ts": 110,
+   "e2e/a-question-comes-into-view.spec.ts": 60,
    "e2e/a-refusal-is-seen-where-it-was-pressed.spec.ts": 7.5,
    "e2e/a-refusal-stays-put.spec.ts": 1.7,
    "e2e/a-refused-signature-says-why.spec.ts": 0,
@@ -1041,6 +1050,7 @@
    "e2e/round-allowance.spec.ts": 3,
    "e2e/round-changes-after-scores.spec.ts": 0,
    "e2e/round-code-before-the-script.spec.ts": 0,
+   "e2e/a-stake-typed-before-the-script.spec.ts": 0,
    "e2e/round-code-box-starts-empty.spec.ts": 1.9,
    "e2e/round-code-certify-and-result.spec.ts": 16.2,
    "e2e/round-code-decided-match.spec.ts": 9.2,
@@ -1151,7 +1161,9 @@
    "e2e/skins-card-holes.spec.ts": 10,
    "e2e/a-certified-card-and-a-late-score.spec.ts": 0,
    "e2e/change-my-card.spec.ts": 0,
-   "e2e/whole-roster-in-one-press.spec.ts": 32
+   "e2e/whole-roster-in-one-press.spec.ts": 32,
+   "e2e/certify-pressed-while-a-save-is-out.spec.ts": 25,
+   "e2e/an-imported-score-is-asked-about.spec.ts": 120
   }
  }
 }

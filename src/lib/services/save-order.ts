@@ -4,7 +4,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { firstHoleForRound, holeNumber } from "@/lib/domain/hole-number";
 import { asDrawn, type Sides } from "@/lib/domain/drawn-as-seen";
-import { asRead, type MatchStands } from "@/lib/domain/match-started-from";
+import { asRead, holesIn, type MatchStands } from "@/lib/domain/match-started-from";
 import {
   cleanSaveFrom,
   clearedAt,
@@ -20,6 +20,7 @@ import {
   readSends,
   sendsAfter,
   sendsColumn,
+  sendsOfAMovedCard,
   sendsOfANewCard,
   type Page,
   type SavedCell,
@@ -116,6 +117,40 @@ export const numberAfter = (card: CardInOrder, after: readonly SavedCell[]): num
 export const stampsOfTheFirst = (card: CardInOrder, after: readonly SavedCell[], page: Page | null, took: readonly number[]): { sends: string; writeNo: number } => ({
   sends: stampsOf(card, after, page, took).sends,
   writeNo: card.writeNo + 1,
+});
+
+/**
+ * A SCORE THE CLUB PUTS THERE ITSELF, FROM NO PAGE (27 Dec 2026): a file of scores, a match worked again from its cards, a
+ * league's halved match. Each changed the figure and said nothing of it, so a phone whose press was made on the older figure
+ * found no write since the one it had seen, and its save went over the club's with nobody asked. How each says it:
+ *   holes   each hole whose figure changed, as an ordinary save's do
+ *   whole   every hole, changed or not: a Final result stands over all of them
+ *   worked  each hole whose result changed, kept under the Clear it was under: a match worked again is no Clear, whatever is blank after
+ * One put over the whole match that leaves every hole blank is no Clear either. An entry put back stamps itself (`match-started-from.ts`).
+ * What changes nothing stamps nothing, and nobody is asked about it.
+ */
+export type PutByTheClub = "holes" | "whole" | "worked";
+export function stampsOfTheClub(card: CardInOrder, after: readonly SavedCell[], how: PutByTheClub): { sends: string; writeNo?: { increment: 1 } } {
+  if (how === "holes") return stampsOf(card, after, null, []);
+  const no = card.writeNo + 1;
+  if (how === "whole" && after.some((v) => v !== null)) {
+    return { sends: sendsColumn(sendsAfter({ sends: card.sends, no, before: card.before, after, page: null, took: [], whole: true })), writeNo: { increment: 1 } };
+  }
+  const moved = after.flatMap((v, i) => (how === "whole" || v !== (card.before[i] ?? null) ? [i] : []));
+  const sends = sendsColumn(sendsOfAMovedCard({ match: card.sends, no, holds: after, moved }));
+  return moved.length > 0 ? { sends, writeNo: { increment: 1 } } : { sends };
+}
+
+/** The same, for a card a file begins. One with no figure on it is a blank card given out (`blankCardFrom`), and stays at the number it starts from. */
+export const stampsOfTheClubsFirst = (starts: { writeNo: number; sends: Sends }, after: readonly SavedCell[]): { sends: string; writeNo: number } =>
+  after.some((v) => v !== null) ? stampsOfTheFirst({ ...starts, before: [] }, after, null, []) : { writeNo: starts.writeNo, sends: sendsColumn(starts.sends) };
+
+/** What a write of the club's own reads of a match to stamp it, and the match in the order of its writes, as its row was read. */
+export const IN_ORDER = { holes: true, writeNo: true, sends: true } as const;
+export const matchInOrder = (row: { writeNo: number; sends: string; holes: string }, holes: number): CardInOrder => ({
+  writeNo: row.writeNo,
+  sends: readSends(row.sends, holes),
+  before: holesIn(row.holes),
 });
 
 /** Where a card nobody has begun is: in a match, or in no match, under its key on its round (`cardKey`, `domain/save-order.ts`). */
@@ -242,6 +277,26 @@ export interface PressOnTheWhole {
  * by; where one has come in since, the match is read again and the press judged again, and after this many it is refused in words.
  */
 export const JUDGED_AT_MOST = 4;
+
+/** What a write of the club's own names in its WHERE beside what it read: the presses, and the number they were read at. */
+export type StillInOrder = { writeNo: number; sends: string };
+export const stillInOrder = (row: StillInOrder): StillInOrder => ({ writeNo: row.writeNo, sends: row.sends });
+/**
+ * A WRITE OF THE CLUB'S OWN, OVER THE PRESSES AS THEY ARE. A press can land between the read and the write and move nothing the write
+ * names; written over, it would be gone from what is kept, and an older one still on its way would land. So the write names the presses
+ * (`still`), and where only they have moved the row is read and written again, on the client it was given. `read` asks for the row as the
+ * caller read it: null where anything else of it has moved, and then nothing is written, as before. Answers how many rows it wrote.
+ */
+export async function overThePresses<D, R extends StillInOrder>(db: D, read: (db: D) => Promise<R | null>, write: (db: D, row: R, still: StillInOrder) => Promise<number>): Promise<number> {
+  for (let tried = 0; tried < JUDGED_AT_MOST; tried += 1) {
+    const row = await read(db);
+    if (row === null) return 0;
+    const count = await write(db, row, stillInOrder(row));
+    if (count > 0) return count;
+  }
+  return 0;
+}
+
 export function pressInOrder(input: {
   /** The save's page, or null: it says no order, and its door's own questions are all there is. */
   page: Page | null;

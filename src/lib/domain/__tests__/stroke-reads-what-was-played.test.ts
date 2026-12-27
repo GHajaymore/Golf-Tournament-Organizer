@@ -1,13 +1,6 @@
 import { describe, it, expect } from "vitest";
-import {
-  computeStrokeCard,
-  expandDigitRuns,
-  parseStrokesTranscript,
-  rankStrokeIndex,
-  readScoreToken,
-  strokesReceivedOnHolesPlayed,
-  transcriptTokens,
-} from "@/lib/domain/stroke";
+import { expandDigitRuns, parseStrokesTranscript, readScoreToken, transcriptTokens } from "@/lib/domain/spoken-figures";
+import { computeStrokeCard, rankStrokeIndex, strokesReceivedOnHolesPlayed } from "@/lib/domain/stroke";
 
 /**
  * WHAT `stroke.ts` COUNTS IS WHAT WAS PLAYED, AND WHAT WAS SAID (2026-11-02).
@@ -114,7 +107,12 @@ describe("golf's words for a score read as strokes relative to the hole's par", 
   });
 
   it("\"on the 18th\" is not three more holes", () => {
-    expect(parseStrokesTranscript("five on the 18th", [4, 4, 4, 4], 0)).toEqual([5]);
+    // Read from the 1st it was [5] until 26 Dec 2026, and that 5 went on the 1st. A hole that is not the score's own says the reader
+    // is counting from somewhere else, so nothing is placed (Golf Product Lead).
+    expect(parseStrokesTranscript("five on the 18th", [4, 4, 4, 4], 0)).toEqual([]);
+    expect(parseStrokesTranscript("five on the 1st", [4, 4, 4, 4], 0)).toEqual([5]);
+    expect(parseStrokesTranscript("five on the 18th", new Array<number>(18).fill(4), 17)).toEqual([5]);
+    expect(parseStrokesTranscript("five on the 18th", new Array<number>(9).fill(4), 8, 10), "a back nine's own number").toEqual([5]);
     expect(expandDigitRuns(["18th"])).toEqual(["18th"]);
     expect(expandDigitRuns(["#18"])).toEqual(["#18"]);
   });

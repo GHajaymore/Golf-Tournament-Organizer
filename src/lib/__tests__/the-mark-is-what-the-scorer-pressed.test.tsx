@@ -133,7 +133,7 @@ const SCREENS: Screen[] = [
     ...holeView("ben", pendingKey("s1", "ben")),
     show: (card) => (
       <GroupScoring
-        stageId="s1" holes={HOLES} pars={PARS} yards={[]} strokeIndex={[1, 2, 3]} me={{ id: "ann", name: "Ann Zz" }} myStrokes={BLANK} onSetMine={() => {}}
+        stageId="s1" holes={HOLES} pars={PARS} yards={[]} strokeIndex={[1, 2, 3]} me={{ id: "ann", name: "Ann Zz" }} myStrokes={BLANK} onSetMine={() => {}} mySeenOn={() => null}
         mySync={["sent", "sent", "sent"]} holding={() => false} partners={[{ id: "ben", name: "Ben Zz", strokes: card, revision: "" }]} pointsTable="standard"
       />
     ),

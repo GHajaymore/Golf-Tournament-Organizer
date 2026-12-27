@@ -283,7 +283,7 @@ afterEach(() => {
 describe("a card made on the scorer's phone, and its player gone from the page", () => {
   const group = (keptBy: CardsKeptBy | null) => (
     <GroupScoring
-      stageId="r1" holes={3} pars={[4, 4, 4]} yards={[]} strokeIndex={[]} me={{ id: "ann", name: "zz-Ann" }} myStrokes={[4, 4, 4]} onSetMine={() => {}}
+      stageId="r1" holes={3} pars={[4, 4, 4]} yards={[]} strokeIndex={[]} me={{ id: "ann", name: "zz-Ann" }} myStrokes={[4, 4, 4]} onSetMine={() => {}} mySeenOn={() => null}
       mySync={["sent", "sent", "sent"]} holding={() => false} keptBy={keptBy}
       partners={[{ id: "bea", name: "zz-Bea", strokes: [n, n, n], revision: "zz", writeNo: 0 }]}
     />

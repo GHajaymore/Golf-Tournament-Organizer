@@ -11,6 +11,10 @@ import type { PinSheet } from "@/lib/domain/pin-sheet";
 import { cardPickUps, pickUpFigure, type PointsTable } from "@/lib/domain/card-points";
 import { figuresOf, holedIn, keptCard, marksOf, pickedUpAt, type KeptHole } from "@/lib/domain/phone-card";
 import { isPartnerCardSigned } from "@/lib/domain/card-approval";
+import type { ShutToSpeech } from "@/lib/domain/spoken-holes";
+import { distinctLabels } from "@/lib/format";
+import { SpokenLeft, useSpokenLeft } from "./SpokenLeft";
+import type { ToldKept } from "./useSaidOver";
 import type { DrawnFor } from "@/lib/domain/card-drawn-for";
 import { ordered, type SaveFrom } from "@/lib/domain/save-order";
 
@@ -59,6 +63,11 @@ const saveSignedIn = async (stageId: string, partnerId: string, card: KeptHole[]
     : { ok: false, conflict: { revision: res.conflict.revision, strokes: keptCard(res.conflict.strokes, res.conflict.pickUps, card.length) }, ...ordered(res) };
 };
 
+/** A press on a hole of one card: it answers whether anything the club changed on that card is still not read. */
+type PressOn = (hole: number, card: KeptHole[]) => boolean;
+/** What had been seen on a hole whose new figure nobody can have read yet (`useClubCard`). Null: what it shows. */
+type SeenOn = (hole: number) => { value: KeptHole } | null;
+
 type GroupScoringProps = {
   /**
    * How a partner's card is saved. The signed-in card's `saveScorecard` by
@@ -90,10 +99,22 @@ type GroupScoringProps = {
   me: CardPlayer;
   myStrokes: KeptHole[];
   onSetMine: (hole: number, value: KeptHole) => void;
+  /** The holder's own card's. Theirs is not kept here, and nothing on the screen would show that it was left out. */
+  mySeenOn: SeenOn;
   /** Where the holder's own holes are, from `PlayerCard`'s queue. */
   mySync: HoleSync[];
   /** The server's words for a refusal of the holder's own card. */
   myRefusal?: string;
+  /** How the holder's own card is shut to a spoken score, and what stops the microphone from outside: both as `HoleByHoleCard` has them. */
+  myShutAs?: ShutToSpeech;
+  stopMic?: number;
+  onMicLost?: () => void;
+  /**
+   * What was said and not put in, by player, kept by the screen above: this view goes when she looks at Me or the full card, and a
+   * line about a score she thinks went in must be there when she comes back, and on her own card before she certifies it. Absent:
+   * kept here.
+   */
+  saidLeft?: ToldKept;
   partners: GroupPartner[];
   /** The tournament takes whole cards only: keep them on the phone until whole. */
   holding: (strokes: (number | null)[]) => boolean;
@@ -143,8 +164,13 @@ function GroupCards({
   me,
   myStrokes,
   onSetMine,
+  mySeenOn,
   mySync,
   myRefusal = "",
+  myShutAs = "",
+  stopMic,
+  onMicLost,
+  saidLeft,
   partners,
   holding,
   startHole = 1,
@@ -165,7 +191,9 @@ function GroupCards({
   /** The holes set aside on each partner's card, as their own queue reports them: named until they are pressed. */
   const [asides, setAsides] = useState<Record<string, AsideHole<KeptHole>[]>>({});
   /** Each partner's queue, for a press on one of their holes: it is told which hole, and the card goes. */
-  const presses = useRef<Record<string, (hole: number, card: KeptHole[]) => void>>({});
+  const presses = useRef<Record<string, PressOn>>({});
+  /** And what had been seen on it, for Picked up, which sets and takes off. */
+  const seen = useRef<Record<string, SeenOn>>({});
 
   const report = useCallback((id: string, s: SyncStatus, holesNow: HoleSync[]) => {
     setStatuses((prev) => (prev[id]?.label === s.label && prev[id]?.tone === s.tone ? prev : { ...prev, [id]: s }));
@@ -196,12 +224,22 @@ function GroupCards({
     // A signed partner's card is not this phone's to write — a heard "Faye
     // five" included. The server refuses it too; this keeps it off the queue.
     if (isPartnerCardSigned(partners.find((p) => p.id === playerId)?.status)) return;
-    setNotes((prev) => (prev[playerId] ? { ...prev, [playerId]: "" } : prev));
     const next = [...(cardsNow.current[playerId] ?? [])];
     next[hole] = value;
     putCard(playerId, next);
-    presses.current[playerId]?.(hole, next);
+    const notSeen = presses.current[playerId]?.(hole, next);
+    // The line on what the club changed on this card stays while nobody can have read it.
+    if (!notSeen) setNotes((prev) => (prev[playerId] ? { ...prev, [playerId]: "" } : prev));
   };
+  /** A partner's card certified while somebody was speaking takes none of it. */
+  const shutAs = (id: string): ShutToSpeech => {
+    if (id === me.id) return myShutAs;
+    const status = partners.find((p) => p.id === id)?.status;
+    return !isPartnerCardSigned(status) ? "" : status === "approved" || status === "certified" ? status : "flagged";
+  };
+
+  const spoken = useSpokenLeft((id) => (id === me.id ? myStrokes : cards[id]) ?? [], saidLeft);
+  const labels = distinctLabels([me.name, ...partners.map((p) => p.name)]);
 
   return (
     <div>
@@ -213,6 +251,7 @@ function GroupCards({
           strokes={cards[p.id]}
           shown={() => cardsNow.current[p.id] ?? []}
           presses={presses}
+          seen={seen}
           holding={holding(figuresOf(cards[p.id] ?? []))}
           save={savePartner}
           kept={strokeCardKeptAs(keptBy, { stageId, playerId: p.id, name: p.name, firstHole })}
@@ -249,6 +288,10 @@ function GroupCards({
         firstHole={firstHole}
         sync={groupSync}
         refusal={myRefusal}
+        shutAs={shutAs}
+        spoken={spoken}
+        stopMic={stopMic}
+        onMicLost={onMicLost}
         {...(pointsTable
           ? (() => {
               const shotsOf = (id: string) =>
@@ -256,6 +299,10 @@ function GroupCards({
               const all: Record<string, KeptHole[]> = { [me.id]: myStrokes, ...cards };
               return {
                 pickedUp: Object.fromEntries(Object.entries(all).map(([id, card]) => [id, cardPickUps(card, pointsTable)])),
+                seenPickedUp: (id: string, hole: number) => {
+                  const had = (id === me.id ? mySeenOn(hole) : seen.current[id]?.(hole)) ?? null;
+                  return had && cardPickUps([had.value], pointsTable)[0];
+                },
                 onPickUp: (id: string, hole: number, on: boolean) => {
                   // No par on the card, no figure to record (P44-B1): never a par of 4 put in.
                   const figure = pickUpFigure(pars, shotsOf(id), hole, holes);
@@ -265,6 +312,14 @@ function GroupCards({
               };
             })()
           : {})}
+      />
+      {/* A signed card is not hers to put right here. */}
+      <SpokenLeft
+        cards={[
+          { who: labels[0], left: me.signed ? [] : spoken.of(me.id) },
+          ...partners.map((p, i) => ({ who: labels[i + 1], left: isPartnerCardSigned(p.status) ? [] : spoken.of(p.id) })),
+        ]}
+        firstHole={firstHole}
       />
 
       {/* Where each partner's card has got to — the same words the player's
@@ -302,6 +357,7 @@ function PartnerQueue({
   strokes,
   shown,
   presses,
+  seen,
   holding,
   save,
   kept,
@@ -316,7 +372,9 @@ function PartnerQueue({
   /** The same card as of this instant, a press not yet drawn included. */
   shown: () => KeptHole[];
   /** Where this card's queue is told of a press on one of its holes. */
-  presses: RefObject<Record<string, (hole: number, card: KeptHole[]) => void>>;
+  presses: RefObject<Record<string, PressOn>>;
+  /** And where the page asks what had been seen on one. */
+  seen: RefObject<Record<string, SeenOn>>;
   holding: boolean;
   /** Absent: the signed-in card's own `saveScorecard`, looked up only when a card is sent. */
   save?: PartnerSave;
@@ -350,7 +408,7 @@ function PartnerQueue({
     take: (taken) => onTheirs(partner.id, partner.name, taken),
   });
 
-  const { push, recovered, recoveredOver, clearRecovered, aside, pressed } = queue;
+  const { push, recovered, recoveredOver, clearRecovered, aside, pressed, seenOn } = queue;
   // Through a ref: both are made anew at every render, and the copy is taken up once.
   const club = useRef({ inDoubt: queue.inDoubt, reopen: queue.reopen });
   club.current = { inDoubt: queue.inDoubt, reopen: queue.reopen };
@@ -361,7 +419,8 @@ function PartnerQueue({
    */
   useEffect(() => {
     presses.current[partner.id] = pressed;
-  }, [presses, partner.id, pressed]);
+    seen.current[partner.id] = seenOn;
+  }, [presses, seen, partner.id, pressed, seenOn]);
 
   useEffect(() => {
     if (!recovered) return;

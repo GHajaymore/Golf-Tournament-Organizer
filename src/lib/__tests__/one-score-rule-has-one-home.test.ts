@@ -48,19 +48,8 @@ const ASK_THE_RULE = [
  * the blank cards it, a round dealt again and a cut give out, which start from the number the card before them left.
  */
 const KNOWS_NOTHING_OF_IT: Record<string, { writes: number; why: string }> = {
-  // A card a file BEGINS starts from the number its last Clear left (25 Dec 2026), and is stamped. Over a card that is there, it goes only
-  // where the card is still the one it read (`strokes`, and a stroke card's `status`), and the card's number and presses stay as they were:
-  // a stamp is believed only with its own value, so a figure the file wrote has none, and the next press on a phone is judged by what it read.
-  "src/app/actions/tournament.ts: importScores": { writes: 3, why: "a file of results goes over what is there, as its screen says: a match's holes, its result, and a stroke card there already" },
-  "src/app/actions/tournament.ts: importTeamScores": { writes: 1, why: "the same, a side's card that is there already" },
   "src/app/actions/tournament.ts: forfeitMatch": { writes: 1, why: "a concession: who gave the match up, and no hole is written" },
-  "src/app/actions/league.ts: markAbsentPair": { writes: 1, why: "a pair that did not come: no hole was played" },
-  "src/app/actions/league.ts: setLeagueSettings": { writes: 1, why: "the same matches, when the club changes what an absence is worth" },
   "src/lib/services/cup-lineup.ts: roundHolesOn": { writes: 2, why: "a round's length, while nothing is recorded in it" },
-  "src/lib/services/match-from-cards.ts: storeFromCards": { writes: 1, why: "worked from the stroke cards, which keep their own order" },
-  "src/lib/services/match-from-cards.ts: moveMatchTo": { writes: 1, why: "where it is played; the holes are worked again from the cards" },
-  "src/lib/services/match-from-cards.ts: workAgainOnTheNewCard": { writes: 1, why: "a course card corrected: worked again from the cards" },
-  "src/lib/services/round-course-put-right.ts: chooseTheCourseItWasPlayedOn": { writes: 1, why: "worked again from the cards, on the course they were played on" },
   "src/lib/services/round-venue.ts: nameWhereAResultWasPlayed": { writes: 1, why: "where it is played, never a hole" },
   "src/lib/services/round-venue.ts: writeRoundVenue": { writes: 1, why: "where it is played, never a hole" },
 };
@@ -118,7 +107,7 @@ function dataOf(call: string): string {
 /** On a card, its strokes. On a match, its holes, or a row handed over whole; a match just made has none. */
 const isAScore = (model: string, verb: string, data: string): boolean =>
   model === "match" ? !verb.startsWith("create") && /\bholes\s*:|\.\.\.(?!STAMPED\b|\()|\bdata\s*:\s*[a-z]/.test(data) : /\bstrokes\s*:/.test(data);
-const STAMPS = /\bsends\b|\bstampsOf(?:TheFirst)?\(/;
+const STAMPS = /\bsends\b|\bstampsOf(?:TheFirst|TheClub|TheClubsFirst|AnAbsence)?\(/;
 
 /** Every write of a score in a source, by the top-level function it is in, and whether it stamps what it writes. */
 function scoresWrittenIn(src: string): { inFunction: string; stamps: boolean }[] {
@@ -127,6 +116,16 @@ function scoresWrittenIn(src: string): { inFunction: string; stamps: boolean }[]
     const data = dataOf(inBrackets(src, m.index + m[0].length - 1));
     if (!isAScore(m[1], m[2], data)) return [];
     return [{ inFunction: names.filter((f) => f.at < m.index).at(-1)?.name ?? "", stamps: STAMPS.test(data) }];
+  });
+}
+
+/** Every write the club makes of its own over a row that is there, and whether its where names the presses that row was read with. */
+function clubsOwnIn(src: string): { inFunction: string; names: boolean }[] {
+  const names = [...src.matchAll(FUNCTION)].map((m) => ({ at: m.index, name: m[1] ?? m[2] }));
+  return [...src.matchAll(WRITE)].flatMap((m) => {
+    const call = inBrackets(src, m.index + m[0].length - 1);
+    if (!/\bstampsOf(?:TheClub|AnAbsence|AnEntryPutBack)\(/.test(dataOf(call))) return [];
+    return [{ inFunction: names.filter((f) => f.at < m.index).at(-1)?.name ?? "", names: /\.\.\.(?:still\b|stillInOrder\()/.test(call) }];
   });
 }
 
@@ -271,6 +270,114 @@ describe("a press is asked which draw it was made for before it is judged in its
   });
 });
 
+/**
+ * WHAT A PERSON HAD SEEN IS KEPT IN ONE PLACE TOO (27 Dec 2026): `domain/page-presses.ts`. For half a second after somebody else's answer is
+ * drawn, a press there is judged against what stood there before it. A page that numbers its presses and never says what it has drawn has none
+ * of it, and nothing on the screen would show that. RED when written: no page says it yet.
+ */
+describe("a page that numbers a press says what it has drawn, and when it was on the screen", () => {
+  const PRESSES = "src/lib/domain/page-presses.ts";
+  /** Each page that keeps the presses of a card, with the files its save is made in. A new one is named here. */
+  const KEEP_PRESSES: Record<string, string[]> = {
+    "src/components/MatchKeeper.tsx": ["src/lib/domain/match-card-base.ts"],
+    "src/components/MatchStrokeKeeper.tsx": ["src/lib/domain/match-card-base.ts"],
+    "src/components/ScoreEntryClient.tsx": ["src/components/ScoreEntryClient.tsx", "src/lib/domain/match-presses.ts"],
+    "src/components/StrokePlayEntry.tsx": ["src/components/StrokePlayEntry.tsx", "src/lib/domain/card-saves.ts"],
+    "src/components/TeamEntryClient.tsx": ["src/components/TeamEntryClient.tsx", "src/lib/domain/card-saves.ts"],
+    "src/components/useClubCard.ts": ["src/components/useClubCard.ts"],
+  };
+  const KEEPS_PRESSES = /\b(?:pressesOnACard|pressesOnAMatch|matchCardSender)\s*(?:<[^>()]*>)?\(/;
+  /** `drawn` is a match's own, which says it of the match and of both sides' cards (`domain/match-presses.ts`). */
+  const saysWhatItDrew = (src: string): boolean => /\.(?:drawnOver|drawn)\(/.test(src);
+  const saysWhenItShowed = (src: string): boolean => /\bonScreen\b/.test(src);
+
+  it("every one of them, and there is no other", () => {
+    expect(filesWhere(KEEPS_PRESSES).filter((file) => file.startsWith("src/components/") || file.startsWith("src/app/"))).toEqual(Object.keys(KEEP_PRESSES));
+    const without = Object.keys(KEEP_PRESSES).flatMap((file) => {
+      const src = sources.get(file)!;
+      return [...(saysWhatItDrew(src) ? [] : [`${file}: drawnOver`]), ...(saysWhenItShowed(src) ? [] : [`${file}: onScreen`])];
+    });
+    expect(without, "say what was drawn over what, and that it is on the screen (`domain/page-presses.ts`)").toEqual([]);
+  });
+
+  it("how long that is, is judged for a hole in the one place; the question about two scores waits as long, by the same number", () => {
+    expect(filesWhere(/\bNOT_YET_SEEN_MS\b/)).toEqual(["src/components/CardConflict.tsx", PRESSES]);
+    expect(filesWhere(/\bNOT_YET_SEEN_MS\s*=[^=]/), "and it is written down once").toEqual([PRESSES]);
+  });
+
+  /** The card named as read may show what she had seen. The card this page works on, and the copy the phone keeps, never do. */
+  const WORKS_ON_THE_TRUE_READ = /\b(?:cardToSend|cardSent|reading|clubAgreed|readWherePutBack|differsOnlyWhereUntouched|adopt|remember|keepNow|copyKept|copyOf|push)\s*(?:<[^>()]*>)?\(/g;
+  const givenToTheWrongOne = (src: string): string[] => [
+    ...[...src.matchAll(WORKS_ON_THE_TRUE_READ)].filter((call) => /\breadAsSeen\(/.test(inBrackets(src, call.index + call[0].length - 1))).map((call) => call[0]),
+    ...[...src.matchAll(/\b(?:read|base)\s*=\s*[^;=]*\breadAsSeen\(/g)].map((one) => one[0]),
+  ];
+
+  it("every save is told what she had seen, and nothing else is", () => {
+    const untold = Object.entries(KEEP_PRESSES).filter(([, madeIn]) => !madeIn.some((file) => /\breadAsSeen\(/.test(sources.get(file)!)));
+    expect(untold.map(([file]) => file), "these name as read the figure nobody had time to read").toEqual([]);
+    expect([...sources].filter(([file]) => file !== PRESSES).flatMap(([file, src]) => givenToTheWrongOne(src).map((what) => `${file}: ${what}`))).toEqual([]);
+  });
+
+  /** An element's own tag, from its name to the bracket that closes it. */
+  function tagsOf(src: string, name: string): string[] {
+    return [...src.matchAll(new RegExp(`<${name}\\b`, "g"))].map(({ index }) => {
+      let depth = 0;
+      for (let i = index; i < src.length; i += 1) {
+        if (src[i] === "{") depth += 1;
+        else if (src[i] === "}") depth -= 1;
+        else if (src[i] === ">" && depth === 0) return src.slice(index, i + 1);
+      }
+      return src.slice(index);
+    });
+  }
+  const withoutWhatWasSeen = (src: string): string[] => [
+    ...tagsOf(src, "HoleByHoleCard").filter((tag) => /\bonPickUp\b/.test(tag) && !/\bseenPickedUp\b/.test(tag)).map(() => "HoleByHoleCard: seenPickedUp"),
+    ...tagsOf(src, "HoleResultCard").filter((tag) => !/\bseenOn\b/.test(tag)).map(() => "HoleResultCard: seenOn"),
+  ];
+
+  it("a button that takes an answer off is told what she had seen, on every page that draws one", () => {
+    expect([...sources].flatMap(([file, src]) => withoutWhatWasSeen(src).map((what) => `${file}: ${what}`))).toEqual([]);
+  });
+
+  /** The club names every hole somebody else has written. Which of them are still to be asked about is `answered`'s to say. */
+  const RAW = /\b(?:res|answer)\??\.disputed\b|"disputed" in (?:res|answer)\b/g;
+  const TAKES_ITS_ANSWER = /(?:=|\?|:|\(|,|\breturn)\s*(?:[\w$]+(?:\([\w$.]*\))?\.)+(?:answered|sideAnswered)\((?!undefined)/;
+  const readsTheRawList = (src: string): string[] => {
+    const raw = [...src.matchAll(RAW)].map((one) => one[0]);
+    return [
+      ...(raw.length > 1 ? ["the club's own list is read more than once"] : []),
+      ...(raw.some((one) => one.startsWith('"')) ? ["a list that is there is taken for a hole to ask about"] : []),
+      ...(TAKES_ITS_ANSWER.test(src) ? [] : ["what `answered` says is let go"]),
+    ];
+  };
+
+  it("no page asks about a hole because the club named it: it asks about the ones its presses say are left", () => {
+    const pages = Object.keys(KEEP_PRESSES).filter((file) => !/\/Match\w*Keeper\.tsx$/.test(file));
+    expect(pages, "CONTROL: the two match cards are answered for by their sender").toHaveLength(4);
+    expect([...pages, "src/lib/domain/match-card-base.ts"].flatMap((file) => readsTheRawList(sources.get(file)!).filter((what) => !(file.endsWith("base.ts") && what.includes("more than once"))).map((what) => `${file}: ${what}`))).toEqual([]);
+  });
+
+  it("CONTROL: each sweep sees a planted copy, and lets the right one be", () => {
+    for (const one of ["pressesOnACard<number>({", "matchCardSender<CardCell>(drawn", "pressesOnAMatch({"]) expect(one).toMatch(KEEPS_PRESSES);
+    for (const other of ["type P = PressesOnACard<number>", 'import { pressesOnACard } from "x"']) expect(other).not.toMatch(KEEPS_PRESSES);
+    expect([saysWhatItDrew("presses.drawnOver(was, now, [])"), saysWhatItDrew("const drawn = drawnOver;")]).toEqual([true, false]);
+
+    expect(givenToTheWrongOne("const { goes } = cardToSend<KeptHole>(card, presses.readAsSeen(read));")).toHaveLength(1);
+    expect(givenToTheWrongOne("const read = from ? presses.readAsSeen(true_) : true_;")).toHaveLength(1);
+    expect(givenToTheWrongOne("await write(sent, from ? presses.readAsSeen(read) : read, from); keepNow({ id, read });")).toEqual([]);
+
+    const button = "<HoleByHoleCard on={() => 1} {...(p ? { pickedUp, onPickUp: (h) => put(h) } : {})} />";
+    expect(withoutWhatWasSeen(button)).toEqual(["HoleByHoleCard: seenPickedUp"]);
+    expect(withoutWhatWasSeen(button.replace("pickedUp,", "pickedUp, seenPickedUp,"))).toEqual([]);
+    expect(withoutWhatWasSeen("<HoleByHoleCard on={() => 1} />"), "it has no such button").toEqual([]);
+    expect(withoutWhatWasSeen("<HoleResultCard value={v} /><p>seenOn</p>")).toEqual(["HoleResultCard: seenOn"]);
+
+    expect(readsTheRawList('const ask = pressesOf(m).sideAnswered(slot, order, res, read); const named = "disputed" in res && res.disputed !== undefined;')).toHaveLength(2);
+    expect(readsTheRawList("const named = holesNamed(res.disputed, 18); presses.answered(from, { taken: false, disputed: named });")).toEqual(["what `answered` says is let go"]);
+    expect(readsTheRawList("const ask = presses.answered(from, { taken: false, disputed: holesNamed(res.disputed, 18) });")).toEqual([]);
+  });
+});
+
 describe("every write of a score stamps it, or is named with why it need not", () => {
   it("in every file that writes one", () => {
     const without = new Map<string, number>();
@@ -290,7 +397,19 @@ describe("every write of a score stamps it, or is named with why it need not", (
     // (24 Dec 2026): each match of a round cleared, and the blank cards given out by a round's Clear, a round dealt again and a cut.
     // And two that say what a card a file begins starts from (25 Dec 2026): a player's stroke card, and a side's.
     // And the entry a stroke card puts back (`ruleOnTheCard`, the late tap, 25 Dec 2026): it says on the match which holes the card moved.
-    expect(stamping, "CONTROL: the sweep reads the writers that do").toBe(21);
+    // And ten that the club writes of its own (27 Dec 2026), each named above until then as one that need not: a file's stroke card over a
+    // card, who won each hole, a result, and a side's card; a match worked from its cards, moved to another course, worked again on a
+    // corrected card, and on the course its round was given; and a league's absent pair, recorded and judged again (`stampsOfTheClub`).
+    expect(stamping, "CONTROL: the sweep reads the writers that do").toBe(31);
+  });
+
+  /** A press can land between the read and the write and move nothing but what is kept of the presses: written over, it is gone. */
+  it("and every write of the club's own goes only over the presses it read", () => {
+    const own = [...sources].flatMap(([file, src]) => clubsOwnIn(src).map((write) => ({ file, ...write })));
+    expect(own, "CONTROL: the ten above, and the entry a stroke card puts back").toHaveLength(11);
+    expect(own.filter(({ names }) => !names).map(({ file, inFunction }) => `${file}: ${inFunction}`), "spread `still` or `stillInOrder(row)` in its where").toEqual([]);
+    const write = (where: string) => `async function zz() {\n  await db.match.updateMany({ where: { id${where} }, data: { ...stampsOfTheClub(was, after, "holes") } });\n}\n`;
+    expect([write(""), write(", ...still")].map((src) => clubsOwnIn(src)[0].names), "CONTROL: one that names none is seen").toEqual([false, true]);
   });
 
   it("and every function that takes a card away is named, with what a press from before it meets", () => {

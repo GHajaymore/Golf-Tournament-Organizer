@@ -46,6 +46,36 @@ describe("a clock time, written the same by every engine", () => {
     expect(formatClock(new Date("2026-05-14T11:59:00Z"), "ko-KR", TIME)).toBe("\uC624\uC804 11:59");
   });
 
+  it("an engine that writes PM for a Korean club is not taken at its word, in the shape the waiting card asks for", () => {
+    // The table holds no time with a two-figure hour, so this line is the platform's. The engine of the first CI run is played here, so
+    // the answer does not hang on which edition of the locale data this machine carries.
+    const platform = Intl.DateTimeFormat.prototype;
+    const [format, formatToParts] = [Object.getOwnPropertyDescriptor(platform, "format")!, Object.getOwnPropertyDescriptor(platform, "formatToParts")!];
+    const korean = (f: Intl.DateTimeFormat) => f.resolvedOptions().locale.startsWith("ko");
+    const PARTS = [
+      { type: "dayPeriod", value: "PM" },
+      { type: "literal", value: " " },
+      { type: "hour", value: "01" },
+      { type: "literal", value: ":" },
+      { type: "minute", value: "05" },
+    ];
+    Object.defineProperty(platform, "format", {
+      ...format,
+      get(this: Intl.DateTimeFormat) {
+        return korean(this) ? () => "PM 01:05" : format.get!.call(this);
+      },
+    });
+    Object.defineProperty(platform, "formatToParts", { ...formatToParts, value: () => PARTS });
+    try {
+      const asked = { hour: "2-digit", minute: "2-digit", timeZone: "UTC" } as const;
+      expect(formatClock(AFTER_NOON, "ko-KR", asked)).toBe("\uC624\uD6C4 01:05");
+      expect(formatClock(BEFORE_NOON, "ko-KR", asked)).toBe("\uC624\uC804 01:05");
+    } finally {
+      Object.defineProperty(platform, "format", format);
+      Object.defineProperty(platform, "formatToParts", formatToParts);
+    }
+  });
+
   it("the half of the day is read in the zone the time is written in, not the server's", () => {
     // 13:05 UTC is 22:05 in Seoul and 09:05 in New York: the same instant, two different halves.
     const at = AFTER_NOON;

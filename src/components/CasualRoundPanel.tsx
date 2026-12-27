@@ -2,7 +2,7 @@
 import { useState, useTransition } from "react";
 import { SaveState, useSaveStatus } from "./SaveState";
 import { useSaveQueue } from "./useSaveQueue";
-import { useTypedBoxes } from "./useTypedBoxes";
+import { useTypedBoxes, type BoxText } from "./useTypedBoxes";
 import { useRouter } from "next/navigation";
 import { setStageHoles, setStageScoringBasis, updateSignup, removeSignup } from "@/app/actions/tournament";
 import { ConfirmButton } from "./ConfirmButton";
@@ -22,14 +22,14 @@ export interface CasualPlayer {
 }
 
 /** The index in a box, written as the screen writes the one the club holds ("12,40" is "12.4"; the club rounds nothing). What is not an index is what was typed. */
-const figureIn = (box: HTMLInputElement): string => {
+const figureIn = (box: BoxText): string => {
   const read = readHandicapIndex(box.value);
   return read.kind === "index" ? indexFigure(read.value) : box.value.trim();
 };
-/** The index a box showed, as the club holds it ("+2" is -2), for what a press says it saw; none when it showed no index. */
-const indexSeen = (shown: string | undefined): number | undefined => {
+/** The index a box showed, as the club holds it ("+2" is -2), for what a press says it saw. Null when it showed no index: the club never holds that, so it asks. */
+const indexSeen = (shown: string | undefined): number | null => {
   const read = readHandicapIndex(shown ?? "");
-  return read.kind === "index" ? read.value : undefined;
+  return "value" in read ? read.value : null;
 };
 /** The index a refusal names, as the box writes it. */
 const indexHeld = (changed: Record<string, unknown>): string | undefined =>

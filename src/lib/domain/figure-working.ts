@@ -27,7 +27,7 @@ import type { HandicapSource } from "./round-handicap";
 import { cardPoints, cardBlanksCharged, type PointsTable } from "./card-points";
 import { holeNumber } from "./hole-number";
 import { holeOnCard, strokesOnCardHole } from "./hole-on-card";
-import { DEFAULT_LOCALE } from "./locale";
+import { DEFAULT_LOCALE } from "./locale-base";
 
 /** One sentence of working, and the Rule it follows. */
 export interface Working {

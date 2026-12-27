@@ -719,12 +719,14 @@ export function takeInStored(input: Takes<KeptHole>): TakenIn {
   return { card, changed, both };
 }
 
+/** One of those holes as it is said: a match card's too, where a ball picked up is a "P". */
+type SaidIn = Omit<TakenIn["changed"][number], "now" | "had"> & { now: KeptHole | "P"; had: KeptHole | "P" };
 /**
  * What `takeInStored` changed, said at the card: each hole, its figure now, and the one this phone had where both changed it.
  * A score this phone sent itself, just before the page was loaded again, is nobody else's change and is not called one.
  */
-export function takenInWords(whose: string, changed: TakenIn["changed"], firstHole = 1, then = "Check it."): string {
-  const said = (holes: TakenIn["changed"], why: string): string[] => {
+export function takenInWords(whose: string, changed: readonly SaidIn[], firstHole = 1, then = "Check it."): string {
+  const said = (holes: readonly SaidIn[], why: string): string[] => {
     if (holes.length === 0) return [];
     const each = holes
       .map((c) => `hole ${holeNumber(c.index, firstHole)} is now ${holeWords(c.now)}${c.both ? `, you had ${holeWords(c.had)}` : ""}`)

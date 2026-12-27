@@ -4,6 +4,7 @@ import { playScratch } from "./round-basis";
 import { seedOrganizer, teardownOrganizer, medalEmail, memberSession } from "./organizer-fixture.mjs";
 import { pressRadio } from "./press-radio";
 import { expectLaunched } from "./end-early";
+import { live } from "./live";
 
 /**
  * A CLUB MATCH PLAY IN FLIGHTS, RUN FROM NOTHING BY A NEW ORGANIZER.
@@ -209,6 +210,7 @@ test("a new organizer divides a field of ten into three flights and plays them t
 
   await test.step("launching locks the arrangement and leaves the division open", async () => {
     await open(page, "/dashboard", page.getByRole("button", { name: "Publish to players" }));
+    await live(page.getByRole("button", { name: "Publish to players" }), "Publish to players");
     await page.getByRole("button", { name: "Publish to players" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Publish to players" }).click();
     await expectLaunched(page);

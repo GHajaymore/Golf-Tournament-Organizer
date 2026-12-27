@@ -647,6 +647,8 @@ export const FULL_ONLY = [
   "e2e/roster-handicap-and-field.spec.ts",
   "e2e/roster.spec.ts",
   "e2e/round-code-before-the-script.spec.ts",
+  // 27 Dec 2026: a stake typed on Prizes while the page's script is still on its way is stored with one Enter, on a phone.
+  "e2e/a-stake-typed-before-the-script.spec.ts",
   "e2e/round-code-box-starts-empty.spec.ts",
   "e2e/round-code-certify-and-result.spec.ts",
   "e2e/round-code-decided-match.spec.ts",
@@ -691,6 +693,8 @@ export const FULL_ONLY = [
   "e2e/slow-signal-scoring.spec.ts",
   // 24 Dec 2026: a score typed as the save before it is answered stays on a match's full card, and is at the club.
   "e2e/a-typed-figure-stays.spec.ts",
+  // 27 Dec 2026: two people gave one hole a score, and the question is on the screen of whoever is asked (a match by strokes and by holes, a casual round, a side at the desk); Certify as another phone fills the last hole.
+  "e2e/a-question-comes-into-view.spec.ts",
   // 19 Dec 2026: a score or a signature refused while the card is open (finished, approved, withdrawn, deleted, signed out) says why; two phones on one hole are asked.
   "e2e/a-refused-signature-says-why.spec.ts",
   // 6 Dec 2026: staff save a card they read before a phone saved a hole: the phone's hole survives, the same hole on both is chosen, never overwritten.
@@ -719,8 +723,12 @@ export const FULL_ONLY = [
   "e2e/a-score-put-back-after-a-lost-answer.spec.ts",
   // 26 Dec 2026, cases 5 and 7 of the signed card: a certified card kept over the phone's own older score, both doors, that score landing after the choice and before it.
   "e2e/a-certified-card-and-a-late-score.spec.ts",
+  // 27 Dec 2026: a score kept on a phone with no signal and a file the secretary imports meanwhile, both doors: asked about, kept or left, and a file that repeats the figure asks nothing of an open page.
+  "e2e/an-imported-score-is-asked-about.spec.ts",
   // 26 Dec 2026, slice 2: Change my card on both doors (opened and certified again, no signal, a lost answer, a second phone asked), a card flagged after it was certified (cases 36, 42, 45, 50), and Score entry asking before it changes a certified card.
   "e2e/change-my-card.spec.ts",
+  // 27 Dec 2026: Certify pressed while the last hole's save is out, both doors: a figure that comes with its answer is said and not certified, and with none the one press certifies.
+  "e2e/certify-pressed-while-a-save-is-out.spec.ts",
   // 19 Dec 2026: two phones on one match: a hole, a stroke, a Clear, a Confirm, a Dispute and a list approved from a screen that never saw the result change nothing and name it; a player's stroke kept with no signal, sent over the desk's result.
   "e2e/two-phones-one-match.spec.ts",
   // 19 Dec 2026: a hole tapped while another tournament is open in the same browser: kept on neither, said, put in by doing what it says, and no stroke on the wrong card (match round and medal).

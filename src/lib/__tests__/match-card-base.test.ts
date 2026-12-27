@@ -639,7 +639,7 @@ describe("the keeper is wired to it (wiring)", () => {
   it("keeps the screen and its base in one state, queues each card WITH its read, and sends that read", () => {
     expect(src).toMatch(/useState(Here)?<\{ cells: CardCell\[\]; base: CardCell\[\] \}>/);
     // Counted with the saves that may have changed the hole meanwhile (`reading`), from the base it was pressed on, and with its pair.
-    expect(src).toMatch(/queue\.push\(queued\(\{ strokes: nextCard, read: sender\.reading\(nextCard, screen\.base\) \}\)\)/);
+    expect(src).toMatch(/queue\.push\(queued\(\{ strokes: nextCard, read: sender\.reading\(nextCard, base\) \}\)\)/);
     // The queued card goes, whole, to the one sender the card keeps for its life (which lifts the read past this
     // phone's own landed saves); the keeper does not build a read of its own beside it.
     expect(src).toMatch(/useState\(\(\) => matchCardSender<CardCell>\(drawn, holeCount, \{ writeNo: props\.card\.writeNo \}\)\)/);
@@ -648,11 +648,15 @@ describe("the keeper is wired to it (wiring)", () => {
     expect(src).not.toMatch(/base\.current/);
   });
   it("a pressed hole pairs its cells with the base they were built on, not the newest one", () => {
-    expect(src).toMatch(/setScreen\(\{ cells: nextCard, base: screen\.base \}\)/);
+    // Both of the card as it is now, not of the render the press was drawn in: a spoken score comes seconds after its own (26 Dec 2026).
+    expect(src).toMatch(/const \{ cells, base \} = now\.current;\s*const nextCard = Array\.from\(\{ length: holeCount \}, \(_, i\) => cells\[i\] \?\? null\);/);
+    expect(src).toMatch(/setScreen\(\{ cells: nextCard, base \}\)/);
     expect(src).not.toMatch(/cells: nextCard, base: s\.base/);
   });
   it("moves the base on with the card the save returned, and sets its screen from it", () => {
-    expect(src).toMatch(/setScreen\(\(s\) => \(\{ cells: res\.adopt\(s\.cells, s\.base\), base: res\.serverHolds \?\? s\.base \}\)\)/);
+    // Through the one way the club's card comes onto this one (`takeIn`), which reads and sets the card of this moment.
+    expect(src).toMatch(/if \(res\.serverHolds\) takeIn\(res\.adopt\(now\.current\.cells, now\.current\.base\), res\.serverHolds,/);
+    expect(src).toMatch(/now\.current = \{ cells, base \};\s*setScreen\(now\.current\);/);
   });
   it("tells the queue a save that brought back another phone's holes landed", () => {
     expect(src).toMatch(/theirsWins: res\.theirsWins/);

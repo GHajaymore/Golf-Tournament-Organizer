@@ -4,6 +4,7 @@ import { CARD_CHANGED_BEFORE_SIGNING, cardOpensAsDrawn, CERTIFIED_CARD_REFUSAL, 
 import { cardChangedDuringImportWords, shownCard } from "@/lib/domain/card-review";
 import { openPage, pressesOnACard } from "@/lib/domain/page-presses";
 import { cardRevision } from "@/lib/domain/pending-card";
+import { answeredAs } from "./answered-as";
 import { cardCells, pickUpMarksColumn, storedPickUpMarks } from "@/lib/domain/pick-up-mark";
 import type { SaveFrom } from "@/lib/domain/save-order";
 import { completeAnyway } from "./complete-anyway";
@@ -247,19 +248,19 @@ async function aPage() {
     },
     /** Keep mine: said again, by somebody who has now seen the club's. */
     again: (hole: number) => void presses.again(shown, [hole - 1]),
-    told: (writeNo: number | undefined) => presses.answered(undefined, { taken: false, writeNo }),
+    told: (writeNo: number | undefined) => presses.answered(undefined, answeredAs(false, writeNo)),
     revision: () => cardRevision(shown),
     /** Change my card. The figures that go with it are the page's, and nobody at the club looks at them. */
     async opens(door: Door["save"]): Promise<Answer> {
       const answer = await door({ cells: [...shown], read: [...read], certificate: "open" });
-      presses.answered(undefined, { taken: answer.ok, writeNo: answer.writeNo });
+      presses.answered(undefined, answeredAs(answer.ok, answer.writeNo));
       if (answer.card) read = [...answer.card];
       return answer;
     },
     async sends(door: Door["save"], certificate?: CertificateSays): Promise<Answer> {
       const save = { ...made(), ...(certificate ? { certificate } : {}) };
       const answer = await door(save);
-      presses.answered(save.from, { taken: answer.ok, writeNo: answer.writeNo });
+      presses.answered(save.from, answeredAs(answer.ok, answer.writeNo));
       if (answer.card) read = [...answer.card];
       if (answer.ok && answer.card) shown = [...answer.card];
       return answer;
@@ -1183,9 +1184,12 @@ describe("a flagged card with a certificate under the flag, and two hands on it 
     meanwhile.run = async () => {
       expect(await imports(given(FOURS, 2, 7)), "CONTROL: the first file").toMatchObject({ ok: true, written: 1 });
       expect(await imports(FOURS), "CONTROL: the second file").toMatchObject({ ok: true, written: 1 });
-      expect(await annsRow(), "CONTROL: the same card, but for whose certificate it is").toMatchObject({
-        strokes: row.strokes, pickUpMarks: row.pickUpMarks, status: row.status, sends: row.sends, certifiedBy: underAFlag(`${TAG} desk (from a file)`),
+      // What is kept of its presses was the same too until 27 Dec 2026: the 2nd the files changed and changed back is two writes now.
+      const now = await annsRow();
+      expect(now, "CONTROL: the same card, but for whose certificate it is").toMatchObject({
+        strokes: row.strokes, pickUpMarks: row.pickUpMarks, status: row.status, writeNo: row.writeNo + 2, certifiedBy: underAFlag(`${TAG} desk (from a file)`),
       });
+      expect(now.sends).not.toBe(row.sends);
     };
     expect(await secretary.sends(atTheDesk)).toMatchObject({ ok: true });
     expect(meanwhile.ran, "CONTROL: they landed in between").toBe(1);

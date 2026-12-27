@@ -2,6 +2,7 @@ import { test, expect, type Page, type Browser, type BrowserContext } from "./co
 import { watchPageErrors } from "./page-errors";
 import { keepCardOf } from "./keep-on-play";
 import { live } from "./live";
+import { readsWhatCame } from "./own-card";
 import { certifiedLine, scoreFor, tileOf } from "./score-pad";
 import { ScoreEntryPage } from "./console/scoreEntry";
 import { CARD_PARS, prisma, makeClub, makeEvent, dropClub, signIn, dayIn, type Club } from "./rounds-fixture";
@@ -480,6 +481,9 @@ test.describe("The desk corrects a hole while a phone is still sending", () => {
         .toBe(4);
       const certify = phone.page.getByRole("button", { name: "Certify my card" });
       await expect(certify).toBeEnabled({ timeout: 20_000 });
+      // The desk's 6 came with the answer to her last hole: she is told, and reads it before she signs.
+      await expect(phone.page.getByText("Hole 2 is now 6. Check it.").first(), "the desk's 6 is not said").toBeVisible({ timeout: 20_000 });
+      await readsWhatCame();
       await certify.click();
       await expect(certifiedLine(phone.page)).toBeVisible({ timeout: 30_000 });
 

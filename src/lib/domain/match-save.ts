@@ -121,7 +121,8 @@ export interface MatchNow extends Mine {
 
 /** `match`: the match every answer of the club carries. Missing where it had none to give (a match deleted since). */
 export type MatchEvent =
-  | { is: "tap"; hole: number; value: "A" | "B" | "H" }
+  /** `seen`: what the person had seen there, where somebody else's answer has only just been drawn in it: what the tap sets, or takes off. */
+  | { is: "tap"; hole: number; value: "A" | "B" | "H"; seen?: { value: HoleResult } | null }
   | { is: "result"; match: MatchCard }
   /** `at`: the holes typed, where that is known. The same score typed again after a Clear is a score typed after it. */
   | { is: "strokes"; slot: Slot; card: Strokes; at?: readonly number[] }
@@ -465,14 +466,16 @@ const asWorked = ({ sides }: MatchNow, works: Works): Heard => ({ card: works(si
 
 type Changed = { next: MatchNow; gone?: Gone[]; send?: MatchStep["send"] };
 
+/** The card of the entry the club keeps beneath the holes on the screen, or beneath the scores over it. The club finds that entry by its card, so a save names it as it is. */
+export const cardBeneath = ({ laid, kept }: MatchNow["held"]): HoleResult[] | null => (laid ?? kept)?.card ?? null;
 /**
  * The cards a save may have STARTED FROM: the one the club last said it held, the entry under it, each whose answer was lost,
  * and the one on the screen before it, which the club has by the time this arrives (a page's saves go one at a time). Never
  * one the club holds and nobody here was shown: the save is then refused, and the person is told.
  */
 function startingCards({ held, unanswered, shown, unseen }: MatchNow): HoleResult[][] {
-  const under = held.laid ?? held.kept;
-  const names = [...(unseen && !blank(held.card) ? [] : [held.card]), ...(under ? [under.card] : []), ...unanswered.map((u) => u.card), shown.card];
+  const under = cardBeneath(held);
+  const names = [...(unseen && !blank(held.card) ? [] : [held.card]), ...(under ? [under] : []), ...unanswered.map((u) => u.card), shown.card];
   return [...new Map(names.map((card) => [JSON.stringify(card), card])).values()];
 }
 /** Room for the card the club holds, the entry under it, and the card before the next tap. */
@@ -527,12 +530,23 @@ const ownDoing = ({ read, unanswered }: SideNow, theirs: Strokes, hole: number) 
 const refusedOverOurOwn = (now: MatchNow, slot: Slot, { sent, read, theirs }: { sent: Strokes; read: Strokes; theirs: Strokes }): boolean =>
   notAtTheClub(sent, read).every((i) => sameHole(sent[i], theirs[i]) || ownDoing(now.sides[slot], theirs, i));
 
+const nothingNewStandsOver = (was: MatchNow, next: MatchNow, slot: Slot): boolean => sameMatch(was.shown, next.shown) || !standsOverScore(next, slot);
+
 /**
  * DOES IT GO ONCE MORE AT THE SAME PRESS? Refused over this screen's own earlier saves, yes: unless the answer put a match on the
  * screen that was not there, and it stands over this score. That is for a person to look at.
  */
 export const goesOnceMore = (was: MatchNow, next: MatchNow, slot: Slot, refused: { sent: Strokes; read: Strokes; theirs: Strokes }): boolean =>
-  refusedOverOurOwn(was, slot, refused) && (sameMatch(was.shown, next.shown) || !standsOverScore(next, slot));
+  refusedOverOurOwn(was, slot, refused) && nothingNewStandsOver(was, next, slot);
+
+/**
+ * AND WHERE THE CLUB NAMED THE HOLES SOMEBODY ELSE HAS SCORED SINCE, DO THE OTHERS GO (26 Dec 2026)? One save carries every score typed
+ * while the one before it was out, and one hole in dispute refuses the whole of it. Those holes show the club's score now and are said;
+ * the ones beside them were pressed for and nobody disputes them. Yes, where there is one, and no new match stands over it. Only for a
+ * refusal that names its holes: any other may bring the card as well, and would be refused again for the same reason.
+ */
+export const theRestGoes = (was: MatchNow, next: MatchNow, slot: Slot, theirs: Strokes): boolean =>
+  notAtTheClub(next.sides[slot].now, theirs).length > 0 && nothingNewStandsOver(was, next, slot);
 
 /**
  * What was entered here and waits, where the club's card that has come now has a score over it: somebody else's, so it goes, and is
@@ -689,7 +703,7 @@ function changed(now: MatchNow, event: MatchEvent, works: Works): Changed {
       // Over a Final result the card starts blank: nobody played the holes a result is written out in.
       const { card: before, result, off } = now.shown;
       const card = [...cardToTapFrom(before, result !== null)];
-      card[event.hole] = card[event.hole] === event.value ? null : event.value;
+      card[event.hole] = (event.seen ? event.seen.value : card[event.hole]) === event.value ? null : event.value;
       return sent(now, { card, result: null, tapped: true, ...marked(result ? [] : without(off, [event.hole])) }, "tap");
     }
     case "result":

@@ -36,6 +36,7 @@ import { concessionOnRecord } from "../domain/concession-kept";
 import { asRead } from "../domain/match-started-from";
 import { playedOnBy } from "./courses";
 import { actorName, takeBackAwardsWith } from "./confirm-again";
+import { IN_ORDER, matchInOrder, overThePresses, stampsOfTheClub } from "./save-order";
 import { courseStillToChoose, otherRoundsGivenACard, type RoundToPutRight } from "./course-not-chosen";
 import { whatACardWouldChange } from "./games-off-the-card";
 import { FIELD_PLAYER, TEE_CARD, flightTeeByPlayer, roundCourseHandicaps } from "./handicaps";
@@ -404,10 +405,17 @@ export async function chooseTheCourseItWasPlayedOn(
     if (bare.length) await tx.match.updateMany({ where: { eventId, stageId, id: { in: bare } }, data: { courseId: null, teeId: null, courseKept: false } });
     if (kept.length) await tx.match.updateMany({ where: { eventId, stageId, id: { in: kept } }, data: { courseKept: false } });
     for (const { match, at: result } of plan.moved) {
-      const { count } = await tx.match.updateMany({
-        where: { id: match.id, eventId, ...asRead(match) },
-        data: { ...result.next?.data, ...STAMPED },
-      });
+      const count = await overThePresses(
+        tx,
+        (tx) => tx.match.findFirst({ where: { id: match.id, eventId, ...asRead(match) }, select: IN_ORDER }),
+        async (tx, row, still) => {
+          const now = await tx.match.updateMany({
+            where: { id: match.id, eventId, ...asRead(match), ...still },
+            data: { ...result.next?.data, ...(result.next ? stampsOfTheClub(matchInOrder(row, result.next.holes.length), result.next.holes, "worked") : {}), ...STAMPED },
+          });
+          return now.count;
+        },
+      );
       if (count === 0) return no(EVENT_BUSY_REFUSAL);
     }
     await tx.auditLog.createMany({

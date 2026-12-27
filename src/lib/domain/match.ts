@@ -436,7 +436,7 @@ export function storedMatchStart(holes: HoleResult[], startHole: number): number
  * winner were wrong three different ways in turn (any halved word beat a named winner; then a
  * halve said with a name became that player's win; and the longer of two names took the match
  * whoever won it), and a tap cannot be misheard.
- * Strokes are still dictated (`parseStrokesTranscript`, stroke.ts): a card of numbers is many
+ * Strokes are still dictated (`parseStrokesTranscript`, spoken-figures.ts): a card of numbers is many
  * presses, and "four, par, bogey" has no names in it to confuse.
  * `match-play-is-tapped-not-dictated.test.ts` holds this.
  */

@@ -17,7 +17,7 @@ import { hasLeftTheField } from "@/lib/domain/left-the-field";
 import { playerAppShut } from "@/lib/domain/lifecycle-state";
 import { brandForEvent, themeForEvent } from "@/lib/services/organization";
 import { themeCss, playerColorScheme, DEFAULT_CLUB_THEME } from "@/lib/themes";
-import { CurrencyProvider } from "@/components/CurrencyProvider";
+import { CurrencyProvider } from "@/components/ClubFormatting";
 import { formattingForEvent, golfRegisterForEvent } from "@/lib/services/organization";
 import { GolfTermsProvider } from "@/components/GolfTermsProvider";
 import { golfTermsFor } from "@/lib/domain/golf-terms";

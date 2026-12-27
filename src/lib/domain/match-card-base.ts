@@ -337,6 +337,10 @@ export function ownWritesAfter<C extends AnyHole>(input: {
  * the one place a copy is given it. A save with an order is judged by it at the club, so one answered late needs nothing sent again
  * over it. `tookUp`: a copy found on the phone is on this card, with its own order or none. `forgets`: that copy is done with, and
  * the club has all of it. Every way through a keeper that lays a copy down calls one of the two.
+ *
+ * AND WHAT THE PERSON HAD SEEN (27 Dec 2026, the same module): the keeper says each card of the club's it puts on the screen (`drawnOver`,
+ * `onScreen`). A save with an order names as read what they had seen; `reading`, the copy and the question go on from the true read. A
+ * refusal says only the holes still to be asked about. Over a Final result the read is that result and nothing else.
  */
 export function matchCardSender<C extends AnyHole = CardCell>(drawn: readonly (C | null)[], holes: number, asDrawn: { writeNo: number | undefined } = { writeNo: undefined }) {
   let club: ClubCard<C> = clubHolds<C>(fitCard<C | null>(drawn, holes));
@@ -367,9 +371,10 @@ export function matchCardSender<C extends AnyHole = CardCell>(drawn: readonly (C
       club = doubt;
       throw new TakenLate();
     };
+    const save: MatchCardSave<C> = from && !input.overResult ? (id, cells, base, ...rest) => input.save(id, cells, presses.readAsSeen(base), ...rest) : input.save;
     let res: MatchCardSent<C>;
     try {
-      res = await sendAgainstBase({ save: input.save, matchId: input.matchId, sent, base: read, seen: input.value.seen, madeIn: input.value.madeIn, from, holes });
+      res = await sendAgainstBase({ save, matchId: input.matchId, sent, base: read, seen: input.value.seen, madeIn: input.value.madeIn, from, holes });
     } catch (e) {
       const was = thrownAnswer(e);
       if (n < sends.answered) return late(was);
@@ -391,16 +396,18 @@ export function matchCardSender<C extends AnyHole = CardCell>(drawn: readonly (C
       });
       return over.length > 0 ? { ...res, changed: over } : res;
     }
-    presses.answered(from, { taken: false, writeNo: res.writeNo, disputed: res.disputed });
+    const { theirs: holds } = res;
+    const ask = presses.answered(from, { taken: false, writeNo: res.writeNo, disputed: res.disputed, readStill: (i) => holds !== undefined && sameHole(read[i] ?? null, holds[i] ?? null) });
+    const refused = { ...res, disputed: ask.length > 0 ? ask : undefined };
     const was = notOkAnswer(res);
     if (was.is === "refused") sends.answered = n;
     const asItWas = club;
     club = cardAnswered<C>(club, n, was);
-    if (!res.theirs) return res;
+    if (!res.theirs) return refused;
     // Changed by somebody else since: what this phone wrote there is no longer what the card holds, so no read is lifted to it.
     const stored = fitCard<C | null>(res.theirs, holes);
     club = clubNow<C>(club, stored);
-    return { ...res, putBack: (shown, base) => readWherePutBack<C>(asItWas, { sent, shown, base: fitCard<C | null>(base, holes), stored }) };
+    return { ...refused, putBack: (shown, base) => readWherePutBack<C>(asItWas, { sent, shown, base: fitCard<C | null>(base, holes), stored }) };
   };
   /** The club's figure is chosen on these holes (`clubsChosen`): a press where this page's own may still land. Before `holds`, which moves what the club has said. */
   const theirs = (asked: readonly number[], mine: readonly (C | null)[], chosen: readonly (C | null)[], base: readonly (C | null)[]): void => {
@@ -448,8 +455,11 @@ export function matchCardSender<C extends AnyHole = CardCell>(drawn: readonly (C
     club = cardSent<C>(found, { sent: fitCard<C | null>(copy.strokes, holes), read, n: 0 });
     return readWhenReopened<C>(found.unheard, read, found.read);
   };
-  const { pressed, again, whole, answered } = presses;
-  return Object.assign(send, { reading, theirs, holds, replaced, copyOf, remembers, tookUp, pressed, again, whole, answered, forgets: presses.replaced });
+  /** What the club said to a Final result, which went beside this sender. */
+  const answered = (sent: SaveFrom | undefined, res: { ok: boolean; writeNo?: number }): void =>
+    void presses.answered(sent, res.ok ? { taken: true, writeNo: res.writeNo } : { taken: false, writeNo: res.writeNo, readStill: () => false });
+  const { pressed, again, whole, drawnOver, onScreen, seenOn } = presses;
+  return Object.assign(send, { reading, theirs, holds, replaced, copyOf, remembers, tookUp, pressed, again, whole, answered, drawnOver, onScreen, seenOn, forgets: presses.replaced });
 }
 
 /**

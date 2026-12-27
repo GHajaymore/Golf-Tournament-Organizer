@@ -300,7 +300,8 @@ test("the secretary adds, corrects, retires, imports and enters members from the
  * THE NAME AND ITS PRESSES ARE ON THE SCREEN TOGETHER (UI/UX review, 23 Dec 2026). The table was 820px wide on a phone, so Edit and
  * Set inactive were a sideways scroll away, with no name on the screen when they were pressed. Below 641px a member is a card. A
  * club of its own, one member with a long name and a long address; looked at, never pressed. Each project is one width: 320, 393
- * and 1280. The picture is for a person to look at.
+ * and 1280; the desktop's window is then drawn in to 1024 and 768, where the list is still a table (26 Dec 2026: Set inactive was
+ * cut and the bin was past the edge at 1280, and at both of these). The picture is for a person to look at.
  */
 test("a member's name and presses are on the screen together, 48px under a finger", async ({ browser, baseURL }, testInfo) => {
   test.setTimeout(120_000);
@@ -322,20 +323,23 @@ test("a member's name and presses are on the screen together, 48px under a finge
     const width = page.viewportSize()!.width;
     const phone = width <= 640;
 
-    const list = (await page.locator(".table-scroll", { has: page.getByLabel(`Select ${name}`) }).boundingBox())!;
-    const right = Math.min(width, list.x + list.width) + 1;
-    const said = (await member.getByText(name).first().boundingBox())!;
-    expect(said.x, "the member's name starts left of the list").toBeGreaterThanOrEqual(list.x - 1);
-    expect(said.x + said.width, "the member's name runs past the list").toBeLessThanOrEqual(right);
-    for (const press of await presses.all()) {
-      const box = (await press.boundingBox())!;
-      expect(box.x + box.width, `a press is cut at the edge of the list at ${width}px`).toBeLessThanOrEqual(right);
-      if (phone) {
-        expectAtLeastPx(box.width, 48, "a member's press, across");
-        expectAtLeastPx(box.height, 48, "a member's press, down");
-        expect(box.y, "the presses are not under the name").toBeGreaterThanOrEqual(said.y + said.height - 1);
+    const together = async (at: number) => {
+      const list = (await page.locator(".table-scroll", { has: page.getByLabel(`Select ${name}`) }).boundingBox())!;
+      const right = Math.min(at, list.x + list.width) + 1;
+      const said = (await member.getByText(name).first().boundingBox())!;
+      expect(said.x, `the member's name starts left of the list at ${at}px`).toBeGreaterThanOrEqual(list.x - 1);
+      expect(said.x + said.width, `the member's name runs past the list at ${at}px`).toBeLessThanOrEqual(right);
+      for (const press of await presses.all()) {
+        const box = (await press.boundingBox())!;
+        expect(box.x + box.width, `a press is cut at the edge of the list at ${at}px`).toBeLessThanOrEqual(right);
+        if (phone) {
+          expectAtLeastPx(box.width, 48, "a member's press, across");
+          expectAtLeastPx(box.height, 48, "a member's press, down");
+          expect(box.y, "the presses are not under the name").toBeGreaterThanOrEqual(said.y + said.height - 1);
+        }
       }
-    }
+    };
+    await together(width);
     const tiles = page.getByText("available for any tournament");
     if (phone) await expect(tiles, "the counting tiles come before the first member on a phone").toBeHidden();
     else await expect(tiles, "the counting tiles are gone at a desk").toBeVisible();
@@ -344,6 +348,10 @@ test("a member's name and presses are on the screen together, 48px under a finge
     mkdirSync(pictures, { recursive: true });
     await page.screenshot({ path: join(pictures, `members-${width}.png`), fullPage: true, animations: "disabled" });
     if (width === 320) await expectFitsAt320(page, page.locator("main").first(), "Members", [member.getByTitle("Edit"), member.getByTitle("Set inactive")]);
+    for (const narrower of testInfo.project.name === "desktop" ? [1024, 768] : []) {
+      await page.setViewportSize({ width: narrower, height: 900 });
+      await together(narrower);
+    }
   } finally {
     await closeAll(desk);
     await dropClub(mark);

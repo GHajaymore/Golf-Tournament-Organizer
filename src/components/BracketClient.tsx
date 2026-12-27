@@ -22,7 +22,7 @@ import { BracketPrint } from "./BracketPrint";
 import { ReportAnswered, useLastAnswer } from "./ReportAnswered";
 import { inWords } from "./useAction";
 import { useSaveQueue } from "./useSaveQueue";
-import { useTypedBoxes } from "./useTypedBoxes";
+import { useTypedBoxes, type BoxText } from "./useTypedBoxes";
 import { saidAfterPress } from "@/lib/after-the-press";
 import { bringIntoView } from "@/lib/bring-into-view";
 import { mayHaveGoneThrough, type PressFailure } from "@/lib/press-in-words";
@@ -56,7 +56,7 @@ const marginRow = (m: BracketMatch) => `${m.key}/${m.winnerId ?? ""}`;
 const notSavedId = (m: BracketMatch) => `not-saved-${m.key}`;
 const recordingId = (m: BracketMatch) => `recording-${m.key}`;
 /** As the club keeps it, so what is typed and what is stored are compared in one spelling. */
-const marginIn = (box: HTMLInputElement) => cleanMargin(box.value);
+const marginIn = (box: BoxText) => cleanMargin(box.value);
 
 /**
  * A margin somebody typed that nobody will store. It is quoted, because its box is gone or starts again: the winner of the tie changed

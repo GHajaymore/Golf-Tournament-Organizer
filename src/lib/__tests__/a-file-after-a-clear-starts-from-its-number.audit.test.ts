@@ -96,10 +96,11 @@ describe.each(DOORS)("row 49, a round cleared and scored again from $name", ({ w
   });
 
   // CONTROL against a false alarm: no Clear ever took a card of hers, so the file's card starts at nothing, as it always did.
-  it("CONTROL a file on a round nobody cleared: its card starts at nothing, and a page opened before it adds its hole unasked", async () => {
+  it("CONTROL a file on a round nobody cleared: its card starts at nothing, and the file is its first write; a page opened before it adds its hole unasked", async () => {
     const save = await writer.aSave();
     expect(await file(only(1, 6)), "CONTROL: the file is in").toMatchObject({ ok: true, written: 1 });
-    expect(await numberNow()).toBe(0);
+    // 0 until 27 Dec 2026: the file's hole 1 is a write now, so it takes the card's first number.
+    expect(await numberNow()).toBe(1);
     const first = await save.send();
     expect({ ok: first.ok, says: first.says }).toEqual({ ok: true, says: "" });
     expect(await writer.held()).toEqual({ cards: ["A 1:6 5:4"], holes: "" });

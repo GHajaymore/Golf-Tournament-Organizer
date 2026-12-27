@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useState, useRef, useTransition, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState, useRef, useTransition, type ReactNode } from "react";
 import Link from "@/components/RoomLink";
 import {
   resolveMatch,
@@ -10,7 +10,9 @@ import {
   matchStandingText,
   sideThatConceded,
 } from "@/lib/domain/match";
-import { parseStrokesTranscript } from "@/lib/domain/stroke";
+import { parseStrokesTranscript, strokesStop } from "@/lib/domain/spoken-figures";
+import { cardStoppedWords, MATCH_CHANGED_WHILE_SPEAKING, micPressed, micStoppedWords, NOTHING_PUT_IN, spokenOver, type StoppedBy } from "@/lib/domain/spoken-holes";
+import { SpokenLeft, useSpokenLeft } from "./SpokenLeft";
 import type { HoleResult } from "@/lib/domain/types";
 import { useFormatting } from "@/components/CurrencyProvider";
 import { useDistanceWords } from "@/components/DistanceUnitProvider";
@@ -28,9 +30,9 @@ import { NassauNinesField } from "./NassauNinesField";
 import { inWords } from "@/lib/press-in-words";
 import { MATCH_CHANGED_ELSEWHERE, noSignal, NO_SIGNAL_CHOOSE_AGAIN, NO_SIGNAL_PRESS_AGAIN, NO_SIGNAL_WORDS, recoveredMatchCard } from "@/lib/domain/pending-card";
 import { drawSaidInOnePress } from "@/lib/domain/draw-said-in-one-press";
-import { changedElsewhereWords, matchWord, sameHole, takenInWords, typedForAnOldPairWords, type CardCell, type PairNames, type SaidOver, type SentPress } from "@/lib/domain/card-write";
+import { cardConflictWords, changedElsewhereWords, matchWord, sameHole, takenInWords, typedForAnOldPairWords, type CardCell, type PairNames, type SaidOver, type SentPress } from "@/lib/domain/card-write";
 import { pressesOnAMatch, type PressesOnAMatch } from "@/lib/domain/match-presses";
-import type { SaveFrom } from "@/lib/domain/save-order";
+import type { OrderAnswer, SaveFrom } from "@/lib/domain/save-order";
 import type { Sides } from "@/lib/domain/drawn-as-seen";
 import { namesOnTheCopy, pairDrawn, queuedForThisDraw, type DrawnSides } from "@/lib/domain/match-card-base";
 import { CANNOT_TELL_WHY, CLEAR_ANSWER_LOST, doing, failedSaveWords, reasonsNotSaved, refusedOnPurpose, SAVE_THEM_NOW } from "@/lib/domain/score-refusal";
@@ -46,6 +48,7 @@ import {
   sideToSend,
   SLOTS,
   standsOverScore,
+  theRestGoes,
   waitingNow,
   wordsAfter,
   type Gone,
@@ -96,7 +99,7 @@ import { MicNote } from "./MicNote";
 import { ConcessionBeneath } from "./ConcessionBeneath";
 import { ConfirmButton } from "./ConfirmButton";
 import { startDictation, type Dictation } from "@/lib/dictation";
-import { holeNumber } from "@/lib/domain/hole-number";
+import { holeNumber, holesNamed } from "@/lib/domain/hole-number";
 import { formatDayAt } from "@/lib/domain/locale";
 import { asksWhereBeforeScoring, scoreEntryAsksWhere } from "@/lib/domain/venue";
 
@@ -543,6 +546,8 @@ function EntryScreen({
     orders.set(m.id, known);
     return known;
   };
+  // After every drawing of this screen: what an answer drew is there to be read from now.
+  useLayoutEffect(() => orders.forEach((order) => order.onScreen()));
   /** The result on this screen, for a press that judges it: what is signed, or disputed, is that one (`match-started-from.ts`). */
   const resultShown = (m: EntryMatch): SeenResult => ({ card: nowOf(m).shown.card, forfeitedBy: m.forfeitedBy ?? "" });
   const versusOf = (m: EntryMatch) => `${m.aName} v ${m.bName}`;
@@ -591,7 +596,9 @@ function EntryScreen({
   const [saveNote, setSaveNote] = useState("");
   /** Something happened to a match. The only place that writes one, and what it says has to be said is said. */
   const happened = (m: EntryMatch, event: MatchEvent): MatchStep => {
+    const was = nowOf(m);
     const step = nextMatch(nowOf(m), event, worksOf(m));
+    pressesOf(m).drawn(event, was, step.next);
     latest.current = { ...latest.current, [m.id]: step.next };
     setDrawn(latest.current);
     const { theirs, refused } = step;
@@ -624,9 +631,18 @@ function EntryScreen({
    * stall the ones behind it.
    */
   const sideChain = useRef<Promise<unknown>>(Promise.resolve());
+  /**
+   * What stands in that line: how many turns are not over yet, and THE ONE SAVE THAT WAITS FOR EACH SIDE, by match and side (QA, 26 Dec 2026).
+   * A save sends the card as it is when it leaves, so one that waits speaks for every score typed on that side before it goes: 36 scores
+   * typed at once were 36 saves, and "Saving…" stood for half a minute. One that has left, or that has nothing ahead of it, waits for nothing.
+   * No score is typed after a Clear or a change of course and goes before it: the match takes none until those are answered (`shut`).
+   */
+  const [line] = useState(() => ({ turns: 0, waiting: new Map<string, { m: EntryMatch; concession: string }>() }));
   const inTurn = <T,>(run: () => Promise<T>): Promise<T> => {
+    line.turns += 1;
     const turn = sideChain.current.then(run, run);
-    sideChain.current = turn.catch(() => undefined);
+    const over = () => void (line.turns -= 1);
+    sideChain.current = turn.then(over, over);
     return turn;
   };
 
@@ -917,6 +933,36 @@ function EntryScreen({
    */
   const [listenHint, setListenHint] = useState("");
   const recognitionRef = useRef<Dictation | null>(null);
+  /** The side being spoken for, on its own match; null once nothing heard may go in (`spoken-holes.ts`). */
+  const speech = useRef<{ matchId: string; slot: Slot } | null>(null);
+  /** A press by hand on that card: nothing heard goes in, what a browser hands over after it was stopped included. */
+  const dropSpeech = (matchId: string, slots: readonly Slot[], by: StoppedBy) => {
+    const on = speech.current;
+    if (on === null || on.matchId !== matchId || !slots.includes(on.slot)) return;
+    speech.current = null;
+    recognitionRef.current?.stop();
+    setListening(null);
+    setListenHint(micStoppedWords(by));
+  };
+  // The screen was left: what is heard after that goes nowhere.
+  useEffect(
+    () => () => {
+      speech.current = null;
+      recognitionRef.current?.stop();
+    },
+    [],
+  );
+  /** Another view of the card. What was heard on the last one is read by then; that nothing went in is said here too. */
+  const show = (view: "hole" | "card") => {
+    if (listening === null && !listenHint.includes(NOTHING_PUT_IN)) setListenHint("");
+    setCardView(view);
+  };
+  /** What was said and is not on a side's card, by its match and side: until that hole is pressed, or reads it. */
+  const spoken = useSpokenLeft((id) => {
+    const at = id.lastIndexOf(":");
+    const m = matches.find((x) => x.id === id.slice(0, at));
+    return m ? nowOf(m).sides[id.slice(at + 1) === "B" ? "B" : "A"].now : [];
+  });
   const entryRef = useRef<HTMLDivElement>(null);
   const [, startTransition] = useTransition();
   // This card saves on every keystroke and has no Save button, so without
@@ -976,14 +1022,15 @@ function EntryScreen({
   const outstanding = useRef(0);
   const failures = useRef(new Map<string, FailedSave>());
   const [failed, setFailed] = useState<FailedSave[]>([]);
-  const pressStarts = (at: NoteAt) => {
+  /** `joins`: a score that goes with a save already waiting, which is counted. The press is said all the same. */
+  const pressStarts = (at: NoteAt, joins = false) => {
     if (outstanding.current === 0) {
       failures.current.clear();
       setOfTheDraw([]);
       // She has left any other match, and was told. With a save still out nothing is dropped: its answer may be the first to say it.
       setClearedOff((prev) => prev.filter((id) => id === selectedId));
     }
-    outstanding.current += 1;
+    if (!joins) outstanding.current += 1;
     setNoteAt(at);
     setSaveState("saving");
     setSaveNote("");
@@ -1017,8 +1064,10 @@ function EntryScreen({
    *
    * `of` is the card it was: the match's holes, its Final result, or one side's strokes. A match's holes and its result are
    * one card: each replaces the other. Clear and a change of course are saves too: they replace the whole of it.
+   *
+   * `run` is handed the way to say an answer that was not its last: a card refused for one hole, whose others then went (`saveSide`).
    */
-  const save = (run: () => Promise<unknown>, of: Pick<FailedSave, "id" | "part" | "match">, onOutcome?: (outcome: SaveAnswer) => void, at: NoteAt = "save") => {
+  const save = (run: (alsoSaid: (res: unknown) => void) => Promise<unknown>, of: Pick<FailedSave, "id" | "part" | "match">, onOutcome?: (outcome: SaveAnswer) => void, at: NoteAt = "save") => {
     pressStarts(at);
     const holesCard = `${of.id}:holes`;
     const card = of.part === "result" ? holesCard : `${of.id}:${of.part}`;
@@ -1032,26 +1081,28 @@ function EntryScreen({
       if (of.part === "clear") return CLEAR_ANSWER_LOST;
       return noSignal(err) ? `That ${of.part === "result" ? "result" : "score"} is ${NO_SIGNAL_WORDS} Press it again when the signal is back.` : CANNOT_TELL_WHY;
     };
+    const answered = (res: unknown): SaveAnswer => {
+      // A write that REFUSED in words (a match changed elsewhere since this
+      // screen loaded it) is said as it was given, not as an outage.
+      if (res && typeof res === "object" && "ok" in res && res.ok === false) {
+        const error = "error" in res && typeof res.error === "string" ? res.error : "";
+        // One that brought the club's card has changed what is on this screen: a later save goes over that, and does not unsay it.
+        notTaken(error || (of.part === "venue" ? "Couldn't change where this match was played." : CANNOT_TELL_WHY), true, "theirs" in res ? `${card}:${failures.current.size}` : card);
+        hearOpen(res);
+        return "refused";
+      }
+      failures.current.delete(card);
+      drawAnswered(res);
+      // The club works the match out from the two cards, so what was tapped before is not waiting on anything. A result it
+      // refused is another matter: that is off the screen, and nothing but these words says so.
+      const match = failures.current.get(holesCard);
+      if ((of.part === "A" || of.part === "B") && !(match?.part === "result" && match.refused)) failures.current.delete(holesCard);
+      return "saved";
+    };
     startTransition(async () => {
       try {
-        const res = await run();
-        // A write that REFUSED in words (a match changed elsewhere since this
-        // screen loaded it) is said as it was given, not as an outage.
-        if (res && typeof res === "object" && "ok" in res && res.ok === false) {
-          const error = "error" in res && typeof res.error === "string" ? res.error : "";
-          // One that brought the club's card has changed what is on this screen: a later save goes over that, and does not unsay it.
-          notTaken(error || (of.part === "venue" ? "Couldn't change where this match was played." : CANNOT_TELL_WHY), true, "theirs" in res ? `${card}:${failures.current.size}` : card);
-          hearOpen(res);
-          onOutcome?.("refused");
-        } else {
-          failures.current.delete(card);
-          drawAnswered(res);
-          // The club works the match out from the two cards, so what was tapped before is not waiting on anything. A result it
-          // refused is another matter: that is off the screen, and nothing but these words says so.
-          const match = failures.current.get(holesCard);
-          if ((of.part === "A" || of.part === "B") && !(match?.part === "result" && match.refused)) failures.current.delete(holesCard);
-          onOutcome?.("saved");
-        }
+        const outcome = answered(await run(answered));
+        onOutcome?.(outcome);
       } catch (err) {
         // Deliberately sticky: the entered value is still on screen and is
         // *not* stored, and clearing that warning on a timer would hide it.
@@ -1266,7 +1317,7 @@ function EntryScreen({
       setStatus(id, "pending");
       // Whose concession the screen drew where the hole was tapped: only then may a card it wins be set over it. Sent again, it says none.
       const concession = press === "tap" ? concessionMark(m) : "";
-      save(async () => heard(await saveMatchHoles(id, card, from, undefined, seenOf(m), concession, ...inOrder(order))), { id, part: "holes", match: { sent: match, press } }, answered);
+      save(async () => heard(await saveMatchHoles(id, card, presses.startedAsSeen(order, from, next), undefined, seenOf(m), concession, ...inOrder(order))), { id, part: "holes", match: { sent: match, press } }, answered);
       return;
     }
     const { winner: by, margin: score } = result;
@@ -1445,12 +1496,13 @@ function EntryScreen({
     });
   };
 
-  const setHole = (index: number, value: "A" | "B" | "H") => {
+  /** `seen`: what the desk had seen there, as the card that drew the press has read it. The full grid's buttons have not. */
+  const setHole = (index: number, value: "A" | "B" | "H", seen: { value: HoleResult } | null = pressesOf(active).seenOn(index)) => {
     // A Final result's card is not holes anybody played: the first tap starts a
     // real card from blank, never from the result written out (QS2). Asked of this instant, not of the last drawing: two taps
     // in one are two holes.
     // The last hole tapped over a Final result, taken off again: a card with none on it goes, and the club puts the result back.
-    const step = happened(active, { is: "tap", hole: index, value });
+    const step = happened(active, { is: "tap", hole: index, value, seen });
     if (step.send) pressesOf(active).tapped(index, step.send.match.card[index] ?? null);
     persist(active, step);
   };
@@ -1488,6 +1540,7 @@ function EntryScreen({
     // nothing is entered on this match until it is answered: a stroke typed
     // while it was out went with the rest when the answer came.
     if (happened(m, { is: "shut" }).refused) return;
+    dropSpeech(m.id, SLOTS, "clear");
     const order = pressesOf(m).clear();
     let held: HeldMatch | undefined;
     const clear = async () => {
@@ -1622,7 +1675,8 @@ function EntryScreen({
     if (words.length > 0) setSaveNote(words.join(" "));
   };
   /**
-   * One side's card to the club, once. `more`: refused over this screen's own earlier saves and nothing else.
+   * One side's card to the club, once. `more`: refused, and it goes once more at the same press: over this screen's own earlier saves and
+   * nothing else (`goesOnceMore`), or, where the club `named` holes somebody else has scored since, for the holes beside them (`theRestGoes`).
    *
    * ONLY THE CARD (19 Dec 2026). A match somebody entered is the club's to keep under a score and to put back
    * (`domain/entry-under.ts`), and every answer says which match it holds. This sent the match again by itself.
@@ -1635,20 +1689,22 @@ function EntryScreen({
     // It may land after this page is left, so the device's copy says it went before it can.
     happened(m, { is: "side-sent", slot, sent: card, read });
     keepNow({ id: `${m.id}:${slot}`, ...sideToKeep(nowOf(m), slot), ...typedFor(m) });
-    const res = await saveMatchScorecard(m.id, slot, card, read, seenOf(m), matchesStartedFrom(nowOf(m)), standsOverScore(nowOf(m), slot), concession, ...inOrder(order)).catch((err: unknown) => {
+    const res = await saveMatchScorecard(m.id, slot, card, pressesOf(m).sideAsSeen(slot, order, read), seenOf(m), matchesStartedFrom(nowOf(m)), standsOverScore(nowOf(m), slot), concession, ...inOrder(order)).catch((err: unknown) => {
       happened(m, refusedOnPurpose(err) ? { is: "side-turned-away", slot } : { is: "side-lost", slot, sent: card });
       throw err;
     });
-    pressesOf(m).sideAnswered(slot, order, res);
+    const ask = pressesOf(m).sideAnswered(slot, order, res, read);
     // Refused because the match was drawn again, there is neither: only the words, and nothing is stored.
     const match = "match" in res ? res.match : undefined;
     if (match) setStatus(m.id, match.scoreStatus);
     if (res.ok) {
       const { card: stored, notIn } = res;
       const { now: before, off = [] } = nowOf(m).sides[slot];
+      // Asked before it is drawn: a hole that shows another score then is that press no more.
+      const over = stored ? pressesOf(m).notWritten(slot, { order, sent: card, stands: stored, notIn, off }) : [];
       const { next } = happened(m, { is: "side-taken", slot, sent: card, stored, match });
-      if (stored) sayWhatStands(m, slot, { before, after: next.sides[slot].now, over: pressesOf(m).notWritten(slot, { order, sent: card, stands: stored, notIn, off }), off });
-      return { res, more: false };
+      if (stored) sayWhatStands(m, slot, { before, after: next.sides[slot].now, over, off });
+      return { res, more: false, named: false };
     }
     // The card is in all the same (`mayHold`), so it is one the club may have when the next is judged.
     if ("mayHold" in res && res.mayHold) happened(m, { is: "side-lost", slot, sent: card });
@@ -1657,23 +1713,49 @@ function EntryScreen({
     // club's, it was refused for what stands on the match: nothing on either card has changed, and the words say why.
     const was = nowOf(m);
     const theirs = "theirs" in res ? res.theirs : undefined;
-    const { next } = happened(m, { is: "side-refused", slot, sent: card, read, theirs, disputed: pressesOf(m).inDispute(res), match });
-    // Somebody else has written one of its holes since: that is for a person to answer, whatever score it is.
-    const asked = "disputed" in res && res.disputed !== undefined;
-    return { res, more: theirs !== undefined && !asked && goesOnceMore(was, next, slot, { sent: card, read, theirs }) };
+    const { next } = happened(m, { is: "side-refused", slot, sent: card, read, theirs, disputed: ask, match });
+    // Somebody else has written one of its holes since: that is for a person to answer, whatever score it is. The others are not in dispute,
+    // and go with the save that waits behind this one, where there is one.
+    const named = ask.length > 0;
+    const goes = (club: (number | null)[]) =>
+      named ? !line.waiting.has(`${m.id}:${slot}`) && theRestGoes(was, next, slot, club) : goesOnceMore(was, next, slot, { sent: card, read, theirs: club });
+    // The club's words name every hole it was refused over. Where the desk has answered for one of them already, only the others are said.
+    const answer: { ok: boolean } & OrderAnswer = res;
+    const fewer = theirs !== undefined && named && ask.length < holesNamed(answer.disputed, card.length).length;
+    const told = fewer ? { ...res, error: cardConflictWords(ask.map((index) => ({ index, read: null, theirs: theirs[index] ?? null, mine: card[index] ?? null })), firstHoleOf(m)) } : res;
+    return { res: told, more: theirs !== undefined && goes(theirs), named };
   };
-  /** One side's card to the club. `concession`: whose the screen drew where the score was typed, and "" for one sent again (`persist`). */
+  /**
+   * One side's card to the club. `concession`: whose the screen drew where the score was typed, and "" for one sent again (`persist`).
+   *
+   * Where one waits for this side already, this press goes with it, and it says what this press was typed under: the match as drawn now, and
+   * whose concession. It leaves its place as it LEAVES the phone, not when it is answered: a score typed after that needs another.
+   */
   const saveSide = (m: EntryMatch, slot: Slot, concession: string) => {
-    const run = async () => {
-      const first = await sendSide(m, slot, concession);
-      // Once more, at the same press, and not refused for that again: no answer is in doubt now.
-      return first.more ? (await sendSide(m, slot, concession)).res : first.res;
+    const side = `${m.id}:${slot}`;
+    const waits = line.waiting.get(side);
+    if (waits) {
+      Object.assign(waits, { m, concession });
+      pressStarts("save", true);
+      return;
+    }
+    const mine = { m, concession };
+    if (line.turns > 0) line.waiting.set(side, mine);
+    const run = async (alsoSaid: (res: unknown) => void) => {
+      if (line.waiting.get(side) === mine) line.waiting.delete(side);
+      const first = await sendSide(mine.m, slot, mine.concession);
+      if (!first.more) return first.res;
+      // The holes in dispute are said, whatever becomes of the others.
+      if (first.named) alsoSaid(first.res);
+      // Once more, and never again without a press: no answer is in doubt now, and a hole disputed since is for the person too.
+      return (await sendSide(mine.m, slot, mine.concession)).res;
     };
-    save(() => inTurn(run), { id: m.id, part: slot });
+    save((alsoSaid) => inTurn(() => run(alsoSaid)), { id: m.id, part: slot });
   };
   /** False where nothing was entered: the match is being changed, and `happened` has said so. */
   const applyStrokes = (slot: Slot, next: (number | null)[], at: number[]): boolean => {
     if (happened(active, { is: "strokes", slot, card: next, at }).refused) return false;
+    for (const hole of at) spoken.pressed(`${active.id}:${slot}`, hole);
     pressesOf(active).typed(slot, next, at);
     setStatus(active.id, "pending");
     saveSide(active, slot, concessionMark(active));
@@ -1689,10 +1771,11 @@ function EntryScreen({
    * is left with the only job that is actually this screen's: putting it in
    * the right player's row and re-deriving the match from it.
    */
-  const applyStroke = (slot: Slot, i: number, value: number | null) => {
+  const applyStroke = (slot: Slot, i: number, value: number | null, bySpeech = false): boolean => {
+    if (!bySpeech) dropSpeech(active.id, [slot], "hand");
     const next = [...nowOf(active).sides[slot].now];
     next[i] = value;
-    applyStrokes(slot, next, [i]);
+    return applyStrokes(slot, next, [i]);
   };
 
   /** Everything typed here that the club does not have, sent again: by a person's press, never by itself. */
@@ -1727,6 +1810,7 @@ function EntryScreen({
 
   const startListen = (
     key: string,
+    slot: Slot,
     onTranscript: (transcript: string) => void,
   ) => {
     if (listening === key) {
@@ -1736,18 +1820,27 @@ function EntryScreen({
       setListening(null);
       return;
     }
+    const mine = { matchId: active.id, slot };
+    speech.current = mine;
     const started = startDictation({
       onTranscript: (transcript) => {
-        onTranscript(transcript);
+        if (speech.current !== mine) return;
+        speech.current = null;
         setListening(null);
+        onTranscript(transcript);
       },
       onError: () => {
-        setListenHint("Didn’t catch that — try again or type it.");
+        if (speech.current === mine) setListenHint("Didn’t catch that — try again or type it.");
+      },
+      onEnd: () => {
+        // A microphone pressed since is another speech, and is still listening.
+        if (speech.current !== null && speech.current !== mine) return;
+        speech.current = null;
         setListening(null);
       },
-      onEnd: () => setListening(null),
     });
     if (!started) {
+      speech.current = null;
       setListenHint("Voice entry isn’t supported in this browser — type it instead.");
       return;
     }
@@ -1756,22 +1849,33 @@ function EntryScreen({
     setListenHint("Listening…");
   };
 
-  const toggleListenStrokes = (slot: Slot) =>
-    startListen(`hcp-${slot}`, (transcript) => {
-      // The card as it is now, not as it was when the mic was pressed: a stroke typed while it listened went with the old one.
+  const toggleListenStrokes = (slot: Slot) => {
+    // The hole it starts from, and what each hole held, are those of the press. The scores go on the card as it is by then.
+    const from = micPressed(nowOf(active).sides[slot].now);
+    startListen(`hcp-${slot}`, slot, (transcript) => {
       const strokes = nowOf(active).sides[slot].now;
-      const startIndex = Math.max(0, strokes.findIndex((s) => s == null));
-      const parsed = parseStrokesTranscript(transcript, pars.length ? pars.slice(0, totalHoles) : new Array(totalHoles).fill(4), startIndex);
-      if (parsed.length) {
+      const card: number[] = pars.length ? pars.slice(0, totalHoles) : new Array(totalHoles).fill(4);
+      const parsed = parseStrokesTranscript(transcript, card, from.start, firstHole);
+      const { put, left } = spokenOver(from, parsed, strokes);
+      const stopped = cardStoppedWords(strokesStop(transcript, card, from.start, firstHole), { stopped: from.start + parsed.length, now: strokes, put, firstHole, who: slot === "A" ? active.aName : active.bName });
+      if (put.length) {
         const next = [...strokes];
-        parsed.forEach((v, i) => { next[startIndex + i] = v; });
-        if (!applyStrokes(slot, next, parsed.map((_, i) => startIndex + i))) {
+        for (const { hole, figure } of put) next[hole] = figure;
+        if (!applyStrokes(slot, next, put.map(({ hole }) => hole))) {
           setListenHint(`Heard: “${transcript}” — not entered, because this match was being changed. Say it again.`);
           return;
         }
       }
-      setListenHint(parsed.length ? `Heard: “${transcript}” — filled ${parsed.length} hole${parsed.length === 1 ? "" : "s"}.` : `Heard: “${transcript}” — didn’t catch any scores.`);
+      spoken.add(`${active.id}:${slot}`, left);
+      setListenHint(
+        (put.length
+          ? `Heard: “${transcript}” — filled ${put.length} hole${put.length === 1 ? "" : "s"}.`
+          : parsed.length || stopped
+            ? `Heard: “${transcript}”.`
+            : `Heard: “${transcript}” — didn’t catch any scores.`) + (stopped && ` ${stopped}`),
+      );
     });
+  };
 
   const holesWonA = cardHoles.filter((h) => h === "A").length;
   const holesWonB = cardHoles.filter((h) => h === "B").length;
@@ -2360,6 +2464,7 @@ function EntryScreen({
                 firstHole={firstHole}
                 // The same allocation this screen's stroke card and grid use.
                 shotsOn={netMode ? (h) => ({ a: strokesGiven.toA[h] ?? 0, b: strokesGiven.toB[h] ?? 0 }) : undefined}
+                seenOn={(hole) => pressesOf(active).seenOn(hole)}
                 onPick={setHole}
               />
             </div>
@@ -2536,7 +2641,7 @@ function EntryScreen({
                     key={v}
                     type="button"
                     className="btn btn-secondary"
-                    onClick={() => setCardView(v)}
+                    onClick={() => show(v)}
                     aria-pressed={cardView === v}
                     style={
                       cardView === v
@@ -2567,7 +2672,17 @@ function EntryScreen({
                   // The phone's holder, by slot, so the mic hears "me".
                   meId={meId === active.aId ? "A" : meId === active.bId ? "B" : undefined}
                   voice={casual}
-                  onSet={(pid, i, v) => applyStroke(pid === "A" ? "A" : "B", i, v)}
+                  onSet={(pid, i, v, bySpeech) => {
+                    // The full card's line on the last speech has been read by the next score.
+                    if (speech.current === null) setListenHint("");
+                    if (!applyStroke(pid === "A" ? "A" : "B", i, v, bySpeech)) return MATCH_CHANGED_WHILE_SPEAKING;
+                  }}
+                  spoken={{
+                    of: (id) => spoken.of(`${active.id}:${id}`),
+                    add: (id, left) => spoken.add(`${active.id}:${id}`, left),
+                    pressed: (id, hole) => spoken.pressed(`${active.id}:${id}`, hole),
+                  }}
+                  onMicLost={() => setListenHint(micStoppedWords("card"))}
                 />
               ) : (
               <div className="sc-wrap">
@@ -2737,15 +2852,16 @@ function EntryScreen({
                   mic does. Only beside the grid, where those mics are. The
                   screen's one note used to sit with the hole-results mic (gone,
                   2026-11-09), in a mode never shown with this one, so these
-                  mics had no note on screen at all. */}
-              {cardView === "card" && (
-                <>
-                  <p className="text-muted" style={{ fontSize: 13, margin: "8px 0 0" }}>
-                    {listenHint || "Tap a player's mic and read their scores in order, e.g. “four, par, birdie, six”."}
-                  </p>
-                  <MicNote style={{ marginTop: 4 }} />
-                </>
+                  mics had no note on screen at all. WHAT A MIC DID is said on
+                  both views (26 Dec 2026): she may have gone to the holes, or
+                  from them, while it listened. */}
+              {(cardView === "card" || listenHint !== "") && (
+                <p className="text-muted" style={{ fontSize: 13, margin: "8px 0 0" }}>
+                  {listenHint || "Tap a player's mic and read their scores in order, e.g. “four, par, birdie, six”."}
+                </p>
               )}
+              {cardView === "card" && <MicNote style={{ marginTop: 4 }} />}
+              <SpokenLeft cards={SLOTS.map((slot) => ({ who: slot === "A" ? active.aName : active.bName, left: spoken.of(`${active.id}:${slot}`) }))} firstHole={firstHole} />
             </div>
           )}
 
@@ -2832,7 +2948,7 @@ function EntryScreen({
                   type="button"
                   className="btn btn-secondary"
                   style={{ minHeight: 44 }}
-                  onClick={() => setCardView(cardView === "hole" ? "card" : "hole")}
+                  onClick={() => show(cardView === "hole" ? "card" : "hole")}
                 >
                   <Icon name={cardView === "hole" ? "ph ph-table" : "ph ph-flag"} />{" "}
                   {cardView === "hole" ? "See the full card" : "Back to the hole"}

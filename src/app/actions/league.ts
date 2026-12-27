@@ -28,6 +28,8 @@ import { matchResultStored } from "@/lib/domain/committee-figure";
 import { noResult } from "@/lib/domain/clear-scores";
 import { STAMPED } from "@/lib/domain/drawn-as-seen";
 import { takeBackAwardsWith } from "@/lib/services/confirm-again";
+import { IN_ORDER, matchInOrder, overThePresses, stampsOfTheClub } from "@/lib/services/save-order";
+import { holesIn } from "@/lib/domain/match-started-from";
 import { seatLatePair } from "@/lib/services/league-seat";
 import { unopposedThisWeek } from "@/lib/services/league-unopposed";
 import { leagueWeekPlan, type LeagueWeekPlan } from "@/lib/services/league-week";
@@ -38,7 +40,7 @@ import { onlyWritten, pressAsSeen } from "@/lib/services/seen-press";
 import { leagueWeekMeetings, noPairWords, unopposedPairs } from "@/lib/domain/league-draw";
 import { isLeaguePlayoffSize, type LeaguePlayoffSize } from "@/lib/domain/league-playoff";
 import { carrierNamesFor, matchCarrierGroup } from "@/lib/services/match-carrier";
-import { REDRAW_BUSY_REFUSAL, hasAStroke, lockEventFirst, redrawBusy, redrawRefusalFor, redrawRefusalUnderLock, refusedIfBusy } from "@/lib/services/round-cards";
+import { EVENT_BUSY_REFUSAL, REDRAW_BUSY_REFUSAL, hasAStroke, lockEventFirst, redrawBusy, redrawRefusalFor, redrawRefusalUnderLock, refusedIfBusy } from "@/lib/services/round-cards";
 import { boardChanged } from "@/lib/services/board-refresh";
 import { allowanceOfEvent, changeWithinLimit, longEventRefusal } from "@/lib/services/event-limit";
 import { needsTeams } from "@/lib/formats";
@@ -406,6 +408,17 @@ async function wonUnopposed(tx: Prisma.TransactionClient, eventId: string, pair:
 }
 
 /**
+ * What an absence recorded, judged again or taken back says of the order: each hole it changes is the club's, under the Clear it was under.
+ * No hole has a result when a match is halved for it, so that is every hole; a pair that loses, plays later or turned up after all leaves the
+ * holes as they are, or takes the halves off, and that is no Clear. Never "whole", as a Final result is: that forgets an earlier Clear, and a
+ * score made before it went in (27 Dec 2026). Halved already, no hole is changed by saying so again, and none is stamped.
+ */
+const stampsOfAnAbsence = (row: Parameters<typeof matchInOrder>[0], written: string, holes: number) => {
+  const after = Array.from({ length: holes }, (_, i) => holesIn(written)[i] ?? null);
+  return stampsOfTheClub(matchInOrder(row, holes), after, "worked");
+};
+
+/**
  * A PAIR DID NOT TURN UP (ruling 7, 14 Dec 2026), said on the match by whoever is running the night.
  *
  * `absentArg` is the pair that is not there, "both" when neither is, or "" to put the match back. What it costs is the
@@ -471,11 +484,18 @@ export async function markAbsentPair(matchIdArg: string, absentArg: string): Pro
     const completed = await refuseIfCompleted(eventId, "sides", "record a pair that did not turn up", tx);
     if (completed) return completed;
     // As it was read: a score saved on a phone in between is the match, and is never written over.
-    const now = await tx.match.updateMany({
-      where: { id: matchId, eventId, holes: match.holes, forfeitedBy: match.forfeitedBy, absentSide: match.absentSide },
-      data: { ...written, ...STAMPED },
-    });
-    if (now.count === 0) return { ok: false, error: "This match has just been changed. Look at it again before recording who did not turn up." };
+    const landed = await overThePresses(
+      tx,
+      (tx) => tx.match.findFirst({ where: { id: matchId, eventId, holes: match.holes, forfeitedBy: match.forfeitedBy, absentSide: match.absentSide }, select: IN_ORDER }),
+      async (tx, row, still) => {
+        const now = await tx.match.updateMany({
+          where: { id: matchId, eventId, holes: match.holes, forfeitedBy: match.forfeitedBy, absentSide: match.absentSide, ...still },
+          data: { ...written, ...stampsOfAnAbsence(row, written.holes, holes), ...STAMPED },
+        });
+        return now.count;
+      },
+    );
+    if (landed === 0) return { ok: false, error: "This match has just been changed. Look at it again before recording who did not turn up." };
   });
   if (!saved.ok) return saved;
   await logAudit(
@@ -700,10 +720,24 @@ export async function setLeagueSettings(input: {
             if (refusal) return { ok: false as const, error: refusal };
             await writeOver(tx, { leagueAbsentPair });
             for (const m of judged) {
-              await tx.match.updateMany({
-                where: { id: m.id, eventId, holes: m.holes, forfeitedBy: m.forfeitedBy, absentSide: m.absentSide },
-                data: { ...absenceWritten(m.absentSide, absentAnswer, lengthOf.get(m.stageId) ?? 18), ...STAMPED },
-              });
+              const holes = lengthOf.get(m.stageId) ?? 18;
+              const written = absenceWritten(m.absentSide, absentAnswer, holes);
+              const asItWas = (tx: Prisma.TransactionClient) =>
+                tx.match.findFirst({ where: { id: m.id, eventId, holes: m.holes, forfeitedBy: m.forfeitedBy, absentSide: m.absentSide }, select: IN_ORDER });
+              const landed = await overThePresses(
+                tx,
+                asItWas,
+                async (tx, row, still) => {
+                  const now = await tx.match.updateMany({
+                    where: { id: m.id, eventId, holes: m.holes, forfeitedBy: m.forfeitedBy, absentSide: m.absentSide, ...still },
+                    data: { ...written, under: "", ...stampsOfAnAbsence(row, written.holes, holes), ...STAMPED },
+                  });
+                  return now.count;
+                },
+              );
+              // Scored or changed since, it is no absence of the old answer's any more, and the setting stands. Still as it was, only presses
+              // kept this from being written: it would keep the old answer with nobody told, so nothing of the press is saved.
+              if (landed === 0 && (await asItWas(tx))) return { ok: false as const, error: EVENT_BUSY_REFUSAL };
             }
           });
           if (!saved.ok) return saved;

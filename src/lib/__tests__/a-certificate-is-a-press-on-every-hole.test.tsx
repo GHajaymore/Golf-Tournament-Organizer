@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 // First, before any screen: the stand-ins are there.
-import { aFreshPhoneForEachRow, asking, club, doing, end, n, named, nextOut, open, out, press, put, reload, says, screen, secondOut, settle, shut, wait, type Card, type Door, type Save as OnItsWay } from "./lost-score-doors";
-import { aClubThatReadsTheOrder, certifiedAtTheClub, FROM_BEFORE, judged, MY_CARD_IN_ORDER, ROUND_CODE_IN_ORDER, row, theClubPuts } from "./ordered-doors";
+import { aFreshPhoneForEachRow, asking, backTo, club, doing, end, n, named, nextOut, open, out, press, put, reload, says, screen, secondOut, settle, shut, wait, type Card, type Door, type Save as OnItsWay } from "./lost-score-doors";
+import { aClubThatReadsTheOrder, certifiedAtTheClub, flaggedAtTheClub, FROM_BEFORE, judged, MY_CARD_IN_ORDER, ROUND_CODE_IN_ORDER, row, theClubPuts } from "./ordered-doors";
+import { answeredAs } from "./answered-as";
 import { CARD_CHANGED_BEFORE_SIGNING, CERTIFIED_LINE, certificateAfter } from "@/lib/domain/card-approval";
 import { openPage, pressesOnACard } from "@/lib/domain/page-presses";
 import { cleanSaveFrom, judgeSave, readSends, sendsAfter, type Page, type SaveFrom } from "@/lib/domain/save-order";
@@ -99,7 +100,7 @@ function walk(acts: readonly Act[], held: number, lands: number, deskReads: numb
     asked ||= !ok;
     hand.hears(save.presses, save.card[0]);
     if (!answered) return;
-    player.answered(save.from, { taken: ok, writeNo: at.at.writeNo });
+    player.answered(save.from, answeredAs(ok, at.at.writeNo));
     heard = at.at.held[0];
   };
   const deskOpens = (): void => {
@@ -116,12 +117,12 @@ function walk(acts: readonly Act[], held: number, lands: number, deskReads: numb
       if (pressed.length > 0) arrives(made(), true);
       at.certifies();
       hand.certified(true);
-      player.answered(undefined, { taken: false, writeNo: at.at.writeNo });
+      player.answered(undefined, answeredAs(false, at.at.writeNo));
     } else {
       if (hand.now.certified) {
         at.opens();
         hand.certified(false);
-        player.answered(undefined, { taken: true, writeNo: at.at.writeNo });
+        player.answered(undefined, answeredAs(true, at.at.writeNo));
       }
       pressed.push(act);
       shown = act;
@@ -427,6 +428,196 @@ describe.each(OWN)("a player's own card is certified: $name", (d: Door) => {
     expect({ ...ended(), signed: club.signed.length }, page()).toEqual({ ...certified([4, 7, 4, 4]), signed: 1 });
   });
 
+  /**
+   * THE LAST HOLE IS PUT IN AND CERTIFY IS PRESSED WHILE THAT SAVE IS OUT, and its answer brings a hole somebody else has scored (QA, 26 Dec 2026).
+   * It was drawn, signed and its line taken off in one breath. A certificate is for the card the player was shown when they pressed.
+   */
+  it("Certify is pressed while the last hole's save is out, and its answer brings a 7 somebody else put on the 2nd: nothing is signed, the 7 is said, and the next press signs it", async () => {
+    await open(d, WHOLE);
+    await put(4, 5);
+    const last = await nextOut();
+    theClubPuts(2, 7);
+    await press(CERTIFY);
+    expect({ hole: screen()[1], signed: club.signed.length, out: last.waiting }, "CONTROL: at the press the 2nd is a 4, and the save is out").toEqual({ hole: 4, signed: 0, out: true });
+    await doing(last.answer);
+    await settle();
+    expect({ ...ended(), signed: club.signed.length }, page()).toEqual({ ...notCertified([4, 7, 4, 5]), signed: 0 });
+    expect(named(2), `the player is told of the 2nd. ${page()}`).toBe(true);
+    expect(says(), "and what to do").toMatch(/Check it, then certify\./);
+    await certify();
+    expect({ ...ended(), signed: club.signed.length }, page()).toEqual({ ...certified([4, 7, 4, 5]), signed: 1 });
+  });
+
+  it("CONTROL: the same press, and nothing of anybody else's comes with the answer: one press signs", async () => {
+    await open(d, WHOLE);
+    await put(4, 5);
+    const last = await nextOut();
+    await press(CERTIFY);
+    await doing(last.answer);
+    await settle();
+    expect({ ...ended(), signed: club.signed.length }, page()).toEqual({ ...certified([4, 4, 4, 5]), signed: 1 });
+  });
+
+  /** The last hole is put in, its save goes out, `meanwhile` happens at the club, and Certify is pressed. */
+  const certifiedWithASaveOut = async (held: Card, meanwhile: () => void = () => {}): Promise<OnItsWay> => {
+    await open(d, held);
+    await put(4, 5);
+    const last = await nextOut();
+    meanwhile();
+    await press(CERTIFY);
+    expect({ screen: screen(), signed: club.signed.length, out: last.waiting }, "CONTROL: at the press nothing has come in, and the save is out").toEqual({ screen: [...held.slice(0, 3), 5], signed: 0, out: true });
+    return last;
+  };
+
+  it("the same press, and the 6 on the 2nd is a pick-up at the club now, recorded as the same 6: nothing is signed, it is said, and the next press signs it", async () => {
+    const last = await certifiedWithASaveOut([4, 6, 4, 4], () => theClubPuts(2, "P"));
+    await doing(last.answer);
+    await settle();
+    const now = { club: [4, "P", 4, 5], screen: [4, 6, 4, 5], asked: false };
+    expect({ ...end(), row: row.status, signed: club.signed.length }, page()).toEqual({ ...now, row: "entered", signed: 0 });
+    expect(says()).toContain("Hole 2 is now picked up. Check it, then certify.");
+    await certify();
+    expect({ ...end(), row: row.status, signed: club.signed.length }, page()).toEqual({ ...now, row: "certified", signed: 1 });
+  });
+
+  it("the same press, and the 2nd has been cleared at the club: nothing is signed, the blank is said, and nobody is told to certify it; put in again, one press signs", async () => {
+    const last = await certifiedWithASaveOut(WHOLE, () => theClubPuts(2, n));
+    await doing(last.answer);
+    await settle();
+    expect({ ...end(), row: row.status, signed: club.signed.length }, page()).toEqual({ club: [4, n, 4, 5], screen: [4, n, 4, 5], asked: false, row: "entered", signed: 0 });
+    expect({ blank: says().includes("Hole 2 is now blank. Check it."), certifies: says().includes("then certify") }, page()).toEqual({ blank: true, certifies: false });
+    await put(2, 4);
+    await settle();
+    await certify();
+    expect({ ...ended(), signed: club.signed.length }, page()).toEqual({ ...certified([4, 4, 4, 5]), signed: 1 });
+  });
+
+  it("one hole comes with the save that was out, and another with the one that goes before the signature: the line names both, and the next press signs them", async () => {
+    const last = await certifiedWithASaveOut(WHOLE, () => theClubPuts(2, 7));
+    await doing(last.answer);
+    const before = await nextOut();
+    theClubPuts(3, 8);
+    await doing(before.answer);
+    await settle();
+    expect({ ...ended(), signed: club.signed.length }, page()).toEqual({ ...notCertified([4, 7, 8, 5]), signed: 0 });
+    expect(says()).toContain("Hole 2 is now 7; hole 3 is now 8. Check it, then certify.");
+    await certify();
+    expect({ ...ended(), signed: club.signed.length }, page()).toEqual({ ...certified([4, 7, 8, 5]), signed: 1 });
+  });
+
+  it("the 7 comes in, and the player scores another hole while Certify still waits, which takes the line away: nothing is signed, and the 7 is said again", async () => {
+    const last = await certifiedWithASaveOut(WHOLE, () => theClubPuts(2, 7));
+    await doing(last.answer);
+    const before = await nextOut();
+    expect(says(), "CONTROL: said as it came").toContain("Hole 2 is now 7.");
+    // Long enough to have been read: a press sooner than that leaves the line where it is.
+    await wait(500);
+    await put(1, 6);
+    expect(says(), "CONTROL: a press takes the line away").not.toContain("Hole 2 is now 7.");
+    await doing(before.answer);
+    await settle();
+    expect({ ...ended(), signed: club.signed.length }, page()).toEqual({ ...notCertified([6, 7, 4, 5]), signed: 0 });
+    expect(says()).toContain("Hole 2 is now 7. Check it, then certify.");
+    await certify();
+    expect({ ...ended(), signed: club.signed.length }, page()).toEqual({ ...certified([6, 7, 4, 5]), signed: 1 });
+  });
+
+  it("CONTROL: the player's own next score while Certify waits is no change of anybody else's: the one press signs the card with it", async () => {
+    const last = await certifiedWithASaveOut(WHOLE);
+    await put(1, 6);
+    await doing(last.answer);
+    await settle();
+    expect({ ...ended(), signed: club.signed.length }, page()).toEqual({ ...certified([6, 4, 4, 5]), signed: 1 });
+  });
+
+  it("the page is one from before this phone's own 6 on the 2nd was stored, and that 6 comes in while Certify waits: nothing is signed, and it is said as this phone's own", async () => {
+    await open(d, WHOLE);
+    const old = d.screen();
+    await put(2, 6);
+    await settle();
+    expect(club.held, "CONTROL: the 6 is in").toEqual([4, 6, 4, 4]);
+    await backTo(old);
+    expect(screen(), "CONTROL: drawn from before it").toEqual(WHOLE);
+    await put(4, 5);
+    const last = await nextOut();
+    await press(CERTIFY);
+    await doing(last.answer);
+    await settle();
+    expect({ ...ended(), signed: club.signed.length }, page()).toEqual({ ...notCertified([4, 6, 4, 5]), signed: 0 });
+    expect(says()).toContain("Your card now has what this phone sent before the page was loaded again. Hole 2 is now 6. Check it, then certify.");
+  });
+
+  /** Every card the club signs from here on, as it held it then. */
+  const cardsSigned = (): Card[] => {
+    const cards: Card[] = [];
+    club.signs = (shown) => {
+      const said = certifiedAtTheClub(shown);
+      if (said.ok) cards.push([...club.held]);
+      return said;
+    };
+    return cards;
+  };
+
+  /**
+   * THE CARD SIGNED IS THE CLUB'S, AND NOT THE SCREEN'S (QA, 27 Dec 2026). A hole that came in is scored over while Certify's own save is out:
+   * the screen has the player's figure, and the club still has the other, which is on no card they pressed Certify on and no press of theirs.
+   */
+  it.each([{ over: 4 }, { over: 6 }] as const)("the 7 comes in, and the player scores a $over over it while Certify's own save is out: no card with the 7 is signed, the $over goes up first, and the one press signs it", async ({ over }) => {
+    const signed = cardsSigned();
+    const last = await certifiedWithASaveOut(WHOLE, () => theClubPuts(2, 7));
+    await doing(last.answer);
+    const own = await nextOut();
+    expect(says(), "CONTROL: the 7 is on the screen, and said").toContain("Hole 2 is now 7.");
+    // She has read it: scored over sooner than that, the 7 stands and she is asked (`every-press-is-judged-in-its-order`).
+    await wait(500);
+    await put(2, over);
+    expect({ screen: screen(), signed: [...signed], out: own.waiting }, "CONTROL: scored over while Certify's save is out").toEqual({ screen: [4, over, 4, 5], signed: [], out: true });
+    await doing(own.answer);
+    await settle();
+    expect({ ...ended(), signed }, page()).toEqual({ ...certified([4, over, 4, 5]), signed: [[4, over, 4, 5]] });
+  });
+
+  it("the page is one from before this phone's own 6 on the 2nd was stored, and the player scores a 5 there while Certify's own save is out: no card with the 6 is signed, the 5 goes up first, and the one press signs it", async () => {
+    const signed = cardsSigned();
+    await open(d, WHOLE);
+    const old = d.screen();
+    await put(2, 6);
+    await settle();
+    expect(club.held, "CONTROL: the 6 is in").toEqual([4, 6, 4, 4]);
+    await backTo(old);
+    expect(screen(), "CONTROL: drawn from before it").toEqual(WHOLE);
+    await press(CERTIFY);
+    const own = await nextOut();
+    await put(2, 5);
+    expect({ screen: screen(), signed: [...signed], out: own.waiting }, "CONTROL: the 5 is pressed while Certify's save is out").toEqual({ screen: [4, 5, 4, 4], signed: [], out: true });
+    await doing(own.answer);
+    await settle();
+    expect({ ...ended(), signed }, page()).toEqual({ ...certified([4, 5, 4, 4]), signed: [[4, 5, 4, 4]] });
+  });
+
+  /** Golf, 27 Dec 2026, Rule 3.3b: the certificate is for the scores in front of the player as they pressed. One pressed after it is a change to a certified card. */
+  it.each([{ answer: "kept" }, { answer: "opened" }] as const)("the player presses a 5 on the 2nd once Certify's own save has left: the 4 is certified, both figures are put to them, and the card is $answer", async ({ answer }) => {
+    await open(d, WHOLE);
+    await press(CERTIFY);
+    const own = await nextOut();
+    await put(2, 5);
+    expect({ screen: screen(), signed: club.signed.length, out: own.waiting }, "CONTROL: the 5 is pressed while Certify's save is out").toEqual({ screen: [4, 5, 4, 4], signed: 0, out: true });
+    await doing(own.answer);
+    await settle();
+    expect({ ...end(), row: row.status, signed: club.signed.length }, page()).toEqual({ club: WHOLE, screen: [4, 5, 4, 4], asked: true, row: "certified", signed: 1 });
+    expect(says()).toContain("for hole 2 than the card you certified. Certified card: 4. This phone: 5.");
+    if (answer === "kept") {
+      await press(KEEP);
+      await settle();
+      expect({ ...ended(), signed: club.signed.length }, page()).toEqual({ ...certified(WHOLE), signed: 1 });
+      return;
+    }
+    await change();
+    expect({ ...ended(), signed: club.signed.length }, page()).toEqual({ ...notCertified([4, 5, 4, 4]), signed: 1 });
+    await certify();
+    expect({ ...ended(), signed: club.signed.length }, page()).toEqual({ ...certified([4, 5, 4, 4]), signed: 2 });
+  });
+
   it("a hole lands in that gap both times: nothing is signed, and the page says the card was changed", async () => {
     await open(d, WHOLE);
     let [times, hole] = [0, 1];
@@ -463,6 +654,107 @@ describe.each(OWN)("a player's own card is certified: $name", (d: Door) => {
     if (sixLands === "after") await doing(six.arrive);
     await settle();
     expect(ended(), page()).toEqual(certified(WHOLE));
+  });
+
+  /**
+   * CERTIFY IS PRESSED IN THE MOMENT SOMEBODY ELSE'S FIGURE IS DRAWN (27 Dec 2026), and no save is out. Rule 3.3b: she says that these hole
+   * scores are right, and nobody reads a new one in no time at all. The rows above have the figure come in after the press; here it came in the
+   * same millisecond before, and the clock is held. The figure is said, nothing is signed, and the next press, half a second on, signs it.
+   */
+  describe("Certify, as somebody else's figure is drawn", () => {
+    /** Hole 1 is scored here, and the answer to it brings `meanwhile`. */
+    const drawnNow = async (held: Card, meanwhile: () => void): Promise<void> => {
+      await open(d, held);
+      await put(1, 5);
+      const save = await nextOut();
+      meanwhile();
+      await doing(save.answer);
+      await wait(0);
+      expect({ screen: screen().map((v) => v === null), signed: club.signed.length }, "CONTROL: the club's card is on the screen").toEqual({ screen: club.held.map((v) => v === null), signed: 0 });
+    };
+
+    it.each([
+      { what: "their 4 fills the last hole, and the button has only just come", held: [4, 4, 4, n], hole: 4, theirs: 4, now: "4", shows: 4 },
+      { what: "their 7 goes over her 4", held: [4, 4, 4, 4], hole: 2, theirs: 7, now: "7", shows: 7 },
+      { what: "their pick-up goes over her 4", held: [4, 4, 4, 4], hole: 2, theirs: "P", now: "picked up", shows: 6 },
+    ] as { what: string; held: Card; hole: number; theirs: number | "P"; now: string; shows: number }[])("$what: nothing is signed, it is said, and the next press signs it", async ({ held, hole, theirs, now, shows }) => {
+      await drawnNow(held, () => theClubPuts(hole, theirs));
+      await certify();
+      const withHer5 = (card: Card): Card => card.map((v, i) => (i === 0 ? 5 : v));
+      const at = (v: number | "P"): Card => withHer5(held).map((was, i) => (i === hole - 1 ? v : was));
+      expect({ ...end(), row: row.status, signed: club.signed.length }, page()).toEqual({ club: at(theirs), screen: at(shows), asked: false, row: "entered", signed: 0 });
+      expect(says()).toContain(`Hole ${hole} is now ${now}. Check it, then certify.`);
+      await wait(500);
+      await certify();
+      expect({ ...end(), row: row.status, signed: club.signed.length }, page()).toEqual({ club: at(theirs), screen: at(shows), asked: false, row: "certified", signed: 1 });
+    });
+
+    /** A card with a hole missing has no button to sign it, so nothing can be pressed there and nothing says to. */
+    it("they take her 4 off the 2nd: there is nothing to press, the blank is said, and nobody is told to certify it", async () => {
+      await drawnNow(WHOLE, () => theClubPuts(2, n));
+      if (CERTIFY.test(says())) await certify();
+      await settle();
+      expect({ ...end(), row: row.status, signed: club.signed.length }, page()).toEqual({ club: [5, n, 4, 4], screen: [5, n, 4, 4], asked: false, row: "entered", signed: 0 });
+      expect({ blank: says().includes("Hole 2 is now blank. Check it."), certifies: says().includes("then certify") }, page()).toEqual({ blank: true, certifies: false });
+    });
+
+    /** Certified and flagged on her other phone. The save this phone sends by itself, once the page is opened again, is the one that brings the 7. */
+    it("the card is certified and flagged, and the desk's 7 has just come in: the flag is not taken back over it, it is said, and the next press signs it", async () => {
+      await open(d, WHOLE);
+      await put(1, 5);
+      await doing((await nextOut()).lose);
+      await put(1, 4);
+      await doing((await nextOut()).lose);
+      await shut();
+      await loseAll();
+      expect([certifiedAtTheClub().ok, flaggedAtTheClub().ok, club.held], "CONTROL: certified and flagged on her other phone").toEqual([true, true, WHOLE]);
+      await reload();
+      const itself = await nextOut();
+      theClubPuts(3, 7);
+      await doing(itself.answer);
+      await wait(0);
+      expect({ screen: screen(), row: row.status }, "CONTROL: the 7 is drawn, on a flagged card").toEqual({ screen: [4, 4, 7, 4], row: "disputed" });
+      await certify();
+      expect({ ...end(), row: row.status, signed: club.signed.length }, page()).toEqual({ club: [4, 4, 7, 4], screen: [4, 4, 7, 4], asked: false, row: "disputed", signed: 0 });
+      expect(says()).toContain("Hole 3 is now 7. Check it, then certify.");
+      await wait(500);
+      await certify();
+      expect({ ...end(), row: row.status, signed: club.signed.length }, page()).toEqual({ club: [4, 4, 7, 4], screen: [4, 4, 7, 4], asked: false, row: "certified", signed: 1 });
+    });
+
+    it.each([
+      { what: "nothing of anybody else's came in", meanwhile: () => {} },
+      {
+        what: "somebody has written the 2nd since, and it is the same 4",
+        meanwhile: () => {
+          theClubPuts(2, 7);
+          theClubPuts(2, 4);
+        },
+      },
+    ])("CONTROL: $what: one press signs", async ({ meanwhile }) => {
+      await drawnNow(WHOLE, meanwhile);
+      await certify();
+      expect({ ...ended(), signed: club.signed.length }, page()).toEqual({ ...certified([5, 4, 4, 4]), signed: 1 });
+    });
+
+    /** The phone puts its own clock right just then. A second has gone by for her all the same, and she has read the 7. */
+    it.each([
+      { back: "an hour", by: 3_600_000 },
+      { back: "five seconds", by: 5_000 },
+    ])("their 7 went over her 4, the phone's clock is put back $back, and she presses a second later: one press signs", async ({ by }) => {
+      await drawnNow(WHOLE, () => theClubPuts(2, 7));
+      vi.setSystemTime(Date.now() - by);
+      await wait(1_000);
+      await certify();
+      expect({ ...ended(), signed: club.signed.length }, page()).toEqual({ ...certified([5, 7, 4, 4]), signed: 1 });
+    });
+
+    it("CONTROL: their 4 filled the last hole half a second ago: one press signs", async () => {
+      await drawnNow([4, 4, 4, n], () => theClubPuts(4, 4));
+      await wait(500);
+      await certify();
+      expect({ ...ended(), signed: club.signed.length }, page()).toEqual({ ...certified([5, 4, 4, 4]), signed: 1 });
+    });
   });
 });
 

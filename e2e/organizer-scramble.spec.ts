@@ -3,6 +3,7 @@ import { watchPageErrors } from "./page-errors";
 import { seedOrganizer, teardownOrganizer, medalEmail, MEDAL_PARS, MEDAL_COURSE } from "./organizer-fixture.mjs";
 import { makeBoardPublic, readPublicBoard } from "./public-board";
 import { expectLaunched } from "./end-early";
+import { live } from "./live";
 
 /**
  * A FOUR-PERSON TEXAS SCRAMBLE ON NET, RUN FROM NOTHING — the society day and
@@ -162,6 +163,7 @@ test("a new organizer runs a four-person scramble on net", async ({ page, baseUR
   await test.step("launch", async () => {
     await makeBoardPublic(page);
     await open(page, "/dashboard", page.getByRole("button", { name: "Publish to players" }));
+    await live(page.getByRole("button", { name: "Publish to players" }), "Publish to players");
     await page.getByRole("button", { name: "Publish to players" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Publish to players" }).click();
     await expectLaunched(page);

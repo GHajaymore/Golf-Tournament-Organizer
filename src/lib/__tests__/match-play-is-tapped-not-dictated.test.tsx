@@ -13,12 +13,12 @@ import { readSource } from "./source";
  * LONGER one took the match, so "Jo beat Sam 3 and 2" went to Sam — and a tap cannot be misheard.
  * So the microphone came off every match-play entry, and the readers were deleted, not patched.
  *
- * What stays dictated: a player's STROKES (`parseStrokesTranscript`, stroke.ts) on a stroke card
+ * What stays dictated: a player's STROKES (`parseStrokesTranscript`, spoken-figures.ts) on a stroke card
  * and on a match kept by gross cards, and the player's spoken question (`VoiceAsk`). A card of
  * eighteen numbers is many presses, and "four, par, bogey" has no names in it to confuse.
  *
  * Three holds, each with a control that proves it can see what it refuses:
- *   1. match.ts exports no spoken-word reader (stroke.ts still does — the control);
+ *   1. match.ts exports no spoken-word reader (spoken-figures.ts does — the control);
  *   2. no match-only entry component opens a mic, and the files that do are exactly the known
  *      stroke and question ones (swept from disk, so a new mic anywhere is named here);
  *   3. the organizer's match entry, rendered for hole results, the final result and a casual
@@ -81,8 +81,8 @@ describe("match.ts reads no spoken words", () => {
     expect(exportsAReader(readSource("src/lib/domain/match.ts"))).toBe(false);
   });
 
-  it("the control: stroke.ts still exports its strokes reader, and the check sees it", () => {
-    expect(exportsAReader(readSource("src/lib/domain/stroke.ts"))).toBe(true);
+  it("the control: spoken-figures.ts exports its strokes reader, and the check sees it", () => {
+    expect(exportsAReader(readSource("src/lib/domain/spoken-figures.ts"))).toBe(true);
   });
 });
 
@@ -167,6 +167,7 @@ describe("the organizer's match entry draws no mic for a hole or a result", () =
         pars={pars}
         yards={[]}
         strokeIndex={si}
+        seenOn={() => null}
         onPick={() => {}}
       />,
     );

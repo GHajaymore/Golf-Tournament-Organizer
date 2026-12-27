@@ -201,6 +201,7 @@ test("a new organizer runs a 36-hole championship with a cut", async ({ page, ba
   await test.step("launch", async () => {
     await makeBoardPublic(page);
     await open(page, "/dashboard", page.getByRole("button", { name: "Publish to players" }));
+    await live(page.getByRole("button", { name: "Publish to players" }), "Publish to players");
     await page.getByRole("button", { name: "Publish to players" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Publish to players" }).click();
     await expectLaunched(page);

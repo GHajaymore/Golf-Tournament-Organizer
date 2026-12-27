@@ -9,14 +9,15 @@
  * endless loop cannot be failed by an assertion; every call is held to a deadline (`endsWithin`).
  */
 import { describe, it, expect } from "vitest";
+import * as spoken from "../spoken-figures";
 import * as stroke from "../stroke";
 import { endsWithin } from "../../__tests__/ends-within";
 
 const strokesReceivedOnHolesPlayed = (...a: Parameters<typeof stroke.strokesReceivedOnHolesPlayed>) =>
   endsWithin(() => stroke.strokesReceivedOnHolesPlayed(...a));
 const computeStrokeCard = (...a: Parameters<typeof stroke.computeStrokeCard>) => endsWithin(() => stroke.computeStrokeCard(...a));
-const parseStrokesTranscript = (...a: Parameters<typeof stroke.parseStrokesTranscript>) => endsWithin(() => stroke.parseStrokesTranscript(...a));
-const readScoreToken = (...a: Parameters<typeof stroke.readScoreToken>) => endsWithin(() => stroke.readScoreToken(...a));
+const parseStrokesTranscript = (...a: Parameters<typeof spoken.parseStrokesTranscript>) => endsWithin(() => spoken.parseStrokesTranscript(...a));
+const readScoreToken = (...a: Parameters<typeof spoken.readScoreToken>) => endsWithin(() => spoken.readScoreToken(...a));
 const rankStrokeIndex = (...a: Parameters<typeof stroke.rankStrokeIndex>) => endsWithin(() => stroke.rankStrokeIndex(...a));
 
 describe("strokes received so far, over the holes of the round and no further (stroke.ts 89)", () => {
@@ -47,7 +48,7 @@ describe("the card's totals walk the scores that are there (stroke.ts 208)", () 
   });
 });
 
-describe("a card read out loud (stroke.ts 264, 344)", () => {
+describe("a card read out loud (spoken-figures.ts, out of stroke.ts since 26 Dec 2026)", () => {
   const pars = [4, 4, 4, 4];
 
   it("a transcript shorter than the card reads what was said and stops", () => {

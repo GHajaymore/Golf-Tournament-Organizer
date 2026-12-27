@@ -1,6 +1,8 @@
 "use client";
+import { useEffect, useState } from "react";
 import { holeNumber } from "@/lib/domain/hole-number";
 import { sameHole, type AnyHole, type CardHole, type HoleWon } from "@/lib/domain/card-write";
+import { NOT_YET_SEEN_MS } from "@/lib/domain/page-presses";
 import { answerOf, holeWords } from "@/lib/domain/phone-card";
 
 /**
@@ -45,6 +47,12 @@ import { answerOf, holeWords } from "@/lib/domain/phone-card";
  *
  * A fourth (C2, 12 Dec 2026): "tapped" — a match kept by tapping who won each hole, where two phones in it gave one hole
  * different results. Each cell says who won the hole (`won`), and who is right is for the two sides to agree.
+ *
+ * NOBODY ANSWERS BEFORE THEY CAN HAVE READ IT (27 Dec 2026). The question comes when the club answers, and is brought into view: under a
+ * thumb already on its way to the next score. So its two buttons take no press until it has been up for as long as a new figure needs to be
+ * seen (`NOT_YET_SEEN_MS`). Once for each question: drawn again with the same figures it is the same one, and with others it is new.
+ * `aria-disabled`, never `disabled`, and looking as ever, as the score pad holds its keys (`useAdvanceSettle`): the press lands here and is
+ * dropped, the keyboard stays where it is, and a browser test's click waits for the button to take presses.
  */
 export type CardConflictKind = "conflict" | "recovered" | "opened" | "tapped";
 
@@ -87,6 +95,16 @@ export function CardConflict({
   const differing = Array.from({ length: holes }, (_, i) => i).filter(
     (i) => !sameHole(mine[i], theirs[i]),
   );
+
+  const question = JSON.stringify([kind, whose, differing.map((i) => [i, mine[i] ?? null, theirs[i] ?? null])]);
+  /** The question that has been up long enough to be read. */
+  const [readable, setReadable] = useState<string | null>(null);
+  useEffect(() => {
+    setReadable(null);
+    const seen = setTimeout(() => setReadable(question), NOT_YET_SEEN_MS);
+    return () => clearTimeout(seen);
+  }, [question]);
+  const unread = readable !== question;
 
   const recovered = kind === "recovered";
   const opened = kind === "opened";
@@ -273,9 +291,13 @@ export function CardConflict({
             key={b.label}
             type="button"
             className={`btn ${b.primary ? "btn-primary" : "btn-secondary"} touch-target`}
-            style={{ flex: 1, minWidth: 140 }}
+            // As it will look: the style sheet dims a button that says it is `aria-disabled`.
+            style={{ flex: 1, minWidth: 140, ...(unread && !busy ? { opacity: 1, cursor: "pointer" } : {}) }}
             disabled={busy}
-            onClick={b.onClick}
+            aria-disabled={unread ? "true" : undefined}
+            onClick={() => {
+              if (!unread) b.onClick();
+            }}
           >
             {b.label}
           </button>

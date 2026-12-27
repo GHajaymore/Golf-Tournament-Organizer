@@ -30,10 +30,17 @@ import { readSource } from "./source";
  * a zone and reads the answer back as FIGURES, in a fixed locale with Western
  * digits, for the reason `club-clock.ts` gives below. Neither can be reached
  * by a screen except through a function that takes the club's locale.
+ *
+ * AND THE TWO FILES CUT OUT OF THEM (26 Dec 2026), so My card is not sent the
+ * rest: `locale-base.ts` holds the default itself, and `platform-clock.ts` the
+ * platform's own half of a clock time, which asks which half of the day it is
+ * in a fixed locale and reads the answer back as a figure.
  */
 
 const OWNERS = [
   "src/lib/domain/locale.ts",
+  "src/lib/domain/locale-base.ts",
+  "src/lib/domain/platform-clock.ts",
   "src/lib/domain/money-format.ts",
   "src/lib/domain/date-words.ts",
   "src/lib/domain/date-words.data.ts",
@@ -203,7 +210,7 @@ describe("formatting a date or an amount asks the club, not a hardcoded locale",
  * CLUB's (`formattingForEvent(...).locale`), or `DEFAULT_LOCALE` where there is no club (an email to a person).
  */
 const HELPER_WITH_UNDEFINED_LOCALE =
-  /\bformat(?:Clock|DayAt|MonthDayAt|Day|Month)\(\s*[^,()]*(?:\([^()]*\))?[^,()]*,\s*undefined\b/g;
+  /\b(?:format(?:Clock|DayAt|MonthDayAt|Day|Month)|platformClock)\(\s*[^,()]*(?:\([^()]*\))?[^,()]*,\s*undefined\b/g;
 
 describe("a clock helper is never asked in the device's own language", () => {
   it("the matcher's control: it sees each spelling the three clocks used", () => {
@@ -212,6 +219,7 @@ describe("a clock helper is never asked in the device's own language", () => {
       `formatClock(new Date(since), undefined, { hour: "numeric" })`,
       `formatClock(clubMinuteAsWallClock(minute), undefined, { timeZone: "UTC" })`,
       `formatDayAt(now, undefined, "UTC")`,
+      `platformClock(at, undefined, { hour: "2-digit" })`,
     ]) {
       expect([...sample.matchAll(HELPER_WITH_UNDEFINED_LOCALE)].length, sample).toBe(1);
     }

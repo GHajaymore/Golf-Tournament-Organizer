@@ -28,7 +28,7 @@ back (`page.route("**/_next/static/**/*.js", …)`, as `e2e/typed-before-load.sp
 type with `pressSequentially` — and wait for the page to be live before a `fill`, or the spec
 itself is the slow-connection user and fails three steps later on a disabled button.
 
-A dropdown or tick-box chosen before the page is live is put back by design (`TypedBeforeLoad.tsx`); call `live()` (`e2e/live.ts`) first (a page object's `open()` is a load too) — `e2e-live-before-the-first-dropdown-or-tick-box.test.ts` refuses a first press after a load without it (nightly G117-1).
+A dropdown or tick-box chosen before the page is live is put back by design (`TypedBeforeLoad.tsx`); call `live()` (`e2e/live.ts`) first (a page object's `open()` is a load too) — `e2e-live-before-the-first-dropdown-or-tick-box.test.ts` refuses a first press after a load without it (nightly G117-1). The same for **Publish to players**: the server draws the button enabled, so `toBeEnabled` passes on a page React does not hold yet and the press is never heard — call `live()` on it before the first press after a load (the same test refuses it; nightly 52153709890).
 
 **AND A SPEC'S SAVE LANDS BEFORE THE NEXT TAP. ON A COURSE THE NEXT TAP COMES FIRST.** A card
 saves itself after every hole. Until 2026-10-13 each save was sent on its own, so on one bar a

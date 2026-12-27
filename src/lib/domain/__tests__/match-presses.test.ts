@@ -76,7 +76,7 @@ describe("the order a match's presses are said in", () => {
     presses.matchAnswered(undefined, { ok: false, writeNo: 9, match: held([n, n, n], 9) });
     expect(presses.clear()?.seen).toBe(9);
     // The strokes that made the match moved its number on as well.
-    presses.sideAnswered("A", undefined, { ok: true, writeNo: 3, match: held([n, n, n], 12) });
+    presses.sideAnswered("A", undefined, { ok: true, writeNo: 3, match: held([n, n, n], 12) }, NONE);
     expect(presses.clear()?.seen).toBe(12);
   });
 
@@ -107,16 +107,18 @@ describe("the order a match's presses are said in", () => {
     presses.found("A");
     const now = after(opened(), { is: "kept-side", slot: "A", now: [4, n, n], read: NONE, unheard: null }).next;
     expect(presses.ofTheSide("A", now)).toBeUndefined();
-    presses.sideAnswered("A", undefined, { ok: true, writeNo: 6 });
+    presses.sideAnswered("A", undefined, { ok: true, writeNo: 6 }, NONE);
     presses.typed("A", [4, 5, n], [1]);
     expect(numbers(presses.ofTheSide("A", after(after(now, { is: "side-taken", slot: "A", sent: [4, n, n] }).next, { is: "strokes", slot: "A", card: [4, 5, n], at: [1] }).next))).toEqual([n, 1, n]);
   });
 
+  /** Asked through a refused side (27 Dec 2026: `inDispute` goes, and `sideAnswered` is told what that save had read). Of a save that said no order, all of them. */
   it("the holes the club names are its numbers on the card, on a back nine too", () => {
+    const named = (on: ReturnType<typeof fresh>, holes: number, disputed: number[]) => on.sideAnswered("A", undefined, { ok: false, disputed }, new Array<number | null>(holes).fill(n));
     const nine = pressesOnAMatch({ holes: 9, writeNo: 5, cards: { A: undefined, B: undefined }, page: openPage() });
-    expect(nine.inDispute({ ok: false, disputed: [10, 18] })).toEqual([0, 8]);
-    expect(nine.inDispute({ ok: false, disputed: [1, 9] })).toEqual([0, 8]);
-    expect(fresh({}, 18).inDispute({ ok: false, disputed: [10] })).toEqual([9]);
+    expect(named(nine, 9, [10, 18])).toEqual([0, 8]);
+    expect(named(nine, 9, [1, 9])).toEqual([0, 8]);
+    expect(named(fresh({}, 18), 18, [10])).toEqual([9]);
   });
 
   it("names a hole that is not on the card only where that was the last press on it, and never one a Clear took", () => {
@@ -127,6 +129,37 @@ describe("the order a match's presses are said in", () => {
     expect(presses.notWritten("match", { ...said, off: [0] })).toEqual([]);
     presses.tapped(0, "H");
     expect(presses.notWritten("match", { ...said, off: [] })).toEqual([]);
+  });
+});
+
+/** What the desk had seen where an answer drew somebody else's a moment ago (27 Dec 2026). The screen's own rows are in the desk's file. */
+describe("a card of the match is named as the desk had seen it, only where the save says its order", () => {
+  const ORDER: SaveFrom = { p: "zz", seen: 5, n: [n, 1, n] };
+
+  it("a side's strokes: hole 2 was blank to the desk, and it typed there at once", () => {
+    const presses = fresh();
+    const was = after(opened(), { is: "strokes", slot: "A", card: [4, n, n], at: [0] }).next;
+    presses.typed("A", [4, n, n], [0]);
+    const event: MatchEvent = { is: "side-taken", slot: "A", sent: [4, n, n], stored: [4, 6, n] };
+    presses.sideAnswered("A", presses.ofTheSide("A", was), { ok: true, writeNo: 7 }, NONE);
+    presses.drawn(event, was, after(was, event).next);
+    presses.typed("A", [4, 5, n], [1]);
+    expect(presses.sideAsSeen("A", ORDER, [4, 6, n])).toEqual([4, n, n]);
+    expect(presses.sideAsSeen("A", undefined, [4, 6, n]), "judged without one, a hole sent as it was read is a hole nobody touched").toEqual([4, 6, n]);
+  });
+
+  it("who won each hole: the same, on every card the save may have started from", () => {
+    const presses = fresh();
+    const { step, order } = tap(presses, opened(), 0, "A");
+    const event: MatchEvent = { is: "answered", seq: step.send!.match.seq, answer: "saved", match: held(["A", "B", n], 7), inOrder: true };
+    presses.matchAnswered(order, { ok: true, writeNo: 7, match: held(["A", "B", n], 7) });
+    const { next } = after(step.next, event);
+    presses.drawn(event, step.next, next);
+    expect(presses.seenOn(1)).toEqual({ value: n });
+    presses.tapped(1, "A");
+    const from: HoleResult[][] = [["A", "B", n], [n, n, n]];
+    expect(presses.startedAsSeen(ORDER, from, next)).toEqual([["A", n, n], [n, n, n]]);
+    expect(presses.startedAsSeen(undefined, from, next)).toEqual(from);
   });
 });
 

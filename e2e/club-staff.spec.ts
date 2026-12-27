@@ -329,7 +329,8 @@ test.describe("@redesign", () => {
   /**
    * THE ROLE IS A DROP-DOWN, AND A PERSON IS WHOLE ON THE SCREEN (UI/UX review, 23 Dec 2026). The four radios broke into three
    * ragged rows at every width, the last column was cut at 1280, and on a phone the name was off the screen. A long name and a long
-   * address, on purpose. A role is picked, looked at and cancelled, so nothing is saved. Each project is one width: 320, 393, 1280.
+   * address, on purpose. A role is picked, looked at and cancelled, so nothing is saved. Each project is one width: 320, 393, 1280;
+   * the desktop's window is then drawn in to 1138 (a tablet on its side, where the Add staff box goes under the list), 1024 and 768.
    */
   test("a person on the staff list is whole on the screen: name, role and presses", async ({ browser, baseURL }, testInfo) => {
     test.setTimeout(150_000);
@@ -351,12 +352,12 @@ test.describe("@redesign", () => {
 
       const width = page.viewportSize()!.width;
       const phone = width <= 640;
-      const list = (await staff.locator(".table-scroll", { has: page.getByText(email) }).first().boundingBox())!;
-      const right = Math.min(width, list.x + list.width) + 1;
-      const whole = async (what: Locator, says: string, target: boolean) => {
+      const whole = async (what: Locator, says: string, target: boolean, at = width) => {
+        const list = (await staff.locator(".table-scroll", { has: page.getByText(email) }).first().boundingBox())!;
+        const right = Math.min(at, list.x + list.width) + 1;
         const box = (await what.boundingBox())!;
-        expect(box.x, `${says} starts left of the list at ${width}px`).toBeGreaterThanOrEqual(list.x - 1);
-        expect(box.x + box.width, `${says} is cut at the edge of the list at ${width}px`).toBeLessThanOrEqual(right);
+        expect(box.x, `${says} starts left of the list at ${at}px`).toBeGreaterThanOrEqual(list.x - 1);
+        expect(box.x + box.width, `${says} is cut at the edge of the list at ${at}px`).toBeLessThanOrEqual(right);
         if (phone && target) expectAtLeastPx(box.height, 48, says);
       };
       await whole(row.getByText(email).first(), "the address", false);
@@ -372,6 +373,15 @@ test.describe("@redesign", () => {
       mkdirSync(pictures, { recursive: true });
       await page.screenshot({ path: join(pictures, `staff-${width}.png`), fullPage: true, animations: "disabled" });
       expect(await overflowing(page), `Staff & access: something runs past the edge at ${width}px`).toEqual([]);
+      if (testInfo.project.name === "desktop") {
+        const asDrawn = page.viewportSize()!;
+        for (const at of [1138, 1024, 768]) {
+          await page.setViewportSize({ width: at, height: 900 });
+          await whole(yes, "the Yes press, with the whole name on it", true, at);
+          await whole(row.getByTitle("Remove from organization"), "Remove", true, at);
+        }
+        await page.setViewportSize(asDrawn);
+      }
       await row.getByRole("button", { name: "Cancel" }).click();
       await expect(roleOf(row), "cancelling did not put the role back").toHaveValue("member");
     } finally {

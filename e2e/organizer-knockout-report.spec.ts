@@ -96,6 +96,7 @@ test("a player reports their knockout tie; the organizer approves it and the dra
     await playScratch(page, "Round 1 · Bracket Stage");
 
     await open(page, "/dashboard", page.getByRole("button", { name: "Publish to players" }));
+    await live(page.getByRole("button", { name: "Publish to players" }), "Publish to players");
     await page.getByRole("button", { name: "Publish to players" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Publish to players" }).click();
     await expectLaunched(page);

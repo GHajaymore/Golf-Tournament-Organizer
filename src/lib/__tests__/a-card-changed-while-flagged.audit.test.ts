@@ -4,6 +4,7 @@ import { CARD_CHANGED_BEFORE_SIGNING, CERTIFIED_CARD_REFUSAL, LOCKED_CARD_REFUSA
 import { shownCard } from "@/lib/domain/card-review";
 import { openPage, pressesOnACard } from "@/lib/domain/page-presses";
 import { cardRevision } from "@/lib/domain/pending-card";
+import { answeredAs } from "./answered-as";
 import { cardCells, pickUpMarksColumn, storedPickUpMarks, type PickUpMark } from "@/lib/domain/pick-up-mark";
 import type { SaveFrom } from "@/lib/domain/save-order";
 
@@ -233,7 +234,7 @@ async function aPage() {
       shown = shown.map((v, i) => (i === hole - 1 ? value : v));
       presses.pressed(hole - 1, value);
     },
-    told: (writeNo: number | undefined) => presses.answered(undefined, { taken: false, writeNo }),
+    told: (writeNo: number | undefined) => presses.answered(undefined, answeredAs(false, writeNo)),
     revision: () => cardRevision(shown),
     sends: (door: Door["save"]) => door({ cells: [...shown], read: [...read], from: presses.orderOf(shown) }),
   };
@@ -441,7 +442,8 @@ describe.each([BY_CODE, SIGNED_IN])("a certificate speaks for the figures it was
     const row = await annsRow();
     expect({ strokes: row.strokes, status: row.status, signer: signerOf(row.certifiedBy) }).toEqual({ strokes: JSON.stringify(FIVE), status: "disputed", signer: returned });
     expect(row.certifiedAt?.getTime(), "the time of the import").toBeGreaterThanOrEqual(imported);
-    expect(row.writeNo, "CONTROL: a file leaves the card's number").toBe(first.writeNo);
+    // The same number until 27 Dec 2026: the hole the file changed is a write now (`stampsOfTheClub`).
+    expect(row.writeNo, "a file that changes a hole takes the card's next number").toBe(first.writeNo + 1);
     const filed = await certifiedAgo(3);
     expect(await ranked(), "a flagged card is on the board").not.toContain(p.ann);
     await isShown(door, FIVE);

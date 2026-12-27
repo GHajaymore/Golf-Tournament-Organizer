@@ -5,6 +5,7 @@ import { statusFixture, cardsIn, dayFromNow, prisma } from "./status-fixture";
 import { pressComplete, pressReopen } from "./end-early";
 import { expectScopeLock, expectRoundDoors, FIELD_LOCKED_LATE_ENTRY_OPEN, LOCKED_LIVE, LOCKED_COMPLETED, ROUNDS_FINAL } from "./expect-tournament-locks";
 import { END_EARLY } from "../src/lib/domain/lifecycle-track";
+import { live } from "./live";
 
 /**
  * A MEDAL, WALKED THROUGH EVERY STEP OF THE STATE MACHINE (PR 3; proposal 5c,
@@ -99,6 +100,7 @@ test("a medal says the same thing on every panel at every step (D1, D4)", async 
     await expect(page.locator("main"), "the dashboard still says flights are missing").not.toContainText("No flights yet");
 
     // Launch: the dialog lists the one field as a choice, not a gap — and the press launches.
+    await live(page.getByRole("button", { name: "Publish to players" }).first(), "Publish to players");
     await page.getByRole("button", { name: "Publish to players" }).first().click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("region", { name: "Still open" })).toContainText("There are no flights, so the whole field plays as one division.", { timeout: 15_000 });

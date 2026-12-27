@@ -8,7 +8,8 @@ import { addDays, dayIn } from "../rounds-fixture";
 import { openDisclosure } from "../console/index";
 import { PHASE_WORDS } from "../../src/lib/domain/event-next";
 import { live } from "../live";
-import { scoreFor, tileOf } from "../score-pad";
+import { certify, changeMyCard } from "../own-card";
+import { certifiedLine, scoreFor, tileOf } from "../score-pad";
 
 /** The home's head is "<event name> · <phaseWord>" (docs/navigation.md); the phase words are the app's own. */
 const HOME_HEAD = new RegExp(` · (${Object.values(PHASE_WORDS).join("|")})$`);
@@ -179,6 +180,7 @@ test("five", async ({ page, context, baseURL }, testInfo) => {
 
     await test.step("make the board public and launch", async () => {
       await read(page, "/dashboard", "dashboard-before-launch", 4000);
+      await live(page.getByRole("button", { name: "Publish to players" }), "Publish to players");
       await page.getByRole("button", { name: "Publish to players" }).click();
       await page.getByRole("dialog").getByRole("button", { name: "Publish to players" }).click();
       await expectLaunched(page);
@@ -465,17 +467,26 @@ test("five", async ({ page, context, baseURL }, testInfo) => {
       await phone.close();
     });
 
-    await test.step("Faye finds the 1st changed, puts it back, and signs again", async () => {
+    await test.step("Faye opens the card she signed, puts a 5 on the 1st, puts it back, and signs again", async () => {
       const { p, phone } = await member("Faye Brackenbury");
       await read(p, "/me", "faye-today-before", 1000);
       await open(p, "/me/card");
+      const first = p.getByRole("textbox", { name: "Strokes on hole 1" });
       await p.getByRole("button", { name: /^Hole 1,/ }).click();
-      await p.getByRole("textbox", { name: "Strokes on hole 1" }).fill("4");
-      await p.waitForTimeout(2000);
-      const certify = p.getByRole("button", { name: /Certify my card/ });
-      note(`faye re-certify: ${await certify.count()}`);
-      if (await certify.count()) await certify.click();
-      await p.waitForTimeout(2000);
+      // A signed card takes no score until its player opens it (26 Dec 2026).
+      await expect(changeMyCard(p), "a signed card does not offer Change my card").toBeVisible();
+      await expect(first, "a signed card still takes a score").toHaveCount(0);
+      await changeMyCard(p).click();
+      await expect(p.getByText("Your card is open again and is not certified. Change it, then certify it.")).toBeVisible({ timeout: 30_000 });
+      for (const strokes of ["5", "4"]) {
+        await p.getByRole("button", { name: /^Hole 1,/ }).click();
+        await first.fill(strokes);
+        await p.waitForTimeout(2000);
+        await p.getByRole("button", { name: /^Hole 1,/ }).click();
+        await expect(first, `the ${strokes} was not taken`).toHaveValue(strokes);
+      }
+      await certify(p).click();
+      await expect(certifiedLine(p), "her card is not signed again").toBeVisible({ timeout: 30_000 });
       await read(p, "/me", "faye-today-after", 1000);
       await phone.close();
     });

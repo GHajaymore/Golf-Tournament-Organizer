@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { parseHoleTranscript, type SpokenPlayer } from "@/lib/domain/score-entry-input";
-import { parseStrokesTranscript } from "@/lib/domain/stroke";
+import { parseStrokesTranscript } from "@/lib/domain/spoken-figures";
 
 const group: SpokenPlayer[] = [
   { id: "me", name: "Alex Rowan", isMe: true },
@@ -28,11 +28,10 @@ describe("saying one hole's scores for the group", () => {
   });
 
   it("never writes to anybody outside the group, whatever name is said", () => {
-    // "Tom" is in the field, perhaps, but not in this group: his score lands
-    // on nobody, and the next number goes to the next player in order.
-    const out = parseHoleTranscript("Tom three", group, 4);
-    expect(Object.keys(out).every((id) => group.some((p) => p.id === id))).toBe(true);
-    expect(out).toEqual({ me: 3 });
+    // "Tom" is in the field, perhaps, but not in this group: his score lands on nobody. Until 26 Dec 2026 it went to the next
+    // player in order, who had said nothing: the reader stops at the first word it cannot read, and a name not here is one.
+    expect(parseHoleTranscript("Tom three", group, 4)).toEqual({});
+    expect(parseHoleTranscript("Marcus five Tom three", group, 4)).toEqual({ mw: 5 });
   });
 
   it("names nobody when two players share the first name said", () => {
@@ -40,8 +39,10 @@ describe("saying one hole's scores for the group", () => {
       { id: "a", name: "Sam Jones", isMe: true },
       { id: "b", name: "Sam Patel" },
     ];
-    // "Sam" is ambiguous, so the score falls to the next in order, not to a guess.
-    expect(parseHoleTranscript("Sam five", twins, 4)).toEqual({ a: 5 });
+    // It went to the next in order until 26 Dec 2026, the first of the two Sams, who would certify the other's 5 as his own. That is
+    // the guess this refuses, so it goes to neither (Golf Product Lead).
+    expect(parseHoleTranscript("Sam five", twins, 4)).toEqual({});
+    expect(parseHoleTranscript("me four Sam five", twins, 4)).toEqual({ a: 4 });
   });
 
   it("returns only what was heard, so a partial dictation blanks nothing", () => {
