@@ -50,11 +50,12 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 let play: { eventId: string; stageId: string; playerId: string; playerName: string; roundLabel: string } | null = null;
 vi.mock("@/lib/play-auth", () => ({ getPlaySession: async () => play, createPlaySession: async () => {}, destroyPlaySession: async () => {} }));
 
-const { applyMatchResult, saveMatchScorecard } = await import("@/app/actions/tournament");
+const { applyMatchResult, clearMatch, saveMatchScorecard } = await import("@/app/actions/tournament");
 const { savePlayMatchCard, savePlayMatchHoles } = await import("@/app/actions/play");
 const { chooseCoursePlayed, setMatchCourse } = await import("@/app/actions/courses");
 const { markAbsentPair, setLeagueSettings } = await import("@/app/actions/league");
 const { workAgainOnTheNewCard } = await import("@/lib/services/match-from-cards");
+const { EVENT_BUSY_REFUSAL } = await import("@/lib/services/round-cards");
 
 type Won = "A" | "B" | "H" | null;
 const prisma = new PrismaClient();
@@ -280,7 +281,7 @@ describe("a league's pair that did not turn up", () => {
     expect(await markAbsentPair(m.id, m.absent)).toEqual({ ok: true });
     const now = await rowOf(m.id);
     expect(now.holes, "CONTROL").toEqual(HALVED);
-    expect(kept(now.sends).holes).toEqual(NONE.map(() => ({ no: told + 1, value: "H" })));
+    expect(kept(now.sends).holes).toEqual(NONE.map(() => ({ no: told + 1, value: "H", under: 0 })));
     expect(await taps(m.id, now.holes, 2, "A", told)).toMatchObject({ ok: false });
     expect(await rowOf(m.id)).toEqual(now);
   });
@@ -331,6 +332,88 @@ describe("a league's pair that did not turn up", () => {
     expect(await settings("halve")).toEqual({ ok: true });
     const again = await rowOf(m.id);
     expect([again.holes, again.writeNo]).toEqual([HALVED, lost.writeNo + 1]);
-    expect(kept(again.sends).holes[1]).toEqual({ no: again.writeNo, value: "H" });
+    expect(kept(again.sends).holes[1]).toEqual({ no: again.writeNo, value: "H", under: 0 });
+  });
+
+  /**
+   * A PAIR THAT DID NOT TURN UP IS NO WAY ROUND A CLEAR (27 Dec 2026). A player has a score for hole 3 on a phone with no signal, the desk clears
+   * the match, and then records the pair. BY HAND: the score was made before the Clear, so it is asked about, whatever was put on the match
+   * since; and one made after all of it, by somebody who has seen it, is judged as any other.
+   */
+  const blank = FOURS.map((): number | null => null);
+  /** A stroke on one hole of the player's own card, from a page told this number. */
+  const stroke = (id: string, hole: number, told: number, page = "zzthephoneofann") =>
+    savePlayMatchCard(id, blank.map((v, i) => (i === hole - 1 ? 4 : v)), { read: blank, from: { p: page, seen: told, n: blank.map((_, i) => (i === hole - 1 ? 1 : null)) } });
+  /** A hole is tapped, a phone is told of it and holds a stroke for hole 3, and the desk clears the match. Answers the number the phone was told. */
+  async function strokeHeldAndCleared(id: string): Promise<number> {
+    expect(await taps(id, NONE, 1, "A", 0), "CONTROL: a hole is on the match").toMatchObject({ ok: true });
+    const { writeNo: told, holes } = await rowOf(id);
+    expect(await clearMatch(id, undefined, [holes], "", { A: [], B: [] }), "CONTROL: the Clear").toMatchObject({ ok: true });
+    expect((await rowOf(id)).holes, "CONTROL: cleared").toEqual(NONE);
+    return told;
+  }
+  const AFTER_THE_CLEAR = [
+    { name: "recorded", then: async (m: { id: string; absent: string }) => expect(await markAbsentPair(m.id, m.absent)).toEqual({ ok: true }), holds: HALVED },
+    {
+      name: "recorded, and put back",
+      then: async (m: { id: string; absent: string }) => {
+        expect(await markAbsentPair(m.id, m.absent)).toEqual({ ok: true });
+        expect(await markAbsentPair(m.id, "")).toEqual({ ok: true });
+      },
+      holds: NONE,
+    },
+    {
+      name: "recorded as a loss, and then the club says such a match is halved",
+      then: async (m: { id: string; absent: string }) => {
+        expect(await settings("loses")).toEqual({ ok: true });
+        expect(await markAbsentPair(m.id, m.absent)).toEqual({ ok: true });
+        expect(await settings("halve")).toEqual({ ok: true });
+      },
+      holds: HALVED,
+    },
+  ];
+  it.each(AFTER_THE_CLEAR)("a stroke held since before a Clear, and the pair is $name: it is asked about, and one made after it all goes in", async ({ then, holds }) => {
+    const m = await week();
+    const told = await strokeHeldAndCleared(m.id);
+    await then(m);
+    const now = await rowOf(m.id);
+    expect(now.holes, "CONTROL").toEqual(holds);
+    expect(await stroke(m.id, 3, told), "a score from before the Clear went in, and nobody was asked").toMatchObject({ ok: false, disputed: [3] });
+    expect([await rowOf(m.id), await prisma.teamScorecard.count({ where: { matchId: m.id } })], "something was written").toEqual([now, 0]);
+    expect(await stroke(m.id, 3, now.writeNo, "zzafteritall"), "a score made after it all is refused").toMatchObject({ ok: true });
+  });
+
+  /** What the club holds an absence to be worth. */
+  const rule = async () => (await prisma.event.findUniqueOrThrow({ where: { id: session.eventId }, select: { leagueAbsentPair: true } })).leagueAbsentPair;
+  it("the club changes what an absence is worth, and somebody scores that match in between: the setting is saved, and the score stays", async () => {
+    const m = await week();
+    expect(await markAbsentPair(m.id, m.absent)).toEqual({ ok: true });
+    const was = await rule();
+    const played = HALVED.map((h, i) => (i === 2 ? "A" : h));
+    meanwhile.run = () => prisma.match.update({ where: { id: m.id }, data: { holes: JSON.stringify(played), resultOnly: "", absentSide: "" } });
+    expect(await settings("loses")).toEqual({ ok: true });
+    expect([meanwhile.ran, (await rowOf(m.id)).holes]).toEqual([1, played]);
+    expect(await rule(), "the setting is not saved").not.toBe(was);
+  });
+
+  it("the club changes what an absence is worth, and presses land on that match at every try: it is refused as busy, and nothing is saved", async () => {
+    const m = await week();
+    expect(await markAbsentPair(m.id, m.absent)).toEqual({ ok: true });
+    const was = await rule();
+    let press = 0;
+    const lands = async () => {
+      press += 1;
+      const { holes } = kept((await rowOf(m.id)).sends);
+      await prisma.match.update({ where: { id: m.id }, data: { sends: sendsColumn({ holes, pages: [{ key: "zz.press", last: NONE.map((_, i) => (i === 4 ? press : 0)) }] }) } });
+      meanwhile.run = lands;
+    };
+    meanwhile.run = lands;
+    const answer = await settings("loses");
+    meanwhile.run = null;
+    expect(meanwhile.ran, "CONTROL: a press landed at each of the four tries").toBe(4);
+    expect(answer).toEqual({ ok: false, error: EVENT_BUSY_REFUSAL });
+    expect([(await rowOf(m.id)).holes, await rule()], "half of it was saved").toEqual([HALVED, was]);
+    expect(await settings("loses"), "CONTROL: a moment later it goes in").toEqual({ ok: true });
+    expect((await rowOf(m.id)).holes).toEqual(NONE);
   });
 });

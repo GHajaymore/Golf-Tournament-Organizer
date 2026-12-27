@@ -380,7 +380,8 @@
    "e2e/skins-card-holes.spec.ts": 10,
    "e2e/a-certified-card-and-a-late-score.spec.ts": 90,
    "e2e/change-my-card.spec.ts": 310,
-   "e2e/certify-pressed-while-a-save-is-out.spec.ts": 25
+   "e2e/certify-pressed-while-a-save-is-out.spec.ts": 25,
+   "e2e/an-imported-score-is-asked-about.spec.ts": 120
   },
   "desktop": {
    "e2e/a-bill-split-by-percent-is-split-as-typed.spec.ts": 18.2,
@@ -761,7 +762,8 @@
    "e2e/skins-card-holes.spec.ts": 10,
    "e2e/a-certified-card-and-a-late-score.spec.ts": 0,
    "e2e/change-my-card.spec.ts": 0,
-   "e2e/certify-pressed-while-a-save-is-out.spec.ts": 0
+   "e2e/certify-pressed-while-a-save-is-out.spec.ts": 0,
+   "e2e/an-imported-score-is-asked-about.spec.ts": 0
   },
   "small-phone": {
    "e2e/a-bill-split-by-percent-is-split-as-typed.spec.ts": 0,
@@ -1142,7 +1144,8 @@
    "e2e/skins-card-holes.spec.ts": 10,
    "e2e/a-certified-card-and-a-late-score.spec.ts": 0,
    "e2e/change-my-card.spec.ts": 0,
-   "e2e/certify-pressed-while-a-save-is-out.spec.ts": 25
+   "e2e/certify-pressed-while-a-save-is-out.spec.ts": 25,
+   "e2e/an-imported-score-is-asked-about.spec.ts": 120
   }
  }
 }

@@ -712,6 +712,8 @@ export const FULL_ONLY = [
   "e2e/a-score-put-back-after-a-lost-answer.spec.ts",
   // 26 Dec 2026, cases 5 and 7 of the signed card: a certified card kept over the phone's own older score, both doors, that score landing after the choice and before it.
   "e2e/a-certified-card-and-a-late-score.spec.ts",
+  // 27 Dec 2026: a score kept on a phone with no signal and a file the secretary imports meanwhile, both doors: asked about, kept or left, and a file that repeats the figure asks nothing of an open page.
+  "e2e/an-imported-score-is-asked-about.spec.ts",
   // 26 Dec 2026, slice 2: Change my card on both doors (opened and certified again, no signal, a lost answer, a second phone asked), a card flagged after it was certified (cases 36, 42, 45, 50), and Score entry asking before it changes a certified card.
   "e2e/change-my-card.spec.ts",
   // 27 Dec 2026: Certify pressed while the last hole's save is out, both doors: a figure that comes with its answer is said and not certified, and with none the one press certifies.

@@ -40,7 +40,7 @@ import { onlyWritten, pressAsSeen } from "@/lib/services/seen-press";
 import { leagueWeekMeetings, noPairWords, unopposedPairs } from "@/lib/domain/league-draw";
 import { isLeaguePlayoffSize, type LeaguePlayoffSize } from "@/lib/domain/league-playoff";
 import { carrierNamesFor, matchCarrierGroup } from "@/lib/services/match-carrier";
-import { REDRAW_BUSY_REFUSAL, hasAStroke, lockEventFirst, redrawBusy, redrawRefusalFor, redrawRefusalUnderLock, refusedIfBusy } from "@/lib/services/round-cards";
+import { EVENT_BUSY_REFUSAL, REDRAW_BUSY_REFUSAL, hasAStroke, lockEventFirst, redrawBusy, redrawRefusalFor, redrawRefusalUnderLock, refusedIfBusy } from "@/lib/services/round-cards";
 import { boardChanged } from "@/lib/services/board-refresh";
 import { allowanceOfEvent, changeWithinLimit, longEventRefusal } from "@/lib/services/event-limit";
 import { needsTeams } from "@/lib/formats";
@@ -408,13 +408,14 @@ async function wonUnopposed(tx: Prisma.TransactionClient, eventId: string, pair:
 }
 
 /**
- * What an absence recorded, judged again or taken back says of the order. A halved match is a result over every hole; a pair that loses,
- * plays later or turned up after all leaves the holes as they are, or takes the halves off, and that is no Clear. Halved already, no hole
- * is changed by saying so again, and none is stamped.
+ * What an absence recorded, judged again or taken back says of the order: each hole it changes is the club's, under the Clear it was under.
+ * No hole has a result when a match is halved for it, so that is every hole; a pair that loses, plays later or turned up after all leaves the
+ * holes as they are, or takes the halves off, and that is no Clear. Never "whole", as a Final result is: that forgets an earlier Clear, and a
+ * score made before it went in (27 Dec 2026). Halved already, no hole is changed by saying so again, and none is stamped.
  */
 const stampsOfAnAbsence = (row: Parameters<typeof matchInOrder>[0], written: string, holes: number) => {
   const after = Array.from({ length: holes }, (_, i) => holesIn(written)[i] ?? null);
-  return stampsOfTheClub(matchInOrder(row, holes), after, after.every((h) => h === "H") && row.holes !== written ? "whole" : "worked");
+  return stampsOfTheClub(matchInOrder(row, holes), after, "worked");
 };
 
 /**
@@ -721,9 +722,11 @@ export async function setLeagueSettings(input: {
             for (const m of judged) {
               const holes = lengthOf.get(m.stageId) ?? 18;
               const written = absenceWritten(m.absentSide, absentAnswer, holes);
-              await overThePresses(
+              const asItWas = (tx: Prisma.TransactionClient) =>
+                tx.match.findFirst({ where: { id: m.id, eventId, holes: m.holes, forfeitedBy: m.forfeitedBy, absentSide: m.absentSide }, select: IN_ORDER });
+              const landed = await overThePresses(
                 tx,
-                (tx) => tx.match.findFirst({ where: { id: m.id, eventId, holes: m.holes, forfeitedBy: m.forfeitedBy, absentSide: m.absentSide }, select: IN_ORDER }),
+                asItWas,
                 async (tx, row, still) => {
                   const now = await tx.match.updateMany({
                     where: { id: m.id, eventId, holes: m.holes, forfeitedBy: m.forfeitedBy, absentSide: m.absentSide, ...still },
@@ -732,6 +735,9 @@ export async function setLeagueSettings(input: {
                   return now.count;
                 },
               );
+              // Scored or changed since, it is no absence of the old answer's any more, and the setting stands. Still as it was, only presses
+              // kept this from being written: it would keep the old answer with nobody told, so nothing of the press is saved.
+              if (landed === 0 && (await asItWas(tx))) return { ok: false as const, error: EVENT_BUSY_REFUSAL };
             }
           });
           if (!saved.ok) return saved;
