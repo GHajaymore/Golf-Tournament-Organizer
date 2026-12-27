@@ -1,0 +1,31 @@
+[
+ {
+  "what": "PS21b: the same in a browser. Red: B \"Certify, pressed as another phone's 4 fills the last hole\".",
+  "file": "src/components/useClubCard.ts",
+  "from": "(presses.seenOn(i) ?? { value: held }).value",
+  "to": "(presses.seenOn(i + shown().length) ?? { value: held }).value",
+  "spec": "e2e/a-question-comes-into-view.spec.ts",
+  "project": "phone",
+  "grep": "Certify"
+ },
+ {
+  "what": "PS27: the question on the tapped match does not come to her. Red: B \"who won the hole\" at 320 wide.",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "<div ref={bringIntoView}>",
+  "to": "<div ref={question ? undefined : bringIntoView}>",
+  "spec": "e2e/a-question-comes-into-view.spec.ts",
+  "project": "small-phone",
+  "grep": "who won the hole"
+ },
+ {
+  "what": "TB2: a box typed in before the page was live is taken to have shown what was typed.",
+  "file": "src/components/useTypedBoxes.ts",
+  "from": "(el as { __thqTypedIn?: 1 }).__thqTypedIn === 1 && onScreen",
+  "to": "(el as { __thqTypedIn?: 1 | 2 }).__thqTypedIn === 2 && onScreen",
+  "spec": "e2e/a-stake-typed-before-the-script.spec.ts",
+  "unit": [
+   "src/lib/__tests__/a-figure-typed-before-the-page-is-live.test.tsx"
+  ],
+  "project": "phone"
+ }
+]
