@@ -1,0 +1,183 @@
+[
+ {
+  "what": "CS1: a file's changed hole is not stamped.",
+  "file": "src/lib/services/save-order.ts",
+  "from": "  if (how === \"holes\") return stampsOf(card, after, null, []);",
+  "to": "  if (how === \"holes\") return { sends: sendsColumn(card.sends) };",
+  "unit": [
+   "src/lib/__tests__/the-clubs-own-write-says-its-order.test.ts"
+  ]
+ },
+ {
+  "what": "CS2: the hole is stamped and the card's number is not raised, so Keep mine is asked about again.",
+  "file": "src/lib/services/save-order.ts",
+  "from": "  if (how === \"holes\") return stampsOf(card, after, null, []);",
+  "to": "  if (how === \"holes\") return { sends: stampsOf(card, after, null, []).sends };",
+  "unit": [
+   "src/lib/__tests__/the-clubs-own-write-says-its-order.test.ts"
+  ]
+ },
+ {
+  "what": "CS3: a match worked again stamps every hole, changed or not.",
+  "file": "src/lib/services/save-order.ts",
+  "from": "(how === \"whole\" || v !== (card.before[i] ?? null) ? [i] : [])",
+  "to": "(v !== undefined ? [i] : [])",
+  "unit": [
+   "src/lib/__tests__/the-clubs-own-write-says-its-order.test.ts"
+  ]
+ },
+ {
+  "what": "CS4: a match worked again is stamped as a file is, so one worked to nothing reads as cleared.",
+  "file": "src/lib/services/save-order.ts",
+  "from": "  if (how === \"holes\") return stampsOf(card, after, null, []);",
+  "to": "  if (how !== \"whole\") return stampsOf(card, after, null, []);",
+  "unit": [
+   "src/lib/__tests__/the-clubs-own-write-says-its-order.test.ts"
+  ]
+ },
+ {
+  "what": "CS5: the write does not name the presses it read.",
+  "file": "src/lib/services/save-order.ts",
+  "from": "({ writeNo: row.writeNo, sends: row.sends });\n/**\n * A WRITE OF THE CLUB'S OWN",
+  "to": "({ writeNo: row.writeNo }) as StillInOrder;\n/**\n * A WRITE OF THE CLUB'S OWN",
+  "unit": [
+   "src/lib/__tests__/the-clubs-own-write-says-its-order.test.ts"
+  ]
+ },
+ {
+  "what": "CS6: a ball picked up on a side's card is not read as one, so a file that leaves it picked up is taken for a change.",
+  "file": "src/app/actions/tournament.ts",
+  "from": "            const after = cellsOfRow({ ...row, strokes: json }, holes);",
+  "to": "            const after = strokes.slice(0, holes);",
+  "audit": [
+   "src/lib/__tests__/a-figure-the-club-puts-there-is-a-write.audit.test.ts"
+  ]
+ },
+ {
+  "what": "CS7: an absence said again stamps every hole.",
+  "file": "src/app/actions/league.ts",
+  "from": " && row.holes !== written ? \"whole\"",
+  "to": " ? \"whole\"",
+  "audit": [
+   "src/lib/__tests__/a-match-worked-again-says-its-order.audit.test.ts"
+  ]
+ },
+ {
+  "what": "CS8: a file of stroke cards is written with no word of its place in the order.",
+  "file": "src/app/actions/tournament.ts",
+  "from": "data: { ...stampsOfTheClub(was, after, \"holes\"), strokes: json, pickUpMarks",
+  "to": "data: { ...({ ...stampsOfTheClub(was, after, \"holes\"), sends: undefined, writeNo: undefined }), strokes: json, pickUpMarks",
+  "audit": [
+   "src/lib/__tests__/a-figure-the-club-puts-there-is-a-write.audit.test.ts"
+  ]
+ },
+ {
+  "what": "CS9: a file of sides' cards is written with no word of its place in the order.",
+  "file": "src/app/actions/tournament.ts",
+  "from": "data: { strokes: json, ...stampsOfTheClub(was, after, \"holes\") }",
+  "to": "data: { strokes: json, ...({ ...stampsOfTheClub(was, after, \"holes\"), sends: undefined, writeNo: undefined }) }",
+  "audit": [
+   "src/lib/__tests__/a-figure-the-club-puts-there-is-a-write.audit.test.ts"
+  ]
+ },
+ {
+  "what": "CS10: a file of who won each hole is written with no word of its place in the order.",
+  "file": "src/app/actions/tournament.ts",
+  "from": "...stampsOfTheClub(matchInOrder(now, holes.length), holes, \"holes\"), ...STAMPED, ...over",
+  "to": "...({ ...stampsOfTheClub(matchInOrder(now, holes.length), holes, \"holes\"), sends: undefined, writeNo: undefined }), ...STAMPED, ...over",
+  "audit": [
+   "src/lib/__tests__/a-figure-the-club-puts-there-is-a-write.audit.test.ts"
+  ]
+ },
+ {
+  "what": "CS11: a file of results is written with no word of its place in the order.",
+  "file": "src/app/actions/tournament.ts",
+  "from": "...stampsOfTheClub(was, synth, heldAlready ? \"holes\" : \"whole\"), ...STAMPED",
+  "to": "...({ ...stampsOfTheClub(was, synth, heldAlready ? \"holes\" : \"whole\"), sends: undefined, writeNo: undefined }), ...STAMPED",
+  "audit": [
+   "src/lib/__tests__/a-figure-the-club-puts-there-is-a-write.audit.test.ts"
+  ]
+ },
+ {
+  "what": "CS12: a match worked from the cards of a file is written with no word of its place in the order.",
+  "file": "src/lib/services/match-from-cards.ts",
+  "from": "...wrote, ...stampsOfTheClub(matchInOrder(row, holes.length), holes, \"worked\"), ...STAMPED",
+  "to": "...wrote, ...({ ...stampsOfTheClub(matchInOrder(row, holes.length), holes, \"worked\"), sends: undefined, writeNo: undefined }), ...STAMPED",
+  "audit": [
+   "src/lib/__tests__/a-figure-the-club-puts-there-is-a-write.audit.test.ts"
+  ]
+ },
+ {
+  "what": "CS13: a match moved to another course is written with no word of its place in the order.",
+  "file": "src/lib/services/match-from-cards.ts",
+  "from": "(worked && next ? stampsOfTheClub(matchInOrder(row, next.length), next, \"worked\") : {})",
+  "to": "(worked && next ? ({ ...stampsOfTheClub(matchInOrder(row, next.length), next, \"worked\"), sends: undefined, writeNo: undefined }) : {})",
+  "audit": [
+   "src/lib/__tests__/a-match-worked-again-says-its-order.audit.test.ts"
+  ]
+ },
+ {
+  "what": "CS14: a match worked again on a corrected card is written with no word of its place in the order.",
+  "file": "src/lib/services/match-from-cards.ts",
+  "from": "{ ...worked, ...stampsOfTheClub(matchInOrder(row, next.length), next, \"worked\"), ...STAMPED",
+  "to": "{ ...worked, ...({ ...stampsOfTheClub(matchInOrder(row, next.length), next, \"worked\"), sends: undefined, writeNo: undefined }), ...STAMPED",
+  "audit": [
+   "src/lib/__tests__/a-match-worked-again-says-its-order.audit.test.ts"
+  ]
+ },
+ {
+  "what": "CS15: an entry put back is written with no word of its place in the order.",
+  "file": "src/lib/services/match-started-from.ts",
+  "from": "...back, ...stampsOfTheClub(matchInOrder(row, total), says, \"whole\"), ...STAMPED",
+  "to": "...back, ...({ ...stampsOfTheClub(matchInOrder(row, total), says, \"whole\"), sends: undefined, writeNo: undefined }), ...STAMPED",
+  "audit": [
+   "src/lib/__tests__/a-match-worked-again-says-its-order.audit.test.ts"
+  ]
+ },
+ {
+  "what": "CS16: a match worked again when its round is given its course is written with no word of its place in the order.",
+  "file": "src/lib/services/round-course-put-right.ts",
+  "from": "(result.next ? stampsOfTheClub(matchInOrder(row, result.next.holes.length), result.next.holes, \"worked\") : {})",
+  "to": "(result.next ? ({ ...stampsOfTheClub(matchInOrder(row, result.next.holes.length), result.next.holes, \"worked\"), sends: undefined, writeNo: undefined }) : {})",
+  "audit": [
+   "src/lib/__tests__/a-match-worked-again-says-its-order.audit.test.ts"
+  ]
+ },
+ {
+  "what": "CS17: a league's absent pair is written with no word of its place in the order.",
+  "file": "src/app/actions/league.ts",
+  "from": "data: { ...written, ...stampsOfAnAbsence(row, written.holes, holes), ...STAMPED",
+  "to": "data: { ...written, ...({ ...stampsOfAnAbsence(row, written.holes, holes), sends: undefined, writeNo: undefined }), ...STAMPED",
+  "audit": [
+   "src/lib/__tests__/a-match-worked-again-says-its-order.audit.test.ts"
+  ]
+ },
+ {
+  "what": "CS18: an absence judged again is written with no word of its place in the order.",
+  "file": "src/app/actions/league.ts",
+  "from": "under: \"\", ...stampsOfAnAbsence(row, written.holes, holes), ...STAMPED",
+  "to": "under: \"\", ...({ ...stampsOfAnAbsence(row, written.holes, holes), sends: undefined, writeNo: undefined }), ...STAMPED",
+  "audit": [
+   "src/lib/__tests__/a-match-worked-again-says-its-order.audit.test.ts"
+  ]
+ },
+ {
+  "what": "CS19: a hole asked about is forgotten as just drawn, so the same press just after the question answers it.",
+  "file": "src/lib/domain/page-presses.ts",
+  "from": "return ask.includes(i) ? {",
+  "to": "return ask.includes(i) && i < 0 ? {",
+  "unit": [
+   "src/lib/__tests__/a-press-says-its-order.test.ts",
+   "src/lib/__tests__/a-question-just-come-up-is-not-answered-by-the-same-hole.test.tsx"
+  ]
+ },
+ {
+  "what": "CS20: a hole asked about is remembered with what stood before their own press.",
+  "file": "src/lib/domain/page-presses.ts",
+  "from": "was: presses[i]?.said ?? null, at: -Infinity",
+  "to": "was: record.was, at: -Infinity",
+  "unit": [
+   "src/lib/__tests__/a-press-says-its-order.test.ts"
+  ]
+ }
+]
