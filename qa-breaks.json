@@ -1,0 +1,74 @@
+[
+ {
+  "what": "a member stays a table row in a window of 641px to 700px, with small presses",
+  "file": "src/components/people-table.css",
+  "from": "@media (max-width: 700px), (min-width: 821px)",
+  "to": "@media (max-width: 640px), (min-width: 821px)",
+  "spec": "e2e/members.spec.ts",
+  "grep": "a member's name and presses are on the screen together",
+  "project": "desktop"
+ },
+ {
+  "what": "a member stays a table row beside the side menu, in a window of 821px to 999px",
+  "file": "src/components/people-table.css",
+  "from": "@media (max-width: 700px), (min-width: 821px) and (max-width: 999px) {",
+  "to": "@media (max-width: 700px) {",
+  "spec": "e2e/members.spec.ts",
+  "grep": "a member's name and presses are on the screen together",
+  "project": "desktop"
+ },
+ {
+  "what": "who can access what is a table on a phone, and the role is off the screen",
+  "file": "src/components/OrganizationAccess.tsx",
+  "from": "className=\"table people-table people-report\"",
+  "to": "className=\"table people-report\"",
+  "spec": "e2e/club-staff.spec.ts",
+  "project": "small-phone",
+  "grep": "a person in Who can access what is whole"
+ },
+ {
+  "what": "a tournament somebody has no part in is on their card",
+  "file": "src/components/people-table.css",
+  "from": ".people-none { display: none; }",
+  "to": ".people-none { display: block; }",
+  "spec": "e2e/club-staff.spec.ts",
+  "project": "phone",
+  "grep": "a person in Who can access what is whole"
+ },
+ {
+  "what": "the Yes press that gives a role is not filled",
+  "file": "src/components/AccessClient.tsx",
+  "from": "change.demotion ? \"btn\" : \"btn btn-primary\"",
+  "to": "change.demotion ? \"btn\" : \"btn \"",
+  "spec": "e2e/club-staff.spec.ts",
+  "grep": "a person on the staff list is whole",
+  "project": "desktop"
+ },
+ {
+  "what": "the Yes press that takes a role away is filled as well",
+  "file": "src/components/AccessClient.tsx",
+  "from": "change.demotion ? \"btn\" : \"btn btn-primary\"",
+  "to": "change.demotion ? \"btn btn-primary \" : \"btn btn-primary\"",
+  "spec": "e2e/club-staff.spec.ts",
+  "grep": "changes their role, removes them",
+  "project": "desktop"
+ },
+ {
+  "what": "the wrapped Yes press has its words against its edges",
+  "file": "src/components/people-table.css",
+  "from": "padding-block: 6px;",
+  "to": "padding-block: 0;",
+  "spec": "e2e/club-staff.spec.ts",
+  "grep": "a person on the staff list is whole",
+  "project": "desktop"
+ },
+ {
+  "what": "the columns of Entries are as wide apart as any table's, and the row is past the edge at 1280",
+  "file": "src/components/people-table.css",
+  "from": ".table.people-entries > tbody > tr > td { padding-inline: 3px; }",
+  "to": ".table.people-entries > tbody > tr > td { padding-inline: 12px; }",
+  "spec": "e2e/entries-flight-tees.spec.ts",
+  "grep": "whole at 1280",
+  "project": "desktop"
+ }
+]
