@@ -1,0 +1,645 @@
+[
+ {
+  "what": "PS1: a press always says the club's number now. Red: E \"at once: the club's stands\", \"the save says the older number and the blank she had seen\".",
+  "file": "src/lib/domain/page-presses.ts",
+  "from": "one(hole, value, agreed?.no ?? record?.asOf);",
+  "to": "one(hole, value, record ? clubNo : undefined);",
+  "unit": [
+   "src/lib/__tests__/a-press-says-its-order.test.ts",
+   "src/lib/__tests__/every-press-is-judged-in-its-order.test.tsx"
+  ]
+ },
+ {
+  "what": "PS2: the first press on a hole nobody had read is not remembered. Red: E \"at once, and changed again before the club has answered\".",
+  "file": "src/lib/domain/page-presses.ts",
+  "from": "press: record.press ?? no, agrees: agreed !== null }",
+  "to": "press: no && null, agrees: agreed !== null }",
+  "unit": [
+   "src/lib/__tests__/every-press-is-judged-in-its-order.test.tsx"
+  ]
+ },
+ {
+  "what": "PS3: the number the screen is in step with never moves. Red: E \"CONTROL: half a second after it was drawn: it goes in\"; P, drawn twice half a second apart.",
+  "file": "src/lib/domain/page-presses.ts",
+  "from": "      screenNo = clubNo;",
+  "to": "      screenNo = screenNo ?? clubNo;",
+  "nth": 1,
+  "unit": [
+   "src/lib/__tests__/a-press-says-its-order.test.ts",
+   "src/lib/__tests__/every-press-is-judged-in-its-order.test.tsx"
+  ]
+ },
+ {
+  "what": "PS4: a question moves the number the screen is in step with, though it draws nothing. Red: P \"a question draws nothing\".",
+  "file": "src/lib/domain/page-presses.ts",
+  "from": "writeNo !== undefined) clubNo = writeNo;",
+  "to": "writeNo !== undefined) screenNo = clubNo = writeNo;",
+  "unit": [
+   "src/lib/__tests__/a-press-says-its-order.test.ts"
+  ]
+ },
+ {
+  "what": "PS5: an answer that was lost ends the record. Red: P \"until the club has judged it; an answer that was lost has judged nothing\"; C \"at once, and that save is lost\".",
+  "file": "src/lib/domain/page-presses.ts",
+  "from": "const judged = taken || (writeNo !== undefined && disputed !== undefined);",
+  "to": "const judged = taken || writeNo !== undefined || disputed === undefined;",
+  "unit": [
+   "src/lib/__tests__/a-press-says-its-order.test.ts",
+   "src/lib/__tests__/a-card-at-the-desk-says-the-order-of-its-presses.test.tsx"
+  ]
+ },
+ {
+  "what": "PS6: a new figure is seen the moment it is drawn. Red: every \"at once\" row.",
+  "file": "src/lib/domain/page-presses.ts",
+  "from": "const NOT_YET_SEEN_MS = 500;",
+  "to": "const NOT_YET_SEEN_MS = 0;",
+  "unit": [
+   "src/lib/__tests__/a-press-says-its-order.test.ts",
+   "src/lib/__tests__/every-press-is-judged-in-its-order.test.tsx",
+   "src/lib/__tests__/the-desk-says-the-order-of-its-presses.test.tsx",
+   "src/lib/__tests__/a-card-at-the-desk-says-the-order-of-its-presses.test.tsx",
+   "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.test.tsx"
+  ]
+ },
+ {
+  "what": "PS7: a new figure takes a minute to be seen. Red: every CONTROL half a second after.",
+  "file": "src/lib/domain/page-presses.ts",
+  "from": "const NOT_YET_SEEN_MS = 500;",
+  "to": "const NOT_YET_SEEN_MS = 60_000;",
+  "unit": [
+   "src/lib/__tests__/a-press-says-its-order.test.ts",
+   "src/lib/__tests__/every-press-is-judged-in-its-order.test.tsx",
+   "src/lib/__tests__/the-desk-says-the-order-of-its-presses.test.tsx",
+   "src/lib/__tests__/a-card-at-the-desk-says-the-order-of-its-presses.test.tsx",
+   "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.test.tsx"
+  ]
+ },
+ {
+  "what": "PS8: the half second is counted from the answer and not from the screen. Red: P, the rows on `onScreen`.",
+  "file": "src/lib/domain/page-presses.ts",
+  "from": ": { ...record, drawn: true, at }));",
+  "to": ": { ...record, drawn: true, at: at && record.at }));",
+  "unit": [
+   "src/lib/__tests__/a-press-says-its-order.test.ts",
+   "src/lib/__tests__/every-press-is-judged-in-its-order.test.tsx"
+  ]
+ },
+ {
+  "what": "PS9: Keep mine leaves the record. Red: P \"CONTROL: Keep mine: the true read\".",
+  "file": "src/lib/domain/page-presses.ts",
+  "from": "asked.includes(i) ? null : record",
+  "to": "asked.includes(i + holes) ? null : record",
+  "unit": [
+   "src/lib/__tests__/a-press-says-its-order.test.ts",
+   "src/lib/__tests__/every-press-is-judged-in-its-order.test.tsx",
+   "src/lib/__tests__/a-card-at-the-desk-says-the-order-of-its-presses.test.tsx"
+  ]
+ },
+ {
+  "what": "PS10: the holes the person has just answered about are not yet seen. Red: P \"CONTROL: Use theirs drew it\", \"CONTROL: chosen in the question: nothing\".",
+  "file": "src/lib/domain/page-presses.ts",
+  "from": "shown.includes(i) ? null : stays(i)",
+  "to": "shown.includes(i + holes) ? null : stays(i)",
+  "unit": [
+   "src/lib/__tests__/a-press-says-its-order.test.ts",
+   "src/lib/__tests__/every-press-is-judged-in-its-order.test.tsx",
+   "src/lib/__tests__/the-desk-says-the-order-of-its-presses.test.tsx"
+  ]
+ },
+ {
+  "what": "PS11: a figure that is chosen does not end what was drawn there before. Red: P \"CONTROL: a press nobody has judged, and then their figure is chosen there\".",
+  "file": "src/lib/domain/page-presses.ts",
+  "from": "shown.includes(i) ? null : stays(i) ? record",
+  "to": "shown.includes(i) || stays(i) ? record",
+  "unit": [
+   "src/lib/__tests__/a-press-says-its-order.test.ts",
+   "src/lib/__tests__/every-press-is-judged-in-its-order.test.tsx"
+  ]
+ },
+ {
+  "what": "PS12: every hole the club names is asked about, one already answered too. Red: E and C \"about that hole and not about the one\"; F \"the words name it alone\"; P.",
+  "file": "src/lib/domain/page-presses.ts",
+  "from": "(disputed ?? []).filter((hole) => !answeredAlready(hole));",
+  "to": "(disputed ?? []).filter((hole) => hole >= 0 || !answeredAlready(hole));",
+  "unit": [
+   "src/lib/__tests__/a-press-says-its-order.test.ts",
+   "src/lib/__tests__/every-press-is-judged-in-its-order.test.tsx",
+   "src/lib/__tests__/a-card-at-the-desk-says-the-order-of-its-presses.test.tsx",
+   "src/lib/__tests__/a-card-typed-fast-has-one-save-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "PS13: a hole is left out though the save said no older number. Red: P, a save sent alone.",
+  "file": "src/lib/domain/page-presses.ts",
+  "from": "seen >= press.asOf) return false;",
+  "to": "seen > press.asOf) return false;",
+  "unit": [
+   "src/lib/__tests__/a-press-says-its-order.test.ts"
+  ]
+ },
+ {
+  "what": "PS14: a hole is left out though the club no longer holds there what the save had read. Red: P \"CONTROL: the club no longer holds there what this save had read\".",
+  "file": "src/lib/domain/page-presses.ts",
+  "from": "&& answer.readStill(hole);",
+  "to": "&& (hole >= 0 || answer.readStill(hole));",
+  "unit": [
+   "src/lib/__tests__/a-press-says-its-order.test.ts"
+  ]
+ },
+ {
+  "what": "PS15: the save names as read the figure nobody had time to read. Red: E \"the save says the older number and the blank she had seen\"; D \"a figure that came with no number of its own\".",
+  "file": "src/lib/domain/page-presses.ts",
+  "from": "pressedUnread.some((record) => record !== null) ? read.map(",
+  "to": "pressedUnread.some((record) => record !== null && record.at < 0) ? read.map(",
+  "unit": [
+   "src/lib/__tests__/a-press-says-its-order.test.ts",
+   "src/lib/__tests__/every-press-is-judged-in-its-order.test.tsx",
+   "src/lib/__tests__/the-desk-says-the-order-of-its-presses.test.tsx"
+  ]
+ },
+ {
+  "what": "PS16: the older figure goes in a save that says no order. Red: M \"a side's strokes: hole 2 was blank to the desk\". Planted at the desk's card: on the pages of E nothing is recorded where no number was given, so that row could not show it.",
+  "file": "src/lib/domain/match-presses.ts",
+  "from": "(order ? sides[slot].readAsSeen(read) : read)",
+  "to": "(order || slot ? sides[slot].readAsSeen(read) : read)",
+  "unit": [
+   "src/lib/domain/__tests__/match-presses.test.ts"
+  ]
+ },
+ {
+  "what": "PS17: the card kept beneath the holes is given the older figure too. Red: D \"holes are tapped over a Final result, and 0 ms after\".",
+  "file": "src/lib/domain/match-presses.ts",
+  "from": "(isBeneath(card) ? card : match.readAsSeen(card))",
+  "to": "(isBeneath(card) && card.length < 0 ? card : match.readAsSeen(card))",
+  "unit": [
+   "src/lib/__tests__/the-desk-says-the-order-of-its-presses.test.tsx"
+  ]
+ },
+ {
+  "what": "PS18: who won, on a phone, toggles against the drawn answer. Red: E \"theirs is A and so is hers\".",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "next[i] = (seen ? seen.value : next[i]) === value ? null : value;",
+  "to": "next[i] = (seen && i < 0 ? seen.value : next[i]) === value ? null : value;",
+  "unit": [
+   "src/lib/__tests__/every-press-is-judged-in-its-order.test.tsx"
+  ]
+ },
+ {
+  "what": "PS18b: who won, at the desk, toggles against the drawn answer. Red: D \"who won the hole, at the desk\".",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "(event.seen ? event.seen.value : card[event.hole])",
+  "to": "(event.seen && event.hole < 0 ? event.seen.value : card[event.hole])",
+  "unit": [
+   "src/lib/__tests__/the-desk-says-the-order-of-its-presses.test.tsx"
+  ]
+ },
+ {
+  "what": "PS19: the card moves on, or stays, by the drawn answer. Red: E \"the card moves on\" and \"the card stays on the hole\"; D on one hole.",
+  "file": "src/components/HoleResultCard.tsx",
+  "from": "const clearing = (seen ? seen.value : value) === v;",
+  "to": "const clearing = (seen && hole < 0 ? seen.value : value) === v;",
+  "unit": [
+   "src/lib/__tests__/every-press-is-judged-in-its-order.test.tsx",
+   "src/lib/__tests__/the-desk-says-the-order-of-its-presses.test.tsx"
+  ]
+ },
+ {
+  "what": "PS20: Picked up toggles against the drawn answer. Red: E and C \"both picked up\".",
+  "file": "src/components/HoleByHoleCard.tsx",
+  "from": "onToggle(!(asSeen() ?? on))",
+  "to": "onToggle(!(asSeen() !== undefined && on))",
+  "unit": [
+   "src/lib/__tests__/every-press-is-judged-in-its-order.test.tsx",
+   "src/lib/__tests__/a-card-at-the-desk-says-the-order-of-its-presses.test.tsx"
+  ]
+ },
+ {
+  "what": "PS21: Certify signs the card as it is drawn. Red: S \"their 4 fills the last hole\" and the two beside it.",
+  "file": "src/components/useClubCard.ts",
+  "from": "(presses.seenOn(i) ?? { value: held }).value",
+  "to": "(presses.seenOn(i + shown().length) ?? { value: held }).value",
+  "unit": [
+   "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.test.tsx"
+  ]
+ },
+ {
+  "what": "PS22: somebody else's whole match is drawn as if it were some holes. Red: D \"a hole tapped just after the whole match is somebody else's\", the holes it left blank.",
+  "file": "src/lib/domain/match-presses.ts",
+  "from": "return match.wholeDrawn();",
+  "to": "return match.drawnOver(before.card, after.card, []);",
+  "unit": [
+   "src/lib/__tests__/the-desk-says-the-order-of-its-presses.test.tsx"
+  ]
+ },
+ {
+  "what": "PS23: what was not written is asked after the card is drawn. Red: D or F, the words for a stroke that did not go in.",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "const over = stored ? pressesOf(m).notWritten(slot, { order, sent: card, stands: stored, notIn, off }) : [];",
+  "to": "const over = () => (stored ? pressesOf(m).notWritten(slot, { order, sent: card, stands: stored, notIn, off }) : []);",
+  "also": [
+   {
+    "from": "after: next.sides[slot].now, over, off });",
+    "to": "after: next.sides[slot].now, over: over(), off });"
+   }
+  ],
+  "unit": [
+   "src/lib/__tests__/the-desk-says-the-order-of-its-presses.test.tsx",
+   "src/lib/__tests__/a-card-typed-fast-has-one-save-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "PS24: any press takes the line away. Red: E \"hole 2 is pressed at once: it stays, for nobody has read it\".",
+  "file": "src/components/PlayerCard.tsx",
+  "from": "if (!keepNote && !notSeen)",
+  "to": "if (!keepNote && (hole >= 0 || !notSeen))",
+  "unit": [
+   "src/lib/__tests__/every-press-is-judged-in-its-order.test.tsx"
+  ]
+ },
+ {
+  "what": "PS25: her own match card does not say what came in. Red: E \"the own match card's line for what somebody else has just given a hole\".",
+  "file": "src/components/MatchStrokeKeeper.tsx",
+  "from": "if (theirs.length > 0) setCameIn(",
+  "to": "if (theirs.length > holeCount) setCameIn(",
+  "unit": [
+   "src/lib/__tests__/every-press-is-judged-in-its-order.test.tsx"
+  ]
+ },
+ {
+  "what": "PS26: a scorer's other ball is called theirs. Red: E \"each ball's line has its own name, and none is yours\".",
+  "file": "src/components/MatchStrokeKeeper.tsx",
+  "from": "takenInWords(props.ballOf ? ",
+  "to": "takenInWords(props.ballOf === \"\" ? ",
+  "unit": [
+   "src/lib/__tests__/every-press-is-judged-in-its-order.test.tsx"
+  ]
+ },
+ {
+  "what": "PS28: the stroke desk asks about every hole the club named. Red: C \"the desk is asked about that hole and not about the one it has answered\".",
+  "file": "src/components/StrokePlayEntry.tsx",
+  "from": "return { then, disputed, noted:",
+  "to": "return { then, disputed: disputed.length < 0 ? disputed : named, noted:",
+  "unit": [
+   "src/lib/__tests__/a-card-at-the-desk-says-the-order-of-its-presses.test.tsx"
+  ]
+ },
+ {
+  "what": "PC1: a clock put back leaves the hole unread until it catches up. Red: O and C, the clock put back.",
+  "file": "src/lib/domain/page-presses.ts",
+  "from": "return since >= 0 && since < NOT_YET_SEEN_MS",
+  "to": "return since < NOT_YET_SEEN_MS",
+  "unit": [
+   "src/lib/__tests__/a-press-says-its-order.test.ts",
+   "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.test.tsx",
+   "src/lib/__tests__/every-press-is-judged-in-its-order.test.tsx"
+  ]
+ },
+ {
+  "what": "PC2: the club's own figure given at once is never settled. Red: O \"with no save between\"; D and E \"another a minute later\".",
+  "file": "src/lib/domain/page-presses.ts",
+  "from": "press: record.press ?? no, agrees: agreed !== null }",
+  "to": "press: record.press ?? no, agrees: agreed !== null && record.at < 0 }",
+  "unit": [
+   "src/lib/__tests__/a-press-says-its-order.test.ts",
+   "src/lib/__tests__/a-card-at-the-desk-says-the-order-of-its-presses.test.tsx",
+   "src/lib/__tests__/every-press-is-judged-in-its-order.test.tsx"
+  ]
+ },
+ {
+  "what": "PC3: the club's own figure given at once is said as of before it. Red: O \"is said as of the card that brought it\".",
+  "file": "src/lib/domain/page-presses.ts",
+  "from": "one(hole, value, agreed?.no ?? record?.asOf);",
+  "to": "one(hole, value, record?.asOf);",
+  "unit": [
+   "src/lib/__tests__/a-press-says-its-order.test.ts"
+  ]
+ },
+ {
+  "what": "PC4: a score made over a figure that was read is asked about because another hole was pressed too soon. Red: O \"hole 3 alone\"; D and E \"one save has a hole\".",
+  "file": "src/lib/domain/page-presses.ts",
+  "from": "press.asOf <= writeNo)",
+  "to": "press.asOf === writeNo)",
+  "unit": [
+   "src/lib/__tests__/a-press-says-its-order.test.ts",
+   "src/lib/__tests__/a-card-at-the-desk-says-the-order-of-its-presses.test.tsx",
+   "src/lib/__tests__/every-press-is-judged-in-its-order.test.tsx"
+  ]
+ },
+ {
+  "what": "PC5: Keep mine is left out whatever has been written since. Red: O \"CONTROL: another write since: both\".",
+  "file": "src/lib/domain/page-presses.ts",
+  "from": "(press.again ? press.asOf === writeNo :",
+  "to": "(press.again ? press.asOf <= writeNo :",
+  "unit": [
+   "src/lib/__tests__/a-press-says-its-order.test.ts"
+  ]
+ },
+ {
+  "what": "PC6: My card does not say what she had seen on her own ball in a group. Red: E \"her own ball on the group's card, signed in\".",
+  "file": "src/components/PlayerCard.tsx",
+  "from": "mySeenOn={card.seenOn}",
+  "to": "mySeenOn={(hole) => (hole < 0 ? card.seenOn(hole) : null)}",
+  "unit": [
+   "src/lib/__tests__/every-press-is-judged-in-its-order.test.tsx"
+  ]
+ },
+ {
+  "what": "PC7: the round code's card does not say it. Red: E \"her own ball on the group's card, by round code\".",
+  "file": "src/components/PlayCardStep.tsx",
+  "from": "mySeenOn={cardQueue.seenOn}",
+  "to": "mySeenOn={(hole) => (hole < 0 ? cardQueue.seenOn(hole) : null)}",
+  "unit": [
+   "src/lib/__tests__/every-press-is-judged-in-its-order.test.tsx"
+  ]
+ },
+ {
+  "what": "PC8: somebody's holes over a kept result are not said to be drawn. Red: H \"the 3rd is tapped at once: theirs stands\".",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "sender.drawnOver(now.current.cells, shown, []);",
+  "to": "if (shown.length < 0) sender.drawnOver(now.current.cells, shown, []);",
+  "nth": 1,
+  "unit": [
+   "src/lib/__tests__/a-result-and-the-holes-beneath-it.test.tsx"
+  ]
+ },
+ {
+  "what": "PD1: a hole scored over a figure nobody had read is left out of the question. Red: \"hole 3 was scored over a file's figure nobody had read\", both rows.",
+  "file": "src/lib/domain/page-presses.ts",
+  "from": "if (fresh[hole] && fresh[hole].press !== null && !fresh[hole].agrees) return false;",
+  "to": "if (hole < 0 && fresh[hole] && fresh[hole].press !== null && !fresh[hole].agrees) return false;",
+  "unit": [
+   "src/lib/__tests__/a-press-says-its-order.test.ts"
+  ]
+ },
+ {
+  "what": "PD2: the question answers a press made as it comes. Red: \"neither button takes a press for half a second\", every kind and door.",
+  "file": "src/components/CardConflict.tsx",
+  "from": "if (!unread) b.onClick();",
+  "to": "if (!unread || differing.length > 0) b.onClick();",
+  "unit": [
+   "src/lib/__tests__/a-question-is-read-before-it-is-answered.test.tsx"
+  ]
+ },
+ {
+  "what": "PD3: a second question in the place of the first never takes a press. Red: \"a second question in the place of the first\", four rows.",
+  "file": "src/components/CardConflict.tsx",
+  "from": "}, [question]);",
+  "to": "}, []);",
+  "unit": [
+   "src/lib/__tests__/a-question-is-read-before-it-is-answered.test.tsx"
+  ]
+ },
+ {
+  "what": "PD4: the buttons do not say they take no press yet. Red: \"it says so\".",
+  "file": "src/components/CardConflict.tsx",
+  "from": "aria-disabled={unread ? \"true\" : undefined}",
+  "to": "aria-disabled={unread && busy ? \"true\" : undefined}",
+  "unit": [
+   "src/lib/__tests__/a-question-is-read-before-it-is-answered.test.tsx"
+  ]
+ },
+ {
+  "what": "CS1: a file's changed hole is not stamped.",
+  "file": "src/lib/services/save-order.ts",
+  "from": "  if (how === \"holes\") return stampsOf(card, after, null, []);",
+  "to": "  if (how === \"holes\") return { sends: sendsColumn(card.sends) };",
+  "unit": [
+   "src/lib/__tests__/the-clubs-own-write-says-its-order.test.ts"
+  ]
+ },
+ {
+  "what": "CS2: the hole is stamped and the card's number is not raised, so Keep mine is asked about again.",
+  "file": "src/lib/services/save-order.ts",
+  "from": "  if (how === \"holes\") return stampsOf(card, after, null, []);",
+  "to": "  if (how === \"holes\") return { sends: stampsOf(card, after, null, []).sends };",
+  "unit": [
+   "src/lib/__tests__/the-clubs-own-write-says-its-order.test.ts"
+  ]
+ },
+ {
+  "what": "CS3: a match worked again stamps every hole, changed or not.",
+  "file": "src/lib/services/save-order.ts",
+  "from": "(how === \"whole\" || v !== (card.before[i] ?? null) ? [i] : [])",
+  "to": "(v !== undefined ? [i] : [])",
+  "unit": [
+   "src/lib/__tests__/the-clubs-own-write-says-its-order.test.ts"
+  ]
+ },
+ {
+  "what": "CS4: a match worked again is stamped as a file is, so one worked to nothing reads as cleared.",
+  "file": "src/lib/services/save-order.ts",
+  "from": "  if (how === \"holes\") return stampsOf(card, after, null, []);",
+  "to": "  if (how !== \"whole\") return stampsOf(card, after, null, []);",
+  "unit": [
+   "src/lib/__tests__/the-clubs-own-write-says-its-order.test.ts"
+  ]
+ },
+ {
+  "what": "CS5: the write does not name the presses it read.",
+  "file": "src/lib/services/save-order.ts",
+  "from": "({ writeNo: row.writeNo, sends: row.sends });\n/**\n * A WRITE OF THE CLUB'S OWN",
+  "to": "({ writeNo: row.writeNo }) as StillInOrder;\n/**\n * A WRITE OF THE CLUB'S OWN",
+  "unit": [
+   "src/lib/__tests__/the-clubs-own-write-says-its-order.test.ts"
+  ]
+ },
+ {
+  "what": "CS6: a ball picked up on a side's card is not read as one, so a file that leaves it picked up is taken for a change.",
+  "file": "src/app/actions/tournament.ts",
+  "from": "            const after = cellsOfRow({ ...row, strokes: json }, holes);",
+  "to": "            const after = strokes.slice(0, holes);",
+  "audit": [
+   "src/lib/__tests__/a-figure-the-club-puts-there-is-a-write.audit.test.ts"
+  ]
+ },
+ {
+  "what": "CS8: a file of stroke cards is written with no word of its place in the order.",
+  "file": "src/app/actions/tournament.ts",
+  "from": "data: { ...stampsOfTheClub(was, after, \"holes\"), strokes: json, pickUpMarks",
+  "to": "data: { ...({ ...stampsOfTheClub(was, after, \"holes\"), sends: undefined, writeNo: undefined }), strokes: json, pickUpMarks",
+  "audit": [
+   "src/lib/__tests__/a-figure-the-club-puts-there-is-a-write.audit.test.ts"
+  ]
+ },
+ {
+  "what": "CS9: a file of sides' cards is written with no word of its place in the order.",
+  "file": "src/app/actions/tournament.ts",
+  "from": "data: { strokes: json, ...stampsOfTheClub(was, after, \"holes\") }",
+  "to": "data: { strokes: json, ...({ ...stampsOfTheClub(was, after, \"holes\"), sends: undefined, writeNo: undefined }) }",
+  "audit": [
+   "src/lib/__tests__/a-figure-the-club-puts-there-is-a-write.audit.test.ts"
+  ]
+ },
+ {
+  "what": "CS10: a file of who won each hole is written with no word of its place in the order.",
+  "file": "src/app/actions/tournament.ts",
+  "from": "...stampsOfTheClub(matchInOrder(now, holes.length), holes, \"holes\"), ...STAMPED, ...over",
+  "to": "...({ ...stampsOfTheClub(matchInOrder(now, holes.length), holes, \"holes\"), sends: undefined, writeNo: undefined }), ...STAMPED, ...over",
+  "audit": [
+   "src/lib/__tests__/a-figure-the-club-puts-there-is-a-write.audit.test.ts"
+  ]
+ },
+ {
+  "what": "CS11: a file of results is written with no word of its place in the order.",
+  "file": "src/app/actions/tournament.ts",
+  "from": "...stampsOfTheClub(was, synth, heldAlready ? \"holes\" : \"whole\"), ...STAMPED",
+  "to": "...({ ...stampsOfTheClub(was, synth, heldAlready ? \"holes\" : \"whole\"), sends: undefined, writeNo: undefined }), ...STAMPED",
+  "audit": [
+   "src/lib/__tests__/a-figure-the-club-puts-there-is-a-write.audit.test.ts"
+  ]
+ },
+ {
+  "what": "CS12: a match worked from the cards of a file is written with no word of its place in the order.",
+  "file": "src/lib/services/match-from-cards.ts",
+  "from": "...wrote, ...stampsOfTheClub(matchInOrder(row, holes.length), holes, \"worked\"), ...STAMPED",
+  "to": "...wrote, ...({ ...stampsOfTheClub(matchInOrder(row, holes.length), holes, \"worked\"), sends: undefined, writeNo: undefined }), ...STAMPED",
+  "audit": [
+   "src/lib/__tests__/a-figure-the-club-puts-there-is-a-write.audit.test.ts"
+  ]
+ },
+ {
+  "what": "CS13: a match moved to another course is written with no word of its place in the order.",
+  "file": "src/lib/services/match-from-cards.ts",
+  "from": "(worked && next ? stampsOfTheClub(matchInOrder(row, next.length), next, \"worked\") : {})",
+  "to": "(worked && next ? ({ ...stampsOfTheClub(matchInOrder(row, next.length), next, \"worked\"), sends: undefined, writeNo: undefined }) : {})",
+  "audit": [
+   "src/lib/__tests__/a-match-worked-again-says-its-order.audit.test.ts"
+  ]
+ },
+ {
+  "what": "CS14: a match worked again on a corrected card is written with no word of its place in the order.",
+  "file": "src/lib/services/match-from-cards.ts",
+  "from": "{ ...worked, ...stampsOfTheClub(matchInOrder(row, next.length), next, \"worked\"), ...STAMPED",
+  "to": "{ ...worked, ...({ ...stampsOfTheClub(matchInOrder(row, next.length), next, \"worked\"), sends: undefined, writeNo: undefined }), ...STAMPED",
+  "audit": [
+   "src/lib/__tests__/a-match-worked-again-says-its-order.audit.test.ts"
+  ]
+ },
+ {
+  "what": "CS15: an entry put back is written with no word of its place in the order.",
+  "file": "src/lib/services/match-started-from.ts",
+  "from": "sends: stampsOfAnEntryPutBack(row, says), ...STAMPED",
+  "to": "...(stampsOfAnEntryPutBack(row, says) === \"\" ? { sends: \"\" } : {}), ...STAMPED",
+  "audit": [
+   "src/lib/__tests__/a-match-worked-again-says-its-order.audit.test.ts"
+  ]
+ },
+ {
+  "what": "CS16: a match worked again when its round is given its course is written with no word of its place in the order.",
+  "file": "src/lib/services/round-course-put-right.ts",
+  "from": "(result.next ? stampsOfTheClub(matchInOrder(row, result.next.holes.length), result.next.holes, \"worked\") : {})",
+  "to": "(result.next ? ({ ...stampsOfTheClub(matchInOrder(row, result.next.holes.length), result.next.holes, \"worked\"), sends: undefined, writeNo: undefined }) : {})",
+  "audit": [
+   "src/lib/__tests__/a-match-worked-again-says-its-order.audit.test.ts"
+  ]
+ },
+ {
+  "what": "CS17: a league's absent pair is written with no word of its place in the order.",
+  "file": "src/app/actions/league.ts",
+  "from": "data: { ...written, ...stampsOfAnAbsence(row, written.holes, holes), ...STAMPED",
+  "to": "data: { ...written, ...({ ...stampsOfAnAbsence(row, written.holes, holes), sends: undefined, writeNo: undefined }), ...STAMPED",
+  "audit": [
+   "src/lib/__tests__/a-match-worked-again-says-its-order.audit.test.ts"
+  ]
+ },
+ {
+  "what": "CS18: an absence judged again is written with no word of its place in the order.",
+  "file": "src/app/actions/league.ts",
+  "from": "under: \"\", ...stampsOfAnAbsence(row, written.holes, holes), ...STAMPED",
+  "to": "under: \"\", ...({ ...stampsOfAnAbsence(row, written.holes, holes), sends: undefined, writeNo: undefined }), ...STAMPED",
+  "audit": [
+   "src/lib/__tests__/a-match-worked-again-says-its-order.audit.test.ts"
+  ]
+ },
+ {
+  "what": "CS19: a hole asked about is forgotten as just drawn, so the same press just after the question answers it.",
+  "file": "src/lib/domain/page-presses.ts",
+  "from": "return ask.includes(i) ? {",
+  "to": "return ask.includes(i) && i < 0 ? {",
+  "unit": [
+   "src/lib/__tests__/a-press-says-its-order.test.ts",
+   "src/lib/__tests__/a-question-just-come-up-is-not-answered-by-the-same-hole.test.tsx"
+  ]
+ },
+ {
+  "what": "CS20: a hole asked about is remembered with what stood before their own press.",
+  "file": "src/lib/domain/page-presses.ts",
+  "from": "was: presses[i]?.said ?? null, at: -Infinity",
+  "to": "was: record.was, at: -Infinity",
+  "unit": [
+   "src/lib/__tests__/a-press-says-its-order.test.ts"
+  ]
+ },
+ {
+  "what": "CS7B: a match halved for an absence is a whole result, so an earlier Clear is forgotten.",
+  "file": "src/app/actions/league.ts",
+  "from": "matchInOrder(row, holes), after, \"worked\")",
+  "to": "matchInOrder(row, holes), after, after.every((h) => h === \"H\") ? \"whole\" : \"worked\")",
+  "audit": [
+   "src/lib/__tests__/a-match-worked-again-says-its-order.audit.test.ts"
+  ]
+ },
+ {
+  "what": "CS7C: a setting kept from being written by presses is said to be saved.",
+  "file": "src/app/actions/league.ts",
+  "from": "if (landed === 0 && (await asItWas(tx)))",
+  "to": "if (landed === -1 && (await asItWas(tx)))",
+  "audit": [
+   "src/lib/__tests__/a-match-worked-again-says-its-order.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LV1: the no-index spec presses Publish to players straight after its load, with no live().",
+  "file": "e2e/no-index-warning-in-the-launch-dialog.spec.ts",
+  "from": "  await live(launch, \"Publish to players\");\n  await launch.click();",
+  "to": "  await launch.click();",
+  "unit": [
+   "src/lib/__tests__/e2e-live-before-the-first-dropdown-or-tick-box.test.ts"
+  ]
+ },
+ {
+  "what": "TB3: a figure typed over an old one the browser had put back says it saw what the row holds.",
+  "file": "src/components/useTypedBoxes.ts",
+  "from": "const saw = stood === undefined ? shows : read({ value: stood });",
+  "to": "const saw = stood === undefined ? shows : shows;",
+  "unit": [
+   "src/lib/__tests__/a-figure-typed-before-the-page-is-live.test.tsx"
+  ]
+ },
+ {
+  "what": "TB4: an empty box put back over a game for money says the note of the game as it is now.",
+  "file": "src/components/ContestsClient.tsx",
+  "from": "const stakeNote = buyInCents === holds ? (game?.stakeNote ?? null) : buyInCents > 0 ? \"\" : null;",
+  "to": "const stakeNote = buyInCents === holds || buyInCents <= 0 ? (game?.stakeNote ?? null) : \"\";",
+  "unit": [
+   "src/lib/__tests__/a-figure-typed-before-the-page-is-live.test.tsx"
+  ]
+ },
+ {
+  "what": "TB5: a handicap box that showed no index says it showed scratch.",
+  "file": "src/components/CasualRoundPanel.tsx",
+  "from": "return \"value\" in read ? read.value : null;",
+  "to": "return \"value\" in read ? read.value : 0;",
+  "unit": [
+   "src/lib/__tests__/a-figure-typed-before-the-page-is-live.test.tsx"
+  ]
+ },
+ {
+  "what": "TB6: what stood in a box is kept for every kind of box.",
+  "file": "src/components/TypedBeforeLoad.tsx",
+  "from": "t.type!==\"password\"&&",
+  "to": "t.type!==\"zz\"&&",
+  "unit": [
+   "src/lib/__tests__/a-figure-typed-before-the-page-is-live.test.tsx"
+  ]
+ },
+ {
+  "what": "TB7: an entry put back forgets the Clear it was under.",
+  "file": "src/lib/services/match-started-from.ts",
+  "from": "match: readSends(row.sends, says.length)",
+  "to": "match: readSends(\"\", says.length)",
+  "audit": [
+   "src/lib/__tests__/a-match-worked-again-says-its-order.audit.test.ts"
+  ]
+ }
+]
