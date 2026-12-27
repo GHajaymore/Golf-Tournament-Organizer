@@ -5,6 +5,7 @@ import { changedElsewhereWords } from "@/lib/domain/card-write";
 import type { HoleResult } from "@/lib/domain";
 import { openPage, pressesOnACard } from "@/lib/domain/page-presses";
 import type { SavedCell } from "@/lib/domain/save-order";
+import { answeredAs } from "./answered-as";
 import { endCorrectionOn, openCorrectionOn } from "./correction-fixture";
 
 /**
@@ -214,7 +215,7 @@ export function aPhone<C extends SavedCell>(writeNo: number, door: Door<C>, draw
       return { send: () => door(cells, read, from) };
     },
     hears: (answer) => {
-      presses.answered(last, { taken: answer.ok, writeNo: answer.writeNo });
+      presses.answered(last, answeredAs(answer.ok, answer.writeNo));
       club = [...screen];
     },
   };

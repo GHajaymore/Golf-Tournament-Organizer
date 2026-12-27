@@ -663,7 +663,7 @@ function TapCard(props: MatchKeeperProps) {
         for (;;) {
           // A-relative like everything stored, and the answers are A, Halved, B as drawn.
           const res = await sendResult(resultWinner, resultMargin, asksNines ? nines : null, [seen], pairDrawn(props.sides), madeInAt(props.kept), m.concession, false, from);
-          sender.answered(from, { taken: res.ok, writeNo: res.writeNo });
+          sender.answered(from, { ok: res.ok, writeNo: res.writeNo });
           // Taken, and not written where a later press of this page is in: what stands is asked about like any other.
           if (res.ok && !(res.notIn?.length && res.changed)) {
             club = res;

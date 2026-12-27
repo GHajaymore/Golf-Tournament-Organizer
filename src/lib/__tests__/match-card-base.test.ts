@@ -654,7 +654,9 @@ describe("the keeper is wired to it (wiring)", () => {
     expect(src).not.toMatch(/cells: nextCard, base: s\.base/);
   });
   it("moves the base on with the card the save returned, and sets its screen from it", () => {
-    expect(src).toMatch(/setScreen\(\(s\) => \(\{ cells: res\.adopt\(s\.cells, s\.base\), base: res\.serverHolds \?\? s\.base \}\)\)/);
+    // Through the one way the club's card comes onto this one (`takeIn`), which reads and sets the card of this moment.
+    expect(src).toMatch(/if \(res\.serverHolds\) takeIn\(res\.adopt\(now\.current\.cells, now\.current\.base\), res\.serverHolds,/);
+    expect(src).toMatch(/now\.current = \{ cells, base \};\s*setScreen\(now\.current\);/);
   });
   it("tells the queue a save that brought back another phone's holes landed", () => {
     expect(src).toMatch(/theirsWins: res\.theirsWins/);
