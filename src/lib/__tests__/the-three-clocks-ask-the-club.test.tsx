@@ -40,6 +40,7 @@ import { waitingStamp } from "@/components/GuestWaitingCardView";
 import { suspendedSince } from "@/components/PlayStatusControl";
 import { clock as paceClock } from "@/components/PaceOfPlay";
 import { GuestWaitingCard } from "@/components/GuestWaitingCard";
+import { LOCALES, formatClock } from "@/lib/domain/locale";
 
 describe("the three clocks", () => {
   beforeEach(() => {
@@ -67,6 +68,11 @@ describe("the three clocks", () => {
     expect(waitingStamp(AT, "de-DE", "Pacific/Auckland")).toBe("17:05");
     // A club that has not said its zone falls back to the machine's own, as everywhere else: still a time, not a throw.
     expect(waitingStamp(AT, "de-DE", "")).toMatch(/^\d{2}:\d{2}$/);
+  });
+
+  it("the waiting card asks the platform directly, and writes what every other clock would for every language offered", () => {
+    expect(LOCALES.length).toBeGreaterThan(10);
+    for (const { tag } of LOCALES) expect(waitingStamp(AT, tag, "Asia/Seoul"), tag).toBe(formatClock(AT, tag, { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Seoul" }));
   });
 
   it("the waiting card's server half hands the club's locale and zone down", async () => {

@@ -55,7 +55,7 @@ const OWED: Record<string, number> = {
   "src/components/TeeSheetPrint.tsx": 1, // held by #1495
   "src/lib/domain/skins.ts": 1, // held by #1504
   "src/lib/domain/stroke-agg.ts": 3, // held by #1392, #1381
-  "src/lib/domain/stroke.ts": 5, // held by #1407
+  "src/lib/domain/stroke.ts": 4, // held by #1407
   "src/lib/services/points-standings.ts": 2, // held by #1507, #1504, #1470, #1461, #1439
 };
 

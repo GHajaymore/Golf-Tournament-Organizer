@@ -657,18 +657,25 @@ export function tiesNamed(ties: readonly TieNamed[]): string {
   return named.length <= 1 ? (named[0] ?? "") : `${named.slice(0, -1).join(", ")} and ${named[named.length - 1]}`;
 }
 
+/** Somebody who has left with his tie still to play, and who is there to meet him. */
+export type GoneFromATie = { name: string; disqualified: boolean; opponent: string };
+
+/** The walkovers, a sentence each. */
+export const walkoverWords = (gone: readonly GoneFromATie[]): string[] =>
+  gone.map((g) => `${g.name} ${g.disqualified ? "was disqualified" : "withdrew"}, so ${g.opponent} has a walkover.`);
+
 /**
  * The line the organizer reads on closing the round again, or "" where nothing is new. `reported` is every tie with a
  * report waiting, named (asked only for "reported"; an empty list elsewhere).
  */
 export function drawAskedWords(
   asked: DrawAsked,
-  gone: ReadonlyArray<{ name: string; disqualified: boolean; opponent: string }>,
+  gone: readonly GoneFromATie[],
   reported: readonly TieNamed[],
 ): string {
   if (asked === "drawn") return `${DRAW_HAS_CHANGED}.${LOOK_AND_TELL}`;
   if (asked === "level") return "Players are level for the last qualifying place, so the draw waits until that is settled.";
-  const each = gone.map((g) => `${g.name} ${g.disqualified ? "was disqualified" : "withdrew"}, so ${g.opponent} has a walkover.`);
+  const each = walkoverWords(gone);
   if (asked === "held") return ["Who qualified has changed, but the draw is kept because a tie has a result.", ...each].join(" ");
   if (asked === "kept") return ["Fewer than two players hold a qualifying place on the scores as they stand, so the draw is kept as it was. It is checked again as scores go in.", ...each].join(" ");
   if (asked === "reported") {

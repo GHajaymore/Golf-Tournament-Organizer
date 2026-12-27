@@ -2,7 +2,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { toParText } from "@/lib/domain/stroke";
 import { cardWorking, type HandicapParts } from "@/lib/domain/figure-working";
-import { useFormatting } from "./CurrencyProvider";
+import { useFormatting } from "./ClubFormatting";
 import { cardGrossTotal } from "@/lib/domain/card-gross";
 import { cardHeading } from "@/lib/domain/card-heading";
 import { scoreMark, scoreWord, type TypedScore } from "@/lib/domain/score-payload";
@@ -671,7 +671,7 @@ export function ScorecardTable({
         </div>
       )}
       <div className="sc-wrap">
-        <table className="sc" style={{ minWidth: isEighteen ? 960 : 560 }}>
+        <table className={isEighteen ? "sc sc-eighteen" : "sc"} style={isEighteen ? undefined : { minWidth: 560 }}>
           <thead>
             <tr>
               <th>Hole</th>

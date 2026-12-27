@@ -1,4 +1,5 @@
 "use client";
+import "./prizes.css";
 import { figureOr, readDecimal } from "@/lib/domain/decimal-text";
 import { Fragment, useId, useOptimistic, useRef, useState } from "react";
 import { useSaveQueue } from "./useSaveQueue";
@@ -293,7 +294,6 @@ export function PrizesClient({
         value={p.winnerId ?? ""}
         disabled={Boolean(awardRefusal) && !p.winnerId}
         aria-label={`Winner of ${p.category}`}
-        style={asCells ? undefined : { flex: 1, minWidth: 0 }}
         onChange={(e) => {
           const chosen = e.target.value;
           setRowRefused(null);

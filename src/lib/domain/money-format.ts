@@ -19,21 +19,10 @@
  */
 
 import { plainFigure } from "./decimal-text";
+import { DEFAULT_CURRENCY, latinDigits } from "./locale-base";
 
-/**
- * EVERY FIGURE THE PLATFORM WRITES FOR US IS IN LATIN DIGITS (2026-12-10).
- *
- * A club stored as `ar-SA` or `ar-EG` (not offered in the picker, but any tag
- * Intl supports may be saved) had its money written by Intl as "١٬٢٣٤٫٥٠ ر.س."
- * — Arabic-Indic digits on an English screen, next to Latin digits everywhere
- * the app writes its own. The screens are in English, so the digits are too:
- * every `Intl.NumberFormat` and `Intl.DateTimeFormat` handed a CLUB's tag is
- * handed its options through this, and `locale.ts` adds the Gregorian calendar
- * on top for a date (`platformOptions`). One place says "Latin digits".
- */
-export function latinDigits<T extends Intl.NumberFormatOptions | Intl.DateTimeFormatOptions>(options: T): T & { numberingSystem: "latn" } {
-  return { ...options, numberingSystem: "latn" };
-}
+// Written in the leaf beside this file; read them from here as before.
+export { DEFAULT_CURRENCY, latinDigits };
 
 /**
  * THE ONE SIGN, WHICHEVER ENGINE WROTE IT (2026-12-11). For a zh-CN club in won, Node writes the half-width
@@ -46,9 +35,6 @@ export function latinDigits<T extends Intl.NumberFormatOptions | Intl.DateTimeFo
 export function ordinaryWonSign(text: string): string {
   return text.replace(/￦/g, "₩");
 }
-
-/** The default, and what every existing row already means. */
-export const DEFAULT_CURRENCY = "USD";
 
 /**
  * The currencies offered in the picker.

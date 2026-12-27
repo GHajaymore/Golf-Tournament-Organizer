@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseStrokesTranscript, expandDigitRuns } from "@/lib/domain/stroke";
+import { parseStrokesTranscript, expandDigitRuns } from "@/lib/domain/spoken-figures";
 
 /**
  * SAYING A CARD STRAIGHT THROUGH FILLS A HOLE PER FIGURE.
@@ -60,8 +60,8 @@ describe("a run of figures is a run of holes", () => {
      */
     expect(expandDigitRuns(["405"])).toEqual([]);
     expect(parseStrokesTranscript("405", PARS_9, 0)).toEqual([]);
-    // And it takes only the run with it: the figures either side still read.
-    expect(parseStrokesTranscript("4 405 5", PARS_9, 0)).toEqual([4, 5]);
+    // And it ends the reading there: how many holes the run was for is not known, so nor is the hole of the 5 after it.
+    expect(parseStrokesTranscript("4 405 5", PARS_9, 0)).toEqual([4]);
   });
 
   it("leaves single figures and words untouched", () => {

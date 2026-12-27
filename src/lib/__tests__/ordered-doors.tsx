@@ -1,6 +1,6 @@
 import { beforeEach, expect } from "vitest";
 // First, before any screen: its stand-ins are what the screens below are built on.
-import { byRoundCode, club, clubWrites, DESK_CASUAL, DESK_GRID, DESK_SAVED, DESK_SIDE, DESK_TAPPED, deskStrokes, doing, enter, holedOut, MATCH_CARD, MY_CARD, nextOut, open, pair, PARTNER, PARTNER_SIGNED_IN, phone, post, ROUND_CODE, screen as shown, SIDE_CARD, sideEntry, TAPPED, TEAM, wait, type Card, type Door, type Said, type Sent, type Signed } from "./lost-score-doors";
+import { byRoundCode, club, clubWrites, DESK_CASUAL, DESK_GRID, DESK_SAVED, DESK_SIDE, DESK_TAPPED, deskStrokes, doing, enter, holedOut, MATCH_CARD, MY_CARD, nextOut, open, pair, PARTNER, PARTNER_SIGNED_IN, phone, post, recorded, ROUND_CODE, screen as shown, SIDE_CARD, sideEntry, TAPPED, TEAM, wait, type Card, type Door, type Said, type Sent, type Signed } from "./lost-score-doors";
 import type { ComponentProps } from "react";
 import { GroupScoring } from "@/components/GroupScoring";
 import { MatchKeeper } from "@/components/MatchKeeper";
@@ -70,7 +70,7 @@ function write(after: Card, page: Page | null, took: readonly number[]) {
 /** Certify at the club (`certifyCard`): the card on the phone is signed where the club holds that card, and every hole of it is then pressed. */
 export function certifiedAtTheClub(shown?: string): Signed {
   if (shown !== undefined && shown !== cardRevision(club.held)) {
-    return { ok: false, error: CARD_CHANGED_BEFORE_SIGNING, cardChanged: true, now: { strokes: club.held as (number | null)[], pickUps: holedOut(club.held), writeNo: row.writeNo } };
+    return { ok: false, error: CARD_CHANGED_BEFORE_SIGNING, cardChanged: true, now: { strokes: recorded(club.held) as (number | null)[], pickUps: holedOut(club.held), writeNo: row.writeNo } };
   }
   // Certified already: the first certificate stands, and a flag over it comes off with no press on any hole while it speaks for the card.
   if (row.status !== "certified" && !(stands() && row.speaks)) {

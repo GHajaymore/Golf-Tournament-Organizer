@@ -223,6 +223,16 @@ describe("the words", () => {
     expect(shown).toContain(ALONE);
   });
 
+  /** Golf ruling, 24 Dec 2026, batch b, row 2. No draw here is seeded, which the Bracket used to read as "drawn by lot". */
+  it("over the flights stands what they are drawn on, as it is handed in, on the board of a straight knockout too", () => {
+    const madeOn = "Each flight is its own knockout, by handicap for now, lowest first.";
+    for (const straight of [false, true]) {
+      const shown = text(renderToStaticMarkup(<BracketClient winners={A.view} consolation={B.view} draws={[A, B]} seeded={[false, false]} madeOn={madeOn} straight={straight} readOnly />));
+      expect(shown).toContain(madeOn);
+      expect(shown).not.toMatch(/Each flight is its own knockout, (?:drawn|seeded)/);
+    }
+  });
+
   it("the printed sheet says it too", () => {
     // `label` is asked for by this row: the sheet has only a title today, and the sentence names the flight.
     const sheet = { view: B.view, results: {}, title: "zz Cup: Flight B", printedOn: "", seeded: true, label: "Flight B" };
