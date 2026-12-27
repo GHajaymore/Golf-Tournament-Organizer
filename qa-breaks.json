@@ -1,0 +1,107 @@
+[
+  {
+    "what": "a hole that came with the save Certify waited for is signed again",
+    "file": "src/components/useClubCard.ts",
+    "from": "return (saved === \"saved\" || saved === \"changed\") && unread() ? \"changed\" : saved;",
+    "to": "return saved === \"changed\" && unread() ? \"changed\" : saved;",
+    "also": [
+      {
+        "from": "=> (notTheirs() ? { ok: false, error: CARD_CHANGED_BEFORE_SIGNING, cardChanged: true } : clubSigns(card));",
+        "to": "=> clubSigns(card);"
+      }
+    ],
+    "unit": [
+      "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.test.tsx"
+    ]
+  },
+  {
+    "what": "the card is held against what is on the screen once the save has landed, not against what it was at the press",
+    "file": "src/components/useClubCard.ts",
+    "from": "      atPress.current = { card: [...shown()], answers: [...shown()].map((answer) => [answer]), ours: [] };",
+    "to": "      await queue.landed();\n      atPress.current = { card: [...shown()], answers: [...shown()].map((answer) => [answer]), ours: [] };",
+    "unit": [
+      "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.test.tsx"
+    ]
+  },
+  {
+    "what": "a flag is taken back over a hole that came while Certify waited",
+    "file": "src/components/useClubCard.ts",
+    "from": "    if (unread()) return \"changed\";",
+    "to": "    if (unread() && mine.length < 0) return \"changed\";",
+    "unit": [
+      "src/lib/__tests__/change-my-card.test.tsx"
+    ]
+  },
+  {
+    "what": "only the figures are compared: a 6 that is a pick-up now is signed",
+    "file": "src/components/useClubCard.ts",
+    "from": "(sameAnswer(now, read[index]) ? [] : [{ index, now, had",
+    "to": "(String(now).replace(/\\D/g, \"\") === String(read[index]).replace(/\\D/g, \"\") ? [] : [{ index, now, had",
+    "also": [
+      {
+        "from": ".some((answer) => sameAnswer(held, answer))",
+        "to": ".some((answer) => String(held).replace(/\\D/g, \"\") === String(answer).replace(/\\D/g, \"\"))"
+      }
+    ],
+    "unit": [
+      "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.test.tsx"
+    ]
+  },
+  {
+    "what": "a hole cleared at the club is no difference",
+    "file": "src/components/useClubCard.ts",
+    "from": "(sameAnswer(now, read[index]) ? [] : [{ index, now, had",
+    "to": "(sameAnswer(now, read[index]) || now === null ? [] : [{ index, now, had",
+    "also": [
+      {
+        "from": "seen.current.some((held, i) => !(",
+        "to": "seen.current.some((held, i) => held !== null && !("
+      }
+    ],
+    "unit": [
+      "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.test.tsx"
+    ]
+  },
+  {
+    "what": "the player's own score while Certify waits is taken for somebody else's",
+    "file": "src/components/useClubCard.ts",
+    "from": "      atPress.current.card[hole] = card[hole] ?? null;",
+    "to": "      atPress.current.card[hole] = atPress.current.card[hole] ?? null;",
+    "unit": [
+      "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.test.tsx"
+    ]
+  },
+  {
+    "what": "a press on one hole counts as having read the whole card",
+    "file": "src/components/useClubCard.ts",
+    "from": "      atPress.current.card[hole] = card[hole] ?? null;",
+    "to": "      atPress.current.card = [...card];",
+    "also": [
+      {
+        "from": "      atPress.current.answers[hole]?.push(card[hole] ?? null);",
+        "to": "      atPress.current.answers.forEach((answers, i) => answers.push(card[i] ?? null));"
+      }
+    ],
+    "unit": [
+      "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.test.tsx"
+    ]
+  },
+  {
+    "what": "nothing is signed and nothing is said: the line names only what came last, or is gone",
+    "file": "src/components/useClubCard.ts",
+    "from": "    if (changed.length > 0) take({ card, changed, both: [] });",
+    "to": "    if (changed.length < 0) take({ card, changed, both: [] });",
+    "unit": [
+      "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.test.tsx"
+    ]
+  },
+  {
+    "what": "the club's card is not asked: a 7 the player has scored over is signed, because the screen has their 4",
+    "file": "src/components/useClubCard.ts",
+    "from": "=> (notTheirs() ? { ok: false, error: CARD_CHANGED_BEFORE_SIGNING, cardChanged: true } : clubSigns(card));",
+    "to": "=> clubSigns(card);",
+    "unit": [
+      "src/lib/__tests__/a-certificate-is-a-press-on-every-hole.test.tsx"
+    ]
+  }
+]
