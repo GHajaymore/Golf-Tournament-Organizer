@@ -12,6 +12,9 @@ const HOLES = 3;
 const same = (a: unknown, b: unknown) => a === b;
 const card = (page = openPage()) => pressesOnACard<number>({ holes: HOLES, writeNo: 5, same, page });
 const numbers = (order: SaveFrom | undefined) => order?.n;
+/** What a refusal is told of each hole: does the club still hold there what this save had read? */
+const readStill = (): boolean => true;
+type Answer = Parameters<ReturnType<typeof card>["answered"]>[1];
 
 describe("the page's own count", () => {
   it("gives a name the club can read, and another page another one", () => {
@@ -73,7 +76,7 @@ describe("what the page had seen when a press was made", () => {
     const c = card();
     c.pressed(0, 4);
     c.pressed(1, 5);
-    c.answered(c.orderOf([4, 5, null]), { taken: false, writeNo: 9, disputed: [1] });
+    c.answered(c.orderOf([4, 5, null]), { taken: false, writeNo: 9, disputed: [1], readStill });
     expect(c.orderOf([4, 5, null])).toMatchObject({ seen: 5, n: [1, 2, null] });
     c.again([4, 5, null], [1]);
     expect(c.orderOf([4, 5, null])).toMatchObject({ seen: 9, n: [1, 3, null] });
@@ -81,7 +84,7 @@ describe("what the page had seen when a press was made", () => {
 
   it("is the match's number for one press on the whole of it", () => {
     const c = card();
-    c.answered(undefined, { taken: false, writeNo: 12 });
+    c.answered(undefined, { taken: false, writeNo: 12, readStill });
     expect(c.whole()).toMatchObject({ seen: 12, n: [1] });
   });
 });
@@ -195,7 +198,9 @@ it("nothing but the page's own module makes an order, and every copy is given it
 
 /**
  * WHAT THE PERSON HAD SEEN, AND NOT WHAT THE PAGE HELD (26 Dec 2026; written before the cure). "Two people gave one hole different scores
- * and one has not seen the other: ask, and the club's stands until then." An answer draws somebody else's 6 on hole 2, and for half a
+ * and one has not seen the other: ask, and the club's stands until then." THESE ROWS CALL WHAT THE CURE WILL BRING (the third argument of
+ * `drawnOver`, `onScreen`, `wholeDrawn`, `seenOn`, `readAsSeen`, `readStill`, and what `pressed` and `answered` answer), so until then
+ * this file does not pass the type check; every other new row does. An answer draws somebody else's 6 on hole 2, and for half a
  * second nobody can have read it: a press there says the club's number from before the 6, and that is all the club needs to ask.
  *
  * The page was drawn at 5. Hole 1 is scored here; meanwhile somebody gives hole 2 a 6, and the answer brings it: the club is at 7.
@@ -241,11 +246,12 @@ describe("a press on a hole whose new figure nobody can have read yet", () => {
     expect(seen(c, [4, 10, null])).toBe(5);
   });
 
-  it.each([
+  const JUDGED: { how: string; answer: Answer; says: number }[] = [
     { how: "taken", answer: { taken: true, writeNo: 8 }, says: 8 },
-    { how: "refused, and hole 2 named", answer: { taken: false, writeNo: 9, disputed: [1] }, says: 9 },
-    { how: "refused for another hole, so hole 2 was judged", answer: { taken: false, writeNo: 9, disputed: [2] }, says: 9 },
-  ])("CONTROL: the 1 was $how, and then the 10: as of the club's number now", ({ answer, says }) => {
+    { how: "refused, and hole 2 named", answer: { taken: false, writeNo: 9, disputed: [1], readStill }, says: 9 },
+    { how: "refused for another hole, so hole 2 was judged", answer: { taken: false, writeNo: 9, disputed: [2], readStill }, says: 9 },
+  ];
+  it.each(JUDGED)("CONTROL: the 1 was $how, and then the 10: as of the club's number now", ({ answer, says }) => {
     const c = theirsIsDrawn();
     c.pressed(1, 1);
     c.answered(c.orderOf([4, 1, null]), answer);
@@ -259,7 +265,7 @@ describe("a press on a hole whose new figure nobody can have read yet", () => {
     const c = theirsIsDrawn();
     c.pressed(1, 4);
     const sent = c.orderOf([4, 4, null]);
-    if (told) c.answered(sent, { taken: false });
+    if (told) c.answered(sent, { taken: false, readStill });
     wait(2_000);
     c.pressed(1, 3);
     expect(seen(c, [4, 3, null])).toBe(5);
@@ -303,7 +309,7 @@ describe("a press on a hole whose new figure nobody can have read yet", () => {
     const both = () => {
       const c = card();
       c.pressed(1, 4);
-      c.answered(c.orderOf([null, 4, null]), { taken: false, writeNo: 7, disputed: [1] });
+      c.answered(c.orderOf([null, 4, null]), { taken: false, writeNo: 7, disputed: [1], readStill: () => false });
       c.drawnOver([null, 4, null], [null, 6, 5], [1]);
       return c;
     };
@@ -324,7 +330,7 @@ describe("a press on a hole whose new figure nobody can have read yet", () => {
   it("a question draws nothing: what its answer then draws is new from there, and the screen was last in step before the question", () => {
     const c = card();
     c.pressed(0, 4);
-    c.answered(c.orderOf([4, null, null]), { taken: false, writeNo: 7, disputed: [0] });
+    c.answered(c.orderOf([4, null, null]), { taken: false, writeNo: 7, disputed: [0], readStill: () => false });
     wait(5_000);
     c.drawnOver([4, null, null], [3, 6, null], [0]);
     c.pressed(1, 4);
@@ -453,7 +459,7 @@ describe("a press on a hole whose new figure nobody can have read yet", () => {
       const sent = c.orderOf([4, 4, null]);
       wait(2_000);
       expect(c.pressed(2, 5)).toBe(true);
-      c.answered(sent, { taken: false, writeNo: 7, disputed: [1] });
+      c.answered(sent, { taken: false, writeNo: 7, disputed: [1], readStill });
       expect(c.pressed(2, 4)).toBe(false);
     });
 
@@ -461,6 +467,158 @@ describe("a press on a hole whose new figure nobody can have read yet", () => {
       const never = pressesOnACard<number>({ holes: HOLES, writeNo: undefined, same, page: openPage() });
       never.drawnOver([4, null, null], [4, 6, null], []);
       expect([card().pressed(1, 4), never.pressed(1, 4)]).toEqual([false, false]);
+    });
+  });
+
+  /**
+   * WHAT WAS THERE (written 27 Dec 2026). Who won the hole, Picked up and Certify are read against what the person had seen, and the card a
+   * save names as read shows it too, on a hole pressed and not yet judged.
+   */
+  describe("what the person had seen there", () => {
+    it.each([
+      { at: 0, is: { value: null } },
+      { at: 499, is: { value: null } },
+      { at: 500, is: null },
+    ])("$at ms after their 6 was drawn over a blank: $is", ({ at, is }) => {
+      const c = theirsIsDrawn();
+      wait(at);
+      expect([c.seenOn(1), c.seenOn(0), c.seenOn(2)], "and the holes that did not change are what they show").toEqual([is, null, null]);
+    });
+
+    it("is said no more once the hole is pressed: it now shows their own", () => {
+      const c = theirsIsDrawn();
+      c.pressed(1, 4);
+      expect(c.seenOn(1)).toBeNull();
+    });
+
+    it("drawn over twice inside the half second: what was there before the first", () => {
+      const c = theirsIsDrawn();
+      wait(200);
+      drawnAgain(c, 9, [5, 3, null]);
+      expect(c.seenOn(1)).toEqual({ value: null });
+    });
+
+    it.each([
+      { how: "chosen in the question", after: () => theirsIsDrawn([1]) },
+      { how: "the match was replaced here", after: () => (c => (c.replaced(), c))(theirsIsDrawn()) },
+      { how: "a page that was never told the club's number", after: () => (c => (c.drawnOver([4, null, null], [4, 6, null], []), c))(pressesOnACard<number>({ holes: HOLES, writeNo: undefined, same, page: openPage() })) },
+    ])("CONTROL: $how: nothing", ({ after }) => {
+      expect(after().seenOn(1)).toBeNull();
+    });
+
+    it("somebody else's Final result or Clear is drawn: every hole was blank to them, the ones it left as they were too, for half a second", () => {
+      const drawn = () => {
+        const c = card();
+        c.answered(undefined, { taken: false, writeNo: 7, readStill });
+        c.wholeDrawn();
+        return c;
+      };
+      const [at, later] = [drawn(), drawn()];
+      expect([0, 1, 2].map((hole) => at.seenOn(hole))).toEqual([{ value: null }, { value: null }, { value: null }]);
+      at.pressed(2, 5);
+      wait(500);
+      expect([0, 1, 2].map((hole) => later.seenOn(hole))).toEqual([null, null, null]);
+      later.pressed(2, 5);
+      expect([seen(at, [null, null, 5]), seen(later, [null, null, 5])]).toEqual([5, 7]);
+    });
+
+    const READ: Card = [4, 6, null];
+    it("the card a save names as read shows it on the hole pressed at once, and the card this page works with is not touched", () => {
+      const c = theirsIsDrawn();
+      c.pressed(1, 4);
+      const read = [...READ];
+      expect(c.readAsSeen(read)).toEqual([4, null, null]);
+      expect(read).toEqual(READ);
+    });
+
+    it("on that hole only: another drawn with it and not pressed is named as it is", () => {
+      const c = card();
+      c.pressed(0, 4);
+      c.answered(c.orderOf([4, null, null]), { taken: true, writeNo: 7 });
+      c.drawnOver([4, null, null], [4, 6, 5], []);
+      c.pressed(1, 4);
+      expect(c.readAsSeen([4, 6, 5])).toEqual([4, null, 5]);
+    });
+
+    it("until the club has judged it; an answer that was lost has judged nothing", () => {
+      const c = theirsIsDrawn();
+      c.pressed(1, 4);
+      const sent = c.orderOf([4, 4, null]);
+      wait(2_000);
+      c.answered(sent, { taken: false, readStill });
+      expect(c.readAsSeen(READ)).toEqual([4, null, null]);
+      c.answered(sent, { taken: false, writeNo: 7, disputed: [1], readStill });
+      expect(c.readAsSeen(READ)).toEqual(READ);
+    });
+
+    it.each([
+      { how: "nothing pressed", press: () => undefined },
+      { how: "pressed half a second later", press: (c: ReturnType<typeof card>) => (wait(500), c.pressed(1, 4)) },
+      { how: "another hole pressed", press: (c: ReturnType<typeof card>) => c.pressed(2, 4) },
+      { how: "Keep mine", press: (c: ReturnType<typeof card>) => (c.pressed(1, 4), c.again([4, 4, null], [1])) },
+    ])("CONTROL: $how: the true read", ({ press }) => {
+      const c = theirsIsDrawn();
+      press(c);
+      expect(c.readAsSeen(READ)).toEqual(READ);
+    });
+  });
+
+  /**
+   * AN ANSWER TO THE QUESTION IS GIVEN ONCE (27 Dec 2026). Hole 2 was asked about and Keep mine was pressed; that same answer drew their 5 on
+   * hole 3, which is pressed at once. The save says the older number for hole 3's sake, so the club names both. Hole 2 has been answered.
+   */
+  describe("which holes a refusal asks about", () => {
+    const kept = () => {
+      const c = card();
+      c.pressed(1, 4);
+      c.answered(c.orderOf([null, 4, null]), { taken: false, writeNo: 7, disputed: [1], readStill: () => false });
+      c.again([null, 4, null], [1]);
+      c.drawnOver([null, 4, null], [null, 4, 5], [1]);
+      return c;
+    };
+    const both = () => {
+      const c = kept();
+      c.pressed(2, 3);
+      const sent = c.orderOf([null, 4, 3]);
+      expect(sent?.seen, "CONTROL: the save says the number from before the 5").toBe(5);
+      return { c, sent };
+    };
+
+    it("hole 3 alone, and once that is answered the two go in as of the club's number now", () => {
+      const { c, sent } = both();
+      expect(c.answered(sent, { taken: false, writeNo: 7, disputed: [1, 2], readStill })).toEqual([2]);
+      c.again([null, 4, 3], [2]);
+      expect(seen(c, [null, 4, 3])).toBe(7);
+    });
+
+    it("CONTROL: another write since: both", () => {
+      const { c, sent } = both();
+      expect(c.answered(sent, { taken: false, writeNo: 8, disputed: [1, 2], readStill })).toEqual([1, 2]);
+    });
+
+    it("CONTROL: hole 2 pressed again before the answer: both", () => {
+      const { c, sent } = both();
+      c.pressed(1, 6);
+      expect(c.answered(sent, { taken: false, writeNo: 7, disputed: [1, 2], readStill })).toEqual([1, 2]);
+    });
+
+    it("CONTROL: hole 2 sent alone and named again: hole 2", () => {
+      const c = kept();
+      const sent = c.orderOf([null, 4, 5]);
+      expect(sent?.seen).toBe(7);
+      expect(c.answered(sent, { taken: false, writeNo: 7, disputed: [1], readStill })).toEqual([1]);
+    });
+
+    it("CONTROL: the club no longer holds there what this save had read, or the card is certified: both", () => {
+      const { c, sent } = both();
+      expect(c.answered(sent, { taken: false, writeNo: 7, disputed: [1, 2], readStill: (hole: number) => hole !== 1 })).toEqual([1, 2]);
+    });
+
+    it("a save that said no order: the holes as the club gave them; and one that was taken, or was lost: none", () => {
+      expect(kept().answered(undefined, { taken: false, writeNo: 7, disputed: [1, 2], readStill })).toEqual([1, 2]);
+      const [taken, lost] = [both(), both()];
+      expect(taken.c.answered(taken.sent, { taken: true, writeNo: 8 })).toEqual([]);
+      expect(lost.c.answered(lost.sent, { taken: false, readStill })).toEqual([]);
     });
   });
 
@@ -516,7 +674,7 @@ describe("a press on a hole whose new figure nobody can have read yet", () => {
       c.pressed(1, 4);
       const sent = c.orderOf([4, 4, null]);
       expect(saves([4, 4, null])).toEqual(ASKED);
-      c.answered(sent, { taken: false, writeNo: 7, disputed: [1] });
+      expect(c.answered(sent, { taken: false, writeNo: 7, disputed: [1], readStill }), "and the page asks about hole 2").toEqual([1]);
       c.again([4, 4, null], [1]);
       expect(saves([4, 4, null])).toEqual(WRITTEN);
     });

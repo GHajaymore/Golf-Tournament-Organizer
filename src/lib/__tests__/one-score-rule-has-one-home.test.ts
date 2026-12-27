@@ -271,6 +271,113 @@ describe("a press is asked which draw it was made for before it is judged in its
   });
 });
 
+/**
+ * WHAT A PERSON HAD SEEN IS KEPT IN ONE PLACE TOO (27 Dec 2026): `domain/page-presses.ts`. For half a second after somebody else's answer is
+ * drawn, a press there is judged against what stood there before it. A page that numbers its presses and never says what it has drawn has none
+ * of it, and nothing on the screen would show that. RED when written: no page says it yet.
+ */
+describe("a page that numbers a press says what it has drawn, and when it was on the screen", () => {
+  const PRESSES = "src/lib/domain/page-presses.ts";
+  /** Each page that keeps the presses of a card, with the files its save is made in. A new one is named here. */
+  const KEEP_PRESSES: Record<string, string[]> = {
+    "src/components/MatchKeeper.tsx": ["src/lib/domain/match-card-base.ts"],
+    "src/components/MatchStrokeKeeper.tsx": ["src/lib/domain/match-card-base.ts"],
+    "src/components/ScoreEntryClient.tsx": ["src/components/ScoreEntryClient.tsx", "src/lib/domain/match-presses.ts"],
+    "src/components/StrokePlayEntry.tsx": ["src/components/StrokePlayEntry.tsx", "src/lib/domain/card-saves.ts"],
+    "src/components/TeamEntryClient.tsx": ["src/components/TeamEntryClient.tsx", "src/lib/domain/card-saves.ts"],
+    "src/components/useClubCard.ts": ["src/components/useClubCard.ts"],
+  };
+  const KEEPS_PRESSES = /\b(?:pressesOnACard|pressesOnAMatch|matchCardSender)\s*(?:<[^>()]*>)?\(/;
+  /** `drawn` is a match's own, which says it of the match and of both sides' cards (`domain/match-presses.ts`). */
+  const saysWhatItDrew = (src: string): boolean => /\.(?:drawnOver|drawn)\(/.test(src);
+  const saysWhenItShowed = (src: string): boolean => /\bonScreen\b/.test(src);
+
+  it("every one of them, and there is no other", () => {
+    expect(filesWhere(KEEPS_PRESSES).filter((file) => file.startsWith("src/components/") || file.startsWith("src/app/"))).toEqual(Object.keys(KEEP_PRESSES));
+    const without = Object.keys(KEEP_PRESSES).flatMap((file) => {
+      const src = sources.get(file)!;
+      return [...(saysWhatItDrew(src) ? [] : [`${file}: drawnOver`]), ...(saysWhenItShowed(src) ? [] : [`${file}: onScreen`])];
+    });
+    expect(without, "say what was drawn over what, and that it is on the screen (`domain/page-presses.ts`)").toEqual([]);
+  });
+
+  it("how long that is, is read in the one place", () => {
+    expect(filesWhere(/\bNOT_YET_SEEN_MS\b/)).toEqual([PRESSES]);
+  });
+
+  /** The card named as read may show what she had seen. The card this page works on, and the copy the phone keeps, never do. */
+  const WORKS_ON_THE_TRUE_READ = /\b(?:cardToSend|cardSent|reading|clubAgreed|readWherePutBack|differsOnlyWhereUntouched|adopt|remember|keepNow|copyKept|copyOf|push)\s*(?:<[^>()]*>)?\(/g;
+  const givenToTheWrongOne = (src: string): string[] => [
+    ...[...src.matchAll(WORKS_ON_THE_TRUE_READ)].filter((call) => /\breadAsSeen\(/.test(inBrackets(src, call.index + call[0].length - 1))).map((call) => call[0]),
+    ...[...src.matchAll(/\b(?:read|base)\s*=\s*[^;=]*\breadAsSeen\(/g)].map((one) => one[0]),
+  ];
+
+  it("every save is told what she had seen, and nothing else is", () => {
+    const untold = Object.entries(KEEP_PRESSES).filter(([, madeIn]) => !madeIn.some((file) => /\breadAsSeen\(/.test(sources.get(file)!)));
+    expect(untold.map(([file]) => file), "these name as read the figure nobody had time to read").toEqual([]);
+    expect([...sources].filter(([file]) => file !== PRESSES).flatMap(([file, src]) => givenToTheWrongOne(src).map((what) => `${file}: ${what}`))).toEqual([]);
+  });
+
+  /** An element's own tag, from its name to the bracket that closes it. */
+  function tagsOf(src: string, name: string): string[] {
+    return [...src.matchAll(new RegExp(`<${name}\\b`, "g"))].map(({ index }) => {
+      let depth = 0;
+      for (let i = index; i < src.length; i += 1) {
+        if (src[i] === "{") depth += 1;
+        else if (src[i] === "}") depth -= 1;
+        else if (src[i] === ">" && depth === 0) return src.slice(index, i + 1);
+      }
+      return src.slice(index);
+    });
+  }
+  const withoutWhatWasSeen = (src: string): string[] => [
+    ...tagsOf(src, "HoleByHoleCard").filter((tag) => /\bonPickUp\b/.test(tag) && !/\bseenPickedUp\b/.test(tag)).map(() => "HoleByHoleCard: seenPickedUp"),
+    ...tagsOf(src, "HoleResultCard").filter((tag) => !/\bseenOn\b/.test(tag)).map(() => "HoleResultCard: seenOn"),
+  ];
+
+  it("a button that takes an answer off is told what she had seen, on every page that draws one", () => {
+    expect([...sources].flatMap(([file, src]) => withoutWhatWasSeen(src).map((what) => `${file}: ${what}`))).toEqual([]);
+  });
+
+  /** The club names every hole somebody else has written. Which of them are still to be asked about is `answered`'s to say. */
+  const RAW = /\b(?:res|answer)\??\.disputed\b|"disputed" in (?:res|answer)\b/g;
+  const TAKES_ITS_ANSWER = /(?:=|\?|:|\(|,|\breturn)\s*(?:[\w$]+(?:\([\w$.]*\))?\.)+(?:answered|sideAnswered)\((?!undefined)/;
+  const readsTheRawList = (src: string): string[] => {
+    const raw = [...src.matchAll(RAW)].map((one) => one[0]);
+    return [
+      ...(raw.length > 1 ? ["the club's own list is read more than once"] : []),
+      ...(raw.some((one) => one.startsWith('"')) ? ["a list that is there is taken for a hole to ask about"] : []),
+      ...(TAKES_ITS_ANSWER.test(src) ? [] : ["what `answered` says is let go"]),
+    ];
+  };
+
+  it("no page asks about a hole because the club named it: it asks about the ones its presses say are left", () => {
+    const pages = Object.keys(KEEP_PRESSES).filter((file) => !/\/Match\w*Keeper\.tsx$/.test(file));
+    expect(pages, "CONTROL: the two match cards are answered for by their sender").toHaveLength(4);
+    expect([...pages, "src/lib/domain/match-card-base.ts"].flatMap((file) => readsTheRawList(sources.get(file)!).filter((what) => !(file.endsWith("base.ts") && what.includes("more than once"))).map((what) => `${file}: ${what}`))).toEqual([]);
+  });
+
+  it("CONTROL: each sweep sees a planted copy, and lets the right one be", () => {
+    for (const one of ["pressesOnACard<number>({", "matchCardSender<CardCell>(drawn", "pressesOnAMatch({"]) expect(one).toMatch(KEEPS_PRESSES);
+    for (const other of ["type P = PressesOnACard<number>", 'import { pressesOnACard } from "x"']) expect(other).not.toMatch(KEEPS_PRESSES);
+    expect([saysWhatItDrew("presses.drawnOver(was, now, [])"), saysWhatItDrew("const drawn = drawnOver;")]).toEqual([true, false]);
+
+    expect(givenToTheWrongOne("const { goes } = cardToSend<KeptHole>(card, presses.readAsSeen(read));")).toHaveLength(1);
+    expect(givenToTheWrongOne("const read = from ? presses.readAsSeen(true_) : true_;")).toHaveLength(1);
+    expect(givenToTheWrongOne("await write(sent, from ? presses.readAsSeen(read) : read, from); keepNow({ id, read });")).toEqual([]);
+
+    const button = "<HoleByHoleCard on={() => 1} {...(p ? { pickedUp, onPickUp: (h) => put(h) } : {})} />";
+    expect(withoutWhatWasSeen(button)).toEqual(["HoleByHoleCard: seenPickedUp"]);
+    expect(withoutWhatWasSeen(button.replace("pickedUp,", "pickedUp, seenPickedUp,"))).toEqual([]);
+    expect(withoutWhatWasSeen("<HoleByHoleCard on={() => 1} />"), "it has no such button").toEqual([]);
+    expect(withoutWhatWasSeen("<HoleResultCard value={v} /><p>seenOn</p>")).toEqual(["HoleResultCard: seenOn"]);
+
+    expect(readsTheRawList('const ask = pressesOf(m).sideAnswered(slot, order, res, read); const named = "disputed" in res && res.disputed !== undefined;')).toHaveLength(2);
+    expect(readsTheRawList("const named = holesNamed(res.disputed, 18); presses.answered(from, { taken: false, disputed: named });")).toEqual(["what `answered` says is let go"]);
+    expect(readsTheRawList("const ask = presses.answered(from, { taken: false, disputed: holesNamed(res.disputed, 18) });")).toEqual([]);
+  });
+});
+
 describe("every write of a score stamps it, or is named with why it need not", () => {
   it("in every file that writes one", () => {
     const without = new Map<string, number>();

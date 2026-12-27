@@ -1,3 +1,4 @@
+import { cloneElement } from "react";
 import { describe, expect, it } from "vitest";
 import { cleanSaveFrom, type SaveFrom } from "@/lib/domain/save-order";
 import { aFreshPhoneForEachRow, asking, backTo, club, doing, drawn, enter, end, n, nextOut, open, phone, press, put, reload, says, screen, secondOut, settle, shut, wait, type Cell, type Door } from "./lost-score-doors";
@@ -768,6 +769,14 @@ describe("the own match card's line for what somebody else has just given a hole
   it("a side's one ball is the side's card, and nobody's own", async () => {
     await theirsIsDrawn(SIDE_CARD_IN_ORDER);
     expect(says()).toContain(`Your side’s card was ${CHANGED}. Hole 2 is now ${SIDE_CARD_IN_ORDER.other}. Check it.`);
+  });
+
+  /** `ballOf` is the cure's name for it, handed on loosely so that this row is typed before there is one. */
+  it("where one person keeps the cards of a group, each ball's line has its own name, and none is \"yours\"", async () => {
+    const theirBall = { ballOf: "Bea Zz" } as Record<string, string>;
+    await theirsIsDrawn({ ...ann, screen: () => cloneElement(strokes(false, true, true), theirBall) });
+    expect(says()).toContain(`Bea Zz’s card was ${CHANGED}. Hole 2 is now ${ann.other}. Check it.`);
+    expect(says()).not.toContain(`Your card was ${CHANGED}`);
   });
 
   it("CONTROL: her own scores say nothing", async () => {
