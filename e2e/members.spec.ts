@@ -302,8 +302,9 @@ test("the secretary adds, corrects, retires, imports and enters members from the
  * Set inactive were a sideways scroll away, with no name on the screen when they were pressed. Where the list has no room a member is a card
  * (`cardAt`). A club of its own, one member with a long name and a long address; looked at, never pressed. Each project is one width:
  * 320, 393 and 1280; the desktop's window is then drawn in to 1024 and 768, where the list is still a table (26 Dec 2026: Set inactive
- * was cut and the bin was past the edge at 1280, and at both of these), and to 960 and 834, where the side menu stands beside it and
- * it is a card (27 Dec 2026). The pictures are for a person to look at: the screen, and the row itself at each width drawn in to.
+ * was cut and the bin was past the edge at 1280, and at both of these), to 960, 900 and 834, where the side menu stands beside it and
+ * it is a card, and to 700, the widest window of the card a phone has (27 Dec 2026). The pictures are for a person to look at: the
+ * screen, and the row itself at each width drawn in to.
  */
 test("a member's name and presses are on the screen together, 48px under a finger", async ({ browser, baseURL }, testInfo) => {
   test.setTimeout(120_000);
@@ -350,7 +351,7 @@ test("a member's name and presses are on the screen together, 48px under a finge
     mkdirSync(pictures, { recursive: true });
     await page.screenshot({ path: join(pictures, `members-${width}.png`), fullPage: true, animations: "disabled" });
     if (width === 320) await expectFitsAt320(page, page.locator("main").first(), "Members", [member.getByTitle("Edit"), member.getByTitle("Set inactive")]);
-    for (const narrower of testInfo.project.name === "desktop" ? [1024, 960, 834, 768] : []) {
+    for (const narrower of testInfo.project.name === "desktop" ? [1024, 960, 900, 834, 768, 700] : []) {
       await page.setViewportSize({ width: narrower, height: 900 });
       await member.scrollIntoViewIfNeeded();
       await together(narrower);

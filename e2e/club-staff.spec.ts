@@ -193,7 +193,9 @@ test("the secretary adds somebody to the club, changes their role, removes them,
     await expect(row(), "picking a role does not ask before it changes one").toContainText(`Make ${THEIR_NAME} a member?`);
     expect((await membership())?.role, "one press changed somebody's role at the club without asking").toBe("admin");
     await expect(row(), "the question does not say what the person keeps").toContainText("Morgan stays a player where entered.");
-    await row().getByRole("button", { name: `Yes — make ${THEIR_NAME} Member` }).click();
+    const down = row().getByRole("button", { name: `Yes — make ${THEIR_NAME} Member` });
+    await expect(down, "Yes takes a role away, and is drawn as the filled press").not.toHaveClass(/\bbtn-primary\b/);
+    await down.click();
     await expect.poll(async () => (await membership())?.role, { timeout: 20_000, message: "the role was not changed" }).toBe("member");
     expect(await asks(own), "a Member of the club can open the organizer's console").not.toBe("in");
 
@@ -332,7 +334,7 @@ test.describe("@redesign", () => {
    * ragged rows at every width, the last column was cut at 1280, and on a phone the name was off the screen. A long name and a long
    * address, on purpose. A role is picked, looked at and cancelled, so nothing is saved. Each project is one width: 320, 393, 1280;
    * the desktop's window is then drawn in to 1138 (a tablet on its side, where the Add staff box goes under the list), 1024 and 768,
-   * and to 960 and 834, where a person is a card (`cardAt`, 27 Dec 2026). A picture of the row is kept at each.
+   * and to 960, 834 and 700, where a person is a card (`cardAt`, 27 Dec 2026). A picture of the row is kept at each.
    */
   test("a person on the staff list is whole on the screen: name, role and presses", async ({ browser, baseURL }, testInfo) => {
     test.setTimeout(150_000);
@@ -377,7 +379,7 @@ test.describe("@redesign", () => {
       expect(await overflowing(page), `Staff & access: something runs past the edge at ${width}px`).toEqual([]);
       if (testInfo.project.name === "desktop") {
         const asDrawn = page.viewportSize()!;
-        for (const at of [1138, 1024, 960, 834, 768]) {
+        for (const at of [1138, 1024, 960, 834, 768, 700]) {
           await page.setViewportSize({ width: at, height: 900 });
           await row.scrollIntoViewIfNeeded();
           await whole(yes, "the Yes press, with the whole name on it", true, at);
