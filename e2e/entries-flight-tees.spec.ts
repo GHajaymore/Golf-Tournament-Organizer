@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { test, expect, closeAll, type Locator } from "./coverage";
 import { prisma, makeClub, dropClub, makeEvent, signIn, CARD_PARS, type Club } from "./rounds-fixture";
 import { watchPageErrors } from "./page-errors";
+import { arrowAndWords } from "./select-arrow";
 
 /**
  * THE FLIGHT PICKER ON ENTRIES SAYS WHICH FLIGHT IS ON WHICH TEES (B174).
@@ -152,6 +153,18 @@ test("a player's row on Entries is whole at 1280: every box, the flight and Remo
     const pictures = join("test-results", "standard-setup-under-ten-names");
     mkdirSync(pictures, { recursive: true });
     await list.screenshot({ path: join(pictures, "entries-1280.png"), animations: "disabled" });
+
+    // The arrow of a drop-down stands beside its words, never over them, whatever the window; and the words it is known by are whole.
+    for (const at of [1280, 1440, 1138, 1024, 834, 768, 393, 360, 320]) {
+      await page.setViewportSize({ width: at, height: 800 });
+      for (const [box, needs] of [[`Tees for ${long}`, "White"], [`Handicap index for ${long}`, "18h"], [`Flight for ${long}`, "Choose a flight"]] as const) {
+        const { says, wordsEnd, whole: end, cutAt, arrowStarts } = await arrowAndWords(page, box, needs);
+        expect(says, `CONTROL: the box begins with "${needs}"`).toContain(needs);
+        expect(wordsEnd, `at ${at}px the arrow is drawn over "${says}"`).toBeLessThanOrEqual(arrowStarts - 1);
+        expect(end, `at ${at}px "${needs}" is cut`).toBeLessThanOrEqual(cutAt);
+      }
+    }
+    await page.setViewportSize({ width: 1280, height: 720 });
 
     await remove.click();
     await whole(player.getByRole("button", { name: "Remove", exact: true }), "Remove, asked");

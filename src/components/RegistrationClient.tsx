@@ -1008,7 +1008,7 @@ export function RegistrationClient({
                         // to about thirty pixels: the control rendered as
                         // “Bl…” and “Re”, which is a tee nobody can read and a
                         // choice nobody can make.
-                        style={{ width: 88, padding: "3px 4px", fontSize: 13 }}
+                        style={{ width: 88 }}
                         onChange={(e) => commitTee(p.id, e.target.value || null, p.teeId ?? null)}
                       >
                         {/* WHAT THIS PLAYER PLAYS IF LEFT ALONE, and whose decision
@@ -1047,7 +1047,7 @@ export function RegistrationClient({
                         // refuses it, by the same door: a completed tournament's field is as it finished.
                         disabled={pending || !!doors.index}
                         aria-describedby={doors.index ? lockSaid : undefined}
-                        style={{ width: 56, padding: "3px 4px", textAlign: "right", fontVariantNumeric: "tabular-nums" }}
+                        style={{ width: 52, padding: "3px 4px", textAlign: "right", fontVariantNumeric: "tabular-nums" }}
                         onKeyDown={leaveOnEnter}
                         onInput={(e) => {
                           if (!indexShown.current.has(e.currentTarget)) indexShown.current.set(e.currentTarget, { figure: p.handicap, kind: p.handicapType === "9" ? "9" : "18" });
@@ -1080,7 +1080,7 @@ export function RegistrationClient({
                         // is a detail of the entry (`updateSignup`), so it is shut where that door is, and says why.
                         disabled={pending || !!(hasIndex(p) ? doors.index : doors.edit)}
                         aria-describedby={(hasIndex(p) ? doors.index : doors.edit) ? lockSaid : undefined}
-                        style={{ width: 46, padding: "3px 2px", fontSize: 13 }}
+                        style={{ width: 48, paddingLeft: 3 }}
                         onFocus={(e) => kindShown.current.set(e.currentTarget, { figure: p.handicap, kind: p.handicapType === "9" ? "9" : "18" })}
                         onPointerDown={(e) => kindShown.current.set(e.currentTarget, { figure: p.handicap, kind: p.handicapType === "9" ? "9" : "18" })}
                         onKeyDown={(e) => kindShown.current.set(e.currentTarget, { figure: p.handicap, kind: p.handicapType === "9" ? "9" : "18" })}
@@ -1127,7 +1127,7 @@ export function RegistrationClient({
                           aria-label={`Flight for ${p.name}`}
                           value=""
                           disabled={pending}
-                          style={{ width: 114, padding: "3px 4px", fontSize: 13 }}
+                          style={{ width: 116 }}
                           onChange={(e) => e.target.value && place(p, e.target.value)}
                         >
                           <option value="">Choose a flight</option>
@@ -1145,7 +1145,7 @@ export function RegistrationClient({
                             aria-label={`Flight for ${p.name}`}
                             value={remainingPick?.playerId === p.id ? remainingPick.groupId : ""}
                             disabled={pending}
-                            style={{ width: 114, padding: "3px 4px", fontSize: 13 }}
+                            style={{ width: 116 }}
                             onChange={(e) => setRemainingPick(e.target.value ? { playerId: p.id, groupId: e.target.value } : null)}
                           >
                             <option value="">Choose a flight</option>

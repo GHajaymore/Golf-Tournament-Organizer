@@ -40,6 +40,11 @@
  */
 .table.people-entries > thead > tr > th,
 .table.people-entries > tbody > tr > td { padding-inline: 3px; }
+/* A drop-down here is as narrow as its words, so its arrow stands nearer the edge than `select.input`'s own, with that much room kept for it. */
+.people-entries select.input {
+  padding: 3px 17px 3px 4px; font-size: 13px; text-overflow: ellipsis;
+  background-position: calc(100% - 9px) calc(50% + 1px), calc(100% - 4px) calc(50% + 1px);
+}
 /* The name takes what the boxes leave, about 160px; the least it asks is less, so the row still fits while Remove is being asked. */
 .people-entries .people-name { min-width: 96px; overflow-wrap: anywhere; }
 .people-entries .people-reach {
@@ -51,6 +56,8 @@
 /* The report of who can access what is read, never pressed, and as wide as the club has tournaments: it scrolls beside its names. */
 .table.people-report { min-width: 520px; }
 .table.people-report .people-in { text-align: center; }
+/* A tournament's name wraps over its column, between its words: on one line, one long name put the next tournament off the screen. */
+.table.people-report > thead > tr > th { white-space: normal; vertical-align: bottom; }
 
 @media (max-width: 640px) {
   .stat-grid.people-tiles { display: none; }
