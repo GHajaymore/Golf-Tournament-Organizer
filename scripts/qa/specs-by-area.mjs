@@ -470,6 +470,8 @@ export const FULL_ONLY = [
   "e2e/standing-tees.spec.ts",
   // RD-39: publishing refused while nobody chose the tees (the event's, then a round's at another course), chosen from the way out, published.
   "e2e/publish-needs-tees.spec.ts",
+  // Publish asks course (23 Dec): a tournament that keeps no set, a round naming no course: refused at the press, answered under Course, published; a round added once live says it cannot take scores yet (24o-6).
+  "e2e/publish-asks-a-rounds-course.spec.ts",
   // The golf ruling of 19 Dec: a round with no course takes no first score and says where to choose one; one scored with none is put right from Home; a closed round in the way is opened first.
   "e2e/a-round-with-no-course.spec.ts",
   "e2e/course-lookup-on-event.spec.ts",
