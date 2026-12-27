@@ -35,6 +35,9 @@ interface RoundAsked extends RoundVenue {
   scoringBasis: string;
 }
 
+/** The round as the card question reads it: which it is, where it is, and what it is scored as once the save is made. */
+export type RoundCardAsked = Pick<RoundAsked, "id" | "courseId" | "format" | "scoringBasis">;
+
 /** What the press said. A nine or a set of tees left out is not a decision about it: the round keeps the one it has. */
 interface VenueChosen {
   courseId: string | null;
@@ -261,6 +264,29 @@ export async function nameWhereAResultWasPlayed(tx: LockDb, eventId: string, mat
   return true;
 }
 
+/**
+ * ONCE PUBLISHED, A ROUND IS NOT MOVED TO A COURSE IT CANNOT BE SCORED ON (H13-11). Publishing stops on a round with no
+ * card; nothing asked again when the round was moved afterwards, and a round whose course has no card is read off the
+ * tournament's own: a 90 at a par 73 was shown twenty over, against a home par of 70. Launch's own question, asked of the
+ * round as it would be, so the two can never disagree. Only a change of the course PLAYED is asked: its nine and its tees
+ * are not a move. A draft may be moved first and given its card after; publishing stops it. A casual round takes its home
+ * with it (`casualHomeAfter`), so no other card is left to score it on, and score entry says the card is missing.
+ *
+ * ONE FUNCTION, ASKED TWICE (M14b, 27 Dec 2026): before the lock, where it stops a press nobody need wait for (`venueAsked`), and
+ * again on the save's transaction once the tournament and the course are held (`roundMayMove`, straight after `courseGoneSince`).
+ * A card save holds the course while it empties its stroke index, so a move that waited behind one was written on the card it had
+ * read before. The sentence, or null: it may be moved.
+ */
+export async function movedCardRefusalFor(db: LockDb, at: { eventId: string }, from: RoundCardAsked, courseId: string | null): Promise<string | null> {
+  const event = await db.event.findUnique({ where: { id: at.eventId }, select: { courseId: true, shape: true, status: true } });
+  const home = event?.courseId ?? null;
+  if (!event || !isLaunched(event.status) || isMatch(event.shape) || (courseId ?? home) === (from.courseId ?? home)) return null;
+  const moved = { stageId: from.id, courseId, format: from.format, scoringBasis: from.scoringBasis };
+  const line = (await roundCardLines(at.eventId, moved, db)).find((l) => l.stageId === from.id);
+  // The round ALONE (`itself`): a match of it at a course with no card is there already, and this press did not send it.
+  return line?.itself === "missing" ? movedCardRefusal(line) : null;
+}
+
 /** May this round be played there? Asked of the rows, with nothing written. */
 export async function venueAsked(
   db: LockDb,
@@ -319,20 +345,9 @@ export async function venueAsked(
     if (!owned) return { ok: false, error: "Those tees aren't on that course." };
   }
   const casual = isMatch(event?.shape);
-  /**
-   * ONCE PUBLISHED, A ROUND IS NOT MOVED TO A COURSE IT CANNOT BE SCORED ON (H13-11). Publishing stops on a round with no
-   * card; nothing asked again when the round was moved afterwards, and a round whose course has no card is read off the
-   * tournament's own: a 90 at a par 73 was shown twenty over, against a home par of 70. Launch's own question, asked of the
-   * round as it would be, so the two can never disagree. Only a change of the course PLAYED is asked: its nine and its tees
-   * are not a move. A draft may be moved first and given its card after; publishing stops it. A casual round takes its home
-   * with it (`casualHomeAfter`), so no other card is left to score it on, and score entry says the card is missing.
-   */
-  if (event && isLaunched(event.status) && !casual && played !== (from.courseId ?? home)) {
-    const moved = { stageId: from.id, courseId, format: from.format, scoringBasis: from.scoringBasis };
-    const line = (await roundCardLines(at.eventId, moved, db)).find((l) => l.stageId === from.id);
-    // The round ALONE (`itself`): a match of it at a course with no card is there already, and this press did not send it.
-    if (line?.itself === "missing") return { ok: false, error: movedCardRefusal(line) };
-  }
+  // Once published, only to a course whose card can score it (H13-11): asked here, and again once the course is held (`roundMayMove`).
+  const bare = await movedCardRefusalFor(db, at, from, courseId);
+  if (bare) return { ok: false, error: bare };
   const to: RoundVenue = {
     courseId: courseId ?? null,
     teeId: teeAfterVenue({ courseId: from.courseId ?? home, teeId: from.teeId }, { courseId: played, teeId }),
