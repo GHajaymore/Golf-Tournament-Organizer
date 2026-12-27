@@ -1,0 +1,20 @@
+[
+ {
+  "what": "CS8B: CS8 again, seen by a person in the browser.",
+  "file": "src/app/actions/tournament.ts",
+  "from": "data: { ...stampsOfTheClub(was, after, \"holes\"), strokes: json, pickUpMarks",
+  "to": "data: { ...({ ...stampsOfTheClub(was, after, \"holes\"), sends: undefined, writeNo: undefined }), strokes: json, pickUpMarks",
+  "spec": "e2e/an-imported-score-is-asked-about.spec.ts",
+  "grep": "the next one puts the 4 back",
+  "project": "phone"
+ },
+ {
+  "what": "TB1: a copy on the phone is taken up over the answer it already has.",
+  "file": "src/components/usePendingCard.ts",
+  "from": "setRecovered(found as T);",
+  "to": "if (found === null) setRecovered(found as T);",
+  "spec": "e2e/an-imported-score-is-asked-about.spec.ts",
+  "grep": "a file says 5 where her phone holds a 6",
+  "project": "phone"
+ }
+]
