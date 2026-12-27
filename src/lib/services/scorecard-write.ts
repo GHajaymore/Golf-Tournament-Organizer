@@ -830,7 +830,7 @@ const certifiedAgainWords = (byRoundCode: boolean): string => `was certified aga
  * A SIGNATURE IS FOR THE CARD THAT WAS READ (26 Dec 2026). A phone saves its card and then signs it, and a hole from a marker, a
  * correction from the desk or a file may land between the two: it was signed unseen, under the player's name. So the phone sends
  * the revision of the card on its screen (`shown`), and where the club holds another card nothing is signed. The revision and not
- * the card's number: a file changes a card and leaves its number. A page from before this sends none and signs what the club holds.
+ * the card's number: the number says that a card was written, not what is on it. A page from before this sends none and signs what the club holds.
  *
  * AND IT IS A PRESS ON EVERY HOLE (`stampsOfTheWhole`), so the card's number moves: it is answered, for the page to say it has seen.
  *

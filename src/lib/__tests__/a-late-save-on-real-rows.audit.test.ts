@@ -1083,7 +1083,8 @@ describe("the figure the club holds came from somewhere else since", () => {
     expect({ asked: !answer.ok, hole: (await cardOf(ann()))[0] }).toEqual({ asked: true, hole: 5 });
   });
   /** Case 44's file returns a whole card, which certifies it, and no save changes a certified card. With a hole missing it certifies nothing. */
-  it("case 44b (Part 2) NEW: the same, on a card and a file with the 18th still missing: asked", async () => {
+  // Golf's ruling, 27 Dec 2026, in place of an older note: a file that repeats the figure on the card changed no score, so it asks nobody.
+  it("case 44b (Part 2) NEW: the same, on a card and a file with the 18th still missing: 4, not asked", async () => {
     const seventeen = given<Score>(FOURS, 18, null);
     await holding([seventeen, null, null, null]);
     const phone = aPhone<Score>(seventeen, AS_DRAWN);
@@ -1092,7 +1093,7 @@ describe("the figure the club holds came from somewhere else since", () => {
     await aFileGives(given<Score>(seventeen, 1, 5));
     phone.enter(1, 4);
     const answer = await phone.save(annsCard);
-    expect({ asked: !answer.ok, hole: (await cardOf(ann()))[0] }).toEqual({ asked: true, hole: 5 });
+    expect({ asked: !answer.ok, hole: (await cardOf(ann()))[0] }).toEqual({ asked: false, hole: 4 });
   });
   it("case 23b (Part 2) LIMIT: a 5 held up while a file writes 6: asked, and the 6 stands", async () => {
     await holding([FOURS, null, null, null]);
