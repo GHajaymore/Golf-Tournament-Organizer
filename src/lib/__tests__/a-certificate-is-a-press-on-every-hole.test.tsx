@@ -544,6 +544,29 @@ describe.each(OWN)("a player's own card is certified: $name", (d: Door) => {
     expect(says()).toContain("Your card now has what this phone sent before the page was loaded again. Hole 2 is now 6. Check it, then certify.");
   });
 
+  /** Golf, 27 Dec 2026, Rule 3.3b: the certificate is for the scores in front of the player as they pressed. One pressed after it is a change to a certified card. */
+  it.each([{ answer: "kept" }, { answer: "opened" }] as const)("the player presses a 5 on the 2nd once Certify's own save has left: the 4 is certified, both figures are put to them, and the card is $answer", async ({ answer }) => {
+    await open(d, WHOLE);
+    await press(CERTIFY);
+    const own = await nextOut();
+    await put(2, 5);
+    expect({ screen: screen(), signed: club.signed.length, out: own.waiting }, "CONTROL: the 5 is pressed while Certify's save is out").toEqual({ screen: [4, 5, 4, 4], signed: 0, out: true });
+    await doing(own.answer);
+    await settle();
+    expect({ ...end(), row: row.status, signed: club.signed.length }, page()).toEqual({ club: WHOLE, screen: [4, 5, 4, 4], asked: true, row: "certified", signed: 1 });
+    expect(says()).toContain("for hole 2 than the card you certified. Certified card: 4. This phone: 5.");
+    if (answer === "kept") {
+      await press(KEEP);
+      await settle();
+      expect({ ...ended(), signed: club.signed.length }, page()).toEqual({ ...certified(WHOLE), signed: 1 });
+      return;
+    }
+    await change();
+    expect({ ...ended(), signed: club.signed.length }, page()).toEqual({ ...notCertified([4, 5, 4, 4]), signed: 1 });
+    await certify();
+    expect({ ...ended(), signed: club.signed.length }, page()).toEqual({ ...certified([4, 5, 4, 4]), signed: 2 });
+  });
+
   it("a hole lands in that gap both times: nothing is signed, and the page says the card was changed", async () => {
     await open(d, WHOLE);
     let [times, hole] = [0, 1];
