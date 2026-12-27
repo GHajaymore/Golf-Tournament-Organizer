@@ -167,6 +167,7 @@ describe("the organizer's match entry draws no mic for a hole or a result", () =
         pars={pars}
         yards={[]}
         strokeIndex={si}
+        seenOn={() => null}
         onPick={() => {}}
       />,
     );

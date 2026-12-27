@@ -52,6 +52,7 @@ export function HoleResultCard({
   noteFor,
   marks,
   shownStrokeIndex,
+  seenOn,
   onPick,
   sync,
   refusal = "",
@@ -100,8 +101,13 @@ export function HoleResultCard({
   firstHole?: number;
   /** The POSITION on this card the group went off (the tee sheet's), 1 for the first tee: it opens there and wraps. */
   startHole?: number;
+  /**
+   * What this person had SEEN on the hole, where somebody else's answer has only just been drawn there. Null: they have seen what it shows.
+   * Each answer sets and takes off, so what a press means is read from that, once, and handed on with it (`seen`).
+   */
+  seenOn: (hole: number) => { value: HoleResult } | null;
   /** Press an answer; pressing the one already pressed clears it. */
-  onPick: (hole: number, value: "A" | "B" | "H") => void;
+  onPick: (hole: number, value: "A" | "B" | "H", seen: { value: HoleResult } | null) => void;
 }) {
   const distance = useDistanceWords();
   // An answer pressed before the page is live goes nowhere — see the hook.
@@ -139,12 +145,13 @@ export function HoleResultCard({
 
   const press = (v: "A" | "B" | "H") => {
     if (settle.refused()) return;
-    const clearing = value === v;
+    const seen = seenOn(hole);
+    const clearing = (seen ? seen.value : value) === v;
     const now = Date.now();
     const doubled = clearing && lastPress.current?.hole === hole && now - lastPress.current.at < DOUBLE_TAP_MS;
     if (doubled) return;
     lastPress.current = { hole, at: now };
-    onPick(hole, v);
+    onPick(hole, v, seen);
     // On to the next hole once this one has an answer — never on a clear,
     // which is somebody fixing the hole in front of them.
     cancelAdvance();

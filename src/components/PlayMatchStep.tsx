@@ -207,6 +207,7 @@ export function PlayMatchStep(props: PlayProps) {
               stageId={props.stageId ?? "play"}
               holderId={b.id}
               holderName={b.name}
+              ballOf={b.name}
               roundLabel={props.roundLabel}
               eventName={props.eventName}
               otherMatches={otherMatches}
