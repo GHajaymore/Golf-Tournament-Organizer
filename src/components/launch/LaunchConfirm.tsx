@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition, type ComponentType, type RefObject } from "react";
 import { usePathname } from "next/navigation";
 import Link from "@/components/RoomLink";
 import { publishToPlayers } from "@/app/actions/tournament";
@@ -13,6 +13,9 @@ import { Icon } from "../Icon";
 import { RefusalLine } from "../RefusalLine";
 import { sayPublished, useDrawOnScreen } from "../next/publish-draw";
 
+const NO_LINES: readonly BoxLine[] = [];
+const NOTHING_FIXED: LaunchLists["fixed"] = [];
+
 /** What the dialog's summary rows are read from: the tournament as the card or the shell knows it. */
 export interface LaunchSummary {
   /** The tournament on screen: the press sends it, and the server refuses it unless it is still the session's. */
@@ -25,6 +28,45 @@ export interface LaunchSummary {
   players: number;
   flights: number;
   rounds: number;
+}
+
+/** One ruled line of the box in the new look: a label, its answer, and where it is changed (the box is left for that line). */
+export interface BoxLine {
+  label: string;
+  value: string;
+  change?: { says: string; href: string } | null;
+}
+
+/**
+ * WHAT A LOOK IS HANDED (K7 piece H3): the box's words and its presses, with nothing left to work out. The press, the refusal, the
+ * draw saved first and the keyboard are this file's, whichever look draws them.
+ */
+export interface PublishBoxParts {
+  /** The dialog's own element: the keyboard is kept inside it, and it takes the focus as it opens. */
+  boxRef: RefObject<HTMLDivElement | null>;
+  /** The id the dialog is named by. */
+  titleId: string;
+  summary: LaunchSummary;
+  /** The ruled lines, where the screen that opens the box hands them. */
+  lines: readonly BoxLine[];
+  /** Round 1's draw on the screen is saved first; `replaces` when it takes the place of a saved sheet. */
+  drawFirst: { replaces: boolean } | null;
+  /** What becomes fixed (the machine's locks). */
+  fixed: LaunchLists["fixed"];
+  /** What players see the moment it is pressed. */
+  players: readonly PlayersSee[];
+  /** Still open, and not stopping you; null when nothing is. */
+  open: ({ lead: string } & ReturnType<typeof launchRows>) | null;
+  /** What the server said when it refused, or "". */
+  refused: string;
+  pending: boolean;
+  /** An address kept inside the preview the request is in. */
+  keep: (href: string) => string;
+  /** Not yet, and the backdrop: nothing while a publish is on its way. */
+  onShut: () => void;
+  /** A link out of the box. */
+  onLeave: (e: { preventDefault: () => void }) => void;
+  onPublish: () => void;
 }
 
 /**
@@ -44,6 +86,9 @@ export interface LaunchSummary {
  * `onClose` is called on Cancel, on a click outside, and after a press that went through; what it did is then said on the screen
  * (`sayPublished`), in the server's words. WHILE A PUBLISH IS ON ITS WAY NOTHING SHUTS IT (Cancel, the backdrop, Escape, a link out):
  * shut, a press that then failed would be said to nobody.
+ *
+ * THE NEW LOOK IS HANDED IN (`look`, K7 piece H3, 27 Dec 2026): a screen in the card's look loads `PublishBoxLook` with the box and
+ * passes it. Absent, which is every screen while `home` is building, the box is today's to the letter and is sent no more script.
  */
 export function LaunchConfirm({
   summary,
@@ -52,6 +97,8 @@ export function LaunchConfirm({
   players: playersAsIs = [],
   drawn = null,
   previewMode = null,
+  look: Look = null,
+  lines = NO_LINES,
   onClose,
 }: {
   summary: LaunchSummary;
@@ -70,6 +117,10 @@ export function LaunchConfirm({
   drawn?: { stageId: string; launchOpen: Pick<LaunchCheck, "warnings" | "stepsOpen" | "steps">; lists: LaunchLists } | null;
   /** The preview the request is in, so a link out of the dialog stays inside it. */
   previewMode?: ConsoleMode | null;
+  /** The box in the new look (`BoxLook.tsx`), handed in by a screen that is in it. */
+  look?: ComponentType<PublishBoxParts> | null;
+  /** The new look's ruled lines (players, times, round, tees, allowance, ties), from the screen that opens the box. */
+  lines?: readonly BoxLine[];
   onClose: () => void;
 }) {
   /** What the server said when it refused a launch — shown in the dialog. */
@@ -157,6 +208,56 @@ export function LaunchConfirm({
       )}
     </ul>
   );
+  /** The press: the draw on the screen first, then the one publish; what the server answers is said in the foot. Both looks press this. */
+  const publish = () =>
+    startTransition(async () => {
+      setLaunchRefused("");
+      const res = await inWords<{ ok: boolean; error?: string; said?: string }>(
+        async () => {
+          // The draw first, by the screen's own save: refused, nothing is published.
+          const saved = draw ? await draw.save() : null;
+          if (saved && !saved.ok) return { ok: false, error: saved.error ?? "The tee sheet could not be saved." };
+          return publishToPlayers(summary.eventId);
+        },
+        { not: "Not published", nothingTyped: true, event: summary.eventId },
+      );
+      if (!res.ok) {
+        // A press that never got its answer says the whole of it: after a lost connection "Not published" may be untrue. So
+        // does the refusal of one that did go through, pressed again: "Not published. This tournament has already been published".
+        const why = res.error ?? "The tournament could not be published.";
+        const saysItAll = "failed" in res || why === ALREADY_LAUNCHED;
+        setLaunchRefused(saysItAll ? why : `Not published. ${why}`);
+        return;
+      }
+      if (res.said) sayPublished(path, res.said);
+      onClose();
+    });
+
+  if (Look) {
+    const stillOpen = lists ? lists.open : launchOpen && launchOpen.warnings.length > 0 ? rows : null;
+    return (
+      <Look
+        boxRef={box}
+        titleId="launch-dialog-title"
+        summary={summary}
+        lines={lines}
+        drawFirst={draw ? { replaces: draw.replaces } : null}
+        fixed={lists ? lists.fixed : NOTHING_FIXED}
+        players={players}
+        open={stillOpen ? { lead: openLead, ...stillOpen } : null}
+        refused={launchRefused}
+        pending={pending}
+        keep={keep}
+        onShut={() => {
+          setLaunchRefused("");
+          shut();
+        }}
+        onLeave={leave}
+        onPublish={publish}
+      />
+    );
+  }
+
   const blockStyle = { margin: "0 0 12px", padding: "10px 12px", fontSize: 13, lineHeight: 1.55, color: "var(--color-text)", background: "var(--color-surface-2)", border: "1px solid var(--color-divider)", borderRadius: 8 } as const;
 
   return (
@@ -306,35 +407,7 @@ export function LaunchConfirm({
               the list scrolls, so words above it were below a phone's fold. */}
           <RefusalLine words={launchRefused} style={{ flexBasis: "100%" }} />
           <button type="button" className="btn btn-secondary" disabled={pending} onClick={() => { setLaunchRefused(""); shut(); }}>Cancel</button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={pending}
-            onClick={() =>
-              startTransition(async () => {
-                setLaunchRefused("");
-                const res = await inWords<{ ok: boolean; error?: string; said?: string }>(
-                  async () => {
-                    // The draw first, by the screen's own save: refused, nothing is published.
-                    const saved = draw ? await draw.save() : null;
-                    if (saved && !saved.ok) return { ok: false, error: saved.error ?? "The tee sheet could not be saved." };
-                    return publishToPlayers(summary.eventId);
-                  },
-                  { not: "Not published", nothingTyped: true, event: summary.eventId },
-                );
-                if (!res.ok) {
-                  // A press that never got its answer says the whole of it: after a lost connection "Not published" may be untrue. So
-                  // does the refusal of one that did go through, pressed again: "Not published. This tournament has already been published".
-                  const why = res.error ?? "The tournament could not be published.";
-                  const saysItAll = "failed" in res || why === ALREADY_LAUNCHED;
-                  setLaunchRefused(saysItAll ? why : `Not published. ${why}`);
-                  return;
-                }
-                if (res.said) sayPublished(path, res.said);
-                onClose();
-              })
-            }
-          >
+          <button type="button" className="btn btn-primary" disabled={pending} onClick={publish}>
             <Icon name="paper-plane-tilt" /> {LAUNCH_WORDS.act}
           </button>
         </div>

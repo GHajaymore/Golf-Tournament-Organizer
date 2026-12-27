@@ -1,0 +1,210 @@
+"use client";
+import Link from "@/components/RoomLink";
+import { LAUNCH_WORDS } from "@/lib/domain/launch-words";
+import { warningText } from "@/lib/domain/launch-check";
+import { LAUNCH_LIST_HEADINGS } from "@/lib/domain/launch-lists";
+import { CardLook } from "../CardLook";
+import { Icon } from "../Icon";
+import { RefusalLine } from "../RefusalLine";
+import { BOX_CSS } from "./box-sheet";
+import type { FinalBoxParts } from "./FinalConfirm";
+import type { PublishBoxParts } from "./LaunchConfirm";
+
+/**
+ * THE TWO BOXES IN THE NEW LOOK (K7 piece H3, the Home design of 27 Dec 2026, sections 3.4 and 3.5): a band, ruled lines, and two
+ * buttons that never scroll: the quiet one, then the filled one, last.
+ *
+ * THEY ARE LOOKS AND NOTHING ELSE. `LaunchConfirm` and `FinalConfirm` hold the press, the refusal, the keyboard and every word a
+ * rule decides, and hand them here (`PublishBoxParts`, `FinalBoxParts`); this file decides nothing. A screen in the card's look
+ * loads it with the box (`import()`), so a screen that is not is sent none of it.
+ *
+ * EACH WEARS THE LOOK ITSELF (`CardLook`) AND SENDS ITS OWN SHEET (`BOX_CSS`): a box is drawn outside the card that opened it, at
+ * the foot of the page, where nothing has set the card's colours for it, and a part loaded late brings no style sheet.
+ *
+ * WHAT A SPEC FINDS IS WHAT IT FOUND: the roles, the dialog's name ("Publish “…” to players?", read whole by a screen reader while
+ * the band shows the name once), the headings of the lists and every sentence are today's. The one word that changes is the quiet
+ * button's: "Not yet", where today's box says "Cancel".
+ */
+
+const SHEET = { __html: BOX_CSS };
+
+export function PublishBoxLook({ boxRef, titleId, summary, lines, drawFirst, fixed, players, open, refused, pending, keep, onShut, onLeave, onPublish }: PublishBoxParts) {
+  const kicker = [summary.dates, summary.course].filter(Boolean).join(" · ");
+  return (
+    <CardLook className="bx-look">
+      <style dangerouslySetInnerHTML={SHEET} />
+      <div className="dialog-backdrop bx-dialog-backdrop" onClick={onShut}>
+        <div
+          className="bx-box"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={titleId}
+          data-box="publish"
+          ref={boxRef}
+          tabIndex={-1}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="bx-band">
+            {kicker && <p className="bx-kicker">{kicker}</p>}
+            <h2 className="bx-title" id={titleId}>
+              <span className="sr-only">Publish “</span>
+              {summary.name}
+              <span className="sr-only">” to players?</span>
+            </h2>
+          </div>
+          <div className="bx-scroll">
+            {lines.length > 0 && (
+              <dl className="bx-lines" data-box-lines="">
+                {lines.map((l) => (
+                  <div className="bx-line" key={l.label}>
+                    <dt>{l.label}</dt>
+                    <dd>{l.value}</dd>
+                    {l.change && (
+                      <Link className="bx-change" href={keep(l.change.href)} onClick={onLeave}>
+                        {l.change.says}
+                        <span className="sr-only"> {l.label}</span>
+                      </Link>
+                    )}
+                  </div>
+                ))}
+              </dl>
+            )}
+            {drawFirst && (
+              <p className="bx-first" data-draw-saved-first="">
+                {drawFirst.replaces
+                  ? "The draw on your screen is saved first, in place of the tee sheet you saved before, and these are the times players are sent."
+                  : "The draw on your screen is saved first, and these are the times players are sent."}
+              </p>
+            )}
+            {players.length > 0 && (
+              <section className="bx-part" aria-label={LAUNCH_LIST_HEADINGS.players} data-launch-list="players">
+                <h3>{LAUNCH_LIST_HEADINGS.players}</h3>
+                <ul>
+                  {players.map((p) => (
+                    <li key={p.key}>{p.text}</li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            <p className="bx-says">Publishing opens scoring and fixes the set-up. After that, one part at a time changes with a committee correction.</p>
+            {fixed.length > 0 && (
+              <section className="bx-part" aria-label={LAUNCH_LIST_HEADINGS.fixed} data-launch-list="fixed">
+                <h3>{LAUNCH_LIST_HEADINGS.fixed}</h3>
+                <ul>
+                  {fixed.map((f) => (
+                    <li key={f.scope}>
+                      <b>{f.label}</b>
+                      {f.says && <> — {f.says}</>}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            {open && (
+              <section className="bx-part launch-warnings" aria-label={LAUNCH_LIST_HEADINGS.open} data-launch-list="open">
+                <h3>{LAUNCH_LIST_HEADINGS.open}</h3>
+                {open.lead && <p style={{ margin: 0 }}>{open.lead}</p>}
+                <ul>
+                  {open.rows.map((w) => (
+                    <li key={w.says} title={warningText(w)}>
+                      {w.says} <Link href={keep(w.href)} onClick={onLeave}>{w.fix}</Link>
+                      {w.afterLaunch === "unlock" ? " — after publishing, this needs a committee correction first." : " — you can still do this after publishing."}
+                    </li>
+                  ))}
+                  {open.alsoOpen.length > 0 && (
+                    <li className="launch-also-open">
+                      Also open:{" "}
+                      {open.alsoOpen.map((w, i) => (
+                        <span key={w.href}>
+                          {i > 0 && " · "}
+                          <Link href={keep(w.href)} title={warningText(w)} onClick={onLeave}>{w.screen}</Link>
+                        </span>
+                      ))}
+                    </li>
+                  )}
+                </ul>
+              </section>
+            )}
+          </div>
+          <div className="bx-foot">
+            {/* The refusal with the buttons, in the foot that stays put, as today's box says it. */}
+            <RefusalLine words={refused} />
+            <div className="bx-presses">
+              <button type="button" className="bx-quiet" disabled={pending} onClick={onShut}>Not yet</button>
+              <button type="button" className="bx-act" disabled={pending} onClick={onPublish}>
+                <Icon name="paper-plane-tilt" /> {pending ? "Publishing…" : LAUNCH_WORDS.act}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </CardLook>
+  );
+}
+
+/** The ids today's three boxes are named and described by, kept, so what finds a box by them still does. */
+const FINAL_IDS: Record<FinalBoxParts["kind"], { title: string; body: string }> = {
+  unplayed: { title: "complete-unplayed-title", body: "complete-unplayed-body" },
+  delete: { title: "complete-delete-title", body: "complete-delete-body" },
+  final: { title: "status-dialog-title", body: "status-dialog-body" },
+  reopen: { title: "status-dialog-title", body: "status-dialog-body" },
+};
+
+export function FinalBoxLook({ kind, name, says, keepOffer, takeAway, firstPlace, askingFirst, pending, notYet, act, onShut, onAct }: FinalBoxParts) {
+  const ids = FINAL_IDS[kind];
+  return (
+    <CardLook className="bx-look">
+      <style dangerouslySetInnerHTML={SHEET} />
+      <div className="dialog-backdrop bx-dialog-backdrop" onClick={() => !askingFirst && !pending && onShut()}>
+        <div
+          className="bx-box"
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby={ids.title}
+          aria-describedby={ids.body}
+          data-box={kind}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="bx-band">
+            <h2 className="bx-title" id={ids.title}>
+              <span className="sr-only">{kind === "reopen" ? "Reopen “" : "Complete “"}</span>
+              {name}
+              <span className="sr-only">”?</span>
+            </h2>
+          </div>
+          <div className="bx-scroll">
+            <div id={ids.body}>
+              {/* The way to keep it FIRST, before the terms and the press: asked before anything goes, never after. */}
+              {keepOffer && (
+                <p className="bx-first bx-part">
+                  Want to keep it? {keepOffer} <Link href="/organization#plan">Upgrade to keep it</Link>
+                </p>
+              )}
+              <p className="bx-says">{says}</p>
+              {takeAway.length > 0 && (
+                <section className="bx-part">
+                  <ul>
+                    {takeAway.map((t) => (
+                      <li key={t.href}>
+                        <Link href={t.href}>{t.says}</Link>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+            </div>
+            {firstPlace}
+          </div>
+          {!askingFirst && (
+            <div className="bx-foot">
+              <div className="bx-presses">
+                <button type="button" className="bx-quiet" disabled={pending} onClick={onShut}>{notYet}</button>
+                <button type="button" className="bx-act" disabled={pending} onClick={onAct}>{act}</button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </CardLook>
+  );
+}

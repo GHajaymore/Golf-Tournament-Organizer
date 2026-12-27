@@ -189,6 +189,9 @@ const WAITS_FOR_ROOM: Record<string, ScreenKey> = {
   "components/card/CardScroller.tsx:CardScroller": "scoreEntry",
   "components/card/MarkKey.tsx:MarkKey": "scoreEntry",
   "components/card/ScoreFigure.tsx:ScoreFigure": "scoreEntry",
+  // The Publish box and the final boxes in the card's look (K7 piece H3): Home's job hands them in when it opens a box (H2).
+  "components/launch/BoxLook.tsx:FinalBoxLook": "home",
+  "components/launch/BoxLook.tsx:PublishBoxLook": "home",
 };
 
 const KNOWN_DEAD: string[] = [

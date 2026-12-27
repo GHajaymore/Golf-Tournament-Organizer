@@ -2,7 +2,7 @@
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import Link from "@/components/RoomLink";
 import { setEventStatus } from "@/app/actions/tournament";
-import { WIPE_ON_CLOSE, LIFESPAN_DAYS, KEPT_AFTER_COMPLETE_DAYS } from "@/lib/domain/close-terms";
+import { LIFESPAN_DAYS, KEPT_AFTER_COMPLETE_DAYS } from "@/lib/domain/close-terms";
 import type { LaunchCheck } from "@/lib/domain/launch-check";
 import type { CorrectionFacts, LockScope, NextAction, StatusCard } from "@/lib/domain/tournament-status";
 import type { TournamentJob } from "@/lib/domain/needs-you-now";
@@ -16,6 +16,7 @@ import { MoreInfo } from "./MoreInfo";
 import { RefusedAction } from "./RefusedAction";
 import { CorrectionButton, CorrectionOpenLine } from "./CommitteeCorrection";
 import { LaunchConfirm } from "./launch/LaunchConfirm";
+import { FinalConfirm } from "./launch/FinalConfirm";
 import { FirstPlaceSettle, useFirstPlaceFacts } from "./FirstPlaceSettle";
 import type { FirstPlace } from "@/lib/domain/first-place";
 import type { PlayersSee } from "@/lib/domain/launch-lists";
@@ -522,153 +523,52 @@ export function LifecycleBar({
           on, so the button in the card above IS this button — offering it
           twice was the duplication, not the placement. */}
 
-      {/* ROUNDS NOBODY HAS PLAYED, asked before anything else (2026-10-31). Completing closes
-          them as not played; a committee may mean that — weather, a short day — so it is asked,
-          in the panel's words, and never done on the way past. Answering it IS the confirmation
-          on a paid plan; on the free plan the keeping question follows, one topic per dialog. */}
-      {askingUnplayed && (
-        <div className="dialog-backdrop" onClick={() => !askingFirst && setAskingUnplayed("")}>
-          <div
-            className="dialog"
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="complete-unplayed-title"
-            aria-describedby="complete-unplayed-body"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="dialog-title" id="complete-unplayed-title">Complete “{summary.name}”?</div>
-            <div className="dialog-body" id="complete-unplayed-body">
-              {askingUnplayed}
-              {/* Nothing comes after this box on a plan that keeps the event; on the free plan the next one asks. */}
-              {!deletesOnComplete && firstPlace}
-            </div>
-            {!askingFirst && <div className="dialog-actions">
-              <button type="button" className="btn btn-secondary" onClick={() => setAskingUnplayed("")}>Keep playing</button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={pending}
-                onClick={() => {
-                  // What this box SHOWED, not what the page would ask now: it may have been open while something else came up.
-                  const shown = askingUnplayed;
-                  setAskingUnplayed("");
-                  setAgreedTo(shown);
-                  if (deletesOnComplete) {
-                    setConfirmingDelete(true);
-                    return;
-                  }
-                  startTransition(async () => answered(await setEventStatus(eventId, "completed", false, shown)));
-                }}
-              >
-                Complete anyway
-              </button>
-            </div>}
-          </div>
-        </div>
-      )}
-
-      {confirmingDelete && (
-        <div className="dialog-backdrop" onClick={() => !askingFirst && setConfirmingDelete(false)}>
-          <div
-            className="dialog"
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="complete-delete-title"
-            aria-describedby="complete-delete-body"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="dialog-title" id="complete-delete-title">Complete “{summary.name}”?</div>
-            <div className="dialog-body" id="complete-delete-body">
-              {/* The upgrade FIRST, before the terms and the delete button —
-                  asked before anything goes, never after. */}
-              {keepOffer && (
-                <div
-                  style={{
-                    padding: "10px 12px",
-                    marginBottom: 10,
-                    borderRadius: "var(--radius-md)",
-                    background: "color-mix(in srgb, var(--color-accent) 10%, transparent)",
-                  }}
-                >
-                  <span style={{ fontWeight: 600 }}>Want to keep it?</span> {keepOffer}{" "}
-                  <Link href="/organization#plan">Upgrade to keep it</Link>
-                </div>
-              )}
-              {WIPE_ON_CLOSE}
-              {firstPlace}
-            </div>
-            {!askingFirst && <div className="dialog-actions">
-              {/* Completing starts the fifteen days after which it is deleted
-                  (Ajay, 2026-10-21), so the report is offered here to keep —
-                  to print, or save as a PDF (2026-10-19). */}
-              <Link className="btn btn-secondary" href="/reports/final">
-                <Icon name="trophy" /> Open the final report
-              </Link>
-              <Link className="btn btn-secondary" href="/reports">
-                <Icon name="download-simple" /> Go to Reports
-              </Link>
-              <button type="button" className="btn btn-secondary" onClick={() => setConfirmingDelete(false)}>Cancel</button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={pending}
-                onClick={() =>
-                  startTransition(async () => {
-                    // Completes it and starts its fifteen days, read-only; a
-                    // refusal (a disputed card) comes back here.
-                    const res = await setEventStatus(eventId, "completed", true, agreedTo);
-                    setConfirmingDelete(false);
-                    answered(res);
-                  })
-                }
-              >
-                <Icon name="check-circle" /> Complete it
-              </button>
-            </div>}
-          </div>
-        </div>
-      )}
-
-      {confirmingStatus && (
-        <div className="dialog-backdrop" onClick={() => !askingFirst && setConfirmingStatus(null)}>
-          <div
-            className="dialog"
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="status-dialog-title"
-            aria-describedby="status-dialog-body"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="dialog-title" id="status-dialog-title">
-              {confirmingStatus === "completed" ? `Complete “${summary.name}”?` : `Reopen “${summary.name}”?`}
-            </div>
-            <div className="dialog-body" id="status-dialog-body">
-              {confirmingStatus === "completed"
-                ? "The result becomes final: every round still open is closed, and the boards read Final. You can reopen it from here to correct a card."
-                : "The boards stop reading Final. Rounds stay closed — re-open the round you need to change its cards — and you can complete the tournament again afterwards. Its champion and prize winners go back to be confirmed again; prizes measured on the course, such as nearest the pin, keep theirs."}
-              {confirmingStatus === "completed" && firstPlace}
-            </div>
-            {!askingFirst && <div className="dialog-actions">
-              <button type="button" className="btn btn-secondary" onClick={() => setConfirmingStatus(null)}>Cancel</button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={pending}
-                onClick={() => {
-                  const to = confirmingStatus;
-                  startTransition(async () => {
-                    const res = await setEventStatus(eventId, to);
-                    setConfirmingStatus(null);
-                    answered(res);
-                  });
-                }}
-              >
-                {confirmingStatus === "completed" ? "Make results final" : "Reopen tournament"}
-              </button>
-            </div>}
-          </div>
-        </div>
-      )}
+      {/* THE BOXES THAT MAKE THE RESULTS FINAL, AND REOPEN'S (K7 piece H3): their words and buttons are `FinalConfirm`'s, as the
+          Publish box's are `LaunchConfirm`'s. Which is open, what the server asked and every press of the status action stay here:
+          the rounds nobody played are asked first, then the free plan's terms, then the confirmation. */}
+      <FinalConfirm
+        name={summary.name}
+        askingUnplayed={askingUnplayed}
+        confirmingDelete={confirmingDelete}
+        confirmingStatus={confirmingStatus}
+        askingFirst={askingFirst}
+        pending={pending}
+        deletesOnComplete={deletesOnComplete}
+        keepOffer={keepOffer}
+        firstPlace={firstPlace}
+        onShutUnplayed={() => setAskingUnplayed("")}
+        onCompleteAnyway={() => {
+          // What this box SHOWED, not what the page would ask now: it may have been open while something else came up.
+          const shown = askingUnplayed;
+          setAskingUnplayed("");
+          setAgreedTo(shown);
+          if (deletesOnComplete) {
+            setConfirmingDelete(true);
+            return;
+          }
+          startTransition(async () => answered(await setEventStatus(eventId, "completed", false, shown)));
+        }}
+        onShutDelete={() => setConfirmingDelete(false)}
+        onCompleteIt={() =>
+          startTransition(async () => {
+            // Completes it and starts its fifteen days, read-only; a
+            // refusal (a disputed card) comes back here.
+            const res = await setEventStatus(eventId, "completed", true, agreedTo);
+            setConfirmingDelete(false);
+            answered(res);
+          })
+        }
+        onShutStatus={() => setConfirmingStatus(null)}
+        onConfirmStatus={() => {
+          const to = confirmingStatus;
+          if (!to) return;
+          startTransition(async () => {
+            const res = await setEventStatus(eventId, to);
+            setConfirmingStatus(null);
+            answered(res);
+          });
+        }}
+      />
 
       {confirming && <LaunchConfirm summary={{ ...summary, eventId }} launchOpen={launchOpen} players={players} onClose={() => setConfirming(false)} />}
     </>
