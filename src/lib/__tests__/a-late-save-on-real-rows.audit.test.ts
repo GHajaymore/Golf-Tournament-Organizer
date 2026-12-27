@@ -7,6 +7,7 @@ import { openPage, pressesOnACard, type OpenPage } from "@/lib/domain/page-press
 import type { SaveFrom } from "@/lib/domain/save-order";
 import type { HoleResult } from "@/lib/domain/types";
 import { cardAsShown } from "./card-as-shown";
+import { answeredAs } from "./answered-as";
 import { asShown } from "./as-shown";
 import { parkedRows } from "./parked-rows";
 
@@ -144,7 +145,7 @@ function aPhone<T extends KeptCell | null>(holds: readonly T[], order?: { writeN
     },
     /** The club's number for this card, heard with another card's answer: a stroke score at Score entry comes back with its match's. */
     isTold(writeNo: number | undefined) {
-      presses.answered(undefined, { taken: false, writeNo });
+      presses.answered(undefined, answeredAs(false, writeNo));
     },
     /** Clear, pressed on this phone: one press on the whole match. */
     clears: () => presses.whole(),
@@ -172,7 +173,8 @@ function aPhone<T extends KeptCell | null>(holds: readonly T[], order?: { writeN
       const one = sent();
       const answer = await door(one);
       const { ok: taken, writeNo, disputed } = answer;
-      presses.answered(one.from, { taken, writeNo, ...(disputed ? { disputed: disputed.map((hole) => hole - 1) } : {}) });
+      const asRead = (hole: number) => (one.heard[hole] ?? null) === (answer.club?.[hole] ?? null);
+      presses.answered(one.from, answeredAs(taken, writeNo, disputed?.map((hole) => hole - 1), asRead));
       this.hears(answer);
       return answer;
     },

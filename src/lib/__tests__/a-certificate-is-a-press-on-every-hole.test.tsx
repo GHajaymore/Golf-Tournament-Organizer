@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 // First, before any screen: the stand-ins are there.
 import { aFreshPhoneForEachRow, asking, backTo, club, doing, end, n, named, nextOut, open, out, press, put, reload, says, screen, secondOut, settle, shut, wait, type Card, type Door, type Save as OnItsWay } from "./lost-score-doors";
 import { aClubThatReadsTheOrder, certifiedAtTheClub, flaggedAtTheClub, FROM_BEFORE, judged, MY_CARD_IN_ORDER, ROUND_CODE_IN_ORDER, row, theClubPuts } from "./ordered-doors";
+import { answeredAs } from "./answered-as";
 import { CARD_CHANGED_BEFORE_SIGNING, CERTIFIED_LINE, certificateAfter } from "@/lib/domain/card-approval";
 import { openPage, pressesOnACard } from "@/lib/domain/page-presses";
 import { cleanSaveFrom, judgeSave, readSends, sendsAfter, type Page, type SaveFrom } from "@/lib/domain/save-order";
@@ -99,7 +100,7 @@ function walk(acts: readonly Act[], held: number, lands: number, deskReads: numb
     asked ||= !ok;
     hand.hears(save.presses, save.card[0]);
     if (!answered) return;
-    player.answered(save.from, { taken: ok, writeNo: at.at.writeNo });
+    player.answered(save.from, answeredAs(ok, at.at.writeNo));
     heard = at.at.held[0];
   };
   const deskOpens = (): void => {
@@ -116,12 +117,12 @@ function walk(acts: readonly Act[], held: number, lands: number, deskReads: numb
       if (pressed.length > 0) arrives(made(), true);
       at.certifies();
       hand.certified(true);
-      player.answered(undefined, { taken: false, writeNo: at.at.writeNo });
+      player.answered(undefined, answeredAs(false, at.at.writeNo));
     } else {
       if (hand.now.certified) {
         at.opens();
         hand.certified(false);
-        player.answered(undefined, { taken: true, writeNo: at.at.writeNo });
+        player.answered(undefined, answeredAs(true, at.at.writeNo));
       }
       pressed.push(act);
       shown = act;

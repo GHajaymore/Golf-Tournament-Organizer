@@ -76,7 +76,7 @@ describe("the order a match's presses are said in", () => {
     presses.matchAnswered(undefined, { ok: false, writeNo: 9, match: held([n, n, n], 9) });
     expect(presses.clear()?.seen).toBe(9);
     // The strokes that made the match moved its number on as well.
-    presses.sideAnswered("A", undefined, { ok: true, writeNo: 3, match: held([n, n, n], 12) });
+    presses.sideAnswered("A", undefined, { ok: true, writeNo: 3, match: held([n, n, n], 12) }, NONE);
     expect(presses.clear()?.seen).toBe(12);
   });
 
@@ -107,16 +107,18 @@ describe("the order a match's presses are said in", () => {
     presses.found("A");
     const now = after(opened(), { is: "kept-side", slot: "A", now: [4, n, n], read: NONE, unheard: null }).next;
     expect(presses.ofTheSide("A", now)).toBeUndefined();
-    presses.sideAnswered("A", undefined, { ok: true, writeNo: 6 });
+    presses.sideAnswered("A", undefined, { ok: true, writeNo: 6 }, NONE);
     presses.typed("A", [4, 5, n], [1]);
     expect(numbers(presses.ofTheSide("A", after(after(now, { is: "side-taken", slot: "A", sent: [4, n, n] }).next, { is: "strokes", slot: "A", card: [4, 5, n], at: [1] }).next))).toEqual([n, 1, n]);
   });
 
+  /** Asked through a refused side (27 Dec 2026: `inDispute` goes, and `sideAnswered` is told what that save had read). Of a save that said no order, all of them. */
   it("the holes the club names are its numbers on the card, on a back nine too", () => {
+    const named = (on: ReturnType<typeof fresh>, holes: number, disputed: number[]) => on.sideAnswered("A", undefined, { ok: false, disputed }, new Array<number | null>(holes).fill(n));
     const nine = pressesOnAMatch({ holes: 9, writeNo: 5, cards: { A: undefined, B: undefined }, page: openPage() });
-    expect(nine.inDispute({ ok: false, disputed: [10, 18] })).toEqual([0, 8]);
-    expect(nine.inDispute({ ok: false, disputed: [1, 9] })).toEqual([0, 8]);
-    expect(fresh({}, 18).inDispute({ ok: false, disputed: [10] })).toEqual([9]);
+    expect(named(nine, 9, [10, 18])).toEqual([0, 8]);
+    expect(named(nine, 9, [1, 9])).toEqual([0, 8]);
+    expect(named(fresh({}, 18), 18, [10])).toEqual([9]);
   });
 
   it("names a hole that is not on the card only where that was the last press on it, and never one a Clear took", () => {

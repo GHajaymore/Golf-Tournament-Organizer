@@ -4,6 +4,7 @@ import { CARD_CHANGED_BEFORE_SIGNING, CERTIFIED_CARD_REFUSAL, LOCKED_CARD_REFUSA
 import { shownCard } from "@/lib/domain/card-review";
 import { openPage, pressesOnACard } from "@/lib/domain/page-presses";
 import { cardRevision } from "@/lib/domain/pending-card";
+import { answeredAs } from "./answered-as";
 import { cardCells, pickUpMarksColumn, storedPickUpMarks, type PickUpMark } from "@/lib/domain/pick-up-mark";
 import type { SaveFrom } from "@/lib/domain/save-order";
 
@@ -233,7 +234,7 @@ async function aPage() {
       shown = shown.map((v, i) => (i === hole - 1 ? value : v));
       presses.pressed(hole - 1, value);
     },
-    told: (writeNo: number | undefined) => presses.answered(undefined, { taken: false, writeNo }),
+    told: (writeNo: number | undefined) => presses.answered(undefined, answeredAs(false, writeNo)),
     revision: () => cardRevision(shown),
     sends: (door: Door["save"]) => door({ cells: [...shown], read: [...read], from: presses.orderOf(shown) }),
   };
