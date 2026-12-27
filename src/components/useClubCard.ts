@@ -152,6 +152,11 @@ export function useClubCard({
   /** The order found on the phone as this page opened, for the copy found with it. */
   const foundOrder = useRef<{ card: Card; from: unknown } | null>(null);
   const said = useSaidOver(shown());
+  /**
+   * What the person has read of the card, for a certificate (Rule 3.3b): the card as it was when they pressed Certify, and each hole
+   * they have pressed since. `ours`: where this phone's own earlier score has come in instead (`TakenIn`), for the line that says it.
+   */
+  const atPress = useRef<{ card: Card; ours: (boolean | undefined)[] }>({ card: [], ours: [] });
 
   /**
    * THIS PHONE'S OWN SCORES, WHEN THE CLUB'S DISAGREES WITH THE CARD IT READ.
@@ -321,6 +326,7 @@ export function useClubCard({
     remember(clubAgreed<KeptHole>(known(), now.card, base, now.card.map((_, i) => seen.current[i] ?? null)));
     club.current = now;
     seen.current = now.card;
+    for (const { index, ours } of taken.changed) atPress.current.ours[index] = ours;
     take(taken);
     const waits = cardToSend<KeptHole>(taken.card, known()).waits.length > 0;
     // Exactly alike, what is said of each hole included: a 7 said to be holed over a 7 nobody spoke of still goes.
@@ -506,6 +512,20 @@ export function useClubCard({
     return false;
   };
 
+  /**
+   * CERTIFY SIGNS ONLY WHAT WAS SEEN (QA, 26 Dec 2026). Certify waits for the save that is out, and its answer may bring somebody else's
+   * hole: that was drawn, signed and its line taken off in one breath. So the card about to be signed is held against the one the person
+   * pressed on, however the difference came: a figure, a pick-up, a hole cleared. Every such hole is said, in one line, and nothing is
+   * signed. Their own presses since are no difference. Asked at the last moment before the signature goes, on both of its ways.
+   */
+  const unread = (): boolean => {
+    const card = [...shown()];
+    const { card: read, ours } = atPress.current;
+    const changed = card.flatMap((now, index) => (sameAnswer(now, read[index]) ? [] : [{ index, now, had: read[index] ?? null, both: false, ours: ours[index] }]));
+    if (changed.length > 0) take({ card, changed, both: [] });
+    return changed.length > 0;
+  };
+
   /** Saves beside the queue, once nothing of it is on its way (signing). The answer is taken in as every other is. */
   const saveNow = async (): Promise<SavedNow> => {
     await queue.landed();
@@ -523,7 +543,7 @@ export function useClubCard({
       // own is then what the club holds, at a number it never heard. That is gone over and not asked about (`own`), until it is heard.
       rememberLanded(outcome.serverHolds);
     }
-    return saved;
+    return (saved === "saved" || saved === "changed") && unread() ? "changed" : saved;
   };
 
   /**
@@ -548,6 +568,8 @@ export function useClubCard({
     await queue.landed();
     const mine = [...shown()];
     if (foundAsked(mine) || wait?.(mine)) return "asking";
+    // A page opened again may send a card that is shut: the figures are the same, and the answer may bring another hole.
+    if (unread()) return "changed";
     const answer = await sign(revisionOf(mine));
     if (answer.ok) {
       signed(answer.writeNo);
@@ -593,11 +615,12 @@ export function useClubCard({
      * CERTIFY, on both phones (Rule 3.3b): the card is saved, and the one the club then holds, which this screen has taken in, is what
      * `sign` is asked to sign, by its revision. Twice at most: where it changed at the club in between, nothing is signed, and the second
      * save brings it here and says it. Where only this player's own later press went in between, their card is signed as it is.
-     * Nothing is signed that the person has not seen: any answer but "signed" says why. A send that did not arrive is thrown.
+     * Nothing is signed that the person has not seen (`unread`): any answer but "signed" says why. A send that did not arrive is thrown.
      * `stands`: the card is shut under a flag, and nothing is saved first (`takeTheFlagBack`).
      * Both ways tell the page the club's word on whether the card still opens. A card confirmed on a phone that follows does not (`signed`).
      */
     certify: async (sign: (shown: string) => Promise<SignAnswer>, stands: boolean): Promise<"signed" | Exclude<SavedNow, "saved"> | { refused: string }> => {
+      atPress.current = { card: [...shown()], ours: [] };
       if (stands) return takeTheFlagBack(sign);
       for (let again = false; ; again = true) {
         const saved = await saveNow();
@@ -635,6 +658,7 @@ export function useClubCard({
     /** Somebody pressed this hole, the figure it already showed included: what was set aside there is theirs again, and the card goes. */
     pressed: (hole: number, card: Card) => {
       presses.pressed(hole, card[hole] ?? null);
+      atPress.current.card[hole] = card[hole] ?? null;
       said.pressed(hole);
       remember({ ...known(), unheard: pressedOn<KeptHole>(unheard.current, hole, sends.current.out + 1) });
       push(card);
