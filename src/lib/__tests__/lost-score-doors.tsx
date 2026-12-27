@@ -32,6 +32,8 @@ export type Cell = number | "A" | "B" | "H" | "P" | null;
 export type Card = Cell[];
 /** One save as it reaches the club: its card, and whichever of the three ways its screen says what it had read. */
 export type Sent = { card: Card; read?: Card; revision?: string; from?: Card[]; id: string; clear?: boolean; /** The order of its presses. These pages are never told the club's number, so they say none: the ordered doors have rows of their own. */ order?: SaveFrom; /** It is a stroke card's own save, the kind a certificate stops, and what it says of one: "open" is Change my card, "change" the desk's yes. */ signs?: true; certificate?: unknown };
+/** One side's card of a match, and whose concession its page drew (`concessionMark`): none is said where it drew none. */
+export type SideSent = Sent & { concession?: string };
 /**
  * `stored` null: refused in words, with no card in the answer. `mayHold`: not ok, and the card was in by then, as the server says
  * of a save that failed half way (`notTaken`). A save refused before it arrived has no such word, for nothing was written.
@@ -212,8 +214,9 @@ vi.mock("@/app/actions/tournament", () => {
     applyMatchResult: async (_id: string, winner: "A" | "B" | "H", margin: string, nines: ResultOnly | null, from: HoleResult[][], _seen?: unknown, _concession?: unknown, _unpressed?: unknown, order?: SaveFrom) =>
       club.result?.(winner, margin, from, order, nines),
     /** Score entry's card for one side of a match. What the match holds is worked from the two cards, so no answer says it here. */
-    saveMatchScorecard: async (id: string, slot: string, card: Card, read: Card, _seen?: unknown, _from?: unknown, _stands?: unknown, _concession?: unknown, order?: SaveFrom) => {
-      const res = await club.send!({ card, read, id: `${id}:${slot}`, order });
+    saveMatchScorecard: async (id: string, slot: string, card: Card, read: Card, _seen?: unknown, _from?: unknown, _stands?: unknown, concession?: string, order?: SaveFrom) => {
+      const sent: SideSent = { card, read, id: `${id}:${slot}`, order, ...(concession ? { concession } : {}) };
+      const res = await club.send!(sent);
       return res.ok
         ? { ok: true, ...(order && res.stored ? { card: res.stored } : {}), ...ordered(res) }
         : { ok: false, error: res.words, ...perhapsHeld(res), ...(res.stored ? { theirs: res.stored } : {}), ...ordered(res) };

@@ -18,8 +18,11 @@ import { readSource } from "./source";
  */
 const SCREEN = "src/components/ScoreEntryClient.tsx";
 
-/** What the screen keeps from one drawing to the next without React. Only `latest` is the matches. */
-const REFS = ["entryRef", "failures", "lastOpened", "latest", "outstanding", "recognitionRef", "sideChain"];
+/**
+ * What the screen keeps from one drawing to the next without React. Only `latest` is the matches. `speech` is the match and the side
+ * the microphone was pressed for (26 Dec 2026): it says where the words may go, and holds no score.
+ */
+const REFS = ["entryRef", "failures", "lastOpened", "latest", "outstanding", "recognitionRef", "sideChain", "speech"];
 /** Every way a match is written at the club from here. Each is sent from one place, and its answer goes to `happened`. */
 const SAVES = ["saveMatchHoles", "applyMatchResult", "saveMatchScorecard", "clearMatch", "setMatchCourse"];
 /** The parts of the rule: asked here, one of them would be half an answer. */
@@ -93,6 +96,7 @@ describe("score entry writes a match in one place", () => {
   it("CONTROL: it sees the refs, the state and the saves there are", () => {
     expect(named(code, /const (\w+) = useRef\b/g).sort()).toEqual(REFS);
     expect(code).toMatch(/const \[drawn, setDrawn\] = useState<Record<string, MatchNow>>/);
+    expect(code, "the microphone's ref is given room for a score").toContain("const speech = useRef<{ matchId: string; slot: Slot } | null>(null);");
   });
 
   it.each([

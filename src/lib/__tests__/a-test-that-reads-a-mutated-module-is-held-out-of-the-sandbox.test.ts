@@ -33,7 +33,7 @@ import { CANNOT_RUN_IN_THE_SANDBOX } from "../../../vitest.mutation.config";
  */
 const READS_AND_SURVIVES: Record<string, string> = {
   "src/lib/__tests__/round-allowance.test.ts": "after the Best Ball TABLE read moved to round-allowance-wiring.test.ts, what it still matches in round-allowance.ts (OFF_THE_FORMAT, the freeze call, BEST_BALL_KEPT) is a call or a name; proved on an instrumented copy, 0 failures at --bail 0",
-  "src/lib/__tests__/match-play-is-tapped-not-dictated.test.tsx": "asks whether stroke.ts and match.ts EXPORT a reader: an export line survives",
+  "src/lib/__tests__/match-play-is-tapped-not-dictated.test.tsx": "asks whether match.ts EXPORTS a reader: an export line survives",
   "src/lib/__tests__/an-unranked-stableford-row-prints-no-total.test.tsx": "matches a name in stroke-agg.ts",
   "src/lib/__tests__/matrix-match-from-the-tenth.test.ts": "a matrix test: its read of match.ts is a call match, and the rest of the file RUNS the engine and must keep killing mutants",
   "src/lib/__tests__/a-net-board-shows-a-net-figure.test.ts": "an absence match (not.toMatch) on ranked-score.ts",
