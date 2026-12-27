@@ -153,8 +153,8 @@ const isLive = (page: Page) =>
 
 /**
  * WHEN THE CARD WAS DRAWN, AND WHEN ITS PAD WOKE, on the clock and not on Playwright's step (2026-12-27). An `expect` looks
- * at 100, 350, 850, 1,350, 1,850 and 2,350 ms, so every figure this file printed was one of those: a card there at 1,860 was
- * written down as 2,349 and failed a limit of 2,000. The page looks at every frame instead. Started BEFORE the press it
+ * at 100, 350, 850, 1,350, 1,850 and 2,350 ms, so every figure this file printed was one of those: a card there at 1,860 is
+ * written down as 2,350 and fails a limit of 2,000 (it stands at 1,724 to 1,766, 15 runs). The page looks at every frame instead. Started BEFORE the press it
  * times; the time is the page's `Date.now()`, and the browser is on this machine, so it is the same clock as the test's.
  */
 const cardAndPad = (page: Page) =>
