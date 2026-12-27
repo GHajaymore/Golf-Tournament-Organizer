@@ -1,0 +1,334 @@
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import { HomeCard } from "@/components/home/HomeCard";
+import { CONSOLE_SCREENS, mergesShown } from "@/lib/domain/console-merges";
+import { GROUP_WORDS, PHASE_WORDS, eventNext, stopFamilyOf, type EventNext, type StopGroup } from "@/lib/domain/event-next";
+import { MOST_TICKS, homeFacts, homeKicker, homeTitle, homeTotals, roundNow, roundNowWords, type HomeFactsInput } from "@/lib/domain/home-card";
+import { ALL_CELLS, TODAY, cellOf, day, type Cell } from "@/lib/domain/__tests__/event-next-fixtures";
+import { broughtBy, fileOf, type Tree } from "./late-parts";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
+
+/**
+ * HOME'S CARD, IN EVERY STATE OF THE DESIGN'S SECTION 1 (K7 piece H1: the band, the facts, the totals, the foot).
+ *
+ * One invented event per family and phase (`ALL_CELLS`, the cells the one-answer sweep reads), drawn as the page draws it. What
+ * the card says is held to `eventNext` by ANOTHER ROUTE than the card takes: the figures are counted here from the stops by hand,
+ * and the words are read off the answer itself. Then the switch: `home` is "building", so nobody's Home is this card, and the
+ * card brings today's Home no script and no sheet.
+ *
+ * Every name is invented.
+ */
+
+const CLUB = "zz-Home Heathfold Golf Club";
+const COURSE = "zz Heathfold Old";
+const NAME = "zz-Home Winter Medal";
+
+const nextOf = (c: Cell): EventNext => eventNext({ status: c.status, facts: c.next, today: TODAY, day })!;
+
+/** The facts as the page hands them, for a cell: nothing the card decides. */
+const factsInput = (c: Cell, n: EventNext, over: Partial<HomeFactsInput> = {}): HomeFactsInput => ({
+  next: n,
+  family: stopFamilyOf(c.status.family)!,
+  dates: "14 Nov 2026",
+  firstTee: "8:00 AM",
+  field: c.tf.confirmed,
+  par: 72,
+  cards: { inNow: c.tf.confirmed, of: c.tf.confirmed },
+  format: "Stroke play",
+  playBy: "21 Nov",
+  teams: ["zz Reds", "zz Blues"],
+  matches: 8,
+  ...over,
+});
+
+/** The card as the page sends it: its sheet, then the card. */
+const sent = (c: Cell, n: EventNext = nextOf(c), over: Partial<Parameters<typeof HomeCard>[0]> = {}) =>
+  renderToStaticMarkup(<HomeCard club={homeKicker(CLUB, COURSE)} name={NAME} next={n} facts={homeFacts(factsInput(c, n))} {...over} />);
+/** The card alone, without its sheet: the sheet's text names the look and the card's own classes many times. */
+const cardOf = (html: string) => html.replace(/<style>[\s\S]*?<\/style>/g, "");
+const draw = (c: Cell, n: EventNext = nextOf(c), over: Partial<Parameters<typeof HomeCard>[0]> = {}) => cardOf(sent(c, n, over));
+/** As React writes a word into an attribute. */
+const inAttr = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/'/g, "&#x27;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+const count = (html: string, piece: string) => html.split(piece).length - 1;
+const text = (html: string) => html.replace(/<style>[\s\S]*?<\/style>/g, "").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&#x27;/g, "'").replace(/\s+/g, " ");
+
+/** The count, by hand from the stops: a required stop is done when it reads Done or Not used. Not the card's route (`groupCount`). */
+function byHand(n: EventNext, group: StopGroup): { done: number; required: number; optional: number } {
+  let done = 0;
+  let required = 0;
+  let optional = 0;
+  for (const s of n.stops) {
+    if (s.group !== group) continue;
+    if (!s.required) optional += 1;
+    else {
+      required += 1;
+      if (s.state === "done" || s.state === "not-used") done += 1;
+    }
+  }
+  return { done, required, optional };
+}
+
+const GROUPS: readonly StopGroup[] = ["setup", "play", "finish"];
+
+describe("Home's card says what eventNext says, in every family and phase", () => {
+  it("CONTROL: the cells are all there (four families, every phase a family has)", () => {
+    expect(ALL_CELLS.length).toBeGreaterThanOrEqual(31);
+    expect(new Set(ALL_CELLS.map((c) => c.phase)).size).toBe(8);
+    expect(new Set(ALL_CELLS.map((c) => stopFamilyOf(c.status.family))).size).toBe(4);
+  });
+
+  for (const c of ALL_CELLS) {
+    const n = nextOf(c);
+    const html = draw(c, n);
+    const words = text(html);
+
+    describe(`${c.family}, ${c.phase}`, () => {
+      it("the band: one h1, the event's name and its phase word; the chip says the phase again, with a light only while Live", () => {
+        expect(count(html, "<h1")).toBe(1);
+        expect(html).toMatch(new RegExp(`<h1 class="c-title">${NAME} · ${n.phaseWord}</h1>`));
+        expect(html).toContain(`data-home-phase="${n.phase}"`);
+        expect(html).toMatch(new RegExp(`<span class="h-chip"[^>]*>(?:<i class="h-light" aria-hidden="true"></i>)?${n.phaseWord}</span>`));
+        expect(count(html, "h-light"), "the light is beside the word Live and nowhere else").toBe(n.phaseWord === PHASE_WORDS.live ? 1 : 0);
+        expect(words).toContain(`${CLUB} · ${COURSE}`);
+      });
+
+      it("the totals: Set up, Play, Finish, each the count of its own stops, and the Now's group lit", () => {
+        for (const g of GROUPS) {
+          const hand = byHand(n, g);
+          const lit = n.now !== null && n.stops[n.now].group === g;
+          const name = `${GROUP_WORDS[g]} · ${hand.done} of ${hand.required} done${hand.optional > 0 ? ` · ${hand.optional} optional` : ""}${lit ? ` · Now · ${n.stops[n.now!].label}` : ""}`;
+          expect(html, `${g}: ${name}`).toContain(`role="group" aria-label="${inAttr(name)}"${lit ? ' aria-current="step" class="now"' : ""}>`);
+          expect(html, `${g}: the figure`).toMatch(new RegExp(`${GROUP_WORDS[g]}${lit ? " · now" : ""}</span><span class="big" aria-hidden="true">${hand.done}<small>/${hand.required}</small>`));
+        }
+        // One lit cell, or none once the event is complete; and it is the event's own count.
+        expect(count(html, 'aria-current="step"')).toBe(n.now === null ? 0 : 1);
+        if (n.now !== null) expect(byHand(n, n.count.group)).toEqual({ done: n.count.done, required: n.count.required, optional: n.count.optional });
+      });
+
+      it("the facts: four cells, this family's own", () => {
+        expect(count(html, "<dt ")).toBe(4);
+        const labels = [...html.matchAll(/<dt class="c-lab">([^<]+)<\/dt>/g)].map((m) => m[1]);
+        const second = c.family === "stroke" ? (["play-over", "results-final", "complete"].includes(c.phase) ? "Cards in" : "First tee") : c.family === "league" ? "This week" : c.family === "knockout" ? "Round now" : "Session now";
+        expect(labels[1]).toBe(second);
+        expect(labels[0]).toBe(c.family === "stroke" ? "Date" : c.family === "league" ? "Season dates" : "Dates");
+        expect(labels.slice(2)).toEqual(c.family === "stroke" ? ["Field", "Par"] : c.family === "league" ? ["Field", "Format"] : c.family === "knockout" ? ["Field", "Play by"] : ["Teams", "Matches"]);
+      });
+
+      it("the foot: the lock line word for word, or no foot; never a control, never money, never 'Setup locked'", () => {
+        if (n.lockLine === "") expect(html).not.toContain("data-home-foot");
+        else expect(words).toContain(n.lockLine);
+        expect(n.phase === "setting-up" || n.phase === "ready" ? n.lockLine : "", "a lock line before publishing").toBe("");
+        expect(html).not.toMatch(/<button|<a |<input|<select/);
+        expect(words).not.toMatch(/Setup locked|[$£€]/);
+      });
+
+      it("wears the look once, by the one wrapper, and sends its own sheet", () => {
+        expect(count(html, 'data-look="card"')).toBe(1);
+        expect(sent(c, n)).toMatch(/^<style>[\s\S]*<\/style><div data-look="card" class="h-room">/);
+      });
+    });
+  }
+});
+
+describe("the facts row", () => {
+  const medal = (phase: Cell["phase"]) => cellOf("stroke", phase)!;
+
+  it("a medal says its first tee until the golf is done, and then how many cards are in", () => {
+    const up = medal("upcoming");
+    expect(homeFacts(factsInput(up, nextOf(up)))[1]).toEqual({ label: "First tee", value: "8:00 AM", known: true });
+    const over = medal("play-over");
+    expect(homeFacts(factsInput(over, nextOf(over), { cards: { inNow: 38, of: 38 } }))[1]).toEqual({ label: "Cards in", value: "38 of 38", known: true });
+    // A round not counted in cards keeps the tee time: there is no figure to put in its place.
+    expect(homeFacts(factsInput(over, nextOf(over), { cards: null }))[1].label).toBe("First tee");
+  });
+
+  it("what is not known is a dash in its own cell, named for a reader, and the cell stays", () => {
+    const c = medal("setting-up");
+    const n = nextOf(c);
+    const facts = homeFacts(factsInput(c, n, { dates: "", firstTee: null, par: null }));
+    expect(facts.map((f) => f.known)).toEqual([false, false, true, false]);
+    const html = cardOf(renderToStaticMarkup(<HomeCard club={CLUB} name={NAME} next={n} facts={facts} />));
+    expect(count(html, "<dt ")).toBe(4);
+    expect(count(html, '<span class="h-none"><span aria-hidden="true">—</span><span class="sr-only">Not set yet</span></span>')).toBe(3);
+  });
+
+  it("a league names its week, a knockout its round, a cup its session and its two teams: the machine's own label", () => {
+    for (const family of ["league", "knockout", "teamCup"] as const) {
+      const c = cellOf(family, "live")!;
+      const n = nextOf(c);
+      const on = roundNow(n)!;
+      expect(n.stops.filter((s) => s.group === "play")).toContain(on.stop);
+      expect(homeFacts(factsInput(c, n))[1].value).toBe(on.stop.label);
+    }
+    const cup = cellOf("teamCup", "upcoming")!;
+    expect(homeFacts(factsInput(cup, nextOf(cup)))[2]).toEqual({ label: "Teams", value: "zz Reds v zz Blues", known: true });
+    expect(homeFacts(factsInput(cup, nextOf(cup), { teams: null, matches: null })).slice(2).map((f) => f.known)).toEqual([false, false]);
+  });
+
+  it("the kicker is the club, then the course when there is one; the title falls back as the head always has", () => {
+    expect(homeKicker(" zz Club ", "")).toBe("zz Club");
+    expect(homeKicker("zz Club", "zz Old")).toBe("zz Club · zz Old");
+    expect(homeTitle("  ", nextOf(medal("ready")))).toBe(`Untitled tournament · ${PHASE_WORDS.ready}`);
+  });
+});
+
+describe("the totals' marks", () => {
+  it("a job the machine refuses is a warning mark on the Now stop, and on no other", () => {
+    const c = cellOf("stroke", "ready")!;
+    const n = nextOf(c);
+    expect(n.now, "the fixture has no Now stop").not.toBeNull();
+    const refused: EventNext = { ...n, job: { ...n.job, enabled: false, refusal: "The tees are not chosen yet." } };
+    const marks = (x: EventNext) => homeTotals(x).flatMap((t) => t.ticks.map((k) => k.state));
+    expect(marks(n).filter((s) => s === "refused")).toEqual([]);
+    expect(marks(refused).filter((s) => s === "refused")).toEqual(["refused"]);
+    expect(marks(refused).filter((s) => s === "now")).toEqual([]);
+    expect(renderToStaticMarkup(<HomeCard club={CLUB} name={NAME} next={refused} facts={homeFacts(factsInput(c, refused))} />)).toContain('<i class="r"></i>');
+  });
+
+  it("a stop is a square when it is required and a circle when it is optional, one mark a stop, in the stops' order", () => {
+    for (const c of ALL_CELLS) {
+      const n = nextOf(c);
+      for (const t of homeTotals(n)) {
+        const drawn = n.stops.filter((s) => s.group === t.key);
+        if (drawn.length <= MOST_TICKS) expect(t.ticks.map((k) => k.required), `${c.family} ${c.phase} ${t.key}`).toEqual(drawn.map((s) => s.required));
+        // The filled marks are the count's done, so the marks and the figure cannot disagree.
+        if (t.ticks.length > 0) expect(t.ticks.filter((k) => k.required && k.state === "done").length, `${c.family} ${c.phase} ${t.key}`).toBe(byHand(n, t.key).done);
+      }
+    }
+  });
+
+  it("many rounds: past eight stops a cell draws its figure alone, and Play says which round of how many", () => {
+    const c = cellOf("league", "live")!;
+    const n = nextOf(c);
+    const round = n.stops.find((s) => s.group === "play")!;
+    const weeks = Array.from({ length: 12 }, (_, i) => ({ ...round, key: `round-zz${i}`, label: `Week ${i + 1}`, roundId: `zz${i}`, state: i < 2 ? ("done" as const) : i === 2 ? ("now" as const) : ("todo" as const) }));
+    const stops = [...n.stops.filter((s) => s.group === "setup"), ...weeks, ...n.stops.filter((s) => s.group === "finish")];
+    const many: EventNext = { ...n, stops, now: stops.indexOf(weeks[2]) };
+    const play = homeTotals(many)[1];
+    expect(play.ticks).toEqual([]);
+    expect([play.figure, play.of, play.sub, play.now]).toEqual([2, 12, "Week 3 of 12", true]);
+    expect(roundNowWords(many)).toBe("Week 3 of 12");
+    // One round says its name alone.
+    const one = [...n.stops.filter((s) => s.group === "setup"), weeks[2], ...n.stops.filter((s) => s.group === "finish")];
+    expect(roundNowWords({ ...n, stops: one, now: one.indexOf(weeks[2]) })).toBe("Week 3");
+    // And an event with no round yet says none.
+    expect(roundNow({ ...n, stops: n.stops.filter((s) => s.group !== "play"), now: null })).toBeNull();
+  });
+});
+
+describe("archived, and what is handed in", () => {
+  const c = cellOf("stroke", "complete")!;
+  const n = nextOf(c);
+
+  it("an archived event's chip says Archived; the title keeps the phase it was in, and no light is drawn", () => {
+    const html = draw(c, n, { archived: true });
+    expect(html).toMatch(/<span class="h-chip"[^>]*>Archived<\/span>/);
+    expect(html).toContain(`${NAME} · ${n.phaseWord}</h1>`);
+    const live = cellOf("stroke", "live")!;
+    expect(count(draw(live, nextOf(live), { archived: true }), "h-light")).toBe(0);
+  });
+
+  it("the season line, More, the job, the Dock and the aside are drawn where the card puts them, once each", () => {
+    const html = draw(c, n, { season: "Counts for zz Winter Series.", more: <p data-zz="more" />, dock: <div data-zz="dock" />, aside: <aside data-zz="aside" />, children: <div data-zz="job" /> });
+    for (const piece of ["more", "dock", "aside", "job"]) expect(count(html, `data-zz="${piece}"`), piece).toBe(1);
+    expect(html).toContain('<p data-counts-for="">Counts for zz Winter Series.</p>');
+    // The job is inside the card and over the foot; the Dock is under the card; the aside is beside the two.
+    const at = (piece: string) => html.indexOf(piece);
+    expect(at('data-zz="job"')).toBeLessThan(at("data-home-foot"));
+    expect(at("data-home-foot")).toBeLessThan(at('data-zz="dock"'));
+    expect(at('data-zz="dock"')).toBeLessThan(at('data-zz="aside"'));
+    expect(html).toContain('class="c-card r-docked"');
+  });
+});
+
+/* ------------------------------------------------------------------ off means off */
+
+const PAGE = "src/app/(app)/dashboard/page.tsx";
+const CARD = "src/components/home/HomeCard.tsx";
+
+const SRC: Tree = (() => {
+  const files = new Map<string, string>();
+  const walk = (dir: string) => {
+    for (const e of readdirSync(join(process.cwd(), dir), { withFileTypes: true })) {
+      const at = `${dir}/${e.name}`;
+      if (e.isDirectory()) {
+        if (e.name !== "__tests__") walk(at);
+      } else if (/\.tsx?$/.test(e.name)) files.set(at, readSource(at));
+    }
+  };
+  walk("src");
+  return files;
+})();
+
+/** What a page is SENT at once: every sheet, and every file that runs in the browser, that its own imports lead to. */
+function sentWith(tree: Tree, entry: string): Set<string> {
+  const seen = new Set([entry]);
+  for (const file of seen) {
+    for (const spec of broughtBy(tree.get(file) ?? "")) {
+      const to = fileOf(file, spec, tree);
+      if (to !== null) seen.add(to);
+    }
+  }
+  return new Set([...seen].filter((f) => /\.css$/.test(f) || /^\s*["']use client["']/.test(tree.get(f) ?? "")));
+}
+
+const HOME_IMPORTS = ['import { HomeCard } from "@/components/home/HomeCard";', 'import { homeFacts, homeKicker } from "@/lib/domain/home-card";'];
+
+/** The same tree with one file's text changed. */
+const withFile = (tree: Tree, file: string, source: string): Tree => new Map<string, string>([...tree, [file, source] as [string, string]]);
+
+/** The page as it was before Home's card: the same source without the two lines that bring it. */
+function without(tree: Tree): Tree {
+  let page = tree.get(PAGE) ?? "";
+  for (const line of HOME_IMPORTS) {
+    expect(page, `the page no longer has: ${line}`).toContain(line);
+    page = page.replace(line, "");
+  }
+  return withFile(tree, PAGE, page);
+}
+
+/** What the card adds to what today's Home is sent. Empty is right. */
+const added = (tree: Tree): string[] => {
+  const before = sentWith(without(tree), PAGE);
+  return [...sentWith(tree, PAGE)].filter((f) => !before.has(f)).sort();
+};
+
+describe("off means off: `home` is building, and today's Home is sent nothing new", () => {
+  it("`home` is not among the rooms shown: not to anybody in production, and not without the build preview anywhere", () => {
+    expect(CONSOLE_SCREENS.home).toBe("building");
+    expect(mergesShown("", { owner: true }, undefined).has("home")).toBe(false);
+    expect(mergesShown("stepper=1", { owner: true }, "preview").has("home")).toBe(false);
+    expect(mergesShown("stepper=1&build=1", { owner: true }, "production").has("home")).toBe(false);
+    // CONTROL: the question can be answered yes, by the engineer's preview outside production.
+    expect(mergesShown("stepper=1&build=1", { owner: false }, "preview").has("home")).toBe(true);
+  });
+
+  const page = SRC.get(PAGE) ?? "";
+
+  it("the page draws the card once, and only from what `shown.has(\"home\")` let through; otherwise the head is today's", () => {
+    expect(count(page, "<HomeCard")).toBe(1);
+    expect(page).toContain('if (!shown.has("home") || !next || !homeFamily) return null;');
+    expect(page.replace(/\s+/g, " ")).toMatch(/\{homeCard && next && \( <div[^>]*> <HomeCard /);
+    expect(page).toContain('{!homeCard && <h1 className="page-title">');
+    // The season line is the card's foot's while the card is drawn, and the page's own otherwise: said once.
+    expect(page.replace(/\s+/g, " ")).toContain('{home?.mayAct && home.season && !homeCard && ( <p className="text-muted" data-counts-for=""');
+  });
+
+  it("the card brings today's Home no script and no sheet: it is drawn on the server and sends its rules itself", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
+    expect(SRC.size, "CONTROL: the walk is the whole of src").toBeGreaterThan(900);
+    expect(sentWith(SRC, PAGE).size, "CONTROL: today's Home is sent sheets and scripts").toBeGreaterThan(10);
+    expect(sentWith(SRC, PAGE), "CONTROL: the card's two sheets come with the page already").toContain("src/components/room/room.css");
+    expect(added(SRC)).toEqual([]);
+    expect(readdirSync(join(process.cwd(), "src/components/home")).filter((f) => /\.css$/.test(f)), "a sheet file in the folder is one a page imports").toEqual([]);
+  });
+
+  it("CONTROL: a card that ran in the browser, or imported a sheet, is named", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
+    const card = SRC.get(CARD) ?? "";
+    expect(card).not.toBe("");
+    expect(added(withFile(SRC, CARD, `"use client";\n${card}`))).toEqual([CARD]);
+    expect(added(withFile(SRC, CARD, `import "./home.css";\n${card}`))).toEqual(["src/components/home/home.css"]);
+  });
+});

@@ -763,13 +763,7 @@ export function eventNext(input: EventNextInput): EventNext | null {
 
   /* -------------------------------------------------------------- the count */
   const group: StopGroup = nowAt !== null ? stops[nowAt].group : "finish";
-  const drawn = stops.filter((s) => s.group === group);
-  const count = {
-    group,
-    done: drawn.filter((s) => s.required && (s.state === "done" || s.state === "not-used")).length,
-    required: drawn.filter((s) => s.required).length,
-    optional: drawn.filter((s) => !s.required).length,
-  };
+  const count = groupCount(stops, group);
 
   return {
     phase,
@@ -818,6 +812,20 @@ export function lockLineOf(st: TournamentStatus, phase: EventPhase): string {
  */
 export function needSentence(label: string, n: RoundNeed): string {
   return `${label} ${n.missing}, so ${n.consequence}.`;
+}
+
+/**
+ * THE ONE COUNT, over the stops drawn in a group. A required stop that reads Not used still counts, and counts as done. The event's
+ * own count (`EventNext.count`) is this for the Now's group; Home's three totals ask it for each group, so no screen counts a stop itself.
+ */
+export function groupCount(stops: readonly Stop[], group: StopGroup): EventNext["count"] {
+  const drawn = stops.filter((s) => s.group === group);
+  return {
+    group,
+    done: drawn.filter((s) => s.required && (s.state === "done" || s.state === "not-used")).length,
+    required: drawn.filter((s) => s.required).length,
+    optional: drawn.filter((s) => !s.required).length,
+  };
 }
 
 /** "Set up · 5 of 5 done · 2 optional" — both figures, over the stops drawn. */

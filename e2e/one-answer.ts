@@ -97,7 +97,8 @@ export async function read(page: Page, eventName: string): Promise<Read> {
   }
 
   const card = page.locator(".card").filter({ has: page.locator(".card-kicker", { hasText: "Tournament status" }) }).first();
-  const headText = squash(await txt(page.locator("h1.page-title")));
+  // The head: the page's own h1, or the h1 in the band of Home's card while `home` is shown (K7). One of the two is drawn, never both.
+  const headText = squash(await txt(page.locator("h1.page-title, [data-home-card] h1")));
   // The card's own words, the lock summary (the span holding the lock icon) hidden while they are read, then put back.
   const cardText =
     (await card.count()) > 0

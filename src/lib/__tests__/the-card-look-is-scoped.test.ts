@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, posix } from "node:path";
 import { readSource, stripComments } from "./source";
+import { HOME_CSS } from "@/components/home/home-sheet";
 import {
   cardCss,
   themeCss,
@@ -23,15 +24,19 @@ const SCOPE = '[data-look="card"]';
 /**
  * THE CARD'S LOOK IS DRAWN ONLY WHERE IT IS SWITCHED ON (6 Dec 2026, design C).
  *
- * A room wears the look by its own wrapper (RD-03, 14 Dec): `RoomCard` sets
- * `data-look="card"` on itself, and what draws it for a page brings `card.css` and `room.css`. A room
- * in the new look can then stand beside one in the old. That is safe only because
- * EVERY selector of both sheets starts with `[data-look="card"]`: Next keeps a
+ * A room wears the look by its own wrapper (RD-03, 14 Dec), and so does Home's card (27 Dec): each draws
+ * `CardLook`, the one component that sets `data-look="card"`, and what draws a room for a page brings
+ * `card.css` and `room.css`. Home's own rules are a text its card sends (`home-sheet.ts`), read here beside
+ * the two sheets. A screen in the new look can then stand beside one in the old. That is safe only because
+ * EVERY selector of all three starts with `[data-look="card"]`: Next keeps a
  * sheet on the page as a person moves between rooms, so one bare `.c-card { ... }`
  * would restyle the next screen. This file holds that line, and the colour rules
  * the card's roles need: a hi-lit cell's words are `--color-on-hi` and nothing else.
  *
- * Part (c) holds that exactly ONE file in `src` sets `data-look`. Part (d) holds
+ * Part (c) holds that exactly ONE file in `src` sets `data-look`, once, and that the room and Home's card
+ * both wear it by that file: the look is scoped, and written once. The wrapper is no part of the kit
+ * (`src/components/CardLook.tsx`, outside `card/` and `room/`): it draws nothing, and a box the frame
+ * opens when pressed may wear the look without the frame reaching a room. Part (d) holds
  * that the console's frame draws nothing of the card: the layouts reach neither the
  * components nor the sheets, so a page that mounts no room is sent none of it.
  *
@@ -40,7 +45,7 @@ const SCOPE = '[data-look="card"]';
  * imports card.css into, so every card rule would have reached inside print.
  */
 
-const CARD_CSS = ["src/components/card/card.css", "src/components/room/room.css"].map((f) => stripComments(readFileSync(join(process.cwd(), f), "utf8"))).join("\n");
+const CARD_CSS = [...["src/components/card/card.css", "src/components/room/room.css"].map((f) => stripComments(readFileSync(join(process.cwd(), f), "utf8"))), HOME_CSS].join("\n");
 
 interface Rule {
   selectors: string[];
@@ -127,6 +132,7 @@ describe("the card's stylesheet is scoped", () => {
     expect(RULES.length, "the rule walk found almost nothing").toBeGreaterThan(30);
     expect(RULES.flatMap((r) => r.selectors)).toContain(`${SCOPE} .c-card`);
     expect(RULES.flatMap((r) => r.selectors), "room.css was not read").toContain(`${SCOPE} .r-row`);
+    expect(RULES.flatMap((r) => r.selectors), "Home's sheet was not read").toContain(`${SCOPE} .h-foot`);
   });
 
   it("(a) starts every selector with the scope, [data-look=card]", () => {
@@ -205,9 +211,21 @@ function scopeSetters(files: Array<[string, string]>): string[] {
 describe("(c) the scope attribute is the card's own", () => {
   const FILES = sourceFiles("src").map((f) => [f, stripComments(readFileSync(join(process.cwd(), f), "utf8"))] as [string, string]);
 
-  it("is set by exactly one file, the room's own wrapper, with no exemption", () => {
+  it("is set by exactly one file, the look's own wrapper, once, with no exemption", () => {
     expect(FILES.length, "the file walk found almost nothing").toBeGreaterThan(300);
-    expect(scopeSetters(FILES)).toEqual(["src/components/room/RoomCard.tsx"]);
+    expect(scopeSetters(FILES)).toEqual(["src/components/CardLook.tsx"]);
+    const look = FILES.find(([f]) => f === "src/components/CardLook.tsx")?.[1] ?? "";
+    expect(look.split("data-look=").length - 1, "the wrapper writes the attribute more than once, or not at all").toBe(1);
+    expect(look).toContain('data-look="card"');
+  });
+
+  it("a room and Home's card each wear the look by drawing that wrapper", () => {
+    for (const wearer of ["src/components/room/RoomCard.tsx", "src/components/home/HomeCard.tsx"]) {
+      const src = FILES.find(([f]) => f === wearer)?.[1] ?? "";
+      expect(src, `${wearer} was not read`).not.toBe("");
+      expect(src, `${wearer} is drawn without the look`).toContain("<CardLook ");
+      expect(src, `${wearer} brings the wrapper from somewhere else`).toMatch(/import \{ CardLook \} from "(?:\.\.|@\/components)\/CardLook";/);
+    }
   });
 
   it("(control) the sweep sees a setter, and the print kit really does own data-card", () => {

@@ -185,9 +185,6 @@ interface Dead {
  * none of them did. The list ends with `console-merges.ts` itself (RD-36).
  */
 const WAITS_FOR_ROOM: Record<string, ScreenKey> = {
-  // The event home (RD-14).
-  "components/card/CardFacts.tsx:CardFacts": "home",
-  "components/card/CardTotals.tsx:CardTotals": "home",
   // Score entry as the card window (RD-19).
   "components/card/CardScroller.tsx:CardScroller": "scoreEntry",
   "components/card/MarkKey.tsx:MarkKey": "scoreEntry",

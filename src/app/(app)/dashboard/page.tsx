@@ -7,6 +7,9 @@ import { leagueOf } from "@/lib/domain/league-of";
 import { relocate } from "@/lib/domain/console-merges";
 import { consoleUrl } from "@/lib/console-url";
 import { ShareCard } from "@/components/home/ShareCard";
+import { HomeCard } from "@/components/home/HomeCard";
+import { homeFacts, homeKicker } from "@/lib/domain/home-card";
+import { stopFamilyOf } from "@/lib/domain/event-next";
 import { casualHome, requireEventSession, requireState } from "@/lib/page-helpers";
 import { clubOfEvent } from "@/lib/services/event-club";
 import { prisma } from "@/lib/db";
@@ -774,6 +777,42 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
       ? (await createContextsFor(session.email, "")).filter((c) => c.organizationId === home.organizationId && !c.limit)
       : [];
 
+  /** The overall result in words, for the publish box's summary and for a league's fourth fact: one name for one thing, asked once. */
+  const overallWords = overallResultLabel(
+    event.format,
+    state.stages.filter((s) => isPlayingRound(s.type)).map((s) => s.format),
+  );
+  /**
+   * HOME'S CARD (K7, piece H1), only while `home` is shown: the band, four facts, the three totals and the foot, in place of the
+   * head below. Everything it says is `eventNext`'s (`home-card.ts`); the facts are the event's own, written as this page writes
+   * them elsewhere. A member reads it too, with no time from a tee sheet the organizer has not published. The par and a knockout's
+   * play-by day are not handed yet (a dash stands in their cells): the day body's piece reads both where the board does.
+   */
+  const homeFamily = told ? stopFamilyOf(told.status.family) : null;
+  const homeClub = shown.has("home") ? ((await clubOfEvent(event.id))?.organization?.name ?? "") : "";
+  const homeCard = (() => {
+    if (!shown.has("home") || !next || !homeFamily) return null;
+    const first = state.playRounds[0];
+    const sheet = first && (isStaff || first.teeSheetPublished) ? parseTeeSheet(first.teeSheet) : null;
+    const progress = state.boardProgress;
+    return {
+      club: homeKicker(homeClub, event.course || attachedVenues.join(" · ")),
+      facts: homeFacts({
+        next,
+        family: homeFamily,
+        dates: event.dates,
+        firstTee: sheet?.groups[0]?.time ?? null,
+        field: told ? told.facts.confirmed : state.confirmed.length,
+        par: null,
+        cards: progress.unit === "cards" ? { inNow: progress.certified, of: progress.total } : null,
+        format: overallWords,
+        playBy: null,
+        teams: cupDash ? ([cupDash.teams[0].name, cupDash.teams[1].name] as const) : null,
+        matches: cupDash ? cupDash.sessions.reduce((n, s) => n + s.matches.length, 0) : null,
+      }),
+    };
+  })();
+
   return (
     <>
       {/* The ORGANIZATION checklist, above the per-tournament one below it.
@@ -851,6 +890,25 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
           />
         </div>
       )}
+      {/* HOME'S CARD (K7, piece H1), only while `home` is shown. It holds the page's h1, so the head below draws none then. */}
+      {homeCard && next && (
+        <div style={{ marginBottom: 16, minWidth: 0 }}>
+          <HomeCard
+            club={homeCard.club}
+            name={event.name}
+            next={next}
+            facts={homeCard.facts}
+            archived={!!event.archivedAt}
+            season={
+              home?.mayAct && home.season ? (
+                <>
+                  {home.season} <Link href="/series">Seasons &amp; honours</Link>
+                </>
+              ) : null
+            }
+          />
+        </div>
+      )}
       <div
         style={{
           display: "flex",
@@ -868,7 +926,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
               at the top of a phone. A casual round never reaches here: it is
               one screen of its own, `CasualRoundScreen`. */}
           {/* THE HEAD SAYS WHERE THE EVENT IS (S3): its name and its phase, the same word the card, the track and What's next use. */}
-          <h1 className="page-title">{next ? `${event.name.trim() || "Untitled tournament"} · ${next.phaseWord}` : event.name}</h1>
+          {!homeCard && <h1 className="page-title">{next ? `${event.name.trim() || "Untitled tournament"} · ${next.phaseWord}` : event.name}</h1>}
         </div>
         {/**
          * ONE PRIMARY ON THE SCREEN, and the lifecycle wins it when it has
@@ -984,7 +1042,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
       {home && <WhatsNext jobs={home.jobs} mayAct={home.mayAct} openEventId={session.eventId} />}
 
       {/* WHAT IT COUNTS FOR (journey decision 10a): a medal in no season is missing from the table and nothing said so. */}
-      {home?.mayAct && home.season && (
+      {home?.mayAct && home.season && !homeCard && (
         <p className="text-muted" data-counts-for="" style={{ fontSize: 13, margin: "0 0 16px", lineHeight: 1.5, overflowWrap: "anywhere" }}>
           {home.season} <Link href="/series">Seasons &amp; honours</Link>
         </p>
@@ -1098,10 +1156,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
             // for any tournament that holds its course as a venue only.
             course: event.course || attachedVenues.join(" · "),
             format: event.format,
-            overall: overallResultLabel(
-              event.format,
-              state.stages.filter((s) => isPlayingRound(s.type)).map((s) => s.format),
-            ),
+            overall: overallWords,
             players: state.confirmed.length,
             flights: flightCount,
             rounds: state.stages.length,

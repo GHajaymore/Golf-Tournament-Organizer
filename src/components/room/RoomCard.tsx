@@ -4,16 +4,16 @@ import { Icon } from "@/components/Icon";
 import { ClubBand } from "@/components/card/ClubBand";
 import { RuledCard } from "@/components/card/RuledCard";
 import { bringIntoView } from "@/lib/bring-into-view";
+import { CardLook } from "../CardLook";
 import { RoomState, type WayOut } from "./RoomState";
 
 /**
  * ONE ROOM OF THE SCORECARD (design C, RD-03): the band, a body of ruled rows, and one dock. Measures: the UI/UX Lead's RD-01
  * spec, 14 Dec 2026.
  *
- * THE LOOK IS SET HERE, ON THE ROOM'S OWN WRAPPER, AND NOWHERE ELSE. `data-look="card"` is what `card.css`, `room.css` and the
- * layout's `cardCss` are scoped to, so a finished room can be in the new look while the room beside it is not. The
- * attribute is not `data-card`: the print kit already sets that on every printed card (`PrintPages.tsx`).
- * `the-card-look-is-scoped.test.ts` holds it to this one file.
+ * THE ROOM WEARS THE LOOK ITSELF, by the one wrapper that sets it (`CardLook`, which Home's card draws too): what `card.css`,
+ * `room.css` and the layout's `cardCss` are scoped to, so a finished room can be in the new look while the room beside it is not.
+ * `the-card-look-is-scoped.test.ts` holds the attribute to that one file.
  *
  * ITS TWO SHEETS ARE NOT IMPORTED HERE (26 Dec 2026). Home draws the create, a room, as a part loaded late, and a late part brings no
  * sheet of its own (`docs/claude/design.md`). Whatever draws a room for a page imports `card.css` and then `room.css`, so a page that
@@ -223,7 +223,7 @@ export function RoomCard({
 
   return (
     <RoomContext.Provider value={room}>
-      <div data-look="card" className="r-room">
+      <CardLook className="r-room">
         <RuledCard className={dock ? "r-docked" : ""}>
           <ClubBand
             club={kicker}
@@ -255,7 +255,7 @@ export function RoomCard({
           ))}
         </RuledCard>
         {dock}
-      </div>
+      </CardLook>
     </RoomContext.Provider>
   );
 }
