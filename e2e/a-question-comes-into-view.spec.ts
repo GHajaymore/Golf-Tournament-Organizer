@@ -25,6 +25,8 @@ import { live } from "./live";
  * Two devices in each, because a score written straight into the database has no number of its own and proves another case. The second is opened first
  * and closed as soon as its score is in. Own clubs `zz-asked-*`, invented names, `@example.invalid`, dropped in a `finally`.
  */
+// An answer is held by `page.route`, which a service worker would go round.
+test.use({ serviceWorkers: "block" });
 test.describe.configure({ timeout: 150_000 });
 
 type Hole = number | "A" | "B" | "H" | null;
