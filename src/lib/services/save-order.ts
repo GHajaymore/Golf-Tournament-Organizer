@@ -120,13 +120,13 @@ export const stampsOfTheFirst = (card: CardInOrder, after: readonly SavedCell[],
 });
 
 /**
- * A SCORE THE CLUB PUTS THERE ITSELF, FROM NO PAGE (27 Dec 2026): a file of scores, a match worked again from its cards, an entry put
- * back, a league's halved match. Each changed the figure and said nothing of it, so a phone whose press was made on the older figure
+ * A SCORE THE CLUB PUTS THERE ITSELF, FROM NO PAGE (27 Dec 2026): a file of scores, a match worked again from its cards, a
+ * league's halved match. Each changed the figure and said nothing of it, so a phone whose press was made on the older figure
  * found no write since the one it had seen, and its save went over the club's with nobody asked. How each says it:
  *   holes   each hole whose figure changed, as an ordinary save's do
  *   whole   every hole, changed or not: a Final result stands over all of them
  *   worked  each hole whose result changed, kept under the Clear it was under: a match worked again is no Clear, whatever is blank after
- * One put over the whole match that leaves every hole blank (a concession put back, with no hole of its own) is no Clear either.
+ * One put over the whole match that leaves every hole blank is no Clear either. An entry put back stamps itself (`match-started-from.ts`).
  * What changes nothing stamps nothing, and nobody is asked about it.
  */
 export type PutByTheClub = "holes" | "whole" | "worked";

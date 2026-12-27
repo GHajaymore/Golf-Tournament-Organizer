@@ -272,7 +272,7 @@ describe("a league's pair that did not turn up", () => {
     }
     await prisma.match.create({ data: { eventId, stageId: stage.id, groupId: carrier.id, round: 1, playerAId: "", playerBId: "", teamAId: others[0], teamBId: others[1], holes: JSON.stringify(NONE) } });
     expect(await settings("halve"), "fixture").toEqual({ ok: true });
-    return { id, absent: teams[1] };
+    return { id, absent: teams[1], partner: players[1] };
   }
 
   it("halved: a result on every hole, and a tap from before it on a page drawn with it is asked", async () => {
@@ -381,6 +381,37 @@ describe("a league's pair that did not turn up", () => {
     expect(await stroke(m.id, 3, told), "a score from before the Clear went in, and nobody was asked").toMatchObject({ ok: false, disputed: [3] });
     expect([await rowOf(m.id), await prisma.teamScorecard.count({ where: { matchId: m.id } })], "something was written").toEqual([now, 0]);
     expect(await stroke(m.id, 3, now.writeNo, "zzafteritall"), "a score made after it all is refused").toMatchObject({ ok: true });
+  });
+
+  /**
+   * AND NO WAY ROUND ONE WHEN IT COMES BACK (27 Dec 2026). After the Clear and the absence a score goes over it, on hole 5, and comes off again, so
+   * the absence stands once more (`ruleOnTheCard`). BY HAND, as above: the stroke from before the Clear is asked about, on a card that has been
+   * begun since and on one that has not; and one made after all of it goes in. The card begun since keeps the Clear itself; the other has only
+   * what the match says, so it is the partner's row that sees whether the entry put back kept it.
+   */
+  it.each(["the player's own card", "the partner's card"])("a stroke held since before a Clear, and the absence is put back as the last score over it comes off %s: it is asked about, and one made after it all goes in", async (whose) => {
+    const m = await week();
+    const told = await strokeHeldAndCleared(m.id);
+    expect(await markAbsentPair(m.id, m.absent)).toEqual({ ok: true });
+    const own = play!;
+    if (whose === "the partner's card") play = { ...own, playerId: m.partner, playerName: "zz-01" };
+    const fifth = blank.map((v, i) => (i === 4 ? 4 : v));
+    const press = async (n: number, card: (number | null)[], read: (number | null)[]) =>
+      savePlayMatchCard(m.id, card, { read, from: { p: "zzscoresoverit", seen: (await rowOf(m.id)).writeNo, n: blank.map((_, i) => (i === 4 ? n : null)) } });
+    expect(await press(1, fifth, blank), "CONTROL: a score goes over the absence").toMatchObject({ ok: true });
+    expect((await rowOf(m.id)).holes, "CONTROL: the match is worked from that score").not.toEqual(HALVED);
+    expect(await press(2, blank, fifth), "CONTROL: and comes off").toMatchObject({ ok: true });
+    play = own;
+    const now = await rowOf(m.id);
+    expect(now.holes, "CONTROL: the absence is back").toEqual(HALVED);
+    expect(kept(now.sends).holes.map((s) => s && { no: s.no, value: s.value }), "every hole is the entry's").toEqual(HALVED.map((value) => ({ no: now.writeNo, value })));
+    const cards = () => prisma.teamScorecard.findMany({ where: { matchId: m.id }, orderBy: { id: "asc" } });
+    const were = await cards();
+    expect(await stroke(m.id, 3, told), "a score from before the Clear went in, and nobody was asked").toMatchObject({ ok: false, disputed: [3] });
+    expect([await rowOf(m.id), await cards()], "something was written").toEqual([now, were]);
+    // A page opened now is told the number of the player's own card, or the match's where they have none yet.
+    const { writeNo: toldNow } = were.find((c) => c.playerId === own.playerId) ?? now;
+    expect(await stroke(m.id, 3, toldNow, "zzafteritall"), "a score made after it all is refused").toMatchObject({ ok: true });
   });
 
   /** What the club holds an absence to be worth. */

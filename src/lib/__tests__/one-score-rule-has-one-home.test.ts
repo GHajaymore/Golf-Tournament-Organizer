@@ -124,7 +124,7 @@ function clubsOwnIn(src: string): { inFunction: string; names: boolean }[] {
   const names = [...src.matchAll(FUNCTION)].map((m) => ({ at: m.index, name: m[1] ?? m[2] }));
   return [...src.matchAll(WRITE)].flatMap((m) => {
     const call = inBrackets(src, m.index + m[0].length - 1);
-    if (!/\bstampsOf(?:TheClub|AnAbsence)\(/.test(dataOf(call))) return [];
+    if (!/\bstampsOf(?:TheClub|AnAbsence|AnEntryPutBack)\(/.test(dataOf(call))) return [];
     return [{ inFunction: names.filter((f) => f.at < m.index).at(-1)?.name ?? "", names: /\.\.\.(?:still\b|stillInOrder\()/.test(call) }];
   });
 }
