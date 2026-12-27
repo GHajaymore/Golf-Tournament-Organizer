@@ -132,6 +132,37 @@ describe("the order a match's presses are said in", () => {
   });
 });
 
+/** What the desk had seen where an answer drew somebody else's a moment ago (27 Dec 2026). The screen's own rows are in the desk's file. */
+describe("a card of the match is named as the desk had seen it, only where the save says its order", () => {
+  const ORDER: SaveFrom = { p: "zz", seen: 5, n: [n, 1, n] };
+
+  it("a side's strokes: hole 2 was blank to the desk, and it typed there at once", () => {
+    const presses = fresh();
+    const was = after(opened(), { is: "strokes", slot: "A", card: [4, n, n], at: [0] }).next;
+    presses.typed("A", [4, n, n], [0]);
+    const event: MatchEvent = { is: "side-taken", slot: "A", sent: [4, n, n], stored: [4, 6, n] };
+    presses.sideAnswered("A", presses.ofTheSide("A", was), { ok: true, writeNo: 7 }, NONE);
+    presses.drawn(event, was, after(was, event).next);
+    presses.typed("A", [4, 5, n], [1]);
+    expect(presses.sideAsSeen("A", ORDER, [4, 6, n])).toEqual([4, n, n]);
+    expect(presses.sideAsSeen("A", undefined, [4, 6, n]), "judged without one, a hole sent as it was read is a hole nobody touched").toEqual([4, 6, n]);
+  });
+
+  it("who won each hole: the same, on every card the save may have started from", () => {
+    const presses = fresh();
+    const { step, order } = tap(presses, opened(), 0, "A");
+    const event: MatchEvent = { is: "answered", seq: step.send!.match.seq, answer: "saved", match: held(["A", "B", n], 7), inOrder: true };
+    presses.matchAnswered(order, { ok: true, writeNo: 7, match: held(["A", "B", n], 7) });
+    const { next } = after(step.next, event);
+    presses.drawn(event, step.next, next);
+    expect(presses.seenOn(1)).toEqual({ value: n });
+    presses.tapped(1, "A");
+    const from: HoleResult[][] = [["A", "B", n], [n, n, n]];
+    expect(presses.startedAsSeen(ORDER, from, next)).toEqual([["A", n, n], [n, n, n]]);
+    expect(presses.startedAsSeen(undefined, from, next)).toEqual(from);
+  });
+});
+
 describe("what the match does with an answer judged in its order", () => {
   const lostClear = (now: MatchNow) => after(now, { is: "cleared", answer: "lost" }).next;
 
