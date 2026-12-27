@@ -1,0 +1,75 @@
+[
+  {
+    "what": "My card reads the club's locale from the file that holds the money writer again",
+    "file": "src/components/PlayerCard.tsx",
+    "from": "import { useFormatting } from \"./ClubFormatting\";",
+    "to": "import { useFormatting } from \"./CurrencyProvider\";",
+    "unit": [
+      "src/lib/__tests__/the-console-shell-stays-light.test.ts"
+    ]
+  },
+  {
+    "what": "the full card grid reads the club's locale from the file that holds the money writer again",
+    "file": "src/components/ScorecardTable.tsx",
+    "from": "import { useFormatting } from \"./ClubFormatting\";",
+    "to": "import { useFormatting } from \"./CurrencyProvider\";",
+    "unit": [
+      "src/lib/__tests__/the-console-shell-stays-light.test.ts"
+    ]
+  },
+  {
+    "what": "the player layout takes the provider from the file that holds the money writer again",
+    "file": "src/app/(player)/layout.tsx",
+    "from": "import { CurrencyProvider } from \"@/components/ClubFormatting\";",
+    "to": "import { CurrencyProvider } from \"@/components/CurrencyProvider\";",
+    "unit": [
+      "src/lib/__tests__/the-console-shell-stays-light.test.ts"
+    ]
+  },
+  {
+    "what": "the working under a figure takes the default locale from the file with the date words again",
+    "file": "src/lib/domain/figure-working.ts",
+    "from": "import { DEFAULT_LOCALE } from \"./locale-base\";",
+    "to": "import { DEFAULT_LOCALE } from \"./locale\";",
+    "unit": [
+      "src/lib/__tests__/the-console-shell-stays-light.test.ts"
+    ]
+  },
+  {
+    "what": "the waiting card writes its time through formatClock again, and the date words come down on every player screen",
+    "file": "src/components/GuestWaitingCardView.tsx",
+    "from": "import { platformClock } from \"@/lib/domain/platform-clock\";",
+    "to": "import { formatClock as platformClock } from \"@/lib/domain/locale\";",
+    "unit": [
+      "src/lib/__tests__/the-console-shell-stays-light.test.ts"
+    ]
+  },
+  {
+    "what": "a road to the date words no row names: the hole numbers take the note on a course card",
+    "file": "src/lib/domain/hole-number.ts",
+    "from": "import { needsStrokeIndex } from \"./card-trust\";",
+    "to": "import { cardTrustNote, needsStrokeIndex } from \"./card-trust\";\nexport const noteOnTheCard = cardTrustNote;",
+    "unit": [
+      "src/lib/__tests__/the-console-shell-stays-light.test.ts"
+    ]
+  },
+  {
+    "what": "the app's own Korean words for the halves of the day are gone",
+    "file": "src/lib/domain/platform-clock.ts",
+    "from": "  ko: [\"\\uC624\\uC804\", \"\\uC624\\uD6C4\"],",
+    "to": "  // none",
+    "unit": [
+      "src/lib/__tests__/a-clock-time-is-written-once.test.ts"
+    ]
+  },
+  {
+    "what": "the waiting card asks in the phone's own language, not the club's",
+    "file": "src/components/GuestWaitingCardView.tsx",
+    "from": "return platformClock(at, locale, {",
+    "to": "return platformClock(at, undefined, {",
+    "unit": [
+      "src/lib/__tests__/no-hardcoded-locale.test.ts",
+      "src/lib/__tests__/the-three-clocks-ask-the-club.test.tsx"
+    ]
+  }
+]
