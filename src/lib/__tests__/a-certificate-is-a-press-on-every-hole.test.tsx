@@ -544,6 +544,52 @@ describe.each(OWN)("a player's own card is certified: $name", (d: Door) => {
     expect(says()).toContain("Your card now has what this phone sent before the page was loaded again. Hole 2 is now 6. Check it, then certify.");
   });
 
+  /** Every card the club signs from here on, as it held it then. */
+  const cardsSigned = (): Card[] => {
+    const cards: Card[] = [];
+    club.signs = (shown) => {
+      const said = certifiedAtTheClub(shown);
+      if (said.ok) cards.push([...club.held]);
+      return said;
+    };
+    return cards;
+  };
+
+  /**
+   * THE CARD SIGNED IS THE CLUB'S, AND NOT THE SCREEN'S (QA, 27 Dec 2026). A hole that came in is scored over while Certify's own save is out:
+   * the screen has the player's figure, and the club still has the other, which is on no card they pressed Certify on and no press of theirs.
+   */
+  it.each([{ over: 4 }, { over: 6 }] as const)("the 7 comes in, and the player scores a $over over it while Certify's own save is out: no card with the 7 is signed, the $over goes up first, and the one press signs it", async ({ over }) => {
+    const signed = cardsSigned();
+    const last = await certifiedWithASaveOut(WHOLE, () => theClubPuts(2, 7));
+    await doing(last.answer);
+    const own = await nextOut();
+    expect(says(), "CONTROL: the 7 is on the screen, and said").toContain("Hole 2 is now 7.");
+    await put(2, over);
+    expect({ screen: screen(), signed: [...signed], out: own.waiting }, "CONTROL: scored over while Certify's save is out").toEqual({ screen: [4, over, 4, 5], signed: [], out: true });
+    await doing(own.answer);
+    await settle();
+    expect({ ...ended(), signed }, page()).toEqual({ ...certified([4, over, 4, 5]), signed: [[4, over, 4, 5]] });
+  });
+
+  it("the page is one from before this phone's own 6 on the 2nd was stored, and the player scores a 5 there while Certify's own save is out: no card with the 6 is signed, the 5 goes up first, and the one press signs it", async () => {
+    const signed = cardsSigned();
+    await open(d, WHOLE);
+    const old = d.screen();
+    await put(2, 6);
+    await settle();
+    expect(club.held, "CONTROL: the 6 is in").toEqual([4, 6, 4, 4]);
+    await backTo(old);
+    expect(screen(), "CONTROL: drawn from before it").toEqual(WHOLE);
+    await press(CERTIFY);
+    const own = await nextOut();
+    await put(2, 5);
+    expect({ screen: screen(), signed: [...signed], out: own.waiting }, "CONTROL: the 5 is pressed while Certify's save is out").toEqual({ screen: [4, 5, 4, 4], signed: [], out: true });
+    await doing(own.answer);
+    await settle();
+    expect({ ...ended(), signed }, page()).toEqual({ ...certified([4, 5, 4, 4]), signed: [[4, 5, 4, 4]] });
+  });
+
   /** Golf, 27 Dec 2026, Rule 3.3b: the certificate is for the scores in front of the player as they pressed. One pressed after it is a change to a certified card. */
   it.each([{ answer: "kept" }, { answer: "opened" }] as const)("the player presses a 5 on the 2nd once Certify's own save has left: the 4 is certified, both figures are put to them, and the card is $answer", async ({ answer }) => {
     await open(d, WHOLE);
