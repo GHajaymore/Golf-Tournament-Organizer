@@ -1,0 +1,38 @@
+[
+ {
+  "what": "LG1: the arrow of a drop-down on Entries is drawn over its words",
+  "file": "src/components/people-table.css",
+  "from": "padding: 3px 17px 3px 4px; font-size: 13px; text-overflow: ellipsis;",
+  "to": "padding: 3px 4px; font-size: 13px; text-overflow: ellipsis;",
+  "spec": "e2e/entries-flight-tees.spec.ts",
+  "grep": "whole at 1280",
+  "project": "desktop"
+ },
+ {
+  "what": "LG2: a tournament's long name keeps to one line, and the next tournament is off the screen",
+  "file": "src/components/people-table.css",
+  "from": "tr > th { white-space: normal; vertical-align: bottom; }",
+  "to": "tr > th { white-space: nowrap; vertical-align: bottom; }",
+  "spec": "e2e/club-staff.spec.ts",
+  "grep": "a person in Who can access what is whole",
+  "project": "desktop"
+ },
+ {
+  "what": "LG3: nothing says that there are tournaments past the edge",
+  "file": "src/components/useWiderThanItsFrame.ts",
+  "from": "el.scrollWidth > el.clientWidth + 1",
+  "to": "el.scrollWidth < el.clientWidth",
+  "spec": "e2e/club-staff.spec.ts",
+  "grep": "says to scroll sideways where a tournament is past the edge",
+  "project": "desktop"
+ },
+ {
+  "what": "LG4: the screen says to scroll sideways where every tournament is on it",
+  "file": "src/components/useWiderThanItsFrame.ts",
+  "from": "el.scrollWidth > el.clientWidth + 1",
+  "to": "el.scrollWidth > 0",
+  "spec": "e2e/club-staff.spec.ts",
+  "grep": "a person in Who can access what is whole",
+  "project": "desktop"
+ }
+]
