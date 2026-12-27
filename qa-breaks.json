@@ -1,0 +1,43 @@
+[
+  {
+    "what": "3 Staff & access: a person is a table row again on a phone",
+    "file": "src/components/people-table.css",
+    "from": "@media (max-width: 640px) {",
+    "to": "@media (max-width: 64px) {",
+    "spec": "e2e/club-staff.spec.ts",
+    "grep": "a person on the staff list is whole on the screen",
+    "project": "phone"
+  },
+  {
+    "what": "3 Staff & access: the role column is wide enough to cut the last one at 1280",
+    "file": "src/components/people-table.css",
+    "from": ".people-staff .people-role { min-width: 166px; }",
+    "to": ".people-staff .people-role { min-width: 420px; }",
+    "spec": "e2e/club-staff.spec.ts",
+    "grep": "a person on the staff list is whole on the screen",
+    "project": "desktop"
+  },
+  {
+    "what": "4 Prizes: the reason is beside the picker again, and squeezes it",
+    "file": "src/components/prizes.css",
+    "from": ".prize-controls { display: flex; flex-wrap: wrap; align-items: center;",
+    "to": ".prize-controls { display: flex; align-items: center;",
+    "also": [
+      {
+        "from": ".prize-controls > select { flex: 1 1 0; min-width: 150px; }",
+        "to": ".prize-controls > select { flex: 1; min-width: 0; }"
+      }
+    ],
+    "spec": "e2e/a-prize-waits-for-the-result.spec.ts",
+    "project": "phone"
+  },
+  {
+    "what": "5 Score entry: the card is 960px at a desk again, and TOT is cut off",
+    "file": "src/app/design-system.css",
+    "from": "  .sc.sc-eighteen { min-width: 900px; }\n",
+    "to": "  .sc.sc-eighteen { min-width: 960px; }\n",
+    "spec": "e2e/full-card-typed-scores.spec.ts",
+    "grep": "at a desk eighteen holes and the total",
+    "project": "desktop"
+  }
+]
