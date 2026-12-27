@@ -260,6 +260,32 @@ describe("a press on a hole whose new figure nobody can have read yet", () => {
     expect(seen(c, [4, 10, null])).toBe(says);
   });
 
+  /** The question about hole 2 is on the screen `at` ms ago, and hole 2 is pressed again (27 Dec 2026). RED at 0 and 499 when written: 9. */
+  it.each([
+    { at: 0, says: 5 },
+    { at: 499, says: 5 },
+    { at: 500, says: 9 },
+  ])("the 1 was refused and asked about, and $at ms after the question was drawn comes a 3: as of $says", ({ at, says }) => {
+    const c = theirsIsDrawn();
+    c.pressed(1, 1);
+    c.answered(c.orderOf([4, 1, null]), { taken: false, writeNo: 9, disputed: [1], readStill });
+    wait(2_000);
+    c.onScreen();
+    wait(at);
+    expect(c.seenOn(1), "what they see there is their own 1").toEqual(at < 500 ? { value: 1 } : null);
+    c.pressed(1, 3);
+    expect(seen(c, [4, 3, null])).toBe(says);
+  });
+
+  it("CONTROL: the question is drawn, and Keep mine is said at once: as of the club's number now", () => {
+    const c = theirsIsDrawn();
+    c.pressed(1, 1);
+    c.answered(c.orderOf([4, 1, null]), { taken: false, writeNo: 9, disputed: [1], readStill });
+    c.onScreen();
+    c.again([4, 1, null], [1]);
+    expect(seen(c, [4, 1, null])).toBe(9);
+  });
+
   // A phone says nothing of a save that was lost; a card at the desk says that it was not taken, with no number and no hole.
   it.each([{ told: false }, { told: true }])("its answer is lost (said to the card: $told), and it is pressed again two seconds later: as of before theirs", ({ told }) => {
     const c = theirsIsDrawn();

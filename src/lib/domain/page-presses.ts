@@ -82,7 +82,7 @@ interface DrawnOver<C extends SavedCell> {
   at: number;
   /** It has been on the screen: the half second runs from there, once. */
   drawn: boolean;
-  /** The first press on it since, until the club has judged that press. */
+  /** The first press on it since, until the club has judged that press. Asked about it, the hole is one just drawn again, with the question. */
   press: number | null;
   /** The last press on it says the very figure that was drawn. Nothing is left to judge, and no save need go, so this one ends with its half second. */
   agrees: boolean;
@@ -234,7 +234,14 @@ export function pressesOnACard<C extends SavedCell>(card: { holes: number; write
       };
       const ask = (disputed ?? []).filter((hole) => !answeredAlready(hole));
       const judged = taken || (writeNo !== undefined && disputed !== undefined);
-      if (judged) fresh = fresh.map((record, i) => (record !== null && record.press !== null && (numbers[i] ?? -1) >= record.press ? null : record));
+      if (judged) {
+        fresh = fresh.map((record, i) => {
+          if (record === null || record.press === null || (numbers[i] ?? -1) < record.press) return record;
+          // Asked about: the figure is not read until the question has been on the screen as long (`onScreen` counts it from there, and it
+          // counts for nothing before), so the same hole pressed again at once is no answer. What they see there now is their own.
+          return ask.includes(i) ? { ...record, was: presses[i]?.said ?? null, at: -Infinity, drawn: false, press: null, agrees: false } : null;
+        });
+      }
       presses = presses.map((press, i) => {
         if (press === null || press.no !== numbers[i]) return press;
         if (taken) return { ...press, heard: true };
