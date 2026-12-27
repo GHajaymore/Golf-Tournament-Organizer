@@ -1,6 +1,6 @@
 "use client";
 import { indexLabel } from "@/lib/domain/handicap-label";
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import { saveTeamScorecard, saveTeamScorecards } from "@/app/actions/tournament";
 import { ScoreCell } from "@/components/ScorecardTable";
 import { HoleByHoleCard } from "@/components/HoleByHoleCard";
@@ -263,6 +263,8 @@ export function TeamEntryClient({
     presses.set(key, theirs);
     return theirs;
   };
+  // After every drawing of this screen: what came in on a card is there to be read from now.
+  useLayoutEffect(() => presses.forEach((theirs) => theirs.onScreen()));
   /** The presses here that are not on the card, each until that hole is pressed again. */
   const changedSince = useSaidOverCards((key) => cellsIn({ draft, picks }, key));
   /** From here this screen keeps the card: what it shows, what it has read of it, and the number it was drawn with, all as drawn now. */
@@ -275,12 +277,15 @@ export function TeamEntryClient({
     setDraft((d) => ({ ...d, [key]: d[key] ?? strokes }));
     setPicks((p) => ({ ...p, [key]: p[key] ?? up }));
   };
-  /** Put a card on the screen as of this instant, over whatever has been typed since the render. */
-  const showCells = (key: string, next: (now: CardCell[]) => readonly CardCell[]) => {
+  /**
+   * Put a card on the screen as of this instant, over whatever has been typed since the render. `chosen`: it is the club's, and these are
+   * the holes the person has just answered about. Null: it is not (a copy found here, or an answer that moves nothing).
+   */
+  const showCells = (key: string, next: (now: CardCell[]) => readonly CardCell[], chosen: readonly number[] | null) => {
     const now = cellsIn(latest.current, key);
     const cells = next(now);
+    if (chosen) pressesOf(key).drawnOver(now, cells, chosen);
     if (cells.every((v, h) => v === now[h])) return;
-    pressesOf(key).drawnOver(now, cells);
     // Worked out here and not inside the setters: those run at the next render, and by then `latest` may hold the screen as it
     // was. A second card put back when the page opened came back blank that way, and its copy was then taken off the device.
     const strokes = cells.map((v) => (typeof v === "number" ? v : null));
@@ -312,26 +317,33 @@ export function TeamEntryClient({
   const drawn = (card: readonly CardCell[]): CardCell[] => Array.from({ length: holes }, (_, h) => (card[h] === "P" && !pickUp ? null : (card[h] ?? null)));
   /**
    * The answer to one save, for the card it was asked about: what that card knows, and what the screen shows (`cardCame`). `res`:
-   * what the club said of the order of the presses, where it answered.
+   * what the club said of the order of the presses, where it answered. Answers with the holes still to be asked about, which are not
+   * always all it named.
    */
-  const came = (key: string, save: SaveGone<CardCell>, answer: SaveAnswer<CardCell>, res: OrderAnswer = {}): SaveCameTo => {
-    const disputed = holesNamed(res.disputed, holes);
-    if (save.n >= savesOf(key).answered) pressesOf(key).answered(save.from, { taken: answer.is === "taken", writeNo: res.writeNo, ...(disputed.length > 0 ? { disputed } : {}) });
+  const came = (key: string, save: SaveGone<CardCell>, answer: SaveAnswer<CardCell>, res: OrderAnswer = {}): { then: SaveCameTo; disputed: number[] } => {
+    const { writeNo } = res;
+    const named = holesNamed(res.disputed, holes);
+    const theirs = answer.is === "taken" ? undefined : answer.theirs;
+    const readStill = (hole: number) => theirs !== undefined && sameHole(save.read[hole] ?? null, theirs[hole] ?? null);
+    const disputed =
+      save.n < savesOf(key).answered
+        ? named
+        : pressesOf(key).answered(save.from, answer.is === "taken" ? { taken: true, writeNo } : { taken: false, writeNo, ...(named.length > 0 ? { disputed: named } : {}), readStill });
     const said: SaveAnswer<CardCell> = answer.is === "taken" ? { ...answer, notIn: holesNamed(res.notIn, holes) } : { ...answer, disputed };
     const { card, show, then, over } = cardCame<CardCell>(savesOf(key), save, said, cellsIn(latest.current, key));
     cardSaves.current[key] = card;
-    showCells(key, show);
+    showCells(key, show, then === "saved" || then === "again" ? [] : null);
     changedSince.add(key, over);
-    return then;
+    return { then, disputed };
   };
   /** An answer, not a throw: the holes another phone saved appear, and a hole both changed is asked about. */
   const heard = (key: string, save: SaveGone<CardCell>, res: { ok: boolean; mayHold?: boolean; stored?: CardCell[]; theirs?: CardCell[] } & OrderAnswer): SaveCameTo => {
     const theirs = res.theirs && drawn(res.theirs);
-    const then = came(key, save, res.ok ? { is: "taken", stored: drawn(res.stored ?? [...save.sent]) } : { is: notOkAnswer(res).is, theirs }, res);
+    const { then, disputed } = came(key, save, res.ok ? { is: "taken", stored: drawn(res.stored ?? [...save.sent]) } : { is: notOkAnswer(res).is, theirs }, res);
     // Saved: a question still open was answered by what was typed since.
     if (then === "saved") noQuestion(key);
     if (then === "again") settled(key);
-    if (then === "ask" && theirs) askWhich(key, theirs, holesNamed(res.disputed, holes));
+    if (then === "ask" && theirs) askWhich(key, theirs, disputed);
     return then;
   };
 
@@ -352,7 +364,7 @@ export function TeamEntryClient({
         if (!back) continue;
         hold(id);
         cardSaves.current[id] = foundHere<CardCell>(savesOf(id), { ...back, unheard: kept.unheard ?? null });
-        showCells(id, () => back.cells);
+        showCells(id, () => back.cells, null);
         // Its presses are this card's from here, exactly as they were made. A copy that says none goes with none.
         pressesOf(id).takeUp(kept.from, kept.cells);
         const card = everyCard.find((x) => x.key === id);
@@ -361,13 +373,16 @@ export function TeamEntryClient({
       }
     },
   });
-  /** A save goes: what it carries, what it names as read, and its number. Until it is answered the club may hold it. */
-  const going = (key: string, sent: CardCell[]): SaveGone<CardCell> => {
+  /**
+   * A save goes: what it carries, its number, and what it NAMES as read: with an order, what the person had seen (`readAsSeen`). Until it
+   * is answered the club may hold it.
+   */
+  const going = (key: string, sent: CardCell[]): { save: SaveGone<CardCell>; named: CardCell[] } => {
     hold(key);
     const { card, save } = cardGoes<CardCell>(savesOf(key), sent, orderOnCard<CardCell>(savesOf(key), pressesOf(key), sent));
     cardSaves.current[key] = card;
     keepNow({ id: key, now: sent, ...card.club, from: () => save.from });
-    return save;
+    return { save, named: save.from ? pressesOf(key).readAsSeen(save.read) : save.read };
   };
   /**
    * THE CARDS THE CLUB DID NOT TAKE, each with whose it is and the reason, beside the button that sends it; it stood at the top of
@@ -385,10 +400,10 @@ export function TeamEntryClient({
    */
   const saveOne = async (x: (typeof everyCard)[number], sent: CardCell[], goneAgain = false): Promise<Refusal | null> => {
     const { key, who, t, c } = x;
-    const save = going(key, sent);
+    const { save, named } = going(key, sent);
     try {
       const strokes = sent.map((v) => (typeof v === "number" ? v : null));
-      const res = await saveTeamScorecard(t.teamId, c.playerId, t.matchId, strokes, pickUp ? sent.map((v) => v === "P") : undefined, save.read, t.concession, save.from);
+      const res = await saveTeamScorecard(t.teamId, c.playerId, t.matchId, strokes, pickUp ? sent.map((v) => v === "P") : undefined, named, t.concession, save.from);
       const then = heard(key, save, res);
       const { said } = res;
       if (res.ok && said !== undefined) setOfTheDraw((before) => [...before, { key, said }]);
@@ -426,34 +441,41 @@ export function TeamEntryClient({
     pressesOf(key).pressed(hole, value);
     changedSince.pressed(key, hole);
   };
+  /** Out of the hole has no score on it, and a pick-up taken off leaves none: never one that was drawn in its place since. */
   const setPick = (key: string, hole: number, on: boolean) => {
-    pressed(key, hole, on ? "P" : (strokesIn({ draft, picks }, key)[hole] ?? null));
+    pressed(key, hole, on ? "P" : null);
+    // As of this instant too: the box of a hole picked up says it is taken off, and then what was typed, in the one press (`ScoreCell`).
+    const { draft: strokes, picks: up } = latest.current;
+    latest.current = {
+      draft: { ...strokes, [key]: strokesIn(latest.current, key).map((v, h) => (h === hole ? null : v)) },
+      picks: { ...up, [key]: picksIn(latest.current, key).map((is, h) => (h === hole ? on : is)) },
+    };
     setPicks((p) => {
       const next = [...(p[key] ?? new Array(holes).fill(false))];
       next[hole] = on;
       return { ...p, [key]: next };
     });
-    // Out of the hole has no score on it.
-    if (on) {
-      setDraft((d) => {
-        const next = [...(d[key] ?? new Array(holes).fill(null))];
-        next[hole] = null;
-        return { ...d, [key]: next };
-      });
-    }
+    setDraft((d) => {
+      const next = [...(d[key] ?? new Array(holes).fill(null))];
+      next[hole] = null;
+      return { ...d, [key]: next };
+    });
   };
 
   /** Already parsed — `ScoreCell` does that, through `parseStroke`. */
   const setHole = (key: string, hole: number, value: number | null) => {
+    // Emptied by somebody who cannot have read what was drawn there: empty, over a pick-up of somebody else's too.
+    if (value === null && pressesOf(key).seenOn(hole)) return setPick(key, hole, false);
     // A pick-up stands until a score is typed over it.
-    pressed(key, hole, value ?? (pickUp && picksFor(key)[hole] ? "P" : null));
+    const up = picksIn(latest.current, key)[hole];
+    pressed(key, hole, value ?? (pickUp && up ? "P" : null));
     setDraft((d) => {
       const next = [...(d[key] ?? new Array(holes).fill(null))];
       next[hole] = value;
       return { ...d, [key]: next };
     });
     // A score typed onto a hole takes back a pick-up recorded there.
-    if (value != null && picksFor(key)[hole]) {
+    if (value != null && up) {
       setPicks((p) => {
         const next = [...(p[key] ?? [])];
         next[hole] = false;
@@ -510,18 +532,18 @@ export function TeamEntryClient({
       sentAs.current = JSON.stringify([s.draft, s.picks]);
       const sending = changedIn(s)
         .filter(({ key }) => !but.includes(key))
-        .map(({ key, t, c }) => ({ key, t, c, who: c.playerId ? c.playerName : t.teamName, save: going(key, cellsIn(s, key)) }));
+        .map(({ key, t, c }) => ({ key, t, c, who: c.playerId ? c.playerName : t.teamName, ...going(key, cellsIn(s, key)) }));
       if (sending.length === 0) return { failed, again };
       // ONE request for every card — see `saveTeamScorecards`.
       try {
         const results = await saveTeamScorecards(
-          sending.map(({ t, c, key, save }) => ({
+          sending.map(({ t, c, key, save, named }) => ({
             teamId: t.teamId,
             playerId: c.playerId,
             matchId: t.matchId,
             strokes: strokesIn(s, key),
             pickedUp: pickUp ? picksIn(s, key) : undefined,
-            read: save.read,
+            read: named,
             concession: t.concession,
             from: save.from,
           })),
@@ -676,7 +698,7 @@ export function TeamEntryClient({
     const picked = whose === "theirs" ? theirsChosen<CardCell>(savesOf(key), { holes: askedAbout(both), mine: both.mine, theirs: both.theirs }) : null;
     const numbered = picked !== null && picked.goes.length > 0 && pressesOf(key).again(both.theirs, picked.goes);
     cardSaves.current[key] = cardChosen<CardCell>(numbered && picked ? picked.card : savesOf(key), theirs);
-    showCells(key, () => cells);
+    showCells(key, () => cells, askedAbout(both));
     // Said again, by somebody who has now seen the club's.
     if (whose === "mine") pressesOf(key).again(cells, askedAbout(both));
     noQuestion(key);
@@ -821,6 +843,10 @@ export function TeamEntryClient({
                     }),
                   ),
                   onPickUp: (key: string, hole: number, on: boolean) => setPick(key, hole, on),
+                  seenPickedUp: (key: string, hole: number) => {
+                    const seen = pressesOf(key).seenOn(hole);
+                    return seen && seen.value === "P";
+                  },
                 }
               : {})}
           />
