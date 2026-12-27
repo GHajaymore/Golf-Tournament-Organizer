@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { GUEST_WAITING_WORDS } from "@/lib/domain/guest-waiting-words";
-import { formatClock } from "@/lib/domain/locale";
+import { platformClock } from "@/lib/domain/platform-clock";
 import { startWaitingRefresh } from "@/lib/waiting-refresh";
 import { dropOnRestore, heldGuestCode, onGuestCodeGone } from "@/lib/guest-code-memory";
 import { Icon } from "./Icon";
@@ -23,7 +23,9 @@ import { Icon } from "./Icon";
  */
 /** "When it last checked", as the CLUB writes a time in the CLUB's zone (S5, F23), never the phone's language or zone. */
 export function waitingStamp(at: Date, locale: string, zone: string) {
-  return formatClock(at, locale, { hour: "2-digit", minute: "2-digit", timeZone: zone || undefined });
+  // `formatClock` writes this line the same way: the table of date words holds no time with a two-figure hour. Asked here directly,
+  // because this card is in the scripts of every player screen and the table came down with it.
+  return platformClock(at, locale, { hour: "2-digit", minute: "2-digit", timeZone: zone || undefined });
 }
 
 export function GuestWaitingCardView({ eventName, dates, extra, pass, name, locale, zone }: { eventName: string; dates: string; extra?: string; pass: string | null; name: string | null; locale: string; zone: string }) {
