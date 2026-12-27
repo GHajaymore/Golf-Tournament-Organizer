@@ -666,8 +666,8 @@ export function HoleByHoleCard({
           // ONE WIDTH, pressed or not, so a press re-wraps neither the shots nor the button. 124px is the
           // least that holds the longer words in two lines (34px of the 44); past 204 they are one line.
           style={{ flex: "0 0 clamp(124px, 50%, 204px)", padding: "0 8px" }}
-          onToggle={() => {
-            const on = !(seenPickedUp?.(lit.id, hole) ?? pickedAt(lit.id, hole));
+          asSeen={() => seenPickedUp?.(lit.id, hole) ?? null}
+          onToggle={(on) => {
             // The second half of a double tap is not "undo": it left the hole blank with nothing said.
             if (settle.refused() || (!on && settle.justTapped())) return;
             onPickUp(lit.id, hole, on);
@@ -921,6 +921,7 @@ function PickUpToggle({
   name,
   hole,
   on,
+  asSeen,
   onToggle,
   style,
   live = true,
@@ -929,8 +930,9 @@ function PickUpToggle({
   name: string;
   hole: number;
   on: boolean;
-  /** Pressed. What that means is the card's to say. */
-  onToggle: () => void;
+  /** Whether it was on as the person had seen it, where that is not yet what is drawn (`seenPickedUp`): asked at the press. */
+  asSeen: () => boolean | null;
+  onToggle: (on: boolean) => void;
   style?: React.CSSProperties;
   /** False until the page's script is running: a tap before then is lost. */
   live?: boolean;
@@ -945,7 +947,7 @@ function PickUpToggle({
       aria-label={`${name} picked up on hole ${hole}`}
       disabled={!live}
       aria-disabled={holding ? "true" : undefined}
-      onClick={onToggle}
+      onClick={() => onToggle(!(asSeen() ?? on))}
       style={{
         minHeight: 44,
         fontSize: 14,
