@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { cleanSaveFrom, type SaveFrom } from "@/lib/domain/save-order";
-import { aFreshPhoneForEachRow, asking, backTo, club, DESK_CASUAL, DESK_SAVED, DESK_SIDE, doing, end, enter, n, nextOut, open, press, put, reload, says, screen, settle, shut, TEAM, tryAgain, wait, type Card, type Door } from "./lost-score-doors";
-import { aClubThatReadsTheOrder, DESK_CARDS_IN_ORDER, posted, row, theClubPuts, theirsIsDrawn, twoFigures } from "./ordered-doors";
+import { aFreshPhoneForEachRow, asking, backTo, club, DESK_CASUAL, DESK_SAVED, DESK_SIDE, doing, end, enter, n, nextOut, open, press, put, reload, says, screen, settle, shut, TEAM, tryAgain, wait, type Card, type Cell, type Door } from "./lost-score-doors";
+import {
+  aClubThatReadsTheOrder, DESK_CARDS_IN_ORDER, holeOnTheCard, onTheScreen, PICKED_UP_AT_THE_DESK, posted, pressPickedUp, row, theClubKeepsMarks, theClubPuts, theFilePuts, theirsIsDrawn, theirsIsDrawnOver, theRealCards, turnTo, twoFigures,
+} from "./ordered-doors";
 
 /**
  * AN OLDER PRESS NEVER LANDS OVER A NEWER ONE ON SCORE ENTRY'S OTHER CARDS EITHER (24 Dec 2026): a player's strokes, and a side's
@@ -343,5 +345,117 @@ describe.each(DESK_CARDS_IN_ORDER)("a press just after somebody else's figure is
     await enter(4, d.mine);
     await settle();
     quietly([d.third, n, d.other, d.mine]);
+  });
+});
+
+/**
+ * "PICKED UP" AT THE DESK (27 Dec 2026): the phones' own button, on a player's strokes and on a ball of a side's card. It is read off what the desk
+ * had seen, as on the phones (`every-press-is-judged-in-its-order`), and pressed here on the real card. The clock is held.
+ */
+describe("Picked up, just after somebody else's answer is drawn, at the desk", () => {
+  theClubKeepsMarks();
+  theRealCards();
+  const { strokes, team } = PICKED_UP_AT_THE_DESK;
+  const pressed = async (d: Door, had: Cell, theirs: Cell, after = 0): Promise<void> => {
+    await theirsIsDrawnOver(d, had, theirs);
+    await turnTo(2);
+    await wait(after);
+    await pressPickedUp(2);
+    await wait(200);
+  };
+  const stands = (d: Door, second: Cell) => {
+    const card = [d.third, second, d.three, n];
+    expect({ club: club.held, screen: onTheScreen(d), asked: asking() }).toEqual({ club: card, screen: card, asked: false });
+  };
+
+  it.each([strokes, team])("both picked up, $name: it stays picked up, nothing is asked, and the card moves on", async (d: Door) => {
+    await pressed(d, n, "P");
+    expect(holeOnTheCard(), "a pick-up is a hole finished").not.toBe(2);
+    await settle();
+    stands(d, "P");
+  });
+
+  it.each([strokes, team])("the desk takes the pick-up off as their 5 is drawn, $name: the 5 stands, the card stays on the hole, and the desk is asked", async (d: Door) => {
+    await pressed(d, "P", d.one);
+    expect(holeOnTheCard()).toBe(2);
+    await settle();
+    expect({ club: club.held, asked: asking() }).toEqual({ club: [d.third, d.one, d.three, n], asked: true });
+  });
+
+  /** On a side's card a box with a pick-up in it is empty already. Emptied by somebody who has not seen the pick-up, it says no score, and never his. */
+  it("the box is emptied as their pick-up is drawn, a side's card: the pick-up stands, and the desk is asked", async () => {
+    await theirsIsDrawnOver(team, team.one, "P");
+    await enter(2, n);
+    await settle();
+    expect({ club: club.held, asked: asking() }).toEqual({ club: [team.third, "P", team.three, n], asked: true });
+  });
+
+  it.each([strokes, team])("CONTROL: half a second after their pick-up was drawn, $name: the button takes it off", async (d: Door) => {
+    await pressed(d, n, "P", 500);
+    expect(holeOnTheCard()).toBe(2);
+    await settle();
+    stands(d, n);
+  });
+
+  it.each([strokes, team])("CONTROL: half a second after their 5 was drawn over a pick-up, $name: the button picks up", async (d: Door) => {
+    await pressed(d, "P", d.one, 500);
+    await settle();
+    stands(d, "P");
+  });
+});
+
+/** A figure a file put there says no number of its own, so only the figure can show that somebody has been there. */
+describe.each(DESK_CARDS_IN_ORDER)("a figure that came with no number of its own: $name", (d: Door) => {
+  const mine: Card = [d.third, d.mine, d.three, n];
+
+  it("typed over at once: the club's stands, the desk is asked, and Keep mine puts its own in", async () => {
+    await theirsIsDrawnOver(d, n, d.other, theFilePuts);
+    await enter(2, d.mine);
+    await settle();
+    expect({ club: club.held, asked: asking() }).toEqual({ club: [d.third, d.other, d.three, n], asked: true });
+    await press("Keep mine");
+    await settle();
+    expect(end()).toEqual({ club: mine, screen: mine, asked: false });
+  });
+
+  it("CONTROL: half a second after it was drawn: it goes in, and nothing is asked", async () => {
+    await theirsIsDrawnOver(d, n, d.other, theFilePuts);
+    await wait(500);
+    await enter(2, d.mine);
+    await settle();
+    quietly(mine);
+  });
+});
+
+/** KEEP MINE IS ANSWERED ONCE (ruling 4), as on the phones: asked about hole 2, the answer draws their 3rd, and that is typed over in the same instant. */
+describe.each(DESK_CARDS_IN_ORDER)("Keep mine draws one more of theirs, and it is typed over at once: $name", (d: Door) => {
+  it("the desk is asked about that hole and not about the one it has answered, and both of its own are at the club in the end", async () => {
+    await open(d, [d.third, n, n, n]);
+    await enter(2, d.mine);
+    const save = await nextOut();
+    theClubPuts(2, d.other);
+    theClubPuts(3, d.three);
+    await doing(save.answer);
+    await wait(0);
+    expect(twoFigures(), "CONTROL: asked about hole 2 alone").toEqual([`Mine${d.mine}`, `Theirs${d.other}`]);
+    await wait(2_000);
+    await press("Keep mine");
+    expect(screen()[2], "CONTROL: the answer drew their 3rd").toBe(d.three);
+    await enter(3, d.mine);
+    // Both presses in one save. One that left with the 2nd alone is lost, and the next has them both.
+    let both = await nextOut();
+    for (let i = 0; i < 3 && (posted.at(-1)!.order!.n[1] === null || posted.at(-1)!.order!.n[2] === null); i += 1) {
+      await doing(both.lose);
+      await tryAgain();
+      both = await nextOut();
+    }
+    expect(posted.at(-1)!.card, "CONTROL: one save has the 2nd and the 3rd").toEqual([d.third, d.mine, d.mine, n]);
+    await doing(both.answer);
+    await wait(10);
+    expect({ third: club.held[2], asked: asking(), rows: twoFigures() }).toEqual({ third: d.three, asked: true, rows: [`Mine${d.mine}`, `Theirs${d.three}`] });
+    await press("Keep mine");
+    await settle();
+    const its: Card = [d.third, d.mine, d.mine, n];
+    expect(end()).toEqual({ club: its, screen: its, asked: false });
   });
 });

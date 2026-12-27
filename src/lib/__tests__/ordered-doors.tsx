@@ -320,6 +320,15 @@ export const resultWritten = (winner: "A" | "B" | "H", margin: string, total: nu
   const holes = marginToHoles(winner, margin, total);
   return { holes, resultOnly: resultOnlyColumn(holes, nines), forfeitedBy: "" };
 };
+/** Score entry on that match as the club holds it now. */
+const onThatMatch = (at: ReturnType<typeof aMatchAtTheClub>, scoreInput: "match-result" | "hole-results" | "gross-cards", asksNines = false) => {
+  const none = [null, null, null, null];
+  const entry: EntryMatch = {
+    id: "m1", aId: "a", bId: "b", aName: "Ann Zz", bName: "Ben Zz", aHandicap: 0, bHandicap: 0, groupName: "", round: 1, label: "Match 1", status: "pending",
+    holes: at.held().holes, aStrokes: none, bStrokes: none, writeNo: at.writeNo(), ...(at.held().resultOnly ? { resultOnly: readResultOnly(at.held()) ?? NO_NINES } : {}), ...(asksNines ? { asksNines } : {}),
+  };
+  return <ScoreEntryClient pars={four.pars} strokeIndex={four.strokeIndex} matches={[entry]} format="Match Play" isStaff scoreInput={scoreInput} />;
+};
 /**
  * SCORE ENTRY ON ONE MATCH ENTERED AS A FINAL RESULT, AND THAT MATCH AT THE CLUB (25 Dec 2026). Every answer carries the match as it is
  * held, as `applyMatchResult` and `saveMatchHoles` do. Called in a row, after `aFreshPhoneForEachRow`. `asksNines`: a Nassau reads the match.
@@ -335,14 +344,21 @@ export function aDeskWithAResult(at: ReturnType<typeof aMatchAtTheClub>, asksNin
       const res = at.takesHoles(sent.card as HoleResult[], read as HoleResult[], sent.order);
       return { ok: res.ok, stored: res.holes ?? null, words: res.error ?? "", ...ordered(res) };
     }, (words) => ({ ok: false, stored: null, words }));
-  const screen = () => {
-    const entry: EntryMatch = {
-      id: "m1", aId: "a", bId: "b", aName: "Ann Zz", bName: "Ben Zz", aHandicap: 0, bHandicap: 0, groupName: "", round: 1, label: "Match 1", status: "pending",
-      holes: at.held().holes, aStrokes: none, bStrokes: none, writeNo: at.writeNo(), ...(at.held().resultOnly ? { resultOnly: readResultOnly(at.held()) ?? NO_NINES } : {}), ...(asksNines ? { asksNines } : {}),
-    };
-    return <ScoreEntryClient pars={four.pars} strokeIndex={four.strokeIndex} matches={[entry]} format="Match Play" isStaff scoreInput="match-result" />;
-  };
-  return { ...DESK_GRID, key: "desk result", name: "Score entry's Final result", screen };
+  return { ...DESK_GRID, key: "desk result", name: "Score entry's Final result", screen: () => onThatMatch(at, "match-result", asksNines) };
+}
+/**
+ * SCORE ENTRY ON THE SAME MATCH, WHERE ITS HOLES ARE TAPPED OR ITS STROKES TYPED (27 Dec 2026). Every answer, a refusal too, carries the match as it
+ * is held, a Final result by its own column. A side's strokes are taken as they come: only what they do to the screen is asked here.
+ */
+export function aDeskOnTheMatch(at: ReturnType<typeof aMatchAtTheClub>, scoreInput: "hole-results" | "gross-cards"): Door {
+  club.send = (sent) =>
+    post<Said>(() => {
+      if (sent.id.includes(":")) return { ok: true, stored: [...sent.card], words: "", writeNo: at.writeNo() };
+      const read = sent.from?.find((card) => cardRevision(card) === cardRevision(at.held().holes)) ?? [null, null, null, null];
+      const res = at.takesHoles(sent.card as HoleResult[], read as HoleResult[], sent.order);
+      return { ok: res.ok, stored: at.held().holes, resultOnly: at.held().resultOnly, words: res.ok ? "" : MATCH_CHANGED_ELSEWHERE, ...ordered(res), writeNo: at.writeNo() };
+    }, (words) => ({ ok: false, stored: null, words }));
+  return { ...DESK_GRID, key: "desk match", name: "Score entry on a match", screen: () => onThatMatch(at, scoreInput) };
 }
 
 export const sides = { sides: { ids: ["", ""] as [string, string], names: ["", ""] as [string, string] }, drawnAgain: false, kept: null };
