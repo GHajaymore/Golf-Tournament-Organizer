@@ -100,6 +100,7 @@ test("the secretary draws and publishes the tee sheet; a member sees their time 
     await expect(page.getByRole("button", { name: /^Round 1 · Stroke Play Round/ })).toBeVisible({ timeout: 20_000 });
 
     await open(page, "/dashboard", page.getByRole("button", { name: "Publish to players" }));
+    await live(page.getByRole("button", { name: "Publish to players" }), "Publish to players");
     await page.getByRole("button", { name: "Publish to players" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Publish to players" }).click();
     await expectLaunched(page);

@@ -4,6 +4,7 @@ import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
 import { signedInNow } from "../scripts/session-cookie.mjs";
 import { expectLaunched } from "./end-early";
+import { live } from "./live";
 
 /**
  * ONE "SETTING UP" STEP BEFORE LAUNCH (Ajay, 2026-10-31, gap G1), as the organizer meets it.
@@ -91,6 +92,7 @@ test("a draft with players says Setting up and offers Launch, refused in place w
     await prisma.event.update({ where: { id: event.id }, data: { dates: "Nov 14–15" } });
     await page.goto(`/dashboard?bust=${Date.now()}`);
     await expect(launch).toBeEnabled({ timeout: 30_000 });
+    await live(launch, "Publish to players");
     await launch.click();
     await page.getByRole("dialog").getByRole("button", { name: "Publish to players" }).click();
     await expect.poll(status, { timeout: 20_000, message: "Launch did not launch the draft" }).toBe("live");

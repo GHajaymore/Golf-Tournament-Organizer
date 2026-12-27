@@ -4,6 +4,7 @@ import { watchPageErrors } from "./page-errors";
 import { prisma, makeClub, dropClub, makeEvent, signIn, addDays, dayIn } from "./rounds-fixture";
 import { consoleUrl } from "../src/lib/console-url";
 import { HomeScreen } from "./console/home";
+import { live } from "./live";
 
 /**
  * A PLAYER WITH NO HANDICAP INDEX IN A NET ROUND: THE LAUNCH DIALOG NAMES THEM FIRST (lane N PR A, #1144;
@@ -75,6 +76,7 @@ async function openLaunchDialog(page: Page) {
   await page.goto(`/dashboard?bust=${Date.now()}`);
   const launch = page.getByRole("button", { name: "Publish to players" }).first();
   await expect(launch, "Publish to players is not offered").toBeEnabled({ timeout: 30_000 });
+  await live(launch, "Publish to players");
   await launch.click();
   const dialog = page.getByRole("dialog");
   await expect(dialog, "the launch dialog did not open").toBeVisible({ timeout: 15_000 });
@@ -169,6 +171,7 @@ test.describe("@redesign the shell's Launch dialog names the player with no inde
       // landing there would prove nothing): Entries, a set-up screen whose rail carries the press.
       await page.goto(consoleUrl("/registration", "build"));
       await expect(home.launchButton(), "Publish to players is not offered in the shell").toBeEnabled({ timeout: 30_000 });
+      await live(home.launchButton(), "Publish to players");
       await home.launchButton().click();
       const dialog = home.launchDialog();
       await expect(dialog, "the launch dialog did not open").toBeVisible({ timeout: 15_000 });

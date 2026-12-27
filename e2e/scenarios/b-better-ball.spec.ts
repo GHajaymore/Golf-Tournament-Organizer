@@ -4,6 +4,7 @@ import { appendFileSync, writeFileSync, mkdirSync, readFileSync } from "node:fs"
 import { join } from "node:path";
 import { seed, memberSession, eventFacts, eachKeepsTheirOwn, roundCards, rng, card, MARK, COURSE, COURSE_CITY, createTournament } from "./kit.mjs";
 import { expectLaunched, pressComplete } from "../end-early";
+import { live } from "../live";
 
 /**
  * SCENARIO — tournament B: the Eagle club's Autumn Better-Ball. The
@@ -125,6 +126,7 @@ test("five B", async ({ page, context, baseURL }, testInfo) => {
 
     await test.step("launch, the board public", async () => {
       await open(page, "/dashboard");
+      await live(page.getByRole("button", { name: "Publish to players" }), "Publish to players");
       await page.getByRole("button", { name: "Publish to players" }).click();
       await page.getByRole("dialog").getByRole("button", { name: "Publish to players" }).click();
       await expectLaunched(page);

@@ -157,6 +157,7 @@ test("a new organizer runs a net medal from nothing to a finished board", async 
 
   await test.step("launch", async () => {
     await open(page, "/dashboard");
+    await live(page.getByRole("button", { name: "Publish to players" }), "Publish to players");
     await page.getByRole("button", { name: "Publish to players" }).click();
     const dialog = page.getByRole("dialog");
     /**

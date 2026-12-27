@@ -115,6 +115,7 @@ test("five E", async ({ page, context, baseURL }, testInfo) => {
       await open(page, "/dashboard");
       const launch = page.getByRole("button", { name: "Publish to players" });
       if (await launch.count()) {
+        await live(launch, "Publish to players");
         await launch.click();
         await page.getByRole("dialog").getByRole("button", { name: "Publish to players" }).click();
         await expectLaunched(page);

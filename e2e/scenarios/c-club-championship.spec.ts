@@ -180,6 +180,7 @@ test("five", async ({ page, context, baseURL }, testInfo) => {
 
     await test.step("make the board public and launch", async () => {
       await read(page, "/dashboard", "dashboard-before-launch", 4000);
+      await live(page.getByRole("button", { name: "Publish to players" }), "Publish to players");
       await page.getByRole("button", { name: "Publish to players" }).click();
       await page.getByRole("dialog").getByRole("button", { name: "Publish to players" }).click();
       await expectLaunched(page);

@@ -8,6 +8,7 @@ import { seedOrganizer, teardownOrganizer, medalEmail, MEDAL_PARS, MEDAL_COURSE 
 import { expectLaunched } from "./end-early";
 import { prisma, makeClub, dropClub, makeEvent, signIn } from "./rounds-fixture";
 import { PlayersPage } from "./console/players";
+import { live } from "./live";
 
 /**
  * A MEMBER ENTERS THE CLUB'S COMPETITION FROM THE LINK, AND SCORES THEIR OWN
@@ -159,6 +160,7 @@ test("a member enters from the link, signs in, and scores their own card", async
 
     await test.step("organizer: launch", async () => {
       await open(page, "/dashboard", page.getByRole("button", { name: "Publish to players" }));
+      await live(page.getByRole("button", { name: "Publish to players" }), "Publish to players");
       await page.getByRole("button", { name: "Publish to players" }).click();
       await page.getByRole("dialog").getByRole("button", { name: "Publish to players" }).click();
       await expectLaunched(page);

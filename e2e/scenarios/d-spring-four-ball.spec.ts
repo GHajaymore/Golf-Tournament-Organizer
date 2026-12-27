@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { seed, memberSession, eventFacts, eachKeepsTheirOwn, roundCards, rng, card, MARK, COURSE, COURSE_CITY, createTournament, becomesEnabled } from "./kit.mjs";
 import { expectLaunched, pressComplete } from "../end-early";
 import { openDisclosure } from "../console/index";
+import { live } from "../live";
 
 /**
  * SCENARIO — tournament D: the Eagle club's Spring Four-Ball. The
@@ -146,6 +147,7 @@ test("five D", async ({ page, context, baseURL }, testInfo) => {
 
     await test.step("launch, the board public", async () => {
       await open(page, "/dashboard");
+      await live(page.getByRole("button", { name: "Publish to players" }), "Publish to players");
       await page.getByRole("button", { name: "Publish to players" }).click();
       await page.getByRole("dialog").getByRole("button", { name: "Publish to players" }).click();
       await expectLaunched(page);

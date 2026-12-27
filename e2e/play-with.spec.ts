@@ -3,6 +3,7 @@ import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
 import { seedOrganizer, teardownOrganizer, medalEmail, memberSession, ORGANIZER_EMAIL } from "./organizer-fixture.mjs";
 import { expectLaunched } from "./end-early";
+import { live } from "./live";
 
 /**
  * "CAN I PLAY WITH BRIAR?" — ASKED FROM A PHONE, SEEN BY THE COMMITTEE, AND
@@ -150,6 +151,7 @@ test("a member asks to play with a friend, the committee sees it, and the draw k
     await expect(page.getByRole("button", { name: /^Round 1 · Stroke Play Round/ })).toBeVisible({ timeout: 20_000 });
 
     await open(page, "/dashboard");
+    await live(page.getByRole("button", { name: "Publish to players" }), "Publish to players");
     await page.getByRole("button", { name: "Publish to players" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Publish to players" }).click();
     await expectLaunched(page);

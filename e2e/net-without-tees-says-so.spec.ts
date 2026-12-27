@@ -3,6 +3,7 @@ import { watchPageErrors } from "./page-errors";
 import { prisma, makeClub, dropClub, makeEvent, signIn, CARD_PARS } from "./rounds-fixture";
 import { EventScreen } from "./console/event";
 import { pressRadio } from "./press-radio";
+import { live } from "./live";
 
 /**
  * NET SCORES WITHOUT TEES SAY SO, AS THE SECRETARY MEETS IT (foundation item J27).
@@ -71,6 +72,7 @@ test("a net medal on a course with no tees: the rail and Launch both say scores 
     // CONTROL: rated tees, nothing said.
     let launch = await openDialog();
     await expect(page.getByText(TODO), "the to-do showed with rated tees").toHaveCount(0);
+    await live(launch, "Publish to players");
     await launch.click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("button", { name: "Publish to players" })).toBeVisible({ timeout: 15_000 });
@@ -94,6 +96,7 @@ test("a net medal on a course with no tees: the rail and Launch both say scores 
     await expect(row, "unrated tees hold nothing, yet the track keeps Event details open").toHaveAttribute("data-state", "done");
 
     launch = await openDialog();
+    await live(launch, "Publish to players");
     await launch.click();
     const open = page.getByRole("dialog").getByRole("region", { name: "Still open" });
     await expect(open).toContainText("No tees are set up for the course", { timeout: 15_000 });

@@ -154,6 +154,7 @@ test("a row A045 moved keeps what members saw, launches like any other, and is n
       await open(s, "/dashboard", launch);
       await expect(launch).not.toHaveAttribute("aria-disabled", "true", { timeout: 30_000 });
       await centre(launch);
+      await live(launch, "Publish to players");
       await launch.click();
       const dialog = s.getByRole("dialog");
       await expect(dialog).toBeVisible({ timeout: 15_000 });
