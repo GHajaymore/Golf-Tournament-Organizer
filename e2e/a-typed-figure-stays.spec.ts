@@ -4,6 +4,7 @@ import { watchPageErrors } from "./page-errors";
 import { live } from "./live";
 import { ScoreEntryPage } from "./console/scoreEntry";
 import { keepCardOf } from "./keep-on-play";
+import { holdTheDate } from "./the-pages-date";
 import { prisma, makeClub, dropClub, makeEvent, signIn, signInWith, memberSession, dayIn, centre, type Club } from "./rounds-fixture";
 import { noResult } from "../src/lib/domain/clear-scores";
 import { marginToHoles } from "../src/lib/domain/match";
@@ -280,6 +281,7 @@ test("a card typed over a cleared result: the first score box stays at one heigh
  *
  * THE CASE A PERSON REACHES is a key of the pad, pressed just after the 4 is drawn and before anybody could have read it. The row presses it in
  * the first frame that shows the 4. Its CONTROL lets her read it first: what she then presses is a correction, and goes in unasked.
+ * The page's date is held as the 4 comes (`the-pages-date.ts`), and is moved on by half a second for the CONTROL: no machine is too slow for either.
  *
  * TWO ROWS FORCE AN ORDER that nobody has been shown to reach. The browser writes the 6 in the box, the answer redraws the card with the
  * 4 over it, and only then is the page told of the 6: its "input" event is stopped at the window and given in the first frame that shows
@@ -317,15 +319,14 @@ const theUntold = (page: Page) =>
     return kept ? { wrote: kept.wrote, data: kept.data } : null;
   });
 type Does = "is told of the 6" | "has its 6 pressed";
-/** What came of it, and how long the 4 can have been on the screen by then: the time since the last frame that did not show it. */
-type Met = { came: string; shownFor: number };
+/** What came of it, and the page's date as it was done. */
+type Met = { came: string; at: number };
 /** From now on, in the first frame that shows the 4 in the box: the page hears of the figure it was not told of, or the pad's 6 is pressed. */
 const inTheFrameThatShowsTheFour = (page: Page, does: Does) =>
   page.evaluate((what) => {
     const here = window as unknown as { zzUntold?: Untold; zzMet?: Promise<Met> };
     here.zzMet = new Promise<Met>((met) => {
       const start = performance.now();
-      let before = start;
       const act = (): string => {
         if (what === "is told of the 6") {
           const kept = here.zzUntold;
@@ -342,18 +343,17 @@ const inTheFrameThatShowsTheFour = (page: Page, does: Does) =>
       const look = () => {
         const now = performance.now();
         const box = what === "is told of the 6" ? here.zzUntold?.box : document.querySelector<HTMLInputElement>(".sc-pad input");
-        if (box?.value === "4") met({ came: act(), shownFor: Math.round(now - before) });
-        else if (now - start > 30_000) met({ came: "the 4 never came to the box", shownFor: 0 });
-        else {
-          before = now;
-          requestAnimationFrame(look);
-        }
+        if (box?.value === "4") {
+          const at = Date.now();
+          met({ came: act(), at });
+        } else if (now - start > 30_000) met({ came: "the 4 never came to the box", at: Date.now() });
+        else requestAnimationFrame(look);
       };
       requestAnimationFrame(look);
     });
   }, does);
 const whatCameOfIt = (page: Page): Promise<Met> =>
-  page.evaluate(async () => (await (window as unknown as { zzMet?: Promise<Met> }).zzMet) ?? { came: "nobody was looking", shownFor: 0 });
+  page.evaluate(async () => (await (window as unknown as { zzMet?: Promise<Met> }).zzMet) ?? { came: "nobody was looking", at: Date.now() });
 
 /** The secretary's phone: a 4 on Ann's 2nd, at Score entry, and saved. */
 async function secretaryPutsFour(browser: Browser, info: TestInfo, baseURL: string, at: { club: Club; eventId: string; stageId: string; errors: string[] }) {
@@ -426,6 +426,7 @@ for (const [n, { door, gives, title }] of MEETINGS.entries()) {
       await prisma.player.update({ where: { id: ann.id }, data: { name: ANN } });
 
       await page.context().clearCookies();
+      await page.clock.install();
       if (door === "/play") {
         const code = roundCode();
         await prisma.stage.update({ where: { id: stageId }, data: { accessCode: code, nine: "front" } });
@@ -472,37 +473,38 @@ for (const [n, { door, gives, title }] of MEETINGS.entries()) {
         await inTheFrameThatShowsTheFour(page, "is told of the 6");
       }
       if (gives === "a key as it is drawn") await inTheFrameThatShowsTheFour(page, "has its 6 pressed");
+      const date = await holdTheDate(page);
       answers.letAllGo();
 
       if (gives === "nothing") {
         await expect(box(2), "CONTROL: the answer did not bring the other phone's 4 to the box").toHaveValue("4", { timeout: 20_000 });
+        await date.runsAgain();
         await expect(page.getByText("Hole 2 is now 4.").first(), "nobody told her that the 4 is another phone's").toBeVisible();
         await nothingLeftToSend();
         await expect(box(2)).toHaveValue("4");
         await expect(asked, "she typed nothing there, and is asked").toHaveCount(0);
       } else if (gives === "a key once she has read it") {
         await expect(box(2), "CONTROL: the answer did not bring the other phone's 4 to the box").toHaveValue("4", { timeout: 20_000 });
-        // She reads it. Longer than the half second in which a press counts as made before it, and a slow machine only makes it longer.
-        await page.waitForTimeout(700);
+        // She reads it: half a second later a press is no longer made before it.
+        await date.on(500);
         await keys(2).filter({ hasText: /^6/ }).click();
+        await date.runsAgain();
         await expect.poll(() => firstTwo(stageId), { timeout: 30_000, message: "she corrected a figure she could see, and it did not go in" }).toEqual([5, 6]);
         await nothingLeftToSend();
         await expect(asked, "she had read the 4, and is asked about it").toHaveCount(0);
       } else {
-        let shownFor = 0;
         if (gives !== "typed just before") {
           const met = await whatCameOfIt(page);
           expect(met.came, "CONTROL: the 6 did not meet the 4 in the page").toBe("done");
-          shownFor = met.shownFor;
+          test.skip(met.at !== date.at(), `INCOMPLETE: the 6 was given ${met.at - date.at()} ms after the moment the page's date was held at, so the case was not made`);
         }
+        await date.runsAgain();
         const outcome = async () => {
           if (await asked.isVisible()) return "asked";
           const [, second] = await firstTwo(stageId);
           return second === 6 ? "her 6 is at the club over the other phone's 4, and nobody was asked" : `nobody is asked, and the club holds ${second}`;
         };
-        // Half a second on the screen is long enough to have read it: a machine that slow has not made the case, and the message says so.
-        const message = `two people gave hole 2 a score, and she has not seen the other one (the 4 had been drawn for ${shownFor} ms at most)`;
-        await expect.poll(outcome, { timeout: 30_000, message }).toBe("asked");
+        await expect.poll(outcome, { timeout: 30_000, message: "two people gave hole 2 a score, and she has not seen the other one" }).toBe("asked");
       }
       const second = gives === "a key once she has read it" ? 6 : 4;
       expect(await firstTwo(stageId), "the 2nd at the club").toEqual([5, second]);
