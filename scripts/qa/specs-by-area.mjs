@@ -638,6 +638,8 @@ export const FULL_ONLY = [
   "e2e/roster-handicap-and-field.spec.ts",
   "e2e/roster.spec.ts",
   "e2e/round-code-before-the-script.spec.ts",
+  // 27 Dec 2026: a stake typed on Prizes while the page's script is still on its way is stored with one Enter, on a phone.
+  "e2e/a-stake-typed-before-the-script.spec.ts",
   "e2e/round-code-box-starts-empty.spec.ts",
   "e2e/round-code-certify-and-result.spec.ts",
   "e2e/round-code-decided-match.spec.ts",

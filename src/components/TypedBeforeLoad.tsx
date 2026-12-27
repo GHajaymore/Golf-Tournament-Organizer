@@ -15,7 +15,7 @@ import { TypedBeforeLoadSync } from "./TypedBeforeLoadSync";
  *
  *   1. This tiny script runs the moment the browser reads it — long before the
  *      app's own — and only REMEMBERS which boxes were typed in while nothing
- *      was listening. It changes nothing.
+ *      was listening. It changes nothing anybody sees.
  *   2. `TypedBeforeLoadSync`, once the page is live, tells the page about each
  *      of those boxes, exactly as if the letters had just been typed.
  *
@@ -26,6 +26,10 @@ import { TypedBeforeLoadSync } from "./TypedBeforeLoadSync";
  * would save a stale date over a newer one. A restored value fires no input
  * event; a typed, pasted or password-manager-filled one does.
  *
+ * Every box typed in is marked as well, live or not (`__thqTypedIn`): a box that saves when it is left (`useTypedBoxes`) asks for the
+ * mark as it is taken up, to know that what stands in it is somebody's typing and not what it was drawn with, nor what the browser put
+ * back (27 Dec 2026). The mark is set before the page's own keys are looked for: a letter typed while the page is being taken over counts.
+ *
  * Text boxes only. A tick-box or a dropdown changed that early is left as it
  * is: most of those save the moment they change, and saving on somebody's
  * behalf a second after the page loads is a worse surprise than a switch that
@@ -34,7 +38,7 @@ import { TypedBeforeLoadSync } from "./TypedBeforeLoadSync";
  * There is no Content-Security-Policy yet (`next.config.mjs` says why). The
  * day there is, this inline script needs its nonce like the theme styles do.
  */
-const REMEMBER = `(function(){var k="__thqTyped";if(window[k])return;var seen=window[k]=new Set();document.addEventListener("input",function(e){var t=e.target;if(!t||!t.tagName)return;var keys=Object.keys(t);for(var i=0;i<keys.length;i++){if(keys[i].indexOf("__reactFiber$")===0||keys[i].indexOf("__reactProps$")===0)return;}seen.add(t);},true);})();`;
+const REMEMBER = `(function(){var k="__thqTyped";if(window[k])return;var seen=window[k]=new Set();document.addEventListener("input",function(e){var t=e.target;if(!t||!t.tagName)return;t.__thqTypedIn=1;var keys=Object.keys(t);for(var i=0;i<keys.length;i++){if(keys[i].indexOf("__reactFiber$")===0||keys[i].indexOf("__reactProps$")===0)return;}seen.add(t);},true);})();`;
 
 export function TypedBeforeLoad() {
   return (

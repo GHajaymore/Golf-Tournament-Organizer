@@ -45,6 +45,8 @@ export interface TypedBoxesOf<V> {
   say?: (value: V) => string;
   /** The figure a refusal names (`changed`), as a box holds it; undefined when it names none the box can show. */
   heldAs?: (changed: Record<string, unknown>) => V | undefined;
+  /** This row's box was typed in before the page was live, so no `typing` may come of it: for a form that keeps more than the box as typing begins. */
+  typedEarly?: (row: string) => void;
 }
 
 /**
@@ -112,7 +114,7 @@ function onlyFigure<V>(changed: Record<string, unknown>): V | undefined {
 
 export function useTypedBoxes<V extends string | number>(
   stored: ReadonlyMap<string, V>,
-  { read, write, queue, say = String, heldAs = onlyFigure<V> }: TypedBoxesOf<V>,
+  { read, write, queue, say = String, heldAs = onlyFigure<V>, typedEarly }: TypedBoxesOf<V>,
 ): TypedBoxes<V> {
   /** What each row knows, for a press: always the newest. Written when something happens, NEVER while a screen is being drawn. */
   const rows = useRef(new Map<string, TypedBox<V>>());
@@ -268,7 +270,18 @@ export function useTypedBoxes<V extends string | number>(
         const shows = boxShows(now(row), shownFor(row));
         if (el.ownerDocument.activeElement !== el && read(el) !== shows) put(el, shows);
       }
-      if (!lastShown.current.has(el)) lastShown.current.set(el, read(el)); // what it was drawn with
+      if (!lastShown.current.has(el)) {
+        // The mark is `TypedBeforeLoad`'s: a value the browser put back is nobody's typing, and has none.
+        const typedIn = (el as { __thqTypedIn?: 1 }).__thqTypedIn === 1 && onScreen.current.has(row);
+        const drawnWith = typedIn ? boxShows(now(row), shownFor(row)) : read(el);
+        lastShown.current.set(el, drawnWith);
+        // Typed in before the page was live, the keyboard in it still, and something else in it than the row shows. The typing has begun,
+        // whether or not its event is still to come, and what the person saw is what the row shows, never their own figure (27 Dec 2026).
+        if (typedIn && el.ownerDocument.activeElement === el && read(el) !== drawnWith && !typedOver.current.has(row)) {
+          typedOver.current.set(row, drawnWith);
+          typedEarly?.(row);
+        }
+      }
       return () => {
         there.delete(el);
         // Its last box has gone, and what was typed with it: the next box of the row is one nobody has typed in.

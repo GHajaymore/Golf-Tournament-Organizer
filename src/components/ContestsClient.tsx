@@ -511,19 +511,24 @@ function RoundGames({
    * it then (one fact, Golf's "Piece D, Fable" 1), and a refusal names what the club holds in the line beside it.
    */
   const queue = useSaveQueue();
-  const stakes = useTypedBoxes(new Map(DERIVED_ROWS.map((row) => [row.kind, sideGames.find((g) => g.kind === row.kind)?.buyInCents ?? 0] as const)), {
-    read: (el) => (el.value.trim() ? parse(el.value) : 0),
-    write: (c) => (c ? plain(c) : ""),
-    queue,
-    say: money,
-    heldAs: (changed) => (typeof changed.buyInCents === "number" ? changed.buyInCents : undefined),
-  });
   /**
    * What each game was played for when typing began in its box, the note beside the stake: kept by the form, never read off the row at
    * the press. It stays until the club says yes, so a press after a lost answer still says it; a refusal puts what the club named in its
    * place. The hook keeps the stakes seen, and `stakeSeenAs` gives each its note.
    */
   const noteWhenTyped = useRef(new Map<string, StakeSeen>());
+  const typingBegins = (kind: string) => {
+    const game = sideGames.find((g) => g.kind === kind);
+    if (!noteWhenTyped.current.has(kind)) noteWhenTyped.current.set(kind, { buyInCents: game?.buyInCents ?? 0, stakeNote: game ? game.stakeNote : null });
+  };
+  const stakes = useTypedBoxes(new Map(DERIVED_ROWS.map((row) => [row.kind, sideGames.find((g) => g.kind === row.kind)?.buyInCents ?? 0] as const)), {
+    read: (el) => (el.value.trim() ? parse(el.value) : 0),
+    write: (c) => (c ? plain(c) : ""),
+    queue,
+    say: money,
+    heldAs: (changed) => (typeof changed.buyInCents === "number" ? changed.buyInCents : undefined),
+    typedEarly: typingBegins,
+  });
   const saveStatus = useSaveStatus(pending, error || createSaid || stakeSaid || stakes.anyNotSaved);
   const [adding, setAdding] = useState(false);
   const [kind, setKind] = useState<ContestKind>("closest-pin");
@@ -815,7 +820,7 @@ function RoundGames({
                     defaultValue={game && game.buyInCents ? plain(game.buyInCents) : ""}
                     ref={stakes.box(row.kind)}
                     onInput={(e) => {
-                      if (!noteWhenTyped.current.has(row.kind)) noteWhenTyped.current.set(row.kind, { buyInCents: game?.buyInCents ?? 0, stakeNote: game ? game.stakeNote : null });
+                      typingBegins(row.kind);
                       stakes.typing(row.kind)(e);
                     }}
                     placeholder="0.00"
