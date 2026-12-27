@@ -99,8 +99,8 @@ type GroupScoringProps = {
   me: CardPlayer;
   myStrokes: KeptHole[];
   onSetMine: (hole: number, value: KeptHole) => void;
-  /** The holder's own card's. Theirs is not kept here. */
-  mySeenOn?: SeenOn;
+  /** The holder's own card's. Theirs is not kept here, and nothing on the screen would show that it was left out. */
+  mySeenOn: SeenOn;
   /** Where the holder's own holes are, from `PlayerCard`'s queue. */
   mySync: HoleSync[];
   /** The server's words for a refusal of the holder's own card. */
@@ -300,7 +300,7 @@ function GroupCards({
               return {
                 pickedUp: Object.fromEntries(Object.entries(all).map(([id, card]) => [id, cardPickUps(card, pointsTable)])),
                 seenPickedUp: (id: string, hole: number) => {
-                  const had = (id === me.id ? mySeenOn?.(hole) : seen.current[id]?.(hole)) ?? null;
+                  const had = (id === me.id ? mySeenOn(hole) : seen.current[id]?.(hole)) ?? null;
                   return had && cardPickUps([had.value], pointsTable)[0];
                 },
                 onPickUp: (id: string, hole: number, on: boolean) => {

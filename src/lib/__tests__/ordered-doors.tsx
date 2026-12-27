@@ -6,6 +6,7 @@ import { GroupScoring } from "@/components/GroupScoring";
 import { MatchKeeper } from "@/components/MatchKeeper";
 import { MatchStrokeKeeper } from "@/components/MatchStrokeKeeper";
 import { PlayerCard } from "@/components/PlayerCard";
+import { PlayGroupPart } from "@/components/PlayGroupPart";
 import type { PlayProps } from "@/components/PlayShell";
 import { ScoreEntryClient, type EntryMatch } from "@/components/ScoreEntryClient";
 import { TeamEntryClient } from "@/components/TeamEntryClient";
@@ -411,7 +412,7 @@ const savePartnerByCode: ComponentProps<typeof GroupScoring>["savePartner"] = as
 };
 export const partnersCard = (savePartner: ComponentProps<typeof GroupScoring>["savePartner"], numbered = true, pointsTable: "standard" | null = null) => (
   <GroupScoring
-    {...four} firstHole={nines.page} stageId="s1" yards={[]} me={{ id: "me", name: "Ann Zz" }} myStrokes={[null, null, null, null]} onSetMine={() => {}}
+    {...four} firstHole={nines.page} stageId="s1" yards={[]} me={{ id: "me", name: "Ann Zz" }} myStrokes={[null, null, null, null]} onSetMine={() => {}} mySeenOn={() => null}
     mySync={["sent", "sent", "sent", "sent"]} holding={() => false} savePartner={savePartner} pointsTable={pointsTable}
     partners={[{ id: "ben", name: "Ben Zz", strokes: holed(club.held), revision: cardRevision(club.held), ...(numbered ? { writeNo: row.writeNo } : {}) }]}
   />
@@ -494,6 +495,19 @@ export const PICKED_UP_ON_A_PHONE: Record<"own" | "code" | "partner" | "side", D
   partner: { ...PARTNER_SIGNED_IN, screen: () => partnersCard(undefined, true, "standard") },
   side: SIDE_CARD_IN_ORDER,
 };
+/** Her own ball on the card of the group she keeps, Ben's beside it: each page as it hands that card to `GroupScoring`. */
+const besideBen = () => [{ id: "ben", name: "Ben Zz", strokes: [null, null, null, null], revision: cardRevision([null, null, null, null]), writeNo: 1 }];
+const sheKeepsIt = { group: "Group 1", me: "ann", keeperId: "ann", keeperName: "Ann Zz", epoch: 1, members: [], cards: {} } as unknown as PlayProps["group"];
+export const HER_OWN_IN_A_GROUP: Door[] = [
+  { ...MY_CARD, name: "signed in", screen: () => myCard(true, { pointsTable: "standard", partners: besideBen() }) },
+  {
+    ...ROUND_CODE, id: "ann", name: "by round code",
+    screen: () => {
+      club.part = (given) => (given.part === "keep" ? <PlayGroupPart {...(given as ComponentProps<typeof PlayGroupPart>)} /> : null);
+      return roundCodeInOrder({ card: holed(club.held), scoringBasis: "stableford", roundFormat: STABLEFORD, group: sheKeepsIt, partners: besideBen() });
+    },
+  },
+];
 /** Ann's ball at the desk, on a side's card that takes a pick-up: its cell is a "P", and it has no figure. */
 const teamWithPickUps = () => (
   <TeamEntryClient

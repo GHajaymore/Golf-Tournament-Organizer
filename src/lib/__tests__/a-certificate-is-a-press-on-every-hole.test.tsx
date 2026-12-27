@@ -737,6 +737,18 @@ describe.each(OWN)("a player's own card is certified: $name", (d: Door) => {
       expect({ ...ended(), signed: club.signed.length }, page()).toEqual({ ...certified([5, 4, 4, 4]), signed: 1 });
     });
 
+    /** The phone puts its own clock right just then. A second has gone by for her all the same, and she has read the 7. */
+    it.each([
+      { back: "an hour", by: 3_600_000 },
+      { back: "five seconds", by: 5_000 },
+    ])("their 7 went over her 4, the phone's clock is put back $back, and she presses a second later: one press signs", async ({ by }) => {
+      await drawnNow(WHOLE, () => theClubPuts(2, 7));
+      vi.setSystemTime(Date.now() - by);
+      await wait(1_000);
+      await certify();
+      expect({ ...ended(), signed: club.signed.length }, page()).toEqual({ ...certified([5, 7, 4, 4]), signed: 1 });
+    });
+
     it("CONTROL: their 4 filled the last hole half a second ago: one press signs", async () => {
       await drawnNow([4, 4, 4, n], () => theClubPuts(4, 4));
       await wait(500);

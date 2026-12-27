@@ -568,7 +568,7 @@ describe("a partner's card that changed on their own phone", () => {
     };
     const on = (drawn = await pressable(
       <GroupScoring
-        stageId="s1" holes={3} pars={[4, 4, 4]} yards={[]} strokeIndex={[]} me={{ id: "me", name: "Ann Zz" }} myStrokes={[4, 4, 4]} onSetMine={() => {}}
+        stageId="s1" holes={3} pars={[4, 4, 4]} yards={[]} strokeIndex={[]} me={{ id: "me", name: "Ann Zz" }} myStrokes={[4, 4, 4]} onSetMine={() => {}} mySeenOn={() => null}
         mySync={["sent", "sent", "sent"]} partners={[{ id: "ben", name: "Ben Zz", strokes: [null, null, null], revision: "r0" }]} holding={() => false} savePartner={save}
       />,
     ));

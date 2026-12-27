@@ -297,6 +297,25 @@ describe.each(DESK_CARDS_IN_ORDER)("a press just after somebody else's figure is
     quietly(theirs);
   });
 
+  it("at once, and it is the figure they gave, and another a minute later: it goes in, and nothing is asked", async () => {
+    await theirsIsDrawn(d);
+    await put(2, d.other);
+    await wait(60_000);
+    await enter(2, d.mine);
+    await settle();
+    quietly(mine);
+  });
+
+  it("CONTROL: the same, and somebody has changed it at the club in that minute: theirs stands, and the desk is asked", async () => {
+    await theirsIsDrawn(d);
+    await put(2, d.other);
+    await wait(60_000);
+    theClubPuts(2, d.third);
+    await enter(2, d.mine);
+    await settle();
+    expect({ club: club.held, asked: asking() }).toEqual({ club: [d.third, d.third, d.three, n], asked: true });
+  });
+
   it("at once, and changed again before the club has answered: the desk's own figure covered theirs, so it is still asked", async () => {
     await theirsIsDrawn(d);
     await put(2, d.mine);

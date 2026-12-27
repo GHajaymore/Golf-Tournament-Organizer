@@ -2,12 +2,14 @@ import { describe, expect, it, vi } from "vitest";
 import { SAVE_THEM_NOW } from "@/lib/domain/score-refusal";
 import { RESULT_ONLY_NO_CARD, type ResultOnly } from "@/lib/domain/result-only";
 import { cleanSaveFrom, type SaveFrom } from "@/lib/domain/save-order";
-import { aFreshPhoneForEachRow, club, doing, drawn, n, nextOut, open, out, phone, press, says, screen, secondOut, settle, wait, type Card, type Cell, type Door } from "./lost-score-doors";
+import { aFreshPhoneForEachRow, club, doing, drawn, n, nextOut, open, out, phone, post, press, says, screen, secondOut, settle, wait, type Card, type Cell, type Door } from "./lost-score-doors";
 import {
   aClubThatReadsTheOrder, aDeskOnTheMatch, aDeskWithAResult, aMatchAtTheClub, DESK_FROM_BEFORE, DESK_IN_ORDER, DESK_STROKES_IN_ORDER, DESK_TAPPED_IN_ORDER, holeOnTheCard, posted, pressWho, resultWritten, row, theClubPuts, theFilePuts,
   theirsIsDrawn, theirsIsDrawnOver, theRealCards, turnTo, type MatchHeld,
 } from "./ordered-doors";
 import { act } from "./pressable";
+import type { HeldMatch } from "@/lib/domain/entry-under";
+import { MATCH_CHANGED_ELSEWHERE } from "@/lib/domain/pending-card";
 
 /**
  * AN OLDER PRESS NEVER LANDS OVER A NEWER ONE ON SCORE ENTRY'S MATCH EITHER (24 Dec 2026), and the press after a Clear whose answer
@@ -514,6 +516,58 @@ describe("a stroke just after somebody else's is drawn, in a match at the desk",
     await is(4, d.mine);
     await settle();
     expect(now()).toEqual({ club: card, screen: card, asked: true });
+  });
+});
+
+/**
+ * A SIDE'S CARD IS DRAWN AND THE MATCH IS NOT (27 Dec 2026). A stroke of Ann's is on its way, the desk enters the Final result, which waits behind
+ * it, and goes back to her strokes. The answer to the stroke brings a hole somebody has tapped on the match: the desk's own result is on the screen
+ * until its answer comes, so that hole is not. Her card came with the same answer and is drawn, and a stroke somebody else gave her on it is not yet seen.
+ */
+describe("a stroke just after somebody else's is drawn, with this desk's own Final result still to go", () => {
+  const { d, is, shows } = STROKES;
+  const theirs: Card = [d.third, d.other, d.three, n];
+  const THEIR_HOLE: HeldMatch = { holes: JSON.stringify([n, n, n, "B"]), resultOnly: "", forfeitedBy: "", absentSide: "", scoreStatus: "pending", kept: null };
+  const toldOfHerCard = () => says().includes("Ann Zz: This card was changed elsewhere");
+  const drawnBesideIt = async () => {
+    vi.stubGlobal("confirm", () => true);
+    const itsMatch = () => ({ ...THEIR_HOLE, writeNo: row.writeNo });
+    const takes = club.send!;
+    club.send = async (sent) => ({ ...(await takes(sent)), match: itsMatch() });
+    club.result = () => post<unknown>(() => ({ ok: false, error: MATCH_CHANGED_ELSEWHERE, writeNo: row.writeNo, match: itsMatch() }), (error) => ({ ok: false, error }));
+    await open(d, [d.third, n, n, n]);
+    await is(3, d.three);
+    const save = await nextOut();
+    await press(/Enter it a different way/);
+    await press(/^\s*Final result/);
+    phone.fire(phone.box.all().filter((x) => x.nodeName === "INPUT" && x.props.placeholder === "3&2")[0], "onChange", { target: { value: "2&1" } });
+    await press(/Apply result/);
+    await press(/^\s*Full scorecard/);
+    theClubPuts(2, d.other);
+    await doing(save.answer);
+    await wait(0);
+    const match = { mine: says().includes("Final Ann 2&1"), theirs: says().includes("Ben 1 up") };
+    expect({ screen: shows(), match }, "CONTROL: their stroke is drawn, and their hole of the match is not").toEqual({ screen: theirs, match: { mine: true, theirs: false } });
+  };
+
+  const mine = theirs.map((v, i) => (i === 1 ? d.mine : v));
+
+  it("at once: theirs stands and is on the screen, the desk is told, and the press after that goes in", async () => {
+    await drawnBesideIt();
+    await is(2, d.mine);
+    await settle();
+    expect({ club: club.held, screen: shows(), told: toldOfHerCard() }).toEqual({ club: theirs, screen: theirs, told: true });
+    await is(2, d.mine);
+    await settle();
+    expect({ club: club.held, screen: shows() }).toEqual({ club: mine, screen: mine });
+  });
+
+  it("CONTROL: half a second later: it goes in, and the desk is told nothing of her card", async () => {
+    await drawnBesideIt();
+    await wait(500);
+    await is(2, d.mine);
+    await settle();
+    expect({ club: club.held, screen: shows(), told: toldOfHerCard() }).toEqual({ club: mine, screen: mine, told: false });
   });
 });
 

@@ -11,6 +11,7 @@ import { StrokePlayEntry } from "@/components/StrokePlayEntry";
 import { TeamEntryClient } from "@/components/TeamEntryClient";
 import { cardConflictWords, tapConflictWords, writeWhatChanged, type CardCell, type HoleConflict } from "@/lib/domain/card-write";
 import type { CardOpens } from "@/lib/domain/card-approval";
+import type { HeldMatch } from "@/lib/domain/entry-under";
 import { cardRevision, MATCH_CHANGED_ELSEWHERE, overwritesUnseen, overwritesUnseenFromAll, type HoleSync } from "@/lib/domain/pending-card";
 import { holedIn, type KeptHole } from "@/lib/domain/phone-card";
 import type { ResultOnly } from "@/lib/domain/result-only";
@@ -38,7 +39,7 @@ export type SideSent = Sent & { concession?: string };
  * `stored` null: refused in words, with no card in the answer. `mayHold`: not ok, and the card was in by then, as the server says
  * of a save that failed half way (`notTaken`). A save refused before it arrived has no such word, for nothing was written.
  */
-export type Said = { ok: boolean; stored: Card | null; words: string; mayHold?: boolean; /** What the row says of the signature once the save is in, from a club that keeps one (`ordered-doors`). */ status?: string; /** Refused for the certificate on the card, and whether its player may still open it. */ certified?: CardOpens; /** `stored` is a Final result written out, by the column that says so: from a club that holds one (`aDeskOnTheMatch`). */ resultOnly?: string; /** The Final result the club keeps beneath the holes tapped over it. */ beneath?: { holes: string; resultOnly: string; forfeitedBy: string } } & OrderAnswer;
+export type Said = { ok: boolean; stored: Card | null; words: string; mayHold?: boolean; /** What the row says of the signature once the save is in, from a club that keeps one (`ordered-doors`). */ status?: string; /** Refused for the certificate on the card, and whether its player may still open it. */ certified?: CardOpens; /** `stored` is a Final result written out, by the column that says so: from a club that holds one (`aDeskOnTheMatch`). */ resultOnly?: string; /** The Final result the club keeps beneath the holes tapped over it. */ beneath?: { holes: string; resultOnly: string; forfeitedBy: string }; /** The match as the club holds it, with an answer to a side's strokes: from a row that has one. */ match?: HeldMatch } & OrderAnswer;
 /** The match in one of Score entry's answers, from a club that says its number; the others here give none, as a page from before had none. */
 const asHeld = ({ stored, writeNo, resultOnly = "", beneath }: Said) =>
   stored && writeNo !== undefined ? { match: { holes: JSON.stringify(stored), resultOnly, forfeitedBy: "", absentSide: "", scoreStatus: "pending", kept: beneath ? { ...beneath, by: "holes", absentSide: "", cards: {} } : null, writeNo } } : {};
@@ -231,8 +232,8 @@ vi.mock("@/app/actions/tournament", () => {
       const sent: SideSent = { card, read, id: `${id}:${slot}`, order, ...(concession ? { concession } : {}) };
       const res = await club.send!(sent);
       return res.ok
-        ? { ok: true, ...(order && res.stored ? { card: res.stored } : {}), ...ordered(res) }
-        : { ok: false, error: res.words, ...perhapsHeld(res), ...(res.stored ? { theirs: res.stored } : {}), ...ordered(res) };
+        ? { ok: true, ...(order && res.stored ? { card: res.stored } : {}), ...(res.match ? { match: res.match } : {}), ...ordered(res) }
+        : { ok: false, error: res.words, ...perhapsHeld(res), ...(res.stored ? { theirs: res.stored } : {}), ...(res.match ? { match: res.match } : {}), ...ordered(res) };
     },
     saveMatchHoles: async (id: string, card: Card, from: Card[], _read?: unknown, _seen?: unknown, _concession?: unknown, order?: SaveFrom) => {
       const res = await club.send!({ card, from, id, order });
@@ -385,7 +386,7 @@ const savePartnerByCode: ComponentProps<typeof GroupScoring>["savePartner"] = as
 };
 const partnersCard = (savePartner: ComponentProps<typeof GroupScoring>["savePartner"], status?: string) => (
   <GroupScoring
-    stageId="s1" holes={4} pars={four.pars} yards={[]} strokeIndex={[]} me={{ id: "me", name: "Ann Zz" }} myStrokes={[n, n, n, n]} onSetMine={() => {}}
+    stageId="s1" holes={4} pars={four.pars} yards={[]} strokeIndex={[]} me={{ id: "me", name: "Ann Zz" }} myStrokes={[n, n, n, n]} onSetMine={() => {}} mySeenOn={() => null}
     mySync={["sent", "sent", "sent", "sent"]} holding={() => false}
     partners={[{ id: "ben", name: "Ben Zz", strokes: holed(), revision: cardRevision(figures()), status }]}
     savePartner={savePartner}

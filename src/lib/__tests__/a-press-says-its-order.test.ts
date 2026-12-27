@@ -441,6 +441,101 @@ describe("a press on a hole whose new figure nobody can have read yet", () => {
     });
   });
 
+  /**
+   * THE FIGURE THEY GAVE, GIVEN HERE IN THE SAME MOMENT (27 Dec 2026). The two agree, so there is nothing to judge, and most often no save goes:
+   * the card is as the club holds it. The half second runs out for it as for a hole nobody pressed, and the next score there is made over a 6 that was read.
+   */
+  describe("their own 6, given at once", () => {
+    const agreed = () => {
+      const c = theirsIsDrawn();
+      c.pressed(1, 6);
+      return c;
+    };
+
+    it("is said as of the card that brought it, and so is hole 3, pressed after it", () => {
+      const c = agreed();
+      expect(seen(c, [4, 6, null])).toBe(7);
+      c.pressed(2, 5);
+      expect(seen(c, [4, 6, 5])).toBe(7);
+    });
+
+    it.each([500, 60_000])("and a 4 there %i ms later, with no save between: as of the club's number now, and nothing is left to be seen", (ms) => {
+      const c = agreed();
+      wait(ms);
+      expect(c.pressed(1, 4)).toBe(false);
+      expect([seen(c, [4, 4, null]), c.readAsSeen([4, 6, null])]).toEqual([7, [4, 6, null]]);
+    });
+
+    it("and a 4 there inside the half second: as of before theirs, for nobody has read it yet", () => {
+      const c = agreed();
+      wait(499);
+      c.pressed(1, 4);
+      wait(5_000);
+      expect([seen(c, [4, 4, null]), c.readAsSeen([4, 6, null])]).toEqual([5, [4, null, null]]);
+    });
+
+    it("a 4 at once and then their 6, and a 4 again a minute later: as of the club's number now", () => {
+      const c = theirsIsDrawn();
+      c.pressed(1, 4);
+      wait(2_000);
+      c.pressed(1, 6);
+      wait(60_000);
+      c.pressed(1, 4);
+      expect(seen(c, [4, 4, null])).toBe(7);
+    });
+
+    it("the club's number has moved since, and its card is not on the screen: the 6 is still said as of the card that brought it", () => {
+      const c = theirsIsDrawn();
+      c.answered(undefined, { taken: false, writeNo: 9, readStill });
+      c.pressed(1, 6);
+      expect(seen(c, [4, 6, null])).toBe(7);
+    });
+
+    it("another figure is drawn there afterwards, and is pressed over at once: as of before that one", () => {
+      const c = agreed();
+      wait(60_000);
+      drawnAgain(c, 9, [5, 3, null]);
+      expect(c.seenOn(1)).toEqual({ value: 6 });
+      c.pressed(1, 4);
+      expect(seen(c, [5, 4, null])).toBe(7);
+    });
+
+    it("CONTROL: a blank over somebody else's Clear agrees with no figure of theirs: as of before it, however long no save goes", () => {
+      const c = card();
+      c.answered(undefined, { taken: false, writeNo: 7, readStill });
+      c.wholeDrawn();
+      c.pressed(1, null);
+      wait(60_000);
+      c.pressed(1, 4);
+      expect(seen(c, [null, 4, null])).toBe(5);
+    });
+  });
+
+  /** A phone sets its own clock right, back as well as on, and a round is played with the page open. The half second is half a second all the same. */
+  describe("the phone's clock is put back just after it was drawn", () => {
+    it.each([
+      { back: "an hour", by: 3_600_000 },
+      { back: "five seconds", by: 5_000 },
+    ])("$back: a second later what is there has been seen, and a press is as of the club's number now", ({ by }) => {
+      const c = theirsIsDrawn();
+      c.onScreen();
+      vi.setSystemTime(Date.now() - by);
+      wait(1_000);
+      expect(c.seenOn(1)).toBeNull();
+      c.pressed(1, 4);
+      expect(seen(c, [4, 4, null])).toBe(7);
+    });
+
+    it("CONTROL: pressed at once and then put back: that press covered theirs, and is still as of before it", () => {
+      const c = theirsIsDrawn();
+      c.pressed(1, 4);
+      vi.setSystemTime(Date.now() - 3_600_000);
+      wait(1_000);
+      c.pressed(1, 3);
+      expect(seen(c, [4, 3, null])).toBe(5);
+    });
+  });
+
   /** What keeps the line "Hole 2 is now 6." on the page. */
   describe("a press answers whether anything on this card is still not seen", () => {
     it.each([1, 2])("index %i pressed at once: yes", (hole) => {
@@ -667,6 +762,14 @@ describe("a press on a hole whose new figure nobody can have read yet", () => {
       wait(1_000);
       c.pressed(1, 4);
       expect(saves([4, 4, null])).toEqual(ASKED);
+    });
+
+    it("their own 6 at once, no save goes, and a 4 a minute later: it goes in", () => {
+      const { c, saves } = atTheClub();
+      c.pressed(1, 6);
+      wait(60_000);
+      c.pressed(1, 4);
+      expect(saves([4, 4, null])).toEqual(WRITTEN);
     });
 
     it("a 4 at once, asked, and Keep mine in the same breath: it goes in, and is not asked twice", () => {

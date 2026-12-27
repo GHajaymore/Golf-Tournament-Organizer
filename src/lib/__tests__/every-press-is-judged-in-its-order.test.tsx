@@ -1,13 +1,14 @@
 import { cloneElement } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { cleanSaveFrom, type SaveFrom } from "@/lib/domain/save-order";
 import { aFreshPhoneForEachRow, asking, backTo, club, doing, drawn, enter, end, n, nextOut, open, phone, press, put, reload, says, screen, secondOut, settle, shut, wait, type Cell, type Door } from "./lost-score-doors";
 import {
-  aClubThatReadsTheOrder, FROM_BEFORE, holeOnTheCard, IN_ORDER, MATCH_CARD_IN_ORDER, MY_CARD_IN_ORDER, nines, onTheScreen, PARTNERS_IN_ORDER, PICKED_UP_ON_A_PHONE, place, posted, pressPickedUp, pressWho, ROUND_CODE_IN_ORDER, row,
+  aClubThatReadsTheOrder, FROM_BEFORE, HER_OWN_IN_A_GROUP, holeOnTheCard, IN_ORDER, MATCH_CARD_IN_ORDER, MY_CARD_IN_ORDER, nines, onTheScreen, PARTNERS_IN_ORDER, PICKED_UP_ON_A_PHONE, place, posted, pressPickedUp, pressWho, ROUND_CODE_IN_ORDER, row,
   SIDE_CARD_IN_ORDER, strokes, TAPPED_IN_ORDER, theClubKeepsMarks, theClubPuts, theFilePuts, theirsIsDrawn, theirsIsDrawnOver, theRealCards, turnTo, twoFigures,
 } from "./ordered-doors";
 import { clubHeldKey } from "@/lib/domain/pending-card";
 import { figuresOf, type KeptHole } from "@/lib/domain/phone-card";
+import { act } from "./pressable";
 
 /**
  * AN OLDER PRESS NEVER LANDS OVER A NEWER ONE, AT EVERY PAGE THAT SENDS A SCORE (24 Dec 2026). Written before the pages said an
@@ -505,6 +506,31 @@ describe.each([MY_CARD_IN_ORDER, ROUND_CODE_IN_ORDER, ...PARTNERS_IN_ORDER])("th
   });
 });
 
+/** The two agree and no save need go: what they gave has been read by the time another score is given there. Who won a hole is a switch, so no answer is given twice there. */
+describe.each([MATCH_CARD_IN_ORDER, SIDE_CARD_IN_ORDER, ROUND_CODE_IN_ORDER, MY_CARD_IN_ORDER])("the figure they gave, given here at once: $name", (d: Door) => {
+  const mine = [d.third, d.mine, d.three, n];
+  const agreed = async () => {
+    await theirsIsDrawn(d);
+    await enter(2, d.other);
+    await wait(60_000);
+  };
+
+  it("another score a minute later goes in, and nothing is asked", async () => {
+    await agreed();
+    await enter(2, d.mine);
+    await settle();
+    expect(end()).toEqual({ club: mine, screen: mine, asked: false });
+  });
+
+  it("CONTROL: somebody has changed it at the club since: theirs stands, and the person is asked", async () => {
+    await agreed();
+    theClubPuts(2, d.third);
+    await enter(2, d.mine);
+    await settle();
+    expect({ club: club.held, asked: asking() }).toEqual({ club: [d.third, d.third, d.three, n], asked: true });
+  });
+});
+
 /** The card at the club and on the screen, a hole picked up as a "P" at both, and whether the person is asked. */
 const allStand = (d: Door, card: Cell[], asked: boolean) => expect({ club: club.held, screen: onTheScreen(d), asked: asking() }).toEqual({ club: card, screen: card, asked });
 /** Asked, or told: the club's card stands until the person has answered. What the screen shows meanwhile is the question's own. */
@@ -570,6 +596,52 @@ describe("Picked up, just after somebody else's answer is drawn", () => {
     await enter(2, 6);
     await settle();
     theClubsStands([own.third, "P", own.three, n]);
+  });
+
+  it.each(EACH)("their pick-up is drawn, the phone's clock is put back an hour, and ten seconds go by, $name: she has seen it, and the button takes it off", async (d: Door) => {
+    await theirsIsDrawnOver(d, n, "P");
+    await turnTo(2, d === partner ? "Ben Zz" : undefined);
+    vi.setSystemTime(Date.now() - 3_600_000);
+    await wait(10_000);
+    await pressPickedUp(2);
+    await settle();
+    allStand(d, [d.third, n, d.three, n], false);
+  });
+
+  /**
+   * HER OWN BALL ON A GROUP'S CARD. It is kept by the page around that card, and what she had seen on it is that page's to say (`mySeenOn`):
+   * signed in, `PlayerCard`; by round code, `PlayCardStep`. Both picked up, and hers is pressed as theirs is drawn.
+   */
+  describe.each(HER_OWN_IN_A_GROUP)("her own ball on the group's card, $name", (d: Door) => {
+    const drawnInTheGroup = async (): Promise<void> => {
+      await open(d, [d.third, n, n, n]);
+      const [me, group] = phone.box.all().filter((x) => x.nodeName === "INPUT" && x.props.name === "card-who");
+      if (me) act(() => (group.props.onChange as () => void)());
+      await wait(0);
+      expect(Object.keys(Object.values(drawn.pages)[0].cards ?? {}).sort(), "CONTROL: the group's card is drawn, hers beside Ben's").toEqual(["ann", "ben"]);
+      await enter(3, d.three);
+      const save = await nextOut();
+      theClubPuts(2, "P");
+      await doing(save.answer);
+      await wait(0);
+      expect(onTheScreen(d), "CONTROL: their pick-up is on it").toEqual([d.third, "P", d.three, n]);
+      await turnTo(2, "Ann Zz");
+    };
+
+    it("Picked up at once: it stays picked up, and nothing is asked", async () => {
+      await drawnInTheGroup();
+      await pressPickedUp(2);
+      await settle();
+      allStand(d, [d.third, "P", d.three, n], false);
+    });
+
+    it("CONTROL: half a second later she has seen it, and the button takes it off", async () => {
+      await drawnInTheGroup();
+      await wait(500);
+      await pressPickedUp(2);
+      await settle();
+      allStand(d, [d.third, n, d.three, n], false);
+    });
   });
 
   it.each(EACH)("CONTROL: half a second after their pick-up was drawn, $name: she has seen it, and the button takes it off", async (d: Door) => {

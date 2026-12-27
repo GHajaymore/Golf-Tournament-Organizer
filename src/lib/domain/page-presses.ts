@@ -19,6 +19,7 @@ import { orderOnACopy, type SaveFrom, type SavedCell } from "@/lib/domain/save-o
  * of the club draws something else in a hole nobody can have read it: the hole is NOT YET SEEN, and a press there says the club's number
  * from before that draw. What stood there before is kept as well: the card that save names as read shows it (`readAsSeen`, for the
  * door alone), and a button that takes an answer off, and Certify, are read against it (`seenOn`). In this page's memory and nowhere else.
+ * A press there that gives the club's own new figure agrees with it: it is said as of the card that brought it, and holds nothing open.
  *
  * WHERE THE CLUB'S NUMBER WAS NEVER GIVEN (a page drawn before this, the desk) no order is said, and nothing here changes a thing.
  */
@@ -73,11 +74,16 @@ interface DrawnOver<C extends SavedCell> {
   /** The club's number while `was` was on the screen. */
   asOf: number;
   was: C | null;
-  until: number;
+  /** The club's figure that was drawn, and its number then. Null where a whole match was drawn: a press on that goes over all of it. */
+  now: { value: C | null; no: number } | null;
+  /** When it was drawn. Counted from here, never up to a time set beforehand: a clock put back would leave the hole unread for as long as it went back. */
+  at: number;
   /** It has been on the screen: the half second runs from there, once. */
   drawn: boolean;
   /** The first press on it since, until the club has judged that press. */
   press: number | null;
+  /** The last press on it says the very figure that was drawn. Nothing is left to judge, and no save need go, so this one ends with its half second. */
+  agrees: boolean;
 }
 
 /** What the club answered a save, as far as its presses go. `disputed`: by index. `readStill`: does the club hold on that hole what this save had read, and is the card not certified? */
@@ -112,13 +118,15 @@ export function pressesOnACard<C extends SavedCell>(card: { holes: number; write
   /** The record of a hole nobody can have read yet, or that was pressed before they could and is not judged. */
   const unseen = (hole: number): DrawnOver<C> | null => {
     const record = fresh[hole] ?? null;
-    return record !== null && (record.press !== null || Date.now() < record.until) ? record : null;
+    if (record === null || (record.press !== null && !record.agrees)) return record;
+    const since = Date.now() - record.at;
+    return since >= 0 && since < NOT_YET_SEEN_MS ? record : null;
   };
   /** Something else is in this hole now. Drawn twice before they could read the first, they have still seen only what was there before it. */
-  const drawnIn = (hole: number, was: C | null): DrawnOver<C> | null => {
+  const drawnIn = (hole: number, was: C | null, now: DrawnOver<C>["now"]): DrawnOver<C> | null => {
     if (screenNo === undefined) return null;
     const { asOf, was: before } = unseen(hole) ?? { asOf: screenNo, was };
-    return { asOf, was: before, until: Date.now() + NOT_YET_SEEN_MS, drawn: false, press: null };
+    return { asOf, was: before, now, at: Date.now(), drawn: false, press: null, agrees: false };
   };
   const one = (hole: number, value: C | null, asOf: number | undefined = clubNo): void => {
     if (asOf === undefined || hole < 0 || hole >= holes) return;
@@ -135,9 +143,11 @@ export function pressesOnACard<C extends SavedCell>(card: { holes: number; write
     /** A person pressed: this hole now says this. Called in the handler of the press. Answers whether anything on this card is still not seen, or not judged since. */
     pressed: (hole: number, value: C | null): boolean => {
       const record = unseen(hole);
-      one(hole, value, record?.asOf);
+      // The figure the club was drawn with is said as of that card: of no older one, and of no later one, which may hold something else by now.
+      const agreed = record?.now && same(value, record.now.value) ? record.now : null;
+      one(hole, value, agreed?.no ?? record?.asOf);
       const no = presses[hole]?.no ?? null;
-      fresh = fresh.map((was, i) => (i === hole ? record && { ...record, press: record.press ?? no } : was));
+      fresh = fresh.map((was, i) => (i === hole ? record && { ...record, press: record.press ?? no, agrees: agreed !== null } : was));
       return fresh.some((_, i) => unseen(i) !== null);
     },
     /** What the person had seen on a hole they cannot have read yet, a blank included. Null: they have seen what it shows. */
@@ -147,7 +157,10 @@ export function pressesOnACard<C extends SavedCell>(card: { holes: number; write
     },
     /** The card a save names as read, for the door alone, and only with an order: what the person had seen on each hole pressed before they could read it. */
     readAsSeen: (read: (C | null)[]): (C | null)[] => {
-      const pressedUnread = fresh.map((record) => (record !== null && record.press !== null ? record : null));
+      const pressedUnread = fresh.map((_, i) => {
+        const record = unseen(i);
+        return record !== null && record.press !== null ? record : null;
+      });
       return pressedUnread.some((record) => record !== null) ? read.map((v, i) => (pressedUnread[i] ?? { was: v }).was) : read;
     },
     /** The person has the club's card in front of them, and says these again (Keep mine) or says the club's (Use theirs): each is a press of its own. Answers whether what it numbered goes with an order. */
@@ -174,13 +187,13 @@ export function pressesOnACard<C extends SavedCell>(card: { holes: number; write
       const kept = standing(now);
       const stays = (i: number) => same(was[i] ?? null, now[i] ?? null);
       presses = presses.map((press, i) => (stays(i) ? press : kept[i]));
-      fresh = fresh.map((record, i) => (shown.includes(i) ? null : stays(i) ? record : drawnIn(i, was[i] ?? null)));
+      fresh = fresh.map((record, i) => (shown.includes(i) ? null : stays(i) ? record : drawnIn(i, was[i] ?? null, clubNo === undefined ? null : { value: now[i] ?? null, no: clubNo })));
       screenNo = clubNo;
     },
     /** Somebody else's Final result or Clear is on the screen: every hole is not yet seen, the ones it left as they were too, and a press starts from blank. */
     wholeDrawn: (): void => {
       fresh = fresh.map((_, i) => {
-        const record = drawnIn(i, null);
+        const record = drawnIn(i, null, null);
         return record && { ...record, was: null };
       });
       screenNo = clubNo;
@@ -188,8 +201,8 @@ export function pressesOnACard<C extends SavedCell>(card: { holes: number; write
     /** What was drawn is on the screen now, however long the answer took to get there: the half second is counted from here, once. */
     onScreen: (): void => {
       if (fresh.every((record) => record === null || record.drawn)) return;
-      const until = Date.now() + NOT_YET_SEEN_MS;
-      fresh = fresh.map((record) => (record === null || record.drawn ? record : { ...record, drawn: true, until }));
+      const at = Date.now();
+      fresh = fresh.map((record) => (record === null || record.drawn ? record : { ...record, drawn: true, at }));
     },
     /**
      * The club answered a save that went with `sent`. `writeNo`: its number now. Taken, every press that went is in, written or
