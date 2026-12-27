@@ -301,8 +301,9 @@ describe("a page that numbers a press says what it has drawn, and when it was on
     expect(without, "say what was drawn over what, and that it is on the screen (`domain/page-presses.ts`)").toEqual([]);
   });
 
-  it("how long that is, is read in the one place", () => {
-    expect(filesWhere(/\bNOT_YET_SEEN_MS\b/)).toEqual([PRESSES]);
+  it("how long that is, is judged for a hole in the one place; the question about two scores waits as long, by the same number", () => {
+    expect(filesWhere(/\bNOT_YET_SEEN_MS\b/)).toEqual(["src/components/CardConflict.tsx", PRESSES]);
+    expect(filesWhere(/\bNOT_YET_SEEN_MS\s*=[^=]/), "and it is written down once").toEqual([PRESSES]);
   });
 
   /** The card named as read may show what she had seen. The card this page works on, and the copy the phone keeps, never do. */

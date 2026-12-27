@@ -1,4 +1,6 @@
 import { act, createElement, type ReactElement } from "react";
+import { vi } from "vitest";
+import { NOT_YET_SEEN_MS } from "@/lib/domain/page-presses";
 
 /**
  * A COMPONENT THAT CAN BE PRESSED, WITHOUT A BROWSER (C2b, 11 Dec 2026).
@@ -73,6 +75,9 @@ class FakeNode {
   all(): FakeNode[] { return this.childNodes.flatMap((c) => [c, ...c.all()]); }
 }
 
+/** Is this a button of a question put to the person, and not a control that says why it is refused? */
+const inAQuestion = (n: FakeNode): boolean => n.parentNode !== null && (n.parentNode.props.role === "alertdialog" || inAQuestion(n.parentNode));
+
 class FakeDocument {
   nodeType = 9;
   activeElement: FakeNode | null = null;
@@ -136,9 +141,13 @@ export async function pressable(element: ReactElement) {
         const said = n.getAttribute("aria-label") ?? n.textContent;
         return n.nodeName === "BUTTON" && (typeof name === "string" ? said === name : name.test(said));
       }),
-    /** A real button that is `disabled` takes no click, so neither does this. */
+    /**
+     * A real button that is `disabled` takes no click, so neither does this. Where a question has only just come (`CardConflict`), the
+     * person reads it first: the press waits until its buttons take one, as a browser test's click does. To press sooner, `fire`.
+     */
     press: (n: FakeNode) => {
       if (n.props.disabled) throw new Error(`pressed a disabled control: ${n.getAttribute("aria-label") ?? n.textContent}`);
+      if (n.props["aria-disabled"] === "true" && vi.isFakeTimers() && inAQuestion(n)) act(() => void vi.advanceTimersByTime(NOT_YET_SEEN_MS));
       // Nothing is handed back: a handler that waits for the club returns a promise, and an `act` given one nobody awaits draws no answer.
       act(() => void n.props.onClick?.({ currentTarget: n }));
     },

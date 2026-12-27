@@ -526,8 +526,8 @@ function OneCard({
    * is intermittent and has never been reproduced on demand, so the most that
    * can be said is that one named mechanism for "detached from the DOM" is
    * gone. It is worth doing regardless: one element at one position is simpler
-   * than two that alternate, and `CardConflict` holds no state, so nothing is
-   * preserved across the flip that should not be.
+   * than two that alternate, and all `CardConflict` holds is which question has
+   * been up long enough to be read, so a flip is a new question.
    */
   const open = question && askedNow(question, kept);
   /** An answer to the question: what the club had changed before it is done with, read or not. */

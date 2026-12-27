@@ -744,6 +744,26 @@ describe("a press on a hole whose new figure nobody can have read yet", () => {
       expect(c.answered(sent, { taken: false, writeNo: 8, disputed: [1, 2], readStill: (hole: number) => hole !== 1 })).toEqual([1, 2]);
     });
 
+    /**
+     * TWO ANSWERS, AND BOTH SCORED OVER AT ONCE. Their 6 came first, and is what the club's number counts. The 5 on hole 3 came with the next one, from
+     * a file, and says no number of its own: the press on it goes as of the number the club still has. Left out here, nothing later would show it.
+     */
+    it.each([
+      { what: "nobody has written since", now: 7 },
+      { what: "somebody has written hole 1 since", now: 8 },
+    ])("hole 3 was scored over a file's figure nobody had read, and $what: both", ({ now }) => {
+      const c = card();
+      c.answered(undefined, { taken: false, writeNo: 7, readStill });
+      c.drawnOver([null, null, null], [null, 6, null], []);
+      c.pressed(1, 4);
+      c.answered(undefined, { taken: false, writeNo: 7, readStill });
+      c.drawnOver([null, 4, null], [null, 4, 5], []);
+      c.pressed(2, 3);
+      const sent = c.orderOf([null, 4, 3]);
+      expect([sent?.seen, c.readAsSeen([null, 6, 5])], "CONTROL: it goes as of before the 6, and names both as they were seen").toEqual([5, [null, null, null]]);
+      expect(c.answered(sent, { taken: false, writeNo: now, disputed: [1, 2], readStill })).toEqual([1, 2]);
+    });
+
     it("a save that said no order: the holes as the club gave them; and one that was taken, or was lost: none", () => {
       expect(kept().answered(undefined, { taken: false, writeNo: 7, disputed: [1, 2], readStill })).toEqual([1, 2]);
       const [taken, lost] = [both(), both()];

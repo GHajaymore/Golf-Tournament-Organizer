@@ -26,8 +26,8 @@ import { orderOnACopy, type SaveFrom, type SavedCell } from "@/lib/domain/save-o
 
 const LETTERS = "abcdefghijklmnopqrstuvwxyz0123456789";
 const LONG = 16;
-/** How long a new figure has to be on the screen before a press can be an answer to it. Read here and nowhere else. */
-const NOT_YET_SEEN_MS = 500;
+/** How long something new has to be on the screen before a press can be an answer to it: a figure in a hole, judged here and nowhere else, and the question about two of them (`CardConflict`). */
+export const NOT_YET_SEEN_MS = 500;
 /** How far past a kept copy's last press this page counts on: the page that made it may have pressed since, on another card. */
 export const PAST_A_COPY = 1000;
 
@@ -215,6 +215,7 @@ export function pressesOnACard<C extends SavedCell>(card: { holes: number; write
      * named again. Pressed as of the club's card as it is now, and the club holding there what that save had read, it is not put to them twice.
      * Nor is a score made over a figure they had read, whatever has been written since: left out here it keeps its own number, nothing of a
      * refused save is written, and the next one says that number. Where somebody has written the hole after all, it is asked about then.
+     * One made over a figure they had NOT read is never left out: a file's figure comes with no number of its own, so nothing later would show it.
      */
     answered: (sent: SaveFrom | undefined, answer: AnsweredAs): number[] => {
       const { taken, writeNo } = answer;
@@ -228,6 +229,7 @@ export function pressesOnACard<C extends SavedCell>(card: { holes: number; write
       const answeredAlready = (hole: number): boolean => {
         const press = presses[hole] ?? null;
         if (answer.taken || press === null || writeNo === undefined || press.no !== numbers[hole] || seen >= press.asOf) return false;
+        if (fresh[hole] && fresh[hole].press !== null && !fresh[hole].agrees) return false;
         return (press.again ? press.asOf === writeNo : press.asOf <= writeNo) && answer.readStill(hole);
       };
       const ask = (disputed ?? []).filter((hole) => !answeredAlready(hole));

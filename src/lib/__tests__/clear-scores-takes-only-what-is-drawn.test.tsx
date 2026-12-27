@@ -109,6 +109,8 @@ const strokeIndex = [1, 2, 3, 4];
 let phone: Awaited<ReturnType<typeof pressable>>;
 const settled = () => act(async () => void (await new Promise((done) => setTimeout(done, 20))));
 const press = async (name: RegExp) => {
+  // A question's buttons take no press until it can have been read (`CardConflict`), and the clock here is the real one.
+  for (let i = 0; i < 100 && phone.button(name).props["aria-disabled"] === "true"; i += 1) await settled();
   phone.press(phone.button(name));
   await settled();
 };
