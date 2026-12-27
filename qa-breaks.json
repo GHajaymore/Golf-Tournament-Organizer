@@ -1,0 +1,29 @@
+[
+  {
+    "what": "2 Members: the list asks for more width than a desk has, and the last presses are past its edge",
+    "file": "src/components/people-table.css",
+    "from": ".people-members .people-line { min-width: 104px; overflow-wrap: anywhere; }",
+    "to": ".people-members .people-line { min-width: 560px; overflow-wrap: anywhere; }",
+    "spec": "e2e/members.spec.ts",
+    "grep": "name and presses are on the screen together",
+    "project": "desktop"
+  },
+  {
+    "what": "2 Members: the list is 820px wide again, and the presses are cut at 1024",
+    "file": "src/components/people-table.css",
+    "from": ".people-members .people-name { min-width: 140px; overflow-wrap: anywhere; }",
+    "to": ".table.people-members { min-width: 820px; }\n.people-members .people-name { min-width: 140px; overflow-wrap: anywhere; }",
+    "spec": "e2e/members.spec.ts",
+    "grep": "name and presses are on the screen together",
+    "project": "desktop"
+  },
+  {
+    "what": "3 Staff & access: the Add staff box stays beside the list at 1138, and Remove is past the edge",
+    "file": "src/components/people-table.css",
+    "from": "@media (max-width: 1279px) {",
+    "to": "@media (max-width: 129px) {",
+    "spec": "e2e/club-staff.spec.ts",
+    "grep": "a person on the staff list is whole on the screen",
+    "project": "desktop"
+  }
+]
