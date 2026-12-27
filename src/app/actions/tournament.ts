@@ -139,6 +139,8 @@ import {
   NOT_FINISHED_TO_DISPUTE,
   RESULT_STANDS_MEANWHILE,
   asRead,
+  notFinishedToConfirm,
+  resultInWords,
   sawThisResult,
   saysWhatItWasShown,
   shownMatches,
@@ -147,6 +149,8 @@ import {
   type ShownResult,
   type StrokesSeen,
 } from "@/lib/domain/match-started-from";
+import { holesChangedLines, holesInWords, resultChangedLine, type ConfirmedUnseen } from "@/lib/domain/confirmation-seen";
+import { confirmedUnseen, recordConfirmationOff } from "@/lib/services/confirmation-seen";
 import { CardChangedMeanwhile, cardsOnTheMatch, enteredAgain, heldMatch, judgedMeanwhile, pressesOnTheCards, takeCardsOff, whyLeftOut, whyNotCleared, whyNotJudged, type StandingMatch } from "@/lib/services/match-started-from";
 import { markKnockoutScoreDay, markScoreDay } from "@/lib/services/score-day";
 import { cellsOfRow, sentCells, writeTeamCard } from "@/lib/services/team-card-write";
@@ -4592,7 +4596,7 @@ export async function removeStage(stageId: string, force = false): Promise<{ ok:
  */
 type MatchHolesAnswer =
   | ({ ok: true; holes?: HoleResult[]; match?: HeldMatch; said?: string } & OrderAnswer)
-  | ({ ok: false; error: string; holes?: HoleResult[]; replaced?: HoleResult[]; match?: HeldMatch; wait?: RefusalMarks["wait"] } & OrderAnswer)
+  | ({ ok: false; error: string; holes?: HoleResult[]; replaced?: HoleResult[]; match?: HeldMatch; wait?: RefusalMarks["wait"]; /** Nothing was written: the desk is asked first (`domain/confirmation-seen.ts`). */ confirmed?: ConfirmedUnseen } & OrderAnswer)
   | DrawnAgainRefusal;
 
 export async function saveMatchHoles(
@@ -4607,6 +4611,8 @@ export async function saveMatchHoles(
   concession?: unknown,
   /** Which page sends it, and which press on each hole is its last: `{ p, seen, n }` (`domain/save-order.ts`). Whatever was posted: `pageOf` reads it. */
   from?: unknown,
+  /** The confirmation the desk's page has shown, or "none" (`domain/confirmation-seen.ts`). Whatever was posted. Only Score entry says: LAST, as `from` is of the rest. */
+  confirmation?: unknown,
 ): Promise<MatchHolesAnswer> {
   ({ concession, from } = pressArgumentsInPlace(concession, from));
   // The round was deleted before these holes arrived: final, in the pad's words (`roundSweptUnder`).
@@ -4625,7 +4631,7 @@ export async function saveMatchHoles(
   // by `resolveMatch(list).complete`: an empty list was a finished match, and
   // ["A"] an eighteen-hole match won 1 up
   // (`a-match-result-is-a-card-of-its-length.audit.test.ts`).
-  const columns = { ...ROW_HELD, scoredAt: true, writeNo: true, sends: true, stageId: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, drawnFrom: true, stage: { select: { holes: true, nine: true } } } as const;
+  const columns = { ...ROW_HELD, scoredAt: true, writeNo: true, sends: true, stageId: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, drawnFrom: true, confirmedBy: true, stage: { select: { holes: true, nine: true } } } as const;
   const owner = await prisma.match.findFirst({ where: { id: matchId, eventId }, select: columns });
   if (!owner) throw await notInOpenEvent(eventId, "match");
   // Drawn again since it was asked: this card is not one of the new pair's, so it is not judged among theirs.
@@ -4767,6 +4773,16 @@ export async function saveMatchHoles(
   // (`domain/entry-under.ts`; answered above where the save says what it started from). A page that does not say what it started from has been refused over one above.
   const ruling = rulingOnTappedHoles(owner, JSON.stringify(clean), startedFrom, roundHoles);
   if (ruling.then === "leave") return { ok: true, writeNo, ...(await savedAgain(session, eventId, owner.stageId)), match: heldAs(owner) };
+  // CONFIRMED, AND THIS DESK HAD NOT SEEN IT (27 Dec 2026): nothing is written, the confirmation stays on, and the desk is asked
+  // (`domain/confirmation-seen.ts`). One line for each hole these taps would change; over a Final result no hole was played.
+  const staff = session.role === "admin" || session.role === "assistant";
+  const tapsOver = clean;
+  const askedOf = (row: NonNullable<typeof owner>) =>
+    staff
+      ? confirmedUnseen({ ...row, id: matchId, eventId }, confirmation, ({ names }) => (readResultOnly(row) ? [] : holesChangedLines(was, tapsOver, firstHoleForRound(row.stage), names)))
+      : null;
+  const asked = await askedOf(owner);
+  if (asked) return { ok: false, ...asked, writeNo, match: heldAs(owner) };
   const startOf = await matchStartsFor(eventId);
   const { startHole } = startOf(owner, clean);
   const leaves = ruling.then === "back" ? storedHoles(ruling.entry.holes, roundHoles) : clean;
@@ -4826,7 +4842,15 @@ export async function saveMatchHoles(
     const again = await forThisDraw(press);
     if (!again.ok) return again;
   }
-  if (written.count === 0 && startedFrom !== undefined) return { ok: false, error: MATCH_CHANGED_ELSEWHERE, match: await heldMatch(matchId) };
+  if (written.count === 0 && startedFrom !== undefined) {
+    // Confirmed between the read and the write, and nothing else moved: that desk had not seen it either, so it is asked the same.
+    const now = await prisma.match.findFirst({ where: { id: matchId, eventId }, select: columns });
+    if (now && owner.scoreStatus !== "confirmed" && now.holes === owner.holes && now.resultOnly === owner.resultOnly && now.forfeitedBy === owner.forfeitedBy) {
+      const since = await askedOf(now);
+      if (since) return { ok: false, ...since, writeNo: now.writeNo, match: heldAs(now) };
+    }
+    return { ok: false, error: MATCH_CHANGED_ELSEWHERE, match: await heldMatch(matchId) };
+  }
   if (written.count === 0) {
     const now = await prisma.match.findFirst({ where: { id: matchId, eventId }, select: { scoreStatus: true } });
     if (!now) throw await notInOpenEvent(eventId, "match");
@@ -4834,6 +4858,10 @@ export async function saveMatchHoles(
     throw new ScoreRefused(SIGNED_OFF_MATCH_REFUSAL);
   }
   await recordConcession(eventId, { ...owner, id: matchId }, result, session.name);
+  // A confirmation this write took off is on the record, whichever desk did it and whether or not it was asked (27 Dec 2026).
+  if (staff && ruling.then !== "back") {
+    await recordConfirmationOff({ ...owner, id: matchId, eventId }, readResultOnly(owner) ? "the result" : holesInWords(was, clean, firstHoleForRound(owner.stage)), session.name);
+  }
   await takeBackAwardsIfChanged(eventId, owner.stageId, stood, SCORE_CORRECTED);
   const draw = await drawAgainIfClosed(eventId, owner.stageId);
   if (clean.some((h) => h !== null)) await markScoreDay(eventId, owner.stageId);
@@ -4890,7 +4918,9 @@ export async function applyMatchResult(
    * `pageOf` reads it. LAST: arguments arrive by position, so in either place above a page's concession would be read as an order.
    */
   from?: unknown,
-): Promise<ResultSaved & { match?: HeldMatch }> {
+  /** The confirmation the desk's page has shown, or "none" (`domain/confirmation-seen.ts`). Whatever was posted. Only Score entry says, after `from`. */
+  confirmation?: unknown,
+): Promise<ResultSaved & { match?: HeldMatch; /** Nothing was written: the desk is asked first. */ confirmed?: ConfirmedUnseen }> {
   const { eventId, session } = await requireScoreEntry();
   matchId = String(matchId);
   // A page open across a release says `unpressed` one place earlier: read into its own place before anything is made of either.
@@ -4935,6 +4965,8 @@ export async function applyMatchResult(
   const clears = undone.forfeitedBy !== undefined;
   const asks = { by: pressedBy(session), drew: concession, cup: !clears };
   const pressed = unpressed !== true;
+  // The desk says which confirmation its page has shown (27 Dec 2026): over one it has not, it is asked, and nothing is written.
+  const asksFirst = !player && confirmation !== undefined;
   // The match as it is judged: read again, and judged again, where a save that says its order finds that it has moved (`JUDGED_AT_MOST`).
   let row = match;
   for (let judged = 1; ; judged += 1) {
@@ -4958,6 +4990,13 @@ export async function applyMatchResult(
       if (standing === "stands" || standing === "beneath" || standing === "gone") return { ...(await overConcession({ standing, row, writing: written, phoneOf })), writeNo };
       if (over !== "write") return { ...refusedOver(over), writeNo, match: heldAs(row) };
       if (inOrder.is === "since") return { ...changedSince(row, total), writeNo, match: heldAs(row) };
+      // CONFIRMED, AND THIS DESK HAD NOT SEEN IT: asked of the row as it is judged, so one confirmed while this waited is asked about too.
+      const confirmedAs = { ...row, eventId };
+      const enteredHoles = JSON.stringify(written.holes);
+      const asked = asksFirst
+        ? await confirmedUnseen(confirmedAs, confirmation, (it) => [resultChangedLine(it.standing, resultInWords(enteredHoles, it.startHole, it.names))])
+        : null;
+      if (asked) return { ok: false, ...asked, writeNo, match: heldAs(row) };
       const goesIn = asTheClubHadIt(row, written, pressed);
       /**
        * A PLAYER'S RESULT IS WRITTEN ONLY OVER ONE NOT SIGNED OFF (Security SHOULD 2
@@ -4975,11 +5014,14 @@ export async function applyMatchResult(
       const stood = await resultsUnderAwards(eventId, row.stageId);
       const savedResult = await prisma.match.updateMany({
         // Only over the presses it was judged by, so a later one of its page's is never written over; and one that says no order keeps every press there.
-        where: { id: matchId, eventId, ...asDrawn(drawn.seen, row), ...(player ? { scoreStatus: { not: "confirmed" } } : {}), ...(clears ? { forfeitedBy: row.forfeitedBy, absentSide: row.absentSide } : {}), ...(startedFrom !== undefined ? { holes: row.holes } : {}), sends: row.sends },
+        // A desk that says what it has seen never writes over a confirmation that landed since the row was judged: it is asked about on the next pass.
+        where: { id: matchId, eventId, ...asDrawn(drawn.seen, row), ...(player ? { scoreStatus: { not: "confirmed" } } : {}), ...(asksFirst && row.scoreStatus !== "confirmed" ? { scoreStatus: { not: "confirmed" } } : {}), ...(clears ? { forfeitedBy: row.forfeitedBy, absentSide: row.absentSide } : {}), ...(startedFrom !== undefined ? { holes: row.holes } : {}), sends: row.sends },
         data: { ...STAMPED, sends: inOrder.written, holes: JSON.stringify(written.holes), resultOnly: goesIn.resultOnly, under: "", ...undone, scoreStatus: "pending", scoredAt: new Date(), confirmedById: null, confirmedBy: "", enteredBy: session.name, enteredById: await authorPlayerId(eventId, session), attestedBy: "[]" },
       });
       if (savedResult.count > 0) {
         if (standing === "may-go") await concessionReplaced(row, written, session.name);
+        // A confirmation this result took off is on the record, whichever desk entered it (27 Dec 2026).
+        if (!player) await recordConfirmationOff(confirmedAs, "the result", session.name);
         await markScoreDay(eventId, row.stageId);
         await takeBackAwardsIfChanged(eventId, row.stageId, stood, SCORE_CORRECTED);
         const draw = await drawAgainIfClosed(eventId, row.stageId);
@@ -6305,6 +6347,9 @@ export async function confirmMatch(matchId: string, seen: SeenResult): Promise<C
     if (!signer) return { ok: false, error: "You can only confirm a match you played in." };
     const unseen = await whyNotJudged(match, seen, "confirmed");
     if (unseen) return { ok: false, error: unseen };
+    // A match still being played has no result to sign (`notFinishedToConfirm`, 27 Dec 2026): signed, it took no more holes.
+    const unfinished = notFinishedToConfirm(match, (await matchStartsFor(eventId))(match).startHole, false);
+    if (unfinished) return { ok: false, error: unfinished };
 
     /**
      * THE CLUB'S ATTESTATION RULE, WHICH USED TO BE IGNORED.
@@ -6364,6 +6409,9 @@ export async function confirmMatch(matchId: string, seen: SeenResult): Promise<C
 
   const unseen = await whyNotJudged(match, seen, "confirmed");
   if (unseen) return { ok: false, error: unseen };
+  // The same at the desk, with the way out: a concession, or the final result (`notFinishedToConfirm`).
+  const unfinished = notFinishedToConfirm(match, (await matchStartsFor(eventId))(match).startHole, true);
+  if (unfinished) return { ok: false, error: unfinished };
   const approved = await prisma.match.updateMany({
     where: { id: matchId, eventId, ...asRead(match) },
     data: { scoreStatus: "confirmed", under: "", confirmedById: session.accountId || null, confirmedBy: session.name },
@@ -6412,6 +6460,9 @@ export interface BatchApproval {
  * changed since is left waiting. The answer says which were approved and why each of the others was not: the screen marked
  * every match it had sent as signed off, whatever had become of it here. A list that says of none what it showed comes from a
  * page drawn before this, which would have said they were all signed off already: refused, and told to reload.
+ *
+ * AND ONLY THE ONES THAT ARE OVER (27 Dec 2026). A match still being played has no result to confirm (`notFinishedToConfirm`): it
+ * is left out and named, and the finished ones beside it are approved.
  */
 export async function confirmMatches(shown: ShownResult[]): Promise<BatchApproval> {
   const refused = (error: string): BatchApproval => ({ ok: false, confirmed: 0, approved: [], left: [], error });
@@ -6428,8 +6479,12 @@ export async function confirmMatches(shown: ShownResult[]): Promise<BatchApprova
 
   const sent = shownMatches(shown);
   if (sent.size > 0 && ![...sent.values()].some(saysWhatItWasShown)) return refused(APPROVED_FROM_AN_OLDER_PAGE);
-  const here = await prisma.match.findMany({ where: { id: { in: [...sent.keys()] }, eventId }, select: { id: true, ...MATCH_STANDS } });
-  const waiting = here.filter((m) => sawThisResult(sent.get(m.id), m));
+  const here = await prisma.match.findMany({
+    where: { id: { in: [...sent.keys()] }, eventId },
+    select: { id: true, stageId: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, absentSide: true, ...MATCH_STANDS },
+  });
+  const startOf = await matchStartsFor(eventId);
+  const waiting = here.filter((m) => sawThisResult(sent.get(m.id), m) && notFinishedToConfirm(m, startOf(m).startHole, true) === null);
   const signed = await prisma.match.updateManyAndReturn({
     where: {
       // Beside the eventId that bounds them, so `audit-idor.test.ts` reads both in one clause. An empty list updates nothing.

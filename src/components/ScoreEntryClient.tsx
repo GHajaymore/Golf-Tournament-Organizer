@@ -62,6 +62,7 @@ import {
   type Works,
 } from "@/lib/domain/match-save";
 import type { HeldMatch } from "@/lib/domain/entry-under";
+import type { ConfirmationSeen, ConfirmedUnseen } from "@/lib/domain/confirmation-seen";
 import { approvedWords, holesIn, matchesStartedFrom, strokesStartedFrom, type SeenResult } from "@/lib/domain/match-started-from";
 import { useKeptTyping } from "./useKeptTyping";
 import { NotSavedYet } from "./NotSavedYet";
@@ -98,6 +99,7 @@ import { Icon } from "./Icon";
 import { MicNote } from "./MicNote";
 import { ConcessionBeneath } from "./ConcessionBeneath";
 import { ConfirmButton } from "./ConfirmButton";
+import { DeskConfirmedMatch } from "./DeskConfirmedMatch";
 import { startDictation, type Dictation } from "@/lib/dictation";
 import { holeNumber, holesNamed } from "@/lib/domain/hole-number";
 import { formatDayAt } from "@/lib/domain/locale";
@@ -517,6 +519,39 @@ function EntryScreen({
     Object.fromEntries(matches.map((m) => [m.id, m.status])),
   );
   const setStatus = (id: string, s: string) => setStatusById((prev) => ({ ...prev, [id]: s }));
+  /**
+   * THE CONFIRMATION THIS SCREEN HAS SHOWN, by match (Golf Product Lead, 27 Dec 2026; `domain/confirmation-seen.ts`): the result it
+   * drew as Confirmed, confirmed itself, or was told of by the club. Every save of a match's holes or its Final result says it, or
+   * that there is none, and over one this screen has not shown the club writes nothing and the desk is asked. Not a score: nothing
+   * is drawn from it. A tap puts the badge to "Pending confirmation" before the club answers, and this is still what was seen.
+   */
+  const [confirmedShown] = useState(
+    () => new Map<string, ConfirmationSeen>(matches.filter((m) => m.status === "confirmed").map((m) => [m.id, { card: m.holes, forfeitedBy: m.forfeitedBy ?? "" }])),
+  );
+  const confirmationOf = (id: string): ConfirmationSeen | "none" => confirmedShown.get(id) ?? "none";
+  /** The club said how a match stands: Confirmed is a confirmation this screen shows from now on, and anything else is none. */
+  const heardStanding = (id: string, held: HeldMatch) => {
+    setStatus(id, held.scoreStatus);
+    if (held.scoreStatus === "confirmed") confirmedShown.set(id, { card: holesIn(held.holes), forfeitedBy: held.forfeitedBy });
+    else confirmedShown.delete(id);
+  };
+  /**
+   * The question the desk is asked about one, and the way to answer it. The save that was refused waits for the answer: Keep ends
+   * it as refused, and the club's card is drawn; Change it sends it again, saying which confirmation the yes is for.
+   */
+  const [confirmedAsk, setConfirmedAsk] = useState<{ id: string; match: string; said: string[]; answer: (change: boolean) => void } | null>(null);
+  const changeConfirmed = (id: string, match: string, asked: ConfirmedUnseen) =>
+    new Promise<boolean>((resolve) => {
+      setConfirmedAsk((open) => {
+        // One question at a time: the save that asked before this one is kept as the club has it.
+        open?.answer(false);
+        return { id, match, said: asked.said, answer: resolve };
+      });
+    });
+  const answerConfirmed = (change: boolean) => {
+    confirmedAsk?.answer(change);
+    setConfirmedAsk(null);
+  };
   /** The match two cards make, by this round's strokes. */
   const worksOf = (m: EntryMatch): Works => (a, b) => {
     const index = m.strokeIndex?.length ? m.strokeIndex : strokeIndexProp;
@@ -899,6 +934,10 @@ function EntryScreen({
       }
       return next;
     });
+    // Each of those is a confirmation this screen now shows, of the result it listed.
+    for (const { id, card, forfeitedBy } of listed) {
+      if (res.approved.includes(id) || res.left.some((left) => left.id === id && left.is === "signed-off")) confirmedShown.set(id, { card, forfeitedBy });
+    }
     const named = (id: string) => {
       const m = matches.find((x) => x.id === id);
       return m ? versusOf(m) : "A match";
@@ -1300,6 +1339,21 @@ function EntryScreen({
     let order = presses.ofTheMatch(match, press, next);
     let held: HeldMatch | undefined;
     let over: SaidOver[] = [];
+    // Which confirmation this screen has shown of it, as of the press: the yes to the question names the one it was asked about.
+    let says: ConfirmationSeen | "none" = confirmationOf(id);
+    let keptConfirmed = false;
+    /** Asked about a confirmation this screen had not shown: false to keep it, and true once the yes is what the next send says. */
+    const sendsAgain = async (asked: ConfirmedUnseen | undefined): Promise<boolean> => {
+      if (!asked) return false;
+      if (!(await changeConfirmed(id, versusOf(m), asked))) {
+        keptConfirmed = true;
+        return false;
+      }
+      says = { ...asked.seen, by: asked.by };
+      // Said again, over what the person has now been shown: another press.
+      order = presses.ofTheMatch(match, press, next);
+      return true;
+    };
     const heard = <T extends { ok: boolean; match?: HeldMatch; notIn?: number[]; own?: number[] }>(res: T): T => {
       held = res.match;
       presses.matchAnswered(order, res);
@@ -1310,14 +1364,23 @@ function EntryScreen({
     };
     const answered = (answer: SaveAnswer) => {
       happened(m, { is: "answered", seq, answer, match: held, inOrder: order !== undefined });
-      if (held) setStatus(id, held.scoreStatus);
+      if (held) heardStanding(id, held);
+      // Kept as confirmed: the hole typed here is dropped because the desk said so, and nothing is missing.
+      if (keptConfirmed) setTakenOff((prev) => Object.fromEntries(Object.entries(prev).filter(([key]) => key !== id)));
       if (over.length > 0) setSaveNote(`${versusOf(m)}: ${changedElsewhereWords(over, firstHoleOf(m), { a: m.aName, b: m.bName })}`);
     };
     if (!result) {
       setStatus(id, "pending");
       // Whose concession the screen drew where the hole was tapped: only then may a card it wins be set over it. Sent again, it says none.
       const concession = press === "tap" ? concessionMark(m) : "";
-      save(async () => heard(await saveMatchHoles(id, card, presses.startedAsSeen(order, from, next), undefined, seenOf(m), concession, ...inOrder(order))), { id, part: "holes", match: { sent: match, press } }, answered);
+      const tap = async () => {
+        for (;;) {
+          held = undefined;
+          const res = heard(await saveMatchHoles(id, card, presses.startedAsSeen(order, from, next), undefined, seenOf(m), concession, order, says));
+          if (!(await sendsAgain("confirmed" in res ? res.confirmed : undefined))) return res;
+        }
+      };
+      save(tap, { id, part: "holes", match: { sent: match, press } }, answered);
       return;
     }
     const { winner: by, margin: score } = result;
@@ -1344,7 +1407,12 @@ function EntryScreen({
       let concession = press === "result" ? concessionMark(m) : "";
       for (;;) {
         held = undefined;
-        const res = heard(await applyMatchResult(id, by, score, sent, started, seenOf(m), concession, false, ...inOrder(order)));
+        const res = heard(await applyMatchResult(id, by, score, sent, started, seenOf(m), concession, false, order, says));
+        // Confirmed since this screen drew it: asked, and only a yes sends the result again.
+        if (res.confirmed) {
+          if (await sendsAgain(res.confirmed)) continue;
+          return res;
+        }
         if (res.ok && res.notIn) return { ...res, ok: false, error: MATCH_CHANGED_ELSEWHERE };
         // The nines the answer holds, never the ones sent (Golf's ruling d3, 25 Dec 2026).
         const theirs = res.changed?.nines;
@@ -1394,6 +1462,7 @@ function EntryScreen({
           return;
         }
         setStatus(id, res.status);
+        if (res.status === "confirmed") confirmedShown.set(id, seen);
         setSaveNote(
           res.status === "confirmed"
             ? ""
@@ -1448,6 +1517,7 @@ function EntryScreen({
           return;
         }
         setStatus(id, "pending");
+        confirmedShown.delete(id);
       } catch (err) {
         failedBecause(id, err, "That result could not be reopened.");
       } finally {
@@ -1696,7 +1766,7 @@ function EntryScreen({
     const ask = pressesOf(m).sideAnswered(slot, order, res, read);
     // Refused because the match was drawn again, there is neither: only the words, and nothing is stored.
     const match = "match" in res ? res.match : undefined;
-    if (match) setStatus(m.id, match.scoreStatus);
+    if (match) heardStanding(m.id, match);
     if (res.ok) {
       const { card: stored, notIn } = res;
       const { now: before, off = [] } = nowOf(m).sides[slot];
@@ -2934,6 +3004,20 @@ function EntryScreen({
                 )}
               </div>
               {noteAt === "review" && <div style={{ flexBasis: "100%" }}>{statusLine}</div>}
+            </div>
+          )}
+
+          {/* CONFIRMED SINCE THIS SCREEN DREW IT: nothing was saved, and the desk is asked, by the match's name (it may not be the one open). */}
+          {confirmedAsk && (
+            <div style={{ marginTop: 12, minWidth: 0 }} ref={(box) => void box?.scrollIntoView?.({ block: "nearest" })}>
+              <DeskConfirmedMatch
+                key={confirmedAsk.id}
+                match={confirmedAsk.match}
+                said={confirmedAsk.said}
+                busy={false}
+                onKeep={() => answerConfirmed(false)}
+                onChange={() => answerConfirmed(true)}
+              />
             </div>
           )}
 

@@ -555,6 +555,9 @@ export const FULL_ONLY = [
   "e2e/match-card-stale-phone.spec.ts",
   // A match sent off the 10th in a shotgun, kept on a player's phone: over at 5&4 on the 5th there and on Score entry (12 Dec).
   "e2e/a-match-off-the-tenth-is-won-on-the-fifth.spec.ts",
+  // 27 Dec 2026: Confirm result refused on a match that is not over (the desk, and its player), and a desk that had not seen a confirmation asked
+  // before its hole takes it off (Keep the confirmed result, Change it, the line in Recent changes).
+  "e2e/a-match-is-confirmed-when-it-is-over.spec.ts",
   "e2e/match-kept-by.spec.ts",
   // n13: a final drawn again while phones and Score entry show the old one (refused in words, one press to open it, Got it), and a card the
   // club will never take, found after its match is gone, never sent again (the round code and My match).

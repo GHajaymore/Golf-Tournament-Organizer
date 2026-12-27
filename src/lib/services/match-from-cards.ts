@@ -38,6 +38,7 @@ import { keptOnceWorked } from "@/lib/services/match-started-from";
 import { matchStartsFor } from "@/lib/services/match-start";
 import { concessionTerms, overTheConcession, recordConcession } from "@/lib/services/concession-kept";
 import { NOBODYS_PRESS, type WhosePress } from "@/lib/domain/concession-stands";
+import { recordConfirmationOff } from "@/lib/services/confirmation-seen";
 import { refuseScoreWriteIfCompleted } from "@/lib/services/tournament-status";
 import { MATCH_KEPT_COMPLETED, matchKeptClosed } from "@/lib/domain/course-after-scores-words";
 import { leagueOf } from "@/lib/domain/league-of";
@@ -178,7 +179,7 @@ async function storeFromCards(
   for (let i = 0; i < 8; i += 1) {
     const row = await prisma.match.findFirst({
       where: { id: match.id, eventId },
-      select: { ...ROW_HELD, scoredAt: true, teamAId: true, teamBId: true, playerAId: true, playerBId: true, ...IN_ORDER },
+      select: { ...ROW_HELD, scoredAt: true, teamAId: true, teamBId: true, playerAId: true, playerBId: true, confirmedBy: true, ...IN_ORDER },
     });
     if (!row) break;
     if (!drawnAsSeen({ now: sidesOf(row), seen, slotted: true, drawnAgain: false })) return true;
@@ -192,6 +193,8 @@ async function storeFromCards(
     });
     if (count > 0) {
       await recordConcession(eventId, { ...row, id: match.id, stageId: match.stageId }, wrote, enteredBy.name);
+      // A card saved over a confirmed match took the confirmation off: on the record, as a tapped hole is (27 Dec 2026). A file names its own.
+      if (judged && row.holes !== worked.holes) await recordConfirmationOff({ ...row, id: match.id, eventId, stageId: match.stageId }, "the card", enteredBy.name);
       // Its own result: a card that landed meanwhile is worked over it.
       judged?.add(standsKey(worked));
       return true;
