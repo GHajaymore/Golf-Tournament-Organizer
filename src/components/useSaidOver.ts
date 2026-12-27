@@ -3,6 +3,8 @@ import { useStateHere } from "./useStateHere";
 import { sameHole, type AnyHole, type SaidOver } from "@/lib/domain/card-write";
 
 const ONE_CARD = "";
+/** What is waiting to be read, card by card, as the screen that keeps it holds it. */
+export type ToldKept = ReturnType<typeof useStateHere<Record<string, SaidOver[]>>>;
 
 /**
  * THE PRESSES HERE THAT ARE NOT ON THE CARD (24 Dec 2026). A press may reach the club, its answer be lost, and somebody else change
@@ -19,10 +21,16 @@ export function useSaidOver(cells: readonly (AnyHole | null)[]) {
   };
 }
 
-/** The same on a screen with several cards: each card's own, by its id. */
-export function useSaidOverCards(cellsOf: (id: string) => readonly (AnyHole | null)[]) {
-  const [told, setTold] = useStateHere<Record<string, SaidOver[]>>({});
+/**
+ * The same on a screen with several cards: each card's own, by its id. `keptBy`: the screen above that keeps them (its `kept`), where
+ * this one goes and comes back.
+ */
+export function useSaidOverCards(cellsOf: (id: string) => readonly (AnyHole | null)[], keptBy?: ToldKept) {
+  const here = useStateHere<Record<string, SaidOver[]>>({});
+  const kept = keptBy ?? here;
+  const [told, setTold] = kept;
   return {
+    kept,
     of: (id: string): SaidOver[] =>
       (told[id] ?? []).flatMap((h): SaidOver[] => {
         const now = cellsOf(id)[h.index] ?? null;

@@ -38,6 +38,10 @@ const club = vi.hoisted(() => {
     otherEvent: "",
     /** The matches each stroke and each Clear said it may have started from. */
     named: [] as unknown[],
+    /** The pair each stroke said it was typed for. */
+    seen: [] as unknown[],
+    /** The pair m1 is now, as it is said, once it has been drawn again: a stroke typed for another is refused in words. */
+    pair: "",
     /** The stroke cards each Clear said its screen had. */
     strokes: [] as unknown[],
     /** Whether each stroke said the match on the screen stands over it. */
@@ -108,8 +112,10 @@ vi.mock("@/app/actions/tournament", async () => {
         const error = `Not saved. This match has been entered somewhere else since you opened it: ${by === `${id}a` ? names.a : names.b} conceded. Reload to see it. If that is wrong, enter the result again.`;
         return { ok: false, error, changed: { holes: held.holes, result: true, conceded: true }, match: { ...heldAs(clubRow(held)), forfeitedBy: by } };
       }),
-    saveMatchScorecard: (id: string, slot: "A" | "B", sent: (number | null)[], read: (number | null)[], _seen?: unknown, from?: HoleResult[][], stands = false) =>
+    saveMatchScorecard: (id: string, slot: "A" | "B", sent: (number | null)[], read: (number | null)[], seen?: unknown, from?: HoleResult[][], stands = false) =>
       at("strokes", [id, slot, sent], () => {
+        club.seen.push(seen);
+        if (club.pair !== "" && JSON.stringify(seen) !== club.pair) return { ok: false, error: "This match was drawn again." };
         club.named.push(from);
         club.stands.push(stands);
         const works = (a: (number | null)[], b: (number | null)[]) => deriveNetHoles(a, b, 0, 0, [1, 2, 3, 4]);
@@ -226,7 +232,7 @@ const onAPhone = (cards: { A?: (number | null)[]; B?: (number | null)[] }) => {
 
 beforeEach(async () => {
   vi.useFakeTimers();
-  Object.assign(club, { next: [], calls: [], held: {}, hold: "", rework: null, named: [], strokes: [], stands: [], meanwhile: null, concedes: [], conceded: "" });
+  Object.assign(club, { next: [], calls: [], held: {}, hold: "", rework: null, named: [], seen: [], pair: "", strokes: [], stands: [], meanwhile: null, concedes: [], conceded: "" });
   phone = await pressable(<i />);
   vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
 });
@@ -2136,6 +2142,53 @@ describe("a Final result on the desk", () => {
       expect(thereIs(SAVE)).toBe(false);
     });
 
+    /** At most one save waits for each side (26 Dec 2026): what the match becomes while it waits. */
+    it("a change of course chosen while one stroke is out and two more wait: it goes after them all, and a stroke typed after it does not go before it", async () => {
+      await open("gross-cards", theMatch("m1"));
+      club.hold = "strokes";
+      for (const [hole, v] of [[0, 5], [1, 6], [2, 7]] as const) {
+        typeIn("A", hole, v);
+        await wait();
+      }
+      await choose("c2");
+      typeIn("A", 3, 4);
+      await wait();
+      expect(phone.text(), "CONTROL: the match is being changed, so it takes no score").toContain(LATE);
+      expect(club.calls.map((c) => c.name), "CONTROL: only the first has left").toEqual(["strokes"]);
+      await arrives();
+      expect(club.calls.map((c) => c.name)).toEqual(["strokes", "strokes", "venue"]);
+      expect([sent("strokes").at(-1), club.held.m1.sides.A], "the one that waited had both").toEqual([["m1", "A", [5, 6, 7, n]], [5, 6, 7, n]]);
+      typeIn("A", 3, 4);
+      await wait();
+      expect(club.held.m1.sides.A).toEqual([5, 6, 7, 4]);
+      expect(sent("strokes")).toHaveLength(3);
+      expect(phone.text()).toMatch(SAYS_SAVED);
+    });
+
+    it("the match drawn again as another pair while one stroke is out and two more wait: none of them goes on the new pair's card, and all three are said", async () => {
+      await open("gross-cards", theMatch("m1"));
+      club.hold = "strokes";
+      for (const [hole, v] of [[0, 4], [1, 5], [2, 3]] as const) {
+        typeIn("A", hole, v);
+        await wait();
+      }
+      club.pair = JSON.stringify(["m1c", "m1d"]);
+      await drawnAgain("gross-cards", theMatch("m1", { aId: "m1c", bId: "m1d", aName: "Cat Xx", bName: "Dee Ww", drawnAgain: true }));
+      await arrives();
+      expect(club.seen, "the one that was out and the one that waited, each for the pair they were typed for").toEqual([["m1a", "m1b"], ["m1a", "m1b"]]);
+      expect(club.held.m1.sides, "nothing of them is at the club").toEqual({ A: BLANK, B: BLANK });
+      expect(phone.text()).toContain("for Ann Zz v Ben Yy was not put back");
+      expect(phone.text()).toContain("hole 1: 4, hole 2: 5, hole 3: 3");
+      expect(phone.text()).not.toMatch(SAYS_SAVED);
+      await press("Got it");
+      expect(drawn.now!.cards.A, "the new pair's card is blank").toEqual(BLANK);
+      typeIn("A", 0, 6);
+      await wait();
+      expect(club.seen.slice(2)).toEqual([["m1c", "m1d"]]);
+      expect(club.held.m1.sides).toEqual({ A: [6, n, n, n], B: BLANK });
+      expect(phone.text()).toMatch(SAYS_SAVED);
+    });
+
     // The answer wiped it, and said Saved.
     it.each([
       { what: "a hole", by: "Clear" }, { what: "a stroke", by: "Clear" }, { what: "a stroke", by: "a change of course" },
@@ -2298,7 +2351,8 @@ describe("a Final result on the desk", () => {
       expect(says2and1()).toBe(false);
     });
 
-    it("scores read out after a stroke typed while the mic was listening: they go after it, not over it", async () => {
+    // They went after it until 26 Dec 2026. The "four" may have been for either hole, and nobody can know (Golf): said again, it is safe.
+    it("a stroke typed while the mic was listening stops it: it is on the card, and nothing read out goes in", async () => {
       const mic: { onresult?: (e: { results: { transcript: string }[][] }) => void; start: () => void; stop: () => void } = { start: () => {}, stop: () => {} };
       vi.stubGlobal("SpeechRecognition", function listens() {
         return mic;
@@ -2309,7 +2363,8 @@ describe("a Final result on the desk", () => {
       await stroke(5);
       act(() => mic.onresult!({ results: [[{ transcript: "four" }]] }));
       await wait();
-      expect(club.held.m1.sides.A).toEqual([5, 4, n, n]);
+      expect(club.held.m1.sides.A).toEqual([5, n, n, n]);
+      expect(phone.text()).toContain("You put a score in by hand, so the microphone stopped. Nothing you said was put in.");
     });
   });
 });

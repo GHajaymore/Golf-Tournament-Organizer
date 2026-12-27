@@ -33,6 +33,7 @@ import {
   type BracketMatch,
   type DrawAsked,
   type DrawAskedOver,
+  type GoneFromATie,
   type TieNamed,
 } from "@/lib/domain/bracket";
 import { dividedAgainAs, parseFlightPlan, planWithoutLeavers, serializeFlightPlan } from "@/lib/domain/bracket-flights";
@@ -1281,18 +1282,23 @@ export async function whatTheDrawAnswered(db: Prisma.TransactionClient, eventId:
     return ruledOut ? drawnWithoutWords(named(now.filter((id) => !before.includes(id))), named(out)) : again;
   }
   const reported = asked === "reported" ? reportedTies(state, (await knockoutHasBeenPlayed(db, eventId)).reportKeys) : [];
-  const draws = bracketDraws(state.brackets);
-  const here = new Set(state.confirmed.map((p) => p.id));
   return drawAskedWords(
     asked,
-    state.players.flatMap((p) => {
-      if (p.status === "confirmed") return [];
-      const tie = myTie(draws, p.id);
-      // Both gone from one tie is nobody's walkover: the Committee decides it.
-      return tie?.state === "to-play" && here.has(tie.opponentId ?? "") ? [{ name: p.name, disqualified: p.status === "disqualified", opponent: tie.opponent }] : [];
-    }),
+    walkoversDue(state),
     reported,
   );
+}
+
+/** Everybody who has left with his tie still to play against somebody who is here: a walkover, whatever the scores or the card say. */
+export function walkoversDue(state: EventState): GoneFromATie[] {
+  const draws = bracketDraws(state.brackets);
+  const here = new Set(state.confirmed.map((p) => p.id));
+  return state.players.flatMap((p) => {
+    if (p.status === "confirmed") return [];
+    const tie = myTie(draws, p.id);
+    // Both gone from one tie is nobody's walkover: the Committee decides it.
+    return tie?.state === "to-play" && here.has(tie.opponentId ?? "") ? [{ name: p.name, disqualified: p.status === "disqualified", opponent: tie.opponent }] : [];
+  });
 }
 
 /**

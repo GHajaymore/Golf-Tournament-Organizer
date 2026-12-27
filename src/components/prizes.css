@@ -1,0 +1,27 @@
+/*
+ * THE PRIZE LIST: a table on a wide screen, one prize a row on a phone. Its own sheet, imported by `PrizesClient`, so that a player's
+ * card never downloads it: the card's style is held to a weight (`e2e/every-figure-explains-itself.spec.ts`).
+ */
+.prize-narrow { display: none; list-style: none; margin: 0; padding: 0; }
+.prize-row {
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 10px 0; border-bottom: 1px solid var(--color-divider);
+}
+.prize-row:last-child { border-bottom: 0; }
+/* The row wraps: the winner list takes what the amount and the bin leave, and the reasons go on lines of their own under it. */
+.prize-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.prize-controls > select { flex: 1 1 0; min-width: 150px; }
+.prize-controls > :is([role="status"], [data-award-waits], [data-nobody-placed], [data-confirm-again]) { order: 2; }
+@media (max-width: 640px) {
+  .prize-wide { display: none; }
+  .prize-narrow { display: flex; flex-direction: column; }
+  .prize-controls > .input.input, .prize-controls > .btn.btn { min-height: 48px; }
+  .prize-controls > .btn.btn { min-width: 48px; }
+}
+@media (max-width: 359px) {
+  .prize-controls > select { flex-basis: 100%; order: 1; }
+}
+/* An empty list keeps its message, which lives in the table. */
+@media (max-width: 640px) {
+  .prize-wide.is-empty { display: block; }
+}

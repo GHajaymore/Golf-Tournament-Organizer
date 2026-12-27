@@ -524,7 +524,7 @@ describe("a winner pressed", () => {
     await pressSeat(first, "a");
     await fail(FAULT());
     expect(alerts()).toEqual([pressFailureWords("signed-out", { not: "Not recorded", nothingTyped: true })]);
-    expect(alerts()[0]).not.toContain("record it again");
+    expect(alerts()[0]).not.toContain("Reload the draw");
   });
 
   it("every name is shut until it is answered, and a refusal says what to do", async () => {
@@ -534,6 +534,7 @@ describe("a winner pressed", () => {
     expect(seat(second, "b").disabled).toBe(true);
     await answer({ ok: false, error: "That tie has changed." });
     expect(seat(first, "a").disabled).toBe(false);
-    expect(alerts()).toEqual(["That tie has changed. Reload the draw and record it again."]);
+    // One thing to do: a winner already recorded, pressed again, is taken back (golf ruling, 24 Dec 2026, batch b, row 4).
+    expect(alerts()).toEqual(["That tie has changed. Reload the draw to see what is recorded."]);
   });
 });

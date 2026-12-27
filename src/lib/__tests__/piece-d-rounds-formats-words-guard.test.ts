@@ -19,7 +19,8 @@ import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
  *   RF-14c  control: "You pressed" is said by one function (`pressedOverUnseen`), whose callers are the allowance door (`teams.ts`)
  *           and the cup's (`cup.ts`: Use the standard on the To win line, the same `SetupRow` button; Golf, "piece D's cup line",
  *           23 Dec 2026, 1), and `seen-figure.ts` itself if it builds on it: a new caller is a new screen whose button must be
- *           checked here first
+ *           checked here first. Two other sentences quote a button and refuse nothing, each named below with its screen: typing
+ *           found after a Clear, and the press that stopped the microphone
  *   RF-14d  control: every "Back to ..." the door says is built from `allowanceBackWords`, the function both Back buttons read
  *           (`RoundAllowance`, `RoundTeamScoring`): never a copy of its own (green before and after)
  *
@@ -40,6 +41,18 @@ const DOOR = "src/app/actions/teams.ts";
 const CUP_DOOR = "src/app/actions/cup.ts";
 /** Another sentence, not the refusal: typing found again after a Clear. It quotes one button, which its own screen draws (asked below). */
 const AFTER_A_CLEAR = { screen: "src/components/ScoreEntryClient.tsx", says: "You pressed Clear after that, so it was not put back.", draws: '<Icon name="x" /> Clear' };
+/**
+ * Another sentence again (Golf Product Lead, 26 Dec 2026, third reading: "Keep"): the press that stopped the microphone, "You pressed
+ * Certify, so the microphone stopped." No one's figure is refused and nothing is pressed again, so it is not `pressedOverUnseen`'s. Each
+ * quotes the button its own screen draws (asked below), and each is written once.
+ */
+const STOPS_THE_MICROPHONE = {
+  words: "src/lib/domain/spoken-holes.ts",
+  says: [
+    { it: "You pressed Clear", by: "clear", screen: "src/components/ScoreEntryClient.tsx", draws: /onClick=\{doClear\}>\s*Clear\s*</ },
+    { it: "You pressed Certify", by: "certify", screen: "src/components/PlayerCard.tsx", draws: /<Icon name="check" \/> Certify my card\s*</ },
+  ],
+};
 const BACK_BUTTONS = ["src/components/RoundAllowance.tsx", "src/components/RoundTeamScoring.tsx"];
 const ROOTS = ["src/app", "src/components", "src/lib"];
 
@@ -97,7 +110,15 @@ describe("RF-14 every 'You pressed X' quotes a button the screen draws, and 'Use
     const itsOwn = readSource(AFTER_A_CLEAR.screen);
     expect(itsOwn, "Score entry quotes Clear, and draws no such button").toContain(AFTER_A_CLEAR.draws);
     expect(itsOwn.split(AFTER_A_CLEAR.says).length - 1, "Score entry says it once, in these words").toBe(1);
-    const said = files.filter((f) => f !== THE_WORDS && /You pressed /.test(f === AFTER_A_CLEAR.screen ? itsOwn.replace(AFTER_A_CLEAR.says, "") : readSource(f)));
+    let stops = readSource(STOPS_THE_MICROPHONE.words);
+    for (const { it: line, by, screen, draws } of STOPS_THE_MICROPHONE.says) {
+      expect(stops.split(line).length - 1, `"${line}" is written once in its file`).toBe(1);
+      expect(readSource(screen), `"${line}" quotes a button its screen does not draw`).toMatch(draws);
+      expect(readSource(screen), `${screen} does not say "${line}"`).toMatch(new RegExp(`dropSpeech\\([^;]*"${by}"\\)`));
+      stops = stops.replace(line, "");
+    }
+    const without: Record<string, string> = { [AFTER_A_CLEAR.screen]: itsOwn.replace(AFTER_A_CLEAR.says, ""), [STOPS_THE_MICROPHONE.words]: stops };
+    const said = files.filter((f) => f !== THE_WORDS && /You pressed /.test(without[f] ?? readSource(f)));
     expect(said, "\"You pressed\" is written outside its one function: a second copy can name a button no screen draws").toEqual([]);
     const callers = pressedCallers(files).filter((f) => f !== THE_WORDS);
     expect(callers, "a new door answers \"You pressed ...\": check here that its screen draws the button it names, then add it").toEqual([CUP_DOOR, DOOR]);

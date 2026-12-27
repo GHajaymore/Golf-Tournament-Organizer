@@ -8,10 +8,10 @@ import { ScorecardTable, type CardBrand } from "@/components/ScorecardTable";
 import {
   computeStrokeCard,
   toParText,
-  parseStrokesTranscript,
   stablefordPointsForHole,
   modifiedStablefordForHole,
 } from "@/lib/domain/stroke";
+import { parseStrokesTranscript, strokesStop } from "@/lib/domain/spoken-figures";
 import { cardTotals, TOTAL_LABEL } from "@/lib/domain/card-totals";
 import { CERTIFIED_CARD_REFUSAL, isCardLocked, LOCKED_CARD_REFUSAL, type CertificateSays } from "@/lib/domain/card-approval";
 import { DESK_CERTIFIED_SINCE, DESK_CHANGES_CERTIFIED } from "@/lib/domain/card-review";
@@ -22,6 +22,8 @@ import { DeskCertifiedCard } from "@/components/DeskCertifiedCard";
 import { cardGrossTotal } from "@/lib/domain/card-gross";
 import { ChangedOnCards } from "@/components/ChangedHole";
 import { askedAbout, sameHole, twoAnswers } from "@/lib/domain/card-write";
+import { cardStoppedWords, micPressed, micStoppedWords, NOTHING_PUT_IN, spokenOver, spokenShutWords, type ShutToSpeech, type StoppedBy } from "@/lib/domain/spoken-holes";
+import { SpokenLeft, useSpokenLeft } from "./SpokenLeft";
 import { cardPickUps, pickUpFigure } from "@/lib/domain/card-points";
 import { pointsTableOf } from "@/lib/domain/points-table";
 import { figureOf, figuresOf, holedIn, holeWords, keptCard, marksOf, pickedUpAt, type KeptHole } from "@/lib/domain/phone-card";
@@ -91,6 +93,8 @@ export function progressLine(card: { front: number; back: number; played: number
 
 /** Said of an approved card with scores typed on it: never sent, and the way to change it, in the words the Save note uses. */
 const APPROVED_NOT_SENT = "the card is already approved, so it was not changed. An organizer can reopen it below to correct it.";
+
+const TAP_THE_MIC = "Tap the mic and read scores in order, e.g. “four, par, birdie, six”.";
 
 export function StrokePlayEntry({
   players,
@@ -279,6 +283,8 @@ export function StrokePlayEntry({
   };
   /** The presses here that are not on the card, each until that hole is pressed again. */
   const changedSince = useSaidOverCards((id) => cards[id] ?? []);
+  /** What was said and is not on a card: until that hole is pressed, or reads it (`spoken-holes.ts`). */
+  const spoken = useSpokenLeft((id) => cards[id] ?? []);
   /**
    * THE CARDS WITH TWO SCORES FOR ONE HOLE, asked about one after the other (20 Dec 2026): whose card, and what the server
    * holds now. Nothing was written. There was room for one, so the second card refused in a save took the place of the first.
@@ -380,8 +386,26 @@ export function StrokePlayEntry({
   };
 
   const [listening, setListening] = useState(false);
-  const [listenHint, setListenHint] = useState("Tap the mic and read scores in order, e.g. “four, par, birdie, six”.");
+  const [listenHint, setListenHint] = useState(TAP_THE_MIC);
   const recognitionRef = useRef<Dictation | null>(null);
+  /** The card being spoken for; null once nothing heard may go in. */
+  const speech = useRef<{ id: string } | null>(null);
+  /** A score put in by hand on that card: nothing heard goes in, what a browser hands over after it was stopped included. */
+  const dropSpeech = (id: string, by: StoppedBy) => {
+    if (speech.current?.id !== id) return;
+    speech.current = null;
+    recognitionRef.current?.stop();
+    setListening(false);
+    setListenHint(micStoppedWords(by));
+  };
+  // The screen was left: what is heard after that goes nowhere.
+  useEffect(
+    () => () => {
+      speech.current = null;
+      recognitionRef.current?.stop();
+    },
+    [],
+  );
   /** The cards as they are NOW: the microphone answers seconds after it was pressed, and a score may go in meanwhile. */
   const cardsNow = useRef(cards);
   cardsNow.current = cards;
@@ -440,6 +464,15 @@ export function StrokePlayEntry({
   /** Approved, as the page was drawn or as the club has just answered: Save cannot change it, so nobody is told to press it. */
   const approved = (id: string) => isCardLocked(cardStatus[id] ?? "") || refusalsNow.some((r) => r.id === id && r.why === LOCKED_CARD_REFUSAL);
 
+  /**
+   * Whether a spoken score may go on a card, as of now: the speech ends seconds after the press. Speech never opens the question a
+   * certified card is changed by (`DeskCertifiedCard`): that takes a hand. Nobody certifies a casual card.
+   */
+  const shutAs = (id: string): ShutToSpeech =>
+    casual ? "" : approved(id) ? "approved" : cardStatus[id] === "certified" || conflicts.some((c) => c.id === id && c.certified) || refusalsNow.some((r) => r.id === id && r.certified) ? "certified" : "";
+  const shutNow = useRef(shutAs);
+  shutNow.current = shutAs;
+
   // Still true? `visibleSaveNote` carries the whole reason.
   const saveNote = visibleSaveNote(saved, JSON.stringify(cards), playerId);
   // "Saved." is not said while a card on this screen is not: the rest of the note is (what the save did to a knockout's draw).
@@ -457,8 +490,10 @@ export function StrokePlayEntry({
     pressesOf(id).pressed(hole, value);
     changedSince.pressed(id, hole);
   };
-  /** One hole of one card, as the person at the desk put it. */
-  const keepHole = (id: string, hole: number, value: KeptHole) => {
+  /** One hole of one card, as the person at the desk put it. By hand, it ends the microphone of that card. */
+  const keepHole = (id: string, hole: number, value: KeptHole, bySpeech = false) => {
+    if (!bySpeech) dropSpeech(id, "hand");
+    spoken.pressed(id, hole);
     pressed(id, hole, value);
     setCards((prev) => {
       const next = [...(prev[id] ?? new Array(holes).fill(null))];
@@ -848,31 +883,48 @@ export function StrokePlayEntry({
       setListening(false);
       return;
     }
+    // The hole it starts from, and what each hole held, are those of the press (`spoken-holes.ts`).
+    const cardNow = () => cardsNow.current[playerId] ?? new Array<KeptHole>(holes).fill(null);
+    const from = micPressed(cardNow());
+    const mine = { id: playerId, already: shutAs(playerId) !== "" };
+    speech.current = mine;
     const started = startDictation({
       onTranscript: (transcript) => {
-        const now = cardsNow.current[playerId] ?? new Array<KeptHole>(holes).fill(null);
-        const startIndex = Math.max(0, now.findIndex((s) => s == null));
-        const parsed = parseStrokesTranscript(transcript, pars.slice(0, holes), startIndex);
-        if (parsed.length) {
-          const next = [...now];
-          parsed.forEach((v, i) => {
-            next[startIndex + i] = holedIn(v);
-            pressed(playerId, startIndex + i, holedIn(v));
-          });
-          setCards((prev) => ({ ...prev, [playerId]: next }));
-          setListenHint(`Heard: “${transcript}” — filled ${parsed.length} hole${parsed.length === 1 ? "" : "s"}. Review and Save.`);
-        } else {
-          setListenHint(`Heard: “${transcript}” — didn’t catch any scores, try again.`);
-        }
+        if (speech.current !== mine) return;
+        speech.current = null;
         setListening(false);
+        const card = pars.slice(0, holes);
+        const parsed = parseStrokesTranscript(transcript, card, from.start, firstHole);
+        const as = shutNow.current(playerId);
+        if (as !== "") {
+          setListenHint(spokenShutWords(as, { who: nameOf(playerId), figure: parsed.length === 1 ? parsed[0] : undefined, already: mine.already }));
+          return;
+        }
+        const now = cardNow();
+        const { put, left } = spokenOver(from, parsed, now);
+        const stopped = cardStoppedWords(strokesStop(transcript, card, from.start, firstHole), { stopped: from.start + parsed.length, now, put, firstHole, who: nameOf(playerId) });
+        for (const { hole, figure } of put) keepHole(playerId, hole, holedIn(figure), true);
+        spoken.add(playerId, left);
+        setListenHint(
+          (put.length
+            ? `Heard: “${transcript}” — filled ${put.length} hole${put.length === 1 ? "" : "s"}. Review and Save.`
+            : parsed.length || stopped
+              ? `Heard: “${transcript}”.`
+              : `Heard: “${transcript}” — didn’t catch any scores, try again.`) + (stopped && ` ${stopped}`),
+        );
       },
       onError: () => {
-        setListenHint("Didn’t catch that — try again or type it.");
+        if (speech.current === mine) setListenHint("Didn’t catch that — try again or type it.");
+      },
+      onEnd: () => {
+        // A microphone pressed since is another speech, and is still listening.
+        if (speech.current !== null && speech.current !== mine) return;
+        speech.current = null;
         setListening(false);
       },
-      onEnd: () => setListening(false),
     });
     if (!started) {
+      speech.current = null;
       setListenHint("Voice entry isn’t supported in this browser — type the scores instead.");
       return;
     }
@@ -1161,7 +1213,15 @@ export function StrokePlayEntry({
             meId={meId && cardPlayers.some((p) => p.id === meId) ? meId : undefined}
             voice={casual}
             // A score put in here was holed out in it, whatever the figure (A063).
-            onSet={(pid, i, v) => keepHole(pid, i, holedIn(v))}
+            onSet={(pid, i, v, bySpeech) => {
+              // That nothing went in is read by the next score.
+              if (speech.current === null && listenHint.includes(NOTHING_PUT_IN)) setListenHint(TAP_THE_MIC);
+              keepHole(pid, i, holedIn(v), bySpeech);
+            }}
+            shutAs={shutAs}
+            spoken={spoken}
+            // Said beside the desk's own microphone, which a casual round has not.
+            onMicLost={casual ? undefined : () => setListenHint(micStoppedWords("card"))}
             // The phones' own button: the committee sees which holes were picked up, and puts one right.
             {...(table ? { pickedUp: Object.fromEntries(cardPlayers.map((p) => [p.id, pickedUpOn(p.id)])), onPickUp: pickUp } : {})}
           />
@@ -1234,6 +1294,7 @@ export function StrokePlayEntry({
         </div>
       )}
 
+      <SpokenLeft cards={players.map((p) => ({ who: p.name, left: spoken.of(p.id) }))} firstHole={firstHole} />
       <ChangedOnCards cards={players.map((p) => ({ id: p.id, who: p.name, over: changedSince.of(p.id), firstHole }))} />
 
       {/* Who was not saved and why, directly over the button that was pressed. */}
