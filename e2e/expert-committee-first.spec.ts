@@ -482,7 +482,7 @@ test.describe("The desk corrects a hole while a phone is still sending", () => {
       const certify = phone.page.getByRole("button", { name: "Certify my card" });
       await expect(certify).toBeEnabled({ timeout: 20_000 });
       // The desk's 6 came with the answer to her last hole: she is told, and reads it before she signs.
-      await expect(phone.page.getByText("Hole 2 is now 6. Check it, then certify.").first(), "the desk's 6 is not said").toBeVisible({ timeout: 20_000 });
+      await expect(phone.page.getByText("Hole 2 is now 6. Check it.").first(), "the desk's 6 is not said").toBeVisible({ timeout: 20_000 });
       await readsWhatCame();
       await certify.click();
       await expect(certifiedLine(phone.page)).toBeVisible({ timeout: 30_000 });
