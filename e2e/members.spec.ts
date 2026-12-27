@@ -11,6 +11,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expectFitsAt320 } from "./overflow";
 import { expectAtLeastPx } from "./at-least-px";
+import { cardAt } from "./people-card";
 
 /**
  * THE CLUB'S MEMBERS LIST, KEPT BY HAND AND FROM A SPREADSHEET.
@@ -298,10 +299,11 @@ test("the secretary adds, corrects, retires, imports and enters members from the
 
 /**
  * THE NAME AND ITS PRESSES ARE ON THE SCREEN TOGETHER (UI/UX review, 23 Dec 2026). The table was 820px wide on a phone, so Edit and
- * Set inactive were a sideways scroll away, with no name on the screen when they were pressed. Below 641px a member is a card. A
- * club of its own, one member with a long name and a long address; looked at, never pressed. Each project is one width: 320, 393
- * and 1280; the desktop's window is then drawn in to 1024 and 768, where the list is still a table (26 Dec 2026: Set inactive was
- * cut and the bin was past the edge at 1280, and at both of these). The picture is for a person to look at.
+ * Set inactive were a sideways scroll away, with no name on the screen when they were pressed. Where the list has no room a member is a card
+ * (`cardAt`). A club of its own, one member with a long name and a long address; looked at, never pressed. Each project is one width:
+ * 320, 393 and 1280; the desktop's window is then drawn in to 1024 and 768, where the list is still a table (26 Dec 2026: Set inactive
+ * was cut and the bin was past the edge at 1280, and at both of these), and to 960 and 834, where the side menu stands beside it and
+ * it is a card (27 Dec 2026). The pictures are for a person to look at: the screen, and the row itself at each width drawn in to.
  */
 test("a member's name and presses are on the screen together, 48px under a finger", async ({ browser, baseURL }, testInfo) => {
   test.setTimeout(120_000);
@@ -332,10 +334,10 @@ test("a member's name and presses are on the screen together, 48px under a finge
       for (const press of await presses.all()) {
         const box = (await press.boundingBox())!;
         expect(box.x + box.width, `a press is cut at the edge of the list at ${at}px`).toBeLessThanOrEqual(right);
-        if (phone) {
-          expectAtLeastPx(box.width, 48, "a member's press, across");
-          expectAtLeastPx(box.height, 48, "a member's press, down");
-          expect(box.y, "the presses are not under the name").toBeGreaterThanOrEqual(said.y + said.height - 1);
+        if (cardAt(at)) {
+          expectAtLeastPx(box.width, 48, `a member's press, across, at ${at}px`);
+          expectAtLeastPx(box.height, 48, `a member's press, down, at ${at}px`);
+          expect(box.y, `the presses are not under the name at ${at}px`).toBeGreaterThanOrEqual(said.y + said.height - 1);
         }
       }
     };
@@ -348,9 +350,11 @@ test("a member's name and presses are on the screen together, 48px under a finge
     mkdirSync(pictures, { recursive: true });
     await page.screenshot({ path: join(pictures, `members-${width}.png`), fullPage: true, animations: "disabled" });
     if (width === 320) await expectFitsAt320(page, page.locator("main").first(), "Members", [member.getByTitle("Edit"), member.getByTitle("Set inactive")]);
-    for (const narrower of testInfo.project.name === "desktop" ? [1024, 768] : []) {
+    for (const narrower of testInfo.project.name === "desktop" ? [1024, 960, 834, 768] : []) {
       await page.setViewportSize({ width: narrower, height: 900 });
+      await member.scrollIntoViewIfNeeded();
       await together(narrower);
+      await member.screenshot({ path: join(pictures, `members-row-${narrower}.png`), animations: "disabled" });
     }
   } finally {
     await closeAll(desk);

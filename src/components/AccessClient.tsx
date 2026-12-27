@@ -63,7 +63,7 @@ export function RoleChangeConfirm({
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
         <button
           type="button"
-          className="btn"
+          className={change.demotion ? "btn" : "btn btn-primary"}
           style={
             change.demotion
               ? {

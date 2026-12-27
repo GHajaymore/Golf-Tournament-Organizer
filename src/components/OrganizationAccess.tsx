@@ -558,14 +558,15 @@ export function OrganizationAccess({
           // is wider than its card whenever the club has several tournaments, so somebody without a
           // mouse could not reach the columns past the edge at all (found by the first accessibility
           // audit, 2026-10-13). A stop in the tab order with a name, and the arrow keys do the rest.
-          <div className="table-scroll" tabIndex={0} role="region" aria-label="Who is in which tournament — scroll sideways for more">
-            <table className="table" style={{ fontSize: 13, minWidth: 520 }}>
+          // On a phone each person is a card and nothing scrolls (`people-table.css`), so its name does not say that it does.
+          <div className="table-scroll" tabIndex={0} role="region" aria-label="Who is in which tournament">
+            <table className="table people-table people-report" style={{ fontSize: 13 }}>
               <thead>
                 <tr>
                   <th style={{ minWidth: 170 }}>Person</th>
                   <th style={{ width: 90 }}>Org role</th>
                   {report.events.map((e) => (
-                    <th key={e.id} style={{ textAlign: "center", minWidth: 110 }}>
+                    <th key={e.id} className="people-in" style={{ minWidth: 110 }}>
                       {e.name || "Untitled"}
                     </th>
                   ))}
@@ -574,11 +575,11 @@ export function OrganizationAccess({
               <tbody>
                 {report.people.map((p) => (
                   <tr key={p.email}>
-                    <td>
+                    <td className="people-line">
                       <div style={{ fontWeight: 500 }}>{p.name || p.email}</div>
                       {p.name && <div className="text-muted" style={{ fontSize: 13 }}>{p.email}</div>}
                     </td>
-                    <td>
+                    <td className="people-fact" data-label="Org role">
                       {p.orgRole ? (
                         <span className={`tag ${p.orgRole === "owner" ? "tag-accent" : "tag-neutral"}`}>
                           {orgRoleName(p.orgRole)}
@@ -590,7 +591,7 @@ export function OrganizationAccess({
                     {report.events.map((e) => {
                       const a = p.access[e.id];
                       return (
-                        <td key={e.id} style={{ textAlign: "center" }}>
+                        <td key={e.id} className={a ? "people-in people-fact" : "people-in people-none"} data-label={e.name || "Untitled"}>
                           {a ? (
                             <span
                               className={`tag ${a.role === "admin" ? "tag-accent" : "tag-neutral"}`}
