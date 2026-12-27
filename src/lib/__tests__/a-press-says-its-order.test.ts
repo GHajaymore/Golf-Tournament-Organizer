@@ -772,7 +772,7 @@ describe("a press on a hole whose new figure nobody can have read yet", () => {
 
     /**
      * TWO ANSWERS, AND BOTH SCORED OVER AT ONCE. Their 6 came first, and is what the club's number counts. The 5 on hole 3 came with the next one, from
-     * a file, and says no number of its own: the press on it goes as of the number the club still has. Left out here, nothing later would show it.
+     * a file: a figure that says no number of its own. The press on it goes as of the number the club still has. Left out here, nothing later would show it.
      */
     it.each([
       { what: "nobody has written since", now: 7 },

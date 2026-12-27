@@ -185,7 +185,7 @@ export const theFileSays = (hole: number, v: Card[number]): void => {
 
 /**
  * The same from BEFORE THE RELEASE of 27 Dec 2026: it did not say which write that was, so the figure changed and neither the card's number
- * nor the hole's own stamp did: only the figure itself shows that somebody has been there, and that is enough to ask.
+ * nor the hole's own stamp did: only the figure itself shows that somebody has been there.
  */
 export const theFilePuts = (hole: number, v: Card[number]): void => {
   club.held = club.held.map((was, i) => (i === hole - 1 ? v : was));
