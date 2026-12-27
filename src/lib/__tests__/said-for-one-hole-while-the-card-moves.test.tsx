@@ -4,7 +4,7 @@ import { HoleByHoleCard, type CardPlayer } from "@/components/HoleByHoleCard";
 import { MatchStrokeKeeper } from "@/components/MatchStrokeKeeper";
 import { PlayerCard } from "@/components/PlayerCard";
 import type { CardCell } from "@/lib/domain/card-write";
-import { cardRevision } from "@/lib/domain/pending-card";
+import { cardRevision, pendingKey } from "@/lib/domain/pending-card";
 import { holedIn } from "@/lib/domain/phone-card";
 import { act, pressable } from "./pressable";
 
@@ -57,12 +57,16 @@ const wait = async (ms: number) => {
 };
 const words = () => phone.text().replace(/\s+/g, " ");
 const button = (name: string | RegExp) => phone.press(phone.button(name));
-/** A key of the pad, and the time a person leaves before the next. */
-const tap = async (figure: number) => {
+/** A key of the pad, and nothing waited for after it. */
+const pressKey = (figure: number) => {
   const pad = phone.find("the pad", (x) => x.getAttribute("class") === "sc-pad");
   const key = pad.all().find((x) => x.nodeName === "BUTTON" && x.firstChild?.textContent === String(figure));
   if (key === undefined) throw new Error(`no key ${figure} on the pad`);
   phone.press(key);
+};
+/** A key of the pad, and the time a person leaves before the next. */
+const tap = async (figure: number) => {
+  pressKey(figure);
   await wait(500);
 };
 const listen = (name: string | RegExp) => {
@@ -702,6 +706,27 @@ describe("one hole, said on a player's own card in a match", () => {
     expect(words()).toContain("3/4 holes");
     await wait(3_000);
     expect(lastSent()).toEqual([5, 5, 4, n]);
+  });
+
+  /** On a slow phone a tap can be heard between the words and the screen's next draw. Both `act`s inside the outer one draw nothing until it ends. */
+  it("her words for the 2nd are taken, and she taps the 3rd before the screen is drawn again: both are on the card, and both are sent", async () => {
+    await drawMatch([5, n, n, n]);
+    listen("Say your score for hole 2");
+    button(/^Hole 3/);
+    await wait(500);
+    const atTheTap = { screen: "", kept: "" };
+    act(() => {
+      heard.say!("five");
+      atTheTap.screen = words();
+      atTheTap.kept = phone.kept.get(pendingKey("s1", "ann:m1")) ?? "{}";
+      pressKey(4);
+    });
+    expect((JSON.parse(atTheTap.kept) as { strokes?: CardCell[] }).strokes, "CONTROL: her 5 was taken before the tap").toEqual([5, 5, n, n]);
+    expect(atTheTap.screen, "CONTROL: and was not on the screen yet").toContain("1/4 holes");
+    await wait(100);
+    expect(words(), "on her screen").toContain("3/4 holes");
+    await wait(3_000);
+    expect(lastSent(), "her 5 for the 2nd is not lost").toEqual([5, 5, 4, n]);
   });
 
   it("another phone's 4 comes in on the very hole: it stays, nothing is sent over it, and it is said", async () => {
