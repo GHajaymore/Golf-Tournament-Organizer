@@ -86,6 +86,11 @@ export type OwnCard = Awaited<ReturnType<typeof ownCard>>;
 
 export const box = (page: Page, n: number): Locator => page.getByLabel(`Strokes on hole ${n}`, { exact: true });
 export const certify = (page: Page): Locator => page.getByRole("button", { name: "Certify my card", exact: true });
+/**
+ * She reads the score that has just come onto her card. A press within half a second of it is a press made before it was read, and Certify
+ * says it again instead of signing it (27 Dec 2026). Pressing sooner is the business of `a-question-comes-into-view.spec.ts`.
+ */
+export const readsWhatCame = () => new Promise<void>((read) => setTimeout(read, 1_000));
 export const changeMyCard = (page: Page): Locator => page.getByRole("button", { name: "Change my card", exact: true });
 export const keepTheCertified = (page: Page): Locator => page.getByRole("button", { name: "Keep the certified card", exact: true });
 
