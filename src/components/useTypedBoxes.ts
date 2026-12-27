@@ -28,13 +28,16 @@ import {
 /** `changed`: the club refused because what it holds is no longer what the person saw, and this is what it holds (rule 2). */
 type Answer = { ok: boolean; error?: string; lock?: unknown; changed?: Record<string, unknown> };
 
+/** What a reader of a box may ask of it: the text, which may be the text that stood in it before (`TypedBeforeLoad`), and no other part. */
+export type BoxText = Pick<HTMLInputElement, "value"> & Partial<Pick<HTMLInputElement, "validity">>;
+
 /** How a screen reads and writes its boxes, and the queue its saves wait in. */
 export interface TypedBoxesOf<V> {
   /**
    * What is in a box, EXACTLY AS THE CLUB WILL STORE IT, so the two can be compared. If the club tidies a figure the box did not
    * (" 3 & 2" kept as "3&2"), no screen ever shows what was sent, and the box goes on showing a figure that is not stored, unsaid.
    */
-  read: (el: HTMLInputElement) => V;
+  read: (el: BoxText) => V;
   write: (value: V) => string;
   /**
    * The screen's `useSaveQueue`. The answers of a row are matched to what was sent BY THEIR ORDER, so two on their way at once
@@ -45,8 +48,11 @@ export interface TypedBoxesOf<V> {
   say?: (value: V) => string;
   /** The figure a refusal names (`changed`), as a box holds it; undefined when it names none the box can show. */
   heldAs?: (changed: Record<string, unknown>) => V | undefined;
-  /** This row's box was typed in before the page was live, so no `typing` may come of it: for a form that keeps more than the box as typing begins. */
-  typedEarly?: (row: string) => void;
+  /**
+   * This row's box was typed in before the page was live, so no `typing` may come of it: for a form that keeps more than the box as typing
+   * begins. `saw`: the figure that stood in the box, which is not the row's where the browser had put an old one back.
+   */
+  typedEarly?: (row: string, saw: V) => void;
 }
 
 /**
@@ -273,13 +279,18 @@ export function useTypedBoxes<V extends string | number>(
       if (!lastShown.current.has(el)) {
         // The mark is `TypedBeforeLoad`'s: a value the browser put back is nobody's typing, and has none.
         const typedIn = (el as { __thqTypedIn?: 1 }).__thqTypedIn === 1 && onScreen.current.has(row);
-        const drawnWith = typedIn ? boxShows(now(row), shownFor(row)) : read(el);
-        lastShown.current.set(el, drawnWith);
-        // Typed in before the page was live, the keyboard in it still, and something else in it than the row shows. The typing has begun,
-        // whether or not its event is still to come, and what the person saw is what the row shows, never their own figure (27 Dec 2026).
-        if (typedIn && el.ownerDocument.activeElement === el && read(el) !== drawnWith && !typedOver.current.has(row)) {
-          typedOver.current.set(row, drawnWith);
-          typedEarly?.(row);
+        const early = typedIn && el.ownerDocument.activeElement === el; // left already, it has been given what the row shows, above
+        const shows = typedIn ? boxShows(now(row), shownFor(row)) : read(el);
+        // What the person saw is what stood in the box before their first letter: the browser may have put an old figure back in it. Where
+        // that was not kept, what the row shows. Never their own figure (27 Dec 2026).
+        const stood = early ? (el as { __thqStood?: string }).__thqStood : undefined;
+        const saw = stood === undefined ? shows : read({ value: stood });
+        lastShown.current.set(el, saw);
+        // Typed in before the page was live, the keyboard in it still, and something else in it, or seen in it, than the row shows. The
+        // typing has begun, whether or not its event is still to come.
+        if (early && (read(el) !== shows || saw !== shows) && !typedOver.current.has(row)) {
+          typedOver.current.set(row, saw);
+          typedEarly?.(row, saw);
         }
       }
       return () => {

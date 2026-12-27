@@ -6,7 +6,14 @@ vi.mock("next/navigation", async (original) => ({
   useRouter: () => ({ push: () => {}, refresh: () => {} }),
 }));
 /** Every stake the screen sent, and what it said it saw. */
-const club = vi.hoisted(() => ({ stakes: [] as unknown[] }));
+const club = vi.hoisted(() => ({ stakes: [] as unknown[], handicaps: [] as unknown[] }));
+/** Every handicap too. */
+vi.mock("@/app/actions/tournament", () => ({
+  updateSignup: async (_player: string, press: unknown) => {
+    club.handicaps.push(press);
+    return { ok: true };
+  },
+}));
 vi.mock("@/app/actions/side-games", () => ({
   saveSideGame: async (_round: string, kind: string, buyInCents: number, _group: string, _players: unknown, press: { saw?: unknown }) => {
     club.stakes.push({ kind, buyInCents, saw: press.saw });
@@ -14,6 +21,7 @@ vi.mock("@/app/actions/side-games", () => ({
   },
 }));
 
+import { CasualRoundPanel } from "@/components/CasualRoundPanel";
 import { ContestsClient } from "@/components/ContestsClient";
 import { TypedBeforeLoad } from "@/components/TypedBeforeLoad";
 import { useSaveQueue } from "@/components/useSaveQueue";
@@ -30,21 +38,43 @@ import { act, pressable, type Pressable } from "./pressable";
  *   it had come   the press said it saw the person's own figure, and was refused: "Removed on another screen"
  *   it had not    the box was left as one nobody had typed in, so the figure was not sent and the box went back to the old one
  *
- * BY HAND: what the person saw is what the row held as the page was drawn, whichever of the two it was. So the figure goes, once, and
- * says it saw that. A value the browser put back in the box is nobody's typing (`TypedBeforeLoad`), and is never sent.
+ * BY HAND: what the person saw is what the row held as the page was drawn, whichever of the two it was, unless the browser had put
+ * something else back in the box (below). So the figure goes, once, and says it saw that. A value the browser put back in the box is nobody's typing (`TypedBeforeLoad`), and is never sent.
  *
  * The page here is the server's markup first; the page's own first script hears the typing; then React takes the page over.
  */
 
-/** The script the root layout puts at the top of every page, run on this document: what it does as somebody types in `el`. */
-function hearsTyping(el: Pressable) {
+type Heard = "focusin" | "beforeinput" | "input";
+/** The script the root layout puts at the top of every page, run on this document: tells it what happens in a box. */
+function theFirstScript() {
   const parts = (TypedBeforeLoad() as ReactElement<{ children: ReactNode[] }>).props.children;
   const script = parts.find((p): p is ReactElement<{ dangerouslySetInnerHTML: { __html: string } }> => isValidElement(p) && p.type === "script")!;
-  let input: ((e: unknown) => void) | undefined;
-  const page = { addEventListener: (type: string, hears: (e: unknown) => void) => void (type === "input" && (input = hears)) };
+  const listens = new Map<string, (e: unknown) => void>();
+  const page = { addEventListener: (type: string, hears: (e: unknown) => void) => void listens.set(type, hears) };
   new Function("window", "document", script.props.dangerouslySetInnerHTML.__html)({}, page);
-  if (!input) throw new Error("CONTROL: the page's first script listens for no typing");
-  input({ target: el });
+  if (!listens.has("input")) throw new Error("CONTROL: the page's first script listens for no typing");
+  return (type: Heard, el: Pressable) => listens.get(type)?.({ target: el });
+}
+/** What it does as somebody types in `el`, and nothing else has been heard of the box. */
+const hearsTyping = (el: Pressable) => theFirstScript()("input", el);
+
+/**
+ * THE BOX SHOWED SOMETHING ELSE THAN THE ROW (the review of 27 Dec 2026). They come back to the page, another desk has made the row 30, and
+ * the browser puts the 20 they had back in the box. They change it to 25 before the script is there. BY HAND: they saw 20, so the press
+ * says 20, and the club, holding 30, asks. `heard` is what the browser tells of it: the box taken up by a finger or by the page's own code,
+ * the letter about to come, the letter. `put` is when the browser puts the old figure back.
+ */
+const IN_ORDER: Heard[] = ["focusin", "beforeinput", "input"];
+function putBackThenTyped(el: Pressable, back: string, typed: string, heard: readonly Heard[] = IN_ORDER, put: "first" | "after the keyboard" = "first") {
+  const hears = theFirstScript();
+  if (put === "first") el.value = back;
+  el.focus();
+  if (heard.includes("focusin")) hears("focusin", el);
+  el.value = back;
+  if (heard.includes("beforeinput")) hears("beforeinput", el);
+  if (!heard.includes("input")) return;
+  el.value = typed;
+  hears("input", el);
 }
 
 let now: TypedBoxes<string>;
@@ -142,6 +172,102 @@ describe("a figure typed before the page is live", () => {
     await leaves();
     expect([sent, box().value]).toEqual([[], "30"]);
   });
+
+  /** The page as the server drew it, this done to its box (and the other one), and then the script. */
+  async function cameBack(row: string, does: (el: Pressable, other: Pressable) => void, two = false) {
+    sent = [];
+    screen = await pressable(<Screen stored={row} two={two} />, (page) => does(page.find(called("the box"))!, page.find(called("the other box"))!));
+  }
+  const EVENT = [
+    { event: "no event of the typing comes", then: () => {} },
+    { event: "its event comes just after", then: () => void screen.fire(box(), "onInput") },
+  ];
+  describe.each(EVENT)("the browser put an old figure back, and they typed over it; $event", ({ then }) => {
+    it.each([
+      { row: "30", back: "20", typed: "25", saw: "20", case: "a 20 over the 30 the row holds" },
+      { row: "30", back: "", typed: "25", saw: "", case: "nothing, over the 30" },
+      { row: "", back: "20", typed: "25", saw: "20", case: "a 20 where the row holds nothing now" },
+      { row: "30", back: "20", typed: "20", saw: "20", case: "a 20, and they typed and came back to it" },
+      { row: "10", back: "10", typed: "5", saw: "10", case: "CONTROL: what the row holds" },
+    ])("$case: the press says the $saw they saw", async ({ row, back, typed, saw }) => {
+      await cameBack(row, (el) => putBackThenTyped(el, back, typed));
+      then();
+      expect(box().value, "the letters went as the page came to life").toBe(typed);
+      await leaves();
+      expect(sent).toEqual([{ typed, saw: { amount: saw } }]);
+    });
+
+    it.each([
+      { way: "the page's own code put the keyboard in, and the browser says no more before the letter", heard: ["focusin", "input"] as const, put: "first" as const },
+      { way: "the keyboard was in before the script could hear of it", heard: ["beforeinput", "input"] as const, put: "first" as const },
+      { way: "the browser puts the 20 back with the keyboard in the box already", heard: IN_ORDER, put: "after the keyboard" as const },
+    ])("$way: the 20 all the same", async ({ heard, put }) => {
+      await cameBack("30", (el) => putBackThenTyped(el, "20", "25", heard, put));
+      then();
+      await leaves();
+      expect(sent).toEqual([{ typed: "25", saw: { amount: "20" } }]);
+    });
+
+    it("a 20, and they type the 30 the row holds: that is stored already, so nothing is sent", async () => {
+      await cameBack("30", (el) => putBackThenTyped(el, "20", "30"));
+      then();
+      await leaves();
+      expect([sent, box().value, now.notSaved("a")]).toEqual([[], "30", null]);
+    });
+
+    it("the letters after the first change nothing of it", async () => {
+      await cameBack("30", (el) => {
+        const hears = theFirstScript();
+        el.value = "20";
+        el.focus();
+        for (const next of ["2", "", "2", "25"]) {
+          hears("beforeinput", el);
+          el.value = next;
+          hears("input", el);
+          hears("focusin", el);
+        }
+      });
+      then();
+      await leaves();
+      expect(sent).toEqual([{ typed: "25", saw: { amount: "20" } }]);
+    });
+
+    it("a second box for the row shows the 30: the press says the 20 of the box they typed in", async () => {
+      await cameBack("30", (el) => putBackThenTyped(el, "20", "25"), true);
+      then();
+      expect(screen.find("the other box", called("the other box")).value).toBe("30");
+      await leaves();
+      expect(sent).toEqual([{ typed: "25", saw: { amount: "20" } }]);
+    });
+  });
+
+  it("what stood in the box they were in before is not said of this one", async () => {
+    await cameBack(
+      "30",
+      (el, other) => {
+        const hears = theFirstScript();
+        other.value = "7";
+        hears("focusin", other);
+        el.focus();
+        el.value = "25";
+        hears("input", el);
+      },
+      true,
+    );
+    await leaves();
+    expect(sent).toEqual([{ typed: "25", saw: { amount: "30" } }]);
+  });
+
+  it("the keyboard is put in the box and nobody types: nothing is kept on it, nothing is sent, and it shows the 30", async () => {
+    let kept: string[] = ["not looked at"];
+    await cameBack("30", (el) => {
+      const before = Object.keys(el);
+      putBackThenTyped(el, "20", "", ["focusin", "beforeinput"]);
+      kept = Object.keys(el).filter((k) => !before.includes(k));
+    });
+    await leaves();
+    expect([kept, sent, box().value]).toEqual([[], [], "30"]);
+  });
 });
 
 /**
@@ -179,5 +305,49 @@ describe("a stake typed in Prizes before the page is live", () => {
       await settled();
       expect(club.stakes).toEqual([{ kind: "birdies", buyInCents: 500, saw }]);
     });
+  });
+
+  /** BY HAND: money has no note. A box they saw empty, where the row holds money now, said nothing of a game: neither a stake nor a note. */
+  describe.each([
+    { back: "20", row: "a game for 30", games: [game(3000, "")], saw: { buyInCents: 2000, stakeNote: "" } },
+    { back: "20", row: "a game for lunch", games: [game(0, "lunch")], saw: { buyInCents: 2000, stakeNote: "" } },
+    { back: "20", row: "no such game", games: [], saw: { buyInCents: 2000, stakeNote: "" } },
+    { back: "", row: "a game for 30", games: [game(3000, "")], saw: { buyInCents: 0, stakeNote: null } },
+    { back: "", row: "a game for lunch", games: [game(0, "lunch")], saw: { buyInCents: 0, stakeNote: "lunch" } },
+  ])("the browser put \"$back\" back and the row holds $row now", ({ back, games, saw }) => {
+    it.each(WAYS.slice(0, 2))("$way: the 25 says the stake they saw, and no note they did not", async ({ then }) => {
+      club.stakes.length = 0;
+      screen = await pressable(prizes(games), (page) => putBackThenTyped(page.find(called(STAKE))!, back, "25"));
+      await then();
+      const el = theStake();
+      el.ownerDocument.activeElement = null;
+      screen.fire(el, "onBlur", { target: el });
+      await settled();
+      expect(club.stakes).toEqual([{ kind: "birdies", buyInCents: 2500, saw }]);
+    });
+  });
+});
+
+/**
+ * THE REAL HANDICAP BOX: what stood in it may be no index at all, emptied or half typed. BY HAND: they saw no index, and the press says so
+ * outright. Said as nothing, it is a press that saw nothing to ask about, and another screen's index would be replaced without a word.
+ */
+describe("a handicap typed on a casual round before the page is live", () => {
+  const ANNS = "Ann Zed's handicap";
+  it.each([
+    { holds: "12", back: "", saw: null, case: "an emptied box put back" },
+    { holds: "12", back: "+", saw: null, case: "half an index put back" },
+    { holds: "12", back: "20", saw: 20, case: "another index put back" },
+    { holds: "12", back: "12", saw: 12, case: "CONTROL: what the row holds" },
+    { holds: "60", back: "60", saw: 60, case: "an index the club would not take today, and holds" },
+  ])("$case: the 15 says it saw $saw", async ({ holds, back, saw }) => {
+    club.handicaps.length = 0;
+    const round = <CasualRoundPanel bare stageId="s1" holes={18} scoringBasis="net" players={[{ id: "p1", name: "Ann Zed", handicap: holds }]} />;
+    screen = await pressable(round, (page) => putBackThenTyped(page.find(called(ANNS))!, back, "15"));
+    const el = screen.find(ANNS, called(ANNS));
+    el.ownerDocument.activeElement = null;
+    screen.fire(el, "onBlur", { target: el });
+    await settled();
+    expect(club.handicaps).toEqual([{ handicap: 15, saw: { handicap: saw } }]);
   });
 });
