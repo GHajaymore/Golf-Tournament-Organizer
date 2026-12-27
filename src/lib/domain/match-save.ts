@@ -121,7 +121,8 @@ export interface MatchNow extends Mine {
 
 /** `match`: the match every answer of the club carries. Missing where it had none to give (a match deleted since). */
 export type MatchEvent =
-  | { is: "tap"; hole: number; value: "A" | "B" | "H" }
+  /** `seen`: what the person had seen there, where somebody else's answer has only just been drawn in it: what the tap sets, or takes off. */
+  | { is: "tap"; hole: number; value: "A" | "B" | "H"; seen?: { value: HoleResult } | null }
   | { is: "result"; match: MatchCard }
   /** `at`: the holes typed, where that is known. The same score typed again after a Clear is a score typed after it. */
   | { is: "strokes"; slot: Slot; card: Strokes; at?: readonly number[] }
@@ -465,14 +466,16 @@ const asWorked = ({ sides }: MatchNow, works: Works): Heard => ({ card: works(si
 
 type Changed = { next: MatchNow; gone?: Gone[]; send?: MatchStep["send"] };
 
+/** The card of the entry the club keeps beneath the holes on the screen, or beneath the scores over it. The club finds that entry by its card, so a save names it as it is. */
+export const cardBeneath = ({ laid, kept }: MatchNow["held"]): HoleResult[] | null => (laid ?? kept)?.card ?? null;
 /**
  * The cards a save may have STARTED FROM: the one the club last said it held, the entry under it, each whose answer was lost,
  * and the one on the screen before it, which the club has by the time this arrives (a page's saves go one at a time). Never
  * one the club holds and nobody here was shown: the save is then refused, and the person is told.
  */
 function startingCards({ held, unanswered, shown, unseen }: MatchNow): HoleResult[][] {
-  const under = held.laid ?? held.kept;
-  const names = [...(unseen && !blank(held.card) ? [] : [held.card]), ...(under ? [under.card] : []), ...unanswered.map((u) => u.card), shown.card];
+  const under = cardBeneath(held);
+  const names = [...(unseen && !blank(held.card) ? [] : [held.card]), ...(under ? [under] : []), ...unanswered.map((u) => u.card), shown.card];
   return [...new Map(names.map((card) => [JSON.stringify(card), card])).values()];
 }
 /** Room for the card the club holds, the entry under it, and the card before the next tap. */
@@ -700,7 +703,7 @@ function changed(now: MatchNow, event: MatchEvent, works: Works): Changed {
       // Over a Final result the card starts blank: nobody played the holes a result is written out in.
       const { card: before, result, off } = now.shown;
       const card = [...cardToTapFrom(before, result !== null)];
-      card[event.hole] = card[event.hole] === event.value ? null : event.value;
+      card[event.hole] = (event.seen ? event.seen.value : card[event.hole]) === event.value ? null : event.value;
       return sent(now, { card, result: null, tapped: true, ...marked(result ? [] : without(off, [event.hole])) }, "tap");
     }
     case "result":

@@ -1,7 +1,7 @@
 import { sameHole, type AnyHole, type SaidOver } from "@/lib/domain/card-write";
 import { holesNamed } from "@/lib/domain/hole-number";
 import type { HeldMatch } from "@/lib/domain/entry-under";
-import { waitingNow, type MatchCard, type MatchNow, type MatchPress, type SentMatch, type Slot } from "@/lib/domain/match-save";
+import { cardBeneath, waitingNow, type MatchCard, type MatchEvent, type MatchNow, type MatchPress, type SentMatch, type Slot } from "@/lib/domain/match-save";
 import { pressesOnACard, speaksForAll, type OpenPage } from "@/lib/domain/page-presses";
 import type { OrderAnswer, SaveFrom } from "@/lib/domain/save-order";
 import { sameMatch } from "@/lib/domain/typed-result";
@@ -20,6 +20,9 @@ import type { HoleResult } from "@/lib/domain/types";
  *
  * THE CLUB'S NUMBER IS TAKEN ONLY WITH THE CARD IT BELONGS TO: from an answer that puts that card on the screen. A refusal that says the
  * number and not the card leaves it, for a hole nobody here has seen would then be gone over unasked.
+ *
+ * AND WHAT AN ANSWER DREW IS SAID IN ONE PLACE (`drawn`, 27 Dec 2026), for the match and for the side's card it was about: a press in the
+ * half second after it is judged against what stood there before (`domain/page-presses.ts`).
  */
 /** Any answer to a save of the match or of a side's card. `theirs`, `card`: that side's strokes as the club holds them. */
 type Answer = OrderAnswer & { ok: boolean; match?: HeldMatch; mayHold?: boolean; theirs?: readonly (number | null)[] };
@@ -36,10 +39,10 @@ export function pressesOnAMatch(at: { holes: number; writeNo: number | undefined
   let applied: { match: MatchCard; order: SaveFrom | undefined } | null = null;
   const indexes = (named: readonly number[] | undefined): number[] | undefined => named && holesNamed(named, holes);
   const matchHeard = (order: SaveFrom | undefined, taken: boolean, res: Answer): void =>
-    match.answered(order, { taken, writeNo: res.match?.writeNo, disputed: indexes(res.disputed) });
+    void match.answered(order, taken ? { taken, writeNo: res.match?.writeNo } : { taken, writeNo: res.match?.writeNo, disputed: indexes(res.disputed), readStill: () => false });
 
   return {
-    tapped: (hole: number, value: HoleResult): void => match.pressed(hole, value),
+    tapped: (hole: number, value: HoleResult): void => void match.pressed(hole, value),
     typed: (slot: Slot, card: readonly (number | null)[], at: readonly number[]): void => at.forEach((hole) => sides[slot].pressed(hole, card[hole] ?? null)),
     /** Save them now. */
     askedAgain: (now: MatchNow): void => {
@@ -67,14 +70,44 @@ export function pressesOnAMatch(at: { holes: number; writeNo: number | undefined
       return speaksForAll<number>(sides[slot].orderOf(card), card, [read, said], Object.is);
     },
     clear: (): SaveFrom | undefined => match.whole(),
-    /** The holes a refusal names as written by somebody else since, by index. */
-    inDispute: (res: Answer): number[] | undefined => indexes(res.disputed),
+    /** What was drawn is on the screen now. */
+    onScreen: (): void => [match, sides.A, sides.B].forEach((card) => card.onScreen()),
+    /** What the desk had seen of who won a hole, where somebody else's answer was drawn there a moment ago. */
+    seenOn: match.seenOn,
+    /**
+     * What came with the club's answer is on the screen (`next`), in place of what was (`was`). Not a match the club holds and this screen has
+     * not drawn. Nobody has seen any hole of a match that is somebody else's Final result now, or is one no more, or is blank. And the
+     * holes the two cards give by themselves are nobody's to have pressed: the score that gives one is new on its own card.
+     */
+    drawn: (event: MatchEvent, was: MatchNow, next: MatchNow): void => {
+      const side = event.is === "side-taken" || (event.is === "side-refused" && event.theirs) ? event.slot : null;
+      if (side) sides[side].drawnOver(was.sides[side].now, next.sides[side].now, []);
+      const itsMatchCame = (event.is === "side-refused" || event.is === "answered" || (event.is === "cleared" && event.answer === "refused")) && event.match !== undefined;
+      if ((!side && !itsMatchCame) || next.unseen) return;
+      const [before, after] = [was.shown, next.shown];
+      const another = (before.result !== null || after.result !== null) && !sameMatch(before, after);
+      if (another || (after.card.every((h) => h === null) && before.card.some((h) => h !== null))) return match.wholeDrawn();
+      const byTheCards = side && !next.held.byHand ? after.card.flatMap((h, hole) => (h === (before.card[hole] ?? null) ? [] : [hole])) : [];
+      match.drawnOver(before.card, after.card, byTheCards);
+    },
+    /** What a side's save names as read, and the cards one of tapped holes says it may have started from: with an order, what the desk had seen. */
+    sideAsSeen: (slot: Slot, order: SaveFrom | undefined, read: (number | null)[]): (number | null)[] => (order ? sides[slot].readAsSeen(read) : read),
+    startedAsSeen: (order: SaveFrom | undefined, from: HoleResult[][], { held }: MatchNow): HoleResult[][] => {
+      if (!order) return from;
+      const beneath = cardBeneath(held);
+      const isBeneath = (card: HoleResult[]) => beneath !== null && Array.from({ length: holes }, (_, i) => (card[i] ?? null) === (beneath[i] ?? null)).every(Boolean);
+      return from.map((card) => (isBeneath(card) ? card : match.readAsSeen(card)));
+    },
     matchAnswered: (order: SaveFrom | undefined, res: Answer): void => matchHeard(order, res.ok, res),
-    sideAnswered: (slot: Slot, order: SaveFrom | undefined, res: Answer): void => {
-      const drawn = res.ok || res.theirs !== undefined;
-      sides[slot].answered(order, { taken: res.ok || res.mayHold === true, writeNo: drawn ? res.writeNo : undefined, disputed: indexes(res.disputed) });
+    /** `read`: the card that save had read. Answers with the holes still somebody else's to say, by index: not always all the club named (`answered`). */
+    sideAnswered: (slot: Slot, order: SaveFrom | undefined, res: Answer, read: readonly (number | null)[]): number[] => {
+      const { theirs } = res;
+      const writeNo = res.ok || theirs !== undefined ? res.writeNo : undefined;
+      const readStill = (hole: number) => theirs !== undefined && (read[hole] ?? null) === (theirs[hole] ?? null);
+      const ask = sides[slot].answered(order, res.ok || res.mayHold === true ? { taken: true, writeNo } : { taken: false, writeNo, disputed: indexes(res.disputed), readStill });
       // The match those strokes make, or that stands over them, is on the screen as well.
       matchHeard(undefined, false, { ok: false, match: res.match });
+      return ask;
     },
     /** Taken, nothing pressed before it is on the match, and each side's card starts from it. */
     cleared: (res: Answer): void => {

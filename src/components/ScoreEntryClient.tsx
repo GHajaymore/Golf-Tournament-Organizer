@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useState, useRef, useTransition, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState, useRef, useTransition, type ReactNode } from "react";
 import Link from "@/components/RoomLink";
 import {
   resolveMatch,
@@ -30,9 +30,9 @@ import { NassauNinesField } from "./NassauNinesField";
 import { inWords } from "@/lib/press-in-words";
 import { MATCH_CHANGED_ELSEWHERE, noSignal, NO_SIGNAL_CHOOSE_AGAIN, NO_SIGNAL_PRESS_AGAIN, NO_SIGNAL_WORDS, recoveredMatchCard } from "@/lib/domain/pending-card";
 import { drawSaidInOnePress } from "@/lib/domain/draw-said-in-one-press";
-import { changedElsewhereWords, matchWord, sameHole, takenInWords, typedForAnOldPairWords, type CardCell, type PairNames, type SaidOver, type SentPress } from "@/lib/domain/card-write";
+import { cardConflictWords, changedElsewhereWords, matchWord, sameHole, takenInWords, typedForAnOldPairWords, type CardCell, type PairNames, type SaidOver, type SentPress } from "@/lib/domain/card-write";
 import { pressesOnAMatch, type PressesOnAMatch } from "@/lib/domain/match-presses";
-import type { SaveFrom } from "@/lib/domain/save-order";
+import type { OrderAnswer, SaveFrom } from "@/lib/domain/save-order";
 import type { Sides } from "@/lib/domain/drawn-as-seen";
 import { namesOnTheCopy, pairDrawn, queuedForThisDraw, type DrawnSides } from "@/lib/domain/match-card-base";
 import { CANNOT_TELL_WHY, CLEAR_ANSWER_LOST, doing, failedSaveWords, reasonsNotSaved, refusedOnPurpose, SAVE_THEM_NOW } from "@/lib/domain/score-refusal";
@@ -99,7 +99,7 @@ import { MicNote } from "./MicNote";
 import { ConcessionBeneath } from "./ConcessionBeneath";
 import { ConfirmButton } from "./ConfirmButton";
 import { startDictation, type Dictation } from "@/lib/dictation";
-import { holeNumber } from "@/lib/domain/hole-number";
+import { holeNumber, holesNamed } from "@/lib/domain/hole-number";
 import { formatDayAt } from "@/lib/domain/locale";
 import { asksWhereBeforeScoring, scoreEntryAsksWhere } from "@/lib/domain/venue";
 
@@ -546,6 +546,8 @@ function EntryScreen({
     orders.set(m.id, known);
     return known;
   };
+  // After every drawing of this screen: what an answer drew is there to be read from now.
+  useLayoutEffect(() => orders.forEach((order) => order.onScreen()));
   /** The result on this screen, for a press that judges it: what is signed, or disputed, is that one (`match-started-from.ts`). */
   const resultShown = (m: EntryMatch): SeenResult => ({ card: nowOf(m).shown.card, forfeitedBy: m.forfeitedBy ?? "" });
   const versusOf = (m: EntryMatch) => `${m.aName} v ${m.bName}`;
@@ -594,7 +596,9 @@ function EntryScreen({
   const [saveNote, setSaveNote] = useState("");
   /** Something happened to a match. The only place that writes one, and what it says has to be said is said. */
   const happened = (m: EntryMatch, event: MatchEvent): MatchStep => {
+    const was = nowOf(m);
     const step = nextMatch(nowOf(m), event, worksOf(m));
+    pressesOf(m).drawn(event, was, step.next);
     latest.current = { ...latest.current, [m.id]: step.next };
     setDrawn(latest.current);
     const { theirs, refused } = step;
@@ -1313,7 +1317,7 @@ function EntryScreen({
       setStatus(id, "pending");
       // Whose concession the screen drew where the hole was tapped: only then may a card it wins be set over it. Sent again, it says none.
       const concession = press === "tap" ? concessionMark(m) : "";
-      save(async () => heard(await saveMatchHoles(id, card, from, undefined, seenOf(m), concession, ...inOrder(order))), { id, part: "holes", match: { sent: match, press } }, answered);
+      save(async () => heard(await saveMatchHoles(id, card, presses.startedAsSeen(order, from, next), undefined, seenOf(m), concession, ...inOrder(order))), { id, part: "holes", match: { sent: match, press } }, answered);
       return;
     }
     const { winner: by, margin: score } = result;
@@ -1492,12 +1496,13 @@ function EntryScreen({
     });
   };
 
-  const setHole = (index: number, value: "A" | "B" | "H") => {
+  /** `seen`: what the desk had seen there, as the card that drew the press has read it. The full grid's buttons have not. */
+  const setHole = (index: number, value: "A" | "B" | "H", seen: { value: HoleResult } | null = pressesOf(active).seenOn(index)) => {
     // A Final result's card is not holes anybody played: the first tap starts a
     // real card from blank, never from the result written out (QS2). Asked of this instant, not of the last drawing: two taps
     // in one are two holes.
     // The last hole tapped over a Final result, taken off again: a card with none on it goes, and the club puts the result back.
-    const step = happened(active, { is: "tap", hole: index, value });
+    const step = happened(active, { is: "tap", hole: index, value, seen });
     if (step.send) pressesOf(active).tapped(index, step.send.match.card[index] ?? null);
     persist(active, step);
   };
@@ -1684,19 +1689,21 @@ function EntryScreen({
     // It may land after this page is left, so the device's copy says it went before it can.
     happened(m, { is: "side-sent", slot, sent: card, read });
     keepNow({ id: `${m.id}:${slot}`, ...sideToKeep(nowOf(m), slot), ...typedFor(m) });
-    const res = await saveMatchScorecard(m.id, slot, card, read, seenOf(m), matchesStartedFrom(nowOf(m)), standsOverScore(nowOf(m), slot), concession, ...inOrder(order)).catch((err: unknown) => {
+    const res = await saveMatchScorecard(m.id, slot, card, pressesOf(m).sideAsSeen(slot, order, read), seenOf(m), matchesStartedFrom(nowOf(m)), standsOverScore(nowOf(m), slot), concession, ...inOrder(order)).catch((err: unknown) => {
       happened(m, refusedOnPurpose(err) ? { is: "side-turned-away", slot } : { is: "side-lost", slot, sent: card });
       throw err;
     });
-    pressesOf(m).sideAnswered(slot, order, res);
+    const ask = pressesOf(m).sideAnswered(slot, order, res, read);
     // Refused because the match was drawn again, there is neither: only the words, and nothing is stored.
     const match = "match" in res ? res.match : undefined;
     if (match) setStatus(m.id, match.scoreStatus);
     if (res.ok) {
       const { card: stored, notIn } = res;
       const { now: before, off = [] } = nowOf(m).sides[slot];
+      // Asked before it is drawn: a hole that shows another score then is that press no more.
+      const over = stored ? pressesOf(m).notWritten(slot, { order, sent: card, stands: stored, notIn, off }) : [];
       const { next } = happened(m, { is: "side-taken", slot, sent: card, stored, match });
-      if (stored) sayWhatStands(m, slot, { before, after: next.sides[slot].now, over: pressesOf(m).notWritten(slot, { order, sent: card, stands: stored, notIn, off }), off });
+      if (stored) sayWhatStands(m, slot, { before, after: next.sides[slot].now, over, off });
       return { res, more: false, named: false };
     }
     // The card is in all the same (`mayHold`), so it is one the club may have when the next is judged.
@@ -1706,13 +1713,17 @@ function EntryScreen({
     // club's, it was refused for what stands on the match: nothing on either card has changed, and the words say why.
     const was = nowOf(m);
     const theirs = "theirs" in res ? res.theirs : undefined;
-    const { next } = happened(m, { is: "side-refused", slot, sent: card, read, theirs, disputed: pressesOf(m).inDispute(res), match });
+    const { next } = happened(m, { is: "side-refused", slot, sent: card, read, theirs, disputed: ask, match });
     // Somebody else has written one of its holes since: that is for a person to answer, whatever score it is. The others are not in dispute,
     // and go with the save that waits behind this one, where there is one.
-    const named = "disputed" in res && res.disputed !== undefined;
+    const named = ask.length > 0;
     const goes = (club: (number | null)[]) =>
       named ? !line.waiting.has(`${m.id}:${slot}`) && theRestGoes(was, next, slot, club) : goesOnceMore(was, next, slot, { sent: card, read, theirs: club });
-    return { res, more: theirs !== undefined && goes(theirs), named };
+    // The club's words name every hole it was refused over. Where the desk has answered for one of them already, only the others are said.
+    const answer: { ok: boolean } & OrderAnswer = res;
+    const fewer = theirs !== undefined && named && ask.length < holesNamed(answer.disputed, card.length).length;
+    const told = fewer ? { ...res, error: cardConflictWords(ask.map((index) => ({ index, read: null, theirs: theirs[index] ?? null, mine: card[index] ?? null })), firstHoleOf(m)) } : res;
+    return { res: told, more: theirs !== undefined && goes(theirs), named };
   };
   /**
    * One side's card to the club. `concession`: whose the screen drew where the score was typed, and "" for one sent again (`persist`).
@@ -2453,6 +2464,7 @@ function EntryScreen({
                 firstHole={firstHole}
                 // The same allocation this screen's stroke card and grid use.
                 shotsOn={netMode ? (h) => ({ a: strokesGiven.toA[h] ?? 0, b: strokesGiven.toB[h] ?? 0 }) : undefined}
+                seenOn={(hole) => pressesOf(active).seenOn(hole)}
                 onPick={setHole}
               />
             </div>
