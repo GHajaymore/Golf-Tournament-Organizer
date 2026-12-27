@@ -38,10 +38,10 @@ export type SideSent = Sent & { concession?: string };
  * `stored` null: refused in words, with no card in the answer. `mayHold`: not ok, and the card was in by then, as the server says
  * of a save that failed half way (`notTaken`). A save refused before it arrived has no such word, for nothing was written.
  */
-export type Said = { ok: boolean; stored: Card | null; words: string; mayHold?: boolean; /** What the row says of the signature once the save is in, from a club that keeps one (`ordered-doors`). */ status?: string; /** Refused for the certificate on the card, and whether its player may still open it. */ certified?: CardOpens; /** `stored` is a Final result written out, by the column that says so: from a club that holds one (`aDeskOnTheMatch`). */ resultOnly?: string } & OrderAnswer;
+export type Said = { ok: boolean; stored: Card | null; words: string; mayHold?: boolean; /** What the row says of the signature once the save is in, from a club that keeps one (`ordered-doors`). */ status?: string; /** Refused for the certificate on the card, and whether its player may still open it. */ certified?: CardOpens; /** `stored` is a Final result written out, by the column that says so: from a club that holds one (`aDeskOnTheMatch`). */ resultOnly?: string; /** The Final result the club keeps beneath the holes tapped over it. */ beneath?: { holes: string; resultOnly: string; forfeitedBy: string } } & OrderAnswer;
 /** The match in one of Score entry's answers, from a club that says its number; the others here give none, as a page from before had none. */
-const asHeld = ({ stored, writeNo, resultOnly = "" }: Said) =>
-  stored && writeNo !== undefined ? { match: { holes: JSON.stringify(stored), resultOnly, forfeitedBy: "", absentSide: "", scoreStatus: "pending", kept: null, writeNo } } : {};
+const asHeld = ({ stored, writeNo, resultOnly = "", beneath }: Said) =>
+  stored && writeNo !== undefined ? { match: { holes: JSON.stringify(stored), resultOnly, forfeitedBy: "", absentSide: "", scoreStatus: "pending", kept: beneath ? { ...beneath, by: "holes", absentSide: "", cards: {} } : null, writeNo } } : {};
 /** What Certify is answered. */
 export type Signed = { ok: boolean; error?: string; writeNo?: number; /** Whether the card still opens, from a club that keeps a certificate (`ordered-doors`). */ opens?: CardOpens; cardChanged?: true; /** Where it was changed: the card the club holds. */ now?: { strokes: (number | null)[]; pickUps: (boolean | null)[]; writeNo: number } };
 /** What a door passes on of a refusal, whichever shape its own answer has. */

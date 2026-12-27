@@ -349,14 +349,16 @@ export function aDeskWithAResult(at: ReturnType<typeof aMatchAtTheClub>, asksNin
 /**
  * SCORE ENTRY ON THE SAME MATCH, WHERE ITS HOLES ARE TAPPED OR ITS STROKES TYPED (27 Dec 2026). Every answer, a refusal too, carries the match as it
  * is held, a Final result by its own column. A side's strokes are taken as they come: only what they do to the screen is asked here.
+ * `keepsIt`: every answer says as well which Final result is kept beneath the tapped holes, as the club does while it is (`heldAs`).
  */
-export function aDeskOnTheMatch(at: ReturnType<typeof aMatchAtTheClub>, scoreInput: "hole-results" | "gross-cards"): Door {
+export function aDeskOnTheMatch(at: ReturnType<typeof aMatchAtTheClub>, scoreInput: "hole-results" | "gross-cards", keepsIt?: MatchHeld): Door {
+  const beneath = keepsIt && { ...keepsIt, holes: JSON.stringify(keepsIt.holes) };
   club.send = (sent) =>
     post<Said>(() => {
       if (sent.id.includes(":")) return { ok: true, stored: [...sent.card], words: "", writeNo: at.writeNo() };
       const read = sent.from?.find((card) => cardRevision(card) === cardRevision(at.held().holes)) ?? [null, null, null, null];
       const res = at.takesHoles(sent.card as HoleResult[], read as HoleResult[], sent.order);
-      return { ok: res.ok, stored: at.held().holes, resultOnly: at.held().resultOnly, words: res.ok ? "" : MATCH_CHANGED_ELSEWHERE, ...ordered(res), writeNo: at.writeNo() };
+      return { ok: res.ok, stored: at.held().holes, resultOnly: at.held().resultOnly, ...(beneath && !at.held().resultOnly ? { beneath } : {}), words: res.ok ? "" : MATCH_CHANGED_ELSEWHERE, ...ordered(res), writeNo: at.writeNo() };
     }, (words) => ({ ok: false, stored: null, words }));
   return { ...DESK_GRID, key: "desk match", name: "Score entry on a match", screen: () => onThatMatch(at, scoreInput) };
 }

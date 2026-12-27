@@ -672,6 +672,39 @@ describe("a hole tapped just after the whole match is somebody else's", () => {
     expect(now()).toEqual({ club: holeAlone(hole, "B"), screen: holeAlone(hole, "B").holes, told: false });
   });
 
+  /**
+   * A FINAL RESULT IS KEPT BENEATH THE HOLES TAPPED OVER IT, and comes back when they are all taken off: the club knows it by its card, which each save
+   * names (`rulingOnTappedHoles`). What a save says of a hole nobody had time to read is said of the card on the screen and never of that one.
+   * What the club does with either, on real rows: `a-number-from-a-page-is-never-a-permission.audit.test.ts`, row 6.
+   */
+  it.each([
+    { after: 0, seen: n },
+    { after: 500, seen: "B" as const },
+  ])("holes are tapped over a Final result, and $after ms after somebody else's is drawn that hole is tapped: the save names the result as it is", async ({ after, seen }) => {
+    const at = aMatchAtTheClub(4, RESULT);
+    const started: Card[][] = [];
+    const d = aDeskOnTheMatch(at, "hole-results", RESULT);
+    const takes = club.send!;
+    club.send = (sent) => (started.push(sent.from ?? []), takes(sent));
+    await open(d, RESULT.holes);
+    await TAPS.is(3, "H");
+    await settle();
+    expect(at.held(), "CONTROL: the tap went over the result").toEqual(holeAlone(3, "H"));
+    await TAPS.is(1, "A");
+    const save = await nextOut();
+    expect(at.takesHoles([n, "B", "H", n], [n, n, "H", n], undefined).ok, "CONTROL: somebody else gives the 2nd to Ben").toBe(true);
+    await doing(save.answer);
+    await wait(0);
+    expect(TAPS.shows(), "CONTROL: theirs is drawn").toEqual(["A", "B", "H", n]);
+    await wait(after);
+    await TAPS.is(2, after === 0 ? "B" : "H");
+    await settle();
+    const last = started[started.length - 1];
+    expect(last, "the result kept beneath, hole by hole").toContainEqual(RESULT.holes);
+    expect(last, "and the card on the screen, with what the desk had seen on the 2nd").toContainEqual(["A", seen, "H", n]);
+    expect(at.held().holes).toEqual(["A", after === 0 ? "B" : "H", "H", n]);
+  });
+
   it("CONTROL: the desk's own Clear is answered, and a hole is tapped at once: it goes in", async () => {
     const { d, is, shows } = TAPS;
     await open(d, [d.third, d.other, n, n]);
