@@ -115,7 +115,8 @@ export async function read(page: Page, eventName: string): Promise<Read> {
     await expect(nowLine, "a stop is marked Now but Home's card says no job: the selector or the app has changed").toHaveCount(1);
     await expect(kicker, "a stop is marked Now but the job has no kicker (Now, Needs you or Waiting)").toHaveCount(1);
     refused = (await jobCard.getAttribute("data-home-refused")) !== null;
-    waiting = squash(await txt(kicker)) === "Waiting";
+    // Its own letters, not as painted: the sheet draws the kicker in capitals, and `innerText` answers "WAITING".
+    waiting = squash((await kicker.textContent()) ?? "") === "Waiting";
     const why = jobCard.locator("[data-home-refusal]");
     trackNowText = squash(`${await nowLine.innerText()} ${(await why.count()) > 0 ? await why.innerText() : ""}`);
     expect(trackNowText, "the job's line is empty").not.toBe("");
