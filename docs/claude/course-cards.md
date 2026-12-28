@@ -170,6 +170,13 @@ by a shorter one) or a hole holds the stored 0.
   `a-missing-par-or-index-fails-closed.test.ts` is the matrix-style cell, worked by dealing strokes by hand.
 - The card's Net (`PlayerCard`) and the full card's Net total (`ScorecardTable`) read `netKnown` and show "–" part-way
   round when a played hole cannot be priced (`no-net-is-shown-before-it-can-be-worked.test.tsx`).
+- **No stroke index on ANY hole, and the player receives strokes** (golf ruling of 24 Dec 2026, no. 7; 27 Dec 2026):
+  `cardPoints` answers `null`, never the 0 that adding nothing on every hole came to. The card's Points show the dash
+  and `cardWorking`'s `pointsWhy` is `noPointsYet(course)`: "No points yet. The card for … has no stroke index, so
+  nobody can say which holes your strokes fall on. Your scores are kept." Off 0, and on a card priced by nobody, the
+  points stay; an index missing on SOME holes is counted over the rest, as above. The rule asks `needsStrokeIndex`
+  (`card-trust.ts`) and the words are in `figure-working.ts`, NOT `board-without-an-index.ts`: My card's script may
+  take only `card-trust.ts`'s free names (`the-console-shell-stays-light.test.ts`). `domain/__tests__/card-points.test.ts`.
 - Teams and reports (P44-B1b, 7 Dec 2026): `team.ts`, `report-graphics.ts` and `report-highlights.ts` read `holeOnCard`.
   A side's card (`TeamCard`) carries `parKnown`, `netKnown` and `pointsKnown`; a hole past the card (a round of eighteen
   on a nine-entry card) is the card's gap, never a par of 0; a single ball's finished round is net = gross less the

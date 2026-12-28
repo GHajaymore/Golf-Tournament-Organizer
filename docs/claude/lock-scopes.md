@@ -97,6 +97,17 @@ contest's winner go back on one ruling only, their own winner's disqualification
 (`takeBackAwardsIfChanged`, which compares the round before and after, so an unchanged save takes nothing back), a concession, and a score sent from a player’s round code, whose round is open while a knockout decided in its Final has had its prizes given (the player is never told his score was not saved: what could not be taken back goes on the record). The award and the write that moves it are one transaction (`takeBackAwardsWith`): both happen or neither does. The only player of a flight recorded as its winner asks again the prizes for 1st that somebody else holds, and no others (`takeBackFirstPrizes`). Nothing about money locks at launch. TourneyHQ still
 only records money and never moves it (hard rule 7).
 
+**What a round's prizes stand on** (27 Dec 2026, rows N6 and M4) is one snapshot, `resultsUnderAwards`: its cards, its matches, the card it
+is scored on as resolved (`scoringCardOf`, pars and stroke index) and what each scoring player plays off in it (the round's stored handicap
+rows). So two corrections that move a net result with no stroke moving take the prizes back as a corrected stroke does: a course card
+corrected and re-scored (`writeScoringCard` asks every scored round the new card reaches, a match moved or not, with "the course card was
+corrected") and a committee's strokes corrected (`correctRoundStrokes`, "a player’s strokes for the round were corrected"). The test is
+"did anything the prize stood on change", never "did the winner change" (golf ruling of 27 Dec 2026, no. 4): a name, a yardage, a figure
+saved as it was, "Keep those results as they were", a completed or archived tournament and a round with no prize given take nothing back.
+Both read what the prizes stood on BEHIND the lock an award waits for (the Event row: `FOR UPDATE` for the card, `FOR KEY SHARE` for the
+strokes), so an award given while the correction was reading is seen. Only a player with a score in the round has their handicap row in the
+snapshot of a round of individual cards: the first card of a round freezes every confirmed player, which is no correction.
+
 | Side | Action | Why |
 | --- | --- | --- |
 | offer (asks `money`) | `addPrize`, `updatePrize`, `removePrize`, `applyPrizeStructure` | the prize table |

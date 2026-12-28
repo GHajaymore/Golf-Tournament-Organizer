@@ -325,7 +325,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "Or no stroke index, so your strokes cannot go there.",
       "That hole then scores no points.",
       "Tap the hole to see which.",
-      "No stroke index on the whole card? Then nobody has points or a net place yet.",
+      "No stroke index on the whole card? Then nobody has points or a net place yet. Your own Points show a dash, never 0.",
       "Your net waits until you finish the round.",
       "A side's net, points or to-par may show a dash.",
       "The card lacks what it needs to work it.",
