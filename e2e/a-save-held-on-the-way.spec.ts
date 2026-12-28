@@ -7,6 +7,7 @@ import { live } from "./live";
 import { pressRadio } from "./press-radio";
 import { signedInNow } from "../scripts/session-cookie.mjs";
 import { marginToHoles } from "../src/lib/domain/match";
+import { NOT_YET_SEEN_MS } from "../src/lib/domain/page-presses";
 import { NO_NINES, readResultOnly, resultOnlyColumn } from "../src/lib/domain/result-only";
 
 /**
@@ -278,6 +279,8 @@ test("B5, R14 (Part 1) RED: their hole comes in with one answer, and mine is tap
   first.answer();
   const second = await out(2);
   await expect(strip(page, 1), "CONTROL: their hole 1 came in with the first answer").toHaveAccessibleName(/won by .*Zz Edda/, { timeout: 20_000 });
+  // She has read it: a tap sooner than this answers what stood there before, where "Ailsa" pressed again takes the hole off.
+  await page.waitForTimeout(NOT_YET_SEEN_MS * 2);
   await tap(page, 1, "Zz Ailsa");
   second.answer();
   await expect.poll(club, { timeout: 45_000, message: "hole 1 is not what she tapped last" }).toBe("AAA------");
