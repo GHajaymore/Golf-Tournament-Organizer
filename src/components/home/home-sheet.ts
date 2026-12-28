@@ -11,6 +11,10 @@
  *
  * NOTHING ON HOME IS CUT SHORT. The kit's band, facts and totals shorten a long word with an ellipsis; Home's wrap instead (the
  * club's name, a date line, a team's name, "Week 12 of 20"), and a cell's marks go onto a second line at 320.
+ *
+ * THE ROW THAT FOLDS STANDS OPEN FROM 600 ONLY WHERE THE BROWSER CAN STAND IT OPEN. The list is opened by a pseudo-element an older
+ * iPad or Firefox does not know; there the row would be dead over a shut list. So both rules, the open list and the row that
+ * no longer takes a press, sit in one block that asks first, and a browser that cannot keeps a fold that works at every width.
  */
 export const HOME_CSS = `
 [data-look="card"].h-room {
@@ -168,22 +172,24 @@ export const HOME_CSS = `
   outline: 3px solid var(--color-ring);
   outline-offset: 2px;
 }
-@container h-room (min-width: 600px) {
-  [data-look="card"] .h-fold::details-content {
-    display: block;
-    content-visibility: visible;
-  }
-  [data-look="card"] .h-fold > summary {
-    min-height: 0;
-    margin: 0 0 8px;
-    padding: 0;
-    border: 0;
-    cursor: default;
-    list-style: none;
-    pointer-events: none;
-  }
-  [data-look="card"] .h-fold > summary::-webkit-details-marker {
-    display: none;
+@supports selector(::details-content) {
+  @container h-room (min-width: 600px) {
+    [data-look="card"] .h-fold::details-content {
+      display: block;
+      content-visibility: visible;
+    }
+    [data-look="card"] .h-fold > summary {
+      min-height: 0;
+      margin: 0 0 8px;
+      padding: 0;
+      border: 0;
+      cursor: default;
+      list-style: none;
+      pointer-events: none;
+    }
+    [data-look="card"] .h-fold > summary::-webkit-details-marker {
+      display: none;
+    }
   }
 }
 @container h-room (min-width: 960px) {

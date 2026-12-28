@@ -95,18 +95,20 @@ export function FinalConfirm({
   look?: ComponentType<FinalBoxParts> | null;
 }) {
   if (Look) {
+    // EACH BOX IS ITS OWN (`key`): one box follows another in the same place, and without a key the next would be drawn into the
+    // last one's elements, the keyboard still on the filled button under its new words. With it the keyboard starts again in the box.
     const shared = { name, keepOffer: null, takeAway: [], askingFirst, pending };
     if (askingUnplayed) {
-      return <Look {...shared} kind="unplayed" says={askingUnplayed} firstPlace={!deletesOnComplete && firstPlace} notYet="Keep playing" act="Complete anyway" onShut={onShutUnplayed} onAct={onCompleteAnyway} />;
+      return <Look key="unplayed" {...shared} kind="unplayed" says={askingUnplayed} firstPlace={!deletesOnComplete && firstPlace} notYet="Keep playing" act="Complete anyway" onShut={onShutUnplayed} onAct={onCompleteAnyway} />;
     }
     if (confirmingDelete) {
-      return <Look {...shared} kind="delete" says={WIPE_ON_CLOSE} keepOffer={keepOffer ?? null} takeAway={TAKE_AWAY} firstPlace={firstPlace} notYet="Not yet" act="Complete it" onShut={onShutDelete} onAct={onCompleteIt} />;
+      return <Look key="delete" {...shared} kind="delete" says={WIPE_ON_CLOSE} keepOffer={keepOffer ?? null} takeAway={TAKE_AWAY} firstPlace={firstPlace} notYet="Not yet" act="Complete it" onShut={onShutDelete} onAct={onCompleteIt} />;
     }
     if (confirmingStatus === "completed") {
-      return <Look {...shared} kind="final" says={FINAL_SAYS} firstPlace={firstPlace} notYet="Not yet" act={ACT_WORDS.final} onShut={onShutStatus} onAct={onConfirmStatus} />;
+      return <Look key="final" {...shared} kind="final" says={FINAL_SAYS} firstPlace={firstPlace} notYet="Not yet" act={ACT_WORDS.final} onShut={onShutStatus} onAct={onConfirmStatus} />;
     }
     if (confirmingStatus === "live") {
-      return <Look {...shared} kind="reopen" says={REOPEN_SAYS} firstPlace={null} notYet="Not yet" act="Reopen tournament" onShut={onShutStatus} onAct={onConfirmStatus} />;
+      return <Look key="reopen" {...shared} kind="reopen" says={REOPEN_SAYS} firstPlace={null} notYet="Not yet" act="Reopen tournament" onShut={onShutStatus} onAct={onConfirmStatus} />;
     }
     return null;
   }

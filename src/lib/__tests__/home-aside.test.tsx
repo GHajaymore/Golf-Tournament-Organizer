@@ -128,4 +128,33 @@ describe("the aside goes beside the card by the width of Home's own room", () =>
     expect(css).toMatch(/\[data-look="card"\] \.h-fold > summary \{[^}]*min-height: 48px;/);
     expect(css).toContain('@container h-room (min-width: 600px) { [data-look="card"] .h-fold::details-content { display: block; content-visibility: visible; }');
   });
+  /** The text of the block that opens at `at`, braces matched: what is inside it and nothing after it. */
+  const blockAt = (text: string, at: number) => {
+    let depth = 0;
+    for (let i = text.indexOf("{", at); i > -1 && i < text.length; i += 1) {
+      if (text[i] === "{") depth += 1;
+      else if (text[i] === "}") {
+        depth -= 1;
+        if (depth === 0) return text.slice(at, i + 1);
+      }
+    }
+    return "";
+  };
+  it("the row is taken from the pointer only where the browser can stand the list open: an older one keeps a fold that works (M1)", () => {
+    const at = css.indexOf("@supports selector(::details-content) {");
+    expect(at, "the block that asks the browser first").toBeGreaterThan(-1);
+    const block = blockAt(css, at);
+    const rest = css.replace(block, "");
+    expect(rest.length, "CONTROL: the block was cut out of the sheet").toBeLessThan(css.length - 200);
+    // Both rules are inside it, under the room's 600...
+    expect(block).toContain('@container h-room (min-width: 600px) { [data-look="card"] .h-fold::details-content {');
+    expect(block).toMatch(/\[data-look="card"\] \.h-fold > summary \{[^}]*pointer-events: none; \}/);
+    // ...and nothing outside it opens the list or takes the row's press away, at any width.
+    expect(rest).not.toContain("::details-content");
+    expect(rest).not.toContain("pointer-events");
+    expect(rest).not.toContain("list-style: none");
+    // Outside it the row is still a row to press: 48 high, with a pointer.
+    expect(rest).toMatch(/\[data-look="card"\] \.h-fold > summary \{[^}]*min-height: 48px;[^}]*cursor: pointer; \}/);
+    expect(blockAt("a { b { c } } d { e }", 0), "CONTROL: braces are matched").toBe("a { b { c } }");
+  });
 });

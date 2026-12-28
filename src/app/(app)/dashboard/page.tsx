@@ -926,6 +926,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
             name={event.name}
             next={next}
             facts={homeCard.facts}
+            staff={isStaff}
             archived={!!event.archivedAt}
             season={
               home?.mayAct && home.season ? (

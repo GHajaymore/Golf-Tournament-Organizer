@@ -1,4 +1,5 @@
 "use client";
+import { useRef } from "react";
 import Link from "@/components/RoomLink";
 import { LAUNCH_WORDS } from "@/lib/domain/launch-words";
 import { warningText } from "@/lib/domain/launch-check";
@@ -9,14 +10,19 @@ import { RefusalLine } from "../RefusalLine";
 import { BOX_CSS } from "./box-sheet";
 import type { FinalBoxParts } from "./FinalConfirm";
 import type { PublishBoxParts } from "./LaunchConfirm";
+import { useBoxKeyboard } from "./useBoxKeyboard";
 
 /**
  * THE TWO BOXES IN THE NEW LOOK (K7 piece H3, the Home design of 27 Dec 2026, sections 3.4 and 3.5): a band, ruled lines, and two
  * buttons that never scroll: the quiet one, then the filled one, last.
  *
- * THEY ARE LOOKS AND NOTHING ELSE. `LaunchConfirm` and `FinalConfirm` hold the press, the refusal, the keyboard and every word a
- * rule decides, and hand them here (`PublishBoxParts`, `FinalBoxParts`); this file decides nothing. A screen in the card's look
- * loads it with the box (`import()`), so a screen that is not is sent none of it.
+ * THEY ARE LOOKS AND NOTHING ELSE. `LaunchConfirm` and `FinalConfirm` hold the press, the refusal and every word a rule decides,
+ * and hand them here (`PublishBoxParts`, `FinalBoxParts`); this file decides nothing. A screen in the card's look loads it with
+ * the box (`import()`), so a screen that is not is sent none of it.
+ *
+ * THE KEYBOARD IS ONE RULE (`useBoxKeyboard`): focus arrives with the box, Tab stays in it, Escape is the quiet button, and focus
+ * goes back to what opened it. The Publish box is handed its element by `LaunchConfirm`, which calls the rule; the final box calls
+ * it here, because today's final boxes have no keyboard of their own to hand on and must stay as they are.
  *
  * EACH WEARS THE LOOK ITSELF (`CardLook`) AND SENDS ITS OWN SHEET (`BOX_CSS`): a box is drawn outside the card that opened it, at
  * the foot of the page, where nothing has set the card's colours for it, and a part loaded late brings no style sheet.
@@ -152,6 +158,9 @@ const FINAL_IDS: Record<FinalBoxParts["kind"], { title: string; body: string }> 
 
 export function FinalBoxLook({ kind, name, says, keepOffer, takeAway, firstPlace, askingFirst, pending, notYet, act, onShut, onAct }: FinalBoxParts) {
   const ids = FINAL_IDS[kind];
+  // Escape is the quiet button, and the backdrop's own rule: neither while the press is on its way or the play-off question is open.
+  const box = useRef<HTMLDivElement>(null);
+  useBoxKeyboard(box, { busy: pending || askingFirst, onShut });
   return (
     <CardLook className="bx-look">
       <style dangerouslySetInnerHTML={SHEET} />
@@ -163,6 +172,8 @@ export function FinalBoxLook({ kind, name, says, keepOffer, takeAway, firstPlace
           aria-labelledby={ids.title}
           aria-describedby={ids.body}
           data-box={kind}
+          ref={box}
+          tabIndex={-1}
           onClick={(e) => e.stopPropagation()}
         >
           <div className="bx-band">

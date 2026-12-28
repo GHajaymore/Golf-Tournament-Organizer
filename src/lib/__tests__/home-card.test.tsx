@@ -45,7 +45,7 @@ const factsInput = (c: Cell, n: EventNext, over: Partial<HomeFactsInput> = {}): 
 
 /** The card as the page sends it: its sheet, then the card. */
 const sent = (c: Cell, n: EventNext = nextOf(c), over: Partial<Parameters<typeof HomeCard>[0]> = {}) =>
-  renderToStaticMarkup(<HomeCard club={homeKicker(CLUB, COURSE)} name={NAME} next={n} facts={homeFacts(factsInput(c, n))} {...over} />);
+  renderToStaticMarkup(<HomeCard club={homeKicker(CLUB, COURSE)} name={NAME} next={n} facts={homeFacts(factsInput(c, n))} staff {...over} />);
 /** The card alone, without its sheet: the sheet's text names the look and the card's own classes many times. */
 const cardOf = (html: string) => html.replace(/<style>[\s\S]*?<\/style>/g, "");
 const draw = (c: Cell, n: EventNext = nextOf(c), over: Partial<Parameters<typeof HomeCard>[0]> = {}) => cardOf(sent(c, n, over));
@@ -150,7 +150,7 @@ describe("the facts row", () => {
     const n = nextOf(c);
     const facts = homeFacts(factsInput(c, n, { dates: "", firstTee: null, par: null }));
     expect(facts.map((f) => f.known)).toEqual([false, false, true, false]);
-    const html = cardOf(renderToStaticMarkup(<HomeCard club={CLUB} name={NAME} next={n} facts={facts} />));
+    const html = cardOf(renderToStaticMarkup(<HomeCard club={CLUB} name={NAME} next={n} facts={facts} staff />));
     expect(count(html, "<dt ")).toBe(4);
     expect(count(html, '<span class="h-none"><span aria-hidden="true">—</span><span class="sr-only">Not set yet</span></span>')).toBe(3);
   });
@@ -185,7 +185,7 @@ describe("the totals' marks", () => {
     expect(marks(n).filter((s) => s === "refused")).toEqual([]);
     expect(marks(refused).filter((s) => s === "refused")).toEqual(["refused"]);
     expect(marks(refused).filter((s) => s === "now")).toEqual([]);
-    expect(renderToStaticMarkup(<HomeCard club={CLUB} name={NAME} next={refused} facts={homeFacts(factsInput(c, refused))} />)).toContain('<i class="r"></i>');
+    expect(renderToStaticMarkup(<HomeCard club={CLUB} name={NAME} next={refused} facts={homeFacts(factsInput(c, refused))} staff />)).toContain('<i class="r"></i>');
   });
 
   it("a stop is a square when it is required and a circle when it is optional, one mark a stop, in the stops' order", () => {
@@ -241,6 +241,43 @@ describe("archived, and what is handed in", () => {
     expect(at("data-home-foot")).toBeLessThan(at('data-zz="dock"'));
     expect(at('data-zz="dock"')).toBeLessThan(at('data-zz="aside"'));
     expect(html).toContain('class="c-card r-docked"');
+  });
+});
+
+describe("the lock line is the staff's (M2 of the code read, 28 Dec 2026)", () => {
+  const locked = ALL_CELLS.filter((c) => nextOf(c).lockLine !== "");
+
+  it("CONTROL: there are cells with a lock line, a complete one among them, and the staff read it", () => {
+    expect(locked.length).toBeGreaterThan(3);
+    expect(locked.map((c) => c.phase)).toContain("complete");
+    for (const c of locked) expect(count(draw(c), "data-home-lock"), `${c.family} ${c.phase}`).toBe(1);
+  });
+
+  it("a member reads no lock line in any state, and where it was the only thing in the foot there is no foot", () => {
+    for (const c of locked) {
+      const n = nextOf(c);
+      const html = draw(c, n, { staff: false });
+      expect(html, `${c.family} ${c.phase}`).not.toContain("data-home-lock");
+      expect(text(html), `${c.family} ${c.phase}`).not.toContain(n.lockLine);
+      expect(html, `${c.family} ${c.phase}`).not.toContain("data-home-foot");
+    }
+  });
+
+  it("the member still reads the band, the facts and the totals, and a season line handed in keeps its foot", () => {
+    const c = cellOf("stroke", "complete")!;
+    const n = nextOf(c);
+    const html = draw(c, n, { staff: false, season: "Counts for zz Winter Series." });
+    expect(count(html, "<h1")).toBe(1);
+    expect(count(html, "<dt ")).toBe(4);
+    expect(count(html, 'role="group"')).toBe(3);
+    expect(html).toContain('<p data-counts-for="">Counts for zz Winter Series.</p>');
+    expect(html).not.toContain("data-home-lock");
+  });
+
+  it("the page says who reads it: the card has no default to fall back on", () => {
+    const page = readSource("src/app/(app)/dashboard/page.tsx");
+    expect(page).toContain("staff={isStaff}");
+    expect(readSource("src/components/home/HomeCard.tsx")).toMatch(/\n  staff: boolean;\n/);
   });
 });
 

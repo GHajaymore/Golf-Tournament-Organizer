@@ -20,12 +20,17 @@ import { HOME_CSS } from "./home-sheet";
  *
  * DRAWN ON THE SERVER, with its sheet in a `style` of its own (`home-sheet.ts`), so while `home` is "building" today's Home is
  * sent neither. It has no control of its own: a member who opens Home reads the same band, facts and totals.
+ *
+ * THE LOCK LINE IS THE STAFF'S (`staff`, required, so no caller can forget to say who reads it). "Fixed: everything · Reopen to
+ * change" tells an organizer what a press would do; a member has no such press and never read the line on today's Home, where it
+ * is in the status card only the staff are drawn.
  */
 export function HomeCard({
   club,
   name,
   next,
   facts,
+  staff,
   archived = false,
   season = null,
   more = null,
@@ -40,6 +45,8 @@ export function HomeCard({
   next: EventNext;
   /** Four cells (`homeFacts`). */
   facts: readonly HomeFact[];
+  /** Somebody who runs the event reads this card. A member is not told what is fixed and how to change it. */
+  staff: boolean;
   /** The event is archived: the chip says so, in the archive's own word. */
   archived?: boolean;
   /** "Counts for <Season>." with its link, as today's Home says it; null where there is nothing to say. */
@@ -55,7 +62,8 @@ export function HomeCard({
 }) {
   // The light is beside the word "Live" and never instead of it; a suspended day has none.
   const live = !archived && next.phaseWord === PHASE_WORDS.live;
-  const foot = next.lockLine !== "" || season !== null || more !== null;
+  const lockLine = staff ? next.lockLine : "";
+  const foot = lockLine !== "" || season !== null || more !== null;
   return (
     <>
       <style dangerouslySetInnerHTML={{ __html: HOME_CSS }} />
@@ -90,10 +98,10 @@ export function HomeCard({
               {children !== null && <div className="h-body">{children}</div>}
               {foot && (
                 <div className="h-foot" data-home-foot="">
-                  {next.lockLine !== "" && (
+                  {lockLine !== "" && (
                     <p className="h-lock" data-home-lock="">
                       <Icon name="lock" />
-                      <span>{next.lockLine}</span>
+                      <span>{lockLine}</span>
                     </p>
                   )}
                   {season !== null && <p data-counts-for="">{season}</p>}

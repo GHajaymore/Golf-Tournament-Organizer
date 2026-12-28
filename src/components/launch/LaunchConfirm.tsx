@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState, useTransition, type ComponentType, type RefObject } from "react";
+import { useRef, useState, useTransition, type ComponentType, type RefObject } from "react";
 import { usePathname } from "next/navigation";
 import Link from "@/components/RoomLink";
 import { publishToPlayers } from "@/app/actions/tournament";
@@ -12,8 +12,8 @@ import { inWords } from "@/lib/press-in-words";
 import { Icon } from "../Icon";
 import { RefusalLine } from "../RefusalLine";
 import { sayPublished, useDrawOnScreen } from "../next/publish-draw";
+import { useBoxKeyboard } from "./useBoxKeyboard";
 
-const NO_LINES: readonly BoxLine[] = [];
 const NOTHING_FIXED: LaunchLists["fixed"] = [];
 
 /** What the dialog's summary rows are read from: the tournament as the card or the shell knows it. */
@@ -70,6 +70,18 @@ export interface PublishBoxParts {
 }
 
 /**
+ * THE NEW LOOK, HANDED IN WHOLE (M4 of the code read, 28 Dec 2026): the box and its ruled lines are ONE thing. The look puts
+ * today's summary rows away (the overall result, the players, the flights, the rounds) because its lines say them; handed in apart,
+ * a look could arrive without lines and those rows would be gone with nothing in their place. There is no way to write that now.
+ */
+export interface PublishLook {
+  /** The box in the new look (`BoxLook.tsx`), loaded by a screen that is in it. */
+  Box: ComponentType<PublishBoxParts>;
+  /** Its ruled lines (players, times, round, tees, allowance, ties), from the screen that opens the box. */
+  lines: readonly BoxLine[];
+}
+
+/**
  * THE PUBLISH DIALOG, lifted out of `LifecycleBar` (R10b) so the dashboard's status card and the shell's press open ONE
  * dialog. S4 (12 Dec 2026): the press takes the tournament live AND publishes every saved tee sheet, and the dialog says which.
  *
@@ -88,7 +100,9 @@ export interface PublishBoxParts {
  * shut, a press that then failed would be said to nobody.
  *
  * THE NEW LOOK IS HANDED IN (`look`, K7 piece H3, 27 Dec 2026): a screen in the card's look loads `PublishBoxLook` with the box and
- * passes it. Absent, which is every screen while `home` is building, the box is today's to the letter and is sent no more script.
+ * passes it with its lines (`PublishLook`). Absent, which is every screen while `home` is building, the box is today's to the
+ * letter. What it is sent that it was not: the look's branch below and the keyboard's rule in a file of its own
+ * (`useBoxKeyboard`), the same rule this file held; the look itself and its sheet are not.
  */
 export function LaunchConfirm({
   summary,
@@ -97,8 +111,7 @@ export function LaunchConfirm({
   players: playersAsIs = [],
   drawn = null,
   previewMode = null,
-  look: Look = null,
-  lines = NO_LINES,
+  look = null,
   onClose,
 }: {
   summary: LaunchSummary;
@@ -117,10 +130,8 @@ export function LaunchConfirm({
   drawn?: { stageId: string; launchOpen: Pick<LaunchCheck, "warnings" | "stepsOpen" | "steps">; lists: LaunchLists } | null;
   /** The preview the request is in, so a link out of the dialog stays inside it. */
   previewMode?: ConsoleMode | null;
-  /** The box in the new look (`BoxLook.tsx`), handed in by a screen that is in it. */
-  look?: ComponentType<PublishBoxParts> | null;
-  /** The new look's ruled lines (players, times, round, tees, allowance, ties), from the screen that opens the box. */
-  lines?: readonly BoxLine[];
+  /** The box in the new look and its ruled lines, handed in together by a screen that is in it. */
+  look?: PublishLook | null;
   onClose: () => void;
 }) {
   /** What the server said when it refused a launch — shown in the dialog. */
@@ -128,43 +139,11 @@ export function LaunchConfirm({
   const [pending, startTransition] = useTransition();
   /**
    * THE KEYBOARD IS IN THE DIALOG WHILE IT IS OPEN, as `SidePanel` does it: focus arrives with it, Tab goes round inside it,
-   * Escape is Cancel (not while a publish is on its way), and focus goes back to the press that opened it.
+   * Escape is Cancel (not while a publish is on its way), and focus goes back to the press that opened it. The rule is
+   * `useBoxKeyboard`'s, shared with the boxes that make the results final in the new look.
    */
   const box = useRef<HTMLDivElement>(null);
-  const latest = useRef({ onClose, pending });
-  latest.current = { onClose, pending };
-  useEffect(() => {
-    const opener = document.activeElement;
-    const node = box.current;
-    node?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented) return;
-      if (e.key === "Escape") {
-        if (!latest.current.pending) latest.current.onClose();
-        return;
-      }
-      if (e.key !== "Tab" || !node) return;
-      const stops = [...node.querySelectorAll<HTMLElement>("a[href], button:not([disabled])")];
-      const at = document.activeElement;
-      const first = stops[0];
-      const last = stops[stops.length - 1];
-      // Nothing to land on while a publish is on its way: the keyboard waits in the box.
-      if (!first || !last) {
-        e.preventDefault();
-        return;
-      }
-      const outside = !at || at === node || !node.contains(at);
-      if (e.shiftKey ? outside || at === first : outside || at === last) {
-        e.preventDefault();
-        (e.shiftKey ? last : first).focus();
-      }
-    };
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
-    };
-  }, []);
+  useBoxKeyboard(box, { busy: pending, onShut: onClose });
   /** Cancel, the backdrop, and a link out of the box: none while a publish is on its way. */
   const shut = () => {
     if (!pending) onClose();
@@ -233,10 +212,11 @@ export function LaunchConfirm({
       onClose();
     });
 
-  if (Look) {
+  if (look) {
+    const { Box, lines } = look;
     const stillOpen = lists ? lists.open : launchOpen && launchOpen.warnings.length > 0 ? rows : null;
     return (
-      <Look
+      <Box
         boxRef={box}
         titleId="launch-dialog-title"
         summary={summary}

@@ -15,6 +15,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: 
 const { LaunchConfirm } = await import("@/components/launch/LaunchConfirm");
 const { FinalConfirm, FINAL_SAYS, REOPEN_SAYS } = await import("@/components/launch/FinalConfirm");
 const { PublishBoxLook, FinalBoxLook } = await import("@/components/launch/BoxLook");
+const { BOX_STOPS, boxKey } = await import("@/components/launch/useBoxKeyboard");
 
 /**
  * THE PUBLISH BOX AND THE BOXES THAT MAKE THE RESULTS FINAL, IN TWO LOOKS (K7 piece H3, 27 Dec 2026).
@@ -67,13 +68,14 @@ describe("the Publish box with no look handed in is today's", () => {
     expect(html).not.toContain("bx-");
     expect(html).not.toContain("Not yet");
   });
-  it("lines handed in are not drawn in today's box: they are the new look's", () => {
-    expect(clean(publishBox({ lines: LINES }))).not.toContain("38 confirmed");
+  it("keeps its six summary rows, the players' count among them", () => {
+    for (const row of ["Dates", "Course", "Overall result", "Registered players", "Flights", "Rounds"]) expect(html, row).toContain(`<span class="text-muted">${row}</span>`);
+    expect(html).toContain('<span class="text-muted">Registered players</span><span style="font-weight:500">38</span>');
   });
 });
 
 describe("the Publish box in the look handed in", () => {
-  const sent = clean(publishBox({ look: PublishBoxLook, lines: LINES }));
+  const sent = clean(publishBox({ look: { Box: PublishBoxLook, lines: LINES } }));
   const html = drawn(sent);
   it("is one dialog, modal, named as today's is, and wears the card's look once", () => {
     expect(count(html, 'role="dialog"')).toBe(1);
@@ -112,15 +114,28 @@ describe("the Publish box in the look handed in", () => {
     expect(html).toMatch(/<a [^>]*href="\/tee-sheet"[^>]*>Make it on Tee times &amp; draw<\/a> — you can still do this after publishing\./);
   });
   it("nothing open, nothing said about it; the card's box (no lists) says what players see and what is open", () => {
-    const none = drawn(publishBox({ look: PublishBoxLook, lists: { ...LISTS, open: null }, launchOpen: { warnings: [], stepsOpen: 0, steps: 6 } }));
+    const none = drawn(publishBox({ look: { Box: PublishBoxLook, lines: LINES }, lists: { ...LISTS, open: null }, launchOpen: { warnings: [], stepsOpen: 0, steps: 6 } }));
     expect(none).not.toContain('data-launch-list="open"');
-    const card = drawn(publishBox({ look: PublishBoxLook, lists: null, players: LISTS.players }));
+    const card = drawn(publishBox({ look: { Box: PublishBoxLook, lines: LINES }, lists: null, players: LISTS.players }));
     expect(card).toContain('data-launch-list="players"');
     expect(card).toContain('data-launch-list="open"');
     expect(card).not.toContain('data-launch-list="fixed"');
   });
-  it("no lines handed in draws no empty list", () => {
-    expect(drawn(publishBox({ look: PublishBoxLook }))).not.toContain("data-box-lines");
+  it("a look cannot arrive without its lines: they are one hand-in, and the box takes no lines beside it (M4)", () => {
+    const src = readSource("src/components/launch/LaunchConfirm.tsx");
+    // The look's type holds both, each required.
+    expect(src.replace(/\s+/g, " ")).toMatch(/export interface PublishLook \{ (?:\/\*\*[^/]*\*\/ )?Box: ComponentType<PublishBoxParts>; (?:\/\*\*[^/]*\*\/ )?lines: readonly BoxLine\[\]; \}/);
+    expect(src).toContain("look?: PublishLook | null;");
+    // The box's own props name no lines, and nothing stands in for lines that were not handed in.
+    const props = src.slice(src.indexOf("export function LaunchConfirm({"), src.indexOf("const [launchRefused, setLaunchRefused]"));
+    expect(props.length, "CONTROL: the box's props were read").toBeGreaterThan(400);
+    expect(props).not.toMatch(/\blines\b\??[:=]/);
+    expect(src).not.toMatch(/NO_LINES|lines = \[\]|lines \?\? /);
+    expect(src).toContain("const { Box, lines } = look;");
+  });
+  it("the look says how many players in its lines, where today's box says it in its rows: the figure is never dropped", () => {
+    expect(html).toContain("<dt>Players</dt><dd>38 confirmed</dd>");
+    expect(html).not.toContain("Registered players");
   });
 });
 
@@ -237,8 +252,8 @@ describe("nobody is sent the new look until a box in it is opened", () => {
   it("the two boxes take the look as a hand-in and name no look of their own", () => {
     for (const f of ["LaunchConfirm", "FinalConfirm"]) {
       const src = readSource(`src/components/launch/${f}.tsx`);
-      expect(src, f).toMatch(/look\?: ComponentType<(?:Publish|Final)BoxParts> \| null;/);
-      expect(src, f).toMatch(/look: Look = null,/);
+      expect(src, f).toMatch(/look\?: (?:PublishLook|ComponentType<FinalBoxParts>) \| null;/);
+      expect(src, f).toMatch(/look(?:: Look)? = null,/);
       expect(src, f).not.toContain("CardLook");
       expect(src, f).not.toContain("BOX_CSS");
     }
@@ -248,5 +263,93 @@ describe("nobody is sent the new look until a box in it is opened", () => {
     expect(src).toContain("<FinalConfirm");
     expect(src).toContain("<LaunchConfirm");
     expect(src).not.toMatch(/\blook=/);
+  });
+});
+
+/**
+ * THE KEYBOARD IN A BOX IS ONE RULE (M3 of the code read, 28 Dec 2026): `boxKey`, listened for by `useBoxKeyboard`. The Publish
+ * box had it as its own effect and the final boxes had none. The rule is worked here key by key, without a browser; that the
+ * focus really arrives and goes back is the browser proof's (H7).
+ */
+describe("the keyboard in a box", () => {
+  const STOPS = ["link", "not-yet", "act"] as const;
+  const key = (k: string, shiftKey = false) => ({ key: k, shiftKey });
+
+  it("Escape shuts the box, and does nothing while it is busy", () => {
+    expect(boxKey(key("Escape"), STOPS, "act", false, false)).toEqual({ does: "shut" });
+    expect(boxKey(key("Escape"), STOPS, "act", false, true)).toBeNull();
+    // With nothing to land on it still shuts: Escape asks nothing of the stops.
+    expect(boxKey(key("Escape"), [], null, true, false)).toEqual({ does: "shut" });
+  });
+
+  it("Tab past the last stop goes to the first, Shift+Tab before the first goes to the last", () => {
+    expect(boxKey(key("Tab"), STOPS, "act", false, false)).toEqual({ does: "go", to: "link" });
+    expect(boxKey(key("Tab", true), STOPS, "link", false, false)).toEqual({ does: "go", to: "act" });
+  });
+
+  it("between two stops the browser moves it: the rule says nothing", () => {
+    expect(boxKey(key("Tab"), STOPS, "link", false, false)).toBeNull();
+    expect(boxKey(key("Tab"), STOPS, "not-yet", false, false)).toBeNull();
+    expect(boxKey(key("Tab", true), STOPS, "act", false, false)).toBeNull();
+  });
+
+  it("from the box itself, or from outside it, Tab comes in at the first stop and Shift+Tab at the last", () => {
+    expect(boxKey(key("Tab"), STOPS, null, true, false)).toEqual({ does: "go", to: "link" });
+    expect(boxKey(key("Tab", true), STOPS, null, true, false)).toEqual({ does: "go", to: "act" });
+  });
+
+  it("with nothing to land on (both buttons off while a press is on its way) the keyboard waits in the box", () => {
+    expect(boxKey(key("Tab"), [], null, true, true)).toEqual({ does: "wait" });
+    expect(boxKey(key("Tab", true), [], null, true, true)).toEqual({ does: "wait" });
+  });
+
+  it("busy holds Escape only: Tab still goes round", () => {
+    expect(boxKey(key("Tab"), STOPS, "act", false, true)).toEqual({ does: "go", to: "link" });
+  });
+
+  it("any other key is not the box's", () => {
+    for (const k of ["Enter", " ", "ArrowDown", "a"]) expect(boxKey(key(k), STOPS, "act", false, false), k).toBeNull();
+  });
+
+  it("the stops are today's links and live buttons, and what the play-off question adds to type in", () => {
+    expect(BOX_STOPS.startsWith("a[href], button:not([disabled])")).toBe(true);
+    expect(BOX_STOPS).toContain("input:not([disabled])");
+  });
+
+  const LAUNCH = "src/components/launch";
+  const inLaunch = readdirSync(join(process.cwd(), LAUNCH)).filter((f) => /\.tsx?$/.test(f));
+
+  it("one file under launch/ listens for a key, and one line of it asks for Escape", () => {
+    expect(inLaunch.length, "CONTROL: the folder was read").toBeGreaterThanOrEqual(5);
+    const listens = inLaunch.filter((f) => /addEventListener\(\s*"keydown"|onKeyDown=|e\.key\b/.test(readSource(`${LAUNCH}/${f}`)));
+    expect(listens).toEqual(["useBoxKeyboard.ts"]);
+    expect(count(readSource(`${LAUNCH}/useBoxKeyboard.ts`), 'e.key === "Escape"')).toBe(1);
+  });
+
+  it("the Publish box calls the rule with what it always had, and holds no effect of its own", () => {
+    const src = readSource(`${LAUNCH}/LaunchConfirm.tsx`);
+    expect(src).toContain("useBoxKeyboard(box, { busy: pending, onShut: onClose });");
+    expect(src).not.toMatch(/\buseEffect\b/);
+  });
+
+  it("the final box in the new look calls it: busy while the press is on its way or the play-off question is open", () => {
+    const src = readSource(`${LAUNCH}/BoxLook.tsx`);
+    expect(src).toContain("useBoxKeyboard(box, { busy: pending || askingFirst, onShut });");
+    const html = drawn(finalBox({ look: FinalBoxLook, confirmingStatus: "completed" }));
+    // The box can take the focus as it opens, and it is the dialog itself that does.
+    expect(html).toMatch(/<div class="bx-box" role="alertdialog"[^>]*tabindex="-1"/);
+  });
+
+  it("each final box in the look is its own: the next is never drawn into the last one's buttons", () => {
+    const src = readSource(`${LAUNCH}/FinalConfirm.tsx`);
+    for (const kind of ["unplayed", "delete", "final", "reopen"]) expect(src, kind).toContain(`<Look key="${kind}" {...shared} kind="${kind}"`);
+  });
+
+  it("today's final boxes are not given it: with no look handed in nothing of them changes", () => {
+    const src = readSource(`${LAUNCH}/FinalConfirm.tsx`);
+    expect(src).not.toContain("useBoxKeyboard");
+    expect(src).not.toMatch(/tabIndex|\bref=/);
+    expect(readSource("src/components/LifecycleBar.tsx")).not.toContain("useBoxKeyboard");
+    expect(clean(finalBox({ confirmingStatus: "completed" }))).not.toContain("tabindex");
   });
 });
