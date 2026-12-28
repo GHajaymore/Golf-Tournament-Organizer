@@ -690,7 +690,7 @@ export function usePendingCard<T>({
         // Whose it is, said before there is a copy to say it of. A match's copy says that itself.
         if (keeps && keptNow.current && Array.isArray(next)) window.localStorage.setItem(madeKey, JSON.stringify(keptCopy(keptNow.current, { copy: null, words: "", at: "" })));
         if (keeps) {
-          window.localStorage.setItem(key, kept);
+          window.localStorage.setItem(`${key}-lost`, kept);
           onDevice.current = kept;
         }
         setUnkept(false);
