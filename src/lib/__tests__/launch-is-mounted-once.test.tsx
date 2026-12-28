@@ -300,6 +300,7 @@ describe("the dialog closes when its own link is followed", () => {
     // ...in the one piece of code that mounts the box, which the Now press, the offer and Home's Dock all call.
     expect(press.match(/createPortal\(/g)).toHaveLength(1);
     expect(press.match(/usePublishPress\(publish, previewMode\)/g)).toHaveLength(2);
+    expect(readSource("src", "components", "home", "HomeDock.tsx")).toContain("usePublishPress(");
   });
   it("CONTROL: a link that leaves the dialog open is counted", () => {
     expect(bad("<Link href={keep(w.href)}>x</Link>")).toBe(1);

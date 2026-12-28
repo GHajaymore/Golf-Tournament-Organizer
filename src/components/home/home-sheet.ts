@@ -165,6 +165,43 @@ export const HOME_CSS = `
     line-height: 36px;
   }
 }
+/* HOME'S DOCK (H2 step 5). The room kit's, in Home's own width: no room's side margins, and the outlined presses under the
+   filled one on a phone, left of it from 600. A long act wraps and is never cut. */
+[data-look="card"] .h-home .r-dock {
+  margin-left: 0;
+  margin-right: 0;
+}
+[data-look="card"] .h-home .r-two {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 8px;
+  min-width: 0;
+}
+[data-look="card"] .h-home .r-two > * {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+[data-look="card"] .h-home .r-second {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  white-space: normal;
+  text-align: center;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+@container h-room (min-width: 600px) {
+  [data-look="card"] .h-home .r-two {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  [data-look="card"] .h-home .r-two > * {
+    width: auto;
+  }
+}
 [data-look="card"] .h-foot {
   display: flex;
   flex-direction: column;

@@ -9,6 +9,7 @@ import { consoleUrl } from "@/lib/console-url";
 import { ShareCard } from "@/components/home/ShareCard";
 import { HomeCard } from "@/components/home/HomeCard";
 import { HomeJob } from "@/components/home/HomeJob";
+import { HomeDock } from "@/components/home/HomeDockLazy";
 import { HOME_ASIDE_WORDS, HomeAside } from "@/components/home/HomeAside";
 import { homeFacts, homeKicker } from "@/lib/domain/home-card";
 import { stopFamilyOf } from "@/lib/domain/event-next";
@@ -65,13 +66,16 @@ import { SetupChecklist } from "@/components/SetupChecklist";
 import { statusChecklist, clubBrandingState } from "@/lib/services/checklist";
 import { doorsShutTo } from "@/lib/domain/shut-doors";
 import { ARCHIVED_SAYS, jobRefused, nowOn } from "@/lib/domain/now-press";
+import { homeDock, type HomeDockPress } from "@/lib/domain/home-dock";
+import { LAUNCH_WORDS } from "@/lib/domain/launch-words";
+import { movedDoor } from "@/lib/domain/moved-door";
 import { archiveRefusalFor } from "@/lib/services/club-archive";
 import { tournamentStatusFor } from "@/lib/services/tournament-status";
 import { statusCardOf, lockFactsOf, locksFor, scopeLockOf, LOCK_SCOPES } from "@/lib/domain/tournament-status";
 import { nothingDrawnWords } from "@/lib/domain/nothing-drawn";
 import { reviewsScores } from "@/lib/tournament-shape";
 import { OrgSetupChecklist } from "@/components/OrgSetupChecklist";
-import { orgSetupFactsFor } from "@/lib/services/organization";
+import { golfTermsForEvent, orgSetupFactsFor } from "@/lib/services/organization";
 import { sharedRanks, placeText, holdsPosition } from "@/lib/domain/shared-position";
 import { announcementsFor } from "@/lib/services/announcements";
 import { AnnouncementList } from "@/components/AnnouncementList";
@@ -835,6 +839,34 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
   })();
 
   /**
+   * HOME'S DOCK (K7, H2 step 5), under the same switch: the one filled press on Home. Which press it is, is the rule's answer
+   * (`homeDock`), worked from what this page already holds: the job, the machine's next action, whether More offers the end, and
+   * the frame's own answer to "is Publish offered". No read is added but the club's word for an organizer, asked only here.
+   * The job's own door follows its room as the status card's does (`movedDoor`).
+   */
+  const homeDockSays = await (async () => {
+    if (!homeJob || !next) return null;
+    const machine = status?.nextAction ?? null;
+    const doors = [next.job.door.kind === "go" ? next.job.door.href : null, next.job.wayOut?.href, machine?.href, machine?.wayOut?.href].filter((h): h is string => !!h);
+    const says = homeDock({
+      job: next.job,
+      machine,
+      endEarly: !!status && !!endEarlyOf(status, jobForEndEarly),
+      on: homeJob.on,
+      archived: homeJob.archived,
+      staff: isStaff,
+      organizer: isAdmin,
+      shut: doorsShutTo(doors, session.viewRole),
+      createDrawn: createHere.length > 0,
+      words: { publish: LAUNCH_WORDS.act, organizer: (await golfTermsForEvent(event.id)).organizer },
+    });
+    if (!says) return null;
+    const at = (p: HomeDockPress): HomeDockPress =>
+      p.kind === "link" && p.own ? { ...p, href: movedDoor({ href: p.href, job: next.job.key, role: "admin", roundId: next.job.roundId ?? undefined }, shown, previewMode).href } : p;
+    return { filled: says.filled ? at(says.filled) : null, second: says.second.map(at), line: says.line };
+  })();
+
+  /**
    * HOME'S ASIDE (K7, piece H6), beside Home's card or under it: the share card, the club's other events and the club's own
    * setup, each made ONCE here and drawn in one of two places: in the aside while the card is drawn for somebody on the staff,
    * and where it always was otherwise. A member has no aside: the three are the staff's.
@@ -956,6 +988,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
               ) : null
             }
             aside={asideOn ? <HomeAside share={shareCard} others={othersList} club={clubInAside} /> : null}
+            dock={homeDockSays ? <HomeDock dock={homeDockSays} /> : null}
           >
             {/* THE JOB (K7, piece H2): said once, in the card. A member has none. */}
             {homeJob && isStaff && <HomeJob next={next} on={homeJob.on} staff={isStaff} refused={homeJob.refused} launch={homeJob.launch} archived={homeJob.archived} />}

@@ -473,6 +473,7 @@ describe("the Publish box's facts reach Home's Dock from the layout, only where 
 
 const PAGE = "src/app/(app)/dashboard/page.tsx";
 const CARD = "src/components/home/HomeCard.tsx";
+const SHIM = "src/components/home/HomeDockLazy.tsx";
 
 const SRC: Tree = (() => {
   const files = new Map<string, string>();
@@ -504,6 +505,8 @@ const HOME_IMPORTS = [
   'import { HomeCard } from "@/components/home/HomeCard";',
   // The job (piece H2) is the card's body: words drawn on the server, no script, no sheet.
   'import { HomeJob } from "@/components/home/HomeJob";',
+  // The Dock (H2 step 5) is taken from its shim: the few lines today's Home is sent, and nothing of the Dock itself.
+  'import { HomeDock } from "@/components/home/HomeDockLazy";',
   // The aside (piece H6) comes with the card and is held to the same: no script, no sheet.
   'import { HOME_ASIDE_WORDS, HomeAside } from "@/components/home/HomeAside";',
   'import { homeFacts, homeKicker } from "@/lib/domain/home-card";',
@@ -553,14 +556,22 @@ describe("off means off: `home` is building, and today's Home is sent nothing ne
     expect(SRC.size, "CONTROL: the walk is the whole of src").toBeGreaterThan(900);
     expect(sentWith(SRC, PAGE).size, "CONTROL: today's Home is sent sheets and scripts").toBeGreaterThan(10);
     expect(sentWith(SRC, PAGE), "CONTROL: the card's two sheets come with the page already").toContain("src/components/room/room.css");
-    expect(added(SRC)).toEqual([]);
+    // THE GUARANTEE: today's Home is sent no part of the new one. The one file it gains is the Dock's shim, which names the late
+    // part and is no part of it; the Dock, the room kit it stands in and the box's press are fetched only where the Dock is drawn.
+    expect(added(SRC)).toEqual([SHIM]);
+    const sent = sentWith(SRC, PAGE);
+    for (const late of ["src/components/home/HomeDock.tsx", "src/components/room/Dock.tsx", "src/components/room/RoomCard.tsx", "src/components/next/NowPress.tsx"]) expect(sent, late).not.toContain(late);
+    expect((SRC.get(SHIM) ?? "").split("\n").length, "the shim is a few lines").toBeLessThan(20);
     expect(readdirSync(join(process.cwd(), "src/components/home")).filter((f) => /\.css$/.test(f)), "a sheet file in the folder is one a page imports").toEqual([]);
   });
 
   it("CONTROL: a card that ran in the browser, or imported a sheet, is named", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const card = SRC.get(CARD) ?? "";
     expect(card).not.toBe("");
-    expect(added(withFile(SRC, CARD, `"use client";\n${card}`))).toEqual([CARD]);
-    expect(added(withFile(SRC, CARD, `import "./home.css";\n${card}`))).toEqual(["src/components/home/home.css"]);
+    expect(added(withFile(SRC, CARD, `"use client";\n${card}`))).toEqual([CARD, SHIM].sort());
+    expect(added(withFile(SRC, CARD, `import "./home.css";\n${card}`))).toEqual([SHIM, "src/components/home/home.css"].sort());
+    // ...and a shim that imported the Dock outright would send it, and the room kit with it.
+    const outright = added(withFile(SRC, SHIM, `"use client";\nimport { HomeDock as Part } from "./HomeDock";\nexport const HomeDock = Part;`));
+    expect(outright).toEqual(expect.arrayContaining(["src/components/home/HomeDock.tsx", "src/components/room/Dock.tsx", "src/components/room/RoomCard.tsx"]));
   });
 });
