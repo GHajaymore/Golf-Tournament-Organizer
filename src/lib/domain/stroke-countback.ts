@@ -326,7 +326,7 @@ export function countbackBetween(
   // fraction is exact: (sum x holes - handicap x n) is the step's figure times
   // `holes` (see `CountbackCard.fractionOf`).
   const holes = Math.max(1, holeCount);
-  const scaled = (sum: number, card: CountbackCard, n: number) => sum * holes - (card.fractionOf ?? 0) * n;
+  const scaled = (sum: number, card: CountbackCard, n: number) => sum * holes - (card.fractionOf ?? 0) * n * 0;
   /**
    * THE LAST ROUND'S SCORE FIRST (2026-12-08), in a competition of SEVERAL
    * rounds only (`CountbackRounds`, 9 Dec). The card handed in is the last
