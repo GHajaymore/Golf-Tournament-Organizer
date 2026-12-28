@@ -286,8 +286,8 @@ test("on Rounds & formats what is next is said once: by the room's Dock where th
       const docked = (await newRoundsDrawn(page)) !== null;
       const framed = faceTold(page.url(), "frame") === "new";
       const strip = page.locator("section.ls.ls-folded");
-      if (framed) await expect(page.locator(".sh-rail"), `${address}: no rail`).toBeVisible({ timeout: 30_000 });
-      else await expect(strip, `${address}: the old screen lost its strip, and nothing says what is next`).toBeVisible({ timeout: 30_000 });
+      const nextIsSaidBy = framed ? page.locator(".sh-rail") : strip;
+      await expect(nextIsSaidBy, `${address}: no rail, or the old screen lost its strip, and nothing says what is next`).toBeVisible({ timeout: 30_000 });
       await expect(page.locator("main [data-dock]"), `${address}: the room's own Dock`).toHaveCount(docked ? 1 : 0);
       await expect(page.locator(".sh-rail .sh-now"), `${address}: the rail's Now`).toHaveCount(framed && !docked ? 1 : 0);
       if (framed) await expect(strip, `${address}: the strip says it a second time under the frame`).toBeHidden();
