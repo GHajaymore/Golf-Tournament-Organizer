@@ -1,0 +1,20 @@
+[
+  {
+    "what": "B2: the privacy page's list stops naming Twilio, which still receives every phone number a text goes to",
+    "file": "src/app/privacy/page.tsx",
+    "from": "            <strong>Twilio</strong> — text messages, where they are switched on. When an organizer\n            sends a message by text, Twilio receives each recipient&rsquo;s phone number and the",
+    "to": "            <strong>Texts</strong> — text messages, where they are switched on. When an organizer\n            sends a message by text, it receives each recipient&rsquo;s phone number and the",
+    "unit": [
+      "src/lib/__tests__/every-outside-service-is-on-the-privacy-page.test.ts"
+    ]
+  },
+  {
+    "what": "K1b privacy: the foot of the page keeps a day of its own, and stays behind when the day is changed. RED: \"the day it last changed is written once\"",
+    "file": "src/app/privacy/page.tsx",
+    "from": "Last updated {PRIVACY_CHANGED_ON}.",
+    "to": "Last updated 27 December 2026.",
+    "unit": [
+      "src/lib/__tests__/every-outside-service-is-on-the-privacy-page.test.ts"
+    ]
+  }
+]
