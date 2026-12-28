@@ -3,7 +3,8 @@ import { test, expect } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { statusFixture, prisma } from "./status-fixture";
 import { openDisclosure } from "./console";
-import { faceDrawn } from "./console/which";
+import { faceDrawn, faceTold } from "./console/which";
+import { newRoundsDrawn } from "./console/rounds";
 import { pageSidewaysPx } from "./overflow";
 import { eventNoLongerThere } from "./open-event-gone";
 import { clubToday } from "../src/lib/domain/club-clock";
@@ -264,6 +265,33 @@ test("from a set-up room that is not Home she publishes by the rail's green box,
     await expect(page).toHaveURL(/\/registration/);
     await expect(dialog).toBeHidden({ timeout: 20_000 });
     await expect(page.locator(".sh-rail").getByRole("button", { name: "Publish to players" })).toHaveCount(0, { timeout: 30_000 });
+    expect(errors).toEqual([]);
+  } finally {
+    await f.done();
+  }
+});
+
+test("on Rounds & formats what is next is said once: by the room's Dock where the room is on, by the rail where it is off", async ({ browser, baseURL }, testInfo) => {
+  test.setTimeout(180_000);
+  const errors: string[] = [];
+  const f = await statusFixture(browser, baseURL, testInfo, { family: "framenow", ...twoDays(clubToday(ZONE), 3) });
+  try {
+    const page = await f.ctx.newPage();
+    watchPageErrors(page, errors);
+    if (!isWide(page)) return; // the rail is a desktop's; the phone's line, drawn only where there is a press, is walked by the unit rows
+    // The address as everybody has it, then with every room shown. Built with Rounds alone switched off (`CONSOLE_SCREENS`), the first
+    // is its old screen inside the frame, which is the walk this row is for; it holds whichever rooms are on.
+    for (const address of [`/stages?bust=${Date.now()}`, `/stages${NEW}`]) {
+      await page.goto(address);
+      const docked = (await newRoundsDrawn(page)) !== null;
+      const framed = faceTold(page.url(), "frame") === "new";
+      const strip = page.locator("section.ls.ls-folded");
+      if (framed) await expect(page.locator(".sh-rail"), `${address}: no rail`).toBeVisible({ timeout: 30_000 });
+      else await expect(strip, `${address}: the old screen lost its strip, and nothing says what is next`).toBeVisible({ timeout: 30_000 });
+      await expect(page.locator("main [data-dock]"), `${address}: the room's own Dock`).toHaveCount(docked ? 1 : 0);
+      await expect(page.locator(".sh-rail .sh-now"), `${address}: the rail's Now`).toHaveCount(framed && !docked ? 1 : 0);
+      if (framed) await expect(strip, `${address}: the strip says it a second time under the frame`).toBeHidden();
+    }
     expect(errors).toEqual([]);
   } finally {
     await f.done();

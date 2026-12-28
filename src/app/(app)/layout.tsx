@@ -33,6 +33,7 @@ import { lifecycleNav } from "@/lib/nav-lifecycle";
 import { shellNav } from "@/lib/nav-shell";
 import { clubOnly, phoneNav } from "@/lib/nav-phone";
 import { KEEPS_SIDEBAR } from "@/lib/shell-here";
+import { docksShown } from "@/lib/domain/console-merges";
 import { loadEventState } from "@/lib/services/tournament";
 import { tournamentStatusFor } from "@/lib/services/tournament-status";
 import { STEP_TAG } from "@/lib/domain/tournament-status";
@@ -274,6 +275,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // The phone's half of the same frame (RD-16): the same rooms and doors, with the tabs picked by where the event is.
   // With the open event deleted elsewhere no room of it is offered: each would only send her back to the list.
   const phone = frame ? phoneNav(session.openEventDeleted ? clubOnly(frame) : frame, trackDrawn) : null;
+  // WHERE THE FRAME'S NOW STANDS ASIDE: the Docks of the rooms this request is shown, and no others (`docksShown`). Plain words, for the browser.
+  const docked = docksShown(merges);
   const themeStyleSheet = themeCss(theme, "#club-theme") + cardCss(theme, '#club-theme [data-look="card"]') + (frame ? cardCss(theme, "#club-theme .sh-frame") : "");
   // Beside the theme, for the same reason: one club decision, a dozen readers.
   const fmt = session.eventId
@@ -367,7 +370,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <ConsoleFrameLazy
             old={Object.keys(KEEPS_SIDEBAR).length > 0 ? sidebar : null}
             bar={{ brand, club: frame.club, help: frame.help, account: { rows: frame.menu, name: session.name, initials, role: session.role, viewRole: session.viewRole, organizer } }}
-            rail={trackDrawn && event ? { event: { name: event.name, dates: event.dates }, canSwitch: session.viewRole === "admin", nav: { home: frame.home, groups: frame.groups, more: frame.more }, track: trackDrawn, press } : null}
+            rail={trackDrawn && event ? { event: { name: event.name, dates: event.dates }, canSwitch: session.viewRole === "admin", nav: { home: frame.home, groups: frame.groups, more: frame.more }, track: trackDrawn, press, docked } : null}
           />
         ) : (
           sidebar
@@ -437,7 +440,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       {/* THE PHONE'S FOOT (RD-16): the Now line, the tabs and More, the last thing in the page. Without the new frame, the tab bar as it was. */}
       {!casualShell &&
         (phone ? (
-          <PhoneFootLazy nav={phone} track={trackDrawn} press={press} who={{ name: session.name, role: session.role, viewRole: session.viewRole, organizer }} />
+          <PhoneFootLazy nav={phone} track={trackDrawn} press={press} who={{ name: session.name, role: session.role, viewRole: session.viewRole, organizer }} docked={docked} />
         ) : (
           <MobileTabBar
             sections={sections}

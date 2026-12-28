@@ -138,8 +138,11 @@ row, so the rail is the menu and the progress track at once and decides nothing.
   "A part loaded late brings no style sheet"). `/account` is outside the console layout and is not part of it.
 - **Said once.** `shell.css` takes away what the frame says: the event bar, the strip and, on Home, the stepper's head, track and "Every
   step". The Home box keeps the Now and its press. The rail's own Now block stands aside on Home and in a room with a foot of its own
-  (`DOCKED_ROOMS`, `lib/shell-here.ts`: **a room that gains a Dock adds its address there**; `the-frame-says-it-once.test.tsx` refuses a
-  room that does not), and on the club's own screens (Members, Courses, Seasons & honours, Club settings, the guide, More), where the rail keeps its rows and marks and asks for nothing. The Now offers Publish to players only when it can be pressed; a refused one is said on its row and on Home. The rail's head (the event, what is next) stays while the rooms scroll (a window 640px tall or more). `nowOn` (`domain/now-press.ts`) decides what the Now offers, for the strip, the Home box and the rail alike.
+  **while that room is shown** (`docksShown`, `lib/domain/console-merges.ts`, worked by the layout from the rooms this request shows and handed
+  to the frame; `roomSaysNext`, `lib/shell-here.ts`, asks it of the address, whole). A room switched off is drawn in its old look with no Dock, so the
+  frame's Now says it there: each room's switch can be undone by itself (28 Dec 2026). **A room that gains a Dock names its address on its own line
+  in `ROOMS` (`docks`)**; `the-frame-says-it-once.test.tsx` refuses a room that does not, and walks every combination of rooms that can ship, on the
+  desktop and the phone), and on the club's own screens (Members, Courses, Seasons & honours, Club settings, the guide, More), where the rail keeps its rows and marks and asks for nothing. The Now offers Publish to players only when it can be pressed; a refused one is said on its row and on Home. The rail's head (the event, what is next) stays while the rooms scroll (a window 640px tall or more). `nowOn` (`domain/now-press.ts`) decides what the Now offers, for the strip, the Home box and the rail alike.
 - **One place for notices**: the top of the page, under the bar. The suspended band sticks under it (`--sh-bar-height`).
 - **Its colours** are the club's theme and the card's roles, given under `#club-theme .sh-frame`; `data-look="card"` stays the rooms' own.
 - The club's own rooms with no event open (RD-17) are not changed by it. The phone has a frame of its own, below.

@@ -27,12 +27,14 @@ export interface EventRailProps {
   nav: Pick<ShellNav, "home" | "groups" | "more">;
   track: LifecycleTrack;
   press: StepperPress;
+  /** The addresses whose page says what is next in its own Dock on this request (`docksShown`, from the layout): no Now block there. */
+  docked: readonly string[];
 }
 
 /** A row with nothing to do says its state and no more: the room says why it is fixed, and the way out. */
 const WORD_ALONE: readonly ShellState[] = ["locked", "not-used", "optional"];
 
-export function EventRail({ event, canSwitch, nav, track, press, here = "", club = false }: EventRailProps & { here?: string; club?: boolean }) {
+export function EventRail({ event, canSwitch, nav, track, press, docked, here = "", club = false }: EventRailProps & { here?: string; club?: boolean }) {
   const rail = useRef<HTMLElement>(null);
   const uid = useId();
   const search = useSearchParams()?.toString() ?? "";
@@ -110,7 +112,7 @@ export function EventRail({ event, canSwitch, nav, track, press, here = "", club
             <Icon name="arrows-left-right" /> Switch event
           </Link>
         )}
-        {!home && !roomSaysNext(here) && !club && <RailNow track={track} press={press} here={here} />}
+        {!home && !roomSaysNext(here, docked) && !club && <RailNow track={track} press={press} here={here} />}
       </section>
       <nav className="sh-nav" aria-label="This event's rooms">
         {nav.home && <ul className="sh-rows">{row(nav.home)}</ul>}

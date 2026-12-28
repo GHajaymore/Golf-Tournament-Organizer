@@ -198,7 +198,7 @@ describe("the pages are wired to one answer", () => {
     expect(readSource("src/app/globals.css")).toMatch(/@media \(max-width: 820px\) \{\s*\.app-sidebar \{\s*display: none !important;/);
     // On Home the Now box keeps the press, so the rail draws no Now there at all.
     // ...nor on the club's own screens, where the rail asks for nothing.
-    expect(readSource("src/components/shell/EventRail.tsx")).toMatch(/\{!home && !roomSaysNext\(here\) && !club && <RailNow /);
+    expect(readSource("src/components/shell/EventRail.tsx")).toMatch(/\{!home && !roomSaysNext\(here, docked\) && !club && <RailNow /);
     expect(() => statSync("src/components/launch/ShellLaunch.tsx")).toThrow();
   });
   it("on a phone the strip stands aside where the foot is drawn, and the foot draws the one press by the same two questions", () => {
@@ -209,7 +209,7 @@ describe("the pages are wired to one answer", () => {
     expect(sheet.slice(hide)).toMatch(/^[^{}]*\{\s*display: none;\s*\}/);
     expect(sheet.slice(0, hide).match(/@media[^{]*\{/g)?.pop(), "the strip's hiding rule is inside the phone's own media question").toBe("@media screen and (max-width: 820px) {");
     const foot = readSource("src/components/shell/PhoneFoot.tsx");
-    expect(foot).toMatch(/const asks = !stepperOpenOn\(here\) && !roomSaysNext\(here\) && !nav\.club\.includes\(here\);/);
+    expect(foot).toMatch(/const asks = !stepperOpenOn\(here\) && !roomSaysNext\(here, docked\) && !nav\.club\.includes\(here\);/);
     expect(foot).toMatch(/\{asks && track && <RailNow [^>]* line \/>\}/);
     expect(foot.match(/<RailNow /g)).toHaveLength(1);
   });
