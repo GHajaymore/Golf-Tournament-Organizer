@@ -467,7 +467,7 @@ export async function importCsvMembers(csv: string): Promise<MemberImportResult>
     unread: linesSaid(unread),
     ...(unreadKept ? { unreadKept: true as const } : {}),
     ...linesNotPeople(table),
-    ...(columnsSaid.length + commas.length ? { columnsSaid: [...columnsSaid, ...commaHandicapsSay(commas)] } : {}),
+    ...(columnsSaid.length + commas.length ? { columnsSaid: [...columnsSaid, ...commaHandicapsSay(commas, "members")] } : {}),
   };
 }
 

@@ -148,3 +148,31 @@ describe("Check the list, for a row on another player's email", () => {
     expect(s.button(/Import 1 player$/).props.disabled).toBeFalsy();
   });
 });
+
+/** Golf, 28 Dec 2026 ("A line with an email beside an entry with none, same name"), as she reads it before Import. */
+describe("Check the list, for a line with an email and somebody of that name entered with none", () => {
+  it("both will be in the field, until she makes him a guest: a guest has no email, and that sentence is gone", async () => {
+    club.check = async () => ({ ok: true, rows: [{ ...THREE[0], besideOne: { line: 2, name: "zz-Tom Hale", cell: "", inField: true } }, THREE[1]] });
+    const s = await chosen();
+    const SAID = "zz-Tom Hale is on this list with an email, and a zz-Tom Hale with no email is already in the field. Both will be in the field. If they are one person, remove one on Entries.";
+    expect(s.text()).toContain(SAID);
+    s.press(s.find("Make guest, on Tom's row", (n) => n.nodeName === "BUTTON" && n.props["aria-label"] === "Make guest: zz-Tom Hale"));
+    await settle();
+    expect(s.text()).not.toContain("Both will be in the field");
+    s.press(s.find("Make member, on Tom's row", (n) => n.nodeName === "BUTTON" && n.props["aria-label"] === "Make member: zz-Tom Hale"));
+    await settle();
+    expect(s.text()).toContain(SAID);
+  });
+
+  it("the same handicap ID: he is left out on his row, and named with where the email goes", async () => {
+    club.check = async () => ({
+      ok: true,
+      rows: [row(0, "zz-Tom Hale", "email-not-added"), THREE[1]],
+      emailNotAdded: { count: 1, first: [{ line: 2, name: "zz-Tom Hale", cell: "" }], on: "handicap ID", inField: true, emailBox: true },
+    });
+    const s = await chosen();
+    expect(s.text()).toContain("Already entered: left out, and the email not added");
+    expect(s.text()).toContain("zz-Tom Hale is already in the field (same handicap ID). The email will not be added: add it in the Email box beside the name, on Entries.");
+    expect(s.button(/Import 1 player$/).props.disabled).toBeFalsy();
+  });
+});

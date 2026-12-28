@@ -109,10 +109,13 @@ const SIX_UNREAD = { count: 6, first: SIX.slice(0, 5).map((who, i) => said(i + 2
  * THE RULINGS OF 28 DEC 2026 (a, no. 5; b, nos. 2 and 4), in the words a secretary reads. Each is written out by hand from the ruling,
  * with the line as a spreadsheet numbers it (the heading is line 1, so the first person is line 2) and the name as the file gives it.
  */
-const TAIL = 'If it is 12,4, put it in quotes ("12,4") or save the file with semicolons, then import that line again.';
-const leftBlank = (who: string) =>
-  `1 handicap was left blank because it may be written with a comma: line 2 (${n(who)}), read as 12 with "4" in the next cell. ${TAIL}`;
-const toCheck = (who: string) => `Check 1 handicap: line 2 (${n(who)}) was read as 12, with "4" in the next cell. ${TAIL}`;
+const HOW = 'If it is 12,4, put it in quotes ("12,4") or save the file with semicolons, ';
+/** What to do next, by where she is (Golf, 28 Dec 2026): after a member import, at Check the list, after an entry import. */
+const TAIL = { members: `${HOW}then import that line again.`, check: `${HOW}then choose the file again.`, entries: `${HOW}or type the handicap on Entries.` };
+type At = keyof typeof TAIL;
+const leftBlank = (who: string, at: At) =>
+  `1 handicap was left blank because it may be written with a comma: line 2 (${n(who)}), read as 12 with "4" in the next cell. ${TAIL[at]}`;
+const toCheck = (who: string, at: At) => `Check 1 handicap: line 2 (${n(who)}) was read as 12, with "4" in the next cell. ${TAIL[at]}`;
 const TWO_TEES =
   'The columns "Tee" and "Preferred tee" both give a tee, so nothing was imported: we will not guess which is right. Delete the column you do not want and upload the file again.';
 const NAMES_SAID = '"Name" was used for names. "Member" was not read as a name.';
@@ -181,7 +184,7 @@ describe("the member import", () => {
     // Bea's line is three values under three headings (the last cell is empty), so it is not left out: 12 was her handicap, 4 her phone.
     const r = await importCsvMembers(lines("Name,Handicap,Phone", `${n("Bea")},12,4,`, `${n("Cal")},9.1,07700 900123`));
     expect(r.error).toBeUndefined();
-    expect([r.imported, r.skippedInvalid, r.unread, r.tooManyValues, r.columnsSaid]).toEqual([2, 0, undefined, undefined, [leftBlank("Bea")]]);
+    expect([r.imported, r.skippedInvalid, r.unread, r.tooManyValues, r.columnsSaid]).toEqual([2, 0, undefined, undefined, [leftBlank("Bea", "members")]]);
     expect(await membersOf(c)).toEqual({ Bea: "no index", Cal: 9.1 });
     expect((await memberNamed(c, "Bea"))?.phone).toBe("");
     expect((await memberNamed(c, "Cal"))?.phone).toBe("07700 900123");
@@ -191,7 +194,7 @@ describe("the member import", () => {
     const c = await aClub("members comma check");
     const r = await importCsvMembers(lines("Name,Handicap,Tee,Email", `${n("Dee")},12,4,`));
     expect(r.error).toBeUndefined();
-    expect([r.imported, r.unread, r.columnsSaid]).toEqual([1, undefined, [toCheck("Dee")]]);
+    expect([r.imported, r.unread, r.columnsSaid]).toEqual([1, undefined, [toCheck("Dee", "members")]]);
     expect(await memberNamed(c, "Dee")).toMatchObject({ handicap: 12, handicapSource: "manual", preferredTee: "4", email: "" });
   });
 
@@ -291,22 +294,22 @@ describe("the entry list: Check the list and the import say the same", () => {
       [[n("Bea"), "", null], [n("Cal"), expect.any(String), null]],
       undefined,
       undefined,
-      [leftBlank("Bea")],
+      [leftBlank("Bea", "check")],
     ]);
     const r = await importCsvSignups(file);
-    expect([r.error, r.imported, r.skippedInvalid, r.unread, r.columnsSaid]).toEqual([undefined, 2, 0, undefined, [leftBlank("Bea")]]);
+    expect([r.error, r.imported, r.skippedInvalid, r.unread, r.columnsSaid]).toEqual([undefined, 2, 0, undefined, [leftBlank("Bea", "entries")]]);
     expect(await fieldOf(c)).toEqual({ Bea: "no index", Cal: 9.1 });
     const bea = await prisma.player.findFirst({ where: { eventId: c.eventId, name: n("Bea") }, select: { email: true, phone: true } });
     expect(bea).toEqual({ email: "", phone: "" });
   });
 
-  it("the same two cells under another heading: entered on 12 as today, and both ask her to check it in the same words", async () => {
+  it("the same two cells under another heading: entered on 12 as today, and both ask her to check it", async () => {
     const c = await aClub("entries comma check");
     const file = lines("Name,Handicap,Locker,Email", `${n("Dee")},12,4,`);
     const seen = await previewCsvSignups(file);
-    expect(seen.ok && [seen.rows.map((row) => row.skip), seen.columnsSaid]).toEqual([[null], [toCheck("Dee")]]);
+    expect(seen.ok && [seen.rows.map((row) => row.skip), seen.columnsSaid]).toEqual([[null], [toCheck("Dee", "check")]]);
     const r = await importCsvSignups(file);
-    expect([r.error, r.imported, r.columnsSaid]).toEqual([undefined, 1, [toCheck("Dee")]]);
+    expect([r.error, r.imported, r.columnsSaid]).toEqual([undefined, 1, [toCheck("Dee", "entries")]]);
     expect(await fieldOf(c)).toEqual({ Dee: 12 });
   });
 
@@ -442,23 +445,22 @@ describe("a file is read to its end or not at all, and each line has its own num
   });
 
   it("12,40 and -1,2 under Phone: nobody plays off 12 or -1 and nobody's phone is 40, in all three places", async () => {
-    const LEFT = [
-      `2 handicaps were left blank because they may be written with a comma: line 2 (${n("Ann")}), read as 12 with "40" in the next cell; line 3 (${n("Ben")}), read as -1 with "2" in the next cell. If a handicap is written with a comma, such as 12,4, put it in quotes ("12,4") or save the file with semicolons, then import those lines again.`,
+    const LEFT = (next: string) => [
+      `2 handicaps were left blank because they may be written with a comma: line 2 (${n("Ann")}), read as 12 with "40" in the next cell; line 3 (${n("Ben")}), read as -1 with "2" in the next cell. If a handicap is written with a comma, such as 12,4, put it in quotes ("12,4") or save the file with semicolons, ${next}`,
     ];
     const r = await throughAll("two digits", lines("Name,Handicap,Phone", `${n("Ann")},12,40`, `${n("Ben")},-1,2`));
-    expect([r.m.imported, r.m.columnsSaid, r.onMembers]).toEqual([2, LEFT, { Ann: "no index", Ben: "no index" }]);
-    expect(r.seen.ok && r.seen.columnsSaid).toEqual(LEFT);
-    expect([r.e.imported, r.e.columnsSaid, r.inField]).toEqual([2, LEFT, { Ann: "no index", Ben: "no index" }]);
+    expect([r.m.imported, r.m.columnsSaid, r.onMembers]).toEqual([2, LEFT("then import those lines again."), { Ann: "no index", Ben: "no index" }]);
+    expect(r.seen.ok && r.seen.columnsSaid).toEqual(LEFT("then choose the file again."));
+    expect([r.e.imported, r.e.columnsSaid, r.inField]).toEqual([2, LEFT("or type the handicaps on Entries."), { Ann: "no index", Ben: "no index" }]);
     expect(await prisma.player.findMany({ where: { eventId: r.entries.eventId }, distinct: ["phone"], select: { phone: true } })).toEqual([{ phone: "" }]);
   });
 
   it("a digit in Notes after a whole handicap, on a full line: a question to check in all three places, and nothing of the line is lost", async () => {
-    const CHECK = `Check 1 handicap: line 2 (${n("Ann")}) was read as 12, with "4" in the next cell. ${TAIL}`;
     const r = await throughAll("note of 4", lines("Name,Handicap,Notes,Phone", `${n("Ann")},12,4,07700 900111`, `${n("Ben")},9,zz-buggy,07700 900222`));
-    expect([r.m.error, r.m.imported, r.m.columnsSaid, r.onMembers]).toEqual([undefined, 2, [CHECK], { Ann: 12, Ben: 9 }]);
+    expect([r.m.error, r.m.imported, r.m.columnsSaid, r.onMembers]).toEqual([undefined, 2, [toCheck("Ann", "members")], { Ann: 12, Ben: 9 }]);
     expect(await prisma.member.count({ where: { name: n("Ann"), notes: "4", phone: "07700 900111" } }), "her note of 4 and her phone are kept").toBeGreaterThan(0);
-    expect(r.seen.ok && [r.seen.rows.map((row) => row.skip), r.seen.columnsSaid]).toEqual([[null, null], [NO_NOTES, CHECK]]);
-    expect([r.e.error, r.e.imported, r.e.columnsSaid, r.inField]).toEqual([undefined, 2, [NO_NOTES, CHECK], { Ann: 12, Ben: 9 }]);
+    expect(r.seen.ok && [r.seen.rows.map((row) => row.skip), r.seen.columnsSaid]).toEqual([[null, null], [NO_NOTES, toCheck("Ann", "check")]]);
+    expect([r.e.error, r.e.imported, r.e.columnsSaid, r.inField]).toEqual([undefined, 2, [NO_NOTES, toCheck("Ann", "entries")], { Ann: 12, Ben: 9 }]);
   });
 
   it("a letter lost before it reached us, as a screen opened before this change still sends it: refused by all three, and nobody goes in", async () => {
@@ -525,10 +527,10 @@ describe("a file is read to its end or not at all, and each line has its own num
     // Heading 1, blank 2, Ann 3 and 4 (a line break in her notes), empty cells 5, Cal 6, blank 7, Dee 8.
     const file = lines("Name,Notes,Handicap,Phone", "", `${n("Ann")},"one`, 'two",10,', ",,,", `${n("Cal")},x,12..4,`, "", `${n("Dee")},x,12,4`);
     const CAL = { count: 1, first: [said(6, "Cal", "12..4")] };
-    const DEE = `1 handicap was left blank because it may be written with a comma: line 8 (${n("Dee")}), read as 12 with "4" in the next cell. ${TAIL}`;
+    const DEE = (at: At) => `1 handicap was left blank because it may be written with a comma: line 8 (${n("Dee")}), read as 12 with "4" in the next cell. ${TAIL[at]}`;
     const r = await throughAll("own number", file);
-    expect([r.m.imported, r.m.skippedInvalid, r.m.unread, r.m.columnsSaid]).toEqual([3, 0, CAL, [DEE]]);
-    expect(r.seen.ok && [r.seen.rows.length, r.seen.unread, r.seen.columnsSaid]).toEqual([3, CAL, [NO_NOTES, DEE]]);
-    expect([r.e.imported, r.e.skippedInvalid, r.e.unread, r.e.columnsSaid]).toEqual([3, 0, CAL, [NO_NOTES, DEE]]);
+    expect([r.m.imported, r.m.skippedInvalid, r.m.unread, r.m.columnsSaid]).toEqual([3, 0, CAL, [DEE("members")]]);
+    expect(r.seen.ok && [r.seen.rows.length, r.seen.unread, r.seen.columnsSaid]).toEqual([3, CAL, [NO_NOTES, DEE("check")]]);
+    expect([r.e.imported, r.e.skippedInvalid, r.e.unread, r.e.columnsSaid]).toEqual([3, 0, CAL, [NO_NOTES, DEE("entries")]]);
   });
 });

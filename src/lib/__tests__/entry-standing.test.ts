@@ -207,10 +207,10 @@ describe("one reading of an entry list, for the preview and the import", () => {
     for (const row of ["zz Ann,,7001,,10", "zz Ann,,,101,10", "zz Ann,,007001,0101,31", '"Ann, zz",,7001,,10']) expect(beside(ANN, row), row).toBe("duplicate");
     // CONTROL: a differing ID or number is another person, whatever the other says; so is an email of its own; another name is nobody of hers.
     for (const row of ["zz Ann,,7002,,10", "zz Ann,,,102,10", "zz Ann,,7001,102,10", "zz Ann,,7002,101,10", "zz Ann,son@example.invalid,7001,,10", "zz Bea,,7001,,10"]) expect(beside(ANN, row), row).toBeNull();
-    // An entry with nothing to compare, and two members of the name held: as they were.
+    // Two members of the name held change nothing: the number is what tells the two apart. An entry with nothing to compare: as it was.
+    expect(beside(ANN, "zz Ann,,7001,,10", ["zz Ann", "zz Ann"])).toBe("duplicate");
     expect(beside({ ...ANN, ghin: "", memberNumber: "" }, "zz Ann,,7001,,10")).toBeNull();
     expect(beside({ ...ANN, ghin: "" }, "zz Ann,,7001,,10")).toBeNull();
-    expect(beside(ANN, "zz Ann,,7001,,10", ["zz Ann", "zz Ann"])).toBeNull();
   });
 
   it("the same inside one file: the line with the email enters, whichever comes first", () => {
@@ -221,9 +221,56 @@ describe("one reading of an entry list, for the preview and the import", () => {
       expect(skips([], again, her), again).toEqual(["duplicate", null]);
     }
     for (const son of ["zz Ann,,7002,", "zz Ann,,7001,102"]) expect([skips([], her, son), skips([], son, her)], son).toEqual([[null, null], [null, null]]);
-    // An address that is no address enters nobody, so the line without one does; and two members of the name held are as they were.
+    // An address that is no address enters nobody, so the line without one does.
     expect(skips([], "zz Ann,,7001,", "zz Ann,ann@,7001,")).toEqual([null, "invalid"]);
-    expect(skips(["zz Ann", "zz Ann"], "zz Ann,,7001,", her)).toEqual([null, null]);
+    expect(skips(["zz Ann", "zz Ann"], "zz Ann,,7001,", her)).toEqual(["duplicate", null]);
+  });
+
+  /** Golf, 28 Dec 2026 ("A line with an email beside an entry with none, same name"). */
+  it("a line with an email beside an entry of that name with none: agreed on a number it is him, and left out; else both stand, and she is told where nothing differs", () => {
+    const TOM = { email: "", name: "zz Tom", ghin: "7001", memberNumber: "101", inField: true, emailBox: true };
+    const line = (says: string) => `zz Tom,tom@example.invalid,${says},12.4`;
+    const judged = (entry: Partial<typeof TOM> & { left?: boolean }, says: string, rosterNames: string[] = []) => {
+      const rows = [line(says), "zz Cal,,,,9"];
+      const [first, last] = [rows, [...rows].reverse()].map((r) => {
+        const plan = planCsvSignups(parseCsv(["name,email,handicap id,member number,handicap", ...r].join("\n"))!, { existing: [{ ...TOM, ...entry }], rosterNames, needsPhone: false }, {});
+        const his = plan.find((p) => p.name === "zz Tom")!;
+        expect(plan.find((p) => p.name === "zz Cal")?.skip, "control: the other line enters").toBeNull();
+        return { at: his.row, says: [his.skip, his.agrees, his.besideOne] };
+      });
+      expect([first.at, last.at], "both orders were not reached").toEqual([0, 1]);
+      expect(last.says, "the order of the file changed the answer").toEqual(first.says);
+      return first.says;
+    };
+    const him = (on: string, over = {}) => ["email-not-added", { on, inField: true, emailBox: true, ...over }, undefined];
+    const both = [null, undefined, { inField: true }];
+    const two = [null, undefined, undefined];
+    for (const says of ["7001,", "007001,", "7001,101"]) expect(judged({}, says), says).toEqual(him("handicap ID"));
+    for (const says of [",101", ",00101"]) expect(judged({}, says), says).toEqual(him("member number"));
+    // Two members of the name held change nothing, and an entry that left the field, or has no Email box, is not told of one.
+    expect(judged({}, "7001,", ["zz Tom", "zz Tom"])).toEqual(him("handicap ID"));
+    expect(judged({ left: true, inField: false, emailBox: false }, "7001,")).toEqual(him("handicap ID", { inField: false, emailBox: false }));
+    // Nothing agrees but the name: the line gives neither, or the entry has neither.
+    expect(judged({}, ",")).toEqual(both);
+    expect(judged({ ghin: "", memberNumber: "" }, ",")).toEqual(both);
+    expect(judged({ ghin: "", memberNumber: "" }, "7001,101")).toEqual(both);
+    // They differ, so they are two people; one that left the field is not in it; and nobody of the name is there.
+    for (const says of ["7002,", ",102", "7001,102", "7002,101"]) expect(judged({}, says), says).toEqual(two);
+    expect(judged({ left: true, inField: false }, ",")).toEqual(two);
+    // Waiting for a place, or for an approval: an entry, and not in the field.
+    expect(judged({ inField: false }, "7001,")).toEqual(him("handicap ID", { inField: false }));
+    expect(judged({ inField: false }, ",")).toEqual([null, undefined, { inField: false }]);
+    expect(judged({ name: "zz Bea" }, "7001,")).toEqual(two);
+  });
+
+  it("father and son in the field, neither with an email: the line is the one whose number it gives, and he who is in the field before one who left", () => {
+    const t = parseCsv("name,email,handicap id\nzz Tom,tom@example.invalid,7002")!;
+    const judge = (...existing: Parameters<typeof planCsvSignups>[1]["existing"]) => planCsvSignups(t, { existing, rosterNames: [], needsPhone: false }, {})[0];
+    const [father, son] = [{ email: "", name: "zz Tom", ghin: "7001", inField: true, emailBox: true }, { email: "", name: "zz Tom", ghin: "7002", inField: true, emailBox: false }];
+    for (const order of [[father, son], [son, father]]) expect(judge(...order).agrees).toEqual({ on: "handicap ID", inField: true, emailBox: false });
+    const gone = { ...son, left: true, inField: false };
+    for (const order of [[gone, son], [son, gone]]) expect(judge(...order).agrees?.inField).toBe(true);
+    expect(judge(father, gone).agrees?.inField).toBe(false);
   });
 
   it("applies the organizer's switches, and a switch clears the check", () => {

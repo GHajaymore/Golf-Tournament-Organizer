@@ -65,7 +65,7 @@ import { EMAIL_MAX, PERSON_NAME_MAX, PHONE_MAX, PLACE_MAX } from "@/lib/domain/t
 import { HANDICAP_BODIES, bodyInProse, bodyShortLabel, handicapBody as bodyById } from "@/lib/domain/handicap-body";
 import Link from "@/components/RoomLink";
 import { EntryListAnswer } from "@/components/EntryListAnswer";
-import { ENTRIES_NOT_HEARD, ignoredColumnsSay, inFieldSay, noNameSay, tooManyValuesSay, totalsSay, unreadFiguresSay, type LinesSaid } from "@/lib/domain/left-out-words";
+import { besideOneSay, emailNotAddedSay, ENTRIES_NOT_HEARD, ignoredColumnsSay, inFieldSay, noNameSay, tooManyValuesSay, totalsSay, unreadFiguresSay, type EmailsNotAdded, type LinesSaid } from "@/lib/domain/left-out-words";
 import { NamesSaid } from "@/components/NamesSaid";
 import "./people-table.css";
 
@@ -79,6 +79,7 @@ const SKIPPED_WORDS: Record<NonNullable<CsvPreviewRow["skip"]>, string> = {
   "same-name": "Left out: nothing tells it apart from another row of that name",
   "email-taken": "Email used by another player: left out",
   "in-field": "Left out: that name already has an entry",
+  "email-not-added": "Already entered: left out, and the email not added",
   "too-many-values": "Left out: too many values on this line",
   total: "Left out: a total, not a person",
 };
@@ -315,6 +316,7 @@ export function RegistrationClient({
     teeLine?: string;
     unread?: LinesSaid;
     inField?: LinesSaid;
+    emailNotAdded?: EmailsNotAdded;
     columnsSaid?: string[];
     unknownColumns?: string[];
   }) | null>(null);
@@ -764,6 +766,7 @@ export function RegistrationClient({
   /** The preview's rows with the organizer's switches applied — what Import will do. */
   const previewRows = (preview?.rows ?? []).map((r) => (choices[r.row] ? { ...r, standing: choices[r.row], check: null } : r));
   const importing = previewRows.filter((r) => !r.skip);
+  const besideOne = besideOneSay(importing.flatMap((r) => (r.besideOne && r.standing !== "guest" ? [r.besideOne] : [])));
   /** A Tees column on Check the list only where a row has something to say about its tees (E2). */
   const previewTees = previewRows.some((r) => r.tee || r.teeCheck);
   const confirmImport = () => {
@@ -1920,6 +1923,8 @@ export function RegistrationClient({
                 </p>
               )}
               {preview.inField && <p style={{ fontSize: 13, margin: 0, overflowWrap: "anywhere" }}>{inFieldSay(preview.inField, "check")}</p>}
+              {preview.emailNotAdded && <p style={{ fontSize: 13, margin: 0, overflowWrap: "anywhere" }}>{emailNotAddedSay(preview.emailNotAdded, "check")}</p>}
+              {besideOne && <p style={{ fontSize: 13, margin: 0, overflowWrap: "anywhere" }}>{besideOne}</p>}
               {preview.totals && (
                 <p style={{ fontSize: 13, margin: 0, overflowWrap: "anywhere" }} data-testid="csv-totals">
                   {totalsSay(preview.totals, "check")}

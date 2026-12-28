@@ -217,7 +217,7 @@ import { LEFT_THE_FIELD } from "@/lib/domain/left-the-field";
 import { parseCsv, fileRefusal, csvRowsRefusal, runsOnLines, linesNotPeople, peopleIn, unusedHeadings, columnHolds, type LinesNotPeople, hasNameColumn, cell, saidCell, handicapCell, doubledColumns, commaInHandicap, type CsvTable } from "@/lib/csv";
 import { planCsvSignups, readChoices, tooManyOfOneName, maskEmail, maskHandicapId, type SignupRowPlan } from "@/lib/domain/csv-signups";
 import { GUEST, MEMBER, CODES_TURNED_ON, isGuest, readStanding, type EntryStanding, type StandingCheck } from "@/lib/domain/entry-standing";
-import { commaHandicapsSay, commaLine, inOneLine, lineSaid, linesSaid, noMemberSay, NOTES_NOT_KEPT, runsOnSay, tallyNames, type CommaLine, type LineSaid, type LinesSaid, type NameLines } from "@/lib/domain/left-out-words";
+import { commaHandicapsSay, commaLine, emailsNotAdded, inOneLine, lineSaid, linesSaid, noMemberSay, NOTES_NOT_KEPT, runsOnSay, tallyNames, type BesideOne, type CommaLine, type EmailsNotAdded, type LineSaid, type LinesSaid, type NameLines } from "@/lib/domain/left-out-words";
 import { HANDICAP_ID_MAX, heldIdWords, idKey, keepsHisPlace, leavesTheNameFree, namesakeInFieldWords, personKey, sameEntrant } from "@/lib/domain/entry-member";
 import { cloneSingleMatchRule, parseSingleMatchRule, singleMatchRuleRefusal } from "@/lib/domain/single-match";
 import { singleMatchFor, type SingleMatchView } from "@/lib/services/single-match";
@@ -1892,6 +1892,8 @@ export interface CsvImportResult extends LinesNotPeople {
   sameName?: NameLines[];
   /** Lines left out because somebody of that name is in the field with an email, and the line gives only a name. Absent when there are none. */
   inField?: LinesSaid;
+  /** Lines that are somebody entered with no email, by their handicap ID or member number: left out, and the email not added. Absent when there are none. */
+  emailNotAdded?: EmailsNotAdded;
   /** Rows left out because a player of another name has their email. Never among the duplicates. Absent when there are none. */
   emailTaken?: NameLines[];
   /** Handicaps the file gave that could not be read ("12..4", "54.1", "Scr"): the player was entered with none, and is named. Absent when there are none. */
@@ -1918,6 +1920,8 @@ export interface CsvPreviewRow {
   check: StandingCheck | null;
   rosterName: string;
   skip: SignupRowPlan["skip"];
+  /** Entered with an email, beside somebody of that name entered with none (`besideOneSay`). Absent for every other line. */
+  besideOne?: BesideOne;
   emailDropped: boolean;
   /** The set the file's Tee cell will put this player on, by its stored name ("White" for "white"); "" for none (E2). */
   tee: string;
@@ -1931,14 +1935,14 @@ export interface CsvPreviewRow {
  * that may be written with a comma is named for the rows that will be entered, in the import's own words.
  */
 export type CsvPreviewResult =
-  | ({ ok: true; rows: CsvPreviewRow[]; teeLine?: string; unread?: LinesSaid; inField?: LinesSaid; columnsSaid?: string[]; unknownColumns?: string[] } & LinesNotPeople)
+  | ({ ok: true; rows: CsvPreviewRow[]; teeLine?: string; unread?: LinesSaid; inField?: LinesSaid; emailNotAdded?: EmailsNotAdded; columnsSaid?: string[]; unknownColumns?: string[] } & LinesNotPeople)
   | { ok: false; error: string };
 
 /** The field as an entry list is judged against it, on the client it is handed: the import asks again under its lock, on the lock's own. */
 const fieldToJudge = (db: Prisma.TransactionClient, eventId: string) =>
   db.player.findMany({
     where: { eventId },
-    select: { email: true, name: true, ghin: true, teeId: true, memberId: true, member: { select: { ghin: true, memberNumber: true } } },
+    select: { email: true, name: true, ghin: true, teeId: true, status: true, standing: true, memberId: true, member: { select: { ghin: true, memberNumber: true } } },
   });
 type FieldToJudge = Awaited<ReturnType<typeof fieldToJudge>>;
 
@@ -2026,7 +2030,14 @@ async function readEntryList(
   const choices = readChoices(rawChoices, table.rows.length);
   const judge = (field: FieldToJudge): SignupRowPlan[] => {
     // What tells an entry apart from a namesake on the list: its handicap ID (or its member's) and its member's number.
-    const existing = field.map((p) => ({ email: p.email, ...enteredKeys(p), onNoTees: p.teeId === null }));
+    const existing = field.map((p) => ({
+      email: p.email,
+      ...enteredKeys(p),
+      onNoTees: p.teeId === null,
+      left: LEFT_THE_FIELD.includes(p.status),
+      inField: p.status === "confirmed",
+      emailBox: !isGuest(p) && (p.status === "confirmed" || p.status === "waitlisted"),
+    }));
     return planCsvSignups(table, { existing, rosterNames, needsPhone }, choices);
   };
   const plan = judge(entered);
@@ -2047,6 +2058,17 @@ async function readEntryList(
 /** The lines left out for somebody of that name in the field, to name, in the file's order: some found before the lock and some under it. */
 const inFieldLines = (leftOut: readonly SignupRowPlan[]): LinesSaid | undefined =>
   linesSaid(leftOut.filter((p) => p.skip === "in-field").sort((a, b) => a.line - b.line).map((p) => lineSaid(p.line, p.name)));
+/** The lines that are somebody entered with no email, the same. */
+const emailNotAddedLines = (leftOut: readonly SignupRowPlan[]): EmailsNotAdded | undefined =>
+  emailsNotAdded([...leftOut].sort((a, b) => a.line - b.line).flatMap((p) => (p.agrees ? [{ line: lineSaid(p.line, p.name), ...p.agrees }] : [])));
+
+/** Whether everybody the list enters gets a place, as the import will count it. Asked only where a sentence turns on it. */
+async function placeForAll(event: Parameters<typeof fieldLimitFor>[0] & { id: string }, plan: readonly SignupRowPlan[]): Promise<boolean> {
+  if (!plan.some((p) => p.besideOne)) return true;
+  const capacity = await fieldLimitFor(event);
+  if (capacity <= 0) return true;
+  return (await prisma.player.count({ where: { eventId: event.id, status: "confirmed" } })) + plan.filter((p) => !p.skip).length <= capacity;
+}
 
 /**
  * WHAT THE FILE WILL DO, BEFORE IT DOES IT ("Check the list"). Staff-only and
@@ -2071,11 +2093,12 @@ export async function previewCsvSignups(csv: string): Promise<CsvPreviewResult> 
   const unread: LineSaid[] = [];
   // And the handicaps that may be written with a comma, 12,4 not quoted, of the same rows (`commaInHandicap`).
   const commas: CommaLine[] = [];
+  const allHaveAPlace = await placeForAll(event, read.plan);
   const rows: CsvPreviewRow[] = read.plan.map((p) => {
       const said = tees ? saidCell(read.table, read.table.rows[p.row], "preferredTee") : "";
       const match = tees && !p.skip ? matchFileTee(said, tees) : null;
       // A row already in the field is skipped whole: the file never beats tees already set, by hand or otherwise.
-      const teeCheck = tees && p.skip === "duplicate" && said ? inFieldTeeCheck(said, tees, p.onNoTees === true) : match ? fileTeeCheck(match) : null;
+      const teeCheck = tees && (p.skip === "duplicate" || p.skip === "email-not-added") && said ? inFieldTeeCheck(said, tees, p.onNoTees === true) : match ? fileTeeCheck(match) : null;
       const hcp = parseHandicapInput(handicapCell(read.table, read.table.rows[p.row]));
       if (!hcp.ok && !p.skip) unread.push(lineSaid(p.line, p.name, handicapCell(read.table, read.table.rows[p.row])));
       const written = p.skip ? null : commaInHandicap(read.table, read.table.rows[p.row]);
@@ -2092,6 +2115,7 @@ export async function previewCsvSignups(csv: string): Promise<CsvPreviewResult> 
         check: p.check,
         rosterName: p.rosterName,
         skip: p.skip,
+        ...(p.besideOne ? { besideOne: { ...lineSaid(p.line, p.name), inField: p.besideOne.inField && allHaveAPlace } } : {}),
         emailDropped: p.emailDropped,
         tee: match?.kind === "set" ? match.name : "",
         teeCheck,
@@ -2103,9 +2127,10 @@ export async function previewCsvSignups(csv: string): Promise<CsvPreviewResult> 
     rows,
     unread: linesSaid(unread),
     inField: inFieldLines(read.plan),
+    emailNotAdded: emailNotAddedLines(read.plan),
     ...linesNotPeople(read.table),
     ...read.ignored,
-    ...(read.columnsSaid.length + commas.length ? { columnsSaid: [...read.columnsSaid, ...commaHandicapsSay(commas)] } : {}),
+    ...(read.columnsSaid.length + commas.length ? { columnsSaid: [...read.columnsSaid, ...commaHandicapsSay(commas, "check")] } : {}),
   };
 }
 
@@ -2365,10 +2390,11 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
     ...(sameName.length ? { sameName } : {}),
     ...(emailTaken.length ? { emailTaken } : {}),
     inField: inFieldLines(leftOut),
+    emailNotAdded: emailNotAddedLines(leftOut),
     unread: linesSaid(going.flatMap((line) => (line.notRead ? [line.notRead] : []))),
     ...linesNotPeople(table),
     ...read.ignored,
-    ...(read.columnsSaid.length + commasEntered.length ? { columnsSaid: [...read.columnsSaid, ...commaHandicapsSay(commasEntered)] } : {}),
+    ...(read.columnsSaid.length + commasEntered.length ? { columnsSaid: [...read.columnsSaid, ...commaHandicapsSay(commasEntered, "entries")] } : {}),
     ...(emailsDropped ? { emailsDropped } : {}),
     ...(codesTurnedOn ? { codesTurnedOn } : {}),
     ...(onFileTees ? { onFileTees } : {}),

@@ -1,7 +1,7 @@
 import { emailCell, handicapIdCell, lineAsWritten, lineIs, memberNumberCell, saidCell, standingCell, type CsvTable, type LineNo } from "../csv";
 import { EMAIL_RE } from "./typed-limits";
 import { looksLikePhone } from "./registration-intake";
-import { addressKey, personKey, ROWS_OF_ONE_NAME_MAX, provedSameEntrant, sameEntrant, type EntrantKeys } from "./entry-member";
+import { addressKey, personKey, ROWS_OF_ONE_NAME_MAX, provedBy, sameEntrant, type EntrantKeys, type Proof } from "./entry-member";
 import {
   defaultStanding,
   handicapIdKey,
@@ -50,9 +50,19 @@ export interface SignupRowPlan {
    * file, not quoted). Nothing of it is read, so it is judged before anything else, and it is named (Golf, 27 Dec 2026, no. 8).
    * "in-field": somebody of that name has an entry with an email, withdrawn or not, and the line gives nothing to say it is somebody else: no email,
    * no handicap ID, no member number (28 Dec 2026). It was entered beside him, and he was in the field twice. It is named, with its line.
+   * "email-not-added": the line has an email, and the same handicap ID or member number as somebody of that name entered with none: one
+   * person (Golf, 28 Dec 2026). It is named with what agreed (`agrees`), because the email it gives is not put on the entry.
    * "total": the line adds the others up and is nobody (`lineIs`). It is named too, and so is an "invalid" one with no name.
    */
-  skip: "invalid" | "duplicate" | "same-name" | "email-taken" | "in-field" | "too-many-values" | "total" | null;
+  skip: "invalid" | "duplicate" | "same-name" | "email-taken" | "in-field" | "email-not-added" | "too-many-values" | "total" | null;
+  /** What an "email-not-added" line and the entry agree on, and what may be said of the entry. */
+  agrees?: { on: Proof; inField: boolean; emailBox: boolean };
+  /**
+   * Entered, with an email, beside somebody of that name entered with none: nothing says they are one person or two, so both stand, and
+   * she is told before she saves (Golf, 28 Dec 2026). Absent where a handicap ID or a member number differs: they are two.
+   * `inField`: the one already entered has a place.
+   */
+  besideOne?: { inField: boolean };
   /** What goes on the entry: "" for a guest, whose email is never put where a sign-in reads it. */
   entryEmail: string;
   /** A guest row that carried an email: imported without it. */
@@ -61,12 +71,26 @@ export interface SignupRowPlan {
   onNoTees?: true;
 }
 
+interface EntryHeld {
+  email: string;
+  name: string;
+  ghin?: string;
+  memberNumber?: string;
+  onNoTees?: boolean;
+  /** Withdrawn or disqualified: his name is taken, and he is not playing. */
+  left?: boolean;
+  /** He has a place: not waiting for one, nor for an approval, and not `left`. */
+  inField?: boolean;
+  /** Its row on Entries has an Email box: a member's, confirmed or on the waiting list (`RegistrationClient`). */
+  emailBox?: boolean;
+}
+
 export interface SignupFacts {
   /**
    * Every entry already in this tournament, with what tells it apart from a namesake: its handicap ID and member number. And, for
    * Check the list, whether the organizer has put it on no tees of its own.
    */
-  existing: Array<{ email: string; name: string; ghin?: string; memberNumber?: string; onNoTees?: boolean }>;
+  existing: EntryHeld[];
   /** The names on the club's roster, for the "same name as a member" check. */
   rosterNames: string[];
   /** Whether this tournament collects a mobile from every member (`phoneRequiredFor`). Never a guest. */
@@ -113,12 +137,12 @@ export function planCsvSignups(
    * another person, who enters. And where the club holds two members of the name, two lines of it with nothing to tell
    * them apart are both let in (no member is written for either: `whoIsEntering`), unless they are one line written twice.
    */
-  const enteredByName = new Map<string, Array<EntrantKeys & { onNoTees: boolean }>>();
+  const enteredByName = new Map<string, Array<EntrantKeys & { onNoTees: boolean; left: boolean; inField: boolean; emailBox: boolean }>>();
   /** The entries with an address that are on no tees, by the address and the name. */
   const onNoTeesAt = new Set<string>();
   for (const p of facts.existing) {
     if (!p.email.trim()) {
-      under(enteredByName, personKey(p.name), { name: p.name, ghin: p.ghin ?? "", memberNumber: p.memberNumber ?? "", onNoTees: p.onNoTees === true });
+      under(enteredByName, personKey(p.name), { name: p.name, ghin: p.ghin ?? "", memberNumber: p.memberNumber ?? "", onNoTees: p.onNoTees === true, left: p.left === true, inField: p.inField === true, emailBox: p.emailBox === true });
     } else if (p.onNoTees) onNoTeesAt.add(`${addressKey(p.email)} ${personKey(p.name)}`);
   }
   const held = new Map<string, number>();
@@ -140,15 +164,15 @@ export function planCsvSignups(
    * A LINE THAT IS ONLY A NAME IS JUDGED AFTER THE LINES OF THAT NAME WITH AN EMAIL, so a file gives one answer whichever way up it is:
    * the one with the email enters, and the other is left out and named. Every other line is judged in the file's order.
    *
-   * AND SO IS A LINE WITH NO EMAIL WHOSE HANDICAP ID OR MEMBER NUMBER IS THE OTHER'S (`provedSameEntrant`): the same name and the same
-   * number are the same player, in the field or on another line, and he was entered a second time. It is a "duplicate". Where the club
-   * holds two members of the name, nothing here is asked and both lines go in, as above.
+   * AND SO IS A LINE WITH NO EMAIL WHOSE HANDICAP ID OR MEMBER NUMBER IS THE OTHER'S (`provedBy`): the same name and the same number are
+   * the same player, in the field or on another line, and he was entered a second time. It is a "duplicate", also where the club holds
+   * two members of the name: the number is what tells those two apart.
    */
   const emailInFile = new Map<string, EntrantKeys[]>();
   for (const l of read) if (l.is === "person" && l.email) under(emailInFile, l.who, l.keys);
   const twoAreHeld = (who: string) => (held.get(who) ?? 0) > 1;
   const provedAmong = <T extends EntrantKeys>(l: (typeof read)[number], others: Map<string, T[]>): T[] =>
-    l.email || twoAreHeld(l.who) ? [] : (others.get(l.who) ?? []).filter((o) => provedSameEntrant(l.keys, o));
+    l.email ? [] : (others.get(l.who) ?? []).filter((o) => provedBy(l.keys, o));
   const waits = (l: (typeof read)[number]) => l.is === "person" && ((l.onlyAName && emailInFile.has(l.who)) || provedAmong(l, emailInFile).length > 0);
   /** What the earlier lines with an email went in under, by name. */
   const wentInWithEmail = new Map<string, EntrantKeys[]>();
@@ -212,6 +236,15 @@ export function planCsvSignups(
     const entered = provedAmong(line, withAnEmail);
     if (entered.length > 0) return { ...plan, ...(entered.every((e) => e.onNoTees) ? { onNoTees: true as const } : {}), skip: "duplicate" };
     if (provedAmong(line, wentInWithEmail).length > 0) return { ...plan, skip: "duplicate" };
+    // The other way round: the line has the email, and the entry of that name has none. Agreed on a number, one person; on the name
+    // alone, nobody can say, so both stand.
+    const withNone = entryEmail ? (enteredByName.get(who) ?? []) : [];
+    const proved = withNone.filter((e) => provedBy(keys, e));
+    const him = proved.find((e) => e.inField) ?? proved.find((e) => !e.left) ?? proved[0];
+    if (him) {
+      return { ...plan, ...(him.onNoTees ? { onNoTees: true as const } : {}), skip: "email-not-added", agrees: { on: provedBy(keys, him) as Proof, inField: him.inField, emailBox: him.emailBox } };
+    }
+    const beside = withNone.filter((e) => !e.left && sameEntrant(keys, e));
     // A mobile is asked of members where the organizer asks for one. Never of a guest (ruled).
     if (standing === MEMBER && facts.needsPhone && !looksLikePhone(saidCell(table, cols, "phone"))) {
       return { ...plan, skip: "invalid" };
@@ -224,7 +257,7 @@ export function planCsvSignups(
     } else seenNames.add(who);
     // One past the limit is enough to know it is past: the file is refused then (`tooManyOfOneName`).
     if (!entryEmail && ofTheName.length <= ROWS_OF_ONE_NAME_MAX) under(earlierLines, who, { keys, written });
-    return plan;
+    return beside.length > 0 ? { ...plan, besideOne: { inField: beside.every((e) => e.inField) } } : plan;
   });
   return judged.sort((a, b) => a.row - b.row);
 }

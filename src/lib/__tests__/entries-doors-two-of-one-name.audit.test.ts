@@ -924,4 +924,91 @@ describe("the entry list: one person named twice", () => {
       expect(await importCsvSignups(csv("name,handicap id,handicap", `${ANN},7002,31`)), where).toMatchObject({ imported: 1 });
     }
   });
+
+  /** Golf, 28 Dec 2026: a line WITH an email beside an entry of that name with none. Each row in both orders of the file. */
+  const CAL = `${MARK} Cal`;
+  const bothWays = async (label: string, line: string, enter: (c: Club) => Promise<unknown>, then: (c: Club, seen: Awaited<ReturnType<typeof previewCsvSignups>>, r: Awaited<ReturnType<typeof importCsvSignups>>, line: number) => Promise<void>) => {
+    const at: number[] = [];
+    for (const rows of [[`${CAL},,,,9`, line], [line, `${CAL},,,,9`]]) {
+      const c = await club(prisma, organizerId, `list ${label} ${rows.indexOf(line)}`);
+      await enter(c);
+      await asTheSecretary(jar, organizerId, c.eventId);
+      const list = csv("name,email,handicap id,member number,handicap", ...rows);
+      const seen = await previewCsvSignups(list);
+      at.push(seen.ok ? seen.rows.findIndex((r) => r.name === TOM) : -1);
+      const r = await importCsvSignups(list);
+      expect(r.error).toBeUndefined();
+      await then(c, seen, r, rows.indexOf(line) + 2);
+    }
+    expect(at, "both orders of the file were not reached").toEqual([1, 0]);
+  };
+  const besideOf = (seen: Awaited<ReturnType<typeof previewCsvSignups>>) => (seen.ok ? seen.rows.flatMap((r) => r.besideOne ?? []) : null);
+  const tomsOf = (c: Club) => prisma.player.findMany({ where: { eventId: c.eventId, name: TOM }, orderBy: { seed: "asc" }, select: { id: true, email: true, handicap: true, memberId: true } });
+
+  it("Tom in the field with no email, and a line with his email and his handicap ID or member number: left out, the email not added and said; the Email box then adds it", async () => {
+    for (const [label, on, his, line] of [
+      ["same id", "handicap ID", "entry", `${TOM},${at("same-id")},007001,,20`],
+      ["member id", "handicap ID", "member", `${TOM},${at("same-id")},7001,,20`],
+      ["same number", "member number", "member", `${TOM},${at("same-id")},,00101,20`],
+    ] as const) {
+      await bothWays(label, line, async (c) => {
+        const member = his === "member" ? await hold(prisma, c, { name: TOM, memberNumber: "101", ghin: "7001", handicap: 12.4 }) : null;
+        await prisma.player.create({ data: { eventId: c.eventId, memberId: member, name: TOM, ghin: member ? "" : "7001", handicap: 12.4, seed: 1, status: "confirmed" } });
+      }, async (c, seen, r, n) => {
+        const SAID = { count: 1, first: [{ line: n, name: TOM, cell: "" }], on, inField: true, emailBox: true };
+        expect(seen.ok && [seen.rows.map((row) => row.skip).sort(), seen.emailNotAdded, besideOf(seen)], label).toEqual([["email-not-added", null], SAID, []]);
+        expect([r.imported, r.skippedDuplicates, r.emailNotAdded], label).toEqual([1, 0, SAID]);
+        const toms = await tomsOf(c);
+        expect(toms.map((p) => [p.email, p.handicap]), label).toEqual([["", 12.4]]);
+        expect(await prisma.member.count({ where: { organizationId: c.orgId, name: TOM } }), "a line left out made a member").toBe(his === "member" ? 1 : 0);
+        if (toms[0].memberId) expect(await member(prisma, toms[0].memberId)).toMatchObject({ handicap: 12.4, email: "" });
+        // What the sentence tells her to do can be done.
+        expect(await updateSignup(toms[0].id, { email: at("same-id") }), label).toMatchObject({ ok: true });
+        expect((await tomsOf(c)).map((p) => p.email), label).toEqual([at("same-id")]);
+      });
+    }
+  });
+
+  it("control: a guest's entry holds no email, so nobody is told to add one there", async () => {
+    await bothWays("guest's id", `${TOM},${at("guest-id")},7001,,20`, (c) => prisma.player.create({ data: { eventId: c.eventId, name: TOM, ghin: "7001", standing: "guest", handicap: 12.4, seed: 1, status: "confirmed" } }), async (c, seen) => {
+      expect(seen.ok && seen.emailNotAdded).toMatchObject({ count: 1, inField: true, emailBox: false });
+      expect(await updateSignup((await tomsOf(c))[0].id, { email: at("guest-id") })).toMatchObject({ ok: false });
+    });
+  });
+
+  it("nothing agrees but the name, the same handicap included: he enters linked to nobody, both are in the field, and Check the list says so first", async () => {
+    for (const [label, line] of [["name alone", `${TOM},${at("beside")},,,12.4`], ["the entry has no id", `${TOM},${at("beside")},7002,,12.4`]] as const) {
+      await bothWays(label, line, async (c) => {
+        const father = await hold(prisma, c, { name: TOM, handicap: 12.4 });
+        await prisma.player.create({ data: { eventId: c.eventId, memberId: father, name: TOM, handicap: 12.4, seed: 1, status: "confirmed" } });
+      }, async (c, seen, r, n) => {
+        expect(seen.ok && [seen.rows.map((row) => row.skip), besideOf(seen), seen.emailNotAdded], label).toEqual([[null, null], [{ line: n, name: TOM, cell: "", inField: true }], undefined]);
+        expect([r.imported, r.notLinked, r.emailNotAdded], label).toEqual([2, [{ name: TOM, lines: 1 }], undefined]);
+        const toms = await tomsOf(c);
+        expect(toms.map((p) => p.email), label).toEqual(["", at("beside")]);
+        expect(toms[1].memberId, label).toBeNull();
+      });
+    }
+  });
+
+  it("he waits for a place, or the list is longer than the places left: an entry is what is said, not the field", async () => {
+    for (const [label, status, capacity] of [["waits", "waitlisted", 20], ["full", "confirmed", 2]] as const) {
+      await bothWays(label, `${TOM},${at("beside")},,,12.4`, async (c) => {
+        await prisma.event.update({ where: { id: c.eventId }, data: { capacity } });
+        await prisma.player.create({ data: { eventId: c.eventId, name: TOM, handicap: 12.4, seed: 1, status } });
+      }, async (c, seen) => {
+        expect(besideOf(seen), label).toMatchObject([{ name: TOM, inField: false }]);
+        const all = await prisma.player.findMany({ where: { eventId: c.eventId }, select: { status: true } });
+        expect(all.map((p) => p.status).sort(), label).toEqual(["confirmed", "confirmed", "waitlisted"]);
+      });
+    }
+  });
+
+  it("a handicap ID that differs is another person: he enters and nothing is said", async () => {
+    await bothWays("another id", `${TOM},${at("other-id")},7002,,20`, (c) => prisma.player.create({ data: { eventId: c.eventId, name: TOM, ghin: "7001", handicap: 12.4, seed: 1, status: "confirmed" } }), async (c, seen, r) => {
+      expect(seen.ok && [seen.rows.map((row) => row.skip), besideOf(seen), seen.emailNotAdded]).toEqual([[null, null], [], undefined]);
+      expect(r.imported).toBe(2);
+      expect((await tomsOf(c)).map((p) => p.email)).toEqual(["", at("other-id")]);
+    });
+  });
 });

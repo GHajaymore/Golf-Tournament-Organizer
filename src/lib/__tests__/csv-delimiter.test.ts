@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { delimiterOf, splitCsvLine, parseCsv, fileRefusal, runsOnLines, lineIs, linesNotPeople, namedOn, peopleIn, unusedHeadings, cell, type LineNo, handicapCell, tooManyValues, doubledColumns, nameFrom, commaInHandicap, saidCell, emailCell, handicapIdCell, memberNumberCell } from "@/lib/csv";
 import { parseHandicapInput } from "@/lib/domain/registration-intake";
-import { commaHandicapsSay, commaLine, inOneLine, lineSaid, linesSaid, ignoredColumnsSay, inFieldSay, noNameSay, runsOnSay, tooManyValuesSay, totalsSay, unreadFiguresSay, type LineSaid } from "@/lib/domain/left-out-words";
+import { besideOneSay, commaHandicapsSay, commaLine, emailNotAddedSay, emailsNotAdded, inOneLine, lineSaid, linesSaid, ignoredColumnsSay, inFieldSay, noNameSay, runsOnSay, tooManyValuesSay, totalsSay, unreadFiguresSay, type LineSaid } from "@/lib/domain/left-out-words";
 
 /**
  * A MEMBER OR ENTRY FILE AS A CLUB REALLY HAS IT (K4-A, row N2; Golf Product Lead rulings of 27 Dec 2026, nos. 8, 9 and 10).
@@ -555,6 +555,44 @@ describe("a line that is only a name, and somebody of it in the field", () => {
   });
 });
 
+/** Golf, 28 Dec 2026 ("A line with an email beside an entry with none, same name"): the words, one and several, before and after. */
+describe("a line with an email, and somebody of that name in the field with none", () => {
+  const tom = (over = {}) => ({ line: lineSaid(ln(3), "zz-Tom Hale"), on: "handicap ID" as const, inField: true, emailBox: true, ...over });
+  const ann = (over = {}) => ({ line: lineSaid(ln(7), "zz-Ann Hale"), on: "member number" as const, inField: true, emailBox: true, ...over });
+
+  it("agreed on a number: he is left out, and where the email goes is said only where it can be typed", () => {
+    const say = (all: Parameters<typeof emailsNotAdded>[0], at: "import" | "check" = "import") => emailNotAddedSay(emailsNotAdded(all)!, at);
+    expect(say([tom()])).toBe("zz-Tom Hale is already in the field (same handicap ID). The email was not added: add it in the Email box beside the name, on Entries.");
+    expect(say([ann()], "check")).toBe("zz-Ann Hale is already in the field (same member number). The email will not be added: add it in the Email box beside the name, on Entries.");
+    // A guest's entry has no such box; one that left the field is not in it.
+    expect(say([tom({ emailBox: false })])).toBe("zz-Tom Hale is already in the field (same handicap ID). The email was not added.");
+    expect(say([tom({ inField: false, emailBox: false })])).toBe("zz-Tom Hale already has an entry (same handicap ID). The email was not added.");
+    expect(say([tom(), ann()])).toBe(
+      "2 lines on this list are players who are already in the field (same handicap ID or member number): line 3 (zz-Tom Hale) and line 7 (zz-Ann Hale). The emails were not added: add them in the Email boxes beside the names, on Entries.",
+    );
+    // What is not true of the sixth, who is only counted, is not said of all.
+    const six = [tom(), tom(), tom(), tom(), tom(), tom({ emailBox: false })];
+    expect(say(six)).toMatch(/^6 lines on this list are players who are already in the field \(same handicap ID\): .* and 1 more\. The emails were not added\.$/);
+    expect(emailsNotAdded([])).toBeUndefined();
+  });
+
+  it("nothing agrees but the name: both will be in the field, and she is told before she saves", () => {
+    const [t, a] = [{ ...tom().line, inField: true }, { ...ann().line, inField: true }];
+    expect(besideOneSay([t])).toBe(
+      "zz-Tom Hale is on this list with an email, and a zz-Tom Hale with no email is already in the field. Both will be in the field. If they are one person, remove one on Entries.",
+    );
+    expect(besideOneSay([t, a])).toBe(
+      "2 lines on this list have an email, and somebody of the same name with no email is already in the field: line 3 (zz-Tom Hale) and line 7 (zz-Ann Hale). All of them will be in the field. If two of them are one person, remove one on Entries.",
+    );
+    // One of them waits for a place, or will: an entry is what both have.
+    expect(besideOneSay([{ ...t, inField: false }])).toBe(
+      "zz-Tom Hale is on this list with an email, and a zz-Tom Hale with no email already has an entry. Both will have one. If they are one person, remove one on Entries.",
+    );
+    expect(besideOneSay([t, { ...a, inField: false }])).toContain("with no email already has an entry: line 3 (zz-Tom Hale) and line 7 (zz-Ann Hale). All of them will have one.");
+    expect(besideOneSay([])).toBeNull();
+  });
+});
+
 describe("the columns nothing is read from", () => {
   it("each heading the app does not know is named as the file wrote it, a long one cut; one it knows, or a blank one, is not", () => {
     expect(unusedHeadings(table(`Name,Section,Notes,,Playing Hcp,${"z".repeat(60)}\nzz Ann,A,x,y,1,2`))).toEqual(["Section", "Playing Hcp", `${"z".repeat(40)}…`]);
@@ -708,19 +746,45 @@ describe("12,4 not quoted in a comma file, on a line that is not too long (rulin
     }
   });
 
-  it("under a heading that never holds one or two digits, on a full line too: read as today, 12, and found to be named", () => {
+  /** Golf's six rows of 28 Dec ("The comma table"), each as it was ruled: what the next cell is under, the two cells, and what is done. */
+  it("one digit under Home club, Tee, Gender or Notes, on a full line too: read as 12, never 12.4 and never a blank, and found to be named", () => {
     const full = (heading: string, line: string) => first(`Name,Handicap,${heading},Locker\nzz-Bea,${line},A`);
-    for (const heading of ["Home club", "Tee", "Gender", "Notes", "Player", "First name", "GHIN", "Holes"]) {
+    for (const heading of ["Home club", "Tee", "Gender", "Notes"]) {
       const { t, row, found } = full(heading, "12,4");
       expect(found, heading).toEqual({ at: 1, read: "12", next: "4", sure: false });
       expect([parseHandicapInput(handicapCell(t, row)), nameFrom(t, row), row[2]], heading).toEqual([read(12), "zz-Bea", "4"]);
     }
-    // CONTROL: 9 and 18 are holes, 0 is no handicap ID, and a member number or a locker may well be 4.
-    for (const [heading, line] of [["Holes", "12,9"], ["Holes", "12,18"], ["GHIN", "12,0"], ["Member number", "12,4"], ["Flight", "12,4"], ["Notes", "12,416"], ["Notes", "12.4,4"], ["Tee", "12,White"]]) {
+    // With its sign, as it is written.
+    expect([full("Notes", "-1,2").found, full("Notes", "+2,4").found]).toEqual([{ at: 1, read: "-1", next: "2", sure: false }, { at: 1, read: "+2", next: "4", sure: false }]);
+    // CONTROL: nothing is said of a cell that may well be its own on a full line, of two digits, or of a figure with its tenths.
+    for (const [heading, line] of [["Member number", "12,4"], ["Flight", "12,4"], ["GHIN", "12,4"], ["Notes", "12,41"], ["Tee", "12,41"], ["Home club", "12,41"], ["Gender", "12,41"], ["Notes", "12,416"], ["Notes", "12.4,4"], ["Tee", "12,White"]]) {
       expect(full(heading, line).found, `${heading}: ${line}`).toBeNull();
     }
-    // And on a line that ends empty those two are asked of one digit alone, as ruled.
-    expect([first("Name,Handicap,Member number,Email\nzz-Bea,12,4,").found?.sure, first("Name,Handicap,Member number,Email\nzz-Bea,12,41,").found]).toEqual([false, null]);
+  });
+
+  it("the 4 of a 12,4 under Phone or Email is not a second phone or email: no file is refused for it", () => {
+    const refused = (text: string) => doubledColumns(table(text)).refusal;
+    expect(refused("Name,Handicap,Phone,Mobile\nzz-Bea,12,4,\nzz-Cal,9.1,,07700900123")).toBeNull();
+    expect(refused("Name,Handicap,Email,E-mail address\nzz-Bea,12,4,\nzz-Cal,9.1,,cal@example.invalid")).toBeNull();
+    // CONTROL: two real ones are refused as before, and so are two handicaps, the one with a comma among them.
+    expect(refused("Name,Handicap,Phone,Mobile\nzz-Bea,12,07700900124,\nzz-Cal,9.1,,07700900123")).toContain('"Phone" and "Mobile" both give');
+    expect(refused("Name,Handicap,Phone,Index\nzz-Bea,12,4,9")).toContain('"Handicap" and "Index" both give');
+  });
+
+  it("one digit on a line that ends empty or is short: to be checked under any heading, with its sign, but never under 9 or 18 holes", () => {
+    for (const line of ["12,4,", "12,4", "-1,2,", "+2,4"]) {
+      const [read, next] = line.split(",");
+      for (const heading of ["Member number", "Locker", "GHIN", "Tee", "Notes", "Home club", "Gender"]) {
+        expect(first(`Name,Handicap,${heading},Email\nzz-Bea,${line}`).found, `${heading}: ${line}`).toEqual({ at: 1, read, next, sure: false });
+        expect(first(`Name,Handicap,${heading},Email\nzz-Bea,${read},41,`).found, `${heading}: two digits`).toBeNull();
+      }
+    }
+    // Under Holes or 9/18 any figure is a cell of its own, whatever the line.
+    for (const heading of ["Holes", "Handicap type"]) {
+      for (const line of ["12,4,x@example.invalid", "12,4,", "12,4", "12,9", "12,18,", "12,40"]) {
+        expect(first(`Name,Handicap,${heading},Email\nzz-Bea,${line}`).found, `${heading}: ${line}`).toBeNull();
+      }
+    }
   });
 
   it("only in a comma file: with semicolons 12;4 is two cells that were meant, and 12,4 is one that is read as 12.4", () => {
@@ -731,21 +795,30 @@ describe("12,4 not quoted in a comma file, on a line that is not too long (rulin
   });
 
   it("the ruled words: one left blank, one to check, each with its own line, name and figures", () => {
-    expect(commaHandicapsSay([commaLine(ln(2), "zz-Bea", { read: "12", next: "4", sure: true })])).toEqual([
+    expect(commaHandicapsSay([commaLine(ln(2), "zz-Bea", { read: "12", next: "4", sure: true })], "members")).toEqual([
       '1 handicap was left blank because it may be written with a comma: line 2 (zz-Bea), read as 12 with "4" in the next cell. If it is 12,4, put it in quotes ("12,4") or save the file with semicolons, then import that line again.',
     ]);
-    expect(commaHandicapsSay([commaLine(ln(2), "zz-Bea", { read: "12", next: "4", sure: false })])).toEqual([
+    expect(commaHandicapsSay([commaLine(ln(2), "zz-Bea", { read: "12", next: "4", sure: false })], "members")).toEqual([
       'Check 1 handicap: line 2 (zz-Bea) was read as 12, with "4" in the next cell. If it is 12,4, put it in quotes ("12,4") or save the file with semicolons, then import that line again.',
     ]);
     // The sixth data row is line 7, and it is told its own figures: 9,7, never somebody else's 12,4.
-    expect(commaHandicapsSay([commaLine(ln(7), "zz-Cal", { read: "9", next: "7", sure: true })])[0]).toContain('line 7 (zz-Cal), read as 9 with "7" in the next cell. If it is 9,7, put it in quotes ("9,7")');
-    expect(commaHandicapsSay([])).toEqual([]);
+    expect(commaHandicapsSay([commaLine(ln(7), "zz-Cal", { read: "9", next: "7", sure: true })], "members")[0]).toContain('line 7 (zz-Cal), read as 9 with "7" in the next cell. If it is 9,7, put it in quotes ("9,7")');
+    expect(commaHandicapsSay([], "check")).toEqual([]);
+  });
+
+  it("what to do next is said by where she is: the file chosen again, the line imported again, or the handicap typed on Entries", () => {
+    const [bea, cal] = [commaLine(ln(2), "zz-Bea", { read: "-1", next: "2", sure: true }), commaLine(ln(3), "zz-Cal", { read: "12", next: "4", sure: true })];
+    const HOW = 'line 2 (zz-Bea), read as -1 with "2" in the next cell. If it is -1,2, put it in quotes ("-1,2") or save the file with semicolons, ';
+    const ends = (at: "members" | "entries" | "check") => commaHandicapsSay([bea], at)[0].split(HOW)[1];
+    expect([ends("check"), ends("entries"), ends("members")]).toEqual(["then choose the file again.", "or type the handicap on Entries.", "then import that line again."]);
+    const both = (at: "members" | "entries" | "check") => commaHandicapsSay([bea, cal], at)[0].split("save the file with semicolons, ")[1];
+    expect([both("check"), both("entries"), both("members")]).toEqual(["then choose the file again.", "or type the handicaps on Entries.", "then import those lines again."]);
   });
 
   it("more than five: the first five, then and N more; and the blank ones are said before the ones to check", () => {
     // Six left blank on lines 2 to 7, read as 10 to 15 with 1 to 6 after them; one to check on line 9.
     const six = Array.from({ length: 6 }, (_, i) => commaLine(ln(i + 2), `zz-P${i}`, { read: String(10 + i), next: String(i + 1), sure: true }));
-    const said = commaHandicapsSay([...six, commaLine(ln(9), "zz-Dee", { read: "20", next: "1", sure: false })]);
+    const said = commaHandicapsSay([...six, commaLine(ln(9), "zz-Dee", { read: "20", next: "1", sure: false })], "members");
     expect(said).toEqual([
       '6 handicaps were left blank because they may be written with a comma: line 2 (zz-P0), read as 10 with "1" in the next cell; line 3 (zz-P1), read as 11 with "2" in the next cell; line 4 (zz-P2), read as 12 with "3" in the next cell; line 5 (zz-P3), read as 13 with "4" in the next cell; line 6 (zz-P4), read as 14 with "5" in the next cell and 1 more. If a handicap is written with a comma, such as 12,4, put it in quotes ("12,4") or save the file with semicolons, then import those lines again.',
       'Check 1 handicap: line 9 (zz-Dee) was read as 20, with "1" in the next cell. If it is 20,1, put it in quotes ("20,1") or save the file with semicolons, then import that line again.',

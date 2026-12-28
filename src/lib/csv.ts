@@ -360,23 +360,24 @@ interface CommaHandicap {
   sure: boolean;
 }
 
+/** The headings under which one digit is more likely the end of the handicap before it than anything of its own, on a full line too. */
+const NEVER_ONE_DIGIT: ReadonlySet<string> = new Set(["homeClub", "gender", "preferredTee", "notes"]);
+
 /**
  * 12,4 NOT QUOTED IN A COMMA FILE, ON A LINE THAT IS NOT TOO LONG. `zz-Bea,12,4,` under Name, Handicap, Phone is three values, so
  * `tooManyValues` lets it by: she was 12 with a phone of "4", and 12 for 12.4 went into strokes without a word. No file is refused and
  * no line is left out. ONE answer, for every importer of people, by what the next cell is under:
  *
- *   Email, Phone                            SURE: one or two digits are never an address or a number to ring. Neither cell is read
- *                                           (`cell` and `cellHolding` below give a blank for both), so she goes in with no handicap,
- *                                           and is named.
- *   a heading whose cells are never one     NOT SURE: read as today, and named to be checked, on a full line too. Home club, Gender,
- *   or two digits (`neverDigits`)           Tee, Notes and a name; a handicap ID, but not 0, which is none; and 9 or 18 holes, where
- *                                           it is neither.
- *   Member number, and any heading else     a member number, a flight or a locker may well be 4. NOT SURE for one digit alone, on a
- *                                           line whose last cell is empty or that is shorter than the headings. Otherwise read as
- *                                           today, and nothing is said.
+ *   Email, Phone                      one digit or two, on any line. SURE: that is never an address or a number to ring. Neither cell
+ *                                     is read (`cell` and `cellHolding` below give a blank for both), so she goes in with no
+ *                                     handicap, and is named.
+ *   Home club, Tee, Gender, Notes     one digit, on any line. NOT SURE: read as the whole number, and named to be checked.
+ *   9 or 18 holes                     any figure is a cell of its own. Read as today, and nothing is said.
+ *   Member number, and any other      a member number, a flight or a locker may well be 4. NOT SURE for one digit, on a line whose last
+ *                                     cell is empty or that is shorter than the headings; on a full line, nothing is said.
  *
- * The first table (Golf Product Lead, 28 Dec 2026, no. 5) had one digit after an unsigned or a plus handicap, Email and Phone sure, and
- * every other heading as the last row here. Later that day "12,40" and "-1,2" were added, and the middle row.
+ * TWO digits under anything but Email or Phone are read as today, and nothing is said. The whole table is Golf's (Product Lead,
+ * 28 Dec 2026, no. 5, and "The comma table" later that day).
  *
  * Only in a file separated by commas: in any other, 12,4 is one cell and is read as 12.4.
  */
@@ -389,18 +390,11 @@ export function commaInHandicap(table: CsvTable, row: string[]): CommaHandicap |
     if (!/^[+\-\u2212]?\d{1,2}$/.test(read) || !/^\d{1,2}$/.test(next)) continue;
     const under = table.columns[at + 1];
     if (under === "email" || under === "phone") return { at, read, next, sure: true };
-    if (neverDigits(under, next)) return { at, read, next, sure: false };
+    if (under === "handicapType" || next.length > 1) continue;
     const short = row.length < table.columns.length || (row[row.length - 1] ?? "").trim() === "";
-    if (short && next.length === 1 && /^\+?\d/.test(read)) return { at, read, next, sure: false };
+    if (short || (under !== null && NEVER_ONE_DIGIT.has(under))) return { at, read, next, sure: false };
   }
   return null;
-}
-
-/** Whether one or two digits under this heading are more likely the end of the handicap before them than anything of its own. */
-function neverDigits(field: string | null, digits: string): boolean {
-  if (field === "ghin") return idKey(digits) !== "";
-  if (field === "handicapType") return digits !== "9" && digits !== "18";
-  return field !== null && ["name", "firstName", "lastName", "homeClub", "gender", "preferredTee", "notes"].includes(field);
 }
 
 /** A row's cells as every reader takes them: trimmed, and the two a comma was surely written in (`commaInHandicap`) as blanks. */
@@ -594,7 +588,9 @@ export function doubledColumns(table: CsvTable): { refusal: string | null; said:
     if (!what) continue;
     const at = table.columns.flatMap((c, i) => (c === field ? [i] : []));
     const name = (i: number) => shownHeading(table.headers[i] || field);
-    const holding = at.filter((i) => table.rows.some((row) => holdsAnything(field, row[i] ?? "")));
+    // The 4 of an unquoted 12,4 under Phone is not a phone (`commaInHandicap`), so it is not a second one either. A handicap is there.
+    const written = (row: string[], i: number) => (field === "handicap" ? (row[i] ?? "") : cellsRead(table, row)(i));
+    const holding = at.filter((i) => table.rows.some((row) => holdsAnything(field, written(row, i))));
     if (holding.length > 1) {
       return {
         refusal:

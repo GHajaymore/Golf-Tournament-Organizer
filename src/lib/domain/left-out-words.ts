@@ -1,5 +1,5 @@
 import type { LineNo } from "../csv";
-import { personKey } from "./entry-member";
+import { personKey, type Proof } from "./entry-member";
 
 /**
  * WHO WAS LEFT OUT, OR LEFT WITHOUT A MEMBER, IN WORDS (Golf Product Lead, 24 Dec 2026, sections 4b and 4c). One place for the member
@@ -217,6 +217,55 @@ export function inFieldSay(lines: LinesSaid, at: "import" | "check"): string {
   );
 }
 
+/** The lines whose email was not put on the entry they are about, to name, and what is true of ALL of them, named or in the count. */
+export interface EmailsNotAdded extends LinesSaid {
+  /** What each agrees with its entry on; null where it is not the same for all. */
+  on: Proof | null;
+  /** Each of those entries is in the field. */
+  inField: boolean;
+  /** Each of them has an Email box on Entries. */
+  emailBox: boolean;
+}
+export function emailsNotAdded(all: ReadonlyArray<{ line: LineSaid; on: Proof; inField: boolean; emailBox: boolean }>): EmailsNotAdded | undefined {
+  const lines = linesSaid(all.map((l) => l.line));
+  return lines && { ...lines, on: all.every((l) => l.on === all[0].on) ? all[0].on : null, inField: all.every((l) => l.inField), emailBox: all.every((l) => l.emailBox) };
+}
+
+/**
+ * An entry list: a line with an email, and somebody of that name entered with none who has the same handicap ID or member number (Golf,
+ * 28 Dec 2026). One person: left out, and his entry is not written on, so she is told where the email goes. Only of an entry that has
+ * the box: a guest's holds no email, and one that has left the field has no row to type it in.
+ */
+export function emailNotAddedSay(who: EmailsNotAdded, at: "import" | "check"): string {
+  const one = who.count === 1;
+  const was = at === "check" ? "will not be" : one ? "was not" : "were not";
+  const there = who.inField ? `${one ? "is" : "are"} already in the field` : `already ${one ? "has" : "have"} an entry`;
+  const way = who.emailBox ? `: ${one ? "add it in the Email box beside the name" : "add them in the Email boxes beside the names"}, on Entries.` : ".";
+  const same = `(same ${who.on ?? "handicap ID or member number"})`;
+  if (one) return `${who.first[0].name} ${there} ${same}. The email ${was} added${way}`;
+  return `${who.count} lines on this list are players who ${there} ${same}: ${inARow(who.first.map(lineWho), andMore(who))}. The emails ${was} added${way}`;
+}
+
+/** A line that will be entered with an email, beside somebody of that name entered with none. `inField`: both have a place, or will. */
+export interface BesideOne extends LineSaid {
+  inField: boolean;
+}
+/**
+ * Check the list, of those lines (Golf, 28 Dec 2026): both stand, and she can take one out. Asked by the screen, of the lines still to
+ * go in as she has set them: one she makes a guest has no email any more. Null where there is none.
+ */
+export function besideOneSay(all: readonly BesideOne[]): string | null {
+  const lines = linesSaid(all);
+  if (!lines) return null;
+  const inField = all.every((l) => l.inField);
+  const there = inField ? "is already in the field" : "already has an entry";
+  if (lines.count === 1) {
+    const { name } = lines.first[0];
+    return `${name} is on this list with an email, and a ${name} with no email ${there}. Both will ${inField ? "be in the field" : "have one"}. If they are one person, remove one on Entries.`;
+  }
+  return `${lines.count} lines on this list have an email, and somebody of the same name with no email ${there}: ${inARow(lines.first.map(lineWho), andMore(lines))}. All of them will ${inField ? "be in the field" : "have one"}. If two of them are one person, remove one on Entries.`;
+}
+
 /** The columns of a file the app does not read, on Members and on Entries, before the import and after it. */
 export function ignoredColumnsSay(headings: readonly string[]): string {
   const one = headings.length === 1;
@@ -356,8 +405,11 @@ export function commaLine(line: LineNo, name: string, found: { read: string; nex
  * the same before the import and after it, for every importer of people: first the handicaps left blank because the app is sure, then
  * the ones read as today that she is asked to check. One sentence each, the first five lines and a count of the rest. One line is
  * told its own two figures; several are told the rule. Nothing where there is none.
+ *
+ * ONLY WHAT TO DO NEXT DIFFERS, by where she is (`at`): at Check the list nothing is in yet, so the file is chosen again; on Members a
+ * line imported again corrects her; on Entries it is skipped, because she is in the field, so the handicap is typed there.
  */
-export function commaHandicapsSay(found: readonly CommaLine[]): string[] {
+export function commaHandicapsSay(found: readonly CommaLine[], at: "members" | "entries" | "check"): string[] {
   const say = (sure: boolean): string[] => {
     const all = found.filter((l) => l.sure === sure);
     if (all.length === 0) return [];
@@ -369,10 +421,15 @@ export function commaHandicapsSay(found: readonly CommaLine[]): string[] {
       : `Check ${all.length} ${one ? "handicap" : "handicaps"}: `;
     const lines = first.map((l) => (sure ? `${lineWho(l)}, read as ${l.read} with "${l.next}" in the next cell` : `${lineWho(l)} was read as ${l.read}, with "${l.next}" in the next cell`));
     const figure = `${all[0].read},${all[0].next}`;
-    const then = one
-      ? `If it is ${figure}, put it in quotes ("${figure}") or save the file with semicolons, then import that line again.`
-      : 'If a handicap is written with a comma, such as 12,4, put it in quotes ("12,4") or save the file with semicolons, then import those lines again.';
-    return [`${lead}${lines.join("; ")}${more}. ${then}`];
+    const how = one
+      ? `If it is ${figure}, put it in quotes ("${figure}") or save the file with semicolons, `
+      : 'If a handicap is written with a comma, such as 12,4, put it in quotes ("12,4") or save the file with semicolons, ';
+    const then = {
+      check: "then choose the file again.",
+      entries: `or type the ${one ? "handicap" : "handicaps"} on Entries.`,
+      members: `then import ${one ? "that line" : "those lines"} again.`,
+    }[at];
+    return [`${lead}${lines.join("; ")}${more}. ${how}${then}`];
   };
   return [...say(true), ...say(false)];
 }

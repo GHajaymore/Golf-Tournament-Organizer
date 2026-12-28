@@ -263,10 +263,13 @@ export function sameEntrant(a: EntrantKeys, b: EntrantKeys): boolean {
   return compare(idKey(a.ghin), idKey(b.ghin)) !== "different" && compare(numberKey(a.memberNumber), numberKey(b.memberNumber)) !== "different";
 }
 
-/** The same name, and proof of it: a handicap ID or a member number that is the same on both, and neither that differs. */
-export function provedSameEntrant(a: EntrantKeys, b: EntrantKeys): boolean {
-  const equal = (x: string, y: string) => compare(x, y) === "same";
-  return sameEntrant(a, b) && (equal(idKey(a.ghin), idKey(b.ghin)) || equal(numberKey(a.memberNumber), numberKey(b.memberNumber)));
+/** What two of one name can agree on, in the words a sentence names it by. */
+export type Proof = "handicap ID" | "member number";
+/** The same name, and proof of it: which of the two is the same on both, where neither differs. Null: nothing but the name agrees. */
+export function provedBy(a: EntrantKeys, b: EntrantKeys): Proof | null {
+  if (!sameEntrant(a, b)) return null;
+  if (compare(idKey(a.ghin), idKey(b.ghin)) === "same") return "handicap ID";
+  return compare(numberKey(a.memberNumber), numberKey(b.memberNumber)) === "same" ? "member number" : null;
 }
 
 /** An entry already made, as Add player asks about it: `inMembers` is whether it is filed under a member. */

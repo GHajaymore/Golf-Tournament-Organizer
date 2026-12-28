@@ -2,7 +2,7 @@
 import type { CsvImportResult } from "@/app/actions/tournament";
 import { CODES_TURNED_ON } from "@/lib/domain/entry-standing";
 import { fileTeesPlacedLine } from "@/lib/domain/entry-file-tees";
-import { emailTakenSay, ignoredColumnsSay, inFieldSay, noMemberSay, noNameSay, sameNameRowsSay, tooManyValuesSay, totalsSay, unreadFiguresSay } from "@/lib/domain/left-out-words";
+import { emailNotAddedSay, emailTakenSay, ignoredColumnsSay, inFieldSay, noMemberSay, noNameSay, sameNameRowsSay, tooManyValuesSay, totalsSay, unreadFiguresSay } from "@/lib/domain/left-out-words";
 import { Icon } from "./Icon";
 import { NamesSaid } from "./NamesSaid";
 
@@ -36,6 +36,7 @@ export function EntryListAnswer({ result }: { result: CsvImportResult }) {
       </p>
       {result.sameName && <NamesSaid say={sameNameRowsSay(result.sameName)} />}
       {result.inField && <div style={{ fontSize: 13, marginTop: 4, overflowWrap: "anywhere" }}>{inFieldSay(result.inField, "import")}</div>}
+      {result.emailNotAdded && <div style={{ fontSize: 13, marginTop: 4, overflowWrap: "anywhere" }}>{emailNotAddedSay(result.emailNotAdded, "import")}</div>}
       {result.emailTaken && <NamesSaid say={emailTakenSay(result.emailTaken)} />}
       {result.notLinked && <NamesSaid say={noMemberSay(result.notLinked)} />}
       {result.tooManyValues && <div style={{ fontSize: 13, marginTop: 4, overflowWrap: "anywhere" }}>{tooManyValuesSay(result.tooManyValues, "import")}</div>}

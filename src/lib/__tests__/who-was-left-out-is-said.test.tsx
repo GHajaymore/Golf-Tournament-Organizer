@@ -147,6 +147,11 @@ describe("the member import's answer", () => {
     expect(e.text()).toContain("1 line was left out, because somebody of that name already has an entry and the line has no email, handicap ID or member number: line 3 (zz Ann Hale).");
   });
 
+  it("a line left out because he is in the field with no email is named, with where the email goes", async () => {
+    const e = await see(<EntryListAnswer result={{ imported: 5, skippedDuplicates: 0, skippedInvalid: 0, emailNotAdded: { count: 1, first: [{ line: 3, name: "zz-Tom Hale", cell: "" }], on: "handicap ID", inField: true, emailBox: true } }} />);
+    expect(e.text()).toContain("zz-Tom Hale is already in the field (same handicap ID). The email was not added: add it in the Email box beside the name, on Entries.");
+  });
+
   it("a column the app does not know is named on Entries as on Members", async () => {
     const e = await see(<EntryListAnswer result={{ imported: 5, skippedDuplicates: 0, skippedInvalid: 0, unknownColumns: ["Playing Hcp"] }} />);
     expect(e.text()).toContain("Ignored column: Playing Hcp. Rename to a recognised heading and upload again to bring it in.");
