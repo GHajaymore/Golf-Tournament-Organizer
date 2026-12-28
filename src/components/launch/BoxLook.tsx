@@ -185,6 +185,17 @@ export function PublishBoxLook({ boxRef, titleId, summary, lines, stopped, drawF
   );
 }
 
+/**
+ * What the filled button says while its press is on its way (S5 of the design read, 28 Dec 2026): a busy box says so, as the
+ * Publish box says "Publishing…". Each is its box's act, under way.
+ */
+const FINAL_BUSY: Record<FinalBoxParts["kind"], string> = {
+  unplayed: "Completing…",
+  delete: "Completing…",
+  final: "Making final…",
+  reopen: "Reopening…",
+};
+
 /** The ids today's three boxes are named and described by, kept, so what finds a box by them still does. */
 const FINAL_IDS: Record<FinalBoxParts["kind"], { title: string; body: string }> = {
   unplayed: { title: "complete-unplayed-title", body: "complete-unplayed-body" },
@@ -247,7 +258,7 @@ export function FinalBoxLook({ kind, name, says, keepOffer, takeAway, firstPlace
             <div className="bx-foot">
               <div className="bx-presses">
                 <button type="button" className="bx-quiet" disabled={pending} onClick={onShut}>{notYet}</button>
-                <button type="button" className="bx-act" disabled={pending} onClick={onAct}>{act}</button>
+                <button type="button" className="bx-act" disabled={pending} onClick={onAct}>{pending ? FINAL_BUSY[kind] : act}</button>
               </div>
             </div>
           )}

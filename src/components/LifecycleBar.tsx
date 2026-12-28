@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition, type ComponentType } from "react";
 import Link from "@/components/RoomLink";
 import { setEventStatus } from "@/app/actions/tournament";
 import { LIFESPAN_DAYS, KEPT_AFTER_COMPLETE_DAYS } from "@/lib/domain/close-terms";
@@ -16,7 +16,7 @@ import { MoreInfo } from "./MoreInfo";
 import { RefusedAction } from "./RefusedAction";
 import { CorrectionButton, CorrectionOpenLine } from "./CommitteeCorrection";
 import { LaunchConfirm } from "./launch/LaunchConfirm";
-import { FinalConfirm } from "./launch/FinalConfirm";
+import { FinalConfirm, type FinalBoxParts } from "./launch/FinalConfirm";
 import { FirstPlaceSettle, useFirstPlaceFacts } from "./FirstPlaceSettle";
 import type { FirstPlace } from "@/lib/domain/first-place";
 import type { PlayersSee } from "@/lib/domain/launch-lists";
@@ -197,6 +197,22 @@ export function LifecycleBar({
    * is still no. Silence there would read as a click that did nothing.
    */
   const [refused, setRefused] = useState("");
+  /**
+   * THE FINAL BOXES' NEW LOOK (K7, H2 step 8): fetched only where the new Home is shown, as a part of its own (`import()`), so
+   * today's Home is sent none of it. Until it has arrived the boxes are today's.
+   */
+  const homeShown = !!shown?.has("home");
+  const [finalLook, setFinalLook] = useState<ComponentType<FinalBoxParts> | null>(null);
+  useEffect(() => {
+    if (!homeShown) return;
+    let here = true;
+    void import("./launch/BoxLook").then(({ FinalBoxLook }) => {
+      if (here) setFinalLook(() => FinalBoxLook);
+    });
+    return () => {
+      here = false;
+    };
+  }, [homeShown]);
   /** What the server answered, whichever dialog pressed: its question, the free plan's, or a refusal. */
   const answered = (res: Awaited<ReturnType<typeof setEventStatus>> | undefined) => {
     if (res?.needsUnplayedConfirm) {
@@ -527,6 +543,7 @@ export function LifecycleBar({
           Publish box's are `LaunchConfirm`'s. Which is open, what the server asked and every press of the status action stay here:
           the rounds nobody played are asked first, then the free plan's terms, then the confirmation. */}
       <FinalConfirm
+        look={finalLook}
         name={summary.name}
         askingUnplayed={askingUnplayed}
         confirmingDelete={confirmingDelete}

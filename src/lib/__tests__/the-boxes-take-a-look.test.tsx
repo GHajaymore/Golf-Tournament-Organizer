@@ -467,11 +467,28 @@ describe("nobody is sent the new look until a box in it is opened", () => {
     expect(src).toContain('import type { PublishLines } from "@/lib/domain/publish-lines";');
     expect(src).toContain("box: PublishLines | null;");
   });
-  it("the status card, which is today's Home, hands neither box a look", () => {
+  it("the status card hands its Publish box no look, and the final boxes theirs only where the new Home is shown, fetched late", () => {
     const src = readSource("src/components/LifecycleBar.tsx");
     expect(src).toContain("<FinalConfirm");
     expect(src).toContain("<LaunchConfirm");
-    expect(src).not.toMatch(/\blook=/);
+    // One hand-in, the final boxes': the card's own Launch is not drawn where Home is shown (`launchHere`).
+    expect(src.match(/\blook=/g)).toHaveLength(1);
+    expect(src.replace(/\s+/g, " ")).toContain("<FinalConfirm look={finalLook}");
+    // Asked of the one switch, and nothing is fetched without it.
+    expect(src).toContain('const homeShown = !!shown?.has("home");');
+    expect(src.replace(/\s+/g, " ")).toMatch(/useEffect\(\(\) => \{ if \(!homeShown\) return; [^]*?import\("\.\/launch\/BoxLook"\)\.then\(\(\{ FinalBoxLook \}\)/);
+    expect(src).toContain("useState<ComponentType<FinalBoxParts> | null>(null)");
+    expect(src).not.toMatch(/from "\.\/launch\/BoxLook"/);
+  });
+  it("a busy final box says so on its filled button, each in its own act's words; at rest it says the act (S5)", () => {
+    const busy = (over: Partial<ComponentProps<typeof FinalConfirm>>) => drawn(finalBox({ look: FinalBoxLook, pending: true, ...over }));
+    const actOf = (html: string) => /<button type="button" class="bx-act"[^>]*>([^<]*)<\/button>/.exec(html)?.[1];
+    expect(actOf(busy({ confirmingStatus: "completed" }))).toBe("Making final…");
+    expect(actOf(busy({ confirmingStatus: "live" }))).toBe("Reopening…");
+    expect(actOf(busy({ confirmingDelete: true, deletesOnComplete: true }))).toBe("Completing…");
+    expect(actOf(busy({ askingUnplayed: "zz Round 2 has no scores." }))).toBe("Completing…");
+    expect(actOf(drawn(finalBox({ look: FinalBoxLook, confirmingStatus: "completed" })))).toBe(ACT_WORDS.final);
+    expect(busy({ confirmingStatus: "completed" })).toMatch(/class="bx-act" disabled=""/);
   });
 });
 
