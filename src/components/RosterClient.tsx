@@ -16,6 +16,7 @@ import { memberHistoryHref, type ConsoleMode } from "@/lib/console-url";
 import { Icon } from "./Icon";
 import "./people-table.css";
 import { useAction } from "./useAction";
+import { IN_A_WIDE_ROW, RefusalLine } from "./RefusalLine";
 import { pressFailure } from "@/lib/domain/shown-event";
 import {
   IMPORT_NOT_HEARD,
@@ -200,7 +201,7 @@ export function RosterClient({
   // Ties each add/edit form label to its field (see the form below).
   const fid = useId();
   const [adding, setAdding] = useState(false);
-  const { pending, error, setError, run: runAction, startTransition } = useAction();
+  const { pending, setError, run: runAction, refuse, refusedAt, startTransition } = useAction();
   const [notice, setNotice] = useState("");
 
   /**
@@ -210,11 +211,15 @@ export function RosterClient({
    * — and it has to go when the next thing is attempted, or a failed edit sits
    * under a green line saying the last one worked. `useAction` clears the
    * error; the notice is this screen's own and is cleared here.
+   *
+   * `where` IS ASKED FOR, EVERY TIME (19 Dec 2026): one line above the form answered for the whole screen, so "already on the roster"
+   * was drawn above a form whose button is at its foot, and a member's row was answered a hundred rows up. The places: "field",
+   * "form", "file", "chosen", and `row:<id>`.
    */
-  const run = (fn: Parameters<typeof runAction>[0], after?: () => void) => {
+  const run = (where: string, fn: Parameters<typeof runAction>[0], after?: () => void) => {
     setNotice("");
     setNotAdded([]);
-    return runAction(fn, after);
+    return runAction(fn, after, where);
   };
   const summary = fieldRosterSummary(fieldSize, unlinkedCount);
   // The RESOLVED profile from the console context, not `orgProfile(orgKind)`:
@@ -314,7 +319,7 @@ export function RosterClient({
     // reaches the server, so this is the only place it can be explained.
     const tooBig = csvSizeRefusal(file.size);
     if (tooBig) {
-      setError(tooBig);
+      refuse("file", tooBig);
       if (fileRef.current) fileRef.current.value = "";
       return;
     }
@@ -323,7 +328,7 @@ export function RosterClient({
       try {
         setImportResult(await importCsvMembers(text));
       } catch (e) {
-        setError(pressFailure(e, IMPORT_NOT_HEARD));
+        refuse("file", pressFailure(e, IMPORT_NOT_HEARD));
       }
     });
     // Cleared so re-picking the same file after a correction still fires
@@ -336,7 +341,8 @@ export function RosterClient({
     // the secretary's words rather than the player's the sign-up form uses.
     const read = parseHandicapInput(hcpText);
     if (!read.ok) {
-      setError(
+      refuse(
+        "form",
         read.why === "out-of-range"
           ? STAFF_HANDICAP_REFUSAL["out-of-range"]
           : `${STAFF_HANDICAP_REFUSAL["not-a-number"]} Leave it empty for no index yet.`,
@@ -355,14 +361,14 @@ export function RosterClient({
           return r;
         }
       : () => addMember(form);
-    run(fn, () => {
+    run("form", fn, () => {
       setNotice(editing ? said || "Member updated." : `${form.name.trim()} added to the roster.`);
       closeForm();
     });
   };
 
   const bringFieldOnto = () => {
-    run(async () => {
+    run("field", async () => {
       const r = await addFieldToRoster();
       if (r.ok) {
         setNotice(
@@ -382,6 +388,7 @@ export function RosterClient({
     const ids = addable.map((m) => m.id);
     if (ids.length === 0) return;
     run(
+      "chosen",
       async () => {
         const r = await addMembersToEvent(ids);
         if (r.ok) {
@@ -451,6 +458,7 @@ export function RosterClient({
             <Icon name="user-plus" />{" "}
             {pending ? "Adding…" : `Add ${summary.unlinked} to the roster`}
           </button>
+          <RefusalLine words={refusedAt("field")} />
         </div>
       )}
 
@@ -533,11 +541,6 @@ export function RosterClient({
         </div>
       )}
 
-      {error && (
-        <p style={{ fontSize: 13, margin: "0 0 12px", color: "var(--color-danger)" }}>
-          <Icon name="warning-circle" /> {error}
-        </p>
-      )}
       {notice && (
         <p style={{ fontSize: 13, margin: "0 0 12px", color: "var(--color-accent-200)" }}>
           <Icon name="check-circle" /> {notice}
@@ -708,6 +711,7 @@ export function RosterClient({
               Cancel
             </button>
           </div>
+          <RefusalLine words={refusedAt("form")} />
         </div>
       )}
 
@@ -804,6 +808,7 @@ export function RosterClient({
           )}
         </div>
 
+        <RefusalLine words={refusedAt("file")} style={{ marginTop: 10 }} />
         {importResult && <ImportSummary result={importResult} onDismiss={() => setImportResult(null)} />}
 
         {/* Shown whenever anything is ticked, not only when something can be
@@ -858,6 +863,7 @@ export function RosterClient({
                 <Icon name="lock-simple" /> {fieldLocked}
               </span>
             )}
+            <RefusalLine words={refusedAt("chosen")} style={{ flexBasis: "100%" }} />
           </div>
         )}
 
@@ -1026,7 +1032,7 @@ export function RosterClient({
                       title={m.status === "active" ? "Set inactive" : "Reactivate"}
                       disabled={pending}
                       onClick={() =>
-                        run(() => setMemberStatus(m.id, m.status === "active" ? "inactive" : "active"))
+                        run(`row:${m.id}`, () => setMemberStatus(m.id, m.status === "active" ? "inactive" : "active"))
                       }
                     >
                       <Icon name={m.status === "active" ? "ph ph-archive" : "ph ph-arrow-counter-clockwise"} />
@@ -1048,12 +1054,19 @@ export function RosterClient({
                           : `Remove ${m.name} from the roster`
                       }
                       disabled={pending || m.entryCount > 0}
-                      onClick={() => run(() => deleteMember(m.id))}
+                      onClick={() => run(`row:${m.id}`, () => deleteMember(m.id))}
                     >
                       <Icon name="trash" />
                     </button>
                   </td>
                 </tr>
+                {refusedAt(`row:${m.id}`) && (
+                  <tr>
+                    <td colSpan={7} style={{ paddingTop: 0 }}>
+                      <RefusalLine words={refusedAt(`row:${m.id}`)} style={IN_A_WIDE_ROW} />
+                    </td>
+                  </tr>
+                )}
                 {recordFor === m.id && (
                   <tr>
                     <td colSpan={7} style={{ paddingTop: 0 }}>

@@ -4,6 +4,7 @@ import { prisma } from "../db";
 import { handicapPolicyOf, refuseHandByHand } from "../domain/handicap-policy";
 import { clubHandicapBody, homeBodyId } from "../domain/handicap-body";
 import { contactGap, type ContactNeeds } from "../domain/registration-intake";
+import { enteredIn, planWholeRoster, type LeftOutWhy } from "../domain/roster-entry";
 import { askedInEighteens, eighteenHoleFigure, indexKind, kindOfFigure, saidKind, storedIndex, type StoredIndex } from "../domain/stored-index";
 import { idKey, numberKey, whoIsEntering } from "../domain/entry-member";
 import { membersAlreadyIn } from "../domain/roster-link";
@@ -136,6 +137,28 @@ export interface RosterCandidate {
    * before the tick rather than after the click.
    */
   missing: "mobile" | null;
+  /** Why the one press ("Add all …") would leave them out, or null where it would put them in, or they are in (`planWholeRoster`). */
+  leftOut: LeftOutWhy | null;
+}
+
+/**
+ * THE CLUB'S ACTIVE ROSTER AND THIS EVENT'S ENTRIES, READ ON ONE CLIENT, for `planWholeRoster`: the screen reads it to count
+ * before the press, and `addWholeRosterToEvent` reads it again under the entry lock before it writes. By name and then by id: of two
+ * records of one name only one goes in, and left to the database's own order the screen and the press could each choose another.
+ */
+export async function wholeRosterOn(db: Prisma.TransactionClient, organizationId: string, eventId: string) {
+  const members = await db.member.findMany({
+    where: { organizationId, status: "active" },
+    include: { entries: { select: { standing: true } } },
+    orderBy: [{ name: "asc" }, { id: "asc" }],
+  });
+  const entries = await db.player.findMany({
+    where: { eventId },
+    select: { memberId: true, name: true, email: true, status: true, ghin: true, member: { select: { ghin: true, memberNumber: true } } },
+  });
+  // What tells an entry apart from a namesake, as Add player and the entry list read it (`enteredKeys`): its own handicap ID, else its member's.
+  const field = entries.map(({ member, ...p }) => ({ ...p, ghin: p.ghin || member?.ghin || "", memberNumber: member?.memberNumber ?? "" }));
+  return { members, field };
 }
 
 /**
@@ -147,21 +170,15 @@ export async function rosterForEvent(eventId: string): Promise<RosterCandidate[]
   const organizationId = await organizationIdForEvent(eventId);
   if (!organizationId) return [];
 
-  const [members, entered, event] = await Promise.all([
-    prisma.member.findMany({
-      where: { organizationId, status: "active" },
-      orderBy: { name: "asc" },
-    }),
-    prisma.player.findMany({ where: { eventId }, select: { memberId: true, email: true } }),
+  const [{ members, field }, event] = await Promise.all([
+    wholeRosterOn(prisma, organizationId, eventId),
     prisma.event.findUnique({ where: { id: eventId } }),
   ]);
   const needs: ContactNeeds = event ? await entryContactNeeds(event) : { phone: false };
 
-  const enteredIds = new Set(entered.map((p) => p.memberId).filter(Boolean) as string[]);
-  // Also match on email, so an entry added before the roster existed (or
-  // imported without a link) still reads as "already in" rather than inviting
-  // the organizer to add a duplicate.
-  const enteredEmails = new Set(entered.map((p) => p.email.trim().toLowerCase()).filter(Boolean));
+  // By the member link or the email, as the add itself asks (`enteredIn`).
+  const isIn = enteredIn(field);
+  const leftOut = new Map(planWholeRoster(members, field, needs).leftOut.map((l) => [l.id, l.why]));
 
   return members.map((m) => ({
     id: m.id,
@@ -170,8 +187,9 @@ export async function rosterForEvent(eventId: string): Promise<RosterCandidate[]
     handicap: m.handicap,
     handicapType: m.handicapType,
     memberNumber: m.memberNumber,
-    entered: enteredIds.has(m.id) || (!!m.email && enteredEmails.has(m.email.trim().toLowerCase())),
+    entered: isIn(m),
     missing: contactGap(m, needs),
+    leftOut: leftOut.get(m.id) ?? null,
   }));
 }
 

@@ -433,6 +433,7 @@
   "app/actions/push.ts:removePushSubscription": "e2e/tee-time-alerts.spec.ts",
   "app/actions/push.ts:savePushSubscription": "e2e/tee-time-alerts.spec.ts",
   "app/actions/register.ts:confirmEntryCode": "e2e/organizer-entry.spec.ts",
+  "app/actions/roster.ts:addWholeRosterToEvent": "e2e/whole-roster-in-one-press.spec.ts",
   "app/actions/rounds.ts:saveRound": "e2e/rounds-card-calm.spec.ts",
   "app/actions/setup-suggest.ts:suggestSetup": "e2e/switched-off-services-answer-in-words.spec.ts",
   "app/actions/standard-tees.ts:setStandingTees": "e2e/standing-tees.spec.ts",

@@ -13,9 +13,10 @@ import { passwordRefusal } from "@/lib/services/password-breach";
 import { safeNextPath } from "@/lib/domain/safe-next";
 import { appUrl } from "@/lib/domain/app-url";
 import { prisma } from "@/lib/db";
-import { effectiveAccess, hasAccess } from "@/lib/services/access";
+import { accessibleEvents, effectiveAccess, hasAccess } from "@/lib/services/access";
 import { createOrganizationWithOwner } from "@/lib/services/organization";
 import { isOrgKind } from "@/lib/domain/org-profile";
+import { isSignUpAnswer, nextAfterSignUp, SIGNUP_PLAYER } from "@/lib/domain/signup-choice";
 import { homeFor } from "@/lib/roles";
 import { isJobScreen } from "@/lib/domain/needs-you-now";
 import { markStaffSeen } from "@/lib/services/staff-seen";
@@ -383,27 +384,41 @@ export async function verifyEmailCode(
   // and its sign-in needs no "new sign-in" email — the code was one.
   await rememberDevice(checked.userId);
   if (checked.purpose === "device") await clearRateLimit("signin", clean);
-  redirect(afterSignIn(next));
+  // "I play" was answered before the code went out, and waited on its row. It decides only for somebody in no
+  // tournament: anybody a club has put in one goes where that tournament sends them, or to the link they followed.
+  const inATournament = pending.kind === SIGNUP_PLAYER && (await accessibleEvents(clean)).length > 0;
+  redirect(afterSignIn(nextAfterSignUp(inATournament ? null : pending.kind, next)));
 }
 
 /**
  * "Send a new code": another code of the same kind to the same address, from
- * this browser's last one. Counted against the address BEFORE anything is
- * looked up, and the same answer whether or not there was anything to resend.
+ * this browser's last one. Counted BEFORE anything is looked up, against the
+ * connection and the address as every code is (`codeBudgetRefusal`), and the
+ * same answer, in about the same time, whether or not there was anything to resend.
  */
 export async function resendEmailCode(email: string): Promise<{ ok: boolean; error?: string }> {
   const clean = typeof email === "string" ? email.trim().toLowerCase() : "";
   if (!clean || !EMAIL_RE.test(clean)) return { ok: false, error: "Enter a valid email address." };
   if (!(await maySignInNow(clean))) return { ok: false, error: SIGNINS_CLOSED_MESSAGE };
 
-  const limit = await checkRateLimit("email-code-send", clean);
-  if (!limit.allowed) return { ok: false, error: limit.message };
+  const refused = await codeBudgetRefusal(clean);
+  if (refused) return { ok: false, error: refused };
 
-  const user = await prisma.user.findUnique({ where: { email: clean }, select: { id: true, emailVerifiedAt: true } });
+  const user = await prisma.user.findUnique({ where: { email: clean }, select: { id: true, emailVerifiedAt: true, password: true } });
   const last = user ? await latestCodeHere(user.id) : null;
-  // A proved address is sent a new code only for a new device; the password
-  // that earned the first one was checked then, and this browser holds its row.
-  if (!user || !last || (user.emailVerifiedAt && last.purpose !== "device" && last.purpose !== "asked")) return { ok: true };
+  if (!user || !last) {
+    await new Promise((resolve) => setTimeout(resolve, DECOY_SEND_MS));
+    return { ok: true };
+  }
+  // A proved address that HAS a password is sent a new code only for a new device
+  // or a sign-in it asked for; an old claim or sign-up has nothing left to set.
+  // One with no password yet (somebody who proved the address by entering a
+  // tournament) is still choosing it, so their claim or sign-up code goes again.
+  const choosingAPassword = !user.password && (last.purpose === "claim" || last.purpose === "signup");
+  if (user.emailVerifiedAt && last.purpose !== "device" && last.purpose !== "asked" && !choosingAPassword) {
+    await new Promise((resolve) => setTimeout(resolve, DECOY_SEND_MS));
+    return { ok: true };
+  }
   const sent = await sendEmailCode({ userId: user.id, email: clean, purpose: last.purpose, pending: last.pending });
   return sent.ok ? { ok: true } : { ok: false, error: sent.error };
 }
@@ -549,7 +564,8 @@ export async function resetPassword(token: string, password: string): Promise<{ 
  * endpoint and TypeScript types are erased at runtime, so this is called with
  * whatever the caller likes — and an unrecognised kind stored here would be
  * resolved by `orgProfile`'s permissive fallback forever after, silently giving
- * a club the wrong product.
+ * a club the wrong product. "I play, I don't run a club or league" is accepted
+ * too (`signup-choice.ts`): it is no kind of club, so `verifyEmailCode` makes none.
  */
 export async function signUp(
   name: string,
@@ -568,10 +584,11 @@ export async function signUp(
   // refuse a password made of the name typed two fields above it.
   const weak = await passwordRefusal(password, { email: cleanEmail, name: cleanName });
   if (weak) return { ok: false, error: weak };
-  if (!isOrgKind(kind)) return { ok: false, error: "Choose what you're organizing golf for." };
+  if (!isSignUpAnswer(kind)) return { ok: false, error: "Choose how you'll use TourneyHQ." };
   // A discount code is optional; one that is given must be usable, said here
   // rather than at a checkout weeks later. Counted per address, like a sign-in.
-  const discountCode = normalizeDiscountCode(typeof discountInput === "string" ? discountInput : "");
+  // Somebody who only plays has no club to keep one on, so theirs is dropped.
+  const discountCode = kind === SIGNUP_PLAYER ? "" : normalizeDiscountCode(typeof discountInput === "string" ? discountInput : "");
   if (discountCode) {
     const limit = await checkRateLimit("discount-check", cleanEmail);
     if (!limit.allowed) return { ok: false, error: limit.message };

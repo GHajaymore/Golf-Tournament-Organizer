@@ -143,18 +143,20 @@ describe("a jump-to nav lands on a real section", () => {
  * Swept rather than listed, so the next cross-screen anchor is covered the day
  * somebody writes it.
  *
- * THERE ARE NONE TODAY, and that is not the sweep failing. The one instance
- * this was written for — `EventContextBar`'s "Switch event" pointing at
- * `/event#tournaments` — has become a plain `/tournaments` link, because the
- * switcher got its own screen rather than a fragment on the configuration
- * screen that happened to hold it.
+ * The one this was written for — `EventContextBar`'s "Switch event" pointing
+ * at `/event#tournaments` — became a plain `/tournaments` link, and for a
+ * while there were none. Home's "Create tournament" is one again (20 Dec 2026):
+ * it opens `/tournaments#new-tournament`, the form under the list of events.
  *
- * So the control below cannot name an instance, and a sweep with no instances
- * and no control is decoration. It controls the INSTRUMENT instead: the same
- * matcher is run over a sample that is known to contain one, in the same run
- * that reports zero for `src`. If the pattern is ever broken — the escape
- * trap this repo has been bitten by three times — that goes red while the
- * count stays comfortingly at zero.
+ * That form is drawn by a component, not by the page file, so the landing is
+ * looked for in the page AND in the components the page itself imports. Not
+ * deeper: an id the page only reaches through three files is one nobody would
+ * find by reading the screen.
+ *
+ * The controls below are of the INSTRUMENT, so a count of zero or a broken
+ * pattern — the escape trap this repo has been bitten by three times — still
+ * goes red: the matcher is run over a sample known to hold one, and the
+ * landing is asked for an id that is nowhere.
  */
 describe("a link to another screen's section lands on it", () => {
   /** `/event` -> the file that renders it, route groups and all. */
@@ -200,19 +202,43 @@ describe("a link to another screen's section lands on it", () => {
     return out;
   }
 
+  /** The page and the components it imports by name: where an id on that screen is written. */
+  function screenSources(page: string): string[] {
+    const src = readSource(page);
+    const drawn = [...src.matchAll(/from "@\/components\/([A-Za-z0-9_/-]+)"/g)].flatMap((m) => {
+      try {
+        return [readSource(join("src", "components", `${m[1]}.tsx`))];
+      } catch {
+        return []; // A plain `.ts` helper draws nothing.
+      }
+    });
+    return [src, ...drawn];
+  }
+
+  /** An element carries this id, written out (`id="x"`) or behind a condition of its own (`id={here ? "x" : undefined}`). */
+  const lands = (sources: readonly string[], id: string): boolean =>
+    sources.some((s) => new RegExp(`\\sid=(?:"${id}"|\\{[^{}]*\\?\\s*"${id}"\\s*:\\s*undefined\\})`).test(s));
+
   const links = hashLinks();
 
   it("recognises a cross-screen anchor when it sees one — the sweep's own control", () => {
     /**
-     * `src` holds none of these today, so there is nothing real to name. What
-     * can still be proved is that the instrument works: hand it a line in the
-     * exact shape a screen would write, and a sweep reporting zero is then a
-     * fact about the app rather than about a regex that matches nothing.
+     * Hand it a line in the exact shape a screen would write, and a sweep
+     * reporting zero is then a fact about the app rather than about a regex
+     * that matches nothing.
      */
     const found = linksIn(`<Link href="/event#scoring">Scoring</Link>`, "sample.tsx");
     expect(found, "the matcher no longer recognises a cross-screen anchor").toEqual([
       { from: "sample.tsx", route: "event", id: "scoring" },
     ]);
+  });
+
+  it("finds a landing a component draws, and none for an id that is nowhere (control)", () => {
+    const sources = screenSources(pageFor("tournaments")!);
+    expect(sources.length, "no component of the screen was read").toBeGreaterThan(1);
+    expect(lands(sources, "new-tournament")).toBe(true);
+    expect(lands(sources, "no-such-section")).toBe(false);
+    expect(lands(['<div data-id="x" />', "const id = 'x';"], "x"), "a mention is not an element").toBe(false);
   });
 
   /**
@@ -236,11 +262,7 @@ describe("a link to another screen's section lands on it", () => {
         src.includes("id={`q-${item.id}`}") &&
         id.startsWith("q-") &&
         readSource(join("src", "lib", "landing", "faq.tsx")).includes(`id: "${id.slice(2)}"`);
-      const anchored =
-        faqQuestion ||
-        new RegExp(`<Settings(?:SectionAnchor|TabPanel) id="${id}"`).test(src) ||
-        new RegExp(`<section id="${id}"`).test(src) ||
-        new RegExp(`id="${id}"`).test(src);
+      const anchored = faqQuestion || lands(screenSources(page!), id);
       expect(anchored, `/${route} has no element with id="${id}"`).toBe(true);
     });
   }

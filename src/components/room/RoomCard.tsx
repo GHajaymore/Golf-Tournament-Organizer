@@ -5,8 +5,6 @@ import { ClubBand } from "@/components/card/ClubBand";
 import { RuledCard } from "@/components/card/RuledCard";
 import { bringIntoView } from "@/lib/bring-into-view";
 import { RoomState, type WayOut } from "./RoomState";
-import "@/components/card/card.css";
-import "./room.css";
 
 /**
  * ONE ROOM OF THE SCORECARD (design C, RD-03): the band, a body of ruled rows, and one dock. Measures: the UI/UX Lead's RD-01
@@ -17,7 +15,9 @@ import "./room.css";
  * attribute is not `data-card`: the print kit already sets that on every printed card (`PrintPages.tsx`).
  * `the-card-look-is-scoped.test.ts` holds it to this one file.
  *
- * Both stylesheets are imported here, so a page that mounts no room is sent neither them nor this code.
+ * ITS TWO SHEETS ARE NOT IMPORTED HERE (26 Dec 2026). Home draws the create, a room, as a part loaded late, and a late part brings no
+ * sheet of its own (`docs/claude/design.md`). Whatever draws a room for a page imports `card.css` and then `room.css`, so a page that
+ * mounts no room is still sent neither. `late-parts-bring-no-style.test.ts` fails for a page that draws a room without them.
  *
  * THE CARD HOLDS WHICH ROW IS OPEN, so only one can be: opening a row closes the one before it, unless that one holds a change
  * nobody has saved. Then it stays, and the dock says so.

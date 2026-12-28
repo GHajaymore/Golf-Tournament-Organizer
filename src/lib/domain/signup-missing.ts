@@ -23,7 +23,7 @@ export function signupMissing(f: { name: string; email: string; password: string
         : `${left} more ${left === 1 ? "character" : "characters"} in your password`,
     );
   }
-  if (!f.kind) missing.push("what you're organizing golf for");
+  if (!f.kind) missing.push("how you'll use TourneyHQ");
   if (missing.length === 0) return null;
   const list = missing.length === 1 ? missing[0] : `${missing.slice(0, -1).join(", ")} and ${missing[missing.length - 1]}`;
   return `To create your account, add ${list}.`;

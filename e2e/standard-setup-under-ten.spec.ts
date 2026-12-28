@@ -270,20 +270,19 @@ async function fromTheMenu(w: Hands, page: Page, path: string, shell: Shell) {
   await w.settle();
 }
 
-/** On Entries, the club's eight members from its roster: "Select all", then "Add 8 members". */
+/**
+ * On Entries, the club's eight members from its roster, in ONE press (20 Dec 2026; it was "Select all", then "Add 8 members"). The
+ * button says how many it puts in before it is pressed, so the eight in its name are read off the screen and not assumed.
+ */
 async function addTheRoster(w: Hands, page: Page, eventId: () => Promise<string>) {
   await w.settle();
   const card = page
     .locator(".card-title", { hasText: /^Add from the club roster$/ })
     .locator("xpath=ancestor::div[contains(concat(' ', normalize-space(@class), ' '), ' card ')][1]");
   await expect(card, "Entries offers no Add from the club roster").toBeVisible({ timeout: 30_000 });
-  const all = card.getByRole("checkbox", { name: /^Select all/ });
-  await expect(all).toBeEnabled({ timeout: 20_000 });
-  await w.press(all, "“Select all”, in Add from the club roster");
-  await expect(all).toBeChecked();
-  const add = card.getByRole("button", { name: /^Add 8 members to / });
-  await expect(add, "the roster's eight are not all ticked").toBeEnabled({ timeout: 20_000 });
-  await w.press(add, "“Add 8 members”");
+  const add = card.getByRole("button", { name: /^Add all 8 members to / });
+  await expect(add, "the one press does not offer the roster's eight").toBeEnabled({ timeout: 20_000 });
+  await w.press(add, "“Add all 8 members”, in Add from the club roster");
   const id = await eventId();
   await expect
     .poll(() => prisma.player.count({ where: { eventId: id, status: "confirmed" } }), { timeout: 30_000, message: "the eight members were not entered" })
@@ -354,9 +353,8 @@ async function existingClub(mark: string): Promise<Fixture> {
 /* ------------------------------------------------------------------ the two walks */
 
 async function walkTheRedesign(w: Hands, page: Page, fx: Fixture, eventId: () => Promise<string>) {
-  await test.step("New event: Tournaments, where the one create is already answered", async () => {
-    await fromTheMenu(w, page, "/tournaments", "redesign");
-    const create = events.form(page, "events");
+  await test.step("New event: Home, where nothing is on at the club and the one create is already answered", async () => {
+    const create = events.form(page, "home");
     await create.waitFor({ state: "visible", timeout: 30_000 });
     await expect(create, "the form is not live yet").toHaveAttribute("data-create-live", "true", { timeout: 30_000 });
     // Answered before anything is pressed: the kind, the day, the name, and the club's home course.
@@ -391,13 +389,17 @@ async function walkTheRedesign(w: Hands, page: Page, fx: Fixture, eventId: () =>
 }
 
 async function walkTheScreensAsTheyAre(w: Hands, page: Page, fx: Fixture, mark: string, eventId: () => Promise<string>) {
-  await test.step("New event: Tournaments, named, a single round, Create", async () => {
-    await fromTheMenu(w, page, "/tournaments", "now");
+  await test.step("New event: from Home, named, its single round already chosen, Create", async () => {
+    await w.press(page.locator("main").getByRole("link", { name: "Create tournament", exact: true }), "“Create tournament” on Home");
+    await page.waitForURL((u) => u.pathname === "/tournaments", { timeout: 30_000 });
+    await w.settle();
     const name = page.getByLabel("Create a new tournament", { exact: true });
     await expect(name).toBeVisible({ timeout: 30_000 });
     // The name is the spec's own text, one length in every project (`projectTag`): `zz-std10-<tag> Medal`, 20 characters.
     await w.type(name, `${mark} Medal`, "the tournament's name");
-    await w.choose(page.getByLabel("How is it played?", { exact: true }), "A single round", "how it is played");
+    // Chosen before she presses anything: a tournament starts as a single round.
+    await expect(page.getByLabel("How is it played?", { exact: true }), "a single round is not already chosen").toHaveValue("single");
+    w.note("“A single round” is already chosen for how it is played: not pressed");
     await w.press(page.getByRole("button", { name: "Create tournament", exact: true }), "“Create tournament”");
     await page.waitForURL(/\/registration/, { timeout: 60_000 });
   });

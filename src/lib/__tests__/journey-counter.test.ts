@@ -189,7 +189,7 @@ describe("the ratchet fails both ways", () => {
   });
 
   it("seconds fail only over, and the advice is the app's speed, not a step", () => {
-    const j1 = { name: "secretary-first-event", presses: 7, screens: 3, visits: 3, returns: 0, boxes: 6, chars: 148 };
+    const j1 = { name: "secretary-first-event", presses: 6, screens: 3, visits: 3, returns: 0, boxes: 6, chars: 148 };
     expect(ceilingBreaches(figures({ ...j1, seconds: 60 })), "fast is never a breach").toEqual([]);
     const slow = ceilingBreaches(figures({ ...j1, seconds: 121 }));
     expect(slow).toHaveLength(1);

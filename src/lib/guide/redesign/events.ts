@@ -21,6 +21,10 @@ export const EVENTS_GUIDE: GuideVariant = {
         },
         { kind: "where", text: "The first screen after sign-up, or Events → Start an event" },
         {
+          kind: "p",
+          text: "**Home** has it too. With nothing on at the club, the whole card is on Home, under What's next, and [[Create tournament]] is right there. While a tournament is on, [[Create tournament]] on Home is a link to Events.",
+        },
+        {
           kind: "steps",
           items: [
             "Read the four lines. Press **Change** on one to open that line only; its **Save** (**Save choice**, **Save date**, **Save course**, **Save tees**) puts the new answer in and **Cancel** puts the old one back. The event is made only by the Create button. **Use the standard** takes a changed line back to the standard it names.",

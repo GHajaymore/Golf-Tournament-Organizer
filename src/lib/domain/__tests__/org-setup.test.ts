@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, sep } from "node:path";
-import { orgSetupState, membersAsked, peopleEntered, SETUP_HREF, type OrgSetupFacts } from "../org-setup";
+import { createFactsOf, orgSetupState, membersAsked, peopleEntered, SETUP_HREF, type OrgSetupFacts } from "../org-setup";
 
 /**
  * Every route this app serves, read off the filesystem.
@@ -36,6 +36,22 @@ const facts = (over: Partial<OrgSetupFacts> = {}): OrgSetupFacts => ({
   eventCount: 1,
   moneyAnswered: true,
   ...over,
+});
+
+describe("what the one create asks of the club's setup, the same on Home and on Events", () => {
+  it("hands over the steps still waiting, by name and address, and whether the club's name was chosen", () => {
+    const fresh = facts({ kind: "community", country: "GB", communityNoun: "Society", eventCount: 0, named: false, memberCount: 0 });
+    const said = createFactsOf(fresh);
+    expect(said).toMatchObject({ organizationNamed: false, orgKind: "community", orgCountry: "GB", orgNoun: "Society" });
+    expect(said.clubSteps.length).toBeGreaterThan(0);
+    expect(said.clubSteps.map((s) => s.key)).toEqual(orgSetupState(fresh).outstanding.map((s) => s.key));
+    for (const s of said.clubSteps) expect(ROUTES.has(s.href.split(/[?#]/)[0]), s.href).toBe(true);
+  });
+
+  it("asks nothing of a club whose setup is done, and claims nothing where the club is not known", () => {
+    expect(createFactsOf(facts())).toMatchObject({ organizationNamed: true, clubSteps: [], orgKind: "club" });
+    expect(createFactsOf(null)).toEqual({ organizationNamed: false, clubSteps: [], orgKind: "", orgCountry: "", orgNoun: "" });
+  });
 });
 
 describe("org setup checklist", () => {
