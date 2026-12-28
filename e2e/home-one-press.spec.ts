@@ -24,7 +24,7 @@ import { makeClub, dropClub, makeEvent, signIn, dayIn, prisma } from "./rounds-f
  * `launch-reads-setup.spec.ts`; publishing refused AS THE JOB is held by `home-dock.test.ts`. Journey: set up an event. Just before, she finishes a room and comes
  * Home; just after, she publishes from the box, which `publish-to-players.spec.ts` walks.
  *
- * TWO MORE ARRIVALS, on the same phone and in the same preview:
+ * THREE MORE ARRIVALS, on the same phone and in the same preview:
  *
  *   play suspended    on the round's own day: Resume play, above the page, is the one filled press and the Dock's way in to scoring
  *                     is outlined. Resume play asks first (one filled press still, the confirm's), and Cancel puts it back. Just before,
@@ -32,10 +32,14 @@ import { makeClub, dropClub, makeEvent, signIn, dayIn, prisma } from "./rounds-f
  *   `?job=publish`    she pressed Publish on another event's line: one Publish box is open, the Dock's own, with its lines and its
  *                     Publish button; the word is off the address, and neither Back nor a reload opens it again
  *
+ *   a finished event  that was suspended when it ended (Golf's ruling 4): no Resume play and no "suspended" in the card, and Reopen is
+ *                     under More at the card's foot (piece H4), outlined, never on the status card. Journey: results and money. Just
+ *                     before, she made the results final; just after, she reopens to correct a card, which `status-actions-refuse.spec.ts` walks on the status card
+ *
  * NOT WALKED HERE (the unit rows hold them: `home-dock.test.ts`, `home-dock.test.tsx`, `the-status-card-on-the-new-home.test.tsx`):
  * "Make results final" from the Dock, a computer's width, 320px, an assistant.
  *
- * One club, `zz-home-one-press`, three events, invented names, dropped afterwards. The club's zone is UTC and its day is asked of it (`dayIn`).
+ * One club, `zz-home-one-press`, four events, invented names, dropped afterwards. The club's zone is UTC and its day is asked of it (`dayIn`).
  * Service workers blocked. Memory: one context, one page, about 150 MB.
  */
 
@@ -55,6 +59,7 @@ test.describe("the new Home has one filled press, in its Dock", () => {
   let eventId: string;
   let suspendedId: string;
   let readyId: string;
+  let finishedId: string;
 
   test.beforeAll(async () => {
     await dropClub(MARK);
@@ -70,6 +75,9 @@ test.describe("the new Home has one filled press, in its Dock", () => {
     const ready = await makeEvent(club, "Ready Medal", { status: "draft", stages: [{ playedOn: ahead }], players: 4, event: { dates: "Soon", startOn: ahead, endOn: ahead, moneyMode: "none" } });
     await prisma.stage.updateMany({ where: { eventId: ready.event.id }, data: { teeSheet: JSON.stringify({ groups: [] }) } });
     readyId = ready.event.id;
+    // Completed, with a suspension still stored from the day it ended (as one completed before Golf's ruling 4 of 28 Dec 2026 holds it).
+    const finished = await makeEvent(club, "Finished Medal", { status: "completed", stages: [{ playedOn: today }], players: 4, event: { dates: "Today", startOn: today, endOn: today, moneyMode: "none", completedAt: new Date(), playSuspendedAt: new Date() } });
+    finishedId = finished.event.id;
   });
   test.afterAll(async () => {
     await dropClub(MARK);
@@ -175,6 +183,41 @@ test.describe("the new Home has one filled press, in its Dock", () => {
       await expect(resume).toBeVisible();
       expect(await filledIn(page)).toEqual(["Resume play"]);
       expect((await prisma.event.findUniqueOrThrow({ where: { id: suspendedId }, select: { playSuspendedAt: true } })).playSuspendedAt, "Cancel resumed play").not.toBeNull();
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("a finished event that was suspended when it ended: no Resume play, and Reopen is under More at the card's foot, outlined", async ({ browser, baseURL }, testInfo) => {
+    test.skip(testInfo.project.name !== "phone", "the card's foot is the same at every width; unit rows hold the rest");
+    test.setTimeout(120_000);
+    const context = await browser.newContext({ ...testInfo.project.use, baseURL: baseURL!, serviceWorkers: "block" });
+    try {
+      await signIn(context, baseURL!, club, finishedId);
+      const page = await context.newPage();
+      await page.goto(consoleUrl("/dashboard", "build"));
+      const main = page.locator("main");
+
+      // CONTROL: the new Home's card is drawn for this event, and the row still holds the suspension. Every "none" is asked after it.
+      await expect(main.locator("section.h-job"), "the new Home drew no job card").toBeVisible({ timeout: 30_000 });
+      expect((await prisma.event.findUniqueOrThrow({ where: { id: finishedId }, select: { playSuspendedAt: true } })).playSuspendedAt, "CONTROL: the fixture holds no suspension").not.toBeNull();
+
+      // Golf's ruling 4: a completed tournament is not suspended. Nothing says so and nothing offers to resume.
+      const more = main.locator("[data-home-more]").getByRole("button", { name: "More actions", exact: true });
+      await expect(more, "the card's foot has no More on a finished event").toBeVisible();
+      await expect(page.getByRole("button", { name: "Resume play", exact: true }), "Resume play is offered on a finished event").toHaveCount(0);
+      await expect(main.locator("#home-job"), "the card says play is suspended on a finished event").not.toContainText("suspended");
+
+      // More is outlined and shut; the status card below presses nothing. Opened, it holds Reopen, and nothing in it is filled.
+      await expect(more).toHaveClass(/r-second/);
+      await expect(more).toHaveAttribute("aria-expanded", "false");
+      await expect(main.locator("[data-status-card]").getByRole("button", { name: /Reopen/ }), "the status card still offers Reopen on the new Home").toHaveCount(0);
+      await live(more, "More at the foot of Home's card");
+      await more.click();
+      const sheet = main.locator("[data-home-more] ul.h-more-sheet");
+      await expect(sheet.locator('[data-home-more-item="reopen"]'), "More holds no Reopen on a finished event").toBeVisible();
+      await expect(sheet.locator(FILLED), "a press under More is filled").toHaveCount(0);
+      expect((await filledIn(page)).length, "two filled presses on a finished Home").toBeLessThanOrEqual(1);
     } finally {
       await context.close();
     }
