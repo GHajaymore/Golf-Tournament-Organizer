@@ -1,0 +1,137 @@
+[
+ {
+  "what": "K3D-1 M1 a completed tournament, or a casual round, with no match is listed for a corrected card again",
+  "file": "src/lib/services/card-correction.ts",
+  "from": "kinds.filter((e) => !isFinished(e.status) && !isMatch(e.shape))",
+  "to": "kinds.filter((e) => !isFinished(e.status) || !isMatch(e.shape))",
+  "unit": [
+   "src/lib/__tests__/a-corrected-card-asks-a-medals-prizes-again.test.ts"
+  ]
+ },
+ {
+  "what": "K3D-2 M5 a committee figure changed with nothing frozen is read as the same again",
+  "file": "src/lib/services/confirm-again.ts",
+  "from": "    if ((b?.[2] ?? null) !== (a?.[2] ?? null)) return false;",
+  "to": "    if ((b?.[2] ?? null) !== (b?.[2] ?? null)) return false;",
+  "unit": [
+   "src/lib/__tests__/the-same-again-moves-nothing.test.ts"
+  ]
+ },
+ {
+  "what": "K3D-3 M5 a frozen figure that changed, was released or is gone is read as the same again",
+  "file": "src/lib/services/confirm-again.ts",
+  "from": "    if (b === undefined || b[1] === null) continue;",
+  "to": "    if (b === undefined || b[1] === null || playerId !== \"\") continue;",
+  "unit": [
+   "src/lib/__tests__/the-same-again-moves-nothing.test.ts"
+  ]
+ },
+ {
+  "what": "K3D-4 M5 a record written before the handicaps were kept is read as the same again",
+  "file": "src/lib/services/confirm-again.ts",
+  "from": "  if (was.length !== HANDICAPS_PART + 1 || is.length !== HANDICAPS_PART + 1) return false;",
+  "to": "  if (was.length !== HANDICAPS_PART + 1 || is.length !== HANDICAPS_PART + 1) return true;",
+  "unit": [
+   "src/lib/__tests__/the-same-again-moves-nothing.test.ts"
+  ]
+ },
+ {
+  "what": "K3D-5 M4 My card's strip prints the points it could not work out",
+  "file": "src/components/PlayerCard.tsx",
+  "from": "value={summary.played === 0 || summary.points === null ? \"–\" : String(summary.points)}",
+  "to": "value={summary.played === 0 ? \"–\" : String(summary.points)}",
+  "unit": [
+   "src/lib/__tests__/card-shows-its-points.test.tsx"
+  ]
+ },
+ {
+  "what": "K3D-6 Winners & money asks why nobody is placed without the tournament's names",
+  "file": "src/components/PrizesClient.tsx",
+  "from": "prizeWaitsWords(p.category, { players, flights, byScore, rounds, waits, names });",
+  "to": "prizeWaitsWords(p.category, { players, flights, byScore, rounds, waits });",
+  "unit": [
+   "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+  ]
+ },
+ {
+  "what": "K3D-7 (b) a cleared round leaves the prizes given on its scores with their winners",
+  "file": "src/app/actions/tournament.ts",
+  "from": "        if (clearedNow > 0) await takeBackAwards(tx, eventId, SCORES_CLEARED, actor);",
+  "to": "        if (clearedNow < 0) await takeBackAwards(tx, eventId, SCORES_CLEARED, actor);",
+  "audit": [
+   "src/lib/__tests__/a-cleared-round-asks-its-prizes-again.audit.test.ts"
+  ]
+ },
+ {
+  "what": "K3D-8 (c) a handicap is changed on a round that has a winner",
+  "file": "src/app/actions/tournament.ts",
+  "from": "              if (stands && data.handicap !== player.handicap) return { ok: false, error: ROUND_HAS_A_WINNER };",
+  "to": "              if (stands && data.handicap === undefined) return { ok: false, error: ROUND_HAS_A_WINNER };",
+  "audit": [
+   "src/lib/__tests__/an-entry-edit-leaves-a-prized-rounds-strokes.audit.test.ts"
+  ]
+ },
+ {
+  "what": "K3D-9 (c) the same handicap saved again on a round that has a winner is refused",
+  "file": "src/app/actions/tournament.ts",
+  "from": "              if (stands && data.handicap !== player.handicap) return { ok: false, error: ROUND_HAS_A_WINNER };",
+  "to": "              if (stands) return { ok: false, error: ROUND_HAS_A_WINNER };",
+  "audit": [
+   "src/lib/__tests__/an-entry-edit-leaves-a-prized-rounds-strokes.audit.test.ts"
+  ]
+ },
+ {
+  "what": "K3D-10 (c) a champion on the board is not counted as a winner",
+  "file": "src/lib/services/confirm-again.ts",
+  "from": "  return (await db.honoursEntry.count({ where: { eventId } })) > 0;",
+  "to": "  return (await db.honoursEntry.count({ where: { eventId } })) < 0;",
+  "audit": [
+   "src/lib/__tests__/an-entry-edit-leaves-a-prized-rounds-strokes.audit.test.ts"
+  ]
+ },
+ {
+  "what": "K3D-11 (c) a prize measured on the course is counted as a winner on the scores",
+  "file": "src/lib/services/confirm-again.ts",
+  "from": "  if (awarded.some((p) => scoresDecideThePrize(p.category))) return true;",
+  "to": "  if (awarded.length > 0) return true;",
+  "audit": [
+   "src/lib/__tests__/an-entry-edit-leaves-a-prized-rounds-strokes.audit.test.ts"
+  ]
+ },
+ {
+  "what": "K3D-12 L2 the same strokes saved again leave a line on the record",
+  "file": "src/app/actions/committee-figure.ts",
+  "from": "  const sameAgain = before?.override === strokes && before?.frozen === strokes;",
+  "to": "  const sameAgain = before?.override === strokes && before?.frozen === -1;",
+  "audit": [
+   "src/lib/__tests__/corrected-strokes-take-the-prize-back.audit.test.ts"
+  ]
+ },
+ {
+  "what": "K3D-13 (a) a corrected card says nothing of the side games that came out differently",
+  "file": "src/lib/services/corrected-card.ts",
+  "from": "after.get(gameId) !== paid).length : 0;",
+  "to": "after.get(gameId) !== paid).length * 0 : 0;",
+  "audit": [
+   "src/lib/__tests__/a-corrected-card-says-which-side-games-moved.audit.test.ts"
+  ]
+ },
+ {
+  "what": "K3D-14 (a) a side game that paid the same is counted as one that came out differently",
+  "file": "src/lib/services/corrected-card.ts",
+  "from": "after.get(gameId) !== paid).length : 0;",
+  "to": "after.get(gameId) === paid).length : 0;",
+  "audit": [
+   "src/lib/__tests__/a-corrected-card-says-which-side-games-moved.audit.test.ts"
+  ]
+ },
+ {
+  "what": "K3D-15 (a) one side game is said as several",
+  "file": "src/lib/domain/card-corrected-words.ts",
+  "from": "${count === 1 ? \"game\" : \"games\"} in",
+  "to": "${count === 0 ? \"game\" : \"games\"} in",
+  "unit": [
+   "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+  ]
+ }
+]
