@@ -3046,7 +3046,7 @@ export async function loadEventStateUncached(
           ? (strokeUnit === "modified Stableford points" ? 0 : 2) * levelHoles(a)
           : 0,
         holesOwed: a.holesOwed,
-        ranked: isRanked(a) && !missedAClosedRound(a) && !cutAfter.has(p.id),
+        ranked: (isRanked(a) || a.thru > 0) && !cutAfter.has(p.id),
         rank: 0,
         ...(noStrokeTotal(p.id) ? { noStrokeTotal: true } : {}),
         // Whether or not they played anything at all: a player with no card
