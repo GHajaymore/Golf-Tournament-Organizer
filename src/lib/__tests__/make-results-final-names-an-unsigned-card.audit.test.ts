@@ -31,6 +31,9 @@ import { PrismaClient } from "@prisma/client";
  *
  * The yes is the question's own words, sent back (`agreedTo`), as it is for the question about rounds nobody played.
  *
+ * THE WORDS ARE THE UX WRITER'S TO SIGN (Golf rulings of 28 Dec 2026, sheet h, no. 3 and 4 give them; nobody has signed
+ * them), so a row holds the NAMES, the COUNT and whether it says signed or approved, never the sentence.
+ *
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/make-results-final-names-an-unsigned-card.audit.test.ts
  */
 
@@ -45,9 +48,8 @@ const { CASUAL_IS_NEVER_COMPLETED } = await import("@/lib/domain/tournament-stat
 
 /** The first five of every field, by name; the rest are numbered. */
 const NAMED = ["zz-Ann Lee", "zz-Bo Park", "zz-Cy Ode", "zz-Di Fenn", "zz-Ed Moss"];
-const SIGNED_QUESTION = "zz-Ann Lee’s and zz-Bo Park’s cards aren’t signed yet. Making results final closes Round 1 and counts them as they stand. Make results final anyway?";
-const APPROVED_QUESTION = "zz-Ann Lee’s and zz-Bo Park’s cards aren’t approved yet. Making results final closes Round 1 and counts them as they stand. Make results final anyway?";
-const ENDS = "Make results final anyway?";
+/** How often a name is said. */
+const times = (words: string, name: string) => words.split(name).length - 1;
 const DISPUTED = "1 result is disputed, so the tournament can’t be finished yet. Open it on Score entry, settle the question, then finish.";
 const WAITING = "1 result is still waiting to be signed off, so the result is not settled yet. Approve or correct it on Score entry, then finish.";
 
@@ -140,10 +142,12 @@ describe("Make results final, where players sign and no staff approve", () => {
     const m = await medal({ approval: "players", field: 24, statusOf: twoUnsigned("certified") });
     const asked = await makeFinal(m.eventId);
     expect(asked.ok, "the result was declared final on two cards nobody signed, with nothing said").toBe(false);
-    expect(asked.error).toBe(SIGNED_QUESTION);
+    expect([times(asked.error ?? "", "zz-Ann Lee"), times(asked.error ?? "", "zz-Bo Park")], "each is named, once").toEqual([1, 1]);
+    expect(asked.error ?? "", "where players sign it waits on a signature").toMatch(/signed/);
+    expect(asked.error ?? "").not.toMatch(/approved/);
     expect(await stands(m.eventId), "asked, and completed anyway").toEqual(LIVE_AND_OPEN);
     // Yes, in the question's own words.
-    expect(await makeFinal(m.eventId, SIGNED_QUESTION)).toEqual({ ok: true });
+    expect(await makeFinal(m.eventId, asked.error)).toEqual({ ok: true });
     expect(await stands(m.eventId)).toEqual({ status: "completed", closed: 1 });
   }, 120_000);
 
@@ -151,8 +155,7 @@ describe("Make results final, where players sign and no staff approve", () => {
     const m = await medal({ approval: "players", field: 8, statusOf: (i) => (i < 5 ? "entered" : "certified") });
     const asked = await makeFinal(m.eventId);
     expect(asked.ok, "the result was declared final on five cards nobody signed, with nothing said").toBe(false);
-    expect(asked.error ?? "").toMatch(/^5 cards in Round 1 aren’t signed yet\. /);
-    expect((asked.error ?? "").endsWith(ENDS), "the question does not end by asking").toBe(true);
+    expect(asked.error ?? "", "more than three are counted").toContain("5 cards");
     expect(asked.error ?? "", "more than three are counted, never listed").not.toContain("zz-Ann Lee");
     expect(await stands(m.eventId)).toEqual(LIVE_AND_OPEN);
   }, 120_000);
@@ -164,8 +167,7 @@ describe("Make results final, where players sign and no staff approve", () => {
     await prisma.scorecard.update({ where: { id: m.cards[0] }, data: marks("certified") });
     const asked = await makeFinal(m.eventId);
     expect(asked.ok, "the dispute settled, the result was declared final on a card nobody signed, with nothing said").toBe(false);
-    expect(asked.error ?? "").toMatch(/^zz-Bo Park’s card isn’t signed yet\. Making results final closes Round 1 /);
-    expect((asked.error ?? "").endsWith(ENDS)).toBe(true);
+    expect(times(asked.error ?? "", "zz-Bo Park"), "the unsigned card is named, once").toBe(1);
     expect(asked.error ?? "", "a certified card was named").not.toContain("zz-Ann Lee");
     expect(await stands(m.eventId)).toEqual(LIVE_AND_OPEN);
   }, 120_000);
@@ -175,7 +177,7 @@ describe("Make results final, where players sign and no staff approve", () => {
     const asked = await makeFinal(m.eventId);
     expect(asked.ok).toBe(false);
     expect(asked.error ?? "", "STAGING: the round nobody played is asked about, as today").toContain("Round 2 has no scores.");
-    expect(asked.error ?? "", "the unsigned cards were left out of the question").toContain("zz-Ann Lee’s and zz-Bo Park’s cards aren’t signed yet.");
+    expect([times(asked.error ?? "", "zz-Ann Lee"), times(asked.error ?? "", "zz-Bo Park")], "the unsigned cards were left out of the question").toEqual([1, 1]);
     expect(await stands(m.eventId)).toEqual(LIVE_AND_OPEN);
     expect(await makeFinal(m.eventId, asked.error)).toEqual({ ok: true });
     expect(await stands(m.eventId)).toEqual({ status: "completed", closed: 2 });
@@ -219,9 +221,11 @@ describe("Make results final, where staff approve", () => {
     const m = await medal({ approval: "staff", field: 6, statusOf: twoUnsigned("approved") });
     const asked = await makeFinal(m.eventId);
     expect(asked.ok, "the result was declared final on two cards nobody approved, with nothing said").toBe(false);
-    expect(asked.error).toBe(APPROVED_QUESTION);
+    expect([times(asked.error ?? "", "zz-Ann Lee"), times(asked.error ?? "", "zz-Bo Park")], "each is named, once").toEqual([1, 1]);
+    expect(asked.error ?? "", "where staff approve it waits on an approval").toMatch(/approved/);
+    expect(asked.error ?? "").not.toMatch(/signed/);
     expect(await stands(m.eventId)).toEqual(LIVE_AND_OPEN);
-    expect(await makeFinal(m.eventId, APPROVED_QUESTION)).toEqual({ ok: true });
+    expect(await makeFinal(m.eventId, asked.error)).toEqual({ ok: true });
     expect(await stands(m.eventId)).toEqual({ status: "completed", closed: 1 });
   }, 120_000);
 
