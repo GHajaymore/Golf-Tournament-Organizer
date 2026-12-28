@@ -4,6 +4,7 @@ import Link from "@/components/RoomLink";
 import { LAUNCH_WORDS } from "@/lib/domain/launch-words";
 import { warningText } from "@/lib/domain/launch-check";
 import { LAUNCH_LIST_HEADINGS } from "@/lib/domain/launch-lists";
+import { STATE_WORD } from "@/lib/domain/lifecycle-words";
 import { CardLook } from "../CardLook";
 import { Icon } from "../Icon";
 import { RefusalLine } from "../RefusalLine";
@@ -27,6 +28,10 @@ import { useBoxKeyboard } from "./useBoxKeyboard";
  * EACH WEARS THE LOOK ITSELF (`CardLook`) AND SENDS ITS OWN SHEET (`BOX_CSS`): a box is drawn outside the card that opened it, at
  * the foot of the page, where nothing has set the card's colours for it, and a part loaded late brings no style sheet.
  *
+ * REFUSED (the design's 3.4; `publishLines(...).stopped`): the line at fault is lit and says "Needs you", the machine's sentence is
+ * under the lines, and the one filled press is the machine's way out. Publish is not drawn, on or off, and nothing is promised
+ * about what players will see. Which line, which sentence and which way out are handed in; nothing here judges them.
+ *
  * WHAT A SPEC FINDS IS WHAT IT FOUND: the roles, the dialog's name ("Publish “…” to players?", read whole by a screen reader while
  * the band shows the name once), the headings of the lists and every sentence are today's. The one word that changes is the quiet
  * button's: "Not yet", where today's box says "Cancel".
@@ -34,7 +39,7 @@ import { useBoxKeyboard } from "./useBoxKeyboard";
 
 const SHEET = { __html: BOX_CSS };
 
-export function PublishBoxLook({ boxRef, titleId, summary, lines, drawFirst, fixed, players, open, refused, pending, keep, onShut, onLeave, onPublish }: PublishBoxParts) {
+export function PublishBoxLook({ boxRef, titleId, summary, lines, stopped, drawFirst, fixed, players, open, refused, pending, keep, onShut, onLeave, onPublish }: PublishBoxParts) {
   const kicker = [summary.dates, summary.course].filter(Boolean).join(" · ");
   return (
     <CardLook className="bx-look">
@@ -62,8 +67,15 @@ export function PublishBoxLook({ boxRef, titleId, summary, lines, drawFirst, fix
             {lines.length > 0 && (
               <dl className="bx-lines" data-box-lines="">
                 {lines.map((l) => (
-                  <div className="bx-line" key={l.label}>
-                    <dt>{l.label}</dt>
+                  <div className={l.lit ? "bx-line bx-lit" : "bx-line"} key={l.key} data-box-line={l.key}>
+                    <dt>
+                      {l.label}
+                      {l.lit && (
+                        <span className="bx-needs">
+                          <Icon name="warning-circle" /> {STATE_WORD.held}
+                        </span>
+                      )}
+                    </dt>
                     <dd>{l.value}</dd>
                     {l.change && (
                       <Link className="bx-change" href={keep(l.change.href)} onClick={onLeave}>
@@ -75,14 +87,19 @@ export function PublishBoxLook({ boxRef, titleId, summary, lines, drawFirst, fix
                 ))}
               </dl>
             )}
-            {drawFirst && (
+            {stopped && (
+              <p className="bx-stop" data-box-stopped="">
+                {stopped.says}
+              </p>
+            )}
+            {!stopped && drawFirst && (
               <p className="bx-first" data-draw-saved-first="">
                 {drawFirst.replaces
                   ? "The draw on your screen is saved first, in place of the tee sheet you saved before, and these are the times players are sent."
                   : "The draw on your screen is saved first, and these are the times players are sent."}
               </p>
             )}
-            {players.length > 0 && (
+            {!stopped && players.length > 0 && (
               <section className="bx-part" aria-label={LAUNCH_LIST_HEADINGS.players} data-launch-list="players">
                 <h3>{LAUNCH_LIST_HEADINGS.players}</h3>
                 <ul>
@@ -92,8 +109,8 @@ export function PublishBoxLook({ boxRef, titleId, summary, lines, drawFirst, fix
                 </ul>
               </section>
             )}
-            <p className="bx-says">Publishing opens scoring and fixes the set-up. After that, one part at a time changes with a committee correction.</p>
-            {fixed.length > 0 && (
+            {!stopped && <p className="bx-says">Publishing opens scoring and fixes the set-up. After that, one part at a time changes with a committee correction.</p>}
+            {!stopped && fixed.length > 0 && (
               <section className="bx-part" aria-label={LAUNCH_LIST_HEADINGS.fixed} data-launch-list="fixed">
                 <h3>{LAUNCH_LIST_HEADINGS.fixed}</h3>
                 <ul>
@@ -106,7 +123,7 @@ export function PublishBoxLook({ boxRef, titleId, summary, lines, drawFirst, fix
                 </ul>
               </section>
             )}
-            {open && (
+            {!stopped && open && (
               <section className="bx-part launch-warnings" aria-label={LAUNCH_LIST_HEADINGS.open} data-launch-list="open">
                 <h3>{LAUNCH_LIST_HEADINGS.open}</h3>
                 {open.lead && <p style={{ margin: 0 }}>{open.lead}</p>}
@@ -137,9 +154,17 @@ export function PublishBoxLook({ boxRef, titleId, summary, lines, drawFirst, fix
             <RefusalLine words={refused} />
             <div className="bx-presses">
               <button type="button" className="bx-quiet" disabled={pending} onClick={onShut}>Not yet</button>
-              <button type="button" className="bx-act" disabled={pending} onClick={onPublish}>
-                <Icon name="paper-plane-tilt" /> {pending ? "Publishing…" : LAUNCH_WORDS.act}
-              </button>
+              {stopped ? (
+                stopped.wayOut && (
+                  <Link className="bx-act" href={keep(stopped.wayOut.href)} onClick={onLeave} data-box-way-out="">
+                    {stopped.wayOut.says}
+                  </Link>
+                )
+              ) : (
+                <button type="button" className="bx-act" disabled={pending} onClick={onPublish}>
+                  <Icon name="paper-plane-tilt" /> {pending ? "Publishing…" : LAUNCH_WORDS.act}
+                </button>
+              )}
             </div>
           </div>
         </div>

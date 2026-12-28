@@ -7,6 +7,7 @@ import { WIPE_ON_CLOSE } from "@/lib/domain/close-terms";
 import { ACT_WORDS } from "@/lib/domain/event-next";
 import { LAUNCH_LIST_HEADINGS, type LaunchLists } from "@/lib/domain/launch-lists";
 import { LAUNCH_WORDS } from "@/lib/domain/launch-words";
+import { publishLines, type PublishLine, type PublishLineFacts, type PublishStopped } from "@/lib/domain/publish-lines";
 import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 vi.mock("@/app/actions/tournament", () => ({ publishToPlayers: async () => ({ ok: true }) }));
@@ -38,10 +39,12 @@ const LISTS: LaunchLists = {
   open: { rows: [WARNING], alsoOpen: [] },
 };
 const OPEN = { warnings: [WARNING], stepsOpen: 1, steps: 6 };
-const LINES = [
-  { label: "Players", value: "38 confirmed", change: { says: "Change", href: "/players" } },
-  { label: "Ties", value: "Countback", change: null },
+const LINES: PublishLine[] = [
+  { key: "players", label: "Players", value: "38 confirmed", change: { says: "Change", href: "/players" }, lit: false },
+  { key: "ties", label: "Ties", value: "Countback", change: null, lit: false },
 ];
+/** The look as a screen hands it in: the box, its lines, and whether Publish is refused. */
+const lookOf = (lines: readonly PublishLine[] = LINES, stopped: PublishStopped | null = null) => ({ Box: PublishBoxLook, lines, stopped });
 
 const clean = (html: string) => html.replace(/<!-- -->/g, "");
 /** The box without the sheet it sends beside itself: a class named in a rule is not a class drawn. */
@@ -75,7 +78,7 @@ describe("the Publish box with no look handed in is today's", () => {
 });
 
 describe("the Publish box in the look handed in", () => {
-  const sent = clean(publishBox({ look: { Box: PublishBoxLook, lines: LINES } }));
+  const sent = clean(publishBox({ look: lookOf() }));
   const html = drawn(sent);
   it("is one dialog, modal, named as today's is, and wears the card's look once", () => {
     expect(count(html, 'role="dialog"')).toBe(1);
@@ -114,9 +117,9 @@ describe("the Publish box in the look handed in", () => {
     expect(html).toMatch(/<a [^>]*href="\/tee-sheet"[^>]*>Make it on Tee times &amp; draw<\/a> — you can still do this after publishing\./);
   });
   it("nothing open, nothing said about it; the card's box (no lists) says what players see and what is open", () => {
-    const none = drawn(publishBox({ look: { Box: PublishBoxLook, lines: LINES }, lists: { ...LISTS, open: null }, launchOpen: { warnings: [], stepsOpen: 0, steps: 6 } }));
+    const none = drawn(publishBox({ look: lookOf(), lists: { ...LISTS, open: null }, launchOpen: { warnings: [], stepsOpen: 0, steps: 6 } }));
     expect(none).not.toContain('data-launch-list="open"');
-    const card = drawn(publishBox({ look: { Box: PublishBoxLook, lines: LINES }, lists: null, players: LISTS.players }));
+    const card = drawn(publishBox({ look: lookOf(), lists: null, players: LISTS.players }));
     expect(card).toContain('data-launch-list="players"');
     expect(card).toContain('data-launch-list="open"');
     expect(card).not.toContain('data-launch-list="fixed"');
@@ -124,18 +127,143 @@ describe("the Publish box in the look handed in", () => {
   it("a look cannot arrive without its lines: they are one hand-in, and the box takes no lines beside it (M4)", () => {
     const src = readSource("src/components/launch/LaunchConfirm.tsx");
     // The look's type holds both, each required.
-    expect(src.replace(/\s+/g, " ")).toMatch(/export interface PublishLook \{ (?:\/\*\*[^/]*\*\/ )?Box: ComponentType<PublishBoxParts>; (?:\/\*\*[^/]*\*\/ )?lines: readonly BoxLine\[\]; \}/);
+    expect(src.replace(/\s+/g, " ")).toContain("export interface PublishLook extends PublishLines { Box: ComponentType<PublishBoxParts>; }");
+    // ...and the rule's answer it extends holds the lines and the refusal, neither optional.
+    const rule = readSource("src/lib/domain/publish-lines.ts").replace(/\s+/g, " ");
+    expect(rule).toContain("export interface PublishLines { lines: readonly PublishLine[]; stopped: PublishStopped | null; }");
+    // The box takes the rule's TYPE and never the rule: nothing of it is sent to a browser.
+    expect(src).toContain('import type { PublishLine, PublishLines, PublishStopped } from "@/lib/domain/publish-lines";');
+    expect(src).not.toMatch(/^import \{[^}]*\} from "@\/lib\/domain\/publish-lines";/m);
     expect(src).toContain("look?: PublishLook | null;");
     // The box's own props name no lines, and nothing stands in for lines that were not handed in.
     const props = src.slice(src.indexOf("export function LaunchConfirm({"), src.indexOf("const [launchRefused, setLaunchRefused]"));
     expect(props.length, "CONTROL: the box's props were read").toBeGreaterThan(400);
     expect(props).not.toMatch(/\blines\b\??[:=]/);
     expect(src).not.toMatch(/NO_LINES|lines = \[\]|lines \?\? /);
-    expect(src).toContain("const { Box, lines } = look;");
+    expect(src).toContain("const { Box, lines, stopped } = look;");
   });
   it("the look says how many players in its lines, where today's box says it in its rows: the figure is never dropped", () => {
     expect(html).toContain("<dt>Players</dt><dd>38 confirmed</dd>");
     expect(html).not.toContain("Registered players");
+  });
+});
+
+/* ------------------------------------------------------------------ the six lines, and the refused state (K7, the next piece) */
+
+const ROOMS = [
+  { key: "setup-details", href: "/event" },
+  { key: "setup-rounds", href: "/stages" },
+  { key: "setup-entries", href: "/registration" },
+  { key: "setup-draw", href: "/foursomes" },
+];
+const TEES_SAYS = "Choose the tees first. Handicaps are worked from the tees played.";
+const FACTS: PublishLineFacts = {
+  stops: ROOMS,
+  confirmed: SUMMARY.players,
+  times: {
+    round: "Round 1",
+    groups: [
+      { name: "Group 1", startHole: 1, time: "8:00 AM", playerIds: [] },
+      { name: "Group 2", startHole: 1, time: "8:10 AM", playerIds: [] },
+    ],
+  },
+  round: { id: "zz-r1", says: "Stroke play, 18 holes" },
+  tees: "White",
+  allowance: "95% of course handicap",
+  ties: "Countback",
+  teesOwed: null,
+  launch: { enabled: true, refusal: null, wayOut: null },
+};
+const boxOf = (facts: PublishLineFacts) => drawn(publishBox({ look: { Box: PublishBoxLook, ...publishLines(facts) } }));
+const lineRows = (html: string) => [...html.matchAll(/<div class="bx-line[^"]*"[^>]*><dt>([\s\S]*?)<\/dt><dd>([\s\S]*?)<\/dd>/g)].map((m) => [m[1].replace(/<[^>]+>/g, "").trim(), m[2]]);
+
+describe("the Publish box draws the rule's six lines (the design's check 6)", () => {
+  const html = boxOf(FACTS);
+
+  it("six lines, in order, and the players' figure is the event's confirmed count", () => {
+    expect(lineRows(html)).toEqual([
+      ["Players", `${SUMMARY.players} confirmed`],
+      ["Times", "Round 1, from 8:00 AM, every 10 minutes"],
+      ["Round", "Stroke play, 18 holes"],
+      ["Tees", "White"],
+      ["Allowance", "95% of course handicap"],
+      ["Ties", "Countback"],
+    ]);
+  });
+
+  it("Change on five of them, each named for a reader by its line; none on Ties", () => {
+    expect(count(html, 'class="bx-change"')).toBe(5);
+    for (const [label, href] of [["Players", "/registration"], ["Times", "/foursomes"], ["Round", "/stages?round=zz-r1"], ["Tees", "/event?open=tees"], ["Allowance", "/stages?open=allowance"]]) {
+      const door = href.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+      expect(html, label).toMatch(new RegExp(`<a [^>]*href="${door}"[^>]*>Change<span class="sr-only"> ${label}</span></a>`));
+    }
+  });
+
+  it("Publish is on one button only, last, and nothing is lit or stopped", () => {
+    expect(presses(html)).toEqual(["Not yet", LAUNCH_WORDS.act]);
+    expect(count(html, LAUNCH_WORDS.act)).toBe(1);
+    expect(html).not.toContain("bx-lit");
+    expect(html).not.toContain("data-box-stopped");
+    expect(html).not.toContain("data-box-way-out");
+    expect(html).not.toContain("Needs you");
+  });
+});
+
+describe("the Publish box, refused: the line at fault, the machine's sentence, and its way out in place of Publish", () => {
+  const WAY_OUT = { says: "Choose tees on Event details", href: "/event#default-tee" };
+  const refused: PublishLineFacts = {
+    ...FACTS,
+    tees: "Not chosen yet",
+    teesOwed: { rounds: [{ id: "zz-r1", label: "Round 1" }], on: "event" },
+    launch: { enabled: false, refusal: TEES_SAYS, wayOut: WAY_OUT },
+  };
+  const html = boxOf(refused);
+
+  it("the Tees line is lit, says Needs you in words, and is the only one", () => {
+    expect(count(html, "bx-lit")).toBe(1);
+    expect(html).toMatch(/<div class="bx-line bx-lit" data-box-line="tees"><dt>Tees<span class="bx-needs">(?:<[^>]+>)* ?Needs you<\/span><\/dt><dd>Not chosen yet<\/dd>/);
+    expect(count(html, "Needs you")).toBe(1);
+  });
+
+  it("the machine's sentence is under the lines, whole", () => {
+    expect(html).toContain(`<p class="bx-stop" data-box-stopped="">${TEES_SAYS}</p>`);
+    expect(html.indexOf("data-box-stopped")).toBeGreaterThan(html.lastIndexOf('class="bx-line'));
+  });
+
+  it("Publish is not drawn, on or off: the one filled press is the way out, a link, after Not yet", () => {
+    expect(presses(html)).toEqual(["Not yet"]);
+    expect(html).not.toContain(LAUNCH_WORDS.act);
+    expect(html).not.toContain("Publishing");
+    expect(html).toMatch(/<a class="bx-act" [^>]*href="\/event#default-tee"[^>]*>Choose tees on Event details<\/a>/);
+    expect(count(html, 'class="bx-act"')).toBe(1);
+    expect(html.indexOf('class="bx-act"')).toBeGreaterThan(html.indexOf('class="bx-quiet"'));
+  });
+
+  it("nothing is promised: not what players see, not what becomes fixed, not what is still open", () => {
+    for (const k of ["fixed", "players", "open"]) expect(html, k).not.toContain(`data-launch-list="${k}"`);
+    expect(html).not.toContain("Publishing opens scoring");
+    expect(html).not.toContain("All 38 players are sent their tee time.");
+  });
+
+  it("the lines are all still there, with their Change: the way to put it right is on the line too", () => {
+    expect(lineRows(html).map(([label]) => label)).toEqual(["Players", "Times", "Round", "Tees Needs you", "Allowance", "Ties"]);
+    expect(count(html, 'class="bx-change"')).toBe(5);
+  });
+
+  it("a refusal about something no line holds lights none, and with no way out the foot has Not yet alone", () => {
+    const dates = boxOf({ ...FACTS, launch: { enabled: false, refusal: "This tournament has no dates.", wayOut: null } });
+    expect(dates).not.toContain("bx-lit");
+    expect(dates).toContain('<p class="bx-stop" data-box-stopped="">This tournament has no dates.</p>');
+    expect(presses(dates)).toEqual(["Not yet"]);
+    expect(dates).not.toContain('class="bx-act"');
+  });
+
+  it("today's box is handed no such thing: it has no refused state, as today (it is never opened refused)", () => {
+    const src = readSource("src/components/launch/LaunchConfirm.tsx");
+    const todays = src.slice(src.indexOf('<div className="dialog-backdrop" onClick={shut}>'));
+    expect(todays.length, "CONTROL: today's box was read").toBeGreaterThan(2000);
+    expect(todays).not.toMatch(/stopped|lines/);
+    expect(clean(publishBox())).not.toContain("data-box-stopped");
   });
 });
 

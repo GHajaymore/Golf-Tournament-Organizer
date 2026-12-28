@@ -153,6 +153,13 @@ export const HOME_CSS = `
   color: var(--color-text-muted);
   overflow-wrap: anywhere;
 }
+[data-look="card"] .h-rather {
+  margin: 0;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
 [data-look="card"] .h-fold > summary {
   display: flex;
   align-items: center;

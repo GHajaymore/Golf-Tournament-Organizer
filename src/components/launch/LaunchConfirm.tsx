@@ -7,6 +7,7 @@ import { LAUNCH_WORDS } from "@/lib/domain/launch-words";
 import { warningText, launchRows, type LaunchCheck } from "@/lib/domain/launch-check";
 import { LAUNCH_LIST_HEADINGS, type LaunchLists, type PlayersSee } from "@/lib/domain/launch-lists";
 import { ALREADY_LAUNCHED } from "@/lib/domain/tournament-status";
+import type { PublishLine, PublishLines, PublishStopped } from "@/lib/domain/publish-lines";
 import { consoleUrl, type ConsoleMode } from "@/lib/console-url";
 import { inWords } from "@/lib/press-in-words";
 import { Icon } from "../Icon";
@@ -30,13 +31,6 @@ export interface LaunchSummary {
   rounds: number;
 }
 
-/** One ruled line of the box in the new look: a label, its answer, and where it is changed (the box is left for that line). */
-export interface BoxLine {
-  label: string;
-  value: string;
-  change?: { says: string; href: string } | null;
-}
-
 /**
  * WHAT A LOOK IS HANDED (K7 piece H3): the box's words and its presses, with nothing left to work out. The press, the refusal, the
  * draw saved first and the keyboard are this file's, whichever look draws them.
@@ -47,8 +41,10 @@ export interface PublishBoxParts {
   /** The id the dialog is named by. */
   titleId: string;
   summary: LaunchSummary;
-  /** The ruled lines, where the screen that opens the box hands them. */
-  lines: readonly BoxLine[];
+  /** The ruled lines (`publishLines`): a label, its answer, where it is changed, and whether it is the line a refusal is about. */
+  lines: readonly PublishLine[];
+  /** Publish is refused (`publishLines(...).stopped`): the machine's sentence and its way out. The look then draws no Publish. */
+  stopped: PublishStopped | null;
   /** Round 1's draw on the screen is saved first; `replaces` when it takes the place of a saved sheet. */
   drawFirst: { replaces: boolean } | null;
   /** What becomes fixed (the machine's locks). */
@@ -73,12 +69,13 @@ export interface PublishBoxParts {
  * THE NEW LOOK, HANDED IN WHOLE (M4 of the code read, 28 Dec 2026): the box and its ruled lines are ONE thing. The look puts
  * today's summary rows away (the overall result, the players, the flights, the rounds) because its lines say them; handed in apart,
  * a look could arrive without lines and those rows would be gone with nothing in their place. There is no way to write that now.
+ *
+ * The lines, and whether Publish is refused, are the ONE rule's answer (`publishLines`, `domain/publish-lines.ts`), taken whole:
+ * a screen writes `{ Box, ...publishLines(facts) }`. This file takes the type only, so the rule is never sent to a browser.
  */
-export interface PublishLook {
+export interface PublishLook extends PublishLines {
   /** The box in the new look (`BoxLook.tsx`), loaded by a screen that is in it. */
   Box: ComponentType<PublishBoxParts>;
-  /** Its ruled lines (players, times, round, tees, allowance, ties), from the screen that opens the box. */
-  lines: readonly BoxLine[];
 }
 
 /**
@@ -213,7 +210,7 @@ export function LaunchConfirm({
     });
 
   if (look) {
-    const { Box, lines } = look;
+    const { Box, lines, stopped } = look;
     const stillOpen = lists ? lists.open : launchOpen && launchOpen.warnings.length > 0 ? rows : null;
     return (
       <Box
@@ -221,6 +218,7 @@ export function LaunchConfirm({
         titleId="launch-dialog-title"
         summary={summary}
         lines={lines}
+        stopped={stopped}
         drawFirst={draw ? { replaces: draw.replaces } : null}
         fixed={lists ? lists.fixed : NOTHING_FIXED}
         players={lists ? lists.players : players}

@@ -3,9 +3,12 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { HomeCard } from "@/components/home/HomeCard";
+import { HOME_CSS } from "@/components/home/home-sheet";
+import { PublishNow } from "@/components/home/PublishNow";
 import { CONSOLE_SCREENS, mergesShown } from "@/lib/domain/console-merges";
 import { GROUP_WORDS, PHASE_WORDS, eventNext, stopFamilyOf, type EventNext, type StopGroup } from "@/lib/domain/event-next";
 import { MOST_TICKS, homeFacts, homeKicker, homeTitle, homeTotals, roundNow, roundNowWords, type HomeFactsInput } from "@/lib/domain/home-card";
+import { PUBLISH_NOW } from "@/lib/domain/publish-lines";
 import { ALL_CELLS, TODAY, cellOf, day, type Cell } from "@/lib/domain/__tests__/event-next-fixtures";
 import { broughtBy, fileOf, type Tree } from "./late-parts";
 import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
@@ -278,6 +281,47 @@ describe("the lock line is the staff's (M2 of the code read, 28 Dec 2026)", () =
     const page = readSource("src/app/(app)/dashboard/page.tsx");
     expect(page).toContain("staff={isStaff}");
     expect(readSource("src/components/home/HomeCard.tsx")).toMatch(/\n  staff: boolean;\n/);
+  });
+});
+
+describe("the sentence above the outlined Publish button, beside a wait (ruling 19)", () => {
+  const say = (p: Parameters<typeof PublishNow>[0]) => renderToStaticMarkup(<PublishNow {...p} />);
+  /** The machine's answer to Publish for a cell, as the shell hands it on. */
+  const launchOf = (c: Cell) => {
+    const a = c.status.nextAction;
+    return a && a.kind === "launch" ? { enabled: a.enabled } : null;
+  };
+
+  it("a wait, Publish offered, and it would not be refused: one sentence, word for word, in its own muted line", () => {
+    expect(say({ job: { key: "waiting" }, offered: true, launch: { enabled: true } })).toBe(`<p class="h-rather" data-publish-now="">${PUBLISH_NOW}</p>`);
+    expect(PUBLISH_NOW).toBe("If you’d rather not wait, you can publish to players now.");
+  });
+
+  it("refused, not offered, nobody handed a box, or no wait at all: nothing is drawn", () => {
+    expect(say({ job: { key: "waiting" }, offered: true, launch: { enabled: false } })).toBe("");
+    expect(say({ job: { key: "waiting" }, offered: false, launch: { enabled: true } })).toBe("");
+    expect(say({ job: { key: "waiting" }, offered: true, launch: null })).toBe("");
+    expect(say({ job: { key: "setup" }, offered: true, launch: { enabled: true } })).toBe("");
+  });
+
+  it("on the machine's own answers: entries open to a day ahead says it; the same with no dates does not; a published event does not", () => {
+    const open = cellOf("stroke", "setting-up")!;
+    const n = nextOf(open);
+    expect(n.job.text, "CONTROL: the heading is the wait's, word for word").toContain("· nothing to do until then");
+    expect(say({ job: n.job, offered: n.launchOffered, launch: launchOf(open) })).toContain(PUBLISH_NOW);
+    const undated = cellOf("stroke", "setting-up", (f) => ({ ...f, dated: false }))!;
+    expect(launchOf(undated), "CONTROL: publishing is refused").toEqual({ enabled: false });
+    expect(say({ job: nextOf(undated).job, offered: nextOf(undated).launchOffered, launch: launchOf(undated) })).toBe("");
+    const published = cellOf("stroke", "upcoming")!;
+    expect(nextOf(published).job.text).toContain("nothing to do until then");
+    expect(say({ job: nextOf(published).job, offered: nextOf(published).launchOffered, launch: launchOf(published) })).toBe("");
+  });
+
+  it("it asks the rule and holds no words or verdict of its own; its one rule is Home's, under the look, muted", () => {
+    const src = readSource("src/components/home/PublishNow.tsx");
+    expect(src).toContain("publishNowSays({ job, offered, launch })");
+    expect(src).not.toMatch(/rather|enabled &&|=== "waiting"|use client/);
+    expect(HOME_CSS.replace(/\s+/g, " ")).toMatch(/\[data-look="card"\] \.h-rather \{[^}]*color: var\(--color-text-muted\);/);
   });
 });
 

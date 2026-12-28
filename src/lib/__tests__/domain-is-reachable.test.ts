@@ -192,6 +192,9 @@ const WAITS_FOR_ROOM: Record<string, ScreenKey> = {
   // The Publish box and the final boxes in the card's look (K7 piece H3): Home's job hands them in when it opens a box (H2).
   "components/launch/BoxLook.tsx:FinalBoxLook": "home",
   "components/launch/BoxLook.tsx:PublishBoxLook": "home",
+  // The Publish box's six lines and ruling 19's sentence (K7, 28 Dec 2026): Home's job hands the lines in and mounts the sentence (H2).
+  "components/home/PublishNow.tsx:PublishNow": "home",
+  "lib/domain/publish-lines.ts:publishLines": "home",
 };
 
 const KNOWN_DEAD: string[] = [
