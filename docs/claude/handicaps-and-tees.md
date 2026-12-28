@@ -678,6 +678,17 @@ Player row in the app and allows exactly one to set tees.
   that is also the set an unnamed round is priced off, and a round already played. An event already published is not
   asked, so `defaultTeeFor` stays for those. Held by `tees-owed.test.ts`, `publish-needs-tees.audit.test.ts` and a
   cell in `matrix.test.ts`.
+- **No event is published on a round that names no course, where the tournament keeps no set** (the Golf Product Lead,
+  2026-12-23). A copy of a tournament that keeps no set (`keepsNoSet`: `defaultTeeKept` with no `defaultTeeId`) keeps none
+  either, and a round naming no course cannot be given tees: its field played off the Handicap Index as it is, 20.6 as 21
+  where the tees give 22, 25 or 28. `courseOwedFact` (`domain/launch-check.ts`) names those rounds, and `launchRefusal`
+  refuses after the card and before the tees: "Round 2 has no course, so its players would get strokes off the Handicap
+  Index as it is. Choose its course on Rounds & formats before publishing." The way out opens that round
+  (`courseWayOut`), and its Course picker reads "Not set", never a course the tournament does not name. It is not asked
+  where the tournament names a course, where it has no course or one of its courses has no rated set, where players choose their own, of a round that
+  uses no handicap, or of one already played; a round added after publishing is never refused, and its line says it
+  until it has a course or has started. Held by `course-owed.test.ts`, `publish-asks-a-rounds-course.audit.test.ts` and
+  `e2e/publish-asks-a-rounds-course.spec.ts`.
 
 ## Moved from CLAUDE.md (20 Nov 2026): Golf rules that have bitten
 
