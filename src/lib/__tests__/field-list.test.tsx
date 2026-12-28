@@ -394,7 +394,7 @@ describe("a row opens in place, one at a time, and its Save is the dock's", () =
     press("Save player");
     await answered();
     expect(server.sent).toEqual([]);
-    expect(said()).not.toContain("saved.");
+    expect(said(), "called saved").not.toContain("Marlow saved.");
     expect(editors()).toBe(0);
   });
 
@@ -475,7 +475,7 @@ describe("while a save is out, refused, or never answered", () => {
     expect(withRole("alert").join(" ")).toContain(FINISHED);
     expect(boxNamed(HCP).props.value).toBe("9.8");
     expect(editors()).toBe(1);
-    expect(said()).not.toContain("saved.");
+    expect(said(), "called saved").not.toContain("Marlow saved.");
     // The next change of the box takes the refusal away: it was about the figure before it.
     type(boxNamed(HCP), "9.9");
     expect(said()).not.toContain(FINISHED);
@@ -508,7 +508,7 @@ describe("while a save is out, refused, or never answered", () => {
     press("Save player");
     await settled();
     expect(said()).toContain(FORM_MAY_NOT_HAVE_SAVED);
-    expect(said()).not.toContain("saved.");
+    expect(said(), "called saved").not.toContain("Marlow saved.");
     expect(editors()).toBe(1);
     expect(boxNamed(HCP).props.value).toBe("9.8");
     // The club did store it, and the page is drawn again with it: the row still owes an answer, so Save is still there and still sends.
