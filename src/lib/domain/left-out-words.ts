@@ -203,7 +203,8 @@ export const UNREAD_KEEPS_THEIRS = "A member who already had a handicap keeps it
 
 /**
  * A LINE WITH MORE VALUES THAN HEADINGS IS LEFT OUT AND NAMED (Golf Product Lead, 27 Dec 2026, no. 8; `tooManyValues` in csv.ts). The
- * ruled words, for both importers ("import"), and before anything is done at Check the list ("check").
+ * ruled words, for both importers ("import"), and before anything is done at Check the list ("check"). Its last sentence is for a
+ * club whose lines hold a tick beside the table (28 Dec 2026, no. 6).
  */
 export function tooManyValuesSay(lines: LinesSaid, at: "import" | "check"): string {
   const one = lines.count === 1;
@@ -215,7 +216,7 @@ export function tooManyValuesSay(lines: LinesSaid, at: "import" | "check"): stri
       ? `${lines.count} ${one ? "line will be left out because it has" : "lines will be left out because they have"}`
       : `${lines.count} ${one ? "line was left out because it has" : "lines were left out because they have"}`;
   const then = at === "check" ? "then choose the file again" : `then import ${one ? "that line" : "those lines"} again`;
-  return `${lead} more values than headings: ${list}. If a handicap is written with a comma, such as 12,4, put it in quotes ("12,4") or save the file with semicolons, ${then}.`;
+  return `${lead} more values than headings: ${list}. If a handicap is written with a comma, such as 12,4, put it in quotes ("12,4") or save the file with semicolons, ${then}. If a line has a tick or a note to the right of the table, give that column a heading or clear it.`;
 }
 
 /** The whole sentence as text, where it is not drawn (`SignupResult.said`). */

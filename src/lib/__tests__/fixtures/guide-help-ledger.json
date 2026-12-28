@@ -1540,6 +1540,6 @@
 {"k":"help:card:on full card they go in","t":"on full card they go in from the first empty hole.","w":11},
 {"k":"help:card:a word it does not know","t":"a word it does not know stops it. it then tells you which hole to put in.","w":17},
 {"k":"help:card:put a score in by hand","t":"put a score in by hand and the microphone stops.","w":10},
-{"k":"guide:start:steps:the file is read as your club's system","t":"the file is read as your club's system writes it: separated by commas, semicolons or tabs, with a handicap wri","w":138},
+{"k":"guide:start:steps:the file is read as your club's system","t":"the file is read as your club's system writes it: separated by commas, semicolons or tabs, with a handicap wri","w":157},
 {"k":"guide:field:steps:an entry file is read as your club's","t":"an entry file is read as your club's system writes it, the same as on members: separated by commas, semicolons","w":114}
 ]

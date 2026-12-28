@@ -137,7 +137,7 @@ describe("the member import's answer", () => {
       columnsSaid: ["Mobile has nothing in it, so Phone was used."],
     });
     expect(s.text()).toBe(
-      '1 line was left out because it has more values than headings: line 2 (zz-Bea). If a handicap is written with a comma, such as 12,4, put it in quotes ("12,4") or save the file with semicolons, then import that line again.Mobile has nothing in it, so Phone was used.',
+      '1 line was left out because it has more values than headings: line 2 (zz-Bea). If a handicap is written with a comma, such as 12,4, put it in quotes ("12,4") or save the file with semicolons, then import that line again. If a line has a tick or a note to the right of the table, give that column a heading or clear it.Mobile has nothing in it, so Phone was used.',
     );
     expect(s.text()).not.toContain(NOTHING_TO_IMPORT);
   });
@@ -270,7 +270,7 @@ describe("the entry list's answer", () => {
     });
     expect(said).toContain('2 handicaps could not be read and were left blank: line 5, zz-Cal ("12..4"), line 6, zz-Dan ("Scr"). Type them on Entries.');
     expect(said).toContain(
-      '2 lines were left out because they have more values than headings: line 2 (zz-Bea) and line 7 (zz-Eve). If a handicap is written with a comma, such as 12,4, put it in quotes ("12,4") or save the file with semicolons, then import those lines again.',
+      '2 lines were left out because they have more values than headings: line 2 (zz-Bea) and line 7 (zz-Eve). If a handicap is written with a comma, such as 12,4, put it in quotes ("12,4") or save the file with semicolons, then import those lines again. If a line has a tick or a note to the right of the table, give that column a heading or clear it.',
     );
     expect(said).toContain("Mobile has nothing in it, so Phone was used.");
     open?.close();

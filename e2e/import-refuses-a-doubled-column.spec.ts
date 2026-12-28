@@ -86,6 +86,31 @@ test("both imports refuse a file with a phone and a mobile column filled, read o
     expect(entered.phone).toBe(OFFICE);
   });
 
+  await test.step("Entries: Check the list names the handicap it cannot read and the line it will leave out, and the import says the same", async () => {
+    // Line 1 is the heading. Eve is line 2; Fay is line 3, 12..4 is not a number; Gil is line 4, his 12,4 is not in quotes, so four values under three headings.
+    const commas = ["Name,Email,Handicap", `${n("Eve")},${mail("Eve")},8.1`, `${n("Fay")},${mail("Fay")},12..4`, `${n("Gil")},${mail("Gil")},12,4`].join("\n");
+    await page.locator('input[type="file"][accept*="csv"]').setInputFiles(csv(`${MARK}-commas.csv`, commas));
+    const preview = page.getByTestId("csv-preview");
+    await expect(preview.getByTestId("csv-unread")).toHaveText(
+      `1 handicap cannot be read and will be left blank: line 3, ${n("Fay")} ("12..4"). Correct it in the file, or type it on Entries after the import.`,
+      { timeout: 20_000 },
+    );
+    const advice = (then: string) => `If a handicap is written with a comma, such as 12,4, put it in quotes ("12,4") or save the file with semicolons, ${then}. If a line has a tick or a note to the right of the table, give that column a heading or clear it.`;
+    await expect(preview.getByTestId("csv-too-many-values")).toHaveText(
+      `1 line will be left out because it has more values than headings: line 4 (${n("Gil")}). ${advice("then choose the file again")}`,
+    );
+    await expect(preview.getByRole("status")).toContainText("1 row skipped.");
+    await expect(preview.locator("tbody tr").filter({ hasText: n("Gil") })).toContainText("Left out: too many values on this line");
+    await preview.getByRole("button", { name: "Import 2 players" }).click();
+    const answer = main.getByRole("status").filter({ hasText: /Imported 2/ });
+    await expect(answer).toBeVisible({ timeout: 20_000 });
+    await expect(answer).toContainText(`1 handicap could not be read and was left blank: line 3, ${n("Fay")} ("12..4"). Type it on Entries.`);
+    await expect(answer).toContainText(`1 line was left out because it has more values than headings: line 4 (${n("Gil")}). ${advice("then import that line again")}`);
+    // Ann from the step before, and the two of this file: Gil is not in the field with 12 for his 12.4.
+    const field = await prisma.player.findMany({ where: { eventId }, orderBy: { name: "asc" }, select: { name: true, handicap: true, handicapSource: true } });
+    expect(field.map((p) => [p.name, p.handicapSource === "none" ? "no index" : p.handicap])).toEqual([[n("Ann"), 12], [n("Eve"), 8.1], [n("Fay"), "no index"]]);
+  });
+
   await test.step("Members: Import CSV refuses the doubled file the same way and adds nobody", async () => {
     await page.goto(`/roster?bust=${Date.now()}`);
     await expect(page.getByRole("heading", { level: 1, name: "Members" })).toBeVisible({ timeout: 20_000 });

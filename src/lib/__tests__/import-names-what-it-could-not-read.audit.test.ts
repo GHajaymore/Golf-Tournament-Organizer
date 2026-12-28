@@ -142,6 +142,14 @@ describe("the member import", () => {
     expect(await membersOf(c)).toEqual({ Lee: 14.2 });
   });
 
+  it("a line left out for its email is counted as that, and its unread handicap is not named: nothing of it was left blank", async () => {
+    const c = await aClub("members left out");
+    const r = await importCsvMembers(lines("Name,Email,Handicap", `${n("Moe")},${at("m-moe")},11.0`, `${n("Nan")},not-an-address,12..4`));
+    expect(r.error).toBeUndefined();
+    expect([r.imported, r.skippedInvalid, r.unread, r.tooManyValues]).toEqual([1, 1, undefined, undefined]);
+    expect(await membersOf(c)).toEqual({ Moe: 11 });
+  });
+
   it("case 7: a file of nothing is refused in today's words; a heading with no rows adds nobody and says nothing new", async () => {
     const c = await aClub("members empty");
     expect((await importCsvMembers("")).error).toBe("The file is empty.");

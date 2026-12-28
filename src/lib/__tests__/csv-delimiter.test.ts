@@ -120,17 +120,18 @@ describe("case 3: a handicap written 12,4 in a comma file, not quoted (ruling 8)
 
   it("the ruled words: one, two, and more than five", () => {
     const TAIL = 'If a handicap is written with a comma, such as 12,4, put it in quotes ("12,4") or save the file with semicolons, then import';
+    const NOTE = 'If a line has a tick or a note to the right of the table, give that column a heading or clear it.';
     expect(tooManyValuesSay(linesSaid([lineSaid(0, "zz-Bea")])!, "import")).toBe(
-      `1 line was left out because it has more values than headings: line 2 (zz-Bea). ${TAIL} that line again.`,
+      `1 line was left out because it has more values than headings: line 2 (zz-Bea). ${TAIL} that line again. ${NOTE}`,
     );
     expect(tooManyValuesSay(linesSaid([lineSaid(0, "zz-Bea"), lineSaid(5, "zz-Cal")])!, "import")).toBe(
-      `2 lines were left out because they have more values than headings: line 2 (zz-Bea) and line 7 (zz-Cal). ${TAIL} those lines again.`,
+      `2 lines were left out because they have more values than headings: line 2 (zz-Bea) and line 7 (zz-Cal). ${TAIL} those lines again. ${NOTE}`,
     );
     const seven = linesSaid(["A", "B", "C", "D", "E", "F", "G"].map((n, i) => lineSaid(i, `zz-${n}`)))!;
     expect(seven).toMatchObject({ count: 7 });
     expect(seven.first).toHaveLength(5);
     expect(tooManyValuesSay(seven, "import")).toBe(
-      `7 lines were left out because they have more values than headings: line 2 (zz-A), line 3 (zz-B), line 4 (zz-C), line 5 (zz-D), line 6 (zz-E) and 2 more. ${TAIL} those lines again.`,
+      `7 lines were left out because they have more values than headings: line 2 (zz-A), line 3 (zz-B), line 4 (zz-C), line 5 (zz-D), line 6 (zz-E) and 2 more. ${TAIL} those lines again. ${NOTE}`,
     );
     // A line with no name in it is still named, by its number.
     expect(tooManyValuesSay(linesSaid([lineSaid(3, "")])!, "import")).toContain("line 5. If a handicap");
@@ -138,7 +139,7 @@ describe("case 3: a handicap written 12,4 in a comma file, not quoted (ruling 8)
 
   it("at Check the list nothing has been left out yet, and it says so", () => {
     expect(tooManyValuesSay(linesSaid([lineSaid(0, "zz-Bea")])!, "check")).toBe(
-      '1 line will be left out because it has more values than headings: line 2 (zz-Bea). If a handicap is written with a comma, such as 12,4, put it in quotes ("12,4") or save the file with semicolons, then choose the file again.',
+      '1 line will be left out because it has more values than headings: line 2 (zz-Bea). If a handicap is written with a comma, such as 12,4, put it in quotes ("12,4") or save the file with semicolons, then choose the file again. If a line has a tick or a note to the right of the table, give that column a heading or clear it.',
     );
   });
 });
