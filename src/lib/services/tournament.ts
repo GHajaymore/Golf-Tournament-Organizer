@@ -3076,7 +3076,7 @@ export async function loadEventStateUncached(
       ranked: false,
       rank: 0,
       missedCut: "",
-      withdrew: p.status === "withdrawn",
+      withdrew: false,
       disqualified: p.status === "disqualified",
     }))
     .sort((x, y) => Number(!!x.disqualified) - Number(!!y.disqualified) || compareOnBasis(x, y, rankingBasis));
