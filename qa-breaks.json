@@ -1,0 +1,96 @@
+[
+  {
+    "what": "B5: B12 the answer is not on the form",
+    "file": "src/components/LoginPanel.tsx",
+    "from": "              {SIGNUP_KINDS.map((k) => (",
+    "to": "              {SIGNUP_KINDS.filter((k) => k.value !== SIGNUP_PLAYER).map((k) => (",
+    "unit": [
+      "src/lib/__tests__/i-play-is-an-answer-at-sign-up.test.tsx"
+    ],
+    "spec": "e2e/i-play-i-dont-run-a-club.spec.ts",
+    "project": "small-phone"
+  },
+  {
+    "what": "B5: B13 I play is already chosen when the form opens",
+    "file": "src/components/LoginPanel.tsx",
+    "from": "useState<SignUpAnswer | \"\">(\"\")",
+    "to": "useState<SignUpAnswer | \"\">(SIGNUP_PLAYER)",
+    "unit": [
+      "src/lib/__tests__/i-play-is-an-answer-at-sign-up.test.tsx"
+    ],
+    "spec": "e2e/i-play-i-dont-run-a-club.spec.ts",
+    "project": "small-phone"
+  },
+  {
+    "what": "B5: B14 somebody who only plays is asked for a discount code",
+    "file": "src/components/LoginPanel.tsx",
+    "from": "          kind !== SIGNUP_PLAYER &&",
+    "to": "          kind !== \"personal\" &&",
+    "unit": [
+      "src/lib/__tests__/i-play-is-an-answer-at-sign-up.test.tsx"
+    ],
+    "spec": "e2e/i-play-i-dont-run-a-club.spec.ts",
+    "project": "small-phone"
+  },
+  {
+    "what": "B4: the words before the press forget the waiting list",
+    "file": "src/lib/domain/roster-entry.ts",
+    "from": "  const now = places === null ? n : Math.min(n, Math.max(0, places));",
+    "to": "  const now = places === null ? n : Math.max(n, Math.max(0, places));",
+    "unit": [
+      "src/lib/domain/__tests__/roster-entry.test.ts"
+    ],
+    "spec": "e2e/whole-roster-in-one-press.spec.ts",
+    "project": "desktop",
+    "grep": "one press puts the whole roster in"
+  },
+  {
+    "what": "B4: the older forms open with nothing chosen again",
+    "file": "src/lib/domain/start-from.ts",
+    "from": "  if (template.blank) return \"single\";",
+    "to": "  if (template.blank) return \"\";",
+    "unit": [
+      "src/lib/domain/__tests__/start-from.test.ts"
+    ],
+    "spec": "e2e/whole-roster-in-one-press.spec.ts",
+    "project": "desktop",
+    "grep": "Home's Create tournament"
+  },
+  {
+    "what": "B4: Home keeps no way to a new tournament while one is on",
+    "file": "src/app/(app)/dashboard/page.tsx",
+    "from": "{mayCreate && createHere.length === 0 && (",
+    "to": "{mayCreate && createHere.length > 99 && (",
+    "unit": [
+      "src/lib/__tests__/one-create-four-doors.test.ts"
+    ],
+    "spec": "e2e/whole-roster-in-one-press.spec.ts",
+    "project": "desktop",
+    "grep": "Home's Create tournament"
+  },
+  {
+    "what": "B4: the one press is bare: with no signal the error page takes the screen",
+    "file": "src/components/RosterPicker.tsx",
+    "from": "await inWords(() => addWholeRosterToEvent(everybody), A_PRESS)",
+    "to": "await addWholeRosterToEvent(everybody)",
+    "unit": [
+      "src/lib/__tests__/roster-picker-says-it-first.test.tsx",
+      "src/lib/__tests__/a-failed-press-keeps-the-screen.test.ts"
+    ],
+    "spec": "e2e/whole-roster-in-one-press.spec.ts",
+    "project": "desktop",
+    "grep": "one press puts the whole roster in"
+  },
+  {
+    "what": "B4: the names left out are not shown after the one press",
+    "file": "src/components/RosterPicker.tsx",
+    "from": "setLeftOut(r.leftOut);",
+    "to": "setLeftOut(r.leftOut.slice(0, 0));",
+    "unit": [
+      "src/lib/__tests__/roster-picker-says-it-first.test.tsx"
+    ],
+    "spec": "e2e/whole-roster-in-one-press.spec.ts",
+    "project": "desktop",
+    "grep": "one press puts the whole roster in"
+  }
+]
