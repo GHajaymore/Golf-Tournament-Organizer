@@ -12,7 +12,8 @@ import { useKeepingPreview } from "@/lib/use-keeping-preview";
 import { consoleUrl, type ConsoleMode } from "@/lib/console-url";
 import { Icon } from "../Icon";
 import { PanelLoading, orNeedsSignal } from "../LazyPanel";
-import type { LaunchConfirm as LaunchConfirmType, LaunchSummary } from "../launch/LaunchConfirm";
+import type { PublishLines } from "@/lib/domain/publish-lines";
+import type { LaunchConfirm as LaunchConfirmType, LaunchSummary, PublishLook } from "../launch/LaunchConfirm";
 
 /**
  * THE DIALOG IS LOADED WHEN IT IS PRESSED, NOT WITH THE SHELL. The stepper is drawn on every console screen, and Next sends the
@@ -22,6 +23,26 @@ import type { LaunchConfirm as LaunchConfirmType, LaunchSummary } from "../launc
  * boundary) with `PanelLoading` while it comes. Not `next/dynamic`: its runtime is 2 KB more on every screen and this needs none of it.
  */
 const loadDialog = () => orNeedsSignal(() => import("../launch/LaunchConfirm").then((m) => m.LaunchConfirm));
+/**
+ * THE BOX'S NEW LOOK COMES WITH IT, AND ONLY WHERE THE NEW HOME IS SHOWN (K7, H2 step 3). The layout hands the look's lines
+ * (`PublishDialog.box`) only then; without them this is never asked, so a screen of today's is sent nothing of the look, pressed
+ * or not. Loaded beside the dialog in the same press, as a part of its own.
+ */
+const loadLook = () => orNeedsSignal(() => import("../launch/BoxLook").then(({ PublishBoxLook }) => PublishBoxLook));
+
+type Loaded = { Dialog: typeof LaunchConfirmType; Box: PublishLook["Box"] | null };
+
+/** The publish box, loaded when it is first pressed: the dialog, and its look where the lines for one were handed in. */
+function usePublishBox(looked: boolean): [Loaded | null, () => void] {
+  const [got, setGot] = useState<Loaded | null>(null);
+  const load = () => {
+    if (!got) void Promise.all([loadDialog(), looked ? loadLook() : null]).then(([Dialog, Box]) => setGot({ Dialog, Box }));
+  };
+  return [got, load];
+}
+
+/** The look as the box takes it: the box and the rule's lines, one hand-in (`PublishLook`), or none. */
+const lookOf = (got: Loaded, box: PublishLines | null): PublishLook | null => (got.Box && box ? { Box: got.Box, ...box } : null);
 
 /**
  * Where it is drawn: the Home box, the old phone's one-line strip, the desktop rail (RD-15), or the Now line at the phone's foot (RD-16).
@@ -47,6 +68,11 @@ export interface PublishDialog {
   enabled: boolean;
   refusal: string | null;
   wayOut: { says: string; href: string } | null;
+  /**
+   * The new look's ruled lines and whether Publish is refused (`publishLinesFor`, worked on the server once): handed in only
+   * where the new Home is shown, null on every screen of today's. The rule itself is never sent: this is its answer.
+   */
+  box: PublishLines | null;
 }
 
 /**
@@ -93,7 +119,7 @@ export function NowPress({
   const path = usePathname();
   const keep = useKeepingPreview();
   const [openOn, setOpenOn] = useState<string | null>(null);
-  const [Dialog, setDialog] = useState<typeof LaunchConfirmType | null>(null);
+  const [got, load] = usePublishBox(!!publish?.box);
   const confirming = openOn === path;
   const door = job.door;
   if (!job.enabled || !job.action) return null;
@@ -133,7 +159,7 @@ export function NowPress({
 
   const press = () => {
     setOpenOn(path);
-    if (!Dialog) void loadDialog().then((C) => setDialog(() => C));
+    load();
   };
   return (
     <span data-now-press="" data-act={door.kind === "press" ? door.act : "go"} data-variant={variant}>
@@ -144,7 +170,7 @@ export function NowPress({
       {confirming &&
         publish &&
         createPortal(
-          Dialog ? <Dialog summary={publish.summary} launchOpen={publish.launchOpen} lists={publish.lists} drawn={publish.drawn} previewMode={previewMode} onClose={() => setOpenOn(null)} /> : <PanelLoading />,
+          got ? <got.Dialog summary={publish.summary} launchOpen={publish.launchOpen} lists={publish.lists} drawn={publish.drawn} previewMode={previewMode} look={lookOf(got, publish.box)} onClose={() => setOpenOn(null)} /> : <PanelLoading />,
           themed(),
         )}
     </span>
@@ -170,7 +196,7 @@ export function LaunchOffer({
   const path = usePathname();
   const keep = useKeepingPreview();
   const [openOn, setOpenOn] = useState<string | null>(null);
-  const [Dialog, setDialog] = useState<typeof LaunchConfirmType | null>(null);
+  const [got, load] = usePublishBox(!!publish.box);
   const cls = variant === "primary" ? "btn btn-secondary ls-now-press" : PLAIN[variant];
   const words = (
     <>
@@ -198,7 +224,7 @@ export function LaunchOffer({
   }
   const press = () => {
     setOpenOn(path);
-    if (!Dialog) void loadDialog().then((C) => setDialog(() => C));
+    load();
   };
   return (
     <span data-now-press="" data-act="publish" data-variant={variant}>
@@ -207,7 +233,7 @@ export function LaunchOffer({
       </button>
       {openOn === path &&
         createPortal(
-          Dialog ? <Dialog summary={publish.summary} launchOpen={publish.launchOpen} lists={publish.lists} drawn={publish.drawn} previewMode={previewMode} onClose={() => setOpenOn(null)} /> : <PanelLoading />,
+          got ? <got.Dialog summary={publish.summary} launchOpen={publish.launchOpen} lists={publish.lists} drawn={publish.drawn} previewMode={previewMode} look={lookOf(got, publish.box)} onClose={() => setOpenOn(null)} /> : <PanelLoading />,
           themed(),
         )}
     </span>

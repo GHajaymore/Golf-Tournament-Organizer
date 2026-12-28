@@ -20,6 +20,7 @@ import { ConsoleFrameLazy } from "@/components/shell/ConsoleFrameLazy";
 import { PhoneBarLazy, PhoneFootLazy } from "@/components/shell/PhoneFrameLazy";
 import { PublishedLine } from "@/components/next/PublishedLine";
 import { launchShellFor } from "@/lib/services/launch-shell";
+import { publishLinesFor } from "@/lib/services/publish-lines";
 import { navFlagsOf } from "@/lib/domain/default-board-is";
 import { previewModeOf } from "@/lib/console-url";
 import { playStepFor, trackFrom } from "@/lib/domain/lifecycle-track";
@@ -297,11 +298,23 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     track && publishable && event && roundState && told && session.viewRole === "admin" && !archivedWords
       ? await launchShellFor({ event, state: roundState, told, settings: settingsOf(event) })
       : null;
+  // THE NEW PUBLISH BOX'S LINES (K7, H2): worked here once, by the one rule, and only where the new Home is shown and the box is
+  // handed to somebody. Every screen of today's asks nothing and is handed null.
+  const publishBox =
+    publishDialog && merges.has("home") && event && roundState && told && next
+      ? await publishLinesFor({
+          eventId: event.id,
+          state: roundState,
+          told,
+          stops: next.stops,
+          launch: { enabled: publishDialog.action.enabled, refusal: publishDialog.action.disabledBecause, wayOut: publishDialog.action.wayOut },
+        })
+      : null;
   const press = {
     mayPress: session.viewRole !== "player",
     archived: archivedWords,
     homeShown: merges.has("home"),
-    publish: publishDialog ? { label: publishDialog.action.label, summary: publishDialog.summary, launchOpen: publishDialog.launchOpen, lists: publishDialog.lists, drawn: publishDialog.drawn, enabled: publishDialog.action.enabled, refusal: publishDialog.action.disabledBecause, wayOut: publishDialog.action.wayOut } : null,
+    publish: publishDialog ? { label: publishDialog.action.label, summary: publishDialog.summary, launchOpen: publishDialog.launchOpen, lists: publishDialog.lists, drawn: publishDialog.drawn, enabled: publishDialog.action.enabled, refusal: publishDialog.action.disabledBecause, wayOut: publishDialog.action.wayOut, box: publishBox } : null,
     previewMode,
     // The track's doors that refuse this person (an assistant, Event details): what is next is still said, without its button.
     shut: track ? shutTo(track, session.viewRole) : [],

@@ -453,6 +453,20 @@ describe("nobody is sent the new look until a box in it is opened", () => {
       expect(src, f).not.toContain("BOX_CSS");
     }
   });
+  it("the Now press hands the Publish box its look only where the lines for one came with it, and loads it when pressed", () => {
+    const src = readSource("src/components/next/NowPress.tsx");
+    // Loaded by a press, as a part of its own; never asked for unless the layout handed the lines in (the new Home is shown).
+    expect(src).toContain('import("../launch/BoxLook").then(({ PublishBoxLook }) => PublishBoxLook)');
+    expect(src).toContain("looked ? loadLook() : null");
+    expect(src).toContain("usePublishBox(!!publish?.box)");
+    expect(src).toContain("usePublishBox(!!publish.box)");
+    // Both presses hand the box the look and its lines as ONE thing, or no look at all.
+    expect(src.match(/look=\{lookOf\(got, publish\.box\)\}/g)).toHaveLength(2);
+    expect(src).toContain("got.Box && box ? { Box: got.Box, ...box } : null");
+    // The lines are the server's answer: the type only, never the rule.
+    expect(src).toContain('import type { PublishLines } from "@/lib/domain/publish-lines";');
+    expect(src).toContain("box: PublishLines | null;");
+  });
   it("the status card, which is today's Home, hands neither box a look", () => {
     const src = readSource("src/components/LifecycleBar.tsx");
     expect(src).toContain("<FinalConfirm");

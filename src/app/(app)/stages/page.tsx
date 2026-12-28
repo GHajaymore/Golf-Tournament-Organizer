@@ -70,7 +70,7 @@ import { findFormat, needsTeams, sideSizeRange } from "@/lib/formats";
 import { teamEntryChoices, resolveTeamEntry, sideOnlyCost, teamEntryFixedReason } from "@/lib/domain/team-entry";
 import { effectiveAllowance, effectiveCountBest, recommendedAllowance, snakeDraw } from "@/lib/services/teams";
 import type { RoundScoringInfo } from "@/components/RoundTeamScoring";
-import { bestBallAllowanceSaid, individualAllowanceFor, isSinglesMatchRound, roundListPricing, type BestBallSheetPriced } from "@/lib/round-allowance";
+import { bestBallAllowanceSaid, individualAllowanceFor, isSinglesMatchRound, roundListPricing, teamAllowanceSet, type BestBallSheetPriced } from "@/lib/round-allowance";
 import { roundSplitShares } from "@/lib/round-allowance-words";
 import { drawBrackets, isBracketMode } from "@/lib/domain/bracket";
 import { dayAtClubForEvent } from "@/lib/services/club-clock";
@@ -106,7 +106,8 @@ function teamScoringFor(s: {
   scoreInput: string;
   scoringBasis: string;
 }, bestBallSheet: BestBallSheetPriced | null): RoundScoringInfo | null {
-  if (!needsTeams(s.format)) return null;
+  const set = teamAllowanceSet(s);
+  if (!set) return null;
   const f = findFormat(s.format);
   const declared = f.weightsBySideSize?.[f.sideSize] ?? null;
   return {
@@ -122,12 +123,12 @@ function teamScoringFor(s: {
     name: f.name,
     allowance: effectiveAllowance(s.format, s.handicapAllowance, s.type),
     recommendedAllowance: recommendedAllowance(s.format, s.type),
-    allowanceOverridden: s.handicapAllowance > 0,
+    allowanceOverridden: set.allowanceOverridden,
     allowanceIsConvention: !!f.allowanceIsConvention,
     bestBall: bestBallAllowanceSaid(s, bestBallSheet),
     recommendedShares: declared,
     shares: roundSplitShares(s),
-    sharesOverridden: s.allowanceWeights.length === f.sideSize,
+    sharesOverridden: set.sharesOverridden,
     countBest: f.engine === "team-aggregate" ? effectiveCountBest(s.format, s.countBest) : null,
     countBestOverridden: s.countBest > 0,
     maxSide: sideSizeRange(s.format).max,
