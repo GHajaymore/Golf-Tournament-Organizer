@@ -7,6 +7,7 @@ import {
   duplicateColumns,
   csvSizeRefusal,
   csvRowsRefusal,
+  fileRefusal,
   emailCell,
   handicapIdCell,
   memberNumberCell,
@@ -123,13 +124,17 @@ describe("one reader of a file, and no second one (K4-A, 27 Dec 2026)", () => {
   const reader = readSource("src", "lib", "csv.ts");
 
   it("the character between cells is decided in one place, from the heading line, and the splitter is always told it", () => {
-    // One call of `delimiterOf`, in `parseCsv`, on the heading line; and every call of the splitter is handed that answer.
+    // One call of `delimiterOf`, in `parseCsv`; and the one scanner of the file is handed that answer.
     expect(reader.match(/\bdelimiterOf\(/g), "delimiterOf: its definition and one call").toHaveLength(2);
-    expect(reader).toMatch(/const delimiter = delimiterOf\(lines\[0\]\);/);
-    const calls = reader.match(/\bsplitCsvLine\([^)]*\)/g) ?? [];
-    // CONTROL: the definition and both calls are seen.
-    expect(calls.length).toBeGreaterThanOrEqual(3);
-    expect(calls.filter((c) => !/^splitCsvLine\((line: string, delimiter: Delimiter|[\w.[\]]+, delimiter)\)$/.test(c))).toEqual([]);
+    expect(reader).toMatch(/const delimiter = delimiterOf\(csv\);/);
+    const calls = reader.match(/\brecordsOf\([^)]*\)/g) ?? [];
+    // Its definition; the question itself, which weighs all three; and the two that are told the answer.
+    expect(calls).toEqual([
+      "recordsOf(text: string, separators: readonly Delimiter[])",
+      "recordsOf(text, SEPARATORS)",
+      "recordsOf(line, [delimiter])",
+      "recordsOf(csv, [delimiter])",
+    ]);
   });
 
   it("no importer splits a line itself, or decides the character again", () => {
@@ -140,6 +145,28 @@ describe("one reader of a file, and no second one (K4-A, 27 Dec 2026)", () => {
       expect(src, at).toMatch(/from "(@\/lib|\.\.)\/csv"/);
       expect(src.match(/\bsplitCsvLine\b|\bsplitCsvRecords\b|\bdelimiterOf\b|\bnormalizeDelimiters\b/g) ?? [], at).toEqual([]);
       expect(src.match(/\.split\(\s*(["'`])(,|;|\\t)\1\s*\)/g) ?? [], `${at}: a line split by hand`).toEqual([]);
+    }
+  });
+
+  it("every importer asks whether the file could be read to its end, straight after it is parsed, on the server for a file of people", () => {
+    for (const [parts, asks] of [[["src", "app", "actions", "roster.ts"], "fileRefusal"], [["src", "app", "actions", "tournament.ts"], "fileRefusal"], [["src", "lib", "domain", "score-import.ts"], "brokenRefusal"]] as const) {
+      const src = readSource(...parts);
+      const at = parts[parts.length - 1];
+      expect(src.match(/\bparseCsv\(/g), `${at}: a file parsed`).toHaveLength(1);
+      expect(src, at).toMatch(new RegExp(`const table = parseCsv\\(csv\\);[\\s\\S]{0,260}\\b${asks}\\(table\\)`));
+      // And no line is numbered from a row's place.
+      expect(src.match(/\blineSaid\((?!table\.lines\[|p\.line,)/g) ?? [], `${at}: a line numbered by hand`).toEqual([]);
+    }
+  });
+
+  it("every screen that takes a list reads its letters in one place, and none by the browser's own reading, which loses them", () => {
+    const SCREENS = ["ImportMembers.tsx", "RosterClient.tsx", "RegistrationClient.tsx", "ScoreImport.tsx"];
+    for (const at of SCREENS) {
+      const src = readSource("src", "components", at);
+      // CONTROL: the screen has a file box, and asks the one reader.
+      expect(src, at).toMatch(/type(=| = )"file"/);
+      expect(src, at).toMatch(/\b(readListFile|textFromBytes)\(/);
+      expect(src.match(/\bfile\s*\.text\(/g) ?? [], `${at}: its own reading`).toEqual([]);
     }
   });
 
@@ -175,12 +202,37 @@ describe("one reader of a file, and no second one (K4-A, 27 Dec 2026)", () => {
     expect(reader).toMatch(/export function doubledColumns\(table: CsvTable\)[\s\S]*?duplicateColumns\(table\)/);
   });
 
+  it("whether a line is a person is one answer, asked by both importers before they read it, and what is not is named by one collector", () => {
+    const roster = readSource("src", "app", "actions", "roster.ts");
+    const entries = readSource("src", "app", "actions", "tournament.ts");
+    const plan = readSource("src", "lib", "domain", "csv-signups.ts");
+    expect(roster.match(/\blineIs\(/g), "the member import").toHaveLength(1);
+    expect(plan.match(/\blineIs\(/g), "the plan of an entry list").toHaveLength(1);
+    expect(roster.match(/\blinesNotPeople\(/g), "the member import").toHaveLength(1);
+    expect(entries.match(/\blinesNotPeople\(/g), "Check the list, and the entry import").toHaveLength(2);
+    for (const [at, src] of [["roster.ts", roster], ["tournament.ts", entries], ["csv-signups.ts", plan]] as const) {
+      expect(src.match(/\b(nameFrom|namedOn|tooManyValues)\(table\b/g) ?? [], `${at}: a name read past lineIs`).toEqual([]);
+    }
+    // A casual round's few places are counted against people, not lines.
+    expect(entries).toMatch(/casualRoundFull\(event, peopleIn\(table\)\)/);
+  });
+
+  it("the headings nothing was read under come from one place, on Members and on Entries", () => {
+    const roster = readSource("src", "app", "actions", "roster.ts");
+    const entries = readSource("src", "app", "actions", "tournament.ts");
+    for (const [at, src] of [["the member import", roster], ["the entry list", entries]] as const) expect(src.match(/\bunusedHeadings\(table\)/g), at).toHaveLength(1);
+    expect(entries.match(/\.\.\.read\.ignored\b/g), "Check the list, and the import").toHaveLength(2);
+    for (const at of ["RosterClient.tsx", "RegistrationClient.tsx", "EntryListAnswer.tsx"]) {
+      expect(readSource("src", "components", at).match(/\bignoredColumnsSay\(/g), at).toHaveLength(1);
+    }
+  });
+
   it("12,4 not quoted on a line that is not too long is one answer: the readers ask it, and the three importing places say it through one saying", () => {
     const roster = readSource("src", "app", "actions", "roster.ts");
     const entries = readSource("src", "app", "actions", "tournament.ts");
     // The answer is asked by the one place both cell readers take a row through, so no importer can read a struck cell by another road.
     expect(reader).toMatch(/function cellsRead\(table: CsvTable, row: string\[\]\)[^}]*commaInHandicap\(table, row\)/);
-    expect(reader.match(/const written = cellsRead\(table, row\);/g), "cell and cellHolding").toHaveLength(2);
+    expect(reader.match(/const written = cellsRead\(table, row\);/g), "cell, cellHolding and namedOn").toHaveLength(3);
     // Each importing place asks the same answer for what it names, and says it through the one saying.
     expect(roster.match(/\bcommaInHandicap\(/g), "the member import").toHaveLength(1);
     expect(entries.match(/\bcommaInHandicap\(/g), "Check the list, and the entry import").toHaveLength(2);
@@ -311,12 +363,12 @@ describe("D6 — a newline inside a quoted cell", () => {
     expect(nameFrom(t, t.rows[0])).toBe("Tom");
   });
 
-  it("does not hang or lose data on an unterminated quote", () => {
-    // A truncated download. It must degrade to one long field rather than
-    // dropping rows silently.
+  it("does not hang on an unterminated quote, and reads nobody rather than losing somebody", () => {
+    // A truncated download. It was read as one long cell, and Sam was gone without a word: now the file is refused, by the line the
+    // quote mark opens on (28 Dec 2026).
     const t = table('Name,Notes\nTom,"never closed\nSam,also here');
-    expect(t.rows).toHaveLength(1);
-    expect(nameFrom(t, t.rows[0])).toBe("Tom");
+    expect([t.rows, t.lines, t.broken]).toEqual([[], [], 2]);
+    expect(fileRefusal(t)).toMatch(/^Line 2 has a quote mark/);
   });
 });
 

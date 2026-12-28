@@ -139,3 +139,46 @@ describe("the member import and two phone columns", () => {
     expect([r.error, r.imported, r.columnsSaid]).toEqual([undefined, 1, undefined]);
   });
 });
+
+/** 28 Dec 2026: 9 or 18 holes in two columns is half the strokes or twice them; a member number of zeros is none. By both doors. */
+describe("the other columns, on both imports", () => {
+  const list = (...rows: string[]) => rows.join("\n");
+  /** The file through Members, and then through Check the list and the import of a tournament of another club. */
+  async function bothDoors(label: string, csv: string) {
+    const a = await aClub(`${label} m`);
+    const m = await importCsvMembers(csv);
+    const members = await prisma.member.findMany({ where: { organizationId: a.orgId }, orderBy: { name: "asc" }, select: { name: true, memberNumber: true, handicapType: true, notes: true } });
+    const b = await aClub(`${label} e`);
+    const seen = await previewCsvSignups(csv);
+    const e = await importCsvSignups(csv);
+    return { m, members, seen, e, entered: await prisma.player.count({ where: { eventId: b.eventId } }) };
+  }
+
+  it("Holes and Handicap type both filled: refused on both, and nobody goes in", async () => {
+    const TWO = 'The columns "Holes" and "Handicap type" both give 9 or 18 holes, so nothing was imported: we will not guess which is right. Delete the column you do not want and upload the file again.';
+    const r = await bothDoors("holes", list("Name,Handicap,Holes,Handicap type", `${n("Ann")},6.2,18,9`));
+    expect([r.m.error, r.seen.ok ? "read" : r.seen.error, r.e.error, r.members, r.entered]).toEqual([TWO, TWO, TWO, [], 0]);
+  });
+
+  it("control: Handicap type empty in every row, and Holes says nine: a nine-hole handicap, and said", async () => {
+    const r = await bothDoors("one holes", list("Name,Handicap,Holes,Handicap type", `${n("Ann")},6.2,9,`));
+    const USED = ["Handicap type has nothing in it, so Holes was used."];
+    expect([r.m.error, r.members.map((x) => x.handicapType), r.m.columnsSaid, r.e.columnsSaid, r.entered]).toEqual([undefined, ["9"], USED, USED, 1]);
+  });
+
+  it("a Member no column of zeros beside a filled Member number: read and said, and never refused", async () => {
+    const r = await bothDoors("zeros", list("Name,Member no,Member number,Handicap", `${n("Ann")},0,101,12`, `${n("Ben")},000,102,14`));
+    const USED = ["Member no has nothing in it, so Member number was used."];
+    expect([r.m.error, r.members.map((x) => x.memberNumber), r.m.columnsSaid]).toEqual([undefined, ["101", "102"], USED]);
+    expect([r.seen.ok && r.seen.columnsSaid, r.e.columnsSaid, r.entered]).toEqual([USED, USED, 2]);
+  });
+
+  it("a heading nobody knows is named by both, before the import and after it; Notes go on Members, and Entries says it keeps none", async () => {
+    const r = await bothDoors("unknown", list("Name,Playing Hcp,Notes", `${n("Ann")},12,zz-buggy`));
+    expect([r.m.unknownColumns, r.m.columnsSaid, r.members.map((x) => x.notes)]).toEqual([["Playing Hcp"], undefined, ["zz-buggy"]]);
+    expect(r.seen.ok && [r.seen.unknownColumns, r.seen.columnsSaid]).toEqual([["Playing Hcp"], ["Notes are not kept on Entries."]]);
+    expect([r.e.imported, r.e.unknownColumns, r.e.columnsSaid]).toEqual([1, ["Playing Hcp"], ["Notes are not kept on Entries."]]);
+    const plain = await bothDoors("known", list("Name,Handicap,Notes", `${n("Ann")},12,N/A`));
+    expect([plain.e.imported, plain.e.unknownColumns, plain.e.columnsSaid], "control: nothing to say").toEqual([1, undefined, undefined]);
+  });
+});

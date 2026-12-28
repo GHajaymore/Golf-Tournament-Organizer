@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { delimiterOf, splitCsvLine, parseCsv, handicapCell, tooManyValues, doubledColumns, nameFrom, commaInHandicap, saidCell, emailCell, handicapIdCell, memberNumberCell } from "@/lib/csv";
+import { delimiterOf, splitCsvLine, parseCsv, fileRefusal, runsOnLines, lineIs, linesNotPeople, namedOn, peopleIn, unusedHeadings, cell, type LineNo, handicapCell, tooManyValues, doubledColumns, nameFrom, commaInHandicap, saidCell, emailCell, handicapIdCell, memberNumberCell } from "@/lib/csv";
 import { parseHandicapInput } from "@/lib/domain/registration-intake";
-import { commaHandicapsSay, commaLine, inOneLine, lineSaid, linesSaid, tooManyValuesSay, unreadFiguresSay, type LineSaid } from "@/lib/domain/left-out-words";
+import { commaHandicapsSay, commaLine, inOneLine, lineSaid, linesSaid, ignoredColumnsSay, inFieldSay, noNameSay, runsOnSay, tooManyValuesSay, totalsSay, unreadFiguresSay, type LineSaid } from "@/lib/domain/left-out-words";
 
 /**
  * A MEMBER OR ENTRY FILE AS A CLUB REALLY HAS IT (K4-A, row N2; Golf Product Lead rulings of 27 Dec 2026, nos. 8, 9 and 10).
@@ -16,6 +16,8 @@ import { commaHandicapsSay, commaLine, inOneLine, lineSaid, linesSaid, tooManyVa
  */
 
 const table = (csv: string) => parseCsv(csv)!;
+/** A line's own number, as the reader gives it. */
+const ln = (n: number) => n as LineNo;
 /** The handicap of each row, as the importers read it: the cell through the one reader. */
 const figures = (csv: string) => {
   const t = table(csv);
@@ -106,6 +108,146 @@ describe("which character separates the cells: asked of the heading line, once",
   });
 });
 
+/**
+ * A QUOTE MARK IS A QUOTE MARK ONLY WHERE A CELL STARTS, AND A LINE HAS ITS OWN NUMBER (28 Dec 2026). By hand, from the files as
+ * written: `5" putter` is a golfer's club and five inches, never the start of a cell, and everybody's figure is the one on their own line.
+ */
+describe("a quote mark opens a cell only at the cell's start", () => {
+  it('5" putter in the notes is a letter: Ann plays off her own 10 and Ben, off 24, is not lost', () => {
+    const t = table('Name,Notes,Handicap\nzz Ann,5" putter,10\nzz Ben,6" putter,24');
+    expect(t.rows).toEqual([["zz Ann", '5" putter', "10"], ["zz Ben", '6" putter', "24"]]);
+    expect(fileRefusal(t)).toBeNull();
+    expect(runsOnLines(t)).toEqual([]);
+  });
+
+  it("a cell in quotes is read with spaces round it, a byte-order mark before it, and two marks inside it as one", () => {
+    expect(table('Name,Notes,Handicap\nzz Ann,"5"" putter",10').rows).toEqual([["zz Ann", '5" putter', "10"]]);
+    expect(table('Name,Notes,Handicap\nzz Ann, "a, b" ,10').rows).toEqual([["zz Ann", "a, b", "10"]]);
+    expect(table('\uFEFF"Name","Handicap"\r\n"zz Ann","10"\r\n')).toMatchObject({ headers: ["Name", "Handicap"], rows: [["zz Ann", "10"]] });
+  });
+
+  it("a cell not closed at its end: no rows at all, and the line it opens on is said", () => {
+    const REFUSED = (line: number) =>
+      `Line ${line} has a quote mark (") that opens a cell and is not closed at its end, so nothing was imported: we cannot tell where the cell ends. Close it or take it out, and upload the file again.`;
+    const unread = (csv: string) => {
+      const t = table(csv);
+      return [t.rows, t.lines, fileRefusal(t)];
+    };
+    // Never closed, on line 2.
+    expect(unread('Name,Notes,Handicap\nzz Ann,"tall,10\nzz Ben,x,24')).toEqual([[], [], REFUSED(2)]);
+    // Words after the mark that closes, on line 3.
+    expect(unread('Name,Handicap\nzz Cal,9\n"zz Ann" Hale,10')).toEqual([[], [], REFUSED(3)]);
+    // In the second cell of a record that began on line 2 and runs to line 3: the line the mark is on, not the record's.
+    expect(unread('Name,Notes,Handicap\nzz Ann,"one\ntwo","tall')).toEqual([[], [], REFUSED(3)]);
+    // In the heading itself, whatever character separates it: what stands before the mark says which.
+    for (const c of [",", ";", "\t"]) expect(unread(`Name${c}"Handicap\nzz Ann${c}12`), JSON.stringify(c)).toEqual([[], [], REFUSED(1)]);
+  });
+
+  it("a letter lost before the file reached us: refused for a file of people, and its line is said; the same letters whole are read", () => {
+    const t = table("Name,Handicap\n\nzz Ann,10\nzz N\uFFFD\uFFFDez,24");
+    expect([t.lost, fileRefusal(t)]).toEqual([
+      4,
+      'Line 4 has a letter that was lost when the file was saved (\uFFFD), so nothing was imported. Correct the letter on that line, or export the list again as "CSV UTF-8", and upload the file.',
+    ]);
+    expect(table("Name,Handicap\nzz Núñez,24")).toMatchObject({ rows: [["zz Núñez", "24"]], lost: null });
+  });
+
+  it("the character between cells is still the heading's own, and a mark in the middle of a heading is a letter", () => {
+    expect(delimiterOf('Name;Putter (5");Handicap')).toBe(";");
+    expect(delimiterOf("\n\n,,\nName;Email;Handicap\nzz Ann,a,b,c,d,e")).toBe(";");
+  });
+});
+
+describe("the line a row is on is the text's own number", () => {
+  it("blank lines, a line of empty cells and line breaks inside quotes are counted, and \\r\\n is one", () => {
+    // Heading 1; blank 2; Ann 3; ",," 4; Bea 5 and 6 (a line break in her notes); Cal 7.
+    const t = table('Name,Notes,Handicap\n\nzz Ann,x,1\n,,\nzz Bea,"one\ntwo",2\nzz Cal,y,3');
+    expect(t.rows.map((r) => r[0])).toEqual(["zz Ann", "zz Bea", "zz Cal"]);
+    expect(t.lines).toEqual([3, 5, 7]);
+    // The same file from Windows, and from an old Mac.
+    for (const end of ["\r\n", "\r"]) {
+      expect(table(['Name,Notes,Handicap', "", "zz Ann,x,1", ",,", `zz Bea,"one${end}two",2`, "zz Cal,y,3"].join(end)).lines, JSON.stringify(end)).toEqual([3, 5, 7]);
+    }
+    // Two blank lines above the heading move everybody down by two.
+    expect(table("\n\nName,Handicap\nzz Ann,1").lines).toEqual([4]);
+  });
+
+  it("a cell keeps the line break that was inside its quotes", () => {
+    const t = table('Name,Notes\nzz Bea,"one\ntwo"');
+    expect(cell(t, t.rows[0], "notes")).toBe("one\ntwo");
+  });
+});
+
+describe("a quoted cell that runs on over what looks like somebody's line is read, and said", () => {
+  const said = (csv: string) => runsOnSay(runsOnLines(table(csv)));
+  const looks = (line: number, who: string, to: number) =>
+    `Check line ${line} (${who}): a cell in quotes runs on to line ${to}, which looks like a line of its own. If it is, take the quote marks out and import the file again.`;
+
+  it("people on lines shorter than the heading are swallowed too: a name, and something that fits its own heading, is a line of its own", () => {
+    // Bo 5 and Tom 8 are inside Ann's notes; only Ann and Lee are read.
+    expect(said('Name,Handicap,Notes,Phone,Email\nzz Ann,12,"34 shafts\nzz Bo,5\nzz Tom,8,putter 35"\nzz Lee,9')).toEqual([looks(2, "zz Ann", 3)]);
+    expect(said('Name,Handicap,Phone,Notes\nzz Ann,12,"5 putter\nzz Tom,8,"')).toEqual([looks(2, "zz Ann", 3)]);
+    expect(said('Name,Handicap,Phone,Notes\nzz Ann,12,"x\nzz Bo,5\nzz Tom,8"')).toEqual([looks(2, "zz Ann", 3)]);
+    // Each heading by what fits it: an address, a handicap ID, a member number, a phone, and a first and a last name with a figure.
+    expect(said('Name,Email,Notes,Handicap\nzz Ann,ann@example.invalid,"x\nzz Bo,bo@example.invalid"')).toEqual([looks(2, "zz Ann", 3)]);
+    expect(said('Name,GHIN,Notes,Handicap\nzz Ann,7001,"x\nzz Bo,700 2"')).toEqual([looks(2, "zz Ann", 3)]);
+    expect(said('Name;Member number;Notes;Handicap\nzz Ann;101;"x\nzz Bo;A-102"')).toEqual([looks(2, "zz Ann", 3)]);
+    expect(said('Name,Phone,Notes,Handicap\nzz Ann,07700 900111,"x\nzz Bo,07700 900222"')).toEqual([looks(2, "zz Ann", 3)]);
+    expect(said('First name,Last name,Handicap,Notes,Email\nzz Ann,Hale,12,"x\nzz Bo,Moss,5"')).toEqual([looks(2, "zz Ann Hale", 3)]);
+  });
+
+  it("control: an address of two lines says nothing, wherever its column stands", () => {
+    const address = '"Flat 2, High St\nTown, ZZ1 1ZZ"';
+    for (const csv of [
+      `Name,Email,Member number,Handicap,Address\nzz Ann,ann@example.invalid,101,12.4,${address}`,
+      `Name,Address,Email\nzz Ann,${address},ann@example.invalid`,
+      `Name,Address,Handicap\nzz Ann,${address},12.4`,
+      `Name,Address,Handicap,Email\nzz Ann,${address},12.4,ann@example.invalid`,
+      `Name,Address,Phone\nzz Ann,${address},07700 900111`,
+      `Name,Member number,Address\nzz Ann,101,${address}`,
+      `Name,GHIN,Address\nzz Ann,7001,${address}`,
+      `Name,Handicap,Notes\nzz Ann,12,"plays off the yellow tees,\nbuggy, please"`,
+    ]) expect(said(csv), csv).toEqual([]);
+  });
+
+  it("the headings can swallow lines as well, and are named as the headings; a heading written on two lines is only a heading", () => {
+    expect(said('Name,Handicap,"Notes\nzz Ann,12,x"\nzz Tom,8,y')).toEqual([looks(1, "the headings", 2)]);
+    expect(said('\nName,"Handicap\nzz Ann,12\nzz Bo,5"\nzz Tom,8')).toEqual([looks(2, "the headings", 3)]);
+    expect(said('Name,"Notes\nzz Ann,tall"\nzz Tom,y')).toEqual([looks(1, "the headings", 2)]);
+    const t = table('Name,"Handicap\nIndex","Home\r\n  club"\nzz Ann,12.4,Links');
+    expect([t.columns, t.headers, runsOnLines(t)]).toEqual([["name", "handicap", "homeClub"], ["Name", "Handicap Index", "Home club"], []]);
+    expect(parseHandicapInput(handicapCell(t, t.rows[0]))).toEqual(read(12.4));
+  });
+
+  it("Ben's whole line is inside Ann's notes: read as every spreadsheet would, and she is asked to look", () => {
+    const csv = 'Name,Notes,Handicap\nzz Ann,"tall,10\nzz Ben,tall",24';
+    expect(table(csv).rows).toEqual([["zz Ann", "tall,10\nzz Ben,tall", "24"]]);
+    expect(said(csv)).toEqual([
+      "Check line 2 (zz Ann): a cell in quotes runs on to line 3, which looks like a line of its own. If it is, take the quote marks out and import the file again.",
+    ]);
+  });
+
+  it("three lines swallowed, the first of them short: the first that looks whole is the one named", () => {
+    expect(said('Name,Notes,Handicap\nzz Ann,"tall,10\nzz Ben,8\nzz Cal,x,7\nzz Dee,tall",24')).toEqual([
+      "Check line 2 (zz Ann): a cell in quotes runs on to line 4, which looks like a line of its own. If it is, take the quote marks out and import the file again.",
+    ]);
+  });
+
+  it("an address on two lines is one cell and nothing is said, with commas in it or without", () => {
+    expect(said('Name,Address,Handicap\nzz Ann,"Flat 2\n14 High Street",10')).toEqual([]);
+    expect(said('Name,Address,Handicap\nzz Ann,"Flat 2\n14 High Street, zz Town",10')).toEqual([]);
+    // CONTROL: commas in another quoted cell of the line are not counted as cells of it.
+    expect(said('Name,Notes,Handicap\n"Hale, zz Ann","tall,10\nzz Ben,tall",24')).toHaveLength(1);
+  });
+
+  it("two of them are one sentence", () => {
+    const pair = (a: string, b: string) => `zz ${a},"tall,10\nzz ${b},tall",24`;
+    expect(said(`Name,Notes,Handicap\n${pair("Ann", "Ben")}\n${pair("Cal", "Dee")}`)).toEqual([
+      "Check 2 lines: on each a cell in quotes runs on to another line, which looks like a line of its own: line 2 (zz Ann) and line 4 (zz Cal). If it is, take the quote marks out and import the file again.",
+    ]);
+  });
+});
+
 describe("case 3: a handicap written 12,4 in a comma file, not quoted (ruling 8)", () => {
   it("four values under three headings: it cannot be told from a fourth column, so the line is one with too many values", () => {
     const t = table('Name,Email,Handicap\nzz-Bea,bea@example.invalid,12,4\nzz-Cal,cal@example.invalid,"12,4"\nzz-Dan,dan@example.invalid');
@@ -121,24 +263,24 @@ describe("case 3: a handicap written 12,4 in a comma file, not quoted (ruling 8)
   it("the ruled words: one, two, and more than five", () => {
     const TAIL = 'If a handicap is written with a comma, such as 12,4, put it in quotes ("12,4") or save the file with semicolons, then import';
     const NOTE = 'If a line has a tick or a note to the right of the table, give that column a heading or clear it.';
-    expect(tooManyValuesSay(linesSaid([lineSaid(0, "zz-Bea")])!, "import")).toBe(
+    expect(tooManyValuesSay(linesSaid([lineSaid(ln(2), "zz-Bea")])!, "import")).toBe(
       `1 line was left out because it has more values than headings: line 2 (zz-Bea). ${TAIL} that line again. ${NOTE}`,
     );
-    expect(tooManyValuesSay(linesSaid([lineSaid(0, "zz-Bea"), lineSaid(5, "zz-Cal")])!, "import")).toBe(
+    expect(tooManyValuesSay(linesSaid([lineSaid(ln(2), "zz-Bea"), lineSaid(ln(7), "zz-Cal")])!, "import")).toBe(
       `2 lines were left out because they have more values than headings: line 2 (zz-Bea) and line 7 (zz-Cal). ${TAIL} those lines again. ${NOTE}`,
     );
-    const seven = linesSaid(["A", "B", "C", "D", "E", "F", "G"].map((n, i) => lineSaid(i, `zz-${n}`)))!;
+    const seven = linesSaid(["A", "B", "C", "D", "E", "F", "G"].map((n, i) => lineSaid(ln(i + 2), `zz-${n}`)))!;
     expect(seven).toMatchObject({ count: 7 });
     expect(seven.first).toHaveLength(5);
     expect(tooManyValuesSay(seven, "import")).toBe(
       `7 lines were left out because they have more values than headings: line 2 (zz-A), line 3 (zz-B), line 4 (zz-C), line 5 (zz-D), line 6 (zz-E) and 2 more. ${TAIL} those lines again. ${NOTE}`,
     );
     // A line with no name in it is still named, by its number.
-    expect(tooManyValuesSay(linesSaid([lineSaid(3, "")])!, "import")).toContain("line 5. If a handicap");
+    expect(tooManyValuesSay(linesSaid([lineSaid(ln(5), "")])!, "import")).toContain("line 5. If a handicap");
   });
 
   it("at Check the list nothing has been left out yet, and it says so", () => {
-    expect(tooManyValuesSay(linesSaid([lineSaid(0, "zz-Bea")])!, "check")).toBe(
+    expect(tooManyValuesSay(linesSaid([lineSaid(ln(2), "zz-Bea")])!, "check")).toBe(
       '1 line will be left out because it has more values than headings: line 2 (zz-Bea). If a handicap is written with a comma, such as 12,4, put it in quotes ("12,4") or save the file with semicolons, then choose the file again. If a line has a tick or a note to the right of the table, give that column a heading or clear it.',
     );
   });
@@ -187,7 +329,7 @@ describe("a handicap cell, read by the one reader (cases 8 to 13; ruling 9)", ()
 });
 
 describe("a handicap that could not be read is named, in one sentence (case 14)", () => {
-  const cal: LineSaid = lineSaid(3, "zz-Cal", "12..4");
+  const cal: LineSaid = lineSaid(ln(5), "zz-Cal", "12..4");
 
   it("one, on Members: its line as a spreadsheet numbers it, the name, and the cell as it was written", () => {
     expect(cal).toEqual({ line: 5, name: "zz-Cal", cell: "12..4" });
@@ -197,16 +339,16 @@ describe("a handicap that could not be read is named, in one sentence (case 14)"
   });
 
   it("the entry list sends her to Entries, and Check the list says what WILL happen", () => {
-    expect(inOneLine(unreadFiguresSay(linesSaid([lineSaid(4, "zz-Dan", "Scr")])!, "entries"))).toBe(
+    expect(inOneLine(unreadFiguresSay(linesSaid([lineSaid(ln(6), "zz-Dan", "Scr")])!, "entries"))).toBe(
       '1 handicap could not be read and was left blank: line 6, zz-Dan ("Scr"). Type it on Entries.',
     );
-    expect(inOneLine(unreadFiguresSay(linesSaid([cal, lineSaid(4, "zz-Dan", "Scr")])!, "check"))).toBe(
+    expect(inOneLine(unreadFiguresSay(linesSaid([cal, lineSaid(ln(6), "zz-Dan", "Scr")])!, "check"))).toBe(
       '2 handicaps cannot be read and will be left blank: line 5, zz-Cal ("12..4"), line 6, zz-Dan ("Scr"). Correct them in the file, or type them on Entries after the import.',
     );
   });
 
   it("six: the first five by line and name, then and 1 more. One sentence, not six", () => {
-    const six = linesSaid(["A", "B", "C", "D", "E", "F"].map((n, i) => lineSaid(i, `zz-${n}`, `x${i}`)))!;
+    const six = linesSaid(["A", "B", "C", "D", "E", "F"].map((n, i) => lineSaid(ln(i + 2), `zz-${n}`, `x${i}`)))!;
     expect(six.count).toBe(6);
     expect(six.first.map((l) => l.line)).toEqual([2, 3, 4, 5, 6]);
     const say = unreadFiguresSay(six, "members");
@@ -218,7 +360,7 @@ describe("a handicap that could not be read is named, in one sentence (case 14)"
 
   it("none is nothing to say; and a cell is given back as text, and only so much of it", () => {
     expect(linesSaid([])).toBeUndefined();
-    const long = lineSaid(0, `zz-${"n".repeat(200)}`, `<b>${"9".repeat(200)}</b>`);
+    const long = lineSaid(ln(2), `zz-${"n".repeat(200)}`, `<b>${"9".repeat(200)}</b>`);
     expect(long.cell).toBe(`<b>${"9".repeat(17)}…`);
     expect(long.cell.length).toBe(21);
     expect(long.name.length).toBe(81);
@@ -341,6 +483,133 @@ describe("a tee, a member number or a gender in two columns (ruling of 28 Dec, b
 });
 
 /**
+ * WHOSE LINE IT IS (28 Dec 2026). By hand: "Yes", "N/A", "-", "J" and "12" are nobody's name; "Member" and "Guest" say what she is, and
+ * are a name only where the line has no other, because a club does enter "Guest"; Na and No are surnames under First and Last name.
+ */
+describe("whose line this is, and what is said of the column it came from", () => {
+  const names = (csv: string) => {
+    const t = table(csv);
+    return t.rows.map((row) => nameFrom(t, row));
+  };
+  const said = (csv: string) => doubledColumns(table(csv)).said;
+
+  it("Name empty on Ben's line and N/A on Cal's, and Player holds both: both are read, and the lines are said", () => {
+    const csv = "Name,Player\nzz Ann,\n,zz Ben\nN/A,zz Cal";
+    expect(names(csv)).toEqual(["zz Ann", "zz Ben", "zz Cal"]);
+    expect(said(csv)).toEqual(['"Name" was used for names. "Player" was used on 2 lines, where "Name" has none: line 3 (zz Ben) and line 4 (zz Cal).']);
+  });
+
+  it("a Member column of Yes and No beside a first and a last name: she is zz Ann Hale, and never somebody called Yes", () => {
+    const csv = "Member,First name,Last name\nYes,zz Ann,Hale\nNo,zz Ben,Moss";
+    expect(names(csv)).toEqual(["zz Ann Hale", "zz Ben Moss"]);
+    expect(said(csv)).toEqual(['"First name" and "Last name" were used for names. "Member" was not read as a name.']);
+  });
+
+  it("the word Member or Guest loses to any other name on the line, and is the name where it is all there is", () => {
+    const csv = "Member,First name,Last name\nMember,zz Ann,Hale\nGuest,,";
+    expect(names(csv)).toEqual(["zz Ann Hale", "Guest"]);
+    expect(said(csv)).toEqual(['"First name" and "Last name" were used for names. "Member" was used on 1 line, where "First name" and "Last name" have none: line 3 (Guest).']);
+    expect(names("Name,Member\nzz Ann,Guest\nGuest,\nVisitor,Member")).toEqual(["zz Ann", "Guest", "Visitor"]);
+  });
+
+  it("yes, no, N/A and the like, a dash, one character and a cell with no letter in it are nobody", () => {
+    const cells = ["Yes", "no", "N/A", "none", "TBC", "-", "\u2013", "J", "12", "0", "?"];
+    expect(names(["Name,Handicap", ...cells.map((c) => `${c},1`)].join("\n"))).toEqual(cells.map(() => ""));
+    // Two letters are a name, in any alphabet, and so is a surname that looks like a word for nothing.
+    expect(names("Name,Handicap\nJo,1\n\u674E\u660E,2")).toEqual(["Jo", "\u674E\u660E"]);
+    expect(names("First name,Last name\nzz Kim,Na\nzz Lee,No\nN/A,Hale\nzz Ann,-\nJ,\n-,N/A")).toEqual(["zz Kim Na", "zz Lee No", "Hale", "zz Ann", "", ""]);
+  });
+
+  it("two different names on one line: the first is read, and the line is said with both; the same name twice says nothing of it", () => {
+    const csv = "Name,Player\nzz Ann Hale,zz Ann Hale\nzz Cal Moss,ZZ CAL  MOSS\nzz Dee Roe,\nzz Ann Hale,zz Bob Roe";
+    expect(names(csv)[3]).toBe("zz Ann Hale");
+    expect(said(csv)).toEqual([
+      '"Name" was used for names. "Player" was not read as a name.',
+      'Check 1 line with two different names: line 5 was read as zz Ann Hale, and "Player" says zz Bob Roe.',
+    ]);
+    // A first and a last name inside the whole one are the same name; another first name is not.
+    expect(said("Name,First name,Last name\nDr zz Ann Hale,zz Ann,Hale")).toEqual([]);
+    expect(said("Name,First name,Last name\nHale,zz Ann,Hale\nMoss,zz Ben,Moss")).toEqual([
+      'Check 2 lines with two different names: line 2 was read as Hale, and "First name" and "Last name" say zz Ann Hale; line 3 was read as Moss, and "First name" and "Last name" say zz Ben Moss.',
+    ]);
+    expect(namedOn(table(csv), table(csv).rows[3])).toMatchObject({ from: 0, other: { name: "zz Bob Roe", from: 1 } });
+  });
+
+  it("control: one place for names says nothing, and a line that is no person is not among the lines said", () => {
+    expect(said("Name,Handicap\nzz Ann,1\n,2")).toEqual([]);
+    expect(said("Name,Player,Handicap\nzz Ann,,1\n,Total,9")).toEqual(['"Name" was used for names. "Player" was not read as a name.']);
+  });
+});
+
+describe("a line that is only a name, and somebody of it in the field", () => {
+  it("the words, before the import and after it, for one and for several", () => {
+    const one = linesSaid([lineSaid(ln(3), "zz Ann Hale")])!;
+    expect(inFieldSay(one, "import")).toBe(
+      "1 line was left out, because somebody of that name already has an entry and the line has no email, handicap ID or member number: line 3 (zz Ann Hale). If it is a different person, put one of those on that line and import the file again.",
+    );
+    expect(inFieldSay(one, "check")).toContain("1 line will be left out, because");
+    expect(inFieldSay(one, "check")).toContain("put one of those on that line and choose the file again.");
+    expect(inFieldSay(linesSaid([lineSaid(ln(3), "zz Ann Hale"), lineSaid(ln(7), "zz Cal")])!, "import")).toBe(
+      "2 lines were left out, because somebody of each name already has an entry and the lines have no email, handicap ID or member number: line 3 (zz Ann Hale) and line 7 (zz Cal). If one of them is a different person, put one of those on that line and import the file again.",
+    );
+  });
+});
+
+describe("the columns nothing is read from", () => {
+  it("each heading the app does not know is named as the file wrote it, a long one cut; one it knows, or a blank one, is not", () => {
+    expect(unusedHeadings(table(`Name,Section,Notes,,Playing Hcp,${"z".repeat(60)}\nzz Ann,A,x,y,1,2`))).toEqual(["Section", "Playing Hcp", `${"z".repeat(40)}…`]);
+    expect(unusedHeadings(table("Name,Handicap\nzz Ann,1"))).toEqual([]);
+    expect(ignoredColumnsSay(["Section"])).toBe("Ignored column: Section. Rename to a recognised heading and upload again to bring it in.");
+    expect(ignoredColumnsSay(["Section", "Locker"])).toBe("Ignored columns: Section, Locker. Rename to a recognised heading and upload again to bring them in.");
+  });
+});
+
+describe("a line that is not a person is left out and named", () => {
+  const is = (csv: string) => {
+    const t = table(csv);
+    return t.rows.map((row) => lineIs(t, row).is);
+  };
+
+  it("the word for a total alone is a total; a name that holds one, or a line that says who somebody is, is a person", () => {
+    const words = ["Total", "TOTALS", "Subtotal", "Grand total", "Average", "averages", "Avg", "Sum", "Mean", "Total:"];
+    expect(is(["Name,Handicap", ...words.map((w) => `${w},1`)].join("\n"))).toEqual(words.map(() => "total"));
+    expect(is("Name,Handicap\nzz Ann Total,1\nTotal zz Golf,2\nMeans,3")).toEqual(["person", "person", "person"]);
+    expect(is("First name,Last name,Handicap\nGrand,Total,1")).toEqual(["total"]);
+    // With a figure, a sign, or the word for what was counted beside it.
+    const beside = ["Total players", "Total (24)", "TOTAL =", "Count: 24", "Players: 24", "24 entries", "Total members: 24", "Sub-total 12", "Average 14.2", "Total 14,2"];
+    expect(is(["Name;Handicap", ...beside.map((w) => `${w};1`)].join("\n"))).toEqual(beside.map(() => "total"));
+    expect(is("First name,Last name,Handicap\nTotal,24,1")).toEqual(["total"]);
+    // A count of nothing is somebody's name or nickname, and so is a word of another kind beside a total.
+    expect(is("Name;Handicap\nCount;1\nPlayers;1\nzz Count 2;1\nTotal Hale;1\nSum Mean;1")).toEqual(["person", "person", "person", "person", "person"]);
+    // Somebody called Sum or Mean, with anything of his own on the line.
+    expect(is("Name,Email,Phone,Handicap ID,Member number\nSum,sum@example.invalid,,,\nSum,,07700 900111,,\nMean,,,7001,\nMean,,,,42\nMean,,,0,N/A")).toEqual(["person", "person", "person", "person", "total"]);
+  });
+
+  it("what is left out is counted for each reason, with its line and what stands where the name should; the rest are people", () => {
+    const t = table("Name,Handicap\nzz Ann,1\nN/A,2\n\n,3\nTotal,6\nzz Bea,12,4");
+    expect(linesNotPeople(t)).toEqual({
+      noName: { count: 2, first: [{ line: 3, name: "", cell: "N/A" }, { line: 5, name: "", cell: "" }] },
+      totals: { count: 1, first: [{ line: 6, name: "", cell: "Total" }] },
+      tooManyValues: { count: 1, first: [{ line: 7, name: "zz Bea", cell: "" }] },
+    });
+    expect(peopleIn(t)).toBe(1);
+  });
+
+  it("the words, before the import and after it, for one and for several", () => {
+    const noName = linesSaid([lineSaid(ln(4), "", "N/A"), lineSaid(ln(9), "")])!;
+    expect(noNameSay(noName, "import")).toBe('2 lines were left out because they have no name: line 4 ("N/A") and line 9.');
+    expect(noNameSay(noName, "check")).toBe('2 lines will be left out because they have no name: line 4 ("N/A") and line 9.');
+    expect(noNameSay(linesSaid([lineSaid(ln(9), "")])!, "import")).toBe("1 line was left out because it has no name: line 9.");
+    const total = linesSaid([lineSaid(ln(42), "", "Total")])!;
+    expect(totalsSay(total, "import")).toBe('1 line was left out because it is a total and not a person: line 42 ("Total"). If it is a person, add them by hand.');
+    expect(totalsSay(total, "check")).toBe('1 line will be left out because it is a total and not a person: line 42 ("Total"). If it is a person, add them by hand.');
+    expect(totalsSay(linesSaid([lineSaid(ln(42), "", "Total"), lineSaid(ln(43), "", "Average")])!, "import")).toBe(
+      '2 lines were left out because they are totals and not people: line 42 ("Total") and line 43 ("Average"). If one of them is a person, add them by hand.',
+    );
+  });
+});
+
+/**
  * A HANDICAP ID COLUMN OF ZEROS HOLDS NO ID (Golf Product Lead, 28 Dec 2026, b, no. 4). "Holds anything" is asked of the ID's own
  * reader (`idKey`) for the handicap ID columns only: a handicap of 0 is scratch, and a phone of 0 is as it was.
  */
@@ -380,6 +649,10 @@ describe("a handicap ID column of zeros beside another (ruling of 28 Dec, b, no.
  *   under any other heading,    read as today, 12, and named to be checked (NOT SURE)
  *   on a line with an empty last cell or shorter than the headings
  *   anything else               read as today, and nothing is said
+ *
+ * Added later that day, in the last two tests of the cells: "12,40" and "-1,2" are the same case, and a heading that never holds one or
+ * two digits (Home club, Tee, Notes, a name, a handicap ID, 9 or 18 holes) is NOT SURE on a full line too. A member number, and a
+ * heading the app does not know, may hold them, so for those the table above stands.
  */
 describe("12,4 not quoted in a comma file, on a line that is not too long (ruling of 28 Dec, a, no. 5)", () => {
   const first = (csv: string) => {
@@ -424,6 +697,32 @@ describe("12,4 not quoted in a comma file, on a line that is not too long (rulin
     expect(first("Name,Handicap,Phone\nzz-Bea,,4,").found).toBeNull();
   });
 
+  it("12,40 and -1,2 under Phone or Email are sure: both cells are blank, and what she is told to write is read", () => {
+    for (const [line, was] of [["zz-Bea,12,40", { read: "12", next: "40" }], ["zz-Bea,-1,2", { read: "-1", next: "2" }], ["zz-Bea,\u22121,2", { read: "\u22121", next: "2" }]] as const) {
+      for (const under of ["Phone", "Email"]) {
+        const { t, row, found } = first(`Name,Handicap,${under}\n${line}`);
+        expect(found, `${line} under ${under}`).toEqual({ at: 1, ...was, sure: true });
+        expect([handicapCell(t, row), saidCell(t, row, "phone"), emailCell(t, row)], `${line} under ${under}`).toEqual(["", "", ""]);
+        expect(parseHandicapInput(`${was.read},${was.next}`)).toEqual(read(was.next === "40" ? 12.4 : -1.2));
+      }
+    }
+  });
+
+  it("under a heading that never holds one or two digits, on a full line too: read as today, 12, and found to be named", () => {
+    const full = (heading: string, line: string) => first(`Name,Handicap,${heading},Locker\nzz-Bea,${line},A`);
+    for (const heading of ["Home club", "Tee", "Gender", "Notes", "Player", "First name", "GHIN", "Holes"]) {
+      const { t, row, found } = full(heading, "12,4");
+      expect(found, heading).toEqual({ at: 1, read: "12", next: "4", sure: false });
+      expect([parseHandicapInput(handicapCell(t, row)), nameFrom(t, row), row[2]], heading).toEqual([read(12), "zz-Bea", "4"]);
+    }
+    // CONTROL: 9 and 18 are holes, 0 is no handicap ID, and a member number or a locker may well be 4.
+    for (const [heading, line] of [["Holes", "12,9"], ["Holes", "12,18"], ["GHIN", "12,0"], ["Member number", "12,4"], ["Flight", "12,4"], ["Notes", "12,416"], ["Notes", "12.4,4"], ["Tee", "12,White"]]) {
+      expect(full(heading, line).found, `${heading}: ${line}`).toBeNull();
+    }
+    // And on a line that ends empty those two are asked of one digit alone, as ruled.
+    expect([first("Name,Handicap,Member number,Email\nzz-Bea,12,4,").found?.sure, first("Name,Handicap,Member number,Email\nzz-Bea,12,41,").found]).toEqual([false, null]);
+  });
+
   it("only in a comma file: with semicolons 12;4 is two cells that were meant, and 12,4 is one that is read as 12.4", () => {
     const { t, row, found } = first("Name;Handicap;Phone\nzz-Bea;12;4;");
     expect(found).toBeNull();
@@ -432,21 +731,21 @@ describe("12,4 not quoted in a comma file, on a line that is not too long (rulin
   });
 
   it("the ruled words: one left blank, one to check, each with its own line, name and figures", () => {
-    expect(commaHandicapsSay([commaLine(0, "zz-Bea", { read: "12", next: "4", sure: true })])).toEqual([
+    expect(commaHandicapsSay([commaLine(ln(2), "zz-Bea", { read: "12", next: "4", sure: true })])).toEqual([
       '1 handicap was left blank because it may be written with a comma: line 2 (zz-Bea), read as 12 with "4" in the next cell. If it is 12,4, put it in quotes ("12,4") or save the file with semicolons, then import that line again.',
     ]);
-    expect(commaHandicapsSay([commaLine(0, "zz-Bea", { read: "12", next: "4", sure: false })])).toEqual([
+    expect(commaHandicapsSay([commaLine(ln(2), "zz-Bea", { read: "12", next: "4", sure: false })])).toEqual([
       'Check 1 handicap: line 2 (zz-Bea) was read as 12, with "4" in the next cell. If it is 12,4, put it in quotes ("12,4") or save the file with semicolons, then import that line again.',
     ]);
     // The sixth data row is line 7, and it is told its own figures: 9,7, never somebody else's 12,4.
-    expect(commaHandicapsSay([commaLine(5, "zz-Cal", { read: "9", next: "7", sure: true })])[0]).toContain('line 7 (zz-Cal), read as 9 with "7" in the next cell. If it is 9,7, put it in quotes ("9,7")');
+    expect(commaHandicapsSay([commaLine(ln(7), "zz-Cal", { read: "9", next: "7", sure: true })])[0]).toContain('line 7 (zz-Cal), read as 9 with "7" in the next cell. If it is 9,7, put it in quotes ("9,7")');
     expect(commaHandicapsSay([])).toEqual([]);
   });
 
   it("more than five: the first five, then and N more; and the blank ones are said before the ones to check", () => {
     // Six left blank on lines 2 to 7, read as 10 to 15 with 1 to 6 after them; one to check on line 9.
-    const six = Array.from({ length: 6 }, (_, i) => commaLine(i, `zz-P${i}`, { read: String(10 + i), next: String(i + 1), sure: true }));
-    const said = commaHandicapsSay([...six, commaLine(7, "zz-Dee", { read: "20", next: "1", sure: false })]);
+    const six = Array.from({ length: 6 }, (_, i) => commaLine(ln(i + 2), `zz-P${i}`, { read: String(10 + i), next: String(i + 1), sure: true }));
+    const said = commaHandicapsSay([...six, commaLine(ln(9), "zz-Dee", { read: "20", next: "1", sure: false })]);
     expect(said).toEqual([
       '6 handicaps were left blank because they may be written with a comma: line 2 (zz-P0), read as 10 with "1" in the next cell; line 3 (zz-P1), read as 11 with "2" in the next cell; line 4 (zz-P2), read as 12 with "3" in the next cell; line 5 (zz-P3), read as 13 with "4" in the next cell; line 6 (zz-P4), read as 14 with "5" in the next cell and 1 more. If a handicap is written with a comma, such as 12,4, put it in quotes ("12,4") or save the file with semicolons, then import those lines again.',
       'Check 1 handicap: line 9 (zz-Dee) was read as 20, with "1" in the next cell. If it is 20,1, put it in quotes ("20,1") or save the file with semicolons, then import that line again.',

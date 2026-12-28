@@ -9,35 +9,135 @@
  * understood by one screen and rejected by the other.
  */
 import { HANDICAP_BODIES } from "./domain/handicap-body";
-import { idKey, numberKey, saysNothing } from "./domain/entry-member";
+import { idKey, numberKey, personKey, saysNothing } from "./domain/entry-member";
 import { standingWritten, type EntryStanding } from "./domain/entry-standing";
+import { inARow, lineSaid, linesSaid, namesUsedSay, twoNamesSay, type LineSaid, type LinesSaid, type NamePlace, type RunsOn } from "./domain/left-out-words";
 import { DEFAULT_LOCALE } from "./domain/locale";
 
 /** The character between the cells of a file: a comma, or what a club system in half of Europe and a paste from a spreadsheet write. */
 export type Delimiter = "," | ";" | "\t";
 
+const SEPARATORS: readonly Delimiter[] = [",", ";", "\t"];
+
 /**
- * WHICH CHARACTER SEPARATES THE CELLS (K4-A, 27 Dec 2026). ONE answer, asked once, of the HEADING line, by `parseCsv`.
+ * A LINE OF THE FILE AS HER EDITOR NUMBERS IT: the first is 1, and blank lines and line breaks inside a quoted cell are counted. A
+ * type of its own (28 Dec 2026), so that a row's place among the rows, which is another number, is refused where a line is meant:
+ * a file with one blank line in it named the wrong line for everybody below.
+ */
+declare const textLine: unique symbol;
+export type LineNo = number & { readonly [textLine]: true };
+
+/** One record of a file: its cells, the text line it starts on, and what is worth asking of a cell that runs over lines. */
+interface CsvRecord {
+  cells: string[];
+  line: LineNo;
+  /** How many of each character separate its cells. */
+  separators: Record<Delimiter, number>;
+  /** The record cut at the line breaks inside its quoted cells: each text line as it would be read on its own. One for most records. */
+  cuts: TextLine[];
+}
+interface TextLine {
+  cells: string[];
+  /** How many of them, from the left, stand inside the quoted cell that runs on to this line. */
+  inside: number;
+}
+const newRecord = (line: number): CsvRecord => ({ cells: [], line: line as LineNo, separators: { ",": 0, ";": 0, "\t": 0 }, cuts: [{ cells: [], inside: 0 }] });
+
+/**
+ * THE ONE READER OF A FILE'S CHARACTERS (28 Dec 2026). A record is not a line: `"Flat 2\n14 High Street"` in an Address column is ONE
+ * cell with a line break in it, and every spreadsheet writes it that way. Splitting on line breaks first made its tail a member.
+ *
+ * A quote mark opens a cell only at the cell's START (spaces and a byte-order mark aside). Anywhere else it is a letter: `5" putter` in
+ * a Notes column opened a cell that swallowed the lines after it, and the next golfer's handicap was written on the one before. After
+ * the quote mark that closes, only spaces may come before the next cell or the end of the line. Anything else, or no closing mark at
+ * all, is `broken`: where the cell ends cannot be known, so nothing after it can be read. Two quote marks inside a cell are one.
+ */
+function* recordsOf(text: string, separators: readonly Delimiter[]): Generator<CsvRecord | (Pick<CsvRecord, "separators"> & { broken: LineNo })> {
+  let line = 1;
+  let record = newRecord(line);
+  let cur = "";
+  let at: "start" | "plain" | "quoted" | "closed" = "start";
+  let openedOn = 1;
+  /** The quoted cell being read, a text line at a time, each cut into the cells it would be. */
+  let inside = [[""]];
+  for (let i = 0; i <= text.length; i += 1) {
+    const c = text[i];
+    const ends = i === text.length;
+    // \r\n is one line end, and so is either alone.
+    const breaks = c === "\n" || (c === "\r" && text[i + 1] !== "\n");
+    if (at === "quoted") {
+      if (ends) break;
+      if (c === '"' && text[i + 1] === '"') i += 1;
+      else if (c === '"') {
+        at = "closed";
+        continue;
+      }
+      const cells = inside[inside.length - 1];
+      if (breaks) {
+        line += 1;
+        inside.push([""]);
+      } else if (separators.includes(c as Delimiter)) cells.push("");
+      else cells[cells.length - 1] += c;
+      cur += c;
+      continue;
+    }
+    if (ends || breaks || separators.includes(c as Delimiter)) {
+      record.cells.push(cur);
+      const runsOver = at === "closed" && inside.length > 1;
+      record.cuts[record.cuts.length - 1].cells.push(...(runsOver ? inside[0] : [cur]));
+      if (runsOver) record.cuts.push(...inside.slice(1).map((cells) => ({ cells, inside: cells.length })));
+      if (ends || breaks) {
+        yield record;
+        line += 1;
+        record = newRecord(line);
+      } else record.separators[c as Delimiter] += 1;
+    } else {
+      if (c === "\r") continue;
+      const blank = c.trim() === "";
+      if (at === "closed") {
+        if (blank) continue;
+        yield { broken: openedOn as LineNo, separators: record.separators };
+        return;
+      }
+      if (at === "start" && c === '"') {
+        at = "quoted";
+        cur = "";
+        openedOn = line;
+        inside = [[""]];
+        continue;
+      }
+      if (!blank) at = "plain";
+      cur += c;
+      continue;
+    }
+    cur = "";
+    at = "start";
+  }
+  if (at === "quoted") yield { broken: openedOn as LineNo, separators: record.separators };
+}
+
+const isBlank = (record: CsvRecord): boolean => record.cells.every((c) => c.trim() === "");
+
+/**
+ * WHICH CHARACTER SEPARATES THE CELLS (K4-A, 27 Dec 2026). ONE answer, asked once, of the HEADING, by `parseCsv`.
  *
  * A club's system in Germany writes `Name;Email;Handicap`, and a copy out of a spreadsheet is separated by tabs. The whole heading
  * was read as one column and the secretary was told her file has no Name column. The one of `;`, tab and `,` that the heading
  * holds most of, counted OUTSIDE quotes, is the separator. A tie is the comma, which is what every file was read by before, and so
  * is a heading of one column. Never asked of a row: a note with semicolons in it would turn a comma file into another file, and
  * 12,4 in a semicolon file is a handicap and not two cells. Not a pipe, and not a setting she picks.
+ *
+ * Handed the whole file, and reads no further than its first line that is not blank. A heading with a quote mark that is never closed
+ * is asked of what stands before the mark: read as commas, `Name;"Handicap` had no Name column, and the line to put right was not said.
  */
-export function delimiterOf(headingLine: string): Delimiter {
-  const seen: Record<Delimiter, number> = { ",": 0, ";": 0, "\t": 0 };
-  let inQuotes = false;
-  for (let i = 0; i < headingLine.length; i += 1) {
-    const c = headingLine[i];
-    if (c === '"') {
-      // A doubled quote inside a quoted heading is a quote, and leaves the state alone.
-      if (inQuotes && headingLine[i + 1] === '"') i += 1;
-      else inQuotes = !inQuotes;
-    } else if (!inQuotes && (c === "," || c === ";" || c === "\t")) seen[c] += 1;
+export function delimiterOf(text: string): Delimiter {
+  for (const heading of recordsOf(text, SEPARATORS)) {
+    if (!("broken" in heading) && isBlank(heading)) continue;
+    const seen = heading.separators;
+    if (seen[";"] > seen[","] && seen[";"] > seen["\t"]) return ";";
+    if (seen["\t"] > seen[","] && seen["\t"] > seen[";"]) return "\t";
+    break;
   }
-  if (seen[";"] > seen[","] && seen[";"] > seen["\t"]) return ";";
-  if (seen["\t"] > seen[","] && seen["\t"] > seen[";"]) return "\t";
   return ",";
 }
 
@@ -46,31 +146,8 @@ export function delimiterOf(headingLine: string): Delimiter {
  * a caller that left it out would read a semicolon file as one column again.
  */
 export function splitCsvLine(line: string, delimiter: Delimiter): string[] {
-  const out: string[] = [];
-  let cur = "";
-  let inQuotes = false;
-  for (let i = 0; i < line.length; i += 1) {
-    const c = line[i];
-    if (inQuotes) {
-      if (c === '"' && line[i + 1] === '"') {
-        cur += '"';
-        i += 1;
-      } else if (c === '"') {
-        inQuotes = false;
-      } else {
-        cur += c;
-      }
-    } else if (c === '"') {
-      inQuotes = true;
-    } else if (c === delimiter) {
-      out.push(cur);
-      cur = "";
-    } else {
-      cur += c;
-    }
-  }
-  out.push(cur);
-  return out;
+  for (const record of recordsOf(line, [delimiter])) return "broken" in record ? [] : record.cells;
+  return [];
 }
 
 /**
@@ -126,21 +203,21 @@ export const CSV_COLUMN_ALIASES: Record<string, string[]> = {
   notes: ["notes", "note", "comment", "comments"],
 };
 
-/** The field a header cell names, or null when we don't recognise it. */
+/** The field a header cell names, or null when we don't recognise it. A heading written on two lines of its cell is the same heading. */
 export function matchColumn(header: string): string | null {
   // Byte-order marks ride along on the first cell of a file saved by Excel
   // and would otherwise make the name column unrecognisable — the single most
   // common reason a valid CSV appears to have no header.
-  const h = header.replace(/^﻿/, "").trim().toLowerCase();
+  const h = headingAsWritten(header).toLowerCase();
   for (const [field, aliases] of Object.entries(CSV_COLUMN_ALIASES)) {
     if (aliases.includes(h)) return field;
   }
   return null;
 }
 
-/** A heading as the file wrote it: the byte-order mark a spreadsheet puts on the first one, and the spaces round it, aside. */
+/** A heading as the file wrote it, on one line: the byte-order mark a spreadsheet puts on the first one, and the spaces round it, aside. */
 function headingAsWritten(header: string): string {
-  return header.replace(/^\uFEFF/, "").trim();
+  return header.replace(/^\uFEFF/, "").replace(/\s+/g, " ").trim();
 }
 
 export interface CsvTable {
@@ -150,71 +227,132 @@ export interface CsvTable {
   headers: string[];
   /** The character between its cells (`delimiterOf`). Nothing else decides it again. */
   delimiter: Delimiter;
-  /** Data rows, already split. Header excluded. */
+  /** Data rows, already split. Header and blank lines excluded, `,,,` among them. None of them where the file is `broken`. */
   rows: string[][];
+  /** The text line each row starts on, in step with `rows`. What a sentence names; never the row's place, which the switches use. */
+  lines: LineNo[];
+  /** The rows with a cell in quotes that runs on to a text line which looks like a line of its own (`runsOnLines`). Null: the headings. */
+  runsOn: Array<{ row: number | null; line: LineNo; to: LineNo }>;
+  /** The line a quote mark opens a cell on that is not closed at its end, or null. Asked by `brokenRefusal`. */
+  broken: LineNo | null;
+  /** The first line that holds a letter lost before the file reached us (U+FFFD), or null. Asked by `fileRefusal`. */
+  lost: LineNo | null;
+}
+
+/** The line of the first � of a text, or null: what a reader writes for a letter it could not make out. Nobody's name has one. */
+function lostLetter(text: string): LineNo | null {
+  const at = text.indexOf("\uFFFD");
+  return at < 0 ? null : (((text.slice(0, at).match(/\r\n|\r|\n/g) ?? []).length + 1) as LineNo);
 }
 
 /**
- * Split a whole file into records, honouring newlines inside quoted cells.
+ * WHERE A QUOTED CELL RUNS ON TO WHAT MAY BE A LINE OF ITS OWN, OR NULL. A stray quote mark closed by the next one lines below is a cell
+ * every spreadsheet would read, and it swallows the people between. Either of these shows it:
  *
- * A record is not a line. `"Flat 2\n14 High Street"` in an Address column, or
- * a Notes cell somebody pressed Enter in, is ONE field containing a newline —
- * and every spreadsheet in the world writes it that way. Splitting on `\n`
- * first turned that row into two: the tail became a record of its own, and
- * because the roster importer matches a nameless row by name, it created a
- * member whose display name was the next cell along — in the reported case, a
- * real member's email address.
+ *   the counting   the first text line has as many cells as the heading, and so has a later one; and neither holds, under a heading,
+ *                  what that heading never does (`neverUnder`): the two lines of an address in the middle of a row count the same.
+ *   the reading    a later text line, as far as the quoted cell goes, laid under the headings from the left: a name in the name's
+ *                  place, and something that fits its own heading (`fitsUnder`). People on lines shorter than the heading: `Bo,5`.
  *
- * So the quote state has to be tracked across the whole file rather than
- * within a line, which is the one thing a line-at-a-time reader cannot do.
+ * `headings` is the table the lines are laid under. The heading record is asked the same of itself: its first line is the headings, and
+ * a later one is counted only where the whole of it is inside one quoted cell, because `"Handicap⏎Index","Home⏎club"` is headings too.
  */
-export function splitCsvRecords(csv: string): string[] {
-  const records: string[] = [];
-  let cur = "";
-  let inQuotes = false;
-  for (let i = 0; i < csv.length; i += 1) {
-    const c = csv[i];
-    if (c === '"') {
-      // A doubled quote is an escaped quote and leaves the state alone.
-      if (inQuotes && csv[i + 1] === '"') {
-        cur += '""';
-        i += 1;
-        continue;
-      }
-      inQuotes = !inQuotes;
-      cur += c;
-      continue;
-    }
-    if (!inQuotes && (c === "\n" || c === "\r")) {
-      // Swallow the \n of a \r\n pair rather than emitting an empty record.
-      if (c === "\r" && csv[i + 1] === "\n") i += 1;
-      records.push(cur);
-      cur = "";
-      continue;
-    }
-    cur += c;
-  }
-  records.push(cur);
-  return records;
+function runsOnTo(record: CsvRecord, headings: CsvTable, isHeading: boolean): LineNo | null {
+  if (record.cuts.length < 2) return null;
+  const fields = headings.columns;
+  const couldBe = (cells: string[]) => cells.length === fields.length && !cells.some((c, i) => neverUnder(fields[i], c.trim()));
+  const counts = fields.length > 1 && (isHeading || couldBe(record.cuts[0].cells));
+  const later = record.cuts.findIndex(({ cells, inside }, i) => {
+    if (i === 0) return false;
+    if (counts && couldBe(cells) && (!isHeading || inside === cells.length)) return true;
+    const own = cells.slice(0, inside);
+    return own.length > 1 && nameFrom(headings, own) !== "" && own.some((c, at) => fitsUnder(fields[at], c.trim()));
+  });
+  return later > 0 ? ((record.line + later) as LineNo) : null;
+}
+
+/** Words under a heading that never holds words. Kept narrow, so "Scr" and "12..4" are still a handicap somebody wrote badly. */
+function neverUnder(field: string | null, value: string): boolean {
+  if (saysNothing(value)) return false;
+  if (field === "email") return !value.includes("@");
+  if (field === "phone") return !/\d/.test(value);
+  return field === "handicap" && /\p{L}.*\s.*\p{L}/u.test(value);
+}
+
+/** Whether a cell is what its heading asks for. A postcode is not a number, and "14 High St" is not a phone. */
+function fitsUnder(field: string | null | undefined, value: string): boolean {
+  if (field === "handicap") return /^[+\-\u2212]?\d{1,2}([.,]\d+)?$/.test(value);
+  if (field === "email") return /^\S+@\S+$/.test(value);
+  if (field === "phone") return /^[+\d\s().-]+$/.test(value) && value.replace(/\D/g, "").length > 5;
+  return (field === "ghin" || field === "memberNumber") && !saysNothing(value) && (/^[\d\s.-]*\d[\d\s.-]*$/.test(value) || /^\S*\d\S*$/.test(value));
 }
 
 /** Header row plus data rows, with blank lines dropped. */
 export function parseCsv(csv: string): CsvTable | null {
-  const lines = splitCsvRecords(csv).filter((l) => l.trim() !== "");
-  if (lines.length === 0) return null;
-  const delimiter = delimiterOf(lines[0]);
-  const header = splitCsvLine(lines[0], delimiter);
-  return {
+  const delimiter = delimiterOf(csv);
+  const records: CsvRecord[] = [];
+  let broken: LineNo | null = null;
+  for (const record of recordsOf(csv, [delimiter])) {
+    if ("broken" in record) broken = record.broken;
+    else if (!isBlank(record)) records.push(record);
+  }
+  if (records.length === 0 && broken === null) return null;
+  const lost = lostLetter(csv);
+  const header = records.length > 0 ? records[0].cells : [];
+  // A file that cannot be read to its end gives no rows at all: a caller that forgets to ask why writes nobody.
+  const data = broken === null ? records.slice(1) : [];
+  const table: CsvTable = {
     columns: header.map(matchColumn),
     headers: header.map(headingAsWritten),
     delimiter,
-    rows: lines.slice(1).map((l) => splitCsvLine(l, delimiter)),
+    rows: data.map((r) => r.cells),
+    lines: data.map((r) => r.line),
+    runsOn: [],
+    broken,
+    lost,
   };
+  if (broken !== null) return table;
+  // The headings that run on are laid under what stands on their own first line, "Notes" and not "Notes, zz Ann, 12".
+  const first = records[0].cuts[0].cells;
+  const own = { ...table, headers: first.map(headingAsWritten), columns: first.map(matchColumn) };
+  table.runsOn = records.flatMap((r, i) => {
+    const to = i === 0 ? runsOnTo(r, own, true) : runsOnTo(r, table, false);
+    return to === null ? [] : [{ row: i === 0 ? null : i - 1, line: r.line, to }];
+  });
+  return table;
 }
 
-/** A handicap that may be written with a comma: the whole number read, the one digit in the next cell, and whether the app is sure. */
+/**
+ * WHY THIS FILE IS NOT READ AT ALL, OR NULL. Asked straight after `parseCsv` by every importer: a cell whose end cannot be found leaves
+ * nobody after it to be read with certainty, so nobody is.
+ */
+export function brokenRefusal(table: CsvTable): string | null {
+  if (table.broken === null) return null;
+  return (
+    `Line ${table.broken} has a quote mark (") that opens a cell and is not closed at its end, so nothing was imported: ` +
+    "we cannot tell where the cell ends. Close it or take it out, and upload the file again."
+  );
+}
+
+/**
+ * THE SAME, OF A FILE OF PEOPLE, on the server. A letter that is gone cannot be put back, and a name is stored from the file: the screen
+ * reads the letters (`file-text.ts`), and a tab opened before it did still sends what it could not read as �. A file of scores writes no
+ * name, only finds who it is among the players, so it asks `brokenRefusal` alone.
+ */
+export function fileRefusal(table: CsvTable): string | null {
+  const broken = brokenRefusal(table);
+  if (broken || table.lost === null) return broken;
+  return `Line ${table.lost} has a letter that was lost when the file was saved (\uFFFD), so nothing was imported. Correct the letter on that line, or export the list again as "CSV UTF-8", and upload the file.`;
+}
+
+/** The lines whose quoted cell runs on to what looks like another line, to name (`runsOnSay`). */
+export function runsOnLines(table: CsvTable): RunsOn[] {
+  return table.runsOn.map(({ row, line, to }) => ({ ...lineSaid(line, row === null ? "the headings" : nameFrom(table, table.rows[row])), to }));
+}
+
+/** A handicap that may be written with a comma: the whole number read, the digits in the next cell, and whether the app is sure. */
 interface CommaHandicap {
-  /** The column of the handicap cell; the digit is in the next. */
+  /** The column of the handicap cell; the digits are in the next. */
   at: number;
   read: string;
   next: string;
@@ -223,16 +361,22 @@ interface CommaHandicap {
 }
 
 /**
- * 12,4 NOT QUOTED IN A COMMA FILE, ON A LINE THAT IS NOT TOO LONG (Golf Product Lead, 28 Dec 2026, no. 5). `zz-Bea,12,4,` under
- * Name, Handicap, Phone is three values, so `tooManyValues` lets it by: she was 12 with a phone of "4", and 12 for 12.4 went into
- * strokes without a word. No file is refused and no line is left out. ONE answer, for every importer of people:
+ * 12,4 NOT QUOTED IN A COMMA FILE, ON A LINE THAT IS NOT TOO LONG. `zz-Bea,12,4,` under Name, Handicap, Phone is three values, so
+ * `tooManyValues` lets it by: she was 12 with a phone of "4", and 12 for 12.4 went into strokes without a word. No file is refused and
+ * no line is left out. ONE answer, for every importer of people, by what the next cell is under:
  *
- *   a whole-number handicap, the very next cell one digit alone,    SURE: a lone digit is never an address or a number to ring. Neither
- *   and that cell under Email or Phone                              cell is read (`cell` and `cellHolding` below give a blank for both),
- *                                                                   so she goes in with no handicap, and is named.
- *   the same two cells under any other heading, on a line whose     NOT SURE: read as today, and named to be checked.
- *   last cell is empty or that is shorter than the headings
- *   anything else                                                   read as today, and nothing is said: `12,0412345678`, or a full line.
+ *   Email, Phone                            SURE: one or two digits are never an address or a number to ring. Neither cell is read
+ *                                           (`cell` and `cellHolding` below give a blank for both), so she goes in with no handicap,
+ *                                           and is named.
+ *   a heading whose cells are never one     NOT SURE: read as today, and named to be checked, on a full line too. Home club, Gender,
+ *   or two digits (`neverDigits`)           Tee, Notes and a name; a handicap ID, but not 0, which is none; and 9 or 18 holes, where
+ *                                           it is neither.
+ *   Member number, and any heading else     a member number, a flight or a locker may well be 4. NOT SURE for one digit alone, on a
+ *                                           line whose last cell is empty or that is shorter than the headings. Otherwise read as
+ *                                           today, and nothing is said.
+ *
+ * The first table (Golf Product Lead, 28 Dec 2026, no. 5) had one digit after an unsigned or a plus handicap, Email and Phone sure, and
+ * every other heading as the last row here. Later that day "12,40" and "-1,2" were added, and the middle row.
  *
  * Only in a file separated by commas: in any other, 12,4 is one cell and is read as 12.4.
  */
@@ -242,13 +386,21 @@ export function commaInHandicap(table: CsvTable, row: string[]): CommaHandicap |
     if (table.columns[at] !== "handicap") continue;
     const read = (row[at] ?? "").trim();
     const next = (row[at + 1] ?? "").trim();
-    if (!/^\+?\d{1,2}$/.test(read) || !/^\d$/.test(next)) continue;
+    if (!/^[+\-\u2212]?\d{1,2}$/.test(read) || !/^\d{1,2}$/.test(next)) continue;
     const under = table.columns[at + 1];
     if (under === "email" || under === "phone") return { at, read, next, sure: true };
+    if (neverDigits(under, next)) return { at, read, next, sure: false };
     const short = row.length < table.columns.length || (row[row.length - 1] ?? "").trim() === "";
-    return short ? { at, read, next, sure: false } : null;
+    if (short && next.length === 1 && /^\+?\d/.test(read)) return { at, read, next, sure: false };
   }
   return null;
+}
+
+/** Whether one or two digits under this heading are more likely the end of the handicap before them than anything of its own. */
+function neverDigits(field: string | null, digits: string): boolean {
+  if (field === "ghin") return idKey(digits) !== "";
+  if (field === "handicapType") return digits !== "9" && digits !== "18";
+  return field !== null && ["name", "firstName", "lastName", "homeClub", "gender", "preferredTee", "notes"].includes(field);
 }
 
 /** A row's cells as every reader takes them: trimmed, and the two a comma was surely written in (`commaInHandicap`) as blanks. */
@@ -379,7 +531,8 @@ export function duplicateColumns(table: CsvTable): string[] {
  * The facts an import must never guess between, in the words the refusal uses: every column that reaches a person or decides strokes,
  * or says who she is. A contact detail or a handicap figure reaches a person (a call on the morning, a code sent, strokes given); a
  * tee picked from the wrong column is a whole field's worth of wrong strokes, a gender chooses the women's set, and a member number
- * says which member she is (Golf Product Lead, 28 Dec 2026, b, no. 2). So picking one of two is a wrong fact stored. Other doubled
+ * says which member she is (Golf Product Lead, 28 Dec 2026, b, no. 2). And a figure for nine holes read as one for eighteen is half the
+ * strokes. So picking one of two is a wrong fact stored. Other doubled
  * headings are left to `cell`: "Membership" beside "Category" is an ordinary club export that imports correctly, and refusing it
  * would turn away files that are read today (draft #1678, 9 Dec 2026). A doubled name is read as today and SAID (`doubledColumns`).
  */
@@ -387,6 +540,7 @@ const NEVER_GUESSED: Record<string, string> = {
   phone: "a phone number",
   email: "an email address",
   handicap: "a handicap",
+  handicapType: "9 or 18 holes",
   ghin: "a handicap ID",
   preferredTee: "a tee",
   memberNumber: "a member number",
@@ -396,15 +550,25 @@ const NEVER_GUESSED: Record<string, string> = {
 /**
  * WHETHER A CELL OF A DOUBLED COLUMN HOLDS ANYTHING. Asked of the one list (`saysNothing`), and for a handicap ID of the ID's own
  * reader (`idKey`): a column of zeros holds no ID, so "GHIN" of 0 down the file beside a filled "Handicap ID" is read and said, never
- * refused (Golf Product Lead, 28 Dec 2026, b, no. 4). Only the ID: a handicap of 0 is scratch and holds something.
+ * refused (Golf Product Lead, 28 Dec 2026, b, no. 4). A member number likewise, of its own (`numberKey`), which has always read 000 as
+ * none. No other: a handicap of 0 is scratch and holds something.
  */
-const holdsAnything = (field: string, value: string): boolean => (field === "ghin" ? idKey(value) !== "" : !saysNothing(value));
+const holdsAnything = (field: string, value: string): boolean =>
+  field === "ghin" ? idKey(value) !== "" : field === "memberNumber" ? numberKey(value) !== "" : !saysNothing(value);
 
 /** The longest heading a sentence gives back. A file comes from somebody else's system: what it wrote is echoed as text, and only so much. */
 const HEADING_SHOWN_MAX = 40;
 const shownHeading = (heading: string): string => (heading.length > HEADING_SHOWN_MAX ? `${heading.slice(0, HEADING_SHOWN_MAX)}…` : heading);
-/** "a and b", "a, b and c". */
-const listed = (items: string[]): string => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`);
+
+/** The headings the app has no column for, as the file wrote them: nothing under them is read, and both importers say so. */
+export function unusedHeadings(table: CsvTable): string[] {
+  return table.headers.filter((h, i) => table.columns[i] === null && h !== "").map(shownHeading);
+}
+
+/** Whether a column of this field holds anything on any line. */
+export function columnHolds(table: CsvTable, field: string): boolean {
+  return table.columns.some((c, i) => c === field && table.rows.some((row) => holdsAnything(field, row[i] ?? "")));
+}
 
 /**
  * ONE FACT IN TWO COLUMNS (QA gate 1677; draft #1678; ruled by the Golf Product Lead, 27 Dec 2026, no. 10). Asked by both importers
@@ -420,54 +584,166 @@ const listed = (items: string[]): string => (items.length < 2 ? items.join("") :
  *
  * "Holds anything" is `holdsAnything`: N/A down a column is nothing in it, and neither is a handicap ID of zeros.
  *
- * TWO NAME COLUMNS are never refused: "Name" beside "Member" (yes or no) is an ordinary club export. Where more than one holds
- * anything the file is read as today (`cell`: the first that holds something on each line) and it is said which was used for names.
+ * TWO NAME COLUMNS are never refused: "Name" beside "Member" (yes or no) is an ordinary club export. Each line's name is read by
+ * `namedOn`, and it is said which column was used, on which lines another was, and which lines give two names (`namesSaid`).
  */
 export function doubledColumns(table: CsvTable): { refusal: string | null; said: string[] } {
   const said: string[] = [];
   for (const field of duplicateColumns(table)) {
     const what = NEVER_GUESSED[field];
-    if (!what && field !== "name") continue;
+    if (!what) continue;
     const at = table.columns.flatMap((c, i) => (c === field ? [i] : []));
     const name = (i: number) => shownHeading(table.headers[i] || field);
     const holding = at.filter((i) => table.rows.some((row) => holdsAnything(field, row[i] ?? "")));
-    if (!what) {
-      // Names: read as today, and said. The first of them that holds anything is the one `cell` takes.
-      if (holding.length > 1) {
-        const rest = holding.slice(1).map((i) => `"${name(i)}"`);
-        said.push(`"${name(holding[0])}" was used for names. ${listed(rest)} ${rest.length === 1 ? "was not read as a name" : "were not read as names"}.`);
-      }
-      continue;
-    }
     if (holding.length > 1) {
       return {
         refusal:
-          `The columns ${listed(holding.map((i) => `"${name(i)}"`))} ${holding.length === 2 ? "both" : "all"} give ${what}, ` +
+          `The columns ${inARow(holding.map((i) => `"${name(i)}"`), "")} ${holding.length === 2 ? "both" : "all"} give ${what}, ` +
           "so nothing was imported: we will not guess which is right. Delete the column you do not want and upload the file again.",
         said: [],
       };
     }
     if (holding.length === 1) {
       const empty = at.filter((i) => i !== holding[0]).map(name);
-      said.push(`${listed(empty)} ${empty.length === 1 ? "has nothing in it" : "have nothing in them"}, so ${name(holding[0])} was used.`);
+      said.push(`${inARow(empty, "")} ${empty.length === 1 ? "has nothing in it" : "have nothing in them"}, so ${name(holding[0])} was used.`);
     }
   }
-  return { refusal: null, said };
+  return { refusal: null, said: [...said, ...namesSaid(table)] };
+}
+
+/** What `doubledColumns` says of the names: nothing for a file with one place for them. Only of the lines that are people. */
+function namesSaid(table: CsvTable): string[] {
+  const heading = (i: number) => shownHeading(table.headers[i] || table.columns[i] || "");
+  /** The headings of a place: the column's own, or those of the first and last names that hold anything. */
+  const headingsOf = (place: NameFrom): string[] =>
+    place !== "halves"
+      ? [heading(place)]
+      : table.columns.flatMap((c, i) => ((c === "firstName" || c === "lastName") && table.rows.some((row) => halfOfAName((row[i] ?? "").trim()) !== "") ? [heading(i)] : []));
+  const places: NameFrom[] = [...table.columns.flatMap((c, i) => (c === "name" ? [i] : [])), "halves"];
+  const people = table.rows.flatMap((row, at) => (lineIs(table, row).is === "person" ? [{ line: table.lines[at], ...namedOn(table, row) }] : []));
+  // The first place that gave somebody's name; a "Member" or "Guest" that stood for one only where no other did.
+  const main = places.find((p) => people.some((l) => l.from === p && !l.standsIn)) ?? places.find((p) => people.some((l) => l.from === p));
+  if (main === undefined) return [];
+  const place = (p: NameFrom): NamePlace => {
+    const lines = people.filter((l) => l.from === p).map((l) => lineSaid(l.line, l.name));
+    // A first and last name that were not used are inside the name that was, or are said on their own line below.
+    const holds = p !== "halves" && table.rows.some((row) => holdsAnything("name", row[p] ?? ""));
+    return { headings: headingsOf(p), lines, unread: lines.length === 0 && holds };
+  };
+  return [
+    ...namesUsedSay(place(main), places.filter((p) => p !== main).map(place)),
+    ...twoNamesSay(people.flatMap((l) => (l.other ? [{ ...lineSaid(l.line, l.name), headings: headingsOf(l.other.from), says: l.other.name }] : []))),
+  ];
+}
+
+/** Where a line's name stands: a column under a whole-name heading, or the first and last names together. */
+type NameFrom = number | "halves";
+
+/**
+ * WHAT A CELL UNDER A WHOLE-NAME HEADING HOLDS (28 Dec 2026). "Member" is a name heading and a tick box, and a club system writes N/A
+ * down a column it does not use: a member called "Yes" and a player called "N/A" were made of them.
+ *
+ *   a blank, N/A and the like, yes or no, one character, no letter in it    nothing: nobody's name
+ *   "Member", "Guest" and the like                                          the word for what she is; her name only where the line has no
+ *                                                                           other, because a club does enter "Guest"
+ */
+function wholeName(value: string): "name" | "standing" | "nothing" {
+  if (saysNothing(value) || [...value].length < 2 || !/\p{L}/u.test(value)) return "nothing";
+  if (standingWritten(value, "standing") !== null) return "standing";
+  return standingWritten(value, "guestFlag") !== null ? "nothing" : "name";
+}
+/** A first or a last name, or "": Na and No are surnames, so only N/A and a dash are a blank here. */
+function halfOfAName(value: string): string {
+  return /^(n\/a|-+)$/i.test(value) ? "" : value;
+}
+
+interface NamedOn {
+  name: string;
+  from: NameFrom | null;
+  /** The name is the word "Member" or "Guest", and the line has no other. */
+  standsIn: boolean;
+  /** Another column gives another name on this line. */
+  other?: { name: string; from: NameFrom };
 }
 
 /**
- * A person's name, from whichever columns the file happens to carry.
- *
- * Club systems export "First Name"/"Last Name" at least as often as a single
- * "Name", and requiring one shape means half the exports in the world need
- * editing in Excel before they will load.
+ * WHOSE LINE THIS IS, AND FROM WHICH COLUMN. Club systems export "First Name"/"Last Name" at least as often as a single "Name", so both
+ * are read: the whole-name columns from the left, then the first and last names together. A second name that is only the first and last
+ * of the one read, or the same name written another way, is not another.
  */
+export function namedOn(table: CsvTable, row: string[]): NamedOn {
+  const written = cellsRead(table, row);
+  const whole = table.columns.flatMap((c, from) => (c === "name" ? [{ name: written(from), from: from as NameFrom, held: wholeName(written(from)) }] : []));
+  const halves = ["firstName", "lastName"].map((field) => cellHolding(table, row, field, (v) => halfOfAName(v) !== "")).filter(Boolean);
+  const joined = halves.join(" ");
+  const names = [
+    ...whole.filter((w) => w.held === "name"),
+    ...([...joined].length > 1 && /\p{L}/u.test(joined) ? [{ name: joined, from: "halves" as NameFrom, held: "name" as const }] : []),
+  ];
+  const read = names[0] ?? whole.find((w) => w.held === "standing");
+  if (!read) return { name: "", from: null, standsIn: false };
+  const words = new Set(personKey(read.name).split(" "));
+  const inIt = (n: { name: string; from: NameFrom }) => personKey(n.name) === personKey(read.name) || (n.from === "halves" && personKey(n.name).split(" ").every((w) => words.has(w)));
+  const other = names.find((n) => n !== read && !inIt(n));
+  return { name: read.name, from: read.from, standsIn: read.held === "standing", ...(other ? { other: { name: other.name, from: other.from } } : {}) };
+}
+
+/** The name on a line, or "" where it holds none. */
 export function nameFrom(table: CsvTable, row: string[]): string {
-  const whole = cell(table, row, "name");
-  if (whole) return whole;
-  const first = cell(table, row, "firstName");
-  const last = cell(table, row, "lastName");
-  return [first, last].filter(Boolean).join(" ").trim();
+  return namedOn(table, row).name;
+}
+
+/**
+ * A LINE AT THE FOOT OF A LIST THAT ADDS IT UP, by the whole of its name and nothing beside it that says who somebody is: the word for a
+ * total alone, or with a figure or the word for what was counted, "Total players" and "TOTAL (24) =". "Count" and "Players" are a name
+ * or a nickname until a figure stands beside them.
+ */
+const ADDING_UP = /^((sub |grand )?totals?|subtotals?|averages?|avg|sum|mean)$/;
+const COUNTED = /^(count|players|members|entries)$/;
+function saysATotal(name: string): boolean {
+  const words = personKey(name).replace(/[^\p{L}\p{N}.,]+/gu, " ").split(" ").map((w) => w.replace(/^[.,]+|[.,]+$/g, "")).filter(Boolean);
+  const figures = words.filter((w) => /^\d+([.,]\d+)*$/.test(w));
+  const counted = words.filter((w) => COUNTED.test(w));
+  const rest = words.filter((w) => !figures.includes(w) && !counted.includes(w)).join(" ");
+  return ADDING_UP.test(rest) || (rest === "" && counted.length > 0 && figures.length > 0);
+}
+function addsUp(table: CsvTable, row: string[], name: string): boolean {
+  return saysATotal(name) && !emailCell(table, row) && !saidCell(table, row, "phone") && !handicapIdCell(table, row) && !memberNumberCell(table, row);
+}
+
+/**
+ * IS THIS LINE A PERSON? ONE answer, asked by both importers before anything of the line is read (28 Dec 2026). A line that is not is
+ * left out and named: "Total, , 1" at the foot of a list was entered in the field off 1. `cell` is what stands where the name should.
+ */
+export function lineIs(table: CsvTable, row: string[]): { is: "person" | "too-many-values" | "total" | "no-name"; name: string; cell: string } {
+  const { name } = namedOn(table, row);
+  if (tooManyValues(table, row)) return { is: "too-many-values", name, cell: "" };
+  if (name) return { is: addsUp(table, row, name) ? "total" : "person", name, cell: name };
+  const at = table.columns.findIndex((c, i) => (c === "name" || c === "firstName" || c === "lastName") && (row[i] ?? "").trim() !== "");
+  return { is: "no-name", name, cell: at < 0 ? "" : row[at] };
+}
+
+/** How many of a file's lines are people: what a casual round's few places are counted against. */
+export function peopleIn(table: CsvTable): number {
+  return table.rows.filter((row) => lineIs(table, row).is === "person").length;
+}
+
+/** The lines of a file that are not people, to name, for each reason: the same of the same file at the check and at either import. */
+export interface LinesNotPeople {
+  /** More values than the file has headings (`tooManyValues`). */
+  tooManyValues?: LinesSaid;
+  /** A total of the lines above it. */
+  totals?: LinesSaid;
+  /** No name on it. */
+  noName?: LinesSaid;
+}
+export function linesNotPeople(table: CsvTable): LinesNotPeople {
+  const out: Record<string, LineSaid[]> = { "too-many-values": [], total: [], "no-name": [] };
+  table.rows.forEach((row, at) => {
+    const line = lineIs(table, row);
+    out[line.is]?.push(lineSaid(table.lines[at], line.is === "too-many-values" ? line.name : "", line.cell));
+  });
+  return { tooManyValues: linesSaid(out["too-many-values"]), totals: linesSaid(out.total), noName: linesSaid(out["no-name"]) };
 }
 
 /** Whether the table can yield a name at all — checked before importing. */

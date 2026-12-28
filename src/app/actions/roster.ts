@@ -18,7 +18,7 @@ import { codesOnForAnEntryWithoutEmail } from "@/lib/services/round-codes";
 import { MEMBER, isGuest } from "@/lib/domain/entry-standing";
 import { idKey, numberKey } from "@/lib/domain/entry-member";
 import { filledIn, judgeMemberFile, type FileLine } from "@/lib/domain/member-import";
-import { commaHandicapsSay, commaLine, lineSaid, linesSaid, tallyNames, type CommaLine, type LineSaid, type LinesSaid, type NameFilled, type NameLines } from "@/lib/domain/left-out-words";
+import { commaHandicapsSay, commaLine, lineSaid, linesSaid, runsOnSay, tallyNames, type CommaLine, type LineSaid, type LinesSaid, type NameFilled, type NameLines } from "@/lib/domain/left-out-words";
 import { membersAlreadyIn, unlinkedPlayers } from "@/lib/domain/roster-link";
 import { memberHandicapRecord, type MemberRecord } from "@/lib/services/handicap-record";
 import { handicapPolicyOf, refuseHandByHand } from "@/lib/domain/handicap-policy";
@@ -36,9 +36,9 @@ import { organizationAllows } from "@/lib/services/entitlements";
 import { HONOURS_LOCKED } from "@/lib/plans";
 import {
   parseCsv,
+  fileRefusal,
   csvRowsRefusal,
   hasNameColumn,
-  nameFrom,
   cell,
   saidCell,
   emailCell,
@@ -46,9 +46,13 @@ import {
   memberNumberCell,
   handicapCell,
   lineAsWritten,
-  tooManyValues,
+  lineIs,
+  linesNotPeople,
+  unusedHeadings,
+  type LinesNotPeople,
   doubledColumns,
   commaInHandicap,
+  runsOnLines,
 } from "@/lib/csv";
 import { parseHandicapInput, saidHandicapType, contactGap } from "@/lib/domain/registration-intake";
 import { fieldLimitFor } from "@/lib/services/waitlist";
@@ -226,7 +230,7 @@ export async function addMember(input: MemberInput): Promise<RosterResult> {
   return { ok: true };
 }
 
-export interface MemberImportResult {
+export interface MemberImportResult extends LinesNotPeople {
   imported: number;
   updated: number;
   skippedDuplicates: number;
@@ -247,8 +251,6 @@ export interface MemberImportResult {
   unread?: LinesSaid;
   /** One of those was on the list already with a handicap, and keeps it. */
   unreadKept?: true;
-  /** Lines left out because they have more values than the file has headings (`tooManyValues`). Absent when there are none. */
-  tooManyValues?: LinesSaid;
   /**
    * What the file's columns and cells were read as, in sentences: one fact in two columns with one of them empty ("Mobile has nothing in
    * it, so Phone was used."), which of two name columns was used, and a handicap that may be written with a comma (`commaHandicapsSay`).
@@ -304,6 +306,9 @@ export async function importCsvMembers(csv: string): Promise<MemberImportResult>
   if (typeof csv !== "string") return { ...empty, error: "The file is empty." };
   const table = parseCsv(csv);
   if (!table) return { ...empty, error: "The file is empty." };
+  // A file that cannot be read to its end is not read at all (`fileRefusal`), and says which line stops it.
+  const notRead = fileRefusal(table);
+  if (notRead) return { ...empty, error: notRead };
   const tooLong = csvRowsRefusal(table.rows.length);
   if (tooLong) return { ...empty, error: tooLong };
   if (!hasNameColumn(table)) {
@@ -317,9 +322,10 @@ export async function importCsvMembers(csv: string): Promise<MemberImportResult>
   // One fact in two columns: refused where both hold anything, read and said where one is empty (`doubledColumns`). Before a row is read.
   const doubled = doubledColumns(table);
   if (doubled.refusal) return { ...empty, error: doubled.refusal };
+  const columnsSaid = [...doubled.said, ...runsOnSay(runsOnLines(table))];
 
   // The headings as the table read them: the same split, by the same character, as every row.
-  const unknownColumns = table.headers.filter((h, i) => table.columns[i] === null && h !== "");
+  const unknownColumns = unusedHeadings(table);
 
   const existing = await prisma.member.findMany({
     where: { organizationId },
@@ -327,10 +333,9 @@ export async function importCsvMembers(csv: string): Promise<MemberImportResult>
   });
   const memberById = new Map(existing.map((m) => [m.id, m]));
 
-  // What the file's own cells did, named to her: a handicap nobody could read, and a line with more values than headings.
+  // What the file's own cells did, named to her: a handicap nobody could read.
   const unread: LineSaid[] = [];
   let unreadKept = false;
-  const overlong: LineSaid[] = [];
   // And a handicap that may be written with a comma, 12,4 not quoted, on a line that is not too long (`commaInHandicap`).
   const commas: CommaLine[] = [];
 
@@ -344,14 +349,10 @@ export async function importCsvMembers(csv: string): Promise<MemberImportResult>
   // READ FIRST, the whole file: who a line is depends on the other lines of that name.
   const lines: Array<FileLine & { data: ReturnType<typeof cleanMemberData>; notRead: LineSaid | null; comma: CommaLine | null }> = [];
   for (const [at, row] of table.rows.entries()) {
-    const name = nameFrom(table, row);
-    // 12,4 in a comma file, not quoted: it cannot be told from a fourth column, so the line is left out and named (ruling 8).
-    if (tooManyValues(table, row)) {
-      overlong.push(lineSaid(at, name));
-      continue;
-    }
-    if (!name) {
-      skippedInvalid += 1;
+    // A line that is no person is left out and named (`linesNotPeople`): too many values for its headings, a total, or no name.
+    const { is, name } = lineIs(table, row);
+    if (is !== "person") {
+      if (is === "no-name") skippedInvalid += 1;
       continue;
     }
     const email = emailCell(table, row);
@@ -370,10 +371,10 @@ export async function importCsvMembers(csv: string): Promise<MemberImportResult>
     // And never in silence: the cell that was not read travels with the line, and is named once the line is known to be saved.
     const hcp = parseHandicapInput(handicapCell(table, row));
     const figure = hcp.ok && hcp.source === "manual" ? hcp.value : null;
-    const notRead = hcp.ok ? null : lineSaid(at, name, handicapCell(table, row));
+    const notRead = hcp.ok ? null : lineSaid(table.lines[at], name, handicapCell(table, row));
     // 12,4 not quoted: where the app is sure, the readers above gave a blank for both cells; either way the line is named once saved.
     const written = commaInHandicap(table, row);
-    const comma = written ? commaLine(at, name, written) : null;
+    const comma = written ? commaLine(table.lines[at], name, written) : null;
     // "9" or a column that literally says 9 holes is a nine-hole index; a cell that says anything else is an
     // eighteen's; a blank one, or no column, says nothing (`kindOfFigure` below).
     const said = saidHandicapType(cell(table, row, "handicapType"));
@@ -465,8 +466,8 @@ export async function importCsvMembers(csv: string): Promise<MemberImportResult>
     checkTheName,
     unread: linesSaid(unread),
     ...(unreadKept ? { unreadKept: true as const } : {}),
-    tooManyValues: linesSaid(overlong),
-    ...(doubled.said.length + commas.length ? { columnsSaid: [...doubled.said, ...commaHandicapsSay(commas)] } : {}),
+    ...linesNotPeople(table),
+    ...(columnsSaid.length + commas.length ? { columnsSaid: [...columnsSaid, ...commaHandicapsSay(commas)] } : {}),
   };
 }
 

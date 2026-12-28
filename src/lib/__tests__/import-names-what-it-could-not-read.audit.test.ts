@@ -36,7 +36,10 @@ import { MARK, at, cleanup, secretary, club, asTheSecretary, hold, type Club } f
  * Phone the handicap is left blank; a tee, a member number or a gender in two columns is refused as a phone is; two name columns are
  * read as before and it is said; a handicap ID column of zeros holds no ID. And case 18, a file sent after the field has closed.
  *
- * Every expectation is worked by hand from the file as written: line numbers as a spreadsheet numbers them (the heading is line 1),
+ * And since the second pass of 28 Dec 2026, at the end of this file: a quote mark is a letter unless a cell starts with it, a cell not
+ * closed at its end refuses the file, and a line is named by the text's own number.
+ *
+ * Every expectation is worked by hand from the file as written: line numbers as the text has them (the heading is line 1),
  * the index range from the Rules of Handicapping (54.0 at most; the app's own lower limit is plus 10, held as ten below scratch).
  * A club of its own for each row. Everybody is invented, every address `@example.invalid`.
  *
@@ -397,5 +400,135 @@ describe("the entry list: Check the list and the import say the same", () => {
     expect([r.error, r.imported, r.skippedDuplicates, r.skippedInvalid]).toEqual([undefined, 0, 1, 0]);
     const after = await prisma.player.findMany({ where: { eventId: c.eventId }, select: { id: true, status: true, handicap: true } });
     expect(after).toEqual([{ id: wes.id, status: "withdrawn", handicap: 18 }]);
+  });
+});
+
+/** What one file does through all three places: each club its own, so that nobody is there from the one before. */
+async function throughAll(label: string, file: string) {
+  const members = await aClub(`${label} members`);
+  const m = await importCsvMembers(file);
+  const onMembers = await membersOf(members);
+  const entries = await aClub(`${label} entries`);
+  const seen = await previewCsvSignups(file);
+  expect([await fieldOf(entries), await membersOf(entries)], "Check the list wrote something").toEqual([{}, {}]);
+  const e = await importCsvSignups(file);
+  return { m, onMembers, seen, e, inField: await fieldOf(entries), entries };
+}
+/** The same refusal from all three, and nobody saved, entered or put on Members by any of them. */
+async function refusedByAll(label: string, file: string, words: string) {
+  const r = await throughAll(label, file);
+  expect([r.m.error, r.m.imported, r.onMembers]).toEqual([words, 0, {}]);
+  expect(r.seen).toEqual({ ok: false, error: words });
+  expect([r.e.error, r.e.imported, r.inField, await membersOf(r.entries)]).toEqual([words, 0, {}, {}]);
+}
+
+/** What Entries says of a Notes column that holds something. Members keeps them. */
+const NO_NOTES = "Notes are not kept on Entries.";
+
+describe("a file is read to its end or not at all, and each line has its own number (28 Dec 2026)", () => {
+  it('5" putter and 6" putter in the notes: both are saved and entered, each on the handicap of their own line', async () => {
+    const r = await throughAll("inches", lines("Name,Notes,Handicap", `${n("Ann")},5" putter,10`, `${n("Ben")},6" putter,24`));
+    expect([r.m.error, r.m.imported, r.onMembers]).toEqual([undefined, 2, { Ann: 10, Ben: 24 }]);
+    expect(r.seen.ok && r.seen.rows.map((row) => [row.name, row.handicapLabel])).toEqual([[n("Ann"), "10"], [n("Ben"), "24"]]);
+    expect([r.e.error, r.e.imported, r.inField]).toEqual([undefined, 2, { Ann: 10, Ben: 24 }]);
+  });
+
+  it("a cell not closed at its end: refused by all three in one sentence, with the line, and nobody goes in", async () => {
+    await refusedByAll(
+      "not closed",
+      lines("Name,Notes,Handicap", `${n("Ann")},"tall,10`, `${n("Ben")},x,24`),
+      'Line 2 has a quote mark (") that opens a cell and is not closed at its end, so nothing was imported: we cannot tell where the cell ends. Close it or take it out, and upload the file again.',
+    );
+  });
+
+  it("12,40 and -1,2 under Phone: nobody plays off 12 or -1 and nobody's phone is 40, in all three places", async () => {
+    const LEFT = [
+      `2 handicaps were left blank because they may be written with a comma: line 2 (${n("Ann")}), read as 12 with "40" in the next cell; line 3 (${n("Ben")}), read as -1 with "2" in the next cell. If a handicap is written with a comma, such as 12,4, put it in quotes ("12,4") or save the file with semicolons, then import those lines again.`,
+    ];
+    const r = await throughAll("two digits", lines("Name,Handicap,Phone", `${n("Ann")},12,40`, `${n("Ben")},-1,2`));
+    expect([r.m.imported, r.m.columnsSaid, r.onMembers]).toEqual([2, LEFT, { Ann: "no index", Ben: "no index" }]);
+    expect(r.seen.ok && r.seen.columnsSaid).toEqual(LEFT);
+    expect([r.e.imported, r.e.columnsSaid, r.inField]).toEqual([2, LEFT, { Ann: "no index", Ben: "no index" }]);
+    expect(await prisma.player.findMany({ where: { eventId: r.entries.eventId }, distinct: ["phone"], select: { phone: true } })).toEqual([{ phone: "" }]);
+  });
+
+  it("a digit in Notes after a whole handicap, on a full line: a question to check in all three places, and nothing of the line is lost", async () => {
+    const CHECK = `Check 1 handicap: line 2 (${n("Ann")}) was read as 12, with "4" in the next cell. ${TAIL}`;
+    const r = await throughAll("note of 4", lines("Name,Handicap,Notes,Phone", `${n("Ann")},12,4,07700 900111`, `${n("Ben")},9,zz-buggy,07700 900222`));
+    expect([r.m.error, r.m.imported, r.m.columnsSaid, r.onMembers]).toEqual([undefined, 2, [CHECK], { Ann: 12, Ben: 9 }]);
+    expect(await prisma.member.count({ where: { name: n("Ann"), notes: "4", phone: "07700 900111" } }), "her note of 4 and her phone are kept").toBeGreaterThan(0);
+    expect(r.seen.ok && [r.seen.rows.map((row) => row.skip), r.seen.columnsSaid]).toEqual([[null, null], [NO_NOTES, CHECK]]);
+    expect([r.e.error, r.e.imported, r.e.columnsSaid, r.inField]).toEqual([undefined, 2, [NO_NOTES, CHECK], { Ann: 12, Ben: 9 }]);
+  });
+
+  it("a letter lost before it reached us, as a screen opened before this change still sends it: refused by all three, and nobody goes in", async () => {
+    await refusedByAll(
+      "lost letter",
+      lines("Name,Handicap", `${n("Ann")},10`, `${n("N\uFFFD\uFFFDez")},24`),
+      'Line 3 has a letter that was lost when the file was saved (\uFFFD), so nothing was imported. Correct the letter on that line, or export the list again as "CSV UTF-8", and upload the file.',
+    );
+  });
+
+  it("a stray mark closed by the next one: read as every spreadsheet reads it, and all three ask her to look at that line", async () => {
+    const LOOK = `Check line 2 (${n("Ann")}): a cell in quotes runs on to line 3, which looks like a line of its own. If it is, take the quote marks out and import the file again.`;
+    const r = await throughAll("runs on", lines("Name,Notes,Handicap", `${n("Ann")},"tall,10`, `${n("Ben")},tall",24`));
+    expect([r.m.imported, r.m.columnsSaid]).toEqual([1, [LOOK]]);
+    expect(r.seen.ok && r.seen.columnsSaid).toEqual([LOOK, NO_NOTES]);
+    expect([r.e.imported, r.e.columnsSaid]).toEqual([1, [LOOK, NO_NOTES]]);
+  });
+
+  it("people on lines shorter than the heading, swallowed by a stray mark: not in, and all three places say where to look", async () => {
+    const LOOK = `Check line 2 (${n("Ann")}): a cell in quotes runs on to line 3, which looks like a line of its own. If it is, take the quote marks out and import the file again.`;
+    const r = await throughAll("short lines", lines("Name,Handicap,Notes,Phone,Email", `${n("Ann")},12,"34 shafts`, `${n("Bo")},5`, `${n("Tom")},8,putter 35"`, `${n("Lee")},9`));
+    expect([r.m.imported, r.m.columnsSaid, r.onMembers]).toEqual([2, [LOOK], { Ann: 12, Lee: 9 }]);
+    expect(r.seen.ok && r.seen.columnsSaid).toEqual([LOOK, NO_NOTES]);
+    expect([r.e.imported, r.e.columnsSaid, r.inField]).toEqual([2, [LOOK, NO_NOTES], { Ann: 12, Lee: 9 }]);
+  });
+
+  it("Player holds the name where Name is empty or N/A: all three are saved and entered, nobody is called N/A, and the lines are said", async () => {
+    const SAID = [`"Name" was used for names. "Player" was used on 2 lines, where "Name" has none: line 3 (${n("Ben")}) and line 4 (${n("Cal")}).`];
+    const r = await throughAll("two columns", lines("Name,Player,Handicap", `${n("Ann")},,1`, `,${n("Ben")},2`, `N/A,${n("Cal")},3`));
+    expect([r.m.imported, r.m.skippedInvalid, r.m.columnsSaid, r.onMembers]).toEqual([3, 0, SAID, { Ann: 1, Ben: 2, Cal: 3 }]);
+    expect(r.seen.ok && [r.seen.rows.map((row) => row.name), r.seen.columnsSaid]).toEqual([[n("Ann"), n("Ben"), n("Cal")], SAID]);
+    expect([r.e.imported, r.e.columnsSaid, r.inField]).toEqual([3, SAID, { Ann: 1, Ben: 2, Cal: 3 }]);
+  });
+
+  it("a Member column of Yes beside a first and a last name: she is saved and entered under her own", async () => {
+    const SAID = ['"First name" and "Last name" were used for names. "Member" was not read as a name.'];
+    const r = await throughAll("member yes", lines("Member,First name,Last name,Handicap", `Yes,${n("Ann")},Hale,12.4`));
+    expect([r.m.imported, r.m.columnsSaid, r.onMembers]).toEqual([1, SAID, { "Ann Hale": 12.4 }]);
+    expect(r.seen.ok && [r.seen.rows.map((row) => row.name), r.seen.columnsSaid]).toEqual([[`${n("Ann")} Hale`], SAID]);
+    expect([r.e.imported, r.e.columnsSaid, r.inField]).toEqual([1, SAID, { "Ann Hale": 12.4 }]);
+  });
+
+  it("a total at the foot of the list and a line with no name: nobody is made of either, and both are named with their lines", async () => {
+    const TOTALS = { count: 1, first: [{ line: 4, name: "", cell: "Total" }] };
+    const NO_NAME = { count: 1, first: [{ line: 3, name: "", cell: "N/A" }] };
+    const r = await throughAll("a total", lines("Name,Notes,Handicap", `${n("Ann")},x,10`, "N/A,x,2", "Total,,1"));
+    expect([r.m.imported, r.m.skippedInvalid, r.m.totals, r.m.noName, r.onMembers]).toEqual([1, 1, TOTALS, NO_NAME, { Ann: 10 }]);
+    expect(r.seen.ok && [r.seen.rows.map((row) => row.skip), r.seen.totals, r.seen.noName]).toEqual([[null, "invalid", "total"], TOTALS, NO_NAME]);
+    expect([r.e.imported, r.e.skippedInvalid, r.e.totals, r.e.noName, r.inField]).toEqual([1, 1, TOTALS, NO_NAME, { Ann: 10 }]);
+  });
+
+  it("eight names and a total are eight people: a casual round takes them, and a ninth name is still refused", async () => {
+    const c = await aClub("casual total");
+    await prisma.event.update({ where: { id: c.eventId }, data: { shape: "match" } });
+    const eight = ["A", "B", "C", "D", "E", "F", "G", "H"].map((who, i) => `${n(`Cas ${who}`)},${i + 1}`);
+    const refused = await importCsvSignups(lines("Name,Handicap", ...eight, `${n("Cas I")},9`));
+    expect([refused.imported, refused.error]).toEqual([0, expect.stringMatching(/^A casual round is for up to 8 players/)]);
+    const r = await importCsvSignups(lines("Name,Handicap", ...eight, "Total,36"));
+    expect([r.error, r.imported, r.totals]).toEqual([undefined, 8, { count: 1, first: [{ line: 10, name: "", cell: "Total" }] }]);
+    expect(await prisma.player.count({ where: { eventId: c.eventId } })).toBe(8);
+  });
+
+  it("blank lines and a line break in a cell are counted: the line named is the one she finds in the file", async () => {
+    // Heading 1, blank 2, Ann 3 and 4 (a line break in her notes), empty cells 5, Cal 6, blank 7, Dee 8.
+    const file = lines("Name,Notes,Handicap,Phone", "", `${n("Ann")},"one`, 'two",10,', ",,,", `${n("Cal")},x,12..4,`, "", `${n("Dee")},x,12,4`);
+    const CAL = { count: 1, first: [said(6, "Cal", "12..4")] };
+    const DEE = `1 handicap was left blank because it may be written with a comma: line 8 (${n("Dee")}), read as 12 with "4" in the next cell. ${TAIL}`;
+    const r = await throughAll("own number", file);
+    expect([r.m.imported, r.m.skippedInvalid, r.m.unread, r.m.columnsSaid]).toEqual([3, 0, CAL, [DEE]]);
+    expect(r.seen.ok && [r.seen.rows.length, r.seen.unread, r.seen.columnsSaid]).toEqual([3, CAL, [NO_NOTES, DEE]]);
+    expect([r.e.imported, r.e.skippedInvalid, r.e.unread, r.e.columnsSaid]).toEqual([3, 0, CAL, [NO_NOTES, DEE]]);
   });
 });

@@ -5,7 +5,7 @@ import { isWoman } from "@/lib/domain/handicap";
 import { ClubHandicapPanel } from "@/components/ClubHandicapPanel";
 import { listNames } from "@/lib/format";
 import { fieldRosterSummary } from "@/lib/domain/roster-link";
-import { csvSizeRefusal } from "@/lib/csv";
+import { readListFile, withTheGuess } from "@/lib/file-text";
 import { CODES_TURNED_ON, rosterNoEmailYet, standingHint } from "@/lib/domain/entry-standing";
 import { useOrgProfile } from "@/components/OrgProfileProvider";
 import { useGolfTerms } from "@/components/GolfTermsProvider";
@@ -25,10 +25,13 @@ import {
   UNREAD_KEEPS_THEIRS,
   checkTheNameSay,
   emailNotSavedSay,
+  ignoredColumnsSay,
   linesLeftOutSay,
   mayBeNewNumbers,
+  noNameSay,
   notAddedSay,
   tooManyValuesSay,
+  totalsSay,
   unreadFiguresSay,
   type NameLines,
 } from "@/lib/domain/left-out-words";
@@ -320,16 +323,16 @@ export function RosterClient({
     setError("");
     // Same reason as the entry import: over the body limit the request never
     // reaches the server, so this is the only place it can be explained.
-    const tooBig = csvSizeRefusal(file.size);
-    if (tooBig) {
-      refuse("file", tooBig);
+    // And so are its letters: the server is sent text (`file-text.ts`).
+    const read = await readListFile(file);
+    if ("refusal" in read) {
+      refuse("file", read.refusal);
       if (fileRef.current) fileRef.current.value = "";
       return;
     }
-    const text = await file.text();
     startTransition(async () => {
       try {
-        setImportResult(await importCsvMembers(text));
+        setImportResult(withTheGuess(await importCsvMembers(read.text), read.guessed));
       } catch (e) {
         refuse("file", pressFailure(e, IMPORT_NOT_HEARD));
       }
@@ -1132,6 +1135,7 @@ export function ImportSummary({
   const leftOut = result.leftOut.length > 0;
   // What the file's own cells did (K4-A): a line with too many values is left out too, and a handicap nobody could read is worth a look.
   const overlong = result.tooManyValues;
+  const notPeople = overlong ?? result.totals ?? result.noName;
   const unread = result.unread;
   const parts = [
     result.imported > 0 ? `${result.imported} added` : "",
@@ -1157,7 +1161,7 @@ export function ImportSummary({
         boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${bad ? "var(--color-danger)" : "var(--color-accent-2)"} 30%, transparent)`,
       }}
     >
-      <Icon name={bad || leftOut || overlong || unread || result.checkTheName.length > 0 ? "ph ph-warning-circle" : "ph ph-check-circle"}
+      <Icon name={bad || leftOut || notPeople || unread || result.checkTheName.length > 0 ? "ph ph-warning-circle" : "ph ph-check-circle"}
         style={{ fontSize: 15, marginTop: 1, flex: "none" }}
       />
       <div style={{ flex: 1, minWidth: 0 }}>
@@ -1165,7 +1169,7 @@ export function ImportSummary({
           result.error
         ) : (
           <>
-            {(parts.length > 0 || (!leftOut && !overlong)) && (
+            {(parts.length > 0 || (!leftOut && !notPeople)) && (
               <span>{parts.length ? parts.join(" · ") : "Nothing to import — every row was already on the roster."}</span>
             )}
             {leftOut && <NamesSaid say={linesLeftOutSay(result.leftOut)} />}
@@ -1174,6 +1178,8 @@ export function ImportSummary({
             {/* THE FILE'S OWN CELLS (K4-A, 27 Dec 2026): a line with too many values is left out and named; a handicap
                 nobody could read is named and left blank, never dropped in silence. Each cell is drawn as text. */}
             {overlong && <div style={{ fontSize: 13, marginTop: 4, overflowWrap: "anywhere" }}>{tooManyValuesSay(overlong, "import")}</div>}
+            {result.totals && <div style={{ fontSize: 13, marginTop: 4, overflowWrap: "anywhere" }}>{totalsSay(result.totals, "import")}</div>}
+            {result.noName && <div style={{ fontSize: 13, marginTop: 4, overflowWrap: "anywhere" }}>{noNameSay(result.noName, "import")}</div>}
             {unread && <NamesSaid say={unreadFiguresSay(unread, "members")} />}
             {unread && result.unreadKept && <div style={{ fontSize: 13, marginTop: 4 }}>{UNREAD_KEEPS_THEIRS}</div>}
             {result.columnsSaid?.map((said) => (
@@ -1189,10 +1195,8 @@ export function ImportSummary({
               </div>
             )}
             {result.unknownColumns.length > 0 && (
-              <div className="text-muted" style={{ fontSize: 13, marginTop: 4 }}>
-                Ignored {result.unknownColumns.length === 1 ? "column" : "columns"}:{" "}
-                {result.unknownColumns.join(", ")}. Rename to a recognised heading and upload again to
-                bring {result.unknownColumns.length === 1 ? "it" : "them"} in.
+              <div className="text-muted" style={{ fontSize: 13, marginTop: 4, overflowWrap: "anywhere" }}>
+                {ignoredColumnsSay(result.unknownColumns)}
               </div>
             )}
           </>

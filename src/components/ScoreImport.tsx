@@ -14,6 +14,8 @@ import {
   type FieldPlayer,
 } from "@/lib/domain/score-import";
 import type { HoleResult } from "@/lib/domain/types";
+import { NOT_UTF8 } from "@/lib/domain/left-out-words";
+import { textFromBytes } from "@/lib/file-text";
 import { Icon } from "./Icon";
 
 /** A side, among the names a row can match — never a player id. */
@@ -67,6 +69,8 @@ function RoundImport({
   );
   const [shape, setShape] = useState<ScoreImportShape>(allowed[0]);
   const [text, setText] = useState("");
+  // The file in the box was not saved as UTF-8, so its letters are a guess (`textFromBytes`): said until the box changes.
+  const [guessed, setGuessed] = useState(false);
   const [result, setResult] = useState<{ written: number; problems?: string[] } | null>(null);
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
@@ -84,11 +88,19 @@ function RoundImport({
   const blanks = [...(parsed?.strokeRows.map((r) => r.strokes) ?? []), ...(parsed?.matchRows.map((r) => r.holes ?? []) ?? [])].filter((card) => (card as unknown[]).includes(null)).length;
 
   const readFile = (file: File) => {
+    // The box first: a file that cannot be read left the last one's scores in it, ready to import beside the refusal.
+    setText("");
+    setGuessed(false);
     setError("");
     setResult(null);
     file
-      .text()
-      .then(setText)
+      .arrayBuffer()
+      .then((bytes) => {
+        const read = textFromBytes(new Uint8Array(bytes));
+        if ("refusal" in read) return setError(read.refusal);
+        setText(read.text);
+        setGuessed(read.guessed);
+      })
       .catch(() => setError("Couldn't read that file."));
   };
 
@@ -246,6 +258,7 @@ ${active.sampleRow}`}
           disabled={pending}
           onChange={(e) => {
             setText(e.target.value);
+            setGuessed(false);
             setResult(null);
           }}
           onDrop={(e) => {
@@ -284,6 +297,7 @@ ${active.sampleRow}`}
         </div>
       </div>
 
+      {guessed && parsed && <p style={{ fontSize: 13, margin: 0 }}>{NOT_UTF8}</p>}
       {/* The verdict, before anything is written. */}
       {parsed && (
         <div

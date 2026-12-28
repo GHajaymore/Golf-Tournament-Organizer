@@ -170,6 +170,35 @@ describe("one reading of an entry list, for the preview and the import", () => {
     ]);
   });
 
+  it("a line that is only a name, beside somebody of it in the field with an email, is left out; anything of its own on it makes it another person", () => {
+    const facts = { existing: [{ email: "ann@example.invalid", name: "zz Ann Hale" }], rosterNames: [], needsPhone: false };
+    const skips = (...rows: string[]) => planCsvSignups(parseCsv(["name,email,handicap id,member number,handicap", ...rows].join("\n"))!, facts, {}).map((p) => p.skip);
+    // Another handicap makes nobody somebody else, and neither do capitals or the surname first.
+    expect(skips("zz Ann Hale,,,,10", "ZZ ANN HALE,,,,31", '"Hale, zz Ann",N/A,0,000,10')).toEqual(["in-field", "in-field", "in-field"]);
+    expect([skips("zz Ann Hale,,7002,,10"), skips("zz Ann Hale,,,102,10"), skips("zz Ann Hale,son@example.invalid,,,10")]).toEqual([[null], [null], [null]]);
+    // CONTROL: her own address is herself again, and another name is nobody in the field.
+    expect(skips("zz Ann Hale,ann@example.invalid,,,10", "zz Ann Moss,,,,10")).toEqual(["duplicate", null]);
+  });
+
+  it("the other way round, a line with an email beside an entry of that name with none, enters as it always has", () => {
+    const t = parseCsv("name,email\nzz Ann Hale,ann@example.invalid")!;
+    expect(planCsvSignups(t, { existing: [{ email: "", name: "zz Ann Hale" }], rosterNames: [], needsPhone: false }, {}).map((p) => p.skip)).toEqual([null]);
+  });
+
+  it("one name in one file, with an email on one line and only the name on the other: the one with the email enters, whichever comes first", () => {
+    const skips = (rosterNames: string[], ...rows: string[]) => planCsvSignups(parseCsv(["name,email,handicap id,member or guest", ...rows].join("\n"))!, { existing: [], rosterNames, needsPhone: false }, {}).map((p) => p.skip);
+    const [her, bare, guest] = ["zz Ann,ann@example.invalid,,", "zz Ann,,,", "zz Ann,ann@example.invalid,,guest"];
+    for (const one of [her, guest]) {
+      expect(skips([], one, bare), one).toEqual([null, "same-name"]);
+      expect(skips([], bare, one), one).toEqual(["same-name", null]);
+    }
+    // CONTROL: an ID of its own is another person; an address that is no address enters nobody, so the name does; and with two members
+    // of the name held, two lines of it both enter.
+    expect(skips([], her, "zz Ann,,7002,")).toEqual([null, null]);
+    expect(skips([], bare, "zz Ann,ann@,,member")).toEqual([null, "invalid"]);
+    expect(skips(["zz Ann", "zz Ann"], bare, her)).toEqual([null, null]);
+  });
+
   it("applies the organizer's switches, and a switch clears the check", () => {
     const plan = planCsvSignups(table, facts, readChoices({ 1: "guest", 3: "member" }, table.rows.length));
     expect([plan[1].standing, plan[1].check]).toEqual(["guest", null]);

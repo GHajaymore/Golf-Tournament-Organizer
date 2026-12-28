@@ -43,9 +43,36 @@ export function saysNothing(raw: string): boolean {
  */
 export const ROWS_OF_ONE_NAME_MAX = 20;
 
-/** A name as a key: capitals, accents and spaces aside ("José  Núñez" is "jose nunez"). */
+/** What follows a name and is no part of it. These may stand after it with no comma, "Hale, Ann Jr". */
+const AFTER_A_NAME = new Set(["jr", "sr", "ii", "iii", "iv", "esq"]);
+const AFTER_A_FIRM = new Set(["ltd", "inc", "llc", "plc"]);
+const undotted = (word: string): string => word.replace(/\.$/, "");
+
+/**
+ * A NAME AS A KEY: capitals, accents and spaces aside ("José  Núñez" is "jose nunez"), and one way round (28 Dec 2026).
+ *
+ * A club system writes "Hale, Ann" where a person writes "Ann Hale", and the two were two people: on Members twice, and in the field
+ * twice. Two parts either side of a comma are turned round. What follows a name is set aside first and put last, so "Smith, Jr" is
+ * "smith jr" and never "jr smith". With more commas than that nobody can say which part is which, so it stands as typed. The marks
+ * round a nickname are no letters of it. The name STORED is always the one typed: this only says whether two are one.
+ */
 export function personKey(name: string): string {
-  return (name ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
+  const typed = (name ?? "").normalize("NFD").replace(/[\p{M}"]/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
+  const after: string[] = [];
+  const parts: string[] = [];
+  for (const part of typed.split(",").map((p) => p.trim()).filter(Boolean)) {
+    if (AFTER_A_NAME.has(undotted(part)) || AFTER_A_FIRM.has(undotted(part))) {
+      after.push(undotted(part));
+      continue;
+    }
+    const words = part.split(" ");
+    const last = undotted(words[words.length - 1]);
+    const follows = words.length > 1 && AFTER_A_NAME.has(last);
+    if (follows) after.push(last);
+    parts.push((follows ? words.slice(0, -1) : words).join(" "));
+  }
+  if (parts.length === 0 || parts.length > 2) return typed;
+  return [...parts.reverse(), ...after].join(" ");
 }
 
 /** A handicap ID as a key: without spaces, dots, hyphens or the zeros a spreadsheet puts in front ("007 002" is "7002"). */

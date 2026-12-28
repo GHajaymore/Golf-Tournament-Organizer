@@ -21,7 +21,7 @@
  * wrong player is worse than no import at all.
  */
 
-import { parseCsv } from "../csv";
+import { brokenRefusal, parseCsv } from "../csv";
 import { marginRefusal } from "./match";
 import { lookupFormat } from "../formats";
 import { isStroke } from "./score-payload";
@@ -404,6 +404,11 @@ export function parseScoreCsv(
   // Tabs straight out of a spreadsheet, a club system's semicolons, or commas: the one reader decides, from the heading line
   // (`delimiterOf` in csv.ts), as it does for a file of members or entries. This file had a rule of its own for it until K4-A.
   const table = parseCsv(csv);
+  const notRead = table && brokenRefusal(table);
+  if (notRead) {
+    out.problems.push({ row: table.broken ?? 1, message: notRead });
+    return out;
+  }
   if (!table || table.rows.length === 0) {
     out.problems.push({ row: 1, message: "That file has no rows — check it saved as CSV." });
     return out;
@@ -423,7 +428,7 @@ export function parseScoreCsv(
   }
 
   table.rows.forEach((row, i) => {
-    const line = i + 2; // header is line 1
+    const line = table.lines[i];
 
     if (shape === "strokes" || shape === "net-strokes") {
       const r = resolvePlayer(row[0] ?? "", field);

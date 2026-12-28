@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BLANK_KEEPS_WORDS, HOLES_REPLACE_RESULT_WORDS, noHolesWords, notScoresWords, parseScoreCsv, RESULT_REPLACES_WORDS } from "@/lib/domain/score-import";
-import { pressable } from "./pressable";
+import { act, pressable } from "./pressable";
 
 /**
  * A BLANK IN A SCORE FILE LEAVES THE SAVED SCORE ALONE (H9 F9, 13 Dec 2026).
@@ -192,6 +192,20 @@ describe("what the importer says before Import is pressed", () => {
     expect(some).toContain(HOLES_REPLACE_RESULT_WORDS);
     expect(some).toContain(BLANK_KEEPS_WORDS);
     expect(await check("Match Play", `${head},,,,,,,,`, "Who won each hole")).not.toContain(HOLES_REPLACE_RESULT_WORDS);
+  });
+  it("another file chosen that cannot be read: the first one's scores are gone from the box, and there is nothing to import", async () => {
+    const phone = await pressable(<ScoreImport stageId="s" format="Stroke Play" holes={9} field={FIELD} />);
+    const choose = async (bytes: Uint8Array) => {
+      await phone.fire(phone.box.all().find((x) => x.nodeName === "INPUT" && x.props.type === "file")!, "onChange", { target: { files: [{ arrayBuffer: async () => bytes.slice().buffer }] } });
+      await act(async () => void (await new Promise((r) => setTimeout(r, 0))));
+    };
+    await choose(new TextEncoder().encode("Player,1,2,3,4,5,6,7,8,9\nAnn Zz,4,5,6,3,4,4,4,4,4"));
+    // CONTROL: the first file is there, ready to go in.
+    expect(phone.text()).toContain("1 of 1 row ready to import");
+    await choose(Uint8Array.from([0x50, 0x4b, 0, 0]));
+    expect(phone.text()).toContain("That file could not be read as text, so nothing was imported.");
+    expect(phone.text()).not.toContain("ready to import");
+    phone.close();
   });
   it("a file of results says they replace what is there", async () => {
     expect(await check("Match Play", "Player A,Player B,Winner,Margin\nAnn Zz,Ben Zz,Ann Zz,3&2", "Final results only")).toContain(RESULT_REPLACES_WORDS);

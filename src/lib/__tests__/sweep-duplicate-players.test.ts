@@ -3,6 +3,7 @@ import {
   sameKey, planCluster, mergeFill, duplicateClusters, databaseIsLocal, parseArgs, LINKS, NOT_TIES,
   type SweepPlayer, type RowTies,
 } from "../../../scripts/sweep-duplicate-players";
+import { personKey } from "../domain/entry-member";
 import { readSource, readVerbatim } from "./source";
 
 /**
@@ -35,18 +36,23 @@ describe("the importer's key", () => {
     expect(duplicateClusters(rows).size).toBe(0);
   });
 
-  it("is the key the importer uses (the importer's source, read through readSource)", () => {
-    // importCsvSignups is "use server" and exports only async functions, so
-    // its rule cannot be imported. Pin the spelling instead: if the importer's
-    // key moves, this goes red and the sweep must follow it.
+  it("never calls two rows one player where the importer would not (the importer's source, read through readSource)", () => {
+    // Pin the spelling: if the importer's key moves, this goes red and the sweep is looked at again. Its name key is `personKey` since
+    // 28 Dec 2026, which reads more spellings as one; the sweep takes rows away, so it stays the narrower of the two.
     const src = readSource("src", "lib", "domain", "csv-signups.ts");
     expect(src).toContain("new Set(facts.existing.map((p) => p.email.trim().toLowerCase()).filter(Boolean))");
-    expect(src).toContain("facts.existing.filter((p) => !p.email.trim()).map((p) => p.name.trim().toLowerCase())");
-    expect(src).toContain("entryEmail ? seenEmails.has(entryEmail) : seenNames.has(nameKey)");
+    expect(src).toContain("facts.existing.filter((p) => !p.email.trim()).map((p) => personKey(p.name))");
+    expect(src).toContain("entryEmail ? seenEmails.has(entryEmail) : seenNames.has(who)");
     // CONTROL: the pin can see a difference.
-    expect(src.replace("p.name.trim().toLowerCase()", "p.name")).not.toContain(
-      "facts.existing.filter((p) => !p.email.trim()).map((p) => p.name.trim().toLowerCase())",
+    expect(src.replace("personKey(p.name)", "p.name")).not.toContain(
+      "facts.existing.filter((p) => !p.email.trim()).map((p) => personKey(p.name))",
     );
+    const names = ["zz Ann Hale", " ZZ ann hale ", "Hale, zz Ann", "zz Ann  Hale", "zz José Hale", "zz Jose Hale", "zz Ann Hale Jr"];
+    const pairs = names.flatMap((a) => names.map((b) => [a, b] as const));
+    const one = (key: (name: string) => string | null) => pairs.filter(([a, b]) => key(a) === key(b)).map((p) => p.join(" / "));
+    const swept = one((name) => sameKey({ name, email: "" }));
+    expect(swept.filter((p) => !one(personKey).includes(p))).toEqual([]);
+    expect(swept.length, "control: the importer reads more of them as one").toBeLessThan(one(personKey).length);
   });
 });
 

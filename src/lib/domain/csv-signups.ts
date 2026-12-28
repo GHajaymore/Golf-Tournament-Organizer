@@ -1,4 +1,4 @@
-import { emailCell, handicapIdCell, lineAsWritten, memberNumberCell, nameFrom, saidCell, standingCell, tooManyValues, type CsvTable } from "../csv";
+import { emailCell, handicapIdCell, lineAsWritten, lineIs, memberNumberCell, saidCell, standingCell, type CsvTable, type LineNo } from "../csv";
 import { EMAIL_RE } from "./typed-limits";
 import { looksLikePhone } from "./registration-intake";
 import { addressKey, personKey, ROWS_OF_ONE_NAME_MAX, sameEntrant, type EntrantKeys } from "./entry-member";
@@ -28,6 +28,8 @@ import {
 export interface SignupRowPlan {
   /** The row's position in the file's data rows (0-based), which is what a switch names. */
   row: number;
+  /** The text line it starts on, which is what a sentence names. */
+  line: LineNo;
   name: string;
   /** As the file had it, lower-cased. "" where the cell says there is none ("N/A": `emailCell`). */
   email: string;
@@ -46,8 +48,11 @@ export interface SignupRowPlan {
    * as a duplicate: a father and son on one address, and the son was dropped as "already in the field".
    * "too-many-values": the line has more values than the file has headings (`tooManyValues`: a handicap written 12,4 in a comma
    * file, not quoted). Nothing of it is read, so it is judged before anything else, and it is named (Golf, 27 Dec 2026, no. 8).
+   * "in-field": somebody of that name has an entry with an email, withdrawn or not, and the line gives nothing to say it is somebody else: no email,
+   * no handicap ID, no member number (28 Dec 2026). It was entered beside him, and he was in the field twice. It is named, with its line.
+   * "total": the line adds the others up and is nobody (`lineIs`). It is named too, and so is an "invalid" one with no name.
    */
-  skip: "invalid" | "duplicate" | "same-name" | "email-taken" | "too-many-values" | null;
+  skip: "invalid" | "duplicate" | "same-name" | "email-taken" | "in-field" | "too-many-values" | "total" | null;
   /** What goes on the entry: "" for a guest, whose email is never put where a sign-in reads it. */
   entryEmail: string;
   /** A guest row that carried an email: imported without it. */
@@ -91,12 +96,14 @@ export function planCsvSignups(
 ): SignupRowPlan[] {
   const seenEmails = new Set(facts.existing.map((p) => p.email.trim().toLowerCase()).filter(Boolean));
   const seenNames = new Set(
-    facts.existing.filter((p) => !p.email.trim()).map((p) => p.name.trim().toLowerCase()).filter(Boolean),
+    facts.existing.filter((p) => !p.email.trim()).map((p) => personKey(p.name)).filter(Boolean),
   );
   /** The names each of those emails is on. The same name on one is that player again; another name is another player. */
   const namesOnEmail = new Map<string, string[]>();
   for (const p of facts.existing) if (addressKey(p.email)) under(namesOnEmail, addressKey(p.email), personKey(p.name));
-  const roster = new Map(facts.rosterNames.map((n) => [n.trim().toLowerCase(), n.trim()] as const));
+  /** The names in the field with an email: a line that is only a name (`onlyAName`) is not somebody else of one of them. */
+  const withAnEmail = new Set(facts.existing.filter((p) => addressKey(p.email)).map((p) => personKey(p.name)));
+  const roster = new Map(facts.rosterNames.map((n) => [personKey(n), n.trim()] as const));
   /**
    * TWO PEOPLE OF ONE NAME (Golf, 22 Dec 2026, Q3 and Q4). The name key above finds who MIGHT be the same person; it is
    * the same person only when nothing tells the two apart (`sameEntrant`): a handicap ID or member number that differs is
@@ -117,17 +124,27 @@ export function planCsvSignups(
   const earlierLines = new Map<string, Array<{ keys: EntrantKeys; written: string }>>();
   const writtenBefore = new Set<string>();
 
-  return table.rows.map((cols, row) => {
-    const name = nameFrom(table, cols);
-    const email = emailCell(table, cols);
-    const handicapId = handicapIdCell(table, cols);
-    const memberNumber = memberNumberCell(table, cols);
-    const nameKey = name.trim().toLowerCase();
-    const keys: EntrantKeys = { name, ghin: handicapId, memberNumber };
+  const read = table.rows.map((cols, row) => {
+    const { is, name } = lineIs(table, cols);
+    const line = { cols, row, is, name, who: personKey(name), email: emailCell(table, cols), handicapId: handicapIdCell(table, cols), memberNumber: memberNumberCell(table, cols) };
     const written = lineAsWritten(cols);
     const twiceWritten = writtenBefore.has(written);
     writtenBefore.add(written);
-    const rosterName = roster.get(nameKey) ?? "";
+    return { ...line, written, twiceWritten, onlyAName: is === "person" && !line.email && !line.handicapId && !line.memberNumber };
+  });
+  /**
+   * A LINE THAT IS ONLY A NAME IS JUDGED AFTER THE LINES OF THAT NAME WITH AN EMAIL, so a file gives one answer whichever way up it is:
+   * the one with the email enters, and the other is left out and named. Every other line is judged in the file's order.
+   */
+  const emailInFile = new Set(read.filter((l) => l.is === "person" && l.email).map((l) => l.who));
+  const waits = (l: (typeof read)[number]) => l.onlyAName && emailInFile.has(l.who);
+  /** The names an earlier line with an email went in under. */
+  const wentInWithEmail = new Set<string>();
+
+  const judged = [...read.filter((l) => !waits(l)), ...read.filter(waits)].map((line): SignupRowPlan => {
+    const { cols, row, is, name, who, email, handicapId, memberNumber, written, twiceWritten, onlyAName } = line;
+    const keys: EntrantKeys = { name, ghin: handicapId, memberNumber };
+    const rosterName = roster.get(who) ?? "";
     const chosen = choices[row] ?? null;
     const fallback = defaultStanding({
       written: standingCell(table, cols),
@@ -140,6 +157,7 @@ export function planCsvSignups(
     const entryEmail = standing === GUEST ? "" : email;
     const plan: SignupRowPlan = {
       row,
+      line: table.lines[row],
       name,
       email,
       handicapId,
@@ -152,8 +170,8 @@ export function planCsvSignups(
       emailDropped: standing === GUEST && !!email,
     };
     // Before anything of it is read: its cells are not under their own headings, and it takes no place among the lines of its name.
-    if (tooManyValues(table, cols)) return { ...plan, skip: "too-many-values" };
-    if (!name) return { ...plan, skip: "invalid" };
+    if (is === "too-many-values" || is === "total") return { ...plan, skip: is };
+    if (is === "no-name") return { ...plan, skip: "invalid" };
     /**
      * A MALFORMED address is a refusal for a member — "j.smith@" is somebody's
      * mistake, and importing it makes a sign-in that can never work. A blank
@@ -161,8 +179,7 @@ export function planCsvSignups(
      */
     if (entryEmail && !EMAIL_RE.test(entryEmail)) return { ...plan, skip: "invalid" };
     // De-duplicated on email where the entry has one and on name where it has not.
-    const keyHit = entryEmail ? seenEmails.has(entryEmail) : seenNames.has(nameKey);
-    const who = personKey(name);
+    const keyHit = entryEmail ? seenEmails.has(entryEmail) : seenNames.has(who);
     const ofTheName = earlierLines.get(who) ?? [];
     if (keyHit && entryEmail && !namesOnEmail.get(entryEmail)?.includes(who)) return { ...plan, skip: "email-taken" };
     if (keyHit) {
@@ -177,19 +194,24 @@ export function planCsvSignups(
       // A father and son with nothing to tell them apart is not a row written twice: it is named, with what to do.
       if (sameAsOne) return { ...plan, ...(onNoTees ? { onNoTees: true as const } : {}), skip: inField || twiceWritten ? "duplicate" : "same-name" };
     }
+    if (onlyAName && withAnEmail.has(who)) return { ...plan, skip: "in-field" };
+    // Two members of the name held: two lines of it are both let in, as above.
+    if (onlyAName && wentInWithEmail.has(who) && (held.get(who) ?? 0) < 2) return { ...plan, skip: "same-name" };
     // A mobile is asked of members where the organizer asks for one. Never of a guest (ruled).
     if (standing === MEMBER && facts.needsPhone && !looksLikePhone(saidCell(table, cols, "phone"))) {
       return { ...plan, skip: "invalid" };
     }
+    if (email) wentInWithEmail.add(who);
     // Both keys updated as we go, or a file that repeats a row imports it twice.
     if (entryEmail) {
       seenEmails.add(entryEmail);
       under(namesOnEmail, entryEmail, who);
-    } else seenNames.add(nameKey);
+    } else seenNames.add(who);
     // One past the limit is enough to know it is past: the file is refused then (`tooManyOfOneName`).
     if (!entryEmail && ofTheName.length <= ROWS_OF_ONE_NAME_MAX) under(earlierLines, who, { keys, written });
     return plan;
   });
+  return judged.sort((a, b) => a.row - b.row);
 }
 
 /** Adds to a list kept by name. */

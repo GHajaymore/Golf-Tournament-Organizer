@@ -142,6 +142,26 @@ describe("the member import's answer", () => {
     expect(s.text()).not.toContain(NOTHING_TO_IMPORT);
   });
 
+  it("a line that is only a name, and somebody of it in the field, is named with its line", async () => {
+    const e = await see(<EntryListAnswer result={{ imported: 5, skippedDuplicates: 0, skippedInvalid: 0, inField: { count: 1, first: [{ line: 3, name: "zz Ann Hale", cell: "" }] } }} />);
+    expect(e.text()).toContain("1 line was left out, because somebody of that name already has an entry and the line has no email, handicap ID or member number: line 3 (zz Ann Hale).");
+  });
+
+  it("a column the app does not know is named on Entries as on Members", async () => {
+    const e = await see(<EntryListAnswer result={{ imported: 5, skippedDuplicates: 0, skippedInvalid: 0, unknownColumns: ["Playing Hcp"] }} />);
+    expect(e.text()).toContain("Ignored column: Playing Hcp. Rename to a recognised heading and upload again to bring it in.");
+  });
+
+  it("a total and a line with no name are named, on Members and on Entries, and a file of nothing else is not called up to date", async () => {
+    const over = { totals: { count: 1, first: [{ line: 42, name: "", cell: "Total" }] }, noName: { count: 1, first: [{ line: 9, name: "", cell: "" }] } };
+    const WORDS = '1 line was left out because it is a total and not a person: line 42 ("Total"). If it is a person, add them by hand.1 line was left out because it has no name: line 9.';
+    const s = await summary(over);
+    expect(s.text()).toBe(WORDS);
+    s.close();
+    const e = await see(<EntryListAnswer result={{ imported: 5, skippedDuplicates: 0, skippedInvalid: 0, ...over }} />);
+    expect(e.text()).toContain(WORDS);
+  });
+
   it("K4-A a cell from the file is drawn as text: markup in it is never an element", async () => {
     const s = await summary({ imported: 1, unread: { count: 1, first: [{ line: 2, name: "zz-<b>Cal</b>", cell: "<img src=x>" }] } });
     expect(s.text()).toContain('line 2, zz-<b>Cal</b> ("<img src=x>")');
@@ -169,7 +189,7 @@ describe("the member import's answer", () => {
 });
 
 const LOST = "We did not hear back, so it may have gone in. Import the file again: nobody is added twice.";
-const aFile = { size: 20, text: async () => "name\nzz-Tom Hale" };
+const aFile = { size: 20, arrayBuffer: async () => new TextEncoder().encode("name\nzz-Tom Hale").buffer };
 const settle = () => act(async () => void (await new Promise((r) => setTimeout(r, 0))));
 
 describe("the answer is lost on the way back", () => {
@@ -198,6 +218,24 @@ describe("the answer is lost on the way back", () => {
     await settle();
     expect(s.text()).toContain(LOST);
     expect(s.text()).not.toContain("nothing was added");
+  });
+});
+
+describe("a file that was not saved as UTF-8", () => {
+  /** "name", then zz Núñez as Windows writes it: ú is one byte, FA, and ñ is F1. */
+  const windows = { size: 13, arrayBuffer: async () => Uint8Array.from([...Buffer.from("name\nzz N"), 0xfa, 0xf1, ...Buffer.from("ez")]).buffer };
+
+  it("Members sends the server the letters she would read, and says it guessed them, above what the import says", async () => {
+    let sent = "";
+    club.importMembers = async (csv: unknown) => {
+      sent = String(csv);
+      return { imported: 1, updated: 0, skippedDuplicates: 0, skippedInvalid: 0, unknownColumns: [], nineReplaced: 0, leftOut: [], sameNameTwice: false, emailNotSaved: [], checkTheName: [], columnsSaid: ["zz-the server's own"] };
+    };
+    const s = await see(<RosterClient clubName="zz club" eventName="" history={null} fieldLocked={null} members={[]} fieldSize={0} unlinkedCount={0} />);
+    await s.fire(s.find("the file box", (n) => n.nodeName === "INPUT" && n.props.type === "file"), "onChange", { target: { files: [windows] } });
+    await settle();
+    expect(sent).toBe("name\nzz Núñez");
+    expect(s.text()).toContain('This file was not saved as UTF-8. Check the names with accents, such as "Núñez", and correct any that are wrong by hand.zz-the server');
   });
 });
 

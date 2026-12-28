@@ -39,7 +39,8 @@ import { useCaughtUp } from "./useAction";
 import type { CorrectionFacts, ScopeLock } from "@/lib/domain/tournament-status";
 import { RosterPicker } from "./RosterPicker";
 import type { RosterCandidate } from "@/lib/services/roster";
-import { csvSizeRefusal } from "@/lib/csv";
+import type { LinesNotPeople } from "@/lib/csv";
+import { readListFile, withTheGuess } from "@/lib/file-text";
 import { playerTeeCounts } from "@/lib/tournament-settings";
 import { contactGaps } from "@/lib/domain/contact-gaps";
 import { setPlayerTee } from "@/app/actions/courses";
@@ -64,7 +65,7 @@ import { EMAIL_MAX, PERSON_NAME_MAX, PHONE_MAX, PLACE_MAX } from "@/lib/domain/t
 import { HANDICAP_BODIES, bodyInProse, bodyShortLabel, handicapBody as bodyById } from "@/lib/domain/handicap-body";
 import Link from "@/components/RoomLink";
 import { EntryListAnswer } from "@/components/EntryListAnswer";
-import { ENTRIES_NOT_HEARD, tooManyValuesSay, unreadFiguresSay, type LinesSaid } from "@/lib/domain/left-out-words";
+import { ENTRIES_NOT_HEARD, ignoredColumnsSay, inFieldSay, noNameSay, tooManyValuesSay, totalsSay, unreadFiguresSay, type LinesSaid } from "@/lib/domain/left-out-words";
 import { NamesSaid } from "@/components/NamesSaid";
 import "./people-table.css";
 
@@ -77,7 +78,9 @@ const SKIPPED_WORDS: Record<NonNullable<CsvPreviewRow["skip"]>, string> = {
   invalid: "Skipped: no name, a broken email or no mobile",
   "same-name": "Left out: nothing tells it apart from another row of that name",
   "email-taken": "Email used by another player: left out",
+  "in-field": "Left out: that name already has an entry",
   "too-many-values": "Left out: too many values on this line",
+  total: "Left out: a total, not a person",
 };
 
 /** The page's origin never changes while it is open, so nothing to subscribe to. */
@@ -304,14 +307,17 @@ export function RegistrationClient({
   // The CSV preview ("Check the list"): the file's text, what each row will be, and the organizer's switches.
   // `teeLine`: only for a file with a Tee column, what that column will do on this tournament (E2).
   // And what the file's own cells will do (K4-A): the lines left out for too many values, the handicaps nobody can read, the column used.
-  const [preview, setPreview] = useState<{
+  const [preview, setPreview] = useState<(LinesNotPeople & {
     csv: string;
+    /** Which letters its bytes are was a guess (`textFromBytes`): said now, and again after the import. */
+    guessed: boolean;
     rows: CsvPreviewRow[];
     teeLine?: string;
     unread?: LinesSaid;
-    tooManyValues?: LinesSaid;
+    inField?: LinesSaid;
     columnsSaid?: string[];
-  } | null>(null);
+    unknownColumns?: string[];
+  }) | null>(null);
   const [choices, setChoices] = useState<Record<number, EntryStanding>>({});
   // The "Add someone new" captions are real <label>s for their controls.
   const fid = useId();
@@ -712,18 +718,21 @@ export function RegistrationClient({
   const onFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    // The file checked before this one goes first: left on the screen beside a refusal of the new one, its Import put the wrong list in.
+    setPreview(null);
+    setChoices({});
     setImportResult(null);
     // Checked before the upload, not after. Over the platform's body limit the
     // request is rejected before any of our code runs — no error, no result,
     // the screen just does nothing — so the only place this can be caught and
-    // explained is here.
-    const tooBig = csvSizeRefusal(file.size);
-    if (tooBig) {
-      setImportResult({ imported: 0, skippedDuplicates: 0, skippedInvalid: 0, error: tooBig });
+    // explained is here. And so are its letters: the server is sent text
+    // (`file-text.ts`).
+    const read = await readListFile(file);
+    if ("refusal" in read) {
+      setImportResult({ imported: 0, skippedDuplicates: 0, skippedInvalid: 0, error: read.refusal });
       if (fileRef.current) fileRef.current.value = "";
       return;
     }
-    const text = await file.text();
     /**
      * CHECK THE LIST FIRST (no-email player identity, PR 1). The file is read
      * by the server and shown row by row — member or guest, and why a row is
@@ -732,13 +741,14 @@ export function RegistrationClient({
      */
     startTransition(async () => {
       try {
-        const res = await previewCsvSignups(text);
+        const res = await previewCsvSignups(read.text);
         if (!res.ok) {
           setImportResult({ imported: 0, skippedDuplicates: 0, skippedInvalid: 0, error: res.error });
           return;
         }
         setChoices({});
-        setPreview({ csv: text, rows: res.rows, teeLine: res.teeLine, unread: res.unread, tooManyValues: res.tooManyValues, columnsSaid: res.columnsSaid });
+        const seen = withTheGuess(res, read.guessed);
+        setPreview({ ...seen, csv: read.text, guessed: read.guessed });
       } catch {
         setImportResult({
           imported: 0,
@@ -758,10 +768,10 @@ export function RegistrationClient({
   const previewTees = previewRows.some((r) => r.tee || r.teeCheck);
   const confirmImport = () => {
     if (!preview) return;
-    const text = preview.csv;
+    const { csv, guessed } = preview;
     startTransition(async () => {
       try {
-        setImportResult(await importCsvSignups(text, choices));
+        setImportResult(withTheGuess(await importCsvSignups(csv, choices), guessed));
         setPreview(null);
         setChoices({});
       } catch (e) {
@@ -1899,11 +1909,23 @@ export function RegistrationClient({
                   {said}
                 </p>
               ))}
+              {preview.unknownColumns && (
+                <p className="text-muted" style={{ fontSize: 13, margin: 0, overflowWrap: "anywhere" }}>
+                  {ignoredColumnsSay(preview.unknownColumns)}
+                </p>
+              )}
               {preview.tooManyValues && (
                 <p style={{ fontSize: 13, margin: 0, overflowWrap: "anywhere" }} data-testid="csv-too-many-values">
                   {tooManyValuesSay(preview.tooManyValues, "check")}
                 </p>
               )}
+              {preview.inField && <p style={{ fontSize: 13, margin: 0, overflowWrap: "anywhere" }}>{inFieldSay(preview.inField, "check")}</p>}
+              {preview.totals && (
+                <p style={{ fontSize: 13, margin: 0, overflowWrap: "anywhere" }} data-testid="csv-totals">
+                  {totalsSay(preview.totals, "check")}
+                </p>
+              )}
+              {preview.noName && <p style={{ fontSize: 13, margin: 0, overflowWrap: "anywhere" }}>{noNameSay(preview.noName, "check")}</p>}
               {preview.unread && (
                 <div data-testid="csv-unread">
                   <NamesSaid say={unreadFiguresSay(preview.unread, "check")} />

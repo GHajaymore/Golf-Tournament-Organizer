@@ -29,6 +29,26 @@ describe("the keys two entries are compared by", () => {
     expect(personKey(" TOM hale ")).toBe("tom hale");
   });
 
+  it("a name written the surname first is the same name, what follows it stays last, and more commas than that are left as typed", () => {
+    for (const one of ["Hale, Ann", "HALE,ANN", " hale ,  ann ", "Ann Hale", "Ann Hale,"]) expect(personKey(one), one).toBe("ann hale");
+    expect(personKey("de la Cruz, José")).toBe("jose de la cruz");
+    for (const jr of ["Hale, Ann, Jr.", "Hale, Jr, Ann", "Hale, Ann Jr", "Hale Jr., Ann", "Ann Hale, Jr", "Ann Hale Jr."]) expect(personKey(jr), jr).toBe("ann hale jr");
+    // One part and what follows it: never "jr smith", never "ltd zz golf".
+    expect(["Smith, Jr", "Smith, III", "zz Golf, Ltd.", "zz Golf, Inc"].map(personKey)).toEqual(["smith jr", "smith iii", "zz golf ltd", "zz golf inc"]);
+    // Co is a first name.
+    expect(personKey("Nguyen, Co")).toBe("co nguyen");
+    expect(personKey("Hale, Ann, Bea")).toBe("hale, ann, bea");
+    // CONTROL: a father and his son are two names, and a surname that begins as one of these words does is a surname.
+    expect(personKey("Hale, Ann Jr")).not.toBe(personKey("Hale, Ann"));
+    expect(["Ann Jr", "Jr", "Coe, Ann", "Ann Co"].map(personKey)).toEqual(["ann jr", "jr", "ann coe", "ann co"]);
+  });
+
+  it("the marks round a nickname are no part of the name: the club holds him with them or without", () => {
+    expect(personKey('Tom "Tank" Hale')).toBe("tom tank hale");
+    expect(personKey('Tom "Tank" Hale')).toBe(personKey("Tom Tank Hale"));
+    expect(personKey("Tom O'Hale")).not.toBe(personKey("Tom OHale"));
+  });
+
   it("a handicap ID: spaces, dots and front zeros aside; a cell that says nothing, or a spreadsheet figure, is blank", () => {
     expect(idKey("007 002")).toBe(idKey("7002"));
     expect(idKey("N/A")).toBe("");

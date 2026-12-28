@@ -314,6 +314,28 @@ describe("files arrive in whatever Excel produced", () => {
   });
 });
 
+describe("a line of the file is named by its own number, and a file that cannot be read to its end is not read", () => {
+  it("a blank line above her is counted: the bad cell is on line 4 of the text", () => {
+    const r = parseScoreCsv("Player,1,2\n\nAlex Vaughn,4,5\nSam Okafor,x,4", "strokes", FIELD, 2);
+    expect([r.ready, r.seen, r.problems.map((p) => p.row)]).toEqual([1, 2, [4]]);
+  });
+
+  it("a quote mark that opens a cell and is not closed: nothing is ready, and the line is said", () => {
+    const r = parseScoreCsv('Player,1,2,Notes\nAlex Vaughn,4,5,"wet\nSam Okafor,4,4,', "strokes", FIELD, 2);
+    expect([r.ready, r.seen, r.strokeRows]).toEqual([0, 0, []]);
+    expect(r.problems).toEqual([{ row: 2, message: expect.stringMatching(/^Line 2 has a quote mark/) }]);
+  });
+});
+
+describe("a letter lost before the file reached us", () => {
+  it("stops nobody else's scores: no name is written from this file, and one that matches nobody is said as it always was", () => {
+    const r = parseScoreCsv("Player,1,2\nAlex Vaughn,4,5\nzz Nu\uFFFDez,4,4", "strokes", [...FIELD, { id: "zz-n", name: "zz Nu\uFFFDez" }], 2);
+    expect([r.ready, r.problems, r.strokeRows.map((s) => s.strokes)]).toEqual([2, [], [[4, 5], [4, 4]]]);
+    const nobody = parseScoreCsv("Player,1,2\nAlex Vaughn,4,5\nzz Nu\uFFFDez,4,4", "strokes", FIELD, 2);
+    expect([nobody.ready, nobody.problems.length]).toEqual([1, 1]);
+  });
+});
+
 describe("net cards", () => {
   it("parses net rows exactly like gross ones — the meaning is the server's business", () => {
     const csv = `Player,${HOLES}\nAlex Vaughn,${new Array(18).fill(4).join(",")}`;

@@ -19,7 +19,7 @@ vi.mock("next/cache", () => ({
   unstable_cache: (fn: unknown) => fn,
 }));
 
-import { addSignup, removeSignup, reinstateWithdrawn, updateSignup, importCsvSignups, type SignupPatch } from "@/app/actions/tournament";
+import { addSignup, removeSignup, reinstateWithdrawn, updateSignup, importCsvSignups, previewCsvSignups, type SignupPatch } from "@/app/actions/tournament";
 import { registerForEvent } from "@/app/actions/register";
 import { addFieldToRoster } from "@/app/actions/roster";
 import { serializeBracketDraw } from "@/lib/domain/bracket";
@@ -852,5 +852,58 @@ describe("the entry link: one family address, two people", () => {
     const members = await prisma.member.count({ where: { organizationId: c.orgId } });
     if (members !== 1) wrong.push(`${members} members in the club, not 1: the entry link made a member for Tom Hale`);
     expect(wrong, "the entry link matched an email without the name").toEqual([]);
+  });
+});
+
+/* ------------------------------------------------------------------ The entry list, one person on two lines: last, because these rows make many entries */
+
+describe("the entry list: one person named twice", () => {
+  it("Ann in the field with her email, or withdrawn, and a line that is only her name: left out and named at the check and the import; with an ID of its own it enters", async () => {
+    const ANN = `${MARK} Ann Hale`;
+    for (const status of ["confirmed", "withdrawn"]) {
+      const c = await club(prisma, organizerId, `list only a name ${status}`);
+      await prisma.player.create({ data: { eventId: c.eventId, name: ANN, email: at("only-ann"), handicap: 10, seed: 1, status } });
+      await asTheSecretary(jar, organizerId, c.eventId);
+      const LEFT = { count: 1, first: [{ line: 3, name: ANN, cell: "" }] };
+      const list = csv("name,handicap", `${MARK} Cal,9`, `${ANN},31`);
+      const seen = await previewCsvSignups(list);
+      expect(seen.ok && [seen.rows.map((r) => r.skip), seen.inField], status).toEqual([[null, "in-field"], LEFT]);
+      const r = await importCsvSignups(list);
+      expect([r.error, r.imported, r.skippedDuplicates, r.inField], status).toEqual([undefined, 1, 0, LEFT]);
+      expect(await prisma.player.findMany({ where: { eventId: c.eventId, name: ANN }, select: { status: true, handicap: true } }), status).toEqual([{ status, handicap: 10 }]);
+      expect(await prisma.member.count({ where: { organizationId: c.orgId, name: ANN } }), "a line left out made a member").toBe(0);
+      // The way out the sentence gives.
+      expect(await importCsvSignups(csv("name,handicap id,handicap", `${ANN},7002,31`)), status).toMatchObject({ imported: 1 });
+    }
+  });
+
+  it("one file with her email on one line and only her name on another: one entry, hers, whichever comes first", async () => {
+    const ANN = `${MARK} Ann Hale`;
+    for (const rows of [[`${ANN},${at("file-ann")},10`, `${ANN},,31`], [`${ANN},,31`, `${ANN},${at("file-ann")},10`]]) {
+      const c = await club(prisma, organizerId, `list one email ${rows[0].endsWith("10")}`);
+      await asTheSecretary(jar, organizerId, c.eventId);
+      const r = await importCsvSignups(csv("name,email,handicap", ...rows));
+      expect([r.error, r.imported, r.sameName]).toEqual([undefined, 1, [{ name: ANN, lines: 1 }]]);
+      expect(await prisma.player.findMany({ where: { eventId: c.eventId }, select: { email: true, handicap: true } })).toEqual([{ email: at("file-ann"), handicap: 10 }]);
+    }
+  });
+
+  it("one name written two ways, José and Jose, Hale, Ann and Ann Hale: one entry, on the member held, and stored as the first line has it", async () => {
+    const c = await club(prisma, organizerId, "list two ways");
+    const ann = await hold(prisma, c, { name: `${MARK} Ann Hale`, handicap: 12.0 });
+    await asTheSecretary(jar, organizerId, c.eventId);
+    const list = csv("name,handicap", `"Hale, ${MARK} Ann",12.4`, `${JOSE_ACCENTED},9`, `${MARK} Ann Hale,12.4`, `${JOSE_PLAIN},9`);
+    const seen = await previewCsvSignups(list);
+    expect(seen.ok && seen.rows.map((r) => r.skip)).toEqual([null, null, "same-name", "same-name"]);
+    const r = await importCsvSignups(list);
+    expect([r.error, r.imported]).toEqual([undefined, 2]);
+    const entered = await prisma.player.findMany({ where: { eventId: c.eventId }, orderBy: { seed: "asc" }, select: { name: true, memberId: true } });
+    expect(entered.map((p) => p.name)).toEqual([`Hale, ${MARK} Ann`, JOSE_ACCENTED]);
+    expect([entered[0].memberId, (await member(prisma, ann)).name]).toEqual([ann, `${MARK} Ann Hale`]);
+    expect(await prisma.member.count({ where: { organizationId: c.orgId } }), "Ann, and one José").toBe(2);
+    // Loaded again, both are already there; and a line with another handicap ID is another person, who enters.
+    expect(await importCsvSignups(list)).toMatchObject({ imported: 0 });
+    await prisma.player.updateMany({ where: { eventId: c.eventId, memberId: ann }, data: { ghin: "7001" } });
+    expect(await importCsvSignups(csv("name,handicap id,handicap", `${MARK} Ann Hale,7002,20`))).toMatchObject({ imported: 1 });
   });
 });

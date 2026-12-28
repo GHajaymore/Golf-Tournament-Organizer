@@ -143,3 +143,28 @@ test("both imports refuse a file with a phone and a mobile column filled, read o
 
   expect(errors).toEqual([]);
 });
+
+test("a total at the foot of an entry list is nobody: Check the list says so, and only the players are entered", async ({ page, context, baseURL }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "one project: every rule here is the server's");
+  test.setTimeout(90_000);
+  const errors: string[] = [];
+  watchPageErrors(page, errors, "secretary");
+  const { event } = await makeEvent(club, "Autumn Medal", { stages: [{}], players: 0 });
+  await signIn(context, baseURL!, club, event.id);
+  await page.goto(`/registration?bust=${Date.now()}`);
+  await expect(page.getByRole("button", { name: "Download template" })).toBeVisible({ timeout: 20_000 });
+  // Line 1 is the heading, Hal and Ida are 2 and 3, line 4 is empty, and the total is line 5: "1" is under Handicap.
+  const list = ["Name,Email,Handicap", `${n("Hal")},${mail("Hal")},8.1`, `${n("Ida")},${mail("Ida")},14`, "", "Total,,1"].join("\n");
+  await page.locator('input[type="file"][accept*="csv"]').setInputFiles(csv(`${MARK}-total.csv`, list));
+  const preview = page.getByTestId("csv-preview");
+  const said = (was: string) => `1 line ${was} left out because it is a total and not a person: line 5 ("Total"). If it is a person, add them by hand.`;
+  await expect(preview.getByTestId("csv-totals")).toHaveText(said("will be"), { timeout: 20_000 });
+  await expect(preview.locator("tbody tr").filter({ hasText: "Total" })).toContainText("Left out: a total, not a person");
+  await preview.getByRole("button", { name: "Import 2 players" }).click();
+  const answer = page.getByRole("main").getByRole("status").filter({ hasText: /Imported 2/ });
+  await expect(answer).toBeVisible({ timeout: 20_000 });
+  await expect(answer).toContainText(said("was"));
+  const field = await prisma.player.findMany({ where: { eventId: event.id }, orderBy: { name: "asc" }, select: { name: true, handicap: true } });
+  expect(field).toEqual([{ name: n("Hal"), handicap: 8.1 }, { name: n("Ida"), handicap: 14 }]);
+  expect(errors).toEqual([]);
+});

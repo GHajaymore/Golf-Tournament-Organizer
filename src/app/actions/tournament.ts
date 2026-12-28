@@ -214,10 +214,10 @@ import { closedRoundsMissedBy, fieldFactsFor, fieldRefusal, fieldVerdictFor } fr
 import { reserveWords, unplacedWords, warnWords, type FieldWarn } from "@/lib/domain/field-change";
 import { concessionRefusal, storedMatchIsOver } from "@/lib/domain/match";
 import { LEFT_THE_FIELD } from "@/lib/domain/left-the-field";
-import { parseCsv, csvRowsRefusal, hasNameColumn, cell, saidCell, handicapCell, doubledColumns, commaInHandicap, type CsvTable } from "@/lib/csv";
+import { parseCsv, fileRefusal, csvRowsRefusal, runsOnLines, linesNotPeople, peopleIn, unusedHeadings, columnHolds, type LinesNotPeople, hasNameColumn, cell, saidCell, handicapCell, doubledColumns, commaInHandicap, type CsvTable } from "@/lib/csv";
 import { planCsvSignups, readChoices, tooManyOfOneName, maskEmail, maskHandicapId, type SignupRowPlan } from "@/lib/domain/csv-signups";
 import { GUEST, MEMBER, CODES_TURNED_ON, isGuest, readStanding, type EntryStanding, type StandingCheck } from "@/lib/domain/entry-standing";
-import { commaHandicapsSay, commaLine, inOneLine, lineSaid, linesSaid, noMemberSay, tallyNames, type CommaLine, type LineSaid, type LinesSaid, type NameLines } from "@/lib/domain/left-out-words";
+import { commaHandicapsSay, commaLine, inOneLine, lineSaid, linesSaid, noMemberSay, NOTES_NOT_KEPT, runsOnSay, tallyNames, type CommaLine, type LineSaid, type LinesSaid, type NameLines } from "@/lib/domain/left-out-words";
 import { HANDICAP_ID_MAX, heldIdWords, idKey, keepsHisPlace, leavesTheNameFree, namesakeInFieldWords, personKey, sameEntrant } from "@/lib/domain/entry-member";
 import { cloneSingleMatchRule, parseSingleMatchRule, singleMatchRuleRefusal } from "@/lib/domain/single-match";
 import { singleMatchFor, type SingleMatchView } from "@/lib/services/single-match";
@@ -1864,7 +1864,7 @@ export async function reinstateWithdrawn(playerId: string): Promise<{ ok: true; 
    agree on what a column is — a club whose spreadsheet says "Hcp Index"
    should not be understood by one screen and rejected by the other. */
 
-export interface CsvImportResult {
+export interface CsvImportResult extends LinesNotPeople {
   imported: number;
   skippedDuplicates: number;
   skippedInvalid: number;
@@ -1890,18 +1890,20 @@ export interface CsvImportResult {
   notLinked?: NameLines[];
   /** Rows left out because nothing tells them apart from another row of that name in the file. Absent when there are none. */
   sameName?: NameLines[];
+  /** Lines left out because somebody of that name is in the field with an email, and the line gives only a name. Absent when there are none. */
+  inField?: LinesSaid;
   /** Rows left out because a player of another name has their email. Never among the duplicates. Absent when there are none. */
   emailTaken?: NameLines[];
   /** Handicaps the file gave that could not be read ("12..4", "54.1", "Scr"): the player was entered with none, and is named. Absent when there are none. */
   unread?: LinesSaid;
-  /** Lines left out because they have more values than the file has headings (`tooManyValues`). Absent when there are none. */
-  tooManyValues?: LinesSaid;
   /**
    * What the file's columns and cells were read as, in sentences: one fact in two columns with one of them empty ("Mobile has nothing in
    * it, so Phone was used."), which of two name columns was used, and a handicap that may be written with a comma (`commaHandicapsSay`).
    * Absent when there is none.
    */
   columnsSaid?: string[];
+  /** Headings the app has no column for, to name (`ignoredColumnsSay`), as the member import does. Absent when there are none. */
+  unknownColumns?: string[];
 }
 
 /** One row of the preview: what the import will do with it. Masked: the screen needs to recognise, not copy. */
@@ -1924,12 +1926,12 @@ export interface CsvPreviewRow {
 }
 
 /**
- * `teeLine`: only for a file with a Tee column, the line above the rows saying what that column will do. `unread`, `tooManyValues`
+ * `teeLine`: only for a file with a Tee column, the line above the rows saying what that column will do. `unread`, `LinesNotPeople`
  * and `columnsSaid` are what the import will answer of the same file (`CsvImportResult`), said before anything is entered: a handicap
  * that may be written with a comma is named for the rows that will be entered, in the import's own words.
  */
 export type CsvPreviewResult =
-  | { ok: true; rows: CsvPreviewRow[]; teeLine?: string; unread?: LinesSaid; tooManyValues?: LinesSaid; columnsSaid?: string[] }
+  | ({ ok: true; rows: CsvPreviewRow[]; teeLine?: string; unread?: LinesSaid; inField?: LinesSaid; columnsSaid?: string[]; unknownColumns?: string[] } & LinesNotPeople)
   | { ok: false; error: string };
 
 /** The field as an entry list is judged against it, on the client it is handed: the import asks again under its lock, on the lock's own. */
@@ -1961,8 +1963,10 @@ async function readEntryList(
       judge: (field: FieldToJudge) => SignupRowPlan[];
       filedUnder: Set<string>;
       roster: HeldMember[];
-      /** One fact in two columns, one of them empty: which was used, to be said by the check and the import alike. */
+      /** What the columns were read as, to be said by the check and the import alike: which of two was used, and a Notes column's end. */
       columnsSaid: string[];
+      /** The headings nothing was read under. Absent when there are none. */
+      ignored: { unknownColumns?: string[] };
     }
 > {
   if (typeof csv !== "string") return { error: "The file is empty." };
@@ -1977,6 +1981,9 @@ async function readEntryList(
    */
   const table = parseCsv(csv);
   if (!table) return { error: "The file is empty." };
+  // A file that cannot be read to its end is not read at all (`fileRefusal`), and says which line stops it.
+  const notRead = fileRefusal(table);
+  if (notRead) return { error: notRead };
   const tooLong = csvRowsRefusal(table.rows.length);
   if (tooLong) return { error: tooLong };
   if (!hasNameColumn(table)) {
@@ -1988,8 +1995,8 @@ async function readEntryList(
   // One fact in two columns: refused where both hold anything, read and said where one is empty (`doubledColumns`). Before a row is read.
   const doubled = doubledColumns(table);
   if (doubled.refusal) return { error: doubled.refusal };
-  // Before anything is written: a casual round cannot be imported past eight.
-  const casualFull = await casualRoundFull(event, table.rows.length);
+  // Before anything is written: a casual round cannot be imported past eight people. A total under eight names is not a ninth.
+  const casualFull = await casualRoundFull(event, peopleIn(table));
   if (casualFull) return { error: casualFull };
   // Same rule as every other way in: the organizer's setting, on any plan.
   // Refused at the header rather than row by row: a file with no phone column
@@ -2025,12 +2032,21 @@ async function readEntryList(
   const plan = judge(entered);
   const oneName = tooManyOfOneName(plan);
   if (oneName) return { error: oneName };
-  return { table, plan, judge, filedUnder: membersAlreadyIn(entered, roster), roster, columnsSaid: doubled.said };
+  const unknownColumns = unusedHeadings(table);
+  return {
+    table,
+    plan,
+    judge,
+    filedUnder: membersAlreadyIn(entered, roster),
+    roster,
+    columnsSaid: [...doubled.said, ...runsOnSay(runsOnLines(table)), ...(columnHolds(table, "notes") ? [NOTES_NOT_KEPT] : [])],
+    ignored: unknownColumns.length > 0 ? { unknownColumns } : {},
+  };
 }
 
-/** The lines of a file left out for having more values than headings, to name: the same of the same file at the check and at the import. */
-const overlongLines = (plan: readonly SignupRowPlan[]): LinesSaid | undefined =>
-  linesSaid(plan.filter((p) => p.skip === "too-many-values").map((p) => lineSaid(p.row, p.name)));
+/** The lines left out for somebody of that name in the field, to name, in the file's order: some found before the lock and some under it. */
+const inFieldLines = (leftOut: readonly SignupRowPlan[]): LinesSaid | undefined =>
+  linesSaid(leftOut.filter((p) => p.skip === "in-field").sort((a, b) => a.line - b.line).map((p) => lineSaid(p.line, p.name)));
 
 /**
  * WHAT THE FILE WILL DO, BEFORE IT DOES IT ("Check the list"). Staff-only and
@@ -2061,9 +2077,9 @@ export async function previewCsvSignups(csv: string): Promise<CsvPreviewResult> 
       // A row already in the field is skipped whole: the file never beats tees already set, by hand or otherwise.
       const teeCheck = tees && p.skip === "duplicate" && said ? inFieldTeeCheck(said, tees, p.onNoTees === true) : match ? fileTeeCheck(match) : null;
       const hcp = parseHandicapInput(handicapCell(read.table, read.table.rows[p.row]));
-      if (!hcp.ok && !p.skip) unread.push(lineSaid(p.row, p.name, handicapCell(read.table, read.table.rows[p.row])));
+      if (!hcp.ok && !p.skip) unread.push(lineSaid(p.line, p.name, handicapCell(read.table, read.table.rows[p.row])));
       const written = p.skip ? null : commaInHandicap(read.table, read.table.rows[p.row]);
-      if (written) commas.push(commaLine(p.row, p.name, written));
+      if (written) commas.push(commaLine(p.line, p.name, written));
       // "6.8 (9)" where the file says nine holes: the list is checked on what will be stored, not on half of it.
       const handicapType = saidHandicapType(cell(read.table, read.table.rows[p.row], "handicapType")) ?? "18";
       return {
@@ -2086,7 +2102,9 @@ export async function previewCsvSignups(csv: string): Promise<CsvPreviewResult> 
     ...(tees ? { teeLine: FILE_TEE_LINE[tees.state] } : {}),
     rows,
     unread: linesSaid(unread),
-    tooManyValues: overlongLines(read.plan),
+    inField: inFieldLines(read.plan),
+    ...linesNotPeople(read.table),
+    ...read.ignored,
     ...(read.columnsSaid.length + commas.length ? { columnsSaid: [...read.columnsSaid, ...commaHandicapsSay(commas)] } : {}),
   };
 }
@@ -2239,8 +2257,8 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
       guest,
       emailDropped: p.emailDropped,
       // Never in silence: he is entered with no handicap, and named with his line and the cell as it was written.
-      notRead: hcp.ok ? null : lineSaid(p.row, name, handicapCell(table, cols)),
-      comma: written ? commaLine(p.row, name, written) : null,
+      notRead: hcp.ok ? null : lineSaid(p.line, name, handicapCell(table, cols)),
+      comma: written ? commaLine(p.line, name, written) : null,
     });
   }
 
@@ -2346,8 +2364,10 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
     ...(notLinked.length ? { notLinked } : {}),
     ...(sameName.length ? { sameName } : {}),
     ...(emailTaken.length ? { emailTaken } : {}),
+    inField: inFieldLines(leftOut),
     unread: linesSaid(going.flatMap((line) => (line.notRead ? [line.notRead] : []))),
-    tooManyValues: overlongLines(plan),
+    ...linesNotPeople(table),
+    ...read.ignored,
     ...(read.columnsSaid.length + commasEntered.length ? { columnsSaid: [...read.columnsSaid, ...commaHandicapsSay(commasEntered)] } : {}),
     ...(emailsDropped ? { emailsDropped } : {}),
     ...(codesTurnedOn ? { codesTurnedOn } : {}),

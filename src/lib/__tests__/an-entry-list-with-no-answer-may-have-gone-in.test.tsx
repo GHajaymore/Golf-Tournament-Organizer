@@ -92,7 +92,7 @@ async function chosen(): Promise<Screen> {
     />,
   );
   open = s;
-  const aFile = { size: 40, text: async () => "name\nzz-Tom Hale\nzz-Ann Moss\nzz-Lee Reed" };
+  const aFile = { size: 40, arrayBuffer: async () => new TextEncoder().encode("name\nzz-Tom Hale\nzz-Ann Moss\nzz-Lee Reed").buffer };
   await s.fire(s.find("the file box", (n) => n.nodeName === "INPUT" && n.props.type === "file"), "onChange", { target: { files: [aFile] } });
   await settle();
   return s;
@@ -119,6 +119,21 @@ describe("the entry list, where no answer came back", () => {
     const s = await chosen();
     expect(s.text()).toContain("That file didn't go through. Check your connection and try again — nothing was added.");
     expect(s.text()).not.toContain(LOST);
+  });
+});
+
+describe("another file chosen after one that was checked", () => {
+  it("one that cannot be read: the first file's list is gone, and there is no Import to press beside the refusal", async () => {
+    club.check = async () => ({ ok: true, rows: THREE });
+    const s = await chosen();
+    // CONTROL: the first file is on the screen, ready to go in.
+    expect(s.button(/Import 3 players$/).props.disabled).toBeFalsy();
+    const notText = { size: 4, arrayBuffer: async () => Uint8Array.from([0x50, 0x4b, 0, 0]).buffer };
+    await s.fire(s.find("the file box", (n) => n.nodeName === "INPUT" && n.props.type === "file"), "onChange", { target: { files: [notText] } });
+    await settle();
+    expect(s.text()).toContain("That file could not be read as text, so nothing was imported.");
+    expect(s.text()).not.toContain("Import 3 players");
+    expect(s.text()).not.toContain("zz-Tom Hale");
   });
 });
 
