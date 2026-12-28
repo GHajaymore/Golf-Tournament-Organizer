@@ -31,6 +31,7 @@ import { mergesShown } from "@/lib/domain/console-merges";
 import { isOwner } from "@/lib/owner";
 import { headers } from "next/headers";
 import { eventNextFor } from "@/lib/services/event-next";
+import { nextOnHome } from "@/lib/domain/event-next";
 import { navForRole, deniedScreenNames } from "@/lib/nav";
 import { lifecycleNav } from "@/lib/nav-lifecycle";
 import { shellNav } from "@/lib/nav-shell";
@@ -183,7 +184,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
    * menu and Suspend play all read it. A casual round has none (`eventNext` is null), so it keeps its one screen and no track.
    */
   const next = event && roundState && told ? await eventNextFor(event.id, roundState.today) : null;
-  const track = next && told ? trackFrom(next, told.status) : null;
+  /** The redesign's screens this request is shown (`mergesShown`): a room once it is "on"; a building room with `?stepper=1&build=1`, never in production. */
+  const merges = mergesShown(asked.get("x-search") ?? "", { owner: isOwner(session.email) });
+  // Where the new Home is shown the track says what its card says: while play is suspended, Resume play (`nextOnHome`).
+  const track = next && told ? trackFrom(merges.has("home") ? nextOnHome(next) : next, told.status) : null;
   // THE TRACK IS DRAWN FOR THE ORGANIZER'S VIEW ONLY (F5): a player, or an organizer Viewing as Player, sees no stepper, so none of
   // its stops (Rounds & formats, Tee times & draw) is offered on a screen they may not open. The menu still follows the track for
   // every role (`lifecycleNav` relocates a player's doors, e.g. the Team cup beside the board).
@@ -235,9 +239,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
    * THE MENU FOLLOWS THE LIFECYCLE wherever the stepper is drawn (the console structure review, 9 Nov). Its sections are the
    * track's own stops; which screens it lists is still `navForRole`'s answer above, rearranged (`lifecycleNav`). No track (a
    * casual round, no tournament open): `navForRole`'s menu. The redesign's screens reach it only where one is shown
-   * (`mergesShown`: a room once it is "on"; a building room with `?stepper=1&build=1`, never in production).
+   * (`merges`, above).
    */
-  const merges = mergesShown(asked.get("x-search") ?? "", { owner: isOwner(session.email) });
   const sections = track ? lifecycleNav(flatSections, track, { roundName, merges, role: session.viewRole }) : flatSections;
   // Club branding replaces the TourneyHQ mark in the sidebar for every
   // tournament this organization runs (with attribution kept on free plans).

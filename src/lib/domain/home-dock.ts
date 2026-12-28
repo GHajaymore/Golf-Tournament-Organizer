@@ -25,8 +25,8 @@ import type { NextAction, WayOut } from "./tournament-status";
  *
  * Publish is outlined beside the job WHENEVER it is offered (`on.offer`), whether or not the machine would refuse it: pressed
  * while refused, the box opens with the reason first and its way out. A press whose room refuses this person, or an act only an
- * Organizer makes, is said as a line and draws no button. While the create is drawn on Home it keeps the filled press and what
- * would have been filled here is outlined, first.
+ * Organizer makes, is said as a line and draws no button. While the create is drawn on Home, or Resume play stands above the page
+ * (play is suspended), that one keeps the filled press and what would have been filled here is outlined, first.
  */
 export type HomeDockPress =
   /** `own`: the status card's press (every link `pressOf` hands back, and the job's own door), which follows its room (`homeDockAt`); a way out does not. */
@@ -67,6 +67,8 @@ export function homeDock(x: {
   shut: readonly string[];
   /** Home draws the create, which keeps the filled press. */
   createDrawn: boolean;
+  /** Play is suspended and Resume play is drawn above the page (`consoleOffersResume`), which is the filled press then. */
+  resumeDrawn: boolean;
   /** Publish's own words (`LAUNCH_WORDS.act`), and the club's word for an organizer. */
   words: { publish: string; organizer: string };
 }): HomeDock | null {
@@ -117,7 +119,7 @@ export function homeDock(x: {
     }
   }
   if (x.on.offer) second.push({ kind: "publish", says: x.words.publish });
-  if (x.createDrawn && filled) {
+  if ((x.createDrawn || x.resumeDrawn) && filled) {
     second.unshift(filled);
     filled = null;
   }

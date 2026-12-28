@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { ACT_WORDS, PHASE_WORDS, STOP_ORDER, STOP_SCOPE, countWords, eventNext, stopFamilyOf, type EventNext, type EventNextFacts } from "../event-next";
+import { ACT_WORDS, PHASE_WORDS, STOP_ORDER, STOP_SCOPE, countWords, eventNext, nextOnHome, stopFamilyOf, type EventNext, type EventNextFacts } from "../event-next";
 import { tournamentStatus } from "../tournament-status";
 import { pressOf } from "../next-press";
 import { FAMILIES, FAMILY_FIXTURES, launched } from "./tournament-facts-fixtures";
-import { ALL_CELLS, LAUNCHED_LATER_ROUND_UNDATED, CELL_FAMILIES, CELL_PHASES, TODAY, cellOf, day, sheetTakenBack, type Cell } from "./event-next-fixtures";
+import { ALL_CELLS, LAUNCHED_LATER_ROUND_UNDATED, CELL_FAMILIES, CELL_PHASES, NOT_CLOSED, TODAY, cellOf, day, notClosed, sheetTakenBack, type Cell } from "./event-next-fixtures";
 
 /**
  * `eventNext`, cell by cell: every phase of four families, the job's precedence, the entries hinge (GP-6),
@@ -764,5 +764,58 @@ describe("after launch, a later round with no date is a job named for the round 
     const n = twoRounds("upcoming", true);
     expect(n.job.key).not.toBe("schedule");
     expect(n.job.action ?? "").not.toMatch(/date/i);
+  });
+});
+
+/**
+ * PLAY SUSPENDED ON THE ROUND'S OWN DAY (Rule 5.7): the next thing to do is Resume play, so the new Home and the track beside it say
+ * so (`nextOnHome`), and every other reader keeps the job it read before.
+ */
+describe("what the new Home says is next while play is suspended", () => {
+  const SAID = "Play is suspended in Round 1. Resume play when the course is ready";
+  const stopped = (over: Partial<Cell["next"]> = {}): EventNext => {
+    const c = cellOf("stroke", "live", (f) => ({ ...f, playSuspended: true }))!;
+    return read({ ...c, next: { ...c.next, ...over } });
+  };
+
+  it("on the day, cards still out: a wait for Resume play, on the same stop, and the stop says it too", () => {
+    const n = stopped();
+    expect(n.job, "CONTROL: the job as every other reader has it").toMatchObject({ key: "cards", text: "Round 1 · 2 of 8 cards in", action: "Open score entry" });
+    const home = nextOnHome(n);
+    expect(home.job).toEqual({ ...n.job, key: "waiting", text: SAID, action: null, door: { kind: "none" }, quiet: true });
+    expect(home.stops[home.now!]).toMatchObject({ key: "round-r1", state: "now", reason: `${SAID}.` });
+    // Nothing else moves: the phase, the count, every other stop.
+    expect({ ...home, job: null, stops: null }).toEqual({ ...n, job: null, stops: null });
+    expect(home.stops.filter((_, i) => i !== home.now)).toEqual(n.stops.filter((_, i) => i !== n.now));
+    expect(n.stops[n.now!].reason, "CONTROL: the answer it was made from is not changed").toBe("Round 1 · 2 of 8 cards in.");
+  });
+
+  it("a round part played on a day gone by already said it, in the same words", () => {
+    const n = read(notClosed("stroke", { moment: "suspended yesterday, none today", phase: "between-rounds", rounds: 1, played: "2026-11-02", suspended: true, certified: 6 }));
+    expect(n.job).toMatchObject({ key: "waiting", text: SAID });
+    expect(nextOnHome(n)).toEqual(n);
+  });
+
+  it("another job stands as it is: a dispute, an approval, every card in, and the results", () => {
+    for (const [over, key] of [[{ disputed: 1 }, "settle"], [{ awaitingApproval: 2 }, "entries"]] as const) {
+      const n = stopped(over);
+      expect(n.job.key, "CONTROL").toBe(key);
+      expect(nextOnHome(n), key).toBe(n);
+    }
+    const board = cellOf("stroke", "live")!.next.board!;
+    const allIn = stopped({ board: { ...board, started: 8, certified: 8 } });
+    expect(allIn.job).toMatchObject({ key: "close", action: "Close Round 1" });
+    expect(nextOnHome(allIn)).toBe(allIn);
+    const over = read(cellOf("stroke", "play-over", (f) => ({ ...f, playSuspended: true }))!);
+    expect(over.job.key).toBe("final");
+    expect(nextOnHome(over)).toBe(over);
+  });
+
+  it("with play on, no cell changes at all", () => {
+    for (const c of [...ALL_CELLS, ...NOT_CLOSED.filter((x) => !x.tf.playSuspended)]) {
+      const n = read(c);
+      expect(n.resume, `${c.family} ${c.phase}`).toBeNull();
+      expect(nextOnHome(n)).toBe(n);
+    }
   });
 });

@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { readSource } from "./source";
-import { alertsOffWords, consoleOffersPlayStop } from "@/lib/domain/play-status";
+import { alertsOffWords, consoleOffersPlayStop, consoleOffersResume } from "@/lib/domain/play-status";
 import { PLAY_STATUS_PROBE, PLAY_STATUS_REFRESH_MS } from "@/components/PlayStatusFrame";
 
 /**
@@ -74,6 +74,20 @@ describe("the rule: when the console offers to stop play", () => {
     expect(offered("admin", "live", true, true)).toBe(false);
     // CONTROL: the same viewer on the same step of a tournament is offered it.
     expect(offered("admin", "live", false, false)).toBe(true);
+  });
+
+  it("Resume play is what is offered exactly while play is suspended, to whoever could stop it, whatever the step", () => {
+    for (const viewRole of ["admin", "assistant", "player", "guest", ""]) {
+      for (const casualRound of [false, true]) {
+        expect(consoleOffersResume({ viewRole, suspended: false, casualRound }), `${viewRole}, play is on`).toBe(false);
+        // The control is drawn (`offered`, on any step at all) and it is in its suspended half: that is Resume play.
+        for (const step of ["setting-up", "live", "play-over", "completed", null]) {
+          expect(consoleOffersResume({ viewRole, suspended: true, casualRound }), `${viewRole} on ${step}`).toBe(offered(viewRole, step, true, casualRound));
+        }
+      }
+    }
+    expect(consoleOffersResume({ viewRole: "admin", suspended: true, casualRound: false }), "CONTROL").toBe(true);
+    expect(consoleOffersResume({ viewRole: "assistant", suspended: true, casualRound: false }), "CONTROL").toBe(true);
   });
 
   it("the shell asks it with the event's shape — the casual round is the rule's, not the caller's", () => {

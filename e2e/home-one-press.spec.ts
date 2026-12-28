@@ -2,7 +2,9 @@ import { test, expect } from "./coverage";
 import { consoleUrl } from "../src/lib/console-url";
 import { LAUNCH_WORDS } from "../src/lib/domain/launch-words";
 import { live } from "./live";
-import { makeClub, dropClub, makeEvent, signIn, dayIn } from "./rounds-fixture";
+import { textContentsOf } from "./firefox-two-worlds";
+import type { Page } from "@playwright/test";
+import { makeClub, dropClub, makeEvent, signIn, dayIn, prisma } from "./rounds-fixture";
 
 /**
  * THE NEW HOME HAS ONE FILLED PRESS, AND IT IS THE DOCK'S (K7 piece H2, steps 5 and 7; the design of 28 Dec 2026).
@@ -22,10 +24,18 @@ import { makeClub, dropClub, makeEvent, signIn, dayIn } from "./rounds-fixture";
  * `launch-reads-setup.spec.ts`; publishing refused AS THE JOB is held by `home-dock.test.ts`. Journey: set up an event. Just before, she finishes a room and comes
  * Home; just after, she publishes from the box, which `publish-to-players.spec.ts` walks.
  *
+ * TWO MORE ARRIVALS, on the same phone and in the same preview:
+ *
+ *   play suspended    on the round's own day: Resume play, above the page, is the one filled press and the Dock's way in to scoring
+ *                     is outlined. Resume play asks first (one filled press still, the confirm's), and Cancel puts it back. Just before,
+ *                     she stopped play; just after, she resumes it, which `play-suspended.spec.ts` walks
+ *   `?job=publish`    she pressed Publish on another event's line: one Publish box is open, the Dock's own, with its lines and its
+ *                     Publish button; the word is off the address, and a reload opens none
+ *
  * NOT WALKED HERE (the unit rows hold them: `home-dock.test.ts`, `home-dock.test.tsx`, `the-status-card-on-the-new-home.test.tsx`):
  * "Make results final" from the Dock, a computer's width, 320px, an assistant.
  *
- * One club, `zz-home-one-press`, invented names, dropped afterwards. The club's zone is UTC and its day is asked of it (`dayIn`).
+ * One club, `zz-home-one-press`, three events, invented names, dropped afterwards. The club's zone is UTC and its day is asked of it (`dayIn`).
  * Service workers blocked. Memory: one context, one page, about 150 MB.
  */
 
@@ -34,9 +44,17 @@ const ZONE = "UTC";
 const DAY_MS = 86_400_000;
 const FILLED = ".c-primary:visible, .btn-primary:visible";
 
+/** Every filled press drawn inside `main`, by its words. Asked once the Share card has folded, as she meets the page (see the first walk). */
+const filledIn = async (page: Page) => {
+  await expect(page.locator('main [data-section="home-share"] > button'), "the Share card never settled its fold").toHaveAttribute("data-fold-ready", "true", { timeout: 30_000 });
+  return (await textContentsOf(page.locator("main").locator(FILLED))).map((said) => said.replace(/\s+/g, " ").trim());
+};
+
 test.describe("the new Home has one filled press, in its Dock", () => {
   let club: Awaited<ReturnType<typeof makeClub>>;
   let eventId: string;
+  let suspendedId: string;
+  let readyId: string;
 
   test.beforeAll(async () => {
     await dropClub(MARK);
@@ -44,6 +62,14 @@ test.describe("the new Home has one filled press, in its Dock", () => {
     const ahead = dayIn(ZONE, new Date(Date.now() + 6 * DAY_MS));
     const made = await makeEvent(club, "Winter Medal", { status: "draft", stages: [{ playedOn: ahead }], players: 4, event: { startOn: ahead, endOn: ahead } });
     eventId = made.event.id;
+    // Published, its one round played today, and play suspended: nobody has a card in.
+    const today = dayIn(ZONE);
+    const stopped = await makeEvent(club, "Stopped Medal", { status: "live", stages: [{ playedOn: today }], players: 4, event: { dates: "Today", startOn: today, endOn: today, moneyMode: "none", playSuspendedAt: new Date() } });
+    suspendedId = stopped.event.id;
+    // A draft the machine lets her publish: dated, entered, a course of its own, a tee sheet saved (as `launch-reads-setup.spec.ts` makes one).
+    const ready = await makeEvent(club, "Ready Medal", { status: "draft", stages: [{ playedOn: ahead }], players: 4, event: { dates: "Soon", startOn: ahead, endOn: ahead, moneyMode: "none" } });
+    await prisma.stage.updateMany({ where: { eventId: ready.event.id }, data: { teeSheet: JSON.stringify({ groups: [] }) } });
+    readyId = ready.event.id;
   });
   test.afterAll(async () => {
     await dropClub(MARK);
@@ -114,6 +140,73 @@ test.describe("the new Home has one filled press, in its Dock", () => {
       await expect(page.getByRole("dialog")).toHaveCount(0);
       await expect(dock).toBeVisible();
       expect((await filledNow()).length, `two filled presses on Home after the box: ${(await filledNow()).join(" | ")}`).toBeLessThanOrEqual(1);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("play suspended: Resume play is the one filled press, the Dock's way in is outlined, and Resume play asks first", async ({ browser, baseURL }, testInfo) => {
+    test.skip(testInfo.project.name !== "phone", "the Dock above the tabs is a phone's; a computer's width is walked by one-answer-every-state");
+    test.setTimeout(120_000);
+    const context = await browser.newContext({ ...testInfo.project.use, baseURL: baseURL!, serviceWorkers: "block" });
+    try {
+      await signIn(context, baseURL!, club, suspendedId);
+      const page = await context.newPage();
+      await page.goto(consoleUrl("/dashboard", "build"));
+      const main = page.locator("main");
+
+      // CONTROL: the state this walk is written for. The card says play is suspended, as a wait, and the Dock is drawn.
+      await expect(main.locator("#home-job"), "the card does not say play is suspended").toContainText("Play is suspended in Round 1", { timeout: 30_000 });
+      await expect(main.locator("section.h-job")).toHaveAttribute("data-home-job", "waiting");
+      const dock = main.locator("[data-home-dock] .r-dock");
+      const way = dock.getByRole("link", { name: "Open score entry" });
+      await expect(way, "the Dock lost the way in to scoring").toBeVisible();
+      await expect(way, "the Dock urges score entry while play is suspended").toHaveClass(/r-second/);
+      const resume = main.getByRole("button", { name: "Resume play", exact: true });
+      await expect(resume).toBeVisible();
+      expect(await filledIn(page), "Resume play is not the one filled press").toEqual(["Resume play"]);
+
+      // It asks first, with one filled press still; Cancel changes nothing.
+      await live(resume, "Resume play");
+      await resume.click();
+      await expect(main.getByRole("button", { name: "Resume play now", exact: true }), "Resume play did not ask first").toBeVisible();
+      expect(await filledIn(page), "the question is not the one filled press").toEqual(["Resume play now"]);
+      await main.getByRole("button", { name: "Cancel", exact: true }).click();
+      await expect(resume).toBeVisible();
+      expect(await filledIn(page)).toEqual(["Resume play"]);
+      expect((await prisma.event.findUniqueOrThrow({ where: { id: suspendedId }, select: { playSuspendedAt: true } })).playSuspendedAt, "Cancel resumed play").not.toBeNull();
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("sent here to publish from another event: one Publish box, the Dock's own with its lines, and a reload opens none", async ({ browser, baseURL }, testInfo) => {
+    test.skip(testInfo.project.name !== "phone", "the box is the same one at every width; unit rows hold the rest");
+    test.setTimeout(120_000);
+    const context = await browser.newContext({ ...testInfo.project.use, baseURL: baseURL!, serviceWorkers: "block" });
+    try {
+      await signIn(context, baseURL!, club, readyId);
+      const page = await context.newPage();
+      await page.goto(consoleUrl("/dashboard?job=publish", "build"));
+
+      const box = page.getByRole("dialog");
+      await expect(box.locator("[data-box-lines]"), "no Publish box with its lines opened on arrival").toBeVisible({ timeout: 30_000 });
+      await expect(box, "two boxes are open").toHaveCount(1);
+      await expect(box.locator('[data-box-line="players"]')).toContainText("4 confirmed");
+      await expect(box.locator("[data-box-stopped]"), "the fixture's draft may not be published: this walk is of one that may").toHaveCount(0);
+      await expect(box.getByRole("button", { name: LAUNCH_WORDS.act, exact: true })).toHaveCount(1);
+      await expect(page, "the job is still on the address").not.toHaveURL(/[?&]job=/);
+      await expect(page, "the preview was lost with it").toHaveURL(/[?&]build=1/);
+
+      await box.getByRole("button", { name: "Not yet", exact: true }).click();
+      await expect(page.getByRole("dialog"), "a second box stood under the first").toHaveCount(0);
+
+      // A reload opens none: asked once the Dock is live, so its arrival is over.
+      await page.reload();
+      const publish = page.locator("main [data-home-dock] .r-dock").getByRole("button", { name: LAUNCH_WORDS.act, exact: true });
+      await expect(publish, "Home's Dock offers no Publish on a draft that may be published").toBeVisible({ timeout: 30_000 });
+      await live(publish, "Publish to players in Home's Dock");
+      await expect(page.getByRole("dialog"), "a reload opened the box again").toHaveCount(0);
     } finally {
       await context.close();
     }

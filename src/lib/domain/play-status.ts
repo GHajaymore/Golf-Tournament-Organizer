@@ -88,6 +88,15 @@ export function consoleOffersPlayStop(at: {
 }
 
 /**
+ * IS RESUME PLAY DRAWN ABOVE THIS SCREEN, FILLED? The same rule, asked while play is suspended: whoever may stop play is offered the
+ * way back whatever the step, so the step is not asked. Home reads it to keep one filled press: while Resume play is drawn it is the
+ * next thing to do, and the Dock's own press is outlined (`homeDock`, `resumeDrawn`).
+ */
+export function consoleOffersResume(at: { viewRole: string; suspended: boolean; casualRound: boolean }): boolean {
+  return at.suspended && consoleOffersPlayStop({ ...at, step: null });
+}
+
+/**
  * WHO THE ALARM WILL MISS, on the suspend confirm (F-2 on #1133; the panel's
  * condition 5). Names only — no contact details, device or reason — and the
  * player's own word for the switch, "alerts" (the UX Writer, 14 Nov). The

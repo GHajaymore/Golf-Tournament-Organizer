@@ -22,10 +22,13 @@ import { jobOf, type JobKey } from "./one-answer-table";
  *   card / cardText           the Dock's own line, said in place of a press or beside one ("Only an Organizer can ...", a
  *                             completion the machine refuses). It joins the answer only where it says anything (it was the status card)
  *   primaries                 every filled press that names a job: the Dock's (`.c-primary`) and any other (`.btn-primary`)
+ *   unnamed                   every filled press that names none, by its words: each is a finding. Not read as one: the create's own
+ *                             button, and what stands in a dialog. Allowed by the judge: the Dock's way out while the job is refused
  *   refused / filled          no button refuses on the new Home: a refused job is never a press, and the Dock's one filled press
  *                             is the machine's way out, which names its room and not the job
  *   createDrawn / second      while Home draws the create (nothing is on at the club) the create keeps the filled press and the
  *                             job's own press is the Dock's first outlined one
+ *   resume                    play is suspended: the kicker says Waiting and there IS one filled press, Resume play, above the page
  *
  * NOT HELD HERE ANY MORE: what is left of the status card under the job (the line under "Play over", More, Reopen, the notices).
  * It has no name or mark to be found by; it needs one before it can be read against the answer again.
@@ -56,6 +59,8 @@ export interface Read {
   card: JobKey | null;
   cardText: string;
   primaries: Array<{ key: JobKey; name: string }>;
+  /** Every other filled press on the page, by its words: one that names no job in the table. The create's own and a dialog's are left out. */
+  unnamed: string[];
   /** The machine refuses the job (`data-home-refused` on the job card). */
   refused: boolean;
   /** The job is only a wait (the card's kicker is "Waiting"): its way in, if it has one, is offered outlined and never filled. */
@@ -147,17 +152,21 @@ export async function read(page: Page, eventName: string): Promise<Read> {
   };
   const filled = await wordsOf(dock.locator(".c-primary"));
   const second = await wordsOf(dock.locator(".r-second"));
-  const createDrawn = (await page.locator('main [data-new-tournament][aria-label="Create tournament"]').count()) > 0;
+  const CREATE = '[data-new-tournament][aria-label="Create tournament"]';
+  const createDrawn = (await page.locator(`main ${CREATE}`).count()) > 0;
 
-  // Every visible filled control that names a job: the Dock's and any other.
+  // Every visible filled control: the Dock's and any other, with the job it names, or among the unnamed.
   const controls = page.locator(".btn-primary, .c-primary");
   const primaries: Read["primaries"] = [];
+  const unnamed: string[] = [];
+  const apart = page.locator(`${CREATE}, ${CREATE} *, [role="dialog"] *, [role="alertdialog"] *, dialog *`);
   for (let i = 0; i < (await controls.count()); i += 1) {
     const c = controls.nth(i);
     if (!(await c.isVisible())) continue;
     const name = squash(await txt(c));
     const key = jobOf(name);
     if (key) primaries.push({ key, name });
+    else if ((await c.and(apart).count()) === 0) unnamed.push(name);
   }
 
   // The count: "Set up · 4 of 5 done · 2 optional"; the stops drawn in THAT group.
@@ -184,6 +193,7 @@ export async function read(page: Page, eventName: string): Promise<Read> {
     card: cardText === "" ? null : jobOf(cardText),
     cardText,
     primaries,
+    unnamed,
     refused,
     waiting,
     filled,
@@ -224,15 +234,21 @@ export function judge(r: Read, state: string, expected: JobKey[]): string[] {
   if (r.refused) {
     // NO BUTTON REFUSES: the refused act is never a press, and the one filled press is the machine's way out (it names its room).
     if (mine.length > 0) say(`the job "${job}" is refused and is still drawn as a filled press: ${mine.map((p) => p.name).join(" | ")}`);
-    if (r.filled.length > 1 || r.primaries.length > 1) say(`more than one filled press while the job is refused (${[...r.filled, ...r.primaries.map((p) => p.name)].join(" | ")}); there is one way out`);
-  } else if (r.waiting || job === "wait" || job === "none") {
+    // Counted together, a press that names a job and one that does not: the way out names its room, so either alone may read one.
+    if (r.filled.length > 1 || r.primaries.length + r.unnamed.length > 1) say(`more than one filled press while the job is refused (${[...r.primaries.map((p) => p.name), ...r.unnamed].join(" | ")}); there is one way out`);
+  } else if (job !== "resume" && (r.waiting || job === "wait" || job === "none")) {
     // A wait's own way in ("See entries") is offered outlined, never urged: nothing filled names a job.
     if (r.primaries.length > 0) say(`a primary button while the job is "${r.waiting ? "wait" : job}": ${r.primaries.map((p) => p.name).join(", ")}`);
   } else if (mine.length !== 1 && !demoted) {
     say(`${mine.length} primary controls carry the job "${job}" (${mine.map((p) => p.name).join(" | ") || "none"}); there must be exactly one`);
   }
-  const others = r.refused || r.waiting ? [] : r.primaries.filter((p) => p.key !== job && job !== "none");
+  // Resume play is a wait by its kicker and has its press, so what else is filled beside it is asked too.
+  const others = r.refused || (r.waiting && job !== "resume") ? [] : r.primaries.filter((p) => p.key !== job && job !== "none");
   if (others.length > 0) say(`a primary control names another job: ${others.map((p) => `${p.name} (${p.key})`).join(", ")}`);
+  // A filled press whose words name no job is never dropped: the one allowed is the Dock's way out while the job is refused (it names its room).
+  const wayOutAt = r.refused ? r.unnamed.indexOf(r.filled[0] ?? "") : -1;
+  const strays = r.unnamed.filter((_, i) => i !== wayOutAt);
+  if (strays.length > 0) say(`a filled press names no job in the table: ${strays.map((name) => `"${name}"`).join(" | ")}`);
 
   // THE COUNT equals the stops drawn, optional counted apart.
   if (r.count.of === null) say(`the track has no "k of N done" count ("${r.count.text}")`);

@@ -15,7 +15,14 @@ import { useAction } from "./useAction";
  * (`applyStrokeCut`); for a cut on a round robin's table, the round's cards given out again, on Tee times & draw.
  * The committee presses it, not the app: a player told they are in the round may be on their way to the tee.
  */
-export function CutOutOfStepCard({ cut }: { cut: CutNow }) {
+export function CutOutOfStepCard({
+  cut,
+  filled,
+}: {
+  cut: CutNow;
+  /** Drawn filled (the screen's one primary). False where the new Home is shown: its Dock holds the filled press, and this is outlined (K7, H2). */
+  filled: boolean;
+}) {
   const { pending, error, setError, startTransition } = useAction();
   const [asking, setAsking] = useState("");
   const again = (confirmUnsigned = false) =>
@@ -55,7 +62,7 @@ export function CutOutOfStepCard({ cut }: { cut: CutNow }) {
       ) : (
         <div>
           <ConfirmButton
-            className="btn btn-primary"
+            className={filled ? "btn btn-primary" : "btn btn-secondary"}
             icon="check-circle"
             label="Make the cut again"
             title={`Make the cut after ${cut.feederName} again`}

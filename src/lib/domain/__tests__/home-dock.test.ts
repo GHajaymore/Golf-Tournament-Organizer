@@ -16,14 +16,14 @@ import { ALL_CELLS, NOT_CLOSED, READY_LATER_ROUND_UNDATED, READY_NO_TEE_TIMES, T
 const WORDS = { publish: LAUNCH_WORDS.act, organizer: "organizer" };
 const CELLS: Cell[] = [...ALL_CELLS, ...NOT_CLOSED, ...READY_LATER_ROUND_UNDATED, READY_NO_TEE_TIMES, readyNoTees()];
 const nextOf = (c: Cell): EventNext => eventNext({ status: c.status, facts: c.next, today: TODAY, day })!;
-const offOf = (c: Cell, why: string | null): EventNext | null =>
-  c.status.nextAction ? eventNext({ status: { ...c.status, nextAction: { ...c.status.nextAction, enabled: false, disabledBecause: why, wayOut: null } }, facts: c.next, today: TODAY, day }) : null;
+const offOf = (c: Cell, why: string | null, wayOut: NextAction["wayOut"] = null): EventNext | null =>
+  c.status.nextAction ? eventNext({ status: { ...c.status, nextAction: { ...c.status.nextAction, enabled: false, disabledBecause: why, wayOut } }, facts: c.next, today: TODAY, day }) : null;
 
 /** The Dock for an Organizer on Home, with the frame's own answer to "is Publish offered". */
 const organizers = (n: EventNext, machine: NextAction | null, over: Partial<Parameters<typeof homeDock>[0]> = {}): HomeDock | null => {
   const publish = n.launchOffered && machine?.kind === "launch" ? { enabled: machine.enabled } : null;
   const on = nowOn("/dashboard", { now: n.now, job: n.job }, { mayPress: true, archived: null, homeShown: true, publish, shut: [] });
-  return homeDock({ job: n.job, machine, endEarly: false, on, archived: null, staff: true, organizer: true, shut: [], createDrawn: false, words: WORDS, ...over });
+  return homeDock({ job: n.job, machine, endEarly: false, on, archived: null, staff: true, organizer: true, shut: [], createDrawn: false, resumeDrawn: false, words: WORDS, ...over });
 };
 
 describe("in every family and phase (U1)", () => {
@@ -55,18 +55,25 @@ describe("in every family and phase (U1)", () => {
     expect(finals, "CONTROL: a completion was compared").toBeGreaterThan(0);
   });
 
-  it("a refused job never hands back its act: the filled press is a link out, or there is none", () => {
+  it("a refused job never hands back its act: the filled press is the machine's way out, or there is none", () => {
     let seen = 0;
+    let out = 0;
     for (const c of CELLS) {
-      for (const n of [nextOf(c), offOf(c, "zz the machine says no."), offOf(c, null)]) {
+      for (const n of [nextOf(c), offOf(c, "zz the machine says no."), offOf(c, null), offOf(c, "zz the machine says no.", { says: "Open zz the room", href: "/zz-room" })]) {
         if (!n || !jobRefused(n.job)) continue;
         seen++;
         const d = organizers(n, c.status.nextAction);
-        expect(d?.filled?.kind ?? "link", `${c.family} ${c.phase}`).toBe("link");
-        if (d?.filled?.kind === "link") expect(d.filled.says).toBe(n.job.wayOut?.says);
+        const at = `${c.family} ${c.phase}`;
+        // A way out is due: a Dock that is missing, or that has nothing filled, is a fault here and never a pass.
+        const { wayOut } = n.job;
+        if (wayOut) {
+          out++;
+          expect(d?.filled, at).toEqual({ kind: "link", says: wayOut.says, href: wayOut.href, own: false });
+        } else expect(d?.filled ?? null, at).toBeNull();
       }
     }
     expect(seen, "CONTROL: refused jobs were asked").toBeGreaterThan(3);
+    expect(out, "CONTROL: some of them with a way out").toBeGreaterThan(3);
   });
 
   it("an archived event, and a member, have no Dock in any cell", () => {
@@ -96,7 +103,7 @@ const job = (over: Partial<NextJob>): NextJob => ({
 });
 const machine = (over: Partial<NextAction>): NextAction => ({ kind: "launch", label: LAUNCH_WORDS.act, href: "/dashboard", roundId: null, enabled: true, disabledBecause: null, wayOut: null, asks: null, ...over });
 const dock = (over: Partial<Parameters<typeof homeDock>[0]>): HomeDock | null =>
-  homeDock({ job: job({}), machine: null, endEarly: false, on: { offer: false }, archived: null, staff: true, organizer: true, shut: [], createDrawn: false, words: WORDS, ...over });
+  homeDock({ job: job({}), machine: null, endEarly: false, on: { offer: false }, archived: null, staff: true, organizer: true, shut: [], createDrawn: false, resumeDrawn: false, words: WORDS, ...over });
 const PUBLISH = { kind: "publish", says: LAUNCH_WORDS.act };
 
 describe("the rows of the design's table (U2)", () => {
@@ -178,6 +185,36 @@ describe("the rows of the design's table (U2)", () => {
       line: null,
     });
     expect(dock({ machine: machine({}), on: { offer: true }, createDrawn: false })?.filled, "CONTROL").not.toBeNull();
+  });
+});
+
+describe("while play is suspended, Resume play above the page is the one filled press", () => {
+  it("what would have been filled is outlined, first, whatever the job is: score entry, an approval, a round to close, the results", () => {
+    const scores = job({ key: "cards", action: "Open score entry", door: { kind: "go", href: "/entry" } });
+    const own = (says: string, href: string) => ({ kind: "link", says, href, own: true });
+    expect(dock({ job: scores, resumeDrawn: true })).toEqual({ filled: null, second: [own("Open score entry", "/entry")], line: null });
+    expect(dock({ job: scores, resumeDrawn: false }), "CONTROL: play is on").toEqual({ filled: own("Open score entry", "/entry"), second: [], line: null });
+    const approve = job({ key: "entries", action: "Approve entries", door: { kind: "go", href: "/registration" }, interrupt: true });
+    expect(dock({ job: approve, resumeDrawn: true })).toEqual({ filled: null, second: [own("Approve entries", "/registration")], line: null });
+    const close = job({ key: "close", action: "Close Round 1", door: { kind: "go", href: "/stages?round=r1" }, roundId: "r1" });
+    expect(dock({ job: close, resumeDrawn: true })).toEqual({ filled: null, second: [own("Close Round 1", "/stages?round=r1")], line: null });
+    const closed = job({ key: "final", action: "Make results final", door: { kind: "press", act: "final" } });
+    expect(dock({ job: closed, machine: machine({ kind: "complete", label: "Make results final" }), resumeDrawn: true })).toEqual({ filled: null, second: [{ kind: "final", says: "Make results final" }], line: null });
+  });
+
+  it("in every cell nothing is filled in the Dock, and it holds what it held", () => {
+    let moved = 0;
+    for (const c of CELLS) {
+      const n = nextOf(c);
+      const on = organizers(n, c.status.nextAction);
+      const stopped = organizers(n, c.status.nextAction, { resumeDrawn: true });
+      const at = `${c.family} ${c.phase}`;
+      expect(stopped?.filled ?? null, at).toBeNull();
+      expect(stopped?.second ?? [], at).toEqual([...(on?.filled ? [on.filled] : []), ...(on?.second ?? [])]);
+      expect(stopped?.line ?? null, at).toBe(on?.line ?? null);
+      if (on?.filled) moved++;
+    }
+    expect(moved, "CONTROL: presses were moved").toBeGreaterThan(5);
   });
 });
 

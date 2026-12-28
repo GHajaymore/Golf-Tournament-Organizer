@@ -113,6 +113,11 @@ function andList(names: readonly string[]): string {
   return names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 
+/** The rounds whose tees are owed, in play order, by their own names: "Round 1 and Round 2". The refusal and the Publish box's Tees line say it. */
+export function teesOwedRounds(owed: TeesOwed): string {
+  return andList(owed.rounds.map((r) => r.label || "the round"));
+}
+
 /**
  * PUBLISHING WITH NO TEES CHOSEN IS REFUSED (RD-39; the Golf Pro's GP-2). A Course Handicap is worked from the Course
  * Rating, Slope and par OF THE TEES PLAYED (Rules of Handicapping, Rule 6.1), and a score goes live the moment an
@@ -120,7 +125,7 @@ function andList(names: readonly string[]): string {
  */
 export function teesRefusal(owed: TeesOwed | null): string | null {
   if (!owed || owed.rounds.length === 0) return null;
-  const which = owed.on === "round" ? ` for ${andList(owed.rounds.map((r) => r.label || "the round"))}` : "";
+  const which = owed.on === "round" ? ` for ${teesOwedRounds(owed)}` : "";
   return `Choose the tees${which} first. Handicaps are worked from the tees played.`;
 }
 

@@ -34,7 +34,7 @@ const under = (publish: PublishDialog | null, children: ReactNode) => (
     {children}
   </NowFactsProvider>
 );
-const html = (dock: HomeDockAnswer, publish: PublishDialog | null = facts(true)) => renderToStaticMarkup(under(publish, <HomeDock dock={dock} />));
+const html = (dock: HomeDockAnswer, publish: PublishDialog | null = facts(true)) => renderToStaticMarkup(under(publish, <HomeDock dock={dock} openPublish={false} />));
 const primaries = (markup: string) => (markup.match(/class="(?:[^"]* )?(?:c-primary|btn-primary)(?: [^"]*)?"/g) ?? []).length;
 
 let drawn: Awaited<ReturnType<typeof pressable>> | null = null;
@@ -107,7 +107,7 @@ describe("Make results final presses what the status card left for it", () => {
         facts(true),
         <>
           <Card press={press} />
-          <HomeDock dock={answer({ filled: FINAL })} />
+          <HomeDock dock={answer({ filled: FINAL })} openPublish={false} />
         </>,
       ),
     );
@@ -121,7 +121,7 @@ describe("Make results final presses what the status card left for it", () => {
         facts(true),
         <>
           <Card press={null} />
-          <HomeDock dock={answer({ filled: FINAL })} />
+          <HomeDock dock={answer({ filled: FINAL })} openPublish={false} />
         </>,
       ),
     );
@@ -148,7 +148,7 @@ describe("the outlined Publish, pressed while the machine refuses, opens the box
   it("the press loads the box into the theme's wrapper: the reason, the way out as a link, and no Publish button", async () => {
     // The box's keyboard rule asks what an element is as it leaves; the document a press is made in here has no such class.
     if (typeof HTMLElement === "undefined") vi.stubGlobal("HTMLElement", class {});
-    drawn = await pressable(under(stoppedFacts, <HomeDock dock={answer({ filled: link("Open Event details", "/event"), second: [PUBLISH] })} />));
+    drawn = await pressable(under(stoppedFacts, <HomeDock dock={answer({ filled: link("Open Event details", "/event"), second: [PUBLISH] })} openPublish={false} />));
     // Where the club's colours are set: the box is mounted there (`themed()`), never inside the room.
     const theme = drawn.box.ownerDocument.createElement("div");
     Object.assign(drawn.box.ownerDocument, { getElementById: (id: string) => (id === "club-theme" ? theme : null) });
@@ -171,6 +171,83 @@ describe("the outlined Publish, pressed while the machine refuses, opens the box
   });
 });
 
+describe("sent here to publish from another event's line (`?job=publish`)", () => {
+  const SUMMARY = { eventId: "zz-dock-event", name: "zz Dock Winter Medal", dates: "", course: "zz Heathfold Old", overall: "Stroke play", players: 4, flights: 0, rounds: 1 };
+  const willing = {
+    label: LAUNCH_WORDS.act,
+    summary: SUMMARY,
+    launchOpen: { warnings: [], stepsOpen: 0, steps: 6 },
+    lists: { fixed: [], players: [], open: null },
+    drawn: null,
+    enabled: true,
+    refusal: null,
+    wayOut: null,
+    box: { lines: [{ key: "players", label: "Players", value: "4 confirmed", lit: false, change: null }], stopped: null },
+  } as unknown as PublishDialog;
+  const refused = { ...willing, enabled: false, refusal: "zz nobody is entered yet.", box: { lines: [], stopped: { says: "zz nobody is entered yet.", wayOut: null } } } as unknown as PublishDialog;
+
+  /** She arrives: the Dock is drawn with the job on the address. Hands back what stands in the theme's wrapper and the addresses written. */
+  const arrive = async (publish: PublishDialog | null, openPublish: boolean, times = 1) => {
+    if (typeof HTMLElement === "undefined") vi.stubGlobal("HTMLElement", class {});
+    const written: string[] = [];
+    const place = { href: "https://zz.example.invalid/dashboard?stepper=1&build=1&job=publish#top" };
+    vi.stubGlobal("location", place);
+    vi.stubGlobal("history", {
+      state: null,
+      replaceState: (_: unknown, __: string, to: string) => {
+        written.push(to);
+        place.href = `https://zz.example.invalid${to}`;
+      },
+    });
+    let theme: Awaited<ReturnType<typeof pressable>>["box"] | null = null;
+    /** Stands before the Dock, so the place the box is mounted in is there when the Dock arrives. */
+    function Themed() {
+      useEffect(() => {
+        if (theme) return;
+        const at = document.createElement("div") as unknown as NonNullable<typeof theme>;
+        theme = at;
+        Object.assign(document, { getElementById: (id: string) => (id === "club-theme" ? at : null) });
+      }, []);
+      return null;
+    }
+    const dock = <HomeDock dock={answer({ filled: PUBLISH })} openPublish={openPublish} />;
+    drawn = await pressable(under(publish, <><Themed />{dock}</>));
+    for (let i = 1; i < times; i += 1) drawn.show(under(publish, <><Themed />{dock}</>));
+    const all = () => theme!.all().filter((n) => n.nodeType === 1);
+    const quiet = () => all().filter((n) => n.nodeName === "BUTTON" && n.textContent.trim() === "Not yet").length;
+    const settle = async (until: () => boolean, tries: number) => {
+      for (let i = 0; i < tries && !until(); i += 1) await act(async () => void (await new Promise((r) => setTimeout(r, 10))));
+    };
+    return { written, all, quiet, settle };
+  };
+
+  it("the machine allows it: one box, the Dock's own with its lines, and the word is off the address, the preview kept", async () => {
+    const { written, all, quiet, settle } = await arrive(willing, true, 3);
+    await settle(() => quiet() > 0, 300);
+    expect(quiet(), "no box opened on arrival, or more than one").toBe(1);
+    expect(all().filter((n) => n.hasAttribute("data-box-lines")), "the box is not in the Dock's look").toHaveLength(1);
+    expect(written, "the word was not taken off the address, once").toEqual(["/dashboard?stepper=1&build=1#top"]);
+  });
+
+  it("the machine refuses, or no box was handed down: nothing opens, and the word goes all the same", async () => {
+    for (const publish of [refused, null]) {
+      const { written, all, settle } = await arrive(publish, true);
+      await settle(() => all().length > 0, 20);
+      expect(all(), "a box opened over a refusal").toEqual([]);
+      expect(written).toEqual(["/dashboard?stepper=1&build=1#top"]);
+      drawn?.close();
+      drawn = null;
+    }
+  });
+
+  it("not sent here to publish: nothing opens and the address is not touched", async () => {
+    const { written, all, settle } = await arrive(willing, false);
+    await settle(() => all().length > 0, 20);
+    expect(all()).toEqual([]);
+    expect(written).toEqual([]);
+  });
+});
+
 describe("it comes late, and brings no sheet", () => {
   it("the page takes it from the shim, which names the part and nothing else of it", () => {
     const shim = readSource("src/components/home/HomeDockLazy.tsx");
@@ -179,7 +256,7 @@ describe("it comes late, and brings no sheet", () => {
     const page = readSource("src/app/(app)/dashboard/page.tsx");
     expect(page).toContain('import { HomeDock } from "@/components/home/HomeDockLazy";');
     expect(page).not.toMatch(/from "@\/components\/home\/HomeDock"/);
-    expect(page.replace(/\s+/g, " ")).toContain("dock={homeDockSays ? <HomeDock dock={homeDockSays} /> : null}");
+    expect(page.replace(/\s+/g, " ")).toContain("dock={homeDockSays ? <HomeDock dock={homeDockSays} openPublish={openJob === \"publish\"} /> : null}");
     expect(readSource("src/components/home/HomeDock.tsx")).not.toMatch(/\.css["']/);
   });
 });

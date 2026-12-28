@@ -9,6 +9,7 @@ import type { TournamentJob } from "@/lib/domain/needs-you-now";
 import { cardPressOf, END_EARLY, type CardPress } from "@/lib/domain/lifecycle-track";
 import { cardTagOf, pressOf, type NextView, type PressAct } from "@/lib/domain/next-press";
 import { useNowFacts } from "./next/now-facts";
+import { takeJobOffAddress } from "@/lib/job-on-arrival";
 import type { ScreenKey } from "@/lib/domain/console-merges";
 import { movedDoor } from "@/lib/domain/moved-door";
 import type { ConsoleMode } from "@/lib/console-url";
@@ -288,18 +289,20 @@ export function LifecycleBar({
     });
   };
 
+  /** What Home's Dock presses with; null where the new Home is not shown. */
+  const nowFacts = useNowFacts();
   /** The dialog a press door asked to be open on arrival (`?job=`), opened once, and the word taken off the address. */
   const opened = useRef(false);
   useEffect(() => {
     if (opened.current || !openJob || !isAdmin) return;
     opened.current = true;
+    // Where the new Home is shown the Publish box is its Dock's, and there is one: this card never opens a second. The Dock comes late,
+    // so the word is left on the address for it while Publish may be pressed; while it may not, nothing opens and the word goes.
+    const docks = homeShown && openJob === "publish";
+    if (docks && nowFacts?.publish?.enabled) return;
     const wants = openJob === "publish" ? "launch" : openJob === "final" ? "complete" : "reopen";
-    if (press.kind === "move" && press.action.enabled && press.action.kind === wants) pressMove(press.action);
-    const url = new URL(window.location.href);
-    if (url.searchParams.has("job")) {
-      url.searchParams.delete("job");
-      window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
-    }
+    if (!docks && press.kind === "move" && press.action.enabled && press.action.kind === wants) pressMove(press.action);
+    takeJobOffAddress();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
   }, []);
 
@@ -309,7 +312,6 @@ export function LifecycleBar({
    * still asked here, because the Dock calls the same function. Left with the facts only while it is an Organizer's and the
    * machine allows it, and taken away again. Goes with H4, when the boxes leave this card.
    */
-  const nowFacts = useNowFacts();
   const finalPress = homeShown && isAdmin && press.kind === "move" && press.action.kind === "complete" && press.action.enabled ? press.action : null;
   useEffect(() => {
     if (!nowFacts) return;

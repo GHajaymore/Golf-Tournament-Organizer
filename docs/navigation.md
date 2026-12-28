@@ -178,7 +178,8 @@ row is a room the person may not open (`nav-phone.test.ts`, every role, shape, f
   home's head and status card, so no line links to the page it is on). A complete event has no line, bar `share` (B32, absorbed):
   `resultsReadyShare(completedOn, today)` hands `eventNext` its `share` fact for seven club days.
 - **A press door** (Publish to players, Make results final) on another event's line enters that event at `/dashboard?job=publish|final`
-  and the status card opens that dialog on arrival (`LifecycleBar` `openJob`). `isJobScreen` is the one guard for every place a line may
+  and the status card opens that dialog on arrival (`LifecycleBar` `openJob`). Where the new Home is shown Publish is its Dock's, so the
+  Dock opens the one Publish box and the card opens none (`HomeDock` `openPublish`; both take the word off with `takeJobOffAddress`). `isJobScreen` is the one guard for every place a line may
   enter an event at (a room, `?round=`, `?job=publish|final`, a `#place`); it is what `enterTournament` asks.
 - **The status card's press** is `pressOf(eventNext.job, status.nextAction)` (`domain/next-press.ts`): a press door is the machine's own
   move in the machine's own words (Publish to players), a room is a link in the job's words, a wait is its line.

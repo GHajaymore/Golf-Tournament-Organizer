@@ -7,7 +7,7 @@ import { teesRefusal, type TeesOwed } from "../phase-gate";
 import { NO_ROUND_YET, NO_TIMES_YET, PUBLISH_LINE_WORDS, PUBLISH_NOW, publishLines, publishNowSays, type PublishLineFacts } from "../publish-lines";
 import { rowForDoor } from "../rounds-rows";
 import type { TeeSheetGroup } from "../tee-sheet";
-import type { TournamentFacts } from "../tournament-status";
+import { teesWayOut, type TournamentFacts } from "../tournament-status";
 import { CELL_FAMILIES, TODAY, cellOf, day, type Cell, type CellFamily } from "./event-next-fixtures";
 
 /**
@@ -91,11 +91,11 @@ describe("the six lines, each an answer another screen already gives", () => {
     expect(publishLines(factsOf(c, { ties: null, tees: null })).lines.map((l) => l.key)).toEqual(["players", "times", "round", "allowance"]);
   });
 
-  it("holds no golf of its own: the file names no format, allowance or tie-break, and asks only the two rules it reads", () => {
+  it("holds no golf of its own: the file names no format, allowance or tie-break, and asks only the rules it reads", () => {
     const src = readSource("src/lib/domain/publish-lines.ts");
     expect(src).not.toMatch(/% of|course handicap|Countback|countback|Stroke|Stableford|holes|Match play/);
     const values = [...src.matchAll(/^import (?!type )\{([^}]*)\} from "([^"]+)";/gm)].map((m) => `${m[2]}: ${m[1].replace(/type \w+,?/g, "").replace(/[\s,]+/g, " ").trim()}`);
-    expect(values.sort()).toEqual(["./launch-words: LAUNCH_WORDS", "./phase-gate: teesRefusal", "./tee-sheet: drawTimesFrom minutesOfTeeTime"]);
+    expect(values.sort()).toEqual(["./launch-words: LAUNCH_WORDS", "./phase-gate: teesRefusal", "./tee-sheet: drawTimesFrom minutesOfTeeTime", "./tournament-status: teesWayOut"]);
   });
 
   it("an empty row says its own screen's empty words: Tee times & draw's and the dashboard's, never words of the box's own", () => {
@@ -210,10 +210,22 @@ describe("refused: the machine's sentence and its way out, and the line at fault
     // The lines that are not at fault keep their own rooms.
     expect(onRound.allowance.change?.href).toBe(`${room(draft(), "setup-rounds")}?open=allowance`);
     expect(onEvent.players.change?.href).toBe(room(draft(), "setup-entries"));
-    // Refused with no way out: the lit line keeps its own Change.
-    const c = draft("stroke", (f) => ({ ...f, teesOwed: owedOn("event") }));
+    // Refused with no way out: the lit line keeps the door its own tees are chosen at.
+    const c = draft("stroke", (f) => ({ ...f, teesOwed: owedOn("round") }));
     const none = byKey(c, { tees: "Not chosen yet", launch: { ...launchOf(c), wayOut: null } });
-    expect(none.tees).toMatchObject({ lit: true, change: { href: `${room(c, "setup-details")}?open=tees` } });
+    expect(none.tees).toMatchObject({ lit: true, change: { href: "/stages?round=r1" } });
+  });
+
+  it("tees owed: the line's Change opens the place they are chosen, lit or not: the event's own, or the FIRST owed round's in play order", () => {
+    const later: TeesOwed = { rounds: [{ id: "r2", label: "Round 2" }, { id: "r3", label: "Round 3" }], on: "round" };
+    // Refused for its dates, so the Tees line is not lit and the way out is not the tees'.
+    const c = draft("stroke", (f) => ({ ...f, dated: false }));
+    const tees = (teesOwed: TeesOwed | null) => publishLines(factsOf(c, { teesOwed, tees: "zz as its screen says it" })).lines.find((l) => l.key === "tees");
+    expect(tees(later)).toMatchObject({ lit: false, change: { says: "Change", href: "/stages?round=r2" } });
+    expect(tees(owedOn("event"))).toMatchObject({ lit: false, change: { href: "/event#default-tee" } });
+    // One door: the machine's own way out for the same tees.
+    expect(tees(later)?.change?.href).toBe(teesWayOut(later).href);
+    expect(tees(null)?.change?.href, "CONTROL: nothing owed, Event details' own Tees row").toBe(`${room(c, "setup-details")}?open=tees`);
   });
 
   it("no dates: the box is stopped and no line is lit, because no line holds the dates", () => {

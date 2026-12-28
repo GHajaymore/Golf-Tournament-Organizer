@@ -285,6 +285,7 @@ test("one answer control: a surface that names another job is a finding, and a c
     card: "final",
     cardText: "Only an Organizer can make results final.",
     primaries: [{ key: "final", name: "Make results final" }],
+    unnamed: [],
     refused: false,
     waiting: false,
     filled: ["Make results final"],
@@ -327,6 +328,34 @@ test("one answer control: a surface that names another job is a finding, and a c
   expect(judge(besideCreate, "control create", ["final"]), "the job's press outlined beside the create produced findings").toEqual([]);
   besideCreate.createDrawn = false;
   expect(judge(besideCreate, "control create", ["final"]).some((s) => /0 primary controls carry the job/.test(s)), "a job with no filled press and no create was not caught").toBe(true);
+
+  // A FILLED PRESS THAT NAMES NO JOB is a finding, never dropped; the Dock's way out while the job is refused is not one, and a second is.
+  const stray = consistent();
+  stray.unnamed = ["Save these settings"];
+  const f5 = judge(stray, "control unnamed", ["final"]);
+  expect(f5.some((s) => /a filled press names no job in the table: "Save these settings"/.test(s)), `a filled press that names no job was not caught: ${f5.join(" | ") || "no findings"}`).toBe(true);
+  const roomOut = consistent();
+  roomOut.refused = true;
+  roomOut.primaries = [];
+  roomOut.filled = ["Open Event details"];
+  roomOut.unnamed = ["Open Event details"];
+  expect(judge(roomOut, "control way out by its room", ["final"]), "the Dock's way out produced findings").toEqual([]);
+  roomOut.unnamed = ["Open Event details", "Open Event details"];
+  expect(judge(roomOut, "control second way out", ["final"]).some((s) => /names no job in the table/.test(s)), "a second press with the way out's own words was not caught").toBe(true);
+  roomOut.unnamed = ["Open Event details"];
+  roomOut.primaries = [{ key: "score", name: "Open score entry" }];
+  expect(judge(roomOut, "control way out and a job", ["final"]).some((s) => /more than one filled press while the job is refused/.test(s)), "a press that names another job beside the way out was not caught").toBe(true);
+  // PLAY SUSPENDED: a wait by its kicker, with exactly one filled press, Resume play. None is a finding, and so is score entry filled beside it.
+  const suspended = consistent();
+  Object.assign(suspended, {
+    trackNow: "resume", trackNowText: "Play is suspended in Round 1. Resume play when the course is ready", card: null, cardText: "", waiting: true,
+    primaries: [{ key: "resume", name: "Resume play" }], filled: [], second: ["Open score entry"],
+  } satisfies Partial<Read>);
+  expect(judge(suspended, "control suspended", ["resume"]), "Resume play as the one filled press produced findings").toEqual([]);
+  suspended.primaries = [];
+  expect(judge(suspended, "control suspended", ["resume"]).some((s) => /0 primary controls carry the job "resume"/.test(s)), "suspended with no Resume play was not caught").toBe(true);
+  suspended.primaries = [{ key: "resume", name: "Resume play" }, { key: "score", name: "Open score entry" }];
+  expect(judge(suspended, "control suspended", ["resume"]).some((s) => /names another job: Open score entry/.test(s)), "score entry filled beside Resume play was not caught").toBe(true);
 
   // The home's head, where it names a job, joins the answer: "Upcoming" (wait) against a card that says final is a finding.
   const headSwapped = consistent();

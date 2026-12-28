@@ -12,7 +12,7 @@ import { HomeJob } from "@/components/home/HomeJob";
 import { HomeDock } from "@/components/home/HomeDockLazy";
 import { HOME_ASIDE_WORDS, HomeAside } from "@/components/home/HomeAside";
 import { homeFacts, homeKicker } from "@/lib/domain/home-card";
-import { stopFamilyOf } from "@/lib/domain/event-next";
+import { nextOnHome, stopFamilyOf } from "@/lib/domain/event-next";
 import { casualHome, requireEventSession, requireState } from "@/lib/page-helpers";
 import { clubOfEvent } from "@/lib/services/event-club";
 import { prisma } from "@/lib/db";
@@ -67,12 +67,13 @@ import { statusChecklist, clubBrandingState } from "@/lib/services/checklist";
 import { doorsShutTo } from "@/lib/domain/shut-doors";
 import { ARCHIVED_SAYS, jobRefused, nowOn } from "@/lib/domain/now-press";
 import { homeDock, homeDockAt } from "@/lib/domain/home-dock";
+import { consoleOffersResume } from "@/lib/domain/play-status";
 import { LAUNCH_WORDS } from "@/lib/domain/launch-words";
 import { archiveRefusalFor } from "@/lib/services/club-archive";
 import { tournamentStatusFor } from "@/lib/services/tournament-status";
 import { statusCardOf, lockFactsOf, locksFor, scopeLockOf, LOCK_SCOPES } from "@/lib/domain/tournament-status";
 import { nothingDrawnWords } from "@/lib/domain/nothing-drawn";
-import { reviewsScores } from "@/lib/tournament-shape";
+import { isMatch, reviewsScores } from "@/lib/tournament-shape";
 import { OrgSetupChecklist } from "@/components/OrgSetupChecklist";
 import { golfTermsForEvent, orgSetupFactsFor } from "@/lib/services/organization";
 import { sharedRanks, placeText, holdsPosition } from "@/lib/domain/shared-position";
@@ -830,6 +831,8 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
     const launch = isAdmin && !archived && next.launchOffered && status?.nextAction?.kind === "launch" ? { enabled: status.nextAction.enabled } : null;
     const wayOut = next.job.wayOut ? [next.job.wayOut.href] : [];
     return {
+      // While play is suspended the card says so, as the track does (`nextOnHome`); the Dock and the status card keep the job.
+      next: nextOnHome(next),
       archived,
       launch,
       refused: jobRefused(next.job),
@@ -857,6 +860,8 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
       organizer: isAdmin,
       shut: doorsShutTo(doors, session.viewRole),
       createDrawn: createHere.length > 0,
+      // Resume play stands above the page while play is suspended, filled: what this Dock presses is outlined then.
+      resumeDrawn: consoleOffersResume({ viewRole: session.viewRole, suspended: !!told?.facts.playSuspended, casualRound: isMatch(event.shape) }),
       words: { publish: LAUNCH_WORDS.act, organizer: (await golfTermsForEvent(event.id)).organizer },
     });
     return says ? homeDockAt(says, { job: next.job, role: session.viewRole, shown, previewMode }) : null;
@@ -984,10 +989,10 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
               ) : null
             }
             aside={asideOn ? <HomeAside share={shareCard} others={othersList} club={clubInAside} /> : null}
-            dock={homeDockSays ? <HomeDock dock={homeDockSays} /> : null}
+            dock={homeDockSays ? <HomeDock dock={homeDockSays} openPublish={openJob === "publish"} /> : null}
           >
             {/* THE JOB (K7, piece H2): said once, in the card. A member has none. */}
-            {homeJob && isStaff ? <HomeJob next={next} on={homeJob.on} staff={isStaff} refused={homeJob.refused} launch={homeJob.launch} archived={homeJob.archived} /> : null}
+            {homeJob && isStaff ? <HomeJob next={homeJob.next} on={homeJob.on} staff={isStaff} refused={homeJob.refused} launch={homeJob.launch} archived={homeJob.archived} /> : null}
           </HomeCard>
         </div>
       )}
@@ -1104,7 +1109,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
               notStarted={cutPreview.notStarted}
             />
           ) : cutNow ? (
-            <CutOutOfStepCard cut={cutNow} />
+            <CutOutOfStepCard cut={cutNow} filled={!shown.has("home")} />
           ) : readyToClose ? (
             <RoundReadyCard
               filled={!shown.has("home")}

@@ -212,6 +212,11 @@ export interface EventNext {
   /** Over the stops DRAWN in the Now's group (the finish group once complete). */
   count: { group: StopGroup; done: number; required: number; optional: number };
   job: NextJob;
+  /**
+   * Play is suspended in the round the job is about, and the job is only to score it or to wait for it: what the new Home says in its
+   * place (`nextOnHome`), a wait for Resume play. Null while any other job stands (a dispute, an approval, a round to close, the results).
+   */
+  resume: NextJob | null;
   /** The lock, said per part. "" while setting up. */
   lockLine: string;
   /** Suspend play: live only, never upcoming (A6). */
@@ -286,6 +291,9 @@ function sentence(s: string): string {
   const up = t[0].toUpperCase() + t.slice(1);
   return /[.!?]$/.test(up) ? up : `${up}.`;
 }
+
+/** Play suspended in a round (Rule 5.7), in one sentence: the wait of a round part played, and Home's job on the day itself. */
+const suspendedIn = (label: string) => `Play is suspended in ${label}. Resume play when the course is ready`;
 
 const lockedOf = (st: TournamentStatus, scope: LockScope | null): Lock => (scope ? st.locks[scope] : { locked: false });
 
@@ -708,7 +716,7 @@ export function eventNext(input: EventNextInput): EventNext | null {
     }
     if (r?.today === "part-played") {
       const text = suspended
-        ? `Play is suspended in ${label}. Resume play when the course is ready`
+        ? suspendedIn(label)
         : `${label} is part played. It can be closed once ${lastToComeIn(r.kind)}`;
       return { ...base, key: "waiting", text, action: null, door: none, quiet: true, roundId: s.roundId, stop };
     }
@@ -752,6 +760,15 @@ export function eventNext(input: EventNextInput): EventNext | null {
       : { ...base, key: "waiting", text: PHASE_WORDS.complete, action: null, door: none, quiet: true, stop: -1 };
   }
 
+  /* ----------------------------------------------------------- play suspended */
+  // Only in place of "score it" or a wait, on the job's own stop, while that round is being played: another job stands as it is.
+  const onStop = job.stop >= 0 ? stops[job.stop] : null;
+  const onToday = onStop?.roundId ? st.rounds.find((r) => r.id === onStop.roundId)?.today : undefined;
+  const resume: NextJob | null =
+    suspended && onStop && !job.interrupt && (job.key === "cards" || job.key === "waiting") && (onToday === "live" || onToday === "part-played")
+      ? { ...job, key: "waiting", text: suspendedIn(onStop.label), action: null, door: none, quiet: true }
+      : null;
+
   /* ---------------------------------------------------------------- the Now */
   let nowAt: number | null = job.stop >= 0 ? job.stop : null;
   if (phase === "complete") nowAt = null;
@@ -773,6 +790,7 @@ export function eventNext(input: EventNextInput): EventNext | null {
     now: nowAt,
     count,
     job,
+    resume,
     lockLine: lockLineOf(st, phase),
     // Suspend play is offered while live, never before the day (A6); a suspended play keeps the way back.
     launchOffered: next?.kind === "launch",
@@ -780,6 +798,17 @@ export function eventNext(input: EventNextInput): EventNext | null {
     playStopOffered: phase === "live" || (suspended && st.step === "live"),
     held,
   };
+}
+
+/**
+ * WHAT THE NEW HOME AND THE TRACK BESIDE IT SAY IS NEXT. While play is suspended in the round the job is about, the next thing to do is
+ * Resume play, so the job is that wait and the Now stop says it too: Home's card and the rail read this one answer. Asked only where
+ * the new Home is shown. Every other reader (the Dock, the status card, What's next, the event bar) keeps `job`.
+ */
+export function nextOnHome(next: EventNext): EventNext {
+  const { resume } = next;
+  if (resume === null) return next;
+  return { ...next, job: resume, stops: next.stops.map((s, i) => (i === resume.stop && s.state === "now" ? { ...s, reason: sentence(resume.text) } : s)) };
 }
 
 /* ----------------------------------------------------------- the lock line */

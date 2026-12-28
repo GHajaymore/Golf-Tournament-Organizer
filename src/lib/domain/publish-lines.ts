@@ -25,7 +25,8 @@
  * draw on the screen is saved first: the saved sheet's times are then not the ones players are sent.)
  *
  * WHERE EACH IS CHANGED is the stop's own room (`eventNext(...).stops`), with the room's own way of asking for a line already open
- * (`?open=tees`, `?open=allowance`, `?round=<id>`). Ties has no Change (the design).
+ * (`?open=tees`, `?open=allowance`, `?round=<id>`). Ties has no Change (the design). While tees are owed, the Tees line's is the one
+ * door the machine sends them to (`teesWayOut`): Event details, or the first owed round's own on Rounds & formats, lit or not.
  *
  * REFUSED. Whether Publish may be pressed is the machine's answer (`nextAction`), handed in; this file never judges it again. When
  * it is refused the box says the machine's sentence and its way out, and draws no Publish. The line AT FAULT is lit only where that
@@ -42,7 +43,7 @@ import type { NextJob, Stop } from "./event-next";
 import { LAUNCH_WORDS } from "./launch-words";
 import { teesRefusal, type TeesOwed } from "./phase-gate";
 import { drawTimesFrom, minutesOfTeeTime, type TeeSheetGroup } from "./tee-sheet";
-import type { WayOut } from "./tournament-status";
+import { teesWayOut, type WayOut } from "./tournament-status";
 
 export type PublishLineKey = "players" | "times" | "round" | "tees" | "allowance" | "ties";
 
@@ -171,7 +172,8 @@ export function publishLines(facts: PublishLineFacts): PublishLines {
   const lines: PublishLine[] = [line("players", `${facts.confirmed} confirmed`, entries)];
   if (facts.times) lines.push(line("times", timesSaid(facts.times), draw));
   lines.push(line("round", facts.round ? facts.round.says : NO_ROUND_YET, rounds === null ? null : facts.round ? `${rounds}?round=${encodeURIComponent(facts.round.id)}` : rounds));
-  if (facts.tees !== null) lines.push(line("tees", facts.tees, details === null ? null : `${details}?open=tees`));
+  const teesAt = facts.teesOwed ? teesWayOut(facts.teesOwed).href : details === null ? null : `${details}?open=tees`;
+  if (facts.tees !== null) lines.push(line("tees", facts.tees, teesAt));
   if (facts.allowance !== null) lines.push(line("allowance", facts.allowance, rounds === null ? null : `${rounds}?open=allowance`));
   if (facts.ties !== null) lines.push(line("ties", facts.ties, null));
 

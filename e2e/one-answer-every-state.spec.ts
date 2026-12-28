@@ -10,13 +10,14 @@ import { addDays } from "../src/lib/domain/round-dates";
  *
  * WRITTEN FROM THE DECIDED SEQUENCE AND AJAY'S ACCEPTANCE, NOT FROM THE BUILD. The pure half is
  * `one-answer-in-every-state.test.ts` (cells over `eventNext`); this is the half a person sees: the redesigned
- * dashboard (`/dashboard?stepper=1&build=1`) as the secretary, at seven states of one medal —
+ * dashboard (`/dashboard?stepper=1&build=1`) as the secretary, at eight states of one medal —
  *
  *   S1 set up        entries open, closing in the future
  *   S1b no sheet     entries closed, no tee sheet saved: a sheet nobody made holds nothing, so the job is Publish
  *   S2 ready         entries closed, the draw saved, nothing published
  *   S3 upcoming      published, the round's day six days ahead in the CLUB's zone
  *   S4 live          the round's day today: 2 of 8 cards in, then all 8 in
+ *   S4b suspended    play suspended with 2 of 8 cards in: Resume play is the one filled press, and score entry is outlined
  *   S5 round closed  play over, results not final
  *   S6 final         (a) a prize offered, not awarded  (b) the prize awarded
  *
@@ -129,6 +130,14 @@ test("one answer at every state: set up, ready, upcoming, live, round closed, fi
       });
     for (const id of f.playerIds.slice(0, 2)) await card18(id);
     await check("S4 live (2 of 8 cards in)", ["score"], lockedWords("S4 live"));
+    // S4b SUSPENDED on the round's own day (Rule 5.7): the next thing to do is Resume play, the one filled press on the page. The way in
+    // to scoring stays in the Dock, outlined. Put back at once: the rest of the walk is the day going on.
+    await prisma.event.update({ where: { id: f.eventId }, data: { playSuspendedAt: new Date(), playSuspendedNote: "" } });
+    await check("S4b suspended (2 of 8 cards in)", ["resume"], (r) => {
+      lockedWords("S4b suspended")(r);
+      if (!r.second.some((w) => /Open score entry/i.test(w))) findings.push(`S4b suspended: the Dock does not offer score entry outlined: ${[...r.second, ...r.filled.map((w) => `${w} (filled)`)].join(" | ") || "nothing in it"}`);
+    });
+    await prisma.event.update({ where: { id: f.eventId }, data: { playSuspendedAt: null, playSuspendedNote: "" } });
     for (const id of f.playerIds.slice(2)) await card18(id);
     await check("S4 live (every card in)", ["close"], lockedWords("S4 live, every card in"));
 
@@ -156,8 +165,8 @@ test("one answer at every state: set up, ready, upcoming, live, round closed, fi
     });
 
     expect(errors).toEqual([]);
-    // The walk REACHED the last state: S1, S1b, S2, S3, S4 x2, S5, S6a, S6b. A short walk cannot pass.
-    expect(statesRead, "the walk stopped before S6b").toBe(9);
+    // The walk REACHED the last state: S1, S1b, S2, S3, S4 x2, S4b, S5, S6a, S6b. A short walk cannot pass.
+    expect(statesRead, "the walk stopped before S6b").toBe(10);
     const report = `the four surfaces disagree, or a rule of the sequence is broken:\n${findings.join("\n")}`;
     expect(findings, report).toEqual([]);
   } finally {

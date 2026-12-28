@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/db", () => ({ prisma: {} }));
 
 import { CONSOLE_SCREENS } from "../domain/console-merges";
-import { TEES_OWED_SAYS, publishLineFacts, type PublishRound } from "../domain/publish-line-facts";
+import { TEES_OWED_SAYS, publishLineFacts, teesOwedSays, type PublishRound } from "../domain/publish-line-facts";
 import { publishLines, type PublishLineFacts } from "../domain/publish-lines";
 import { DIFFERS, acrossRounds, allowanceFace, roundFace, strokeTiesFace, type CardRound } from "../domain/rounds-rows";
 import type { TeesOwed } from "../domain/phase-gate";
@@ -106,6 +106,19 @@ describe("the tees are still to be chosen: the line says what the place they are
     expect(facts.tees).toBe(TEES_OWED_SAYS);
     const tees = publishLines(facts).lines.find((l) => l.key === "tees");
     expect(tees).toMatchObject({ value: "Not chosen yet", lit: true, change: { href: "/event#default-tee" } });
+  });
+
+  it("owed on the rounds: every owed round is named, in play order, in the words a line that names its round uses", () => {
+    const on = (rounds: TeesOwed["rounds"]): TeesOwed => ({ rounds, on: "round" });
+    expect(teesOwedSays(on([{ id: "r2", label: "Round 2" }]))).toBe("Round 2: not chosen yet");
+    expect(teesOwedSays(on([{ id: "r1", label: "Round 1" }, { id: "r3", label: "Round 3" }]))).toBe("Round 1 and Round 3: not chosen yet");
+    // Named as the refusal names them; a round of no name still reads as a line.
+    expect(teesRefusal(on([{ id: "r1", label: "Round 1" }, { id: "r3", label: "Round 3" }]))).toContain("Round 1 and Round 3");
+    expect(teesOwedSays(on([{ id: "r1", label: "" }]))).toBe("The round: not chosen yet");
+    expect(teesOwedSays(owed), "CONTROL: the event's own tees name no round").toBe(TEES_OWED_SAYS);
+    // On the box: the words, and the Change that opens that round.
+    const { facts } = factsOf([round(1), round(2)], { teesOwed: on([{ id: "r2", label: "Round 2" }]) });
+    expect(publishLines(facts).lines.find((l) => l.key === "tees")).toMatchObject({ value: "Round 2: not chosen yet", change: { href: "/stages?round=r2" } });
   });
 
   it("owed, and Publish offered all the same (the machine's call): the line is said, and none is lit", () => {

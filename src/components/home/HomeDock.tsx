@@ -1,9 +1,10 @@
 "use client";
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import Link from "@/components/RoomLink";
 import { Dock, type DockPress } from "@/components/room/Dock";
 import { RoomWithNoRows } from "@/components/room/RoomCard";
 import type { HomeDock as HomeDockAnswer, HomeDockPress } from "@/lib/domain/home-dock";
+import { takeJobOffAddress } from "@/lib/job-on-arrival";
 import { usePublishPress } from "../next/NowPress";
 import { useNowFacts } from "../next/now-facts";
 
@@ -20,12 +21,23 @@ import { useNowFacts } from "../next/now-facts";
  *   Make results final   the status card's own press, left for it (`final.current`): every question asked before a completion
  *                        is asked as it is today, because it is the same function.
  *
+ * SENT HERE TO PUBLISH (`openPublish`: she pressed Publish on another event's line, `/dashboard?job=publish`), the Dock presses its own
+ * Publish once as it arrives, so the box is the one she would have opened here. Refused, nothing opens: the card says why.
+ *
  * NO BOX AROUND THE DOCK: it sticks only inside its parent, so the one wrapper has none (`display: contents`). The Publish box
  * is mounted in the theme's wrapper, never in here. Loaded late (`HomeDockLazy`): today's Home is sent none of this.
  */
-export function HomeDock({ dock }: { dock: HomeDockAnswer }) {
+export function HomeDock({ dock, openPublish }: { dock: HomeDockAnswer; openPublish: boolean }) {
   const facts = useNowFacts();
   const { press, box } = usePublishPress(facts?.publish ?? null, facts?.previewMode ?? null);
+  const arrived = useRef(false);
+  useEffect(() => {
+    if (arrived.current || !openPublish) return;
+    arrived.current = true;
+    if (facts?.publish?.enabled) press();
+    takeJobOffAddress();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
+  }, []);
   // A press with no hands is not drawn: Publish with no box handed down (the layout hands it to an Organizer only).
   const drawn = (p: HomeDockPress) => p.kind !== "publish" || !!facts?.publish;
   const onPress = (p: HomeDockPress) => (p.kind === "publish" ? press : () => facts?.final.current?.());

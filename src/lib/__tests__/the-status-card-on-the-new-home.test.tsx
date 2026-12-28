@@ -106,11 +106,87 @@ describe("Make results final is left for Home's Dock, only while it may be press
   });
 });
 
+describe("sent here to publish from another event's line (`?job=publish`): the card opens its box only where the new Home is not shown", () => {
+  // Set up is over and Publish is the job itself, so the card's own press is the one that opens a box.
+  const draft = cellOf("stroke", "ready")!;
+  /** The draft with the machine willing to publish it, or not. */
+  const machine = (enabled: boolean): TournamentStatus => ({
+    ...draft.status,
+    nextAction: { ...draft.status.nextAction!, enabled, disabledBecause: enabled ? null : "zz nobody is entered yet.", wayOut: null },
+  });
+  const arrive = async (home: boolean, enabled: boolean) => {
+    if (typeof HTMLElement === "undefined") vi.stubGlobal("HTMLElement", class {});
+    const written: string[] = [];
+    vi.stubGlobal("location", { href: "https://zz.example.invalid/dashboard?stepper=1&build=1&job=publish" });
+    vi.stubGlobal("history", { state: null, replaceState: (_: unknown, __: string, to: string) => void written.push(to) });
+    const status = machine(enabled);
+    const publish = home ? ({ enabled } as unknown as Parameters<typeof NowFactsProvider>[0]["publish"]) : null;
+    const bar = createElement(LifecycleBar, { status: statusCardOf(draft.tf, status), next: viewOf(nextOf(draft, status)), isAdmin: true, launchHere: !home, openJob: "publish", summary });
+    const drawn = await pressable(home ? createElement(NowFactsProvider, { publish, previewMode: null }, bar) : bar);
+    const boxes = drawn.box.all().filter((n) => n.getAttribute("role") === "dialog").length;
+    drawn.close();
+    vi.unstubAllGlobals();
+    return { boxes, written };
+  };
+
+  it("CONTROL: the fixture's press is Publish, and with Home not shown the card opens its own box and takes the word off", async () => {
+    expect(draft.status.nextAction?.kind).toBe("launch");
+    expect(nextOf(draft, machine(true)).job.door).toEqual({ kind: "press", act: "publish" });
+    expect(await arrive(false, true)).toEqual({ boxes: 1, written: ["/dashboard?stepper=1&build=1"] });
+    expect(await arrive(false, false)).toEqual({ boxes: 0, written: ["/dashboard?stepper=1&build=1"] });
+  });
+
+  it("on the new Home it opens none, and leaves the word for the Dock; refused, it takes the word off, for the Dock may not be drawn", async () => {
+    expect(await arrive(true, true)).toEqual({ boxes: 0, written: [] });
+    expect(await arrive(true, false)).toEqual({ boxes: 0, written: ["/dashboard?stepper=1&build=1"] });
+  });
+});
+
 describe("the page and the card ask the one switch, in the page", () => {
   const page = readSource("src/app/(app)/dashboard/page.tsx");
-  it("the two ready cards, the cut that is held and the copy are outlined, Share's Save too, and the Leaderboard is never filled, where the new Home is shown", () => {
-    expect(page.match(/filled=\{!shown\.has\("home"\)\}/g)).toHaveLength(4);
-    for (const name of ["RoundReadyCard", "CutReadyCard", "CutHeldCard", "CopyLastEvent"]) expect(page, name).toMatch(new RegExp(`<${name}\\b[^>]*filled=\\{!shown\\.has\\("home"\\)\\}`));
+
+  /**
+   * EVERY CARD THE PAGE DRAWS WITH A FILLED PRESS OF ITS OWN IS OUTLINED ON THE NEW HOME, found by reading: the page's own imports, and
+   * each one's source. A card added tomorrow is asked with nothing written here. Two are named as exceptions, with the reason.
+   */
+  it("every card the page imports that can draw a filled button is told by the switch, at every place it is drawn", () => {
+    const APART: Record<string, string> = {
+      LifecycleBar: "drops its press by `launchHere`, held above in every family and phase",
+      RoundAvailability: "drawn in a player's or a casual round's own place, not in this pass",
+    };
+    const asked: string[] = [];
+    const apart: string[] = [];
+    let mounts = 0;
+    for (const [, names, from] of page.matchAll(/import (\{[^}]*\}|\w+) from "@\/(components\/[^"]+)";/g)) {
+      const src = readSource(`src/${from}.tsx`);
+      if (!/\bbtn-primary\b/.test(src)) continue;
+      for (const name of names.replace(/[{}]/g, "").split(",").map((n) => n.trim()).filter((n) => /^[A-Z]/.test(n))) {
+        if (name in APART) {
+          apart.push(name);
+          continue;
+        }
+        const tags = [...page.matchAll(new RegExp(`<${name}\\b`, "g"))].map((m) => page.slice(m.index, page.indexOf("/>", m.index)));
+        expect(tags.length, `${name} is imported and never drawn`).toBeGreaterThan(0);
+        for (const tag of tags) expect(tag, `${name} is drawn on the new Home with a filled press of its own`).toContain('filled={!shown.has("home")}');
+        asked.push(name);
+        mounts += tags.length;
+      }
+    }
+    expect(mounts, `CONTROL: the cards found by reading (${asked.join(", ")})`).toBe(5);
+    expect(page.match(/filled=\{!shown\.has\("home"\)\}/g), "the switch is written on something this did not find").toHaveLength(mounts);
+    expect(apart.sort(), "an exception that is no longer drawn").toEqual(Object.keys(APART).sort());
+  });
+
+  it("the cut that has moved: its press is outlined when told so, filled when not, and never left untold", async () => {
+    const { CutOutOfStepCard } = await import("@/components/CutOutOfStepCard");
+    const cut = { stageId: "zz-r2", label: "Round 2" } as unknown as Parameters<typeof CutOutOfStepCard>[0]["cut"];
+    const press = (filled: boolean) => renderToStaticMarkup(createElement(CutOutOfStepCard, { cut, filled })).match(/class="btn (btn-\w+)"/)?.[1];
+    expect(press(false)).toBe("btn-secondary");
+    expect(press(true)).toBe("btn-primary");
+    expect(readSource("src/components/CutOutOfStepCard.tsx")).toMatch(/\n {2}filled: boolean;\n/);
+  });
+
+  it("the ready cards and the copy are outlined, Share's Save too, and the Leaderboard is never filled, where the new Home is shown", () => {
     expect(page).toContain('className={lifecycleLeads || createHere.length > 0 || shown.has("home") ? "btn btn-secondary" : "btn btn-primary"} href="/leaderboard"');
     for (const f of ["src/components/RoundReadyCard.tsx", "src/components/CutReadyCard.tsx", "src/components/CopyLastEvent.tsx"]) {
       const src = readSource(f);
