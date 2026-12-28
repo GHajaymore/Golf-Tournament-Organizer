@@ -21,6 +21,8 @@ export const HOME_WAITING = "Waiting";
  *   refused           "Needs you · <stop>"   the heading NAMES THE ACT ("Publish to players", "Make results final") and the
  *                                            machine's sentence stands under it, whole. No button that refuses is drawn anywhere:
  *                                            the press is the machine's way out, in the Dock
+ *   the machine holds "Needs you · <stop>"   the job is to make the results final and the machine's completion is off (`held`):
+ *   the job's move                         the heading stays the job's line, and the Dock says the machine's sentence over its way out
  *   a wait            "Waiting"              the heading is the wait's line, word for word ("… · nothing to do until then"), and
  *                                            where Publish is offered and would not be refused, ruling 19's sentence under it
  *   archived          as it was              and the archive's own sentence. No press
@@ -36,6 +38,7 @@ export function HomeJob({
   on,
   staff,
   refused,
+  held,
   launch,
   archived = null,
   children = null,
@@ -47,6 +50,8 @@ export function HomeJob({
   staff: boolean;
   /** The machine turned the job's press off (`jobRefused(next.job)`). */
   refused: boolean;
+  /** The job is not refused itself, and the machine refuses its move (`finalHeld`): only the kicker changes. */
+  held: boolean;
   /** The machine's answer to Publish; null for somebody who is handed no box (`PublishNow`). */
   launch: { enabled: boolean } | null;
   /** The archive's own sentence, or null. */
@@ -59,15 +64,15 @@ export function HomeJob({
   const stop = job.stop >= 0 ? (next.stops[job.stop] ?? null) : null;
   // A finished event's quiet line is a wait by its key and waits for nothing: it has no stop, and no kicker (the table above).
   const waiting = job.key === "waiting" && job.stop >= 0;
-  const kicker = waiting ? HOME_WAITING : stop ? `${refused ? STATE_WORD.held : STATE_WORD.now} · ${stop.label}` : null;
+  const kicker = waiting ? HOME_WAITING : stop ? `${refused || held ? STATE_WORD.held : STATE_WORD.now} · ${stop.label}` : null;
   // Refused, the heading names the act and the sentence says why; a refusal with no act to name keeps the job's own line.
   const heading = refused && job.action ? job.action : job.text;
   const why = !refused ? null : (job.refusal ?? (job.text !== heading ? job.text : null));
   return (
-    <section className="h-job" aria-labelledby={HOME_JOB_ID} data-home-job={job.key} data-home-refused={refused ? "" : undefined}>
+    <section className="h-job" aria-labelledby={HOME_JOB_ID} data-home-job={job.key} data-home-refused={refused ? "" : undefined} data-home-held={held && !refused ? "" : undefined}>
       {kicker !== null && (
         <p className="h-job-kicker" data-home-kicker="">
-          {refused && !waiting && <Icon name="warning-circle" />}
+          {(refused || held) && !waiting && <Icon name="warning-circle" />}
           <span>{kicker}</span>
         </p>
       )}

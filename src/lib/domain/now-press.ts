@@ -35,6 +35,24 @@ export function jobRefused(job: Pick<NextJob, "enabled">): boolean {
   return !job.enabled;
 }
 
+/**
+ * THE WAY OUT OF A REFUSED JOB, ON THIS SCREEN, FOR THIS PERSON: the one answer the frame's Now and Home's Dock both ask (L5 of
+ * the code read, 28 Dec 2026). A way out to the screen it is drawn on is no way out, nor is one to a screen that refuses this
+ * person (`shutTo`). Home's Dock asks it with nothing shut, because there a shut way out is still said, as a line with no button.
+ */
+export function wayOutOn(here: string, job: Pick<NextJob, "wayOut">, shut: readonly string[]): NextJob["wayOut"] {
+  return job.wayOut && pathOf(job.wayOut.href) !== here && !shut.includes(pathOf(job.wayOut.href)) ? job.wayOut : null;
+}
+
+/**
+ * IS THE PUBLISH BOX HANDED TO THIS PERSON: the one answer the layout (which works the box) and Home (which draws its Dock from
+ * the same fact) both ask (L4 of the code read, 28 Dec 2026). It was written in each, and had they come to differ the Dock would
+ * have dropped Publish with nothing said. The machine offers a launch, to an Organizer, on an event that is not archived.
+ */
+export function publishHandedTo(a: { launchOffered: boolean; organizer: boolean; archived: string | null }): boolean {
+  return a.launchOffered && a.organizer && !a.archived;
+}
+
 export function nowPressDrawn(a: { door: JobDoor; here: string; homeShown: boolean }): boolean {
   const { door, here } = a;
   if (door.kind === "none") return false;
@@ -69,8 +87,7 @@ export function nowOn(
   return {
     complete,
     refused: jobRefused(job),
-    // A way out to the screen it is drawn on is no way out, nor is one to a screen that refuses this person (`shutTo`).
-    wayOut: job.wayOut && pathOf(job.wayOut.href) !== here && !press.shut.includes(pathOf(job.wayOut.href)) ? job.wayOut : null,
+    wayOut: wayOutOn(here, job, press.shut),
     // The line is still said to somebody the room refuses (an assistant, Event details); only the button goes.
     // A wait has no press in a room: "See entries" is the status card's way in (it holds Home's link), not a job to carry about.
     drawn: job.key !== "waiting" && nowPressDrawn({ door: job.door, here, homeShown: press.homeShown }) && !(job.door.kind === "go" && press.shut.includes(pathOf(job.door.href))),

@@ -4,7 +4,7 @@ import type { ScreenKey } from "./console-merges";
 import type { NextJob } from "./event-next";
 import { movedDoor } from "./moved-door";
 import { pressOf } from "./next-press";
-import { jobRefused } from "./now-press";
+import { jobRefused, wayOutOn } from "./now-press";
 import type { NextAction, WayOut } from "./tournament-status";
 
 /**
@@ -16,7 +16,8 @@ import type { NextAction, WayOut } from "./tournament-status";
  * machine's; the one sentence made here is `onlyOrganizer`.
  *
  *   archived, or not somebody who runs the event    no Dock
- *   the job is refused                              the machine's way out, filled; never the act
+ *   the job is refused                              the machine's way out, filled; never the act. Which way out is the frame's
+ *                                                   own answer (`wayOutOn`): one that leads to Home itself is no way out
  *   a link                                          filled; a wait's link ("See entries") and a finished event's are outlined
  *   Make results final                              the button, an Organizer's; refused by the machine, its sentence is the line
  *   Publish, and publishing is the job              the button, an Organizer's
@@ -43,6 +44,20 @@ export interface HomeDock {
 }
 
 const pathOf = (href: string) => href.split(/[?#]/)[0];
+/** Where the Dock is drawn. */
+const HOME = "/dashboard";
+
+/**
+ * THE MACHINE REFUSES THE JOB'S OWN MOVE (the UI/UX Lead's ruling on the Dock, 28 Dec 2026, section 4): the job is to make the
+ * results final and is not refused itself, and the machine's completion is off. The Dock then says the machine's sentence over
+ * its way out, and the job card's kicker reads "Needs you" (`HomeJob`), never "Now" over a press that is refused. One answer,
+ * asked by the Dock's rule below and by the page for the card.
+ */
+export function finalHeld(job: NextJob, machine: NextAction | null, endEarly: boolean): boolean {
+  if (jobRefused(job)) return false;
+  const press = pressOf(job, machine, endEarly, false);
+  return press.kind === "move" && press.act === "final" && !press.action.enabled;
+}
 
 /** "Only an Organizer can publish to players.": the act in its own words, said to somebody who runs the event and may not make it. */
 function onlyOrganizer(organizer: string, act: string): string {
@@ -87,7 +102,9 @@ export function homeDock(x: {
 
   if (jobRefused(job)) {
     // The reason is the job card's; the press is the way out, never the act that is refused.
-    if (job.wayOut) filled = link(job.wayOut, false);
+    // Asked with nothing shut: a way out this person may not take is still said, as the line (`link`).
+    const out = wayOutOn(HOME, job, []);
+    if (out) filled = link(out, false);
   } else {
     const press = pressOf(job, x.machine, x.endEarly, false);
     const publishing = job.door.kind === "press" && job.door.act === "publish";
@@ -100,7 +117,7 @@ export function homeDock(x: {
       else filled = to;
     } else if (press.kind === "move" && press.act === "final") {
       if (!x.organizer) line = onlyOrganizer(x.words.organizer, press.action.label);
-      else if (press.action.enabled) filled = { kind: "final", says: press.action.label };
+      else if (!finalHeld(job, x.machine, x.endEarly)) filled = { kind: "final", says: press.action.label };
       else {
         // The machine refuses a completion the job did not: its sentence is said, and its way out is the press.
         line = press.action.disabledBecause;
@@ -124,6 +141,24 @@ export function homeDock(x: {
     filled = null;
   }
   return filled || second.length > 0 || line !== null ? { filled, second, line } : null;
+}
+
+/**
+ * WHAT IS UNDER "MORE" AT THE FOOT OF HOME'S CARD (K7 piece H4): the two status moves that are never the day's job. Reopen is a
+ * remedy on a finished event, and "End this event early…" is the machine's Complete while golf remains (`endEarlyOf`, handed in).
+ * An Organizer's only. The same answers the status card gave them by: Reopen whenever the machine offers it, ending early never
+ * beside a job that is itself a status move.
+ */
+export interface HomeMore {
+  reopen: NextAction | null;
+  early: NextAction | null;
+}
+
+export function homeMore(x: { job: NextJob; machine: NextAction | null; endEarly: NextAction | null; organizer: boolean }): HomeMore | null {
+  if (!x.organizer) return null;
+  const reopen = x.machine?.kind === "reopen" ? x.machine : null;
+  const early = pressOf(x.job, x.machine, !!x.endEarly, false).kind === "move" ? null : x.endEarly;
+  return reopen || early ? { reopen, early } : null;
 }
 
 /**

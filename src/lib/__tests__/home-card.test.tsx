@@ -344,6 +344,7 @@ describe("Home's job: the one job said once, in the card (K7 piece H2)", () => {
       on: nowOn("/dashboard", { now: n.now, job: n.job }, { mayPress: true, archived: null, homeShown: true, publish: launch, shut: [] }),
       staff: true,
       refused: jobRefused(n.job),
+      held: false,
       launch,
     };
   };
@@ -411,6 +412,26 @@ describe("Home's job: the one job said once, in the card (K7 piece H2)", () => {
     expect(seen, "CONTROL: refused jobs were drawn").toBeGreaterThan(3);
   });
 
+  it("the machine refuses the job's own move: the kicker says Needs you with its icon, and the heading stays the job's line (H4)", () => {
+    const over = cellOf("stroke", "play-over")!;
+    const n = nextOf(over);
+    expect(jobRefused(n.job), "CONTROL: the job itself is not refused").toBe(false);
+    const stop = n.stops[n.job.stop].label;
+    const now = drawJob(over, n);
+    expect(kickerOf(now), "CONTROL: not held").toBe(`${STATE_WORD.now} · ${stop}`);
+    expect(now).not.toContain("data-home-held");
+    const held = drawJob(over, n, { held: true });
+    expect(kickerOf(held)).toBe(`${STATE_WORD.held} · ${stop}`);
+    expect(held).toContain('data-home-held=""');
+    // The icon stands before the word, never colour alone: with none, the word's own span is the kicker's first child.
+    expect(now, "CONTROL: no icon beside Now").toMatch(/data-home-kicker=""><span>[^<]/);
+    expect(held).not.toMatch(/data-home-kicker=""><span>[^<]/);
+    expect(headingOf(held)).toBe(headingOf(now));
+    expect(held, "the card says no refusal of its own: the Dock says the machine's").not.toContain("data-home-refusal");
+    // The page asks the one answer the Dock's rule asks.
+    expect(readSource("src/app/(app)/dashboard/page.tsx")).toContain("held: finalHeld(next.job, status?.nextAction ?? null, !!status && !!endEarlyOf(status, jobForEndEarly)),");
+  });
+
   it("a wait keeps its line whole, and says ruling 19's sentence only where Publish is offered and would not be refused", () => {
     const open = cellOf("stroke", "setting-up")!;
     const html = drawJob(open);
@@ -442,8 +463,8 @@ describe("Home's job: the one job said once, in the card (K7 piece H2)", () => {
     expect(count(page, "<HomeJob")).toBe(1);
     expect(page).toContain("if (!homeCard || !next) return null;");
     // A member is handed null, never false: the card draws a body for anything that is not null (review 3, L1).
-    expect(page).toContain("{homeJob && isStaff ? <HomeJob ");
-    expect(page).toContain("archived={homeJob.archived} /> : null}");
+    expect(page.replace(/\s+/g, " ")).toContain("{homeJob && isStaff ? ( <> <HomeJob ");
+    expect(page.replace(/\s+/g, " ")).toMatch(/<\/> \) : null\} <\/HomeCard>/);
     expect(page).toContain("refused: jobRefused(next.job),");
     expect(page).toContain('on: nowOn("/dashboard", { now: next.now, job: next.job }, {');
     // The archive's fallback sentence is typed once, and the frame and Home both ask it.
@@ -513,7 +534,9 @@ const HOME_IMPORTS = [
   // The job (piece H2) is the card's body: words drawn on the server, no script, no sheet.
   'import { HomeJob } from "@/components/home/HomeJob";',
   // The Dock (H2 step 5) is taken from its shim: the few lines today's Home is sent, and nothing of the Dock itself.
-  'import { HomeDock } from "@/components/home/HomeDockLazy";',
+  'import { HomeDock, HomeMore } from "@/components/home/HomeDockLazy";',
+  // What else waits (piece H4): ruled rows drawn on the server, links only.
+  'import { HomeAlso } from "@/components/home/HomeAlso";',
   // The aside (piece H6) comes with the card and is held to the same: no script, no sheet.
   'import { HOME_ASIDE_WORDS, HomeAside } from "@/components/home/HomeAside";',
   'import { homeFacts, homeKicker } from "@/lib/domain/home-card";',
@@ -567,7 +590,7 @@ describe("off means off: `home` is building, and today's Home is sent nothing ne
     // part and is no part of it; the Dock, the room kit it stands in and the box's press are fetched only where the Dock is drawn.
     expect(added(SRC)).toEqual([SHIM]);
     const sent = sentWith(SRC, PAGE);
-    for (const late of ["src/components/home/HomeDock.tsx", "src/components/room/Dock.tsx", "src/components/room/RoomCard.tsx", "src/components/next/NowPress.tsx"]) expect(sent, late).not.toContain(late);
+    for (const late of ["src/components/home/HomeDock.tsx", "src/components/home/HomeMore.tsx", "src/components/room/Dock.tsx", "src/components/room/RoomCard.tsx", "src/components/next/NowPress.tsx"]) expect(sent, late).not.toContain(late);
     expect((SRC.get(SHIM) ?? "").split("\n").length, "the shim is a few lines").toBeLessThan(20);
     expect(readdirSync(join(process.cwd(), "src/components/home")).filter((f) => /\.css$/.test(f)), "a sheet file in the folder is one a page imports").toEqual([]);
   });

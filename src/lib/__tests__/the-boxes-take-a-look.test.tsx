@@ -469,19 +469,28 @@ describe("nobody is sent the new look until a box in it is opened", () => {
   });
   it("the status card hands its Publish box no look, and the final boxes theirs only where the new Home is shown, fetched late", () => {
     const src = readSource("src/components/LifecycleBar.tsx");
-    expect(src).toContain("<FinalConfirm");
+    // The final boxes are the one path's since K7 piece H4 (`useStatusMoves`): the card draws them only where it presses.
+    const moves = readSource("src/components/launch/useStatusMoves.tsx");
+    expect(moves).toContain("<FinalConfirm");
+    expect(src).toContain("{!homeShown && moves.boxes}");
     expect(src).toContain("<LaunchConfirm");
-    // One hand-in, the final boxes': the card's own Launch is not drawn where Home is shown (`launchHere`).
-    expect(src.match(/\blook=/g)).toHaveLength(1);
-    expect(src.replace(/\s+/g, " ")).toContain("<FinalConfirm look={finalLook}");
+    // One hand-in, the final boxes': the card's own Launch is handed none, and is not drawn where Home is shown (`launchHere`).
+    expect(src.match(/\blook=/g)).toBeNull();
+    expect(moves.match(/\blook=/g)).toHaveLength(1);
+    expect(moves.replace(/\s+/g, " ")).toContain("<FinalConfirm look={look}");
     // Asked of the one switch, and nothing is fetched without it.
     // The card holds no screen condition of its own: the page said it (`launchHere`), from the one switch.
     expect(src).toContain("const homeShown = !launchHere;");
     expect(src).not.toMatch(/shown\??\.has\(/);
     expect(readSource("src/app/(app)/dashboard/page.tsx")).toContain('launchHere={!shown.has("home")}');
-    expect(src.replace(/\s+/g, " ")).toMatch(/useEffect\(\(\) => \{ if \(!homeShown\) return; [^]*?import\("\.\/launch\/BoxLook"\)\.then\(\(\{ FinalBoxLook \}\)/);
-    expect(src).toContain("useState<ComponentType<FinalBoxParts> | null>(null)");
-    expect(src).not.toMatch(/from "\.\/launch\/BoxLook"/);
+    // Fetched late, and only where the boxes stand apart from the press (a place to mount them is handed in: the new Home).
+    expect(moves.replace(/\s+/g, " ")).toMatch(/useEffect\(\(\) => \{ if \(!apart\) return; [^]*?import\("\.\/BoxLook"\)\.then\(\(\{ FinalBoxLook \}\)/);
+    expect(moves).toContain("const apart = mount !== null;");
+    expect(moves).toContain("useState<ComponentType<FinalBoxParts> | null>(null)");
+    expect(moves).not.toMatch(/from "\.\/BoxLook"/);
+    // The status card hands no place: its boxes are today's, in place.
+    expect(src).toMatch(/useStatusMoves\(\{[^}]*\}, null\)/);
+    for (const part of ["src/components/home/HomeDock.tsx", "src/components/home/HomeMore.tsx"]) expect(readSource(part), part).toMatch(/useStatusMoves\(\w+, themed\)/);
   });
   it("a busy final box says so on its filled button, each in its own act's words; at rest it says the act (S5)", () => {
     const busy = (over: Partial<ComponentProps<typeof FinalConfirm>>) => drawn(finalBox({ look: FinalBoxLook, pending: true, ...over }));

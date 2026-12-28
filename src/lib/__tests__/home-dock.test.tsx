@@ -1,4 +1,5 @@
 import { useEffect, type ComponentProps, type ReactNode } from "react";
+import type { NextAction } from "@/lib/domain/tournament-status";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { act, pressable } from "./pressable";
@@ -7,21 +8,30 @@ import type { HomeDock as HomeDockAnswer } from "@/lib/domain/home-dock";
 import { LAUNCH_WORDS } from "@/lib/domain/launch-words";
 import type { PublishDialog } from "@/components/next/NowPress";
 
-vi.mock("@/app/actions/tournament", () => ({ publishToPlayers: async () => ({ ok: true }) }));
+/** What the club answers a completion with: changed by the row that has it refuse. */
+const club = vi.hoisted(() => ({ answer: { ok: true } as { ok: boolean; error?: string }, asked: [] as unknown[][] }));
+vi.mock("@/app/actions/first-place", () => ({ settleFirstPlace: vi.fn() }));
+vi.mock("@/app/actions/tournament", () => ({
+  publishToPlayers: async () => ({ ok: true }),
+  setEventStatus: async (...sent: unknown[]) => {
+    club.asked.push(sent);
+    return club.answer;
+  },
+}));
 // The console's link, as an anchor with the class and the address it was given, in that order: the document a press is made in
 // here (`pressable`) has no router. The preview a link keeps is `RoomLink`'s own test.
 vi.mock("@/components/RoomLink", () => ({ default: ({ className, href, children, ...rest }: ComponentProps<"a">) => <a className={className} href={href} {...rest}>{children}</a> }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }), usePathname: () => "/dashboard", useSearchParams: () => new URLSearchParams() }));
 
 const { HomeDock } = await import("@/components/home/HomeDock");
-const { NowFactsProvider, useNowFacts } = await import("@/components/next/now-facts");
+const { NowFactsProvider } = await import("@/components/next/now-facts");
 
 /**
  * HOME'S DOCK DRAWS THE RULE'S ANSWER AND GIVES ITS TWO PRESSES THEIR HANDS (K7, H2 step 5; U6 of the design of 28 Dec 2026).
  *
  * Which press is which is `homeDock`'s (`domain/__tests__/home-dock.test.ts`). Here: what is drawn for an answer, that a press
- * with no hands is not drawn, that "Make results final" presses what the status card left for it, and that nothing with a box
- * stands around the dock (it sticks only inside its parent).
+ * with no hands is not drawn, that "Make results final" asks first in a box of its own outside the room and says the club's
+ * refusal in the Dock's own line (H4), and that nothing with a box stands around the dock (it sticks only inside its parent).
  */
 const PUBLISH = { kind: "publish", says: LAUNCH_WORDS.act } as const;
 const FINAL = { kind: "final", says: "Make results final" } as const;
@@ -34,7 +44,10 @@ const under = (publish: PublishDialog | null, children: ReactNode) => (
     {children}
   </NowFactsProvider>
 );
-const html = (dock: HomeDockAnswer, publish: PublishDialog | null = facts(true)) => renderToStaticMarkup(under(publish, <HomeDock dock={dock} openPublish={false} />));
+/** What a completion is pressed with, as the page hands it; and the machine's completion, willing. */
+const MOVES = { eventId: "zz-dock-event", name: "zz Dock Winter Medal", completed: false, deletesOnComplete: false, firstPlaces: [], canSettle: true };
+const COMPLETE: NextAction = { kind: "complete", label: "Make results final", href: "/dashboard", roundId: null, enabled: true, disabledBecause: null, wayOut: null, asks: null };
+const html = (dock: HomeDockAnswer, publish: PublishDialog | null = facts(true)) => renderToStaticMarkup(under(publish, <HomeDock dock={dock} open={null} final={COMPLETE} moves={MOVES} />));
 const primaries = (markup: string) => (markup.match(/class="(?:[^"]* )?(?:c-primary|btn-primary)(?: [^"]*)?"/g) ?? []).length;
 
 let drawn: Awaited<ReturnType<typeof pressable>> | null = null;
@@ -83,49 +96,85 @@ describe("what is drawn for the rule's answer", () => {
     expect(out).toMatch(/^<div style="display:contents"[^>]*><div class="r-dock" data-dock="">/);
     const src = readSource("src/components/home/HomeDock.tsx").replace(/\s+/g, " ");
     expect(src).toContain('<div style={{ display: "contents" }} data-home-dock=""');
-    expect(src).toMatch(/<\/RoomWithNoRows> \{box\} <\/div>/);
+    expect(src).toMatch(/<\/RoomWithNoRows> \{box\} \{moves\.boxes\} <\/div>/);
+    // The boxes that make the results final are mounted where the Publish box is: the one path is handed that place.
+    expect(src).toContain("useStatusMoves(moveFacts, themed)");
     // The box is mounted by the one piece of code every press calls, from the facts the layout handed down.
     expect(src).toContain("usePublishPress(facts?.publish ?? null, facts?.previewMode ?? null)");
     expect(src).not.toMatch(/createPortal|LaunchConfirm|position: ?"fixed"/);
   });
 });
 
-describe("Make results final presses what the status card left for it", () => {
-  /** Stands where the status card does: leaves its press with the facts, as `LifecycleBar` does while it may. */
-  function Card({ press }: { press: (() => void) | null }) {
-    const now = useNowFacts();
-    useEffect(() => {
-      if (now) now.final.current = press;
-    });
-    return null;
-  }
+describe("Make results final is the Dock's own press: it asks first outside the room, and a refusal is said in the Dock's line (H4)", () => {
+  /** The Dock with the completion as its filled press, and the place the boxes are mounted in. */
+  const withFinal = async (final: NextAction | null) => {
+    if (typeof HTMLElement === "undefined") vi.stubGlobal("HTMLElement", class {});
+    club.asked.length = 0;
+    drawn = await pressable(under(facts(true), <HomeDock dock={answer({ filled: FINAL })} open={null} final={final} moves={MOVES} />));
+    const theme = drawn.box.ownerDocument.createElement("div");
+    Object.assign(drawn.box.ownerDocument, { getElementById: (id: string) => (id === "club-theme" ? theme : null) });
+    const inTheme = (is: (n: typeof theme) => boolean) => theme.all().filter((n) => n.nodeType === 1 && is(n));
+    const settle = async (until: () => boolean) => {
+      for (let i = 0; i < 300 && !until(); i += 1) await act(async () => void (await new Promise((r) => setTimeout(r, 10))));
+    };
+    return { theme, inTheme, settle };
+  };
+  const asks = (n: { getAttribute: (k: string) => string | null }) => n.getAttribute("role") === "dialog" || n.getAttribute("role") === "alertdialog";
+  const confirms = (n: { nodeName: string; textContent: string }) => n.nodeName === "BUTTON" && n.textContent.trim() === "Make results final";
 
-  it("the registered press is called once for each press of the button", async () => {
-    const press = vi.fn();
-    drawn = await pressable(
-      under(
-        facts(true),
-        <>
-          <Card press={press} />
-          <HomeDock dock={answer({ filled: FINAL })} openPublish={false} />
-        </>,
-      ),
-    );
-    drawn.press(drawn.button("Make results final"));
-    expect(press).toHaveBeenCalledTimes(1);
+  it("pressed, it sends nothing yet: the confirmation opens where the club's colours are set, never inside the room", async () => {
+    const { inTheme, settle } = await withFinal(COMPLETE);
+    expect(inTheme(asks), "CONTROL: nothing is open before the press").toEqual([]);
+    drawn!.press(drawn!.button("Make results final"));
+    await settle(() => inTheme(asks).length > 0);
+    expect(inTheme(asks)).toHaveLength(1);
+    expect(drawn!.box.all().filter((n) => n.nodeType === 1 && asks(n)), "a box inside Home's room is placed against the room").toEqual([]);
+    expect(club.asked, "the club was asked before she confirmed").toEqual([]);
   });
 
-  it("with none registered the press does nothing and throws nothing", async () => {
-    drawn = await pressable(
-      under(
-        facts(true),
-        <>
-          <Card press={null} />
-          <HomeDock dock={answer({ filled: FINAL })} openPublish={false} />
-        </>,
-      ),
-    );
-    expect(() => drawn!.press(drawn!.button("Make results final"))).not.toThrow();
+  it("confirmed, the club is sent the event on this screen; refused, its sentence is the Dock's own alert over the button, which stays", async () => {
+    club.answer = { ok: false, error: "zz 2 results are still waiting to be signed off." };
+    const { inTheme, settle } = await withFinal(COMPLETE);
+    drawn!.press(drawn!.button("Make results final"));
+    await settle(() => inTheme(confirms).length > 0);
+    drawn!.press(inTheme(confirms)[0]);
+    const refusal = () => drawn!.box.all().filter((n) => n.nodeType === 1 && n.getAttribute("data-room-state") === "refused");
+    await settle(() => refusal().length > 0);
+    club.answer = { ok: true };
+    expect(club.asked.map((sent) => sent.slice(0, 2))).toEqual([["zz-dock-event", "completed"]]);
+    expect(refusal().map((n) => [n.getAttribute("role"), n.textContent.trim()])).toEqual([["alert", "zz 2 results are still waiting to be signed off."]]);
+    expect(inTheme(asks), "the box stayed open over the refusal").toEqual([]);
+    expect(drawn!.button("Make results final").getAttribute("class"), "the button that was pressed is gone").toBe("c-primary");
+  });
+
+  it("with no completion handed down the button is not drawn: never a press with no hands", () => {
+    const out = renderToStaticMarkup(under(facts(true), <HomeDock dock={answer({ filled: FINAL })} open={null} final={null} moves={MOVES} />));
+    expect(out).not.toContain("Make results final");
+    expect(primaries(out)).toBe(0);
+    expect(primaries(html(answer({ filled: FINAL }))), "CONTROL: handed one, it is the filled press").toBe(1);
+  });
+
+  it("sent here to make the results final: the Dock presses its own once, and takes the word off the address", async () => {
+    if (typeof HTMLElement === "undefined") vi.stubGlobal("HTMLElement", class {});
+    const written: string[] = [];
+    const place = { href: "https://zz.example.invalid/dashboard?stepper=1&build=1&job=final" };
+    vi.stubGlobal("location", place);
+    vi.stubGlobal("history", { state: null, replaceState: (_: unknown, __: string, to: string) => void (written.push(to), (place.href = `https://zz.example.invalid${to}`)) });
+    let theme: Awaited<ReturnType<typeof pressable>>["box"] | null = null;
+    function Themed() {
+      useEffect(() => {
+        if (theme) return;
+        const at = document.createElement("div") as unknown as NonNullable<typeof theme>;
+        theme = at;
+        Object.assign(document, { getElementById: (id: string) => (id === "club-theme" ? at : null) });
+      }, []);
+      return null;
+    }
+    drawn = await pressable(under(facts(true), <><Themed /><HomeDock dock={answer({ filled: FINAL })} open="final" final={COMPLETE} moves={MOVES} /></>));
+    const open = () => theme!.all().filter((n) => n.nodeType === 1 && asks(n)).length;
+    for (let i = 0; i < 300 && open() === 0; i += 1) await act(async () => void (await new Promise((r) => setTimeout(r, 10))));
+    expect(open(), "no box opened on arrival, or more than one").toBe(1);
+    expect(written).toEqual(["/dashboard?stepper=1&build=1"]);
   });
 });
 
@@ -148,7 +197,7 @@ describe("the outlined Publish, pressed while the machine refuses, opens the box
   it("the press loads the box into the theme's wrapper: the reason, the way out as a link, and no Publish button", async () => {
     // The box's keyboard rule asks what an element is as it leaves; the document a press is made in here has no such class.
     if (typeof HTMLElement === "undefined") vi.stubGlobal("HTMLElement", class {});
-    drawn = await pressable(under(stoppedFacts, <HomeDock dock={answer({ filled: link("Open Event details", "/event"), second: [PUBLISH] })} openPublish={false} />));
+    drawn = await pressable(under(stoppedFacts, <HomeDock dock={answer({ filled: link("Open Event details", "/event"), second: [PUBLISH] })} open={null} final={null} moves={MOVES} />));
     // Where the club's colours are set: the box is mounted there (`themed()`), never inside the room.
     const theme = drawn.box.ownerDocument.createElement("div");
     Object.assign(drawn.box.ownerDocument, { getElementById: (id: string) => (id === "club-theme" ? theme : null) });
@@ -213,7 +262,7 @@ describe("sent here to publish from another event's line (`?job=publish`)", () =
       }, []);
       return null;
     }
-    const dock = <HomeDock dock={answer({ filled: PUBLISH })} openPublish={openPublish} />;
+    const dock = <HomeDock dock={answer({ filled: PUBLISH })} open={openPublish ? "publish" : null} final={null} moves={MOVES} />;
     drawn = await pressable(under(publish, <><Themed />{dock}</>));
     for (let i = 1; i < times; i += 1) drawn.show(under(publish, <><Themed />{dock}</>));
     const all = () => theme!.all().filter((n) => n.nodeType === 1);
@@ -264,9 +313,14 @@ describe("it comes late, and brings no sheet", () => {
     expect(shim).toContain('dynamic(() => orNeedsSignal(() => import("./HomeDock").then((m) => m.HomeDock)))');
     expect(shim).not.toMatch(/\.css["']/);
     const page = readSource("src/app/(app)/dashboard/page.tsx");
-    expect(page).toContain('import { HomeDock } from "@/components/home/HomeDockLazy";');
+    expect(page).toContain('import { HomeDock, HomeMore } from "@/components/home/HomeDockLazy";');
     expect(page).not.toMatch(/from "@\/components\/home\/HomeDock"/);
-    expect(page.replace(/\s+/g, " ")).toContain("dock={homeDockSays ? <HomeDock dock={homeDockSays} openPublish={openJob === \"publish\"} /> : null}");
+    expect(page.replace(/\s+/g, " ")).toContain("dock={homeDockSays && moveFacts ? <HomeDock dock={homeDockSays} open={openJob} final={finalMove} moves={moveFacts} /> : null}");
+    // More, at the card's foot (H4), comes the same way, from the same shim.
+    expect(shim).toContain('dynamic(() => orNeedsSignal(() => import("./HomeMore").then((m) => m.HomeMore)))');
+    expect(page.replace(/\s+/g, " ")).toContain("more={homeMoreSays && moveFacts ? <HomeMore more={homeMoreSays} facts={moveFacts} /> : null}");
+    expect(page).not.toMatch(/from "@\/components\/home\/HomeMore"/);
+    expect(readSource("src/components/home/HomeMore.tsx")).not.toMatch(/\.css["']|createPortal|position: ?"fixed"/);
     expect(readSource("src/components/home/HomeDock.tsx")).not.toMatch(/\.css["']/);
   });
 });

@@ -204,6 +204,9 @@ export type CardPress =
 
 /** The overflow's one item: a deliberately named, early, destructive action — never the routine button. */
 export const END_EARLY = "End this event early…";
+/** What that press does, said under it wherever it is offered: the status card's More, and More at the foot of Home's card. */
+export const END_EARLY_SAYS =
+  "Ends the tournament now, while golf is still to be played: it asks first and names any round nobody has played, which then closes as not played, and the results are decided on the rounds played.";
 
 /**
  * ENDING EARLY, IN THE CARD'S OVERFLOW — never a "Complete" button while golf remains to be played.

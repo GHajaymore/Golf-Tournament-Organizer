@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { eventNext, type EventNext, type NextJob } from "../event-next";
-import { homeDock, homeDockAt, type HomeDock } from "../home-dock";
+import { finalHeld, homeDock, homeDockAt, homeMore, type HomeDock } from "../home-dock";
 import { LAUNCH_WORDS } from "../launch-words";
 import { pressOf } from "../next-press";
-import { jobRefused, nowOn } from "../now-press";
+import { jobRefused, nowOn, publishHandedTo, wayOutOn } from "../now-press";
 import type { NextAction } from "../tournament-status";
 import { ALL_CELLS, NOT_CLOSED, READY_LATER_ROUND_UNDATED, READY_NO_TEE_TIMES, TODAY, day, readyNoTees, type Cell } from "./event-next-fixtures";
 
@@ -280,5 +280,77 @@ describe("somebody who runs the event and is not its Organizer (U3)", () => {
   it("the sentence takes the club's word and the act's own, and changes only two first letters", () => {
     const close = job({ action: "Close Round 1", door: { kind: "go", href: "/stages?round=r1" } });
     expect(dock({ job: close, organizer: false, shut: ["/stages"], words: { ...WORDS, organizer: "organiser" } })?.line).toBe("Only an Organiser can close Round 1.");
+  });
+});
+
+describe("the small answers both sides ask (H4)", () => {
+  const out = { says: "Open Score entry", href: "/entry" };
+  const closed = job({ key: "final", action: "Make results final", door: { kind: "press", act: "final" } });
+  const complete = (over: Partial<NextAction> = {}) => machine({ kind: "complete", label: "Make results final", ...over });
+
+  it("L5: the Dock's way out is the frame's own answer, so one that leads to Home itself is no way out", () => {
+    const refused = job({ key: "publish", action: LAUNCH_WORDS.act, door: { kind: "press", act: "publish" }, enabled: false, refusal: "zz nothing is ready." });
+    const home = { says: "Open Home", href: "/dashboard?job=publish" };
+    expect(wayOutOn("/dashboard", { wayOut: home }, []), "CONTROL: the frame's answer").toBeNull();
+    expect(dock({ job: { ...refused, wayOut: home }, machine: machine({ enabled: false }) }), "a filled link to the screen it is drawn on").toBeNull();
+    // CONTROL: a way out somewhere else is the filled press, and the two agree.
+    expect(wayOutOn("/dashboard", { wayOut: out }, [])).toEqual(out);
+    expect(dock({ job: { ...refused, wayOut: out }, machine: machine({ enabled: false }) })?.filled).toEqual({ kind: "link", ...out, own: false });
+    // The frame leaves out a way this person may not take; the Dock still says it, as a line with no button.
+    expect(wayOutOn("/dashboard", { wayOut: out }, ["/entry"])).toBeNull();
+    expect(dock({ job: { ...refused, wayOut: out }, machine: machine({ enabled: false }), organizer: false, shut: ["/entry"] })).toEqual({ filled: null, second: [], line: "Only an Organizer can open Score entry." });
+  });
+
+  it("L4: the Publish box is handed to an Organizer, while the machine offers a launch, on an event that is not archived", () => {
+    expect(publishHandedTo({ launchOffered: true, organizer: true, archived: null })).toBe(true);
+    expect(publishHandedTo({ launchOffered: false, organizer: true, archived: null })).toBe(false);
+    expect(publishHandedTo({ launchOffered: true, organizer: false, archived: null })).toBe(false);
+    expect(publishHandedTo({ launchOffered: true, organizer: true, archived: "zz archived." })).toBe(false);
+  });
+
+  it("the machine refuses the job's own move: held, and the Dock says the machine's sentence over its way out, never the act", () => {
+    const refusing = complete({ enabled: false, disabledBecause: "zz 2 results are still waiting to be signed off.", wayOut: out });
+    expect(finalHeld(closed, refusing, false)).toBe(true);
+    expect(dock({ job: closed, machine: refusing })).toEqual({ filled: { kind: "link", ...out, own: false }, second: [], line: "zz 2 results are still waiting to be signed off." });
+    // Not held: the machine is willing; the job is refused itself (the card says that one); the job is not the completion.
+    expect(finalHeld(closed, complete(), false)).toBe(false);
+    expect(dock({ job: closed, machine: complete() })?.filled).toEqual({ kind: "final", says: "Make results final" });
+    expect(finalHeld({ ...closed, enabled: false, refusal: "zz" }, refusing, false)).toBe(false);
+    expect(finalHeld(job({}), machine({ enabled: false }), false)).toBe(false);
+    expect(finalHeld(closed, null, false)).toBe(false);
+  });
+
+  it("More: Reopen whenever the machine offers it, ending early never beside a job that is itself a status move; an Organizer's only", () => {
+    const reopen = machine({ kind: "reopen", label: "Reopen tournament" });
+    const done = job({ key: "waiting", action: null, door: { kind: "none" }, quiet: true, stop: -1 });
+    expect(homeMore({ job: done, machine: reopen, endEarly: null, organizer: true })).toEqual({ reopen, early: null });
+    // Refused, it is still handed on: More says the machine's sentence in place of the press.
+    const off = machine({ kind: "reopen", label: "Reopen tournament", enabled: false, disabledBecause: "zz" });
+    expect(homeMore({ job: done, machine: off, endEarly: null, organizer: true })?.reopen).toBe(off);
+    // Golf remains: the job is the round's, and the machine's Complete is behind More.
+    const scores = job({ key: "cards", action: "Open score entry", door: { kind: "go", href: "/entry" }, roundId: "r1" });
+    expect(homeMore({ job: scores, machine: complete(), endEarly: complete(), organizer: true })).toEqual({ reopen: null, early: complete() });
+    // The job is the completion itself: it is the Dock's filled press, and never also under More.
+    expect(homeMore({ job: closed, machine: complete(), endEarly: null, organizer: true })).toBeNull();
+    // A draft: nothing under More. An assistant: no More at all.
+    expect(homeMore({ job: job({}), machine: machine({}), endEarly: null, organizer: true })).toBeNull();
+    expect(homeMore({ job: scores, machine: complete(), endEarly: complete(), organizer: false })).toBeNull();
+    expect(homeMore({ job: done, machine: reopen, endEarly: null, organizer: false })).toBeNull();
+  });
+
+  it("at every family and phase More never holds the move the Dock fills", () => {
+    let seen = 0;
+    for (const c of CELLS) {
+      const n = nextOf(c);
+      const d = organizers(n, c.status.nextAction);
+      const more = homeMore({ job: n.job, machine: c.status.nextAction, endEarly: null, organizer: true });
+      const at = `${c.family} ${c.phase} ${c.moment ?? ""}`;
+      // One answer has one filled press by its shape; what is asserted is that More does not offer the same move beside it.
+      if (d?.filled?.kind === "final") {
+        seen++;
+        expect(more?.early ?? null, at).toBeNull();
+      }
+    }
+    expect(seen, "CONTROL: a completion was the filled press somewhere").toBeGreaterThan(0);
   });
 });

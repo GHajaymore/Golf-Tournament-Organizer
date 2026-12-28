@@ -272,7 +272,6 @@ const STILL_BARE: Record<string, number> = {
   "src/components/KnockoutPlayByForm.tsx": 1,
   "src/components/LeagueDraw.tsx": 1,
   "src/components/LeaveClub.tsx": 1,
-  "src/components/LifecycleBar.tsx": 4,
   "src/components/LocalePicker.tsx": 1,
   "src/components/LoginPanel.tsx": 6,
   "src/components/MatchTiebreakControl.tsx": 1,
@@ -344,6 +343,8 @@ const STILL_BARE: Record<string, number> = {
   "src/components/create/CreateLimitCard.tsx": 1,
   "src/components/create/NamesakeAsk.tsx": 1,
   "src/components/event/RoundCodes.tsx": 1,
+  // Completing and reopening, lifted whole out of the status card (K7 piece H4): the same four presses, in their one place.
+  "src/components/launch/useStatusMoves.tsx": 4,
   "src/components/print/PlayerLinkSlips.tsx": 2,
   "src/components/print/PrintKitClient.tsx": 1,
   "src/components/rounds/AddRoundPanel.tsx": 1,

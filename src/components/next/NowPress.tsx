@@ -28,7 +28,13 @@ const loadDialog = () => orNeedsSignal(() => import("../launch/LaunchConfirm").t
  * (`PublishDialog.box`) only then; without them this is never asked, so a screen of today's is sent nothing of the look, pressed
  * or not. Loaded beside the dialog in the same press, as a part of its own.
  */
-const loadLook = () => orNeedsSignal(() => import("../launch/BoxLook").then(({ PublishBoxLook }) => PublishBoxLook));
+const loadLook = (): Promise<PublishLook["Box"] | null> =>
+  import("../launch/BoxLook").then(
+    ({ PublishBoxLook }) => PublishBoxLook,
+    // THE LOOK DID NOT COME (no signal, or a tab left across a deploy): the box is today's, which says everything the look says.
+    // It was handed back as "needs a connection" AS the box, and the facts were never drawn (L6 of the code read, 28 Dec 2026).
+    () => null,
+  );
 
 type Loaded = { Dialog: typeof LaunchConfirmType; Box: PublishLook["Box"] | null };
 
@@ -44,8 +50,11 @@ function usePublishBox(looked: boolean): [Loaded | null, () => void] {
 /** The look as the box takes it: the box and the rule's lines, one hand-in (`PublishLook`), or none. */
 const lookOf = (got: Loaded, box: PublishLines | null): PublishLook | null => (got.Box && box ? { Box: got.Box, ...box } : null);
 
-/** The publish box is drawn in the club's own colours, so it is mounted where they are set (`layout.tsx`), not on the bare body. */
-const themed = () => document.getElementById("club-theme") ?? document.body;
+/**
+ * The publish box is drawn in the club's own colours, so it is mounted where they are set (`layout.tsx`), not on the bare body.
+ * Home's own boxes (the ones that make the results final, and Reopen's) are mounted in the same place, for the same reason.
+ */
+export const themed = () => document.getElementById("club-theme") ?? document.body;
 
 /**
  * THE PUBLISH BOX IS MOUNTED BY ONE PIECE OF CODE (K7, H2): the Now press, the offer beside a job and Home's Dock all call this.

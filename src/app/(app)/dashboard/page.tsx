@@ -9,7 +9,9 @@ import { consoleUrl } from "@/lib/console-url";
 import { ShareCard } from "@/components/home/ShareCard";
 import { HomeCard } from "@/components/home/HomeCard";
 import { HomeJob } from "@/components/home/HomeJob";
-import { HomeDock } from "@/components/home/HomeDockLazy";
+import { HomeDock, HomeMore } from "@/components/home/HomeDockLazy";
+import { HomeAlso } from "@/components/home/HomeAlso";
+import { homeAlso } from "@/lib/domain/home-also";
 import { HOME_ASIDE_WORDS, HomeAside } from "@/components/home/HomeAside";
 import { homeFacts, homeKicker } from "@/lib/domain/home-card";
 import { nextOnHome, stopFamilyOf } from "@/lib/domain/event-next";
@@ -65,8 +67,8 @@ import { TEAM_FORMAT_NAMES } from "@/lib/formats";
 import { SetupChecklist } from "@/components/SetupChecklist";
 import { statusChecklist, clubBrandingState } from "@/lib/services/checklist";
 import { doorsShutTo } from "@/lib/domain/shut-doors";
-import { ARCHIVED_SAYS, jobRefused, nowOn } from "@/lib/domain/now-press";
-import { homeDock, homeDockAt } from "@/lib/domain/home-dock";
+import { ARCHIVED_SAYS, jobRefused, nowOn, publishHandedTo } from "@/lib/domain/now-press";
+import { finalHeld, homeDock, homeDockAt, homeMore } from "@/lib/domain/home-dock";
 import { consoleOffersResume } from "@/lib/domain/play-status";
 import { LAUNCH_WORDS } from "@/lib/domain/launch-words";
 import { archiveRefusalFor } from "@/lib/services/club-archive";
@@ -828,7 +830,8 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
   const homeJob = await (async () => {
     if (!homeCard || !next) return null;
     const archived = (await archiveRefusalFor(event.id, "organizer")) ?? (event.archivedAt ? ARCHIVED_SAYS : null);
-    const launch = isAdmin && !archived && next.launchOffered && status?.nextAction?.kind === "launch" ? { enabled: status.nextAction.enabled } : null;
+    // Whether the box is handed is the layout's own answer, asked of the one function (`publishHandedTo`).
+    const launch = publishHandedTo({ launchOffered: next.launchOffered, organizer: isAdmin, archived }) && status?.nextAction?.kind === "launch" ? { enabled: status.nextAction.enabled } : null;
     const wayOut = next.job.wayOut ? [next.job.wayOut.href] : [];
     return {
       // While play is suspended the card says so, as the track does (`nextOnHome`); the Dock and the status card keep the job.
@@ -836,6 +839,8 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
       archived,
       launch,
       refused: jobRefused(next.job),
+      // The job is not refused, and the machine refuses its move: the kicker says "Needs you" over the Dock's reason (`finalHeld`).
+      held: finalHeld(next.job, status?.nextAction ?? null, !!status && !!endEarlyOf(status, jobForEndEarly)),
       on: nowOn("/dashboard", { now: next.now, job: next.job }, { mayPress: isStaff, archived, homeShown: true, publish: launch, shut: doorsShutTo(wayOut, session.viewRole) }),
     };
   })();
@@ -866,6 +871,58 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
     });
     return says ? homeDockAt(says, { job: next.job, role: session.viewRole, shown, previewMode }) : null;
   })();
+
+  /**
+   * COMPLETING AND REOPENING, AS EVERY PLACE THAT PRESSES THEM IS HANDED IT (K7 piece H4): the status card, and on the new Home
+   * its Dock (Make results final) and More at the card's foot (Reopen, ending early). Read once, for the staff, as the status
+   * card always read it: the free plan's terms for an Organizer only, the first places only from play over.
+   */
+  const closing = await (async () => {
+    if (!isStaff || !told || !status) return null;
+    const wipes = isAdmin && (await wipesOnCloseFor(event.id));
+    return {
+      // Said in the Make results final box, from play over: who won a play-off for a first place somebody was level for.
+      firstPlaces: step === "play-over" ? await firstPlacesOf(state) : [],
+      terms: wipes
+        ? {
+            deletesOnComplete: true,
+            keepOffer: await keepItOffer(event.organizationId),
+            // The club's day in the club's words: it was the server's day, written the American way for every club.
+            // The day it is DELETED, read as the sweep reads it (`parDeletionBegins`, P1 22 Dec 2026).
+            closesOn: event.closesAt ? (await dayAtClubForEvent(event.id))(parDeletionBegins(event.closesAt, await zoneOfEvent(event.id))) : undefined,
+          }
+        : null,
+    };
+  })();
+  /** What the new Home's two late parts press a status move with (`useStatusMoves`): the tournament on this screen, never the cookie's. */
+  const moveFacts = closing
+    ? { eventId: event.id, name: event.name, completed: step === "completed", deletesOnComplete: !!closing.terms, keepOffer: closing.terms?.keepOffer, firstPlaces: closing.firstPlaces, canSettle: isAdmin }
+    : null;
+  /** More, at the foot of Home's card (`homeMore`): Reopen on a finished event, ending early while golf remains. An Organizer's. */
+  const homeMoreSays = homeJob && next && status ? homeMore({ job: next.job, machine: status.nextAction, endEarly: endEarlyOf(status, jobForEndEarly), organizer: isAdmin }) : null;
+  /** The machine's completion while an Organizer may press it: what the Dock's "Make results final" presses. */
+  const finalMove = isAdmin && status?.nextAction?.kind === "complete" && status.nextAction.enabled ? status.nextAction : null;
+
+  /**
+   * WHAT WAITS ON THE ORGANIZER (`needsYouNow`), worked once: today's Home draws it as the "Needs you now" card, and the new Home
+   * as the ruled rows under the job (`homeAlso`, piece H4), with results waiting to be signed off counted by kind.
+   */
+  // A casual round has no committee (`reviewsScores`), so there is nothing to approve: the old tile was hidden there for the
+  // same reason. A dispute still needs settling, so it stays.
+  const reviewing = reviewsScores(state.event.shape) ? state.reviewing : { ...state.reviewing, cards: 0, matches: 0, knockouts: 0, total: 0 };
+  const waitingOnHer = isStaff
+    ? needsYouNow({
+        reviewing,
+        // A round scored with no course: nobody else will ever say so, and its strokes may be wrong.
+        noCourse,
+        // The knockout's one round, so its line opens Score entry at that round while that is shown.
+        ...(state.stages.filter((s) => isKnockoutRound(s.type)).length === 1 ? { knockoutRoundId: state.stages.find((s) => isKnockoutRound(s.type))!.id } : {}),
+        // A cup's next lineup: drafted and waiting, or not picked yet.
+        ...(cupDash ? { cup: { sessions: cupDash.sessions.map((s) => ({ id: s.id, name: s.name, published: s.published, matches: s.matches.length })) } } : {}),
+      })
+    : [];
+  const homeAlsoHere = !!homeJob && !!next && isStaff;
+  const homeAlsoSays = homeJob && next && isStaff ? homeAlso({ items: waitingOnHer, job: next.job, reviewing, finalHeld: homeJob.refused || homeJob.held }) : null;
 
   /**
    * HOME'S ASIDE (K7, piece H6), beside Home's card or under it: the share card, the club's other events and the club's own
@@ -989,10 +1046,17 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
               ) : null
             }
             aside={asideOn ? <HomeAside share={shareCard} others={othersList} club={clubInAside} /> : null}
-            dock={homeDockSays ? <HomeDock dock={homeDockSays} openPublish={openJob === "publish"} /> : null}
+            more={homeMoreSays && moveFacts ? <HomeMore more={homeMoreSays} facts={moveFacts} /> : null}
+            dock={homeDockSays && moveFacts ? <HomeDock dock={homeDockSays} open={openJob} final={finalMove} moves={moveFacts} /> : null}
           >
-            {/* THE JOB (K7, piece H2): said once, in the card. A member has none. */}
-            {homeJob && isStaff ? <HomeJob next={homeJob.next} on={homeJob.on} staff={isStaff} refused={homeJob.refused} launch={homeJob.launch} archived={homeJob.archived} /> : null}
+            {/* THE JOB (K7, piece H2): said once, in the card. A member has none, and is handed no empty body. */}
+            {homeJob && isStaff ? (
+              <>
+                <HomeJob next={homeJob.next} on={homeJob.on} staff={isStaff} refused={homeJob.refused} held={homeJob.held} launch={homeJob.launch} archived={homeJob.archived} />
+                {/* ALSO WAITING (piece H4): what else waits, as ruled rows. It replaces the "Needs you now" card below. */}
+                {homeAlsoSays && <HomeAlso also={homeAlsoSays} role={session.viewRole} shown={shown} previewMode={previewMode} />}
+              </>
+            ) : null}
           </HomeCard>
         </div>
       )}
@@ -1038,6 +1102,9 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
         {(() => {
           // Not a Reopen: on a finished tournament the result leads, and reopening is a remedy.
           const lifecycleLeads = isAdmin && !!nextAction && nextAction.kind !== "reopen";
+          // On the new Home the one filled press is the Dock's, where a Dock is drawn for this person. A member has none, so the
+          // Leaderboard is her filled press when there are standings to show (the UI/UX Lead's ruling 7, 28 Dec 2026).
+          const dockLeads = shown.has("home") && !!homeDockSays;
           return (
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               {mayCreate && createHere.length === 0 && (
@@ -1051,7 +1118,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
                 </Link>
               )}
               {showStandings && (
-                <Link className={lifecycleLeads || createHere.length > 0 || shown.has("home") ? "btn btn-secondary" : "btn btn-primary"} href="/leaderboard">
+                <Link className={lifecycleLeads || createHere.length > 0 || dockLeads ? "btn btn-secondary" : "btn btn-primary"} href="/leaderboard">
                   <Icon name="ranking" /> Leaderboard
                 </Link>
               )}
@@ -1066,24 +1133,9 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
           it. Staff only: none of it is a player's to do. */}
       {isStaff && (
         <NeedsYouNow
-          items={needsYouNow({
-            // A casual round has no committee (`reviewsScores`), so there is
-            // nothing to approve — the old tile was hidden there for the same
-            // reason. A dispute still needs settling, so it stays.
-            reviewing: reviewsScores(state.event.shape)
-              ? state.reviewing
-              : { ...state.reviewing, cards: 0, matches: 0, knockouts: 0, total: 0 },
-            // A round scored with no course: nobody else will ever say so, and its strokes may be wrong.
-            noCourse,
-            // The knockout's one round, so its line opens Score entry at that round while that is shown.
-            ...(state.stages.filter((s) => isKnockoutRound(s.type)).length === 1
-              ? { knockoutRoundId: state.stages.find((s) => isKnockoutRound(s.type))!.id }
-              : {}),
-            // A cup's next lineup — drafted and waiting, or not picked yet.
-            ...(cupDash
-              ? { cup: { sessions: cupDash.sessions.map((s) => ({ id: s.id, name: s.name, published: s.published, matches: s.matches.length })) } }
-              : {}),
-          })}
+          // On the new Home the lines are the card's own rows, under the job ("Also waiting", `HomeAlso`): this card then holds only
+          // the ready cards below, until the day body takes them (piece H5).
+          items={homeAlsoHere ? [] : waitingOnHer}
           shown={shown}
           previewMode={previewMode}
         >
@@ -1204,7 +1256,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
           `isStaff` rather than `isAdmin`: an assistant runs the event and
           should see the state. Only an admin can change it, which is what the
           gates inside the component already say. */}
-      {isStaff && told && status && (
+      {isStaff && told && status && closing && (
         <LifecycleBar
           // The tournament this card shows: Complete and Reopen send it, so a stale tab moves nothing else (F2).
           eventId={event.id}
@@ -1216,7 +1268,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
           // Launch is pressed in the shell on every set-up screen while Home is shown, so the card draws none then (R10b).
           launchHere={!shown.has("home")}
           // Said in the Make results final box, from play over: who won a play-off for a first place somebody was level for.
-          firstPlaces={step === "play-over" ? await firstPlacesOf(state) : []}
+          firstPlaces={closing.firstPlaces}
           // Ending early, behind the card's "More" — never a Complete beside the job (the PM, 10 Nov).
           endEarly={endEarlyOf(status, jobForEndEarly)}
           isAdmin={isAdmin}
@@ -1228,15 +1280,8 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
           launchOpen={sayings?.launchOpen}
           // …and what players see the moment it is pressed: which tee sheets go out (the one publish rule).
           players={sayings?.lists.players}
-          {...(isAdmin && (await wipesOnCloseFor(event.id))
-            ? {
-                deletesOnComplete: true,
-                keepOffer: await keepItOffer(event.organizationId),
-                // The club's day in the club's words: it was the server's day, written the American way for every club.
-                // The day it is DELETED, read as the sweep reads it (`parDeletionBegins`, P1 22 Dec 2026).
-                closesOn: event.closesAt ? (await dayAtClubForEvent(event.id))(parDeletionBegins(event.closesAt, await zoneOfEvent(event.id))) : undefined,
-              }
-            : {})}
+          // The free plan's terms, an Organizer's: completing starts the days after which it is deleted (`closing`).
+          {...(closing.terms ?? {})}
           summary={{
             name: event.name,
             dates: event.dates,

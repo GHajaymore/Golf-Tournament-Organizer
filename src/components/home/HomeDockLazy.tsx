@@ -12,3 +12,5 @@ import { orNeedsSignal } from "../LazyPanel";
  * white (`late-parts-bring-no-style.test.ts`).
  */
 export const HomeDock = dynamic(() => orNeedsSignal(() => import("./HomeDock").then((m) => m.HomeDock)));
+/** More, at the card's foot (H4): the same way, for the same reason. A failed load leaves Home whole and says it needs a connection in More's place. */
+export const HomeMore = dynamic(() => orNeedsSignal(() => import("./HomeMore").then((m) => m.HomeMore)));

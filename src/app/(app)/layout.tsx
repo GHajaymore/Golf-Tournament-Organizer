@@ -26,7 +26,7 @@ import { navFlagsOf } from "@/lib/domain/default-board-is";
 import { previewModeOf } from "@/lib/console-url";
 import { playStepFor, trackFrom } from "@/lib/domain/lifecycle-track";
 import { shutTo } from "@/lib/domain/shut-doors";
-import { ARCHIVED_SAYS } from "@/lib/domain/now-press";
+import { ARCHIVED_SAYS, publishHandedTo } from "@/lib/domain/now-press";
 import { mergesShown } from "@/lib/domain/console-merges";
 import { isOwner } from "@/lib/owner";
 import { headers } from "next/headers";
@@ -297,10 +297,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
    * handed the dialog; staff may follow a link; nobody may press on a read-only archive.
    */
   // Offered whenever the machine's next action is Launch, the job or not (`LaunchOffer`): the shell has always offered it on every set-up screen.
-  const publishable = next?.launchOffered === true;
   const archivedWords = archived ?? (event?.archivedAt ? ARCHIVED_SAYS : null);
+  // Whether anybody is handed it is the one answer Home asks too (`publishHandedTo`).
+  const publishable = publishHandedTo({ launchOffered: next?.launchOffered === true, organizer: session.viewRole === "admin", archived: archivedWords });
   const publishDialog =
-    track && publishable && event && roundState && told && session.viewRole === "admin" && !archivedWords
+    track && publishable && event && roundState && told
       ? await launchShellFor({ event, state: roundState, told, settings: settingsOf(event) })
       : null;
   // THE NEW PUBLISH BOX'S LINES (K7, H2): worked here once, by the one rule, and only where the new Home is shown and the box is

@@ -91,11 +91,15 @@ describe("the card that holds the box", () => {
     expect(boxes).toMatch(/kind="reopen"[^\n]*firstPlace=\{null\}/);
     expect(boxes.match(/\{!askingFirst && <div className="dialog-actions">/g)).toHaveLength(3);
     expect(boxes.match(/<div className="dialog-actions">/g)).toHaveLength(3);
-    const src = readSource("src/components/LifecycleBar.tsx");
+    // The boxes are drawn by the one path every status move takes (`useStatusMoves`, K7 piece H4), which the card asks.
+    const src = readSource("src/components/launch/useStatusMoves.tsx");
     expect(src, "the card hands its one question to the boxes").toMatch(/<FinalConfirm[\s\S]*?askingFirst=\{askingFirst\}[\s\S]*?firstPlace=\{firstPlace\}/);
     expect(src.match(/<FinalConfirm\b/g), "the boxes are drawn once").toHaveLength(1);
     expect(src, "the card draws no box of its own").not.toContain("dialog-actions");
     expect(src, "a save whose answer was lost is remembered while the box is shut").toContain("kept={firstPlaceFacts}");
-    expect(readSource("src/app/(app)/dashboard/page.tsx")).toMatch(/firstPlaces=\{step === "play-over" \?/);
+    const page = readSource("src/app/(app)/dashboard/page.tsx");
+    expect(page).toMatch(/firstPlaces: step === "play-over" \? await firstPlacesOf\(state\) : \[\],/);
+    expect(page).toContain("firstPlaces={closing.firstPlaces}");
+    expect(readSource("src/components/LifecycleBar.tsx"), "the card draws no box of its own").not.toContain("dialog-actions");
   });
 });
