@@ -1,0 +1,346 @@
+[
+  {
+    "what": "1 validateTeeSheet drops the unplaced check at publish",
+    "file": "src/lib/domain/tee-sheet.ts",
+    "from": "BUILDER: the line as built, found exactly once",
+    "to": "BUILDER: the broken line (never empty)",
+    "unit": [
+      "src/lib/__tests__/tee-sheet.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-part-built-tee-sheet-is-not-shown.audit.test.ts"
+    ],
+    "caughtBy": "rows 2, 9, 18; unit 'to publish it is refused'"
+  },
+  {
+    "what": "2 validateTeeSheet asks the empty group of a draft too",
+    "file": "src/lib/domain/tee-sheet.ts",
+    "from": "BUILDER: the line as built, found exactly once",
+    "to": "BUILDER: the broken line (never empty)",
+    "unit": [
+      "src/lib/__tests__/tee-sheet.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-part-built-tee-sheet-is-not-shown.audit.test.ts"
+    ],
+    "caughtBy": "row 1, row 13; unit 'as a draft ... nothing wrong'"
+  },
+  {
+    "what": "3 the publishing save does not settle (the empty group is stored, or refused)",
+    "file": "src/app/actions/tee-sheet.ts",
+    "from": "BUILDER: the line as built, found exactly once",
+    "to": "BUILDER: the broken line (never empty)",
+    "audit": [
+      "src/lib/__tests__/a-part-built-tee-sheet-is-not-shown.audit.test.ts"
+    ],
+    "caughtBy": "row 4"
+  },
+  {
+    "what": "4 setTeeSheetPublished asks no unplaced question",
+    "file": "src/app/actions/tee-sheet.ts",
+    "from": "BUILDER: the line as built, found exactly once",
+    "to": "BUILDER: the broken line (never empty)",
+    "audit": [
+      "src/lib/__tests__/a-part-built-tee-sheet-is-not-shown.audit.test.ts"
+    ],
+    "caughtBy": "rows 3, 18, 18b"
+  },
+  {
+    "what": "5 saveTeeSheet counts against the confirmed roster, not sheetFieldFor",
+    "file": "src/app/actions/tee-sheet.ts",
+    "from": "BUILDER: the line as built, found exactly once",
+    "to": "BUILDER: the broken line (never empty)",
+    "audit": [
+      "src/lib/__tests__/a-part-built-tee-sheet-is-not-shown.audit.test.ts"
+    ],
+    "caughtBy": "row 6 (the sheet of ten is refused)"
+  },
+  {
+    "what": "6 fillTheRest deals ids one by one instead of by unit",
+    "file": "src/lib/domain/tee-sheet-manual.ts",
+    "from": "BUILDER: the line as built, found exactly once",
+    "to": "BUILDER: the broken line (never empty)",
+    "unit": [
+      "src/lib/domain/__tests__/tee-sheet-manual.test.ts"
+    ],
+    "caughtBy": "'six sides of two into three groups'"
+  },
+  {
+    "what": "7 fillTheRest shuffles everybody on the sheet, not only the unplaced",
+    "file": "src/lib/domain/tee-sheet-manual.ts",
+    "from": "BUILDER: the line as built, found exactly once",
+    "to": "BUILDER: the broken line (never empty)",
+    "unit": [
+      "src/lib/domain/__tests__/tee-sheet-manual.test.ts"
+    ],
+    "caughtBy": "'a player placed by hand is not moved'"
+  },
+  {
+    "what": "8 fillTheRest ignores size (lets a fifth in)",
+    "file": "src/lib/domain/tee-sheet-manual.ts",
+    "from": "BUILDER: the line as built, found exactly once",
+    "to": "BUILDER: the broken line (never empty)",
+    "unit": [
+      "src/lib/domain/__tests__/tee-sheet-manual.test.ts"
+    ],
+    "caughtBy": "'never a fifth'"
+  },
+  {
+    "what": "9 fillTheRest ignores locks",
+    "file": "src/lib/domain/tee-sheet-manual.ts",
+    "from": "BUILDER: the line as built, found exactly once",
+    "to": "BUILDER: the broken line (never empty)",
+    "unit": [
+      "src/lib/domain/__tests__/tee-sheet-manual.test.ts"
+    ],
+    "caughtBy": "'a group that has begun takes nobody'"
+  },
+  {
+    "what": "10 fillTheRest deals earliest-first instead of fewest-first",
+    "file": "src/lib/domain/tee-sheet-manual.ts",
+    "from": "BUILDER: the line as built, found exactly once",
+    "to": "BUILDER: the broken line (never empty)",
+    "unit": [
+      "src/lib/domain/__tests__/tee-sheet-manual.test.ts"
+    ],
+    "caughtBy": "'thirteen at four give 4, 3, 3, 3' (would be 4, 4, 4, 1)"
+  },
+  {
+    "what": "11 reshuffle does not skip byHand",
+    "file": "src/lib/domain/tee-sheet-manual.ts",
+    "from": "BUILDER: the line as built, found exactly once",
+    "to": "BUILDER: the broken line (never empty)",
+    "unit": [
+      "src/lib/domain/__tests__/tee-sheet-manual.test.ts"
+    ],
+    "caughtBy": "'reshuffle is that followed by fill'"
+  },
+  {
+    "what": "12 parseTeeSheet drops byHand",
+    "file": "src/lib/domain/tee-sheet.ts",
+    "from": "BUILDER: the line as built, found exactly once",
+    "to": "BUILDER: the broken line (never empty)",
+    "unit": [
+      "src/lib/__tests__/tee-sheet.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-part-built-tee-sheet-is-not-shown.audit.test.ts"
+    ],
+    "caughtBy": "row 1; unit 'the marks ... come back'"
+  },
+  {
+    "what": "13 parseTeeSheet keeps a byHand id that is in no group, or a repeat",
+    "file": "src/lib/domain/tee-sheet.ts",
+    "from": "BUILDER: the line as built, found exactly once",
+    "to": "BUILDER: the broken line (never empty)",
+    "unit": [
+      "src/lib/__tests__/tee-sheet.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-part-built-tee-sheet-is-not-shown.audit.test.ts"
+    ],
+    "caughtBy": "row 23; unit '[a, a, z, 7, c, a] reads [a, c]'"
+  },
+  {
+    "what": "14 takeOut / clearAll ignore a lock",
+    "file": "src/lib/domain/tee-sheet-manual.ts",
+    "from": "BUILDER: the line as built, found exactly once",
+    "to": "BUILDER: the broken line (never empty)",
+    "unit": [
+      "src/lib/domain/__tests__/tee-sheet-manual.test.ts"
+    ],
+    "caughtBy": "'taking a player out ...', 'clear all ...'"
+  },
+  {
+    "what": "15 slotLocks marks an empty group teed off again",
+    "file": "src/lib/domain/tee-sheet-moves.ts",
+    "from": "BUILDER: the line as built, found exactly once",
+    "to": "BUILDER: the broken line (never empty)",
+    "unit": [
+      "src/lib/domain/__tests__/tee-sheet-moves.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-part-built-tee-sheet-is-not-shown.audit.test.ts"
+    ],
+    "caughtBy": "row 15 (both), unit row 15"
+  },
+  {
+    "what": "16 a match of eight is treated as one unit",
+    "file": "src/lib/domain/tee-sheet-manual.ts",
+    "from": "BUILDER: the line as built, found exactly once",
+    "to": "BUILDER: the broken line (never empty)",
+    "unit": [
+      "src/lib/domain/__tests__/tee-sheet-manual.test.ts"
+    ],
+    "caughtBy": "'two sides of four that play each other ...'"
+  },
+  {
+    "what": "17 the flag door runs the whole validation",
+    "file": "src/app/actions/tee-sheet.ts",
+    "from": "BUILDER: the line as built, found exactly once",
+    "to": "BUILDER: the broken line (never empty)",
+    "audit": [
+      "src/lib/__tests__/a-part-built-tee-sheet-is-not-shown.audit.test.ts"
+    ],
+    "caughtBy": "row 10"
+  },
+  {
+    "what": "18 the launch sends a part-built sheet",
+    "file": "src/lib/domain/publish-to-players.ts",
+    "from": "BUILDER: the line as built, found exactly once",
+    "to": "BUILDER: the broken line (never empty)",
+    "unit": [
+      "src/lib/domain/__tests__/publish-to-players.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-part-built-tee-sheet-is-not-shown.audit.test.ts"
+    ],
+    "caughtBy": "row 11; unit 'the one list leaves it out'"
+  },
+  {
+    "what": "19 the launch refuses over a part-built sheet",
+    "file": "src/lib/services/publish-to-players.ts",
+    "from": "BUILDER: the line as built, found exactly once",
+    "to": "BUILDER: the broken line (never empty)",
+    "audit": [
+      "src/lib/__tests__/a-part-built-tee-sheet-is-not-shown.audit.test.ts"
+    ],
+    "caughtBy": "row 11 (ok: true, event live)"
+  },
+  {
+    "what": "20 the empty-group rule is made in markTeedOff instead of slotLocks",
+    "file": "src/lib/domain/tee-sheet.ts",
+    "from": "BUILDER: the line as built, found exactly once",
+    "to": "BUILDER: the broken line (never empty)",
+    "unit": [
+      "src/lib/domain/__tests__/tee-sheet-moves.test.ts"
+    ],
+    "caughtBy": "'GREEN: the picker's order is untouched'"
+  },
+  {
+    "what": "21 the draft path skips hideSheet (writes the row itself)",
+    "file": "src/app/actions/tee-sheet.ts",
+    "from": "BUILDER: the line as built, found exactly once",
+    "to": "BUILDER: the broken line (never empty)",
+    "audit": [
+      "src/lib/__tests__/a-part-built-tee-sheet-is-not-shown.audit.test.ts"
+    ],
+    "caughtBy": "rows 13 and 14"
+  },
+  {
+    "what": "22 baseSavedAt is compared before the lock, not under it",
+    "file": "src/app/actions/tee-sheet.ts",
+    "from": "BUILDER: the line as built, found exactly once",
+    "to": "BUILDER: the broken line (never empty)",
+    "audit": [
+      "src/lib/__tests__/a-part-built-tee-sheet-is-not-shown.audit.test.ts"
+    ],
+    "caughtBy": "row 21"
+  },
+  {
+    "what": "23 baseSavedAt is not compared at all",
+    "file": "src/app/actions/tee-sheet.ts",
+    "from": "BUILDER: the line as built, found exactly once",
+    "to": "BUILDER: the broken line (never empty)",
+    "audit": [
+      "src/lib/__tests__/a-part-built-tee-sheet-is-not-shown.audit.test.ts"
+    ],
+    "caughtBy": "rows 19 and 20"
+  },
+  {
+    "what": "24 placeUnit asks its own room, not roomFor",
+    "file": "src/lib/domain/tee-sheet-manual.ts",
+    "from": "BUILDER: the line as built, found exactly once",
+    "to": "BUILDER: the broken line (never empty)",
+    "unit": [
+      "src/lib/domain/__tests__/tee-sheet-manual.test.ts"
+    ],
+    "caughtBy": "'placing asks that one rule' (the source guard)"
+  },
+  {
+    "what": "25 clockStartsAGroup is turned round (returns true, or !shown)",
+    "file": "src/lib/domain/tee-sheet-moves.ts",
+    "from": "BUILDER: the line as built, found exactly once",
+    "to": "BUILDER: the broken line (never empty)",
+    "unit": [
+      "src/lib/domain/__tests__/tee-sheet-moves.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-part-built-tee-sheet-is-not-shown.audit.test.ts"
+    ],
+    "caughtBy": "rows 16, 16c; unit 'the one predicate'"
+  },
+  {
+    "what": "26 the flag door shows the unsettled sheet (the settled JSON is not written with the flag)",
+    "file": "src/app/actions/tee-sheet.ts",
+    "from": "BUILDER: the line as built, found exactly once",
+    "to": "BUILDER: the broken line (never empty)",
+    "audit": [
+      "src/lib/__tests__/a-part-built-tee-sheet-is-not-shown.audit.test.ts"
+    ],
+    "caughtBy": "row 5"
+  },
+  {
+    "what": "27 the flag door rewrites a sheet the settle did not change",
+    "file": "src/app/actions/tee-sheet.ts",
+    "from": "BUILDER: the line as built, found exactly once",
+    "to": "BUILDER: the broken line (never empty)",
+    "audit": [
+      "src/lib/__tests__/a-part-built-tee-sheet-is-not-shown.audit.test.ts"
+    ],
+    "caughtBy": "'a sheet stored before M1 ... not rewritten by a single byte'"
+  },
+  {
+    "what": "28 the side-split refusal is not asked at the save",
+    "file": "src/app/actions/tee-sheet.ts",
+    "from": "BUILDER: the line as built, found exactly once",
+    "to": "BUILDER: the broken line (never empty)",
+    "audit": [
+      "src/lib/__tests__/a-part-built-tee-sheet-is-not-shown.audit.test.ts"
+    ],
+    "caughtBy": "row 8"
+  },
+  {
+    "what": "29 the dialog still says the sheet 'leaves out' the names (the old warning) for a sheet that is not sent",
+    "file": "src/lib/domain/publish-to-players.ts",
+    "from": "BUILDER: the line as built, found exactly once",
+    "to": "BUILDER: the broken line (never empty)",
+    "unit": [
+      "src/lib/domain/__tests__/publish-to-players.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-part-built-tee-sheet-is-not-shown.audit.test.ts"
+    ],
+    "caughtBy": "row 11b"
+  },
+  {
+    "what": "30 unplacedRefusal says the old ending ('press Fill the rest')",
+    "file": "src/lib/domain/tee-sheet.ts",
+    "from": "BUILDER: the line as built, found exactly once",
+    "to": "BUILDER: the broken line (never empty)",
+    "unit": [
+      "src/lib/__tests__/tee-sheet.test.ts"
+    ],
+    "caughtBy": "'the one spelling of the refusal'"
+  },
+  {
+    "what": "31 placedByHand counts a withdrawn player's mark",
+    "file": "src/lib/domain/tee-sheet-manual.ts",
+    "from": "BUILDER: the line as built, found exactly once",
+    "to": "BUILDER: the broken line (never empty)",
+    "unit": [
+      "src/lib/domain/__tests__/tee-sheet-manual.test.ts"
+    ],
+    "caughtBy": "'the count of players placed by hand ...'"
+  },
+  {
+    "what": "32 addGroup re-letters every group of a shotgun past the hole count",
+    "file": "src/lib/domain/tee-sheet-manual.ts",
+    "from": "BUILDER: the line as built, found exactly once",
+    "to": "BUILDER: the broken line (never empty)",
+    "unit": [
+      "src/lib/domain/__tests__/tee-sheet-manual.test.ts"
+    ],
+    "caughtBy": "'a shotgun past the hole count'"
+  }
+]
