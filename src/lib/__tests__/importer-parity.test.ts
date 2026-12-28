@@ -15,6 +15,7 @@ import {
   MAX_CSV_ROWS,
 } from "@/lib/csv";
 import { parseTeeSheet, teeSheetDrift, teeSheetAsPlayed } from "@/lib/domain/tee-sheet";
+import { readSource } from "./source";
 
 /**
  * D10, D13 and D14 of the 2026-08-12 audit, and the reading half of D12.
@@ -108,6 +109,80 @@ describe("a file with too many rows", () => {
     expect(csvRowsRefusal(5001)).toBe(
       "That file has more than 5,000 rows, which is too many to read in one go. Nothing was imported. Split it into a few smaller files and import them one after another.",
     );
+  });
+});
+
+describe("one reader of a file, and no second one (K4-A, 27 Dec 2026)", () => {
+  /** Every file that reads a row of somebody's file. `csv.ts` is the reader; the rest ask it. */
+  const ASKERS = [
+    ["src", "app", "actions", "roster.ts"],
+    ["src", "app", "actions", "tournament.ts"],
+    ["src", "lib", "domain", "csv-signups.ts"],
+    ["src", "lib", "domain", "score-import.ts"],
+  ];
+  const reader = readSource("src", "lib", "csv.ts");
+
+  it("the character between cells is decided in one place, from the heading line, and the splitter is always told it", () => {
+    // One call of `delimiterOf`, in `parseCsv`, on the heading line; and every call of the splitter is handed that answer.
+    expect(reader.match(/\bdelimiterOf\(/g), "delimiterOf: its definition and one call").toHaveLength(2);
+    expect(reader).toMatch(/const delimiter = delimiterOf\(lines\[0\]\);/);
+    const calls = reader.match(/\bsplitCsvLine\([^)]*\)/g) ?? [];
+    // CONTROL: the definition and both calls are seen.
+    expect(calls.length).toBeGreaterThanOrEqual(3);
+    expect(calls.filter((c) => !/^splitCsvLine\((line: string, delimiter: Delimiter|[\w.[\]]+, delimiter)\)$/.test(c))).toEqual([]);
+  });
+
+  it("no importer splits a line itself, or decides the character again", () => {
+    for (const parts of ASKERS) {
+      const src = readSource(...parts);
+      const at = parts[parts.length - 1];
+      // CONTROL: the file was read, and it asks the shared reader.
+      expect(src, at).toMatch(/from "(@\/lib|\.\.)\/csv"/);
+      expect(src.match(/\bsplitCsvLine\b|\bsplitCsvRecords\b|\bdelimiterOf\b|\bnormalizeDelimiters\b/g) ?? [], at).toEqual([]);
+      expect(src.match(/\.split\(\s*(["'`])(,|;|\\t)\1\s*\)/g) ?? [], `${at}: a line split by hand`).toEqual([]);
+    }
+  });
+
+  it("a handicap cell is read through the one cell reader in all three importing places, and the unread are collected in each", () => {
+    const roster = readSource("src", "app", "actions", "roster.ts");
+    const entries = readSource("src", "app", "actions", "tournament.ts");
+    for (const [at, src] of [["roster.ts", roster], ["tournament.ts", entries]] as const) {
+      expect(src.match(/cell\([^)]*"handicap"\)/g) ?? [], `${at}: the handicap cell read past handicapCell`).toEqual([]);
+    }
+    expect(roster.match(/parseHandicapInput\(handicapCell\(/g), "the member import").toHaveLength(1);
+    expect(entries.match(/parseHandicapInput\(handicapCell\(/g), "Check the list, and the entry import").toHaveLength(2);
+    // Each place hands what it could not read to the one collector, and each result carries it.
+    expect(roster.match(/unread: linesSaid\(/g), "the member import").toHaveLength(1);
+    expect(entries.match(/unread: linesSaid\(/g), "Check the list, and the entry import").toHaveLength(2);
+  });
+
+  it("both importers ask whether a column is given twice, before a row is read", () => {
+    const whole = readSource("src", "app", "actions", "roster.ts");
+    const roster = whole.slice(whole.indexOf("export async function importCsvMembers("));
+    const entries = readSource("src", "app", "actions", "tournament.ts");
+    // CONTROL: the member import was found.
+    expect(roster.length).toBeLessThan(whole.length);
+    // The member import: after the name-column refusal, before the members are read.
+    const asked = roster.indexOf("doubledColumns(table)");
+    expect(asked).toBeGreaterThan(roster.indexOf("hasNameColumn(table)"));
+    expect(asked).toBeLessThan(roster.indexOf("prisma.member.findMany("));
+    // The entry list: in the one reading Check the list and the import share, so both refuse the same file.
+    const shared = entries.slice(entries.indexOf("async function readEntryList("), entries.indexOf("export async function previewCsvSignups("));
+    expect(shared.length).toBeGreaterThan(0);
+    expect(shared).toContain("doubledColumns(table)");
+    expect(shared.indexOf("doubledColumns(table)")).toBeLessThan(shared.indexOf("fieldToJudge(prisma, eventId)"));
+    // And the one rule is the reader's, asked of `duplicateColumns`.
+    expect(reader).toMatch(/export function doubledColumns\(table: CsvTable\)[\s\S]*?duplicateColumns\(table\)/);
+  });
+
+  it("the three screens say what could not be read through one saying", () => {
+    for (const parts of [["src", "components", "RosterClient.tsx"], ["src", "components", "EntryListAnswer.tsx"], ["src", "components", "RegistrationClient.tsx"]]) {
+      const src = readSource(...parts);
+      const at = parts[parts.length - 1];
+      expect(src, at).toMatch(/unreadFiguresSay\(/);
+      expect(src, at).toMatch(/tooManyValuesSay\(/);
+      expect(src, `${at}: its own words for it`).not.toMatch(/could not be read|cannot be read|more values than headings/);
+    }
   });
 });
 

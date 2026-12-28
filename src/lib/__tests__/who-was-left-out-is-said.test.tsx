@@ -112,6 +112,41 @@ describe("the member import's answer", () => {
     expect((await summary({})).text()).toBe(NOTHING_TO_IMPORT);
   });
 
+  it("K4-A a handicap that could not be read is named with its line and the cell as written; one who had a handicap is said to keep it", async () => {
+    const one = await summary({ imported: 2, unread: { count: 1, first: [{ line: 5, name: "zz-Cal", cell: "12..4" }] } });
+    expect(one.text()).toBe('2 added1 handicap could not be read and was left blank: line 5, zz-Cal ("12..4"). Type it on Members.');
+    one.close();
+    const kept = await summary({ updated: 1, unread: { count: 1, first: [{ line: 2, name: "zz-Lee", cell: "Scr" }] }, unreadKept: true });
+    expect(kept.text()).toBe(
+      '1 updated1 handicap could not be read and was left blank: line 2, zz-Lee ("Scr"). Type it on Members.A member who already had a handicap keeps it.',
+    );
+  });
+
+  it("K4-A six unread: five in sight and 'and 1 more', with no press", async () => {
+    const first = ["A", "B", "C", "D", "E"].map((n, i) => ({ line: i + 2, name: `zz-${n}`, cell: `x${i}` }));
+    const s = await summary({ imported: 6, unread: { count: 6, first } });
+    expect(s.text()).toBe(
+      '6 added6 handicaps could not be read and were left blank: line 2, zz-A ("x0"), line 3, zz-B ("x1"), line 4, zz-C ("x2"), line 5, zz-D ("x3"), line 6, zz-E ("x4") and 1 more. Type them on Members.',
+    );
+    expect(s.text()).not.toContain("Show all");
+  });
+
+  it("K4-A a line with more values than headings is named, a column with nothing in it is said, and neither is 'every row was already there'", async () => {
+    const s = await summary({
+      tooManyValues: { count: 1, first: [{ line: 2, name: "zz-Bea", cell: "" }] },
+      columnsSaid: ["Mobile has nothing in it, so Phone was used."],
+    });
+    expect(s.text()).toBe(
+      '1 line was left out because it has more values than headings: line 2 (zz-Bea). If a handicap is written with a comma, such as 12,4, put it in quotes ("12,4") or save the file with semicolons, then import that line again.Mobile has nothing in it, so Phone was used.',
+    );
+    expect(s.text()).not.toContain(NOTHING_TO_IMPORT);
+  });
+
+  it("K4-A a cell from the file is drawn as text: markup in it is never an element", async () => {
+    const s = await summary({ imported: 1, unread: { count: 1, first: [{ line: 2, name: "zz-<b>Cal</b>", cell: "<img src=x>" }] } });
+    expect(s.text()).toContain('line 2, zz-<b>Cal</b> ("<img src=x>")');
+  });
+
   it("23 names: ten in sight, then a press for all of them", async () => {
     const names = Array.from({ length: 23 }, (_, i) => `zz-Golfer ${String.fromCharCode(65 + i)}`);
     const s = await summary({ leftOut: who(...names) });
@@ -225,6 +260,23 @@ describe("the entry list's answer", () => {
     expect(await list({ emailTaken: who("zz-Sam Hale", "zz-Ann Moss", "zz-Lee Reed") })).toContain(
       "3 rows were left out, because their emails are already used by other players in the field: zz-Sam Hale, zz-Ann Moss, zz-Lee Reed. An email is one player's sign-in. Take the email off those rows, or give them another, then import it again.",
     );
+  });
+
+  it("K4-A what the file's cells and columns did: the unread handicaps sent to Entries, the lines with too many values, the column used", async () => {
+    const said = await list({
+      unread: { count: 2, first: [{ line: 5, name: "zz-Cal", cell: "12..4" }, { line: 6, name: "zz-Dan", cell: "Scr" }] },
+      tooManyValues: { count: 2, first: [{ line: 2, name: "zz-Bea", cell: "" }, { line: 7, name: "zz-Eve", cell: "" }] },
+      columnsSaid: ["Mobile has nothing in it, so Phone was used."],
+    });
+    expect(said).toContain('2 handicaps could not be read and were left blank: line 5, zz-Cal ("12..4"), line 6, zz-Dan ("Scr"). Type them on Entries.');
+    expect(said).toContain(
+      '2 lines were left out because they have more values than headings: line 2 (zz-Bea) and line 7 (zz-Eve). If a handicap is written with a comma, such as 12,4, put it in quotes ("12,4") or save the file with semicolons, then import those lines again.',
+    );
+    expect(said).toContain("Mobile has nothing in it, so Phone was used.");
+    open?.close();
+    // CONTROL: an answer with none of the three says none of them.
+    const plain = await list({});
+    expect(plain).toBe(" Imported 5.");
   });
 
   it("the file's tees: how many are on them, why the column moved nobody, and each player it did not move", async () => {

@@ -249,6 +249,8 @@ export const AREAS = {
       // B137-b: a refused add says why and never "Saved"; the next one that works says Saved.
       "e2e/refused-entry-never-says-saved.spec.ts",
       "e2e/import-marks-member-or-guest.spec.ts",
+      // K4-A (draft #1678, rulings of 27 Dec): a phone and a mobile column both filled are refused on Entries and Members, one empty is read and said, and a semicolon file names the handicap it could not read.
+      "e2e/import-refuses-a-doubled-column.spec.ts",
     ],
     // Members enter from their own phones in the society's Stableford.
     scenarios: ["a"],

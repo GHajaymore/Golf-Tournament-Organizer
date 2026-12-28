@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
   parseScoreCsv,
-  normalizeDelimiters,
   resolvePlayer,
   readHoleResult,
   importShapesFor,
@@ -293,8 +292,25 @@ describe("files arrive in whatever Excel produced", () => {
     expect(r.ready).toBe(1);
   });
 
-  it("leaves a comma file exactly alone", () => {
-    expect(normalizeDelimiters("Player,1,2\nA,4,5")).toBe("Player,1,2\nA,4,5");
+  it("leaves a comma file exactly alone: a semicolon in a cell of it is not a new column", () => {
+    const csv = ["Player,1,2,3,4,5,6,7,8,9", "Alex Vaughn,4,5,3,4,4,4,3,4,5"].join("\n");
+    const r = parseScoreCsv(csv, "strokes", FIELD, 9);
+    expect(r.problems).toEqual([]);
+    expect(r.strokeRows[0].strokes).toEqual([4, 5, 3, 4, 4, 4, 3, 4, 5]);
+    const odd = parseScoreCsv(["Player,1,2,3,4,5,6,7,8,9", "Alex Vaughn,4;5,5,3,4,4,4,3,4,5"].join("\n"), "strokes", FIELD, 9);
+    expect(odd.ready).toBe(0);
+    expect(odd.problems.map((p) => p.message).join(" ")).toContain('Hole 1 reads "4;5"');
+  });
+
+  it("the heading line decides, by the one rule the entry files are read by (K4-A): a comma inside a quoted heading is not a column", () => {
+    // Nine tabs outside quotes and no comma outside them, so tabs. It was read as a comma file, for the comma in the first heading.
+    const tsv = ['"Player (last, first)"\t1\t2\t3\t4\t5\t6\t7\t8\t9', "Sam Okafor\t4\t4\t4\t4\t4\t4\t4\t4\t5"].join("\n");
+    const r = parseScoreCsv(tsv, "strokes", FIELD, 9);
+    expect(r.problems).toEqual([]);
+    expect(r.strokeRows.map((row) => [row.playerId, row.strokes])).toEqual([["p2", [4, 4, 4, 4, 4, 4, 4, 4, 5]]]);
+    // And the same with semicolons, where a score is never split at a comma in another cell.
+    const semi = ['"Player (last, first)";1;2;3;4;5;6;7;8;9', "Sam Okafor;4;4;4;4;4;4;4;4;5"].join("\n");
+    expect(parseScoreCsv(semi, "strokes", FIELD, 9).ready).toBe(1);
   });
 });
 
