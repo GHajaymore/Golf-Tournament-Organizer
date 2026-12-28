@@ -191,6 +191,10 @@ const WAITS_FOR_ROOM: Record<string, ScreenKey> = {
   "components/card/ScoreFigure.tsx:ScoreFigure": "scoreEntry",
   // "3 of 15 groups have started" on Tee times & draw (T1, 28 Dec 2026): the room's state line draws it (T2).
   "lib/domain/sheet-state.ts:groupsStarted": "teeTimes",
+  // Check cards and close (S8): the rule, written before the control that asks it.
+  "lib/domain/check-cards.ts:checkCards": "scoreEntry",
+  "lib/domain/check-cards.ts:closeAsks": "scoreEntry",
+  "lib/domain/check-cards.ts:agreedToClose": "scoreEntry",
 };
 
 const KNOWN_DEAD: string[] = [
