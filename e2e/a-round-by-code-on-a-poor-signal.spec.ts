@@ -611,7 +611,7 @@ test.fixme("F1: a hole kept on the phone, Sign out pressed: she is asked or told
     await page.getByRole("button", { name: "Sign out" }).click();
     // THE CURE: asked, or told, in words that name the hole.
     await expect(
-      page.getByRole("alertdialog").or(page.getByRole("dialog")).or(page.getByRole("alert")).or(page.getByRole("status")).filter({ hasText: /hole 1\b/i }).first(),
+      page.locator('[role="alertdialog"], [role="dialog"], [role="alert"], [role="status"]').filter({ hasText: /hole 1\b/i }).first(),
       "Sign out with a hole still on the phone asked nothing and said nothing",
     ).toBeVisible({ timeout: 15_000 });
     // TRUE TODAY, AND TO STAY: the hole is still on the phone, and the club holds nothing of it.
