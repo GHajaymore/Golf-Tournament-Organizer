@@ -121,7 +121,8 @@ describe("going live", () => {
     // those facts, and the dialog is its `.launch`.
     expect(readSource("src/lib/services/tournament-status.ts")).toMatch(/const facts = await setupSideFactsFor\(eventId\);\s*return facts \? setupFlowOf\(facts\) : null;/);
     const facts = readSource("src/lib/services/tournament-facts.ts");
-    expect(facts).toContain("await roundsMissingCards(id)");
+    // `db`: inside a transaction it is asked of the rows that transaction has written, as every other read here is.
+    expect(facts).toContain("await roundsMissingCards(id, db)");
     expect(facts).toContain("missingCards: missing.get(id) ?? []");
     expect(readSource("src/lib/domain/tournament-status.ts")).toContain("missingCards: f.missingCards");
   });
