@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createHmac } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
+import { live } from "./live";
 
 const data = JSON.parse(readFileSync(join(process.cwd(), ".e2e", "data.json"), "utf8"));
 
@@ -143,6 +144,7 @@ test.describe("the launch dialog", () => {
 
       await page.goto("/dashboard");
       await expect(page.getByRole("button", { name: /^publish to players$/i }).first(), "the dashboard has not drawn Publish to players").toBeVisible();
+      await live(page.getByRole("button", { name: /^publish to players$/i }).first(), "Publish to players");
       await page.getByRole("button", { name: /^publish to players$/i }).first().click();
 
       const dialog = page.getByRole("dialog");

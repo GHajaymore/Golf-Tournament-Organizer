@@ -192,8 +192,8 @@ describe("the card chooser is an inline card, not an overlay", () => {
      * Not a confirmed fix: that failure is intermittent and has never been
      * reproduced on demand, so what can be said is that one named mechanism
      * for it is gone. Which situation the chooser is asking about is decided
-     * in a `chooser` value beside the handlers; `CardConflict` holds no state,
-     * so nothing survives the flip that should not.
+     * in a `chooser` value beside the handlers; all `CardConflict` holds is which
+     * question has been up long enough to be read, so a flip is a new question.
      */
     const card = readSource(join(COMPONENTS, "PlayerCard.tsx"));
     expect(

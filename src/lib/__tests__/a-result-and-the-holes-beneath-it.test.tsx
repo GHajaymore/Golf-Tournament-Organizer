@@ -201,6 +201,40 @@ describe("a result, and then a hole tapped", () => {
 });
 
 /**
+ * A RESULT GOES AGAIN BY ITSELF, AND THE ANSWER DRAWS SOMEBODY ELSE'S HOLES (27 Dec 2026). A hole was tapped over the 2&1 with no signal and taken
+ * off, so the card is blank and the result goes again. Somebody has halved the 3rd in the meantime, and the answer puts that on this card.
+ */
+describe("a result goes again, and somebody has entered holes over it since", () => {
+  const theirsIsDrawn = async () => {
+    await onThePhone(result("2&1"));
+    await tap(2, "B");
+    await doing((await nextOut()).lose);
+    await tap(2, "B");
+    const again = await nextOut(60_000);
+    atTheClub.somebodyElsePuts(tapped(3, "H"));
+    await doing(again.answer);
+    await wait(0);
+    expect({ club: atTheClub.held(), screen: drawn.pages[0].holes }, "CONTROL: their 3rd is on this card").toEqual({ club: tapped(3, "H"), screen: tapped(3, "H").holes });
+  };
+  const asks = () => phone.box.all().some((x) => x.nodeName === "BUTTON" && x.textContent === "Use theirs");
+
+  it("the 3rd is tapped at once: theirs stands, and the person is asked", async () => {
+    await theirsIsDrawn();
+    await tap(3, "A");
+    await settle();
+    expect({ club: atTheClub.held(), asked: asks() }).toEqual({ club: tapped(3, "H"), asked: true });
+  });
+
+  it("CONTROL: half a second later: it goes in, and nothing is asked", async () => {
+    await theirsIsDrawn();
+    await wait(500);
+    await tap(3, "A");
+    await settle();
+    expect({ club: atTheClub.held(), asked: asks() }).toEqual({ club: tapped(3, "A"), asked: false });
+  });
+});
+
+/**
  * THE LINE UNDER A RESULT NAMES THE NINES THE CLUB HOLDS (Golf's ruling d3, 25 Dec 2026). The Oaks won 3&2, and the nines typed here are
  * a halved front and their back. Each press of Save result is a new one, so the phone meets its own older press only where ONE save
  * reaches the club twice; what somebody entered in between stands, and "all three recorded" was said of the nines on this screen.

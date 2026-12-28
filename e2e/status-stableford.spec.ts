@@ -6,6 +6,7 @@ import { expectRoundDoors, expectScopeLock, expectTeesDoor, FIELD_LOCKED_LATE_EN
 import { pressComplete, pressReopen } from "./end-early";
 import { ScoreEntryPage } from "./console/scoreEntry";
 import { END_EARLY } from "../src/lib/domain/lifecycle-track";
+import { live } from "./live";
 
 /**
  * A STABLEFORD, WALKED THROUGH SETUP AND LAUNCH BY THE STATE MACHINE (PR 3;
@@ -109,6 +110,7 @@ test("a Stableford says the same thing on every panel through setup and launch (
       part: "Set up",
     });
     await page.goto(`/dashboard?bust=${Date.now()}`);
+    await live(page.getByRole("button", { name: "Publish to players" }).first(), "Publish to players");
     await page.getByRole("button", { name: "Publish to players" }).first().click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("region", { name: "Still open" })).toContainText("1 player is in the field but in no flight.", { timeout: 15_000 });

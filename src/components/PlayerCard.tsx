@@ -526,12 +526,17 @@ function OneCard({
    * is intermittent and has never been reproduced on demand, so the most that
    * can be said is that one named mechanism for "detached from the DOM" is
    * gone. It is worth doing regardless: one element at one position is simpler
-   * than two that alternate, and `CardConflict` holds no state, so nothing is
-   * preserved across the flip that should not be.
+   * than two that alternate, and all `CardConflict` holds is which question has
+   * been up long enough to be read, so a flip is a new question.
    */
   const open = question && askedNow(question, kept);
+  /** An answer to the question: what the club had changed before it is done with, read or not. */
+  const chosen = (answer: () => void) => () => {
+    setClubChanged("");
+    answer();
+  };
   const chooser = open
-    ? { kind: "conflict" as const, ...open, said: question?.said, onKeepMine: card.keepMine, onTakeTheirs: card.useTheirs }
+    ? { kind: "conflict" as const, ...open, said: question?.said, onKeepMine: chosen(card.keepMine), onTakeTheirs: chosen(card.useTheirs) }
     : found && stillAsked(found, kept)
       ? {
           // A hole the club had and has cleared was sent once, and somebody took it out: the words say that, not "never sent".
@@ -653,14 +658,14 @@ function OneCard({
   };
   const groupOpen = view === "hole" && who === "group" && partners.length > 0;
 
-  /** One hole onto the phone now, and to the server a moment later. `keepNote`: the line on what the club changed is not read yet. */
+  /** One hole onto the phone now, and to the server a moment later. `keepNote`: the line on what the club changed is not read yet, which the press itself may say too. */
   const putHole = (hole: number, value: KeptHole, keepNote = false) => {
-    if (!keepNote) setClubChanged("");
     spoken.pressed(playerId, hole);
     const next = [...latest.current];
     next[hole] = value;
     putCard(next);
-    if (!locked) card.pressed(hole, next);
+    const notSeen = !locked && card.pressed(hole, next);
+    if (!keepNote && !notSeen) setClubChanged("");
   };
   /** The same, by hand: it ends the full card's microphone, and nothing it heard goes in. */
   const keepHole = (hole: number, value: KeptHole) => {
@@ -1047,6 +1052,7 @@ function OneCard({
               me={{ id: playerId, name: playerName, shotsOn: (hole: number) => shotsPerHole[hole] ?? 0, signed: shut }}
               myStrokes={kept}
               onSetMine={keepHole}
+              mySeenOn={card.seenOn}
               mySync={card.holes}
               myRefusal={card.refusal}
               myShutAs={shutAs}
@@ -1102,6 +1108,10 @@ function OneCard({
               {...(pointsTable
                 ? {
                     pickedUp: { [playerId]: pickedUp },
+                    seenPickedUp: (_pid: string, hole: number) => {
+                      const seen = card.seenOn(hole);
+                      return seen && cardPickUps([seen.value], pointsTable)[0];
+                    },
                     onPickUp: (_pid: string, hole: number, on: boolean) => pickUp(hole, on),
                   }
                 : {})}

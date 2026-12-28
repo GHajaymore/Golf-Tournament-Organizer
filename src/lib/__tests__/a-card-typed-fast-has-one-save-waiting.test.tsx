@@ -229,7 +229,8 @@ describe("five scores typed on one side while the first save is out", () => {
     const stands = ALL_FIVE.map((v, i) => (i === hole - 1 ? 7 : v));
     expect({ club: holds(), screen: shows(), line: line() }).toEqual({ club: stands, screen: stands, line: { saving: false, saved: false } });
     expect(says(), "the person is told").toContain(`hole ${hole} is now 7, you have ${ALL_FIVE[hole - 1]}`);
-    // They have seen the club's now, so the next press goes over it.
+    // They have seen the club's now, half a second on, so the next press goes over it.
+    await wait(500);
     await type("A", hole, ALL_FIVE[hole - 1]);
     await everyAnswer();
     expect({ club: holds(), screen: shows(), line: line() }).toEqual({ club: ALL_FIVE, screen: ALL_FIVE, line: SAVED });
@@ -629,4 +630,87 @@ it("a whole casual match typed in at once: 18 saves at the most for 36 presses, 
   await wait(3 * THERE_AND_BACK);
   expect({ out: out().length, line: line(), A: atTheClub.m1.A.held, B: atTheClub.m1.B.held }).toEqual({ out: 0, line: SAVED, A: ann, B: ben });
   expect(gone.length).toBeLessThanOrEqual(18);
+});
+
+/**
+ * A HOLE TYPED OVER JUST AS SOMEBODY ELSE'S SCORE IS DRAWN IN IT, AND THE SAVE THAT WAITS (27 Dec 2026). Nobody has read the new score, so it stands
+ * and is said; what was typed beside it goes in, whether in the save that waits or in the one that goes once more. The clock is held: "at once" is
+ * the same millisecond. Another phone's scores are 7 and 8, and none here is, so the words say whose is whose.
+ */
+describe("a hole typed over as another phone's score is drawn in it, among saves that wait", () => {
+  /** Every save is answered, and then nothing more goes for a minute: a refused score is never sent over and over. */
+  const allAnsweredAndQuiet = async () => {
+    await everyAnswer();
+    const left = gone.length;
+    await wait(60_000);
+    expect({ out: out().length, left: gone.length }, "nothing goes by itself").toEqual({ out: 0, left });
+  };
+  const times = (words: string) => says().split(words).length - 1;
+
+  it("one save has a hole nobody has read and a hole nobody disputes, and one more waits behind it: theirs stands, said once, and the others go in", async () => {
+    await opened();
+    await type("A", 1, 4);
+    const first = await nextOut();
+    await type("A", 2, 5);
+    anotherPhonePuts(4, 7);
+    await doing(first.answer);
+    await wait(0);
+    expect({ screen: shows(), out: out().length }, "CONTROL: their 7 is drawn, and the save with the 2nd is on its way").toEqual({ screen: [4, 5, n, 7, n], out: 1 });
+    await type("A", 4, 6);
+    await type("A", 3, 3);
+    await doing((await nextOut()).answer);
+    await wait(0);
+    const both = await nextOut();
+    expect(saves().at(-1), "CONTROL: one save has the 3rd and the 4th").toEqual({ id: "m1:A", card: [4, 5, 3, 6, n] });
+    await type("A", 5, 4);
+    await doing(both.answer);
+    await allAnsweredAndQuiet();
+    const stands = [4, 5, 3, 7, 4];
+    expect({ club: holds(), screen: shows(), saved: line().saved }).toEqual({ club: stands, screen: stands, saved: false });
+    expect(times("hole 4 is now 7, you have 6"), "said, and said once").toBe(1);
+    expect(gone.length, "the first, the 2nd, the one refused, and the one that takes the rest").toBe(4);
+  });
+
+  /**
+   * THE CLUB NAMES TWO HOLES, OR ONE, AND ONE OF THEM HAS BEEN ANSWERED FOR (design, section 8). Told that the 2nd is a 7 and the 3rd an 8, the desk types
+   * the 3rd at once and the 2nd half a second later, having read it. The two go in one save, whose number is the older of the two, so the club names
+   * the 2nd as well. That one is nobody's question any more. `third`: what is typed on the 3rd: another score, or the very 8 the club holds.
+   */
+  const typedOverBoth = async (third: number, behind: boolean) => {
+    await opened();
+    await type("A", 2, 5);
+    const refused = await nextOut();
+    anotherPhonePuts(2, 7);
+    anotherPhonePuts(3, 8);
+    await doing(refused.answer);
+    await wait(0);
+    expect({ screen: shows(), told: says().includes("hole 2 is now 7, you have 5") }, "CONTROL: refused, and both of theirs are drawn").toEqual({ screen: [n, 7, 8, n, n], told: true });
+    await type("A", 3, third);
+    const noSignal = await nextOut();
+    await wait(500);
+    await type("A", 2, 5);
+    await doing(noSignal.lose);
+    await wait(0);
+    const both = await nextOut();
+    expect(saves().at(-1), "CONTROL: one save has the 2nd and the 3rd").toEqual({ id: "m1:A", card: [n, 5, third, n, n] });
+    if (behind) await type("A", 1, 4);
+    await doing(both.answer);
+    await allAnsweredAndQuiet();
+    expect(gone.length, "the refused one, the lost one, the one with both, and at most two after it").toBeLessThanOrEqual(5);
+  };
+  const BEHIND = [{ behind: false, and: "nothing waits behind it", first: n }, { behind: true, and: "one more save waits behind it", first: 4 }];
+
+  it.each(BEHIND)("the club names the 2nd and the 3rd, and $and: the 3rd shows theirs, the words name it alone, and the 2nd goes in", async ({ behind, first }) => {
+    await typedOverBoth(6, behind);
+    const stands = [first, 5, 8, n, n];
+    expect({ club: holds(), screen: shows() }).toEqual({ club: stands, screen: stands });
+    expect({ third: says().includes("hole 3 is now 8, you have 6"), second: /hole 2 is now/i.test(says()) }).toEqual({ third: true, second: false });
+  });
+
+  it.each(BEHIND)("CONTROL: the 3rd was typed as the 8 the club holds, so the club names the 2nd alone, and $and: nothing is said, and the 2nd goes in", async ({ behind, first }) => {
+    await typedOverBoth(8, behind);
+    const stands = [first, 5, 8, n, n];
+    expect({ club: holds(), screen: shows(), line: line() }).toEqual({ club: stands, screen: stands, line: SAVED });
+    expect(says()).not.toMatch(/is now \d+, you have/);
+  });
 });

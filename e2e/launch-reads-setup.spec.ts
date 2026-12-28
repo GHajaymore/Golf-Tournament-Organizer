@@ -9,6 +9,7 @@ import { RoundsScreen } from "./console/rounds";
 import { HomeScreen } from "./console/home";
 import { statusCard } from "./end-early";
 import { makeClub, dropClub, makeEvent, signIn, signInWith, sessionOf, addDays, dayIn } from "./rounds-fixture";
+import { live } from "./live";
 
 /**
  * LAUNCH READS SETUP (gap G3, 2026-10-31), as the organizer meets it.
@@ -100,6 +101,7 @@ test("launch is refused in place for a scramble with no sides, and warns about t
     }
     await page.goto(`/dashboard?bust=${Date.now()}`);
     await expect(launch).toBeEnabled({ timeout: 30_000 });
+    await live(launch, "Publish to players");
     await launch.click();
     const dialog = page.getByRole("dialog");
     const open = dialog.getByRole("region", { name: "Still open" });
@@ -208,6 +210,7 @@ test.describe("@redesign Launch from the shell", () => {
       await page.goto(consoleUrl("/registration", "build"));
       await expect(home.launchButton(), "Entries has no Launch").toBeVisible({ timeout: 30_000 });
       await expect(page.getByRole("button", { name: "Publish to players" })).toHaveCount(1);
+      await live(home.launchButton(), "Publish to players");
       await home.launchButton().click();
 
       const dialog = home.launchDialog();
@@ -330,6 +333,7 @@ test.describe("@redesign Launch from the shell", () => {
       await expect(reason).toContainText(/Nobody is entered/);
       // Pressing it does nothing: no dialog, and the tournament is as it was.
       // force: Playwright waits for a control to be enabled, and a refused one is aria-disabled by design; the press is the point.
+      await live(launch, "Publish to players");
       await launch.click({ force: true });
       await expect(page.getByRole("dialog")).toHaveCount(0);
       expect((await prisma.event.findUniqueOrThrow({ where: { id: event.id } })).status, "a refused press changed the tournament").toBe("draft");

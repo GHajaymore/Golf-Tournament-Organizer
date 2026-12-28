@@ -1,4 +1,6 @@
 import { act, createElement, type ReactElement } from "react";
+import { vi } from "vitest";
+import { NOT_YET_SEEN_MS } from "@/lib/domain/page-presses";
 
 /**
  * A COMPONENT THAT CAN BE PRESSED, WITHOUT A BROWSER (C2b, 11 Dec 2026).
@@ -34,6 +36,10 @@ class FakeNode {
   get tagName() { return this.nodeName; }
   get firstChild(): FakeNode | null { return this.childNodes[0] ?? null; }
   get lastChild(): FakeNode | null { return this.childNodes.at(-1) ?? null; }
+  /** Read by React as it takes over a page the server drew, and by nothing else here. */
+  get nextSibling(): FakeNode | null { return this.parentNode?.childNodes[this.parentNode.childNodes.indexOf(this) + 1] ?? null; }
+  get data() { return this.nodeValue; }
+  hasAttribute(k: string) { return k in this.attributes; }
   get children() { return this.childNodes.filter((c) => c.nodeType === 1); }
   get textContent(): string { return this.nodeType === 3 ? this.nodeValue : this.childNodes.map((c) => c.textContent).join(""); }
   set textContent(v: string) { this.childNodes = v === "" ? [] : [this.ownerDocument.createTextNode(v)]; }
@@ -73,6 +79,9 @@ class FakeNode {
   all(): FakeNode[] { return this.childNodes.flatMap((c) => [c, ...c.all()]); }
 }
 
+/** Is this a button of a question put to the person, and not a control that says why it is refused? */
+const inAQuestion = (n: FakeNode): boolean => n.parentNode !== null && (n.parentNode.props.role === "alertdialog" || inAQuestion(n.parentNode));
+
 class FakeDocument {
   nodeType = 9;
   activeElement: FakeNode | null = null;
@@ -87,8 +96,38 @@ class FakeDocument {
 
 export type Pressable = FakeNode;
 
-/** Draws `element` and hands back the ways to look at it and press it. Call `close()` when done. */
-export async function pressable(element: ReactElement) {
+const LETTERS: Record<string, string> = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#x27;": "'" };
+const asWritten = (s: string) => s.replace(/&(?:amp|lt|gt|quot|#x27);/g, (m) => LETTERS[m]);
+const NO_END = new Set(["INPUT", "BR", "HR", "IMG", "META", "LINK"]);
+/** The page as the server drew it, put into `into`: the markup React's own server writes, and no other. */
+function asTheServerDrewIt(html: string, into: FakeNode) {
+  const doc = into.ownerDocument;
+  let at = into;
+  let read = 0;
+  for (const [whole, comment, end, tag, attrs, shut, text] of html.matchAll(/<!--([^]*?)-->|<\/([\w-]+)>|<([\w-]+)((?:\s+[^\s=>/]+(?:="[^"]*")?)*)\s*(\/?)>|([^<]+)/g)) {
+    read += whole.length;
+    if (comment !== undefined) at.appendChild(Object.assign(doc.createTextNode(comment), { nodeType: 8, nodeName: "#comment" }));
+    else if (end) at = at.parentNode!;
+    else if (text !== undefined) at.appendChild(doc.createTextNode(asWritten(text)));
+    else {
+      const el = at.appendChild(doc.createElement(tag));
+      for (const [, name, value] of attrs.matchAll(/([^\s=]+)(?:="([^"]*)")?/g)) el.setAttribute(name, asWritten(value ?? ""));
+      if ("value" in el.attributes) el.value = el.attributes.value;
+      if (!shut && !NO_END.has(el.nodeName)) at = el;
+    }
+  }
+  if (read !== html.length) throw new Error(`the fake document cannot read ${html.length - read} letters of the server's markup`);
+  if (at !== into) throw new Error(`the server's markup leaves <${at.nodeName}> open`);
+}
+
+/**
+ * Draws `element` and hands back the ways to look at it and press it. Call `close()` when done.
+ *
+ * `beforeItIsLive`: the page is the server's own markup first, as on a phone whose script is still on its way; this is what the person
+ * does to it then, given every element on it; and only after that does React take the page over (`hydrateRoot`). A page React does not
+ * take over as it stands is an error, never drawn again from nothing: the person's letters would go with it.
+ */
+export async function pressable(element: ReactElement, beforeItIsLive?: (page: FakeNode[]) => void) {
   const doc = new FakeDocument();
   const kept = new Map<string, string>();
   /** The tab's own store: it outlives the page, so a test that draws the screen again has loaded it again. */
@@ -113,11 +152,21 @@ export async function pressable(element: ReactElement) {
   set("window", globalThis);
   // React reads it as it loads. Node 24 has one of its own and the Node 20 CI runs on has none, so it is given here, the same on both.
   set("navigator", { userAgent: "" });
-  const { createRoot } = await import("react-dom/client");
+  const { createRoot, hydrateRoot } = await import("react-dom/client");
   const box = doc.createElement("div");
-  const root = createRoot(box as unknown as HTMLElement);
+  let root: ReturnType<typeof createRoot>;
+  if (beforeItIsLive) {
+    const { renderToString } = await import("react-dom/server");
+    asTheServerDrewIt(renderToString(element), box);
+    beforeItIsLive(box.all());
+    const refused: unknown[] = [];
+    await act(async () => void (root = hydrateRoot(box as unknown as HTMLElement, element, { onRecoverableError: (e) => void refused.push(e) })));
+    if (refused.length > 0) throw refused[0];
+  } else {
+    root = createRoot(box as unknown as HTMLElement);
+    act(() => root.render(element));
+  }
   const show = (e: ReactElement) => act(() => root.render(e));
-  show(element);
   const find = (what: string, is: (n: FakeNode) => boolean): FakeNode => {
     const hits = box.all().filter((n) => n.nodeType === 1 && is(n));
     if (hits.length !== 1) throw new Error(`${hits.length} of "${what}" on the screen`);
@@ -136,9 +185,13 @@ export async function pressable(element: ReactElement) {
         const said = n.getAttribute("aria-label") ?? n.textContent;
         return n.nodeName === "BUTTON" && (typeof name === "string" ? said === name : name.test(said));
       }),
-    /** A real button that is `disabled` takes no click, so neither does this. */
+    /**
+     * A real button that is `disabled` takes no click, so neither does this. Where a question has only just come (`CardConflict`), the
+     * person reads it first: the press waits until its buttons take one, as a browser test's click does. To press sooner, `fire`.
+     */
     press: (n: FakeNode) => {
       if (n.props.disabled) throw new Error(`pressed a disabled control: ${n.getAttribute("aria-label") ?? n.textContent}`);
+      if (n.props["aria-disabled"] === "true" && vi.isFakeTimers() && inAQuestion(n)) act(() => void vi.advanceTimersByTime(NOT_YET_SEEN_MS));
       // Nothing is handed back: a handler that waits for the club returns a promise, and an `act` given one nobody awaits draws no answer.
       act(() => void n.props.onClick?.({ currentTarget: n }));
     },

@@ -351,14 +351,19 @@ export function PlayCardStep(props: PlayProps) {
     cardQueue.push([...cardNow.current]);
   };
 
+  /** An answer to the question: what the club had changed before it is done with, read or not. */
+  const chosen = (answer: () => void) => () => {
+    setClubChanged("");
+    answer();
+  };
+
   /** One hole of this phone's own card, onto the phone now and to the server a moment later. */
   const setMine = (hole: number, value: KeptHole) => {
     const next = Array.from({ length: holeCount }, (_, i) => cardNow.current[i] ?? null);
     next[hole] = value;
     putCard(next);
-    setClubChanged("");
-    // Onto the phone now, to the server a moment later.
-    cardQueue.pressed(hole, next);
+    // Onto the phone now, to the server a moment later. The line on what the club changed stays while nobody can have read it.
+    if (!cardQueue.pressed(hole, next)) setClubChanged("");
   };
 
   /**
@@ -448,6 +453,7 @@ export function PlayCardStep(props: PlayProps) {
             me={{ id: props.playerId ?? "me", name: props.playerName ?? "You", shotsOn: (h: number) => props.shots?.[h] ?? 0, signed: shut }}
             myStrokes={kept}
             onSetMine={setMine}
+            mySeenOn={cardQueue.seenOn}
             mySync={cardQueue.holes}
             myRefusal={cardQueue.refusal}
             myShutAs={shutAs}
@@ -491,6 +497,10 @@ export function PlayCardStep(props: PlayProps) {
           {...(table
             ? {
                 pickedUp: { me: pickedUp },
+                seenPickedUp: (_id: string, hole: number) => {
+                  const seen = cardQueue.seenOn(hole);
+                  return seen && cardPickUps([seen.value], table)[0];
+                },
                 onPickUp: (_id: string, hole: number, on: boolean) => {
                   const figure = pickUpFigure(pars, props.shots ?? [], hole, holeCount);
                   if (on && figure === null) return;
@@ -506,7 +516,7 @@ export function PlayCardStep(props: PlayProps) {
         {open && (
           <div ref={bringIntoView}>
             {shut ? (
-              <OtherThanCertified mine={open.mine} theirs={open.theirs} firstHole={props.firstHole ?? 1} opens={opens ?? asCertified} busy={pending} onKeep={cardQueue.useTheirs} onChange={changeCard} />
+              <OtherThanCertified mine={open.mine} theirs={open.theirs} firstHole={props.firstHole ?? 1} opens={opens ?? asCertified} busy={pending} onKeep={chosen(cardQueue.useTheirs)} onChange={changeCard} />
             ) : (
               <CardConflict
                 said={question?.said}
@@ -515,8 +525,8 @@ export function PlayCardStep(props: PlayProps) {
                 pars={pars}
                 firstHole={props.firstHole ?? 1}
                 busy={pending}
-                onKeepMine={cardQueue.keepMine}
-                onTakeTheirs={cardQueue.useTheirs}
+                onKeepMine={chosen(cardQueue.keepMine)}
+                onTakeTheirs={chosen(cardQueue.useTheirs)}
               />
             )}
           </div>

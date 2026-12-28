@@ -5,7 +5,7 @@ import { live } from "./live";
 import { underAFlag } from "../src/lib/domain/card-approval";
 import { expectFitsAt320 } from "./overflow";
 import { certifiedLine } from "./score-pad";
-import { DOORS, aDevice, certify, changeMyCard, hole, keepTheCertified, losesTheNextAnswer, noSignalForTheCard, otherErrors, ownCard, press, score, type OwnCard } from "./own-card";
+import { DOORS, aDevice, certify, changeMyCard, hole, keepTheCertified, losesTheNextAnswer, noSignalForTheCard, otherErrors, ownCard, press, readsWhatCame, score, type OwnCard } from "./own-card";
 
 /**
  * CHANGE MY CARD (Rule 3.3b(2), ruled 26 Dec 2026): a certified card is returned, no save changes it, and one press opens it again.
@@ -226,6 +226,7 @@ for (const door of DOORS) {
     expect(await card.club(), "it was certified on a score she had not seen").toEqual({ seventh: 5, status: "disputed" });
     await hole(page, 7).click();
     await expect(page.getByText("5, bogey", { exact: true }), "the 5 is said, and the card still shows the 4").toBeVisible();
+    await readsWhatCame();
     await certify(page).click();
     await expect(certifiedLine(page)).toBeVisible({ timeout: 30_000 });
     expect(await card.club()).toEqual({ seventh: 5, status: "certified" });
@@ -331,6 +332,7 @@ walk("flagagain", "case 57: a flagged card the desk changed is certified anew on
   expect(await card.club(), "it was certified on a score she had not seen").toEqual({ seventh: 5, status: "disputed" });
 
   // Certified: her new 15 minutes are said here and now, on the page as it stands, with the button that goes with them.
+  await readsWhatCame();
   await certify(page).click();
   await expect(page.getByText(LINE.mine), "a new certificate, and the phone does not say that its 15 minutes have begun").toBeVisible({ timeout: 30_000 });
   await expect(changeMyCard(page)).toBeEnabled({ timeout: 30_000 });

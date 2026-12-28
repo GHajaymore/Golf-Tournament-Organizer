@@ -375,6 +375,8 @@ describe("the line stays until the hole is answered", () => {
     await meanwhile(await nextOut(), [2, 4]);
     await OWN.full();
     expect(words(), "CONTROL: it is there to be read").toContain(theirs);
+    // Nobody can have read it sooner (NOT_YET_SEEN_MS, `domain/page-presses.ts`): a press at once leaves the line up.
+    await wait(500);
     await listen(OWN);
     await say("six seven");
     expect(words()).not.toContain(theirs);

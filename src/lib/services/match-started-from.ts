@@ -27,6 +27,7 @@ import {
   scoresNotClearedWords,
   standingInWords,
   standsKey,
+  holesIn,
   strokesNotSavedOverHolesWords,
   strokesNotSavedWords,
   unnamedByClear,
@@ -39,6 +40,7 @@ import { concessionOnRecord } from "@/lib/domain/concession-kept";
 import type { MatchOfTheSheet } from "@/lib/domain/match-start";
 import { asDrawn, sidesOf, STAMPED } from "@/lib/domain/drawn-as-seen";
 import { readSends, sendsColumn, sendsOfAMovedCard, type Sends } from "@/lib/domain/save-order";
+import { stillInOrder } from "@/lib/services/save-order";
 import { underStillKept } from "@/lib/services/concession-kept";
 import { matchStartsFor } from "@/lib/services/match-start";
 import { matchSideNames } from "@/lib/services/side-names";
@@ -97,6 +99,10 @@ export type RuledOnACard =
   /** `finish` writes what the match keeps, or the entry back: after the card has landed, in the same transaction. */
   | { may: "yes"; then: MatchThen; over: string; finish: () => Promise<void> };
 
+/** What an entry put back says of its order: every hole is the entry's, as it says there, kept under the Clear the hole was under. */
+const stampsOfAnEntryPutBack = (row: { writeNo: number; sends: string }, says: readonly (string | null)[]): string =>
+  sendsColumn(sendsOfAMovedCard({ match: readSends(row.sends, says.length), no: row.writeNo + 1, holds: says, moved: says.map((_, i) => i) }));
+
 /**
  * MAY THIS CARD BE SAVED, AND WHAT BECOMES OF ITS MATCH (`domain/entry-under.ts`)? Asked inside the card's own transaction,
  * before the card is written, so a refused card is not kept either.
@@ -109,10 +115,12 @@ export type RuledOnACard =
  * written for the two sides the save was let in for, and stamped: the database refuses a result that names no draw (A075).
  *
  * A CARD THAT MOVES A HOLE SAYS SO ON ITS MATCH, HERE (the late tap, cases 19c and 22, 25 Dec 2026). The match is worked from
- * its cards after this transaction by a writer that says nothing of the order, and a tap from before the score could land in
+ * its cards after this transaction, by another write, and a tap from before the score could land in
  * between and be written over it. So `finish` stamps each hole whose cell differs (`sendsOfAMovedCard`) at the match's next
  * number, with `STAMPED`, always: the number and the stamp move together. It needs no page, so a card from a page that says
- * no order is covered too. A card sent again as it is moves no cell, and says nothing.
+ * no order is covered too. A card sent again as it is moves no cell, and says nothing. An entry put back is on the whole match, so
+ * every hole is stamped, with what the entry says there and under the Clear it was under. Where that is every hole (an absence recorded
+ * after a Clear), a score from before the Clear is still asked about on a card nobody has begun since (27 Dec 2026).
  */
 export async function ruleOnTheCard(tx: Prisma.TransactionClient, over: OverAMatch, key: string, now: (stored: readonly CardCell[]) => CardCell[], total: number): Promise<RuledOnACard> {
   const { match, startedFrom, stands } = over;
@@ -151,9 +159,11 @@ export async function ruleOnTheCard(tx: Prisma.TransactionClient, over: OverAMat
         const { entry } = ruling;
         const startsAt = startOf({ ...match, holes: entry.holes }).startHole;
         const back = putBack(entry, new Date(), startsAt);
+        const entered = holesIn(entry.holes);
+        const says = Array.from({ length: total }, (_, i) => entered[i] ?? null);
         const { count } = await tx.match.updateMany({
-          where: { id: match.id, ...asDrawn(sidesOf(match), match), ...asRead(row) },
-          data: { ...back, ...STAMPED, ...(stamped === null ? {} : { sends: stamped }) },
+          where: { id: match.id, ...asDrawn(sidesOf(match), match), ...asRead(row), ...stillInOrder(row) },
+          data: { ...back, sends: stampsOfAnEntryPutBack(row, says), ...STAMPED },
         });
         const line = count > 0 ? concessionOnRecord({ ...match, forfeitedBy: row.forfeitedBy }, back, startsAt) : null;
         if (line) await tx.auditLog.create({ data: { eventId: match.eventId, matchId: match.id, actor: over.by || "system", ...line } });

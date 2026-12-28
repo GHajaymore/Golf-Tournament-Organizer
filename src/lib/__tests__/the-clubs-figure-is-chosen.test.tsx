@@ -395,7 +395,7 @@ describe.each([...IN_ORDER, ...DESK_CARDS_IN_ORDER])("theirs is chosen while a s
 });
 
 describe.each([...FROM_BEFORE.filter((d) => IN_ORDER.some((one) => one.key === d.key)), DESK_CASUAL, DESK_SAVED, DESK_SIDE, TEAM])("a page from before the order of presses, $name", (d) => {
-  it.each(ORDERS)("KNOWN LIMIT, as on the live site: somebody else's figure goes back to what this page had read, and the first save $when: the club holds the older score, and nobody is told", async ({ lands }) => {
+  it.each(ORDERS)("KNOWN LIMIT, as on the live site: somebody else's figure goes back to what this page had read, and the first save $when: the club holds the older score, and nobody is asked", async ({ lands }) => {
     const first = await enteredUnheard(d);
     theClubPuts(1, d.third);
     await goesAgain();
@@ -406,6 +406,10 @@ describe.each([...FROM_BEFORE.filter((d) => IN_ORDER.some((one) => one.key === d
     await settle();
     if (lands === "after") await doing(first.arrive);
     await settle();
-    expect({ club: [...club.held], asked: asking(), told: told() }, page()).toEqual({ club: [d.other, n, n, n], asked: false, told: false });
+    // Nobody is told, but on a match's stroke card: since 27 Dec 2026 it says what the club had there as theirs was taken. That is the older
+    // score itself where it had landed by then, and no word of it where it lands afterwards.
+    const saysWhatCameIn = [MATCH_CARD_IN_ORDER.key, SIDE_CARD_IN_ORDER.key].includes(d.key);
+    expect({ club: [...club.held], asked: asking(), told: told() }, page()).toEqual({ club: [d.other, n, n, n], asked: false, told: saysWhatCameIn });
+    if (saysWhatCameIn) expect(says()).toContain(`Hole 1 is now ${lands === "before" ? d.other : d.mine}.`);
   });
 });

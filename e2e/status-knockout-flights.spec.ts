@@ -5,6 +5,7 @@ import { statusFixture, dayFromNow, prisma } from "./status-fixture";
 import { pressComplete, pressReopen } from "./end-early";
 import { END_EARLY } from "../src/lib/domain/lifecycle-track";
 import { expectLateEntryRefused } from "./status-late-entrant";
+import { live } from "./live";
 
 /** The knockout rule's refusals (`field-change.ts`): before any result the committee correction opens the field; after the first the way out is the Bracket. */
 const KNOCKOUT_LAUNCHED =
@@ -124,6 +125,7 @@ test("a knockout in flights is over only when all three Finals are decided (J13)
 
     // Launched by the press, as the other walks do it.
     await page.goto(`/dashboard?bust=${Date.now()}`);
+    await live(page.getByRole("button", { name: "Publish to players" }).first(), "Publish to players");
     await page.getByRole("button", { name: "Publish to players" }).first().click();
     await page.getByRole("dialog").getByRole("button", { name: "Publish to players" }).click();
     await expect.poll(f.status, { timeout: 20_000, message: "the press did not launch it" }).toBe("live");

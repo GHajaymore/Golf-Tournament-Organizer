@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { useStateHere } from "./useStateHere";
 import type { ReactNode } from "react";
 import { unstable_rethrow } from "next/navigation";
@@ -188,6 +188,8 @@ function TapCard(props: MatchKeeperProps) {
   const [asked, setAsked] = useStateHere<{ theirs: HoleResult[]; /** By index, as the club named them. */ disputed?: number[] } | null>(null);
   // One sender for the life of the card: it remembers what the club last answered, which holes are its own and the order of its presses.
   const [sender] = useState(() => matchCardSender<HoleResult>(drawn, holeCount, { writeNo: m.writeNo }));
+  // After every drawing of this screen: what came in is there to be read from now.
+  useLayoutEffect(() => sender.onScreen());
   /** Holes whose tap here is an older one than what the club holds: said until that hole is tapped again. */
   const said = useSaidOver(holes);
   const [error, setError] = useState("");
@@ -329,7 +331,7 @@ function TapCard(props: MatchKeeperProps) {
         // The pair, where it was made and the order of its presses are the COPY's own (`QueuedMatchCard`), never this page's: here as with the holes.
         // "" and true: sent by the phone, not pressed, so it says that it drew no concession, and that nobody pressed it.
         const back = await sendResult(winner, margin, m.asksNines && winner !== "H" ? given ?? NO_NINES : null, [stands.card, ...sentOver.current], value.seen, value.madeIn, "", true, value.from);
-        sender.answered(value.from, { taken: back.ok, writeNo: back.writeNo });
+        sender.answered(value.from, back);
         // Her own result has been saved while this was out, and stands for the match: what became of the old one moves nothing here.
         if (presses.current.saved !== pressesThen.saved) {
           return { serverHolds: stamped(fitCard<HoleResult>([], holeCount), now.current.base), theirsWins: true };
@@ -371,6 +373,7 @@ function TapCard(props: MatchKeeperProps) {
           under.current = other && { card: held, result: other };
           // Every hole sent from here named the result, and the result is gone: one that is not in `held` is refused from now on.
           sender.replaced(held);
+          sender.drawnOver(now.current.cells, shown, []);
           take({ cells: shown, base: held });
           // A hole tapped and taken off while this was out left a blank card behind it: it would go as holes, over theirs.
           matchQueue.settle(stamped(shown, held));
@@ -414,7 +417,7 @@ function TapCard(props: MatchKeeperProps) {
           return "held";
         }
         // Tapped to agree while it was out: there is nothing to ask, and the rest goes on from the match as it stands.
-        goOnFrom(adoptStored<HoleResult>(cells, base, res.theirs), res.theirs);
+        goOnFrom(adoptStored<HoleResult>(cells, base, res.theirs), res.theirs, []);
         return "gone on";
       }
       if (!res.ok) throw refusalThrown(res);
@@ -433,8 +436,11 @@ function TapCard(props: MatchKeeperProps) {
         setResultSaved(false);
         setSavedNote("");
         // The result is gone now, so a hole tapped since is sent as read from the holes, never from the result they replaced.
-        if (tappedSince) goOn(cells, held);
-        else take({ cells, base: held ?? now.current.base });
+        if (tappedSince) goOn(cells, held, []);
+        else {
+          if (held) sender.drawnOver(now.current.cells, cells, []);
+          take({ cells, base: held ?? now.current.base });
+        }
       }
       return res.serverHolds ? { serverHolds: stamped(res.serverHolds, res.serverHolds), theirsWins: res.theirsWins } : "sent";
     },
@@ -479,7 +485,7 @@ function TapCard(props: MatchKeeperProps) {
       if (fate === "send") {
         takeUp();
         sender.tookUp({ strokes: old });
-        goOn(fitCard<HoleResult>(old, holeCount), drawn);
+        goOn(fitCard<HoleResult>(old, holeCount), drawn, null);
         return;
       }
       clearRecovered();
@@ -514,12 +520,12 @@ function TapCard(props: MatchKeeperProps) {
         return clearRecovered();
       }
       takeUp();
-      goOn(drawn, drawn);
+      goOn(drawn, drawn, null);
       return;
     }
     takeUp();
-    if (twoAnswers<HoleResult>({ shown: cells, base, stored: drawn })) goOn(cells, base);
-    else goOn(adoptStored<HoleResult>(cells, base, drawn), drawn);
+    if (twoAnswers<HoleResult>({ shown: cells, base, stored: drawn })) goOn(cells, base, null);
+    else goOn(adoptStored<HoleResult>(cells, base, drawn), drawn, null);
     // `goOn` reads nothing of this render but `push`, which is named, and a ref.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recovered, clearRecovered, takeUp, push, drawn, holeCount]);
@@ -547,9 +553,13 @@ function TapCard(props: MatchKeeperProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [notTaken]);
 
-  /** The holes to go on with, and what they have read: on the screen and in the queue in one breath. */
-  function goOn(cells: HoleResult[], read: HoleResult[]) {
+  /**
+   * The holes to go on with, and what they have read: on the screen and in the queue in one breath. `chosen`: those the person has just
+   * answered about, with both in front of them. Null: a copy found on this phone, and no answer of the club's.
+   */
+  function goOn(cells: HoleResult[], read: HoleResult[], chosen: readonly number[] | null) {
     setAsked(null);
+    if (chosen) sender.drawnOver(now.current.cells, cells, chosen);
     take({ cells, base: read });
     push(queued(cells, read));
   }
@@ -570,21 +580,22 @@ function TapCard(props: MatchKeeperProps) {
     return { cells, base: readFor(cells, blank) };
   }
   /** The same from the club's own match, which this person has now seen. */
-  function goOnFrom(cells: HoleResult[], held: HoleResult[]) {
+  function goOnFrom(cells: HoleResult[], held: HoleResult[], chosen: readonly number[]) {
     sender.holds(held, now.current.base);
-    goOn(cells, held);
+    goOn(cells, held, chosen);
   }
   const question = asked && twoAnswers<HoleResult>({ shown: holes, base: readFor(holes, screen.base), stored: asked.theirs, disputed: asked.disputed });
 
   const filled = holes.filter((h) => h !== null).length;
 
-  const setHole = (i: number, value: HoleResult) => {
+  /** `seen`: what the person had seen there, as the card that drew the press has read it. An answer already there is taken off by its own button. */
+  const setHole = (i: number, value: HoleResult, seen: { value: HoleResult } | null = sender.seenOn(i)) => {
     if (forAnotherPair) return;
     setOpenNow(null);
     tappedSinceResult.current = true;
     const { cells, base } = now.current;
     const next = [...cells];
-    next[i] = next[i] === value ? null : value;
+    next[i] = (seen ? seen.value : next[i]) === value ? null : value;
     sender.pressed(i, next[i]);
     said.pressed(i);
     // "The result has been taken off" goes when she scores on. The tap that only takes her mistake off again leaves it: a hole tapped
@@ -618,9 +629,10 @@ function TapCard(props: MatchKeeperProps) {
     const { cells, base } = tappedHere();
     if (twoAnswers<HoleResult>({ shown: cells, base, stored: held })) return setAsked({ theirs: held });
     const next = adoptStored<HoleResult>(cells, base, held);
-    if (next.some((h, i) => h !== held[i])) return goOnFrom(next, held);
+    if (next.some((h, i) => h !== held[i])) return goOnFrom(next, held, []);
     sender.holds(held, now.current.base);
-    if (inDoubt(held)) return goOn(held, held);
+    if (inDoubt(held)) return goOn(held, held, []);
+    sender.drawnOver(now.current.cells, next, []);
     take({ cells: next, base: held });
     matchQueue.settle(stamped(held, held));
   };
@@ -651,7 +663,7 @@ function TapCard(props: MatchKeeperProps) {
         for (;;) {
           // A-relative like everything stored, and the answers are A, Halved, B as drawn.
           const res = await sendResult(resultWinner, resultMargin, asksNines ? nines : null, [seen], pairDrawn(props.sides), madeInAt(props.kept), m.concession, false, from);
-          sender.answered(from, { taken: res.ok, writeNo: res.writeNo });
+          sender.answered(from, { ok: res.ok, writeNo: res.writeNo });
           // Taken, and not written where a later press of this page is in: what stands is asked about like any other.
           if (res.ok && !(res.notIn?.length && res.changed)) {
             club = res;
@@ -875,24 +887,26 @@ function TapCard(props: MatchKeeperProps) {
       {entryMode === "holes" && (
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         {question && asked && (
-          <CardConflict
-            kind="tapped"
-            won={{ A: wonBy(sideA), H: "Halved", B: wonBy(sideB) }}
-            mine={question.mine}
-            theirs={question.theirs}
-            pars={props.pars ?? []}
-            firstHole={props.firstHole ?? 1}
-            onKeepMine={() => {
-              // Each hole asked about is said again, by somebody who has now seen the club's.
-              sender.again(question.mine, askedAbout(question));
-              goOnFrom(question.mine, asked.theirs);
-            }}
-            onTakeTheirs={() => {
-              // The club's, said by somebody who has seen both: a press too, where this phone's own may still land.
-              sender.theirs(askedAbout(question), question.mine, question.theirs, now.current.base);
-              goOnFrom(question.theirs, asked.theirs);
-            }}
-          />
+          <div ref={bringIntoView}>
+            <CardConflict
+              kind="tapped"
+              won={{ A: wonBy(sideA), H: "Halved", B: wonBy(sideB) }}
+              mine={question.mine}
+              theirs={question.theirs}
+              pars={props.pars ?? []}
+              firstHole={props.firstHole ?? 1}
+              onKeepMine={() => {
+                // Each hole asked about is said again, by somebody who has now seen the club's.
+                sender.again(question.mine, askedAbout(question));
+                goOnFrom(question.mine, asked.theirs, askedAbout(question));
+              }}
+              onTakeTheirs={() => {
+                // The club's, said by somebody who has seen both: a press too, where this phone's own may still land.
+                sender.theirs(askedAbout(question), question.mine, question.theirs, now.current.base);
+                goOnFrom(question.theirs, asked.theirs, askedAbout(question));
+              }}
+            />
+          </div>
         )}
         <div style={{ display: "flex", gap: 14, fontSize: 13 }}>
           <span>{sideA} <b>{aHoles}</b></span>
@@ -982,7 +996,8 @@ function TapCard(props: MatchKeeperProps) {
                 }
               : undefined
           }
-          onPick={(i, v) => setHole(i, v)}
+          seenOn={sender.seenOn}
+          onPick={setHole}
         />
 
         <ChangedHole {...changed} />

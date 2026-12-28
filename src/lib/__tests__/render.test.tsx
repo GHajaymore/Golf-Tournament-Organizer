@@ -10421,6 +10421,7 @@ describe("the group's cards offer a pick-up for every row on a Stableford round 
         me={{ id: "p1", name: "zz-Ann Marker", shotsOn: () => 0 }}
         myStrokes={new Array(18).fill(null)}
         onSetMine={() => {}}
+        mySeenOn={() => null}
         mySync={new Array(18).fill("none")}
         partners={[{ id: "p2", name: "zz-Bea Partner", strokes: new Array(18).fill(null), revision: "" }]}
         holding={() => false}

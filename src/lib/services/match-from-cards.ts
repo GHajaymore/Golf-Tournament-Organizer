@@ -43,6 +43,7 @@ import { MATCH_KEPT_COMPLETED, matchKeptClosed } from "@/lib/domain/course-after
 import { leagueOf } from "@/lib/domain/league-of";
 import { roundOrWeekLabel } from "@/lib/domain/round-label";
 import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "@/lib/services/round-cards";
+import { IN_ORDER, matchInOrder, overThePresses, stampsOfTheClub, stillInOrder } from "@/lib/services/save-order";
 import type { MatchOfTheSheet } from "@/lib/domain/match-start";
 
 /**
@@ -177,7 +178,7 @@ async function storeFromCards(
   for (let i = 0; i < 8; i += 1) {
     const row = await prisma.match.findFirst({
       where: { id: match.id, eventId },
-      select: { ...ROW_HELD, scoredAt: true, teamAId: true, teamBId: true, playerAId: true, playerBId: true },
+      select: { ...ROW_HELD, scoredAt: true, teamAId: true, teamBId: true, playerAId: true, playerBId: true, ...IN_ORDER },
     });
     if (!row) break;
     if (!drawnAsSeen({ now: sidesOf(row), seen, slotted: true, drawnAgain: false })) return true;
@@ -186,8 +187,8 @@ async function storeFromCards(
     if (under === null) return false;
     const wrote = { ...worked, ...overTheConcession(terms, { row, holes, startHole, entryUnder: under, by: enteredBy.by, drew: enteredBy.drew }) };
     const { count } = await prisma.match.updateMany({
-      where: { id: match.id, eventId, ...asDrawn(seen, row), ...asRead(row) },
-      data: { ...wrote, ...STAMPED },
+      where: { id: match.id, eventId, ...asDrawn(seen, row), ...asRead(row), ...stillInOrder(row) },
+      data: { ...wrote, ...stampsOfTheClub(matchInOrder(row, holes.length), holes, "worked"), ...STAMPED },
     });
     if (count > 0) {
       await recordConcession(eventId, { ...row, id: match.id, stageId: match.stageId }, wrote, enteredBy.name);
@@ -704,10 +705,17 @@ export async function moveMatchTo(
               const round = await tx.stage.findUnique({ where: { id: match.stageId }, select: { closedAt: true } });
               if (round?.closedAt) return { ok: false, closed: true };
             }
-            const { count } = await tx.match.updateMany({
-              where: { id: matchId, eventId, ...asRead(match), courseId: match.courseId },
-              data: { ...to, ...(worked ?? {}), ...STAMPED },
-            });
+            const count = await overThePresses(
+              tx,
+              (tx) => tx.match.findFirst({ where: { id: matchId, eventId, ...asRead(match), courseId: match.courseId }, select: IN_ORDER }),
+              async (tx, row, still) => {
+                const now = await tx.match.updateMany({
+                  where: { id: matchId, eventId, ...asRead(match), courseId: match.courseId, ...still },
+                  data: { ...to, ...(worked ?? {}), ...(worked && next ? stampsOfTheClub(matchInOrder(row, next.length), next, "worked") : {}), ...STAMPED },
+                });
+                return now.count;
+              },
+            );
             return { ok: true, count };
           },
           { maxWait: 5_000, timeout: 15_000 },
@@ -925,11 +933,17 @@ export async function workAgainOnTheNewCard(
       async (tx: Prisma.TransactionClient): Promise<number | "completed"> => {
         await lockEventFirst(tx, eventId);
         if (await refuseScoreWriteIfCompleted(eventId, "correct a card", tx)) return "completed";
-        const written = await tx.match.updateMany({
-          where: { id, eventId, ...asRead(match), courseId: match.courseId },
-          data: { ...worked, ...STAMPED },
-        });
-        return written.count;
+        return overThePresses(
+          tx,
+          (tx) => tx.match.findFirst({ where: { id, eventId, ...asRead(match), courseId: match.courseId }, select: IN_ORDER }),
+          async (tx, row, still) => {
+            const written = await tx.match.updateMany({
+              where: { id, eventId, ...asRead(match), courseId: match.courseId, ...still },
+              data: { ...worked, ...stampsOfTheClub(matchInOrder(row, next.length), next, "worked"), ...STAMPED },
+            });
+            return written.count;
+          },
+        );
       },
       { maxWait: 5_000, timeout: 15_000 },
     );

@@ -59,7 +59,7 @@ const openGroup = async (more: { page?: Card | null; status?: string; firstHole?
   const page = more.page === undefined ? club : more.page;
   phone.show(
     <GroupScoring
-      stageId="s1" holes={3} pars={[4, 4, 4]} yards={[]} strokeIndex={[]} me={{ id: "me", name: "Ann Zz" }} myStrokes={[4, 4, 4]} onSetMine={() => {}}
+      stageId="s1" holes={3} pars={[4, 4, 4]} yards={[]} strokeIndex={[]} me={{ id: "me", name: "Ann Zz" }} myStrokes={[4, 4, 4]} onSetMine={() => {}} mySeenOn={() => null}
       mySync={["sent", "sent", "sent"]} savePartner={save} firstHole={more.firstHole} holding={(s) => more.whole === true && s.some((v) => v === null)}
       partners={[{ id: "ben", name: "Ben Zz", strokes: page ?? [], revision: page ? cardRevision(page) : NO_CARD_REVISION, status: more.status }]}
     />,

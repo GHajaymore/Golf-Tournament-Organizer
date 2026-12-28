@@ -7,6 +7,7 @@ import { signedInNow } from "../scripts/session-cookie.mjs";
 import { completeControl, statusCard } from "./end-early";
 import { openDisclosure } from "./console/index";
 import { OTHER_EVENT_WORDS } from "../src/lib/domain/shown-event";
+import { live } from "./live";
 
 /**
  * THE ACTIONS ASK THE STATE MACHINE (proposal 3 Nov, PR 4) — each changed
@@ -74,6 +75,7 @@ test("the organizer's presses are refused or asked in the machine's words", asyn
       await expect(page.locator("main"), "the button was refused before the field changed").not.toContainText("A knockout needs at least two players");
       // A co-organizer takes one of the two out in another tab.
       await prisma.player.delete({ where: { id: f.playerIds[1] } });
+      await live(launch, "Publish to players");
       await launch.click();
       const dialog = page.getByRole("dialog");
       await dialog.getByRole("button", { name: "Publish to players" }).click();

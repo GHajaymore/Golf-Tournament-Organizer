@@ -1,6 +1,6 @@
 "use client";
 import { roundFigureLabel } from "@/lib/domain/handicap-label";
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "@/components/RoomLink";
 import { CardPhotoReader } from "@/components/CardPhotoReader";
 import { HoleByHoleCard } from "@/components/HoleByHoleCard";
@@ -18,6 +18,7 @@ import { DESK_CERTIFIED_SINCE, DESK_CHANGES_CERTIFIED } from "@/lib/domain/card-
 import { cardsAtTheClub, visibleSaveNote, lockedSaveNote, type SavedNote } from "@/lib/domain/save-note";
 import { saveScorecard, saveScorecards } from "@/app/actions/tournament";
 import { CardConflict } from "@/components/CardConflict";
+import { bringIntoView } from "@/lib/bring-into-view";
 import { DeskCertifiedCard } from "@/components/DeskCertifiedCard";
 import { cardGrossTotal } from "@/lib/domain/card-gross";
 import { ChangedOnCards } from "@/components/ChangedHole";
@@ -281,6 +282,8 @@ export function StrokePlayEntry({
     presses.set(id, theirs);
     return theirs;
   };
+  // After every drawing of this screen: what came in on a card is there to be read from now.
+  useLayoutEffect(() => presses.forEach((theirs) => theirs.onScreen()));
   /** The presses here that are not on the card, each until that hole is pressed again. */
   const changedSince = useSaidOverCards((id) => cards[id] ?? []);
   /** What was said and is not on a card: until that hole is pressed, or reads it (`spoken-holes.ts`). */
@@ -316,8 +319,11 @@ export function StrokePlayEntry({
    * WHAT THIS SCREEN HAS READ AND WHAT IT SHOWS MOVE TOGETHER, here and nowhere else (13 Dec 2026). A send takes the two
    * at one moment. When the read moved first, and the phone was locked before the screen had drawn the rest, the card
    * still waiting to go was sent as if its blank over another phone's hole had been chosen, and wiped it.
+   *
+   * `chosen`: the club's card goes on the screen, and these are the holes the person has just answered about. Null: it does not (a
+   * copy found here, or an answer that moves nothing), so nobody has been shown anything new.
    */
-  const readAndShow = (id: string, read: CardOnSave<KeptHole>, show: (now: KeptHole[]) => KeptHole[]) => {
+  const readAndShow = (id: string, read: CardOnSave<KeptHole>, show: (now: KeptHole[]) => KeptHole[], chosen: readonly number[] | null) => {
     cardSaves.current[id] = read;
     const shown = (cards: Record<string, KeptHole[]>) => {
       const next = show(cards[id] ?? []);
@@ -326,20 +332,26 @@ export function StrokePlayEntry({
     };
     const before = latestCards.current[id] ?? [];
     latestCards.current = shown(latestCards.current);
-    pressesOf(id).drawnOver(before, latestCards.current[id] ?? []);
+    if (chosen) pressesOf(id).drawnOver(before, latestCards.current[id] ?? [], chosen);
     setCards(shown);
   };
   /**
    * The answer to one save, for the card it was asked about: what that card knows, and what the screen shows of it
    * (`cardCame`). `then`: what is to be done next. `noted`: the card a "Saved." would be true of. `res`: what the club said of the
-   * order of the presses, where it answered.
+   * order of the presses, where it answered. Answers with the holes still to be asked about, which are not always all it named.
    */
   const came = (id: string, save: SaveGone<KeptHole>, answer: SaveAnswer<KeptHole>, res: OrderAnswer = {}) => {
-    const disputed = holesNamed(res.disputed, holes);
-    if (save.n >= savesOf(id).answered) pressesOf(id).answered(save.from, { taken: answer.is === "taken", writeNo: res.writeNo, ...(disputed.length > 0 ? { disputed } : {}) });
+    const { writeNo } = res;
+    const named = holesNamed(res.disputed, holes);
+    const theirs = answer.is === "taken" ? undefined : answer.theirs;
+    const readStill = (hole: number) => theirs !== undefined && sameHole(save.read[hole] ?? null, theirs[hole] ?? null);
+    const disputed =
+      save.n < savesOf(id).answered
+        ? named
+        : pressesOf(id).answered(save.from, answer.is === "taken" ? { taken: true, writeNo } : { taken: false, writeNo, ...(named.length > 0 ? { disputed: named } : {}), readStill });
     const said: SaveAnswer<KeptHole> = answer.is === "taken" ? { ...answer, notIn: holesNamed(res.notIn, holes) } : { ...answer, disputed };
     const { card, show, then, over } = cardCame<KeptHole>(savesOf(id), save, said, latestCards.current[id] ?? [...save.sent]);
-    readAndShow(id, card, show);
+    readAndShow(id, card, show, then === "saved" || then === "again" ? [] : null);
     changedSince.add(id, over);
     if (then === "again") settled(id);
     return { then, disputed, noted: answer.is === "taken" ? show(save.sent) : (latestCards.current[id] ?? [...save.sent]) };
@@ -368,7 +380,7 @@ export function StrokePlayEntry({
           if (back.holes.length > 0) said.push(finalWords(id, back));
           continue;
         }
-        readAndShow(id, foundHere<KeptHole>(savesOf(id), { ...back, unheard: kept.unheard ?? null }), () => back.cells);
+        readAndShow(id, foundHere<KeptHole>(savesOf(id), { ...back, unheard: kept.unheard ?? null }), () => back.cells, null);
         // Its presses are this card's from here, exactly as they were made. A copy that says none goes with none.
         pressesOf(id).takeUp(kept.from, kept.cells);
         const since = clubSinceWords(nameOf(id), back, club, firstHole);
@@ -377,12 +389,12 @@ export function StrokePlayEntry({
       if (said.length > 0) setNotPutBack(said.join(" "));
     },
   });
-  /** A save goes: what it carries, what it names as read, and its number. */
-  const going = (id: string, sent: KeptHole[]): SaveGone<KeptHole> => {
+  /** A save goes: what it carries, its number, and what it NAMES as read: with an order, what the person had seen (`readAsSeen`). */
+  const going = (id: string, sent: KeptHole[]): { save: SaveGone<KeptHole>; named: KeptHole[] } => {
     const { card, save } = cardGoes<KeptHole>(savesOf(id), sent, orderOnCard<KeptHole>(savesOf(id), pressesOf(id), sent));
     cardSaves.current[id] = card;
     keepNow({ id, now: sent, ...card.club, from: () => save.from });
-    return save;
+    return { save, named: save.from ? pressesOf(id).readAsSeen(save.read) : save.read };
   };
 
   const [listening, setListening] = useState(false);
@@ -586,10 +598,10 @@ export function StrokePlayEntry({
    * `certificate`: "change", for the one card whose question the desk has just answered (`DeskCertifiedCard`). No other save says it.
    */
   const saveOne = async (id: string, sent: KeptHole[], certificate?: CertificateSays, goneAgain = false): Promise<{ why: string; after: KeptHole[]; /** What it did to a knockout's draw, where the club has it. */ said?: string; certified?: boolean }> => {
-    const save = going(id, sent);
+    const { save, named } = going(id, sent);
     try {
       // What was said of each hole goes beside its figure, for the card sent and the card read (A063).
-      const res = await saveScorecard(stageId, id, figuresOf(sent), undefined, figuresOf(save.read), { pickUps: marksOf(sent), readPickUps: marksOf(save.read), ...(save.from ? { from: save.from } : {}), ...(certificate ? { certificate } : {}) });
+      const res = await saveScorecard(stageId, id, figuresOf(sent), undefined, figuresOf(named), { pickUps: marksOf(sent), readPickUps: marksOf(named), ...(save.from ? { from: save.from } : {}), ...(certificate ? { certificate } : {}) });
       if (!res.ok && res.certified) {
         // Nothing was written, and what was typed stays typed and waits. The desk is asked; a player opens their card on My card.
         const { disputed } = came(id, save, { is: "refused" }, res);
@@ -636,7 +648,7 @@ export function StrokePlayEntry({
       // None lost: a hole put back over an answer never heard. The card shows the club's last word, and still waits.
       const words = typed && typed.holes.length > 0 ? finalWords(id, typed) : "";
       setNotPutBack((said) => (said.includes(words) ? said : [said, words].filter(Boolean).join(" ")));
-      readAndShow(id, { ...savesOf(id), club: clubNow<KeptHole>(savesOf(id).club, back) }, () => back);
+      readAndShow(id, { ...savesOf(id), club: clubNow<KeptHole>(savesOf(id).club, back) }, () => back, []);
       settled(id);
       // The reason is about the card as it now stands: kept about the typed one, it was hidden the moment the card went back.
       return { why, after: back };
@@ -779,19 +791,19 @@ export function StrokePlayEntry({
       const again: { id: string; why: string }[] = [];
       if (ids.length === 0) return { failed, again };
       const snapshot = latestCards.current;
-      const sending = ids.map((id) => ({ id, save: going(id, snapshot[id] ?? new Array(holes).fill(null)) }));
+      const sending = ids.map((id) => ({ id, ...going(id, snapshot[id] ?? new Array(holes).fill(null)) }));
       const saveFor = (id: string) => sending.find((c) => c.id === id)?.save;
       // ONE request for every card — see `saveScorecards`: a second request
       // sent as the scorer leaves can be aborted, and its card lost.
       try {
         const results = await saveScorecards(
           stageId,
-          sending.map(({ id, save }) => ({
+          sending.map(({ id, save, named }) => ({
             playerId: id,
             strokes: figuresOf(save.sent),
-            read: figuresOf(save.read),
+            read: figuresOf(named),
             pickUps: marksOf(save.sent),
-            readPickUps: marksOf(save.read),
+            readPickUps: marksOf(named),
             ...(save.from ? { from: save.from } : {}),
           })),
         );
@@ -964,7 +976,7 @@ export function StrokePlayEntry({
     // reached by somebody pressing it.
     const { id, theirs, both, certified } = asking;
     const { mine } = both;
-    readAndShow(id, cardChosen<KeptHole>(savesOf(id), theirs), () => mine);
+    readAndShow(id, cardChosen<KeptHole>(savesOf(id), theirs), () => mine, askedAbout(both));
     // Said again, by somebody who has now seen the club's.
     pressesOf(id).again(mine, askedAbout(both));
     noQuestion(id);
@@ -984,7 +996,7 @@ export function StrokePlayEntry({
     const picked = theirsChosen<KeptHole>(savesOf(id), { holes: askedAbout(both), mine, theirs: answer });
     const numbered = picked.goes.length > 0 && pressesOf(id).again(answer, picked.goes);
     lastSent.current[id] = JSON.stringify(theirs);
-    readAndShow(id, cardChosen<KeptHole>(numbered ? picked.card : savesOf(id), theirs), () => answer);
+    readAndShow(id, cardChosen<KeptHole>(numbered ? picked.card : savesOf(id), theirs), () => answer, askedAbout(both));
     noQuestion(id);
     refused.current = "";
     if (!casual && toSend(id, answer).waits.length > 0) saveCards({ ...cards, [id]: answer }, id);
@@ -1223,7 +1235,16 @@ export function StrokePlayEntry({
             // Said beside the desk's own microphone, which a casual round has not.
             onMicLost={casual ? undefined : () => setListenHint(micStoppedWords("card"))}
             // The phones' own button: the committee sees which holes were picked up, and puts one right.
-            {...(table ? { pickedUp: Object.fromEntries(cardPlayers.map((p) => [p.id, pickedUpOn(p.id)])), onPickUp: pickUp } : {})}
+            {...(table
+              ? {
+                  pickedUp: Object.fromEntries(cardPlayers.map((p) => [p.id, pickedUpOn(p.id)])),
+                  onPickUp: pickUp,
+                  seenPickedUp: (id: string, hole: number) => {
+                    const seen = pressesOf(id).seenOn(hole);
+                    return seen && cardPickUps([seen.value], table)[0];
+                  },
+                }
+              : {})}
           />
         </div>
       ) : (
@@ -1278,18 +1299,19 @@ export function StrokePlayEntry({
             onChange={keepMine}
           />
           ) : (
-          <CardConflict
-            key={asking.id}
-            kind="opened"
-            whose={nameOf(asking.id)}
-            mine={asking.both.mine}
-            theirs={asking.both.theirs}
-            pars={pars}
-            firstHole={firstHole}
-            busy={pending}
-            onKeepMine={keepMine}
-            onTakeTheirs={takeTheirs}
-          />
+          <div key={asking.id} ref={bringIntoView}>
+            <CardConflict
+              kind="opened"
+              whose={nameOf(asking.id)}
+              mine={asking.both.mine}
+              theirs={asking.both.theirs}
+              pars={pars}
+              firstHole={firstHole}
+              busy={pending}
+              onKeepMine={keepMine}
+              onTakeTheirs={takeTheirs}
+            />
+          </div>
           )}
         </div>
       )}

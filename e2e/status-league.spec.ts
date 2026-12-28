@@ -5,6 +5,7 @@ import { statusFixture, cardsIn, dayFromNow, prisma } from "./status-fixture";
 import { pressComplete, pressReopen } from "./end-early";
 import { END_EARLY } from "../src/lib/domain/lifecycle-track";
 import { openEntries, fillLateEntrant } from "./status-late-entrant";
+import { live } from "./live";
 
 /**
  * A LATE ENTRANT IN A LEAGUE (PR 9c; `field-change.ts`, `LIVE_BY_NATURE`): TAKEN. A league's members
@@ -100,6 +101,7 @@ test("a league needs only its next week dated, and a medal of the same rounds is
 
     // The launch dialog names the later weeks — never "some rounds" — and launching is not held.
     await page.goto(`/dashboard?bust=${Date.now()}`);
+    await live(page.getByRole("button", { name: "Publish to players" }).first(), "Publish to players");
     await page.getByRole("button", { name: "Publish to players" }).first().click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("region", { name: "Still open" })).toContainText(

@@ -5,7 +5,7 @@
  * (`writeWhatChanged`) cannot see it: 4, then 5, then 4 again looks like a hole nobody touched, and a blank somebody made on
  * purpose looks like the blank this phone read. So a save may say its ORDER as well, `from = { p, seen, n }`:
  *   p     the page that sends it: a name it made up when it was opened, 8 to 24 of a-z and 0-9 (a UUID with its hyphens is not one)
- *   seen  the card's write number (`writeNo`) the page last took in; for a card nobody has begun, its match's
+ *   seen  the number (`writeNo`) of the card the person had in front of them; for a card nobody has begun, its match's
  *   n     per hole, the number of the person's last press on it; null where nobody pressed. ONE COUNT OF PRESSES PER PAGE, across
  *         a match and all its cards, never begun again while the page keeps its name: a card takes over its match's presses
  *         (`sendsOfANewCard`), so a count begun again for a card would make its first stroke an older press, and not written
@@ -21,8 +21,9 @@
  *   6  anything else                                      the whole save is refused, with the club's card
  * A Final result and a Clear are ONE press on the whole match (`orderOfTheWhole`), judged beside the match's stroke cards.
  *
- * A stamp is believed only while the hole still holds the value it was stamped with. So a writer that knows nothing of this
- * (a results file, a round cleared, a match worked again from its cards) leaves no untruth behind it.
+ * A stamp is believed only while the hole still holds the value it was stamped with. So a writer that knows nothing of this leaves
+ * no untruth behind it; but nor is anybody asked about its figure, so every writer of a score says what it wrote, the club's own
+ * too (a file of scores, a match worked again from its cards: `stampsOfTheClub`, services/save-order.ts, 27 Dec 2026).
  *
  * A save that says no order is judged by its own door as it always was, and only its stamps are kept (`page: null`).
  * Pure, and every argument is required. `sends` is read and written nowhere else, and never reaches a browser (`lib/db.ts`). The

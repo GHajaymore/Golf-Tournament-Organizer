@@ -1,10 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 import { SAVE_THEM_NOW } from "@/lib/domain/score-refusal";
-import type { ResultOnly } from "@/lib/domain/result-only";
+import { RESULT_ONLY_NO_CARD, type ResultOnly } from "@/lib/domain/result-only";
 import { cleanSaveFrom, type SaveFrom } from "@/lib/domain/save-order";
-import { aFreshPhoneForEachRow, club, doing, drawn, n, nextOut, open, out, phone, press, says, secondOut, settle, wait, type Card, type Cell, type Door } from "./lost-score-doors";
-import { aClubThatReadsTheOrder, aDeskWithAResult, aMatchAtTheClub, DESK_FROM_BEFORE, DESK_IN_ORDER, DESK_STROKES_IN_ORDER, posted, resultWritten, row, theClubPuts, type MatchHeld } from "./ordered-doors";
+import { aFreshPhoneForEachRow, club, doing, drawn, n, nextOut, open, out, phone, post, press, says, screen, secondOut, settle, wait, type Card, type Cell, type Door } from "./lost-score-doors";
+import {
+  aClubThatReadsTheOrder, aDeskOnTheMatch, aDeskWithAResult, aMatchAtTheClub, DESK_FROM_BEFORE, DESK_IN_ORDER, DESK_STROKES_IN_ORDER, DESK_TAPPED_IN_ORDER, holeOnTheCard, posted, pressWho, resultWritten, row, theClubPuts, theFilePuts,
+  theirsIsDrawn, theirsIsDrawnOver, theRealCards, turnTo, type MatchHeld,
+} from "./ordered-doors";
 import { act } from "./pressable";
+import type { HeldMatch } from "@/lib/domain/entry-under";
+import { MATCH_CHANGED_ELSEWHERE } from "@/lib/domain/pending-card";
 
 /**
  * AN OLDER PRESS NEVER LANDS OVER A NEWER ONE ON SCORE ENTRY'S MATCH EITHER (24 Dec 2026), and the press after a Clear whose answer
@@ -443,5 +448,358 @@ describe.each(DESK_FROM_BEFORE)("row 11: a page drawn before the club said its n
     await settle();
     expect(club.held).toEqual([d.mine, n, d.three, n]);
     expect(posted.map(({ order }) => order)).toEqual([undefined, undefined]);
+  });
+});
+
+/**
+ * SOMEBODY ELSE'S FIGURE COMES IN WHILE THE FINGER IS ON ITS WAY DOWN (26 Dec 2026; written before the cure). An answer draws the strokes
+ * another person gave a hole, and the desk types into that hole in the same instant. Nobody has read it yet: the club's stands and is on
+ * the screen, the desk is told, and a second press goes in. This card asks nothing: it says so, in the club's words, which are the
+ * harness's own here, so the two figures in them are not read. The phones' rows are in `every-press-is-judged-in-its-order`.
+ */
+describe("a stroke just after somebody else's is drawn, in a match at the desk", () => {
+  const { d, is, shows } = STROKES;
+  const theirs: Card = [d.third, d.other, d.three, n];
+  const now = () => ({ club: club.held, screen: shows(), asked: asked() });
+  const stillTheirs = () => expect(now()).toEqual({ club: theirs, screen: theirs, asked: true });
+
+  it.each([
+    { what: "another score", v: d.mine },
+    { what: "the box emptied", v: n },
+  ])("at once, $what: the club's stands and is on the screen, the desk is told, and the press after that goes in", async ({ v }) => {
+    await theirsIsDrawn(d);
+    await is(2, v);
+    await settle();
+    stillTheirs();
+    await is(2, v);
+    await settle();
+    const card = [d.third, v, d.three, n];
+    expect(now()).toEqual({ club: card, screen: card, asked: false });
+  });
+
+  it("CONTROL: half a second after it was drawn: it goes in, and the desk is told nothing", async () => {
+    await theirsIsDrawn(d);
+    await wait(500);
+    await is(2, d.mine);
+    await settle();
+    const card = [d.third, d.mine, d.three, n];
+    expect(now()).toEqual({ club: card, screen: card, asked: false });
+  });
+
+  it("CONTROL: at once, and it is the figure they gave: the two agree, and the desk is told nothing", async () => {
+    await theirsIsDrawn(d);
+    await is(2, d.other);
+    await settle();
+    expect(now()).toEqual({ club: theirs, screen: theirs, asked: false });
+  });
+
+  it("at once, and that save is lost, and changed again two seconds later: theirs still stands, and the desk is told", async () => {
+    await theirsIsDrawn(d);
+    await is(2, d.mine);
+    await noSignal();
+    await wait(2_000);
+    await is(2, d.third);
+    await settle();
+    stillTheirs();
+  });
+
+  it("a refusal of hole 3 draws their 4th as well, and the 4th is typed over at once: theirs stands, and the desk is told", async () => {
+    await open(d, [d.third, n, n, n]);
+    await is(3, d.mine);
+    const save = await nextOut();
+    theClubPuts(3, d.other);
+    theClubPuts(4, d.other);
+    await doing(save.answer);
+    await wait(0);
+    const card = [d.third, n, d.other, d.other];
+    expect(now(), "CONTROL: refused, and both are drawn").toEqual({ club: card, screen: card, asked: true });
+    await is(4, d.mine);
+    await settle();
+    expect(now()).toEqual({ club: card, screen: card, asked: true });
+  });
+});
+
+/**
+ * A SIDE'S CARD IS DRAWN AND THE MATCH IS NOT (27 Dec 2026). A stroke of Ann's is on its way, the desk enters the Final result, which waits behind
+ * it, and goes back to her strokes. The answer to the stroke brings a hole somebody has tapped on the match: the desk's own result is on the screen
+ * until its answer comes, so that hole is not. Her card came with the same answer and is drawn, and a stroke somebody else gave her on it is not yet seen.
+ */
+describe("a stroke just after somebody else's is drawn, with this desk's own Final result still to go", () => {
+  const { d, is, shows } = STROKES;
+  const theirs: Card = [d.third, d.other, d.three, n];
+  const THEIR_HOLE: HeldMatch = { holes: JSON.stringify([n, n, n, "B"]), resultOnly: "", forfeitedBy: "", absentSide: "", scoreStatus: "pending", kept: null };
+  const toldOfHerCard = () => says().includes("Ann Zz: This card was changed elsewhere");
+  const drawnBesideIt = async () => {
+    vi.stubGlobal("confirm", () => true);
+    const itsMatch = () => ({ ...THEIR_HOLE, writeNo: row.writeNo });
+    const takes = club.send!;
+    club.send = async (sent) => ({ ...(await takes(sent)), match: itsMatch() });
+    club.result = () => post<unknown>(() => ({ ok: false, error: MATCH_CHANGED_ELSEWHERE, writeNo: row.writeNo, match: itsMatch() }), (error) => ({ ok: false, error }));
+    await open(d, [d.third, n, n, n]);
+    await is(3, d.three);
+    const save = await nextOut();
+    await press(/Enter it a different way/);
+    await press(/^\s*Final result/);
+    phone.fire(phone.box.all().filter((x) => x.nodeName === "INPUT" && x.props.placeholder === "3&2")[0], "onChange", { target: { value: "2&1" } });
+    await press(/Apply result/);
+    await press(/^\s*Full scorecard/);
+    theClubPuts(2, d.other);
+    await doing(save.answer);
+    await wait(0);
+    const match = { mine: says().includes("Final Ann 2&1"), theirs: says().includes("Ben 1 up") };
+    expect({ screen: shows(), match }, "CONTROL: their stroke is drawn, and their hole of the match is not").toEqual({ screen: theirs, match: { mine: true, theirs: false } });
+  };
+
+  const mine = theirs.map((v, i) => (i === 1 ? d.mine : v));
+
+  it("at once: theirs stands and is on the screen, the desk is told, and the press after that goes in", async () => {
+    await drawnBesideIt();
+    await is(2, d.mine);
+    await settle();
+    expect({ club: club.held, screen: shows(), told: toldOfHerCard() }).toEqual({ club: theirs, screen: theirs, told: true });
+    await is(2, d.mine);
+    await settle();
+    expect({ club: club.held, screen: shows() }).toEqual({ club: mine, screen: mine });
+  });
+
+  it("CONTROL: half a second later: it goes in, and the desk is told nothing of her card", async () => {
+    await drawnBesideIt();
+    await wait(500);
+    await is(2, d.mine);
+    await settle();
+    expect({ club: club.held, screen: shows(), told: toldOfHerCard() }).toEqual({ club: mine, screen: mine, told: false });
+  });
+});
+
+/** The same match on a casual round's one screen, one hole at a time: the card of the phones, with its three buttons. */
+const ONE_HOLE: Desk = {
+  d: DESK_TAPPED_IN_ORDER,
+  is: async (hole, v) => {
+    const pressed = v ?? screen()[hole - 1];
+    act(() => drawn.pages[0].onPick!(hole - 1, pressed));
+    await wait(0);
+  },
+  shows: () => screen(),
+};
+/**
+ * Hole 3 is tapped here, and by the time that save reaches the club somebody has given hole 2 theirs. Score entry names the whole cards it may have
+ * started from and none of them is there now, so that save is refused, hole 3 is not in, and the answer draws the match as it is.
+ */
+const theirsIsOnTheMatch = async ({ d, is, shows }: Desk, had: Cell, theirs: Cell, comes: (hole: number, v: Cell) => void = theClubPuts): Promise<void> => {
+  await open(d, [d.third, had, n, n]);
+  await is(3, d.three);
+  const save = await nextOut();
+  comes(2, theirs);
+  await doing(save.answer);
+  await wait(0);
+  const card = [d.third, theirs, n, n];
+  expect({ club: club.held, screen: shows() }, "CONTROL: theirs has come in, at the club and on the screen").toEqual({ club: card, screen: card });
+};
+
+/**
+ * WHO WON THE HOLE, TAPPED JUST AS SOMEBODY ELSE'S ANSWER IS DRAWN (27 Dec 2026). The button of the answer that shows takes it off, so what a tap
+ * does is read off what the desk had seen. This screen asks nothing: it says the match was changed, and shows what the club holds. The clock is held.
+ */
+describe.each([
+  { desk: TAPS, name: "the grid", moves: false },
+  { desk: ONE_HOLE, name: "a casual round's one hole", moves: true },
+])("who won the hole, at the desk, on $name", ({ desk, moves }) => {
+  theRealCards();
+  const card = (second: Cell): Card => [desk.d.third, second, n, n];
+  /** The button of that answer on hole 2, pressed so long after theirs was drawn. Where the card is then. */
+  const pressed = async (had: Cell, theirs: Cell, she: "A" | "H" | "B", after = 0): Promise<number> => {
+    await theirsIsOnTheMatch(desk, had, theirs);
+    if (moves) await turnTo(2);
+    await wait(after);
+    if (moves) await pressWho(she);
+    else await press(`Hole 2 ${NAMES[she]}`);
+    await wait(200);
+    return moves ? holeOnTheCard() : 0;
+  };
+  const now = () => ({ club: club.held, screen: desk.shows(), told: asked() });
+
+  it.each([
+    { what: "theirs is A and so is the desk's: A stands, and the desk is told nothing", had: n, theirs: "A", she: "A", stands: "A", told: false, on: 3 },
+    { what: "theirs is A and the desk's is B: A stands, and the desk is told", had: n, theirs: "A", she: "B", stands: "A", told: true, on: 3 },
+    { what: "the desk takes the A off as their B is drawn: B stands, and the desk is told", had: "A", theirs: "B", she: "A", stands: "B", told: true, on: 2 },
+    { what: "the desk takes the A off as they take it off: the hole is blank, and the desk is told nothing", had: "A", theirs: n, she: "A", stands: n, told: false, on: 2 },
+    { what: "the desk changes the A to B as they take the A off: the blank stands, and the desk is told", had: "A", theirs: n, she: "B", stands: n, told: true, on: 3 },
+  ] as { what: string; had: Cell; theirs: Cell; she: "A" | "B"; stands: Cell; told: boolean; on: number }[])("at once: $what", async ({ had, theirs, she, stands, told, on }) => {
+    const at = await pressed(had, theirs, she);
+    expect(at, "an answer moves the card on, and one taken off does not").toBe(moves ? on : 0);
+    await settle();
+    expect(now()).toEqual({ club: card(stands), screen: card(stands), told });
+  });
+
+  it("CONTROL: half a second after their A was drawn the desk has seen it, and A takes it off", async () => {
+    expect(await pressed(n, "A", "A", 500)).toBe(moves ? 2 : 0);
+    await settle();
+    expect(now()).toEqual({ club: card(n), screen: card(n), told: false });
+  });
+
+  it("CONTROL: half a second after their A was drawn, B goes in", async () => {
+    await pressed(n, "A", "B", 500);
+    await settle();
+    expect(now()).toEqual({ club: card("B"), screen: card("B"), told: false });
+  });
+
+  // The grid has no guard against a second tap, and never moves under the finger.
+  if (moves) it("CONTROL: a double tap on an answer keeps it", async () => {
+    await pressed(n, "A", "B", 500);
+    await settle();
+    await turnTo(2);
+    await pressWho("A");
+    await wait(100);
+    await pressWho("A");
+    await settle();
+    expect(now()).toEqual({ club: card("A"), screen: card("A"), told: false });
+  });
+});
+
+/** Where a figure says no number of its own, only the figure can show that somebody has been there (`every-press-is-judged-in-its-order`). */
+describe("a figure that came with no number of its own, at the desk", () => {
+  it.each([
+    { name: "who won the hole", desk: TAPS, drawnThere: () => theirsIsOnTheMatch(TAPS, n, TAPS.d.other, theFilePuts), third: n },
+    { name: "a side's strokes", desk: STROKES, drawnThere: () => theirsIsDrawnOver(STROKES.d, n, STROKES.d.other, theFilePuts), third: STROKES.d.three },
+  ])("$name, pressed at once: the club's stands and is on the screen, the desk is told, and the press after that goes in", async ({ desk: { d, is, shows }, drawnThere, third }) => {
+    await drawnThere();
+    await is(2, d.mine);
+    await settle();
+    const theirs = [d.third, d.other, third, n];
+    expect({ club: club.held, screen: shows(), asked: asked() }).toEqual({ club: theirs, screen: theirs, asked: true });
+    await is(2, d.mine);
+    await settle();
+    const card = [d.third, d.mine, third, n];
+    expect({ club: club.held, screen: shows(), asked: asked() }).toEqual({ club: card, screen: card, asked: false });
+  });
+
+  it.each([
+    { name: "who won the hole", desk: TAPS, drawnThere: () => theirsIsOnTheMatch(TAPS, n, TAPS.d.other, theFilePuts), third: n },
+    { name: "a side's strokes", desk: STROKES, drawnThere: () => theirsIsDrawnOver(STROKES.d, n, STROKES.d.other, theFilePuts), third: STROKES.d.three },
+  ])("CONTROL: $name, half a second after it was drawn: it goes in, and the desk is told nothing", async ({ desk: { d, is, shows }, drawnThere, third }) => {
+    await drawnThere();
+    await wait(500);
+    await is(2, d.mine);
+    await settle();
+    const card = [d.third, d.mine, third, n];
+    expect({ club: club.held, screen: shows(), asked: asked() }).toEqual({ club: card, screen: card, asked: false });
+  });
+});
+
+/**
+ * SOMEBODY ELSE'S FINAL RESULT, OR THEIR CLEAR, IS DRAWN, AND A HOLE IS TAPPED IN THE SAME INSTANT (golf's change 4, 27 Dec 2026). Each is one press on
+ * the whole match, so no hole of it has been seen: not one it was written out on, and not one that was blank before and is blank still. It
+ * was gone over by a tap whose person had never seen it. The next tap starts a card of its own, from blank.
+ */
+describe("a hole tapped just after the whole match is somebody else's", () => {
+  const BLANK: MatchHeld = { holes: [n, n, n, n], resultOnly: "", forfeitedBy: "" };
+  /** Two up with one to play over four holes: the 4th is not played, and is blank in it. */
+  const RESULT = resultWritten("A", "2&1", 4);
+  const A_CARD: MatchHeld = { ...BLANK, holes: ["H", "A", n, n] };
+  const holeAlone = (hole: number, v: "A" | "B" | "H"): MatchHeld => ({ ...BLANK, holes: BLANK.holes.map((was, i) => (i === hole - 1 ? v : was)) });
+  /** The other ways to write a match down are behind one button. */
+  const tapsHoles = async () => {
+    await press(/Enter it a different way/);
+    await press(/^\s*Hole-by-hole result/);
+  };
+
+  it.each([
+    { what: "their Final result, and a hole it is written out on", first: BLANK, theirs: RESULT, hole: 1 },
+    { what: "their Final result, and the hole it left blank", first: BLANK, theirs: RESULT, hole: 4 },
+    { what: "their Clear, and a hole it took off", first: A_CARD, theirs: BLANK, hole: 2 },
+    { what: "their Clear, and a hole that was blank before it", first: A_CARD, theirs: BLANK, hole: 4 },
+  ])("$what: theirs stands, the desk is told, and the next tap goes in from a blank card", async ({ first, theirs, hole }) => {
+    const at = aMatchAtTheClub(4, first);
+    const now = () => ({ club: at.held(), screen: TAPS.shows(), told: asked() });
+    await open(aDeskOnTheMatch(at, "hole-results"), first.holes);
+    await TAPS.is(3, "H");
+    const save = await nextOut();
+    at.somebodyElsePuts(theirs);
+    await doing(save.answer);
+    await wait(0);
+    expect({ club: at.held(), screen: TAPS.shows(), aResult: says().includes(RESULT_ONLY_NO_CARD) }, "CONTROL: theirs is drawn").toEqual({ club: theirs, screen: BLANK.holes, aResult: theirs === RESULT });
+    await TAPS.is(hole, "B");
+    await settle();
+    expect(now()).toEqual({ club: theirs, screen: BLANK.holes, told: true });
+    await TAPS.is(hole, "B");
+    await settle();
+    expect(now()).toEqual({ club: holeAlone(hole, "B"), screen: holeAlone(hole, "B").holes, told: false });
+  });
+
+  /**
+   * A FINAL RESULT IS KEPT BENEATH THE HOLES TAPPED OVER IT, and comes back when they are all taken off: the club knows it by its card, which each save
+   * names (`rulingOnTappedHoles`). What a save says of a hole nobody had time to read is said of the card on the screen and never of that one.
+   * What the club does with either, on real rows: `a-number-from-a-page-is-never-a-permission.audit.test.ts`, row 6.
+   */
+  it.each([
+    { after: 0, seen: n },
+    { after: 500, seen: "B" as const },
+  ])("holes are tapped over a Final result, and $after ms after somebody else's is drawn that hole is tapped: the save names the result as it is", async ({ after, seen }) => {
+    const at = aMatchAtTheClub(4, RESULT);
+    const started: Card[][] = [];
+    const d = aDeskOnTheMatch(at, "hole-results", RESULT);
+    const takes = club.send!;
+    club.send = (sent) => (started.push(sent.from ?? []), takes(sent));
+    await open(d, RESULT.holes);
+    await TAPS.is(3, "H");
+    await settle();
+    expect(at.held(), "CONTROL: the tap went over the result").toEqual(holeAlone(3, "H"));
+    await TAPS.is(1, "A");
+    const save = await nextOut();
+    expect(at.takesHoles([n, "B", "H", n], [n, n, "H", n], undefined).ok, "CONTROL: somebody else gives the 2nd to Ben").toBe(true);
+    await doing(save.answer);
+    await wait(0);
+    expect(TAPS.shows(), "CONTROL: theirs is drawn").toEqual(["A", "B", "H", n]);
+    await wait(after);
+    await TAPS.is(2, after === 0 ? "B" : "H");
+    await settle();
+    const last = started[started.length - 1];
+    expect(last, "the result kept beneath, hole by hole").toContainEqual(RESULT.holes);
+    expect(last, "and the card on the screen, with what the desk had seen on the 2nd").toContainEqual(["A", seen, "H", n]);
+    expect(at.held().holes).toEqual(["A", after === 0 ? "B" : "H", "H", n]);
+  });
+
+  it("CONTROL: the desk's own Clear is answered, and a hole is tapped at once: it goes in", async () => {
+    const { d, is, shows } = TAPS;
+    await open(d, [d.third, d.other, n, n]);
+    await press("Clear");
+    const save = await nextOut();
+    await doing(save.answer);
+    await wait(0);
+    await is(2, d.mine);
+    await settle();
+    const card = [n, d.mine, n, n];
+    expect({ club: club.held, screen: shows(), asked: asked() }).toEqual({ club: card, screen: card, asked: false });
+  });
+
+  it("CONTROL: the desk's own Final result is answered, and a hole is tapped at once: it goes over it, from a blank card", async () => {
+    const at = aMatchAtTheClub(4, BLANK);
+    await open(aDeskWithAResult(at), BLANK.holes);
+    phone.fire(phone.box.all().filter((x) => x.nodeName === "INPUT" && x.props.placeholder === "3&2")[0], "onChange", { target: { value: "2&1" } });
+    await press(/Apply result/);
+    const save = await nextOut();
+    await doing(save.answer);
+    await wait(0);
+    expect(at.held(), "CONTROL: the result is in").toEqual(RESULT);
+    await tapsHoles();
+    await TAPS.is(4, "B");
+    await settle();
+    expect({ club: at.held(), screen: TAPS.shows(), told: asked() }).toEqual({ club: holeAlone(4, "B"), screen: holeAlone(4, "B").holes, told: false });
+  });
+
+  it("CONTROL: the desk's own strokes give Ann the 1st, and the 1st is tapped to Ben at once: it goes in", async () => {
+    const at = aMatchAtTheClub(4, BLANK);
+    await open(aDeskOnTheMatch(at, "gross-cards"), BLANK.holes);
+    for (const [slot, strokes] of [["A", 4], ["B", 5]] as const) {
+      act(() => drawn.pages[0].onSet!(slot, 0, strokes));
+      await wait(0);
+      await doing((await nextOut()).answer);
+      await wait(0);
+    }
+    await tapsHoles();
+    expect(TAPS.shows(), "CONTROL: 4 beats 5").toEqual(["A", n, n, n]);
+    await TAPS.is(1, "B");
+    await settle();
+    expect({ club: at.held(), screen: TAPS.shows(), told: asked() }).toEqual({ club: holeAlone(1, "B"), screen: holeAlone(1, "B").holes, told: false });
   });
 });

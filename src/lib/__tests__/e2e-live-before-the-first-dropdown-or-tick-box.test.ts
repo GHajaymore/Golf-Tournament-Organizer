@@ -49,6 +49,53 @@ export function unguardedFirstPresses(src: string): number[] {
   return hits;
 }
 
+/**
+ * THE SAME FOR THE "PUBLISH TO PLAYERS" BUTTON (nightly 52153709890, Firefox).
+ *
+ * The server draws the button enabled, so `toBeEnabled` passes before React has the page, and a press made then is
+ * never heard: no dialog, no error. A first `.click(` on it after a load must follow `live(button)` or an earlier
+ * press. The button is known by its name in `getByRole("button", ...)`, by `launchButton()`, or by a name a
+ * `const` / `let` in the same file gave to either. A press inside the dialog is not the button (the dialog is open
+ * only because the page heard a press). Helpers that are known to load a page count as a load; a `toPass`
+ * wrapper is read through.
+ *   WHAT IT CANNOT SEE: an earlier click that started a new page (a click is taken as proof of life); a load inside a
+ *   helper not named in PUBLISH_LOAD; a chain split over lines; a button handed to another file or function as an
+ *   argument (`walk.press(publish, ...)` in e2e/publish-from-tee-times.ts); a press that is not `.click(`.
+ */
+const PUBLISH_BUTTON = /getByRole\(\s*"button",\s*\{\s*name:\s*(?:"|\/\^?)publish to players|\blaunchButton\(\)/i;
+const IN_DIALOG = /dialog|\bbox\b|LaunchBox/i;
+const PUBLISH_LOAD = /\bawait\s+(?:read|onHome|expectTournamentSays)\w*\(/;
+const RETRY_WRAPPER = /\bexpect\(\s*async\s*\(\)\s*=>\s*\{\s*$/;
+
+/** Line numbers (1-based, in the comment-stripped source) of a first press on Publish to players with no `live()`. */
+export function unguardedFirstPublishPresses(src: string): number[] {
+  const lines = src.replace(/\r\n/g, "\n").split("\n");
+  const held = new Set<string>();
+  for (const line of lines) {
+    const given = line.match(/\b(?:const|let)\s+(\w+)\s*=(.*)$/);
+    if (given && PUBLISH_BUTTON.test(given[2]) && !IN_DIALOG.test(given[2])) held.add(given[1]);
+  }
+  const byName = [...held].map((name) => new RegExp("(?<![.\\w])" + name + "(?:\\.(?:first|last|nth|locator|filter)\\([^()]*\\))*\\.click\\("));
+  const hits: number[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const at = lines[i].indexOf(".click(");
+    if (at < 0 || /\blive\(/.test(lines[i])) continue;
+    const receiver = lines[i].slice(0, at);
+    const direct = PUBLISH_BUTTON.test(receiver) && !IN_DIALOG.test(receiver);
+    if (!direct && !byName.some((re) => re.test(lines[i]))) continue;
+    for (let k = i - 1; k >= 0; k--) {
+      const t = lines[k];
+      if (t.trim() === "" || RETRY_WRAPPER.test(t)) continue;
+      if (LOAD.test(t) || PUBLISH_LOAD.test(t)) {
+        hits.push(i + 1);
+        break;
+      }
+      if (PROOF.test(t) || TOP_OF_FUNCTION.test(t)) break;
+    }
+  }
+  return hits;
+}
+
 function specFiles(dir: string): string[] {
   const out: string[] = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -99,5 +146,35 @@ describe("a dropdown or tick-box is pressed only once the page is live", () => {
     expect(unguardedFirstPresses(helper)).toEqual([]);
     const secondLoad = ['await page.goto("/x");', 'await page.getByLabel("T").fill("a");', 'await page.goto("/y");', 'await box.uncheck();'].join("\n");
     expect(unguardedFirstPresses(secondLoad)).toEqual([4]);
+  });
+
+  it("no spec presses Publish to players first after a load without live()", () => {
+    const bad: string[] = [];
+    for (const file of specFiles(E2E)) {
+      const rel = relative(process.cwd(), file).replace(/\\/g, "/");
+      const lines = unguardedFirstPublishPresses(readSource(rel));
+      if (lines.length) bad.push(`${rel}: ${lines.join(", ")} (lines of the comment-stripped source)`);
+    }
+    expect(bad, "Publish to players pressed first after a load must follow `await live(button)` (e2e/live.ts, docs/claude/e2e-traps.md)").toEqual([]);
+  });
+
+  it("CONTROL: the Publish rule refuses a press that can be lost and passes a guarded one", () => {
+    const load = 'await page.goto("/dashboard");';
+    const named = 'page.getByRole("button", { name: "Publish to players" })';
+    const racy = (...rest: string[]) => unguardedFirstPublishPresses([load, ...rest].join("\n"));
+    expect(racy(`await ${named}.first().click();`)).toEqual([2]);
+    // Enabled is what the server draws: it is not proof that the page is live.
+    expect(racy(`const launch = ${named}.first();`, "await expect(launch).toBeEnabled();", "await launch.click();")).toEqual([4]);
+    expect(racy("await home.launchButton().click();")).toEqual([2]);
+    expect(racy("const go = home.launchButton();", "await go.click({ force: true });")).toEqual([3]);
+    expect(racy('await page.getByRole("button", { name: /^publish to players$/i }).click();')).toEqual([2]);
+    expect(racy(`const publish = ${named};`, "await expect(async () => {", "await publish.click();")).toEqual([4]);
+    expect(unguardedFirstPublishPresses(['await read(page, "/dashboard", "x");', `await ${named}.click();`].join("\n"))).toEqual([2]);
+    expect(racy(`await live(${named});`, `await ${named}.click();`)).toEqual([]);
+    expect(racy(`const launch = ${named};`, "await live(launch);", "await launch.click();")).toEqual([]);
+    expect(racy('await page.getByLabel("T").fill("a");', `await ${named}.click();`)).toEqual([]);
+    // The press in the dialog, and another control altogether, are not this button.
+    expect(racy('await dialog.getByRole("button", { name: "Publish to players" }).click();')).toEqual([]);
+    expect(racy('await page.getByRole("button", { name: "Save" }).click();')).toEqual([]);
   });
 });

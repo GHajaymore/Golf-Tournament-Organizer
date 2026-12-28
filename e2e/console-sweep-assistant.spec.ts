@@ -5,6 +5,7 @@ import { statusFixture, cardsIn, dayFromNow, prisma } from "./status-fixture";
 import { sessionOf, signInWith } from "./rounds-fixture";
 import { navForRole } from "../src/lib/nav";
 import { sweep, keyOf, ratchet, knownFile, knownFor, stageFor, SWEEP_WIDTH, REASON_WITHIN_PX } from "./console-sweep";
+import { live } from "./live";
 
 /**
  * THE CONSOLE SWEEP, WALKED AS AN ASSISTANT (master backlog J51, the second walk).
@@ -156,6 +157,7 @@ test.describe("the console sweep, as an assistant", () => {
       const day = dayFromNow(10);
       await prisma.event.update({ where: { id: f.eventId }, data: { dates: "Saturday medal", startOn: day, endOn: day } });
       await organizerPage.goto(`/dashboard?bust=${Date.now()}`);
+      await live(organizerPage.getByRole("button", { name: "Publish to players" }).first(), "Publish to players");
       await organizerPage.getByRole("button", { name: "Publish to players" }).first().click();
       const dialog = organizerPage.getByRole("dialog");
       await expect(dialog.getByRole("region", { name: "Still open" })).toBeVisible({ timeout: 15_000 });

@@ -3,7 +3,7 @@ import "./prizes.css";
 import { figureOr, readDecimal } from "@/lib/domain/decimal-text";
 import { Fragment, useId, useOptimistic, useRef, useState } from "react";
 import { useSaveQueue } from "./useSaveQueue";
-import { useTypedBoxes } from "./useTypedBoxes";
+import { useTypedBoxes, type BoxText } from "./useTypedBoxes";
 import { ScopeLockMark } from "./ScopeLockBanner";
 import {
   PRIZE_CATEGORY_BLANK,
@@ -50,7 +50,7 @@ export interface PrizeRow {
 }
 
 /** The amount in a box. Left empty it is no amount; NaN is a box with no figure in it (`badInput`: a number box hands back "" for that). */
-const readAmount = (box: HTMLInputElement): number => {
+const readAmount = (box: BoxText): number => {
   const read = box.validity?.badInput ? ({ kind: "unreadable", text: "" } as const) : readDecimal(box.value);
   return read.kind === "blank" ? 0 : figureOr(read, Number.NaN);
 };

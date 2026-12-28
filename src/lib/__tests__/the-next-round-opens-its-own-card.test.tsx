@@ -121,7 +121,7 @@ describe("My card, with the next round drawn over the one just finished", () => 
 
 describe("a partner's card on this phone", () => {
   const group = (stage: string) => (
-    <GroupScoring stageId={stage} {...COURSE} me={{ id: "ann", name: "Ann Zz", shotsOn: () => 0 } as never} myStrokes={NONE} onSetMine={() => {}} mySync={[]}
+    <GroupScoring stageId={stage} {...COURSE} me={{ id: "ann", name: "Ann Zz", shotsOn: () => 0 } as never} myStrokes={NONE} onSetMine={() => {}} mySeenOn={() => null} mySync={[]}
       partners={[{ id: "ben", name: "Ben Zz", strokes: NONE, revision: NO_CARD_REVISION }]} holding={() => false} />
   );
   it("opens blank in the next round, and a score there goes nowhere else", async () => {

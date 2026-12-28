@@ -401,7 +401,7 @@ it("CONTROL: a partner's whole card, on the marker's phone: only the whole card 
   };
   phone.show(
     <GroupScoring
-      stageId="s1" holes={3} pars={[4, 4, 4]} yards={[]} strokeIndex={[]} me={{ id: "me", name: "Ann Zz" }} myStrokes={[4, 4, 4]} onSetMine={() => {}}
+      stageId="s1" holes={3} pars={[4, 4, 4]} yards={[]} strokeIndex={[]} me={{ id: "me", name: "Ann Zz" }} myStrokes={[4, 4, 4]} onSetMine={() => {}} mySeenOn={() => null}
       mySync={["sent", "sent", "sent"]} savePartner={save} holding={(s) => s.some((v) => v === null)}
       partners={[{ id: "ben", name: "Ben Zz", strokes: [], revision: NO_CARD_REVISION }]}
     />,

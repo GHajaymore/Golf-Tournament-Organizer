@@ -7,6 +7,7 @@ import { pageSidewaysPx } from "./overflow";
 import { clubToday } from "../src/lib/domain/club-clock";
 import { isLaunched } from "../src/lib/domain/lifecycle-state";
 import { addDays } from "../src/lib/domain/round-dates";
+import { live } from "./live";
 
 /**
  * THE ORGANIZER'S DESKTOP FRAME (RD-15), WALKED AS A SECRETARY WALKS IT: one bar, one rail, one place for notices.
@@ -231,6 +232,7 @@ test("from a set-up room that is not Home she publishes by the rail's green box,
     const publish = page.locator(".sh-rail").getByRole("button", { name: "Publish to players" });
     await expect(publish, "the rail offers no Publish").toBeVisible({ timeout: 30_000 });
     await expect(publish, "the rail refuses an event the dialog would publish").not.toHaveAttribute("aria-disabled", "true");
+    await live(publish, "Publish to players");
     const dialog = page.getByRole("dialog");
     // A press before the page has hydrated lands on nothing: press until the dialog is there.
     await expect(async () => {

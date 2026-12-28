@@ -9,6 +9,7 @@ import { consoleUrl } from "../src/lib/console-url";
 import { planFlights, serializeFlightPlan } from "../src/lib/domain/bracket-flights";
 import { ScoreEntryPage } from "./console/scoreEntry";
 import { LeaderboardPage, openMenu } from "./console/leaderboard";
+import { live } from "./live";
 
 /**
  * A CLUB MATCH-PLAY KNOCKOUT, RUN FROM NOTHING BY A NEW ORGANIZER.
@@ -138,6 +139,7 @@ test("a new organizer runs a four-player knockout to a champion", async ({ page 
 
   await test.step("launch", async () => {
     await open(page, "/dashboard");
+    await live(page.getByRole("button", { name: "Publish to players" }), "Publish to players");
     await page.getByRole("button", { name: "Publish to players" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Publish to players" }).click();
     await expectLaunched(page);

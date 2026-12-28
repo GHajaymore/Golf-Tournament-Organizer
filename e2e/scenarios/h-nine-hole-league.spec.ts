@@ -3,6 +3,7 @@ import { appendFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { seed, memberSession, eventFacts, rng, card, MARK, COURSE, COURSE_CITY, createTournament, becomesEnabled } from "./kit.mjs";
 import { expectLaunched, pressComplete } from "../end-early";
+import { live } from "../live";
 
 /**
  * SCENARIO — tournament H: the Eagle club's Wednesday Nine, the Thursday league (G) again over nine holes. The
@@ -131,6 +132,7 @@ test("five H", async ({ page, context, baseURL }, testInfo) => {
 
     await test.step("launch, the board public", async () => {
       await open(page, "/dashboard");
+      await live(page.getByRole("button", { name: "Publish to players" }), "Publish to players");
       await page.getByRole("button", { name: "Publish to players" }).click();
       await page.getByRole("dialog").getByRole("button", { name: "Publish to players" }).click();
       await expectLaunched(page);

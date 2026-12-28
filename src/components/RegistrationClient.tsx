@@ -65,6 +65,7 @@ import { HANDICAP_BODIES, bodyInProse, bodyShortLabel, handicapBody as bodyById 
 import Link from "@/components/RoomLink";
 import { EntryListAnswer } from "@/components/EntryListAnswer";
 import { ENTRIES_NOT_HEARD } from "@/lib/domain/left-out-words";
+import "./people-table.css";
 
 /** Each field change's refusal, or null where it is open (`fieldDoors`). */
 export type FieldDoors = Record<FieldChange, string | null>;
@@ -883,7 +884,7 @@ export function RegistrationClient({
           )}
         </div>
         <div className="table-scroll">
-          <table className="table" style={{ fontSize: 13 }}>
+          <table className="table people-entries" style={{ fontSize: 13 }}>
             <thead>
               <tr>
                 <th style={{ width: 26 }}>
@@ -894,10 +895,8 @@ export function RegistrationClient({
                 </th>
                 <th style={{ width: 32 }}>#</th>
                 <th>Player</th>
-                {showTees && <th style={{ minWidth: 108 }}>Tees</th>}
+                {showTees && <th>Tees</th>}
                 <th style={{ width: 96, textAlign: "right" }}>Hcp</th>
-                <th>Email</th>
-                <th>Phone</th>
                 {showFlight && <th>Flight</th>}
                 <th style={{ width: 44 }} />
               </tr>
@@ -908,7 +907,7 @@ export function RegistrationClient({
                 <tr>
                   <td><input type="checkbox" aria-label={`Select ${p.name}`} checked={selected.has(p.id)} onChange={() => toggleSelect(p.id)} /></td>
                   <td className="text-muted">{i + 1}</td>
-                  <td style={{ fontWeight: 500 }}>
+                  <td className="people-name" style={{ fontWeight: 500 }}>
                     {p.name}
                     <StandingTags p={p} />
                     <PromotedBadge promotedAt={p.promotedAt} />
@@ -918,6 +917,58 @@ export function RegistrationClient({
                     {p.homeClub ? (
                       <div className="text-muted" style={{ fontSize: 13, fontWeight: 400 }}>{p.homeClub}</div>
                     ) : null}
+                    {/* THE ADDRESS AND THE PHONE UNDER THE NAME, as Members has them (27 Dec 2026): in columns of their own they
+                        made the table 973px, and beside the Add box a 1280 window leaves it 582. Muted by its style, as the tick below is. */}
+                    <div className="people-reach">
+                      {/* A GUEST HAS NO EMAIL HERE (2026-11-07): one would make a sign-in
+                          account and hand the entry to whoever holds the address. */}
+                      {isGuest(p) ? (
+                        /* A GUEST'S WAY IN IS THEIR PLAYER LINK (J39/J40): no email, no app.
+                           The panel opens under the row; the code is fetched only by a press. */
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          style={{ fontSize: 13, padding: "3px 8px", whiteSpace: "nowrap" }}
+                          aria-expanded={linkFor === p.id}
+                          aria-label={`${PLAYER_LINK_WORDS.panelButton} for ${p.name}`}
+                          onClick={() => setLinkFor((v) => (v === p.id ? null : p.id))}
+                        >
+                          <Icon name="link" /> {PLAYER_LINK_WORDS.panelButton}
+                        </button>
+                      ) : (
+                      <input
+                        className="input"
+                        type="email"
+                        maxLength={EMAIL_MAX}
+                        defaultValue={p.email ?? ""}
+                        disabled={pending || !!doors.edit}
+                        aria-describedby={doors.edit ? lockSaid : undefined}
+                        placeholder="Add email"
+                        style={{
+                          padding: "3px 6px",
+                          fontSize: 13,
+                        }}
+                        // The consequence in the accessible NAME rather than a
+                        // `title`, which never appears on a touch device. A
+                        // member may play without an email (2026-11-07), so it
+                        // is a fact ("No email yet"), not an alarm.
+                        aria-label={p.email ? `Email for ${p.name}` : `Email for ${p.name} — ${NO_EMAIL_YET}`}
+                        onKeyDown={leaveOnEnter}
+                        onInput={(e) => {
+                          if (!emailShown.current.has(e.currentTarget)) emailShown.current.set(e.currentTarget, e.currentTarget.defaultValue);
+                        }}
+                        onBlur={(e) => {
+                          const shown = emailShown.current.get(e.target);
+                          emailShown.current.delete(e.target);
+                          // Not typed in: nothing travels. Typed: with the address the box showed when the typing began, so one another screen
+                          // saved meanwhile is refused naming it, never stored over unseen (D19-UNTOUCHED-BOX, rule 2 for an entry's email).
+                          if (shown === undefined) return;
+                          commitUpdate(p.id, { email: e.target.value.trim(), saw: { email: shown } });
+                        }}
+                      />
+                      )}
+                      {p.phone && <span>{p.phone}</span>}
+                    </div>
                     {/* ON THE ENTRY, NOT THE REPORT (2026-10-24): signed out — the public
                         board, the public report, a share card — this player is "Player
                         (name withheld)"; the field and the staff see the name. Not behind
@@ -957,7 +1008,7 @@ export function RegistrationClient({
                         // to about thirty pixels: the control rendered as
                         // “Bl…” and “Re”, which is a tee nobody can read and a
                         // choice nobody can make.
-                        style={{ width: 100, padding: "3px 4px", fontSize: 13 }}
+                        style={{ width: 88 }}
                         onChange={(e) => commitTee(p.id, e.target.value || null, p.teeId ?? null)}
                       >
                         {/* WHAT THIS PLAYER PLAYS IF LEFT ALONE, and whose decision
@@ -996,7 +1047,7 @@ export function RegistrationClient({
                         // refuses it, by the same door: a completed tournament's field is as it finished.
                         disabled={pending || !!doors.index}
                         aria-describedby={doors.index ? lockSaid : undefined}
-                        style={{ width: 56, padding: "3px 4px", textAlign: "right", fontVariantNumeric: "tabular-nums" }}
+                        style={{ width: 52, padding: "3px 4px", textAlign: "right", fontVariantNumeric: "tabular-nums" }}
                         onKeyDown={leaveOnEnter}
                         onInput={(e) => {
                           if (!indexShown.current.has(e.currentTarget)) indexShown.current.set(e.currentTarget, { figure: p.handicap, kind: p.handicapType === "9" ? "9" : "18" });
@@ -1029,7 +1080,7 @@ export function RegistrationClient({
                         // is a detail of the entry (`updateSignup`), so it is shut where that door is, and says why.
                         disabled={pending || !!(hasIndex(p) ? doors.index : doors.edit)}
                         aria-describedby={(hasIndex(p) ? doors.index : doors.edit) ? lockSaid : undefined}
-                        style={{ width: 46, padding: "3px 2px", fontSize: 13 }}
+                        style={{ width: 48, paddingLeft: 3 }}
                         onFocus={(e) => kindShown.current.set(e.currentTarget, { figure: p.handicap, kind: p.handicapType === "9" ? "9" : "18" })}
                         onPointerDown={(e) => kindShown.current.set(e.currentTarget, { figure: p.handicap, kind: p.handicapType === "9" ? "9" : "18" })}
                         onKeyDown={(e) => kindShown.current.set(e.currentTarget, { figure: p.handicap, kind: p.handicapType === "9" ? "9" : "18" })}
@@ -1061,57 +1112,6 @@ export function RegistrationClient({
                       </select>
                     </div>
                   </td>
-                  <td style={{ fontSize: 13 }}>
-                    {/* A GUEST HAS NO EMAIL HERE (2026-11-07): one would make a sign-in
-                        account and hand the entry to whoever holds the address. */}
-                    {isGuest(p) ? (
-                      /* A GUEST'S WAY IN IS THEIR PLAYER LINK (J39/J40): no email, no app.
-                         The panel opens under the row; the code is fetched only by a press. */
-                      <button
-                        type="button"
-                        className="btn btn-secondary"
-                        style={{ fontSize: 13, padding: "3px 8px", whiteSpace: "nowrap" }}
-                        aria-expanded={linkFor === p.id}
-                        aria-label={`${PLAYER_LINK_WORDS.panelButton} for ${p.name}`}
-                        onClick={() => setLinkFor((v) => (v === p.id ? null : p.id))}
-                      >
-                        <Icon name="link" /> {PLAYER_LINK_WORDS.panelButton}
-                      </button>
-                    ) : (
-                    <input
-                      className="input"
-                      type="email"
-                      maxLength={EMAIL_MAX}
-                      defaultValue={p.email ?? ""}
-                      disabled={pending || !!doors.edit}
-                      aria-describedby={doors.edit ? lockSaid : undefined}
-                      placeholder="Add email"
-                      style={{
-                        padding: "3px 6px",
-                        fontSize: 13,
-                        width: 150,
-                      }}
-                      // The consequence in the accessible NAME rather than a
-                      // `title`, which never appears on a touch device. A
-                      // member may play without an email (2026-11-07), so it
-                      // is a fact ("No email yet"), not an alarm.
-                      aria-label={p.email ? `Email for ${p.name}` : `Email for ${p.name} — ${NO_EMAIL_YET}`}
-                      onKeyDown={leaveOnEnter}
-                      onInput={(e) => {
-                        if (!emailShown.current.has(e.currentTarget)) emailShown.current.set(e.currentTarget, e.currentTarget.defaultValue);
-                      }}
-                      onBlur={(e) => {
-                        const shown = emailShown.current.get(e.target);
-                        emailShown.current.delete(e.target);
-                        // Not typed in: nothing travels. Typed: with the address the box showed when the typing began, so one another screen
-                        // saved meanwhile is refused naming it, never stored over unseen (D19-UNTOUCHED-BOX, rule 2 for an entry's email).
-                        if (shown === undefined) return;
-                        commitUpdate(p.id, { email: e.target.value.trim(), saw: { email: shown } });
-                      }}
-                    />
-                    )}
-                  </td>
-                  <td className="text-muted" style={{ fontSize: 13 }}>{p.phone || "—"}</td>
                   {showFlight && (
                     <td>
                       {/* A LATE ENTRANT IN NO FLIGHT is offered one here (day-of field
@@ -1127,7 +1127,7 @@ export function RegistrationClient({
                           aria-label={`Flight for ${p.name}`}
                           value=""
                           disabled={pending}
-                          style={{ width: 130, padding: "3px 4px", fontSize: 13 }}
+                          style={{ width: 116 }}
                           onChange={(e) => e.target.value && place(p, e.target.value)}
                         >
                           <option value="">Choose a flight</option>
@@ -1145,7 +1145,7 @@ export function RegistrationClient({
                             aria-label={`Flight for ${p.name}`}
                             value={remainingPick?.playerId === p.id ? remainingPick.groupId : ""}
                             disabled={pending}
-                            style={{ width: 130, padding: "3px 4px", fontSize: 13 }}
+                            style={{ width: 116 }}
                             onChange={(e) => setRemainingPick(e.target.value ? { playerId: p.id, groupId: e.target.value } : null)}
                           >
                             <option value="">Choose a flight</option>
@@ -1252,7 +1252,7 @@ export function RegistrationClient({
                 </Fragment>
               ))}
               {rows.length === 0 && (
-                <tr><td colSpan={showFlight ? 8 : 7} className="text-muted" style={{ padding: "10px 6px" }}>None yet.</td></tr>
+                <tr><td colSpan={5 + (showTees ? 1 : 0) + (showFlight ? 1 : 0)} className="text-muted" style={{ padding: "10px 6px" }}>None yet.</td></tr>
               )}
             </tbody>
           </table>

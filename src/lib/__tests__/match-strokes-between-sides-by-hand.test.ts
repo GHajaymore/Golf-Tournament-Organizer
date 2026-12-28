@@ -27,7 +27,8 @@ vi.mock("@/lib/db", () => {
     get: (_t, model: string, itself: unknown): any => model === "$transaction" ? inOne(itself) : model === "$queryRaw" ? locked : model === "$executeRaw" ? async () => 0 : ({
       createMany: async (a: Row) => { (db.t[model] ??= []).push(...a.data.map((d: Row) => ({ override: null, ...d }))); return { count: a.data.length }; },
       findMany: async (a: Row = {}) => (db.t[model] ?? []).filter((r) => matches(r, a.where)),
-      findFirst: async (a: Row = {}) => (db.t[model] ?? []).find((r) => matches(r, a.where)) ?? null,
+      // A copy, as a database answers: what a caller read stays as it was read, whatever is written after.
+      findFirst: async (a: Row = {}) => { const row = (db.t[model] ?? []).find((r) => matches(r, a.where)); return row ? { ...row } : null; },
       findUnique: async (a: Row = {}) => (db.t[model] ?? []).find((r) => matches(r, a.where)) ?? null,
       findUniqueOrThrow: async (a: Row = {}) => (db.t[model] ?? []).find((r) => matches(r, a.where))!,
       count: async (a: Row = {}) => (db.t[model] ?? []).filter((r) => matches(r, a.where)).length,

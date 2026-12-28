@@ -895,6 +895,7 @@ test("PART B, the player: the four-ball card at the desk: three sides, a partner
     await desk.goto(`/dashboard?bust=${Date.now()}`);
     const launch = desk.getByRole("button", { name: "Publish to players" }).first();
     await expect(launch, "Publish to players is not offered").toBeEnabled({ timeout: 30_000 });
+    await live(launch, "Publish to players");
     await launch.click();
     await desk.getByRole("dialog").getByRole("button", { name: "Publish to players" }).click();
     await expect.poll(async () => (await prisma.event.findUniqueOrThrow({ where: { id: eventId } })).status, { timeout: 30_000, message: "the press did not launch it" }).toBe("live");
