@@ -53,6 +53,7 @@ import { NamesakeAsk } from "./NamesakeAsk";
 import { RetentionNotice } from "./RetentionNotice";
 import Link from "@/components/RoomLink";
 import { useKeepingPreview } from "@/lib/use-keeping-preview";
+import { bringIntoView } from "@/lib/bring-into-view";
 
 /** The four doors that draw this form, and only they (`one-create-four-doors.test.ts`). It owns no route. */
 export type CreateDoor = "gate" | "events" | "new" | "home";
@@ -741,7 +742,7 @@ function CreateForm({
       dock={<Dock line={line} press={press} />}
     >
       {nameOwed && (
-        <p id={`${fid}-name-says`} role="alert" className="cr-name-says" data-create-name-says>
+        <p id={`${fid}-name-says`} role="alert" className="cr-name-says" data-create-name-says ref={bringIntoView}>
           {refusal}
         </p>
       )}

@@ -239,7 +239,8 @@ test.describe("the new rooms keep their word", () => {
         const rows = page.locator(".events-table tbody tr");
         await expect(rows).toHaveCount(2);
         const drawn = () =>
-          page.locator(".events-table").evaluate((el) => {
+          page.evaluate(() => {
+            const el = document.querySelector(".events-table") as HTMLElement;
             const show = (s: string) => [...new Set([...el.querySelectorAll(s)].map((x) => getComputedStyle(x).display))];
             const heads = [...el.querySelectorAll("thead th")].map((h) => Math.round(h.getBoundingClientRect().height));
             return { table: getComputedStyle(el).display, rows: show("tbody tr"), cells: show("tbody td"), headings: heads.length > 0 && heads.every((h) => h > 1) };
@@ -249,7 +250,8 @@ test.describe("the new rooms keep their word", () => {
           return;
         }
         expect(await drawn()).toMatchObject({ table: "block", rows: ["block"], cells: ["block"] });
-        const cut = await page.locator(".events-scroll").evaluate((box) => {
+        const cut = await page.evaluate(() => {
+          const box = document.querySelector(".events-scroll") as HTMLElement;
           const edge = box.getBoundingClientRect();
           return [...box.querySelectorAll<HTMLElement>("td, button, a")]
             .map((el) => ({ says: (el.innerText || el.getAttribute("aria-label") || el.tagName).slice(0, 40), r: el.getBoundingClientRect() }))

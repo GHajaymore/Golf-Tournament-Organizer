@@ -224,9 +224,9 @@ describe("what is played, printed from the draft", () => {
     expect(setup.settings, "two knockout starts with different settings").toEqual(start.settings);
     const knockout = faces({ shape: "knockout" });
     expect([knockout.what.answer, knockout.when.answer]).toEqual(["A knockout, match play", `From ${formatDay("2026-12-05", "en-US")}`]);
-    // The draw is not stored by a create, so the row says what happens until somebody chooses; a medal has no such line.
+    // The draw is not stored by a create, so the row says what happens until somebody chooses; one round says how it is played.
     expect(knockout.what.detail).toBe("The draw: by handicap, lowest first, unless you choose another way on Bracket before you publish");
-    expect(faces().what.detail).toBe("");
+    expect(faces().what.detail).toBe("Stableford, 18 holes. Net");
     expect(startingName(a, "uk", "match")).toBe("Match Play Knockout");
   });
 

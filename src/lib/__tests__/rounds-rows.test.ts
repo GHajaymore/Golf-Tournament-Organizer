@@ -25,7 +25,6 @@ import {
   cupTieFace,
   customiseHolds,
   customiseRoundsTitle,
-  cutCountSays,
   cutFace,
   cutRounds,
   drawFace,
@@ -344,14 +343,14 @@ describe("the cut and the carried points", () => {
   // two of each is 2 + 2 = 4. Across the field the top two is 2. 40% of eight is 3.2, and a part of a player is a player: 4.
   // Sixteen places for eight players is all eight. Holds `sentences(count, …)` in `cutFace`: without it every detail here is "".
   it("says how many of those entered go through, under the answer", () => {
-    const cut = (over: object, flights = 1) => faceOf([round(1), round(2, { cut: { cutEnabled: true, cutCount: 2, ...over } })], { entered: 8, flights });
+    const cut = (over: object, flights = 1, entered = 8) => faceOf([round(1), round(2, { cut: { cutEnabled: true, cutCount: 2, ...over } })], { entered, flights });
     expect(said(cut({ cutScope: "perFlight" }, 2))).toEqual(["Top 2 in each flight and ties play Round 2", "4 of the 8 entered"]);
     expect(said(cut({}, 2))).toEqual(["Top 2 and ties play Round 2", "2 of the 8 entered"]);
     expect(said(cut({ cutMode: "percent", cutPercent: 40 }))?.[1]).toBe("4 of the 8 entered");
     expect(said(cut({ cutCount: 16 }))?.[1]).toBe("8 of the 8 entered");
     expect(said(cut({ cutTies: "playoff" }))?.[1], "the tie's own sentence is kept after it").toBe("2 of the 8 entered. A tie for the last place: a play-off.");
     expect(said(faceOf([round(1), round(2)], { entered: 8, flights: 1 }))?.[1], "no cut, no count").toBe("");
-    expect(cutCountSays(4, 0), "nobody entered: no count of nothing").toBe("");
+    expect(said(cut({}, 1, 0))?.[1], "nobody entered: no count of nothing").toBe("");
   });
 
   it("two rounds of cards always have the line, one round never, pairs and a knockout never", () => {

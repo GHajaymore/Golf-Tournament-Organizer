@@ -23,6 +23,7 @@ test("a launched tournament's setup reads short, and every explanation is one ta
   const details = new EventScreen(page);
   if ((await faceDrawn(page, "event", "Event details", { old: main.getByText(/^Setup checklist · /), new: details.root() })) === "new") {
     await details.ready();
+    await expect(details.row("name")).toBeVisible();
     // No checklist: where the event is stands beside the card at a desk, one stop of it the Now, and on a phone the card's own foot says it.
     await expect(main.getByText(/Setup checklist/)).toHaveCount(0);
     if (page.viewportSize()!.width > 820) {

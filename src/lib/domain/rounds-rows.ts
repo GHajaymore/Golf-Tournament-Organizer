@@ -326,7 +326,7 @@ export const CUT_TIE_SAYS: Record<CutTieRule, string> = { ties: "Everyone tied g
 const CUT_TIE_DETAIL: Record<CutTieRule, string> = { ties: "", playoff: "A tie for the last place: a play-off.", countback: "A tie for the last place: countback." };
 
 /** "4 of the 8 entered": the count a committee checks, under the cut's answer. Nobody entered yet: no count of nothing. */
-export const cutCountSays = (survivors: number, entered: number): string => (entered > 0 ? `${survivors} of the ${entered} entered` : "");
+const cutCountSays = (survivors: number, entered: number): string => (entered > 0 ? `${survivors} of the ${entered} entered` : "");
 
 /**
  * `field`: how many are entered and in how many flights. REQUIRED: the count under the answer is the figure the cut's own control
@@ -338,7 +338,7 @@ export function cutFace(into: readonly { label: string; round: CutRound }[], tot
     const cut = cutRuleOf(r);
     const rule = cutRuleWords(cut, tie === "ties");
     const off = `Everyone plays ${label}`;
-    const count = cutCountSays(cutEnteredSurvivors({ mode: cut.mode, count: r.cutCount, percent: r.cutPercent, perFlight: r.cutScope === "perFlight" }, field.entered, field.flights).survivors, field.entered);
+    const count = cutCountSays(cutEnteredSurvivors({ ...cut, perFlight: cut.scope === "perFlight" }, field.entered, field.flights).survivors, field.entered);
     return face({ value: r.cutEnabled ? `${r.cutMode}|${cut.mode === "percent" ? r.cutPercent : r.cutCount}|${r.cutScope}|${tie}` : "off", answer: r.cutEnabled ? `${rule} play ${label}` : off, detail: r.cutEnabled ? sentences(count, CUT_TIE_DETAIL[tie]) : "", short: r.cutEnabled ? lowered(rule) : "everyone", dflt: { value: "off", source: "standard" }, standardShort: "everyone plays", standardSays: `The standard: everyone plays ${label}` });
   };
   if (into.length === 1) return one(into[0]);

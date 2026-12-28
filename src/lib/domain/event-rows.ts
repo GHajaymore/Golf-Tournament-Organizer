@@ -353,7 +353,7 @@ export interface EntriesDoor {
   href: string;
   after: string;
 }
-export const entriesDoor = (name: string): EntriesDoor => ({ before: "Entry dates and places are set on ", name, href: "/registration", after: "." });
+const entriesDoor = (name: string): EntriesDoor => ({ before: "Entry dates and places are set on ", name, href: "/registration", after: "." });
 
 /**
  * WHAT AN OPEN LINE SHOWS OF EACH OF ITS ANSWERS (the Principal Engineer's L3, ruled by the UI/UX Lead 28 Dec 2026). A draft opens
