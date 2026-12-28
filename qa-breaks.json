@@ -1,0 +1,14 @@
+[
+  {
+    "what": "PC24 the lost answer is swallowed and the round's own line goes as soon as a course is picked: the screen stays up and calls the ask answered, with nothing heard from the club",
+    "file": "src/components/rounds/use-round-ctx.tsx",
+    "from": "      const res = await setStageCourse(stage.id, nextCourse, nine);\n",
+    "to": "      const res = await setStageCourse(stage.id, nextCourse, nine).catch(() => ({ ok: true }) as Awaited<ReturnType<typeof setStageCourse>>);\n",
+    "also": [
+      { "from": "\n    stage,\n", "to": "\n    stage: courseId ? { ...stage, courseOwed: undefined } : stage,\n" }
+    ],
+    "spec": "e2e/publish-asks-a-rounds-course.spec.ts",
+    "grep": "PC24",
+    "project": "desktop"
+  }
+]
