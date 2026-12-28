@@ -176,7 +176,7 @@ function targeted(layers, area) {
   const out = [];
   for (const layer of layers) {
     if (layer.kind === "scenarios") {
-      // Only the area's own tournaments; an area with none plays none (the nightly plays all eleven).
+      // Only the area's own tournaments; an area with none plays none (the nightly plays all twelve).
       if (a.scenarios.length) out.push({ ...layer, only: a.scenarios, name: `${layer.name} — the area's ${a.scenarios.length} (TARGETED)`, reallyIs: `TARGETED (${a.name}): scenario${a.scenarios.length > 1 ? "s" : ""} ${a.scenarios.join(", ")} only — ${layer.reallyIs}` });
       continue;
     }
@@ -402,9 +402,9 @@ function everyLayer(abroad) {
       key: "scenarios",
       when: PR_AND_NIGHTLY,
       kind: "scenarios",
-      name: "Eleven tournaments, played",
+      name: "Twelve tournaments, played",
       standsFor: "the app doing its job: a full field entered, drawn, scored, cut, ranked and paid, in every kind of competition",
-      reallyIs: "eleven tournaments of 110 to 120 invented players each, run phase by phase through the screens, with the results checked against the Rules of Golf and the Rules of Handicapping rather than against the app",
+      reallyIs: "twelve tournaments, eleven of 110 to 120 invented players each and one ordinary Saturday medal of 24, run phase by phase through the screens, with the results checked against the Rules of Golf and the Rules of Handicapping rather than against the app",
       cannotSee: "a format or a rule no scenario plays — see SCENARIOS, and add one when the app gains a kind of competition; today none plays a one-competition Stableford with a no-return (B152-c: e2e/one-competition-or-a-season.spec.ts plays it with one player, until a scenario does)",
       cookies: "secure",
       minutes: 60,
@@ -515,7 +515,7 @@ export const TEXT_PARTS = 3;
  * twenty-five. It removes no test: the shards of a part are exactly the part,
  * and `qa-framework.test.ts` holds every share to be there once.
  *
- * A round is then about 47 parts for 40 machines. The eleven scenario parts
+ * A round is then about 47 parts for 40 machines. The twelve scenario parts
  * finish in a few minutes, so the last few parts wait about that long.
  *
  * RE-CUT 12 Dec 2026 (Ajay: "optimize it"): the longest part, not the number of machines, sets the end of a
@@ -828,6 +828,14 @@ export const SCENARIOS = [
     plays: "thirty flights of four, everyone plays everyone, results imported as final results only — each player's won, halved, lost and points added up independently and held against the table",
     phases: ["K1", "K2", "K3", "K4", "K5"],
     flags: `${ALWAYS}|${ENTERED}|${DRAWN}|${IMPORTED}|AWAY PAR WRONG|TEE HANDICAP WRONG|LEAGUE TABLE WRONG`,
+  },
+  {
+    key: "l",
+    file: "e2e/scenarios/l-saturday-medal-24.spec.ts",
+    name: "Saturday Medal, walked whole",
+    plays: "an ordinary club's net medal for 24 from Publish to the results shown: two sets of tees (one of a higher par), a plus handicap, four cards kept on phones (one with the signal lost and back), twenty typed at the desk, a withdrawal after nine, a card with a hole never holed out, a countback for second, the round closed, the results made final and three net prizes awarded — every figure held against a table worked by hand from the Rules",
+    phases: ["L1", "L2", "L3", "L4", "L5"],
+    flags: ALWAYS,
   },
 ];
 
