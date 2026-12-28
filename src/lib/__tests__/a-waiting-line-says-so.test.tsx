@@ -19,6 +19,7 @@ import { CurrencyProvider } from "@/components/CurrencyProvider";
 import { MoneyClient } from "@/components/MoneyClient";
 import { OrganizerLedger } from "@/components/OrganizerLedger";
 import type { MoneyView } from "@/lib/services/expenses";
+import { wordsOnThePage } from "./drawn-words";
 
 /**
  * A LINE THAT WAITS SAYS SO, AND HAS NO PRESS (row M12; the words of the Golf Product Lead's ruling of 24 Dec 2026).
@@ -64,7 +65,7 @@ const annToBea = (cents: number, waitsCents?: number): Line => ({
   ...(waitsCents === undefined ? {} : { waitsCents }),
 });
 /** The page as a person reads it: its words, with one space where the markup broke them. */
-const words = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ");
+const words = (html: string) => wordsOnThePage(html);
 const presses = (html: string) => html.match(/Mark settled\s*<\/button>/g)?.length ?? 0;
 const player = (view: MoneyView) => renderToStaticMarkup(<CurrencyProvider currency="USD" locale="en-US"><MoneyClient view={view} /></CurrencyProvider>);
 const treasurer = (view: MoneyView) => renderToStaticMarkup(<CurrencyProvider currency="USD" locale="en-US"><OrganizerLedger view={view} /></CurrencyProvider>);
