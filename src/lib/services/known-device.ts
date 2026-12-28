@@ -14,7 +14,7 @@ import { clientGuessGate } from "@/lib/rate-limit";
  * recommendations" — a code on a new device for organizers, and an email when
  * anybody signs in on one, before launch).
  *
- * A browser keeps a random value in a year-long HttpOnly cookie; `KnownDevice`
+ * A browser keeps a random value in an HttpOnly cookie kept for 400 days; `KnownDevice`
  * holds its hash against the person. A browser becomes known only when the
  * person has shown they hold the inbox (a code typed back, a reset finished
  * from its link) or has signed in on it with their password: never because a

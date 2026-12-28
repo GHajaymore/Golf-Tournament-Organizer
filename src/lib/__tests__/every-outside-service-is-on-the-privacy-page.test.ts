@@ -166,6 +166,12 @@ describe("every outside service the app talks to is named on the privacy page", 
     expect(processorList()).toContain("speech service");
   });
 
+  it("the days a browser is remembered for are the days its cookie is kept", () => {
+    const kept = readSource("src/lib/services/known-device.ts").match(/DEVICE_COOKIE_SECONDS = (\d+) \* 24 \* 60 \* 60;/)?.[1];
+    expect(kept, "CONTROL: the cookie's life is written in days").toBeTruthy();
+    expect(readSource(PRIVACY)).toContain(`Another remembers this browser for up to ${kept} days`);
+  });
+
   it("the day it last changed is written once, and the newest change and the foot of the page both read it", () => {
     const src = readSource(PRIVACY);
     const day = src.match(/const PRIVACY_CHANGED_ON = "(\d{1,2} [A-Z][a-z]+ \d{4})";/)?.[1];
