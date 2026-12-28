@@ -539,6 +539,16 @@ export function roundsLocks(x: { locks: readonly ScopeLock[]; scoring: readonly 
 }
 
 /**
+ * THE ROUND "Close Round N" OPENS ON (the Principal Engineer's L4): the one the address names, only where it is a round of THIS
+ * event; else the one the machine's own job is closing; else none. An id that is not one of the rounds (another event's, a round
+ * since removed, a hand-made address) never opens "On the day" on the first round by default.
+ */
+export function closingRound(asked: { open?: string; round?: string }, rounds: readonly { id: string }[], jobRound: string | null): string | null {
+  const named = asked.open === "close" && typeof asked.round === "string" && rounds.some((r) => r.id === asked.round) ? asked.round : null;
+  return named ?? jobRound;
+}
+
+/**
  * WHAT PRESSING A CONDITION DOES NOW (ruling 4, change 5). Before any score it is a choice: Change. Once every round it speaks for has
  * scores it puts right a mistake: Correct, the organizer's only. Nobody is offered a press the rounds rule refuses.
  */
