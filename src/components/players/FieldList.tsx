@@ -84,7 +84,7 @@ export interface FieldListProps {
 /** The dock's word while a player's row is open. */
 export const SAVE_PLAYER = "Save player";
 /** Said at the top of the card when a row is saved. */
-export const playerSaved = (name: string): string => `${name} saved.`;
+const playerSaved = (name: string): string => `${name} saved.`;
 /** In the list's place while the field is empty. */
 export const NOBODY_ENTERED = "Nobody has entered yet.";
 const NOT_SAVED = "Couldn't save that change.";
