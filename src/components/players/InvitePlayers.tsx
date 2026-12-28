@@ -3,6 +3,7 @@ import { useId, useRef, useState, useTransition } from "react";
 import { setInviteMessage } from "@/app/actions/tournament";
 import { Icon } from "@/components/Icon";
 import { SaveState, useSaveStatus } from "@/components/SaveState";
+import { bringIntoView } from "@/lib/bring-into-view";
 import { inWords } from "@/lib/press-in-words";
 import { suggestedInvite } from "@/lib/registration";
 import { useCopied } from "./PublicLink";
@@ -96,7 +97,7 @@ export function InvitePlayers({ url, event, archived }: InvitePlayersProps) {
         />
         <SaveState status={status} />
         {notSaved && (
-          <p role="alert" className="form-error e-refused">
+          <p role="alert" className="form-error e-refused" ref={bringIntoView}>
             {notSaved}
           </p>
         )}

@@ -5,6 +5,7 @@ import { GuestEntrySwitch } from "@/components/GuestEntryStaff";
 import { Icon } from "@/components/Icon";
 import { SignUpPoster } from "@/components/SignUpPoster";
 import { useCaughtUp } from "@/components/useAction";
+import { bringIntoView } from "@/lib/bring-into-view";
 import { PUBLIC_LINK } from "@/lib/domain/entries-terms";
 import { GUEST_WORDS } from "@/lib/domain/guest-entry";
 import { inWords } from "@/lib/press-in-words";
@@ -186,7 +187,7 @@ export function PublicLink({ url, entries, lineAbove, event, isAdmin, locked, ar
         </>
       )}
       {refused && (
-        <p role="alert" className="form-error e-refused">
+        <p role="alert" className="form-error e-refused" ref={bringIntoView}>
           {refused}
         </p>
       )}

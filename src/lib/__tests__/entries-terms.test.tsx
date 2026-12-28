@@ -149,11 +149,16 @@ const lost = () => new TypeError("Failed to fetch");
 const NO_DAY = { event: { regDeadline: "" } };
 
 beforeEach(() => {
+  // The page's own address, which the sign-up link is written on. The test's window has none, and an empty one keeps the link as it is stored.
+  vi.stubGlobal("location", { origin: "" });
   server.answers = {};
   server.sent = [];
   server.held = null;
 });
-afterEach(() => card?.close());
+afterEach(() => {
+  card?.close();
+  vi.unstubAllGlobals();
+});
 
 describe("the Entries line", () => {
   it("says whether entries are open and until when, where the day came from and the field, with one Change", () => {
