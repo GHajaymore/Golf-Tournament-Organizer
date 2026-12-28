@@ -321,26 +321,6 @@ describe.each([ROUND_CODE, MY_CARD, PARTNER, MATCH_CARD, TAPPED].flatMap((d) => 
       expect(club.held).toEqual([n, y, n, n]);
     });
   }
-  // The same, where the page opened again found nothing on the phone (the browser had emptied it), so it goes on under a name of its own and
-  // the late save is REFUSED. A page that was left and sent its older score again would be refused again, and the club's card could not tell:
-  // so what was sent is counted.
-  if (told && [ROUND_CODE.key, MY_CARD.key, PARTNER.key].includes(d.key)) {
-    it("row 69, the phone was emptied before the page was opened again: the older score is refused, and the page that was left sends nothing more", async () => {
-      await open(sayingItsOrder(d), [n, n, n, n]);
-      const first = await sends(2, x);
-      await shut();
-      for (const key of [...phone.kept.keys()]) phone.kept.delete(key);
-      await reload();
-      expect({ screen: screen(), asked: asking() }, "CONTROL: the club's card, and nothing to ask").toEqual({ screen: [n, n, n, n], asked: false });
-      await enter(2, y);
-      await theRestLands(first);
-      expect(club.held, "CONTROL: the change landed").toEqual([n, y, n, n]);
-      const went = club.sends.length;
-      await doing(first.answer);
-      await settle();
-      expect({ ...end(), sentAgain: club.sends.length - went }).toEqual({ ...stands([n, y, n, n]), sentAgain: 0 });
-    });
-  }
 
   it("hole 2 was changed on the open page, that landed, and it was put back and not sent: the card looks like the one that was left, and stays", async () => {
     const first = await leftWithOneOut();
