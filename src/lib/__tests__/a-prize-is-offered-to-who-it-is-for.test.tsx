@@ -200,11 +200,11 @@ describe("H12-2: a flight's prize is offered to the flight", () => {
     expect((await list("Flight A — Winner"))[0]).toBe("1. zz b1 · Flight A");
   });
 
-  it("a line that only opens with the flight's name is the club's own words, and is left alone", async () => {
+  it("a line that only opens with the flight's name is the club's own words: it is left alone, and the press says so", async () => {
     await draft();
     expect(await T.renameGroup("C", "Gold")).toEqual({ ok: true });
     for (const l of ["Gold medal", "Best net (Gold)"]) await T.addPrize(l, 50);
-    expect(await T.renameGroup("C", "Silver")).toEqual({ ok: true });
+    expect(await T.renameGroup("C", "Silver")).toEqual({ ok: true, said: "The prize “Gold medal” was left as typed. Check its name on Prizes." });
     expect(names()).toEqual(["Flight A — Winner", "Flight B — Winner", "Silver — Winner", "Gold medal", "Best net (Silver)"]);
   });
 
@@ -374,19 +374,20 @@ describe("H12-2: a flight's prize is offered to the flight", () => {
       expect(audit("regenerate-flights")).toEqual(["Made the flights again, with 1 prize line reworded, and 1 prize line already won left as typed"]);
     });
 
-    /* Typed with no dash, the line follows the rename and then cannot be told from the club's own words, so it is never written over. */
+    /* Typed with no dash, and only prize words after the name: it is the flight's, and goes with it at every press (QA ruling 20 Dec 2026). */
     const noDash = async () => {
       await uncarded("");
       await T.addPrize("Flight C best net", 25);
-      expect(await T.renameGroup("C", "Seniors")).toEqual({ ok: true });
+      expect(await T.renameGroup("C", "Seniors")).toMatchObject({ ok: true });
       expect(names(), "CONTROL: the rename took both lines with it").toEqual([...THREE.slice(0, 2), "Seniors — Winner", "Seniors best net"]);
     };
 
-    it("a line typed with no dash is left as it is, and that is said and recorded, once", async () => {
+    it("a line typed with no dash goes back to Flight C too, and its new words are said and recorded, once", async () => {
       await noDash();
-      expect(await again(3)).toEqual({ ok: true, said: `${IS_NOW} The prize “Seniors best net” was left as typed. Check its name on Prizes.` });
-      expect(names()).toEqual([...THREE, "Seniors best net"]);
-      expect(audit("regenerate-flights")).toEqual(["Made the flights again, with 1 prize line reworded, and 1 prize line not won left as typed"]);
+      const pressed = await again(3);
+      expect(names()).toEqual([...THREE, "Flight C best net"]);
+      expect(pressed).toEqual({ ok: true, said: expect.stringContaining("“Flight C best net”") });
+      expect(audit("regenerate-flights")).toEqual([expect.stringContaining("“Flight C best net”")]);
       expect(await again(3)).toEqual({ ok: true });
     });
 
@@ -461,15 +462,16 @@ describe("H12-2: a flight's prize is offered to the flight", () => {
       expect(recorded()).toMatch(/, with 1 prize line reworded$/);
     });
 
-    it("a division undone leaves two lines typed with no dash, and says how many", async () => {
+    it("a division undone takes two lines typed with no dash back to the First flight, and names their new words", async () => {
       await seniorsOfTheDraw(1);
       for (const l of ["Seniors best net", "Seniors best gross"]) await T.addPrize(l, 25);
-      expect(await T.clearFlights()).toEqual({
-        ok: true,
-        said: "The prize “Seniors — Winner” is now “First flight — Winner”. 2 prize lines named after a flight were left as typed. Check their names on Prizes.",
-      });
-      expect(names()).toEqual([...OF_THE_DRAW, "Seniors best net", "Seniors best gross"]);
-      expect(recorded()).toMatch(/, with 1 prize line reworded, and 2 prize lines not won left as typed$/);
+      const pressed = await T.clearFlights();
+      const now = ["First flight best net", "First flight best gross"];
+      expect(names()).toEqual([...OF_THE_DRAW, ...now]);
+      for (const l of now) {
+        expect(pressed).toEqual({ ok: true, said: expect.stringContaining(`“${l}”`) });
+        expect(recorded()).toContain(`“${l}”`);
+      }
     });
 
     it("divided again into two, the third flight's line takes its plain name back", async () => {
