@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 // `termsFor` sits beside the event's own reader, which holds the database: nothing here asks it anything.
 vi.mock("@/lib/db", () => ({ prisma: {} }));
 
+import { CONSOLE_SCREENS } from "../domain/console-merges";
 import { TEES_OWED_SAYS, publishLineFacts, type PublishRound } from "../domain/publish-line-facts";
 import { publishLines, type PublishLineFacts } from "../domain/publish-lines";
 import { DIFFERS, acrossRounds, allowanceFace, roundFace, strokeTiesFace, type CardRound } from "../domain/rounds-rows";
@@ -76,6 +77,16 @@ describe("a net medal: every line is the answer its own screen gives", () => {
       ["Allowance", "95% of course handicap"],
       ["Ties", "Countback"],
     ]);
+  });
+});
+
+describe("the Tees line with the tees chosen is owed before the new Home is switched on (the design of 28 Dec 2026, section 5)", () => {
+  it("while `home` is building a net round with its tees chosen may have no Tees line; the day it is on, this row must find one", () => {
+    const { facts } = factsOf([round(1)]);
+    // Green while the switch is off. In the switch-on pull request this goes red until Event details' Tees row is read by a
+    // service the box can ask (one rule, one place): she is then told which set a net event's handicaps are worked from.
+    if (CONSOLE_SCREENS.home === "building") expect(facts.tees).toBeNull();
+    else expect(facts.tees, "the new Home is on and the Publish box still says nothing of the tees chosen").not.toBeNull();
   });
 });
 
