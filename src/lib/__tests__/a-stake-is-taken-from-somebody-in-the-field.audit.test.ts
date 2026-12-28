@@ -191,4 +191,11 @@ describe("who is in, saved by the desk on a contest", () => {
     expect(await setContestEntrants(r.gameId, [r.e.id.Dot, r.e.id.Bea])).toMatchObject({ ok: true });
     expect(await paid("contest", r)).toEqual([r.e.id.Bea, r.e.id.Dot].sort());
   });
+
+  it("CONTROL: the same two, from a desk whose list was drawn before Dot's stake was in: taken, both stakes on record", async () => {
+    const r = await aGame("contest");
+    await signIn(r.e.eventId, SECRETARY);
+    expect(await setContestEntrants(r.gameId, [r.e.id.Dot, r.e.id.Bea], { saw: { playerIds: [] } })).toMatchObject({ ok: true });
+    expect(await paid("contest", r)).toEqual([r.e.id.Bea, r.e.id.Dot].sort());
+  });
 });
