@@ -205,7 +205,7 @@ export function pickerFor(
   const first = free[0];
   if (first && first.place != null) {
     const level = free.filter((o) => o.place === first.place);
-    if (level.length === 1) first.suggested = true;
+    if (level.length === 1) first.suggested = false;
     else if (!prize.winnerId) for (const o of level) o.undecided = true;
   }
   return { free, holding };
