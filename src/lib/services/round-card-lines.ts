@@ -218,10 +218,12 @@ function byCourse(at: readonly StandingAt[], named: ReadonlyMap<string, string>)
 /**
  * What stops a launch — see `launchCardsRefusal`. A round without its own card is one entry and its matches at courses with none are
  * another, naming the course THEY are at: which is put right on Event details or on Score entry, and never by moving the round.
+ *
+ * With `db`, the rows are the caller's transaction's: Publish asks it again once it holds the tournament (`publishToPlayersNow`).
  */
-export async function roundsMissingCards(eventId: string): Promise<({ stageId: string } & RoundWithoutCard)[]> {
+export async function roundsMissingCards(eventId: string, db: LockDb = prisma): Promise<({ stageId: string } & RoundWithoutCard)[]> {
   // `stageId` with the words, so the machine says WHICH round needs its card (J16).
-  return (await roundCardLines(eventId)).flatMap(({ stageId, label, course, unchosen, itself, matches }) => [
+  return (await roundCardLines(eventId, undefined, db)).flatMap(({ stageId, label, course, unchosen, itself, matches }) => [
     ...(itself === "missing" ? [{ stageId, label, course, ...(unchosen ? { unchosen } : {}) }] : []),
     ...(matches.length > 0 ? [{ stageId, label, course: matches[0].course, matches }] : []),
   ]);
