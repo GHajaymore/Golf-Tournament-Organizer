@@ -453,6 +453,22 @@ describe("Home's job: the one job said once, in the card (K7 piece H2)", () => {
   });
 });
 
+/* ------------------------------------------------------------------ what the layout hands Home's Dock */
+
+describe("the Publish box's facts reach Home's Dock from the layout, only where the new Home is shown", () => {
+  it("the layout mounts the provider under the one switch, and otherwise draws the page as it did", () => {
+    const layout = readSource("src/app/(app)/layout.tsx").replace(/\s+/g, " ");
+    expect(layout).toContain('{merges.has("home") ? <NowFactsProvider publish={press.publish} previewMode={previewMode}>{children}</NowFactsProvider> : children}');
+    expect(layout.match(/<NowFactsProvider/g)).toHaveLength(1);
+  });
+
+  it("the provider is a leaf: React and types, and no element of its own", () => {
+    const src = readSource("src/components/next/now-facts.tsx");
+    expect([...src.matchAll(/^\s*import\s+(?!type\s)[^;]*?from\s*["']([^"']+)["']/gm)].map((m) => m[1])).toEqual(["react"]);
+    expect(src).not.toMatch(/<(div|span|section)\b/);
+  });
+});
+
 /* ------------------------------------------------------------------ off means off */
 
 const PAGE = "src/app/(app)/dashboard/page.tsx";

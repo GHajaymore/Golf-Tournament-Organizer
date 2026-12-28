@@ -16,6 +16,7 @@ import { EventContextBar } from "@/components/EventContextBar";
 import { BackToTheRound } from "@/components/BackToTheRound";
 import { ConsolePlayStatus } from "@/components/ConsolePlayStatus";
 import { LifecycleStepperLazy } from "@/components/LifecycleStepperLazy";
+import { NowFactsProvider } from "@/components/next/now-facts";
 import { ConsoleFrameLazy } from "@/components/shell/ConsoleFrameLazy";
 import { PhoneBarLazy, PhoneFootLazy } from "@/components/shell/PhoneFrameLazy";
 import { PublishedLine } from "@/components/next/PublishedLine";
@@ -445,7 +446,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               the way out is — stay open (`domain/archive-read-only.ts`). */}
           {/* KEYED BY THE EVENT (its own key: the track beside it has another, and two siblings of one key are drawn over again): a refresh that finds another event open (a second tab) starts the screen afresh, so nothing typed
               for one event is left in a box on another's screen, where the press would be a right one for the wrong words. */}
-          <ArchiveReadOnly key={session.eventId} archived={archived !== null}>{children}</ArchiveReadOnly>
+          <ArchiveReadOnly key={session.eventId} archived={archived !== null}>
+            {/* THE PUBLISH BOX'S FACTS, HANDED DOWN TO HOME'S DOCK (K7, H2): only where the new Home is shown. Off, the tree is today's. */}
+            {merges.has("home") ? <NowFactsProvider publish={press.publish} previewMode={previewMode}>{children}</NowFactsProvider> : children}
+          </ArchiveReadOnly>
         </main>
       </div>
       {/* THE PHONE'S FOOT (RD-16): the Now line, the tabs and More, the last thing in the page. Without the new frame, the tab bar as it was. */}
