@@ -1,0 +1,20 @@
+[
+  {
+    "what": "Late style 1: Choose draws the create without the room's sheet",
+    "file": "src/app/choose/page.tsx",
+    "from": "import \"@/components/room/room.css\";\n",
+    "to": "\n",
+    "unit": [
+      "src/lib/__tests__/late-parts-bring-no-style.test.ts"
+    ]
+  },
+  {
+    "what": "Late style 2: the create form, which Home loads late, imports its own sheet again",
+    "file": "src/components/create/CreateEvent.tsx",
+    "from": "\"use client\";\nimport { useEffect, useId,",
+    "to": "\"use client\";\nimport \"./create.css\";\nimport { useEffect, useId,",
+    "unit": [
+      "src/lib/__tests__/late-parts-bring-no-style.test.ts"
+    ]
+  }
+]
