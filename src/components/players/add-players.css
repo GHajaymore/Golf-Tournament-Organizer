@@ -1,0 +1,258 @@
+/*
+ * "ADD PLAYERS" on the Entries room (S3 of K7, piece E3; measures from the UI/UX Lead's design of 27 Dec 2026, sections 2, 3 and 6).
+ *
+ * Scoped like card.css, room.css and entries.css: EVERY selector starts with [data-look="card"], which only RoomCard sets, and every
+ * colour is a var(--color-*) token. Held by add-players.test.tsx.
+ *
+ * The fold's own line and the choice of a way are the kit's (room.css: .r-more, .r-choice). What is here is the inside of a way: the
+ * members' list and the form's boxes. ONE SHAPE BY THE CARD'S WIDTH, never the screen's: the boxes stand one under another, and two
+ * across from 520. Nothing scrolls sideways and nothing cuts a name: every piece of words wraps. The members' list scrolls down
+ * inside its own frame, so 200 members do not push the field off the page.
+ */
+
+/* ---------- the fold's line: the kit's, and a finger's height ---------- */
+[data-look="card"] .a-fold-press {
+  min-height: 48px;
+}
+[data-look="card"] .a-ways {
+  min-width: 0;
+  padding: 6px 14px 4px;
+}
+[data-look="card"] .a-way {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 8px 14px 16px;
+}
+[data-look="card"] .a-way > * {
+  min-width: 0;
+  max-width: 100%;
+}
+/* Only there to shut the boxes while an add is out: it draws nothing. */
+[data-look="card"] .a-way > fieldset {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+[data-look="card"] .a-way > fieldset > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* ---------- words inside a way ---------- */
+[data-look="card"] .a-says {
+  min-width: 0;
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+[data-look="card"] .a-note {
+  min-width: 0;
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+/* A warning is its edge and its words, never only a colour. */
+[data-look="card"] .a-warn {
+  min-width: 0;
+  margin: 0;
+  padding-left: 10px;
+  border-left: 3px solid var(--color-warning);
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+[data-look="card"] .a-out {
+  min-width: 0;
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+[data-look="card"] .a-out > ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+[data-look="card"] .a-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 10px;
+  min-width: 0;
+}
+
+/* ---------- the members: a search, "Select all", and a row a member ---------- */
+[data-look="card"] .a-find {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  font-size: 16px;
+}
+[data-look="card"] .a-all,
+[data-look="card"] .a-member {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+  min-width: 0;
+  min-height: 48px;
+  cursor: pointer;
+}
+[data-look="card"] .a-all {
+  padding: 0 12px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+[data-look="card"] .a-members {
+  min-width: 0;
+  max-height: 340px;
+  overflow-y: auto;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px var(--color-rule-strong);
+}
+[data-look="card"] .a-member {
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--color-rule);
+}
+[data-look="card"] .a-member:last-child {
+  border-bottom: 0;
+}
+[data-look="card"] .a-all > input,
+[data-look="card"] .a-member > input {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  outline: none;
+  accent-color: var(--color-link);
+  cursor: pointer;
+}
+[data-look="card"] .a-all:has(input:focus-visible),
+[data-look="card"] .a-member:has(input:focus-visible) {
+  outline: 3px solid var(--color-link);
+  outline-offset: -3px;
+}
+[data-look="card"] .a-member:has(input:checked) {
+  background: var(--color-surface-2);
+}
+[data-look="card"] .a-who {
+  min-width: 0;
+}
+[data-look="card"] .a-name {
+  display: block;
+  min-width: 0;
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.28;
+  overflow-wrap: anywhere;
+}
+[data-look="card"] .a-line2 {
+  display: block;
+  min-width: 0;
+  margin-top: 2px;
+  font-size: 13.5px;
+  line-height: 1.35;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+/* What stops a member is said in the body colour and a heavier face, with its words: never only a colour. */
+[data-look="card"] .a-line2.is-stop {
+  font-weight: 650;
+  color: var(--color-text);
+}
+[data-look="card"] .a-figure {
+  min-width: 0;
+  font-size: 15px;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+[data-look="card"] .a-nobody {
+  min-width: 0;
+  margin: 0;
+  padding: 12px;
+  font-size: 15px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- somebody new: a caption over its box ---------- */
+[data-look="card"] .a-boxes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+[data-look="card"] .a-box {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+}
+[data-look="card"] .a-box.is-wide {
+  grid-column: 1 / -1;
+}
+[data-look="card"] .a-lab {
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+/* "optional", "required": said in words beside the caption, in the body's own case. */
+[data-look="card"] .a-lab > span {
+  font-weight: 450;
+  letter-spacing: 0;
+  text-transform: none;
+}
+[data-look="card"] .a-box input,
+[data-look="card"] .a-box select {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  font-size: 16px;
+}
+/* The kit's choice sits under its caption with no gap of its own. */
+[data-look="card"] .a-box .r-choice {
+  margin-top: 0;
+}
+[data-look="card"] .a-way .r-press {
+  justify-content: flex-start;
+  justify-self: start;
+  padding: 0 8px 0 0;
+  text-align: start;
+}
+
+/* A finger: every quiet press inside a way is 48 high. */
+@media (pointer: coarse) {
+  [data-look="card"] .a-way .r-press {
+    min-height: 48px;
+    min-width: 48px;
+  }
+}
+
+/* ---------- from 520: two boxes across, and the desk's padding ---------- */
+@container (min-width: 520px) {
+  [data-look="card"] .a-ways {
+    padding-left: 24px;
+    padding-right: 16px;
+  }
+  [data-look="card"] .a-way {
+    padding-left: 24px;
+    padding-right: 16px;
+  }
+  [data-look="card"] .a-boxes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 16px;
+  }
+}
