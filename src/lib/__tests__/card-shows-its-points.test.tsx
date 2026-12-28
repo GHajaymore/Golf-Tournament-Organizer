@@ -50,6 +50,17 @@ describe("the full card's totals", () => {
     expect(html).not.toContain("To par");
   });
 
+  // Golf ruling of 24 Dec 2026, no. 7: off 18 on a card with no stroke index the total is the dash, and never "0".
+  it("shows a dash for Points where the card has no stroke index and the player receives strokes", () => {
+    const bogeys = { ...props, strokes: [5, 5, 4, 6] as (number | null)[], playingHandicap: 18 };
+    const html = renderToStaticMarkup(<ScorecardTable {...bogeys} pointsTable="standard" courseName="zz links" />);
+    expect(html).toContain('aria-label="Points — — how it was worked out"');
+    expect(html).not.toMatch(/aria-label="Points -?\d+ — how it was worked out"/);
+    // CONTROL: off 0 the same four holes are four bogeys on par alone, 4 points.
+    const scratch = renderToStaticMarkup(<ScorecardTable {...bogeys} playingHandicap={0} pointsTable="standard" courseName="zz links" />);
+    expect(scratch).toContain('aria-label="Points 4 — how it was worked out"');
+  });
+
   it("shows To par on a strokes round (control)", () => {
     const html = renderToStaticMarkup(<ScorecardTable {...props} />);
     expect(html).toContain("To par");

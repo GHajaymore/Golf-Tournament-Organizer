@@ -246,7 +246,9 @@ describe("matrix cell: a card short of a par or an index scores nothing there, a
 
           for (const table of ["standard", "modified"] as PointsTable[]) {
             const byHand = gross.reduce((sum, g, i) => (scores(i) ? sum + pointsByHand(g, fullPars[i], want[i], table) : sum), 0);
-            expect(cardPoints(gross, c.pars, c.strokeIndex, drawn, ph, holes, table, { pickedUp: [], over: false }), `${c.name} off ${ph} ${table}`).toBe(byHand);
+            // No index on any hole and strokes to place: no figure at all, never the 0 that adding nothing came to (ruling of 24 Dec 2026, no. 7).
+            const nobodyCanSay = ph !== 0 && !c.siOn.some(Boolean);
+            expect(cardPoints(gross, c.pars, c.strokeIndex, drawn, ph, holes, table, { pickedUp: [], over: false }), `${c.name} off ${ph} ${table}`).toBe(nobodyCanSay ? null : byHand);
             cells += 1;
           }
 

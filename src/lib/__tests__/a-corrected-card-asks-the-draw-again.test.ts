@@ -195,7 +195,6 @@ describe("a score corrected after its round is closed asks the knockout draw aga
     /const stood = await resultsUnderAwards\([\w.]+, [\w.]+\);[\s\S]*takeBackAwardsIfChanged\([\w.]+, [\w.]+, stood, SCORE_CORRECTED, session\.playerName\);[\s\S]*await logAudit\([\s\S]*\n\s*await drawAgainIfClosed\(session\.eventId, [\w.]+, "round code"\);/;
   const MOVES_NO_AWARD: Record<string, string> = {
     "teams.ts reworkSideAllowance": "refuses a finished round itself (`reworkFinishedRefusal`)",
-    "committee-figure.ts correctRoundStrokes": "refuses a closed round itself (`correctionClosedSaid`)",
     "tournament.ts setRoundHandicapOverride": "refused once a card is in (`roundHasReturnedCard`)",
     "tournament.ts confirmMatch": "settles a dispute by letting the score stand",
     "tournament.ts approveScorecard": "settles a dispute by letting the score stand",
@@ -213,6 +212,36 @@ describe("a score corrected after its round is closed asks the knockout draw aga
     // CONTROL: one that leaves the prize standing is seen.
     const planted = writers({ "zz.ts": "\nexport async function zzSave() {\n  await writeScorecard({});\n  await drawAgainIfClosed(eventId, stageId);\n}\n" });
     expect(planted.filter(standsUnder).map((w) => w.name)).toEqual(["zz.ts zzSave"]);
+  });
+
+  /**
+   * AND WHAT A PLAYER PLAYS OFF IN THE ROUND (row M4, 27 Dec 2026). A net result moves with the strokes and not a score does, and a
+   * prize may be given on a round that is still open (a casual round; a knockout decided in its Final). So a door that writes a
+   * round's handicap row takes the prizes back, or is named here with why its write moves no result that can have been awarded.
+   * Read out of the source, so the next one written is red here until it does one or the other.
+   */
+  const WRITES_STROKES = /\b(prisma|tx|db)\.roundHandicap\.(upsert|create|createMany|update|updateMany|updateManyAndReturn|delete|deleteMany)\(/;
+  const STROKES_MOVE_NO_AWARD: Record<string, string> = {
+    "tournament.ts setRoundHandicapOverride": "refused once a card is in (`roundHasReturnedCard`): no result stands on the figure yet",
+    "tournament.ts applyRoundHandicapToRest": "writes only rounds nobody has a card in",
+    "tournament.ts clearRoundScores": "lets the round's figures follow the players again once every score is gone; whether the prizes are asked when a round is cleared is not this row's (written down on 27 Dec 2026)",
+    "tournament.ts updateSignup": "a casual round's handicap, before the row is frozen again by the next card; a prize given on a casual round is not asked here (written down on 27 Dec 2026)",
+  };
+
+  it("each door that writes a round's strokes takes back a prize given on them, or says why it need not", () => {
+    const doors = all.filter((w) => WRITES_STROKES.test(w.body));
+    expect(doors.map((w) => w.name), "CONTROL: the doors are found").toEqual(expect.arrayContaining(["committee-figure.ts correctRoundStrokes", "tournament.ts setRoundHandicapOverride"]));
+    expect(doors.filter((w) => standsUnder(w) && !STROKES_MOVE_NO_AWARD[w.name]).map((w) => w.name)).toEqual([]);
+    expect(Object.keys(STROKES_MOVE_NO_AWARD).filter((n) => !doors.some((w) => w.name === n && standsUnder(w))), "a name that has gone, or now takes it back").toEqual([]);
+    // The committee's correction: what the prizes stood on is read where the figure is written, behind the lock an award waits
+    // for, and before the write. The prizes are asked after it, and then the draw.
+    const correction = all.find((w) => w.name === "committee-figure.ts correctRoundStrokes")!.body;
+    expect(correction).toMatch(
+      /const stood = await whileSidesStand\(eventId, async \(tx\) => \{\s*const under = await resultsUnderAwards\(eventId, stageId, tx\);[\s\S]*await tx\.roundHandicap\.upsert\([\s\S]*return under;\s*\}\);[\s\S]*await takeBackAwardsIfChanged\(eventId, stageId, stood, STROKES_CORRECTED\);\s*await drawAgainIfClosed\(eventId, stageId\);/,
+    );
+    // CONTROL: one that writes the strokes and leaves the prize standing is seen.
+    const planted = writers({ "zz.ts": "\nexport async function zzGive() {\n  await tx.roundHandicap.upsert({});\n  await drawAgainIfClosed(eventId, stageId);\n}\n" });
+    expect(planted.filter((w) => WRITES_STROKES.test(w.body) && standsUnder(w)).map((w) => w.name)).toEqual(["zz.ts zzGive"]);
   });
 
   /**
@@ -274,9 +303,19 @@ describe("a score corrected after its round is closed asks the knockout draw aga
     expect(put).toMatch(/const stood = await resultsUnderAwards\(eventId, match\.stageId\);\s*const moved = await moveMatchTo\([\s\S]*if \(moved\.holes\) \{[\s\S]*takeBackAwardsIfChanged\(eventId, match\.stageId, stood, SCORE_CORRECTED[\s\S]*drawAgainIfClosed\(/);
   });
 
-  it("a corrected card tells the board, and then asks the prizes and the draw, for a round where a result moved", () => {
+  /**
+   * A MEDAL HAS NO MATCH TO MOVE (row N6, 27 Dec 2026): its board is added up off the card each time it is read. So a round is
+   * asked where a match moved OR the card it is scored on is another one after the save, and what its prizes stood on is read
+   * with every tournament at the course locked, before the card is written.
+   */
+  it("a corrected card tells the board, and then asks the prizes and the draw, for a round where a result moved or the card it is scored on did", () => {
     const write = readSource("src/lib/services/corrected-card.ts").split("export async function writeScoringCard(")[1].split(/\n\}\r?\n/)[0];
-    expect(write).toMatch(/if \(moved\) \{\s*boardChanged\(eventId\);\s*await takeBackAwardsIfChanged\(eventId, stageId, round\.stood, SCORE_CORRECTED\);\s*await drawAgainIfClosed\(eventId, stageId\);\s*\}/);
+    expect(write).toMatch(
+      /const reached = moved \|\| \(!over && round\.card !== \(await scoringCardOf\(eventId, stageId\)\)\);\s*if \(reached\) \{\s*boardChanged\(eventId\);\s*await takeBackAwardsIfChanged\(eventId, stageId, round\.stood, COURSE_CARD_CORRECTED\);\s*await drawAgainIfClosed\(eventId, stageId\);\s*\}/,
+    );
+    const at = ["await holdEveryTournamentAt(tx, courseId)", "round.stood = await resultsUnderAwards(round.eventId, round.stageId, tx);", "round.card = await scoringCardOf(round.eventId, round.stageId, tx);", "await toPlayOnTheCard(tx,", "tx.course.updateMany("].map((line) => write.indexOf(line));
+    expect(at.every((i) => i >= 0), "a step of the save is gone").toBe(true);
+    expect([...at].sort((a, b) => a - b), "locked, then read on the lock's own connection, then written").toEqual(at);
   });
 
   it("a course chosen for a round already scored is refused on a closed round, and writes only with the prizes taken back", () => {
