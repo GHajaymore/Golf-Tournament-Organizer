@@ -5,6 +5,7 @@ import { live } from "./live";
 import { overflowing } from "./overflow";
 import { watchPageErrors } from "./page-errors";
 import { signedInNow } from "../scripts/session-cookie.mjs";
+import { NOT_YET_SEEN_MS } from "../src/lib/domain/page-presses";
 
 /**
  * A MATCH IS CONFIRMED WHEN IT IS OVER, AND A CONFIRMATION IS NOT TAKEN OFF UNASKED (Golf Product Lead, 27 Dec 2026).
@@ -216,6 +217,9 @@ test("a desk that had not seen a confirmation is asked before its hole takes it 
 
     const oneUp = "AAHHHHB" + "H".repeat(roundHoles - 7);
     await test.step("desk 1 now shows Confirmed, so the same hole is not asked about: it goes in and is on the record", async () => {
+      // Keep has just drawn hole 7 halved again. A tap in its first half second is one nobody can have made having read it,
+      // and is refused as such (`page-presses.ts`), so this reads it first, as the person does.
+      await desk1.waitForTimeout(NOT_YET_SEEN_MS * 2);
       await give(7);
       await expect.poll(stored, { timeout: 20_000, message: `${at} the hole did not go in from a desk that shows Confirmed` }).toEqual({ holes: oneUp, status: "pending", by: "" });
       await expect(box, "a desk that had seen the confirmation was asked").toHaveCount(0);
