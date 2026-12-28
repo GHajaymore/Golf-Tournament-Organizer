@@ -242,7 +242,7 @@ onAComputer("On a narrow window, the reason stays in the part of the Members lis
   const { page } = world;
   await page.setViewportSize({ width: 720, height: 900 });
   const { press, words } = await aMemberWhoHasGone(world);
-  const list = page.locator("main table.people-members");
+  const list = page.locator("table.people-members");
   const listWindow = page.locator("main .table-scroll").filter({ has: list });
   const [drawn, shown] = [await list.boundingBox(), await listWindow.boundingBox()];
   if (!drawn || !shown) throw new Error("the Members list is not drawn");
