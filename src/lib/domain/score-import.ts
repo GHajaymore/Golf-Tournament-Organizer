@@ -21,34 +21,10 @@
  * wrong player is worse than no import at all.
  */
 
-import { parseCsv, splitCsvLine } from "../csv";
+import { parseCsv } from "../csv";
 import { marginRefusal } from "./match";
 import { lookupFormat } from "../formats";
 import { isStroke } from "./score-payload";
-
-/**
- * Commas, whatever the file arrived with.
- *
- * A straight copy out of Excel is TAB-separated, and a European CSV export is
- * semicolons — both parsed as one giant column and died with "no hole
- * columns found", which reads as the importer being broken rather than the
- * clipboard being Excel's. When the header line has no commas but does have
- * tabs or semicolons, that character is the delimiter; it is swapped for
- * commas outside quotes and the rest of the pipeline never knows.
- */
-export function normalizeDelimiters(csv: string): string {
-  const header = csv.split(/\r?\n/).find((l) => l.trim()) ?? "";
-  if (header.includes(",")) return csv;
-  const delim = header.includes("\t") ? "\t" : header.includes(";") ? ";" : null;
-  if (!delim) return csv;
-  let out = "";
-  let inQuotes = false;
-  for (const c of csv) {
-    if (c === '"') inQuotes = !inQuotes;
-    out += c === delim && !inQuotes ? "," : c;
-  }
-  return out;
-}
 
 export type ScoreImportShape = "strokes" | "net-strokes" | "hole-results" | "match-results";
 
@@ -425,7 +401,8 @@ export function parseScoreCsv(
     seen: 0,
   };
 
-  csv = normalizeDelimiters(csv);
+  // Tabs straight out of a spreadsheet, a club system's semicolons, or commas: the one reader decides, from the heading line
+  // (`delimiterOf` in csv.ts), as it does for a file of members or entries. This file had a rule of its own for it until K4-A.
   const table = parseCsv(csv);
   if (!table || table.rows.length === 0) {
     out.problems.push({ row: 1, message: "That file has no rows — check it saved as CSV." });
@@ -433,7 +410,7 @@ export function parseScoreCsv(
   }
   out.seen = table.rows.length;
 
-  const headers = firstLine(csv).map((h) => h.trim());
+  const headers = table.headers;
   const cols = holeColumns(headers, holes);
   const headerOf = (i: number) => headers[i] ?? "";
 
@@ -558,10 +535,4 @@ export function templateCsv(shape: ScoreImportShape, holes = 18): string {
   if (shape === "strokes" || shape === "net-strokes") return `Player,${nums}`;
   if (shape === "hole-results") return `Player A,Player B,${nums}`;
   return "Player A,Player B,Winner,Margin";
-}
-
-/** Exported for the importer's own preview, which shows the first line back. */
-export function firstLine(csv: string): string[] {
-  const line = csv.split(/\r?\n/).find((l) => l.trim());
-  return line ? splitCsvLine(line) : [];
 }

@@ -22,11 +22,14 @@ import {
   IMPORT_NOT_HEARD,
   NEW_NUMBERS_WAY_OUT,
   TELL_TWO_APART,
+  UNREAD_KEEPS_THEIRS,
   checkTheNameSay,
   emailNotSavedSay,
   linesLeftOutSay,
   mayBeNewNumbers,
   notAddedSay,
+  tooManyValuesSay,
+  unreadFiguresSay,
   type NameLines,
 } from "@/lib/domain/left-out-words";
 import { NamesSaid } from "./NamesSaid";
@@ -1127,6 +1130,9 @@ export function ImportSummary({
 }) {
   const bad = !!result.error;
   const leftOut = result.leftOut.length > 0;
+  // What the file's own cells did (K4-A): a line with too many values is left out too, and a handicap nobody could read is worth a look.
+  const overlong = result.tooManyValues;
+  const unread = result.unread;
   const parts = [
     result.imported > 0 ? `${result.imported} added` : "",
     result.updated > 0 ? `${result.updated} updated` : "",
@@ -1151,7 +1157,7 @@ export function ImportSummary({
         boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${bad ? "var(--color-danger)" : "var(--color-accent-2)"} 30%, transparent)`,
       }}
     >
-      <Icon name={bad || leftOut || result.checkTheName.length > 0 ? "ph ph-warning-circle" : "ph ph-check-circle"}
+      <Icon name={bad || leftOut || overlong || unread || result.checkTheName.length > 0 ? "ph ph-warning-circle" : "ph ph-check-circle"}
         style={{ fontSize: 15, marginTop: 1, flex: "none" }}
       />
       <div style={{ flex: 1, minWidth: 0 }}>
@@ -1159,12 +1165,22 @@ export function ImportSummary({
           result.error
         ) : (
           <>
-            {(parts.length > 0 || !leftOut) && (
+            {(parts.length > 0 || (!leftOut && !overlong)) && (
               <span>{parts.length ? parts.join(" · ") : "Nothing to import — every row was already on the roster."}</span>
             )}
             {leftOut && <NamesSaid say={linesLeftOutSay(result.leftOut)} />}
             {result.sameNameTwice && <div style={{ fontSize: 13, marginTop: 4 }}>{TELL_TWO_APART}</div>}
             {mayBeNewNumbers(result.leftOut) && <div style={{ fontSize: 13, marginTop: 4 }}>{NEW_NUMBERS_WAY_OUT}</div>}
+            {/* THE FILE'S OWN CELLS (K4-A, 27 Dec 2026): a line with too many values is left out and named; a handicap
+                nobody could read is named and left blank, never dropped in silence. Each cell is drawn as text. */}
+            {overlong && <div style={{ fontSize: 13, marginTop: 4, overflowWrap: "anywhere" }}>{tooManyValuesSay(overlong, "import")}</div>}
+            {unread && <NamesSaid say={unreadFiguresSay(unread, "members")} />}
+            {unread && result.unreadKept && <div style={{ fontSize: 13, marginTop: 4 }}>{UNREAD_KEEPS_THEIRS}</div>}
+            {result.columnsSaid?.map((said) => (
+              <div key={said} style={{ fontSize: 13, marginTop: 4, overflowWrap: "anywhere" }}>
+                {said}
+              </div>
+            ))}
             {result.emailNotSaved.length > 0 && <NamesSaid say={emailNotSavedSay(result.emailNotSaved)} />}
             {result.checkTheName.length > 0 && <NamesSaid say={checkTheNameSay(result.checkTheName)} />}
             {result.nineReplaced > 0 && (

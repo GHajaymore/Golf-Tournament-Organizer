@@ -214,10 +214,10 @@ import { closedRoundsMissedBy, fieldFactsFor, fieldRefusal, fieldVerdictFor } fr
 import { reserveWords, unplacedWords, warnWords, type FieldWarn } from "@/lib/domain/field-change";
 import { concessionRefusal, storedMatchIsOver } from "@/lib/domain/match";
 import { LEFT_THE_FIELD } from "@/lib/domain/left-the-field";
-import { parseCsv, csvRowsRefusal, hasNameColumn, cell, saidCell, type CsvTable } from "@/lib/csv";
+import { parseCsv, csvRowsRefusal, hasNameColumn, cell, saidCell, handicapCell, doubledColumns, type CsvTable } from "@/lib/csv";
 import { planCsvSignups, readChoices, tooManyOfOneName, maskEmail, maskHandicapId, type SignupRowPlan } from "@/lib/domain/csv-signups";
 import { GUEST, MEMBER, CODES_TURNED_ON, isGuest, readStanding, type EntryStanding, type StandingCheck } from "@/lib/domain/entry-standing";
-import { inOneLine, noMemberSay, tallyNames, type NameLines } from "@/lib/domain/left-out-words";
+import { inOneLine, lineSaid, linesSaid, noMemberSay, tallyNames, type LineSaid, type LinesSaid, type NameLines } from "@/lib/domain/left-out-words";
 import { HANDICAP_ID_MAX, heldIdWords, idKey, keepsHisPlace, leavesTheNameFree, namesakeInFieldWords, personKey, sameEntrant } from "@/lib/domain/entry-member";
 import { cloneSingleMatchRule, parseSingleMatchRule, singleMatchRuleRefusal } from "@/lib/domain/single-match";
 import { singleMatchFor, type SingleMatchView } from "@/lib/services/single-match";
@@ -1892,6 +1892,12 @@ export interface CsvImportResult {
   sameName?: NameLines[];
   /** Rows left out because a player of another name has their email. Never among the duplicates. Absent when there are none. */
   emailTaken?: NameLines[];
+  /** Handicaps the file gave that could not be read ("12..4", "54.1", "Scr"): the player was entered with none, and is named. Absent when there are none. */
+  unread?: LinesSaid;
+  /** Lines left out because they have more values than the file has headings (`tooManyValues`). Absent when there are none. */
+  tooManyValues?: LinesSaid;
+  /** What was done about one fact in two columns, one of them empty: "Mobile has nothing in it, so Phone was used." Absent when there is none. */
+  columnsSaid?: string[];
 }
 
 /** One row of the preview: what the import will do with it. Masked: the screen needs to recognise, not copy. */
@@ -1913,8 +1919,13 @@ export interface CsvPreviewRow {
   teeCheck: string | null;
 }
 
-/** `teeLine`: only for a file with a Tee column, the line above the rows saying what that column will do. */
-export type CsvPreviewResult = { ok: true; rows: CsvPreviewRow[]; teeLine?: string } | { ok: false; error: string };
+/**
+ * `teeLine`: only for a file with a Tee column, the line above the rows saying what that column will do. `unread`, `tooManyValues`
+ * and `columnsSaid` are what the import will answer of the same file (`CsvImportResult`), said before anything is entered.
+ */
+export type CsvPreviewResult =
+  | { ok: true; rows: CsvPreviewRow[]; teeLine?: string; unread?: LinesSaid; tooManyValues?: LinesSaid; columnsSaid?: string[] }
+  | { ok: false; error: string };
 
 /** The field as an entry list is judged against it, on the client it is handed: the import asks again under its lock, on the lock's own. */
 const fieldToJudge = (db: Prisma.TransactionClient, eventId: string) =>
@@ -1945,6 +1956,8 @@ async function readEntryList(
       judge: (field: FieldToJudge) => SignupRowPlan[];
       filedUnder: Set<string>;
       roster: HeldMember[];
+      /** One fact in two columns, one of them empty: which was used, to be said by the check and the import alike. */
+      columnsSaid: string[];
     }
 > {
   if (typeof csv !== "string") return { error: "The file is empty." };
@@ -1967,6 +1980,9 @@ async function readEntryList(
         'Couldn\'t find a name column in the header row. Expected a header like: name, handicap, email, phone — or first name and last name in separate columns.',
     };
   }
+  // One fact in two columns: refused where both hold anything, read and said where one is empty (`doubledColumns`). Before a row is read.
+  const doubled = doubledColumns(table);
+  if (doubled.refusal) return { error: doubled.refusal };
   // Before anything is written: a casual round cannot be imported past eight.
   const casualFull = await casualRoundFull(event, table.rows.length);
   if (casualFull) return { error: casualFull };
@@ -2004,8 +2020,12 @@ async function readEntryList(
   const plan = judge(entered);
   const oneName = tooManyOfOneName(plan);
   if (oneName) return { error: oneName };
-  return { table, plan, judge, filedUnder: membersAlreadyIn(entered, roster), roster };
+  return { table, plan, judge, filedUnder: membersAlreadyIn(entered, roster), roster, columnsSaid: doubled.said };
 }
+
+/** The lines of a file left out for having more values than headings, to name: the same of the same file at the check and at the import. */
+const overlongLines = (plan: readonly SignupRowPlan[]): LinesSaid | undefined =>
+  linesSaid(plan.filter((p) => p.skip === "too-many-values").map((p) => lineSaid(p.row, p.name)));
 
 /**
  * WHAT THE FILE WILL DO, BEFORE IT DOES IT ("Check the list"). Staff-only and
@@ -2026,15 +2046,15 @@ export async function previewCsvSignups(csv: string): Promise<CsvPreviewResult> 
    * will not be moved; the line above the rows says what the column does on this tournament.
    */
   const tees = read.table.columns.includes("preferredTee") ? await fileTeesFor(eventId, settingsOf(event).teePolicy) : null;
-  return {
-    ok: true,
-    ...(tees ? { teeLine: FILE_TEE_LINE[tees.state] } : {}),
-    rows: read.plan.map((p) => {
+  // The handicaps nobody can read, of the rows that will be entered: named here as the import will name them (`unreadFiguresSay`).
+  const unread: LineSaid[] = [];
+  const rows: CsvPreviewRow[] = read.plan.map((p) => {
       const said = tees ? saidCell(read.table, read.table.rows[p.row], "preferredTee") : "";
       const match = tees && !p.skip ? matchFileTee(said, tees) : null;
       // A row already in the field is skipped whole: the file never beats tees already set, by hand or otherwise.
       const teeCheck = tees && p.skip === "duplicate" && said ? inFieldTeeCheck(said, tees, p.onNoTees === true) : match ? fileTeeCheck(match) : null;
-      const hcp = parseHandicapInput(cell(read.table, read.table.rows[p.row], "handicap"));
+      const hcp = parseHandicapInput(handicapCell(read.table, read.table.rows[p.row]));
+      if (!hcp.ok && !p.skip) unread.push(lineSaid(p.row, p.name, handicapCell(read.table, read.table.rows[p.row])));
       // "6.8 (9)" where the file says nine holes: the list is checked on what will be stored, not on half of it.
       const handicapType = saidHandicapType(cell(read.table, read.table.rows[p.row], "handicapType")) ?? "18";
       return {
@@ -2051,7 +2071,14 @@ export async function previewCsvSignups(csv: string): Promise<CsvPreviewResult> 
         tee: match?.kind === "set" ? match.name : "",
         teeCheck,
       };
-    }),
+  });
+  return {
+    ok: true,
+    ...(tees ? { teeLine: FILE_TEE_LINE[tees.state] } : {}),
+    rows,
+    unread: linesSaid(unread),
+    tooManyValues: overlongLines(read.plan),
+    ...(read.columnsSaid.length ? { columnsSaid: read.columnsSaid } : {}),
   };
 }
 
@@ -2134,6 +2161,8 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
     gender: string;
     guest: boolean;
     emailDropped: boolean;
+    /** The handicap cell the reader could not read, to name once the line is entered. Null where it was read, or gave nothing. */
+    notRead: LineSaid | null;
   }> = [];
   for (const p of accepted) {
     const cols = table.rows[p.row];
@@ -2144,7 +2173,7 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
     // is 2.4, and a plus handicap is 2.4 the other way. An entry list is where
     // the club's better players arrive, so this is the importer where the sign
     // was wrong most often.
-    const hcp = parseHandicapInput(cell(table, cols, "handicap"));
+    const hcp = parseHandicapInput(handicapCell(table, cols));
     const handicap = hcp.ok ? hcp.value : 0;
     // An empty cell, no handicap column at all, or something unreadable are all
     // the absence of a handicap rather than a scratch one — and the roster has
@@ -2196,6 +2225,8 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
       gender: (await memberGender(memberId)) || saidCell(table, cols, "gender"),
       guest,
       emailDropped: p.emailDropped,
+      // Never in silence: he is entered with no handicap, and named with his line and the cell as it was written.
+      notRead: hcp.ok ? null : lineSaid(p.row, name, handicapCell(table, cols)),
     });
   }
 
@@ -2299,6 +2330,9 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
     ...(notLinked.length ? { notLinked } : {}),
     ...(sameName.length ? { sameName } : {}),
     ...(emailTaken.length ? { emailTaken } : {}),
+    unread: linesSaid(going.flatMap((line) => (line.notRead ? [line.notRead] : []))),
+    tooManyValues: overlongLines(plan),
+    ...(read.columnsSaid.length ? { columnsSaid: read.columnsSaid } : {}),
     ...(emailsDropped ? { emailsDropped } : {}),
     ...(codesTurnedOn ? { codesTurnedOn } : {}),
     ...(onFileTees ? { onFileTees } : {}),

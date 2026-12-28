@@ -13,8 +13,39 @@ import { idKey, numberKey, saysNothing } from "./domain/entry-member";
 import { standingWritten, type EntryStanding } from "./domain/entry-standing";
 import { DEFAULT_LOCALE } from "./domain/locale";
 
-/** Splits one CSV line, honouring quoted fields containing commas. */
-export function splitCsvLine(line: string): string[] {
+/** The character between the cells of a file: a comma, or what a club system in half of Europe and a paste from a spreadsheet write. */
+export type Delimiter = "," | ";" | "\t";
+
+/**
+ * WHICH CHARACTER SEPARATES THE CELLS (K4-A, 27 Dec 2026). ONE answer, asked once, of the HEADING line, by `parseCsv`.
+ *
+ * A club's system in Germany writes `Name;Email;Handicap`, and a copy out of a spreadsheet is separated by tabs. The whole heading
+ * was read as one column and the secretary was told her file has no Name column. The one of `;`, tab and `,` that the heading
+ * holds most of, counted OUTSIDE quotes, is the separator. A tie is the comma, which is what every file was read by before, and so
+ * is a heading of one column. Never asked of a row: a note with semicolons in it would turn a comma file into another file, and
+ * 12,4 in a semicolon file is a handicap and not two cells. Not a pipe, and not a setting she picks.
+ */
+export function delimiterOf(headingLine: string): Delimiter {
+  const seen: Record<Delimiter, number> = { ",": 0, ";": 0, "\t": 0 };
+  let inQuotes = false;
+  for (let i = 0; i < headingLine.length; i += 1) {
+    const c = headingLine[i];
+    if (c === '"') {
+      // A doubled quote inside a quoted heading is a quote, and leaves the state alone.
+      if (inQuotes && headingLine[i + 1] === '"') i += 1;
+      else inQuotes = !inQuotes;
+    } else if (!inQuotes && (c === "," || c === ";" || c === "\t")) seen[c] += 1;
+  }
+  if (seen[";"] > seen[","] && seen[";"] > seen["\t"]) return ";";
+  if (seen["\t"] > seen[","] && seen["\t"] > seen[";"]) return "\t";
+  return ",";
+}
+
+/**
+ * Splits one line of a file at the character it is TOLD, honouring quoted fields that contain it. The second argument is required:
+ * a caller that left it out would read a semicolon file as one column again.
+ */
+export function splitCsvLine(line: string, delimiter: Delimiter): string[] {
   const out: string[] = [];
   let cur = "";
   let inQuotes = false;
@@ -31,7 +62,7 @@ export function splitCsvLine(line: string): string[] {
       }
     } else if (c === '"') {
       inQuotes = true;
-    } else if (c === ",") {
+    } else if (c === delimiter) {
       out.push(cur);
       cur = "";
     } else {
@@ -107,9 +138,18 @@ export function matchColumn(header: string): string | null {
   return null;
 }
 
+/** A heading as the file wrote it: the byte-order mark a spreadsheet puts on the first one, and the spaces round it, aside. */
+function headingAsWritten(header: string): string {
+  return header.replace(/^\uFEFF/, "").trim();
+}
+
 export interface CsvTable {
   /** Field name per column position; null where the header wasn't recognised. */
   columns: (string | null)[];
+  /** The heading row as the file wrote it, trimmed, so a sentence can name a column the secretary will recognise. */
+  headers: string[];
+  /** The character between its cells (`delimiterOf`). Nothing else decides it again. */
+  delimiter: Delimiter;
   /** Data rows, already split. Header excluded. */
   rows: string[][];
 }
@@ -162,9 +202,13 @@ export function splitCsvRecords(csv: string): string[] {
 export function parseCsv(csv: string): CsvTable | null {
   const lines = splitCsvRecords(csv).filter((l) => l.trim() !== "");
   if (lines.length === 0) return null;
+  const delimiter = delimiterOf(lines[0]);
+  const header = splitCsvLine(lines[0], delimiter);
   return {
-    columns: splitCsvLine(lines[0]).map(matchColumn),
-    rows: lines.slice(1).map(splitCsvLine),
+    columns: header.map(matchColumn),
+    headers: header.map(headingAsWritten),
+    delimiter,
+    rows: lines.slice(1).map((l) => splitCsvLine(l, delimiter)),
   };
 }
 
@@ -221,6 +265,27 @@ export function emailCell(table: CsvTable, row: string[]): string {
 export function handicapIdCell(table: CsvTable, row: string[]): string {
   return cellHolding(table, row, "ghin", (v) => idKey(v) !== "");
 }
+/**
+ * THE HANDICAP CELL, FOR ALL THREE IMPORTING PLACES (K4-A, 27 Dec 2026): the member import, Check the list and the entry import. What
+ * it holds is read by the one reader (`parseHandicapInput`), and what that cannot read is named to the secretary. So "N/A" and the
+ * like are a blank here as in every other cell: nothing was given, nothing was lost, and nothing is named. And where "Handicap" says
+ * N/A beside an "Index" that holds the figure, the figure is the one read.
+ */
+export function handicapCell(table: CsvTable, row: string[]): string {
+  return saidCell(table, row, "handicap");
+}
+
+/**
+ * A LINE WITH MORE VALUES THAN THE FILE HAS HEADINGS (Golf Product Lead, 27 Dec 2026, no. 8). A handicap written 12,4 in a comma
+ * file, with no quotes round it, is two cells: it cannot be told from a fourth column, and reading the 12 gives her 0.4 of a stroke
+ * too few. The line is left out and named by every importer of people, and the rest of the file goes in. Empty cells after the last
+ * value are not values: a spreadsheet writes them for columns that once held something.
+ */
+export function tooManyValues(table: CsvTable, row: string[]): boolean {
+  let values = row.length;
+  while (values > 0 && row[values - 1].trim() === "") values -= 1;
+  return values > table.columns.length;
+}
 export function memberNumberCell(table: CsvTable, row: string[]): string {
   return cellHolding(table, row, "memberNumber", (v) => numberKey(v) !== "");
 }
@@ -260,6 +325,63 @@ export function duplicateColumns(table: CsvTable): string[] {
     seen.add(c);
   }
   return [...dupes];
+}
+
+/**
+ * The facts an import must never guess between, in the words the refusal uses. A contact detail or a handicap figure reaches a person
+ * (a call on the morning, a code sent, strokes given), so picking one of two is a wrong fact stored. Other doubled headings are left
+ * to `cell`: "Name" beside a "Member" yes/no column, or "Membership" beside "Category", are ordinary club exports that import
+ * correctly, and refusing them would turn away files that are read today (draft #1678, 9 Dec 2026).
+ */
+const NEVER_GUESSED: Record<string, string> = {
+  phone: "a phone number",
+  email: "an email address",
+  handicap: "a handicap",
+  ghin: "a handicap ID",
+};
+
+/** The longest heading a sentence gives back. A file comes from somebody else's system: what it wrote is echoed as text, and only so much. */
+const HEADING_SHOWN_MAX = 40;
+const shownHeading = (heading: string): string => (heading.length > HEADING_SHOWN_MAX ? `${heading.slice(0, HEADING_SHOWN_MAX)}…` : heading);
+/** "a and b", "a, b and c". */
+const listed = (items: string[]): string => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`);
+
+/**
+ * ONE FACT IN TWO COLUMNS (QA gate 1677; draft #1678; ruled by the Golf Product Lead, 27 Dec 2026, no. 10). Asked by both importers
+ * of people straight after the file is parsed and before a row is read: the entry list in the one reading Check the list and the
+ * import share, and the member import.
+ *
+ *   more than one of the columns holds anything, in any row    `refusal`: nothing is imported, and the headings are named as the
+ *                                                              file wrote them. Even where every row agrees, and even where one
+ *                                                              row of forty fills the second: one rule, and she deletes a column.
+ *   one holds something and the others nothing, in every row   read (`cell` takes the one with a value), and `said`: club systems
+ *                                                              export Phone, Mobile and Home phone side by side with one empty.
+ *   none holds anything                                        nothing was used, so nothing is said.
+ *
+ * "Holds anything" is asked of the one list (`saysNothing`): N/A down a column is nothing in it.
+ */
+export function doubledColumns(table: CsvTable): { refusal: string | null; said: string[] } {
+  const said: string[] = [];
+  for (const field of duplicateColumns(table)) {
+    const what = NEVER_GUESSED[field];
+    if (!what) continue;
+    const at = table.columns.flatMap((c, i) => (c === field ? [i] : []));
+    const name = (i: number) => shownHeading(table.headers[i] || field);
+    const holding = at.filter((i) => table.rows.some((row) => !saysNothing(row[i] ?? "")));
+    if (holding.length > 1) {
+      return {
+        refusal:
+          `The columns ${listed(holding.map((i) => `"${name(i)}"`))} ${holding.length === 2 ? "both" : "all"} give ${what}, ` +
+          "so nothing was imported: we will not guess which is right. Delete the column you do not want and upload the file again.",
+        said: [],
+      };
+    }
+    if (holding.length === 1) {
+      const empty = at.filter((i) => i !== holding[0]).map(name);
+      said.push(`${listed(empty)} ${empty.length === 1 ? "has nothing in it" : "have nothing in them"}, so ${name(holding[0])} was used.`);
+    }
+  }
+  return { refusal: null, said };
 }
 
 /**

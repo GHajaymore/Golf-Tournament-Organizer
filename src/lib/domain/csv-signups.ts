@@ -1,4 +1,4 @@
-import { emailCell, handicapIdCell, lineAsWritten, memberNumberCell, nameFrom, saidCell, standingCell, type CsvTable } from "../csv";
+import { emailCell, handicapIdCell, lineAsWritten, memberNumberCell, nameFrom, saidCell, standingCell, tooManyValues, type CsvTable } from "../csv";
 import { EMAIL_RE } from "./typed-limits";
 import { looksLikePhone } from "./registration-intake";
 import { addressKey, personKey, ROWS_OF_ONE_NAME_MAX, sameEntrant, type EntrantKeys } from "./entry-member";
@@ -44,8 +44,10 @@ export interface SignupRowPlan {
    * "same-name": nothing tells it apart from an earlier row of that name, and it is not that row written twice (Golf, 24 Dec, 4c).
    * "email-taken": a player of another name has its email, in the field or on an earlier row. It is somebody else, and never counted
    * as a duplicate: a father and son on one address, and the son was dropped as "already in the field".
+   * "too-many-values": the line has more values than the file has headings (`tooManyValues`: a handicap written 12,4 in a comma
+   * file, not quoted). Nothing of it is read, so it is judged before anything else, and it is named (Golf, 27 Dec 2026, no. 8).
    */
-  skip: "invalid" | "duplicate" | "same-name" | "email-taken" | null;
+  skip: "invalid" | "duplicate" | "same-name" | "email-taken" | "too-many-values" | null;
   /** What goes on the entry: "" for a guest, whose email is never put where a sign-in reads it. */
   entryEmail: string;
   /** A guest row that carried an email: imported without it. */
@@ -149,6 +151,8 @@ export function planCsvSignups(
       entryEmail,
       emailDropped: standing === GUEST && !!email,
     };
+    // Before anything of it is read: its cells are not under their own headings, and it takes no place among the lines of its name.
+    if (tooManyValues(table, cols)) return { ...plan, skip: "too-many-values" };
     if (!name) return { ...plan, skip: "invalid" };
     /**
      * A MALFORMED address is a refusal for a member — "j.smith@" is somebody's

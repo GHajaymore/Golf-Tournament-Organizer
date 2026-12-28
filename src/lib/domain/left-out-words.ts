@@ -144,6 +144,80 @@ export function notAddedSay(who: readonly NameLines[]): NamesSay {
   };
 }
 
+/* ── What a file's own cells did (K4-A, 27 Dec 2026) ─────────────────────────────────────────────────────────────────────────── */
+
+/** A line of a file, named to the secretary: its number as a spreadsheet numbers it, who it is, and the cell as it was written. */
+export interface LineSaid {
+  line: number;
+  name: string;
+  /** "" where the sentence is about the whole line. */
+  cell: string;
+}
+
+/** Lines to name: how many there are, and the first few. The rest are a count: a long file's answer stays short. */
+export interface LinesSaid {
+  count: number;
+  first: LineSaid[];
+}
+
+/** How many lines a sentence names before "and N more". */
+export const LINES_IN_SIGHT = 5;
+/** A file comes from somebody else's system: a name or a cell is given back as text, and only so much of it. */
+const NAME_SHOWN_MAX = 80;
+const CELL_SHOWN_MAX = 20;
+const cut = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max)}…` : text);
+
+/** One line to name, from its place among the file's data rows (the first is 0, and is line 2: the heading is line 1). */
+export function lineSaid(row: number, name: string, cell = ""): LineSaid {
+  return { line: row + 2, name: cut(name.trim(), NAME_SHOWN_MAX), cell: cut(cell.trim(), CELL_SHOWN_MAX) };
+}
+
+/** What a result carries of them, or nothing where there are none. */
+export function linesSaid(all: readonly LineSaid[]): LinesSaid | undefined {
+  return all.length === 0 ? undefined : { count: all.length, first: all.slice(0, LINES_IN_SIGHT) };
+}
+
+const andMore = (lines: LinesSaid): string => (lines.count > lines.first.length ? ` and ${lines.count - lines.first.length} more` : "");
+
+/**
+ * A HANDICAP THAT COULD NOT BE READ IS NAMED AND LEFT BLANK, NEVER DROPPED IN SILENCE (K4-A; Golf Product Lead, 27 Dec 2026, no. 9).
+ * ONE saying for the three importing places: the member import ("members"), the entry import ("entries") and Check the list ("check"),
+ * where nothing has happened yet. "12..4", "54.1" and "Scr" are named; a blank and "N/A" gave nothing and are not (`handicapCell`).
+ * He was added with no handicap, and on the day played off scratch or was asked at the desk, and nothing had said so.
+ */
+export function unreadFiguresSay(unread: LinesSaid, at: "members" | "entries" | "check"): NamesSay {
+  const one = unread.count === 1;
+  const lead =
+    at === "check"
+      ? `${unread.count} ${one ? "handicap cannot" : "handicaps cannot"} be read and will be left blank: `
+      : `${unread.count} ${one ? "handicap could not be read and was" : "handicaps could not be read and were"} left blank: `;
+  const then =
+    at === "check"
+      ? `Correct ${one ? "it" : "them"} in the file, or type ${one ? "it" : "them"} on Entries after the import.`
+      : `Type ${one ? "it" : "them"} on ${at === "members" ? "Members" : "Entries"}.`;
+  return { lead, names: unread.first.map((l) => `line ${l.line}, ${l.name} ("${l.cell}")`), tail: `${andMore(unread)}. ${then}` };
+}
+
+/** The member import, after it, where one of them was on the list already: the file's cell changed nothing of his. */
+export const UNREAD_KEEPS_THEIRS = "A member who already had a handicap keeps it.";
+
+/**
+ * A LINE WITH MORE VALUES THAN HEADINGS IS LEFT OUT AND NAMED (Golf Product Lead, 27 Dec 2026, no. 8; `tooManyValues` in csv.ts). The
+ * ruled words, for both importers ("import"), and before anything is done at Check the list ("check").
+ */
+export function tooManyValuesSay(lines: LinesSaid, at: "import" | "check"): string {
+  const one = lines.count === 1;
+  const named = lines.first.map((l) => (l.name ? `line ${l.line} (${l.name})` : `line ${l.line}`));
+  const more = andMore(lines);
+  const list = more || named.length < 2 ? `${named.join(", ")}${more}` : `${named.slice(0, -1).join(", ")} and ${named[named.length - 1]}`;
+  const lead =
+    at === "check"
+      ? `${lines.count} ${one ? "line will be left out because it has" : "lines will be left out because they have"}`
+      : `${lines.count} ${one ? "line was left out because it has" : "lines were left out because they have"}`;
+  const then = at === "check" ? "then choose the file again" : `then import ${one ? "that line" : "those lines"} again`;
+  return `${lead} more values than headings: ${list}. If a handicap is written with a comma, such as 12,4, put it in quotes ("12,4") or save the file with semicolons, ${then}.`;
+}
+
 /** The whole sentence as text, where it is not drawn (`SignupResult.said`). */
 export function inOneLine(say: NamesSay): string {
   return `${say.lead}${say.names.join(", ")}${say.tail}`;

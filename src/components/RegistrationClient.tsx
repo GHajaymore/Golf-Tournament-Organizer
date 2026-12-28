@@ -64,7 +64,8 @@ import { EMAIL_MAX, PERSON_NAME_MAX, PHONE_MAX, PLACE_MAX } from "@/lib/domain/t
 import { HANDICAP_BODIES, bodyInProse, bodyShortLabel, handicapBody as bodyById } from "@/lib/domain/handicap-body";
 import Link from "@/components/RoomLink";
 import { EntryListAnswer } from "@/components/EntryListAnswer";
-import { ENTRIES_NOT_HEARD } from "@/lib/domain/left-out-words";
+import { ENTRIES_NOT_HEARD, tooManyValuesSay, unreadFiguresSay, type LinesSaid } from "@/lib/domain/left-out-words";
+import { NamesSaid } from "@/components/NamesSaid";
 import "./people-table.css";
 
 /** Each field change's refusal, or null where it is open (`fieldDoors`). */
@@ -76,6 +77,7 @@ const SKIPPED_WORDS: Record<NonNullable<CsvPreviewRow["skip"]>, string> = {
   invalid: "Skipped: no name, a broken email or no mobile",
   "same-name": "Left out: nothing tells it apart from another row of that name",
   "email-taken": "Email used by another player: left out",
+  "too-many-values": "Left out: too many values on this line",
 };
 
 /** The page's origin never changes while it is open, so nothing to subscribe to. */
@@ -301,7 +303,15 @@ export function RegistrationClient({
   const hint = standingHint(event.organizationName ?? "", golfWords);
   // The CSV preview ("Check the list"): the file's text, what each row will be, and the organizer's switches.
   // `teeLine`: only for a file with a Tee column, what that column will do on this tournament (E2).
-  const [preview, setPreview] = useState<{ csv: string; rows: CsvPreviewRow[]; teeLine?: string } | null>(null);
+  // And what the file's own cells will do (K4-A): the lines left out for too many values, the handicaps nobody can read, the column used.
+  const [preview, setPreview] = useState<{
+    csv: string;
+    rows: CsvPreviewRow[];
+    teeLine?: string;
+    unread?: LinesSaid;
+    tooManyValues?: LinesSaid;
+    columnsSaid?: string[];
+  } | null>(null);
   const [choices, setChoices] = useState<Record<number, EntryStanding>>({});
   // The "Add someone new" captions are real <label>s for their controls.
   const fid = useId();
@@ -728,7 +738,7 @@ export function RegistrationClient({
           return;
         }
         setChoices({});
-        setPreview({ csv: text, rows: res.rows, teeLine: res.teeLine });
+        setPreview({ csv: text, rows: res.rows, teeLine: res.teeLine, unread: res.unread, tooManyValues: res.tooManyValues, columnsSaid: res.columnsSaid });
       } catch {
         setImportResult({
           imported: 0,
@@ -1881,6 +1891,23 @@ export function RegistrationClient({
                 <p style={{ fontSize: 13, margin: 0 }} data-testid="csv-tee-line">
                   {preview.teeLine}
                 </p>
+              )}
+              {/* THE FILE'S OWN CELLS, said before Import as the import will say them (K4-A, 27 Dec 2026). Not a status: the summary
+                  above is. Each cell is drawn as text. */}
+              {preview.columnsSaid?.map((said) => (
+                <p key={said} style={{ fontSize: 13, margin: 0, overflowWrap: "anywhere" }}>
+                  {said}
+                </p>
+              ))}
+              {preview.tooManyValues && (
+                <p style={{ fontSize: 13, margin: 0, overflowWrap: "anywhere" }} data-testid="csv-too-many-values">
+                  {tooManyValuesSay(preview.tooManyValues, "check")}
+                </p>
+              )}
+              {preview.unread && (
+                <div data-testid="csv-unread">
+                  <NamesSaid say={unreadFiguresSay(preview.unread, "check")} />
+                </div>
               )}
               <div className="table-scroll">
                 <table className="table" style={{ fontSize: 13 }}>
