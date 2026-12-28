@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type { TeeSheet } from "../tee-sheet";
 import { teeTimeNotices } from "../tee-time-notice";
-import { applyMove, applyMoves, emptiedGroups, groupStep, moveKindsOf, moveModeOf, playerMoveOptions, removalLines, settleSheet, shortGroupWarnings, slotLocks } from "../tee-sheet-moves";
+import { applyMove, applyMoves, clockStartsAGroup, emptiedGroups, groupStep, moveKindsOf, moveModeOf, playerMoveOptions, removalLines, settleSheet, shortGroupWarnings, slotLocks } from "../tee-sheet-moves";
+import { markTeedOff, type GroupWithRoom, type TeeSheet } from "../tee-sheet";
+import { startedGroupsRefusal } from "../tee-sheet-change";
+import { clubWallClock } from "../club-clock";
 import { readSource } from "../../__tests__/source";
 
 /**
@@ -268,5 +270,92 @@ describe("the field of a sheet is one service's answer, asked by the page and by
     expect(action.match(/sheetFieldFor\(session\.eventId, stageId\)/g)?.length).toBe(3);
     expect(page).toMatch(/sheetFieldFor\(session\.eventId, stage\.id\)/);
     expect(page).not.toMatch(/resolveAttendance\(/);
+  });
+});
+
+/**
+ * A SHEET NOBODY WAS SHOWN, ON THE MORNING (M1; written before the build, 28 Dec 2026). Golf Product Lead, ruling 3 of that day:
+ * a starting time is one the Committee has set and the players have been GIVEN (Rule 5.3a turns on it), so on a sheet players were
+ * never shown the clock starts nobody and only a card does; and a group with nobody in it has never started, shown or not.
+ * Minutes are hours x 60 + minutes: 8:15 is 495, after 8:00 (480) and 8:10 (490), before 8:20 (500).
+ * RED before M1 unless a row says GREEN (by reading; nothing was run where these were written).
+ */
+describe("which slots have begun on a sheet made by hand", () => {
+  const morning: TeeSheet = {
+    savedAt: "2026-12-28T07:00:00Z",
+    startType: "tee",
+    groups: [
+      { name: "Group 1", startHole: 1, time: "8:00 AM", playerIds: ["a", "b"] },
+      { name: "Group 2", startHole: 1, time: "8:10 AM", playerIds: [] },
+      { name: "Group 3", startHole: 1, time: "8:20 AM", playerIds: ["c"] },
+    ],
+    byHand: [],
+  };
+  const DAY = "2026-12-28";
+  const at815 = { day: DAY, minutes: 8 * 60 + 15 };
+  const none: ReadonlySet<string> = new Set<string>();
+  const locksAt = (shown: boolean, cardsIn: ReadonlySet<string> = none, now = at815) => slotLocks(morning, { roundDay: DAY, now, cardsIn, shown });
+
+  it("the one predicate: the clock starts a group only on a sheet players were shown", () => {
+    expect(clockStartsAGroup(true)).toBe(true);
+    expect(clockStartsAGroup(false)).toBe(false);
+  });
+
+  it("row 15: shown at 8:15, the 8:00 group with players has teed off and the empty 8:10 group has not", () => {
+    expect(locksAt(true)).toEqual({ 0: "Group 1 teed off at 8:00 AM." });
+  });
+  it("row 16: never shown, 8:15, no card: nothing is locked", () => {
+    expect(locksAt(false)).toEqual({});
+  });
+  it("row 16b: never shown, one card in from the 8:00 group: locked, and the reason is the card", () => {
+    expect(locksAt(false, new Set(["b"]))).toEqual({ 0: "Group 1 has a card in." });
+  });
+  it("row 16c: the same sheet once shown reads as teed off, card or no card (the plainer fact wins)", () => {
+    expect(locksAt(true, new Set(["b"]))).toEqual({ 0: "Group 1 teed off at 8:00 AM." });
+  });
+  it("GREEN: before the first time nothing is locked, shown or not (control)", () => {
+    expect(locksAt(true, none, { day: DAY, minutes: 7 * 60 + 59 })).toEqual({});
+    expect(locksAt(false, none, { day: DAY, minutes: 7 * 60 + 59 })).toEqual({});
+  });
+
+  it("row 15: the empty group is not locked, so a player moves into it at 8:15 and, left empty, the settle removes it", () => {
+    const three = new Set(["a", "b", "c"]);
+    const into = applyMove(morning, { kind: "player", playerId: "c", toGroup: 1 }, three, locksAt(false));
+    expect(into.ok && into.sheet.groups.map((g) => g.playerIds.join(""))).toEqual(["ab", "c", ""]);
+    expect(emptiedGroups(morning, three, locksAt(true))).toEqual([1]);
+    const settled = settleSheet(morning, three, locksAt(true), false);
+    expect(settled.removed).toEqual(["Group 2"]);
+    // Two groups are left and they keep their OWN times; not shown before, so they are numbered by their place.
+    expect(settled.sheet.groups.map((g) => `${g.name} ${g.time}`)).toEqual(["Group 1 8:00 AM", "Group 2 8:20 AM"]);
+  });
+
+  it("an empty group whose time has come is not a started group a re-draw must keep", () => {
+    const without = { ...morning, groups: [morning.groups[0], morning.groups[2]] };
+    expect(startedGroupsRefusal(morning, without, locksAt(true))).toBeNull();
+    // The control: the 8:00 group, which has players and has gone, must be kept.
+    expect(startedGroupsRefusal(morning, { ...morning, groups: [morning.groups[2]] }, locksAt(true))).toBe(
+      "Group 1 teed off at 8:00 AM. Its players, time and hole stay as they are. Change the groups that have not started.",
+    );
+  });
+
+  it("GREEN: the picker's order is untouched: a group whose time has come is still listed last and marked, whoever is in it", () => {
+    const rows: GroupWithRoom[] = morning.groups.map((g, index) => ({ index, name: g.name, time: g.time, startHole: 1, players: g.playerIds.length }));
+    const marked = markTeedOff(rows, DAY, at815);
+    expect(marked.map((r) => `${r.name}:${r.teedOff}`)).toEqual(["Group 3:false", "Group 1:true", "Group 2:true"]);
+  });
+
+  it("row 17: the club's day decides. One instant, two clubs a day apart, one round dated the 28th", () => {
+    // 2026-12-28 10:30Z is 00:30 on the 29th on Kiritimati (UTC+14) and 23:30 on the 27th in Pago Pago (UTC-11).
+    const instant = new Date("2026-12-28T10:30:00Z");
+    const ahead = clubWallClock("Pacific/Kiritimati", instant);
+    const behind = clubWallClock("Pacific/Pago_Pago", instant);
+    expect(ahead).toEqual({ day: "2026-12-29", minutes: 30 });
+    expect(behind).toEqual({ day: "2026-12-27", minutes: 23 * 60 + 30 });
+    // Shown: where the round's day is over every group with players has gone; where it has not come, none has.
+    expect(locksAt(true, none, ahead)).toEqual({ 0: "Group 1 teed off at 8:00 AM.", 2: "Group 3 teed off at 8:20 AM." });
+    expect(locksAt(true, none, behind)).toEqual({});
+    // Never shown: the clock starts nobody at either club.
+    expect(locksAt(false, none, ahead)).toEqual({});
+    expect(locksAt(false, none, behind)).toEqual({});
   });
 });
