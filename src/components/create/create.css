@@ -93,7 +93,9 @@
 }
 
 /* What the plan keeps: one quiet line under the four, never a red box. */
-[data-look="card"] .cr-plan {
+[data-look="card"] .cr-plan,
+[data-look="card"] .ev-entries {
+  min-width: 0;
   margin: 0;
   padding: 10px 14px 12px;
   border-top: 1px solid var(--color-rule);
@@ -118,6 +120,36 @@
   overflow-wrap: anywhere;
 }
 
+/*
+ * THE NEW EVENT'S NAME IS THE CARD'S TITLE, AND THE TITLE IS A BOX (UI/UX Lead, 4a, 28 Dec 2026): always open, in the title's own
+ * size and weight, with a hairline so it reads as a box, the full width of the band, and a thumb high.
+ */
+[data-look="card"] .c-title > .cr-name-box {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  margin: 0;
+  padding: 2px 8px;
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+}
+/* "Give it a name.": directly under the box, never over the Create button. */
+[data-look="card"] .cr-name-says {
+  min-width: 0;
+  margin: 0;
+  padding: 8px 14px;
+  font-size: 14.5px;
+  line-height: 1.4;
+  color: var(--color-danger);
+  overflow-wrap: anywhere;
+}
+
 /* The club's name, earlier asks to join, and the same-name question: under the lines, on the card's own ground. */
 [data-look="card"] .cr-extra {
   display: grid;
@@ -128,6 +160,12 @@
 }
 [data-look="card"] .cr-extra > * {
   min-width: 0;
+}
+/* A reason said once on the card, never a refusal: the muted ink. */
+[data-look="card"] .cr-extra > .cr-quiet {
+  margin: 0;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
 }
 [data-look="card"] .cr-extra .input {
   width: 100%;

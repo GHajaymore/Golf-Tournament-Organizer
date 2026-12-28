@@ -5,6 +5,7 @@ import { isHeadToHead, isKnockoutRound, isPlayingRound, roundIsStroke, seededFro
 import { ATTEST_BY_LABEL, type AttestBy, type ScoreApproval } from "../tournament-settings";
 import { NEEDS_STROKES_ANCHOR } from "./committee-figure";
 import { isCupSession } from "./cup-lineup";
+import { cutEnteredSurvivors } from "./cut";
 import { cutCannotBeMade, cutFeederOf, cutRuleOf, cutRuleWords, cutTieRuleOf, type CutTieRule } from "./cut-ready";
 import type { RowFace } from "./create-rows";
 import { dockFor, type EventDock } from "./event-rows";
@@ -324,13 +325,21 @@ export function cutRounds<R extends CutRound>(stages: readonly R[]): R[] {
 export const CUT_TIE_SAYS: Record<CutTieRule, string> = { ties: "Everyone tied goes through", playoff: "A play-off", countback: "Countback" };
 const CUT_TIE_DETAIL: Record<CutTieRule, string> = { ties: "", playoff: "A tie for the last place: a play-off.", countback: "A tie for the last place: countback." };
 
-export function cutFace(into: readonly { label: string; round: CutRound }[], total: number): Face {
+/** "4 of the 8 entered": the count a committee checks, under the cut's answer. Nobody entered yet: no count of nothing. */
+export const cutCountSays = (survivors: number, entered: number): string => (entered > 0 ? `${survivors} of the ${entered} entered` : "");
+
+/**
+ * `field`: how many are entered and in how many flights. REQUIRED: the count under the answer is the figure the cut's own control
+ * works (`cutEnteredSurvivors`), asked of that function and never counted again.
+ */
+export function cutFace(into: readonly { label: string; round: CutRound }[], total: number, field: { entered: number; flights: number }): Face {
   const one = ({ label, round: r }: { label: string; round: CutRound }): Face => {
     const tie = cutTieRuleOf(r.cutTies);
     const cut = cutRuleOf(r);
     const rule = cutRuleWords(cut, tie === "ties");
     const off = `Everyone plays ${label}`;
-    return face({ value: r.cutEnabled ? `${r.cutMode}|${cut.mode === "percent" ? r.cutPercent : r.cutCount}|${r.cutScope}|${tie}` : "off", answer: r.cutEnabled ? `${rule} play ${label}` : off, detail: r.cutEnabled ? CUT_TIE_DETAIL[tie] : "", short: r.cutEnabled ? lowered(rule) : "everyone", dflt: { value: "off", source: "standard" }, standardShort: "everyone plays", standardSays: `The standard: everyone plays ${label}` });
+    const count = cutCountSays(cutEnteredSurvivors({ mode: cut.mode, count: r.cutCount, percent: r.cutPercent, perFlight: r.cutScope === "perFlight" }, field.entered, field.flights).survivors, field.entered);
+    return face({ value: r.cutEnabled ? `${r.cutMode}|${cut.mode === "percent" ? r.cutPercent : r.cutCount}|${r.cutScope}|${tie}` : "off", answer: r.cutEnabled ? `${rule} play ${label}` : off, detail: r.cutEnabled ? sentences(count, CUT_TIE_DETAIL[tie]) : "", short: r.cutEnabled ? lowered(rule) : "everyone", dflt: { value: "off", source: "standard" }, standardShort: "everyone plays", standardSays: `The standard: everyone plays ${label}` });
   };
   if (into.length === 1) return one(into[0]);
   if (into.every((i) => !i.round.cutEnabled)) return face({ value: "off", answer: "Everyone plays every round", dflt: { value: "off", source: "standard" } });
@@ -490,6 +499,12 @@ export interface RoundsNote {
 }
 
 export interface RoundsLocks {
+  /**
+   * Why the card is locked while the tournament is live, in the machine's own words ("Locked because the tournament is live."): said
+   * ONCE on the card, under its title, whether or not a line of it is fixed (UI/UX Lead, 28 Dec 2026). Null before publishing, and
+   * once completed, where the one note under the lines already says the machine's reason.
+   */
+  because: string | null;
   notes: RoundsNote[];
   lockOf: (row: string) => "rounds" | "scoring" | null;
 }
@@ -520,7 +535,7 @@ export function roundsLocks(x: { locks: readonly ScopeLock[]; scoring: readonly 
     notes.push({ id: "rounds", says: theirs ? `${fixed} Only the Organizer can ${lock.correctable ? "make a committee correction" : lowered(lock.wayOut.says)}.` : fixed, wayOut: theirs ? null : lock.correctable ? "correction" : lock.wayOut });
   }
   if (shut && x.drawn.some((row) => lockOf(row) === "scoring")) notes.push({ id: "scoring", says: shut, wayOut: null });
-  return { notes, lockOf };
+  return { because: lock && !completed ? lock.because : null, notes, lockOf };
 }
 
 /**

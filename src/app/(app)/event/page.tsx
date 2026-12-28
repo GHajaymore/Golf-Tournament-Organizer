@@ -39,6 +39,7 @@ import { organizationAccess } from "@/lib/services/org-access";
 import { standardTeesAsked, standingCourses } from "@/lib/services/standing-tees";
 import { COPY_WORDS } from "@/lib/domain/copied-course";
 import { shutTo } from "@/lib/domain/shut-doors";
+import { screenName } from "@/lib/nav";
 import { courseGoneForMany } from "@/lib/services/course-gone";
 
 
@@ -314,6 +315,7 @@ export default async function EventPage({
       roundFormats,
       money,
       coursesHref,
+      entriesName: screenName("/registration"),
     });
     // The tees a round needs may be that round's own to choose: the machine's way out says where (`teesOwedFact`).
     const teesWayOut = next?.launchWayOut ?? null;

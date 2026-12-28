@@ -346,6 +346,17 @@ export function RoundsCard(p: RoundsCardProps) {
   const register = useGolfRegister();
   const [live, setLive] = useState(false);
   useEffect(() => setLive(true), []);
+  // "2 rounds dated" came in on the address. It is said ONCE (UI/UX Lead, 28 Dec 2026): the words come off the address as soon as
+  // the answer is drawn, so the next read of the page no longer says it. No press puts it away, and the page is not read again for it.
+  const { dated } = p;
+  useEffect(() => {
+    if (!dated) return;
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has("dated")) return;
+    url.searchParams.delete("dated");
+    url.searchParams.delete("first");
+    window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+  }, [dated]);
   const [saving, setSaving] = useState<string | null>(null);
   const [refused, setRefused] = useState<{ row: string; says: string } | null>(null);
   /** A cup session whose lineup a new format would clear: how many matches were named, and the words to say yes with. */
@@ -413,7 +424,7 @@ export function RoundsCard(p: RoundsCardProps) {
   const points = firstRobin ? pointsFace(pointsInWords(pointsTable)) : null;
 
   const cutInto = chainsRounds ? cutRounds(stages) : [];
-  const cut = cutInto.length > 0 ? cutFace(cutInto.map((s) => ({ label: labelOf(s.id), round: s })), total) : null;
+  const cut = cutInto.length > 0 ? cutFace(cutInto.map((s) => ({ label: labelOf(s.id), round: s })), total, { entered: confirmedCount, flights: flightCount }) : null;
   const carries = (chainsRounds ? carryRounds(stages) : []).flatMap(({ from, into }) => {
     const prompt = carryForwardPrompt({ chainsRounds, hasNextRound: true, format: from.format, scoringBasis: from.scoringBasis, answered: into.carryAsked, locked });
     return prompt.inert ? [] : [{ into, detail: prompt.detail }];
@@ -521,7 +532,7 @@ export function RoundsCard(p: RoundsCardProps) {
     ).flatMap(([row, has]) => (has ? [row] : [])),
     ...inside,
   ];
-  const { notes, lockOf } = roundsLocks({
+  const { because, notes, lockOf } = roundsLocks({
     locks,
     scoring: cards.filter((r) => scored.includes(r) || allowed.includes(r)),
     drawn,
@@ -1223,6 +1234,13 @@ export function RoundsCard(p: RoundsCardProps) {
               {p.lock.correction && (
                 <div className="cr-extra">
                   <CorrectionOpenLine correction={p.lock.correction} isAdmin={isAdmin} />
+                </div>
+              )}
+              {because && (
+                <div className="cr-extra" data-rounds-locked>
+                  <p role="status" className="cr-quiet">
+                    {because}
+                  </p>
                 </div>
               )}
               <WhileOpen row="strokes" also={strokesBand.length > 0}>

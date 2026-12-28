@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useId, useRef, useState, useTransition, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, useTransition, type ReactNode, type RefObject } from "react";
 import { useRouter } from "next/navigation";
 import { createEventFromAnswers } from "@/app/actions/tournament";
 import { retentionNotice, planFor } from "@/lib/plans";
@@ -23,7 +23,6 @@ import {
 import {
   CREATE_DOCK_LINE,
   ELSE_WORDS,
-  NAME_IT,
   NO_FIRST_DAY,
   SEE_PLANS,
   TEES_LEFT_LINE,
@@ -45,7 +44,7 @@ import { nextSaturday } from "@/lib/domain/setup-questions";
 import { readWhole } from "@/lib/domain/decimal-text";
 import { Choice, Tick, type ChoiceOption } from "../room/Choice";
 import { Dock, type DockPress } from "../room/Dock";
-import { RoomCard, useRoom, type Room, type RowSave } from "../room/RoomCard";
+import { RoomCard, type Room, type RowSave } from "../room/RoomCard";
 import { SetupRow } from "../room/SetupRow";
 import { ClubNameField } from "./ClubNameField";
 import { CreateLimitCard } from "./CreateLimitCard";
@@ -67,7 +66,7 @@ export type CreateDoor = "gate" | "events" | "new" | "home";
  *   Where  the club's home course           your home course
  *   Tees   the club's standing set          your standard for this course, or the question
  *
- * The event's name is the card's title, with a Change of its own in the band (`titlePress`). One Change opens that line only;
+ * The event's name is the card's title, and the title is its box, always open (`NameBox`): no Change, no Save. One Change opens a line only;
  * opening another closes it (`RoomCard`). The one filled button is `Dock`'s: it makes the event and lands on Entries (`landingAfterCreate`); while a line is open the dock is that line's Save and Cancel. A club at its plan's
  * limit is told before any box is drawn (`CreateLimitCard`). Where the club may run an event over weeks (`CreateLimit.long`) the card
  * under it makes only what does not count, a knockout or a league (`longOnly`); anywhere else there is no form, so nothing is typed
@@ -175,47 +174,29 @@ const KEEP: readonly ChoiceOption[] = [
   { value: "standard", says: TEES_WORDS.makeStandard },
 ];
 
-/** The name box. Enter saves the line, as the dock's Save does. It reads the card, so it is drawn inside it. */
-function NameBox({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const room = useRoom();
-  const box = useRef<HTMLInputElement>(null);
-  // `SetupRow` takes the keyboard to a row that opens, and this one mounts open. The words are selected: typing replaces them.
-  useEffect(() => {
-    box.current?.focus();
-    box.current?.select();
-  }, []);
+/**
+ * THE NAME BOX IS THE CARD'S TITLE (UI/UX Lead, 4a, 28 Dec 2026): always open, so there is no Change before it and no Save after it.
+ * The name has no standard to keep and nothing is stored until Create, so those two presses guarded nothing. It is not given the
+ * keyboard on arrival: the proposed name is good, and a phone's keyboard must not cover the four lines. Entered, its words are
+ * selected, so typing replaces them. Enter puts the keyboard down and creates nothing.
+ */
+function NameBox({ box, value, onChange, saysId }: { box: RefObject<HTMLInputElement | null>; value: string; onChange: (v: string) => void; saysId: string | null }) {
   return (
     <input
       ref={box}
-      className="input"
+      className="cr-name-box"
       aria-label="Name"
+      aria-invalid={saysId ? true : undefined}
+      aria-describedby={saysId ?? undefined}
       value={value}
       maxLength={80}
       onChange={(e) => onChange(e.target.value)}
+      onFocus={(e) => e.currentTarget.select()}
       onKeyDown={(e) => {
         if (e.key !== "Enter") return;
         e.preventDefault();
-        room.save?.onSave(room);
+        e.currentTarget.blur();
       }}
-    />
-  );
-}
-
-/** The title's own row: drawn only while its Change is pressed, so the card has four lines and says the name once. */
-function NameRow({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const room = useRoom();
-  if (room.open !== "name") return null;
-  return (
-    <SetupRow
-      id="name"
-      label="Name"
-      value={value}
-      mark={null}
-      dflt={null}
-      asks={false}
-      question="What is it called?"
-      editor={<NameBox value={value} onChange={onChange} />}
-      onUseStandard={null}
     />
   );
 }
@@ -358,14 +339,14 @@ function CreateForm({
   const answeredTees = later || Boolean(teeId);
 
   // ---- each line's editor copy
-  const nameEdit = useDraft(answers.name);
+  const nameBox = useRef<HTMLInputElement>(null);
   const whatEdit = useDraft({ what, days, template });
   const whenEdit = useDraft({ firstDay, more: what === "more", days });
   const whereEdit = useDraft({ where, courseIds: chosen });
   const teesEdit = useDraft({ teeId: teeId || rows.tees.standardId || "", keep: keepTees && teeId && teeId !== rows.tees.standardId ? "standard" : "event" });
 
   // The title follows what is being typed or chosen: a name nobody typed is the one that goes with the choice.
-  const shownName = nameEdit.dirty ? nameEdit.draft : answersFor(whatEdit.draft.what, whatEdit.draft.days, whenEdit.draft.firstDay || firstDay, where, chosen, "", typedName, whatEdit.draft.template).name;
+  const shownName = answersFor(whatEdit.draft.what, whatEdit.draft.days, whenEdit.draft.firstDay || firstDay, where, chosen, "", typedName, whatEdit.draft.template).name;
 
   const clearWords = () => {
     setRefusal("");
@@ -398,6 +379,8 @@ function CreateForm({
       setRefusal(needs.says);
       setRefusalAt(needs.row);
       if (needs.row === "club") document.getElementById(`${fid}-org-name`)?.focus();
+      // The name's box is the title and is always open: the keyboard goes to it, and the words are said under it.
+      else if (needs.row === "name") nameBox.current?.focus();
       else room.openRow(needs.row);
       return;
     }
@@ -452,27 +435,6 @@ function CreateForm({
   const problemFor = (row: CreateRowId, own: string | null = null) => (refusalAt === row ? refusal : own) || null;
   // Only "Create …" makes the event, so a line's own Save names what it saves.
   const saves: Record<string, RowSave> = {
-    name: {
-      label: "Save name",
-      dirty: nameEdit.dirty,
-      problem: problemFor("name"),
-      onSave: (room) => {
-        if (!nameEdit.draft.trim()) {
-          setRefusal(NAME_IT);
-          setRefusalAt("name");
-          return;
-        }
-        // Saved as it stood, the app's own name stays the app's: it still follows a change of What.
-        if (nameEdit.dirty) setTypedName(nameEdit.draft);
-        nameEdit.reset();
-        clearWords();
-        room.saved(SAVED);
-      },
-      onCancel: () => {
-        nameEdit.reset();
-        if (refusalAt === "name") clearWords();
-      },
-    },
     what: {
       label: "Save choice",
       dirty: whatEdit.dirty,
@@ -482,7 +444,6 @@ function CreateForm({
         setWhat(d.what);
         setDays(d.days);
         setTemplate(d.template);
-        nameEdit.reset();
         whatEdit.reset();
         whenEdit.reset();
         clearWords();
@@ -511,7 +472,6 @@ function CreateForm({
         setFirstDay(d.firstDay);
         setDays(d.days);
         setWhat(then);
-        nameEdit.reset();
         whenEdit.reset();
         whatEdit.reset();
         clearWords();
@@ -730,6 +690,8 @@ function CreateForm({
       : null,
   };
   const line = { says: needsTees && !answeredTees ? TEES_LEFT_LINE : CREATE_DOCK_LINE };
+  /** "Give it a name." is owed: said directly under the title's box, never over the Create button. */
+  const nameOwed = refusalAt === "name" && refusal !== "";
 
   const retention = retentionNotice(ctx.plan, ctx.termsApply);
   const planName = planFor(ctx.plan).name;
@@ -760,16 +722,30 @@ function CreateForm({
   return (
     <RoomCard
       kicker="New event"
-      title={shownName.trim() || "New event"}
+      title={
+        <NameBox
+          box={nameBox}
+          value={shownName}
+          saysId={nameOwed ? `${fid}-name-says` : null}
+          onChange={(v) => {
+            // Typed in, the name is the person's: it no longer follows What. What was said of an empty one is answered.
+            setTypedName(v);
+            if (refusalAt === "name") clearWords();
+          }}
+        />
+      }
       level={level}
-      titlePress={{ row: "name", says: "Change the name" }}
       state={null}
       saves={saves}
       arriveOpen={needsTees ? { row: "tees", focus: false } : null}
       dock={<Dock line={line} press={press} />}
     >
-      <NameRow value={nameEdit.draft} onChange={nameEdit.set} />
-      {row("what", "What are you running?", "What", whatEditor, longOnly ? null : backToStandard(() => { setWhat("one"); setDays(2); setTemplate(""); nameEdit.reset(); whatEdit.reset(); whenEdit.reset(); }))}
+      {nameOwed && (
+        <p id={`${fid}-name-says`} role="alert" className="cr-name-says" data-create-name-says>
+          {refusal}
+        </p>
+      )}
+      {row("what", "What are you running?", "What", whatEditor, longOnly ? null : backToStandard(() => { setWhat("one"); setDays(2); setTemplate(""); whatEdit.reset(); whenEdit.reset(); }))}
       {row("when", "When is it?", "When", whenEditor, null)}
       {row("where", "Where is it played?", "Where", whereEditor, backToStandard(() => { setWhere(home ? "one" : "unset"); setCourseIds([]); whereEdit.reset(); }))}
       <SetupRow
@@ -810,7 +786,7 @@ function CreateForm({
           setTemplate(key);
           setWhat(count > 1 ? "more" : "one");
           setDays(Math.max(2, count));
-          for (const edit of [nameEdit, whatEdit, whenEdit]) edit.reset();
+          for (const edit of [whatEdit, whenEdit]) edit.reset();
           clearWords();
         }}
       />

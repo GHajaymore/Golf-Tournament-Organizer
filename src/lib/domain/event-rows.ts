@@ -115,6 +115,8 @@ export interface EventRowsInput {
   money: { localeOverride: string; currencyOverride: string; clubLocale: string; clubCurrency: string };
   /** Where the club adds a course or its tees. */
   coursesHref: string;
+  /** What this club's menu calls the room entries are set in (`screenName("/registration")`): told, never typed here. */
+  entriesName: string;
 }
 
 const capital = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
@@ -192,6 +194,8 @@ export interface TeesRowFace extends RowFace {
   course: { id: string; name: string } | null;
   /** The set the event holds, or "". */
   chosenId: string;
+  /** The line is still to be chosen: it reads "Not chosen yet". A fact of the face, so nothing asks it of the sentence. */
+  open: boolean;
   /** What the row needs is on another screen. */
   press: { word: string; href: string } | null;
 }
@@ -211,7 +215,9 @@ const teesQuestion = (c: CourseStanding | undefined, asked: EventRowsInput["aske
 };
 
 function teesFace(x: EventRowsInput, where: Where): TeesRowFace {
-  const blank: TeesRowFace = { ...own("", ""), asks: false, question: "", choices: [], women: "", otherWomen: false, standard: null, course: null, chosenId: "", press: null };
+  const blank: TeesRowFace = { ...own("", ""), asks: false, question: "", choices: [], women: "", otherWomen: false, standard: null, course: null, chosenId: "", open: false, press: null };
+  /** "Not chosen yet", and the fact that goes with the words: never one without the other. */
+  const notChosen = { answer: NOT_CHOSEN, open: true };
   if (where === "open") return { ...blank, answer: "From the course on each card" };
   if (where === "unset") return { ...blank, answer: "Chosen once there is a course" };
   const policy = x.settings.teePolicy;
@@ -229,13 +235,13 @@ function teesFace(x: EventRowsInput, where: Where): TeesRowFace {
     const named = x.teeCourses.flatMap((c) => choicesOn(c).map((t) => ({ id: t.id, name: t.name, note: `${teeFigures(t)} · ${c.name}` })));
     return { ...blank, asks, question: teesQuestion(first, x.askedOf), choices: named, answer: EACH_ROUNDS_OWN, detail: sentences(KEEPS_NO_SET_DETAIL, stays) };
   }
-  if (!first) return { ...blank, answer: NOT_CHOSEN, detail: "This course is not one of your Courses, so it has no tees to choose", press: { word: "Add course", href: x.coursesHref } };
+  if (!first) return { ...blank, ...notChosen, detail: "This course is not one of your Courses, so it has no tees to choose", press: { word: "Add course", href: x.coursesHref } };
   const base = { ...blank, asks, question: teesQuestion(first, x.askedOf), choices };
   const at = x.teeCourses.find((c) => c.tees.some((t) => t.id === x.defaultTeeId));
   const stored = at?.tees.find((t) => t.id === x.defaultTeeId);
 
   if (several) {
-    if (!stored || !at) return { ...base, answer: NOT_CHOSEN, detail: "Each round's own are on Rounds & formats" };
+    if (!stored || !at) return { ...base, ...notChosen, detail: "Each round's own are on Rounds & formats" };
     return { ...base, asks: false, value: stored.id, chosenId: stored.id, answer: `${stored.name} at ${at.name}`, detail: sentences("The other courses' are on Rounds & formats", stays) };
   }
 
@@ -252,7 +258,7 @@ function teesFace(x: EventRowsInput, where: Where): TeesRowFace {
   };
   const tee = stored ?? first.tees.find((t) => t.id === x.onlyTeeId);
   if (!tee) {
-    return choices.length === 0 ? { ...card, asks: false, answer: NOT_CHOSEN, detail: first.tees.length === 0 ? NO_TEES_HERE : NO_TEES_TO_CHOOSE, press: { word: "Add tees", href: x.coursesHref } } : { ...card, answer: NOT_CHOSEN };
+    return choices.length === 0 ? { ...card, ...notChosen, asks: false, detail: first.tees.length === 0 ? NO_TEES_HERE : NO_TEES_TO_CHOOSE, press: { word: "Add tees", href: x.coursesHref } } : { ...card, ...notChosen };
   }
   const refused = policy === "one" ? (isRatedSet(tee) ? null : standingTeeRefusal(first, tee.id)) : standingTeeRefusal(first, tee.id);
   const held = { ...card, asks: false, value: tee.id, chosenId: tee.id };
@@ -337,8 +343,31 @@ function moneyFace({ money: m }: EventRowsInput): RowFace {
   return { value: `${m.localeOverride}|${m.currencyOverride}`, answer: now.currency, detail: now.dates, dflt: { value: "|", source: "" }, standardSays: `Yours is ${usual.currency}. ${usual.dates}` };
 }
 
+/**
+ * WHERE THE ENTRY DATES AND THE PLACES ARE SET (UI/UX Lead, 28 Dec 2026): one line, last on the card, and a door, not a note. The
+ * room's name is the link and is the menu's own, so the sentence can never name a room the menu calls something else.
+ */
+export interface EntriesDoor {
+  before: string;
+  name: string;
+  href: string;
+  after: string;
+}
+export const entriesDoor = (name: string): EntriesDoor => ({ before: "Entry dates and places are set on ", name, href: "/registration", after: "." });
+
+/**
+ * WHAT AN OPEN LINE SHOWS OF EACH OF ITS ANSWERS (the Principal Engineer's L3, ruled by the UI/UX Lead 28 Dec 2026). A draft opens
+ * holding every answer of its line. Once the page is read again (a refusal) an answer nobody changed here reads what the club holds
+ * NOW: Save will not send it, so a person must never read it as chosen. Only an answer changed here keeps what was chosen.
+ */
+export function lineShows<S extends object>(draft: S, held: S, changedHere: (part: keyof S & string) => boolean): S {
+  return Object.fromEntries((Object.keys(draft) as (keyof S & string)[]).map((part) => [part, changedHere(part) ? draft[part] : held[part]])) as S;
+}
+
 export interface EventRows {
   where: Where;
+  /** The last line of the card: where the entry dates and the places are set. */
+  entries: EntriesDoor;
   faces: Record<Exclude<EventRowId, "tees">, RowFace>;
   tees: TeesRowFace;
   /** How many rows under Customise are not at the standard. */
@@ -362,7 +391,7 @@ export function eventRows(x: EventRowsInput): EventRows {
     "sign-in": own(settings.playerAccess, PLAYER_ACCESS_LABEL[settings.playerAccess]),
     money: moneyFace(x),
   };
-  return { where, faces, tees: teesFace(x, where), changed: Object.values(faces).filter((f) => f.dflt && f.dflt.source === "" && f.dflt.value !== f.value).length };
+  return { where, entries: entriesDoor(x.entriesName), faces, tees: teesFace(x, where), changed: Object.values(faces).filter((f) => f.dflt && f.dflt.source === "" && f.dflt.value !== f.value).length };
 }
 
 const SCORINGS: readonly Scoring[] = ["stableford", "four-ball", "foursomes", "greensomes", "scramble"];
@@ -439,7 +468,7 @@ export function eventLocks(x: {
 /* ------------------------------------------------------------------ the band and the dock */
 
 /** Is a line of the card still to be chosen: the course, or tees that read "Not chosen yet" whether or not publishing waits for them? */
-export const stillOpen = (rows: Pick<EventRows, "where" | "tees">): boolean => rows.where === "unset" || rows.tees.answer === NOT_CHOSEN;
+export const stillOpen = (rows: Pick<EventRows, "where" | "tees">): boolean => rows.where === "unset" || rows.tees.open;
 
 /**
  * "Set up · step 1 of 5": this event's required set-up stops, so a knockout counts its own. `stop` is the room's own (`setup-rounds`).

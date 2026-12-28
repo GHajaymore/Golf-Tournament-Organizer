@@ -2,7 +2,7 @@
 import { figureOr, readWhole } from "@/lib/domain/decimal-text";
 import { useState, useTransition } from "react";
 import { setStageCut, setStageCutScope, setStageCutTies } from "@/app/actions/tournament";
-import { cutAdvancesEveryone, cutTieRuleOf, type CutTieRule, type CutLineKind } from "@/lib/domain/cut";
+import { cutAdvancesEveryone, cutEnteredSurvivors, cutTieRuleOf, type CutTieRule, type CutLineKind } from "@/lib/domain/cut";
 import { Icon } from "./Icon";
 import { SaveState, useSaveStatus } from "./SaveState";
 import { useCaughtUp } from "./useAction";
@@ -128,16 +128,9 @@ export function CutControl({
   // eight flights advances thirty-two players, not four. Showing the overall
   // number here would understate the next round's field by a factor of the
   // flight count.
-  const flights = Math.max(1, flightCount);
+  // The arithmetic is `cutEnteredSurvivors`, word for word what stood here: the new Rounds card says the same figure from it.
   const perFlight = sc === "perFlight";
-  const fieldPerBucket = perFlight ? Math.ceil(confirmedCount / flights) : confirmedCount;
-  const bucketSurvivors =
-    m === "percent"
-      ? Math.max(1, Math.ceil((fieldPerBucket * pct) / 100))
-      : Math.max(1, Math.min(n, fieldPerBucket || n));
-  const survivors = perFlight
-    ? Math.min(confirmedCount || bucketSurvivors * flights, bucketSurvivors * flights)
-    : bucketSurvivors;
+  const { flights, fieldPerBucket, each: bucketSurvivors, survivors } = cutEnteredSurvivors({ mode: m, count: n, percent: pct, perFlight }, confirmedCount, flightCount);
 
   // A cut whose number is as large as the field it filters passes everyone —
   // the organizer sees "16 of 16 advance" and has drawn a cut line that cuts

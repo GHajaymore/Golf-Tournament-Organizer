@@ -25,6 +25,7 @@ export function Choice({
   options,
   onPick,
   across,
+  shut = false,
 }: {
   /** The radios' own name: one per question on the page. */
   name: string;
@@ -35,12 +36,14 @@ export function Choice({
   onPick: (value: string) => void;
   /** How many stand side by side at a desk. Two also stand side by side on a phone, and stack at 320. */
   across: 1 | 2 | 3;
+  /** The answer is read, not chosen: every option is disabled, and the reason is said under the choice by whoever shut it. */
+  shut?: boolean;
 }) {
   return (
     <div className={`r-choice across-${across}`} role="radiogroup" aria-label={label}>
       {options.map((o) => (
         <label key={o.value} className={`r-option${o.quiet ? " is-quiet" : ""}`}>
-          <input type="radio" name={name} value={o.value} checked={o.value === value} onChange={() => onPick(o.value)} />
+          <input type="radio" name={name} value={o.value} checked={o.value === value} disabled={shut} onChange={() => onPick(o.value)} />
           <span className="r-option-words">
             <span className="r-option-says">
               {o.says}

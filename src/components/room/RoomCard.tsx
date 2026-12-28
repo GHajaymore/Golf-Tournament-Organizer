@@ -108,25 +108,10 @@ export function useRoom(): Room {
   return room;
 }
 
-/** The title's own Change. Drawn only while its row is shut, so it mounts as the row closes and takes the keyboard back then. */
-function TitlePress({ row, says }: { row: string; says: string }) {
-  const { backTo, openRow } = useRoom();
-  const press = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (backTo === row) press.current?.focus();
-  }, [backTo, row]);
-  return (
-    <button ref={press} type="button" className="r-press" aria-label={says} onClick={() => openRow(row)}>
-      Change
-    </button>
-  );
-}
-
 export function RoomCard({
   kicker,
   title,
   level = 1,
-  titlePress = null,
   state,
   saves,
   arriveOpen = null,
@@ -137,14 +122,13 @@ export function RoomCard({
   /** The small caps over the title: "Set up · step 1 of 5". */
   kicker: string;
   /** The room's name, the same as on the track: the page's h1. */
-  title: string;
+  /**
+   * Words, or, where the title is itself an answer with nothing stored until the room's one press (the new event's name), the box
+   * it is typed in: always open, so no Change and no Save stand around it (UI/UX Lead, 4a, 28 Dec 2026).
+   */
+  title: ReactNode;
   /** 2 where the card is drawn on a page that has an h1 of its own. */
   level?: 1 | 2;
-  /**
-   * The title is an answer somebody may change (the new event's name): a Change at the right of the band, opening the row `row`,
-   * which the room draws only while it is open. `says` is the press's whole name. Drawn only where there is no `state`.
-   */
-  titlePress?: { row: string; says: string } | null;
   /** The room's state word on the right of the band ("Now", "Done", "Optional"), or null. */
   state: string | null;
   /**
@@ -236,8 +220,6 @@ export function RoomCard({
                 <>
                   {state === "Done" && <Icon name="check" weight="bold" />} {state}
                 </>
-              ) : titlePress && open !== titlePress.row ? (
-                <TitlePress {...titlePress} />
               ) : null
             }
           />

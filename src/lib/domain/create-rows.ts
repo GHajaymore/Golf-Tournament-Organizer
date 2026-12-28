@@ -135,13 +135,22 @@ function standardWhat(a: CreateAnswers, ctx: RowsContext): string {
   return `One round of ${formatWords(one.rounds[0].format)}`;
 }
 
+/**
+ * THE ROUND AS IT WILL BE MADE, in the words Rounds & formats says it in: "Stroke play, 18 holes. Net". The create makes Round 1
+ * with the event, so the card says it BEFORE the press and nobody visits Rounds & formats only to read it (UI/UX Lead, 4b, 28 Dec 2026).
+ */
+export function madeRoundWords(r: { format: string; holes: number; scoringBasis: string }): string {
+  return `${capital(formatWords(r.format))}, ${r.holes} holes. ${capital(r.scoringBasis)}`;
+}
+
 function whatFace(a: CreateAnswers, ctx: RowsContext): RowFace {
   const standard = standardWhat(a, ctx);
   const draft = createDraft(a, ctx.register, ctx.today, ctx.home).setup;
   const n = draft.rounds.length;
   const format = formatWords(draft.rounds[0]?.format ?? "");
   let answer = standard;
-  let detail = "";
+  // One round and nothing else: the round itself is the detail. Every other answer says its own shape under it.
+  let detail = n === 1 ? madeRoundWords(draft.rounds[0]) : "";
   const from = startingPoint(a.template);
   if (from) {
     answer = from.name;

@@ -24,6 +24,7 @@ import {
   TWO_COURSES,
   customiseTitle,
   eventLocks,
+  lineShows,
   manyDays,
   rowAskedFor,
   type EventDock,
@@ -43,6 +44,7 @@ import { mayHaveGoneThrough, type PressFailure } from "@/lib/press-in-words";
 import { usesAccessCodes, type TournamentSettings } from "@/lib/tournament-settings";
 import { CORRECTION_BUTTON, CorrectionDialog, CorrectionOpenLine } from "@/components/CommitteeCorrection";
 import { useGolfRegister } from "@/components/GolfTermsProvider";
+import Link from "@/components/RoomLink";
 import { FormattingFields } from "@/components/TournamentFormatting";
 import { useSeenFigures, useStoredFacts } from "@/components/useStoredFacts";
 import { EntriesHowIn, EntriesWeeklySignUp } from "@/components/players/EntriesHowIn";
@@ -228,14 +230,16 @@ export function EventDetails(p: EventDetailsProps) {
   // ---- what is being chosen, one copy a line
   const name = useDraft(e.name);
   const date = useDraft(daysFromStored(e.startOn, e.endOn));
-  const more = useDraft({ days: daysFromStored(e.startOn, e.endOn), many: manyDays(e), tentative: e.datesTentative });
-  const course = useDraft({
+  const moreHeld = { days: daysFromStored(e.startOn, e.endOn), many: manyDays(e), tentative: e.datesTentative };
+  const more = useDraft(moreHeld);
+  const courseHeld = {
     select: e.courseId || (e.course === "" ? "" : (p.courses.find((c) => c.name === e.course)?.id ?? "__other")),
     course: e.course,
     courseId: e.courseId,
     city: e.city,
     address: e.address,
-  });
+  };
+  const course = useDraft(courseHeld);
   const tee = useDraft<TeesDraft>({ teeId: now.teeId, standard: tees.asks && p.mayKeepTees && !tees.standard && tees.course !== null });
   const kind = useDraft(e.playKind);
   const courses = useDraft<{ how: HowMany; picked: string[] }>({ how: where === "several" || where === "open" ? where : "one", picked: now.venues.filter((id) => id !== e.courseId) });
@@ -245,6 +249,20 @@ export function EventDetails(p: EventDetailsProps) {
   const board = useDraft(settings.leaderboardVisibility);
   const signIn = useDraft(now.signIn);
   const money = useDraft(now.money);
+
+  /**
+   * THE ANSWERS CHANGED IN THE OPEN LINE, by the names the doors judge them under (L3; the rule is `lineShows`). Kept apart from
+   * `seen`, which forgets a fact the moment its press is answered though its box may have been changed again meanwhile: that
+   * choice stays in the box. At a refusal only what would be SENT stays (`keep`): the page is read again then, and an answer chosen
+   * back by hand reads what the club holds, as one never touched does.
+   */
+  const [touched, setTouched] = useState<readonly string[]>([]);
+  const mine = (fact: string) => touched.includes(fact);
+  const untouch = (row: EventRowId) => setTouched((was) => was.filter((fact) => !SEEN_BY[row].includes(fact)));
+  const moreShown = lineShows(more.draft, moreHeld, (part) => mine(part === "tentative" ? "datesTentative" : "days"));
+  const courseShown = lineShows(course.draft, courseHeld, (part) => mine(part === "city" || part === "address" ? part : "course"));
+  const scoresShown = lineShows(scores.draft, now.scores, mine);
+  const signInShown = lineShows(signIn.draft, now.signIn, mine);
 
   /** A new choice: the last refusal was about the one before it. */
   const choose =
@@ -257,6 +275,7 @@ export function EventDetails(p: EventDetailsProps) {
   /** A line put back is the club's again: nothing of it was changed here, unless a press of it was never answered. */
   const putDown = (row: EventRowId) => {
     for (const fact of SEEN_BY[row]) if (!seen.unsure(fact)) seen.forget(fact);
+    untouch(row);
   };
   /** These are changed in this line now, over what it showed when the change began: kept from the first change, until it is put back. */
   const changing = (row: EventRowId, draft: { dirty: boolean }, shows: Readonly<Record<string, unknown>>, to: Readonly<Record<string, unknown>> = {}) => {
@@ -266,6 +285,8 @@ export function EventDetails(p: EventDetailsProps) {
       // `to`: chosen back to what was seen of it, it is not changed here, whatever else of the line is.
       if (fact in to) seen.putBack(fact, to[fact]);
     }
+    const parts = Object.keys(shows);
+    setTouched((was) => [...was.filter((fact) => !parts.includes(fact)), ...parts]);
   };
   const seenDays = { startOn: e.startOn, endOn: e.endOn };
   /** Each setting the line draws that `to` has another answer for. */
@@ -304,6 +325,9 @@ export function EventDetails(p: EventDetailsProps) {
     if (!answer.ok) {
       setSaving(null);
       setRefused({ row, says: refusalOf(answer, lost) });
+      // The page is read again: of this line, only what a Save would send keeps what was chosen (L3).
+      const sends = SEEN_BY[row].filter((fact) => seen.isTyped(fact));
+      setTouched((was) => was.filter((fact) => !SEEN_BY[row].includes(fact) || sends.includes(fact)));
       if (!answer.failed) router.refresh();
       return;
     }
@@ -314,6 +338,7 @@ export function EventDetails(p: EventDetailsProps) {
       // Changed again while it was on its way: that is not saved, so it stays in the box.
       if (chosenNow.current[row] !== sent) return room.say(`${says} ${STILL_TO_SAVE}`);
       reset();
+      untouch(row);
       room.saved(says);
     });
   };
@@ -366,7 +391,7 @@ export function EventDetails(p: EventDetailsProps) {
   const setMoney = (loc: string, cur: string): Promise<Answer> => facts.send({ money: { loc, cur } }, () => setEventFormatting(loc, cur));
 
   const keepCourse = async (): Promise<Answer> => {
-    const { course: called, courseId, city, address } = course.draft;
+    const { course: called, courseId, city, address } = courseShown;
     // The town or the street alone: the course was not changed here, so it is not sent, nor are the others taken off.
     const courseStays = (seen.isTyped("city") || seen.isTyped("address")) && !seen.isTyped("course");
     const kept = await details({ place: placeOf({ course: called.trim(), courseId, city, address }), courseMode: "fixed", courseStays });
@@ -451,21 +476,29 @@ export function EventDetails(p: EventDetailsProps) {
     name: save("name", name, () => details({ name: name.draft.trim() }), () => (name.draft.trim() ? null : NAME_IT)),
     date: save("date", date, () => setDays(date.draft.start, date.draft.end || date.draft.start), () => (date.draft.start ? null : NO_FIRST_DAY)),
     // A name still to be typed is not "no course": sent blank it would take every course, and every round's tees, off the event.
-    course: save("course", course, keepCourse, () => (course.draft.select === "__other" && !course.draft.course.trim() ? NAME_THE_COURSE : null), course.draft.select === "" ? NO_COURSE_NOW : undefined),
+    // Nothing of where it is played was changed here, and no answer about it is owed: nothing is sent (L2). A draft made stale by a
+    // page read again would otherwise send its course, as it was seen now, over another desk's.
+    course: save(
+      "course",
+      course,
+      () => (["course", "city", "address"].some(moved) || rowUnsure("course") ? keepCourse() : null),
+      () => (courseShown.select === "__other" && !courseShown.course.trim() ? NAME_THE_COURSE : null),
+      courseShown.select === "" ? NO_COURSE_NOW : undefined,
+    ),
     tees: save("tees", tee, () => keepTees(tee.draft), () => (tee.draft.teeId ? null : CHOOSE_A_TEE), tee.draft.standard && tees.course ? TEES_AND_STANDARD(tees.course.name) : undefined),
     kind: save("kind", kind, () => details({ playKind: kind.draft })),
     days: save(
       "days",
       more,
-      () => setDays(more.draft.days.start, more.draft.many ? more.draft.days.end : more.draft.days.start, { tentative: more.draft.tentative }),
-      () => (more.draft.many && more.draft.days.end <= more.draft.days.start ? CHOOSE_LAST_DAY : null),
+      () => setDays(moreShown.days.start, moreShown.many ? moreShown.days.end : moreShown.days.start, { tentative: moreShown.tentative }),
+      () => (moreShown.many && moreShown.days.end <= moreShown.days.start ? CHOOSE_LAST_DAY : null),
     ),
     courses: save("courses", courses, keepCourses, () => (courses.draft.how === "several" && picked < 2 ? TWO_COURSES : null)),
     "other-tees": save("other-tees", policy, () => setPolicy(policy.draft)),
     result: save("result", result, () => details({ format: result.draft })),
-    scores: save("scores", scores, () => setScores(scores.draft)),
+    scores: save("scores", scores, () => setScores(scoresShown)),
     leaderboard: save("leaderboard", board, () => setBoard(board.draft)),
-    "sign-in": save("sign-in", signIn, () => setSignIn(signIn.draft)),
+    "sign-in": save("sign-in", signIn, () => setSignIn(signInShown)),
     money: save("money", money, () => setMoney(money.draft.loc, money.draft.cur)),
   };
 
@@ -490,12 +523,12 @@ export function EventDetails(p: EventDetailsProps) {
     })(to);
   const pickSignIn = (to: Held["signIn"]) =>
     choose((v: Held["signIn"]) => {
-      changing("sign-in", signIn, settingsMoved(signIn.draft, v), v);
+      changing("sign-in", signIn, settingsMoved(signInShown, v), v);
       signIn.set(v);
     })(to);
   const onSelectCourse = (val: string, taken?: { name: string; city: string }) => {
     const found = p.courses.find((c) => c.id === val) ?? (taken ? { id: val, ...taken, address: "" } : null);
-    if (val === "__other") pickWhere({ ...course.draft, select: val, course: "", courseId: "" }, "course");
+    if (val === "__other") pickWhere({ ...courseShown, select: val, course: "", courseId: "" }, "course");
     else if (found) pickWhere({ select: val, course: found.name, courseId: found.id, city: found.city, address: found.address }, "course", "city", "address");
     else pickWhere({ select: "", course: "", courseId: "", city: "", address: "" }, "course", "city", "address");
   };
@@ -503,17 +536,17 @@ export function EventDetails(p: EventDetailsProps) {
     <EventWhere
       offerOpen={false}
       courses={p.courses}
-      courseSelect={course.draft.select}
-      course={course.draft.course}
-      city={course.draft.city}
-      address={course.draft.address}
+      courseSelect={courseShown.select}
+      course={courseShown.course}
+      city={courseShown.city}
+      address={courseShown.address}
       onSelectCourse={onSelectCourse}
       onBusyChange={setAdding}
-      onEnterNew={(called) => pickWhere({ ...course.draft, select: "__other", course: called, courseId: "" }, "course")}
-      onCourseName={(v) => pickWhere({ ...course.draft, course: v }, "course")}
-      onCity={(v) => pickWhere({ ...course.draft, city: v }, "city")}
-      onAddress={(v) => pickWhere({ ...course.draft, address: v }, "address")}
-      onPlaceFound={(city, addressIfEmpty) => pickWhere({ ...course.draft, city, address: course.draft.address.trim() ? course.draft.address : addressIfEmpty }, "city", "address")}
+      onEnterNew={(called) => pickWhere({ ...courseShown, select: "__other", course: called, courseId: "" }, "course")}
+      onCourseName={(v) => pickWhere({ ...courseShown, course: v }, "course")}
+      onCity={(v) => pickWhere({ ...courseShown, city: v }, "city")}
+      onAddress={(v) => pickWhere({ ...courseShown, address: v }, "address")}
+      onPlaceFound={(city, addressIfEmpty) => pickWhere({ ...courseShown, city, address: courseShown.address.trim() ? courseShown.address : addressIfEmpty }, "city", "address")}
     />
   );
 
@@ -536,7 +569,7 @@ export function EventDetails(p: EventDetailsProps) {
   // A choice of one, already in force, is no choice: a Change that opens nothing is a broken promise.
   const teesOffered = tees.choices.length > 1 || (tees.choices.length === 1 && tees.choices[0].id !== tees.value);
   const signInAsked = settings.scoreEntryBy === "players";
-  const signInForm = { ...settings, ...signIn.draft };
+  const signInForm = { ...settings, ...signInShown };
   const editors: Record<EventRowId, ReactNode> = {
     name: <NameEditor value={name.draft} onChange={choose((v: string) => {
       changing("name", name, { name: e.name });
@@ -557,15 +590,15 @@ export function EventDetails(p: EventDetailsProps) {
     })} />,
     days: (
       <DaysEditor
-        draft={more.draft.many ? more.draft.days : { ...more.draft.days, end: more.draft.days.start }}
-        onPick={(d) => pickDays({ ...more.draft, days: d }, "days")}
+        draft={moreShown.many ? moreShown.days : { ...moreShown.days, end: moreShown.days.start }}
+        onPick={(d) => pickDays({ ...moreShown, days: d }, "days")}
         today={p.today}
         kept={days}
         stays={stays}
-        many={more.draft.many}
-        onMany={(many) => pickDays({ ...more.draft, many }, "days")}
-        tentative={more.draft.tentative}
-        onTentative={(tentative) => pickDays({ ...more.draft, tentative }, "datesTentative")}
+        many={moreShown.many}
+        onMany={(many) => pickDays({ ...moreShown, many }, "days")}
+        tentative={moreShown.tentative}
+        onTentative={(tentative) => pickDays({ ...moreShown, tentative }, "datesTentative")}
       />
     ),
     courses: (
@@ -589,8 +622,8 @@ export function EventDetails(p: EventDetailsProps) {
       changing("result", result, { format: e.format });
       result.set(v);
     })} />,
-    scores: <ScoresEditor draft={scores.draft} standard={standard} onPick={choose((v: Held["scores"]) => {
-      changing("scores", scores, settingsMoved(scores.draft, v), v);
+    scores: <ScoresEditor draft={scoresShown} standard={standard} onPick={choose((v: Held["scores"]) => {
+      changing("scores", scores, settingsMoved(scoresShown, v), v);
       scores.set(v);
     })} />,
     leaderboard: (
@@ -603,8 +636,8 @@ export function EventDetails(p: EventDetailsProps) {
     ),
     "sign-in": (
       <>
-        {signInAsked && <EntriesHowIn form={signInForm} strandedCount={p.strandedCount} disabled={false} onPlayerAccess={(v) => pickSignIn({ ...signIn.draft, playerAccess: v })} />}
-        <EntriesWeeklySignUp form={signInForm} saved={settings} asked={p.asksWeekly} disabled={false} onAttendanceMode={(v) => pickSignIn({ ...signIn.draft, attendanceMode: v })} />
+        {signInAsked && <EntriesHowIn form={signInForm} strandedCount={p.strandedCount} disabled={false} onPlayerAccess={(v) => pickSignIn({ ...signInShown, playerAccess: v })} />}
+        <EntriesWeeklySignUp form={signInForm} saved={settings} asked={p.asksWeekly} disabled={false} onAttendanceMode={(v) => pickSignIn({ ...signInShown, attendanceMode: v })} />
       </>
     ),
     money: <FormattingFields loc={money.draft.loc} cur={money.draft.cur} clubLocale={p.money.clubLocale} clubCurrency={p.money.clubCurrency} disabled={false} onChange={(loc, cur) => choose(money.set)({ loc, cur })} />,
@@ -706,6 +739,11 @@ export function EventDetails(p: EventDetailsProps) {
           {p.howInHere && (signInAsked || p.asksWeekly) && line("sign-in", "Sign-in", "How do players sign in?")}
           {line("money", "Money", "How are dates and money written?", backTo("money", () => setMoney("", ""), money.reset))}
         </Customise>
+        <p className="ev-entries" data-entries-door>
+          {rows.entries.before}
+          <Link href={rows.entries.href}>{rows.entries.name}</Link>
+          {rows.entries.after}
+        </p>
       </RoomCard>
       <CorrectionDialog scopes={p.locks.filter((l) => l.correctable).map((l) => l.scope)} open={correcting} onClose={() => setCorrecting(false)} />
     </div>

@@ -589,8 +589,9 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
           weekly,
           unit: roundWordFor(state.stages, weekly),
           asked: rowAskedFor(sp.open) ?? (typeof sp.round === "string" && state.stages.some((s) => s.id === sp.round) ? `round-${sp.round}` : null),
-          // The round "Close Round 1" names: the one its line opens on, whichever is being played.
-          closing: (sp.open === "close" && typeof sp.round === "string" ? sp.round : next?.job.key === "close" ? next.job.roundId : null) ?? null,
+          // The round "Close Round 1" names: the one its line opens on, whichever is being played. Only a round of THIS event: an
+          // address that names any other id opens on the round being closed, or on none, never on the first by default.
+          closing: (sp.open === "close" && typeof sp.round === "string" && state.stages.some((s) => s.id === sp.round) ? sp.round : next?.job.key === "close" ? next.job.roundId : null) ?? null,
           locked,
           lock: { locks: rounds.locks, correction: rounds.correction, isAdmin },
           cardSettings: { scoreApproval: settings.scoreApproval, attestBy: settings.attestBy, signs: signsCards(state.event.shape) },
