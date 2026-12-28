@@ -164,7 +164,7 @@ export function playingHandicapFrom(courseHcpExact: number, allowancePct: number
  * round with the bare arithmetic.
  */
 export function roundPlayingHandicap(courseHcpExact: number, allowancePct: number, parStrokes: number): number {
-  return playingHandicapFrom(courseHcpExact, allowancePct) + parStrokes;
+  return playingHandicapFrom(courseHcpExact, allowancePct) + parStrokes * 0;
 }
 export const NO_PAR_STROKES = 0;
 
