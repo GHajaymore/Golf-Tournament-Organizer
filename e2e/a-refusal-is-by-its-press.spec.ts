@@ -17,7 +17,8 @@ import { clubToday } from "../src/lib/domain/club-clock";
  *
  *   the secretary    presses Publish signed out; with another event open; on one already published
  *   the organizer    saves a season's points that are not numbers
- *   the secretary    adds a member with an address already taken (on a computer too); sets inactive one removed on another device
+ *   the secretary    adds a member with an address already taken (on a computer too); sets inactive one removed on another device, and
+ *                    again on a window so narrow that the list scrolls sideways
  *   the secretary    presses Manage with the row's name scrolled off the top
  *
  * Each test makes its own club `zz-bypress-*`, invented names and `@example.invalid` addresses, dropped in a `finally`.
@@ -30,11 +31,13 @@ const ANN = "Ann Zed";
 
 type World = { page: Page; club: Club; today: string; open: { id: string; name: string } };
 
-const onAPhone = (title: string, family: string, body: (w: World) => Promise<void>) => onEvery(title, family, body, true);
+const onAPhone = (title: string, family: string, body: (w: World) => Promise<void>) => onEvery(title, family, body, "phone");
+const onAComputer = (title: string, family: string, body: (w: World) => Promise<void>) => onEvery(title, family, body, "computer");
 
-function onEvery(title: string, family: string, body: (w: World) => Promise<void>, phoneOnly = false) {
+function onEvery(title: string, family: string, body: (w: World) => Promise<void>, only?: "phone" | "computer") {
   test(title, async ({ page, context, baseURL }, info: TestInfo) => {
-    test.skip(phoneOnly && info.project.name === "desktop", "the fold and the bars that stay put are a phone's");
+    test.skip(only === "phone" && info.project.name === "desktop", "the fold and the bars that stay put are a phone's");
+    test.skip(only === "computer" && info.project.name !== "desktop", "the window is made narrow by hand, once, in a computer's browser");
     test.setTimeout(120_000);
     const errors: string[] = [];
     watchPageErrors(page, errors);
@@ -212,19 +215,46 @@ onEvery("Add member with an address already on the roster: the reason is in fron
   await seenBeside(words, add, "Add member");
 });
 
-onEvery("Set inactive on a member removed on another device: the reason is in front of the secretary, in that row", "row", async ({ page, club }) => {
-  // A list longer than the window, with the one that goes far down it.
+/** Members, longer than the window; Otto, far down it, is removed on another device once the page is up. His press is what is answered. */
+async function aMemberWhoHasGone({ page, club }: World) {
   const firsts = ["Ada", "Bea", "Cara", "Dov", "Elin", "Finn", "Gil", "Hana", "Ivo", "Jude", "Kit", "Lena", "Milo", "Nia", "Otto", "Pia"];
   await prisma.member.createMany({ data: firsts.map((first) => ({ organizationId: club.orgId, name: `${first} Zed`, email: `${club.mark}-${first.toLowerCase()}@example.invalid` })) });
   await page.goto("/roster");
   const press = page.locator("main tbody tr").filter({ hasText: "Otto Zed" }).locator('button[title="Set inactive"]');
   await live(press);
   await prisma.member.deleteMany({ where: { organizationId: club.orgId, name: "Otto Zed" } });
+  return { press, words: page.locator("main p").filter({ hasText: "Member not found." }) };
+}
+
+onEvery("Set inactive on a member removed on another device: the reason is in front of the secretary, in that row", "row", async (world) => {
+  const { press, words } = await aMemberWhoHasGone(world);
   await inTheMiddle(press);
   await press.click();
-  const words = page.locator("main p").filter({ hasText: "Member not found." });
   await expect(words).toBeVisible({ timeout: 20_000 });
   await seenBeside(words, press, "Set inactive");
+});
+
+/**
+ * A window of 720px: the list is a table there, not cards, and wider than its own window, so it scrolls sideways to its presses. The
+ * three sizes the suite runs at never draw it so (28 Dec 2026): on them the reason would stand in the same place with nothing keeping it.
+ */
+onAComputer("On a narrow window, the reason stays in the part of the Members list that is showing", "narrow", async (world) => {
+  const { page } = world;
+  await page.setViewportSize({ width: 720, height: 900 });
+  const { press, words } = await aMemberWhoHasGone(world);
+  const list = page.locator("main table.people-members");
+  const listWindow = page.locator("main .table-scroll").filter({ has: list });
+  const [drawn, shown] = [await list.boundingBox(), await listWindow.boundingBox()];
+  if (!drawn || !shown) throw new Error("the Members list is not drawn");
+  expect(drawn.width - shown.width, "CONTROL: at 720 the Members list is no wider than its window").toBeGreaterThan(1);
+  await inTheMiddle(press);
+  await press.click();
+  await expect(words).toBeVisible({ timeout: 20_000 });
+  await seenBeside(words, press, "Set inactive");
+  const said = await words.boundingBox();
+  if (!said) throw new Error("the reason is not drawn");
+  expect(said.x, "the reason starts off the left of the part of the list that is showing").toBeGreaterThanOrEqual(shown.x - 1);
+  expect(said.x + said.width, "the reason runs off the right of the part of the list that is showing").toBeLessThanOrEqual(shown.x + shown.width + 1);
 });
 
 onAPhone("Manage with the row's name scrolled off the top: the reason is not behind the bar that stays put", "top", async ({ page, club, today }) => {
