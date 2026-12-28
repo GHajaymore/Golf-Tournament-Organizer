@@ -1,4 +1,8 @@
+import type { ConsoleMode } from "../console-url";
+import type { Role } from "../roles";
+import type { ScreenKey } from "./console-merges";
 import type { NextJob } from "./event-next";
+import { movedDoor } from "./moved-door";
 import { pressOf } from "./next-press";
 import { jobRefused } from "./now-press";
 import type { NextAction, WayOut } from "./tournament-status";
@@ -25,7 +29,7 @@ import type { NextAction, WayOut } from "./tournament-status";
  * would have been filled here is outlined, first.
  */
 export type HomeDockPress =
-  /** `own`: the job's own door, which follows its room (`movedDoor`); a way out and the machine's own link do not. */
+  /** `own`: the status card's press (every link `pressOf` hands back, and the job's own door), which follows its room (`homeDockAt`); a way out does not. */
   | { kind: "link"; says: string; href: string; own: boolean }
   | { kind: "publish"; says: string }
   | { kind: "final"; says: string };
@@ -86,7 +90,9 @@ export function homeDock(x: {
     const press = pressOf(job, x.machine, x.endEarly, false);
     const publishing = job.door.kind === "press" && job.door.act === "publish";
     if (press.kind === "link") {
-      const to = link({ says: press.label, href: press.href }, job.door.kind === "go" && press.href === job.door.href);
+      // The status card moves EVERY link of `pressOf` to the room that holds its job (`jobLink`), the machine's own draw as well as the
+      // job's door: so does the Dock (review 3, M1).
+      const to = link({ says: press.label, href: press.href }, true);
       // A wait has nothing to do, and a finished event's job is no longer the day's: their link is offered, not urged.
       if (to && (job.key === "waiting" || job.stop < 0)) second.push(to);
       else filled = to;
@@ -116,4 +122,15 @@ export function homeDock(x: {
     filled = null;
   }
   return filled || second.length > 0 || line !== null ? { filled, second, line } : null;
+}
+
+/**
+ * WHERE THE DOCK'S LINKS LEAD NOW. The status card's press (`own`) goes to the room that holds its job while that room's screen
+ * is shown, the preview kept (`movedDoor`, as the card's own `jobLink`); a way out is left as the machine wrote it. Asked with the
+ * person's own role, so a door is never moved into a room for somebody else.
+ */
+export function homeDockAt(dock: HomeDock, x: { job: Pick<NextJob, "key" | "roundId">; role: Role; shown: ReadonlySet<ScreenKey> | undefined; previewMode: ConsoleMode | null | undefined }): HomeDock {
+  const at = (p: HomeDockPress): HomeDockPress =>
+    p.kind === "link" && p.own ? { ...p, href: movedDoor({ href: p.href, job: x.job.key, role: x.role, roundId: x.job.roundId ?? undefined }, x.shown, x.previewMode).href } : p;
+  return { filled: dock.filled ? at(dock.filled) : null, second: dock.second.map(at), line: dock.line };
 }

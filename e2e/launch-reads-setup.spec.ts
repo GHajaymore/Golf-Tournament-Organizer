@@ -403,11 +403,13 @@ test.describe("@redesign Launch from the shell", () => {
       await expect(homeJobSays(page)).toBeVisible({ timeout: 30_000 });
       await expect(home.shellLaunch()).toHaveCount(0);
       // What she is told in place of a press she may not make: the Dock's line, and no button.
+      // CONTROL: which job `readyEvent` is in, said and not chosen (review 3, M2): nothing holds launch (the Organizer's walk above
+      // publishes this same fixture from the Dock), so the job is publishing, and it is not refused.
       const hers = homeJob(page);
-      if ((await hers.getAttribute("data-home-job")) === "publish" && (await hers.getAttribute("data-home-refused")) === null) {
-        await expect(homeDock(page)).toContainText(/Only an Organi[sz]er can publish to players\./);
-        await expect(homeDock(page).getByRole("button")).toHaveCount(0);
-      }
+      await expect(hers, "the fixture's job is not publishing").toHaveAttribute("data-home-job", "publish");
+      expect(await hers.getAttribute("data-home-refused"), "the fixture's publishing is refused").toBeNull();
+      await expect(homeDock(page)).toContainText(/Only an Organi[sz]er can publish to players\./);
+      await expect(homeDock(page).getByRole("button")).toHaveCount(0);
     } finally {
       await context.close();
     }

@@ -1,12 +1,16 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, type ComponentProps, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { pressable } from "./pressable";
+import { act, pressable } from "./pressable";
 import { readSource } from "./source";
 import type { HomeDock as HomeDockAnswer } from "@/lib/domain/home-dock";
 import { LAUNCH_WORDS } from "@/lib/domain/launch-words";
 import type { PublishDialog } from "@/components/next/NowPress";
 
+vi.mock("@/app/actions/tournament", () => ({ publishToPlayers: async () => ({ ok: true }) }));
+// The console's link, as an anchor with the class and the address it was given, in that order: the document a press is made in
+// here (`pressable`) has no router. The preview a link keeps is `RoomLink`'s own test.
+vi.mock("@/components/RoomLink", () => ({ default: ({ className, href, children, ...rest }: ComponentProps<"a">) => <a className={className} href={href} {...rest}>{children}</a> }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }), usePathname: () => "/dashboard", useSearchParams: () => new URLSearchParams() }));
 
 const { HomeDock } = await import("@/components/home/HomeDock");
@@ -37,6 +41,7 @@ let drawn: Awaited<ReturnType<typeof pressable>> | null = null;
 afterEach(() => {
   drawn?.close();
   drawn = null;
+  vi.unstubAllGlobals();
 });
 
 describe("what is drawn for the rule's answer", () => {
@@ -121,6 +126,48 @@ describe("Make results final presses what the status card left for it", () => {
       ),
     );
     expect(() => drawn!.press(drawn!.button("Make results final"))).not.toThrow();
+  });
+});
+
+describe("the outlined Publish, pressed while the machine refuses, opens the box stopped (the design's U6; review 3, M2)", () => {
+  const SUMMARY = { eventId: "zz-dock-event", name: "zz Dock Winter Medal", dates: "", course: "zz Heathfold Old", overall: "Stroke play", players: 4, flights: 0, rounds: 1 };
+  const STOPPED = { says: "zz nobody is entered yet.", wayOut: { says: "Open Entries", href: "/registration" } };
+  /** The box's facts whole, as the layout hands them where the new Home is shown: the lists of today's box, and the look's answer. */
+  const stoppedFacts = {
+    label: LAUNCH_WORDS.act,
+    summary: SUMMARY,
+    launchOpen: { warnings: [], stepsOpen: 0, steps: 6 },
+    lists: { fixed: [{ scope: "details", label: "Details", says: "" }], players: [], open: null },
+    drawn: null,
+    enabled: false,
+    refusal: STOPPED.says,
+    wayOut: STOPPED.wayOut,
+    box: { lines: [], stopped: STOPPED },
+  } as unknown as PublishDialog;
+
+  it("the press loads the box into the theme's wrapper: the reason, the way out as a link, and no Publish button", async () => {
+    // The box's keyboard rule asks what an element is as it leaves; the document a press is made in here has no such class.
+    if (typeof HTMLElement === "undefined") vi.stubGlobal("HTMLElement", class {});
+    drawn = await pressable(under(stoppedFacts, <HomeDock dock={answer({ filled: link("Open Event details", "/event"), second: [PUBLISH] })} />));
+    // Where the club's colours are set: the box is mounted there (`themed()`), never inside the room.
+    const theme = drawn.box.ownerDocument.createElement("div");
+    Object.assign(drawn.box.ownerDocument, { getElementById: (id: string) => (id === "club-theme" ? theme : null) });
+    const inBox = (is: (n: (typeof theme)) => boolean) => theme.all().filter((n) => n.nodeType === 1 && is(n));
+    const buttons = () => inBox((n) => n.nodeName === "BUTTON").map((n) => n.textContent.trim());
+
+    drawn.press(drawn.button(LAUNCH_WORDS.act));
+    // The dialog and its look come by `import()`: wait for the box's own quiet button, never for a time.
+    for (let i = 0; i < 300 && !buttons().includes("Not yet"); i += 1) await act(async () => void (await new Promise((r) => setTimeout(r, 10))));
+
+    expect(buttons(), "CONTROL: the box in the card's look was drawn").toContain("Not yet");
+    const stopped = inBox((n) => n.hasAttribute("data-box-stopped"));
+    expect(stopped.map((n) => n.textContent)).toEqual([STOPPED.says]);
+    const out = inBox((n) => n.nodeName === "A" && n.hasAttribute("data-box-way-out"));
+    expect(out.map((n) => [n.textContent.trim(), n.getAttribute("href")])).toEqual([["Open Entries", "/registration"]]);
+    expect(buttons(), "a stopped box offers Publish").not.toContain(LAUNCH_WORDS.act);
+    expect(buttons().some((said) => said.includes("Publish")), "a stopped box has a button that publishes").toBe(false);
+    // The room still holds its one outlined Publish and its filled link: the box is not inside it.
+    expect(drawn.button(LAUNCH_WORDS.act).getAttribute("data-home-second")).toBe("publish");
   });
 });
 

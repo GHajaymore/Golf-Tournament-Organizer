@@ -13,14 +13,13 @@ import { makeClub, dropClub, makeEvent, signIn, dayIn } from "./rounds-fixture";
  *   the job           is said once, in the card (`#home-job`); the stepper above the page has no Now box and the status card
  *                     below has no "Tournament status" kicker and no filled button
  *   the Dock          is in the card, and inside `main` there is at most ONE filled press
- *   Publish           is a LIVE press in the Dock while the job is not a refused publishing: filled when publishing is the
- *                     job, outlined beside the job otherwise. Pressed, the Publish box opens in the card's look. Where the
- *                     machine refuses, the box says why first, has no Publish button and its way out is a link; where it
- *                     does not, the box offers Publish. "Not yet" shuts it, and Home still has one filled press at most
- *   refused publishing as the job   has no Publish press at all: the Dock's filled press is the way out, a link
+ *   Publish           is a LIVE press in the Dock, outlined beside the job. Pressed, the Publish box opens in the card's look.
+ *                     The machine refuses this draft (it has no dates), so the box says why first, has no Publish button and
+ *                     its one way out is a link. "Not yet" shuts it, and Home still has one filled press at most
  *
- * WHICH of those the fixture's machine answers is read off the job card the server drew (`data-home-job`, `data-home-refused`),
- * never assumed: the spec was written without a run. Journey: set up an event. Just before, she finishes a room and comes
+ * WHICH JOB THE FIXTURE IS IN IS PINNED AS A CONTROL (`data-home-job="setup"`, no `data-home-refused`), so the walk cannot leave
+ * early under a title it did not prove (review 3, M2). A box that MAY publish is walked from the Dock by
+ * `launch-reads-setup.spec.ts`; publishing refused AS THE JOB is held by `home-dock.test.ts`. Journey: set up an event. Just before, she finishes a room and comes
  * Home; just after, she publishes from the box, which `publish-to-players.spec.ts` walks.
  *
  * NOT WALKED HERE (the unit rows hold them: `home-dock.test.ts`, `home-dock.test.tsx`, `the-status-card-on-the-new-home.test.tsx`):
@@ -50,7 +49,7 @@ test.describe("the new Home has one filled press, in its Dock", () => {
     await dropClub(MARK);
   });
 
-  test("a draft: the job once in the card, one filled press at most, and Publish opens its box from the Dock", async ({ browser, baseURL }, testInfo) => {
+  test("a draft that owes its dates: the job once in the card, one filled press, and the Dock's outlined Publish opens a stopped box", async ({ browser, baseURL }, testInfo) => {
     test.skip(testInfo.project.name !== "phone", "the Dock above the tabs is a phone's; the other widths are held by unit rows");
     test.setTimeout(120_000);
     const context = await browser.newContext({ ...testInfo.project.use, baseURL: baseURL!, serviceWorkers: "block" });
@@ -83,19 +82,18 @@ test.describe("the new Home has one filled press, in its Dock", () => {
       };
       expect(await filledNow(), "two filled presses on Home").toHaveLength((await dock.locator(".c-primary").count()) > 0 ? 1 : 0);
 
-      const refusedJob = (await job.getAttribute("data-home-refused")) !== null;
-      const publishing = (await job.getAttribute("data-home-job")) === "publish";
+      // CONTROL: WHICH JOB THIS FIXTURE IS IN, said and not chosen (review 3, M2). Worked from the machine by hand: the fixture has a
+      // round with a day and four confirmed players and its `dates` are empty, so the launch gate refuses "no dates"
+      // (`launchRefusal`), the Event details step holds, and the first stop not done is Event details. The job is therefore the ROOM
+      // ("setup", "Open Event details", not refused), and Publish is offered beside it, outlined; pressed, its box is stopped.
+      await expect(job, "the fixture is not in the state this walk is written for").toHaveAttribute("data-home-job", "setup");
+      expect(await job.getAttribute("data-home-refused"), "the fixture's job is refused: this walk is of a job that is not").toBeNull();
+      await expect(dock.locator("a.c-primary"), "the job's room is not the Dock's filled press").toHaveText(/Open Event details/);
+
+      // A live press, outlined beside the job, never off.
       const publish = dock.getByRole("button", { name: LAUNCH_WORDS.act, exact: true });
-
-      if (refusedJob && publishing) {
-        // Publishing is the job and the machine refuses it: no Publish press anywhere, and the filled press is the way out.
-        await expect(publish, "a refused act is drawn as a button").toHaveCount(0);
-        await expect(dock.locator("a.c-primary"), "the way out is not the Dock's filled press").toHaveCount(1);
-        return;
-      }
-
-      // A live press, filled or outlined, never off.
       await expect(publish, "the Dock offers no Publish to an Organizer on a draft").toHaveCount(1);
+      await expect(publish, "Publish is filled beside a filled job").toHaveClass(/r-second/);
       await expect(publish).toBeEnabled();
       await expect(publish).not.toHaveAttribute("aria-disabled", "true");
       await live(publish, "Publish to players in Home's Dock");
@@ -105,15 +103,11 @@ test.describe("the new Home has one filled press, in its Dock", () => {
       await expect(box.locator("#launch-dialog-title"), "the press opened no Publish box").toBeVisible({ timeout: 20_000 });
       const notYet = box.getByRole("button", { name: "Not yet", exact: true });
       await expect(notYet, "the box is not in the card's look").toBeVisible({ timeout: 20_000 });
-      if ((await box.locator("[data-box-stopped]").count()) > 0) {
-        // Refused: the reason first, no Publish button, and one way out that is a link.
-        await expect(box.locator("[data-box-stopped]")).toBeVisible();
-        await expect(box.getByRole("button", { name: LAUNCH_WORDS.act, exact: true }), "a refused box offers Publish").toHaveCount(0);
-        // Its filled press is the machine's way out, a link, where the machine gave one: never a second.
-        expect(await box.locator("a[data-box-way-out]").count(), "a refused box has two ways out").toBeLessThanOrEqual(1);
-      } else {
-        await expect(box.getByRole("button", { name: LAUNCH_WORDS.act, exact: true })).toBeVisible();
-      }
+      // Refused by the machine (no dates): the reason first, one way out that is a link, and no Publish button. The "none" is
+      // asked only after the reason and the way out are drawn.
+      await expect(box.locator("[data-box-stopped]"), "the box does not say why publishing is stopped").toBeVisible();
+      await expect(box.locator("a[data-box-way-out]"), "a stopped box has not exactly one way out").toHaveCount(1);
+      await expect(box.getByRole("button", { name: LAUNCH_WORDS.act, exact: true }), "a refused box offers Publish").toHaveCount(0);
 
       // "Not yet" shuts it, and Home is as it was: the Dock, and one filled press at most.
       await notYet.click();

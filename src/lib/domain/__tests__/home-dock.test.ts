@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { eventNext, type EventNext, type NextJob } from "../event-next";
-import { homeDock, type HomeDock } from "../home-dock";
+import { homeDock, homeDockAt, type HomeDock } from "../home-dock";
 import { LAUNCH_WORDS } from "../launch-words";
 import { pressOf } from "../next-press";
 import { jobRefused, nowOn } from "../now-press";
@@ -178,6 +178,45 @@ describe("the rows of the design's table (U2)", () => {
       line: null,
     });
     expect(dock({ machine: machine({}), on: { offer: true }, createDrawn: false })?.filled, "CONTROL").not.toBeNull();
+  });
+});
+
+describe("where the Dock's links lead (review 3, M1)", () => {
+  // Round 1 is closed and Round 2's draw is owed: the machine's own link, on Rounds & formats, which is not the job's door as written.
+  const owed = machine({ kind: "draw", label: "Generate Round 2 pairings", href: "/stages", roundId: "r2" });
+  const draw = job({ key: "draw", action: "Make the draw", door: { kind: "go", href: "/stages" }, roundId: "r2" });
+  const said = dock({ job: draw, machine: owed })!;
+  const led = (role: "admin" | "assistant", shown: string[], previewMode: "build" | null = null) =>
+    homeDockAt(said, { job: draw, role, shown: new Set(shown) as Parameters<typeof homeDockAt>[1]["shown"], previewMode }).filled;
+
+  it("a draw owed after Round 1 closes ends on Tee times & draw while that room is shown, as the status card's press does", () => {
+    expect(said.filled).toEqual({ kind: "link", says: "Generate Round 2 pairings", href: "/stages?round=r2", own: true });
+    expect(led("admin", ["teeTimes"])).toMatchObject({ says: "Generate Round 2 pairings", href: "/foursomes?round=r2" });
+    // The person's own role is asked, and an assistant makes the draw too.
+    expect(led("assistant", ["teeTimes"])).toMatchObject({ href: "/foursomes?round=r2" });
+    // CONTROL: with the room not shown the door is today's.
+    expect(led("admin", [])).toMatchObject({ href: "/stages?round=r2" });
+    expect(led("admin", ["home"])).toMatchObject({ href: "/stages?round=r2" });
+  });
+
+  it("every link the status card's press hands back is moved; a way out is left as the machine wrote it", () => {
+    let links = 0;
+    for (const c of CELLS) {
+      const n = nextOf(c);
+      const d = organizers(n, c.status.nextAction);
+      const p = jobRefused(n.job) ? null : pressOf(n.job, c.status.nextAction, false, false);
+      for (const press of [d?.filled, ...(d?.second ?? [])]) {
+        if (press?.kind !== "link") continue;
+        if (p?.kind === "link" && press.href === p.href) {
+          links++;
+          expect(press.own, `${c.family} ${c.phase}`).toBe(true);
+        }
+        if (jobRefused(n.job)) expect(press.own, `${c.family} ${c.phase} (a way out)`).toBe(false);
+      }
+    }
+    expect(links, "CONTROL: links were asked").toBeGreaterThan(5);
+    const out = homeDockAt({ filled: { kind: "link", says: "Open Rounds & formats", href: "/stages?round=r2", own: false }, second: [], line: "zz" }, { job: draw, role: "admin", shown: new Set(["teeTimes"] as const), previewMode: null });
+    expect(out).toEqual({ filled: { kind: "link", says: "Open Rounds & formats", href: "/stages?round=r2", own: false }, second: [], line: "zz" });
   });
 });
 

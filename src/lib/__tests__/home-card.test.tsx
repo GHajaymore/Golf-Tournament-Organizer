@@ -441,7 +441,9 @@ describe("Home's job: the one job said once, in the card (K7 piece H2)", () => {
     const page = readSource("src/app/(app)/dashboard/page.tsx");
     expect(count(page, "<HomeJob")).toBe(1);
     expect(page).toContain("if (!homeCard || !next) return null;");
-    expect(page).toContain("{homeJob && isStaff && <HomeJob ");
+    // A member is handed null, never false: the card draws a body for anything that is not null (review 3, L1).
+    expect(page).toContain("{homeJob && isStaff ? <HomeJob ");
+    expect(page).toContain("archived={homeJob.archived} /> : null}");
     expect(page).toContain("refused: jobRefused(next.job),");
     expect(page).toContain('on: nowOn("/dashboard", { now: next.now, job: next.job }, {');
     // The archive's fallback sentence is typed once, and the frame and Home both ask it.

@@ -66,9 +66,8 @@ import { SetupChecklist } from "@/components/SetupChecklist";
 import { statusChecklist, clubBrandingState } from "@/lib/services/checklist";
 import { doorsShutTo } from "@/lib/domain/shut-doors";
 import { ARCHIVED_SAYS, jobRefused, nowOn } from "@/lib/domain/now-press";
-import { homeDock, type HomeDockPress } from "@/lib/domain/home-dock";
+import { homeDock, homeDockAt } from "@/lib/domain/home-dock";
 import { LAUNCH_WORDS } from "@/lib/domain/launch-words";
-import { movedDoor } from "@/lib/domain/moved-door";
 import { archiveRefusalFor } from "@/lib/services/club-archive";
 import { tournamentStatusFor } from "@/lib/services/tournament-status";
 import { statusCardOf, lockFactsOf, locksFor, scopeLockOf, LOCK_SCOPES } from "@/lib/domain/tournament-status";
@@ -842,7 +841,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
    * HOME'S DOCK (K7, H2 step 5), under the same switch: the one filled press on Home. Which press it is, is the rule's answer
    * (`homeDock`), worked from what this page already holds: the job, the machine's next action, whether More offers the end, and
    * the frame's own answer to "is Publish offered". No read is added but the club's word for an organizer, asked only here.
-   * The job's own door follows its room as the status card's does (`movedDoor`).
+   * Every link of the status card's press follows its room as the card's own does (`homeDockAt`).
    */
   const homeDockSays = await (async () => {
     if (!homeJob || !next) return null;
@@ -860,10 +859,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
       createDrawn: createHere.length > 0,
       words: { publish: LAUNCH_WORDS.act, organizer: (await golfTermsForEvent(event.id)).organizer },
     });
-    if (!says) return null;
-    const at = (p: HomeDockPress): HomeDockPress =>
-      p.kind === "link" && p.own ? { ...p, href: movedDoor({ href: p.href, job: next.job.key, role: "admin", roundId: next.job.roundId ?? undefined }, shown, previewMode).href } : p;
-    return { filled: says.filled ? at(says.filled) : null, second: says.second.map(at), line: says.line };
+    return says ? homeDockAt(says, { job: next.job, role: session.viewRole, shown, previewMode }) : null;
   })();
 
   /**
@@ -991,7 +987,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
             dock={homeDockSays ? <HomeDock dock={homeDockSays} /> : null}
           >
             {/* THE JOB (K7, piece H2): said once, in the card. A member has none. */}
-            {homeJob && isStaff && <HomeJob next={next} on={homeJob.on} staff={isStaff} refused={homeJob.refused} launch={homeJob.launch} archived={homeJob.archived} />}
+            {homeJob && isStaff ? <HomeJob next={next} on={homeJob.on} staff={isStaff} refused={homeJob.refused} launch={homeJob.launch} archived={homeJob.archived} /> : null}
           </HomeCard>
         </div>
       )}
