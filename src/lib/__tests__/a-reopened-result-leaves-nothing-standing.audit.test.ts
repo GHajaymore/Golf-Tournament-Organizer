@@ -255,7 +255,7 @@ describe("G4: a result corrected on a closed round, with nothing reopened, takes
 
   it("a side's one card saved again as it was, from the desk and from a file: the prize stands; a changed card takes it back", async () => {
     const f = await tournament("side-again", [["Ann", 15], ["Ben", 20]], { type: "Stroke Play Round", format: "Foursomes", scoringBasis: "net" });
-    const team = await prisma.team.create({ data: { eventId: f.eventId, name: `${TAG} pair`, members: { create: [{ playerId: f.ids.Ann, position: 0 }, { playerId: f.ids.Ben, position: 1 }] } } });
+    const team = await prisma.team.create({ data: { eventId: f.eventId, stageId: f.stageId, name: `${TAG} pair`, members: { create: [{ playerId: f.ids.Ann, position: 0 }, { playerId: f.ids.Ben, position: 1 }] } } });
     const fives = new Array<number | null>(18).fill(5);
     expect(await saveTeamScorecard(team.id, "", "", fives)).toMatchObject({ ok: true });
     const prize = await givenTo(f.eventId, f.ids.Ann);
