@@ -73,6 +73,20 @@ describe("a card's points where nobody can say which holes the strokes fall on",
     expect(cardBlanksCharged(NINE_IN, PARS, INDEX, ONE_EACH, 18, 18, "modified", over)).toBe(9);
     expect(cardPoints(NINE_IN, PARS, INDEX, ONE_EACH, 18, 18, "modified", over)).toBe(-27);
   });
+
+  it("a blank on the one hole with no index is not charged: nobody can say what that hole was worth", () => {
+    const over = { pickedUp: [] as boolean[], over: true };
+    const short = INDEX.map((v, i) => (i === 15 ? 0 : v));
+    const drawn = ONE_EACH.map((v, i) => (i === 15 ? 0 : v));
+    // Off 18, a bogey is a net par and scores 0 on the Modified table. The 9th and the 16th are blank and the round is over.
+    const twoBlank = BOGEYS.map((s, i) => (i === 8 || i === 15 ? null : s));
+    // By hand: sixteen net pars are 0, the 9th's blank is -3, and the 16th has no index, so it adds nothing and is not counted.
+    expect(cardBlanksCharged(twoBlank, PARS, short, drawn, 18, 18, "modified", over)).toBe(1);
+    expect(cardPoints(twoBlank, PARS, short, drawn, 18, 18, "modified", over)).toBe(-3);
+    // CONTROL: with the 16th's index on the card both blanks are charged.
+    expect(cardBlanksCharged(twoBlank, PARS, INDEX, ONE_EACH, 18, 18, "modified", over)).toBe(2);
+    expect(cardPoints(twoBlank, PARS, INDEX, ONE_EACH, 18, 18, "modified", over)).toBe(-6);
+  });
 });
 
 describe("what the card says behind its dash", () => {
