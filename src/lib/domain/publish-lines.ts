@@ -116,40 +116,40 @@ function timesSaid(times: NonNullable<PublishLineFacts["times"]>): string {
   return `${times.round}, from ${first.time}${every}`;
 }
 
-export function publishLines(f: PublishLineFacts): PublishLines {
-  const entries = roomOf(f.stops, "setup-entries");
-  const draw = roomOf(f.stops, "setup-draw");
-  const rounds = roomOf(f.stops, "setup-rounds");
-  const details = roomOf(f.stops, "setup-details");
+export function publishLines(facts: PublishLineFacts): PublishLines {
+  const entries = roomOf(facts.stops, "setup-entries");
+  const draw = roomOf(facts.stops, "setup-draw");
+  const rounds = roomOf(facts.stops, "setup-rounds");
+  const details = roomOf(facts.stops, "setup-details");
 
-  const refused = !f.launch.enabled;
-  const opens = (room: string | null) => room !== null && f.launch.wayOut !== null && pathOf(f.launch.wayOut.href) === pathOf(room);
+  const refused = !facts.launch.enabled;
+  const opens = (room: string | null) => room !== null && facts.launch.wayOut !== null && pathOf(facts.launch.wayOut.href) === pathOf(room);
   // The one line at fault: the tees' own refusal; else a line with no answer whose room the way out opens. There is one way out,
   // so no two of these can be true together and the order below decides nothing.
-  const teesSays = teesRefusal(f.teesOwed);
+  const teesSays = teesRefusal(facts.teesOwed);
   const fault: PublishLineKey | null = !refused
     ? null
-    : f.tees !== null && teesSays !== null && f.launch.refusal === teesSays
+    : facts.tees !== null && teesSays !== null && facts.launch.refusal === teesSays
       ? "tees"
-      : f.round === null && opens(rounds)
+      : facts.round === null && opens(rounds)
         ? "round"
-        : f.confirmed < 1 && opens(entries)
+        : facts.confirmed < 1 && opens(entries)
           ? "players"
           : null;
 
   const line = (key: PublishLineKey, value: string, href: string | null): PublishLine => ({ key, label: PUBLISH_LINE_WORDS[key], value, change: change(href), lit: fault === key });
-  const lines: PublishLine[] = [line("players", `${f.confirmed} confirmed`, entries)];
-  if (f.times) lines.push(line("times", timesSaid(f.times), draw));
-  lines.push(line("round", f.round ? f.round.says : NO_ROUND_YET, rounds === null ? null : f.round ? `${rounds}?round=${encodeURIComponent(f.round.id)}` : rounds));
-  if (f.tees !== null) lines.push(line("tees", f.tees, details === null ? null : `${details}?open=tees`));
-  if (f.allowance !== null) lines.push(line("allowance", f.allowance, rounds === null ? null : `${rounds}?open=allowance`));
-  if (f.ties !== null) lines.push(line("ties", f.ties, null));
+  const lines: PublishLine[] = [line("players", `${facts.confirmed} confirmed`, entries)];
+  if (facts.times) lines.push(line("times", timesSaid(facts.times), draw));
+  lines.push(line("round", facts.round ? facts.round.says : NO_ROUND_YET, rounds === null ? null : facts.round ? `${rounds}?round=${encodeURIComponent(facts.round.id)}` : rounds));
+  if (facts.tees !== null) lines.push(line("tees", facts.tees, details === null ? null : `${details}?open=tees`));
+  if (facts.allowance !== null) lines.push(line("allowance", facts.allowance, rounds === null ? null : `${rounds}?open=allowance`));
+  if (facts.ties !== null) lines.push(line("ties", facts.ties, null));
 
-  return { lines, stopped: refused ? { says: f.launch.refusal ?? LAUNCH_WORDS.refused, wayOut: f.launch.wayOut } : null };
+  return { lines, stopped: refused ? { says: facts.launch.refusal ?? LAUNCH_WORDS.refused, wayOut: facts.launch.wayOut } : null };
 }
 
 /** Ruling 19's sentence, word for word. */
-export const PUBLISH_NOW = "If you’d rather not wait, you can publish to players now.";
+export const PUBLISH_NOW = `If you’d rather not wait, you can ${LAUNCH_WORDS.act.toLowerCase()} now.`;
 
 /**
  * THE SENTENCE ABOVE THE OUTLINED PUBLISH BUTTON, beside a wait. `offered` is whether Publish is offered beside the job on this

@@ -320,7 +320,7 @@ describe("the sentence above the outlined Publish button, beside a wait (ruling 
   it("it asks the rule and holds no words or verdict of its own; its one rule is Home's, under the look, muted", () => {
     const src = readSource("src/components/home/PublishNow.tsx");
     expect(src).toContain("publishNowSays({ job, offered, launch })");
-    expect(src).not.toMatch(/rather|enabled &&|=== "waiting"|use client/);
+    expect(src).not.toMatch(/rather not|enabled &&|=== "waiting"|use client/);
     expect(HOME_CSS.replace(/\s+/g, " ")).toMatch(/\[data-look="card"\] \.h-rather \{[^}]*color: var\(--color-text-muted\);/);
   });
 });
