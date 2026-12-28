@@ -345,8 +345,8 @@ import { logAudit, roundWordsFor } from "@/lib/services/action-shared";
 import { acrossRoundsRefusal, afterTermChange, beforeTermChange, roundRefusal, roundVerdictFor } from "@/lib/services/round-change";
 import { filesMatches, goesWithItWords, redrawWords, SCHEDULES_WORDS } from "@/lib/domain/round-change";
 import { purgeEvent, purgeRound } from "@/lib/services/purge";
-import { scoreReader } from "@/lib/domain/round-without-a-course";
-import { cardStopsTheChange } from "@/lib/services/round-card-lines";
+import { roundAddedNeedsACard, scoreReader } from "@/lib/domain/round-without-a-course";
+import { cardStopsTheChange, roundsMissingCards } from "@/lib/services/round-card-lines";
 import { ROUND_TERMS, roundChangedMeanwhile } from "@/lib/services/round-as-read";
 import { archiveRefusalFor, archiveRefusalOf, assertEventWritable } from "@/lib/services/club-archive";
 import { holesChanged } from "@/lib/domain/card-correction";
@@ -4175,7 +4175,7 @@ export interface AddStageOptions {
 export async function addStage(
   type: string,
   countOrOpts: number | AddStageOptions = 1,
-): Promise<{ id?: string; error?: string; lock?: ScopeLock }> {
+): Promise<{ id?: string; error?: string; lock?: ScopeLock; said?: string }> {
   const gate = await staffEventOrRefusal();
   if ("refused" in gate) return { error: gate.refused };
   const { eventId } = gate;
@@ -4376,6 +4376,7 @@ export async function addStage(
     ? [...new Set((await prisma.roundAttendance.findMany({ where: { eventId, decidedBy: { contains: STAND_IN_MARK } }, select: { playerId: true } })).map((r) => r.playerId))]
     : [];
   let firstId: string | undefined;
+  const addedIds: string[] = [];
   // The plan's limit is not asked here: a round added never ends a long event, and a knockout may hold its qualifying round
   // before its bracket. Publishing asks it of a knockout that still has none (`publishToPlayersNow`).
   await prisma.$transaction(async (tx) => {
@@ -4385,6 +4386,7 @@ export async function addStage(
         data: { ...common, scoringBasis, position: position + i, playedOn: storedDays[i] ?? "", ...scoringForNewRound({ scoreKeeping: ev?.scoreKeeping ?? null, shape: ev?.shape }) },
       });
       if (i === 0) firstId = created.id;
+      addedIds.push(created.id);
       if (standIns.length > 0) {
         await tx.roundAttendance.createMany({
           data: standIns.map((playerId) => ({ eventId, stageId: created.id, playerId, status: "out", decidedBy: `Desk ${STAND_IN_MARK}an earlier week only)` })),
@@ -4452,8 +4454,20 @@ export async function addStage(
   // nobody without an account can enter. No-op when codes are off.
   await ensureRoundCodes(eventId);
 
+  /**
+   * SAID AT ONCE, NEVER REFUSED (24o-6, 27 Dec 2026). A round added to a published tournament at a course whose card cannot score its
+   * format said nothing until the first score was refused on the tee. Launch's own reader (`roundsMissingCards`), asked of the rounds
+   * this press made: a round with no course CHOSEN, or whose matches are at courses of their own, has its own words elsewhere. Before
+   * publishing nothing is said here: Rounds & formats says it, and Publish stops on it.
+   */
+  const bare =
+    evFull0 && isLaunched(evFull0.status)
+      ? (await roundsMissingCards(eventId)).filter((r) => addedIds.includes(r.stageId) && !r.unchosen && !r.matches)
+      : [];
+  const said = roundAddedNeedsACard(bare.map((r) => r.label), bare[0]?.course ?? "", scoreReader(session?.role ?? ""));
+
   await refresh();
-  return { id: firstId };
+  return { id: firstId, ...(said ? { said } : {}) };
 }
 
 export async function removeStage(stageId: string, force = false): Promise<{ ok: boolean; needsConfirm?: boolean; cards?: number; stakes?: number; records?: number; drawn?: string; refused?: string; error?: string; lock?: ScopeLock; /** What its going did to a published draw. */ said?: string }> {

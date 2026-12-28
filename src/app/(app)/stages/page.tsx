@@ -57,6 +57,7 @@ import { toughestHolesUnknownIn } from "@/lib/services/course-resolution";
 import { matchesAndCards, roundNotices } from "@/lib/domain/overall-rounds";
 import { standingsOverMatters } from "@/lib/domain/standings-over";
 import { missingCardsNotice } from "@/lib/domain/round-card-status";
+import { cantTakeScoresYet } from "@/lib/domain/round-without-a-course";
 import { CardTrustNote } from "@/components/CardTrustNote";
 import { cardTrustNote, parseIndex } from "@/lib/domain/card-trust";
 import { pickedCardNote } from "@/lib/domain/picked-card";
@@ -418,6 +419,17 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
    * notice: where a card is also missing that notice shows, and the round's own line under its Course still says it.
    */
   const courseNote = settingUp && courseOwed && !missingCardsNote ? { title: COURSE_OWED_TITLE, words: courseRefusal(courseOwed) ?? "" } : null;
+  /**
+   * AND ONCE PUBLISHED, A ROUND STILL TO PLAY THAT CANNOT TAKE SCORES (24o-6, 27 Dec 2026). The card notice above is launch's refusal
+   * and stops at publishing; a round added afterwards at a course whose card cannot score it said nothing here until its first score
+   * was refused. The machine's own card fact (`missingCards`, read for this draw already), for as long as it is so. A round with no
+   * course chosen, and matches at courses of their own, have their own words where they are put right.
+   */
+  const stillToPlay = (id: string) => state.stages.some((s) => s.id === id && s.closedAt === null) && !state.roundsWithResults.has(id);
+  const cantScoreNote =
+    told && !settingUp && told.status.step !== "completed"
+      ? cantTakeScoresYet(told.facts.missingCards.filter((c) => !c.unchosen && !c.matches && stillToPlay(c.stageId)).map((c) => c.label))
+      : null;
   const venueRows = await prisma.course.findMany({
     where: { ...playedOnBy(session.eventId) },
     // Provenance with the name: this is the screen that decides which card a
@@ -584,6 +596,7 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
           ...(scoring ? [{ key: "scoring", words: `The Scoring setting does not match these rounds. ${scoring.message}`, href: "/event", go: "Go to Event details" }] : []),
           ...(missingCardsNote ? [{ key: "cards", words: missingCardsNote.words, ...(missingCardsNote.library ? { href: library, go: "Go to Courses" } : {}) }] : []),
           ...(courseNote ? [{ key: "course", title: courseNote.title, words: courseNote.words }] : []),
+          ...(cantScoreNote ? [{ key: "cant-score", words: cantScoreNote, href: library, go: "Go to Courses" }] : []),
           ...(handicapWarning && !missingCardsNote ? [{ key: "handicaps", words: `${handicapWarning} Add tees with a rating and slope under the course.`, href: library, go: "Go to Courses" }] : []),
           ...(parNotice ? [{ key: "frozen-par", words: parNotice }] : []),
         ];
@@ -872,6 +885,20 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
           // A round owed its course, put right on its own card below (23 Dec 2026). On the timeline the strip says the refusal.
           ...(courseNote && !timeline
             ? [{ key: "course", tone: "block" as const, title: courseNote.title, body: <>{courseNote.words}</> }]
+            : []),
+          // Once published: a round still to play whose course's card cannot score it (24o-6). Nothing else on this screen says it.
+          ...(cantScoreNote
+            ? [{
+                key: "cant-score",
+                tone: "note" as const,
+                title: "A course card is missing",
+                body: (
+                  <>
+                    {cantScoreNote}{" "}
+                    <Link href="/event" style={{ color: "var(--color-accent-200)" }}>Open the course library</Link>
+                  </>
+                ),
+              }]
             : []),
           // SAID ONCE (2 Nov): on the timeline each undated round is already a "Needs you" line
           // with what it costs the players ("Round 3 has no date — players cannot see when they
