@@ -101,6 +101,13 @@ describe("the stroke index corrected under a Stableford whose prize is given, an
     expect(owed()).toEqual([]);
   });
 
+  it("the corrected card saved again as it is, once first has been given to Ann: her prize stands and there is no second line", async () => {
+    expect(await correct(FOURS, CARD_B, "rescore")).toEqual({ ok: true, courseId: "home" });
+    (fake.db.Prize as { winnerId: string | null }[])[0].winnerId = "Ann-e";
+    expect(await correct(FOURS, CARD_B)).toMatchObject({ ok: true });
+    expect([prizes(), takenBack().length]).toEqual([["Ann-e", "Bea-e"], 1]);
+  });
+
   it("N6-2: the round's draw is asked again, as a corrected match's is", async () => {
     expect(await correct(FOURS, CARD_B, "rescore")).toMatchObject({ ok: true });
     expect(draws.asked).toEqual(["s"]);

@@ -148,6 +148,12 @@ export async function keepsItsCourse(eventId: string, keep: readonly string[], d
  * whether the correction reached this round: a front nine is not moved by a par on the back, nor a round played away by the
  * home card. Lengths and names are left out, because nothing is scored off them.
  *
+ * NO CARD AT ALL WHERE NOTHING IN THE ROUND IS ADDED UP AS IT IS READ (28 Dec 2026). A match is stored hole by hole: its result
+ * stands as it was worked until somebody works it again, whatever the course's card says since. So a round holding matches only
+ * answers "", before a correction and after it: a match that could not be worked just now, or that the committee scored
+ * otherwise than from its cards, keeps its prize, and the prize goes back when the match itself moves (`workAgainOnTheNewCard`).
+ * A stroke card or a side's card with a score in it is added up off the card every time, so that round is scored on the card.
+ *
  * The venues are scoped to the tournament's own courses, as every scoring reader scopes them (`playedOnBy`). Asked by a save
  * that corrects a result and never by a screen, so no screen's reads are counted against it (`e2e/read-budgets.ts`).
  */
@@ -158,6 +164,11 @@ export async function scoringCardOf(eventId: string, stageId: string, db: LockDb
   });
   const round = await db.stage.findFirst({ where: { id: stageId, eventId }, select: { holes: true, nine: true, courseId: true } });
   if (!event || !round) return "";
+  const [cards, sideCards] = await Promise.all([
+    db.scorecard.findMany({ where: { eventId, stageId }, select: { strokes: true } }),
+    db.teamScorecard.findMany({ where: { eventId, stageId }, select: { strokes: true } }),
+  ]);
+  if (![...cards, ...sideCards].some((c) => /\d/.test(c.strokes))) return "";
   const matches = await db.match.findMany({ where: { eventId, stageId }, orderBy: { id: "asc" }, select: { nine: true, courseId: true } });
   const ids = [...new Set([round.courseId, ...matches.map((m) => m.courseId)].flatMap((id) => (id ? [id] : [])))];
   const found = ids.length > 0 ? await db.course.findMany({ where: { id: { in: ids }, ...playedOnBy(eventId) } }) : [];

@@ -266,6 +266,8 @@ const AWARDS_STILL_STAND =
  * side's figure is worked from all its members, so every row is kept.
  *
  * `db`: the caller's transaction where it holds the lock an award is written under, so an award made a moment before is seen.
+ *
+ * Two of these are compared by `sameResultsUnderAwards` and by nothing else: it knows which stored handicap is a change.
  */
 export async function resultsUnderAwards(eventId: string, stageId: string, db: LockDb = prisma): Promise<string | null> {
   const [prizes, champions] = await Promise.all([
@@ -303,6 +305,48 @@ export async function resultsUnderAwards(eventId: string, stageId: string, db: L
   ]);
 }
 
+/** A stored handicap as `resultsUnderAwards` keeps it: the player, `frozen`, `override`, the strokes for par and the allowance. */
+type StoredStrokes = [string, number | null, number | null, number | null, number | null];
+/** Where the stored handicaps are in what `resultsUnderAwards` answers: its last part. */
+const HANDICAPS_PART = 5;
+
+/**
+ * WHETHER A SAVE MOVED WHAT THE PRIZES STAND ON (28 Dec 2026): the one compare of two answers of `resultsUnderAwards`.
+ *
+ * THE SAME AGAIN MOVES NOTHING. Every part but the handicaps is the same or it is not. A handicap is the same where the
+ * committee's figure for the player is the one it was, and where the round had frozen him before, every figure it froze. A
+ * player the round had NOT frozen before the save was playing off his handicap as it was read, and the freeze only writes that
+ * figure down (`freezeRoundHandicaps`, made by any card saved): the first card saved again in a round scored before its
+ * handicaps were stored, or after they were released, took every prize back with not a stroke nor a handicap moved. So a row
+ * that appears, or that is frozen for the first time, is no change. The strokes a committee gives or corrects are written as
+ * its figure too (`correctRoundStrokes`), so they are seen whether or not he was frozen. A row frozen before and gone, or
+ * released, is a change.
+ */
+export function sameResultsUnderAwards(stood: string, now: string): boolean {
+  if (stood === now) return true;
+  const parts = (answer: string): unknown[] => {
+    try {
+      const parsed: unknown = JSON.parse(answer);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  };
+  const [was, is] = [parts(stood), parts(now)];
+  // One written before the handicaps were kept (a correction left on record) has no handicaps to compare: it is another answer.
+  if (was.length !== HANDICAPS_PART + 1 || is.length !== HANDICAPS_PART + 1) return false;
+  if (JSON.stringify(was.slice(0, HANDICAPS_PART)) !== JSON.stringify(is.slice(0, HANDICAPS_PART))) return false;
+  const rows = (part: unknown) => new Map((Array.isArray(part) ? (part as StoredStrokes[]) : []).map((row) => [row[0], row]));
+  const [before, after] = [rows(was[HANDICAPS_PART]), rows(is[HANDICAPS_PART])];
+  for (const playerId of new Set([...before.keys(), ...after.keys()])) {
+    const [b, a] = [before.get(playerId), after.get(playerId)];
+    if ((b?.[2] ?? null) !== (a?.[2] ?? null)) return false;
+    if (b === undefined || b[1] === null) continue;
+    if (a === undefined || JSON.stringify(a) !== JSON.stringify(b)) return false;
+  }
+  return true;
+}
+
 /**
  * A RESULT CORRECTED UNDER AN AWARD TAKES THE AWARD BACK (G4, 13 Dec 2026), as reopening it does: Ann's 70 won low gross and
  * was paid; corrected to 72 without reopening anything, the prize list and the report went on saying Ann. `stood` is
@@ -315,7 +359,9 @@ export async function resultsUnderAwards(eventId: string, stageId: string, db: L
  * a throw reads as there: what could not be taken back is put on the record for the Committee instead.
  */
 export async function takeBackAwardsIfChanged(eventId: string, stageId: string, stood: string | null, cause: Cause, player?: string): Promise<void> {
-  if (stood === null || stood === (await resultsUnderAwards(eventId, stageId))) return;
+  if (stood === null) return;
+  const now = await resultsUnderAwards(eventId, stageId);
+  if (now !== null && sameResultsUnderAwards(stood, now)) return;
   // The result is saved, so a tournament that is busy is asked again before it is said.
   const actor = player ?? (await actorName());
   for (let tries = 0; tries < 3; tries += 1) {

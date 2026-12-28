@@ -104,6 +104,11 @@ corrected and re-scored (`writeScoringCard` asks every scored round the new card
 corrected") and a committee's strokes corrected (`correctRoundStrokes`, "a player’s strokes for the round were corrected"). The test is
 "did anything the prize stood on change", never "did the winner change" (golf ruling of 27 Dec 2026, no. 4): a name, a yardage, a figure
 saved as it was, "Keep those results as they were", a completed or archived tournament and a round with no prize given take nothing back.
+Two answers are compared in one place, `sameResultsUnderAwards` (28 Dec 2026): a player the round had not frozen before the save is no
+change when a card's save freezes him, because the freeze writes down what he was already playing off, so a card saved again as it was
+in a round scored before its handicaps were stored takes nothing back; the committee's own figure is compared whether he was frozen or
+not. And a round holding matches only is scored on no card (`scoringCardOf` answers ""): a match is stored hole by hole and stands until
+it is worked again, so one that could not be worked just now, or that was tapped, keeps its prize, and the prize goes back when it moves.
 Both read what the prizes stood on BEHIND the lock an award waits for (the Event row: `FOR UPDATE` for the card, `FOR KEY SHARE` for the
 strokes), so an award given while the correction was reading is seen. Only a player with a score in the round has their handicap row in the
 snapshot of a round of individual cards: the first card of a round freezes every confirmed player, which is no correction.
