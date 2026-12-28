@@ -5,7 +5,7 @@ import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
 import { live } from "./live";
 import { pressRadio } from "./press-radio";
-import { aDevice, box, DOORS, hole, otherErrors, ownCard, press } from "./own-card";
+import { box, DOORS, hole, otherErrors, ownCard, press } from "./own-card";
 import { dropClub, prisma as fixtureRows } from "./rounds-fixture";
 import { signedInNow } from "../scripts/session-cookie.mjs";
 import { marginToHoles } from "../src/lib/domain/match";
