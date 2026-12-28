@@ -18,6 +18,7 @@ import { shareField, initialsOf } from "@/lib/share-field";
 import { unitemisedGames } from "@/lib/domain/money-breakdown";
 import { splitLabel } from "@/lib/domain/expense-split-label";
 import { PAYEES_WAIT, potsWaitForResults, stillToSettle } from "@/lib/domain/money-layout";
+import { LINE_WAITS, moreWaits, paidYouAndWaits, youPaidAndWaits } from "@/lib/domain/settle-waits";
 import { PersonChip } from "@/components/PersonChip";
 import { useMoney } from "@/components/CurrencyProvider";
 import { ConfirmButton } from "./ConfirmButton";
@@ -450,6 +451,15 @@ export function MoneyClient({
   const shownTransfers = showAllTransfers ? [...mine, ...theirs] : mine;
 
   /**
+   * WHAT OF HIS FIGURE IS ASKED NOW (M12; `domain/settle-waits.ts`). A payment he and another have already recorded would
+   * turn round while a game they are both in is not final: that part is not asked for, and is said in its place.
+   */
+  const myWaits = mine.filter((t) => (t.waitsCents ?? 0) > 0);
+  const waitingCents = myWaits.reduce((sum, t) => sum + (t.waitsCents ?? 0), 0);
+  const askedCents = Math.max(0, Math.abs(view.netCents) - waitingCents);
+  const allWaits = waitingCents > 0 && askedCents === 0;
+
+  /**
    * The extender names what is in it, in the order it holds them — so a
    * player can tell from the line whether it is worth opening. The note on how
    * money works is always inside, which is what the bare label points at.
@@ -466,20 +476,35 @@ export function MoneyClient({
     <div>
       {/* The one number. */}
       <section className="card elev-sm" style={{ alignItems: "center", textAlign: "center", padding: "14px 16px" }}>
-        <div style={{ fontSize: 13, color: "var(--color-neutral-400)", fontWeight: 600 }}>
-          {view.netCents === 0 ? "You're square" : owed ? "You're owed" : "You owe"}
-        </div>
-        <div
-          style={{
-            fontFamily: "var(--font-heading)",
-            fontSize: 44,
-            lineHeight: 1.1,
-            fontVariantNumeric: "tabular-nums",
-            color: view.netCents === 0 ? "var(--color-text)" : owed ? "var(--color-accent-2-200)" : "var(--color-text)",
-          }}
-        >
-          {money(Math.abs(view.netCents))}
-        </div>
+        {allWaits ? (
+          myWaits.map((t) => (
+            <p key={`${t.fromPlayerId}-${t.toPlayerId}`} data-money-waits style={{ fontSize: 15, lineHeight: 1.5, margin: 0, overflowWrap: "anywhere" }}>
+              {t.fromPlayerId === view.playerId ? paidYouAndWaits(t.toName, money(t.waitsCents ?? 0)) : youPaidAndWaits(t.fromName, money(t.waitsCents ?? 0))}
+            </p>
+          ))
+        ) : (
+          <>
+            <div style={{ fontSize: 13, color: "var(--color-neutral-400)", fontWeight: 600 }}>
+              {view.netCents === 0 ? "You're square" : owed ? "You're owed" : "You owe"}
+            </div>
+            <div
+              style={{
+                fontFamily: "var(--font-heading)",
+                fontSize: 44,
+                lineHeight: 1.1,
+                fontVariantNumeric: "tabular-nums",
+                color: view.netCents === 0 ? "var(--color-text)" : owed ? "var(--color-accent-2-200)" : "var(--color-text)",
+              }}
+            >
+              {money(askedCents)}
+            </div>
+            {waitingCents > 0 && (
+              <p data-money-waits style={{ fontSize: 14, lineHeight: 1.5, margin: "4px 0 0", overflowWrap: "anywhere" }}>
+                {moreWaits(money(waitingCents))}
+              </p>
+            )}
+          </>
+        )}
         {/* The parts, always — never make the total take it on faith. */}
         {/* ONE NAME FOR ONE PILE OF MONEY. Three names once lived here — this
             figure, the section below it and "Pots on the scores" — so a player
@@ -539,7 +564,7 @@ export function MoneyClient({
           {shownTransfers.map((t) => (
             <div
               key={`${t.fromPlayerId}-${t.toPlayerId}-${t.cents}`}
-              style={{ display: "flex", alignItems: "center", gap: 10, paddingTop: 8, borderTop: "1px solid var(--color-divider)" }}
+              style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10, paddingTop: 8, borderTop: "1px solid var(--color-divider)" }}
             >
               <span style={{ flex: 1, fontSize: 13.5, minWidth: 0 }}>
                 {/* "You", by id: a player reading their own handover read
@@ -547,21 +572,29 @@ export function MoneyClient({
                 {t.fromPlayerId === view.playerId ? "You" : t.fromName} <Icon name="arrow-right" aria-label="pays" />{" "}
                 {t.toPlayerId === view.playerId ? "You" : t.toName}
               </span>
-              <span style={{ fontVariantNumeric: "tabular-nums", fontWeight: 600 }}>{money(t.cents)}</span>
-              <button
-                type="button"
-                className="btn btn-secondary touch-target"
-                style={{ fontSize: 13 }}
-                disabled={pending}
-                onClick={() =>
-                  startTransition(async () => {
-                    const res = await recordSettlement(t.fromPlayerId, t.toPlayerId, t.cents);
-                    if (!res.ok) setError(res.error ?? "Couldn't record that.");
-                  })
-                }
-              >
-                Mark settled
-              </button>
+              <span style={{ fontVariantNumeric: "tabular-nums", fontWeight: 600 }}>{money(t.cents - (t.waitsCents ?? 0) || t.cents)}</span>
+              {/* A line that waits has no press: the door refuses it too (`recordSettlement`). What is asked today keeps its own. */}
+              {t.cents - (t.waitsCents ?? 0) > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-secondary touch-target"
+                  style={{ fontSize: 13 }}
+                  disabled={pending}
+                  onClick={() =>
+                    startTransition(async () => {
+                      const res = await recordSettlement(t.fromPlayerId, t.toPlayerId, t.cents - (t.waitsCents ?? 0));
+                      if (!res.ok) setError(res.error ?? "Couldn't record that.");
+                    })
+                  }
+                >
+                  Mark settled
+                </button>
+              )}
+              {(t.waitsCents ?? 0) > 0 && (
+                <span data-line-waits style={{ flexBasis: "100%", fontSize: 13, lineHeight: 1.5, overflowWrap: "anywhere" }}>
+                  {t.cents - (t.waitsCents ?? 0) > 0 ? moreWaits(money(t.waitsCents ?? 0)) : LINE_WAITS}
+                </span>
+              )}
             </div>
           ))}
           {theirs.length > 0 && (

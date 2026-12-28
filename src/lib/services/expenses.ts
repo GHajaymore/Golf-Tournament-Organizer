@@ -58,6 +58,7 @@ import { listCanStillChange, whyNoStrokes, type GameNotWorkedOut } from "../doma
 import { cardGrossTotal } from "../domain/card-gross";
 import { moneyPeople, whoPlayed } from "./playing-history";
 import { onePerson } from "../domain/one-person";
+import { waitingPart } from "../domain/settle-waits";
 import { matchIsOver } from "../domain/match";
 import { legsEndingOf, matchEndingOf } from "../domain/match-ending";
 import { nassauIsDecided } from "../domain/nassau";
@@ -164,9 +165,13 @@ export interface MoneyView {
   /** While they wait, who pays whom is not said: worked out over the games, it would name who is up. */
   payeesHeld?: boolean;
   /** Everyone's standing position, biggest creditor first. A player is handed his own and no other. */
-  standing: Array<{ playerId: string; name: string; netCents: number }>;
-  /** Who hands what to whom to make everyone square. */
-  transfers: Array<Transfer & { fromName: string; toName: string }>;
+  /**
+   * `waitsCents`: how much of the figure is not asked for yet, because it runs back along a recorded payment while a game
+   * both are in is not final (`waitingPart`). Absent or nought: all of it is asked. The figure itself never changes.
+   */
+  standing: Array<{ playerId: string; name: string; netCents: number; waitsCents?: number }>;
+  /** Who hands what to whom to make everyone square. `waitsCents` of a line is not asked yet, and takes no press. */
+  transfers: Array<Transfer & { fromName: string; toName: string; waitsCents?: number }>;
   /** The field, for the split picker. */
   field: Array<{ id: string; name: string }>;
   /**
@@ -749,6 +754,8 @@ interface GameNets {
   heldPots: Set<string>;
   /** A game with money in it can still change: what it will pay is not in `nets`. A contest is asked for apart, as it is said apart. */
   waiting: boolean;
+  /** Each game that makes `waiting` true: who has a stake in it (`waitingPart`). */
+  waitingStakes: string[][];
   /** The net skins with money in them that cannot be worked out while their card is short (`SkinsPotView.notWorkedOut`). */
   notWorkedOut: Array<{ potId: string; stageId: string; groupKey: string; entrantIds: string[]; why: GameNotWorkedOut }>;
   /** The stakes ticked as paid in on these games, and the pot that holds them (`stakesInHand`). Sums to nought. */
@@ -807,6 +814,7 @@ async function gameNets(
   const inHand: Net[] = [];
   const notWorkedOut: GameNets["notWorkedOut"] = [];
   let waiting = false;
+  const waitingStakes: string[][] = [];
   /**
    * The two bets on the match, kept apart for one caller.
    *
@@ -896,7 +904,10 @@ async function gameNets(
      * touches a card. That is the honest half and it is unaffected.
      */
     if (view?.result?.provisional) {
-      if (view.buyInCents > 0) waiting = true;
+      if (view.buyInCents > 0) {
+        waiting = true;
+        waitingStakes.push(pot.entrants.map((e) => e.playerId));
+      }
       if (view.buyInCents > 0 && view.notWorkedOut) {
         notWorkedOut.push({ potId: pot.id, stageId: pot.stageId, groupKey: pot.groupKey, entrantIds: pot.entrants.map((e) => e.playerId), why: view.notWorkedOut });
       }
@@ -1150,7 +1161,10 @@ async function gameNets(
         if (pays === "as-each-bet-is-decided" && game.kind === "nassau") {
           // Every match in the round, at the same stake — how a club calls one.
           const nassaus = await sideBets((m) => legsEndingOf(m, stage, state.event));
-          if (nassauWaits(nassaus, { roundClosed: !open, completed: state.event.status === "completed" })) waiting = true;
+          if (nassauWaits(nassaus, { roundClosed: !open, completed: state.event.status === "completed" })) {
+            waiting = true;
+            waitingStakes.push(nassaus.flatMap((b) => [...b.sideA, ...b.sideB]));
+          }
           for (const n of nassauLedger(nassaus)) {
             add(n.playerId, n.netCents);
             nassauTotals.set(n.playerId, (nassauTotals.get(n.playerId) ?? 0) + n.netCents);
@@ -1184,7 +1198,10 @@ async function gameNets(
           // A closed round's unfinished match pays nobody, and waits for nothing. One level with its play-off still to come waits
           // on a closed round too: the committee says who won it after the close (R4).
           const still = bets.filter((b) => matchBetWinner(b) === null && (open || waitsForThePlayOff(b)));
-          if (game.buyInCents > 0 && still.length > 0) waiting = true;
+          if (game.buyInCents > 0 && still.length > 0) {
+            waiting = true;
+            waitingStakes.push(still.flatMap((b) => [...b.sideA, ...b.sideB]));
+          }
           for (const b of game.buyInCents > 0 ? bets : []) {
             const waits = waitsForThePlayOff(b);
             if (waits) awaitsPlayOff = true;
@@ -1239,8 +1256,14 @@ async function gameNets(
          * touches a card.
          */
         const disputed = open ? cards.filter((c) => c.stageId === game.stageId && c.disputed).map((c) => c.playerId) : [];
+        // Whose money is in this pot, for a payment between two of them that would turn round while it waits (`waitingPart`).
+        const staked = () =>
+          potMembership(isPotEntryMode(game.entryMode) ? game.entryMode : "opt-in", potAudience(game, stage.teeSheet ?? "", fieldIds), game.entrants, stakeholderIds).entrants;
         if (!roundIsFinal(game.stageId, holes)) {
-          if (game.buyInCents > 0) waiting = true;
+          if (game.buyInCents > 0) {
+            waiting = true;
+            waitingStakes.push(staked());
+          }
           if (disputed.length > 0) inDispute.add(game.id);
           continue;
         }
@@ -1275,7 +1298,10 @@ async function gameNets(
           state.event.status !== "completed" &&
           anyNotStarted(waitingOn.filter((id) => roundField.has(id)), game.stageId, cards, { from: 0, to: holes })
         ) {
-          if (game.buyInCents > 0) waiting = true;
+          if (game.buyInCents > 0) {
+            waiting = true;
+            waitingStakes.push(staked());
+          }
           continue;
         }
         /**
@@ -1289,6 +1315,7 @@ async function gameNets(
           inDispute.add(game.id);
           heldForDispute = true;
           waiting = true;
+          waitingStakes.push(staked());
           continue;
         }
         // And who it CHARGES: in an opt-out pot, only those with a card in the
@@ -1404,6 +1431,7 @@ async function gameNets(
   return {
     nets: [...totals.entries()].map(([playerId, netCents]) => ({ playerId, netCents })),
     waiting,
+    waitingStakes,
     notWorkedOut,
     inHand,
     settledBets: {
@@ -1713,6 +1741,64 @@ export async function moneyFor(
   // While the standings wait, a payment worked out over the games would name who is up in them.
   const payeesHeld = !!lens?.held && games.some((n) => n.netCents !== 0);
 
+  /** Who is in a contest's pot, what it holds and where it stands: read once, for its row and for what waits on it. */
+  const contestStanding = (c: (typeof contestRows)[number]) => {
+    /**
+     * One read of who is in this pot, used for the figures AND for the
+     * player's own two flags below.
+     *
+     * They used to disagree: the money went through `potMembership` and the
+     * player's "am I in this" read whether a ContestEntry row existed. In an
+     * opt-out pot the ordinary case is NO row and the player is in, so the
+     * button offered "I'm in" to somebody who already was — and it sends the
+     * opposite of what it shows, so the tap took them out of a pot they were
+     * being charged for.
+     */
+    const membership = potMembership(
+      isPotEntryMode(c.entryMode) ? c.entryMode : "opt-in",
+      moneyFieldIds,
+      c.entrants,
+      moneyStakeholderIds,
+      playedOnceOver(c.stageId),
+    );
+    const shaped = {
+      id: c.id,
+      kind: isContestKind(c.kind) ? c.kind : ("other" as const),
+      name: c.name,
+      buyInCents: c.buyInCents,
+      /**
+       * Through potMembership, like the ledger arithmetic above.
+       *
+       * The DISPLAY read the rows directly while the settlement had already
+       * been taught opt-out, so the same contest read "$5.00 pot, 1 in" in
+       * the side-bets list and settled for $165 three inches below it. The
+       * pot shown is still only money actually collected — that is what
+       * potMembership returns as entrants — so no screen prints a figure
+       * larger than the cash on the table.
+       */
+      entrantIds: membership.entrants,
+      winnerIds: c.entrants.filter((e) => e.won).map((e) => e.playerId),
+    };
+    const standsAt = contestStateOf({ id: c.id, stageId: c.stageId, winnerIds: shaped.winnerIds });
+    // Money in it, and not over: what is owed can still change. A free one, or one nobody is in, changes nothing.
+    const waits = !contestIsSettled(standsAt) && potOf(shaped) > 0;
+    return { membership, shaped, standsAt, waits };
+  };
+  /**
+   * WHAT OF EACH LINE IS NOT ASKED YET (M12; `domain/settle-waits.ts`). The list above is `settle`'s, untouched. A game or
+   * a contest with money in it that is not final holds back only a line between two people who both have a stake in it,
+   * and only as much of it as runs back along a payment already recorded. Each person as the one person they are.
+   */
+  const gamesWaiting = [
+    ...gamesResult.waitingStakes,
+    ...contestRows.map(contestStanding).filter((c) => c.waits).map((c) => c.membership.entrants),
+  ].map((stakes) => stakes.map(one));
+  // Said only where something waits, so a line or a figure all of which is asked reads exactly as it always has.
+  const waitsSaid = (cents: number): { waitsCents?: number } => (cents > 0 ? { waitsCents: cents } : {});
+  const asked = transfers.map((t) => ({ ...t, ...waitsSaid(payeesHeld ? 0 : waitingPart(t, { gamesWaiting, paid: settlements })) }));
+  const waitsFor = (playerId: string) =>
+    asked.filter((t) => t.fromPlayerId === playerId || t.toPlayerId === playerId).reduce((sum, t) => sum + (t.waitsCents ?? 0), 0);
+
   return {
     heldPots: gamesResult.heldPots.size,
     payeesHeld,
@@ -1764,8 +1850,9 @@ export async function moneyFor(
         playerId: n.playerId,
         name: nameOf.get(n.playerId) ?? "No longer in the field",
         netCents: n.netCents,
+        ...waitsSaid(waitsFor(n.playerId)),
       })),
-    transfers: payeesHeld ? [] : transfers.filter((t) => his(t.fromPlayerId, t.toPlayerId)),
+    transfers: payeesHeld ? [] : asked.filter((t) => his(t.fromPlayerId, t.toPlayerId)),
     field: players.map((p) => ({ id: p.id, name: p.name })),
     // Only rounds the field actually plays, and only the signed-in player's
     // own group in each — a picker offering every group in the draw is a list
@@ -1783,45 +1870,8 @@ export async function moneyFor(
         };
       }),
     contests: contestRows.map((c) => {
-      /**
-       * One read of who is in this pot, used for the figures AND for the
-       * player's own two flags below.
-       *
-       * They used to disagree: the money went through `potMembership` and the
-       * player's "am I in this" read whether a ContestEntry row existed. In an
-       * opt-out pot the ordinary case is NO row and the player is in, so the
-       * button offered "I'm in" to somebody who already was — and it sends the
-       * opposite of what it shows, so the tap took them out of a pot they were
-       * being charged for.
-       */
-      const membership = potMembership(
-        isPotEntryMode(c.entryMode) ? c.entryMode : "opt-in",
-        moneyFieldIds,
-        c.entrants,
-        moneyStakeholderIds,
-        playedOnceOver(c.stageId),
-      );
-      const shaped = {
-        id: c.id,
-        kind: isContestKind(c.kind) ? c.kind : ("other" as const),
-        name: c.name,
-        buyInCents: c.buyInCents,
-        /**
-         * Through potMembership, like the ledger arithmetic above.
-         *
-         * The DISPLAY read the rows directly while the settlement had already
-         * been taught opt-out, so the same contest read "$5.00 pot, 1 in" in
-         * the side-bets list and settled for $165 three inches below it. The
-         * pot shown is still only money actually collected — that is what
-         * potMembership returns as entrants — so no screen prints a figure
-         * larger than the cash on the table.
-         */
-        entrantIds: membership.entrants,
-        winnerIds: c.entrants.filter((e) => e.won).map((e) => e.playerId),
-      };
-      const standsAt = contestStateOf({ id: c.id, stageId: c.stageId, winnerIds: shaped.winnerIds });
-      // Money in it, and not over: what is owed can still change. A free one, or one nobody is in, changes nothing.
-      if (!contestIsSettled(standsAt) && potOf(shaped) > 0) waitingContests.push(contestTitle({ kind: c.kind, name: c.name, hole: c.hole }));
+      const { membership, shaped, standsAt, waits } = contestStanding(c);
+      if (waits) waitingContests.push(contestTitle({ kind: c.kind, name: c.name, hole: c.hole }));
       return {
         id: c.id,
         name: c.name,
