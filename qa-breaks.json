@@ -1,0 +1,221 @@
+[
+ {
+  "what": "1 the desk may confirm a match that is not over",
+  "file": "src/app/actions/tournament.ts",
+  "from": "const unfinished = notFinishedToConfirm(match, (await matchStartsFor(eventId))(match).startHole, true);",
+  "to": "const unfinished = notFinishedToConfirm(match, (await matchStartsFor(eventId))(match).startHole, true) && null;",
+  "audit": [
+   "src/lib/__tests__/a-match-is-confirmed-when-it-is-over.audit.test.ts"
+  ],
+  "spec": "e2e/a-match-is-confirmed-when-it-is-over.spec.ts",
+  "project": "desktop"
+ },
+ {
+  "what": "2 a player may sign a match that is not over",
+  "file": "src/app/actions/tournament.ts",
+  "from": "const unfinished = notFinishedToConfirm(match, (await matchStartsFor(eventId))(match).startHole, false);",
+  "to": "const unfinished = notFinishedToConfirm(match, (await matchStartsFor(eventId))(match).startHole, false) && null;",
+  "audit": [
+   "src/lib/__tests__/a-match-is-confirmed-when-it-is-over.audit.test.ts"
+  ],
+  "spec": "e2e/a-match-is-confirmed-when-it-is-over.spec.ts",
+  "project": "desktop"
+ },
+ {
+  "what": "3 a bulk approval confirms a match still being played",
+  "file": "src/app/actions/tournament.ts",
+  "from": "sawThisResult(sent.get(m.id), m) && notFinishedToConfirm(m, startOf(m).startHole, true) === null);",
+  "to": "sawThisResult(sent.get(m.id), m) && (notFinishedToConfirm(m, startOf(m).startHole, true) === null || true));",
+  "audit": [
+   "src/lib/__tests__/a-match-is-confirmed-when-it-is-over.audit.test.ts"
+  ]
+ },
+ {
+  "what": "4 any match with a card counts as having a result",
+  "file": "src/lib/domain/match-started-from.ts",
+  "from": "  if (matchIsDone(row, startHole)) return null;",
+  "to": "  if (matchIsDone(row, startHole) || row.holes !== \"\") return null;",
+  "unit": [
+   "src/lib/__tests__/a-match-is-confirmed-when-it-is-over.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-match-is-confirmed-when-it-is-over.audit.test.ts"
+  ]
+ },
+ {
+  "what": "5 a match left out of a bulk approval for not being over is not named so",
+  "file": "src/lib/services/match-started-from.ts",
+  "from": "else if (notFinishedToConfirm(row, startOf(row).startHole, true) !== null) left.push",
+  "to": "else if (notFinishedToConfirm(row, startOf(row).startHole, true) !== null && row.id === \"\") left.push",
+  "audit": [
+   "src/lib/__tests__/a-match-is-confirmed-when-it-is-over.audit.test.ts"
+  ]
+ },
+ {
+  "what": "6 a desk that had not seen the confirmation is never asked",
+  "file": "src/lib/services/confirmation-seen.ts",
+  "from": "if (says === undefined || row.scoreStatus !== \"confirmed\" || sawTheConfirmation(says, row)) return null;",
+  "to": "if (says !== undefined || row.scoreStatus !== \"confirmed\" || sawTheConfirmation(says, row)) return null;",
+  "audit": [
+   "src/lib/__tests__/a-match-is-confirmed-when-it-is-over.audit.test.ts"
+  ],
+  "spec": "e2e/a-match-is-confirmed-when-it-is-over.spec.ts",
+  "project": "desktop"
+ },
+ {
+  "what": "7 a yes for one confirmation counts for a newer one by somebody else",
+  "file": "src/lib/domain/confirmation-seen.ts",
+  "from": "  return by === undefined || by === row.confirmedBy;",
+  "to": "  return by === undefined || by !== row.confirmedBy || true;",
+  "unit": [
+   "src/lib/__tests__/a-match-is-confirmed-when-it-is-over.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-match-is-confirmed-when-it-is-over.audit.test.ts"
+  ]
+ },
+ {
+  "what": "8 a tapped hole that takes a confirmation off leaves no line on the record",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  if (staff && ruling.then !== \"back\") {",
+  "to": "  if (staff && ruling.then === \"back\") {",
+  "audit": [
+   "src/lib/__tests__/a-match-is-confirmed-when-it-is-over.audit.test.ts"
+  ],
+  "spec": "e2e/a-match-is-confirmed-when-it-is-over.spec.ts",
+  "project": "desktop"
+ },
+ {
+  "what": "9 a Final result goes over a confirmation the desk had not seen (re-aimed: the line now asks deskIsAsked)",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  const asksFirst = deskIsAsked(session.role) && confirmation !== undefined;",
+  "to": "  const asksFirst = deskIsAsked(session.role) && confirmation === undefined;",
+  "audit": [
+   "src/lib/__tests__/a-match-is-confirmed-when-it-is-over.audit.test.ts"
+  ]
+ },
+ {
+  "what": "10 a Final result that takes a confirmation off leaves no line on the record",
+  "file": "src/app/actions/tournament.ts",
+  "from": "        if (!player) await recordConfirmationOff(confirmedAs, \"the result\", session.name);",
+  "to": "        if (player) await recordConfirmationOff(confirmedAs, \"the result\", session.name);",
+  "audit": [
+   "src/lib/__tests__/a-match-is-confirmed-when-it-is-over.audit.test.ts"
+  ]
+ },
+ {
+  "what": "11 the question names the holes that did not change",
+  "file": "src/lib/domain/confirmation-seen.ts",
+  "from": "    if (was !== now) lines.push(",
+  "to": "    if (was === now) lines.push(",
+  "unit": [
+   "src/lib/__tests__/a-match-is-confirmed-when-it-is-over.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-match-is-confirmed-when-it-is-over.audit.test.ts"
+  ]
+ },
+ {
+  "what": "12 Score entry does not say which confirmation it has shown with a hole",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "undefined, seenOf(m), concession, order, says));",
+  "to": "undefined, seenOf(m), concession, order));",
+  "unit": [
+   "src/lib/__tests__/a-match-is-confirmed-when-it-is-over.test.ts"
+  ],
+  "spec": "e2e/a-match-is-confirmed-when-it-is-over.spec.ts",
+  "project": "desktop"
+ },
+ {
+  "what": "13 a hole saved as the confirmation lands is told only that the match changed, and the desk is not asked (review finding 1)",
+  "file": "src/app/actions/tournament.ts",
+  "from": "    if (now && owner.scoreStatus !== \"confirmed\" && now.holes === owner.holes",
+  "to": "    if (now && owner.scoreStatus === \"confirmed\" && now.holes === owner.holes",
+  "audit": [
+   "src/lib/__tests__/a-confirmation-lands-between-the-read-and-the-write.audit.test.ts"
+  ]
+ },
+ {
+  "what": "14 a Final result is written over a confirmation that landed after the row was judged (review finding 1)",
+  "file": "src/app/actions/tournament.ts",
+  "from": "...(asksFirst && row.scoreStatus !== \"confirmed\" ? { scoreStatus: { not: \"confirmed\" } } : {}),",
+  "to": "...(asksFirst && row.scoreStatus === \"confirmed\" ? { scoreStatus: { not: \"confirmed\" } } : {}),",
+  "audit": [
+   "src/lib/__tests__/a-confirmation-lands-between-the-read-and-the-write.audit.test.ts"
+  ]
+ },
+ {
+  "what": "15 of two questions open at once the later one is shown first (ruling d)",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "          : [...open, { id, match, said: asked.said, answers: [resolve] }],",
+  "to": "          : [{ id, match, said: asked.said, answers: [resolve] }, ...open],",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "16 after Keep the confirmed result the not-saved line is left on the screen (ruling c)",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "      if (res && typeof res === \"object\" && \"keptConfirmed\" in res && res.keptConfirmed === true) {",
+  "to": "      if (res && typeof res === \"object\" && \"keptConfirmed\" in res && res.keptConfirmed === false) {",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ],
+  "spec": "e2e/a-match-is-confirmed-when-it-is-over.spec.ts",
+  "project": "desktop"
+ },
+ {
+  "what": "17 Confirm at the desk does not hold who was absent as read: a match put back in between is confirmed with nothing on it (security L1)",
+  "file": "src/app/actions/tournament.ts",
+  "from": "    where: { id: matchId, eventId, ...asRead(match), absentSide: match.absentSide },",
+  "to": "    where: { id: matchId, eventId, ...asRead(match) },",
+  "audit": [
+   "src/lib/__tests__/a-confirmation-lands-between-the-read-and-the-write.audit.test.ts"
+  ]
+ },
+ {
+  "what": "18 a bulk approval does not hold who was absent as read (security L1)",
+  "file": "src/app/actions/tournament.ts",
+  "from": "      OR: waiting.map((m) => ({ id: m.id, ...asRead(m), absentSide: m.absentSide })),",
+  "to": "      OR: waiting.map((m) => ({ id: m.id, ...asRead(m) })),",
+  "audit": [
+   "src/lib/__tests__/a-confirmation-lands-between-the-read-and-the-write.audit.test.ts"
+  ]
+ },
+ {
+  "what": "19 a desk that confirmed a match itself is asked about its own confirmation at its next hole",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "        if (res.status === \"confirmed\") confirmedShown.set(id, seen);",
+  "to": "        if (res.status !== \"confirmed\") confirmedShown.set(id, seen);",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "20 a hole that takes a confirmation off leaves the confirmer's name on a match that waits again (the three real-rows reds)",
+  "file": "src/app/actions/tournament.ts",
+  "from": "      confirmedBy: \"\",",
+  "to": "      confirmedBy: owner.confirmedBy,",
+  "audit": [
+   "src/lib/__tests__/a-match-is-confirmed-when-it-is-over.audit.test.ts"
+  ]
+ },
+ {
+  "what": "21 an assistant is not asked: only the organizer is",
+  "file": "src/lib/domain/confirmation-seen.ts",
+  "from": "export const deskIsAsked = (role: string): boolean => role === \"admin\" || role === \"assistant\";",
+  "to": "export const deskIsAsked = (role: string): boolean => role === \"admin\" || role === \"organizer\";",
+  "audit": [
+   "src/lib/__tests__/a-match-is-confirmed-when-it-is-over.audit.test.ts"
+  ]
+ },
+ {
+  "what": "22 a save that asks nothing waits a turn before it is heard, so a taken tap unsays the refusal of the tap behind it (the fourth red unit)",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "          if (!asked) return res;",
+  "to": "          if (!asked) return await Promise.resolve(res).then((it) => it);",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ }
+]
