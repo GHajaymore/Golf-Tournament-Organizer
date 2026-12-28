@@ -22,6 +22,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
  *   ED-2   Date                    the days moved meanwhile
  *   ED-2t  Date                    the dates marked as not settled meanwhile: they stay so
  *   ED-3   Days                    the days moved meanwhile
+ *   ED-3t  Days, "not settled" only  the event moved a week meanwhile: saved at the first press, the days and the round where they were put
  *   ED-4   Tees                    another set chosen meanwhile
  *   ED-5   Tees, Use the standard  the same, by the press on the shut line
  *   ED-6   Tees, as the standard   the course's standard set meanwhile: the event's own are kept, the course's stay
@@ -29,6 +30,14 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
  *   ED-8   Scores                  the same answer changed meanwhile
  *   ED-8k  Scores                  ANOTHER of its answers changed meanwhile: both stand, and it is said
  *   ED-9   Scores, Use the standard
+ *
+ *   After a refusal, the page read again and Save pressed once more: what was never changed here goes with the club, not with this card.
+ *   ED-8r  Scores                  the answer chosen here AND another of the line changed meanwhile
+ *   ED-11r Sign-in                 the same, for the way in and the weekly sign-up
+ *   ED-1s  Course, by hand         the course AND its town and street changed meanwhile
+ *   ED-1u  Course, the town only   refused for another reason, and the course changed before Save is pressed again
+ *   ED-8b  Scores                  an answer changed and put back, in a line where another is changed: it was not changed here
+ *
  *   ED-10  Leaderboard             who can see it changed meanwhile
  *   ED-11  Sign-in                 how players sign in changed meanwhile
  *
@@ -100,7 +109,10 @@ vi.mock("@/components/CoursePicker", async () => {
   const react = await import("react");
   return {
     CoursePicker: ({ options, onChange }: { options: { id: string; name: string }[]; onChange: (id: string) => void }) =>
-      react.createElement("div", null, options.map((c) => react.createElement("button", { key: c.id, type: "button", onClick: () => onChange(c.id) }, `Pick ${c.name}`))),
+      react.createElement("div", null, [
+        ...options.map((c) => react.createElement("button", { key: c.id, type: "button", onClick: () => onChange(c.id) }, `Pick ${c.name}`)),
+        react.createElement("button", { key: "by-hand", type: "button", onClick: () => onChange("__other") }, "Enter it by hand"),
+      ]),
   };
 });
 
@@ -336,6 +348,30 @@ describe("the later save is told, and nothing is written over", () => {
     saved(screen);
   });
 
+  it("ED-3t Days, only \"not settled\" ticked: the event moved a week meanwhile, and it stays moved, its round with it", async () => {
+    const screen = await opens("days");
+    await meanwhile({ startOn: "2099-05-08", endOn: "2099-05-08", dates: "May 8, 2099", stages: { updateMany: { where: {}, data: { playedOn: "2099-05-08" } } } });
+    screen.fire(the(screen, "not settled", (n) => n.nodeName === "INPUT" && n.props.type === "checkbox" && !!n.parentNode?.textContent.includes("tentative")), "onChange", { target: { checked: true } });
+    await settled();
+    await presses(screen, "Save days");
+    const first = await held();
+    expect([first.datesTentative, first.startOn], "refused for days nobody touched here").toEqual([true, "2099-05-08"]);
+    saved(screen);
+    expect(says(screen)).toContain(`${ANOTHER} and are kept.`);
+    // And from a page read again, the days it now shows are still not this press's to send.
+    await redrawn(screen, "days");
+    await presses(screen, "Change Days");
+    screen.fire(the(screen, "not settled", (n) => n.nodeName === "INPUT" && n.props.type === "checkbox" && !!n.parentNode?.textContent.includes("tentative")), "onChange", { target: { checked: false } });
+    await settled();
+    await meanwhile({ startOn: "2099-05-15", endOn: "2099-05-15", dates: "May 15, 2099", stages: { updateMany: { where: {}, data: { playedOn: "2099-05-15" } } } });
+    await redrawn(screen, "days");
+    await presses(screen, "Save days");
+    const now = await held();
+    const round = await prisma.stage.findFirstOrThrow({ where: { eventId: ids.event } });
+    expect([now.datesTentative, now.startOn, now.endOn, round.playedOn], "the days this card opened with were written back, and the round with them").toEqual([false, "2099-05-15", "2099-05-15", "2099-05-15"]);
+    saved(screen);
+  });
+
   it("ED-4 Tees: Yellow was chosen meanwhile and Blue is chosen here", async () => {
     const screen = await opens("tees");
     await meanwhile({ defaultTeeId: ids.yellow });
@@ -411,6 +447,34 @@ describe("the later save is told, and nothing is written over", () => {
     saved(screen);
   });
 
+  it("ED-8r Scores: who signs, and when players may enter, were both changed meanwhile. Only the one chosen here is saved at the second press", async () => {
+    await meanwhile({ scoreApproval: "players", attestBy: "all" });
+    const screen = await opens("scores");
+    await meanwhile({ attestBy: "marker", scoreEntryWindow: "after" });
+    await picks(screen, "opponent");
+    await presses(screen, "Save scores");
+    expect((await held()).attestBy, "the other desk's answer was written over").toBe("marker");
+    told(screen, "One playing partner");
+    await redrawn(screen, "scores");
+    await presses(screen, "Save scores");
+    const now = await held();
+    expect([now.attestBy, now.scoreEntryWindow], "an answer nobody changed here was written over the other desk's").toEqual(["opponent", "after"]);
+    saved(screen);
+  });
+
+  it("ED-8b Scores: an answer changed and put back is not a change. The other desk's stands, and nobody is refused for it", async () => {
+    await meanwhile({ scoreApproval: "players", attestBy: "all" });
+    const screen = await opens("scores");
+    await picks(screen, "marker");
+    await picks(screen, "after");
+    await meanwhile({ attestBy: "opponent" });
+    await picks(screen, "all");
+    await presses(screen, "Save scores");
+    const now = await held();
+    expect([now.scoreEntryWindow, now.attestBy], "refused for an answer put back").toEqual(["after", "opponent"]);
+    saved(screen);
+  });
+
   it("ED-9 Scores, Use the standard: the players' confirmation was chosen meanwhile", async () => {
     await meanwhile({ scoreEntryBy: "staff" });
     const screen = await opens("scores");
@@ -452,6 +516,47 @@ describe("the later save is told, and nothing is written over", () => {
     await presses(screen, "Save sign-in");
     expect((await held()).playerAccess).toBe("code");
     saved(screen);
+  });
+});
+
+describe("after a refusal, what was never changed here is the club's", () => {
+  it("ED-11r Sign-in: the way in and the weekly sign-up were both changed meanwhile, and only the way in is chosen here", async () => {
+    const screen = await opens("sign-in");
+    await meanwhile({ playerAccess: "both", attendanceMode: "opt-in" });
+    screen.fire(the(screen, "the answer Access code", (n) => n.nodeName === "INPUT" && n.props.type === "radio" && n.parentNode?.textContent.trim() === PLAYER_ACCESS_LABEL.code), "onChange");
+    await settled();
+    await presses(screen, "Save sign-in");
+    expect((await held()).playerAccess).toBe("both");
+    await redrawn(screen, "sign-in");
+    await presses(screen, "Save sign-in");
+    const now = await held();
+    expect([now.playerAccess, now.attendanceMode], "the weekly sign-up was turned off again").toEqual(["code", "opt-in"]);
+    saved(screen);
+  });
+
+  it("ED-1s Course, entered by hand: the course, its town and its street were changed meanwhile, and only the course is entered here", async () => {
+    const screen = await opens("course");
+    await meanwhile({ course: names.thornwick, courseId: ids.thornwick, city: "Yewford", address: "1 Thorn Lane" });
+    await presses(screen, "Enter it by hand");
+    await typeInto(box(screen, "Course name"), `${MARK} Hollow Down`);
+    await presses(screen, "Save course");
+    expect((await held()).courseId, "the other desk's course was written over").toBe(ids.thornwick);
+    await redrawn(screen, "course");
+    await presses(screen, "Save course");
+    const now = await held();
+    expect([now.course, now.city, now.address], "the town and the street this card opened with were written back").toEqual([`${MARK} Hollow Down`, "Yewford", "1 Thorn Lane"]);
+  });
+
+  it("ED-1u Course, only the town typed, its answer lost, and another course chosen before Save is pressed again: the course stays", async () => {
+    const screen = await opens("course");
+    await typeInto(box(screen, "City"), "Zedbury St Mary");
+    club.at.lose = true;
+    await presses(screen, "Save course");
+    await meanwhile({ course: names.thornwick, courseId: ids.thornwick });
+    await redrawn(screen, "course");
+    await presses(screen, "Save course");
+    const now = await held();
+    expect([now.city, now.courseId], "the course this card opened with was written back").toEqual(["Zedbury St Mary", ids.thornwick]);
   });
 });
 

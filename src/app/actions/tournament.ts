@@ -3239,8 +3239,9 @@ export async function setStageDeadline(stageId: string, deadline: string): Promi
  * moves is what the field is told, which is the point of it.
  */
 export async function setTournamentDates(
-  startOn: string,
-  endOn: string,
+  /** Both left out by a press that changed only the question below: the days stay as the club holds them, and no round moves. */
+  startOn: string | undefined,
+  endOn: string | undefined,
   /** Left out by a screen that did not ask it: whether the days are settled stays as the club holds it. */
   tentative: boolean | undefined,
   /** `saw`: the days the boxes showed when the change began (`{ startOn, endOn }`; D19-UNTOUCHED-BOX). */
@@ -3257,6 +3258,12 @@ export async function setTournamentDates(
   if (held && judged && !judged.ok) {
     await refresh();
     return { ok: false, error: eventRefusal("days", held, undefined), changed: judged.changed };
+  }
+  if (startOn === undefined && endOn === undefined) {
+    if (tentative !== undefined) await prisma.event.updateMany({ where: { id: eventId }, data: { datesTentative: tentative === true } });
+    const said = held && judged?.ok ? eventKeptWords(judged.kept, held) : "";
+    await refresh();
+    return { ok: true, ...(said ? { said } : {}) };
   }
   /**
    * CALENDAR DATES ARE THE TRUTH, and the sentence is written from them here
