@@ -145,7 +145,7 @@ export async function correctRoundStrokes(stageId: unknown, playerId: unknown, s
     return { ok: false, error: correctionMatchSaid(player.name, label, opponent ?? "") };
   }
 
-  const before = await prisma.roundHandicap.findUnique({ where: { stageId_playerId: { stageId, playerId } }, select: { frozen: true, frozenParStrokes: true } });
+  const before = await prisma.roundHandicap.findUnique({ where: { stageId_playerId: { stageId, playerId } }, select: { frozen: true, override: true, frozenParStrokes: true } });
   /**
    * THE STROKES FOR TEES OF A HIGHER PAR (Rule 6.2b; re-review R3). A row the freeze wrote carries the
    * field's figure; a late entrant has no row, and a frozen row with none reads nought for ever. So the
@@ -174,11 +174,15 @@ export async function correctRoundStrokes(stageId: unknown, playerId: unknown, s
     });
     return under;
   });
-  await logAudit(
-    eventId,
-    "strokes-corrected",
-    correctionAuditLine({ name: player.name, round: label, from: before?.frozen ?? null, to: strokes, reason: why }),
-  );
+  // The committee's figure saved as the one already there is no correction: nothing moved, so nothing goes on the record.
+  const sameAgain = before?.override === strokes && before?.frozen === strokes;
+  if (!sameAgain) {
+    await logAudit(
+      eventId,
+      "strokes-corrected",
+      correctionAuditLine({ name: player.name, round: label, from: before?.frozen ?? null, to: strokes, reason: why }),
+    );
+  }
   revalidatePath("/", "layout");
   boardChanged(eventId);
   // A prize given on the figure this has just replaced goes back to be confirmed, before the draw is asked.

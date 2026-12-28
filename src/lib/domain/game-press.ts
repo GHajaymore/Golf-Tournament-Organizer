@@ -88,6 +88,12 @@ export const START_NEEDS_YOU = "A game you start has you in it. Reload the page 
 export const NOT_IN_THIS_GAME = "Somebody you picked isn't in this game's group.";
 /** Step 8's last case: other people's games hold the name, none of this kind (Golf, consent and wording, 2.2). Says nothing of them. */
 export const NAME_TAKEN = "That name is taken by another game on this round. Give this one its own name.";
+/**
+ * "The cash is in", said of a player who has left the field (Golf Product Lead, 28 Dec 2026): one sentence for the side game, the
+ * skins game and the contest. Somebody who leaves before play is out of the sweep and money handed over goes back to them, so no
+ * stake is taken. Handing a stake back is never refused.
+ */
+export const NO_STAKE_FROM_OUTSIDE_THE_FIELD = "They are no longer in this tournament's field, so no stake is taken from them.";
 /** A player's start may name only people who already hold a row under that name, in that store: the players doors' words. */
 export const notAskedYet = (n: number): string =>
   n === 1

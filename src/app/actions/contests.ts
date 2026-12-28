@@ -19,6 +19,7 @@ import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "@/lib/service
 import { inFieldOrder, outOfThePot, wonUnseen } from "@/lib/services/contest-winners";
 import { money } from "@/lib/domain/money-format";
 import { oneId } from "@/lib/domain/one-id";
+import { stakeFromTheFieldRefusal } from "@/lib/services/game-people";
 import { currencyForEvent } from "@/lib/services/organization";
 
 /**
@@ -177,6 +178,12 @@ export async function setContestEntrants(contestId: string, playerIds: string[],
           const staysIn = await wonUnseen(tx, eventId, contestId, rows.map((e) => e.playerId).filter((id) => takenOut.includes(id)), press);
           if (staysIn) return { ok: false, error: wonSinceStaysIn(staysIn.name), changed: { winnerIds: staysIn.winnerIds } };
           const ids = await fieldIds(eventId, added, tx);
+          // A stake is taken only from a player in the field (`stakeFromTheFieldRefusal`): asked of the names this press brings
+          // in, never of somebody whose stake is in already. Refused whole, so nothing of the press is written.
+          const inAlready = new Set(rows.map((e) => e.playerId));
+          const broughtIn = ids.filter((id) => !inAlready.has(id));
+          const gone = await stakeFromTheFieldRefusal(eventId, broughtIn, tx);
+          if (gone) return { ok: false, error: gone };
           await tx.contestEntry.deleteMany({
             where: { contestId, playerId: { in: takenOut }, confirmed: true, excluded: false },
           });
@@ -427,6 +434,10 @@ export async function confirmContestEntry(
   playerId: string,
   paid: boolean,
 ): Promise<ContestResult> {
+  contestId = oneId(contestId) ?? "";
+  playerId = oneId(playerId) ?? "";
+  // Read as yes or no, once: what is asked below and what is written are the same answer.
+  paid = paid === true;
   const { eventId } = await requireStaff();
   const contest = await contestInEvent(eventId, contestId);
 
@@ -434,12 +445,17 @@ export async function confirmContestEntry(
     where: { contestId_playerId: { contestId, playerId } },
   });
   if (!entry) return { ok: false, error: "They haven't put their name down." };
+  // A stake is taken only from a player in the field; one handed back is always taken (`stakeFromTheFieldRefusal`).
+  if (paid === true) {
+    const gone = await stakeFromTheFieldRefusal(eventId, playerId);
+    if (gone) return { ok: false, error: gone };
+  }
 
   await prisma.contestEntry.update({ where: { id: entry.id }, data: { confirmed: paid } });
   await logAudit(
     eventId,
     "contest.confirm",
-    `${contest.name}: ${paid ? "took" : "un-took"} ${playerId}'s stake`,
+    `${contest.name}: ${paid ? "took" : "un-took"} a stake`,
   );
   revalidatePath("/", "layout");
   return { ok: true };

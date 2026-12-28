@@ -406,7 +406,7 @@ export function CourseLibrary({
         !res.already && played === "keep-history"
           ? [`${name.trim()} updated.`, afterKeepWords(res)].filter(Boolean).join(" ")
           : `${name.trim()} saved to the ${org.noun} library.`;
-      const left = leftAsTheyWereWords(res);
+      const left = [leftAsTheyWereWords(res), ...(res.gamesMoved ?? [])].filter(Boolean).join(" ");
       const unfinished = notFinishedWords(res, "Save course");
       // The card stays open while there is work left: the same press finishes it.
       if (unfinished) {
@@ -452,7 +452,7 @@ export function CourseLibrary({
         setError(res.error ?? "Couldn't take the directory's card.");
         return;
       }
-      const left = leftAsTheyWereWords(res);
+      const left = [leftAsTheyWereWords(res), ...(res.gamesMoved ?? [])].filter(Boolean).join(" ");
       const unfinished = notFinishedWords(res, "Take the directory’s card");
       if (unfinished) {
         setError(unfinished);

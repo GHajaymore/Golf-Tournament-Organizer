@@ -71,6 +71,17 @@ export async function takeBackAwards(tx: Prisma.TransactionClient, eventId: stri
 }
 
 /**
+ * WHETHER AN AWARD STANDS ON THE SCORES: a prize the scores decide has a winner, or a champion is on the board. What
+ * `takeBackAwards` takes back with no ruling, asked without taking it: the same two reads and the same filter. For a door that
+ * keeps what the award was given on instead of taking the award back (a casual round's handicap, `updateSignup`).
+ */
+export async function scoredAwardsStand(db: Pick<Prisma.TransactionClient, "prize" | "honoursEntry">, eventId: string): Promise<boolean> {
+  const awarded = await db.prize.findMany({ where: { eventId, winnerId: { not: null } }, select: { category: true } });
+  if (awarded.some((p) => scoresDecideThePrize(p.category))) return true;
+  return (await db.honoursEntry.count({ where: { eventId } })) > 0;
+}
+
+/**
  * ONLY THE PRIZES OF THE PLAYERS WHO WERE LEVEL (ruling 1, 14 Dec 2026). A play-off moves them and nobody else, so the
  * prizes given to anybody else stand, and one measured on the course stands whoever holds it. The champion's line is never
  * here: it goes up after the results are final, and a play-off is said before. On the caller's transaction, under its lock.

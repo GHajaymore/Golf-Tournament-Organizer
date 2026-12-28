@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/db";
 import { CARD_CORRECTION_OWED } from "@/lib/domain/change-kind";
+import { isFinished } from "@/lib/domain/lifecycle-state";
+import { isMatch } from "@/lib/tournament-shape";
 import { logAudit, roundWordsFor } from "@/lib/services/action-shared";
 import { resultsUnderAwards } from "@/lib/services/confirm-again";
 import { playedOnCourse, scoredRoundsOf, scoringCardOf } from "@/lib/services/course-played";
@@ -85,8 +87,9 @@ const tournamentName = async (eventId: string) =>
  * the card scores, every match whose result came from its cards and every SCORED round of the tournaments played on the course
  * (`playedOnCourse`), matches or none: a medal's winner moves with the card and not a stroke of it does (row N6, 27 Dec 2026).
  * Asked before the card is written. The results of a tournament that is over are final, so its matches are not in the list, and
- * none is where the results are to be kept; a round of one that is over, archived or kept on its old card is taken off again by
- * the save, which knows them only once every tournament is locked (`writeScoringCard`).
+ * none is where the results are to be kept; nor is a round with no match of a tournament that is over or of a casual round. A
+ * round of one completed since, archived or kept on its old card is taken off again by the save, which knows them only once
+ * every tournament is locked (`writeScoringCard`).
  *
  * A round deleted since has nothing left to work, so its record goes with it. Worked, it would compare the prizes' old results
  * with a round that holds none, and take the tournament's prizes back for nothing.
@@ -117,7 +120,14 @@ export async function roundsToWork(courseId: string, organizationId: string, sco
     round.matches = [...round.matches.filter((m) => m.matchId !== matchId), { matchId, holes }];
   }
   const played = scoringChanged ? await playedOnCourse(courseId, organizationId) : [];
+  // A round with no match is listed for its prizes and its draw alone. A tournament that is over keeps its results, and a casual
+  // round is kept on the card it was played on, so neither has anything to ask: a club's home course is not worked through
+  // every season it has been played. One read for them all. A tournament completed after this read is caught by the save
+  // (`writeScoringCard`), and one reopened took its own prizes back as it was reopened.
+  const kinds = played.length > 0 ? await prisma.event.findMany({ where: { id: { in: played.map((p) => p.id) } }, select: { id: true, status: true, shape: true } }) : [];
+  const asked = new Set(kinds.filter((e) => !isFinished(e.status) && !isMatch(e.shape)).map((e) => e.id));
   for (const { id: eventId } of played) {
+    if (!asked.has(eventId)) continue;
     for (const stageId of await scoredRoundsOf(eventId)) {
       if (!found.some((r) => r.stageId === stageId)) found.push({ id: "", eventId, stageId, stood: null, matches: [], resumed: false });
     }

@@ -546,6 +546,32 @@ describe("why the list a line opens on gives nobody a place", () => {
   });
 });
 
+/**
+ * THE SCREEN HANDS THE TOURNAMENT'S OWN NAMES TO THAT QUESTION (the whole read of K3, 28 Dec 2026). "Seniors — Best net" in a
+ * tournament whose flights are A and B is a prize for some of the players: its name puts nobody first, so the line under the
+ * picker that speaks of the order does not belong on it. The rule is `prizeWaitsWords`'; this holds the screen to asking it
+ * with the names it was given.
+ */
+describe("Winners & money asks why nobody is placed with the tournament's names", () => {
+  const anyone = [{ id: "a", name: "zz A", place: 1 }];
+  const NAMES = { flights: ["Flight A", "Flight B"], rounds: [], others: [], whole: [], tournament: "zz Autumn Medal", isCup: false };
+  const page = (category: string) =>
+    renderToStaticMarkup(
+      <PrizesClient
+        part="settle" prizes={[{ id: "p1", category, detail: "", amount: 0, winnerId: null, counts: false }]} players={anyone}
+        byScore={{ gross: anyone, net: anyone }} waits={{ nobody: "no order", net: "no net order" }} names={NAMES}
+      />,
+    );
+
+  it("a prize for some of the players: nothing is said of the order waiting", () => {
+    expect(page("Seniors — Best net")).not.toContain("data-nobody-placed");
+  });
+
+  it("CONTROL: best net over the field says why its order waits", () => {
+    expect(page("Best net")).toMatch(/data-nobody-placed=""[^>]*>no net order</);
+  });
+});
+
 describe("what a line's name says", () => {
   const FLIGHTS = ["Flight 1", "Flight 10", "Championship", "Senior", "Senior Ladies"];
   const ROUNDS = ["Round 1", "Round 10"];

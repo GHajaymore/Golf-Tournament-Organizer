@@ -218,7 +218,7 @@ describe("another group's game", () => {
     // An organizer looking at the player's side is shown what a player is.
     expect((await moneyShownTo({ ...staff, email: at("Ann"), viewRole: "player" }, eventId)).sideGames).toHaveLength(2);
 
-    const group2 = { groupKey: "Group 2", entryMode: "opt-out", entrantIds: [] as string[] };
+    const group2 = { groupKey: "Group 2", entryMode: "opt-out", entrantIds: [] as string[], agreedWith: [] as string[] };
     const fieldIds = WHO.map((w) => id[w]);
     for (const [viewer, sees] of [[player("Ann"), false], [player("Cal"), true], [player("Nobody"), false], [staff, true]] as const) {
       const games = await gamesShownTo(viewer, eventId, sheet, fieldIds);

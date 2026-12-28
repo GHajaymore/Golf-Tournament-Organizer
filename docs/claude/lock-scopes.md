@@ -113,6 +113,19 @@ Both read what the prizes stood on BEHIND the lock an award waits for (the Event
 strokes), so an award given while the correction was reading is seen. Only a player with a score in the round has their handicap row in the
 snapshot of a round of individual cards: the first card of a round freezes every confirmed player, which is no correction.
 
+**Three doors beside those two (K3's one correction pass, 28 Dec 2026; the words are the Golf Product Lead's).**
+- **A round's scores cleared** (`clearRoundScores`): where anything was cleared, a selection or the whole round, `takeBackAwards` runs on
+  the clear's own transaction, under the Event lock it takes first, with "scores in the round were cleared". A prize measured on the
+  course stays, and no prize given writes nothing.
+- **An entry's handicap on a casual round** (`updateSignup`): a casual round lets the figure it froze go when the host corrects a handicap.
+  Once the round has a winner (`scoredAwardsStand`: a prize a score decides has a winner, or a champion is on the board) a different
+  figure is refused in words (`ROUND_HAS_A_WINNER`) and nothing is written; a name, or the same figure, is saved and the frozen figure
+  stays. The question, the entry's write and the un-freeze are one small transaction behind the Event lock, so an award landing at the
+  same moment waits and is then given on the figures it reads. A tournament's round is untouched: its frozen row is never rewritten.
+- **Which rounds a corrected card lists** (`roundsToWork`): a round with no match in it is listed only where its tournament is neither
+  completed nor a casual round, told apart by one read. A completed tournament is still named by the save, and one completed after
+  the list was made is caught there too.
+
 | Side | Action | Why |
 | --- | --- | --- |
 | offer (asks `money`) | `addPrize`, `updatePrize`, `removePrize`, `applyPrizeStructure` | the prize table |

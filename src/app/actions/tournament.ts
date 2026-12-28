@@ -200,8 +200,8 @@ import { playingHandicapInRound, roundAsFormat, sidesOfRound } from "@/lib/round
 import { cutCannotBeMade, cutGaveOutCards, cutsMadeAfter, hasAnyStroke } from "@/lib/domain/cut-ready";
 import { SCORES_CHANGED_SINCE, SCORES_NOT_NAMED, clearedTally, cutMadeRefusal, finishedRefusal, noResult, signedOffRefusal } from "@/lib/domain/clear-scores";
 import { holdScores, readScoresShown, scoreMarks, type ScoresWhere } from "@/lib/services/scores-shown";
-import { CARD_REOPENED, CONCESSION_RECORDED, CONCESSION_TAKEN_BACK, SCORE_CORRECTED, MATCH_CLEARED, MATCH_REOPENED, TIE_TAKEN_BACK, TOURNAMENT_REOPENED, roundReopened } from "@/lib/domain/confirm-again";
-import { actorName, resultsUnderAwards, takeBackAwards, takeBackAwardsIfChanged, takeBackAwardsWith } from "@/lib/services/confirm-again";
+import { CARD_REOPENED, CONCESSION_RECORDED, CONCESSION_TAKEN_BACK, SCORE_CORRECTED, SCORES_CLEARED, MATCH_CLEARED, MATCH_REOPENED, ROUND_HAS_A_WINNER, TIE_TAKEN_BACK, TOURNAMENT_REOPENED, roundReopened } from "@/lib/domain/confirm-again";
+import { actorName, resultsUnderAwards, scoredAwardsStand, takeBackAwards, takeBackAwardsIfChanged, takeBackAwardsWith } from "@/lib/services/confirm-again";
 import { isTournamentShape, isMatch, type TournamentShape } from "@/lib/tournament-shape";
 import { scoringForNewRound, eventAnswerNow, roundsToMoveWith, roundScoring, isScoreKeeping, isEndCheck, entryRefusalFor } from "@/lib/domain/round-scoring";
 import { assertOwnMatch, matchNotHere, playerRoundRefusal } from "@/lib/services/match-membership";
@@ -1444,16 +1444,6 @@ export async function updateSignup(playerId: string, patch: SignupPatch): Promis
     ...(data.handicap !== undefined || data.handicapType !== undefined ? { handicap: player.handicap, handicapType: player.handicapType } : {}),
     ...(data.email !== undefined ? { email: player.email } : {}),
   };
-  const wrote = await prisma.player.updateMany({ where: { id: playerId, eventId, ...guard }, data });
-  if (wrote.count === 0) {
-    const now = await prisma.player.findFirst({ where: { id: playerId, eventId } });
-    if (!now) return { ok: false, error: "Player not found." };
-    const again = pressAsSeen(SIGNUP_FACTS, signupHeld(now), patch);
-    await refresh();
-    if (!again.ok) return signupRefusal(again.fact, now, patch);
-    return { ok: false, error: `${now.name}'s details were changed on another screen. Look again before saving.` };
-  }
-
   /**
    * A CASUAL ROUND TAKES THE CORRECTION (2026-10-07).
    *
@@ -1468,15 +1458,47 @@ export async function updateSignup(playerId: string, patch: SignupPatch): Promis
    *
    * So on a casual round the correction un-freezes that player: the round
    * reads the corrected figure at once, and the next card freezes it again.
+   *
+   * BUT A ROUND THAT HAS A WINNER KEEPS THE STROKES IT WAS PLAYED OFF (Golf Product Lead, 28 Dec 2026). A prize the scores
+   * decide, or the champion, was given on those strokes (`scoredAwardsStand`), so a different figure is refused in words and
+   * nothing of the edit is written; the same figure again, or a name, is saved and the round's figure stays. Asked behind the
+   * event's lock, where an award is written, with the entry and the un-freeze in the same transaction: an award landing at
+   * the same moment waits, and is then given on the figures it reads.
    */
-  if (data.handicap !== undefined) {
-    const shape = await prisma.event.findUnique({ where: { id: eventId }, select: { shape: true } });
-    if (isMatch(shape?.shape)) {
-      await prisma.roundHandicap.updateMany({
-        where: { eventId, playerId, frozen: { not: null } },
-        data: { frozen: null, frozenExact: null, frozenParStrokes: null, frozenPar: null, frozenIndex: null, frozenAt: null },
-      });
-    }
+  // The entry's one write, on the client it is handed: the shared one, or the transaction that holds the tournament's lock.
+  const writeEntry = (db: Pick<Prisma.TransactionClient, "player">) => db.player.updateMany({ where: { id: playerId, eventId, ...guard }, data });
+  const casual = data.handicap !== undefined && isMatch((await prisma.event.findUnique({ where: { id: eventId }, select: { shape: true } }))?.shape);
+  const wrote = !casual
+    ? await writeEntry(prisma)
+    : await refusedIfBusy(
+        () =>
+          prisma.$transaction(
+            async (tx): Promise<{ count: number } | { ok: false; error: string }> => {
+              await lockEventFirst(tx, eventId);
+              const frozen = { eventId, playerId, frozen: { not: null } };
+              const stands = (await tx.roundHandicap.count({ where: frozen })) > 0 && (await scoredAwardsStand(tx, eventId));
+              if (stands && data.handicap !== player.handicap) return { ok: false, error: ROUND_HAS_A_WINNER };
+              const { count } = await writeEntry(tx);
+              if (count > 0 && !stands) {
+                await tx.roundHandicap.updateMany({
+                  where: frozen,
+                  data: { frozen: null, frozenExact: null, frozenParStrokes: null, frozenPar: null, frozenIndex: null, frozenAt: null },
+                });
+              }
+              return { count };
+            },
+            { maxWait: 5_000, timeout: 15_000 },
+          ),
+        EVENT_BUSY_REFUSAL,
+      );
+  if (!("count" in wrote)) return wrote;
+  if (wrote.count === 0) {
+    const now = await prisma.player.findFirst({ where: { id: playerId, eventId } });
+    if (!now) return { ok: false, error: "Player not found." };
+    const again = pressAsSeen(SIGNUP_FACTS, signupHeld(now), patch);
+    await refresh();
+    if (!again.ok) return signupRefusal(again.fact, now, patch);
+    return { ok: false, error: `${now.name}'s details were changed on another screen. Look again before saving.` };
   }
 
   // Correcting a detail here corrects it on the roster too — that's the point
@@ -10602,6 +10624,8 @@ export async function clearRoundScores(
   if (shut) return { ok: false, cleared: 0, error: shut };
   const marks = readScoresShown(shown);
   if (!marks) return { ok: false, cleared: 0, error: SCORES_NOT_NAMED };
+  // Who pressed, for the line a prize taken back is given: read before the transaction opens, never inside it.
+  const actor = await actorName();
 
   const busy = await refusedIfBusy(() =>
     prisma.$transaction(
@@ -10849,7 +10873,16 @@ export async function clearRoundScores(
           await sidesLeftWithoutACardStartAgain(tx, eventId, { id: stageId, format: stage.format }, { teamId: null, playerIds: scoped });
         }
 
-        return { ok: true, cleared: tally.playerCards + tally.sideCards + tally.matches + tally.playoffs, tally };
+        /**
+         * A PRIZE GIVEN ON SCORES THAT ARE GONE IS CONFIRMED AGAIN (Golf Product Lead, 28 Dec 2026), as a cleared match's is
+         * (`clearMatch`): every prize a score decides, and the champion, each with its line, on this transaction and under the
+         * lock taken first. A selection and the whole round alike. One measured on the course stays; nothing cleared, or no
+         * prize given, writes nothing.
+         */
+        const clearedNow = tally.playerCards + tally.sideCards + tally.matches + tally.playoffs;
+        if (clearedNow > 0) await takeBackAwards(tx, eventId, SCORES_CLEARED, actor);
+
+        return { ok: true, cleared: clearedNow, tally };
       },
       { maxWait: 5_000, timeout: 15_000 },
     ),

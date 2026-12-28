@@ -38,6 +38,7 @@ const { addCourse, addPlayer, addRound, setUpMedal } = await import("./a-course-
 const { saveClubCourse } = await import("@/app/actions/courses");
 const { loadEventStateUncached } = await import("@/lib/services/tournament");
 const { prizesToConfirmAgain } = await import("@/lib/services/confirm-again");
+const { roundsToWork } = await import("@/lib/services/card-correction");
 
 type Row = Record<string, unknown>;
 const FOURS = new Array<number>(18).fill(4);
@@ -199,5 +200,32 @@ describe("only the rounds the new card reaches", () => {
     const back = CARD_A.map((v, i) => (i === 9 ? CARD_A[10] : i === 10 ? CARD_A[9] : v));
     expect(await correct(FOURS, back, "rescore")).toEqual({ ok: true, courseId: "home" });
     expect([prizes(), takenBack(), draws.asked, owed()]).toEqual([["Bea-e", "Bea-e"], [], [], []]);
+  });
+});
+
+/**
+ * A CLUB'S HOME COURSE IS NOT WORKED THROUGH EVERY SEASON PLAYED ON IT (the whole read of K3, M1, 28 Dec 2026). A round with no
+ * match in it is listed for its prizes and its draw alone, so a tournament that is over, or a casual round, has nothing to list:
+ * the first keeps its results and the second its card. What the save answers for them is N6-7's, above.
+ */
+describe("which rounds a corrected card lists before it is written", () => {
+  const listed = async () => (await roundsToWork("home", "o", true)).map((r) => `${r.eventId} ${r.stageId}`).sort();
+
+  it("CONTROL: two live tournaments at the course: a round of each", async () => {
+    cards("e", "s");
+    second();
+    expect(await listed()).toEqual(["e s", "e2 t"]);
+  });
+
+  it("one of them completed: only the live one's round", async () => {
+    cards("e", "s");
+    second({ status: "completed" });
+    expect(await listed()).toEqual(["e s"]);
+  });
+
+  it("one of them a casual round: only the tournament's round", async () => {
+    cards("e", "s");
+    second({ shape: "match" });
+    expect(await listed()).toEqual(["e s"]);
   });
 });

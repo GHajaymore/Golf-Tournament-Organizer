@@ -106,6 +106,23 @@ describe("the game is not final, and Bea has paid Ann", () => {
     expect([after.netCents, list(after)]).toEqual([-1000, ["Ann>Bea 1000 waits 0"]]);
   });
 
+  /**
+   * WHAT HAPPENS TODAY, PINNED AND NOTHING MORE (the whole read of K3, M2). Once the $30 that was asked is on record the $10 is
+   * asked at once, in the game that is still not final. The Golf Product Lead ruled on 28 Dec 2026 that the part from a game not
+   * yet final keeps waiting until that game is final; that is built with the next money change, and this row changes with it.
+   * By hand: Ann owed 40, has paid 30, and still owes 10. Bea is owed 10. The list asks all of it and says none of it waits.
+   */
+  it("P2, after the $30 is recorded, as it is today: the $10 that waited is asked, and no part of any line waits", async () => {
+    const { e } = await beaPaidAndTheGameWaits();
+    await dinner(e);
+    signIn(e, "Ann");
+    expect(await recordSettlement(e.id.Ann, e.id.Bea, 3000)).toEqual({ ok: true });
+    const after = await moneyFor(e.eventId, e.email("Ann"), { isStaff: true });
+    expect(after.gamesWait, "fixture: the pot is still not final").toBe(true);
+    expect(list(after)).toEqual(["Ann>Bea 1000 waits 0"]);
+    expect([stands(after, e, "Ann"), stands(after, e, "Bea")]).toEqual([[-1000, 0], [1000, 0]]);
+  });
+
   it("CONTROL: with no payment recorded nothing waits: Ann's $30 for dinner is asked and taken, in the same game that is not final", async () => {
     const { e } = await beaPaidAndTheGameWaits();
     await prisma.settlement.deleteMany({ where: { eventId: e.eventId } });

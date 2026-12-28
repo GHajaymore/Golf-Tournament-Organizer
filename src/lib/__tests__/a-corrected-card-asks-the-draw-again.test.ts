@@ -224,8 +224,7 @@ describe("a score corrected after its round is closed asks the knockout draw aga
   const STROKES_MOVE_NO_AWARD: Record<string, string> = {
     "tournament.ts setRoundHandicapOverride": "refused once a card is in (`roundHasReturnedCard`): no result stands on the figure yet",
     "tournament.ts applyRoundHandicapToRest": "writes only rounds nobody has a card in",
-    "tournament.ts clearRoundScores": "lets the round's figures follow the players again once every score is gone; whether the prizes are asked when a round is cleared is not this row's (written down on 27 Dec 2026)",
-    "tournament.ts updateSignup": "a casual round's handicap, before the row is frozen again by the next card; a prize given on a casual round is not asked here (written down on 27 Dec 2026)",
+    "tournament.ts updateSignup": "a casual round's handicap, let go only while the round has no winner: with one, a different figure is refused and the round's figure stays (`scoredAwardsStand`, behind the event's lock)",
   };
 
   it("each door that writes a round's strokes takes back a prize given on them, or says why it need not", () => {
@@ -233,6 +232,12 @@ describe("a score corrected after its round is closed asks the knockout draw aga
     expect(doors.map((w) => w.name), "CONTROL: the doors are found").toEqual(expect.arrayContaining(["committee-figure.ts correctRoundStrokes", "tournament.ts setRoundHandicapOverride"]));
     expect(doors.filter((w) => standsUnder(w) && !STROKES_MOVE_NO_AWARD[w.name]).map((w) => w.name)).toEqual([]);
     expect(Object.keys(STROKES_MOVE_NO_AWARD).filter((n) => !doors.some((w) => w.name === n && standsUnder(w))), "a name that has gone, or now takes it back").toEqual([]);
+    // A round's scores cleared: the prizes go back where the cards go, on the one transaction, and only where something went.
+    expect(all.find((w) => w.name === "tournament.ts clearRoundScores")!.body).toMatch(/if \(clearedNow > 0\) await takeBackAwards\(tx, eventId, SCORES_CLEARED, actor\);/);
+    // An entry's handicap on a casual round: asked behind the lock, before the entry or the round's figure is written.
+    expect(all.find((w) => w.name === "tournament.ts updateSignup")!.body).toMatch(
+      /await lockEventFirst\(tx, eventId\);[\s\S]*await scoredAwardsStand\(tx, eventId\)[\s\S]*return \{ ok: false, error: ROUND_HAS_A_WINNER \};[\s\S]*await writeEntry\(tx\);[\s\S]*await tx\.roundHandicap\.updateMany\(/,
+    );
     // The committee's correction: what the prizes stood on is read where the figure is written, behind the lock an award waits
     // for, and before the write. The prizes are asked after it, and then the draw.
     const correction = all.find((w) => w.name === "committee-figure.ts correctRoundStrokes")!.body;

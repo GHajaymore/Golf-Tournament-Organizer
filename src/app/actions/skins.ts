@@ -5,12 +5,12 @@ import { prisma } from "@/lib/db";
 import { isSkinsScope } from "@/lib/domain/skins-pot";
 import { perPlayerPotRefusal } from "@/lib/domain/shared-ball";
 import { parseTeeSheet } from "@/lib/domain/tee-sheet";
-import { requirePotAccess } from "@/lib/services/game-access";
+import { agreedPeopleUnder, requirePotAccess } from "@/lib/services/game-access";
 import {
   NAME_TAKEN, NO_SUCH_SKINS_GAME, UNCLEAR_GAME_PRESS, alreadyAPot, alreadyHas, enterABuyIn, gamePressOf, groupNameIsTheirs, judgeStake, nameHeldByAGame, sameStart, skinsGameLabel,
   stakeRefusal, stakeSent, type GamePress, type WhereToChange,
 } from "@/lib/domain/game-press";
-import { consentRefusal, isUniqueViolation, whereToChange, whoMayBeNamed } from "@/lib/services/game-people";
+import { consentRefusal, isUniqueViolation, stakeFromTheFieldRefusal, whereToChange, whoMayBeNamed } from "@/lib/services/game-people";
 import type { ScopeLock } from "@/lib/domain/tournament-status";
 import { netSkinsRefusal, potScopeOn } from "@/lib/services/skins-pot";
 import { scoreReader } from "@/lib/domain/round-without-a-course";
@@ -443,17 +443,30 @@ export async function setSkinsEntrants(
    * deliberately not a group — six friends across three fourballs is the case
    * it exists for — and is bounded instead by who may write it at all.
    */
+  // The game being written, where it stands: a name put down is a word for the game it was put down on (`consentRefusal`).
+  const existing = await prisma.skinsPot.findUnique({
+    where: { stageId_net_scope_groupKey: { stageId, net, scope, groupKey: key } },
+    select: { id: true },
+  });
   if (key) {
     const stage = await prisma.stage.findUnique({ where: { id: stageId }, select: { teeSheet: true } });
-    const group = parseTeeSheet(stage?.teeSheet ?? "")?.groups.find((g) => g.name === key);
+    // The group is the people who agreed a game under the name, where one was agreed; else the sheet's (`agreedUnderTheName`).
+    const agreed = await agreedPeopleUnder(eventId, stageId, key);
+    const group = agreed.sets > 0 ? agreed.people : parseTeeSheet(stage?.teeSheet ?? "")?.groups.find((g) => g.name === key)?.playerIds;
     if (group) {
-      const inGroup = new Set(group.playerIds);
+      const inGroup = new Set(group);
       const dropped = broughtIn.filter((id) => !inGroup.has(id));
       if (dropped.length > 0) {
         return {
           ok: false,
           error: `${dropped.length} of those players aren't in ${key}. A group's pot is for the group playing it.`,
         };
+      }
+      // Two games under the name agreed between different people: the name alone is nobody's word for the skins, so a player
+      // ticks in only somebody whose own name is down on it, as under a name of the players' own (`consentRefusal`).
+      if (agreed.sets > 1 && !access.isStaff) {
+        const notAsked = await consentRefusal("skins", stageId, key, existing?.id ?? null, access.playerId, broughtIn);
+        if (notAsked) return { ok: false, error: notAsked };
       }
     } else if (!access.isStaff) {
       /**
@@ -472,24 +485,20 @@ export async function setSkinsEntrants(
        *
        * A player may confirm a stake somebody ASKED for; they may not create
        * one on that person's behalf. So the names allowed here are the ones
-       * who already have a row of their own under this name — put down by
+       * who already have a row of their own on this game — put down by
        * `requestSkinsEntry`, which only ever writes the caller — plus the
        * caller themselves. Six friends each tap "I'm in" and one of them ticks
        * them off, which is exactly what the pending-and-confirm machinery is
        * for. An organizer is unaffected: staff may name anyone. The rule is
        * `consentRefusal`'s, the one copy the start asks too.
        */
-      const notAsked = await consentRefusal("skins", stageId, key, access.playerId, broughtIn);
+      const notAsked = await consentRefusal("skins", stageId, key, existing?.id ?? null, access.playerId, broughtIn);
       if (notAsked) return { ok: false, error: notAsked };
     }
   }
 
   // Naming entrants for a pot that does not exist STARTS it: that is the offer's (shut at completion, PR L). Changing the
   // entrants of a pot that is there is the ledger's and stays open.
-  const existing = await prisma.skinsPot.findUnique({
-    where: { stageId_net_scope_groupKey: { stageId, net, scope, groupKey: key } },
-    select: { id: true },
-  });
   if (!existing) {
     const locked = await refuseIfLocked(eventId, "money", "start a skins game");
     if (locked) return locked;
@@ -638,6 +647,8 @@ export async function requestSkinsEntry(
       ...byAddress((session.email ?? "").trim()),
       status: "confirmed",
     },
+    // One address can hold two entries: the lowest id, the same one every other players' door picks.
+    orderBy: { id: "asc" },
     select: { id: true },
   });
   if (!me) return { ok: false, error: "You aren't in this tournament's field." };
@@ -659,8 +670,10 @@ export async function requestSkinsEntry(
     where: { eventId, status: "confirmed" },
     select: { id: true },
   });
-  // A skins pot is ticked in by name: nobody is agreed on it but the people with a stake (`groupOfGame`).
-  const audience = potAudience({ groupKey: key, agreedWith: [] }, stage.teeSheet ?? "", field.map((p) => p.id));
+  // A skins game under a group's name is offered to the people who agreed a game under that name, where one was agreed, and
+  // otherwise to the sheet's group (`agreedUnderTheName`). Asking in is a name put down, never a stake.
+  const agreed = await agreedPeopleUnder(eventId, stageId, key);
+  const audience = potAudience({ groupKey: key, agreedWith: agreed.people }, stage.teeSheet ?? "", field.map((p) => p.id));
   if (!audience.includes(me.id)) {
     return { ok: false, error: "That game belongs to another group." };
   }
@@ -714,6 +727,8 @@ export async function confirmSkinsEntry(
   paid: boolean,
 ): Promise<SkinsResult> {
   net = net === true;
+  // Read as yes or no, once: what is asked below and what is written are the same answer.
+  paid = paid === true;
   playerId = oneId(playerId) ?? "";
   const key = (groupKeyInput ?? "").trim();
   const access = await requirePotAccess(stageId, key);
@@ -747,6 +762,11 @@ export async function confirmSkinsEntry(
     select: { id: true },
   });
   if (!entry) return { ok: false, error: "They haven't put their name down." };
+  // A stake is taken only from a player in the field; one handed back is always taken (`stakeFromTheFieldRefusal`).
+  if (paid === true) {
+    const gone = await stakeFromTheFieldRefusal(access.eventId, playerId);
+    if (gone) return { ok: false, error: gone };
+  }
 
   await prisma.skinsEntry.update({ where: { id: entry.id }, data: { confirmed: paid } });
   /**
@@ -758,7 +778,7 @@ export async function confirmSkinsEntry(
   await logAudit(
     access.eventId,
     "skins.confirm",
-    `${paid ? "Took" : "Un-took"} a stake in ${potName(net, scope, key)} from player ${playerId}`,
+    `${paid ? "Took" : "Un-took"} a stake in ${potName(net, scope, key)}`,
   );
   refresh();
   return { ok: true };

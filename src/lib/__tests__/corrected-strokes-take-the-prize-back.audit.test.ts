@@ -213,11 +213,12 @@ describe("what the same press leaves alone", () => {
     expect([await figure(t), await record(t, "prize.confirm-again")]).toEqual([{ frozen: 16, override: 16 }, []]);
   });
 
-  it("the 18 saved again as 18: the prize stands, and no line says it was taken back", async () => {
+  it("the 18 saved again as 18: the prize stands, no line says it was taken back, and none says his strokes were corrected", async () => {
     const t = await medal();
     expect(await correct(t, 18)).toEqual({ ok: true });
     expect(await holders(t)).toEqual({ "Low net": t.cal, "Nearest the pin": t.dee });
     expect(await record(t, "prize.confirm-again")).toEqual([]);
+    expect(await record(t, "strokes-corrected")).toEqual([]);
   });
 
   /**

@@ -23,7 +23,7 @@ import { sharedBallRound } from "../domain/shared-ball";
 import { roundLabel } from "../domain/round-label";
 import { potMembership, isPotEntryMode } from "../domain/pot-entry";
 import { stakesInHand, THE_POT, THE_POT_NAME } from "../domain/pot-in-hand";
-import { groupOfGame, potAudience, seesPot } from "../domain/pot-audience";
+import { agreedUnderTheName, groupOfGame, potAudience, seesPot } from "../domain/pot-audience";
 import { contestLedger, contestNets, isContestKind, isDecided, potOf } from "../domain/contests";
 import { contestTitle } from "../domain/contest-board";
 import { contestsToConfirmAgain } from "./confirm-again";
@@ -767,6 +767,11 @@ interface GameNets {
   settledBets: { nassau: Net[]; match: Net[]; pots: Net[] };
   /** The skins pots and games in `settledBets.pots`, by id: paid, so no longer exposure. */
   settledPots: Set<string>;
+  /**
+   * What each game paid that the cards or the matches have settled for good, by game: a skins pot, a pot the round's cards divide, and
+   * a Nassau or a match bet with nothing in it still to be decided. A game whose amount can still change is not in it.
+   */
+  settled: Map<string, Net[]>;
   /** By game on the match, how many of each player's matches are still out: their exposure in it (`stakeFor`). */
   matchBetsOut: Map<string, Map<string, number>>;
   lines: GameLine[];
@@ -833,6 +838,7 @@ async function gameNets(
   const matchBetsOut = new Map<string, Map<string, number>>();
   const potTotals = new Map<string, number>();
   const settledPots = new Set<string>();
+  const settled = new Map<string, Net[]>();
   const inDispute = new Set<string>();
   let heldForDispute = false;
   let awaitsPlayOff = false;
@@ -920,6 +926,7 @@ async function gameNets(
       inHand.push(...stakesInHand({ ...holding, groupKey: pot.groupKey, entryMode: "opt-in", stakeCents: view.buyInCents, ticked: view.entrantIds }));
     }
     if (view?.result) settledPots.add(pot.id);
+    if (view?.result) settled.set(pot.id, view.result.shares.map((share) => ({ playerId: share.playerId, netCents: share.netCents })));
     for (const share of view?.result?.shares ?? []) {
       add(share.playerId, share.netCents);
       potTotals.set(share.playerId, (potTotals.get(share.playerId) ?? 0) + share.netCents);
@@ -1161,11 +1168,12 @@ async function gameNets(
         if (pays === "as-each-bet-is-decided" && game.kind === "nassau") {
           // Every match in the round, at the same stake — how a club calls one.
           const nassaus = await sideBets((m) => legsEndingOf(m, stage, state.event));
+          const nassauPaid = nassauLedger(nassaus);
           if (nassauWaits(nassaus, { roundClosed: !open, completed: state.event.status === "completed" })) {
             waiting = true;
             waitingStakes.push(nassaus.flatMap((b) => [...b.sideA, ...b.sideB]));
-          }
-          for (const n of nassauLedger(nassaus)) {
+          } else settled.set(game.id, nassauPaid);
+          for (const n of nassauPaid) {
             add(n.playerId, n.netCents);
             nassauTotals.set(n.playerId, (nassauTotals.get(n.playerId) ?? 0) + n.netCents);
           }
@@ -1191,7 +1199,8 @@ async function gameNets(
         if (pays === "as-each-bet-is-decided" && game.kind === "match") {
           const playOffs = playOffsOf(state, stage);
           const bets = await sideBets((m) => matchEndingOf(m, stage, state.event, playOffs));
-          for (const n of matchBetLedger(bets)) {
+          const matchPaid = matchBetLedger(bets);
+          for (const n of matchPaid) {
             add(n.playerId, n.netCents);
             matchTotals.set(n.playerId, (matchTotals.get(n.playerId) ?? 0) + n.netCents);
           }
@@ -1202,6 +1211,7 @@ async function gameNets(
             waiting = true;
             waitingStakes.push(still.flatMap((b) => [...b.sideA, ...b.sideB]));
           }
+          if (still.length === 0) settled.set(game.id, matchPaid);
           for (const b of game.buyInCents > 0 ? bets : []) {
             const waits = waitsForThePlayOff(b);
             if (waits) awaitsPlayOff = true;
@@ -1373,6 +1383,7 @@ async function gameNets(
           potCents: potCentsOf(game.buyInCents, entrantIds.length),
         });
         settledPots.add(game.id);
+        settled.set(game.id, potNets);
         for (const n of potNets) {
           add(n.playerId, n.netCents);
           potTotals.set(n.playerId, (potTotals.get(n.playerId) ?? 0) + n.netCents);
@@ -1440,6 +1451,7 @@ async function gameNets(
       pots: [...potTotals.entries()].map(([playerId, netCents]) => ({ playerId, netCents })),
     },
     settledPots,
+    settled,
     matchBetsOut,
     lines,
     pots: sidePots,
@@ -1449,6 +1461,27 @@ async function gameNets(
     playOffLines: [...playOffLines].map(([words, line]) => ({ words, ...line })),
     heldPots,
   };
+}
+
+/**
+ * WHAT EVERY SETTLED GAME OF A TOURNAMENT PAID, AS TEXT TO COMPARE: one entry a game, by its id, holding who it paid and who it
+ * charged. Asked before a course card is corrected and again after, so the person who pressed can be told how many games came out
+ * differently (golf ruling, 18 Dec 2026). Read off `gameNets`, so it is final only: a game that can still change is not in it,
+ * and a round still being played says nothing. Empty for a tournament with no game on it. Never asked inside a transaction.
+ */
+export async function settledGamesOf(eventId: string): Promise<Map<string, string>> {
+  if (!(await hasMoneyGames(eventId))) return new Map();
+  const { settled } = await gameNets(eventId);
+  return new Map(
+    [...settled].map(([gameId, nets]) => [
+      gameId,
+      nets
+        .filter((n) => n.netCents !== 0)
+        .map((n) => `${n.playerId} ${n.netCents}`)
+        .sort()
+        .join(", "),
+    ]),
+  );
 }
 
 /**
@@ -1627,7 +1660,9 @@ export async function moneyFor(
   const mine = me ? entries.filter((p) => one(p.id) === me.id).map((p) => p.id) : [];
   const sheetOf = new Map(stages.map((s) => [s.id, s.teeSheet ?? ""]));
   const shows = (pot: { stageId: string; groupKey: string; entryMode: string; entrantIds: string[]; agreedWith?: readonly string[] }) =>
-    !lens || seesPot({ ...pot, teeSheetJson: sheetOf.get(pot.stageId) ?? "", fieldIds: moneyFieldIds, mine });
+    !lens ||
+    // A game handed over with nobody agreed is a skins game: it follows the people who agreed a game under its name.
+    seesPot({ ...pot, agreedWith: pot.agreedWith ?? agreedUnderTheName(sideGameRows, pot, moneyFieldIds).people, teeSheetJson: sheetOf.get(pot.stageId) ?? "", fieldIds: moneyFieldIds, mine });
 
   /**
    * What has already changed hands.
@@ -2421,7 +2456,8 @@ export async function roundMoneyFor(
   const sheetOf = new Map((state?.stages ?? []).map((s) => [s.id, s.teeSheet ?? ""]));
   const confirmedIds = (state?.confirmed ?? []).map((p) => p.id);
   const shows = (pot: { stageId: string; groupKey: string; entryMode: string; entrantIds: string[]; agreedWith?: readonly string[] }) =>
-    seesPot({ ...pot, teeSheetJson: sheetOf.get(pot.stageId) ?? "", fieldIds: confirmedIds, mine });
+    // A game handed over with nobody agreed is a skins game: it follows the people who agreed a game under its name.
+    seesPot({ ...pot, agreedWith: pot.agreedWith ?? agreedUnderTheName(sideGames, pot, confirmedIds).people, teeSheetJson: sheetOf.get(pot.stageId) ?? "", fieldIds: confirmedIds, mine });
   const gameLens: GameLens | undefined = lens && { held: lens.held, shown: shows };
   const heldPots = new Set<string>();
   const netSkinsWait = new Map<string, GameNotWorkedOut>();

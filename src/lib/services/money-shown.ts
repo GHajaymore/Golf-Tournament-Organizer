@@ -57,13 +57,20 @@ export async function roundMoneyShownTo(viewer: MoneyViewer, eventId: string): P
 /**
  * The games a screen may name to this viewer, as a question asked of each one (`seesPot`). Staff and a casual round are shown
  * every game. `mine` is every entry this person holds here, read once.
+ *
+ * `agreedWith` is REQUIRED of every game asked about, so no screen can judge a group's game by the sheet as it is now: a side
+ * game hands its own (`SideGame.agreedWith`), a skins game the people who agreed a game under its name (`agreedUnderTheName`).
  */
 export async function gamesShownTo(
   viewer: MoneyViewer,
   eventId: string,
   teeSheetJson: string,
   fieldIds: string[],
-): Promise<{ lens: PlayerLens | undefined; mine: ReadonlySet<string>; shows: (game: { groupKey: string; entryMode: string; entrantIds: string[] }) => boolean }> {
+): Promise<{
+  lens: PlayerLens | undefined;
+  mine: ReadonlySet<string>;
+  shows: (game: { groupKey: string; entryMode: string; entrantIds: string[]; agreedWith: readonly string[] }) => boolean;
+}> {
   const lens = await playerLensFor(viewer, eventId);
   const mine = lens ? await myPlayerIds(eventId, viewer.email) : new Set<string>();
   return {
