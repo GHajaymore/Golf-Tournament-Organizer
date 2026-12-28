@@ -1,0 +1,18 @@
+[
+ {
+  "what": "A figure changed on another screen is announced as an alert beside the press again (Members, and every screen that draws RefusalLine)",
+  "file": "src/components/RefusalLine.tsx",
+  "from": "  if (saysChangedElsewhere(words)) return",
+  "to": "  if (saysChangedElsewhere(words) && words === \"\") return",
+  "unit": ["src/lib/__tests__/a-change-from-another-screen-is-said-calmly-by-its-press.test.tsx"]
+ },
+ {
+  "what": "Members: the same, seen in the browser on Save changes",
+  "file": "src/components/RefusalLine.tsx",
+  "from": "  if (saysChangedElsewhere(words)) return",
+  "to": "  if (saysChangedElsewhere(words) && words === \"\") return",
+  "spec": "e2e/a-box-nobody-typed-in-sends-nothing.spec.ts",
+  "grep": "members MC2",
+  "project": "desktop"
+ }
+]
