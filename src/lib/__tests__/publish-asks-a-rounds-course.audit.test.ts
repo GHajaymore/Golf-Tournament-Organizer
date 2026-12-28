@@ -59,7 +59,7 @@ vi.mock("@/lib/services/push", async (importOriginal) => ({
 
 import { createSession, setActiveEvent } from "@/lib/auth";
 import { addStage, cloneEvent, publishToPlayers, setEventStatus } from "@/app/actions/tournament";
-import { saveTee, setEventCourses, setMatchCourse, setStageCourse } from "@/app/actions/courses";
+import { saveClubCourse, saveTee, setEventCourses, setMatchCourse, setStageCourse } from "@/app/actions/courses";
 import { setStageAllowance } from "@/app/actions/teams";
 import { setupRailFor, tournamentStatusNow } from "@/lib/services/tournament-status";
 import { loadEventState } from "@/lib/services/tournament";
@@ -378,6 +378,44 @@ describe("PC3, PC4, PC7: the course chosen, the ask goes; where the course has a
     expect((await told(t.event)).owed).toEqual(named([t.stages[1], "Round 2"]));
     expect(await setStageCourse(t.stages[1], t.ardmore)).toEqual({ ok: true });
     await everyDoorRefuses(t.event, TEES_FOR("Round 1"), TEES_WAY("Round 1", t.stages[0]));
+  });
+});
+
+/**
+ * PC28 (Golf's ruling of 28 Dec 2026): THE WAY OUT for a round meant for the card typed on the tournament, which is the card of a course
+ * that is not among the club's. She adds it as a course of the club, ticks it for the tournament and chooses it on the round.
+ */
+describe("PC28: the round is meant for the kept typed card, so its course is made one of the club's", () => {
+  /** The three presses, from the refused Publish. The new course, its pars and stroke index the typed card's. */
+  async function herCourseMadeOne() {
+    const t = await autumn();
+    await everyDoorRefuses(t.event, ONE("Round 1"), COURSE_WAY("Round 1", t.stages[0]));
+    const added = await saveClubCourse({ name: `${TAG} Hillside ${made}`, pars: PARS, yards: YARDS, strokeIndex: SI });
+    expect(added, added.error).toMatchObject({ ok: true });
+    const hers = (await prisma.course.findFirstOrThrow({ where: { organizationId: orgId, name: `${TAG} Hillside ${made}` }, select: { id: true } })).id;
+    expect(await setEventCourses([t.ardmore, t.second, hers]), "ticked beside the other two").toEqual({ ok: true });
+    return { ...t, hers };
+  }
+
+  it("with no tees: chosen on Round 1, neither its course nor its tees are asked, Publish is taken, Gus 21, the index as it is", async () => {
+    const t = await herCourseMadeOne();
+    expect(await setStageCourse(t.stages[0], t.hers)).toEqual({ ok: true });
+    const now = await told(t.event);
+    expect(now.owed, "still asked for its course").toBeNull();
+    expect(now.tees, "asked for tees a course with none cannot give").toBeNull();
+    expect(now.refusal).toBeNull();
+    expect(JSON.stringify(now.status), "a word of the ask is left on a screen").not.toMatch(ANY_OF_IT);
+    expect(await strokes(t.event, t.player.Gus, t.stages[0])).toBe(GUS.index);
+    await publishes(t.event);
+    expect(await strokes(t.event, t.player.Gus, t.stages[0])).toBe(GUS.index);
+  });
+
+  it("CONTROL: the same course given White 70.1 / 125, par 71: published, and Gus is 22 off it", async () => {
+    const t = await herCourseMadeOne();
+    expect(await ardmoreWhite(t.hers)).toMatchObject({ ok: true });
+    expect(await setStageCourse(t.stages[0], t.hers)).toEqual({ ok: true });
+    await publishes(t.event);
+    expect(await strokes(t.event, t.player.Gus, t.stages[0])).toBe(GUS.ardmore);
   });
 });
 
