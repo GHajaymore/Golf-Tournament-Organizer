@@ -2475,6 +2475,56 @@ describe("a Course Handicap is worked from the par of the card being scored, at 
     });
   }
 
+  /**
+   * THE STROKE FOR A HIGHER PAR IS INSIDE THE COUNTBACK'S FRACTION, AND HERE IT DECIDES SECOND PLACE (Golf Product
+   * Lead, ruling 1, 27 Dec 2026, its field 2; Committee Procedures 5A(6): "one-half, one-third, one-sixth, etc. of
+   * the handicaps should be deducted", and under Rule 6.2b the stroke is part of the Playing Handicap).
+   *
+   * By hand, White 70.6 / 125 / par 71, Red 72.4 / 122 on its own card of 72, 95%:
+   *
+   *   E, 6.2 off Red:   6.2 x 122 / 113 = 6.6938; + 0.4 = 7.0938; x 0.95 = 6.74, 7; + 1 = 8.  Gross 80 (40, 40), net 72.
+   *   F, 7.0 off White: 7.0 x 125 / 113 = 7.7434; - 0.4 = 7.3434; x 0.95 = 6.98, 7.           Gross 79 (39, 40), net 72.
+   *
+   *   last nine:  E 40 - 8 / 2 = 36      F 40 - 7 / 2 = 36.5     E is ahead.
+   *
+   * CONTROL, the wrong reading: with 7 for E the last nines are level on 36.5 and the last six, E 27 - 2.33 = 24.67
+   * against F 26 - 2.33 = 23.67, put F ahead. So the row goes red if the fraction is taken of the handicap less the
+   * stroke, and it goes red if the stroke is not given at all.
+   */
+  it("ruling 1, field 2: a net tie between two sets of tees is counted back on the whole playing handicap, the par stroke included", () => {
+    const RED_72 = [...CARD_71.slice(0, 8), 5, ...CARD_71.slice(9)];
+    expect([sumOf(CARD_71), sumOf(RED_72)]).toEqual([71, 72]);
+    const tees: TeeWithCard[] = [
+      { id: "white", courseId: "zz-course", name: "zz-White", courseRating: 70.6, slopeRating: 125, par: 71, position: 0, pars: "", course: { pars: JSON.stringify(CARD_71), strokeIndex: "" } },
+      { id: "red", courseId: "zz-course", name: "zz-Red", courseRating: 72.4, slopeRating: 122, par: 72, position: 1, pars: JSON.stringify(RED_72), course: { pars: JSON.stringify(CARD_71), strokeIndex: "" } },
+    ];
+    const E = { id: "zz-e", handicap: 6.2, teeId: "red", flightTeeId: null, gross: [5, 5, 3, 5, 6, 5, 3, 4, 4, 5, 5, 3, 5, 4, 4, 5, 5, 4] };
+    const F = { id: "zz-f", handicap: 7.0, teeId: "white", flightTeeId: null, gross: [5, 5, 3, 5, 5, 5, 3, 4, 4, 5, 5, 4, 5, 4, 4, 4, 5, 4] };
+    // The cards are the ruling's: 80 (40, 40) with a last six of 27, and 79 (39, 40) with a last six of 26.
+    expect([sumOf(E.gross), sumOf(E.gross.slice(9)), sumOf(E.gross.slice(12))]).toEqual([80, 40, 27]);
+    expect([sumOf(F.gross), sumOf(F.gross.slice(9)), sumOf(F.gross.slice(12))]).toEqual([79, 40, 26]);
+
+    const map = courseHandicapMap([E, F], teeRatingsOf(tees), "white", 18, "own", [E, F]);
+    const playing = (p: typeof E) => roundPlayingHandicap(map.exact(p.id)!, 95, map.parStrokes(p.id));
+    expect([playing(E), map.parStrokes(E.id)], "E: 7 and the stroke for the higher par").toEqual([8, 1]);
+    expect([playing(F), map.parStrokes(F.id)], "F: 7 and no stroke").toEqual([7, 0]);
+
+    // The card the board hands the countback: net is gross less the strokes of the playing handicap, a hole at a time.
+    const si = Array.from({ length: 18 }, (_, h) => ((h * 7) % 18) + 1);
+    const cardWith = (p: typeof E, strokes: number) => {
+      const net = p.gross.map((g, h) => g - holeStrokesReceived(strokes, si[h], 18));
+      return countbackCardOn(p.id, { gross: p.gross, net, points: [] }, "net", "fractions");
+    };
+    const e = cardWith(E, playing(E));
+    const f = cardWith(F, playing(F));
+    expect([sumOf(E.gross) - playing(E), sumOf(F.gross) - playing(F)], "level on net 72").toEqual([72, 72]);
+    expect([e.fractionOf, f.fractionOf], "the fraction is taken of the whole playing handicap").toEqual([8, 7]);
+    expect(Math.sign(countbackBetween(e, f, 18, "one round", "strokes").order), "E, 36 on the last nine, is ahead of F on 36.5").toBe(-1);
+    expect(Math.sign(countbackBetween(f, e, 18, "one round", "strokes").order), "antisymmetric").toBe(1);
+    // CONTROL: counted back on 7, the stroke left out, the last six gives it to F. The row can tell the two readings apart.
+    expect(Math.sign(countbackBetween(cardWith(E, 7), f, 18, "one round", "strokes").order), "CONTROL: without the par stroke F would be second").toBe(1);
+  });
+
   it("12.5 at 95% is only one stroke out under a typed par two below the card, where 4.2 and 18.3 are two", () => {
     // The Golf Pro's correction A, worked on zz-White (CR 69.4, S124) against a card of 72 and a typed 70.
     const at = (i10: number, par: number) => halfUp(95 * (i10 * 124 + 113 * (694 - 10 * par)), 113000);
