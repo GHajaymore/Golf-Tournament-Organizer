@@ -357,6 +357,7 @@ describe("Home's job: the one job said once, in the card (K7 piece H2)", () => {
   it("in every family and phase: one heading, the card's h2, and it is the job's own line; the kicker is the Now's stop", () => {
     let jobs = 0;
     let waits = 0;
+    let finished = 0;
     for (const c of ALL_CELLS) {
       const n = nextOf(c);
       if (jobRefused(n.job)) continue;
@@ -369,18 +370,22 @@ describe("Home's job: the one job said once, in the card (K7 piece H2)", () => {
       expect(html, `${at}: a job that is not refused has no refusal line`).not.toContain("data-home-refusal");
       // No press lives in the block: the Dock holds the one filled button.
       expect(html, at).not.toMatch(/<button|<a /);
-      if (n.job.key === "waiting") {
+      // A finished event's quiet line has the wait's key and no stop (`eventNext`, "3. Complete"): it waits for nothing, so it is
+      // not "Waiting" (the design's section 6: "Final, complete: no kicker, the finish's line"). It read "Waiting" over "Results final".
+      if (n.job.stop < 0) {
+        finished++;
+        expect(html, `${at}: a finished event has no kicker`).not.toContain("data-home-kicker");
+      } else if (n.job.key === "waiting") {
         waits++;
         expect(kickerOf(html), at).toBe(HOME_WAITING);
-      } else if (n.job.stop >= 0) {
+      } else {
         jobs++;
         expect(kickerOf(html), at).toBe(`${STATE_WORD.now} · ${n.stops[n.job.stop].label}`);
-      } else {
-        expect(html, `${at}: a finished event has no kicker`).not.toContain("data-home-kicker");
       }
     }
     expect(jobs, "CONTROL: jobs were drawn").toBeGreaterThan(5);
     expect(waits, "CONTROL: waits were drawn").toBeGreaterThan(0);
+    expect(finished, "CONTROL: a finished event was drawn").toBeGreaterThan(0);
   });
 
   it("refused: the kicker says Needs you, the heading names the act, the machine's sentence stands under it whole, and no button is drawn", () => {

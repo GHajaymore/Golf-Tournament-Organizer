@@ -57,7 +57,8 @@ export function HomeJob({
   if (!staff) return null;
   const { job } = next;
   const stop = job.stop >= 0 ? (next.stops[job.stop] ?? null) : null;
-  const waiting = job.key === "waiting";
+  // A finished event's quiet line is a wait by its key and waits for nothing: it has no stop, and no kicker (the table above).
+  const waiting = job.key === "waiting" && job.stop >= 0;
   const kicker = waiting ? HOME_WAITING : stop ? `${refused ? STATE_WORD.held : STATE_WORD.now} · ${stop.label}` : null;
   // Refused, the heading names the act and the sentence says why; a refusal with no act to name keeps the job's own line.
   const heading = refused && job.action ? job.action : job.text;
