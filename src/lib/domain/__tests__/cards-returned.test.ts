@@ -28,9 +28,14 @@ describe("cards returned and not (B08), worked from Rule 3.3b: returned means si
     expect(x.notReturned.find((p) => p.id === "a")?.state).toBe("none");
   });
 
-  it("a player marked out for the week is in neither list", () => {
+  it("a player marked out for the week with no hole in is in neither list; one with holes in played after all and is listed (ruling 6(a), 28 Dec 2026)", () => {
+    // "e" has no card; "c" has 9 holes in. Until 28 Dec 2026 both were left out, and the count said every card was in.
     const x = cardsReturned(field, cards, new Set(["e", "c"]));
-    expect([...x.returned, ...x.notReturned].map((p) => p.id)).toEqual(["a", "b", "d"]);
+    expect([...x.returned, ...x.notReturned].map((p) => p.id)).toEqual(["a", "b", "c", "d"]);
+    expect(x.notReturned.map((p) => [p.id, p.state, p.holes])).toEqual([
+      ["c", "writing", 9],
+      ["d", "disputed", 18],
+    ]);
   });
 
   it("the line counts the field and agrees with the home's 'cards in'", () => {

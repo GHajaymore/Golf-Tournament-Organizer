@@ -1,4 +1,5 @@
-import { hasAnyStroke } from "./cut-ready";
+import { byNameShown } from "./cards-at-the-close";
+import { holesWithAScore } from "./rounds-returned";
 
 /**
  * THE CARDS RETURNED AND THE CARDS NOT (B08), for one individual stroke round, said once.
@@ -16,7 +17,14 @@ import { hasAnyStroke } from "./cut-ready";
  *   writing    holes are in (from paper or a phone) and nobody has signed
  *   disputed   somebody has said it is wrong; it waits on a ruling
  *
- * A player marked out for the week is not owed a card and is in neither list.
+ * A player marked out for the week with NO hole in is not owed a card and is in neither list. Marked out WITH holes in,
+ * he played after all and closing counts his holes: he is listed and counted like anybody who played, or the count
+ * would say every card is in while the close's question names him (ruling 6(a) of sheet h, 28 Dec 2026; the secretary's
+ * home already counts him). After a cut the field handed in is whoever holds a card, so a player the cut left out with
+ * no card is never here (sheet i, part A, no. 1).
+ *
+ * Each list is A to Z as the name is shown (`byNameShown`, ruling 5): she looks for a name in a pile, and nobody knows
+ * the order the field was entered in. Holes are counted by the one count (`holesWithAScore`).
  */
 
 export type CardState = "returned" | "none" | "writing" | "disputed";
@@ -32,14 +40,6 @@ export interface CardLine {
 export interface CardsReturned {
   returned: CardLine[];
   notReturned: CardLine[];
-}
-
-function holesWithAStroke(json: string): number {
-  try {
-    return (JSON.parse(json) as unknown[]).filter((v) => typeof v === "number" && v > 0).length;
-  } catch {
-    return 0;
-  }
 }
 
 /**
@@ -60,13 +60,14 @@ export function cardsReturned(
   const byPlayer = new Map(cards.map((c) => [c.playerId, c]));
   const returned: CardLine[] = [];
   const notReturned: CardLine[] = [];
-  for (const p of field) {
-    if (markedOut.has(p.id)) continue;
+  for (const p of [...field].sort((a, b) => byNameShown(a.name, b.name))) {
     const c = byPlayer.get(p.id);
-    const holes = c ? holesWithAStroke(c.strokes) : 0;
-    if (c && hasAnyStroke(c.strokes) && isReturnedStatus(c.status)) {
+    const holes = c ? holesWithAScore(c.strokes) : 0;
+    // Marked out and no hole in: not owed a card. With a hole in, he played after all.
+    if (markedOut.has(p.id) && holes === 0) continue;
+    if (c && holes > 0 && isReturnedStatus(c.status)) {
       returned.push({ id: p.id, name: p.name, state: "returned", holes });
-    } else if (c && hasAnyStroke(c.strokes)) {
+    } else if (c && holes > 0) {
       notReturned.push({ id: p.id, name: p.name, state: c.status === "disputed" ? "disputed" : "writing", holes });
     } else {
       notReturned.push({ id: p.id, name: p.name, state: "none", holes: 0 });

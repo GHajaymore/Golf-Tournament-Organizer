@@ -84,7 +84,7 @@ async function bothCounts(w: { eventId: string; stageId: string }) {
 }
 
 describe("a week of twelve, one marked out", () => {
-  it("RED UNTIL CURED: marked out with 5 holes in: Home and Score entry both say “11 of 12 cards returned”, and Score entry lists him", async () => {
+  it("marked out with 5 holes in: Home and Score entry both say “11 of 12 cards returned”, and Score entry lists him", async () => {
     const w = await aWeekOfTwelve(FIVE_HOLES);
     const said = await bothCounts(w);
     expect(said.home, "STAGING: Home counts the one who played anyway").toBe("11 of 12 cards returned");

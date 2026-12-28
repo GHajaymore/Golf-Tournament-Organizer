@@ -25,7 +25,7 @@ const ELEVEN_RETURNED = TWELVE.slice(0, 11).map((p) => ({ playerId: p.id, status
 const OUT = new Set(["p12"]);
 
 describe("a player marked out for the week (28h no. 6a)", () => {
-  it("RED UNTIL CURED: marked out with 5 holes in, he is listed as not returned and counted: “11 of 12 cards returned”", () => {
+  it("marked out with 5 holes in, he is listed as not returned and counted: “11 of 12 cards returned”", () => {
     const r = cardsReturned(TWELVE, [...ELEVEN_RETURNED, { playerId: "p12", status: "entered", strokes: holes(5) }], OUT);
     expect(cardsReturnedLine(r), "the count said every card was in while his five holes wait").toBe("11 of 12 cards returned");
     expect(r.notReturned.map((p) => [p.id, p.state, p.holes])).toEqual([["p12", "writing", 5]]);
@@ -63,7 +63,7 @@ describe("each list is by name, A to Z (28h no. 5)", () => {
     { playerId: "cy", status: "certified", strokes: holes(18) },
   ];
 
-  it("RED UNTIL CURED: Bo entered before Ann and Di before Cy: the cards not returned read Ann, Bo and the cards returned Cy, Di", () => {
+  it("Bo entered before Ann and Di before Cy: the cards not returned read Ann, Bo and the cards returned Cy, Di", () => {
     const r = cardsReturned(field, cards, new Set());
     expect(r.notReturned.map((p) => p.name), "the list came in the order the field was entered").toEqual(["zz-Ann Lee", "zz-Bo Park"]);
     expect(r.returned.map((p) => p.name)).toEqual(["zz-Cy Ode", "zz-Di Roe"]);
