@@ -12,6 +12,7 @@
  * One set of words for the banner, the push and the public board, so the
  * three cannot say different things about the same storm.
  */
+import { isFinished } from "./lifecycle-state";
 
 /** Long enough for "Lightning within 5 miles — go to the clubhouse or a shelter". */
 export const MAX_SUSPEND_NOTE = 120;
@@ -26,9 +27,25 @@ export interface PlayStatus {
   note: string;
 }
 
-export function playStatusOf(e: { playSuspendedAt: Date | null; playSuspendedNote: string } | null | undefined): PlayStatus {
-  return { suspended: !!e?.playSuspendedAt, note: e?.playSuspendedNote ?? "" };
+/**
+ * SINCE WHEN PLAY IS SUSPENDED, OR NULL: THE ONE READING OF THE STORED SUSPENSION (Golf's ruling 4, 28 Dec 2026).
+ *
+ * A completed tournament is not suspended, whatever is stored: completing ends the suspension in the same write
+ * (`setEventStatus`), and one completed before that day with a suspension still stored is read here as not
+ * suspended, so no screen says "Play is suspended" over a final result and none offers Resume play on it. The
+ * status is REQUIRED, so a reader written later cannot ask the column by itself.
+ */
+export function suspendedSince(e: { status: string; playSuspendedAt: Date | null } | null | undefined): Date | null {
+  return e && !isFinished(e.status) ? e.playSuspendedAt : null;
 }
+
+export function playStatusOf(e: { status: string; playSuspendedAt: Date | null; playSuspendedNote: string } | null | undefined): PlayStatus {
+  const since = suspendedSince(e);
+  return { suspended: since !== null, note: since !== null ? (e?.playSuspendedNote ?? "") : "" };
+}
+
+/** The record's line when completing ended a suspension: a line in the record, no siren and no message to the field. */
+export const SUSPENSION_ENDED_BY_COMPLETING = "Suspension ended: the tournament was completed";
 
 /**
  * WHICH KIND OF SCREEN IS ASKING (2026-11-14, safety sweep G-1).

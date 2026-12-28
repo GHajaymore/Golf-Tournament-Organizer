@@ -351,6 +351,7 @@ import { ROUND_TERMS, roundChangedMeanwhile } from "@/lib/services/round-as-read
 import { archiveRefusalFor, archiveRefusalOf, assertEventWritable } from "@/lib/services/club-archive";
 import { holesChanged } from "@/lib/domain/card-correction";
 import { isFinished, isLaunched } from "@/lib/domain/lifecycle-state";
+import { SUSPENSION_ENDED_BY_COMPLETING } from "@/lib/domain/play-status";
 import { notifyRoundsMoved } from "@/lib/services/round-moved-notify";
 import { carrierNamesFor, matchCarrierGroup } from "@/lib/services/match-carrier";
 import { playsInMatch } from "@/lib/services/match-access";
@@ -8185,7 +8186,7 @@ export async function setEventStatus(
   // among them.
   const current = await prisma.event.findUnique({
     where: { id: eventId },
-    select: { status: true, closesAt: true, organizationId: true, name: true, shape: true, bracketMode: true, bracketDraw: true },
+    select: { status: true, closesAt: true, organizationId: true, name: true, shape: true, bracketMode: true, bracketDraw: true, playSuspendedAt: true },
   });
   if (!current) return { ok: false, error: "That tournament no longer exists." };
   /**
@@ -8289,9 +8290,20 @@ export async function setEventStatus(
   // un-completes an event has said the result isn't final, and the countdown
   // to deleting it should not keep running underneath them.
   const now = new Date();
-  const write = { where: { id: eventId }, data: { status: s, completedAt: s === "completed" ? now : null } };
-  // REOPENING A RESULT TAKES ITS WINNERS BACK TO "CONFIRM AGAIN", in the one transaction (`takeBackAwards`, U1).
   const reopened = current.status === "completed" && s !== "completed";
+  /**
+   * COMPLETING ENDS A SUSPENSION, IN THE SAME WRITE (Golf's ruling 4, 28 Dec 2026). A tournament completed while play
+   * was suspended kept the suspension for ever: "Play is suspended" over a final result, and a Resume play that told
+   * the whole field to play on in a tournament that was over. It ends here with a line in the record and nothing
+   * else: no siren and no "Play resumed", because nobody is to play on. Reopening clears one stored on a tournament
+   * completed before this day, so a suspension from the day it ended never comes back with the reopening.
+   */
+  const endsSuspension = s === "completed" || reopened;
+  const write = {
+    where: { id: eventId },
+    data: { status: s, completedAt: s === "completed" ? now : null, ...(endsSuspension ? { playSuspendedAt: null, playSuspendedNote: "" } : {}) },
+  };
+  // REOPENING A RESULT TAKES ITS WINNERS BACK TO "CONFIRM AGAIN", in the one transaction (`takeBackAwards`, U1).
   const actor = reopened ? await actorName() : "";
   const reopenIt = () =>
     prisma.$transaction(
@@ -8315,6 +8327,10 @@ export async function setEventStatus(
    */
   await setActiveEvent(eventId);
   // THE TRAIL (PR 5b; panel 8.0 F1): Complete and Reopen each leave a line, as Launch does.
+  // Only a suspension that was in force says it ended: one found stored on reopening had ended when it was completed.
+  if (s === "completed" && current.status !== "completed" && current.playSuspendedAt) {
+    await logAudit(eventId, "play-suspension-ended", SUSPENSION_ENDED_BY_COMPLETING);
+  }
   if (s === "completed") {
     await logAudit(eventId, "tournament-completed", "Completed the tournament. The result is final and every open round is closed.");
   } else if (current.status === "completed") {

@@ -154,7 +154,10 @@ describe("one mount: the console's shell", () => {
     const route = readSource("src/app/api/console-play-status/route.ts");
     expect(route, "the probe takes an argument").toMatch(/export async function GET\(\)/);
     expect(route).toMatch(/session\.role !== "admin" && session\.role !== "assistant"/);
-    expect(route).toMatch(/where: \{ id: session\.eventId \}, select: \{ playSuspendedAt: true \}/);
+    // The status rides with the timestamp, because a completed tournament is not suspended (`suspendedSince`, Golf's ruling 4).
+    expect(route).toMatch(/where: \{ id: session\.eventId \}, select: \{ status: true, playSuspendedAt: true \}/);
+    expect(route).toMatch(/since: suspendedSince\(event\)\?\.toISOString\(\) \?\? ""/);
+    expect(route, "the probe reads the column by itself").not.toMatch(/event\?\.playSuspendedAt/);
     expect(route).not.toMatch(/export async function (POST|PUT|PATCH|DELETE)/);
   });
 
@@ -278,7 +281,10 @@ describe("one mount: the console's shell", () => {
       .filter((f) => !f.includes("/__tests__/"))
       .filter((f) => writes(readSource(f)));
     // The control: the action file is found, so an empty answer would be a blind sweep, not a pass.
-    expect(writers, "a second place writes a suspension").toEqual(["src/app/actions/play-status.ts"]);
+    // Two since Golf's ruling 4 (28 Dec 2026): the action pair, and completing or reopening a tournament, which only ever ENDS one.
+    expect(writers, "another place writes a suspension").toEqual(["src/app/actions/play-status.ts", "src/app/actions/tournament.ts"]);
+    const statusDoor = readSource("src/app/actions/tournament.ts").match(/\bplaySuspendedAt\s*:\s*[^,}\s]+/g) ?? [];
+    expect(statusDoor.filter((w) => !/:\s*true$/.test(w)), "the status door starts a suspension, or ends it some other way").toEqual(["playSuspendedAt: null"]);
     expect(writes("prisma.event.update({ where, data: { note: x, playSuspendedAt: now } })"), "CONTROL: another spelling").toBe(true);
     expect(writes("select: { playSuspendedAt: true }"), "CONTROL: a read is not a write").toBe(false);
   });
