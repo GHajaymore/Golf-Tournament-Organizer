@@ -161,7 +161,7 @@ export interface LinesSaid {
 }
 
 /** How many lines a sentence names before "and N more". */
-export const LINES_IN_SIGHT = 5;
+const LINES_IN_SIGHT = 5;
 /** A file comes from somebody else's system: a name or a cell is given back as text, and only so much of it. */
 const NAME_SHOWN_MAX = 80;
 const CELL_SHOWN_MAX = 20;
