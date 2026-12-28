@@ -224,7 +224,8 @@ test("a desk that had not seen a confirmation is asked before its hole takes it 
       await expect.poll(stored, { timeout: 20_000, message: `${at} the hole did not go in from a desk that shows Confirmed` }).toEqual({ holes: oneUp, status: "pending", by: "" });
       await expect(box, "a desk that had seen the confirmation was asked").toHaveCount(0);
       await expect(tag("Confirmed"), `${at} desk 1 still says Confirmed over a match that waits again`).toHaveCount(0, { timeout: 20_000 });
-      expect(await recorded()).toEqual([offLine("hole 7")]);
+      // The line is written just after the hole, so it is waited for as the hole is.
+      await expect.poll(recorded, { timeout: 20_000, message: `${at} hole 7 took a confirmation off and left no line` }).toEqual([offLine("hole 7")]);
     });
 
     const square = "AAHHHHBB" + "H".repeat(roundHoles - 8);
@@ -237,7 +238,7 @@ test("a desk that had not seen a confirmation is asked before its hole takes it 
       await box.getByRole("button", { name: "Change it", exact: true }).click();
       await expect(box).toHaveCount(0, { timeout: 20_000 });
       await expect.poll(stored, { timeout: 20_000, message: `${at} Change it did not put the hole in` }).toEqual({ holes: square, status: "pending", by: "" });
-      expect(await recorded()).toEqual([offLine("hole 7"), offLine("hole 8")]);
+      await expect.poll(recorded, { timeout: 20_000, message: `${at} hole 8 took a confirmation off and left no line` }).toEqual([offLine("hole 7"), offLine("hole 8")]);
     });
 
     await test.step("Recent changes has a line for each", async () => {
