@@ -1,7 +1,8 @@
 "use client";
 import { useMemo, useTransition, useState } from "react";
 import { approveRound, approveScorecard, reopenScorecard } from "@/app/actions/tournament";
-import { reviewCards, approvalSummary, approveRoundNote, needsAttention, shownCard, EXCEPTION_LABEL, type CardForReview, type ShownCard } from "@/lib/domain/card-review";
+import { reviewCards, approvalSummary, approveRoundNote, approvedCards, needsAttention, shortCardCost, shownCard, EXCEPTION_LABEL, type CardForReview, type CardVerdict, type ShownCard } from "@/lib/domain/card-review";
+import { holeNumber } from "@/lib/domain/hole-number";
 import { RuleCite } from "./RuleCite";
 import { Icon } from "./Icon";
 import { MoreInfo } from "./MoreInfo";
@@ -23,9 +24,15 @@ export function RoundApproval({
   stageId,
   cards,
   isAdmin,
+  stableford,
+  firstHole,
 }: {
   stageId: string;
   cards: CardForReview[];
+  /** The round is scored in Stableford points (`isStablefordRound`, asked by the caller): a hole with no score then counts 0 points, where in stroke play the card has no total. REQUIRED. */
+  stableford: boolean;
+  /** The course's number for the first hole on the card, 10 on a back nine (`firstHoleOf`). REQUIRED, so a missing hole is named as the card heads it. */
+  firstHole: number;
   /** Reopening an approved card is the organizer's, not an assistant's. */
   isAdmin: boolean;
 }) {
@@ -50,7 +57,9 @@ export function RoundApproval({
   // Done is not attention — see `needsAttention`. The approved are listed
   // apart, folded, where Reopen still lives.
   const attention = needsAttention(review);
-  const approved = review.exceptions.filter((e) => e.reason === "already-approved");
+  const approved = approvedCards(review);
+  /** What a hole with no score costs this card, under the name: `shortCardCost`'s words, the holes numbered as the card heads them. */
+  const cost = (e: CardVerdict) => shortCardCost(e.missing.map((i) => holeNumber(i, firstHole)), stableford);
 
   if (cards.length === 0) return null;
 
@@ -133,6 +142,11 @@ export function RoundApproval({
                     {EXCEPTION_LABEL[e.reason]}
                     {e.reason === "incomplete" && ` — ${e.filled} of ${e.holes}`}
                   </span>
+                  {cost(e) && (
+                    <span data-short-card-cost style={{ display: "block", fontSize: 13, color: "var(--color-neutral-400)" }}>
+                      {cost(e)}
+                    </span>
+                  )}
                 </span>
 
                 {/* Approving an exception is deliberately one card at a time,
@@ -201,7 +215,14 @@ export function RoundApproval({
                 key={e.id}
                 style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", paddingTop: 6, borderTop: "1px solid var(--color-divider)" }}
               >
-                <span style={{ flex: 1, minWidth: 150, fontSize: 14 }}>{e.playerName}</span>
+                <span style={{ flex: 1, minWidth: 150, fontSize: 14 }}>
+                  {e.playerName}
+                  {cost(e) && (
+                    <span data-short-card-cost style={{ display: "block", fontSize: 13, color: "var(--color-neutral-400)" }}>
+                      {cost(e)}
+                    </span>
+                  )}
+                </span>
                 {isAdmin && (
                   <button
                     type="button"

@@ -18,6 +18,7 @@
  */
 
 import { filledHoles } from "./card-approval";
+import { byNameShown } from "./cards-at-the-close";
 import { cardRevision } from "./pending-card";
 import { plural } from "../format";
 
@@ -46,6 +47,12 @@ export interface CardVerdict {
   /** Filled holes, for "14 of 18" in the UI. */
   filled: number;
   holes: number;
+  /**
+   * The holes of the round with no score, as places on the card (0-based, as scores are stored), in card order: what
+   * `filled` counts the rest of. The screen prints each through `holeNumber`, so a back nine's reads 10 to 18, and says
+   * what they cost (`shortCardCost`). REQUIRED, on an approved card too: approving a short card does not make it whole.
+   */
+  missing: number[];
 }
 
 export interface ApprovalReview {
@@ -75,6 +82,8 @@ export function reviewCards(cards: CardForReview[]): ApprovalReview {
 
   for (const c of cards) {
     const filled = filledHoles(c.strokes, c.holes);
+    // The same test `filledHoles` counts by, so "17 of 18" and the hole named beside it cannot disagree.
+    const missing = Array.from({ length: c.holes }, (_, i) => i).filter((i) => c.strokes[i] == null);
     const flag = (reason: ExceptionReason) =>
       exceptions.push({
         id: c.id,
@@ -83,6 +92,7 @@ export function reviewCards(cards: CardForReview[]): ApprovalReview {
         reason,
         filled,
         holes: c.holes,
+        missing,
       });
 
     if (c.status === "disputed") {
@@ -141,7 +151,34 @@ export function needsAttention(review: ApprovalReview): CardVerdict[] {
   };
   return review.exceptions
     .filter((e) => e.reason !== "already-approved")
-    .sort((a, b) => order[a.reason] - order[b.reason] || a.playerName.localeCompare(b.playerName));
+    .sort((a, b) => order[a.reason] - order[b.reason] || byNameShown(a.playerName, b.playerName));
+}
+
+/**
+ * THE CARDS ALREADY APPROVED, A TO Z AS SHOWN (ruling 5 of sheet h, 28 Dec 2026: "the same in the Check cards list, inside
+ * each group"). The folded list where Reopen lives; it came out in the order the cards were loaded, which nobody at the
+ * desk knows. `needsAttention` is the other group, by what is to be decided and then by the same order of names.
+ */
+export function approvedCards(review: ApprovalReview): CardVerdict[] {
+  return review.exceptions.filter((e) => e.reason === "already-approved").sort((a, b) => byNameShown(a.playerName, b.playerName));
+}
+
+/**
+ * WHAT A HOLE WITH NO SCORE COSTS, said under the player's name on the approval row, on an approved row too (ruling 1 of
+ * sheet h, 28 Dec 2026; the UX Writer's signed words, section 3). Approving says "this is the card he returned", not "it
+ * is complete", so the row says what the blank costs before anybody closes the round over it: in stroke play the card
+ * has no total (Rule 3.3c), in Stableford the hole counts 0 points (Rule 21.1). Every sentence of it is here.
+ *
+ * `missing`: the holes' NUMBERS as the card on that screen heads them (`holeNumber`), in card order. One, two or three
+ * are named; four or more are counted, as cards are, and the card itself shows which. None: "". Both arguments REQUIRED.
+ */
+export function shortCardCost(missing: readonly number[], stableford: boolean): string {
+  const n = missing.length;
+  if (n === 0) return "";
+  const which =
+    n === 1 ? `Hole ${missing[0]} has` : n <= 3 ? `Holes ${missing.slice(0, -1).join(", ")} and ${missing[n - 1]} have` : `${n} holes have`;
+  const cost = stableford ? `${n === 1 ? "it" : "each"} counts 0 points` : "this card has no total";
+  return `${which} no score, so ${cost}.`;
 }
 
 export function approvalSummary(review: ApprovalReview): string {

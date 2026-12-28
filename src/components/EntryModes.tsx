@@ -26,6 +26,8 @@ import { KnockoutTies } from "./KnockoutTies";
 import type { EntryTie, ThirdPlaceCard } from "@/lib/domain/knockout-ties";
 import { scoreEntryAsksWhere } from "@/lib/domain/venue";
 import { figuresOf, type KeptHole } from "@/lib/domain/phone-card";
+import { firstHoleOf } from "@/lib/domain/hole-number";
+import { isStablefordRound } from "@/lib/domain/week-basis";
 
 // Behind a press, and each writes to the server: not part of the first load of a
 // screen used on the course. See LazyPanel.tsx.
@@ -736,6 +738,9 @@ export function EntryModes({
         <RoundApproval
           stageId={round.stroke.stageId}
           isAdmin={isAdmin}
+          // What a hole with no score costs is said under the name (`shortCardCost`): by the round's own scoring and the card's own numbers.
+          stableford={isStablefordRound(round.scoringBasis, round.format)}
+          firstHole={firstHoleOf(round.card)}
           cards={cardsForReview(Object.fromEntries(Object.entries(round.stroke.cardsByPlayer).map(([id, card]) => [id, figuresOf(card)])), round.stroke.cardStatus, players, round.stroke.holes)}
         />
       )}

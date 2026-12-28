@@ -24,7 +24,7 @@ describe("the round's approval panel", () => {
     ...Array.from({ length: 117 }, (_, i) => card(i, "approved")),
     card(200, "disputed"),
   ];
-  const html = renderToStaticMarkup(<RoundApproval stageId="s1" cards={cards} isAdmin />);
+  const html = renderToStaticMarkup(<RoundApproval stageId="s1" cards={cards} isAdmin stableford={false} firstHole={1} />);
   const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 
   it("counts only what still needs deciding", () => {
