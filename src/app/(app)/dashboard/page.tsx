@@ -1343,7 +1343,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
       {/* COPY LAST EVENT (the secretary's home, 2026-10-24). Below the shortcuts:
           what is waiting today outranks the next tournament. Only for somebody
           who may copy one (`canEdit`); `cloneEvent` asks again. */}
-      {home?.mayAct && home.copyable.length > 0 && <CopyLastEvent copyable={home.copyable} today={home.today} />}
+      {home?.mayAct && home.copyable.length > 0 && <CopyLastEvent copyable={home.copyable} today={home.today} filled={!shown.has("home")} />}
 
       {/* Every number in here is derived from the field, so with no field
           they all read zero. The checklist above says what to do instead.

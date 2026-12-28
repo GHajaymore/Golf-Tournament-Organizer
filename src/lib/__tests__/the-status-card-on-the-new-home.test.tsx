@@ -108,16 +108,18 @@ describe("Make results final is left for Home's Dock, only while it may be press
 
 describe("the page and the card ask the one switch, in the page", () => {
   const page = readSource("src/app/(app)/dashboard/page.tsx");
-  it("the two ready cards and the cut that is held are outlined, and the Leaderboard is never filled, where the new Home is shown", () => {
-    expect(page.match(/filled=\{!shown\.has\("home"\)\}/g)).toHaveLength(3);
-    for (const name of ["RoundReadyCard", "CutReadyCard", "CutHeldCard"]) expect(page, name).toMatch(new RegExp(`<${name}\\b[^>]*filled=\\{!shown\\.has\\("home"\\)\\}`));
+  it("the two ready cards, the cut that is held and the copy are outlined, Share's Save too, and the Leaderboard is never filled, where the new Home is shown", () => {
+    expect(page.match(/filled=\{!shown\.has\("home"\)\}/g)).toHaveLength(4);
+    for (const name of ["RoundReadyCard", "CutReadyCard", "CutHeldCard", "CopyLastEvent"]) expect(page, name).toMatch(new RegExp(`<${name}\\b[^>]*filled=\\{!shown\\.has\\("home"\\)\\}`));
     expect(page).toContain('className={lifecycleLeads || createHere.length > 0 || shown.has("home") ? "btn btn-secondary" : "btn btn-primary"} href="/leaderboard"');
-    for (const f of ["src/components/RoundReadyCard.tsx", "src/components/CutReadyCard.tsx"]) {
+    for (const f of ["src/components/RoundReadyCard.tsx", "src/components/CutReadyCard.tsx", "src/components/CopyLastEvent.tsx"]) {
       const src = readSource(f);
       expect(src, f).toContain("filled = true");
       expect(src, f).not.toMatch(/className="btn (?:btn-name )?btn-primary"/);
       expect(src, f).not.toMatch(/shown\??\.has\(/);
     }
+    // Share is drawn by the new Home alone, so its Save is never filled.
+    expect(readSource("src/components/home/ShareCard.tsx")).not.toMatch(/btn-primary/);
   });
 
   it("the card holds no screen condition of its own, and every block it drops is dropped by the one answer", () => {
