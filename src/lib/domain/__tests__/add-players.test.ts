@@ -7,6 +7,7 @@ import {
   addButton,
   addPlayersHolds,
   cannotYet,
+  changedUnderTheScreen,
   memberRow,
   membersButton,
   membersFound,
@@ -24,6 +25,7 @@ import {
   type NewPlayerBoxes,
 } from "@/lib/domain/add-players";
 import { STAFF_HANDICAP_REFUSAL } from "@/lib/domain/registration-intake";
+import { WHOLE_ROSTER_AFTER_PUBLISH, wholeRosterChanged } from "@/lib/domain/roster-entry";
 
 /**
  * "ADD PLAYERS" ON THE ENTRIES ROOM, AS RULES (S3 of K7, piece E3; the UI/UX Lead's design of 27 Dec 2026, sections 0.4, 0.7, 1 and 3).
@@ -183,6 +185,17 @@ describe("what ticked members' answer says", () => {
     const part = tickedAnswer({ ...none, added: 1, needPhone: ["Zz Mina Roe"] });
     expect(part.keepTicks).toBe(false);
     expect(part.says).not.toContain("pick them again");
+  });
+});
+
+describe("words that say it changed elsewhere are calm", () => {
+  it("the roster or the entries moved under the screen: calm; a door that is shut, or nothing said, is not", () => {
+    expect(changedUnderTheScreen(wholeRosterChanged(3))).toBe(true);
+    expect(changedUnderTheScreen("Zz Tess Marlow's index was changed to 9.8 meanwhile. Look again before saving.")).toBe(true);
+    // CONTROL: a refusal is an alert.
+    expect(changedUnderTheScreen(WHOLE_ROSTER_AFTER_PUBLISH)).toBe(false);
+    expect(changedUnderTheScreen(AFTER_THE_START)).toBe(false);
+    expect(changedUnderTheScreen(undefined)).toBe(false);
   });
 });
 
