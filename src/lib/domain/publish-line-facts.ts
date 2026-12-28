@@ -10,7 +10,8 @@
  *               Change opens that one row, and the two would disagree where rounds differ (T4 of the second read);
  *   Ties        the card's Ties row (`strokeTiesFace`, joined the same way). A card with no such row (a knockout's level match, a
  *               cup's) has no line here;
- *   Times       the saved sheet's groups of the first round the field plays, where a tee sheet is that round's question;
+ *   Times       the saved sheet's groups, as they are played, of the first round the field plays, where a tee sheet is that round's
+ *               question;
  *   Tees        ONLY while the machine says a round's tees are still to be chosen (`teesOwedFact`): then the place they are chosen
  *               reads "Not chosen yet", and so does the line, naming the rounds where the tees are each round's own. With nothing owed the line is LEFT OUT: what Event details' Tees row
  *               then reads (a set's name, the women's set beside it, the only set on the card, a set at one course of several) is
@@ -53,7 +54,7 @@ export function publishLineFacts(x: {
   unit: string;
   /** The first round the field plays, else the first round; null while the event has none. */
   firstId: string | null;
-  /** That round's saved tee sheet ([] while none is saved), where a sheet is its question; null where it is not (a knockout). */
+  /** That round's saved tee sheet as it is played ([] while none is saved), where a sheet is its question; null where it is not (a knockout). */
   sheet: { groups: readonly TeeSheetGroup[] } | null;
   /** The rounds whose tees nobody chose (`teesOwedFact`). */
   teesOwed: TeesOwed | null;

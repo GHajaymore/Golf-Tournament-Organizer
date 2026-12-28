@@ -12,7 +12,8 @@
  * it, so the box can never say a second thing:
  *
  *   Players     the confirmed count Entries shows and the machine reads (`EventNextFacts.confirmed`);
- *   Times       the saved sheet's own first time and interval (`drawTimesFrom`, the rule a re-draw starts from);
+ *   Times       the first time anybody goes off (`groupsGoingOff`, what Tee times & draw's own line reads) and the interval of the
+ *               groups that go (`drawTimesFrom`, the rule a re-draw starts from): a group with nobody in it gives neither;
  *   Round       the round's own line on Rounds & formats (`roundFace(...).answer`);
  *   Tees        Event details' Tees row, its answer ("Not chosen yet" included);
  *   Allowance   Rounds & formats' Allowance row (`allowanceFace`); a gross round has none, and then the box has no such line;
@@ -42,6 +43,7 @@
 import type { NextJob, Stop } from "./event-next";
 import { LAUNCH_WORDS } from "./launch-words";
 import { teesRefusal, type TeesOwed } from "./phase-gate";
+import { SHEET_WORDS, groupsGoingOff } from "./sheet-state";
 import { drawTimesFrom, minutesOfTeeTime, type TeeSheetGroup } from "./tee-sheet";
 import { teesWayOut, type WayOut } from "./tournament-status";
 
@@ -63,7 +65,7 @@ export const PUBLISH_CHANGE = "Change";
  * A sheet nobody has saved, and an event with no round: an empty row is an answer, and it is said in its own screen's empty words
  * (Tee times & draw's "No tee times yet"; "No rounds yet", as the dashboard, Rounds & formats and the board say it).
  */
-export const NO_TIMES_YET = "No tee times yet";
+export const NO_TIMES_YET = SHEET_WORDS.noTimes;
 export const NO_ROUND_YET = "No rounds yet";
 
 /** One ruled line of the box. */
@@ -94,7 +96,7 @@ export interface PublishLineFacts {
   stops: readonly Pick<Stop, "key" | "href">[];
   /** Confirmed entries, as Entries counts them (`EventNextFacts.confirmed`). */
   confirmed: number;
-  /** The first round where it takes a tee sheet: its label and the saved sheet's groups ([] while none is saved). Null for a round that takes none. */
+  /** The first round where it takes a tee sheet: its label and the saved sheet's groups as they are played, without those who have left the field ([] while none is saved). Null for a round that takes none. */
   times: { round: string; groups: readonly TeeSheetGroup[] } | null;
   /** The first round's own line on Rounds & formats (`roundFace(...).answer`); null while the event has no round. */
   round: { id: string; says: string } | null;
@@ -131,14 +133,16 @@ function evenAt(groups: readonly TeeSheetGroup[], interval: number): boolean {
 }
 
 /**
- * "Round 1, from 8:00 AM, every 10 minutes": the sheet's first time as it is shown, and its interval where the whole sheet keeps
- * it. No sheet saved: that screen's own empty words, with the round they are about ("Round 1: no tee times yet").
+ * "Round 1, from 8:00 AM, every 10 minutes": the first time somebody goes off, as it is shown, and the interval where every group
+ * that goes keeps it. No sheet saved, or nobody in any group: that screen's own empty words, with the round they are about ("Round
+ * 1: no tee times yet").
  */
 function timesSaid(times: NonNullable<PublishLineFacts["times"]>): string {
-  const first = times.groups[0];
+  const groups = groupsGoingOff(times.groups);
+  const [first] = groups;
   if (!first) return times.round ? `${times.round}: ${NO_TIMES_YET.charAt(0).toLowerCase()}${NO_TIMES_YET.slice(1)}` : NO_TIMES_YET;
-  const { interval } = drawTimesFrom(times.groups);
-  const every = interval === undefined || !evenAt(times.groups, interval) ? "" : `, every ${interval} ${interval === 1 ? "minute" : "minutes"}`;
+  const { interval } = drawTimesFrom(groups);
+  const every = interval === undefined || !evenAt(groups, interval) ? "" : `, every ${interval} ${interval === 1 ? "minute" : "minutes"}`;
   return `${times.round}, from ${first.time}${every}`;
 }
 

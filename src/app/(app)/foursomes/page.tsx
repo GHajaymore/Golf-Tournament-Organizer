@@ -37,6 +37,7 @@ import type { CutTieOnCard } from "@/components/CutReadyCard";
 import { needSentence, phaseTitle } from "@/lib/domain/lifecycle-track";
 import { RoundHandicaps } from "@/components/RoundHandicaps";
 import { LockedOnce } from "@/components/setup/LockedOnce";
+import { SHEET_WORDS, sheetStateOf, sheetTimes } from "@/lib/domain/sheet-state";
 import { TeeTimesScreen } from "@/components/teetimes/TeeTimesScreen";
 import { RoomHint, roomHintShows } from "@/components/RoomHint";
 import { HowThisWorks } from "@/components/HowThisWorks";
@@ -703,6 +704,8 @@ export default async function FoursomesPage({
     // The section's banner: the flights' lock first (it sits above the flights panel), then the sheet's, the sides' and the rounds'.
     const sectionLocks = [...(flightsLock ? [flightsLock] : []), ...(sheetLock ? [sheetLock] : []), ...(sidesLock ? [sidesLock] : []), ...(leagueLock ? [leagueLock] : []), ...roundsFacts.locks];
     const groupsOf = savedSheet?.groups ?? [];
+    // Where this round's sheet stands, and its two lines, from the one rule (`sheet-state.ts`).
+    const sheetState = sheetStateOf({ type: stage.type, sheet: savedSheet, shown: stage.teeSheetPublished, fieldIds: inField });
     const who = membersAskEl || weekFieldEl || cutWaiting || handicapRows.length > 0;
     // THE ROOM'S HINT AND ITS GUIDE SECTION (UX-2): both from the variant, in the club's golf words; none typed here.
     // THIS round's own fact: the hint is gone once this round has a saved sheet (not the track's draw stop, which
@@ -758,7 +761,7 @@ export default async function FoursomesPage({
               }
             : undefined,
           draw: {
-            state: stage.teeSheetPublished ? "Published" : savedSheet ? "Saved, not published" : "Not drawn yet",
+            state: SHEET_WORDS.state[sheetState.key],
             // The pairing requests sit above the banner: `setPairingRequest` asks no lock, so a banner over it
             // would stand above a control that still writes (lock-scopes.md).
             node: (
@@ -784,7 +787,7 @@ export default async function FoursomesPage({
             ),
           },
           teeTimes: {
-            state: groupsOf.length > 0 ? `${groupsOf.length} groups, first off ${groupsOf[0].time}` : "No tee times yet",
+            state: sheetTimes(sheetState),
             node: (
               <>
                 {driftEl}

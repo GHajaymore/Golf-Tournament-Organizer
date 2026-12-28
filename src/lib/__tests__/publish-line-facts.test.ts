@@ -31,8 +31,8 @@ const STOPS = [
 ];
 const FREE: PublishLineFacts["launch"] = { enabled: true, refusal: null, wayOut: null };
 const SHEET: TeeSheetGroup[] = [
-  { name: "Group 1", startHole: 1, time: "8:00 AM", playerIds: [] },
-  { name: "Group 2", startHole: 1, time: "8:10 AM", playerIds: [] },
+  { name: "Group 1", startHole: 1, time: "8:00 AM", playerIds: ["zz-p1"] },
+  { name: "Group 2", startHole: 1, time: "8:10 AM", playerIds: ["zz-p2"] },
 ];
 /** A round as the server hands it: no more of the card's round than the three lines read. */
 const lean = (r: CardRound): PublishRound => ({

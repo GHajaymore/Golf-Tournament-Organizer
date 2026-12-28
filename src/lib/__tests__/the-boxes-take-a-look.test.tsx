@@ -179,8 +179,8 @@ const FACTS: PublishLineFacts = {
   times: {
     round: "Round 1",
     groups: [
-      { name: "Group 1", startHole: 1, time: "8:00 AM", playerIds: [] },
-      { name: "Group 2", startHole: 1, time: "8:10 AM", playerIds: [] },
+      { name: "Group 1", startHole: 1, time: "8:00 AM", playerIds: ["zz-p1"] },
+      { name: "Group 2", startHole: 1, time: "8:10 AM", playerIds: ["zz-p2"] },
     ],
   },
   round: { id: "zz-r1", says: "Stroke play, 18 holes" },
