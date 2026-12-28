@@ -1,0 +1,74 @@
+[
+  {
+    "what": "WALK A: a hole of the back nine entered with no signal is not kept on the phone (the device copy keeps holes 1 to 12 only)",
+    "file": "src/components/usePendingCard.ts",
+    "from": "        const kept = JSON.stringify(next);",
+    "to": "        const kept = JSON.stringify(Array.isArray(next) ? next.map((v: unknown, i: number) => (i < 12 ? v : null)) : next);",
+    "spec": "e2e/a-round-by-code-on-a-poor-signal.spec.ts",
+    "project": "phone",
+    "grep": "WALK A"
+  },
+  {
+    "what": "WALK A: Certify pressed with no signal is said as done (the card reads Certified, nothing reached the club)",
+    "file": "src/components/PlayCardStep.tsx",
+    "from": "        setError(noSignal(e) ? NOT_SIGNED_NO_SIGNAL : scoreRefusalWords(e) || failed);",
+    "to": "        if (noSignal(e)) setCertified(NOT_SIGNED_NO_SIGNAL.length > 0); else setError(scoreRefusalWords(e) || failed);",
+    "spec": "e2e/a-round-by-code-on-a-poor-signal.spec.ts",
+    "project": "small-phone",
+    "grep": "WALK A"
+  },
+  {
+    "what": "WALK A: a wrong stroke on a decimal index (the course handicap is rounded before the allowance: 15.1 plays off 15, not 16, and has no stroke on the 15th)",
+    "file": "src/lib/domain/handicap.ts",
+    "from": "  return wholeStrokes((courseHcpExact * allowancePct) / 100);",
+    "to": "  return wholeStrokes((wholeStrokes(courseHcpExact) * allowancePct) / 100);",
+    "spec": "e2e/a-round-by-code-on-a-poor-signal.spec.ts",
+    "project": "phone",
+    "grep": "WALK A"
+  },
+  {
+    "what": "WALK A: Certify is offered with the 18th still to play",
+    "file": "src/components/PlayCardStep.tsx",
+    "from": "  const cardComplete = filledHoles === holeCount;",
+    "to": "  const cardComplete = filledHoles >= holeCount - 1;",
+    "spec": "e2e/a-round-by-code-on-a-poor-signal.spec.ts",
+    "project": "small-phone",
+    "grep": "WALK A"
+  },
+  {
+    "what": "WALK A: her line on the board gives the wrong strokes received in its working (one too many)",
+    "file": "src/lib/domain/figure-working.ts",
+    "from": "  const received = r.gross - r.net;",
+    "to": "  const received = r.gross - r.net + 1;",
+    "spec": "e2e/a-round-by-code-on-a-poor-signal.spec.ts",
+    "project": "phone",
+    "grep": "WALK A"
+  },
+  {
+    "what": "WALK B: the closed round's refusal is not shown at the hole (the hole says only that the club's system would not take the card)",
+    "file": "src/components/PlayCardStep.tsx",
+    "from": "          refusal={cardQueue.refusal}",
+    "to": "          refusal={cardQueue.refusal && \"\"}",
+    "spec": "e2e/a-round-by-code-on-a-poor-signal.spec.ts",
+    "project": "phone",
+    "grep": "WALK B"
+  },
+  {
+    "what": "WALK B: a hole a closed round refused reads Sent",
+    "file": "src/lib/domain/pending-card.ts",
+    "from": "    return input.stopped ? \"notSaved\" : input.refused ? \"refused\" : \"phone\";",
+    "to": "    return input.stopped ? \"notSaved\" : input.refused ? \"sent\" : \"phone\";",
+    "spec": "e2e/a-round-by-code-on-a-poor-signal.spec.ts",
+    "project": "small-phone",
+    "grep": "WALK B"
+  },
+  {
+    "what": "ROW 3: the holes kept on the phone are dropped when the browser is opened again (a stroke card's copy is not taken up)",
+    "file": "src/components/usePendingCard.ts",
+    "from": "        setRecovered(found as T);",
+    "to": "        setRecovered(Array.isArray(found) ? null : (found as T));",
+    "spec": "e2e/a-round-by-code-on-a-poor-signal.spec.ts",
+    "project": "phone",
+    "grep": "opened again on a card not certified"
+  }
+]
