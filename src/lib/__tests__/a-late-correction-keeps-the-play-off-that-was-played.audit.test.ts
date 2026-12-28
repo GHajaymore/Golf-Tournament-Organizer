@@ -23,8 +23,15 @@ import { randomBytes } from "node:crypto";
  *   seeds 1 and 2 swap    club 0's cards become 6s with a 7 on the 1st: club 3 won that hole, 9.5-8.5.
  *                         Club 1 19.5, club 0 18.5, club 3 18, club 2 0. The same two clubs, the other way up.
  *
- * The season and the final are entered as card rows, as `league-playoff.audit.test.ts` enters them; pairs are named and
- * weeks drawn through the real actions; the last row sends the correction through the desk's own door.
+ * Rows 1 to 4: the season and the final are entered as card rows, as `league-playoff.audit.test.ts` enters them; pairs
+ * are named and weeks drawn through the real actions.
+ *
+ * Rows 5: A SECOND LEAGUE, THE SAME SEASON, EVERY CARD THROUGH THE DESK'S OWN DOOR (`saveTeamScorecard`), as staff, both
+ * partners' cards, each sent with the card its screen showed. A card the desk writes belongs to its match (the card's key
+ * holds the match, `team-card-write.ts`), and rows 1 to 4's card rows name none: a correction sent through the door to
+ * those made a second card beside the first and the table read the old one, which is a limit of that fixture and not what
+ * a secretary has. So the door is asked on cards the door wrote. The page's own order of presses (`from`) is not sent: the
+ * door takes a save without one, as `the-club-puts-an-entry-back.audit.test.ts` sends it. The week is closed by a row.
  *
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/a-late-correction-keeps-the-play-off-that-was-played.audit.test.ts
  */
@@ -273,34 +280,198 @@ describe("4. a correction that only swaps seeds 1 and 2", () => {
   });
 });
 
-describe("5. the desk's own door, after the final was played", () => {
-  it("a correction that changes the top two is refused, asked about, or said to touch the play-off", async () => {
-    const side = await sideOf(TOP_TWO_CHANGE.week, TOP_TWO_CHANGE.club);
-    const match = await prisma.match.findFirstOrThrow({
-      where: { eventId: session.eventId, stageId: week[TOP_TWO_CHANGE.week], OR: [{ teamAId: side.id }, { teamBId: side.id }] },
+/* ------------------------------------------------- rows 5: the same season, every card through the desk's door */
+
+type League = { eventId: string; club: string[]; roster: string[][]; week: string[] };
+type Said = { ok: boolean; error?: string; said?: string };
+type Change = { week: number; club: number; card: Card };
+const NO_PICKS: boolean[] = new Array<boolean>(18).fill(false);
+const BLANK: (number | null)[] = new Array<number | null>(18).fill(null);
+const PLAY_OFF_WORDS = /play-?off|final|champion/i;
+
+/** A second league of the same shape, for the desk's door alone. */
+async function makeLeague(name: string): Promise<League> {
+  const org = await prisma.organization.findFirstOrThrow({ where: { name: `${TAG} club` }, select: { id: true } });
+  const event = await prisma.event.create({
+    data: {
+      organizationId: org.id,
+      name: `${TAG} ${name}`,
+      status: "live",
+      shape: "series",
+      format: "stroke",
+      formationRule: "balanced",
+      leaguePoints: "holes",
+      leaguePlayoffClubs: 2,
+      dates: "", course: "Home", city: "", address: "", regDeadline: "", capacity: 0,
+      shareToken: randomBytes(12).toString("hex"),
+      registrationToken: randomBytes(8).toString("hex"),
+      customPars: JSON.stringify(new Array(18).fill(4)),
+      customYards: JSON.stringify(new Array(18).fill(400)),
+      customStrokeIndex: JSON.stringify(Array.from({ length: 18 }, (_, i) => i + 1)),
+    },
+    select: { id: true },
+  });
+  const made: League = { eventId: event.id, club: [], roster: [], week: [] };
+  for (let c = 0; c < 4; c += 1) {
+    const g = await prisma.group.create({ data: { eventId: event.id, name: `${TAG} ${name} club ${c}`, position: c }, select: { id: true } });
+    made.club.push(g.id);
+    const players: string[] = [];
+    for (let i = 0; i < 2; i += 1) {
+      const p = await prisma.player.create({
+        data: { eventId: event.id, name: `${TAG} ${name} c${c}p${i}`, email: `${TAG}-${name}-c${c}p${i}@example.invalid`, handicap: 0, seed: 1, status: "confirmed", groupId: g.id },
+        select: { id: true },
+      });
+      players.push(p.id);
+    }
+    made.roster.push(players);
+  }
+  for (let w = 0; w < 3; w += 1) {
+    const s = await prisma.stage.create({
+      data: { eventId: event.id, position: w, type: "Round Robin", format: "Four-Ball", holes: 18, scoringBasis: "gross", handicapAllowance: 100 },
       select: { id: true },
     });
-    const partner = roster[TOP_TWO_CHANGE.club][0];
-    let answer: { ok: boolean; error?: string; said?: string };
-    try {
-      // One partner's card is enough: the side's better ball is then a 3 on every hole.
-      answer = await saveTeamScorecard(side.id, partner, match.id, TOP_TWO_CHANGE.card);
-    } catch (e) {
-      answer = { ok: false, error: e instanceof Error ? e.message : String(e) };
+    made.week.push(s.id);
+  }
+  return made;
+}
+
+/** One press on the desk's door, its refusal as words whether it was answered or thrown. */
+async function press(teamId: string, playerId: string, matchId: string, card: Card, read: (number | null)[]): Promise<Said> {
+  try {
+    const answer = await saveTeamScorecard(teamId, playerId, matchId, card, NO_PICKS, read);
+    return { ok: answer.ok, error: answer.error, said: answer.said };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/** The matches of a week with each side's club number and its two partners. */
+async function fourBallsOf(l: League, w: number) {
+  const matches = await prisma.match.findMany({ where: { eventId: l.eventId, stageId: l.week[w] }, select: { id: true, teamAId: true, teamBId: true } });
+  const out: { matchId: string; sides: { teamId: string; clubNo: number; players: string[] }[] }[] = [];
+  for (const m of matches) {
+    const sides: { teamId: string; clubNo: number; players: string[] }[] = [];
+    for (const teamId of [m.teamAId!, m.teamBId!]) {
+      const side = await prisma.team.findUniqueOrThrow({ where: { id: teamId }, select: { clubGroupId: true, members: { select: { playerId: true } } } });
+      sides.push({ teamId, clubNo: l.club.indexOf(side.clubGroupId!), players: side.members.map((x) => x.playerId) });
     }
+    out.push({ matchId: m.id, sides });
+  }
+  return out;
+}
+
+async function nominateIn(l: League, w: number) {
+  for (const c of [0, 1, 2, 3]) {
+    expect(await nominatePair(l.week[w], l.club[c], l.roster[c]), `fixture: week ${w + 1}, club ${c} could not name its pair`).toEqual({ ok: true });
+  }
+}
+
+/** A week's cards typed at the desk: every partner's card, from a blank card. */
+async function deskEnters(l: League, w: number, cards: Card[]) {
+  for (const { matchId, sides } of await fourBallsOf(l, w)) {
+    for (const side of sides) {
+      for (const playerId of side.players) {
+        const answer = await press(side.teamId, playerId, matchId, cards[side.clubNo], BLANK);
+        expect(answer.ok, `fixture: the desk could not enter week ${w + 1}'s card for club ${side.clubNo}: "${answer.error ?? ""}"`).toBe(true);
+      }
+    }
+  }
+}
+
+/** Both partners' cards of one club's pair changed at the desk, each sent with the card the screen showed. */
+async function deskChanges(l: League, change: Change, shown: Card): Promise<Said[]> {
+  const answers: Said[] = [];
+  for (const { matchId, sides } of await fourBallsOf(l, change.week)) {
+    for (const side of sides.filter((s) => s.clubNo === change.club)) {
+      for (const playerId of side.players) answers.push(await press(side.teamId, playerId, matchId, change.card, shown));
+    }
+  }
+  return answers;
+}
+
+const wordsOf = (answers: readonly Said[]): string => answers.map((a) => `${a.error ?? ""} ${a.said ?? ""}`.trim()).filter(Boolean).join(" | ");
+
+async function drawnInOf(l: League, w: number): Promise<string[]> {
+  return (await fourBallsOf(l, w)).map((m) => m.sides.map((s) => s.clubNo).sort().join("-")).sort();
+}
+
+async function tableOf(l: League): Promise<string> {
+  return (await leagueTable(l.eventId, "holes")).rows.map((r) => `${l.club.indexOf(r.clubId)}: ${r.points}`).join(", ");
+}
+
+async function bracketOf(l: League): Promise<{ final: string | null; champion: number | null }> {
+  const b = await leaguePlayoffs(l.eventId, "holes");
+  const final = b?.rounds.at(-1)?.meetings[0] ?? null;
+  return {
+    final: final ? [l.club.indexOf(final.clubA), l.club.indexOf(final.clubB)].sort().join("-") : null,
+    champion: b?.champion ? l.club.indexOf(b.champion) : null,
+  };
+}
+
+describe("5. the desk's own door, on cards the desk entered", () => {
+  let desk: League = { eventId: "", club: [], roster: [], week: [] };
+
+  beforeAll(async () => {
+    desk = await makeLeague("desk");
+    session.eventId = desk.eventId;
+  }, 120_000);
+
+  it("CONTROL: the same season and final typed at the desk give the same table, the same final and the same champion", async () => {
+    await nominateIn(desk, 0);
+    expect(await drawLeagueWeek(desk.week[0])).toMatchObject({ ok: true, matches: 2 });
+    expect(await drawnInOf(desk, 0), "fixture: week 1's rotation is not the one the cards were written for").toEqual(["0-3", "1-2"]);
+    await deskEnters(desk, 0, SEASON[0]);
+
+    await nominateIn(desk, 1);
+    expect(await drawLeagueWeek(desk.week[1])).toMatchObject({ ok: true, matches: 2 });
+    expect(await drawnInOf(desk, 1), "fixture: week 2's rotation is not the one the cards were written for").toEqual(["0-2", "1-3"]);
+    await deskEnters(desk, 1, SEASON[1]);
+    expect(await tableOf(desk), "the cards typed at the desk do not add up to the table worked by hand").toBe(AS_ENTERED);
+
+    await nominateIn(desk, 2);
+    expect(await drawLeagueWeek(desk.week[2])).toMatchObject({ ok: true, matches: 1 });
+    await deskEnters(desk, 2, FINAL);
+    expect(await bracketOf(desk), "the final typed at the desk has no champion").toEqual({ final: "0-1", champion: 1 });
+  });
+
+  it("5a. the season week still open: the correction that changes the top two is stopped, or the secretary is told of the play-off", async () => {
+    const answers = await deskChanges(desk, TOP_TWO_CHANGE, SEASON[TOP_TWO_CHANGE.week][TOP_TWO_CHANGE.club]);
     try {
-      const words = `${answer.error ?? ""} ${answer.said ?? ""}`.trim();
-      // Taken: then it is the same correction as row 2, and the table has moved the same way.
-      if (answer.ok) expect(await table(), "the desk's correction was taken and the table is not the corrected one").toBe(AFTER_TOP_TWO_CHANGE);
+      const taken = answers.every((a) => a.ok);
+      const words = wordsOf(answers);
+      if (taken) expect(await tableOf(desk), `the desk answered saved to both partners' cards ("${words}") and the season table did not move`).toBe(AFTER_TOP_TWO_CHANGE);
       expect(
-        { toldOfThePlayOff: /play-?off|final|champion/i.test(words) },
-        answer.ok
-          ? `the secretary corrected a week-1 card after the final was played; the save answered ok with "${words}" and said nothing of the play-off, ` +
-              `whose final the bracket now reads as ${JSON.stringify(await bracket())}`
-          : `the desk's correction was refused for another reason, so this row has not asked its question: "${words}"`,
-      ).toEqual({ toldOfThePlayOff: true });
+        { stoppedOrToldOfThePlayOff: PLAY_OFF_WORDS.test(words) },
+        taken
+          ? `the secretary corrected both partners' week-1 cards at the desk after the final was played; each save answered ok, said "${words}", and nothing of the play-off, ` +
+              `which now reads ${JSON.stringify(await bracketOf(desk))}: a final between clubs that never played it, and no champion`
+          : `the desk did not take the correction: "${words}". Unless these words are about the play-off, another door stops her first and this row has not asked its question`,
+      ).toEqual({ stoppedOrToldOfThePlayOff: true });
     } finally {
-      await putBack(TOP_TWO_CHANGE);
+      // Put back at the desk, with the card its screen would now show. Unanswered: the next row says if it did not go back.
+      await deskChanges(desk, { ...TOP_TWO_CHANGE, card: SEASON[TOP_TWO_CHANGE.week][TOP_TWO_CHANGE.club] }, TOP_TWO_CHANGE.card);
+    }
+  });
+
+  it("5b. the season week closed: the same, and whether the desk has to open the week again first", async () => {
+    expect(await tableOf(desk), "fixture: row 5a's cards were not put back").toBe(AS_ENTERED);
+    await prisma.stage.update({ where: { id: desk.week[TOP_TWO_CHANGE.week] }, data: { closedAt: new Date() } });
+    const answers = await deskChanges(desk, TOP_TWO_CHANGE, SEASON[TOP_TWO_CHANGE.week][TOP_TWO_CHANGE.club]);
+    try {
+      const taken = answers.every((a) => a.ok);
+      const words = wordsOf(answers);
+      if (taken) expect(await tableOf(desk), `week 1 is closed; the desk answered saved to both cards ("${words}") and the season table did not move`).toBe(AFTER_TOP_TWO_CHANGE);
+      expect(
+        { stoppedOrToldOfThePlayOff: PLAY_OFF_WORDS.test(words) },
+        taken
+          ? `week 1 is closed and the final was played; the desk corrected both partners' cards without opening the week again, each save answered ok, said "${words}", ` +
+              `and nothing of the play-off, which now reads ${JSON.stringify(await bracketOf(desk))}`
+          : `week 1 is closed and the desk did not take the correction: "${words}". Unless these words are about the play-off, the week has to be opened again first ` +
+              "and this row has not asked what the secretary is told then",
+      ).toEqual({ stoppedOrToldOfThePlayOff: true });
+    } finally {
+      await deskChanges(desk, { ...TOP_TWO_CHANGE, card: SEASON[TOP_TWO_CHANGE.week][TOP_TWO_CHANGE.club] }, TOP_TWO_CHANGE.card);
+      await prisma.stage.update({ where: { id: desk.week[TOP_TWO_CHANGE.week] }, data: { closedAt: null } });
     }
   });
 });
