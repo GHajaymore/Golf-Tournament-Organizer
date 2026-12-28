@@ -4,7 +4,7 @@ import { createHmac } from "node:crypto";
 import { signedInNow } from "../../scripts/session-cookie.mjs";
 
 // THE SCENARIO TOURNAMENTS' SHARED KIT — the club, the course, the invented
-// members and their cards, for the eleven tournaments beside this file.
+// members and their cards, for the tournaments beside this file (the Saturday medal, scenario L, makes a club and a course of its own).
 //
 // These began as five throwaway probes copied into e2e/ for the length of a run
 // (hence the mark, and "five" in a few names). They are the suite's proof that
