@@ -189,6 +189,10 @@ const WAITS_FOR_ROOM: Record<string, ScreenKey> = {
   "components/card/CardScroller.tsx:CardScroller": "scoreEntry",
   "components/card/MarkKey.tsx:MarkKey": "scoreEntry",
   "components/card/ScoreFigure.tsx:ScoreFigure": "scoreEntry",
+  // Check cards and close (S8): the rule, written before the control that asks it.
+  "lib/domain/check-cards.ts:checkCards": "scoreEntry",
+  "lib/domain/check-cards.ts:closeAsks": "scoreEntry",
+  "lib/domain/check-cards.ts:agreedToClose": "scoreEntry",
 };
 
 const KNOWN_DEAD: string[] = [
