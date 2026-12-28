@@ -465,3 +465,118 @@ for (const { on, surface, rows } of PLAYED_ON) {
     }
   });
 }
+
+/* ── rows of their own: a page that was left, and a certificate taken off by its player ───────────────── */
+
+/** The finished medal card, by its doors; the 3rd hole, counted from 0. */
+const own = aMedalCard(PLAYED_ON[1].surface);
+const THIRD = 2;
+const the3rd = (figure: Figure) => new Map<number, Figure>([[THIRD, figure]]);
+/** Ann's card as nobody has pressed it, on a round kept this way. `begin` is for a round one phone keeps, and asks who keeps it. */
+async function begins(kept: "each" | "group") {
+  await prisma.scorecard.deleteMany({ where: { eventId: medal.eventId } });
+  await prisma.scoringKeeper.deleteMany({ where: { eventId: medal.eventId } });
+  await prisma.roundHandicap.deleteMany({ where: { eventId: medal.eventId } });
+  await prisma.stage.update({ where: { id: medal.stageId }, data: { cleared: "", scoreKeeping: kept } });
+  await prisma.scorecard.create({ data: { eventId: medal.eventId, stageId: medal.stageId, playerId: medal.ann, strokes: JSON.stringify(own.base) } });
+}
+/** `saveScorecard` for Ann's card, by a player who is signed in: her own (My card), or a marker's. */
+const signedInSaves = (who: "ann" | "ben") => async (sent: Sent): Promise<Answer> => {
+  signedIn = { eventId: medal.eventId, email: email(who), viewRole: "player", name: `${TAG} ${who}`, role: "player" };
+  const res = await desk.saveScorecard(medal.stageId, medal.ann, sent.cells as (number | null)[], undefined, sent.read as (number | null)[], { from: sent.from });
+  if (res.ok) return { ok: true, card: res.stored, writeNo: res.writeNo };
+  return { ok: false, words: res.refused ?? res.conflict.words, card: res.conflict.strokes, writeNo: res.writeNo, disputed: res.disputed };
+};
+/** One door of a stroke card. `opens`: what a page of it is drawn with, which every save of that phone carries. */
+interface LateDoor {
+  name: string;
+  kept: "each" | "group";
+  opens: () => Promise<unknown>;
+  save: (sent: Sent, knows: unknown) => Promise<Answer>;
+}
+const THREE_DOORS: LateDoor[] = [
+  { name: "by round code", kept: "each", opens: async () => undefined, save: (sent) => own.save("ann", sent, { page: undefined, sawSigned: false }) },
+  { name: "my card, signed in", kept: "each", opens: async () => undefined, save: signedInSaves("ann") },
+  { name: "a partner's card, kept on Ben's phone", kept: "group", opens: () => own.drawn("ben", true), save: (sent, knows) => own.save("ben", sent, { page: knows, sawSigned: false }) },
+];
+
+/**
+ * ROW 69 (found by reading, 26 Dec 2026; ruled by QA, 28 Dec 2026). The save of hole 3 as 5 hangs. The card is opened again, 3 is made 6
+ * and that lands. Only then does the first save reach the club. Worked from the rule's own lines (`domain/save-order.ts`), hole 3:
+ *
+ *   the 6    pressed; the club holds the 4 its page read, and nobody has written the hole since     line 5: written, the one write
+ *   the 5    pressed; the club holds 6, which is no press of its page and not what it read          line 6: refused, with the club's card
+ *   the 5    where the page opened again took up the phone's copy, the 6 is that page's later press line 2: not written
+ *
+ * Either way the club holds 6 and was written once. Absolute: 4 4 4 4 … becomes 4 4 6 4 …, and stays.
+ */
+describe("ROW 69: a save held on the way arrives after the card was opened again and the hole changed", () => {
+  afterAll(async () => {
+    await prisma.stage.update({ where: { id: medal.stageId }, data: { scoreKeeping: "group" } });
+  });
+  /** `copy`: the page opened again found the left page's card on the phone, and goes on under its name. */
+  const heldArrivesLast = async (door: LateDoor, copy: boolean) => {
+    await begins(door.kept);
+    const knows = await door.opens();
+    const drawn = await own.holds();
+    const left = aPage(drawn, knows);
+    left.press(the3rd(5));
+    const held = left.sent();
+    const again = aPage(await own.holds(), knows, copy ? { order: held.from, pressed: the3rd(5) } : undefined);
+    again.press(the3rd(6));
+    const landed = await answered(() => door.save(again.sent(), knows));
+    const before = await own.holds();
+    expect({ ok: landed.ok, third: before.card[THIRD], writes: before.writeNo - drawn.writeNo }, `CONTROL: the 6 landed, in one write (${said(landed)})`).toEqual({ ok: true, third: 6, writes: 1 });
+    const late = await answered(() => door.save(held, knows));
+    const after = await own.holds();
+    return { late, third: after.card[THIRD], writes: after.writeNo - drawn.writeNo, card: after.card };
+  };
+  for (const door of THREE_DOORS) {
+    it(`${door.name}: the older 5 is refused, hole 3 is named, the club holds 6 and was written once`, async () => {
+      const { late, third, writes, card } = await heldArrivesLast(door, false);
+      expect({ ok: late.ok, disputed: late.disputed, words: said(late) !== "", third, writes }).toEqual({ ok: false, disputed: [THIRD + 1], words: true, third: 6, writes: 1 });
+      expect(card, "one absolute row").toEqual(own.base.map((v, h) => (h === THIRD ? 6 : v)));
+    });
+    it(`${door.name}, the page opened again went on from the phone's copy: the older 5 is not written, the club holds 6 and was written once`, async () => {
+      const { late, third, writes } = await heldArrivesLast(door, true);
+      expect({ ok: late.ok, third, writes }, said(late)).toEqual({ ok: true, third: 6, writes: 1 });
+    });
+  }
+});
+
+/**
+ * A CERTIFIED CARD IS THE NEWEST WORD ON IT (#1920), WHERE ITS PLAYER THEN TAKES THE CERTIFICATE OFF HERSELF. The table signs a card and
+ * lets the desk or a file change it; Change my card is no writer by a name of its own (it goes by `swapCard`), so it has its rows here.
+ * Somebody gives hole 3 a 5 on a page that shows nine fours, and that save hangs. Ann certifies the card she is shown, and opens it again.
+ * The 5 arrives: it was pressed before her certificate, by somebody who has heard of neither press of hers, so it goes over nothing
+ * and they are told (the ruling of 26 Dec 2026: a certificate is a press on every hole, and so is its opening). Eighteen fours stand.
+ */
+describe("a score from before a certificate arrives after its player opened the card again", () => {
+  afterAll(async () => {
+    await prisma.stage.update({ where: { id: medal.stageId }, data: { scoreKeeping: "group" } });
+  });
+  const LATE: { name: string; save: (sent: Sent) => Promise<Answer> }[] = [
+    { name: "the desk's", save: (sent) => own.save("desk", sent, { page: null, sawSigned: false }) },
+    { name: "a signed-in marker's", save: signedInSaves("ben") },
+  ];
+  for (const { name, save } of LATE) {
+    it(`${name} 5 on hole 3: refused in words, nothing written, and the card is not certified again by it`, async () => {
+      await begins("each");
+      const drawn = await own.holds();
+      const fours = drawn.card as (number | null)[];
+      const theirs = aPage(drawn, null);
+      theirs.press(the3rd(5));
+      const held = theirs.sent();
+      phone(medal, medal.ann, "Ann");
+      expect(await play.certifyPlayCard(undefined, cardRevision(fours)), "CONTROL: Ann certified the card she was shown").toMatchObject({ ok: true });
+      expect((await own.holds()).signed, "CONTROL: it is certified at the club").toBe(true);
+      const change = await play.savePlayCard(fours, { read: fours, certificate: "open" });
+      expect(change.ok, `CONTROL: Change my card opened it (${change.error ?? ""})`).toBe(true);
+      const opened = await own.holds();
+      expect({ signed: opened.signed, card: opened.card }, "CONTROL: opened, and not one figure moved").toEqual({ signed: false, card: drawn.card });
+      const late = await answered(() => save(held));
+      const after = await own.holds();
+      expect({ ok: late.ok, words: said(late) !== "", card: after.card, signed: after.signed, writes: after.writeNo - opened.writeNo }).toEqual({ ok: false, words: true, card: drawn.card, signed: false, writes: 0 });
+    });
+  }
+});

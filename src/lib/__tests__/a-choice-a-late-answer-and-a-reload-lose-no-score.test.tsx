@@ -297,6 +297,24 @@ describe.each([ROUND_CODE, MY_CARD, PARTNER, MATCH_CARD, TAPPED].flatMap((d) => 
     expect(kept()).toEqual([n, y, z, n]);
   });
 
+  /**
+   * ROW 69 (QA, 28 Dec 2026), on the three doors of a stroke card. Where the page says its order, the older score goes over nothing. A page
+   * that says none (one drawn before the release of 26 Dec 2026) still takes the club's newer figure for its own and sends the older score
+   * again: a KNOWN LIMIT, LOW, written as failing, so it is red the day it is cured and its line comes off. Looked at again by Fri 5 Feb 2027.
+   */
+  const row69 = "hole 2 was changed on the open page and that landed, and only then does the first save reach the club: the change stands";
+  if ([ROUND_CODE.key, MY_CARD.key, PARTNER.key].includes(d.key)) {
+    (told ? it : it.fails)(told ? `row 69: ${row69}` : `row 69, KNOWN LIMIT (LOW, 28 Dec 2026), a page that says no order: ${row69}`, async () => {
+      const first = await leftWithOneOut();
+      await enter(2, y);
+      await theRestLands(first);
+      expect(club.held, "CONTROL: the change landed").toEqual([n, y, n, n]);
+      await doing(first.answer);
+      await settle();
+      expect(club.held).toEqual([n, y, n, n]);
+    });
+  }
+
   it("hole 2 was changed on the open page, that landed, and it was put back and not sent: the card looks like the one that was left, and stays", async () => {
     const first = await leftWithOneOut();
     await enter(2, y);

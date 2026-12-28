@@ -1,10 +1,12 @@
 import { createHmac } from "node:crypto";
-import type { Request } from "@playwright/test";
-import { test, expect, type Page } from "./coverage";
+import type { BrowserContext, Request } from "@playwright/test";
+import { test, expect, closeAll, type Page } from "./coverage";
 import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
 import { live } from "./live";
 import { pressRadio } from "./press-radio";
+import { aDevice, box, DOORS, hole, otherErrors, ownCard, press } from "./own-card";
+import { dropClub, prisma as fixtureRows } from "./rounds-fixture";
 import { signedInNow } from "../scripts/session-cookie.mjs";
 import { marginToHoles } from "../src/lib/domain/match";
 import { NO_NINES, readResultOnly, resultOnlyColumn } from "../src/lib/domain/result-only";
@@ -26,6 +28,8 @@ import { NO_NINES, readResultOnly, resultOnlyColumn } from "../src/lib/domain/re
  *              hole stands, the screen names it, and 15 and 45 seconds later the phone has asked for nothing more
  *   fault 1    a hole tapped by mistake over a Final result, and taken off before its save is answered: the result is back
  *   67         the match is left with a save out, opened again and scored on: the old answer leaves the newer hole on the phone
+ *   69         a STROKE card by round code: the save of a 5 hangs, the card is opened again and the hole made 6, and the 5 arrives last:
+ *              the club holds 6, the open card shows 6, and the page that was left sends nothing more (QA's ruling, 28 Dec 2026)
  *
  * B6 and 66 are cured since 24 Dec 2026: the phone says the order of its taps, and a hole somebody else has given since reads
  * "Changed", with a sentence that names it. Fault 1 and 67 are cured since 26 Dec 2026: the club knows whose tap took the result off, and
@@ -397,4 +401,71 @@ test("case 67: the match is left with a save out, opened again and scored on, an
   await expect.poll(club, { timeout: 45_000, message: "the newer hole never reached the club" }).toBe("AA-------");
   await saysSent(page, 2);
   noOtherErrors();
+});
+
+/**
+ * ROW 69 (QA, 28 Dec 2026), by round code on a phone. A card by round code is left by opening it again: the page she leaves is the one still
+ * open behind it, and its save goes on. Both pages are one phone (one set of cookies, one store), so the page opened again finds her 5 there.
+ * A club of its own (`own-card.ts`): Ann's nine fours, nobody approves, dropped afterwards.
+ */
+test("row 69: a stroke card's save hangs, the card is opened again and the hole changed, and the first save arrives last: the newer score stands and the page she left sends nothing more", async ({ browser, baseURL }, info) => {
+  test.skip(info.project.name !== "phone", "by round code, on a player's phone");
+  test.setTimeout(150_000);
+  const mark = "zz-save-held-69";
+  const devices: BrowserContext[] = [];
+  const said: string[] = [];
+  let letGo = () => {};
+  try {
+    const card = await ownCard(mark, DOORS[0], { staffApproves: false });
+    const third = async () => {
+      const row = await prisma.scorecard.findUniqueOrThrow({ where: { stageId_playerId: { stageId: card.stageId, playerId: card.ann.id } }, select: { strokes: true } });
+      return (JSON.parse(row.strokes) as (number | null)[])[2];
+    };
+    const { page: left } = await card.phone(browser, baseURL!, info.project.use, said, "the page she leaves", devices);
+    // Every save of the card from this page is counted, and the first is held on its way: the club has not heard of it.
+    const sent = { saves: 0, out: false };
+    const held = new Promise<void>((go) => {
+      letGo = go;
+    });
+    await left.route((url: URL) => url.pathname === "/play", async (route) => {
+      const req = route.request();
+      if (req.method() !== "POST" || !card.isSave(req.postData() ?? "")) return route.fallback();
+      sent.saves += 1;
+      if (sent.saves > 1) return route.fallback();
+      sent.out = true;
+      await held;
+      await route.continue().catch(() => undefined);
+    });
+    await live(hole(left, 3), "her card");
+    await press(left, 3, 5);
+    await expect.poll(() => sent.out, { timeout: 45_000, message: "CONTROL: the save of the 5 never left the phone" }).toBe(true);
+    expect(await third(), "CONTROL: the club has heard of the 5 already").toBe(4);
+
+    const again = await left.context().newPage();
+    watchPageErrors(again, said, "the card opened again");
+    await again.goto("/play");
+    await expect(hole(again, 3), "CONTROL: opened again, her card is not drawn").toBeVisible({ timeout: 30_000 });
+    await live(hole(again, 3), "the card opened again");
+    // What is drawn there has been on the screen a second: a press sooner is one made before it was read (NOT_YET_SEEN_MS).
+    await again.waitForTimeout(1_000);
+    await press(again, 3, 6);
+    await expect.poll(third, { timeout: 45_000, message: "CONTROL: the 6 never reached the club" }).toBe(6);
+    expect(sent.saves, "CONTROL: the page she left has sent more than the one save that is held").toBe(1);
+
+    // The only save that is held, so the only answer the page she left is given.
+    const heard = left.waitForResponse((r) => r.request().method() === "POST" && card.isSave(r.request().postData() ?? ""), { timeout: 30_000 });
+    letGo();
+    await (await heard).finished();
+    // What that answer makes the page do it does at once and says nowhere. Three seconds is ample for a save of its own to leave and land.
+    await left.waitForTimeout(3_000);
+    expect({ club: await third(), saves: sent.saves }, "the older 5 went over the 6, or the page she left sent again").toEqual({ club: 6, saves: 1 });
+    await hole(again, 3).click();
+    await expect(box(again, 3), "the card she has open does not show her 6").toHaveValue("6");
+  } finally {
+    letGo();
+    await closeAll(...devices);
+    await dropClub(mark);
+    await fixtureRows.$disconnect();
+  }
+  expect(otherErrors(said), said.join("\n")).toEqual([]);
 });
