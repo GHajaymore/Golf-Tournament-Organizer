@@ -138,8 +138,11 @@ const DESK = ["desktop"] as const;
 walk("PC1, PC2: Home refuses Publish in the ruled sentence, in sight, and every surface names the one job", "home", BOTH, async ({ page, ctx, club, baseURL, info }) => {
   const pc = await pcEvent(club);
   await signIn(ctx, baseURL, club, pc.eventId);
-  const reason = await (await onHome(page)).reason();
+  const home = await onHome(page);
+  const reason = await home.reason();
   await expect(reason).toContainText(ONE("Round 1"));
+  // Publish stands below the fold as the page opens, on both sizes: she scrolls to it, and the reason is judged from there.
+  await home.press.scrollIntoViewIfNeeded();
   await expect(reason, "the refusal is said out of sight of the press").toBeInViewport();
   await expect(reason.getByRole("link", { name: WAY("Round 1") }), "the way out is not the course's").toBeVisible();
   expect(await reason.innerText(), "PC22").not.toMatch(/closed/i);
