@@ -1,0 +1,140 @@
+[
+  {
+    "what": "K3A-1 N6: the card a round is scored on is left out of what its prizes stand on, so a corrected stroke index moves the Stableford and the prize stays",
+    "file": "src/lib/services/confirm-again.ts",
+    "from": "    scoredOn,",
+    "to": "    scoredOn && \"\",",
+    "unit": ["src/lib/__tests__/a-corrected-card-asks-a-medals-prizes-again.test.ts"],
+    "audit": ["src/lib/__tests__/a-corrected-card-and-a-closed-stableford.audit.test.ts"]
+  },
+  {
+    "what": "K3A-2 N6: the card is compared on its pars only, so a corrected stroke index reaches no round",
+    "file": "src/lib/services/course-played.ts",
+    "from": "JSON.stringify([pars, strokeIndex]);",
+    "to": "JSON.stringify([pars, strokeIndex.length]);",
+    "unit": ["src/lib/__tests__/a-corrected-card-asks-a-medals-prizes-again.test.ts"],
+    "audit": ["src/lib/__tests__/a-corrected-card-and-a-closed-stableford.audit.test.ts"]
+  },
+  {
+    "what": "K3A-3 N6: the save lists only rounds with a match worked from cards, so a medal or a Stableford round is never asked",
+    "file": "src/lib/services/card-correction.ts",
+    "from": "  const played = scoringChanged ? await playedOnCourse(courseId, organizationId) : [];",
+    "to": "  const played = scoringChanged && courseId === \"\" ? await playedOnCourse(courseId, organizationId) : [];",
+    "unit": ["src/lib/__tests__/a-corrected-card-asks-a-medals-prizes-again.test.ts"],
+    "audit": ["src/lib/__tests__/a-corrected-card-and-a-closed-stableford.audit.test.ts"]
+  },
+  {
+    "what": "K3A-4 N6: the prizes and the draw are asked only where a match moved, as before the cure",
+    "file": "src/lib/services/corrected-card.ts",
+    "from": "      const reached = moved || (!over && round.card !== (await scoringCardOf(eventId, stageId)));",
+    "to": "      const reached = moved || (!over && round.card === \"\");",
+    "unit": ["src/lib/__tests__/a-corrected-card-asks-a-medals-prizes-again.test.ts", "src/lib/__tests__/a-corrected-card-asks-the-draw-again.test.ts"],
+    "audit": ["src/lib/__tests__/a-corrected-card-and-a-closed-stableford.audit.test.ts"]
+  },
+  {
+    "what": "K3A-5 N6-11: what the prizes stood on is kept as read before the tournaments were locked, so a prize given while the save was reading stands on the old card with no line",
+    "file": "src/lib/services/corrected-card.ts",
+    "from": "                round.stood = await resultsUnderAwards(round.eventId, round.stageId, tx);",
+    "to": "                round.stood = round.stood === \"\" ? await resultsUnderAwards(round.eventId, round.stageId, tx) : round.stood;",
+    "audit": ["src/lib/__tests__/a-corrected-card-and-a-closed-stableford.audit.test.ts"]
+  },
+  {
+    "what": "K3A-6 M4: what each player plays off is left out of what the prizes stand on, so corrected strokes take nothing back",
+    "file": "src/lib/services/confirm-again.ts",
+    "from": "    playedOff.map((h) => [h.playerId, h.frozen, h.override, h.frozenParStrokes, h.frozenAllowance]),",
+    "to": "    playedOff.map((h) => [h.playerId]),",
+    "audit": ["src/lib/__tests__/corrected-strokes-take-the-prize-back.audit.test.ts"]
+  },
+  {
+    "what": "K3A-7 M4: every handicap row counts, so a late entrant frozen by somebody else's card takes a prize back on a save that changed no score",
+    "file": "src/lib/services/confirm-again.ts",
+    "from": "const playedOff = sideCards.length + matchCards.length > 0 ? handicaps",
+    "to": "const playedOff = sideCards.length + matchCards.length > -1 ? handicaps",
+    "audit": ["src/lib/__tests__/corrected-strokes-take-the-prize-back.audit.test.ts"]
+  },
+  {
+    "what": "K3A-8 M4: what the prizes stood on is read after the figure is written, so before and after are the same and nothing is taken back",
+    "file": "src/app/actions/committee-figure.ts",
+    "from": "    return under;",
+    "to": "    return (under && \"\") || (await resultsUnderAwards(eventId, stageId, tx));",
+    "unit": ["src/lib/__tests__/a-corrected-card-asks-the-draw-again.test.ts"],
+    "audit": ["src/lib/__tests__/corrected-strokes-take-the-prize-back.audit.test.ts"]
+  },
+  {
+    "what": "K3A-9 M4: the correction no longer takes the prizes back at all: the door is off the list of those that do",
+    "file": "src/app/actions/committee-figure.ts",
+    "from": "  await takeBackAwardsIfChanged(eventId, stageId, stood, STROKES_CORRECTED);",
+    "to": "  if (stood === \"\" && STROKES_CORRECTED === \"\") void takeBackAwardsIfChanged;",
+    "unit": ["src/lib/__tests__/a-corrected-card-asks-the-draw-again.test.ts"],
+    "audit": ["src/lib/__tests__/corrected-strokes-take-the-prize-back.audit.test.ts"]
+  },
+  {
+    "what": "K3A-10 M4: the draw is asked before the prizes are taken back",
+    "file": "src/app/actions/committee-figure.ts",
+    "from": "  await takeBackAwardsIfChanged(eventId, stageId, stood, STROKES_CORRECTED);",
+    "to": "  await drawAgainIfClosed(eventId, stageId, \"desk\");",
+    "also": [
+      {
+        "from": "  await drawAgainIfClosed(eventId, stageId);",
+        "to": "  await takeBackAwardsIfChanged(eventId, stageId, stood, STROKES_CORRECTED);"
+      }
+    ],
+    "unit": ["src/lib/__tests__/a-corrected-card-asks-the-draw-again.test.ts"]
+  },
+  {
+    "what": "K3A-11 M4: the line on the record gives another cause than the ruled words",
+    "file": "src/app/actions/committee-figure.ts",
+    "from": "  await takeBackAwardsIfChanged(eventId, stageId, stood, STROKES_CORRECTED);",
+    "to": "  await takeBackAwardsIfChanged(eventId, stageId, stood, STROKES_CORRECTED.slice(0, 8));",
+    "audit": ["src/lib/__tests__/corrected-strokes-take-the-prize-back.audit.test.ts"]
+  },
+  {
+    "what": "K3A-12 24o-7: a card with no stroke index adds nothing on every hole and answers 0 again",
+    "file": "src/lib/domain/card-points.ts",
+    "from": "  if (nobodyCanSay(strokeIndex, playingHandicap)) return null;",
+    "to": "  if (nobodyCanSay(strokeIndex, playingHandicap) && holes < 0) return null;",
+    "unit": ["src/lib/domain/__tests__/card-points.test.ts", "src/lib/__tests__/card-shows-its-points.test.tsx", "src/lib/__tests__/a-missing-par-or-index-fails-closed.test.ts"]
+  },
+  {
+    "what": "K3A-13 24o-7: the scratch player's 36 is lost: off 0 on a card with no stroke index reads a dash too",
+    "file": "src/lib/domain/card-points.ts",
+    "from": "  return playingHandicap !== null && Math.round(playingHandicap) !== 0 && needsStrokeIndex(strokeIndex);",
+    "to": "  return playingHandicap !== null && needsStrokeIndex(strokeIndex);",
+    "unit": ["src/lib/domain/__tests__/card-points.test.ts", "src/lib/__tests__/a-missing-par-or-index-fails-closed.test.ts"]
+  },
+  {
+    "what": "K3A-14 24o-7: a card priced by nobody (no handicap in play) loses its points on par alone",
+    "file": "src/lib/domain/card-points.ts",
+    "from": "  return playingHandicap !== null && Math.round(playingHandicap) !== 0 && needsStrokeIndex(strokeIndex);",
+    "to": "  return (playingHandicap === null || Math.round(playingHandicap) !== 0) && needsStrokeIndex(strokeIndex);",
+    "unit": ["src/lib/domain/__tests__/card-points.test.ts", "src/lib/__tests__/card-shows-its-points.test.tsx"]
+  },
+  {
+    "what": "K3A-15 24o-7: an index missing on SOME holes reads a dash, where it is counted over the rest today",
+    "file": "src/lib/domain/card-points.ts",
+    "from": "  return playingHandicap !== null && Math.round(playingHandicap) !== 0 && needsStrokeIndex(strokeIndex);",
+    "to": "  return playingHandicap !== null && Math.round(playingHandicap) !== 0 && (needsStrokeIndex(strokeIndex) || strokeIndex.some((v) => !v));",
+    "unit": ["src/lib/domain/__tests__/card-points.test.ts", "src/lib/__tests__/a-missing-par-or-index-fails-closed.test.ts"]
+  },
+  {
+    "what": "K3A-16 24o-7: the null is turned to 0 at a reader: the full card prints Points 0",
+    "file": "src/components/ScorecardTable.tsx",
+    "from": "value={played && cw.points !== null ? String(cw.points) : \"—\"}",
+    "to": "value={played ? String(cw.points ?? 0) : \"—\"}",
+    "unit": ["src/lib/__tests__/card-shows-its-points.test.tsx"]
+  },
+  {
+    "what": "K3A-17 24o-7: the words behind the dash do not name the course",
+    "file": "src/lib/domain/figure-working.ts",
+    "from": "          ? noPointsYet(c.courseName ?? \"\")",
+    "to": "          ? noPointsYet(c.courseName ? \"\" : \"\")",
+    "unit": ["src/lib/domain/__tests__/card-points.test.ts"]
+  },
+  {
+    "what": "K3A-18 24o-7: blanks are charged against a total there is not, on the Modified table",
+    "file": "src/lib/domain/card-points.ts",
+    "from": "  return nobodyCanSay(card[2], card[4]) ? 0 : walkCard(...card).blanks;",
+    "to": "  return nobodyCanSay(card[2], card[4]) && card[5] < 0 ? 0 : walkCard(...card).blanks;",
+    "unit": ["src/lib/domain/__tests__/card-points.test.ts"]
+  }
+]
