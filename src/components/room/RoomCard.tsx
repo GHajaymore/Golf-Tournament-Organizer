@@ -99,6 +99,28 @@ export const CHANGE_UNSURE = "Your change may not have been saved.";
 
 const RoomContext = createContext<Room | null>(null);
 
+/** A room with no rows (Home): nothing open, nothing to save, nothing blocked. A Dock in it holds only the press it is handed. */
+export const NO_ROWS: Room = {
+  open: null,
+  save: null,
+  blocked: false,
+  lockNoteId: () => null,
+  focusOnArrival: false,
+  backTo: null,
+  askedAgain: 0,
+  openRow: () => {},
+  cancel: () => {},
+  closeRow: () => true,
+  saved: () => {},
+  say: () => {},
+  fixed: () => {},
+};
+
+/** Says, in one word, that what is inside is a room with no rows: a Dock may stand in it. Adds no element. */
+export function RoomWithNoRows({ children }: { children: ReactNode }) {
+  return <RoomContext.Provider value={NO_ROWS}>{children}</RoomContext.Provider>;
+}
+
 /** The card's own state, for a row, the dock or an editor. */
 export function useRoom(): Room {
   const room = useContext(RoomContext);
