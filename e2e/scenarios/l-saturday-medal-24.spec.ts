@@ -673,10 +673,13 @@ test("five L", async ({ page, context, browser, baseURL }, testInfo) => {
         for (const [i, [category, who]] of ([["Winner", WINNER], ["Runner-up", SECOND], ["Third place", THIRD]] as const).entries()) {
           const list = page.getByLabel(`Winner of ${category}`).locator("visible=true").first();
           await expect(list, `there is no winner list for “${category}”`).toBeEnabled({ timeout: 30_000 });
-          const words = (await textContentsOf(list.locator("option"))).map((t) => t.trim());
-          const next = words.filter((w) => w.endsWith("· next in line"));
-          // One prize a player: the list marks ONE person as next, and it is the place this prize is for.
-          expect(next, `“${category}” does not offer ${who.name}, place ${i + 1}, as next in line:\n${words.slice(0, 6).join("\n")}`).toEqual([`${i + 1}. ${who.name} · next in line`]);
+          const wordsNow = async () => (await textContentsOf(list.locator("option"))).map((t) => t.trim());
+          // One prize a player: the list marks ONE person as next, and it is the place this prize is for. Once a prize is given
+          // the page is drawn again, and until then the next list still names the one who holds it.
+          await expect
+            .poll(async () => (await wordsNow()).filter((w) => w.endsWith("· next in line")), { message: `“${category}” does not offer ${who.name}, place ${i + 1}, as next in line`, timeout: 20_000 })
+            .toEqual([`${i + 1}. ${who.name} · next in line`]);
+          const words = await wordsNow();
           // Nobody without a score for the round is given a place in the list.
           for (const out of [BLANK, GONE]) expect(words.filter((w) => w.includes(out.name) && /^\d/.test(w)), `${out.name} is offered a place`).toEqual([]);
           const id = (await playerNamed(who.name)).id;
