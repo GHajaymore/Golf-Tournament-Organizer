@@ -243,7 +243,7 @@ export function LaunchConfirm({
         lines={lines}
         drawFirst={draw ? { replaces: draw.replaces } : null}
         fixed={lists ? lists.fixed : NOTHING_FIXED}
-        players={players}
+        players={lists ? lists.players : players}
         open={stillOpen ? { lead: openLead, ...stillOpen } : null}
         refused={launchRefused}
         pending={pending}
