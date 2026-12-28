@@ -433,6 +433,19 @@ describe("the whole roster, in the dock", () => {
     expect(names()).toEqual(["addWholeRosterToEvent"]);
   });
 
+  it("two presses that land before the screen is drawn again are one: the button they both pressed said nothing was out", async () => {
+    server.answers.addWholeRosterToEvent = ADDED;
+    await open();
+    // The handler as it was drawn, pressed twice in one turn: neither press has seen "Adding…".
+    const asDrawn = control(WHOLE).props.onClick;
+    act(() => {
+      asDrawn?.({});
+      asDrawn?.({});
+    });
+    await settled();
+    expect(names()).toEqual(["addWholeRosterToEvent"]);
+  });
+
   it("and pressed again after it answered, on a screen not yet drawn again: the club says nobody was added, as a refusal and never a tick", async () => {
     server.answers.addWholeRosterToEvent = ADDED;
     await open();
