@@ -15,6 +15,10 @@
  * THE ROW THAT FOLDS STANDS OPEN FROM 600 ONLY WHERE THE BROWSER CAN STAND IT OPEN. The list is opened by a pseudo-element an older
  * iPad or Firefox does not know; there the row would be dead over a shut list. So both rules, the open list and the row that
  * no longer takes a press, sit in one block that asks first, and a browser that cannot keeps a fold that works at every width.
+ *
+ * HOME'S DOCK (H2 step 5, the last rules). The room kit's, in Home's own width: no room's side margins, and the outlined presses
+ * under the filled one on a phone, left of it from 600. A long act wraps and is never cut. No comment stands inside the sheet: the
+ * test reads its rules without taking comments off.
  */
 export const HOME_CSS = `
 [data-look="card"].h-room {
@@ -165,8 +169,6 @@ export const HOME_CSS = `
     line-height: 36px;
   }
 }
-/* HOME'S DOCK (H2 step 5). The room kit's, in Home's own width: no room's side margins, and the outlined presses under the
-   filled one on a phone, left of it from 600. A long act wraps and is never cut. */
 [data-look="card"] .h-home .r-dock {
   margin-left: 0;
   margin-right: 0;

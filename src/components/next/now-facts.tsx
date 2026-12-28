@@ -22,7 +22,7 @@ export interface NowFacts {
 
 const NowFactsContext = createContext<NowFacts | null>(null);
 
-export function NowFactsProvider({ publish, previewMode, children }: { publish: PublishDialog | null; previewMode: ConsoleMode | null; children: ReactNode }) {
+export function NowFactsProvider({ publish, previewMode, children }: { publish: PublishDialog | null; previewMode: ConsoleMode | null; children?: ReactNode }) {
   const final = useRef<(() => void) | null>(null);
   const facts = useMemo<NowFacts>(() => ({ publish, previewMode, final }), [publish, previewMode]);
   return <NowFactsContext.Provider value={facts}>{children}</NowFactsContext.Provider>;

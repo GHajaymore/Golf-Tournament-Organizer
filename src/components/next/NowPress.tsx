@@ -44,6 +44,9 @@ function usePublishBox(looked: boolean): [Loaded | null, () => void] {
 /** The look as the box takes it: the box and the rule's lines, one hand-in (`PublishLook`), or none. */
 const lookOf = (got: Loaded, box: PublishLines | null): PublishLook | null => (got.Box && box ? { Box: got.Box, ...box } : null);
 
+/** The publish box is drawn in the club's own colours, so it is mounted where they are set (`layout.tsx`), not on the bare body. */
+const themed = () => document.getElementById("club-theme") ?? document.body;
+
 /**
  * THE PUBLISH BOX IS MOUNTED BY ONE PIECE OF CODE (K7, H2): the Now press, the offer beside a job and Home's Dock all call this.
  * `press` opens it on the screen it was pressed on; `box` is the dialog, in the theme's wrapper, or nothing. Keyed to the screen:
@@ -74,9 +77,6 @@ export function usePublishPress(publish: PublishDialog | null, previewMode: Cons
  * It dresses the press, never decides it.
  */
 export type NowVariant = "primary" | "strip" | "rail" | "line";
-
-/** The publish box is drawn in the club's own colours, so it is mounted where they are set (`layout.tsx`), not on the bare body. */
-const themed = () => document.getElementById("club-theme") ?? document.body;
 
 const PLAIN: Record<Exclude<NowVariant, "primary">, string> = { strip: "ls-link ls-strip-press", rail: "sh-press", line: "sp-press" };
 

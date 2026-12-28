@@ -124,11 +124,15 @@ describe("exactly one Launch control per page, and one Now press", () => {
     expect(launchControls(html)).toBe(2);
   });
 
-  it("the machine's refusal is drawn under the Now button on the home, with its way out; in a room the strip says it and links the way out", () => {
+  it("the machine's refusal: on today's Home the card draws it with its way out; on the new Home the Dock does, and nothing here; in a room the strip says it and links the way out", () => {
+    const today = pageOf(medal(), true, "/dashboard", false);
+    expect(today).toMatch(/<button[^>]*aria-disabled="true"[^>]*>[\s\S]*?Publish to players/);
+    expect(today).toContain("Nobody is entered yet.");
+    expect(today).toContain("Open Players");
+    // The Dock's own: "publishing is the job and is refused: the way out is the press, never the act" (`domain/__tests__/home-dock.test.ts`).
     const home = pageOf(medal(), true, "/dashboard", true);
-    expect(home).toMatch(/<button[^>]*aria-disabled="true"[^>]*>[\s\S]*?Publish to players/);
-    expect(home).toContain("Nobody is entered yet.");
-    expect(home).toContain("Open Players");
+    expect(launchControls(home), home).toBe(0);
+    expect(home, "a dead button on the new Home").not.toMatch(/<button[^>]*aria-disabled="true"/);
     const room = pageOf(medal(), true, "/stages", true);
     expect(room).toContain("Nobody is entered yet.");
     expect(room).toContain("Open Players");
@@ -330,7 +334,16 @@ describe("Launch is offered while it is not the job (the tees or the tee sheet c
     const press = { mayPress: true, archived: null, homeShown: home, publish, previewMode: null, shut: [] };
     return { next, html: renderToStaticMarkup(<LifecycleStepper track={trackFrom(next, status)} here={here} press={press} />) };
   }
-  for (const here of ["/stages", "/dashboard"]) {
+  it("on the new Home the frame offers none: the Dock holds Publish beside the job, ready or refused (`domain/__tests__/home-dock.test.ts`)", () => {
+    for (const refuse of [false, true]) {
+      const { next, html } = tees(refuse, "/dashboard", true);
+      expect(next.job.door.kind, "the job should be a room, not the press").toBe("go");
+      expect(launchControls(html), html).toBe(0);
+      expect(html).not.toContain('data-act="publish"');
+      expect(html, "a dead button on the new Home").not.toMatch(/<button[^>]*aria-disabled="true"/);
+    }
+  });
+  for (const here of ["/stages"]) {
     it(`ready: the press is a button on ${here}, beside the job`, () => {
       const { next, html } = tees(false, here, true);
       expect(next.job.door.kind, "the job should be a room, not the press").toBe("go");
