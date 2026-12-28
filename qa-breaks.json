@@ -1,0 +1,50 @@
+[
+ {
+  "what": "W1 the prizes are left standing after a card is corrected in a closed round",
+  "file": "src/lib/services/confirm-again.ts",
+  "from": "  if (now !== null && sameResultsUnderAwards(stood, now)) return;",
+  "to": "  if (now !== null) return;",
+  "spec": "e2e/a-card-corrected-after-close-takes-the-prize-back.spec.ts",
+  "project": "desktop"
+ },
+ {
+  "what": "W2 the line that asks for the winner again is not drawn beside the empty prize",
+  "file": "src/components/PrizesClient.tsx",
+  "from": "{p.confirmAgain && !p.winnerId && (",
+  "to": "{p.confirmAgain && p.winnerId && (",
+  "spec": "e2e/a-card-corrected-after-close-takes-the-prize-back.spec.ts",
+  "project": "phone"
+ },
+ {
+  "what": "W3 the winner list after the correction has third and fourth the wrong way round: a net tie counted back with no handicap taken off",
+  "file": "src/lib/domain/stroke-countback.ts",
+  "from": "  const scaled = (sum: number, card: CountbackCard, n: number) => sum * holes - (card.fractionOf ?? 0) * n;",
+  "to": "  const scaled = (sum: number, card: CountbackCard, n: number) => sum * holes - (card.fractionOf ?? 0) * n * 0;",
+  "spec": "e2e/a-card-corrected-after-close-takes-the-prize-back.spec.ts",
+  "project": "desktop"
+ },
+ {
+  "what": "W4 nearest the pin, given by hand, is taken back with the prizes the scores decide",
+  "file": "src/lib/domain/confirm-again.ts",
+  "from": "export const scoresDecideThePrize = (category: string): boolean => !measuredOnTheCourse(category);",
+  "to": "export const scoresDecideThePrize = (category: string): boolean => !measuredOnTheCourse(category) || category.length > 0;",
+  "spec": "e2e/a-card-corrected-after-close-takes-the-prize-back.spec.ts",
+  "project": "desktop"
+ },
+ {
+  "what": "W5 the asking line and the record give another reason than a score corrected",
+  "file": "src/lib/domain/confirm-again.ts",
+  "from": "export const SCORE_CORRECTED: Cause = \"a score was corrected\";",
+  "to": "export const SCORE_CORRECTED: Cause = \"a card was corrected\";",
+  "spec": "e2e/a-card-corrected-after-close-takes-the-prize-back.spec.ts",
+  "project": "phone"
+ },
+ {
+  "what": "W6 a hole corrected in a closed round is not put on the record hole by hole",
+  "file": "src/app/actions/tournament.ts",
+  "from": "    if (before && (before.approvedAt || stage?.closedAt)) {",
+  "to": "    if (before && before.approvedAt) {",
+  "spec": "e2e/a-card-corrected-after-close-takes-the-prize-back.spec.ts",
+  "project": "phone"
+ }
+]
