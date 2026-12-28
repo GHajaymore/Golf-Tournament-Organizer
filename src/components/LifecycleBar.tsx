@@ -274,13 +274,14 @@ export function LifecycleBar({
   useEffect(() => {
     if (opened.current || !openJob || !isAdmin) return;
     opened.current = true;
+    const url = new URL(window.location.href);
+    // Off the address already: she came Back to this page, which is drawn as it was first asked for. It was answered, and opens nothing.
+    if (!url.searchParams.has("job")) return;
     const wants = openJob === "publish" ? "launch" : openJob === "final" ? "complete" : "reopen";
     if (press.kind === "move" && press.action.enabled && press.action.kind === wants) pressMove(press.action);
-    const url = new URL(window.location.href);
-    if (url.searchParams.has("job")) {
-      url.searchParams.delete("job");
-      window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
-    }
+    url.searchParams.delete("job");
+    // The browser's own record of the page is kept: written over with nothing, Back changed the address and left the other room on the screen.
+    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
   }, []);
 

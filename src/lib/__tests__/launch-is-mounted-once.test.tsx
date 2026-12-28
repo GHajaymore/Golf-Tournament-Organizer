@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { pressable } from "./pressable";
 import { readSource } from "./source";
 
 vi.mock("@/app/actions/first-place", () => ({ settleFirstPlace: vi.fn() }));
@@ -128,6 +129,33 @@ describe("exactly one Launch control per page, and one Now press", () => {
     expect(room).toContain("Nobody is entered yet.");
     expect(room).toContain("Open Players");
     expect(room).toContain("Needs you");
+  });
+});
+
+describe("sent here to publish from another event's line (`?job=publish`)", () => {
+  /** The browser's own record of this page, by which Back finds it again. */
+  const PAGES_OWN = { zz: "this page" };
+  const arrive = async (address: string) => {
+    if (typeof HTMLElement === "undefined") vi.stubGlobal("HTMLElement", class {});
+    const written: unknown[][] = [];
+    vi.stubGlobal("location", { href: `https://zz.example.invalid${address}` });
+    vi.stubGlobal("history", { state: PAGES_OWN, replaceState: (...said: unknown[]) => void written.push(said) });
+    const f = medal();
+    const { status } = setup(f, false);
+    const t: TournamentJobFacts = { eventId: "e1", name: summary.name, awaitingApproval: 0, entriesClose: "", nextSheet: null, board: null, status, startOn: f.startOn, endOn: f.endOn };
+    const drawn = await pressable(<LifecycleBar launchHere status={statusCardOf(f, status)} job={tournamentJob(t, TODAY, day)} isAdmin summary={summary} openJob="publish" />);
+    const boxes = drawn.box.all().filter((n) => n.getAttribute("role") === "dialog").length;
+    drawn.close();
+    vi.unstubAllGlobals();
+    return { boxes, written };
+  };
+
+  it("the box opens, the word comes off the address, and the browser keeps its record of the page, so Back brings Home and not the room she left", async () => {
+    expect(await arrive("/dashboard?job=publish&x=1#top")).toEqual({ boxes: 1, written: [[PAGES_OWN, "", "/dashboard?x=1#top"]] });
+  });
+
+  it("she comes Back to it, and the word is off the address: the box stays shut", async () => {
+    expect(await arrive("/dashboard?x=1#top")).toEqual({ boxes: 0, written: [] });
   });
 });
 
