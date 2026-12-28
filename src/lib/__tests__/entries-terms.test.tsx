@@ -41,7 +41,7 @@ import { EntriesFolds, type EntriesFoldsProps } from "@/components/players/Entri
 import { EntriesLine, useEntriesLine, type EntriesLineInput } from "@/components/players/EntriesLine";
 import { Dock } from "@/components/room/Dock";
 import { RoomCard } from "@/components/room/RoomCard";
-import { ENTRIES_CLOSED, ENTRIES_CUSTOMISE_HOLDS, NO_CLOSING_DATE } from "@/lib/domain/entries-terms";
+import { ENTRIES_CLOSED, ENTRIES_CUSTOMISE_HOLDS } from "@/lib/domain/entries-terms";
 import { FIELD_CHANGES, type FieldDoors } from "@/lib/domain/field-change";
 import { act, isShut, pressable } from "./pressable";
 import { readSource, stripComments } from "./source";
@@ -222,7 +222,7 @@ describe("Close entries, the dock's press when no day will close them", () => {
 
   it("pressed: the door is asked to close, once, and the room says so", async () => {
     await open(NO_DAY);
-    expect(said()).toContain(NO_CLOSING_DATE);
+    expect(said()).toContain("Entries are open with no closing date.");
     press("Close entries");
     await settled();
     expect(server.sent).toEqual([["setEntriesOpen", false]]);

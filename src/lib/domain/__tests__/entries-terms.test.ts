@@ -2,8 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { dayAsDate } from "@/lib/deadline";
 import { entriesOpen, formatDeadline } from "@/lib/registration";
 import {
-  CLOSING_DAY_PASSED,
-  NO_CLOSING_DATE,
   closeIsTheJob,
   entriesAnswer,
   entriesDetail,
@@ -52,7 +50,7 @@ describe("the Entries line", () => {
     const row = line("2027-01-04", { deadline: "" });
     expect(row.answer).toBe("Open, with no closing date");
     expect(row.detail).toBe("field of 60");
-    expect(row.job).toBe(NO_CLOSING_DATE);
+    expect(row.job).toBe("Entries are open with no closing date.");
   });
 
   it("THE CLOSING DAY IS TODAY AT THE CLUB AND TOMORROW ON THE SERVER: entries are open, because the day is the club's", () => {
@@ -78,7 +76,7 @@ describe("the Entries line", () => {
     const row = line("2027-01-16", { override: false });
     expect(row.entries.open).toBe(true);
     expect(row.answer).toBe("Extended");
-    expect(row.job).toBe(CLOSING_DAY_PASSED);
+    expect(row.job).toBe("The closing date has passed.");
   });
 
   it("THE FIELD FULL: still open until the day, and the line says where the next entry goes", () => {
