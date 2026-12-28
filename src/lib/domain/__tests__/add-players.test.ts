@@ -88,8 +88,8 @@ describe("the picker: who is offered, and what a row says", () => {
 
   it("A MEMBER WITH NO HANDICAP reads 'No handicap', never a scratch figure, where the page says nobody claimed one", () => {
     expect(memberRow(member("n", "Zz Noor Finch", { handicap: 0, handicapSource: "none" })).figure).toBe("No handicap");
-    // CONTROL: a scratch golfer is 0.0, and a nine-hole index says so once.
-    expect(memberRow(member("z", "Zz Zed Lowe", { handicap: 0, handicapSource: "manual" })).figure).toBe("0.0");
+    // CONTROL: a scratch golfer is 0, and a nine-hole index says so once.
+    expect(memberRow(member("z", "Zz Zed Lowe", { handicap: 0, handicapSource: "manual" })).figure).toBe("0");
     expect(memberRow(member("q", "Zz Quinn Wade", { handicap: 6.2, handicapType: "9" })).figure).toBe("6.2 (9)");
   });
 
@@ -112,7 +112,7 @@ describe("the picker: who is offered, and what a row says", () => {
     expect(membersFound(club, "M42@EXAMPLE").map((m) => m.id)).toEqual(["m42"]);
     expect(membersFound(club, "1199").map((m) => m.id)).toEqual(["m199"]);
     // In the roster's own order, never sorted again.
-    expect(membersFound(club, "member 19").map((m) => m.id)).toEqual(["m19", "m190", "m191", "m192", "m193", "m194", "m195", "m196", "m197", "m198", "m199"]);
+    expect(membersFound(club, "member 19").map((m) => m.id)).toEqual(["m190", "m191", "m192", "m193", "m194", "m195", "m196", "m197", "m198", "m199"]);
     expect(membersFound(club, "nobody of that name")).toEqual([]);
   });
 

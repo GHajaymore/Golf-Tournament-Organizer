@@ -38,7 +38,6 @@ import {
   wholeRoster,
   wholeRosterOffered,
   willBeLeftOut,
-  type AddDoors,
   type AddMember,
   type AddWay,
   type NewPlayerBoxes,
@@ -54,6 +53,7 @@ import { inWords, mayHaveGoneThrough, type PressFailure } from "@/lib/press-in-w
 import { Choice } from "../room/Choice";
 import type { DockPress } from "../room/Dock";
 import { useRoom, type Room, type RowSave } from "../room/RoomCard";
+import type { FieldDoors } from "../RegistrationClient";
 import "./add-players.css";
 
 /**
@@ -100,7 +100,7 @@ export interface AddPlayersInput {
   /** The places left in the field; null where it has no limit. */
   places: number | null;
   /** The field's doors (`fieldDoors`): each its refusal in a sentence, or null where it is open. */
-  doors: AddDoors;
+  doors: FieldDoors;
   /** What this person's role may do at all. A door that is not hers is not drawn, and says nothing. */
   may: { add: boolean };
   /** The tournament is under way: the press is a late entry. */

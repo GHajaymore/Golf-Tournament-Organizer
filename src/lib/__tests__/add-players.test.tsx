@@ -37,7 +37,9 @@ vi.mock("@/components/RoomLink", () => ({ default: ({ children, ...rest }: React
 import { AddPlayers, useAddPlayers, type AddPlayersInput } from "@/components/players/AddPlayers";
 import { BLOCKED_LINE, Dock } from "@/components/room/Dock";
 import { FIXED_WHILE_OPEN, RoomCard, useRoom, type RowSave } from "@/components/room/RoomCard";
+import type { FieldDoors } from "@/components/RegistrationClient";
 import { FIELD_FULL_NEW, type AddMember } from "@/lib/domain/add-players";
+import { FIELD_CHANGES } from "@/lib/domain/field-change";
 import { NOBODY_LEFT_TO_ADD, PRESS_IT_AGAIN, beforeSelectAll, wholeRosterChanged } from "@/lib/domain/roster-entry";
 import { act, isShut, pressable, type Pressable } from "./pressable";
 import { readSource, stripComments } from "./source";
@@ -67,7 +69,7 @@ const member = (id: string, name: string, over: Partial<AddMember> = {}): AddMem
 const AVERY = member("a", "Zz Avery Park", { memberNumber: "101" });
 const BLAKE = member("b", "Zz Blake Moor", { email: "blake@example.invalid" });
 const CLUB = [AVERY, BLAKE];
-const OPEN_DOORS = { add: null, bulk: null, "add-to-flight": null, reserve: null };
+const OPEN_DOORS = Object.fromEntries(FIELD_CHANGES.map((change) => [change, null])) as FieldDoors;
 const AFTER_THE_START = "Players are fixed once the first score is in. Make a committee correction to add somebody.";
 const ADDED = { ok: true, added: 2, waitlisted: 0, skipped: 0, needContact: [], needPhone: [], noEmailYet: [], alreadyIn: 0, leftOut: [] };
 const NOBODY = { ...ADDED, added: 0 };
@@ -127,11 +129,12 @@ const said = () => read(card.text());
 const buttons = () => card.box.all().filter((n) => n.nodeName === "BUTTON");
 const control = (name: string | RegExp) =>
   card.find(String(name), (n) => {
-    const words = read(n.getAttribute("aria-label") ?? n.textContent);
+    // A press with an icon has a space before its words.
+    const words = read(n.getAttribute("aria-label") ?? n.textContent).trim();
     return n.nodeName === "BUTTON" && (typeof name === "string" ? words === name : name.test(words));
   });
 const press = (name: string | RegExp) => card.press(control(name));
-const offered = (name: string | RegExp) => buttons().some((n) => (typeof name === "string" ? read(n.textContent) === name : name.test(read(n.textContent))));
+const offered = (name: string | RegExp) => buttons().some((n) => (typeof name === "string" ? read(n.textContent).trim() === name : name.test(read(n.textContent).trim())));
 const boxes = (kind: string) => card.box.all().filter((n) => n.nodeName === "INPUT" && n.props.type === kind);
 /** A box, a radio or a tick by its own name and, for one of a group, its value. */
 const named = (name: string, value?: string) =>
