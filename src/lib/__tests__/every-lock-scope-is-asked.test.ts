@@ -272,11 +272,11 @@ describe("money and the cup: which side each action is on (PR L)", () => {
   /**
    * BOTH SIDES IN ONE ACTION: `setSkinsEntrants` upserts its pot, so naming entrants for a pot that is not there STARTS it
    * (the offer's, shut at completion) while changing the entrants of a pot that is there is the ledger's and stays open.
-   * It asks `money` only when no pot exists, and before the upsert.
+   * It asks `money` only when no pot exists, and before the upsert. The pot is read once, higher up: who may be named asks of it too (`consentRefusal`).
    */
   it("setSkinsEntrants asks money only when no pot exists yet, and before it creates one", () => {
     const b = body("skins.ts", "setSkinsEntrants");
-    const m = b.match(/const existing = await prisma\.skinsPot\.findUnique\([\s\S]*?\);\s*if \(!existing\) \{\s*const locked = await refuseIfLocked\(eventId, "money", "start a skins game"\);\s*if \(locked\) return locked;\s*\}/);
+    const m = b.match(/const existing = await prisma\.skinsPot\.findUnique\([\s\S]*?\);[\s\S]*?\n  if \(!existing\) \{\s*const locked = await refuseIfLocked\(eventId, "money", "start a skins game"\);\s*if \(locked\) return locked;\s*\}/);
     expect(m, "setSkinsEntrants does not ask money for a pot that does not exist").not.toBeNull();
     expect(b.indexOf("refuseIfLocked("), "asked after the upsert").toBeLessThan(b.indexOf("skinsPot.upsert("));
     expect(b.match(/refuseIfLocked\(/g)?.length).toBe(1);
