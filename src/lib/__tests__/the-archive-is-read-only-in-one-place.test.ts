@@ -44,7 +44,8 @@ const WRAPPER = ["src", "components", "ArchiveReadOnly.tsx"];
 
 /** Does this layout draw its screens only inside the read-only wrapper, fed by the archive? */
 function screensWrappedReadOnly(src: string): boolean {
-  const flat = src.replace(/\{\/\*[\s\S]*?\*\/\}/g, "").replace(/\s+/g, " ");
+  const flat = src.replace(/\{\s*\}(?=\s*[<{])/g, "").replace(/\s+/g, " ");
+  // `readSource` leaves a stripped JSX comment's empty braces behind; they draw nothing.
   // What stands inside the wrapper is the screen and nothing beside it. Where the new Home is shown the screen is handed the Publish
   // box's facts by a provider that draws nothing (K7, H2): that one choice, both its arms the screen, is the same screen.
   const inside = flat.match(/<ArchiveReadOnly(?: key=\{session\.eventId\})? archived=\{archived !== null\}> ?(.*?) ?<\/ArchiveReadOnly>/)?.[1] ?? "";
