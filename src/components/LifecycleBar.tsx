@@ -301,8 +301,9 @@ export function LifecycleBar({
     const docks = homeShown && openJob === "publish";
     if (docks && nowFacts?.publish?.enabled) return;
     const wants = openJob === "publish" ? "launch" : openJob === "final" ? "complete" : "reopen";
+    // Off the address already (she came Back to it): it was answered, and nothing opens again.
+    if (!takeJobOffAddress()) return;
     if (!docks && press.kind === "move" && press.action.enabled && press.action.kind === wants) pressMove(press.action);
-    takeJobOffAddress();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
   }, []);
 

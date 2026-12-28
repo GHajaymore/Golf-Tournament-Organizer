@@ -34,8 +34,9 @@ export function HomeDock({ dock, openPublish }: { dock: HomeDockAnswer; openPubl
   useEffect(() => {
     if (arrived.current || !openPublish) return;
     arrived.current = true;
+    // Off the address first: gone from it already (she came Back), the job was answered and nothing opens again.
+    if (!takeJobOffAddress()) return;
     if (facts?.publish?.enabled) press();
-    takeJobOffAddress();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
   }, []);
   // A press with no hands is not drawn: Publish with no box handed down (the layout hands it to an Organizer only).

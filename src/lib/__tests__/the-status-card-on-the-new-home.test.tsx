@@ -114,10 +114,10 @@ describe("sent here to publish from another event's line (`?job=publish`): the c
     ...draft.status,
     nextAction: { ...draft.status.nextAction!, enabled, disabledBecause: enabled ? null : "zz nobody is entered yet.", wayOut: null },
   });
-  const arrive = async (home: boolean, enabled: boolean) => {
+  const arrive = async (home: boolean, enabled: boolean, address = "/dashboard?stepper=1&build=1&job=publish") => {
     if (typeof HTMLElement === "undefined") vi.stubGlobal("HTMLElement", class {});
     const written: string[] = [];
-    vi.stubGlobal("location", { href: "https://zz.example.invalid/dashboard?stepper=1&build=1&job=publish" });
+    vi.stubGlobal("location", { href: `https://zz.example.invalid${address}` });
     vi.stubGlobal("history", { state: null, replaceState: (_: unknown, __: string, to: string) => void written.push(to) });
     const status = machine(enabled);
     const publish = home ? ({ enabled } as unknown as Parameters<typeof NowFactsProvider>[0]["publish"]) : null;
@@ -134,6 +134,10 @@ describe("sent here to publish from another event's line (`?job=publish`): the c
     expect(nextOf(draft, machine(true)).job.door).toEqual({ kind: "press", act: "publish" });
     expect(await arrive(false, true)).toEqual({ boxes: 1, written: ["/dashboard?stepper=1&build=1"] });
     expect(await arrive(false, false)).toEqual({ boxes: 0, written: ["/dashboard?stepper=1&build=1"] });
+  });
+
+  it("she comes Back to it, and the word is off the address already: no box opens a second time", async () => {
+    expect(await arrive(false, true, "/dashboard?stepper=1&build=1")).toEqual({ boxes: 0, written: [] });
   });
 
   it("on the new Home it opens none, and leaves the word for the Dock; refused, it takes the word off, for the Dock may not be drawn", async () => {

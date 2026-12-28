@@ -30,7 +30,7 @@ import { makeClub, dropClub, makeEvent, signIn, dayIn, prisma } from "./rounds-f
  *                     is outlined. Resume play asks first (one filled press still, the confirm's), and Cancel puts it back. Just before,
  *                     she stopped play; just after, she resumes it, which `play-suspended.spec.ts` walks
  *   `?job=publish`    she pressed Publish on another event's line: one Publish box is open, the Dock's own, with its lines and its
- *                     Publish button; the word is off the address, and a reload opens none
+ *                     Publish button; the word is off the address, and neither Back nor a reload opens it again
  *
  * NOT WALKED HERE (the unit rows hold them: `home-dock.test.ts`, `home-dock.test.tsx`, `the-status-card-on-the-new-home.test.tsx`):
  * "Make results final" from the Dock, a computer's width, 320px, an assistant.
@@ -180,7 +180,7 @@ test.describe("the new Home has one filled press, in its Dock", () => {
     }
   });
 
-  test("sent here to publish from another event: one Publish box, the Dock's own with its lines, and a reload opens none", async ({ browser, baseURL }, testInfo) => {
+  test("sent here to publish from another event: one Publish box, the Dock's own with its lines, and neither Back nor a reload opens it again", async ({ browser, baseURL }, testInfo) => {
     test.skip(testInfo.project.name !== "phone", "the box is the same one at every width; unit rows hold the rest");
     test.setTimeout(120_000);
     const context = await browser.newContext({ ...testInfo.project.use, baseURL: baseURL!, serviceWorkers: "block" });
@@ -201,9 +201,21 @@ test.describe("the new Home has one filled press, in its Dock", () => {
       await box.getByRole("button", { name: "Not yet", exact: true }).click();
       await expect(page.getByRole("dialog"), "a second box stood under the first").toHaveCount(0);
 
+      // She opens another room and comes Back: the page is drawn as it was first asked for, and the box stays shut.
+      const publish = page.locator("main [data-home-dock] .r-dock").getByRole("button", { name: LAUNCH_WORDS.act, exact: true });
+      const room = page.locator('a[href^="/event?"]:visible, a[href="/event"]:visible').first();
+      await live(room, "the way into Event details");
+      await room.click();
+      await expect(page).toHaveURL(/\/event\b/, { timeout: 30_000 });
+      await expect(page.locator("main").getByRole("heading", { level: 1, name: "Event details", exact: true }), "the other room did not open").toBeVisible({ timeout: 30_000 });
+      await expect(publish, "Home is still drawn in the other room").toHaveCount(0);
+      await page.goBack();
+      await expect(publish, "Home's Dock offers no Publish when she comes Back").toBeVisible({ timeout: 30_000 });
+      await live(publish, "Publish to players in Home's Dock");
+      await expect(page.getByRole("dialog"), "coming Back opened the box again").toHaveCount(0);
+
       // A reload opens none: asked once the Dock is live, so its arrival is over.
       await page.reload();
-      const publish = page.locator("main [data-home-dock] .r-dock").getByRole("button", { name: LAUNCH_WORDS.act, exact: true });
       await expect(publish, "Home's Dock offers no Publish on a draft that may be published").toBeVisible({ timeout: 30_000 });
       await live(publish, "Publish to players in Home's Dock");
       await expect(page.getByRole("dialog"), "a reload opened the box again").toHaveCount(0);

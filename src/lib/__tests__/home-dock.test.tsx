@@ -186,15 +186,18 @@ describe("sent here to publish from another event's line (`?job=publish`)", () =
   } as unknown as PublishDialog;
   const refused = { ...willing, enabled: false, refusal: "zz nobody is entered yet.", box: { lines: [], stopped: { says: "zz nobody is entered yet.", wayOut: null } } } as unknown as PublishDialog;
 
+  /** What the browser holds of this page, by which Back finds it again. */
+  const PAGES_OWN = { zz: "this page" };
   /** She arrives: the Dock is drawn with the job on the address. Hands back what stands in the theme's wrapper and the addresses written. */
-  const arrive = async (publish: PublishDialog | null, openPublish: boolean, times = 1) => {
+  const arrive = async (publish: PublishDialog | null, openPublish: boolean, times = 1, address = "/dashboard?stepper=1&build=1&job=publish#top") => {
     if (typeof HTMLElement === "undefined") vi.stubGlobal("HTMLElement", class {});
     const written: string[] = [];
-    const place = { href: "https://zz.example.invalid/dashboard?stepper=1&build=1&job=publish#top" };
+    const place = { href: `https://zz.example.invalid${address}` };
     vi.stubGlobal("location", place);
     vi.stubGlobal("history", {
-      state: null,
-      replaceState: (_: unknown, __: string, to: string) => {
+      state: PAGES_OWN,
+      replaceState: (kept: unknown, __: string, to: string) => {
+        expect(kept, "the browser's own record of the page is lost, and Back to it leaves the screen where it was").toBe(PAGES_OWN);
         written.push(to);
         place.href = `https://zz.example.invalid${to}`;
       },
@@ -238,6 +241,13 @@ describe("sent here to publish from another event's line (`?job=publish`)", () =
       drawn?.close();
       drawn = null;
     }
+  });
+
+  it("she comes Back to it: the page still says she was sent here, the address no longer does, and no box opens a second time", async () => {
+    const { written, all, settle } = await arrive(willing, true, 1, "/dashboard?stepper=1&build=1#top");
+    await settle(() => all().length > 0, 20);
+    expect(all(), "the box opened again on the way Back").toEqual([]);
+    expect(written).toEqual([]);
   });
 
   it("not sent here to publish: nothing opens and the address is not touched", async () => {
