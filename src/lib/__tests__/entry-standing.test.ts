@@ -199,6 +199,33 @@ describe("one reading of an entry list, for the preview and the import", () => {
     expect(skips(["zz Ann", "zz Ann"], bare, her)).toEqual([null, null]);
   });
 
+  it("a line with no email whose handicap ID or member number is the one entered with an email is that player again", () => {
+    const ANN = { email: "ann@example.invalid", name: "zz Ann", ghin: "7001", memberNumber: "101" };
+    const beside = (entry: typeof ANN, row: string, rosterNames: string[] = []) =>
+      planCsvSignups(parseCsv(`name,email,handicap id,member number,handicap\n${row}`)!, { existing: [entry], rosterNames, needsPhone: false }, {}).map((p) => p.skip)[0];
+    // Zeros in front and the surname first make nobody else, and either of the two is proof.
+    for (const row of ["zz Ann,,7001,,10", "zz Ann,,,101,10", "zz Ann,,007001,0101,31", '"Ann, zz",,7001,,10']) expect(beside(ANN, row), row).toBe("duplicate");
+    // CONTROL: a differing ID or number is another person, whatever the other says; so is an email of its own; another name is nobody of hers.
+    for (const row of ["zz Ann,,7002,,10", "zz Ann,,,102,10", "zz Ann,,7001,102,10", "zz Ann,,7002,101,10", "zz Ann,son@example.invalid,7001,,10", "zz Bea,,7001,,10"]) expect(beside(ANN, row), row).toBeNull();
+    // An entry with nothing to compare, and two members of the name held: as they were.
+    expect(beside({ ...ANN, ghin: "", memberNumber: "" }, "zz Ann,,7001,,10")).toBeNull();
+    expect(beside({ ...ANN, ghin: "" }, "zz Ann,,7001,,10")).toBeNull();
+    expect(beside(ANN, "zz Ann,,7001,,10", ["zz Ann", "zz Ann"])).toBeNull();
+  });
+
+  it("the same inside one file: the line with the email enters, whichever comes first", () => {
+    const skips = (rosterNames: string[], ...rows: string[]) => planCsvSignups(parseCsv(["name,email,handicap id,member number", ...rows].join("\n"))!, { existing: [], rosterNames, needsPhone: false }, {}).map((p) => p.skip);
+    const her = "zz Ann,ann@example.invalid,7001,101";
+    for (const again of ["zz Ann,,7001,", "zz Ann,,,101"]) {
+      expect(skips([], her, again), again).toEqual([null, "duplicate"]);
+      expect(skips([], again, her), again).toEqual(["duplicate", null]);
+    }
+    for (const son of ["zz Ann,,7002,", "zz Ann,,7001,102"]) expect([skips([], her, son), skips([], son, her)], son).toEqual([[null, null], [null, null]]);
+    // An address that is no address enters nobody, so the line without one does; and two members of the name held are as they were.
+    expect(skips([], "zz Ann,,7001,", "zz Ann,ann@,7001,")).toEqual([null, "invalid"]);
+    expect(skips(["zz Ann", "zz Ann"], "zz Ann,,7001,", her)).toEqual([null, null]);
+  });
+
   it("applies the organizer's switches, and a switch clears the check", () => {
     const plan = planCsvSignups(table, facts, readChoices({ 1: "guest", 3: "member" }, table.rows.length));
     expect([plan[1].standing, plan[1].check]).toEqual(["guest", null]);

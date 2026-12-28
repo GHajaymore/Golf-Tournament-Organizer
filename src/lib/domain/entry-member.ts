@@ -263,6 +263,12 @@ export function sameEntrant(a: EntrantKeys, b: EntrantKeys): boolean {
   return compare(idKey(a.ghin), idKey(b.ghin)) !== "different" && compare(numberKey(a.memberNumber), numberKey(b.memberNumber)) !== "different";
 }
 
+/** The same name, and proof of it: a handicap ID or a member number that is the same on both, and neither that differs. */
+export function provedSameEntrant(a: EntrantKeys, b: EntrantKeys): boolean {
+  const equal = (x: string, y: string) => compare(x, y) === "same";
+  return sameEntrant(a, b) && (equal(idKey(a.ghin), idKey(b.ghin)) || equal(numberKey(a.memberNumber), numberKey(b.memberNumber)));
+}
+
 /** An entry already made, as Add player asks about it: `inMembers` is whether it is filed under a member. */
 export interface EnteredAs extends Pick<EntrantKeys, "ghin" | "memberNumber"> {
   email: string;

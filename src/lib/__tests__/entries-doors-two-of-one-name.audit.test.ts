@@ -906,4 +906,22 @@ describe("the entry list: one person named twice", () => {
     await prisma.player.updateMany({ where: { eventId: c.eventId, memberId: ann }, data: { ghin: "7001" } });
     expect(await importCsvSignups(csv("name,handicap id,handicap", `${MARK} Ann Hale,7002,20`))).toMatchObject({ imported: 1 });
   });
+
+  it("Ann in the field with her email and a handicap ID, her own or her member's, and a line with that ID and no email: she is not entered twice", async () => {
+    const ANN = `${MARK} Ann Hale`;
+    for (const [where, line] of [["entry", `${ANN},7001,,31`], ["member", `${ANN},7001,,31`], ["member", `${ANN},,101,31`]]) {
+      const c = await club(prisma, organizerId, `list her own id ${where} ${line.length}`);
+      const ann = where === "member" ? await hold(prisma, c, { name: ANN, email: at("own-id"), memberNumber: "101", ghin: "7001", handicap: 10 }) : null;
+      await prisma.player.create({ data: { eventId: c.eventId, memberId: ann, name: ANN, email: at("own-id"), ghin: ann ? "" : "7001", handicap: 10, seed: 1, status: "confirmed" } });
+      await asTheSecretary(jar, organizerId, c.eventId);
+      const list = csv("name,handicap id,member number,handicap", `${MARK} Cal,,,9`, line);
+      const seen = await previewCsvSignups(list);
+      expect(seen.ok && seen.rows.map((r) => r.skip), where).toEqual([null, "duplicate"]);
+      const r = await importCsvSignups(list);
+      expect([r.error, r.imported, r.skippedDuplicates, r.inField], where).toEqual([undefined, 1, 1, undefined]);
+      expect(await prisma.player.findMany({ where: { eventId: c.eventId, name: ANN }, select: { email: true, handicap: true } }), where).toEqual([{ email: at("own-id"), handicap: 10 }]);
+      // CONTROL: another ID is another person, who enters.
+      expect(await importCsvSignups(csv("name,handicap id,handicap", `${ANN},7002,31`)), where).toMatchObject({ imported: 1 });
+    }
+  });
 });

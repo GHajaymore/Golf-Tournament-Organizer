@@ -1,7 +1,7 @@
 import { emailCell, handicapIdCell, lineAsWritten, lineIs, memberNumberCell, saidCell, standingCell, type CsvTable, type LineNo } from "../csv";
 import { EMAIL_RE } from "./typed-limits";
 import { looksLikePhone } from "./registration-intake";
-import { addressKey, personKey, ROWS_OF_ONE_NAME_MAX, sameEntrant, type EntrantKeys } from "./entry-member";
+import { addressKey, personKey, ROWS_OF_ONE_NAME_MAX, provedSameEntrant, sameEntrant, type EntrantKeys } from "./entry-member";
 import {
   defaultStanding,
   handicapIdKey,
@@ -102,7 +102,10 @@ export function planCsvSignups(
   const namesOnEmail = new Map<string, string[]>();
   for (const p of facts.existing) if (addressKey(p.email)) under(namesOnEmail, addressKey(p.email), personKey(p.name));
   /** The names in the field with an email: a line that is only a name (`onlyAName`) is not somebody else of one of them. */
-  const withAnEmail = new Set(facts.existing.filter((p) => addressKey(p.email)).map((p) => personKey(p.name)));
+  const withAnEmail = new Map<string, Array<EntrantKeys & { onNoTees: boolean }>>();
+  for (const p of facts.existing) {
+    if (addressKey(p.email)) under(withAnEmail, personKey(p.name), { name: p.name, ghin: p.ghin ?? "", memberNumber: p.memberNumber ?? "", onNoTees: p.onNoTees === true });
+  }
   const roster = new Map(facts.rosterNames.map((n) => [personKey(n), n.trim()] as const));
   /**
    * TWO PEOPLE OF ONE NAME (Golf, 22 Dec 2026, Q3 and Q4). The name key above finds who MIGHT be the same person; it is
@@ -130,20 +133,28 @@ export function planCsvSignups(
     const written = lineAsWritten(cols);
     const twiceWritten = writtenBefore.has(written);
     writtenBefore.add(written);
-    return { ...line, written, twiceWritten, onlyAName: is === "person" && !line.email && !line.handicapId && !line.memberNumber };
+    const keys: EntrantKeys = { name, ghin: line.handicapId, memberNumber: line.memberNumber };
+    return { ...line, keys, written, twiceWritten, onlyAName: is === "person" && !line.email && !line.handicapId && !line.memberNumber };
   });
   /**
    * A LINE THAT IS ONLY A NAME IS JUDGED AFTER THE LINES OF THAT NAME WITH AN EMAIL, so a file gives one answer whichever way up it is:
    * the one with the email enters, and the other is left out and named. Every other line is judged in the file's order.
+   *
+   * AND SO IS A LINE WITH NO EMAIL WHOSE HANDICAP ID OR MEMBER NUMBER IS THE OTHER'S (`provedSameEntrant`): the same name and the same
+   * number are the same player, in the field or on another line, and he was entered a second time. It is a "duplicate". Where the club
+   * holds two members of the name, nothing here is asked and both lines go in, as above.
    */
-  const emailInFile = new Set(read.filter((l) => l.is === "person" && l.email).map((l) => l.who));
-  const waits = (l: (typeof read)[number]) => l.onlyAName && emailInFile.has(l.who);
-  /** The names an earlier line with an email went in under. */
-  const wentInWithEmail = new Set<string>();
+  const emailInFile = new Map<string, EntrantKeys[]>();
+  for (const l of read) if (l.is === "person" && l.email) under(emailInFile, l.who, l.keys);
+  const twoAreHeld = (who: string) => (held.get(who) ?? 0) > 1;
+  const provedAmong = <T extends EntrantKeys>(l: (typeof read)[number], others: Map<string, T[]>): T[] =>
+    l.email || twoAreHeld(l.who) ? [] : (others.get(l.who) ?? []).filter((o) => provedSameEntrant(l.keys, o));
+  const waits = (l: (typeof read)[number]) => l.is === "person" && ((l.onlyAName && emailInFile.has(l.who)) || provedAmong(l, emailInFile).length > 0);
+  /** What the earlier lines with an email went in under, by name. */
+  const wentInWithEmail = new Map<string, EntrantKeys[]>();
 
   const judged = [...read.filter((l) => !waits(l)), ...read.filter(waits)].map((line): SignupRowPlan => {
-    const { cols, row, is, name, who, email, handicapId, memberNumber, written, twiceWritten, onlyAName } = line;
-    const keys: EntrantKeys = { name, ghin: handicapId, memberNumber };
+    const { cols, row, is, name, who, email, handicapId, memberNumber, keys, written, twiceWritten, onlyAName } = line;
     const rosterName = roster.get(who) ?? "";
     const chosen = choices[row] ?? null;
     const fallback = defaultStanding({
@@ -184,7 +195,7 @@ export function planCsvSignups(
     if (keyHit && entryEmail && !namesOnEmail.get(entryEmail)?.includes(who)) return { ...plan, skip: "email-taken" };
     if (keyHit) {
       // On the name, only somebody nothing tells apart: in the field, or an earlier line (two of the name held: word for word).
-      const twoHeld = (held.get(who) ?? 0) > 1;
+      const twoHeld = twoAreHeld(who);
       const themselves = entryEmail ? [] : (enteredByName.get(who) ?? []).filter((e) => sameEntrant(keys, e));
       const inField = !!entryEmail || themselves.length > 0;
       const onNoTees = entryEmail ? onNoTeesAt.has(`${entryEmail} ${who}`) : themselves.length > 0 && themselves.every((e) => e.onNoTees);
@@ -196,12 +207,16 @@ export function planCsvSignups(
     }
     if (onlyAName && withAnEmail.has(who)) return { ...plan, skip: "in-field" };
     // Two members of the name held: two lines of it are both let in, as above.
-    if (onlyAName && wentInWithEmail.has(who) && (held.get(who) ?? 0) < 2) return { ...plan, skip: "same-name" };
+    if (onlyAName && wentInWithEmail.has(who) && !twoAreHeld(who)) return { ...plan, skip: "same-name" };
+    // The same handicap ID or member number as somebody of that name with an email, entered or on another line: that player again.
+    const entered = provedAmong(line, withAnEmail);
+    if (entered.length > 0) return { ...plan, ...(entered.every((e) => e.onNoTees) ? { onNoTees: true as const } : {}), skip: "duplicate" };
+    if (provedAmong(line, wentInWithEmail).length > 0) return { ...plan, skip: "duplicate" };
     // A mobile is asked of members where the organizer asks for one. Never of a guest (ruled).
     if (standing === MEMBER && facts.needsPhone && !looksLikePhone(saidCell(table, cols, "phone"))) {
       return { ...plan, skip: "invalid" };
     }
-    if (email) wentInWithEmail.add(who);
+    if (email) under(wentInWithEmail, who, keys);
     // Both keys updated as we go, or a file that repeats a row imports it twice.
     if (entryEmail) {
       seenEmails.add(entryEmail);
