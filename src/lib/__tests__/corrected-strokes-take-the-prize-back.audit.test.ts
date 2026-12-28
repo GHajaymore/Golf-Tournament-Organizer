@@ -79,7 +79,7 @@ vi.mock("@/lib/db", async () => {
 const { correctRoundStrokes } = await import("@/app/actions/committee-figure");
 const { correctionClosedSaid } = await import("@/lib/domain/committee-figure");
 const { freezeRoundHandicaps } = await import("@/lib/services/round-handicap");
-const { prizesToConfirmAgain } = await import("@/lib/services/confirm-again");
+const { prizesToConfirmAgain, resultsUnderAwards } = await import("@/lib/services/confirm-again");
 const { loadEventStateUncached } = await import("@/lib/services/tournament");
 
 /** Fixtures, reads and the other desk: a plain client, so nothing here is ever taken for the app's own query. */
@@ -218,6 +218,25 @@ describe("what the same press leaves alone", () => {
     expect(await correct(t, 18)).toEqual({ ok: true });
     expect(await holders(t)).toEqual({ "Low net": t.cal, "Nearest the pin": t.dee });
     expect(await record(t, "prize.confirm-again")).toEqual([]);
+  });
+
+  /**
+   * NOT A CORRECTION: the next card saved in a round freezes every confirmed player who has no figure yet, a late entrant among them
+   * (`freezeRoundHandicaps`). Counted among what the prizes stand on, his new row took a prize back on a save that changed nobody's
+   * score. Only a player with a score in the round is counted, in a round of individual cards. Written after the cure, with its fault.
+   */
+  it("a late entrant with no score is frozen for the round: what the prizes stand on is the same, and a scorer's figure moved is not (CONTROL)", async () => {
+    const t = await medal();
+    const before = await resultsUnderAwards(t.eventId, t.stageId);
+    expect(before, "fixture: a prize is given, so there is something to stand on").not.toBeNull();
+    const { id: late } = await watch.player.create({
+      data: { eventId: t.eventId, name: `${MARK} Eli`, email: `${MARK}.${made}.${RUN}.eli@example.invalid`, handicap: 12, handicapSource: "manual", seed: 3, status: "confirmed" },
+    });
+    await freezeRoundHandicaps(t.eventId, t.stageId);
+    expect(await watch.roundHandicap.count({ where: { stageId: t.stageId, playerId: late, frozen: { not: null } } }), "fixture: the freeze wrote his row").toBe(1);
+    expect(await resultsUnderAwards(t.eventId, t.stageId)).toBe(before);
+    await watch.roundHandicap.update({ where: { stageId_playerId: { stageId: t.stageId, playerId: t.dee } }, data: { frozen: { increment: 1 } } });
+    expect(await resultsUnderAwards(t.eventId, t.stageId)).not.toBe(before);
   });
 
   it("M4-5: the round is closed: refused in the round's own words, with nothing written and the prize where it was", async () => {
