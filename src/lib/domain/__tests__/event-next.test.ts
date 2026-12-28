@@ -153,7 +153,7 @@ describe("the job: interrupts first, then the first stop not done", () => {
     const gone = { ...c.tf, startOn: "2026-11-02", endOn: "2026-11-02", rounds: c.tf.rounds.map((r) => ({ ...r, playedOn: "2026-11-02", scoredOn: "2026-11-02" })) };
     const facts = { ...c.next, startOn: "2026-11-02", endOn: "2026-11-02", rounds: c.next.rounds.map((r) => ({ ...r, day: "2026-11-02" })), board: { ...c.next.board!, day: "2026-11-02", certified: 7 } };
     const n = eventNext({ status: tournamentStatus(gone), facts, today: TODAY, day })!;
-    expect(n.job).toMatchObject({ key: "close", text: "Round 1 · 7 of 8 cards in", action: "Close Round 1", door: { kind: "go", href: "/stages?round=r1" } });
+    expect(n.job).toMatchObject({ key: "close", text: "Round 1 · 7 of 8 cards in", action: "Close Round 1", door: { kind: "go", href: "/stages?round=r1&open=close" } });
     expect(n.held).toBeNull();
   });
 
@@ -506,7 +506,7 @@ describe("a league of round robins: the job names the round it is on, and what h
       ["the last match of it finished late, today", { over: 6, on: "2026-10-27", scored: TODAY }],
     ])("is Round 1's close: %s", (_when, first) => {
       const n = league(1, [first, { over: 0, on: "2026-11-09" }]);
-      expect(n.job).toMatchObject({ key: "close", text: ALL_IN, action: "Close Round 1", door: { kind: "go", href: "/stages?round=r1" }, roundId: "r1", quiet: false, enabled: true });
+      expect(n.job).toMatchObject({ key: "close", text: ALL_IN, action: "Close Round 1", door: { kind: "go", href: "/stages?round=r1&open=close" }, roundId: "r1", quiet: false, enabled: true });
       expect(n.held).toEqual({ roundId: "r1", text: ALL_IN });
       expect(nowOf(n)).toEqual(["r1"]);
       expect(n.stops[n.now!].reason).toBe(ALL_IN);
@@ -516,7 +516,7 @@ describe("a league of round robins: the job names the round it is on, and what h
     it("is the status card's button too, though a later week owes its day or its draw", () => {
       const job = league(1, [{ over: 6 }, { over: 0, on: "2026-11-09" }, { over: 0 }]).job;
       for (const kind of ["schedule", "draw"] as const) {
-        expect(pressOf(job, { kind, label: "Set Round 3’s day", href: "/stages", roundId: "r3", enabled: true, disabledBecause: null, wayOut: null, asks: null })).toEqual({ kind: "link", label: "Close Round 1", href: "/stages?round=r1", text: ALL_IN });
+        expect(pressOf(job, { kind, label: "Set Round 3’s day", href: "/stages", roundId: "r3", enabled: true, disabledBecause: null, wayOut: null, asks: null })).toEqual({ kind: "link", label: "Close Round 1", href: "/stages?round=r1&open=close", text: ALL_IN });
       }
     });
 
@@ -540,14 +540,14 @@ describe("a league of round robins: the job names the round it is on, and what h
       ["none over, and Round 2 drawn", [{ over: 0, begun: 3, ...overdue }, { over: 0, on: "2026-11-09" }]],
     ] as const) {
       const n = league(1, [...weeks]);
-      expect(n.job, what).toMatchObject({ key: "close", action: "Close Round 1", door: { kind: "go", href: "/stages?round=r1" }, roundId: "r1" });
+      expect(n.job, what).toMatchObject({ key: "close", action: "Close Round 1", door: { kind: "go", href: "/stages?round=r1&open=close" }, roundId: "r1" });
       expect(n.held, what).toBeNull();
     }
   });
 
   it("the last round, with every match over, is closed, and nothing is said of a next one", () => {
     const n = league(3, [{ over: 6, closed: true }, { over: 6, closed: true }, { over: 6, on: "2026-11-02", scored: "2026-11-02" }]);
-    expect(n.job).toMatchObject({ key: "close", text: "Round 3 · every match is finished", action: "Close Round 3", door: { kind: "go", href: "/stages?round=r3" }, roundId: "r3" });
+    expect(n.job).toMatchObject({ key: "close", text: "Round 3 · every match is finished", action: "Close Round 3", door: { kind: "go", href: "/stages?round=r3&open=close" }, roundId: "r3" });
     expect(n.held).toBeNull();
     expect(JSON.stringify(n)).not.toMatch(/ opens /);
     // CONTROL: one match of it still out is "not closed yet", never "every match is finished".

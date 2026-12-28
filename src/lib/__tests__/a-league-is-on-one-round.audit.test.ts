@@ -170,7 +170,7 @@ async function league(weeks: Week[], opts: { zone?: string; event?: Partial<Pris
     return seen;
   };
   const scores = (n: number) => ({ label: `Open Round ${n} scores`, href: `/entry?round=${rounds[n - 1]}` });
-  const close = (n: number) => ({ label: `Close Round ${n}`, href: `/stages?round=${rounds[n - 1]}` });
+  const close = (n: number) => ({ label: `Close Round ${n}`, href: `/stages?round=${rounds[n - 1]}&open=close` });
   const setDay = (n: number) => ({ label: `Set Round ${n}’s day`, href: `/stages?round=${rounds[n - 1]}` });
   const set = (id: string, data: Prisma.MatchUncheckedUpdateInput) => prisma.match.update({ where: { id }, data });
   const closedAt = async (n: number) => (await prisma.stage.findUniqueOrThrow({ where: { id: rounds[n - 1] }, select: { closedAt: true } })).closedAt;

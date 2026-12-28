@@ -1,8 +1,10 @@
 /*
- * THE EVENTS TABLE ON A PHONE (F-WALK-2). Five columns are wider than a phone, so the
+ * THE EVENTS TABLE WHERE IT IS NARROW (F-WALK-2). Five columns are wider than a phone, so the
  * bin, the tick and the delete question sat past the edge of the screen (or were squeezed
- * into a 220px span). Below 641px each row is drawn as a card, one block under another,
- * so the actions are on the screen with no sideways scrolling and the buttons are 44px.
+ * into a 220px span). Where the table has 640px or less each row is drawn as a card, one block
+ * under another, so the actions are on the screen with no sideways scrolling and the buttons are 44px.
+ * THE WIDTH ASKED IS THE TABLE'S OWN, not the window's: beside the menu or the event's rail, a tablet
+ * of 834 leaves it about 520, and the window's width said "a desk" while the bin was cut.
  * Above it nothing here applies: the table is as it was.
  * Its own sheet, imported by EventSwitcher, so a player's page never loads it. `.table.events-table`
  * outranks the shared table rules whichever sheet comes first.
@@ -13,7 +15,9 @@
 .table.events-table .ev-confirm { grid-column: 1 / -1; display: flex; gap: 6px; align-items: center; justify-content: flex-end; }
 .table.events-table .ev-question { font-size: 13px; text-align: right; max-width: 220px; }
 
-@media (max-width: 640px) {
+.events-scroll { container: events-table / inline-size; }
+
+@container events-table (max-width: 640px) {
   .table.events-table,
   .table.events-table tbody,
   .table.events-table tr,

@@ -103,7 +103,7 @@ import { WIPE_ON_CLOSE, roundWindowRefusal, closesAtOnComplete, parDeletionBegin
 import { dayAtClubForEvent, clubDayForEvent, todayForEvent } from "@/lib/services/club-clock";
 import { entriesChange } from "@/lib/registration";
 import { parseSetupAnswers, draftFromAnswers } from "@/lib/domain/setup-questions";
-import { createAnswersRefusal, createDraft, createTeesRefusal, type CreateAnswers, type CreateDraft } from "@/lib/domain/create-answers";
+import { createAnswersRefusal, createDraft, createTeesRefusal, startingPoint, type CreateAnswers, type CreateDraft } from "@/lib/domain/create-answers";
 import { createContextsFor } from "@/lib/services/create-contexts";
 import { keepStandingTees } from "@/lib/services/standing-tees";
 import type { Where } from "@/lib/domain/event-where";
@@ -7549,6 +7549,8 @@ export async function createEventFromAnswers(input: {
   let where: { answer: Where; courseIds: string[] } | undefined;
   // What the answers alone do not carry: the day entries close, and the tees to keep as the course's standard.
   let created: (Pick<CreateDraft, "regDeadline" | "keep"> & { organizationId: string }) | undefined;
+  // "Start from a template": its rounds and settings, in place of the ones the questionnaire's answers draft.
+  let from: Pick<CreateDraft["setup"], "shape" | "rounds" | "startOn" | "endOn"> & { settings: TournamentSettings | null } | undefined;
   if (raw.create !== undefined && raw.create !== null) {
     const c = typeof raw.create === "object" ? (raw.create as Record<string, unknown>) : {};
     const refused = createAnswersRefusal(c);
@@ -7565,6 +7567,9 @@ export async function createEventFromAnswers(input: {
     const made = createDraft(asked, ctx.register, ctx.today, ctx.home);
     created = { regDeadline: made.regDeadline, keep: made.keep, organizationId: ctx.organizationId };
     answers = made.answers;
+    const template = startingPoint(asked.template);
+    // "Set it up yourself" applies nothing over the club's own defaults, as in `createEvent`.
+    if (template) from = { ...made.setup, settings: template.blank ? null : made.setup.settings };
     playKind = String(c.kind);
     where = { answer: c.where as Where, courseIds: c.where === "several" ? (c.courseIds as string[]) : [] };
   }
@@ -7573,7 +7578,7 @@ export async function createEventFromAnswers(input: {
   const parsed = parseSetupAnswers(answers, "us");
   if (!parsed.ok) return { ok: false, error: parsed.error };
   const a = parsed.answers;
-  const draft = draftFromAnswers(a);
+  const draft = { ...draftFromAnswers(a), ...from };
   const res = await createTournament(session, {
     name: draft.name,
     shape: draft.shape,

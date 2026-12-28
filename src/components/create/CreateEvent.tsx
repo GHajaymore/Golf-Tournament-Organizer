@@ -15,11 +15,14 @@ import {
   createTeesRefusal,
   daysQuestion,
   setupAnswersFor,
+  startingDays,
   startingName,
+  startingPoint,
   type CreateAnswers,
 } from "@/lib/domain/create-answers";
 import {
   CREATE_DOCK_LINE,
+  ELSE_WORDS,
   NAME_IT,
   NO_FIRST_DAY,
   SEE_PLANS,
@@ -30,6 +33,7 @@ import {
   createNeeds,
   createRows,
   longOptions,
+  startingPoints,
   teeFigures,
   whatAnswers,
   type CreateRowId,
@@ -48,6 +52,7 @@ import { CreateLimitCard } from "./CreateLimitCard";
 import { JoinAsks } from "./JoinAsks";
 import { NamesakeAsk } from "./NamesakeAsk";
 import { RetentionNotice } from "./RetentionNotice";
+import Link from "@/components/RoomLink";
 import { useKeepingPreview } from "@/lib/use-keeping-preview";
 
 /** The four doors that draw this form, and only they (`one-create-four-doors.test.ts`). It owns no route. */
@@ -135,6 +140,7 @@ export function CreateEvent({
           fid={fid}
           ctx={ctx}
           longOnly={Boolean(ctx.limit)}
+          casualHere={door === "gate"}
           first={first}
           organizationNamed={organizationNamed}
           clubSteps={clubSteps}
@@ -214,11 +220,64 @@ function NameRow({ value, onChange }: { value: string; onChange: (v: string) => 
   );
 }
 
+/** The two ways on that are not one of the four answers. The list opens where its link is, and choosing from it answers What. */
+function ElseLinks({ fid, template, orgKind, templates, casual, onPick }: { fid: string; template: string; orgKind: string; templates: boolean; casual: boolean; onPick: (key: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const list = useRef<HTMLSelectElement>(null);
+  useEffect(() => {
+    if (open) list.current?.focus();
+  }, [open]);
+  const { template: t, casual: c } = ELSE_WORDS;
+  if (!templates && !casual) return null;
+  const chosen = startingPoint(template);
+  return (
+    <div className="cr-else">
+      {templates && (
+        <p>
+          {t.before}{" "}
+          <button type="button" className="r-press" aria-expanded={open} aria-controls={`${fid}-from`} onClick={() => setOpen(!open)}>
+            {t.press}
+          </button>
+          {t.after}
+        </p>
+      )}
+      {templates && open && (
+        <div id={`${fid}-from`}>
+          <select ref={list} className="input" aria-label="Start from" value={template} onChange={(e) => onPick(e.target.value)}>
+            <option value="" disabled>
+              Choose one
+            </option>
+            {startingPoints(orgKind).map((g) => {
+              const options = g.options.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ));
+              return g.label ? <optgroup key={g.label} label={g.label}>{options}</optgroup> : options;
+            })}
+          </select>
+          {chosen && <p className="cr-note" role="status">{chosen.blurb} Every setting stays editable afterwards.</p>}
+        </div>
+      )}
+      {casual && (
+        <p>
+          {c.before}{" "}
+          <Link className="r-press" href={c.href}>
+            {c.press}
+          </Link>
+          {c.after}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function CreateForm({
   level,
   fid,
   ctx,
   longOnly,
+  casualHere,
   first,
   organizationNamed,
   clubSteps,
@@ -232,6 +291,8 @@ function CreateForm({
   ctx: CreateContext;
   /** The club is at its plan's limit: only what does not count may be made here, and the first of those is already chosen. */
   longOnly: boolean;
+  /** The page this stands on has its own way to a casual round (`/choose`): it is not said again. */
+  casualHere: boolean;
   first: boolean;
   organizationNamed: boolean;
   clubSteps: Array<{ key: string; title: string; href: string }>;
@@ -249,6 +310,8 @@ function CreateForm({
   // ---- the answers, as they stand (what the rows say and what Create sends)
   const [what, setWhat] = useState<WhatChoice>(longOnly ? "knockout" : "one");
   const [days, setDays] = useState(2);
+  // A starting point's key, or "": it stands in for What until one of the four is saved. `what` then says only one day or more.
+  const [template, setTemplate] = useState("");
   const [firstDay, setFirstDay] = useState(() => nextSaturday(ctx.today));
   // With no home course the answer is "Decide later": the same nothing stored, said as it is.
   const [where, setWhere] = useState<Where>(home ? "one" : "unset");
@@ -273,7 +336,7 @@ function CreateForm({
 
   const rctx: RowsContext = { register, today: ctx.today, locale: ctx.locale, home, courses: ctx.courses };
   const chosen = where === "several" ? courseIds.filter((id) => ctx.courses.some((c) => c.id === id)) : [];
-  const answersFor = (choice: WhatChoice, count: number, day: string, w: Where, ids: string[], tee: string, name: string | null): CreateAnswers => {
+  const answersFor = (choice: WhatChoice, count: number, day: string, w: Where, ids: string[], tee: string, name: string | null, from: string): CreateAnswers => {
     const base = whatAnswers(choice, count);
     const answers: CreateAnswers = {
       ...base,
@@ -281,11 +344,12 @@ function CreateForm({
       where: w,
       name: "",
       courseIds: ids,
+      ...(from ? { template: from } : {}),
       ...(tee ? { teeId: tee, keepTees } : {}),
     };
     return { ...answers, name: name ?? startingName(answers, register, setupAnswersFor(answers, register, ctx.today).scoring) };
   };
-  const answers = answersFor(what, days, firstDay, where, chosen, later ? "" : teeId, typedName);
+  const answers = answersFor(what, days, firstDay, where, chosen, later ? "" : teeId, typedName, template);
   const rows = createRows(answers, rctx, later);
   const kind = answers.kind;
 
@@ -295,13 +359,13 @@ function CreateForm({
 
   // ---- each line's editor copy
   const nameEdit = useDraft(answers.name);
-  const whatEdit = useDraft({ what, days });
+  const whatEdit = useDraft({ what, days, template });
   const whenEdit = useDraft({ firstDay, more: what === "more", days });
   const whereEdit = useDraft({ where, courseIds: chosen });
   const teesEdit = useDraft({ teeId: teeId || rows.tees.standardId || "", keep: keepTees && teeId && teeId !== rows.tees.standardId ? "standard" : "event" });
 
   // The title follows what is being typed or chosen: a name nobody typed is the one that goes with the choice.
-  const shownName = nameEdit.dirty ? nameEdit.draft : answersFor(whatEdit.draft.what, whatEdit.draft.days, whenEdit.draft.firstDay || firstDay, where, chosen, "", typedName).name;
+  const shownName = nameEdit.dirty ? nameEdit.draft : answersFor(whatEdit.draft.what, whatEdit.draft.days, whenEdit.draft.firstDay || firstDay, where, chosen, "", typedName, whatEdit.draft.template).name;
 
   const clearWords = () => {
     setRefusal("");
@@ -338,7 +402,7 @@ function CreateForm({
       return;
     }
     // The boundary's own check (`createAnswersRefusal`), said here before anything is sent, in the same words.
-    const said = createAnswersRefusal({ kind, firstDay, days: answers.days, where, courseIds: chosen, shape: answers.shape, teeId: answers.teeId, keepTees: answers.keepTees });
+    const said = createAnswersRefusal({ kind, firstDay, days: answers.days, where, courseIds: chosen, shape: answers.shape, teeId: answers.teeId, keepTees: answers.keepTees, template: answers.template });
     if (said) {
       setRefusal(said);
       setRefusalAt(null);
@@ -361,7 +425,7 @@ function CreateForm({
     startTransition(async () => {
       const res = await createEventFromAnswers({
         // The answers only: the server builds the questionnaire's answers in the club's own day and golf.
-        create: { kind, firstDay, days: answers.days, where, courseIds: chosen, name: answers.name, shape: answers.shape, teeId: answers.teeId, keepTees: answers.keepTees },
+        create: { kind, firstDay, days: answers.days, where, courseIds: chosen, name: answers.name, shape: answers.shape, teeId: answers.teeId, keepTees: answers.keepTees, template: answers.template },
         orgName,
         orgKind: orgName.trim() ? kindChoice : undefined,
         organizationId: ctx.organizationId || undefined,
@@ -417,6 +481,7 @@ function CreateForm({
         const d = whatEdit.draft;
         setWhat(d.what);
         setDays(d.days);
+        setTemplate(d.template);
         nameEdit.reset();
         whatEdit.reset();
         whenEdit.reset();
@@ -438,7 +503,7 @@ function CreateForm({
           return;
         }
         const then: WhatChoice = what === "one" || what === "more" ? (d.more ? "more" : "one") : what;
-        const daysRefused = createDaysRefusal(answersFor(then, d.days, d.firstDay, where, chosen, "", typedName), rctx, ctx);
+        const daysRefused = createDaysRefusal(answersFor(then, d.days, d.firstDay, where, chosen, "", typedName, template), rctx, ctx);
         if (daysRefused) {
           refuseDays(daysRefused);
           return;
@@ -509,18 +574,21 @@ function CreateForm({
     <Choice
       name={`${fid}-what`}
       label="What are you running?"
-      value={whatEdit.draft.what}
+      value={whatEdit.draft.template ? "" : whatEdit.draft.what}
       options={longOnly ? longOptions(answers, rctx) : WHAT_OPTIONS}
       onPick={(v) => {
         const choice = v as WhatChoice;
         const count = choice === "league" ? daysQuestion("league").fallback : choice === "more" ? 2 : whatEdit.draft.days;
-        whatEdit.set({ what: choice, days: count });
+        whatEdit.set({ what: choice, days: count, template: "" });
       }}
       across={1}
     />
   );
 
   const wd = whenEdit.draft;
+  const from = startingPoint(template);
+  // One round of a starting point is played on one day.
+  const mayBeDays = (what === "one" || what === "more") && (!from || from.rounds.length > 1);
   const manyDays = wd.more || what === "league";
   const dq = daysQuestion(what === "league" ? "league" : "tournament");
   const whenEditor = (
@@ -535,7 +603,7 @@ function CreateForm({
         aria-label={what === "league" ? "First week" : "First day"}
         onChange={(e) => whenEdit.set({ ...wd, firstDay: e.target.value })}
       />
-      {(what === "one" || what === "more") && (
+      {mayBeDays && (
         <Tick checked={wd.more} onPick={(on) => whenEdit.set({ ...wd, more: on, days: Math.max(dq.min, wd.days) })}>
           More than one day
         </Tick>
@@ -701,7 +769,7 @@ function CreateForm({
       dock={<Dock line={line} press={press} />}
     >
       <NameRow value={nameEdit.draft} onChange={nameEdit.set} />
-      {row("what", "What are you running?", "What", whatEditor, longOnly ? null : backToStandard(() => { setWhat("one"); setDays(2); nameEdit.reset(); whatEdit.reset(); whenEdit.reset(); }))}
+      {row("what", "What are you running?", "What", whatEditor, longOnly ? null : backToStandard(() => { setWhat("one"); setDays(2); setTemplate(""); nameEdit.reset(); whatEdit.reset(); whenEdit.reset(); }))}
       {row("when", "When is it?", "When", whenEditor, null)}
       {row("where", "Where is it played?", "Where", whereEditor, backToStandard(() => { setWhere(home ? "one" : "unset"); setCourseIds([]); whereEdit.reset(); }))}
       <SetupRow
@@ -727,6 +795,24 @@ function CreateForm({
               standardSays: tf.standardSays,
             }
           : { onUseStandard: null })}
+      />
+      <ElseLinks
+        fid={fid}
+        template={template}
+        orgKind={orgKind}
+        // At the plan's limit only a knockout or a league may be made, and both are among the four.
+        templates={!longOnly}
+        casual={!casualHere}
+        onPick={(key) => {
+          const t = startingPoint(key);
+          if (!t) return;
+          const count = startingDays(t);
+          setTemplate(key);
+          setWhat(count > 1 ? "more" : "one");
+          setDays(Math.max(2, count));
+          for (const edit of [nameEdit, whatEdit, whenEdit]) edit.reset();
+          clearWords();
+        }}
       />
       <RetentionNotice retention={retention} planName={planName} />
       {(asksClubName || asks.length > 0 || sameName) && (

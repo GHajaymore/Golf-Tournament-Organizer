@@ -577,13 +577,15 @@ export function roundsBand(next: EventNext | null, band: { kicker: string; state
   if (rounds.length === 0) return { kicker: band.kicker, state: "To do" };
   if (next?.phase === "complete") return { kicker: "Rounds · completed", state: null };
   const inHand = rounds.find((r) => !r.closed && r.cards > 0);
-  return inHand ? { kicker: `${inHand.label} · cards in`, state: null } : band;
+  if (inHand) return { kicker: `${inHand.label} · cards in`, state: null };
+  // As Event details': never Done over a round that says it needs a day.
+  return band.state === "Done" && rounds.some((r) => r.dayOwed) ? { ...band, state: null } : band;
 }
 
 const ROOM = "/stages";
 
-/** THE LINE OF THIS CARD A LINK TO THIS ROOM MEANS. `what` is the job it came from, where one did. */
-export function rowForDoor(href: string, what = ""): string | null {
+/** THE LINE OF THIS CARD A LINK TO THIS ROOM MEANS. */
+export function rowForDoor(href: string): string | null {
   const at = href.indexOf(ROOM);
   if (at < 0) return null;
   const [path, hash = ""] = href.slice(at).split("#");
@@ -593,7 +595,6 @@ export function rowForDoor(href: string, what = ""): string | null {
   const q = new URLSearchParams(query);
   const open = rowAskedFor(q.get("open"));
   if (open) return open;
-  if (what === "close") return "on-the-day";
   const round = q.get("round");
   return round ? `round-${round}` : "add-round";
 }
@@ -604,7 +605,7 @@ export function rowNamed(to: { pathname: string; search: string; hash: string })
   return row === "add-round" ? null : row;
 }
 
-const ASKED: Readonly<Record<string, string>> = { allowance: "allowance", scoring: "scoring", cut: "cut", ties: "ties", result: "result", points: "points", draw: "draw" };
+const ASKED: Readonly<Record<string, string>> = { allowance: "allowance", scoring: "scoring", cut: "cut", ties: "ties", result: "result", points: "points", draw: "draw", close: "on-the-day" };
 export function rowAskedFor(asked: string | null | undefined): string | null {
   return asked && Object.hasOwn(ASKED, asked) ? ASKED[asked] : null;
 }
@@ -614,7 +615,7 @@ export function rowAskedFor(asked: string | null | undefined): string | null {
  * step that asks for one: a round to be drawn is drawn on "Next draw", and a week with no day is given it on its own line.
  */
 function rowForJob({ key, roundId, door }: NextJob): string | null {
-  const row = door.kind === "go" ? rowForDoor(door.href, key) : null;
+  const row = door.kind === "go" ? rowForDoor(door.href) : null;
   if (row !== "add-round" || key === "setup") return row;
   if (key === "draw") return "next-draw";
   return roundId ? `round-${roundId}` : row;
@@ -624,7 +625,7 @@ function rowForJob({ key, roundId, door }: NextJob): string | null {
  * WHAT IS NEXT, FROM THE MACHINE'S ONE JOB, as Event details draws it (`dockFor`). A job whose door is this very room opens its line: a
  * link to the page she is on would do nothing. `drawHref`: where each round's draw is made; a round drawn in a room of its own is a link there.
  */
-export function roundsDock(next: EventNext | null, x: { isAdmin: boolean; finalSays: string; drawHref: Readonly<Record<string, string>> }): EventDock<string> {
+export function roundsDock(next: EventNext | null, x: { isAdmin: boolean; shut: readonly string[]; finalSays: string; drawHref: Readonly<Record<string, string>> }): EventDock<string> {
   if (!next) return { line: null, press: null };
   if (next.phase === "complete") return { line: { says: x.finalSays }, press: null };
   const { job } = next;

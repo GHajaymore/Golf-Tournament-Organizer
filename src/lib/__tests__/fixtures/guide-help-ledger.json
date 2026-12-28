@@ -1539,5 +1539,9 @@
 {"k":"help:card:using the microphone? say only the","t":"using the microphone? say only the scores, one after another.","w":10},
 {"k":"help:card:on full card they go in","t":"on full card they go in from the first empty hole.","w":11},
 {"k":"help:card:a word it does not know","t":"a word it does not know stops it. it then tells you which hole to put in.","w":17},
-{"k":"help:card:put a score in by hand","t":"put a score in by hand and the microphone stops.","w":10}
+{"k":"help:card:put a score in by hand","t":"put a score in by hand and the microphone stops.","w":10},
+{"k":"redesign:event:eventscreen:p:once the results are final, the name, the","t":"once the results are final, the name, the course and the tees stay as they were then, and the line under them ","w":38},
+{"k":"redesign:events:startevent:p:under the four lines are two more ways","t":"under the four lines are two more ways on. start from a template opens the list of ready-made events: a team c","w":138},
+{"k":"redesign:rounds:rounds:p:a course whose card nobody has checked is","t":"a course whose card nobody has checked is said on this screen, with the way to check it. it stops nothing: che","w":37},
+{"k":"redesign:rounds:rounds:p:close round 1, wherever you press it, opens","t":"close round 1, wherever you press it, opens the line that closes that round, on that round, even when a later ","w":52}
 ]

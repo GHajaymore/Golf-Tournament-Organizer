@@ -140,11 +140,11 @@ const isLegacyJobScreen = (v: unknown): v is JobScreen =>
  */
 const JOB_ROOMS: readonly string[] = [...JOB_SCREENS, "/event", "/grouping", "/prizes", "/teams", "/cup", "/bracket", "/money"];
 /** What may follow a room: `?job=publish|final` (a press door's dialog), `?round=<id>`, and a `#place` on the screen. Nothing else. */
-const DOOR_TAIL = /^(?:\?(?:job=(?:publish|final)|round=[A-Za-z0-9_-]{1,64}))?(?:#[a-z][a-z-]{0,40})?$/;
+const DOOR_TAIL = /^(?:\?(?:job=(?:publish|final)|round=[A-Za-z0-9_-]{1,64}(?:&open=close)?))?(?:#[a-z][a-z-]{0,40})?$/;
 
 /**
  * IS THIS ONE OF THE PLACES A JOB'S DOOR LEADS (the guard `enterTournament` asks before it redirects)? A room from `JOB_ROOMS`
- * with at most a round, a `?job=` word or a `#place` after it. A URL, a path of another shape and any other query are refused:
+ * with at most a round (and the line it is closed on), a `?job=` word or a `#place` after it. A URL, a path of another shape and any other query are refused:
  * the value arrives from the client like every argument of a `"use server"` export.
  */
 export const isJobScreen = (v: unknown): v is string => {

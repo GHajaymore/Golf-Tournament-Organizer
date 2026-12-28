@@ -15,10 +15,10 @@ import {
 import { clubToday } from "@/lib/domain/club-clock";
 import { formatDay } from "@/lib/domain/locale";
 import { parseSetupAnswers } from "@/lib/domain/setup-questions";
-import { createRows, teesFace, type RowsContext } from "@/lib/domain/create-rows";
+import { createDaysRefusal, createRows, startingPoints, teesFace, type RowsContext } from "@/lib/domain/create-rows";
 import { womensLine } from "@/lib/domain/standard-tees";
 import { LEADERBOARD_VISIBILITY_LABEL } from "@/lib/tournament-settings";
-import { templateFor } from "@/lib/tournament-templates";
+import { TOURNAMENT_TEMPLATES, templateFor } from "@/lib/tournament-templates";
 import { knownVerdict, deadlineProblems } from "../../../e2e/standard-setup-proof";
 
 /**
@@ -258,5 +258,61 @@ describe("the payload's new parts, at the boundary", () => {
     ["nothing to keep", { keepTees: true }, /Choose the tees first/],
   ])("refuses %s, in words", (_n, more, words) => {
     expect(createAnswersRefusal({ ...ok, ...more })).toMatch(words);
+  });
+});
+
+/** "Something else? Start from a template" (the Golf Product Lead, 27 Dec 2026): what it stores is the starting point's own golf, on the day, the course and the tees the card already says. */
+describe("a starting point in place of the four answers", () => {
+  const from = (template: string, over: Partial<CreateAnswers> = {}) => mk({ template, ...over });
+
+  it("is any of the ones the old form offers, each once, and no other: no copy of an event is offered here", () => {
+    const offered = startingPoints("club").flatMap((g) => g.options.map((o) => o.value));
+    expect([...offered].sort()).toEqual(TOURNAMENT_TEMPLATES.map((t) => t.key).sort());
+    expect(new Set(offered).size).toBe(offered.length);
+    for (const key of offered) expect(createAnswersRefusal(from(key)), key).toBeNull();
+  });
+
+  it("stores its own rounds and settings, whichever it is, and leaves the day, the course and the tees as the card says them", () => {
+    for (const t of TOURNAMENT_TEMPLATES) {
+      const d = createDraft(from(t.key), "us", TODAY, home("white"));
+      expect(d.setup.rounds.map(({ playedOn: _day, ...r }) => r), t.key).toEqual(t.rounds);
+      expect(d.setup.settings, t.key).toEqual(t.settings);
+      expect([d.setup.startOn, d.regDeadline, d.answers.courseId, d.answers.teeId], t.key).toEqual(["2026-12-05", "2026-12-04", "c1", "white"]);
+    }
+  });
+
+  it("a team cup over two days: four-balls on the first, foursomes and singles on the second", () => {
+    const d = createDraft(from("team-cup", { days: 2 }), "us", TODAY, home("white")).setup;
+    expect([d.shape, d.startOn, d.endOn]).toEqual(["series", "2026-12-05", "2026-12-06"]);
+    expect(d.rounds.map((r) => [r.description, r.playedOn])).toEqual([["Four-balls", "2026-12-05"], ["Foursomes", "2026-12-06"], ["Singles", "2026-12-06"]]);
+    expect(createDraft(from("team-cup", { days: 3 }), "us", TODAY, null).setup.rounds.map((r) => r.playedOn)).toEqual(["2026-12-05", "2026-12-06", "2026-12-07"]);
+  });
+
+  it("is filed as the old form files it: one round is a single, a knockout is one, and its bracket has no day", () => {
+    const shape = (key: string) => createDraft(from(key), "us", TODAY, null).setup.shape;
+    expect([shape("scramble-day"), shape("four-ball"), shape("knockout"), shape("team-cup"), shape("custom")]).toEqual(["single", "single", "knockout", "series", "single"]);
+    expect(createDraft(from("knockout"), "us", TODAY, null).setup.rounds.map((r) => r.playedOn)).toEqual([""]);
+  });
+
+  it("the What line names it, says how many rounds it has, and keeps the way back to the standard", () => {
+    const cup = faces({ template: "team-cup", days: 2 }).what;
+    expect(cup).toMatchObject({ answer: "Four-Ball, foursomes & singles — team cup", detail: "3 rounds", dflt: { source: "the standard one-day event" } });
+    expect(cup.value).not.toBe(cup.dflt?.value);
+    expect(faces({ template: "scramble-day" }).what).toMatchObject({ answer: "Scramble", detail: "" });
+    expect(faces({ template: "custom" }).what).toMatchObject({ answer: "Set it up yourself", detail: "No rounds yet. Add them on Rounds & formats" });
+    expect(faces({ template: "custom" }).when.answer, "an event with no rounds still has its day").toContain("5");
+  });
+
+  it("starts with a name of its own", () => {
+    const name = (template: string) => startingName(from(template), "us", "stroke");
+    expect([name("team-cup"), name("scramble-day"), name("foursomes"), name("custom")]).toEqual(["Team Cup", "Scramble", "Foursomes", "Tournament"]);
+  });
+
+  it("is refused in words at the boundary: one nobody offers, one beside another answer, and more days than there are", () => {
+    for (const bad of ["copy:e1", "nonsense", "", 7, null, "toString"]) expect(createAnswersRefusal({ ...mk(), template: bad }), String(bad)).toBe("Choose one of the starting points.");
+    expect(createAnswersRefusal({ ...from("knockout"), shape: "knockout" })).toBe("Choose one of the starting points.");
+    expect(createAnswersRefusal({ ...from("team-cup"), kind: "league", days: 10 })).toBe("Choose one of the starting points.");
+    expect(createAnswersRefusal(from("team-cup", { days: 9 }))).toMatch(/Between 1 and 3/);
+    expect(createDaysRefusal(from("team-cup", { days: 2 }), ctxFor(home("white")), { plan: "free", termsApply: true }), "a weekend is inside the plan's week").toBeNull();
   });
 });

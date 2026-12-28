@@ -15,6 +15,7 @@ import type { EventNext } from "./event-next";
 import { whereOf, type Where } from "./event-where";
 import { COPY_WORDS } from "./copied-course";
 import { golfTermsFor, type GolfRegister } from "./golf-terms";
+import { pathOf } from "../shell-here";
 import { isRatedSet, teeIsForWomen } from "./handicap";
 import { LOCALES, formatDay, formatDayRange, formatWeekday, resolveCurrency, resolveLocale } from "./locale";
 import { CURRENCIES } from "./money-format";
@@ -129,6 +130,7 @@ export const PUBLISHED_DATES = "Players' schedules follow a change";
 export const STARTED_ROUND_KEEPS_TEES = "A round that has started keeps its tees";
 /** The card has sets, and none of them may be the event's. */
 export const NO_TEES_TO_CHOOSE = "This course has no rated tees that men can play. Add a set, or add the rating to one";
+export const NOT_CHOSEN = "Not chosen yet";
 export const NO_TEES_HERE = "No tees are set up for this course. Until they are, players get strokes off their raw Handicap Index";
 /**
  * The Tees row of a tournament that keeps no set (the Golf Product Lead, 23 Dec, "Keeps no set", 1): a Course Handicap comes from the
@@ -161,7 +163,7 @@ const courseNames = (x: EventRowsInput) => x.courses.filter((c) => x.venueIds.in
 function courseFace(x: EventRowsInput, where: Where): RowFace {
   const { event: e } = x;
   if (where === "open") return own("open", "Chosen by the players");
-  if (where === "unset") return own("", x.courseGone != null ? COPY_WORDS.lastPlayedAt(x.courseGone) : "Not chosen yet");
+  if (where === "unset") return own("", x.courseGone != null ? COPY_WORDS.lastPlayedAt(x.courseGone) : NOT_CHOSEN);
   if (where === "several") return own(x.venueIds.join(","), courseNames(x).join(", ") || e.course);
   const name = e.course || courseNames(x)[0] || "";
   // The home course is the proposal, and said as one. Another course is as ordinary: no change from a standard.
@@ -227,13 +229,13 @@ function teesFace(x: EventRowsInput, where: Where): TeesRowFace {
     const named = x.teeCourses.flatMap((c) => choicesOn(c).map((t) => ({ id: t.id, name: t.name, note: `${teeFigures(t)} · ${c.name}` })));
     return { ...blank, asks, question: teesQuestion(first, x.askedOf), choices: named, answer: EACH_ROUNDS_OWN, detail: sentences(KEEPS_NO_SET_DETAIL, stays) };
   }
-  if (!first) return { ...blank, answer: "Not chosen yet", detail: "This course is not one of your Courses, so it has no tees to choose", press: { word: "Add course", href: x.coursesHref } };
+  if (!first) return { ...blank, answer: NOT_CHOSEN, detail: "This course is not one of your Courses, so it has no tees to choose", press: { word: "Add course", href: x.coursesHref } };
   const base = { ...blank, asks, question: teesQuestion(first, x.askedOf), choices };
   const at = x.teeCourses.find((c) => c.tees.some((t) => t.id === x.defaultTeeId));
   const stored = at?.tees.find((t) => t.id === x.defaultTeeId);
 
   if (several) {
-    if (!stored || !at) return { ...base, answer: "Not chosen yet", detail: "Each round's own are on Rounds & formats" };
+    if (!stored || !at) return { ...base, answer: NOT_CHOSEN, detail: "Each round's own are on Rounds & formats" };
     return { ...base, asks: false, value: stored.id, chosenId: stored.id, answer: `${stored.name} at ${at.name}`, detail: sentences("The other courses' are on Rounds & formats", stays) };
   }
 
@@ -250,7 +252,7 @@ function teesFace(x: EventRowsInput, where: Where): TeesRowFace {
   };
   const tee = stored ?? first.tees.find((t) => t.id === x.onlyTeeId);
   if (!tee) {
-    return choices.length === 0 ? { ...card, asks: false, answer: "Not chosen yet", detail: first.tees.length === 0 ? NO_TEES_HERE : NO_TEES_TO_CHOOSE, press: { word: "Add tees", href: x.coursesHref } } : { ...card, answer: "Not chosen yet" };
+    return choices.length === 0 ? { ...card, asks: false, answer: NOT_CHOSEN, detail: first.tees.length === 0 ? NO_TEES_HERE : NO_TEES_TO_CHOOSE, press: { word: "Add tees", href: x.coursesHref } } : { ...card, answer: NOT_CHOSEN };
   }
   const refused = policy === "one" ? (isRatedSet(tee) ? null : standingTeeRefusal(first, tee.id)) : standingTeeRefusal(first, tee.id);
   const held = { ...card, asks: false, value: tee.id, chosenId: tee.id };
@@ -387,6 +389,8 @@ export interface EventNote {
 }
 
 export const PUBLISHED_NOTE = "The name and the course were fixed when you published. A correction is kept on the record.";
+/** Said once the results are final. It names what is fixed and no more: the date and the settings below it still have their Change. */
+export const COMPLETED_NOTE = "The name, the course and the tees were fixed when the results were made final.";
 export const TEES_FIXED = "The tees are fixed. Change them only if they are wrong.";
 /** Said where only the policy is shut: the tournament's tees still change, for the rounds not yet started (N6f). */
 export const OTHER_TEES_FIXED = "Who may play other tees is fixed.";
@@ -414,7 +418,7 @@ export function eventLocks(x: {
   const oneReason = details?.by === "completed";
   const notes: EventNote[] = [];
   if (details) {
-    const reason = details.by === "launch" ? PUBLISHED_NOTE : details.because;
+    const reason = details.by === "launch" ? PUBLISHED_NOTE : oneReason ? COMPLETED_NOTE : details.because;
     const doesIt = details.correctable ? "make a committee correction" : lowered(details.wayOut.says);
     if (!x.isAdmin && wayOutIsOrganizers(details)) notes.push({ id: "details", says: `${reason} Only the Organizer can ${doesIt}.`, wayOut: null });
     else notes.push({ id: "details", says: reason, wayOut: details.correctable ? "correction" : details.wayOut });
@@ -434,12 +438,20 @@ export function eventLocks(x: {
 
 /* ------------------------------------------------------------------ the band and the dock */
 
-/** "Set up · step 1 of 5": this event's required set-up stops, so a knockout counts its own. `stop` is the room's own (`setup-rounds`). */
-export function eventBand(next: EventNext | null, stop: string): { kicker: string; state: string | null } {
+/** Is a line of the card still to be chosen: the course, or tees that read "Not chosen yet" whether or not publishing waits for them? */
+export const stillOpen = (rows: Pick<EventRows, "where" | "tees">): boolean => rows.where === "unset" || rows.tees.answer === NOT_CHOSEN;
+
+/**
+ * "Set up · step 1 of 5": this event's required set-up stops, so a knockout counts its own. `stop` is the room's own (`setup-rounds`).
+ *
+ * "Done" IS SAID ONLY WHERE NOTHING ON THE SCREEN SAYS OTHERWISE: not over a line still to be chosen (`open`), and not for a stop the
+ * rail beside it calls Locked. Then the band says no word at all: the line, or the rail, has said it.
+ */
+export function eventBand(next: EventNext | null, stop: string, open: boolean): { kicker: string; state: string | null } {
   const setup = next?.stops.filter((s) => s.group === "setup") ?? [];
   const here = setup.find((s) => s.key === stop);
   if (!next || !here) return { kicker: "Set up", state: null };
-  const state = here.state === "now" ? "Now" : here.state === "done" || here.state === "locked" ? "Done" : null;
+  const state = here.state === "now" ? "Now" : here.state === "done" && !open ? "Done" : null;
   if (next.phase !== "setting-up" && next.phase !== "ready") return { kicker: "Set up · published", state };
   if (!here.required) return { kicker: "Set up · optional", state };
   const required = setup.filter((s) => s.required);
@@ -456,14 +468,15 @@ export interface EventDock<Row extends string = EventRowId> {
 }
 
 /** THE MACHINE'S ONE JOB, AS ANY ROOM'S DOCK DRAWS IT. A job done in the room she is in is that room's to open first. */
-export function dockFor(next: EventNext, x: { isAdmin: boolean }): EventDock<never> {
+export function dockFor(next: EventNext, x: { isAdmin: boolean; shut: readonly string[] }): EventDock<never> {
   const { job } = next;
+  const wayOut = job.wayOut && !x.shut.includes(pathOf(job.wayOut.href)) ? { label: job.wayOut.says, href: job.wayOut.href } : null;
   if (job.action === null) return { line: { says: job.text, waiting: next.phase !== "complete" }, press: null };
   const line = { lead: "Next:", says: job.text };
-  if (job.door.kind === "go") return { line, press: job.enabled ? { label: job.action, href: job.door.href } : job.wayOut ? { label: job.wayOut.says, href: job.wayOut.href } : null };
+  if (job.door.kind === "go") return { line, press: job.enabled ? (x.shut.includes(pathOf(job.door.href)) ? null : { label: job.action, href: job.door.href }) : wayOut };
   // The line is where the event stands, so it has no "Next:"; the press says what it goes there for.
   if (job.door.kind === "press" && job.enabled && x.isAdmin) return { line: { says: job.text }, press: { label: ON_HOME[job.door.act], href: "/dashboard" } };
-  return { line, press: job.enabled || !job.wayOut ? { label: "Go to Home", href: "/dashboard" } : { label: job.wayOut.says, href: job.wayOut.href } };
+  return { line, press: job.enabled || !job.wayOut ? { label: "Go to Home", href: "/dashboard" } : wayOut };
 }
 
 /**
@@ -472,7 +485,7 @@ export function dockFor(next: EventNext, x: { isAdmin: boolean }): EventDock<nev
  *
  * Publishing, the final results and reopening are pressed on Home, where what each needs is listed: here the press goes there.
  */
-export function eventDock(next: EventNext | null, x: { dated: boolean; courseOwed: boolean; isAdmin: boolean; teesPress: TeesRowFace["press"]; teesElsewhere: { says: string; href: string } | null }): EventDock {
+export function eventDock(next: EventNext | null, x: { dated: boolean; courseOwed: boolean; isAdmin: boolean; shut: readonly string[]; teesPress: TeesRowFace["press"]; teesElsewhere: { says: string; href: string } | null }): EventDock {
   if (!next) return { line: null, press: null };
   const { job } = next;
   if (job.action !== null && job.door.kind === "go" && job.door.href.split(/[?#]/)[0] === "/event") {

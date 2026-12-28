@@ -69,6 +69,29 @@
   line-height: 1.4;
 }
 
+/* The two ways on that are not one of the four answers: quiet sentences, each with its press inside it. */
+[data-look="card"] .cr-else {
+  min-width: 0;
+  padding: 4px 14px 10px;
+  border-top: 1px solid var(--color-rule);
+  font-size: 14.5px;
+  line-height: 1.4;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+[data-look="card"] .cr-else > p {
+  margin: 0;
+}
+[data-look="card"] .cr-else .r-press {
+  padding: 0;
+}
+[data-look="card"] .cr-else .input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  font-size: 16px;
+}
+
 /* What the plan keeps: one quiet line under the four, never a red box. */
 [data-look="card"] .cr-plan {
   margin: 0;
@@ -128,6 +151,9 @@
 @media (min-width: 821px) {
   [data-look="card"] .cr-plan {
     padding: 12px 24px 14px;
+  }
+  [data-look="card"] .cr-else {
+    padding: 8px 24px 12px;
   }
   [data-look="card"] .cr-below {
     padding: 14px 24px 16px;

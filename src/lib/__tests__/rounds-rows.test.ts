@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 // `termsFor` sits beside the event's own reader, which holds the database: nothing here asks it anything.
 vi.mock("@/lib/db", () => ({ prisma: {} }));
 
+import { closeRoundHref } from "../domain/closing-words";
 import type { EventNext } from "../domain/event-next";
 import { tournamentStatus } from "../domain/tournament-status";
 import { FAMILY_FIXTURES } from "../domain/__tests__/tournament-facts-fixtures";
@@ -487,7 +488,7 @@ describe("the rounds on the card", () => {
   const stop = (key: string, over: Record<string, unknown> = {}) => ({ key, group: "setup", state: "todo", required: true, ...over });
   const job = (over: Record<string, unknown>) => ({ text: "add a round.", action: "Go to Rounds & formats", enabled: true, door: { kind: "go", href: "/stages" }, wayOut: null, key: "setup", ...over });
   const next = (over: Record<string, unknown> = {}) => ({ phase: "setting-up", stops: [stop("setup-details", { state: "done" }), stop("setup-rounds", { state: "now" })], job: job({}), ...over }) as unknown as EventNext;
-  const x = { isAdmin: true, finalSays: "Results are final", drawHref: {} };
+  const x = { isAdmin: true, shut: [], finalSays: "Results are final", drawHref: {} };
 
   it("the dock is the machine's one job: one of this card's opens its line, another's is a link there", () => {
     expect(roundsDock(next(), x)).toEqual({ line: { lead: "Next:", says: "add a round." }, press: { label: "Add a round", row: "add-round" } });
@@ -509,22 +510,39 @@ describe("the rounds on the card", () => {
     expect(roundsDock(week, x).press).toEqual({ label: "Set Week 3's day", row: "round-r3" });
   });
 
+  it("the press that names a round to close opens the line it is closed on", () => {
+    const close = next({ phase: "live", job: job({ key: "close", text: "Round 1 · all 24 cards in", action: "Close Round 1", roundId: "r1", door: { kind: "go", href: closeRoundHref("r1") } }) });
+    expect(closeRoundHref("r1")).toBe("/stages?round=r1&open=close");
+    expect(roundsDock(close, x).press).toEqual({ label: "Close Round 1", row: "on-the-day" });
+  });
+
+  it("a job in a room this person may not open is said, and never offered", () => {
+    const go = next({ job: job({ key: "setup", text: "choose the tees.", action: "Open Event details", door: { kind: "go", href: "/event" } }) });
+    expect(roundsDock(go, { ...x, isAdmin: false, shut: ["/event"] })).toEqual({ line: { lead: "Next:", says: "choose the tees." }, press: null });
+    expect(roundsDock(go, x).press, "CONTROL: the same press for the organizer").toEqual({ label: "Open Event details", href: "/event" });
+  });
+
   it("the band says the step, then the round being played, then that it is over", () => {
     const band = { kicker: "Set up · step 2 of 5", state: "Now" };
     expect(roundsBand(next(), band, [])).toEqual({ kicker: band.kicker, state: "To do" });
     expect(roundsBand(next(), band, [r1])).toEqual(band);
     expect(read(roundsBand(next(), band, cardsOf([round(1, { cards: 3 })])).kicker)).toBe("Round 1 · cards in");
     expect(roundsBand(next({ phase: "complete" }), band, [r1])).toEqual({ kicker: "Rounds · completed", state: null });
+    // Done over a round that says it needs a day would be two answers.
+    const done = { kicker: "Set up · published", state: "Done" };
+    expect(roundsBand(next(), done, [{ ...r1, dayOwed: true }])).toEqual({ kicker: "Set up · published", state: null });
+    expect(roundsBand(next(), done, [r1]), "CONTROL").toEqual(done);
   });
 
   it("every address that named a round or a setting here opens its line", () => {
     expect(rowForDoor("/stages")).toBe("add-round");
     expect(rowForDoor("/stages?round=r2")).toBe("round-r2");
-    expect(rowForDoor("/stages?round=r2", "close")).toBe("on-the-day");
+    expect(rowForDoor("/stages?round=r2&open=close")).toBe("on-the-day");
     expect(rowForDoor("/stages?round=r2&open=cut")).toBe("cut");
     expect(rowForDoor("/stages#needs-strokes")).toBe("strokes");
     expect(rowForDoor("/foursomes?round=r2")).toBeNull();
     expect(rowForDoor("/stages-old")).toBeNull();
+    expect(rowAskedFor("close")).toBe("on-the-day");
     for (const row of ["allowance", "cut", "ties", "result"]) expect(rowAskedFor(row), row).toBe(row);
     for (const none of [null, undefined, "", "toString", "constructor"]) expect(rowAskedFor(none), String(none)).toBeNull();
     expect(rowNamed({ pathname: "/stages", search: "", hash: "" }), "a bare link to the room is not a wish to add a round").toBeNull();

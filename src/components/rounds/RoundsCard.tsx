@@ -174,6 +174,8 @@ export interface RoundsCardExtras {
   unit: string;
   /** The line another screen asked for: `?round=`, `?open=cut`, or null. */
   asked: string | null;
+  /** The round "Close Round 1" names, or null: the line it is closed on opens on that round, whichever is being played. */
+  closing: string | null;
   /** The "rounds" lock holds: said by the page every time, never left to a default. */
   locked: boolean;
   lock: { locks: readonly ScopeLock[]; correction: CorrectionFacts | null; isAdmin: boolean };
@@ -376,7 +378,7 @@ export function RoundsCard(p: RoundsCardProps) {
     if ("failed" in answer && thrown !== undefined) throw thrown;
     return answer as R;
   };
-  const askedRound = p.asked?.startsWith("round-") ? p.asked.slice("round-".length) : null;
+  const askedRound = p.asked?.startsWith("round-") ? p.asked.slice("round-".length) : (p.linkedRound ?? null);
 
   const completed = locks.some((l) => l.by === "completed");
   const stageOf = (id: string): StageView | undefined => stages.find((s) => s.id === id);
@@ -1158,7 +1160,7 @@ export function RoundsCard(p: RoundsCardProps) {
       line("on-the-day", "On the day", said(onTheDay, (s) => (s.closed ? "Finished" : "Open")), {
         question: "Is the round over?",
         editor: (
-          <OneRound rounds={onTheDay} start={activeStageId}>
+          <OneRound rounds={onTheDay} start={p.closing ?? activeStageId}>
             {(ctx) => <RoundOnTheDay ctx={ctx} />}
           </OneRound>
         ),
@@ -1187,7 +1189,8 @@ export function RoundsCard(p: RoundsCardProps) {
     if (row.startsWith("round-")) setAll(true);
     room.openRow(row);
   };
-  const askedLine = opens(p.asked);
+  // A line that is not on the card now (the round is closed since, or is closed on Score entry): the round itself, where one was named.
+  const askedLine = opens(p.asked) ?? (p.linkedRound ? opens(`round-${p.linkedRound}`) : null);
   const arriveOpen = askedLine ? { row: askedLine, focus: true } : total === 0 && !completed ? { row: "add-round", focus: false } : null;
   const { press: next } = p.dock;
   // A line that cannot open is never offered: the dock would turn into a Save with no question over it.

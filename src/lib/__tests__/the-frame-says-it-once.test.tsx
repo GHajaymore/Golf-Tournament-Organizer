@@ -160,6 +160,26 @@ describe("one bar and one rail, on every console screen", () => {
     expect(clubScreens([{ href: "/event#courses" }, { href: "/roster" }, { href: null }, { href: "/series?from=zz" }])).toEqual(["/roster", "/series"]);
   });
 
+  it("a place on one of the event's rooms lights nothing in the bar: Courses, while it is a part of Event details", () => {
+    const row = (key: string, label: string, href: string): ShellRow => ({ key, label, href, icon: null, room: true, beneath: false, folded: false, stop: null });
+    const bar = (here: string, courses: string) =>
+      renderToStaticMarkup(
+        <TopBar
+          brand={null}
+          club={{ label: "Club", rows: [row("tournaments", "Events", "/tournaments"), row("courses", "Courses", courses)] }}
+          help={null}
+          account={{ rows: [row("access", "Helpers", "/organization#access")], name: "Wren Halloway", initials: "WH", role: "admin", viewRole: "admin", organizer: "organizer" }}
+          here={here}
+        />,
+      );
+    const marked = (html: string) => [...html.matchAll(/<a[^>]*aria-current="page"[^>]*>([^<]*)/g)].map((m) => m[1].trim());
+    expect(marked(bar("/event", "/event#courses")), "Event details is said to be Courses").toEqual([]);
+    expect(marked(bar("/organization", "/event#courses")), "Club settings is said to be Helpers").toEqual([]);
+    // CONTROL: a room of their own is marked.
+    expect(marked(bar("/courses", "/courses"))).toEqual(["Courses"]);
+    expect(marked(bar("/tournaments", "/event#courses"))).toEqual(["Events"]);
+  });
+
   it("an address that keeps the sidebar is handed it, untouched", () => {
     expect(draw(setUp, "/print", { keeps: { "/print": "kept for the test" } })).toBe("<aside>the old sidebar</aside>");
     expect(drawNoEvent("/series", { "/series": "kept for the test" })).toBe("<aside>the old sidebar</aside>");

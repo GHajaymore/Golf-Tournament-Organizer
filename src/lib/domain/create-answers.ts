@@ -1,8 +1,11 @@
 import type { Where } from "./event-where";
 import { formatDay, formatDayRange } from "./locale";
 import { isPlayKind, playKindsFor, type PlayKind } from "./play-kind";
-import { addDays, cleanIsoDate } from "./round-dates";
+import { addDays, cleanIsoDate, proposedRoundDays } from "./round-dates";
 import type { GolfRegister } from "./golf-terms";
+import { shapeToOpenOn } from "./start-from";
+import { isKnockoutRound } from "../stage-types";
+import { TOURNAMENT_TEMPLATES, type TournamentTemplate } from "../tournament-templates";
 import { standardTeesFor, standingChoices, standingTeeRefusal, teesAnswer, type CourseStanding, type StandardTee, type StandardTees } from "./standard-tees";
 import {
   countQuestion,
@@ -42,6 +45,11 @@ export interface CreateAnswers {
   courseIds?: string[];
   /** A knockout: one bracket, whatever the kind is called. Left out, the kind and the days say what is played. */
   shape?: "knockout";
+  /**
+   * "Something else? Start from a template": a starting point's own key (`startFromGroups`), in place of the four answers. It decides the
+   * rounds and the settings; the day, the course and the tees stay the card's. `days` is how many days its rounds are played over.
+   */
+  template?: string;
   /**
    * The set the men's (or open) field plays from, one of the home course's. Left out: the club's standing set, else the
    * only one there is. Nothing is sent or stored for the women's tees: they are the card's.
@@ -110,6 +118,16 @@ export function createButtonWord(kind: PlayKind, register: GolfRegister): string
   return `Create ${label.toLowerCase()}`;
 }
 
+/** The starting point an answer names, or null: none was chosen, or it is not one this app offers. */
+export function startingPoint(key: unknown): TournamentTemplate | null {
+  return TOURNAMENT_TEMPLATES.find((t) => t.key === key) ?? null;
+}
+
+/** The days a starting point opens on: one for one round, and a team cup's usual two (`countQuestion`) for one of several. */
+export function startingDays(t: TournamentTemplate): number {
+  return t.rounds.length > 1 ? countQuestion("cup")!.fallback : 1;
+}
+
 /** The kind's label in the club's own word, as it reads in a sentence. */
 export function kindLabel(kind: PlayKind, register: GolfRegister): string {
   return playKindsFor(register, kind).find((o) => o.key === kind)?.label ?? "Tournament";
@@ -120,7 +138,13 @@ export function kindLabel(kind: PlayKind, register: GolfRegister): string {
  * kinds it knows ("Saturday Stableford", "Stroke Play League"), and the kind's word for the rest ("Charity day"). The
  * organizer changes it. Not a rule anything reads again.
  */
-export function startingName(a: Pick<CreateAnswers, "kind" | "days" | "shape" | "firstDay">, register: GolfRegister, scoring: SetupAnswers["scoring"]): string {
+export function startingName(a: Pick<CreateAnswers, "kind" | "days" | "shape" | "firstDay" | "template">, register: GolfRegister, scoring: SetupAnswers["scoring"]): string {
+  const from = startingPoint(a.template);
+  // The golf it plays ("Foursomes"), without the words after the dash that tell two of them apart in a list.
+  if (from) {
+    if (from.rounds.some((r) => r.type === "Team Session")) return suggestedName({ running: "cup", scoring, sides: "own", count: a.days, firstDay: a.firstDay }, register);
+    return from.blank ? kindLabel(a.kind, register) : from.name.split(" — ")[0];
+  }
   if (a.kind === "tournament" || a.kind === "league") {
     return suggestedName({ running: runningFor(a.kind, a.days, a.shape), scoring, sides: "own", count: a.days, firstDay: a.firstDay }, register);
   }
@@ -251,13 +275,33 @@ export interface CreateDraft {
   keep: { courseId: string; teeId: string } | null;
 }
 
+/**
+ * THE DRAFT OF A STARTING POINT: its own rounds and settings, filed as the old form files it (`shapeToOpenOn`), on the day chosen. Several
+ * rounds are laid over the days by the rule every new event's are (`proposedRoundDays`); a bracket has none, as `draftFromAnswers` has it.
+ */
+function draftOfTemplate(t: TournamentTemplate, a: CreateAnswers, draft: SetupDraft): SetupDraft {
+  const days = proposedRoundDays(a.firstDay, addDays(a.firstDay, a.days - 1), t.rounds.length, false);
+  const rounds = t.rounds.map((r, i) => ({ ...r, playedOn: isKnockoutRound(r.type) ? "" : (days[i] ?? "") }));
+  return {
+    ...draft,
+    shape: shapeToOpenOn(t.key) as SetupDraft["shape"],
+    templateKey: t.key,
+    settings: t.settings,
+    rounds,
+    startOn: a.firstDay,
+    endOn: rounds[rounds.length - 1]?.playedOn || a.firstDay,
+  };
+}
+
 /** THE ONE DRAFT. The screen's four rows read it (`create-rows.ts`) and the writer stores it. */
 export function createDraft(a: CreateAnswers, register: GolfRegister, clubToday: string, home: CreateCourse | null): CreateDraft {
   const answers = setupAnswersFor(a, register, clubToday, home);
   const tees = teesForCreate(a, home);
+  const setup = draftFromAnswers(answers);
+  const from = startingPoint(a.template);
   return {
     answers,
-    setup: draftFromAnswers(answers),
+    setup: from ? draftOfTemplate(from, a, setup) : setup,
     regDeadline: closingDayFor(a.firstDay, clubToday),
     tees,
     keep: home && tees?.state === "set" && tees.source === "keep" ? { courseId: home.id, teeId: tees.tee.id } : null,
@@ -302,6 +346,7 @@ export function createAnswersRefusal(input: {
   where?: unknown;
   courseIds?: unknown;
   shape?: unknown;
+  template?: unknown;
   teeId?: unknown;
   keepTees?: unknown;
 }): string | null {
@@ -328,6 +373,8 @@ export function createAnswersRefusal(input: {
       new Set(ids).size === ids.length;
     if (!ok) return "Choose two or more of the club's courses.";
   }
+  // In place of the four answers, never beside one: a league or a knockout of ours is not also somebody's scramble.
+  if (o.template !== undefined && (!startingPoint(o.template) || o.kind === "league" || o.shape !== undefined)) return "Choose one of the starting points.";
   if (o.shape !== undefined) {
     if (o.shape !== "knockout") return "Say how it is played first.";
     // One bracket, arranged over weeks: it has a first day and no count of days, and a league is not one.

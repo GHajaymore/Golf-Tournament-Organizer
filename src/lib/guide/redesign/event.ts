@@ -48,6 +48,10 @@ export const EVENT_GUIDE: GuideVariant = {
           text: "Once the event is published, the name, the course, the kind and the overall result read **Fixed**, with the reason once under the lines and a **Make a committee correction** that opens them for a recorded change. The date still changes, and players' schedules follow it. A round that has started keeps its tees. If a line becomes fixed while you have it open, because somebody else published or a first score came in, the line closes, says so, and says that your change was not saved.",
         },
         {
+          kind: "p",
+          text: "Once the results are final, the name, the course and the tees stay as they were then, and the line under them says so, with the way to reopen the event. The date can still be put right.",
+        },
+        {
           kind: "tip",
           text: "When entries open and close, how many places there are, and whether you approve each one are on Entries, not here.",
         },

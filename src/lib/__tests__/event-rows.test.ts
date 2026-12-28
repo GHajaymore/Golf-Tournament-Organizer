@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  COMPLETED_NOTE,
   CORE_ROWS,
   EACH_ROUNDS_OWN,
   KEEPS_NO_SET_DETAIL,
@@ -15,13 +16,16 @@ import {
   STARTED_ROUND_KEEPS_TEES,
   TEES_FIXED,
   customiseTitle,
+  dockFor,
   eventBand,
   eventDock,
   eventLocks,
   eventRows,
   rowAskedFor,
   standardSettings,
+  stillOpen,
   teesStillOwed,
+  type EventRowId,
   type EventRowsInput,
   type StoredEvent,
 } from "../domain/event-rows";
@@ -278,7 +282,10 @@ describe("what is fixed, and why, each reason once", () => {
   it("completed: one reason for both, and its own way out, never a correction", () => {
     const reopen = { says: "Reopen it on the dashboard", href: "/dashboard" };
     const { notes, lockOf } = eventLocks({ locks: [lock({ by: "completed", because: "Locked because the tournament is completed.", wayOut: reopen, correctable: false })], teesDoor: "The tournament is completed.", playedFromDoor: "The tournament is completed.", isAdmin: true });
-    expect(notes).toEqual([{ id: "details", says: "Locked because the tournament is completed.", wayOut: reopen }]);
+    // "Locked because …" stood over a date that still has its Change: it says which lines are fixed, and only those.
+    expect(notes).toEqual([{ id: "details", says: COMPLETED_NOTE, wayOut: reopen }]);
+    expect(COMPLETED_NOTE).toBe("The name, the course and the tees were fixed when the results were made final.");
+    expect(["date", "days", "scores", "leaderboard", "money"].map((r) => lockOf(r as EventRowId))).toEqual([null, null, null, null, null]);
     expect([lockOf("tees"), lockOf("other-tees")]).toEqual(["details", "details"]);
   });
 
@@ -300,13 +307,30 @@ const next = (over: Record<string, unknown> = {}): EventNext =>
     job: { text: "choose the tees.", action: "Go to Event details", enabled: true, door: { kind: "go", href: "/event" }, wayOut: null },
     ...over,
   }) as unknown as EventNext;
-const about = { dated: true, courseOwed: false, isAdmin: true, teesPress: null, teesElsewhere: null };
+const about = { dated: true, courseOwed: false, isAdmin: true, shut: [], teesPress: null, teesElsewhere: null };
 
 describe("the band and the dock", () => {
   it("counts the steps this event must take, and says so once it is published", () => {
-    expect(eventBand(next(), "setup-details")).toEqual({ kicker: "Set up · step 1 of 3", state: "Now" });
-    expect(eventBand(next({ phase: "live", stops: [stop("setup-details", { state: "locked" })] }), "setup-details")).toEqual({ kicker: "Set up · published", state: "Done" });
-    expect(eventBand(null, "setup-details")).toEqual({ kicker: "Set up", state: null });
+    expect(eventBand(next(), "setup-details", false)).toEqual({ kicker: "Set up · step 1 of 3", state: "Now" });
+    expect(eventBand(next({ phase: "live", stops: [stop("setup-details", { state: "done" })] }), "setup-details", false)).toEqual({ kicker: "Set up · published", state: "Done" });
+    expect(eventBand(null, "setup-details", false)).toEqual({ kicker: "Set up", state: null });
+  });
+
+  it("never says Done where the rail says Locked, or over a line that says it is not chosen yet", () => {
+    const locked = next({ phase: "live", stops: [stop("setup-details", { state: "locked" })] });
+    expect(eventBand(locked, "setup-details", false), "Done, beside the rail's Locked").toEqual({ kicker: "Set up · published", state: null });
+    const done = next({ stops: [stop("setup-details", { state: "done" }), stop("setup-rounds", { state: "now" })] });
+    expect(eventBand(done, "setup-details", true), "Done, over Not chosen yet").toEqual({ kicker: "Set up · step 1 of 2", state: null });
+    // CONTROL: every line answered, it is Done; and a step the event is at is Now, whatever is open.
+    expect(eventBand(done, "setup-details", false).state).toBe("Done");
+    expect(eventBand(next(), "setup-details", true).state).toBe("Now");
+  });
+
+  it("knows which lines are still open: no course, or tees that read Not chosen yet, owed or not", () => {
+    expect(stillOpen(rows({ ...event({ course: "", courseId: "" }), venueIds: [], teeCourses: [] }))).toBe(true);
+    expect(stillOpen(rows({ defaultTeeId: null, teesOwed: false, onlyTeeId: null }))).toBe(true);
+    expect(stillOpen(rows()), "CONTROL: a course and its tees chosen").toBe(false);
+    expect(stillOpen(rows(event({ courseMode: "open" }))), "the players choose their own: nothing is left to choose").toBe(false);
   });
 
   it("a job on this screen opens its line: the date first, then the course, then the tees", () => {
@@ -332,6 +356,18 @@ describe("the band and the dock", () => {
     expect(eventDock(jobOf("reopen"), about).press).toEqual({ label: "Go to Home to reopen it", href: "/dashboard" });
     // CONTROL: an assistant is not offered the press, and still gets the plain way to Home with the "Next:" line.
     expect(eventDock(launch, { ...about, isAdmin: false })).toEqual({ line: { lead: "Next:", says: "publish to players." }, press: { label: "Go to Home", href: "/dashboard" } });
+  });
+
+  it("a job in a room this person may not open is said, and never offered; nor is a way out to one", () => {
+    const go = next({ job: { text: "choose the tees.", action: "Open Event details", enabled: true, door: { kind: "go", href: "/event?open=tees" }, wayOut: null } });
+    expect(dockFor(go, { isAdmin: false, shut: ["/event"] })).toEqual({ line: { lead: "Next:", says: "choose the tees." }, press: null });
+    const refused = next({ job: { text: "publish to players.", action: "Publish", enabled: false, door: { kind: "press", act: "publish" }, wayOut: { says: "Go to Event details", href: "/event" } } });
+    expect(dockFor(refused, { isAdmin: false, shut: ["/event"] }).press).toBeNull();
+    // CONTROL: the same two for somebody the room lets in, and a room this person may open.
+    expect(dockFor(go, { isAdmin: true, shut: [] }).press).toEqual({ label: "Open Event details", href: "/event?open=tees" });
+    expect(dockFor(refused, { isAdmin: true, shut: [] }).press).toEqual({ label: "Go to Event details", href: "/event" });
+    const entries = next({ job: { text: "add your players.", action: "Go to Entries", enabled: true, door: { kind: "go", href: "/registration" }, wayOut: null } });
+    expect(dockFor(entries, { isAdmin: false, shut: ["/event"] }).press).toEqual({ label: "Go to Entries", href: "/registration" });
   });
 
   it("only waiting for a day: the line, its clock, and no button", () => {

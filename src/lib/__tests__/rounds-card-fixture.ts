@@ -121,6 +121,7 @@ export function roundsProps(seeds: readonly Seed[] = [MEDAL], over: Partial<Roun
     weekly: false,
     unit: "Round",
     asked: null,
+    closing: null,
     lock: { locks: [], correction: null, isAdmin: true },
     cardSettings: { scoreApproval: "staff", attestBy: "marker", signs: true },
     defaultDays: {},

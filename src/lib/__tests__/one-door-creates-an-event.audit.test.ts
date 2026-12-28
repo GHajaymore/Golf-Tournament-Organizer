@@ -1,6 +1,8 @@
 import "dotenv/config";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
+import { shapeToOpenOn } from "@/lib/domain/start-from";
+import { TOURNAMENT_TEMPLATES } from "@/lib/tournament-templates";
 
 /**
  * ONE DOOR CREATES AN EVENT (R5b), against real rows.
@@ -34,7 +36,7 @@ const session = { email: CLUB_SECRETARY, name: `${TAG} Rowan`, eventId: "", role
 vi.mock("@/lib/auth", () => ({ getSession: async () => session, setActiveEvent: async () => {} }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
 
-const { createEventFromAnswers } = await import("@/app/actions/tournament");
+const { createEvent, createEventFromAnswers } = await import("@/app/actions/tournament");
 const { clubToday } = await import("@/lib/domain/club-clock");
 const { addDays } = await import("@/lib/domain/round-dates");
 
@@ -263,5 +265,40 @@ describe("what the old door's knockout stores, and a picker that has gone stale"
     expect(s.equal, "a stale picker built the answers in another club's words").toEqual(p.equal);
     const filed = await prisma.event.findFirstOrThrow({ where: { name: `${TAG} stale` }, select: { organizationId: true } });
     expect(filed.organizationId, "filed under the caller's own first club").toBe(c.orgId);
+  });
+});
+
+describe("a starting point, from the old form and from the new one", () => {
+  const SET = {
+    shape: true, format: true, bracketMode: true, status: true, courseId: true, leaderboardVisibility: true, scoreEntryBy: true, scoreEntryWindow: true, voiceEntry: true, playerAccess: true,
+    scoreApproval: true, attestBy: true, attendanceMode: true, teePolicy: true, capacity: true,
+    stages: { orderBy: { position: "asc" as const }, select: { type: true, format: true, holes: true, nine: true, description: true, scoringBasis: true, scoreInput: true, matchKeptBy: true, scoreKeeping: true, endCheck: true } },
+    _count: { select: { groups: true, players: true } },
+  };
+  const of = (name: string) => prisma.event.findFirstOrThrow({ where: { name }, select: SET });
+
+  it("leaves the same event, whichever it is; the new one also has its day", async () => {
+    await scrub();
+    await club();
+    const tried: string[] = [];
+    for (const t of TOURNAMENT_TEMPLATES) {
+      const [was, now] = [`${TAG} old ${t.key}`, `${TAG} new ${t.key}`];
+      expect(await createEvent(was, t.key, shapeToOpenOn(t.key)), t.key).toMatchObject({ ok: true });
+      expect(await createEventFromAnswers({ create: { ...answers(now, { kind: "tournament", days: t.rounds.length > 1 ? 2 : 1 }), template: t.key } }), t.key).toMatchObject({ ok: true });
+      expect(await of(now), `${t.key}: the new form made another event`).toEqual(await of(was));
+      const made = await prisma.event.findFirstOrThrow({ where: { name: now }, select: { startOn: true, regDeadline: true } });
+      expect(made, t.key).toEqual({ startOn: FIRST, regDeadline: addDays(FIRST, -1) });
+      tried.push(t.key);
+    }
+    expect(tried).toContain("team-cup");
+    // A cup arrives with no flights, which is what lets its two teams be named (`makeCupTeams`): the first thing Team cup asks.
+    const cup = await of(`${TAG} new team-cup`);
+    expect([cup._count.groups, cup.stages.map((s) => s.type)]).toEqual([0, ["Team Session", "Team Session", "Team Session"]]);
+  }, 120_000);
+
+  it("one nobody offers makes nothing", async () => {
+    const res = await createEventFromAnswers({ create: { ...answers(`${TAG} none`), template: "copy:somebody" } });
+    expect(res).toEqual({ ok: false, error: "Choose one of the starting points." });
+    expect(await prisma.event.count({ where: { name: `${TAG} none` } })).toBe(0);
   });
 });

@@ -35,6 +35,10 @@ export const EVENTS_GUIDE: GuideVariant = {
         },
         {
           kind: "p",
+          text: "Under the four lines are two more ways on. **Start from a template** opens the list of ready-made events: a team cup, four-ball, foursomes, a scramble, skins and the rest, and **Set it up yourself**, which has no rounds. Choose one and it takes the place of **What**, with a line saying what it sets up; the day, the course and the tees stay as the card says them, and the name follows until you give one of your own. A team cup runs over two days, four-balls on the first, unless **Change** on **When** says another number; its two teams are named on Team cup. Saving another answer on **What**, or **Use the standard**, puts the template away. **Start a casual round** leaves this screen for a round between friends, which is no event of the club's.",
+        },
+        {
+          kind: "p",
           text: "**Change** on **Where** offers the other answers: **Two or more courses** (you then tick which of the club's courses; at least two), **The players arrange their own** (no course is set, and each player or group chooses theirs), and **Decide later** (no course yet; the event reads **Required before publishing** until one is added). Each is kept as you chose it, and Event shows it after a reload. To play one other course of your club, choose **Decide later** here and pick the course on Event details.",
         },
         {

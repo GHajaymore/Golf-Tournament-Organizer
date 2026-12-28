@@ -3,7 +3,7 @@ import Link from "@/components/RoomLink";
 import { LOGO_SIZE } from "@/components/Logo";
 import { OrgBrand, type Brand } from "@/components/OrgBrand";
 import type { ShellNav } from "@/lib/nav-shell";
-import { pathOf } from "@/lib/shell-here";
+import { clubScreens } from "@/lib/shell-here";
 import { AccountMenu, type AccountMenuProps } from "./AccountMenu";
 
 /**
@@ -28,14 +28,14 @@ export function TopBar({ brand, club, help, account, here = "" }: TopBarProps & 
         {club.rows.map(
           (r) =>
             r.href && (
-              <Link key={r.key} href={r.href} prefetch={false} className="sh-top-link" aria-current={pathOf(r.href) === here ? "page" : undefined}>
+              <Link key={r.key} href={r.href} prefetch={false} className="sh-top-link" aria-current={clubScreens([r]).includes(here) ? "page" : undefined}>
                 {r.label}
               </Link>
             ),
         )}
       </nav>
       {help?.href && (
-        <Link href={help.href} prefetch={false} className="sh-top-link sh-help" aria-current={pathOf(help.href) === here ? "page" : undefined}>
+        <Link href={help.href} prefetch={false} className="sh-top-link sh-help" aria-current={clubScreens([help]).includes(here) ? "page" : undefined}>
           {help.label}
         </Link>
       )}

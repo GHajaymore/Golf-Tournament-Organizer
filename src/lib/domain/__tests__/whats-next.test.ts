@@ -503,10 +503,10 @@ describe("what's next, S3: one line per event, taken from the event's one job", 
 
 describe("what's next, S3: the places a line may enter an event at (`isJobScreen`)", () => {
   it("accepts a room, a round, a #place and the two dialogs; refuses a URL, another query, another room, or a long string", () => {
-    for (const ok of ["/dashboard", "/dashboard?job=publish", "/dashboard?job=final", "/dashboard#home-share", "/stages?round=r1#needs-strokes", "/entry", "/cup", "/money", "/event"]) {
+    for (const ok of ["/dashboard", "/dashboard?job=publish", "/dashboard?job=final", "/dashboard#home-share", "/stages?round=r1#needs-strokes", "/stages?round=r1&open=close", "/entry", "/cup", "/money", "/event"]) {
       expect(isJobScreen(ok), ok).toBe(true);
     }
-    for (const bad of ["https://example.invalid/dashboard", "//example.invalid", "/dashboard?job=reopen", "/dashboard?x=1", "/access", "/stages?round=../x", "/dashboard#" + "a".repeat(80), "javascript:alert(1)"]) {
+    for (const bad of ["https://example.invalid/dashboard", "//example.invalid", "/dashboard?job=reopen", "/dashboard?x=1", "/access", "/stages?round=../x", "/stages?open=close", "/stages?round=r1&open=delete", "/stages?round=r1&open=close&x=1", "/dashboard#" + "a".repeat(80), "javascript:alert(1)"]) {
       expect(isJobScreen(bad), bad).toBe(false);
     }
   });

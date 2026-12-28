@@ -21,7 +21,7 @@
  */
 import { screenName } from "../nav";
 import { newRoomName } from "../room-names";
-import { heldRoundWords, lastToComeIn } from "./closing-words";
+import { closeRoundHref, heldRoundWords, lastToComeIn } from "./closing-words";
 import { CORRECT_STROKES, GIVE_STROKES, NEEDS_STROKES_ANCHOR } from "./committee-figure";
 import { COPY_WORDS } from "./copied-course";
 import { GUEST_WORDS } from "./guest-entry";
@@ -538,7 +538,7 @@ export function eventNext(input: EventNextInput): EventNext | null {
   const none: JobDoor = { kind: "none" };
   const base = { enabled: true, refusal: null, wayOut: null, quiet: false, roundId: null, interrupt: false } as const;
   const next = st.nextAction;
-  const roundHref = (id: string | undefined) => (id ? `/stages?round=${id}` : "/stages");
+  const roundHref = (id: string) => `/stages?round=${id}`;
 
   let job: NextJob | null = null;
 
@@ -674,7 +674,7 @@ export function eventNext(input: EventNextInput): EventNext | null {
     const allOver = !!week && week.over >= week.matches;
     // Every match is over and the next round has a day of its own still to come: the one thing left here is to close it.
     if (r && heldHere && allOver) {
-      return { ...base, key: "close", text: heldHere, action: ACT_WORDS.closeRound(label), door: go(roundHref(r.id)), roundId: s.roundId, holdsTheNext: true, stop };
+      return { ...base, key: "close", text: heldHere, action: ACT_WORDS.closeRound(label), door: go(closeRoundHref(r.id)), roundId: s.roundId, holdsTheNext: true, stop };
     }
     const sheet = facts.nextSheet;
     // A round that owes its own date (an event of two rounds or more) is asked for the day first (2b): the event's day is only lent to it.
@@ -704,7 +704,7 @@ export function eventNext(input: EventNextInput): EventNext | null {
       const unit = b && here && !b.closed && b.total > 0 && (b.unit === "cards" || b.unit === "sides") ? b.unit : null;
       // A league's round with every match over says so (#1837 with #1832): "not closed yet" alone reads as if a match were still out.
       const text = allOver ? `${label} · every match is finished` : !unit || !b ? `${label} is not closed yet` : b.certified >= b.total ? `${label} · all ${b.total} ${unit} in` : `${label} · ${b.certified} of ${b.total} ${unit} in`;
-      return { ...base, key: "close", text, action: ACT_WORDS.closeRound(label), door: go(roundHref(r.id)), roundId: s.roundId, stop };
+      return { ...base, key: "close", text, action: ACT_WORDS.closeRound(label), door: go(closeRoundHref(r.id)), roundId: s.roundId, stop };
     }
     if (r?.today === "part-played") {
       const text = suspended
@@ -731,13 +731,13 @@ export function eventNext(input: EventNextInput): EventNext | null {
         return { ...base, key: "cards", text: `${b.round} · ${b.certified} of ${b.total} ${unit} in`, action: "Open score entry", door: go("/entry"), roundId: s.roundId, stop };
       }
       if (b.total > 0) {
-        return { ...base, key: "close", text: `${b.round} · all ${b.total} ${unit} in`, action: ACT_WORDS.closeRound(b.round), door: go(roundHref(s.roundId ?? undefined)), roundId: s.roundId, stop };
+        return { ...base, key: "close", text: `${b.round} · all ${b.total} ${unit} in`, action: ACT_WORDS.closeRound(b.round), door: go(s.roundId ? closeRoundHref(s.roundId) : "/stages"), roundId: s.roundId, stop };
       }
     }
     // Every match of the round is over: the round is the committee's to close, as the "ready to close" card says (`roundReadyToClose`).
     // A tie (several games to one result) and a hand-entered round are not counted here, as they are not there.
     if (b && here && !b.closed && b.unit === "matches" && b.total > 0 && b.certified >= b.total) {
-      return { ...base, key: "close", text: `${b.round} · every match is finished`, action: ACT_WORDS.closeRound(b.round), door: go(roundHref(s.roundId ?? undefined)), roundId: s.roundId, stop };
+      return { ...base, key: "close", text: `${b.round} · every match is finished`, action: ACT_WORDS.closeRound(b.round), door: go(s.roundId ? closeRoundHref(s.roundId) : "/stages"), roundId: s.roundId, stop };
     }
     if (r && r.state === "under-way" && b && b.unit !== "cards" && b.unit !== "sides") {
       return { ...base, key: "waiting", text: underWayText, action: null, door: none, quiet: true, roundId: s.roundId, stop };

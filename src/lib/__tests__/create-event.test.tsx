@@ -468,6 +468,73 @@ describe("How is it played? on the two older forms", () => {
   }
 });
 
+describe("two quiet links under the four answers (the Golf Product Lead, 27 Dec 2026)", () => {
+  const list = () => drawn!.find("the list of starting points", (n) => n.nodeName === "SELECT" && n.getAttribute("aria-label") === "Start from");
+  const choose = (value: string) => drawn!.fire(list(), "onChange", { target: { value } });
+  const sent = () => (server.sent[0] as { create: Record<string, unknown> }).create;
+
+  it("says both, once each, and neither is a fifth answer", async () => {
+    const html = words(draw({ door: "new" }));
+    expect(html).toContain("Something else? |Start from a template|: team cup, four-ball, foursomes, scramble, skins.");
+    expect(html).toContain("Just playing with friends? |Start a casual round|.");
+    expect(draw({ door: "new" })).toMatch(/<a href="\/match\/new"[^>]*>Start a casual round<\/a>/);
+    const card = await open();
+    expect(() => list(), "the list is open before it is asked for").toThrow();
+    card.press(card.button("Change What"));
+    expect(card.box.all().filter((n) => n.nodeName === "INPUT" && n.props.type === "radio").map((n) => n.props.value)).toEqual(["one", "more", "knockout", "league"]);
+  });
+
+  it("the way in for a newcomer already has a casual round of its own on the page: it is not said twice", () => {
+    expect(draw({ door: "gate" })).not.toContain("/match/new");
+    expect(draw({ door: "gate" })).toContain("Start from a template");
+  });
+
+  it("a team cup is three presses: the link, the cup, Create; and it keeps the day, the course and the tees", async () => {
+    const card = await open();
+    card.press(card.button("Start from a template"));
+    choose("team-cup");
+    expect(card.text()).toContain("Four-Ball, foursomes & singles — team cup");
+    expect(card.text(), "the chosen one does not say what it sets up").toContain("first to more than half wins the cup");
+    card.press(card.button("Create tournament"));
+    await act(async () => {});
+    expect(sent()).toMatchObject({ kind: "tournament", template: "team-cup", days: 2, firstDay: "2026-12-05", where: "one", name: "Team Cup" });
+    expect(sent().shape).toBeUndefined();
+  });
+
+  it("any of the four answers puts it away, and so does the way back to the standard", async () => {
+    const card = await open();
+    card.press(card.button("Start from a template"));
+    choose("scramble-day");
+    card.press(card.button("Change What"));
+    const radios = card.box.all().filter((n) => n.nodeName === "INPUT" && n.props.type === "radio");
+    expect(radios.filter((n) => n.props.checked), "one of the four is shown as chosen beside a template").toHaveLength(0);
+    card.fire(radios[0], "onChange");
+    card.press(card.button("Save choice"));
+    expect(card.text()).toContain("One round of stroke play");
+    card.press(card.button("Create tournament"));
+    await act(async () => {});
+    expect(sent().template).toBeUndefined();
+    expect(sent()).toMatchObject({ kind: "tournament", days: 1 });
+  });
+
+  it("a day saved after it keeps it; one round offers no second day, and a cup's days can be changed", async () => {
+    const card = await open();
+    card.press(card.button("Start from a template"));
+    choose("scramble-day");
+    card.press(card.button("Change When"));
+    expect(card.text(), "one round cannot be played over two days").not.toContain("More than one day");
+    card.fire(card.find("the first day", (n) => n.nodeName === "INPUT" && n.props.type === "date"), "onChange", { target: { value: "2026-12-12" } });
+    card.press(card.button("Save date"));
+    choose("team-cup");
+    card.press(card.button("Change When"));
+    expect(card.text()).toContain("More than one day");
+    card.press(card.button("Cancel"));
+    card.press(card.button("Create tournament"));
+    await act(async () => {});
+    expect(sent()).toMatchObject({ template: "team-cup", firstDay: "2026-12-12", days: 2 });
+  });
+});
+
 describe("where the create stands", () => {
   it("on Events it comes after the list's panel, never inside it", () => {
     const slot = '<i data-slot=""></i>';
