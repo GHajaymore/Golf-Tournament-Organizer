@@ -46,6 +46,8 @@ const PINNED: [label: string, file: string][] = [
   ["Change my card", "src/components/CertifiedCard.tsx"],
   ["Keep the certified card", "src/components/DeskCertifiedCard.tsx"],
   ["Change it", "src/components/DeskCertifiedCard.tsx"],
+  // The same question before a match confirmed since the page was drawn is changed (27 Dec 2026).
+  ["Keep the confirmed result", "src/lib/domain/confirmation-seen.ts"],
   ["Draw sides automatically", "src/components/TeamsClient.tsx"],
   // A team cup's lineup has one door (H10, 14 Dec 2026).
   ["Remove match", "src/components/CupLineup.tsx"],
