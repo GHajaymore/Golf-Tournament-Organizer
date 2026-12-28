@@ -1,0 +1,41 @@
+[
+  {
+    "what": "F2 the prize list is in the wrong order: worst place first, so it opens on the last player and not the net leader",
+    "file": "src/lib/services/prize-field.ts",
+    "from": "      if (a.place !== null && b.place !== null) return a.place - b.place;",
+    "to": "      if (a.place !== null && b.place !== null) return b.place - a.place;",
+    "spec": "e2e/secretary-run-day.spec.ts",
+    "project": "desktop",
+    "grep": "J9 secretary-finish"
+  },
+  {
+    "what": "F2 the prize list gives every player the place below their own: the net leader is offered as 2nd",
+    "file": "src/lib/services/prize-field.ts",
+    "from": "      ? new Map(standingRows(state).filter(holdsPosition).map((r) => [r.id, r.rank]))",
+    "to": "      ? new Map(standingRows(state).filter(holdsPosition).map((r) => [r.id, r.rank + 1]))",
+    "spec": "e2e/secretary-run-day.spec.ts",
+    "project": "desktop",
+    "grep": "J9 secretary-finish"
+  },
+  {
+    "what": "Ruling 1 field 2: the stroke for tees of a higher par is not given (E plays 7, not 8)",
+    "file": "src/lib/domain/handicap.ts",
+    "from": "  return playingHandicapFrom(courseHcpExact, allowancePct) + parStrokes;",
+    "to": "  return playingHandicapFrom(courseHcpExact, allowancePct) + parStrokes * 0;",
+    "unit": ["src/lib/__tests__/matrix.test.ts"]
+  },
+  {
+    "what": "Ruling 1 field 2: the net countback takes nothing off for the handicap, so the last six gives second place to F",
+    "file": "src/lib/domain/stroke-countback.ts",
+    "from": "  const scaled = (sum: number, card: CountbackCard, n: number) => sum * holes - (card.fractionOf ?? 0) * n;",
+    "to": "  const scaled = (sum: number, card: CountbackCard, n: number) => sum * holes - (card.fractionOf ?? 0) * n * 0;",
+    "unit": ["src/lib/__tests__/matrix.test.ts"]
+  },
+  {
+    "what": "Ruling 1 field 2: the fraction is taken of one stroke fewer than the card was priced with (the par stroke left out)",
+    "file": "src/lib/domain/stroke-countback.ts",
+    "from": "  return { playerId, total: 0, holes: card.gross, fractionOf: playing };",
+    "to": "  return { playerId, total: 0, holes: card.gross, fractionOf: playing - 1 };",
+    "unit": ["src/lib/__tests__/matrix.test.ts"]
+  }
+]
