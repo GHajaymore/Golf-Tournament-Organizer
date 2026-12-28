@@ -427,7 +427,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
       // The launch gate's card fact, from the same reader the launch action refuses on.
       // Not asked for the step alone (`tournamentStepsFor`): a missing card holds launch, it never moves a step.
       opts.setupChecks
-        ? Promise.all(found.map(async (id) => [id, await roundsMissingCards(id)] as const)).then((pairs) => new Map(pairs))
+        ? Promise.all(found.map(async (id) => [id, await roundsMissingCards(id, db)] as const)).then((pairs) => new Map(pairs))
         : new Map<string, Awaited<ReturnType<typeof roundsMissingCards>>>(),
     ]);
 
