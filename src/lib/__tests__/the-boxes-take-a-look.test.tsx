@@ -459,9 +459,9 @@ describe("nobody is sent the new look until a box in it is opened", () => {
     expect(src).toContain('import("../launch/BoxLook").then(({ PublishBoxLook }) => PublishBoxLook)');
     expect(src).toContain("looked ? loadLook() : null");
     expect(src).toContain("usePublishBox(!!publish?.box)");
-    expect(src).toContain("usePublishBox(!!publish.box)");
     // Both presses hand the box the look and its lines as ONE thing, or no look at all.
-    expect(src.match(/look=\{lookOf\(got, publish\.box\)\}/g)).toHaveLength(2);
+    // Every press hands the box the look and its lines as ONE thing, in the one place the box is mounted.
+    expect(src.match(/look=\{lookOf\(got, publish\.box\)\}/g)).toHaveLength(1);
     expect(src).toContain("got.Box && box ? { Box: got.Box, ...box } : null");
     // The lines are the server's answer: the type only, never the rule.
     expect(src).toContain('import type { PublishLines } from "@/lib/domain/publish-lines";');

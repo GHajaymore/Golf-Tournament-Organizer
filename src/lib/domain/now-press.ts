@@ -10,8 +10,8 @@
  *   Make results final, Reopen results
  *                      their dialogs live in the status card until S3 lifts them, so the card keeps those buttons and the
  *                      Now says the line only (the home keeps exactly one button with those words)
- *   the event home     the status card holds the press (its button, or its link to the room), EXCEPT publishing while the new
- *                      Home is shown, which the card hands to the Now (`launchBelongsToShell`, the card's `launchHere`)
+ *   the event home     never: the status card holds the press (its button, or its link to the room), and where the new Home is
+ *                      shown the card's own Dock does (`homeDock`), publishing included
  *   anywhere else      drawn
  *
  * S3 lifts the card's last buttons and deletes the dashboard clause; this is the one place it changes.
@@ -40,7 +40,8 @@ export function nowPressDrawn(a: { door: JobDoor; here: string; homeShown: boole
   if (door.kind === "none") return false;
   if (door.kind === "go" && pathOf(door.href) === here) return false;
   if (door.kind === "press" && door.act !== "publish") return false;
-  if (here === "/dashboard") return door.kind === "press" && a.homeShown;
+  // Home says what is next itself: the status card today, the card's own Dock where the new Home is shown (`homeDock`).
+  if (here === "/dashboard") return false;
   return true;
 }
 

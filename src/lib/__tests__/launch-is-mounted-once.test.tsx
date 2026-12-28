@@ -103,12 +103,16 @@ describe("exactly one Launch control per page, and one Now press", () => {
           const html = pageOf(medal(), refuse, here, home);
           // The job must be publishing, or the cell proves nothing (the fixture is ready).
           expect(setup(medal(), refuse).next.job.key, "the fixture is not at the publish stop").toBe("publish");
-          // Home shown: the Now press draws it everywhere and the card none. Home off: the card draws it on the dashboard, the strip elsewhere.
+          // Home shown: the Now press draws it in every room, and on Home neither the frame nor the card does (the card's own Dock
+          // holds it, `home-dock.test.tsx`). Home off: the card draws it on the dashboard, the strip elsewhere.
+          const onNewHome = home && here === "/dashboard";
           const n = launchControls(html);
           // A refused press in a room is the strip's refusal and way out, never a second button that does nothing.
-          expect(n, html).toBe(refuse && here !== "/dashboard" ? 0 : 1);
-          // The Now press is on the page once, except on the dashboard with Home off, where the card holds the button.
-          expect(nowPresses(html), html).toBe(here === "/dashboard" && !home ? 0 : refuse && here !== "/dashboard" ? 0 : 1);
+          expect(n, html).toBe(onNewHome || (refuse && here !== "/dashboard") ? 0 : 1);
+          // The Now press is on the page once in a room, and never on the dashboard: the card holds the button there, or the Dock.
+          expect(nowPresses(html), html).toBe(here === "/dashboard" || refuse ? 0 : 1);
+          // On the new Home the stepper says nothing of the Now and no lock line; with Home off it says both as it did.
+          if (here === "/dashboard") expect(html.includes('class="ls-now"'), html).toBe(!home);
         });
       }
     }
@@ -154,7 +158,9 @@ describe("who is offered the press", () => {
     expect(nowPressDrawn({ door: { kind: "go", href: "/entry" }, here: "/dashboard", homeShown: true })).toBe(false);
     expect(nowPressDrawn({ door: { kind: "press", act: "final" }, here: "/stages", homeShown: true })).toBe(false);
     expect(nowPressDrawn({ door: { kind: "press", act: "publish" }, here: "/dashboard", homeShown: false })).toBe(false);
-    expect(nowPressDrawn({ door: { kind: "press", act: "publish" }, here: "/dashboard", homeShown: true })).toBe(true);
+    // Where the new Home is shown its own Dock holds the press (`homeDock`), so the frame draws none there either.
+    expect(nowPressDrawn({ door: { kind: "press", act: "publish" }, here: "/dashboard", homeShown: true })).toBe(false);
+    expect(nowPressDrawn({ door: { kind: "press", act: "publish" }, here: "/stages", homeShown: true }), "CONTROL: in a room it is drawn").toBe(true);
   });
 });
 
@@ -289,7 +295,11 @@ describe("the dialog closes when its own link is followed", () => {
     const src = readSource("src", "components", "launch", "LaunchConfirm.tsx");
     expect(bad(src)).toBe(0);
     expect(src, "a followed link no longer closes the dialog").toMatch(LEAVE);
-    expect(readSource("src", "components", "next", "NowPress.tsx")).toMatch(/const confirming = openOn === path;/);
+    const press = readSource("src", "components", "next", "NowPress.tsx");
+    expect(press).toMatch(/const confirming = openOn === path;/);
+    // ...in the one piece of code that mounts the box, which the Now press, the offer and Home's Dock all call.
+    expect(press.match(/createPortal\(/g)).toHaveLength(1);
+    expect(press.match(/usePublishPress\(publish, previewMode\)/g)).toHaveLength(2);
   });
   it("CONTROL: a link that leaves the dialog open is counted", () => {
     expect(bad("<Link href={keep(w.href)}>x</Link>")).toBe(1);

@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { usePathname } from "next/navigation";
 import Link from "@/components/RoomLink";
@@ -43,6 +43,31 @@ function usePublishBox(looked: boolean): [Loaded | null, () => void] {
 
 /** The look as the box takes it: the box and the rule's lines, one hand-in (`PublishLook`), or none. */
 const lookOf = (got: Loaded, box: PublishLines | null): PublishLook | null => (got.Box && box ? { Box: got.Box, ...box } : null);
+
+/**
+ * THE PUBLISH BOX IS MOUNTED BY ONE PIECE OF CODE (K7, H2): the Now press, the offer beside a job and Home's Dock all call this.
+ * `press` opens it on the screen it was pressed on; `box` is the dialog, in the theme's wrapper, or nothing. Keyed to the screen:
+ * the layout is not remounted as she moves, so a dialog left open would cover the screen its own link opens. In the theme's
+ * wrapper, never inside the stepper: its container query is layout containment, which would pin the dialog to the strip.
+ */
+export function usePublishPress(publish: PublishDialog | null, previewMode: ConsoleMode | null): { press: () => void; box: ReactNode } {
+  const path = usePathname();
+  const [openOn, setOpenOn] = useState<string | null>(null);
+  const [got, load] = usePublishBox(!!publish?.box);
+  const confirming = openOn === path;
+  const press = () => {
+    setOpenOn(path);
+    load();
+  };
+  const box =
+    confirming && publish
+      ? createPortal(
+          got ? <got.Dialog summary={publish.summary} launchOpen={publish.launchOpen} lists={publish.lists} drawn={publish.drawn} previewMode={previewMode} look={lookOf(got, publish.box)} onClose={() => setOpenOn(null)} /> : <PanelLoading />,
+          themed(),
+        )
+      : null;
+  return { press, box };
+}
 
 /**
  * Where it is drawn: the Home box, the old phone's one-line strip, the desktop rail (RD-15), or the Now line at the phone's foot (RD-16).
@@ -115,12 +140,8 @@ export function NowPress({
   /** The preview the request is in; the way out stays inside it. */
   previewMode?: ConsoleMode | null;
 }) {
-  // Keyed to the screen: the layout is not remounted as she moves, so a dialog left open would cover the screen its own link opens.
-  const path = usePathname();
   const keep = useKeepingPreview();
-  const [openOn, setOpenOn] = useState<string | null>(null);
-  const [got, load] = usePublishBox(!!publish?.box);
-  const confirming = openOn === path;
+  const { press, box } = usePublishPress(publish, previewMode);
   const door = job.door;
   if (!job.enabled || !job.action) return null;
   if (!nowPressDrawn({ door, here, homeShown })) return null;
@@ -157,22 +178,12 @@ export function NowPress({
     );
   }
 
-  const press = () => {
-    setOpenOn(path);
-    load();
-  };
   return (
     <span data-now-press="" data-act={door.kind === "press" ? door.act : "go"} data-variant={variant}>
       <button type="button" className={cls} onClick={press}>
         {variant === "primary" && <Icon name="paper-plane-tilt" />} {words}
       </button>
-      {/* In the theme's wrapper, never inside the stepper: its container query is layout containment, which would pin the dialog to the strip. */}
-      {confirming &&
-        publish &&
-        createPortal(
-          got ? <got.Dialog summary={publish.summary} launchOpen={publish.launchOpen} lists={publish.lists} drawn={publish.drawn} previewMode={previewMode} look={lookOf(got, publish.box)} onClose={() => setOpenOn(null)} /> : <PanelLoading />,
-          themed(),
-        )}
+      {box}
     </span>
   );
 }
@@ -193,10 +204,8 @@ export function LaunchOffer({
   variant: NowVariant;
   previewMode?: ConsoleMode | null;
 }) {
-  const path = usePathname();
   const keep = useKeepingPreview();
-  const [openOn, setOpenOn] = useState<string | null>(null);
-  const [got, load] = usePublishBox(!!publish.box);
+  const { press, box } = usePublishPress(publish, previewMode);
   const cls = variant === "primary" ? "btn btn-secondary ls-now-press" : PLAIN[variant];
   const words = (
     <>
@@ -222,20 +231,12 @@ export function LaunchOffer({
       </span>
     );
   }
-  const press = () => {
-    setOpenOn(path);
-    load();
-  };
   return (
     <span data-now-press="" data-act="publish" data-variant={variant}>
       <button type="button" className={cls} onClick={press}>
         {words}
       </button>
-      {openOn === path &&
-        createPortal(
-          got ? <got.Dialog summary={publish.summary} launchOpen={publish.launchOpen} lists={publish.lists} drawn={publish.drawn} previewMode={previewMode} look={lookOf(got, publish.box)} onClose={() => setOpenOn(null)} /> : <PanelLoading />,
-          themed(),
-        )}
+      {box}
     </span>
   );
 }
