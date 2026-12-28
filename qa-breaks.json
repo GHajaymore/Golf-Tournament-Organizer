@@ -1,0 +1,279 @@
+[
+ {
+  "what": "K4A-1 a semicolon file is never seen: delimiterOf never answers the semicolon (cases 1, 5; the secretary is told there is no Name column again)",
+  "file": "src/lib/csv.ts",
+  "from": "  if (seen[\";\"] > seen[\",\"] && seen[\";\"] > seen[\"\\t\"]) return \";\";",
+  "to": "  if (seen[\";\"] > seen[\",\"] && seen[\";\"] > seen[\"\\t\"] && seen[\";\"] < 0) return \";\";",
+  "unit": [
+   "src/lib/__tests__/csv-delimiter.test.ts",
+   "src/lib/__tests__/score-import.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/import-names-what-it-could-not-read.audit.test.ts"
+  ],
+  "spec": "e2e/import-refuses-a-doubled-column.spec.ts",
+  "project": "desktop"
+ },
+ {
+  "what": "K4A-2 a tab file is never seen: delimiterOf never answers the tab (case 2, and the score file pasted from a spreadsheet)",
+  "file": "src/lib/csv.ts",
+  "from": "  if (seen[\"\\t\"] > seen[\",\"] && seen[\"\\t\"] > seen[\";\"]) return \"\\t\";",
+  "to": "  if (seen[\"\\t\"] > seen[\",\"] && seen[\"\\t\"] > seen[\";\"] && seen[\"\\t\"] < 0) return \"\\t\";",
+  "unit": [
+   "src/lib/__tests__/csv-delimiter.test.ts",
+   "src/lib/__tests__/score-import.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/import-names-what-it-could-not-read.audit.test.ts"
+  ]
+ },
+ {
+  "what": "K4A-3 the separators are counted inside quotes too (case 5)",
+  "file": "src/lib/csv.ts",
+  "from": "    } else if (!inQuotes && (c === \",\" || c === \";\" || c === \"\\t\")) seen[c] += 1;",
+  "to": "    } else if ((!inQuotes || c !== \"\") && (c === \",\" || c === \";\" || c === \"\\t\")) seen[c] += 1;",
+  "unit": [
+   "src/lib/__tests__/csv-delimiter.test.ts"
+  ]
+ },
+ {
+  "what": "K4A-4 the first row decides the separator, not the heading line",
+  "file": "src/lib/csv.ts",
+  "from": "  const delimiter = delimiterOf(lines[0]);",
+  "to": "  const delimiter = delimiterOf(lines[lines.length > 1 ? 1 : 0]);",
+  "unit": [
+   "src/lib/__tests__/csv-delimiter.test.ts",
+   "src/lib/__tests__/importer-parity.test.ts"
+  ]
+ },
+ {
+  "what": "K4A-5 a tie goes to the semicolon, not the comma (case 6: today's answer changes)",
+  "file": "src/lib/csv.ts",
+  "from": "  if (seen[\";\"] > seen[\",\"] && seen[\";\"] > seen[\"\\t\"]) return \";\";",
+  "to": "  if (seen[\";\"] >= seen[\",\"] && seen[\";\"] > seen[\"\\t\"]) return \";\";",
+  "unit": [
+   "src/lib/__tests__/csv-delimiter.test.ts"
+  ]
+ },
+ {
+  "what": "K4A-6 the member import drops what it could not read in silence again (cases 8, 9, 13, 14)",
+  "file": "src/app/actions/roster.ts",
+  "from": "    unread: linesSaid(unread),",
+  "to": "    unread: linesSaid(unread.slice(0, 0)),",
+  "audit": [
+   "src/lib/__tests__/import-names-what-it-could-not-read.audit.test.ts"
+  ],
+  "spec": "e2e/import-refuses-a-doubled-column.spec.ts",
+  "project": "desktop"
+ },
+ {
+  "what": "K4A-7 the entry import drops what it could not read in silence, so Check the list and the import disagree",
+  "file": "src/app/actions/tournament.ts",
+  "from": "    unread: linesSaid(going.flatMap((line) => (line.notRead ? [line.notRead] : []))),",
+  "to": "    unread: linesSaid(going.flatMap((line) => (line.notRead && line.row < 0 ? [line.notRead] : []))),",
+  "audit": [
+   "src/lib/__tests__/import-names-what-it-could-not-read.audit.test.ts"
+  ]
+ },
+ {
+  "what": "K4A-8 Check the list names no handicap it cannot read: the secretary learns of it only after the import",
+  "file": "src/app/actions/tournament.ts",
+  "from": "      if (!hcp.ok && !p.skip) unread.push(",
+  "to": "      if (!hcp.ok && !p.skip && p.row < 0) unread.push(",
+  "audit": [
+   "src/lib/__tests__/import-names-what-it-could-not-read.audit.test.ts"
+  ]
+ },
+ {
+  "what": "K4A-9 Check the list names the handicap of a row it will not enter (already in the field): nothing of his is left blank",
+  "file": "src/app/actions/tournament.ts",
+  "from": "      if (!hcp.ok && !p.skip) unread.push(",
+  "to": "      if (!hcp.ok) unread.push(",
+  "audit": [
+   "src/lib/__tests__/import-names-what-it-could-not-read.audit.test.ts"
+  ]
+ },
+ {
+  "what": "K4A-10 N/A in the handicap cell is named as not read (case 12): a club whose system writes it down the column is told of every line",
+  "file": "src/lib/csv.ts",
+  "from": "  return saidCell(table, row, \"handicap\");",
+  "to": "  return cell(table, row, \"handicap\");",
+  "unit": [
+   "src/lib/__tests__/csv-delimiter.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/import-names-what-it-could-not-read.audit.test.ts"
+  ]
+ },
+ {
+  "what": "K4A-11 the member import reads a line with more values than headings: 12,4 not quoted makes her 12 (case 3, ruling 8)",
+  "file": "src/app/actions/roster.ts",
+  "from": "    if (tooManyValues(table, row)) {",
+  "to": "    if (tooManyValues(table, row) && at < 0) {",
+  "audit": [
+   "src/lib/__tests__/import-names-what-it-could-not-read.audit.test.ts"
+  ]
+ },
+ {
+  "what": "K4A-12 the entry list reads a line with more values than headings (case 3, ruling 8)",
+  "file": "src/lib/domain/csv-signups.ts",
+  "from": "    if (tooManyValues(table, cols)) return { ...plan, skip: \"too-many-values\" };",
+  "to": "    if (tooManyValues(table, cols) && row < 0) return { ...plan, skip: \"too-many-values\" };",
+  "audit": [
+   "src/lib/__tests__/import-names-what-it-could-not-read.audit.test.ts"
+  ]
+ },
+ {
+  "what": "K4A-13 empty cells after the last column count as values: every line of a spreadsheet's export is left out",
+  "file": "src/lib/csv.ts",
+  "from": "  while (values > 0 && row[values - 1].trim() === \"\") values -= 1;",
+  "to": "  while (values > row.length && row[values - 1].trim() === \"\") values -= 1;",
+  "unit": [
+   "src/lib/__tests__/csv-delimiter.test.ts"
+  ]
+ },
+ {
+  "what": "K4A-14 the member import does not refuse two filled phone columns (case 15): the first is stored and nothing is said",
+  "file": "src/app/actions/roster.ts",
+  "from": "  if (doubled.refusal) return { ...empty, error: doubled.refusal };",
+  "to": "  if (doubled.refusal && doubled.said.length > 0) return { ...empty, error: doubled.refusal };",
+  "audit": [
+   "src/lib/__tests__/import-warns-of-duplicate-columns.audit.test.ts"
+  ],
+  "spec": "e2e/import-refuses-a-doubled-column.spec.ts",
+  "project": "desktop"
+ },
+ {
+  "what": "K4A-15 the entry list does not refuse two filled phone columns (case 15), at Check the list or at the import",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  if (doubled.refusal) return { error: doubled.refusal };",
+  "to": "  if (doubled.refusal && doubled.said.length > 0) return { error: doubled.refusal };",
+  "audit": [
+   "src/lib/__tests__/import-warns-of-duplicate-columns.audit.test.ts"
+  ],
+  "spec": "e2e/import-refuses-a-doubled-column.spec.ts",
+  "project": "desktop"
+ },
+ {
+  "what": "K4A-16 the draft's rule and not the ruling: a file is refused only where one row fills both columns, so Mobile filled in one row of forty goes in (ruling 10)",
+  "file": "src/lib/csv.ts",
+  "from": "    const holding = at.filter((i) => table.rows.some((row) => !saysNothing(row[i] ?? \"\")));",
+  "to": "    const holding = at.filter((i) => table.rows.some((row) => !saysNothing(row[i] ?? \"\") && at.every((j) => !saysNothing(row[j] ?? \"\"))));",
+  "unit": [
+   "src/lib/__tests__/csv-delimiter.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/import-warns-of-duplicate-columns.audit.test.ts"
+  ]
+ },
+ {
+  "what": "K4A-17 a column with nothing in it is read and NOT said (case 16)",
+  "file": "src/lib/csv.ts",
+  "from": "    if (holding.length === 1) {",
+  "to": "    if (holding.length === 1 && at.length < 0) {",
+  "unit": [
+   "src/lib/__tests__/csv-delimiter.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/import-warns-of-duplicate-columns.audit.test.ts"
+  ],
+  "spec": "e2e/import-refuses-a-doubled-column.spec.ts",
+  "project": "desktop"
+ },
+ {
+  "what": "K4A-18 a cell from the file is given back whole, however long it is",
+  "file": "src/lib/domain/left-out-words.ts",
+  "from": "const CELL_SHOWN_MAX = 20;",
+  "to": "const CELL_SHOWN_MAX = 2000;",
+  "unit": [
+   "src/lib/__tests__/csv-delimiter.test.ts"
+  ]
+ },
+ {
+  "what": "K4A-19 Members does not draw the sentence: the action names the handicap and the screen says nothing",
+  "file": "src/components/RosterClient.tsx",
+  "from": "            {unread && <NamesSaid say={unreadFiguresSay(unread, \"members\")} />}",
+  "to": "            {unread && result.imported < 0 && <NamesSaid say={unreadFiguresSay(unread, \"members\")} />}",
+  "unit": [
+   "src/lib/__tests__/who-was-left-out-is-said.test.tsx"
+  ],
+  "spec": "e2e/import-refuses-a-doubled-column.spec.ts",
+  "project": "desktop"
+ },
+ {
+  "what": "K4A-20 Entries does not draw the sentence after the import",
+  "file": "src/components/EntryListAnswer.tsx",
+  "from": "      {result.unread && <NamesSaid say={unreadFiguresSay(result.unread, \"entries\")} />}",
+  "to": "      {result.unread && result.imported < 0 && <NamesSaid say={unreadFiguresSay(result.unread, \"entries\")} />}",
+  "unit": [
+   "src/lib/__tests__/who-was-left-out-is-said.test.tsx"
+  ]
+ },
+ {
+  "what": "K4A-21 an importer splits the heading line by hand again, at commas",
+  "file": "src/app/actions/roster.ts",
+  "from": "  const unknownColumns = table.headers.filter((h, i) => table.columns[i] === null && h !== \"\");",
+  "to": "  const unknownColumns = (csv.split(\"\\n\")[0] ?? \"\").split(\",\").filter((h, i) => table.columns[i] === null && h.trim() !== \"\");",
+  "unit": [
+   "src/lib/__tests__/importer-parity.test.ts"
+  ]
+ },
+ {
+  "what": "K4A-22 a member who had a handicap is not said to keep it (and one who had none is)",
+  "file": "src/app/actions/roster.ts",
+  "from": "      if (notRead && held.handicapSource !== \"none\") unreadKept = true;",
+  "to": "      if (notRead && held.handicapSource === \"none\") unreadKept = true;",
+  "audit": [
+   "src/lib/__tests__/import-names-what-it-could-not-read.audit.test.ts"
+  ]
+ },
+ {
+  "what": "K4A-23 the line named is one too low: the heading is not counted as line 1",
+  "file": "src/lib/domain/left-out-words.ts",
+  "from": "  return { line: row + 2, name: cut(name.trim(), NAME_SHOWN_MAX), cell: cut(cell.trim(), CELL_SHOWN_MAX) };",
+  "to": "  return { line: row + 1, name: cut(name.trim(), NAME_SHOWN_MAX), cell: cut(cell.trim(), CELL_SHOWN_MAX) };",
+  "unit": [
+   "src/lib/__tests__/csv-delimiter.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/import-names-what-it-could-not-read.audit.test.ts"
+  ]
+ },
+ {
+  "what": "K4A-24 every unread line travels and is said, not the first five and a count (case 14)",
+  "file": "src/lib/domain/left-out-words.ts",
+  "from": "const LINES_IN_SIGHT = 5;",
+  "to": "const LINES_IN_SIGHT = 500;",
+  "unit": [
+   "src/lib/__tests__/csv-delimiter.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/import-names-what-it-could-not-read.audit.test.ts"
+  ]
+ },
+ {
+  "what": "K4A-25 Check the list does not draw the handicap it cannot read",
+  "file": "src/components/RegistrationClient.tsx",
+  "from": "              {preview.unread && (",
+  "to": "              {preview.unread && previewRows.length < 0 && (",
+  "spec": "e2e/import-refuses-a-doubled-column.spec.ts",
+  "project": "desktop"
+ },
+ {
+  "what": "K4A-26 Check the list does not draw the line it will leave out",
+  "file": "src/components/RegistrationClient.tsx",
+  "from": "              {preview.tooManyValues && (",
+  "to": "              {preview.tooManyValues && previewRows.length < 0 && (",
+  "spec": "e2e/import-refuses-a-doubled-column.spec.ts",
+  "project": "desktop"
+ },
+ {
+  "what": "K4A-27 the member import names the unread handicap of a line it left out",
+  "file": "src/app/actions/roster.ts",
+  "from": "    if (who.is !== \"member\" && who.is !== \"new\") continue;",
+  "to": "    if (who.is !== \"member\" && who.is !== \"new\") {\n      if (notRead) unread.push(notRead);\n      continue;\n    }",
+  "audit": [
+   "src/lib/__tests__/import-names-what-it-could-not-read.audit.test.ts"
+  ]
+ }
+]
