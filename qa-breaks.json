@@ -1,0 +1,63 @@
+[
+  {
+    "what": "B4: the screen counts places the field does not have",
+    "file": "src/components/RegistrationClient.tsx",
+    "from": "event.capacity - confirmed.length) }",
+    "to": "event.capacity + 999 - confirmed.length) }",
+    "spec": "e2e/whole-roster-in-one-press.spec.ts",
+    "project": "desktop",
+    "grep": "one press puts the whole roster in"
+  },
+  {
+    "what": "B4: the one press is offered after publish",
+    "file": "src/components/RegistrationClient.tsx",
+    "from": "whole={doors.add || doors.bulk ? null : ",
+    "to": "whole={doors.add ? null : ",
+    "unit": [
+      "src/lib/__tests__/locked-actions-have-gated-controls.test.ts"
+    ],
+    "spec": "e2e/whole-roster-in-one-press.spec.ts",
+    "project": "desktop",
+    "grep": "one press puts the whole roster in"
+  },
+  {
+    "what": "B4: the member's own row does not say what to check before the tick",
+    "file": "src/components/RosterPicker.tsx",
+    "from": "rowWhy(c.leftOut) && (",
+    "to": "rowWhy(c.leftOut) === \"never\" && (",
+    "unit": [
+      "src/lib/__tests__/roster-picker-says-it-first.test.tsx"
+    ],
+    "spec": "e2e/whole-roster-in-one-press.spec.ts",
+    "project": "desktop",
+    "grep": "one press puts the whole roster in"
+  },
+  {
+    "what": "B4: the ticks' press is bare again: with no signal the error page takes the screen",
+    "file": "src/components/RosterPicker.tsx",
+    "from": "await inWords(() => addMembersToEvent(ids), A_PRESS)",
+    "to": "await addMembersToEvent(ids)",
+    "unit": [
+      "src/lib/__tests__/roster-picker-says-it-first.test.tsx",
+      "src/lib/__tests__/a-failed-press-keeps-the-screen.test.ts"
+    ],
+    "spec": "e2e/whole-roster-in-one-press.spec.ts",
+    "project": "desktop",
+    "grep": "one press puts the whole roster in"
+  },
+  {
+    "what": "K1b F1: only the number is compared again, so one member swapped for another goes in unseen. RED: \"one made inactive and another added: four again\" (unit) and \"swapped, the number unchanged\" (real rows)",
+    "file": "src/lib/domain/roster-entry.ts",
+    "from": "  take.length === shown.length && take.every((m, i) => m.id === shown[i]);",
+    "to": "  take.length === shown.length && take.every((m, i) => m.id === shown[i] || true);",
+    "unit": [
+      "src/lib/domain/__tests__/roster-entry.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+    ],
+    "spec": "e2e/whole-roster-in-one-press.spec.ts",
+    "project": "desktop",
+    "grep": "one press puts the whole roster in"
+  }
+]
