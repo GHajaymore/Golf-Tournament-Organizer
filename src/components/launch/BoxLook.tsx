@@ -28,9 +28,15 @@ import { useBoxKeyboard } from "./useBoxKeyboard";
  * EACH WEARS THE LOOK ITSELF (`CardLook`) AND SENDS ITS OWN SHEET (`BOX_CSS`): a box is drawn outside the card that opened it, at
  * the foot of the page, where nothing has set the card's colours for it, and a part loaded late brings no style sheet.
  *
- * REFUSED (the design's 3.4; `publishLines(...).stopped`): the line at fault is lit and says "Needs you", the machine's sentence is
- * under the lines, and the one filled press is the machine's way out. Publish is not drawn, on or off, and nothing is promised
- * about what players will see. Which line, which sentence and which way out are handed in; nothing here judges them.
+ * REFUSED (the design's 3.4; `publishLines(...).stopped`): the machine's sentence comes FIRST, over the lines (on a short phone six
+ * lines fill the box, and a sentence under them was under the fold: she saw a lit line and a way out and not why); the line at
+ * fault is lit and says "Needs you"; and the one filled press is the machine's way out. Publish is not drawn, on or off, and
+ * nothing is promised about what players will see. A screen reader is told too: the box is described by the sentence, and its name
+ * ends "needs you" where it otherwise asks. Which line, which sentence and which way out are handed in; nothing here judges them.
+ *
+ * TIMES IS LEFT OUT WHILE A DRAW ON THE SCREEN IS SAVED FIRST. The Times line is the SAVED sheet's, worked on the server; the box
+ * then says the draw on the screen is saved first "and these are the times players are sent". The two would disagree, so the line
+ * stands aside and the sentence says it: a missing line is safe, a false one is not.
  *
  * WHAT A SPEC FINDS IS WHAT IT FOUND: the roles, the dialog's name ("Publish “…” to players?", read whole by a screen reader while
  * the band shows the name once), the headings of the lists and every sentence are today's. The one word that changes is the quiet
@@ -38,9 +44,12 @@ import { useBoxKeyboard } from "./useBoxKeyboard";
  */
 
 const SHEET = { __html: BOX_CSS };
+/** The refusal's own id: the box is described by it, so a reader hears why before the lines. */
+const STOPPED_ID = "launch-dialog-stopped";
 
 export function PublishBoxLook({ boxRef, titleId, summary, lines, stopped, drawFirst, fixed, players, open, refused, pending, keep, onShut, onLeave, onPublish }: PublishBoxParts) {
   const kicker = [summary.dates, summary.course].filter(Boolean).join(" · ");
+  const shown = drawFirst ? lines.filter((l) => l.key !== "times") : lines;
   return (
     <CardLook className="bx-look">
       <style dangerouslySetInnerHTML={SHEET} />
@@ -50,6 +59,7 @@ export function PublishBoxLook({ boxRef, titleId, summary, lines, stopped, drawF
           role="dialog"
           aria-modal="true"
           aria-labelledby={titleId}
+          aria-describedby={stopped ? STOPPED_ID : undefined}
           data-box="publish"
           ref={boxRef}
           tabIndex={-1}
@@ -60,13 +70,18 @@ export function PublishBoxLook({ boxRef, titleId, summary, lines, stopped, drawF
             <h2 className="bx-title" id={titleId}>
               <span className="sr-only">Publish “</span>
               {summary.name}
-              <span className="sr-only">” to players?</span>
+              <span className="sr-only">{stopped ? `” to players: ${STATE_WORD.held.toLowerCase()}` : "” to players?"}</span>
             </h2>
           </div>
           <div className="bx-scroll">
-            {lines.length > 0 && (
+            {stopped && (
+              <p className="bx-stop" id={STOPPED_ID} data-box-stopped="">
+                {stopped.says}
+              </p>
+            )}
+            {shown.length > 0 && (
               <dl className="bx-lines" data-box-lines="">
-                {lines.map((l) => (
+                {shown.map((l) => (
                   <div className={l.lit ? "bx-line bx-lit" : "bx-line"} key={l.key} data-box-line={l.key}>
                     <dt>
                       {l.label}
@@ -78,19 +93,16 @@ export function PublishBoxLook({ boxRef, titleId, summary, lines, stopped, drawF
                     </dt>
                     <dd>{l.value}</dd>
                     {l.change && (
-                      <Link className="bx-change" href={keep(l.change.href)} onClick={onLeave}>
-                        {l.change.says}
-                        <span className="sr-only"> {l.label}</span>
-                      </Link>
+                      <dd>
+                        <Link className="bx-change" href={keep(l.change.href)} onClick={onLeave}>
+                          {l.change.says}
+                          <span className="sr-only"> {l.label}</span>
+                        </Link>
+                      </dd>
                     )}
                   </div>
                 ))}
               </dl>
-            )}
-            {stopped && (
-              <p className="bx-stop" data-box-stopped="">
-                {stopped.says}
-              </p>
             )}
             {!stopped && drawFirst && (
               <p className="bx-first" data-draw-saved-first="">

@@ -17,6 +17,7 @@ const { LaunchConfirm } = await import("@/components/launch/LaunchConfirm");
 const { FinalConfirm, FINAL_SAYS, REOPEN_SAYS } = await import("@/components/launch/FinalConfirm");
 const { PublishBoxLook, FinalBoxLook } = await import("@/components/launch/BoxLook");
 const { BOX_STOPS, boxKey } = await import("@/components/launch/useBoxKeyboard");
+const { BOX_CSS } = await import("@/components/launch/box-sheet");
 
 /**
  * THE PUBLISH BOX AND THE BOXES THAT MAKE THE RESULTS FINAL, IN TWO LOOKS (K7 piece H3, 27 Dec 2026).
@@ -104,6 +105,21 @@ describe("the Publish box in the look handed in", () => {
     expect(html).toContain("<dt>Ties</dt><dd>Countback</dd>");
     expect(count(html, 'class="bx-change"')).toBe(1);
     expect(html).toMatch(/<a [^>]*href="\/players"[^>]*>Change<span class="sr-only"> Players<\/span><\/a>/);
+  });
+  it("a line's group holds a term and its answers and nothing else: Change is in an answer of its own (S6)", () => {
+    const groups = [...html.matchAll(/<div class="bx-line[^"]*"[^>]*>([\s\S]*?)<\/div>/g)].map((m) => m[1]);
+    expect(groups.length, "CONTROL: the lines were read").toBe(LINES.length);
+    for (const g of groups) expect(g.replace(/<dt>[\s\S]*?<\/dt>|<dd>[\s\S]*?<\/dd>/g, ""), g).toBe("");
+    expect(html).toMatch(/<dd>38 confirmed<\/dd><dd><a class="bx-change"/);
+  });
+  it("a link inside a list or the keep offer is a 48 press, as Change and the buttons are (S4)", () => {
+    const rule = (sel: string) => BOX_CSS.slice(BOX_CSS.indexOf(`${sel} {`), BOX_CSS.indexOf("}", BOX_CSS.indexOf(`${sel} {`)));
+    for (const sel of ['[data-look="card"] .bx-part a', '[data-look="card"] .bx-change']) {
+      expect(rule(sel), sel).toContain("min-height: 48px");
+      expect(rule(sel), sel).toContain("display: inline-flex");
+    }
+    // The keep offer is a part too, so its link is under the same rule.
+    expect(readSource("src/components/launch/BoxLook.tsx")).toContain('<p className="bx-first bx-part">');
   });
   it("says the three lists under today's headings, and today's sentence", () => {
     for (const k of ["fixed", "players", "open"] as const) {
@@ -225,9 +241,20 @@ describe("the Publish box, refused: the line at fault, the machine's sentence, a
     expect(count(html, "Needs you")).toBe(1);
   });
 
-  it("the machine's sentence is under the lines, whole", () => {
-    expect(html).toContain(`<p class="bx-stop" data-box-stopped="">${TEES_SAYS}</p>`);
-    expect(html.indexOf("data-box-stopped")).toBeGreaterThan(html.lastIndexOf('class="bx-line'));
+  it("the machine's sentence is whole and comes FIRST, over the lines: on a short phone six lines would put it under the fold (S1)", () => {
+    expect(html).toContain(`<p class="bx-stop" id="launch-dialog-stopped" data-box-stopped="">${TEES_SAYS}</p>`);
+    expect(html.indexOf('class="bx-line'), "CONTROL: lines are drawn").toBeGreaterThan(0);
+    expect(html.indexOf("data-box-stopped")).toBeLessThan(html.indexOf('class="bx-line'));
+    expect(html.indexOf("data-box-stopped")).toBeGreaterThan(html.indexOf('class="bx-scroll"'));
+  });
+
+  it("a screen reader is told it is refused: the box is described by the sentence and its name says needs you (S2)", () => {
+    expect(html).toMatch(/role="dialog"[^>]*aria-describedby="launch-dialog-stopped"/);
+    expect(saidBy(html, "launch-dialog-title")).toBe(`Publish “${NAME}” to players: needs you`);
+    // Not refused: described by nothing, and it asks, as today's does.
+    const free = boxOf(FACTS);
+    expect(free).not.toContain("aria-describedby");
+    expect(saidBy(free, "launch-dialog-title")).toBe(`Publish “${NAME}” to players?`);
   });
 
   it("Publish is not drawn, on or off: the one filled press is the way out, a link, after Not yet", () => {
@@ -253,7 +280,7 @@ describe("the Publish box, refused: the line at fault, the machine's sentence, a
   it("a refusal about something no line holds lights none, and with no way out the foot has Not yet alone", () => {
     const dates = boxOf({ ...FACTS, launch: { enabled: false, refusal: "This tournament has no dates.", wayOut: null } });
     expect(dates).not.toContain("bx-lit");
-    expect(dates).toContain('<p class="bx-stop" data-box-stopped="">This tournament has no dates.</p>');
+    expect(dates).toContain('<p class="bx-stop" id="launch-dialog-stopped" data-box-stopped="">This tournament has no dates.</p>');
     expect(presses(dates)).toEqual(["Not yet"]);
     expect(dates).not.toContain('class="bx-act"');
   });
@@ -264,6 +291,46 @@ describe("the Publish box, refused: the line at fault, the machine's sentence, a
     expect(todays.length, "CONTROL: today's box was read").toBeGreaterThan(2000);
     expect(todays).not.toMatch(/stopped|lines/);
     expect(clean(publishBox())).not.toContain("data-box-stopped");
+  });
+});
+
+describe("a draw on the screen is saved first: the saved sheet's Times line stands aside (T1)", () => {
+  const parts = (over: Partial<ComponentProps<typeof PublishBoxLook>> = {}): ComponentProps<typeof PublishBoxLook> => ({
+    boxRef: { current: null },
+    titleId: "launch-dialog-title",
+    summary: SUMMARY,
+    ...publishLines(FACTS),
+    drawFirst: null,
+    fixed: [],
+    players: LISTS.players,
+    open: null,
+    refused: "",
+    pending: false,
+    keep: (href) => href,
+    onShut: () => {},
+    onLeave: () => {},
+    onPublish: () => {},
+    ...over,
+  });
+  const box = (over: Partial<ComponentProps<typeof PublishBoxLook>> = {}) => drawn(renderToStaticMarkup(<PublishBoxLook {...parts(over)} />));
+
+  it("CONTROL: with no draw on the screen the Times line is drawn", () => {
+    expect(box()).toContain('data-box-line="times"');
+    expect(box()).not.toContain("data-draw-saved-first");
+  });
+  for (const replaces of [false, true]) {
+    it(`a draw saved first (${replaces ? "in place of a saved sheet" : "none saved before"}): no Times line, the sentence says it, the other five stand`, () => {
+      const html = box({ drawFirst: { replaces } });
+      expect(html).not.toContain('data-box-line="times"');
+      expect(html).not.toContain("every 10 minutes");
+      expect(html).toContain("data-draw-saved-first");
+      expect(html).toContain("these are the times players are sent.");
+      expect(lineRows(html).map(([label]) => label)).toEqual(["Players", "Round", "Tees", "Allowance", "Ties"]);
+    });
+  }
+  it("no sheet saved and a draw on the screen: never 'no tee times yet' over a sentence that says times go out", () => {
+    const html = box({ ...publishLines({ ...FACTS, times: { round: "Round 1", groups: [] } }), drawFirst: { replaces: false } });
+    expect(html).not.toMatch(/no tee times yet/i);
   });
 });
 

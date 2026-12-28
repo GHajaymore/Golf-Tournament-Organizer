@@ -11,8 +11,10 @@
  * `[data-look="card"]` (the box wears the look itself, `CardLook`), every colour is a token, and the measures are the kit's
  * scale: 4, 8, 14, 16, 24, 32. `the-card-look-is-scoped.test.ts` reads this text with the card's other sheets.
  *
- * REFUSED: the line at fault wears the warning edge and the words "Needs you" (never the colour alone), and the machine's sentence
- * stands under the lines on the same edge.
+ * REFUSED: the machine's sentence stands first, over the lines, on the warning edge, and the line at fault wears the same edge and
+ * the words "Needs you" (never the colour alone).
+ *
+ * EVERY PRESS IS 48 HIGH: the two buttons, Change, and a link inside a list or the keep offer.
  *
  * A PHONE: a sheet from the bottom, 92% of the height at most; the lines scroll and the two buttons never do, the filled one over
  * the quiet one. A DESK: 600 wide, centred, the filled one last and at the right. The keyboard's order is the same on both: the
@@ -116,7 +118,7 @@ export const BOX_CSS = `
   color: var(--color-text);
 }
 [data-look="card"] .bx-stop {
-  margin: 16px 0 0;
+  margin: 16px 0;
   padding: 14px 16px;
   border-radius: 8px;
   background: var(--color-tint);
@@ -145,6 +147,9 @@ export const BOX_CSS = `
   overflow-wrap: anywhere;
 }
 [data-look="card"] .bx-part a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
   color: var(--color-link);
   font-weight: 650;
   text-decoration: underline;

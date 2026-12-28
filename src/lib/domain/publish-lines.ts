@@ -18,8 +18,11 @@
  *   Allowance   Rounds & formats' Allowance row (`allowanceFace`); a gross round has none, and then the box has no such line;
  *   Ties        Rounds & formats' Ties row; left out where that card has none.
  *
- * A line that has no answer on its own screen is LEFT OUT, never filled with a guess: a missing line is safe, a false one is not.
- * So six is the most, and a net stroke-play medal has all six.
+ * A line is LEFT OUT only where its own screen has no such row (a gross round has no Allowance; a knockout has no Times), never
+ * filled with a guess: a missing line is safe, a false one is not. Where the screen has the row and it is EMPTY, the line says that
+ * screen's own empty words ("Not chosen yet", "No tee times yet", "No rounds yet"): an empty row is an answer, and the one she must
+ * see before she publishes. So six is the most, and a net stroke-play medal has all six. (The box itself leaves Times out while a
+ * draw on the screen is saved first: the saved sheet's times are then not the ones players are sent.)
  *
  * WHERE EACH IS CHANGED is the stop's own room (`eventNext(...).stops`), with the room's own way of asking for a line already open
  * (`?open=tees`, `?open=allowance`, `?round=<id>`). Ties has no Change (the design).
@@ -38,7 +41,7 @@
 import type { NextJob, Stop } from "./event-next";
 import { LAUNCH_WORDS } from "./launch-words";
 import { teesRefusal, type TeesOwed } from "./phase-gate";
-import { drawTimesFrom, type TeeSheetGroup } from "./tee-sheet";
+import { drawTimesFrom, minutesOfTeeTime, type TeeSheetGroup } from "./tee-sheet";
 import type { WayOut } from "./tournament-status";
 
 export type PublishLineKey = "players" | "times" | "round" | "tees" | "allowance" | "ties";
@@ -55,9 +58,12 @@ export const PUBLISH_LINE_WORDS: Record<PublishLineKey, string> = {
 
 /** The link that leaves the box for a line. */
 export const PUBLISH_CHANGE = "Change";
-/** A sheet nobody has saved, and an event with no round: the two answers no other screen words as a line. */
-export const NO_TIMES_YET = "Not made yet";
-export const NO_ROUND_YET = "Not added yet";
+/**
+ * A sheet nobody has saved, and an event with no round: an empty row is an answer, and it is said in its own screen's empty words
+ * (Tee times & draw's "No tee times yet"; "No rounds yet", as the dashboard, Rounds & formats and the board say it).
+ */
+export const NO_TIMES_YET = "No tee times yet";
+export const NO_ROUND_YET = "No rounds yet";
 
 /** One ruled line of the box. */
 export interface PublishLine {
@@ -107,12 +113,31 @@ const pathOf = (href: string) => href.split(/[?#]/)[0];
 const roomOf = (stops: PublishLineFacts["stops"], key: string): string | null => stops.find((s) => s.key === key)?.href ?? null;
 const change = (href: string | null) => (href === null ? null : { says: PUBLISH_CHANGE, href });
 
-/** "Round 1, from 8:00 AM, every 10 minutes": the sheet's first time as it is shown, and its interval where it has one. */
+/**
+ * Whether the sheet really goes off at that interval: every gap between one group and the next off the FIRST group's tee is it.
+ * The interval itself is read off the first two (`drawTimesFrom`, written for a re-draw's defaults), so a sheet with a moved group
+ * or a starter's gap (8:00, 8:10, 8:30) would be told "every 10 minutes"; a time nobody can read is a gap nobody can vouch for.
+ */
+function evenAt(groups: readonly TeeSheetGroup[], interval: number): boolean {
+  const first = groups[0];
+  const offs = groups.filter((g) => g.startHole === first.startHole && (g.half ?? "") === (first.half ?? "")).map((g) => minutesOfTeeTime(g.time));
+  return offs.every((at, i) => {
+    if (at === null) return false;
+    if (i === 0) return true;
+    const before = offs[i - 1];
+    return before !== null && at - before === interval;
+  });
+}
+
+/**
+ * "Round 1, from 8:00 AM, every 10 minutes": the sheet's first time as it is shown, and its interval where the whole sheet keeps
+ * it. No sheet saved: that screen's own empty words, with the round they are about ("Round 1: no tee times yet").
+ */
 function timesSaid(times: NonNullable<PublishLineFacts["times"]>): string {
   const first = times.groups[0];
-  if (!first) return NO_TIMES_YET;
+  if (!first) return times.round ? `${times.round}: ${NO_TIMES_YET.charAt(0).toLowerCase()}${NO_TIMES_YET.slice(1)}` : NO_TIMES_YET;
   const { interval } = drawTimesFrom(times.groups);
-  const every = interval === undefined ? "" : `, every ${interval} ${interval === 1 ? "minute" : "minutes"}`;
+  const every = interval === undefined || !evenAt(times.groups, interval) ? "" : `, every ${interval} ${interval === 1 ? "minute" : "minutes"}`;
   return `${times.round}, from ${first.time}${every}`;
 }
 
@@ -137,7 +162,12 @@ export function publishLines(facts: PublishLineFacts): PublishLines {
           ? "players"
           : null;
 
-  const line = (key: PublishLineKey, value: string, href: string | null): PublishLine => ({ key, label: PUBLISH_LINE_WORDS[key], value, change: change(href), lit: fault === key });
+  // A lit line's Change is the way out's own door: one fault, one door (a round's tees are chosen on the round, not on Event details).
+  const wayOut = facts.launch.wayOut;
+  const line = (key: PublishLineKey, value: string, href: string | null): PublishLine => {
+    const lit = fault === key;
+    return { key, label: PUBLISH_LINE_WORDS[key], value, change: change(lit && wayOut ? wayOut.href : href), lit };
+  };
   const lines: PublishLine[] = [line("players", `${facts.confirmed} confirmed`, entries)];
   if (facts.times) lines.push(line("times", timesSaid(facts.times), draw));
   lines.push(line("round", facts.round ? facts.round.says : NO_ROUND_YET, rounds === null ? null : facts.round ? `${rounds}?round=${encodeURIComponent(facts.round.id)}` : rounds));

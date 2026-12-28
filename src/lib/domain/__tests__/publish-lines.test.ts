@@ -95,7 +95,14 @@ describe("the six lines, each an answer another screen already gives", () => {
     const src = readSource("src/lib/domain/publish-lines.ts");
     expect(src).not.toMatch(/% of|course handicap|Countback|countback|Stroke|Stableford|holes|Match play/);
     const values = [...src.matchAll(/^import (?!type )\{([^}]*)\} from "([^"]+)";/gm)].map((m) => `${m[2]}: ${m[1].replace(/type \w+,?/g, "").replace(/[\s,]+/g, " ").trim()}`);
-    expect(values.sort()).toEqual(["./launch-words: LAUNCH_WORDS", "./phase-gate: teesRefusal", "./tee-sheet: drawTimesFrom"]);
+    expect(values.sort()).toEqual(["./launch-words: LAUNCH_WORDS", "./phase-gate: teesRefusal", "./tee-sheet: drawTimesFrom minutesOfTeeTime"]);
+  });
+
+  it("an empty row says its own screen's empty words: Tee times & draw's and the dashboard's, never words of the box's own", () => {
+    expect(NO_TIMES_YET).toBe("No tee times yet");
+    expect(NO_ROUND_YET).toBe("No rounds yet");
+    expect(readSource("src/app/(app)/foursomes/page.tsx"), "Tee times & draw says it").toContain(`"${NO_TIMES_YET}"`);
+    expect(readSource("src/app/(app)/dashboard/page.tsx"), "the dashboard says it").toContain(`"${NO_ROUND_YET}"`);
   });
 });
 
@@ -116,8 +123,20 @@ describe("Times is the saved sheet's own first time and interval", () => {
     expect(times([group(1, "8:00 AM"), group(2, "8:01 AM")])?.value).toBe("Round 1, from 8:00 AM, every 1 minute");
   });
 
-  it("no sheet saved says so and keeps its Change; a round that takes no sheet has no Times line", () => {
-    expect(times([])).toMatchObject({ value: NO_TIMES_YET, lit: false, change: { href: room(c, "setup-draw") } });
+  it("a sheet that is not even says no interval: a moved group or a starter's gap is not 'every 10 minutes' (T2)", () => {
+    expect(times([group(1, "8:00 AM"), group(2, "8:10 AM"), group(3, "8:30 AM")])?.value).toBe("Round 1, from 8:00 AM");
+    expect(times([group(1, "8:00 AM"), group(2, "8:10 AM"), group(3, "8:20 AM"), group(4, "8:31 AM")])?.value).toBe("Round 1, from 8:00 AM");
+    // A time nobody can read is a gap nobody can vouch for.
+    expect(times([group(1, "8:00 AM"), group(2, "8:10 AM"), group(3, "after lunch")])?.value).toBe("Round 1, from 8:00 AM");
+  });
+
+  it("two tees, each even: the interval is the first group's tee's own, and the other tee's groups are not gaps in it", () => {
+    expect(times([group(1, "8:00 AM", 1), group(2, "8:00 AM", 10), group(3, "8:10 AM", 1), group(4, "8:10 AM", 10), group(5, "8:20 AM", 1)])?.value).toBe("Round 1, from 8:00 AM, every 10 minutes");
+  });
+
+  it("no sheet saved says so, names its round, and keeps its Change; a round that takes no sheet has no Times line (T5)", () => {
+    expect(times([])).toMatchObject({ value: "Round 1: no tee times yet", lit: false, change: { href: room(c, "setup-draw") } });
+    expect(publishLines(factsOf(c, { times: { round: "", groups: [] } })).lines.find((l) => l.key === "times")?.value).toBe(NO_TIMES_YET);
     expect(times(null)).toBeUndefined();
     expect(publishLines(factsOf(c, { times: null })).lines).toHaveLength(5);
   });
@@ -180,6 +199,21 @@ describe("refused: the machine's sentence and its way out, and the line at fault
     const c = draft("stroke", (f) => ({ ...f, teesOwed: owedOn("round") }));
     expect(publishLines(factsOf(c)).stopped?.wayOut?.href).toBe("/stages?round=r1");
     expect(lit(c, { tees: "Not chosen yet" })).toEqual(["tees"]);
+  });
+
+  it("the lit line's Change is the way out's own door: one fault, one door (T3)", () => {
+    const byKey = (c: Cell, over: Partial<PublishLineFacts> = {}) => Object.fromEntries(publishLines(factsOf(c, over)).lines.map((l) => [l.key, l]));
+    const onRound = byKey(draft("stroke", (f) => ({ ...f, teesOwed: owedOn("round") })), { tees: "Not chosen yet" });
+    expect(onRound.tees.change).toEqual({ says: "Change", href: "/stages?round=r1" });
+    const onEvent = byKey(draft("stroke", (f) => ({ ...f, teesOwed: owedOn("event") })), { tees: "Not chosen yet" });
+    expect(onEvent.tees.change?.href).toBe("/event#default-tee");
+    // The lines that are not at fault keep their own rooms.
+    expect(onRound.allowance.change?.href).toBe(`${room(draft(), "setup-rounds")}?open=allowance`);
+    expect(onEvent.players.change?.href).toBe(room(draft(), "setup-entries"));
+    // Refused with no way out: the lit line keeps its own Change.
+    const c = draft("stroke", (f) => ({ ...f, teesOwed: owedOn("event") }));
+    const none = byKey(c, { tees: "Not chosen yet", launch: { ...launchOf(c), wayOut: null } });
+    expect(none.tees).toMatchObject({ lit: true, change: { href: `${room(c, "setup-details")}?open=tees` } });
   });
 
   it("no dates: the box is stopped and no line is lit, because no line holds the dates", () => {
