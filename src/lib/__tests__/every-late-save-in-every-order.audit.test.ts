@@ -526,7 +526,7 @@ describe("ROW 69: a save held on the way arrives after the card was opened again
     again.press(the3rd(6));
     const landed = await answered(() => door.save(again.sent(), knows));
     const before = await own.holds();
-    expect({ ok: landed.ok, third: before.card[THIRD], writes: before.writeNo - drawn.writeNo }, `CONTROL: the 6 landed, in one write (${said(landed)})`).toEqual({ ok: true, third: 6, writes: 1 });
+    expect({ ok: landed.ok, third: before.card[THIRD], writes: before.writeNo - drawn.writeNo, told: (landed.writeNo ?? -1) - drawn.writeNo }, `CONTROL: the 6 landed, in one write, and the page was told that write's number (${said(landed)})`).toEqual({ ok: true, third: 6, writes: 1, told: 1 });
     const late = await answered(() => door.save(held, knows));
     const after = await own.holds();
     return { late, third: after.card[THIRD], writes: after.writeNo - drawn.writeNo, card: after.card };

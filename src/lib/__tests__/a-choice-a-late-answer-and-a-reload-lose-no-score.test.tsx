@@ -305,10 +305,17 @@ describe.each([ROUND_CODE, MY_CARD, PARTNER, MATCH_CARD, TAPPED].flatMap((d) => 
   const row69 = "hole 2 was changed on the open page and that landed, and only then does the first save reach the club: the change stands";
   if ([ROUND_CODE.key, MY_CARD.key, PARTNER.key].includes(d.key)) {
     (told ? it : it.fails)(told ? `row 69: ${row69}` : `row 69, KNOWN LIMIT (LOW, 28 Dec 2026), a page that says no order: ${row69}`, async () => {
-      const first = await leftWithOneOut();
-      await enter(2, y);
-      await theRestLands(first);
-      expect(club.held, "CONTROL: the change landed").toEqual([n, y, n, n]);
+      let first: Awaited<ReturnType<typeof leftWithOneOut>>;
+      try {
+        first = await leftWithOneOut();
+        await enter(2, y);
+        await theRestLands(first);
+        expect(club.held, "CONTROL: the change landed").toEqual([n, y, n, n]);
+      } catch (lost) {
+        // An expected failure is green whatever line throws. A control that does not hold ends that row here, and a row that ends is red.
+        if (told) throw lost;
+        return;
+      }
       await doing(first.answer);
       await settle();
       expect(club.held).toEqual([n, y, n, n]);
