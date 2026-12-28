@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { TeamStandingsTable } from "@/components/TeamLeaderboard";
 import type { TeamStanding } from "@/lib/services/teams";
+import { drawnWords } from "./drawn-words";
 
 /**
  * THE TEAM BOARD PRINTS "—" FOR A FIGURE THE CARD COULD NOT WORK (P44-B1b, gate 1 finding B1).
@@ -20,7 +21,7 @@ const side = (over: Partial<TeamStanding>): TeamStanding => ({
 function cells(rows: TeamStanding[], basis: "gross" | "net" | "stableford") {
   const html = renderToStaticMarkup(<TeamStandingsTable basis={basis} rows={rows} roundClosed={false} />);
   const row = html.split("<tbody>")[1].split("</tr>")[0];
-  return [...row.matchAll(/<td[^>]*>(.*?)<\/td>/gs)].map((m) => m[1].replace(/<[^>]+>/g, "").trim());
+  return [...row.matchAll(/<td[^>]*>(.*?)<\/td>/gs)].map((m) => drawnWords(m[1]).trim());
 }
 
 describe("the team board's figures the card could not work", () => {

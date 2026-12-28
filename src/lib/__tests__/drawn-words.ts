@@ -8,6 +8,16 @@ export function drawnWords(html: string): string {
   return before + tags.map((t) => t.slice(t.indexOf(">") + 1)).join("");
 }
 
+/**
+ * REACT'S COMMENT THAT BEGINS AT `at`, walked to its "-->" as the words below are: what it holds, and where the page goes on. Null: no
+ * comment begins there, or it never ends. For a reader that keeps the comments (`pressable.ts`), so that none matches one by a pattern.
+ */
+export function commentAt(html: string, at: number): { holds: string; ends: number } | null {
+  if (!html.startsWith("<!--", at)) return null;
+  const end = html.indexOf("-->", at + 4);
+  return end < 0 ? null : { holds: html.slice(at + 4, end), ends: end + 3 };
+}
+
 /** The five characters React writes another way, in a text and in an attribute. */
 const WRITTEN: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', "#x27": "'" };
 
