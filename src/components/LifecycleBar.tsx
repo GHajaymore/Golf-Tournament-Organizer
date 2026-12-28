@@ -279,9 +279,15 @@ export function LifecycleBar({
     if (!url.searchParams.has("job")) return;
     const wants = openJob === "publish" ? "launch" : openJob === "final" ? "complete" : "reopen";
     if (press.kind === "move" && press.action.enabled && press.action.kind === wants) pressMove(press.action);
-    url.searchParams.delete("job");
-    // The browser's own record of the page is kept: written over with nothing, Back changed the address and left the other room on the screen.
-    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+    // ONCE THE ROUTER IS AWAKE, and with nothing for the state: its own `replaceState` then keeps the browser's record of the page AND takes
+    // the clean address for its own. Before it is awake (now) that record is lost, and Back changed the address and left the other room on
+    // the screen; handed the record, the router keeps the old address, and the next save on Home put the word back.
+    setTimeout(() => {
+      const now = new URL(window.location.href);
+      if (!now.searchParams.has("job")) return;
+      now.searchParams.delete("job");
+      window.history.replaceState(null, "", `${now.pathname}${now.search}${now.hash}`);
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
   }, []);
 
