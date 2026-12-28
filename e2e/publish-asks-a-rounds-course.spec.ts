@@ -366,8 +366,9 @@ walk("PC24: the save's answer lost once: the screen never says the ask is answer
 
 walk("24o-6: published, a Stableford round added where the course has no stroke index is told at the press; Rounds & formats goes on saying it until the card is whole", "added", DESK, async ({ page, ctx, club, baseURL }) => {
   // A published GROSS medal at its own course, whose card has its pars and no stroke index: a gross round needs the pars alone.
+  // Eighteen zeros, as the directory stores such a course: empty text is no card at all, for a gross round too (`lib/courses.ts`).
   const links = await prisma.course.create({
-    data: { organizationId: club.orgId, name: `${club.mark} Links`, city: "", pars: JSON.stringify(CARD_PARS), yards: JSON.stringify(new Array(18).fill(380)), strokeIndex: "" },
+    data: { organizationId: club.orgId, name: `${club.mark} Links`, city: "", pars: JSON.stringify(CARD_PARS), yards: JSON.stringify(new Array(18).fill(380)), strokeIndex: JSON.stringify(new Array(18).fill(0)) },
   });
   const day = addDays(dayIn(ZONE), 7);
   const { event, stages } = await makeEvent(club, "Spring Medal", {

@@ -29,6 +29,12 @@ const RUN = randomBytes(4).toString("hex");
 const LINKS = `${TAG} links`;
 const PAR_70 = [4, 4, 3, 4, 4, 4, 3, 4, 5, 4, 4, 3, 4, 4, 4, 3, 4, 5];
 const INDEX = [7, 15, 3, 11, 1, 17, 5, 13, 9, 10, 4, 16, 2, 12, 8, 18, 6, 14];
+/**
+ * PARS AND NO INDEX, AS A CARD A GROSS ROUND CAN BE SCORED ON: eighteen zeros, which is how the directory stores a course whose source
+ * had pars and no index. "Is this a card" asks for par AND stroke index, each a list of 9 or 18 (`lib/courses.ts`), so the empty
+ * text the other rows stage is no card for ANY round, a gross one included; the zeros are a card that gives no strokes (`usableFor`).
+ */
+const NO_INDEX = new Array<number>(18).fill(0);
 
 let made = 0;
 const f = {} as { club: string; email: string; org: string; course: string; event: string };
@@ -129,11 +135,16 @@ describe("a published tournament, and its course has pars and no stroke index", 
     expect(await rounds()).toBe(4);
   });
 
-  inAClub("ADDED 3: a gross medal needs the pars alone, and nothing is said", {}, async () => {
+  inAClub("ADDED 3: a gross medal needs the pars alone, and nothing is said; a Stableford round added after it is told", { index: NO_INDEX }, async () => {
     const answer = await addStage("Stroke Play Round");
     expect(answer.error).toBeUndefined();
     expect(answer.said).toBeUndefined();
     expect(await rounds()).toBe(2);
+    const added = await prisma.stage.findFirstOrThrow({ where: { eventId: f.event, position: 1 }, select: { format: true, scoringBasis: true } });
+    expect(added, "CONTROL: the round added repeats the last one, a gross medal").toEqual({ format: "Stroke Play", scoringBasis: "gross" });
+    // CONTROL: the card is not whole. The same course cannot score a round that gives strokes, and that one is told.
+    const net = await addStage("Stroke Play Round", { format: "Stableford" });
+    expect(net.said).toBe(`Round 3 is added. It can't take scores yet: ${CARD}. Add the card in the course library on Event details, or choose another course for the round.`);
   });
 });
 
