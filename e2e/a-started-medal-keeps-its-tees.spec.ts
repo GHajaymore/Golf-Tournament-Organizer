@@ -3,7 +3,10 @@ import { watchPageErrors } from "./page-errors";
 import { prisma, makeClub, dropClub, makeEvent, returnCard, signIn, centre, CARD_PARS, type Club } from "./rounds-fixture";
 import { live } from "./live";
 import { pageSidewaysPx } from "./overflow";
+import { openDisclosure } from "./console";
 import { EventScreen } from "./console/event";
+import { faceDrawn } from "./console/which";
+import { pressRadio } from "./press-radio";
 
 /**
  * THE TOURNAMENT'S TEES CHANGED WHILE A MEDAL IS UNDER WAY (N6f, the Golf Product Lead, 22 Dec 2026): the press is TAKEN,
@@ -178,29 +181,48 @@ test("the tournament's tees changed while a medal is under way: taken, the ruled
     // ── Event details: the policy shut, Played from open ────────────────
     await page.goto(`/event?bust=${Date.now()}`);
     const box = page.locator("#default-tee");
-    await expect(box, "Event details draws no Played from").toHaveCount(1, { timeout: 30_000 });
+    const face = await faceDrawn("Event details", { old: box, new: screen.root() });
     const policy = page.getByRole("group", { name: "Who may play other tees" }).getByRole("radio");
-    await expect(policy, "who may play other tees does not draw its three choices").toHaveCount(3);
-    for (let i = 0; i < 3; i++) await expect(policy.nth(i), `who may play other tees: choice ${i + 1} is offered after Round 1's first card`).toBeDisabled();
-    await expect(page.getByTestId("default-tee-door"), "the shut policy does not say why").toContainText(FROZEN);
+    /** The new look: who may play other tees is a fixed line with no Change, its reason once under the card, and the tees line is open. */
+    const policyLineShut = async (when: string) => {
+      await screen.ready();
+      await openDisclosure(screen.customise());
+      await expect(screen.row("other-tees"), `who may play other tees is not fixed ${when}`).toHaveAttribute("data-row-state", "locked");
+      await expect(screen.changePress("other-tees"), `who may play other tees may be changed ${when}`).toHaveCount(0);
+      await expect(screen.lockNotes().filter({ hasText: FROZEN }), "the shut policy does not say why").toHaveCount(1);
+    };
+    if (face === "new") {
+      await policyLineShut("after Round 1's first card");
+      await expect(screen.changePress("tees"), "the event's tees are shut, though Round 1 keeps its own (N6f)").toBeEnabled();
+      await screen.change("tees");
+      await pressRadio(screen.tee("Blue"));
+      await expect(screen.save("tees")).toBeEnabled();
+      await screen.save("tees").click();
+    } else {
+      await expect(box, "Event details draws no Played from").toHaveCount(1, { timeout: 30_000 });
+      await expect(policy, "who may play other tees does not draw its three choices").toHaveCount(3);
+      for (let i = 0; i < 3; i++) await expect(policy.nth(i), `who may play other tees: choice ${i + 1} is offered after Round 1's first card`).toBeDisabled();
+      await expect(page.getByTestId("default-tee-door"), "the shut policy does not say why").toContainText(FROZEN);
 
-    await centre(box);
-    await expect(box, "Played from is shut, though Round 1 keeps its tees (N6f)").toBeEnabled();
-    await expect(page.getByTestId("played-from-door"), "Played from says a reason it does not have").toHaveCount(0);
-    await live(box);
-    await box.selectOption(blue.id);
-    const save = page.getByRole("button", { name: /^Save settings/ }).first();
-    await centre(save);
-    await expect(save).toBeEnabled();
-    await save.click();
+      await centre(box);
+      await expect(box, "Played from is shut, though Round 1 keeps its tees (N6f)").toBeEnabled();
+      await expect(page.getByTestId("played-from-door"), "Played from says a reason it does not have").toHaveCount(0);
+      await live(box);
+      await box.selectOption(blue.id);
+      const save = page.getByRole("button", { name: /^Save settings/ }).first();
+      await centre(save);
+      await expect(save).toBeEnabled();
+      await save.click();
+    }
     await expect
       .poll(async () => (await prisma.event.findUniqueOrThrow({ where: { id: made.event.id } })).defaultTeeId, { timeout: 20_000, message: "Played from was not stored" })
       .toBe(blue.id);
     const said = page.getByRole("status").filter({ hasText: "Saved: Blue" });
-    await expect(said, "the press does not say what it did, in the ruled words").toHaveText(SAID, { timeout: 20_000 });
+    await expect(said, "the press does not say what it did, in the ruled words").toHaveText(face === "new" ? `Tees saved for this event. ${SAID}` : SAID, { timeout: 20_000 });
     await centre(said);
     await expect(said, "the answer is not on the screen").toBeInViewport();
     await expect(page.locator('[role="alert"]:not(#__next-route-announcer__)').filter({ hasText: /frozen off its tees|Couldn/ }), "the press was refused").toHaveCount(0);
+    if (face === "new") await expect(screen.refusal(), "the press was refused").toHaveCount(0);
     expect(await pageSidewaysPx(page), "the answer pushes the page sideways").toBeLessThanOrEqual(0);
 
     // What was stored: Round 1 kept on White, Round 2 left to follow the tournament, the policy unmoved.
@@ -214,10 +236,16 @@ test("the tournament's tees changed while a medal is under way: taken, the ruled
 
     // ── a fresh load: Blue is what the box shows, the policy still shut ─
     await page.goto(`/event?bust=${Date.now()}`);
-    await expect(box).toHaveCount(1, { timeout: 30_000 });
-    await expect(box, "Played from does not show what was stored").toHaveValue(blue.id);
-    await expect(box).toBeEnabled();
-    await expect(policy.first(), "who may play other tees opened after the press").toBeDisabled();
+    if ((await faceDrawn("Event details, loaded again", { old: box, new: screen.root() })) === "new") {
+      await policyLineShut("after the press");
+      await screen.change("tees");
+      await expect(screen.tee("Blue"), "the tees line does not show what was stored").toBeChecked();
+    } else {
+      await expect(box).toHaveCount(1, { timeout: 30_000 });
+      await expect(box, "Played from does not show what was stored").toHaveValue(blue.id);
+      await expect(box).toBeEnabled();
+      await expect(policy.first(), "who may play other tees opened after the press").toBeDisabled();
+    }
 
     expect(errors, "the page threw").toEqual([]);
   } finally {

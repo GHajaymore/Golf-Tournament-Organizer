@@ -3,6 +3,7 @@ import { END_EARLY } from "../src/lib/domain/lifecycle-track";
 import { LAUNCH_WORDS } from "../src/lib/domain/launch-words";
 import { expectScopeLock, LOCKED_COMPLETED, LOCKED_LIVE } from "./expect-tournament-locks";
 import { openDisclosure } from "./console/index";
+import { trackDrawn } from "./console/track";
 
 /**
  * WHAT THE TOURNAMENT SAYS, ASKED OF EVERY PANEL THAT SAYS IT (state machine
@@ -173,13 +174,15 @@ export async function expectTournamentSays(page: Page, says: TournamentSays): Pr
  */
 async function expectTrackSays(page: Page, says: TournamentSays): Promise<void> {
   // THE TRACK, ON HOME (the stepper, on for good since 10 Dec 2026). The set-up rail and the journey card it replaced are deleted
-  // (B5), so the count and the part are asked of the track, on the page already open: the event home draws it in full.
+  // (B5), so the count and the part are asked of the track, on the page already open: the event home draws it in full, itself or, at
+  // a desk in the new frame, in the rail beside it (`trackDrawn`). The Now box is the page's own in both.
   const track = page.locator("section.ls:not(.ls-folded)");
-  const head = track.locator(".ls-title");
+  const { head, stops } = await trackDrawn(page);
   await expect(head, "the event home draws no track").toHaveText(/^(Set up|Play|Finish) · \d+ of \d+ done/, { timeout: 30_000 });
   const count = /^(Set up|Play|Finish) · (\d+) of (\d+) done/.exec(squash(await head.innerText()))!;
   const [part, done, of] = [count[1], Number(count[2]), Number(count[3])];
-  const setupStops = track.locator('[data-group="setup"] li.ls-stop');
+  await expect(head, "the track's count is not on the screen").toBeVisible();
+  const setupStops = stops("setup");
   if (says.setup && "holds" in says.setup) {
     // A step holds launch: the track counts Set up with that step and Launch both still open, and the step the checklist names
     // is not Done on the track (one answer).
@@ -206,12 +209,12 @@ async function expectTrackSays(page: Page, says: TournamentSays): Promise<void> 
     const now = squash(await track.locator(".ls-now-kick").innerText()).toLowerCase();
     expect(now, `the track's Now (${now}) is not the interrupt's stop`).toContain(says.interrupt.stop.toLowerCase());
     await expect(track.locator(".ls-now-text"), "the track's Now does not say the interrupt").toContainText(says.interrupt.text);
-    const open = track.locator('[data-group="setup"] li.ls-stop[data-state="todo"], [data-group="setup"] li.ls-stop[data-state="now"]');
+    const open = setupStops.and(page.locator('[data-state="todo"], [data-state="now"]'));
     await expect(open, "a launched tournament has a set-up stop open besides the interrupt's").toHaveCount(1);
     await expect(open.first(), "the open set-up stop is not the interrupt's").toHaveAttribute("data-state", "now");
   } else if (says.setup === null) {
     expect(part, "a launched tournament's track still counts Set up").not.toBe("Set up");
-    await expect(track.locator('[data-group="setup"] li.ls-stop[data-state="todo"], [data-group="setup"] li.ls-stop[data-state="now"]'), "a launched tournament has a set-up stop open").toHaveCount(0);
+    await expect(setupStops.and(page.locator('[data-state="todo"], [data-state="now"]')), "a launched tournament has a set-up stop open").toHaveCount(0);
   }
   if (says.part) expect(part, "the track's head counts another part").toBe(says.part);
 }

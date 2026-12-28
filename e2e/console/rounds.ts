@@ -1,6 +1,7 @@
 import { expect } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 import { openDisclosure, openScreen } from "./index";
+import { faceDrawn } from "./which";
 
 /**
  * ROUNDS & FORMATS, THE REDESIGNED SCREEN (RD-08), as a person drives it: a page object so every spec that ports a Rounds job writes
@@ -127,4 +128,12 @@ export class RoundsScreen {
   async scoringTile(): Promise<Locator> {
     return (await this.change("who-scores")).locator("[data-scoring-tile]");
   }
+}
+
+/** Rounds & formats is open, at the address everybody has: the new card, live, where it is drawn; null where it is still the old cards. */
+export async function newRoundsDrawn(page: Page): Promise<RoundsScreen | null> {
+  const card = new RoundsScreen(page);
+  if ((await faceDrawn("Rounds & formats", { old: page.locator('main [id^="round-"]'), new: card.root() })) === "old") return null;
+  await card.ready();
+  return card;
 }

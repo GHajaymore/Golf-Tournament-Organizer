@@ -3,6 +3,7 @@ import { test, expect } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { statusFixture, prisma } from "./status-fixture";
 import { openDisclosure } from "./console";
+import { faceDrawn } from "./console/which";
 import { pageSidewaysPx } from "./overflow";
 import { eventNoLongerThere } from "./open-event-gone";
 import { clubToday } from "../src/lib/domain/club-clock";
@@ -32,6 +33,8 @@ const ZONE = process.env.E2E_TZ || "America/New_York";
 const NEW = "?stepper=1&build=1";
 /** The bar (56) and the page's own air (20), and a little for a font. The strip and the event bar it replaces took 127 by reading. */
 const ABOVE_A_ROOM = 80;
+/** What stood above Entries before the frame, measured here on the plain address while it had none (28 Dec 2026): a desk's, a phone's. */
+const BEFORE_THE_FRAME = { wide: 129, phone: 188 } as const;
 
 const isWide = (page: Page) => (page.viewportSize()?.width ?? 0) > 820;
 
@@ -69,11 +72,20 @@ test("she moves by the rail, opens another event from it, and finds the rest beh
     const page = await f.ctx.newPage();
     watchPageErrors(page, errors);
 
-    // AS EVERYBODY HAS IT: no frame, at any size, and the strip is where it was.
+    // AS EVERYBODY HAS IT, while the frame is only a preview: no frame, at any size, and the strip is where it was. Once a room is on
+    // for everybody the plain address has the frame, whole: its bar and no strip under it, and "before" is the figure written above.
     await page.goto(`/registration?bust=${Date.now()}`);
-    await expect(page.locator("section.ls.ls-folded"), "the plain address lost its strip").toBeVisible({ timeout: 30_000 });
-    await expect(page.locator(".sh-bar"), "the frame is drawn for everybody").toHaveCount(0);
-    const before = await aboveTheRoom(page);
+    const strip = page.locator("section.ls.ls-folded");
+    const face = await faceDrawn("Entries' frame", { old: strip, new: page.locator(isWide(page) ? ".sh-bar" : ".sp-top") });
+    let before: number = BEFORE_THE_FRAME[isWide(page) ? "wide" : "phone"];
+    if (face === "new") {
+      await expect(page.locator(isWide(page) ? ".sh-rail" : ".sp-foot"), "the plain address has half a frame").toBeVisible();
+      await expect(strip, "the plain address draws the strip under the frame").toBeHidden();
+    } else {
+      await expect(strip, "the plain address lost its strip").toBeVisible({ timeout: 30_000 });
+      await expect(page.locator(".sh-bar"), "the frame is drawn for everybody").toHaveCount(0);
+      before = await aboveTheRoom(page);
+    }
 
     if (!isWide(page)) {
       // A PHONE HAS A FRAME OF ITS OWN on a new-look room (RD-16, `phone-frame.spec.ts`), and none of the desktop's.

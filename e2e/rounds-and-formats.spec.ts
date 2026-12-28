@@ -18,7 +18,7 @@ import {
   NAMES,
   CARD_PARS,
 } from "./rounds-fixture";
-import { RoundsScreen } from "./console/rounds";
+import { RoundsScreen, newRoundsDrawn } from "./console/rounds";
 import { live } from "./live";
 import { pressRadio } from "./press-radio";
 
@@ -92,8 +92,9 @@ test("a round's format is changed on its card and kept, and a round with a card 
     const stored = async (i: number) => prisma.stage.findUniqueOrThrow({ where: { id: stages[i].id } });
 
     await gotoStages(page);
-    let card = await openRound(page, stages[0].id);
-    const picker = card.getByLabel("Format for Round 1");
+    let rounds = await newRoundsDrawn(page);
+    let card = rounds ? await rounds.change(rounds.round("Round 1")) : await openRound(page, stages[0].id);
+    const picker = card.getByLabel(rounds ? "Format" : "Format for Round 1", { exact: rounds !== null });
     await expect(picker).toHaveValue("Stroke Play");
     // Only what a stroke round can be scored in: match play is a round robin's or a knockout's.
     const offered = await picker.locator("option").evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
@@ -102,28 +103,55 @@ test("a round's format is changed on its card and kept, and a round with a card 
 
     await live(picker);
     await picker.selectOption("Stableford");
+    if (rounds) await rounds.saveAndWait("Save Round 1", "Round 1 saved.");
     await expect.poll(async () => (await stored(0)).format, { message: "the format chosen was not stored" }).toBe("Stableford");
     // A Stableford is played off handicap (`basisFor`): stored net, and said so where Gross / Net was.
     expect((await stored(0)).scoringBasis, "a Stableford round was stored off scratch").toBe("net");
 
     await gotoStages(page);
-    card = await openRound(page, stages[0].id);
-    await expect(card.getByLabel("Format for Round 1"), "the format did not survive a reload").toHaveValue("Stableford");
-    await expect(card.getByText(/Off handicap — points are worked out after each player/)).toBeVisible();
-    await expect(card.getByRole("radiogroup", { name: "Handicap for Round 1" }), "a Stableford is offered Gross").toHaveCount(0);
+    rounds = await newRoundsDrawn(page);
+    if (rounds) {
+      card = await rounds.change(rounds.round("Round 1"));
+      await expect(card.getByLabel("Format", { exact: true }), "the format did not survive a reload").toHaveValue("Stableford");
+      // Scoring speaks for every round: points off handicap for Round 1, and Gross, chosen there, is Round 2's alone.
+      await expect(rounds.row("scoring"), "Scoring does not say Round 1 is points, off handicap").toContainText("Round 1: points, net. Round 2: net.");
+      await pressRadio((await rounds.change("scoring")).getByRole("radio", { name: /^Gross No handicap strokes/ }));
+      await rounds.save("Save scoring").click();
+      await expect.poll(async () => (await stored(1)).scoringBasis, { message: "CONTROL: Gross was stored for no round" }).toBe("gross");
+      expect((await stored(0)).scoringBasis, "a Stableford was put on Gross").toBe("net");
+      await expect(rounds.row("scoring"), "a Stableford reads Gross").toContainText("Round 1: points, net. Round 2: gross.");
+    } else {
+      card = await openRound(page, stages[0].id);
+      await expect(card.getByLabel("Format for Round 1"), "the format did not survive a reload").toHaveValue("Stableford");
+      await expect(card.getByText(/Off handicap — points are worked out after each player/)).toBeVisible();
+      await expect(card.getByRole("radiogroup", { name: "Handicap for Round 1" }), "a Stableford is offered Gross").toHaveCount(0);
+    }
 
     // ── a round with a card in it: its format is NOT changed (J12, state machine PR 7b; the Golf Pro's
     //    Q5 — refused both ways), and the reason is said under the picker, which is shut ──
     await returnCard(event.id, stages[1].id, players[0].id);
+    const why = "Round 2 was scored as Stroke Play; its cards would mean something else. Clear its scores on Score entry first.";
     await gotoStages(page);
-    card = await openRound(page, stages[1].id);
-    const second = card.getByLabel("Format for Round 2");
-    await centre(second);
-    await expect(second, "a played round's format is offered to be changed").toBeDisabled();
-    await expect(second).toHaveValue("Stroke Play");
-    const refused = card.getByTestId("format-door");
-    await expect(refused).toHaveText("Round 2 was scored as Stroke Play; its cards would mean something else. Clear its scores on Score entry first.");
-    await saidBeside(refused, second, "the format of a round with a card in it");
+    rounds = await newRoundsDrawn(page);
+    if (rounds) {
+      // The line opens for the round's day: its format is a sentence with the reason after it, and there is no picker.
+      const line = rounds.round("Round 2");
+      card = await rounds.change(line);
+      const said = card.locator("[data-round-settings-text]");
+      await centre(said);
+      await expect(said).toContainText(`Stroke play, 18 holes. ${why}`);
+      await expect(card.getByRole("combobox", { name: /format/i }), "a played round's format is offered to be changed").toHaveCount(0);
+      await saidBeside(said, line.locator(".c-lab").first(), "the format of a round with a card in it");
+    } else {
+      card = await openRound(page, stages[1].id);
+      const second = card.getByLabel("Format for Round 2");
+      await centre(second);
+      await expect(second, "a played round's format is offered to be changed").toBeDisabled();
+      await expect(second).toHaveValue("Stroke Play");
+      const refused = card.getByTestId("format-door");
+      await expect(refused).toHaveText(why);
+      await saidBeside(refused, second, "the format of a round with a card in it");
+    }
     expect((await stored(1)).format, "a played round's format changed").toBe("Stroke Play");
   } finally {
     await dropClub(mark);
@@ -153,17 +181,31 @@ test("a published round is not made Stableford at a course with no stroke index,
     const stored = async () => prisma.stage.findUniqueOrThrow({ where: { id: stages[0].id }, select: { format: true, scoringBasis: true } });
 
     await test.step("she chooses Stableford: refused under the picker, which goes back, and nothing is written", async () => {
+      const why = `Round 1 stays Stroke Play: ${links.name} has no course card with par and stroke index. Add the card in the course library on Event details, then change the format again.`;
       await gotoStages(page);
+      const rounds = await newRoundsDrawn(page);
+      if (rounds) {
+        // The new look stores nothing until Save: refused beside that press, and the choice she had not saved goes with Cancel.
+        const line = rounds.round("Round 1");
+        const chosen = (await rounds.change(line)).getByLabel("Format", { exact: true });
+        await expect(chosen).toHaveValue("Stroke Play");
+        await live(chosen);
+        await chosen.selectOption("Stableford");
+        await rounds.save("Save Round 1").click();
+        await expect(rounds.refusal(), "the change was not refused in words").toHaveText(why, { timeout: 20_000 });
+        await saidBeside(rounds.refusal(), rounds.save("Save Round 1"), "a format the course card cannot score");
+        expect(await stored()).toEqual({ format: "Stroke Play", scoringBasis: "gross" });
+        await rounds.dock().getByRole("button", { name: "Cancel", exact: true }).click();
+        await expect(line, "the line shows a format the round has not got").toContainText("Stroke play, 18 holes");
+        return;
+      }
       const card = await openRound(page, stages[0].id);
       const picker = card.getByLabel("Format for Round 1");
       await centre(picker);
       await expect(picker).toHaveValue("Stroke Play");
       await live(picker);
       await picker.selectOption("Stableford");
-      const refused = card.getByText(
-        `Round 1 stays Stroke Play: ${links.name} has no course card with par and stroke index. Add the card in the course library on Event details, then change the format again.`,
-        { exact: true },
-      );
+      const refused = card.getByText(why, { exact: true });
       await expect(refused, "the change was not refused in words").toBeVisible({ timeout: 20_000 });
       await saidBeside(refused, picker, "a format the course card cannot score");
       await expect(picker, "the picker shows a format the round has not got").toHaveValue("Stroke Play");
@@ -258,6 +300,36 @@ test("a round's day is moved, and on the free plan a day a week away is refused 
     const playedOn = async (i: number) => (await prisma.stage.findUniqueOrThrow({ where: { id: stages[i].id } })).playedOn;
 
     await gotoStages(page);
+    const rounds = await newRoundsDrawn(page);
+    if (rounds) {
+      // The new look: the day is on the round's line and is stored by its Save; a refusal is said beside that press.
+      const dayOf = async (label: string) => (await rounds.change(rounds.round(label))).getByLabel("Day", { exact: true });
+      let day = await dayOf("Round 1");
+      await expect(day).toHaveValue(first);
+      await day.fill(addDays(first, 1));
+      await rounds.saveAndWait("Save Round 1", "Round 1 saved.");
+      expect(await playedOn(0), "the new day was not stored").toBe(addDays(first, 1));
+      await rounds.reload();
+      await expect(await dayOf("Round 1"), "the day did not survive a reload").toHaveValue(addDays(first, 1));
+      await rounds.dock().getByRole("button", { name: "Cancel", exact: true }).click();
+
+      day = await dayOf("Round 2");
+      await day.fill(addDays(first, 13));
+      await rounds.save("Save Round 2").click();
+      await expect(rounds.refusal(), "a date the plan refuses was not refused in words").toContainText("rounds fall within 7 days", { timeout: 20_000 });
+      await saidBeside(rounds.refusal(), rounds.save("Save Round 2"), "a date outside the free plan's week");
+      expect(await playedOn(1), "the refused date was stored").toBe("");
+      await rounds.dock().getByRole("button", { name: "Cancel", exact: true }).click();
+      day = await dayOf("Round 2");
+      await expect(day, "the refused date stayed in the box").toHaveValue("");
+
+      await day.fill(addDays(first, 5));
+      await rounds.saveAndWait("Save Round 2", "Round 2 saved.");
+      expect(await playedOn(1), "a date within the week was not stored").toBe(addDays(first, 5));
+      await expect(rounds.refusal(), "the refusal stayed after an accepted date").toHaveCount(0);
+      expect(errors, errors.join("\n")).toEqual([]);
+      return;
+    }
     let card = await openRound(page, stages[0].id);
     const day1 = card.getByLabel("Date Round 1 is played");
     await expect(day1).toHaveValue(first);
@@ -500,15 +572,29 @@ test("a handicap set for one round is used in the later eighteen-hole round and 
     const who = players[1];
     const overrideIn = async (i: number) =>
       (await prisma.roundHandicap.findFirst({ where: { stageId: stages[i].id, playerId: who.id } }))?.override ?? null;
+    /** The round's own handicaps: under Customize on its card, or the Handicaps line of the new look with that round chosen. */
+    const handicapsOf = async (i: number) => {
+      const rounds = await newRoundsDrawn(page);
+      if (!rounds) {
+        const card = await openRound(page, stages[i].id);
+        await openCustomize(card);
+        return card;
+      }
+      const line = await rounds.change("handicaps");
+      const which = line.getByLabel("Which round?");
+      await live(which);
+      await which.selectOption(stages[i].id);
+      await expect(line.locator(`[data-round-part="${stages[i].id}"]`), `the handicaps are not Round ${i + 1}'s`).toBeVisible();
+      return line;
+    };
     const editorFor = async (card: ReturnType<typeof page.locator>) => {
-      await openCustomize(card);
       const open = card.getByRole("button", { name: "Change a player's handicap", exact: true });
       await open.click();
       await card.getByRole("button", { name: `Change ${who.name}'s handicap`, exact: true }).click();
     };
 
     await gotoStages(page);
-    let card = await openRound(page, stages[0].id);
+    let card = await handicapsOf(0);
     await editorFor(card);
     await card.getByRole("textbox", { name: "Strokes in Round 1", exact: true }).fill("14");
     await card.getByRole("button", { name: "Save for Round 1", exact: true }).click();
@@ -530,13 +616,11 @@ test("a handicap set for one round is used in the later eighteen-hole round and 
 
     // Read back on the rounds themselves.
     await gotoStages(page);
-    card = await openRound(page, stages[1].id);
-    await openCustomize(card);
+    card = await handicapsOf(1);
     await card.getByRole("button", { name: "Change a player's handicap", exact: true }).click();
     const line = card.locator("div", { has: page.locator("span", { hasText: who.name }) }).last();
     await expect(line, "Round 2 does not say the figure was set for it").toContainText("set for this round, in place of");
-    card = await openRound(page, stages[2].id);
-    await openCustomize(card);
+    card = await handicapsOf(2);
     await card.getByRole("button", { name: "Change a player's handicap", exact: true }).click();
     const nineLine = card.locator("div", { has: page.locator("span", { hasText: who.name }) }).last();
     await expect(nineLine, "the nine says a figure was set for it").not.toContainText("set for this round");
@@ -609,12 +693,19 @@ test("choosing Which nine keeps the tees the round was given on Score entry", as
     // Rounds & formats: Which nine → Back, then → Front.
     for (const nine of ["back", "front"]) {
       await gotoStages(page);
-      const card = await openRound(page, round.id);
-      const which = card.getByLabel("Which nine");
-      await centre(which);
-      await expect(which).toBeEnabled();
-      await live(which);
-      await which.selectOption(nine);
+      const rounds = await newRoundsDrawn(page);
+      if (rounds) {
+        const line = await rounds.change(rounds.round("Round 1"));
+        await pressRadio(line.getByRole("radio", { name: nine === "back" ? "Back nine" : "Front nine" }));
+        await rounds.saveAndWait("Save Round 1", "Round 1 saved.");
+      } else {
+        const card = await openRound(page, round.id);
+        const which = card.getByLabel("Which nine");
+        await centre(which);
+        await expect(which).toBeEnabled();
+        await live(which);
+        await which.selectOption(nine);
+      }
       await expect.poll(async () => (await stored()).nine, { timeout: 20_000, message: `the ${nine} nine was not stored` }).toBe(nine);
       expect((await stored()).teeId, `choosing the ${nine} nine wiped the round's tees`).toBe(blue.id);
     }

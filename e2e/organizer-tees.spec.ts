@@ -5,6 +5,8 @@ import { watchPageErrors } from "./page-errors";
 import { seed, teardown } from "../scripts/seed-club.mjs";
 import { prisma as rfPrisma, makeClub as rfMakeClub, dropClub as rfDropClub, makeEvent as rfMakeEvent, signIn as rfSignIn, CARD_PARS } from "./rounds-fixture";
 import { EventScreen } from "./console/event";
+import { newRoundsDrawn } from "./console/rounds";
+import { faceDrawn } from "./console/which";
 import { pressRadio } from "./press-radio";
 import { openDisclosure } from "./console/index";
 import { live } from "./live";
@@ -204,14 +206,21 @@ test("the organizer sets the tees for the tournament, a flight and one player, a
   /** The round's own handicap list, opened: each player's line of words. */
   const handicapLines = async () => {
     await page.goto(`/stages?bust=${Date.now()}`);
-    const card = page.locator("main .card", { has: page.locator("button", { hasText: /Round 1/ }) }).first();
-    await expect(card, "Rounds & formats has no card for Round 1").toBeVisible();
-    const heading = card.getByText("Handicaps for this round", { exact: true });
-    const customize = card.getByRole("button", { name: /^Customize this round/ });
-    if (!(await customize.isVisible().catch(() => false))) await card.locator("button", { hasText: /Round 1/ }).first().click();
-    // The list is under Customize since 2026-10-16, which starts closed.
-    await openDisclosure(customize);
-    await expect(heading, "the round's card has no handicap list").toBeVisible();
+    const rounds = await newRoundsDrawn(page);
+    let card = page.locator("main .card", { has: page.locator("button", { hasText: /Round 1/ }) }).first();
+    if (rounds) {
+      // The new look: the same list is the Handicaps line, under Customize.
+      await expect(rounds.round("Round 1"), "Rounds & formats has no line for Round 1").toBeVisible();
+      card = await rounds.change("handicaps");
+    } else {
+      await expect(card, "Rounds & formats has no card for Round 1").toBeVisible();
+      const heading = card.getByText("Handicaps for this round", { exact: true });
+      const customize = card.getByRole("button", { name: /^Customize this round/ });
+      if (!(await customize.isVisible().catch(() => false))) await card.locator("button", { hasText: /Round 1/ }).first().click();
+      // The list is under Customize since 2026-10-16, which starts closed.
+      await openDisclosure(customize);
+      await expect(heading, "the round's card has no handicap list").toBeVisible();
+    }
     await card.getByRole("button", { name: "Change a player's handicap", exact: true }).click();
     const out: Record<string, string> = {};
     for (const p of FIELD) {
@@ -283,12 +292,24 @@ test("the organizer sets the tees for the tournament, a flight and one player, a
 
     // ── one set for everyone ─────────────────────────────────────────────────
     await page.goto(`/event?bust=${Date.now()}`);
-    await expect(page.getByText("Who may play other tees", { exact: true }).first(), "Tournament details does not ask who may play other tees").toBeVisible();
-    await expect(page.locator("label", { hasText: /choose their own tees/i }), "a player choosing their own tees is still offered").toHaveCount(0);
-    await page.locator("label", { hasText: "Everyone plays the tournament's tees" }).first().click();
-    const save = page.getByRole("button", { name: /^Save settings/ }).first();
-    await expect(save).toBeEnabled();
-    await save.click();
+    const asksWho = page.getByText("Who may play other tees", { exact: true }).first();
+    const details = new EventScreen(page);
+    if ((await faceDrawn("Event details", { old: asksWho, new: details.root() })) === "new") {
+      await details.ready();
+      const who = await details.change("other-tees");
+      await expect(details.row("other-tees"), "Event details does not ask who may play other tees").toContainText("Who may play other tees?");
+      await expect(page.locator("label", { hasText: /choose their own tees/i }), "a player choosing their own tees is still offered").toHaveCount(0);
+      await pressRadio(who.getByRole("radio", { name: "Everyone plays the tournament's tees" }));
+      await expect(details.save("other-tees")).toBeEnabled();
+      await details.save("other-tees").click();
+    } else {
+      await expect(asksWho, "Tournament details does not ask who may play other tees").toBeVisible();
+      await expect(page.locator("label", { hasText: /choose their own tees/i }), "a player choosing their own tees is still offered").toHaveCount(0);
+      await page.locator("label", { hasText: "Everyone plays the tournament's tees" }).first().click();
+      const save = page.getByRole("button", { name: /^Save settings/ }).first();
+      await expect(save).toBeEnabled();
+      await save.click();
+    }
     await expect
       .poll(async () => (await prisma.event.findUniqueOrThrow({ where: { id: event.id } })).teePolicy, { message: "the tee setting was not stored" })
       .toBe("one");
