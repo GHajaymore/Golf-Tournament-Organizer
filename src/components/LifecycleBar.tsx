@@ -198,10 +198,11 @@ export function LifecycleBar({
    */
   const [refused, setRefused] = useState("");
   /**
-   * THE FINAL BOXES' NEW LOOK (K7, H2 step 8): fetched only where the new Home is shown, as a part of its own (`import()`), so
+   * THE FINAL BOXES' NEW LOOK (K7, H2 step 8): fetched only where the page says the new Home is shown, as a part of its own (`import()`), so
    * today's Home is sent none of it. Until it has arrived the boxes are today's.
    */
-  const homeShown = !!shown?.has("home");
+  // Asked of nobody here: the page already said whether this card stands on the new Home (`launchHere` is false exactly there).
+  const homeShown = !launchHere;
   const [finalLook, setFinalLook] = useState<ComponentType<FinalBoxParts> | null>(null);
   useEffect(() => {
     if (!homeShown) return;

@@ -45,6 +45,7 @@ function homeOf(awaiting: number, homeShown = true): string {
     enabled: status.nextAction!.enabled,
     refusal: status.nextAction!.disabledBecause,
     wayOut: status.nextAction!.wayOut,
+    box: null,
   };
   const press = { mayPress: true, archived: null, homeShown, publish, previewMode: null, shut: [] };
   const t: TournamentJobFacts = { eventId: "e1", name: summary.name, awaitingApproval: awaiting, entriesClose: "", nextSheet: null, board: null, status, startOn: f.startOn, endOn: f.endOn };

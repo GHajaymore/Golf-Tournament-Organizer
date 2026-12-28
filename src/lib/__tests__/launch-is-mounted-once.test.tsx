@@ -63,6 +63,7 @@ function setup(f: TournamentFacts, refuse: boolean) {
     enabled: status.nextAction!.enabled,
     refusal: status.nextAction!.disabledBecause,
     wayOut: status.nextAction!.wayOut,
+    box: null,
   };
   return { status, next, track: trackFrom(next, status), publish };
 }

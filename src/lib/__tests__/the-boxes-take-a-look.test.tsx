@@ -475,7 +475,10 @@ describe("nobody is sent the new look until a box in it is opened", () => {
     expect(src.match(/\blook=/g)).toHaveLength(1);
     expect(src.replace(/\s+/g, " ")).toContain("<FinalConfirm look={finalLook}");
     // Asked of the one switch, and nothing is fetched without it.
-    expect(src).toContain('const homeShown = !!shown?.has("home");');
+    // The card holds no screen condition of its own: the page said it (`launchHere`), from the one switch.
+    expect(src).toContain("const homeShown = !launchHere;");
+    expect(src).not.toMatch(/shown\??\.has\(/);
+    expect(readSource("src/app/(app)/dashboard/page.tsx")).toContain('launchHere={!shown.has("home")}');
     expect(src.replace(/\s+/g, " ")).toMatch(/useEffect\(\(\) => \{ if \(!homeShown\) return; [^]*?import\("\.\/launch\/BoxLook"\)\.then\(\(\{ FinalBoxLook \}\)/);
     expect(src).toContain("useState<ComponentType<FinalBoxParts> | null>(null)");
     expect(src).not.toMatch(/from "\.\/launch\/BoxLook"/);
