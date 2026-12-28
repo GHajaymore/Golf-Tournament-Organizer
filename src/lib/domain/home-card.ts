@@ -8,6 +8,7 @@
  *
  * PURE: no clock, no I/O, every argument required.
  */
+import { jobRefused } from "./now-press";
 import { GROUP_WORDS, countWords, groupCount, type EventNext, type Stop, type StopFamily, type StopGroup } from "./event-next";
 
 /* ------------------------------------------------------------------ the totals */
@@ -79,7 +80,7 @@ export function roundNowWords(next: EventNext): string | null {
 /** SET UP, PLAY, FINISH: each the one count over its own stops, the Now's group lit. */
 export function homeTotals(next: EventNext): readonly [HomeTotal, HomeTotal, HomeTotal] {
   const nowStop = next.now === null ? null : next.stops[next.now];
-  const refused = !next.job.enabled && next.job.refusal !== null;
+  const refused = jobRefused(next.job);
   const cell = (group: StopGroup): HomeTotal => {
     const count = groupCount(next.stops, group);
     const drawn = next.stops.filter((s) => s.group === group);

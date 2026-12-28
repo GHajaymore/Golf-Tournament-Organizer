@@ -20,6 +20,18 @@ import type { JobDoor, NextJob } from "./event-next";
 
 const pathOf = (href: string) => href.split(/[?#]/)[0];
 
+/**
+ * THE NOW IS REFUSED: the one answer (M6 of the code read, 28 Dec 2026). The machine turned the job's press off. It was written
+ * three ways (the rail's "held", the Now line's `refused`, and Home's mark, which also wanted a sentence), so a job off with no
+ * sentence was held on the rail and "now" on Home. Whether there are words to say is the caller's fallback, never part of the answer.
+ *
+ * IT LIVES HERE, not in `event-next.ts`: the frame's client files ask this file and it must stay a leaf with no value import
+ * (`the-console-shell-stays-light.test.ts`), so the whole machine is never sent to a browser for one answer.
+ */
+export function jobRefused(job: Pick<NextJob, "enabled">): boolean {
+  return !job.enabled;
+}
+
 export function nowPressDrawn(a: { door: JobDoor; here: string; homeShown: boolean }): boolean {
   const { door, here } = a;
   if (door.kind === "none") return false;
@@ -52,7 +64,7 @@ export function nowOn(
   const jobPublishes = job.door.kind === "press" && job.door.act === "publish";
   return {
     complete,
-    refused: !job.enabled,
+    refused: jobRefused(job),
     // A way out to the screen it is drawn on is no way out, nor is one to a screen that refuses this person (`shutTo`).
     wayOut: job.wayOut && pathOf(job.wayOut.href) !== here && !press.shut.includes(pathOf(job.wayOut.href)) ? job.wayOut : null,
     // The line is still said to somebody the room refuses (an assistant, Event details); only the button goes.

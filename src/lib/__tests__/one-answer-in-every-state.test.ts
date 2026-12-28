@@ -8,6 +8,8 @@ import { BOARD_WORDS, boardPhaseOf, boardWordOf, seasonWordOf } from "../domain/
 import { listWordOf, stepOf } from "../domain/tournament-step";
 import { consoleOffersPlayStop } from "../domain/play-status";
 import { GROUP_WORDS, STOP_SCOPE, WINNERS_DOOR, countWords, eventNext, needSentence, type EventNext, type StopKey } from "../domain/event-next";
+import { MOST_TICKS, homeTotals } from "../domain/home-card";
+import { jobRefused, nowOn } from "../domain/now-press";
 import { playingRoundDays } from "../domain/round-dates";
 import { STEP_TAG, launchDialogOf, statusCardOf, tournamentStatus } from "../domain/tournament-status";
 import { NEW_ROOM_NAMES } from "../room-names";
@@ -627,6 +629,74 @@ describe("the event's day is lent to the first playing round, and to no other", 
     // Its saved sheet not out and nobody started: the tee times first, still Live (12 Dec 2026).
     const owed = told(stroke, TODAY, []).n;
     expect([owed.phase, owed.job.key, owed.job.quiet]).toEqual(["live", "tee-sheet", false]);
+  });
+});
+
+/* ------------------------------------------ "the Now is refused", one answer */
+
+describe("the Now is refused: one answer on the rail, the Now line and Home's mark (M6)", () => {
+  const PRESS = { mayPress: true, archived: null, homeShown: true, publish: { enabled: true }, shut: [] as string[] };
+  /** The three places that say it, each read from what it hands on. */
+  const said = (n: EventNext, c: Cell) => {
+    const track = trackFrom(n, c.status);
+    const cur = track.steps[track.current];
+    const ticks = homeTotals(n).flatMap((t) => t.ticks);
+    return {
+      rail: track.phases.some((p) => p.state === "held"),
+      line: nowOn("/dashboard", { now: n.now, job: n.job }, PRESS).refused,
+      mark: ticks.some((t) => t.state === "refused"),
+      // Where each CAN say it: the rail marks a Now stop that reads Now; the mark is drawn on the Now stop (a cell past the most draws none).
+      railCan: n.now !== null && cur.state === "now",
+      markCan: n.now !== null && n.stops.filter((x) => x.group === n.stops[n.now as number].group).length <= MOST_TICKS,
+    };
+  };
+  /** The same event with the machine's press turned off (as it refuses a launch or a completion), the way `event-next.test.ts` does. */
+  const offOf = (c: Cell, why: string | null): EventNext | null =>
+    c.status.nextAction ? eventNext({ status: { ...c.status, nextAction: { ...c.status.nextAction, enabled: false, disabledBecause: why, wayOut: null } }, facts: c.next, today: TODAY, day }) : null;
+  const CELLS = [...ALL_CELLS, ...NOT_CLOSED, ...READY_LATER_ROUND_UNDATED, READY_NO_TEE_TIMES, readyNoTees()];
+  const agree = (n: EventNext, c: Cell) => {
+    const refused = jobRefused(n.job);
+    const s = said(n, c);
+    expect(s.line, "the Now line").toBe(refused);
+    expect(s.rail, "the rail").toBe(refused && s.railCan);
+    expect(s.mark, "Home's mark").toBe(refused && s.markCan);
+    return refused;
+  };
+
+  for (const c of CELLS) {
+    it(`${c.family} · ${c.phase}${c.moment ? ` · ${c.moment}` : ""}: as it is, the press off with a sentence, and off with none`, () => {
+      agree(nextOf(c), c);
+      for (const why of ["zz the machine says no.", null]) {
+        const off = offOf(c, why);
+        if (off) agree(off, c);
+      }
+    });
+  }
+
+  it("CONTROL: the rows above pass on something: a free Now, and a refused one that the rail and the mark both say", () => {
+    expect(CELLS.map((c) => jobRefused(nextOf(c).job))).toContain(false);
+    const ready = CELLS.find((c) => c.family === "stroke" && c.phase === "ready" && !c.moment)!;
+    const off = offOf(ready, "zz the machine says no.")!;
+    expect(jobRefused(off.job)).toBe(true);
+    expect(said(off, ready)).toMatchObject({ rail: true, line: true, mark: true });
+  });
+
+  it("a job the machine turned off with NO sentence is refused in all three: held on the rail, never 'now' on Home", () => {
+    const ready = CELLS.find((c) => c.family === "stroke" && c.phase === "ready" && !c.moment)!;
+    const wordless = offOf(ready, null)!;
+    expect(wordless.job, "CONTROL: off, and no sentence").toMatchObject({ enabled: false, refusal: null });
+    expect(said(wordless, ready)).toMatchObject({ rail: true, line: true, mark: true });
+    expect(homeTotals(wordless).flatMap((t) => t.ticks).filter((t) => t.state === "now")).toEqual([]);
+  });
+
+  it("the answer is asked, never written again: the three files call jobRefused and none tests enabled for itself", () => {
+    for (const f of ["home-card", "lifecycle-track", "now-press"]) {
+      const src = readSource(`src/lib/domain/${f}.ts`);
+      expect(src, f).toMatch(/refused(?::| =) jobRefused\((?:next\.)?job\)/);
+      expect(src, f).not.toMatch(/refused\b[^;\n]*!\s*(?:next\.)?job\.enabled/);
+    }
+    // The rule is in the frame's leaf, which has no value import, so asking it sends a browser nothing more.
+    expect(readSource("src/lib/domain/now-press.ts").replace(/\s+/g, " ")).toContain('export function jobRefused(job: Pick<NextJob, "enabled">): boolean { return !job.enabled; }');
   });
 });
 

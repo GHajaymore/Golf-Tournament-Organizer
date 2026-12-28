@@ -15,6 +15,7 @@
  * Pure, so the server works it out once and the tests read the same answer.
  */
 import type { TournamentJob } from "./needs-you-now";
+import { jobRefused } from "./now-press";
 import { GROUP_WORDS, countWords, type EventNext, type EventPhase, type NextJob, type Stop, type StopGroup, type StopState } from "./event-next";
 import type { Family, NextAction, TournamentStatus } from "./tournament-status";
 
@@ -145,7 +146,7 @@ export function trackFrom(next: EventNext, status: Pick<TournamentStatus, "famil
   }));
   const current = next.now ?? steps.length - 1;
   const cur = steps[current];
-  const refused = !next.job.enabled;
+  const refused = jobRefused(next.job);
 
   const keys: PhaseKey[] = ["setup", "draw", "day", "after"];
   const phases: TrackPhase[] = keys.map((key) => {
