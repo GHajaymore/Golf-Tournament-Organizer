@@ -626,7 +626,7 @@ export function cardsNotFinal<C extends { status: string; strokes: string }>(
   const played = cards.filter((c) => hasAnyStroke(c.strokes));
   return {
     disputed: played.filter((c) => c.status === "disputed"),
-    pending: played.filter((c) => c.status !== "disputed" && !cardIsFinal(c.status, staffApproves)),
+    pending: played.filter((c) => c.status !== "disputed" && !cardIsFinal(c.status, staffApproves) && c.status === "certified"),
   };
 }
 
