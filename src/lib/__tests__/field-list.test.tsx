@@ -149,8 +149,8 @@ describe("on arrival: one list, every figure under its heading, nothing open", (
     expect(rows).toHaveLength(2);
     for (const row of rows) expect([...row.matchAll(/role="cell"[^>]*data-col="([a-z]+)"/g)].map((m) => m[1])).toEqual(head);
     expect(words(out)).toContain("#|Player|Hcp|Tees|Flight|");
-    expect(words(out)).toContain("|1|Zz Tess Marlow|12.4|White|Flight A|Change|");
-    expect(words(out)).toContain("|2|Zz Una Reid|20.1|Red|");
+    expect(words(out), "the second line a phone reads, then the three cells a desk does").toContain("|1|Zz Tess Marlow|12.4 · White · Flight A|12.4|White|Flight A|Change|");
+    expect(words(out)).toContain("|2|Zz Una Reid|20.1 · Red|20.1|Red|");
   });
 
   it("an event with no tees to choose and no flights has neither heading nor cell", () => {
@@ -652,8 +652,9 @@ describe("the sheet", () => {
     expect(sheet.match(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/g) ?? []).toEqual([]);
   });
 
-  it("a row is 48 high under a finger and its press 48 by 48; nothing is dimmed, and no words are under 13 px", () => {
-    expect(sheet).toMatch(/@media \(pointer: coarse\)\s*\{[^@]*\.f-row\s*\{[^}]*min-height:\s*64px/);
+  it("a row is 64 high as two lines and 52 as columns, its press 48 by 48 under a finger; nothing is dimmed, and no words are under 13 px", () => {
+    expect(sheet).toMatch(/\.f-row\s*\{[^}]*min-height:\s*64px/);
+    expect(sheet).toMatch(/@container \(min-width: 520px\)\s*\{[^@]*\.f-row\s*\{[^}]*min-height:\s*52px/);
     expect(sheet).toMatch(/@media \(pointer: coarse\)\s*\{[^@]*\.f-row \.r-press[^{]*\{[^}]*min-height:\s*48px[^}]*min-width:\s*48px/);
     expect(sheet).not.toMatch(/opacity\s*:/);
     const sizes = [...sheet.matchAll(/font-size:\s*([\d.]+)px/g)].map((m) => Number(m[1]));
@@ -664,5 +665,9 @@ describe("the sheet", () => {
   it("the headings and the columns come with the card's width, never the screen's: a narrow column at a desk is a phone", () => {
     expect(sheet).toMatch(/@container \(min-width: 520px\)/);
     expect(sheet).not.toMatch(/@media \((min|max)-width/);
+    // One of the two is drawn, never both: the second line under 520, the cells from it.
+    expect(sheet).toMatch(/\.f-fact\s*\{[^}]*display:\s*none/);
+    expect(sheet).toMatch(/@container \(min-width: 520px\)\s*\{[^@]*\.f-line2\s*\{[^}]*display:\s*none/);
+    expect(sheet).toMatch(/@container \(min-width: 520px\)\s*\{[^@]*\.f-fact\s*\{[^}]*display:\s*block/);
   });
 });
