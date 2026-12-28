@@ -352,6 +352,7 @@ export default async function PrizesPage({
         byScore={prizeField.byScore}
         rounds={prizeField.rounds}
         waits={prizeField.waits}
+        names={prizeField.names}
         awardRefusal={prizeField.awardRefusal}
         onePrizePerPlayer={state.event.onePrizePerPlayer}
         locked={moneyLocked}
