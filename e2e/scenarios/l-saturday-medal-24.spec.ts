@@ -154,7 +154,7 @@ const FIELD: Entry[] = [...FINISH, BLANK, GONE];
 const emailOf = (e: Entry) => `${LMARK}-p-${String(FIELD.indexOf(e) + 1).padStart(2, "0")}@example.invalid`;
 const toParWords = (n: number) => (n === 0 ? "E" : n > 0 ? `+${n}` : `${n}`);
 /** A minus sign as a board may print it, read as the one on the keyboard. */
-const plain = (s: string) => s.replace(/\u2212/g, "-").trim();
+const plain = (s: string) => s.replace(/\u2212/g, "-").replace(/\u00a0/g, " ").trim();
 
 const prisma = new PrismaClient();
 
@@ -260,7 +260,7 @@ interface BoardRow {
 async function boardRows(page: Page): Promise<BoardRow[]> {
   const table = page.locator("table").first();
   await expect(table.locator("tbody tr").first(), "the board has no rows").toBeVisible({ timeout: 30_000 });
-  const head = (await innerTextsOf(table.locator("thead tr").first().locator("th"))).map((t) => t.trim().toLowerCase());
+  const head = (await innerTextsOf(table.locator("thead tr").first().locator("th"))).map((t) => plain(t).toLowerCase());
   const col = (h: string) => head.findIndex((x) => x.startsWith(h));
   const [pi, ti, gi, ni, oi] = [col("player"), col("thru"), col("gross"), col("net"), col("to par")];
   expect([pi, ti, gi, ni, oi], `the board's columns are ${head.join(" | ")}`).not.toContain(-1);
