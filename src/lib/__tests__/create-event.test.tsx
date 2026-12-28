@@ -200,32 +200,37 @@ afterEach(() => {
 /** The card as a person presses it. */
 const open = async (over: Partial<CreateContext> = {}) => (drawn = await pressable(<CreateEvent door="new" contexts={[ctx(over)]} />));
 
-describe("the name is the card's title, with a Change of its own", () => {
-  const title = () => drawn!.find("the title", (n) => n.props.className === "c-title").textContent;
+// 4a (UI/UX Lead, 28 Dec 2026): 8 presses to 6 for a first event. The name has no standard to keep and nothing is stored until Create,
+// so the Change before it and the Save after it guarded nothing. Each row holds the part of `NameBox` or `CreateForm` it names.
+describe("the name is the card's title, and the title is its box, always open", () => {
   const box = () => drawn!.find("the name box", (n) => n.nodeName === "INPUT" && n.getAttribute("aria-label") === "Name");
+  const title = () => String(box().props.value);
   const type = (value: string) => drawn!.fire(box(), "onChange", { target: { value } });
+  const pick = (says: RegExp) => drawn!.fire(drawn!.find(String(says), (n) => n.nodeName === "INPUT" && n.props.type === "radio" && says.test(String(n.props.value))), "onChange");
+  const saysUnder = () => drawn!.box.all().filter((n) => n.nodeType === 1 && n.getAttribute("data-create-name-says") !== null);
 
-  it("the closed card has the press and no name line: still four lines", () => {
+  it("the box is in the heading with the proposed name in it; no Change, no Save, no name line: still four lines", () => {
     const html = draw();
-    expect(html).toContain('aria-label="Change the name"');
+    expect(html).toMatch(/<h2 class="c-title"><input[^>]*class="cr-name-box"[^>]*aria-label="Name"[^>]*value="[^"]*Saturday[^"]*"/);
+    expect(html).not.toContain("Change the name");
+    expect(html).not.toContain("Save name");
     expect(html.match(/data-setup-row=/g)).toHaveLength(4);
     expect(html).not.toContain('data-setup-row="name"');
+    expect(html, "the kicker still says what is being made").toContain('<p class="c-club">New event</p>');
   });
 
-  it("one press opens one box, its words selected; Save name puts it in the title and the keyboard back on Change", async () => {
+  it("it is not given the keyboard on arrival; entered, its words are selected; Enter puts the keyboard down and creates nothing", async () => {
     const card = await open();
-    card.press(card.button("Change the name"));
-    expect(card.text()).toContain("What is it called?");
-    expect(card.box.ownerDocument.activeElement, "the name box did not take the keyboard").toBe(box());
+    expect(card.box.ownerDocument.activeElement, "it took the keyboard on arrival").not.toBe(box());
+    box().focus();
+    card.fire(box(), "onFocus");
     expect(box().selected, "the words are not selected").toBe(1);
-    expect(() => card.button("Change the name"), "Change is drawn over its own open box").toThrow();
-    type("Autumn Medal");
-    card.press(card.button("Save name"));
-    expect(title()).toBe("Autumn Medal");
-    expect(card.text()).toContain("Saved.");
-    expect(card.text(), "an event that does not exist yet is said to hold it").not.toContain("Saved for this event");
-    expect(() => box(), "the name line stayed").toThrow();
-    expect(card.box.ownerDocument.activeElement, "the keyboard was lost").toBe(card.button("Change the name"));
+    let stopped = 0;
+    card.fire(box(), "onKeyDown", { key: "Enter", preventDefault: () => void (stopped += 1) });
+    await act(async () => {});
+    expect(stopped, "Enter was left to the page").toBe(1);
+    expect(card.box.ownerDocument.activeElement, "the keyboard stayed in the box").toBeNull();
+    expect(server.sent, "Enter created the event").toEqual([]);
   });
 
   it("the title says the weekday of the day being picked, before and after it is saved", async () => {
@@ -238,49 +243,52 @@ describe("the name is the card's title, with a Change of its own", () => {
     expect(title()).toContain("Sunday");
   });
 
-  it("What asks what is running and nothing else: the name box is not under it", async () => {
+  it("there is one name box, whichever line is open", async () => {
     const card = await open();
     card.press(card.button("Change What"));
-    expect(() => box()).toThrow();
+    expect(() => box()).not.toThrow();
   });
 
-  it("an empty name is refused where Save was pressed, and Cancel puts the name back", async () => {
+  it("the app's own name follows the choice until somebody types in the box; a typed one stays, and is what Create sends", async () => {
     const card = await open();
-    const before = title();
-    card.press(card.button("Change the name"));
-    type("  ");
-    card.press(card.button("Save name"));
-    expect(card.text()).toContain("Give it a name.");
-    card.press(card.button("Cancel"));
-    expect(title()).toBe(before);
-    expect(card.text(), "the refusal outlived its box").not.toContain("Give it a name.");
-  });
-
-  it("the app's own name follows the choice; a typed one stays", async () => {
-    const card = await open();
-    const pick = (says: RegExp) => card.fire(card.find(String(says), (n) => n.nodeName === "INPUT" && n.props.type === "radio" && says.test(String(n.props.value))), "onChange");
     const first = title();
-    card.press(card.button("Change the name"));
-    card.press(card.button("Save name"));
     card.press(card.button("Change What"));
     pick(/^knockout$/);
     card.press(card.button("Save choice"));
-    const second = title();
-    expect(second, "looking at the name froze it").not.toBe(first);
-    card.press(card.button("Change the name"));
+    expect(title(), "the proposed name did not follow What").not.toBe(first);
     type("Autumn Medal");
-    card.press(card.button("Save name"));
+    expect(title()).toBe("Autumn Medal");
     card.press(card.button("Change What"));
     pick(/^one$/);
     card.press(card.button("Save choice"));
-    expect(title()).toBe("Autumn Medal");
+    expect(title(), "a typed name was changed for her").toBe("Autumn Medal");
+    card.press(card.button(/^Create /));
+    await act(async () => {});
+    expect((server.sent[0] as { create: { name: string } }).create.name).toBe("Autumn Medal");
+  });
+
+  it("an empty name: Create says so directly under the box, the keyboard goes to the box, nothing is said over the button and nothing is sent", async () => {
+    const card = await open();
+    type("  ");
+    card.press(card.button(/^Create /));
+    await act(async () => {});
+    expect(server.sent).toEqual([]);
+    expect(saysUnder().map((n) => n.textContent)).toEqual(["Give it a name."]);
+    expect(saysUnder()[0].getAttribute("role")).toBe("alert");
+    expect(card.box.ownerDocument.activeElement, "the keyboard did not go to the box").toBe(box());
+    expect(box().getAttribute("aria-describedby"), "the box does not point at what is said of it").toBe(saysUnder()[0].getAttribute("id"));
+    expect(card.box.all().filter((n) => n.nodeType === 1 && n.getAttribute("data-room-state") === "refused"), "it is said over the Create button too").toEqual([]);
+    expect(card.text().split("Give it a name.")).toHaveLength(2);
+    // Answered: the words go the moment a name is typed.
+    type("Autumn Medal");
+    expect(saysUnder()).toEqual([]);
   });
 });
 
 describe("each line's editor", () => {
   it("its Save names what it saves: only Create sounds like the end", async () => {
     const card = await open();
-    for (const [change, save] of [["Change the name", "Save name"], ["Change What", "Save choice"], ["Change When", "Save date"], ["Change Where", "Save course"], ["Change Tees", "Save tees"]]) {
+    for (const [change, save] of [["Change What", "Save choice"], ["Change When", "Save date"], ["Change Where", "Save course"], ["Change Tees", "Save tees"]]) {
       card.press(card.button(change));
       expect(card.button(save), change).toBeTruthy();
       expect(card.text(), change).not.toMatch(/Save the /);
@@ -390,9 +398,7 @@ describe("a set of tees that cannot be stored", () => {
     card.press(card.button("Change Tees"));
     card.fire(card.find("blue", (n) => n.nodeName === "INPUT" && n.props.type === "radio" && n.props.value === "blue"), "onChange");
     card.press(card.button("Save tees"));
-    card.press(card.button("Change the name"));
     card.fire(card.find("the name box", (n) => n.getAttribute("aria-label") === "Name"), "onChange", { target: { value: "Autumn Medal" } });
-    card.press(card.button("Save name"));
     return card;
   };
 
@@ -405,7 +411,7 @@ describe("a set of tees that cannot be stored", () => {
     expect(card.text()).toContain(NOT_THESE);
     expect(card.button("Save tees"), "the Tees line did not open").toBeTruthy();
     expect(server.refreshed, "the sets were not read again").toBe(1);
-    expect(card.text()).toContain("Autumn Medal");
+    expect(card.find("the name box", (n) => n.getAttribute("aria-label") === "Name").props.value, "the name did not stay").toBe("Autumn Medal");
   });
 
   it("gone from the card before Create is pressed: the same rule says so here, and nothing is sent", async () => {
@@ -415,7 +421,7 @@ describe("a set of tees that cannot be stored", () => {
     await act(async () => {});
     expect(server.sent, "a set the course no longer has was sent").toHaveLength(0);
     expect(card.text()).toContain(NOT_THESE);
-    expect(card.text()).toContain("Autumn Medal");
+    expect(card.find("the name box", (n) => n.getAttribute("aria-label") === "Name").props.value, "the name did not stay").toBe("Autumn Medal");
   });
 });
 

@@ -21,6 +21,7 @@ import {
   eventDock,
   eventLocks,
   eventRows,
+  lineShows,
   rowAskedFor,
   standardSettings,
   stillOpen,
@@ -41,6 +42,23 @@ import { CARD, EVENT, STANDARD, course, rowsInput as input, tee } from "./event-
 
 const rows = (over: Partial<EventRowsInput> = {}) => eventRows(input(over));
 const event = (over: Partial<StoredEvent>) => ({ event: { ...EVENT, ...over } });
+
+// L3 (28 Dec 2026), worked by hand. The line opened with by "players" and window "during". The person chose window "after"; another
+// desk then made it by "staff". The line shows staff (the club's) and after (hers). Holds the whole of `lineShows`.
+describe("what an open line shows of each answer", () => {
+  const opened = { by: "players", window: "during" };
+  it("an answer changed here keeps what was chosen; one nobody changed reads what the club holds now", () => {
+    const draft = { ...opened, window: "after" };
+    const held = { by: "staff", window: "during" };
+    expect(lineShows(draft, held, (part) => part === "window")).toEqual({ by: "staff", window: "after" });
+  });
+  it("nothing changed here: the line is the club's, whatever it opened with", () => {
+    expect(lineShows(opened, { by: "staff", window: "always" }, () => false)).toEqual({ by: "staff", window: "always" });
+  });
+  it("CONTROL: everything changed here is kept, though the club holds another", () => {
+    expect(lineShows({ by: "staff", window: "after" }, opened, () => true)).toEqual({ by: "staff", window: "after" });
+  });
+});
 
 describe("the four answers, each with its source", () => {
   it("the name is the event's own: no source, no standard", () => {
@@ -331,6 +349,34 @@ describe("the band and the dock", () => {
     expect(stillOpen(rows({ defaultTeeId: null, teesOwed: false, onlyTeeId: null }))).toBe(true);
     expect(stillOpen(rows()), "CONTROL: a course and its tees chosen").toBe(false);
     expect(stillOpen(rows(event({ courseMode: "open" }))), "the players choose their own: nothing is left to choose").toBe(false);
+  });
+
+  // L5 (28 Dec 2026). Holds `rows.tees.open` in `stillOpen`: read from the sentence again, both of these go red.
+  it("asks the face's own field, never its sentence", () => {
+    const chosen = rows();
+    expect(stillOpen({ where: chosen.where, tees: { ...chosen.tees, answer: "Not chosen yet" } }), "a sentence that only reads so is not a line to choose").toBe(false);
+    const owed = rows({ defaultTeeId: null, teesOwed: false, onlyTeeId: null });
+    expect(stillOpen({ where: owed.where, tees: { ...owed.tees, answer: "Worded another way" } }), "the fact went with the words").toBe(true);
+  });
+
+  it("every Tees line that reads Not chosen yet carries the fact, and no other does", () => {
+    const faces = [
+      rows().tees,
+      rows({ defaultTeeId: null, teesOwed: false, onlyTeeId: null }).tees,
+      rows({ teeCourses: [] }).tees,
+      rows(event({ courseMode: "open" })).tees,
+      rows({ ...event({ course: "", courseId: "" }), venueIds: [], teeCourses: [] }).tees,
+    ];
+    for (const f of faces) expect(f.open, f.answer).toBe(f.answer === "Not chosen yet");
+    expect(faces.filter((f) => f.open).length, "CONTROL: no face here reads Not chosen yet").toBeGreaterThan(0);
+  });
+
+  // Section 3 (UI/UX Lead, 28 Dec 2026). Holds `entries: entriesDoor(x.entriesName)` in `eventRows`.
+  it("says where the entry dates and the places are set, with the room's own name as the way there", () => {
+    const door = rows().entries;
+    expect(`${door.before}${door.name}${door.after}`).toBe("Entry dates and places are set on Entries.");
+    expect(door).toMatchObject({ name: "Entries", href: "/registration" });
+    expect(rows({ entriesName: "Players" }).entries.name, "the name is the menu's, told").toBe("Players");
   });
 
   it("a job on this screen opens its line: the date first, then the course, then the tees", () => {

@@ -140,15 +140,16 @@ async function createFirstTournament(walk: Journey, page: Page, names: { tournam
   // CONTROL: no members step stands between the code and the first tournament (the old gate's link).
   await expect(page.getByRole("link", { name: /Add your members/ })).toHaveCount(0);
   if (face === "new") {
-    // The one create: the name is filled in already, so her own is put in by the title's Change.
+    // The one create: the name is filled in already and its box is the title, so her own is typed straight over it.
     await expect(one, "the form is not live yet").toHaveAttribute("data-create-live", "true", { timeout: 30_000 });
-    await walk.press(one.getByRole("button", { name: "Change the name", exact: true }), "“Change”, beside the name");
-    const name = one.getByLabel("Name", { exact: true });
+    const name = events.title(one);
     await name.fill("");
     await walk.type(name, names.tournament, "Tournament name");
-    await walk.press(one.getByRole("button", { name: "Save name", exact: true }), "“Save name”");
-    await expect(events.title(one), "the name typed is not the event's").toHaveText(names.tournament);
+    await expect(name, "the name typed is not the event's").toHaveValue(names.tournament);
     await expect(events.row(one, "what"), "a single round is not already chosen").toContainText("One round of stroke play");
+    // What the round will be is said before the press, so Rounds & formats need not be opened to learn it (4b).
+    await expect(events.row(one, "what"), "the What line does not say how the round is played").toContainText("Stroke play, 18 holes");
+    await expect(events.row(one, "what"), "the What line does not say how it is scored").toContainText("Net");
   } else {
     await walk.type(own, names.tournament, "Tournament name");
     await expect(page.getByRole("button", { name: /^A single round/ }), "a single round is not already chosen").toHaveAttribute("aria-pressed", "true");

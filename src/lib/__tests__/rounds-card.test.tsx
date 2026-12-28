@@ -426,6 +426,79 @@ describe("a round with scores", () => {
   });
 });
 
+describe("what the old cards said and this card says too (the frame's correction pass, 28 Dec 2026)", () => {
+  // Row 5. Holds the `data-rounds-locked` line of `RoundsCard`: without it a live one-round medal says nothing of the lock.
+  it("a live event says why it is locked once, under the title and above the first round; before publishing it says nothing", () => {
+    const out = html(undefined, live());
+    expect(count(out, "Locked because the tournament is live.")).toBe(1);
+    expect(out.indexOf("data-rounds-locked")).toBeGreaterThan(0);
+    expect(out.indexOf("data-rounds-locked"), "it is under the first round").toBeLessThan(out.indexOf('data-setup-row="round-r1"'));
+    expect(count(html([round(1), round(2)], live()), "Locked because the tournament is live."), "said again by the note of a fixed line").toBe(1);
+    expect(html()).not.toContain("data-rounds-locked");
+    expect(html(undefined, live([COMPLETED])), "a completed event says its reason in its one note").not.toContain("data-rounds-locked");
+  });
+
+  // Row 3. Holds the shut `Holes` and `HolesDoor` of `RoundEditor`: without them the line gives the format's reason only.
+  it("a round with scores says why its length is fixed, under the Holes choice it shuts, with Score entry as the way there", () => {
+    const seeds = [round(1), round(2, { cards: 2 })];
+    const why = "Round 2 has scores; at another length its cards would mean something else. Clear its scores on Score entry first.";
+    const stages = stagesOf(seeds).map((s) => (s.id === "r2" && s.doors ? { ...s, doors: { ...s.doors, holes: why } } : s));
+    const out = html(seeds, { stages, asked: "round-r2" });
+    const from = out.indexOf("data-round-settings-text");
+    const door = out.indexOf("data-holes-door");
+    expect(from, "the round's line is not open").toBeGreaterThan(0);
+    expect(door, "the reason is not under the choice").toBeGreaterThan(from);
+    const holes = out.slice(from, door).match(/<input[^>]*type="radio"[^>]*>/g) ?? [];
+    expect(holes, "the Holes choice is not drawn over its reason").toHaveLength(2);
+    for (const option of holes) expect(option, "a length is offered that would be refused").toContain('disabled=""');
+    expect(holes.filter((o) => o.includes('checked=""')).map((o) => /value="(\d+)"/.exec(o)?.[1]), "it does not read the round's own length").toEqual(["18"]);
+    const said = out.slice(out.indexOf(">", door) + 1, out.indexOf("</p>", door));
+    expect(said.replace(/<[^>]+>/g, ""), "the rounds rule's own sentence, whole").toBe(why);
+    expect(out.slice(out.lastIndexOf("<p", door), door), "a reason is said politely: it is not a refusal").toContain('role="status"');
+    expect(said).toMatch(/<a[^>]*href="\/entry\?round=r2"[^>]*>Score entry<\/a>/);
+    // CONTROL: a round with no scores has its Holes to choose, and no reason.
+    const unplayed = html(seeds, { asked: "round-r1" });
+    expect(unplayed).not.toContain("data-holes-door");
+    const offered = unplayed.match(/<input[^>]*type="radio"[^>]*value="(?:18|9)"[^>]*>/g) ?? [];
+    expect(offered, "CONTROL: the unplayed round's Holes are not drawn").toHaveLength(2);
+    for (const option of offered) expect(option).not.toContain("disabled");
+  });
+
+  // Row 6. Holds `{ entered: confirmedCount, flights: flightCount }` handed to `cutFace`. Twenty-four entered, two flights of
+  // twelve, the top two of each: 2 + 2 = 4.
+  it("the cut's line says how many of those entered go through", () => {
+    const cut = [round(1), round(2, { cut: { cutEnabled: true, cutCount: 2, cutScope: "perFlight" } })];
+    const line = (over: Partial<RoundsCardProps>) => {
+      const out = html(cut, over);
+      return words(out.slice(out.indexOf('data-setup-row="cut"'), out.indexOf("data-setup-row=", out.indexOf('data-setup-row="cut"') + 10)));
+    };
+    expect(line({ flightCount: 2 })).toContain("Top 2 in each flight and ties play Round 2");
+    expect(line({ flightCount: 2 })).toContain("4 of the 24 entered");
+    expect(line({ flightCount: 2, confirmedCount: 0 }), "a count of nobody").not.toContain("entered");
+  });
+
+  // Row 4. Holds the effect of `RoundsCard` that takes the words off the address: without it a reload says the answer again.
+  it("the season-dates answer is said once: its words come off the address as soon as it is drawn, and the rest of the address stays", async () => {
+    const was = { location: (globalThis as Record<string, unknown>).location, history: (globalThis as Record<string, unknown>).history };
+    const put: string[] = [];
+    const at = (href: string) => Object.assign(globalThis, { location: { href }, history: { replaceState: (_s: unknown, _t: string, to: string) => void put.push(to) } });
+    try {
+      at("https://club.example.invalid/stages?stepper=1&dated=2&first=2026-12-19&build=1#dates");
+      await open([round(1), round(2)], { dated: "2 rounds dated, the first on Dec 19. Players now see them on their calendar." });
+      expect(card.text(), "the answer is not on the card").toContain("2 rounds dated, the first on Dec 19.");
+      expect(put).toEqual(["/stages?stepper=1&build=1#dates"]);
+      card.close();
+      // CONTROL: with no answer to say, the address is left alone.
+      put.length = 0;
+      at("https://club.example.invalid/stages?round=r1");
+      await open([round(1), round(2)]);
+      expect(put).toEqual([]);
+    } finally {
+      Object.assign(globalThis, was);
+    }
+  });
+});
+
 describe("what is fixed", () => {
   it("a published medal has nothing fixed at all", () => {
     const out = html(undefined, live());

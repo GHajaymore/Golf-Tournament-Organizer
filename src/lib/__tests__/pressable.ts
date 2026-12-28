@@ -64,6 +64,8 @@ class FakeNode {
   removeEventListener() {}
   select() { this.selected += 1; }
   focus() { this.ownerDocument.activeElement = this; }
+  /** The keyboard put down: nothing has it, where this had. */
+  blur() { if (this.ownerDocument.activeElement === this) this.ownerDocument.activeElement = null; }
   /** Nothing is laid out here, so there is nowhere to scroll to (`bringIntoView`). */
   scrollIntoView() {}
   /** Enough of a selector for "where does the keyboard go": `tag`, `tag[type="radio"]` and `:checked` on either, separated by commas. */

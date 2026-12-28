@@ -20,10 +20,12 @@ import {
   carryFace,
   carryRounds,
   changedSaid,
+  closingRound,
   cupFace,
   cupTieFace,
   customiseHolds,
   customiseRoundsTitle,
+  cutCountSays,
   cutFace,
   cutRounds,
   drawFace,
@@ -331,11 +333,26 @@ describe("one line for several rounds", () => {
 });
 
 describe("the cut and the carried points", () => {
-  const faceOf = (seeds: Parameters<typeof stagesOf>[0]) => {
+  // Nobody entered unless a row says so: a cut is a rule until there is a field, and says no count of nothing.
+  const faceOf = (seeds: Parameters<typeof stagesOf>[0], field = { entered: 0, flights: 1 }) => {
     const stages = stagesOf(seeds);
     const into = cutRounds(stages);
-    return into.length > 0 ? cutFace(into.map((s) => ({ label: seeds.find((x) => x.id === s.id)?.label ?? "", round: s })), seeds.length) : null;
+    return into.length > 0 ? cutFace(into.map((s) => ({ label: seeds.find((x) => x.id === s.id)?.label ?? "", round: s })), seeds.length, field) : null;
   };
+
+  // The count a committee checks (UI/UX Lead, 28 Dec 2026), worked by hand. Eight entered in two flights is four a flight: the top
+  // two of each is 2 + 2 = 4. Across the field the top two is 2. 40% of eight is 3.2, and a part of a player is a player: 4.
+  // Sixteen places for eight players is all eight. Holds `sentences(count, …)` in `cutFace`: without it every detail here is "".
+  it("says how many of those entered go through, under the answer", () => {
+    const cut = (over: object, flights = 1) => faceOf([round(1), round(2, { cut: { cutEnabled: true, cutCount: 2, ...over } })], { entered: 8, flights });
+    expect(said(cut({ cutScope: "perFlight" }, 2))).toEqual(["Top 2 in each flight and ties play Round 2", "4 of the 8 entered"]);
+    expect(said(cut({}, 2))).toEqual(["Top 2 and ties play Round 2", "2 of the 8 entered"]);
+    expect(said(cut({ cutMode: "percent", cutPercent: 40 }))?.[1]).toBe("4 of the 8 entered");
+    expect(said(cut({ cutCount: 16 }))?.[1]).toBe("8 of the 8 entered");
+    expect(said(cut({ cutTies: "playoff" }))?.[1], "the tie's own sentence is kept after it").toBe("2 of the 8 entered. A tie for the last place: a play-off.");
+    expect(said(faceOf([round(1), round(2)], { entered: 8, flights: 1 }))?.[1], "no cut, no count").toBe("");
+    expect(cutCountSays(4, 0), "nobody entered: no count of nothing").toBe("");
+  });
 
   it("two rounds of cards always have the line, one round never, pairs and a knockout never", () => {
     expect(faceOf([round(1), round(2)])?.answer).toBe("Everyone plays Round 2");
@@ -434,6 +451,25 @@ describe("which rounds a change reaches", () => {
 describe("what is fixed, and why", () => {
   const base = { scoring: [r1], isAdmin: true, ballsFollowAllowance: false };
   const medal = [`round-${r1.id}`, "scoring", "allowance", "deadlines", "who-scores"];
+
+  // Section 1, row 5 (UI/UX Lead, 28 Dec 2026). Holds `because: lock && !completed ? lock.because : null`.
+  it("a live event says why it is locked once on the card, in the machine's words, though no line of a medal is fixed", () => {
+    expect(roundsLocks({ ...base, locks: [ROUNDS_LOCK], drawn: medal }).because).toBe("Locked because the tournament is live.");
+    expect(roundsLocks({ ...base, locks: [], drawn: medal }).because, "before publishing nothing is locked").toBeNull();
+    const done = roundsLocks({ ...base, locks: [COMPLETED], drawn: medal });
+    expect(done.because, "a completed event says its reason in the one note under the lines, not twice").toBeNull();
+    expect(done.notes.map((n) => n.says)).toEqual(["Locked because the tournament is completed."]);
+  });
+
+  // L4 (28 Dec 2026). Holds `rounds.some((r) => r.id === asked.round)` in `closingRound`: without it the first row returns "zz-gone".
+  it("Close opens on a round of this event only: an id that is not one falls to the round being closed, or to none", () => {
+    const two = [{ id: "r1" }, { id: "r2" }];
+    expect(closingRound({ open: "close", round: "zz-gone" }, two, "r2"), "another event's round").toBe("r2");
+    expect(closingRound({ open: "close", round: "zz-gone" }, two, null)).toBeNull();
+    expect(closingRound({ open: "close", round: "r1" }, two, "r2"), "CONTROL: the round the address names").toBe("r1");
+    expect(closingRound({ round: "r1" }, two, "r2"), "a round named without Close is not being closed").toBe("r2");
+    expect(closingRound({}, two, null)).toBeNull();
+  });
 
   it("a published medal has nothing fixed and no note", () => {
     const { notes, lockOf } = roundsLocks({ ...base, locks: [ROUNDS_LOCK], drawn: medal });

@@ -160,6 +160,17 @@ describe("on arrival: one card, four answers, nothing open, nothing said twice",
     for (const label of ["Name", "Date", "Course", "Tees"]) expect(html().match(new RegExp(`aria-label="Change ${label}"`, "g")), label).toHaveLength(1);
   });
 
+  // Section 3 (UI/UX Lead, 28 Dec 2026). Holds the `ev-entries` line of `EventDetails`: without it nothing on the card says it.
+  it("the last thing on the card says where entry dates and places are set, and Entries is the way there", () => {
+    const out = html();
+    expect(words(out)).toContain("Entry dates and places are set on |Entries|.");
+    expect(out).toMatch(/<a[^>]*href="\/registration"[^>]*>Entries<\/a>/);
+    const at = out.indexOf("data-entries-door");
+    expect(at, "it is above a line of the card").toBeGreaterThan(out.lastIndexOf("data-setup-row="));
+    expect(at, "it is under the dock").toBeLessThan(out.indexOf("data-dock"));
+    expect(out.match(/Entry dates and places/g), "said twice").toHaveLength(1);
+  });
+
   it("the old screen's second title, jump list, cards, More fold and save bar are not on it", () => {
     const said = words(html());
     for (const gone of ["On this page", "What, when, where", "Players & scoring", "Where it's played, when", "More|", "Unsaved", "Player count"]) expect(said, gone).not.toContain(gone);
@@ -284,6 +295,18 @@ describe("each line saves itself, and nothing else", () => {
       expect(card.box.all().some((n) => String(n.getAttribute("class") ?? "").includes("r-editor")), `${asked} stayed open`).toBe(false);
       card.close();
     }
+  });
+
+  // L2 (28 Dec 2026). Holds `["course", "city", "address"].some(moved) || rowUnsure("course")` on the Course line's Save: without it
+  // the line sends the course it happens to show, which after a page read again may be another desk's, written back as this one's.
+  it("the Course line saved with nothing changed on it sends nothing, and closes", async () => {
+    await open();
+    card.press(card.button("Change Course"));
+    card.press(card.button("Save course"));
+    await answered();
+    expect(server.sent, "a course nobody changed was sent").toEqual([]);
+    expect(card.text()).not.toMatch(/saved for this event/i);
+    expect(card.box.all().some((n) => String(n.getAttribute("class") ?? "").includes("r-editor")), "the line stayed open").toBe(false);
   });
 
   it("another course replaces the one the event was on: it is not left behind as a second", async () => {
@@ -576,6 +599,32 @@ describe("refused, and no answer", () => {
     expect(server.refreshed).toBe(1);
     type(name(), "Winter Medal 2");
     expect(card.text(), "the last refusal is said over a new answer").not.toContain("already called");
+  });
+
+  // L3 (UI/UX Lead's ruling, section 2, 28 Dec 2026): two answers in Scores, one changed here, the other changed at another desk,
+  // refused. Holds `scoresShown = lineShows(scores.draft, now.scores, mine)`: drawn from the draft alone, dictation still reads what
+  // the line opened with, a choice the club no longer holds and Save will not send.
+  it("after a refusal an answer not changed here shows what the club holds now; the one changed here keeps what was chosen", async () => {
+    server.answers.saveTournamentSettings = { ok: false, error: "Scores were changed on another screen." };
+    await open({}, { asked: "scores" });
+    const dictation = () => card.find("the dictation tick", (n) => n.nodeName === "INPUT" && n.props.type === "checkbox");
+    expect(dictation().props.checked, "CONTROL: the line opens on the club's own answer").toBe(STANDARD.voiceEntry);
+    pick("after");
+    card.press(card.button("Save scores"));
+    await answered();
+    expect(card.text()).toContain("Scores were changed on another screen.");
+    expect(server.refreshed, "the page was not read again").toBe(1);
+    // The page, read again: the other desk turned dictation the other way meanwhile.
+    card.show(<EventDetails {...base({ settings: { ...STANDARD, voiceEntry: !STANDARD.voiceEntry } }, { asked: "scores" })} />);
+    expect(dictation().props.checked, "the line still shows the answer it opened with, which the club no longer holds").toBe(!STANDARD.voiceEntry);
+    expect(radio("after").props.checked, "what was chosen here was thrown away by the refusal").toBe(true);
+    // Save sends her answer alone, and says it saw the other desk's.
+    server.answers.saveTournamentSettings = { ok: true };
+    card.press(card.button("Save scores"));
+    await answered();
+    const { saw, ...stored } = server.sent[1][1] as { saw: Record<string, unknown> } & Record<string, unknown>;
+    expect(stored).toEqual({ scoreEntryWindow: "after" });
+    expect(saw.voiceEntry, "the press did not say what the card showed of dictation").toBe(!STANDARD.voiceEntry);
   });
 
   it("'Use the standard' is pressed on a line that is shut: what refused it is said all the same, or that nothing came back", async () => {
