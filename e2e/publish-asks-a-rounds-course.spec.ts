@@ -354,12 +354,20 @@ walk("PC24: the save's answer lost once: the screen never says the ask is answer
   const card = await openRound(page, pc.stages[0]);
   const box = courseBox(card);
   await live(box);
+  // The browser is told the answer is lost only after the club has stored the course. A look before that proves nothing, so the test
+  // waits for the loss itself.
+  const lost = page.waitForEvent("requestfailed", { predicate: (r) => r.method() === "POST" && new URL(r.url()).pathname === "/stages", timeout: 30_000 });
   await box.click();
   await page.getByRole("option", { name: new RegExp(`^${pc.ardmore.name}`) }).click();
+  await lost;
   await expect.poll(() => courseOfRound(pc.stages[0]), { timeout: 20_000, message: "the club did not store it" }).toBe(pc.ardmore.id);
   expect(lose, "the save was never sent").toBe(false);
-  // Its answer never came: the round still says it owes its course, and nothing says it has one.
-  await expect(card.getByText(LINE("Round 1"), { exact: true }), "the screen called the ask answered with no answer").toBeVisible();
+  // Its answer never came: the step bar and the round still say the course is owed, and nothing says it has one. Today the lost answer
+  // may also take the rounds off the screen, which then says it did not load; the step bar above them stays, and still says it.
+  const owed = card.getByText(LINE("Round 1"), { exact: true });
+  const down = page.getByRole("heading", { name: "This screen didn’t load", exact: true });
+  await expect(owed.or(down), "the screen called the ask answered with no answer").toBeVisible();
+  await expect(stepper(page), "the step bar called the ask answered with no answer").toContainText("Round 1 has no course chosen.");
   await page.reload();
   const again = await openRound(page, pc.stages[0]);
   await expect(courseBox(again)).toHaveValue(pc.ardmore.name, { timeout: 20_000 });
