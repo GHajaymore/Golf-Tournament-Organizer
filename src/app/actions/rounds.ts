@@ -163,7 +163,7 @@ export async function saveRound(stageId: string, sent: RoundChangeSent, agreed?:
           // Before any part is written: a new format would change what a score on the round is.
           let from: RoundMayMove["from"] = null;
           if (venue !== null) {
-            const may = await roundMayMove(tx, eventId, stageId, going, pressed);
+            const may = await roundMayMove(tx, eventId, stageId, going, { round, courseId: venue.to.courseId }, pressed);
             if (may === "ask-again" || !may.ok) throw new NotSaved(may);
             from = may.from;
           }

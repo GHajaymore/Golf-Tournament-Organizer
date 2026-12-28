@@ -10,7 +10,7 @@ import {
 import { screenName } from "@/lib/nav";
 import { launchRefusal } from "../phase-gate";
 
-const SET_UP = { noSides: false, cupTeams: null, undrawn: [], flightsMade: true, teesOwed: null } as const;
+const SET_UP = { noSides: false, cupTeams: null, undrawn: [], flightsMade: true, teesOwed: null, courseOwed: null } as const;
 
 /** Round 1's tees, owed on Event details (`teesOwedFact`). */
 const OWED = { rounds: [{ id: "r1", label: "Round 1" }], on: "event" } as const;

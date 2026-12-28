@@ -12,6 +12,8 @@ import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "./round-cards
 import { logAudit } from "./action-shared";
 import { actorName } from "./confirm-again";
 import { flightsNotFixedYet, leaversOutOfTheFlights } from "./knockout-result";
+import { launchCardsRefusal } from "../domain/round-card-status";
+import { roundsMissingCards } from "./round-card-lines";
 
 /**
  * PUBLISH TO PLAYERS, DONE (S4 slice 1, 9 Dec 2026; the rule is `domain/publish-to-players.ts`).
@@ -39,6 +41,12 @@ import { flightsNotFixedYet, leaversOutOfTheFlights } from "./knockout-result";
  * press moved from hidden to shown, and nothing on any other edge. It never throws, so a failed push cannot undo a
  * publish. The notice carries a time, a hole and the tournament's name, and opens `/me`: never a round code, a share
  * token or a sign-in link. The demo club is told nothing: `sendPushTo` refuses it at the wire (`demoRefusesMessage`).
+ *
+ * THE COURSE CARDS ARE ASKED AGAIN UNDER THE LOCK (M14a, 27 Dec 2026). The rule above was judged on a read made before the
+ * tournament was held, and a card save holds every tournament at its course while it writes: a Publish that waited behind one went
+ * live on a round whose stroke index had just been emptied. So launch's own card question (`roundsMissingCards`, the reader the gate
+ * is built from) is asked once more on the transaction, straight after the lock and before anything is written, and refused in the
+ * gate's own words (`launchCardsRefusal`). The other order is the card save's to refuse (`cardStillNeeded`).
  *
  * A KNOCKOUT WITH NO BRACKET IN IT stops being a long event here (`runsOverWeeks`), so the plan's limit is asked in this
  * transaction before anything is written: with another tournament in the club's one place it is refused, and nothing is published.
@@ -73,6 +81,9 @@ export async function publishToPlayersNow(eventId: string, at: Date): Promise<Pu
   let ofThePrizes = "";
   const moved = await refusedIfBusy(() => prisma.$transaction(async (tx) => {
     await lockEventFirst(tx, eventId);
+    // Launch's card question, asked again now that the tournament is held (M14a): a card emptied while this press was being read.
+    const bare = launchCardsRefusal(await roundsMissingCards(eventId, tx));
+    if (bare) return { ok: false as const, error: bare };
     if (await longEventRefusal(tx, allowance, eventId, { published: true })) return { ok: false as const, error: NO_BRACKET_YET };
     // A straight knockout's flights are fixed by this press: a flight those who have left it have emptied stays empty.
     const flightsOpen = await flightsNotFixedYet(tx, eventId);
