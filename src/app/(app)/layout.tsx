@@ -293,7 +293,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
    */
   // Offered whenever the machine's next action is Launch, the job or not (`LaunchOffer`): the shell has always offered it on every set-up screen.
   const publishable = next?.launchOffered === true;
-  const archivedWords = archived ?? (event?.archivedAt ? "This event is archived and read-only." : null);
+  const archivedWords = archived ?? (event?.archivedAt ? ARCHIVED_SAYS : null);
   const publishDialog =
     track && publishable && event && roundState && told && session.viewRole === "admin" && !archivedWords
       ? await launchShellFor({ event, state: roundState, told, settings: settingsOf(event) })

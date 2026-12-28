@@ -8,6 +8,7 @@ import { relocate } from "@/lib/domain/console-merges";
 import { consoleUrl } from "@/lib/console-url";
 import { ShareCard } from "@/components/home/ShareCard";
 import { HomeCard } from "@/components/home/HomeCard";
+import { HomeJob } from "@/components/home/HomeJob";
 import { HOME_ASIDE_WORDS, HomeAside } from "@/components/home/HomeAside";
 import { homeFacts, homeKicker } from "@/lib/domain/home-card";
 import { stopFamilyOf } from "@/lib/domain/event-next";
@@ -63,6 +64,8 @@ import { TEAM_FORMAT_NAMES } from "@/lib/formats";
 import { SetupChecklist } from "@/components/SetupChecklist";
 import { statusChecklist, clubBrandingState } from "@/lib/services/checklist";
 import { doorsShutTo } from "@/lib/domain/shut-doors";
+import { ARCHIVED_SAYS, jobRefused, nowOn } from "@/lib/domain/now-press";
+import { archiveRefusalFor } from "@/lib/services/club-archive";
 import { tournamentStatusFor } from "@/lib/services/tournament-status";
 import { statusCardOf, lockFactsOf, locksFor, scopeLockOf, LOCK_SCOPES } from "@/lib/domain/tournament-status";
 import { nothingDrawnWords } from "@/lib/domain/nothing-drawn";
@@ -813,6 +816,23 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
       }),
     };
   })();
+  /**
+   * HOME'S JOB (K7, piece H2, block D), under the same switch: the one job said once, in the card. Everything it says is
+   * `eventNext`'s. Whether Publish is offered beside it is the frame's own answer (`nowOn`), asked with what the layout asks it
+   * with: an Organizer is handed the box while the machine's next action is Launch and the event is not archived.
+   */
+  const homeJob = await (async () => {
+    if (!homeCard || !next) return null;
+    const archived = (await archiveRefusalFor(event.id, "organizer")) ?? (event.archivedAt ? ARCHIVED_SAYS : null);
+    const launch = isAdmin && !archived && next.launchOffered && status?.nextAction?.kind === "launch" ? { enabled: status.nextAction.enabled } : null;
+    const wayOut = next.job.wayOut ? [next.job.wayOut.href] : [];
+    return {
+      archived,
+      launch,
+      refused: jobRefused(next.job),
+      on: nowOn("/dashboard", { now: next.now, job: next.job }, { mayPress: isStaff, archived, homeShown: true, publish: launch, shut: doorsShutTo(wayOut, session.viewRole) }),
+    };
+  })();
 
   /**
    * HOME'S ASIDE (K7, piece H6), beside Home's card or under it: the share card, the club's other events and the club's own
@@ -936,7 +956,10 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
               ) : null
             }
             aside={asideOn ? <HomeAside share={shareCard} others={othersList} club={clubInAside} /> : null}
-          />
+          >
+            {/* THE JOB (K7, piece H2): said once, in the card. A member has none. */}
+            {homeJob && isStaff && <HomeJob next={next} on={homeJob.on} staff={isStaff} refused={homeJob.refused} launch={homeJob.launch} archived={homeJob.archived} />}
+          </HomeCard>
         </div>
       )}
       <div

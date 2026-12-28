@@ -191,8 +191,6 @@ const WAITS_FOR_ROOM: Record<string, ScreenKey> = {
   "components/card/ScoreFigure.tsx:ScoreFigure": "scoreEntry",
   // The final boxes in the card's look (K7 piece H3): the status card hands the look in where the new Home is shown (H2 step 8).
   "components/launch/BoxLook.tsx:FinalBoxLook": "home",
-  // Ruling 19's sentence (K7, 28 Dec 2026): Home's job mounts it (H2 step 4).
-  "components/home/PublishNow.tsx:PublishNow": "home",
 };
 
 const KNOWN_DEAD: string[] = [

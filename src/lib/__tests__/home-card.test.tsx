@@ -4,10 +4,13 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { HomeCard } from "@/components/home/HomeCard";
 import { HOME_CSS } from "@/components/home/home-sheet";
+import { HOME_JOB_ID, HOME_WAITING, HomeJob } from "@/components/home/HomeJob";
 import { PublishNow } from "@/components/home/PublishNow";
 import { CONSOLE_SCREENS, mergesShown } from "@/lib/domain/console-merges";
 import { GROUP_WORDS, PHASE_WORDS, eventNext, stopFamilyOf, type EventNext, type StopGroup } from "@/lib/domain/event-next";
 import { MOST_TICKS, homeFacts, homeKicker, homeTitle, homeTotals, roundNow, roundNowWords, type HomeFactsInput } from "@/lib/domain/home-card";
+import { STATE_WORD } from "@/lib/domain/lifecycle-words";
+import { ARCHIVED_SAYS, jobRefused, nowOn } from "@/lib/domain/now-press";
 import { PUBLISH_NOW } from "@/lib/domain/publish-lines";
 import { ALL_CELLS, TODAY, cellOf, day, type Cell } from "@/lib/domain/__tests__/event-next-fixtures";
 import { broughtBy, fileOf, type Tree } from "./late-parts";
@@ -325,6 +328,131 @@ describe("the sentence above the outlined Publish button, beside a wait (ruling 
   });
 });
 
+/* ------------------------------------------------------------------ the job, said once (H2, block D) */
+
+describe("Home's job: the one job said once, in the card (K7 piece H2)", () => {
+  /** The machine's answer to Publish for a cell, as the page hands it on to an Organizer. */
+  const launchOf = (c: Cell) => {
+    const a = c.status.nextAction;
+    return a && a.kind === "launch" ? { enabled: a.enabled } : null;
+  };
+  /** What the page hands the block, for an Organizer on Home. */
+  const propsOf = (c: Cell, n: EventNext = nextOf(c)) => {
+    const launch = n.launchOffered ? launchOf(c) : null;
+    return {
+      next: n,
+      on: nowOn("/dashboard", { now: n.now, job: n.job }, { mayPress: true, archived: null, homeShown: true, publish: launch, shut: [] }),
+      staff: true,
+      refused: jobRefused(n.job),
+      launch,
+    };
+  };
+  const drawJob = (c: Cell, n: EventNext = nextOf(c), over: Partial<Parameters<typeof HomeJob>[0]> = {}) => renderToStaticMarkup(<HomeJob {...propsOf(c, n)} {...over} />);
+  /** The same event with the machine's press turned off, the way `event-next.test.ts` does. */
+  const offOf = (c: Cell, why: string | null): EventNext | null =>
+    c.status.nextAction ? eventNext({ status: { ...c.status, nextAction: { ...c.status.nextAction, enabled: false, disabledBecause: why, wayOut: null } }, facts: c.next, today: TODAY, day }) : null;
+  const headingOf = (html: string) => text(/<h2[^>]*>([\s\S]*?)<\/h2>/.exec(html)?.[1] ?? "").trim();
+  const kickerOf = (html: string) => text(/<p class="h-job-kicker"[^>]*>([\s\S]*?)<\/p>/.exec(html)?.[1] ?? "").trim();
+
+  it("in every family and phase: one heading, the card's h2, and it is the job's own line; the kicker is the Now's stop", () => {
+    let jobs = 0;
+    let waits = 0;
+    for (const c of ALL_CELLS) {
+      const n = nextOf(c);
+      if (jobRefused(n.job)) continue;
+      const html = drawJob(c, n);
+      const at = `${c.family} ${c.phase}`;
+      expect(count(html, "<h2"), at).toBe(1);
+      expect(html, at).toContain(`<h2 class="h-job-says" id="${HOME_JOB_ID}" tabindex="-1">`);
+      expect(html, at).toContain(`aria-labelledby="${HOME_JOB_ID}"`);
+      expect(headingOf(html), at).toBe(n.job.text.replace(/\s+/g, " "));
+      expect(html, `${at}: a job that is not refused has no refusal line`).not.toContain("data-home-refusal");
+      // No press lives in the block: the Dock holds the one filled button.
+      expect(html, at).not.toMatch(/<button|<a /);
+      if (n.job.key === "waiting") {
+        waits++;
+        expect(kickerOf(html), at).toBe(HOME_WAITING);
+      } else if (n.job.stop >= 0) {
+        jobs++;
+        expect(kickerOf(html), at).toBe(`${STATE_WORD.now} · ${n.stops[n.job.stop].label}`);
+      } else {
+        expect(html, `${at}: a finished event has no kicker`).not.toContain("data-home-kicker");
+      }
+    }
+    expect(jobs, "CONTROL: jobs were drawn").toBeGreaterThan(5);
+    expect(waits, "CONTROL: waits were drawn").toBeGreaterThan(0);
+  });
+
+  it("refused: the kicker says Needs you, the heading names the act, the machine's sentence stands under it whole, and no button is drawn", () => {
+    const WHY = "zz the machine says no, and says why.";
+    let seen = 0;
+    for (const c of ALL_CELLS) {
+      const off = offOf(c, WHY);
+      if (!off || !jobRefused(off.job) || off.job.key === "waiting" || off.job.stop < 0) continue;
+      seen++;
+      const html = drawJob(c, off);
+      const at = `${c.family} ${c.phase}`;
+      expect(html, at).toContain('data-home-refused=""');
+      expect(kickerOf(html), at).toBe(`${STATE_WORD.held} · ${off.stops[off.job.stop].label}`);
+      expect(headingOf(html), at).toBe((off.job.action ?? off.job.text).replace(/\s+/g, " "));
+      // By hand: the machine's sentence; with none, the job's own line once the heading has named the act instead.
+      const why = off.job.refusal ?? (off.job.action ? off.job.text : null);
+      expect(why, `${at}: CONTROL: the machine's sentence came through`).toBe(WHY);
+      expect(text(/<p class="h-job-why"[^>]*>([\s\S]*?)<\/p>/.exec(html)?.[1] ?? "").trim(), at).toBe(WHY);
+      expect(count(html, "data-home-refusal"), at).toBe(1);
+      expect(html, `${at}: a refused act draws no button that does nothing`).not.toMatch(/<button|<a |aria-disabled|disabled=/);
+      expect(html, `${at}: nothing is offered beside a refusal`).not.toContain("data-publish-now");
+    }
+    expect(seen, "CONTROL: refused jobs were drawn").toBeGreaterThan(3);
+  });
+
+  it("a wait keeps its line whole, and says ruling 19's sentence only where Publish is offered and would not be refused", () => {
+    const open = cellOf("stroke", "setting-up")!;
+    const html = drawJob(open);
+    expect(headingOf(html)).toBe(nextOf(open).job.text);
+    expect(headingOf(html), "CONTROL: a wait").toContain("· nothing to do until then");
+    expect(text(html)).toContain(PUBLISH_NOW);
+    expect(count(html, "data-publish-now")).toBe(1);
+    // An assistant is handed no box, so is told nothing about publishing.
+    expect(drawJob(open, nextOf(open), { launch: null })).not.toContain("data-publish-now");
+    const published = cellOf("stroke", "upcoming")!;
+    expect(drawJob(published)).not.toContain("data-publish-now");
+  });
+
+  it("a member has no job block; an archived event says the archive's sentence in place of any offer", () => {
+    const open = cellOf("stroke", "setting-up")!;
+    expect(drawJob(open, nextOf(open), { staff: false })).toBe("");
+    const html = drawJob(open, nextOf(open), { archived: ARCHIVED_SAYS });
+    expect(text(html)).toContain(ARCHIVED_SAYS);
+    expect(count(html, "data-home-archived")).toBe(1);
+    expect(html).not.toContain("data-publish-now");
+    expect(drawJob(open)).not.toContain("data-home-archived");
+  });
+
+  it("it works nothing out: no words of its own but the one, no verdict, no script; the page mounts it once, under the switch", () => {
+    const src = readSource("src/components/home/HomeJob.tsx");
+    expect(src).not.toMatch(/use client|\.enabled|eventNext\(|nowOn\(|jobRefused\(|nothing to do/);
+    expect(src.match(/"[A-Z][a-z]+[^"]*"/g) ?? [], "the only words typed here").toEqual([`"${HOME_WAITING}"`]);
+    const page = readSource("src/app/(app)/dashboard/page.tsx");
+    expect(count(page, "<HomeJob")).toBe(1);
+    expect(page).toContain("if (!homeCard || !next) return null;");
+    expect(page).toContain("{homeJob && isStaff && <HomeJob ");
+    expect(page).toContain("refused: jobRefused(next.job),");
+    expect(page).toContain('on: nowOn("/dashboard", { now: next.now, job: next.job }, {');
+    // The archive's fallback sentence is typed once, and the frame and Home both ask it.
+    expect(page).toContain("ARCHIVED_SAYS");
+    expect(readSource("src/app/(app)/layout.tsx")).not.toContain("archived and read-only");
+    expect(page).not.toContain("archived and read-only");
+  });
+
+  it("its rules are the card's: under the look, tokens only, sized by the room and never by the screen", () => {
+    const css = HOME_CSS.replace(/\s+/g, " ");
+    expect(css).toMatch(/\[data-look="card"\] \.h-job-says \{/);
+    expect(css).toMatch(/\[data-look="card"\] \.h-job\[data-home-refused\] \.h-job-kicker \{[^}]*var\(--color-/);
+    expect(css).toMatch(/\[data-look="card"\] \.h-job-why \{[^}]*max-width: 60ch/);
+  });
+});
+
 /* ------------------------------------------------------------------ off means off */
 
 const PAGE = "src/app/(app)/dashboard/page.tsx";
@@ -358,6 +486,8 @@ function sentWith(tree: Tree, entry: string): Set<string> {
 
 const HOME_IMPORTS = [
   'import { HomeCard } from "@/components/home/HomeCard";',
+  // The job (piece H2) is the card's body: words drawn on the server, no script, no sheet.
+  'import { HomeJob } from "@/components/home/HomeJob";',
   // The aside (piece H6) comes with the card and is held to the same: no script, no sheet.
   'import { HOME_ASIDE_WORDS, HomeAside } from "@/components/home/HomeAside";',
   'import { homeFacts, homeKicker } from "@/lib/domain/home-card";',

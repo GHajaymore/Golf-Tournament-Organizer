@@ -20,6 +20,9 @@ import type { JobDoor, NextJob } from "./event-next";
 
 const pathOf = (href: string) => href.split(/[?#]/)[0];
 
+/** What an archived event's Now says in place of a press, where the club's own archive has no sentence of its own: the frame's words, and Home's. */
+export const ARCHIVED_SAYS = "This event is archived and read-only.";
+
 /**
  * THE NOW IS REFUSED: the one answer (M6 of the code read, 28 Dec 2026). The machine turned the job's press off. It was written
  * three ways (the rail's "held", the Now line's `refused`, and Home's mark, which also wanted a sentence), so a job off with no

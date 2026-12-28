@@ -88,6 +88,83 @@ export const HOME_CSS = `
 [data-look="card"] .h-body {
   min-width: 0;
 }
+[data-look="card"] .h-job {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 16px;
+}
+[data-look="card"] .h-job-kicker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 16px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+[data-look="card"] .h-job[data-home-refused] .h-job-kicker {
+  color: var(--color-text);
+}
+[data-look="card"] .h-job-kicker svg {
+  flex: none;
+  font-size: 16px;
+}
+[data-look="card"] .h-job-says {
+  margin: 0;
+  min-width: 0;
+  font-family: var(--font-heading);
+  font-style: italic;
+  font-weight: 600;
+  font-size: 22px;
+  line-height: 28px;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+[data-look="card"] .h-job-says:focus-visible {
+  outline: 3px solid var(--color-ring);
+  outline-offset: 4px;
+}
+[data-look="card"] .h-job-why {
+  margin: 0;
+  min-width: 0;
+  max-width: 60ch;
+  padding: 14px 16px;
+  border-radius: 8px;
+  background: var(--color-tint);
+  box-shadow: inset 4px 0 0 var(--color-warning);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 22px;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+@container h-room (min-width: 380px) {
+  [data-look="card"] .h-job-says {
+    font-size: 26px;
+    line-height: 32px;
+  }
+  [data-look="card"] .h-job-why,
+  [data-look="card"] .h-rather {
+    font-size: 16px;
+    line-height: 24px;
+  }
+}
+@container h-room (min-width: 600px) {
+  [data-look="card"] .h-job {
+    padding: 24px;
+  }
+  [data-look="card"] .h-job-says {
+    font-size: 30px;
+    line-height: 36px;
+  }
+}
 [data-look="card"] .h-foot {
   display: flex;
   flex-direction: column;
@@ -155,6 +232,7 @@ export const HOME_CSS = `
 }
 [data-look="card"] .h-rather {
   margin: 0;
+  max-width: 60ch;
   font-size: 15px;
   line-height: 22px;
   color: var(--color-text-muted);
