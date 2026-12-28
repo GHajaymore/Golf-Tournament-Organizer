@@ -1,0 +1,524 @@
+[
+ {
+  "what": "H2 words: the empty tee-sheet words are the box's own, not the Tee sheet's",
+  "file": "src/lib/domain/publish-lines.ts",
+  "from": "export const NO_TIMES_YET = \"No tee times yet\";",
+  "to": "export const NO_TIMES_YET = \"No times yet\";",
+  "unit": [
+   "src/lib/domain/__tests__/publish-lines.test.ts"
+  ]
+ },
+ {
+  "what": "H2 T2: an uneven sheet is still told its interval",
+  "file": "src/lib/domain/publish-lines.ts",
+  "from": "    return before !== null && at - before === interval;",
+  "to": "    return before !== null && at - before >= 0;",
+  "unit": [
+   "src/lib/domain/__tests__/publish-lines.test.ts"
+  ]
+ },
+ {
+  "what": "H2 T2: a time nobody can read still vouches for the gap",
+  "file": "src/lib/domain/publish-lines.ts",
+  "from": "    if (at === null) return false;",
+  "to": "    if (at === null) return true;",
+  "unit": [
+   "src/lib/domain/__tests__/publish-lines.test.ts"
+  ]
+ },
+ {
+  "what": "H2 T5: no sheet saved does not say which round",
+  "file": "src/lib/domain/publish-lines.ts",
+  "from": "  if (!first) return times.round ? `${times.round}: ${NO_TIMES_YET.charAt(0).toLowerCase()}${NO_TIMES_YET.slice(1)}` : NO_TIMES_YET;",
+  "to": "  if (!first) return times.round && String(\"\").length > 0 ? `${times.round}: ${NO_TIMES_YET.charAt(0).toLowerCase()}${NO_TIMES_YET.slice(1)}` : NO_TIMES_YET;",
+  "unit": [
+   "src/lib/domain/__tests__/publish-lines.test.ts"
+  ]
+ },
+ {
+  "what": "H2 T3: the lit line's Change leads to its own room, not the machine's way out",
+  "file": "src/lib/domain/publish-lines.ts",
+  "from": "change: change(lit && wayOut ? wayOut.href : href), lit };",
+  "to": "change: change(lit && !wayOut ? wayOut!.href : href), lit };",
+  "unit": [
+   "src/lib/domain/__tests__/publish-lines.test.ts"
+  ]
+ },
+ {
+  "what": "H2 T1: with a draw on the screen the box still says the saved sheet's times",
+  "file": "src/components/launch/BoxLook.tsx",
+  "from": "  const shown = drawFirst ? lines.filter((l) => l.key !== \"times\") : lines;",
+  "to": "  const shown = drawFirst && String(\"\").length > 0 ? lines.filter((l) => l.key !== \"times\") : lines;",
+  "unit": [
+   "src/lib/__tests__/the-boxes-take-a-look.test.tsx"
+  ]
+ },
+ {
+  "what": "H2 S1: the refusal is not what describes the box",
+  "file": "src/components/launch/BoxLook.tsx",
+  "from": "          aria-describedby={stopped ? STOPPED_ID : undefined}",
+  "to": "          aria-describedby={stopped ? undefined : undefined}",
+  "unit": [
+   "src/lib/__tests__/the-boxes-take-a-look.test.tsx"
+  ]
+ },
+ {
+  "what": "H2 S2: a refused box still asks its question of a reader",
+  "file": "src/components/launch/BoxLook.tsx",
+  "from": "{stopped ? `” to players: ${STATE_WORD.held.toLowerCase()}` : \"” to players?\"}",
+  "to": "{stopped && String(\"\").length > 0 ? `” to players: ${STATE_WORD.held.toLowerCase()}` : \"” to players?\"}",
+  "unit": [
+   "src/lib/__tests__/the-boxes-take-a-look.test.tsx"
+  ]
+ },
+ {
+  "what": "H2 S4: a Change link in the box is under 48px",
+  "file": "src/components/launch/box-sheet.ts",
+  "from": "  align-items: center;\n  min-height: 48px;\n  color: var(--color-link);",
+  "to": "  align-items: center;\n  min-height: 24px;\n  color: var(--color-link);",
+  "unit": [
+   "src/lib/__tests__/the-boxes-take-a-look.test.tsx"
+  ]
+ },
+ {
+  "what": "H2 M6: the one answer to 'is the Now refused' says no",
+  "file": "src/lib/domain/now-press.ts",
+  "from": "  return !job.enabled;",
+  "to": "  return !job.enabled && false;",
+  "unit": [
+   "src/lib/__tests__/one-answer-in-every-state.test.ts",
+   "src/lib/__tests__/home-card.test.tsx"
+  ]
+ },
+ {
+  "what": "H2 M6: Home's mark asks its own question (source only: a sweep refusing a second copy; no behaviour changes)",
+  "file": "src/lib/domain/home-card.ts",
+  "from": "  const refused = jobRefused(next.job);",
+  "to": "  const refused = !next.job.enabled && jobRefused(next.job);",
+  "unit": [
+   "src/lib/__tests__/one-answer-in-every-state.test.ts"
+  ]
+ },
+ {
+  "what": "H2 lines: the Allowance line reads only the first round",
+  "file": "src/lib/domain/publish-line-facts.ts",
+  "from": "    allowance: across(allowanceFace),",
+  "to": "    allowance: first ? (allowanceFace(first)?.answer ?? null) : null,",
+  "unit": [
+   "src/lib/__tests__/publish-line-facts.test.ts"
+  ]
+ },
+ {
+  "what": "H2 lines: a Tees line is said when no tees are owed",
+  "file": "src/lib/domain/publish-line-facts.ts",
+  "from": "    tees: x.teesOwed ? TEES_OWED_SAYS : null,",
+  "to": "    tees: TEES_OWED_SAYS,",
+  "unit": [
+   "src/lib/__tests__/publish-line-facts.test.ts"
+  ]
+ },
+ {
+  "what": "H2 lines: the count of rounds handed to the join is the rounds that have the row",
+  "file": "src/lib/domain/publish-line-facts.ts",
+  "from": "acrossRounds(of, { total: x.rounds.length, unit: x.unit })",
+  "to": "acrossRounds(of, { total: of.length, unit: x.unit })",
+  "unit": [
+   "src/lib/__tests__/publish-line-facts.test.ts"
+  ]
+ },
+ {
+  "what": "H2 off means off: the layout works the box's lines on every screen of today's",
+  "file": "src/app/(app)/layout.tsx",
+  "from": "    publishDialog && merges.has(\"home\") && event && roundState && told && next",
+  "to": "    publishDialog && event && roundState && told && next",
+  "unit": [
+   "src/lib/__tests__/publish-line-facts.test.ts"
+  ]
+ },
+ {
+  "what": "H2 the look and its lines are handed as one: a look with no lines",
+  "file": "src/components/next/NowPress.tsx",
+  "from": "(got.Box && box ? { Box: got.Box, ...box } : null);",
+  "to": "(got.Box ? { Box: got.Box, ...box! } : null);",
+  "unit": [
+   "src/lib/__tests__/the-boxes-take-a-look.test.tsx"
+  ]
+ },
+ {
+  "what": "H2 job: a member is drawn the job block",
+  "file": "src/components/home/HomeJob.tsx",
+  "from": "  if (!staff) return null;",
+  "to": "  if (!staff && String(\"\").length > 0) return null;",
+  "unit": [
+   "src/lib/__tests__/home-card.test.tsx"
+  ]
+ },
+ {
+  "what": "H2 job: a refused job keeps the job's line as its heading and does not name the act",
+  "file": "src/components/home/HomeJob.tsx",
+  "from": "  const heading = refused && job.action ? job.action : job.text;",
+  "to": "  const heading = job.text;",
+  "unit": [
+   "src/lib/__tests__/home-card.test.tsx"
+  ]
+ },
+ {
+  "what": "H2 job: a refused job's kicker says Now",
+  "file": "src/components/home/HomeJob.tsx",
+  "from": "`${refused ? STATE_WORD.held : STATE_WORD.now} · ${stop.label}`",
+  "to": "`${STATE_WORD.now} · ${stop.label}`",
+  "unit": [
+   "src/lib/__tests__/home-card.test.tsx"
+  ]
+ },
+ {
+  "what": "H2 job: the machine's sentence is not said under a refused job",
+  "file": "src/components/home/HomeJob.tsx",
+  "from": "  const why = !refused ? null : (job.refusal ?? (job.text !== heading ? job.text : null));",
+  "to": "  const why = !refused || job.refusal ? null : job.text;",
+  "unit": [
+   "src/lib/__tests__/home-card.test.tsx"
+  ]
+ },
+ {
+  "what": "H2 job: a wait's kicker is the stop's",
+  "file": "src/components/home/HomeJob.tsx",
+  "from": "  const kicker = waiting ? HOME_WAITING : stop ?",
+  "to": "  const kicker = waiting && !stop ? HOME_WAITING : stop ?",
+  "unit": [
+   "src/lib/__tests__/home-card.test.tsx"
+  ]
+ },
+ {
+  "what": "H2 job: an archived event is still offered Publish",
+  "file": "src/components/home/HomeJob.tsx",
+  "from": "      {archived === null && <PublishNow job={job} offered={on.offer} launch={launch} />}",
+  "to": "      {<PublishNow job={job} offered={on.offer} launch={launch} />}",
+  "unit": [
+   "src/lib/__tests__/home-card.test.tsx"
+  ]
+ },
+ {
+  "what": "H2 job: the block runs in the browser, so today's Home is sent it",
+  "file": "src/components/home/HomeJob.tsx",
+  "from": "import type { ReactNode } from \"react\";",
+  "to": "\"use client\";\nimport type { ReactNode } from \"react\";",
+  "unit": [
+   "src/lib/__tests__/home-card.test.tsx"
+  ]
+ },
+ {
+  "what": "H2 job: the page types the archive's sentence a second time",
+  "file": "src/app/(app)/dashboard/page.tsx",
+  "from": "?? (event.archivedAt ? ARCHIVED_SAYS : null);",
+  "to": "?? (event.archivedAt ? \"This event is archived and read-only.\" : null);",
+  "unit": [
+   "src/lib/__tests__/home-card.test.tsx"
+  ]
+ },
+ {
+  "what": "H2 job: the page asks its own question of whether the job is refused (source only: a sweep refusing a second copy; no behaviour changes)",
+  "file": "src/app/(app)/dashboard/page.tsx",
+  "from": "      refused: jobRefused(next.job),",
+  "to": "      refused: !next.job.enabled,",
+  "unit": [
+   "src/lib/__tests__/home-card.test.tsx"
+  ]
+ },
+ {
+  "what": "H2 step 8: the status card fetches the final boxes' look on today's Home too",
+  "file": "src/components/LifecycleBar.tsx",
+  "from": "    if (!homeShown) return;",
+  "to": "    if (!homeShown && String(\"\").length > 0) return;",
+  "unit": [
+   "src/lib/__tests__/the-boxes-take-a-look.test.tsx"
+  ]
+ },
+ {
+  "what": "H2 S5: a busy final box still says its act",
+  "file": "src/components/launch/BoxLook.tsx",
+  "from": "{pending ? FINAL_BUSY[kind] : act}</button>",
+  "to": "{pending && String(\"\").length > 0 ? FINAL_BUSY[kind] : act}</button>",
+  "unit": [
+   "src/lib/__tests__/the-boxes-take-a-look.test.tsx"
+  ]
+ },
+ {
+  "what": "H2 dock P1: the frame draws Publish on the new Home again",
+  "file": "src/lib/domain/now-press.ts",
+  "from": "  if (here === \"/dashboard\") return false;",
+  "to": "  if (here === \"/dashboard\") return door.kind === \"press\" && a.homeShown;",
+  "unit": [
+   "src/lib/__tests__/launch-is-mounted-once.test.tsx"
+  ]
+ },
+ {
+  "what": "H2 dock P1b: the stepper keeps its Now box on the new Home",
+  "file": "src/components/LifecycleStepper.tsx",
+  "from": "      {!complete && !press.homeShown && (",
+  "to": "      {!complete && (",
+  "unit": [
+   "src/lib/__tests__/launch-is-mounted-once.test.tsx"
+  ]
+ },
+ {
+  "what": "H2 dock P2: a refused job hands back its act, not the way out",
+  "file": "src/lib/domain/home-dock.ts",
+  "from": "    if (job.wayOut) filled = link(job.wayOut, false);",
+  "to": "    if (job.wayOut) filled = { kind: \"publish\", says: x.words.publish };",
+  "unit": [
+   "src/lib/domain/__tests__/home-dock.test.ts"
+  ]
+ },
+ {
+  "what": "H2 dock P3: a wait's link is filled",
+  "file": "src/lib/domain/home-dock.ts",
+  "from": "      if (to && (job.key === \"waiting\" || job.stop < 0)) second.push(to);",
+  "to": "      if (to && job.stop < 0) second.push(to);",
+  "unit": [
+   "src/lib/domain/__tests__/home-dock.test.ts"
+  ]
+ },
+ {
+  "what": "H2 dock P3b: a finished event's link is filled",
+  "file": "src/lib/domain/home-dock.ts",
+  "from": "      if (to && (job.key === \"waiting\" || job.stop < 0)) second.push(to);",
+  "to": "      if (to && job.key === \"waiting\") second.push(to);",
+  "unit": [
+   "src/lib/domain/__tests__/home-dock.test.ts"
+  ]
+ },
+ {
+  "what": "H2 dock P4: Publish is outlined only while the machine would allow it",
+  "file": "src/lib/domain/home-dock.ts",
+  "from": "  if (x.on.offer) second.push({ kind: \"publish\", says: x.words.publish });",
+  "to": "  if (x.on.offer && x.machine?.enabled) second.push({ kind: \"publish\", says: x.words.publish });",
+  "unit": [
+   "src/lib/domain/__tests__/home-dock.test.ts"
+  ]
+ },
+ {
+  "what": "H2 dock P5: the create no longer keeps the filled press",
+  "file": "src/lib/domain/home-dock.ts",
+  "from": "  if (x.createDrawn && filled) {",
+  "to": "  if (x.createDrawn && filled && String(\"\").length > 0) {",
+  "unit": [
+   "src/lib/domain/__tests__/home-dock.test.ts"
+  ]
+ },
+ {
+  "what": "H2 dock: an assistant is drawn the Organizer's button",
+  "file": "src/lib/domain/home-dock.ts",
+  "from": "        if (x.organizer) filled = { kind: \"publish\", says: x.words.publish };",
+  "to": "        if (x.organizer || x.staff) filled = { kind: \"publish\", says: x.words.publish };",
+  "unit": [
+   "src/lib/domain/__tests__/home-dock.test.ts"
+  ]
+ },
+ {
+  "what": "H2 dock: a room that refuses her is still a link",
+  "file": "src/lib/domain/home-dock.ts",
+  "from": "    if (!x.shut.includes(pathOf(to.href))) return { kind: \"link\", says: to.says, href: to.href, own };",
+  "to": "    if (!x.shut.includes(to.href)) return { kind: \"link\", says: to.says, href: to.href, own };",
+  "unit": [
+   "src/lib/domain/__tests__/home-dock.test.ts"
+  ]
+ },
+ {
+  "what": "H2 dock: an archived event has a Dock",
+  "file": "src/lib/domain/home-dock.ts",
+  "from": "  if (!x.staff || x.archived !== null) return null;",
+  "to": "  if (!x.staff) return null;",
+  "unit": [
+   "src/lib/domain/__tests__/home-dock.test.ts"
+  ]
+ },
+ {
+  "what": "H2 dock P6: the status card keeps its filled job link on the new Home",
+  "file": "src/components/LifecycleBar.tsx",
+  "from": "          {!homeShown && isAdmin && press.kind === \"link\" && (",
+  "to": "          {isAdmin && press.kind === \"link\" && (",
+  "unit": [
+   "src/lib/__tests__/the-status-card-on-the-new-home.test.tsx"
+  ]
+ },
+ {
+  "what": "H2 dock P7: the status card drops its job link on today's Home",
+  "file": "src/components/LifecycleBar.tsx",
+  "from": "          {!homeShown && isAdmin && press.kind === \"link\" && (",
+  "to": "          {homeShown && isAdmin && press.kind === \"link\" && (",
+  "unit": [
+   "src/lib/__tests__/one-answer-in-every-state.test.ts",
+   "src/lib/__tests__/the-status-card-on-the-new-home.test.tsx"
+  ]
+ },
+ {
+  "what": "H2 dock P8: Make results final is left for the Dock while the machine refuses it",
+  "file": "src/components/LifecycleBar.tsx",
+  "from": "press.action.kind === \"complete\" && press.action.enabled ? press.action : null;",
+  "to": "press.action.kind === \"complete\" ? press.action : null;",
+  "unit": [
+   "src/lib/__tests__/the-status-card-on-the-new-home.test.tsx"
+  ]
+ },
+ {
+  "what": "H2 dock P8b: Make results final is left for the Dock with Home off",
+  "file": "src/components/LifecycleBar.tsx",
+  "from": "  const finalPress = homeShown && isAdmin &&",
+  "to": "  const finalPress = isAdmin &&",
+  "unit": [
+   "src/lib/__tests__/the-status-card-on-the-new-home.test.tsx"
+  ]
+ },
+ {
+  "what": "H2 dock: an empty status card is drawn on the new Home",
+  "file": "src/components/LifecycleBar.tsx",
+  "from": "      {cardLeft && (",
+  "to": "      {(cardLeft || true) && (",
+  "unit": [
+   "src/lib/__tests__/the-status-card-on-the-new-home.test.tsx"
+  ]
+ },
+ {
+  "what": "H2 dock: Reopen leaves the status card on the new Home",
+  "file": "src/components/LifecycleBar.tsx",
+  "from": "          {(!homeShown || reopenHere) && isAdmin && action && action.enabled &&",
+  "to": "          {!homeShown && isAdmin && action && action.enabled &&",
+  "unit": [
+   "src/lib/__tests__/the-status-card-on-the-new-home.test.tsx"
+  ]
+ },
+ {
+  "what": "H2 dock P9: the outlined presses are drawn while a row is open",
+  "file": "src/components/room/Dock.tsx",
+  "from": "        {save ? (",
+  "to": "        {save && !second ? (",
+  "unit": [
+   "src/lib/__tests__/room-kit.test.tsx"
+  ]
+ },
+ {
+  "what": "H2 dock: a Dock with only outlined presses is not drawn",
+  "file": "src/components/room/Dock.tsx",
+  "from": "  if (!says && !save && !press && !problem && !second) return null;",
+  "to": "  if (!says && !save && !press && !problem) return null;",
+  "unit": [
+   "src/lib/__tests__/room-kit.test.tsx"
+  ]
+ },
+ {
+  "what": "H2 dock P10: a box stands around the Dock",
+  "file": "src/components/home/HomeDock.tsx",
+  "from": "    <div style={{ display: \"contents\" }} data-home-dock=\"\"",
+  "to": "    <div data-home-dock=\"\"",
+  "unit": [
+   "src/lib/__tests__/home-dock.test.tsx"
+  ]
+ },
+ {
+  "what": "H2 dock: Publish is drawn with no box handed down, a button that does nothing",
+  "file": "src/components/home/HomeDock.tsx",
+  "from": "  const drawn = (p: HomeDockPress) => p.kind !== \"publish\" || !!facts?.publish;",
+  "to": "  const drawn = (p: HomeDockPress) => !!p || !!facts?.publish;",
+  "unit": [
+   "src/lib/__tests__/home-dock.test.tsx"
+  ]
+ },
+ {
+  "what": "H2 dock: Make results final presses nothing",
+  "file": "src/components/home/HomeDock.tsx",
+  "from": "() => facts?.final.current?.());",
+  "to": "() => void facts?.final);",
+  "unit": [
+   "src/lib/__tests__/home-dock.test.tsx"
+  ]
+ },
+ {
+  "what": "H2 dock P11: the Leaderboard is filled on the new Home",
+  "file": "src/app/(app)/dashboard/page.tsx",
+  "from": "createHere.length > 0 || shown.has(\"home\") ? \"btn btn-secondary\"",
+  "to": "createHere.length > 0 ? \"btn btn-secondary\"",
+  "unit": [
+   "src/lib/__tests__/the-status-card-on-the-new-home.test.tsx"
+  ]
+ },
+ {
+  "what": "H2 dock: the ready card is filled on the new Home",
+  "file": "src/app/(app)/dashboard/page.tsx",
+  "from": "            <RoundReadyCard\n              filled={!shown.has(\"home\")}",
+  "to": "            <RoundReadyCard\n              filled",
+  "unit": [
+   "src/lib/__tests__/the-status-card-on-the-new-home.test.tsx"
+  ]
+ },
+ {
+  "what": "H2 dock: the layout hands the box's facts down on every screen of today's",
+  "file": "src/app/(app)/layout.tsx",
+  "from": "{merges.has(\"home\") ? <NowFactsProvider publish={press.publish} previewMode={previewMode}>{children}</NowFactsProvider> : children}",
+  "to": "{<NowFactsProvider publish={press.publish} previewMode={previewMode}>{children}</NowFactsProvider>}",
+  "unit": [
+   "src/lib/__tests__/home-card.test.tsx"
+  ]
+ },
+ {
+  "what": "H2 dock: the page imports the Dock outright, so today's Home is sent it",
+  "file": "src/components/home/HomeDockLazy.tsx",
+  "from": "export const HomeDock = dynamic(() => orNeedsSignal(() => import(\"./HomeDock\").then((m) => m.HomeDock)));",
+  "to": "import { HomeDock as Part } from \"./HomeDock\";\nexport const HomeDock = dynamic(() => orNeedsSignal(() => import(\"./HomeDock\").then((m) => m.HomeDock))) && Part;",
+  "unit": [
+   "src/lib/__tests__/home-card.test.tsx",
+   "src/lib/__tests__/home-dock.test.tsx"
+  ]
+ },
+ {
+  "what": "H2 dock, walk: the Dock is not mounted on the new Home (the walk pins its fixture: job \"setup\", not refused, and asks for the Dock)",
+  "file": "src/app/(app)/dashboard/page.tsx",
+  "from": "            dock={homeDockSays ? <HomeDock dock={homeDockSays} /> : null}",
+  "to": "            dock={homeDockSays && String(\"\").length > 0 ? <HomeDock dock={homeDockSays} /> : null}",
+  "spec": "e2e/home-one-press.spec.ts",
+  "project": "phone"
+ },
+ {
+  "what": "H2 dock, walk: the stepper says the Now on the new Home",
+  "file": "src/components/LifecycleStepper.tsx",
+  "from": "      {!complete && !press.homeShown && (",
+  "to": "      {!complete && (",
+  "spec": "e2e/home-one-press.spec.ts",
+  "project": "phone"
+ },
+ {
+  "what": "H2 dock, walk: the Dock's outlined Publish opens nothing (the walk pins its fixture and always presses Publish: a stopped box)",
+  "file": "src/components/home/HomeDock.tsx",
+  "from": "      {box}\n    </div>",
+  "to": "      {box && null}\n    </div>",
+  "spec": "e2e/home-one-press.spec.ts",
+  "project": "phone"
+ },
+ {
+  "what": "H2 M1: the machine's own link (a draw owed after Round 1 closes) is not moved with its room",
+  "file": "src/lib/domain/home-dock.ts",
+  "from": "      const to = link({ says: press.label, href: press.href }, true);",
+  "to": "      const to = link({ says: press.label, href: press.href }, job.door.kind === \"go\" && press.href === job.door.href);",
+  "unit": [
+   "src/lib/domain/__tests__/home-dock.test.ts"
+  ]
+ },
+ {
+  "what": "H2: Create the copy is filled again on the new Home, beside the Dock's filled press",
+  "file": "src/app/(app)/dashboard/page.tsx",
+  "from": "<CopyLastEvent copyable={home.copyable} today={home.today} filled={!shown.has(\"home\")} />",
+  "to": "<CopyLastEvent copyable={home.copyable} today={home.today} />",
+  "unit": [
+   "src/lib/__tests__/the-status-card-on-the-new-home.test.tsx"
+  ]
+ },
+ {
+  "what": "H2 M2: a stopped Publish box, opened from the Dock, still offers Publish",
+  "file": "src/components/launch/BoxLook.tsx",
+  "from": "              {stopped ? (\n                stopped.wayOut && (",
+  "to": "              {stopped && String(\"\").length > 0 ? (\n                stopped.wayOut && (",
+  "unit": [
+   "src/lib/__tests__/home-dock.test.tsx"
+  ]
+ }
+]
