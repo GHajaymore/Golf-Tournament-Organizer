@@ -9,6 +9,7 @@ import { box, DOORS, hole, otherErrors, ownCard, press } from "./own-card";
 import { dropClub, prisma as fixtureRows } from "./rounds-fixture";
 import { signedInNow } from "../scripts/session-cookie.mjs";
 import { marginToHoles } from "../src/lib/domain/match";
+import { NOT_YET_SEEN_MS } from "../src/lib/domain/page-presses";
 import { NO_NINES, readResultOnly, resultOnlyColumn } from "../src/lib/domain/result-only";
 
 /**
@@ -282,6 +283,8 @@ test("B5, R14 (Part 1) RED: their hole comes in with one answer, and mine is tap
   first.answer();
   const second = await out(2);
   await expect(strip(page, 1), "CONTROL: their hole 1 came in with the first answer").toHaveAccessibleName(/won by .*Zz Edda/, { timeout: 20_000 });
+  // She has read it: a tap sooner than this answers what stood there before, where "Ailsa" pressed again takes the hole off.
+  await page.waitForTimeout(NOT_YET_SEEN_MS * 2);
   await tap(page, 1, "Zz Ailsa");
   second.answer();
   await expect.poll(club, { timeout: 45_000, message: "hole 1 is not what she tapped last" }).toBe("AAA------");
@@ -406,7 +409,7 @@ test("case 67: the match is left with a save out, opened again and scored on, an
 /**
  * ROW 69 (QA, 28 Dec 2026), by round code on a phone. A card by round code is left by opening it again: the page she leaves is the one still
  * open behind it, and its save goes on. Both pages are one phone (one set of cookies, one store), so the page opened again finds her 5 there.
- * A club of its own (`own-card.ts`): Ann's nine fours, nobody approves, dropped afterwards.
+ * A club of its own (`own-card.ts`): Ann's fours with the 3rd to play, nobody approves, dropped afterwards.
  */
 test("row 69: a stroke card's save hangs, the card is opened again and the hole changed, and the first save arrives last: the newer score stands and the page she left sends nothing more", async ({ browser, baseURL }, info) => {
   test.skip(info.project.name !== "phone", "by round code, on a player's phone");
@@ -417,6 +420,9 @@ test("row 69: a stroke card's save hangs, the card is opened again and the hole 
   let letGo = () => {};
   try {
     const card = await ownCard(mark, DOORS[0], { staffApproves: false });
+    // The 3rd is still to be played. Over a figure the club holds, the card opened again asks which to keep: another row's matter.
+    const played = [4, 4, null, 4, 4, 4, 4, 4, 4];
+    await prisma.scorecard.update({ where: { stageId_playerId: { stageId: card.stageId, playerId: card.ann.id } }, data: { strokes: JSON.stringify(played) } });
     const third = async () => {
       const row = await prisma.scorecard.findUniqueOrThrow({ where: { stageId_playerId: { stageId: card.stageId, playerId: card.ann.id } }, select: { strokes: true } });
       return (JSON.parse(row.strokes) as (number | null)[])[2];
@@ -439,7 +445,7 @@ test("row 69: a stroke card's save hangs, the card is opened again and the hole 
     await live(hole(left, 3), "her card");
     await press(left, 3, 5);
     await expect.poll(() => sent.out, { timeout: 45_000, message: "CONTROL: the save of the 5 never left the phone" }).toBe(true);
-    expect(await third(), "CONTROL: the club has heard of the 5 already").toBe(4);
+    expect(await third(), "CONTROL: the club has heard of the 5 already").toBeNull();
 
     const again = await left.context().newPage();
     watchPageErrors(again, said, "the card opened again");
@@ -447,7 +453,7 @@ test("row 69: a stroke card's save hangs, the card is opened again and the hole 
     await expect(hole(again, 3), "CONTROL: opened again, her card is not drawn").toBeVisible({ timeout: 30_000 });
     await live(hole(again, 3), "the card opened again");
     // What is drawn there has been on the screen a second: a press sooner is one made before it was read (NOT_YET_SEEN_MS).
-    await again.waitForTimeout(1_000);
+    await again.waitForTimeout(NOT_YET_SEEN_MS * 2);
     await press(again, 3, 6);
     await expect.poll(third, { timeout: 45_000, message: "CONTROL: the 6 never reached the club" }).toBe(6);
     expect(sent.saves, "CONTROL: the page she left has sent more than the one save that is held").toBe(1);
