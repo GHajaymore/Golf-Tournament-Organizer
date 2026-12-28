@@ -112,6 +112,7 @@ snapshot of a round of individual cards: the first card of a round freezes every
 | --- | --- | --- |
 | offer (asks `money`) | `addPrize`, `updatePrize`, `removePrize`, `applyPrizeStructure` | the prize table |
 | offer | `setOnePrizePerPlayer`, `setPrizeCounts` | the one-prize rule |
+| offer, beside the flight's own lock | `renameGroup`, `renameFlight`, `renameCupTeam` | the words of a prize on offer, so `money` is asked only where a prize line takes the new name (`renameFlightAndPrizes`, `services/prize-lines-follow-a-flight.ts`), and again inside the write |
 | offer | `addContest`, `removeContest` | a contest's definition |
 | offer | `saveSkinsPot`, `removeSkinsPot` | a pot's definition and stake; a start asks `money` as "start a skins game", a change as "change a skins game" |
 | offer | `saveSideGame`, `removeSideGame` | a side game's definition and stake; a start asks `money` as "start a side game", a change as "change a side game" |
