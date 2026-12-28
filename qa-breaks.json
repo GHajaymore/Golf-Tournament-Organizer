@@ -1,0 +1,81 @@
+[
+  {
+    "what": "B2: Contact support points at a mistyped address (the shared SUPPORT_EMAIL plus a stray letter)",
+    "file": "src/app/account/page.tsx",
+    "from": "<a href={`mailto:${SUPPORT_EMAIL}`} className=\"btn btn-secondary\">",
+    "to": "<a href={`mailto:${SUPPORT_EMAIL}x`} className=\"btn btn-secondary\">",
+    "spec": "e2e/account-contact-support.spec.ts",
+    "unit": [
+      "src/lib/__tests__/account-offers-contact-support.test.ts"
+    ],
+    "project": "phone"
+  },
+  {
+    "what": "B5: B1 a sign-up that says I play is given a club",
+    "file": "src/app/actions/auth.ts",
+    "from": "  if (checked.purpose === \"signup\" && pending.kind && isOrgKind(pending.kind)) {",
+    "to": "  if (checked.purpose === \"signup\" && pending.kind && (isOrgKind(pending.kind) || pending.kind === SIGNUP_PLAYER)) {",
+    "also": [
+      {
+        "from": "displayName: person.name, kind: pending.kind });",
+        "to": "displayName: person.name, kind: \"personal\" });"
+      }
+    ],
+    "audit": [
+      "src/lib/__tests__/an-address-is-proved-before-it-signs-in.audit.test.ts"
+    ],
+    "spec": "e2e/i-play-i-dont-run-a-club.spec.ts",
+    "project": "phone"
+  },
+  {
+    "what": "B5: B5 after the code a player lands where everybody else does",
+    "file": "src/app/actions/auth.ts",
+    "from": "redirect(afterSignIn(nextAfterSignUp(inATournament ? null : pending.kind, next)));",
+    "to": "redirect(afterSignIn(nextAfterSignUp(inATournament ? null : pending.kind && null, next)));",
+    "audit": [
+      "src/lib/__tests__/an-address-is-proved-before-it-signs-in.audit.test.ts"
+    ],
+    "spec": "e2e/i-play-i-dont-run-a-club.spec.ts",
+    "project": "phone"
+  },
+  {
+    "what": "B5: B15 the choose screen does not send a player on to Events",
+    "file": "src/app/choose/page.tsx",
+    "from": "  if (played) redirect(played);",
+    "to": "  if (played === \"\") redirect(played);",
+    "spec": "e2e/i-play-i-dont-run-a-club.spec.ts",
+    "project": "phone"
+  },
+  {
+    "what": "B5: B16 See your events is not offered to somebody with no club",
+    "file": "src/app/choose/page.tsx",
+    "from": "{(club || (accounts.length === 0 && !runsAClub)) && (",
+    "to": "{club && (",
+    "spec": "e2e/i-play-i-dont-run-a-club.spec.ts",
+    "project": "phone"
+  },
+  {
+    "what": "B5: B20 whoever runs a club is taken for a player",
+    "file": "src/app/choose/page.tsx",
+    "from": "const runsAClub = facts !== null;",
+    "to": "const runsAClub = facts !== null && facts.kind === \"\";",
+    "spec": "e2e/i-play-i-dont-run-a-club.spec.ts",
+    "project": "phone"
+  },
+  {
+    "what": "B5: B21 asking to stay is ignored by the page",
+    "file": "src/app/choose/page.tsx",
+    "from": "    stay: !!stay,",
+    "to": "    stay: !!stay && !next,",
+    "spec": "e2e/i-play-i-dont-run-a-club.spec.ts",
+    "project": "phone"
+  },
+  {
+    "what": "B5: B22 nobody is told their tournament has gone",
+    "file": "src/app/choose/page.tsx",
+    "from": "    somethingToTell: gone || !!session.openEventDeleted,",
+    "to": "    somethingToTell: !!session.openEventDeleted,",
+    "spec": "e2e/i-play-i-dont-run-a-club.spec.ts",
+    "project": "phone"
+  }
+]
