@@ -1,0 +1,20 @@
+[
+ {
+  "what": "Late saves 5, ROW 69: `!from` taken off: a page that was left and is refused takes the club's newer figure for its own and sends its older score again",
+  "file": "src/components/useClubCard.ts",
+  "from": "    if (!res.ok && !from && !certified) {",
+  "to": "    if (!res.ok && !certified) {",
+  "unit": [
+   "src/lib/__tests__/a-choice-a-late-answer-and-a-reload-lose-no-score.test.tsx"
+  ]
+ },
+ {
+  "what": "Late saves 7b: the answer to a write tells the page the number from before it, not the write's own",
+  "file": "src/lib/services/save-order.ts",
+  "from": "? card.writeNo + 1 : card.writeNo);",
+  "to": "? card.writeNo : card.writeNo);",
+  "audit": [
+   "src/lib/__tests__/every-late-save-in-every-order.audit.test.ts"
+  ]
+ }
+]
