@@ -53,7 +53,7 @@ import { inWords, mayHaveGoneThrough, type PressFailure } from "@/lib/press-in-w
 import { Choice } from "../room/Choice";
 import type { DockPress } from "../room/Dock";
 import { useRoom, type Room, type RowSave } from "../room/RoomCard";
-import type { FieldDoors } from "../RegistrationClient";
+import type { FieldDoors } from "@/lib/domain/field-change";
 import "./add-players.css";
 
 /**

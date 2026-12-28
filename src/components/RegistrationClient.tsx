@@ -29,7 +29,7 @@ import {
   standingHint,
   type EntryStanding,
 } from "@/lib/domain/entry-standing";
-import { remainingRoundsConfirm, withdrawConfirmation, type FieldChange } from "@/lib/domain/field-change";
+import { remainingRoundsConfirm, withdrawConfirmation, type FieldDoors } from "@/lib/domain/field-change";
 import { flightOptionLabel } from "@/lib/domain/flight-label";
 import { setNameWithheld } from "@/app/actions/report-settings";
 import { SaveState, useSaveStatus } from "./SaveState";
@@ -65,9 +65,6 @@ import { HANDICAP_BODIES, bodyInProse, bodyShortLabel, handicapBody as bodyById 
 import Link from "@/components/RoomLink";
 import { EntryListAnswer } from "@/components/EntryListAnswer";
 import { ENTRIES_NOT_HEARD } from "@/lib/domain/left-out-words";
-
-/** Each field change's refusal, or null where it is open (`fieldDoors`). */
-export type FieldDoors = Record<FieldChange, string | null>;
 
 /** Why a row of the file will not be entered, in the preview. */
 const SKIPPED_WORDS: Record<NonNullable<CsvPreviewRow["skip"]>, string> = {

@@ -37,9 +37,8 @@ vi.mock("@/components/RoomLink", () => ({ default: ({ children, ...rest }: React
 import { AddPlayers, useAddPlayers, type AddPlayersInput } from "@/components/players/AddPlayers";
 import { BLOCKED_LINE, Dock } from "@/components/room/Dock";
 import { FIXED_WHILE_OPEN, RoomCard, useRoom, type RowSave } from "@/components/room/RoomCard";
-import type { FieldDoors } from "@/components/RegistrationClient";
 import { FIELD_FULL_NEW, type AddMember } from "@/lib/domain/add-players";
-import { FIELD_CHANGES } from "@/lib/domain/field-change";
+import { FIELD_CHANGES, type FieldDoors } from "@/lib/domain/field-change";
 import { NOBODY_LEFT_TO_ADD, PRESS_IT_AGAIN, beforeSelectAll, wholeRosterChanged } from "@/lib/domain/roster-entry";
 import { act, isShut, pressable, type Pressable } from "./pressable";
 import { readSource, stripComments } from "./source";
