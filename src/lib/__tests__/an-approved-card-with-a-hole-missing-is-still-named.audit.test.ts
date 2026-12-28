@@ -180,7 +180,7 @@ afterAll(async () => {
 }, 60_000);
 
 describe("a stroke card with a hole missing that the committee approved", () => {
-  it("RED UNTIL CURED: Close Round 1 still names him: the secretary is asked about zz-Cy Ode’s card, with a hole missing, before the round is closed", async () => {
+  it("Close Round 1 still names him: the secretary is asked about zz-Cy Ode’s card, with a hole missing, before the round is closed", async () => {
     const b = await medal({ status: "approved" });
     const asked = await setRoundClosed(b.r1, true);
     expect(asked.ok, "the round was closed over a card with a hole missing, and nobody was named").toBe(false);
@@ -202,7 +202,8 @@ describe("a stroke card with a hole missing that the committee approved", () => 
     expect(await setRoundClosed(b.r1, true)).toEqual({
       ok: false,
       needsUnsignedConfirm: true,
-      error: "zz-Cy Ode’s card isn’t approved yet. Close Round 1 anyway? You can still approve it afterwards.",
+      // Named once, for the hole and what it costs, never again as not approved (ruling 2 of sheet h; the signed words C1 and C14).
+      error: "zz-Cy Ode’s card has a hole with no score, so that player will have no place in Round 1. Close Round 1 anyway?",
     });
     expect(await closedAt(b)).toBeNull();
   }, 120_000);

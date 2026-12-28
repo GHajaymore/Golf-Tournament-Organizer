@@ -161,7 +161,7 @@ afterAll(async () => {
 describe("cards with a hole missing, approved, in stroke play", () => {
   const twoShort = () => eventOf({ approval: "staff", field: [one("zz-Cy Ode", "approved", true), one("zz-Di Roe", "approved", true), ...others(3, "approved")] });
 
-  it("RED UNTIL CURED: two short cards: Close Round 1 asks, naming zz-Cy Ode and zz-Di Roe, and the round stays open", async () => {
+  it("two short cards: Close Round 1 asks, naming zz-Cy Ode and zz-Di Roe, and the round stays open", async () => {
     const b = await twoShort();
     const asked = await setRoundClosed(b.rounds[0], true);
     expect(asked.ok, "the round was closed over two cards with a hole missing, and nobody was named").toBe(false);
@@ -177,7 +177,7 @@ describe("cards with a hole missing, approved, in stroke play", () => {
     expect(await stands(b.eventId)).toEqual(LIVE_AND_OPEN);
   }, 120_000);
 
-  it("RED UNTIL CURED: four short cards: Close Round 1 asks by their number, “4 cards …”, naming nobody, and the round stays open", async () => {
+  it("four short cards: Close Round 1 asks by their number, “4 cards …”, naming nobody, and the round stays open", async () => {
     const short = ["zz-Cy Ode", "zz-Di Roe", "zz-Ed Moss", "zz-Flo Hale"];
     const b = await eventOf({ approval: "staff", field: [...short.map((name) => one(name, "approved", true)), ...others(3, "approved")] });
     const asked = await setRoundClosed(b.rounds[0], true);
@@ -187,7 +187,7 @@ describe("cards with a hole missing, approved, in stroke play", () => {
     expect(await stands(b.eventId)).toEqual(LIVE_AND_OPEN);
   }, 120_000);
 
-  it("RED UNTIL CURED: one card short and not approved beside one only not approved: zz-Cy Ode is named once, for the hole, and not in the sentence that names zz-Di Roe", async () => {
+  it("one card short and not approved beside one only not approved: zz-Cy Ode is named once, for the hole, and not in the sentence that names zz-Di Roe", async () => {
     const b = await eventOf({ approval: "staff", field: [one("zz-Cy Ode", "entered", true), one("zz-Di Roe", "entered"), ...others(3, "approved")] });
     const asked = await setRoundClosed(b.rounds[0], true);
     expect(asked.ok, "STAGING: the close asks today, about both as not approved").toBe(false);
@@ -226,7 +226,7 @@ describe("where a hole missing costs no place, nobody is asked", () => {
 });
 
 describe("a nine-hole round and a season's week", () => {
-  it("RED UNTIL CURED: a nine-hole round, eight holes in and approved, is short: Close asks, naming zz-Cy Ode", async () => {
+  it("a nine-hole round, eight holes in and approved, is short: Close asks, naming zz-Cy Ode", async () => {
     const b = await eventOf({ approval: "staff", holes: 9, field: [one("zz-Cy Ode", "approved", true), ...others(3, "approved")] });
     const asked = await setRoundClosed(b.rounds[0], true);
     expect(asked.ok, "a nine-hole round was closed over a card of eight holes, and nobody was named").toBe(false);
@@ -234,7 +234,7 @@ describe("a nine-hole round and a season's week", () => {
     expect(await stands(b.eventId)).toEqual(LIVE_AND_OPEN);
   }, 120_000);
 
-  it("RED UNTIL CURED: a season's stroke week, a card with a hole missing, approved: closing the week asks, naming zz-Cy Ode", async () => {
+  it("a season's stroke week, a card with a hole missing, approved: closing the week asks, naming zz-Cy Ode", async () => {
     const b = await eventOf({ approval: "staff", league: true, field: [one("zz-Cy Ode", "approved", true), ...others(3, "approved")] });
     const asked = await setRoundClosed(b.rounds[0], true);
     expect(asked.ok, "the week was closed over a card with a hole missing, and nobody was named").toBe(false);
@@ -270,7 +270,7 @@ describe("unsigned cards: two rounds, the order of names, and a card signed whil
     expect(await stands(b.eventId)).toEqual({ status: "completed", closed: 2 });
   }, 120_000);
 
-  it("RED UNTIL CURED: zz-Bo Park’s card made first, then zz-Ann Lee’s: Close Round 1 names them A to Z, Ann before Bo", async () => {
+  it("zz-Bo Park’s card made first, then zz-Ann Lee’s: Close Round 1 names them A to Z, Ann before Bo", async () => {
     const b = await eventOf({ approval: "players", field: [one("zz-Bo Park", "entered"), one("zz-Ann Lee", "entered"), ...others(3, "certified")] });
     const asked = await setRoundClosed(b.rounds[0], true);
     expect(asked.ok, "STAGING: the close asks today, naming both").toBe(false);

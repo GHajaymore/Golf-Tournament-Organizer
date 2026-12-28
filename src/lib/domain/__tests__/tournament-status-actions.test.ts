@@ -29,9 +29,9 @@ import { readSource } from "../../__tests__/source";
  */
 
 const ask = (st: ReturnType<typeof tournamentStatus>, from: string, to: string) => statusRequestOf(st, from, to);
-/** A round with no match left to finish, unless the test names some. */
-const roundCloseCheck = (r: Omit<RoundCloseFacts, "unfinishedMatches"> & Partial<RoundCloseFacts>) =>
-  closeCheck({ unfinishedMatches: { left: 0, total: 0 }, ...r });
+/** A round with no match left to finish and no card with a hole missing, unless the test names some. */
+const roundCloseCheck = (r: Omit<RoundCloseFacts, "unfinishedMatches" | "short"> & Partial<RoundCloseFacts>) =>
+  closeCheck({ unfinishedMatches: { left: 0, total: 0 }, short: [], ...r });
 
 describe("a status move is asked of the machine", () => {
   it("going live on a tournament setting up is Launch — refused in the button's own words", () => {

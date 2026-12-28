@@ -1636,9 +1636,17 @@ export interface RoundCloseFacts {
   /**
    * The field's players whose card in this round has scores on it and is not
    * yet final (`cardIsFinal`): not signed by the player, or — where the
-   * committee accepts cards — not yet accepted. By name, in card order.
+   * committee accepts cards — not yet accepted. By name, A to Z as shown
+   * (`cardsAtTheClose`), less anybody in `short`: a player is named once.
    */
   unsigned: readonly string[];
+  /**
+   * The field's players whose card in this round has a hole in and not every hole the round owes, whatever its status
+   * (`cardsAtTheClose`, the one rule): in stroke play that is no score (Rule 3.3c), so closed, they have no place in it.
+   * By name, A to Z. Empty where this close makes the first cut, whose own sentence names them. REQUIRED: a close that
+   * forgot it would take a player's place away unsaid.
+   */
+  short: readonly string[];
   /**
    * The committee accepts cards (`!allowsAutoConfirm`): a card waits on its
    * APPROVAL. Otherwise players sign, and it waits on a SIGNATURE. Said in
@@ -1674,6 +1682,66 @@ function possessives(names: readonly string[]): string {
   return andList(names.map((n) => `${n}’s`));
 }
 
+/** One round's cards, as a close names them: who is short and who is unsigned (`cardsAtTheClose`), and whose word finishes a card. */
+export interface CardsOfARound {
+  /** "Round 1", as the round is called everywhere. */
+  label: string;
+  short: readonly string[];
+  unsigned: readonly string[];
+  /** The committee accepts cards: "approved". Otherwise players sign: "signed". */
+  staffApproves: boolean;
+}
+
+/**
+ * THE SENTENCES ABOUT THE CARDS A CLOSE CLOSES OVER, every one of them and nowhere else (the January score release; the
+ * UX Writer's signed words of 28 Dec 2026, section 1; Golf rulings of 28 Dec 2026, sheet h no. 2 to 5 and sheet i part A).
+ *
+ * `facts`: round by round in playing order, a sentence for its short cards and then one for its unsigned cards, each
+ * carrying its own cost. One, two or three are named (the names arrive A to Z); four or more are counted. A person is
+ * named once: the cost says "that player", never the name again. `tail`: what the press does or leaves possible.
+ * Both are "" when every list is empty, so a question with no card to name reads exactly as it did.
+ *
+ *   "close"   One round (C1 to C4): the round is named in the cost, for she pressed Close on that round. `tail` is
+ *             what may still be done with an unsigned card afterwards; `roundCloseCheck` adds its own question.
+ *             THE UNSIGNED SENTENCE AND ITS TAIL ARE STILL TODAY'S WORDS, not the signed C5 to C13: two rows the
+ *             design's amendment A14 holds word for word name an unsigned card, so those words wait for its reader.
+ *   "final"   Every open round, each sentence naming its own round (F1 to F9). `tail` names the rounds the press
+ *             closes (F10, F11) and is a statement: the box's heading asks (amendment A14), so no string from Make
+ *             results final holds a question mark.
+ */
+export function cardsSentences(rounds: readonly CardsOfARound[], act: "close" | "final"): { facts: string; tail: string } {
+  const close = act === "close";
+  const facts = rounds
+    .flatMap((r) => {
+      const said: string[] = [];
+      const s = r.short.length;
+      if (s > 0) {
+        const whose = s <= 3 ? `${possessives(r.short)} ${s === 1 ? "card" : "cards"}` : `${s} cards`;
+        const lost = `so ${s === 1 ? "that player" : "those players"} will have no place in ${close ? r.label : "it"}.`;
+        said.push(`${whose}${close ? "" : ` for ${r.label}`} ${s === 1 ? "has a hole" : "have holes"} with no score, ${lost}`);
+      }
+      const u = r.unsigned.length;
+      if (u > 0) {
+        const one = u === 1;
+        const whose = u <= 3 ? `${possessives(r.unsigned)} ${one ? "card" : "cards"}` : `${u} cards`;
+        const done = r.staffApproves ? "approved" : "signed";
+        if (close) said.push(`${whose} ${one ? "isn’t" : "aren’t"} ${done} yet.`);
+        else said.push(`${whose} for ${r.label} ${one ? "isn’t" : "aren’t"} ${done} yet and will count as ${one ? "it stands" : "they stand"}.`);
+      }
+      return said;
+    })
+    .join(" ");
+  if (!facts) return { facts: "", tail: "" };
+  if (close) {
+    const u = rounds.reduce((n, r) => n + r.unsigned.length, 0);
+    const it = u === 1;
+    const after = rounds.some((r) => r.staffApproves) ? `You can still approve ${it ? "it" : "them"} afterwards.` : `${it ? "It" : "They"} can still be signed afterwards.`;
+    return { facts, tail: u > 0 ? after : "" };
+  }
+  const closed = rounds.filter((r) => r.short.length + r.unsigned.length > 0).map((r) => r.label);
+  return { facts, tail: `Making the results final closes ${roundsInWords(closed)}.` };
+}
+
 /**
  * CLOSING A ROUND WITH CARDS OUTSTANDING (panel 8.1, TD Q4; PR 4).
  *
@@ -1685,6 +1753,10 @@ function possessives(names: readonly string[]): string {
  *              of Rule 3.3b(2), whose penalty — disqualification — is the
  *              COMMITTEE's to decide, not the app's: so the app asks rather
  *              than refuses, and the committee may close and chase the card.
+ *   short      ASKED, naming who, before the unsigned (28 Dec 2026, ruling 2 of sheet h). A stroke card with a
+ *              hole never holed out is no score once the round is closed (Rule 3.3c), approved or not, so the
+ *              close says what it costs. Named once: never again as unsigned (`cardsAtTheClose`). The
+ *              sentences are `cardsSentences`'s.
  *   unwon      ASKED, naming the contests. One nobody won is ordinary (no ball on
  *              the green), and closing the round is the organizer saying so: no
  *              Rule says where those stakes go, so the question states the term
@@ -1745,17 +1817,13 @@ export function roundCloseCheck(r: RoundCloseFacts): { refuse: string } | { ask:
   // One question, whatever there is to ask: the matches first, then the nines the close halves (`ninesUnfinished`).
   const halved = r.halvedNines === 0 ? "" : `${both ? otherNinesUnfinished(r.halvedNines, "", act) : ninesUnfinished(r.halvedNines, "", act)} `;
   const nines = `${unfinished}${halved}`;
-  const n = r.unsigned.length;
-  if (n === 0) {
-    if (!nines && !goesBack) return null;
-    return { ask: `${nines}${goesBack ? `${goesBack} ` : ""}Close ${r.label} anyway?${goesBack ? " You can still name a winner afterwards." : ""}` };
+  // The cards the close closes over, the short ones first: every sentence of them is `cardsSentences`'s.
+  const cards = cardsSentences([r], "close");
+  if (r.unsigned.length === 0) {
+    if (!nines && !goesBack && !cards.facts) return null;
+    return { ask: `${nines}${cards.facts ? `${cards.facts} ` : ""}${goesBack ? `${goesBack} ` : ""}Close ${r.label} anyway?${goesBack ? " You can still name a winner afterwards." : ""}` };
   }
-  const one = n === 1;
-  const who = n <= 3 ? `${possessives(r.unsigned)} ${one ? "card isn’t" : "cards aren’t"}` : `${n} cards aren’t`;
-  const after = r.staffApproves
-    ? `You can still approve ${one ? "it" : "them"} afterwards.`
-    : `${one ? "It" : "They"} can still be signed afterwards.`;
-  return { ask: `${nines}${who} ${r.staffApproves ? "approved" : "signed"} yet. Close ${r.label} anyway? ${after}${also}` };
+  return { ask: `${nines}${cards.facts} Close ${r.label} anyway? ${cards.tail}${also}` };
 }
 
 /* ---------------------------------------------- what the screens draw (PR 3) */
