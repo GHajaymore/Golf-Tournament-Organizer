@@ -512,6 +512,19 @@ describe("a control that moves to another room is on exactly one of them", () =>
     expect(there).not.toContain("Give out Round 2");
   });
 
+  it("the dock's press opens the draw, unfolded, with the round still to be drawn first", async () => {
+    const three = [round(1, { cards: 4, closed: true }), round(2), round(3)];
+    const drawnOne = stagesOf(three).map((s) => (s.id === "r2" ? { ...s, matchCount: 4 } : s));
+    await open(three, { ...live(), stages: drawnOne, dock: { line: { lead: "Next:", says: "The next round is not drawn yet" }, press: { label: "Generate Round 3 pairings", row: "next-draw" } } });
+    press("Generate Round 3 pairings");
+    await answered();
+    expect(said()).toContain("Draw the next round");
+    expect(control("Add a round"), "the form that adds a round is open").toBeTruthy();
+    const draws = card.box.all().filter((n) => n.nodeName === "BUTTON" && /Give out|Redraw|Draw Round/.test(n.textContent));
+    expect(draws.map((n) => read(n.textContent))[0]).toContain("Round 3");
+    expect(read(card.box.ownerDocument.activeElement?.textContent ?? ""), "the keyboard is not on it").toBe(read(draws[0].textContent));
+  });
+
   it("a round's handicaps: the control here until Tee times & draw is shown, then the way there", () => {
     const here = html(two, { ...live(), stages: stages(), asked: "handicaps" });
     expect(here).toContain("Handicaps for this round");

@@ -576,7 +576,7 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
         ];
         return {
           band: roundsBand(next, eventBand(next, "setup-rounds"), cards),
-          dock: roundsDock(next, { isAdmin, finalSays: FINAL_SAYS }),
+          dock: roundsDock(next, { isAdmin, finalSays: FINAL_SAYS, drawHref }),
           cards,
           weekly,
           unit: roundWordFor(state.stages, weekly),

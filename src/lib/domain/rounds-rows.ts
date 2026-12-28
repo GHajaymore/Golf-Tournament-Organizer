@@ -8,7 +8,7 @@ import { isCupSession } from "./cup-lineup";
 import { cutCannotBeMade, cutFeederOf, cutRuleOf, cutRuleWords, cutTieRuleOf, type CutTieRule } from "./cut-ready";
 import type { RowFace } from "./create-rows";
 import { dockFor, type EventDock } from "./event-rows";
-import type { EventNext } from "./event-next";
+import type { EventNext, NextJob } from "./event-next";
 import { newEventDefaults } from "./event-defaults";
 import { golfTermsFor, type GolfRegister } from "./golf-terms";
 import { levelMatchLine } from "./tie-words";
@@ -610,15 +610,28 @@ export function rowAskedFor(asked: string | null | undefined): string | null {
 }
 
 /**
- * WHAT IS NEXT, FROM THE MACHINE'S ONE JOB, as Event details draws it (`dockFor`). A job whose door is this very room opens its line: a
- * link to the page she is on would do nothing.
+ * The line of this card a job is done on, or null. A bare link to the room names no line, and is a wish to add a round only from the
+ * step that asks for one: a round to be drawn is drawn on "Next draw", and a week with no day is given it on its own line.
  */
-export function roundsDock(next: EventNext | null, x: { isAdmin: boolean; finalSays: string }): EventDock<string> {
+function rowForJob({ key, roundId, door }: NextJob): string | null {
+  const row = door.kind === "go" ? rowForDoor(door.href, key) : null;
+  if (row !== "add-round" || key === "setup") return row;
+  if (key === "draw") return "next-draw";
+  return roundId ? `round-${roundId}` : row;
+}
+
+/**
+ * WHAT IS NEXT, FROM THE MACHINE'S ONE JOB, as Event details draws it (`dockFor`). A job whose door is this very room opens its line: a
+ * link to the page she is on would do nothing. `drawHref`: where each round's draw is made; a round drawn in a room of its own is a link there.
+ */
+export function roundsDock(next: EventNext | null, x: { isAdmin: boolean; finalSays: string; drawHref: Readonly<Record<string, string>> }): EventDock<string> {
   if (!next) return { line: null, press: null };
   if (next.phase === "complete") return { line: { says: x.finalSays }, press: null };
   const { job } = next;
   if (job.action !== null && job.door.kind === "go") {
-    const row = rowForDoor(job.door.href, job.key);
+    const row = rowForJob(job);
+    const drawn = row === "next-draw" ? x.drawHref[job.roundId ?? ""] : undefined;
+    if (drawn !== undefined && drawn !== ROOM) return { line: { lead: "Next:", says: job.text }, press: { label: job.action, href: drawn } };
     if (row) return { line: { lead: "Next:", says: job.text }, press: { label: job.key === "setup" ? "Add a round" : job.action, row } };
   }
   return dockFor(next, x);

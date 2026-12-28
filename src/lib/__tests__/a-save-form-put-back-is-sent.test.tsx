@@ -453,7 +453,7 @@ describe("event details", () => {
   const props = (read: Partial<EventRowsInput>, over: Partial<EventDetailsProps>): EventDetailsProps => {
     const x = rowsInput(read);
     return {
-      band: { kicker: "Set up · step 1 of 5", state: "Done" }, rows: eventRows(x), event: x.event, locked: false, locks: [], correction: null, teesDoor: x.teesDoor, playedFromDoor: x.teesDoor, isAdmin: true,
+      band: { kicker: "Set up · step 1 of 5", state: "Done" }, rows: eventRows(x), event: x.event, stored: { course: x.event.course, courseId: x.event.courseId, courseMode: x.event.courseMode, card: { pars: "", strokeIndex: "" }, teeId: x.defaultTeeId }, locked: false, locks: [], correction: null, teesDoor: x.teesDoor, playedFromDoor: x.teesDoor, isAdmin: true,
       mayKeepTees: true, dock: { line: null, press: null }, asked: null, marks: { name: null, date: null, course: null, tees: null }, today: TODAY, locale: "en-US", regDeadline: x.regDeadline,
       hasKnockout: false,
       courses: [
@@ -522,7 +522,8 @@ describe("event details", () => {
     press("Pick Hollins Moss");
     press("Save course");
     await answered();
-    expect(sentOf("saveEvent").map(([sent]) => (sent as { name: string }).name)).toEqual(["zz-Winter Medal", "zz-Winter Medal"]);
+    // The second press says nothing of the name at all, so it can put back neither the old one nor one typed on another screen since.
+    expect(sentOf("saveEvent").map(([sent]) => ["name" in (sent as object), (sent as { courseId?: string }).courseId])).toEqual([[true, undefined], [false, "c2"]]);
   });
 
   it("the first name put back after a save is sent, and after a lost answer", async () => {

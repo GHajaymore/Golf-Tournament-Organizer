@@ -16,6 +16,7 @@ import { prisma, makeClub, dropClub, makeEvent, returnCard, signIn, signInWith, 
  *   the round   its day and its holes are one Save, and nothing is written before it; another line waits for it
  *   fixed       published over two rounds: the cut is Fixed, the reason once, the correction beside it, none of it offered to an assistant
  *   corrected   a round with a card in: Correct, what it does is said, and nothing is written until the button that names the card
+ *   the draw    Round 1 is over: the card's own press for Round 2's pairings leads to drawing them, and they are drawn
  *   fits        375 and 320 px wide: no sideways scroll, nothing pressed under 44 px
  *
  * WHAT IT CANNOT SEE: the arithmetic of an allowance (the audit and matrix tests hold it), a league of many weeks and a cup (the
@@ -203,6 +204,45 @@ test.describe("@redesign the rounds and their conditions on one card", () => {
       for (const row of ["scoring", "allowance", "cut", "cards"] as const) await expect(screen.press(screen.row(row)), `an assistant is offered ${row}`).toHaveCount(0);
       // CONTROL: the day is a staff press, so the round's own line still opens for them.
       await expect((await screen.change(screen.round("Round 2"))).getByLabel("Day", { exact: true })).toHaveValue(NEXT_DAY);
+    } finally {
+      await dropClub(mark).catch(() => {});
+    }
+    expect(errors, errors.join("\n")).toEqual([]);
+  });
+
+  test("Round 1 is over: the press that names Round 2's pairings leads to drawing them, and never to the form that adds a round", async ({ page, context, baseURL }, testInfo) => {
+    test.skip(!WALKED.includes(testInfo.project.name), "walked at laptop and phone size");
+    const errors: string[] = [];
+    watchPageErrors(page, errors, "secretary");
+    const mark = markFor("pairings", testInfo.project.name);
+    const club = await makeClub(mark);
+    try {
+      const { event, stages, players, flights } = await makeEvent(club, "Winter Singles", {
+        status: "live", players: 4, flights: 1, event: { ...EVENT, format: "match", launchedAt: new Date() },
+        stages: [{ type: "Round Robin", format: "Match Play", playedOn: DAY }, { type: "Round Robin", format: "Match Play", playedOn: NEXT_DAY }],
+      });
+      const holes = JSON.stringify([...Array(10).fill("A"), ...Array(8).fill("H")]);
+      for (const [a, b] of [[players[0], players[1]], [players[2], players[3]]]) {
+        await prisma.match.create({ data: { eventId: event.id, stageId: stages[0].id, groupId: flights[0].id, round: 1, playerAId: a.id, playerBId: b.id, holes } });
+      }
+      await prisma.stage.update({ where: { id: stages[0].id }, data: { closedAt: new Date() } });
+      await signIn(context, baseURL!, club, event.id);
+      const screen = new RoundsScreen(page);
+      await screen.open();
+      // With every room of the new look shown, as here, a round is drawn on Tee times. While it is still drawn on this card the same
+      // press opens that line instead: `rounds-rows.test.ts` and `rounds-card.test.tsx`.
+      const press = screen.dock().getByRole("link", { name: /^Generate Round.2 pairings$/ });
+      await expect(press, "the press that names Round 2's pairings does not go where they are drawn").toBeVisible();
+      expect(await prisma.match.count({ where: { stageId: stages[1].id } }), "CONTROL: Round 2 is drawn already").toBe(0);
+
+      await press.click();
+      await page.waitForURL((to) => to.pathname === "/foursomes" && to.searchParams.get("round") === stages[1].id);
+      await page.getByRole("button", { name: /^Draw Round.2's matches$/ }).click();
+      await expect.poll(() => prisma.match.count({ where: { stageId: stages[1].id } }), { message: "Round 2 was not drawn", timeout: 20_000 }).toBeGreaterThan(0);
+      expect(await prisma.stage.count({ where: { eventId: event.id } }), "a round was added").toBe(2);
+      // Drawn: it is not offered again.
+      await screen.open();
+      await expect(screen.dock().getByText(/pairings/)).toHaveCount(0);
     } finally {
       await dropClub(mark).catch(() => {});
     }

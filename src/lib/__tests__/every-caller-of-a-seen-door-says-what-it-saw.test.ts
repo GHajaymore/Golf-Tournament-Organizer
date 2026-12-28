@@ -201,9 +201,6 @@ function readOffTheRow(src: string, call: Call): string[] {
 }
 
 /** A call that may go without saying what was seen, and why. Each is judged by what its call says; none is added to dodge rule 2. */
-const EVENT_ROOM_BUILDING = /\bevent:\s*"building"/.test(readSource("src/lib/domain/console-merges.ts"));
-const NOT_LIVE =
-  "the Event room of the new look, never shown in production while `event` is \"building\" (console-merges.ts); the review puts its cure on the gate of the PR that turns it on";
 const MAY_GO_WITHOUT: Record<string, Record<string, string>> = {
   "src/components/home/ShareCard.tsx": {
     "saveTournamentSettings(blockSave(form, \"share\"))": "the share block: who may see the board, rule 3 until ruled (review, 'Not built'); it never carries the tee policy",
@@ -214,23 +211,6 @@ const MAY_GO_WITHOUT: Record<string, Record<string, string>> = {
   "src/components/RegistrationClient.tsx": {
     "commitUpdate(p.id, { handicapType: kind })": "a kind for an entry with no index: there is no figure to have seen (review, 'Checked and right')",
   },
-  ...(EVENT_ROOM_BUILDING
-    ? {
-        "src/components/event/EventDetails.tsx": {
-          "saveEvent({ name: called, format, courseMode, ...place, playerCountMode: e.playerCountMode, ...playKind })": NOT_LIVE,
-          "setDays(date.draft.start, date.draft.end || date.draft.start, e.datesTentative)": NOT_LIVE,
-          "setDays(more.draft.days.start, more.draft.many ? more.draft.days.end : more.draft.days.start, more.draft.tentative)": NOT_LIVE,
-          "saveTournamentSettings(blockSave({ ...settings, teePolicy }, \"tees\"))": NOT_LIVE,
-          "setTee(teeId)": NOT_LIVE,
-          "setTee(standing.id)": NOT_LIVE,
-          "setStandingTees(tees.course.id, teeId)": NOT_LIVE,
-          "setScores(scores.draft)": NOT_LIVE,
-          "setScores(scoreSettingsOf(standard))": NOT_LIVE,
-          "saveTournamentSettings(blockSave({ ...settings, leaderboardVisibility: to }, \"share\"))": NOT_LIVE,
-          "saveTournamentSettings(blockSave({ ...settings, ...to }, \"howIn\"))": NOT_LIVE,
-        },
-      }
-    : {}),
 };
 /**
  * Calls the server makes for a press of its own, on a row that press has just made: they say what was seen like any other (rule 1), but

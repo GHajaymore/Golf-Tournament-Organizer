@@ -487,7 +487,7 @@ describe("the rounds on the card", () => {
   const stop = (key: string, over: Record<string, unknown> = {}) => ({ key, group: "setup", state: "todo", required: true, ...over });
   const job = (over: Record<string, unknown>) => ({ text: "add a round.", action: "Go to Rounds & formats", enabled: true, door: { kind: "go", href: "/stages" }, wayOut: null, key: "setup", ...over });
   const next = (over: Record<string, unknown> = {}) => ({ phase: "setting-up", stops: [stop("setup-details", { state: "done" }), stop("setup-rounds", { state: "now" })], job: job({}), ...over }) as unknown as EventNext;
-  const x = { isAdmin: true, finalSays: "Results are final" };
+  const x = { isAdmin: true, finalSays: "Results are final", drawHref: {} };
 
   it("the dock is the machine's one job: one of this card's opens its line, another's is a link there", () => {
     expect(roundsDock(next(), x)).toEqual({ line: { lead: "Next:", says: "add a round." }, press: { label: "Add a round", row: "add-round" } });
@@ -495,6 +495,18 @@ describe("the rounds on the card", () => {
     expect(roundsDock(next({ job: job({ key: "entries", text: "take entries.", action: "Go to Entries", door: { kind: "go", href: "/registration" } }) }), x).press).toEqual({ label: "Go to Entries", href: "/registration" });
     expect(roundsDock(next({ phase: "complete", job: job({ action: null }) }), x)).toEqual({ line: { says: "Results are final" }, press: null });
     expect(roundsDock(null, x)).toEqual({ line: null, press: null });
+  });
+
+  it("the press that names a round's pairings opens the line that draws them, and goes where they are drawn once that is another room", () => {
+    const draw = next({ phase: "live", job: job({ key: "draw", text: "The next round is not drawn yet", action: "Generate Round 2 pairings", roundId: "r2" }) });
+    expect(roundsDock(draw, x)).toEqual({ line: { lead: "Next:", says: "The next round is not drawn yet" }, press: { label: "Generate Round 2 pairings", row: "next-draw" } });
+    expect(roundsDock(draw, { ...x, drawHref: { r2: "/stages" } }).press).toEqual({ label: "Generate Round 2 pairings", row: "next-draw" });
+    expect(roundsDock(draw, { ...x, drawHref: { r1: "/stages", r2: "/foursomes?round=r2" } }).press).toEqual({ label: "Generate Round 2 pairings", href: "/foursomes?round=r2" });
+  });
+
+  it("a week with no day opens that week's line, never the form that adds one", () => {
+    const week = next({ phase: "live", job: job({ key: "schedule", text: "The next week has no day or deadline yet", action: "Set Week 3's day", roundId: "r3" }) });
+    expect(roundsDock(week, x).press).toEqual({ label: "Set Week 3's day", row: "round-r3" });
   });
 
   it("the band says the step, then the round being played, then that it is over", () => {

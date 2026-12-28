@@ -5,9 +5,10 @@ import { prisma } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { sessionOnScreen } from "@/lib/services/shown-event";
 import { assertEventWritable } from "@/lib/services/club-archive";
-import { cleanSettings, usesAccessCodes, houseDefaultsOf, houseDefaultColumns, TEE_POLICY_LABEL, type TournamentSettings } from "@/lib/tournament-settings";
-import { lookAgain, type SeenFact } from "@/lib/domain/seen-figure";
-import { pressAsSeen } from "@/lib/services/seen-press";
+import { cleanSettings, usesAccessCodes, houseDefaultsOf, houseDefaultColumns, type TournamentSettings } from "@/lib/tournament-settings";
+import { keptSentence, lookAgain, savedKeeping, type Saw, type SeenFact } from "@/lib/domain/seen-figure";
+import { pressAsSeen, sawOf } from "@/lib/services/seen-press";
+import { settingAsHeld, SETTING_SUBJECT } from "@/lib/domain/settings-seen";
 import { lockoutRefusal, revokesCodes } from "@/lib/domain/access-lockout";
 import { oneId } from "@/lib/domain/one-id";
 import { generateAccessCode } from "@/lib/codes";
@@ -30,16 +31,27 @@ export interface SettingsResult {
   error?: string;
   /** A choice made over one another screen changed since it was seen: what the club holds now (D19-UNTOUCHED-BOX). */
   changed?: Record<string, unknown>;
+  /** What another screen changed meanwhile and this press, which did not send it, left as it is. */
+  said?: string;
 }
 
 /**
  * WHO MAY PLAY OTHER TEES DECIDES EVERY COURSE HANDICAP (D19-UNTOUCHED-BOX; the Golf Product Lead's ruling of 22 Dec 2026, "Forms still
  * to cover", rule 2): chosen over a policy another screen changed since the person saw it (`saw.teePolicy`), the press is refused
- * once, naming the policy held. Every other setting is a plain choice, written as sent.
+ * once, naming the policy held.
+ *
+ * Every other setting is a plain choice, written as sent, FOR A SCREEN THAT SAYS NOTHING OF WHAT IT SHOWED (the old card says only the
+ * policy; Share and How players get in say nothing). A screen that does say it, Event details in the new look, is answered the same way
+ * as the policy: another answer chosen meanwhile is named and stays, and one it did not send is kept, and said.
  */
-const TEE_POLICY_FACTS: readonly SeenFact[] = [{ name: "teePolicy", parts: ["teePolicy"], decides: true, clean: (_p, v) => cleanSettings({ teePolicy: v }).teePolicy }];
+const SETTING_FACTS: readonly SeenFact[] = (Object.keys(SETTING_SUBJECT) as (keyof TournamentSettings)[]).map((name) => ({
+  name,
+  parts: [name],
+  decides: true,
+  clean: (_p, v) => cleanSettings({ [name]: v })[name],
+}));
 const SEEN_MOVED = "SEEN_MOVED";
-const teePolicyMoved = (now: TournamentSettings["teePolicy"]) => lookAgain("Who may play other tees", `“${TEE_POLICY_LABEL[now]}”`);
+const settingMoved = (name: keyof TournamentSettings, now: TournamentSettings) => lookAgain(SETTING_SUBJECT[name], settingAsHeld(name, now));
 
 /**
  * Everything on this screen changed — and so did the public board.
@@ -76,34 +88,42 @@ async function requireOrganizer(): Promise<string> {
  * screen. The four places that CREATE a round could not call them, so a round
  * added to a code-using tournament got no code. See that file's header.
  */
-export async function saveTournamentSettings(input: Partial<TournamentSettings>): Promise<SettingsResult> {
+export async function saveTournamentSettings(
+  /** `saw`: what the screen showed of each setting it speaks for, the newest first after a lost answer. */
+  input: Partial<TournamentSettings> & { saw?: Saw },
+): Promise<SettingsResult> {
   const eventId = await requireOrganizer();
   const event = await prisma.event.findUnique({ where: { id: eventId } });
   if (!event) return { ok: false, error: "Tournament not found." };
 
-  // The tee policy, judged against what it was seen as; a policy sent as held is no change (rule 4).
-  const judged = pressAsSeen(TEE_POLICY_FACTS, { teePolicy: cleanSettings(event).teePolicy }, input);
+  // Each setting sent, judged against what it was seen as; one sent as held is no change (rule 4).
+  const judge = (now: TournamentSettings) => pressAsSeen(SETTING_FACTS, { ...now }, input);
+  const judged = judge(cleanSettings(event));
   if (!judged.ok) {
-    // Refused: every screen is drawn again with the policy the club holds (design section 3); the card keeps the choice.
+    // Refused: every screen is drawn again with what the club holds (design section 3); the card keeps the choice.
     await refresh();
-    return { ok: false, error: teePolicyMoved(cleanSettings(event).teePolicy), changed: judged.changed };
+    return { ok: false, error: settingMoved(judged.fact as keyof TournamentSettings, cleanSettings(event)), changed: judged.changed };
   }
   const next = cleanSettings({ ...event, ...input });
+  /** The settings this press is held to: the tee policy always, and any other the screen said it showed. */
+  const showed = sawOf(input) ?? {};
+  const heldTo = (k: string) => k === "teePolicy" || Object.prototype.hasOwnProperty.call(showed, k);
   /**
-   * ONLY WHAT WAS SENT IS WRITTEN (rule 1): a setting this press did not name stays as the club holds it, whoever set it. And the tee
-   * policy only when the judge says to write it (the review of 23 Dec, item 4): sent as held, it writes nothing (rule 4), so it is
+   * ONLY WHAT WAS SENT IS WRITTEN (rule 1): a setting this press did not name stays as the club holds it, whoever set it. And one it is
+   * held to only when the judge says to write it (the review of 23 Dec, item 4): sent as held, it writes nothing (rule 4), so it is
    * never written unguarded over one another screen chose between this read and the write.
    */
   const sent = Object.fromEntries(
     Object.entries(next).filter(
       ([k]) =>
         k !== "saw" &&
-        (k !== "teePolicy" || judged.write.includes("teePolicy")) &&
+        (!heldTo(k) || judged.write.includes(k)) &&
         Object.prototype.hasOwnProperty.call(input ?? {}, k) &&
         (input as Record<string, unknown>)[k] !== undefined,
     ),
   ) as Partial<TournamentSettings>;
-  const guarded = judged.write.includes("teePolicy") ? { teePolicy: event.teePolicy } : {};
+  // Written only over what was judged.
+  const guarded = Object.fromEntries(judged.write.filter(heldTo).map((k) => [k, (event as Record<string, unknown>)[k]])) as Partial<Pick<typeof event, keyof TournamentSettings>>;
   const wasUsingCodes = usesAccessCodes(cleanSettings(event));
   const nowUsingCodes = usesAccessCodes(next);
 
@@ -163,10 +183,11 @@ export async function saveTournamentSettings(input: Partial<TournamentSettings>)
     });
   } catch (e) {
     if (!(e instanceof Error) || e.message !== SEEN_MOVED) throw e;
-    const now = await prisma.event.findUnique({ where: { id: eventId }, select: { teePolicy: true } });
-    const policy = cleanSettings({ teePolicy: now?.teePolicy }).teePolicy;
+    const now = await prisma.event.findUnique({ where: { id: eventId } });
     await refresh();
-    return { ok: false, error: teePolicyMoved(policy), changed: { teePolicy: policy } };
+    const again = now ? judge(cleanSettings(now)) : null;
+    if (now && again && !again.ok) return { ok: false, error: settingMoved(again.fact as keyof TournamentSettings, cleanSettings(now)), changed: again.changed };
+    return { ok: false, error: "The tournament's settings were changed on another screen. Look again before saving." };
   }
   if (!saved.ok) return { ok: false, error: saved.error };
   if (saved.value) return { ok: false, error: saved.value };
@@ -190,7 +211,9 @@ export async function saveTournamentSettings(input: Partial<TournamentSettings>)
   if (!nowUsingCodes && wasUsingCodes) await revokeRoundCodes(eventId);
 
   await refresh();
-  return { ok: true };
+  const held = cleanSettings(event);
+  const said = savedKeeping(judged.kept.map((name) => keptSentence(SETTING_SUBJECT[name as keyof TournamentSettings], settingAsHeld(name as keyof TournamentSettings, held))));
+  return said ? { ok: true, said } : { ok: true };
 }
 
 /**

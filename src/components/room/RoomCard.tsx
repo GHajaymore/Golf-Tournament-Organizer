@@ -55,7 +55,7 @@ export interface Room {
   blocked: boolean;
   /** The element that says why a row is fixed, by the note's own id; null when the card has no such note. */
   lockNoteId: (note: string) => string | null;
-  /** A row open on arrival takes the focus: another room sent the person to it. */
+  /** A row that is drawn already open takes the focus: another room sent the person to it, or a press on this card opened one inside the shut Customise. */
   focusOnArrival: boolean;
   /** The row whose Change takes the keyboard back, because it was closed by its own Save, Cancel or Close. */
   backTo: string | null;
@@ -79,6 +79,8 @@ export interface Room {
 
 interface CardState {
   open: string | null;
+  /** A press on this card opened it. */
+  byPress: boolean;
   blocked: boolean;
   said: string | null;
   /** What is said is that a line was fixed: a lock beside it, never the tick of a save. */
@@ -88,7 +90,7 @@ interface CardState {
   /** Counts the times something was said, so the same words said again are brought into view again. */
   told: number;
 }
-const SHUT: CardState = { open: null, blocked: false, said: null, lost: false, backTo: null, askedAgain: 0, told: 0 };
+const SHUT: CardState = { open: null, byPress: false, blocked: false, said: null, lost: false, backTo: null, askedAgain: 0, told: 0 };
 
 /** Said at the top of the card when a line is fixed under the person who has it open. Why is the card's own note. */
 export const FIXED_WHILE_OPEN = "That line was fixed while you had it open.";
@@ -161,7 +163,7 @@ export function RoomCard({
   dock?: ReactNode;
   children: ReactNode;
 }) {
-  const [{ open, blocked, said, lost, backTo, askedAgain, told }, setCard] = useState<CardState>(() => ({ ...SHUT, open: arriveOpen?.row ?? null }));
+  const [{ open, byPress, blocked, said, lost, backTo, askedAgain, told }, setCard] = useState<CardState>(() => ({ ...SHUT, open: arriveOpen?.row ?? null }));
   const notes = useId();
   const status = useRef<HTMLDivElement>(null);
   /**
@@ -184,7 +186,7 @@ export function RoomCard({
   // Read where it lands, not where it was pressed: a save answers later, and by then another row may be open with a change in it.
   const saved = useCallback((words: string) => setCard((s) => (s.open === open ? { ...SHUT, said: words, backTo: open, told: s.told + 1 } : { ...s, said: words, lost: false, told: s.told + 1 })), [open]);
   const say = useCallback((words: string) => setCard((s) => ({ ...s, said: words, lost: false, told: s.told + 1 })), []);
-  const focusOnArrival = arriveOpen?.focus ?? false;
+  const focusOnArrival = byPress || (arriveOpen?.focus ?? false);
   const room = useMemo<Room>(
     () => ({
       open,
@@ -197,7 +199,7 @@ export function RoomCard({
       openRow: (row) =>
         setCard((s) => {
           if (row === open) return { ...s, askedAgain: s.askedAgain + 1 };
-          return held ? { ...s, blocked: true } : { ...SHUT, open: row };
+          return held ? { ...s, blocked: true } : { ...SHUT, open: row, byPress: true };
         }),
       cancel: () => {
         if (save?.busy) return;

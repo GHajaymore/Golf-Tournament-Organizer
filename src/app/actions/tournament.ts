@@ -3241,7 +3241,8 @@ export async function setStageDeadline(stageId: string, deadline: string): Promi
 export async function setTournamentDates(
   startOn: string,
   endOn: string,
-  tentative: boolean,
+  /** Left out by a screen that did not ask it: whether the days are settled stays as the club holds it. */
+  tentative: boolean | undefined,
   /** `saw`: the days the boxes showed when the change began (`{ startOn, endOn }`; D19-UNTOUCHED-BOX). */
   seen?: { saw?: Saw },
 ): Promise<{ ok: boolean; error?: string; kept?: KeptDays; said?: string; changed?: Record<string, unknown> }> {
@@ -3270,7 +3271,7 @@ export async function setTournamentDates(
     await days.keep(async (db) => {
       const wrote = await db.event.updateMany({
         where: { id: eventId, ...(held ? { startOn: held.startOn, endOn: held.endOn } : {}) },
-        data: { ...days.kept, datesTentative: tentative === true },
+        data: { ...days.kept, ...(tentative === undefined ? {} : { datesTentative: tentative === true }) },
       });
       if (wrote.count === 0) throw new Error(SEEN_MOVED);
       return wrote;

@@ -4,6 +4,7 @@ import { watchPageErrors } from "./page-errors";
 import { statusFixture, prisma } from "./status-fixture";
 import { openDisclosure } from "./console";
 import { pageSidewaysPx } from "./overflow";
+import { eventNoLongerThere } from "./open-event-gone";
 import { clubToday } from "../src/lib/domain/club-clock";
 import { isLaunched } from "../src/lib/domain/lifecycle-state";
 import { addDays } from "../src/lib/domain/round-dates";
@@ -22,6 +23,7 @@ import { live } from "./live";
  * plain address is opened too, and has no frame. On a phone this frame is not drawn: the phone's own is `phone-frame.spec.ts`.
  *
  *   publishes  from a set-up room that is not Home, by the rail's green box, ending with the event published in the database
+ *   no event   the event she had open is gone: there is no rail, and the club's own screens still fill the window under the bar
  *
  * Saves (Suspend play, Publish), so the service worker is blocked. Memory: one context and one page a test.
  */
@@ -326,6 +328,46 @@ test("on a laptop the rail's head stays: the event, what is next and the marked 
     const here = await box('.sh-rail a[aria-current="page"]');
     expect(here.y, "the marked room is under the head").toBeGreaterThanOrEqual(head.y + head.height - 1);
     expect(here.y + here.height, "the marked room is below the window").toBeLessThanOrEqual(768);
+  } finally {
+    await f.done();
+  }
+});
+
+test("with no event open the club's own screens fill the window under the bar, in light and in dark", async ({ browser, baseURL }, testInfo) => {
+  test.setTimeout(240_000);
+  const errors: string[] = [];
+  const f = await statusFixture(browser, baseURL, testInfo, { family: "frameclub", ...twoDays(clubToday(ZONE), 3) });
+  try {
+    // The event this browser had open was deleted on another device. The club has another, so its screens still open: with no rail,
+    // because the rail is an event's.
+    await eventNoLongerThere(f.ctx, baseURL!);
+    const page = await f.ctx.newPage();
+    watchPageErrors(page, errors);
+    const wide = isWide(page);
+    for (const width of wide ? [834, 1280] : [375]) {
+      if (wide) await page.setViewportSize({ width, height: 900 });
+      for (const ground of ["light", "dark"] as const) {
+        await page.emulateMedia({ colorScheme: ground });
+        for (const path of ["/tournaments", "/roster", "/organization"]) {
+          await page.goto(`${path}${NEW}`);
+          const at = `${path} at ${width}, ${ground}`;
+          if (wide) {
+            await expect(page.locator(".sh-bar"), `CONTROL: ${at} has no top bar`).toBeVisible({ timeout: 30_000 });
+            await expect(page.locator(".sh-rail"), `CONTROL: ${at} has a rail, so this is not the screen with no event open`).toHaveCount(0);
+          }
+          const main = page.locator("main.app-main");
+          await expect(main.locator("h1").first(), `${at}: the screen under the bar is empty`).toHaveText(/\S/, { timeout: 30_000 });
+          const box = await main.boundingBox();
+          expect(box, `${at}: nothing is drawn under the bar`).not.toBeNull();
+          // The page's own widest is 1220 (`app/(app)/layout.tsx`).
+          expect(Math.round(box!.width), `${at}: the screen does not fill the window`).toBeGreaterThanOrEqual(Math.min(width, 1220) - 20);
+          expect(box!.x, `${at}: the screen starts past the window's edge`).toBeLessThanOrEqual(1);
+          await expect(main.locator("h1").first(), `${at}: the title is not in view`).toBeInViewport();
+          expect(await pageSidewaysPx(page), `${at} scrolls sideways`).toBeLessThanOrEqual(0);
+        }
+      }
+    }
+    expect(errors).toEqual([]);
   } finally {
     await f.done();
   }

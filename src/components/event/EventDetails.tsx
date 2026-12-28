@@ -34,14 +34,17 @@ import {
 } from "@/lib/domain/event-rows";
 import { whereOf } from "@/lib/domain/event-where";
 import type { Mark } from "@/lib/domain/setup-field";
+import { savedAlready } from "@/lib/domain/seen-figure";
 import { pressFailure } from "@/lib/domain/shown-event";
 import type { CorrectionFacts, ScopeLock } from "@/lib/domain/tournament-status";
 import { FORM_MAY_NOT_HAVE_SAVED, PRESS_MAY_NOT_HAVE_SAVED, STILL_TO_SAVE } from "@/lib/domain/typed-box";
+import { typedCardIsKept } from "@/lib/courses";
+import { mayHaveGoneThrough, type PressFailure } from "@/lib/press-in-words";
 import { usesAccessCodes, type TournamentSettings } from "@/lib/tournament-settings";
 import { CORRECTION_BUTTON, CorrectionDialog, CorrectionOpenLine } from "@/components/CommitteeCorrection";
 import { useGolfRegister } from "@/components/GolfTermsProvider";
 import { FormattingFields } from "@/components/TournamentFormatting";
-import { useStoredFacts } from "@/components/useStoredFacts";
+import { useSeenFigures, useStoredFacts } from "@/components/useStoredFacts";
 import { EntriesHowIn, EntriesWeeklySignUp } from "@/components/players/EntriesHowIn";
 import { Customise } from "../room/Customise";
 import { Dock, type DockPress } from "../room/Dock";
@@ -77,8 +80,10 @@ export interface EventDetailsProps {
   band: { kicker: string; state: string | null };
   /** Every line's words (`eventRows`), read by the page from what is stored. */
   rows: EventRows;
-  /** The event as it is stored: each line sends the rest of it back as it was. */
+  /** The event as its lines show it: a course it only inherits from its one venue is on it. */
   event: StoredEvent;
+  /** What the club's rows hold of the course and the tees, as stored: a press says what it saw of these. */
+  stored: { course: string; courseId: string; courseMode: string; card: { pars: string; strokeIndex: string }; teeId: string | null };
   /** The details are locked: `saveEvent` would be refused. Why is `locks`. */
   locked: boolean;
   locks: readonly ScopeLock[];
@@ -117,21 +122,29 @@ export interface EventDetailsProps {
   rounds: RoundCode[];
 }
 
-type Answer = { ok: boolean; error?: string; said?: string; roundsKept?: true };
+/** `failed`: no answer of the club's own came, and why. */
+type Answer = { ok: boolean; error?: string; said?: string; roundsKept?: true; failed?: PressFailure; changed?: Record<string, unknown> };
+type Setting = keyof TournamentSettings;
+/** What a no says: the club's own words, or, where the press may have been kept and no answer came, `lost`. */
+const refusalOf = (answer: Answer, lost: string): string => (mayHaveGoneThrough(answer.failed) ? lost : (answer.error ?? "That didn't save."));
 
 const placeOf = (e: { course: string; courseId: string; city: string; address: string }) => ({ course: e.course, courseId: e.courseId, city: e.city, address: e.address });
 const signInOf = (s: TournamentSettings) => ({ playerAccess: s.playerAccess, attendanceMode: s.attendanceMode });
 const inOrder = (ids: readonly string[]): string[] => [...new Set(ids)].sort();
 /** What the club holds of the event, each fact as it is stored. */
-const heldOf = ({ event: stored, rows, settings, venueIds, money }: EventDetailsProps) => ({
+const heldOf = ({ event: stored, stored: row, rows, settings, venueIds, money }: EventDetailsProps) => ({
   name: stored.name,
   format: stored.format,
   playKind: stored.playKind,
   place: placeOf(stored),
   courseMode: stored.courseMode,
+  /** The course with the event's own card for it: one decision, as the club's row holds it. */
+  venue: { course: row.course, courseId: row.courseId, courseMode: row.courseMode, card: row.card },
   days: { start: stored.startOn, end: stored.endOn, tentative: stored.datesTentative },
   venues: inOrder(venueIds),
   teeId: rows.tees.chosenId,
+  teeHeld: row.teeId,
+  standing: rows.tees.standard?.id ?? null,
   teePolicy: settings.teePolicy,
   scores: scoreSettingsOf(settings),
   board: settings.leaderboardVisibility,
@@ -156,6 +169,23 @@ const FACTS_OF: Readonly<Record<EventRowId, readonly (keyof Held)[]>> = {
   money: ["money"],
 };
 
+/** What each line's own press may have changed, by the names the doors judge them under. */
+const SEEN_BY: Readonly<Record<EventRowId, readonly string[]>> = {
+  name: ["name"],
+  date: ["days"],
+  course: ["course", "city", "address"],
+  tees: ["tees", "standing"],
+  kind: ["playKind"],
+  days: ["days", "datesTentative"],
+  courses: ["course", "city", "address"],
+  "other-tees": ["teePolicy"],
+  result: ["format"],
+  scores: ["scoreEntryBy", "scoreEntryWindow", "voiceEntry", "scoreApproval", "attestBy"],
+  leaderboard: ["leaderboardVisibility"],
+  "sign-in": ["playerAccess", "attendanceMode"],
+  money: [],
+};
+
 /**
  * EVENT DETAILS, IN THE NEW LOOK (RD-07; behind the Event room's switch): one card with the name, the date, the course and the tees,
  * each answered with its source and one Change, and everything else under the one closed Customise.
@@ -163,15 +193,19 @@ const FACTS_OF: Readonly<Record<EventRowId, readonly (keyof Held)[]>> = {
  * What each line says is `event-rows.ts`, read from what is stored; what is fixed, and why, is the machine's. This holds only what is
  * being chosen. One line is open at a time (`RoomCard`), and its Save keeps that line alone, through the action the old screen uses
  * for it: the days go through `setTournamentDates`, because they outlive the lock on the details; the name, the course, the kind and
- * the overall result go through `saveEvent`, which is sent everything else as it is stored.
+ * the overall result go through `saveEvent`.
  *
- * "As it is stored" is what the club is KNOWN to hold (`useStoredFacts`): after a save that is not yet what the screen was drawn with.
+ * ONLY WHAT WAS CHANGED HERE IS SENT, WITH WHAT WAS SEEN OF IT (D19-UNTOUCHED-BOX, `useSeenFigures`), so a change made on another
+ * screen meanwhile is never written over: it is kept and said, or the later press is told and nothing of it is stored. What is seen is
+ * what the club is KNOWN to hold (`useStoredFacts`): after a save that is not yet what the screen was drawn with.
  */
 export function EventDetails(p: EventDetailsProps) {
   const { rows, standard, isAdmin, locked } = p;
   const { faces, tees } = rows;
   const facts = useStoredFacts(heldOf(p));
   const { now } = facts;
+  /** What the person saw of each fact they changed: the hook keeps it, sends it with the press and hears every answer. */
+  const seen = useSeenFigures();
   const e: StoredEvent = { ...p.event, name: now.name, format: now.format, playKind: now.playKind, ...now.place, courseMode: now.courseMode, startOn: now.days.start, endOn: now.days.end, datesTentative: now.days.tentative };
   const settings: TournamentSettings = { ...p.settings, teePolicy: now.teePolicy, ...now.scores, leaderboardVisibility: now.board, ...now.signIn };
   const where = whereOf(e, now.venues.length);
@@ -220,6 +254,19 @@ export function EventDetails(p: EventDetailsProps) {
       set(v);
     };
 
+  /** A line put back is the club's again: nothing of it was changed here, unless a press of it was never answered. */
+  const putDown = (row: EventRowId) => {
+    for (const fact of SEEN_BY[row]) if (!seen.unsure(fact)) seen.forget(fact);
+  };
+  /** These are changed in this line now, over what it showed when the change began: kept from the first change, until it is put back. */
+  const changing = (row: EventRowId, draft: { dirty: boolean }, shows: Readonly<Record<string, unknown>>) => {
+    if (!draft.dirty) putDown(row);
+    for (const [fact, showing] of Object.entries(shows)) seen.typed(fact, showing);
+  };
+  const seenDays = { startOn: e.startOn, endOn: e.endOn };
+  /** Each setting the line draws that `to` has another answer for. */
+  const settingsMoved = <S extends object>(from: S, to: S) => Object.fromEntries((Object.keys(to) as (keyof S & string)[]).filter((k) => from[k] !== to[k]).map((k) => [k, (settings as unknown as Record<string, unknown>)[k]]));
+
   // ---- saving
   const rowUnsure = (row: EventRowId) => facts.unsure(...FACTS_OF[row]);
   /** What is chosen in each line now, for an answer that comes back after it was changed again. */
@@ -246,14 +293,14 @@ export function EventDetails(p: EventDetailsProps) {
     }
     if (!answer.ok) {
       setSaving(null);
-      setRefused({ row, says: answer.error ?? "That didn't save." });
-      router.refresh();
+      setRefused({ row, says: refusalOf(answer, lost) });
+      if (!answer.failed) router.refresh();
       return;
     }
     // With the new answer, which the same press brought back: the line never shows the old one again on its way to closing.
     startTransition(() => {
       setSaving(null);
-      const says = [words, answer.said].filter(Boolean).join(" ");
+      const says = [words, savedAlready(answer.said)].filter(Boolean).join(" ");
       // Changed again while it was on its way: that is not saved, so it stays in the box.
       if (chosenNow.current[row] !== sent) return room.say(`${says} ${STILL_TO_SAVE}`);
       reset();
@@ -263,25 +310,50 @@ export function EventDetails(p: EventDetailsProps) {
 
   /** `saveEvent` puts the event's own course among its courses. Where an answer about those was lost, only `setCourses` settles them. */
   const withOwn = (courseId: string) => (courseId ? inOrder([...now.venues, courseId]) : now.venues);
-  /** The details as they are stored, with this line's change. */
-  const details = (change: Partial<Pick<Held, "name" | "format" | "playKind" | "place" | "courseMode">>): Promise<Answer> => {
-    const { name: called, format, courseMode } = { ...now, ...change };
-    const place = courseMode === "open" ? placeOf({ course: "", courseId: "", city: "", address: "" }) : (change.place ?? now.place);
-    const playKind = change.playKind === undefined ? {} : { playKind: change.playKind };
-    const venues = facts.unsure("venues") ? {} : { venues: withOwn(place.courseId) };
-    return facts.send({ name: called, format, courseMode, place, ...playKind, ...venues }, () =>
-      saveEvent({ name: called, format, courseMode, ...place, playerCountMode: e.playerCountMode, ...playKind }),
+  /** Was this changed here, or is it another answer than the club's: must it be sent? */
+  const moved = (fact: string, to: unknown, is: unknown) => seen.isTyped(fact) || to !== is;
+  /**
+   * This line's change, and no other. A course sent carries its mode with it; the town and the street go only where they were changed, and
+   * the course not at all where they are the whole change (`courseStays`).
+   */
+  const details = (change: Partial<Pick<Held, "name" | "format" | "playKind" | "place" | "courseMode">> & { courseStays?: boolean }): Promise<Answer> => {
+    const { name: called, format, playKind, courseMode } = change;
+    const open = courseMode === "open";
+    const place = open ? placeOf({ course: "", courseId: "", city: "", address: "" }) : change.place;
+    const venue = place && !change.courseStays && {
+      course: place.course, courseId: place.courseId, courseMode: open ? "open" : "fixed",
+      card: typedCardIsKept({ course: now.venue.course, courseId: now.venue.courseId || null, customPars: now.venue.card.pars, customStrokeIndex: now.venue.card.strokeIndex }, { course: place.course, courseId: place.courseId || null, open })
+        ? now.venue.card
+        : { pars: "", strokeIndex: "" },
+    };
+    const city = place && (open || moved("city", place.city, now.place.city)) ? { city: place.city } : {};
+    const address = place && (open || moved("address", place.address, now.place.address)) ? { address: place.address } : {};
+    const plain = { ...(called === undefined ? {} : { name: called }), ...(format === undefined ? {} : { format }), ...(playKind === undefined ? {} : { playKind }) };
+    const venues = !venue || facts.unsure("venues") ? {} : { venues: withOwn(venue.courseId) };
+    return seen.press(
+      { sent: { ...plain, ...(venue ? { course: venue } : {}), ...city, ...address }, shown: { course: now.venue, days: seenDays, format: e.format, playerCountMode: e.playerCountMode } },
+      (saw) =>
+        facts.send({ ...plain, ...(place ? { place: { ...now.place, ...(venue ? { course: venue.course, courseId: venue.courseId } : {}), ...city, ...address } } : {}), ...(venue ? { courseMode: venue.courseMode, venue } : {}), ...venues }, () =>
+          saveEvent({ ...plain, ...(venue ? { course: venue.course, courseId: venue.courseId, courseMode: venue.courseMode } : {}), ...city, ...address, saw }),
+        ),
     );
   };
   const setCourses = (ids: string[]): Promise<Answer> => facts.send({ venues: inOrder(ids) }, () => setEventCourses(ids));
-  const setDays = (start: string, end: string, tentative: boolean): Promise<Answer> => facts.send({ days: { start, end, tentative } }, () => setTournamentDates(start, end, tentative));
-  const setTee = (teeId: string): Promise<Answer> => facts.send({ teeId }, () => setEventDefaultTee(teeId));
+  /** `tentative` left out: whether the days are settled was not asked here, so it stays as the club holds it. */
+  const setDays = (start: string, end: string, tentative?: boolean): Promise<Answer> =>
+    seen.press({ sent: { days: { startOn: start, endOn: end }, ...(tentative === undefined ? {} : { datesTentative: tentative }) }, shown: { days: seenDays } }, (saw) =>
+      facts.send({ days: { start, end, tentative: tentative ?? now.days.tentative } }, () => setTournamentDates(start, end, tentative, { saw })),
+    );
+  const setTee = (teeId: string): Promise<Answer> =>
+    seen.press({ sent: { tees: { teeId } }, shown: { tees: { teeId: now.teeHeld } } }, (saw) => facts.send({ teeId, teeHeld: teeId }, () => setEventDefaultTee(teeId, { saw })));
   const setMoney = (loc: string, cur: string): Promise<Answer> => facts.send({ money: { loc, cur } }, () => setEventFormatting(loc, cur));
 
   const keepCourse = async (): Promise<Answer> => {
     const { course: called, courseId, city, address } = course.draft;
-    const kept = await details({ place: placeOf({ course: called.trim(), courseId, city, address }), courseMode: "fixed" });
-    if (!kept.ok) return kept;
+    // The town or the street alone: the course was not changed here, so it is not sent, nor are the others taken off.
+    const courseStays = (seen.isTyped("city") || seen.isTyped("address")) && !seen.isTyped("course") && called.trim() === now.venue.course && courseId === now.venue.courseId;
+    const kept = await details({ place: placeOf({ course: called.trim(), courseId, city, address }), courseMode: "fixed", courseStays });
+    if (!kept.ok || courseStays) return kept;
     // Rounds with scores stayed where they were played, so the tournament has both courses now, and `said` says which is where.
     if (kept.roundsKept) return kept;
     // One course is one course: the one it was on is not left behind as a second.
@@ -297,7 +369,7 @@ export function EventDetails(p: EventDetailsProps) {
     const { how, picked } = courses.draft;
     if (how === "open") return details({ courseMode: "open" });
     if (where === "open" || facts.unsure("courseMode")) {
-      const kept = await details({ courseMode: "fixed" });
+      const kept = await details({ courseMode: "fixed", place: now.place });
       if (!kept.ok) return kept;
     }
     const own = e.courseId ? [e.courseId] : [];
@@ -308,19 +380,28 @@ export function EventDetails(p: EventDetailsProps) {
   const keepTees = async ({ teeId, standard: too }: TeesDraft): Promise<Answer> => {
     const kept = await setTee(teeId);
     if (!kept.ok || !too || !tees.course) return kept;
-    try {
-      const club = await setStandingTees(tees.course.id, teeId);
-      // What the tees press said where a round keeps its own (N6f) is said with the standard too, never dropped by it.
-      return club.ok ? { ...club, said: kept.said } : { ok: false, error: TEES_BUT_NOT_STANDARD(club.error ?? "") };
-    } catch (thrown) {
-      return { ok: false, error: TEES_BUT_NOT_STANDARD(pressFailure(thrown, FORM_MAY_NOT_HAVE_SAVED)) };
-    }
+    const { id: courseId } = tees.course;
+    const club: Answer = await seen.press({ sent: { standing: { teeId } }, shown: { standing: { teeId: now.standing } } }, (saw) =>
+      facts.send({ standing: teeId }, () => setStandingTees(courseId, teeId, { saw })),
+    );
+    // What the tees press said where a round keeps its own (N6f) is said with the standard too, never dropped by it.
+    return club.ok ? { ...club, said: kept.said } : { ok: false, error: TEES_BUT_NOT_STANDARD(refusalOf(club, FORM_MAY_NOT_HAVE_SAVED)) };
   };
 
-  const setPolicy = (teePolicy: Held["teePolicy"]): Promise<Answer> => facts.send({ teePolicy }, () => saveTournamentSettings(blockSave({ ...settings, teePolicy }, "tees")));
-  const setScores = (to: Held["scores"]): Promise<Answer> => facts.send({ scores: to }, () => saveTournamentSettings(to));
-  const setBoard = (to: Held["board"]): Promise<Answer> => facts.send({ board: to }, () => saveTournamentSettings(blockSave({ ...settings, leaderboardVisibility: to }, "share")));
-  const setSignIn = (to: Held["signIn"]): Promise<Answer> => facts.send({ signIn: to }, () => saveTournamentSettings(blockSave({ ...settings, ...to }, "howIn")));
+  /**
+   * One line's settings. Only the answers changed here are sent (all of them where none was, so a Save pressed over an untouched line is
+   * answered by the club too), with what was seen of every answer the line draws: another one changed meanwhile is kept, and said.
+   * `whole`: the press speaks for every answer of the line, as "Use the standard" does.
+   */
+  const setSettings = (of: Partial<Held>, shown: Partial<TournamentSettings>, to: Partial<TournamentSettings>, whole = false): Promise<Answer> => {
+    const mine = whole ? [] : (Object.keys(to) as Setting[]).filter((k) => moved(k, to[k], shown[k]));
+    const sent: Partial<TournamentSettings> = mine.length === 0 ? to : Object.fromEntries(mine.map((k) => [k, to[k]]));
+    return seen.press({ sent, shown }, (saw) => facts.send(of, () => saveTournamentSettings({ ...sent, saw })));
+  };
+  const setPolicy = (teePolicy: Held["teePolicy"]) => setSettings({ teePolicy }, { teePolicy: now.teePolicy }, blockSave({ ...settings, teePolicy }, "tees"));
+  const setScores = (to: Held["scores"], whole = false) => setSettings({ scores: to }, now.scores, to, whole);
+  const setBoard = (to: Held["board"]) => setSettings({ board: to }, { leaderboardVisibility: now.board }, blockSave({ ...settings, leaderboardVisibility: to }, "share"));
+  const setSignIn = (to: Held["signIn"]) => setSettings({ signIn: to }, now.signIn, blockSave({ ...settings, ...to }, "howIn"));
 
   /** What the dock does while a line is open. `check` is what this line must hold before anything is sent. */
   const save = (row: EventRowId, draft: { edit: unknown; dirty: boolean; reset: () => void }, send: () => Promise<Answer>, check?: () => string | null, words?: string): RowSave => {
@@ -341,6 +422,7 @@ export function EventDetails(p: EventDetailsProps) {
       },
       onCancel: () => {
         draft.reset();
+        putDown(row);
         setRefused(null);
       },
     };
@@ -349,7 +431,7 @@ export function EventDetails(p: EventDetailsProps) {
   const picked = courses.draft.picked.length + (e.courseId ? 1 : 0);
   const saves: Record<string, RowSave> = {
     name: save("name", name, () => details({ name: name.draft.trim() }), () => (name.draft.trim() ? null : NAME_IT)),
-    date: save("date", date, () => setDays(date.draft.start, date.draft.end || date.draft.start, e.datesTentative), () => (date.draft.start ? null : NO_FIRST_DAY)),
+    date: save("date", date, () => setDays(date.draft.start, date.draft.end || date.draft.start), () => (date.draft.start ? null : NO_FIRST_DAY)),
     // A name still to be typed is not "no course": sent blank it would take every course, and every round's tees, off the event.
     course: save("course", course, keepCourse, () => (course.draft.select === "__other" && !course.draft.course.trim() ? NAME_THE_COURSE : null), course.draft.select === "" ? NO_COURSE_NOW : undefined),
     tees: save("tees", tee, () => keepTees(tee.draft), () => (tee.draft.teeId ? null : CHOOSE_A_TEE), tee.draft.standard && tees.course ? TEES_AND_STANDARD(tees.course.name) : undefined),
@@ -357,7 +439,7 @@ export function EventDetails(p: EventDetailsProps) {
     days: save(
       "days",
       more,
-      () => setDays(more.draft.days.start, more.draft.many ? more.draft.days.end : more.draft.days.start, more.draft.tentative),
+      () => setDays(more.draft.days.start, more.draft.many ? more.draft.days.end : more.draft.days.start, moved("datesTentative", more.draft.tentative, e.datesTentative) ? more.draft.tentative : undefined),
       () => (more.draft.many && more.draft.days.end <= more.draft.days.start ? CHOOSE_LAST_DAY : null),
     ),
     courses: save("courses", courses, keepCourses, () => (courses.draft.how === "several" && picked < 2 ? TWO_COURSES : null)),
@@ -370,11 +452,34 @@ export function EventDetails(p: EventDetailsProps) {
   };
 
   // ---- the editors
+  type Where = typeof course.draft;
+  const WHERE_HELD = { course: now.venue, city: now.place.city, address: now.place.address };
+  /** Where it is played, changed: the course, the town or the street, each only where the change says so. */
+  const pickWhere = (to: Where, ...parts: (keyof typeof WHERE_HELD)[]) =>
+    choose((v: Where) => {
+      changing("course", course, Object.fromEntries(parts.map((part) => [part, WHERE_HELD[part]])));
+      course.set(v);
+    })(to);
+  const pickDays = (to: typeof more.draft, part: "days" | "datesTentative") =>
+    choose((v: typeof more.draft) => {
+      changing("days", more, part === "days" ? { days: seenDays } : { datesTentative: e.datesTentative });
+      more.set(v);
+    })(to);
+  const pickCourses = (to: typeof courses.draft) =>
+    choose((v: typeof courses.draft) => {
+      changing("courses", courses, { course: now.venue });
+      courses.set(v);
+    })(to);
+  const pickSignIn = (to: Held["signIn"]) =>
+    choose((v: Held["signIn"]) => {
+      changing("sign-in", signIn, settingsMoved(signIn.draft, v));
+      signIn.set(v);
+    })(to);
   const onSelectCourse = (val: string, taken?: { name: string; city: string }) => {
     const found = p.courses.find((c) => c.id === val) ?? (taken ? { id: val, ...taken, address: "" } : null);
-    if (val === "__other") choose(course.set)({ ...course.draft, select: val, course: "", courseId: "" });
-    else if (found) choose(course.set)({ select: val, course: found.name, courseId: found.id, city: found.city, address: found.address });
-    else choose(course.set)({ select: "", course: "", courseId: "", city: "", address: "" });
+    if (val === "__other") pickWhere({ ...course.draft, select: val, course: "", courseId: "" }, "course");
+    else if (found) pickWhere({ select: val, course: found.name, courseId: found.id, city: found.city, address: found.address }, "course", "city", "address");
+    else pickWhere({ select: "", course: "", courseId: "", city: "", address: "" }, "course", "city", "address");
   };
   const courseEditor = (
     <EventWhere
@@ -386,11 +491,11 @@ export function EventDetails(p: EventDetailsProps) {
       address={course.draft.address}
       onSelectCourse={onSelectCourse}
       onBusyChange={setAdding}
-      onEnterNew={(called) => choose(course.set)({ ...course.draft, select: "__other", course: called, courseId: "" })}
-      onCourseName={(v) => choose(course.set)({ ...course.draft, course: v })}
-      onCity={(v) => choose(course.set)({ ...course.draft, city: v })}
-      onAddress={(v) => choose(course.set)({ ...course.draft, address: v })}
-      onPlaceFound={(city, addressIfEmpty) => choose(course.set)({ ...course.draft, city, address: course.draft.address.trim() ? course.draft.address : addressIfEmpty })}
+      onEnterNew={(called) => pickWhere({ ...course.draft, select: "__other", course: called, courseId: "" }, "course")}
+      onCourseName={(v) => pickWhere({ ...course.draft, course: v }, "course")}
+      onCity={(v) => pickWhere({ ...course.draft, city: v }, "city")}
+      onAddress={(v) => pickWhere({ ...course.draft, address: v }, "address")}
+      onPlaceFound={(city, addressIfEmpty) => pickWhere({ ...course.draft, city, address: course.draft.address.trim() ? course.draft.address : addressIfEmpty }, "city", "address")}
     />
   );
 
@@ -415,22 +520,34 @@ export function EventDetails(p: EventDetailsProps) {
   const signInAsked = settings.scoreEntryBy === "players";
   const signInForm = { ...settings, ...signIn.draft };
   const editors: Record<EventRowId, ReactNode> = {
-    name: <NameEditor value={name.draft} onChange={choose(name.set)} />,
-    date: <DateEditor draft={date.draft} onPick={choose(date.set)} today={p.today} kept={days} stays={stays} many={manyDays(e)} />,
+    name: <NameEditor value={name.draft} onChange={choose((v: string) => {
+      changing("name", name, { name: e.name });
+      name.set(v);
+    })} />,
+    date: <DateEditor draft={date.draft} onPick={choose((v: typeof date.draft) => {
+      changing("date", date, { days: seenDays });
+      date.set(v);
+    })} today={p.today} kept={days} stays={stays} many={manyDays(e)} />,
     course: where === "several" || where === "open" ? null : courseEditor,
-    tees: teesOffered ? <TeesEditor tees={tees} draft={tee.draft} onPick={choose(tee.set)} mayKeep={p.mayKeepTees} /> : null,
-    kind: <KindEditor value={kind.draft} onPick={choose(kind.set)} />,
+    tees: teesOffered ? <TeesEditor tees={tees} draft={tee.draft} onPick={choose((v: TeesDraft) => {
+      changing("tees", tee, { tees: { teeId: now.teeHeld }, standing: { teeId: now.standing } });
+      tee.set(v);
+    })} mayKeep={p.mayKeepTees} /> : null,
+    kind: <KindEditor value={kind.draft} onPick={choose((v: string) => {
+      changing("kind", kind, { playKind: e.playKind });
+      kind.set(v);
+    })} />,
     days: (
       <DaysEditor
         draft={more.draft.many ? more.draft.days : { ...more.draft.days, end: more.draft.days.start }}
-        onPick={(d) => choose(more.set)({ ...more.draft, days: d })}
+        onPick={(d) => pickDays({ ...more.draft, days: d }, "days")}
         today={p.today}
         kept={days}
         stays={stays}
         many={more.draft.many}
-        onMany={(many) => choose(more.set)({ ...more.draft, many })}
+        onMany={(many) => pickDays({ ...more.draft, many }, "days")}
         tentative={more.draft.tentative}
-        onTentative={(tentative) => choose(more.set)({ ...more.draft, tentative })}
+        onTentative={(tentative) => pickDays({ ...more.draft, tentative }, "datesTentative")}
       />
     ),
     courses: (
@@ -442,22 +559,34 @@ export function EventDetails(p: EventDetailsProps) {
         courses={p.courses}
         addHref={p.addCourseHref}
         dropsOthers={!e.courseId && now.venues.length > 1}
-        onHow={(how) => choose(courses.set)({ ...courses.draft, how })}
-        onPicked={(ids) => choose(courses.set)({ ...courses.draft, picked: ids })}
+        onHow={(how) => pickCourses({ ...courses.draft, how })}
+        onPicked={(ids) => pickCourses({ ...courses.draft, picked: ids })}
       />
     ),
-    "other-tees": <OtherTeesEditor value={policy.draft} standard={standard.teePolicy} onPick={choose(policy.set)} />,
-    result: <ResultEditor value={result.draft} onPick={choose(result.set)} />,
-    scores: <ScoresEditor draft={scores.draft} standard={standard} onPick={choose(scores.set)} />,
+    "other-tees": <OtherTeesEditor value={policy.draft} standard={standard.teePolicy} onPick={choose((v: Held["teePolicy"]) => {
+      changing("other-tees", policy, { teePolicy: settings.teePolicy });
+      policy.set(v);
+    })} />,
+    result: <ResultEditor value={result.draft} onPick={choose((v: string) => {
+      changing("result", result, { format: e.format });
+      result.set(v);
+    })} />,
+    scores: <ScoresEditor draft={scores.draft} standard={standard} onPick={choose((v: Held["scores"]) => {
+      changing("scores", scores, settingsMoved(scores.draft, v));
+      scores.set(v);
+    })} />,
     leaderboard: (
-      <LeaderboardEditor value={board.draft} standard={standard.leaderboardVisibility} onPick={choose(board.set)}>
+      <LeaderboardEditor value={board.draft} standard={standard.leaderboardVisibility} onPick={choose((v: Held["board"]) => {
+      changing("leaderboard", board, { leaderboardVisibility: settings.leaderboardVisibility });
+      board.set(v);
+    })}>
         {sharing}
       </LeaderboardEditor>
     ),
     "sign-in": (
       <>
-        {signInAsked && <EntriesHowIn form={signInForm} strandedCount={p.strandedCount} disabled={false} onPlayerAccess={(v) => choose(signIn.set)({ ...signIn.draft, playerAccess: v })} />}
-        <EntriesWeeklySignUp form={signInForm} saved={settings} asked={p.asksWeekly} disabled={false} onAttendanceMode={(v) => choose(signIn.set)({ ...signIn.draft, attendanceMode: v })} />
+        {signInAsked && <EntriesHowIn form={signInForm} strandedCount={p.strandedCount} disabled={false} onPlayerAccess={(v) => pickSignIn({ ...signIn.draft, playerAccess: v })} />}
+        <EntriesWeeklySignUp form={signInForm} saved={settings} asked={p.asksWeekly} disabled={false} onAttendanceMode={(v) => pickSignIn({ ...signIn.draft, attendanceMode: v })} />
       </>
     ),
     money: <FormattingFields loc={money.draft.loc} cur={money.draft.cur} clubLocale={p.money.clubLocale} clubCurrency={p.money.clubCurrency} disabled={false} onChange={(loc, cur) => choose(money.set)({ loc, cur })} />,
@@ -554,7 +683,7 @@ export function EventDetails(p: EventDetailsProps) {
           {line("courses", "Courses", "How many courses?")}
           {line("other-tees", "Other tees", "Who may play other tees?", backTo("other-tees", () => setPolicy(standard.teePolicy), policy.reset))}
           {p.roundFormats.length > 0 && line("result", "Result", "How is the overall result decided?")}
-          {line("scores", "Scores", "Can players enter scores?", backTo("scores", () => setScores(scoreSettingsOf(standard)), scores.reset))}
+          {line("scores", "Scores", "Can players enter scores?", backTo("scores", () => setScores(scoreSettingsOf(standard), true), scores.reset))}
           {line("leaderboard", "Leaderboard", "Who can see the leaderboard?", backTo("leaderboard", () => setBoard(standard.leaderboardVisibility), board.reset))}
           {p.howInHere && (signInAsked || p.asksWeekly) && line("sign-in", "Sign-in", "How do players sign in?")}
           {line("money", "Money", "How are dates and money written?", backTo("money", () => setMoney("", ""), money.reset))}

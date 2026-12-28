@@ -1135,7 +1135,8 @@ export function RoundsCard(p: RoundsCardProps) {
       if (drawnHere.length === 0) return line("next-draw", "Next draw", face, { editor: null, press: { word: "Go to Tee times", href: p.drawHref[toDraw[0]?.card.stage.id ?? ""] ?? "/foursomes" } });
       return line("next-draw", "Next draw", face, {
         question: "Draw the next round",
-        editor: drawnHere.map((r) => <DrawRound key={r.card.stage.id} stage={r.card.stage} label={r.label} />),
+        // The round still to be drawn first: the keyboard lands on its press, never on a Redraw of one already made.
+        editor: [...drawnHere.filter((r) => r.card.stage.matchCount === 0), ...drawnHere.filter((r) => r.card.stage.matchCount > 0)].map((r) => <DrawRound key={r.card.stage.id} stage={r.card.stage} label={r.label} />),
       });
     },
     handicaps: () => {

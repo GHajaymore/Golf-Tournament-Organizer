@@ -324,6 +324,8 @@ export default async function EventPage({
           band={eventBand(next, "setup-details")}
           rows={rows}
           event={event}
+          // What the club holds of the course and the tees, as stored (D19-UNTOUCHED-BOX): a press says what it saw of these.
+          stored={{ course: e.course, courseId: e.courseId ?? "", courseMode: e.courseMode, card: { pars: e.customPars, strokeIndex: e.customStrokeIndex }, teeId: chosenEventTee(e) }}
           locked={locked}
           locks={details.locks}
           correction={details.correction}
