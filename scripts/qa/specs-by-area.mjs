@@ -720,6 +720,8 @@ export const FULL_ONLY = [
   "e2e/change-my-card.spec.ts",
   // 27 Dec 2026: Certify pressed while the last hole's save is out, both doors: a figure that comes with its answer is said and not certified, and with none the one press certifies.
   "e2e/certify-pressed-while-a-save-is-out.spec.ts",
+  // 28 Dec 2026, launch check journey 6: a whole round by round code on a poor signal, with decimal indexes and figures by hand: eighteen holes as the signal comes and goes, Certify with no signal, her own line on the board; holes kept while the committee closes the round; the browser opened again on unsent holes.
+  "e2e/a-round-by-code-on-a-poor-signal.spec.ts",
   // 19 Dec 2026: two phones on one match: a hole, a stroke, a Clear, a Confirm, a Dispute and a list approved from a screen that never saw the result change nothing and name it; a player's stroke kept with no signal, sent over the desk's result.
   "e2e/two-phones-one-match.spec.ts",
   // 19 Dec 2026: a hole tapped while another tournament is open in the same browser: kept on neither, said, put in by doing what it says, and no stroke on the wrong card (match round and medal).
