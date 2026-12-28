@@ -86,7 +86,7 @@ describe("Make results final is left for Home's Dock, only while it may be press
   const left = async (home: boolean, enabled: boolean, provided = true) => {
     let got: boolean | null = null;
     const tree = createElement("div", null, card(over, home, machine(enabled)), createElement(Probe, { seen: (v: boolean) => void (got = v) }));
-    drawn = await pressable(provided ? createElement(NowFactsProvider, { publish: null, previewMode: null }, tree) : tree);
+    drawn = await pressable(provided ? createElement(NowFactsProvider, { publish: null, previewMode: null, children: tree }) : tree);
     const said = got;
     drawn.close();
     drawn = null;
