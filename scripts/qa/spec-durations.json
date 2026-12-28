@@ -648,7 +648,7 @@
    "e2e/prize-lines-by-the-result.spec.ts": 27.7,
    "e2e/prizes.spec.ts": 18.2,
    "e2e/public-links-and-removals.spec.ts": 8.5,
-   "e2e/publish-asks-a-rounds-course.spec.ts": 150,
+   "e2e/publish-asks-a-rounds-course.spec.ts": 175,
    "e2e/publish-needs-tees.spec.ts": 7.2,
    "e2e/publish-to-players.spec.ts": 14.1,
    "e2e/reads-per-draw.spec.ts": 0,

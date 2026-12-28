@@ -20,6 +20,8 @@ import { addDays, CARD_PARS, dayIn, dropClub, makeClub, makeEvent, openRound, pr
  *   one course left      the Course control is drawn, "Not set" (PC7)
  *   a second phone       her dialog is open; a colleague puts the course back to none; her press is refused IN the dialog (PC20)
  *   published            a round added naming no course has its line; the step bar says nothing of it; Score entry opens (PC15)
+ *   published, added     a Stableford round added by the screen's own press at a course with pars and no stroke index: told at the
+ *                        press, Rounds & formats goes on saying it, and stops once the card is whole (24o-6: ADDED 1 and ADDED 4)
  *   nobody entered       the entries refusal first, the Now is Entries; the round's line still shows (PC21)
  *   another tournament   What's next's line for it says the sentence; its button opens the round (PC2)
  *   the answer lost      the screen never says the ask is answered until a reload shows it (PC24)
@@ -41,6 +43,11 @@ const LINE = (label: string) => `No course chosen, so ${label}'s players get str
 const WAY = (label: string) => `Choose ${label}’s course on Rounds & formats`;
 const NOTICE = "A round has no course chosen";
 const GUIDE = "A round with no course cannot be given tees, so its players would play off the Handicap Index as it is.";
+/** 24o-6, as ruled: what the press that adds the round says (ADDED 1), and what Rounds & formats goes on saying once published (ADDED 4). */
+const ADDED = (course: string) =>
+  `Round 2 is added. It can't take scores yet: ${course} has no course card with par and stroke index. Add the card in the course library on Event details, or choose another course for the round.`;
+const CANT_SCORE = "Round 2 has no course card with par and stroke index, so it can't take scores yet.";
+const CARD_MISSING = /A course card is missing/;
 
 interface Pc {
   club: Club;
@@ -355,4 +362,67 @@ walk("PC24: the save's answer lost once: the screen never says the ask is answer
   await expect(courseBox(again)).toHaveValue(pc.ardmore.name, { timeout: 20_000 });
   await expect(again.getByText(LINE("Round 1"), { exact: true }), "the reload still asks").toHaveCount(0);
   await expect(page.locator("main")).not.toContainText(NOTICE);
+});
+
+walk("24o-6: published, a Stableford round added where the course has no stroke index is told at the press; Rounds & formats goes on saying it until the card is whole", "added", DESK, async ({ page, ctx, club, baseURL }) => {
+  // A published GROSS medal at its own course, whose card has its pars and no stroke index: a gross round needs the pars alone.
+  const links = await prisma.course.create({
+    data: { organizationId: club.orgId, name: `${club.mark} Links`, city: "", pars: JSON.stringify(CARD_PARS), yards: JSON.stringify(new Array(18).fill(380)), strokeIndex: "" },
+  });
+  const day = addDays(dayIn(ZONE), 7);
+  const { event, stages } = await makeEvent(club, "Spring Medal", {
+    status: "live",
+    stages: [{ playedOn: day, scoringBasis: "gross" }],
+    players: 4,
+    event: { dates: "Next week", startOn: day, endOn: day, moneyMode: "none", launchedAt: new Date(), courseId: links.id, course: links.name, customPars: "", customStrokeIndex: "" },
+  });
+  await prisma.eventCourse.create({ data: { eventId: event.id, courseId: links.id } });
+  await signIn(ctx, baseURL, club, event.id);
+  const main = page.locator("main");
+  const missing = main.getByRole("button", { name: CARD_MISSING });
+  /** A round's card on Rounds & formats: waited for after every load, so that "nothing here" is never asked of half a page. */
+  const cardOf = (stageId: string) => page.locator(`[id="round-${stageId}"]`);
+
+  await test.step("CONTROL: the gross medal alone is said nothing of", async () => {
+    await page.goto(`/stages?bust=${Date.now()}`);
+    await expect(cardOf(stages[0].id), "Rounds & formats has no card for Round 1").toBeVisible({ timeout: 30_000 });
+    await expect(missing, "a gross round was said to be owed a stroke index").toHaveCount(0);
+  });
+
+  let added = "";
+  await test.step("a Stableford round added by the screen's own press: added, and told at the press (ADDED 1)", async () => {
+    const open = page.getByRole("button", { name: /^Add a round/ });
+    await live(open);
+    await open.click();
+    await page.getByRole("button", { name: /^Stroke play round/ }).click();
+    await page.getByLabel("Format for every round added").selectOption("Stableford");
+    // The add's own answer, whole: the POST to Rounds & formats.
+    const answered = venueSaved(page);
+    await page.getByRole("button", { name: "Add stroke play round", exact: true }).click();
+    await answered;
+    await expect.poll(() => prisma.stage.count({ where: { eventId: event.id } }), { timeout: 30_000, message: "the round was not added" }).toBe(2);
+    const round = await prisma.stage.findFirstOrThrow({ where: { eventId: event.id, position: 1 }, select: { id: true, format: true } });
+    expect(round.format, "CONTROL: the round added is a Stableford").toBe("Stableford");
+    added = round.id;
+    const said = main.getByRole("status").filter({ hasText: "is added." });
+    await expect(said, "the press that added the round said nothing of its card").toHaveText(ADDED(links.name), { timeout: 20_000 });
+    // Not asked: whether it is in sight. The screen brings the new round's card to the top, and the builder sits under it.
+    expect(await statusOf(event.id), "adding a round took the tournament down").toBe("live");
+  });
+
+  await test.step("Rounds & formats opened again: it goes on saying it (ADDED 4)", async () => {
+    await page.goto(`/stages?bust=${Date.now()}`);
+    await expect(cardOf(added), "Rounds & formats has no card for the round added").toBeVisible({ timeout: 30_000 });
+    await expect(missing, "once published, Rounds & formats does not say the added round cannot take scores").toBeVisible({ timeout: 20_000 });
+    await live(missing);
+    await missing.click();
+    await expect(page.getByRole("region", { name: "To sort out" })).toContainText(CANT_SCORE);
+  });
+
+  await test.step("the course given its stroke index: nothing is said any more", async () => {
+    await prisma.course.update({ where: { id: links.id }, data: { strokeIndex: JSON.stringify(SI) } });
+    await page.goto(`/stages?bust=${Date.now()}`);
+    await expect(cardOf(added), "Rounds & formats has no card for the round added").toBeVisible({ timeout: 30_000 });
+    await expect(missing, "the notice stayed with the card whole").toHaveCount(0);
+  });
 });

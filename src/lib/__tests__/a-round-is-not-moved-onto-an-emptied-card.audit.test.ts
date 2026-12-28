@@ -16,6 +16,12 @@ import { everyRowOf, tablesWritten } from "./every-row-of-a-club";
  *   C  the card is emptied as the move asks for the tournament's lock   the move is refused in the mover's words; the round stays
  *   D  the move first, then the boxes emptied                           the save is refused, and the card is whole
  *
+ * AND WHERE THE SECOND ASK STANDS (the review of 27 Dec, M2). In C both courses are ticked on the tournament, so the card save waits for
+ * the tournament and the move's ask would see the emptied card wherever it stood under the lock. A course of the club's that is NOT
+ * ticked is the case where its place decides the answer: its card save locks no tournament, only the course's own row, so it lands
+ * while the move already holds the tournament. An ask made before the move holds the course row reads the whole card and writes the
+ * round onto the emptied one. That row lands the save as the move asks for the course row, and is refused all the same.
+ *
  * TIED does not apply: no order is made here. The sentences are typed out as they were ruled, and never read from the code that says
  * them. The rows are this file's own, under `zz-movedcard`: a club for each test, deleted in its `finally`.
  *
@@ -30,10 +36,10 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
  * The other desk's write, landing once, as a press asks for the tournament's lock: whatever the press read before that is out of date,
  * and nothing is locked yet, so the write waits for nobody.
  */
-const lands = vi.hoisted(() => ({ run: null as null | (() => Promise<unknown>), ran: 0 }));
+const lands = vi.hoisted(() => ({ run: null as null | (() => Promise<unknown>), ran: 0, at: "event" as "event" | "course" }));
 vi.mock("@/lib/db", async () => {
   const { PrismaClient: Client } = await import("@prisma/client");
-  const { landsFreely, takesTheEventLock } = await import("./lands-in-between");
+  const { holdsTheCourse, landsFreely, takesTheEventLock } = await import("./lands-in-between");
   const client = new Client();
   type Raw = (...args: unknown[]) => Promise<unknown>;
   const inside = (tx: object) =>
@@ -43,7 +49,8 @@ vi.mock("@/lib/db", async () => {
         if (key === "$queryRaw") {
           return async (...args: unknown[]) => {
             const run = lands.run;
-            if (run && takesTheEventLock("$queryRaw", args)) {
+            // "course": as the move asks for the course's row, which is after it holds the tournament.
+            if (run && (lands.at === "course" ? holdsTheCourse : takesTheEventLock)("$queryRaw", args)) {
               lands.run = null;
               await landsFreely(run);
               lands.ran += 1;
@@ -81,9 +88,12 @@ const INDEX = [7, 15, 3, 11, 1, 17, 5, 13, 9, 10, 4, 16, 2, 12, 8, 18, 6, 14];
 const EMPTY = new Array<number>(18).fill(0);
 const HIGH = `${TAG} high links`;
 const LOW = `${TAG} low links`;
+/** A course of the club's that the tournament does not have: no `EventCourse` row, and no round at it. */
+const FAR = `${TAG} far links`;
+type Which = "high" | "low" | "far";
 
 let made = 0;
-const f = {} as { club: string; email: string; org: string; high: string; low: string; event: string; name: string; round: string };
+const f = {} as { club: string; email: string; org: string; high: string; low: string; far: string; event: string; name: string; round: string };
 
 async function cleanup(club = TAG) {
   const orgs = (await prisma.organization.findMany({ where: { name: { startsWith: club } }, select: { id: true } })).map((o) => o.id);
@@ -138,18 +148,19 @@ const inAClub = (name: string, roundAt: "low" | "high" | null, body: () => Promi
     } finally {
       session.current = null;
       lands.run = null;
+      lands.at = "event";
       await cleanup(f.club);
       await prisma.user.deleteMany({ where: { email: f.email } });
     }
   });
 
 type Answer = { ok: boolean; error?: string };
-const pars = { high: PAR_73, low: PAR_70 };
-const names = { high: HIGH, low: LOW };
+const pars = { high: PAR_73, low: PAR_70, far: PAR_73 };
+const names = { high: HIGH, low: LOW, far: FAR };
 /** The course editor's Save on one of the two, with every stroke index box emptied and the pars kept. */
-const emptiesTheIndex = (which: "high" | "low"): Promise<Answer> =>
+const emptiesTheIndex = (which: Which): Promise<Answer> =>
   saveClubCourse({ id: f[which], name: names[which], city: "", pars: pars[which], yards: pars[which].map(() => 380), strokeIndex: EMPTY });
-const indexOf = async (which: "high" | "low") => (await prisma.course.findUniqueOrThrow({ where: { id: f[which] }, select: { strokeIndex: true } })).strokeIndex;
+const indexOf = async (which: Which) => (await prisma.course.findUniqueOrThrow({ where: { id: f[which] }, select: { strokeIndex: true } })).strokeIndex;
 const roundIsAt = async () => (await prisma.stage.findUniqueOrThrow({ where: { id: f.round }, select: { courseId: true } })).courseId;
 
 /** The mover's own sentence for a course whose card cannot score the round. */
@@ -162,16 +173,20 @@ const MOVERS: [string, (courseId: string | null) => Promise<Answer>][] = [
   ["Rounds & formats (saveRound)", (courseId) => saveRound(f.round, { course: { courseId } })],
 ];
 
-/** The other desk empties `which` as `move` asks for the tournament's lock: the move is refused in `words`, and writes nothing. */
-async function refusedBehindTheSave(which: "high" | "low", move: () => Promise<Answer>, words: string, stays: string | null) {
+/**
+ * The other desk empties `which` as `move` asks for the tournament's lock (or, with "course", for the course's own row, which it asks
+ * for once it holds the tournament): the move is refused in `words`, and writes nothing.
+ */
+async function refusedBehindTheSave(which: Which, move: () => Promise<Answer>, words: string, stays: string | null, at: "event" | "course" = "event") {
   let held = new Set<string>();
   lands.ran = 0;
+  lands.at = at;
   lands.run = async () => {
     expect(await emptiesTheIndex(which), "the other desk: nothing is to be played there, so its card may be emptied").toMatchObject({ ok: true });
     held = await everyRowOf(prisma, f.club);
   };
   const { ok, error } = await move();
-  expect(lands.ran, "fixture: the card was emptied as the move asked for the tournament's lock").toBe(1);
+  expect(lands.ran, `fixture: the card was emptied as the move asked for the ${at === "course" ? "course's row" : "tournament's lock"}`).toBe(1);
   expect({ ok, error, written: tablesWritten(held, await everyRowOf(prisma, f.club)) }).toEqual({ ok: false, error: words, written: [] });
   expect(await roundIsAt()).toBe(stays);
   // The save that got there first stands.
@@ -207,6 +222,13 @@ describe.each(MOVERS)("%s", (_door, move) => {
 
   inAClub("C, back to the tournament's own course, whose stroke index is emptied meanwhile: refused, and the round stays", "high", async () => {
     await refusedBehindTheSave("low", () => move(null), STAYS(LOW), f.high);
+  });
+
+  inAClub("C, at a course of the club's not ticked on the tournament, emptied as the move asks for the course's row: refused, and the round stays", null, async () => {
+    f.far = await course(FAR, PAR_73);
+    expect(await prisma.eventCourse.count({ where: { eventId: f.event, courseId: f.far } }), "fixture: the tournament does not have the course").toBe(0);
+    await refusedBehindTheSave("far", () => move(f.far), STAYS(FAR), null, "course");
+    expect(await prisma.eventCourse.count({ where: { eventId: f.event, courseId: f.far } }), "the refused move did not tick it either").toBe(0);
   });
 
   inAClub("D: the move first: the save that would empty the stroke index is refused, and the card is whole", null, async () => {
