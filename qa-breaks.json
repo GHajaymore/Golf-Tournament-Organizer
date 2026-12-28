@@ -1,0 +1,20 @@
+[
+ {
+  "what": "5b Best net is taken for a gross prize",
+  "file": "src/lib/domain/one-prize.ts",
+  "from": "return prizeBasis(category, names) === \"gross\";",
+  "to": "return prizeBasis(category, names) !== null;",
+  "unit": [
+   "src/lib/domain/__tests__/one-prize.test.ts"
+  ]
+ },
+ {
+  "what": "K3A-19 a blank on a hole with no stroke index is charged on the Modified table",
+  "file": "src/lib/domain/card-points.ts",
+  "from": "    if (par === null || shots === null) continue;\n    if (scored(s)) points += unholed.pickedUp[i] ? pickedUpPoints(table) : perHole(s, par, shots);",
+  "to": "    if (par === null || (shots === null && scored(s))) continue;\n    if (scored(s)) points += unholed.pickedUp[i] ? pickedUpPoints(table) : perHole(s, par, shots!);",
+  "unit": [
+   "src/lib/domain/__tests__/card-points.test.ts"
+  ]
+ }
+]
