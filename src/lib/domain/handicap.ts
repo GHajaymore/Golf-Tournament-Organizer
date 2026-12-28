@@ -122,7 +122,7 @@ export function clampSlope(slope: number): number {
  * `allowance-is-taken-of-the-exact-figure.test.ts` reads every caller.
  */
 export function playingHandicapFrom(courseHcpExact: number, allowancePct: number): number {
-  return wholeStrokes((courseHcpExact * allowancePct) / 100);
+  return wholeStrokes((Math.round(courseHcpExact) * allowancePct) / 100);
 }
 
 /**
