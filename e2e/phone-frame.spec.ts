@@ -5,6 +5,7 @@ import { statusFixture, prisma } from "./status-fixture";
 import { sessionOf, signInWith } from "./rounds-fixture";
 import { openMore, phoneFoot } from "./console/menu";
 import { live } from "./live";
+import { homeJobSays } from "./console/home";
 import { expectFitsAt320, overflowing, pageSidewaysPx } from "./overflow";
 import { clubToday } from "../src/lib/domain/club-clock";
 import { isLaunched } from "../src/lib/domain/lifecycle-state";
@@ -200,7 +201,9 @@ test("she opens More, Back shuts it, goes to a room from it and by a tab, and co
     await expect(tabs(page).locator('[aria-current="page"]')).toHaveText("Tee times");
     await page.locator(".sp-top").getByRole("link", { name: "Up to Home", exact: true }).click();
     await expect(page).toHaveURL(/\/dashboard\?stepper=1&build=1/, { timeout: 30_000 });
-    await expect(page.locator("section.ls .ls-now")).toBeVisible({ timeout: 30_000 });
+    // Said once, in Home's card (K7, H2; it was the stepper's Now box, which is not drawn on the new Home), and not again at the foot.
+    await expect(homeJobSays(page)).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator(".ls-now"), "the stepper says the Now a second time on Home").toHaveCount(0);
     await expect(nowLine(page)).toHaveCount(0);
     await page.locator(".sp-top").getByRole("link", { name: "Up to Events", exact: true }).click();
     await expect(page).toHaveURL(/\/tournaments\?stepper=1&build=1/, { timeout: 30_000 });

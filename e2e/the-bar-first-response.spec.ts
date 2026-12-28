@@ -3,6 +3,7 @@ import { consoleUrl } from "../src/lib/console-url";
 import { clubToday } from "../src/lib/domain/club-clock";
 import { statusFixture, cardsIn, dayFromNow, prisma, type StatusFixture } from "./status-fixture";
 import { statusCard } from "./end-early";
+import { otherEvents } from "./console/home";
 import { prisma as roundsPrisma, makeClub, dropClub, makeEvent, signIn, dayIn } from "./rounds-fixture";
 import { F1_PRESSES, firstResponseMs, firstResponseVerdict, notYet } from "./the-bar";
 import { live } from "./live";
@@ -218,8 +219,8 @@ test.describe("F1 on a What's next row", () => {
       await signIn(context, baseURL!, club, openId);
       const page = await context.newPage();
       await page.goto(consoleUrl("/dashboard", "build"));
-      const next = page.getByRole("region", { name: "What's next" });
-      await expect(next).toBeVisible({ timeout: 30_000 });
+      // The row is in the aside's "Your other events" where the new Home is shown (K7); it was the card named "What's next".
+      const next = await otherEvents(page);
       const press = next.locator('[data-job="share"]').getByRole("button", { name: /Share the results/ });
       await expect(press, "What's next offers no row to press").toBeVisible({ timeout: 20_000 });
       await live(press);

@@ -67,10 +67,21 @@ test.describe("the new Home has one filled press, in its Dock", () => {
       await expect(page.locator(".ls-now"), "the stepper still says the Now on the new Home").toHaveCount(0);
       await expect(page.locator(".card-kicker").filter({ hasText: "Tournament status" }), "the status card still says the status").toHaveCount(0);
 
-      // The Dock is in the card, and Home has one filled press at most.
+      // The Dock is in the card, and Home has one filled press at most. Counted on the page as she meets it: the Share card is sent
+      // open and folds itself on a phone once the page is live (`SectionFold`), and until then its own Save, a filled button that is
+      // off, is on the screen (the first run counted two: this one and the Dock's). So the fold is waited for, and read shut.
       const dock = main.locator("[data-home-dock] .r-dock");
       await expect(dock, "Home has no Dock").toBeVisible();
-      expect(await main.locator(FILLED).count(), "two filled presses on Home").toBeLessThanOrEqual(1);
+      const shareFold = main.locator('[data-section="home-share"] > button');
+      await expect(shareFold, "the Share card never settled its fold").toHaveAttribute("data-fold-ready", "true", { timeout: 30_000 });
+      await expect(shareFold, "the Share card is open on a phone").toHaveAttribute("aria-expanded", "false");
+      const filledNow = async () => {
+        const all = main.locator(FILLED);
+        const names: string[] = [];
+        for (let i = 0; i < (await all.count()); i += 1) names.push(((await all.nth(i).textContent()) ?? "").replace(/\s+/g, " ").trim());
+        return names;
+      };
+      expect(await filledNow(), "two filled presses on Home").toHaveLength((await dock.locator(".c-primary").count()) > 0 ? 1 : 0);
 
       const refusedJob = (await job.getAttribute("data-home-refused")) !== null;
       const publishing = (await job.getAttribute("data-home-job")) === "publish";
@@ -108,7 +119,7 @@ test.describe("the new Home has one filled press, in its Dock", () => {
       await notYet.click();
       await expect(page.getByRole("dialog")).toHaveCount(0);
       await expect(dock).toBeVisible();
-      expect(await main.locator(FILLED).count(), "two filled presses on Home after the box").toBeLessThanOrEqual(1);
+      expect((await filledNow()).length, `two filled presses on Home after the box: ${(await filledNow()).join(" | ")}`).toBeLessThanOrEqual(1);
     } finally {
       await context.close();
     }

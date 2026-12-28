@@ -8,6 +8,7 @@ import { clubToday } from "../src/lib/domain/club-clock";
 import { isLaunched } from "../src/lib/domain/lifecycle-state";
 import { addDays } from "../src/lib/domain/round-dates";
 import { live } from "./live";
+import { homeJobSays } from "./console/home";
 
 /**
  * THE ORGANIZER'S DESKTOP FRAME (RD-15), WALKED AS A SECRETARY WALKS IT: one bar, one rail, one place for notices.
@@ -118,8 +119,10 @@ test("she moves by the rail, opens another event from it, and finds the rest beh
       await expect(rail.locator('a[aria-current="page"]'), `${name} is not marked as here`).toHaveText(name);
       expect(await rail.locator('li[aria-current="step"]').getAttribute("data-key"), "the Now moved because she did").toBe(now);
     }
-    // ON HOME the Now box is the page's: the rail has none, and what it lists is not listed again.
-    await expect(page.locator("section.ls .ls-now")).toBeVisible();
+    // ON HOME what is next is the page's, said once in Home's card (K7, H2; it was the stepper's Now box, which is not drawn there
+    // any more): the rail has none, and what it lists is not listed again.
+    await expect(homeJobSays(page)).toBeVisible();
+    await expect(page.locator(".ls-now"), "the stepper says the Now a second time on Home").toHaveCount(0);
     await expect(page.locator("section.ls .ls-track")).toBeHidden();
     await expect(rail.locator(".sh-now")).toHaveCount(0);
 

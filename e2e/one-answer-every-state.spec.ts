@@ -20,8 +20,9 @@ import { addDays } from "../src/lib/domain/round-dates";
  *   S5 round closed  play over, results not final
  *   S6 final         (a) a prize offered, not awarded  (b) the prize awarded
  *
- * and at each one these must name ONE next job: the track's Now stop, the home's head (where it names a job), the status
- * card, and the primary button. What's next is not one of them: it lists the OTHER events (the open one is filtered out
+ * and at each one these must name ONE next job: the job said in Home's card under the track's Now stop, the home's head (where
+ * it names a job), the Dock's line (where it says anything), and the filled press (K7, H2: they were the track's Now line, the
+ * status card and its button; `one-answer.ts` says where each went). What's next is not one of them: it lists the OTHER events (the open one is filtered out
  * since #954), so a line there for this event is a finding. Beside that:
  *
  *   - the count says "of N" with N the required stops DRAWN in its group, optional stops counted apart;
@@ -106,12 +107,15 @@ test("one answer at every state: set up, ready, upcoming, live, round closed, fi
       const shown = `${r.trackNowText} ${r.cardText}`;
       if (/\bLive\b/i.test(shown)) findings.push(`S3 upcoming: "Live" is said six days before the round: "${shown.slice(0, 160)}"`);
     });
-    await expect(page.getByRole("region", { name: "Where this tournament is" })).toBeVisible();
+    // The track is drawn: the stepper's on a phone, the rail's on a computer (its frame hides the stepper on the new Home).
+    await expect(page.locator(".ls:visible, .sh-rail:visible").first()).toBeVisible();
     const suspend = await page.getByRole("button", { name: /Suspend play/i }).count();
     if (suspend > 0) findings.push("S3 upcoming: Suspend play is offered before the club's day");
-    // An absence counts only where the places it could stand in are drawn.
-    await expect(page.locator(".ls .ls-now-text, .ls .ls-now-kick").first()).toBeVisible();
-    const liveWord = await page.locator(".tag, .ls-chip, .ls-now-kick, .ls-title, .ls-now-text").filter({ hasText: /^\s*Live\b/i }).count();
+    // An absence counts only where the places it could stand in are drawn: on the new Home (K7, H2) the phase is the band's chip
+    // and the job is Home's card (they were the status card's tag and the stepper's Now box, which are not drawn there).
+    await expect(page.locator("main [data-home-phase]")).toBeVisible();
+    await expect(page.locator("main #home-job")).toBeVisible();
+    const liveWord = await page.locator(".tag, .ls-chip, .ls-title, .sh-rail .sh-group, main [data-home-phase], main [data-home-kicker], main #home-job").filter({ hasText: /^\s*Live\b/i }).count();
     if (liveWord > 0) findings.push(`S3 upcoming: ${liveWord} chip(s) read "Live" before the club's day`);
 
     // S4 LIVE: the round's day is today, 2 of 8 cards in; then every card in.

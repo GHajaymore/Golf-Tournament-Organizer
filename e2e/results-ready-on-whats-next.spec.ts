@@ -2,6 +2,7 @@ import { test, expect } from "./coverage";
 import { consoleUrl } from "../src/lib/console-url";
 import { prisma, makeClub, dropClub, makeEvent, signIn, dayIn } from "./rounds-fixture";
 import { pressReopen } from "./end-early";
+import { otherEvents } from "./console/home";
 
 /**
  * "RESULTS ARE READY" ON WHAT'S NEXT (B32, absorbed into the navigation build's S3): the secretary's home offers ANOTHER of the
@@ -51,9 +52,9 @@ test.describe("@redesign What's next says results are ready", () => {
       // The OPEN event is the old one: What's next lists the club's other events, and the recent one's line is read from it.
       await signIn(context, baseURL!, club, oldId);
       const page = await context.newPage();
+      // Where the new Home is shown (K7) the list is the aside's "Your other events"; it was the card named "What's next".
       await page.goto(dashboard());
-      const next = page.getByRole("region", { name: "What's next" });
-      await expect(next).toBeVisible();
+      const next = await otherEvents(page);
 
       // CONTROL: both tournaments really are completed, so the one line below is the window's doing, not a missing state.
       expect((await prisma.event.findUniqueOrThrow({ where: { id: recentId } })).status).toBe("completed");
@@ -85,8 +86,7 @@ test.describe("@redesign What's next says results are ready", () => {
         .toBe("live");
       await signIn(context, baseURL!, club, oldId);
       await page.goto(dashboard());
-      await expect(page.getByRole("region", { name: "What's next" })).toBeVisible();
-      await expect(page.getByRole("region", { name: "What's next" }).locator('[data-job="share"]'), "the line stayed after Reopen").toHaveCount(0);
+      await expect((await otherEvents(page)).locator('[data-job="share"]'), "the line stayed after Reopen").toHaveCount(0);
     } finally {
       await context.close();
     }
