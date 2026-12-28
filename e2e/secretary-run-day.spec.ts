@@ -138,7 +138,7 @@ test("J8 secretary-run-day: two paper cards in, Round 1 closed", async ({ browse
       // A saved card is "entered", not yet a result: the home counts a card in only once it is certified or approved
       // (`cardsReturned`), and the round asks to close only when every card is approved. The secretary accepts the card
       // she has just typed, on the same screen, named, from "Approve this round" (`RoundApproval`).
-      const row = page.locator("div").filter({ hasText: names.get(p.id)! }).filter({ has: page.getByRole("button", { name: "Approve anyway" }) }).last();
+      const row = page.getByRole("button", { name: "Approve anyway" }).locator("xpath=..").filter({ hasText: names.get(p.id)! });
       await expect(row, `${names.get(p.id)}'s saved card is not offered for approval`).toBeVisible({ timeout: 20_000 });
       await walk.press(row.getByRole("button", { name: "Approve anyway" }), `“Approve anyway” (${names.get(p.id)}'s typed card)`);
       await expect(page.getByText(`Approved ${names.get(p.id)}'s card individually.`), "the card was not approved").toBeVisible({ timeout: 20_000 });
