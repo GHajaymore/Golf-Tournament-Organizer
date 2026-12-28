@@ -1,0 +1,105 @@
+[
+ {
+  "what": "K3C-1 a card saved again as it was reads the round's first kept handicaps as a change, and takes the prize back",
+  "file": "src/lib/services/confirm-again.ts",
+  "from": "    if (b === undefined || b[1] === null) continue;",
+  "to": "    if (b === undefined && a === undefined) continue;",
+  "unit": [
+   "src/lib/__tests__/a-corrected-card-asks-a-medals-prizes-again.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-reopened-result-leaves-nothing-standing.audit.test.ts"
+  ]
+ },
+ {
+  "what": "K3C-2 a round holding matches only is read as scored on its course card, so a match that stands loses its prize when the card is put right",
+  "file": "src/lib/services/course-played.ts",
+  "from": "  if (![...cards, ...sideCards].some((c) => /\\d/.test(c.strokes))) return \"\";",
+  "to": "  if ([...cards, ...sideCards].length < 0) return \"\";",
+  "unit": [
+   "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+  ]
+ },
+ {
+  "what": "K3C-3 a line waits when only one of the two has a stake in the game that is not final",
+  "file": "src/lib/domain/settle-waits.ts",
+  "from": "  if (!facts.gamesWaiting.some((stakes) => stakes.includes(payer) && stakes.includes(payee))) return 0;",
+  "to": "  if (!facts.gamesWaiting.some((stakes) => stakes.includes(payer) || stakes.includes(payee))) return 0;",
+  "unit": [
+   "src/lib/domain/__tests__/settle-waits.test.ts"
+  ]
+ },
+ {
+  "what": "K3C-4 what waits is everything paid one way, not what is left after what was paid back",
+  "file": "src/lib/domain/settle-waits.ts",
+  "from": "  const runsBack = recorded(payee, payer) - recorded(payer, payee);",
+  "to": "  const runsBack = recorded(payee, payer);",
+  "unit": [
+   "src/lib/domain/__tests__/settle-waits.test.ts"
+  ]
+ },
+ {
+  "what": "K3C-5 a payment of the part that waits is recorded",
+  "file": "src/app/actions/expenses.ts",
+  "from": "  if (standing && waits > 0 && amount > standing.cents - waits) {",
+  "to": "  if (standing && waits > 0 && amount > standing.cents) {",
+  "audit": [
+   "src/lib/__tests__/a-waiting-line-is-not-marked-settled.audit.test.ts"
+  ]
+ },
+ {
+  "what": "K3C-6 a line that waits whole still offers Mark settled",
+  "file": "src/components/MoneyClient.tsx",
+  "from": "              {t.cents - (t.waitsCents ?? 0) > 0 && (",
+  "to": "              {t.cents > 0 && (",
+  "unit": [
+   "src/lib/__tests__/a-waiting-line-says-so.test.tsx"
+  ]
+ },
+ {
+  "what": "K3C-7 the settle-up asks for the whole line while part of it waits",
+  "file": "src/lib/services/expenses.ts",
+  "from": "  const asked = transfers.map((t) => ({ ...t, ...waitsSaid(payeesHeld ? 0 : waitingPart(t, { gamesWaiting, paid: settlements })) }));",
+  "to": "  const asked = transfers.map((t) => ({ ...t, ...waitsSaid(payeesHeld ? 0 : waitingPart(t, { gamesWaiting: [], paid: settlements })) }));",
+  "audit": [
+   "src/lib/__tests__/a-waiting-line-is-not-marked-settled.audit.test.ts",
+   "src/lib/__tests__/team-round-money-waits-for-the-close.audit.test.ts"
+  ]
+ },
+ {
+  "what": "K3C-8 two weeks left out of the season's skins are said as one",
+  "file": "src/lib/domain/pot-waits.ts",
+  "from": "  if (weeks.length === 2) return `Not counted yet: ${word} ${weeks[0]} and ${word} ${weeks[1]}. They are not closed.`;",
+  "to": "  if (weeks.length === 2) return `Not counted yet: ${word} ${weeks[0]}. It is not closed.`;",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-why-it-waits.test.tsx"
+  ]
+ },
+ {
+  "what": "K3C-9 a pot in dispute is said to wait only for the close",
+  "file": "src/lib/domain/pot-waits.ts",
+  "from": "  return !pot.inDispute && (pot.cardsNotReturned || pot.finalAtTheClose);",
+  "to": "  return pot.cardsNotReturned || pot.finalAtTheClose;",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-why-it-waits.test.tsx"
+  ]
+ },
+ {
+  "what": "K3C-10 the week's sheet says nothing of why its pot waits",
+  "file": "src/components/WeekClient.tsx",
+  "from": "                    {pot.result.provisional && !pot.notWorkedOut && waitsForTheClose(pot) && (",
+  "to": "                    {pot.result.provisional && pot.notWorkedOut && waitsForTheClose(pot) && (",
+  "unit": [
+   "src/lib/__tests__/skins-amounts-wait-for-final.test.tsx"
+  ]
+ },
+ {
+  "what": "K3C-11 the season's skins say nothing of a week that is in and not closed",
+  "file": "src/lib/services/skins-pot.ts",
+  "from": "  return { rows, notCounted: notCountedYet(roundWordFor(stages, !!event && leagueOf(event)), numbers) };",
+  "to": "  return { rows, notCounted: numbers.length < 0 ? notCountedYet(roundWordFor(stages, !!event && leagueOf(event)), numbers) : \"\" };",
+  "audit": [
+   "src/lib/__tests__/team-round-money-waits-for-the-close.audit.test.ts"
+  ]
+ }
+]
