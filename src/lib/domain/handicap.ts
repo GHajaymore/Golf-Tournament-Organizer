@@ -100,7 +100,7 @@ export function courseHandicapExact(index: number, tee: Partial<TeeRating> | nul
  */
 export function wholeStrokes(strokes: number): number {
   if (!Number.isFinite(strokes)) return 0;
-  const whole = Math.round(strokes + 1e-9);
+  const whole = Math.round(Math.abs(strokes) + 1e-9);
   // Never "-0": it prints as "-0" in places and is not equal to 0 under Object.is.
   return whole === 0 ? 0 : whole;
 }
