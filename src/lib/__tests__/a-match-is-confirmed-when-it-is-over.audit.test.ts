@@ -50,6 +50,11 @@ const CAT = `${MARK} Cat`;
 const atTheDesk = (name: string) => {
   session = { eventId: ids.event, email: `${MARK}-desk@example.invalid`, viewRole: "admin", name, role: "admin", userId: "", accountId: "" };
 };
+/** An assistant at the desk: asked the same, and may answer the same (the ruling). */
+const EVE = `${MARK} Eve`;
+const asAnAssistant = () => {
+  session = { eventId: ids.event, email: `${MARK}-assistant@example.invalid`, viewRole: "assistant", name: EVE, role: "assistant", userId: "", accountId: "" };
+};
 const asThePlayer = () => {
   session = { eventId: ids.event, email: `${MARK}-0@example.invalid`, viewRole: "player", name: names.a, role: "player", userId: "", accountId: "" };
 };
@@ -307,6 +312,26 @@ describe("3. desk 1 drew the match, desk 2 confirmed it, desk 1 changes it", () 
   });
 });
 
+describe("3, for an assistant: asked the same, and may answer the same", () => {
+  it("an assistant's hole over a confirmation they had not seen: asked, nothing written; Change it puts it in, with their name on the record", async () => {
+    await put(ids.match, fourAndThree());
+    atTheDesk(CAT);
+    expect(await confirmMatch(ids.match, await asShown(ids.match))).toMatchObject({ ok: true });
+    asAnAssistant();
+    const next = fourAndThree();
+    next[6] = "B";
+    const asked = await tap(next, fourAndThree(), "none");
+    if (asked.ok || !("confirmed" in asked) || !asked.confirmed) throw new Error("the assistant was not asked");
+    expect(asked.confirmed.by).toBe(CAT);
+    expect(await stored(), "an assistant's hole went over a confirmation unasked").toEqual({ holes: fourAndThree(), status: "confirmed", confirmedBy: CAT });
+    expect(await tap(next, fourAndThree(), { ...asked.confirmed.seen, by: asked.confirmed.by })).toMatchObject({ ok: true });
+    expect(await stored()).toEqual({ holes: next, status: "pending", confirmedBy: "" });
+    expect(await onTheRecord()).toEqual([
+      { actor: EVE, matchId: ids.match, detail: `${names.a} v ${names.b}: hole 7 changed by ${EVE}. The match was confirmed by ${CAT} and has to be confirmed again.` },
+    ]);
+  });
+});
+
 describe("4. a desk whose page shows Confirmed has seen it", () => {
   it("gives a hole: no question, pending, one line on the record", async () => {
     await put(ids.match, fourAndThree());
@@ -344,5 +369,20 @@ describe("CONTROL: a door that says nothing of confirmations writes as it did", 
     expect(await saveMatchHoles(ids.match, next, [fourAndThree()])).toMatchObject({ ok: true });
     expect(await stored()).toEqual({ holes: next, status: "pending", confirmedBy: "" });
     expect(await onTheRecord()).toHaveLength(1);
+  });
+
+  it("the same for a Final result from such a page: written, pending, and the line is there", async () => {
+    await put(ids.match, fourAndThree());
+    atTheDesk(CAT);
+    expect(await confirmMatch(ids.match, await asShown(ids.match))).toMatchObject({ ok: true });
+    atTheDesk(DAN);
+    // No last argument, and no order before it: the call as a page open across the release makes it.
+    expect(await applyMatchResult(ids.match, "B", "1 UP", null, [fourAndThree()])).toMatchObject({ ok: true });
+    const now = await stored();
+    expect([now.status, now.confirmedBy]).toEqual(["pending", ""]);
+    expect(now.holes, "the result entered is what the club holds").not.toEqual(fourAndThree());
+    expect(await onTheRecord()).toEqual([
+      { actor: DAN, matchId: ids.match, detail: `${names.a} v ${names.b}: the result changed by ${DAN}. The match was confirmed by ${CAT} and has to be confirmed again.` },
+    ]);
   });
 });

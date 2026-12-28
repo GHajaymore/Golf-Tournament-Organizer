@@ -208,6 +208,8 @@ test("a desk that had not seen a confirmation is asked before its hole takes it 
       await box.getByRole("button", { name: "Keep the confirmed result", exact: true }).click();
       await expect(box).toHaveCount(0, { timeout: 20_000 });
       await expect(tag("Confirmed"), `${at} desk 1 does not show the match as Confirmed after keeping it`).toBeVisible({ timeout: 20_000 });
+      // Asked and answered: a not-saved line after that reads as a fault still to be dealt with (Golf Product Lead, 28 Dec 2026).
+      await expect(desk1.locator("main"), `${at} a not-saved line is left after Keep the confirmed result`).not.toContainText("Nothing was saved");
       expect(await stored()).toEqual({ holes: twoUp, status: "confirmed", by: "Zz Cat" });
       expect(await recorded(), "nothing changed, and something was recorded").toEqual([]);
     });

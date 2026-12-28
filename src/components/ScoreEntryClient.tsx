@@ -102,6 +102,7 @@ import { ConfirmButton } from "./ConfirmButton";
 import { DeskConfirmedMatch } from "./DeskConfirmedMatch";
 import { startDictation, type Dictation } from "@/lib/dictation";
 import { holeNumber, holesNamed } from "@/lib/domain/hole-number";
+import { bringIntoView } from "@/lib/bring-into-view";
 import { formatDayAt } from "@/lib/domain/locale";
 import { asksWhereBeforeScoring, scoreEntryAsksWhere } from "@/lib/domain/venue";
 
@@ -536,21 +537,30 @@ function EntryScreen({
     else confirmedShown.delete(id);
   };
   /**
-   * The question the desk is asked about one, and the way to answer it. The save that was refused waits for the answer: Keep ends
-   * it as refused, and the club's card is drawn; Change it sends it again, saying which confirmation the yes is for.
+   * The questions the desk is asked, and the way to answer one. The save that was refused waits for the answer: Keep ends it with
+   * nothing sent, and the club's card is drawn; Change it sends it again, saying which confirmation the yes is for.
+   *
+   * ONE AFTER THE OTHER, IN THE ORDER PRESSED, AND NONE IS EVER ANSWERED FOR THE PERSON (Golf Product Lead, 28 Dec 2026). The
+   * first box is drawn; a question about another match waits behind it and opens when that one is answered. The club answers
+   * the saves in the order they were sent, so the order asked is the order pressed. One question a match: a second hole of the
+   * match pressed while its question waits is asked in the same box, in the club's latest lines (they are of the whole card, so
+   * they name both holes), and one answer is given to every save of that match that waits.
    */
-  const [confirmedAsk, setConfirmedAsk] = useState<{ id: string; match: string; said: string[]; answer: (change: boolean) => void } | null>(null);
+  const [confirmedAsks, setConfirmedAsks] = useState<{ id: string; match: string; said: string[]; answers: ((change: boolean) => void)[] }[]>([]);
   const changeConfirmed = (id: string, match: string, asked: ConfirmedUnseen) =>
     new Promise<boolean>((resolve) => {
-      setConfirmedAsk((open) => {
-        // One question at a time: the save that asked before this one is kept as the club has it.
-        open?.answer(false);
-        return { id, match, said: asked.said, answer: resolve };
-      });
+      setConfirmedAsks((open) =>
+        open.some((ask) => ask.id === id)
+          ? open.map((ask) => (ask.id === id ? { ...ask, said: asked.said, answers: [...ask.answers, resolve] } : ask))
+          : [...open, { id, match, said: asked.said, answers: [resolve] }],
+      );
     });
+  const confirmedAsk = confirmedAsks.length > 0 ? confirmedAsks[0] : null;
   const answerConfirmed = (change: boolean) => {
-    confirmedAsk?.answer(change);
-    setConfirmedAsk(null);
+    if (!confirmedAsk) return;
+    const { id, answers } = confirmedAsk;
+    for (const answer of answers) answer(change);
+    setConfirmedAsks((open) => open.filter((ask) => ask.id !== id));
   };
   /** The match two cards make, by this round's strokes. */
   const worksOf = (m: EntryMatch): Works => (a, b) => {
@@ -1075,12 +1085,13 @@ function EntryScreen({
     setSaveNote("");
   };
   /** One of the presses still out is done; the last of them says how they all went. Every save ends here: it is above them all. */
-  const oneFinished = () => {
+  const oneFinished = (nothingToSay = false) => {
     outstanding.current -= 1;
     if (outstanding.current > 0) return;
     const all = [...failures.current.values()];
     setFailed(all);
-    setSaveState(all.length > 0 ? "failed" : "saved");
+    // `nothingToSay`: the desk was asked and kept the confirmed result. Nothing was saved and nothing is missing, so neither is said.
+    setSaveState(all.length > 0 ? "failed" : nothingToSay ? "idle" : "saved");
   };
   /** Confirm, Dispute, Reopen or a concession the server said no to, in its words. A second press of one answers the first. */
   const pressRefused = (id: string, raw: string, refused = true) => {
@@ -1120,7 +1131,16 @@ function EntryScreen({
       if (of.part === "clear") return CLEAR_ANSWER_LOST;
       return noSignal(err) ? `That ${of.part === "result" ? "result" : "score"} is ${NO_SIGNAL_WORDS} Press it again when the signal is back.` : CANNOT_TELL_WHY;
     };
+    let keptAsConfirmed = false;
     const answered = (res: unknown): SaveAnswer => {
+      // ASKED, AND THE DESK KEPT THE CONFIRMED RESULT (Golf Product Lead, 28 Dec 2026): no "... Nothing was saved." is left. The
+      // person was asked and answered, and a not-saved line after that reads as a fault still to be dealt with. Whatever was said
+      // of this card before is answered too: the screen now shows the club's card, and nothing of it waits.
+      if (res && typeof res === "object" && "keptConfirmed" in res && res.keptConfirmed === true) {
+        failures.current.delete(card);
+        keptAsConfirmed = true;
+        return "refused";
+      }
       // A write that REFUSED in words (a match changed elsewhere since this
       // screen loaded it) is said as it was given, not as an outage.
       if (res && typeof res === "object" && "ok" in res && res.ok === false) {
@@ -1150,7 +1170,7 @@ function EntryScreen({
         notTaken(refusal || lostWords(err), refusal !== "");
         onOutcome?.(refusal ? "refused" : "lost");
       } finally {
-        oneFinished();
+        oneFinished(keptAsConfirmed);
       }
     });
   };
@@ -1343,8 +1363,7 @@ function EntryScreen({
     let says: ConfirmationSeen | "none" = confirmationOf(id);
     let keptConfirmed = false;
     /** Asked about a confirmation this screen had not shown: false to keep it, and true once the yes is what the next send says. */
-    const sendsAgain = async (asked: ConfirmedUnseen | undefined): Promise<boolean> => {
-      if (!asked) return false;
+    const sendsAgain = async (asked: ConfirmedUnseen): Promise<boolean> => {
       if (!(await changeConfirmed(id, versusOf(m), asked))) {
         keptConfirmed = true;
         return false;
@@ -1377,7 +1396,11 @@ function EntryScreen({
         for (;;) {
           held = undefined;
           const res = heard(await saveMatchHoles(id, card, presses.startedAsSeen(order, from, next), undefined, seenOf(m), concession, order, says));
-          if (!(await sendsAgain("confirmed" in res ? res.confirmed : undefined))) return res;
+          // Nothing waits here where nothing is asked: an answer held back even one turn is heard after the answer of the tap
+          // behind it, and a save that was taken then unsaid the refusal of the later one (`failures`, by card).
+          const asked = "confirmed" in res ? res.confirmed : undefined;
+          if (!asked) return res;
+          if (!(await sendsAgain(asked))) return { ...res, keptConfirmed: true };
         }
       };
       save(tap, { id, part: "holes", match: { sent: match, press } }, answered);
@@ -1411,7 +1434,7 @@ function EntryScreen({
         // Confirmed since this screen drew it: asked, and only a yes sends the result again.
         if (res.confirmed) {
           if (await sendsAgain(res.confirmed)) continue;
-          return res;
+          return { ...res, keptConfirmed: true };
         }
         if (res.ok && res.notIn) return { ...res, ok: false, error: MATCH_CHANGED_ELSEWHERE };
         // The nines the answer holds, never the ones sent (Golf's ruling d3, 25 Dec 2026).
@@ -3007,11 +3030,11 @@ function EntryScreen({
             </div>
           )}
 
-          {/* CONFIRMED SINCE THIS SCREEN DREW IT: nothing was saved, and the desk is asked, by the match's name (it may not be the one open). */}
+          {/* CONFIRMED SINCE THIS SCREEN DREW IT: nothing was saved, and the desk is asked, by the match's name (it may not be the one open).
+              One box at a time, the first asked first; each is brought into view as it opens (keyed by its match). */}
           {confirmedAsk && (
-            <div style={{ marginTop: 12, minWidth: 0 }} ref={(box) => void box?.scrollIntoView?.({ block: "nearest" })}>
+            <div key={confirmedAsk.id} style={{ marginTop: 12, minWidth: 0 }} ref={bringIntoView}>
               <DeskConfirmedMatch
-                key={confirmedAsk.id}
                 match={confirmedAsk.match}
                 said={confirmedAsk.said}
                 busy={false}

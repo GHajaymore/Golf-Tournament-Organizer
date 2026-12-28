@@ -183,13 +183,16 @@ describe("a desk that had not seen the confirmation", () => {
     // The back nine of a nine-hole round: the seventh on the card is the 16th.
     expect(holesChangedLines(confirmed.slice(0, 9), entered.slice(0, 9), 10, names)).toEqual(["Hole 16. Confirmed: Halved. Entered here: Ben won."]);
     entered[7] = "A";
+    // A hole the save would CLEAR is named too. The 16th is the last one played (3&2): the 17th and 18th hold nothing on the
+    // confirmed card, so blank there changes nothing and is not said.
+    entered[15] = null;
     entered[17] = null;
     expect(holesChangedLines(confirmed, entered, 1, names)).toEqual([
       "Hole 7. Confirmed: Halved. Entered here: Ben won.",
       "Hole 8. Confirmed: Halved. Entered here: Ann won.",
-      "Hole 18. Confirmed: Halved. Entered here: No result.",
+      "Hole 16. Confirmed: Halved. Entered here: No result.",
     ]);
-    expect(holesInWords(confirmed, entered, 1)).toBe("holes 7, 8 and 18");
+    expect(holesInWords(confirmed, entered, 1)).toBe("holes 7, 8 and 16");
     expect(holesInWords(confirmed, confirmed, 1)).toBe("the card");
     expect(holesChangedLines(confirmed, confirmed, 1, names)).toEqual([]);
   });

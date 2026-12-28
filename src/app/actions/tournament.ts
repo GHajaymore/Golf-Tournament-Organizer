@@ -149,7 +149,7 @@ import {
   type ShownResult,
   type StrokesSeen,
 } from "@/lib/domain/match-started-from";
-import { holesChangedLines, holesInWords, resultChangedLine, type ConfirmedUnseen } from "@/lib/domain/confirmation-seen";
+import { deskIsAsked, holesChangedLines, holesInWords, resultChangedLine, type ConfirmedUnseen } from "@/lib/domain/confirmation-seen";
 import { confirmedUnseen, recordConfirmationOff } from "@/lib/services/confirmation-seen";
 import { CardChangedMeanwhile, cardsOnTheMatch, enteredAgain, heldMatch, judgedMeanwhile, pressesOnTheCards, takeCardsOff, whyLeftOut, whyNotCleared, whyNotJudged, type StandingMatch } from "@/lib/services/match-started-from";
 import { markKnockoutScoreDay, markScoreDay } from "@/lib/services/score-day";
@@ -4775,7 +4775,7 @@ export async function saveMatchHoles(
   if (ruling.then === "leave") return { ok: true, writeNo, ...(await savedAgain(session, eventId, owner.stageId)), match: heldAs(owner) };
   // CONFIRMED, AND THIS DESK HAD NOT SEEN IT (27 Dec 2026): nothing is written, the confirmation stays on, and the desk is asked
   // (`domain/confirmation-seen.ts`). One line for each hole these taps would change; over a Final result no hole was played.
-  const staff = session.role === "admin" || session.role === "assistant";
+  const staff = deskIsAsked(session.role);
   const tapsOver = clean;
   const askedOf = (row: NonNullable<typeof owner>) =>
     staff
@@ -4821,6 +4821,9 @@ export async function saveMatchHoles(
       ...result,
       scoreStatus: "pending",
       confirmedById: null,
+      // And the name of whoever had confirmed it, as every other door that puts a match back to pending writes it: a match that
+      // waits again was confirmed by nobody. The record line below is made from the row as it was read, so it still names them.
+      confirmedBy: "",
       // Who wrote it, and a clean slate of signatures — as `applyMatchResult`
       // and the round-code saves record them (2026-11-04): the end-of-round
       // check refuses the author, and a signature of an older scoreline is
@@ -4966,7 +4969,7 @@ export async function applyMatchResult(
   const asks = { by: pressedBy(session), drew: concession, cup: !clears };
   const pressed = unpressed !== true;
   // The desk says which confirmation its page has shown (27 Dec 2026): over one it has not, it is asked, and nothing is written.
-  const asksFirst = !player && confirmation !== undefined;
+  const asksFirst = deskIsAsked(session.role) && confirmation !== undefined;
   // The match as it is judged: read again, and judged again, where a save that says its order finds that it has moved (`JUDGED_AT_MOST`).
   let row = match;
   for (let judged = 1; ; judged += 1) {
@@ -6375,7 +6378,9 @@ export async function confirmMatch(matchId: string, seen: SeenResult): Promise<C
 
     // The result that was signed, and the signatures beside it: one that changed since is not this player's word.
     const signed = await prisma.match.updateMany({
-      where: { id: matchId, eventId, ...asRead(match), attestedBy: match.attestedBy },
+      // And who was recorded as not there, as read: "neither side came" is done by that column alone, so one put back in
+      // between is not signed with nothing on it (`notFinishedToConfirm` read it; `asRead` does not hold it).
+      where: { id: matchId, eventId, ...asRead(match), absentSide: match.absentSide, attestedBy: match.attestedBy },
       data: {
         scoreStatus: outcome.status,
         attestedBy: JSON.stringify(outcome.attestedBy),
@@ -6413,7 +6418,8 @@ export async function confirmMatch(matchId: string, seen: SeenResult): Promise<C
   const unfinished = notFinishedToConfirm(match, (await matchStartsFor(eventId))(match).startHole, true);
   if (unfinished) return { ok: false, error: unfinished };
   const approved = await prisma.match.updateMany({
-    where: { id: matchId, eventId, ...asRead(match) },
+    // The absence as read, too: a match put back between the read and this write has no result, and is not confirmed.
+    where: { id: matchId, eventId, ...asRead(match), absentSide: match.absentSide },
     data: { scoreStatus: "confirmed", under: "", confirmedById: session.accountId || null, confirmedBy: session.name },
   });
   if (approved.count === 0) {
@@ -6493,7 +6499,8 @@ export async function confirmMatches(shown: ShownResult[]): Promise<BatchApprova
       // Not "everything selected": only what is genuinely awaiting a decision.
       scoreStatus: { notIn: ["confirmed", "auto-confirmed", "disputed"] },
       // And each as it was just read: one entered again in between is left waiting.
-      OR: waiting.map((m) => ({ id: m.id, ...asRead(m) })),
+      // The absence included: it alone makes "neither side came" a result (`notFinishedToConfirm`).
+      OR: waiting.map((m) => ({ id: m.id, ...asRead(m), absentSide: m.absentSide })),
     },
     data: { scoreStatus: "confirmed", under: "", confirmedById: session.accountId || null, confirmedBy: session.name },
     select: { id: true },

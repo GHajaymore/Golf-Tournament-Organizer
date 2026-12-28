@@ -34,6 +34,12 @@ export interface ConfirmedUnseen {
   said: string[];
 }
 
+/**
+ * WHO IS ASKED: the desk, which is the organizer and an assistant, at both doors by this one test. Nobody else is told who
+ * confirmed a match; a player's save over a confirmed match is refused before it comes here.
+ */
+export const deskIsAsked = (role: string): boolean => role === "admin" || role === "assistant";
+
 /** Whether a save named the confirmation that stands. Whatever was posted: what is no result names none. */
 export function sawTheConfirmation(says: unknown, row: Pick<MatchStands, "holes" | "forfeitedBy"> & { confirmedBy: string }): boolean {
   if (!sawThisResult(says, row)) return false;

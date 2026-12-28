@@ -252,7 +252,11 @@ export const notJudgedWords = (standing: string | null, done: "confirmed" | "dis
  * ONLY A MATCH THAT HAS A RESULT CAN BE CONFIRMED (Golf Product Lead, 27 Dec 2026). Won with holes left (Rule 3.2a(3)), conceded
  * at any point (Rule 3.2b), one side or neither there and recorded so (Rule 5.3a), a Final result, or level after its last hole:
  * each has one. A match still being played has none to sign, and confirmed all the same it took no more holes from either phone
- * while the board said Live. The one test is `matchIsDone`; every door that confirms asks here, and none asks another.
+ * while the board said Live.
+ *
+ * The one test is `matchIsDone`. The desk and a signing player ask here (`confirmMatch`, `confirmMatches`). The round code's door
+ * (`play.ts`) still holds its own copy, which answers differently for a concession and for neither side came; it moves here with
+ * the score release (sheet d, ruling 14).
  *
  * `staff` are told the way out as well. The first sentence is the round code's own.
  */
