@@ -1,6 +1,7 @@
 import {
   stablefordPointsForHole, modifiedStablefordForHole, allocationHoles, holeStrokesReceived, blankHolePoints, pickedUpPoints,
 } from "./stroke";
+import { needsStrokeIndex } from "./card-trust";
 import { holeOnCard, strokesOnCardHole } from "./hole-on-card";
 import { netDoubleBogey } from "./handicap-record";
 import { pickUpsOf, type PickUpMark } from "./pick-up-mark";
@@ -34,6 +35,12 @@ export type PointsTable = "standard" | "modified";
  * whether the round is over: a pick-up is worth `pickedUpPoints` whatever its
  * figure, and a blank on a round that is over what `blankHolePoints` says (-3
  * on the Modified table, Golf Pro, 8 Dec 2026; nothing on the standard one).
+ *
+ * NULL WHERE NOBODY CAN SAY (golf ruling of 24 Dec 2026, no. 7). A card with no stroke index at all gave a player who
+ * receives strokes nothing on every hole, and the total read "0 points" after a good round. There is no figure to give: the
+ * answer is null, and the screen shows its dash and says why (`noPointsYet`). Somebody who plays off 0 needs no index, and a
+ * card priced by nobody is scored on par alone: both keep their points. A card short of an index on SOME holes is counted
+ * over the holes it can score, as before.
  */
 export function cardPoints(
   strokes: readonly (number | null)[],
@@ -44,8 +51,14 @@ export function cardPoints(
   holes: number,
   table: PointsTable,
   unholed: CardUnholed,
-): number {
+): number | null {
+  if (nobodyCanSay(strokeIndex, playingHandicap)) return null;
   return walkCard(strokes, pars, strokeIndex, shotsPerHole, playingHandicap, holes, table, unholed).points;
+}
+
+/** The card holds no stroke index, and this player receives strokes (or gives them back): where they fall is not known. */
+function nobodyCanSay(strokeIndex: readonly number[], playingHandicap: number | null): boolean {
+  return playingHandicap !== null && Math.round(playingHandicap) !== 0 && needsStrokeIndex(strokeIndex);
 }
 
 /** The holes of one card not holed out: those picked up (`cardPickUps`), and whether its blanks are holes still to come. */
@@ -57,9 +70,10 @@ export interface CardUnholed {
 /**
  * How many BLANK holes `cardPoints`' total charged (`blankHolePoints`), off the
  * same walk: what the card's working sentence needs to say what its total holds.
+ * None where there is no total (`cardPoints` null).
  */
 export function cardBlanksCharged(...card: Parameters<typeof cardPoints>): number {
-  return walkCard(...card).blanks;
+  return nobodyCanSay(card[2], card[4]) ? 0 : walkCard(...card).blanks;
 }
 
 /** The one walk of a card's holes both of the above read. */

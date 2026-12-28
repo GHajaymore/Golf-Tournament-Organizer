@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { CARD_CORRECTION_OWED } from "@/lib/domain/change-kind";
 import { logAudit, roundWordsFor } from "@/lib/services/action-shared";
 import { resultsUnderAwards } from "@/lib/services/confirm-again";
+import { playedOnCourse, scoredRoundsOf, scoringCardOf } from "@/lib/services/course-played";
 import { scoredFromCardsOn } from "@/lib/services/match-from-cards";
 import { sideNamesOf } from "@/lib/services/side-names";
 
@@ -23,7 +24,10 @@ interface MatchToWork {
   holes: string;
 }
 
-/** One round whose matches are to be worked on the corrected card. */
+/**
+ * One round the corrected card may reach: its matches worked on the new card, and then its prizes and its draw asked. A medal or
+ * a Stableford round has no match to work: its board is added up as it is read, so the prizes and the draw are all there is (N6).
+ */
 export interface RoundToWork {
   /** Its record, or "" until it has one. */
   id: string;
@@ -32,6 +36,8 @@ export interface RoundToWork {
   /** What the prizes given stood on before any of it moved (`resultsUnderAwards`). */
   stood: string | null;
   matches: MatchToWork[];
+  /** The card it is scored on as this save found it (`scoringCardOf`): the same after the save, and the new card did not reach it. */
+  card: string;
   /** An earlier save did not finish it, so its prizes and draw are asked whether or not a match moves now. */
   resumed: boolean;
   tournament: string;
@@ -76,8 +82,11 @@ const tournamentName = async (eventId: string) =>
 
 /**
  * EVERY ROUND A SAVE OF THIS COURSE'S CARD HAS TO WORK: what earlier saves left unfinished and, where this one changes what
- * the card scores, every match whose result came from its cards. Asked before the card is written. The results of a tournament that is
- * over are final, so its matches are not in the list, and none is where the results are to be kept.
+ * the card scores, every match whose result came from its cards and every SCORED round of the tournaments played on the course
+ * (`playedOnCourse`), matches or none: a medal's winner moves with the card and not a stroke of it does (row N6, 27 Dec 2026).
+ * Asked before the card is written. The results of a tournament that is over are final, so its matches are not in the list, and
+ * none is where the results are to be kept; a round of one that is over, archived or kept on its old card is taken off again by
+ * the save, which knows them only once every tournament is locked (`writeScoringCard`).
  *
  * A round deleted since has nothing left to work, so its record goes with it. Worked, it would compare the prizes' old results
  * with a round that holds none, and take the tournament's prizes back for nothing.
@@ -107,6 +116,12 @@ export async function roundsToWork(courseId: string, organizationId: string, sco
     }
     round.matches = [...round.matches.filter((m) => m.matchId !== matchId), { matchId, holes }];
   }
+  const played = scoringChanged ? await playedOnCourse(courseId, organizationId) : [];
+  for (const { id: eventId } of played) {
+    for (const stageId of await scoredRoundsOf(eventId)) {
+      if (!found.some((r) => r.stageId === stageId)) found.push({ id: "", eventId, stageId, stood: null, matches: [], resumed: false });
+    }
+  }
 
   const rounds: RoundToWork[] = [];
   for (const round of found) {
@@ -114,6 +129,7 @@ export async function roundsToWork(courseId: string, organizationId: string, sco
     rounds.push({
       ...round,
       stood: round.stood ?? (await resultsUnderAwards(round.eventId, round.stageId)),
+      card: await scoringCardOf(round.eventId, round.stageId),
       tournament,
       words: `${tournament}, ${await roundWordsFor(round.eventId, round.stageId)}`,
       names: await whoPlays(round.eventId, round.matches.map((m) => m.matchId)),

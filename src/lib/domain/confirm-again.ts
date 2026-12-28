@@ -33,6 +33,10 @@ export const PAIR_ABSENT: Cause = "a pair was recorded as not turning up";
 export const PAIR_ABSENCE_TAKEN_BACK: Cause = "a match a pair had not turned up for was put back";
 export const ABSENT_PAIR_RULE_CHANGED: Cause = "the league changed what happens to a pair that does not turn up";
 export const SCORE_CORRECTED: Cause = "a score was corrected";
+/** The course's card, not anybody's scorecard: not a stroke need have changed (row N6, 27 Dec 2026; ruling b on #1831). */
+export const COURSE_CARD_CORRECTED: Cause = "the course card was corrected";
+/** The strokes a committee gave a player with no handicap index, corrected once a card is in (row M4; golf ruling of 27 Dec 2026, no. 5). */
+export const STROKES_CORRECTED: Cause = "a player’s strokes for the round were corrected";
 export const CARD_REOPENED: Cause = "a scorecard was reopened";
 export const TIE_TAKEN_BACK: Cause = "a knockout result was taken back";
 /** The only player of a flight recorded as its winner (24 Dec 2026): 1st goes from nobody to her, and nobody else's place moves. */

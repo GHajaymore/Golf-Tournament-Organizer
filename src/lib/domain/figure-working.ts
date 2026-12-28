@@ -513,6 +513,18 @@ export const NOT_ON_CARD = {
   indexPoints: "No stroke index for this hole on the round's card, so its strokes cannot be placed and it scores no points until the committee adds it.",
 } as const;
 
+/**
+ * BEHIND THE DASH WHERE A CARD HAS NO POINTS TO SHOW (golf ruling of 24 Dec 2026, no. 7): the card holds no stroke index and
+ * the player receives strokes, so `cardPoints` answers null. To the player, on their own card. Said here and not with the
+ * board's sentences (`board-without-an-index.ts`), which the player's card does not load.
+ */
+export function noPointsYet(course: string): Working {
+  return {
+    says: `No points yet. ${course ? `The card for ${course}` : "The round's card"} has no stroke index, so nobody can say which holes your strokes fall on. Your scores are kept.`,
+    cite: CITE.allocation,
+  };
+}
+
 /** What a card is drawn from — the scorecard's own props. */
 export interface CardWorkingInput {
   holes: number;
@@ -529,6 +541,8 @@ export interface CardWorkingInput {
   roundOver: boolean;
   firstHole?: number;
   locale?: string;
+  /** The course the card is for, named where the card has no points to show (`noPointsYet`). */
+  courseName?: string;
 }
 
 /**
@@ -537,10 +551,11 @@ export interface CardWorkingInput {
  * one opens. One function so the screen has nothing to work out for itself:
  * the totals ARE `figures`, the points total is `points`' own figure, and a
  * hole's sentence is never one whose strokes disagree with the dot drawn.
+ * `points` is null where nobody can say (`cardPoints`): the screen shows its dash, and `pointsWhy` says why.
  */
 export function cardWorking(c: CardWorkingInput): {
   figures: CardFigures;
-  points: number;
+  points: number | null;
   hole: (i: number) => string;
   net: Working | null;
   pointsWhy: Working | null;
@@ -595,9 +610,11 @@ export function cardWorking(c: CardWorkingInput): {
           : noNetWorking(figures, first),
     pointsWhy:
       c.pointsTable && c.pars.length > 0
-        ? figures.noPar.length === 0 && figures.noIndex.length === 0
-          ? pointsTotalWorking(points, figures.played, c.pointsTable, blanks)
-          : pointsShortWorking(points, figures, first, c.pointsTable, blanks)
+        ? points === null
+          ? noPointsYet(c.courseName ?? "")
+          : figures.noPar.length === 0 && figures.noIndex.length === 0
+            ? pointsTotalWorking(points, figures.played, c.pointsTable, blanks)
+            : pointsShortWorking(points, figures, first, c.pointsTable, blanks)
         : null,
   };
 }

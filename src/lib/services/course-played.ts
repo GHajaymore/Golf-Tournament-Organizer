@@ -4,7 +4,8 @@ import { needsCourseData } from "@/lib/courses";
 import { COMPLETED_ROUNDS } from "@/lib/domain/round-change";
 import { isFinished } from "@/lib/domain/lifecycle-state";
 import { roundKicker } from "@/lib/domain/round-label";
-import { courseAnswer } from "./course-resolution";
+import { COURSE_REF, courseAnswer, matchPlayCard, roundCard } from "./course-resolution";
+import { playedOnBy } from "./courses";
 import { enteredCardCount, playedOf } from "./round-cards";
 import type { LockDb } from "./tournament-facts";
 import { tournamentRead, tournamentsRead } from "./tournament-read";
@@ -137,6 +138,44 @@ export async function keepsItsCourse(eventId: string, keep: readonly string[], d
   }
   const course = await named(played.courseId!);
   return `A match in ${label(played.stageId)} was played at ${course}, and its result is worked out from that card. Keep ${course} ticked, or change where that match was played on Score entry first.`;
+}
+
+/**
+ * WHAT A ROUND IS SCORED ON (row N6, 27 Dec 2026; the design of ruling b on #1831): the pars and stroke index of its own card
+ * (`roundCard`), and of every other card a match of it is played on (`matchPlayCard`), each narrowed to the holes played. The
+ * same strokes on other pars or another stroke index are other points, another net score and another countback, so this is
+ * part of what a prize stands on (`resultsUnderAwards`). Read before and after a course's card is corrected, it also says
+ * whether the correction reached this round: a front nine is not moved by a par on the back, nor a round played away by the
+ * home card. Lengths and names are left out, because nothing is scored off them.
+ *
+ * The venues are scoped to the tournament's own courses, as every scoring reader scopes them (`playedOnBy`). Asked by a save
+ * that corrects a result and never by a screen, so no screen's reads are counted against it (`e2e/read-budgets.ts`).
+ */
+export async function scoringCardOf(eventId: string, stageId: string, db: LockDb = prisma): Promise<string> {
+  const event = await db.event.findUnique({
+    where: { id: eventId },
+    select: { course: true, city: true, customPars: true, customYards: true, customStrokeIndex: true, ...COURSE_REF },
+  });
+  const round = await db.stage.findFirst({ where: { id: stageId, eventId }, select: { holes: true, nine: true, courseId: true } });
+  if (!event || !round) return "";
+  const matches = await db.match.findMany({ where: { eventId, stageId }, orderBy: { id: "asc" }, select: { nine: true, courseId: true } });
+  const ids = [...new Set([round.courseId, ...matches.map((m) => m.courseId)].flatMap((id) => (id ? [id] : [])))];
+  const found = ids.length > 0 ? await db.course.findMany({ where: { id: { in: ids }, ...playedOnBy(eventId) } }) : [];
+  const venues = new Map(found.map((c) => [c.id, c]));
+  const at = (id: string | null) => venues.get(id ?? "") ?? null;
+  const scored = ({ pars, strokeIndex }: { pars: number[]; strokeIndex: number[] }) => JSON.stringify([pars, strokeIndex]);
+  const own = scored(roundCard(round, event, at(round.courseId)));
+  const others = new Set(matches.map((m) => scored(matchPlayCard({ match: at(m.courseId), round: at(round.courseId) }, m, round, event))));
+  others.delete(own);
+  return [own, ...[...others].sort()].join(" ");
+}
+
+/** The rounds of a tournament with something entered in them, in playing order. */
+export async function scoredRoundsOf(eventId: string): Promise<string[]> {
+  const rounds = await prisma.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: { id: true } });
+  const scored: string[] = [];
+  for (const { id } of rounds) if ((await enteredCardCount(eventId, id)) > 0) scored.push(id);
+  return scored;
 }
 
 export async function playedOnCourse(

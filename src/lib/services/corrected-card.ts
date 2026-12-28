@@ -3,7 +3,7 @@ import { unstable_rethrow } from "next/navigation";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../db";
 import { isWholeCard, parseHoleArray } from "../courses";
-import { SCORE_CORRECTED } from "../domain/confirm-again";
+import { COURSE_CARD_CORRECTED } from "../domain/confirm-again";
 import { cannotKeepWords, type CannotKeep, type TournamentLeft } from "../domain/card-corrected-words";
 import type { CourseResult, PlayedCardChoice } from "../domain/course-payload";
 import { NO_LONGER_IN_DISPUTE, type CardDoor } from "../domain/course-put-right";
@@ -12,9 +12,9 @@ import { boardChanged } from "./board-refresh";
 import { keepOnRecord, roundsToWork, takeOffRecord, type RoundToWork } from "./card-correction";
 import { grossRoundsOffNoIndex, howACasualRoundIsKept, howItIsKept, keepACasualRoundsCard, keepItsCard, roundsWithNoCard, type Keeping, type OldCard } from "./card-kept";
 import { archiveRefusalFor } from "./club-archive";
-import { takeBackAwardsIfChanged } from "./confirm-again";
+import { resultsUnderAwards, takeBackAwardsIfChanged } from "./confirm-again";
 import { cardStillNeeded, CourseNotSaved, takenFromTheCard, toPlayOnTheCard, type ToPlayAsItWas } from "./course-after-scores";
-import { canKeepHistory, playedOnCourse } from "./course-played";
+import { canKeepHistory, playedOnCourse, scoringCardOf } from "./course-played";
 import { gamesOffTheCard } from "./games-off-the-card";
 import { drawAgainIfClosed } from "./knockout-result";
 import { workAgainOnTheNewCard } from "./match-from-cards";
@@ -191,6 +191,15 @@ type Written =
  * its cards is worked again, as when the course it was played on is corrected (`putMatchAt`): prizes given on the old result
  * are taken back and a closed round's draw is asked again. Results kept on the old card are in no list: they are not worked again.
  *
+ * AND A ROUND WITH NO MATCH IN IT (row N6, 27 Dec 2026). The medal's board moved with the card, and the prize stayed with
+ * whoever had led on the old one, because only a match worked again asked the prizes. Every scored round the new card reaches
+ * is asked now, a match moved or not: its card is part of what its prizes stand on (`resultsUnderAwards`), so they go back to
+ * be confirmed even where the same player still leads (golf ruling of 27 Dec 2026, no. 4), and its draw is asked again. A round
+ * whose own card is the same after the save (played away, or on the nine the correction did not touch) is not reached.
+ *
+ * WHAT THE PRIZES STOOD ON IS READ AGAIN WITH EVERY TOURNAMENT LOCKED, before the card is written. An award is made behind
+ * the same lock, so one given while this save was reading is seen here and taken back; one given after stands on the new card.
+ *
  * IT CAN STOP PART WAY, so what is to be worked is on record before the card is written (`card-correction.ts`). Each round is
  * finished on its own: a match that fails stops neither the others nor their prizes and draw. What was not finished is
  * answered by name and stays on record, and the next save of this course finishes it, whether or not the card changes again.
@@ -229,6 +238,7 @@ export async function writeScoringCard(
   const keeping = answer?.mode === "keep-history";
   const listed = await roundsToWork(courseId, organizationId, answer !== null && !keeping);
   for (const round of listed) await keepOnRecord(courseId, round);
+  const onRecord = new Map(listed.map((round) => [round, round.stood]));
 
   const theCardRead = { id: courseId, pars: old.pars, strokeIndex: old.strokeIndex };
   let written: Written;
@@ -254,6 +264,12 @@ export async function writeScoringCard(
               const unanswered = scoredOn.some((e) => !answer.asked.includes(e.t.id) || e.keeping.how === "cannot");
               const again = keeping ? (unanswered ? theQuestion(scoredOn) : null) : playedCardQuestion(old, next, scoredOn, answer.mode);
               if (again) return { refused: again };
+              // What each listed round's prizes stand on, behind the lock an award is written under. An earlier save's record keeps its own.
+              for (const round of listed) {
+                if (round.resumed) continue;
+                round.stood = await resultsUnderAwards(round.eventId, round.stageId, tx);
+                round.card = await scoringCardOf(round.eventId, round.stageId, tx);
+              }
               // Its scores are answered for. The published rounds still to play are read as they stand now, before anything is written.
               needTheCard = await toPlayOnTheCard(tx, read, organizationId, old, next);
 
@@ -316,6 +332,8 @@ export async function writeScoringCard(
   }
 
   const { kept, stays, keptOnTheOld, stillToPlay } = written;
+  // On record as it was read behind the lock, for a save that stops part way from here on.
+  for (const round of listed) if (!round.resumed && round.stood !== onRecord.get(round)) await keepOnRecord(courseId, round);
   // On the card they were scored on: nothing in them is worked again, so this save owes them nothing. What an earlier one left is finished.
   const rounds: RoundToWork[] = [];
   for (const round of listed) {
@@ -350,12 +368,14 @@ export async function writeScoringCard(
       }
       let moved = round.resumed;
       let movedNow = false;
+      let over = false;
       for (const m of round.matches) {
         try {
           const worked = await workAgainOnTheNewCard({ eventId, stageId, ...m });
           // Completed between the look above and this match: the rest of its matches stay too, and what did not move has no prize to answer for.
           if (worked && "completed" in worked) {
             leaves(round, "completed");
+            over = true;
             if (!movedNow) moved = false;
             failed.length = 0;
             break;
@@ -370,9 +390,11 @@ export async function writeScoringCard(
           failed.push(m);
         }
       }
-      if (moved) {
+      // A match moved, an earlier save left it, or the card this round is scored on is another one now.
+      const reached = moved || (!over && round.card !== (await scoringCardOf(eventId, stageId)));
+      if (reached) {
         boardChanged(eventId);
-        await takeBackAwardsIfChanged(eventId, stageId, round.stood, SCORE_CORRECTED);
+        await takeBackAwardsIfChanged(eventId, stageId, round.stood, COURSE_CARD_CORRECTED);
         await drawAgainIfClosed(eventId, stageId);
       }
       if (failed.length === 0) await takeOffRecord(round);
