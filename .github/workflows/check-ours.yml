@@ -1,0 +1,43 @@
+name: Check (real rows)
+# Throwaway: one machine, the whole real-row suite of one finished change, before it takes a pull request's sixteen.
+# Put on a check/real-rows-* branch by run-real-rows.sh, never merged.
+on:
+  push:
+    branches: ["check/real-rows-*"]
+permissions:
+  contents: read
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tourneyhq_ci
+  PRISMA_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tourneyhq_ci
+  SHADOW_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tourneyhq_shadow
+  ADMIN_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+  NEXT_TELEMETRY_DISABLED: "1"
+  NODE_OPTIONS: --max-old-space-size=6144
+jobs:
+  rows:
+    name: Every real row
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: tourneyhq_ci
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+        ports:
+          - 5432:5432
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: The new and changed rows alone first
+        run: npx vitest run --config vitest.audit.config.ts src/lib/__tests__/a-card-changed-while-flagged.audit.test.ts src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts src/lib/__tests__/a-figure-the-club-puts-there-is-a-write.audit.test.ts src/lib/__tests__/a-file-after-a-clear-starts-from-its-number.audit.test.ts src/lib/__tests__/a-late-save-on-real-rows.audit.test.ts src/lib/__tests__/a-match-worked-again-says-its-order.audit.test.ts src/lib/__tests__/a-number-from-a-page-is-never-a-permission.audit.test.ts src/lib/__tests__/an-address-is-proved-before-it-signs-in.audit.test.ts src/lib/__tests__/an-entry-list-stopped-or-sent-twice.audit.test.ts src/lib/__tests__/code-tries-are-counted-reliably.audit.test.ts src/lib/__tests__/copy-last-event.audit.test.ts src/lib/__tests__/entries-doors-two-of-one-name.audit.test.ts src/lib/__tests__/import-names-what-it-could-not-read.audit.test.ts src/lib/__tests__/import-warns-of-duplicate-columns.audit.test.ts src/lib/__tests__/member-import-names-what-it-leaves.audit.test.ts src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts 
+      - name: Test against real rows
+        run: npx vitest run --config vitest.audit.config.ts
