@@ -181,7 +181,7 @@ test("the tournament's tees changed while a medal is under way: taken, the ruled
     // ── Event details: the policy shut, Played from open ────────────────
     await page.goto(`/event?bust=${Date.now()}`);
     const box = page.locator("#default-tee");
-    const face = await faceDrawn("Event details", { old: box, new: screen.root() });
+    const face = await faceDrawn(page, "event", "Event details", { old: box, new: screen.root() });
     const policy = page.getByRole("group", { name: "Who may play other tees" }).getByRole("radio");
     /** The new look: who may play other tees is a fixed line with no Change, its reason once under the card, and the tees line is open. */
     const policyLineShut = async (when: string) => {
@@ -236,7 +236,7 @@ test("the tournament's tees changed while a medal is under way: taken, the ruled
 
     // ── a fresh load: Blue is what the box shows, the policy still shut ─
     await page.goto(`/event?bust=${Date.now()}`);
-    if ((await faceDrawn("Event details, loaded again", { old: box, new: screen.root() })) === "new") {
+    if ((await faceDrawn(page, "event", "Event details, loaded again", { old: box, new: screen.root() })) === "new") {
       await policyLineShut("after the press");
       await screen.change("tees");
       await expect(screen.tee("Blue"), "the tees line does not show what was stored").toBeChecked();

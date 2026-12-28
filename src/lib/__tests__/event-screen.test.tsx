@@ -62,7 +62,7 @@ import { CHOOSE_A_TEE, NAME_THE_COURSE, NO_COURSE_NOW, PUBLISHED_NOTE, STAFF_NOT
 import type { ScopeLock } from "@/lib/domain/tournament-status";
 import { FORM_MAY_NOT_HAVE_SAVED, PRESS_MAY_NOT_HAVE_SAVED } from "@/lib/domain/typed-box";
 import { EVENT, STANDARD, TODAY, course, rowsInput } from "./event-details-fixture";
-import { act, pressable } from "./pressable";
+import { act, isShut, pressable } from "./pressable";
 import { readSource } from "./source";
 import { unnamedControls } from "./unnamed-controls";
 
@@ -388,6 +388,46 @@ describe("each line saves itself, and nothing else", () => {
     card.fire(name(), "onKeyDown", { key: "Enter", preventDefault: () => {} });
     await answered();
     expect(names()).toEqual(["saveEvent"]);
+  });
+
+  /** The controls of the open line, each with whether it takes anything from a person now. */
+  const controls = () => {
+    const editor = card.find("the open editor", (n) => n.getAttribute("class") === "r-editor");
+    return editor.all().filter((n) => ["INPUT", "SELECT", "TEXTAREA", "BUTTON"].includes(n.nodeName)).map(isShut);
+  };
+
+  it("a second name typed after the first was sent is never lost: the box is shut until the answer, then takes it, and it is sent", async () => {
+    let yes = (_: unknown) => {};
+    server.answers.saveEvent = new Promise((r) => (yes = r));
+    await open();
+    card.press(card.button("Change Name"));
+    type(name(), "Winter Medal");
+    expect(isShut(name()), "CONTROL: open, the box takes what is typed").toBe(false);
+    card.press(card.button("Save name"));
+    await answered();
+    expect(isShut(name()), "the box took a second name while the first was on its way, and the yes forgot it").toBe(true);
+    yes({ ok: true });
+    await answered();
+    card.press(card.button("Change Name"));
+    type(name(), "Spring Medal");
+    card.press(card.button("Save name"));
+    await answered();
+    expect(server.sent.map(([, change]) => (change as { name?: string }).name)).toEqual(["Winter Medal", "Spring Medal"]);
+  });
+
+  it("every control of a line is shut while its own save is out, and open again when it is refused", async () => {
+    let no = (_: unknown) => {};
+    server.answers.saveTournamentSettings = new Promise((r) => (no = r));
+    await open({}, { asked: "scores" });
+    pick("after");
+    const before = controls();
+    expect([before.length > 4, before.some(Boolean)], "CONTROL").toEqual([true, false]);
+    card.press(card.button("Save scores"));
+    await answered();
+    expect(controls().every(Boolean), "a control was left open").toBe(true);
+    no({ ok: false, error: "zz refused" });
+    await answered();
+    expect(controls().some(Boolean), "a control stayed shut after the answer").toBe(false);
   });
 
   it("two courses: the event's own is always one of them, and one alone is not two", async () => {

@@ -232,12 +232,12 @@ export function journey(page: Page, name: string) {
       return route;
     },
     figures,
-    /** The JSON line (with the ceiling and target beside it) and the step list, printed and attached. */
-    async report(testInfo: TestInfo): Promise<JourneyFigures> {
+    /** The JSON line (with the ceiling and target beside it) and the step list, printed and attached. `ceiling`: the one it is held to, where it is not the journey's own (`newRoomsCeiling`). */
+    async report(testInfo: TestInfo, ceiling?: Limits): Promise<JourneyFigures> {
       const f = figures(testInfo.project.name);
       const budget = JOURNEY_BUDGETS[name];
       // Per project where the journey has `ceilingByProject` (U0); a project not yet measured is said, not breached.
-      const held = ceilingOf(name, f.project);
+      const held = ceiling ?? ceilingOf(name, f.project);
       const line = `JOURNEY ${JSON.stringify({ ...f, ceiling: held ?? null, target: budget?.target ?? null })}`;
       const lines = steps.map((s, i) => `JOURNEY-STEP ${name} ${i + 1}. at ${(s.at / 1000).toFixed(1)} s · ${s.screen || "(no page yet)"} — ${s.did}`);
       const breaches = ceilingBreaches(f, held).map((b) => (held === null ? `JOURNEY-UNMEASURED ${b}` : `JOURNEY-BREACH ${b}`));

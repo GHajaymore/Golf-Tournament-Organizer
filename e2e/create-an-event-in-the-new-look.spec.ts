@@ -106,7 +106,9 @@ test.describe("the create, in the new look", () => {
       // One Change opens its line only: the others stay as they were, and the dock offers Save and Cancel for it.
       await events.change(create, "when");
       await expect(create.getByLabel(/^First (day|week)$/)).toBeVisible();
-      await expect(create.getByLabel("Name", { exact: true }), "a second line opened with the first").toHaveCount(0);
+      await expect(create.locator(".r-editor"), "a second line opened with the first").toHaveCount(1);
+      // The name is the card's title, in a box that is open whatever line is.
+      await expect(events.title(create)).toBeVisible();
       await expect(create.locator("[data-dock]").getByRole("button", { name: "Save date", exact: true }), "Save does not say what it saves").toBeVisible();
       await create.getByRole("button", { name: "Cancel", exact: true }).click();
       await expect(create.getByLabel(/^First (day|week)$/)).toHaveCount(0);

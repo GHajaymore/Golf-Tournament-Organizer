@@ -33,8 +33,8 @@ const ZONE = process.env.E2E_TZ || "America/New_York";
 const NEW = "?stepper=1&build=1";
 /** The bar (56) and the page's own air (20), and a little for a font. The strip and the event bar it replaces took 127 by reading. */
 const ABOVE_A_ROOM = 80;
-/** What stood above Entries before the frame, measured here on the plain address while it had none (28 Dec 2026): a desk's, a phone's. */
-const BEFORE_THE_FRAME = { wide: 129, phone: 188 } as const;
+/** A phone's: its own bar (52), the page's air (14), and a little for a font. */
+const ABOVE_A_PHONES_ROOM = 76;
 
 const isWide = (page: Page) => (page.viewportSize()?.width ?? 0) > 820;
 
@@ -72,18 +72,20 @@ test("she moves by the rail, opens another event from it, and finds the rest beh
     const page = await f.ctx.newPage();
     watchPageErrors(page, errors);
 
-    // AS EVERYBODY HAS IT, while the frame is only a preview: no frame, at any size, and the strip is where it was. Once a room is on
-    // for everybody the plain address has the frame, whole: its bar and no strip under it, and "before" is the figure written above.
+    // AS EVERYBODY HAS IT. While every room is only a preview: no frame, at any size, and the strip is where it was. The day a room is on
+    // for everybody (`CONSOLE_SCREENS`) this address must have the frame, whole, and there is no "before" left to measure.
     await page.goto(`/registration?bust=${Date.now()}`);
     const strip = page.locator("section.ls.ls-folded");
-    const face = await faceDrawn("Entries' frame", { old: strip, new: page.locator(isWide(page) ? ".sh-bar" : ".sp-top") });
-    let before: number = BEFORE_THE_FRAME[isWide(page) ? "wide" : "phone"];
+    const frame = page.locator(".sh-bar, .sh-rail, .sp-top, .sp-foot");
+    const face = await faceDrawn(page, "frame", "Entries' frame", { old: strip, new: page.locator(isWide(page) ? ".sh-bar" : ".sp-top") });
+    let before: number | null = null;
     if (face === "new") {
       await expect(page.locator(isWide(page) ? ".sh-rail" : ".sp-foot"), "the plain address has half a frame").toBeVisible();
       await expect(strip, "the plain address draws the strip under the frame").toBeHidden();
     } else {
       await expect(strip, "the plain address lost its strip").toBeVisible({ timeout: 30_000 });
-      await expect(page.locator(".sh-bar"), "the frame is drawn for everybody").toHaveCount(0);
+      // Not only hidden: no part of either frame, a desk's or a phone's, is sent at all.
+      await expect(frame, "a frame is drawn for everybody").toHaveCount(0);
       before = await aboveTheRoom(page);
     }
 
@@ -94,7 +96,10 @@ test("she moves by the rail, opens another event from it, and finds the rest beh
       await expect(page.locator(".sp-foot"), "the phone has no tabs").toBeVisible();
       await expect(page.locator(".sh-bar")).toBeHidden();
       await expect(page.locator(".sh-rail")).toBeHidden();
-      expect(await aboveTheRoom(page), "the phone's room starts lower than it did").toBeLessThanOrEqual(before);
+      const after = await aboveTheRoom(page);
+      console.log(`SHELL ${JSON.stringify({ project: testInfo.project.name, width: page.viewportSize()?.width, path: "/registration", before, after })}`);
+      expect(after, `the phone's room starts ${after}px down`).toBeLessThanOrEqual(ABOVE_A_PHONES_ROOM);
+      if (before !== null) expect(after, `the phone's room starts no lower than it did (${before}px)`).toBeLessThan(before);
       expect(errors).toEqual([]);
       return;
     }
@@ -107,7 +112,7 @@ test("she moves by the rail, opens another event from it, and finds the rest beh
     const after = await aboveTheRoom(page);
     console.log(`SHELL ${JSON.stringify({ project: testInfo.project.name, width: page.viewportSize()?.width, path: "/registration", before, after })}`);
     expect(after, `the room starts ${after}px down`).toBeLessThanOrEqual(ABOVE_A_ROOM);
-    expect(after, `the frame stands no lower than the bands it replaced (${before}px)`).toBeLessThan(before);
+    if (before !== null) expect(after, `the frame stands no lower than the bands it replaced (${before}px)`).toBeLessThan(before);
     // What the frame says, nothing else says.
     await expect(page.locator(".event-context-bar")).toBeHidden();
     // The bar sets its own display on the element, which beats a plain rule in the sheet: it must be hidden by the sheet, and the room

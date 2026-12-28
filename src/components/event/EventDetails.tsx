@@ -457,6 +457,7 @@ export function EventDetails(p: EventDetailsProps) {
       dirty: draft.dirty || unsure,
       unsure,
       busy: saving === row ? "Saving…" : row === "course" && adding ? "Adding the course…" : null,
+      shut: saving === row,
       problem: says ?? (unsure ? FORM_MAY_NOT_HAVE_SAVED : null),
       onSave: (room) => {
         const missing = check?.() ?? null;

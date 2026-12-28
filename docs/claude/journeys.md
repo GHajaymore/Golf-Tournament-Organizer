@@ -34,6 +34,8 @@ Ajay, 14 Nov 2026: "I am keep telling to simplify the things while setting up or
 
 **Event-first (Cut A, Ajay 15 Nov 2026).** No journey asks for the members list before the first event. A club is asked for it at the draw (the Tee sheet, when nobody has entered and the club's list is empty: Import members, or Add a player) and offered it on Entries ("Import members", in the "Add from the club roster" card). Whatever is added there lands on Members, so nothing is typed twice. A change that puts a members step back before the first event fails J1 and J2 over their ceilings.
 
+**J1 and J2 on the new rooms, once they are on for everybody (UI/UX Lead, 28 Dec 2026).** The plain keys are walked at the address everybody has, so the day `CONSOLE_SCREENS` turns a room on they walk the new one. They are held there too, to the same presses: 6 for J1 and 15 for J2. J2 is one screen shorter, because the create makes Round 1 and says so before the press, so the walk goes from Event details straight to Tee times & draw; and one box shorter, because a one-day event is not asked its last day. Only those figures are written (`onTheNewRooms` in `journey-budgets.ts`), none above the ceiling beside it (`newRoomsCeiling`, held by `journey-counter.test.ts`). Which rooms a walk must meet is told by the switch (`faceDrawn`), never picked up from the page. Measured at a desk: J2 15 presses, 5 screens, 9 boxes, 154 characters, 92 s.
+
 ## What is counted (`e2e/journey.ts`)
 
 | Figure | Meaning |

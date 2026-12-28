@@ -117,6 +117,7 @@ import { typedAllowance } from "@/lib/domain/team";
 import { tableTieInWords, toughestStepNote } from "@/lib/domain/tie-words";
 import type { CorrectionFacts, ScopeLock } from "@/lib/domain/tournament-status";
 import { FORM_MAY_NOT_HAVE_SAVED, PRESS_MAY_NOT_HAVE_SAVED, STILL_TO_SAVE } from "@/lib/domain/typed-box";
+import { takeOffAddress } from "@/lib/off-the-address";
 import { DEFAULT_TIEBREAKERS } from "@/lib/domain/types";
 import { individualTieBreak } from "@/lib/domain/week-basis";
 import { carryForwardPrompt } from "@/lib/format-chain";
@@ -350,12 +351,7 @@ export function RoundsCard(p: RoundsCardProps) {
   // the answer is drawn, so the next read of the page no longer says it. No press puts it away, and the page is not read again for it.
   const { dated } = p;
   useEffect(() => {
-    if (!dated) return;
-    const url = new URL(window.location.href);
-    if (!url.searchParams.has("dated")) return;
-    url.searchParams.delete("dated");
-    url.searchParams.delete("first");
-    window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+    if (dated) takeOffAddress("dated", "first");
   }, [dated]);
   const [saving, setSaving] = useState<string | null>(null);
   const [refused, setRefused] = useState<{ row: string; says: string } | null>(null);
@@ -642,6 +638,7 @@ export function RoundsCard(p: RoundsCardProps) {
       dirty: draft.dirty || unsure,
       unsure,
       busy: saving === row ? "Saving…" : null,
+      shut: saving === row,
       problem: says ?? (unsure ? (elsewhere[row] ?? FORM_MAY_NOT_HAVE_SAVED) : null),
       onSave: (room) => {
         const missing = check?.() ?? null;

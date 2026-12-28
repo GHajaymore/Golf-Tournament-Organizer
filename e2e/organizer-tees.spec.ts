@@ -294,7 +294,7 @@ test("the organizer sets the tees for the tournament, a flight and one player, a
     await page.goto(`/event?bust=${Date.now()}`);
     const asksWho = page.getByText("Who may play other tees", { exact: true }).first();
     const details = new EventScreen(page);
-    if ((await faceDrawn("Event details", { old: asksWho, new: details.root() })) === "new") {
+    if ((await faceDrawn(page, "event", "Event details", { old: asksWho, new: details.root() })) === "new") {
       await details.ready();
       const who = await details.change("other-tees");
       await expect(details.row("other-tees"), "Event details does not ask who may play other tees").toContainText("Who may play other tees?");

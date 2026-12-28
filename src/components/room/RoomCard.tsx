@@ -37,6 +37,11 @@ export interface RowSave {
   unsure?: boolean;
   /** The progressive words ("Saving…") while it is at work. Cancel is off too. */
   busy?: string | null;
+  /**
+   * This row's own save is on its way: its boxes are shut until the answer comes, as the older screens' are. What was typed meanwhile was
+   * forgotten when the yes came, so the next Save sent nothing and that answer was lost.
+   */
+  shut?: boolean;
   /** Why it was not saved, word for word. The row stays open and what was chosen stays chosen. */
   problem?: string | null;
   /** Where to go about the problem, under its words ("See plans"). */

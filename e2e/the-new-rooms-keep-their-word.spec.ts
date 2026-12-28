@@ -4,6 +4,7 @@ import { consoleUrl } from "../src/lib/console-url";
 import { clubToday } from "../src/lib/domain/club-clock";
 import { addDays } from "../src/lib/domain/round-dates";
 import * as events from "./console/events";
+import { faceTold } from "./console/which";
 import { innerTextsOf } from "./firefox-two-worlds";
 import { watchPageErrors } from "./page-errors";
 import { pageSidewaysPx } from "./overflow";
@@ -20,6 +21,7 @@ import { prisma, statusFixture } from "./status-fixture";
  *   close         "Close Round 1" opens Round 1 where it is closed, though Round 2 is being played
  *   card          a course whose card nobody has checked is said on Rounds & formats
  *   Events        the bin is inside the table at 834 wide, and each event its organizer runs carries Copy
+ *   Events, 834   at the address everybody has: the table as it was while the rooms are off, a card for each event once they are on
  *   New event     a team cup from the list of starting points, in three presses, with its two teams to name; and the way to a casual round
  *   field limit   twenty entered and the limit lowered to sixteen: nobody is taken out, and Entries says the field is four over
  *
@@ -221,6 +223,41 @@ test.describe("the new rooms keep their word", () => {
           }
           expect(await pageSidewaysPx(page), `the page scrolls sideways at ${width}`).toBeLessThanOrEqual(0);
         }
+      });
+    });
+
+    // At the address everybody has. With the rooms off the live table at 834 is a table, as on main (UI/UX Lead, 28 Dec 2026: no live repair).
+    test("Events on a tablet at 834: the table it has always been, and a card for each event once the new rooms are on", async ({ page, context, baseURL }, testInfo) => {
+      test.skip(testInfo.project.name !== "desktop", "the tablet's width is set here, once");
+      await withClub("tablet", testInfo.project.name, async (club) => {
+        const names = ["Autumn Medal in aid of the Greenkeepers' Fund", "Spring Four-Ball"];
+        const made = [];
+        for (const n of names) made.push(await makeEvent(club, n, { stages: [medal(TODAY)] }));
+        await signInWith(context, baseURL!, club.session, made[0].event.id);
+        await page.setViewportSize({ width: 834, height: 1112 });
+        await page.goto(`/tournaments?bust=${Date.now()}`);
+        const rows = page.locator(".events-table tbody tr");
+        await expect(rows).toHaveCount(2);
+        const drawn = () =>
+          page.locator(".events-table").evaluate((el) => {
+            const show = (s: string) => [...new Set([...el.querySelectorAll(s)].map((x) => getComputedStyle(x).display))];
+            const heads = [...el.querySelectorAll("thead th")].map((h) => Math.round(h.getBoundingClientRect().height));
+            return { table: getComputedStyle(el).display, rows: show("tbody tr"), cells: show("tbody td"), headings: heads.length > 0 && heads.every((h) => h > 1) };
+          });
+        if (faceTold(page.url(), "frame") === "old") {
+          expect(await drawn()).toEqual({ table: "table", rows: ["table-row"], cells: ["table-cell"], headings: true });
+          return;
+        }
+        expect(await drawn()).toMatchObject({ table: "block", rows: ["block"], cells: ["block"] });
+        const cut = await page.locator(".events-scroll").evaluate((box) => {
+          const edge = box.getBoundingClientRect();
+          return [...box.querySelectorAll<HTMLElement>("td, button, a")]
+            .map((el) => ({ says: (el.innerText || el.getAttribute("aria-label") || el.tagName).slice(0, 40), r: el.getBoundingClientRect() }))
+            .filter(({ r }) => r.width > 0 && (r.right > edge.right + 1 || r.left < edge.left - 1))
+            .map(({ says, r }) => `${says}: ${Math.round(r.right - edge.right)}px`);
+        });
+        expect(cut, "cut at the edge of the list").toEqual([]);
+        expect(await pageSidewaysPx(page), "the page scrolls sideways").toBeLessThanOrEqual(0);
       });
     });
 

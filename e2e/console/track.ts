@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { faceDrawn, type Face } from "./which";
+import { faceDrawn, faceTold, type Face } from "./which";
 
 /**
  * WHERE THE TOURNAMENT IS, STOP BY STOP, wherever Home draws it: the track on the page, or, at a desk in the new frame, the rail,
@@ -18,7 +18,9 @@ export interface Track {
 export async function trackDrawn(page: Page): Promise<Track> {
   const own = page.locator("section.ls:not(.ls-folded)");
   const rail = page.locator(".sh-rail");
-  const face = await faceDrawn("Home's track", { old: own.locator(".ls-track"), new: rail });
+  // The rail is a desk's: from 821px (`shell/shell.css`). A phone keeps the page's own track in the new frame too.
+  const desk = (page.viewportSize()?.width ?? 0) > 820;
+  const face = await faceDrawn(page, { told: desk ? faceTold(page.url(), "frame") : "old" }, "Home's track", { old: own.locator(".ls-track"), new: rail });
   return face === "new"
     ? {
         face,

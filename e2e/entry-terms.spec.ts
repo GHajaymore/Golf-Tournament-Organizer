@@ -109,7 +109,7 @@ test("the secretary sets the entry terms and opens, closes and reopens entries f
     await test.step("Tournament details no longer asks for the entry window or the places", async () => {
       await page.goto(`/event?bust=${Date.now()}`);
       const details = new EventScreen(page);
-      if ((await faceDrawn("Event details", { old: page.getByLabel("Tournament name"), new: details.root() })) === "new") {
+      if ((await faceDrawn(page, "event", "Event details", { old: page.getByLabel("Tournament name"), new: details.root() })) === "new") {
         await details.ready();
         await openDisclosure(details.customise());
         await expect(details.row("scores"), "Customise did not open, so nothing under it was read").toBeVisible();

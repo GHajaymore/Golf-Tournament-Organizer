@@ -81,6 +81,11 @@ class FakeNode {
   all(): FakeNode[] { return this.childNodes.flatMap((c) => [c, ...c.all()]); }
 }
 
+/** Is it inside a `<fieldset disabled>`? */
+const inShutFieldset = (n: FakeNode | null): boolean => n !== null && ((n.nodeName === "FIELDSET" && Boolean(n.props.disabled)) || inShutFieldset(n.parentNode));
+/** Does this take nothing from a person, as a browser reads it: disabled itself, or by the fieldset it is in? */
+export const isShut = (n: FakeNode): boolean => Boolean(n.props.disabled) || inShutFieldset(n.parentNode);
+
 /** Is this a button of a question put to the person, and not a control that says why it is refused? */
 const inAQuestion = (n: FakeNode): boolean => n.parentNode !== null && (n.parentNode.props.role === "alertdialog" || inAQuestion(n.parentNode));
 
@@ -192,7 +197,7 @@ export async function pressable(element: ReactElement, beforeItIsLive?: (page: F
      * person reads it first: the press waits until its buttons take one, as a browser test's click does. To press sooner, `fire`.
      */
     press: (n: FakeNode) => {
-      if (n.props.disabled) throw new Error(`pressed a disabled control: ${n.getAttribute("aria-label") ?? n.textContent}`);
+      if (isShut(n)) throw new Error(`pressed a disabled control: ${n.getAttribute("aria-label") ?? n.textContent}`);
       if (n.props["aria-disabled"] === "true" && vi.isFakeTimers() && inAQuestion(n)) act(() => void vi.advanceTimersByTime(NOT_YET_SEEN_MS));
       // Nothing is handed back: a handler that waits for the club returns a promise, and an `act` given one nobody awaits draws no answer.
       act(() => void n.props.onClick?.({ currentTarget: n }));

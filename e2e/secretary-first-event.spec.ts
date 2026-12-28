@@ -2,8 +2,8 @@ import { test, expect, type BrowserContext, type Locator, type Page, type TestIn
 import { watchPageErrors } from "./page-errors";
 import { landingSettled } from "./landing-settled";
 import { verifyByCode } from "./verify-by-code";
-import { journey, projectTag, ceilingBreaches, READ_MS, type Journey, type JourneyFigures } from "./journey";
-import { ceilingOf } from "./journey-budgets";
+import { journey, projectTag, ceilingBreaches, READ_MS, type Journey } from "./journey";
+import { newRoomsCeiling } from "./journey-budgets";
 import { prisma, makeClub, dropClub, makeEvent, signIn, signInWith, sessionOf, addDays, dayIn } from "./rounds-fixture";
 import { clubToday } from "../src/lib/domain/club-clock";
 import { consoleUrl } from "../src/lib/console-url";
@@ -12,7 +12,6 @@ import { live } from "./live";
 import { pressRadio } from "./press-radio";
 import { publishFromTeeTimes } from "./publish-from-tee-times";
 import { EventScreen } from "./console/event";
-import { newRoundsDrawn } from "./console/rounds";
 import { faceDrawn, type Face } from "./console/which";
 import { BUILD_PREVIEW } from "../src/lib/domain/preview-params";
 
@@ -88,23 +87,12 @@ test.afterAll(async () => {
 // A press that cannot land fails in seconds and says where, rather than waiting out the whole clock.
 test.use({ actionTimeout: 20_000, navigationTimeout: 60_000 });
 
-/** The figures printed, and the ceiling held (the ratchet). */
-async function reportAndHold(walk: Journey, testInfo: TestInfo) {
-  const f = await walk.report(testInfo);
-  const over = ceilingBreaches(f);
+/** The figures printed, and the ceiling held (the ratchet): on the new rooms too, once they are on for everybody. */
+async function reportAndHold(walk: Journey, testInfo: TestInfo, face: Face = "old") {
+  const ceiling = face === "new" ? newRoomsCeiling(walk.figures(testInfo.project.name).name) : undefined;
+  const f = await walk.report(testInfo, ceiling);
+  const over = ceilingBreaches(f, ceiling);
   expect(over, over.join("\n")).toEqual([]);
-  return f;
-}
-
-/**
- * J1 or J2 walked through the new rooms while they are on for everybody: the counts are printed beside the old screens' ceiling and
- * held to none, because a ceiling is a ruling and nobody has made one for this route (`…@redesign` holds the preview's own).
- */
-function reportOnly(walk: Journey, testInfo: TestInfo): JourneyFigures {
-  const f = walk.figures(testInfo.project.name);
-  const line = `JOURNEY-ROOMS-ON ${JSON.stringify({ ...f, oldScreens: ceilingOf(f.name, f.project) ?? null })}`;
-  console.log(line);
-  testInfo.annotations.push({ type: "journey, rooms on", description: line });
   return f;
 }
 
@@ -136,7 +124,7 @@ async function createFirstTournament(walk: Journey, page: Page, names: { tournam
   await walk.settle();
   const own = page.getByLabel("Tournament name");
   const one = events.form(page, "gate");
-  const face = await faceDrawn("the first tournament's form", { old: own, new: one });
+  const face = await faceDrawn(page, "events", "the first tournament's form", { old: own, new: one });
   // CONTROL: no members step stands between the code and the first tournament (the old gate's link).
   await expect(page.getByRole("link", { name: /Add your members/ })).toHaveCount(0);
   if (face === "new") {
@@ -244,7 +232,7 @@ test("J1: a new club secretary has a tournament with a working entry link", asyn
     });
 
     // One machine-readable line — JOURNEY {"name":"secretary-first-event",…} — the step list, and the ceiling.
-    const f = face === "new" ? reportOnly(walk, testInfo) : await reportAndHold(walk, testInfo);
+    const f = await reportAndHold(walk, testInfo, face);
     const figures = `${f.seconds}s at the panel's pace · ${f.screens} screens over ${f.visits} visits (${f.route.join(" → ")}) · ${f.presses} presses · ${f.boxes} boxes · ${f.chars} characters typed`;
     console.log(`[time-to-first-event] ${testInfo.project.name}: ${figures}`);
     testInfo.annotations.push({ type: "time to first event", description: figures });
@@ -374,7 +362,7 @@ test("J2: a new club secretary has a first event somebody can PLAY, in under ten
       await fromTheSidebar(walk, page, "/event");
       const details = new EventScreen(page);
       const firstDay = page.getByLabel("Tournament dates, first day");
-      if ((await faceDrawn("Event details", { old: firstDay, new: details.root() })) === "new") {
+      if ((await faceDrawn(page, "event", "Event details", { old: firstDay, new: details.root() })) === "new") {
         await details.ready();
         await walk.press(details.changePress("date"), "“Change”, beside the date");
         await walk.pick(details.editor("date").getByLabel("First day"), (l) => l.fill(day), "the first day");
@@ -395,16 +383,15 @@ test("J2: a new club secretary has a first event somebody can PLAY, in under ten
     });
 
     await test.step("the round: stroke play, on net", async () => {
-      await fromTheSidebar(walk, page, "/stages");
       if (face === "new") {
-        // The create made Round 1 with the event. It is read here, on the screen, and nothing is owed to it.
-        const rounds = await newRoundsDrawn(page);
-        expect(rounds, "the new create is on, and Rounds & formats is still the old one").not.toBeNull();
-        await expect(rounds!.round("Round 1"), "Round 1 is not a stroke play round").toContainText(/stroke\splay,\s18\sholes/i);
-        await expect(rounds!.row("scoring"), "Round 1 is not played on net").toContainText(/^Scoring\s*Net/i);
-        walk.note("Round 1 is already there, stroke play, on net");
+        // The create made Round 1 with the event, and said so before the press: nobody goes to Rounds & formats for it. Read from what is stored.
+        const { organizationId } = await prisma.organizationMember.findFirstOrThrow({ where: { user: { email } }, select: { organizationId: true } });
+        const made = await prisma.stage.findMany({ where: { event: { organizationId } }, select: { type: true, format: true, holes: true, scoringBasis: true, playedOn: true } });
+        expect(made, "the create did not make the round it said").toEqual([{ type: "Stroke Play Round", format: "Stroke Play", holes: 18, scoringBasis: "net", playedOn: day }]);
+        walk.note("Round 1 is already there, stroke play, on net, on the day: Rounds & formats is not opened");
         return;
       }
+      await fromTheSidebar(walk, page, "/stages");
       if (await page.getByRole("button", { name: /^Round 1 · / }).count()) {
         walk.note("Round 1 is already there");
       } else {
@@ -432,7 +419,7 @@ test("J2: a new club secretary has a first event somebody can PLAY, in under ten
       walk.note("a member, signed in on another phone, sees their group and tee time on Today");
     });
 
-    const f = face === "new" ? reportOnly(walk, testInfo) : await reportAndHold(walk, testInfo);
+    const f = await reportAndHold(walk, testInfo, face);
     // The promise: a first event somebody can play, at the panel's pace, in under ten minutes.
     expect(elapsed, `a playable first event took ${f.seconds}s at the panel's pace`).toBeLessThan(LIMIT_MS);
     expect(elapsed, "the clock stopped before the walk was done").toBeGreaterThan(f.presses * READ_MS);

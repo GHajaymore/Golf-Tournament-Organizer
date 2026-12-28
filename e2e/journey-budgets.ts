@@ -34,6 +34,11 @@ export type JourneyBudget = {
    * CI's first JOURNEY line, and is held to nothing until they are. Each figure, once written, names its run and sha.
    */
   ceilingByProject?: Readonly<Record<string, Limits | null>>;
+  /**
+   * THE SAME WALK ON THE NEW ROOMS, once they are on for everybody (UI/UX Lead, 28 Dec 2026): only the figures that differ from
+   * `ceiling`, and none above it. Held both ways like any ceiling. The old rooms' figures go with the old rooms.
+   */
+  onTheNewRooms?: Limits;
   /** Where the panel wants it (Fable, 14 Nov). Printed, never asserted. */
   target: Limits;
   /** What reaches the target. */
@@ -74,6 +79,9 @@ export const JOURNEY_BUDGETS: Record<string, JourneyBudget> = {
   // A single round already chosen on the create (20 Dec 2026): 16 → 15 presses, the rest as it was.
   "secretary-playable-event": {
     ceiling: { presses: 15, screens: 6, visits: 6, returns: 0, boxes: 10, chars: 154, seconds: 180 },
+    // The create makes Round 1, so Rounds & formats is not visited: straight from Event details to Tee times & draw.
+    // The event is one day, so the last day is not asked: one box fewer. Its lines each have a Save, so the presses are the same 15.
+    onTheNewRooms: { screens: 5, visits: 5, boxes: 9 },
     target: { screens: 6, returns: 0, seconds: 600 },
     by: "console step 3 (the draw on one screen per round), row 6b (the day asked once), row 7, P4 (first score entry launches); cut A (no members step) is in; under ten minutes at the panel's pace",
   },
@@ -289,6 +297,12 @@ export function ceilingOf(name: string, project: string, engine: string | undefi
   if (!b.ceilingByProject) return b.ceiling;
   const key = engine && engine !== "chromium" ? `${engine}-${project}` : project;
   return b.ceilingByProject[key] ?? null;
+}
+
+/** What a journey is held to where the new rooms are drawn for everybody: its ceiling, with what the new rooms make shorter. */
+export function newRoomsCeiling(name: string, budgets: Readonly<Record<string, JourneyBudget>> = JOURNEY_BUDGETS): Limits | undefined {
+  const b = budgets[name];
+  return b && { ...b.ceiling, ...b.onTheNewRooms };
 }
 
 /**

@@ -53,7 +53,8 @@ import type { ScreenKey } from "@/lib/domain/console-merges";
 import { roundDrawHref } from "@/lib/domain/round-draw-door";
 import { STANDINGS_OVER_WORDS } from "@/lib/domain/standings-over";
 import { COMPLETED, MEDAL, ROUNDS_LOCK, round, roundsProps, stagesOf, type Seed } from "./rounds-card-fixture";
-import { act, pressable } from "./pressable";
+import { aPageNextOpened } from "./next-history";
+import { act, isShut, pressable } from "./pressable";
 import { unnamedControls } from "./unnamed-controls";
 
 /**
@@ -201,6 +202,24 @@ describe("each condition saves itself, through the action the old screen pressed
     press("Save scoring");
     await answered();
     expect(server.sent).toEqual([["setStageScoringBasis", "r1", "gross", false]]);
+  });
+
+  it("a line is shut while its own save is out, so a second choice is never taken and then forgotten; answered, it is taken and sent", async () => {
+    let yes = (_: unknown) => {};
+    server.answers.setStageScoringBasis = new Promise((r) => (yes = r));
+    await open();
+    press(/^Change Scoring/);
+    pick("gross");
+    const boxes = () => card.box.all().filter((n) => n.nodeName === "INPUT" && n.props.type === "radio").map(isShut);
+    expect([boxes().length > 1, boxes().some(Boolean)], "CONTROL").toEqual([true, false]);
+    press(/^Save/);
+    await answered();
+    expect(names(), "CONTROL: it is out").toEqual(["setStageScoringBasis"]);
+    expect(boxes().every(Boolean), "a choice was open while the save was out").toBe(true);
+    yes({ ok: true });
+    await answered();
+    press(/^Change Scoring/);
+    expect(boxes().some(Boolean), "a choice stayed shut after the answer").toBe(false);
   });
 
   it("the day of the round: only the day is sent", async () => {
@@ -479,22 +498,24 @@ describe("what the old cards said and this card says too (the frame's correction
 
   // Row 4. Holds the effect of `RoundsCard` that takes the words off the address: without it a reload says the answer again.
   it("the season-dates answer is said once: its words come off the address as soon as it is drawn, and the rest of the address stays", async () => {
-    const was = { location: (globalThis as Record<string, unknown>).location, history: (globalThis as Record<string, unknown>).history };
-    const put: string[] = [];
-    const at = (href: string) => Object.assign(globalThis, { location: { href }, history: { replaceState: (_s: unknown, _t: string, to: string) => void put.push(to) } });
+    const arrive = async (address: string, over: Partial<RoundsCardProps> = {}) => {
+      const page = aPageNextOpened(address);
+      card = await pressable(page.draw(<RoundsCard {...roundsProps([round(1), round(2)], over)} />));
+      return page;
+    };
     try {
-      at("https://club.example.invalid/stages?stepper=1&dated=2&first=2026-12-19&build=1#dates");
-      await open([round(1), round(2)], { dated: "2 rounds dated, the first on Dec 19. Players now see them on their calendar." });
+      const page = await arrive("/stages?stepper=1&dated=2&first=2026-12-19&build=1#dates", { dated: "2 rounds dated, the first on Dec 19. Players now see them on their calendar." });
       expect(card.text(), "the answer is not on the card").toContain("2 rounds dated, the first on Dec 19.");
-      expect(put).toEqual(["/stages?stepper=1&build=1#dates"]);
+      const clean = "/stages?stepper=1&build=1#dates";
+      // The next save on the page does not put the words back, and Back from another room draws this page and not only its address.
+      expect(await page.after()).toEqual({ address: clean, afterARefresh: clean, backDrawsIt: true });
+      expect(page.written).toEqual([clean]);
       card.close();
       // CONTROL: with no answer to say, the address is left alone.
-      put.length = 0;
-      at("https://club.example.invalid/stages?round=r1");
-      await open([round(1), round(2)]);
-      expect(put).toEqual([]);
+      const plain = await arrive("/stages?round=r1");
+      expect([(await plain.after()).address, plain.written]).toEqual(["/stages?round=r1", []]);
     } finally {
-      Object.assign(globalThis, was);
+      vi.unstubAllGlobals();
     }
   });
 });

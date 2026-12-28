@@ -52,7 +52,7 @@ async function openTournaments(page: Page) {
 async function createDrawn(page: Page) {
   const own = page.getByLabel("Create a new tournament", { exact: true });
   const one = events.form(page, "events");
-  const face = await faceDrawn("Events' create", { old: own, new: one });
+  const face = await faceDrawn(page, "events", "Events' create", { old: own, new: one });
   if (face === "new") await expect(one, "the create never went live").toHaveAttribute("data-create-live", "true", { timeout: 30_000 });
   else await live(own, "Create a new tournament");
   return face;
@@ -86,13 +86,22 @@ test("last year's medal is copied without its field, cards or money, and Manage 
     await signIn(context, baseURL!, club, spring.event.id);
 
     await openTournaments(page);
-    await page.getByLabel("Create a new tournament", { exact: true }).fill(copyName);
-    const from = page.getByLabel("Start from", { exact: true });
-    await from.selectOption({ label: springName });
-    await expect(page.getByText(/Copies the settings, rounds, courses and side games from .*Spring Medal — never its players, scores, money or access codes\./)).toBeVisible();
+    let where: Page | Locator = page;
+    let create = page.getByRole("button", { name: "Create tournament" });
+    if ((await createDrawn(page)) === "new") {
+      // The medal's own row carries the Copy; what comes across and what never does is said in the box it opens.
+      where = page.locator(`[data-copy-this="${spring.event.id}"]`);
+      await page.getByRole("button", { name: `Copy ${springName}`, exact: true }).click();
+      await where.getByLabel("Name of the copy", { exact: true }).fill(copyName);
+      await expect(where.locator("[data-copy-takes]")).toHaveText("Copies the settings, rounds, courses and side games. Never the players, scores, money or access codes.");
+      create = where.getByRole("button", { name: "Create the copy", exact: true });
+    } else {
+      await page.getByLabel("Create a new tournament", { exact: true }).fill(copyName);
+      await page.getByLabel("Start from", { exact: true }).selectOption({ label: springName });
+      await expect(page.getByText(/Copies the settings, rounds, courses and side games from .*Spring Medal — never its players, scores, money or access codes\./)).toBeVisible();
+    }
     // Every door to a copy asks the first day (setup audit item 8): the entry window and rounds move with it.
-    await page.getByLabel("First day", { exact: true }).fill("2099-06-12");
-    const create = page.getByRole("button", { name: "Create tournament" });
+    await where.getByLabel("First day", { exact: true }).fill("2099-06-12");
     await centre(create);
     await create.click();
     await page.waitForURL(/\/dashboard/, { timeout: 30_000 });

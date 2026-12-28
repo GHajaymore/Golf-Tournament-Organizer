@@ -130,10 +130,13 @@ export class RoundsScreen {
   }
 }
 
-/** Rounds & formats is open, at the address everybody has: the new card, live, where it is drawn; null where it is still the old cards. */
-export async function newRoundsDrawn(page: Page): Promise<RoundsScreen | null> {
+/**
+ * Rounds & formats is open, at the address everybody has: the new card, live, where it is drawn; null where it is still the old screen,
+ * known by its rounds' cards, or by `old` where the event has no round yet.
+ */
+export async function newRoundsDrawn(page: Page, old: Locator = page.locator('main [id^="round-"]')): Promise<RoundsScreen | null> {
   const card = new RoundsScreen(page);
-  if ((await faceDrawn("Rounds & formats", { old: page.locator('main [id^="round-"]'), new: card.root() })) === "old") return null;
+  if ((await faceDrawn(page, "rounds", "Rounds & formats", { old, new: card.root() })) === "old") return null;
   await card.ready();
   return card;
 }
