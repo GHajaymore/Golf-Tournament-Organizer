@@ -1,0 +1,89 @@
+[
+  {
+    "what": "Late saves 1: rule line 2 is gone, so an older press of a page is judged as a new one and goes over that page's later score (row 69, the copy taken up)",
+    "file": "src/lib/domain/save-order.ts",
+    "from": "    if (Math.abs(before) >= press) {",
+    "to": "    if (Math.abs(before) >= press + 1_000_000) {",
+    "audit": [
+      "src/lib/__tests__/every-late-save-in-every-order.audit.test.ts"
+    ]
+  },
+  {
+    "what": "Late saves 2: rule line 6 says nothing: an older score over somebody's newer one is called taken, and no hole is named (row 69 at its three doors)",
+    "file": "src/lib/domain/save-order.ts",
+    "from": "    } else disputed.push(i); // 6",
+    "to": "    } else notIn.push(i); // 6",
+    "audit": [
+      "src/lib/__tests__/every-late-save-in-every-order.audit.test.ts"
+    ]
+  },
+  {
+    "what": "Late saves 3: a hole somebody wrote after the page's number is taken for the one it read: a score from before a certificate goes in once the card is opened (#1920)",
+    "file": "src/lib/domain/save-order.ts",
+    "from": "(read[i] ?? null) === s && !writtenSince(stamp, page.seen, writeNo);",
+    "to": "(read[i] ?? null) === s && (!writtenSince(stamp, page.seen, writeNo) || true);",
+    "audit": [
+      "src/lib/__tests__/every-late-save-in-every-order.audit.test.ts"
+    ]
+  },
+  {
+    "what": "Late saves 4: a certificate is no press on any hole, so a marker's older score lands once the desk has taken the certificate off (#1920, the table's signed threes)",
+    "file": "src/lib/services/scorecard-write.ts",
+    "from": "{ certifiedAt: certificate.certifiedAt, ...stampsOfTheWhole({ writeNo: now.writeNo, sends: readSends(now.sends, holes), before }) }",
+    "to": "{ certifiedAt: certificate.certifiedAt, ...(stampsOfTheWhole({ writeNo: now.writeNo, sends: readSends(now.sends, holes), before }) && {}) }",
+    "audit": [
+      "src/lib/__tests__/every-late-save-in-every-order.audit.test.ts"
+    ]
+  },
+  {
+    "what": "Late saves 5, ROW 69: `!from` taken off: a page that was left and is refused takes the club's newer figure for its own and sends its older score again",
+    "file": "src/components/useClubCard.ts",
+    "from": "    if (!res.ok && !from && !certified) {",
+    "to": "    if (!res.ok && !certified) {",
+    "spec": "e2e/a-save-held-on-the-way.spec.ts",
+    "project": "phone",
+    "grep": "row 69",
+    "unit": [
+      "src/lib/__tests__/a-choice-a-late-answer-and-a-reload-lose-no-score.test.tsx"
+    ]
+  },
+  {
+    "what": "Late saves 6: a card's page says no order, as a page from before the release: the older 5 goes over the 6 from the page that was left",
+    "file": "src/components/useClubCard.ts",
+    "from": "      from = opens ? undefined : orderOf(sent);",
+    "to": "      from = opens ? undefined : orderOf(sent) && undefined;",
+    "spec": "e2e/a-save-held-on-the-way.spec.ts",
+    "project": "phone",
+    "grep": "row 69",
+    "unit": [
+      "src/lib/__tests__/a-choice-a-late-answer-and-a-reload-lose-no-score.test.tsx"
+    ]
+  },
+  {
+    "what": "Late saves 7: a write of a card does not move its number, so nothing can be told to have been written since",
+    "file": "src/lib/services/save-order.ts",
+    "from": "? card.writeNo + 1 : card.writeNo);",
+    "to": "? card.writeNo : card.writeNo);",
+    "audit": [
+      "src/lib/__tests__/every-late-save-in-every-order.audit.test.ts"
+    ]
+  },
+  {
+    "what": "Late saves 8: a copy taken up goes on under another page's name, so the left page's save is refused where it is that page's own older press",
+    "file": "src/lib/domain/page-presses.ts",
+    "from": "      name = p;",
+    "to": "      name = p && null;",
+    "audit": [
+      "src/lib/__tests__/every-late-save-in-every-order.audit.test.ts"
+    ]
+  },
+  {
+    "what": "Late saves 9: the round-code door drops the order a page says, so a refused save names no hole and an older press of the same page is not known for one",
+    "file": "src/app/actions/play.ts",
+    "from": "      order: { from: opts?.from, writer: codeWriter(session) },",
+    "to": "      order: { from: undefined, writer: codeWriter(session) },",
+    "audit": [
+      "src/lib/__tests__/every-late-save-in-every-order.audit.test.ts"
+    ]
+  }
+]
