@@ -64,7 +64,7 @@ export interface Read {
   filled: string[];
   /** The Dock's outlined presses, in the order they are drawn. */
   second: string[];
-  /** Home draws the create itself (nothing is on at the club): it keeps the filled press. */
+  /** Home draws the create itself (nothing is on at the club): it keeps the filled press. The copy card has the same mark and is not it. */
   createDrawn: boolean;
   count: { text: string; of: number | null; drawn: number; optionalDrawn: number; optionalFigure: number | null };
   stops: Array<{ label: string; state: string; word: string }>;
@@ -146,7 +146,7 @@ export async function read(page: Page, eventName: string): Promise<Read> {
   };
   const filled = await wordsOf(dock.locator(".c-primary"));
   const second = await wordsOf(dock.locator(".r-second"));
-  const createDrawn = (await page.locator("main [data-new-tournament]").count()) > 0;
+  const createDrawn = (await page.locator('main [data-new-tournament][aria-label="Create tournament"]').count()) > 0;
 
   // Every visible filled control that names a job: the Dock's and any other.
   const controls = page.locator(".btn-primary, .c-primary");

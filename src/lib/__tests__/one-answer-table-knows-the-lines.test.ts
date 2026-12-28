@@ -32,10 +32,11 @@ import { readSource } from "./source";
 const SPECS = ["one-answer.ts", "one-answer-table.ts", "one-answer-every-state.spec.ts", "one-answer-families.spec.ts"];
 const SHELL = ["EventRail.tsx", "RailNow.tsx", "StopMark.tsx", "ConsoleFrame.tsx", "MoreSheet.tsx", "PhoneBar.tsx", "PhoneFoot.tsx", "TopBar.tsx", "shell.css", "phone.css"];
 
-/** The app's side: what writes `ls-` (the track) and `sh-` (the frame) classes. */
+/** The app's side: what writes `ls-` (the track), `sh-` (the frame) and `h-` (the job in the new Home's card, K7 H2) classes. */
 const written = [
   readSource("src", "components", "LifecycleStepper.tsx"),
   readSource("src", "components", "lifecycle-stepper.css"),
+  readSource("src", "components", "home", "HomeJob.tsx"),
   ...SHELL.map((f) => readSource("src", "components", "shell", f)),
 ].join("\n");
 
@@ -43,11 +44,13 @@ const written = [
 const isWritten = (cls: string) => new RegExp(`(^|[^a-z0-9-])${cls}(?![a-z0-9-])`).test(written);
 
 describe("the classes the one-answer walk looks for", () => {
-  const asked = [...new Set(SPECS.flatMap((f) => [...readSource("e2e", f).matchAll(/\.((?:ls|sh)-[a-z-]+)/g)].map((m) => m[1])))].sort();
+  const asked = [...new Set(SPECS.flatMap((f) => [...readSource("e2e", f).matchAll(/\.((?:ls|sh|h)-[a-z-]+)/g)].map((m) => m[1])))].sort();
 
   it("the search reads the walk's own selectors", () => {
     expect(asked.length, asked.join(" ")).toBeGreaterThanOrEqual(12);
-    expect(asked).toContain("ls-now-text");
+    // The job is read in Home's card, and the stepper's Now is looked for so that it is not said twice (it was read by `ls-now-text`).
+    expect(asked).toContain("h-job");
+    expect(asked).toContain("ls-now");
     expect(asked).toContain("sh-rail");
   });
 

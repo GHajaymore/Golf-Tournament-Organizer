@@ -86,7 +86,9 @@ test.describe("@redesign What's next says results are ready", () => {
         .toBe("live");
       await signIn(context, baseURL!, club, oldId);
       await page.goto(dashboard());
-      await expect((await otherEvents(page)).locator('[data-job="share"]'), "the line stayed after Reopen").toHaveCount(0);
+      await expect(page.locator(".event-context-bar"), "the older tournament is not the one open").toContainText("Winter Medal", { timeout: 30_000 });
+      const others = await otherEvents(page);
+      await expect(others.locator('[data-job="share"]'), "the line stayed after Reopen").toHaveCount(0);
     } finally {
       await context.close();
     }
