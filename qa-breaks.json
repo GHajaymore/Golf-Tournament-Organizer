@@ -1,0 +1,177 @@
+[
+  {
+    "what": "K2a-1 (B11) the mark test dropped: an ordinary tournament with a round naming no course is asked for its course (PC6)",
+    "file": "src/lib/domain/launch-check.ts",
+    "from": "  if (!input.keepsNoSet) return null;",
+    "to": "  if (!input.keepsNoSet && input.venues.length < 0) return null;",
+    "unit": [
+      "src/lib/domain/__tests__/course-owed.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/publish-asks-a-rounds-course.audit.test.ts"
+    ]
+  },
+  {
+    "what": "K2a-2 (B11) 'every course rated' dropped: a tournament at a course with no rated set is asked for a course that cannot price it either (PC5)",
+    "file": "src/lib/domain/launch-check.ts",
+    "from": "  if (input.venues.some((v) => !input.sets.some((t) => t.courseId === v && isRatedSet(t)))) return null;",
+    "to": "  if (input.venues.some((v) => !input.sets.some((t) => t.courseId === v && isRatedSet(t))) && input.venues.length < 0) return null;",
+    "unit": [
+      "src/lib/domain/__tests__/course-owed.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/publish-asks-a-rounds-course.audit.test.ts"
+    ]
+  },
+  {
+    "what": "K2a-3 (B11) 'not started' dropped: a round with a card in is still asked for its course (PC10)",
+    "file": "src/lib/domain/launch-check.ts",
+    "from": "round.courseId === null && roundAsksAHandicap(round) && !input.cardOwed.has(round.id)",
+    "to": "round.courseId === null && roundAsksAHandicap({ ...round, settled: false }) && !input.cardOwed.has(round.id)",
+    "unit": [
+      "src/lib/domain/__tests__/course-owed.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/publish-asks-a-rounds-course.audit.test.ts"
+    ]
+  },
+  {
+    "what": "K2a-4 (B11) asked with no course on the tournament: there is nowhere to choose (PC8)",
+    "file": "src/lib/domain/launch-check.ts",
+    "from": "  if (input.venues.length === 0) return null;",
+    "to": "  if (input.venues.length < 0) return null;",
+    "unit": [
+      "src/lib/domain/__tests__/course-owed.test.ts"
+    ]
+  },
+  {
+    "what": "K2a-5 (B11) launchRefusal asks the tees before the course: the secretary is sent to choose tees for a round that has nowhere to have them",
+    "file": "src/lib/domain/phase-gate.ts",
+    "from": "  return launchCardsRefusal(facts.missingCards) ?? courseRefusal(facts.courseOwed) ?? teesRefusal(facts.teesOwed);",
+    "to": "  return launchCardsRefusal(facts.missingCards) ?? teesRefusal(facts.teesOwed) ?? courseRefusal(facts.courseOwed);",
+    "unit": [
+      "src/lib/domain/__tests__/course-owed.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/publish-asks-a-rounds-course.audit.test.ts"
+    ]
+  },
+  {
+    "what": "K2a-6 (B11) the door forgets the course ask: Publish is handed no refusal when the refusal is the course one, so a stale dialog publishes (PC20)",
+    "file": "src/lib/services/publish-to-players.ts",
+    "from": "  const answer = publishToPlayers({ status: told.facts.status, launchRefusal: told.status.refusals.launch, rounds: told.facts.rounds });",
+    "to": "  const answer = publishToPlayers({ status: told.facts.status, launchRefusal: /ha(s|ve) no course, so/.test(told.status.refusals.launch ?? \"\") ? null : told.status.refusals.launch, rounds: told.facts.rounds });",
+    "audit": [
+      "src/lib/__tests__/publish-asks-a-rounds-course.audit.test.ts"
+    ]
+  },
+  {
+    "what": "K2a-7 (B11) the way out opens Rounds & formats with no round: she lands on the list and has to find Round 2 herself",
+    "file": "src/lib/domain/tournament-status.ts",
+    "from": "href: first ? `/stages?round=${encodeURIComponent(first.id)}` : \"/stages\" };",
+    "to": "href: first ? \"/stages\" : \"/stages\" };",
+    "spec": "e2e/publish-asks-a-rounds-course.spec.ts",
+    "project": "desktop"
+  },
+  {
+    "what": "K2a-8 (B11, PC28) Score entry's Played at names a course the tournament does not: a round owed its course reads '<venue> (inherited)', not 'Not set'",
+    "file": "src/components/RoundVenue.tsx",
+    "from": "noneLabel={venue && !courseOwed ? `${venue.name} (inherited)` : \"Not set\"}",
+    "to": "noneLabel={venue && (!courseOwed || true) ? `${venue.name} (inherited)` : \"Not set\"}",
+    "unit": [
+      "src/lib/__tests__/render.test.tsx"
+    ]
+  },
+  {
+    "what": "K2a-9 (M14a) the card is asked before the tournament is held: a card emptied while Publish was being read is published on (TWO AT ONCE, A)",
+    "file": "src/lib/services/publish-to-players.ts",
+    "from": "    await lockEventFirst(tx, eventId);\n    // Launch's card question, asked again now that the tournament is held (M14a): a card emptied while this press was being read.\n    const bare = launchCardsRefusal(await roundsMissingCards(eventId, tx));\n",
+    "to": "    const bare = launchCardsRefusal(await roundsMissingCards(eventId, tx));\n    await lockEventFirst(tx, eventId);\n",
+    "audit": [
+      "src/lib/__tests__/publish-asks-its-card-under-the-lock.audit.test.ts"
+    ]
+  },
+  {
+    "what": "K2a-10 (M14a) the card is asked on the bare client inside Publish's transaction: a second connection, outside what the transaction holds",
+    "file": "src/lib/services/publish-to-players.ts",
+    "from": "    const bare = launchCardsRefusal(await roundsMissingCards(eventId, tx));",
+    "to": "    const bare = launchCardsRefusal(await roundsMissingCards(eventId, prisma));",
+    "unit": [
+      "src/lib/__tests__/transactions-stay-on-their-own-connection.test.ts"
+    ]
+  },
+  {
+    "what": "K2a-11 (M14b) Score entry's move does not ask again under the lock: the round goes onto a card emptied while it was being moved (TWO AT ONCE, C at setStageCourse)",
+    "file": "src/app/actions/courses.ts",
+    "from": "scoringBasis: stage.scoringBasis }, courseId: venue.to.courseId }, { assistant:",
+    "to": "scoringBasis: stage.scoringBasis }, courseId: stage.courseId }, { assistant:",
+    "audit": [
+      "src/lib/__tests__/a-round-is-not-moved-onto-an-emptied-card.audit.test.ts"
+    ]
+  },
+  {
+    "what": "K2a-12 (M14b) Save on the round does not ask again under the lock: the same, at the other mover (TWO AT ONCE, C at saveRound)",
+    "file": "src/app/actions/rounds.ts",
+    "from": "roundMayMove(tx, eventId, stageId, going, { round, courseId: venue.to.courseId }, pressed)",
+    "to": "roundMayMove(tx, eventId, stageId, going, { round, courseId: round.courseId }, pressed)",
+    "audit": [
+      "src/lib/__tests__/a-round-is-not-moved-onto-an-emptied-card.audit.test.ts"
+    ]
+  },
+  {
+    "what": "K2a-13 (24o-6) a round added to a published tournament says nothing: the first anybody hears is a score refused on the tee (ADDED 1 and 2)",
+    "file": "src/app/actions/tournament.ts",
+    "from": "  return { id: firstId, ...(said ? { said } : {}) };",
+    "to": "  return { id: firstId, ...(said && !firstId ? { said } : {}) };",
+    "audit": [
+      "src/lib/__tests__/a-round-added-says-it-cannot-take-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "K2a-14 (24o-6) a draft's added round says it too: said twice, beside launch's own notice (the draft CONTROL)",
+    "file": "src/app/actions/tournament.ts",
+    "from": "    evFull0 && isLaunched(evFull0.status)\n      ? (await roundsMissingCards(eventId))",
+    "to": "    evFull0 && evFull0.status !== \"\"\n      ? (await roundsMissingCards(eventId))",
+    "audit": [
+      "src/lib/__tests__/a-round-added-says-it-cannot-take-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "K2a-15 (24o-6) 'Rounds 2, 3 and 4' joined wrongly: every name with a comma and no 'and' (ADDED 2)",
+    "file": "src/lib/domain/round-without-a-course.ts",
+    "from": "(names.length === 1 ? names[0] : `${names.slice(0, -1).join(\", \")} and ${names[names.length - 1]}`)",
+    "to": "(names.length === 1 ? names[0] : names.join(\", \"))",
+    "unit": [
+      "src/lib/domain/__tests__/round-without-a-course.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-round-added-says-it-cannot-take-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "K2a-16 (24o-6) the redesigned Rounds screen says the round is added twice: its own words, then the door's whole sentence",
+    "file": "src/components/rounds/RoundsCard.tsx",
+    "from": "made.said ? { ok: true, said: afterItIsAdded(made.said) } : FINE;",
+    "to": "made.said ? { ok: true, said: made.said + afterItIsAdded(\"\") } : FINE;",
+    "unit": [
+      "src/lib/__tests__/rounds-card.test.tsx"
+    ]
+  },
+  {
+    "what": "K2a-17 (M14b, review M2) the card is asked before the course is held: a card save on a course the tournament does not have yet never waits for the tournament, so the ask reads the whole card and the round is written onto the emptied one (C, not ticked, at both movers)",
+    "file": "src/lib/services/round-course-saved.ts",
+    "from": "  const gone = going ? await courseGoneSince(tx, going, round.name) : null;\n  if (gone) return { ok: false, error: gone };\n  // The card, asked again now that the tournament is held and the course with it (M14b): emptied while this was being pressed.\n  const bare = await movedCardRefusalFor(tx, { eventId }, to.round, to.courseId);\n  if (bare) return { ok: false, error: bare };\n",
+    "to": "  const bare = await movedCardRefusalFor(tx, { eventId }, to.round, to.courseId);\n  if (bare) return { ok: false, error: bare };\n  const gone = going ? await courseGoneSince(tx, going, round.name) : null;\n  if (gone) return { ok: false, error: gone };\n",
+    "audit": [
+      "src/lib/__tests__/a-round-is-not-moved-onto-an-emptied-card.audit.test.ts"
+    ]
+  },
+  {
+    "what": "K2a-18 (24o-6, review M3) the live notice left behind settingUp: once published, Rounds & formats says nothing of a round added at a course whose card cannot score it (ADDED 4)",
+    "file": "src/app/(app)/stages/page.tsx",
+    "from": "    told && !settingUp && told.status.step !== \"completed\"",
+    "to": "    told && settingUp && told.status.step !== \"completed\"",
+    "spec": "e2e/publish-asks-a-rounds-course.spec.ts",
+    "project": "desktop"
+  }
+]
