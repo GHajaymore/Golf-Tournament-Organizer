@@ -559,7 +559,8 @@ test("five L", async ({ page, context, browser, baseURL }, testInfo) => {
         await page.getByRole("button", { name: /^Save scorecard/ }).click();
         await expect.poll(() => holesOf(r1.id, e.name), { message: `${e.name}'s paper card was not saved as typed`, timeout: 30_000 }).toEqual(e.card);
         // A typed card is "entered", not yet a result: she accepts it, named, on the same screen.
-        const row = page.locator("div").filter({ hasText: e.name }).filter({ has: page.getByRole("button", { name: "Approve anyway" }) }).last();
+        // The row is the button's own parent: a box further out also holds the player's name before the row is drawn, and another's button.
+        const row = page.getByRole("button", { name: "Approve anyway" }).locator("xpath=..").filter({ hasText: e.name });
         await expect(row, `${e.name}'s saved card is not offered for approval`).toBeVisible({ timeout: 20_000 });
         await row.getByRole("button", { name: "Approve anyway" }).click();
         await expect.poll(() => statusOf(r1.id, e.name), { message: `${e.name}'s card was not approved`, timeout: 30_000 }).toBe("approved");
