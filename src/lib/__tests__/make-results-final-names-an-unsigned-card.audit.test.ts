@@ -13,10 +13,11 @@ import { PrismaClient } from "@prisma/client";
  * refuses. After Make results final nobody can certify without a reopen, so this is the last moment to say it. A round
  * the committee already closed has had its question and is not asked again.
  *
- * The ruled words (after any disputed refusal; joined to the "no scores" question, one sentence each, one answer):
- *   one to three   "zz-Ann Lee’s and zz-Bo Park’s cards aren’t signed yet. Making results final closes Round 1 and
- *                  counts them as they stand. Make results final anyway?"
- *   more           "5 cards in Round 1 aren’t signed yet. ..."
+ * The signed words (UX Writer, 28 Dec 2026, F5 to F11; after any disputed refusal; before the "no scores" sentence, one
+ * sentence each, one answer). The string holds no question: the box's heading asks (the design's amendment A14).
+ *   one to three   "zz-Ann Lee’s and zz-Bo Park’s cards for Round 1 aren’t signed yet and will count as they stand.
+ *                  Making the results final closes Round 1."
+ *   more           "5 cards for Round 1 aren’t signed yet and will count as they stand. ..."
  *   staff approve  "approved" for "signed"
  *
  * The ruling's four cases:
@@ -138,7 +139,7 @@ afterAll(async () => {
 }, 60_000);
 
 describe("Make results final, where players sign and no staff approve", () => {
-  it("RED UNTIL CURED: 24 in, 22 certified, two entered: the secretary is asked “zz-Ann Lee’s and zz-Bo Park’s cards aren’t signed yet … Make results final anyway?”, nothing changes until she says yes, and yes completes it", async () => {
+  it("24 in, 22 certified, two entered: the secretary is asked “zz-Ann Lee’s and zz-Bo Park’s cards for Round 1 aren’t signed yet …”, nothing changes until she says yes, and yes completes it", async () => {
     const m = await medal({ approval: "players", field: 24, statusOf: twoUnsigned("certified") });
     const asked = await makeFinal(m.eventId);
     expect(asked.ok, "the result was declared final on two cards nobody signed, with nothing said").toBe(false);
@@ -151,7 +152,7 @@ describe("Make results final, where players sign and no staff approve", () => {
     expect(await stands(m.eventId)).toEqual({ status: "completed", closed: 1 });
   }, 120_000);
 
-  it("RED UNTIL CURED: five cards entered and never signed: asked by their number, “5 cards in Round 1 aren’t signed yet. …”, and nothing is completed", async () => {
+  it("five cards entered and never signed: asked by their number, “5 cards for Round 1 aren’t signed yet …”, and nothing is completed", async () => {
     const m = await medal({ approval: "players", field: 8, statusOf: (i) => (i < 5 ? "entered" : "certified") });
     const asked = await makeFinal(m.eventId);
     expect(asked.ok, "the result was declared final on five cards nobody signed, with nothing said").toBe(false);
@@ -160,7 +161,7 @@ describe("Make results final, where players sign and no staff approve", () => {
     expect(await stands(m.eventId)).toEqual(LIVE_AND_OPEN);
   }, 120_000);
 
-  it("RED UNTIL CURED: one card disputed and one unsigned: refused for the dispute, and once it is settled the secretary is asked about zz-Bo Park’s card alone", async () => {
+  it("one card disputed and one unsigned: refused for the dispute, and once it is settled the secretary is asked about zz-Bo Park’s card alone", async () => {
     const m = await medal({ approval: "players", field: 6, statusOf: (i) => (i === 0 ? "disputed" : i === 1 ? "entered" : "certified") });
     expect(await makeFinal(m.eventId), "STAGING: the dispute is refused first").toEqual({ ok: false, error: DISPUTED });
     // The committee rules on Ann's card: it stands, certified.
@@ -172,7 +173,7 @@ describe("Make results final, where players sign and no staff approve", () => {
     expect(await stands(m.eventId)).toEqual(LIVE_AND_OPEN);
   }, 120_000);
 
-  it("RED UNTIL CURED: a second round with no scores and two unsigned cards in the first: one question says both, one sentence each, and one yes completes it", async () => {
+  it("a second round with no scores and two unsigned cards in the first: one question says both, one sentence each, and one yes completes it", async () => {
     const m = await medal({ approval: "players", field: 6, statusOf: twoUnsigned("certified"), secondRound: true });
     const asked = await makeFinal(m.eventId);
     expect(asked.ok).toBe(false);
@@ -217,7 +218,7 @@ describe("Make results final, where players sign and no staff approve", () => {
 });
 
 describe("Make results final, where staff approve", () => {
-  it("RED UNTIL CURED: two cards entered and never certified: asked in the committee's word, “zz-Ann Lee’s and zz-Bo Park’s cards aren’t approved yet …”, and nothing is completed until yes", async () => {
+  it("two cards entered and never certified: asked in the committee's word, “zz-Ann Lee’s and zz-Bo Park’s cards aren’t approved yet …”, and nothing is completed until yes", async () => {
     const m = await medal({ approval: "staff", field: 6, statusOf: twoUnsigned("approved") });
     const asked = await makeFinal(m.eventId);
     expect(asked.ok, "the result was declared final on two cards nobody approved, with nothing said").toBe(false);

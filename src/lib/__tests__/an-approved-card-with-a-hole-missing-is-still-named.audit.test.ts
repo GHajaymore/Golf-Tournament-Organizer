@@ -188,7 +188,7 @@ describe("a stroke card with a hole missing that the committee approved", () => 
     expect(await closedAt(b), "asked, and closed anyway").toBeNull();
   }, 120_000);
 
-  it("RED UNTIL CURED: Make results final still names him: the secretary is asked about zz-Cy Ode’s card before the result is final", async () => {
+  it("Make results final still names him: the secretary is asked about zz-Cy Ode’s card before the result is final", async () => {
     const b = await medal({ status: "approved" });
     const asked = await setEventStatus(b.eventId, "completed", true);
     expect(asked.ok, "the result was declared final over a card with a hole missing, and nobody was named").toBe(false);

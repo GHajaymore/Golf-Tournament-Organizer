@@ -850,6 +850,24 @@ async function withLiveFacts(eventId: string, c: Core, today: string, opts: { re
   const halvedNines = rounds.map((r) => ({ label: r.label || "A round", count: ninesOf.get(r.id)?.halved ?? 0 })).filter((r) => r.count > 0);
   const notGivenNines = rounds.map((r) => ({ label: r.label || "A round", ...(ninesOf.get(r.id)?.notGiven ?? { matches: 0, nines: 0 }) })).filter((r) => r.matches > 0);
 
+  /**
+   * THE CARDS MAKE RESULTS FINAL CLOSES OVER (28 Dec 2026): `cardsAtTheClose`, the rule closing a round asks, of every OPEN playing
+   * round with a result. Off the state already read: the STORED cards (`scoreRows.cards`; `scorecards` has statuses rewritten) and
+   * the confirmed field, so a withdrawn player's card stays out. No query. A round already closed had its question at its close.
+   * `cutFollows` is false, always: completing makes no cut (`completingRoundsCheck`), and a cut waiting to be made again is
+   * refused before anything is asked (`reopenedCutRefusal`), so no cut's sentence names a short card here.
+   */
+  const staffApproves = state ? !allowsAutoConfirm(settingsOf(state.event)) : false;
+  const openCards = rounds
+    .filter((r) => !r.closed && r.hasResult)
+    .flatMap((r) => {
+      const stage = state?.stages.find((s) => s.id === r.id);
+      if (!state || !stage) return [];
+      const cards = (state.scoreRows?.cards ?? []).filter((card) => card.stageId === r.id);
+      const closesOver = cardsAtTheClose({ field: state.confirmed, cards, round: stage, staffApproves, signs: reviewsScores(state.event.shape), cutFollows: false });
+      return [{ label: r.label || "A round", staffApproves, ...closesOver }];
+    });
+
   return {
     ...c.facts,
     today,
@@ -861,6 +879,7 @@ async function withLiveFacts(eventId: string, c: Core, today: string, opts: { re
     unwonContests,
     halvedNines,
     notGivenNines,
+    openCards,
     // As the nines are: off the state read for this, and never for the step alone.
     notWorkedOut: live && opts.review && state ? { ...notWorkedOutIn(state), netSkins: await netSkinsNotWorkedOut(state, opts.under ?? prisma) } : ALL_WORKED_OUT,
     review: state

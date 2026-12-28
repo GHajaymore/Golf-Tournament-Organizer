@@ -169,7 +169,7 @@ describe("cards with a hole missing, approved, in stroke play", () => {
     expect(await stands(b.eventId)).toEqual(LIVE_AND_OPEN);
   }, 120_000);
 
-  it("RED UNTIL CURED: two short cards: Make results final asks, naming both, and nothing is completed", async () => {
+  it("two short cards: Make results final asks, naming both, and nothing is completed", async () => {
     const b = await twoShort();
     const asked = await makeFinal(b.eventId);
     expect(asked.ok, "the result was declared final over two cards with a hole missing, and nobody was named").toBe(false);
@@ -196,7 +196,7 @@ describe("cards with a hole missing, approved, in stroke play", () => {
     expect(await stands(b.eventId)).toEqual(LIVE_AND_OPEN);
   }, 120_000);
 
-  it("RED UNTIL CURED: one card short and not approved: Make results final asks, naming zz-Cy Ode once", async () => {
+  it("one card short and not approved: Make results final asks, naming zz-Cy Ode once", async () => {
     const b = await eventOf({ approval: "staff", field: [one("zz-Cy Ode", "entered", true), ...others(3, "approved")] });
     const asked = await makeFinal(b.eventId);
     expect(asked.ok, "the result was declared final over a card short and not approved, with nothing said").toBe(false);
@@ -249,7 +249,7 @@ describe("a nine-hole round and a season's week", () => {
 });
 
 describe("unsigned cards: two rounds, the order of names, and a card signed while she reads", () => {
-  it("RED UNTIL CURED: two open rounds at Make results final: each round says its own names, zz-Ann Lee with Round 1 and zz-Bo Park with Round 2", async () => {
+  it("two open rounds at Make results final: each round says its own names, zz-Ann Lee with Round 1 and zz-Bo Park with Round 2", async () => {
     const b = await eventOf({
       approval: "players",
       field: [
@@ -279,7 +279,7 @@ describe("unsigned cards: two rounds, the order of names, and a card signed whil
     expect(said.indexOf("zz-Ann Lee"), "the names came in the order the cards were made, which nobody at the desk knows").toBeLessThan(said.indexOf("zz-Bo Park"));
   }, 120_000);
 
-  it("RED UNTIL CURED: the same field at Make results final: asked, Ann before Bo", async () => {
+  it("the same field at Make results final: asked, Ann before Bo", async () => {
     const b = await eventOf({ approval: "players", field: [one("zz-Bo Park", "entered"), one("zz-Ann Lee", "entered"), ...others(3, "certified")] });
     const asked = await makeFinal(b.eventId);
     expect(asked.ok, "the result was declared final over two unsigned cards, with nothing said").toBe(false);
@@ -289,7 +289,7 @@ describe("unsigned cards: two rounds, the order of names, and a card signed whil
     expect(await stands(b.eventId)).toEqual(LIVE_AND_OPEN);
   }, 120_000);
 
-  it("RED UNTIL CURED: zz-Bo Park signs between the question and the yes: she is asked again, about zz-Ann Lee alone, and only a yes to that completes it", async () => {
+  it("zz-Bo Park signs between the question and the yes: she is asked again, about zz-Ann Lee alone, and only a yes to that completes it", async () => {
     const b = await eventOf({ approval: "players", field: [one("zz-Ann Lee", "entered"), one("zz-Bo Park", "entered"), ...others(3, "certified")] });
     const first = await makeFinal(b.eventId);
     expect(first.ok, "the result was declared final over two unsigned cards, with nothing said").toBe(false);

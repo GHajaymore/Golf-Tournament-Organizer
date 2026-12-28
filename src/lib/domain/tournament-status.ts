@@ -206,6 +206,14 @@ export interface TournamentFacts {
    */
   notGivenNines: readonly { label: string; matches: number; nines: number }[];
   /**
+   * The cards Make results final closes over (`cardsAtTheClose`, the one rule closing a round asks too): one entry for each OPEN
+   * playing round with a result, in playing order, with who is short and who is unsigned in it. Completing closes every open
+   * round, so it asks first, naming them (`cardsSentences`). A round the committee already closed is not here: its question was
+   * answered at its close. REQUIRED, so completing never closes over a card unsaid; empty where not read (the step alone, under
+   * a lock, set-up). It names people, so it never leaves the server: only the question made from it does.
+   */
+  openCards: readonly CardsOfARound[];
+  /**
    * League points are a Nassau (`Event.leaguePoints`): a match not finished then scores nothing even for a nine already won, which
    * completing says (`matchesLeftOut`).
    */
@@ -500,7 +508,7 @@ function playOverWords(f: TournamentFacts, family: Family): string {
  * The setup rail and the launch gate read this much (PR 2), on every set-up
  * screen, without paying for the rest.
  */
-export type SetupSideFacts = Omit<TournamentFacts, "today" | "knockout" | "cupDecided" | "cupSettles" | "unwonContests" | "halvedNines" | "notGivenNines" | "notWorkedOut" | "review">;
+export type SetupSideFacts = Omit<TournamentFacts, "today" | "knockout" | "cupDecided" | "cupSettles" | "unwonContests" | "halvedNines" | "notGivenNines" | "openCards" | "notWorkedOut" | "review">;
 
 /**
  * THE FACTS THE SETUP FLOW TAKES — the same values, so its steps are its own.
@@ -1252,7 +1260,15 @@ export function matchesNotFinished(r: Pick<RoundFacts, "type" | "matches" | "mat
   return r.type === "Round Robin" ? { left: r.matches - r.matchesOver, total: r.matches } : { left: 0, total: 0 };
 }
 
-/** What completing asks or refuses: the matches not finished, the nines it halves, the golf (`completingTheGolf`), and the games nobody won. */
+/**
+ * What completing asks or refuses: the matches not finished, the nines it halves, the cards it closes over (`cardsSentences`), the
+ * golf (`completingTheGolf`), and the games nobody won.
+ *
+ * THE CARDS (the January score release, 28 Dec 2026; the design's amendments A3, A13 and A14). Their facts come before the golf
+ * sentence, which stays word for word. What the press does to their rounds (`tail`) is said only when the golf gave no sentence:
+ * that sentence already says what completing does, and two acts under two names would be one too many. With no card to name both
+ * are "", so every older question is today's string exactly. No sentence of theirs holds a question mark: the box's heading asks.
+ */
 function completingOf(f: TournamentFacts): ReturnType<typeof completingCheckFor> {
   const golf = completingTheGolf(f);
   if (golf && "refuse" in golf) return golf;
@@ -1268,8 +1284,10 @@ function completingOf(f: TournamentFacts): ReturnType<typeof completingCheckFor>
   const inNines = matches ? otherNinesUnfinished : ninesUnfinished;
   const nines = count > 0 ? inNines(count, roundsInWords(halved.map((r) => r.label)), "making the results final") : "";
   const gaveUp = matches && !nines ? "If one side gave it up, give the other side the holes left." : "";
+  const cards = cardsSentences(f.openCards, "final");
+  const golfAsk = golf && "ask" in golf ? golf.ask : "";
   // The rounds nobody played and the Final are said before the scores that cannot be worked out (golf ruling, 24 Dec 2026).
-  const ask = [matches, gaveUp, nines, ninesLeftWithNobody(f.notGivenNines, f.leagueNassau), golf && "ask" in golf ? golf.ask : "", completingWithoutAnIndex(f.notWorkedOut), unwon && `${unwon} You can still name a winner afterwards.`].filter(Boolean).join(" ");
+  const ask = [matches, gaveUp, nines, ninesLeftWithNobody(f.notGivenNines, f.leagueNassau), cards.facts, golfAsk, completingWithoutAnIndex(f.notWorkedOut), golfAsk ? "" : cards.tail, unwon && `${unwon} You can still name a winner afterwards.`].filter(Boolean).join(" ");
   return ask ? { ask } : null;
 }
 
@@ -1904,7 +1922,7 @@ export function launchDialogOf(st: TournamentStatus, launched: boolean): LaunchC
  * launch dialog says from the whole status.
  */
 export function setupFlowOf(f: SetupSideFacts): SetupFlow | null {
-  const st = tournamentStatus({ ...f, today: "", knockout: null, cupDecided: null, cupSettles: null, unwonContests: [], halvedNines: [], notGivenNines: [], notWorkedOut: ALL_WORKED_OUT, review: { pendingConfirmations: 0, disputed: 0 } });
+  const st = tournamentStatus({ ...f, today: "", knockout: null, cupDecided: null, cupSettles: null, unwonContests: [], halvedNines: [], notGivenNines: [], openCards: [], notWorkedOut: ALL_WORKED_OUT, review: { pendingConfirmations: 0, disputed: 0 } });
   return flowFromStatus(st, isLaunched(f.status));
 }
 

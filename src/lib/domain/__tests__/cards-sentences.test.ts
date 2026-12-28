@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { cardsSentences, roundCloseCheck, type CardsOfARound } from "../tournament-status";
+import { cardsSentences, roundCloseCheck, statusRequestOf, tournamentStatus, type CardsOfARound, type RoundFacts, type TournamentFacts } from "../tournament-status";
+import { facts, launched, round as roundFacts } from "./tournament-facts-fixtures";
 
 /**
  * THE SENTENCES ABOUT THE CARDS A CLOSE CLOSES OVER, held to the UX Writer's signed words of 28 Dec 2026 (section 1,
@@ -137,5 +138,51 @@ describe("Make results final: every sentence names its round (F1 to F11)", () =>
   it("each round's sentence uses its own round's word where one is approved by staff and the other signed by players", () => {
     const said = cardsSentences([round({ unsigned: ["Abe Hill"], staffApproves: true }), round({ label: "Round 2", unsigned: ["Bea Ode"] })], "final").facts;
     expect(said).toBe("Abe Hill’s card for Round 1 isn’t approved yet and will count as it stands. Bea Ode’s card for Round 2 isn’t signed yet and will count as it stands.");
+  });
+});
+
+/**
+ * THE WHOLE QUESTION AT MAKE RESULTS FINAL (the design's amendments A3, A13 and A14). The cards' facts come before the golf
+ * sentence, which stays word for word; what the press does to the cards' rounds is said only when the golf gave no sentence;
+ * and with no card to name the question is the string it was.
+ */
+describe("Make results final: the cards join the question it already asks", () => {
+  const open = (rounds: RoundFacts[], more: Partial<TournamentFacts> = {}) => tournamentStatus(launched(facts({ rounds, ...more })));
+  const ONE_OPEN = [roundFacts({ id: "r1", position: 0, hasResult: true })];
+  const NO_SCORES = "Round 2 has no scores. Completing will close it as not played, and results will be decided on the rounds played.";
+
+  it("one open round, one unsigned card: the fact, then what the press closes, and no question mark", () => {
+    const st = open(ONE_OPEN, { openCards: [{ label: "Round 1", short: [], unsigned: ["Abe Hill"], staffApproves: false }] });
+    expect(st.refusals.complete).toBeNull();
+    expect(st.asks.complete).toBe("Abe Hill’s card for Round 1 isn’t signed yet and will count as it stands. Making the results final closes Round 1.");
+    expect(statusRequestOf(st, "live", "completed")).toEqual({ kind: "complete", asks: st.asks.complete });
+  });
+
+  it("with a round nobody played: the cards first, then that round's sentence word for word, and the cards' own act is not said twice", () => {
+    const rounds = [...ONE_OPEN, roundFacts({ id: "r2", position: 1 })];
+    const st = open(rounds, { openCards: [{ label: "Round 1", short: ["Cy Park"], unsigned: ["Abe Hill", "Bea Ode"], staffApproves: false }] });
+    expect(st.asks.complete).toBe(
+      `Cy Park’s card for Round 1 has a hole with no score, so that player will have no place in it. Abe Hill’s and Bea Ode’s cards for Round 1 aren’t signed yet and will count as they stand. ${NO_SCORES}`,
+    );
+    expect(st.asks.complete).not.toContain("Making the results final closes");
+  });
+
+  it("CONTROL: no card to name, and the older questions are the strings they were", () => {
+    expect(open([...ONE_OPEN, roundFacts({ id: "r2", position: 1 })]).asks.complete).toBe(NO_SCORES);
+    expect(open(ONE_OPEN).asks.complete).toBeNull();
+    expect(open(ONE_OPEN, { openCards: [{ label: "Round 1", short: [], unsigned: [], staffApproves: true }] }).asks.complete).toBeNull();
+  });
+
+  it("a contest nobody won is said after the cards and what the press closes, with its own last sentence", () => {
+    const st = open(ONE_OPEN, { openCards: [{ label: "Round 1", short: [], unsigned: ["Abe Hill"], staffApproves: true }], unwonContests: ["Long drive"] });
+    expect(st.asks.complete).toBe(
+      "Abe Hill’s card for Round 1 isn’t approved yet and will count as it stands. Making the results final closes Round 1. Nobody is named as the winner of Long drive, so every stake in it goes back. You can still name a winner afterwards.",
+    );
+  });
+
+  it("a dispute is still refused, and nothing is asked", () => {
+    const st = open(ONE_OPEN, { openCards: [{ label: "Round 1", short: [], unsigned: ["Abe Hill"], staffApproves: false }], review: { pendingConfirmations: 0, disputed: 1 } });
+    expect(st.refusals.complete).not.toBeNull();
+    expect(st.asks.complete).toBeNull();
   });
 });
