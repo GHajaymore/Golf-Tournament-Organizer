@@ -175,6 +175,21 @@ describe("one reader of a file, and no second one (K4-A, 27 Dec 2026)", () => {
     expect(reader).toMatch(/export function doubledColumns\(table: CsvTable\)[\s\S]*?duplicateColumns\(table\)/);
   });
 
+  it("12,4 not quoted on a line that is not too long is one answer: the readers ask it, and the three importing places say it through one saying", () => {
+    const roster = readSource("src", "app", "actions", "roster.ts");
+    const entries = readSource("src", "app", "actions", "tournament.ts");
+    // The answer is asked by the one place both cell readers take a row through, so no importer can read a struck cell by another road.
+    expect(reader).toMatch(/function cellsRead\(table: CsvTable, row: string\[\]\)[^}]*commaInHandicap\(table, row\)/);
+    expect(reader.match(/const written = cellsRead\(table, row\);/g), "cell and cellHolding").toHaveLength(2);
+    // Each importing place asks the same answer for what it names, and says it through the one saying.
+    expect(roster.match(/\bcommaInHandicap\(/g), "the member import").toHaveLength(1);
+    expect(entries.match(/\bcommaInHandicap\(/g), "Check the list, and the entry import").toHaveLength(2);
+    expect(roster.match(/\bcommaHandicapsSay\(/g), "the member import").toHaveLength(1);
+    expect(entries.match(/\bcommaHandicapsSay\(/g), "Check the list, and the entry import").toHaveLength(2);
+    // And the plan of an entry list reads its cells through the readers, never the row itself.
+    expect(readSource("src", "lib", "domain", "csv-signups.ts").match(/\bcols\[/g) ?? [], "csv-signups.ts: a cell read past the readers").toEqual([]);
+  });
+
   it("the three screens say what could not be read through one saying", () => {
     for (const parts of [["src", "components", "RosterClient.tsx"], ["src", "components", "EntryListAnswer.tsx"], ["src", "components", "RegistrationClient.tsx"]]) {
       const src = readSource(...parts);

@@ -212,6 +212,52 @@ export function parseCsv(csv: string): CsvTable | null {
   };
 }
 
+/** A handicap that may be written with a comma: the whole number read, the one digit in the next cell, and whether the app is sure. */
+interface CommaHandicap {
+  /** The column of the handicap cell; the digit is in the next. */
+  at: number;
+  read: string;
+  next: string;
+  /** True: the two cells are not read at all. False: read as today, and she is asked to check. */
+  sure: boolean;
+}
+
+/**
+ * 12,4 NOT QUOTED IN A COMMA FILE, ON A LINE THAT IS NOT TOO LONG (Golf Product Lead, 28 Dec 2026, no. 5). `zz-Bea,12,4,` under
+ * Name, Handicap, Phone is three values, so `tooManyValues` lets it by: she was 12 with a phone of "4", and 12 for 12.4 went into
+ * strokes without a word. No file is refused and no line is left out. ONE answer, for every importer of people:
+ *
+ *   a whole-number handicap, the very next cell one digit alone,    SURE: a lone digit is never an address or a number to ring. Neither
+ *   and that cell under Email or Phone                              cell is read (`cell` and `cellHolding` below give a blank for both),
+ *                                                                   so she goes in with no handicap, and is named.
+ *   the same two cells under any other heading, on a line whose     NOT SURE: read as today, and named to be checked.
+ *   last cell is empty or that is shorter than the headings
+ *   anything else                                                   read as today, and nothing is said: `12,0412345678`, or a full line.
+ *
+ * Only in a file separated by commas: in any other, 12,4 is one cell and is read as 12.4.
+ */
+export function commaInHandicap(table: CsvTable, row: string[]): CommaHandicap | null {
+  if (table.delimiter !== ",") return null;
+  for (let at = 0; at + 1 < table.columns.length; at += 1) {
+    if (table.columns[at] !== "handicap") continue;
+    const read = (row[at] ?? "").trim();
+    const next = (row[at + 1] ?? "").trim();
+    if (!/^\+?\d{1,2}$/.test(read) || !/^\d$/.test(next)) continue;
+    const under = table.columns[at + 1];
+    if (under === "email" || under === "phone") return { at, read, next, sure: true };
+    const short = row.length < table.columns.length || (row[row.length - 1] ?? "").trim() === "";
+    return short ? { at, read, next, sure: false } : null;
+  }
+  return null;
+}
+
+/** A row's cells as every reader takes them: trimmed, and the two a comma was surely written in (`commaInHandicap`) as blanks. */
+function cellsRead(table: CsvTable, row: string[]): (i: number) => string {
+  const comma = commaInHandicap(table, row);
+  const out = comma?.sure ? comma.at : -2;
+  return (i) => (i === out || i === out + 1 ? "" : (row[i] ?? "").trim());
+}
+
 /**
  * Reads a field from a row, trimmed, or "" when the column is absent.
  *
@@ -226,21 +272,23 @@ export function parseCsv(csv: string): CsvTable | null {
  * "no value" still reads as "".
  */
 export function cell(table: CsvTable, row: string[], field: string): string {
+  const written = cellsRead(table, row);
   let first = -1;
   for (let i = 0; i < table.columns.length; i += 1) {
     if (table.columns[i] !== field) continue;
     if (first === -1) first = i;
-    const value = (row[i] ?? "").trim();
+    const value = written(i);
     if (value) return value;
   }
-  return first === -1 ? "" : (row[first] ?? "").trim();
+  return first === -1 ? "" : written(first);
 }
 
 /** The first of a field's columns whose cell `holds` something, trimmed, or "". */
 function cellHolding(table: CsvTable, row: string[], field: string, holds: (value: string) => boolean): string {
+  const written = cellsRead(table, row);
   for (let i = 0; i < table.columns.length; i += 1) {
     if (table.columns[i] !== field) continue;
-    const value = (row[i] ?? "").trim();
+    const value = written(i);
     if (holds(value)) return value;
   }
   return "";
@@ -328,17 +376,29 @@ export function duplicateColumns(table: CsvTable): string[] {
 }
 
 /**
- * The facts an import must never guess between, in the words the refusal uses. A contact detail or a handicap figure reaches a person
- * (a call on the morning, a code sent, strokes given), so picking one of two is a wrong fact stored. Other doubled headings are left
- * to `cell`: "Name" beside a "Member" yes/no column, or "Membership" beside "Category", are ordinary club exports that import
- * correctly, and refusing them would turn away files that are read today (draft #1678, 9 Dec 2026).
+ * The facts an import must never guess between, in the words the refusal uses: every column that reaches a person or decides strokes,
+ * or says who she is. A contact detail or a handicap figure reaches a person (a call on the morning, a code sent, strokes given); a
+ * tee picked from the wrong column is a whole field's worth of wrong strokes, a gender chooses the women's set, and a member number
+ * says which member she is (Golf Product Lead, 28 Dec 2026, b, no. 2). So picking one of two is a wrong fact stored. Other doubled
+ * headings are left to `cell`: "Membership" beside "Category" is an ordinary club export that imports correctly, and refusing it
+ * would turn away files that are read today (draft #1678, 9 Dec 2026). A doubled name is read as today and SAID (`doubledColumns`).
  */
 const NEVER_GUESSED: Record<string, string> = {
   phone: "a phone number",
   email: "an email address",
   handicap: "a handicap",
   ghin: "a handicap ID",
+  preferredTee: "a tee",
+  memberNumber: "a member number",
+  gender: "a gender",
 };
+
+/**
+ * WHETHER A CELL OF A DOUBLED COLUMN HOLDS ANYTHING. Asked of the one list (`saysNothing`), and for a handicap ID of the ID's own
+ * reader (`idKey`): a column of zeros holds no ID, so "GHIN" of 0 down the file beside a filled "Handicap ID" is read and said, never
+ * refused (Golf Product Lead, 28 Dec 2026, b, no. 4). Only the ID: a handicap of 0 is scratch and holds something.
+ */
+const holdsAnything = (field: string, value: string): boolean => (field === "ghin" ? idKey(value) !== "" : !saysNothing(value));
 
 /** The longest heading a sentence gives back. A file comes from somebody else's system: what it wrote is echoed as text, and only so much. */
 const HEADING_SHOWN_MAX = 40;
@@ -358,16 +418,27 @@ const listed = (items: string[]): string => (items.length < 2 ? items.join("") :
  *                                                              export Phone, Mobile and Home phone side by side with one empty.
  *   none holds anything                                        nothing was used, so nothing is said.
  *
- * "Holds anything" is asked of the one list (`saysNothing`): N/A down a column is nothing in it.
+ * "Holds anything" is `holdsAnything`: N/A down a column is nothing in it, and neither is a handicap ID of zeros.
+ *
+ * TWO NAME COLUMNS are never refused: "Name" beside "Member" (yes or no) is an ordinary club export. Where more than one holds
+ * anything the file is read as today (`cell`: the first that holds something on each line) and it is said which was used for names.
  */
 export function doubledColumns(table: CsvTable): { refusal: string | null; said: string[] } {
   const said: string[] = [];
   for (const field of duplicateColumns(table)) {
     const what = NEVER_GUESSED[field];
-    if (!what) continue;
+    if (!what && field !== "name") continue;
     const at = table.columns.flatMap((c, i) => (c === field ? [i] : []));
     const name = (i: number) => shownHeading(table.headers[i] || field);
-    const holding = at.filter((i) => table.rows.some((row) => !saysNothing(row[i] ?? "")));
+    const holding = at.filter((i) => table.rows.some((row) => holdsAnything(field, row[i] ?? "")));
+    if (!what) {
+      // Names: read as today, and said. The first of them that holds anything is the one `cell` takes.
+      if (holding.length > 1) {
+        const rest = holding.slice(1).map((i) => `"${name(i)}"`);
+        said.push(`"${name(holding[0])}" was used for names. ${listed(rest)} ${rest.length === 1 ? "was not read as a name" : "were not read as names"}.`);
+      }
+      continue;
+    }
     if (holding.length > 1) {
       return {
         refusal:

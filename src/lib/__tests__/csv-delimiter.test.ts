@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { delimiterOf, splitCsvLine, parseCsv, handicapCell, tooManyValues, doubledColumns, nameFrom } from "@/lib/csv";
+import { delimiterOf, splitCsvLine, parseCsv, handicapCell, tooManyValues, doubledColumns, nameFrom, commaInHandicap, saidCell, emailCell, handicapIdCell, memberNumberCell } from "@/lib/csv";
 import { parseHandicapInput } from "@/lib/domain/registration-intake";
-import { inOneLine, lineSaid, linesSaid, tooManyValuesSay, unreadFiguresSay, type LineSaid } from "@/lib/domain/left-out-words";
+import { commaHandicapsSay, commaLine, inOneLine, lineSaid, linesSaid, tooManyValuesSay, unreadFiguresSay, type LineSaid } from "@/lib/domain/left-out-words";
 
 /**
  * A MEMBER OR ENTRY FILE AS A CLUB REALLY HAS IT (K4-A, row N2; Golf Product Lead rulings of 27 Dec 2026, nos. 8, 9 and 10).
@@ -272,8 +272,12 @@ describe("one fact in two columns (cases 15 and 16; ruling 10)", () => {
   });
 
   it("other doubled headings are left to the reader, as club exports carry them", () => {
-    // "Member" is a name heading; a Y/N column under it beside "Name" imports correctly today, and so do Membership beside Category.
-    expect(doubledColumns(table("Name,Member,Email\nzz-Tom Example,Y,t@example.invalid"))).toEqual({ refusal: null, said: [] });
+    // "Member" is a name heading; a Y/N column under it beside "Name" imports correctly today, and is never refused. Since 28 Dec it
+    // is said which of the two was used for names. Membership beside Category decides no strokes and reaches nobody: nothing.
+    expect(doubledColumns(table("Name,Member,Email\nzz-Tom Example,Y,t@example.invalid"))).toEqual({
+      refusal: null,
+      said: ['"Name" was used for names. "Member" was not read as a name.'],
+    });
     expect(doubledColumns(table("Name,Membership,Category\nzz-Tom,Full,Member"))).toEqual({ refusal: null, said: [] });
   });
 
@@ -283,5 +287,169 @@ describe("one fact in two columns (cases 15 and 16; ruling 10)", () => {
     // A heading the matcher knows is never long, so the cap is asked of the function that makes the words.
     const wide = { ...t, headers: ["Name", "P".repeat(200), "Mobile"] };
     expect(doubledColumns(wide).refusal).toContain(`"${"P".repeat(40)}…" and "Mobile"`);
+  });
+});
+
+/**
+ * THE COLUMNS THAT DECIDE STROKES OR SAY WHO SHE IS ARE NEVER GUESSED EITHER (Golf Product Lead, 28 Dec 2026, b, no. 2). A tee picked
+ * from the wrong column is a whole field's worth of wrong strokes with nothing said. Each expectation is the ruling's own hard case,
+ * with the sentence written out by hand: ruling 10's words, and "a tee", "a member number", "a gender" for the fact.
+ */
+describe("a tee, a member number or a gender in two columns (ruling of 28 Dec, b, no. 2)", () => {
+  const refused = (a: string, b: string, what: string) =>
+    `The columns "${a}" and "${b}" both give ${what}, so nothing was imported: we will not guess which is right. Delete the column you do not want and upload the file again.`;
+  /** Forty lines, zz-Bea first, each line made by `cells` from its place in the file. */
+  const forty = (heading: string, cells: (i: number) => string) =>
+    table([heading, ...Array.from({ length: 40 }, (_, i) => `${i === 0 ? "zz-Bea" : `zz-P${i}`},${cells(i)}`)].join("\n"));
+
+  it("Tee and Preferred tee, White in one and Red in the other: refused, nothing imported, both headings named", () => {
+    expect(doubledColumns(table("Name,Tee,Preferred tee\nzz-Bea,White,Red"))).toEqual({ refusal: refused("Tee", "Preferred tee", "a tee"), said: [] });
+  });
+
+  it("Tee beside a Default tee that is empty in all forty lines: read, said, and zz-Bea is on White", () => {
+    const t = forty("Name,Tee,Default tee", (i) => `${i % 2 ? "Yellow" : "White"},`);
+    expect(doubledColumns(t)).toEqual({ refusal: null, said: ["Default tee has nothing in it, so Tee was used."] });
+    expect(saidCell(t, t.rows[0], "preferredTee")).toBe("White");
+  });
+
+  it("Member number beside a Member ID filled in one line of forty: refused, both headings named", () => {
+    // The eighth person (i = 7, line 9 of the file: the heading is line 1) holds 0412 in one column and 9001 in the other. Every other Member ID is empty.
+    const t = forty("Name,Member number,Member ID", (i) => `${String(405 + i).padStart(4, "0")},${i === 7 ? "9001" : ""}`);
+    expect(t.rows[7]).toEqual(["zz-P7", "0412", "9001"]);
+    expect(doubledColumns(t)).toEqual({ refusal: refused("Member number", "Member ID", "a member number"), said: [] });
+    // CONTROL: without that one cell the same file is read, and the number is the first column's.
+    const one = forty("Name,Member number,Member ID", (i) => `${String(405 + i).padStart(4, "0")},`);
+    expect(doubledColumns(one)).toEqual({ refusal: null, said: ["Member ID has nothing in it, so Member number was used."] });
+    expect(memberNumberCell(one, one.rows[7])).toBe("0412");
+  });
+
+  it("Gender and Sex, both filled: refused in its own words; one of them N/A down the file: read and said", () => {
+    expect(doubledColumns(table("Name,Gender,Sex\nzz-Bea,F,Female\nzz-Cal,M,Male")).refusal).toBe(refused("Gender", "Sex", "a gender"));
+    expect(doubledColumns(table("Name,Gender,Sex\nzz-Bea,N/A,Female\nzz-Cal,,Male"))).toEqual({ refusal: null, said: ["Gender has nothing in it, so Sex was used."] });
+  });
+
+  it("Name beside Member with Yes and No under it: read as today, zz-Bea is named zz-Bea, and the line said names both headings", () => {
+    const t = table("Name,Member\nzz-Bea,Yes\nzz-Cal,No");
+    expect(doubledColumns(t)).toEqual({ refusal: null, said: ['"Name" was used for names. "Member" was not read as a name.'] });
+    expect(t.rows.map((row) => nameFrom(t, row))).toEqual(["zz-Bea", "zz-Cal"]);
+  });
+
+  it("three name columns that all hold something are said together; a second name column with nothing in it says nothing", () => {
+    expect(doubledColumns(table("Name,Member,Player\nzz-Bea,Yes,B")).said).toEqual(['"Name" was used for names. "Member" and "Player" were not read as names.']);
+    expect(doubledColumns(table("Name,Member\nzz-Bea,\nzz-Cal,"))).toEqual({ refusal: null, said: [] });
+  });
+});
+
+/**
+ * A HANDICAP ID COLUMN OF ZEROS HOLDS NO ID (Golf Product Lead, 28 Dec 2026, b, no. 4). "Holds anything" is asked of the ID's own
+ * reader (`idKey`) for the handicap ID columns only: a handicap of 0 is scratch, and a phone of 0 is as it was.
+ */
+describe("a handicap ID column of zeros beside another (ruling of 28 Dec, b, no. 4)", () => {
+  const REFUSED =
+    'The columns "GHIN" and "Handicap ID" both give a handicap ID, so nothing was imported: we will not guess which is right. Delete the column you do not want and upload the file again.';
+  const forty = (ghin: (i: number) => string, id: (i: number) => string) =>
+    table(["Name,GHIN,Handicap ID", ...Array.from({ length: 40 }, (_, i) => `zz-P${i},${ghin(i)},${id(i)}`)].join("\n"));
+
+  it("GHIN is 0 in all forty lines and Handicap ID is filled: read, and said in ruling 10's words", () => {
+    const t = forty(() => "0", (i) => String(7000001 + i));
+    expect(doubledColumns(t)).toEqual({ refusal: null, said: ["GHIN has nothing in it, so Handicap ID was used."] });
+    // The fourth line's ID is the filled column's: 7000001 + 3.
+    expect(handicapIdCell(t, t.rows[3])).toBe("7000004");
+  });
+
+  it("GHIN is 0 in thirty-nine lines and 1234567 in one: refused, both headings named", () => {
+    expect(doubledColumns(forty((i) => (i === 21 ? "1234567" : "0"), (i) => String(7000001 + i)))).toEqual({ refusal: REFUSED, said: [] });
+  });
+
+  it("GHIN is 0000000 in every line and Handicap ID is empty in every line: read, nobody is given an ID, nothing is said", () => {
+    const t = forty(() => "0000000", () => "");
+    expect(doubledColumns(t)).toEqual({ refusal: null, said: [] });
+    expect(t.rows.map((row) => handicapIdCell(t, row)).filter(Boolean)).toEqual([]);
+  });
+
+  it("only the ID: a handicap of 0 is scratch and holds something, and a phone of 0 is as it was", () => {
+    expect(doubledColumns(table("Name,Handicap,Index\nzz-Tom,0,14.2")).refusal).toContain('"Handicap" and "Index" both give a handicap,');
+    expect(doubledColumns(table("Name,Phone,Mobile\nzz-Tom,0,07700 900222")).refusal).toContain('"Phone" and "Mobile" both give a phone number,');
+  });
+});
+
+/**
+ * 12,4 NOT QUOTED IN A COMMA FILE, ON A LINE THAT IS NOT TOO LONG (Golf Product Lead, 28 Dec 2026, a, no. 5). `zz-Bea,12,4,` under
+ * Name, Handicap, Phone is three values, so it was read: 12 for her 12.4, and a phone of "4". By hand, from the ruling:
+ *   under Email or Phone        a lone digit is never either: no handicap, no such phone or email, and she is named (SURE)
+ *   under any other heading,    read as today, 12, and named to be checked (NOT SURE)
+ *   on a line with an empty last cell or shorter than the headings
+ *   anything else               read as today, and nothing is said
+ */
+describe("12,4 not quoted in a comma file, on a line that is not too long (ruling of 28 Dec, a, no. 5)", () => {
+  const first = (csv: string) => {
+    const t = table(csv);
+    return { t, row: t.rows[0], found: commaInHandicap(t, t.rows[0]) };
+  };
+
+  it("under Phone: sure. No handicap is read, no phone of 4, and the line is not one with too many values", () => {
+    const { t, row, found } = first("Name,Handicap,Phone\nzz-Bea,12,4,");
+    expect(found).toEqual({ at: 1, read: "12", next: "4", sure: true });
+    expect(tooManyValues(t, row)).toBe(false);
+    expect([parseHandicapInput(handicapCell(t, row)), saidCell(t, row, "phone"), nameFrom(t, row)]).toEqual([NONE, "", "zz-Bea"]);
+  });
+
+  it("under Email, on a line with no comma at its end: sure, and the address is a blank, never 4", () => {
+    const { t, row, found } = first("Name,Handicap,Email\nzz-Bea,12,4\nzz-Cal,9,cal@example.invalid");
+    expect(found).toEqual({ at: 1, read: "12", next: "4", sure: true });
+    expect([handicapCell(t, row), emailCell(t, row)]).toEqual(["", ""]);
+    // CONTROL: the next line is read whole.
+    expect([commaInHandicap(t, t.rows[1]), handicapCell(t, t.rows[1]), emailCell(t, t.rows[1])]).toEqual([null, "9", "cal@example.invalid"]);
+  });
+
+  it("a plus handicap written +2,4 under Phone is the same case", () => {
+    expect(first("Name,Handicap,Phone\nzz-Bea,+2,4,").found).toEqual({ at: 1, read: "+2", next: "4", sure: true });
+  });
+
+  it("under any other heading, with the last cell empty or the line short: not sure. Read as today, 12, and found to be named", () => {
+    for (const line of ["zz-Bea,12,4,", "zz-Bea,12,4"]) {
+      const { t, row, found } = first(`Name,Handicap,Tee,Email\n${line}`);
+      expect(found, line).toEqual({ at: 1, read: "12", next: "4", sure: false });
+      expect([parseHandicapInput(handicapCell(t, row)), saidCell(t, row, "preferredTee")], line).toEqual([read(12), "4"]);
+    }
+    // A heading the app does not know is "any other heading" too.
+    expect(first("Name,Handicap,Locker,Email\nzz-Bea,12,4,").found).toEqual({ at: 1, read: "12", next: "4", sure: false });
+  });
+
+  it("anything else is read as today and nothing is found: a real phone, a full line, a figure with its tenths, two digits after it", () => {
+    expect(first("Name,Handicap,Phone\nzz-Bea,12,0412345678").found).toBeNull();
+    expect(first("Name,Handicap,Locker,Tee\nzz-Bea,12,4,White").found).toBeNull();
+    expect(first("Name,Handicap,Phone\nzz-Bea,12.4,4,").found).toBeNull();
+    expect(first("Name,Handicap,Locker,Email\nzz-Bea,12,41,").found).toBeNull();
+    expect(first("Name,Handicap,Phone\nzz-Bea,,4,").found).toBeNull();
+  });
+
+  it("only in a comma file: with semicolons 12;4 is two cells that were meant, and 12,4 is one that is read as 12.4", () => {
+    const { t, row, found } = first("Name;Handicap;Phone\nzz-Bea;12;4;");
+    expect(found).toBeNull();
+    expect([handicapCell(t, row), saidCell(t, row, "phone")]).toEqual(["12", "4"]);
+    expect(figures("Name;Handicap;Phone\nzz-Bea;12,4;")).toEqual([read(12.4)]);
+  });
+
+  it("the ruled words: one left blank, one to check, each with its own line, name and figures", () => {
+    expect(commaHandicapsSay([commaLine(0, "zz-Bea", { read: "12", next: "4", sure: true })])).toEqual([
+      '1 handicap was left blank because it may be written with a comma: line 2 (zz-Bea), read as 12 with "4" in the next cell. If it is 12,4, put it in quotes ("12,4") or save the file with semicolons, then import that line again.',
+    ]);
+    expect(commaHandicapsSay([commaLine(0, "zz-Bea", { read: "12", next: "4", sure: false })])).toEqual([
+      'Check 1 handicap: line 2 (zz-Bea) was read as 12, with "4" in the next cell. If it is 12,4, put it in quotes ("12,4") or save the file with semicolons, then import that line again.',
+    ]);
+    // The sixth data row is line 7, and it is told its own figures: 9,7, never somebody else's 12,4.
+    expect(commaHandicapsSay([commaLine(5, "zz-Cal", { read: "9", next: "7", sure: true })])[0]).toContain('line 7 (zz-Cal), read as 9 with "7" in the next cell. If it is 9,7, put it in quotes ("9,7")');
+    expect(commaHandicapsSay([])).toEqual([]);
+  });
+
+  it("more than five: the first five, then and N more; and the blank ones are said before the ones to check", () => {
+    // Six left blank on lines 2 to 7, read as 10 to 15 with 1 to 6 after them; one to check on line 9.
+    const six = Array.from({ length: 6 }, (_, i) => commaLine(i, `zz-P${i}`, { read: String(10 + i), next: String(i + 1), sure: true }));
+    const said = commaHandicapsSay([...six, commaLine(7, "zz-Dee", { read: "20", next: "1", sure: false })]);
+    expect(said).toEqual([
+      '6 handicaps were left blank because they may be written with a comma: line 2 (zz-P0), read as 10 with "1" in the next cell; line 3 (zz-P1), read as 11 with "2" in the next cell; line 4 (zz-P2), read as 12 with "3" in the next cell; line 5 (zz-P3), read as 13 with "4" in the next cell; line 6 (zz-P4), read as 14 with "5" in the next cell and 1 more. If a handicap is written with a comma, such as 12,4, put it in quotes ("12,4") or save the file with semicolons, then import those lines again.',
+      'Check 1 handicap: line 9 (zz-Dee) was read as 20, with "1" in the next cell. If it is 20,1, put it in quotes ("20,1") or save the file with semicolons, then import that line again.',
+    ]);
   });
 });

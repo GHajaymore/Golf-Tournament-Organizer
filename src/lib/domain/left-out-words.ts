@@ -219,6 +219,48 @@ export function tooManyValuesSay(lines: LinesSaid, at: "import" | "check"): stri
   return `${lead} more values than headings: ${list}. If a handicap is written with a comma, such as 12,4, put it in quotes ("12,4") or save the file with semicolons, ${then}. If a line has a tick or a note to the right of the table, give that column a heading or clear it.`;
 }
 
+/** A line whose handicap may be written with a comma: what was read, and the one digit in the next cell (`commaInHandicap` in csv.ts). */
+export interface CommaLine {
+  line: number;
+  name: string;
+  read: string;
+  next: string;
+  /** True: the handicap was left blank. False: it was read, and is to be checked. */
+  sure: boolean;
+}
+
+/** One such line to name, from its place among the file's data rows, as `lineSaid` numbers it. */
+export function commaLine(row: number, name: string, found: { read: string; next: string; sure: boolean }): CommaLine {
+  return { line: row + 2, name: cut(name.trim(), NAME_SHOWN_MAX), read: found.read, next: found.next, sure: found.sure };
+}
+
+/**
+ * 12,4 NOT QUOTED IN A COMMA FILE, ON A LINE THAT IS NOT TOO LONG, IS SAID (Golf Product Lead, 28 Dec 2026, no. 5). The ruled words,
+ * the same before the import and after it, for every importer of people: first the handicaps left blank because the app is sure, then
+ * the ones read as today that she is asked to check. One sentence each, the first five lines and a count of the rest. One line is
+ * told its own two figures; several are told the rule. Nothing where there is none.
+ */
+export function commaHandicapsSay(found: readonly CommaLine[]): string[] {
+  const who = (l: CommaLine): string => (l.name ? `line ${l.line} (${l.name})` : `line ${l.line}`);
+  const say = (sure: boolean): string[] => {
+    const all = found.filter((l) => l.sure === sure);
+    if (all.length === 0) return [];
+    const one = all.length === 1;
+    const first = all.slice(0, LINES_IN_SIGHT);
+    const more = all.length > first.length ? ` and ${all.length - first.length} more` : "";
+    const lead = sure
+      ? `${all.length} ${one ? "handicap was left blank because it" : "handicaps were left blank because they"} may be written with a comma: `
+      : `Check ${all.length} ${one ? "handicap" : "handicaps"}: `;
+    const lines = first.map((l) => (sure ? `${who(l)}, read as ${l.read} with "${l.next}" in the next cell` : `${who(l)} was read as ${l.read}, with "${l.next}" in the next cell`));
+    const figure = `${all[0].read},${all[0].next}`;
+    const then = one
+      ? `If it is ${figure}, put it in quotes ("${figure}") or save the file with semicolons, then import that line again.`
+      : 'If a handicap is written with a comma, such as 12,4, put it in quotes ("12,4") or save the file with semicolons, then import those lines again.';
+    return [`${lead}${lines.join("; ")}${more}. ${then}`];
+  };
+  return [...say(true), ...say(false)];
+}
+
 /** The whole sentence as text, where it is not drawn (`SignupResult.said`). */
 export function inOneLine(say: NamesSay): string {
   return `${say.lead}${say.names.join(", ")}${say.tail}`;

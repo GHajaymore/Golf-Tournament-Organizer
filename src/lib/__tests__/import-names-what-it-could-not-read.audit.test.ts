@@ -32,6 +32,10 @@ import { MARK, at, cleanup, secretary, club, asTheSecretary, hold, type Club } f
  * was dropped without a word and the player was added with none; a line whose handicap was written 12,4 in a comma file was read with
  * the 12 as the handicap, which is 0.4 of a stroke too few and nobody asked.
  *
+ * And since 28 Dec 2026 (rulings a no. 5, b nos. 2 and 4): 12,4 not quoted on a line that is not too long is said, and under Email or
+ * Phone the handicap is left blank; a tee, a member number or a gender in two columns is refused as a phone is; two name columns are
+ * read as before and it is said; a handicap ID column of zeros holds no ID. And case 18, a file sent after the field has closed.
+ *
  * Every expectation is worked by hand from the file as written: line numbers as a spreadsheet numbers them (the heading is line 1),
  * the index range from the Rules of Handicapping (54.0 at most; the app's own lower limit is plus 10, held as ten below scratch).
  * A club of its own for each row. Everybody is invented, every address `@example.invalid`.
@@ -98,6 +102,25 @@ const SIX = ["A", "B", "C", "D", "E", "F"];
 const sixFile = (label: string) => lines("Name,Email,Handicap", ...SIX.map((who, i) => `${n(who)},${at(`${label}-${who.toLowerCase()}`)},x${i}`));
 const SIX_UNREAD = { count: 6, first: SIX.slice(0, 5).map((who, i) => said(i + 2, who, `x${i}`)) };
 
+/**
+ * THE RULINGS OF 28 DEC 2026 (a, no. 5; b, nos. 2 and 4), in the words a secretary reads. Each is written out by hand from the ruling,
+ * with the line as a spreadsheet numbers it (the heading is line 1, so the first person is line 2) and the name as the file gives it.
+ */
+const TAIL = 'If it is 12,4, put it in quotes ("12,4") or save the file with semicolons, then import that line again.';
+const leftBlank = (who: string) =>
+  `1 handicap was left blank because it may be written with a comma: line 2 (${n(who)}), read as 12 with "4" in the next cell. ${TAIL}`;
+const toCheck = (who: string) => `Check 1 handicap: line 2 (${n(who)}) was read as 12, with "4" in the next cell. ${TAIL}`;
+const TWO_TEES =
+  'The columns "Tee" and "Preferred tee" both give a tee, so nothing was imported: we will not guess which is right. Delete the column you do not want and upload the file again.';
+const NAMES_SAID = '"Name" was used for names. "Member" was not read as a name.';
+/** What the field rule answers a list once the tournament is published, and once it is completed (`fieldChangeAllowed`, "bulk"). */
+const PUBLISHED =
+  "Importing a list or removing several players at once is locked once the tournament is published. Withdraw players one at a time, or ask an Organizer to make a committee correction to the field on the dashboard.";
+const COMPLETED = "The tournament is completed, so its field is as it finished. An Organizer can reopen it on the dashboard.";
+/** One member as stored, by the name the file gave. */
+const memberNamed = (c: Club, who: string) =>
+  prisma.member.findFirst({ where: { organizationId: c.orgId, name: n(who) }, select: { handicap: true, handicapSource: true, phone: true, email: true, ghin: true, preferredTee: true } });
+
 describe("the member import", () => {
   it("cases 1 and 2: a file separated by semicolons, and the same with tabs, is read: one member, index 12.4", async () => {
     for (const [sep, label] of [[";", "semi"], ["\t", "tab"]] as const) {
@@ -148,6 +171,43 @@ describe("the member import", () => {
     expect(r.error).toBeUndefined();
     expect([r.imported, r.skippedInvalid, r.unread, r.tooManyValues]).toEqual([1, 1, undefined, undefined]);
     expect(await membersOf(c)).toEqual({ Moe: 11 });
+  });
+
+  it("12,4 not quoted, under Phone, on a line that is not too long: she is saved with no handicap and no phone of 4, and named", async () => {
+    const c = await aClub("members comma sure");
+    // Bea's line is three values under three headings (the last cell is empty), so it is not left out: 12 was her handicap, 4 her phone.
+    const r = await importCsvMembers(lines("Name,Handicap,Phone", `${n("Bea")},12,4,`, `${n("Cal")},9.1,07700 900123`));
+    expect(r.error).toBeUndefined();
+    expect([r.imported, r.skippedInvalid, r.unread, r.tooManyValues, r.columnsSaid]).toEqual([2, 0, undefined, undefined, [leftBlank("Bea")]]);
+    expect(await membersOf(c)).toEqual({ Bea: "no index", Cal: 9.1 });
+    expect((await memberNamed(c, "Bea"))?.phone).toBe("");
+    expect((await memberNamed(c, "Cal"))?.phone).toBe("07700 900123");
+  });
+
+  it("the same two cells under another heading, the last cell empty: read as today, 12, and she is asked to check it", async () => {
+    const c = await aClub("members comma check");
+    const r = await importCsvMembers(lines("Name,Handicap,Tee,Email", `${n("Dee")},12,4,`));
+    expect(r.error).toBeUndefined();
+    expect([r.imported, r.unread, r.columnsSaid]).toEqual([1, undefined, [toCheck("Dee")]]);
+    expect(await memberNamed(c, "Dee")).toMatchObject({ handicap: 12, handicapSource: "manual", preferredTee: "4", email: "" });
+  });
+
+  it("a line left out for its email is not named for its comma either: nothing of it was left blank", async () => {
+    const c = await aClub("members comma left out");
+    const r = await importCsvMembers(lines("Name,Email,Handicap,Phone", `${n("Moe")},${at("m-moe2")},11.0,`, `${n("Nan")},not-an-address,12,4,`));
+    expect(r.error).toBeUndefined();
+    expect([r.imported, r.skippedInvalid, r.columnsSaid]).toEqual([1, 1, undefined]);
+    expect(await membersOf(c)).toEqual({ Moe: 11 });
+  });
+
+  it("Tee and Preferred tee both filled: refused, nobody is saved; a handicap ID column of zeros beside a filled one: read and said", async () => {
+    const c = await aClub("members two tees");
+    const refused = await importCsvMembers(lines("Name,Tee,Preferred tee", `${n("Bea")},White,Red`));
+    expect([refused.error, refused.imported]).toEqual([TWO_TEES, 0]);
+    expect(await membersOf(c)).toEqual({});
+    const read = await importCsvMembers(lines("Name,GHIN,Handicap ID", `${n("Gus")},0,7000001`, `${n("Hal")},0,7000002`));
+    expect([read.error, read.imported, read.columnsSaid]).toEqual([undefined, 2, ["GHIN has nothing in it, so Handicap ID was used."]]);
+    expect([(await memberNamed(c, "Gus"))?.ghin, (await memberNamed(c, "Hal"))?.ghin]).toEqual(["7000001", "7000002"]);
   });
 
   it("case 7: a file of nothing is refused in today's words; a heading with no rows adds nobody and says nothing new", async () => {
@@ -218,6 +278,95 @@ describe("the entry list: Check the list and the import say the same", () => {
     const r = await importCsvSignups(file);
     expect([r.imported, r.skippedDuplicates, r.unread]).toEqual([0, 1, undefined]);
     expect(await fieldOf(c)).toEqual({ Max: 9.9 });
+  });
+
+  it("12,4 not quoted, under Email: Check the list and the import say the same; she is entered with no handicap and no address of 4", async () => {
+    const c = await aClub("entries comma sure");
+    const file = lines("Name,Handicap,Email", `${n("Bea")},12,4`, `${n("Cal")},9.1,${at("e-cal2")}`);
+    const seen = await previewCsvSignups(file);
+    expect(seen.ok && [seen.rows.map((row) => [row.name, row.email, row.skip]), seen.unread, seen.tooManyValues, seen.columnsSaid]).toEqual([
+      [[n("Bea"), "", null], [n("Cal"), expect.any(String), null]],
+      undefined,
+      undefined,
+      [leftBlank("Bea")],
+    ]);
+    const r = await importCsvSignups(file);
+    expect([r.error, r.imported, r.skippedInvalid, r.unread, r.columnsSaid]).toEqual([undefined, 2, 0, undefined, [leftBlank("Bea")]]);
+    expect(await fieldOf(c)).toEqual({ Bea: "no index", Cal: 9.1 });
+    const bea = await prisma.player.findFirst({ where: { eventId: c.eventId, name: n("Bea") }, select: { email: true, phone: true } });
+    expect(bea).toEqual({ email: "", phone: "" });
+  });
+
+  it("the same two cells under another heading: entered on 12 as today, and both ask her to check it in the same words", async () => {
+    const c = await aClub("entries comma check");
+    const file = lines("Name,Handicap,Locker,Email", `${n("Dee")},12,4,`);
+    const seen = await previewCsvSignups(file);
+    expect(seen.ok && [seen.rows.map((row) => row.skip), seen.columnsSaid]).toEqual([[null], [toCheck("Dee")]]);
+    const r = await importCsvSignups(file);
+    expect([r.error, r.imported, r.columnsSaid]).toEqual([undefined, 1, [toCheck("Dee")]]);
+    expect(await fieldOf(c)).toEqual({ Dee: 12 });
+  });
+
+  it("a row already in the field is not named for its comma: nothing of his was written", async () => {
+    const c = await aClub("entries comma in field");
+    await prisma.player.create({ data: { eventId: c.eventId, name: n("Max"), email: at("e-max2"), handicap: 9.9, seed: 1, status: "confirmed" } });
+    const file = lines("Name,Email,Handicap,Phone", `${n("Max")},${at("e-max2")},12,4,`);
+    const seen = await previewCsvSignups(file);
+    expect(seen.ok && [seen.rows.map((row) => row.skip), seen.columnsSaid]).toEqual([["duplicate"], undefined]);
+    const r = await importCsvSignups(file);
+    expect([r.imported, r.skippedDuplicates, r.columnsSaid]).toEqual([0, 1, undefined]);
+    expect(await fieldOf(c)).toEqual({ Max: 9.9 });
+  });
+
+  it("Tee and Preferred tee both filled: refused by both in the same words, and nobody is entered or put on Members", async () => {
+    const c = await aClub("entries two tees");
+    const file = lines("Name,Tee,Preferred tee", `${n("Bea")},White,Red`);
+    const seen = await previewCsvSignups(file);
+    expect(seen).toEqual({ ok: false, error: TWO_TEES });
+    expect((await importCsvSignups(file)).error).toBe(TWO_TEES);
+    expect([await fieldOf(c), await membersOf(c)]).toEqual([{}, {}]);
+  });
+
+  it("Name beside Member with Yes under it: read as today, she is entered under her name, and both say which column was used", async () => {
+    const c = await aClub("entries two names");
+    const file = lines("Name,Member,Handicap", `${n("Bea")},Yes,12.4`);
+    const seen = await previewCsvSignups(file);
+    expect(seen.ok && [seen.rows.map((row) => row.name), seen.columnsSaid]).toEqual([[n("Bea")], [NAMES_SAID]]);
+    const r = await importCsvSignups(file);
+    expect([r.error, r.imported, r.columnsSaid]).toEqual([undefined, 1, [NAMES_SAID]]);
+    expect(await fieldOf(c)).toEqual({ Bea: 12.4 });
+  });
+
+  /**
+   * CASE 18, PINNED AS IT IS TODAY AND NOT CHANGED (written down 28 Dec 2026 by reading `previewCsvSignups`, `importCsvSignups` and
+   * `fieldChangeAllowed`): the field rule is asked before the file is read. Once the tournament is published (or completed) a list is
+   * refused in ONE sentence at Check the list and at the import: nothing of the file is read, so a file that would also be refused for
+   * its two phone columns, and that holds a handicap nobody can read, is told neither, and nobody is entered or put on Members. Older
+   * rows held the import's sentence only (`locked-field-add`, `a-late-changes-after-launch`); Check the list had none.
+   *
+   * And the other meaning of "closed": the entry link shut (`registrationOpen` false) on a tournament not yet published shuts the
+   * PLAYERS' door only. The secretary's list still goes in.
+   */
+  it("case 18: a file sent after the tournament is published, or completed, is refused by both in one sentence and nothing of it is read", async () => {
+    const c = await aClub("entries late");
+    const file = lines("Name,Email,Handicap,Phone,Mobile", `${n("Lil")},${at("e-lil")},12..4,07700 900111,07700 900222`);
+    for (const [status, words] of [["live", PUBLISHED], ["completed", COMPLETED]] as const) {
+      await prisma.event.update({ where: { id: c.eventId }, data: { status } });
+      expect(await previewCsvSignups(file), status).toEqual({ ok: false, error: words });
+      expect(await importCsvSignups(file), status).toEqual({ imported: 0, skippedDuplicates: 0, skippedInvalid: 0, error: words });
+      expect([await fieldOf(c), await membersOf(c)], status).toEqual([{}, {}]);
+    }
+  });
+
+  it("case 18, the entry link shut on a tournament not yet published: the players' door is shut, and the secretary's list still goes in", async () => {
+    const c = await aClub("entries link shut");
+    await prisma.event.update({ where: { id: c.eventId }, data: { registrationOpen: false } });
+    const file = lines("Name,Email,Handicap", `${n("Ola")},${at("e-ola")},14.2`);
+    const seen = await previewCsvSignups(file);
+    expect(seen.ok && seen.rows.map((row) => row.skip)).toEqual([null]);
+    const r = await importCsvSignups(file);
+    expect([r.error, r.imported]).toEqual([undefined, 1]);
+    expect(await fieldOf(c)).toEqual({ Ola: 14.2 });
   });
 
   it("case 7: a file of nothing is refused by both in today's words", async () => {
