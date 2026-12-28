@@ -12,14 +12,14 @@ import { signedInNow } from "../scripts/session-cookie.mjs";
  *   not over      Zz Ailsa v Zz Edda has never been touched, and Score entry still offers Confirm result on it. The
  *                 organizer presses it and is refused where the press was, with the way out; Zz Ailsa presses it on her
  *                 own Score entry and is refused in the first sentence. Nothing is signed either time.
- *   two desks     the match stands at 2 up after eighteen (Zz Ailsa won 1 and 2, the rest halved), waiting. Desk 1 has it
+ *   two desks     the match was won 2&1 (Zz Ailsa won 1 and 2, the rest halved, all eighteen marked), waiting. Desk 1 has it
  *                 open; desk 2 (Zz Cat) confirms it; desk 1 gives hole 7 to Zz Edda. Nothing is written: a box names Zz
  *                 Cat, the result and the hole. Keep the confirmed result: the club still holds the halved 7th, Confirmed.
  *                 Desk 1 now shows Confirmed, so the same tap is not asked about: it goes in, the match waits again, and
  *                 Recent changes says so. Desk 2 confirms the 1 up; desk 1, which has not seen that, gives hole 8 and
  *                 is asked again; Change it puts it in, and Recent changes has the line.
  *
- * By hand: 2 up with none left is 2 up; hole 7 to Edda leaves 1 up; hole 8 to Edda leaves it all square. All three are over.
+ * By hand: 2 up after sixteen can still be halved; 2 up after seventeen cannot, so it is over there, 2&1; hole 7 to Edda leaves 1 up; hole 8 to Edda leaves it all square. All three are over.
  *
  * Its own club, tournament and people, deleted afterwards; saves block the service worker. Memory: two contexts, one page
  * each. The box is measured for width on every project, so on the phone and the small phone too. WHAT IT CANNOT SEE: a match
@@ -162,7 +162,7 @@ test("a desk that had not seen a confirmation is asked before its hole takes it 
   test.setTimeout(240_000);
   const errors: string[] = [];
   const at = `[${testInfo.project.name}]`;
-  // Zz Ailsa won the 1st and 2nd and the rest were halved: 2 up after eighteen, waiting to be confirmed.
+  // Zz Ailsa won the 1st and 2nd and the rest were halved: over on the 17th, 2&1, and the 18th marked too. Waiting to be confirmed.
   expect(roundHoles).toBe(18);
   const twoUp = "AA" + "H".repeat(roundHoles - 2);
   await prisma.match.update({
@@ -197,7 +197,7 @@ test("a desk that had not seen a confirmation is asked before its hole takes it 
       await give(7);
       await expect(box, `${at} desk 1 was not asked`).toBeVisible({ timeout: 20_000 });
       await expect(box).toContainText("Zz Ailsa v Zz Edda");
-      await expect(box).toContainText(/This match was confirmed by Zz Cat after you opened it\. The result: Zz Ailsa won 2 up\. Nothing was saved\./i);
+      await expect(box).toContainText(/This match was confirmed by Zz Cat after you opened it\. The result: Zz Ailsa won 2&1\. Nothing was saved\./i);
       await expect(box).toContainText("Hole 7. Confirmed: Halved. Entered here: Zz Edda won.");
       await expect(box).toContainText("Changing it takes the confirmation off, and the match has to be confirmed again. Change it?");
       expect(await stored(), "the hole went over a confirmation nobody at this desk had seen").toEqual({ holes: twoUp, status: "confirmed", by: "Zz Cat" });
