@@ -45,7 +45,9 @@ export interface CutTieOnCard {
  * never marked finished, so nobody can tell who missed it. It says which, and goes there. No figures: what holds the cut
  * would change them.
  */
-export function CutHeldCard({ feederName, nextName, owed, says, at }: {
+export function CutHeldCard({ feederName, nextName, owed, says, at, filled = true }: {
+  /** Drawn filled (the screen's one primary). False where the new Home is shown: its Dock holds the filled press, and this is outlined (K7, H2). */
+  filled?: boolean;
   feederName: string;
   nextName: string;
   /** The round is finished already, so everybody is in the next one until this is done. */
@@ -62,7 +64,7 @@ export function CutHeldCard({ feederName, nextName, owed, says, at }: {
       </p>
       <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55 }}>{says}</p>
       <div>
-        <Link href={`/entry?round=${encodeURIComponent(at.id)}`} className="btn btn-name btn-primary" style={{ minHeight: 48 }}>
+        <Link href={`/entry?round=${encodeURIComponent(at.id)}`} className={filled ? "btn btn-name btn-primary" : "btn btn-name btn-secondary"} style={{ minHeight: 48 }}>
           Open {at.name} on Score entry <Icon name="arrow-right" />
         </Link>
       </div>
@@ -84,7 +86,10 @@ export function CutReadyCard({
   tieRule,
   ties = [],
   notStarted = null,
+  filled = true,
 }: {
+  /** Drawn filled (the screen's one primary). False where the new Home is shown: its Dock holds the filled press, and this is outlined (K7, H2). */
+  filled?: boolean;
   /** The round is finished already, and the cut set after it is still to be made (H7 F6). */
   owed: boolean;
   /** Who stays in the next round though this cut does not send them on (`cardsThatStay`), or "". */
@@ -170,7 +175,7 @@ export function CutReadyCard({
       </p>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
         <ConfirmButton
-          className="btn btn-primary"
+          className={filled ? "btn btn-primary" : "btn btn-secondary"}
           icon="check-circle"
           label="Approve the cut"
           title={`Approve the cut after ${feederName}`}

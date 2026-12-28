@@ -8,6 +8,7 @@ import type { CorrectionFacts, LockScope, NextAction, StatusCard } from "@/lib/d
 import type { TournamentJob } from "@/lib/domain/needs-you-now";
 import { cardPressOf, END_EARLY, type CardPress } from "@/lib/domain/lifecycle-track";
 import { cardTagOf, pressOf, type NextView, type PressAct } from "@/lib/domain/next-press";
+import { useNowFacts } from "./next/now-facts";
 import type { ScreenKey } from "@/lib/domain/console-merges";
 import { movedDoor } from "@/lib/domain/moved-door";
 import type { ConsoleMode } from "@/lib/console-url";
@@ -302,6 +303,37 @@ export function LifecycleBar({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
   }, []);
 
+  /**
+   * HOME'S DOCK PRESSES "MAKE RESULTS FINAL" WITH THIS CARD'S OWN HAND (K7, H2 step 7). Where the new Home is shown the button
+   * is the Dock's; every question asked before a completion (an unplayed round, the free plan's terms, the confirmation) is
+   * still asked here, because the Dock calls the same function. Left with the facts only while it is an Organizer's and the
+   * machine allows it, and taken away again. Goes with H4, when the boxes leave this card.
+   */
+  const nowFacts = useNowFacts();
+  const finalPress = homeShown && isAdmin && press.kind === "move" && press.action.kind === "complete" && press.action.enabled ? press.action : null;
+  useEffect(() => {
+    if (!nowFacts) return;
+    const mine = finalPress ? () => pressMove(finalPress) : null;
+    nowFacts.final.current = mine;
+    return () => {
+      if (nowFacts.final.current === mine) nowFacts.final.current = null;
+    };
+  });
+  /**
+   * WHAT IS LEFT OF THE CARD WHERE THE NEW HOME IS SHOWN (step 7): the job, its press, the chip and the lock line are Home's own
+   * card's and its Dock's. Reopen, More, the notices and the correction stay; with none of them there is no card, never an empty box.
+   */
+  const reopenHere = isAdmin && !!action && action.kind === "reopen";
+  const cardLeft =
+    !homeShown ||
+    !!status.chipDetail ||
+    reopenHere ||
+    (isAdmin && !!early) ||
+    (!isAdmin && !completed && firstPlaces.length > 0) ||
+    !!mismatch ||
+    !!deletesOnComplete ||
+    (isAdmin && launched && !completed && !archived && correctableScopes.length > 0);
+
   /** Drawn in whichever box is the one that makes the results final: the confirmation, the free plan's, or an unplayed round's. */
   const firstPlace = firstPlaces.length > 0 && (
     <FirstPlaceSettle places={firstPlaces} canSettle={isAdmin} asking={askingFirst} onAsking={setAskingFirst} kept={firstPlaceFacts} />
@@ -321,6 +353,7 @@ export function LifecycleBar({
        * They are one card now: the state, what disagrees with it, and the
        * single thing to do about it.
        */}
+      {cardLeft && (
       <div
         className="card elev-sm"
         style={{
@@ -332,22 +365,24 @@ export function LifecycleBar({
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-          <span className="card-kicker">Tournament status</span>
+          {!homeShown && <span className="card-kicker">Tournament status</span>}
           {/* THE MACHINE'S CHIP (PR 3): the step, and what qualifies it —
               "Setting up · results in" where this card used to print "Setting
               up" beside a second "Being played" chip (D5), and "Play over" for
               the window between the last card and the result (2d). While launched
               it says the event's one phase word, as the title and the track do. */}
-          <span className={`tag ${tag.tag}`} data-card-tag="" style={{ fontSize: 13 }}>
-            {tag.dot && <Icon name="circle" weight="fill" style={{ fontSize: 13, marginRight: 5 }} />}
-            {tag.word}
-          </span>
+          {!homeShown && (
+            <span className={`tag ${tag.tag}`} data-card-tag="" style={{ fontSize: 13 }}>
+              {tag.dot && <Icon name="circle" weight="fill" style={{ fontSize: 13, marginRight: 5 }} />}
+              {tag.word}
+            </span>
+          )}
           {status.chipDetail && (
             <span className="text-muted" style={{ fontSize: 13 }}>
               {status.chipDetail}
             </span>
           )}
-          {locked && (
+          {locked && !homeShown && (
             <span className="text-muted" style={{ fontSize: 13, display: "inline-flex", alignItems: "center", gap: 5 }}>
               <Icon name="lock-simple" /> {next?.lockLine || "Locked"}
             </span>
@@ -355,12 +390,12 @@ export function LifecycleBar({
           <div style={{ flex: 1 }} />
           {/* The job's own line and its way there: always, except beside this card's own status button, which says it. With Home
               shown the track above draws "Publish to players", and this card used to say only "Setting up" (18 Dec 2026). */}
-          {press.text && (press.kind !== "move" || !action) && (
+          {!homeShown && press.text && (press.kind !== "move" || !action) && (
             <span className="text-muted" style={{ fontSize: 13 }}>
               {press.text}
             </span>
           )}
-          {isAdmin && press.kind === "link" && (
+          {!homeShown && isAdmin && press.kind === "link" && (
             <Link href={jobLink(press.href)} className="btn btn-primary">
               {press.label} <Icon name="arrow-right" />
             </Link>
@@ -370,14 +405,15 @@ export function LifecycleBar({
               <Icon name="paper-plane-tilt" /> {launchBeside.label}
             </button>
           )}
-          {isAdmin && action && action.enabled && (action.kind === "draw" || action.kind === "schedule") && (
+          {!homeShown && isAdmin && action && action.enabled && (action.kind === "draw" || action.kind === "schedule") && (
             // A round owes its draw, or the league's next week its day (2e): the
             // way there, not a status change.
             <Link href={action.href} className="btn btn-primary">
               {action.label} <Icon name="arrow-right" />
             </Link>
           )}
-          {isAdmin && action && action.enabled && action.kind !== "draw" && action.kind !== "schedule" && (
+          {/* Where the new Home is shown only Reopen stays here, outlined as it is: the Dock presses the rest. */}
+          {(!homeShown || reopenHere) && isAdmin && action && action.enabled && action.kind !== "draw" && action.kind !== "schedule" && (
             <button
               type="button"
               className={action.kind === "reopen" ? "btn btn-secondary" : "btn btn-primary"}
@@ -430,8 +466,9 @@ export function LifecycleBar({
         {isAdmin && launchBeside && !launchBeside.enabled && (
           <RefusedAction label={launchBeside.label} icon="paper-plane-tilt" reason={launchBeside.disabledBecause ?? ""} wayOut={launchBeside.wayOut} primary={false} />
         )}
-        {isAdmin && action && !action.enabled && (
+        {(!homeShown || reopenHere) && isAdmin && action && !action.enabled && (
           <RefusedAction
+            primary={!homeShown}
             label={action.label}
             icon={action.kind === "launch" ? "paper-plane-tilt" : action.kind === "complete" ? "check-circle" : undefined}
             reason={action.disabledBecause ?? ""}
@@ -489,6 +526,7 @@ export function LifecycleBar({
           <CorrectionButton scopes={correctableScopes} />
         )}
       </div>
+      )}
       {correction && (
         <div style={{ marginTop: 4 }}>
           <CorrectionOpenLine correction={correction} isAdmin={isAdmin} />

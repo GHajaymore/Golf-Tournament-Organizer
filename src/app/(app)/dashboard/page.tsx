@@ -1050,7 +1050,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
                 </Link>
               )}
               {showStandings && (
-                <Link className={lifecycleLeads || createHere.length > 0 ? "btn btn-secondary" : "btn btn-primary"} href="/leaderboard">
+                <Link className={lifecycleLeads || createHere.length > 0 || shown.has("home") ? "btn btn-secondary" : "btn btn-primary"} href="/leaderboard">
                   <Icon name="ranking" /> Leaderboard
                 </Link>
               )}
@@ -1089,9 +1089,10 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
           {/* ONE expression, so nothing to show is `null` and not `[null, null]`
               — NeedsYouNow hides itself only when its children are empty. */}
           {cutPreview?.held ? (
-            <CutHeldCard feederName={cutPreview.feederName} nextName={cutPreview.nextName} owed={cutPreview.owed} says={cutPreview.held.says} at={cutPreview.held.at} />
+            <CutHeldCard feederName={cutPreview.feederName} nextName={cutPreview.nextName} owed={cutPreview.owed} says={cutPreview.held.says} at={cutPreview.held.at} filled={!shown.has("home")} />
           ) : cutPreview ? (
             <CutReadyCard
+              filled={!shown.has("home")}
               owed={cutPreview.owed}
               stays={cutPreview.stays}
               ask={cutPreview.ask}
@@ -1110,6 +1111,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
             <CutOutOfStepCard cut={cutNow} />
           ) : readyToClose ? (
             <RoundReadyCard
+              filled={!shown.has("home")}
               stageId={readyToClose.stageId}
               roundName={readyToClose.roundName}
               allInWords={readyToClose.allInWords}
