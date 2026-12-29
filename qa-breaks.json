@@ -1,0 +1,82 @@
+[
+  {
+    "what": "TT1 a part refused its image reads as nobody's again",
+    "file": "scripts/qa/infra.mjs",
+    "from": "  return \"its machine stopped before its tests began (an image it needs was refused, or the checkout failed)\";",
+    "to": "  return null;",
+    "note": "Expected red: 'a planned part refused its image is the machine's' and 'names the machine's failures, and only those'.",
+    "unit": ["src/lib/__tests__/pipeline-speed-behaviour.test.ts", "src/lib/__tests__/qa-pipeline.test.ts"]
+  },
+  {
+    "what": "TT2 a part whose tests began and failed is taken for the machine, and re-run until it passes",
+    "file": "scripts/qa/infra.mjs",
+    "from": "  if (status.run === \"failure\") return null;",
+    "to": "  if (status.run === \"failure\") return \"it failed\";",
+    "note": "Expected red: 'a part whose tests began and failed with no result is for a person'.",
+    "unit": ["src/lib/__tests__/pipeline-speed-behaviour.test.ts"]
+  },
+  {
+    "what": "TT3 a layer left out on purpose is taken for the machine",
+    "file": "scripts/qa/merge.mjs",
+    "from": "  else if (!allMachine) missing.push(`${r.key}: ${r.why}`);",
+    "to": "  else if (!allMachine) infrastructure.push(`${r.key}: ${r.why}`);",
+    "note": "Expected red: 'a layer left out on purpose is CLEAN, BUT NOT ALL OVER'.",
+    "unit": ["src/lib/__tests__/pipeline-speed-behaviour.test.ts"]
+  },
+  {
+    "what": "TT4 the waiter re-runs an incomplete round with no end to it",
+    "file": ".github/workflows/round-waiter.yml",
+    "from": "run_attempt < 3",
+    "to": "run_attempt < 300",
+    "note": "Expected red: the attempts it re-runs after are 1 and 2.",
+    "unit": ["src/lib/__tests__/pipeline-speed-behaviour.test.ts"]
+  },
+  {
+    "what": "TT5 words wider than their own button are not reported",
+    "file": "e2e/overflow.ts",
+    "from": "  if (spill > 1) faults.push(",
+    "to": "  if (spill > 10_000) faults.push(",
+    "note": "Expected red: 'CONTROL: the button measure sees words wider than their own button', the first expectation, [] instead of one fault.",
+    "spec": "e2e/touch.spec.ts",
+    "project": "small-phone",
+    "grep": "the button measure sees words wider than their own button"
+  },
+  {
+    "what": "TT6 a button that cuts its words short is reported (the false alarm)",
+    "file": "e2e/overflow.ts",
+    "from": "      const spill = cuts ? 0 : Math.max(0,",
+    "to": "      const spill = cuts && !cuts ? 0 : Math.max(0,",
+    "note": "Expected red: the same test, at 'cuts', 'cuts-inside' or 'scrolls'.",
+    "spec": "e2e/touch.spec.ts",
+    "project": "desktop",
+    "grep": "the button measure sees words wider than their own button"
+  },
+  {
+    "what": "TT7 of several buttons, one that only spills is passed over",
+    "file": "e2e/overflow.ts",
+    "from": "Math.max(b.rightBy, b.leftBy, b.spill) - Math.max(a.rightBy, a.leftBy, a.spill)",
+    "to": "Math.max(b.rightBy, b.leftBy) - Math.max(a.rightBy, a.leftBy) - b.spill * 0 - (a.spill > b.spill ? -1 : a.spill < b.spill ? 1 : 0)",
+    "note": "Turns the choice round, so the button that spills least is answered for. Expected red: 'of several, the one furthest out'.",
+    "spec": "e2e/touch.spec.ts",
+    "project": "small-phone",
+    "grep": "the button measure sees words wider than their own button"
+  },
+  {
+    "what": "NB4 (replaced, 24 Dec) the shared rule no longer wraps, in the browser: neither white-space nor text-wrap turns wrapping back on",
+    "file": "src/app/design-system.css",
+    "from": "  white-space: normal; overflow-wrap: anywhere; text-wrap: balance;",
+    "to": "  overflow-wrap: anywhere; text-wrap-style: balance;",
+    "note": "landsWithBuild: true. Replaces NB4 of the name buttons' list, which changed nothing in this browser. Expected red: the 320 measurement says the button \"Add 2 to ...\" runs past the right edge.",
+    "spec": "e2e/roster.spec.ts",
+    "project": "small-phone",
+    "grep": "the button that adds the ticked members to a tournament with a long name stays on a screen 320 wide"
+  },
+  {
+    "what": "TT8 bracket.ts leaves the arithmetic list: a change to who finishes where gets one round",
+    "file": "scripts/qa/layers.mjs",
+    "from": "  \"src/lib/domain/bracket.ts\", // the finishing places of a knockout, which prizes and season points are paid on (24 Dec 2026)",
+    "to": "  // (bracket.ts is not here)",
+    "note": "Expected red: 'the knockout's finishing places keep THREE rounds'.",
+    "unit": ["src/lib/__tests__/qa-pipeline.test.ts"]
+  }
+]
