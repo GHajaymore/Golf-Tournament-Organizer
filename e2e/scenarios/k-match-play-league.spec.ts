@@ -278,6 +278,7 @@ test("five K", async ({ page, context, baseURL }, testInfo) => {
         const done = await completeControl(page);
         note(`Complete enabled: ${await done.isEnabled()}`);
         if (await done.isEnabled()) {
+          await live(done, "Make results final");
           await done.click();
           await page.getByRole("alertdialog").getByRole("button", { name: "Make results final" }).click();
           await expect.poll(async () => (await eventFacts(K_NAME))!.status, { timeout: 20_000 }).toBe("completed");

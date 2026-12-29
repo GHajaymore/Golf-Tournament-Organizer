@@ -4,6 +4,7 @@ import { journey, ceilingBreaches, type Journey } from "./journey";
 import { ceilingOf } from "./journey-budgets";
 import { statusFixture, cardsIn, prisma, type StatusFixture } from "./status-fixture";
 import { statusCard } from "./end-early";
+import { live } from "./live";
 import { clubToday } from "../src/lib/domain/club-clock";
 
 /**
@@ -194,6 +195,7 @@ test("J9 secretary-finish: results final, two prizes awarded, the event finished
 
     const walk = journey(page, "secretary-finish");
     await walk.settle();
+    await live(statusCard(page).getByRole("button", { name: "Make results final" }), "Make results final");
     walk.start();
 
     // 1. Make results final, and its confirm.

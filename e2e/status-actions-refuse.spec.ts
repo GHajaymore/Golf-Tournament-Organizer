@@ -104,6 +104,7 @@ test("the organizer's presses are refused or asked in the machine's words", asyn
       await expect(complete).toBeVisible({ timeout: 20_000 });
       // The other side questions a card while the secretary has the dashboard open.
       await prisma.scorecard.updateMany({ where: { stageId: f.stageIds[0], playerId: f.playerIds[1] }, data: { status: "disputed" } });
+      await live(complete, "Make results final");
       await complete.click();
       await page.getByRole("alertdialog").getByRole("button", { name: "Make results final", exact: true }).click();
       await expect(page.locator("main")).toContainText("1 result is disputed, so the tournament can’t be finished yet.", { timeout: 20_000 });
@@ -138,6 +139,7 @@ test("the organizer's presses are refused or asked in the machine's words", asyn
       await expect(reopen, "a completed tournament offers no Reopen").toBeVisible({ timeout: 30_000 });
       // The organizer's other tab switches to the other tournament: the session's cookie now names it.
       await f.ctx.addCookies([{ name: "ng_active_event", value: sign(other.id), url: baseURL! }]);
+      await live(reopen, "Reopen tournament");
       await reopen.click();
       const asked = page.getByRole("alertdialog");
       await expect(asked, "Reopen did not ask first").toBeVisible({ timeout: 15_000 });

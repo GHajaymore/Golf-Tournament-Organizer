@@ -1,6 +1,7 @@
 import { createHmac } from "node:crypto";
 import { test, expect, type Page } from "./coverage";
 import { PrismaClient } from "@prisma/client";
+import { live } from "./live";
 import { watchPageErrors } from "./page-errors";
 import { signedInNow } from "../scripts/session-cookie.mjs";
 import { pressRadio } from "./press-radio";
@@ -338,6 +339,7 @@ test("the organizer reopens an approved card and clears one player's scores, and
   await test.step("an approved card is reopened, and only that one", async () => {
     await page.getByText(/^Approved \(2\)$/).click();
     const ailsaRow = page.locator("details div", { hasText: "Zz Ailsa" }).last();
+    await live(ailsaRow.getByRole("button", { name: "Reopen" }), "Reopen");
     await ailsaRow.getByRole("button", { name: "Reopen" }).click();
     await expect(page.getByText("Reopened Zz Ailsa's card.")).toBeVisible({ timeout: 20_000 });
     await expect.poll(async () => (await card(ids.ailsa))?.status, { message: "the card was not reopened" }).toBe("entered");
@@ -358,7 +360,9 @@ test("the organizer reopens an approved card and clears one player's scores, and
   await test.step("reopened, one player's scores are cleared, and the other's are kept", async () => {
     await page.goto(`/entry?round=${ids.medal}&bust=${Date.now()}`);
     await page.getByText(/^Approved \(1\)$/).click();
-    await page.locator("details div", { hasText: "Zz Bram" }).last().getByRole("button", { name: "Reopen" }).click();
+    const bramRow = page.locator("details div", { hasText: "Zz Bram" }).last();
+    await live(bramRow.getByRole("button", { name: "Reopen" }), "Reopen");
+    await bramRow.getByRole("button", { name: "Reopen" }).click();
     await expect.poll(async () => (await card(ids.bram))?.status, { message: "Zz Bram's card was not reopened" }).toBe("entered");
     // The page moves when the answer lands, not when the club has it: Clear scores, pressed in that gap, slid from under the press
     // (nightly 51647170760, Firefox at 320 px). So this waits for the words, as the first Reopen above does.

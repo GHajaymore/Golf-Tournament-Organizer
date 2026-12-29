@@ -217,6 +217,7 @@ test.describe("the complete-and-delete dialog", () => {
 
       await page.goto("/dashboard");
       await expect(page.getByRole("button", { name: /^make results final$/i }).first(), "the dashboard has not drawn Make results final").toBeVisible();
+      await live(page.getByRole("button", { name: /^make results final$/i }).first(), "Make results final");
       await page.getByRole("button", { name: /^make results final$/i }).first().click();
 
       const dialog = page.getByRole("alertdialog");

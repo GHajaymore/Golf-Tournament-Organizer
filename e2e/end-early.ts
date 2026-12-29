@@ -2,6 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 import { expect } from "./coverage";
 import { END_EARLY } from "../src/lib/domain/lifecycle-track";
 import { openDisclosure } from "./console/index";
+import { live } from "./live";
 
 /**
  * COMPLETING, THE WAY AN ORGANIZER NOW DOES IT (the panel, 9 Nov; the PM, 10 Nov).
@@ -53,10 +54,11 @@ export async function completeControl(page: Page): Promise<Locator> {
   return complete.first();
 }
 
-/** Press it. The confirmations that follow are the same either way. */
+/** Press it, once the page is awake: it is often the first press after a load. The confirmations that follow are the same either way. */
 export async function pressComplete(page: Page): Promise<void> {
   const control = await completeControl(page);
   await control.scrollIntoViewIfNeeded();
+  await live(control, "the control that completes");
   await control.click();
 }
 
@@ -69,6 +71,7 @@ export async function pressReopen(page: Page): Promise<void> {
   await page.goto(`/dashboard?bust=${Date.now()}`);
   const reopen = statusCard(page).getByRole("button", { name: "Reopen tournament" });
   await expect(reopen, "a completed tournament offers no Reopen").toBeVisible({ timeout: 30_000 });
+  await live(reopen, "Reopen tournament");
   await reopen.click();
   const asked = page.getByRole("alertdialog");
   await expect(asked, "Reopen did not ask first").toBeVisible({ timeout: 15_000 });
