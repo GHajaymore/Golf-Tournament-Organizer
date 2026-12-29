@@ -1,0 +1,454 @@
+[
+ {
+  "what": "the live Events table turns to cards at 834 with the rooms off",
+  "file": "src/components/events-table.css",
+  "from": "#club-theme:has(> .sh-bar) .events-scroll {",
+  "to": "#club-theme .events-scroll {",
+  "spec": "e2e/the-new-rooms-keep-their-word.spec.ts",
+  "grep": "on a tablet at 834",
+  "project": "desktop"
+ },
+ {
+  "what": "the name box in the title forgets what is typed",
+  "file": "src/components/create/CreateEvent.tsx",
+  "from": "      onChange={(e) => onChange(e.target.value)}\n      onFocus={(e) => e.currentTarget.select()}",
+  "to": "      onChange={(e) => onChange(e.target.value.slice(0, 3))}\n      onFocus={(e) => e.currentTarget.select()}",
+  "unit": [
+   "src/lib/__tests__/create-event.test.tsx"
+  ],
+  "spec": "e2e/create-an-event-in-the-new-look.spec.ts",
+  "project": "desktop"
+ },
+ {
+  "what": "the new frame is drawn for everybody before any room is on",
+  "file": "src/app/(app)/layout.tsx",
+  "from": "mergesShown(asked.get(\"x-search\") ?? \"\",",
+  "to": "mergesShown(asked.get(\"x-search\") === \"nobody asks this\" ? \"\" : \"?stepper=1&build=1\",",
+  "spec": "e2e/console-frame.spec.ts",
+  "grep": "she moves by the rail",
+  "project": "desktop"
+ },
+ {
+  "what": "The Close Round link has its old address: the round opens, and not at its closing",
+  "file": "src/lib/domain/closing-words.ts",
+  "from": "`/stages?round=${roundId}&open=close`",
+  "to": "`/stages?round=${roundId}`",
+  "spec": "e2e/lifecycle-stepper.spec.ts"
+ },
+ {
+  "what": "The frame's row asks a phone for 375 whatever its window is",
+  "file": "e2e/console-frame.spec.ts",
+  "from": "[page.viewportSize()!.width]",
+  "to": "[375]",
+  "spec": "e2e/console-frame.spec.ts",
+  "grep": "with no event open",
+  "project": "small-phone"
+ },
+ {
+  "what": "The audit says Home does not wear the card",
+  "file": "e2e/a11y.spec.ts",
+  "from": "path: \"/dashboard\", wearsTheCard: true",
+  "to": "path: \"/dashboard\", wearsTheCard: !true",
+  "spec": "e2e/a11y.spec.ts",
+  "grep": "HOME, ENTRY, BOARD and MONEY",
+  "project": "desktop"
+ },
+ {
+  "what": "0a the browser's record is handed back to the router",
+  "file": "src/lib/job-on-arrival.ts",
+  "from": "window.history.replaceState(null, \"\",",
+  "to": "window.history.replaceState(window.history.state, \"\",",
+  "unit": [
+   "src/lib/__tests__/home-dock.test.tsx"
+  ],
+  "row": "sent here to make the results final"
+ },
+ {
+  "what": "M1a suspend writes on a completed event",
+  "file": "src/app/actions/play-status.ts",
+  "from": "where: { id: eventId, status: { not: \"completed\" } }, data",
+  "to": "where: { id: eventId }, data",
+  "audit": [
+   "src/lib/__tests__/play-can-be-suspended.audit.test.ts"
+  ],
+  "row": ""
+ },
+ {
+  "what": "M1b resume on a completed event answers ok",
+  "file": "src/app/actions/play-status.ts",
+  "from": "if (!event.playSuspendedAt && !isFinished(event.status)) return",
+  "to": "if (!event.playSuspendedAt) return",
+  "audit": [
+   "src/lib/__tests__/play-can-be-suspended.audit.test.ts"
+  ],
+  "row": ""
+ },
+ {
+  "what": "M2a the tail stays over a row",
+  "file": "src/components/home/HomeJob.tsx",
+  "from": "alsoWaiting ? waitOver(job.text) : job.text;",
+  "to": "job.text;",
+  "unit": [
+   "src/lib/__tests__/home-card.test.tsx"
+  ],
+  "row": "(M2)"
+ },
+ {
+  "what": "M2b the page never says a row stands there",
+  "file": "src/app/(app)/dashboard/page.tsx",
+  "from": "alsoWaiting={homeAlsoSays !== null}",
+  "to": "alsoWaiting={false}",
+  "unit": [
+   "src/lib/__tests__/home-card.test.tsx"
+  ],
+  "row": "(M2)"
+ },
+ {
+  "what": "L1 the Dock's button stays live",
+  "file": "src/components/home/HomeDock.tsx",
+  "from": "p.kind === \"final\" && moves.pending ?",
+  "to": "p.kind === \"publish\" && moves.pending ?",
+  "unit": [
+   "src/lib/__tests__/home-dock.test.tsx"
+  ],
+  "row": "(L1)"
+ },
+ {
+  "what": "L3a the Dock draws no way out",
+  "file": "src/components/home/HomeDock.tsx",
+  "from": "refusedWayOut={moves.wayOut}",
+  "to": "refusedWayOut={null}",
+  "unit": [
+   "src/lib/__tests__/home-dock.test.tsx"
+  ],
+  "row": "(L3)"
+ },
+ {
+  "what": "L3b the last way out stays through a new press",
+  "file": "src/components/launch/useStatusMoves.tsx",
+  "from": "setWayOut(res.wayOut ?? null);",
+  "to": "if (res.wayOut) setWayOut(res.wayOut);",
+  "unit": [
+   "src/lib/__tests__/home-dock.test.tsx"
+  ],
+  "row": "(L3)"
+ },
+ {
+  "what": "L3c the server hands back no way out",
+  "file": "src/app/actions/tournament.ts",
+  "from": "&& next.wayOut) return { ok: false, error: request.error, wayOut: next.wayOut };",
+  "to": "&& next.wayOut) return { ok: false, error: request.error };",
+  "audit": [
+   "src/lib/__tests__/completing-asks-about-unplayed-rounds.audit.test.ts"
+  ],
+  "row": "refuses when nothing"
+ },
+ {
+  "what": "L5a the suspension is recorded before the rounds are closed",
+  "file": "src/app/actions/tournament.ts",
+  "from": "    const open = all.filter((st) => st.closedAt === null && isPlayingRound(st.type));\n    if (open.length > 0) {\n      const { flightsNotFixedYet }",
+  "to": "    if (current.playSuspendedAt) await logAudit(eventId, \"play-suspension-ended\", SUSPENSION_ENDED_BY_COMPLETING);\n    const open = all.filter((st) => st.closedAt === null && isPlayingRound(st.type));\n    if (open.length > 0) {\n      const { flightsNotFixedYet }",
+  "audit": [
+   "src/lib/__tests__/completing-closes-the-rounds.audit.test.ts"
+  ],
+  "row": "a line of the record"
+ },
+ {
+  "what": "L5b the completion is recorded before the rounds are closed",
+  "file": "src/app/actions/tournament.ts",
+  "from": "    const open = all.filter((st) => st.closedAt === null && isPlayingRound(st.type));\n    if (open.length > 0) {\n      const { flightsNotFixedYet }",
+  "to": "    await logAudit(eventId, \"tournament-completed\", \"Completed the tournament.\");\n    const open = all.filter((st) => st.closedAt === null && isPlayingRound(st.type));\n    if (open.length > 0) {\n      const { flightsNotFixedYet }",
+  "audit": [
+   "src/lib/__tests__/completing-closes-the-rounds.audit.test.ts"
+  ],
+  "row": "a line of the record"
+ },
+ {
+  "what": "L6 the guide does not say a completion ends a suspension",
+  "file": "src/lib/guide-steps.ts",
+  "from": " Completing the tournament ends a suspension by itself: nobody is told to play on, and a completed tournament has no Suspend play.",
+  "to": " A completed tournament has no Suspend play.",
+  "unit": [
+   "src/lib/__tests__/guide-steps.test.ts"
+  ],
+  "row": "says that completing"
+ },
+ {
+  "what": "2a More's refusal is an alert drawn by hand",
+  "file": "src/components/home/HomeMore.tsx",
+  "from": "<RefusalLine words={moves.refused} />",
+  "to": "<p role=\"alert\">{moves.refused}</p>",
+  "unit": [
+   "src/lib/__tests__/bring-into-view.test.ts"
+  ],
+  "row": ""
+ },
+ {
+  "what": "2b a casual round's reported knockouts wait on Home",
+  "file": "src/app/(app)/dashboard/page.tsx",
+  "from": "{ ...state.reviewing, cards: 0, matches: 0, knockouts: 0, total: 0 }",
+  "to": "{ ...state.reviewing, cards: 0, matches: 0, total: 0 }",
+  "unit": [
+   "src/lib/__tests__/casual-rounds-are-not-reviewed.test.ts"
+  ],
+  "row": ""
+ },
+ {
+  "what": "2c a held job's Needs you has no colour",
+  "file": "src/components/home/home-sheet.ts",
+  "from": "[data-look=\"card\"] .h-job[data-home-refused] .h-job-kicker,\n[data-look=\"card\"] .h-job[data-home-held] .h-job-kicker {",
+  "to": "[data-look=\"card\"] .h-job[data-home-refused] .h-job-kicker {",
+  "unit": [
+   "src/lib/__tests__/home-card.test.tsx"
+  ],
+  "row": ""
+ },
+ {
+  "what": "2d a box whose look did not come waits for ever",
+  "file": "src/components/next/NowPress.tsx",
+  "from": "() => null,",
+  "to": "() => new Promise<never>(() => {}),",
+  "unit": [
+   "src/lib/__tests__/the-boxes-take-a-look.test.tsx"
+  ],
+  "row": ""
+ },
+ {
+  "what": "2e the fold loses its mark where nothing stands it open",
+  "file": "src/components/home/home-sheet.ts",
+  "from": "\n[data-look=\"card\"] .h-fold > summary {\n",
+  "to": "\n[data-look=\"card\"] .h-fold > summary {\n  list-style: none;\n",
+  "unit": [
+   "src/lib/__tests__/home-aside.test.tsx"
+  ],
+  "row": ""
+ },
+ {
+  "what": "M2c the tail is dropped from every wait, today's Home too",
+  "file": "src/lib/domain/event-next.ts",
+  "from": "const UNTIL_THEN = \" · nothing to do until then\";",
+  "to": "const UNTIL_THEN = \" \";",
+  "unit": [
+   "src/lib/domain/__tests__/event-next.test.ts",
+   "src/lib/__tests__/home-card.test.tsx"
+  ],
+  "row": ""
+ },
+ {
+  "what": "the open line's boxes stay open while its own Save is out",
+  "file": "src/components/room/SetupRow.tsx",
+  "from": "<fieldset role=\"presentation\" disabled={shut}>",
+  "to": "<fieldset role=\"presentation\" disabled={shut && String(\"\").length > 0}>",
+  "unit": [
+   "src/lib/__tests__/event-screen.test.tsx",
+   "src/lib/__tests__/rounds-card.test.tsx"
+  ]
+ },
+ {
+  "what": "the router keeps the old address, and a save puts the season's answer back on it",
+  "file": "src/lib/off-the-address.ts",
+  "from": "window.history.replaceState(null,",
+  "to": "window.history.replaceState(window.history.state,",
+  "unit": [
+   "src/lib/__tests__/rounds-card.test.tsx"
+  ]
+ },
+ {
+  "what": "the season's answer is taken off before the router is awake, and Back leaves the other room on the screen",
+  "file": "src/lib/off-the-address.ts",
+  "from": "  setTimeout(() => {\n    const to = without();\n    if (to !== null) window.history.replaceState(null, \"\", to);\n  });",
+  "to": "  const to = without();\n  if (to !== null) window.history.replaceState(null, \"\", to);",
+  "unit": [
+   "src/lib/__tests__/rounds-card.test.tsx"
+  ]
+ },
+ {
+  "what": "a cut in each flight is counted as one flight's",
+  "file": "src/lib/domain/cut.ts",
+  "from": "  const survivors = cut.perFlight ? Math.min(entered || each * flights, each * flights) : each;",
+  "to": "  const survivors = each;",
+  "unit": [
+   "src/lib/__tests__/cut.test.ts",
+   "src/lib/__tests__/rounds-rows.test.ts"
+  ]
+ },
+ {
+  "what": "a live event's Rounds card does not say why it is locked",
+  "file": "src/lib/domain/rounds-rows.ts",
+  "from": "because: lock && !completed ? lock.because : null,",
+  "to": "because: lock && completed ? lock.because : null,",
+  "unit": [
+   "src/lib/__tests__/rounds-rows.test.ts",
+   "src/lib/__tests__/rounds-card.test.tsx"
+  ]
+ },
+ {
+  "what": "after a refusal an answer nobody typed still shows the old one",
+  "file": "src/lib/domain/event-rows.ts",
+  "from": "changedHere(part) ? draft[part] : held[part]",
+  "to": "changedHere(part) || String(\"a\").length > 0 ? draft[part] : held[part]",
+  "unit": [
+   "src/lib/__tests__/event-rows.test.ts",
+   "src/lib/__tests__/event-screen.test.tsx"
+  ]
+ },
+ {
+  "what": "Close Round N opens the first round for an address that names none of this event's",
+  "file": "src/lib/domain/rounds-rows.ts",
+  "from": "typeof asked.round === \"string\" && rounds.some((r) => r.id === asked.round) ?",
+  "to": "typeof asked.round === \"string\" ?",
+  "unit": [
+   "src/lib/__tests__/rounds-rows.test.ts"
+  ]
+ },
+ {
+  "what": "the create does not say what the round will be",
+  "file": "src/lib/domain/create-rows.ts",
+  "from": "let detail = n === 1 ? madeRoundWords(draft.rounds[0]) : \"\";",
+  "to": "let detail = n === 0 ? madeRoundWords(draft.rounds[0]) : \"\";",
+  "unit": [
+   "src/lib/__tests__/create-rows.test.ts"
+  ]
+ },
+ {
+  "what": "J2 is let grow a press on the new rooms",
+  "file": "e2e/journey-budgets.ts",
+  "from": "onTheNewRooms: { screens: 5, visits: 5, boxes: 9 },",
+  "to": "onTheNewRooms: { presses: 16, screens: 5, visits: 5, boxes: 9 },",
+  "unit": [
+   "src/lib/__tests__/journey-counter.test.ts"
+  ]
+ },
+ {
+  "what": "F1 the frame stands aside by a list of addresses again, whatever rooms are on: a room switched off alone has no Now anywhere",
+  "file": "src/lib/shell-here.ts",
+  "from": "  return pathname !== null && docked.includes(pathname);",
+  "to": "  return framed([\"/tournaments\", \"/event\", \"/stages\", \"/dashboard\"], pathname);",
+  "unit": [
+   "src/lib/__tests__/the-frame-says-it-once.test.tsx",
+   "src/lib/__tests__/nav-shell.test.ts"
+  ]
+ },
+ {
+  "what": "F2 the layout's answer forgets the switch: every room's Dock address is handed down, shown or not",
+  "file": "src/lib/domain/console-merges.ts",
+  "from": "  return SCREEN_KEYS.filter((k) => shown.has(k)).flatMap((k) => [...rooms[k].docks]);",
+  "to": "  return SCREEN_KEYS.filter((k) => shown.has(k) || shown.size > 0).flatMap((k) => [...rooms[k].docks]);",
+  "unit": [
+   "src/lib/__tests__/the-frame-says-it-once.test.tsx"
+  ]
+ },
+ {
+  "what": "F3 the desktop rail no longer asks whether the room says it: a room with a Dock has what is next twice",
+  "file": "src/components/shell/EventRail.tsx",
+  "from": "{!home && !roomSaysNext(here, docked) && !club && <RailNow",
+  "to": "{!home && !club && <RailNow",
+  "unit": [
+   "src/lib/__tests__/the-frame-says-it-once.test.tsx",
+   "src/lib/__tests__/launch-is-mounted-once.test.tsx"
+  ]
+ },
+ {
+  "what": "F4 the phone's foot no longer asks whether the room says it: a room with a Dock has what is next twice on a phone",
+  "file": "src/components/shell/PhoneFoot.tsx",
+  "from": "const asks = !stepperOpenOn(here) && !roomSaysNext(here, docked) && !nav.club.includes(here);",
+  "to": "const asks = !stepperOpenOn(here) && !nav.club.includes(here);",
+  "unit": [
+   "src/lib/__tests__/the-frame-says-it-once.test.tsx",
+   "src/lib/__tests__/the-phone-frame-says-it-once.test.tsx"
+  ]
+ },
+ {
+  "what": "F5 a page under a docked room is taken for the room: it draws no Dock and the frame says nothing there",
+  "file": "src/lib/shell-here.ts",
+  "from": "docked.includes(pathname);",
+  "to": "framed(docked, pathname);",
+  "unit": [
+   "src/lib/__tests__/the-frame-says-it-once.test.tsx",
+   "src/lib/__tests__/nav-shell.test.ts"
+  ]
+ },
+ {
+  "what": "F6 the layout hands the frame a list of its own in place of the rooms' state",
+  "file": "src/app/(app)/layout.tsx",
+  "from": "  const docked = docksShown(merges);",
+  "to": "  const docked = [\"/tournaments\", \"/event\", \"/stages\", \"/dashboard\"];",
+  "unit": [
+   "src/lib/__tests__/the-frame-says-it-once.test.tsx"
+  ]
+ },
+ {
+  "what": "F7 Rounds draws a Dock and its line does not say so: with Rounds on, what is next is in the Dock and in the frame",
+  "file": "src/lib/domain/console-merges.ts",
+  "from": "access: \"stages\", docks: [\"/stages\"] },",
+  "to": "access: \"stages\", docks: [] },",
+  "unit": [
+   "src/lib/__tests__/the-frame-says-it-once.test.tsx"
+  ]
+ },
+ {
+  "what": "F8 Rounds' Dock is declared under Event details' key: with Rounds alone off its old screen has no Now anywhere",
+  "file": "src/lib/domain/console-merges.ts",
+  "from": "access: \"event\", docks: [\"/event\"] },",
+  "to": "access: \"event\", docks: [\"/event\", \"/stages\"] },",
+  "also": [
+   {
+    "from": "access: \"stages\", docks: [\"/stages\"] },",
+    "to": "access: \"stages\", docks: [] },"
+   }
+  ],
+  "unit": [
+   "src/lib/__tests__/the-frame-says-it-once.test.tsx"
+  ]
+ },
+ {
+  "what": "The refused look is not taken: a page left while it is on its way reports an error nobody handled",
+  "file": "src/components/launch/useStatusMoves.tsx",
+  "from": "    }, () => {});",
+  "to": "    });",
+  "unit": [
+   "src/lib/__tests__/the-boxes-look-does-not-come.test.tsx"
+  ],
+  "grep": "nothing goes unhandled"
+ },
+ {
+  "what": "The refused look takes today's box away with it: the press opens nothing",
+  "file": "src/components/launch/useStatusMoves.tsx",
+  "from": "    }, () => {});",
+  "to": "    }, () => setLook(() => () => null));",
+  "unit": [
+   "src/lib/__tests__/the-boxes-look-does-not-come.test.tsx"
+  ],
+  "grep": "nothing goes unhandled"
+ },
+ {
+  "what": "Home's labels are 11.5 again, under the console's type floor",
+  "file": "src/components/home/home-sheet.ts",
+  "from": ".h-home .c-lab {\n  font-size: 13px;",
+  "to": ".h-home .c-lab {\n  font-size: 11.5px;",
+  "unit": [
+   "src/lib/__tests__/room-kit.test.tsx"
+  ],
+  "grep": "Home's card on the console"
+ },
+ {
+  "what": "Four facts across on a phone: a cell too narrow for its words",
+  "file": "src/components/home/home-sheet.ts",
+  "from": "@container (max-width: 479px) {",
+  "to": "@container (max-width: 359px) {",
+  "unit": [
+   "src/lib/__tests__/room-kit.test.tsx"
+  ],
+  "grep": "Home's card on the console"
+ },
+ {
+  "what": "A total's label may break over two lines and push its figure down",
+  "file": "src/components/home/home-sheet.ts",
+  "from": "[data-look=\"card\"] .h-home .c-tot .c-lab {\n  white-space: nowrap;",
+  "to": "[data-look=\"card\"] .h-home .c-tot .c-lab {\n  white-space: normal;",
+  "unit": [
+   "src/lib/__tests__/room-kit.test.tsx"
+  ],
+  "grep": "Home's card on the console"
+ }
+]
