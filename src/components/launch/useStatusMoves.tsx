@@ -70,7 +70,7 @@ export function useStatusMoves(x: StatusMoveFacts, mount: (() => Element) | null
   const firstPlaceFacts = useFirstPlaceFacts(x.firstPlaces);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [confirmingStatus, setConfirmingStatus] = useState<"completed" | "live" | null>(null);
-  /** The question completing asks while it is open, and the words of the one answered "Complete anyway": the yes is to those and no others. */
+  /** The question completing asks while it is open, and the words of the one answered yes: the yes is to those and no others. */
   const [askingUnplayed, setAskingUnplayed] = useState("");
   const [agreedTo, setAgreedTo] = useState("");
   const [pending, startTransition] = useTransition();

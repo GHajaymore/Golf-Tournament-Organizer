@@ -399,15 +399,42 @@ describe("what a round under way waits for is closing-words' one answer (B139)",
     const cell = cellOf("knockout", "ready")!;
     return eventNext({ status: tournamentStatus(tf), facts: { ...cell.next, rounds: tf.rounds.map((r) => ({ id: r.id, day: "", teeSheetSaved: r.teeSheetSaved, teeSheetPublished: true })) }, today: TODAY, day })!;
   };
-  it("a knockout round says it closes when the last match is finished, never a card", () => {
+  it("an open knockout round has no tick, so it says it is being played and nothing of a close, nor of a card", () => {
     for (const family of ["knockout", "flightedKnockout"] as const) {
       const round = underWay(family).stops.find((s) => s.group === "play")!;
-      expect(round.reason, family).toMatch(/It can be closed once the last match is finished\.$/);
+      expect(round.reason, family).toBe("Round 1 is being played.");
       expect(round.reason).not.toContain("card");
     }
   });
   it("a card round says it closes when the last card is in", () => {
     expect(underWay("stroke").stops.find((s) => s.group === "play")!.reason).toMatch(/It can be closed once the last card is in\.$/);
+  });
+
+  /**
+   * THE JOB'S LINE, BY WHETHER THE ROUND HAS THE TICK (the UX Writer's 7p, 29 Dec 2026). Which rounds have none is worked from how each is
+   * played, not asked of `closingTickShown`: an open knockout and a cup session won in match points are closed by Make results final alone.
+   */
+  const LAST_MATCH = ". It can be closed once the last match is finished";
+  const LINES: Array<[string, { type: string; format: string }, string]> = [
+    ["a cup's singles", { type: "Team Session", format: "Match Play" }, ""],
+    ["a cup's Nassau", { type: "Team Session", format: "Nassau" }, ""],
+    ["an open knockout", { type: "Bracket Stage", format: "Match Play" }, ""],
+    ["a cup's four-ball, which has the tick", { type: "Team Session", format: "Four-Ball" }, LAST_MATCH],
+    ["a round robin in match points", { type: "Round Robin", format: "Match Play" }, LAST_MATCH],
+    ["a round robin of Nassaus", { type: "Round Robin", format: "Nassau" }, LAST_MATCH],
+  ];
+  it.each(LINES)("%s: being played and part played, with the second sentence only where there is a tick", (_name, stage, then) => {
+    const said = (playedOn: string) => {
+      const base = launched(FAMILY_FIXTURES.stroke());
+      // The event's days are the round's: with none on either, a round with matches out is part played.
+      const dates = { startOn: playedOn, endOn: playedOn };
+      const tf = { ...base, ...dates, rounds: [{ ...base.rounds[0], ...stage, matches: 4, matchesOver: 1, hasResult: true, closed: false, playedOn, label: "Session 1" }] };
+      const cell = cellOf("knockout", "ready")!;
+      const n = eventNext({ status: tournamentStatus(tf), facts: { ...cell.next, ...dates, board: null, nextSheet: null, rounds: tf.rounds.map((r) => ({ id: r.id, day: playedOn, teeSheetSaved: true, teeSheetPublished: true })) }, today: TODAY, day })!;
+      return n.job.text;
+    };
+    expect(said(TODAY)).toBe(`Session 1 is being played${then}`);
+    expect(said("")).toBe(`Session 1 is part played${then}`);
   });
 });
 

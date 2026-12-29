@@ -29,7 +29,7 @@ import { LAUNCH_WORDS, publishTimesAct } from "./launch-words";
 import { setRoundDayAction } from "./set-day-words";
 import type { ClubJobKey, TournamentJobFacts } from "./needs-you-now";
 import { PLAY_WORDS, type PlayPhase } from "./play-day";
-import type { Family, Lock, LockScope, RoundNeed, TournamentStatus, WayOut } from "./tournament-status";
+import type { Family, Lock, LockScope, RoundNeed, StatusRound, TournamentStatus, WayOut } from "./tournament-status";
 
 /* ------------------------------------------------------------------ words */
 
@@ -172,6 +172,12 @@ export interface Stop {
 }
 
 /* -------------------------------------------------------------------- job */
+
+/**
+ * What closing a round under way waits for (B139), said after what the round is; "" where it has no tick to close it with (an open
+ * knockout, a cup session of match points: `closingTickShown`), for only Make results final closes that one.
+ */
+const closedOnce = (r: Pick<StatusRound, "kind" | "hasTick">): string => (r.hasTick ? `. It can be closed once ${lastToComeIn(r.kind)}` : "");
 
 /** The end of a wait's line. Not said over a line that says something else waits (`waitOver`). */
 const UNTIL_THEN = " · nothing to do until then";
@@ -455,7 +461,7 @@ export function eventNext(input: EventNextInput): EventNext | null {
     } else if (r.state === "under-way") {
       state = "todo";
       // B139: a card round waits for its last card, a match round (a knockout too) for its last match: closing-words' one answer.
-      reason = `${r.today === "live" ? "Under way" : "Part played"}. It can be closed once ${lastToComeIn(r.kind)}.`;
+      reason = `${r.today === "live" ? "Under way" : "Part played"}${closedOnce(r)}.`;
     } else {
       state = "todo";
       // A4: a round that owes its date says so here, in the machine's words (it never held launch, so Set up reads Done).
@@ -729,7 +735,7 @@ export function eventNext(input: EventNextInput): EventNext | null {
     if (r?.today === "part-played") {
       const text = suspended
         ? suspendedIn(label)
-        : `${label} is part played. It can be closed once ${lastToComeIn(r.kind)}`;
+        : `${label} is part played${closedOnce(r)}`;
       return { ...base, key: "waiting", text, action: null, door: none, quiet: true, roundId: s.roundId, stop };
     }
     if (r?.today === "no-scores") {
@@ -744,7 +750,7 @@ export function eventNext(input: EventNextInput): EventNext | null {
     }
     // live
     // B139: a round under way names what closing it waits for (a match round its last match, a card round its last card).
-    const underWayText = r && r.state === "under-way" ? `${label} is being played. It can be closed once ${lastToComeIn(r.kind)}` : `${label} is being played`;
+    const underWayText = `${label} is being played${r && r.state === "under-way" ? closedOnce(r) : ""}`;
     if (b && here && !b.closed && (b.unit === "cards" || b.unit === "sides")) {
       const unit = b.unit === "sides" ? "sides" : "cards";
       if (b.total - b.certified > 0) {

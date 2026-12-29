@@ -244,7 +244,7 @@ test("a round robin in flights says the same thing at every stage, and takes a l
     // ── completed, then reopened by the press ───────────────────────────────
     await page.goto(`/dashboard?bust=${Date.now()}`);
     await pressComplete(page);
-    await page.getByRole("alertdialog").getByRole("button", { name: /^(Make results final|Complete it)$/ }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Make results final", exact: true }).click();
     await expect.poll(f.status, { timeout: 20_000, message: "Complete did not complete it" }).toBe("completed");
     await expectTournamentSays(page, { chip: "Completed", lock: "completed", chipDetail: null, nextAction: "Reopen tournament", refused: null, home: null });
     await pressReopen(page);

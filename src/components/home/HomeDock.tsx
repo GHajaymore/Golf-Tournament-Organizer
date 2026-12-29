@@ -66,7 +66,7 @@ export function HomeDock({
     if (final) moves.press(final);
   };
   const onPress = (p: HomeDockPress) => (p.kind === "publish" ? press : pressFinal);
-  /** "Complete anyway" shuts its box as it is pressed: until the club answers, this button is what says so, and takes no second press. */
+  /** The yes to a round nobody played shuts its box as it is pressed: until the club answers, this button is what says so, and takes no second press. */
   const atWork = (p: HomeDockPress) => (p.kind === "final" && moves.pending ? "Completing…" : null);
 
   const filled: DockPress | null =

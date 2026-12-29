@@ -112,7 +112,7 @@ stop on the track are then words and not links. So are the rows of Home's two se
 
 Left for S3: the event home's `h1` ("<name> · <phase>", which the spec draws inside the stepper but the page owns), the status card's
 buttons, What's next. While a round is being played nothing names the press: it says "It can be closed once the last match is finished"
-(B139), and "Close Round 2" appears only as the job itself, once every card is in or every match is finished (18 Dec 2026).
+(B139; only where the round has the tick that closes it, `closingTickShown`), and "Close Round 2" appears only as the job itself, once every card is in or every match is finished (18 Dec 2026).
 
 **Four rules the two one-answer specs made plain (18 Dec 2026).** (1) While entries are open the job is a wait, and its one button is
 the quiet **See entries**; Publish stays beside it as the second. (2) Where the track on Home holds Publish, the status card says the same

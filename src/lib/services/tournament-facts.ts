@@ -530,6 +530,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
         label: roundOrWeekLabel(stages, s.id, leagueOf(event)),
         type: s.type,
         format: s.format,
+        scoringBasis: s.scoringBasis,
         position: s.position,
         playing: isPlayingRound(s.type),
         stableford: isStablefordRound(s.scoringBasis, s.format),

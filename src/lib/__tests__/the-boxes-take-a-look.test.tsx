@@ -365,14 +365,14 @@ describe("the boxes that make the results final, with no look handed in, are tod
     const html = clean(finalBox({ confirmingStatus: "completed" }));
     expect(html).toContain('class="dialog"');
     expect(html).not.toContain("data-look");
-    expect(saidBy(html, "status-dialog-title")).toBe(`Complete “${NAME}”?`);
+    expect(saidBy(html, "status-dialog-title")).toBe("Make results final?");
     expect(presses(html)).toEqual(["Cancel", ACT_WORDS.final]);
     expect(html).toContain(FINAL_SAYS);
     expect(presses(clean(finalBox({ confirmingStatus: "live" })))).toEqual(["Cancel", "Reopen tournament"]);
   });
   it("the unplayed rounds and the plan's terms keep their presses", () => {
-    expect(presses(clean(finalBox({ askingUnplayed: ASKED })))).toEqual(["Keep playing", "Complete anyway"]);
-    expect(presses(clean(finalBox({ confirmingDelete: true, deletesOnComplete: true })))).toEqual(["Cancel", "Complete it"]);
+    expect(presses(clean(finalBox({ askingUnplayed: ASKED })))).toEqual(["Keep playing", "Make results final"]);
+    expect(presses(clean(finalBox({ confirmingDelete: true, deletesOnComplete: true })))).toEqual(["Cancel", "Make results final"]);
   });
 });
 
@@ -383,7 +383,8 @@ describe("the boxes that make the results final, in the look handed in", () => {
     expect(count(html, 'role="alertdialog"')).toBe(1);
     expect(html).toContain('aria-modal="true"');
     expect(html).toContain('aria-describedby="status-dialog-body"');
-    expect(saidBy(html, "status-dialog-title")).toBe(`Complete “${NAME}”?`);
+    expect(saidBy(html, "status-dialog-title")).toBe("Make results final?");
+    expect(html, "the box does not say which event it is for").toMatch(new RegExp(`<p class="bx-kicker">${NAME}</p>`));
     expect(html).toContain(FINAL_SAYS);
     expect(html).toContain("First place: Kit Rowan, on countback.");
     expect(presses(html)).toEqual(["Not yet", ACT_WORDS.final]);
@@ -393,6 +394,9 @@ describe("the boxes that make the results final, in the look handed in", () => {
     const html = look({ confirmingStatus: "live" });
     expect(saidBy(html, "status-dialog-title")).toBe(`Reopen “${NAME}”?`);
     expect(html).toContain(REOPEN_SAYS);
+    expect(REOPEN_SAYS).toBe(
+      "The boards stop reading Final. Rounds stay closed: reopen the round whose cards you need to change. Then press Make results final again. The champion and prize winners go back to be confirmed again. Prizes measured on the course, such as nearest the pin, keep their winners.",
+    );
     expect(html).not.toContain("data-first-place");
     expect(presses(html)).toEqual(["Not yet", "Reopen tournament"]);
   });
@@ -400,7 +404,7 @@ describe("the boxes that make the results final, in the look handed in", () => {
     const html = look({ askingUnplayed: ASKED });
     expect(html).toContain(ASKED);
     expect(html).toContain('aria-labelledby="complete-unplayed-title"');
-    expect(presses(html)).toEqual(["Keep playing", "Complete anyway"]);
+    expect(presses(html)).toEqual(["Keep playing", "Make results final"]);
     expect(html).toContain("data-first-place");
     // On the free plan the next box asks who won, so this one does not.
     expect(look({ askingUnplayed: ASKED, deletesOnComplete: true })).not.toContain("data-first-place");
@@ -412,9 +416,9 @@ describe("the boxes that make the results final, in the look handed in", () => {
     expect(html).toContain('href="/organization#plan"');
     expect(at(WIPE_ON_CLOSE.slice(0, 20))).toBeGreaterThan(at("Want to keep it?"));
     expect(html).toMatch(/<a [^>]*href="\/reports\/final"[^>]*>Open the final report<\/a>/);
-    expect(html).toMatch(/<a [^>]*href="\/reports"[^>]*>Go to Reports<\/a>/);
-    expect(at("Complete it")).toBeGreaterThan(at("Go to Reports"));
-    expect(presses(html)).toEqual(["Not yet", "Complete it"]);
+    expect(html).toMatch(/<a [^>]*href="\/reports"[^>]*>Go to Results<\/a>/);
+    expect(html.lastIndexOf("Make results final")).toBeGreaterThan(at("Go to Results"));
+    expect(presses(html)).toEqual(["Not yet", "Make results final"]);
   });
   it("while the play-off question is open the box's own presses are put away", () => {
     expect(presses(look({ confirmingStatus: "completed", askingFirst: true }))).toEqual([]);

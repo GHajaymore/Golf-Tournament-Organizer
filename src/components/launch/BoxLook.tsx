@@ -9,7 +9,7 @@ import { CardLook } from "../CardLook";
 import { Icon } from "../Icon";
 import { RefusalLine } from "../RefusalLine";
 import { BOX_CSS } from "./box-sheet";
-import type { FinalBoxParts } from "./FinalConfirm";
+import { FINAL_ASKS, type FinalBoxParts } from "./FinalConfirm";
 import type { PublishBoxParts } from "./LaunchConfirm";
 import { useBoxKeyboard } from "./useBoxKeyboard";
 
@@ -225,10 +225,18 @@ export function FinalBoxLook({ kind, name, says, keepOffer, takeAway, firstPlace
           onClick={(e) => e.stopPropagation()}
         >
           <div className="bx-band">
+            {/* Making the results final, the heading is the question and the event's name stands over it, as the band has always shown it. */}
+            {kind !== "reopen" && <p className="bx-kicker">{name}</p>}
             <h2 className="bx-title" id={ids.title}>
-              <span className="sr-only">{kind === "reopen" ? "Reopen “" : "Complete “"}</span>
-              {name}
-              <span className="sr-only">”?</span>
+              {kind === "reopen" ? (
+                <>
+                  <span className="sr-only">Reopen “</span>
+                  {name}
+                  <span className="sr-only">”?</span>
+                </>
+              ) : (
+                FINAL_ASKS
+              )}
             </h2>
           </div>
           <div className="bx-scroll">

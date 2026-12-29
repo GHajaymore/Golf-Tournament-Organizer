@@ -176,14 +176,14 @@ describe("Make results final is the Dock's own press: it asks first outside the 
     expect(links(), "a way out that is not this refusal's").toEqual([]);
   });
 
-  it("after Complete anyway the Dock's button is at work until the club answers, filled or outlined, and a second press opens nothing (L1)", async () => {
+  it("after the yes to a round nobody played, the Dock's button is at work until the club answers, filled or outlined, and a second press opens nothing (L1)", async () => {
     for (const as of ["filled", "outlined"] as const) {
       let answerNow = () => {};
       club.wait = new Promise<void>((r) => (answerNow = r));
       const dock = answer(as === "filled" ? { filled: FINAL } : { filled: link("Open score entry", "/entry"), second: [FINAL] });
       const { inTheme, settle } = await withFinal({ ...COMPLETE, asks: "zz Round 2 was never played." }, dock);
       drawn!.press(drawn!.button("Make results final"));
-      const anyway = () => inTheme((n) => n.nodeName === "BUTTON" && n.textContent.trim() === "Complete anyway");
+      const anyway = () => inTheme((n) => n.nodeName === "BUTTON" && n.textContent.trim() === "Make results final");
       await settle(() => anyway().length > 0);
       drawn!.press(anyway()[0]);
       await settle(() => club.asked.length > 0);

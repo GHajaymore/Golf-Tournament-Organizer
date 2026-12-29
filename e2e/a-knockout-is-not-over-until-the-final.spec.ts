@@ -16,7 +16,7 @@ import { KNOCKOUT_PLACES_FROM_THE_DRAW_FROM } from "../src/lib/domain/rule-dates
  *   the plate      no plate tie is offered until both its players are known; the draw says whose places they are, and the
  *                  medal's winner is told on his own phone how he came to be in the plate and whom he waits for, then plays
  *   too early      completing before the Finals asks first and says what it gives; "Keep playing" changes nothing;
- *                  "Complete anyway" leaves a report with no champion on it, and the tournament is reopened
+ *                  the yes to it leaves a report with no champion on it, and the tournament is reopened
  *   a finalist     disqualified: the secretary is told his tie is a walkover, records it, and the other finalist is champion
  *   the champion   disqualified after that: the title is the Committee's, and the draw gives it to nobody
  *
@@ -150,8 +150,8 @@ test("a knockout with a plate: completed too early, a finalist disqualified, and
 
     await test.step("completed anyway, the report names no champion; then it is reopened", async () => {
       await pressComplete(page);
-      await page.getByRole("alertdialog").getByRole("button", { name: "Complete anyway" }).click();
-      await expect.poll(f.status, { timeout: 20_000, message: "Complete anyway did not complete it" }).toBe("completed");
+      await page.getByRole("alertdialog").getByRole("button", { name: "Make results final", exact: true }).click();
+      await expect.poll(f.status, { timeout: 20_000, message: "the yes did not complete it" }).toBe("completed");
       await completedOnTheDay();
       await report(page);
       await expect(page.getByRole("heading", { level: 1, name: `${f.mark} event` })).toBeVisible({ timeout: 30_000 });
@@ -177,7 +177,7 @@ test("a knockout with a plate: completed too early, a finalist disqualified, and
     await test.step("with both Finals in, completing asks nothing about the knockout and the report names the champion", async () => {
       await page.goto(`/dashboard?bust=${Date.now()}`);
       await pressComplete(page);
-      await page.getByRole("alertdialog").getByRole("button", { name: /^(Make results final|Complete it)$/ }).click();
+      await page.getByRole("alertdialog").getByRole("button", { name: "Make results final", exact: true }).click();
       await expect.poll(f.status, { timeout: 20_000, message: "Complete did not complete it" }).toBe("completed");
       await completedOnTheDay();
       await report(page);

@@ -137,10 +137,10 @@ test("a knockout says the same thing on every panel from the draw to the Final (
     const rounds = await prisma.stage.findMany({ where: { eventId: f.eventId }, select: { closedAt: true } });
     expect(rounds.every((r) => r.closedAt === null), "a Bracket Stage was closed by something other than Complete").toBe(true);
 
-    // Complete it, on the dashboard where the status card draws the button.
+    // Make the results final, on the dashboard where the status card draws the button.
     await page.goto(`/dashboard?bust=${Date.now()}`);
     await pressComplete(page);
-    await page.getByRole("alertdialog").getByRole("button", { name: /^(Make results final|Complete it)$/ }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Make results final", exact: true }).click();
     await expect.poll(f.status, { timeout: 20_000, message: "Complete did not complete it" }).toBe("completed");
     await expectTournamentSays(page, { chip: "Completed", lock: "completed", chipDetail: null, nextAction: "Reopen tournament", refused: null });
 

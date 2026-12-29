@@ -104,7 +104,7 @@ async function readers(f: { eventId: string; seriesId: string }) {
 
 const finish = async (eventId: string) => {
   const asked = await setEventStatus(eventId, "completed");
-  expect(await setEventStatus(eventId, "completed", false, asked.error), "Complete anyway").toEqual({ ok: true });
+  expect(await setEventStatus(eventId, "completed", false, asked.error), "the yes to it").toEqual({ ok: true });
   return asked;
 };
 
