@@ -47,7 +47,7 @@ import { TEAM_FORMAT_NAMES } from "../formats";
 import { isWholeCard } from "../courses";
 import { roundsMissingCards } from "./round-card-lines";
 import { keepsNoSet, teesInPlayFor } from "./handicaps";
-import { teesOwedFact, unratedTeesFact, hasTypedCard } from "../domain/launch-check";
+import { courseOwedFact, teesOwedFact, unratedTeesFact, hasTypedCard, type TeesRound } from "../domain/launch-check";
 import { acrossRounds } from "../domain/round-change";
 import { needsStrokesFact } from "../domain/committee-figure";
 import { needsStrokesFor, type NeedsStrokesRound } from "./committee-figure";
@@ -427,7 +427,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
       // The launch gate's card fact, from the same reader the launch action refuses on.
       // Not asked for the step alone (`tournamentStepsFor`): a missing card holds launch, it never moves a step.
       opts.setupChecks
-        ? Promise.all(found.map(async (id) => [id, await roundsMissingCards(id)] as const)).then((pairs) => new Map(pairs))
+        ? Promise.all(found.map(async (id) => [id, await roundsMissingCards(id, db)] as const)).then((pairs) => new Map(pairs))
         : new Map<string, Awaited<ReturnType<typeof roundsMissingCards>>>(),
     ]);
 
@@ -550,6 +550,22 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
     const teeRows = inPlay.get(id);
     // A tournament that keeps no set (`keepsNoSet`): a round naming no course is played where nothing is rated.
     const noSet = keepsNoSet(event);
+    // The playing rounds as both rules read them, built ONCE: the tees rule and the course rule are handed the same rows.
+    const teesRounds: TeesRound[] = teeRows
+      ? stages
+          .filter((s) => isPlayingRound(s.type))
+          .map((s) => ({
+            id: s.id,
+            label: roundOrWeekLabel(stages, s.id, leagueOf(event)),
+            format: s.format,
+            scoringBasis: s.scoringBasis,
+            netGame: netGameOn.has(s.id),
+            // A round at a course this event is not attached to is played at the event's (`roundCardLines`).
+            courseId: s.courseId && teeRows.venues.includes(s.courseId) ? s.courseId : null,
+            teeId: s.teeId,
+            settled: played.has(s.id) || s.closedAt != null,
+          }))
+      : [];
     const teesOwed = teeRows
       ? teesOwedFact({
           keepsNoSet: noSet,
@@ -567,21 +583,25 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
           open: teeRows.open,
           // The rounds rule's own answer: the event's tees are shut once a round of cards has been scored off them.
           eventShut: !acrossRounds({ status: event.status, rounds }, { kind: "field-tees" }, new Set()).ok,
-          rounds: stages
-            .filter((s) => isPlayingRound(s.type))
-            .map((s) => ({
-              id: s.id,
-              label: roundOrWeekLabel(stages, s.id, leagueOf(event)),
-              format: s.format,
-              scoringBasis: s.scoringBasis,
-              netGame: netGameOn.has(s.id),
-              // A round at a course this event is not attached to is played at the event's (`roundCardLines`).
-              courseId: s.courseId && teeRows.venues.includes(s.courseId) ? s.courseId : null,
-              teeId: s.teeId,
-              settled: played.has(s.id) || s.closedAt != null,
-            })),
+          rounds: teesRounds,
           field: teeRows.field,
           sets: teeRows.sets,
+        })
+      : null;
+    /**
+     * A ROUND OWED ITS COURSE (the Golf Product Lead, 23 Dec 2026): `courseOwedFact` is the one rule; here are its rows, the same
+     * rounds the tees rule reads, and the rounds the card refusal already names so none is named twice.
+     */
+    const courseOwed = teeRows
+      ? courseOwedFact({
+          keepsNoSet: noSet,
+          eventCourseId: event.courseId,
+          open: teeRows.open,
+          finished: isFinished(event.status),
+          venues: teeRows.venues,
+          sets: teeRows.sets,
+          rounds: teesRounds,
+          cardOwed: new Set((missing.get(id) ?? []).map((c) => c.stageId)),
         })
       : null;
 
@@ -613,6 +633,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
         cup: hasCup ? { flights: groups, unplaced } : null,
         rounds,
         teesOwed,
+        courseOwed,
         missingCards: missing.get(id) ?? [],
         unratedTees: unratedOf.get(id) ?? null,
         needsStrokes: needsStrokesFact(strokesOf.get(id) ?? []),

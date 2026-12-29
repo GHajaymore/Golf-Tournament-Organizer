@@ -62,13 +62,20 @@ export interface SecretaryHome {
   season: string;
   /** Today at the club, `yyyy-mm-dd` — the earliest day a copy may be given. */
   today: string;
+  /** The club this home is: a new tournament made from it is filed here, and nowhere else. */
+  organizationId: string;
+  /**
+   * NOTHING IS ON: every tournament this person runs at the club is completed (or archived), so the next thing they do here is make
+   * one. The home then draws the create itself instead of a way to it.
+   */
+  nothingOn: boolean;
 }
 
 export async function secretaryHomeFor(session: Session): Promise<SecretaryHome> {
   const today = await todayForEvent(session.eventId);
   // The draw's one reading of the tournament and its club (`event-club.ts`), so nothing below asks for either again.
   const open = await clubOfEvent(session.eventId);
-  if (!open) return { jobs: [], mayAct: false, copyable: [], season: "", today };
+  if (!open) return { jobs: [], mayAct: false, copyable: [], season: "", today, organizationId: "", nothingOn: false };
 
   const [reach, club] = await Promise.all([accessibleEvents(session.email), organizationAccessFor(session.email, open.organizationId, session.role)]);
   const staffOf = new Map(reach.filter((r) => r.role === "admin" || r.role === "assistant").map((r) => [r.eventId, r.role]));
@@ -139,6 +146,7 @@ export async function secretaryHomeFor(session: Session): Promise<SecretaryHome>
   const live = events.filter((e) => !e.archivedAt);
   const running = live.filter((e) => !isFinished(e.status));
   const finished = live.filter((e) => isFinished(e.status));
+  const here = { organizationId: open.organizationId, nothingOn: running.length === 0 };
 
   // B32: a tournament completed lately is offered, once, to share its results (the window is `resultsReadyShare`'s).
   const zone = finished.length > 0 ? await zoneOfEvent(session.eventId) : "UTC";
@@ -156,7 +164,7 @@ export async function secretaryHomeFor(session: Session): Promise<SecretaryHome>
   const owes = new Set(owing.map((r) => r.eventId));
 
   const listed = [...running, ...finished.filter((e) => share.has(e.id) || owes.has(e.id))];
-  if (listed.length === 0) return { jobs: [], mayAct, copyable, season, today };
+  if (listed.length === 0) return { jobs: [], mayAct, copyable, season, today, ...here };
 
   // The open event is the one the head and the card have already asked (`eventNextFor`, request-cached), so it is not read twice.
   const batch = await eventNextForMany(listed.filter((e) => e.id !== session.eventId).map((e) => e.id), today, share);
@@ -185,7 +193,7 @@ export async function secretaryHomeFor(session: Session): Promise<SecretaryHome>
       due: lineDue(next, { today, startOn: e.startOn, entriesClose: parseDeadlineIso(e.regDeadline), nextRoundDay, completedOn: completedOn.get(e.id) ?? "" }),
     });
   }
-  return { jobs: whatsNext({ events: lines }), mayAct, copyable, season, today };
+  return { jobs: whatsNext({ events: lines }), mayAct, copyable, season, today, ...here };
 }
 
 type EventState = NonNullable<Awaited<ReturnType<typeof loadEventState>>>;

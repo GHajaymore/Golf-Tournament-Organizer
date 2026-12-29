@@ -282,6 +282,8 @@ export const AREAS = {
       "e2e/publish-to-players.spec.ts",
       // Cut A (event-first, 15 Nov): the members list asked for at the draw, and offered on Entries.
       "e2e/members-asked-at-the-draw.spec.ts",
+      // 20 Dec: the whole roster entered with one press (how many, who is left out, no signal), and a new tournament from Home.
+      "e2e/whole-roster-in-one-press.spec.ts",
       // U0 (8 Dec): the STANDARD set-up, New event to the tee sheet published, counted against its ceiling, and the
       // event it made checked: every player timed, the standard tees and 95%, a score on the board, the locks.
       "e2e/standard-setup-under-ten.spec.ts",
@@ -430,8 +432,11 @@ export const FULL_ONLY = [
   "e2e/a-tie-at-the-cut.spec.ts",
   "e2e/access.spec.ts",
   "e2e/account.spec.ts",
+  "e2e/account-contact-support.spec.ts",
   "e2e/an-address-is-proved.spec.ts",
   "e2e/a-course-not-found-is-entered-by-name.spec.ts",
+  // PR 1559: a course typed by hand takes its town from the zip (stubbed), the town and street typed are saved, and no page may ask for a location.
+  "e2e/a-course-typed-by-hand-takes-its-town-from-the-zip.spec.ts",
   "e2e/the-password-hint-is-on-every-form.spec.ts",
   // An archived tournament's console, read-only in one place: the layout's wrapper, on every screen.
   "e2e/an-archived-tournament-is-read-only-in-one-place.spec.ts",
@@ -465,6 +470,8 @@ export const FULL_ONLY = [
   "e2e/standing-tees.spec.ts",
   // RD-39: publishing refused while nobody chose the tees (the event's, then a round's at another course), chosen from the way out, published.
   "e2e/publish-needs-tees.spec.ts",
+  // Publish asks course (23 Dec): a tournament that keeps no set, a round naming no course: refused at the press, answered under Course, published; a round added once live says it cannot take scores yet (24o-6).
+  "e2e/publish-asks-a-rounds-course.spec.ts",
   // The golf ruling of 19 Dec: a round with no course takes no first score and says where to choose one; one scored with none is put right from Home; a closed round in the way is opened first.
   "e2e/a-round-with-no-course.spec.ts",
   "e2e/course-lookup-on-event.spec.ts",
@@ -499,6 +506,8 @@ export const FULL_ONLY = [
   "e2e/a-refusal-is-seen-where-it-was-pressed.spec.ts",
   // R3 gate 1 F3, RD-07: the courses refused as busy are said over their Save and store nothing.
   "e2e/event-venue-refusal-is-said-where-pressed.spec.ts",
+  // The five refusals that were drawn off the screen: the Publish box on a phone, a season's rules, Members (its form on every width, and a row).
+  "e2e/a-refusal-is-by-its-press.spec.ts",
   // The worlds the shared fixture lacks: a second theme, a cut set not made, an assistant, a finished cup, three flights (J52).
   "e2e/fixture-states.spec.ts",
   // The card, the public board and the handicap working: shared ground, as honest-card and boards-by-the-rules.
@@ -516,6 +525,8 @@ export const FULL_ONLY = [
   // F-SAMEDAY-36: both rounds today and one player never comes: the desk follows the field, each player his own card, and no score crosses.
   "e2e/two-rounds-on-one-day.spec.ts",
   "e2e/hydration-recorder.spec.ts",
+  // Somebody who only plays says so at sign-up: no club is made, and they land on Events.
+  "e2e/i-play-i-dont-run-a-club.spec.ts",
   // The form controls no test changed, the most important first: handicap type, two stakes, the scoring picker, a selection — each changed, its effect read.
   "e2e/important-controls-are-changed.spec.ts",
   // A league pair that did not turn up, said on its match and read off the table (ruling 7, 14 Dec 2026).
@@ -555,6 +566,9 @@ export const FULL_ONLY = [
   "e2e/match-card-stale-phone.spec.ts",
   // A match sent off the 10th in a shotgun, kept on a player's phone: over at 5&4 on the 5th there and on Score entry (12 Dec).
   "e2e/a-match-off-the-tenth-is-won-on-the-fifth.spec.ts",
+  // 27 Dec 2026: Confirm result refused on a match that is not over (the desk, and its player), and a desk that had not seen a confirmation asked
+  // before its hole takes it off (Keep the confirmed result, Change it, the line in Recent changes).
+  "e2e/a-match-is-confirmed-when-it-is-over.spec.ts",
   "e2e/match-kept-by.spec.ts",
   // n13: a final drawn again while phones and Score entry show the old one (refused in words, one press to open it, Got it), and a card the
   // club will never take, found after its match is gone, never sent again (the round code and My match).

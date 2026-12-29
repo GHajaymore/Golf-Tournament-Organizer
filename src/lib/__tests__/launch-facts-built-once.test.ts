@@ -61,6 +61,17 @@ describe("one builder of the launch facts", () => {
     expect(copies, "a second builder of the launch facts").toEqual([]);
   });
 
+  /**
+   * A ROUND OWED ITS COURSE (23 Dec 2026) is one rule (`courseOwedFact`, launch-check.ts) with ONE builder of its rows: the
+   * tournament's facts. A second caller would be a second answer to "which rounds are asked", waiting to disagree with the gate.
+   */
+  it("courseOwedFact is asked by the one builder of the tournament's facts, and nowhere else", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
+    const asks = (src: string) => /\bcourseOwedFact\s*\(/.test(stripComments(src).replace("export function courseOwedFact(", ""));
+    expect(asks("const owed = courseOwedFact({ keepsNoSet: true });"), "CONTROL: a call is seen").toBe(true);
+    expect(asks("// courseOwedFact( is the rule\nconst x = 1;"), "CONTROL: a comment is not a call").toBe(false);
+    expect(files.filter((f) => asks(readSource(f)))).toEqual(["src/lib/services/tournament-facts.ts"]);
+  });
+
   it("the dashboard and the action ask the setup flow's verdict", () => {
     /**
      * Since the state machine's PR 3 the dashboard's button asks the machine

@@ -2168,10 +2168,10 @@ describe("settings screens", () => {
 
   it("says which tournament shape is chosen without relying on a colour", () => {
     /**
-     * The three shapes decide what the whole of setup then asks, nothing is
-     * preselected, and Create stays disabled until one is picked — so an
-     * unannounced answer is worse than harmless here: the button says no and
-     * the form does not say why.
+     * The three shapes decide what the whole of setup then asks, and the form
+     * opens on a single round already chosen (`shapeToOpenOn`, 20 Dec 2026):
+     * somebody who never touches the three makes one, so what is chosen for
+     * them has to be said, and said of one shape only.
      *
      * Both values asserted, because an `aria-pressed` written as a constant
      * would satisfy either one alone.
@@ -2179,15 +2179,17 @@ describe("settings screens", () => {
     const html = render(<CreateFirstTournament first />);
     const pressed = html.match(/aria-pressed="(true|false)"/g) ?? [];
     expect(pressed.length, "one per shape").toBeGreaterThanOrEqual(3);
-    expect(html, "and nothing is chosen on a fresh form").not.toContain('aria-pressed="true"');
+    const buttons = html.match(/<button[^>]*aria-pressed="true"[\s\S]*?<\/button>/g) ?? [];
+    expect(buttons.length, "one shape is chosen on a fresh form, and only one").toBe(1);
+    expect(buttons[0], "and it is the single round").toContain("A single round");
 
     /**
      * AND IT IS BOUND TO THE SELECTION, which the render above cannot show.
      *
      * The shape is internal state with no prop, so every render here is the
-     * fresh form and every button is correctly unpressed — which means a
-     * hard-coded `aria-pressed={false}` passes the assertions above exactly as
-     * the real thing does. Caught by mutating it and watching nothing go red.
+     * fresh form — which means an `aria-pressed` that asks only "is this the
+     * single round?" passes the assertions above exactly as the real thing
+     * does. Caught by mutating it and watching nothing go red.
      *
      * So the binding is read from source, through `readSource`: it must be the
      * SAME `active` the background colour reads, or the attribute is decoration
@@ -3191,6 +3193,23 @@ describe("where this round was played", () => {
   it("names what an unset venue inherits, rather than showing a blank", async () => {
     const html = await venue({ venues: twoVenues });
     expect(html).toContain("Bushwood (inherited)");
+  });
+
+  it("PC28: a round owed its course reads Not set, never a course the tournament does not name", async () => {
+    /**
+     * Golf's ruling, 23 Dec 2026 ("publishing asks a round that names no course for its course"): while a round is owed its
+     * course (`courseOwedFact`: the tournament keeps no set and names no course), the blank of Played at on Score entry says
+     * "Not set". The venue the page resolved is not the tournament's, so "<course> (inherited)" there is untrue. The same
+     * panel with nothing owed is the control: it still names what the blank inherits.
+     */
+    const owed = await venue({ venues: twoVenues, courseOwed: true });
+    expect(owed, "the panel is drawn at all").toContain('role="combobox"');
+    expect(owed).toContain("Not set");
+    expect(owed).not.toContain("Bushwood (inherited)");
+
+    const notOwed = await venue({ venues: twoVenues, courseOwed: false });
+    expect(notOwed, "CONTROL: nothing owed still names the inherited course").toContain("Bushwood (inherited)");
+    expect(notOwed).not.toContain("Not set");
   });
 
   it("offers the club's other courses when the tournament has only one venue", async () => {
@@ -8710,10 +8729,10 @@ describe("the sign-up password field", () => {
     const uk = renderToStaticMarkup(
       <LoginPanel initialMode="signup" autoFocusFields={false} organizers="organisers" />,
     );
-    expect(uk).toContain("For organisers running an event");
+    expect(uk).toContain("For organisers running events");
     expect(uk).not.toContain("organizers");
     // CONTROL: the default is the US word.
-    expect(signUp()).toContain("For organizers running an event");
+    expect(signUp()).toContain("For organizers running events");
   });
 });
 

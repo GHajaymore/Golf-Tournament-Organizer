@@ -34,11 +34,12 @@ export async function syncPlayerAccount(eventId: string, name: string, email: st
 /**
  * The same for a WHOLE LIST entered in one write, on the transaction that enters it (24 Dec 2026): entered and able to sign in are
  * one fact. Granted a player at a time afterwards, a press stopped half way left the rest of the list in the field with no way in,
- * and sending the file again mended nothing, because everybody on it was then a duplicate.
+ * and sending the file again mended nothing, because everybody on it was then a duplicate. The entry list, the ticks and the whole
+ * roster in one press all come here.
  *
  * The rules are `syncPlayerAccount`'s: nothing for a blank address, the address kept lower case, one sign-in for an address two
- * entries share (the last one's name, as entering them one after another leaves it), and an Account already there is left alone, role
- * and name. A name that has changed since is refreshed by `syncPlayerAccount` afterwards.
+ * entries share (the last one's name, as entering them one after another leaves it), and an Account already there keeps its role and
+ * takes the name. Nearly nobody has one already, so the names are at most a handful of writes under the lock.
  */
 export async function grantPlayerAccounts(
   tx: Prisma.TransactionClient,
@@ -55,6 +56,11 @@ export async function grantPlayerAccounts(
     data: [...nameAt].map(([email, name]) => ({ eventId, name, email, role: "player" })),
     skipDuplicates: true,
   });
+  const held = await tx.account.findMany({ where: { eventId, email: { in: [...nameAt.keys()] } }, select: { id: true, email: true, name: true } });
+  for (const a of held) {
+    const name = nameAt.get(a.email);
+    if (name !== undefined && name !== a.name) await tx.account.update({ where: { id: a.id }, data: { name } });
+  }
 }
 
 /** Revoke sign-in access granted via syncPlayerAccount — only removes a

@@ -139,7 +139,7 @@ export default async function PublicEventPage({ params }: { params: Promise<{ to
           <p style={kicker}>Entries are open</p>
           <p style={{ margin: 0, fontSize: 15, lineHeight: 1.55 }}>
             {entries.waitlistOnly
-              ? "The field is full — entering puts you on the waiting list."
+              ? "Every place is taken — entering puts you on the waiting list."
               : entries.spotsLeft === null
                 ? "Enter online — no account needed."
                 : `${entries.spotsLeft} ${entries.spotsLeft === 1 ? "place" : "places"} left. Enter online — no account needed.`}

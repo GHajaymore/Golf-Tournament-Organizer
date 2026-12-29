@@ -62,7 +62,7 @@ describe("a part loaded late brings no style sheet of its own", () => {
     const lost = [...SRC].flatMap(([file, text]) => [...broughtBy(text), ...askedLaterBy(text)].filter((s) => /^(?:@\/|\.)/.test(s) && !/\.(?:json|mjs)$/.test(s) && fileOf(file, s, SRC) === null).map((s) => `${file}: ${s}`));
     expect(lost).toEqual([]);
     // And the sheets of parts that are NOT late are there to be found.
-    expect(importersOf("src/components/room/room.css")).toEqual(["src/components/room/RoomCard.tsx"]);
+    expect(importersOf("src/components/room/room.css")).toContain("src/components/event/EventDetails.tsx");
   });
 
   it("CONTROL: a planted late sheet is found, near and far, and an honest part is let by", () => {
@@ -86,6 +86,51 @@ describe("a part loaded late brings no style sheet of its own", () => {
     expect(planted({ "src/a.tsx": loader("./p"), "src/p.tsx": 'import { go } from "./go";', "src/go.ts": '"use server";\nimport "./t";', "src/t.tsx": 'import "./t.css";' })).toEqual([]);
     // A call that names no part is a call nobody has followed.
     expect(lateCalls("const load = () => import('./p');\nconst P = dynamic(load, { ssr: false });")).toEqual(["dynamic(load, { ssr: false })"]);
+  });
+});
+
+/**
+ * A ROOM IS NEVER DRAWN WITHOUT ITS SHEETS. Home loads the create form late, and the form is a room, so the room's sheets are imported
+ * by whatever draws a room for a page and not by `RoomCard` (26 Dec 2026, when the late create met the rule above). What that gives up is
+ * a sheet nobody can forget, so it is held here: every page that leads to one of these parts, at once or late, has the sheets at once.
+ */
+const DRAWN_WITH = [
+  { part: "src/components/room/RoomCard.tsx", sheets: ["src/components/card/card.css", "src/components/room/room.css"] },
+  { part: "src/components/create/CreateEvent.tsx", sheets: ["src/components/create/create.css"] },
+];
+
+/** All a file leads to, by its imports; with `late`, by what it asks for while it runs as well. */
+function reached(tree: Tree, entry: string, late: boolean): Set<string> {
+  const seen = new Set([entry]);
+  for (const file of seen) {
+    const source = tree.get(file) ?? "";
+    for (const spec of [...broughtBy(source), ...(late ? askedLaterBy(source) : [])]) {
+      const to = fileOf(file, spec, tree);
+      if (to !== null) seen.add(to);
+    }
+  }
+  return seen;
+}
+
+const undressed = (tree: Tree, page: string) => {
+  const [ever, atOnce] = [reached(tree, page, true), reached(tree, page, false)];
+  return DRAWN_WITH.filter(({ part }) => ever.has(part)).flatMap(({ part, sheets }) => sheets.filter((s) => !atOnce.has(s)).map((s) => `${page} draws ${part} without ${s}`));
+};
+
+describe("a page that draws a room has the room's sheets with it", () => {
+  const PAGES = [...SRC.keys()].filter((f) => /^src\/app\/.*\/page\.tsx$/.test(f));
+
+  it("every page that leads to a room or to the create, at once or late, imports their sheets at once", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
+    const rooms = PAGES.filter((p) => reached(SRC, p, true).has("src/components/room/RoomCard.tsx"));
+    for (const p of ["src/app/(app)/dashboard/page.tsx", "src/app/(app)/event/page.tsx", "src/app/(app)/stages/page.tsx", "src/app/choose/page.tsx"]) expect(rooms, "CONTROL: the walk finds the rooms").toContain(p);
+    expect(rooms.flatMap((p) => undressed(SRC, p))).toEqual([]);
+  });
+
+  it("CONTROL: a page that forgets a sheet is named", () => {
+    const [room, ...sheets] = ["src/components/room/RoomCard.tsx", ...DRAWN_WITH[0].sheets];
+    const tree = (lines: string[]): Tree => new Map([[room, "export const RoomCard = 1;"], ["src/app/x/page.tsx", ['import { RoomCard } from "@/components/room/RoomCard";', ...lines].join("\n")]]);
+    expect(undressed(tree(sheets.map((s) => `import "@/${s.slice(4)}";`)), "src/app/x/page.tsx")).toEqual([]);
+    expect(undressed(tree(['import "@/components/card/card.css";']), "src/app/x/page.tsx")).toEqual([`src/app/x/page.tsx draws ${room} without src/components/room/room.css`]);
   });
 });
 

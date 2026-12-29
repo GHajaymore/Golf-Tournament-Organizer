@@ -68,6 +68,8 @@ import {
 import { EventWhere, type CourseOption } from "./EventWhere";
 import { RoundCodes, type RoundCode } from "./RoundCodes";
 import { ShareLinks } from "./ShareLinks";
+import "../card/card.css";
+import "../room/room.css";
 import "../create/create.css";
 
 export interface EventDetailsProps {

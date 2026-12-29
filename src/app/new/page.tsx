@@ -13,6 +13,9 @@ import { LOGO_SIZE } from "@/components/Logo";
 import { SetupQuestions, type SetupCourse, type SetupOrg } from "@/components/SetupQuestions";
 import { CreateEvent } from "@/components/create/CreateEvent";
 import { CreateGround } from "@/components/create/CreateGround";
+import "@/components/card/card.css"; // the create's sheets come with the page, never with the part (docs/claude/design.md)
+import "@/components/room/room.css";
+import "@/components/create/create.css";
 import { createContextsFor } from "@/lib/services/create-contexts";
 import { screensShownFor } from "@/lib/services/screens-shown";
 

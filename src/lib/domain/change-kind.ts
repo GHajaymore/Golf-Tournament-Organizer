@@ -35,6 +35,8 @@ export const FIELD_ACTIONS = [
   "disqualified", "reinstated",
   // A withdrawal undone, and a late entrant placed in a flight (day-of field changes, PR A).
   "put-back", "placed",
+  // The whole club roster put in with one press (journey decision row 5).
+  "roster-entered",
   // One player's place on the tee sheet handed to another: a no-show, a cancellation (B43).
   "replaced",
   // A guest's player link (J39/J40): opened on a new phone, handed over, replaced, turned off.
@@ -65,6 +67,8 @@ const SCORE_ACTIONS = [
   "match.result-not-taken",
   // Scores sent over a concession that gave the side that conceded a nine, or made the card level, where a Nassau reads it (25 Dec 2026).
   "match.late-scores",
+  // A desk changed a confirmed match, so it has to be confirmed again: said to whoever confirmed it (27 Dec 2026).
+  "match.confirmation-off",
   // A match worked again because its round was given the course it was played on (19 Dec 2026).
   "match.course-chosen",
   // A league pair that did not turn up, and the match put back (ruling 7): it is the match's result too.

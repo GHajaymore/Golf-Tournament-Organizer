@@ -209,6 +209,7 @@ const READS_MARKS: Record<string, string> = {
 };
 const NEW_TOURNAMENT_MARKS: Record<string, string> = {
   "src/components/CopyLastEvent.tsx": "Copy last event — `cloneEvent` reads the source and writes only the copy",
+  "src/app/(app)/dashboard/page.tsx": "the one create, drawn on Home while nothing is on — `createEventFromAnswers` makes a new tournament and reads no open one",
 };
 /** The opposite mark: the tournament's own part, locked even on a screen the archive leaves open. */
 const THIS_TOURNAMENT_MARKS: Record<string, string> = {

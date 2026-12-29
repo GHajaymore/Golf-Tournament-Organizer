@@ -32,6 +32,13 @@ import { editionNote, iconSprite, landingFooter, landingNav } from "@/components
  * read as a different site. The words follow the visitor's edition as `/` does.
  */
 
+/**
+ * THE DAY THE POLICY LAST CHANGED, said twice on the page: over the newest entry under "Changes", and at its foot. Change it here and
+ * both follow. When a later change is described, write this day out in the entry it belonged to and give the new entry this name
+ * (`every-outside-service-is-on-the-privacy-page.test.ts` holds the two together).
+ */
+const PRIVACY_CHANGED_ON = "28 December 2026";
+
 const PRIVACY_DESCRIPTION =
   "What TourneyHQ collects about organizers and players, why, who it is shared with, and how to have it removed.";
 
@@ -169,8 +176,9 @@ export default async function PrivacyPage() {
         <p>
           No payment card details. When a club pays for a plan it pays on Stripe&rsquo;s own page, and
           the card goes to Stripe, never to us. Money in a tournament &mdash; entry fees, skins,
-          payouts &mdash; is worked out and recorded, never taken. No location tracking. No
-          advertising identifiers, no advertising trackers, and no analytics cookies.
+          payouts &mdash; is worked out and recorded, never taken. No location tracking: the
+          app never asks a device where it is. No advertising identifiers, no advertising trackers, and no
+          analytics cookies.
         </p>
         <p>
           Sign-in and abuse limits are counted against a <strong>hashed</strong> identifier. The code
@@ -181,8 +189,10 @@ export default async function PrivacyPage() {
       <Section title="Cookies">
         <p>
           One cookie signs you in and keeps you signed in. It holds a signed reference to your
-          account and nothing else. A second, similar cookie is used when a player joins a round with
-          a code instead of an account.
+          account and the time you signed in, and nothing else. A second, similar cookie is used when a player joins a round with
+          a code instead of an account. Another remembers this browser for up to 400 days, so that a
+          sign-in from a new one can be asked for a code, and a player&rsquo;s link can say when it
+          has been opened somewhere else.
         </p>
         <p>They are not used to track you between sites or to build a profile.</p>
       </Section>
@@ -195,7 +205,10 @@ export default async function PrivacyPage() {
             page counts are switched on, Vercel also counts visits to each page — the page&rsquo;s
             address, the referring site, the country, and the kind of browser and device. It uses no
             cookies and does not recognise anyone from one day to the next. Any link token in an
-            address is removed before it is counted.
+            address is removed before it is counted. When somebody signs up for an account, and only
+            then, Vercel&rsquo;s bot check (BotID) runs a script in the browser that checks the
+            sign-up comes from a person using a real browser rather than an automated script; its
+            answer is sent to Vercel with the sign-up.
           </li>
           <li>
             <strong>Our database provider</strong> — stores the tournament data described above.
@@ -210,6 +223,36 @@ export default async function PrivacyPage() {
             our server, a report of the fault is sent: the address of the page, with any link token
             and email address removed, and the technical details of the error. No cookies and no IP
             address are included.
+          </li>
+          <li>
+            <strong>Resend</strong> — email. It delivers every email TourneyHQ sends &mdash; among
+            them sign-in codes and new sign-in alerts, password resets, invitations, notices about an
+            entry or a request to join, early-list codes and archive notices. It receives each address
+            and the email itself. That includes the copy of a register-your-interest form sent to our
+            inquiries mailbox, which carries what the form was given: name, email address, phone
+            number, club or golf group, role, size and note.
+          </li>
+          <li>
+            <strong>Twilio</strong> — text messages, where they are switched on. When an organizer
+            sends a message by text, Twilio receives each recipient&rsquo;s phone number and the
+            message.
+          </li>
+          <li>
+            <strong>Your browser&rsquo;s push service</strong> — only on a device where somebody turns
+            notifications on. Each notice goes through the service that device&rsquo;s browser uses
+            (Google&rsquo;s, Apple&rsquo;s, Microsoft&rsquo;s or Mozilla&rsquo;s), encrypted so that the service cannot
+            read it.
+          </li>
+          <li>
+            <strong>Your browser&rsquo;s speech service</strong> — only when somebody presses the
+            microphone to say a score or a question. The browser may send the recording to its maker
+            (Google or Apple, for example) to turn it into words. We receive only the words.
+          </li>
+          <li>
+            <strong>Zippopotam.us</strong> — to fill in the town when an organizer types a course in
+            by hand, and only then. Typing a US zip code there sends that zip code to Zippopotam.us,
+            and, like any request a browser makes, the organizer&rsquo;s IP address. It answers with
+            a town and state; we keep only the town and address the organizer saves with the event.
           </li>
           <li>
             <strong>Anthropic</strong> — only for the features your club switches on, and only when
@@ -328,6 +371,18 @@ export default async function PrivacyPage() {
           date below changes and the change is described here rather than made quietly.
         </p>
         <p>
+          <strong>{PRIVACY_CHANGED_ON}:</strong> four more services are listed. Each was already in use
+          and should have been listed when it began: Resend, which delivers our email; Twilio, which
+          delivers texts; the push service a browser uses for notifications; and Zippopotam.us, which
+          finds a town from a zip code for a course typed in by hand. So are the speech service a browser
+          uses when somebody presses the microphone, and the cookie that remembers a
+          browser. Vercel&rsquo;s entry describes
+          the bot check it makes when somebody signs up. And the course form&rsquo;s &ldquo;Use my
+          current location&rdquo; button is removed: until this change, pressing it sent the
+          device&rsquo;s latitude and longitude, with its IP address, to BigDataCloud to find a town.
+          The app now never asks a device where it is.
+        </p>
+        <p>
           <strong>21 October 2026:</strong> the register-your-interest form is described: what it
           asks, that we hold it ourselves, and that it is deleted on request. And a paid plan that ends
           keeps its tournaments read-only for {ARCHIVE_MONTHS} months, then deletes them, in place of
@@ -349,7 +404,7 @@ export default async function PrivacyPage() {
           deletion on the free plan, which is built and running; the icon stylesheet on a public CDN is
           no longer listed, because the icons are now part of the page and nothing is fetched from it.
         </p>
-        <p className="lg-date">Last updated 21 October 2026.</p>
+        <p className="lg-date">Last updated {PRIVACY_CHANGED_ON}.</p>
       </Section>
 
       <p className="lg-back">

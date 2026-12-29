@@ -7,6 +7,8 @@ import { RoomCard, type Room, type RowSave } from "@/components/room/RoomCard";
 import { RoomState } from "@/components/room/RoomState";
 import { SetupRow, type SetupRowProps } from "@/components/room/SetupRow";
 import { LAUNCH_WORDS } from "@/lib/domain/launch-words";
+import "@/components/card/card.css";
+import "@/components/room/room.css";
 
 /**
  * THE LOOK KIT: every part and every state of a set-up room (design C, RD-03), on one ground. Development only, like the page

@@ -17,7 +17,7 @@ import { inWords } from "@/lib/press-in-words";
 import { isOrgKind, orgProfile } from "@/lib/domain/org-profile";
 import { golfRegister, golfTermsFor } from "@/lib/domain/golf-terms";
 import { landingAfterCreate } from "@/lib/domain/after-create";
-import { startFromGroups, copiedEventId, type CopyableEvent } from "@/lib/domain/start-from";
+import { startFromGroups, copiedEventId, shapeToOpenOn, type CopyableEvent } from "@/lib/domain/start-from";
 import { useKeepingPreview } from "@/lib/use-keeping-preview";
 
 /**
@@ -165,8 +165,13 @@ export function CreateFirstTournament({
   const [sameName, setSameName] = useState(false);
   const [open, setOpen] = useState(first);
   const [template, setTemplate] = useState(DEFAULT_TEMPLATE_KEY);
-  // Nothing preselected. See the field below.
-  const [shape, setShape] = useState<TournamentShape | "">("");
+  // It opens on a single round, and follows the starting point until they answer. See the field below.
+  const [shape, setShape] = useState<TournamentShape | "">(() => shapeToOpenOn(DEFAULT_TEMPLATE_KEY));
+  const [shapeAnswered, setShapeAnswered] = useState(false);
+  const startFrom = (from: string) => {
+    setTemplate(from);
+    if (!shapeAnswered) setShape(shapeToOpenOn(from));
+  };
   /**
    * Which organization this belongs to.
    *
@@ -344,12 +349,15 @@ export function CreateFirstTournament({
           is even about: a single round has no next round to carry into, and a
           knockout has a bracket where a league has none.
 
-          AND NOTHING IS PRESELECTED. This opened with "A series of rounds"
-          highlighted — the middle option, chosen by a constant — so somebody
-          typing a name and pressing Create made a league without ever reading
-          the three. It is the same fault as the defaulted Round Robin one
-          screen along, in the one place the app has a person to ask. Create
-          stays disabled until this is answered.
+          IT OPENS ON A SINGLE ROUND, the commonest event there is and the
+          first of the three, shown as chosen (`shapeToOpenOn`, 18 Dec 2026).
+          It once opened on "A series of rounds", the middle option, so
+          somebody typing a name and pressing Create made a league without
+          reading the three; then on nothing, so every club medal cost a press
+          the form could have shown as made. A medal made by somebody who reads
+          nothing is what nearly everybody came for, and the answer follows the
+          starting point until they give their own, so it never files a
+          knockout as a single round.
 
           NOT ASKED WHEN COPYING. A copy is played the way its source was, so
           offering the question would let the two disagree — and answering it
@@ -367,15 +375,16 @@ export function CreateFirstTournament({
               <button
                 key={s.key}
                 type="button"
-                onClick={() => setShape(s.key)}
+                onClick={() => {
+                  setShapeAnswered(true);
+                  setShape(s.key);
+                }}
                 /* Which one is chosen, said in something other than a colour.
                    These three decide what the whole of setup then asks, and
                    the answer was carried by a background tint and a border and
                    nothing else — so read aloud, this is three identical
-                   buttons and no way to tell which is selected. Create stays
-                   disabled until one is, which makes an unannounced answer
-                   worse rather than harmless: the button says no and the form
-                   does not say why. */
+                   buttons and no way to tell which is selected, the one it
+                   opens on included. */
                 aria-pressed={active}
                 style={{
                   textAlign: "left",
@@ -428,7 +437,7 @@ export function CreateFirstTournament({
 
             `startFromGroups` is now the only place that decides, so they
             cannot diverge again. */}
-        <select id={`${fid}-source`} className="input" value={template} onChange={(e) => setTemplate(e.target.value)}>
+        <select id={`${fid}-source`} className="input" value={template} onChange={(e) => startFrom(e.target.value)}>
           {startFromGroups({ copyable, shape, orgKind }).map((group) => {
             const options = group.options.map((o) => (
               <option key={o.value} value={o.value}>{o.label}</option>
@@ -582,7 +591,7 @@ export function CreateFirstTournament({
             {!name.trim()
               ? copyFrom
                 ? "Give the new one a name — the rest comes across with it."
-                : "Give it a name, then say how it's played."
+                : "Give it a name first."
               : !copyFrom && !shape
                 ? "Say how it's played — that decides what the rest of setup asks."
                 : copyNeedsDay

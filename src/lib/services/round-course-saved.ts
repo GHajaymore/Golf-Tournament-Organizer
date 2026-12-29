@@ -4,6 +4,7 @@ import { otherRoundsSideGamesRefusal } from "../domain/course-put-right";
 import { coursePlayedAt, whatTheCardWouldChange } from "./course-after-scores";
 import { otherRoundsGivenACard } from "./course-not-chosen";
 import { enteredCardCount } from "./round-cards";
+import { movedCardRefusalFor, type RoundCardAsked } from "./round-venue";
 import type { LockDb } from "./tournament-facts";
 import { tournamentRead } from "./tournament-read";
 
@@ -14,6 +15,10 @@ import { tournamentRead } from "./tournament-read";
  * before the Event was locked, and only the first asked again after it, so scores that landed while the other was being pressed were
  * moved to a course nobody played. Both ask here now, after `lockEventFirst` and BEFORE anything else of the save is written, because a
  * format written first changes what a score on the round is.
+ *
+ * AND THE CARD OF THE COURSE IT IS GOING TO (M14b, 27 Dec 2026): both asked it before the lock (`venueAsked`) and neither after. A card
+ * save holds the course while it writes, so a move that waited behind one that emptied the stroke index put a published round on a
+ * course with no card. The same function asks it here (`movedCardRefusalFor`), straight after the course row is held.
  */
 
 /** A course looked up in the club's library before the lock, to be named if it has gone since. */
@@ -37,6 +42,15 @@ export function onlyItsTeesOrNine({ from, to }: Record<"from" | "to", { courseId
   return tees ? "tees" : "nine";
 }
 
+/**
+ * Where the press would leave the round, for the card question asked again under the lock (`movedCardRefusalFor`): the round as the
+ * press read it, with the format the same save gives it, and the course it named (null: the tournament's own).
+ */
+export interface MovedTo {
+  round: RoundCardAsked;
+  courseId: string | null;
+}
+
 /** What the move was allowed on. Null where the round has gone: the write (`writeRoundVenue`) says so. */
 export type RoundMayMove = { ok: true; from: { round: string; course: string | null; onTheRecord: boolean } | null };
 
@@ -46,6 +60,7 @@ export async function roundMayMove(
   eventId: string,
   stageId: string,
   going: CourseGoing | null,
+  to: MovedTo,
   by: Pressed,
 ): Promise<RoundMayMove | { ok: false; error: string } | "ask-again"> {
   const t = await tournamentRead(tx, eventId);
@@ -60,9 +75,12 @@ export async function roundMayMove(
     const at = { round: round.name, course, knockout: round.knockout, published: t.published };
     return { ok: false, error: justScored(at, by.assistant, by.otherChanges, by.only) };
   }
+  const gone = going ? await courseGoneSince(tx, going, round.name) : null;
+  if (gone) return { ok: false, error: gone };
+  // The card, asked again now that the tournament is held and the course with it (M14b): emptied while this was being pressed.
+  const bare = await movedCardRefusalFor(tx, { eventId }, to.round, to.courseId);
+  if (bare) return { ok: false, error: bare };
   if (going) {
-    const gone = await courseGoneSince(tx, going, round.name);
-    if (gone) return { ok: false, error: gone };
     // The tournament's first course is read by every round that names none: a closed one scored without would be given a card.
     const given = new Set((await otherRoundsGivenACard(eventId, stageId, tx)).map((r) => r.stageId));
     const changed = await whatTheCardWouldChange(tx, eventId, t.rounds.filter((r) => r.closed && given.has(r.id)));

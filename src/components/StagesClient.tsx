@@ -176,6 +176,11 @@ export interface StageView {
   /** The sets to choose from, or null where the round asks nothing of its own (`roundTeesView`). Optional: a screen that does not pass it draws none. */
   tees?: RoundTeesView | null;
   /**
+   * The round's own line while it is owed its course (`courseOwedLine`, 23 Dec 2026), or null: its Course is drawn whatever the
+   * number of courses, and its blank reads "Not set". Optional: a screen that does not pass it says nothing of it.
+   */
+  courseOwed?: string | null;
+  /**
    * WHAT THE ROUNDS RULE SAYS OF THIS ROUND (J12, PR 7b; `roundDoors`): each of
    * its format, allowance, tees, day and delete, refused in a sentence or open.
    * Optional: a screen that does not pass them falls back to the setup lock.

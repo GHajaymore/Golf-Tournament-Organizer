@@ -24,7 +24,7 @@ const SCOPE = '[data-look="card"]';
  * THE CARD'S LOOK IS DRAWN ONLY WHERE IT IS SWITCHED ON (6 Dec 2026, design C).
  *
  * A room wears the look by its own wrapper (RD-03, 14 Dec): `RoomCard` sets
- * `data-look="card"` on itself, and `card.css` and `room.css` come with it. A room
+ * `data-look="card"` on itself, and what draws it for a page brings `card.css` and `room.css`. A room
  * in the new look can then stand beside one in the old. That is safe only because
  * EVERY selector of both sheets starts with `[data-look="card"]`: Next keeps a
  * sheet on the page as a person moves between rooms, so one bare `.c-card { ... }`
