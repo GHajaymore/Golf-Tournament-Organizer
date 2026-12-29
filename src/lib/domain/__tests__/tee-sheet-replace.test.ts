@@ -40,6 +40,7 @@ const sheet: TeeSheet = {
     { name: "Group 2", startHole: 1, time: "8:10 AM", playerIds: ["e", "f"] },
     { name: "Group 3", startHole: 10, time: "8:20 AM", playerIds: ["g", "h"] },
   ],
+  byHand: [],
 };
 const people: ReplaceCandidate[] = "abcdefghijk".split("").map((id, n) => ({ id, name: id.toUpperCase(), index: n === 7 ? "no index" : `${10 + n}.0`, handicapSource: n === 7 ? "none" : "manual" }));
 const world: ReplaceWorld = {
@@ -57,7 +58,7 @@ const world: ReplaceWorld = {
   handicapsFixed: false,
 };
 const noLocks = {};
-const facts = (day: string, minutes: number, cardsIn: string[] = []) => ({ roundDay: "2026-11-12", now: { day, minutes }, cardsIn: new Set(cardsIn) });
+const facts = (day: string, minutes: number, cardsIn: string[] = []) => ({ roundDay: "2026-11-12", now: { day, minutes }, cardsIn: new Set(cardsIn), shown: true });
 
 describe("the stand-in's mark", () => {
   it("is one constant the writer and the finder share; a wording change must be deliberate", () => {

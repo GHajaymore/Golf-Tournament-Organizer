@@ -81,3 +81,43 @@ export class HomeScreen {
     await expect(this.save(card)).toHaveText(/Saved/, { timeout: 20_000 });
   }
 }
+
+/**
+ * WHERE THE NEW HOME SAYS WHAT THE OLD ONE SAID (K7 piece H2, the Dock; the design of 28 Dec 2026). Wherever `home` is shown
+ * (`/dashboard?stepper=1&build=1`, and nowhere else while it is "building") the stepper draws no Now box and the status card no
+ * kicker, chip, job line or filled press. The same things are said and pressed here, so a spec that held them there holds them here:
+ *
+ *   the job's line           the job card's heading (`#home-job`), under its kicker "Now · <stop>", "Needs you · <stop>" or "Waiting"
+ *   a refusal                the machine's sentence under the heading (`[data-home-refusal]`)
+ *   the one filled press     the Dock's (`.c-primary`), in the card: a link to the job's room, or the button that opens a box
+ *   Publish beside a job     the Dock's outlined button, a live press that opens the box (refused: the reason first, and a way out)
+ *   the phase word           the band's chip (`[data-home-phase]`)
+ *   the club's other events  "Your other events" in the aside (it was the card named "What's next"), a folded row on a phone
+ *
+ * The plain `/dashboard` is still the old Home (`statusCard` in `end-early.ts`) until `home` is switched on.
+ */
+/** The aside's name for the list of the club's other events (`HOME_ASIDE_WORDS.others`, `HomeAside.tsx`), as a person reads it. */
+export const OTHER_EVENTS = "Your other events";
+
+export const homeJob = (page: Page): Locator => page.locator("main section.h-job");
+/** The job's own line, said once: the card's heading. */
+export const homeJobSays = (page: Page): Locator => page.locator("main #home-job");
+/** "Now · Round 1", "Needs you · Publish", "Waiting". */
+export const homeKicker = (page: Page): Locator => homeJob(page).locator("[data-home-kicker]");
+/** Home's Dock, in the card. Not drawn at all where there is nothing to press and no line to say. */
+export const homeDock = (page: Page): Locator => page.locator("main [data-home-dock] .r-dock");
+/** The one filled press on Home. */
+export const dockFilled = (page: Page): Locator => homeDock(page).locator(".c-primary");
+
+/**
+ * The club's OTHER events, opened as a person would: the aside's list is a folded row on a phone and stands open in a wide room.
+ * Waits for the row first, so "not open" is read off a page that has drawn it.
+ */
+export async function otherEvents(page: Page): Promise<Locator> {
+  const part = page.locator('main [data-home-part="others"]');
+  await expect(part, "Home's aside does not list the club's other events").toBeVisible({ timeout: 30_000 });
+  const list = part.getByRole("region", { name: OTHER_EVENTS });
+  if (!(await list.isVisible())) await part.locator("summary").click();
+  await expect(list, "the list of the club's other events did not open").toBeVisible();
+  return list;
+}

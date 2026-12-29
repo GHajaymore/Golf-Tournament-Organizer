@@ -185,9 +185,6 @@ interface Dead {
  * none of them did. The list ends with `console-merges.ts` itself (RD-36).
  */
 const WAITS_FOR_ROOM: Record<string, ScreenKey> = {
-  // The event home (RD-14).
-  "components/card/CardFacts.tsx:CardFacts": "home",
-  "components/card/CardTotals.tsx:CardTotals": "home",
   // Score entry as the card window (RD-19).
   "components/card/CardScroller.tsx:CardScroller": "scoreEntry",
   "components/card/MarkKey.tsx:MarkKey": "scoreEntry",
@@ -195,6 +192,17 @@ const WAITS_FOR_ROOM: Record<string, ScreenKey> = {
 };
 
 const KNOWN_DEAD: string[] = [
+  // THE TEE SHEET MADE BY HAND (28 Dec 2026): the rules are built and held by `tee-sheet-manual.test.ts` before the screen that asks
+  // them. The screen's own change takes each line off as it calls it.
+  "lib/domain/tee-sheet-manual.ts:addGroup",
+  "lib/domain/tee-sheet-manual.ts:clearAll",
+  "lib/domain/tee-sheet-manual.ts:emptyGroupsFor",
+  "lib/domain/tee-sheet-manual.ts:nextGroupWithRoom",
+  "lib/domain/tee-sheet-manual.ts:opponentsApartLine",
+  "lib/domain/tee-sheet-manual.ts:placeUnit",
+  "lib/domain/tee-sheet-manual.ts:placedByHand",
+  "lib/domain/tee-sheet-manual.ts:reshuffle",
+  "lib/domain/tee-sheet-manual.ts:unitsOffered",
   // SUPERSEDED 2026-10-31 by the Print kit's own normal-size card (components/print/PrintPages.tsx). Its
   // render tests (render.test.tsx, back-nine-hole-numbers.test.tsx) still pin the old full-page card;
   // moving them to the new card and deleting this is the Print kit's slice 2.

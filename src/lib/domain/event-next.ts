@@ -21,7 +21,7 @@
  */
 import { screenName } from "../nav";
 import { newRoomName } from "../room-names";
-import { heldRoundWords, lastToComeIn } from "./closing-words";
+import { closeRoundHref, heldRoundWords, lastToComeIn } from "./closing-words";
 import { CORRECT_STROKES, GIVE_STROKES, NEEDS_STROKES_ANCHOR } from "./committee-figure";
 import { COPY_WORDS } from "./copied-course";
 import { GUEST_WORDS } from "./guest-entry";
@@ -29,7 +29,7 @@ import { LAUNCH_WORDS, publishTimesAct } from "./launch-words";
 import { setRoundDayAction } from "./set-day-words";
 import type { ClubJobKey, TournamentJobFacts } from "./needs-you-now";
 import { PLAY_WORDS, type PlayPhase } from "./play-day";
-import type { Family, Lock, LockScope, RoundNeed, TournamentStatus, WayOut } from "./tournament-status";
+import type { Family, Lock, LockScope, RoundNeed, StatusRound, TournamentStatus, WayOut } from "./tournament-status";
 
 /* ------------------------------------------------------------------ words */
 
@@ -173,6 +173,18 @@ export interface Stop {
 
 /* -------------------------------------------------------------------- job */
 
+/**
+ * What closing a round under way waits for (B139), said after what the round is; "" where it has no tick to close it with (an open
+ * knockout, a cup session of match points: `closingTickShown`), for only Make results final closes that one.
+ */
+const closedOnce = (r: Pick<StatusRound, "kind" | "hasTick">): string => (r.hasTick ? `. It can be closed once ${lastToComeIn(r.kind)}` : "");
+
+/** The end of a wait's line. Not said over a line that says something else waits (`waitOver`). */
+const UNTIL_THEN = " · nothing to do until then";
+
+/** A job's line as it reads over other lines: a wait keeps its day and drops "nothing to do until then", which they would belie. */
+export const waitOver = (text: string): string => (text.endsWith(UNTIL_THEN) ? text.slice(0, -UNTIL_THEN.length) : text);
+
 export type NextJobKey = ClubJobKey | "setup" | "publish" | "close-entries" | "final" | "award" | "share" | "lineup" | "confirm-winner";
 
 export type JobDoor =
@@ -212,6 +224,11 @@ export interface EventNext {
   /** Over the stops DRAWN in the Now's group (the finish group once complete). */
   count: { group: StopGroup; done: number; required: number; optional: number };
   job: NextJob;
+  /**
+   * Play is suspended in the round the job is about, and the job is only to score it or to wait for it: what the new Home says in its
+   * place (`nextOnHome`), a wait for Resume play. Null while any other job stands (a dispute, an approval, a round to close, the results).
+   */
+  resume: NextJob | null;
   /** The lock, said per part. "" while setting up. */
   lockLine: string;
   /** Suspend play: live only, never upcoming (A6). */
@@ -286,6 +303,9 @@ function sentence(s: string): string {
   const up = t[0].toUpperCase() + t.slice(1);
   return /[.!?]$/.test(up) ? up : `${up}.`;
 }
+
+/** Play suspended in a round (Rule 5.7), in one sentence: the wait of a round part played, and Home's job on the day itself. */
+const suspendedIn = (label: string) => `Play is suspended in ${label}. Resume play when the course is ready`;
 
 const lockedOf = (st: TournamentStatus, scope: LockScope | null): Lock => (scope ? st.locks[scope] : { locked: false });
 
@@ -441,7 +461,7 @@ export function eventNext(input: EventNextInput): EventNext | null {
     } else if (r.state === "under-way") {
       state = "todo";
       // B139: a card round waits for its last card, a match round (a knockout too) for its last match: closing-words' one answer.
-      reason = `${r.today === "live" ? "Under way" : "Part played"}. It can be closed once ${lastToComeIn(r.kind)}.`;
+      reason = `${r.today === "live" ? "Under way" : "Part played"}${closedOnce(r)}.`;
     } else {
       state = "todo";
       // A4: a round that owes its date says so here, in the machine's words (it never held launch, so Set up reads Done).
@@ -538,7 +558,7 @@ export function eventNext(input: EventNextInput): EventNext | null {
   const none: JobDoor = { kind: "none" };
   const base = { enabled: true, refusal: null, wayOut: null, quiet: false, roundId: null, interrupt: false } as const;
   const next = st.nextAction;
-  const roundHref = (id: string | undefined) => (id ? `/stages?round=${id}` : "/stages");
+  const roundHref = (id: string) => `/stages?round=${id}`;
 
   let job: NextJob | null = null;
 
@@ -627,7 +647,7 @@ export function eventNext(input: EventNextInput): EventNext | null {
     }
     if (s.key === "setup-entries" && facts.confirmed >= 1 && facts.entries.state === "open") {
       return entriesClosesWords && facts.entries.closesOn >= today
-        ? { ...base, key: "waiting", text: `Entries close ${entriesClosesWords} · nothing to do until then`, action: ACT_WORDS.seeEntries, door: go(s.href), quiet: true, stop }
+        ? { ...base, key: "waiting", text: `Entries close ${entriesClosesWords}${UNTIL_THEN}`, action: ACT_WORDS.seeEntries, door: go(s.href), quiet: true, stop }
         : { ...base, key: "close-entries", text: facts.entries.closesOn ? "The closing date has passed." : "Entries are open with no closing date.", action: "Close entries", door: go(s.href), stop };
     }
     if (s.key === "setup-draw") {
@@ -637,6 +657,12 @@ export function eventNext(input: EventNextInput): EventNext | null {
         : { ...base, key: "draw", text: s.reason || "Make the draw and save the tee times", action: "Make the draw", door: go(s.href), stop };
     }
     if (s.key === "setup-details" && settingUp && facts.courseGone != null) return { ...base, key: "setup", text: s.reason, action: COPY_WORDS.chooseCourse, door: go(s.href), stop };
+    // A round owed its course (Golf, 23 Dec 2026): the job says the step's own words (`Round 2 has no course chosen.`), and its
+    // button the machine's way out, which opens that round. The gate's sentence rides as `refusal`, word for word, for ANOTHER
+    // tournament's line (`nextLineOf`); the job stays enabled, so this tournament's own Now never says it a second time.
+    // Asked of the step's own hold (`holdsOn`), never worked out here.
+    const courseWay = s.key === "setup-rounds" && stepOf("rounds")?.holdsOn === "course" && next?.kind === "launch" && !next.enabled ? next.wayOut : null;
+    if (courseWay) return { ...base, key: "setup", text: s.reason, action: courseWay.says, door: go(courseWay.href), refusal: next?.disabledBecause ?? null, stop };
     if (s.group === "setup") return { ...base, key: "setup", text: s.reason, action: `Open ${s.label}`, door: go(s.href), stop };
 
     if (s.group === "play") return playJob(s, stop);
@@ -674,7 +700,7 @@ export function eventNext(input: EventNextInput): EventNext | null {
     const allOver = !!week && week.over >= week.matches;
     // Every match is over and the next round has a day of its own still to come: the one thing left here is to close it.
     if (r && heldHere && allOver) {
-      return { ...base, key: "close", text: heldHere, action: ACT_WORDS.closeRound(label), door: go(roundHref(r.id)), roundId: s.roundId, holdsTheNext: true, stop };
+      return { ...base, key: "close", text: heldHere, action: ACT_WORDS.closeRound(label), door: go(closeRoundHref(r.id)), roundId: s.roundId, holdsTheNext: true, stop };
     }
     const sheet = facts.nextSheet;
     // A round that owes its own date (an event of two rounds or more) is asked for the day first (2b): the event's day is only lent to it.
@@ -704,12 +730,12 @@ export function eventNext(input: EventNextInput): EventNext | null {
       const unit = b && here && !b.closed && b.total > 0 && (b.unit === "cards" || b.unit === "sides") ? b.unit : null;
       // A league's round with every match over says so (#1837 with #1832): "not closed yet" alone reads as if a match were still out.
       const text = allOver ? `${label} · every match is finished` : !unit || !b ? `${label} is not closed yet` : b.certified >= b.total ? `${label} · all ${b.total} ${unit} in` : `${label} · ${b.certified} of ${b.total} ${unit} in`;
-      return { ...base, key: "close", text, action: ACT_WORDS.closeRound(label), door: go(roundHref(r.id)), roundId: s.roundId, stop };
+      return { ...base, key: "close", text, action: ACT_WORDS.closeRound(label), door: go(closeRoundHref(r.id)), roundId: s.roundId, stop };
     }
     if (r?.today === "part-played") {
       const text = suspended
-        ? `Play is suspended in ${label}. Resume play when the course is ready`
-        : `${label} is part played. It can be closed once ${lastToComeIn(r.kind)}`;
+        ? suspendedIn(label)
+        : `${label} is part played${closedOnce(r)}`;
       return { ...base, key: "waiting", text, action: null, door: none, quiet: true, roundId: s.roundId, stop };
     }
     if (r?.today === "no-scores") {
@@ -720,24 +746,24 @@ export function eventNext(input: EventNextInput): EventNext | null {
       if (!(d && d > today)) {
         return { ...base, key: "cards", text: `${label} has no scores in yet`, action: "Open score entry", door: go("/entry"), roundId: s.roundId, stop };
       }
-      return { ...base, key: "waiting", text: `${label} tees off ${day(d)} · nothing to do until then`, action: null, door: none, quiet: true, roundId: s.roundId, stop };
+      return { ...base, key: "waiting", text: `${label} tees off ${day(d)}${UNTIL_THEN}`, action: null, door: none, quiet: true, roundId: s.roundId, stop };
     }
     // live
     // B139: a round under way names what closing it waits for (a match round its last match, a card round its last card).
-    const underWayText = r && r.state === "under-way" ? `${label} is being played. It can be closed once ${lastToComeIn(r.kind)}` : `${label} is being played`;
+    const underWayText = `${label} is being played${r && r.state === "under-way" ? closedOnce(r) : ""}`;
     if (b && here && !b.closed && (b.unit === "cards" || b.unit === "sides")) {
       const unit = b.unit === "sides" ? "sides" : "cards";
       if (b.total - b.certified > 0) {
         return { ...base, key: "cards", text: `${b.round} · ${b.certified} of ${b.total} ${unit} in`, action: "Open score entry", door: go("/entry"), roundId: s.roundId, stop };
       }
       if (b.total > 0) {
-        return { ...base, key: "close", text: `${b.round} · all ${b.total} ${unit} in`, action: ACT_WORDS.closeRound(b.round), door: go(roundHref(s.roundId ?? undefined)), roundId: s.roundId, stop };
+        return { ...base, key: "close", text: `${b.round} · all ${b.total} ${unit} in`, action: ACT_WORDS.closeRound(b.round), door: go(s.roundId ? closeRoundHref(s.roundId) : "/stages"), roundId: s.roundId, stop };
       }
     }
     // Every match of the round is over: the round is the committee's to close, as the "ready to close" card says (`roundReadyToClose`).
     // A tie (several games to one result) and a hand-entered round are not counted here, as they are not there.
     if (b && here && !b.closed && b.unit === "matches" && b.total > 0 && b.certified >= b.total) {
-      return { ...base, key: "close", text: `${b.round} · every match is finished`, action: ACT_WORDS.closeRound(b.round), door: go(roundHref(s.roundId ?? undefined)), roundId: s.roundId, stop };
+      return { ...base, key: "close", text: `${b.round} · every match is finished`, action: ACT_WORDS.closeRound(b.round), door: go(s.roundId ? closeRoundHref(s.roundId) : "/stages"), roundId: s.roundId, stop };
     }
     if (r && r.state === "under-way" && b && b.unit !== "cards" && b.unit !== "sides") {
       return { ...base, key: "waiting", text: underWayText, action: null, door: none, quiet: true, roundId: s.roundId, stop };
@@ -752,6 +778,15 @@ export function eventNext(input: EventNextInput): EventNext | null {
       : { ...base, key: "waiting", text: PHASE_WORDS.complete, action: null, door: none, quiet: true, stop: -1 };
   }
 
+  /* ----------------------------------------------------------- play suspended */
+  // Only in place of "score it" or a wait, on the job's own stop, while that round is being played: another job stands as it is.
+  const onStop = job.stop >= 0 ? stops[job.stop] : null;
+  const onToday = onStop?.roundId ? st.rounds.find((r) => r.id === onStop.roundId)?.today : undefined;
+  const resume: NextJob | null =
+    suspended && onStop && !job.interrupt && (job.key === "cards" || job.key === "waiting") && (onToday === "live" || onToday === "part-played")
+      ? { ...job, key: "waiting", text: suspendedIn(onStop.label), action: null, door: none, quiet: true }
+      : null;
+
   /* ---------------------------------------------------------------- the Now */
   let nowAt: number | null = job.stop >= 0 ? job.stop : null;
   if (phase === "complete") nowAt = null;
@@ -763,13 +798,7 @@ export function eventNext(input: EventNextInput): EventNext | null {
 
   /* -------------------------------------------------------------- the count */
   const group: StopGroup = nowAt !== null ? stops[nowAt].group : "finish";
-  const drawn = stops.filter((s) => s.group === group);
-  const count = {
-    group,
-    done: drawn.filter((s) => s.required && (s.state === "done" || s.state === "not-used")).length,
-    required: drawn.filter((s) => s.required).length,
-    optional: drawn.filter((s) => !s.required).length,
-  };
+  const count = groupCount(stops, group);
 
   return {
     phase,
@@ -779,6 +808,7 @@ export function eventNext(input: EventNextInput): EventNext | null {
     now: nowAt,
     count,
     job,
+    resume,
     lockLine: lockLineOf(st, phase),
     // Suspend play is offered while live, never before the day (A6); a suspended play keeps the way back.
     launchOffered: next?.kind === "launch",
@@ -786,6 +816,17 @@ export function eventNext(input: EventNextInput): EventNext | null {
     playStopOffered: phase === "live" || (suspended && st.step === "live"),
     held,
   };
+}
+
+/**
+ * WHAT THE NEW HOME AND THE TRACK BESIDE IT SAY IS NEXT. While play is suspended in the round the job is about, the next thing to do is
+ * Resume play, so the job is that wait and the Now stop says it too: Home's card and the rail read this one answer. Asked only where
+ * the new Home is shown. Every other reader (the Dock, the status card, What's next, the event bar) keeps `job`.
+ */
+export function nextOnHome(next: EventNext): EventNext {
+  const { resume } = next;
+  if (resume === null) return next;
+  return { ...next, job: resume, stops: next.stops.map((s, i) => (i === resume.stop && s.state === "now" ? { ...s, reason: sentence(resume.text) } : s)) };
 }
 
 /* ----------------------------------------------------------- the lock line */
@@ -818,6 +859,20 @@ export function lockLineOf(st: TournamentStatus, phase: EventPhase): string {
  */
 export function needSentence(label: string, n: RoundNeed): string {
   return `${label} ${n.missing}, so ${n.consequence}.`;
+}
+
+/**
+ * THE ONE COUNT, over the stops drawn in a group. A required stop that reads Not used still counts, and counts as done. The event's
+ * own count (`EventNext.count`) is this for the Now's group; Home's three totals ask it for each group, so no screen counts a stop itself.
+ */
+export function groupCount(stops: readonly Stop[], group: StopGroup): EventNext["count"] {
+  const drawn = stops.filter((s) => s.group === group);
+  return {
+    group,
+    done: drawn.filter((s) => s.required && (s.state === "done" || s.state === "not-used")).length,
+    required: drawn.filter((s) => s.required).length,
+    optional: drawn.filter((s) => !s.required).length,
+  };
 }
 
 /** "Set up · 5 of 5 done · 2 optional" — both figures, over the stops drawn. */

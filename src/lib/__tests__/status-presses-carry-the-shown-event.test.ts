@@ -13,7 +13,8 @@ import { readSource } from "./source";
  * prop first, and the dashboard hands it the id of the event it rendered.
  */
 describe("Complete and Reopen send the tournament on screen", () => {
-  const bar = readSource("src/components/LifecycleBar.tsx");
+  // The presses are in their one place since K7 piece H4 (`useStatusMoves`): the status card, Home's Dock and More all ask it.
+  const bar = readSource("src/components/launch/useStatusMoves.tsx");
   const calls = [...bar.matchAll(/setEventStatus\(([^)]*)\)/g)].map((m) => m[1]);
 
   it("the card calls the status action from every dialog, and each call passes the card's own eventId first", () => {
@@ -27,6 +28,11 @@ describe("Complete and Reopen send the tournament on screen", () => {
     const card = page.slice(page.indexOf("<LifecycleBar"), page.indexOf("/>", page.indexOf("<LifecycleBar")));
     expect(card.length).toBeGreaterThan(20);
     expect(card).toMatch(/\beventId=\{event\.id\}/);
+    // ...and the status card hands the one path that id, as the new Home's Dock and More are handed it by the page.
+    expect(readSource("src/components/LifecycleBar.tsx")).toContain("useStatusMoves({ eventId, name: summary.name,");
+    expect(bar).toContain("const { eventId } = x;");
+    expect(page).toContain("? { eventId: event.id, name: event.name,");
+    for (const part of ["<HomeMore more={homeMoreSays} facts={moveFacts} />", "final={finalMove} moves={moveFacts} />"]) expect(page).toContain(part);
   });
 
   it("CONTROL: a call without the id, and a card without the prop, are seen", () => {

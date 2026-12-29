@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { suspendedSince } from "@/lib/domain/play-status";
 
 /**
  * IS PLAY SUSPENDED IN MY TOURNAMENT, AND SINCE WHEN — for the console's
@@ -31,6 +32,6 @@ export async function GET() {
   if (!session || (session.role !== "admin" && session.role !== "assistant")) {
     return NextResponse.json({ ok: false }, { status: 401, headers: NO_STORE });
   }
-  const event = await prisma.event.findUnique({ where: { id: session.eventId }, select: { playSuspendedAt: true } });
-  return NextResponse.json({ ok: true, since: event?.playSuspendedAt?.toISOString() ?? "" }, { headers: NO_STORE });
+  const event = await prisma.event.findUnique({ where: { id: session.eventId }, select: { status: true, playSuspendedAt: true } });
+  return NextResponse.json({ ok: true, since: suspendedSince(event)?.toISOString() ?? "" }, { headers: NO_STORE });
 }

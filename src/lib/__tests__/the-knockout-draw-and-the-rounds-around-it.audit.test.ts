@@ -643,7 +643,8 @@ describe.each(FORMATS)("a medal on handicap, then a knockout of four (a %s tourn
     it("n1: the knockout undated and its tee sheet already out: the same", async () => {
       const t = await tournament(format, [onHandicap(), knockout()], { figures: PLAYS_OFF });
       await cards(t, 0, TOOK);
-      const groups = [["Kiri", "Ffion"], ["Tomas", "Bea"]].map((pair, i) => ({
+      // Everybody entered has a group, as Tee times draws them: a sheet that leaves somebody out is not shown.
+      const groups = [["Kiri", "Ffion"], ["Tomas", "Bea"], ["Six", "Five"]].map((pair, i) => ({
         name: `Group ${i + 1}`, startHole: 1, time: `9:${i}0 AM`, half: "", playerIds: pair.map((w) => t.id[w]),
       }));
       await rows.stage.update({ where: { id: t.stages[1] }, data: { teeSheet: JSON.stringify({ savedAt: "2026-12-19T18:00:00.000Z", startType: "tee", groups }) } });

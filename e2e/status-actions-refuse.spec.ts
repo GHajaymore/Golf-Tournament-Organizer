@@ -6,6 +6,7 @@ import { statusFixture, cardsIn, dayFromNow, prisma } from "./status-fixture";
 import { signedInNow } from "../scripts/session-cookie.mjs";
 import { completeControl, statusCard } from "./end-early";
 import { openDisclosure } from "./console/index";
+import { newRoundsDrawn } from "./console/rounds";
 import { OTHER_EVENT_WORDS } from "../src/lib/domain/shown-event";
 import { live } from "./live";
 
@@ -104,7 +105,7 @@ test("the organizer's presses are refused or asked in the machine's words", asyn
       // The other side questions a card while the secretary has the dashboard open.
       await prisma.scorecard.updateMany({ where: { stageId: f.stageIds[0], playerId: f.playerIds[1] }, data: { status: "disputed" } });
       await complete.click();
-      await page.getByRole("alertdialog").getByRole("button", { name: /^(Make results final|Complete it)$/ }).click();
+      await page.getByRole("alertdialog").getByRole("button", { name: "Make results final", exact: true }).click();
       await expect(page.locator("main")).toContainText("1 result is disputed, so the tournament can’t be finished yet.", { timeout: 20_000 });
       expect(await f.status(), "completed over a disputed card").toBe("live");
     } finally {
@@ -173,7 +174,12 @@ test("the organizer's presses are refused or asked in the machine's words", asyn
       await page.goto(`/stages?bust=${Date.now()}`);
       const header = page.getByRole("button", { name: /^Round 1 · Stroke Play Round/ });
       const box = page.getByRole("checkbox", { name: /^This round is finished/ });
-      await openDisclosure(header);
+      const card = await newRoundsDrawn(page);
+      if (card) {
+        // The new look: the same tick is the "On the day" line, under Customize.
+        await expect(card.round("Round 1"), "Rounds & formats has no line for Round 1").toBeVisible();
+        await card.change("on-the-day");
+      } else await openDisclosure(header);
       await expect(box).toBeVisible({ timeout: 20_000 });
 
       // ASKED, naming whose card — and Keep it open leaves it open.

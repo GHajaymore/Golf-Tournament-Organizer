@@ -64,7 +64,7 @@ test("a free club in Pago Pago is told its tournament closes fourteen of its own
  * P1-S2 (the Golf Product Lead's ruling, 22 Dec 2026, question 1). Expected RED on main.
  *
  * The same club in Pago Pago completes a one-round medal from Event home, as its secretary does at prize-giving:
- * Complete, then "Complete it" on the free plan's notice. Completed on the club's day C, it is kept read-only
+ * Make results final, then the same words on the free plan's notice. Completed on the club's day C, it is kept read-only
  * through the whole of C+15 and deleted on C+16, and Event home names that day: "Completed and read-only.
  * Deleted on <C+16>." C is read from the stored moment of completion on the club's calendar, so a run that
  * crosses the club's midnight still asks the right day. Today the card says "Completed. Kept read-only until
@@ -92,12 +92,12 @@ test("a free club in Pago Pago completes its medal and is told the day it is del
     await signIn(context, baseURL!, club, event.id);
     await page.goto(`/dashboard?bust=${Date.now()}`);
     await pressComplete(page);
-    const notice = page.getByRole("alertdialog");
-    const completeIt = notice.getByRole("button", { name: "Complete it" });
+    const notice = page.getByRole("alertdialog").filter({ hasText: "deleted for good" });
+    const completeIt = notice.getByRole("button", { name: "Make results final", exact: true });
     await expect(completeIt, "the free plan's notice did not come before completing").toBeVisible({ timeout: 15_000 });
     await completeIt.click();
     const stored = () => prisma.event.findUniqueOrThrow({ where: { id: event.id }, select: { status: true, completedAt: true } });
-    await expect.poll(async () => (await stored()).status, { timeout: 20_000, message: "Complete it did not complete the medal" }).toBe("completed");
+    await expect.poll(async () => (await stored()).status, { timeout: 20_000, message: "the yes to the notice did not complete the medal" }).toBe("completed");
 
     // Worked by hand: the club's day of completion, sixteen of its days on.
     const completedOn = dayIn(ZONE, (await stored()).completedAt!);

@@ -29,7 +29,7 @@ import { acrossRoundsRefusal } from "@/lib/services/round-change";
 import { playedFromDoor } from "@/lib/services/tees-in-use";
 import { screensShownFor } from "@/lib/services/screens-shown";
 import { EventDetails } from "@/components/event/EventDetails";
-import { eventBand, eventDock, eventRows, standardSettings, teesStillOwed, type StoredEvent } from "@/lib/domain/event-rows";
+import { eventBand, eventDock, eventRows, standardSettings, stillOpen, teesStillOwed, type StoredEvent } from "@/lib/domain/event-rows";
 import { golfRegister } from "@/lib/domain/golf-terms";
 import { markOf } from "@/lib/domain/setup-field";
 import { onlySetAt, teesBlankWords } from "@/lib/domain/launch-check";
@@ -38,6 +38,8 @@ import { eventNextFor } from "@/lib/services/event-next";
 import { organizationAccess } from "@/lib/services/org-access";
 import { standardTeesAsked, standingCourses } from "@/lib/services/standing-tees";
 import { COPY_WORDS } from "@/lib/domain/copied-course";
+import { shutTo } from "@/lib/domain/shut-doors";
+import { screenName } from "@/lib/nav";
 import { courseGoneForMany } from "@/lib/services/course-gone";
 
 
@@ -313,6 +315,7 @@ export default async function EventPage({
       roundFormats,
       money,
       coursesHref,
+      entriesName: screenName("/registration"),
     });
     // The tees a round needs may be that round's own to choose: the machine's way out says where (`teesOwedFact`).
     const teesWayOut = next?.launchWayOut ?? null;
@@ -321,9 +324,11 @@ export default async function EventPage({
       <>
         <EventDetails
           key={e.id}
-          band={eventBand(next, "setup-details")}
+          band={eventBand(next, "setup-details", stillOpen(rows))}
           rows={rows}
           event={event}
+          // What the club holds of the course and the tees, as stored (D19-UNTOUCHED-BOX): a press says what it saw of these.
+          stored={{ course: e.course, courseId: e.courseId ?? "", courseMode: e.courseMode, card: { pars: e.customPars, strokeIndex: e.customStrokeIndex }, teeId: chosenEventTee(e) }}
           locked={locked}
           locks={details.locks}
           correction={details.correction}
@@ -331,7 +336,7 @@ export default async function EventPage({
           playedFromDoor={playedFrom}
           isAdmin={isAdmin}
           mayKeepTees={access?.canEdit ?? false}
-          dock={eventDock(next, { dated: e.startOn !== "", courseOwed: rows.where === "unset", isAdmin, teesPress: rows.tees.press, teesElsewhere })}
+          dock={eventDock(next, { dated: e.startOn !== "", courseOwed: rows.where === "unset", isAdmin, shut: next ? shutTo({ steps: [], job: next.job }, session.viewRole) : [], teesPress: rows.tees.press, teesElsewhere })}
           asked={params.open ?? null}
           marks={{
             name: status ? markOf("name", status, e.name, null) : null,

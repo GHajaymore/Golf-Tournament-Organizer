@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { openDisclosure } from "./console";
+import { newRoundsDrawn, type RoundsScreen } from "./console/rounds";
 
 /**
  * WHAT IS SHUT, WHY, AND THE WAY OUT — the lock half of J13, asked of the
@@ -37,6 +38,12 @@ export const FIELD_LOCKED_LATE_ENTRY_WITH_FLIGHT =
 export const LOCKED_COMPLETED = "Locked because the tournament is completed.";
 /** The rounds rule's sentence for every setting of a round once the tournament is completed (`COMPLETED_ROUNDS`). */
 export const ROUNDS_FINAL = "The tournament is completed, so its rounds are final. An Organizer can reopen it on the dashboard.";
+/**
+ * A lock by launch as the new Rounds & formats says it: under the card, once, naming the lines it fixes ("The cut is fixed. …").
+ * Written out here by hand, as every sentence above.
+ */
+const FIXED_WHEN_PUBLISHED =
+  /The [^.]+ (?:is fixed\. Change it only if it is wrong\. It was|are fixed\. Change them only if they are wrong\. They were) fixed when you published, and a correction is kept on the record\./;
 /** The Organizer's way out of a lock by launch (`CORRECTION_BUTTON`). */
 const CORRECTION = "Make a committee correction";
 
@@ -90,6 +97,10 @@ export async function expectScopeLock(page: Page, path: string, says: ScopeLockS
   await expect(page.locator("main h1").first(), `${path} did not draw`).toBeVisible({ timeout: 30_000 });
   // And its OWN heading, so the answer below is asked of the screen that was asked for, not of any page with an h1.
   await expect(page.getByRole("heading", { level: 1, name: SCREEN_HEADING[path] ?? /./ }), `${path} did not draw its own heading`).toBeVisible({ timeout: 30_000 });
+  if (path === "/stages") {
+    const card = await newRoundsDrawn(page);
+    if (card) return expectRoundsFixed(card, says);
+  }
   const banner = page.getByRole("region", { name: "Locked", exact: true });
   if (says === null) {
     await expect(banner, `${path} says something is locked`).toHaveCount(0);
@@ -108,6 +119,34 @@ export async function expectScopeLock(page: Page, path: string, says: ScopeLockS
   } else {
     await expect(line.getByRole("link", { name: says.wayOut.says }), `${path}: the lock has no way out`).toHaveAttribute("href", says.wayOut.href);
     await expect(correction, `${path}: a correction is offered over a lock it cannot open`).toHaveCount(0);
+  }
+}
+
+/**
+ * The same lock on the new Rounds & formats: the lines it holds read Fixed, with no Change, and the reason stands once under them
+ * with the way out. `null`: no line is fixed, no reason is given and no correction offered.
+ */
+async function expectRoundsFixed(card: RoundsScreen, says: ScopeLockSays | null): Promise<void> {
+  const fixed = card.root().locator('[data-setup-row][data-row-state="locked"]');
+  const correction = card.root().getByRole("button", { name: CORRECTION });
+  if (says === null) {
+    await expect(fixed, "/stages says a line is fixed").toHaveCount(0);
+    await expect(card.lockNotes(), "/stages says something is locked").toHaveCount(0);
+    await expect(correction, "/stages offers a correction with nothing locked").toHaveCount(0);
+    return;
+  }
+  const note = card.lockNotes().filter({ hasText: says.because === LOCKED_LIVE ? FIXED_WHEN_PUBLISHED : says.because });
+  await expect(note, `/stages: the card does not say why its lines are fixed (${says.because})`).toHaveCount(1);
+  await expect(note).toBeVisible();
+  await expect(fixed.first(), "/stages gives a reason, and no line is fixed").toBeVisible();
+  await expect(card.press(fixed), "/stages: a fixed line still offers a change").toHaveCount(0);
+  await expect(card.root(), "/stages: the card still says Unlock").not.toContainText(/unlock/i);
+  if (says.wayOut === "correction") {
+    await expect(note.getByRole("button", { name: CORRECTION }), "/stages: a lock by launch offers the Organizer no committee correction").toBeVisible();
+    await expect(note.getByRole("button", { name: CORRECTION })).toBeEnabled();
+  } else {
+    await expect(note.getByRole("link", { name: says.wayOut.says }), "/stages: the lock has no way out").toHaveAttribute("href", says.wayOut.href);
+    await expect(correction, "/stages: a correction is offered over a lock it cannot open").toHaveCount(0);
   }
 }
 

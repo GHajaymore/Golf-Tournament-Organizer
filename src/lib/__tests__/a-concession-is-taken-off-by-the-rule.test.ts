@@ -52,6 +52,7 @@ const RULE = "src/lib/domain/concession-kept.ts";
 /** Everything else that gives the column a value, how often, and why it is no score over a concession. */
 const NOT_A_SCORE: Record<string, { times: number; why: string }> = {
   "src/app/actions/tournament.ts": { times: 1, why: "`forfeitMatch`, the press that records a concession and takes one back" },
+  "src/components/ScoreEntryClient.tsx": { times: 1, why: "the result a list showed as it was approved, kept to say which confirmation this screen has shown (`confirmedShown`): it is sent as what was seen, and nothing is stored" },
   "src/lib/domain/absent-pair.ts": { times: 2, why: "a league's pair that did not turn up, and the match put back" },
   "src/lib/domain/board-hold.ts": { times: 1, why: "a result in dispute, as a board reads it: nothing is stored" },
   "src/lib/domain/clear-scores.ts": { times: 1, why: "a Clear, which ends everything on the match" },

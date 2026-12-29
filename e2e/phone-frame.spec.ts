@@ -5,10 +5,12 @@ import { statusFixture, prisma } from "./status-fixture";
 import { sessionOf, signInWith } from "./rounds-fixture";
 import { openMore, phoneFoot } from "./console/menu";
 import { live } from "./live";
+import { homeJobSays } from "./console/home";
 import { expectFitsAt320, overflowing, pageSidewaysPx } from "./overflow";
 import { clubToday } from "../src/lib/domain/club-clock";
 import { isLaunched } from "../src/lib/domain/lifecycle-state";
 import { addDays } from "../src/lib/domain/round-dates";
+import { faceDrawn } from "./console/which";
 
 /**
  * THE ORGANIZER'S PHONE FRAME (RD-16), WALKED AS A SECRETARY WALKS IT WITH A THUMB: one bar at the top, the tabs at the foot, the one Now
@@ -24,7 +26,7 @@ import { addDays } from "../src/lib/domain/round-dates";
  *   fits       320px wide, the sheet open and shut, with nothing sideways
  *
  * The rooms are still "building", so the frame is asked for with `?stepper=1&build=1`, which never answers in production; the plain
- * address is opened too and has the old bars. Phone and small phone only: the desktop's frame is `console-frame.spec.ts`.
+ * address is opened too and has the old bars until a room is on for everybody (`faceDrawn`). Phone and small phone only: the desktop's frame is `console-frame.spec.ts`.
  *
  * Two saves (Publish, Suspend play), so the service worker is blocked there. Memory: one context and one page a test (the assistant's has a
  * second, empty context), light.
@@ -71,13 +73,20 @@ test("she opens More, Back shuts it, goes to a room from it and by a tab, and co
     watchPageErrors(page, errors);
     expect(isWide(page), "CONTROL: this is a phone").toBe(false);
 
-    // AS EVERYBODY HAS IT: the old bars and the strip, and no part of this frame.
+    // AS EVERYBODY HAS IT. While every room is only a preview: the old bars and the strip, and no part of this frame. The day a room is on
+    // for everybody (`CONSOLE_SCREENS`) this address has the frame and no strip, and there is no "before" left to measure.
     await page.goto(`/registration?bust=${Date.now()}`);
     const strip = page.locator("section.ls.ls-folded");
-    await expect(strip, "the plain address lost its strip").toBeVisible({ timeout: 30_000 });
-    await expect(page.locator(".m-tabbar")).toBeVisible();
-    await expect(page.locator(".sp-top, .sp-foot"), "the new frame is drawn for everybody").toHaveCount(0);
-    const before = await strip.evaluate((el) => Math.round(el.getBoundingClientRect().bottom + window.scrollY));
+    const face = await faceDrawn(page, "frame", "Entries' frame", { old: strip, new: page.locator(".sp-top") });
+    let before: number | null = null;
+    if (face === "new") {
+      await expect(page.locator(".sp-foot"), "the plain address has half a frame").toBeVisible();
+      await expect(strip, "the plain address draws the strip under the frame").toBeHidden();
+    } else {
+      await expect(page.locator(".m-tabbar")).toBeVisible();
+      await expect(page.locator(".sp-top, .sp-foot"), "the new frame is drawn for everybody").toHaveCount(0);
+      before = await strip.evaluate((el) => Math.round(el.getBoundingClientRect().bottom + window.scrollY));
+    }
 
     await open(page, "/registration");
     const where = page.getByRole("region", { name: "Where this tournament is" });
@@ -91,7 +100,7 @@ test("she opens More, Back shuts it, goes to a room from it and by a tab, and co
     });
     console.log(`SHELL ${JSON.stringify({ project: testInfo.project.name, width: page.viewportSize()?.width, path: "/registration", before, after })}`);
     expect(after, `the room starts ${after}px down`).toBeLessThanOrEqual(ABOVE_A_ROOM);
-    expect(after, `the room starts no higher than it did (${before}px)`).toBeLessThan(before);
+    if (before !== null) expect(after, `the room starts no higher than it did (${before}px)`).toBeLessThan(before);
 
     // THE TABS are a set-up event's, and the room she is in is the marked one. One Now line stands over them.
     await expect(tabs(page).getByRole("link")).toHaveText(["Home", "Entries", "Tee times"]);
@@ -200,7 +209,9 @@ test("she opens More, Back shuts it, goes to a room from it and by a tab, and co
     await expect(tabs(page).locator('[aria-current="page"]')).toHaveText("Tee times");
     await page.locator(".sp-top").getByRole("link", { name: "Up to Home", exact: true }).click();
     await expect(page).toHaveURL(/\/dashboard\?stepper=1&build=1/, { timeout: 30_000 });
-    await expect(page.locator("section.ls .ls-now")).toBeVisible({ timeout: 30_000 });
+    // Said once, in Home's card (K7, H2; it was the stepper's Now box, which is not drawn on the new Home), and not again at the foot.
+    await expect(homeJobSays(page)).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator(".ls-now"), "the stepper says the Now a second time on Home").toHaveCount(0);
     await expect(nowLine(page)).toHaveCount(0);
     await page.locator(".sp-top").getByRole("link", { name: "Up to Events", exact: true }).click();
     await expect(page).toHaveURL(/\/tournaments\?stepper=1&build=1/, { timeout: 30_000 });

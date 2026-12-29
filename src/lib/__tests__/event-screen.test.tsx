@@ -62,7 +62,7 @@ import { CHOOSE_A_TEE, NAME_THE_COURSE, NO_COURSE_NOW, PUBLISHED_NOTE, STAFF_NOT
 import type { ScopeLock } from "@/lib/domain/tournament-status";
 import { FORM_MAY_NOT_HAVE_SAVED, PRESS_MAY_NOT_HAVE_SAVED } from "@/lib/domain/typed-box";
 import { EVENT, STANDARD, TODAY, course, rowsInput } from "./event-details-fixture";
-import { act, pressable } from "./pressable";
+import { act, isShut, pressable } from "./pressable";
 import { readSource } from "./source";
 import { unnamedControls } from "./unnamed-controls";
 
@@ -80,6 +80,7 @@ const base = (read: Partial<EventRowsInput> = {}, over: Partial<EventDetailsProp
     band: { kicker: "Set up · step 1 of 5", state: "Done" },
     rows: eventRows(x),
     event: x.event,
+    stored: { course: x.event.course, courseId: x.event.courseId, courseMode: x.event.courseMode, card: { pars: "", strokeIndex: "" }, teeId: x.defaultTeeId },
     locked: false,
     locks: [],
     correction: null,
@@ -133,6 +134,8 @@ const box = (label: string) => {
 const type = (box: ReturnType<typeof row>, value: string) => card.fire(box, "onChange", { target: { value } });
 const name = () => card.find("the name box", (n) => n.getAttribute("aria-label") === "Name");
 const names = () => server.sent.map(([action]) => action);
+/** The days of the event as the card showed them, as a press of the days says it saw them. */
+const DAYS_SEEN = { saw: { startOn: "2026-12-19", endOn: "2026-12-19" } };
 
 beforeEach(() => {
   server.answers = {};
@@ -155,6 +158,17 @@ describe("on arrival: one card, four answers, nothing open, nothing said twice",
     const said = words(html());
     for (const part of ["Autumn Medal", "Saturday", "Larchmere Links|Your home course", "White for men, Red for women|Your standard for this course"]) expect(said).toContain(part);
     for (const label of ["Name", "Date", "Course", "Tees"]) expect(html().match(new RegExp(`aria-label="Change ${label}"`, "g")), label).toHaveLength(1);
+  });
+
+  // Section 3 (UI/UX Lead, 28 Dec 2026). Holds the `ev-entries` line of `EventDetails`: without it nothing on the card says it.
+  it("the last thing on the card says where entry dates and places are set, and Entries is the way there", () => {
+    const out = html();
+    expect(words(out)).toContain("Entry dates and places are set on |Entries|.");
+    expect(out).toMatch(/<a[^>]*href="\/registration"[^>]*>Entries<\/a>/);
+    const at = out.indexOf("data-entries-door");
+    expect(at, "it is above a line of the card").toBeGreaterThan(out.lastIndexOf("data-setup-row="));
+    expect(at, "it is under the dock").toBeLessThan(out.indexOf("data-dock"));
+    expect(out.match(/Entry dates and places/g), "said twice").toHaveLength(1);
   });
 
   it("the old screen's second title, jump list, cards, More fold and save bar are not on it", () => {
@@ -196,14 +210,16 @@ describe("on arrival: one card, four answers, nothing open, nothing said twice",
 });
 
 describe("each line saves itself, and nothing else", () => {
-  it("the name: one Save, through saveEvent, with the rest as it is stored and the days left alone", async () => {
+  it("the name: one Save, through saveEvent, with nothing else sent and what the card showed of the rest said", async () => {
     await open();
     card.press(card.button("Change Name"));
     type(name(), "  Winter Medal ");
     card.press(card.button("Save name"));
     await answered();
     expect(names()).toEqual(["saveEvent"]);
-    expect(server.sent[0][1]).toEqual({ name: "Winter Medal", format: "stroke", course: "Larchmere Links", courseId: "c1", courseMode: "fixed", city: "Ashford", address: "", playerCountMode: "registration" });
+    const { saw, ...stored } = server.sent[0][1] as Record<string, unknown>;
+    expect(stored, "a fact nobody changed here was sent from this page's copy").toEqual({ name: "Winter Medal" });
+    expect(saw).toMatchObject({ course: "Larchmere Links", courseId: "c1", courseMode: "fixed", startOn: "2026-12-19", endOn: "2026-12-19", format: "stroke", playerCountMode: "registration" });
     expect(card.text()).toContain("Name saved for this event.");
     expect(card.box.all().some((n) => n.getAttribute("aria-label") === "Name"), "the line stayed open").toBe(false);
   });
@@ -226,11 +242,11 @@ describe("each line saves itself, and nothing else", () => {
     expect(card.text(), "what does not move with it is not said").toContain("entries still close on");
     card.press(card.button("Save date"));
     await answered();
-    expect(server.sent).toEqual([["setTournamentDates", "2026-12-26", "2026-12-26", false]]);
+    expect(server.sent).toEqual([["setTournamentDates", "2026-12-26", "2026-12-26", undefined, DAYS_SEEN]]);
     expect(card.text()).toContain("Date saved for this event. The round moved with the event");
   });
 
-  it("Days: more than one needs a last day after the first; one day drops it; tentative is kept with them", async () => {
+  it("Days: more than one needs a last day after the first; one day drops it; whether they are settled is sent only where it was changed", async () => {
     await open({}, { asked: "days" });
     pick("more");
     card.press(card.button("Save days"));
@@ -240,14 +256,57 @@ describe("each line saves itself, and nothing else", () => {
     card.fire(card.find("tentative", (n) => n.nodeName === "INPUT" && n.props.type === "checkbox"), "onChange", { target: { checked: true } });
     card.press(card.button("Save days"));
     await answered();
-    expect(server.sent).toEqual([["setTournamentDates", "2026-12-19", "2026-12-20", true]]);
+    expect(server.sent).toEqual([["setTournamentDates", "2026-12-19", "2026-12-20", true, DAYS_SEEN]]);
     card.close();
     server.sent = [];
     await open(event({ endOn: "2026-12-20" }), { asked: "days" });
     pick("one");
     card.press(card.button("Save days"));
     await answered();
-    expect(server.sent).toEqual([["setTournamentDates", "2026-12-19", "2026-12-19", false]]);
+    expect(server.sent).toEqual([["setTournamentDates", "2026-12-19", "2026-12-19", undefined, { saw: { startOn: "2026-12-19", endOn: "2026-12-20" } }]]);
+  });
+
+  it("Days: only whether they are settled was changed, so the days are not sent; one chosen and put back is not sent either", async () => {
+    const tick = (checked: boolean) => card.fire(card.find("tentative", (n) => n.nodeName === "INPUT" && n.props.type === "checkbox"), "onChange", { target: { checked } });
+    await open({}, { asked: "days" });
+    tick(true);
+    card.press(card.button("Save days"));
+    await answered();
+    expect(server.sent).toEqual([["setTournamentDates", undefined, undefined, true, DAYS_SEEN]]);
+    card.close();
+    server.sent = [];
+    await open({}, { asked: "days" });
+    pick("more");
+    tick(true);
+    pick("one");
+    card.press(card.button("Save days"));
+    await answered();
+    expect(server.sent).toEqual([["setTournamentDates", undefined, undefined, true, DAYS_SEEN]]);
+  });
+
+  it("Save over a line where nothing was changed sends nothing, says nothing was saved, and closes it", async () => {
+    for (const [asked, save] of [["days", "Save days"], ["scores", "Save scores"], ["leaderboard", "Save leaderboard"], ["other-tees", "Save choice"]]) {
+      await open({}, { asked });
+      expect(card.box.all().filter((n) => String(n.getAttribute("class") ?? "").includes("r-editor")).length, `CONTROL: ${asked} is not open`).toBeGreaterThan(0);
+      card.press(card.button(save));
+      await answered();
+      expect(server.sent, asked).toEqual([]);
+      expect(card.text(), asked).not.toMatch(/saved for this event/i);
+      expect(card.box.all().some((n) => String(n.getAttribute("class") ?? "").includes("r-editor")), `${asked} stayed open`).toBe(false);
+      card.close();
+    }
+  });
+
+  // L2 (28 Dec 2026). Holds `["course", "city", "address"].some(moved) || rowUnsure("course")` on the Course line's Save: without it
+  // the line sends the course it happens to show, which after a page read again may be another desk's, written back as this one's.
+  it("the Course line saved with nothing changed on it sends nothing, and closes", async () => {
+    await open();
+    card.press(card.button("Change Course"));
+    card.press(card.button("Save course"));
+    await answered();
+    expect(server.sent, "a course nobody changed was sent").toEqual([]);
+    expect(card.text()).not.toMatch(/saved for this event/i);
+    expect(card.box.all().some((n) => String(n.getAttribute("class") ?? "").includes("r-editor")), "the line stayed open").toBe(false);
   });
 
   it("another course replaces the one the event was on: it is not left behind as a second", async () => {
@@ -331,6 +390,46 @@ describe("each line saves itself, and nothing else", () => {
     expect(names()).toEqual(["saveEvent"]);
   });
 
+  /** The controls of the open line, each with whether it takes anything from a person now. */
+  const controls = () => {
+    const editor = card.find("the open editor", (n) => n.getAttribute("class") === "r-editor");
+    return editor.all().filter((n) => ["INPUT", "SELECT", "TEXTAREA", "BUTTON"].includes(n.nodeName)).map(isShut);
+  };
+
+  it("a second name typed after the first was sent is never lost: the box is shut until the answer, then takes it, and it is sent", async () => {
+    let yes = (_: unknown) => {};
+    server.answers.saveEvent = new Promise((r) => (yes = r));
+    await open();
+    card.press(card.button("Change Name"));
+    type(name(), "Winter Medal");
+    expect(isShut(name()), "CONTROL: open, the box takes what is typed").toBe(false);
+    card.press(card.button("Save name"));
+    await answered();
+    expect(isShut(name()), "the box took a second name while the first was on its way, and the yes forgot it").toBe(true);
+    yes({ ok: true });
+    await answered();
+    card.press(card.button("Change Name"));
+    type(name(), "Spring Medal");
+    card.press(card.button("Save name"));
+    await answered();
+    expect(server.sent.map(([, change]) => (change as { name?: string }).name)).toEqual(["Winter Medal", "Spring Medal"]);
+  });
+
+  it("every control of a line is shut while its own save is out, and open again when it is refused", async () => {
+    let no = (_: unknown) => {};
+    server.answers.saveTournamentSettings = new Promise((r) => (no = r));
+    await open({}, { asked: "scores" });
+    pick("after");
+    const before = controls();
+    expect([before.length > 4, before.some(Boolean)], "CONTROL").toEqual([true, false]);
+    card.press(card.button("Save scores"));
+    await answered();
+    expect(controls().every(Boolean), "a control was left open").toBe(true);
+    no({ ok: false, error: "zz refused" });
+    await answered();
+    expect(controls().some(Boolean), "a control stayed shut after the answer").toBe(false);
+  });
+
   it("two courses: the event's own is always one of them, and one alone is not two", async () => {
     await open({}, { asked: "courses" });
     pick("several");
@@ -381,7 +480,7 @@ describe("each line saves itself, and nothing else", () => {
     pick("public");
     card.press(card.button("Save leaderboard"));
     await answered();
-    expect(server.sent).toEqual([["saveTournamentSettings", { leaderboardVisibility: "public" }]]);
+    expect(server.sent).toEqual([["saveTournamentSettings", { leaderboardVisibility: "public", saw: { leaderboardVisibility: STANDARD.leaderboardVisibility } }]]);
   });
 
   it("the scores' five settings go together, and 'Use the standard' puts back those five at once", async () => {
@@ -392,8 +491,33 @@ describe("each line saves itself, and nothing else", () => {
     card.press(card.button("Use the standard for Scores"));
     await answered();
     expect(names()).toEqual(["saveTournamentSettings"]);
-    expect(Object.keys(server.sent[0][1] as object).sort()).toEqual(["attestBy", "scoreApproval", "scoreEntryBy", "scoreEntryWindow", "voiceEntry"]);
-    expect(server.sent[0][1]).toMatchObject({ scoreEntryBy: "players" });
+    const { saw, ...stored } = server.sent[0][1] as Record<string, object>;
+    const five = ["attestBy", "scoreApproval", "scoreEntryBy", "scoreEntryWindow", "voiceEntry"];
+    expect(Object.keys(stored).sort()).toEqual(five);
+    expect(Object.keys(saw).sort(), "what was seen of one of the five is not said").toEqual(five);
+    expect([stored, saw]).toMatchObject([{ scoreEntryBy: "players" }, { scoreEntryBy: "staff" }]);
+  });
+
+  it("'Use the standard' is an answer of its own: it is sent though nothing on the line was changed first", async () => {
+    await open({ settings: { ...STANDARD, leaderboardVisibility: "public", teePolicy: "one" } }, { asked: "days" });
+    card.press(card.button("Use the standard for Leaderboard"));
+    await answered();
+    card.press(card.button("Use the standard for Other tees"));
+    await answered();
+    expect(server.sent).toEqual([
+      ["saveTournamentSettings", { leaderboardVisibility: STANDARD.leaderboardVisibility, saw: { leaderboardVisibility: "public" } }],
+      ["saveTournamentSettings", { teePolicy: STANDARD.teePolicy, saw: { teePolicy: "one" } }],
+    ]);
+  });
+
+  it("one of the scores' five changed is sent alone, with what the card showed of all five", async () => {
+    await open({}, { asked: "scores" });
+    pick("after");
+    card.press(card.button("Save scores"));
+    await answered();
+    const { saw, ...stored } = server.sent[0][1] as Record<string, object>;
+    expect(stored).toEqual({ scoreEntryWindow: "after" });
+    expect(Object.keys(saw).sort()).toEqual(["attestBy", "scoreApproval", "scoreEntryBy", "scoreEntryWindow", "voiceEntry"]);
   });
 });
 
@@ -447,7 +571,7 @@ describe("the tees question (RD-39) is answered on its own line", () => {
     expect(card.text()).toContain("Use these for every new event at Larchmere Links");
     card.press(card.button("Save tees"));
     await answered();
-    expect(server.sent).toEqual([["setEventDefaultTee", "white"], ["setStandingTees", "c1", "white"]]);
+    expect(server.sent).toEqual([["setEventDefaultTee", "white", { saw: { teeId: null } }], ["setStandingTees", "c1", "white", { saw: { teeId: null } }]]);
     expect(card.text()).toContain("and as your standard for Larchmere Links.");
   });
 
@@ -468,7 +592,7 @@ describe("the tees question (RD-39) is answered on its own line", () => {
     expect(radio("event").props.checked).toBe(true);
     card.press(card.button("Save tees"));
     await answered();
-    expect(server.sent).toEqual([["setEventDefaultTee", "blue"]]);
+    expect(server.sent).toEqual([["setEventDefaultTee", "blue", { saw: { teeId: "white" } }]]);
   });
 
   it("kept for the event and refused as the standard says both, and stays open to finish", async () => {
@@ -517,6 +641,32 @@ describe("refused, and no answer", () => {
     expect(card.text(), "the last refusal is said over a new answer").not.toContain("already called");
   });
 
+  // L3 (UI/UX Lead's ruling, section 2, 28 Dec 2026): two answers in Scores, one changed here, the other changed at another desk,
+  // refused. Holds `scoresShown = lineShows(scores.draft, now.scores, mine)`: drawn from the draft alone, dictation still reads what
+  // the line opened with, a choice the club no longer holds and Save will not send.
+  it("after a refusal an answer not changed here shows what the club holds now; the one changed here keeps what was chosen", async () => {
+    server.answers.saveTournamentSettings = { ok: false, error: "Scores were changed on another screen." };
+    await open({}, { asked: "scores" });
+    const dictation = () => card.find("the dictation tick", (n) => n.nodeName === "INPUT" && n.props.type === "checkbox");
+    expect(dictation().props.checked, "CONTROL: the line opens on the club's own answer").toBe(STANDARD.voiceEntry);
+    pick("after");
+    card.press(card.button("Save scores"));
+    await answered();
+    expect(card.text()).toContain("Scores were changed on another screen.");
+    expect(server.refreshed, "the page was not read again").toBe(1);
+    // The page, read again: the other desk turned dictation the other way meanwhile.
+    card.show(<EventDetails {...base({ settings: { ...STANDARD, voiceEntry: !STANDARD.voiceEntry } }, { asked: "scores" })} />);
+    expect(dictation().props.checked, "the line still shows the answer it opened with, which the club no longer holds").toBe(!STANDARD.voiceEntry);
+    expect(radio("after").props.checked, "what was chosen here was thrown away by the refusal").toBe(true);
+    // Save sends her answer alone, and says it saw the other desk's.
+    server.answers.saveTournamentSettings = { ok: true };
+    card.press(card.button("Save scores"));
+    await answered();
+    const { saw, ...stored } = server.sent[1][1] as { saw: Record<string, unknown> } & Record<string, unknown>;
+    expect(stored).toEqual({ scoreEntryWindow: "after" });
+    expect(saw.voiceEntry, "the press did not say what the card showed of dictation").toBe(!STANDARD.voiceEntry);
+  });
+
   it("'Use the standard' is pressed on a line that is shut: what refused it is said all the same, or that nothing came back", async () => {
     const refusals: [unknown, string][] = [[{ ok: false, error: "The pot is in dollars." }, "The pot is in dollars."], [new Error("network"), PRESS_MAY_NOT_HAVE_SAVED]];
     for (const [answer, says] of refusals) {
@@ -536,6 +686,7 @@ describe("refused, and no answer", () => {
     server.answers.setTournamentDates = new Error("network");
     await open();
     card.press(card.button("Change Date"));
+    type(box("First day"), "2026-12-26");
     card.press(card.button("Save date"));
     await answered();
     expect(card.text()).toContain(FORM_MAY_NOT_HAVE_SAVED);

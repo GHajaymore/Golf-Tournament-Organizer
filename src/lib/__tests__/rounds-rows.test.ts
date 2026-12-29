@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 // `termsFor` sits beside the event's own reader, which holds the database: nothing here asks it anything.
 vi.mock("@/lib/db", () => ({ prisma: {} }));
 
+import { closeRoundHref } from "../domain/closing-words";
 import type { EventNext } from "../domain/event-next";
 import { tournamentStatus } from "../domain/tournament-status";
 import { FAMILY_FIXTURES } from "../domain/__tests__/tournament-facts-fixtures";
@@ -19,6 +20,7 @@ import {
   carryFace,
   carryRounds,
   changedSaid,
+  closingRound,
   cupFace,
   cupTieFace,
   customiseHolds,
@@ -330,11 +332,26 @@ describe("one line for several rounds", () => {
 });
 
 describe("the cut and the carried points", () => {
-  const faceOf = (seeds: Parameters<typeof stagesOf>[0]) => {
+  // Nobody entered unless a row says so: a cut is a rule until there is a field, and says no count of nothing.
+  const faceOf = (seeds: Parameters<typeof stagesOf>[0], field = { entered: 0, flights: 1 }) => {
     const stages = stagesOf(seeds);
     const into = cutRounds(stages);
-    return into.length > 0 ? cutFace(into.map((s) => ({ label: seeds.find((x) => x.id === s.id)?.label ?? "", round: s })), seeds.length) : null;
+    return into.length > 0 ? cutFace(into.map((s) => ({ label: seeds.find((x) => x.id === s.id)?.label ?? "", round: s })), seeds.length, field) : null;
   };
+
+  // The count a committee checks (UI/UX Lead, 28 Dec 2026), worked by hand. Eight entered in two flights is four a flight: the top
+  // two of each is 2 + 2 = 4. Across the field the top two is 2. 40% of eight is 3.2, and a part of a player is a player: 4.
+  // Sixteen places for eight players is all eight. Holds `sentences(count, …)` in `cutFace`: without it every detail here is "".
+  it("says how many of those entered go through, under the answer", () => {
+    const cut = (over: object, flights = 1, entered = 8) => faceOf([round(1), round(2, { cut: { cutEnabled: true, cutCount: 2, ...over } })], { entered, flights });
+    expect(said(cut({ cutScope: "perFlight" }, 2))).toEqual(["Top 2 in each flight and ties play Round 2", "4 of the 8 entered"]);
+    expect(said(cut({}, 2))).toEqual(["Top 2 and ties play Round 2", "2 of the 8 entered"]);
+    expect(said(cut({ cutMode: "percent", cutPercent: 40 }))?.[1]).toBe("4 of the 8 entered");
+    expect(said(cut({ cutCount: 16 }))?.[1]).toBe("8 of the 8 entered");
+    expect(said(cut({ cutTies: "playoff" }))?.[1], "the tie's own sentence is kept after it").toBe("2 of the 8 entered. A tie for the last place: a play-off.");
+    expect(said(faceOf([round(1), round(2)], { entered: 8, flights: 1 }))?.[1], "no cut, no count").toBe("");
+    expect(said(cut({}, 1, 0))?.[1], "nobody entered: no count of nothing").toBe("");
+  });
 
   it("two rounds of cards always have the line, one round never, pairs and a knockout never", () => {
     expect(faceOf([round(1), round(2)])?.answer).toBe("Everyone plays Round 2");
@@ -434,6 +451,25 @@ describe("what is fixed, and why", () => {
   const base = { scoring: [r1], isAdmin: true, ballsFollowAllowance: false };
   const medal = [`round-${r1.id}`, "scoring", "allowance", "deadlines", "who-scores"];
 
+  // Section 1, row 5 (UI/UX Lead, 28 Dec 2026). Holds `because: lock && !completed ? lock.because : null`.
+  it("a live event says why it is locked once on the card, in the machine's words, though no line of a medal is fixed", () => {
+    expect(roundsLocks({ ...base, locks: [ROUNDS_LOCK], drawn: medal }).because).toBe("Locked because the tournament is live.");
+    expect(roundsLocks({ ...base, locks: [], drawn: medal }).because, "before publishing nothing is locked").toBeNull();
+    const done = roundsLocks({ ...base, locks: [COMPLETED], drawn: medal });
+    expect(done.because, "a completed event says its reason in the one note under the lines, not twice").toBeNull();
+    expect(done.notes.map((n) => n.says)).toEqual(["Locked because the tournament is completed."]);
+  });
+
+  // L4 (28 Dec 2026). Holds `rounds.some((r) => r.id === asked.round)` in `closingRound`: without it the first row returns "zz-gone".
+  it("Close opens on a round of this event only: an id that is not one falls to the round being closed, or to none", () => {
+    const two = [{ id: "r1" }, { id: "r2" }];
+    expect(closingRound({ open: "close", round: "zz-gone" }, two, "r2"), "another event's round").toBe("r2");
+    expect(closingRound({ open: "close", round: "zz-gone" }, two, null)).toBeNull();
+    expect(closingRound({ open: "close", round: "r1" }, two, "r2"), "CONTROL: the round the address names").toBe("r1");
+    expect(closingRound({ round: "r1" }, two, "r2"), "a round named without Close is not being closed").toBe("r2");
+    expect(closingRound({}, two, null)).toBeNull();
+  });
+
   it("a published medal has nothing fixed and no note", () => {
     const { notes, lockOf } = roundsLocks({ ...base, locks: [ROUNDS_LOCK], drawn: medal });
     expect(notes).toEqual([]);
@@ -487,7 +523,7 @@ describe("the rounds on the card", () => {
   const stop = (key: string, over: Record<string, unknown> = {}) => ({ key, group: "setup", state: "todo", required: true, ...over });
   const job = (over: Record<string, unknown>) => ({ text: "add a round.", action: "Go to Rounds & formats", enabled: true, door: { kind: "go", href: "/stages" }, wayOut: null, key: "setup", ...over });
   const next = (over: Record<string, unknown> = {}) => ({ phase: "setting-up", stops: [stop("setup-details", { state: "done" }), stop("setup-rounds", { state: "now" })], job: job({}), ...over }) as unknown as EventNext;
-  const x = { isAdmin: true, finalSays: "Results are final" };
+  const x = { isAdmin: true, shut: [], finalSays: "Results are final", drawHref: {} };
 
   it("the dock is the machine's one job: one of this card's opens its line, another's is a link there", () => {
     expect(roundsDock(next(), x)).toEqual({ line: { lead: "Next:", says: "add a round." }, press: { label: "Add a round", row: "add-round" } });
@@ -497,22 +533,51 @@ describe("the rounds on the card", () => {
     expect(roundsDock(null, x)).toEqual({ line: null, press: null });
   });
 
+  it("the press that names a round's pairings opens the line that draws them, and goes where they are drawn once that is another room", () => {
+    const draw = next({ phase: "live", job: job({ key: "draw", text: "The next round is not drawn yet", action: "Generate Round 2 pairings", roundId: "r2" }) });
+    expect(roundsDock(draw, x)).toEqual({ line: { lead: "Next:", says: "The next round is not drawn yet" }, press: { label: "Generate Round 2 pairings", row: "next-draw" } });
+    expect(roundsDock(draw, { ...x, drawHref: { r2: "/stages" } }).press).toEqual({ label: "Generate Round 2 pairings", row: "next-draw" });
+    expect(roundsDock(draw, { ...x, drawHref: { r1: "/stages", r2: "/foursomes?round=r2" } }).press).toEqual({ label: "Generate Round 2 pairings", href: "/foursomes?round=r2" });
+  });
+
+  it("a week with no day opens that week's line, never the form that adds one", () => {
+    const week = next({ phase: "live", job: job({ key: "schedule", text: "The next week has no day or deadline yet", action: "Set Week 3's day", roundId: "r3" }) });
+    expect(roundsDock(week, x).press).toEqual({ label: "Set Week 3's day", row: "round-r3" });
+  });
+
+  it("the press that names a round to close opens the line it is closed on", () => {
+    const close = next({ phase: "live", job: job({ key: "close", text: "Round 1 · all 24 cards in", action: "Close Round 1", roundId: "r1", door: { kind: "go", href: closeRoundHref("r1") } }) });
+    expect(closeRoundHref("r1")).toBe("/stages?round=r1&open=close");
+    expect(roundsDock(close, x).press).toEqual({ label: "Close Round 1", row: "on-the-day" });
+  });
+
+  it("a job in a room this person may not open is said, and never offered", () => {
+    const go = next({ job: job({ key: "setup", text: "choose the tees.", action: "Open Event details", door: { kind: "go", href: "/event" } }) });
+    expect(roundsDock(go, { ...x, isAdmin: false, shut: ["/event"] })).toEqual({ line: { lead: "Next:", says: "choose the tees." }, press: null });
+    expect(roundsDock(go, x).press, "CONTROL: the same press for the organizer").toEqual({ label: "Open Event details", href: "/event" });
+  });
+
   it("the band says the step, then the round being played, then that it is over", () => {
     const band = { kicker: "Set up · step 2 of 5", state: "Now" };
     expect(roundsBand(next(), band, [])).toEqual({ kicker: band.kicker, state: "To do" });
     expect(roundsBand(next(), band, [r1])).toEqual(band);
     expect(read(roundsBand(next(), band, cardsOf([round(1, { cards: 3 })])).kicker)).toBe("Round 1 · cards in");
     expect(roundsBand(next({ phase: "complete" }), band, [r1])).toEqual({ kicker: "Rounds · completed", state: null });
+    // Done over a round that says it needs a day would be two answers.
+    const done = { kicker: "Set up · published", state: "Done" };
+    expect(roundsBand(next(), done, [{ ...r1, dayOwed: true }])).toEqual({ kicker: "Set up · published", state: null });
+    expect(roundsBand(next(), done, [r1]), "CONTROL").toEqual(done);
   });
 
   it("every address that named a round or a setting here opens its line", () => {
     expect(rowForDoor("/stages")).toBe("add-round");
     expect(rowForDoor("/stages?round=r2")).toBe("round-r2");
-    expect(rowForDoor("/stages?round=r2", "close")).toBe("on-the-day");
+    expect(rowForDoor("/stages?round=r2&open=close")).toBe("on-the-day");
     expect(rowForDoor("/stages?round=r2&open=cut")).toBe("cut");
     expect(rowForDoor("/stages#needs-strokes")).toBe("strokes");
     expect(rowForDoor("/foursomes?round=r2")).toBeNull();
     expect(rowForDoor("/stages-old")).toBeNull();
+    expect(rowAskedFor("close")).toBe("on-the-day");
     for (const row of ["allowance", "cut", "ties", "result"]) expect(rowAskedFor(row), row).toBe(row);
     for (const none of [null, undefined, "", "toString", "constructor"]) expect(rowAskedFor(none), String(none)).toBeNull();
     expect(rowNamed({ pathname: "/stages", search: "", hash: "" }), "a bare link to the room is not a wish to add a round").toBeNull();

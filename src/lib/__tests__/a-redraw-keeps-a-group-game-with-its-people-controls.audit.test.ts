@@ -80,6 +80,7 @@ const sheetOf = (ids: Ids, groups: ReadonlyArray<readonly [string, readonly Six[
   savedAt,
   startType: "tee",
   groups: groups.map(([name, who], i) => ({ name, startHole: 1, time: TIMES[i], playerIds: who.map((w) => ids[w]) })),
+  byHand: [],
 });
 const AS_AGREED = (ids: Ids) =>
   sheetOf(ids, [["Group 1", ["Ann", "Bea"]], ["Group 2", ["Cat", "Dot"]], ["Group 3", ["Eve", "Fay"]]], "2026-12-01T08:00:00.000Z");
@@ -97,7 +98,8 @@ async function aGame(o: { groupKey?: string; paid?: readonly Six[] } = {}) {
   return { e, ids, stageId, gameId };
 }
 async function redraw(stageId: string, sheet: TeeSheet) {
-  expect(await saveTeeSheet(stageId, sheet, false), "the desk's redraw was refused").toMatchObject({ ok: true });
+  const { teeSheet } = await prisma.stage.findUniqueOrThrow({ where: { id: stageId }, select: { teeSheet: true } });
+  expect(await saveTeeSheet(stageId, sheet, false, JSON.parse(teeSheet).savedAt), "the desk's redraw was refused").toMatchObject({ ok: true });
 }
 async function playAndClose(e: MoneyEvent, ids: Ids, stageId: string, away: readonly Six[] = []) {
   for (const w of SIX) {

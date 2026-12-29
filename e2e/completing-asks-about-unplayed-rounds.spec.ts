@@ -19,11 +19,11 @@ import { seedScoreEntryDay, dropScoreEntryDay, withScoreEntry, type ScoreEntryDa
  *     played (the PM, 10 Nov: never a Complete button while golf remains) — asks the panel's question
  *     FIRST, naming Round 2;
  *   - Keep playing leaves the tournament live and Round 2 open, in the database;
- *   - Complete anyway is followed by the free plan's keeping notice (one topic per dialog),
- *     and only Complete it there completes it — Round 2 closed as not played.
+ *   - the box's Make results final is followed by the free plan's keeping notice (one topic per dialog),
+ *     and only the same words there complete it — Round 2 closed as not played.
  *
  * Marked zz-, one club per screen size, deleted afterwards. WHAT IT CANNOT SEE: a paid club,
- * where Complete anyway completes at once (the action's three cases are held against real rows
+ * where the first yes completes at once (the action's three cases are held against real rows
  * by `completing-asks-about-unplayed-rounds.audit.test.ts`). A box left open while something else
  * comes up is the last of the three tests on the dashboard, below.
  */
@@ -31,6 +31,8 @@ import { seedScoreEntryDay, dropScoreEntryDay, withScoreEntry, type ScoreEntryDa
 const prisma = new PrismaClient();
 const sign = (v: string) => `${v}.${createHmac("sha256", process.env.AUTH_SECRET ?? "dev-secret").update(v).digest("base64url")}`;
 const PARS = new Array(18).fill(4);
+/** The free plan's box, by its terms: both boxes ask in the same words and have the same button. */
+const KEEPING_NOTICE = "deleted for good";
 
 test("completing with a round nobody has played asks first, and only the answer completes it", async ({ browser, baseURL }, testInfo) => {
   test.setTimeout(120_000);
@@ -96,22 +98,22 @@ test("completing with a round nobody has played asks first, and only the answer 
     const dialog = page.getByRole("alertdialog");
     await expect(dialog).toBeVisible({ timeout: 15_000 });
     await expect(dialog).toContainText("Round 2 has no scores. Completing will close it as not played, and results will be decided on the rounds played.");
-    await expect(dialog.getByRole("button", { name: "Complete it" }), "the keeping notice came with the question, not after it").toHaveCount(0);
+    await expect(dialog, "the keeping notice came with the question, not after it").not.toContainText(KEEPING_NOTICE);
 
     // Keep playing: nothing changes.
     await dialog.getByRole("button", { name: "Keep playing" }).click();
     await expect(dialog).toHaveCount(0);
     expect(await now(), "Keep playing changed the tournament").toEqual({ status: "live", round2Closed: false });
 
-    // Complete anyway: then the free plan's notice, and only its button completes.
+    // The yes: then the free plan's notice, told from the question by its own words, and only its button completes.
     await complete.click();
     await expect(dialog).toContainText("Round 2 has no scores.");
-    await dialog.getByRole("button", { name: "Complete anyway" }).click();
-    const keep = page.getByRole("alertdialog");
-    await expect(keep.getByRole("button", { name: "Complete it" }), "the free plan's notice did not follow").toBeVisible({ timeout: 15_000 });
-    expect(await now(), "Complete anyway completed it before the free plan's notice was answered").toEqual({ status: "live", round2Closed: false });
-    await keep.getByRole("button", { name: "Complete it" }).click();
-    await expect.poll(now, { timeout: 20_000, message: "Complete it did not complete the tournament" }).toEqual({ status: "completed", round2Closed: true });
+    await dialog.getByRole("button", { name: "Make results final", exact: true }).click();
+    const keep = page.getByRole("alertdialog").filter({ hasText: KEEPING_NOTICE });
+    await expect(keep.getByRole("button", { name: "Make results final", exact: true }), "the free plan's notice did not follow").toBeVisible({ timeout: 15_000 });
+    expect(await now(), "the yes completed it before the free plan's notice was answered").toEqual({ status: "live", round2Closed: false });
+    await keep.getByRole("button", { name: "Make results final", exact: true }).click();
+    await expect.poll(now, { timeout: 20_000, message: "the yes to the notice did not complete the tournament" }).toEqual({ status: "completed", round2Closed: true });
     expect(errors).toEqual([]);
   } finally {
     await ctx.close().catch(() => {});
@@ -150,7 +152,7 @@ async function noIndexDay(club: rf.Club, name: string) {
 /**
  * AND ABOUT A ROUND THAT CANNOT BE WORKED OUT (golf ruling, 24 Dec 2026): a Stableford at a course with pars and no stroke index, every
  * card in and the round closed. The same box names the round, the course and the way to a result, and says the stakes in net skins go
- * back; Keep playing leaves it live; Complete anyway completes it, and the leaderboard keeps the words and places nobody. Read at 320
+ * back; Keep playing leaves it live; the yes completes it, and the leaderboard keeps the words and places nobody. Read at 320
  * wide, where the box is longest. What the yes leaves behind on every other screen is held on real rows by
  * `completing-while-a-board-waits.audit.test.ts`.
  */
@@ -181,8 +183,8 @@ test("completing with a round that cannot be worked out asks first, and the yes 
     expect(await status(), "Keep playing changed the tournament").toBe("live");
 
     await complete.click();
-    await dialog.getByRole("button", { name: "Complete anyway" }).click();
-    await expect.poll(status, { timeout: 20_000, message: "Complete anyway did not complete it" }).toBe("completed");
+    await dialog.getByRole("button", { name: "Make results final", exact: true }).click();
+    await expect.poll(status, { timeout: 20_000, message: "the yes did not complete it" }).toBe("completed");
     await page.goto(`/leaderboard?bust=${Date.now()}`);
     await expect(page.locator("[data-board-waits]"), "the completed board does not say why it is empty").toHaveText(
       `Round 1's points can't be worked out: ${links.name} has no stroke index on its card. The scores entered are kept.`,
@@ -197,9 +199,9 @@ test("completing with a round that cannot be worked out asks first, and the yes 
 
 /**
  * THE FREE PLAN'S BOX CARRIES THE QUESTION THAT WAS ANSWERED (24 Dec 2026). On that plan the yes waits behind a second box, and money may
- * go into net skins while she reads it. "Complete it" then completed on a yes to the first question, and nobody was told that the stakes
+ * go into net skins while she reads it. Its yes then completed on a yes to the first question, and nobody was told that the stakes
  * go back. Now it is asked again with the new question, nothing is written, and the yes to that one completes. With the words lost on the
- * way to the second box, neither "Complete it" ever completes and she goes round for ever.
+ * way to the second box, no yes ever completes and she goes round for ever.
  */
 test("on the free plan, a yes to one question does not answer another that came up behind the second box", async ({ page, context, baseURL }, testInfo) => {
   test.skip(testInfo.project.name !== "small-phone", "one screen size: the words travel the same way on every one");
@@ -221,8 +223,8 @@ test("on the free plan, a yes to one question does not answer another that came 
     const dialog = page.getByRole("alertdialog");
     await expect(dialog).toContainText(why, { timeout: 20_000 });
     await expect(dialog, "STAGING: the pot is asked about before there is one").not.toContainText(stakes);
-    await dialog.getByRole("button", { name: "Complete anyway" }).click();
-    const completeIt = dialog.getByRole("button", { name: "Complete it" });
+    await dialog.getByRole("button", { name: "Make results final", exact: true }).click();
+    const completeIt = dialog.filter({ hasText: KEEPING_NOTICE }).getByRole("button", { name: "Make results final", exact: true });
     await expect(completeIt, "the free plan's notice did not follow").toBeVisible({ timeout: 15_000 });
 
     // Behind the second box, money goes into net skins on the round.
@@ -231,7 +233,7 @@ test("on the free plan, a yes to one question does not answer another that came 
     await expect(dialog, "the new question is not asked").toContainText(`${why} ${stakes}`, { timeout: 20_000 });
     expect(await status(), "COMPLETED on a yes to something else").toBe("live");
 
-    await dialog.getByRole("button", { name: "Complete anyway" }).click();
+    await dialog.getByRole("button", { name: "Make results final", exact: true }).click();
     await completeIt.click();
     await expect.poll(status, { timeout: 20_000, message: "the yes to the new question did not complete it" }).toBe("completed");
   } finally {

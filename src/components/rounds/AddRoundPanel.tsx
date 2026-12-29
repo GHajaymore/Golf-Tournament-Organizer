@@ -91,6 +91,8 @@ export function AddRoundPanel({ roundCount, onAdded, redesign, standingsOver }: 
   const [interval, setInterval] = useState(7);
 
   const [addRefused, setAddRefused] = useState("");
+  /** What the add said beside its yes (24o-6): a round added to a published tournament whose course's card cannot score it. */
+  const [addSaid, setAddSaid] = useState("");
 
   const [pending, startTransition] = useTransition();
 
@@ -408,6 +410,7 @@ export function AddRoundPanel({ roundCount, onAdded, redesign, standingsOver }: 
               addFormat &&
               startTransition(async () => {
                 setAddRefused("");
+                setAddSaid("");
                 const res = await addStage(newType, {
                   count: howMany,
                   format: addFormat,
@@ -422,6 +425,7 @@ export function AddRoundPanel({ roundCount, onAdded, redesign, standingsOver }: 
                   setAddRefused(res.error);
                   return;
                 }
+                setAddSaid(res?.said ?? "");
                 setHowMany(1);
                 setStartDate("");
                 setStandingsPicked("");
@@ -455,6 +459,11 @@ export function AddRoundPanel({ roundCount, onAdded, redesign, standingsOver }: 
         {addRefused && (
           <p role="alert" style={{ fontSize: 13, margin: "6px 0 0", color: "var(--color-danger)" }}>
             {addRefused} <Link href="/organization#plan">See plans</Link>
+          </p>
+        )}
+        {addSaid && (
+          <p role="status" style={{ fontSize: 13, margin: "6px 0 0" }}>
+            {addSaid}
           </p>
         )}
 

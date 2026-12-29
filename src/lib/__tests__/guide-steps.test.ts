@@ -26,8 +26,8 @@ const PINNED: [label: string, file: string][] = [
   ["Save & publish", "src/components/FoursomeMaker.tsx"],
   ["Publish the tee sheet", "src/components/FoursomeMaker.tsx"],
   ["Publish to players", "src/lib/domain/launch-words.ts"],
-  ["Make results final", "src/components/LifecycleBar.tsx"],
-  ["Reopen tournament", "src/components/LifecycleBar.tsx"],
+  ["Make results final", "src/lib/domain/event-next.ts"],
+  ["Reopen tournament", "src/components/launch/FinalConfirm.tsx"],
   ["Import scores", "src/components/EntryModes.tsx"],
   ["Suspend play now", "src/components/PlayStatusControl.tsx"],
   ["Start this game", "src/components/ContestsClient.tsx"],
@@ -46,6 +46,8 @@ const PINNED: [label: string, file: string][] = [
   ["Change my card", "src/components/CertifiedCard.tsx"],
   ["Keep the certified card", "src/components/DeskCertifiedCard.tsx"],
   ["Change it", "src/components/DeskCertifiedCard.tsx"],
+  // The same question before a match confirmed since the page was drawn is changed (27 Dec 2026).
+  ["Keep the confirmed result", "src/lib/domain/confirmation-seen.ts"],
   ["Draw sides automatically", "src/components/TeamsClient.tsx"],
   // A team cup's lineup has one door (H10, 14 Dec 2026).
   ["Remove match", "src/components/CupLineup.tsx"],
@@ -119,6 +121,26 @@ describe("the guide says how a knockout is drawn as the create screen does", () 
     expect(row, "the guide has no row for a knockout").toBeDefined();
     expect(row?.[1]).toContain("Drawn by handicap, lowest first");
     expect(row?.[1]).toContain(KNOCKOUT_DRAW_LINE.replace("The draw: ", "Drawn "));
+  });
+});
+
+describe("the guide's Weather step", () => {
+  it("says that completing the tournament ends a suspension", () => {
+    const weather = GUIDE_STEPS.flatMap((s) => s.blocks)
+      .flatMap((b): readonly unknown[] => ("items" in b ? b.items : []))
+      .filter((i) => typeof i === "string" && i.startsWith("**Weather**"));
+    expect(weather).toHaveLength(1);
+    expect(weather[0]).toContain("Completing the tournament ends a suspension by itself: nobody is told to play on");
+  });
+});
+
+describe("the guide's word for a tee sheet that stays back (the ruling on the words, 28 Dec 2026)", () => {
+  /** Every sentence the guide says a sheet in. */
+  const sentences = GUIDE_STEPS.flatMap((s) => s.blocks).flatMap((b) => JSON.stringify(b).split(/(?<=[.?!])\s/)).filter((x) => /\bsheets?\b/.test(x));
+
+  it("RED: a sheet is published or not published; only a message is sent", () => {
+    expect(sentences.length, "CONTROL: the guide speaks of sheets").toBeGreaterThan(20);
+    expect(sentences.filter((x) => /\b(?:is|are) not sent\b/.test(x))).toEqual([]);
   });
 });
 

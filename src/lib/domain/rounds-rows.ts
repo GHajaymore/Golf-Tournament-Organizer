@@ -5,10 +5,11 @@ import { isHeadToHead, isKnockoutRound, isPlayingRound, roundIsStroke, seededFro
 import { ATTEST_BY_LABEL, type AttestBy, type ScoreApproval } from "../tournament-settings";
 import { NEEDS_STROKES_ANCHOR } from "./committee-figure";
 import { isCupSession } from "./cup-lineup";
+import { cutEnteredSurvivors } from "./cut";
 import { cutCannotBeMade, cutFeederOf, cutRuleOf, cutRuleWords, cutTieRuleOf, type CutTieRule } from "./cut-ready";
 import type { RowFace } from "./create-rows";
 import { dockFor, type EventDock } from "./event-rows";
-import type { EventNext } from "./event-next";
+import type { EventNext, NextJob } from "./event-next";
 import { newEventDefaults } from "./event-defaults";
 import { golfTermsFor, type GolfRegister } from "./golf-terms";
 import { levelMatchLine } from "./tie-words";
@@ -114,12 +115,17 @@ export function roundOwesDay(st: Pick<TournamentStatus, "rounds">, r: { id: stri
   return !isKnockoutRound(r.type) && st.rounds.some((x) => x.id === r.id && x.needs.some((n) => n.key === "date"));
 }
 
+/** What a round is, as its own line answers: "Stroke play, 18 holes". Asked by the round's line, "Every week", and the Publish box's Round line. */
+export function roundAnswer(r: Pick<CardRound, "type" | "format" | "holes">, weekly: boolean): string {
+  return `${playSaid(r, weekly)}, ${holesSaid(r.holes)}`;
+}
+
 /** A round's own line. */
 export function roundFace(r: CardRound, x: { locale: string; weekly: boolean }): Face {
   const day = r.playedOn ? held(shortDate(r.playedOn, x.locale)) : "";
   const by = r.deadline && /^\d{4}-\d{2}-\d{2}$/.test(r.deadline) ? held(shortDate(r.deadline, x.locale)) : "";
   const when = isKnockoutRound(r.type) ? (by ? `Play each match by ${by}` : "") : day || (by ? `Play by ${by}` : "No day yet");
-  const answer = `${playSaid(r, x.weekly)}, ${holesSaid(r.holes)}`;
+  const answer = roundAnswer(r, x.weekly);
   return face({
     value: r.dayOwed ? "" : `${r.type}|${r.format}|${r.holes}|${r.nine}|${r.playedOn}|${r.course}`,
     answer,
@@ -167,8 +173,13 @@ function singlesSaid(words: string): [share: string, gets: string] {
   return [share.split(", set by")[0], gets];
 }
 
+/** What the Allowance line reads of a round: asked by the card, and by the Publish box's Allowance line, which holds no more of a round than this. */
+export type AllowanceRound = Pick<CardRound, "format" | "type" | "scoringBasis" | "terms" | "standardAllowance" | "allowance"> & {
+  team: Pick<NonNullable<CardRound["team"]>, "allowanceOverridden" | "sharesOverridden"> | null;
+};
+
 /** The share of a handicap that counts. A gross round gives no strokes, so it has no line. */
-export function allowanceFace(r: CardRound): Face | null {
+export function allowanceFace(r: AllowanceRound): Face | null {
   if (isGross(r) || isManualFormat(r.format)) return null;
   const source = allowanceFrom(r);
   if (isSingles(r)) {
@@ -204,7 +215,7 @@ const COUNTBACK = "Countback: ";
 const SHARED = " A tie after that is shared.";
 
 /** Level on a round of cards: the countback, as the terms print it. */
-export function strokeTiesFace(r: CardRound): Face | null {
+export function strokeTiesFace(r: Pick<CardRound, "terms" | "type" | "format">): Face | null {
   const said = term(r, "Ties");
   if (!roundIsStroke(r.type, r.format) || isManualFormat(r.format) || !said.startsWith(COUNTBACK)) return null;
   return face({ value: STANDARD, answer: "Countback", detail: capital(said.slice(COUNTBACK.length).replace(SHARED, "")), dflt: { value: STANDARD, source: "standard" } });
@@ -324,13 +335,21 @@ export function cutRounds<R extends CutRound>(stages: readonly R[]): R[] {
 export const CUT_TIE_SAYS: Record<CutTieRule, string> = { ties: "Everyone tied goes through", playoff: "A play-off", countback: "Countback" };
 const CUT_TIE_DETAIL: Record<CutTieRule, string> = { ties: "", playoff: "A tie for the last place: a play-off.", countback: "A tie for the last place: countback." };
 
-export function cutFace(into: readonly { label: string; round: CutRound }[], total: number): Face {
+/** "4 of the 8 entered": the count a committee checks, under the cut's answer. Nobody entered yet: no count of nothing. */
+const cutCountSays = (survivors: number, entered: number): string => (entered > 0 ? `${survivors} of the ${entered} entered` : "");
+
+/**
+ * `field`: how many are entered and in how many flights. REQUIRED: the count under the answer is the figure the cut's own control
+ * works (`cutEnteredSurvivors`), asked of that function and never counted again.
+ */
+export function cutFace(into: readonly { label: string; round: CutRound }[], total: number, field: { entered: number; flights: number }): Face {
   const one = ({ label, round: r }: { label: string; round: CutRound }): Face => {
     const tie = cutTieRuleOf(r.cutTies);
     const cut = cutRuleOf(r);
     const rule = cutRuleWords(cut, tie === "ties");
     const off = `Everyone plays ${label}`;
-    return face({ value: r.cutEnabled ? `${r.cutMode}|${cut.mode === "percent" ? r.cutPercent : r.cutCount}|${r.cutScope}|${tie}` : "off", answer: r.cutEnabled ? `${rule} play ${label}` : off, detail: r.cutEnabled ? CUT_TIE_DETAIL[tie] : "", short: r.cutEnabled ? lowered(rule) : "everyone", dflt: { value: "off", source: "standard" }, standardShort: "everyone plays", standardSays: `The standard: everyone plays ${label}` });
+    const count = cutCountSays(cutEnteredSurvivors({ ...cut, perFlight: cut.scope === "perFlight" }, field.entered, field.flights).survivors, field.entered);
+    return face({ value: r.cutEnabled ? `${r.cutMode}|${cut.mode === "percent" ? r.cutPercent : r.cutCount}|${r.cutScope}|${tie}` : "off", answer: r.cutEnabled ? `${rule} play ${label}` : off, detail: r.cutEnabled ? sentences(count, CUT_TIE_DETAIL[tie]) : "", short: r.cutEnabled ? lowered(rule) : "everyone", dflt: { value: "off", source: "standard" }, standardShort: "everyone plays", standardSays: `The standard: everyone plays ${label}` });
   };
   if (into.length === 1) return one(into[0]);
   if (into.every((i) => !i.round.cutEnabled)) return face({ value: "off", answer: "Everyone plays every round", dflt: { value: "off", source: "standard" } });
@@ -490,6 +509,12 @@ export interface RoundsNote {
 }
 
 export interface RoundsLocks {
+  /**
+   * Why the card is locked while the tournament is live, in the machine's own words ("Locked because the tournament is live."): said
+   * ONCE on the card, under its title, whether or not a line of it is fixed (UI/UX Lead, 28 Dec 2026). Null before publishing, and
+   * once completed, where the one note under the lines already says the machine's reason.
+   */
+  because: string | null;
   notes: RoundsNote[];
   lockOf: (row: string) => "rounds" | "scoring" | null;
 }
@@ -520,7 +545,17 @@ export function roundsLocks(x: { locks: readonly ScopeLock[]; scoring: readonly 
     notes.push({ id: "rounds", says: theirs ? `${fixed} Only the Organizer can ${lock.correctable ? "make a committee correction" : lowered(lock.wayOut.says)}.` : fixed, wayOut: theirs ? null : lock.correctable ? "correction" : lock.wayOut });
   }
   if (shut && x.drawn.some((row) => lockOf(row) === "scoring")) notes.push({ id: "scoring", says: shut, wayOut: null });
-  return { notes, lockOf };
+  return { because: lock && !completed ? lock.because : null, notes, lockOf };
+}
+
+/**
+ * THE ROUND "Close Round N" OPENS ON (the Principal Engineer's L4): the one the address names, only where it is a round of THIS
+ * event; else the one the machine's own job is closing; else none. An id that is not one of the rounds (another event's, a round
+ * since removed, a hand-made address) never opens "On the day" on the first round by default.
+ */
+export function closingRound(asked: { open?: string; round?: string }, rounds: readonly { id: string }[], jobRound: string | null): string | null {
+  const named = asked.open === "close" && typeof asked.round === "string" && rounds.some((r) => r.id === asked.round) ? asked.round : null;
+  return named ?? jobRound;
 }
 
 /**
@@ -562,7 +597,7 @@ export function everyFace(rounds: readonly CardRound[], x: { weekly: boolean }):
   const usual = mostCommon([...rounds].map((r) => `${r.format}|${r.holes}`));
   const like = rounds.find((r) => `${r.format}|${r.holes}` === usual) ?? rounds[0];
   const unit = x.weekly ? "weeks" : "rounds";
-  return face({ value: usual, answer: `${playSaid(like, x.weekly)}, ${holesSaid(like.holes)}`, detail: kinds.size > 1 ? `Some ${unit} differ` : held(`${rounds.length} ${unit}`) });
+  return face({ value: usual, answer: roundAnswer(like, x.weekly), detail: kinds.size > 1 ? `Some ${unit} differ` : held(`${rounds.length} ${unit}`) });
 }
 
 /** Which rounds "every round" may still change: not finished, no score in, and not today's once the event is published. */
@@ -577,13 +612,15 @@ export function roundsBand(next: EventNext | null, band: { kicker: string; state
   if (rounds.length === 0) return { kicker: band.kicker, state: "To do" };
   if (next?.phase === "complete") return { kicker: "Rounds · completed", state: null };
   const inHand = rounds.find((r) => !r.closed && r.cards > 0);
-  return inHand ? { kicker: `${inHand.label} · cards in`, state: null } : band;
+  if (inHand) return { kicker: `${inHand.label} · cards in`, state: null };
+  // As Event details': never Done over a round that says it needs a day.
+  return band.state === "Done" && rounds.some((r) => r.dayOwed) ? { ...band, state: null } : band;
 }
 
 const ROOM = "/stages";
 
-/** THE LINE OF THIS CARD A LINK TO THIS ROOM MEANS. `what` is the job it came from, where one did. */
-export function rowForDoor(href: string, what = ""): string | null {
+/** THE LINE OF THIS CARD A LINK TO THIS ROOM MEANS. */
+export function rowForDoor(href: string): string | null {
   const at = href.indexOf(ROOM);
   if (at < 0) return null;
   const [path, hash = ""] = href.slice(at).split("#");
@@ -593,7 +630,6 @@ export function rowForDoor(href: string, what = ""): string | null {
   const q = new URLSearchParams(query);
   const open = rowAskedFor(q.get("open"));
   if (open) return open;
-  if (what === "close") return "on-the-day";
   const round = q.get("round");
   return round ? `round-${round}` : "add-round";
 }
@@ -604,21 +640,34 @@ export function rowNamed(to: { pathname: string; search: string; hash: string })
   return row === "add-round" ? null : row;
 }
 
-const ASKED: Readonly<Record<string, string>> = { allowance: "allowance", scoring: "scoring", cut: "cut", ties: "ties", result: "result", points: "points", draw: "draw" };
+const ASKED: Readonly<Record<string, string>> = { allowance: "allowance", scoring: "scoring", cut: "cut", ties: "ties", result: "result", points: "points", draw: "draw", close: "on-the-day" };
 export function rowAskedFor(asked: string | null | undefined): string | null {
   return asked && Object.hasOwn(ASKED, asked) ? ASKED[asked] : null;
 }
 
 /**
- * WHAT IS NEXT, FROM THE MACHINE'S ONE JOB, as Event details draws it (`dockFor`). A job whose door is this very room opens its line: a
- * link to the page she is on would do nothing.
+ * The line of this card a job is done on, or null. A bare link to the room names no line, and is a wish to add a round only from the
+ * step that asks for one: a round to be drawn is drawn on "Next draw", and a week with no day is given it on its own line.
  */
-export function roundsDock(next: EventNext | null, x: { isAdmin: boolean; finalSays: string }): EventDock<string> {
+function rowForJob({ key, roundId, door }: NextJob): string | null {
+  const row = door.kind === "go" ? rowForDoor(door.href) : null;
+  if (row !== "add-round" || key === "setup") return row;
+  if (key === "draw") return "next-draw";
+  return roundId ? `round-${roundId}` : row;
+}
+
+/**
+ * WHAT IS NEXT, FROM THE MACHINE'S ONE JOB, as Event details draws it (`dockFor`). A job whose door is this very room opens its line: a
+ * link to the page she is on would do nothing. `drawHref`: where each round's draw is made; a round drawn in a room of its own is a link there.
+ */
+export function roundsDock(next: EventNext | null, x: { isAdmin: boolean; shut: readonly string[]; finalSays: string; drawHref: Readonly<Record<string, string>> }): EventDock<string> {
   if (!next) return { line: null, press: null };
   if (next.phase === "complete") return { line: { says: x.finalSays }, press: null };
   const { job } = next;
   if (job.action !== null && job.door.kind === "go") {
-    const row = rowForDoor(job.door.href, job.key);
+    const row = rowForJob(job);
+    const drawn = row === "next-draw" ? x.drawHref[job.roundId ?? ""] : undefined;
+    if (drawn !== undefined && drawn !== ROOM) return { line: { lead: "Next:", says: job.text }, press: { label: job.action, href: drawn } };
     if (row) return { line: { lead: "Next:", says: job.text }, press: { label: job.key === "setup" ? "Add a round" : job.action, row } };
   }
   return dockFor(next, x);

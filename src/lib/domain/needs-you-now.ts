@@ -140,11 +140,11 @@ const isLegacyJobScreen = (v: unknown): v is JobScreen =>
  */
 const JOB_ROOMS: readonly string[] = [...JOB_SCREENS, "/event", "/grouping", "/prizes", "/teams", "/cup", "/bracket", "/money"];
 /** What may follow a room: `?job=publish|final` (a press door's dialog), `?round=<id>`, and a `#place` on the screen. Nothing else. */
-const DOOR_TAIL = /^(?:\?(?:job=(?:publish|final)|round=[A-Za-z0-9_-]{1,64}))?(?:#[a-z][a-z-]{0,40})?$/;
+const DOOR_TAIL = /^(?:\?(?:job=(?:publish|final)|round=[A-Za-z0-9_-]{1,64}(?:&open=close)?))?(?:#[a-z][a-z-]{0,40})?$/;
 
 /**
  * IS THIS ONE OF THE PLACES A JOB'S DOOR LEADS (the guard `enterTournament` asks before it redirects)? A room from `JOB_ROOMS`
- * with at most a round, a `?job=` word or a `#place` after it. A URL, a path of another shape and any other query are refused:
+ * with at most a round (and the line it is closed on), a `?job=` word or a `#place` after it. A URL, a path of another shape and any other query are refused:
  * the value arrives from the client like every argument of a `"use server"` export.
  */
 export const isJobScreen = (v: unknown): v is string => {
@@ -463,7 +463,10 @@ export function nextLineOf(e: NextLineInput): NextLine | null {
   const { next } = e;
   const job = next.job;
   if (next.phase === "complete" && job.key !== "share") return null;
-  const base = { key: job.key, eventId: e.eventId, eventName: e.name, phase: next.phase, phaseWord: next.phaseWord, text: job.text, due: e.due, roundId: job.roundId };
+  // ANOTHER tournament's line says the gate's sentence where a set-up job carries it (a round owed its course: its own Now says
+  // the step's words). Set-up jobs only: a refused final's text is its chip and its refusal the machine's, and that line keeps its words.
+  const text = job.key === "setup" && job.refusal ? job.refusal : job.text;
+  const base = { key: job.key, eventId: e.eventId, eventName: e.name, phase: next.phase, phaseWord: next.phaseWord, text, due: e.due, roundId: job.roundId };
   const none = { action: null, href: null, quiet: true };
   const door = job.door;
   if (door.kind === "none") return { ...base, ...none };

@@ -28,6 +28,7 @@ type Step = {
 const NAMES: Record<string, string> = { "8:00": "Group 1", "8:10": "Group 2", "8:20": "Group 3" };
 const sheetOf = (groups: readonly string[]): TeeSheet => ({
   savedAt: "",
+  byHand: [],
   startType: "tee",
   groups: groups.map((said) => {
     const [time, ...playerIds] = said.split(" ");

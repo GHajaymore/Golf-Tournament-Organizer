@@ -112,7 +112,7 @@ stop on the track are then words and not links. So are the rows of Home's two se
 
 Left for S3: the event home's `h1` ("<name> · <phase>", which the spec draws inside the stepper but the page owns), the status card's
 buttons, What's next. While a round is being played nothing names the press: it says "It can be closed once the last match is finished"
-(B139), and "Close Round 2" appears only as the job itself, once every card is in or every match is finished (18 Dec 2026).
+(B139; only where the round has the tick that closes it, `closingTickShown`), and "Close Round 2" appears only as the job itself, once every card is in or every match is finished (18 Dec 2026).
 
 **Four rules the two one-answer specs made plain (18 Dec 2026).** (1) While entries are open the job is a wait, and its one button is
 the quiet **See entries**; Publish stays beside it as the second. (2) Where the track on Home holds Publish, the status card says the same
@@ -138,8 +138,11 @@ row, so the rail is the menu and the progress track at once and decides nothing.
   "A part loaded late brings no style sheet"). `/account` is outside the console layout and is not part of it.
 - **Said once.** `shell.css` takes away what the frame says: the event bar, the strip and, on Home, the stepper's head, track and "Every
   step". The Home box keeps the Now and its press. The rail's own Now block stands aside on Home and in a room with a foot of its own
-  (`DOCKED_ROOMS`, `lib/shell-here.ts`: **a room that gains a Dock adds its address there**; `the-frame-says-it-once.test.tsx` refuses a
-  room that does not), and on the club's own screens (Members, Courses, Seasons & honours, Club settings, the guide, More), where the rail keeps its rows and marks and asks for nothing. The Now offers Publish to players only when it can be pressed; a refused one is said on its row and on Home. The rail's head (the event, what is next) stays while the rooms scroll (a window 640px tall or more). `nowOn` (`domain/now-press.ts`) decides what the Now offers, for the strip, the Home box and the rail alike.
+  **while that room is shown** (`docksShown`, `lib/domain/console-merges.ts`, worked by the layout from the rooms this request shows and handed
+  to the frame; `roomSaysNext`, `lib/shell-here.ts`, asks it of the address, whole). A room switched off is drawn in its old look with no Dock, so the
+  frame's Now says it there: each room's switch can be undone by itself (28 Dec 2026). **A room that gains a Dock names its address on its own line
+  in `ROOMS` (`docks`)**; `the-frame-says-it-once.test.tsx` refuses a room that does not, and walks every combination of rooms that can ship, on the
+  desktop and the phone), and on the club's own screens (Members, Courses, Seasons & honours, Club settings, the guide, More), where the rail keeps its rows and marks and asks for nothing. The Now offers Publish to players only when it can be pressed; a refused one is said on its row and on Home. The rail's head (the event, what is next) stays while the rooms scroll (a window 640px tall or more). `nowOn` (`domain/now-press.ts`) decides what the Now offers, for the strip, the Home box and the rail alike.
 - **One place for notices**: the top of the page, under the bar. The suspended band sticks under it (`--sh-bar-height`).
 - **Its colours** are the club's theme and the card's roles, given under `#club-theme .sh-frame`; `data-look="card"` stays the rooms' own.
 - The club's own rooms with no event open (RD-17) are not changed by it. The phone has a frame of its own, below.
@@ -178,8 +181,12 @@ row is a room the person may not open (`nav-phone.test.ts`, every role, shape, f
   home's head and status card, so no line links to the page it is on). A complete event has no line, bar `share` (B32, absorbed):
   `resultsReadyShare(completedOn, today)` hands `eventNext` its `share` fact for seven club days.
 - **A press door** (Publish to players, Make results final) on another event's line enters that event at `/dashboard?job=publish|final`
-  and the status card opens that dialog on arrival (`LifecycleBar` `openJob`). `isJobScreen` is the one guard for every place a line may
+  and the status card opens that dialog on arrival (`LifecycleBar` `openJob`). Where the new Home is shown Publish is its Dock's, so the
+  Dock opens the one Publish box and the card opens none (`HomeDock` `open`; both take the word off with `takeJobOffAddress`). `isJobScreen` is the one guard for every place a line may
   enter an event at (a room, `?round=`, `?job=publish|final`, a `#place`); it is what `enterTournament` asks.
+  Since K7 piece H4 the same holds for Make results final: on the new Home the Dock presses its own on arrival (`?job=final`) and the
+  status card, which presses no status move there, leaves the word on the address for it. Reopen and "End this event early…" are under
+  More at the foot of Home's card (`HomeMore`), and what else waits is the card's own rows ("Also waiting", `HomeAlso`).
 - **The status card's press** is `pressOf(eventNext.job, status.nextAction)` (`domain/next-press.ts`): a press door is the machine's own
   move in the machine's own words (Publish to players), a room is a link in the job's words, a wait is its line.
   **A draft with an interrupt pending** (entries awaiting approval, strokes owed): the interrupt's door is the ONE press ("Approve entries",

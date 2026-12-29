@@ -15,6 +15,7 @@
  * Pure, so the server works it out once and the tests read the same answer.
  */
 import type { TournamentJob } from "./needs-you-now";
+import { jobRefused } from "./now-press";
 import { GROUP_WORDS, countWords, type EventNext, type EventPhase, type NextJob, type Stop, type StopGroup, type StopState } from "./event-next";
 import type { Family, NextAction, TournamentStatus } from "./tournament-status";
 
@@ -145,7 +146,7 @@ export function trackFrom(next: EventNext, status: Pick<TournamentStatus, "famil
   }));
   const current = next.now ?? steps.length - 1;
   const cur = steps[current];
-  const refused = !next.job.enabled;
+  const refused = jobRefused(next.job);
 
   const keys: PhaseKey[] = ["setup", "draw", "day", "after"];
   const phases: TrackPhase[] = keys.map((key) => {
@@ -203,6 +204,9 @@ export type CardPress =
 
 /** The overflow's one item: a deliberately named, early, destructive action — never the routine button. */
 export const END_EARLY = "End this event early…";
+/** What that press does, said under it wherever it is offered: the status card's More, and More at the foot of Home's card. */
+export const END_EARLY_SAYS =
+  "Ends the tournament now, while golf is still to be played: it asks first and names any round nobody has played, which then closes as not played, and the results are decided on the rounds played.";
 
 /**
  * ENDING EARLY, IN THE CARD'S OVERFLOW — never a "Complete" button while golf remains to be played.

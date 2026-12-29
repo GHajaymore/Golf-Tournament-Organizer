@@ -151,12 +151,12 @@ test("a medal says the same thing on every panel at every step (D1, D4)", async 
       part: "Finish",
     });
 
-    // Complete it (the free plan's keeping notice answered if the club is on it). On the
+    // Make the results final (the free plan's keeping notice answered if the club is on it). On the
     // dashboard, where the status card draws the button: `setup: null` ended the helper on
     // Tournament details, which has no lifecycle button.
     await page.goto(`/dashboard?bust=${Date.now()}`);
     await pressComplete(page);
-    await page.getByRole("alertdialog").getByRole("button", { name: /^(Make results final|Complete it)$/ }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Make results final", exact: true }).click();
     await expect.poll(f.status, { timeout: 20_000, message: "Complete did not complete it" }).toBe("completed");
     await expectTournamentSays(page, { chip: "Completed", lock: "completed", chipDetail: null, nextAction: "Reopen tournament", refused: null, setup: null, part: "Finish", home: null });
     // Completed: locked by completion, the way out Reopen — and no correction opens a final result.

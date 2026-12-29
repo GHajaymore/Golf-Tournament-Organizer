@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { journey, projectTag, ceilingBreaches, type JourneyFigures } from "../../../e2e/journey";
-import { JOURNEY_BUDGETS, type Counted } from "../../../e2e/journey-budgets";
+import { JOURNEY_BUDGETS, newRoomsCeiling, type Counted } from "../../../e2e/journey-budgets";
 
 /**
  * THE JOURNEY COUNTER (e2e/journey.ts) COUNTS WHAT IT SAYS IT COUNTS, AND THE RATCHET HOLDS BOTH WAYS.
@@ -112,6 +112,83 @@ describe("the journey counter", () => {
     expect(lines.filter((l) => l.startsWith("JOURNEY-BREACH ")).length).toBeGreaterThan(0);
     // What was typed (an address, a password) never reaches the output.
     expect(lines.join("\n")).not.toContain("zz-secret");
+  });
+
+  it("the page a walk begins on, saying its own address again as it wakes, is not a visit: before the count starts or after", async () => {
+    const walked = async (wakes: "never" | "before start" | "after start") => {
+      const { page, go, control } = fakePage();
+      go("http://x.test/dashboard?bust=1");
+      const walk = journey(page as never, "secretary-run-day");
+      if (wakes === "before start") go("http://x.test/dashboard?bust=1");
+      walk.start();
+      if (wakes === "after start") go("http://x.test/dashboard?bust=1");
+      await walk.press(control() as never, "“Open score entry”");
+      go("http://x.test/entry");
+      await walk.press(control() as never, "“Home” in the menu");
+      go("http://x.test/dashboard");
+      return walk.figures("phone");
+    };
+    for (const wakes of ["never", "before start", "after start"] as const) {
+      expect(await walked(wakes), `the page woke: ${wakes}`).toMatchObject({ route: ["/entry", "/dashboard"], screens: 2, visits: 2, returns: 0 });
+    }
+  });
+
+  it("a page the person is sent to, or sent back to, is still a visit when the walk began on a page already open", async () => {
+    const { page, go, control } = fakePage();
+    go("http://x.test/dashboard");
+    const walk = journey(page as never, "secretary-run-day");
+    walk.start();
+    go("http://x.test/choose"); // sent on before any press
+    go("http://x.test/dashboard"); // and back
+    await walk.press(control() as never, "“Open score entry”");
+    go("http://x.test/entry");
+    go("http://x.test/dashboard"); // an extra visit after a press
+    go("http://x.test/entry");
+    expect(walk.route).toEqual(["/choose", "/dashboard", "/entry", "/dashboard", "/entry"]);
+  });
+
+  /* QA's conditions on the rule above (29 Dec 2026), a row for each. */
+  type Walk = ReturnType<typeof journey>;
+  type Control = ReturnType<ReturnType<typeof fakePage>["control"]>;
+  const ACTS: Array<[string, (walk: Walk, control: Control) => unknown]> = [
+    ["a press", (w, c) => w.press(c as never, "a control")],
+    ["a key", (w, c) => w.key(c as never, "Enter", "Enter")],
+    ["typing", (w, c) => w.type(c as never, "zz", "a box")],
+    ["a pick", (w, c) => w.pick(c as never, async () => {}, "a date")],
+    ["a choice", (w, c) => w.choose(c as never, "Stroke Play", "a list")],
+    ["a note", (w) => w.note("reads the screen")],
+  ];
+  it.each(ACTS)("condition 1: the first act ends it, and %s is one: the page's own address after it is a visit", async (_act, act) => {
+    const { page, go, control } = fakePage();
+    go("http://x.test/dashboard");
+    const walk = journey(page as never, "secretary-run-day");
+    walk.start();
+    go("http://x.test/dashboard");
+    expect(walk.route, "the page waking is counted").toEqual([]);
+    await act(walk, control());
+    go("http://x.test/dashboard");
+    expect(walk.route).toEqual(["/dashboard"]);
+  });
+
+  it("condition 2: before the first act a different page is a visit, and so is coming back from it", () => {
+    const { page, go } = fakePage();
+    go("http://x.test/dashboard");
+    const walk = journey(page as never, "secretary-run-day");
+    walk.start();
+    go("http://x.test/dashboard");
+    go("http://x.test/choose");
+    expect(walk.route).toEqual(["/choose"]);
+    go("http://x.test/dashboard");
+    expect(walk.figures("phone")).toMatchObject({ route: ["/choose", "/dashboard"], screens: 2, visits: 2, returns: 0 });
+  });
+
+  it("condition 3: a counter attached before the first page opens counts that page, once, before any act", () => {
+    const { page, go } = fakePage();
+    const walk = journey(page as never, "player-member");
+    walk.start();
+    go("http://x.test/me?bust=1");
+    go("http://x.test/me?bust=1"); // and as it wakes
+    expect(walk.route).toEqual(["/me"]);
   });
 
   it("a box typed into with no name given is named by its placeholder, never by what was typed", async () => {
@@ -244,6 +321,17 @@ describe("the ratchet fails both ways", () => {
       expect(b.ceiling, `${name} has no ceiling`).toBeTruthy();
       for (const k of counts) expect(b.ceiling[k], `${name}'s ceiling has no ${k}`).toEqual(expect.any(Number));
     }
+  });
+
+  it("the new rooms are held to every count too, and never to one above the old rooms': 6 presses for J1, 15 for J2 and one screen fewer", () => {
+    for (const [name, b] of Object.entries(JOURNEY_BUDGETS)) {
+      const held = newRoomsCeiling(name)!;
+      for (const k of Object.keys(b.ceiling) as Counted[]) expect(held[k], `${name}: ${k} on the new rooms`).toBeLessThanOrEqual(b.ceiling[k]!);
+      expect(Object.keys(held).sort(), `${name}: a count is not held on the new rooms`).toEqual(Object.keys(b.ceiling).sort());
+    }
+    expect(newRoomsCeiling("secretary-first-event")).toMatchObject({ presses: 6, screens: 3 });
+    expect(newRoomsCeiling("secretary-playable-event")).toMatchObject({ presses: 15, screens: JOURNEY_BUDGETS["secretary-playable-event"].ceiling.screens! - 1 });
+    expect(newRoomsCeiling("nobody walks this")).toBeUndefined();
   });
 
   it("no count's target is above its ceiling: a target is where a journey is going, never where it has been", () => {

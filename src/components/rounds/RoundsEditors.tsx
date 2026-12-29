@@ -81,12 +81,36 @@ const HOLES: readonly ChoiceOption[] = [
   { value: "18", says: held("18 holes") },
   { value: "9", says: held("9 holes") },
 ];
-function Holes({ name, value, onPick }: { name: string; value: number; onPick: (holes: number) => void }) {
+function Holes({ name, value, onPick, shut = false }: { name: string; value: number; onPick: (holes: number) => void; shut?: boolean }) {
   return (
     <>
       <Also says="Holes" />
-      <Choice name={name} label="How many holes?" value={String(value)} options={HOLES} onPick={(v) => onPick(v === "9" ? 9 : 18)} across={2} />
+      <Choice name={name} label="How many holes?" value={String(value)} options={HOLES} onPick={(v) => onPick(v === "9" ? 9 : 18)} across={2} shut={shut} />
     </>
+  );
+}
+
+/** A shut choice has nothing to pick: its options are disabled. */
+const leftAsItIs = (): void => undefined;
+const SCORE_ENTRY = "Score entry";
+/**
+ * WHY A ROUND'S LENGTH IS FIXED, directly under the Holes choice it shuts (UI/UX Lead, 28 Dec 2026): the rounds rule's own sentence
+ * (`doors.holes`, never typed again), with the screen it names as the way there. A reason, not a refusal: it is said politely.
+ */
+function HolesDoor({ says, stageId }: { says: string; stageId: string }) {
+  const at = says.indexOf(SCORE_ENTRY);
+  return (
+    <p className="cr-note" role="status" data-holes-door>
+      {at < 0 ? (
+        says
+      ) : (
+        <>
+          {says.slice(0, at)}
+          <Link href={`/entry?round=${stageId}`}>{SCORE_ENTRY}</Link>
+          {says.slice(at + SCORE_ENTRY.length)}
+        </>
+      )}
+    </p>
   );
 }
 
@@ -139,21 +163,30 @@ export function RoundEditor({ stage, draft, onChange, doors, venues, today, publ
   return (
     <>
       {played ? (
-        <div className="cr-note" data-round-settings-text>
-          {`${formatSaid(stage.format)}, ${held(`${draft.holes} holes`)}. ${doors.format ?? ""}`}{" "}
-          <Link className="r-press" href={knockout ? "/bracket" : `/entry?round=${stage.id}`}>
-            {knockout ? "Go to the Bracket" : "Go to Score entry"}
-          </Link>
-          {/* A closed knockout is opened again with the tick on Score entry, and the Bracket has no way to it. */}
-          {knockout && stage.closed && (
+        <>
+          <div className="cr-note" data-round-settings-text>
+            {`${formatSaid(stage.format)}, ${held(`${draft.holes} holes`)}. ${doors.format ?? ""}`}{" "}
+            <Link className="r-press" href={knockout ? "/bracket" : `/entry?round=${stage.id}`}>
+              {knockout ? "Go to the Bracket" : "Go to Score entry"}
+            </Link>
+            {/* A closed knockout is opened again with the tick on Score entry, and the Bracket has no way to it. */}
+            {knockout && stage.closed && (
+              <>
+                {" "}
+                <Link className="r-press" href={`/entry?round=${stage.id}`}>
+                  Go to Score entry
+                </Link>
+              </>
+            )}
+          </div>
+          {/* Its format is said with the format's reason above; its length is fixed for a reason of its own, said under Holes. */}
+          {doors.holes !== null && (
             <>
-              {" "}
-              <Link className="r-press" href={`/entry?round=${stage.id}`}>
-                Go to Score entry
-              </Link>
+              <Holes name={`${fid}-holes`} value={draft.holes} onPick={leftAsItIs} shut />
+              <HolesDoor says={doors.holes} stageId={stage.id} />
             </>
           )}
-        </div>
+        </>
       ) : (
         <>
           <FormatSelect id={`${fid}-format`} label="Format" type={stage.type} value={draft.format} current={draft.format} onPick={(format) => onChange({ ...draft, format })} />
@@ -178,9 +211,18 @@ export function RoundEditor({ stage, draft, onChange, doors, venues, today, publ
           />
         </>
       )}
-      {!whereShut && venues.length > 1 && (
-        <CoursePicker label="Course" searchDirectory={false} options={venues} value={draft.courseId ?? ""} noneLabel="Same as the tournament" onChange={(id) => onChange({ ...draft, courseId: id || null })} />
+      {/* A round owed its course (23 Dec 2026) is asked whatever the number of courses, and its blank is said as it is. */}
+      {!whereShut && (venues.length > 1 || !!stage.courseOwed) && (
+        <CoursePicker
+          label="Course"
+          searchDirectory={false}
+          options={venues}
+          value={draft.courseId ?? ""}
+          noneLabel={stage.courseOwed ? "Not set" : "Same as the tournament"}
+          onChange={(id) => onChange({ ...draft, courseId: id || null })}
+        />
       )}
+      {stage.courseOwed && <Note>{stage.courseOwed}</Note>}
       {!whereShut && tees && !courseMoved && (
         <div data-round-tees={stage.id}>
           <label className="cr-label" htmlFor={`${fid}-tees`}>

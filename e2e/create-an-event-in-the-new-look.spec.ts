@@ -106,7 +106,9 @@ test.describe("the create, in the new look", () => {
       // One Change opens its line only: the others stay as they were, and the dock offers Save and Cancel for it.
       await events.change(create, "when");
       await expect(create.getByLabel(/^First (day|week)$/)).toBeVisible();
-      await expect(create.getByLabel("Name", { exact: true }), "a second line opened with the first").toHaveCount(0);
+      await expect(create.locator(".r-editor"), "a second line opened with the first").toHaveCount(1);
+      // The name is the card's title, in a box that is open whatever line is.
+      await expect(events.title(create)).toBeVisible();
       await expect(create.locator("[data-dock]").getByRole("button", { name: "Save date", exact: true }), "Save does not say what it saves").toBeVisible();
       await create.getByRole("button", { name: "Cancel", exact: true }).click();
       await expect(create.getByLabel(/^First (day|week)$/)).toHaveCount(0);
@@ -143,17 +145,15 @@ test.describe("the create, in the new look", () => {
       await expect(events.row(create, "tees").getByRole("button", { name: /^(Change|Choose) Tees$/ }), "a line the app cannot change offers a Change").toHaveCount(0);
       await expect(events.row(create, "tees").getByRole("link", { name: /^Add course/ }), "the tees wait for a course and no way to it is given").toHaveAttribute("href", /^\/courses(\?|$)/);
 
-      // The name is the title, with a Change of its own: one press, the box has the keyboard, and What says nothing of it.
+      // The name is the title, and the title is a box that is always open: no Change, no Save name, and What says nothing of it.
       const fresh = `${mark} Autumn Medal`;
       const suggested = await events.readName(create);
       expect(suggested).not.toBe(fresh);
-      await create.getByRole("button", { name: "Change the name", exact: true }).click();
-      await expect(create.getByLabel("Name", { exact: true })).toBeFocused();
-      await create.getByRole("button", { name: "Cancel", exact: true }).click();
-      await expect(events.title(create)).toHaveText(suggested);
+      await expect(create.getByRole("button", { name: "Change the name", exact: true }), "the name still asks for a Change").toHaveCount(0);
+      await expect(create.getByRole("button", { name: "Save name", exact: true }), "the name still asks for a Save").toHaveCount(0);
+      await expect(create.getByLabel("Name", { exact: true }), "the title is not the name's box").toHaveValue(suggested);
       await events.setName(create, fresh);
-      await expect(events.title(create)).toHaveText(fresh);
-      await expect(create).toContainText("Saved.");
+      await expect(events.title(create)).toHaveValue(fresh);
       await expect(create, "there is no event yet to save it for").not.toContainText("Saved for this event");
       await events.createButton(create).click();
       await page.waitForURL(/\/registration/, { timeout: 60_000 });

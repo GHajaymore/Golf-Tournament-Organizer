@@ -321,7 +321,7 @@ describe("Complete is asked while a board waits", () => {
 
 /**
  * A YES IS TO THE QUESTION IT WAS SHOWN (the review of 24 Dec 2026, K5; the ruling's addendum, A3: stakes never go back unsaid). The box was
- * open while another desk went on working, and Complete anyway is then pressed on something else. The new question is asked, nothing is
+ * open while another desk went on working, and the yes is then pressed on something else. The new question is asked, nothing is
  * written, and the yes to THAT one completes.
  */
 describe("a yes to one question does not answer another that has come up since", () => {

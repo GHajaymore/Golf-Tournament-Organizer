@@ -353,7 +353,7 @@ test.describe("a league's sides lock only at completion (B115b)", () => {
       await pressComplete(other);
       // Ending early asks first (the unplayed round's question, then on a free plan the keeping notice): whichever the dialog
       // puts, answered as the organizer would.
-      const answer = other.getByRole("alertdialog").getByRole("button", { name: /^(Complete anyway|Make results final|Complete it)$/ });
+      const answer = other.getByRole("alertdialog").getByRole("button", { name: "Make results final", exact: true });
       await answer.click();
       await answer.click({ timeout: 3_000 }).catch(() => {});
       await expect.poll(status, { timeout: 30_000, message: "Complete did not complete it" }).toBe("completed");

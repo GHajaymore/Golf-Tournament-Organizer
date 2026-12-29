@@ -170,7 +170,14 @@
   min-width: 0;
   padding: 2px 14px 14px;
 }
-[data-look="card"] .r-editor > * {
+/* Only there to shut the boxes of a line while its save is out (`SetupRow`): it draws nothing. */
+[data-look="card"] .r-editor > fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+[data-look="card"] .r-editor > *,
+[data-look="card"] .r-editor > fieldset > * {
   min-width: 0;
   max-width: 100%;
 }

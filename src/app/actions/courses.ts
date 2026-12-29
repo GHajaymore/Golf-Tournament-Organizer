@@ -759,7 +759,7 @@ export async function setStageCourse(
     const moved = venue.to.courseId === venue.from.courseId ? null : await roundChangedMeanwhile(tx, { eventId, stageId }, stage);
     if (moved) return { ok: false, error: moved };
     // ASKED AGAIN NOW THAT NOBODY ELSE CAN WRITE: what another desk did while this one was pressing (golf ruling, 2026-12-20).
-    const may = changed ? await roundMayMove(tx, eventId, stageId, going, { assistant: session?.role === "assistant", otherChanges: false, only: onlyItsTeesOrNine(venue) }) : null;
+    const may = changed ? await roundMayMove(tx, eventId, stageId, going, { round: { id: stageId, courseId: stage.courseId, format: stage.format, scoringBasis: stage.scoringBasis }, courseId: venue.to.courseId }, { assistant: session?.role === "assistant", otherChanges: false, only: onlyItsTeesOrNine(venue) }) : null;
     if (may === "ask-again" || may?.ok === false) return may;
     const off = await writeRoundVenue(tx, eventId, stageId, venue);
     if (!off && may) await recordMovedRound(tx, eventId, stageId, may.from, session?.name || "system");

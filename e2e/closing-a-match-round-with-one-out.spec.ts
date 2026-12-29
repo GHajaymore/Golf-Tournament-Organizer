@@ -1,7 +1,7 @@
 import { test, expect } from "./coverage";
 import { ScoreEntryPage } from "./console/scoreEntry";
 import { pageSidewaysPx } from "./overflow";
-import { statusCard } from "./end-early";
+import { homeDock, homeJob, homeJobSays, homeKicker } from "./console/home";
 import { consoleUrl } from "../src/lib/console-url";
 import { shortDate } from "../src/lib/domain/round-dates";
 import { prisma, makeClub, dropClub, makeEvent, signIn, addDays, dayIn, type Club } from "./rounds-fixture";
@@ -9,14 +9,15 @@ import { prisma, makeClub, dropClub, makeEvent, signIn, addDays, dayIn, type Clu
 /**
  * CLOSING A MATCH-PLAY ROUND WITH ONE MATCH STILL OUT, ON A PHONE (the Golf Product Lead's ruling of 18 Dec 2026, cases 8 and
  * 12). An undated league waits on Round 1 for a match nobody will play, and a Match Play round had no "This round is finished"
- * tick, so it waited for ever. Walked as the secretary does: the event home says what opens Round 2 and its button opens Round
- * 1's scores, the same sentence stands over the tick, the tick asks about the match out, "Keep it open" writes nothing, "Close
+ * tick, so it waited for ever. Walked as the secretary does: the event home says what opens Round 2 (the job, said once in Home's
+ * card) and its one filled press, in the card's Dock, opens Round 1's scores, the same sentence stands over the tick, the tick asks about the match out, "Keep it open" writes nothing, "Close
  * anyway" closes the round, and the event home is on Round 2. Match Play and Nassau, which had no tick either. At 320 and at 393 px,
  * and nothing scrolls sideways.
  *
  * THEN A DATED ONE, EVERY MATCH OVER (the second ruling of that day, cases 1, 2, 5 and 10). Round 1's night has gone by: with a match
  * out the home counts it, and once that match is in the league waits on Round 1 for Round 2's own day, with "Close Round 1" the press.
- * The step bar's count and its Now, the status card and its button name one round, and on Round 2's day they all name Round 2.
+ * The step bar's count, the job in Home's card (its kicker and its line) and the Dock's filled press name one round, and on Round
+ * 2's day they all name Round 2. (Where the new Home is shown the step bar has no Now box and the status card no job: K7, H2.)
  *
  * Which round every other reader is on is asked of real rows in `a-league-is-on-one-round.audit.test.ts`.
  *
@@ -80,8 +81,9 @@ test.describe("@redesign a match-play round closes with one match still out", ()
         await signIn(context, baseURL!, club, eventId);
         const page = await context.newPage();
         await page.goto(consoleUrl("/dashboard", "build"));
-        await expect(statusCard(page)).toContainText(HELD);
-        const press = statusCard(page).getByRole("link", { name: /Open Round 1 scores/ });
+        await expect(homeJobSays(page)).toContainText(HELD);
+        const press = homeDock(page).getByRole("link", { name: /Open Round 1 scores/ });
+        await expect(press, "the way to Round 1's scores is not the one filled press").toHaveClass(/c-primary/);
         await expect(press).toHaveAttribute("href", new RegExp(`^/entry\\?.*round=${round1}`));
         expect(await pageSidewaysPx(page), "the event home scrolls sideways").toBeLessThanOrEqual(0);
 
@@ -115,8 +117,9 @@ test.describe("@redesign a match-play round closes with one match still out", ()
         await page.getByRole("heading", { level: 1, name: "Score entry" }).waitFor({ state: "visible" });
         await expect(screen.closeLine()).toContainText("is closed");
         await page.goto(consoleUrl("/dashboard", "build"));
-        await expect(statusCard(page).getByRole("link", { name: /Round 2/ })).toBeVisible();
-        await expect(statusCard(page)).not.toContainText("opens when");
+        await expect(homeJobSays(page)).toBeVisible();
+        await expect(homeDock(page).getByRole("link", { name: /Round 2/ })).toBeVisible();
+        await expect(homeJob(page)).not.toContainText("opens when");
       } finally {
         await context.close();
       }
@@ -135,15 +138,17 @@ test.describe("@redesign a match-play round closes with one match still out", ()
         await signIn(context, baseURL!, club, eventId);
         const page = await context.newPage();
         const bar = page.locator("section.ls:not(.ls-folded)");
-        /** The home, loaded afresh: the step bar's count, its Now and its words, the status card and its one press, all on one round. */
+        /** The home, loaded afresh: the step bar's count, the job's kicker and its line, and the Dock's one filled press, all on one round. */
         const home = async (round: number, press: string, said: string) => {
           await page.goto(consoleUrl("/dashboard", "build"));
-          await expect(bar.locator(".ls-now-kick")).toContainText(`Now · Round ${round}`, { timeout: 30_000 });
+          await expect(homeKicker(page)).toContainText(`Now · Round ${round}`, { timeout: 30_000 });
           await expect(bar.locator(".ls-title")).toHaveText("Play · 0 of 2 done");
-          await expect(bar.locator(".ls-now-text")).toContainText(said);
-          await expect(statusCard(page)).toContainText(said);
-          const link = statusCard(page).getByRole("link", { name: press });
+          await expect(homeJobSays(page)).toContainText(said);
+          const link = homeDock(page).getByRole("link", { name: press });
           await expect(link).toBeVisible();
+          // The one press: filled, and the only filled one in the Dock.
+          await expect(link, `${press} is not the filled press`).toHaveClass(/c-primary/);
+          await expect(homeDock(page).locator(".c-primary"), "the Dock holds two filled presses").toHaveCount(1);
           expect(await pageSidewaysPx(page), "the event home scrolls sideways").toBeLessThanOrEqual(0);
           return link;
         };
@@ -183,9 +188,12 @@ test.describe("@redesign a match-play round closes with one match still out", ()
         await expect.poll(() => closedAt(round1), { message: "the tick did not close the round" }).not.toBeNull();
 
         await page.goto(consoleUrl("/dashboard", "build"));
-        await expect(bar.locator(".ls-now-kick")).toContainText("Now · Round 2", { timeout: 30_000 });
+        // Round 2 is six days ahead, so the job is its wait: the card names Round 2 and no longer Round 1, and nothing offers to close it.
+        await expect(homeJobSays(page)).toContainText("Round 2", { timeout: 30_000 });
+        await expect(homeJob(page)).not.toContainText("Round 1");
         await expect(bar.locator(".ls-title")).toHaveText("Play · 1 of 2 done");
-        await expect(statusCard(page)).not.toContainText("Close Round 1");
+        await expect(page.locator("main").getByRole("link", { name: /Close Round 1/ })).toHaveCount(0);
+        await expect(page.locator("main").getByRole("button", { name: /Close Round 1/ })).toHaveCount(0);
       } finally {
         await context.close();
       }

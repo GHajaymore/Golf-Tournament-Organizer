@@ -1,13 +1,14 @@
 "use client";
-import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import Link from "@/components/RoomLink";
-import { setEventStatus } from "@/app/actions/tournament";
-import { WIPE_ON_CLOSE, LIFESPAN_DAYS, KEPT_AFTER_COMPLETE_DAYS } from "@/lib/domain/close-terms";
+import { LIFESPAN_DAYS, KEPT_AFTER_COMPLETE_DAYS } from "@/lib/domain/close-terms";
 import type { LaunchCheck } from "@/lib/domain/launch-check";
 import type { CorrectionFacts, LockScope, NextAction, StatusCard } from "@/lib/domain/tournament-status";
 import type { TournamentJob } from "@/lib/domain/needs-you-now";
-import { cardPressOf, END_EARLY, type CardPress } from "@/lib/domain/lifecycle-track";
+import { cardPressOf, END_EARLY, END_EARLY_SAYS, type CardPress } from "@/lib/domain/lifecycle-track";
 import { cardTagOf, pressOf, type NextView, type PressAct } from "@/lib/domain/next-press";
+import { useNowFacts } from "./next/now-facts";
+import { takeJobOffAddress } from "@/lib/job-on-arrival";
 import type { ScreenKey } from "@/lib/domain/console-merges";
 import { movedDoor } from "@/lib/domain/moved-door";
 import type { ConsoleMode } from "@/lib/console-url";
@@ -16,7 +17,7 @@ import { MoreInfo } from "./MoreInfo";
 import { RefusedAction } from "./RefusedAction";
 import { CorrectionButton, CorrectionOpenLine } from "./CommitteeCorrection";
 import { LaunchConfirm } from "./launch/LaunchConfirm";
-import { FirstPlaceSettle, useFirstPlaceFacts } from "./FirstPlaceSettle";
+import { useStatusMoves } from "./launch/useStatusMoves";
 import type { FirstPlace } from "@/lib/domain/first-place";
 import type { PlayersSee } from "@/lib/domain/launch-lists";
 
@@ -43,6 +44,9 @@ export interface LifecycleSummary {
 }
 
 const NOBODY_LEVEL: readonly FirstPlace[] = [];
+
+/** The card's name for a reader where the new Home is shown and its kicker is not drawn: the kicker's own words. */
+const STATUS_CARD_NAME = "Tournament status";
 
 export function LifecycleBar({
   status,
@@ -167,48 +171,24 @@ export function LifecycleBar({
   players?: readonly PlayersSee[];
 }) {
   const [confirming, setConfirming] = useState(false);
-  /** The play-off question is open in the box: its Save and Cancel are then the only presses (`FirstPlaceSettle`). */
-  const [askingFirst, setAskingFirst] = useState(false);
-  /** Held here: the box is shut and opened again, and a save whose answer was lost is still not known to be stored. */
-  const firstPlaceFacts = useFirstPlaceFacts(firstPlaces);
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
-  /**
-   * COMPLETING AND REOPENING ARE CONFIRMED (2026-10-10). Completing publishes
-   * the result as final and closes every open round; it took one click, and
-   * nothing on screen undid it. Every club system asks before it finalizes, and
-   * lets the committee reopen to correct a card — so both ask here, and the
-   * completed tournament offers its Reopen.
-   */
-  const [confirmingStatus, setConfirmingStatus] = useState<"completed" | "live" | null>(null);
   /** The card's overflow, holding "End this event early…". */
   const [moreOpen, setMoreOpen] = useState(false);
   const moreId = useId();
-  /** The question completing asks while it is open, and the words of the one answered "Complete anyway": the yes is to those and no others. */
-  const [askingUnplayed, setAskingUnplayed] = useState("");
-  const [agreedTo, setAgreedTo] = useState("");
-  const [pending, startTransition] = useTransition();
+  // Asked of nobody here: the page already said whether this card stands on the new Home (`launchHere` is false exactly there).
+  const homeShown = !launchHere;
+  const completed = status.step === "completed";
   /**
-   * What the server said when it refused.
-   *
-   * Kept even though the button is disabled ahead of time: the two are
-   * computed from separate reads a moment apart, so a card submitted while the
-   * page sat open is exactly the case where the button is live and the answer
-   * is still no. Silence there would read as a click that did nothing.
+   * COMPLETING AND REOPENING (K7 piece H4): which box is open, what the server asked and what it refused are `useStatusMoves`'s,
+   * the one path every place that presses a status move asks. This card presses it where the new Home is not shown, and draws
+   * the boxes in place, today's. Where the new Home is shown the presses are the Dock's and More's at the card's foot, each
+   * with its own boxes: this card presses nothing there and draws no box.
    */
-  const [refused, setRefused] = useState("");
-  /** What the server answered, whichever dialog pressed: its question, the free plan's, or a refusal. */
-  const answered = (res: Awaited<ReturnType<typeof setEventStatus>> | undefined) => {
-    if (res?.needsUnplayedConfirm) {
-      setAgreedTo("");
-      setAskingUnplayed(res.error ?? "");
-    } else if (res?.needsDeleteConfirm) setConfirmingDelete(true);
-    else if (res && !res.ok) setRefused(res.error ?? "That could not be done.");
-  };
+  const moves = useStatusMoves({ eventId, name: summary.name, completed, deletesOnComplete, keepOffer, firstPlaces, canSettle: isAdmin }, null);
+  const { pending, refused, firstPlace } = moves;
   // The machine's lock, the same one the server's actions ask.
   const locked = status.locked;
   const mismatch = status.underWay;
   const launched = status.step !== "setting-up";
-  const completed = status.step === "completed";
 
   /**
    * The one next step, decided by the state machine (`tournamentStatus`).
@@ -243,51 +223,45 @@ export function LifecycleBar({
    * Reopen confirms. One path, so ending early asks exactly what completing asks.
    */
   const pressMove = (a: NextAction) => {
-    setRefused("");
-    setAgreedTo("");
-    if (a.kind === "launch") {
-      setConfirming(true);
-      return;
-    }
-    const to = a.kind === "complete" ? "completed" : a.kind === "reopen" ? "live" : null;
-    if (!to) return;
-    if (to === "completed" && a.asks) {
-      setAskingUnplayed(a.asks);
-      return;
-    }
-    if (to === "completed" && deletesOnComplete) {
-      setConfirmingDelete(true);
-      return;
-    }
-    if (to === "completed" || (to === "live" && completed)) {
-      setConfirmingStatus(to);
-      return;
-    }
-    startTransition(async () => {
-      // The server asks too — it is the one that knows for certain.
-      answered(await setEventStatus(eventId, to));
-    });
+    if (a.kind !== "launch") return moves.press(a);
+    moves.reset();
+    setConfirming(true);
   };
 
+  /** The Publish box's facts, which Home's Dock presses with; null where the new Home is not shown. */
+  const nowFacts = useNowFacts();
   /** The dialog a press door asked to be open on arrival (`?job=`), opened once, and the word taken off the address. */
   const opened = useRef(false);
   useEffect(() => {
     if (opened.current || !openJob || !isAdmin) return;
     opened.current = true;
+    // Where the new Home is shown the boxes are its Dock's, and there is one of each: this card never opens a second. The Dock comes
+    // late, so the word is left on the address for it while its press may be made; while it may not, nothing opens and the word goes.
+    const docks =
+      homeShown &&
+      !archived &&
+      (openJob === "publish" ? !!nowFacts?.publish?.enabled : openJob === "final" && press.kind === "move" && press.action.kind === "complete" && press.action.enabled);
+    if (docks) return;
     const wants = openJob === "publish" ? "launch" : openJob === "final" ? "complete" : "reopen";
-    if (press.kind === "move" && press.action.enabled && press.action.kind === wants) pressMove(press.action);
-    const url = new URL(window.location.href);
-    if (url.searchParams.has("job")) {
-      url.searchParams.delete("job");
-      window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
-    }
+    // Off the address already (she came Back to it): it was answered, and nothing opens again.
+    if (!takeJobOffAddress()) return;
+    if (!homeShown && press.kind === "move" && press.action.enabled && press.action.kind === wants) pressMove(press.action);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
   }, []);
 
-  /** Drawn in whichever box is the one that makes the results final: the confirmation, the free plan's, or an unplayed round's. */
-  const firstPlace = firstPlaces.length > 0 && (
-    <FirstPlaceSettle places={firstPlaces} canSettle={isAdmin} asking={askingFirst} onAsking={setAskingFirst} kept={firstPlaceFacts} />
-  );
+  /**
+   * WHAT IS LEFT OF THE CARD WHERE THE NEW HOME IS SHOWN (K7, H2 step 7 and H4): the job, its press, the chip and the lock line are
+   * Home's own card's and its Dock's; Reopen and "End this event early…" are under More at that card's foot (`HomeMore`). The line
+   * under "Play over", an assistant's first-place lines, the notices and the committee correction stay; with none of them there is
+   * no card, never an empty box. What is left has a mark and a name (`data-status-card`), so it can be found and held to the one answer.
+   */
+  const cardLeft =
+    !homeShown ||
+    !!status.chipDetail ||
+    (!isAdmin && !completed && firstPlaces.length > 0) ||
+    !!mismatch ||
+    !!deletesOnComplete ||
+    (isAdmin && launched && !completed && !archived && correctableScopes.length > 0);
 
   return (
     <>
@@ -303,8 +277,10 @@ export function LifecycleBar({
        * They are one card now: the state, what disagrees with it, and the
        * single thing to do about it.
        */}
+      {cardLeft && (
       <div
         className="card elev-sm"
+        {...(homeShown ? { "data-status-card": "", role: "group", "aria-label": STATUS_CARD_NAME } : {})}
         style={{
           gap: 8,
           marginBottom: 16,
@@ -314,22 +290,24 @@ export function LifecycleBar({
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-          <span className="card-kicker">Tournament status</span>
+          {!homeShown && <span className="card-kicker">{STATUS_CARD_NAME}</span>}
           {/* THE MACHINE'S CHIP (PR 3): the step, and what qualifies it —
               "Setting up · results in" where this card used to print "Setting
               up" beside a second "Being played" chip (D5), and "Play over" for
               the window between the last card and the result (2d). While launched
               it says the event's one phase word, as the title and the track do. */}
-          <span className={`tag ${tag.tag}`} data-card-tag="" style={{ fontSize: 13 }}>
-            {tag.dot && <Icon name="circle" weight="fill" style={{ fontSize: 13, marginRight: 5 }} />}
-            {tag.word}
-          </span>
+          {!homeShown && (
+            <span className={`tag ${tag.tag}`} data-card-tag="" style={{ fontSize: 13 }}>
+              {tag.dot && <Icon name="circle" weight="fill" style={{ fontSize: 13, marginRight: 5 }} />}
+              {tag.word}
+            </span>
+          )}
           {status.chipDetail && (
             <span className="text-muted" style={{ fontSize: 13 }}>
               {status.chipDetail}
             </span>
           )}
-          {locked && (
+          {locked && !homeShown && (
             <span className="text-muted" style={{ fontSize: 13, display: "inline-flex", alignItems: "center", gap: 5 }}>
               <Icon name="lock-simple" /> {next?.lockLine || "Locked"}
             </span>
@@ -337,12 +315,12 @@ export function LifecycleBar({
           <div style={{ flex: 1 }} />
           {/* The job's own line and its way there: always, except beside this card's own status button, which says it. With Home
               shown the track above draws "Publish to players", and this card used to say only "Setting up" (18 Dec 2026). */}
-          {press.text && (press.kind !== "move" || !action) && (
+          {!homeShown && press.text && (press.kind !== "move" || !action) && (
             <span className="text-muted" style={{ fontSize: 13 }}>
               {press.text}
             </span>
           )}
-          {isAdmin && press.kind === "link" && (
+          {!homeShown && isAdmin && press.kind === "link" && (
             <Link href={jobLink(press.href)} className="btn btn-primary">
               {press.label} <Icon name="arrow-right" />
             </Link>
@@ -352,14 +330,15 @@ export function LifecycleBar({
               <Icon name="paper-plane-tilt" /> {launchBeside.label}
             </button>
           )}
-          {isAdmin && action && action.enabled && (action.kind === "draw" || action.kind === "schedule") && (
+          {!homeShown && isAdmin && action && action.enabled && (action.kind === "draw" || action.kind === "schedule") && (
             // A round owes its draw, or the league's next week its day (2e): the
             // way there, not a status change.
             <Link href={action.href} className="btn btn-primary">
               {action.label} <Icon name="arrow-right" />
             </Link>
           )}
-          {isAdmin && action && action.enabled && action.kind !== "draw" && action.kind !== "schedule" && (
+          {/* Where the new Home is shown no status move is pressed here: the Dock's, and More's at the card's foot. */}
+          {!homeShown && isAdmin && action && action.enabled && action.kind !== "draw" && action.kind !== "schedule" && (
             <button
               type="button"
               className={action.kind === "reopen" ? "btn btn-secondary" : "btn btn-primary"}
@@ -370,7 +349,7 @@ export function LifecycleBar({
             </button>
           )}
           {/* THE OVERFLOW (the PM, 10 Nov): a quiet "More", holding the one early, destructive action. */}
-          {isAdmin && early && (
+          {!homeShown && isAdmin && early && (
             <button
               type="button"
               className="btn btn-secondary"
@@ -386,7 +365,7 @@ export function LifecycleBar({
           )}
         </div>
 
-        {isAdmin && early && moreOpen && (
+        {!homeShown && isAdmin && early && moreOpen && (
           <div id={moreId} role="group" aria-label="Ending this event" style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 6, minWidth: 0 }}>
             {early.enabled ? (
               <button type="button" className="btn btn-secondary" disabled={pending} onClick={() => pressMove(early)}>
@@ -397,8 +376,7 @@ export function LifecycleBar({
               <RefusedAction label={END_EARLY} reason={early.disabledBecause ?? ""} wayOut={early.wayOut} primary={false} />
             )}
             <p className="text-muted" style={{ fontSize: 13, margin: 0, lineHeight: 1.55, maxWidth: "68ch" }}>
-              Ends the tournament now, while golf is still to be played: it asks first and names any round nobody has played,
-              which then closes as not played, and the results are decided on the rounds played.
+              {END_EARLY_SAYS}
             </p>
           </div>
         )}
@@ -412,7 +390,7 @@ export function LifecycleBar({
         {isAdmin && launchBeside && !launchBeside.enabled && (
           <RefusedAction label={launchBeside.label} icon="paper-plane-tilt" reason={launchBeside.disabledBecause ?? ""} wayOut={launchBeside.wayOut} primary={false} />
         )}
-        {isAdmin && action && !action.enabled && (
+        {!homeShown && isAdmin && action && !action.enabled && (
           <RefusedAction
             label={action.label}
             icon={action.kind === "launch" ? "paper-plane-tilt" : action.kind === "complete" ? "check-circle" : undefined}
@@ -471,6 +449,7 @@ export function LifecycleBar({
           <CorrectionButton scopes={correctableScopes} />
         )}
       </div>
+      )}
       {correction && (
         <div style={{ marginTop: 4 }}>
           <CorrectionOpenLine correction={correction} isAdmin={isAdmin} />
@@ -490,7 +469,7 @@ export function LifecycleBar({
        * card is for the press the page could not foresee — a card submitted
        * while it sat open.
        */}
-      {isAdmin && refused && (
+      {!homeShown && isAdmin && refused && (
         <div
           className="card elev-sm"
           style={{ marginBottom: 16, borderLeft: "3px solid var(--color-accent)", gap: 6 }}
@@ -522,153 +501,10 @@ export function LifecycleBar({
           on, so the button in the card above IS this button — offering it
           twice was the duplication, not the placement. */}
 
-      {/* ROUNDS NOBODY HAS PLAYED, asked before anything else (2026-10-31). Completing closes
-          them as not played; a committee may mean that — weather, a short day — so it is asked,
-          in the panel's words, and never done on the way past. Answering it IS the confirmation
-          on a paid plan; on the free plan the keeping question follows, one topic per dialog. */}
-      {askingUnplayed && (
-        <div className="dialog-backdrop" onClick={() => !askingFirst && setAskingUnplayed("")}>
-          <div
-            className="dialog"
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="complete-unplayed-title"
-            aria-describedby="complete-unplayed-body"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="dialog-title" id="complete-unplayed-title">Complete “{summary.name}”?</div>
-            <div className="dialog-body" id="complete-unplayed-body">
-              {askingUnplayed}
-              {/* Nothing comes after this box on a plan that keeps the event; on the free plan the next one asks. */}
-              {!deletesOnComplete && firstPlace}
-            </div>
-            {!askingFirst && <div className="dialog-actions">
-              <button type="button" className="btn btn-secondary" onClick={() => setAskingUnplayed("")}>Keep playing</button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={pending}
-                onClick={() => {
-                  // What this box SHOWED, not what the page would ask now: it may have been open while something else came up.
-                  const shown = askingUnplayed;
-                  setAskingUnplayed("");
-                  setAgreedTo(shown);
-                  if (deletesOnComplete) {
-                    setConfirmingDelete(true);
-                    return;
-                  }
-                  startTransition(async () => answered(await setEventStatus(eventId, "completed", false, shown)));
-                }}
-              >
-                Complete anyway
-              </button>
-            </div>}
-          </div>
-        </div>
-      )}
-
-      {confirmingDelete && (
-        <div className="dialog-backdrop" onClick={() => !askingFirst && setConfirmingDelete(false)}>
-          <div
-            className="dialog"
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="complete-delete-title"
-            aria-describedby="complete-delete-body"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="dialog-title" id="complete-delete-title">Complete “{summary.name}”?</div>
-            <div className="dialog-body" id="complete-delete-body">
-              {/* The upgrade FIRST, before the terms and the delete button —
-                  asked before anything goes, never after. */}
-              {keepOffer && (
-                <div
-                  style={{
-                    padding: "10px 12px",
-                    marginBottom: 10,
-                    borderRadius: "var(--radius-md)",
-                    background: "color-mix(in srgb, var(--color-accent) 10%, transparent)",
-                  }}
-                >
-                  <span style={{ fontWeight: 600 }}>Want to keep it?</span> {keepOffer}{" "}
-                  <Link href="/organization#plan">Upgrade to keep it</Link>
-                </div>
-              )}
-              {WIPE_ON_CLOSE}
-              {firstPlace}
-            </div>
-            {!askingFirst && <div className="dialog-actions">
-              {/* Completing starts the fifteen days after which it is deleted
-                  (Ajay, 2026-10-21), so the report is offered here to keep —
-                  to print, or save as a PDF (2026-10-19). */}
-              <Link className="btn btn-secondary" href="/reports/final">
-                <Icon name="trophy" /> Open the final report
-              </Link>
-              <Link className="btn btn-secondary" href="/reports">
-                <Icon name="download-simple" /> Go to Reports
-              </Link>
-              <button type="button" className="btn btn-secondary" onClick={() => setConfirmingDelete(false)}>Cancel</button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={pending}
-                onClick={() =>
-                  startTransition(async () => {
-                    // Completes it and starts its fifteen days, read-only; a
-                    // refusal (a disputed card) comes back here.
-                    const res = await setEventStatus(eventId, "completed", true, agreedTo);
-                    setConfirmingDelete(false);
-                    answered(res);
-                  })
-                }
-              >
-                <Icon name="check-circle" /> Complete it
-              </button>
-            </div>}
-          </div>
-        </div>
-      )}
-
-      {confirmingStatus && (
-        <div className="dialog-backdrop" onClick={() => !askingFirst && setConfirmingStatus(null)}>
-          <div
-            className="dialog"
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="status-dialog-title"
-            aria-describedby="status-dialog-body"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="dialog-title" id="status-dialog-title">
-              {confirmingStatus === "completed" ? `Complete “${summary.name}”?` : `Reopen “${summary.name}”?`}
-            </div>
-            <div className="dialog-body" id="status-dialog-body">
-              {confirmingStatus === "completed"
-                ? "The result becomes final: every round still open is closed, and the boards read Final. You can reopen it from here to correct a card."
-                : "The boards stop reading Final. Rounds stay closed — re-open the round you need to change its cards — and you can complete the tournament again afterwards. Its champion and prize winners go back to be confirmed again; prizes measured on the course, such as nearest the pin, keep theirs."}
-              {confirmingStatus === "completed" && firstPlace}
-            </div>
-            {!askingFirst && <div className="dialog-actions">
-              <button type="button" className="btn btn-secondary" onClick={() => setConfirmingStatus(null)}>Cancel</button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={pending}
-                onClick={() => {
-                  const to = confirmingStatus;
-                  startTransition(async () => {
-                    const res = await setEventStatus(eventId, to);
-                    setConfirmingStatus(null);
-                    answered(res);
-                  });
-                }}
-              >
-                {confirmingStatus === "completed" ? "Make results final" : "Reopen tournament"}
-              </button>
-            </div>}
-          </div>
-        </div>
-      )}
+      {/* THE BOXES THAT MAKE THE RESULTS FINAL, AND REOPEN'S (K7 pieces H3 and H4): their words and buttons are `FinalConfirm`'s, and
+          which is open, what the server asked and every press of the status action are `useStatusMoves`'s. Drawn here only where this
+          card presses: on the new Home the Dock and More each hold their own. */}
+      {!homeShown && moves.boxes}
 
       {confirming && <LaunchConfirm summary={{ ...summary, eventId }} launchOpen={launchOpen} players={players} onClose={() => setConfirming(false)} />}
     </>

@@ -18,6 +18,7 @@ const card = (s: string): HoleResult[] => [...s].map((c) => (c === "A" || c === 
 
 const sheet = (groups: [startHole: number, ids: string[]][]): TeeSheet => ({
   savedAt: "2026-12-10T18:00:00.000Z",
+  byHand: [],
   startType: "shotgun",
   groups: groups.map(([startHole, playerIds], i) => ({ name: `Group ${i + 1}`, startHole, time: "5:30 PM", playerIds })),
 });

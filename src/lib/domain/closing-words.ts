@@ -3,6 +3,9 @@ import { isKnockoutRound } from "../stage-types";
 import { matchKeptBy } from "./match-kept-by";
 import { isStablefordRound } from "./week-basis";
 
+/** WHERE "Close Round 1" LEADS: Rounds & formats, on that round and on the line it is closed on (`rowAskedFor`). */
+export const closeRoundHref = (roundId: string): string => `/stages?round=${roundId}&open=close`;
+
 /** What a round's close section talks about: strokes and places, points, or matches (B113). */
 export type ClosingKind = "stroke" | "points" | "match";
 

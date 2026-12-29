@@ -80,11 +80,26 @@ describe("the card that holds the box", () => {
     expect(card(false)).not.toContain("data-first-place");
   });
   it("every box that can make the results final asks it, and puts its own presses away while it does", () => {
-    const src = readSource("src/components/LifecycleBar.tsx");
-    expect(src.match(/&& firstPlace\}|\{firstPlace\}/g)).toHaveLength(4);
-    expect(src.match(/\{!askingFirst && <div className="dialog-actions">/g)).toHaveLength(3);
-    expect(src.match(/<div className="dialog-actions">/g)).toHaveLength(3);
+    // The boxes are `FinalConfirm`'s since K7 piece H3 (27 Dec 2026); the card hands them the question and holds what was answered.
+    const boxes = readSource("src/components/launch/FinalConfirm.tsx");
+    // Today's three boxes: the unplayed rounds (on a plan that keeps the event), the free plan's terms, the confirmation.
+    expect(boxes.match(/\{!deletesOnComplete && firstPlace\}/g), "the unplayed rounds' box, as it is today and in a look").toHaveLength(2);
+    expect(boxes.match(/^[ \t]*\{firstPlace\}[ \t\r]*$/gm), "the free plan's box").toHaveLength(1);
+    expect(boxes.match(/\{confirmingStatus === "completed" && firstPlace\}/g), "the confirmation").toHaveLength(1);
+    // And the same three in a look handed in: Reopen's box asks nothing.
+    expect(boxes.match(/kind="(?:delete|final)"[^\n]*firstPlace=\{firstPlace\}/g)).toHaveLength(2);
+    expect(boxes).toMatch(/kind="reopen"[^\n]*firstPlace=\{null\}/);
+    expect(boxes.match(/\{!askingFirst && <div className="dialog-actions">/g)).toHaveLength(3);
+    expect(boxes.match(/<div className="dialog-actions">/g)).toHaveLength(3);
+    // The boxes are drawn by the one path every status move takes (`useStatusMoves`, K7 piece H4), which the card asks.
+    const src = readSource("src/components/launch/useStatusMoves.tsx");
+    expect(src, "the card hands its one question to the boxes").toMatch(/<FinalConfirm[\s\S]*?askingFirst=\{askingFirst\}[\s\S]*?firstPlace=\{firstPlace\}/);
+    expect(src.match(/<FinalConfirm\b/g), "the boxes are drawn once").toHaveLength(1);
+    expect(src, "the card draws no box of its own").not.toContain("dialog-actions");
     expect(src, "a save whose answer was lost is remembered while the box is shut").toContain("kept={firstPlaceFacts}");
-    expect(readSource("src/app/(app)/dashboard/page.tsx")).toMatch(/firstPlaces=\{step === "play-over" \?/);
+    const page = readSource("src/app/(app)/dashboard/page.tsx");
+    expect(page).toMatch(/firstPlaces: step === "play-over" \? await firstPlacesOf\(state\) : \[\],/);
+    expect(page).toContain("firstPlaces={closing.firstPlaces}");
+    expect(readSource("src/components/LifecycleBar.tsx"), "the card draws no box of its own").not.toContain("dialog-actions");
   });
 });

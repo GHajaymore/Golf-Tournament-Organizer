@@ -106,6 +106,8 @@ export const AREAS = {
       // 24 Dec 2026: the only player of a flight is recorded as its winner without a match, and that is taken back.
       "e2e/flight-of-one.spec.ts",
       "e2e/organizer-knockout-flights.spec.ts",
+      // 28 Dec 2026 (F2): a NET knockout in three flights, off rated tees: each player reads the strokes the Rules give.
+      "e2e/a-net-knockout-says-the-strokes.spec.ts",
       "e2e/organizer-knockout-report.spec.ts",
       "e2e/knockout-flights-adjust.spec.ts",
       "e2e/leaderboard-views.spec.ts",
@@ -175,6 +177,8 @@ export const AREAS = {
       "e2e/rounds-locked-once.spec.ts",
       // RD-08: the redesigned card: a standard medal read whole, one condition changed and kept, a round's one Save, the cut fixed, a scored round corrected.
       "e2e/rounds-card-calm.spec.ts",
+      // The new event rooms held to what they say: an assistant's next job, where "Close Round 1" opens, the bin at 834, a team cup from the list.
+      "e2e/the-new-rooms-keep-their-word.spec.ts",
       // The timeline and its side panel, behind `?view=timeline` (the rehaul's step 1 guards).
       "e2e/rounds-panel.spec.ts",
       // The two presses that do not wait for their answer (J51).
@@ -208,7 +212,7 @@ export const AREAS = {
       "e2e/a-seeded-final-waits-on-a-shared-place.spec.ts",
     ],
     // Every scenario builds its rounds through this screen.
-    scenarios: ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k"],
+    scenarios: ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l"],
     dateSensitive: true,
     actions: [],
   },
@@ -260,7 +264,7 @@ export const AREAS = {
   },
   "tee-sheet": {
     name: "The tee sheet",
-    paths: ["src/app/(app)/foursomes/", "src/components/FoursomeMaker.tsx", "src/components/PairingRequests.tsx", "src/components/PlaceInGroup.tsx", "src/app/actions/tee-sheet.ts", "src/lib/domain/tee-sheet-moves.ts", "src/lib/services/tee-sheet-locks.ts", "src/components/ReplacePlayer.tsx", "src/lib/domain/tee-sheet-replace.ts", "src/lib/services/tee-sheet-replace.ts", "src/lib/domain/tee-sheet-change.ts", "src/lib/services/tee-sheet-change.ts", "src/components/teetimes/", "src/lib/domain/find-a-player.ts"],
+    paths: ["src/app/(app)/foursomes/", "src/components/FoursomeMaker.tsx", "src/components/PairingRequests.tsx", "src/components/PlaceInGroup.tsx", "src/app/actions/tee-sheet.ts", "src/lib/domain/tee-sheet-manual.ts", "src/lib/services/tee-sheet-locks.ts", "src/components/ReplacePlayer.tsx", "src/lib/domain/tee-sheet-replace.ts", "src/lib/services/tee-sheet-replace.ts", "src/components/teetimes/", "src/lib/domain/find-a-player.ts"],
     specs: [
       "e2e/organizer-teesheet.spec.ts",
       // UX-2: the room's hint, "How this works" and the hint going once the draw is saved (also takes the pictures).
@@ -322,6 +326,8 @@ export const AREAS = {
       "e2e/whats-next-close-follows-score-entry.spec.ts",
       // S3: the home's head says "<event> · <phase>", and a waiting event is a quiet line that says the same day as the card.
       "e2e/home-head-says-the-phase.spec.ts",
+      // K7 H2: the new Home has one filled press, in its Dock, and Publish opens its box from there (a phone; the engineer's preview).
+      "e2e/home-one-press.spec.ts",
       // R12 gate 1 F3 and F4: the archive's words on Score entry; no currency figure on Results before completion.
       "e2e/score-entry-and-results-gate-one.spec.ts",
       // S5b: Score entry shows the card first on a phone (hole 1 on the first screen at 393x851, tools after the card, no sideways scroll at 320).
@@ -472,6 +478,8 @@ export const FULL_ONLY = [
   "e2e/standing-tees.spec.ts",
   // RD-39: publishing refused while nobody chose the tees (the event's, then a round's at another course), chosen from the way out, published.
   "e2e/publish-needs-tees.spec.ts",
+  // Publish asks course (23 Dec): a tournament that keeps no set, a round naming no course: refused at the press, answered under Course, published; a round added once live says it cannot take scores yet (24o-6).
+  "e2e/publish-asks-a-rounds-course.spec.ts",
   // The golf ruling of 19 Dec: a round with no course takes no first score and says where to choose one; one scored with none is put right from Home; a closed round in the way is opened first.
   "e2e/a-round-with-no-course.spec.ts",
   "e2e/course-lookup-on-event.spec.ts",
@@ -566,6 +574,9 @@ export const FULL_ONLY = [
   "e2e/match-card-stale-phone.spec.ts",
   // A match sent off the 10th in a shotgun, kept on a player's phone: over at 5&4 on the 5th there and on Score entry (12 Dec).
   "e2e/a-match-off-the-tenth-is-won-on-the-fifth.spec.ts",
+  // 27 Dec 2026: Confirm result refused on a match that is not over (the desk, and its player), and a desk that had not seen a confirmation asked
+  // before its hole takes it off (Keep the confirmed result, Change it, the line in Recent changes).
+  "e2e/a-match-is-confirmed-when-it-is-over.spec.ts",
   "e2e/match-kept-by.spec.ts",
   // n13: a final drawn again while phones and Score entry show the old one (refused in words, one press to open it, Got it), and a card the
   // club will never take, found after its match is gone, never sent again (the round code and My match).
@@ -731,6 +742,8 @@ export const FULL_ONLY = [
   "e2e/change-my-card.spec.ts",
   // 27 Dec 2026: Certify pressed while the last hole's save is out, both doors: a figure that comes with its answer is said and not certified, and with none the one press certifies.
   "e2e/certify-pressed-while-a-save-is-out.spec.ts",
+  // 28 Dec 2026, launch check journey 6: a whole round by round code on a poor signal, with decimal indexes and figures by hand: eighteen holes as the signal comes and goes, Certify with no signal, her own line on the board; holes kept while the committee closes the round; the browser opened again on unsent holes.
+  "e2e/a-round-by-code-on-a-poor-signal.spec.ts",
   // 19 Dec 2026: two phones on one match: a hole, a stroke, a Clear, a Confirm, a Dispute and a list approved from a screen that never saw the result change nothing and name it; a player's stroke kept with no signal, sent over the desk's result.
   "e2e/two-phones-one-match.spec.ts",
   // 19 Dec 2026: a hole tapped while another tournament is open in the same browser: kept on neither, said, put in by doing what it says, and no stroke on the wrong card (match round and medal).

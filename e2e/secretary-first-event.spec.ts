@@ -3,6 +3,7 @@ import { watchPageErrors } from "./page-errors";
 import { landingSettled } from "./landing-settled";
 import { verifyByCode } from "./verify-by-code";
 import { journey, projectTag, ceilingBreaches, READ_MS, type Journey } from "./journey";
+import { newRoomsCeiling } from "./journey-budgets";
 import { prisma, makeClub, dropClub, makeEvent, signIn, signInWith, sessionOf, addDays, dayIn } from "./rounds-fixture";
 import { clubToday } from "../src/lib/domain/club-clock";
 import { consoleUrl } from "../src/lib/console-url";
@@ -11,6 +12,7 @@ import { live } from "./live";
 import { pressRadio } from "./press-radio";
 import { publishFromTeeTimes } from "./publish-from-tee-times";
 import { EventScreen } from "./console/event";
+import { faceDrawn, type Face } from "./console/which";
 import { BUILD_PREVIEW } from "../src/lib/domain/preview-params";
 
 /**
@@ -85,10 +87,11 @@ test.afterAll(async () => {
 // A press that cannot land fails in seconds and says where, rather than waiting out the whole clock.
 test.use({ actionTimeout: 20_000, navigationTimeout: 60_000 });
 
-/** The figures printed, and the ceiling held (the ratchet). */
-async function reportAndHold(walk: Journey, testInfo: TestInfo) {
-  const f = await walk.report(testInfo);
-  const over = ceilingBreaches(f);
+/** The figures printed, and the ceiling held (the ratchet): on the new rooms too, once they are on for everybody. */
+async function reportAndHold(walk: Journey, testInfo: TestInfo, face: Face = "old") {
+  const ceiling = face === "new" ? newRoomsCeiling(walk.figures(testInfo.project.name).name) : undefined;
+  const f = await walk.report(testInfo, ceiling);
+  const over = ceilingBreaches(f, ceiling);
   expect(over, over.join("\n")).toEqual([]);
   return f;
 }
@@ -117,12 +120,28 @@ async function signUpAsClub(walk: Journey, page: Page, email: string) {
  * when the screen has not already chosen it: the person said "A golf club or course" at sign-up, and a
  * choice the screen made is not a press the person made (Fable's fault 3, 14 Nov).
  */
-async function createFirstTournament(walk: Journey, page: Page, names: { tournament: string; club: string }) {
+async function createFirstTournament(walk: Journey, page: Page, names: { tournament: string; club: string }): Promise<Face> {
   await walk.settle();
+  const own = page.getByLabel("Tournament name");
+  const one = events.form(page, "gate");
+  const face = await faceDrawn(page, "events", "the first tournament's form", { old: own, new: one });
   // CONTROL: no members step stands between the code and the first tournament (the old gate's link).
   await expect(page.getByRole("link", { name: /Add your members/ })).toHaveCount(0);
-  await walk.type(page.getByLabel("Tournament name"), names.tournament, "Tournament name");
-  await expect(page.getByRole("button", { name: /^A single round/ }), "a single round is not already chosen").toHaveAttribute("aria-pressed", "true");
+  if (face === "new") {
+    // The one create: the name is filled in already and its box is the title, so her own is typed straight over it.
+    await expect(one, "the form is not live yet").toHaveAttribute("data-create-live", "true", { timeout: 30_000 });
+    const name = events.title(one);
+    await name.fill("");
+    await walk.type(name, names.tournament, "Tournament name");
+    await expect(name, "the name typed is not the event's").toHaveValue(names.tournament);
+    await expect(events.row(one, "what"), "a single round is not already chosen").toContainText("One round of stroke play");
+    // What the round will be is said before the press, so Rounds & formats need not be opened to learn it (4b).
+    await expect(events.row(one, "what"), "the What line does not say how the round is played").toContainText("Stroke play, 18 holes");
+    await expect(events.row(one, "what"), "the What line does not say how it is scored").toContainText("Net");
+  } else {
+    await walk.type(own, names.tournament, "Tournament name");
+    await expect(page.getByRole("button", { name: /^A single round/ }), "a single round is not already chosen").toHaveAttribute("aria-pressed", "true");
+  }
   walk.note("“A single round” is already chosen for how it is played: not pressed");
   // A club is named once, here, on the way to its first tournament.
   await walk.type(page.getByLabel(/Who.s running this\?/), names.club, "“Who's running this?”");
@@ -137,6 +156,7 @@ async function createFirstTournament(walk: Journey, page: Page, names: { tournam
   await walk.press(page.getByRole("button", { name: "Create tournament" }), "“Create tournament”");
   // The create ends where entries are opened (journey budgets, cut B).
   await page.waitForURL(/\/registration/, { timeout: 60_000 });
+  return face;
 }
 
 /** A console screen, opened from the sidebar as a secretary at a desk opens it. */
@@ -185,7 +205,7 @@ test("J1: a new club secretary has a tournament with a working entry link", asyn
   try {
     walk.start();
     await test.step("signs up, as a golf club", () => signUpAsClub(walk, page, email));
-    await test.step("names the club and its first tournament", () => createFirstTournament(walk, page, { tournament, club: `${mark} Golf Club` }));
+    const face = await test.step("names the club and its first tournament", () => createFirstTournament(walk, page, { tournament, club: `${mark} Golf Club` }));
     await test.step("publishes the sign-up link", async () => {
       link = await publishTheLink(walk, page);
     });
@@ -212,7 +232,7 @@ test("J1: a new club secretary has a tournament with a working entry link", asyn
     });
 
     // One machine-readable line — JOURNEY {"name":"secretary-first-event",…} — the step list, and the ceiling.
-    const f = await reportAndHold(walk, testInfo);
+    const f = await reportAndHold(walk, testInfo, face);
     const figures = `${f.seconds}s at the panel's pace · ${f.screens} screens over ${f.visits} visits (${f.route.join(" → ")}) · ${f.presses} presses · ${f.boxes} boxes · ${f.chars} characters typed`;
     console.log(`[time-to-first-event] ${testInfo.project.name}: ${figures}`);
     testInfo.annotations.push({ type: "time to first event", description: figures });
@@ -334,12 +354,27 @@ test("J2: a new club secretary has a first event somebody can PLAY, in under ten
   try {
     walk.start();
     await test.step("signs up, as a golf club", () => signUpAsClub(walk, page, email));
-    await test.step("names the club and its first tournament", () => createFirstTournament(walk, page, { tournament: `${mark} Opening Medal`, club: `${mark} Golf Club` }));
+    const face = await test.step("names the club and its first tournament", () => createFirstTournament(walk, page, { tournament: `${mark} Opening Medal`, club: `${mark} Golf Club` }));
 
     await test.step("the field: eight members, from a file, on Entries", () => importTheEight(walk, page, csv));
 
     await test.step("the day and the course", async () => {
       await fromTheSidebar(walk, page, "/event");
+      const details = new EventScreen(page);
+      const firstDay = page.getByLabel("Tournament dates, first day");
+      if ((await faceDrawn(page, "event", "Event details", { old: firstDay, new: details.root() })) === "new") {
+        await details.ready();
+        await walk.press(details.changePress("date"), "“Change”, beside the date");
+        await walk.pick(details.editor("date").getByLabel("First day"), (l) => l.fill(day), "the first day");
+        await walk.press(details.save("date"), "“Save date”");
+        await details.saved("date");
+        // With no course yet the course's line is open by itself.
+        if ((await details.editor("course").count()) === 0) await walk.press(details.changePress("course"), "“Choose”, beside the course");
+        await pickTheCatalogueCourse(walk, details.editor("course"));
+        await walk.press(details.save("course"), "“Save course”");
+        await details.saved("course");
+        return;
+      }
       await walk.pick(page.getByLabel("Tournament dates, first day"), (l) => l.fill(day), "the first day");
       await walk.pick(page.getByLabel("Tournament dates, last day"), (l) => l.fill(day), "the last day");
       await pickTheCatalogueCourse(walk, page);
@@ -348,6 +383,14 @@ test("J2: a new club secretary has a first event somebody can PLAY, in under ten
     });
 
     await test.step("the round: stroke play, on net", async () => {
+      if (face === "new") {
+        // The create made Round 1 with the event, and said so before the press: nobody goes to Rounds & formats for it. Read from what is stored.
+        const { organizationId } = await prisma.organizationMember.findFirstOrThrow({ where: { user: { email } }, select: { organizationId: true } });
+        const made = await prisma.stage.findMany({ where: { event: { organizationId } }, select: { type: true, format: true, holes: true, scoringBasis: true, playedOn: true } });
+        expect(made, "the create did not make the round it said").toEqual([{ type: "Stroke Play Round", format: "Stroke Play", holes: 18, scoringBasis: "net", playedOn: day }]);
+        walk.note("Round 1 is already there, stroke play, on net, on the day: Rounds & formats is not opened");
+        return;
+      }
       await fromTheSidebar(walk, page, "/stages");
       if (await page.getByRole("button", { name: /^Round 1 · / }).count()) {
         walk.note("Round 1 is already there");
@@ -376,7 +419,7 @@ test("J2: a new club secretary has a first event somebody can PLAY, in under ten
       walk.note("a member, signed in on another phone, sees their group and tee time on Today");
     });
 
-    const f = await reportAndHold(walk, testInfo);
+    const f = await reportAndHold(walk, testInfo, face);
     // The promise: a first event somebody can play, at the panel's pace, in under ten minutes.
     expect(elapsed, `a playable first event took ${f.seconds}s at the panel's pace`).toBeLessThan(LIMIT_MS);
     expect(elapsed, "the clock stopped before the walk was done").toBeGreaterThan(f.presses * READ_MS);
@@ -477,6 +520,8 @@ async function createInTheOneCreate(walk: Journey, page: Page, mark: string): Pr
   await create.waitFor({ state: "visible", timeout: 30_000 });
   await expect(create, "the form is not live yet").toHaveAttribute("data-create-live", "true", { timeout: 30_000 });
   await walk.settle();
+  // One main heading: the picker's greeting. The new event's name is under it.
+  await expect(page.getByRole("heading", { level: 1 }), "the picker has more than one main heading").toHaveCount(1);
   // CONTROL: no members step stands between the code and the first event (the old gate's link).
   await expect(page.getByRole("link", { name: /Add your members/ })).toHaveCount(0);
   // The three questions are answered before anything is pressed.

@@ -63,7 +63,7 @@ describe("every place that puts a course on a tournament", () => {
    * Score entry reads both, the set for strokes and the choice for whether the tees are settled, so it is held by its own line.
    */
   it("no screen that shows the tournament's tees as chosen reads the set as it is stored", () => {
-    const screens = { "src/app/(app)/event/page.tsx": 3, "src/app/(app)/stages/page.tsx": 1 };
+    const screens = { "src/app/(app)/event/page.tsx": 4, "src/app/(app)/stages/page.tsx": 1 };
     for (const [file, times] of Object.entries(screens)) {
       const source = readSource(file);
       expect(storedSet(source), `${file}: ask chosenEventTee`).toEqual([]);

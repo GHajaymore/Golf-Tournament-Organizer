@@ -4,7 +4,7 @@ import { requireScreen } from "@/lib/page-helpers";
 import { roundHandicapsFor } from "@/lib/services/round-handicap";
 import { paymentsRecorded } from "@/lib/services/money-in-the-confirm";
 import { cardsHoldingScores, scoresShownByRound } from "@/lib/services/scores-shown";
-import { completionLockFor, scopeLockFor } from "@/lib/services/tournament-status";
+import { completionLockFor, scopeLockFor, tournamentStatusFor } from "@/lib/services/tournament-status";
 import { lockRefusalWords } from "@/lib/domain/tournament-status";
 import { roundKicker, roundLabel, roundOrWeekLabel } from "@/lib/domain/round-label";
 import { leagueOf } from "@/lib/domain/league-of";
@@ -1248,6 +1248,13 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
    */
   const teeDoors = isStaff ? await roundRefusalsFor(session.eventId, { kind: "round-tees" }) : new Map<string, string>();
   /**
+   * THE ROUNDS OWED THEIR COURSE (`courseOwedFact`, 23 Dec 2026), so Played at's blank says "Not set" and never names a course the
+   * tournament does not. The machine's facts, request-cached: the layout's context bar read them for this draw already.
+   */
+  const owedItsCourse = new Set(
+    isStaff && !casualRound ? ((await tournamentStatusFor(session.eventId, state.today))?.facts.courseOwed?.rounds.map((r) => r.id) ?? []) : [],
+  );
+  /**
    * THE KNOCKOUT AS A LIST OF TIES, for staff (cut 3, 2026-11-14): reported ties
    * first, then ties to play, then decided ones, every flight included
    * (`bracketDraws`). Read once; the knockout round below carries it.
@@ -1533,6 +1540,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         courseId: stage.courseId ?? "",
         teeId: stage.teeId ?? "",
         teesDoor: teeDoors.get(stage.id) ?? null,
+        courseOwed: owedItsCourse.has(stage.id),
         /**
          * WHAT "THE TOURNAMENT'S" TEES ARE, for the picker's inherit option.
          *
@@ -1859,7 +1867,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
   const cutNow = isStaff && !casualRound && state.event.status !== "completed" && state.playRounds.some((r) => !r.closedAt && state.cutMade(r.id)) ? await cutNowOf(session.eventId) : null;
   const entryWithClosing = (
     <>
-      {cutNow && (cutNow.feederId === activeStage?.id || cutNow.nextId === activeStage?.id) && <CutOutOfStepCard cut={cutNow} />}
+      {cutNow && (cutNow.feederId === activeStage?.id || cutNow.nextId === activeStage?.id) && <CutOutOfStepCard cut={cutNow} filled />}
       {entry}
       {await closingFor(absentByStage[activeStage?.id ?? ""] ?? [])}
       {await cardsReturnedFor(absentByStage[activeStage?.id ?? ""] ?? [])}

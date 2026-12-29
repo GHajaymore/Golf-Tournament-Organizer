@@ -83,6 +83,7 @@ const sheetOf = (e: Ev) => ({
   savedAt: new Date().toISOString(),
   startType: "tee" as const,
   groups: [{ name: "Group 1", startHole: 1, time: "8:10 AM", playerIds: [e.playerId] }],
+  byHand: [],
 });
 const asOrganizerOf = (e: Ev) => {
   session = { eventId: e.id, email: `${MARK}-staff@example.invalid`, name: "Corin Abernethy", role: "admin", viewRole: "admin" };

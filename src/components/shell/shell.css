@@ -20,6 +20,11 @@
     flex-wrap: wrap;
     align-content: flex-start;
   }
+  /* With no event open there is no rail, and the screen is the whole row under the bar: beside it, it wrapped to a strip 60px wide.
+     !important: the layout sets the box's own flex on the element. */
+  #club-theme:has(> .sh-bar):not(:has(> .sh-rail)) > .sh-bar + div {
+    flex: 1 0 100% !important;
+  }
   #club-theme:has(> .sh-bar) .ls-folded,
   #club-theme:has(> .sh-bar) .ls-head,
   #club-theme:has(> .sh-bar) .ls-track,

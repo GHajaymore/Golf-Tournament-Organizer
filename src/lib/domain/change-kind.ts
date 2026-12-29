@@ -67,6 +67,8 @@ const SCORE_ACTIONS = [
   "match.result-not-taken",
   // Scores sent over a concession that gave the side that conceded a nine, or made the card level, where a Nassau reads it (25 Dec 2026).
   "match.late-scores",
+  // A desk changed a confirmed match, so it has to be confirmed again: said to whoever confirmed it (27 Dec 2026).
+  "match.confirmation-off",
   // A match worked again because its round was given the course it was played on (19 Dec 2026).
   "match.course-chosen",
   // A league pair that did not turn up, and the match put back (ruling 7): it is the match's result too.
@@ -85,6 +87,8 @@ const SCORE_ACTIONS = [
 const ROUND_ACTIONS = [
   // "cut-waits": a round finished, and why its cut was not made.
   "round-closed", "cut-applied", "cut-waits", "regenerate-flights", "flight.rename", "play-suspended", "play-resumed",
+  // Completing a tournament ended a suspension still in force (Golf's ruling 4, 28 Dec 2026).
+  "play-suspension-ended",
   // Who won the play-off or the draw for the last place at a cut.
   "cut-tie-settled",
   // Round-day set-up: where the holes are cut, and the time allowed.

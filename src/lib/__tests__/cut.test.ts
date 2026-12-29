@@ -3,6 +3,7 @@ import {
   survivors,
   survivorCount,
   cutAdvancesEveryone,
+  cutEnteredSurvivors,
   reflightSurvivors,
   nextRoundFlights,
   describeCut,
@@ -149,6 +150,27 @@ describe("describing the cut before it happens", () => {
 
   it("gives the number for an overall percentage", () => {
     expect(describeCut(rule({ mode: "percent", percent: 25 }), 32, 4)).toContain("8 if all 32 start");
+  });
+});
+
+// The figure the cut's own control has always shown, now one function for it and the new Rounds card (28 Dec 2026). By hand:
+// thirty-two entered in eight flights is four a flight. "Top 4" per flight is every one of them: 32, not 4. "Top 3" per flight is
+// 3 x 8 = 24. Half of a flight of four is two: 16. Across the field "top 16" is 16, and "top 40" of 32 is the 32 there are.
+describe("how many of those entered a cut lets through, before it is played", () => {
+  const top = (count: number, perFlight: boolean) => ({ mode: "count", count, percent: 50, perFlight });
+  it("per flight it is counted inside each flight and added up", () => {
+    expect(cutEnteredSurvivors(top(4, true), 32, 8)).toMatchObject({ flights: 8, each: 4, survivors: 32 });
+    expect(cutEnteredSurvivors(top(3, true), 32, 8)).toMatchObject({ each: 3, survivors: 24 });
+    expect(cutEnteredSurvivors({ mode: "percent", count: 16, percent: 50, perFlight: true }, 32, 8)).toMatchObject({ each: 2, survivors: 16 });
+  });
+  it("across the field it is the number asked for, and never more than are entered", () => {
+    expect(cutEnteredSurvivors(top(16, false), 32, 8).survivors).toBe(16);
+    expect(cutEnteredSurvivors(top(40, false), 32, 8).survivors).toBe(32);
+    expect(cutEnteredSurvivors({ mode: "percent", count: 16, percent: 40, perFlight: false }, 8, 1).survivors, "3.2 players is 4").toBe(4);
+  });
+  it("with nobody entered it is still the rule's own number, and no flights is one", () => {
+    expect(cutEnteredSurvivors(top(16, false), 0, 0)).toMatchObject({ flights: 1, survivors: 16 });
+    expect(cutEnteredSurvivors(top(2, true), 0, 2).survivors, "two from each of two flights").toBe(4);
   });
 });
 

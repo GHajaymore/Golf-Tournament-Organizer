@@ -16,23 +16,28 @@ import { EventContextBar } from "@/components/EventContextBar";
 import { BackToTheRound } from "@/components/BackToTheRound";
 import { ConsolePlayStatus } from "@/components/ConsolePlayStatus";
 import { LifecycleStepperLazy } from "@/components/LifecycleStepperLazy";
+import { NowFactsProvider } from "@/components/next/now-facts";
 import { ConsoleFrameLazy } from "@/components/shell/ConsoleFrameLazy";
 import { PhoneBarLazy, PhoneFootLazy } from "@/components/shell/PhoneFrameLazy";
 import { PublishedLine } from "@/components/next/PublishedLine";
 import { launchShellFor } from "@/lib/services/launch-shell";
+import { publishLinesFor } from "@/lib/services/publish-lines";
 import { navFlagsOf } from "@/lib/domain/default-board-is";
 import { previewModeOf } from "@/lib/console-url";
 import { playStepFor, trackFrom } from "@/lib/domain/lifecycle-track";
 import { shutTo } from "@/lib/domain/shut-doors";
+import { ARCHIVED_SAYS, publishHandedTo } from "@/lib/domain/now-press";
 import { mergesShown } from "@/lib/domain/console-merges";
 import { isOwner } from "@/lib/owner";
 import { headers } from "next/headers";
 import { eventNextFor } from "@/lib/services/event-next";
+import { nextOnHome } from "@/lib/domain/event-next";
 import { navForRole, deniedScreenNames } from "@/lib/nav";
 import { lifecycleNav } from "@/lib/nav-lifecycle";
 import { shellNav } from "@/lib/nav-shell";
 import { clubOnly, phoneNav } from "@/lib/nav-phone";
 import { KEEPS_SIDEBAR } from "@/lib/shell-here";
+import { docksShown } from "@/lib/domain/console-merges";
 import { loadEventState } from "@/lib/services/tournament";
 import { tournamentStatusFor } from "@/lib/services/tournament-status";
 import { STEP_TAG } from "@/lib/domain/tournament-status";
@@ -180,7 +185,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
    * menu and Suspend play all read it. A casual round has none (`eventNext` is null), so it keeps its one screen and no track.
    */
   const next = event && roundState && told ? await eventNextFor(event.id, roundState.today) : null;
-  const track = next && told ? trackFrom(next, told.status) : null;
+  /** The redesign's screens this request is shown (`mergesShown`): a room once it is "on"; a building room with `?stepper=1&build=1`, never in production. */
+  const merges = mergesShown(asked.get("x-search") ?? "", { owner: isOwner(session.email) });
+  // Where the new Home is shown the track says what its card says: while play is suspended, Resume play (`nextOnHome`).
+  const track = next && told ? trackFrom(merges.has("home") ? nextOnHome(next) : next, told.status) : null;
   // THE TRACK IS DRAWN FOR THE ORGANIZER'S VIEW ONLY (F5): a player, or an organizer Viewing as Player, sees no stepper, so none of
   // its stops (Rounds & formats, Tee times & draw) is offered on a screen they may not open. The menu still follows the track for
   // every role (`lifecycleNav` relocates a player's doors, e.g. the Team cup beside the board).
@@ -232,9 +240,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
    * THE MENU FOLLOWS THE LIFECYCLE wherever the stepper is drawn (the console structure review, 9 Nov). Its sections are the
    * track's own stops; which screens it lists is still `navForRole`'s answer above, rearranged (`lifecycleNav`). No track (a
    * casual round, no tournament open): `navForRole`'s menu. The redesign's screens reach it only where one is shown
-   * (`mergesShown`: a room once it is "on"; a building room with `?stepper=1&build=1`, never in production).
+   * (`merges`, above).
    */
-  const merges = mergesShown(asked.get("x-search") ?? "", { owner: isOwner(session.email) });
   const sections = track ? lifecycleNav(flatSections, track, { roundName, merges, role: session.viewRole }) : flatSections;
   // Club branding replaces the TourneyHQ mark in the sidebar for every
   // tournament this organization runs (with attribution kept on free plans).
@@ -274,6 +281,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // The phone's half of the same frame (RD-16): the same rooms and doors, with the tabs picked by where the event is.
   // With the open event deleted elsewhere no room of it is offered: each would only send her back to the list.
   const phone = frame ? phoneNav(session.openEventDeleted ? clubOnly(frame) : frame, trackDrawn) : null;
+  // WHERE THE FRAME'S NOW STANDS ASIDE: the Docks of the rooms this request is shown, and no others (`docksShown`). Plain words, for the browser.
+  const docked = docksShown(merges);
   const themeStyleSheet = themeCss(theme, "#club-theme") + cardCss(theme, '#club-theme [data-look="card"]') + (frame ? cardCss(theme, "#club-theme .sh-frame") : "");
   // Beside the theme, for the same reason: one club decision, a dozen readers.
   const fmt = session.eventId
@@ -291,17 +300,30 @@ export default async function AppLayout({ children }: { children: React.ReactNod
    * handed the dialog; staff may follow a link; nobody may press on a read-only archive.
    */
   // Offered whenever the machine's next action is Launch, the job or not (`LaunchOffer`): the shell has always offered it on every set-up screen.
-  const publishable = next?.launchOffered === true;
-  const archivedWords = archived ?? (event?.archivedAt ? "This event is archived and read-only." : null);
+  const archivedWords = archived ?? (event?.archivedAt ? ARCHIVED_SAYS : null);
+  // Whether anybody is handed it is the one answer Home asks too (`publishHandedTo`).
+  const publishable = publishHandedTo({ launchOffered: next?.launchOffered === true, organizer: session.viewRole === "admin", archived: archivedWords });
   const publishDialog =
-    track && publishable && event && roundState && told && session.viewRole === "admin" && !archivedWords
+    track && publishable && event && roundState && told
       ? await launchShellFor({ event, state: roundState, told, settings: settingsOf(event) })
+      : null;
+  // THE NEW PUBLISH BOX'S LINES (K7, H2): worked here once, by the one rule, and only where the new Home is shown and the box is
+  // handed to somebody. Every screen of today's asks nothing and is handed null.
+  const publishBox =
+    publishDialog && merges.has("home") && event && roundState && told && next
+      ? await publishLinesFor({
+          eventId: event.id,
+          state: roundState,
+          told,
+          stops: next.stops,
+          launch: { enabled: publishDialog.action.enabled, refusal: publishDialog.action.disabledBecause, wayOut: publishDialog.action.wayOut },
+        })
       : null;
   const press = {
     mayPress: session.viewRole !== "player",
     archived: archivedWords,
     homeShown: merges.has("home"),
-    publish: publishDialog ? { label: publishDialog.action.label, summary: publishDialog.summary, launchOpen: publishDialog.launchOpen, lists: publishDialog.lists, drawn: publishDialog.drawn, enabled: publishDialog.action.enabled, refusal: publishDialog.action.disabledBecause, wayOut: publishDialog.action.wayOut } : null,
+    publish: publishDialog ? { label: publishDialog.action.label, summary: publishDialog.summary, launchOpen: publishDialog.launchOpen, lists: publishDialog.lists, drawn: publishDialog.drawn, enabled: publishDialog.action.enabled, refusal: publishDialog.action.disabledBecause, wayOut: publishDialog.action.wayOut, box: publishBox } : null,
     previewMode,
     // The track's doors that refuse this person (an assistant, Event details): what is next is still said, without its button.
     shut: track ? shutTo(track, session.viewRole) : [],
@@ -367,7 +389,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <ConsoleFrameLazy
             old={Object.keys(KEEPS_SIDEBAR).length > 0 ? sidebar : null}
             bar={{ brand, club: frame.club, help: frame.help, account: { rows: frame.menu, name: session.name, initials, role: session.role, viewRole: session.viewRole, organizer } }}
-            rail={trackDrawn && event ? { event: { name: event.name, dates: event.dates }, canSwitch: session.viewRole === "admin", nav: { home: frame.home, groups: frame.groups, more: frame.more }, track: trackDrawn, press } : null}
+            rail={trackDrawn && event ? { event: { name: event.name, dates: event.dates }, canSwitch: session.viewRole === "admin", nav: { home: frame.home, groups: frame.groups, more: frame.more }, track: trackDrawn, press, docked } : null}
           />
         ) : (
           sidebar
@@ -431,13 +453,16 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               the way out is — stay open (`domain/archive-read-only.ts`). */}
           {/* KEYED BY THE EVENT (its own key: the track beside it has another, and two siblings of one key are drawn over again): a refresh that finds another event open (a second tab) starts the screen afresh, so nothing typed
               for one event is left in a box on another's screen, where the press would be a right one for the wrong words. */}
-          <ArchiveReadOnly key={session.eventId} archived={archived !== null}>{children}</ArchiveReadOnly>
+          <ArchiveReadOnly key={session.eventId} archived={archived !== null}>
+            {/* THE PUBLISH BOX'S FACTS, HANDED DOWN TO HOME'S DOCK (K7, H2): only where the new Home is shown. Off, the tree is today's. */}
+            {merges.has("home") ? <NowFactsProvider publish={press.publish} previewMode={previewMode}>{children}</NowFactsProvider> : children}
+          </ArchiveReadOnly>
         </main>
       </div>
       {/* THE PHONE'S FOOT (RD-16): the Now line, the tabs and More, the last thing in the page. Without the new frame, the tab bar as it was. */}
       {!casualShell &&
         (phone ? (
-          <PhoneFootLazy nav={phone} track={trackDrawn} press={press} who={{ name: session.name, role: session.role, viewRole: session.viewRole, organizer }} />
+          <PhoneFootLazy nav={phone} track={trackDrawn} press={press} who={{ name: session.name, role: session.role, viewRole: session.viewRole, organizer }} docked={docked} />
         ) : (
           <MobileTabBar
             sections={sections}

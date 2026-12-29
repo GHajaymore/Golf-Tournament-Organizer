@@ -7,6 +7,14 @@ import { leagueOf } from "@/lib/domain/league-of";
 import { relocate } from "@/lib/domain/console-merges";
 import { consoleUrl } from "@/lib/console-url";
 import { ShareCard } from "@/components/home/ShareCard";
+import { HomeCard } from "@/components/home/HomeCard";
+import { HomeJob } from "@/components/home/HomeJob";
+import { HomeDock, HomeMore } from "@/components/home/HomeDockLazy";
+import { HomeAlso } from "@/components/home/HomeAlso";
+import { homeAlso } from "@/lib/domain/home-also";
+import { HOME_ASIDE_WORDS, HomeAside } from "@/components/home/HomeAside";
+import { homeFacts, homeKicker } from "@/lib/domain/home-card";
+import { nextOnHome, stopFamilyOf } from "@/lib/domain/event-next";
 import { casualHome, requireEventSession, requireState } from "@/lib/page-helpers";
 import { clubOfEvent } from "@/lib/services/event-club";
 import { prisma } from "@/lib/db";
@@ -59,12 +67,17 @@ import { TEAM_FORMAT_NAMES } from "@/lib/formats";
 import { SetupChecklist } from "@/components/SetupChecklist";
 import { statusChecklist, clubBrandingState } from "@/lib/services/checklist";
 import { doorsShutTo } from "@/lib/domain/shut-doors";
+import { ARCHIVED_SAYS, jobRefused, nowOn, publishHandedTo } from "@/lib/domain/now-press";
+import { finalHeld, homeDock, homeDockAt, homeMore } from "@/lib/domain/home-dock";
+import { consoleOffersResume } from "@/lib/domain/play-status";
+import { LAUNCH_WORDS } from "@/lib/domain/launch-words";
+import { archiveRefusalFor } from "@/lib/services/club-archive";
 import { tournamentStatusFor } from "@/lib/services/tournament-status";
 import { statusCardOf, lockFactsOf, locksFor, scopeLockOf, LOCK_SCOPES } from "@/lib/domain/tournament-status";
 import { nothingDrawnWords } from "@/lib/domain/nothing-drawn";
-import { reviewsScores } from "@/lib/tournament-shape";
+import { isMatch, reviewsScores } from "@/lib/tournament-shape";
 import { OrgSetupChecklist } from "@/components/OrgSetupChecklist";
-import { orgSetupFactsFor } from "@/lib/services/organization";
+import { golfTermsForEvent, orgSetupFactsFor } from "@/lib/services/organization";
 import { sharedRanks, placeText, holdsPosition } from "@/lib/domain/shared-position";
 import { announcementsFor } from "@/lib/services/announcements";
 import { AnnouncementList } from "@/components/AnnouncementList";
@@ -774,6 +787,170 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
       ? (await createContextsFor(session.email, "")).filter((c) => c.organizationId === home.organizationId && !c.limit)
       : [];
 
+  /** The overall result in words, for the publish box's summary and for a league's fourth fact: one name for one thing, asked once. */
+  const overallWords = overallResultLabel(
+    event.format,
+    state.stages.filter((s) => isPlayingRound(s.type)).map((s) => s.format),
+  );
+  /**
+   * HOME'S CARD (K7, piece H1), only while `home` is shown: the band, four facts, the three totals and the foot, in place of the
+   * head below. Everything it says is `eventNext`'s (`home-card.ts`); the facts are the event's own, written as this page writes
+   * them elsewhere. A member reads it too, with no time from a tee sheet the organizer has not published. The par and a knockout's
+   * play-by day are not handed yet (a dash stands in their cells): the day body's piece reads both where the board does.
+   */
+  const homeFamily = told ? stopFamilyOf(told.status.family) : null;
+  const homeClub = shown.has("home") ? ((await clubOfEvent(event.id))?.organization?.name ?? "") : "";
+  const homeCard = (() => {
+    if (!shown.has("home") || !next || !homeFamily) return null;
+    const first = state.playRounds[0];
+    const sheet = first && (isStaff || first.teeSheetPublished) ? parseTeeSheet(first.teeSheet) : null;
+    const progress = state.boardProgress;
+    return {
+      club: homeKicker(homeClub, event.course || attachedVenues.join(" · ")),
+      facts: homeFacts({
+        next,
+        family: homeFamily,
+        dates: event.dates,
+        firstTee: sheet?.groups[0]?.time ?? null,
+        field: told ? told.facts.confirmed : state.confirmed.length,
+        par: null,
+        cards: progress.unit === "cards" ? { inNow: progress.certified, of: progress.total } : null,
+        format: overallWords,
+        playBy: null,
+        teams: cupDash ? ([cupDash.teams[0].name, cupDash.teams[1].name] as const) : null,
+        matches: cupDash ? cupDash.sessions.reduce((n, s) => n + s.matches.length, 0) : null,
+      }),
+    };
+  })();
+  /**
+   * HOME'S JOB (K7, piece H2, block D), under the same switch: the one job said once, in the card. Everything it says is
+   * `eventNext`'s. Whether Publish is offered beside it is the frame's own answer (`nowOn`), asked with what the layout asks it
+   * with: an Organizer is handed the box while the machine's next action is Launch and the event is not archived.
+   */
+  const homeJob = await (async () => {
+    if (!homeCard || !next) return null;
+    const archived = (await archiveRefusalFor(event.id, "organizer")) ?? (event.archivedAt ? ARCHIVED_SAYS : null);
+    // Whether the box is handed is the layout's own answer, asked of the one function (`publishHandedTo`).
+    const launch = publishHandedTo({ launchOffered: next.launchOffered, organizer: isAdmin, archived }) && status?.nextAction?.kind === "launch" ? { enabled: status.nextAction.enabled } : null;
+    const wayOut = next.job.wayOut ? [next.job.wayOut.href] : [];
+    return {
+      // While play is suspended the card says so, as the track does (`nextOnHome`); the Dock and the status card keep the job.
+      next: nextOnHome(next),
+      archived,
+      launch,
+      refused: jobRefused(next.job),
+      // The job is not refused, and the machine refuses its move: the kicker says "Needs you" over the Dock's reason (`finalHeld`).
+      held: finalHeld(next.job, status?.nextAction ?? null, !!status && !!endEarlyOf(status, jobForEndEarly)),
+      on: nowOn("/dashboard", { now: next.now, job: next.job }, { mayPress: isStaff, archived, homeShown: true, publish: launch, shut: doorsShutTo(wayOut, session.viewRole) }),
+    };
+  })();
+
+  /**
+   * HOME'S DOCK (K7, H2 step 5), under the same switch: the one filled press on Home. Which press it is, is the rule's answer
+   * (`homeDock`), worked from what this page already holds: the job, the machine's next action, whether More offers the end, and
+   * the frame's own answer to "is Publish offered". No read is added but the club's word for an organizer, asked only here.
+   * Every link of the status card's press follows its room as the card's own does (`homeDockAt`).
+   */
+  const homeDockSays = await (async () => {
+    if (!homeJob || !next) return null;
+    const machine = status?.nextAction ?? null;
+    const doors = [next.job.door.kind === "go" ? next.job.door.href : null, next.job.wayOut?.href, machine?.href, machine?.wayOut?.href].filter((h): h is string => !!h);
+    const says = homeDock({
+      job: next.job,
+      machine,
+      endEarly: !!status && !!endEarlyOf(status, jobForEndEarly),
+      on: homeJob.on,
+      archived: homeJob.archived,
+      staff: isStaff,
+      organizer: isAdmin,
+      shut: doorsShutTo(doors, session.viewRole),
+      createDrawn: createHere.length > 0,
+      // Resume play stands above the page while play is suspended, filled: what this Dock presses is outlined then.
+      resumeDrawn: consoleOffersResume({ viewRole: session.viewRole, suspended: !!told?.facts.playSuspended, casualRound: isMatch(event.shape) }),
+      words: { publish: LAUNCH_WORDS.act, organizer: (await golfTermsForEvent(event.id)).organizer },
+    });
+    return says ? homeDockAt(says, { job: next.job, role: session.viewRole, shown, previewMode }) : null;
+  })();
+
+  /**
+   * COMPLETING AND REOPENING, AS EVERY PLACE THAT PRESSES THEM IS HANDED IT (K7 piece H4): the status card, and on the new Home
+   * its Dock (Make results final) and More at the card's foot (Reopen, ending early). Read once, for the staff, as the status
+   * card always read it: the free plan's terms for an Organizer only, the first places only from play over.
+   */
+  const closing = await (async () => {
+    if (!isStaff || !told || !status) return null;
+    const wipes = isAdmin && (await wipesOnCloseFor(event.id));
+    return {
+      // Said in the Make results final box, from play over: who won a play-off for a first place somebody was level for.
+      firstPlaces: step === "play-over" ? await firstPlacesOf(state) : [],
+      terms: wipes
+        ? {
+            deletesOnComplete: true,
+            keepOffer: await keepItOffer(event.organizationId),
+            // The club's day in the club's words: it was the server's day, written the American way for every club.
+            // The day it is DELETED, read as the sweep reads it (`parDeletionBegins`, P1 22 Dec 2026).
+            closesOn: event.closesAt ? (await dayAtClubForEvent(event.id))(parDeletionBegins(event.closesAt, await zoneOfEvent(event.id))) : undefined,
+          }
+        : null,
+    };
+  })();
+  /** What the new Home's two late parts press a status move with (`useStatusMoves`): the tournament on this screen, never the cookie's. */
+  const moveFacts = closing
+    ? { eventId: event.id, name: event.name, completed: step === "completed", deletesOnComplete: !!closing.terms, keepOffer: closing.terms?.keepOffer, firstPlaces: closing.firstPlaces, canSettle: isAdmin }
+    : null;
+  /** More, at the foot of Home's card (`homeMore`): Reopen on a finished event, ending early while golf remains. An Organizer's. */
+  const homeMoreSays = homeJob && next && status ? homeMore({ job: next.job, machine: status.nextAction, endEarly: endEarlyOf(status, jobForEndEarly), organizer: isAdmin }) : null;
+  /** The machine's completion while an Organizer may press it: what the Dock's "Make results final" presses. */
+  const finalMove = isAdmin && status?.nextAction?.kind === "complete" && status.nextAction.enabled ? status.nextAction : null;
+
+  /**
+   * WHAT WAITS ON THE ORGANIZER (`needsYouNow`), worked once: today's Home draws it as the "Needs you now" card, and the new Home
+   * as the ruled rows under the job (`homeAlso`, piece H4), with results waiting to be signed off counted by kind.
+   */
+  // A casual round has no committee (`reviewsScores`), so there is nothing to approve: the old tile was hidden there for the
+  // same reason. A dispute still needs settling, so it stays.
+  const reviewing = reviewsScores(state.event.shape) ? state.reviewing : { ...state.reviewing, cards: 0, matches: 0, knockouts: 0, total: 0 };
+  const waitingOnHer = isStaff
+    ? needsYouNow({
+        reviewing,
+        // A round scored with no course: nobody else will ever say so, and its strokes may be wrong.
+        noCourse,
+        // The knockout's one round, so its line opens Score entry at that round while that is shown.
+        ...(state.stages.filter((s) => isKnockoutRound(s.type)).length === 1 ? { knockoutRoundId: state.stages.find((s) => isKnockoutRound(s.type))!.id } : {}),
+        // A cup's next lineup: drafted and waiting, or not picked yet.
+        ...(cupDash ? { cup: { sessions: cupDash.sessions.map((s) => ({ id: s.id, name: s.name, published: s.published, matches: s.matches.length })) } } : {}),
+      })
+    : [];
+  const homeAlsoHere = !!homeJob && !!next && isStaff;
+  const homeAlsoSays = homeJob && next && isStaff ? homeAlso({ items: waitingOnHer, job: next.job, reviewing, finalHeld: homeJob.refused || homeJob.held }) : null;
+
+  /**
+   * HOME'S ASIDE (K7, piece H6), beside Home's card or under it: the share card, the club's other events and the club's own
+   * setup, each made ONCE here and drawn in one of two places: in the aside while the card is drawn for somebody on the staff,
+   * and where it always was otherwise. A member has no aside: the three are the staff's.
+   */
+  const asideOn = !!homeCard && isStaff;
+  const clubSetup = isStaff && orgSetup ? <OrgSetupChecklist state={orgSetup} shut={shut} currentPath="/dashboard" /> : null;
+  /* The list draws nothing once the club is set up, and a part that draws nothing must not hold the aside open. */
+  const clubInAside = orgSetup && !orgSetup.ready ? clubSetup : null;
+  const othersList = home ? (
+    <WhatsNext jobs={home.jobs} mayAct={home.mayAct} openEventId={session.eventId} named={asideOn ? HOME_ASIDE_WORDS.others : undefined} />
+  ) : null;
+  /* THE SHARE CARD (R10a): who can see the board, its links and the round codes, drawn here only while Home is shown;
+     the Event card stops drawing them by the same key (`shareHere`, event/page.tsx). One folded line on a phone. */
+  const shareCard =
+    isStaff && shown.has("home") ? (
+      <div data-home-screen style={{ minWidth: 0 }}>
+        <ShareCard
+          settings={settings}
+          shareToken={event.shareToken}
+          rounds={state.stages.map((s) => ({ stageId: s.id, label: roundCodeName(state.stages, s), code: s.accessCode }))}
+          eventName={event.name}
+          canEdit={isAdmin}
+        />
+      </div>
+    ) : null;
+
   return (
     <>
       {/* The ORGANIZATION checklist, above the per-tournament one below it.
@@ -786,13 +963,13 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
           Staff only, and it renders nothing once everything that applies is
           done, so an established club never sees it. A player never sees it
           either — they run no organization, so the facts come back null. */}
-      {isStaff && orgSetup && (
+      {clubSetup && !asideOn && (
         <div style={{ marginBottom: 16 }}>
           {/* No step points at /dashboard today, so this changes nothing now.
               Passed anyway: it is a fact about where the component is mounted,
               and it means a future step pointing here cannot become the same
               link-to-the-page-you-are-on that /choose carried for weeks. */}
-          <OrgSetupChecklist state={orgSetup} shut={shut} currentPath="/dashboard" />
+          {clubSetup}
         </div>
       )}
 
@@ -851,6 +1028,38 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
           />
         </div>
       )}
+      {/* HOME'S CARD (K7, piece H1), only while `home` is shown. It holds the page's h1, so the head below draws none then. */}
+      {homeCard && next && (
+        <div style={{ marginBottom: 16, minWidth: 0 }}>
+          <HomeCard
+            club={homeCard.club}
+            name={event.name}
+            next={next}
+            facts={homeCard.facts}
+            staff={isStaff}
+            archived={!!event.archivedAt}
+            season={
+              home?.mayAct && home.season ? (
+                <>
+                  {home.season} <Link href="/series">Seasons &amp; honours</Link>
+                </>
+              ) : null
+            }
+            aside={asideOn ? <HomeAside share={shareCard} others={othersList} club={clubInAside} /> : null}
+            more={homeMoreSays && moveFacts ? <HomeMore more={homeMoreSays} facts={moveFacts} /> : null}
+            dock={homeDockSays && moveFacts ? <HomeDock dock={homeDockSays} open={openJob} final={finalMove} moves={moveFacts} /> : null}
+          >
+            {/* THE JOB (K7, piece H2): said once, in the card. A member has none, and is handed no empty body. */}
+            {homeJob && isStaff ? (
+              <>
+                <HomeJob next={homeJob.next} on={homeJob.on} staff={isStaff} refused={homeJob.refused} held={homeJob.held} launch={homeJob.launch} alsoWaiting={homeAlsoSays !== null} archived={homeJob.archived} />
+                {/* ALSO WAITING (piece H4): what else waits, as ruled rows. It replaces the "Needs you now" card below. */}
+                {homeAlsoSays && <HomeAlso also={homeAlsoSays} role={session.viewRole} shown={shown} previewMode={previewMode} />}
+              </>
+            ) : null}
+          </HomeCard>
+        </div>
+      )}
       <div
         style={{
           display: "flex",
@@ -868,7 +1077,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
               at the top of a phone. A casual round never reaches here: it is
               one screen of its own, `CasualRoundScreen`. */}
           {/* THE HEAD SAYS WHERE THE EVENT IS (S3): its name and its phase, the same word the card, the track and What's next use. */}
-          <h1 className="page-title">{next ? `${event.name.trim() || "Untitled tournament"} · ${next.phaseWord}` : event.name}</h1>
+          {!homeCard && <h1 className="page-title">{next ? `${event.name.trim() || "Untitled tournament"} · ${next.phaseWord}` : event.name}</h1>}
         </div>
         {/**
          * ONE PRIMARY ON THE SCREEN, and the lifecycle wins it when it has
@@ -893,6 +1102,9 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
         {(() => {
           // Not a Reopen: on a finished tournament the result leads, and reopening is a remedy.
           const lifecycleLeads = isAdmin && !!nextAction && nextAction.kind !== "reopen";
+          // On the new Home the one filled press is the Dock's, where a Dock is drawn for this person. A member has none, so the
+          // Leaderboard is her filled press when there are standings to show (the UI/UX Lead's ruling 7, 28 Dec 2026).
+          const dockLeads = shown.has("home") && !!homeDockSays;
           return (
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               {mayCreate && createHere.length === 0 && (
@@ -906,7 +1118,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
                 </Link>
               )}
               {showStandings && (
-                <Link className={lifecycleLeads || createHere.length > 0 ? "btn btn-secondary" : "btn btn-primary"} href="/leaderboard">
+                <Link className={lifecycleLeads || createHere.length > 0 || dockLeads ? "btn btn-secondary" : "btn btn-primary"} href="/leaderboard">
                   <Icon name="ranking" /> Leaderboard
                 </Link>
               )}
@@ -921,33 +1133,19 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
           it. Staff only: none of it is a player's to do. */}
       {isStaff && (
         <NeedsYouNow
-          items={needsYouNow({
-            // A casual round has no committee (`reviewsScores`), so there is
-            // nothing to approve — the old tile was hidden there for the same
-            // reason. A dispute still needs settling, so it stays.
-            reviewing: reviewsScores(state.event.shape)
-              ? state.reviewing
-              : { ...state.reviewing, cards: 0, matches: 0, knockouts: 0, total: 0 },
-            // A round scored with no course: nobody else will ever say so, and its strokes may be wrong.
-            noCourse,
-            // The knockout's one round, so its line opens Score entry at that round while that is shown.
-            ...(state.stages.filter((s) => isKnockoutRound(s.type)).length === 1
-              ? { knockoutRoundId: state.stages.find((s) => isKnockoutRound(s.type))!.id }
-              : {}),
-            // A cup's next lineup — drafted and waiting, or not picked yet.
-            ...(cupDash
-              ? { cup: { sessions: cupDash.sessions.map((s) => ({ id: s.id, name: s.name, published: s.published, matches: s.matches.length })) } }
-              : {}),
-          })}
+          // On the new Home the lines are the card's own rows, under the job ("Also waiting", `HomeAlso`): this card then holds only
+          // the ready cards below, until the day body takes them (piece H5).
+          items={homeAlsoHere ? [] : waitingOnHer}
           shown={shown}
           previewMode={previewMode}
         >
           {/* ONE expression, so nothing to show is `null` and not `[null, null]`
               — NeedsYouNow hides itself only when its children are empty. */}
           {cutPreview?.held ? (
-            <CutHeldCard feederName={cutPreview.feederName} nextName={cutPreview.nextName} owed={cutPreview.owed} says={cutPreview.held.says} at={cutPreview.held.at} />
+            <CutHeldCard feederName={cutPreview.feederName} nextName={cutPreview.nextName} owed={cutPreview.owed} says={cutPreview.held.says} at={cutPreview.held.at} filled={!shown.has("home")} />
           ) : cutPreview ? (
             <CutReadyCard
+              filled={!shown.has("home")}
               owed={cutPreview.owed}
               stays={cutPreview.stays}
               ask={cutPreview.ask}
@@ -963,9 +1161,10 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
               notStarted={cutPreview.notStarted}
             />
           ) : cutNow ? (
-            <CutOutOfStepCard cut={cutNow} />
+            <CutOutOfStepCard cut={cutNow} filled={!shown.has("home")} />
           ) : readyToClose ? (
             <RoundReadyCard
+              filled={!shown.has("home")}
               stageId={readyToClose.stageId}
               roundName={readyToClose.roundName}
               allInWords={readyToClose.allInWords}
@@ -981,10 +1180,10 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
           next job in every tournament this person runs at the club, in the
           order they fall due, each with the button that does it — buttons only
           for somebody who may (`canEdit`). */}
-      {home && <WhatsNext jobs={home.jobs} mayAct={home.mayAct} openEventId={session.eventId} />}
+      {!asideOn && othersList}
 
       {/* WHAT IT COUNTS FOR (journey decision 10a): a medal in no season is missing from the table and nothing said so. */}
-      {home?.mayAct && home.season && (
+      {home?.mayAct && home.season && !homeCard && (
         <p className="text-muted" data-counts-for="" style={{ fontSize: 13, margin: "0 0 16px", lineHeight: 1.5, overflowWrap: "anywhere" }}>
           {home.season} <Link href="/series">Seasons &amp; honours</Link>
         </p>
@@ -1057,7 +1256,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
           `isStaff` rather than `isAdmin`: an assistant runs the event and
           should see the state. Only an admin can change it, which is what the
           gates inside the component already say. */}
-      {isStaff && told && status && (
+      {isStaff && told && status && closing && (
         <LifecycleBar
           // The tournament this card shows: Complete and Reopen send it, so a stale tab moves nothing else (F2).
           eventId={event.id}
@@ -1069,7 +1268,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
           // Launch is pressed in the shell on every set-up screen while Home is shown, so the card draws none then (R10b).
           launchHere={!shown.has("home")}
           // Said in the Make results final box, from play over: who won a play-off for a first place somebody was level for.
-          firstPlaces={step === "play-over" ? await firstPlacesOf(state) : []}
+          firstPlaces={closing.firstPlaces}
           // Ending early, behind the card's "More" — never a Complete beside the job (the PM, 10 Nov).
           endEarly={endEarlyOf(status, jobForEndEarly)}
           isAdmin={isAdmin}
@@ -1081,15 +1280,8 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
           launchOpen={sayings?.launchOpen}
           // …and what players see the moment it is pressed: which tee sheets go out (the one publish rule).
           players={sayings?.lists.players}
-          {...(isAdmin && (await wipesOnCloseFor(event.id))
-            ? {
-                deletesOnComplete: true,
-                keepOffer: await keepItOffer(event.organizationId),
-                // The club's day in the club's words: it was the server's day, written the American way for every club.
-                // The day it is DELETED, read as the sweep reads it (`parDeletionBegins`, P1 22 Dec 2026).
-                closesOn: event.closesAt ? (await dayAtClubForEvent(event.id))(parDeletionBegins(event.closesAt, await zoneOfEvent(event.id))) : undefined,
-              }
-            : {})}
+          // The free plan's terms, an Organizer's: completing starts the days after which it is deleted (`closing`).
+          {...(closing.terms ?? {})}
           summary={{
             name: event.name,
             dates: event.dates,
@@ -1098,10 +1290,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
             // for any tournament that holds its course as a venue only.
             course: event.course || attachedVenues.join(" · "),
             format: event.format,
-            overall: overallResultLabel(
-              event.format,
-              state.stages.filter((s) => isPlayingRound(s.type)).map((s) => s.format),
-            ),
+            overall: overallWords,
             players: state.confirmed.length,
             flights: flightCount,
             rounds: state.stages.length,
@@ -1195,22 +1384,12 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
       {/* THE SHARE CARD (R10a): who can see the board, its links and the round codes, drawn here only while Home is shown;
           the Event card stops drawing them by the same key (`shareHere`, event/page.tsx). Under What's next and the
           shortcuts, because what is waiting outranks sharing; one folded line on a phone. */}
-      {isStaff && shown.has("home") && (
-        <div data-home-screen style={{ minWidth: 0 }}>
-          <ShareCard
-            settings={settings}
-            shareToken={event.shareToken}
-            rounds={state.stages.map((s) => ({ stageId: s.id, label: roundCodeName(state.stages, s), code: s.accessCode }))}
-            eventName={event.name}
-            canEdit={isAdmin}
-          />
-        </div>
-      )}
+      {!asideOn && shareCard}
 
       {/* COPY LAST EVENT (the secretary's home, 2026-10-24). Below the shortcuts:
           what is waiting today outranks the next tournament. Only for somebody
           who may copy one (`canEdit`); `cloneEvent` asks again. */}
-      {home?.mayAct && home.copyable.length > 0 && <CopyLastEvent copyable={home.copyable} today={home.today} />}
+      {home?.mayAct && home.copyable.length > 0 && <CopyLastEvent copyable={home.copyable} today={home.today} filled={!shown.has("home")} />}
 
       {/* Every number in here is derived from the field, so with no field
           they all read zero. The checklist above says what to do instead.

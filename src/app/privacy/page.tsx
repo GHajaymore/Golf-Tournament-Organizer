@@ -37,7 +37,7 @@ import { editionNote, iconSprite, landingFooter, landingNav } from "@/components
  * both follow. When a later change is described, write this day out in the entry it belonged to and give the new entry this name
  * (`every-outside-service-is-on-the-privacy-page.test.ts` holds the two together).
  */
-const PRIVACY_CHANGED_ON = "27 December 2026";
+const PRIVACY_CHANGED_ON = "28 December 2026";
 
 const PRIVACY_DESCRIPTION =
   "What TourneyHQ collects about organizers and players, why, who it is shared with, and how to have it removed.";

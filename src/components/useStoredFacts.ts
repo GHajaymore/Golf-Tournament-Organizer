@@ -67,6 +67,8 @@ export interface SeenFigures {
   isTyped: (fact: string) => boolean;
   /** A box put back to the club's figure after a refusal named it: not typed any more. */
   forget: (fact: string) => void;
+  /** Put back to `value` by hand: not typed any more, where that is the one figure seen of it and no press of it is unanswered. */
+  putBack: (fact: string, value: unknown) => void;
   /** A press of one of these went, its answer never came, and none has come since. No names: any fact. The form OWES it. */
   unsure: (...facts: readonly string[]) => boolean;
   /**
@@ -103,6 +105,10 @@ export function useSeenFigures(): SeenFigures {
       forget: (fact) => {
         seen.current.delete(fact);
         if (owed.current.delete(fact)) redraw((n) => n + 1);
+      },
+      putBack: (fact, value) => {
+        const list = seen.current.get(fact);
+        if (list?.length === 1 && text(list[0]) === text(value) && !owed.current.has(fact)) seen.current.delete(fact);
       },
       unsure: (...facts) => (facts.length === 0 ? owed.current.size > 0 : facts.some((fact) => owed.current.has(fact))),
       press: async (what, act, says) => {

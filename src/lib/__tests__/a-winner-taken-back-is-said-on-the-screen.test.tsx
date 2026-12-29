@@ -46,5 +46,5 @@ describe("the honours board", () => {
 });
 
 it("the Reopen dialog says it before the press", () => {
-  expect(readSource("src/components/LifecycleBar.tsx")).toContain("Its champion and prize winners go back to be confirmed again");
+  expect(readSource("src/components/launch/FinalConfirm.tsx")).toContain("The champion and prize winners go back to be confirmed again");
 });
