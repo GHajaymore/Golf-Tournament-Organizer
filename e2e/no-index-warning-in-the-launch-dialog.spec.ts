@@ -63,7 +63,7 @@ async function ready(
     event: { dates: "Soon", startOn: STARTS, endOn: ENDS, moneyMode: "none", ...(opts.league ? { playKind: "league" } : {}) },
   });
   // The sheet is SAVED with every entered player on it (read from the fixture): Publish to players now shows a saved sheet, so a
-  // sheet leaving somebody off would add its own "leaves out ..." row and this walk is about the no-index row coming first.
+  // sheet leaving somebody off would add its own "have no group" row and this walk is about the no-index row coming first.
   await prisma.stage.updateMany({
     where: { eventId: event.id },
     data: { teeSheet: JSON.stringify({ savedAt: new Date().toISOString(), startType: "tee", groups: [{ name: "Group 1", startHole: 1, time: "08:10", playerIds: players.map((p) => p.id) }] }) },

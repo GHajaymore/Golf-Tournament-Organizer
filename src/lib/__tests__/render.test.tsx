@@ -3700,6 +3700,17 @@ describe("printed foursome cards", () => {
     expect(render(<TeeSheetPrint {...base} groups={[]} />)).toBe("");
   });
 
+  it("RED: a group of a draft with nobody in it prints no card, and the two with players still do", () => {
+    // A draft made by hand may hold an empty group: a print skips it (28 Dec 2026). Two groups have players, so two cards.
+    const empty = { name: "Group 3", startHole: 1, time: "8:10 AM", players: [] };
+    const cards = (html: string) => html.split('class="foursome-card"').length - 1;
+    expect(cards(render(<TeeSheetPrint {...base} />)), "CONTROL: a card is counted").toBe(2);
+    const html = render(<TeeSheetPrint {...base} groups={[groups[0], empty, groups[1]]} />);
+    expect(html).toContain("M. Ndlovu");
+    expect(cards(html), "a blank card").toBe(2);
+    expect(html).not.toContain("Group 3");
+  });
+
   it("prints the club's logo beside its name", () => {
     // The card a group carries to the first tee is the club's card. The name
     // was already on it; the badge that is on the paper one was not.

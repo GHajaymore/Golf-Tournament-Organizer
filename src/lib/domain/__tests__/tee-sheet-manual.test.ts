@@ -16,6 +16,7 @@ import {
   takeBackFill,
   takeOut,
   unitsOffered,
+  type BeingMade,
   type ManualUnit,
   type ManualWorld,
 } from "../tee-sheet-manual";
@@ -62,6 +63,8 @@ function seeded(seed: number): () => number {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
+/** No picker is open on a group, and nobody is ticked. */
+const NONE: BeingMade = { group: null, ticked: [] };
 const P13 = Array.from({ length: 13 }, (_, i) => `p${String(i + 1).padStart(2, "0")}`);
 const sizes = (s: TeeSheet) => s.groups.map((g) => g.playerIds.length);
 const everybody = (s: TeeSheet) => s.groups.flatMap((g) => g.playerIds).sort();
@@ -88,6 +91,11 @@ describe("the empty sheet, and one more group", () => {
     const s = addGroup(sheetOf([["a"], ["b"], ["c"]]), "tee", opts);
     expect(slots(s)).toEqual(["Group 1|8:00 AM|1|", "Group 2|8:10 AM|1|", "Group 3|8:20 AM|1|", "Group 4|8:30 AM|1|"]);
     expect(sizes(s)).toEqual([1, 1, 1, 0]);
+  });
+  it("where a group has been taken off the middle, one more takes a time no group has: 8:00 and 8:20 are kept, so not a second 8:20", () => {
+    const two = { ...sheetOf([["a"], [], ["c"]]) };
+    const s = addGroup({ ...two, groups: [two.groups[0], two.groups[2]] }, "tee", opts);
+    expect(slots(s)).toEqual(["Group 1|8:00 AM|1|", "Group 3|8:20 AM|1|", "Group 4|8:30 AM|1|"]);
   });
   it("off two tees the fourth group is the 10th tee at the second time", () => {
     const three: TeeSheet = { ...sheetOf([["a"], ["b"], ["c"]]), startType: "split" };
@@ -262,10 +270,18 @@ describe("sides", () => {
   const w = world([blues, whites], { opponents: [[0, 1]] });
 
   it("two placed partners in different groups is a refusal that names the side; together, or one still unplaced, is not", () => {
-    const pair: ManualUnit = { ids: ["m", "n"], name: "Park & Heath" };
-    expect(sideSplitRefusal(sheetOf([["m"], ["n"]]), [pair])).toContain("Park & Heath");
+    const pair: ManualUnit = { ids: ["m", "n"], name: "Avery Park and Jamie Heath" };
+    expect(sideSplitRefusal(sheetOf([["m"], ["n"]]), [pair])).toBe("Avery Park and Jamie Heath are a side, but they are in different groups. Put them in one group.");
     expect(sideSplitRefusal(sheetOf([["m", "n"], []]), [pair])).toBeNull();
     expect(sideSplitRefusal(sheetOf([["m"], []]), [pair])).toBeNull();
+  });
+  it("RED: two sides split, or three, are counted and not named; a side that is whole is not counted", () => {
+    const side = (a: string, b: string): ManualUnit => ({ ids: [a, b], name: `zz ${a} and zz ${b}` });
+    const four = [side("a", "b"), side("c", "d"), side("e", "f"), side("g", "h")];
+    // a and b, c and d are apart; e and f, g and h are together.
+    expect(sideSplitRefusal(sheetOf([["a", "c", "e", "f"], ["b", "d", "g", "h"]]), four)).toBe("2 sides are split between groups. Put each side in one group.");
+    // And e from f.
+    expect(sideSplitRefusal(sheetOf([["a", "c", "e"], ["b", "d", "f"], ["g", "h"]]), four)).toBe("3 sides are split between groups. Put each side in one group.");
   });
   it("opposing sides two groups apart are named in one calm line; next to each other, or with no opponents, nothing is said", () => {
     const apart = sheetOf([blues.ids as string[], [], whites.ids as string[]]);
@@ -274,9 +290,173 @@ describe("sides", () => {
     expect(opponentsApartLine(apart, world([blues, whites]))).toBeNull();
   });
   it("the list of who is still to place is whole sides, not players: one side placed leaves one row of four", () => {
-    const offered = unitsOffered(sheetOf([blues.ids as string[], []]), w, []);
+    const offered = unitsOffered(sheetOf([blues.ids as string[], []]), w, [], NONE);
     expect(offered.map((u) => u.ids)).toEqual([whites.ids]);
     expect(offered[0].name).toBe("Whites");
     expect(offered[0].askedWith).toEqual([]);
+  });
+});
+
+describe("who is still to place, those who asked for each other together (brief section 8, item 10)", () => {
+  // Six players on their own, in the order they entered: a b c d e f. Every order below is written out by hand.
+  const six = "abcdef".split("");
+  const w = world(singles(six));
+  const nobody = sheetOf([[], []]);
+  const listed = (s: TeeSheet, over: ManualWorld, requests: [string, string][], making = NONE) => unitsOffered(s, over, requests, making).map((u) => u.ids.join("+")).join(" ");
+  const askedOf = (s: TeeSheet, over: ManualWorld, requests: [string, string][], id: string) => unitsOffered(s, over, requests, NONE).find((u) => u.ids.includes(id))?.askedWith;
+
+  it("where nobody asked, they are in the order they came, and `requests` cannot be forgotten", () => {
+    expect(listed(nobody, w, [])).toBe("a b c d e f");
+    expect(unitsOffered(nobody, w, [], NONE).every((u) => u.askedWith.length === 0)).toBe(true);
+    // @ts-expect-error REQUIRED: a caller says [] when nobody asked, and never leaves it out (held by the type check).
+    const forgotten = () => unitsOffered(nobody, w);
+    expect(forgotten).toBeTypeOf("function");
+  });
+  it("b asked for e: e comes up beside b, nobody else changes order, and each names the other", () => {
+    expect(listed(nobody, w, [["b", "e"]])).toBe("a b e c d f");
+    expect(askedOf(nobody, w, [["b", "e"]], "b")).toEqual(["e"]);
+    expect(askedOf(nobody, w, [["b", "e"]], "e")).toEqual(["b"]);
+    expect(askedOf(nobody, w, [["b", "e"]], "a")).toEqual([]);
+  });
+  it("whoever asked, the answer is one answer: e asked for b, or each for the other, or the same request stored twice", () => {
+    const once = unitsOffered(nobody, w, [["b", "e"]], NONE);
+    expect(unitsOffered(nobody, w, [["e", "b"]], NONE)).toEqual(once);
+    expect(unitsOffered(nobody, w, [["b", "e"], ["e", "b"]], NONE)).toEqual(once);
+    expect(unitsOffered(nobody, w, [["b", "e"], ["b", "e"]], NONE)).toEqual(once);
+  });
+  it("a chain of three: b asked for f, f asked for d, so b, d and f are together, though b and d never asked", () => {
+    const chain: [string, string][] = [["b", "f"], ["f", "d"]];
+    expect(listed(nobody, w, chain)).toBe("a b d f c e");
+    expect(["b", "d", "f"].map((id) => askedOf(nobody, w, chain, id))).toEqual([["d", "f"], ["b", "f"], ["b", "d"]]);
+  });
+  it("two pairs that cross are not run together: a with d, b with e", () => {
+    expect(listed(nobody, w, [["b", "e"], ["a", "d"]])).toBe("a d b e c f");
+  });
+  it("somebody asked for who has left is not named, brings nobody up, and joins nobody to anybody", () => {
+    // e has left the field and is out of the list; b and f each asked for e, and never for each other.
+    const without = world(singles(six.filter((x) => x !== "e")));
+    expect(listed(nobody, without, [["b", "e"], ["f", "e"]])).toBe("a b c d f");
+    expect(["b", "f"].map((id) => askedOf(nobody, without, [["b", "e"], ["f", "e"]], id))).toEqual([[], []]);
+    // The same where the list still holds their name and only the field has lost it.
+    const stale = world(singles(six), { field: new Set(without.field) });
+    expect(listed(nobody, stale, [["b", "e"], ["f", "e"]])).toBe("a b c d f");
+    // CONTROL: with e there, the three are one.
+    expect(listed(nobody, w, [["b", "e"], ["f", "e"]])).toBe("a b e f c d");
+  });
+  it("a partner already in a group is still named, is not offered again, and the middle one of a chain still joins the two left", () => {
+    expect(askedOf(sheetOf([["e"], []]), w, [["b", "e"]], "b")).toEqual(["e"]);
+    expect(listed(sheetOf([["f"], []]), w, [["b", "f"], ["f", "e"]])).toBe("a b e c d");
+  });
+  it("a request inside a side is nothing to say; one to another side brings the whole side up", () => {
+    const sides: ManualUnit[] = [
+      { ids: ["m1", "m2"], name: "zz Park & Heath" },
+      { ids: ["n1", "n2"], name: "zz Marsh & Field" },
+      { ids: ["o1", "o2"], name: "zz Ford & Bridge" },
+    ];
+    const own = unitsOffered(nobody, world(sides), [["m1", "m2"]], NONE);
+    expect(own.map((u) => u.askedWith)).toEqual([[], [], []]);
+    expect(listed(nobody, world(sides), [["m2", "o1"]])).toBe("m1+m2 o1+o2 n1+n2");
+  });
+  it("whatever was asked, everybody with no group is offered once and nobody else is", () => {
+    for (let seed = 1; seed <= 200; seed += 1) {
+      const rng = seeded(seed);
+      const one = () => six[Math.floor(rng() * 6)];
+      const requests = Array.from({ length: 1 + (seed % 5) }, (): [string, string] => [one(), one()]);
+      const placed = one();
+      const offered = unitsOffered(sheetOf([[placed], []]), w, requests, NONE);
+      expect(offered.flatMap((u) => u.ids).sort(), JSON.stringify(requests)).toEqual(six.filter((x) => x !== placed));
+      for (const u of offered) expect(u.askedWith, "asked with themselves, or somebody twice").toEqual([...new Set(u.askedWith)].filter((x) => x !== u.ids[0]));
+    }
+  });
+  it("RED: e's partner is already in the group being made, so e is the first offered", () => {
+    // Group 1 has b in it, and b asked for e: with b placed e is next to go, before a, c, d and f.
+    expect(listed(sheetOf([["b"], []], ["b"]), w, [["b", "e"]], { group: 0, ticked: [] })).toBe("e a c d f");
+  });
+});
+
+/**
+ * WHOEVER FILL LEAVES OUT IS COUNTED (28 Dec 2026). A figure of 0 says "there is a place for everybody": said while somebody is left
+ * out, she is told nothing is wrong and Publish refuses her. So after Fill either nobody is left out, or a group is said to be short.
+ * A side of more than four is no part of this: no group takes it, and it is said in words of its own.
+ */
+describe("groupsShort is never 0 with somebody left out", () => {
+  const opts = { firstTee: "08:00", interval: 10, holes: 18 };
+
+  it("RED R6: the Blues are placed by hand with the groups either side of them taken, and the Whites who play them have no place", () => {
+    const blues: ManualUnit = { ids: ["b1", "b2", "b3"], name: "zz Blues" };
+    const whites: ManualUnit = { ids: ["w1", "w2", "w3"], name: "zz Whites" };
+    const w = world([blues, whites, ...singles(["k", "l", "m", "n"])], { opponents: [[0, 1]] });
+    // Group 4 is empty and is not beside Group 2.
+    const s = sheetOf([["k", "l"], ["b1", "b2", "b3"], ["m", "n"], []], ["k", "l", "b1", "b2", "b3", "m", "n"]);
+    const { left } = fillTheRest(s, w, seeded(1));
+    expect(left.length === 0 || groupsShort(s, w) > 0, `${left} left out, and ${groupsShort(s, w)} more groups are asked for`).toBe(true);
+  });
+
+  /** Sides of one to four in any mix, some of them against each other, some placed by hand: 1,500 of them, each from its own seed. */
+  const mixed = (seed: number, hands: boolean) => {
+    const rng = seeded(seed);
+    const pick = (n: number) => Math.min(n - 1, Math.floor(rng() * n));
+    const units: ManualUnit[] = Array.from({ length: 2 + pick(8) }, (_, u) => ({ ids: Array.from({ length: 1 + pick(4) }, (_, i) => `zz${u}-${i}`), name: `zz side ${u}` }));
+    const opponents: [number, number][] = [];
+    // Two that fit one group are one unit, so only the bigger pairs are opponents.
+    for (let i = 0; i + 1 < units.length; i += 2) if (units[i].ids.length + units[i + 1].ids.length > 4 && pick(3) > 0) opponents.push([i, i + 1]);
+    const w = world(units, { opponents, size: 2 + pick(3) });
+    let s = emptyGroupsFor(w, "tee", opts);
+    if (hands) {
+      for (const u of units.filter(() => pick(2) === 0)) {
+        const put = placeUnit(s, u.ids, pick(s.groups.length), w);
+        if (put.ok) s = put.sheet;
+      }
+    }
+    const { left } = fillTheRest(s, w, seeded(seed + 7));
+    return { left, short: groupsShort(s, w), says: `seed ${seed}: sides of ${units.map((u) => u.ids.length)}, ${w.size}s, against ${JSON.stringify(opponents)}, by hand ${s.byHand}: ${left.length} left out` };
+  };
+  const seeds = Array.from({ length: 1500 }, (_, i) => i + 1);
+
+  it.each([
+    ["on the empty sheet the app itself makes", false],
+    ["RED R6: with some sides placed by hand", true],
+  ])("%s", (_, hands) => {
+    const wrong = seeds.map((n) => mixed(n, hands)).filter((r) => r.left.length > 0 && r.short === 0);
+    expect(wrong.slice(0, 4).map((r) => r.says), `${wrong.length} of ${seeds.length}`).toEqual([]);
+  });
+  it("CONTROL: the sweep meets sheets where Fill places everybody, and sheets where it asks for a group", () => {
+    const all = seeds.map((n) => mixed(n, true));
+    expect(all.filter((r) => r.left.length === 0).length).toBeGreaterThan(300);
+    expect(all.filter((r) => r.left.length > 0 && r.short > 0).length).toBeGreaterThan(100);
+  });
+});
+
+/** Rows of the correction, each worked on paper from the groups written in it (28 Dec 2026). */
+describe("the groups Fill starts from, and who is next", () => {
+  const opts = { firstTee: "08:00", interval: 10, holes: 18 };
+  const side = (name: string, n: number): ManualUnit => ({ ids: Array.from({ length: n }, (_, i) => `${name}${i + 1}`), name: `zz ${name}` });
+
+  it("five in pairs, in threes: a pair, and a pair with the odd one, are two groups and not three", () => {
+    expect(emptyGroupsFor(world([side("a", 2), side("b", 2), side("c", 1)], { size: 3 }), "tee", opts).groups).toHaveLength(2);
+  });
+  it("three play two and two play three: the sheet it starts from is never a group short", () => {
+    // Each side whole and beside the side it plays. Packed as 3, 2 + 2, 3 by the automatic draw; whatever Fill makes of it, all ten go out.
+    const w = world([side("a", 3), side("b", 2), side("c", 2), side("d", 3)], { opponents: [[0, 1], [2, 3]] });
+    const start = emptyGroupsFor(w, "tee", opts);
+    expect(groupsShort(start, w)).toBe(0);
+    expect(fillTheRest(start, w, seeded(1)).left).toEqual([]);
+  });
+  it("two sides whose opponents are placed each go beside their own, and neither takes the only place the other has", () => {
+    // Group 2 plays a, Group 4 plays b; Groups 1 and 3 are empty. b can only go to Group 3, so a goes to Group 1.
+    const [a, b, x, y] = [side("a", 3), side("b", 3), side("x", 3), side("y", 3)];
+    const w = world([a, b, x, y], { opponents: [[0, 2], [1, 3]] });
+    const placed = [...x.ids, ...y.ids];
+    const s = sheetOf([[], [...x.ids], [], [...y.ids]], placed);
+    expect(groupsShort(s, w)).toBe(0);
+    expect(fillTheRest(s, w, seeded(1)).sheet.groups.map((g) => g.playerIds)).toEqual([a.ids, x.ids, b.ids, y.ids]);
+  });
+  it("b is ticked for the group being made and asked for e: the two of them come first, before a", () => {
+    const w = world(singles("abcdef".split("")));
+    const names = (ticked: string[]) => unitsOffered(sheetOf([[], []]), w, [["b", "e"]], { group: 0, ticked }).map((u) => u.name).join(" ");
+    expect(names([])).toBe("a b e c d f");
+    expect(names(["b"])).toBe("b e a c d f");
+    // Ticked, and nobody asked for them: the list does not move under her finger.
+    expect(names(["d"])).toBe("a b e c d f");
   });
 });

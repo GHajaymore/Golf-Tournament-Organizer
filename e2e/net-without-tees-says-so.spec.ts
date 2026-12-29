@@ -37,15 +37,18 @@ test("a net medal on a course with no tees: the rail and Launch both say scores 
   await dropClub(mark);
   const club = await makeClub(mark);
   try {
-    const { event, stages } = await makeEvent(club, "Spring Medal", {
+    const { event, stages, players } = await makeEvent(club, "Spring Medal", {
       status: "draft",
       stages: [{ playedOn: "2099-06-12", scoringBasis: "net" }],
       players: 4,
-      // Money answered and a tee sheet saved, so the only warnings left are the flights and the tees:
+      // Money answered and a tee sheet saved with everybody on it, so the only warnings left are the flights and the tees:
       // the launch dialog shows three in full, and the tees one must be among them (`launchRows`).
       event: { dates: "Jun 12", moneyMode: "none", customYards: JSON.stringify(new Array(18).fill(380)) },
     });
-    await prisma.stage.updateMany({ where: { eventId: event.id }, data: { teeSheet: JSON.stringify({ groups: [] }) } });
+    await prisma.stage.updateMany({
+      where: { eventId: event.id },
+      data: { teeSheet: JSON.stringify({ savedAt: new Date().toISOString(), startType: "tee", groups: [{ name: "Group 1", startHole: 1, time: "08:00", playerIds: players.map((p) => p.id) }] }) },
+    });
     // The course carries its card (so nothing is held for want of one) and one RATED tee.
     const course = await prisma.course.create({
       data: {

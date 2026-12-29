@@ -23,6 +23,7 @@ const sheet: TeeSheet = {
     { name: "Group 3", startHole: 1, time: "8:20 AM", playerIds: ["h", "i"] },
     { name: "Group 4", startHole: 1, time: "8:30 AM", playerIds: ["j", "k", "l", "m"] },
   ],
+  byHand: [],
 };
 const field = new Set("abcdefghijklm".split(""));
 const ids = (s: TeeSheet) => s.groups.map((g) => g.playerIds.join(""));
@@ -224,13 +225,13 @@ describe("the draft", () => {
 describe("which slots have begun — told the club's day and wall clock", () => {
   const cards = new Set(["k"]);
   it("a group whose time has come on the round's day is teed off; a card in locks its group; nothing before the day", () => {
-    const at = (day: string, minutes: number) => slotLocks(sheet, { roundDay: "2026-11-12", now: { day, minutes }, cardsIn: cards });
+    const at = (day: string, minutes: number) => slotLocks(sheet, { roundDay: "2026-11-12", now: { day, minutes }, cardsIn: cards, shown: true });
     expect(at("2026-11-12", 8 * 60 + 10)).toEqual({ 0: "Group 1 teed off at 8:00 AM.", 1: "Group 2 teed off at 8:10 AM.", 3: "Group 4 has a card in." });
     expect(at("2026-11-11", 23 * 60)).toEqual({ 3: "Group 4 has a card in." });
     expect(Object.keys(at("2026-11-13", 0))).toEqual(["0", "1", "2", "3"]);
   });
   it("no round day marks nobody teed off", () => {
-    expect(slotLocks(sheet, { roundDay: "", now: { day: "2026-11-12", minutes: 900 }, cardsIn: new Set() })).toEqual({});
+    expect(slotLocks(sheet, { roundDay: "", now: { day: "2026-11-12", minutes: 900 }, cardsIn: new Set(), shown: true })).toEqual({});
   });
 });
 
@@ -264,10 +265,10 @@ describe("what may move in a round: the screen and the server are held to one an
 });
 
 describe("the field of a sheet is one service's answer, asked by the page and by the move", () => {
-  it("the page and the three writers that count a group's room (place, move, publish) call sheetFieldFor, and none re-derives attendance", () => {
+  it("the page and the four writers that judge a sheet by its field (save, place, move, publish) call sheetFieldFor, and none re-derives attendance", () => {
     const action = readSource("src", "app", "actions", "tee-sheet.ts");
     const page = readSource("src", "app", "(app)", "foursomes", "page.tsx");
-    expect(action.match(/sheetFieldFor\(session\.eventId, stageId\)/g)?.length).toBe(3);
+    expect(action.match(/sheetFieldFor\(session\.eventId, stageId\)/g)?.length).toBe(4);
     expect(page).toMatch(/sheetFieldFor\(session\.eventId, stage\.id\)/);
     expect(page).not.toMatch(/resolveAttendance\(/);
   });

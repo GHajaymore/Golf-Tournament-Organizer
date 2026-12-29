@@ -24,7 +24,7 @@ import { PrismaClient } from "@prisma/client";
  *   11b                                                                     the dialog said so, with the names, before the press
  *   12   the launch with all placed and one empty group                     the sheet goes; every player keeps their time
  *   13   a draft with an empty group saved over a SHOWN sheet               hidden; its players told once
- *   14   the same once a group has a card in                                refused in `shownSheetStays`'s words
+ *   14   the same once a group has a card in                                refused: the round has scores (main's own sentence)
  *   15   an unshown draft on the morning, its first group empty             not locked: a player goes in; the settle removes it
  *   16   the same with players in it (ruling 3: the clock starts nobody)    not locked: a player moves out
  *   16b  ... with one card in                                               locked, "has a card in"
@@ -318,14 +318,21 @@ describe("the field is the round's own (rows 6 and 8)", () => {
         const t = await prisma.team.create({ data: { eventId, stageId: pairs, name: `${MARK} Side ${"ABCDEF"[s]}` } });
         for (const [k, n] of [2 * s + 1, 2 * s + 2].entries()) await prisma.teamMember.create({ data: { teamId: t.id, playerId: p[n], position: k } });
       }
-      // Side A's two (1 and 2) are split over Groups 1 and 2; everybody is placed and no group is over four.
+      // Side A's two (1 and 2) are split over Groups 1 and 2, and so are Side C's; everybody is placed and no group is over four.
       const split = [[1, 3, 4, 5], [2, 6, 7, 8], [9, 10, 11, 12]];
+      // Sides B (3 and 4) and D (7 and 8) are whole; C (5 and 6) is split as well, so the sentence counts two.
+      const TWO_SPLIT = "2 sides are split between groups. Put each side in one group.";
+      // Side A alone: 5 and 6 are together in Group 2, and 8 goes with 7 to Group 3.
+      const oneSplit = [[1, 3, 4], [2, 5, 6], [7, 8, 9, 10], [11, 12]];
+      const A_SPLIT = `${MARK} Ilse Marrow and ${MARK} Odo Fennick are a side, but they are in different groups. Put them in one group.`;
       const draft = await saveTeeSheet(pairs, sheet(split), false, "");
       expect(draft.ok, "a draft that splits a side was stored").toBe(false);
-      expect(draft.error).toContain(`${MARK} Side A`);
+      expect(draft.error).toBe(TWO_SPLIT);
       const shown = await saveTeeSheet(pairs, sheet(split), true, "");
       expect(shown.ok).toBe(false);
-      expect(shown.error).toContain(`${MARK} Side A`);
+      expect(shown.error).toBe(TWO_SPLIT);
+      expect(await saveTeeSheet(pairs, sheet(oneSplit), false, "")).toEqual({ ok: false, error: A_SPLIT });
+      expect(await saveTeeSheet(pairs, sheet(oneSplit), true, "")).toEqual({ ok: false, error: A_SPLIT });
       expect((await row(pairs)).teeSheet, "a refused save wrote").toBe("");
       // The control: every side whole.
       expect(await saveTeeSheet(pairs, sheet(FULL), false, "")).toEqual({ ok: true });
@@ -441,13 +448,13 @@ describe("a draft over a shown sheet goes through the one way a sheet is hidden 
     expect(pushed.keys).toHaveLength(12);
   });
 
-  it("row 14: once a group has a card in, the same draft is refused in the words of a shown sheet that stays, and nothing is written or sent", async () => {
+  it("row 14: once a group has a card in, the round has scores, so the same draft is refused in the words main says for that press, and nothing is written or sent", async () => {
     await put(sheet(FULL), true);
     await prisma.scorecard.create({ data: { eventId, stageId, playerId: p[1], strokes: JSON.stringify(Array(18).fill(5)), status: "entered" } });
     const before = await row();
     expect(await saveTeeSheet(stageId, sheet(NINE_AND_AN_EMPTY), false, SAVED)).toEqual({
       ok: false,
-      error: "Group 1 has a card in. The tee sheet stays shown once a group has started. To change a group that has not started, open this page again.",
+      error: "Round 1 has scores, so its tee sheet stays published. Correct the times on the sheet instead: only the players whose time changes are sent it.",
     });
     expect(await row()).toEqual(before);
     expect(pushed.keys).toEqual([]);
@@ -613,18 +620,18 @@ describe("the launch never shows a part-built sheet and is never refused over on
     const event = await prisma.event.findUniqueOrThrow({ where: { id: m.eventId } });
     const said = await publishSayingsFor({ eventId: m.eventId, told: read, settings: settingsOf(event) });
     const first = said.launchOpen.warnings[0]?.says ?? "";
-    expect(first.startsWith("Round 1's tee times are not sent yet: 3 players have no group."), `the dialog's first warning was: ${first}`).toBe(true);
     // The three with no group are the tenth, eleventh and twelfth to enter.
-    for (const name of ["Cato Wren", "Edda Quill", "Lorcan Pym"]) expect(first).toContain(`${MARK} ${name}`);
-    expect(first, "somebody who has a group was named").not.toContain(`${MARK} Sunniva Brae`);
+    expect(first).toBe(`Round 1: ${MARK} Cato Wren, ${MARK} Edda Quill and ${MARK} Lorcan Pym have no group. Put each in a group, then publish Round 1's tee times.`);
+    // And how many, under what players see the moment she publishes.
+    expect(said.lists.players.map((x) => x.text)).toContain("Round 1's tee times are not published: 3 players have no group.");
 
     // THE PRESS.
     const before = await row(m.r1);
-    expect(await publishToPlayersNow(m.eventId, AT)).toMatchObject({ ok: true, published: [] });
+    expect(await publishToPlayersNow(m.eventId, AT)).toMatchObject({ ok: true, published: [], said: "Published to players. Round 1's tee times are not published: 3 players have no group." });
     expect((await prisma.event.findUniqueOrThrow({ where: { id: m.eventId } })).status).toBe("live");
     expect(await row(m.r1), "the part-built sheet was shown or rewritten").toEqual(before);
     expect(before.teeSheetPublished).toBe(false);
-    expect(pushed.keys, "a tee-time notice went out for a sheet that was not sent").toEqual([]);
+    expect(pushed.keys, "a tee-time notice went out for a sheet that was not published").toEqual([]);
   });
 
   it("row 12 (and the control for row 11): all twelve placed and one empty group: the sheet goes, each player keeps their time, and the twelve are told once", async () => {

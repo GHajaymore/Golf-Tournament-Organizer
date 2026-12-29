@@ -33,6 +33,8 @@ const PIECES = {
   "The club's is shown, and it is not": { owner: "whoever builds Part 2 of the lost-score fix, with the Golf Product Lead's words", aim: "8 Jan 2027", latest: "15 Jan 2027", run: true },
   /** Golf's ruling 4b (25 Dec 2026), MEDIUM: a single match stopped part-way is made final without a word. Nobody is named first, and the money is right. */
   "Ruling 4b, a single match stopped part-way": { owner: "whoever builds K8", aim: "20 Jan 2027", latest: "20 Jan 2027", run: true },
+  /** Main session, 28 Dec 2026: a knockout's or a cup's sheet asks for everybody confirmed, not only for the players its matches name. */
+  "Tee times, a knockout's or a cup's sheet": { owner: "whoever builds the Tee times change", aim: "15 Jan 2027", latest: "15 Jan 2027", run: true },
 } as const;
 type Piece = keyof typeof PIECES;
 type Parked = { piece: string; under: string; rows: string[] };

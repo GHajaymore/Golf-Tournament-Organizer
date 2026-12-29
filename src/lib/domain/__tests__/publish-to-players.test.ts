@@ -44,6 +44,7 @@ const r = (id: string, n: number, teeSheetSaved: boolean | null, teeSheetPublish
   label: `Round ${n}`,
   teeSheetSaved,
   teeSheetPublished,
+  teeSheetUnplaced: 0,
 });
 
 const FOUR = [r("r1", 1, true), r("r2", 2, false), r("r3", 3, null), r("r4", 4, true)];
@@ -128,25 +129,58 @@ describe("what players are told", () => {
     expect(answer).toEqual({ ok: true, publishSheets: [], noSheet: [], tells: [{ key: "message", text: PUBLISH_SENDS_NOTHING }] });
   });
 
+  it("a sheet that stays back is said to be not published, with how many have no group, alone and beside a round that goes out", () => {
+    const part = { ...r("r1", 1, true), teeSheetUnplaced: 3 };
+    const line = (rounds: PublishRound[]) => {
+      const answer = publishToPlayers({ status: "draft", launchRefusal: null, rounds });
+      return answer.ok ? answer.tells[0].text : answer.refusal;
+    };
+    expect(line([part])).toBe("Round 1's tee times are not published: 3 players have no group.");
+    expect(line([{ ...part, teeSheetUnplaced: 1 }])).toBe("Round 1's tee times are not published: 1 player has no group.");
+    expect(line([part, { ...r("r2", 2, true), teeSheetUnplaced: 1 }])).toBe("Round 1's tee times are not published: 3 players have no group. Round 2's tee times are not published: 1 player has no group.");
+    expect(line([part, r("r2", 2, true)])).toBe("Tee times go out for Round 2. Round 1's tee times are not published: 3 players have no group.");
+  });
+
   it("two rounds waiting are named together", () => {
     const answer = publishToPlayers({ status: "draft", launchRefusal: null, rounds: [r("a", 1, true), r("b", 2, false), r("c", 3, false)] });
     expect(answer.ok && answer.tells[0].text).toBe("Tee times go out for Round 1. Round 2 and Round 3 have no tee sheet saved, so their times wait.");
   });
 });
 
-/** WHO IS LEFT OFF (the Golf Product Lead, 9 Dec, point 4): named, as a warning the press goes ahead over. */
-describe("players a sheet going out leaves with no tee time", () => {
-  it("names them, round by round, with the screen that puts it right; nobody left off says nothing", () => {
+/** WHO HAS NO GROUP (the Golf Product Lead, 9 Dec, point 4, and ruling 1 of 28 Dec): named, as a warning the press goes ahead over. */
+describe("players a saved sheet gives no group", () => {
+  it("names them, round by round, with the screen that puts it right; where everybody has a group it says nothing", () => {
     expect(leftOffWarning([], "Tee times")).toBeNull();
     expect(leftOffWarning([{ label: "Round 1", names: [] }], "Tee times")).toBeNull();
     expect(leftOffWarning([{ label: "Round 1", names: ["zz Ilsa"] }, { label: "Round 2", names: [] }], "Tee times")).toEqual({
-      says: "Round 1's tee sheet leaves out zz Ilsa, so that player has no tee time.",
+      says: "Round 1: zz Ilsa has no group. Put them in a group, then publish Round 1's tee times.",
       fix: "Place them on Tee times",
       href: "/foursomes",
       screen: "Tee times",
       afterLaunch: "open",
     });
-    expect(leftOffWarning([{ label: "", names: ["zz Ilsa", "zz Teo"] }], "Tee times")?.says).toBe("The tee sheet leaves out zz Ilsa and zz Teo, so they have no tee time.");
+    expect(leftOffWarning([{ label: "", names: ["zz Ilsa", "zz Teo"] }], "Tee times")?.says).toBe("zz Ilsa and zz Teo have no group. Put each in a group, then publish the tee times.");
+  });
+});
+
+/** The names are counted off by hand: the first five, then how many more (the ruling on the words, 28 Dec 2026). */
+describe("the players with no group are named, five of them at most", () => {
+  const nine = ["Ash", "Bea", "Cal", "Dot", "Eli", "Fay", "Gus", "Hal", "Ivy"].map((x) => `zz ${x}`);
+  const says = (n: number) => leftOffWarning([{ label: "Round 1", names: nine.slice(0, n) }], "Tee times")?.says;
+  const then = "Put each in a group, then publish Round 1's tee times.";
+  it("RED: four and five are all named", () => {
+    expect(says(4)).toBe(`Round 1: zz Ash, zz Bea, zz Cal and zz Dot have no group. ${then}`);
+    expect(says(5)).toBe(`Round 1: zz Ash, zz Bea, zz Cal, zz Dot and zz Eli have no group. ${then}`);
+  });
+  it("RED: of six and of nine, the first five and then 1 more, and 4 more", () => {
+    expect(says(6)).toBe(`Round 1: zz Ash, zz Bea, zz Cal, zz Dot, zz Eli and 1 more have no group. ${then}`);
+    expect(says(9)).toBe(`Round 1: zz Ash, zz Bea, zz Cal, zz Dot, zz Eli and 4 more have no group. ${then}`);
+  });
+  it("RED: two rounds are said one after the other, each with its own players and its own times to publish", () => {
+    const both = leftOffWarning([{ label: "Round 1", names: nine.slice(0, 2) }, { label: "Round 2", names: nine.slice(2, 3) }], "Tee times");
+    expect(both?.says).toBe(
+      "Round 1: zz Ash and zz Bea have no group. Put each in a group, then publish Round 1's tee times. Round 2: zz Cal has no group. Put them in a group, then publish Round 2's tee times.",
+    );
   });
 });
 
@@ -160,6 +194,12 @@ describe("what is said once it is done", () => {
     expect(publishedSaid([], [r("r1", 1, true, true)])).toBe("Published to players. Tee times were already out.");
     expect(publishedSaid([], [r("r1", 1, false)])).toBe("Published to players. No tee sheet is saved yet, so nobody has a tee time.");
     expect(publishedSaid([], [r("r1", 1, null)])).toBe("Published to players.");
+  });
+  it("a sheet that stays back is said to be not published, alone and beside the ones that went, and is never called no sheet", () => {
+    const part = { ...r("r1", 1, true), teeSheetUnplaced: 3 };
+    const waits = "Round 1's tee times are not published: 3 players have no group.";
+    expect(publishedSaid([], [part])).toBe(`Published to players. ${waits}`);
+    expect(publishedSaid([{ label: "Round 2" }], [part, r("r2", 2, true, true)])).toBe(`Published to players. Tee times are out for Round 2. ${waits}`);
   });
 });
 
@@ -186,13 +226,11 @@ describe("a saved sheet with players in no group stays unsent", () => {
     expect(answer.tells.find((t) => t.key === "message")?.text).toBe(PUBLISH_SENDS_NOTHING);
     expect(answer.tells.map((t) => t.text).join(" ")).not.toContain("go out");
   });
-  it("the dialog's line says the times are not sent and how many have no group, then the names", () => {
+  it("the dialog's warning names who has no group, and says to put them in one and then publish", () => {
     const three = leftOffWarning([{ label: "Round 1", names: ["zz Cato", "zz Edda", "zz Lorcan"] }], "Tee times");
-    expect(three?.says.startsWith("Round 1's tee times are not sent yet: 3 players have no group.")).toBe(true);
-    for (const name of ["zz Cato", "zz Edda", "zz Lorcan"]) expect(three?.says).toContain(name);
+    expect(three?.says).toBe("Round 1: zz Cato, zz Edda and zz Lorcan have no group. Put each in a group, then publish Round 1's tee times.");
     const one = leftOffWarning([{ label: "Round 1", names: ["zz Cato"] }], "Tee times");
-    expect(one?.says.startsWith("Round 1's tee times are not sent yet: 1 player has no group.")).toBe(true);
-    expect(one?.says).not.toContain("leaves out");
+    expect(one?.says).toBe("Round 1: zz Cato has no group. Put them in a group, then publish Round 1's tee times.");
   });
   it("GREEN: a sheet that leaves nobody out says nothing", () => {
     expect(leftOffWarning([{ label: "Round 1", names: [] }], "Tee times")).toBeNull();

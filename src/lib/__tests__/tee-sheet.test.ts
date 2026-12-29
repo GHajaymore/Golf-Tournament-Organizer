@@ -16,6 +16,7 @@ const SHEET: TeeSheet = {
     { name: "Group 1", startHole: 1, time: "8:00 AM", playerIds: ["a", "b"] },
     { name: "Group 2", startHole: 1, time: "8:10 AM", playerIds: ["c", "d"] },
   ],
+  byHand: [],
 };
 
 describe("parsing what was stored", () => {
@@ -53,27 +54,27 @@ describe("what makes a sheet publishable", () => {
   const field = new Set(["a", "b", "c", "d"]);
 
   it("passes a clean sheet", () => {
-    expect(validateTeeSheet(SHEET, field)).toEqual([]);
+    expect(validateTeeSheet(SHEET, field, "publish")).toEqual([]);
   });
 
   it("names a player drawn in two groups", () => {
     const bad = { ...SHEET, groups: [SHEET.groups[0], { ...SHEET.groups[1], playerIds: ["b", "c"] }] };
-    const problems = validateTeeSheet(bad, field);
+    const problems = validateTeeSheet(bad, field, "publish");
     expect(problems.some((p) => p.includes("both"))).toBe(true);
   });
 
   it("refuses a player outside the confirmed field", () => {
     const bad = { ...SHEET, groups: [{ ...SHEET.groups[0], playerIds: ["a", "ghost"] }] };
-    expect(validateTeeSheet(bad, field).some((p) => p.includes("confirmed field"))).toBe(true);
+    expect(validateTeeSheet(bad, field, "publish").some((p) => p.includes("confirmed field"))).toBe(true);
   });
 
   it("refuses a tee time with nobody on it", () => {
     const bad = { ...SHEET, groups: [{ ...SHEET.groups[0], playerIds: [] }] };
-    expect(validateTeeSheet(bad, field).some((p) => p.includes("nobody"))).toBe(true);
+    expect(validateTeeSheet(bad, field, "publish").some((p) => p.includes("nobody"))).toBe(true);
   });
 
   it("refuses an empty sheet", () => {
-    expect(validateTeeSheet({ ...SHEET, groups: [] }, field)).toHaveLength(1);
+    expect(validateTeeSheet({ ...SHEET, groups: [] }, new Set(), "publish")).toHaveLength(1);
   });
 });
 

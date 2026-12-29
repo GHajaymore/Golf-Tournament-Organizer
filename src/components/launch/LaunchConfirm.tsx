@@ -11,7 +11,7 @@ import { consoleUrl, type ConsoleMode } from "@/lib/console-url";
 import { inWords } from "@/lib/press-in-words";
 import { Icon } from "../Icon";
 import { RefusalLine } from "../RefusalLine";
-import { sayPublished, useDrawOnScreen } from "../next/publish-draw";
+import { sayPublished, useDrawOnScreen, useUnsavedDraw } from "../next/publish-draw";
 
 /** What the dialog's summary rows are read from: the tournament as the card or the shell knows it. */
 export interface LaunchSummary {
@@ -38,7 +38,7 @@ export interface LaunchSummary {
  *
  * THE DRAW ON THE TEE TIMES SCREEN (`publish-draw.ts`): where Round 1's groups are on the screen and not saved, the dialog says
  * so, reads its words from `drawn` (the facts as they will stand), and the press saves them first. A save the server refuses
- * publishes nothing.
+ * publishes nothing. Where somebody has no group the press saves nothing, and the dialog says that instead.
  *
  * Owns its own answer: a press the server refuses is said in the foot with the buttons, which stays put, and the dialog stays.
  * `onClose` is called on Cancel, on a click outside, and after a press that went through; what it did is then said on the screen
@@ -125,6 +125,8 @@ export function LaunchConfirm({
   const path = usePathname() ?? "";
   const offered = useDrawOnScreen();
   const draw = offered && drawn && offered.stageId === drawn.stageId ? offered : null;
+  const unsaved = useUnsavedDraw();
+  const staysUnsaved = !!drawn && unsaved === drawn.stageId;
   const launchOpen = draw && drawn ? drawn.launchOpen : asIs;
   const lists = listsAsIs && draw && drawn ? drawn.lists : listsAsIs;
   const players = draw && drawn ? drawn.lists.players : playersAsIs;
@@ -183,6 +185,11 @@ export function LaunchConfirm({
             {draw.replaces
               ? "The draw on your screen is saved first, in place of the tee sheet you saved before, and these are the times players are sent."
               : "The draw on your screen is saved first, and these are the times players are sent."}
+          </p>
+        )}
+        {staysUnsaved && (
+          <p data-draw-not-saved="" style={{ ...blockStyle, fontWeight: 600 }}>
+            Somebody has no group, so publishing does not save the changes on your screen. To keep them, press Cancel and save them first.
           </p>
         )}
         {lists ? (

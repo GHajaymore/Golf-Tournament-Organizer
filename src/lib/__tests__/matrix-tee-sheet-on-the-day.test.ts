@@ -40,7 +40,7 @@ const g = (name: string, time: string, playerIds: string[], startHole = 1, half?
   startHole,
   ...(half ? { half } : {}),
 });
-const sheet = (groups: TeeSheetGroup[]): TeeSheet => ({ savedAt: "2026-12-01T00:00:00Z", startType: "tee", groups });
+const sheet = (groups: TeeSheetGroup[]): TeeSheet => ({ savedAt: "2026-12-01T00:00:00Z", startType: "tee", groups, byHand: [] });
 
 describe("the club's own day and minute are handed in", () => {
   it("20:10Z is 9:10 on the 8th at an Auckland club: 9 x 60 + 10 = 550", () => {
@@ -261,21 +261,21 @@ describe("(g) ruled (Golf Pro ruling 2, 8 Dec): a group of five is refused at pu
   const all = new Set(["a", "b", "c", "d", "e", "f"]);
   it("publishing a five-ball is refused, naming the group, the count and the way out", () => {
     const five = sheet([g("Group 3", "8:00 AM", ["a", "b", "c", "d", "e"])]);
-    expect(validateTeeSheet(five, all)).toEqual([
+    expect(validateTeeSheet(five, new Set(["a", "b", "c", "d", "e"]), "publish")).toEqual([
       "Group 3 has 5 players. A group takes four at most. Move one to another group.",
     ]);
   });
   it("groups of two, three and four are accepted (control)", () => {
     const ok = sheet([g("Group 1", "8:00 AM", ["a", "b"]), g("Group 2", "8:10 AM", ["c", "d", "e"])]);
-    expect(validateTeeSheet(ok, all)).toEqual([]);
-    expect(validateTeeSheet(sheet([g("Group 1", "8:00 AM", ["a", "b", "c", "d"])]), all)).toEqual([]);
+    expect(validateTeeSheet(ok, new Set(["a", "b", "c", "d", "e"]), "publish")).toEqual([]);
+    expect(validateTeeSheet(sheet([g("Group 1", "8:00 AM", ["a", "b", "c", "d"])]), new Set(["a", "b", "c", "d"]), "publish")).toEqual([]);
   });
   it("a group of one is accepted (Golf Pro ruling 2: leave as is)", () => {
-    expect(validateTeeSheet(sheet([g("Group 1", "8:00 AM", ["a"])]), all)).toEqual([]);
+    expect(validateTeeSheet(sheet([g("Group 1", "8:00 AM", ["a"])]), new Set(["a"]), "publish")).toEqual([]);
   });
   it("five ids of which one is not in the field: the existing refusal only, no double message", () => {
     const s = sheet([g("Group 1", "8:00 AM", ["a", "b", "c", "d", "zz"])]);
-    expect(validateTeeSheet(s, all)).toEqual(["Group 1 includes a player who isn't in the confirmed field."]);
+    expect(validateTeeSheet(s, new Set(["a", "b", "c", "d"]), "publish")).toEqual(["Group 1 includes a player who isn't in the confirmed field."]);
   });
   it("publish and the day-of door agree: the same count refuses a fifth", () => {
     const r = placeInGroup(sheet([g("Group 1", "8:00 AM", ["a", "b", "c", "d"])]), "e", 0, all);
@@ -285,11 +285,11 @@ describe("(g) ruled (Golf Pro ruling 2, 8 Dec): a group of five is refused at pu
 
 describe("(i) control", () => {
   it("an empty sheet is refused with 'The sheet has no groups.'", () => {
-    expect(validateTeeSheet(sheet([]), new Set())).toEqual(["The sheet has no groups."]);
+    expect(validateTeeSheet(sheet([]), new Set(), "publish")).toEqual(["The sheet has no groups."]);
   });
   it("an empty group and a repeated player are each refused in words", () => {
     const s = sheet([g("Group 1", "8:00 AM", ["a"]), g("Group 2", "8:10 AM", []), g("Group 3", "8:20 AM", ["a"])]);
-    expect(validateTeeSheet(s, new Set(["a"]))).toEqual([
+    expect(validateTeeSheet(s, new Set(["a"]), "publish")).toEqual([
       "Group 2 has nobody in it.",
       "A player appears in both Group 1 and Group 3.",
     ]);

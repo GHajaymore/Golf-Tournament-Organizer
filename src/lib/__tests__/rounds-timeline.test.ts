@@ -23,7 +23,7 @@ describe("parsPlayed", () => {
 
 describe("effectLine — the effect, before it happens", () => {
   const sheet = sheetFacts({
-    savedAt: "", startType: "tee",
+    savedAt: "", byHand: [], startType: "tee",
     groups: Array.from({ length: 12 }, (_, i) => ({ name: `G${i + 1}`, startHole: 1, time: `${8 + Math.floor((i * 10) / 60)}:${String((i * 10) % 60).padStart(2, "0")}`, playerIds: ["a", "b", "c", "d"] })),
   });
   it("names players, groups and times from the SAVED sheet", () => {
@@ -37,6 +37,6 @@ describe("effectLine — the effect, before it happens", () => {
     expect(effectLine({ holes: 9, basis: "", facts: { ...sheetFacts(null), players: 0 } })).toEqual({ setting: "9 holes", outcome: "nobody entered yet" });
   });
   it("a sheet of empty groups is no sheet", () => {
-    expect(sheetFacts({ savedAt: "", startType: "tee", groups: [{ name: "G1", startHole: 1, time: "8:00", playerIds: [] }] }).hasSheet).toBe(false);
+    expect(sheetFacts({ savedAt: "", byHand: [], startType: "tee", groups: [{ name: "G1", startHole: 1, time: "8:00", playerIds: [] }] }).hasSheet).toBe(false);
   });
 });
