@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 // Plain JavaScript on purpose: the pipeline runs on a bare runner.
 import { partsFor } from "../../../scripts/qa/layers.mjs";
 import { ARITHMETIC_CORE, MUTATION_PARTS, floorCount, partLine, piecesOf } from "../../../scripts/qa/mutation-ratchet.mjs";
+import { readVerbatim } from "./source";
 
 /**
  * THE TWO NEW GUARANTEES, RUN (2026-11-12), not read as text:
@@ -16,6 +17,8 @@ import { ARITHMETIC_CORE, MUTATION_PARTS, floorCount, partLine, piecesOf } from 
  *  - the mutation ratchet's parts are added up and judged once in that verdict: a module two under its floor is a
  *    finding, and a night with a part that did not report, or reported no count, is INCOMPLETE and never clean
  *    (23 Dec 2026);
+ *  - a planned part whose machine stopped before its tests began makes the round INCOMPLETE, which the waiter re-runs a
+ *    set number of times; a layer left out on purpose, and a part whose tests began and failed, do not (24 Dec 2026);
  *  - a CI shard (scripts/ci/check-prebuilt.mjs) refuses a bundle that is missing or of another commit.
  */
 const ROOT = resolve(__dirname, "../../..");
@@ -68,7 +71,7 @@ describe("the round's verdict binds to the database suite's result", () => {
  * A nightly whose every part is in and clean, written as the parts write themselves: the core's modules are exactly
  * at their floors in mutation-baseline.json. Each test takes one thing away.
  */
-describe("the mutation ratchet's parts, in the round's verdict", () => {
+describe("the parts of a night, in the round's verdict", () => {
   const PLAN = { schedule: "nightly", countries: "all", crawl: true, target: null };
   const PER_PIECE = 200;
   const floors = JSON.parse(readFileSync(join(ROOT, "mutation-baseline.json"), "utf8")).modules as Record<string, number>;
@@ -91,8 +94,8 @@ describe("the mutation ratchet's parts, in the round's verdict", () => {
     return out;
   }
 
-  type Night = { fallen?: string; under?: number; lost?: string; says?: string; status?: object };
-  function night(suffix: string, { fallen, under, lost, says, status }: Night = {}) {
+  type Night = { fallen?: string; under?: number; lost?: string; says?: string; status?: object; leftOut?: string };
+  function night(suffix: string, { fallen, under, lost, says, status, leftOut }: Night = {}) {
     const dir = mkdtempSync(join(tmpdir(), "zz-mutation-night-"));
     dirs.push(dir);
     const all = counts(fallen, under);
@@ -105,7 +108,7 @@ describe("the mutation ratchet's parts, in the round's verdict", () => {
       }
       const line = holds ? partLine(p.id.slice("mutation-".length), Object.fromEntries(holds.map((piece) => [piece, all[piece]])), 40) : "";
       const said = p.id === lost ? [says] : line ? [line] : [];
-      const layer = { key: p.layer, ran: true, exit: 0, passed: 1, failed: 0, failures: [], flaky: 0, didNotRun: 0, hydration: 0, said, empty: false, minutes: 40, unit: "checks", partial: p.id };
+      const layer = p.id === leftOut ? { key: p.layer, ran: false, why: "left out of this run" } : { key: p.layer, ran: true, exit: 0, passed: 1, failed: 0, failures: [], flaky: 0, didNotRun: 0, hydration: 0, said, empty: false, minutes: 40, unit: "checks", partial: p.id };
       const file = join(dir, `${p.id}.json`);
       writeFileSync(file, JSON.stringify({ tag: "zz", id: p.id, round: 1, plan: PLAN, commit: "zz", app: "zz", build: "zz", minutes: 40, partial: true, layers: [layer], reach: null }));
       files.push(file);
@@ -114,7 +117,7 @@ describe("the mutation ratchet's parts, in the round's verdict", () => {
     TAGS.push(tag);
     const r = spawnSync(process.execPath, ["scripts/qa/merge.mjs", tag, ...files, "--expect-parts", "--audit=success", `--statuses=${dir}`, "--round=1", "--schedule=nightly", "--countries=all"], { cwd: ROOT, encoding: "utf8" });
     const at = (name: string) => readFileSync(join(ROOT, ".qa", "rounds", tag, name), "utf8");
-    const v = JSON.parse(at("verdict.json")) as { verdict: string; findings: string[]; infrastructure: string[]; retro: { mutation: string | null } };
+    const v = JSON.parse(at("verdict.json")) as { verdict: string; findings: string[]; infrastructure: string[]; notRun: string[]; retro: { mutation: string | null } };
     return { status: r.status, ...v, score: at("summary.md").split("\n").filter((l) => l.startsWith("**Mutation score:**")) };
   }
   const TEAM = "src/lib/domain/team.ts";
@@ -161,6 +164,36 @@ describe("the mutation ratchet's parts, in the round's verdict", () => {
     expect(n.verdict).toBe("INCOMPLETE — re-run");
     expect(n.infrastructure.some((i) => i.startsWith("mutation: ") && i.includes(CUT))).toBe(true);
     expect(n.score[0]).toContain("NOT MEASURED WHOLE: round-allowance.ts");
+  });
+
+  const JAPAN = "proof-jp-ja-JP";
+  /** What "Say what ran" wrote for that part on 24 Dec 2026: its image refused at "Initialize containers", every step after it skipped. */
+  const REFUSED = { setup: "skipped", build: "skipped", browser: "skipped", run: "skipped" };
+
+  it("a planned part refused its image is the machine's: INCOMPLETE, and the waiter re-runs it, at most twice", () => {
+    expect(planned.map((p) => p.id), "CONTROL: that part is planned").toContain(JAPAN);
+    const n = night("refused", { lost: JAPAN, status: REFUSED });
+    expect([n.verdict, n.status, n.findings, n.notRun]).toEqual(["INCOMPLETE — re-run", 4, [], []]);
+    expect(n.infrastructure).toEqual([expect.stringMatching(new RegExp(`^part ${JAPAN}: did not run — its machine stopped before its tests began`))]);
+    // The waiter's own words, read: the verdict it re-runs, and the attempts after which it stops.
+    const waiter = readVerbatim(".github/workflows/round-waiter.yml");
+    const reruns = /^\s+([A-Z]+)\*\)\s*$/m.exec(waiter)?.[1];
+    expect(reruns).toBe("INCOMPLETE");
+    expect(n.verdict.startsWith(reruns!)).toBe(true);
+    const below = Number(/if: .*conclusion == 'failure' && github\.event\.workflow_run\.run_attempt < (\d+)\s*$/m.exec(waiter)?.[1]);
+    expect([1, 2, 3, 4].filter((attempt) => attempt < below), "the attempts it re-runs after").toEqual([1, 2]);
+  });
+
+  it("a layer left out on purpose is CLEAN, BUT NOT ALL OVER, and is not re-run", () => {
+    const n = night("left-out", { leftOut: JAPAN });
+    expect([n.verdict, n.status, n.findings, n.infrastructure]).toEqual(["CLEAN, BUT NOT ALL OVER", 3, [], []]);
+    expect(n.notRun).toEqual([`${JAPAN}: left out of this run`]);
+  });
+
+  it("a part whose tests began and failed with no result is for a person, never re-run until it passes", () => {
+    const n = night("broke", { lost: JAPAN, status: { setup: "success", build: "success", browser: "success", run: "failure" } });
+    expect([n.verdict, n.status, n.infrastructure]).toEqual(["CLEAN, BUT NOT ALL OVER", 3, []]);
+    expect(n.notRun).toContain(`part ${JAPAN} never reported: its tests began, failed, and wrote no result`);
   });
 
   it("a part that ended well and gave no count cannot read as clean", () => {

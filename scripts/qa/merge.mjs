@@ -23,9 +23,9 @@
  * left out or could not run. That is never rounded up to CLEAN.
  *
  * WHAT MAKES IT "INCOMPLETE — re-run" (2026-10-23): no finding, but a part that
- * never got as far as testing because of the MACHINE — the runner lost, the
- * browser not installed, the build not downloaded, a registry not reached
- * (`infra.mjs` lists exactly which). That is not evidence about the app either
+ * never got as far as testing because of the MACHINE — the runner lost, an
+ * image refused, the browser not installed, the build not downloaded, a registry
+ * not reached (`infra.mjs` lists exactly which). That is not evidence about the app either
  * way, so it is neither NOT CLEAN nor CLEAN; the waiter re-runs those parts.
  * `--statuses=<dir>` is where the parts' `job-status.json` files are.
  *
@@ -152,7 +152,7 @@ if (flag("expect-parts")) {
     if (have.has(p.id)) continue;
     const machine = infraReason(statuses.get(p.id));
     if (machine) infrastructure.push(`part ${p.id}: did not run — ${machine}`);
-    else missing.push(`part ${p.id} never reported`);
+    else missing.push(`part ${p.id} never reported: its tests began, failed, and wrote no result`);
   }
 } else if (parts.some((p) => p.partial)) {
   missing.push("this was a part of a round, not a round");
