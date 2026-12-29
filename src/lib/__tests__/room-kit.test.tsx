@@ -8,7 +8,7 @@ import { declarationsOf, over, resolve, toHex } from "./token-contrast";
 import { Choice, Tick } from "@/components/room/Choice";
 import { Customise } from "@/components/room/Customise";
 import { BLOCKED_LINE, Dock } from "@/components/room/Dock";
-import { CHANGE_LOST, CHANGE_UNSURE, FIXED_WHILE_OPEN, RoomCard, type Room, type RowSave } from "@/components/room/RoomCard";
+import { CHANGE_LOST, CHANGE_UNSURE, FIXED_WHILE_OPEN, RoomCard, RoomWithNoRows, useRoom, type Room, type RowSave } from "@/components/room/RoomCard";
 import { RoomState } from "@/components/room/RoomState";
 import { SetupRow, rowStateOf, type SetupRowProps } from "@/components/room/SetupRow";
 import { MARK_WORDS } from "@/components/setup/SetupField";
@@ -570,6 +570,30 @@ describe("Dock: one primary and one line", () => {
     expect(out).toMatch(/<button[^>]*aria-disabled="true"[^>]*>\s*Publish to players/);
     expect(out).toContain("The tees are not chosen yet.");
     expect(out).toMatch(/href="\/event"[^>]*>Choose the tees</);
+  });
+
+  it("the outlined presses handed in are drawn before the filled one, and not while a row is open (Home's Dock)", async () => {
+    const SECOND = <button type="button" className="r-second">See entries</button>;
+    const out = html(room(null, { dock: <Dock line={null} press={{ label: "Go to Entries", href: "/registration" }} second={SECOND} /> }));
+    expect(out).toMatch(/<div class="r-two"><button type="button" class="r-second">See entries<\/button><a class="c-primary" href="\/registration">Go to Entries<\/a><\/div>/);
+    expect(primariesIn(out)).toBe(1);
+    // Outlined presses alone still make a dock; with none handed in the markup is what it was.
+    expect(html(room(null, { dock: <Dock line={null} press={null} second={SECOND} /> }))).toMatch(/<div class="r-two"><button type="button" class="r-second">See entries<\/button><\/div>/);
+    const plain = html(room(null, { dock: <Dock line={null} press={{ label: "Go to Entries", href: "/registration" }} /> }));
+    expect(plain).not.toContain("r-two");
+    expect(html(room(null, { dock: <Dock line={null} press={{ label: "Go to Entries", href: "/registration" }} second={null} /> }))).toBe(plain);
+    // A row open: its Save and Cancel, and nothing of the second.
+    drawn = await pressable(room(row(), { saves: { tees: save() }, dock: <Dock line={null} press={null} second={SECOND} /> }));
+    expect(drawn.text()).toContain("See entries");
+    drawn.press(drawn.button("Change Tees"));
+    expect(drawn.text()).not.toContain("See entries");
+  });
+
+  it("a room with no rows lets a Dock stand, and adds no element; a Dock with no room still throws", () => {
+    const out = html(<RoomWithNoRows><Dock line={null} press={{ label: "Go to Entries", href: "/registration" }} /></RoomWithNoRows>);
+    expect(out).toMatch(/^<div class="r-dock" data-dock="">/);
+    expect(out).toContain('<a class="c-primary" href="/registration">Go to Entries</a>');
+    expect(() => html(<Dock line={null} press={{ label: "x" }} />)).toThrow(/outside a RoomCard/);
   });
 
   it("with nothing to say and nothing to press it is not drawn", () => {

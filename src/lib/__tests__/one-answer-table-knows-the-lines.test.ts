@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { jobOf, type JobKey } from "../../../e2e/one-answer-table";
-import { eventNext, type NextJob } from "../domain/event-next";
+import { eventNext, nextOnHome, type NextJob } from "../domain/event-next";
 import { pressOf } from "../domain/next-press";
 import { tournamentStatus, type TournamentFacts } from "../domain/tournament-status";
 import {
@@ -32,10 +32,11 @@ import { readSource } from "./source";
 const SPECS = ["one-answer.ts", "one-answer-table.ts", "one-answer-every-state.spec.ts", "one-answer-families.spec.ts"];
 const SHELL = ["EventRail.tsx", "RailNow.tsx", "StopMark.tsx", "ConsoleFrame.tsx", "MoreSheet.tsx", "PhoneBar.tsx", "PhoneFoot.tsx", "TopBar.tsx", "shell.css", "phone.css"];
 
-/** The app's side: what writes `ls-` (the track) and `sh-` (the frame) classes. */
+/** The app's side: what writes `ls-` (the track), `sh-` (the frame) and `h-` (the job in the new Home's card, K7 H2) classes. */
 const written = [
   readSource("src", "components", "LifecycleStepper.tsx"),
   readSource("src", "components", "lifecycle-stepper.css"),
+  readSource("src", "components", "home", "HomeJob.tsx"),
   ...SHELL.map((f) => readSource("src", "components", "shell", f)),
 ].join("\n");
 
@@ -43,11 +44,13 @@ const written = [
 const isWritten = (cls: string) => new RegExp(`(^|[^a-z0-9-])${cls}(?![a-z0-9-])`).test(written);
 
 describe("the classes the one-answer walk looks for", () => {
-  const asked = [...new Set(SPECS.flatMap((f) => [...readSource("e2e", f).matchAll(/\.((?:ls|sh)-[a-z-]+)/g)].map((m) => m[1])))].sort();
+  const asked = [...new Set(SPECS.flatMap((f) => [...readSource("e2e", f).matchAll(/\.((?:ls|sh|h)-[a-z-]+)/g)].map((m) => m[1])))].sort();
 
   it("the search reads the walk's own selectors", () => {
     expect(asked.length, asked.join(" ")).toBeGreaterThanOrEqual(12);
-    expect(asked).toContain("ls-now-text");
+    // The job is read in Home's card, and the stepper's Now is looked for so that it is not said twice (it was read by `ls-now-text`).
+    expect(asked).toContain("h-job");
+    expect(asked).toContain("ls-now");
     expect(asked).toContain("sh-rail");
   });
 
@@ -62,8 +65,8 @@ describe("the classes the one-answer walk looks for", () => {
 
 /** The keys of the walk's table that tell the truth about a job of the machine. A job with no entry here fails by name. */
 const ACCEPTED: Partial<Record<NextJob["key"], readonly JobKey[]>> = {
-  // A wait says what it waits for: the entries closing, or the round.
-  waiting: ["wait", "entries"],
+  // A wait says what it waits for: the entries closing, the round, or Resume play while play is suspended.
+  waiting: ["wait", "entries", "resume"],
   // Scoring: how many cards are in, or only that the round is being played.
   cards: ["score", "wait"],
   close: ["close"],
@@ -112,6 +115,13 @@ describe("the one-answer table names the job of every line the machine says", ()
     expect(want, `the line "${job.text}" (${job.key}) reads as ${got ?? "no job"}`).toContain(got);
   });
 
+  it("play suspended on the round's own day: the new Home's line is Resume play's, as the button above it is", () => {
+    const c = cellOf("stroke", "live", (f) => ({ ...f, playSuspended: true }))!;
+    const n = eventNext({ status: c.status, facts: c.next, today: TODAY, day })!;
+    expect(jobOf(n.job.text), "CONTROL: every other reader still says the cards").toBe("score");
+    expect(jobOf(nextOnHome(n).job.text)).toBe("resume");
+  });
+
   /**
    * THE FINISH, REFUSED (the cup walk, 18 Dec 2026). The track's Now line is then the machine's refusal, and the card draws the refused
    * button with the same sentence under it. "Approve or correct them on Score entry" was read by the room it names, so one job read as two.
@@ -152,7 +162,8 @@ describe("the one-answer table names the job of every line the machine says", ()
       ["Round 1 · 1 of 4 sides in", "score"],
       ["Round 1 has no scores in yet", "score"],
       ["Round 1 is part played. It can be closed once the last match is finished", "wait"],
-      ["Play is suspended in Round 1. Resume play when the course is ready", "wait"],
+      ["Play is suspended in Round 1. Resume play when the course is ready", "resume"],
+      ["Resume play", "resume"],
       ["Round 2 has no date, so players cannot see when they play.", "day"],
       // A league held on a round (#1837, `heldRoundWords`): a match still out is its scores; every match over is its close.
       ["Round 1: 5 of 6 matches finished. Round 2 opens when the last one is in, or when you close Round 1.", "score"],

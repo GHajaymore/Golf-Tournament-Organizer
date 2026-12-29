@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { readSource } from "./source";
-import { alertsOffWords, consoleOffersPlayStop } from "@/lib/domain/play-status";
+import { alertsOffWords, consoleOffersPlayStop, consoleOffersResume } from "@/lib/domain/play-status";
 import { PLAY_STATUS_PROBE, PLAY_STATUS_REFRESH_MS } from "@/components/PlayStatusFrame";
 
 /**
@@ -76,6 +76,20 @@ describe("the rule: when the console offers to stop play", () => {
     expect(offered("admin", "live", false, false)).toBe(true);
   });
 
+  it("Resume play is what is offered exactly while play is suspended, to whoever could stop it, whatever the step", () => {
+    for (const viewRole of ["admin", "assistant", "player", "guest", ""]) {
+      for (const casualRound of [false, true]) {
+        expect(consoleOffersResume({ viewRole, suspended: false, casualRound }), `${viewRole}, play is on`).toBe(false);
+        // The control is drawn (`offered`, on any step at all) and it is in its suspended half: that is Resume play.
+        for (const step of ["setting-up", "live", "play-over", "completed", null]) {
+          expect(consoleOffersResume({ viewRole, suspended: true, casualRound }), `${viewRole} on ${step}`).toBe(offered(viewRole, step, true, casualRound));
+        }
+      }
+    }
+    expect(consoleOffersResume({ viewRole: "admin", suspended: true, casualRound: false }), "CONTROL").toBe(true);
+    expect(consoleOffersResume({ viewRole: "assistant", suspended: true, casualRound: false }), "CONTROL").toBe(true);
+  });
+
   it("the shell asks it with the event's shape — the casual round is the rule's, not the caller's", () => {
     expect(readSource("src/components/ConsolePlayStatus.tsx")).toMatch(/casualRound:\s*isMatch\(event\.shape\)/);
   });
@@ -140,7 +154,10 @@ describe("one mount: the console's shell", () => {
     const route = readSource("src/app/api/console-play-status/route.ts");
     expect(route, "the probe takes an argument").toMatch(/export async function GET\(\)/);
     expect(route).toMatch(/session\.role !== "admin" && session\.role !== "assistant"/);
-    expect(route).toMatch(/where: \{ id: session\.eventId \}, select: \{ playSuspendedAt: true \}/);
+    // The status rides with the timestamp, because a completed tournament is not suspended (`suspendedSince`, Golf's ruling 4).
+    expect(route).toMatch(/where: \{ id: session\.eventId \}, select: \{ status: true, playSuspendedAt: true \}/);
+    expect(route).toMatch(/since: suspendedSince\(event\)\?\.toISOString\(\) \?\? ""/);
+    expect(route, "the probe reads the column by itself").not.toMatch(/event\?\.playSuspendedAt/);
     expect(route).not.toMatch(/export async function (POST|PUT|PATCH|DELETE)/);
   });
 
@@ -264,7 +281,10 @@ describe("one mount: the console's shell", () => {
       .filter((f) => !f.includes("/__tests__/"))
       .filter((f) => writes(readSource(f)));
     // The control: the action file is found, so an empty answer would be a blind sweep, not a pass.
-    expect(writers, "a second place writes a suspension").toEqual(["src/app/actions/play-status.ts"]);
+    // Two since Golf's ruling 4 (28 Dec 2026): the action pair, and completing or reopening a tournament, which only ever ENDS one.
+    expect(writers, "another place writes a suspension").toEqual(["src/app/actions/play-status.ts", "src/app/actions/tournament.ts"]);
+    const statusDoor = readSource("src/app/actions/tournament.ts").match(/\bplaySuspendedAt\s*:\s*[^,}\s]+/g) ?? [];
+    expect(statusDoor.filter((w) => !/:\s*true$/.test(w)), "the status door starts a suspension, or ends it some other way").toEqual(["playSuspendedAt: null"]);
     expect(writes("prisma.event.update({ where, data: { note: x, playSuspendedAt: now } })"), "CONTROL: another spelling").toBe(true);
     expect(writes("select: { playSuspendedAt: true }"), "CONTROL: a read is not a write").toBe(false);
   });

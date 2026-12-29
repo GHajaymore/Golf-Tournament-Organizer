@@ -230,10 +230,10 @@ describe("its sheet of styles", () => {
     expect(readSource("src/components/shell/PhoneFoot.tsx")).toContain('className="sp-foot mobile-only no-print sh-frame"');
   });
 
-  it("the publish box is mounted where the club's colours are set, at both presses", () => {
+  it("the publish box is mounted where the club's colours are set, by the one piece of code every press calls", () => {
     const src = readSource("src/components/next/NowPress.tsx");
-    expect(src.match(/createPortal\(/g)).toHaveLength(2);
-    expect(src.match(/: <PanelLoading \/>,\s*themed\(\),\s*\)/g)).toHaveLength(2);
+    expect(src.match(/createPortal\(/g)).toHaveLength(1);
+    expect(src.match(/: <PanelLoading \/>,\s*themed\(\),\s*\)/g)).toHaveLength(1);
     expect(src).toContain('document.getElementById("club-theme") ?? document.body');
     expect(readSource("src/app/(app)/layout.tsx")).toContain('id="club-theme"');
   });

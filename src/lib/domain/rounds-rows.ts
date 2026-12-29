@@ -115,12 +115,17 @@ export function roundOwesDay(st: Pick<TournamentStatus, "rounds">, r: { id: stri
   return !isKnockoutRound(r.type) && st.rounds.some((x) => x.id === r.id && x.needs.some((n) => n.key === "date"));
 }
 
+/** What a round is, as its own line answers: "Stroke play, 18 holes". Asked by the round's line, "Every week", and the Publish box's Round line. */
+export function roundAnswer(r: Pick<CardRound, "type" | "format" | "holes">, weekly: boolean): string {
+  return `${playSaid(r, weekly)}, ${holesSaid(r.holes)}`;
+}
+
 /** A round's own line. */
 export function roundFace(r: CardRound, x: { locale: string; weekly: boolean }): Face {
   const day = r.playedOn ? held(shortDate(r.playedOn, x.locale)) : "";
   const by = r.deadline && /^\d{4}-\d{2}-\d{2}$/.test(r.deadline) ? held(shortDate(r.deadline, x.locale)) : "";
   const when = isKnockoutRound(r.type) ? (by ? `Play each match by ${by}` : "") : day || (by ? `Play by ${by}` : "No day yet");
-  const answer = `${playSaid(r, x.weekly)}, ${holesSaid(r.holes)}`;
+  const answer = roundAnswer(r, x.weekly);
   return face({
     value: r.dayOwed ? "" : `${r.type}|${r.format}|${r.holes}|${r.nine}|${r.playedOn}|${r.course}`,
     answer,
@@ -168,8 +173,13 @@ function singlesSaid(words: string): [share: string, gets: string] {
   return [share.split(", set by")[0], gets];
 }
 
+/** What the Allowance line reads of a round: asked by the card, and by the Publish box's Allowance line, which holds no more of a round than this. */
+export type AllowanceRound = Pick<CardRound, "format" | "type" | "scoringBasis" | "terms" | "standardAllowance" | "allowance"> & {
+  team: Pick<NonNullable<CardRound["team"]>, "allowanceOverridden" | "sharesOverridden"> | null;
+};
+
 /** The share of a handicap that counts. A gross round gives no strokes, so it has no line. */
-export function allowanceFace(r: CardRound): Face | null {
+export function allowanceFace(r: AllowanceRound): Face | null {
   if (isGross(r) || isManualFormat(r.format)) return null;
   const source = allowanceFrom(r);
   if (isSingles(r)) {
@@ -205,7 +215,7 @@ const COUNTBACK = "Countback: ";
 const SHARED = " A tie after that is shared.";
 
 /** Level on a round of cards: the countback, as the terms print it. */
-export function strokeTiesFace(r: CardRound): Face | null {
+export function strokeTiesFace(r: Pick<CardRound, "terms" | "type" | "format">): Face | null {
   const said = term(r, "Ties");
   if (!roundIsStroke(r.type, r.format) || isManualFormat(r.format) || !said.startsWith(COUNTBACK)) return null;
   return face({ value: STANDARD, answer: "Countback", detail: capital(said.slice(COUNTBACK.length).replace(SHARED, "")), dflt: { value: STANDARD, source: "standard" } });
@@ -587,7 +597,7 @@ export function everyFace(rounds: readonly CardRound[], x: { weekly: boolean }):
   const usual = mostCommon([...rounds].map((r) => `${r.format}|${r.holes}`));
   const like = rounds.find((r) => `${r.format}|${r.holes}` === usual) ?? rounds[0];
   const unit = x.weekly ? "weeks" : "rounds";
-  return face({ value: usual, answer: `${playSaid(like, x.weekly)}, ${holesSaid(like.holes)}`, detail: kinds.size > 1 ? `Some ${unit} differ` : held(`${rounds.length} ${unit}`) });
+  return face({ value: usual, answer: roundAnswer(like, x.weekly), detail: kinds.size > 1 ? `Some ${unit} differ` : held(`${rounds.length} ${unit}`) });
 }
 
 /** Which rounds "every round" may still change: not finished, no score in, and not today's once the event is published. */

@@ -45,6 +45,7 @@ function homeOf(awaiting: number, homeShown = true): string {
     enabled: status.nextAction!.enabled,
     refusal: status.nextAction!.disabledBecause,
     wayOut: status.nextAction!.wayOut,
+    box: null,
   };
   const press = { mayPress: true, archived: null, homeShown, publish, previewMode: null, shut: [] };
   const t: TournamentJobFacts = { eventId: "e1", name: summary.name, awaitingApproval: awaiting, entriesClose: "", nextSheet: null, board: null, status, startOn: f.startOn, endOn: f.endOn };
@@ -59,15 +60,11 @@ function homeOf(awaiting: number, homeShown = true): string {
 const controls = (html: string, words: string) => (html.match(new RegExp(String.raw`<(button|a)\b[^>]*>(?:(?!</\1>)[\s\S])*?${words}(?:(?!</\1>)[\s\S])*?</\1>`, "g")) ?? []);
 
 describe("a draft with an entry waiting", () => {
-  it("draws 'Approve entries' as the one primary button, and one Launch tournament beside it that is not primary", () => {
+  it("Home shown: neither the frame's stepper nor the status card draws a press on Home (its own Dock holds them: 'Approve entries' filled, Publish outlined, `home-dock.test.ts`)", () => {
     const html = homeOf(1);
-    const approve = controls(html, "Approve entries");
-    expect(approve, html).toHaveLength(1);
-    expect(approve[0]).toContain("btn-primary");
-    expect(approve[0]).toContain('href="/registration');
-    const launch = controls(html, "Publish to players");
-    expect(launch, html).toHaveLength(1);
-    expect(launch[0]).not.toContain("btn-primary");
+    expect(controls(html, "Approve entries"), html).toHaveLength(0);
+    expect(controls(html, "Publish to players"), html).toHaveLength(0);
+    expect(html).not.toContain("btn-primary");
   });
   it("Home not shown: the card itself draws Launch as the secondary button beside 'Approve entries', so Launch is still one press away", () => {
     const html = homeOf(1, false);
@@ -79,7 +76,7 @@ describe("a draft with an entry waiting", () => {
     expect(launch[0]).not.toContain("btn-primary");
   });
   it("CONTROL: with nobody waiting, Launch is the only press and is the primary", () => {
-    const html = homeOf(0);
+    const html = homeOf(0, false);
     expect(controls(html, "Approve entries")).toHaveLength(0);
     expect(controls(html, "Publish to players")).toHaveLength(1);
   });

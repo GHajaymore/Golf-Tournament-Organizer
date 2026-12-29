@@ -26,8 +26,8 @@ const PINNED: [label: string, file: string][] = [
   ["Save & publish", "src/components/FoursomeMaker.tsx"],
   ["Publish the tee sheet", "src/components/FoursomeMaker.tsx"],
   ["Publish to players", "src/lib/domain/launch-words.ts"],
-  ["Make results final", "src/components/LifecycleBar.tsx"],
-  ["Reopen tournament", "src/components/LifecycleBar.tsx"],
+  ["Make results final", "src/lib/domain/event-next.ts"],
+  ["Reopen tournament", "src/components/launch/FinalConfirm.tsx"],
   ["Import scores", "src/components/EntryModes.tsx"],
   ["Suspend play now", "src/components/PlayStatusControl.tsx"],
   ["Start this game", "src/components/ContestsClient.tsx"],
@@ -119,6 +119,16 @@ describe("the guide says how a knockout is drawn as the create screen does", () 
     expect(row, "the guide has no row for a knockout").toBeDefined();
     expect(row?.[1]).toContain("Drawn by handicap, lowest first");
     expect(row?.[1]).toContain(KNOCKOUT_DRAW_LINE.replace("The draw: ", "Drawn "));
+  });
+});
+
+describe("the guide's Weather step", () => {
+  it("says that completing the tournament ends a suspension", () => {
+    const weather = GUIDE_STEPS.flatMap((s) => s.blocks)
+      .flatMap((b): readonly unknown[] => ("items" in b ? b.items : []))
+      .filter((i) => typeof i === "string" && i.startsWith("**Weather**"));
+    expect(weather).toHaveLength(1);
+    expect(weather[0]).toContain("Completing the tournament ends a suspension by itself: nobody is told to play on");
   });
 });
 

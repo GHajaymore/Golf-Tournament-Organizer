@@ -1,11 +1,12 @@
 import { test, expect } from "./coverage";
 import { ScoreEntryPage } from "./console/scoreEntry";
-import { statusCard } from "./end-early";
+import { homeDock, homeJobSays } from "./console/home";
 import { consoleUrl } from "../src/lib/console-url";
 import { prisma, makeClub, dropClub, makeEvent, returnCard, signIn, dayIn } from "./rounds-fixture";
 
 /**
- * CLOSING A ROUND FROM THE DASHBOARD'S STATUS CARD, WHILE SCORE ENTRY IS SHOWN (B106, from the PE re-check of R12). The card's
+ * CLOSING A ROUND FROM HOME'S ONE PRESS, WHILE SCORE ENTRY IS SHOWN (B106, from the PE re-check of R12). Where the new Home is
+ * shown the press is the Dock's filled link in Home's card (K7, H2); it was the status card's, and is still on today's Home. The card's
  * "Close Round 1" used to open Rounds & formats, where the redesigned screen no longer draws the tick. While Score entry is
  * shown the card sends the secretary to Score entry's "Close Round 1" section at the same round, in the same preview; with it
  * not shown, the card still opens Rounds & formats (`lifecycle-stepper.spec.ts`, the control). Walked as the secretary does:
@@ -46,8 +47,9 @@ test.describe("@redesign the status card closes a round on Score entry", () => {
       await signIn(context, baseURL!, club, eventId);
       const page = await context.newPage();
       await page.goto(consoleUrl("/dashboard", "build"));
-      const press = statusCard(page).getByRole("link", { name: /Close Round 1/ });
+      const press = homeDock(page).getByRole("link", { name: /Close Round 1/ });
       await expect(press).toBeVisible();
+      await expect(press, "Close Round 1 is not Home's one filled press").toHaveClass(/c-primary/);
       // Where the press leads is read from the page, never assumed: Score entry, at this round, inside the preview.
       await expect(press).toHaveAttribute("href", new RegExp(`^/entry\\?.*round=${stageId}`));
       await expect(press).toHaveAttribute("href", /build=1/);
@@ -68,8 +70,9 @@ test.describe("@redesign the status card closes a round on Score entry", () => {
       await page.getByRole("heading", { level: 1, name: "Score entry" }).waitFor({ state: "visible" });
       await expect(screen.closeLine()).toContainText("is closed");
       await page.goto(consoleUrl("/dashboard", "build"));
-      await expect(statusCard(page)).toBeVisible();
-      await expect(statusCard(page).getByRole("link", { name: /Close Round 1/ })).toHaveCount(0);
+      // The job is drawn before anything is said absent from the page.
+      await expect(homeJobSays(page)).toBeVisible();
+      await expect(page.locator("main").getByRole("link", { name: /Close Round 1/ })).toHaveCount(0);
     } finally {
       await context.close();
     }
@@ -129,7 +132,7 @@ test.describe("@redesign the every-card-is-in card closes a round on Score entry
       await expect.poll(() => closedAt(stageId), { message: "the tick did not close the round" }).not.toBeNull();
 
       await page.goto(consoleUrl("/dashboard", "build"));
-      await expect(statusCard(page)).toBeVisible();
+      await expect(homeJobSays(page)).toBeVisible();
       await expect(page.getByRole("region", { name: "The round is ready to close" })).toHaveCount(0);
     } finally {
       await context.close();

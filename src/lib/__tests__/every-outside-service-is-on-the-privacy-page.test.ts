@@ -26,6 +26,9 @@ import { readSource, readVerbatim, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
  * A new host or a new dependency fails here until somebody decides which it is. An entry whose
  * host or package is gone fails too, so the tables cannot rot into a list that matches nothing.
  *
+ * And one that has neither a host nor a package: the browser's own speech recognition, which may send
+ * the recording to the browser's maker. It is found by its name in `lib/dictation.ts`.
+ *
  * Not swept: a host built at run time from configuration (the database URL, a Sentry DSN, a
  * club's own logo address) or written without its scheme. Those are named by their package or
  * their purpose, not their host.
@@ -155,6 +158,12 @@ describe("every outside service the app talks to is named on the privacy page", 
     ];
     const missing = [...new Set(names)].filter((name) => !list.includes(name));
     expect(missing, `named in this test but not in "Who else sees it" on ${PRIVACY}`).toEqual([]);
+  });
+
+  it("the speech service a browser uses is named while the app can listen", () => {
+    // CONTROL: the app still listens. If it stops, this row and the page's line both go.
+    expect(readSource("src/lib/dictation.ts")).toMatch(/\bSpeechRecognition\b/);
+    expect(processorList()).toContain("speech service");
   });
 
   it("the day it last changed is written once, and the newest change and the foot of the page both read it", () => {

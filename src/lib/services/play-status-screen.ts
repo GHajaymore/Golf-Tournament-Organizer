@@ -34,7 +34,7 @@ export async function playStatusForScreen(screen: PlayScreen): Promise<PlayStatu
   if (!eventId) return { suspended: false, note: "", eventId: null };
   const event = await prisma.event.findUnique({
     where: { id: eventId },
-    select: { playSuspendedAt: true, playSuspendedNote: true },
+    select: { status: true, playSuspendedAt: true, playSuspendedNote: true },
   });
   return { ...playStatusOf(event), eventId };
 }

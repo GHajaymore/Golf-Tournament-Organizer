@@ -25,6 +25,8 @@ const LIGHT: Array<{ file: string; never: string[] }> = [
   // `lifecycle-track` put +40 to +47 KB on the dashboard, score entry and the leaderboard (CI run 48682880814; the PE's W1/W2).
   { file: "src/components/LifecycleStepper.tsx", never: ["@/lib/domain/lifecycle-track", "@/lib/domain/event-next", "@/lib/nav"] },
   { file: "src/components/next/NowPress.tsx", never: ["@/lib/domain/lifecycle-track", "@/lib/domain/event-next", "@/lib/nav"] },
+  // What the layout hands Home's Dock (K7, H2): on every console page, so React and types only.
+  { file: "src/components/next/now-facts.tsx", never: ["./NowPress", "@/components/next/NowPress", "@/lib/console-url", "@/lib/domain/event-next", "@/lib/nav"] },
   // The desktop frame (RD-15): the arrangement is worked out on the server (`nav-shell.ts`) and only its answer is sent.
   { file: "src/components/shell/ConsoleFrame.tsx", never: ["@/lib/nav", "@/lib/nav-shell", "@/lib/nav-lifecycle", "@/lib/domain/console-merges"] },
   { file: "src/components/shell/EventRail.tsx", never: ["@/lib/nav", "@/lib/nav-shell", "@/lib/nav-lifecycle", "@/lib/domain/lifecycle-track", "@/lib/domain/event-next"] },

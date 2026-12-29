@@ -230,7 +230,8 @@ describe("said once", () => {
   });
 
   it("Home and a room with its own foot say what is next themselves: the rail has no Now block there, and keeps the mark", () => {
-    for (const here of ["/dashboard", ...DOCKED_ROOMS]) {
+    expect(DOCKED_ROOMS, "CONTROL: Home is one of them").toContain("/dashboard");
+    for (const here of DOCKED_ROOMS) {
       const html = draw(setUp, here);
       expect(html, here).not.toContain('class="sh-now"');
       expect(html.match(/<li[^>]*aria-current="step"/g), here).toHaveLength(1);

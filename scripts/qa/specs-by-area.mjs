@@ -322,6 +322,8 @@ export const AREAS = {
       "e2e/whats-next-close-follows-score-entry.spec.ts",
       // S3: the home's head says "<event> · <phase>", and a waiting event is a quiet line that says the same day as the card.
       "e2e/home-head-says-the-phase.spec.ts",
+      // K7 H2: the new Home has one filled press, in its Dock, and Publish opens its box from there (a phone; the engineer's preview).
+      "e2e/home-one-press.spec.ts",
       // R12 gate 1 F3 and F4: the archive's words on Score entry; no currency figure on Results before completion.
       "e2e/score-entry-and-results-gate-one.spec.ts",
       // S5b: Score entry shows the card first on a phone (hole 1 on the first screen at 393x851, tools after the card, no sideways scroll at 320).

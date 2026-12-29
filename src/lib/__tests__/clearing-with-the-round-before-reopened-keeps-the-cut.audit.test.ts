@@ -159,7 +159,7 @@ describe("Round 1 unmarked after its cut, then Round 2 cleared", () => {
     const t = await cutThenReopened();
     await clearRoundScores(t.r2);
     await type(t, t.r2, 1, BIRDIE);
-    expect(await completeAnyway((yes) => setEventStatus(t.eventId, "completed", true, yes))).toEqual({ ok: false, error: REFUSED });
+    expect(await completeAnyway((yes) => setEventStatus(t.eventId, "completed", true, yes))).toEqual({ ok: false, error: REFUSED, wayOut: { says: "Open Rounds & formats", href: "/stages" } });
     expect(await stands(t)).toEqual({ status: "live", closed: [false, false] });
 
     // The way out it names: the five are in the round, and it completes with only the sixth cut.

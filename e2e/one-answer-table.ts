@@ -4,7 +4,7 @@
  * COUPLING: it must hold every line the machine (`eventNext`) says in the cells of the state sweep. Held by
  * `src/lib/__tests__/one-answer-table-knows-the-lines.test.ts`: a line reworded there without this table fails that test, not the walk.
  */
-export type JobKey = "entries" | "strokes" | "settle" | "guests" | "lineup" | "draw" | "publish" | "day" | "wait" | "score" | "close" | "final" | "award" | "none";
+export type JobKey = "resume" | "entries" | "strokes" | "settle" | "guests" | "lineup" | "draw" | "publish" | "day" | "wait" | "score" | "close" | "final" | "award" | "none";
 
 /**
  * Most specific first. Every surface goes through this table and no other.
@@ -14,6 +14,8 @@ export type JobKey = "entries" | "strokes" | "settle" | "guests" | "lineup" | "d
  * which is its way out, so it is matched here, ahead of `score`: read by the room it names, one job reads as two (the cup, #1832).
  */
 export const JOBS: Array<{ key: JobKey; re: RegExp }> = [
+  // Play is suspended: the button above every screen, and the job's own line ("Play is suspended in Round 1. Resume play when ...").
+  { key: "resume", re: /Resume play/i },
   { key: "final", re: /Make results final|results not released|waiting to be signed off|no result to complete|make the cut again/i },
   { key: "award", re: /Award prizes|Winners (&|and) money|\bprizes? to award\b/i },
   // A league held on a round with every match over (`heldRoundWords`): its one press closes it. Before "score", whose words it shares.

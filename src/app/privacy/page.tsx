@@ -190,7 +190,8 @@ export default async function PrivacyPage() {
         <p>
           One cookie signs you in and keeps you signed in. It holds a signed reference to your
           account and the time you signed in, and nothing else. A second, similar cookie is used when a player joins a round with
-          a code instead of an account.
+          a code instead of an account. Another remembers for up to 400 days that you have signed in on
+          this browser before, so that a new one can be asked for a code.
         </p>
         <p>They are not used to track you between sites or to build a profile.</p>
       </Section>
@@ -240,6 +241,11 @@ export default async function PrivacyPage() {
             notifications on. Each notice goes through the service that device&rsquo;s browser uses
             (Google&rsquo;s, Apple&rsquo;s, Microsoft&rsquo;s or Mozilla&rsquo;s), encrypted so that the service cannot
             read it.
+          </li>
+          <li>
+            <strong>Your browser&rsquo;s speech service</strong> — only when somebody presses the
+            microphone to say a score or a question. The browser may send the recording to its maker
+            (Google or Apple, for example) to turn it into words. We receive only the words.
           </li>
           <li>
             <strong>Zippopotam.us</strong> — to fill in the town when an organizer types a course in
@@ -367,7 +373,9 @@ export default async function PrivacyPage() {
           <strong>{PRIVACY_CHANGED_ON}:</strong> four more services are listed. Each was already in use
           and should have been listed when it began: Resend, which delivers our email; Twilio, which
           delivers texts; the push service a browser uses for notifications; and Zippopotam.us, which
-          finds a town from a zip code for a course typed in by hand. Vercel&rsquo;s entry describes
+          finds a town from a zip code for a course typed in by hand. So are the speech service a browser
+          uses when somebody presses the microphone, and the cookie that remembers a browser you have
+          signed in on. Vercel&rsquo;s entry describes
           the bot check it makes when somebody signs up. And the course form&rsquo;s &ldquo;Use my
           current location&rdquo; button is removed: until this change, pressing it sent the
           device&rsquo;s latitude and longitude, with its IP address, to BigDataCloud to find a town.

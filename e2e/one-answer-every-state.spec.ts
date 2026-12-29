@@ -10,18 +10,20 @@ import { addDays } from "../src/lib/domain/round-dates";
  *
  * WRITTEN FROM THE DECIDED SEQUENCE AND AJAY'S ACCEPTANCE, NOT FROM THE BUILD. The pure half is
  * `one-answer-in-every-state.test.ts` (cells over `eventNext`); this is the half a person sees: the redesigned
- * dashboard (`/dashboard?stepper=1&build=1`) as the secretary, at seven states of one medal —
+ * dashboard (`/dashboard?stepper=1&build=1`) as the secretary, at eight states of one medal —
  *
  *   S1 set up        entries open, closing in the future
  *   S1b no sheet     entries closed, no tee sheet saved: a sheet nobody made holds nothing, so the job is Publish
  *   S2 ready         entries closed, the draw saved, nothing published
  *   S3 upcoming      published, the round's day six days ahead in the CLUB's zone
  *   S4 live          the round's day today: 2 of 8 cards in, then all 8 in
+ *   S4b suspended    play suspended with 2 of 8 cards in: Resume play is the one filled press, and score entry is outlined
  *   S5 round closed  play over, results not final
  *   S6 final         (a) a prize offered, not awarded  (b) the prize awarded
  *
- * and at each one these must name ONE next job: the track's Now stop, the home's head (where it names a job), the status
- * card, and the primary button. What's next is not one of them: it lists the OTHER events (the open one is filtered out
+ * and at each one these must name ONE next job: the job said in Home's card under the track's Now stop, the home's head (where
+ * it names a job), the Dock's line (where it says anything), and the filled press (K7, H2: they were the track's Now line, the
+ * status card and its button; `one-answer.ts` says where each went). What's next is not one of them: it lists the OTHER events (the open one is filtered out
  * since #954), so a line there for this event is a finding. Beside that:
  *
  *   - the count says "of N" with N the required stops DRAWN in its group, optional stops counted apart;
@@ -106,12 +108,15 @@ test("one answer at every state: set up, ready, upcoming, live, round closed, fi
       const shown = `${r.trackNowText} ${r.cardText}`;
       if (/\bLive\b/i.test(shown)) findings.push(`S3 upcoming: "Live" is said six days before the round: "${shown.slice(0, 160)}"`);
     });
-    await expect(page.getByRole("region", { name: "Where this tournament is" })).toBeVisible();
+    // The track is drawn: the stepper's on a phone, the rail's on a computer (its frame hides the stepper on the new Home).
+    await expect(page.locator(".ls:visible, .sh-rail:visible").first()).toBeVisible();
     const suspend = await page.getByRole("button", { name: /Suspend play/i }).count();
     if (suspend > 0) findings.push("S3 upcoming: Suspend play is offered before the club's day");
-    // An absence counts only where the places it could stand in are drawn.
-    await expect(page.locator(".ls .ls-now-text, .ls .ls-now-kick").first()).toBeVisible();
-    const liveWord = await page.locator(".tag, .ls-chip, .ls-now-kick, .ls-title, .ls-now-text").filter({ hasText: /^\s*Live\b/i }).count();
+    // An absence counts only where the places it could stand in are drawn: on the new Home (K7, H2) the phase is the band's chip
+    // and the job is Home's card (they were the status card's tag and the stepper's Now box, which are not drawn there).
+    await expect(page.locator("main [data-home-phase]")).toBeVisible();
+    await expect(page.locator("main #home-job")).toBeVisible();
+    const liveWord = await page.locator(".tag, .ls-chip, .ls-title, .sh-rail .sh-group, main [data-home-phase], main [data-home-kicker], main #home-job").filter({ hasText: /^\s*Live\b/i }).count();
     if (liveWord > 0) findings.push(`S3 upcoming: ${liveWord} chip(s) read "Live" before the club's day`);
 
     // S4 LIVE: the round's day is today, 2 of 8 cards in; then every card in.
@@ -125,6 +130,14 @@ test("one answer at every state: set up, ready, upcoming, live, round closed, fi
       });
     for (const id of f.playerIds.slice(0, 2)) await card18(id);
     await check("S4 live (2 of 8 cards in)", ["score"], lockedWords("S4 live"));
+    // S4b SUSPENDED on the round's own day (Rule 5.7): the next thing to do is Resume play, the one filled press on the page. The way in
+    // to scoring stays in the Dock, outlined. Put back at once: the rest of the walk is the day going on.
+    await prisma.event.update({ where: { id: f.eventId }, data: { playSuspendedAt: new Date(), playSuspendedNote: "" } });
+    await check("S4b suspended (2 of 8 cards in)", ["resume"], (r) => {
+      lockedWords("S4b suspended")(r);
+      if (!r.second.some((w) => /Open score entry/i.test(w))) findings.push(`S4b suspended: the Dock does not offer score entry outlined: ${[...r.second, ...r.filled.map((w) => `${w} (filled)`)].join(" | ") || "nothing in it"}`);
+    });
+    await prisma.event.update({ where: { id: f.eventId }, data: { playSuspendedAt: null, playSuspendedNote: "" } });
     for (const id of f.playerIds.slice(2)) await card18(id);
     await check("S4 live (every card in)", ["close"], lockedWords("S4 live, every card in"));
 
@@ -152,8 +165,8 @@ test("one answer at every state: set up, ready, upcoming, live, round closed, fi
     });
 
     expect(errors).toEqual([]);
-    // The walk REACHED the last state: S1, S1b, S2, S3, S4 x2, S5, S6a, S6b. A short walk cannot pass.
-    expect(statesRead, "the walk stopped before S6b").toBe(9);
+    // The walk REACHED the last state: S1, S1b, S2, S3, S4 x2, S4b, S5, S6a, S6b. A short walk cannot pass.
+    expect(statesRead, "the walk stopped before S6b").toBe(10);
     const report = `the four surfaces disagree, or a rule of the sequence is broken:\n${findings.join("\n")}`;
     expect(findings, report).toEqual([]);
   } finally {

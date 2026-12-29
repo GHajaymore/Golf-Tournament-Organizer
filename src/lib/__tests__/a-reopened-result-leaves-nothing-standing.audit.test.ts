@@ -33,6 +33,8 @@ const { eventReport } = await import("@/lib/services/event-report");
 const { loadEventState } = await import("@/lib/services/tournament");
 const { writeTeamCard } = await import("@/lib/services/team-card-write");
 const { correctionColumns } = await import("./correction-fixture");
+const { tournamentStatusNow } = await import("@/lib/services/tournament-status");
+const { playStatusOf } = await import("@/lib/domain/play-status");
 
 const prisma = new PrismaClient();
 const TAG = "zz-undo";
@@ -367,5 +369,55 @@ describe("U4: a round with no card left in it follows the index again", () => {
     expect(await plays(f, f.ids.Ann)).toBe(15);
     expect(await handicapsFollowAgain(f.eventId, f.stageId)).toBe(false);
     expect(await freezeRoundHandicaps(f.eventId, f.stageId), "nobody was released").toBe(0);
+  }, 60_000);
+});
+
+/**
+ * COMPLETING ENDS A SUSPENSION (Golf's ruling 4, 28 Dec 2026). Worked from Rule 5.7: a suspension stops play that is to be
+ * resumed; a competition whose result is final has no play to resume, so it is not suspended, nobody is told to play on,
+ * and reopening it to correct a card does not bring the storm back.
+ */
+describe("ruling 4: a completed tournament is not suspended, and reopening does not bring the suspension back", () => {
+  const stored = (eventId: string) =>
+    prisma.event.findUniqueOrThrow({ where: { id: eventId }, select: { status: true, playSuspendedAt: true, playSuspendedNote: true } });
+  const playLines = async (eventId: string) =>
+    (await prisma.auditLog.findMany({ where: { eventId, action: { startsWith: "play-" } }, orderBy: { createdAt: "asc" }, select: { action: true, detail: true } }));
+  const suspendedNow = async (eventId: string) => (await tournamentStatusNow(eventId))!.facts.playSuspended;
+
+  it("live and suspended, then completed: the suspension ends in that write, with one line and no Play resumed; reopened, still not suspended", async () => {
+    const f = await medal("stopped");
+    await prisma.event.update({ where: { id: f.eventId }, data: { playSuspendedAt: new Date(), playSuspendedNote: "zz lightning" } });
+    // CONTROL: while live it IS suspended, by both readings.
+    expect(await suspendedNow(f.eventId), "CONTROL: the machine").toBe(true);
+    expect(playStatusOf(await stored(f.eventId)), "CONTROL: the banner").toEqual({ suspended: true, note: "zz lightning" });
+
+    expect(await setEventStatus(f.eventId, "completed")).toEqual({ ok: true });
+    expect(await stored(f.eventId)).toEqual({ status: "completed", playSuspendedAt: null, playSuspendedNote: "" });
+    expect(await suspendedNow(f.eventId)).toBe(false);
+    expect(await playLines(f.eventId), "the record").toEqual([{ action: "play-suspension-ended", detail: "Suspension ended: the tournament was completed" }]);
+
+    expect(await setEventStatus(f.eventId, "live")).toEqual({ ok: true });
+    expect(await stored(f.eventId)).toEqual({ status: "live", playSuspendedAt: null, playSuspendedNote: "" });
+    expect(await suspendedNow(f.eventId), "reopening brought the suspension back").toBe(false);
+    expect((await playLines(f.eventId)).map((l) => l.action), "nobody was told to play on").toEqual(["play-suspension-ended"]);
+  }, 60_000);
+
+  it("completed before this day with a suspension still stored: read as not suspended, and cleared without a line when reopened", async () => {
+    const f = await medal("old");
+    expect(await setEventStatus(f.eventId, "completed")).toEqual({ ok: true });
+    await prisma.event.update({ where: { id: f.eventId }, data: { playSuspendedAt: new Date(), playSuspendedNote: "zz lightning" } });
+    expect(await suspendedNow(f.eventId), "the machine reads the column by itself").toBe(false);
+    expect(playStatusOf(await stored(f.eventId)), "the banner reads the column by itself").toEqual({ suspended: false, note: "" });
+
+    expect(await setEventStatus(f.eventId, "live")).toEqual({ ok: true });
+    expect(await stored(f.eventId)).toEqual({ status: "live", playSuspendedAt: null, playSuspendedNote: "" });
+    expect(await suspendedNow(f.eventId)).toBe(false);
+    expect(await playLines(f.eventId), "a suspension that ended at completion was recorded as ending now").toEqual([]);
+  }, 60_000);
+
+  it("CONTROL: completing a tournament that was never suspended leaves no suspension line", async () => {
+    const f = await medal("calm");
+    expect(await setEventStatus(f.eventId, "completed")).toEqual({ ok: true });
+    expect(await playLines(f.eventId)).toEqual([]);
   }, 60_000);
 });
