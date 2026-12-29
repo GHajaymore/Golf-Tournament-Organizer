@@ -4,7 +4,7 @@ import { RoundApproval } from "@/components/RoundApproval";
 import { approvedCards, needsAttention, reviewCards, shortCardCost, type BlankHoleCost, type CardForReview } from "@/lib/domain/card-review";
 import { blankHoleCostOf } from "@/lib/domain/blank-hole-cost";
 import { skinsRoundClosed } from "@/lib/domain/skins";
-import { MODIFIED_STABLEFORD_WORST, modifiedStablefordForHole } from "@/lib/domain/stroke";
+import { blankHolePoints, MODIFIED_STABLEFORD_WORST, modifiedStablefordForHole } from "@/lib/domain/stroke";
 
 /**
  * THE APPROVAL ROW SAYS WHAT A HOLE WITH NO SCORE COSTS (Golf rulings of 28 Dec 2026, sheet h, no. 1 and no. 5; the UX
@@ -96,6 +96,22 @@ describe("the words, Modified Stableford (Golf, sheet n, no. 5 and no. 6)", () =
       expect(said).not.toContain("-3");
       expect(said).not.toContain("0 points");
     }
+  });
+});
+
+describe("the figure the row says is the figure the board takes (the pass's reading, L1)", () => {
+  /**
+   * TWO READERS OF ONE FIGURE: the row prints it (`shortCardCost`), the board charges it (`blankHolePoints`). If a blank were ever
+   * priced apart from a double bogey, the board would follow and the row would go on saying the old figure.
+   *
+   * By hand, from Rule 21.1b (a hole not holed out is the worst result the form gives) and the table: albatross 8, eagle 5, birdie 2,
+   * par 0, bogey 1 off, worse 3 off. The worst is 3 off. Nine birdies and eight pars, the 7th blank: 18, and once closed 18 - 3 = 15.
+   */
+  it("Modified, the round closed: both are 3 off, and 18 on 17 holes becomes 15", () => {
+    const said = /counts −(\d+) points\.$/.exec(shortCardCost([7], "modified", true))?.[1];
+    const taken = blankHolePoints("modified", true, true);
+    expect({ said: -Number(said), taken }, "the row and the board price a blank hole differently").toEqual({ said: -3, taken: -3 });
+    expect(9 * 2 + 8 * 0 + (taken ?? 0)).toBe(15);
   });
 });
 

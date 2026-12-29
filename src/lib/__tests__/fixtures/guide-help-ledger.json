@@ -1529,7 +1529,7 @@
 {"k":"help:contact-support:under need a hand? tap contact","t":"under need a hand? tap contact support.","w":7},
 {"k":"help:contact-support:your email app opens, ready to","t":"your email app opens, ready to write to us.","w":9},
 {"k":"help:contact-support:say what you were doing and","t":"say what you were doing and what you saw.","w":9},
-{"k":"guide:field:p:put the whole roster in with one press.","t":"put the whole roster in with one press. on entries, add from the club roster has one button for everybody, wit","w":149},
+{"k":"guide:field:p:put the whole roster in with one press.","t":"put the whole roster in with one press. on entries, add from the club roster has one button for everybody, wit","w":228},
 {"k":"redesign:events:startevent:p:home has it too. with nothing on at","t":"home has it too. with nothing on at the club, the whole card is on home, under what's next, and create tournam","w":39},
 {"k":"guide:start:p:the sign-up page asks how you will use","t":"the sign-up page asks how you will use tourneyhq. a golf club or course, a league or {golfgroup}, and a one-of","w":65},
 {"k":"help:no-club","t":"Events says no tournaments yet. What now?","w":7},
@@ -1540,5 +1540,6 @@
 {"k":"help:card:on full card they go in","t":"on full card they go in from the first empty hole.","w":11},
 {"k":"help:card:a word it does not know","t":"a word it does not know stops it. it then tells you which hole to put in.","w":17},
 {"k":"help:card:put a score in by hand","t":"put a score in by hand and the microphone stops.","w":10},
-{"k":"help:sign:not signed when the round is","t":"not signed when the round is closed? it counts as it stands.","w":12}
+{"k":"help:sign:not signed when the round is","t":"not signed when the round is closed? it counts as it stands.","w":12},
+{"k":"guide:day:steps:work through needs attention with approve anyway where","t":"work through needs attention with approve anyway where right. you can approve a card that has no score on a ho","w":110}
 ]

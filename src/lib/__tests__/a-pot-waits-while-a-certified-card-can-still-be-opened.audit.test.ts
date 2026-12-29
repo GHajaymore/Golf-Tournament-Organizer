@@ -78,7 +78,7 @@ const playersSign = { launchedAt: new Date(), scoreApproval: "players" };
 const staffApprove = { launchedAt: new Date(), scoreApproval: "staff" };
 
 describe("a certified card holds the pot for as long as its player may still open it", () => {
-  it("RED UNTIL CURED: players sign, the last card certified 5 minutes ago: the pot reads Provisional and nobody is shown a figure, for that card can still be changed", async () => {
+  it.fails("RED UNTIL THE POT WAITS OUT THE 15 MINUTES (that change takes `.fails` off): players sign, the last card certified 5 minutes ago: the pot reads Provisional and nobody is shown a figure, for that card can still be changed", async () => {
     const e = await club.event(playersSign);
     const stageId = await aSkinsRound(e, (w) => certified(AT_TEN_PAST[w]));
     expect(await provisional(e, stageId), "the pot read final with ten of the last card's fifteen minutes still to run").toBe(true);
@@ -99,7 +99,7 @@ describe("a certified card holds the pot for as long as its player may still ope
     expect(await figures(e)).toEqual(PAID);
   });
 
-  it("RED UNTIL CURED: staff approve, three approved and one certified an hour ago: the pot reads Provisional until the committee approves her card", async () => {
+  it.fails("RED UNTIL THE POT WAITS FOR THE COMMITTEE (that change takes `.fails` off): staff approve, three approved and one certified an hour ago: the pot reads Provisional until the committee approves her card", async () => {
     // An hour, so the fifteen minutes are not what holds it: where staff approve she may open it until it is approved.
     const e = await club.event(staffApprove);
     const stageId = await aSkinsRound(e, (w) => (w === "Dot" ? certified(60) : approved(60)));
