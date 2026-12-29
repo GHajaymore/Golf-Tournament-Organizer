@@ -8,7 +8,7 @@ import { declarationsOf, over, resolve, toHex } from "./token-contrast";
 import { Choice, Tick } from "@/components/room/Choice";
 import { Customise } from "@/components/room/Customise";
 import { BLOCKED_LINE, Dock } from "@/components/room/Dock";
-import { CHANGE_LOST, CHANGE_UNSURE, FIXED_WHILE_OPEN, RoomCard, RoomWithNoRows, useRoom, type Room, type RowSave } from "@/components/room/RoomCard";
+import { CHANGE_LOST, CHANGE_UNSURE, FIXED_WHILE_OPEN, RoomCard, RoomWithNoRows, type Room, type RowSave } from "@/components/room/RoomCard";
 import { RoomState } from "@/components/room/RoomState";
 import { SetupRow, rowStateOf, type SetupRowProps } from "@/components/room/SetupRow";
 import { MARK_WORDS } from "@/components/setup/SetupField";
