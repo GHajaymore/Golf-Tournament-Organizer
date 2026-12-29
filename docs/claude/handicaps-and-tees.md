@@ -111,6 +111,12 @@ receive their own less his (Appendix C). The USGA's committee guidance, for US c
 UNROUNDED difference and can be a stroke different; where the bodies differ the shared text decides, and "13 v 12, one
 stroke" is a sum a desk can check. `matrix.test.ts` holds four pairings where the two ways differ and one where they agree.
 
+**A knockout tie has no Match row, so none of those rows reached it** (28 Dec 2026, finding F2): what a player reads on
+Board ("You receive 14 strokes from … (23 v 9).", `myTieCard`) is held by
+`a-net-knockout-gives-the-strokes-the-rules-give.audit.test.ts` (three flights of 5, 8 and 11, two sets on the course, 100%
+and a committee's 90%; 8.2 v 21.3 off 71.3 / 128 / par 72 is 14, and 15 by the unrounded difference) and in a browser by
+`e2e/a-net-knockout-says-the-strokes.spec.ts`.
+
 **AND THE FIGURE ITSELF DEPENDS ON THE ROUND, NOT ONLY ON THE FORMAT.** Appendix C gives a
 four-ball 85% at stroke play and 90% in a match. The format table holds one number per format and
 for Four-Ball held the match-play one, so a four-ball medal was offered 90% as "the recommended

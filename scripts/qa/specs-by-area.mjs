@@ -106,6 +106,8 @@ export const AREAS = {
       // 24 Dec 2026: the only player of a flight is recorded as its winner without a match, and that is taken back.
       "e2e/flight-of-one.spec.ts",
       "e2e/organizer-knockout-flights.spec.ts",
+      // 28 Dec 2026 (F2): a NET knockout in three flights, off rated tees: each player reads the strokes the Rules give.
+      "e2e/a-net-knockout-says-the-strokes.spec.ts",
       "e2e/organizer-knockout-report.spec.ts",
       "e2e/knockout-flights-adjust.spec.ts",
       "e2e/leaderboard-views.spec.ts",
