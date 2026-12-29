@@ -7,6 +7,7 @@ import { ScoreCell } from "@/components/ScorecardTable";
 import { ACCENT_PRESETS, DARK_GROUND, DEFAULT_CLUB_THEME, LIGHT_GROUND, SECONDARY_PRESETS, SUNLIGHT_RATIO, contrastRatio, hslToHex, themeVarsFor, type ClubTheme, type Ground } from "@/lib/themes";
 import { declarationsOf, over, resolve, toHex, type Rgba } from "./token-contrast";
 import { readSource } from "./source";
+import { drawnWords } from "./drawn-words";
 
 /**
  * THE ONE-PRESS SCORE PAD (C2a, 11 Dec 2026). The two risks are a wrong score and a lost one, so each rule here is
@@ -346,7 +347,11 @@ describe("the one-player card", () => {
     renderToStaticMarkup(
       <HoleByHoleCard holes={18} pars={fours} yards={[]} strokeIndex={[]} players={[{ id: "p1", name: "zz-Ann", shotsOn: shots }]} cards={{ p1: strokes }} onSet={onSet} {...more} />,
     );
-  const said = (html: string) => /<p aria-live="polite" aria-atomic="true"[^>]*>(.*?)<\/p>/.exec(html)?.[1].replace(/<[^>]+>/g, "") ?? "no line";
+  const lineOf = (html: string) => /<p aria-live="polite" aria-atomic="true"[^>]*>(.*?)<\/p>/.exec(html)?.[1];
+  const said = (html: string) => {
+    const line = lineOf(html);
+    return line === undefined ? "no line" : drawnWords(line);
+  };
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => {
     vi.useRealTimers();
