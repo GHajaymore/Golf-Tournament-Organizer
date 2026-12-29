@@ -253,7 +253,7 @@ import { keptByRefusal } from "@/lib/services/match-kept-by";
 import { roundLabel, roundKicker, roundInWords } from "@/lib/domain/round-label";
 import { withdrawEntry, launchedForWithdrawal } from "@/lib/services/playing-history";
 // Launch, Complete, Reopen, play and closing a round ask the state machine (PR 4).
-import { roundCloseCheck, statusRequestOf } from "@/lib/domain/tournament-status";
+import { roundCloseCheck, statusRequestOf, type WayOut } from "@/lib/domain/tournament-status";
 import { courseNotChosenRefusal, noteRoundsScoredWithNoCourse } from "@/lib/services/course-not-chosen";
 import { cardCorrectorIn, cardsBefore, CourseNotSaved, detailsAnswer, leftWithNoCard, typedCardAnswer } from "@/lib/services/course-after-scores";
 import { tournamentRead } from "@/lib/services/tournament-read";
@@ -8177,7 +8177,7 @@ export async function setEventStatus(
    * A bare `true` is a page from before that day, which can only ever say `true` again: it is told to reload.
    */
   agreedTo = "",
-): Promise<{ ok: boolean; error?: string; needsDeleteConfirm?: boolean; needsUnplayedConfirm?: boolean }> {
+): Promise<{ ok: boolean; error?: string; wayOut?: WayOut; needsDeleteConfirm?: boolean; needsUnplayedConfirm?: boolean }> {
   const gate = await adminForPress(shownEventId, STATUS_STALE_WORDS);
   if ("error" in gate) return { ok: false, error: gate.error };
   const { eventId } = gate;
@@ -8198,6 +8198,9 @@ export async function setEventStatus(
   const told = await tournamentStatusNow(eventId);
   if (!told) return { ok: false, error: "That tournament no longer exists." };
   const request = statusRequestOf(told.status, current.status, status);
+  // A completion the machine refuses is told with the machine's own way out, for the press to say under its sentence.
+  const next = told.status.nextAction;
+  if (request.kind === "refuse" && status === "completed" && next?.kind === "complete" && next.wayOut) return { ok: false, error: request.error, wayOut: next.wayOut };
   if (request.kind === "refuse") return { ok: false, error: request.error };
   /**
    * GOING LIVE FROM SETTING UP IS NOT A STATUS MOVE HERE (F2, QA's C1). This door launched once and no
@@ -8326,14 +8329,9 @@ export async function setEventStatus(
    * one. Pinned here, by the act that would otherwise move them.
    */
   await setActiveEvent(eventId);
-  // THE TRAIL (PR 5b; panel 8.0 F1): Complete and Reopen each leave a line, as Launch does.
-  // Only a suspension that was in force says it ended: one found stored on reopening had ended when it was completed.
-  if (s === "completed" && current.status !== "completed" && current.playSuspendedAt) {
-    await logAudit(eventId, "play-suspension-ended", SUSPENSION_ENDED_BY_COMPLETING);
-  }
-  if (s === "completed") {
-    await logAudit(eventId, "tournament-completed", "Completed the tournament. The result is final and every open round is closed.");
-  } else if (current.status === "completed") {
+  // THE TRAIL (PR 5b; panel 8.0 F1): Complete and Reopen each leave a line, as Launch does. Complete's is written below, once the
+  // rounds are closed.
+  if (reopened) {
     await logAudit(eventId, "tournament-reopened", "Reopened the completed tournament to correct it. The result is no longer final.");
   }
   /**
@@ -8383,6 +8381,11 @@ export async function setEventStatus(
           .join(", ")}. Anybody without a complete card for a closed round no longer holds a place on a stroke board.`,
       );
     }
+    // After the rounds are closed (28 Dec 2026): a line that cannot be written then leaves no round open on a completed tournament,
+    // where the press that would close it is not offered again.
+    // Only a suspension that was in force says it ended: one found stored on reopening had ended when it was completed.
+    if (current.playSuspendedAt) await logAudit(eventId, "play-suspension-ended", SUSPENSION_ENDED_BY_COMPLETING);
+    await logAudit(eventId, "tournament-completed", "Completed the tournament. The result is final and every open round is closed.");
   }
   await refresh();
   return { ok: true };

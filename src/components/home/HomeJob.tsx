@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Icon } from "@/components/Icon";
-import type { EventNext } from "@/lib/domain/event-next";
+import { waitOver, type EventNext } from "@/lib/domain/event-next";
 import { STATE_WORD } from "@/lib/domain/lifecycle-words";
 import { PublishNow } from "./PublishNow";
 
@@ -24,6 +24,7 @@ export const HOME_WAITING = "Waiting";
  *   the machine holds "Needs you · <stop>"   the job is to make the results final and the machine's completion is off (`held`):
  *   the job's move                         the heading stays the job's line, and the Dock says the machine's sentence over its way out
  *   a wait            "Waiting"              the heading is the wait's line, word for word ("… · nothing to do until then"), and
+ *                                            its day alone while a line stands under the job ("Also waiting");
  *                                            where Publish is offered and would not be refused, ruling 19's sentence under it
  *   archived          as it was              and the archive's own sentence. No press
  *   complete          no kicker              the finish's own line
@@ -40,6 +41,7 @@ export function HomeJob({
   refused,
   held,
   launch,
+  alsoWaiting,
   archived = null,
   children = null,
 }: {
@@ -54,6 +56,8 @@ export function HomeJob({
   held: boolean;
   /** The machine's answer to Publish; null for somebody who is handed no box (`PublishNow`). */
   launch: { enabled: boolean } | null;
+  /** A line stands under the job ("Also waiting"): a wait then says its day, and not that there is nothing to do. */
+  alsoWaiting: boolean;
   /** The archive's own sentence, or null. */
   archived?: string | null;
   /** The day body (H5). */
@@ -66,7 +70,7 @@ export function HomeJob({
   const waiting = job.key === "waiting" && job.stop >= 0;
   const kicker = waiting ? HOME_WAITING : stop ? `${refused || held ? STATE_WORD.held : STATE_WORD.now} · ${stop.label}` : null;
   // Refused, the heading names the act and the sentence says why; a refusal with no act to name keeps the job's own line.
-  const heading = refused && job.action ? job.action : job.text;
+  const heading = refused ? (job.action ?? job.text) : alsoWaiting ? waitOver(job.text) : job.text;
   const why = !refused ? null : (job.refusal ?? (job.text !== heading ? job.text : null));
   return (
     <section className="h-job" aria-labelledby={HOME_JOB_ID} data-home-job={job.key} data-home-refused={refused ? "" : undefined} data-home-held={held && !refused ? "" : undefined}>

@@ -39,9 +39,12 @@ describe("the screens that ask", () => {
     expect(readSource("src", "components", "EntryModes.tsx")).toContain("reviews={!casual}");
     // The tile became lines on "Needs you now" (2026-10-05); the queue it
     // reads is still emptied of approvals on a casual round.
-    expect(readSource("src", "app", "(app)", "dashboard", "page.tsx")).toContain(
-      "reviewing: reviewsScores(state.event.shape)",
-    );
+    const home = readSource("src", "app", "(app)", "dashboard", "page.tsx").replace(/\s+/g, " ");
+    expect(home).toContain("const reviewing = reviewsScores(state.event.shape) ? state.reviewing : { ...state.reviewing, cards: 0, matches: 0, knockouts: 0, total: 0 };");
+    // Both lists of what waits take that emptied queue, today's and the new Home's, and never the whole one.
+    expect(home).toContain("needsYouNow({ reviewing,");
+    expect(home).toContain("job: next.job, reviewing, finalHeld:");
+    expect(home).not.toContain("reviewing: state.reviewing");
   });
 
   it("never writes a casual result as confirmed — that would lock a mis-tapped score", () => {

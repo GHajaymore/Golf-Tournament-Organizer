@@ -122,6 +122,16 @@ describe("the guide says how a knockout is drawn as the create screen does", () 
   });
 });
 
+describe("the guide's Weather step", () => {
+  it("says that completing the tournament ends a suspension", () => {
+    const weather = GUIDE_STEPS.flatMap((s) => s.blocks)
+      .flatMap((b): readonly unknown[] => ("items" in b ? b.items : []))
+      .filter((i) => typeof i === "string" && i.startsWith("**Weather**"));
+    expect(weather).toHaveLength(1);
+    expect(weather[0]).toContain("Completing the tournament ends a suspension by itself: nobody is told to play on");
+  });
+});
+
 describe("the guide teaches money in the order a tournament office does", () => {
   const text = (s: (typeof GUIDE_STEPS)[number]) => JSON.stringify(s.blocks);
   const index = (id: string) => GUIDE_STEPS.findIndex((s) => s.id === id);

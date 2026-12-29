@@ -2,6 +2,7 @@ import { useEffect, type ComponentProps, type ReactNode } from "react";
 import type { NextAction } from "@/lib/domain/tournament-status";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { aPageNextOpened } from "./next-history";
 import { act, pressable } from "./pressable";
 import { readSource } from "./source";
 import type { HomeDock as HomeDockAnswer } from "@/lib/domain/home-dock";
@@ -9,12 +10,18 @@ import { LAUNCH_WORDS } from "@/lib/domain/launch-words";
 import type { PublishDialog } from "@/components/next/NowPress";
 
 /** What the club answers a completion with: changed by the row that has it refuse. */
-const club = vi.hoisted(() => ({ answer: { ok: true } as { ok: boolean; error?: string }, asked: [] as unknown[][] }));
+const club = vi.hoisted(() => ({
+  answer: { ok: true } as { ok: boolean; error?: string; wayOut?: { says: string; href: string } },
+  asked: [] as unknown[][],
+  /** While set, the club has not answered yet. */
+  wait: null as Promise<void> | null,
+}));
 vi.mock("@/app/actions/first-place", () => ({ settleFirstPlace: vi.fn() }));
 vi.mock("@/app/actions/tournament", () => ({
   publishToPlayers: async () => ({ ok: true }),
   setEventStatus: async (...sent: unknown[]) => {
     club.asked.push(sent);
+    await club.wait;
     return club.answer;
   },
 }));
@@ -107,10 +114,10 @@ describe("what is drawn for the rule's answer", () => {
 
 describe("Make results final is the Dock's own press: it asks first outside the room, and a refusal is said in the Dock's line (H4)", () => {
   /** The Dock with the completion as its filled press, and the place the boxes are mounted in. */
-  const withFinal = async (final: NextAction | null) => {
+  const withFinal = async (final: NextAction | null, dock: HomeDockAnswer = answer({ filled: FINAL })) => {
     if (typeof HTMLElement === "undefined") vi.stubGlobal("HTMLElement", class {});
     club.asked.length = 0;
-    drawn = await pressable(under(facts(true), <HomeDock dock={answer({ filled: FINAL })} open={null} final={final} moves={MOVES} />));
+    drawn = await pressable(under(facts(true), <HomeDock dock={dock} open={null} final={final} moves={MOVES} />));
     const theme = drawn.box.ownerDocument.createElement("div");
     Object.assign(drawn.box.ownerDocument, { getElementById: (id: string) => (id === "club-theme" ? theme : null) });
     const inTheme = (is: (n: typeof theme) => boolean) => theme.all().filter((n) => n.nodeType === 1 && is(n));
@@ -147,6 +154,54 @@ describe("Make results final is the Dock's own press: it asks first outside the 
     expect(drawn!.button("Make results final").getAttribute("class"), "the button that was pressed is gone").toBe("c-primary");
   });
 
+  it("refused with a way out, the link stands under the sentence and goes with the next press; with none, no link is drawn (L3)", async () => {
+    const wayOut = { says: "Open Score entry", href: "/entry" };
+    club.answer = { ok: false, error: "zz 2 results are still waiting to be signed off.", wayOut };
+    const { inTheme, settle } = await withFinal(COMPLETE);
+    const refusal = () => drawn!.box.all().filter((n) => n.nodeType === 1 && n.getAttribute("data-room-state") === "refused");
+    const links = () => refusal().flatMap((r) => r.all().filter((n) => n.nodeName === "A").map((n) => [n.textContent.trim(), n.getAttribute("href")]));
+    const confirm = async () => {
+      drawn!.press(drawn!.button("Make results final"));
+      await settle(() => inTheme(confirms).length > 0);
+      expect(refusal(), "the last refusal stood through a new press").toEqual([]);
+      drawn!.press(inTheme(confirms)[0]);
+      await settle(() => refusal().length > 0);
+    };
+    await confirm();
+    expect(links()).toEqual([[wayOut.says, wayOut.href]]);
+    club.answer = { ok: false, error: "zz not now." };
+    await confirm();
+    club.answer = { ok: true };
+    expect(refusal().map((n) => n.textContent.trim())).toEqual(["zz not now."]);
+    expect(links(), "a way out that is not this refusal's").toEqual([]);
+  });
+
+  it("after Complete anyway the Dock's button is at work until the club answers, filled or outlined, and a second press opens nothing (L1)", async () => {
+    for (const as of ["filled", "outlined"] as const) {
+      let answerNow = () => {};
+      club.wait = new Promise<void>((r) => (answerNow = r));
+      const dock = answer(as === "filled" ? { filled: FINAL } : { filled: link("Open score entry", "/entry"), second: [FINAL] });
+      const { inTheme, settle } = await withFinal({ ...COMPLETE, asks: "zz Round 2 was never played." }, dock);
+      drawn!.press(drawn!.button("Make results final"));
+      const anyway = () => inTheme((n) => n.nodeName === "BUTTON" && n.textContent.trim() === "Complete anyway");
+      await settle(() => anyway().length > 0);
+      drawn!.press(anyway()[0]);
+      await settle(() => club.asked.length > 0);
+      const buttons = () => drawn!.box.all().filter((n) => n.nodeName === "BUTTON");
+      expect(club.asked, `CONTROL, ${as}: the club was sent it once`).toHaveLength(1);
+      expect(buttons().map((n) => [n.textContent.trim(), n.getAttribute("aria-disabled"), n.getAttribute("aria-busy")]), as).toEqual([["Completing…", "true", "true"]]);
+      drawn!.press(buttons()[0]);
+      expect(inTheme(asks), `${as}: a second press opened a box`).toEqual([]);
+      answerNow();
+      club.wait = null;
+      await settle(() => buttons()[0]?.textContent.trim() === "Make results final");
+      expect(buttons().map((n) => [n.textContent.trim(), n.getAttribute("aria-disabled")]), as).toEqual([["Make results final", null]]);
+      expect(club.asked).toHaveLength(1);
+      drawn!.close();
+      drawn = null;
+    }
+  });
+
   it("with no completion handed down the button is not drawn: never a press with no hands", () => {
     const out = renderToStaticMarkup(under(facts(true), <HomeDock dock={answer({ filled: FINAL })} open={null} final={null} moves={MOVES} />));
     expect(out).not.toContain("Make results final");
@@ -156,10 +211,7 @@ describe("Make results final is the Dock's own press: it asks first outside the 
 
   it("sent here to make the results final: the Dock presses its own once, and takes the word off the address", async () => {
     if (typeof HTMLElement === "undefined") vi.stubGlobal("HTMLElement", class {});
-    const written: string[] = [];
-    const place = { href: "https://zz.example.invalid/dashboard?stepper=1&build=1&job=final" };
-    vi.stubGlobal("location", place);
-    vi.stubGlobal("history", { state: null, replaceState: (_: unknown, __: string, to: string) => void (written.push(to), (place.href = `https://zz.example.invalid${to}`)) });
+    const page = aPageNextOpened("/dashboard?stepper=1&build=1&job=final");
     let theme: Awaited<ReturnType<typeof pressable>>["box"] | null = null;
     function Themed() {
       useEffect(() => {
@@ -170,11 +222,14 @@ describe("Make results final is the Dock's own press: it asks first outside the 
       }, []);
       return null;
     }
-    drawn = await pressable(under(facts(true), <><Themed /><HomeDock dock={answer({ filled: FINAL })} open="final" final={COMPLETE} moves={MOVES} /></>));
+    drawn = await pressable(page.draw(under(facts(true), <><Themed /><HomeDock dock={answer({ filled: FINAL })} open="final" final={COMPLETE} moves={MOVES} /></>)));
     const open = () => theme!.all().filter((n) => n.nodeType === 1 && asks(n)).length;
     for (let i = 0; i < 300 && open() === 0; i += 1) await act(async () => void (await new Promise((r) => setTimeout(r, 10))));
     expect(open(), "no box opened on arrival, or more than one").toBe(1);
-    expect(written).toEqual(["/dashboard?stepper=1&build=1"]);
+    // A save on Home does not put it back, and Back to Home draws Home.
+    const CLEAN = "/dashboard?stepper=1&build=1";
+    expect(await page.after()).toEqual({ address: CLEAN, afterARefresh: CLEAN, backDrawsIt: true });
+    expect(page.written).toEqual([CLEAN]);
   });
 });
 
@@ -235,22 +290,10 @@ describe("sent here to publish from another event's line (`?job=publish`)", () =
   } as unknown as PublishDialog;
   const refused = { ...willing, enabled: false, refusal: "zz nobody is entered yet.", box: { lines: [], stopped: { says: "zz nobody is entered yet.", wayOut: null } } } as unknown as PublishDialog;
 
-  /** What the browser holds of this page, by which Back finds it again. */
-  const PAGES_OWN = { zz: "this page" };
-  /** She arrives: the Dock is drawn with the job on the address. Hands back what stands in the theme's wrapper and the addresses written. */
+  /** She arrives: the Dock is drawn with the job on the address. Hands back what stands in the theme's wrapper and what is true of the address. */
   const arrive = async (publish: PublishDialog | null, openPublish: boolean, times = 1, address = "/dashboard?stepper=1&build=1&job=publish#top") => {
     if (typeof HTMLElement === "undefined") vi.stubGlobal("HTMLElement", class {});
-    const written: string[] = [];
-    const place = { href: `https://zz.example.invalid${address}` };
-    vi.stubGlobal("location", place);
-    vi.stubGlobal("history", {
-      state: PAGES_OWN,
-      replaceState: (kept: unknown, __: string, to: string) => {
-        expect(kept, "the browser's own record of the page is lost, and Back to it leaves the screen where it was").toBe(PAGES_OWN);
-        written.push(to);
-        place.href = `https://zz.example.invalid${to}`;
-      },
-    });
+    const page = aPageNextOpened(address);
     let theme: Awaited<ReturnType<typeof pressable>>["box"] | null = null;
     /** Stands before the Dock, so the place the box is mounted in is there when the Dock arrives. */
     function Themed() {
@@ -263,22 +306,25 @@ describe("sent here to publish from another event's line (`?job=publish`)", () =
       return null;
     }
     const dock = <HomeDock dock={answer({ filled: PUBLISH })} open={openPublish ? "publish" : null} final={null} moves={MOVES} />;
-    drawn = await pressable(under(publish, <><Themed />{dock}</>));
-    for (let i = 1; i < times; i += 1) drawn.show(under(publish, <><Themed />{dock}</>));
+    drawn = await pressable(page.draw(under(publish, <><Themed />{dock}</>)));
+    for (let i = 1; i < times; i += 1) drawn.show(page.draw(under(publish, <><Themed />{dock}</>)));
     const all = () => theme!.all().filter((n) => n.nodeType === 1);
     const quiet = () => all().filter((n) => n.nodeName === "BUTTON" && n.textContent.trim() === "Not yet").length;
     const settle = async (until: () => boolean, tries: number) => {
       for (let i = 0; i < tries && !until(); i += 1) await act(async () => void (await new Promise((r) => setTimeout(r, 10))));
     };
-    return { written, all, quiet, settle };
+    return { written: page.written, after: page.after, all, quiet, settle };
   };
 
   it("the machine allows it: one box, the Dock's own with its lines, and the word is off the address, the preview kept", async () => {
-    const { written, all, quiet, settle } = await arrive(willing, true, 3);
+    const { written, after, all, quiet, settle } = await arrive(willing, true, 3);
     await settle(() => quiet() > 0, 300);
     expect(quiet(), "no box opened on arrival, or more than one").toBe(1);
     expect(all().filter((n) => n.hasAttribute("data-box-lines")), "the box is not in the Dock's look").toHaveLength(1);
-    expect(written, "the word was not taken off the address, once").toEqual(["/dashboard?stepper=1&build=1#top"]);
+    // A save on Home does not put it back, and Back to Home draws Home.
+    const CLEAN = "/dashboard?stepper=1&build=1#top";
+    expect(await after()).toEqual({ address: CLEAN, afterARefresh: CLEAN, backDrawsIt: true });
+    expect(written, "the word was not taken off the address, once").toEqual([CLEAN]);
   });
 
   it("the machine refuses, or no box was handed down: nothing opens, and the word goes all the same", async () => {

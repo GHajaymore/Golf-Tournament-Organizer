@@ -173,6 +173,12 @@ export interface Stop {
 
 /* -------------------------------------------------------------------- job */
 
+/** The end of a wait's line. Not said over a line that says something else waits (`waitOver`). */
+const UNTIL_THEN = " · nothing to do until then";
+
+/** A job's line as it reads over other lines: a wait keeps its day and drops "nothing to do until then", which they would belie. */
+export const waitOver = (text: string): string => (text.endsWith(UNTIL_THEN) ? text.slice(0, -UNTIL_THEN.length) : text);
+
 export type NextJobKey = ClubJobKey | "setup" | "publish" | "close-entries" | "final" | "award" | "share" | "lineup" | "confirm-winner";
 
 export type JobDoor =
@@ -635,7 +641,7 @@ export function eventNext(input: EventNextInput): EventNext | null {
     }
     if (s.key === "setup-entries" && facts.confirmed >= 1 && facts.entries.state === "open") {
       return entriesClosesWords && facts.entries.closesOn >= today
-        ? { ...base, key: "waiting", text: `Entries close ${entriesClosesWords} · nothing to do until then`, action: ACT_WORDS.seeEntries, door: go(s.href), quiet: true, stop }
+        ? { ...base, key: "waiting", text: `Entries close ${entriesClosesWords}${UNTIL_THEN}`, action: ACT_WORDS.seeEntries, door: go(s.href), quiet: true, stop }
         : { ...base, key: "close-entries", text: facts.entries.closesOn ? "The closing date has passed." : "Entries are open with no closing date.", action: "Close entries", door: go(s.href), stop };
     }
     if (s.key === "setup-draw") {
@@ -728,7 +734,7 @@ export function eventNext(input: EventNextInput): EventNext | null {
       if (!(d && d > today)) {
         return { ...base, key: "cards", text: `${label} has no scores in yet`, action: "Open score entry", door: go("/entry"), roundId: s.roundId, stop };
       }
-      return { ...base, key: "waiting", text: `${label} tees off ${day(d)} · nothing to do until then`, action: null, door: none, quiet: true, roundId: s.roundId, stop };
+      return { ...base, key: "waiting", text: `${label} tees off ${day(d)}${UNTIL_THEN}`, action: null, door: none, quiet: true, roundId: s.roundId, stop };
     }
     // live
     // B139: a round under way names what closing it waits for (a match round its last match, a card round its last card).

@@ -23,7 +23,7 @@ import { useNowFacts } from "../next/now-facts";
  *   Make results final   the one path every status move takes (`useStatusMoves`, H4): every question asked before a completion
  *                        (a round nobody played, the free plan's terms, the confirmation) is asked as the status card asks it,
  *                        because it is the same function. What the server refuses after the press is said in the Dock's own
- *                        line, over the button that was pressed (the design's 3.3), and the boxes stand where the Publish box does.
+ *                        line with its way out under it, over the button that was pressed (the design's 3.2 and 3.3), and the boxes stand where the Publish box does.
  *
  * SENT HERE TO PUBLISH OR TO MAKE THE RESULTS FINAL (`open`: she pressed it on another event's line, `/dashboard?job=publish` or
  * `?job=final`), the Dock presses its own once as it arrives, so the box is the one she would have opened here. Refused, nothing
@@ -66,25 +66,28 @@ export function HomeDock({
     if (final) moves.press(final);
   };
   const onPress = (p: HomeDockPress) => (p.kind === "publish" ? press : pressFinal);
+  /** "Complete anyway" shuts its box as it is pressed: until the club answers, this button is what says so, and takes no second press. */
+  const atWork = (p: HomeDockPress) => (p.kind === "final" && moves.pending ? "Completing…" : null);
 
   const filled: DockPress | null =
-    dock.filled && drawn(dock.filled) ? (dock.filled.kind === "link" ? { label: dock.filled.says, href: dock.filled.href } : { label: dock.filled.says, onPress: onPress(dock.filled) }) : null;
-  const second: ReactNode[] = dock.second.filter(drawn).map((p) =>
-    p.kind === "link" ? (
+    dock.filled && drawn(dock.filled) ? (dock.filled.kind === "link" ? { label: dock.filled.says, href: dock.filled.href } : { label: dock.filled.says, busy: atWork(dock.filled), onPress: onPress(dock.filled) }) : null;
+  const second: ReactNode[] = dock.second.filter(drawn).map((p) => {
+    const busy = atWork(p);
+    return p.kind === "link" ? (
       <Link key={p.says} className="r-second" href={p.href}>
         {p.says}
       </Link>
     ) : (
-      <button key={p.says} type="button" className="r-second" data-home-second={p.kind} onClick={onPress(p)}>
-        {p.says}
+      <button key={p.says} type="button" className="r-second" data-home-second={p.kind} aria-disabled={busy ? true : undefined} aria-busy={busy ? true : undefined} onClick={busy ? undefined : onPress(p)}>
+        {busy ?? p.says}
       </button>
-    ),
-  );
+    );
+  });
   const publishes = [dock.filled, ...dock.second].some((p) => p?.kind === "publish" && drawn(p));
   return (
     <div style={{ display: "contents" }} data-home-dock="" {...(publishes ? { "data-now-press": "", "data-act": "publish" } : {})}>
       <RoomWithNoRows>
-        <Dock line={dock.line !== null ? { says: dock.line } : null} press={filled} second={second.length > 0 ? second : null} refused={moves.refused || null} />
+        <Dock line={dock.line !== null ? { says: dock.line } : null} press={filled} second={second.length > 0 ? second : null} refused={moves.refused || null} refusedWayOut={moves.wayOut} />
       </RoomWithNoRows>
       {box}
       {moves.boxes}

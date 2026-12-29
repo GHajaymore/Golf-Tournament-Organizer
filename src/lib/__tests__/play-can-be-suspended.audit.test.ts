@@ -13,6 +13,13 @@ import { PrismaClient } from "@prisma/client";
 let session: { eventId: string; email: string; name: string; role: string; viewRole: string } | null = null;
 vi.mock("@/lib/auth", () => ({ getSession: async () => session }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
+/** Every alert that left for a phone: the real sender, with the network taken away. */
+const buzzed = vi.hoisted(() => [] as string[]);
+vi.mock("web-push", () => ({
+  default: { setVapidDetails: () => {}, sendNotification: async (_: unknown, body: string) => (buzzed.push((JSON.parse(body) as { title: string }).title), {}) },
+}));
+process.env.VAPID_PUBLIC_KEY = "zz-public";
+process.env.VAPID_PRIVATE_KEY = "zz-private";
 
 const { suspendPlay, resumePlay } = await import("@/app/actions/play-status");
 const { tournamentStatusNow } = await import("@/lib/services/tournament-status");
@@ -153,8 +160,8 @@ describe("the console's probe answers staff, about their own tournament only", (
  * handed the step the shell's chip shows (`tournamentStatusFor` on the club's day).
  * Asked here of real rows through the same service, so the rule is held to the
  * machine and not to a hand-made step: a draft is never offered it, a launched
- * tournament with a round to play is, a completed one is not — until play is
- * suspended there, when the way back is offered whatever the step.
+ * tournament with a round to play is, and a completed one is offered neither
+ * the stop nor the way back.
  */
 describe("the console offers Suspend play on the machine's step, from real rows", () => {
   async function seedWithRound(status: string, shape?: string) {
@@ -187,13 +194,110 @@ describe("the console offers Suspend play on the machine's step, from real rows"
     expect((await offered(id, "player")).offered).toBe(false);
   });
 
-  it("completed: not offered, until play is suspended there — then the way back is, and it goes once resumed", async () => {
+  it("play over, and suspended before it was: the way back is offered, and it goes once resumed", async () => {
+    const id = await seedWithRound("live");
+    as(id, "assistant");
+    expect((await suspendPlay("Lightning")).ok).toBe(true);
+    await prisma.stage.updateMany({ where: { eventId: id }, data: { closedAt: new Date() } });
+    expect(await offered(id, "assistant"), "suspended, with no way back on the screen").toEqual({ step: "play-over", offered: true });
+    expect((await resumePlay()).ok).toBe(true);
+    expect((await offered(id, "assistant")).offered).toBe(false);
+  });
+
+  // It was suspended here until 28 Dec 2026, and the way back offered on it: nothing suspends a completed one now (below).
+  it("completed: not offered, and a press from a screen drawn before does not bring it back", async () => {
     const id = await seedWithRound("completed");
     expect(await offered(id, "admin")).toEqual({ step: "completed", offered: false });
     as(id, "assistant");
-    expect((await suspendPlay("Lightning")).ok).toBe(true);
-    expect(await offered(id, "assistant"), "suspended, with no way back on the screen").toEqual({ step: "completed", offered: true });
-    expect((await resumePlay()).ok).toBe(true);
+    expect((await suspendPlay("Lightning")).ok).toBe(false);
     expect((await offered(id, "assistant")).offered).toBe(false);
+  });
+});
+
+/**
+ * A COMPLETED TOURNAMENT HAS NO PLAY TO STOP AND NONE TO RESUME (Rule 5.7; 28 Dec 2026). One organizer makes the results final; the
+ * other's screen, drawn before, still offers Suspend play and its confirm. Pressed, it told every phone to stop over a finished event,
+ * and nothing showed it or offered the way back. Both presses are refused in the sentence every completed tournament says, and
+ * nobody hears of it: no stamp, no line in the record, no alert.
+ */
+describe("a completed tournament: neither press stops or restarts anybody", () => {
+  const PHONE = `https://push.example.invalid/${TAG}`;
+  const MEMBER = `${TAG.toLowerCase()}-member@example.invalid`;
+  const LOCKED = "Locked because the tournament is completed.";
+
+  beforeAll(async () => {
+    await prisma.pushSubscription.deleteMany({ where: { endpoint: PHONE } });
+    await prisma.pushSubscription.create({ data: { endpoint: PHONE, email: MEMBER, p256dh: "zz-p256dh", auth: "zz-auth" } });
+  });
+  afterAll(async () => {
+    await prisma.pushSubscription.deleteMany({ where: { endpoint: PHONE } });
+  });
+
+  /** A live tournament with one player, whose phone takes alerts. */
+  async function withAPhone() {
+    const id = await seed();
+    await prisma.player.create({ data: { eventId: id, name: "Orla Fenwright", email: MEMBER, status: "confirmed", handicap: 10, seed: 1 } });
+    buzzed.length = 0;
+    return id;
+  }
+
+  it("CONTROL: on a live one both go through, the phone buzzes for each and the record says both", async () => {
+    const id = await withAPhone();
+    as(id, "admin");
+    expect(await suspendPlay("Lightning")).toEqual({ ok: true });
+    expect(await resumePlay()).toEqual({ ok: true });
+    expect(buzzed).toEqual(["Play is suspended", "Play has resumed"]);
+    expect((await lines(id)).map((l) => l.action)).toEqual(["play-suspended", "play-resumed"]);
+  });
+
+  it("Suspend play is refused: nothing stored, no line, no alert", async () => {
+    const id = await withAPhone();
+    await prisma.event.update({ where: { id }, data: { status: "completed" } });
+    as(id, "admin");
+    expect(await suspendPlay("Lightning")).toEqual({ ok: false, error: `${LOCKED} Reopen it on the dashboard to suspend play.` });
+    expect(await row(id)).toEqual({ playSuspendedAt: null, playSuspendedNote: "" });
+    expect(await lines(id)).toEqual([]);
+    expect(buzzed, "the field was told to stop over a final result").toEqual([]);
+  });
+
+  it("Resume play is refused, with a suspension still stored from before that day or with none: nobody is told to play on", async () => {
+    for (const stored of [new Date(), null]) {
+      const id = await withAPhone();
+      await prisma.event.update({ where: { id }, data: { status: "completed", playSuspendedAt: stored } });
+      as(id, "assistant");
+      expect(await resumePlay()).toEqual({ ok: false, error: `${LOCKED} Ask the Organizer to reopen it on the dashboard to resume play.` });
+      expect((await row(id))!.playSuspendedAt).toEqual(stored);
+      expect(await lines(id)).toEqual([]);
+      expect(buzzed, "a finished field was told to play on").toEqual([]);
+    }
+  });
+
+  it("completed by somebody else while the press was on its way: refused all the same, whichever press it is", async () => {
+    for (const [press, suspended] of [[() => suspendPlay("Lightning"), false], [() => resumePlay(), true]] as const) {
+      const id = await withAPhone();
+      if (suspended) await prisma.event.update({ where: { id }, data: { playSuspendedAt: new Date() } });
+      as(id, "admin");
+      let answer: ReturnType<typeof press> | null = null;
+      await prisma.$transaction(
+        async (tx) => {
+          await tx.event.update({ where: { id }, data: { status: "completed", playSuspendedAt: null, playSuspendedNote: "" } });
+          answer = press();
+          // Until the press is seen waiting for this one: it has read a live tournament and stands at its write.
+          let waits = 0;
+          for (let i = 0; i < 200 && waits === 0; i += 1) {
+            await new Promise((r) => setTimeout(r, 25));
+            const [seen] = await prisma.$queryRaw<{ n: number }[]>`
+              SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0`;
+            waits = seen.n;
+          }
+          expect(waits, "CONTROL: the press never met the completion").toBeGreaterThan(0);
+        },
+        { timeout: 20_000 },
+      );
+      expect(await answer).toMatchObject({ ok: false, error: expect.stringContaining(LOCKED) });
+      expect((await row(id))!.playSuspendedAt, "suspended after it was completed").toBeNull();
+      expect(await lines(id)).toEqual([]);
+      expect(buzzed).toEqual([]);
+    }
   });
 });

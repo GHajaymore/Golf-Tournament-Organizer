@@ -4,6 +4,7 @@ import { LAUNCH_WORDS } from "../src/lib/domain/launch-words";
 import { live } from "./live";
 import { textContentsOf } from "./firefox-two-worlds";
 import type { Page } from "@playwright/test";
+import { homeDock, homeJob, homeJobSays, homeKicker } from "./console/home";
 import { makeClub, dropClub, makeEvent, signIn, dayIn, prisma } from "./rounds-fixture";
 
 /**
@@ -24,22 +25,26 @@ import { makeClub, dropClub, makeEvent, signIn, dayIn, prisma } from "./rounds-f
  * `launch-reads-setup.spec.ts`; publishing refused AS THE JOB is held by `home-dock.test.ts`. Journey: set up an event. Just before, she finishes a room and comes
  * Home; just after, she publishes from the box, which `publish-to-players.spec.ts` walks.
  *
- * THREE MORE ARRIVALS, on the same phone and in the same preview:
+ * FOUR MORE ARRIVALS, on the same phone and in the same preview:
  *
  *   play suspended    on the round's own day: Resume play, above the page, is the one filled press and the Dock's way in to scoring
  *                     is outlined. Resume play asks first (one filled press still, the confirm's), and Cancel puts it back. Just before,
  *                     she stopped play; just after, she resumes it, which `play-suspended.spec.ts` walks
  *   `?job=publish`    she pressed Publish on another event's line: one Publish box is open, the Dock's own, with its lines and its
- *                     Publish button; the word is off the address, and neither Back nor a reload opens it again
+ *                     Publish button; the word is off the address and stays off it after a save, and neither Back nor a reload opens it again
  *
  *   a finished event  that was suspended when it ended (Golf's ruling 4): no Resume play and no "suspended" in the card, and Reopen is
  *                     under More at the card's foot (piece H4), outlined, never on the status card. Journey: results and money. Just
  *                     before, she made the results final; just after, she reopens to correct a card, which `status-actions-refuse.spec.ts` walks on the status card
  *
+ *   a published cup   before its day, with no lineup: the new Home waits for Session 1 and says its day alone, with "no lineup yet" on a
+ *                     line under it; today's Home, at the plain address, still says "nothing to do until then". Journey: the teams are
+ *                     made just before; the pairs are picked on Team cup just after, which `organizer-cup.spec.ts` walks
+ *
  * NOT WALKED HERE (the unit rows hold them: `home-dock.test.ts`, `home-dock.test.tsx`, `the-status-card-on-the-new-home.test.tsx`):
  * "Make results final" from the Dock, a computer's width, 320px, an assistant.
  *
- * One club, `zz-home-one-press`, four events, invented names, dropped afterwards. The club's zone is UTC and its day is asked of it (`dayIn`).
+ * One club, `zz-home-one-press`, five events, invented names, dropped afterwards. The club's zone is UTC and its day is asked of it (`dayIn`).
  * Service workers blocked. Memory: one context, one page, about 150 MB.
  */
 
@@ -60,6 +65,7 @@ test.describe("the new Home has one filled press, in its Dock", () => {
   let suspendedId: string;
   let readyId: string;
   let finishedId: string;
+  let cupId: string;
 
   test.beforeAll(async () => {
     await dropClub(MARK);
@@ -78,6 +84,11 @@ test.describe("the new Home has one filled press, in its Dock", () => {
     // Completed, with a suspension still stored from the day it ended (as one completed before Golf's ruling 4 of 28 Dec 2026 holds it).
     const finished = await makeEvent(club, "Finished Medal", { status: "completed", stages: [{ playedOn: today }], players: 4, event: { dates: "Today", startOn: today, endOn: today, moneyMode: "none", completedAt: new Date(), playSuspendedAt: new Date() } });
     finishedId = finished.event.id;
+    // Published, two teams of two, two singles sessions to come, and no lineup.
+    const session = (playedOn: string) => ({ type: "Team Session", format: "Match Play", playedOn });
+    const after = dayIn(ZONE, new Date(Date.now() + 7 * DAY_MS));
+    const cup = await makeEvent(club, "Autumn Cup", { status: "live", stages: [session(ahead), session(after)], players: 4, flights: 2, event: { format: "match", dates: "Soon", startOn: ahead, endOn: after, moneyMode: "none" } });
+    cupId = cup.event.id;
   });
   test.afterAll(async () => {
     await dropClub(MARK);
@@ -223,6 +234,31 @@ test.describe("the new Home has one filled press, in its Dock", () => {
     }
   });
 
+  test("a published cup with no lineup: the wait on the new Home says its day alone over the line that waits; today's Home says what it said", async ({ browser, baseURL }, testInfo) => {
+    test.skip(testInfo.project.name !== "phone", "the words are the same at every width; unit rows hold the rest");
+    test.setTimeout(120_000);
+    const context = await browser.newContext({ ...testInfo.project.use, baseURL: baseURL!, serviceWorkers: "block" });
+    try {
+      await signIn(context, baseURL!, club, cupId);
+      const page = await context.newPage();
+      const main = page.locator("main");
+      await page.goto(consoleUrl("/dashboard", "build"));
+      await expect(homeKicker(page)).toHaveText("Waiting", { timeout: 30_000 });
+      await expect(homeJobSays(page)).toContainText("Session 1 tees off");
+      await expect(page.locator("main [data-home-also]")).toContainText("Session 1 has no lineup yet");
+      for (const part of [homeJob(page), page.locator("main [data-home-also]")]) await expect(part, "the wait says there is nothing to do over a line that waits").not.toContainText("nothing to do until then");
+      await expect(homeDock(page).locator(FILLED), "a wait has a filled press").toHaveCount(0);
+
+      // Today's Home, at the plain address: the whole line, as it has always read.
+      await page.goto("/dashboard");
+      await expect(main).toContainText("Session 1 has no lineup yet", { timeout: 30_000 });
+      await expect(homeJobSays(page), "CONTROL: the plain address draws the new Home").toHaveCount(0);
+      await expect(main).toContainText(/Session 1 tees off .+ · nothing to do until then/);
+    } finally {
+      await context.close();
+    }
+  });
+
   test("sent here to publish from another event: one Publish box, the Dock's own with its lines, and neither Back nor a reload opens it again", async ({ browser, baseURL }, testInfo) => {
     test.skip(testInfo.project.name !== "phone", "the box is the same one at every width; unit rows hold the rest");
     test.setTimeout(120_000);
@@ -244,8 +280,16 @@ test.describe("the new Home has one filled press, in its Dock", () => {
       await box.getByRole("button", { name: "Not yet", exact: true }).click();
       await expect(page.getByRole("dialog"), "a second box stood under the first").toHaveCount(0);
 
-      // She opens another room and comes Back: the page is drawn as it was first asked for, and the box stays shut.
+      // A save on Home asks the server for the page again (here, the router is asked as a save asks it): the word does not come back.
       const publish = page.locator("main [data-home-dock] .r-dock").getByRole("button", { name: LAUNCH_WORDS.act, exact: true });
+      const again = page.waitForResponse((r) => "rsc" in r.request().headers() && new URL(r.url()).pathname === "/dashboard", { timeout: 30_000 });
+      await page.evaluate(() => (window as unknown as { next: { router: { refresh: () => void } } }).next.router.refresh());
+      await (await again).finished();
+      await page.waitForTimeout(1_000); // the answer is drawn after it has come, and only a wait can show that nothing was put back
+      await expect(page, "a save on Home put the job back on the address").not.toHaveURL(/[?&]job=/);
+      await expect(publish).toBeVisible();
+
+      // She opens another room and comes Back: the page is drawn as it was first asked for, and the box stays shut.
       const room = page.locator('a[href^="/event?"]:visible, a[href="/event"]:visible').first();
       await live(room, "the way into Event details");
       await room.click();

@@ -3,7 +3,7 @@ import { useEffect, useState, useTransition, type ComponentType, type ReactNode 
 import { createPortal } from "react-dom";
 import { setEventStatus } from "@/app/actions/tournament";
 import type { FirstPlace } from "@/lib/domain/first-place";
-import type { NextAction } from "@/lib/domain/tournament-status";
+import type { NextAction, WayOut } from "@/lib/domain/tournament-status";
 import { FirstPlaceSettle, useFirstPlaceFacts } from "../FirstPlaceSettle";
 import { FinalConfirm, type FinalBoxParts } from "./FinalConfirm";
 
@@ -53,6 +53,8 @@ export interface StatusMoves {
   pending: boolean;
   /** What the server said when it refused, or "". Known only after the press: the page and the server read a moment apart. */
   refused: string;
+  /** Where the last refusal is put right, as the machine says it, or null. Said only with it: no refusal, no way out. */
+  wayOut: WayOut | null;
   /** The first-place lines, as the boxes draw them and as an assistant reads them on the card. False where nobody was level. */
   firstPlace: ReactNode;
   /** The boxes: in place, or in `mount` while one is open. */
@@ -73,6 +75,7 @@ export function useStatusMoves(x: StatusMoveFacts, mount: (() => Element) | null
   const [agreedTo, setAgreedTo] = useState("");
   const [pending, startTransition] = useTransition();
   const [refused, setRefused] = useState("");
+  const [wayOut, setWayOut] = useState<WayOut | null>(null);
   /** THE BOXES' NEW LOOK: fetched only where the boxes stand apart from the press (the new Home), so today's Home is sent none of it. */
   const apart = mount !== null;
   const [look, setLook] = useState<ComponentType<FinalBoxParts> | null>(null);
@@ -93,7 +96,10 @@ export function useStatusMoves(x: StatusMoveFacts, mount: (() => Element) | null
       setAgreedTo("");
       setAskingUnplayed(res.error ?? "");
     } else if (res?.needsDeleteConfirm) setConfirmingDelete(true);
-    else if (res && !res.ok) setRefused(res.error ?? "That could not be done.");
+    else if (res && !res.ok) {
+      setRefused(res.error ?? "That could not be done.");
+      setWayOut(res.wayOut ?? null);
+    }
   };
   const reset = () => {
     setRefused("");
@@ -174,5 +180,5 @@ export function useStatusMoves(x: StatusMoveFacts, mount: (() => Element) | null
   // Apart from the press, a box is mounted only while one is open: that is after a press, so never on the server, which draws no portal.
   const open = askingUnplayed !== "" || confirmingDelete || confirmingStatus !== null;
   const boxes = mount === null ? drawn : open ? createPortal(drawn, mount()) : null;
-  return { press, reset, pending, refused, firstPlace, boxes };
+  return { press, reset, pending, refused, wayOut, firstPlace, boxes };
 }

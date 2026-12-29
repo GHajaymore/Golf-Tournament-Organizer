@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { aPageNextOpened } from "./next-history";
 import { pressable } from "./pressable";
 import { readSource } from "./source";
 import { eventNext, type EventNext } from "../domain/event-next";
@@ -125,17 +126,18 @@ describe("sent here to publish from another event's line (`?job=publish`): the c
   });
   const arrive = async (home: boolean, enabled: boolean, address = "/dashboard?stepper=1&build=1&job=publish") => {
     if (typeof HTMLElement === "undefined") vi.stubGlobal("HTMLElement", class {});
-    const written: string[] = [];
-    vi.stubGlobal("location", { href: `https://zz.example.invalid${address}` });
-    vi.stubGlobal("history", { state: null, replaceState: (_: unknown, __: string, to: string) => void written.push(to) });
+    const page = aPageNextOpened(address);
     const status = machine(enabled);
     const publish = home ? ({ enabled } as unknown as Parameters<typeof NowFactsProvider>[0]["publish"]) : null;
     const bar = createElement(LifecycleBar, { status: statusCardOf(draft.tf, status), next: viewOf(nextOf(draft, status)), isAdmin: true, launchHere: !home, openJob: "publish", summary });
-    const drawn = await pressable(home ? createElement(NowFactsProvider, { publish, previewMode: null }, bar) : bar);
+    const drawn = await pressable(page.draw(home ? createElement(NowFactsProvider, { publish, previewMode: null }, bar) : bar));
     const boxes = drawn.box.all().filter((n) => n.getAttribute("role") === "dialog").length;
+    const after = await page.after();
+    // Whatever was asked, both copies of the address agree, and Back still draws this page.
+    expect(after, "the router has another address than the browser, or Back is lost").toMatchObject({ afterARefresh: after.address, backDrawsIt: true });
     drawn.close();
     vi.unstubAllGlobals();
-    return { boxes, written };
+    return { boxes, written: page.written };
   };
 
   it("CONTROL: the fixture's press is Publish, and with Home not shown the card opens its own box and takes the word off", async () => {
@@ -160,16 +162,16 @@ describe("sent here to publish from another event's line (`?job=publish`): the c
     expect(nextOf(over, willing(true)).job.door, "CONTROL: the job is the completion").toEqual({ kind: "press", act: "final" });
     const arriveFinal = async (home: boolean, enabled: boolean) => {
       if (typeof HTMLElement === "undefined") vi.stubGlobal("HTMLElement", class {});
-      const written: string[] = [];
-      vi.stubGlobal("location", { href: "https://zz.example.invalid/dashboard?stepper=1&build=1&job=final" });
-      vi.stubGlobal("history", { state: null, replaceState: (_: unknown, __: string, to: string) => void written.push(to) });
+      const page = aPageNextOpened("/dashboard?stepper=1&build=1&job=final");
       const status = willing(enabled);
       const bar = createElement(LifecycleBar, { status: statusCardOf(over.tf, status), next: viewOf(nextOf(over, status)), isAdmin: true, launchHere: !home, openJob: "final", summary });
-      const drawn = await pressable(home ? createElement(NowFactsProvider, { publish: null, previewMode: null }, bar) : bar);
+      const drawn = await pressable(page.draw(home ? createElement(NowFactsProvider, { publish: null, previewMode: null }, bar) : bar));
       const boxes = drawn.box.all().filter((n) => n.getAttribute("role") === "dialog" || n.getAttribute("role") === "alertdialog").length;
+      const after = await page.after();
+      expect(after, "the router has another address than the browser, or Back is lost").toMatchObject({ afterARefresh: after.address, backDrawsIt: true });
       drawn.close();
       vi.unstubAllGlobals();
-      return { boxes, written };
+      return { boxes, written: page.written };
     };
     expect(await arriveFinal(false, true), "CONTROL: today's card").toEqual({ boxes: 1, written: ["/dashboard?stepper=1&build=1"] });
     expect(await arriveFinal(true, true)).toEqual({ boxes: 0, written: [] });

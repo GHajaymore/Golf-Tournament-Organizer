@@ -40,13 +40,15 @@ export interface DockLine {
 
 export const BLOCKED_LINE = "Save or cancel this line first.";
 
-export function Dock({ line, press, refused = null, second = null }: {
+export function Dock({ line, press, refused = null, refusedWayOut = null, second = null }: {
   line: DockLine | null;
   press: DockPress | null;
   /** The outlined presses beside the filled one (Home's: "See entries", "Publish to players"). Not drawn while a row is open. Absent, the dock is as it was. */
   second?: ReactNode;
   /** Why a press on a line that is shut was refused ("Use the standard"): no row is open to say it. */
   refused?: string | null;
+  /** Where that refusal is put right, as a link under it. An open row's refusal has its own (`save.wayOut`). */
+  refusedWayOut?: LinkOut | null;
 }) {
   const room = useRoom();
   const { save } = room;
@@ -56,7 +58,7 @@ export function Dock({ line, press, refused = null, second = null }: {
   if (!says && !save && !press && !problem && !second) return null;
   return (
     <div className="r-dock" data-dock="">
-      {problem && <RoomState kind="refused" says={problem} wayOut={save?.wayOut} />}
+      {problem && <RoomState kind="refused" says={problem} wayOut={save ? save.wayOut : refusedWayOut} />}
       <div className="r-foot">
         {/* Always there while a row is open, and read even while it is empty (room.css), so "Save or cancel this line first" is heard
             when it arrives. */}

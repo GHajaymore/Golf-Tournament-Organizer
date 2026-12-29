@@ -152,7 +152,10 @@ describe("the aside goes beside the card by the width of Home's own room", () =>
     // ...and nothing outside it opens the list or takes the row's press away, at any width.
     expect(rest).not.toContain("::details-content");
     expect(rest).not.toContain("pointer-events");
-    expect(rest).not.toContain("list-style: none");
+    // The fold's row keeps its own mark there. Another list of Home's may have none.
+    const unmarked = /\.h-fold[^{}]*\{[^}]*list-style: none/;
+    expect(rest).not.toMatch(unmarked);
+    expect(css, "CONTROL: inside the block it is taken off, so the search would see it").toMatch(unmarked);
     // Outside it the row is still a row to press: 48 high, with a pointer.
     expect(rest).toMatch(/\[data-look="card"\] \.h-fold > summary \{[^}]*min-height: 48px;[^}]*cursor: pointer; \}/);
     expect(blockAt("a { b { c } } d { e }", 0), "CONTROL: braces are matched").toBe("a { b { c } }");

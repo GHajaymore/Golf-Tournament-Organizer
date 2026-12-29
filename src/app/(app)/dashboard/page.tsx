@@ -1052,7 +1052,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
             {/* THE JOB (K7, piece H2): said once, in the card. A member has none, and is handed no empty body. */}
             {homeJob && isStaff ? (
               <>
-                <HomeJob next={homeJob.next} on={homeJob.on} staff={isStaff} refused={homeJob.refused} held={homeJob.held} launch={homeJob.launch} archived={homeJob.archived} />
+                <HomeJob next={homeJob.next} on={homeJob.on} staff={isStaff} refused={homeJob.refused} held={homeJob.held} launch={homeJob.launch} alsoWaiting={homeAlsoSays !== null} archived={homeJob.archived} />
                 {/* ALSO WAITING (piece H4): what else waits, as ruled rows. It replaces the "Needs you now" card below. */}
                 {homeAlsoSays && <HomeAlso also={homeAlsoSays} role={session.viewRole} shown={shown} previewMode={previewMode} />}
               </>

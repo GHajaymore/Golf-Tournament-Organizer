@@ -346,6 +346,7 @@ describe("Home's job: the one job said once, in the card (K7 piece H2)", () => {
       refused: jobRefused(n.job),
       held: false,
       launch,
+      alsoWaiting: false,
     };
   };
   const drawJob = (c: Cell, n: EventNext = nextOf(c), over: Partial<Parameters<typeof HomeJob>[0]> = {}) => renderToStaticMarkup(<HomeJob {...propsOf(c, n)} {...over} />);
@@ -445,6 +446,26 @@ describe("Home's job: the one job said once, in the card (K7 piece H2)", () => {
     expect(drawJob(published)).not.toContain("data-publish-now");
   });
 
+  it("a wait with a line standing under it says the day and not that there is nothing to do; any other job keeps its line (M2)", () => {
+    // A published event before its day, entries open to a day ahead, and a team cup whose lineup is named and not yet announced.
+    for (const [family, phase] of [["stroke", "upcoming"], ["stroke", "setting-up"], ["teamCup", "upcoming"]] as const) {
+      const c = cellOf(family, phase)!;
+      const alone = headingOf(drawJob(c));
+      expect(alone, "CONTROL: alone it is the whole line").toMatch(/ · nothing to do until then$/);
+      const under = headingOf(drawJob(c, nextOf(c), { alsoWaiting: true }));
+      expect(`${under} · nothing to do until then`, `${family} ${phase}`).toBe(alone);
+      expect(under).toMatch(phase === "upcoming" ? /^(Round|Session) 1 tees off / : /^Entries close /);
+    }
+    let kept = 0;
+    for (const c of ALL_CELLS.filter((x) => !nextOf(x).job.text.includes("nothing to do"))) {
+      kept += 1;
+      expect(headingOf(drawJob(c, nextOf(c), { alsoWaiting: true })), `${c.family} ${c.phase}`).toBe(headingOf(drawJob(c)));
+    }
+    expect(kept, "CONTROL: other jobs were drawn").toBeGreaterThan(5);
+    // The page tells it whether a line stands there, from the block it draws.
+    expect(readSource("src/app/(app)/dashboard/page.tsx")).toContain("alsoWaiting={homeAlsoSays !== null}");
+  });
+
   it("a member has no job block; an archived event says the archive's sentence in place of any offer", () => {
     const open = cellOf("stroke", "setting-up")!;
     expect(drawJob(open, nextOf(open), { staff: false })).toBe("");
@@ -476,7 +497,8 @@ describe("Home's job: the one job said once, in the card (K7 piece H2)", () => {
   it("its rules are the card's: under the look, tokens only, sized by the room and never by the screen", () => {
     const css = HOME_CSS.replace(/\s+/g, " ");
     expect(css).toMatch(/\[data-look="card"\] \.h-job-says \{/);
-    expect(css).toMatch(/\[data-look="card"\] \.h-job\[data-home-refused\] \.h-job-kicker \{[^}]*var\(--color-/);
+    // Both states that read "Needs you": the job refused, and the machine holding its move.
+    expect(css).toMatch(/\[data-look="card"\] \.h-job\[data-home-refused\] \.h-job-kicker, \[data-look="card"\] \.h-job\[data-home-held\] \.h-job-kicker \{[^}]*var\(--color-/);
     expect(css).toMatch(/\[data-look="card"\] \.h-job-why \{[^}]*max-width: 60ch/);
   });
 });

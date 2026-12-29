@@ -2,6 +2,7 @@
 import { useId, useState } from "react";
 import Link from "@/components/RoomLink";
 import { Icon } from "@/components/Icon";
+import { RefusalLine } from "@/components/RefusalLine";
 import type { HomeMore as HomeMoreAnswer } from "@/lib/domain/home-dock";
 import { END_EARLY, END_EARLY_SAYS } from "@/lib/domain/lifecycle-track";
 import type { NextAction } from "@/lib/domain/tournament-status";
@@ -62,10 +63,8 @@ export function HomeMore({ more, facts }: { more: HomeMoreAnswer; facts: StatusM
           {more.reopen && item(more.reopen, more.reopen.label, null)}
           {more.early && item(more.early, END_EARLY, END_EARLY_SAYS)}
           {moves.refused !== "" && (
-            <li>
-              <p className="h-more-held" role="alert" data-home-more-refused="">
-                <Icon name="warning-circle" /> <span>{moves.refused}</span>
-              </p>
+            <li data-home-more-refused="">
+              <RefusalLine words={moves.refused} />
             </li>
           )}
         </ul>
