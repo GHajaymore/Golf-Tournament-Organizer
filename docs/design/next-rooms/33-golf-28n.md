@@ -111,3 +111,16 @@ behind him before the close and ahead after it, which is why the press asks.
 - How a confirmed match is un-confirmed (no. 3).
 - Rule 21.1b at the source; whether a blank on a card that is "finished" but in an open round already shows -3 (the
   code's `over` is true for a finished card as well as a closed round).
+
+## 6. Added 28 Dec 2026, late: the closed round's row, and the minus sign
+**(a) Signed.** In a round already closed the row reads `Hole 7 has no score, so it counts −3 points.` and
+`Holes 7 and 12 have no score, so each counts −3 points.` The points are taken by then, so "once the round is closed"
+would be untrue there. My doubt in "Not checked" is closed: a card counted as finished in an open round is only ever a
+match card, and this row never shows one.
+**(b) Yes: the true minus sign, "−3", everywhere this figure is said,** the Close and Make results final sentences of
+no. 5 included. One figure, one way of writing it, as `figure-working.ts:647` already prints it. The hyphens in no. 5
+above are my typing, not the ruling.
+**Example.** zz-Cy Ode, 18 on 17 holes, the round closed, his card approved afterwards: the board already shows 15 and
+the row says `Hole 7 has no score, so it counts −3 points.`
+**No. 3, for the record:** a confirmed match has its own Reopen press, one match at a time, Organizer only (the main
+session read `reopenMatch`). So no. 3 stands as ruled and nothing more is needed before opening.
