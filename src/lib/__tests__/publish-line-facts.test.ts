@@ -6,6 +6,7 @@ vi.mock("@/lib/db", () => ({ prisma: {} }));
 import { CONSOLE_SCREENS } from "../domain/console-merges";
 import { TEES_OWED_SAYS, publishLineFacts, teesOwedSays, type PublishRound } from "../domain/publish-line-facts";
 import { publishLines, type PublishLineFacts } from "../domain/publish-lines";
+import { NOT_CHOSEN } from "../domain/event-rows";
 import { DIFFERS, acrossRounds, allowanceFace, roundFace, strokeTiesFace, type CardRound } from "../domain/rounds-rows";
 import type { TeesOwed } from "../domain/phase-gate";
 import { teesRefusal } from "../domain/phase-gate";
@@ -97,7 +98,8 @@ describe("the tees are still to be chosen: the line says what the place they are
 
   it("the words are Event details' own and a round's own, for a set nobody chose", () => {
     expect(TEES_OWED_SAYS).toBe("Not chosen yet");
-    expect(readSource("src/lib/domain/event-rows.ts")).toContain(`answer: "${TEES_OWED_SAYS}"`);
+    expect(NOT_CHOSEN).toBe(TEES_OWED_SAYS);
+    expect(readSource("src/lib/domain/event-rows.ts"), "the Tees line answers with those words").toContain("const notChosen = { answer: NOT_CHOSEN, open: true };");
     expect(readSource("src/lib/domain/launch-check.ts")).toContain(`return "${TEES_OWED_SAYS}"`);
   });
 
