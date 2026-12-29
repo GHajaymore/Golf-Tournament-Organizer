@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { drawnWords } from "./drawn-words";
 import { OPEN_DOORS } from "./field-doors";
 
 vi.mock("next/navigation", () => ({
@@ -75,7 +76,7 @@ function tablesOf(html: string): Array<{ heads: string[]; cells: string[] }> {
       const body = t.slice(t.indexOf("<tbody"));
       const first = body.slice(body.indexOf("<tr"), body.indexOf("</tr>"));
       return {
-        heads: [...t.slice(0, t.indexOf("<tbody")).matchAll(/<th\b[^>]*>([\s\S]*?)<\/th>/g)].map((m) => m[1].replace(/<[^>]*>/g, "").trim()),
+        heads: [...t.slice(0, t.indexOf("<tbody")).matchAll(/<th\b[^>]*>([\s\S]*?)<\/th>/g)].map((m) => drawnWords(m[1]).trim()),
         cells: [...first.matchAll(/<td\b[^>]*>[\s\S]*?<\/td>/g)].map((m) => m[0]),
       };
     });

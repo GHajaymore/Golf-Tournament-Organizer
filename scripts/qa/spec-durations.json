@@ -31,6 +31,7 @@
    "e2e/a-match-hole-put-back-on-a-phone-is-what-the-club-holds.spec.ts": 4.6,
    "e2e/a-match-is-confirmed-when-it-is-over.spec.ts": 40,
    "e2e/a-match-off-the-tenth-is-won-on-the-fifth.spec.ts": 11.3,
+   "e2e/a-net-knockout-says-the-strokes.spec.ts": 31.7,
    "e2e/a-new-device-is-confirmed.spec.ts": 7.2,
    "e2e/a-nine-hole-index-is-doubled-once.spec.ts": 0,
    "e2e/a-pair-that-did-not-turn-up.spec.ts": 10.5,
@@ -389,7 +390,8 @@
    "e2e/change-my-card.spec.ts": 310,
    "e2e/whole-roster-in-one-press.spec.ts": 32,
    "e2e/certify-pressed-while-a-save-is-out.spec.ts": 25,
-   "e2e/an-imported-score-is-asked-about.spec.ts": 120
+   "e2e/an-imported-score-is-asked-about.spec.ts": 120,
+   "e2e/a-round-by-code-on-a-poor-signal.spec.ts": 75
   },
   "desktop": {
    "e2e/a-bill-split-by-percent-is-split-as-typed.spec.ts": 18.2,
@@ -421,6 +423,7 @@
    "e2e/a-match-hole-put-back-on-a-phone-is-what-the-club-holds.spec.ts": 0,
    "e2e/a-match-is-confirmed-when-it-is-over.spec.ts": 40,
    "e2e/a-match-off-the-tenth-is-won-on-the-fifth.spec.ts": 12.1,
+   "e2e/a-net-knockout-says-the-strokes.spec.ts": 26.1,
    "e2e/a-new-device-is-confirmed.spec.ts": 9,
    "e2e/a-nine-hole-index-is-doubled-once.spec.ts": 6.1,
    "e2e/a-pair-that-did-not-turn-up.spec.ts": 18.7,
@@ -779,7 +782,8 @@
    "e2e/change-my-card.spec.ts": 0,
    "e2e/whole-roster-in-one-press.spec.ts": 32,
    "e2e/certify-pressed-while-a-save-is-out.spec.ts": 0,
-   "e2e/an-imported-score-is-asked-about.spec.ts": 0
+   "e2e/an-imported-score-is-asked-about.spec.ts": 0,
+   "e2e/a-round-by-code-on-a-poor-signal.spec.ts": 0
   },
   "small-phone": {
    "e2e/a-bill-split-by-percent-is-split-as-typed.spec.ts": 0,
@@ -811,6 +815,7 @@
    "e2e/a-match-hole-put-back-on-a-phone-is-what-the-club-holds.spec.ts": 6,
    "e2e/a-match-is-confirmed-when-it-is-over.spec.ts": 40,
    "e2e/a-match-off-the-tenth-is-won-on-the-fifth.spec.ts": 12.8,
+   "e2e/a-net-knockout-says-the-strokes.spec.ts": 35.6,
    "e2e/a-new-device-is-confirmed.spec.ts": 7.5,
    "e2e/a-nine-hole-index-is-doubled-once.spec.ts": 0,
    "e2e/a-pair-that-did-not-turn-up.spec.ts": 0,
@@ -1169,7 +1174,8 @@
    "e2e/change-my-card.spec.ts": 0,
    "e2e/whole-roster-in-one-press.spec.ts": 32,
    "e2e/certify-pressed-while-a-save-is-out.spec.ts": 25,
-   "e2e/an-imported-score-is-asked-about.spec.ts": 120
+   "e2e/an-imported-score-is-asked-about.spec.ts": 120,
+   "e2e/a-round-by-code-on-a-poor-signal.spec.ts": 80
   }
  }
 }
