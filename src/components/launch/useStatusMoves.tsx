@@ -84,7 +84,8 @@ export function useStatusMoves(x: StatusMoveFacts, mount: (() => Element) | null
     let here = true;
     void import("./BoxLook").then(({ FinalBoxLook }) => {
       if (here) setLook(() => FinalBoxLook);
-    });
+      // The look did not come (no signal, or she left the page while it was on its way): the box stays today's, as with `loadLook`.
+    }, () => {});
     return () => {
       here = false;
     };
