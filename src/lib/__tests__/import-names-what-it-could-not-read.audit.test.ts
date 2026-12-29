@@ -387,10 +387,10 @@ describe("the entry list: Check the list and the import say the same", () => {
   /**
    * CASE 17, PINNED AS IT IS TODAY AND NOT CHANGED BY K4-A (written down 28 Dec 2026, by reading `planCsvSignups` and `fieldToJudge`,
    * before the build): the field the file is judged against is every entry of the tournament whatever its status, so a player who has
-   * withdrawn is "already in the field". His row is skipped as a duplicate at Check the list and at the import, he stays withdrawn,
-   * and nothing else is said. Whether she should be told he is withdrawn is a finding for N8, not for this change.
+   * withdrawn has an entry. His row is skipped at Check the list and at the import, and he stays withdrawn. And she is told that he
+   * has withdrawn (Golf, 28 Dec 2026, i no. 4), which was a finding when this row was written.
    */
-  it("case 17: a player who has withdrawn, named in the file, is skipped as already in the field and stays withdrawn", async () => {
+  it("case 17: a player who has withdrawn, named in the file, is skipped, is said to have withdrawn, and stays withdrawn", async () => {
     const c = await aClub("entries withdrawn");
     const wes = await prisma.player.create({
       data: { eventId: c.eventId, name: n("Wes"), email: at("e-wes"), handicap: 18, seed: 1, status: "withdrawn" },
@@ -401,6 +401,7 @@ describe("the entry list: Check the list and the import say the same", () => {
     expect(seen.ok && seen.rows.map((row) => row.skip)).toEqual(["duplicate"]);
     const r = await importCsvSignups(file);
     expect([r.error, r.imported, r.skippedDuplicates, r.skippedInvalid]).toEqual([undefined, 0, 1, 0]);
+    for (const said of [seen, r]) expect(JSON.stringify(said)).toContain(`because that player has withdrawn: line 2 (${n("Wes")}).`);
     const after = await prisma.player.findMany({ where: { eventId: c.eventId }, select: { id: true, status: true, handicap: true } });
     expect(after).toEqual([{ id: wes.id, status: "withdrawn", handicap: 18 }]);
   });
@@ -461,6 +462,86 @@ describe("a file is read to its end or not at all, and each line has its own num
     expect(await prisma.member.count({ where: { name: n("Ann"), notes: "4", phone: "07700 900111" } }), "her note of 4 and her phone are kept").toBeGreaterThan(0);
     expect(r.seen.ok && [r.seen.rows.map((row) => row.skip), r.seen.columnsSaid]).toEqual([[null, null], [NO_NOTES, toCheck("Ann", "check")]]);
     expect([r.e.error, r.e.imported, r.e.columnsSaid, r.inField]).toEqual([undefined, 2, [NO_NOTES, toCheck("Ann", "entries")], { Ann: 12, Ben: 9 }]);
+  });
+
+  /** Golf, 28 Dec 2026, on this piece. Read as two IDs of "4", the father and the son were one player, and the son was left out. */
+  it("12,4 and 20,4 under Handicap ID, a father and a son of one name: both are entered, neither holds an ID of 4, and she is asked to check both lines", async () => {
+    const TOM = n("Tom Hale");
+    const file = lines("Name,Handicap,Handicap ID", `${TOM},12,4`, `${TOM},20,4`);
+    const CHECK = (then: string) => `Check 2 handicaps: line 2 (${TOM}) was read as 12, with "4" in the next cell; line 3 (${TOM}) was read as 20, with "4" in the next cell. If a handicap is written with a comma, such as 12,4, put it in quotes ("12,4") or save the file with semicolons, ${then}`;
+    // Whatever the club holds of the name: nobody, the father, or the two of them.
+    for (const onMembers of [0, 1, 2]) {
+      const c = await aClub(`id of 4, ${onMembers} on Members`);
+      for (let i = 0; i < onMembers; i += 1) await hold(prisma, c, { name: TOM, memberNumber: `10${i}`, handicap: 12.4 + 8 * i });
+      const seen = await previewCsvSignups(file);
+      expect(seen.ok && [seen.rows.map((row) => [row.skip, row.handicapId]), seen.columnsSaid], `${onMembers} held`).toEqual([[[null, ""], [null, ""]], [CHECK("then choose the file again.")]]);
+      const r = await importCsvSignups(file);
+      expect([r.error, r.imported, r.columnsSaid], `${onMembers} held`).toEqual([undefined, 2, [CHECK("or type the handicaps on Entries.")]]);
+      const entered = () => prisma.player.findMany({ where: { eventId: c.eventId }, orderBy: { seed: "asc" }, select: { handicap: true, ghin: true } });
+      expect(await entered(), `${onMembers} held`).toEqual([{ handicap: 12, ghin: "" }, { handicap: 20, ghin: "" }]);
+      // CONTROL: sent again, as "We did not hear back" asks, nobody is entered twice.
+      expect((await importCsvSignups(file)).imported, `${onMembers} held`).toBe(0);
+      expect(await entered(), `${onMembers} held`).toHaveLength(2);
+    }
+  });
+
+  /** Golf, 28 Dec 2026, on this piece: right to leave her out, and never "skipped 1" alone. */
+  it("this club asks for a mobile, and 12,4 ran into the Phone cell: she is left out and named with the reason, before the import and after it", async () => {
+    const c = await aClub("asks a mobile");
+    await prisma.event.update({ where: { id: c.eventId }, data: { requirePhone: true } });
+    const file = lines("Name,Handicap,Phone,Member or guest", `${n("Bea")},12,4,member`, `${n("Cal")},9,07700 900111,member`);
+    const seen = await previewCsvSignups(file);
+    expect(seen.ok && [seen.rows.map((row) => row.skip), seen.columnsSaid]).toEqual([["invalid", null], undefined]);
+    const NAMED = { count: 1, first: [said(2, "Bea")], commas: { count: 1, first: [{ line: 2, name: n("Bea"), read: "12", next: "4", sure: true }] } };
+    expect(seen.ok && [seen.rows[0].because, seen.noMobile]).toEqual(["no-mobile", NAMED]);
+    const r = await importCsvSignups(file);
+    expect([r.error, r.imported, r.skippedInvalid, r.noMobile]).toEqual([undefined, 1, 1, NAMED]);
+    expect([await fieldOf(c), await membersOf(c)]).toEqual([{ Cal: 9 }, { Cal: 9 }]);
+    // CONTROL: a line with no comma says nothing of one, and a broken address is not named as a mobile.
+    const plain = await importCsvSignups(lines("Name,Handicap,Phone,Email", `${n("Dee")},12.4,,${at("asks-dee")}`, `${n("Eve")},9,07700 900222,eve@`));
+    expect([plain.imported, plain.skippedInvalid, plain.noMobile]).toEqual([0, 2, { count: 1, first: [said(2, "Dee")] }]);
+  });
+
+  /** Golf, 28 Dec 2026, on this piece: the club's own list says the number names two people, so it proves nothing. */
+  it("a father and a son of one name on ONE member number, both on Members: both enter, the father by his email, the son filed under nobody, and she is asked to check", async () => {
+    const TOM = n("Tom");
+    for (const turned of [false, true]) {
+      const c = await aClub(`one number, two people${turned ? ", turned" : ""}`);
+      const email = at(`one-number-${made}`);
+      const father = await hold(prisma, c, { name: TOM, email, memberNumber: "101", handicap: 12.4 });
+      await hold(prisma, c, { name: TOM, memberNumber: "101", handicap: 20.1 });
+      const two = [`${TOM},${email},12.4,,101`, `${TOM},,20.1,,101`];
+      const file = lines("Name,Email,Handicap,Handicap ID,Member number", ...(turned ? two.reverse() : two));
+      const seen = await previewCsvSignups(file);
+      expect(seen.ok && [seen.rows.map((row) => [row.skip, row.onOneNumber]), seen.oneNumber, seen.sameNumber]).toEqual([
+        [[null, true], [null, true]],
+        [`${TOM} is on this list twice with member number 101, and Members has two people of that name and number. Both will be in the field. If they are one person, remove one on Entries.`],
+        undefined,
+      ]);
+      const r = await importCsvSignups(file);
+      expect([r.error, r.imported, r.skippedDuplicates, r.notLinked, r.sameNumber]).toEqual([undefined, 2, 0, [{ name: TOM, lines: 1 }], undefined]);
+      const entered = () => prisma.player.findMany({ where: { eventId: c.eventId }, orderBy: { handicap: "asc" }, select: { email: true, handicap: true, memberId: true } });
+      const BOTH = [{ email, handicap: 12.4, memberId: father }, { email: "", handicap: 20.1, memberId: null }];
+      expect(await entered()).toEqual(BOTH);
+      expect((await prisma.member.findMany({ where: { organizationId: c.orgId }, orderBy: { handicap: "asc" }, select: { handicap: true } })).map((m) => m.handicap)).toEqual([12.4, 20.1]);
+      // CONTROL: sent again, nobody is entered twice.
+      expect((await importCsvSignups(file)).imported).toBe(0);
+      expect(await entered()).toEqual(BOTH);
+    }
+  });
+
+  it("control: ONE of the name on that number. The line with no email is left out and named, before the import and after it, and is never said to be in the field", async () => {
+    const TOM = n("Tom");
+    const c = await aClub("one number, one person");
+    const email = at("one-number-one");
+    await hold(prisma, c, { name: TOM, email, memberNumber: "101", handicap: 12.4 });
+    const file = lines("Name,Email,Handicap,Handicap ID,Member number", `${TOM},${email},12.4,,101`, `${TOM},,20.1,,101`);
+    const NAMED = { count: 1, first: [said(3, "Tom")], on: "member number" };
+    const seen = await previewCsvSignups(file);
+    expect(seen.ok && [seen.rows.map((row) => [row.skip, row.because]), seen.sameNumber, seen.oneNumber]).toEqual([[[null, undefined], ["duplicate", "number-on-list"]], NAMED, undefined]);
+    const r = await importCsvSignups(file);
+    expect([r.error, r.imported, r.skippedDuplicates, r.sameNumber]).toEqual([undefined, 1, 1, NAMED]);
+    expect(await fieldOf(c)).toEqual({ Tom: 12.4 });
   });
 
   it("a letter lost before it reached us, as a screen opened before this change still sends it: refused by all three, and nobody goes in", async () => {

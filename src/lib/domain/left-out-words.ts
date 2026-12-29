@@ -1,11 +1,17 @@
 import type { LineNo } from "../csv";
-import { personKey, type Proof } from "./entry-member";
+import { personKey, type MayBe, type Proof } from "./entry-member";
+import { indexFigure } from "./handicap-label";
 
 /**
  * WHO WAS LEFT OUT, OR LEFT WITHOUT A MEMBER, IN WORDS (Golf Product Lead, 24 Dec 2026, sections 4b and 4c). One place for the member
  * import (Members, Entries and the draw), the entry list, Add player and the field added to Members. Each is a sentence with names in
  * the middle: ten in sight, then a press for the rest (`NamesSaid`).
  */
+
+/** Where on Entries one person is added by hand: the panel's own title, and what every sentence calls it (Golf, 28 Dec 2026). */
+export const WAY_IN = "Add someone new";
+/** The way in for a line left out that is somebody else after all. `how` begins with a comma, or is "". */
+const addThem = (one: boolean, how: string): string => ` If ${one ? "it" : "one of them"} is a different person, add them under ${WAY_IN}${how}.`;
 
 /** A name, and how many lines of the file (or entries) it stands for. */
 export interface NameLines {
@@ -188,8 +194,13 @@ export const inARow = (shown: readonly string[], more: string): string =>
 
 /** "line 4 ("N/A")", or "line 9" for a line whose cell is empty: a line whose name is no name, by what stands where it should. */
 const lineCell = (l: LineSaid): string => (l.cell ? `line ${l.line} ("${l.cell}")` : `line ${l.line}`);
+/** "3 lines will be left out", and after the import "3 lines were left out". */
+const outLead = (lines: LinesSaid, at: "import" | "check"): string => `${lines.count} ${lines.count === 1 ? "line" : "lines"} ${at === "check" ? "will be" : lines.count === 1 ? "was" : "were"} left out`;
+/** A handicap as the field shows it, or the words for none. */
+const figureOr = (index: number | null, none: string): string => (index === null ? none : indexFigure(index));
+const theLines = (lines: LinesSaid): string => inARow(lines.first.map(lineWho), andMore(lines));
 const leftOutLead = (lines: LinesSaid, at: "import" | "check"): string =>
-  `${lines.count} ${lines.count === 1 ? "line" : "lines"} ${at === "check" ? "will be" : lines.count === 1 ? "was" : "were"} left out because ${lines.count === 1 ? "it" : "they"}`;
+  `${outLead(lines, at)} because ${lines.count === 1 ? "it" : "they"}`;
 
 /** Lines nobody's name can be read on (`lineIs` in csv.ts), by both importers and at Check the list. */
 export function noNameSay(lines: LinesSaid, at: "import" | "check"): string {
@@ -202,9 +213,84 @@ export function totalsSay(lines: LinesSaid, at: "import" | "check"): string {
   return `${leftOutLead(lines, at)} ${one ? "is a total and not a person" : "are totals and not people"}: ${inARow(lines.first.map(lineCell), andMore(lines))}. If ${one ? "it is a person, add them" : "one of them is a person, add them"} by hand.`;
 }
 
+/** The lines left out for a handicap ID or a member number alone, to name, and which of the two where it is the same for all. */
+export interface SameNumberLines extends LinesSaid {
+  on: Proof | null;
+  /** One of the others has no email of its own, so an email on this line would not let it in. */
+  noEmail?: true;
+}
+export function sameNumberLines(all: ReadonlyArray<{ line: LineSaid; on: Proof; noEmail?: boolean }>): SameNumberLines | undefined {
+  const lines = linesSaid(all.map((l) => l.line));
+  return lines && { ...lines, on: all.every((l) => l.on === all[0].on) ? all[0].on : null, ...(all.some((l) => l.noEmail) ? { noEmail: true as const } : {}) };
+}
+
+/**
+ * An entry list: a line with no email, left out because a line or an entry of that name has the same handicap ID or member number (28 Dec
+ * 2026). It was a "duplicate" and only counted, and a family can share a number. An email of his own on the line makes him another entry
+ * where the other has one, and never where it is the ID they share: one ID is one golfer, so there the way in is by hand.
+ */
+export function sameNumberSay(lines: SameNumberLines, at: "import" | "check"): string {
+  const one = lines.count === 1;
+  const way =
+    lines.on === "handicap ID"
+      ? addThem(one, ", with their own handicap ID")
+      : lines.on === null || lines.noEmail
+        ? addThem(one, ", with their email")
+        : ` If ${one ? "it" : "one of them"} is a different person, put their own email on that line and ${at === "check" ? "choose" : "import"} the file again.`;
+  return `${outLead(lines, at)}, because another line or entry of ${one ? "that name" : "each name"} has the same ${lines.on ?? "handicap ID or member number"}: ${theLines(lines)}.${way}`;
+}
+
+const people = (held: number): string => (held === 2 ? "two" : `${held}`);
+/** "Both will be in the field", or "will have an entry" where one of them has no place; and after the import, that they are and have. */
+const bothAre = (inField: boolean, entry: string, at: "import" | "check"): string => (inField ? (at === "check" ? "will be in the field" : "are in the field") : `${at === "check" ? "will have" : "have"} ${entry}`);
+
+/** The way out where the two are one person. Published, the button on Entries reads Withdraw (the signed words, 29 Dec 2026, 2f). */
+const takeOneOut = (published: boolean): string => `${published ? "withdraw" : "remove"} one on Entries`;
+
+/**
+ * A name that goes in more than once on ONE member number, which Members gives to more than one person of that name (Golf, 28 Dec 2026,
+ * in his words). `inField`: everybody the list enters gets a place.
+ */
+export function oneNumberSay(who: { name: string; memberNumber: string; lines: number; held: number }, inField: boolean, at: "import" | "check", published: boolean): string {
+  const name = cut(who.name.trim(), NAME_SHOWN_MAX);
+  const two = who.lines === 2;
+  return (
+    `${name} is on this list ${two ? "twice" : `${who.lines} times`} with member number ${cut(who.memberNumber.trim(), CELL_SHOWN_MAX)}, and Members has ${people(who.held)} people of that name and number. ` +
+    `${two ? "Both" : "All of them"} ${bothAre(inField, "an entry", at)}. If ${two ? "they" : "two of them"} are one person, ${takeOneOut(published)}.`
+  );
+}
+
+/** The lines left out because the club asks every member for a mobile, and those of them whose handicap may be written with a comma. */
+export interface NoMobileLines extends LinesSaid {
+  commas?: { count: number; first: CommaLine[] };
+}
+export function noMobileLines(all: ReadonlyArray<{ line: LineSaid; comma: CommaLine | null }>): NoMobileLines | undefined {
+  const lines = linesSaid(all.map((l) => l.line));
+  const commas = all.flatMap((l) => (l.comma ? [l.comma] : []));
+  return lines && { ...lines, ...(commas.length > 0 ? { commas: { count: commas.length, first: commas.slice(0, LINES_IN_SIGHT) } } : {}) };
+}
+
+/**
+ * An entry list: a member's line with no mobile, where the club asks for one (Golf, 28 Dec 2026, in his words). It was "skipped 1 invalid
+ * row". Never for the comma: where 12,4 ran into the Phone cell the reason is still the mobile, and the comma is said after it.
+ */
+export function noMobileSay(lines: NoMobileLines, at: "import" | "check"): string {
+  const one = lines.count === 1;
+  const out = at === "check" ? "will be" : one ? "was" : "were";
+  const { commas } = lines;
+  const ran = (l: CommaLine) => `${l.read} with "${l.next}" in the next cell`;
+  const comma = !commas
+    ? ""
+    : one
+      ? ` The handicap may be written with a comma: ${ran(commas.first[0])}.`
+      : ` ${commas.count === 1 ? "A handicap" : `${commas.count} handicaps`} may be written with a comma: ${commas.first.map((l) => `${lineWho(l)}, ${ran(l)}`).join("; ")}${commas.count > commas.first.length ? ` and ${commas.count - commas.first.length} more` : ""}.`;
+  const add = one ? `Add the mobile to the file, or add ${lines.first[0].name} on Entries.` : "Add the mobiles to the file, or add these players on Entries.";
+  return `${lines.count} ${one ? "line" : "lines"} ${out} left out because this club asks for a mobile: ${inARow(lines.first.map(lineWho), andMore(lines))}.${comma} ${add}`;
+}
+
 /**
  * An entry list: a line that is only a name, and somebody of that name has an entry already, with an email (28 Dec 2026). Left out,
- * because it may be him again, and said with what makes it somebody else. True of a withdrawn entry too, and never told to Put him back: that entry is his alone.
+ * because it may be him again, and said with what makes it somebody else.
  */
 export function inFieldSay(lines: LinesSaid, at: "import" | "check"): string {
   const one = lines.count === 1;
@@ -213,9 +299,12 @@ export function inFieldSay(lines: LinesSaid, at: "import" | "check"): string {
     `${lines.count} ${one ? "line" : "lines"} ${at === "check" ? "will be" : one ? "was" : "were"} left out, because ` +
     `${one ? "somebody of that name already has an entry and the line has" : "somebody of each name already has an entry and the lines have"} no email, handicap ID or member number: ` +
     `${inARow(lines.first.map(lineWho), andMore(lines))}. ` +
-    `If ${one ? "it" : "one of them"} is a different person, put one of those on that line and ${load} the file again.`
+    `If ${one ? "it" : "one of them"} is a different person, put their own email on that line and ${load} the file again.`
   );
 }
+
+/** Where an email the list may not add is typed. */
+const typeEmail = (one: boolean): string => `${one ? "add it in the Email box beside the name" : "add them in the Email boxes beside the names"}, on Entries.`;
 
 /** The lines whose email was not put on the entry they are about, to name, and what is true of ALL of them, named or in the count. */
 export interface EmailsNotAdded extends LinesSaid {
@@ -225,10 +314,20 @@ export interface EmailsNotAdded extends LinesSaid {
   inField: boolean;
   /** Each of them has an Email box on Entries. */
   emailBox: boolean;
+  /** One of them is known only by what Members has for that name, so it may be somebody else, and the way in is said. */
+  maybe?: true;
 }
-export function emailsNotAdded(all: ReadonlyArray<{ line: LineSaid; on: Proof; inField: boolean; emailBox: boolean }>): EmailsNotAdded | undefined {
+export function emailsNotAdded(all: ReadonlyArray<{ line: LineSaid; on: Proof; inField: boolean; emailBox: boolean; maybe?: true }>): EmailsNotAdded | undefined {
   const lines = linesSaid(all.map((l) => l.line));
-  return lines && { ...lines, on: all.every((l) => l.on === all[0].on) ? all[0].on : null, inField: all.every((l) => l.inField), emailBox: all.every((l) => l.emailBox) };
+  return (
+    lines && {
+      ...lines,
+      on: all.every((l) => l.on === all[0].on) ? all[0].on : null,
+      inField: all.every((l) => l.inField),
+      emailBox: all.every((l) => l.emailBox),
+      ...(all.some((l) => l.maybe) ? { maybe: true as const } : {}),
+    }
+  );
 }
 
 /**
@@ -240,30 +339,200 @@ export function emailNotAddedSay(who: EmailsNotAdded, at: "import" | "check"): s
   const one = who.count === 1;
   const was = at === "check" ? "will not be" : one ? "was not" : "were not";
   const there = who.inField ? `${one ? "is" : "are"} already in the field` : `already ${one ? "has" : "have"} an entry`;
-  const way = who.emailBox ? `: ${one ? "add it in the Email box beside the name" : "add them in the Email boxes beside the names"}, on Entries.` : ".";
+  const way = `${who.emailBox ? `: ${typeEmail(one)}` : "."}${who.maybe ? addThem(one, ", with their email") : ""}`;
   const same = `(same ${who.on ?? "handicap ID or member number"})`;
   if (one) return `${who.first[0].name} ${there} ${same}. The email ${was} added${way}`;
   return `${who.count} lines on this list are players who ${there} ${same}: ${inARow(who.first.map(lineWho), andMore(who))}. The emails ${was} added${way}`;
 }
 
-/** A line that will be entered with an email, beside somebody of that name entered with none. `inField`: both have a place, or will. */
-export interface BesideOne extends LineSaid {
-  inField: boolean;
+/**
+ * WHAT IS SAID OF A LINE LEFT OUT, beyond the sentences above (Golf Product Lead, 28 Dec 2026, h, i and the last page). One line may have
+ * two of them: that it is the player already in, and that his handicap differs. `inField`: that player has a place; without one it is "has an entry".
+ */
+export type Told =
+  /** The ID, number or email is the one Members gives the player already in. */
+  | { say: "members"; on: Proof; inField: boolean; emailBox: boolean }
+  /** It is not the one Members gives him, and nothing else says he is another. */
+  | { say: "not-members"; on: "handicap ID" | "member number"; inField: boolean }
+  /** Nothing both of them give. `bare`: the entry has nothing at all to be known by. */
+  | { say: "nothing-tells"; inField: boolean; bare: boolean }
+  /** One email and two handicap IDs: an entry's, or another line's. */
+  | { say: "same-email"; as: "field" | "entry" | "line" }
+  /** As many as Members has of that name and number are in already. */
+  | { say: "past"; held: number }
+  /** He withdrew, or was disqualified. `putBack`: nobody else of the name is in. `maybe`: he is known only by his name, or by what Members has. */
+  | { say: "gone"; how: "withdrawn" | "disqualified"; putBack: boolean; maybe: boolean }
+  /** His own ID, and something else on the line that is not his and is not changed. */
+  | { say: "other-number"; inField: boolean }
+  | { say: "other-email"; inField: boolean; emailBox: boolean }
+  /** The list's handicap and the entry's, null for none. */
+  | { say: "handicap"; here: number; there: number | null };
+
+type Of<S extends Told["say"]> = Extract<Told, { say: S }>;
+interface ToldLines<S extends Told["say"]> extends LinesSaid {
+  told: Of<S>[];
+}
+
+/** Each sentence of the lines left out, one for each thing said: every line of it named, or counted past the fifth. */
+export function leftOutSay(all: ReadonlyArray<{ line: LineSaid; told: Told }>, at: "import" | "check"): string[] {
+  /** The lines of one kind, in one sentence for each way that kind is worded (`by`). */
+  const each = <S extends Told["say"]>(say: S, by: (t: Of<S>) => string | number | boolean, words: (lines: ToldLines<S>, first: Of<S>, one: boolean) => string): string[] => {
+    const of = all.flatMap((l) => (l.told.say === say ? [{ line: l.line, told: l.told as Of<S> }] : []));
+    return [...new Set(of.map((l) => by(l.told)))].map((way) => {
+      const group = of.filter((l) => by(l.told) === way);
+      const lines = linesSaid(group.map((l) => l.line)) as LinesSaid;
+      return words({ ...lines, told: group.map((l) => l.told) }, group[0].told, group.length === 1);
+    });
+  };
+  const there = (told: ReadonlyArray<{ inField: boolean }>) => (told.every((t) => t.inField) ? "already in the field" : `who already ${told.length === 1 ? "has" : "have"} an entry`);
+  const willNotBe = (one: boolean) => (at === "check" ? "will not be" : one ? "was not" : "were not");
+  const him = (lines: LinesSaid) => `the ${lines.first[0].name}`;
+
+  return [
+    ...each("members", () => "", (lines, first, one) => {
+      const byEmail = lines.told.some((t) => t.on === "email");
+      const lead = one
+        ? `Members gives its ${first.on} to ${him(lines)} ${there(lines.told)}`
+        : `Members gives their handicap ID${byEmail ? ", member number or email" : " or member number"} to players ${there(lines.told)}`;
+      const box = lines.told.every((t) => t.on !== "email" || t.emailBox);
+      const email = byEmail ? ` The ${one ? "email" : "emails"} ${willNotBe(one)} added to ${one ? "that entry" : "those entries"}${box ? `: ${typeEmail(one)}` : "."}` : "";
+      return `${outLead(lines, at)}, because ${lead}: ${theLines(lines)}.${email}${addThem(one, byEmail ? "" : ", with their email")}`;
+    }),
+    ...each("not-members", (t) => t.on, (lines, first, one) => {
+      const byId = first.on === "handicap ID";
+      const lead = one
+        ? `its ${first.on} is not the one Members gives ${him(lines)} ${there(lines.told)}`
+        : `their ${first.on}s are not the ones Members gives those players, ${lines.told.every((t) => t.inField) ? "who are already in the field" : "who already have an entry"}`;
+      const thing = `${byId ? "ID" : "number"}${one ? "" : "s"}`;
+      return `${outLead(lines, at)}, because ${lead}: ${theLines(lines)}.${addThem(one, byId ? ", with that handicap ID" : ", with their email")} If the ${thing} in Members ${one ? "is" : "are"} old, correct ${one ? "it" : "them"} in Members.`;
+    }),
+    ...each("nothing-tells", () => "", (lines, _first, one) => {
+      const inField = lines.told.every((t) => t.inField);
+      const { name } = lines.first[0];
+      const lead = one
+        ? `a ${name} ${inField ? "is already in the field" : "already has an entry"} and nothing on this list tells the two apart`
+        : `players of those names ${inField ? "are already in the field" : "already have an entry"} and nothing on this list tells them apart`;
+      const has = one ? `The ${name} ${inField ? "in the field" : "who has an entry"} has` : `The players ${inField ? "in the field" : "who have an entry"} have`;
+      const bare = lines.told.every((t) => t.bare) ? ` ${has} no handicap ID, member number or email.` : "";
+      return `${outLead(lines, at)}, because ${lead}: ${theLines(lines)}.${bare}${addThem(one, ", with their email")}`;
+    }),
+    ...each("same-email", (t) => t.as === "line", (lines, first, one) => {
+      const inField = lines.told.every((t) => t.as === "field");
+      const other = one ? `the ${lines.first[0].name}` : "somebody of that name";
+      const as = first.as === "line" ? "another line of that name" : inField ? `${other} already in the field` : `${other} who already has an entry`;
+      return `${outLead(lines, at)}, because ${one ? "it has" : "each has"} the same email as ${as} and a different handicap ID: ${theLines(lines)}.${addThem(one, ", with their own handicap ID and no email")}`;
+    }),
+    ...each("past", (t) => t.held, (lines, first, one) =>
+      `${outLead(lines, at)}, because Members has ${first.held} people of ${one ? "that" : "each"} name and member number, and that many are already in or on this list: ${theLines(lines)}.${addThem(one, ", with their email")}`),
+    ...each("gone", (t) => `${t.how} ${t.putBack} ${t.maybe}`, (lines, first, one) => {
+      const who = one ? "that player" : "those players";
+      const lead = first.how === "withdrawn" ? `${who} ${one ? "has" : "have"} withdrawn` : `${who} ${one ? "was" : "were"} disqualified`;
+      const back = first.putBack ? ` If ${one ? "they are" : "one of them is"} playing after all, press Put back beside their name under Withdrawn, on Entries.` : "";
+      const stays = first.how === "disqualified" ? " This list does not change that." : "";
+      return `${outLead(lines, at)}, because ${lead}: ${theLines(lines)}.${back}${stays}${first.maybe ? addThem(one, ", with their email") : ""}`;
+    }),
+    ...each("other-number", () => "", (lines, _first, one) =>
+      one
+        ? `${lines.first[0].name} ${lines.told[0].inField ? "is already in the field" : "already has an entry"} (same handicap ID). The member number on this list is different and ${willNotBe(one)} changed: correct it in Members.`
+        : `${lines.count} lines on this list are players ${there(lines.told)} (same handicap ID), with a different member number: ${theLines(lines)}. The member numbers ${willNotBe(one)} changed: correct them in Members.`),
+    ...each("other-email", () => "", (lines, _first, one) => {
+      const box = lines.told.every((t) => t.emailBox);
+      return one
+        ? `${lines.first[0].name} ${lines.told[0].inField ? "is already in the field" : "already has an entry"} (same handicap ID). The email on this list is different and ${willNotBe(one)} changed${box ? ": if it is right, change it in the Email box beside the name, on Entries." : "."}`
+        : `${lines.count} lines on this list are players ${there(lines.told)} (same handicap ID), with a different email: ${theLines(lines)}. The emails ${willNotBe(one)} changed${box ? ": if they are right, change them in the Email boxes beside the names, on Entries." : "."}`;
+    }),
+    ...each("handicap", () => "", (lines, _first, one) => {
+      const said = lines.first.map((l, i) => `${lineWho(l)}, ${indexFigure(lines.told[i].here)} on the list and ${figureOr(lines.told[i].there, "none")} on Entries`);
+      return `${lines.count} ${one ? "handicap" : "handicaps"} on this list ${one ? "is not the one" : "are not the ones"} on Entries and ${willNotBe(one)} changed: ${said.join("; ")}${andMore(lines)}. If the list is right, type ${one ? "it" : "them"} on Entries.`;
+    }),
+  ];
+}
+
+/** Why the two may be one, and the two handicaps, null for none. */
+export interface About {
+  why: MayBe;
+  on?: Proof;
+  /** The line's, and the entry's. */
+  here: number | null;
+  there: number | null;
+  /** Two emails, and the member number agrees. */
+  sameNumber?: boolean;
+  /** The line gives an email and is a guest's, so it is not kept: never "with no email". */
+  emailDropped?: true;
+  /** The number Members gives to `held` of the name; `onHim`: it is his whose entry it is, as far as Members says. */
+  shared?: { number: string; held: number; onHim: boolean };
 }
 /**
- * Check the list, of those lines (Golf, 28 Dec 2026): both stand, and she can take one out. Asked by the screen, of the lines still to
- * go in as she has set them: one she makes a guest has no email any more. Null where there is none.
+ * A line that goes in, and somebody of that name entered who may be the same person. `inField`: both have a place, or will. Without
+ * `about` the line has an email, the entry has none, and nothing else can be said of the two.
  */
-export function besideOneSay(all: readonly BesideOne[]): string | null {
-  const lines = linesSaid(all);
-  if (!lines) return null;
-  const inField = all.every((l) => l.inField);
-  const there = inField ? "is already in the field" : "already has an entry";
-  if (lines.count === 1) {
-    const { name } = lines.first[0];
-    return `${name} is on this list with an email, and a ${name} with no email ${there}. Both will ${inField ? "be in the field" : "have one"}. If they are one person, remove one on Entries.`;
+export interface BesideOne extends LineSaid {
+  inField: boolean;
+  about?: About;
+}
+/** Whether that turns on the line's own email: made a guest he has none. */
+export const turnsOnHisEmail = ({ about }: Pick<BesideOne, "about">): boolean => !about || about.on === "email";
+
+/**
+ * Of those lines (Golf, 28 Dec 2026): both stand, and she can take one out. Before the import the screen asks it of the lines still to
+ * go in as she has set them, and after it the import does. `published`: an entry is withdrawn now, not removed. Null where there is none.
+ */
+export function besideOneSay(all: readonly BesideOne[], at: "import" | "check", published: boolean): string | null {
+  const kinds = new Map<string, BesideOne[]>();
+  for (const l of [...all].sort((a, b) => (a.about ? 1 : 0) - (b.about ? 1 : 0))) {
+    // Too far from what Members has for him, or on another value than that: one sentence where there are several.
+    const kind = !l.about ? "" : l.about.why === "other value" ? "apart" : l.about.why === "another's" ? `another's ${l.about.on}` : l.about.emailDropped ? "name, and an email" : l.about.why;
+    kinds.set(kind, [...(kinds.get(kind) ?? []), l]);
   }
-  return `${lines.count} lines on this list have an email, and somebody of the same name with no email ${there}: ${inARow(lines.first.map(lineWho), andMore(lines))}. All of them will ${inField ? "be in the field" : "have one"}. If two of them are one person, remove one on Entries.`;
+  const said = [...kinds.values()].map((lines) => (lines.length === 1 ? besideHim(lines[0], at, published) : besideThem(lines, at, published)));
+  return said.length > 0 ? said.join(" ") : null;
+}
+/** How many lines with no email, beside an entry that has one, are said by name. */
+const NO_EMAIL_IN_SIGHT = 3;
+const AND_THE_EMAIL = " and check the email on the other";
+function besideHim(l: BesideOne, at: "import" | "check", published: boolean): string {
+  const { name, about, inField } = l;
+  const both = `Both ${bothAre(inField, "one", at)}. If they are one person, ${takeOneOut(published)}`;
+  const isThere = inField ? "is already in the field" : "already has an entry";
+  const him = `${name} ${inField ? "already in the field" : "who already has an entry"}`;
+  if (!about) return `${name} is on this list with an email, and a ${name} with no email ${isThere}. ${both}.`;
+  if (about.why === "name") return `${name} is on this list ${about.emailDropped ? "as a guest" : "with no email"}, and a ${name} with an email ${isThere}. ${both}.`;
+  const off = about.here === null ? "" : `, off ${indexFigure(about.here)}`;
+  if (about.why === "emails") {
+    const plays = about.there === null ? "" : `${inField ? ", who plays" : ","} off ${indexFigure(about.there)}`;
+    return `${name} is on this list${off}${off ? "," : ""} with ${about.sameNumber ? "the same member number and " : ""}a different email from the ${him}${plays}. ${both}${AND_THE_EMAIL}.`;
+  }
+  if (about.shared) {
+    const has = [about.shared.onHim ? "has that number" : "", about.there === null ? "" : `plays off ${indexFigure(about.there)}`].filter(Boolean).join(" and ");
+    return `${name} is on this list with member number ${cut(about.shared.number.trim(), CELL_SHOWN_MAX)}${off}. A ${has ? `${him} ${has}` : `${name} ${isThere}`}. Members has ${people(about.shared.held)} people of that name and number. ${both}.`;
+  }
+  const what = {
+    apart: `the ${about.on} Members gives that name`,
+    "other value": `a ${about.on} that is not the one Members gives that name`,
+    "another's": `the ${about.on} Members gives another ${name}`,
+    shared: "",
+  }[about.why];
+  return `${name} is on this list with ${what}${off}. ${about.there === null ? `A ${name} ${isThere}` : `The ${him} plays off ${indexFigure(about.there)}`}. ${both}.`;
+}
+function besideThem(all: readonly BesideOne[], at: "import" | "check", published: boolean): string {
+  const lines = linesSaid(all) as LinesSaid;
+  const inField = all.every((l) => l.inField);
+  const { about } = all[0];
+  const [there, have] = inField ? ["already in the field", "is already in the field"] : ["who already has an entry", "already has an entry"];
+  const rest = (list: string) => `: ${list}. All of them ${bothAre(inField, "one", at)}. If two of them are one person, ${takeOneOut(published)}`;
+  if (!about) return `${lines.count} lines on this list have an email, and somebody of the same name with no email ${have}${rest(theLines(lines))}.`;
+  if (about.why === "name") {
+    // Golf, 29 Dec 2026, no. 8, in the UX Writer's words: three by name. A guest's line may give an email, which an entry does not keep.
+    const three = { count: all.length, first: all.slice(0, NO_EMAIL_IN_SIGHT) };
+    const list = `${three.first.map(lineWho).join(", ")}${andMore(three)}`;
+    return `${lines.count} lines ${about.emailDropped ? "are guests" : "have no email"}, and players of those names with an email ${inField ? "are already in the field" : "already have an entry"}${rest(list)}.`;
+  }
+  const figures = all.slice(0, lines.first.length).map((l) => `${lineWho(l)}, ${figureOr(l.about?.here ?? null, "no handicap")} here and ${figureOr(l.about?.there ?? null, "no handicap")} ${inField ? "in the field" : "on Entries"}`);
+  const list = `${figures.join("; ")}${andMore(lines)}`;
+  if (about.why === "emails") return `${lines.count} lines have a different email from somebody of the same name ${there}${rest(list)}${AND_THE_EMAIL}.`;
+  if (about.why === "another's") return `${lines.count} lines have a ${about.on} that Members gives another member of that name, and somebody of each name ${have}${rest(list)}.`;
+  if (about.why === "shared") return `${lines.count} lines have a member number that Members gives to more than one person of that name, and somebody of each name ${have}${rest(list)}.`;
+  return `${lines.count} lines may be players ${inField ? "already in the field" : "who already have an entry"}, with another handicap${rest(list)}.`;
 }
 
 /** The columns of a file the app does not read, on Members and on Entries, before the import and after it. */

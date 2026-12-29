@@ -40,6 +40,7 @@ import type { CorrectionFacts, ScopeLock } from "@/lib/domain/tournament-status"
 import { RosterPicker } from "./RosterPicker";
 import type { RosterCandidate } from "@/lib/services/roster";
 import type { LinesNotPeople } from "@/lib/csv";
+import type { NamedLines } from "@/lib/domain/csv-signups";
 import { readListFile, withTheGuess } from "@/lib/file-text";
 import { playerTeeCounts } from "@/lib/tournament-settings";
 import { contactGaps } from "@/lib/domain/contact-gaps";
@@ -65,7 +66,7 @@ import { EMAIL_MAX, PERSON_NAME_MAX, PHONE_MAX, PLACE_MAX } from "@/lib/domain/t
 import { HANDICAP_BODIES, bodyInProse, bodyShortLabel, handicapBody as bodyById } from "@/lib/domain/handicap-body";
 import Link from "@/components/RoomLink";
 import { EntryListAnswer } from "@/components/EntryListAnswer";
-import { besideOneSay, emailNotAddedSay, ENTRIES_NOT_HEARD, ignoredColumnsSay, inFieldSay, noNameSay, tooManyValuesSay, totalsSay, unreadFiguresSay, type EmailsNotAdded, type LinesSaid } from "@/lib/domain/left-out-words";
+import { besideOneSay, emailNotAddedSay, ENTRIES_NOT_HEARD, ignoredColumnsSay, inFieldSay, noMobileSay, noNameSay, sameNumberSay, tooManyValuesSay, totalsSay, turnsOnHisEmail, unreadFiguresSay, WAY_IN, type LinesSaid } from "@/lib/domain/left-out-words";
 import { NamesSaid } from "@/components/NamesSaid";
 import "./people-table.css";
 
@@ -82,6 +83,21 @@ const SKIPPED_WORDS: Record<NonNullable<CsvPreviewRow["skip"]>, string> = {
   "email-not-added": "Already entered: left out, and the email not added",
   "too-many-values": "Left out: too many values on this line",
   total: "Left out: a total, not a person",
+  "left-out": "Left out: it may be the entry of that name",
+};
+/** The same, where the reason is known more closely than `skip` has it. */
+const BECAUSE_WORDS: Record<NonNullable<CsvPreviewRow["because"]>, string> = {
+  "no-mobile": "Left out: no mobile",
+  "listed-twice": "Left out: on this list twice",
+  "number-on-list": "Left out: same number as another line of that name",
+  "number-entered": "Left out: same number as the entry of that name",
+  members: "Already in the field: skipped",
+  withdrawn: "Left out: that player has withdrawn",
+  disqualified: "Left out: that player was disqualified",
+  "not-members": "Left out: not what Members has for that name",
+  "nothing-tells": "Left out: nothing tells it apart from the entry of that name",
+  "same-email": "Left out: same email, different handicap ID",
+  past: "Left out: Members has no more people of that name and number",
 };
 
 /** The page's origin never changes while it is open, so nothing to subscribe to. */
@@ -308,15 +324,13 @@ export function RegistrationClient({
   // The CSV preview ("Check the list"): the file's text, what each row will be, and the organizer's switches.
   // `teeLine`: only for a file with a Tee column, what that column will do on this tournament (E2).
   // And what the file's own cells will do (K4-A): the lines left out for too many values, the handicaps nobody can read, the column used.
-  const [preview, setPreview] = useState<(LinesNotPeople & {
+  const [preview, setPreview] = useState<(LinesNotPeople & NamedLines & {
     csv: string;
     /** Which letters its bytes are was a guess (`textFromBytes`): said now, and again after the import. */
     guessed: boolean;
     rows: CsvPreviewRow[];
     teeLine?: string;
     unread?: LinesSaid;
-    inField?: LinesSaid;
-    emailNotAdded?: EmailsNotAdded;
     columnsSaid?: string[];
     unknownColumns?: string[];
   }) | null>(null);
@@ -766,7 +780,7 @@ export function RegistrationClient({
   /** The preview's rows with the organizer's switches applied — what Import will do. */
   const previewRows = (preview?.rows ?? []).map((r) => (choices[r.row] ? { ...r, standing: choices[r.row], check: null } : r));
   const importing = previewRows.filter((r) => !r.skip);
-  const besideOne = besideOneSay(importing.flatMap((r) => (r.besideOne && r.standing !== "guest" ? [r.besideOne] : [])));
+  const besideOne = besideOneSay(importing.flatMap((r) => (r.besideOne && (r.standing !== "guest" || !turnsOnHisEmail(r.besideOne)) ? [r.besideOne] : [])), "check", !!underWay);
   /** A Tees column on Check the list only where a row has something to say about its tees (E2). */
   const previewTees = previewRows.some((r) => r.tee || r.teeCheck);
   const confirmImport = () => {
@@ -1670,7 +1684,7 @@ export function RegistrationClient({
         <RosterPicker candidates={roster} eventName={event.name} locked={!!doors.add}
           whole={doors.add || doors.bulk ? null : { places: unlimited ? null : Math.max(0, event.capacity - confirmed.length) }} />
         <div className="card elev-sm" style={{ gap: 10 }}>
-          <span className="card-title" style={{ fontSize: 15 }}>Add someone new</span>
+          <span className="card-title" style={{ fontSize: 15 }}>{WAY_IN}</span>
           <p className="text-muted" style={{ fontSize: 13, margin: "-4px 0 0" }}>
             Anyone added here joins the {org.noun} roster too, so you only enter their details once.
           </p>
@@ -1924,6 +1938,13 @@ export function RegistrationClient({
               )}
               {preview.inField && <p style={{ fontSize: 13, margin: 0, overflowWrap: "anywhere" }}>{inFieldSay(preview.inField, "check")}</p>}
               {preview.emailNotAdded && <p style={{ fontSize: 13, margin: 0, overflowWrap: "anywhere" }}>{emailNotAddedSay(preview.emailNotAdded, "check")}</p>}
+              {[...(preview.leftOutSaid ?? []), ...(preview.oneNumber ?? [])].map((said) => (
+                <p key={said} style={{ fontSize: 13, margin: 0, overflowWrap: "anywhere" }}>
+                  {said}
+                </p>
+              ))}
+              {preview.sameNumber && <p style={{ fontSize: 13, margin: 0, overflowWrap: "anywhere" }}>{sameNumberSay(preview.sameNumber, "check")}</p>}
+              {preview.noMobile && <p style={{ fontSize: 13, margin: 0, overflowWrap: "anywhere" }}>{noMobileSay(preview.noMobile, "check")}</p>}
               {besideOne && <p style={{ fontSize: 13, margin: 0, overflowWrap: "anywhere" }}>{besideOne}</p>}
               {preview.totals && (
                 <p style={{ fontSize: 13, margin: 0, overflowWrap: "anywhere" }} data-testid="csv-totals">
@@ -1961,7 +1982,7 @@ export function RegistrationClient({
                         <td>
                           {r.skip ? (
                             <span className="text-muted">
-                              {SKIPPED_WORDS[r.skip]}
+                              {r.because ? BECAUSE_WORDS[r.because] : SKIPPED_WORDS[r.skip]}
                             </span>
                           ) : (
                             <>
@@ -1970,6 +1991,11 @@ export function RegistrationClient({
                                 <span style={{ display: "block", color: "var(--color-accent-200)" }}>
                                   <Icon name="warning-circle" /> Check: {CHECK_WORDS[r.check]}
                                   {r.rosterName ? ` (${r.rosterName})` : ""}
+                                </span>
+                              )}
+                              {r.onOneNumber && (
+                                <span style={{ display: "block", color: "var(--color-accent-200)" }}>
+                                  <Icon name="warning-circle" /> Check: same name and member number as another line
                                 </span>
                               )}
                             </>

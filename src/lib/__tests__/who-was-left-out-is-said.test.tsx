@@ -152,6 +152,12 @@ describe("the member import's answer", () => {
     expect(e.text()).toContain("zz-Tom Hale is already in the field (same handicap ID). The email was not added: add it in the Email box beside the name, on Entries.");
   });
 
+  it("who was left out for what Members holds, and who went in beside somebody, is said after the import, each once", async () => {
+    const [OUT, IN, TWICE] = ["zz left out sentence", "zz went in beside sentence", "zz twice on one number sentence"];
+    const e = await see(<EntryListAnswer result={{ imported: 5, skippedDuplicates: 0, skippedInvalid: 0, leftOutSaid: [OUT], besideSaid: [IN], oneNumber: [TWICE] }} />);
+    for (const words of [OUT, IN, TWICE]) expect(e.text().split(words), words).toHaveLength(2);
+  });
+
   it("a column the app does not know is named on Entries as on Members", async () => {
     const e = await see(<EntryListAnswer result={{ imported: 5, skippedDuplicates: 0, skippedInvalid: 0, unknownColumns: ["Playing Hcp"] }} />);
     expect(e.text()).toContain("Ignored column: Playing Hcp. Rename to a recognised heading and upload again to bring it in.");
@@ -293,6 +299,17 @@ describe("the entry list's answer", () => {
     );
   });
 
+  it("a line left out on a number alone, and one with no mobile, are named after the import and not only counted", async () => {
+    const said = await list({
+      skippedDuplicates: 1,
+      skippedInvalid: 1,
+      sameNumber: { count: 1, first: [{ line: 3, name: "zz-Tom Hale", cell: "" }], on: "member number" },
+      noMobile: { count: 1, first: [{ line: 2, name: "zz-Bea", cell: "" }], commas: { count: 1, first: [{ line: 2, name: "zz-Bea", read: "12", next: "4", sure: true }] } },
+    });
+    expect(said).toContain("1 line was left out, because another line or entry of that name has the same member number: line 3 (zz-Tom Hale). If it is a different person, put their own email on that line and import the file again.");
+    expect(said).toContain('1 line was left out because this club asks for a mobile: line 2 (zz-Bea). The handicap may be written with a comma: 12 with "4" in the next cell. Add the mobile to the file, or add zz-Bea on Entries.');
+  });
+
   it("a row on another player's email is named with its own reason, and is not one of the duplicates: one, and several", async () => {
     const one = await list({ emailTaken: who("zz-Sam Hale") });
     expect(one).toContain(
@@ -346,19 +363,31 @@ describe("the way out of a name already in the field, which can be followed", ()
   const LEAD = "zz-Tom Hale is already in the field under that name. If this is a different zz-Tom Hale, ";
   const FIRST_THE_OTHER = `${LEAD}first put a handicap ID on the one already entered, in Members. Then add this one with a handicap ID.`;
 
-  const BY_EMAIL = "add their email and press Add again.";
+  const BY_EMAIL = "add their email, then add them again.";
   const OUT_AND_BACK = "withdraw the one already entered, add this one with a handicap ID, then press Put back beside the first.";
   const BOTH_AGAIN = "remove the one already entered and add both, each with a handicap ID.";
-  const ANOTHER_NAME = "make this one's name different, such as with a middle initial, and press Add again.";
+  const BOTH_WITH_THEIR_OWN = "remove the one already entered and add both, each with their own handicap ID.";
+  const ANOTHER_NAME = "make this one's name different, such as with a middle initial, then add them again.";
 
   /** What is known of the one entered, and how things stand: under way (Withdraw, not Remove), a guest being added, a place he would lose. */
   const says = (known: Partial<Parameters<typeof namesakeInFieldWords>[2]>, now: Partial<Parameters<typeof namesakeInFieldWords>[3]> = {}) =>
-    namesakeInFieldWords(TOM, TOM, { ghin: "", memberNumber: "", email: "", inMembers: false, ...known }, { guest: false, underWay: false, keepsPlace: true, ...now });
+    namesakeInFieldWords(TOM, TOM, { ghin: "", ownGhin: "", memberNumber: "", email: "", inMembers: false, ...known }, { guest: false, ghin: "", underWay: false, keepsPlace: true, ...now });
 
   it("the one entered has a handicap ID: give this one another, whether or not he is in Members", () => {
-    expect(says({ ghin: "7001", inMembers: true })).toBe(`${LEAD}add a handicap ID and press Add again.`);
-    expect(says({ ghin: "7001", memberNumber: "101", inMembers: true })).toBe(`${LEAD}add a handicap ID and press Add again.`);
-    expect(says({ ghin: "7001" })).toBe(`${LEAD}add a handicap ID and press Add again.`);
+    expect(says({ ghin: "7001", inMembers: true })).toBe(`${LEAD}add a handicap ID, then add them again.`);
+    expect(says({ ghin: "7001", memberNumber: "101", inMembers: true })).toBe(`${LEAD}add a handicap ID, then add them again.`);
+    expect(says({ ghin: "7001" })).toBe(`${LEAD}add a handicap ID, then add them again.`);
+  });
+
+  it("the handicap ID typed is the one entered's: said, where it is on his entry; where only Members gives it to his name, an email is the way", () => {
+    expect(says({ ghin: "7001", ownGhin: "7001", inMembers: true }, { ghin: " 07001 " })).toBe(`${TOM} is already in the field with handicap ID 07001.`);
+    const MEMBERS_GIVES = `${TOM} is already in the field under that name, and Members gives handicap ID 7001 to that name. If this is a different ${TOM}, `;
+    const his = { ghin: "7001", inMembers: true };
+    expect(says(his, { ghin: "7001" })).toBe(`${MEMBERS_GIVES}${BY_EMAIL} With no email, ${BOTH_WITH_THEIR_OWN}`);
+    // "Their own": the one Members gives the first would be refused again, out or in.
+    expect(says(his, { ghin: "7001", underWay: true })).toBe(`${MEMBERS_GIVES}${BY_EMAIL} With no email, withdraw the one already entered, add this one with their own handicap ID, then press Put back beside the first.`);
+    expect(says(his, { ghin: "7001", underWay: true, keepsPlace: false })).toBe(`${MEMBERS_GIVES}${BY_EMAIL} With no email, ${ANOTHER_NAME}`);
+    expect(says(his, { ghin: "7001", guest: true })).toBe(`${MEMBERS_GIVES}${BOTH_WITH_THEIR_OWN}`);
   });
 
   it("he has none and is filed under nobody in Members: never sent there, where no handicap ID would reach his entry", () => {

@@ -207,6 +207,19 @@ describe("what the importer says before Import is pressed", () => {
     expect(phone.text()).not.toContain("ready to import");
     phone.close();
   });
+  it("a card inside another line's quoted cell: she is told which line to look at before Import, and again after it", async () => {
+    fake.state.card = held([4, 6, 7, n]);
+    const LOOK = "Check line 2 (Ann Zz): a cell in quotes runs on to line 3, which looks like a line of its own. If it is, take the quote marks out and import the file again.";
+    const phone = await pressable(<ScoreImport stageId="s" format="Stroke Play" holes={9} field={FIELD} />);
+    phone.fire(phone.box.all().find((x) => x.nodeName === "TEXTAREA")!, "onChange", { target: { value: 'Player,1,2,3,4,5,6,7,8,9,Total\nAnn Zz,4,5,6,3,4,4,4,4,4,"38\nBen Zz,5,5,5,5,5,5,5,5,5,45"' } });
+    expect(phone.text()).toContain("1 of 1 row ready to import");
+    expect(phone.text()).toContain(LOOK);
+    await act(async () => void phone.press(phone.button(/Import 1 row/)));
+    await act(async () => void (await new Promise((r) => setTimeout(r, 0))));
+    expect(phone.text()).toContain("Imported 1 row.");
+    expect(phone.text()).toContain(LOOK);
+    phone.close();
+  });
   it("a file of results says they replace what is there", async () => {
     expect(await check("Match Play", "Player A,Player B,Winner,Margin\nAnn Zz,Ben Zz,Ann Zz,3&2", "Final results only")).toContain(RESULT_REPLACES_WORDS);
   });

@@ -73,7 +73,7 @@ const settle = async () => {
 };
 
 /** Entries, with a file chosen and the club's answer to it shown. */
-async function chosen(): Promise<Screen> {
+async function chosen(published = false): Promise<Screen> {
   const s = await pressable(
     <RegistrationClient
       teesDoor={null}
@@ -84,6 +84,7 @@ async function chosen(): Promise<Screen> {
       locked={false}
       isAdmin
       roster={[]}
+      underWay={published ? ["zz-April Medal is published."] : null}
       event={{
         name: "zz-April Medal", capacity: 32, status: "draft", regDeadline: "", regOpens: "", today: "2026-06-01",
         registrationOverride: null, inviteMessage: "Come and play", organizationName: "zz-Club", dates: "", course: "", city: "",
@@ -149,6 +150,50 @@ describe("Check the list, for a row on another player's email", () => {
   });
 });
 
+/** Golf, 28 Dec 2026, on the entry files' correction pass: named before Import, and never "Already in the field" of somebody who is not. */
+describe("Check the list, for lines left out on a number, on a mobile or as a line written twice, and two of a name on one number", () => {
+  const on = (s: Screen, at: number) => s.find(`row ${at}`, (n) => n.nodeName === "TR" && n.props["data-row"] === at).textContent;
+  it("each says its own reason on its row, and the sentence names the line", async () => {
+    const rows = [
+      { ...row(0, "zz-Tom Hale", "duplicate"), because: "number-on-list" },
+      { ...row(1, "zz-Ann Moss", "duplicate"), because: "listed-twice" },
+      { ...row(2, "zz-Lee Reed", "invalid"), because: "no-mobile" },
+    ];
+    club.check = async () => ({
+      ok: true,
+      rows,
+      sameNumber: { count: 1, first: [{ line: 2, name: "zz-Tom Hale", cell: "" }], on: "member number" },
+      noMobile: { count: 1, first: [{ line: 4, name: "zz-Lee Reed", cell: "" }] },
+    });
+    const s = await chosen();
+    expect([0, 1, 2].map((at) => on(s, at)).join(" ")).not.toContain("Already in the field");
+    expect(on(s, 0)).toContain("Left out: same number as another line of that name");
+    expect(on(s, 1)).toContain("Left out: on this list twice");
+    expect(on(s, 2)).toContain("Left out: no mobile");
+    expect(s.text()).toContain("1 line will be left out, because another line or entry of that name has the same member number: line 2 (zz-Tom Hale). If it is a different person, put their own email on that line and choose the file again.");
+    expect(s.text()).toContain("1 line will be left out because this club asks for a mobile: line 4 (zz-Lee Reed). Add the mobile to the file, or add zz-Lee Reed on Entries.");
+  });
+
+  it("a row left out for what Members holds says so and never that he is in the field; each sentence is there once, before the import", async () => {
+    const SAID = ["zz first sentence", "zz second sentence"];
+    club.check = async () => ({ ok: true, rows: [{ ...row(0, "zz-Tom Hale", "duplicate"), because: "withdrawn" }, { ...row(1, "zz-Ann Moss", "left-out"), because: "nothing-tells" }, THREE[2]], leftOutSaid: SAID });
+    const s = await chosen();
+    expect(on(s, 0)).toContain("Left out: that player has withdrawn");
+    expect(on(s, 1)).toContain("Left out: nothing tells it apart from the entry of that name");
+    expect([0, 1].map((at) => on(s, at)).join(" ")).not.toContain("Already in the field");
+    for (const said of SAID) expect(s.text().split(said), said).toHaveLength(2);
+  });
+
+  it("a father and a son on one member number: a Check on each row, and the sentence once", async () => {
+    const SAID = "zz-Tom Hale is on this list twice with member number 101, and Members has two people of that name and number. Both will be in the field. If they are one person, remove one on Entries.";
+    club.check = async () => ({ ok: true, rows: [{ ...row(0, "zz-Tom Hale"), onOneNumber: true }, { ...row(1, "zz-Tom Hale"), onOneNumber: true }, THREE[2]], oneNumber: [SAID] });
+    const s = await chosen();
+    expect([0, 1, 2].map((at) => on(s, at).includes("Check: same name and member number as another line"))).toEqual([true, true, false]);
+    expect(s.text().split(SAID)).toHaveLength(2);
+    expect(s.button(/Import 3 players$/).props.disabled).toBeFalsy();
+  });
+});
+
 /** Golf, 28 Dec 2026 ("A line with an email beside an entry with none, same name"), as she reads it before Import. */
 describe("Check the list, for a line with an email and somebody of that name entered with none", () => {
   it("both will be in the field, until she makes him a guest: a guest has no email, and that sentence is gone", async () => {
@@ -162,6 +207,26 @@ describe("Check the list, for a line with an email and somebody of that name ent
     s.press(s.find("Make member, on Tom's row", (n) => n.nodeName === "BUTTON" && n.props["aria-label"] === "Make member: zz-Tom Hale"));
     await settle();
     expect(s.text()).toContain(SAID);
+  });
+
+  it("once the tournament is published an entry is withdrawn and not removed, and the sentence says so", async () => {
+    club.check = async () => ({ ok: true, rows: [{ ...THREE[0], besideOne: { line: 2, name: "zz-Tom Hale", cell: "", inField: true } }, THREE[1]] });
+    const s = await chosen(true);
+    expect(s.text()).toContain("Both will be in the field. If they are one person, withdraw one on Entries.");
+    expect(s.text()).not.toContain("remove one on Entries");
+  });
+
+  it("made a guest he has no email, so what turned on it is gone; what turns on his ID or his number stays", async () => {
+    const about = { on: "handicap ID" as const, here: 12.4, there: 20.1 };
+    for (const [why, on, stays] of [["emails", "email", false], ["apart", "email", false], ["apart", "handicap ID", true], ["another's", "handicap ID", true]] as const) {
+      club.check = async () => ({ ok: true, rows: [{ ...THREE[0], besideOne: { line: 2, name: "zz-Tom Hale", cell: "", inField: true, about: { ...about, why, on } } }, THREE[1]] });
+      const s = await chosen();
+      expect(s.text(), `${why} ${on}`).toContain("plays off 20.1");
+      s.press(s.find("Make guest, on Tom's row", (n) => n.nodeName === "BUTTON" && n.props["aria-label"] === "Make guest: zz-Tom Hale"));
+      await settle();
+      expect(s.text().includes("plays off 20.1"), `${why} ${on}`).toBe(stays);
+      s.close();
+    }
   });
 
   it("the same handicap ID: he is left out on his row, and named with where the email goes", async () => {

@@ -266,7 +266,7 @@ function runsOnTo(record: CsvRecord, headings: CsvTable, isHeading: boolean): Li
     if (i === 0) return false;
     if (counts && couldBe(cells) && (!isHeading || inside === cells.length)) return true;
     const own = cells.slice(0, inside);
-    return own.length > 1 && nameFrom(headings, own) !== "" && own.some((c, at) => fitsUnder(fields[at], c.trim()));
+    return own.length > 1 && nameFrom(headings, own) !== "" && own.some((c, at) => fitsUnder(fields[at], c.trim(), headings.headers[at] ?? ""));
   });
   return later > 0 ? ((record.line + later) as LineNo) : null;
 }
@@ -279,8 +279,11 @@ function neverUnder(field: string | null, value: string): boolean {
   return field === "handicap" && /\p{L}.*\s.*\p{L}/u.test(value);
 }
 
+/** A hole of a file of scores: "7", "H7" or "Hole 7". It is no field of a person's. */
+const A_HOLE = /^(h(ole)?\s*)?\d{1,2}$/i;
 /** Whether a cell is what its heading asks for. A postcode is not a number, and "14 High St" is not a phone. */
-function fitsUnder(field: string | null | undefined, value: string): boolean {
+function fitsUnder(field: string | null | undefined, value: string, heading: string): boolean {
+  if (!field && A_HOLE.test(heading)) return /^\d{1,2}$/.test(value);
   if (field === "handicap") return /^[+\-\u2212]?\d{1,2}([.,]\d+)?$/.test(value);
   if (field === "email") return /^\S+@\S+$/.test(value);
   if (field === "phone") return /^[+\d\s().-]+$/.test(value) && value.replace(/\D/g, "").length > 5;
@@ -351,7 +354,7 @@ export function runsOnLines(table: CsvTable): RunsOn[] {
 }
 
 /** A handicap that may be written with a comma: the whole number read, the digits in the next cell, and whether the app is sure. */
-interface CommaHandicap {
+export interface CommaHandicap {
   /** The column of the handicap cell; the digits are in the next. */
   at: number;
   read: string;
@@ -360,8 +363,10 @@ interface CommaHandicap {
   sure: boolean;
 }
 
+/** The headings that say who she is: one digit is nobody's handicap ID and nobody's name, so it is never read as one (`cellsRead`). */
+const SAYS_WHO: ReadonlySet<string> = new Set(["ghin", "name", "firstName", "lastName"]);
 /** The headings under which one digit is more likely the end of the handicap before it than anything of its own, on a full line too. */
-const NEVER_ONE_DIGIT: ReadonlySet<string> = new Set(["homeClub", "gender", "preferredTee", "notes"]);
+const NEVER_ONE_DIGIT: ReadonlySet<string> = new Set([...SAYS_WHO, "homeClub", "gender", "preferredTee", "notes"]);
 
 /**
  * 12,4 NOT QUOTED IN A COMMA FILE, ON A LINE THAT IS NOT TOO LONG. `zz-Bea,12,4,` under Name, Handicap, Phone is three values, so
@@ -372,6 +377,8 @@ const NEVER_ONE_DIGIT: ReadonlySet<string> = new Set(["homeClub", "gender", "pre
  *                                     is read (`cell` and `cellHolding` below give a blank for both), so she goes in with no
  *                                     handicap, and is named.
  *   Home club, Tee, Gender, Notes     one digit, on any line. NOT SURE: read as the whole number, and named to be checked.
+ *   Handicap ID, and a name           the same, and the digit is a blank: a father's 12,4 and his son's 20,4 were one ID of "4", and the
+ *                                     son was left out (Golf, 28 Dec 2026).
  *   9 or 18 holes                     any figure is a cell of its own. Read as today, and nothing is said.
  *   Member number, and any other      a member number, a flight or a locker may well be 4. NOT SURE for one digit, on a line whose last
  *                                     cell is empty or that is shorter than the headings; on a full line, nothing is said.
@@ -397,11 +404,18 @@ export function commaInHandicap(table: CsvTable, row: string[]): CommaHandicap |
   return null;
 }
 
-/** A row's cells as every reader takes them: trimmed, and the two a comma was surely written in (`commaInHandicap`) as blanks. */
+/** A row's cells as every reader takes them: trimmed, and the two a comma was surely written in (`commaInHandicap`), or a digit under a heading that says who she is, as blanks. */
 function cellsRead(table: CsvTable, row: string[]): (i: number) => string {
   const comma = commaInHandicap(table, row);
   const out = comma?.sure ? comma.at : -2;
-  return (i) => (i === out || i === out + 1 ? "" : (row[i] ?? "").trim());
+  const digit = comma && SAYS_WHO.has(table.columns[comma.at + 1] ?? "") ? comma.at + 1 : -1;
+  return (i) => (i === out || i === out + 1 || i === digit ? "" : (row[i] ?? "").trim());
+}
+
+/** Whether a line's handicap ID was not read, because it is more likely the end of a handicap written 12,4 (`commaInHandicap`). */
+export function idLostToComma(table: CsvTable, row: string[]): boolean {
+  const comma = commaInHandicap(table, row);
+  return comma !== null && table.columns[comma.at + 1] === "ghin";
 }
 
 /**

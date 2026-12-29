@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  whoIsEntering,
+  whoIsEntering as whoIsEnteringOf,
   sameEntrant,
   personKey,
   idKey,
@@ -22,6 +22,16 @@ import {
 
 const says = (over: Partial<EntrantSays> = {}): EntrantSays => ({ name: "Zz Tom Hale", email: "", ghin: "", memberNumber: "", handicap: null, ...over });
 const held = (id: string, over: Partial<MemberHeld> = {}): MemberHeld => ({ id, name: "Zz Tom Hale", email: "", ghin: "", memberNumber: "", handicap: null, ...over });
+
+/**
+ * ASKED WITH THE MEMBERS BOTH WAYS ROUND, EVERY TIME: the doors read them with no order asked, so the database hands them over in any,
+ * and one order's right answer proves nothing of the other's.
+ */
+const whoIsEntering = (...[who, members, ...rest]: Parameters<typeof whoIsEnteringOf>): ReturnType<typeof whoIsEnteringOf> => {
+  const answer = whoIsEnteringOf(who, members, ...rest);
+  expect(whoIsEnteringOf(who, [...members].reverse(), ...rest), "the order the members came in changed the answer").toEqual(answer);
+  return answer;
+};
 
 describe("the keys two entries are compared by", () => {
   it("a name: capitals, accents and spaces aside", () => {
@@ -115,6 +125,12 @@ describe("a staff door: who this entrant is on the members list", () => {
     expect(whoIsEntering(says({ memberNumber: "42", handicap: 20 }), club, "staff")).toEqual({ is: "unsure" });
   });
 
+  it("a father and a son on one number: the email settles the father's line, and the other line is nobody's", () => {
+    const club = [held("father", { email: "zz-dad@example.invalid", memberNumber: "101", handicap: 12.4 }), held("son", { memberNumber: "101", handicap: 20.1 })];
+    expect(whoIsEntering(says({ email: "zz-dad@example.invalid", memberNumber: "101", handicap: 12.4 }), club, "staff")).toEqual({ is: "member", id: "father" });
+    expect(whoIsEntering(says({ memberNumber: "101", handicap: 20.1 }), club, "staff")).toEqual({ is: "unsure" });
+  });
+
   it("a member already filed by this press is never chosen twice", () => {
     expect(whoIsEntering(says({ ghin: "7001" }), [held("m1", { ghin: "7001" })], "staff", new Set(["m1"]))).toEqual({ is: "unsure" });
   });
@@ -194,10 +210,10 @@ describe("whether the one entered would still have his place, withdrawn and put 
 
 describe("the words a refusal says (Golf, 22 Dec, reworded 24 Dec, 4c)", () => {
   it("a name already in the field: what to give, and to whom", () => {
-    expect(namesakeInFieldWords("Zz Tom Hale", "Zz Tom Hale", { ghin: "7001", memberNumber: "", email: "", inMembers: true }, { guest: false, underWay: false, keepsPlace: true })).toBe(
-      "Zz Tom Hale is already in the field under that name. If this is a different Zz Tom Hale, add a handicap ID and press Add again.",
+    expect(namesakeInFieldWords("Zz Tom Hale", "Zz Tom Hale", { ghin: "7001", ownGhin: "", memberNumber: "", email: "", inMembers: true }, { guest: false, ghin: "", underWay: false, keepsPlace: true })).toBe(
+      "Zz Tom Hale is already in the field under that name. If this is a different Zz Tom Hale, add a handicap ID, then add them again.",
     );
-    expect(namesakeInFieldWords("Zz Tom Hale", "Zz Tom Hale", { ghin: "", memberNumber: "", email: "", inMembers: true }, { guest: false, underWay: false, keepsPlace: true })).toMatch(/first put a handicap ID on the one already entered, in Members\. Then add this one with a handicap ID\.$/);
+    expect(namesakeInFieldWords("Zz Tom Hale", "Zz Tom Hale", { ghin: "", ownGhin: "", memberNumber: "", email: "", inMembers: true }, { guest: false, ghin: "", underWay: false, keepsPlace: true })).toMatch(/first put a handicap ID on the one already entered, in Members\. Then add this one with a handicap ID\.$/);
   });
 
   it("a handicap ID another member holds: the namesake is named as such, anybody else is not named", () => {

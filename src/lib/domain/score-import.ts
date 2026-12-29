@@ -21,7 +21,8 @@
  * wrong player is worse than no import at all.
  */
 
-import { brokenRefusal, parseCsv } from "../csv";
+import { brokenRefusal, parseCsv, runsOnLines } from "../csv";
+import { runsOnSay } from "./left-out-words";
 import { marginRefusal } from "./match";
 import { lookupFormat } from "../formats";
 import { isStroke } from "./score-payload";
@@ -237,6 +238,8 @@ export interface ScoreImportResult {
   ready: number;
   /** Rows the file contained, header excluded. */
   seen: number;
+  /** To be looked at, before the import and after it: a card inside another line's quoted cell is no row of the file (`runsOnLines`). */
+  said: string[];
 }
 
 export interface FieldPlayer {
@@ -399,6 +402,7 @@ export function parseScoreCsv(
     problems: [],
     ready: 0,
     seen: 0,
+    said: [],
   };
 
   // Tabs straight out of a spreadsheet, a club system's semicolons, or commas: the one reader decides, from the heading line
@@ -414,6 +418,7 @@ export function parseScoreCsv(
     return out;
   }
   out.seen = table.rows.length;
+  out.said = runsOnSay(runsOnLines(table));
 
   const headers = table.headers;
   const cols = holeColumns(headers, holes);

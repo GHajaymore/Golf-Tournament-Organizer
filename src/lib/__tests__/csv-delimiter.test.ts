@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { delimiterOf, splitCsvLine, parseCsv, fileRefusal, runsOnLines, lineIs, linesNotPeople, namedOn, peopleIn, unusedHeadings, cell, type LineNo, handicapCell, tooManyValues, doubledColumns, nameFrom, commaInHandicap, saidCell, emailCell, handicapIdCell, memberNumberCell } from "@/lib/csv";
 import { parseHandicapInput } from "@/lib/domain/registration-intake";
-import { besideOneSay, commaHandicapsSay, commaLine, emailNotAddedSay, emailsNotAdded, inOneLine, lineSaid, linesSaid, ignoredColumnsSay, inFieldSay, noNameSay, runsOnSay, tooManyValuesSay, totalsSay, unreadFiguresSay, type LineSaid } from "@/lib/domain/left-out-words";
+import { type BesideOne, besideOneSay, commaHandicapsSay, commaLine, emailNotAddedSay, emailsNotAdded, inOneLine, lineSaid, linesSaid, ignoredColumnsSay, inFieldSay, noMobileLines, noMobileSay, oneNumberSay, sameNumberLines, sameNumberSay, noNameSay, runsOnSay, tooManyValuesSay, totalsSay, unreadFiguresSay, type LineSaid } from "@/lib/domain/left-out-words";
 
 /**
  * A MEMBER OR ENTRY FILE AS A CLUB REALLY HAS IT (K4-A, row N2; Golf Product Lead rulings of 27 Dec 2026, nos. 8, 9 and 10).
@@ -545,12 +545,12 @@ describe("a line that is only a name, and somebody of it in the field", () => {
   it("the words, before the import and after it, for one and for several", () => {
     const one = linesSaid([lineSaid(ln(3), "zz Ann Hale")])!;
     expect(inFieldSay(one, "import")).toBe(
-      "1 line was left out, because somebody of that name already has an entry and the line has no email, handicap ID or member number: line 3 (zz Ann Hale). If it is a different person, put one of those on that line and import the file again.",
+      "1 line was left out, because somebody of that name already has an entry and the line has no email, handicap ID or member number: line 3 (zz Ann Hale). If it is a different person, put their own email on that line and import the file again.",
     );
     expect(inFieldSay(one, "check")).toContain("1 line will be left out, because");
-    expect(inFieldSay(one, "check")).toContain("put one of those on that line and choose the file again.");
+    expect(inFieldSay(one, "check")).toContain("put their own email on that line and choose the file again.");
     expect(inFieldSay(linesSaid([lineSaid(ln(3), "zz Ann Hale"), lineSaid(ln(7), "zz Cal")])!, "import")).toBe(
-      "2 lines were left out, because somebody of each name already has an entry and the lines have no email, handicap ID or member number: line 3 (zz Ann Hale) and line 7 (zz Cal). If one of them is a different person, put one of those on that line and import the file again.",
+      "2 lines were left out, because somebody of each name already has an entry and the lines have no email, handicap ID or member number: line 3 (zz Ann Hale) and line 7 (zz Cal). If one of them is a different person, put their own email on that line and import the file again.",
     );
   });
 });
@@ -578,18 +578,128 @@ describe("a line with an email, and somebody of that name in the field with none
 
   it("nothing agrees but the name: both will be in the field, and she is told before she saves", () => {
     const [t, a] = [{ ...tom().line, inField: true }, { ...ann().line, inField: true }];
-    expect(besideOneSay([t])).toBe(
+    expect(besideOneSay([t], "check", false)).toBe(
       "zz-Tom Hale is on this list with an email, and a zz-Tom Hale with no email is already in the field. Both will be in the field. If they are one person, remove one on Entries.",
     );
-    expect(besideOneSay([t, a])).toBe(
+    expect(besideOneSay([t, a], "check", false)).toBe(
       "2 lines on this list have an email, and somebody of the same name with no email is already in the field: line 3 (zz-Tom Hale) and line 7 (zz-Ann Hale). All of them will be in the field. If two of them are one person, remove one on Entries.",
     );
     // One of them waits for a place, or will: an entry is what both have.
-    expect(besideOneSay([{ ...t, inField: false }])).toBe(
+    expect(besideOneSay([{ ...t, inField: false }], "check", false)).toBe(
       "zz-Tom Hale is on this list with an email, and a zz-Tom Hale with no email already has an entry. Both will have one. If they are one person, remove one on Entries.",
     );
-    expect(besideOneSay([t, { ...a, inField: false }])).toContain("with no email already has an entry: line 3 (zz-Tom Hale) and line 7 (zz-Ann Hale). All of them will have one.");
-    expect(besideOneSay([])).toBeNull();
+    expect(besideOneSay([t, { ...a, inField: false }], "check", false)).toContain("with no email already has an entry: line 3 (zz-Tom Hale) and line 7 (zz-Ann Hale). All of them will have one.");
+    expect(besideOneSay([], "check", false)).toBeNull();
+  });
+
+  /** Golf, 28 Dec 2026, h nos. 9 and 12, and i nos. 1, 9 and 10: what each sentence says of one line and of several, before the import and after it. */
+  it("he goes in beside somebody who may be the same person: what they share or do not, both handicaps, and what to do", () => {
+    const about = (over: Partial<NonNullable<BesideOne["about"]>>, line = tom().line): BesideOne => ({ ...line, inField: true, about: { why: "apart", on: "handicap ID", here: 12.4, there: 20.1, ...over } });
+    const END = "Both will be in the field. If they are one person, remove one on Entries.";
+    const T = "zz-Tom Hale";
+    const one = (over: Parameters<typeof about>[0]) => besideOneSay([about(over)], "check", false);
+    expect(one({})).toBe(`${T} is on this list with the handicap ID Members gives that name, off 12.4. The ${T} already in the field plays off 20.1. ${END}`);
+    expect(one({ on: "email", here: -1.2 })).toBe(`${T} is on this list with the email Members gives that name, off +1.2. The ${T} already in the field plays off 20.1. ${END}`);
+    expect(one({ why: "other value", on: "member number" })).toBe(`${T} is on this list with a member number that is not the one Members gives that name, off 12.4. The ${T} already in the field plays off 20.1. ${END}`);
+    expect(one({ why: "another's", here: 20.1 })).toBe(`${T} is on this list with the handicap ID Members gives another ${T}, off 20.1. The ${T} already in the field plays off 20.1. ${END}`);
+    expect(one({ why: "another's", here: null, there: null })).toBe(`${T} is on this list with the handicap ID Members gives another ${T}. A ${T} is already in the field. ${END}`);
+    expect(one({ why: "emails", on: "email", here: 12.1, there: 12.4 })).toBe(
+      `${T} is on this list, off 12.1, with a different email from the ${T} already in the field, who plays off 12.4. Both will be in the field. If they are one person, remove one on Entries and check the email on the other.`,
+    );
+    expect(one({ why: "emails", on: "email", sameNumber: true, here: null, there: null })).toBe(
+      `${T} is on this list with the same member number and a different email from the ${T} already in the field. Both will be in the field. If they are one person, remove one on Entries and check the email on the other.`,
+    );
+    expect(one({ why: "shared", on: "member number", shared: { number: "101", held: 2, onHim: true } })).toBe(
+      `${T} is on this list with member number 101, off 12.4. A ${T} already in the field has that number and plays off 20.1. Members has two people of that name and number. ${END}`,
+    );
+    expect(one({ why: "name", on: undefined })).toBe(`${T} is on this list with no email, and a ${T} with an email is already in the field. ${END}`);
+    // After the import, and where one of them has no place yet.
+    expect(besideOneSay([about({})], "import", false)).toContain("plays off 20.1. Both are in the field. If they are one person");
+    expect(besideOneSay([{ ...about({}), inField: false }], "check", false)).toBe(`${T} is on this list with the handicap ID Members gives that name, off 12.4. The ${T} who already has an entry plays off 20.1. Both will have one. If they are one person, remove one on Entries.`);
+
+    const two = (over: Parameters<typeof about>[0]) => besideOneSay([about(over), about({ ...over, there: null }, ann().line)], "check", false);
+    const ALL = "All of them will be in the field. If two of them are one person, remove one on Entries";
+    const LIST = "line 3 (zz-Tom Hale), 12.4 here and 20.1 in the field; line 7 (zz-Ann Hale), 12.4 here and no handicap in the field.";
+    expect(besideOneSay([about({}), about({ why: "other value", on: "member number", here: 9 }, ann().line)], "check", false)).toBe(
+      `2 lines may be players already in the field, with another handicap: line 3 (zz-Tom Hale), 12.4 here and 20.1 in the field; line 7 (zz-Ann Hale), 9 here and 20.1 in the field. ${ALL}.`,
+    );
+    expect(two({ why: "another's" })).toBe(`2 lines have a handicap ID that Members gives another member of that name, and somebody of each name is already in the field: ${LIST} ${ALL}.`);
+    expect(two({ why: "emails", on: "email" })).toBe(`2 lines have a different email from somebody of the same name already in the field: ${LIST} ${ALL} and check the email on the other.`);
+    // No email on the line, and one on the entry (Golf, 29 Dec 2026, no. 8): three by name.
+    const none = (line: number, name: string, inField = true): BesideOne => ({ ...lineSaid(ln(line), name), inField, about: { why: "name", here: null, there: null } });
+    const three = [none(2, "zz Tom"), none(5, "zz-Ann Lee"), none(9, "zz-Bo Park")];
+    const NO_EMAIL = "lines have no email, and players of those names with an email are already in the field: line 2 (zz Tom), line 5 (zz-Ann Lee), line 9 (zz-Bo Park)";
+    const END_ALL = "If two of them are one person, remove one on Entries.";
+    expect(besideOneSay(three, "check", false)).toBe(`3 ${NO_EMAIL}. All of them will be in the field. ${END_ALL}`);
+    expect(besideOneSay(three, "import", false)).toBe(`3 ${NO_EMAIL}. All of them are in the field. ${END_ALL}`);
+    const ten = [...three, ...[10, 11, 12, 13, 14, 15, 16].map((l) => none(l, `zz-No ${l}`))];
+    expect(besideOneSay(ten, "check", false)).toBe(`10 ${NO_EMAIL} and 7 more. All of them will be in the field. ${END_ALL}`);
+    // One of them has no place yet.
+    expect(besideOneSay([none(2, "zz Tom"), none(5, "zz-Ann Lee", false)], "check", false)).toContain("already have an entry: line 2 (zz Tom), line 5 (zz-Ann Lee). All of them will have one.");
+    // A guest's email is on the list and is not kept, so it is never "with no email", alone or beside one that has none.
+    const guest = (line: number, name: string): BesideOne => ({ ...none(line, name), about: { why: "name", here: null, there: null, emailDropped: true } });
+    const GUEST = "zz Tom is on this list as a guest, and a zz Tom with an email is already in the field. Both will be in the field. If they are one person, remove one on Entries.";
+    expect(besideOneSay([guest(2, "zz Tom")], "check", false)).toBe(GUEST);
+    expect(besideOneSay([guest(2, "zz Tom"), guest(5, "zz-Ann Lee")], "check", false)).toBe(
+      `2 lines are guests, and players of those names with an email are already in the field: line 2 (zz Tom), line 5 (zz-Ann Lee). All of them will be in the field. ${END_ALL}`,
+    );
+    expect(besideOneSay([guest(2, "zz Tom"), none(5, "zz-Ann Lee")], "check", false)).toBe(`${GUEST} zz-Ann Lee is on this list with no email, and a zz-Ann Lee with an email is already in the field. ${END}`);
+    // Published, the button on Entries reads Withdraw.
+    const both = "Both are in the field. If they are one person, withdraw one on Entries.";
+    expect(besideOneSay([none(2, "zz Tom")], "import", true)).toBe(`zz Tom is on this list with no email, and a zz Tom with an email is already in the field. ${both}`);
+    expect(besideOneSay(ten, "import", true)).toBe(`10 ${NO_EMAIL} and 7 more. All of them are in the field. If two of them are one person, withdraw one on Entries.`);
+    expect(besideOneSay([about({ why: "emails", on: "email" })], "check", true)).toContain("If they are one person, withdraw one on Entries and check the email on the other.");
+    // One of each kind: each in its own sentence, the emails first.
+    const bea = { ...lineSaid(ln(9), "zz-Bea"), inField: true };
+    expect(besideOneSay([about({}), bea], "check", false)).toBe(`${besideOneSay([bea], "check", false)} ${besideOneSay([about({})], "check", false)}`);
+  });
+});
+
+/** Golf, 28 Dec 2026, on the entry files' correction pass: the ruled words, and the same for several. */
+describe("a line left out because this club asks for a mobile", () => {
+  const bea = lineSaid(ln(2), "zz-Bea");
+  const cal = lineSaid(ln(3), "zz-Cal");
+  const comma = commaLine(ln(2), "zz-Bea", { read: "12", next: "4", sure: true });
+
+  it("is named with that reason; the comma is spoken of only where it was read that way", () => {
+    expect(noMobileSay(noMobileLines([{ line: bea, comma }])!, "import")).toBe(
+      '1 line was left out because this club asks for a mobile: line 2 (zz-Bea). The handicap may be written with a comma: 12 with "4" in the next cell. Add the mobile to the file, or add zz-Bea on Entries.',
+    );
+    expect(noMobileSay(noMobileLines([{ line: bea, comma: null }])!, "check")).toBe(
+      "1 line will be left out because this club asks for a mobile: line 2 (zz-Bea). Add the mobile to the file, or add zz-Bea on Entries.",
+    );
+    expect(noMobileSay(noMobileLines([{ line: bea, comma }, { line: cal, comma: null }])!, "import")).toBe(
+      '2 lines were left out because this club asks for a mobile: line 2 (zz-Bea) and line 3 (zz-Cal). A handicap may be written with a comma: line 2 (zz-Bea), 12 with "4" in the next cell. Add the mobiles to the file, or add these players on Entries.',
+    );
+    expect(noMobileLines([])).toBeUndefined();
+  });
+});
+
+describe("two of one name on one member number, and a line left out for a number", () => {
+  it("both go in: Golf's words, and where the places run out they have an entry", () => {
+    const two = { name: "zz Tom", memberNumber: "101", lines: 2, held: 2 };
+    expect(oneNumberSay(two, true, "check", false)).toBe(
+      "zz Tom is on this list twice with member number 101, and Members has two people of that name and number. Both will be in the field. If they are one person, remove one on Entries.",
+    );
+    expect(oneNumberSay(two, true, "import", true)).toContain("Both are in the field. If they are one person, withdraw one on Entries.");
+    expect(oneNumberSay({ ...two, lines: 3, held: 3 }, false, "check", false)).toBe(
+      "zz Tom is on this list 3 times with member number 101, and Members has 3 people of that name and number. All of them will have an entry. If two of them are one person, remove one on Entries.",
+    );
+  });
+
+  it("left out: which line, which number, and what to do if it is somebody else", () => {
+    const [tom, ann] = [lineSaid(ln(3), "zz Tom"), lineSaid(ln(5), "zz Ann")];
+    expect(sameNumberSay(sameNumberLines([{ line: tom, on: "member number" }])!, "check")).toBe(
+      "1 line will be left out, because another line or entry of that name has the same member number: line 3 (zz Tom). If it is a different person, put their own email on that line and choose the file again.",
+    );
+    expect(sameNumberSay(sameNumberLines([{ line: tom, on: "member number" }, { line: ann, on: "handicap ID" }])!, "import")).toBe(
+      "2 lines were left out, because another line or entry of each name has the same handicap ID or member number: line 3 (zz Tom) and line 5 (zz Ann). If one of them is a different person, add them under Add someone new, with their email.",
+    );
+    // Golf, 28 Dec 2026, i no. 6: an email on that line does not make another person of one handicap ID.
+    expect(sameNumberSay(sameNumberLines([{ line: ann, on: "handicap ID" }])!, "check")).toBe(
+      "1 line will be left out, because another line or entry of that name has the same handicap ID: line 5 (zz Ann). If it is a different person, add them under Add someone new, with their own handicap ID.",
+    );
+    expect(sameNumberLines([])).toBeUndefined();
   });
 });
 
@@ -757,9 +867,26 @@ describe("12,4 not quoted in a comma file, on a line that is not too long (rulin
     // With its sign, as it is written.
     expect([full("Notes", "-1,2").found, full("Notes", "+2,4").found]).toEqual([{ at: 1, read: "-1", next: "2", sure: false }, { at: 1, read: "+2", next: "4", sure: false }]);
     // CONTROL: nothing is said of a cell that may well be its own on a full line, of two digits, or of a figure with its tenths.
-    for (const [heading, line] of [["Member number", "12,4"], ["Flight", "12,4"], ["GHIN", "12,4"], ["Notes", "12,41"], ["Tee", "12,41"], ["Home club", "12,41"], ["Gender", "12,41"], ["Notes", "12,416"], ["Notes", "12.4,4"], ["Tee", "12,White"]]) {
+    for (const [heading, line] of [["Member number", "12,4"], ["Flight", "12,4"], ["GHIN", "12,41"], ["Notes", "12,41"], ["Tee", "12,41"], ["Home club", "12,41"], ["Gender", "12,41"], ["Notes", "12,416"], ["Notes", "12.4,4"], ["Tee", "12,White"]]) {
       expect(full(heading, line).found, `${heading}: ${line}`).toBeNull();
     }
+  });
+
+  /** Golf, 28 Dec 2026, on this piece: nobody's handicap ID is one digit and nobody is called 4. He keeps the 12, and is named. */
+  it("one digit under a handicap ID or a name, on any line: read as 12 and found to be named, and the digit is nobody's ID and no part of a name", () => {
+    for (const heading of ["Handicap ID", "GHIN"]) {
+      for (const line of [`Name,Handicap,${heading}\nzz-Tom Hale,12,4`, `Name,Handicap,${heading},Tee\nzz-Tom Hale,12,4,White`, `Name,Handicap,${heading},Tee\nzz-Tom Hale,12,4,`]) {
+        const { t, row, found } = first(line);
+        expect([parseHandicapInput(handicapCell(t, row)), handicapIdCell(t, row), found], line).toEqual([read(12), "", { at: 1, read: "12", next: "4", sure: false }]);
+      }
+    }
+    // The name read is the other one on the line, and never "4 zz-Tom".
+    for (const [line, who] of [["Handicap,First name,Last name\n12,4,zz-Tom", "zz-Tom"], ["Handicap,Last name,First name\n12,4,zz-Tom", "zz-Tom"], ["Handicap,Name,Player\n12,4,zz-Tom Hale", "zz-Tom Hale"]]) {
+      const { t, row, found } = first(line);
+      expect([nameFrom(t, row), found?.sure], line).toEqual([who, false]);
+    }
+    // CONTROL: an ID of more than one digit, and one after a figure with its tenths, are his.
+    expect(["12,41", "12.4,4"].map((cells) => { const { t, row } = first(`Name,Handicap,Handicap ID\nzz-Tom Hale,${cells}`); return handicapIdCell(t, row); })).toEqual(["41", "4"]);
   });
 
   it("the 4 of a 12,4 under Phone or Email is not a second phone or email: no file is refused for it", () => {

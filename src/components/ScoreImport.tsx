@@ -71,7 +71,7 @@ function RoundImport({
   const [text, setText] = useState("");
   // The file in the box was not saved as UTF-8, so its letters are a guess (`textFromBytes`): said until the box changes.
   const [guessed, setGuessed] = useState(false);
-  const [result, setResult] = useState<{ written: number; problems?: string[] } | null>(null);
+  const [result, setResult] = useState<{ written: number; problems?: string[]; said: string[] } | null>(null);
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
 
@@ -135,7 +135,7 @@ function RoundImport({
         setError(res.error ?? res.problems?.[0] ?? "Nothing could be imported.");
         return;
       }
-      setResult({ written: res.written, problems: res.problems });
+      setResult({ written: res.written, problems: res.problems, said: parsed.said });
       setText("");
       // NOT closed here (2026-10-09). This called `onDone` straight after
       // setting the result, and the host closes the panel on it — so a
@@ -321,6 +321,11 @@ ${active.sampleRow}`}
           {active.key === "match-results" && parsed.ready > 0 && <p style={{ margin: "6px 0 0" }}>{RESULT_REPLACES_WORDS}</p>}
           {parsed.matchRows.some((r) => r.holes?.some((h) => h !== null)) && <p style={{ margin: "6px 0 0" }}>{HOLES_REPLACE_RESULT_WORDS}</p>}
           {blanks > 0 && <p style={{ margin: "6px 0 0" }}>{BLANK_KEEPS_WORDS}</p>}
+          {parsed.said.map((s) => (
+            <p key={s} style={{ margin: "6px 0 0", overflowWrap: "anywhere" }}>
+              {s}
+            </p>
+          ))}
           {parsed.problems.length > 0 && (
             <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
               {parsed.problems.slice(0, 8).map((p, i) => (
@@ -349,6 +354,11 @@ ${active.sampleRow}`}
               ? "They are on the board."
               : "Finished cards are in as returned. Accept them under Approve this round."}
           </p>
+          {result.said.map((s) => (
+            <p key={s} style={{ margin: "4px 0 0", overflowWrap: "anywhere" }}>
+              {s}
+            </p>
+          ))}
           {result.problems?.map((p, i) => (
             <p key={i} style={{ margin: "4px 0 0", color: "var(--color-danger)" }}>
               <Icon name="warning-circle" /> {p}

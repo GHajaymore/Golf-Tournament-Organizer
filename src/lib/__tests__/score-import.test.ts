@@ -327,6 +327,34 @@ describe("a line of the file is named by its own number, and a file that cannot 
   });
 });
 
+describe("a card swallowed by a cell in quotes is never lost without a word (28 Dec 2026)", () => {
+  /** The words both importers of people say, by hand. */
+  const look = (line: string, to: number) =>
+    `Check ${line}: a cell in quotes runs on to line ${to}, which looks like a line of its own. If it is, take the quote marks out and import the file again.`;
+  const read = (shape: "strokes" | "net-strokes" | "hole-results" | "match-results", ...rows: string[]) => {
+    const r = parseScoreCsv(rows.join("\n"), shape, FIELD, 3);
+    return [r.ready, r.said];
+  };
+
+  it("Sam's card is inside Alex's Total, or in the notes on a line shorter than the headings: Alex's is ready, and she is told where to look", () => {
+    for (const shape of ["strokes", "net-strokes"] as const) {
+      expect(read(shape, "Player,1,2,3,Total", 'Alex Vaughn,4,4,4,"12', 'Sam Okafor,5,5,5,15"')).toEqual([1, [look("line 2 (Alex Vaughn)", 3)]]);
+      expect(read(shape, "Player,Hole 1,H2,3,Total,Notes", 'Alex Vaughn,4,4,4,12,"wet', 'Sam Okafor,5,5,5"')).toEqual([1, [look("line 2 (Alex Vaughn)", 3)]]);
+    }
+  });
+
+  it("the same of a file of matches, and of a card the headings swallowed", () => {
+    expect(read("hole-results", "Player A,Player B,1,2,3,Notes", 'Alex Vaughn,Sam Okafor,A,H,B,"wet', 'Sam Okafor,Alex Vaughn,A,A,A,dry"')).toEqual([1, [look("line 2", 3)]]);
+    expect(read("match-results", "Player A,Player B,Winner,Margin,Notes", 'Alex Vaughn,Sam Okafor,A,2 up,"wet', 'Sam Okafor,Alex Vaughn,A,1 up,dry"')).toEqual([1, [look("line 2", 3)]]);
+    expect(read("strokes", 'Player,1,2,3,"Total', 'Alex Vaughn,4,4,4,12"', "Sam Okafor,5,5,5,15")).toEqual([1, [look("line 1 (the headings)", 2)]]);
+  });
+
+  it("control: a note on two lines, a total in quotes and an ordinary file say nothing, and both cards are ready", () => {
+    expect(read("strokes", "Player,1,2,3,Notes", 'Alex Vaughn,4,4,4,"wet all day', 'and windy"', "Sam Okafor,5,5,5,")).toEqual([2, []]);
+    expect(read("strokes", "Player,1,2,3,Total", 'Alex Vaughn,4,4,4,"12"', 'Sam Okafor,5,5,5,"15"')).toEqual([2, []]);
+  });
+});
+
 describe("a letter lost before the file reached us", () => {
   it("stops nobody else's scores: no name is written from this file, and one that matches nobody is said as it always was", () => {
     const r = parseScoreCsv("Player,1,2\nAlex Vaughn,4,5\nzz Nu\uFFFDez,4,4", "strokes", [...FIELD, { id: "zz-n", name: "zz Nu\uFFFDez" }], 2);
