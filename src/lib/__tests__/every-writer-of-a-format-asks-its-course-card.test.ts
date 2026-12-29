@@ -19,7 +19,6 @@ const NOT_A_CHANGE: Record<string, string> = {
   "actions/match-setup.ts createMatch": "a casual round, whose card is Score entry's own question",
   "services/demo-club.ts buildFinished": "the demo club, at a course seeded with its whole card",
   "services/demo-club.ts buildToday": "the demo club, at a course seeded with its whole card",
-  "actions/tee-sheet.ts showSheet": "handed the tee sheet alone, and its parameter's type holds no other field",
 };
 
 const WRITE = /^(create|createMany|update|updateMany|upsert)$/;

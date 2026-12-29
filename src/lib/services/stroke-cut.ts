@@ -608,26 +608,25 @@ export async function applyCutLeftOwing(tx: Prisma.TransactionClient, eventId: s
  * or on a round robin's table, or null when the round is open to the whole field: `cutFieldOf` on this event's rows. A round
  * of matches with a cut is played by who was drawn into it.
  */
-export async function strokeCutField(eventId: string, stageId: string): Promise<Set<string> | null> {
-  return cutFieldIn(eventId, stageId, "made");
+export async function strokeCutField(eventId: string, stageId: string, db: LockDb = prisma): Promise<Set<string> | null> {
+  return cutFieldIn(db, eventId, stageId, "made");
 }
 
 /**
  * The same as the players were TOLD it, also while the round before is open for a correction: what every door asks that
  * lets a player start a card, tells them a tee time or names them as a partner (H7 F4, F7; `CutMoment`).
  */
-export async function toldCutField(eventId: string, stageId: string): Promise<Set<string> | null> {
-  return cutFieldIn(eventId, stageId, "recorded");
+export async function toldCutField(eventId: string, stageId: string, db: LockDb = prisma): Promise<Set<string> | null> {
+  return cutFieldIn(db, eventId, stageId, "recorded");
 }
 
-
-async function cutFieldIn(eventId: string, stageId: string, moment: CutMoment): Promise<Set<string> | null> {
+async function cutFieldIn(db: LockDb, eventId: string, stageId: string, moment: CutMoment): Promise<Set<string> | null> {
   const [stages, cards] = await Promise.all([
-    prisma.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: STAGE_SELECT }),
-    prisma.scorecard.findMany({ where: { eventId, stageId }, select: { stageId: true, playerId: true } }),
+    db.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: STAGE_SELECT }),
+    db.scorecard.findMany({ where: { eventId, stageId }, select: { stageId: true, playerId: true } }),
   ]);
   // The matches are read only where a draw is what makes the cut.
-  const drawn = await roundsDrawn(prisma, cutIsMadeByTheDraw(stages, stageId) ? [eventId] : []);
+  const drawn = await roundsDrawn(db, cutIsMadeByTheDraw(stages, stageId) ? [eventId] : []);
   return cutFieldOf(stages, cards, drawn, stageId, moment);
 }
 

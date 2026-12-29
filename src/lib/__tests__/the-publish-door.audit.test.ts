@@ -265,9 +265,21 @@ describe("what the press will not publish, and what does not stop it", () => {
     const told = (await tournamentStatusNow(m.eventId))!;
     const { launchOpen } = await publishSayingsFor({ eventId: m.eventId, told, settings: { leaderboardVisibility: "participants" } });
     expect(launchOpen.warnings[0]).toMatchObject({ href: "/foursomes" });
-    expect(launchOpen.warnings[0].says).toContain(`leaves out ${TAG} late, so that player has no tee time.`);
+    expect(launchOpen.warnings[0].says).toBe(`Round 1: ${TAG} late has no group. Put them in a group, then publish Round 1's tee times.`);
     await as("organizer", m.eventId);
     expect((await publishToPlayers(m.eventId)).ok).toBe(true);
-    expect(wire.keys).not.toContain(at("late"));
+    // The tournament is live, the sheet stays as it was saved, and nobody is told a time (golf ruling 1, 28 Dec 2026).
+    expect(await stands(m)).toMatchObject({ status: "live", out: false });
+    expect(wire.keys).toEqual([]);
+  });
+
+  it("how many have no group is asked for the press that publishes the tournament, and is not read once it is out", async () => {
+    const m = await medal();
+    await prisma.player.create({ data: { eventId: m.eventId, name: `${TAG} late`, email: at("late"), handicap: 9, handicapSource: "manual", seed: 5, status: "confirmed" } });
+    const unplaced = async () => (await tournamentStatusNow(m.eventId))!.facts.rounds.map((r) => r.teeSheetUnplaced);
+    expect(await unplaced(), "CONTROL: before the press").toEqual([1]);
+    await as("organizer", m.eventId);
+    expect((await publishToPlayers(m.eventId)).ok).toBe(true);
+    expect(await unplaced()).toEqual([0]);
   });
 });

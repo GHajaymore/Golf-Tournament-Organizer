@@ -132,3 +132,17 @@ describe("the numbers a shuffle is dealt from", () => {
     for (const n of [...of(1), ...of(7), ...of(0)]) expect(n >= 0 && n <= 1).toBe(true);
   });
 });
+
+describe("a group of one, while a move is not saved (29 Dec 2026)", () => {
+  it("RED: is said once, over the groups, and not again in the box of unsaved moves", async () => {
+    const groups = ["ABCD", "EFGH", "IJK", "L"].map((ids, i) => ({ name: `Group ${i + 1}`, startHole: 1, time: `8:${i}0 AM`, playerIds: ids.split("") }));
+    const screen = await pressable(draw({ savedGroups: groups, savedStart: "tee", savedAt: "2026-12-14T12:00:00.000Z", canMove: true }));
+    screen.press(screen.button("Move Group 1 later"));
+    const box = screen.find("the moves", (n) => n.props["aria-label"] === "Move players and groups").textContent;
+    expect(box, "CONTROL: the move waits to be saved, and a short group is said there").toContain("1 change not saved yet.");
+    expect(box).toContain("Group 3 goes out as a threesome.");
+    expect(box).not.toContain("one player");
+    expect(screen.text().match(/Group \d goes out with one player\./g)).toEqual(["Group 4 goes out with one player."]);
+    screen.close();
+  });
+});

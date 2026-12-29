@@ -18,6 +18,7 @@ import { teeTimeNotices } from "../tee-time-notice";
 
 const sheet = (): TeeSheet => ({
   savedAt: "2026-11-28T18:00:00.000Z",
+  byHand: [],
   startType: "tee",
   groups: [
     { name: "Group 1", startHole: 1, time: "8:00 AM", playerIds: ["a", "b", "c", "d"] },
@@ -98,7 +99,7 @@ describe("lastTeeTime", () => {
   });
 
   it("reads a 24-hour sheet and the afternoon", () => {
-    const s: TeeSheet = { savedAt: "", startType: "tee", groups: [
+    const s: TeeSheet = { savedAt: "", byHand: [], startType: "tee", groups: [
       { name: "Group 1", startHole: 1, time: "12:50", playerIds: ["a"] },
       { name: "Group 2", startHole: 1, time: "13:05", playerIds: ["b"] },
       { name: "Group 3", startHole: 10, time: "9:30", playerIds: ["c"] },
@@ -109,7 +110,7 @@ describe("lastTeeTime", () => {
   });
 
   it("a shotgun's one time is its last; a sheet with no time to read has none", () => {
-    const shotgun: TeeSheet = { savedAt: "", startType: "shotgun", groups: [
+    const shotgun: TeeSheet = { savedAt: "", byHand: [], startType: "shotgun", groups: [
       { name: "Group 1", startHole: 1, time: "9:00 AM", playerIds: ["a"] },
       { name: "Group 2", startHole: 2, time: "9:00 AM", playerIds: ["b"] },
     ] };

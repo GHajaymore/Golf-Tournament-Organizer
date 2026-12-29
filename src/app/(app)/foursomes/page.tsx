@@ -61,9 +61,7 @@ import { tracksPerRound, type AttendanceMode } from "@/lib/domain/attendance";
 import { replaceWorldFor } from "@/lib/services/tee-sheet-replace";
 import { TEAM_SESSION, cupBoard } from "@/lib/services/cup";
 import { sheetCutRefusal, sheetFieldFor } from "@/lib/services/sheet-field";
-import { parseTeeSheet, teeSheetDrift, driftSentence, groupsWithRoom, markTeedOff, undrawnOn } from "@/lib/domain/tee-sheet";
-import { clubWallClock } from "@/lib/domain/club-clock";
-import { cleanIsoDate } from "@/lib/domain/round-dates";
+import { parseTeeSheet, teeSheetDrift, driftSentence, groupsWithRoom, markBegun, undrawnOn } from "@/lib/domain/tee-sheet";
 import { PlaceInGroup } from "@/components/PlaceInGroup";
 import { slotLocksFor } from "@/lib/services/tee-sheet-locks";
 import { moveModeOf } from "@/lib/domain/tee-sheet-moves";
@@ -288,7 +286,8 @@ export default async function FoursomesPage({
    */
   const canMove = !!(stage && savedSheet && isStaff);
   const moveDoor = canMove ? (doors?.move ?? null) : null;
-  const slotLocks = canMove && !moveDoor && stage && savedSheet ? await slotLocksFor(session.eventId, stage.id, savedSheet) : {};
+  const begun = canMove && stage && savedSheet ? await slotLocksFor(session.eventId, stage.id, savedSheet) : {};
+  const slotLocks = moveDoor ? {} : begun;
   /**
    * "REPLACE…" BESIDE A PLAYER (B43): staff, on a saved sheet, where a player is a unit of their own or
    * of a pair — not where the draw IS the pairing (individual match play) and not a cup session (its own
@@ -305,9 +304,6 @@ export default async function FoursomesPage({
           scoringBasis: stage.scoringBasis,
         }))
       : null;
-  // The round's day at the club — its own, or the tournament's first day for
-  // the first round (as the late-entry cutoff reads it) — for which groups are out.
-  const roundDay = stage ? cleanIsoDate(stage.playedOn) || (stage.id === rounds[0]?.id ? cleanIsoDate(state.event.startOn) : "") : "";
   /**
    * The card THIS ROUND is played on, narrowed to the nine it uses.
    *
@@ -460,7 +456,7 @@ export default async function FoursomesPage({
       <PlaceInGroup
         stageId={stage.id}
         undrawn={undrawn.map((id) => ({ id, name: nameOf.get(id) ?? "" }))}
-        groups={markTeedOff(groupsWithRoom(savedSheet, new Set(fieldIds)), roundDay, clubWallClock(state.timeZone))}
+        groups={markBegun(groupsWithRoom(savedSheet, new Set(fieldIds)), begun)}
         door={placeDoor}
         firstHole={firstHole}
       />

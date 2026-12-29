@@ -6,19 +6,20 @@ import { assertEventWritable } from "@/lib/services/club-archive";
 import { prisma } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import { boardChanged } from "@/lib/services/board-refresh";
-import { GROUP_MOST, groupSizeRefusal, parseTeeSheet, placeInGroup, validateTeeSheet, type TeeSheet } from "@/lib/domain/tee-sheet";
-import { applyMoves, GROUPS_NOTE, moveKindsOf, moveModeOf, settleSheet, SIDES_NOTE, type SheetMove } from "@/lib/domain/tee-sheet-moves";
-import { sheetCutRefusal, sheetFieldFor } from "@/lib/services/sheet-field";
+import { GROUP_MOST, groupSizeRefusal, parseTeeSheet, placeInGroup, sameSheet, undrawnOn, validateTeeSheet, type TeeSheet } from "@/lib/domain/tee-sheet";
+import { sideSplitRefusal } from "@/lib/domain/tee-sheet-manual";
+import { applyMoves, GROUPS_NOTE, moveKindsOf, moveModeOf, nowhereToPut, settleSheet, SIDES_NOTE, storedSheetToShow, type SheetMove, type SheetToShow } from "@/lib/domain/tee-sheet-moves";
+import { mustHaveAGroup, sheetCutRefusal, sheetFieldFor } from "@/lib/services/sheet-field";
 import { slotLocksFor } from "@/lib/services/tee-sheet-locks";
 import { EVENT_BUSY_REFUSAL, lockEventFirst, redrawBusy, REDRAW_BUSY_REFUSAL, refusedIfBusy, reportBusy } from "@/lib/services/round-cards";
 import { needsTeams } from "@/lib/formats";
-import { teamsForStage } from "@/lib/services/teams";
+import { partnersWhoPlay, teamsForStage } from "@/lib/services/teams";
+import { joinedNames } from "@/lib/domain/side-name";
 import { sidesByMatch } from "@/lib/domain/draw";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { roundLabel } from "@/lib/domain/round-label";
 import { notifyTeeSheetTakenBack, notifyTeeTimesPublished } from "@/lib/services/tee-time-notify";
 import { firstHoleForRound } from "@/lib/domain/hole-number";
-import { strokeCutField } from "@/lib/services/stroke-cut";
 import { fieldRefusal } from "@/lib/services/field-change";
 import { refuseIfCompleted } from "@/lib/services/tournament-status";
 import { afterTeeSheetChange, teeSheetVerdictFor } from "@/lib/services/tee-sheet-change";
@@ -108,26 +109,36 @@ async function labelOf(eventId: string, stageId: string): Promise<string> {
   return roundLabel(stages, stageId);
 }
 
+/** Said by every press made from a sheet another press has changed since: nothing is written over it. */
+const SHEET_CHANGED = "The sheet changed while you were choosing. Look again and choose.";
 /** How often `showSheet` looks again at a sheet another press changed under it. More than this is a sheet that will not settle: said. */
 const SHOW_TRIES = 8;
-/** Shown or hidden, with whether THIS press moved it; or not, in words. */
-type Shown = { ok: true; edge: boolean } | { ok: false; error: string };
+/** Shown or hidden, with whether THIS press moved it, and whether it was all stored `already`; or not, in words. */
+type Shown = { ok: true; edge: boolean; already: boolean } | { ok: false; error: string };
 
 /**
  * SHOW OR HIDE A ROUND'S SHEET, and say whether THIS press moved it (S4, F1). The write is conditional on the row still being the
  * one read, so of two presses at once exactly one is the edge, and only the edge tells anybody: a tap twice, a second desk or
- * Publish to players a moment earlier never sends the field its times twice. `data` is the sheet saved with it; it is always
- * stored, edge or not. Asked only after `teeSheetVerdictFor` (`tee-sheet-writers-ask-the-rule.test.ts`), and to hide one only by
- * `hideSheet`.
+ * Publish to players a moment earlier never sends the field its times twice. `save` is the sheet stored with it, edge or not,
+ * and the `savedAt` of the one it was made from ("" for none): where the stored sheet is no longer that one it is refused, so of two
+ * desks drawing one round the second is told, and never writes over the first. Unless what is stored IS this sheet, shown or not as
+ * asked: a save whose answer was lost, pressed again. That is `already` done, and nothing is written. Null stores nothing.
+ *
+ * Asked only after `teeSheetVerdictFor` (`tee-sheet-writers-ask-the-rule.test.ts`), and to hide one only by `hideSheet`.
  *
  * WHAT IT LEAVES BEHIND IS WORKED OUT FROM THE SHEET IT REPLACES (`groupsLeftBehind`), so a Move that lands in between is read and
  * the write made again: written over unread, the group that Move broke up was known to nobody.
  */
-async function showSheet(db: Prisma.TransactionClient, eventId: string, stageId: string, show: boolean, data: { teeSheet?: string } = {}): Promise<Shown> {
+async function showSheet(db: Prisma.TransactionClient, eventId: string, stageId: string, show: boolean, save: { teeSheet: string; madeFrom: string } | null): Promise<Shown> {
   for (let i = 0; i < SHOW_TRIES; i += 1) {
     const now = await db.stage.findFirst({ where: { id: stageId, eventId }, select: { teeSheet: true, teeSheetPublished: true, teeGroupsWas: true } });
     if (!now) return { ok: false, error: "That round isn't in this tournament." };
-    const left = groupsLeftBehind(parseTeeSheet(now.teeSheet), parseTeeSheet(data.teeSheet ?? now.teeSheet), {
+    if (save && (parseTeeSheet(now.teeSheet)?.savedAt ?? "") !== save.madeFrom) {
+      const already = now.teeSheetPublished === show && isStored(now.teeSheet, save.teeSheet);
+      return already ? { ok: true, edge: false, already } : { ok: false, error: SHEET_CHANGED };
+    }
+    const teeSheet = save?.teeSheet ?? now.teeSheet;
+    const left = groupsLeftBehind(parseTeeSheet(now.teeSheet), parseTeeSheet(teeSheet), {
       wasPublished: now.teeSheetPublished,
       hides: now.teeSheetPublished && !show,
       at: new Date().toISOString(),
@@ -135,11 +146,17 @@ async function showSheet(db: Prisma.TransactionClient, eventId: string, stageId:
     });
     const written = await db.stage.updateMany({
       where: { id: stageId, eventId, teeSheet: now.teeSheet, teeSheetPublished: now.teeSheetPublished, teeGroupsWas: now.teeGroupsWas },
-      data: { ...data, teeSheetPublished: show, ...left },
+      data: { teeSheet, teeSheetPublished: show, ...left },
     });
-    if (written.count === 1) return { ok: true, edge: now.teeSheetPublished !== show };
+    if (written.count === 1) return { ok: true, edge: now.teeSheetPublished !== show, already: false };
   }
-  return { ok: false, error: "The sheet changed while you were choosing. Look again and choose." };
+  return { ok: false, error: SHEET_CHANGED };
+}
+
+/** Is this sheet the one that is stored? The same people at the same times (`sameSheet`), off the same start, with the same hand marks. */
+function isStored(stored: string, sent: string): boolean {
+  const [a, b] = [parseTeeSheet(stored), parseTeeSheet(sent)];
+  return !!a && !!b && a.startType === b.startType && a.byHand.join() === b.byHand.join() && sameSheet(a.groups, b.groups);
 }
 
 /** What a change to a stored sheet writes beside it: the groups it leaves behind, from the row the press read. */
@@ -153,7 +170,7 @@ const asRead = (stage: { teeSheet: string; teeSheetPublished: boolean; teeGroups
 });
 
 /** A press that hides the sheet: refused in words, or made, with whether THIS press hid it and the sheet its players had. */
-type Hidden = { ok: false; error: string } | { ok: true; edge: boolean; was: TeeSheet | null };
+type Hidden = { ok: false; error: string } | { ok: true; edge: boolean; already: boolean; was: TeeSheet | null };
 
 /**
  * HIDE A ROUND'S SHEET, the one way there is: Unpublish (`draft` null) and a draft saved over it. Whether a group has started is asked
@@ -161,7 +178,7 @@ type Hidden = { ok: false; error: string } | { ok: true; edge: boolean; was: Tee
  * look is seen, and one that lands later waits. A shown sheet stays shown once a group has started (`shownSheetStays`); a draft of a
  * sheet nobody has been shown keeps only its started groups, as they were (`startedGroupsRefusal`).
  */
-async function hideSheet(eventId: string, stageId: string, draft: { json: string; sheet: TeeSheet } | null): Promise<Hidden> {
+async function hideSheet(eventId: string, stageId: string, draft: { json: string; sheet: TeeSheet; madeFrom: string } | null): Promise<Hidden> {
   return refusedIfBusy(
     () =>
       prisma.$transaction(async (tx): Promise<Hidden> => {
@@ -178,9 +195,9 @@ async function hideSheet(eventId: string, stageId: string, draft: { json: string
           const refused = stays ?? kept;
           if (refused) return { ok: false, error: refused };
         }
-        const hidden = await showSheet(tx, eventId, stageId, false, draft ? { teeSheet: draft.json } : {});
+        const hidden = await showSheet(tx, eventId, stageId, false, draft ? { teeSheet: draft.json, madeFrom: draft.madeFrom } : null);
         if (!hidden.ok) return { ok: false, error: hidden.error };
-        return { ok: true, edge: hidden.edge, was };
+        return { ok: true, edge: hidden.edge, already: hidden.already, was };
       }, SIDE_WRITE_TRANSACTION),
     EVENT_BUSY_REFUSAL,
   );
@@ -193,30 +210,54 @@ async function tellTakenBack(eventId: string, stageId: string, sheet: TeeSheet |
   await notifyTeeSheetTakenBack({ eventId, stageId, sheet, roundLabel: await labelOf(eventId, stageId), eventName: event?.name ?? "" });
 }
 
+/** Refused because the sheet or the field has changed: the screen is read again with the sentence, so what it speaks of is there. */
+async function lookAgain(error: string): Promise<TeeSheetResult> {
+  await refresh();
+  return { ok: false, error };
+}
+
+/**
+ * WHO THIS SHEET IS HELD BACK FOR until they have a group (`mustHaveAGroup`). On a sheet players have not been shown, not the players
+ * over where there is nowhere to put them (`nowhereToPut`): she could do nothing about them, and the rest would be told no time at
+ * all. `unshown` is the stored sheet while players have not been shown it, else null.
+ */
+async function whoIsAskedFor(eventId: string, stageId: string, sheet: TeeSheet, field: ReadonlySet<string>, unshown: TeeSheet | null): Promise<Set<string>> {
+  const must = await mustHaveAGroup(eventId, stageId);
+  const over = new Set(undrawnOn(sheet, [...must]));
+  if (over.size === 0 || !unshown || !nowhereToPut(sheet, field, await slotLocksFor(eventId, stageId, unshown))) return must;
+  return new Set([...must].filter((id) => !over.has(id)));
+}
+
 /** A sheet has at most a field's worth of groups; anything bigger is not one. */
 const MAX_SHEET_BYTES = 64 * 1024;
 
 /**
  * Save the drawn sheet, optionally publishing it in the same act.
  *
- * Validated against the confirmed field before anything is stored: a player
+ * Validated against the round's field before anything is stored: a player
  * drawn twice tees off in two places at once, and a name outside the field
- * is one nobody can find on the day. Refused whole rather than saved with
- * holes — half a tee sheet is a queue on the first tee.
+ * is one nobody can find on the day. A DRAFT may be half made, with groups
+ * empty and players in none. One that players are shown may not: its empty
+ * groups are taken off, and it is refused while anybody has no group (`whoIsAskedFor`).
+ *
+ * `baseSavedAt` is the `savedAt` of the sheet the screen was drawn over, ""
+ * where the round had none (`showSheet`).
  */
 export async function saveTeeSheet(
   stageId: string,
   sheet: TeeSheet,
   publish: boolean,
+  baseSavedAt: string,
 ): Promise<TeeSheetResult> {
   stageId = oneId(stageId) ?? "";
   const session = await requireStaffSession();
+  if (typeof baseSavedAt !== "string") return { ok: false, error: "Look at the sheet again and choose." };
 
   const stage = await prisma.stage.findFirst({
     where: { id: stageId, eventId: session.eventId },
     // The old sheet and its published flag are the baseline for the change
     // diff — read before the update overwrites them.
-    select: { id: true, teeSheet: true, teeSheetPublished: true },
+    select: { id: true, teeSheet: true, teeSheetPublished: true, type: true, format: true, holes: true, handicapAllowance: true, allowanceWeights: true },
   });
   if (!stage) return { ok: false, error: "That round isn't in this tournament." };
   // THE ONE TEE-SHEET RULE (`teeSheetChangeAllowed`): a completed tournament's sheet is final.
@@ -229,38 +270,48 @@ export async function saveTeeSheet(
   if (!clean) return { ok: false, error: "That isn't a tee sheet." };
   clean.savedAt = new Date().toISOString();
 
-  const json = JSON.stringify(clean);
-  if (json.length > MAX_SHEET_BYTES) return { ok: false, error: "That sheet is too large to be one round." };
+  if (JSON.stringify(clean).length > MAX_SHEET_BYTES) return { ok: false, error: "That sheet is too large to be one round." };
 
-  const confirmed = await prisma.player.findMany({
-    where: { eventId: session.eventId, status: "confirmed" },
-    select: { id: true },
-  });
-  // A round a cut has been made into is played by those who made it — the
-  // screen draws from them, and a caller sending anybody else is refused here.
-  const cutField = await strokeCutField(session.eventId, stageId);
-  const field = confirmed.map((p) => p.id).filter((id) => !cutField || cutField.has(id));
+  // The round's field, as the screen draws from it (`sheetFieldFor`): the week's players, and those who made a cut.
+  const field = (await sheetFieldFor(session.eventId, stageId)).ids;
   const missed = await sheetCutRefusal(session.eventId, stageId, clean, publish === true ? "shown" : "not shown");
   if (missed) return { ok: false, error: missed };
-  const problems = validateTeeSheet(clean, new Set(field));
-  if (problems.length) return { ok: false, error: problems[0] };
-  const before = parseTeeSheet(stage.teeSheet ?? "");
   const show = publish === true;
+  // What was sent is judged as a draft first, so a name outside the field is refused and never settled away.
+  const problems = validateTeeSheet(clean, field, "draft");
+  if (problems.length) return { ok: false, error: problems[0] };
+  // Players are shown no group with nobody in it. The others keep their own times.
+  const next = show ? settleSheet(clean, field, {}, stage.teeSheetPublished).sheet : clean;
+  const before = parseTeeSheet(stage.teeSheet ?? "");
+  // The places are counted on the sheet as sent: an empty group on it is one.
+  const unready = show ? validateTeeSheet(next, await whoIsAskedFor(session.eventId, stageId, clean, field, stage.teeSheetPublished ? null : before), "publish") : [];
+  if (unready.length) return await lookAgain(unready[0]);
+  const split = moveModeOf(stage) === "sides" ? sideSplitRefusal(next, await teamsOfRound(session.eventId, stage)) : null;
+  if (split) return { ok: false, error: split };
+  const json = JSON.stringify(next);
   let edge = false;
+  let already = false;
   if (show) {
     // A group that has started (teed off by the club's clock, or a card in) stays as it was, scores or none, as the moves
     // hold it; the rest may be drawn again.
     if (verdict?.ok && before) {
-      const kept = startedGroupsRefusal(before, clean, await slotLocksFor(session.eventId, stageId, before));
+      const kept = startedGroupsRefusal(before, next, await slotLocksFor(session.eventId, stageId, before));
       if (kept) return { ok: false, error: kept };
     }
-    const shown = await showSheet(prisma, session.eventId, stageId, true, { teeSheet: json });
-    if (!shown.ok) return { ok: false, error: shown.error };
-    edge = shown.edge;
+    const shown = await showSheet(prisma, session.eventId, stageId, true, { teeSheet: json, madeFrom: baseSavedAt });
+    if (!shown.ok) return await lookAgain(shown.error);
+    ({ edge, already } = shown);
   } else {
-    const hidden = await hideSheet(session.eventId, stageId, { json, sheet: clean });
-    if (!hidden.ok) return { ok: false, error: hidden.error };
+    const hidden = await hideSheet(session.eventId, stageId, { json, sheet: next, madeFrom: baseSavedAt });
+    if (!hidden.ok) return await lookAgain(hidden.error);
+    already = hidden.already;
     if (hidden.edge) await tellTakenBack(session.eventId, stageId, hidden.was);
+  }
+
+  // Her own save, pressed again because its answer was lost: the first press told whom it should.
+  if (already) {
+    await refresh();
+    return { ok: true };
   }
 
   /**
@@ -282,8 +333,8 @@ export async function saveTeeSheet(
     await notifyTeeTimesPublished({
       eventId: session.eventId,
       stageId,
-      previous: parseTeeSheet(stage.teeSheet ?? ""),
-      next: clean,
+      previous: before,
+      next,
       firstPublish: edge,
       roundLabel: roundLabel(stages, stageId),
       eventName: event?.name ?? "",
@@ -291,7 +342,7 @@ export async function saveTeeSheet(
     });
   }
 
-  const warning = await afterTeeSheetChange(session.eventId, verdict, { label: await labelOf(session.eventId, stageId), stageId }, { previous: before, next: clean });
+  const warning = await afterTeeSheetChange(session.eventId, verdict, { label: await labelOf(session.eventId, stageId), stageId }, { previous: before, next });
   await refresh();
   return warning ? { ok: true, warning } : { ok: true };
 }
@@ -312,20 +363,35 @@ export async function setTeeSheetPublished(stageId: string, wanted: boolean): Pr
   if (published && !stage.teeSheet) {
     return { ok: false, error: "Save a sheet before publishing it — there's nothing to show yet." };
   }
-  // A five can come to be stored (a member says out, a late entry takes the place, the member says in again), so publishing
-  // asks the same size question save does, of the round's field. Not the whole validateTeeSheet: a draft that still stores a
-  // withdrawn player's id is publishable.
-  if (published) {
-    const stored = parseTeeSheet(stage.teeSheet ?? "");
-    // Nor one saved before a cut was made, with players the cut then left out: refused as Save refuses it, by name.
-    const missed = stored ? await sheetCutRefusal(session.eventId, stageId, stored, "shown") : null;
-    if (missed) return { ok: false, error: missed };
-    const tooMany = stored ? groupSizeRefusal(stored, (await sheetFieldFor(session.eventId, stageId)).ids) : null;
-    if (tooMany) return { ok: false, error: tooMany };
-  }
   let edge = false;
+  let out: SheetToShow | null = null;
   if (published) {
-    const shown = await showSheet(prisma, session.eventId, stageId, true);
+    let now: { teeSheet: string; teeSheetPublished: boolean } | null = stage;
+    let shown: Shown = { ok: false, error: SHEET_CHANGED };
+    // The sheet judged is the sheet shown: one another press changed meanwhile is read and judged again.
+    for (let i = 0; i < SHOW_TRIES && now && !shown.ok; i += 1) {
+      const stored = parseTeeSheet(now.teeSheet);
+      out = { ok: true, text: now.teeSheet, sheet: stored, settledFrom: null };
+      if (stored) {
+        // One saved before a cut was made, with players the cut then left out: refused as Save refuses it, by name.
+        const missed = await sheetCutRefusal(session.eventId, stageId, stored, "shown");
+        if (missed) return { ok: false, error: missed };
+        // A five can come to be stored (a member says out, a late entry takes the place, the member says in again), so publishing
+        // asks the same size question save does, of the round's field. Not the whole validateTeeSheet: a draft that still stores a
+        // withdrawn player's id is publishable.
+        const field = (await sheetFieldFor(session.eventId, stageId)).ids;
+        const tooMany = groupSizeRefusal(stored, field);
+        if (tooMany) return { ok: false, error: tooMany };
+        // A sheet players already have is not asked again: a late entry on it is the drift line's to say.
+        if (!now.teeSheetPublished) {
+          const ready = storedSheetToShow(now.teeSheet, await whoIsAskedFor(session.eventId, stageId, stored, field, stored), new Date().toISOString());
+          if (!ready.ok) return await lookAgain(ready.says);
+          out = ready;
+        }
+      }
+      shown = await showSheet(prisma, session.eventId, stageId, true, { teeSheet: out.text, madeFrom: stored?.savedAt ?? "" });
+      if (!shown.ok) now = await prisma.stage.findFirst({ where: { id: stageId, eventId: session.eventId }, select: { teeSheet: true, teeSheetPublished: true } });
+    }
     if (!shown.ok) return { ok: false, error: shown.error };
     edge = shown.edge;
   } else {
@@ -340,8 +406,7 @@ export async function setTeeSheetPublished(stageId: string, wanted: boolean): Pr
   // announcement too — tell everyone drawn. Only on the edge this press made, so
   // re-affirming a published sheet pings nobody.
   if (published && edge) {
-    const sheet = parseTeeSheet(stage.teeSheet ?? "");
-    if (sheet) {
+    if (out?.sheet) {
       const [event, stages] = await Promise.all([
         prisma.event.findUnique({ where: { id: session.eventId }, select: { name: true } }),
         prisma.stage.findMany({
@@ -354,7 +419,7 @@ export async function setTeeSheetPublished(stageId: string, wanted: boolean): Pr
         eventId: session.eventId,
         stageId,
         previous: null,
-        next: sheet,
+        next: out.sheet,
         firstPublish: true,
         roundLabel: roundLabel(stages, stageId),
         eventName: event?.name ?? "",
@@ -363,8 +428,10 @@ export async function setTeeSheetPublished(stageId: string, wanted: boolean): Pr
     }
   }
 
-  // Taking an announced sheet back is the one change here that a published sheet has to say.
-  const warning = !published && edge ? await afterTeeSheetChange(session.eventId, verdict, { label: await labelOf(session.eventId, stageId), stageId }, { previous: parseTeeSheet(stage.teeSheet ?? ""), next: null }) : null;
+  // Taking an announced sheet back is the one change here that a published sheet has to say. A sheet an empty group was taken off is
+  // a change too: the groups after it are numbered again, and a group's game stays with its people.
+  const changed = published ? out?.settledFrom && { previous: out.settledFrom, next: out.sheet } : edge && { previous: parseTeeSheet(stage.teeSheet ?? ""), next: null };
+  const warning = changed ? await afterTeeSheetChange(session.eventId, verdict, { label: await labelOf(session.eventId, stageId), stageId }, changed) : null;
   await refresh();
   return warning ? { ok: true, warning } : { ok: true };
 }
@@ -432,7 +499,7 @@ export async function placeInTeeGroup(
     where: { id: stageId, eventId: session.eventId, ...asRead(stage) },
     data: { teeSheet: JSON.stringify(next), ...leftBy(stage, sheet, next) },
   });
-  if (written.count === 0) return { ok: false, error: "The sheet changed while you were choosing. Look again and choose." };
+  if (written.count === 0) return { ok: false, error: SHEET_CHANGED };
 
   if (stage.teeSheetPublished) {
     const [event, stages] = await Promise.all([
@@ -506,7 +573,7 @@ export async function moveInTeeSheet(
   if (!stage) return { ok: false, error: "That round isn't in this tournament." };
   const sheet = parseTeeSheet(stage.teeSheet ?? "");
   if (!sheet) return { ok: false, error: "Save a sheet for this round first." };
-  if (sheet.savedAt !== baseSavedAt) return { ok: false, error: "The sheet changed while you were choosing. Look again and choose." };
+  if (sheet.savedAt !== baseSavedAt) return { ok: false, error: SHEET_CHANGED };
 
   // Anything but a clean shape of move is refused before it is read further.
   const clean: SheetMove[] = [];
@@ -557,7 +624,7 @@ export async function moveInTeeSheet(
     where: { id: stageId, eventId: session.eventId, ...asRead(stage) },
     data: { teeSheet: JSON.stringify(next), ...leftBy(stage, sheet, next) },
   });
-  if (written.count === 0) return { ok: false, error: "The sheet changed while you were choosing. Look again and choose." };
+  if (written.count === 0) return { ok: false, error: SHEET_CHANGED };
 
   if (stage.teeSheetPublished) {
     const [event, stages] = await Promise.all([
@@ -649,7 +716,7 @@ export async function replaceInTeeSheet(
   if (!stage) return { ok: false, error: "That round isn't in this tournament." };
   const sheet = parseTeeSheet(stage.teeSheet ?? "");
   if (!sheet) return { ok: false, error: "Save a sheet for this round first." };
-  if (sheet.savedAt !== baseSavedAt) return { ok: false, error: "The sheet changed while you were choosing. Look again and choose." };
+  if (sheet.savedAt !== baseSavedAt) return { ok: false, error: SHEET_CHANGED };
 
   const mode = moveModeOf(stage);
   if (mode === "groups") return { ok: false, error: REPLACE_GROUPS_NOTE };
@@ -770,7 +837,7 @@ export async function replaceInTeeSheet(
         where: { id: stageId, eventId: session.eventId, ...asRead(stage) },
         data: { teeSheet: JSON.stringify(next), ...leftBy(stage, sheet, next) },
       });
-      if (written.count === 0) throw new ReplaceRefused("The sheet changed while you were choosing. Look again and choose.");
+      if (written.count === 0) throw new ReplaceRefused(SHEET_CHANGED);
 
       // The pair: the substitute takes the absentee's place in it, position kept; a pair named for its players is renamed.
       if (pair) {
@@ -901,19 +968,22 @@ export async function replaceInTeeSheet(
   return { ok: true, said: `${sub.name} is in ${where}, in place of ${absentee.name}.${stays}${warning ? ` ${warning}` : ""}${kept ? ` ${kept}` : ""}` };
 }
 
+/** What a round's sides are read from. */
+type SidesStage = { id: string; format: string; holes: number | null; handicapAllowance: number; allowanceWeights: number[] };
+
+/** Each side of the round and the players in it: who plays together, not what they play off, so no one match is priced. */
+async function teamsOfRound(eventId: string, stage: SidesStage): Promise<{ id: string; name: string; ids: string[] }[]> {
+  const teams = await teamsForStage(eventId, stage.id, stage.format, stage.handicapAllowance, holesPlayed(stage.holes), stage.allowanceWeights, null);
+  return teams.map((t) => ({ id: t.id, name: joinedNames(partnersWhoPlay(t.members).map((m) => m.name)), ids: t.members.map((m) => m.playerId) }));
+}
+
 /** The round's own sides, as the tee sheet goes out in them (`sidesByMatch`): whole pairs, or a match's four. */
-async function sidesOfRound(
-  eventId: string,
-  stage: { id: string; format: string; holes: number | null; handicapAllowance: number; allowanceWeights: number[] },
-): Promise<string[][]> {
+async function sidesOfRound(eventId: string, stage: SidesStage): Promise<string[][]> {
   if (!needsTeams(stage.format)) return [];
-  const [teams, matches] = await Promise.all([
-    // Who is in each side, not what they play off: no one match is priced.
-    teamsForStage(eventId, stage.id, stage.format, stage.handicapAllowance, holesPlayed(stage.holes), stage.allowanceWeights, null),
-    prisma.match.findMany({ where: { eventId, stageId: stage.id }, select: { teamAId: true, teamBId: true } }),
-  ]);
+  const teams = await teamsOfRound(eventId, stage);
+  const matches = await prisma.match.findMany({ where: { eventId, stageId: stage.id }, select: { teamAId: true, teamBId: true } });
   return sidesByMatch(
-    teams.map((t) => ({ id: t.id, playerIds: t.members.map((m) => m.playerId) })),
+    teams.map((t) => ({ id: t.id, playerIds: t.ids })),
     matches.flatMap((m) => (m.teamAId && m.teamBId ? [{ teamAId: m.teamAId, teamBId: m.teamBId }] : [])),
   );
 }

@@ -4,7 +4,8 @@ import { resolveAttendance, tracksPerRound, type AttendanceMode } from "../domai
 import { settingsOf } from "./tournament";
 import { cutFeederName, strokeCutField, toldCutField } from "./stroke-cut";
 import { missedTheCutOnSheet } from "../domain/cut-field";
-import type { TeeSheet } from "../domain/tee-sheet";
+import { parseTeeSheet, undrawnOn, type TeeSheet } from "../domain/tee-sheet";
+import type { LockDb } from "./tournament-facts";
 
 /**
  * THE FIELD OF ONE ROUND'S TEE SHEET — the one answer.
@@ -47,16 +48,17 @@ export async function sheetCutRefusal(eventId: string, stageId: string, sheet: T
   return missedTheCutOnSheet(names, made ? "" : await cutFeederName(eventId, stageId));
 }
 
-export async function sheetFieldFor(eventId: string, stageId: string): Promise<SheetField> {
+/** `db`: the transaction the answer is written in, as the launch's is. */
+export async function sheetFieldFor(eventId: string, stageId: string, db: LockDb = prisma): Promise<SheetField> {
   const [event, confirmed] = await Promise.all([
-    prisma.event.findUnique({ where: { id: eventId } }),
-    prisma.player.findMany({ where: { eventId, status: "confirmed" }, select: { id: true, name: true } }),
+    db.event.findUnique({ where: { id: eventId } }),
+    db.player.findMany({ where: { eventId, status: "confirmed" }, select: { id: true, name: true } }),
   ]);
   let ids = confirmed.map((p) => p.id);
   let weekRows: SheetField["weekRows"] = [];
   const mode = event ? (settingsOf(event).attendanceMode as AttendanceMode) : undefined;
   if (mode && tracksPerRound(mode)) {
-    const explicit = await prisma.roundAttendance.findMany({ where: { eventId, stageId } });
+    const explicit = await db.roundAttendance.findMany({ where: { eventId, stageId } });
     const resolved = resolveAttendance(
       mode,
       confirmed.map((p) => p.id),
@@ -74,7 +76,26 @@ export async function sheetFieldFor(eventId: string, stageId: string): Promise<S
     }));
   }
   // A round a cut has been made into is played by those who made it.
-  const cut = await strokeCutField(eventId, stageId);
+  const cut = await strokeCutField(eventId, stageId, db);
   if (cut) ids = ids.filter((id) => cut.has(id));
   return { ids: new Set(ids), weekRows, rosterSize: confirmed.length };
+}
+
+/**
+ * WHO MUST HAVE A GROUP BEFORE PLAYERS ARE SHOWN THE SHEET: the round's field, and after a cut only those the cut let through, also
+ * while the round before is open again. Those it left out are nobody's to place.
+ *
+ * Beside `sheetFieldFor` and not in it, because the Tee times screen draws from that one: with the round before open the cut may
+ * come out differently, so a draft may hold anybody and a group's room is counted of everybody (`sheetCutRefusal`, "not shown").
+ */
+export async function mustHaveAGroup(eventId: string, stageId: string, db: LockDb = prisma): Promise<Set<string>> {
+  const { ids } = await sheetFieldFor(eventId, stageId, db);
+  const told = await toldCutField(eventId, stageId, db);
+  return told ? new Set([...ids].filter((id) => told.has(id))) : ids;
+}
+
+/** The players a stored sheet should give a group and does not. The launch does not publish such a sheet (`teeSheetUnplaced`) and its dialog names them. */
+export async function unplacedOnSheet(eventId: string, stageId: string, teeSheet: string, db: LockDb = prisma): Promise<string[]> {
+  const sheet = parseTeeSheet(teeSheet);
+  return sheet ? undrawnOn(sheet, [...(await mustHaveAGroup(eventId, stageId, db))]) : [];
 }

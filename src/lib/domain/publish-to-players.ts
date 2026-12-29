@@ -11,7 +11,9 @@
  *   what players are told  the lines the dialog shows under "What players see", so it can never promise a sheet the
  *                          press does not publish
  *
- *   who is left off        `leftOffWarning`: a sheet that goes out with an entered player on no group NAMES them
+ *   what is held back      `sheetsNotPublished`: a saved sheet that gives somebody in the round's field no group is not shown to
+ *                          players, however it was drawn (golf ruling 1, 28 Dec 2026). It never refuses the press: the tournament
+ *                          goes live, the sheet stays as it is saved, and the dialog says so and NAMES them (`leftOffWarning`)
  *
  * Its caller does it: `publishToPlayersNow` (`services/publish-to-players.ts`), in one transaction. Nothing here reads a
  * database or a clock. Every argument is REQUIRED, so a caller written later cannot leave a fact out and get a default.
@@ -20,10 +22,10 @@ import { isLaunched } from "./lifecycle-state";
 import { ALREADY_LAUNCHED, type RoundFacts } from "./tournament-status";
 import type { PlayersSee } from "./launch-lists";
 import type { LaunchWarning } from "./launch-check";
-import { listNames } from "../format";
+import { noGroupWords, putInAGroup } from "./tee-sheet";
 
 /** One round, as the machine states it (`RoundFacts`): never a second reading of the stage row. */
-export type PublishRound = Pick<RoundFacts, "id" | "label" | "teeSheetSaved" | "teeSheetPublished">;
+export type PublishRound = Pick<RoundFacts, "id" | "label" | "teeSheetSaved" | "teeSheetPublished" | "teeSheetUnplaced">;
 
 export interface PublishFacts {
   /** `Event.status`. */
@@ -61,7 +63,7 @@ export const PUBLISH_SHEETS_ALREADY_OUT = "Tee times are already published.";
 /**
  * WHICH SAVED SHEETS THE PRESS PUBLISHES: THE ONE PLACE THAT CHOOSES (the Principal Engineer's design, section 2).
  *
- * Every round whose sheet is SAVED and not yet shown. A round with no sheet question (`teeSheetSaved: null`, a league
+ * Every round whose sheet is SAVED, not yet shown and gives everybody in its field a group. A round with no sheet question (`teeSheetSaved: null`, a league
  * whose players arrange their own matches) is never chosen; a round with no saved sheet is never chosen; one already
  * published is not chosen again (its players were told when it went out).
  *
@@ -69,10 +71,22 @@ export const PUBLISH_SHEETS_ALREADY_OUT = "Tee times are already published.";
  * The dialog, the service and the notices all read this list, so nothing else changes.
  */
 export function sheetsThePressPublishes(rounds: readonly PublishRound[]): PublishRound[] {
-  return rounds.filter((r) => r.teeSheetSaved === true && !r.teeSheetPublished);
+  return rounds.filter((r) => r.teeSheetSaved === true && !r.teeSheetPublished && r.teeSheetUnplaced === 0);
 }
 
-/** "Round 1", "Round 1 and Round 2", "Round 1, Round 2 and Round 3"; "" where no round has a label. */
+/** The saved sheets the press leaves as they are: somebody in the round's field has no group on them. In play order. */
+export function sheetsNotPublished(rounds: readonly PublishRound[]): PublishRound[] {
+  return rounds.filter((r) => r.teeSheetSaved === true && !r.teeSheetPublished && r.teeSheetUnplaced > 0);
+}
+
+const timesOf = (label: string, the: string) => (label ? `${label}'s tee times` : `${the} tee times`);
+
+/** "Round 1's tee times are not published: 3 players have no group.", one for each sheet held back: said before the press and after it. */
+function heldBack(rounds: readonly PublishRound[]): string {
+  return sheetsNotPublished(rounds).map((r) => `${timesOf(r.label, "The")} are not published: ${noGroupWords(r.teeSheetUnplaced)}`).join(" ");
+}
+
+/** "Round 1", "Round 1 and Round 2", "Round 1, Round 2 and Round 3" (names the same way); "" where no round has a label. */
 function listWords(labels: readonly string[]): string {
   const named = labels.filter(Boolean);
   if (named.length <= 1) return named[0] ?? "";
@@ -81,44 +95,56 @@ function listWords(labels: readonly string[]): string {
 
 /** The tee-times line of what players see. */
 export function teeTimesTold(publish: readonly { label: string }[], noSheet: readonly string[], rounds: readonly PublishRound[]): string | null {
+  const held = heldBack(rounds);
   if (publish.length > 0) {
     const which = listWords(publish.map((r) => r.label));
     const out = which ? `Tee times go out for ${which}.` : "Tee times go out.";
     const wait = listWords(noSheet);
-    return wait ? `${out} ${wait} ${noSheet.length === 1 ? "has" : "have"} no tee sheet saved, so ${noSheet.length === 1 ? "its" : "their"} times wait.` : out;
+    const unsaved = wait ? `${wait} ${noSheet.length === 1 ? "has" : "have"} no tee sheet saved, so ${noSheet.length === 1 ? "its" : "their"} times wait.` : "";
+    return [out, held, unsaved].filter(Boolean).join(" ");
   }
-  if (rounds.some((r) => r.teeSheetPublished)) return PUBLISH_SHEETS_ALREADY_OUT;
+  if (rounds.some((r) => r.teeSheetPublished)) return [PUBLISH_SHEETS_ALREADY_OUT, held].filter(Boolean).join(" ");
+  if (held) return held;
   if (rounds.some((r) => r.teeSheetSaved !== null)) return PUBLISH_NO_SHEET_SAVED;
   return null;
 }
 
-/** One sheet the press publishes, and the entered players it gives no time. */
+/** One saved sheet the press does not publish, and the players in the round's field it gives no group. */
 export interface LeftOff {
   /** The round's label; "" on a one-round tournament. */
   label: string;
   names: readonly string[];
 }
 
+/** How many players are named; the rest are counted. */
+const NAMED = 5;
+
 /**
- * WHO THE SHEETS GOING OUT LEAVE WITH NO TEE TIME (the Golf Product Lead, 9 Dec, point 4): named in the dialog, as a warning
- * and never a refusal, so the secretary does not learn it from a player. Null where every entered player is drawn.
+ * WHO HAS NO GROUP ON A SAVED SHEET, AND WHAT TO DO (golf ruling 1, 28 Dec 2026): said in the dialog before the press, as a warning
+ * and never a refusal, so the secretary does not learn it from a player. Null where everybody has a group.
  */
 export function leftOffWarning(leftOff: readonly LeftOff[], screen: string): LaunchWarning | null {
   const some = leftOff.filter((l) => l.names.length > 0);
   if (some.length === 0) return null;
   const says = some
-    .map((l) => `${l.label ? `${l.label}'s tee sheet` : "The tee sheet"} leaves out ${listNames([...l.names])}, so ${l.names.length === 1 ? "that player has" : "they have"} no tee time.`)
+    .map(({ label, names }) => {
+      const who = names.length > NAMED ? `${names.slice(0, NAMED).join(", ")} and ${names.length - NAMED} more` : listWords(names);
+      return `${label ? `${label}: ` : ""}${who} ${names.length === 1 ? "has" : "have"} no group. ${putInAGroup(names.length)}, then publish ${timesOf(label, "the")}.`;
+    })
     .join(" ");
   return { says, fix: `Place them on ${screen}`, href: "/foursomes", screen, afterLaunch: "open" };
 }
 
 /** WHAT THE SCREEN SAYS ONCE IT IS DONE, from what the press did and never from the dialog as it was read beforehand. */
 export function publishedSaid(published: readonly { label: string }[], rounds: readonly PublishRound[]): string {
+  const held = heldBack(rounds);
+  const said = (...parts: string[]) => parts.filter(Boolean).join(" ");
   if (published.length > 0) {
     const which = listWords(published.map((r) => r.label));
-    return which ? `Published to players. Tee times are out for ${which}.` : "Published to players. Tee times are out.";
+    return said(which ? `Published to players. Tee times are out for ${which}.` : "Published to players. Tee times are out.", held);
   }
-  if (rounds.some((r) => r.teeSheetPublished)) return "Published to players. Tee times were already out.";
+  if (rounds.some((r) => r.teeSheetPublished)) return said("Published to players. Tee times were already out.", held);
+  if (held) return said("Published to players.", held);
   if (rounds.some((r) => r.teeSheetSaved === false)) return "Published to players. No tee sheet is saved yet, so nobody has a tee time.";
   return "Published to players.";
 }

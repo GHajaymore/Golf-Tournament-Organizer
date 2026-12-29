@@ -106,7 +106,7 @@ const PRESSES: Array<{ what: string; press: () => Promise<unknown>; words: "retu
   { what: "Add round", press: () => addStage("Stroke Play Round"), words: "returned" },
   { what: "Invite message", press: () => setInviteMessage("zz words"), words: "thrown" },
   { what: "Money off", press: () => setEventMoneyMode("off" as never), words: "thrown" },
-  { what: "Tee sheet", press: () => saveTeeSheet("no-such-round", [] as never, false), words: "thrown" },
+  { what: "Tee sheet", press: () => saveTeeSheet("no-such-round", [] as never, false, ""), words: "thrown" },
   { what: "The club's word", press: () => saveOrganizationNoun("society"), words: "thrown" },
   // A player's own, and the one of theirs that names no row: emptied, it would clear their request in whatever event is open.
   { what: "Clear my request", press: () => setMyPlayWith([]), words: "returned" },

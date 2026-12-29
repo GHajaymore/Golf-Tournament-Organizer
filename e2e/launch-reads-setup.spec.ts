@@ -176,7 +176,11 @@ test.describe("@redesign Launch from the shell", () => {
       players,
       event: { dates: "Soon", startOn: SOON, endOn: END, moneyMode: "none" },
     });
-    await prisma.stage.updateMany({ where: { eventId: made.event.id }, data: { teeSheet: JSON.stringify({ groups: [] }) } });
+    // Everybody entered is in the one group: a sheet that leaves anybody out is not published by the press.
+    await prisma.stage.updateMany({
+      where: { eventId: made.event.id },
+      data: { teeSheet: JSON.stringify({ savedAt: new Date().toISOString(), startType: "tee", groups: [{ name: "Group 1", startHole: 1, time: "08:00", playerIds: made.players.map((p) => p.id) }] }) },
+    });
     return { club, event: made.event };
   }
 

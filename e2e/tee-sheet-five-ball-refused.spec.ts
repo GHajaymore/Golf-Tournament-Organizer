@@ -174,6 +174,7 @@ test.describe("tee sheet: a group of five", () => {
       watchPageErrors(page, errors, "organizer");
       const publish = page.getByRole("button", { name: /^Publish this sheet/ });
       await open(page, stageId, publish);
+      await expect(page.getByText("Group 3 goes out with one player.", { exact: true }), "the group of one is not said, or is said twice").toHaveCount(1);
       await publish.click();
       await page.getByRole("button", { name: "Publish the tee sheet", exact: true }).click();
       await expect(page.getByText("Published to players — this is the sheet they have.")).toBeVisible({ timeout: 20_000 });

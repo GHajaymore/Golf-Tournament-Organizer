@@ -47,6 +47,7 @@ import { asksTeeSheet, generatesPairings, isKnockoutRound, isPlayingRound } from
 import { TEAM_FORMAT_NAMES } from "../formats";
 import { isWholeCard } from "../courses";
 import { roundsMissingCards } from "./round-card-lines";
+import { unplacedOnSheet } from "./sheet-field";
 import { keepsNoSet, teesInPlayFor } from "./handicaps";
 import { courseOwedFact, teesOwedFact, unratedTeesFact, hasTypedCard, type TeesRound } from "../domain/launch-check";
 import { acrossRounds } from "../domain/round-change";
@@ -515,6 +516,12 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
     });
 
     const cutAgain = cutsToMakeAgain(stages);
+    // Only the press that publishes the tournament asks this, so it is read before the launch and never after; and only of a sheet
+    // that is saved and still to be shown, where a sheet is the question: most events have none, and read nothing.
+    const withNoGroup = new Map<string, number>();
+    for (const s of isLaunched(event.status) ? [] : stages.filter((x) => asksTeeSheet(x) && x.teeSheet.trim() && !x.teeSheetPublished)) {
+      withNoGroup.set(s.id, (await unplacedOnSheet(id, s.id, s.teeSheet, db)).length);
+    }
     const rounds: RoundFacts[] = stages.map((s) => {
       const own = matches.filter((m) => m.stageId === s.id && m.round !== 0);
       return {
@@ -538,6 +545,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
         // The launch dialog's own question: asked only of a round the field turns up for together.
         teeSheetSaved: asksTeeSheet(s) ? !!s.teeSheet.trim() : null,
         teeSheetPublished: s.teeSheetPublished && !!s.teeSheet.trim(),
+        teeSheetUnplaced: withNoGroup.get(s.id) ?? 0,
         hasResult: played.has(s.id),
         closed: s.closedAt != null,
         cutToMakeAgain: cutAgain.has(s.id),

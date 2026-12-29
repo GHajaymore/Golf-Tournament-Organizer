@@ -134,6 +134,16 @@ describe("the guide's Weather step", () => {
   });
 });
 
+describe("the guide's word for a tee sheet that stays back (the ruling on the words, 28 Dec 2026)", () => {
+  /** Every sentence the guide says a sheet in. */
+  const sentences = GUIDE_STEPS.flatMap((s) => s.blocks).flatMap((b) => JSON.stringify(b).split(/(?<=[.?!])\s/)).filter((x) => /\bsheets?\b/.test(x));
+
+  it("RED: a sheet is published or not published; only a message is sent", () => {
+    expect(sentences.length, "CONTROL: the guide speaks of sheets").toBeGreaterThan(20);
+    expect(sentences.filter((x) => /\b(?:is|are) not sent\b/.test(x))).toEqual([]);
+  });
+});
+
 describe("the guide teaches money in the order a tournament office does", () => {
   const text = (s: (typeof GUIDE_STEPS)[number]) => JSON.stringify(s.blocks);
   const index = (id: string) => GUIDE_STEPS.findIndex((s) => s.id === id);

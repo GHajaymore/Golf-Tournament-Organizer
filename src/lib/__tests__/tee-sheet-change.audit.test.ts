@@ -81,6 +81,7 @@ const row = () => prisma.stage.findUniqueOrThrow({ where: { id: stageId }, selec
 const lines = async () => (await prisma.auditLog.findMany({ where: { eventId, action: "tee-sheet.changed" }, orderBy: { createdAt: "asc" } })).map((l) => l.detail);
 const draft = (groups: string[][], times = ["8:00 AM", "8:10 AM", "8:20 AM"]) => ({
   savedAt: "",
+  byHand: [],
   startType: "tee",
   groups: groups.map((g, i) => ({ name: `Group ${i + 1}`, startHole: 1, time: times[i], playerIds: g.map((k) => ids[k]) })),
 });
@@ -131,8 +132,8 @@ describe("a completed tournament's sheet is final, at the server", () => {
     await prisma.event.update({ where: { id: eventId }, data: { status: "completed" } });
     const before = await row();
     const results = [
-      await saveTeeSheet(stageId, draft([["ann", "bob", "cat", "dan"], ["eve", "fay", "gus", "hal", "ivy"]]), true),
-      await saveTeeSheet(stageId, draft([["ann", "bob", "cat", "dan"], ["eve", "fay", "gus", "hal", "ivy"]]), false),
+      await saveTeeSheet(stageId, draft([["ann", "bob", "cat", "dan"], ["eve", "fay", "gus", "hal", "ivy"]]), true, SAVED),
+      await saveTeeSheet(stageId, draft([["ann", "bob", "cat", "dan"], ["eve", "fay", "gus", "hal", "ivy"]]), false, SAVED),
       await setTeeSheetPublished(stageId, true),
       await setTeeSheetPublished(stageId, false),
       await placeInTeeGroup(stageId, ids.ann, 0),
@@ -150,7 +151,7 @@ describe("a completed tournament's sheet is final, at the server", () => {
 describe("a published sheet is changed and the change is said", () => {
   it("a re-save that moves one player tells that player and nobody else, and says so", async () => {
     // Hal (Group 3, 8:20) moves to Group 2 (8:10): the only time that changes.
-    const res = await saveTeeSheet(stageId, draft([["ann", "bob", "cat", "dan"], ["eve", "fay", "gus", "hal"], ["ivy"]]), true);
+    const res = await saveTeeSheet(stageId, draft([["ann", "bob", "cat", "dan"], ["eve", "fay", "gus", "hal"], ["ivy"]]), true, SAVED);
     expect(res).toEqual({ ok: true, warning: "Players were already sent their times. 1 player’s time changed. Those with notifications on get an alert; everyone sees it in TourneyHQ." });
     expect(pushed.emails).toEqual([at("hal")]);
     expect((await row()).teeSheetPublished).toBe(true);
@@ -189,7 +190,7 @@ describe("a published sheet is changed and the change is said", () => {
   });
 
   it("saving a draft over a published sheet takes it back too, and tells them the same once", async () => {
-    const res = await saveTeeSheet(stageId, draft([["ann", "bob", "cat", "dan"], ["eve", "fay", "gus", "hal"], ["ivy"]]), false);
+    const res = await saveTeeSheet(stageId, draft([["ann", "bob", "cat", "dan"], ["eve", "fay", "gus", "hal"], ["ivy"]]), false, SAVED);
     expect(res).toEqual({ ok: true, warning: HIDDEN });
     expect((await row()).teeSheetPublished).toBe(false);
     expect([...pushed.emails].sort()).toEqual(everybody());
@@ -209,7 +210,7 @@ describe("a published sheet is changed and the change is said", () => {
     const before = await row();
     const stays = "Round 1 has scores, so its tee sheet stays published. Correct the times on the sheet instead: only the players whose time changes are sent it.";
     expect(await setTeeSheetPublished(stageId, false)).toEqual({ ok: false, error: stays });
-    expect(await saveTeeSheet(stageId, draft([["ann", "bob", "cat", "dan"], ["eve", "fay", "gus", "hal"], ["ivy"]]), false)).toEqual({ ok: false, error: stays });
+    expect(await saveTeeSheet(stageId, draft([["ann", "bob", "cat", "dan"], ["eve", "fay", "gus", "hal"], ["ivy"]]), false, SAVED)).toEqual({ ok: false, error: stays });
     expect(await row()).toEqual(before);
     expect(pushed.emails).toEqual([]);
   });
@@ -217,7 +218,7 @@ describe("a published sheet is changed and the change is said", () => {
   it("a payload that is not true hides, and never shows, a sheet", async () => {
     await reset(false);
     await setTeeSheetPublished(stageId, "yes" as unknown as boolean);
-    await saveTeeSheet(stageId, draft([["ann", "bob", "cat", "dan"], ["eve", "fay", "gus", "hal"], ["ivy"]]), 1 as unknown as boolean);
+    await saveTeeSheet(stageId, draft([["ann", "bob", "cat", "dan"], ["eve", "fay", "gus", "hal"], ["ivy"]]), 1 as unknown as boolean, SAVED);
     expect((await row()).teeSheetPublished).toBe(false);
     expect(pushed.emails).toEqual([]);
   });
@@ -230,15 +231,15 @@ describe("a group takes four at most, at save and at publish", () => {
     await reset(false);
     const before = await row();
     for (const publish of [true, false]) {
-      expect(await saveTeeSheet(stageId, draft([["ann", "bob", "cat", "dan", "eve"], ["fay", "gus"], ["hal", "ivy"]]), publish)).toEqual({ ok: false, error: FIVE });
+      expect(await saveTeeSheet(stageId, draft([["ann", "bob", "cat", "dan", "eve"], ["fay", "gus"], ["hal", "ivy"]]), publish, SAVED)).toEqual({ ok: false, error: FIVE });
     }
-    expect(await saveTeeSheet(stageId, draft([["ann", "bob", "cat", "dan", "eve", "fay"], ["gus"], ["hal", "ivy"]]), false)).toEqual({
+    expect(await saveTeeSheet(stageId, draft([["ann", "bob", "cat", "dan", "eve", "fay"], ["gus"], ["hal", "ivy"]]), false, SAVED)).toEqual({
       ok: false,
       error: "Group 1 has 6 players. A group takes four at most. Move 2 to another group.",
     });
     expect(await row()).toEqual(before);
     // CONTROL: four, and a single, are saved.
-    expect((await saveTeeSheet(stageId, draft([["ann", "bob", "cat", "dan"], ["eve", "fay", "gus", "hal"], ["ivy"]]), false)).ok).toBe(true);
+    expect((await saveTeeSheet(stageId, draft([["ann", "bob", "cat", "dan"], ["eve", "fay", "gus", "hal"], ["ivy"]]), false, SAVED)).ok).toBe(true);
   });
 
   describe("in a league that asks each week", () => {
@@ -288,14 +289,14 @@ describe("a round with scores keeps its started groups, and nothing else", () =>
   it("a re-draw that changes the group with a card in is refused, in words, nothing written", async () => {
     await prisma.scorecard.create({ data: { eventId, stageId, playerId: ids.hal, strokes: JSON.stringify(Array(18).fill(5)), status: "entered" } });
     const before = await row();
-    const res = await saveTeeSheet(stageId, draft([["ann", "bob", "cat", "dan"], ["eve", "fay", "gus", "hal"], ["ivy"]]), true);
+    const res = await saveTeeSheet(stageId, draft([["ann", "bob", "cat", "dan"], ["eve", "fay", "gus", "hal"], ["ivy"]]), true, SAVED);
     expect(res).toEqual({ ok: false, error: "Group 3 has a card in. Its players, time and hole stay as they are. Change the groups that have not started." });
     expect(await row()).toEqual(before);
   });
 
   it("a re-draw that keeps it and moves the rest is made", async () => {
     await prisma.scorecard.create({ data: { eventId, stageId, playerId: ids.hal, strokes: JSON.stringify(Array(18).fill(5)), status: "entered" } });
-    const res = await saveTeeSheet(stageId, draft([["ann", "bob", "cat"], ["dan", "eve", "fay", "gus"], ["hal", "ivy"]]), true);
+    const res = await saveTeeSheet(stageId, draft([["ann", "bob", "cat"], ["dan", "eve", "fay", "gus"], ["hal", "ivy"]]), true, SAVED);
     expect(res.ok).toBe(true);
     expect(JSON.parse((await row()).teeSheet).groups[0].playerIds).toEqual([ids.ann, ids.bob, ids.cat]);
   });
@@ -310,17 +311,18 @@ describe("a round with scores keeps its started groups, and nothing else", () =>
 
   it("a group that has teed off with NO card in survives a re-draw attempt: refused, nothing written", async () => {
     // YESTERDAY at the club: every group has teed off by the club's clock at ANY hour (a day gone is a day gone — never a
-    // tee time against the minute the test happens to run); no scorecard exists, so only the clock can hold them. A sheet nobody
-    // has been shown: a draft over a SHOWN one is refused whatever it keeps (`a-tee-sheet-stays-shown-while-a-group-is-out`).
+    // tee time against the minute the test happens to run); no scorecard exists, so only the clock can hold them. Saved with Publish: a draft
+    // over a shown sheet is refused whatever it keeps (`a-tee-sheet-stays-shown-while-a-group-is-out`), and on one never shown the clock
+    // starts nobody (golf ruling 3, 28 Dec 2026).
     const times = ["8:00 AM", "8:10 AM", "8:20 AM"];
     const stored = { ...draft([["ann", "bob", "cat", "dan"], ["eve", "fay", "gus"], ["hal", "ivy"]], times), savedAt: SAVED };
-    await prisma.stage.update({ where: { id: stageId }, data: { playedOn: clubDayFrom(-1), teeSheetPublished: false, teeSheet: JSON.stringify(stored) } });
+    await prisma.stage.update({ where: { id: stageId }, data: { playedOn: clubDayFrom(-1), teeSheetPublished: true, teeSheet: JSON.stringify(stored) } });
     const before = await row();
-    const res = await saveTeeSheet(stageId, draft([["ann", "bob", "cat", "eve"], ["dan", "fay", "gus"], ["hal", "ivy"]], times), false);
+    const res = await saveTeeSheet(stageId, draft([["ann", "bob", "cat", "eve"], ["dan", "fay", "gus"], ["hal", "ivy"]], times), true, SAVED);
     expect(res).toEqual({ ok: false, error: "Group 1 teed off at 8:00 AM. Its players, time and hole stay as they are. Change the groups that have not started." });
     expect(await row()).toEqual(before);
     // CONTROL: the same sheet saved again moves nobody who has started, and is made.
-    expect((await saveTeeSheet(stageId, draft([["ann", "bob", "cat", "dan"], ["eve", "fay", "gus"], ["hal", "ivy"]], times), false)).ok).toBe(true);
+    expect((await saveTeeSheet(stageId, draft([["ann", "bob", "cat", "dan"], ["eve", "fay", "gus"], ["hal", "ivy"]], times), true, SAVED)).ok).toBe(true);
   });
 
   describe("at a fixed instant: one group already off, the others not yet", () => {
@@ -334,14 +336,14 @@ describe("a round with scores keeps its started groups, and nothing else", () =>
       await asAssistant(); // signed in AT the fixed instant, so the session is fresh whatever the real date
       const times = ["8:00 AM", "1:00 PM", "2:00 PM"];
       const stored = { ...draft([["ann", "bob", "cat", "dan"], ["eve", "fay", "gus"], ["hal", "ivy"]], times), savedAt: SAVED };
-      await prisma.stage.update({ where: { id: stageId }, data: { playedOn: "2026-11-14", teeSheetPublished: false, teeSheet: JSON.stringify(stored) } });
+      await prisma.stage.update({ where: { id: stageId }, data: { playedOn: "2026-11-14", teeSheetPublished: true, teeSheet: JSON.stringify(stored) } });
       // The groups that have not started are drawn again, the one that has is as it was: made.
-      const ok = await saveTeeSheet(stageId, draft([["ann", "bob", "cat", "dan"], ["eve", "fay", "hal"], ["gus", "ivy"]], times), false);
-      expect(ok).toEqual({ ok: true });
+      const ok = await saveTeeSheet(stageId, draft([["ann", "bob", "cat", "dan"], ["eve", "fay", "hal"], ["gus", "ivy"]], times), true, SAVED);
+      expect(ok).toMatchObject({ ok: true });
       expect(JSON.parse((await row()).teeSheet).groups.map((g: { playerIds: string[] }) => g.playerIds)).toEqual([[ids.ann, ids.bob, ids.cat, ids.dan], [ids.eve, ids.fay, ids.hal], [ids.gus, ids.ivy]]);
       // The group that has started cannot be touched, with the unstarted ones as they were.
       const before = await row();
-      const no = await saveTeeSheet(stageId, draft([["ann", "bob", "cat", "eve"], ["dan", "fay", "hal"], ["gus", "ivy"]], times), false);
+      const no = await saveTeeSheet(stageId, draft([["ann", "bob", "cat", "eve"], ["dan", "fay", "hal"], ["gus", "ivy"]], times), true, JSON.parse(before.teeSheet).savedAt);
       expect(no).toEqual({ ok: false, error: "Group 1 teed off at 8:00 AM. Its players, time and hole stay as they are. Change the groups that have not started." });
       expect(await row()).toEqual(before);
     });
@@ -349,7 +351,7 @@ describe("a round with scores keeps its started groups, and nothing else", () =>
 
   it("a later round's sheet is its own, and open while this one has scores", async () => {
     await prisma.scorecard.create({ data: { eventId, stageId, playerId: ids.hal, strokes: JSON.stringify(Array(18).fill(5)), status: "entered" } });
-    const res = await saveTeeSheet(laterId, draft([["ann", "bob", "cat", "dan"], ["eve", "fay", "gus", "hal"], ["ivy"]]), false);
+    const res = await saveTeeSheet(laterId, draft([["ann", "bob", "cat", "dan"], ["eve", "fay", "gus", "hal"], ["ivy"]]), false, "");
     expect(res).toEqual({ ok: true });
   });
 });

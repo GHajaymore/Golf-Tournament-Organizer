@@ -29,8 +29,12 @@ const ZONE = clubZoneFor(undefined);
 const TIME = "9:20 AM";
 const GROUP = "Group 1";
 
-const sheetOf = (playerIds: string[]) =>
-  JSON.stringify({ savedAt: new Date().toISOString(), startType: "tee", groups: [{ name: GROUP, startHole: 1, time: TIME, playerIds }] });
+const sheetOf = (playerIds: string[], second: string[] = []) =>
+  JSON.stringify({
+    savedAt: new Date().toISOString(),
+    startType: "tee",
+    groups: [{ name: GROUP, startHole: 1, time: TIME, playerIds }, ...(second.length ? [{ name: "Group 2", startHole: 1, time: "9:30 AM", playerIds: second }] : [])],
+  });
 
 /** A one-round medal ready to publish: five entered, four of them on a saved sheet nobody has been shown. */
 async function readyMedal(club: Club, name: string) {
@@ -121,7 +125,7 @@ test("one press takes the tournament live and gives players their tee times; tak
     watchPageErrors(page, errors, "secretary");
     const home = new HomeScreen(page);
 
-    await test.step("the secretary presses once: the box says what goes out and who has no time", async () => {
+    const openTheBox = async () => {
       await page.goto(`/dashboard?bust=${Date.now()}`);
       const press = page.getByRole("button", { name: "Publish to players" }).first();
       await expect(press, "Home draws no Publish to players").toBeEnabled({ timeout: 30_000 });
@@ -129,8 +133,23 @@ test("one press takes the tournament live and gives players their tee times; tak
       await press.click();
       const dialog = home.launchDialog();
       await expect(dialog.locator("#launch-dialog-title")).toHaveText(`Publish “${f.name}” to players?`, { timeout: 15_000 });
+      return dialog;
+    };
+
+    await test.step("one player has no group: the box names them before the press, and says the times are not published", async () => {
+      const dialog = await openTheBox();
+      await expect(home.launchList(dialog, "players")).toContainText("Round 1's tee times are not published: 1 player has no group.");
+      await expect(dialog, "the box does not name the player with no group").toContainText(`Round 1: ${left.name} has no group. Put them in a group, then publish Round 1's tee times.`);
+      await dialog.getByRole("button", { name: "Cancel" }).click();
+      await expect(dialog).toHaveCount(0);
+      // They are put in a second group, so the sheet may go.
+      await prisma.stage.update({ where: { id: f.stageId }, data: { teeSheet: sheetOf(f.players.slice(0, 4).map((p) => p.id), [left.id]) } });
+    });
+
+    await test.step("the secretary presses once: the box says what goes out", async () => {
+      const dialog = await openTheBox();
       await expect(home.launchList(dialog, "players")).toContainText("Tee times go out for Round 1.");
-      await expect(dialog, "the box does not name the player with no tee time").toContainText(`Round 1's tee sheet leaves out ${left.name}, so that player has no tee time.`);
+      await expect(dialog, "the box still says somebody has no group").not.toContainText("no group");
       // The sheet is saved, so there is no draw on a screen to save first.
       await expect(dialog.locator("[data-draw-saved-first]")).toHaveCount(0);
       expect(await stored(f), "opening the box published something").toEqual({ status: "draft", sheetOut: false });

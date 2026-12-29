@@ -27,6 +27,8 @@ export interface TeeSheet {
   /** tee | split | shotgun — display only; the truth is in the slots. */
   startType: string;
   groups: TeeSheetGroup[];
+  /** The players somebody put in their group by hand, in the order they were put. Never an id that is in no group. */
+  byHand: string[];
 }
 
 /**
@@ -41,24 +43,33 @@ export function startStyleOf(stored: string | null | undefined): "tee" | "split"
   return stored === "split" || stored === "shotgun" ? stored : "tee";
 }
 
+/** The hand marks that mean something: each player who is in a group, once, in the order given. */
+export function marksOf(marks: readonly string[], groups: readonly TeeSheetGroup[]): string[] {
+  const placed = new Set(groups.flatMap((g) => g.playerIds));
+  return [...new Set(marks)].filter((id) => placed.has(id));
+}
+
 /** Parse stored JSON. Null for anything that isn't a sheet — never throws. */
 export function parseTeeSheet(json: string): TeeSheet | null {
   if (!json.trim()) return null;
   try {
     const raw = JSON.parse(json) as TeeSheet;
     if (!raw || !Array.isArray(raw.groups)) return null;
+    const groups = raw.groups
+      .filter((g) => g && Array.isArray(g.playerIds))
+      .map((g) => ({
+        name: String(g.name ?? ""),
+        startHole: Number.isInteger(g.startHole) && g.startHole >= 1 ? g.startHole : 1,
+        half: typeof g.half === "string" && /^[A-Z]{1,2}$/.test(g.half) ? g.half : undefined,
+        time: String(g.time ?? ""),
+        playerIds: g.playerIds.filter((id) => typeof id === "string" && id.length > 0),
+      }));
     return {
       savedAt: typeof raw.savedAt === "string" ? raw.savedAt : "",
       startType: typeof raw.startType === "string" ? raw.startType : "tee",
-      groups: raw.groups
-        .filter((g) => g && Array.isArray(g.playerIds))
-        .map((g) => ({
-          name: String(g.name ?? ""),
-          startHole: Number.isInteger(g.startHole) && g.startHole >= 1 ? g.startHole : 1,
-          half: typeof g.half === "string" && /^[A-Z]{1,2}$/.test(g.half) ? g.half : undefined,
-          time: String(g.time ?? ""),
-          playerIds: g.playerIds.filter((id) => typeof id === "string" && id.length > 0),
-        })),
+      groups,
+      // A sheet stored before there were marks has none.
+      byHand: marksOf(Array.isArray(raw.byHand) ? raw.byHand : [], groups),
     };
   } catch {
     return null;
@@ -91,23 +102,48 @@ export function groupSizeRefusal(sheet: TeeSheet, field: ReadonlySet<string>): s
   return null;
 }
 
+/** "3 players have no group." for a refusal, the Publish box and the line under it: how many of a round's field a sheet leaves out. */
+export function noGroupWords(n: number): string {
+  return n === 1 ? "1 player has no group." : `${n} players have no group.`;
+}
+
+/** The way out, for one player or more: "Put each in a group". */
+export const putInAGroup = (n: number) => `Put ${n === 1 ? "them" : "each"} in a group`;
+
+/** Said when a sheet is kept from players because somebody has no group on it: the count, and the way out. */
+export function unplacedRefusal(n: number): string {
+  return `${noGroupWords(n)} ${putInAGroup(n)}, or draw the sheet again.`;
+}
+
 /**
- * Whether a sheet can be published against a field.
+ * MAY PLAYERS SEE THIS SHEET? Not while anybody in the round's field has no group on it, however it was drawn (golf ruling 1,
+ * 28 Dec 2026). The refusal, or null. Nothing else is asked: a stored player who has left the field never holds a sheet back.
+ */
+export function publishRefusal(sheet: TeeSheet, fieldIds: ReadonlySet<string>): string | null {
+  const unplaced = undrawnOn(sheet, [...fieldIds]).length;
+  return unplaced > 0 ? unplacedRefusal(unplaced) : null;
+}
+
+/**
+ * Whether a sheet can be saved, as a draft or to be shown to players.
  *
  * The checks are the ones that make a sheet wrong on the day: a player drawn
  * twice tees off in two places at once; a player who isn't in the field is a
- * name nobody can find; an empty group is a tee time with nobody on it.
+ * name nobody can find. A DRAFT may be half made: groups with nobody in them
+ * and players with no group are asked about only when players are to see it.
  */
-export function validateTeeSheet(sheet: TeeSheet, confirmedIds: Set<string>): string[] {
+export function validateTeeSheet(sheet: TeeSheet, fieldIds: ReadonlySet<string>, use: "draft" | "publish"): string[] {
   const problems: string[] = [];
   const seen = new Map<string, string>();
+  const unplaced = use === "publish" ? publishRefusal(sheet, fieldIds) : null;
+  if (unplaced) problems.push(unplaced);
   // Counted on the field it is given, as `placeInGroup` and the moves count (`sheetFieldFor`).
-  const tooMany = groupSizeRefusal(sheet, confirmedIds);
+  const tooMany = groupSizeRefusal(sheet, fieldIds);
   if (tooMany) problems.push(tooMany);
   for (const g of sheet.groups) {
-    if (g.playerIds.length === 0) problems.push(`${g.name || "A group"} has nobody in it.`);
+    if (use === "publish" && g.playerIds.length === 0) problems.push(`${g.name || "A group"} has nobody in it.`);
     for (const id of g.playerIds) {
-      if (!confirmedIds.has(id)) {
+      if (!fieldIds.has(id)) {
         problems.push(`${g.name || "A group"} includes a player who isn't in the confirmed field.`);
         continue;
       }
@@ -351,8 +387,10 @@ export interface GroupWithRoom {
   half?: string;
   /** Players in it who are still in the field. */
   players: number;
-  /** Its starting time has come at the club (`markTeedOff`): the group is out on the course. */
+  /** It is out on the course: its starting time has come at the club (`markTeedOff`), or it has begun (`markBegun`). */
   teedOff?: boolean;
+  /** Why it has begun, in the words of `slotLocks` ("Group 2 has a card in."). */
+  begun?: string;
 }
 
 /**
@@ -375,8 +413,16 @@ export function teeTimeHasCome(time: string, roundDay: string, now: { day: strin
  * groups still to go come first. `roundDay` "" (no day) marks nobody.
  */
 export function markTeedOff(groups: readonly GroupWithRoom[], roundDay: string, now: { day: string; minutes: number }): GroupWithRoom[] {
-  const marked = groups.map((g) => ({ ...g, teedOff: teeTimeHasCome(g.time, roundDay, now) }));
-  return [...marked.filter((g) => !g.teedOff), ...marked.filter((g) => g.teedOff)];
+  return outLast(groups.map((g) => ({ ...g, teedOff: teeTimeHasCome(g.time, roundDay, now) })));
+}
+
+/** The same for a stored sheet, by the one rule for which of its groups have begun (`slotLocksFor`): on a sheet never shown the clock starts nobody. */
+export function markBegun(groups: readonly GroupWithRoom[], begun: Readonly<Record<number, string>>): GroupWithRoom[] {
+  return outLast(groups.map((g) => ({ ...g, teedOff: g.index in begun, begun: begun[g.index] })));
+}
+
+function outLast(groups: readonly GroupWithRoom[]): GroupWithRoom[] {
+  return [...groups.filter((g) => !g.teedOff), ...groups.filter((g) => g.teedOff)];
 }
 
 /**
@@ -415,9 +461,9 @@ export function shortGroupLine(round: string, short: { name: string; left: numbe
 export const DRIFT_PLACE_LINE = "Players with no tee time can go in a group below.";
 
 /** The one caution under a chosen group that is already out: two short sentences. */
-export function teedOffCaution(g: Pick<GroupWithRoom, "name" | "time">): string {
+export function teedOffCaution(g: Pick<GroupWithRoom, "name" | "time" | "begun">): string {
   const when = g.time ? ` at ${g.time}` : "";
-  return `${g.name} teed off${when}. The Committee decides if a late arrival may join.`;
+  return `${g.begun ?? `${g.name} teed off${when}.`} The Committee decides if a late arrival may join.`;
 }
 
 /**
