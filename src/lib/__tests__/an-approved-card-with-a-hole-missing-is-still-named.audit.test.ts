@@ -86,8 +86,11 @@ async function cleanup() {
   await prisma.user.deleteMany({ where: { email: { startsWith: TAG } } });
 }
 
-/** A live one-round medal where staff approve: three complete cards approved, and Cy's as `cy` says. The desk is signed in on it. */
-async function medal(cy: { card?: (number | null)[]; status: "entered" | "approved" }): Promise<Built> {
+/**
+ * A live one-round medal where staff approve: three complete cards approved, and Cy's as `cy` says. The desk is signed in on it.
+ * `cutAfter`: a Round 2 follows that the best two of Round 1 are cut into, so closing Round 1 makes the cut.
+ */
+async function medal(cy: { card?: (number | null)[]; status: "entered" | "approved"; cutAfter?: boolean }): Promise<Built> {
   const n = ++made;
   const course = await prisma.course.create({
     data: {
@@ -132,6 +135,14 @@ async function medal(cy: { card?: (number | null)[]; status: "entered" | "approv
       select: { id: true },
     })
   ).id;
+  if (cy.cutAfter) {
+    await prisma.stage.create({
+      data: {
+        eventId: ev.id, position: 1, type: "Stroke Play Round", format: "Individual Stroke Play", holes: 18, scoringBasis: "gross", handicapAllowance: 95,
+        cutEnabled: true, cutScope: "overall", cutMode: "count", cutCount: 2,
+      },
+    });
+  }
   const id = {} as Record<Who, string>;
   for (const [i, f] of FIELD.entries()) {
     const p = await prisma.player.create({
@@ -211,6 +222,40 @@ describe("a stroke card with a hole missing that the committee approved", () => 
   it("CONTROL (green today): his card complete and approved: Close Round 1 asks nothing and closes", async () => {
     const b = await medal({ card: cardOf(70), status: "approved" });
     expect(await setRoundClosed(b.r1, true)).toEqual({ ok: true });
+    expect(await closedAt(b)).not.toBeNull();
+  }, 120_000);
+
+  /**
+   * A CUT COMES OUT OF THE ROUND (design A1 and A15; the correction list's point 7). The cut has its own sentence for a
+   * player with no full card, so the FIRST close, which makes the cut, leaves the naming to it: he is named once in the
+   * whole question, never by both sentences. A cut made AGAIN (the round opened and closed again) says nothing of a short
+   * card, so there the close's own sentence names him, once.
+   */
+  const times = (said: string, name: string) => said.split(name).length - 1;
+
+  it("a FIRST cut follows: he is named once in the whole question, by the cut's own sentence", async () => {
+    const b = await medal({ status: "approved", cutAfter: true });
+    const asked = await setRoundClosed(b.r1, true);
+    expect([asked.ok, asked.needsUnsignedConfirm], "the round was closed and its cut made over a short card, unasked").toEqual([false, true]);
+    const said = asked.error ?? "";
+    expect(times(said, "zz-Cy Ode"), `named ${times(said, "zz-Cy Ode")} times in: ${said}`).toBe(1);
+    expect(said).toContain("zz-Cy Ode has no full card for Round 1");
+    expect(said, "the close's own sentence was said as well as the cut's").not.toContain("hole with no score");
+    expect(await closedAt(b)).toBeNull();
+  }, 120_000);
+
+  it("the cut made AGAIN: opened and closed again, he is named once, by the close's own sentence", async () => {
+    const b = await medal({ status: "approved", cutAfter: true });
+    expect(await setRoundClosed(b.r1, true, true), "STAGING: Close anyway, and the cut is made").toEqual({ ok: true });
+    expect((await setRoundClosed(b.r1, false)).ok, "STAGING: the round is opened again").toBe(true);
+    const asked = await setRoundClosed(b.r1, true);
+    expect([asked.ok, asked.needsUnsignedConfirm], "the round was closed again over a short card, unasked").toEqual([false, true]);
+    const said = asked.error ?? "";
+    expect(times(said, "zz-Cy Ode"), `named ${times(said, "zz-Cy Ode")} times in: ${said}`).toBe(1);
+    expect(said).toContain("zz-Cy Ode’s card has a hole with no score, so that player will have no place in Round 1.");
+    expect(said).not.toContain("no full card");
+    expect(await closedAt(b)).toBeNull();
+    expect(await setRoundClosed(b.r1, true, true)).toEqual({ ok: true });
     expect(await closedAt(b)).not.toBeNull();
   }, 120_000);
 
