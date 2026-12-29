@@ -134,7 +134,10 @@ export function journey(page: Page, name: string) {
   let offClock = 0;
   let elapsed = 0;
 
-  /** The page the walk begins on (none, where it begins on a blank one), and whether the person has done anything yet. */
+  /**
+   * The page the counter was attached on (none, where that is a blank one), and whether the person has done anything yet: a press, a
+   * key, typing, a pick, a choice or a note. Until then that page saying its own address again is not a visit; from then on it is.
+   */
   const beganOn = pathOf(page.url());
   let acted = false;
 
@@ -236,6 +239,7 @@ export function journey(page: Page, name: string) {
     },
     /** Something the person did that is not a press — opened a link from a message, read the screen. */
     note(did: string) {
+      acted = true;
       step(here(), did);
     },
     get presses() {

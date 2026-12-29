@@ -23,6 +23,7 @@ import { live } from "./live";
  *   the keys     Left, Right, Home and End move along the tabs
  *   a refusal    answered after the person moved to another tab: the tab they
  *                left is marked, and opening it brings the refusal into view
+ *   an early tap  on a tab while the page is still waking: parked, for it is lost today
  *
  * Each tab is opened as a person opens it, by tapping it. A bookmark is the
  * second test's subject, not a shortcut taken by the others.
@@ -49,6 +50,17 @@ async function openSettings(page: Page, hash = "") {
   await expect(page.getByRole("heading", { level: 1, name: /settings/i }), "Club settings has not drawn its heading").toBeVisible();
   expect(new URL(page.url()).pathname, "sent away from Club settings — not signed in?").toBe("/organization");
 }
+
+/**
+ * THE PAGE HAS WOKEN, and has the address in hand. The router reads the address as it starts and writes it back when its first draw
+ * is done (`__NA` in the history's state is that write), and a section put in the address between the two is lost: the parked row at
+ * the end of this file. `live` alone can answer inside that gap, for React marks a control before the draw is done.
+ */
+async function awake(page: Page) {
+  await live(tab(page, "Name & branding"), "the tabs of Club settings");
+  await expect.poll(() => page.evaluate(ROUTER_HAS_WRITTEN), { timeout: 20_000, message: "the router never wrote the address of Club settings" }).toBe(true);
+}
+const ROUTER_HAS_WRITTEN = () => Boolean((window.history.state as { __NA?: boolean } | null)?.__NA);
 
 const tab = (page: Page, label: string) =>
   page.locator("main").getByRole("tab", { name: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`) });
@@ -122,7 +134,8 @@ test("the hash picks the section, a hash it does not know is the first, and a ta
     expect(await shownSection(page), "an unknown hash did not fall back to the first section").toBe("identity");
     await expect(tab(page, "Name & branding")).toHaveAttribute("aria-selected", "true");
 
-    // The hash changed under the page: the tab follows it.
+    // The hash changed under the page, once it is awake: the tab follows it.
+    await awake(page);
     await page.evaluate(() => {
       window.location.hash = "#money";
     });
@@ -243,4 +256,59 @@ test("a refusal that comes back after you moved to another tab marks the tab, an
   });
   expect(errors, errors.join("\n")).toEqual([]);
 });
+});
+
+/**
+ * PARKED (QA section 54.5; owed by 22 Jan 2027): a tab tapped while the page is waking opens nothing. A tab is a link to its section so
+ * that a tap before the script is kept (`SettingsTabs`). The router reads the address as it starts and writes it back when its first
+ * draw is done, so a tap between the two is put in the address and taken out again, and Club settings stays on its first section.
+ *
+ * The gap is held open here, not hoped for: the page's own script is kept back until she has tapped, as a slow signal keeps it. Every
+ * CONTROL stands before `test.fail`, so a row that misses the gap is red. The day the app keeps the tap this row passes, and the run
+ * goes red on that: take the `test.fail` line out, and it is a row like any other.
+ */
+const EARLY_TAP = "QA section 54.5, by 22 Jan 2027: a tab of Club settings tapped while the page wakes is lost";
+
+test.describe("a tab tapped while the page is waking", () => {
+  // The app's service worker would fetch the script itself, past the hold.
+  test.use({ serviceWorkers: "block" });
+  test("a tab tapped before the page has finished waking opens its section", async ({ page, context, baseURL }, testInfo) => {
+    const errors: string[] = [];
+    watchPageErrors(page, errors, "secretary");
+    await withClub(testInfo.project.name, "early", {}, async (club, eventId) => {
+      await signIn(context, baseURL!, club, eventId);
+      let held = 0;
+      let letGo = () => {};
+      const released = new Promise<void>((done) => {
+        letGo = done;
+      });
+      await page.route(/\/_next\/static\/chunks\/app\/.*organization\/page-[^/]*\.js/, async (route) => {
+        held += 1;
+        await released;
+        await route.continue();
+      });
+      try {
+        // Not until "load": that waits for the script being held.
+        await page.goto(`/organization?bust=${Date.now()}`, { waitUntil: "domcontentloaded" });
+        await expect(tab(page, "Money"), "CONTROL: Club settings has not drawn its tabs").toBeVisible();
+        await expect.poll(() => held, { message: "CONTROL: the page's own script was not held" }).toBeGreaterThan(0);
+        await expect
+          .poll(() => page.evaluate(() => Object.keys(document).some((k) => k.startsWith("__reactContainer$"))), { timeout: 20_000, message: "CONTROL: the router has not started, so it has not read the address" })
+          .toBe(true);
+
+        await tab(page, "Money").click();
+        expect(new URL(page.url()).hash, "CONTROL: the tap did not put the section in the address").toBe("#money");
+        expect(await page.evaluate(ROUTER_HAS_WRITTEN), "CONTROL: the router had written the address before the tap: this is not the gap").toBe(false);
+      } finally {
+        letGo();
+      }
+      await awake(page);
+
+      test.fail(true, EARLY_TAP);
+      await expect(tab(page, "Money"), "the tap was lost: Club settings is not on the section she tapped").toHaveAttribute("aria-selected", "true");
+      expect(await shownSection(page), "the tap was lost: another section is on the screen").toBe("money");
+      expect(new URL(page.url()).hash, "the section she tapped was taken out of the address").toBe("#money");
+    });
+    expect(errors, errors.join("\n")).toEqual([]);
+  });
 });
