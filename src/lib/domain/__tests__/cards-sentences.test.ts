@@ -10,9 +10,8 @@ import { facts, launched, round as roundFacts } from "./tournament-facts-fixture
  *   A person is named once: the cost says "that player" or "those players".
  *   At Close the round is named in the cost; at Make results final every card sentence names its round.
  *   Make results final's string holds no question mark: its box's heading asks (the design's amendment A14).
- *
- * NOT YET THE SIGNED WORDS, AND PINNED AS THEY STAND: an unsigned card at Close (C5 to C13). Amendment A14 holds two
- * rows word for word that name one, so those wait for its reader; the rows marked "today's words" change with them.
+ *   At Close the question is last (C14), and what may still be done with an unsigned card (C10 to C13) is said directly
+ *   behind its card sentence (the design's amendment A15).
  */
 const round = (o: Partial<CardsOfARound> = {}): CardsOfARound => ({ label: "Round 1", short: [], unsigned: [], staffApproves: false, ...o });
 const times = (words: string, part: string) => words.split(part).length - 1;
@@ -71,16 +70,18 @@ describe("Close: short and unsigned together", () => {
     expect(times(said, "?"), "one question").toBe(1);
   });
 
-  it("today's words for the unsigned card (NOT YET C5 to C14): players sign", () => {
+  it("box A of the signed words, whole: C1, C6, C11, C14 (players sign)", () => {
     expect(roundCloseCheck({ ...both, staffApproves: false })).toEqual({
-      ask: "Cy Park’s card has a hole with no score, so that player will have no place in Round 1. Abe Hill’s and Bea Ode’s cards aren’t signed yet. Close Round 1 anyway? They can still be signed afterwards.",
+      ask: "Cy Park’s card has a hole with no score, so that player will have no place in Round 1. Abe Hill’s and Bea Ode’s cards aren’t signed yet and will count as they stand. They can still be signed after Round 1 is closed. Close Round 1 anyway?",
     });
   });
 
-  it("today's words for the unsigned card (NOT YET C5 to C14): staff approve says “approved”, never “signed”", () => {
+  it("staff approve says “approved”, never “signed” (C9, C13)", () => {
     const got = roundCloseCheck({ ...both, staffApproves: true });
     const said = got && "ask" in got ? got.ask : "";
-    expect(said).toContain("aren’t approved yet.");
+    expect(said).toContain("Abe Hill’s and Bea Ode’s cards aren’t approved yet and will count as they stand.");
+    expect(said).toContain("You can still approve them after Round 1 is closed.");
+    expect(said.endsWith("Close Round 1 anyway?"), "the question is not last").toBe(true);
     expect(said).not.toContain("signed");
   });
 });

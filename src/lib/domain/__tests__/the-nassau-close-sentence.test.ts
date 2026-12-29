@@ -17,7 +17,7 @@ describe("the close asks about a nine and an unsigned card in one dialog, the ni
     expect(
       roundCloseCheck({ halvedNines: 1, short: [], unsigned: ["Ann Example"], staffApproves: false, played: true, disputed: 0, unfinishedMatches: { left: 0, total: 0 }, unwonContests: [], label: "Round 1" }),
     ).toEqual({
-      ask: "1 match has a nine unfinished: closing Round 1 halves it, so nobody wins that nine in a Nassau. If one side gave it up, give the other side the holes left first. Ann Example’s card isn’t signed yet. Close Round 1 anyway? It can still be signed afterwards.",
+      ask: "1 match has a nine unfinished: closing Round 1 halves it, so nobody wins that nine in a Nassau. If one side gave it up, give the other side the holes left first. Ann Example’s card isn’t signed yet and will count as it stands. It can still be signed after Round 1 is closed. Close Round 1 anyway?",
     });
   });
 });

@@ -1,4 +1,4 @@
-import { byNameShown } from "./cards-at-the-close";
+import { byNameShown } from "./by-name-shown";
 import { holesWithAScore } from "./rounds-returned";
 
 /**

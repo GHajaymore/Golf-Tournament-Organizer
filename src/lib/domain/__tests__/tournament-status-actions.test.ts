@@ -383,30 +383,30 @@ describe("closing a round with cards outstanding (TD Q4, Rule 3.3b, Rule 20.2b)"
   it("where the committee accepts cards: ASKED that it isn't approved, and that it can still be", () => {
     const staff = { staffApproves: true, disputed: 0, played: true, halvedNines: 0, unwonContests: [] as string[] };
     expect(roundCloseCheck({ ...staff, label: "Round 2", unsigned: ["Sam Reed"] })).toEqual({
-      ask: "Sam Reed’s card isn’t approved yet. Close Round 2 anyway? You can still approve it afterwards.",
+      ask: "Sam Reed’s card isn’t approved yet and will count as it stands. You can still approve it after Round 2 is closed. Close Round 2 anyway?",
     });
     expect(roundCloseCheck({ ...staff, label: "Round 2", unsigned: ["Sam Reed", "Ida Moss"] })).toEqual({
-      ask: "Sam Reed’s and Ida Moss’s cards aren’t approved yet. Close Round 2 anyway? You can still approve them afterwards.",
+      ask: "Sam Reed’s and Ida Moss’s cards aren’t approved yet and will count as they stand. You can still approve them after Round 2 is closed. Close Round 2 anyway?",
     });
     expect(roundCloseCheck({ ...staff, label: "Round 1", unsigned: ["A", "B", "C"] })).toEqual({
-      ask: "A’s, B’s and C’s cards aren’t approved yet. Close Round 1 anyway? You can still approve them afterwards.",
+      ask: "A’s, B’s and C’s cards aren’t approved yet and will count as they stand. You can still approve them after Round 1 is closed. Close Round 1 anyway?",
     });
     // Past three names a count, so the question stays one line on a phone.
     expect(roundCloseCheck({ ...staff, label: "Round 1", unsigned: ["A", "B", "C", "D"] })).toEqual({
-      ask: "4 cards aren’t approved yet. Close Round 1 anyway? You can still approve them afterwards.",
+      ask: "4 cards aren’t approved yet and will count as they stand. You can still approve them after Round 1 is closed. Close Round 1 anyway?",
     });
   });
 
   it("where players sign: ASKED that it isn't signed, and that it can still be", () => {
     const players = { staffApproves: false, disputed: 0, played: true, halvedNines: 0, unwonContests: [] as string[] };
     expect(roundCloseCheck({ ...players, label: "Round 2", unsigned: ["Sam Reed"] })).toEqual({
-      ask: "Sam Reed’s card isn’t signed yet. Close Round 2 anyway? It can still be signed afterwards.",
+      ask: "Sam Reed’s card isn’t signed yet and will count as it stands. It can still be signed after Round 2 is closed. Close Round 2 anyway?",
     });
     expect(roundCloseCheck({ ...players, label: "Round 2", unsigned: ["Sam Reed", "Ida Moss"] })).toEqual({
-      ask: "Sam Reed’s and Ida Moss’s cards aren’t signed yet. Close Round 2 anyway? They can still be signed afterwards.",
+      ask: "Sam Reed’s and Ida Moss’s cards aren’t signed yet and will count as they stand. They can still be signed after Round 2 is closed. Close Round 2 anyway?",
     });
     expect(roundCloseCheck({ ...players, label: "Round 1", unsigned: ["A", "B", "C", "D"] })).toEqual({
-      ask: "4 cards aren’t signed yet. Close Round 1 anyway? They can still be signed afterwards.",
+      ask: "4 cards aren’t signed yet and will count as they stand. They can still be signed after Round 1 is closed. Close Round 1 anyway?",
     });
   });
 
@@ -449,7 +449,7 @@ describe("closing a round with cards outstanding (TD Q4, Rule 3.3b, Rule 20.2b)"
     });
     // With a card outstanding too, one question says both: one press must not answer something never shown.
     expect(roundCloseCheck({ ...base, label: "Week 2", unsigned: ["Sam Reed"], halvedNines: 1 })).toEqual({
-      ask: "1 match has a nine unfinished: closing Week 2 halves it, so nobody wins that nine in a Nassau. If one side gave it up, give the other side the holes left first. Sam Reed’s card isn’t approved yet. Close Week 2 anyway? You can still approve it afterwards.",
+      ask: "1 match has a nine unfinished: closing Week 2 halves it, so nobody wins that nine in a Nassau. If one side gave it up, give the other side the holes left first. Sam Reed’s card isn’t approved yet and will count as it stands. You can still approve it after Week 2 is closed. Close Week 2 anyway?",
     });
     expect(roundCloseCheck({ ...base, label: "Week 2", disputed: 1, halvedNines: 1 })).toHaveProperty("refuse");
   });
@@ -474,7 +474,7 @@ describe("closing a round with cards outstanding (TD Q4, Rule 3.3b, Rule 20.2b)"
     const base = { label: "Round 1", staffApproves: true, unsigned: [] as string[], disputed: 0, played: true, halvedNines: 1, unwonContests: [] as string[], unfinishedMatches: { left: 1, total: 6 } };
     const left = "1 of 6 matches in Round 1 is not finished. It keeps the holes it has, and the committee decides it.";
     expect(roundCloseCheck({ ...base, halvedNines: 0, unsigned: ["Sam Reed"] })).toEqual({
-      ask: `${left} Sam Reed’s card isn’t approved yet. Close Round 1 anyway? You can still approve it afterwards.`,
+      ask: `${left} Sam Reed’s card isn’t approved yet and will count as it stands. You can still approve it after Round 1 is closed. Close Round 1 anyway?`,
     });
     expect(roundCloseCheck({ ...base, halvedNines: 0, unwonContests: ["Long drive"] })).toEqual({
       ask: `${left} Nobody is named as the winner of Long drive, so every stake in it goes back. Close Round 1 anyway? You can still name a winner afterwards.`,
@@ -535,7 +535,8 @@ describe("closing a round with cards outstanding (TD Q4, Rule 3.3b, Rule 20.2b)"
     });
     const goesBack = "Nobody is named as the winner of Long drive, so every stake in it goes back.";
     expect(roundCloseCheck(base)).toEqual({
-      ask: `Sam Reed’s card isn’t approved yet. Close Round 1 anyway? You can still approve it afterwards. ${goesBack}`,
+      // The contest's fact comes after the card's after-sentence, whose "it" is the card; its way out is said last (the signed words of 28 Dec 2026).
+      ask: `Sam Reed’s card isn’t approved yet and will count as it stands. You can still approve it after Round 1 is closed. ${goesBack} Close Round 1 anyway? You can still name a winner afterwards.`,
     });
     const unplayed = roundCloseCheck({ ...base, unsigned: [], played: false });
     expect(unplayed).toHaveProperty("ask", expect.stringMatching(/^Nobody has played a hole in Round 1 yet\./));

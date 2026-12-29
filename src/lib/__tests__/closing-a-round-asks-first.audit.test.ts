@@ -91,7 +91,7 @@ describe("closing a round asks over an unsigned card and refuses over a disputed
       ok: false,
       needsUnsignedConfirm: true,
       // The committee accepts cards here (`scoreApproval: "staff"`), so it waits on an approval.
-      error: "Zz Bram Ellery’s card isn’t approved yet. Close Round 1 anyway? You can still approve it afterwards.",
+      error: "Zz Bram Ellery’s card isn’t approved yet and will count as it stands. You can still approve it after Round 1 is closed. Close Round 1 anyway?",
     });
     expect(await closedAt(ids.r1), "asked, and closed anyway").toBeNull();
   });
@@ -127,7 +127,7 @@ describe("closing a round asks over an unsigned card and refuses over a disputed
       expect(await setRoundClosed(ids.r1, true)).toEqual({
         ok: false,
         needsUnsignedConfirm: true,
-        error: "Zz Bram Ellery’s card isn’t signed yet. Close Round 1 anyway? It can still be signed afterwards.",
+        error: "Zz Bram Ellery’s card isn’t signed yet and will count as it stands. It can still be signed after Round 1 is closed. Close Round 1 anyway?",
       });
       // Signed, it is final where players sign: nothing to ask.
       await prisma.scorecard.update({ where: { id: ids.cardBram }, data: { status: "certified" } });

@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { byNameShown, cardsAtTheClose } from "../cards-at-the-close";
+import { byNameShown } from "../by-name-shown";
+import { cardsAtTheClose } from "../cards-at-the-close";
 
 /**
  * WHICH CARDS A CLOSE CLOSES OVER, worked from the Rules by counting holes, never by the code's own test (the Test

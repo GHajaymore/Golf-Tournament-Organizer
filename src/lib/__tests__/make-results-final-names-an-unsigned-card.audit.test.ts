@@ -195,7 +195,7 @@ describe("Make results final, where players sign and no staff approve", () => {
     expect(await setRoundClosed(m.r1, true), "STAGING: closing the round asks, naming both").toEqual({
       ok: false,
       needsUnsignedConfirm: true,
-      error: "zz-Ann Lee’s and zz-Bo Park’s cards aren’t signed yet. Close Round 1 anyway? They can still be signed afterwards.",
+      error: "zz-Ann Lee’s and zz-Bo Park’s cards aren’t signed yet and will count as they stand. They can still be signed after Round 1 is closed. Close Round 1 anyway?",
     });
     expect(await setRoundClosed(m.r1, true, true), "STAGING: Close anyway").toEqual({ ok: true });
     expect(await makeFinal(m.eventId), "a round that has had its question was asked again").toEqual({ ok: true });

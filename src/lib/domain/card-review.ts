@@ -18,8 +18,10 @@
  */
 
 import { filledHoles } from "./card-approval";
-import { byNameShown } from "./cards-at-the-close";
+import { byNameShown } from "./by-name-shown";
+import type { PointsTable } from "./card-points";
 import { cardRevision } from "./pending-card";
+import { MODIFIED_STABLEFORD_WORST } from "./stroke";
 import { plural } from "../format";
 
 export interface CardForReview {
@@ -164,21 +166,39 @@ export function approvedCards(review: ApprovalReview): CardVerdict[] {
 }
 
 /**
+ * WHAT A BLANK HOLE COSTS A CARD IN ITS ROUND: points on the round's Stableford table, the card's "total" in stroke
+ * play, or null where there is nothing to lose (skins, a Nassau: a blank there is an ordinary pick-up). Asked of the
+ * round by `blankHoleCostOf` (`domain/points-table.ts`), said by `shortCardCost`.
+ */
+export type BlankHoleCost = PointsTable | "total" | null;
+
+/**
  * WHAT A HOLE WITH NO SCORE COSTS, said under the player's name on the approval row, on an approved row too (ruling 1 of
  * sheet h, 28 Dec 2026; the UX Writer's signed words, section 3). Approving says "this is the card he returned", not "it
  * is complete", so the row says what the blank costs before anybody closes the round over it: in stroke play the card
  * has no total (Rule 3.3c), in Stableford the hole counts 0 points (Rule 21.1). Every sentence of it is here.
  *
+ * MODIFIED STABLEFORD IS NOT 0 (the code review's M1; Golf, sheet n, no. 5 and no. 6): a hole not holed out gets the worst
+ * result the table gives, 3 points OFF, once no more holes are coming (`blankHolePoints`). So the row says the figure and
+ * when it is taken: "once the round is closed" while it is open, and nothing after the figure in a round already over,
+ * where the board has taken it. The figure is the table's own (`MODIFIED_STABLEFORD_WORST`), with the true minus sign, as
+ * the working of a total prints it (`blanksCharged`).
+ *
  * `missing`: the holes' NUMBERS as the card on that screen heads them (`holeNumber`), in card order. One, two or three
- * are named; four or more are counted, as cards are, and the card itself shows which. None: "". Both arguments REQUIRED.
+ * are named; four or more are counted, as cards are, and the card itself shows which. None: "".
+ * `costs`: what a blank hole costs in this round (`blankHoleCostOf`); null says nothing.
+ * `over`: no more holes are coming, the round is closed or the tournament completed (`skinsRoundClosed`).
+ * Every argument REQUIRED.
  */
-export function shortCardCost(missing: readonly number[], stableford: boolean): string {
+export function shortCardCost(missing: readonly number[], costs: BlankHoleCost, over: boolean): string {
   const n = missing.length;
-  if (n === 0) return "";
+  if (n === 0 || costs === null) return "";
   const which =
     n === 1 ? `Hole ${missing[0]} has` : n <= 3 ? `Holes ${missing.slice(0, -1).join(", ")} and ${missing[n - 1]} have` : `${n} holes have`;
-  const cost = stableford ? `${n === 1 ? "it" : "each"} counts 0 points` : "this card has no total";
-  return `${which} no score, so ${cost}.`;
+  if (costs === "total") return `${which} no score, so this card has no total.`;
+  const each = n === 1 ? "it" : "each";
+  if (costs === "standard") return `${which} no score, so ${each} counts 0 points.`;
+  return `${which} no score, so ${each} counts −${-MODIFIED_STABLEFORD_WORST} points${over ? "" : " once the round is closed"}.`;
 }
 
 export function approvalSummary(review: ApprovalReview): string {

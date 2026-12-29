@@ -1,7 +1,7 @@
 "use client";
 import { useMemo, useTransition, useState } from "react";
 import { approveRound, approveScorecard, reopenScorecard } from "@/app/actions/tournament";
-import { reviewCards, approvalSummary, approveRoundNote, approvedCards, needsAttention, shortCardCost, shownCard, EXCEPTION_LABEL, type CardForReview, type CardVerdict, type ShownCard } from "@/lib/domain/card-review";
+import { reviewCards, approvalSummary, approveRoundNote, approvedCards, needsAttention, shortCardCost, shownCard, EXCEPTION_LABEL, type BlankHoleCost, type CardForReview, type CardVerdict, type ShownCard } from "@/lib/domain/card-review";
 import { holeNumber } from "@/lib/domain/hole-number";
 import { RuleCite } from "./RuleCite";
 import { Icon } from "./Icon";
@@ -24,13 +24,16 @@ export function RoundApproval({
   stageId,
   cards,
   isAdmin,
-  stableford,
+  costs,
+  over,
   firstHole,
 }: {
   stageId: string;
   cards: CardForReview[];
-  /** The round is scored in Stableford points (`isStablefordRound`, asked by the caller): a hole with no score then counts 0 points, where in stroke play the card has no total. REQUIRED. */
-  stableford: boolean;
+  /** What a hole with no score costs a card in this round (`blankHoleCostOf`, asked by the caller): points on its table, the card's total, or null for nothing to say. REQUIRED. */
+  costs: BlankHoleCost;
+  /** The round is closed or the tournament completed (`skinsRoundClosed`), so a blank hole's points are already taken and the row says so. REQUIRED. */
+  over: boolean;
   /** The course's number for the first hole on the card, 10 on a back nine (`firstHoleOf`). REQUIRED, so a missing hole is named as the card heads it. */
   firstHole: number;
   /** Reopening an approved card is the organizer's, not an assistant's. */
@@ -58,8 +61,11 @@ export function RoundApproval({
   // apart, folded, where Reopen still lives.
   const attention = needsAttention(review);
   const approved = approvedCards(review);
-  /** What a hole with no score costs this card, under the name: `shortCardCost`'s words, the holes numbered as the card heads them. */
-  const cost = (e: CardVerdict) => shortCardCost(e.missing.map((i) => holeNumber(i, firstHole)), stableford);
+  /**
+   * What a hole with no score costs this card, under the name: `shortCardCost`'s words, the holes numbered as the card
+   * heads them. Only a card that holds a score: one with none is nobody's card yet (every survivor's, the morning after a cut).
+   */
+  const cost = (e: CardVerdict) => (e.filled > 0 ? shortCardCost(e.missing.map((i) => holeNumber(i, firstHole)), costs, over) : "");
 
   if (cards.length === 0) return null;
 

@@ -1719,10 +1719,10 @@ export interface CardsOfARound {
  * named once: the cost says "that player", never the name again. `tail`: what the press does or leaves possible.
  * Both are "" when every list is empty, so a question with no card to name reads exactly as it did.
  *
- *   "close"   One round (C1 to C4): the round is named in the cost, for she pressed Close on that round. `tail` is
- *             what may still be done with an unsigned card afterwards; `roundCloseCheck` adds its own question.
- *             THE UNSIGNED SENTENCE AND ITS TAIL ARE STILL TODAY'S WORDS, not the signed C5 to C13: two rows the
- *             design's amendment A14 holds word for word name an unsigned card, so those words wait for its reader.
+ *   "close"   One round (C1 to C9): the round is named in the short card's cost and in the after-sentence, for she
+ *             pressed Close on that round. `tail` is what may still be done with an unsigned card once the round is
+ *             closed (C10 to C13), and it stays directly behind its card sentence so that its "it" is the card;
+ *             `roundCloseCheck` adds its own question, last (C14; the design's amendment A15).
  *   "final"   Every open round, each sentence naming its own round (F1 to F9). `tail` names the rounds the press
  *             closes (F10, F11) and is a statement: the box's heading asks (amendment A14), so no string from Make
  *             results final holds a question mark.
@@ -1743,18 +1743,22 @@ export function cardsSentences(rounds: readonly CardsOfARound[], act: "close" | 
         const one = u === 1;
         const whose = u <= 3 ? `${possessives(r.unsigned)} ${one ? "card" : "cards"}` : `${u} cards`;
         const done = r.staffApproves ? "approved" : "signed";
-        if (close) said.push(`${whose} ${one ? "isn’t" : "aren’t"} ${done} yet.`);
-        else said.push(`${whose} for ${r.label} ${one ? "isn’t" : "aren’t"} ${done} yet and will count as ${one ? "it stands" : "they stand"}.`);
+        said.push(`${whose}${close ? "" : ` for ${r.label}`} ${one ? "isn’t" : "aren’t"} ${done} yet and will count as ${one ? "it stands" : "they stand"}.`);
       }
       return said;
     })
     .join(" ");
   if (!facts) return { facts: "", tail: "" };
   if (close) {
-    const u = rounds.reduce((n, r) => n + r.unsigned.length, 0);
-    const it = u === 1;
-    const after = rounds.some((r) => r.staffApproves) ? `You can still approve ${it ? "it" : "them"} afterwards.` : `${it ? "It" : "They"} can still be signed afterwards.`;
-    return { facts, tail: u > 0 ? after : "" };
+    // One round is closed by one press, so the after-sentences are said round by round and there is only ever one.
+    const tail = rounds
+      .filter((r) => r.unsigned.length > 0)
+      .map((r) => {
+        const it = r.unsigned.length === 1;
+        return r.staffApproves ? `You can still approve ${it ? "it" : "them"} after ${r.label} is closed.` : `${it ? "It" : "They"} can still be signed after ${r.label} is closed.`;
+      })
+      .join(" ");
+    return { facts, tail };
   }
   const closed = rounds.filter((r) => r.short.length + r.unsigned.length > 0).map((r) => r.label);
   return { facts, tail: `Making the results final closes ${roundsInWords(closed)}.` };
@@ -1809,7 +1813,6 @@ export function cardsSentences(rounds: readonly CardsOfARound[], act: "close" | 
  */
 export function roundCloseCheck(r: RoundCloseFacts): { refuse: string } | { ask: string } | null {
   const goesBack = stakesGoBack(r.unwonContests);
-  const also = goesBack ? ` ${goesBack}` : "";
   if (r.disputed > 0) {
     const one = r.disputed === 1;
     return {
@@ -1823,7 +1826,7 @@ export function roundCloseCheck(r: RoundCloseFacts): { refuse: string } | { ask:
   // (`roundsWithResultsFrom`: a forfeit counts), so it is never asked. Cannot meet the unsigned question below:
   // an unsigned card holds scores, and scores are a result.
   if (!r.played) {
-    return { ask: `Nobody has played a hole in ${r.label} yet. Close it anyway? If play was rained off, keep it open and change its day on Rounds & formats instead.${also}` };
+    return { ask: `Nobody has played a hole in ${r.label} yet. Close it anyway? If play was rained off, keep it open and change its day on Rounds & formats instead.${goesBack ? ` ${goesBack}` : ""}` };
   }
   const { left, total } = r.unfinishedMatches;
   const act = `closing ${r.label}`;
@@ -1834,14 +1837,14 @@ export function roundCloseCheck(r: RoundCloseFacts): { refuse: string } | { ask:
     left === 0 ? "" : `${left} of ${total} ${total === 1 ? "match" : "matches"} in ${r.label} ${notFinished}${both ? `: ${act} halves nothing in ${left === 1 ? "it" : "them"}` : ""}. `;
   // One question, whatever there is to ask: the matches first, then the nines the close halves (`ninesUnfinished`).
   const halved = r.halvedNines === 0 ? "" : `${both ? otherNinesUnfinished(r.halvedNines, "", act) : ninesUnfinished(r.halvedNines, "", act)} `;
-  const nines = `${unfinished}${halved}`;
+  const nines = `${unfinished}${halved}`.trim();
   // The cards the close closes over, the short ones first: every sentence of them is `cardsSentences`'s.
   const cards = cardsSentences([r], "close");
-  if (r.unsigned.length === 0) {
-    if (!nines && !goesBack && !cards.facts) return null;
-    return { ask: `${nines}${cards.facts ? `${cards.facts} ` : ""}${goesBack ? `${goesBack} ` : ""}Close ${r.label} anyway?${goesBack ? " You can still name a winner afterwards." : ""}` };
-  }
-  return { ask: `${nines}${cards.facts} Close ${r.label} anyway? ${cards.tail}${also}` };
+  if (!nines && !goesBack && !cards.facts) return null;
+  // ONE ORDER, card or no card (the signed words of 28 Dec 2026, "A15 point 6"): matches, nines, the short cards, the
+  // unsigned cards and directly behind them what may still be done with them, the contest nobody won, then the one
+  // question, and last the contest's way out, said whenever a contest has no winner.
+  return { ask: [nines, cards.facts, cards.tail, goesBack, `Close ${r.label} anyway?`, goesBack && "You can still name a winner afterwards."].filter(Boolean).join(" ") };
 }
 
 /* ---------------------------------------------- what the screens draw (PR 3) */
