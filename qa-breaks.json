@@ -1,0 +1,576 @@
+[
+ {
+  "what": "1 validateTeeSheet drops the unplaced check at publish",
+  "file": "src/lib/domain/tee-sheet.ts",
+  "from": "  const unplaced = use === \"publish\" ? publishRefusal(sheet, fieldIds) : null;",
+  "to": "  const unplaced = null as string | null;",
+  "unit": [
+   "src/lib/__tests__/tee-sheet.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-part-built-tee-sheet-is-not-shown.audit.test.ts"
+  ],
+  "caughtBy": "rows 2, 9, 18; unit 'to publish it is refused'"
+ },
+ {
+  "what": "2 validateTeeSheet asks the empty group of a draft too",
+  "file": "src/lib/domain/tee-sheet.ts",
+  "from": "if (use === \"publish\" && g.playerIds.length === 0)",
+  "to": "if (g.playerIds.length === 0)",
+  "unit": [
+   "src/lib/__tests__/tee-sheet.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-part-built-tee-sheet-is-not-shown.audit.test.ts"
+  ],
+  "caughtBy": "row 1, row 13; unit 'as a draft ... nothing wrong'"
+ },
+ {
+  "what": "3 the publishing save does not settle (the empty group is stored, or refused)",
+  "file": "src/app/actions/tee-sheet.ts",
+  "from": "  const next = show ? settleSheet(clean, field, {}, stage.teeSheetPublished).sheet : clean;",
+  "to": "  const next = clean;",
+  "audit": [
+   "src/lib/__tests__/a-part-built-tee-sheet-is-not-shown.audit.test.ts"
+  ],
+  "caughtBy": "row 4"
+ },
+ {
+  "what": "4 setTeeSheetPublished asks no unplaced question",
+  "file": "src/app/actions/tee-sheet.ts",
+  "from": "await whoIsAskedFor(session.eventId, stageId, stored, field, stored), new Date().toISOString());\n          if (!ready.ok) return await lookAgain(ready.says);\n          out = ready;",
+  "to": "await whoIsAskedFor(session.eventId, stageId, stored, field, stored), new Date().toISOString());\n          if (ready.ok) out = ready;",
+  "audit": [
+   "src/lib/__tests__/a-part-built-tee-sheet-is-not-shown.audit.test.ts"
+  ],
+  "caughtBy": "rows 3, 18, 18b"
+ },
+ {
+  "what": "5 saveTeeSheet counts against the confirmed roster, not sheetFieldFor",
+  "file": "src/app/actions/tee-sheet.ts",
+  "from": "validateTeeSheet(next, await whoIsAskedFor(session.eventId, stageId, clean, field, stage.teeSheetPublished ? null : before), \"publish\")",
+  "to": "validateTeeSheet(next, new Set((await prisma.player.findMany({ where: { eventId: session.eventId, status: \"confirmed\" }, select: { id: true } })).map((p) => p.id)), \"publish\")",
+  "audit": [
+   "src/lib/__tests__/a-part-built-tee-sheet-is-not-shown.audit.test.ts"
+  ],
+  "caughtBy": "row 6 (the sheet of ten is refused)"
+ },
+ {
+  "what": "6 fillTheRest deals ids one by one instead of by unit",
+  "file": "src/lib/domain/tee-sheet-manual.ts",
+  "from": "  const units = world.units.map((u, i) => ({ id: String(i), name: u.name, playerIds: [...u.ids] }));",
+  "to": "  world = { ...world, opponents: [], units: world.units.flatMap((u) => u.ids.map((id) => ({ ids: [id], name: u.name }))) };\n  const units = world.units.map((u, i) => ({ id: String(i), name: u.name, playerIds: [...u.ids] }));",
+  "unit": [
+   "src/lib/domain/__tests__/tee-sheet-manual.test.ts"
+  ],
+  "caughtBy": "'six sides of two into three groups'"
+ },
+ {
+  "what": "7 fillTheRest shuffles everybody on the sheet, not only the unplaced",
+  "file": "src/lib/domain/tee-sheet-manual.ts",
+  "from": "  const units = world.units.map((u, i) => ({ id: String(i), name: u.name, playerIds: [...u.ids] }));",
+  "to": "  sheet = { ...sheet, groups: sheet.groups.map((g) => ({ ...g, playerIds: [] })) };\n  const units = world.units.map((u, i) => ({ id: String(i), name: u.name, playerIds: [...u.ids] }));",
+  "unit": [
+   "src/lib/domain/__tests__/tee-sheet-manual.test.ts"
+  ],
+  "caughtBy": "'a player placed by hand is not moved'"
+ },
+ {
+  "what": "8 fillTheRest ignores size (lets a fifth in)",
+  "file": "src/lib/domain/tee-sheet-manual.ts",
+  "from": "    return !world.locks[at] && inGroup(cur, at, world) + waiting(cur, unit, world).length <= most;",
+  "to": "    return !world.locks[at] && inGroup(cur, at, world) + waiting(cur, unit, world).length <= most + 1;",
+  "unit": [
+   "src/lib/domain/__tests__/tee-sheet-manual.test.ts"
+  ],
+  "caughtBy": "'never a fifth'"
+ },
+ {
+  "what": "9 fillTheRest ignores locks",
+  "file": "src/lib/domain/tee-sheet-manual.ts",
+  "from": "    return !world.locks[at] && inGroup(cur, at, world) + waiting(cur, unit, world).length <= most;",
+  "to": "    return inGroup(cur, at, world) + waiting(cur, unit, world).length <= most;",
+  "unit": [
+   "src/lib/domain/__tests__/tee-sheet-manual.test.ts"
+  ],
+  "caughtBy": "'a group that has begun takes nobody'"
+ },
+ {
+  "what": "10 fillTheRest deals earliest-first instead of fewest-first",
+  "file": "src/lib/domain/tee-sheet-manual.ts",
+  "from": "places.filter((i) => fits(i, unit)).sort((x, y) => inGroup(cur, x, world) - inGroup(cur, y, world) || x - y);",
+  "to": "places.filter((i) => fits(i, unit)).sort((x, y) => x - y);",
+  "unit": [
+   "src/lib/domain/__tests__/tee-sheet-manual.test.ts"
+  ],
+  "caughtBy": "'thirteen at four give 4, 3, 3, 3' (would be 4, 4, 4, 1)"
+ },
+ {
+  "what": "11 reshuffle does not skip byHand",
+  "file": "src/lib/domain/tee-sheet-manual.ts",
+  "from": "  return fillTheRest(takeBackFill(sheet, world), world, rng);",
+  "to": "  return fillTheRest(clearAll(sheet, world), world, rng);",
+  "unit": [
+   "src/lib/domain/__tests__/tee-sheet-manual.test.ts"
+  ],
+  "caughtBy": "'reshuffle is that followed by fill'"
+ },
+ {
+  "what": "12 parseTeeSheet drops byHand",
+  "file": "src/lib/domain/tee-sheet.ts",
+  "from": "      byHand: marksOf(Array.isArray(raw.byHand) ? raw.byHand : [], groups),",
+  "to": "      byHand: [],",
+  "unit": [
+   "src/lib/__tests__/tee-sheet.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-part-built-tee-sheet-is-not-shown.audit.test.ts"
+  ],
+  "caughtBy": "row 1; unit 'the marks ... come back'"
+ },
+ {
+  "what": "13 parseTeeSheet keeps a byHand id that is in no group, or a repeat",
+  "file": "src/lib/domain/tee-sheet.ts",
+  "from": "  return [...new Set(marks)].filter((id) => placed.has(id));",
+  "to": "  return marks.filter((id) => placed.size > 0 && typeof id === \"string\");",
+  "unit": [
+   "src/lib/__tests__/tee-sheet.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-part-built-tee-sheet-is-not-shown.audit.test.ts"
+  ],
+  "caughtBy": "row 23; unit '[a, a, z, 7, c, a] reads [a, c]'"
+ },
+ {
+  "what": "14 takeOut / clearAll ignore a lock",
+  "file": "src/lib/domain/tee-sheet-manual.ts",
+  "from": "(world.locks[i] ? g : { ...g, playerIds: g.playerIds.filter(stays) })",
+  "to": "(i < 0 ? g : { ...g, playerIds: g.playerIds.filter(stays) })",
+  "unit": [
+   "src/lib/domain/__tests__/tee-sheet-manual.test.ts"
+  ],
+  "caughtBy": "'taking a player out ...', 'clear all ...'"
+ },
+ {
+  "what": "15 slotLocks marks an empty group teed off again",
+  "file": "src/lib/domain/tee-sheet-moves.ts",
+  "from": "if (r.teedOff && r.players > 0 && clockStartsAGroup",
+  "to": "if (r.teedOff && clockStartsAGroup",
+  "unit": [
+   "src/lib/domain/__tests__/tee-sheet-moves.test.ts"
+  ],
+  "caughtBy": "unit row 15"
+ },
+ {
+  "what": "16 a match of eight is treated as one unit",
+  "file": "src/lib/domain/tee-sheet-manual.ts",
+  "from": "    const at = places.find((i) => freeFor(i, a) && freeFor(i + 1, b));",
+  "to": "    const at = places.find((i) => freeFor(i, { ids: [...a.ids, ...b.ids], name: a.name }));",
+  "unit": [
+   "src/lib/domain/__tests__/tee-sheet-manual.test.ts"
+  ],
+  "caughtBy": "'two sides of four that play each other ...'"
+ },
+ {
+  "what": "17 the flag door runs the whole validation",
+  "file": "src/app/actions/tee-sheet.ts",
+  "from": "        const tooMany = groupSizeRefusal(stored, field);",
+  "to": "        const tooMany = validateTeeSheet(stored, field, \"publish\")[0];",
+  "audit": [
+   "src/lib/__tests__/a-part-built-tee-sheet-is-not-shown.audit.test.ts"
+  ],
+  "caughtBy": "row 10"
+ },
+ {
+  "what": "18 the launch sends a part-built sheet",
+  "file": "src/lib/domain/publish-to-players.ts",
+  "from": "!r.teeSheetPublished && r.teeSheetUnplaced === 0);",
+  "to": "!r.teeSheetPublished);",
+  "unit": [
+   "src/lib/domain/__tests__/publish-to-players.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-part-built-tee-sheet-is-not-shown.audit.test.ts"
+  ],
+  "caughtBy": "row 11; unit 'the one list leaves it out'"
+ },
+ {
+  "what": "19 the launch refuses over a part-built sheet",
+  "file": "src/lib/services/publish-to-players.ts",
+  "from": "  if (!answer.ok) ",
+  "to": "  if (told.facts.rounds.some((r) => r.teeSheetUnplaced > 0)) return { ok: false, error: \"Some players have no group.\" };\n  if (!answer.ok) ",
+  "audit": [
+   "src/lib/__tests__/a-part-built-tee-sheet-is-not-shown.audit.test.ts"
+  ],
+  "caughtBy": "row 11 (ok: true, event live)"
+ },
+ {
+  "what": "20 the empty-group rule is made in markTeedOff instead of slotLocks",
+  "file": "src/lib/domain/tee-sheet.ts",
+  "from": "teedOff: teeTimeHasCome(g.time, roundDay, now) })));",
+  "to": "teedOff: g.players > 0 && teeTimeHasCome(g.time, roundDay, now) })));",
+  "unit": [
+   "src/lib/domain/__tests__/tee-sheet-moves.test.ts"
+  ],
+  "caughtBy": "'GREEN: the picker's order is untouched'"
+ },
+ {
+  "what": "21 the draft path skips hideSheet (writes the row itself)",
+  "file": "src/app/actions/tee-sheet.ts",
+  "from": "    const hidden = await hideSheet(session.eventId, stageId, { json, sheet: next, madeFrom: baseSavedAt });",
+  "to": "    await prisma.stage.update({ where: { id: stageId }, data: { teeSheet: json, teeSheetPublished: false } });\n    const hidden = { ok: true, edge: false, was: null } as Hidden;",
+  "audit": [
+   "src/lib/__tests__/a-part-built-tee-sheet-is-not-shown.audit.test.ts"
+  ],
+  "caughtBy": "rows 13 and 14"
+ },
+ {
+  "what": "22 baseSavedAt is compared before the lock, not under it",
+  "file": "src/app/actions/tee-sheet.ts",
+  "from": "  return refusedIfBusy(\n    () =>\n      prisma.$transaction(async (tx): Promise<Hidden> => {\n        await lockEventFirst(tx, eventId);\n        // Completing the tournament holds this row, so this press may have waited for it: asked again, as Replace asks it.\n        const completed = await refuseIfCompleted(eventId, \"teeSheet\", \"change the tee sheet\", tx);\n        if (completed) return { ok: false, error: completed.error };\n        const now = await tx.stage.findFirst({ where: { id: stageId, eventId }, select: { teeSheet: true, teeSheetPublished: true } });\n        const was = parseTeeSheet(now?.teeSheet ?? \"\");\n        if (was) {\n          const locks = await slotLocksFor(eventId, stageId, was, tx);\n          const stays = now?.teeSheetPublished ? shownSheetStays(locks) : null;\n          const kept = draft ? startedGroupsRefusal(was, draft.sheet, locks) : null;\n          const refused = stays ?? kept;\n          if (refused) return { ok: false, error: refused };\n        }\n        const hidden = await showSheet(tx, eventId, stageId, false, draft ? { teeSheet: draft.json, madeFrom: draft.madeFrom } : null);",
+  "to": "  const first = await prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { teeSheet: true } });\n  if (draft && (parseTeeSheet(first?.teeSheet ?? \"\")?.savedAt ?? \"\") !== draft.madeFrom) return { ok: false, error: SHEET_CHANGED };\n  return refusedIfBusy(\n    () =>\n      prisma.$transaction(async (tx): Promise<Hidden> => {\n        await lockEventFirst(tx, eventId);\n        // Completing the tournament holds this row, so this press may have waited for it: asked again, as Replace asks it.\n        const completed = await refuseIfCompleted(eventId, \"teeSheet\", \"change the tee sheet\", tx);\n        if (completed) return { ok: false, error: completed.error };\n        const now = await tx.stage.findFirst({ where: { id: stageId, eventId }, select: { teeSheet: true, teeSheetPublished: true } });\n        const was = parseTeeSheet(now?.teeSheet ?? \"\");\n        if (was) {\n          const locks = await slotLocksFor(eventId, stageId, was, tx);\n          const stays = now?.teeSheetPublished ? shownSheetStays(locks) : null;\n          const kept = draft ? startedGroupsRefusal(was, draft.sheet, locks) : null;\n          const refused = stays ?? kept;\n          if (refused) return { ok: false, error: refused };\n        }\n        const hidden = await showSheet(tx, eventId, stageId, false, draft ? { teeSheet: draft.json, madeFrom: was?.savedAt ?? \"\" } : null);",
+  "audit": [
+   "src/lib/__tests__/a-part-built-tee-sheet-is-not-shown.audit.test.ts"
+  ],
+  "caughtBy": "row 21"
+ },
+ {
+  "what": "23 baseSavedAt is not compared at all",
+  "file": "src/app/actions/tee-sheet.ts",
+  "from": "(parseTeeSheet(now.teeSheet)?.savedAt ?? \"\") !== save.madeFrom)",
+  "to": "typeof save.madeFrom !== \"string\")",
+  "audit": [
+   "src/lib/__tests__/a-part-built-tee-sheet-is-not-shown.audit.test.ts"
+  ],
+  "caughtBy": "rows 19 and 20"
+ },
+ {
+  "what": "24 placeUnit asks its own room, not roomFor",
+  "file": "src/lib/domain/tee-sheet-manual.ts",
+  "from": "  const room = roomFor(sheet, toGroup, { ids, name }, world);\n  if (!room.ok) return room;",
+  "to": "  if (ids.length > GROUP_MOST - inGroup(sheet, toGroup, world)) return { ok: false, says: `${name} do not fit in that group.` };",
+  "unit": [
+   "src/lib/domain/__tests__/tee-sheet-manual.test.ts"
+  ],
+  "caughtBy": "'placing asks that one rule' (the source guard)"
+ },
+ {
+  "what": "25 clockStartsAGroup is turned round (returns true, or !shown)",
+  "file": "src/lib/domain/tee-sheet-moves.ts",
+  "from": "  return shown;",
+  "to": "  return !shown;",
+  "unit": [
+   "src/lib/domain/__tests__/tee-sheet-moves.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-part-built-tee-sheet-is-not-shown.audit.test.ts"
+  ],
+  "caughtBy": "rows 16, 16c; unit 'the one predicate'"
+ },
+ {
+  "what": "26 the flag door shows the unsettled sheet (the settled JSON is not written with the flag)",
+  "file": "src/app/actions/tee-sheet.ts",
+  "from": "{ teeSheet: out.text, madeFrom",
+  "to": "{ teeSheet: now.teeSheet, madeFrom",
+  "audit": [
+   "src/lib/__tests__/a-part-built-tee-sheet-is-not-shown.audit.test.ts"
+  ],
+  "caughtBy": "row 5"
+ },
+ {
+  "what": "27 the flag door rewrites a sheet the settle did not change",
+  "file": "src/app/actions/tee-sheet.ts",
+  "from": "{ teeSheet: out.text, madeFrom",
+  "to": "{ teeSheet: out.sheet ? JSON.stringify(out.sheet) : now.teeSheet, madeFrom",
+  "audit": [
+   "src/lib/__tests__/a-part-built-tee-sheet-is-not-shown.audit.test.ts"
+  ],
+  "caughtBy": "'a sheet stored before M1 ... not rewritten by a single byte'"
+ },
+ {
+  "what": "28 the side-split refusal is not asked at the save",
+  "file": "src/app/actions/tee-sheet.ts",
+  "from": "  const split = moveModeOf(stage) === \"sides\" ? sideSplitRefusal(next, await teamsOfRound(session.eventId, stage)) : null;",
+  "to": "  const split = null as string | null;",
+  "audit": [
+   "src/lib/__tests__/a-part-built-tee-sheet-is-not-shown.audit.test.ts"
+  ],
+  "caughtBy": "row 8"
+ },
+ {
+  "what": "29 the dialog still says the sheet 'leaves out' the names (the old warning) for a sheet that is not sent",
+  "file": "src/lib/domain/publish-to-players.ts",
+  "from": "`${label ? `${label}: ` : \"\"}${who} ${names.length === 1 ? \"has\" : \"have\"} no group. ${putInAGroup(names.length)}, then publish ${timesOf(label, \"the\")}.`",
+  "to": "`${label ? `${label}'s tee sheet` : \"The tee sheet\"} leaves out ${who}, so they have no tee time.`",
+  "unit": [
+   "src/lib/domain/__tests__/publish-to-players.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-part-built-tee-sheet-is-not-shown.audit.test.ts"
+  ],
+  "caughtBy": "row 11b"
+ },
+ {
+  "what": "30 unplacedRefusal says the old ending ('press Fill the rest')",
+  "file": "src/lib/domain/tee-sheet.ts",
+  "from": "or draw the sheet again.",
+  "to": "or press Fill the rest.",
+  "unit": [
+   "src/lib/__tests__/tee-sheet.test.ts"
+  ],
+  "caughtBy": "'the one spelling of the refusal'"
+ },
+ {
+  "what": "31 placedByHand counts a withdrawn player's mark",
+  "file": "src/lib/domain/tee-sheet-manual.ts",
+  "from": "  return sheet.byHand.filter((id) => field.has(id)).length;",
+  "to": "  return field.size > 0 ? sheet.byHand.length : 0;",
+  "unit": [
+   "src/lib/domain/__tests__/tee-sheet-manual.test.ts"
+  ],
+  "caughtBy": "'the count of players placed by hand ...'"
+ },
+ {
+  "what": "32 addGroup re-letters every group of a shotgun past the hole count",
+  "file": "src/lib/domain/tee-sheet-manual.ts",
+  "from": "  return { ...sheet, groups: [...sheet.groups, { name: `Group ${highest + 1}`",
+  "to": "  const again = startSlots(blankGroups(place + 1), style, opts);\n  return { ...sheet, groups: [...sheet.groups.map((g, i) => ({ ...g, startHole: again[i].startHole, half: again[i].half })), { name: `Group ${highest + 1}`",
+  "unit": [
+   "src/lib/domain/__tests__/tee-sheet-manual.test.ts"
+  ],
+  "caughtBy": "'a shotgun past the hole count'"
+ },
+ {
+  "what": "33 R1: who must have a group is not narrowed to the cut players were told",
+  "file": "src/lib/services/sheet-field.ts",
+  "audit": [
+   "src/lib/__tests__/what-a-refused-publish-leaves-her-to-do.audit.test.ts"
+  ],
+  "caughtBy": "RED R1, both doors",
+  "from": "  return told ? new Set([...ids].filter((id) => told.has(id))) : ids;",
+  "to": "  return told ? ids : ids;"
+ },
+ {
+  "what": "34 R2: a refused save leaves the draw controls open over the new sheet",
+  "file": "src/components/FoursomeMaker.tsx",
+  "unit": [
+   "src/lib/__tests__/a-refused-save-shows-the-stored-sheet.test.tsx"
+  ],
+  "caughtBy": "RED R2, three rows",
+  "from": "    setShowDrawControls(!savedAt);\n",
+  "to": "    setShowDrawControls(true);\n"
+ },
+ {
+  "what": "35 R3: the save refuses for a player with no group and does not have the page read again",
+  "file": "src/app/actions/tee-sheet.ts",
+  "audit": [
+   "src/lib/__tests__/what-a-refused-publish-leaves-her-to-do.audit.test.ts"
+  ],
+  "caughtBy": "RED R3 by the save",
+  "from": "  if (unready.length) return await lookAgain(unready[0]);",
+  "to": "  if (unready.length) return { ok: false, error: unready[0] };"
+ },
+ {
+  "what": "36 R3: the flag does not have the page read again",
+  "file": "src/app/actions/tee-sheet.ts",
+  "audit": [
+   "src/lib/__tests__/what-a-refused-publish-leaves-her-to-do.audit.test.ts"
+  ],
+  "caughtBy": "RED R3 by the flag",
+  "from": "if (!ready.ok) return await lookAgain(ready.says);",
+  "to": "if (!ready.ok) return { ok: false, error: ready.says };"
+ },
+ {
+  "what": "37 R4: her own save on an old stamp is refused",
+  "file": "src/app/actions/tee-sheet.ts",
+  "audit": [
+   "src/lib/__tests__/what-a-refused-publish-leaves-her-to-do.audit.test.ts"
+  ],
+  "caughtBy": "RED R4, four rows",
+  "from": "      const already = now.teeSheetPublished === show && isStored(now.teeSheet, save.teeSheet);",
+  "to": "      const already = show === null;"
+ },
+ {
+  "what": "38 R4: any sheet on an old stamp counts as saved",
+  "file": "src/app/actions/tee-sheet.ts",
+  "audit": [
+   "src/lib/__tests__/what-a-refused-publish-leaves-her-to-do.audit.test.ts"
+  ],
+  "caughtBy": "CONTROL: a different sheet on the old stamp is refused",
+  "from": "&& isStored(now.teeSheet, save.teeSheet);",
+  "to": "&& typeof isStored === \"function\";"
+ },
+ {
+  "what": "39 R5: the box does not say the moves stay unsaved",
+  "file": "src/components/next/publish-draw.ts",
+  "unit": [
+   "src/lib/__tests__/a-refused-save-shows-the-stored-sheet.test.tsx"
+  ],
+  "caughtBy": "RED R5",
+  "from": "  return !f.everybodyDrawn && registersDraw({ ...f, everybodyDrawn: true });",
+  "to": "  return !f.everybodyDrawn && registersDraw(f);"
+ },
+ {
+  "what": "40 R6: groupsShort is 0 where no number of groups would do",
+  "file": "src/lib/domain/tee-sheet-manual.ts",
+  "unit": [
+   "src/lib/domain/__tests__/tee-sheet-manual.test.ts"
+  ],
+  "caughtBy": "RED R6, two rows",
+  "from": "  return needed === 0 && couldGo ? 1 : needed;",
+  "to": "  return couldGo ? needed : needed;"
+ },
+ {
+  "what": "41 Fill (a): the odd player in twos is left over",
+  "file": "src/lib/domain/tee-sheet-manual.ts",
+  "unit": [
+   "src/lib/__tests__/matrix-tee-sheet-by-hand.test.ts"
+  ],
+  "caughtBy": "RED: an odd field in twos",
+  "from": "<= 1) ? 3 : world.size;",
+  "to": "<= 1) ? 2 : world.size;"
+ },
+ {
+  "what": "42 Fill (b): whoever was dealt a group to themselves stays alone",
+  "file": "src/lib/domain/tee-sheet-manual.ts",
+  "unit": [
+   "src/lib/__tests__/matrix-tee-sheet-by-hand.test.ts"
+  ],
+  "caughtBy": "RED: a player with no side is not sent out alone",
+  "from": "    if (only && !second && dealt.has(only)) join(only, at);",
+  "to": "    if (only && !second && dealt.size < 0) join(only, at);"
+ },
+ {
+  "what": "43 Fill (b): the empty sheet keeps the automatic draw's number of groups",
+  "file": "src/lib/domain/tee-sheet-manual.ts",
+  "unit": [
+   "src/lib/domain/__tests__/tee-sheet-manual.test.ts"
+  ],
+  "caughtBy": "five in pairs, in threes; three play two and two play three",
+  "from": "  return enough(used);",
+  "to": "  return used < 0 ? enough(used) : sheetOf(drawn);"
+ },
+ {
+  "what": "44 R6: a side beside its opponents takes the only place another side has",
+  "file": "src/lib/domain/tee-sheet-manual.ts",
+  "unit": [
+   "src/lib/domain/__tests__/tee-sheet-manual.test.ts"
+  ],
+  "caughtBy": "two sides whose opponents are placed each go beside their own",
+  "from": "sort((x, y) => y.home - x.home)",
+  "to": "sort((x, y) => x.home - y.home)"
+ },
+ {
+  "what": "45 R7: 'Put in a group' says a group has gone where it has not begun",
+  "file": "src/app/(app)/foursomes/page.tsx",
+  "audit": [
+   "src/lib/__tests__/what-a-refused-publish-leaves-her-to-do.audit.test.ts"
+  ],
+  "caughtBy": "RED R7, two rows",
+  "from": "groups={markBegun(groupsWithRoom(savedSheet, new Set(fieldIds)), begun)}",
+  "to": "groups={markBegun(groupsWithRoom(savedSheet, new Set(fieldIds)), { ...savedSheet.groups.map((g) => g.name) })}"
+ },
+ {
+  "what": "46 9: who has no group is read after the launch too",
+  "file": "src/lib/services/tournament-facts.ts",
+  "audit": [
+   "src/lib/__tests__/the-publish-door.audit.test.ts"
+  ],
+  "caughtBy": "how many have no group is asked for the press",
+  "from": "isLaunched(event.status) ? [] : stages",
+  "to": "event.status === \"\" ? [] : stages"
+ },
+ {
+  "what": "47 10: unitsOffered does not look at the group being made",
+  "file": "src/lib/domain/tee-sheet-manual.ts",
+  "unit": [
+   "src/lib/domain/__tests__/tee-sheet-manual.test.ts"
+  ],
+  "caughtBy": "RED: e's partner is already in the group being made",
+  "from": "(making.group === null ? [] :",
+  "to": "(making.group === null || making.group >= 0 ? [] :"
+ },
+ {
+  "what": "48 10: unitsOffered does not look at the ticks",
+  "file": "src/lib/domain/tee-sheet-manual.ts",
+  "unit": [
+   "src/lib/domain/__tests__/tee-sheet-manual.test.ts"
+  ],
+  "caughtBy": "b is ticked for the group being made",
+  "from": "new Set([...making.ticked, ...(",
+  "to": "new Set([...("
+ },
+ {
+  "what": "49 10: a blank card is printed for an empty group",
+  "file": "src/components/TeeSheetPrint.tsx",
+  "unit": [
+   "src/lib/__tests__/render.test.tsx"
+  ],
+  "caughtBy": "RED: a group of a draft with nobody in it prints no card",
+  "from": "groups.filter((g) => g.players.length > 0);",
+  "to": "groups.filter((g) => g.players.length >= 0);"
+ },
+ {
+  "what": "50 11: three names at most, not five",
+  "file": "src/lib/domain/publish-to-players.ts",
+  "unit": [
+   "src/lib/domain/__tests__/publish-to-players.test.ts"
+  ],
+  "caughtBy": "RED: four and five are all named",
+  "from": "const NAMED = 5;",
+  "to": "const NAMED = 3;"
+ },
+ {
+  "what": "51 11: a split side is named by its own name, not its players",
+  "file": "src/app/actions/tee-sheet.ts",
+  "audit": [
+   "src/lib/__tests__/a-part-built-tee-sheet-is-not-shown.audit.test.ts"
+  ],
+  "caughtBy": "row 8",
+  "from": "name: joinedNames(partnersWhoPlay(t.members).map((m) => m.name))",
+  "to": "name: t.name"
+ },
+ {
+  "what": "52 11: of two split sides only the first is said",
+  "file": "src/lib/domain/tee-sheet-manual.ts",
+  "unit": [
+   "src/lib/domain/__tests__/tee-sheet-manual.test.ts"
+  ],
+  "caughtBy": "RED: two sides split, or three, are counted",
+  "from": "  if (split.length > 1) return",
+  "to": "  if (split.length > 9) return"
+ },
+ {
+  "what": "53 11: the times are 'not sent yet', in the box and after the press",
+  "file": "src/lib/domain/publish-to-players.ts",
+  "unit": [
+   "src/lib/domain/__tests__/publish-to-players.test.ts"
+  ],
+  "caughtBy": "a sheet that stays back is said to be not published",
+  "from": " are not published: ${noGroupWords",
+  "to": " are not sent yet: ${noGroupWords"
+ },
+ {
+  "what": "54 nowhereToPut always answers false",
+  "file": "src/lib/domain/tee-sheet-moves.ts",
+  "from": "  return Object.keys(locks).length > 0 && groupsWithRoom(sheet, field).length === 0;",
+  "to": "  return Object.keys(locks).length < 0 && groupsWithRoom(sheet, field).length === 0;",
+  "audit": [
+   "src/lib/__tests__/what-a-refused-publish-leaves-her-to-do.audit.test.ts"
+  ],
+  "caughtBy": "R8, both doors"
+ },
+ {
+  "what": "55 a group of one is not said over the groups",
+  "file": "src/components/FoursomeMaker.tsx",
+  "from": "      {ofOne.map((line, i) => (",
+  "to": "      {ofOne.slice(0, 0).map((line, i) => (",
+  "audit": [
+   "src/lib/__tests__/what-a-refused-publish-leaves-her-to-do.audit.test.ts"
+  ],
+  "unit": [
+   "src/lib/__tests__/the-draw-saved-is-the-draw-on-screen.test.tsx"
+  ],
+  "caughtBy": "ALONE, and the row of the unsaved moves"
+ }
+]
