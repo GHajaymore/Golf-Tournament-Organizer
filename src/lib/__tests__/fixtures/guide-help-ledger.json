@@ -370,7 +370,7 @@
 {"k":"guide:money:list:with split shared costs, the ledger shows where","t":"with split shared costs, the ledger shows where everybody stands and to collect and pay out; press mark settle","w":75},
 {"k":"guide:finish","t":"Part 10 - Finish and export","w":3},
 {"k":"guide:finish:steps:approve the last cards. when everything is in,","t":"approve the last cards. when everything is in, the dashboard offers to close the round — or mark it over with ","w":39},
-{"k":"guide:finish:steps:if a card in the round is not","t":"if a card in the round is not approved yet (or, where players sign their cards, not signed yet), closing it as","w":352},
+{"k":"guide:finish:steps:if a card in the round is not","t":"if a card in the round is not approved yet (or, where players sign their cards, not signed yet), closing it as","w":393},
 {"k":"guide:finish:steps:award prizes and settle the money.","t":"award prizes and settle the money.","w":6},
 {"k":"guide:finish:steps:export from afterwards → reports & export: export","t":"export from afterwards → reports & export: export csv for standings and flight results (or the format's own sh","w":36},
 {"k":"guide:finish:steps:the dashboard's status card has one button, the","t":"the dashboard's status card has one button, the job in front of you: approve entries first when somebody is wa","w":215},
@@ -920,7 +920,7 @@
 {"k":"redesign:scoreEntry:scoreentry:steps:leave the name as it is to close","t":"leave the name as it is to close with no card returned. on a stroke board the player is then shown without a p","w":62},
 {"k":"redesign:scoreEntry:scoreentry:steps:press withdrew beside a name, then confirm, for","t":"press withdrew beside a name, then confirm, for somebody who has left or will not play again (somebody away on","w":75},
 {"k":"redesign:scoreEntry:scoreentry:h:is this round over?","t":"is this round over?","w":4},
-{"k":"redesign:scoreEntry:scoreentry:p:tick this round is finished to tell the","t":"tick this round is finished to tell the board the round is over; the ⓘ beside it says what that does. if a car","w":332},
+{"k":"redesign:scoreEntry:scoreentry:p:tick this round is finished to tell the","t":"tick this round is finished to tell the board the round is over; the ⓘ beside it says what that does. if a car","w":361},
 {"k":"redesign:scoreEntry:scoreentry:h:after the tournament is completed","t":"after the tournament is completed","w":5},
 {"k":"redesign:scoreEntry:scoreentry:p:once the tournament is completed its result is","t":"once the tournament is completed its result is final (rule 20.2e), so score entry is read-only: import scores ","w":90},
 {"k":"redesign:scoreEntry:scoreentry:p:the same holds for everything that changes a","t":"the same holds for everything that changes a result, not only a stroke. on a completed tournament a knockout's","w":117},
@@ -1280,7 +1280,7 @@
 {"k":"guide:launch:steps:no tee sheet yet? you can still publish.","t":"no tee sheet yet? you can still publish. nobody has a tee time until a sheet is saved and published, and home ","w":52},
 {"k":"guide:launch:steps:pressed it in the wrong tab? the box","t":"pressed it in the wrong tab? the box names the tournament. if you have opened another one since, the press is ","w":32},
 {"k":"guide:launch:warn:the press is refused, with the reason under","t":"the press is refused, with the reason under the button and a link to the screen that puts it right, when the t","w":121},
-{"k":"guide:finish:steps:make results final. on home press make results","t":"make results final. on home press make results final and confirm. if a round has no scores it asks first: comp","w":435},
+{"k":"guide:finish:steps:make results final. on home press make results","t":"make results final. on home press make results final and confirm. if a round has no scores it asks first: comp","w":526},
 {"k":"guide:finish:steps:reopen the results to correct something. on home","t":"reopen the results to correct something. on home press reopen tournament and confirm. the boards stop reading ","w":231},
 {"k":"guide:faq:faq:“locked because the tournament is live”:answer:the tournament has been published. every setup screen's ~b4f16bcaf9","t":"the tournament has been published. every setup screen's banner names the part that is locked and why, and a pr","w":97},
 {"k":"guide:faq:faq:why was i asked for a code when i signed in?:answer:club staff signing in on a browser tourneyhq ~66b4128fd7","t":"club staff signing in on a browser tourneyhq has not seen before (a new laptop, a new phone, or after clearing","w":90},
@@ -1539,5 +1539,6 @@
 {"k":"help:card:using the microphone? say only the","t":"using the microphone? say only the scores, one after another.","w":10},
 {"k":"help:card:on full card they go in","t":"on full card they go in from the first empty hole.","w":11},
 {"k":"help:card:a word it does not know","t":"a word it does not know stops it. it then tells you which hole to put in.","w":17},
-{"k":"help:card:put a score in by hand","t":"put a score in by hand and the microphone stops.","w":10}
+{"k":"help:card:put a score in by hand","t":"put a score in by hand and the microphone stops.","w":10},
+{"k":"help:sign:not signed when the round is","t":"not signed when the round is closed? it counts as it stands.","w":12}
 ]
