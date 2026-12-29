@@ -1,0 +1,360 @@
+[
+ {
+  "what": "the row names a back nine's blank hole from the 1st, the 7th for the 16th",
+  "file": "src/components/EntryModes.tsx",
+  "from": "          firstHole={firstHoleOf(round.card)}\n          cards={cardsForReview(",
+  "to": "          firstHole={1}\n          cards={cardsForReview(",
+  "spec": "e2e/a-hole-with-no-score-says-its-cost.spec.ts",
+  "grep": "on a back nine the blank hole is the 16th",
+  "project": "phone"
+ },
+ {
+  "what": "the card above the row heads a back nine 1 to 9",
+  "file": "src/components/EntryModes.tsx",
+  "from": "          firstHole={firstHoleOf(round.card)}\n          holes={round.stroke.holes}",
+  "to": "          firstHole={1}\n          holes={round.stroke.holes}",
+  "spec": "e2e/a-hole-with-no-score-says-its-cost.spec.ts",
+  "grep": "on a back nine the blank hole is the 16th",
+  "project": "desktop"
+ },
+ {
+  "what": "the row is told the round is over while it is open, and open once it is closed",
+  "file": "src/components/EntryModes.tsx",
+  "from": "          over={round.stroke.over === true}",
+  "to": "          over={round.stroke.over !== true}",
+  "spec": "e2e/a-hole-with-no-score-says-its-cost.spec.ts",
+  "grep": "in Modified Stableford a blank 7th",
+  "project": "phone"
+ },
+ {
+  "what": "a skins round's card is said to have no total",
+  "file": "src/components/EntryModes.tsx",
+  "from": "costs={blankHoleCostOf(round.scoringBasis, round.format)}",
+  "to": "costs={blankHoleCostOf(round.scoringBasis, \"Stroke Play\")}",
+  "spec": "e2e/a-hole-with-no-score-says-its-cost.spec.ts",
+  "grep": "in skins a card with a hole missing",
+  "project": "desktop"
+ },
+ {
+  "what": "Score entry's count of cards leaves out nobody marked out, so a player owed no card is waited for",
+  "file": "src/app/(app)/entry/page.tsx",
+  "from": "\n          new Set(markedOut),",
+  "to": "\n          new Set(markedOut.slice(1)),",
+  "spec": "e2e/a-hole-with-no-score-says-its-cost.spec.ts",
+  "grep": "a player marked out for the week",
+  "project": "desktop"
+ },
+ {
+  "what": "the question before a close is cut off after its first sentence",
+  "file": "src/components/RoundCloseAsk.tsx",
+  "from": "<Icon name=\"warning-circle\" /> {question}",
+  "to": "<Icon name=\"warning-circle\" /> {question.split(\". \")[0]}",
+  "spec": "e2e/a-close-names-the-cards-it-closes-over.spec.ts",
+  "grep": "where players sign, the close names",
+  "project": "phone"
+ },
+ {
+  "what": "the box before the results are final is cut off after its first sentence",
+  "file": "src/components/LifecycleBar.tsx",
+  "from": "              {askingUnplayed}\n",
+  "to": "              {askingUnplayed.split(\". \")[0]}\n",
+  "spec": "e2e/a-close-names-the-cards-it-closes-over.spec.ts",
+  "grep": "Make results final over an open round",
+  "project": "phone"
+ },
+ {
+  "what": "the box before the results are final asks twice",
+  "file": "src/components/LifecycleBar.tsx",
+  "from": "id=\"complete-unplayed-title\">Complete “{summary.name}”?</div>",
+  "to": "id=\"complete-unplayed-title\">Complete “{summary.name}”? Make results final anyway?</div>",
+  "spec": "e2e/a-close-names-the-cards-it-closes-over.spec.ts",
+  "grep": "Make results final over an open round",
+  "project": "desktop"
+ },
+ {
+  "what": "SB-1 a short card is judged on one hole, as a pairs round is: 17 of 18 reads as a returned round, and nobody is short",
+  "file": "src/lib/domain/cards-at-the-close.ts",
+  "from": "  const owed = holesToComplete(a.round);",
+  "to": "  const owed = Math.min(1, holesToComplete(a.round));",
+  "unit": [
+   "src/lib/domain/__tests__/cards-at-the-close.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-close-says-which-cards-it-closes-over.audit.test.ts",
+   "src/lib/__tests__/an-approved-card-with-a-hole-missing-is-still-named.audit.test.ts"
+  ]
+ },
+ {
+  "what": "SB-2 a card short AND unsigned is named twice: it is no longer left out of the unsigned list",
+  "file": "src/lib/domain/cards-at-the-close.ts",
+  "from": "  const unsigned = new Set(split.pending.map((c) => c.playerId).filter((id) => !short.has(id)));",
+  "to": "  const unsigned = new Set(split.pending.map((c) => c.playerId).filter((id) => id !== \"\"));",
+  "unit": [
+   "src/lib/domain/__tests__/cards-at-the-close.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-close-says-which-cards-it-closes-over.audit.test.ts"
+  ]
+ },
+ {
+  "what": "SB-3 the names come in the order the cards were made, not A to Z",
+  "file": "src/lib/domain/cards-at-the-close.ts",
+  "from": "  const shown = (ids: ReadonlySet<string>) => [...ids].map((id) => names.get(id) ?? \"A player\").sort(byNameShown);",
+  "to": "  const shown = (ids: ReadonlySet<string>) => [...ids].map((id) => names.get(id) ?? \"A player\");",
+  "unit": [
+   "src/lib/domain/__tests__/cards-at-the-close.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-close-says-which-cards-it-closes-over.audit.test.ts"
+  ]
+ },
+ {
+  "what": "SB-4 a disputed short card is listed as short, where both doors refuse it first",
+  "file": "src/lib/domain/cards-at-the-close.ts",
+  "from": "    if (held > 0 && !disputed.has(playerId) && !returnedRound(held, owed, { stableford })) short.add(playerId);",
+  "to": "    if (held > 0 && !returnedRound(held, owed, { stableford })) short.add(playerId);",
+  "unit": [
+   "src/lib/domain/__tests__/cards-at-the-close.test.ts"
+  ]
+ },
+ {
+  "what": "SB-5 QA 47.3 (4), the design's A4: Make results final never asks about the cards (completingOf drops facts and tail). The older tests that answer it must go red too",
+  "file": "src/lib/domain/tournament-status.ts",
+  "from": "  const cards = cardsSentences(f.openCards, \"final\");",
+  "to": "  const cards = cardsSentences([], \"final\");",
+  "unit": [
+   "src/lib/domain/__tests__/cards-sentences.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/make-results-final-names-an-unsigned-card.audit.test.ts",
+   "src/lib/__tests__/the-close-says-which-cards-it-closes-over.audit.test.ts",
+   "src/lib/__tests__/an-approved-card-with-a-hole-missing-is-still-named.audit.test.ts",
+   "src/lib/__tests__/completing-asks-about-unplayed-rounds.audit.test.ts",
+   "src/lib/__tests__/completing-closes-the-rounds.audit.test.ts"
+  ]
+ },
+ {
+  "what": "SB-6 what the press closes is said beside the golf sentence too: two acts under two names in one box (amendment A13)",
+  "file": "src/lib/domain/tournament-status.ts",
+  "from": "golfAsk ? \"\" : cards.tail, unwon",
+  "to": "cards.tail, unwon",
+  "unit": [
+   "src/lib/domain/__tests__/cards-sentences.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/completing-asks-about-unplayed-rounds.audit.test.ts"
+  ]
+ },
+ {
+  "what": "SB-7 a round the committee already closed is asked about again at Make results final",
+  "file": "src/lib/services/tournament-facts.ts",
+  "from": "    .filter((r) => !r.closed && r.hasResult)",
+  "to": "    .filter((r) => r.hasResult)",
+  "audit": [
+   "src/lib/__tests__/make-results-final-names-an-unsigned-card.audit.test.ts"
+  ]
+ },
+ {
+  "what": "SB-8 closing a round never hears of a short card: the facts hand an empty list",
+  "file": "src/lib/services/tournament-facts.ts",
+  "from": "    short: closesOver.short,",
+  "to": "    short: [],",
+  "audit": [
+   "src/lib/__tests__/the-close-says-which-cards-it-closes-over.audit.test.ts",
+   "src/lib/__tests__/an-approved-card-with-a-hole-missing-is-still-named.audit.test.ts"
+  ]
+ },
+ {
+  "what": "SB-11 an approved short card says nothing of its cost: the line is drawn only on a row still waiting",
+  "file": "src/components/RoundApproval.tsx",
+  "from": "                <span style={{ flex: 1, minWidth: 150, fontSize: 14 }}>\n                  {e.playerName}\n                  {cost(e) && (",
+  "to": "                <span style={{ flex: 1, minWidth: 150, fontSize: 14 }}>\n                  {e.playerName}\n                  {false && (",
+  "unit": [
+   "src/lib/__tests__/the-approval-row-says-what-a-hole-costs.test.tsx"
+  ]
+ },
+ {
+  "what": "SB-12 a player marked out with holes in is left out of the list of cards again (28h 6a)",
+  "file": "src/lib/domain/cards-returned.ts",
+  "from": "    if (markedOut.has(p.id) && holes === 0) continue;",
+  "to": "    if (markedOut.has(p.id)) continue;",
+  "unit": [
+   "src/lib/domain/__tests__/cards-returned-marked-out-and-by-name.test.ts",
+   "src/lib/domain/__tests__/cards-returned.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/home-and-score-entry-count-the-same-cards.audit.test.ts"
+  ]
+ },
+ {
+  "what": "SB-13 the lists of cards come in the order the field was entered",
+  "file": "src/lib/domain/cards-returned.ts",
+  "from": "  for (const p of [...field].sort((a, b) => byNameShown(a.name, b.name))) {",
+  "to": "  for (const p of field) {",
+  "unit": [
+   "src/lib/domain/__tests__/cards-returned-marked-out-and-by-name.test.ts"
+  ]
+ },
+ {
+  "what": "SB-14 the Approved list of Check cards comes in the order the cards were loaded",
+  "file": "src/lib/domain/card-review.ts",
+  "from": "  return review.exceptions.filter((e) => e.reason === \"already-approved\").sort((a, b) => byNameShown(a.playerName, b.playerName));",
+  "to": "  return review.exceptions.filter((e) => e.reason === \"already-approved\");",
+  "unit": [
+   "src/lib/__tests__/the-approval-row-says-what-a-hole-costs.test.tsx"
+  ]
+ },
+ {
+  "what": "S2-1 (SB-9 re-aimed) the row tells a standard Stableford card it has no total",
+  "file": "src/lib/domain/card-review.ts",
+  "from": "  if (costs === \"total\") return `${which} no score, so this card has no total.`;",
+  "to": "  if (costs === \"total\" || String(costs) === \"standard\") return `${which} no score, so this card has no total.`;",
+  "unit": [
+   "src/lib/__tests__/the-approval-row-says-what-a-hole-costs.test.tsx"
+  ]
+ },
+ {
+  "what": "S2-2 (SB-10 re-aimed) a back nine's missing hole is numbered from 1: the 16th is called hole 7",
+  "file": "src/components/RoundApproval.tsx",
+  "from": "shortCardCost(e.missing.map((i) => holeNumber(i, firstHole)), costs, over)",
+  "to": "shortCardCost(e.missing.map((i) => holeNumber(i, firstHole * 0 + 1)), costs, over)",
+  "unit": [
+   "src/lib/__tests__/the-approval-row-says-what-a-hole-costs.test.tsx"
+  ]
+ },
+ {
+  "what": "S2-3 the code review's M1 put back: Modified Stableford is told a blank hole counts 0 points",
+  "file": "src/lib/domain/card-review.ts",
+  "from": "  if (costs === \"standard\") return `${which} no score, so ${each} counts 0 points.`;",
+  "to": "  if (costs === \"standard\" || costs === \"modified\") return `${which} no score, so ${each} counts 0 points.`;",
+  "unit": [
+   "src/lib/__tests__/the-approval-row-says-what-a-hole-costs.test.tsx"
+  ]
+ },
+ {
+  "what": "S2-4 Modified Stableford, the round OPEN: the row says the points are taken already (no “once the round is closed”)",
+  "file": "src/lib/domain/card-review.ts",
+  "from": "${over ? \"\" : \" once the round is closed\"}",
+  "to": "${over ? \"\" : \"\"}",
+  "unit": [
+   "src/lib/__tests__/the-approval-row-says-what-a-hole-costs.test.tsx"
+  ]
+ },
+ {
+  "what": "S2-5 Modified Stableford, the round CLOSED or the tournament completed: the row still says “once the round is closed”",
+  "file": "src/lib/domain/card-review.ts",
+  "from": "${over ? \"\" : \" once the round is closed\"}",
+  "to": "${over ? \" once the round is closed\" : \" once the round is closed\"}",
+  "unit": [
+   "src/lib/__tests__/the-approval-row-says-what-a-hole-costs.test.tsx"
+  ]
+ },
+ {
+  "what": "S2-6 the figure is printed with a hyphen, not the true minus sign (Golf, sheet n, no. 6)",
+  "file": "src/lib/domain/card-review.ts",
+  "from": "counts −${-MODIFIED_STABLEFORD_WORST} points",
+  "to": "counts -${-MODIFIED_STABLEFORD_WORST} points",
+  "unit": [
+   "src/lib/__tests__/the-approval-row-says-what-a-hole-costs.test.tsx"
+  ]
+ },
+ {
+  "what": "S2-7 the code review's L2 put back: a card with no score at all is told what its 18 blank holes cost",
+  "file": "src/components/RoundApproval.tsx",
+  "from": "(e.filled > 0 ? shortCardCost(",
+  "to": "(e.filled >= 0 ? shortCardCost(",
+  "unit": [
+   "src/lib/__tests__/the-approval-row-says-what-a-hole-costs.test.tsx"
+  ]
+ },
+ {
+  "what": "S2-8 the code review's L1 put back: skins and a Nassau are told the card has no total",
+  "file": "src/lib/domain/blank-hole-cost.ts",
+  "from": "?? (usesStandardBoard(format) ? \"total\" : null);",
+  "to": "?? (usesStandardBoard(format) || format !== \"\" ? \"total\" : null);",
+  "unit": [
+   "src/lib/__tests__/the-approval-row-says-what-a-hole-costs.test.tsx"
+  ]
+ },
+ {
+  "what": "S2-9 the question never asked at Close: a round with a card to name and nothing else is closed unasked. The older rows that answer it must go red too",
+  "file": "src/lib/domain/tournament-status.ts",
+  "from": "  if (!nines && !goesBack && !cards.facts) return null;",
+  "to": "  if (!nines && !goesBack && cards.facts !== \"never\") return null;",
+  "unit": [
+   "src/lib/domain/__tests__/cards-sentences.test.ts",
+   "src/lib/domain/__tests__/tournament-status-actions.test.ts",
+   "src/lib/__tests__/the-cut-and-who-plays-next.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/closing-a-round-asks-first.audit.test.ts",
+   "src/lib/__tests__/an-approved-card-with-a-hole-missing-is-still-named.audit.test.ts",
+   "src/lib/__tests__/the-close-says-which-cards-it-closes-over.audit.test.ts",
+   "src/lib/__tests__/make-results-final-names-an-unsigned-card.audit.test.ts"
+  ]
+ },
+ {
+  "what": "S2-10 the question is not last at Close: what may still be done with the card is said after it, as before the signed words (A15)",
+  "file": "src/lib/domain/tournament-status.ts",
+  "from": "cards.tail, goesBack, `Close ${r.label} anyway?`,",
+  "to": "goesBack, `Close ${r.label} anyway?`, cards.tail,",
+  "unit": [
+   "src/lib/domain/__tests__/cards-sentences.test.ts",
+   "src/lib/domain/__tests__/tournament-status-actions.test.ts",
+   "src/lib/domain/__tests__/the-nassau-close-sentence.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/closing-a-round-asks-first.audit.test.ts"
+  ]
+ },
+ {
+  "what": "S2-11 a contest nobody won is said between the card and what may still be done with it, so “it” falls on the contest",
+  "file": "src/lib/domain/tournament-status.ts",
+  "from": "cards.tail, goesBack, `Close ${r.label} anyway?`,",
+  "to": "goesBack, cards.tail, `Close ${r.label} anyway?`,",
+  "unit": [
+   "src/lib/domain/__tests__/tournament-status-actions.test.ts"
+  ]
+ },
+ {
+  "what": "S2-12 the contest's way out is dropped when a card is named, as it was by accident of the branch",
+  "file": "src/lib/domain/tournament-status.ts",
+  "from": "goesBack && \"You can still name a winner afterwards.\"].filter(Boolean)",
+  "to": "goesBack && !cards.facts && \"You can still name a winner afterwards.\"].filter(Boolean)",
+  "unit": [
+   "src/lib/domain/__tests__/tournament-status-actions.test.ts"
+  ]
+ },
+ {
+  "what": "S2-13 the unsigned card at Close loses its cost: “and will count as it stands” is said only at Make results final",
+  "file": "src/lib/domain/tournament-status.ts",
+  "from": "yet and will count as ${one ? \"it stands\" : \"they stand\"}.`);",
+  "to": "yet${close ? \"\" : ` and will count as ${one ? \"it stands\" : \"they stand\"}`}.`);",
+  "unit": [
+   "src/lib/domain/__tests__/cards-sentences.test.ts",
+   "src/lib/domain/__tests__/tournament-status-actions.test.ts",
+   "src/lib/domain/__tests__/the-nassau-close-sentence.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/closing-a-round-asks-first.audit.test.ts"
+  ]
+ },
+ {
+  "what": "S2-14 a FIRST cut follows and the close names the short card too: one player in two sentences",
+  "file": "src/lib/services/tournament-facts.ts",
+  "from": "cutFollows: cutInto !== null && !cutIsRecorded(stages, cutInto.id) })",
+  "to": "cutFollows: cutInto !== null && !cutIsRecorded(stages, cutInto.id) && stages.length < 0 })",
+  "audit": [
+   "src/lib/__tests__/an-approved-card-with-a-hole-missing-is-still-named.audit.test.ts"
+  ]
+ },
+ {
+  "what": "S2-15 a cut made AGAIN and the close still leaves the short card to the cut, which says nothing: closed over unasked",
+  "file": "src/lib/services/tournament-facts.ts",
+  "from": "cutFollows: cutInto !== null && !cutIsRecorded(stages, cutInto.id) })",
+  "to": "cutFollows: cutInto !== null && (!cutIsRecorded(stages, cutInto.id) || stages.length > 0) })",
+  "audit": [
+   "src/lib/__tests__/an-approved-card-with-a-hole-missing-is-still-named.audit.test.ts"
+  ]
+ }
+]
