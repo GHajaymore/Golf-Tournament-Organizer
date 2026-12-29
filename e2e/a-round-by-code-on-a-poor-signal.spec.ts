@@ -309,6 +309,9 @@ async function lineOnTheBoard(page: Page, name: string) {
   await expect(row.getByRole("note"), `${name}'s working`).toContainText(
     `${hand.toPar}: ${hand.gross} gross, less ${hand.received} strokes received, is net ${hand.net}, against a par of ${PAR} for the 18 holes played.`,
   );
+  // The sentence lies over the lines beneath it (on Firefox over the next player's figure): a tap outside puts it away, as she would.
+  await page.getByRole("heading", { level: 1 }).click();
+  await expect(row.getByRole("note"), `${name}'s working is still open after a tap outside it`).toBeHidden();
 }
 
 test("CONTROL: the hand figures in this file agree with themselves", () => {
