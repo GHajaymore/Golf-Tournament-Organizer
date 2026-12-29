@@ -305,12 +305,13 @@ async function lineOnTheBoard(page: Page, name: string) {
   await expect(row.locator(":scope > div > span").first(), `${name}'s place, by hand ${hand.place}`).toHaveText(hand.place, { timeout: 20_000 });
   const figure = row.locator("summary").last();
   await expect(figure, `${name}'s net to par, by hand ${hand.toPar}`).toHaveText(hand.toPar);
-  await figure.click();
+  await figure.tap();
   await expect(row.getByRole("note"), `${name}'s working`).toContainText(
     `${hand.toPar}: ${hand.gross} gross, less ${hand.received} strokes received, is net ${hand.net}, against a par of ${PAR} for the 18 holes played.`,
   );
-  // The sentence lies over the lines beneath it (on Firefox over the next player's figure): a tap outside puts it away, as she would.
-  await page.getByRole("heading", { level: 1 }).click();
+  // The sentence lies over the lines beneath it (on Firefox over the next player's figure): a finger outside it puts it away. A tap, not a
+  // click: in a context made with `isMobile`, Playwright's Firefox sends no pointerdown for a click, and that is what the app listens for.
+  await page.getByRole("heading", { level: 1 }).tap();
   await expect(row.getByRole("note"), `${name}'s working is still open after a tap outside it`).toBeHidden();
 }
 
