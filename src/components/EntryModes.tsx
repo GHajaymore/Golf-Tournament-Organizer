@@ -27,7 +27,7 @@ import type { EntryTie, ThirdPlaceCard } from "@/lib/domain/knockout-ties";
 import { scoreEntryAsksWhere } from "@/lib/domain/venue";
 import { figuresOf, type KeptHole } from "@/lib/domain/phone-card";
 import { firstHoleOf } from "@/lib/domain/hole-number";
-import { blankHoleCostOf } from "@/lib/domain/points-table";
+import { blankHoleCostOf } from "@/lib/domain/blank-hole-cost";
 
 // Behind a press, and each writes to the server: not part of the first load of a
 // screen used on the course. See LazyPanel.tsx.

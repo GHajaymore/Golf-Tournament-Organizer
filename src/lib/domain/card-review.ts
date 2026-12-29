@@ -168,7 +168,7 @@ export function approvedCards(review: ApprovalReview): CardVerdict[] {
 /**
  * WHAT A BLANK HOLE COSTS A CARD IN ITS ROUND: points on the round's Stableford table, the card's "total" in stroke
  * play, or null where there is nothing to lose (skins, a Nassau: a blank there is an ordinary pick-up). Asked of the
- * round by `blankHoleCostOf` (`domain/points-table.ts`), said by `shortCardCost`.
+ * round by `blankHoleCostOf` (`domain/blank-hole-cost.ts`), said by `shortCardCost`.
  */
 export type BlankHoleCost = PointsTable | "total" | null;
 

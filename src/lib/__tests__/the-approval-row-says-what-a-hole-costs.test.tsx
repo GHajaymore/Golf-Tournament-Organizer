@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { RoundApproval } from "@/components/RoundApproval";
 import { approvedCards, needsAttention, reviewCards, shortCardCost, type BlankHoleCost, type CardForReview } from "@/lib/domain/card-review";
-import { blankHoleCostOf } from "@/lib/domain/points-table";
+import { blankHoleCostOf } from "@/lib/domain/blank-hole-cost";
 import { skinsRoundClosed } from "@/lib/domain/skins";
 import { MODIFIED_STABLEFORD_WORST, modifiedStablefordForHole } from "@/lib/domain/stroke";
 
