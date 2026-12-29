@@ -520,6 +520,8 @@ async function createInTheOneCreate(walk: Journey, page: Page, mark: string): Pr
   await create.waitFor({ state: "visible", timeout: 30_000 });
   await expect(create, "the form is not live yet").toHaveAttribute("data-create-live", "true", { timeout: 30_000 });
   await walk.settle();
+  // One main heading: the picker's greeting. The new event's name is under it.
+  await expect(page.getByRole("heading", { level: 1 }), "the picker has more than one main heading").toHaveCount(1);
   // CONTROL: no members step stands between the code and the first event (the old gate's link).
   await expect(page.getByRole("link", { name: /Add your members/ })).toHaveCount(0);
   // The three questions are answered before anything is pressed.

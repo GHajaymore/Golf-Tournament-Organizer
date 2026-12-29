@@ -94,7 +94,7 @@ describe("the create: one card of four lines, each already answered with its sou
     expect(rowOf(html, "tees")).toContain("|Your standard for this course|");
   });
 
-  it("the name is the page's h1 at its own doors, and an h2 on Events, which has one", () => {
+  it("the name is the page's h1 on /new, and an h2 on Events, Home and the picker, which have one", () => {
     expect(draw({ door: "new" })).toContain('<h1 class="c-title">');
     const events = draw({ door: "events" });
     expect(events).toContain('<h2 class="c-title">');
@@ -103,6 +103,12 @@ describe("the create: one card of four lines, each already answered with its sou
     const home = draw({ door: "home" });
     expect(home).toContain('<h2 class="c-title">');
     expect(home).not.toContain("<h1");
+    // And so has the picker: its greeting, whether or not the club is at its limit.
+    for (const contexts of [[ctx()], [ctx({ limit: { planName: "Free", max: 1, long: true, running: { id: "zz-1", name: "Zz Spring Medal", state: "Not published yet" } } })]]) {
+      const gate = draw({ door: "gate", first: true, contexts });
+      expect(gate).toContain('<h2 class="c-title">');
+      expect(gate).not.toContain("<h1");
+    }
   });
 
   it("has one button, the Create, and the one line over it", () => {

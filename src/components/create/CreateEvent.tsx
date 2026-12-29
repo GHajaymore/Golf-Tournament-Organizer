@@ -112,8 +112,8 @@ export function CreateEvent({
   // Set once React has the page, so a spec (or a fast thumb) never presses a form that is only markup: `data-create-live`.
   const [live, setLive] = useState(false);
   useEffect(() => setLive(true), []);
-  // Events and Home have an h1 of their own.
-  const level = door === "events" || door === "home" ? 2 : 1;
+  // Events, Home and the picker (`/choose`) have an h1 of their own; only `/new` has none.
+  const level = door === "new" ? 1 : 2;
 
   return (
     // The address Home's "Create tournament" opens on Events, whichever form is drawn there (`EventSwitcher` gives its own the same one).
