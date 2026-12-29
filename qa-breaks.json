@@ -1,0 +1,87 @@
+[
+  {
+    "what": "F2-1 the difference is taken BEFORE rounding (8.5885 v 23.4274 reads 15, not 14)",
+    "file": "src/lib/domain/knockout-play-by.ts",
+    "from": "  const d = Math.round(mine) - Math.round(theirs);",
+    "to": "  const d = Math.round(mine - theirs);",
+    "audit": [
+      "src/lib/__tests__/a-net-knockout-gives-the-strokes-the-rules-give.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F2-2 the giver and the receiver are the wrong way round",
+    "file": "src/lib/domain/knockout-play-by.ts",
+    "from": "  const d = Math.round(mine) - Math.round(theirs);",
+    "to": "  const d = Math.round(theirs) - Math.round(mine);",
+    "spec": "e2e/a-net-knockout-says-the-strokes.spec.ts",
+    "project": "desktop",
+    "audit": [
+      "src/lib/__tests__/a-net-knockout-gives-the-strokes-the-rules-give.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F2-3 the tees' rating is left out of the course handicap (24 v 9, 15 strokes)",
+    "file": "src/lib/domain/handicap.ts",
+    "from": "  const ratingTerm = rating && par ? rating - par : 0;",
+    "to": "  const ratingTerm = rating && par ? (rating - par) * 0 : 0;",
+    "spec": "e2e/a-net-knockout-says-the-strokes.spec.ts",
+    "project": "desktop",
+    "audit": [
+      "src/lib/__tests__/a-net-knockout-gives-the-strokes-the-rules-give.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F2-4 a playing handicap is rounded UP, not to the nearest (24 v 9, 15 strokes)",
+    "file": "src/lib/domain/handicap.ts",
+    "from": "  const whole = Math.round(strokes + 1e-9);",
+    "to": "  const whole = Math.ceil(strokes - 1e-9);",
+    "spec": "e2e/a-net-knockout-says-the-strokes.spec.ts",
+    "project": "desktop",
+    "audit": [
+      "src/lib/__tests__/a-net-knockout-gives-the-strokes-the-rules-give.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F2-5 the WRONG TEES: the round is priced off the course's first set, not the one the tournament chose (19 v 6, 13 strokes)",
+    "file": "src/lib/services/tournament.ts",
+    "from": "    const stageTee = teeForPlay(here, stageChain, courseIdPlayed(at));",
+    "to": "    const stageTee = here[0]?.id ?? null;",
+    "audit": [
+      "src/lib/__tests__/a-net-knockout-gives-the-strokes-the-rules-give.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F2-6 the committee's allowance on the round is ignored (90% reads as 100%: 4 strokes, not 5)",
+    "file": "src/lib/round-allowance.ts",
+    "from": "  if (round.handicapAllowance > 0) return round.handicapAllowance;",
+    "to": "  if (round.handicapAllowance > 100) return round.handicapAllowance;",
+    "audit": [
+      "src/lib/__tests__/a-net-knockout-gives-the-strokes-the-rules-give.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F2-7 the allowance is taken of the ROUNDED course handicap (90%: 30 v 33, 3 strokes, not 5)",
+    "file": "src/lib/round-allowance.ts",
+    "from": "  return { resolved, allowance, parStrokes, playing: roundPlayingHandicap(resolved.exact, allowance, parStrokes) };",
+    "to": "  return { resolved, allowance, parStrokes, playing: roundPlayingHandicap(Math.round(resolved.exact), allowance, parStrokes) };",
+    "audit": [
+      "src/lib/__tests__/a-net-knockout-gives-the-strokes-the-rules-give.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F2-8 the player's Board reads a net knockout as scratch",
+    "file": "src/app/(player)/me/board/page.tsx",
+    "from": "          net: isNetBasis(koStage.scoringBasis),",
+    "to": "          net: !isNetBasis(koStage.scoringBasis),",
+    "spec": "e2e/a-net-knockout-says-the-strokes.spec.ts",
+    "project": "desktop"
+  },
+  {
+    "what": "F2-9 the player's Board prices the tie off the Handicap Index as it is, no tees read (21 v 8, 13 strokes)",
+    "file": "src/app/(player)/me/board/page.tsx",
+    "from": "          playing: (id) => state.strokeHandicapFor(id, koStage.id),",
+    "to": "          playing: (id) => state.players.find((p) => p.id === id)?.handicap ?? 0,",
+    "spec": "e2e/a-net-knockout-says-the-strokes.spec.ts",
+    "project": "desktop"
+  }
+]
