@@ -14,6 +14,8 @@ import { JOURNEY_BUDGETS, ceilingOf, type Counted, type Limits } from "./journey
  *             full load or a client-side route change alike; the query and the hash are not a new
  *             screen, so a player link's code never reaches the output)
  *   visits    the paths in the order they were stood on — a screen left and come back to is two
+ *             (a walk that begins on a page: that page saying its own address again before the person has
+ *             done anything, as the router does when it wakes, is nobody arriving and is not a visit)
  *   returns   visits minus screens: every time the person was sent back to a screen already left
  *   presses   every control the person pressed, through `press` or `key` — a helper that presses on the
  *             person's behalf is handed the walk and counts through it (`verifyByCode(page, email, walk)`).
@@ -132,9 +134,15 @@ export function journey(page: Page, name: string) {
   let offClock = 0;
   let elapsed = 0;
 
+  /** The page the walk begins on (none, where it begins on a blank one), and whether the person has done anything yet. */
+  const beganOn = pathOf(page.url());
+  let acted = false;
+
   page.on("framenavigated", (f) => {
     if (f !== page.mainFrame()) return;
     const path = pathOf(f.url());
+    // The router writes the address it is already at when the page wakes, which can be before the count begins or after it.
+    if (!acted && route.length === 0 && path === beganOn) return;
     if (path && route[route.length - 1] !== path) route.push(path);
   });
   const here = () => pathOf(page.url());
@@ -181,6 +189,7 @@ export function journey(page: Page, name: string) {
       await page.waitForTimeout(READ_MS);
       await l.scrollIntoViewIfNeeded();
       const at = here();
+      acted = true;
       await l.click();
       presses += 1;
       step(at, `pressed ${what}`);
@@ -188,6 +197,7 @@ export function journey(page: Page, name: string) {
     /** A key pressed in a box just typed into (Enter, to go on) — a press, with no screen to read first. */
     async key(l: Locator, key: string, what: string) {
       const at = here();
+      acted = true;
       await l.press(key);
       presses += 1;
       step(at, `pressed ${what}`);
@@ -198,6 +208,7 @@ export function journey(page: Page, name: string) {
      */
     async type(l: Locator, text: string, what?: string) {
       const at = here();
+      acted = true;
       await l.click();
       await l.pressSequentially(text, { delay: TYPE_MS });
       typed += text.length;
@@ -209,6 +220,7 @@ export function journey(page: Page, name: string) {
     async pick(l: Locator, fill: (l: Locator) => Promise<void>, what: string) {
       await page.waitForTimeout(READ_MS);
       const at = here();
+      acted = true;
       await fill(l);
       boxes += 1;
       step(at, `picked ${what}`);
@@ -217,6 +229,7 @@ export function journey(page: Page, name: string) {
     async choose(l: Locator, option: string, what: string) {
       await page.waitForTimeout(READ_MS);
       const at = here();
+      acted = true;
       await l.selectOption(option);
       presses += 1;
       step(at, `chose “${option}” for ${what}`);

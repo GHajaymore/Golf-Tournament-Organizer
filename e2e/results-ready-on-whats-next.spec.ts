@@ -84,6 +84,9 @@ test.describe("@redesign What's next says results are ready", () => {
       await expect
         .poll(async () => (await prisma.event.findUniqueOrThrow({ where: { id: recentId } })).status, { message: "Reopen did not make the tournament live" })
         .toBe("live");
+      // The press's own answer keeps the reopened tournament open (`setActiveEvent`), and comes a moment after the row is written: the box
+      // shuts when it is back. Only then is the other tournament opened, as she would, or that answer would open this one again.
+      await expect(page.getByRole("alertdialog"), "Reopen was never answered on the screen").toHaveCount(0, { timeout: 30_000 });
       await signIn(context, baseURL!, club, oldId);
       await page.goto(dashboard());
       await expect(page.locator(".event-context-bar"), "the older tournament is not the one open").toContainText("Winter Medal", { timeout: 30_000 });

@@ -1,4 +1,8 @@
+import type { Locator, Page } from "@playwright/test";
 import { test, expect } from "./coverage";
+import { homeJob } from "./console/home";
+import { faceDrawn } from "./console/which";
+import { statusCard } from "./end-early";
 import { watchPageErrors } from "./page-errors";
 import { statusFixture, prisma } from "./status-fixture";
 import { consoleUrl } from "../src/lib/console-url";
@@ -15,10 +19,23 @@ import { consoleUrl } from "../src/lib/console-url";
  *             showing the tie a player reported, with its reporter named;
  *   again     reloaded, and the dashboard looked at on a fresh load, the line still says one result is waiting and still leads there.
  *
+ * WHERE THE LINE STANDS depends on the Home that is drawn (K7 piece H4): on today's Home it is in the "Needs you now" card, its words
+ * with a link beside them; on the new Home it is a row under the job, in "Also waiting", and the whole row is the link, named "<its
+ * words>: <its link word>". The words, the link word and where it leads are the same rule's, so they are asked the same on both.
+ *
  * Read off the fixture, never assumed: the draw is seeds 1 v 4 and 2 v 3, so the reported tie is the second semi-final and the
  * round is the fixture's one Bracket Stage. Its own throwaway club (`zz-status-ko-line-*`, invented names, `@example.invalid`),
  * deleted in `finally`. Service workers blocked (a save spec's rule). Memory: one browser context, one page, about 150 MB.
  */
+
+/** The link of one line that waits on the organizer, on the Home that is drawn, once the line is seen to say its words. */
+async function waitingLink(page: Page, says: string, action: string): Promise<Locator> {
+  const face = await faceDrawn(page, "home", `Home, where "${says}" waits`, { old: statusCard(page), new: homeJob(page) });
+  const part = page.getByRole("region", { name: face === "new" ? "Also waiting" : "Needs you now", exact: true });
+  await expect(part.getByText(says), `Home does not say "${says}"`).toBeVisible({ timeout: 30_000 });
+  return part.getByRole("link", face === "new" ? { name: `${says}: ${action}`, exact: true } : { name: new RegExp(`^${action}`) });
+}
+
 test.describe("@redesign the knockout line follows Score entry", () => {
 test("the knockout line on the dashboard opens Score entry at the round while it is shown, and the bracket otherwise", async ({ browser, baseURL }, testInfo) => {
   test.setTimeout(180_000);
@@ -39,22 +56,19 @@ test("the knockout line on the dashboard opens Score entry at the round while it
     // As the player's phone files it (`reportBracketResult`): the second semi-final, reported by the player who won it.
     await prisma.bracketReport.create({ data: { eventId: f.eventId, key: "winners-0-1", winnerId: s3.id, result: "2&1", reportedById: s3.id, reportedBy: s3.name } });
 
-    const line = () => page.getByRole("region", { name: "Needs you now" }).getByText("1 knockout result reported");
-    const review = () => page.getByRole("region", { name: "Needs you now" }).getByRole("link", { name: /^Review/ });
+    const review = () => waitingLink(page, "1 knockout result reported", "Review");
 
     await test.step("CONTROL: without the preview the line still opens the bracket", async () => {
       await page.goto("/dashboard");
-      await expect(line()).toBeVisible({ timeout: 30_000 });
-      await expect(review()).toHaveAttribute("href", "/bracket");
+      await expect(await review()).toHaveAttribute("href", "/bracket");
     });
 
     await test.step("in the preview the line leads to Score entry at the knockout's round, and the press lands there", async () => {
       await page.goto(consoleUrl("/dashboard", "build"));
-      await expect(line()).toBeVisible({ timeout: 30_000 });
       // Where it leads is read from the page: Score entry at this round, inside the preview, never the bracket.
-      await expect(review()).toHaveAttribute("href", new RegExp(`^/entry\\?.*round=${stageId}`));
-      await expect(review()).toHaveAttribute("href", /build=1/);
-      await review().click();
+      await expect(await review()).toHaveAttribute("href", new RegExp(`^/entry\\?.*round=${stageId}`));
+      await expect(await review()).toHaveAttribute("href", /build=1/);
+      await (await review()).click();
       await page.getByRole("heading", { level: 1, name: "Score entry" }).waitFor({ state: "visible", timeout: 30_000 });
       expect(new URL(page.url()).pathname, "the press opened the bracket").toBe("/entry");
       expect(new URL(page.url()).searchParams.get("round"), "the press opened another round").toBe(stageId);
@@ -66,8 +80,7 @@ test("the knockout line on the dashboard opens Score entry at the round while it
       await page.getByRole("heading", { level: 1, name: "Score entry" }).waitFor({ state: "visible", timeout: 30_000 });
       await expect(page.getByText(`Reported by ${s3.name}`).first()).toBeVisible({ timeout: 20_000 });
       await page.goto(consoleUrl("/dashboard", "build"));
-      await expect(line()).toBeVisible({ timeout: 30_000 });
-      await expect(review()).toHaveAttribute("href", new RegExp(`^/entry\\?.*round=${stageId}`));
+      await expect(await review()).toHaveAttribute("href", new RegExp(`^/entry\\?.*round=${stageId}`));
     });
   } finally {
     await f.done();
@@ -103,20 +116,21 @@ test("the lineup line opens Tee times & draw at the session it names while it is
     const [blues, whites] = [await prisma.group.create({ data: { eventId: f.eventId, name: "zz Blues", position: 0 } }), await prisma.group.create({ data: { eventId: f.eventId, name: "zz Whites", position: 1 } })];
     await prisma.player.updateMany({ where: { id: { in: f.playerIds.slice(0, 2) } }, data: { groupId: blues.id } });
     await prisma.player.updateMany({ where: { id: { in: f.playerIds.slice(2) } }, data: { groupId: whites.id } });
-    const set = () => page.getByRole("region", { name: "Needs you now" }).getByRole("link", { name: /^Set the lineup/ });
+    // The line names its session, the second one: the first is announced.
+    const set = () => waitingLink(page, "Session 2 has no lineup yet", "Set the lineup");
 
     await test.step("CONTROL: without the preview the line opens the cup's page", async () => {
       await page.goto("/dashboard");
-      await expect(set()).toBeVisible({ timeout: 30_000 });
-      await expect(set()).toHaveAttribute("href", "/cup");
+      await expect(await set()).toBeVisible({ timeout: 30_000 });
+      await expect(await set()).toHaveAttribute("href", "/cup");
     });
 
     await test.step("in the preview the line opens Tee times & draw at the second session", async () => {
       await page.goto(consoleUrl("/dashboard", "build"));
-      await expect(set()).toBeVisible({ timeout: 30_000 });
-      await expect(set()).toHaveAttribute("href", new RegExp(`^/foursomes\\?.*round=${second}`));
-      await expect(set()).toHaveAttribute("href", /build=1/);
-      await set().click();
+      await expect(await set()).toBeVisible({ timeout: 30_000 });
+      await expect(await set()).toHaveAttribute("href", new RegExp(`^/foursomes\\?.*round=${second}`));
+      await expect(await set()).toHaveAttribute("href", /build=1/);
+      await (await set()).click();
       await page.getByRole("heading", { level: 1, name: "Tee times & draw" }).waitFor({ state: "visible", timeout: 30_000 });
       expect(new URL(page.url()).searchParams.get("round"), "the press opened another session").toBe(second);
     });
@@ -126,7 +140,7 @@ test("the lineup line opens Tee times & draw at the session it names while it is
       await page.getByRole("heading", { level: 1, name: "Tee times & draw" }).waitFor({ state: "visible", timeout: 30_000 });
       expect(new URL(page.url()).searchParams.get("round")).toBe(second);
       await page.goto(consoleUrl("/dashboard", "build"));
-      await expect(set()).toHaveAttribute("href", new RegExp(`^/foursomes\\?.*round=${second}`));
+      await expect(await set()).toHaveAttribute("href", new RegExp(`^/foursomes\\?.*round=${second}`));
     });
   } finally {
     await f.done();

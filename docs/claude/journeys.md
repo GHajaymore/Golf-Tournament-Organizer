@@ -41,7 +41,7 @@ Ajay, 14 Nov 2026: "I am keep telling to simplify the things while setting up or
 | Figure | Meaning |
 |---|---|
 | screens | Distinct paths, reached by a full load or a client-side route change. Query and hash do not count. |
-| visits | Paths in the order they were stood on. |
+| visits | Paths in the order they were stood on. Where a walk begins on a page already open, that page writing its own address again before the first press (the router does, as it wakes) is not a visit. |
 | returns | Visits minus screens: being sent back to a screen already left. |
 | presses | Each press, including those a helper makes for the person. A helper counts through the walk (`verifyByCode(page, email, walk)`), never as a number written beside it. |
 | boxes | Typed into, a date picked, a file chosen. |

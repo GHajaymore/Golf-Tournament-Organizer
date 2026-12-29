@@ -114,6 +114,39 @@ describe("the journey counter", () => {
     expect(lines.join("\n")).not.toContain("zz-secret");
   });
 
+  it("the page a walk begins on, saying its own address again as it wakes, is not a visit: before the count starts or after", async () => {
+    const walked = async (wakes: "never" | "before start" | "after start") => {
+      const { page, go, control } = fakePage();
+      go("http://x.test/dashboard?bust=1");
+      const walk = journey(page as never, "secretary-run-day");
+      if (wakes === "before start") go("http://x.test/dashboard?bust=1");
+      walk.start();
+      if (wakes === "after start") go("http://x.test/dashboard?bust=1");
+      await walk.press(control() as never, "“Open score entry”");
+      go("http://x.test/entry");
+      await walk.press(control() as never, "“Home” in the menu");
+      go("http://x.test/dashboard");
+      return walk.figures("phone");
+    };
+    for (const wakes of ["never", "before start", "after start"] as const) {
+      expect(await walked(wakes), `the page woke: ${wakes}`).toMatchObject({ route: ["/entry", "/dashboard"], screens: 2, visits: 2, returns: 0 });
+    }
+  });
+
+  it("a page the person is sent to, or sent back to, is still a visit when the walk began on a page already open", async () => {
+    const { page, go, control } = fakePage();
+    go("http://x.test/dashboard");
+    const walk = journey(page as never, "secretary-run-day");
+    walk.start();
+    go("http://x.test/choose"); // sent on before any press
+    go("http://x.test/dashboard"); // and back
+    await walk.press(control() as never, "“Open score entry”");
+    go("http://x.test/entry");
+    go("http://x.test/dashboard"); // an extra visit after a press
+    go("http://x.test/entry");
+    expect(walk.route).toEqual(["/choose", "/dashboard", "/entry", "/dashboard", "/entry"]);
+  });
+
   it("a box typed into with no name given is named by its placeholder, never by what was typed", async () => {
     const { page, go, control } = fakePage();
     const walk = journey(page as never, "secretary-first-event");
