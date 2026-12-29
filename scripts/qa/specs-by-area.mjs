@@ -210,7 +210,7 @@ export const AREAS = {
       "e2e/a-seeded-final-waits-on-a-shared-place.spec.ts",
     ],
     // Every scenario builds its rounds through this screen.
-    scenarios: ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k"],
+    scenarios: ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l"],
     dateSensitive: true,
     actions: [],
   },

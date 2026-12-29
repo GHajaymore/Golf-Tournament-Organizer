@@ -5,6 +5,7 @@ import { consoleScreens, standaloneScreens, entryUrl } from "./routes";
 import { eachOtherSection } from "./settings-tabs";
 import { undersizedTargets } from "./screen-checks";
 import { expectAtLeastPx } from "./at-least-px";
+import { buttonFaults } from "./overflow";
 
 test.use({ storageState: join(process.cwd(), ".e2e", "organizer.json") });
 
@@ -308,4 +309,40 @@ test("a button that says a short name looks like any other button", async ({ pag
   expect(differs(name, { ...plain, tall }), "with no icon").toEqual([]);
   expect(differs(nameWithIcon, { ...plainWithIcon, tall }), "beside an icon").toEqual([]);
   expect(Math.abs(block - plain.tall), `a block button on one line is ${block}px tall, any other ${plain.tall}px`).toBeLessThanOrEqual(1);
+});
+
+/**
+ * CONTROL FOR THE MEASURE ITSELF (`buttonFaults`, e2e/overflow.ts). Until 24 Dec 2026 it looked at the screen's edge only, so words
+ * that ran out of their own button and stopped short of that edge read as right. Drawn on a page of its own, so that what is measured
+ * is the measure and not the app's stylesheet: one button whose words spill, and every way the words may be longer than the button
+ * and still be right.
+ */
+test("CONTROL: the button measure sees words wider than their own button, and lets a button cut or scroll them", async ({ page }) => {
+  const words = "Zz Ann Featherstone Ravenscroft";
+  // Each button is 120px wide and about 200px of words, 60px in from the left: whatever spills is still on the screen.
+  const drawn = (id: string, style: string, inside = words) => `<div id="${id}" class="row"><button class="btn" style="${style}">${inside}</button></div>`;
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.setContent(`<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>t</title><style>
+    body { margin: 0; font-family: sans-serif; }
+    .row { margin: 8px 0 8px 60px; width: 200px; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 120px; min-height: 60px;
+      padding: 6px 8px; font: 11px/1.3 sans-serif; white-space: nowrap; }
+  </style></head><body>
+    ${drawn("spills", "")}
+    ${drawn("wraps", "white-space: normal")}
+    ${drawn("grows", "width: auto")}
+    ${drawn("cuts", "display: block; overflow: hidden; text-overflow: ellipsis")}
+    ${drawn("cuts-inside", "", `<span style="min-width: 0; overflow: hidden; text-overflow: ellipsis">${words}</span>`)}
+    ${drawn("scrolls", "display: block; overflow-x: auto")}
+  </body></html>`);
+
+  const spilt = await buttonFaults(page, words, "#spills");
+  // One fault and no other: nothing is past the screen's edge, which is what hid it.
+  expect(spilt).toEqual([expect.stringMatching(/run \d+px past its own edge; the button is 120px wide$/)]);
+  expect(Number(/run (\d+)px/.exec(spilt[0])![1]), "the words spill by a sliver, so this proves little").toBeGreaterThan(8);
+  // Of several, the one furthest out is answered for, by its own edge too.
+  expect(await buttonFaults(page, words)).toEqual(spilt);
+  for (const right of ["wraps", "grows", "cuts", "cuts-inside", "scrolls"]) {
+    expect(await buttonFaults(page, words, `#${right}`), right).toEqual([]);
+  }
 });
