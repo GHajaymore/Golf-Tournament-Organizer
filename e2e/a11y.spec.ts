@@ -183,7 +183,7 @@ test("CONTROL: the audit finds a control with no name, a picture with no words a
  */
 const REDESIGN_BASELINE = "e2e/a11y-redesign-baseline.json";
 const REDESIGN_ROOMS = [
-  { name: "HOME", path: "/dashboard", wearsTheCard: false },
+  { name: "HOME", path: "/dashboard", wearsTheCard: true },
   { name: "ENTRY", path: "/entry", wearsTheCard: false },
   { name: "BOARD", path: "/leaderboard", wearsTheCard: false },
   { name: "MONEY", path: "/money", wearsTheCard: false },

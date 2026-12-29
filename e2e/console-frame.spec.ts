@@ -392,7 +392,8 @@ test("with no event open the club's own screens fill the window under the bar, i
     const page = await f.ctx.newPage();
     watchPageErrors(page, errors);
     const wide = isWide(page);
-    for (const width of wide ? [834, 1280] : [375]) {
+    // A phone project keeps its own window: 320 on the small one.
+    for (const width of wide ? [834, 1280] : [page.viewportSize()!.width]) {
       if (wide) await page.setViewportSize({ width, height: 900 });
       for (const ground of ["light", "dark"] as const) {
         await page.emulateMedia({ colorScheme: ground });
