@@ -19,6 +19,7 @@ import {
   MATCH_STANDS,
   RESULT_STANDS_MEANWHILE,
   asRead,
+  notFinishedToConfirm,
   holesWithScores,
   notClearedWords,
   notJudgedWords,
@@ -247,6 +248,7 @@ export async function whyLeftOut(eventId: string, ids: readonly string[], shown:
     prisma.match.findMany({ where: { id: { in: [...ids] }, eventId } }),
   ]);
   const confirmsItself = event !== null && allowsAutoConfirm(settingsOf(event));
+  const startOf = await matchStartsFor(eventId);
   const left: LeftOut[] = [];
   for (const id of ids) {
     const row = rows.find((r) => r.id === id);
@@ -255,6 +257,8 @@ export async function whyLeftOut(eventId: string, ids: readonly string[], shown:
     else if (!sawThisResult(shown.get(id), row)) left.push({ id, is: "changed", standing: await standingOf(row) });
     else if (status === "disputed") left.push({ id, is: "disputed", standing: null });
     else if (status === "confirmed" || status === "auto-confirmed") left.push({ id, is: "signed-off", standing: null });
+    // Shown as it is, and still being played: there is no result to confirm.
+    else if (notFinishedToConfirm(row, startOf(row).startHole, true) !== null) left.push({ id, is: "not-finished", standing: null });
     else left.push({ id, is: "changed", standing: await standingOf(row) });
   }
   return left;

@@ -23,6 +23,18 @@ export function takesTheEventLock(operation: string, args: unknown): boolean {
   return /\bFROM\s+"Event"/i.test(text) && /\bFOR\s+UPDATE\b/i.test(text);
 }
 
+/**
+ * Whether a query of the app's client is a course's row being held for a save that is about to point at it (`courseGoneSince`): the
+ * moment to land a card save on a course the tournament does NOT have yet. Such a save never waits for the tournament (it locks only
+ * the tournaments that already have the course), so the course row is the one thing that puts the two presses in order.
+ */
+export function holdsTheCourse(operation: string, args: unknown): boolean {
+  if (!operation.startsWith("$queryRaw")) return false;
+  const sql = (Array.isArray(args) ? { strings: args[0] as unknown } : (args ?? {})) as { strings?: unknown; sql?: unknown };
+  const text = Array.isArray(sql.strings) ? sql.strings.join("?") : typeof sql.sql === "string" ? sql.sql : "";
+  return /\bFROM\s+"Course"/i.test(text) && /\bFOR\s+KEY\s+SHARE\b/i.test(text);
+}
+
 /** What a landing is given. On its own it takes milliseconds. */
 const LANDS_WITHIN = 5_000;
 /** Runs the other phone's write, and fails in words if it is waiting for the very save it is staged in. */

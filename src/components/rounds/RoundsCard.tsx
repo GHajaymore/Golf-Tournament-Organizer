@@ -65,6 +65,7 @@ import {
 import { SCORE_KEEPING, eventAnswerNow, isRoundException, keepingShown } from "@/lib/domain/round-scoring";
 import { roundStanding } from "@/lib/domain/round-standing";
 import { roundUnderWay } from "@/lib/domain/round-under-way";
+import { afterItIsAdded } from "@/lib/domain/round-without-a-course";
 import {
   CUSTOMISE_ROUNDS_OPENED,
   FOLDS_OVER,
@@ -914,7 +915,8 @@ export function RoundsCard(p: RoundsCardProps) {
     if (type === "") return { ok: false, error: ROUND_WORDS.notSaved };
     // What was shown is what is stored (B152-c); "" says nothing was asked.
     const made = await addStage(type, { count: adding, format, holes, startDate: day || undefined, intervalDays: gap, standingsOver: addAsks.asks ? addAsks.shown : "" });
-    return made.error ? { ok: false, error: made.error } : FINE;
+    // Added, and said beside the Saved where its course's card cannot score it yet (24o-6).
+    return made.error ? { ok: false, error: made.error } : made.said ? { ok: true, said: afterItIsAdded(made.said) } : FINE;
   };
 
   // ---- each line's Save

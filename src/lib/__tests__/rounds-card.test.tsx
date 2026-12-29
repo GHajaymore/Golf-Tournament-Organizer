@@ -152,6 +152,17 @@ describe("no round yet", () => {
     expect(server.sent).toEqual([["addStage", "Stroke Play Round", { count: 1, format: "Stroke Play", holes: 18, startDate: undefined, intervalDays: 7, standingsOver: "" }]]);
     expect(said()).toContain("The round is added.");
   });
+
+  it("a round added where its course's card cannot score it says so beside the Saved, and says it is added once (24o-6)", async () => {
+    const cannot = "It can't take scores yet: zz links has no course card with par and stroke index. Add the card in the course library on Event details, or choose another course for the round.";
+    server.answers.addStage = { id: "zz-new", said: `Round 1 is added. ${cannot}` };
+    await open([], { confirmedCount: 0 });
+    pick("stroke");
+    press("Add Round 1");
+    await answered();
+    expect(said()).toContain(`The round is added. ${cannot}`);
+    expect(said()).not.toContain("Round 1 is added.");
+  });
 });
 
 describe("matches and cards in one event", () => {

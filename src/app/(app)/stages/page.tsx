@@ -29,6 +29,7 @@ import { cupSettingsPlace } from "@/lib/domain/draw-sections";
 import { cupBoard } from "@/lib/services/cup";
 
 import { inheritedRoundTee } from "@/lib/domain/inherited-tee";
+import { COURSE_OWED_TITLE, courseOwedLine, courseRefusal } from "@/lib/domain/phase-gate";
 import { roundLabel, roundOrWeekLabel, roundWordFor } from "@/lib/domain/round-label";
 import { FINAL_SAYS, closingRound, held, roundOwesDay, roundsBand, roundsDock, rowAskedFor, type CardRound } from "@/lib/domain/rounds-rows";
 import { eventBand } from "@/lib/domain/event-rows";
@@ -58,6 +59,7 @@ import { toughestHolesUnknownIn } from "@/lib/services/course-resolution";
 import { matchesAndCards, roundNotices } from "@/lib/domain/overall-rounds";
 import { standingsOverMatters } from "@/lib/domain/standings-over";
 import { missingCardsNotice } from "@/lib/domain/round-card-status";
+import { cantTakeScoresYet } from "@/lib/domain/round-without-a-course";
 import { CardTrustNote } from "@/components/CardTrustNote";
 import { cardTrustNote, parseIndex } from "@/lib/domain/card-trust";
 import { pickedCardNote } from "@/lib/domain/picked-card";
@@ -202,6 +204,8 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
   // Every set on the event's courses, and the rounds publishing waits on for theirs (RD-39): which rounds ask their own tees.
   const eventSets = await teesForEvent(session.eventId);
   const teesOwed = told?.facts.teesOwed ?? null;
+  // The rounds owed their course (`courseOwedFact`): each says so under its Course, before and after publishing.
+  const courseOwed = told?.facts.courseOwed ?? null;
 
   // League sign-up, resolved per round for the counts on each card. Declared
   // before the map that reads them — they used to sit below it, so every
@@ -387,6 +391,10 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
       sets: eventSets,
       owed: teesOwed?.on === "round" && teesOwed.rounds.some((r) => r.id === s.id),
     }),
+    courseOwed: (() => {
+      const owes = courseOwed?.rounds.find((r) => r.id === s.id);
+      return owes ? courseOwedLine(owes.label) : null;
+    })(),
     // What the rounds rule says of this round (J12, PR 7b) — the machine's own facts, so the
     // controls and the actions behind them answer alike.
     doors: (() => {
@@ -409,6 +417,22 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
   const missingCardsNote = settingUp
     ? missingCardsNotice(await roundsMissingCards(session.eventId))
     : null;
+  /**
+   * A ROUND OWED ITS COURSE, said at the top before publishing only (23 Dec 2026), in the gate's sentence. Never beside the card
+   * notice: where a card is also missing that notice shows, and the round's own line under its Course still says it.
+   */
+  const courseNote = settingUp && courseOwed && !missingCardsNote ? { title: COURSE_OWED_TITLE, words: courseRefusal(courseOwed) ?? "" } : null;
+  /**
+   * AND ONCE PUBLISHED, A ROUND STILL TO PLAY THAT CANNOT TAKE SCORES (24o-6, 27 Dec 2026). The card notice above is launch's refusal
+   * and stops at publishing; a round added afterwards at a course whose card cannot score it said nothing here until its first score
+   * was refused. The machine's own card fact (`missingCards`, read for this draw already), for as long as it is so. A round with no
+   * course chosen, and matches at courses of their own, have their own words where they are put right.
+   */
+  const stillToPlay = (id: string) => state.stages.some((s) => s.id === id && s.closedAt === null) && !state.roundsWithResults.has(id);
+  const cantScoreNote =
+    told && !settingUp && told.status.step !== "completed"
+      ? cantTakeScoresYet(told.facts.missingCards.filter((c) => !c.unchosen && !c.matches && stillToPlay(c.stageId)).map((c) => c.label))
+      : null;
   const venueRows = await prisma.course.findMany({
     where: { ...playedOnBy(session.eventId) },
     // Provenance with the name: this is the screen that decides which card a
@@ -577,9 +601,11 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
         const library = shown.has("courses") ? "/courses" : "/event#courses";
         // A way to a room that turns this person away (an assistant, Event details and Courses) is no way: the words stand without it.
         const mayGo = (href: string) => doorsShutTo([href], session.viewRole).length === 0;
-        const says: { key: string; words: string; href?: string; go?: string }[] = [
+        const says: { key: string; title?: string; words: string; href?: string; go?: string }[] = [
           ...(scoring ? [{ key: "scoring", words: `The Scoring setting does not match these rounds. ${scoring.message}`, href: "/event", go: "Go to Event details" }] : []),
           ...(missingCardsNote ? [{ key: "cards", words: missingCardsNote.words, ...(missingCardsNote.library ? { href: library, go: "Go to Courses" } : {}) }] : []),
+          ...(courseNote ? [{ key: "course", title: courseNote.title, words: courseNote.words }] : []),
+          ...(cantScoreNote ? [{ key: "cant-score", words: cantScoreNote, href: library, go: "Go to Courses" }] : []),
           ...(handicapWarning && !missingCardsNote ? [{ key: "handicaps", words: `${handicapWarning} Add tees with a rating and slope under the course.`, href: library, go: "Go to Courses" }] : []),
           ...(parNotice ? [{ key: "frozen-par", words: parNotice }] : []),
         ];
@@ -617,6 +643,11 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
             <>
               {says.map((n) => (
                 <div key={n.key} className="cr-extra" data-rounds-note={n.key}>
+                  {n.title && (
+                    <p>
+                      <strong>{n.title}</strong>
+                    </p>
+                  )}
                   <p>{n.words}</p>
                   {n.href && mayGo(n.href) && (
                     <Link className="r-press" href={n.href}>
@@ -871,6 +902,24 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
                   <>
                     {missingCardsNote.words}{" "}
                     {missingCardsNote.library && <Link href="/event" style={{ color: "var(--color-accent-200)" }}>Open the course library</Link>}
+                  </>
+                ),
+              }]
+            : []),
+          // A round owed its course, put right on its own card below (23 Dec 2026). On the timeline the strip says the refusal.
+          ...(courseNote && !timeline
+            ? [{ key: "course", tone: "block" as const, title: courseNote.title, body: <>{courseNote.words}</> }]
+            : []),
+          // Once published: a round still to play whose course's card cannot score it (24o-6). Nothing else on this screen says it.
+          ...(cantScoreNote
+            ? [{
+                key: "cant-score",
+                tone: "note" as const,
+                title: "A course card is missing",
+                body: (
+                  <>
+                    {cantScoreNote}{" "}
+                    <Link href="/event" style={{ color: "var(--color-accent-200)" }}>Open the course library</Link>
                   </>
                 ),
               }]

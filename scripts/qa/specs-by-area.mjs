@@ -474,6 +474,8 @@ export const FULL_ONLY = [
   "e2e/standing-tees.spec.ts",
   // RD-39: publishing refused while nobody chose the tees (the event's, then a round's at another course), chosen from the way out, published.
   "e2e/publish-needs-tees.spec.ts",
+  // Publish asks course (23 Dec): a tournament that keeps no set, a round naming no course: refused at the press, answered under Course, published; a round added once live says it cannot take scores yet (24o-6).
+  "e2e/publish-asks-a-rounds-course.spec.ts",
   // The golf ruling of 19 Dec: a round with no course takes no first score and says where to choose one; one scored with none is put right from Home; a closed round in the way is opened first.
   "e2e/a-round-with-no-course.spec.ts",
   "e2e/course-lookup-on-event.spec.ts",
@@ -568,6 +570,9 @@ export const FULL_ONLY = [
   "e2e/match-card-stale-phone.spec.ts",
   // A match sent off the 10th in a shotgun, kept on a player's phone: over at 5&4 on the 5th there and on Score entry (12 Dec).
   "e2e/a-match-off-the-tenth-is-won-on-the-fifth.spec.ts",
+  // 27 Dec 2026: Confirm result refused on a match that is not over (the desk, and its player), and a desk that had not seen a confirmation asked
+  // before its hole takes it off (Keep the confirmed result, Change it, the line in Recent changes).
+  "e2e/a-match-is-confirmed-when-it-is-over.spec.ts",
   "e2e/match-kept-by.spec.ts",
   // n13: a final drawn again while phones and Score entry show the old one (refused in words, one press to open it, Got it), and a card the
   // club will never take, found after its match is gone, never sent again (the round code and My match).

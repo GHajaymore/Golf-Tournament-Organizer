@@ -651,6 +651,12 @@ export function eventNext(input: EventNextInput): EventNext | null {
         : { ...base, key: "draw", text: s.reason || "Make the draw and save the tee times", action: "Make the draw", door: go(s.href), stop };
     }
     if (s.key === "setup-details" && settingUp && facts.courseGone != null) return { ...base, key: "setup", text: s.reason, action: COPY_WORDS.chooseCourse, door: go(s.href), stop };
+    // A round owed its course (Golf, 23 Dec 2026): the job says the step's own words (`Round 2 has no course chosen.`), and its
+    // button the machine's way out, which opens that round. The gate's sentence rides as `refusal`, word for word, for ANOTHER
+    // tournament's line (`nextLineOf`); the job stays enabled, so this tournament's own Now never says it a second time.
+    // Asked of the step's own hold (`holdsOn`), never worked out here.
+    const courseWay = s.key === "setup-rounds" && stepOf("rounds")?.holdsOn === "course" && next?.kind === "launch" && !next.enabled ? next.wayOut : null;
+    if (courseWay) return { ...base, key: "setup", text: s.reason, action: courseWay.says, door: go(courseWay.href), refusal: next?.disabledBecause ?? null, stop };
     if (s.group === "setup") return { ...base, key: "setup", text: s.reason, action: `Open ${s.label}`, door: go(s.href), stop };
 
     if (s.group === "play") return playJob(s, stop);
