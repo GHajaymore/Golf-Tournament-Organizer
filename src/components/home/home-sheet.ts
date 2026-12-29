@@ -12,6 +12,10 @@
  * NOTHING ON HOME IS CUT SHORT. The kit's band, facts and totals shorten a long word with an ellipsis; Home's wrap instead (the
  * club's name, a date line, a team's name, "Week 12 of 20"), and a cell's marks go onto a second line at 320.
  *
+ * ITS LABELS ARE 13, THE CONSOLE'S TYPE FLOOR (29 Dec 2026), at the room rows' own tracking; the card's 11.5 stays where a card is
+ * not on a console screen. So they fit: the facts stand two by two until the card is 480 wide (four across, a phone's cell broke
+ * "Stableford" inside the word), and a total's cell is never narrower than its label on one line ("Play · now").
+ *
  * THE ROW THAT FOLDS STANDS OPEN FROM 600 ONLY WHERE THE BROWSER CAN STAND IT OPEN. The list is opened by a pseudo-element an older
  * iPad or Firefox does not know; there the row would be dead over a shut list. So both rules, the open list and the row that
  * no longer takes a press, sit in one block that asks first, and a browser that cannot keeps a fold that works at every width.
@@ -48,15 +52,37 @@ export const HOME_CSS = `
   overflow: visible;
   overflow-wrap: anywhere;
 }
+[data-look="card"] .h-home .c-lab {
+  font-size: 13px;
+  line-height: 16px;
+  letter-spacing: 0.05em;
+}
 [data-look="card"] .h-home .c-facts .c-fig {
   white-space: normal;
   overflow: visible;
   overflow-wrap: anywhere;
 }
+@container (max-width: 479px) {
+  [data-look="card"] .h-home .c-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  [data-look="card"] .h-home .c-facts > div:nth-child(odd) {
+    border-left: 0;
+  }
+  [data-look="card"] .h-home .c-facts > div:nth-child(n + 3) {
+    border-top: 1px solid var(--color-rule);
+  }
+}
+[data-look="card"] .h-home .c-tot {
+  grid-template-columns: minmax(min-content, 1.35fr) minmax(min-content, 1fr) minmax(min-content, 1fr);
+}
+[data-look="card"] .h-home .c-tot .c-lab {
+  white-space: nowrap;
+}
 [data-look="card"] .h-home .c-tot .sub {
   white-space: normal;
   overflow: visible;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 [data-look="card"] .h-home .c-ticks {
   flex-wrap: wrap;

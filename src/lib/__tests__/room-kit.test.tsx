@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { act, pressable } from "./pressable";
+import { HOME_CSS } from "@/components/home/home-sheet";
 import { stripComments } from "./source";
 import { declarationsOf, over, resolve, toHex } from "./token-contrast";
 import { Choice, Tick } from "@/components/room/Choice";
@@ -740,6 +741,20 @@ describe("the measures (RD-01, section 2)", () => {
     expect(decl(" .r-press")["min-width"]).toBe("44px");
     expect(decl(" .r-dock .c-primary")["min-height"]).toBe("54px");
     expect(decl(".r-room")["max-width"]).toBe("760px");
+  });
+
+  it("Home's card on the console: every label is 13 too, nothing of its own is smaller, and the card's own size stays elsewhere", () => {
+    const plain = HOME_CSS.replace(/@(?:media|container|supports)[^{]*\{(?:[^{}]*\{[^{}]*\})*\s*\}/g, "");
+    const home = (selector: string) => declarationsOf(plain, `${LOOK} .h-home${selector}`);
+    expect(home(" .c-lab")["font-size"], "the console's type floor is 13").toBe("13px");
+    const sizes = [...HOME_CSS.matchAll(/font-size: ([\d.]+)px/g)].map((m) => Number(m[1]));
+    expect(sizes.length, "CONTROL: Home's sheet sets sizes").toBeGreaterThan(10);
+    expect(Math.min(...sizes)).toBe(13);
+    // So they fit: two facts across on a phone, and a total's cell is never narrower than its label on one line.
+    expect(HOME_CSS.replace(/\s+/g, " ")).toContain('@container (max-width: 479px) { [data-look="card"] .h-home .c-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }');
+    expect(home(" .c-tot .c-lab")["white-space"]).toBe("nowrap");
+    expect(home(" .c-tot")["grid-template-columns"]).toBe("minmax(min-content, 1.35fr) minmax(min-content, 1fr) minmax(min-content, 1fr)");
+    expect(decl(" .c-lab")["font-size"], "CONTROL: a card that is not on the console keeps its own").toBe("11.5px");
   });
 
   it("a press is underlined: it is not read as one more answer", () => {

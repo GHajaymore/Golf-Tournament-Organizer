@@ -138,7 +138,7 @@ const PLAY_DONE: readonly EventNext["phase"][] = ["play-over", "results-final", 
 
 const fact = (label: string, value: string | null): HomeFact => ({ label, value: value ?? "", known: value !== null && value.trim() !== "" });
 
-/** The four facts under the band, by family (the design's table "By family"). Always four, so the row is 2 by 2 at 320 and 4 across above it. */
+/** The four facts under the band, by family (the design's table "By family"). Always four, so the row is 2 by 2 on a phone and 4 across above it. */
 export function homeFacts(x: HomeFactsInput): readonly [HomeFact, HomeFact, HomeFact, HomeFact] {
   const field = fact("Field", String(x.field));
   const on = roundNow(x.next)?.stop.label ?? null;
