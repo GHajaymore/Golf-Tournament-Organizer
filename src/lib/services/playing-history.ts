@@ -243,9 +243,11 @@ async function readWhoPlayed(eventId: string, db: Db): Promise<WhoPlayed> {
   const [out, matches, teams] = await Promise.all([
     whoHasACard(eventId, db),
     db.match.findMany({ where: { eventId }, select: { stageId: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, holes: true } }),
-    db.team.findMany({ where: { eventId }, select: { id: true, members: { select: { playerId: true } } } }),
+    db.team.findMany({ where: { eventId }, select: { id: true, members: { select: { playerId: true } }, scorecards: { where: { playerId: "" }, select: { stageId: true, strokes: true } } } }),
   ]);
   const members = new Map(teams.map((t) => [t.id, t.members.map((m) => m.playerId)]));
+  // One card for the side names no player: a score on it is every member's.
+  for (const t of teams) for (const c of t.scorecards) if (hasAStroke(c.strokes)) for (const m of t.members) say(out, c.stageId, m.playerId);
   for (const m of matches) {
     if (!hasAResult(m.holes)) continue;
     for (const id of [m.playerAId, m.playerBId, ...(members.get(m.teamAId) ?? []), ...(members.get(m.teamBId) ?? [])]) say(out, m.stageId, id);

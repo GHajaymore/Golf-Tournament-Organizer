@@ -600,6 +600,8 @@ export const FULL_ONLY = [
   "e2e/me-money-shows-a-settled-nassau-live.spec.ts",
   // A four-ball medal's pots wait for the secretary to close the round: a player types the last card, corrects it after a lost signal, and the money follows (money: shared ground).
   "e2e/a-sides-money-waits-for-the-close.spec.ts",
+  // A closest to the pin everybody is in, on a round kept on one card per side: closed, it holds the stake of every side that played (money: shared ground).
+  "e2e/a-sides-card-counts-for-its-side.spec.ts",
   "e2e/money-nav.spec.ts",
   "e2e/named-side-bet.spec.ts",
   // D19-UNTOUCHED-BOX piece D (SB-L, SB-F4): a player's start over a game that arrived after her form was drawn says where to change it, as a link; a game she is not shown gives her form nothing.
