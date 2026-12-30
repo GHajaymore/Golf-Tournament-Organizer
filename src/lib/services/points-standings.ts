@@ -19,6 +19,7 @@ import { roundHandicapRows } from "./round-handicap";
 import { sideNamesOf } from "./side-names";
 import { roundCourseHandicaps, flightTeeByPlayer, EVENT_CARD, FIELD_PLAYER, TEE_CARD } from "./handicaps";
 import { cardsOnBoard, onBoard } from "../domain/board-hold";
+import { aLeaversCardCounts } from "../domain/left-the-field";
 
 /**
  * Standings for the formats that read an ordinary card a different way.
@@ -72,8 +73,8 @@ async function playingHandicapFor(
 ): Promise<(playerId: string) => number> {
   const [players, stage, tees, roundRows] = await Promise.all([
     prisma.player.findMany({
-      where: { eventId, status: "confirmed" },
-      select: FIELD_PLAYER,
+      where: { eventId },
+      select: { ...FIELD_PLAYER, status: true },
     }),
     prisma.stage.findUnique({ where: { id: stageId } }),
     // This club's tees only — the same scoping `roundHandicapsFor` uses, and
@@ -94,15 +95,8 @@ async function playingHandicapFor(
   // Under the `flight` policy this is what a player actually plays off, and
   // these boards were reading the round's default set for the whole field.
   const flightTee = await flightTeeByPlayer(eventId);
-  const idx = players.map((p) => ({
-    id: p.id,
-    handicap: p.handicap,
-    handicapType: p.handicapType,
-    teeId: p.teeId,
-    gender: p.gender,
-  }));
   const forRound = (holes: number) =>
-    roundCourseHandicaps({ tees, players: idx, field: idx, flightTeeOf: flightTee, stage, event, holes });
+    roundCourseHandicaps({ tees, players, field: players.filter((p) => p.status === "confirmed"), flightTeeOf: flightTee, stage, event, holes });
   const courseHcp18 = forRound(18);
   const courseHcp9 = forRound(9);
 
@@ -151,8 +145,8 @@ export async function skinsBoard(
   const [cards, players, playsOff, stageRow, eventRow] = await Promise.all([
     prisma.scorecard.findMany({ where: { eventId, stageId } }),
     prisma.player.findMany({
-      where: { eventId, status: "confirmed" },
-      select: { id: true, name: true, handicap: true },
+      where: { eventId },
+      select: { id: true, name: true, status: true },
     }),
     playingHandicapFor(eventId, stageId),
     prisma.stage.findUnique({ where: { id: stageId }, select: { closedAt: true } }),
@@ -166,6 +160,8 @@ export async function skinsBoard(
   // would make every hole "fewer than two scores" and score nothing at all.
   const entrants = players
     .filter((p) => (byPlayer.get(p.id) ?? []).some((s) => s != null))
+    // And whose card counts is the pot's rule: a round finished before its player withdrew still wins its skins.
+    .filter((p) => aLeaversCardCounts(p.status, byPlayer.get(p.id) ?? [], holeCount))
     .map((p) => ({
       playerId: p.id,
       // The same Playing Handicap the skins POT charges against. These two
@@ -178,7 +174,7 @@ export async function skinsBoard(
 
   return {
     outcome: playSkins(entrants, holeCount, { net, strokeIndex, settled }),
-    nameById: Object.fromEntries(players.map((p) => [p.id, p.name])),
+    nameById: Object.fromEntries(players.filter((p) => byPlayer.has(p.id)).map((p) => [p.id, p.name])),
   };
 }
 
