@@ -6197,6 +6197,7 @@ export async function saveTeamScorecard(
     firstHole: firstHoleForRound(stage),
     // These cards cannot say which match they had seen, so a new score never goes over a result somebody entered.
     over: match && { match, startedFrom: undefined, by: session.name },
+    byPlayer: !isStaff,
     order: { from, writer: writerOf(session) },
   });
   // The match goes back, as the card does, to a screen that says what it read.
@@ -10836,6 +10837,8 @@ export async function clearRoundScores(
                   ...(theirSides.length ? [{ matchId: "", playerId: "", teamId: { in: theirSides } }] : []),
                   // Every card of a match cleared, both sides': a card left behind would rebuild its holes.
                   ...(matchIds.length ? [{ matchId: { in: matchIds } }] : []),
+                  // And his side's cards of a match no longer in the round: left, they stop its next one.
+                  ...(theirSides.length ? [{ teamId: { in: theirSides }, matchId: { notIn: ["", ...matchIds] } }] : []),
                 ],
               },
           matches: { eventId, id: { in: matchIds } },

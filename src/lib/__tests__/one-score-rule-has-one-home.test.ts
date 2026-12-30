@@ -66,6 +66,7 @@ const KNOWS_NOTHING_OF_IT: Record<string, { writes: number; why: string }> = {
 const TAKES_A_CARD_AWAY: Record<string, { removes: number; leaves: boolean; why: string }> = {
   "src/app/actions/tournament.ts: clearRoundScores": { removes: 3, leaves: true, why: "an organizer empties a round, or some players' cards, and it is scored again" },
   "src/lib/services/match-started-from.ts: takeCardsOff": { removes: 2, leaves: false, why: "a Clear of a match, itself in order: it is kept on the match, and a card begun after it starts from there (`sendsOfANewCard`)" },
+  "src/lib/services/league-side-card.ts: leagueCardRefusal": { removes: 1, leaves: false, why: "an emptied card that is not on the pair's match: a save for it names no match, or one that is gone, and is refused by that" },
   "src/lib/services/round-cards.ts: redrawMatchSides": { removes: 1, leaves: false, why: "a match given other players, and only blank cards: a page that drew the old pair is refused by the pair it drew (`asDrawn`)" },
   "src/lib/services/regroup.ts: generateCutRound": { removes: 1, leaves: true, why: "a round's cards dealt again, refused under the lock where one has a score (`redrawRefusalUnderLock`): one whose score was taken off is dealt again too" },
   "src/lib/services/stroke-cut.ts: applyStrokeCut": { removes: 1, leaves: true, why: "the card of a player who missed the cut. The player can come back (the cut made again after a correction, or entered again by the committee), and the card then given is another card: `a-card-a-cut-took-out-stays-out.audit.test.ts`" },

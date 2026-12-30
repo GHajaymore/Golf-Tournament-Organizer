@@ -145,7 +145,7 @@ describe("a file of sides' cards", () => {
   });
 });
 
-describe("a club league, two clubs of one pair, the cards typed before the week was drawn", () => {
+describe("a club league, two clubs of one pair, the cards typed on the match", () => {
   let league: League;
   beforeAll(async () => {
     league = await leagueAt(prisma, TAG, "league", ["Alder", "Birch"], 1);
@@ -159,12 +159,9 @@ describe("a club league, two clubs of one pair, the cards typed before the week 
 
   it("a file of the same players' cards is refused: each player has the one card the desk typed, and Alder's 4s win the point", async () => {
     await nominateAll(doors, league, 0);
-    const teams = await prisma.team.findMany({ where: { eventId: league.eventId }, select: { id: true, clubGroupId: true } });
-    for (const [c, roster] of league.rosters.entries()) {
-      const team = teams.find((t) => t.clubGroupId === league.clubs[c])!;
-      for (const player of roster) expect(await saveTeamScorecard(team.id, player, "", card(4 + c))).toMatchObject({ ok: true });
-    }
     expect(await drawLeagueWeek(league.weeks[0])).toMatchObject({ ok: true, matches: 1 });
+    const [m] = await matchesOf(prisma, league, 0);
+    for (const s of m.sides) for (const p of s.players) expect(await saveTeamScorecard(s.teamId, p, m.id, card(4 + s.club))).toMatchObject({ ok: true });
     const typed = await sideCards(league.eventId);
     expect(typed, "CONTROL: four players, four cards").toHaveLength(4);
     const said = await importTeamScores(league.weeks[0], league.rosters.flatMap((r, c) => r.map((playerId) => ({ playerId, strokes: card(5 - c) }))));

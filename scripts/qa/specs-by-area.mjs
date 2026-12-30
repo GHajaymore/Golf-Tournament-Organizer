@@ -535,6 +535,8 @@ export const FULL_ONLY = [
   "e2e/a-pair-that-did-not-turn-up.spec.ts",
   // 29 Dec 2026, held for later: Score entry without Import scores and a typed card saved; League settings without play-offs, and the table deciding.
   "e2e/cards-are-typed-and-the-table-decides.spec.ts",
+  // A league week nobody has drawn: a card typed is refused in words, at three sizes, and goes in on the match after the draw.
+  "e2e/a-league-week-not-drawn-takes-no-card.spec.ts",
   "e2e/interclub-draw-the-week.spec.ts",
   "e2e/interclub-league.spec.ts",
   "e2e/joining-a-club-refusals.spec.ts",

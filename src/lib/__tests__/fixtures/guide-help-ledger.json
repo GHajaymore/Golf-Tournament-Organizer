@@ -1543,5 +1543,8 @@
 {"k":"guide:day:steps:many cards to put in: enter them one","t":"many cards to put in: enter them one at a time here, or let players keep and certify their own on a phone. one","w":60},
 {"k":"guide:special:steps:copied a league that had a final? its","t":"copied a league that had a final? its week comes over as an ordinary week that counts in the table. delete it ","w":28},
 {"k":"guide:trouble:list:many cards. enter them one at a time.","t":"many cards. enter them one at a time. on a round where each player has a card, one you type waits under needs ","w":31},
-{"k":"faq:interclub:answer:yes — clubs as flights, weekly pairs, meetings ~7159bfc1b7","t":"yes — clubs as flights, weekly pairs, meetings and a table. clubs level on","w":28}
+{"k":"faq:interclub:answer:yes — clubs as flights, weekly pairs, meetings ~7159bfc1b7","t":"yes — clubs as flights, weekly pairs, meetings and a table. clubs level on","w":28},
+{"k":"guide:special:steps:every round in pairs in a league counts","t":"every round in pairs in a league counts as a week of matches. make a medal day for pairs a tournament of its o","w":24},
+{"k":"guide:special:steps:draw the week before you enter its scores.","t":"draw the week before you enter its scores. until then, keep the paper cards.","w":14},
+{"k":"help:pair-missing:scores go in once the week","t":"scores go in once the week is drawn. until then, keep a paper card.","w":14}
 ]
