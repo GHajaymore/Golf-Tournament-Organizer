@@ -17,7 +17,7 @@
  *   - anything created before the roster feature existed
  */
 
-import { personKey } from "./entry-member";
+import { personKey, sameNameAndId } from "./entry-member";
 
 export interface PlayerRef {
   id: string;
@@ -74,6 +74,9 @@ export type EntryStatus = "in" | "waitlisted" | "pending" | "out";
 /** One entry row, as much of it as this decision needs. */
 export interface EntryRow {
   memberId: string | null;
+  name: string;
+  /** The handicap ID on the entry, never its member's. */
+  ghin: string;
   email: string;
   status: string;
 }
@@ -94,11 +97,12 @@ export interface MemberEntry {
 
 const emailKey = (v: string) => v.trim().toLowerCase();
 
-/** Whether this entry row is this member, by roster link or by address. */
-function isSamePerson(member: { id: string; email: string }, row: EntryRow): boolean {
+type RosterMember = MemberRef & { name: string; ghin: string };
+/** Whether this entry row is this member, by roster link, by address, or by the name with the ID on the entry (as `enteredIn`). */
+function isSamePerson(member: RosterMember, row: EntryRow): boolean {
   if (row.memberId && row.memberId === member.id) return true;
   const key = emailKey(member.email);
-  return !!key && emailKey(row.email) === key;
+  return (!!key && emailKey(row.email) === key) || sameNameAndId(member, { name: row.name, ownGhin: row.ghin });
 }
 
 /**
@@ -115,7 +119,7 @@ function isSamePerson(member: { id: string; email: string }, row: EntryRow): boo
  * so the strongest live claim wins rather than whichever row came back first.
  */
 export function memberEntryFor(
-  member: { id: string; email: string },
+  member: RosterMember,
   entries: EntryRow[],
 ): MemberEntry {
   const mine = entries.filter((row) => isSamePerson(member, row));

@@ -867,9 +867,9 @@ async function enterMembers(
 ): Promise<EnteredMembers> {
   const existing = await tx.player.findMany({
     where: { eventId },
-    select: { memberId: true, email: true },
+    select: { memberId: true, name: true, email: true, ghin: true },
   });
-  const isIn = enteredIn(existing);
+  const isIn = enteredIn(existing.map((p) => ({ ...p, ownGhin: p.ghin })));
 
   let confirmedCount = await tx.player.count({ where: { eventId, status: "confirmed" } });
   const agg = await tx.player.aggregate({ where: { eventId }, _max: { seed: true } });

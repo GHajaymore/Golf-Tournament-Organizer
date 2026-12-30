@@ -59,6 +59,12 @@ describe("the keys two entries are compared by", () => {
     expect(personKey("Tom O'Hale")).not.toBe(personKey("Tom OHale"));
   });
 
+  it("the mark in O'Brien is one mark however it is typed, and a curly nickname is a straight one; with no mark it is another name", () => {
+    for (const mark of ["'", "\u2019", "\u2018", "\u02BC", "`", "\u00B4"]) expect(personKey(`Zz Pat O${mark}Brien`), mark).toBe("zz pat o'brien");
+    expect(personKey("Zz Rob \u201CBob\u201D Hale")).toBe(personKey('Zz Rob "Bob" Hale'));
+    expect(personKey("Zz Al O'Hale")).not.toBe(personKey("Zz Al OHale"));
+  });
+
   it("a handicap ID: spaces, dots and front zeros aside; a cell that says nothing, or a spreadsheet figure, is blank", () => {
     expect(idKey("007 002")).toBe(idKey("7002"));
     expect(idKey("N/A")).toBe("");

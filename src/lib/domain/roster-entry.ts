@@ -2,7 +2,7 @@ import { contactGap, type ContactNeeds } from "./registration-intake";
 import { hasLeftTheField } from "./left-the-field";
 import { isGuest } from "./entry-standing";
 import { hasIndex } from "./handicap-label";
-import { addressKey, personKey, sameEntrant } from "./entry-member";
+import { addressKey, idKey, personKey, sameEntrant, sameNameAndId } from "./entry-member";
 import { AWAITING_APPROVAL } from "../registration";
 import { LONGEST_ID } from "./seen-sides";
 
@@ -26,6 +26,8 @@ export interface FieldEntry {
   status: string;
   /** The entry's own handicap ID, else its member's; and its member's number. */
   ghin: string;
+  /** The entry's own handicap ID alone. */
+  ownGhin: string;
   memberNumber: string;
 }
 
@@ -51,13 +53,14 @@ export interface LeftOut {
 }
 
 /**
- * Is this member already in the field, by the member link or by the email? By the email too, so an entry added before
- * the roster existed (or imported without a link) reads as "already in" and is never entered twice.
+ * Is this member already in the field, by the member link, by the email, or by his name with the handicap ID on the entry? So an entry
+ * added before the roster existed (or imported without a link) reads as "already in" and is never entered twice.
  */
-export function enteredIn(field: readonly Pick<FieldEntry, "memberId" | "email">[]): (member: { id: string; email: string }) => boolean {
+export function enteredIn(field: readonly Pick<FieldEntry, "memberId" | "name" | "email" | "ownGhin">[]): (member: Pick<RosterPerson, "id" | "name" | "email" | "ghin">) => boolean {
   const ids = new Set(field.map((p) => p.memberId).filter(Boolean));
   const emails = new Set(field.map((p) => addressKey(p.email)).filter(Boolean));
-  return (m) => ids.has(m.id) || (!!addressKey(m.email) && emails.has(addressKey(m.email)));
+  const byId = rowsBy(field, (p) => idKey(p.ownGhin));
+  return (m) => ids.has(m.id) || (!!addressKey(m.email) && emails.has(addressKey(m.email))) || byId(idKey(m.ghin)).some((p) => sameNameAndId(m, p));
 }
 
 /** What an entry of this person's own says: in the field (or on its waiting list), or the reason one press leaves it alone. */
@@ -106,10 +109,10 @@ export function planWholeRoster<M extends RosterPerson>(members: readonly M[], f
   const byEmail = rowsBy(field, (p) => addressKey(p.email));
   const byName = rowsBy(field, (p) => personKey(p.name));
   for (const m of members) {
-    const linked = byMember(m.id);
+    const his = [...byMember(m.id), ...byName(personKey(m.name)).filter((p) => sameNameAndId(m, p))];
     const sameEmail = byEmail(addressKey(m.email));
     // An entry under their address is their own where nobody else's record is on it and nothing on it says another person.
-    const own = linked.length > 0 ? linked : sameEmail.filter((p) => !p.memberId && sameEntrant(p, m));
+    const own = his.length > 0 ? his : sameEmail.filter((p) => !p.memberId && sameEntrant(p, m));
     const why: LeftOutWhy | null | "in" =
       own.length > 0
         ? (ownEntry(own) ?? "in")

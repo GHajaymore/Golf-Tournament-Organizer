@@ -36,6 +36,7 @@ import { prisma } from "@/lib/db";
 import { zoneOfEvent } from "@/lib/services/club-clock";
 import { formatClock } from "@/lib/domain/locale";
 import { closedRoundsMissedBy, fieldFactsFor } from "@/lib/services/field-change";
+import { personKey } from "@/lib/domain/entry-member";
 import { FIELD_CHANGES, addFlightPick, fieldBanner, fieldDoors, fieldLockSaid, flagsUnplaced, placementWindow, reserveOffered, unplacedWords } from "@/lib/domain/field-change";
 import { WithdrawnList } from "@/components/WithdrawnList";
 import { acrossRoundsRefusal } from "@/lib/services/round-change";
@@ -121,7 +122,7 @@ export default async function RegistrationPage() {
   const inField = state.players.filter((p) => p.status === "confirmed" || p.status === "waitlisted");
   const guestRows = waitingGuests.map((g) => {
     const pass = guestPasses.find((x) => x.playerId === g.id);
-    const same = inField.find((p) => p.name.trim().toLowerCase() === g.name.trim().toLowerCase());
+    const same = inField.find((p) => personKey(p.name) === personKey(g.name));
     return {
       id: g.id,
       name: g.name,

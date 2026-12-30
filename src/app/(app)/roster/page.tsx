@@ -82,7 +82,7 @@ export default async function RosterPage({
   const entered = event
     ? await prisma.player.findMany({
         where: { eventId: session.eventId },
-        select: { id: true, name: true, memberId: true, email: true, status: true },
+        select: { id: true, name: true, memberId: true, email: true, ghin: true, status: true },
       })
     : [];
   /**
