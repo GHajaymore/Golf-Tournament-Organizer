@@ -39,7 +39,7 @@ import { confirmSideGameEntry, removeSideGame, requestSideGameEntry, saveSideGam
 import { confirmSkinsEntry, removeSkinsPot, requestSkinsEntry, saveSkinsPot, setSkinsEntrants } from "@/app/actions/skins";
 import { moneyFor } from "@/lib/services/expenses";
 import { clubToday } from "@/lib/domain/club-clock";
-import { notAskedYet } from "@/lib/domain/game-press";
+import { NOT_IN_THIS_GAME, notAskedYet } from "@/lib/domain/game-press";
 import type { TeeSheet } from "@/lib/domain/tee-sheet";
 import { moneyClub, type MoneyEvent } from "./money-fixture";
 
@@ -465,6 +465,81 @@ describe("a game started before the sheet gave its name to a group", () => {
     expect(await theGame(m.stageId, "birdies")).toEqual(m.game);
     await signIn(m.e.eventId, m.e.email("Gus"));
     expect(await saveSideGame(m.stageId, "birdies", 600, "Group 2", undefined, seenAt(500))).toMatchObject({ ok: true });
+  });
+});
+
+/**
+ * A NAME PUT DOWN, AND THEN ANOTHER GROUP (30 Dec 2026). Cat starts Group 1's $5 skins with nobody ticked in and Dot puts her own name
+ * down; the desk's next sheet makes Group 1 Eve and Fay. Eve runs it as one of the group now, so she ticks in her own group and nobody
+ * else. A stake never taken is nobody's money: every figure is nought when the round is settled.
+ */
+describe("somebody who runs a game as one of its group ticks in that group and nobody else", () => {
+  const EVE_AND_FAY = (ids: Ids) => sheetOf(ids, [["Group 1", ["Eve", "Fay"]], ["Group 2", ["Ann", "Bea"]], ["Group 3", ["Cat", "Dot"]]]);
+  const asks = async (m: Made, who: Seven) => {
+    await signIn(m.e.eventId, m.e.email(who));
+    expect(await requestSkinsEntry(m.stageId, false, "full", "Group 1", true), `fixture: ${who} asks`).toMatchObject({ ok: true });
+  };
+  const ticksIn = async (m: Made, email: string, who: Seven) => {
+    await signIn(m.e.eventId, email);
+    return confirmSkinsEntry(m.stageId, false, "full", "Group 1", m.ids[who], true);
+  };
+  /** Group 1 is Cat and Dot; Cat's game, Dot's name down on it, and Cat's own stake in where `catPaid`; then the redraw. */
+  const asked = async (catPaid: boolean) => {
+    const m = await sevenOn((ids) => ({ ...AFTER(ids), savedAt: "2026-12-01T08:00:00.000Z" }));
+    await signIn(m.e.eventId, m.e.email("Cat"));
+    expect(await saveSkinsPot(m.stageId, { buyInCents: 500, net: false, scope: "full", groupKey: "Group 1", ...NEW }), "fixture: Cat's start").toMatchObject({ ok: true });
+    if (catPaid) expect(await setSkinsEntrants(m.stageId, false, "full", [m.ids.Cat], "Group 1"), "fixture: Cat's stake").toMatchObject({ ok: true });
+    await asks(m, "Dot");
+    await redraw(m, EVE_AND_FAY(m.ids));
+    return m;
+  };
+
+  it("Eve does not tick Dot in: no stake is taken, and nobody owes anything", async () => {
+    const m = await asked(false);
+    const { e, ids, stageId } = m;
+    expect(await ticksIn(m, e.email("Eve"), "Dot")).toEqual({ ok: false, error: NOT_IN_THIS_GAME });
+    expect((await skinsNow(m, "full")).staked).toEqual([]);
+    for (const w of SEVEN) await e.card(stageId, ids[w], [w === "Eve" ? 3 : 4, ...new Array(17).fill(4)]);
+    await prisma.stage.update({ where: { id: stageId }, data: { closedAt: new Date() } });
+    expect(await figures(e)).toEqual(NOBODY);
+  });
+
+  it("nor once her own stake is in; and with Dot's name still down she sets the buy-in, is ticked in, and ticks Fay in", async () => {
+    const m = await asked(false);
+    const { e, ids, stageId } = m;
+    await signIn(e.eventId, e.email("Eve"));
+    expect(await saveSkinsPot(stageId, { buyInCents: 700, net: false, scope: "full", groupKey: "Group 1", ...seenAt(500) })).toMatchObject({ ok: true });
+    expect(await setSkinsEntrants(stageId, false, "full", [ids.Eve], "Group 1")).toMatchObject({ ok: true });
+    expect(await ticksIn(m, e.email("Eve"), "Dot")).toEqual({ ok: false, error: NOT_IN_THIS_GAME });
+    await asks(m, "Fay");
+    expect(await ticksIn(m, e.email("Eve"), "Fay")).toMatchObject({ ok: true });
+    expect(await skinsNow(m, "full")).toEqual({ buyInCents: 700, staked: ["Eve", "Fay"] });
+  });
+
+  it("CONTROL: Cat, paid in before the redraw, still ticks Dot in", async () => {
+    const m = await asked(true);
+    expect(await ticksIn(m, m.e.email("Cat"), "Dot")).toMatchObject({ ok: true });
+    expect(await skinsNow(m, "full")).toEqual({ buyInCents: 500, staked: ["Cat", "Dot"] });
+  });
+
+  it("CONTROL: the desk ticks Dot in", async () => {
+    const m = await asked(false);
+    expect(await ticksIn(m, SECRETARY, "Dot")).toMatchObject({ ok: true });
+    expect((await skinsNow(m, "full")).staked).toEqual(["Dot"]);
+  });
+
+  it("the same of friends' birdies whose name the desk then gives a group: Eve, of that group, does not tick Dot in, and Dot has no stake", async () => {
+    const m = await sevenOn((ids) => sheetOf(ids, [["Group 1", ["Ann", "Bea"]]], "2026-12-01T08:00:00.000Z"));
+    const { e, ids, stageId } = m;
+    await signIn(e.eventId, e.email("Cat"));
+    expect(await saveSideGame(stageId, "birdies", 500, "Group 2", undefined, NEW), "fixture: Cat's start").toMatchObject({ ok: true });
+    const { id } = await theGame(stageId, "birdies");
+    await signIn(e.eventId, e.email("Dot"));
+    expect(await requestSideGameEntry(id, true), "fixture: Dot asks").toMatchObject({ ok: true });
+    await redraw(m, sheetOf(ids, [["Group 1", ["Ann", "Bea"]], ["Group 2", ["Eve", "Fay"]]]));
+    await signIn(e.eventId, e.email("Eve"));
+    expect(await confirmSideGameEntry(id, ids.Dot, true)).toEqual({ ok: false, error: NOT_IN_THIS_GAME });
+    expect(await prisma.sideGameEntry.count({ where: { sideGameId: id, confirmed: true } })).toBe(0);
   });
 });
 

@@ -7,7 +7,7 @@ import { perPlayerPotRefusal } from "@/lib/domain/shared-ball";
 import { parseTeeSheet } from "@/lib/domain/tee-sheet";
 import { agreedPeopleUnder, requirePotAccess } from "@/lib/services/game-access";
 import {
-  NAME_TAKEN, NO_SUCH_SKINS_GAME, UNCLEAR_GAME_PRESS, alreadyAPot, alreadyHas, enterABuyIn, gamePressOf, groupNameIsTheirs, judgeStake, nameHeldByAGame, sameStart, skinsGameLabel,
+  NAME_TAKEN, NOT_IN_THIS_GAME, NO_SUCH_SKINS_GAME, UNCLEAR_GAME_PRESS, alreadyAPot, alreadyHas, enterABuyIn, gamePressOf, groupNameIsTheirs, judgeStake, nameHeldByAGame, sameStart, skinsGameLabel,
   stakeRefusal, stakeSent, type GamePress, type WhereToChange,
 } from "@/lib/domain/game-press";
 import { consentRefusal, isUniqueViolation, stakeFromTheFieldRefusal, whereToChange, whoMayBeNamed } from "@/lib/services/game-people";
@@ -466,7 +466,7 @@ export async function setSkinsEntrants(
       // Two games under the name agreed between different people: the name alone is nobody's word for the skins, so a player
       // ticks in only somebody whose own name is down on it, as under a name of the players' own (`consentRefusal`).
       // The same where he is not one of the group himself.
-      if ((agreed.sets > 1 || !access.inGroup) && !access.isStaff) {
+      if ((agreed.sets > 1 || !access.group) && !access.isStaff) {
         const notAsked = await consentRefusal("skins", stageId, key, existing?.id ?? null, access.playerId, broughtIn);
         if (notAsked) return { ok: false, error: notAsked };
       }
@@ -768,6 +768,7 @@ export async function confirmSkinsEntry(
   if (paid === true) {
     const gone = await stakeFromTheFieldRefusal(access.eventId, playerId);
     if (gone) return { ok: false, error: gone };
+    if (access.group && !access.group.includes(playerId)) return { ok: false, error: NOT_IN_THIS_GAME };
   }
 
   await prisma.skinsEntry.update({ where: { id: entry.id }, data: { confirmed: paid } });

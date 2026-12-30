@@ -599,6 +599,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "In pairs or a team, each with your own ball? In stroke play, games pay when the round is closed.",
       "A casual round pays once every hole is in.",
       "A new tee sheet never moves a group's game to others.",
+      "Skins nobody has paid into, and no side game? The group now runs them.",
       "Splitting a cost by percent? Use up to 2 decimal places.",
       "Picked up a hole? You can't win low gross or low net.",
       "Skins: lowest score of those who finish the hole. A pick-up never wins or halves one. A score you press can.",

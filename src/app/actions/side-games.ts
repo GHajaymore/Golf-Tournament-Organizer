@@ -98,7 +98,7 @@ type GameAccess =
        */
       isStaff: boolean;
       playerId: string | null;
-      inGroup: boolean;
+      group: readonly string[] | null;
     }
   | { ok: false; error: string };
 
@@ -123,7 +123,7 @@ async function requireGameAccess(sideGameId: string): Promise<GameAccess> {
     eventId: access.eventId,
     isStaff: access.isStaff,
     playerId: access.playerId,
-    inGroup: access.inGroup,
+    group: access.group,
   };
 }
 
@@ -493,7 +493,7 @@ export async function setSideGameEntrants(
    * a row on this game is that player's own word for it. The rule is `consentRefusal`'s, the one copy the start asks too.
    */
   const onSheet = parseTeeSheet(stage?.teeSheet ?? "")?.groups.some((g) => g.name === game.groupKey);
-  if (game.groupKey && !(onSheet && found.inGroup) && !found.isStaff) {
+  if (game.groupKey && !(onSheet && found.group) && !found.isStaff) {
     const notAsked = await consentRefusal("side", game.stageId, game.groupKey, game.id, found.playerId, broughtIn);
     if (notAsked) return { ok: false, error: notAsked };
   }
@@ -702,6 +702,7 @@ export async function confirmSideGameEntry(
   if (paid === true) {
     const gone = await stakeFromTheFieldRefusal(eventId, playerId);
     if (gone) return { ok: false, error: gone };
+    if (found.group && !found.group.includes(playerId)) return { ok: false, error: NOT_IN_THIS_GAME };
   }
 
   await prisma.sideGameEntry.update({ where: { id: entry.id }, data: { confirmed: paid } });

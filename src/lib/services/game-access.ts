@@ -80,8 +80,8 @@ export type PotAccess =
        * at any buy-in. Null for staff, who may not be in the field at all.
        */
       playerId: string | null;
-      /** He is one of the group the game is for, and not only a payer into it: without that he ticks in nobody without their word. */
-      inGroup: boolean;
+      /** The group he runs the one game asked about for: he ticks in nobody outside it. Null: the desk, or only a payer, who needs their word. */
+      group: readonly string[] | null;
     }
   | PotRefusal;
 
@@ -108,7 +108,7 @@ const yes = (eventId: string, playerId: string | null, isStaff = false): PotAcce
   eventId,
   isStaff,
   playerId,
-  inGroup: true,
+  group: null,
 });
 
 /** Whether this round belongs to the caller's tournament. */
@@ -141,7 +141,7 @@ export type GameAsked = { kind: string } | { net: boolean; scope: string };
  * by whoever has a stake in it. Under a name that is no group, a game with no stake yet is open.
  * A game that takes in everybody unasked (a Nassau, the match, an everyone-in pot) is its group's or the desk's, never a payer's.
  */
-async function whoseGame(eventId: string, stageId: string, groupKey: string, asked: GameAsked, me: string): Promise<{ refusal: PotRefusal | null; inGroup: boolean }> {
+async function whoseGame(eventId: string, stageId: string, groupKey: string, asked: GameAsked, me: string): Promise<{ refusal: PotRefusal | null; group: readonly string[] | null }> {
   const entrants = { where: { confirmed: true }, select: { playerId: true } };
   const stage = await prisma.stage.findUnique({ where: { id: stageId }, select: { teeSheet: true } });
   const side = "kind" in asked ? await prisma.sideGame.findFirst({ where: { stageId, kind: asked.kind, groupKey }, select: { agreedWith: true, entryMode: true, entrants } }) : null;
@@ -154,10 +154,10 @@ async function whoseGame(eventId: string, stageId: string, groupKey: string, ask
   const groups: (readonly string[])[] = agreed.length > 0 ? agreed : sheet ? [sheet] : [];
   const named = groups.length > 0;
   const staked = ((side ?? pot)?.entrants ?? []).map((e) => e.playerId);
-  const inGroup = groups.some((g) => g.includes(me) && staked.every((id) => g.includes(id)));
+  const group = groups.some((g) => g.includes(me) && staked.every((id) => g.includes(id))) ? groups.flat() : null;
   const unasked = side?.entryMode === "opt-out" || ("kind" in asked && paysWhen(asked.kind) === "as-each-bet-is-decided");
-  if (inGroup || (!unasked && (staked.includes(me) || (!named && staked.length === 0)))) return { refusal: null, inGroup };
-  return { refusal: no(THEIRS_TO_RUN, named ? "a-group-not-his" : staked.length > 0 ? "not-in-it" : undefined), inGroup };
+  if (group || (!unasked && (staked.includes(me) || (!named && staked.length === 0)))) return { refusal: null, group };
+  return { refusal: no(THEIRS_TO_RUN, named ? "a-group-not-his" : staked.length > 0 ? "not-in-it" : undefined), group };
 }
 
 /** Who may run the games a door is about: whose the name is, then whose each game is. `games` is required, so no door can forget. */
@@ -167,7 +167,7 @@ export async function requirePotAccess(stageId: string, groupKey: string, ask: {
   for (const game of ask.games) {
     const whose = await whoseGame(access.eventId, stageId, (groupKey ?? "").trim(), game, access.playerId);
     if (whose.refusal) return whose.refusal;
-    access.inGroup &&= whose.inGroup;
+    access.group = whose.group;
   }
   return access;
 }
