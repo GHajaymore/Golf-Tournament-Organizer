@@ -163,7 +163,7 @@ async function redrawn() {
   const { e, ids, stageId } = made;
   const gameId = await e.game(stageId, "birdies", { buyInCents: 500, groupKey: "Group 3" });
   await signIn(e.eventId, SECRETARY);
-  expect(await saveTeeSheet(stageId, REDRAWN(ids), false), "fixture: the desk's redraw was refused").toMatchObject({ ok: true });
+  expect(await saveTeeSheet(stageId, REDRAWN(ids), false, AS_AGREED(ids).savedAt), "fixture: the desk's redraw was refused").toMatchObject({ ok: true });
   jar.clear();
   const game = await theGame(gameId);
   expect([...game.agreedWith].sort(), "fixture: the redraw kept the game with Eve and Fay").toEqual([ids.Eve, ids.Fay].sort());
