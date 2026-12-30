@@ -1,0 +1,909 @@
+[
+ {
+  "what": "b1 the digit after a handicap is a handicap ID again",
+  "file": "src/lib/csv.ts",
+  "from": "...SAYS_WHO, \"homeClub\"",
+  "to": "\"homeClub\"",
+  "unit": [
+   "src/lib/__tests__/csv-delimiter.test.ts"
+  ],
+  "row": "one digit under a handicap ID or a name"
+ },
+ {
+  "what": "b2 the digit is asked about, but still read as the ID",
+  "file": "src/lib/csv.ts",
+  "from": "? comma.at + 1 : -1;",
+  "to": "? -1 : -1;",
+  "unit": [
+   "src/lib/__tests__/csv-delimiter.test.ts"
+  ],
+  "row": "one digit under a handicap ID or a name"
+ },
+ {
+  "what": "s1 a swallowed card is not said of a score file",
+  "file": "src/lib/domain/score-import.ts",
+  "from": "out.said = runsOnSay(runsOnLines(table));",
+  "to": "out.said = runsOnSay([]);",
+  "unit": [
+   "src/lib/__tests__/score-import.test.ts"
+  ],
+  "row": "Sam's card is inside Alex's Total"
+ },
+ {
+  "what": "s2 a hole's figure on a short line shows no line of its own",
+  "file": "src/lib/csv.ts",
+  "from": "if (!field && A_HOLE.test(heading))",
+  "to": "if (field && A_HOLE.test(heading))",
+  "unit": [
+   "src/lib/__tests__/score-import.test.ts"
+  ],
+  "row": "Sam's card is inside Alex's Total"
+ },
+ {
+  "what": "s3 the score file's screen says it before the import only",
+  "file": "src/components/ScoreImport.tsx",
+  "from": "problems: res.problems, said: parsed.said",
+  "to": "problems: res.problems, said: []",
+  "unit": [
+   "src/lib/__tests__/a-blank-in-a-score-file-keeps-the-saved-score.test.tsx"
+  ],
+  "row": "a card inside another line's quoted cell"
+ },
+ {
+  "what": "o1 a tie between two members goes to whichever came first",
+  "file": "src/lib/domain/entry-member.ts",
+  "from": "if (ordered.length > 1 && compareRank(rank(best), rank(ordered[1])) === 0) return",
+  "to": "if (ordered.length > 9 && compareRank(rank(best), rank(ordered[1])) === 0) return",
+  "unit": [
+   "src/lib/__tests__/entry-member.test.ts"
+  ],
+  "row": "every whoIsEntering row, both ways round"
+ },
+ {
+  "what": "a2 both enter and nothing is said",
+  "file": "src/lib/domain/csv-signups.ts",
+  "from": "!p.skip && lines > 1 && held > 1 ?",
+  "to": "!p.skip && lines > 9 && held > 1 ?",
+  "unit": [
+   "src/lib/__tests__/entry-standing.test.ts"
+  ],
+  "row": "a father and a son of one name on ONE member number"
+ },
+ {
+  "what": "c1 a line with no mobile is an invalid row and no more",
+  "file": "src/lib/domain/csv-signups.ts",
+  "from": "skip: \"invalid\", because: \"no-mobile\",",
+  "to": "skip: \"invalid\",",
+  "unit": [
+   "src/lib/__tests__/entry-standing.test.ts"
+  ],
+  "row": "a mobile that is missing, or cannot be read; this club asks for a mobile"
+ },
+ {
+  "what": "k1 one person within 0.9",
+  "file": "src/lib/domain/entry-member.ts",
+  "from": "ONE_PERSON_WITHIN = 10;",
+  "to": "ONE_PERSON_WITHIN = 9;",
+  "unit": [
+   "src/lib/__tests__/entry-standing.test.ts"
+  ]
+ },
+ {
+  "what": "k2 one person within 1.1",
+  "file": "src/lib/domain/entry-member.ts",
+  "from": "ONE_PERSON_WITHIN = 10;",
+  "to": "ONE_PERSON_WITHIN = 11;",
+  "unit": [
+   "src/lib/__tests__/entry-standing.test.ts"
+  ]
+ },
+ {
+  "what": "k3 tenths taken without rounding: 8.3 less 7.3 is over 1",
+  "file": "src/lib/domain/entry-member.ts",
+  "from": "Math.abs(Math.round(says * 10) - Math.round(his * 10))",
+  "to": "Math.abs(says - his) * 10",
+  "unit": [
+   "src/lib/__tests__/entry-standing.test.ts"
+  ]
+ },
+ {
+  "what": "k4 a differing ID that is only copied from Members makes two people",
+  "file": "src/lib/domain/entry-member.ts",
+  "from": "compare(line.ghin, entry.ghin) === \"different\" && compare(entry.ghin, his.ghin) !== \"same\"",
+  "to": "compare(line.ghin, entry.ghin) === \"different\"",
+  "unit": [
+   "src/lib/__tests__/entry-standing.test.ts"
+  ]
+ },
+ {
+  "what": "k5 the member's ID is asked of the entry's own only",
+  "file": "src/lib/domain/entry-member.ts",
+  "from": "if (hisId === \"same\") return asHisMember(\"handicap ID\");",
+  "to": "if (hisId === \"same\" && entry.ghin) return asHisMember(\"handicap ID\");",
+  "unit": [
+   "src/lib/__tests__/entry-standing.test.ts"
+  ]
+ },
+ {
+  "what": "k6 a line with another member's ID beside a near entry is not named",
+  "file": "src/lib/domain/entry-member.ts",
+  "from": "(!entry.ghin && near(line, entry) ? { is: \"may be\", why: \"another's\", on } : { is: \"another\" })",
+  "to": "(!entry.ghin && near(line, entry) ? { is: \"another\" } : { is: \"another\" })",
+  "audit": [
+   "src/lib/__tests__/an-entry-list-is-compared-and-paired.audit.test.ts"
+  ]
+ },
+ {
+  "what": "k7 two emails that differ go in unnamed",
+  "file": "src/lib/domain/entry-member.ts",
+  "from": "number === \"different\" ? { is: \"another\" } : { is: \"may be\", why: \"emails\", on: \"email\" }",
+  "to": "number === \"different\" ? { is: \"another\" } : { is: \"another\" }",
+  "audit": [
+   "src/lib/__tests__/an-entry-list-is-compared-and-paired.audit.test.ts"
+  ]
+ },
+ {
+  "what": "k8 one email with two handicap IDs is only counted",
+  "file": "src/lib/domain/csv-signups.ts",
+  "from": "return { skip: \"left-out\", because: \"same-email\", told: [{ say: \"same-email\", as: inField ? \"field\" : \"entry\" }] };",
+  "to": "return { skip: \"duplicate\" };",
+  "audit": [
+   "src/lib/__tests__/an-entry-list-is-compared-and-paired.audit.test.ts"
+  ]
+ },
+ {
+  "what": "k9 an entry filed under nobody lends the line's email",
+  "file": "src/lib/domain/entry-member.ts",
+  "from": "entry.member ?? { ghin: \"\", memberNumber: \"\", email: \"\" }",
+  "to": "entry.member ?? { ghin: \"\", memberNumber: \"\", email: line.email }",
+  "unit": [
+   "src/lib/__tests__/entry-standing.test.ts"
+  ]
+ },
+ {
+  "what": "k10 the pairing is dropped",
+  "file": "src/lib/domain/entry-member.ts",
+  "from": "answer.is === \"may be\" && answer.why === \"shared\" && near(line, entry)",
+  "to": "answer.is === \"may be\" && answer.why === \"name\" && near(line, entry)",
+  "unit": [
+   "src/lib/__tests__/entry-standing.test.ts"
+  ]
+ },
+ {
+  "what": "k11 the ceiling is dropped",
+  "file": "src/lib/domain/entry-member.ts",
+  "from": "const goesIn = anotherGolfer(l) || places > 0;",
+  "to": "const goesIn = anotherGolfer(l) || places > -99;",
+  "unit": [
+   "src/lib/__tests__/entry-standing.test.ts"
+  ]
+ },
+ {
+  "what": "k12 one entry answers for two lines",
+  "file": "src/lib/domain/entry-member.ts",
+  "from": "if (answers.has(line) || answered.has(entry)) continue;",
+  "to": "if (answers.has(line)) continue;",
+  "unit": [
+   "src/lib/__tests__/entry-standing.test.ts"
+  ]
+ },
+ {
+  "what": "k13 pairs are taken as they come, not the nearest first",
+  "file": "src/lib/domain/entry-member.ts",
+  "from": ".sort((a, b) => byValues(a.rank, b.rank));",
+  "to": ".sort(() => 0);",
+  "unit": [
+   "src/lib/__tests__/entry-standing.test.ts"
+  ]
+ },
+ {
+  "what": "k14 two different emails are paired",
+  "file": "src/lib/domain/entry-member.ts",
+  "from": "answer.why === \"shared\" && near(line, entry)",
+  "to": "(answer.why === \"shared\" || answer.why === \"emails\") && near(line, entry)",
+  "unit": [
+   "src/lib/__tests__/entry-standing.test.ts"
+  ]
+ },
+ {
+  "what": "k15 one on another member number is counted there",
+  "file": "src/lib/domain/entry-member.ts",
+  "from": "entries.filter((e) => !e.member?.memberNumber || e.member.memberNumber === number)",
+  "to": "entries.filter((e) => !e.member?.memberNumber || number !== \"\")",
+  "unit": [
+   "src/lib/__tests__/entry-standing.test.ts"
+  ]
+ },
+ {
+  "what": "k16 two lines of one file on a shared number are one",
+  "file": "src/lib/domain/entry-member.ts",
+  "from": "if (number === \"silent\" || shared) return \"name\";",
+  "to": "if (number === \"silent\") return \"name\";",
+  "unit": [
+   "src/lib/__tests__/entry-standing.test.ts"
+  ]
+ },
+ {
+  "what": "k17 Members is read after the lines have been put on it",
+  "file": "src/app/actions/tournament.ts",
+  "from": "needsPhone, members }, choices)",
+  "to": "needsPhone, members: onMembers(roster) }, choices)",
+  "audit": [
+   "src/lib/__tests__/an-entry-list-is-compared-and-paired.audit.test.ts"
+  ]
+ },
+ {
+  "what": "k18 the member's handicap is compared, not the entry's",
+  "file": "src/app/actions/tournament.ts",
+  "from": "      ...p,\n      onNoTees: p.teeId === null,",
+  "to": "      ...p,\n      handicap: roster.find((m) => m.id === p.memberId)?.handicap ?? p.handicap,\n      onNoTees: p.teeId === null,",
+  "audit": [
+   "src/lib/__tests__/an-entry-list-is-compared-and-paired.audit.test.ts"
+  ]
+ },
+ {
+  "what": "k19 one email with two IDs is said where nobody entered has an ID",
+  "file": "src/lib/domain/csv-signups.ts",
+  "from": "if (line.ghin && ids.length > 0 && !ids.includes(line.ghin))",
+  "to": "if (line.ghin && !ids.includes(line.ghin))",
+  "audit": [
+   "src/lib/__tests__/an-entry-list-is-compared-and-paired.audit.test.ts"
+  ]
+ },
+ {
+  "what": "k20 no. 11 is said of a line with no ID",
+  "file": "src/lib/domain/csv-signups.ts",
+  "from": "if (line.ghin && ids.length > 0 && !ids.includes(line.ghin))",
+  "to": "if (ids.length > 0 && !ids.includes(line.ghin))",
+  "audit": [
+   "src/lib/__tests__/an-entry-list-is-compared-and-paired.audit.test.ts"
+  ]
+ },
+ {
+  "what": "k21 one who withdrew is asked about after \"may be\"",
+  "file": "src/lib/domain/csv-signups.ts",
+  "from": "if (him) return isHim(l, him, entries);",
+  "to": "if (him && !him.entry.left) return isHim(l, him, entries);",
+  "audit": [
+   "src/lib/__tests__/an-entry-list-is-compared-and-paired.audit.test.ts"
+  ]
+ },
+ {
+  "what": "k22 Put back is said beside another of the name in the field",
+  "file": "src/lib/domain/csv-signups.ts",
+  "from": "putBack: how === \"withdrawn\" && !others.some((e) => e !== entry && !e.left)",
+  "to": "putBack: how === \"withdrawn\"",
+  "audit": [
+   "src/lib/__tests__/an-entry-list-is-compared-and-paired.audit.test.ts"
+  ]
+ },
+ {
+  "what": "k23 the handicap is said of one who withdrew",
+  "file": "src/lib/domain/csv-signups.ts",
+  "from": "if (entry.left) return hasGone(entry, entry.left, others, !forCertain);",
+  "to": "if (entry.left) return { ...hasGone(entry, entry.left, others, !forCertain), told: [...(hasGone(entry, entry.left, others, !forCertain).told ?? []), ...handicapDiffers(line, entry)] };",
+  "audit": [
+   "src/lib/__tests__/an-entry-list-is-compared-and-paired.audit.test.ts"
+  ]
+ },
+ {
+  "what": "k24 a guest's email is compared",
+  "file": "src/lib/domain/csv-signups.ts",
+  "from": "email: addressKey(entryEmail),",
+  "to": "email: addressKey(email),",
+  "audit": [
+   "src/lib/__tests__/an-entry-list-is-compared-and-paired.audit.test.ts"
+  ]
+ },
+ {
+  "what": "k25 the mobile is asked before who he is",
+  "file": "src/lib/domain/csv-signups.ts",
+  "from": "if (him) return isHim(l, him, entries);",
+  "to": "if (l.noMobile) return { skip: \"invalid\", because: \"no-mobile\" };\n    if (him) return isHim(l, him, entries);",
+  "audit": [
+   "src/lib/__tests__/an-entry-list-is-compared-and-paired.audit.test.ts"
+  ]
+ },
+ {
+  "what": "k26 a line with no mobile holds a place on the number",
+  "file": "src/lib/domain/entry-member.ts",
+  "from": "if (goesIn && !l.noMobile) places -= 1;",
+  "to": "if (goesIn) places -= 1;",
+  "unit": [
+   "src/lib/__tests__/entry-standing.test.ts"
+  ]
+ },
+ {
+  "what": "m1 a copy is kept by its place in the file",
+  "file": "src/lib/domain/entry-member.ts",
+  "from": ".sort((a, b) => byValues(keptFirst(a), keptFirst(b)))",
+  "to": ".sort(() => 0)",
+  "unit": [
+   "src/lib/__tests__/entry-standing.test.ts"
+  ]
+ },
+ {
+  "what": "m2 the farthest does not go in first",
+  "file": "src/lib/domain/entry-member.ts",
+  "from": "[anotherGolfer(l) ? 0 : 1, -howFar(l), ...lineValues(l)]",
+  "to": "[anotherGolfer(l) ? 0 : 1, howFar(l), ...lineValues(l)]",
+  "unit": [
+   "src/lib/__tests__/entry-standing.test.ts"
+  ]
+ },
+ {
+  "what": "m3 a blank handicap is a 0",
+  "file": "src/lib/domain/entry-member.ts",
+  "from": "const [his, says] = [entryIndex(entry), lineIndex(line, entry)];",
+  "to": "const [his, says] = [entryIndex({ ...entry, handicapSource: \"manual\" }), lineIndex(line, entry)];",
+  "unit": [
+   "src/lib/__tests__/entry-standing.test.ts"
+  ]
+ },
+ {
+  "what": "m4 nine holes are not made eighteen",
+  "file": "src/lib/domain/entry-member.ts",
+  "from": "const [his, says] = [entryIndex(entry), lineIndex(line, entry)];",
+  "to": "const [his, says] = [entryIndex({ ...entry, handicapType: \"18\" }), lineIndex(line, entry)];",
+  "unit": [
+   "src/lib/__tests__/entry-standing.test.ts"
+  ]
+ },
+ {
+  "what": "m5 a handicap that is not the entry's is not said",
+  "file": "src/lib/domain/csv-signups.ts",
+  "from": "return here === null || here === there ? [] : ",
+  "to": "return here === null || here !== there ? [] : ",
+  "audit": [
+   "src/lib/__tests__/an-entry-list-is-compared-and-paired.audit.test.ts"
+  ]
+ },
+ {
+  "what": "m6 what went in beside whom is not said after the import",
+  "file": "src/app/actions/tournament.ts",
+  "from": "...(beside ? { besideSaid: [beside] } : {}),",
+  "to": "...(beside ? {} : {}),",
+  "audit": [
+   "src/lib/__tests__/an-entry-list-is-compared-and-paired.audit.test.ts"
+  ]
+ },
+ {
+  "what": "m7 the import tells what the first reading said, not the one under the lock",
+  "file": "src/app/actions/tournament.ts",
+  "from": "...namedLines(did, \"import\", allHaveAPlace, published),",
+  "to": "...namedLines(plan, \"import\", allHaveAPlace, published),",
+  "audit": [
+   "src/lib/__tests__/an-entry-list-is-compared-and-paired.audit.test.ts"
+  ]
+ },
+ {
+  "what": "m8 a line left out at the start is said by the lock to have gone in",
+  "file": "src/lib/domain/csv-signups.ts",
+  "from": "(!p.skip && before[i].skip ? before[i] : p)",
+  "to": "(!p.skip && before[i].skip ? p : p)",
+  "audit": [
+   "src/lib/__tests__/an-entry-list-is-compared-and-paired.audit.test.ts"
+  ]
+ },
+ {
+  "what": "m9 Check the list does not show why a line is left out",
+  "file": "src/components/RegistrationClient.tsx",
+  "from": "[...(preview.leftOutSaid ?? []), ...(preview.oneNumber ?? [])]",
+  "to": "[...(preview.oneNumber ?? [])]",
+  "unit": [
+   "src/lib/__tests__/an-entry-list-with-no-answer-may-have-gone-in.test.tsx"
+  ]
+ },
+ {
+  "what": "m10 the answer does not show why a line was left out",
+  "file": "src/components/EntryListAnswer.tsx",
+  "from": "[...(result.leftOutSaid ?? []), ...(result.besideSaid ?? []), ",
+  "to": "[...(result.besideSaid ?? []), ",
+  "unit": [
+   "src/lib/__tests__/who-was-left-out-is-said.test.tsx"
+  ]
+ },
+ {
+  "what": "m11 made a guest, what turns on his ID is gone too",
+  "file": "src/components/RegistrationClient.tsx",
+  "from": "(r.standing !== \"guest\" || !turnsOnHisEmail(r.besideOne))",
+  "to": "(r.standing !== \"guest\")",
+  "unit": [
+   "src/lib/__tests__/an-entry-list-with-no-answer-may-have-gone-in.test.tsx"
+  ]
+ },
+ {
+  "what": "m12 an email is said to make two people of one handicap ID",
+  "file": "src/lib/domain/left-out-words.ts",
+  "from": "lines.on === \"handicap ID\"\n",
+  "to": "lines.on === \"email\"\n",
+  "unit": [
+   "src/lib/__tests__/csv-delimiter.test.ts"
+  ]
+ },
+ {
+  "what": "m13 two whose 12,4 ran into the ID are one row of the name",
+  "file": "src/lib/domain/csv-signups.ts",
+  "from": "!(twoAreHeld(l.who) || (l.idLost && o.idLost))",
+  "to": "!twoAreHeld(l.who)",
+  "unit": [
+   "src/lib/__tests__/entry-standing.test.ts"
+  ]
+ },
+ {
+  "what": "m14 a line on the list twice is said to have the same number",
+  "file": "src/lib/domain/csv-signups.ts",
+  "from": "if (him) return l.twiceWritten ? { skip: \"duplicate\", because: \"listed-twice\" } : ",
+  "to": "if (him) return ",
+  "unit": [
+   "src/lib/__tests__/entry-standing.test.ts"
+  ]
+ },
+ {
+  "what": "m15 a line whose comma ran into the next cell is not told of it beside the mobile",
+  "file": "src/lib/domain/csv-signups.ts",
+  "from": "...(l.comma ? { comma: l.comma } : {})",
+  "to": "...(l.comma ? {} : {})",
+  "audit": [
+   "src/lib/__tests__/import-names-what-it-could-not-read.audit.test.ts"
+  ]
+ },
+ {
+  "what": "m16 the importer lets in a second entry with the same email of the same name",
+  "file": "src/lib/domain/csv-signups.ts",
+  "from": "if (l.email && !isIn.get(l)) {",
+  "to": "if (l.email) isIn.set(l, null);\n    if (l.email && !isIn.get(l)) {",
+  "unit": [
+   "src/lib/__tests__/sweep-duplicate-players.test.ts"
+  ]
+ },
+ {
+  "what": "51 a line left out by the handicap alone uses up the father's entry, and his own line puts him in twice",
+  "file": "src/lib/domain/entry-member.ts",
+  "from": "if (him && him.by !== \"not Members'\") answered.add(him.entry);",
+  "to": "if (him) answered.add(him.entry);",
+  "unit": [
+   "src/lib/__tests__/entry-standing.test.ts"
+  ]
+ },
+ {
+  "what": "52 the ID typed is the one Members gives the first, and the way out asks for \"a\" handicap ID, not \"their own\"",
+  "file": "src/lib/domain/entry-member.ts",
+  "from": "`${typedHis ? \"their own\" : \"a\"} handicap ID`",
+  "to": "`${typedHis ? \"a\" : \"a\"} handicap ID`",
+  "unit": [
+   "src/lib/__tests__/who-was-left-out-is-said.test.tsx"
+  ]
+ },
+ {
+  "what": "53 the ID typed is the entry's own, and it is said as one Members gives the name",
+  "file": "src/lib/domain/entry-member.ts",
+  "from": "if (typedHis && idKey(entered.ownGhin)) return",
+  "to": "if (typedHis && idKey(entered.ownGhin) === \"7\") return",
+  "unit": [
+   "src/lib/__tests__/who-was-left-out-is-said.test.tsx"
+  ]
+ },
+ {
+  "what": "54 one withdrawn, or disqualified, whose own ID was typed is said \"under that name\"",
+  "file": "src/app/actions/tournament.ts",
+  "from": "itsOwnId ? `with handicap ID ${cleanGhin}` : \"under that name\"",
+  "to": "itsOwnId ? \"under that name\" : \"under that name\"",
+  "audit": [
+   "src/lib/__tests__/entries-doors-two-of-one-name.audit.test.ts"
+  ]
+ },
+ {
+  "what": "55 lines with no email beside an entry: more than three are named",
+  "file": "src/lib/domain/left-out-words.ts",
+  "from": "const NO_EMAIL_IN_SIGHT = 3;",
+  "to": "const NO_EMAIL_IN_SIGHT = 9;",
+  "unit": [
+   "src/lib/__tests__/csv-delimiter.test.ts"
+  ]
+ },
+ {
+  "what": "56 published, the way out still says remove one",
+  "file": "src/lib/domain/left-out-words.ts",
+  "from": "`${published ? \"withdraw\" : \"remove\"} one on Entries`",
+  "to": "`${published ? \"remove\" : \"remove\"} one on Entries`",
+  "unit": [
+   "src/lib/__tests__/csv-delimiter.test.ts"
+  ]
+ },
+ {
+  "what": "57 the import's answer does not know the tournament is published",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  const published = launchedForWithdrawal(event);",
+  "to": "  const published = launchedForWithdrawal(event) && !event.id;",
+  "audit": [
+   "src/lib/__tests__/an-entry-list-is-compared-and-paired.audit.test.ts"
+  ]
+ },
+ {
+  "what": "58 Check the list on the screen does not know it",
+  "file": "src/components/RegistrationClient.tsx",
+  "from": "\"check\", !!underWay);",
+  "to": "\"check\", !underWay && !!underWay);",
+  "unit": [
+   "src/lib/__tests__/an-entry-list-with-no-answer-may-have-gone-in.test.tsx"
+  ]
+ },
+ {
+  "what": "59 a guest's line that gives an email is called a line with no email",
+  "file": "src/lib/domain/csv-signups.ts",
+  "from": "why === \"name\" && line.plan.emailDropped",
+  "to": "why === \"name\" && !line.plan.name && line.plan.emailDropped",
+  "audit": [
+   "src/lib/__tests__/an-entry-list-is-compared-and-paired.audit.test.ts"
+  ]
+ },
+ {
+  "what": "60 Check the list's sentence on one member number does not know it is published",
+  "file": "src/app/actions/tournament.ts",
+  "from": "\"check\", allHaveAPlace, launchedForWithdrawal(event))",
+  "to": "\"check\", allHaveAPlace, !event.id)",
+  "audit": [
+   "src/lib/__tests__/an-entry-list-is-compared-and-paired.audit.test.ts"
+  ]
+ },
+ {
+  "what": "61 The handicap ID or member number the entry has only from its member differs from the line's, and that alone makes the line another person: twelve new IDs double the field, and the son filed under his father is in twice",
+  "file": "src/lib/domain/entry-member.ts",
+  "from": "(near(line, entry) ? { is: \"same\", by: \"not Members'\", on } : { is: \"may be\", why: \"other value\", on });",
+  "to": "({ is: \"another\" });",
+  "audit": [
+   "src/lib/__tests__/an-entry-list-sent-again-enters-nobody-twice.audit.test.ts"
+  ],
+  "row": [
+   "twelve with old IDs in Members, and a list of twelve new ones: 12, and the ones left out are named",
+   "twelve with old member numbers in Members, and a list of twelve new ones: 12, and the ones left out are named",
+   "the son is in by his name at 20.1, filed under his father; then the full list with both and their IDs, (both orders): 2, nobody is in twice, and they are named"
+  ]
+ },
+ {
+  "what": "62 A line with the entry's own handicap ID and another member number than its member's is read as another person",
+  "file": "src/lib/domain/entry-member.ts",
+  "from": "if (compare(line.ghin, entry.ghin) === \"same\") return { is: \"same\", by: \"own\", on: \"handicap ID\" };",
+  "to": "if (compare(line.ghin, entry.ghin) === \"same\") return number === \"different\" ? { is: \"another\" } : { is: \"same\", by: \"own\", on: \"handicap ID\" };",
+  "audit": [
+   "src/lib/__tests__/an-entry-list-sent-again-enters-nobody-twice.audit.test.ts"
+  ],
+  "row": [
+   "the same own ID with a changed member number, for all twelve: 12, and the ones left out are named",
+   "the same own ID with a changed member number: the field is right, ...",
+   "the same own ID with a changed member number, 7.7 apart: the field is right, ..."
+  ]
+ },
+ {
+  "what": "63 The two handicaps are compared as they come, not in whole tenths, so 1.0 apart can read as more than 1.0. (13.4 less 12.4 is exactly 1 in JavaScript and cannot catch this; 8.3 less 7.3 is 1.0000000000000009 and does)",
+  "file": "src/lib/domain/entry-member.ts",
+  "from": "Math.abs(Math.round(says * 10) - Math.round(his * 10));",
+  "to": "Math.abs(says - his) * 10;",
+  "audit": [
+   "src/lib/__tests__/an-entry-list-sent-again-enters-nobody-twice.audit.test.ts"
+  ],
+  "row": [
+   "8.3 in the field, 7.3 on the line (apart: 1.0): 1, named, and the same line again changes nothing"
+  ]
+ },
+ {
+  "what": "64 The limit is under 1.0 instead of 1.0 and under, so 13.4 against 12.4 is two people",
+  "file": "src/lib/domain/entry-member.ts",
+  "from": "(tenthsApart(line, entry) ?? 0) <= ONE_PERSON_WITHIN;",
+  "to": "(tenthsApart(line, entry) ?? 0) < ONE_PERSON_WITHIN;",
+  "audit": [
+   "src/lib/__tests__/an-entry-list-sent-again-enters-nobody-twice.audit.test.ts"
+  ],
+  "row": [
+   "12.4 in the field, 13.4 on the line (apart: 1.0): 1, named, and the same line again changes nothing"
+  ]
+ },
+ {
+  "what": "65 The line's handicap is compared with the one on the member's record instead of the entry's",
+  "file": "src/app/actions/tournament.ts",
+  "from": "member: { select: { email: true, ghin: true, memberNumber: true } } },\n  });\ntype FieldToJudge",
+  "to": "member: { select: { email: true, ghin: true, memberNumber: true, handicap: true } } },\n  }).then((f) => f.map((p) => (p.member ? { ...p, handicap: p.member.handicap } : p)));\ntype FieldToJudge",
+  "audit": [
+   "src/lib/__tests__/an-entry-list-sent-again-enters-nobody-twice.audit.test.ts"
+  ],
+  "row": [
+   "the entry's handicap is the one that counts, whatever stands on Members by then"
+  ]
+ },
+ {
+  "what": "an unclosed quote no longer refuses the file",
+  "file": "src/lib/csv.ts",
+  "from": "  if (table.broken === null) return null;",
+  "to": "  if (table.broken === null || String(\"\").length === 0) return null;",
+  "unit": [
+   "src/lib/__tests__/csv-delimiter.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/import-names-what-it-could-not-read.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a line is named by its place among the rows, not by its line in the file",
+  "file": "src/lib/csv.ts",
+  "from": "    lines: data.map((r) => r.line),",
+  "to": "    lines: data.map((r, i) => (r.line > 0 ? ((i + 2) as LineNo) : r.line)),",
+  "unit": [
+   "src/lib/__tests__/csv-delimiter.test.ts"
+  ]
+ },
+ {
+  "what": "Windows-1252 is tried before UTF-8",
+  "file": "src/lib/file-text.ts",
+  "from": "  const known = strictly(bytes, marked ?? \"utf-8\");",
+  "to": "  const known = strictly(bytes, marked ?? \"windows-1252\");",
+  "unit": [
+   "src/lib/__tests__/file-text.test.ts"
+  ]
+ },
+ {
+  "what": "a zero in the text is let through",
+  "file": "src/lib/file-text.ts",
+  "from": "/[\\0\\u0080-\\u009F]/.test(text)",
+  "to": "/[\\u0080-\\u009F]/.test(text)",
+  "unit": [
+   "src/lib/__tests__/file-text.test.ts"
+  ]
+ },
+ {
+  "what": "a letter already lost passes the server",
+  "file": "src/lib/csv.ts",
+  "from": "  if (broken || table.lost === null) return broken;",
+  "to": "  if (broken || table.lost === null || String(\"\").length === 0) return broken;",
+  "unit": [
+   "src/lib/__tests__/csv-delimiter.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/import-names-what-it-could-not-read.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Members reads the file as UTF-8 whatever it is",
+  "file": "src/components/RosterClient.tsx",
+  "from": "await importCsvMembers(read.text)",
+  "to": "await importCsvMembers(await file.text())",
+  "unit": [
+   "src/lib/__tests__/importer-parity.test.ts"
+  ],
+  "spec": "e2e/members.spec.ts",
+  "grep": "saved on Windows keeps the letters",
+  "project": "desktop"
+ },
+ {
+  "what": "Yes is a name",
+  "file": "src/lib/csv.ts",
+  "from": "standingWritten(value, \"guestFlag\") !== null ? \"nothing\"",
+  "to": "standingWritten(value, \"guestFlag\") !== null && String(\"\").length > 0 ? \"nothing\"",
+  "unit": [
+   "src/lib/__tests__/csv-delimiter.test.ts"
+  ]
+ },
+ {
+  "what": "a line with two different names is not said",
+  "file": "src/lib/csv.ts",
+  "from": "people.flatMap((l) => (l.other ?",
+  "to": "people.flatMap((l) => (l.other && String(\"\").length > 0 ?",
+  "unit": [
+   "src/lib/__tests__/csv-delimiter.test.ts"
+  ]
+ },
+ {
+  "what": "a total is a player",
+  "file": "src/lib/csv.ts",
+  "from": "is: addsUp(table, row, name) ?",
+  "to": "is: addsUp(table, row, name) && String(\"\").length > 0 ?",
+  "unit": [
+   "src/lib/__tests__/csv-delimiter.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/import-names-what-it-could-not-read.audit.test.ts"
+  ],
+  "spec": "e2e/import-refuses-a-doubled-column.spec.ts",
+  "grep": "a total at the foot",
+  "project": "desktop"
+ },
+ {
+  "what": "a casual round counts lines and not people",
+  "file": "src/app/actions/tournament.ts",
+  "from": "casualRoundFull(event, peopleIn(table))",
+  "to": "casualRoundFull(event, Math.max(table.rows.length, peopleIn(table)))",
+  "audit": [
+   "src/lib/__tests__/import-names-what-it-could-not-read.audit.test.ts"
+  ]
+ },
+ {
+  "what": "what follows a name is turned round with it: jr smith",
+  "file": "src/lib/domain/entry-member.ts",
+  "from": "    if (AFTER_A_NAME.has(undotted(part)) || AFTER_A_FIRM.has(undotted(part))) {",
+  "to": "    if (String(\"\").length > 0 && (AFTER_A_NAME.has(undotted(part)) || AFTER_A_FIRM.has(undotted(part)))) {",
+  "unit": [
+   "src/lib/__tests__/entry-member.test.ts"
+  ]
+ },
+ {
+  "what": "Hale, Ann and Ann Hale are two people",
+  "file": "src/lib/domain/entry-member.ts",
+  "from": "  if (parts.length === 0 || parts.length > 2) return typed;",
+  "to": "  if (parts.length === 0 || parts.length > 1) return typed;",
+  "unit": [
+   "src/lib/__tests__/entry-member.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/member-import-names-what-it-leaves.audit.test.ts"
+  ]
+ },
+ {
+  "what": "9 or 18 holes in two columns is guessed",
+  "file": "src/lib/csv.ts",
+  "from": "    const what = NEVER_GUESSED[field];",
+  "to": "    const what = field === \"handicapType\" ? undefined : NEVER_GUESSED[field];",
+  "audit": [
+   "src/lib/__tests__/import-warns-of-duplicate-columns.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Entries does not name the columns it ignored",
+  "file": "src/app/actions/tournament.ts",
+  "from": "    ignored: unknownColumns.length > 0 ?",
+  "to": "    ignored: unknownColumns.length > 0 && String(\"\").length > 0 ?",
+  "audit": [
+   "src/lib/__tests__/import-warns-of-duplicate-columns.audit.test.ts"
+  ]
+ },
+ {
+  "what": "12,40 under Phone is read as 12 and a phone of 40",
+  "file": "src/lib/csv.ts",
+  "from": "!/^\\d{1,2}$/.test(next)) continue;",
+  "to": "!/^\\d$/.test(next)) continue;",
+  "unit": [
+   "src/lib/__tests__/csv-delimiter.test.ts"
+  ]
+ },
+ {
+  "what": "people on lines shorter than the heading are swallowed without a word",
+  "file": "src/lib/csv.ts",
+  "from": "    return own.length > 1 && nameFrom(",
+  "to": "    return String(\"\").length > 0 && own.length > 1 && nameFrom(",
+  "unit": [
+   "src/lib/__tests__/csv-delimiter.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/import-names-what-it-could-not-read.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a heading of semicolons with an open quote is read as commas",
+  "file": "src/lib/csv.ts",
+  "from": "    if (!(\"broken\" in heading) && isBlank(heading)) continue;",
+  "to": "    if (\"broken\" in heading) break;\n    if (isBlank(heading)) continue;",
+  "unit": [
+   "src/lib/__tests__/csv-delimiter.test.ts"
+  ]
+ },
+ {
+  "what": "one digit under Notes on a full line is not asked about",
+  "file": "src/lib/csv.ts",
+  "from": "if (short || (under !== null && NEVER_ONE_DIGIT.has(under))) return",
+  "to": "if (short) return",
+  "unit": [
+   "src/lib/__tests__/csv-delimiter.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/import-names-what-it-could-not-read.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a figure under 9 or 18 holes is asked about, and two digits under anything",
+  "file": "src/lib/csv.ts",
+  "from": "    if (under === \"handicapType\" || next.length > 1) continue;\n",
+  "to": "    if (next.length > 2) continue;\n",
+  "unit": [
+   "src/lib/__tests__/csv-delimiter.test.ts"
+  ]
+ },
+ {
+  "what": "on Entries she is told to import the line again, which skips her",
+  "file": "src/app/actions/tournament.ts",
+  "from": "commaHandicapsSay(commasEntered, \"entries\")",
+  "to": "commaHandicapsSay(commasEntered, \"members\")",
+  "audit": [
+   "src/lib/__tests__/import-names-what-it-could-not-read.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a guest's entry is said to have an Email box",
+  "file": "src/app/actions/tournament.ts",
+  "from": "emailBox: !isGuest(p) && (",
+  "to": "emailBox: (String(\"a\").length > 0) && (",
+  "audit": [
+   "src/lib/__tests__/entries-doors-two-of-one-name.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the 4 of an unquoted 12,4 is a second phone, and the file is refused",
+  "file": "src/lib/csv.ts",
+  "from": "holdsAnything(field, written(row, i))",
+  "to": "holdsAnything(field, row[i] ?? \"\")",
+  "unit": [
+   "src/lib/__tests__/csv-delimiter.test.ts"
+  ]
+ },
+ {
+  "what": "job e 15, re-aimed: a line that is only a name enters beside her entry with an email",
+  "file": "src/lib/domain/csv-signups.ts",
+  "from": "(line.onlyAName ? named.find((e) => e.email) : undefined)",
+  "to": "(line.onlyAName && String(\"\").length > 0 ? named.find((e) => e.email) : undefined)",
+  "unit": [
+   "src/lib/__tests__/entry-standing.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/entries-doors-two-of-one-name.audit.test.ts",
+   "src/lib/__tests__/an-entry-list-stopped-or-sent-twice.audit.test.ts"
+  ]
+ },
+ {
+  "what": "job e 16, re-aimed: the first line of a name in a file enters, whichever has the email",
+  "file": "src/lib/domain/csv-signups.ts",
+  "from": ".some((o) => l.onlyAName || ![null, \"name\"]",
+  "to": ".some((o) => (l.onlyAName && String(\"\").length > 0) || ![null, \"name\"]",
+  "unit": [
+   "src/lib/__tests__/entry-standing.test.ts"
+  ]
+ },
+ {
+  "what": "job e 19, re-aimed: her own handicap ID with no email enters her a second time",
+  "file": "src/lib/domain/csv-signups.ts",
+  "from": "    if (him) return isHim(l, him, entries);",
+  "to": "    if (him && !(him.on === \"handicap ID\" && !l.email && him.entry.email)) return isHim(l, him, entries);",
+  "unit": [
+   "src/lib/__tests__/entry-standing.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/entries-doors-two-of-one-name.audit.test.ts"
+  ]
+ },
+ {
+  "what": "job e 24, re-aimed: an email and the entry's own handicap ID enter him a second time",
+  "file": "src/lib/domain/csv-signups.ts",
+  "from": "    if (him) return isHim(l, him, entries);",
+  "to": "    if (him && !(him.on === \"handicap ID\" && l.email && !him.entry.email)) return isHim(l, him, entries);",
+  "unit": [
+   "src/lib/__tests__/entry-standing.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/entries-doors-two-of-one-name.audit.test.ts"
+  ]
+ },
+ {
+  "what": "job e 25, re-aimed: both will be in the field, and nobody is told",
+  "file": "src/app/actions/tournament.ts",
+  "from": "...(besideOne ? { besideOne } : {}),",
+  "to": "...(besideOne && String(\"\").length > 0 ? { besideOne } : {}),",
+  "audit": [
+   "src/lib/__tests__/entries-doors-two-of-one-name.audit.test.ts"
+  ]
+ },
+ {
+  "what": "job e 27, re-aimed: a line made a guest is still said to be in the field beside the other",
+  "file": "src/components/RegistrationClient.tsx",
+  "from": "(r.standing !== \"guest\" || !turnsOnHisEmail(r.besideOne))",
+  "to": "(r.standing !== \"guest\" || !turnsOnHisEmail(r.besideOne) || r.row >= 0)",
+  "unit": [
+   "src/lib/__tests__/an-entry-list-with-no-answer-may-have-gone-in.test.tsx"
+  ]
+ },
+ {
+  "what": "job e 29, re-aimed: both are said to be in the field when one will wait for a place",
+  "file": "src/lib/domain/csv-signups.ts",
+  "from": "inField: p.besideOne.inField && allHaveAPlace }",
+  "to": "inField: p.besideOne.inField || (p.besideOne.inField && allHaveAPlace) }",
+  "audit": [
+   "src/lib/__tests__/entries-doors-two-of-one-name.audit.test.ts"
+  ]
+ }
+]
