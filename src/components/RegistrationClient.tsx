@@ -128,6 +128,7 @@ interface Signup {
   promotedAt?: string | null;
   /** "Don't show my name on public pages": signed out, they are "Player (name withheld)". */
   publicNameWithheld?: boolean;
+  sameNameAs?: string;
   /** As stored (`Player.standing`); read only through `entryStanding`. */
   standing?: string;
 }
@@ -2139,9 +2140,9 @@ export function RegistrationClient({
 /**
  * MEMBER OR GUEST, beside the name (no-email player identity, PR 1): "Member"
  * or "Guest", and "No email yet" for a member without one. Read through
- * `entryStanding`, so an entry made before A039 reads as a member.
+ * `entryStanding`, so an entry made before A039 reads as a member. And under them, that the name is in already.
  */
-function StandingTags({ p }: { p: { standing?: string; email?: string } }) {
+function StandingTags({ p }: { p: { standing?: string; email?: string; sameNameAs?: string } }) {
   const s = entryStanding(p);
   // Muted by its style, not the `text-muted` class: that class under a name is the home club's line.
   const tag = {
@@ -2160,6 +2161,7 @@ function StandingTags({ p }: { p: { standing?: string; email?: string } }) {
         {STANDING_TAG[s]}
       </span>
       {s === "member" && !(p.email ?? "").trim() && <span style={tag}>{NO_EMAIL_YET}</span>}
+      {p.sameNameAs && <div style={{ fontSize: 13, fontWeight: 600 }}><Icon name="warning" /> {GUEST_WORDS.sameName(p.sameNameAs)}</div>}
     </>
   );
 }

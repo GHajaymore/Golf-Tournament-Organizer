@@ -120,16 +120,18 @@ export default async function RegistrationPage() {
   const zone = await zoneOfEvent(session.eventId);
   const formatting = await formattingForEvent(session.eventId);
   const inField = state.players.filter((p) => p.status === "confirmed" || p.status === "waitlisted");
+  const keyOf = new Map(state.players.map((p) => [p.id, personKey(p.name)]));
+  /** Another entry of this name: said beside the name in every list (QA, 30 Dec 2026), because the entry link tells the entrant nothing. */
+  const sameNameAs = (p: { id: string }) => inField.find((q) => q.id !== p.id && keyOf.get(q.id) === keyOf.get(p.id))?.name ?? "";
   const guestRows = waitingGuests.map((g) => {
     const pass = guestPasses.find((x) => x.playerId === g.id);
-    const same = inField.find((p) => personKey(p.name) === personKey(g.name));
     return {
       id: g.id,
       name: g.name,
       askedAt: pass ? clubClock(pass.createdAt, zone, formatting.locale) : "",
       invitedBy: pass?.entryNote ?? "",
       declared: g.handicapSource === "none" ? "" : indexFigure(g.handicap),
-      sameNameAs: same ? same.name : "",
+      sameNameAs: sameNameAs(g),
     };
   });
   // Asked of the one gate: a guest with no figure is refused here exactly when a playing round is scored net.
@@ -201,6 +203,7 @@ export default async function RegistrationPage() {
     publicNameWithheld: p.publicNameWithheld,
     // Member or guest, as stored (A039); the screen reads it through `entryStanding`.
     standing: p.standing,
+    sameNameAs: sameNameAs(p),
   });
 
   return (
