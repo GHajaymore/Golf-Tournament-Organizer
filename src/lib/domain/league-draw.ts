@@ -155,7 +155,7 @@ export interface WeekToDraw {
   open: { clubs: [string, string]; round: number }[];
   /** The matches drawn before that go. */
   discard: string[];
-  /** The matches that stay, because their meeting has a score or a pair recorded as not turning up. */
+  /** The matches that stay, because their meeting has a score, a hole picked up or a pair recorded as not turning up. */
   kept: number;
 }
 

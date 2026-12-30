@@ -17,8 +17,8 @@ async function leagueWeek(db: ScoreDb, eventId: string, stageId: string): Promis
   return played ? roundOrWeekLabel(event.stages, stageId, true) : null;
 }
 
-/** The pairs' cards of the week that are not on match `on`: the emptied ones, and every scored one read out, pair by pair, partners in order. */
-async function otherCards(db: ScoreDb, eventId: string, stageId: string, pairs: string[], on: string) {
+/** The pairs' cards of the week that are not on match `on`, or all of them: the emptied ones, and every scored one read out, pair by pair, partners in order. */
+async function otherCards(db: ScoreDb, eventId: string, stageId: string, pairs: string[], on?: string) {
   const cards = await db.teamScorecard.findMany({
     where: { eventId, stageId, teamId: { in: pairs }, team: { clubGroupId: { not: null } }, matchId: { not: on } },
     select: { id: true, teamId: true, playerId: true, strokes: true, pickedUp: true, team: { select: { name: true, members: { select: { playerId: true, position: true } } } } },
@@ -55,4 +55,11 @@ export async function leagueCardRefusal(db: ScoreDb, { eventId, round, teamId, o
     return `${week} has been drawn since you opened this page, so these scores were not saved. Write them down, open this page again, and enter them on the match if they are not there.`;
   const pair = (await sideNamesOf(eventId, [teamId], db)).get(teamId);
   return `${pair} has no match in ${week}, so these scores were not saved.${byPlayer ? " Keep them on paper, and ask the organizer." : ""}`;
+}
+
+/** Why a week is not drawn over scores already in it, or null: a new match is a new card. Asked under the event's lock, so none lands before the draw. */
+export async function scoresRefuseTheDraw(db: ScoreDb, eventId: string, stageId: string, pairs: string[]): Promise<string | null> {
+  const week = await leagueWeek(db, eventId, stageId);
+  const { list } = await otherCards(db, eventId, stageId, pairs);
+  return week && list ? `Nothing was drawn, because of scores already in ${week}: ${list}. Write them down. ${CLEAR_THEM} draw again, then enter the right scores.` : null;
 }

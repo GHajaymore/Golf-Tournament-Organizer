@@ -101,15 +101,17 @@ async function typesOnTheMatch(page: Page, l: League, matchId: string, who: { id
   }
 }
 
-/** The league table on Teams & pairs: a club's points, its last column. */
+/** The league table on Teams & pairs: a club's points, its last column. Opened again until it says them: a match is worked after its card is stored. */
 async function tableSays(page: Page, l: League, points: Record<string, number>) {
-  await page.goto(`/teams?round=${l.weekId}`);
-  const table = page.locator("table", { has: page.locator("th", { hasText: /^Played$/ }) }).first();
-  await expect(table, "there is no league table").toBeVisible();
-  for (const [club, own] of Object.entries(points)) {
-    const last = table.locator("tbody tr", { hasText: club }).locator("td").last();
-    expect(Number(await last.innerText()), `${club}'s points`).toBe(own);
-  }
+  await expect(async () => {
+    await page.goto(`/teams?round=${l.weekId}`);
+    const table = page.locator("table", { has: page.locator("th", { hasText: /^Played$/ }) }).first();
+    await expect(table, "there is no league table").toBeVisible({ timeout: 10_000 });
+    for (const [club, own] of Object.entries(points)) {
+      const last = table.locator("tbody tr", { hasText: club }).locator("td").last();
+      expect(Number(await last.innerText()), `${club}'s points`).toBe(own);
+    }
+  }).toPass({ timeout: 40_000 });
 }
 
 const aScreen = (browser: { newContext: (o: object) => Promise<BrowserContext> }, testInfo: TestInfo, baseURL: string) =>
@@ -160,8 +162,9 @@ test("a player types a card in a week that is not drawn, is told to write it on 
       await prisma.teamScorecard.create({ data: { eventId: l.eventId, stageId: l.weekId, teamId: pair.id, matchId, playerId: p.id, strokes: JSON.stringify(new Array(HOLES).fill(strokes)) } });
     }
     await typesOnTheMatch(phone, l, matchId, [{ id: ann.id, name: ann.name, strokes: 4 }]);
-    const { holes } = await prisma.match.findUniqueOrThrow({ where: { id: matchId }, select: { holes: true } });
-    expect((JSON.parse(holes) as string[]).slice(0, 5), "her save did not work the match").toEqual(new Array(5).fill("A"));
+    // Her card is stored first and the match is worked from it after, in the same press.
+    const worked = async () => (JSON.parse((await prisma.match.findUniqueOrThrow({ where: { id: matchId }, select: { holes: true } })).holes) as string[]).slice(0, 5);
+    await expect.poll(worked, { message: "her save did not work the match" }).toEqual(new Array(5).fill("A"));
     await tableSays(desk, l, { Ardlui: 1, Balfron: 0 });
     expect(errors).toEqual([]);
   } finally {

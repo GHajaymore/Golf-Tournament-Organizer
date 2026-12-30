@@ -31,6 +31,7 @@ import { takeBackAwardsWith } from "@/lib/services/confirm-again";
 import { IN_ORDER, matchInOrder, overThePresses, stampsOfTheClub } from "@/lib/services/save-order";
 import { holesIn } from "@/lib/domain/match-started-from";
 import { seatLatePair } from "@/lib/services/league-seat";
+import { scoresRefuseTheDraw } from "@/lib/services/league-side-card";
 import { unopposedThisWeek } from "@/lib/services/league-unopposed";
 import { leagueWeekPlan, type LeagueWeekPlan } from "@/lib/services/league-week";
 import type { ScopeLock } from "@/lib/domain/tournament-status";
@@ -1051,6 +1052,8 @@ export async function drawLeagueWeek(
     plan = await leagueWeekPlan(eventId, stageId, meetings, tx);
     const no = refusalOf(plan, scored);
     if (no) return no;
+    const inTheWay = await scoresRefuseTheDraw(tx, eventId, stageId, plan.draws.flatMap((d) => d.clubs.flatMap(plan.pairsOf)));
+    if (inTheWay) return { ok: false, error: inTheWay };
     if (plan.discard.length > 0) await tx.match.deleteMany({ where: { eventId, stageId, id: { in: plan.discard } } });
     // The round's length as it is NOW: its holes may have been changed while this waited (`changeRoundHoles`).
     const now = await tx.stage.findFirst({ where: { id: stageId, eventId }, select: { holes: true } });
