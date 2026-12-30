@@ -29,16 +29,18 @@ vi.mock("next/navigation", () => ({
 import RegistrationPage from "@/app/(app)/registration/page";
 import { enterThisTournament } from "@/app/actions/enter";
 import { registerForEvent } from "@/app/actions/register";
+import { addMembersToEvent } from "@/app/actions/roster";
 import { importCsvSignups } from "@/app/actions/tournament";
 import { wordsOnThePage } from "./drawn-words";
-import { MARK, asTheSecretary, at, cleanup, club, csv, provedAs, secretary, type Club } from "./entries-doors-fixtures";
+import { MARK, TOM, asTheSecretary, at, cleanup, club, csv, hold, provedAs, secretary, type Club } from "./entries-doors-fixtures";
 
 /**
  * A NAME THAT IS IN TWICE IS SAID ON ENTRIES (QA, 30 Dec 2026), on real rows.
  *
  * A list of names with no emails is imported and the entry link sent round. Somebody on the list enters by the link, or in one tap, with
  * their own email: they are let in as anybody is, and told what anybody is told. The secretary reads beside the name that it is there
- * already, as she does beside a guest waiting for approval. Names are one name as everywhere (`personKey`).
+ * already, as she does beside a guest waiting for approval. Names are one name as everywhere (`personKey`). So it is for two of one name
+ * who are in from her own lists and ticks, where the app lets both in.
  *
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/a-name-in-twice-is-said-on-entries.audit.test.ts
  */
@@ -78,23 +80,31 @@ async function byTheLink(c: Club, name: string) {
   return registerForEvent(c.token, { name, email, handicap: "12.4", handicapType: "18", phone: "" });
 }
 
-/** Entries as the secretary opens it: of each entry, its status and the name its row says it shares, or "". */
-async function entries(c: Club): Promise<Array<[name: string, status: string, sharedWith: string]>> {
+/** The rows of Entries as the secretary opens it: the field, the waiting list and those waiting for approval. */
+async function rowsDrawn(c: Club): Promise<string[]> {
   await asTheSecretary(jar, organizerId, c.eventId);
   type Part = ReactElement<Record<string, unknown>>;
   const parts = (node: unknown): Part[] =>
     Array.isArray(node) ? node.flatMap(parts) : !isValidElement(node) ? [] : [node as Part, ...parts((node.props as { children?: unknown }).children)];
   const screen = parts(await RegistrationPage()).find((p) => Array.isArray(p.props.confirmed) && Array.isArray(p.props.pendingEntries));
   if (!screen) throw new Error("STAGING: Entries draws no list of the field");
-  const drawn = renderToStaticMarkup(screen)
+  return renderToStaticMarkup(screen)
     .split("<tr")
     .slice(1)
-    .map((row) => row.split("</tr>")[0]);
+    .map((row) => wordsOnThePage(`<i${row.split("</tr>")[0]}`));
+}
+/** The name a row says it shares, or "". */
+const sharedWith = (row: string) => row.match(/Same name as (.*?), already in the field\./)?.[1] ?? "";
+const itself = (row: string) => row.replace(/Same name as .*? field\./, "");
+
+/** Of each entry: its status, and the name its row says it shares, or "". */
+async function entries(c: Club): Promise<Array<[name: string, status: string, sharedWith: string]>> {
+  const drawn = await rowsDrawn(c);
   const field = await prisma.player.findMany({ where: { eventId: c.eventId, status: { not: "withdrawn" } }, orderBy: { seed: "asc" }, select: { name: true, status: true } });
   return field.map((p) => {
-    const row = drawn.find((r) => wordsOnThePage(`<i${r}`).replace(/Same name as .*? field\./, "").includes(p.name));
+    const row = drawn.find((r) => itself(r).includes(p.name));
     if (!row) throw new Error(`STAGING: Entries draws no row for ${p.name}`);
-    return [p.name, p.status, wordsOnThePage(`<i${row}`).match(/Same name as (.*?), already in the field\./)?.[1] ?? ""];
+    return [p.name, p.status, sharedWith(row)];
   });
 }
 
@@ -159,5 +169,53 @@ describe("a name on the list, entered again by its owner", () => {
       [BO, "confirmed", ""],
       [ANN_TURNED, "confirmed", ""],
     ]);
+  });
+});
+
+describe("two of one name, in from the secretary's own lists and ticks: Entries says it beside every one of them", () => {
+  type Line = [handicap: string, id: string, no: string];
+  /** An organizer's own list, with Bo on it, who shares a name with nobody. */
+  const send = async (...lines: Line[]) => {
+    const r = await importCsvSignups(csv("name,handicap,handicap id,member number", ...lines.map((l) => [TOM, ...l].join(",")), `${BO},9,,`));
+    expect(r.error).toBeUndefined();
+  };
+  const start = async (label: string) => {
+    const c = await club(prisma, organizerId, `twice ${label}`, 40);
+    await asTheSecretary(jar, organizerId, c.eventId);
+    return c;
+  };
+  /** The handicap IDs in the field of that name, and what each of its rows on Entries says, and Bo's. */
+  async function said(c: Club) {
+    const inField = await prisma.player.findMany({ where: { eventId: c.eventId, name: TOM, status: "confirmed" }, select: { ghin: true } });
+    const rows = await rowsDrawn(c);
+    const of = (name: string) => rows.filter((r) => itself(r).includes(name)).map(sharedWith);
+    return { ids: inField.map((p) => p.ghin).sort(), tom: of(TOM), bo: of(BO) };
+  }
+
+  it("a father in by his name alone, then a line with no handicap and the son's own handicap ID: 2 in", async () => {
+    const c = await start("father and son");
+    await hold(prisma, c, { name: TOM, ghin: "7001", handicap: 12.4 });
+    await send(["12.4", "", ""]);
+    expect((await said(c)).ids, "STAGING: the father is not in by his name alone").toEqual([""]);
+    await hold(prisma, c, { name: TOM, ghin: "7002", handicap: 20.1 });
+    await send(["", "7002", ""]);
+    expect(await said(c)).toEqual({ ids: ["", "7002"], tom: [TOM, TOM], bo: [""] });
+  });
+
+  it("the son twice on one list, once with his handicap ID and member number and once with the number alone", async () => {
+    const c = await start("one list");
+    await hold(prisma, c, { name: TOM, ghin: "7001", memberNumber: "101", handicap: 12.4 });
+    await send(["20.1", "", ""]);
+    await hold(prisma, c, { name: TOM, ghin: "7002", memberNumber: "205", handicap: 20.1 });
+    await send(["12.4", "7001", "101"], ["20.1", "7002", "205"], ["20.1", "", "205"]);
+    expect(await said(c)).toEqual({ ids: ["", "", "7001"], tom: [TOM, TOM, TOM], bo: [""] });
+  });
+
+  it("two members with one name and one handicap ID, ticked in one press: 2 in", async () => {
+    const c = await start("one press");
+    await send();
+    const both = [await hold(prisma, c, { name: TOM, ghin: "7001", handicap: 12.4 }), await hold(prisma, c, { name: TOM, ghin: "7001", handicap: 12.4 })];
+    expect(await addMembersToEvent(both)).toMatchObject({ ok: true, added: 2 });
+    expect(await said(c)).toEqual({ ids: ["7001", "7001"], tom: [TOM, TOM], bo: [""] });
   });
 });
