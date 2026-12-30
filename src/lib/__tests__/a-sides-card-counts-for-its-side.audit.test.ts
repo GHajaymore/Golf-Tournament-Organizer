@@ -23,7 +23,7 @@ import { createSession, setActiveEvent } from "@/lib/auth";
 import { addContest, setContestEntrants, setContestWinners } from "@/app/actions/contests";
 import { disqualifyPlayer } from "@/app/actions/disqualify";
 import { setPotEntryMode } from "@/app/actions/money-setup";
-import { removeSignup, saveTeamScorecard, setEventStatus, setRoundClosed } from "@/app/actions/tournament";
+import { removeSignup, saveTeamScorecard, setEventStatus, setRoundClosed, setStageScoreInput } from "@/app/actions/tournament";
 import { moneyFor } from "@/lib/services/expenses";
 import { completeAnyway } from "./complete-anyway";
 import { LEVEL, moneyClub } from "./money-fixture";
@@ -206,6 +206,27 @@ describe("what the same round does not change", () => {
     const pot = await m.pin();
     await m.close();
     expect(await m.read(pot)).toEqual(settled(eleven));
+  });
+
+  it("a side's card left behind when the round goes over to each partner's own card counts for nobody", async () => {
+    const m = await sixteen({ format: "Four-Ball", scoreInput: "side-only" });
+    await m.cardsFor(3);
+    expect(await setStageScoreInput(m.stageId, "per-player")).toMatchObject({ ok: true });
+    const eleven = TWELVE.filter((w) => w !== "Dot");
+    for (const w of eleven) expect(await saveTeamScorecard(m.sides[Math.floor(FIELD.indexOf(w) / 4)], m.id[w], "", [...LEVEL])).toMatchObject({ ok: true });
+    const pot = await m.pin();
+    await m.close();
+    expect(await prisma.teamScorecard.count({ where: { stageId: m.stageId, playerId: "" } }), "fixture: the sides' old cards are still there").toBe(3);
+    expect(await m.read(pot)).toEqual(settled(eleven));
+  });
+
+  it("a member marked out of the round pays nothing when the rest of the side play it", async () => {
+    const m = await sixteen();
+    await prisma.roundAttendance.create({ data: { eventId: m.e.eventId, stageId: m.stageId, playerId: m.id.Dot, status: "out", decidedBy: `${TAG} desk` } });
+    await m.cardsFor(3);
+    const pot = await m.pin();
+    await m.close();
+    expect(await m.read(pot)).toEqual(settled(TWELVE.filter((w) => w !== "Dot")));
   });
 
   it("a birdies pot everybody is in charges nobody, a player who left after their side scored included", async () => {
