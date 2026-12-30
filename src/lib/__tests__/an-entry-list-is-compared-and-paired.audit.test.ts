@@ -41,6 +41,7 @@ import { addSignup, importCsvSignups, previewCsvSignups } from "@/app/actions/to
 import { EntryListAnswer } from "@/components/EntryListAnswer";
 import { openCorrectionOn } from "./correction-fixture";
 import { MARK, at, cleanup, secretary, club, asTheSecretary, hold, type Club, type Held } from "./entries-doors-fixtures";
+import { wordsOnThePage } from "./drawn-words";
 
 /**
  * AN ENTRY LIST AGAINST THE FIELD, AT THE REAL ACTIONS AND ON REAL ROWS (Golf Product Lead, 28 Dec 2026, h, i and the last page).
@@ -126,7 +127,7 @@ const entries = (c: Club) => prisma.player.findMany({ where: { eventId: c.eventI
 const playing = async (c: Club) => (await entries(c)).filter((p) => p.status === "confirmed").length;
 /** The answer as the screen draws it. */
 const answer = (r: Awaited<ReturnType<typeof importCsvSignups>>) =>
-  renderToStaticMarkup(createElement(EntryListAnswer, { result: r })).replace(/<[^>]+>/g, " ").replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/\s+/g, " ").trim();
+  wordsOnThePage(renderToStaticMarkup(createElement(EntryListAnswer, { result: r }))).trim();
 
 /** Check the list, then the import of the same file. `check`: everything Check the list was sent to show. */
 async function send(text: string) {
