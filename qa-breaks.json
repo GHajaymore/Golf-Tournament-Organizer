@@ -1,0 +1,11 @@
+[
+ {
+  "what": "5 Best net and Best nett are taken for gross prizes",
+  "file": "src/lib/domain/one-prize.ts",
+  "from": "return prizeBasis(category, names) === \"gross\";",
+  "to": "return prizeBasis(category, names) !== null;",
+  "unit": [
+   "src/lib/domain/__tests__/one-prize.test.ts"
+  ]
+ }
+]
