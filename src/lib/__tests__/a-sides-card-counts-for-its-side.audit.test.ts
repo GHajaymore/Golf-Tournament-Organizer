@@ -23,7 +23,7 @@ import { createSession, setActiveEvent } from "@/lib/auth";
 import { addContest, setContestEntrants, setContestWinners } from "@/app/actions/contests";
 import { disqualifyPlayer } from "@/app/actions/disqualify";
 import { setPotEntryMode } from "@/app/actions/money-setup";
-import { removeSignup, saveTeamScorecard, setEventStatus, setRoundClosed, setStageScoreInput } from "@/app/actions/tournament";
+import { openCorrection, removeSignup, saveTeamScorecard, setEventStatus, setRoundClosed, setStageScoreInput } from "@/app/actions/tournament";
 import { moneyFor } from "@/lib/services/expenses";
 import { completeAnyway } from "./complete-anyway";
 import { LEVEL, moneyClub } from "./money-fixture";
@@ -211,6 +211,7 @@ describe("what the same round does not change", () => {
   it("a side's card left behind when the round goes over to each partner's own card counts for nobody", async () => {
     const m = await sixteen({ format: "Four-Ball", scoreInput: "side-only" });
     await m.cardsFor(3);
+    expect(await openCorrection("rounds", "The partners kept a card each")).toEqual({ ok: true });
     expect(await setStageScoreInput(m.stageId, "per-player")).toMatchObject({ ok: true });
     const eleven = TWELVE.filter((w) => w !== "Dot");
     for (const w of eleven) expect(await saveTeamScorecard(m.sides[Math.floor(FIELD.indexOf(w) / 4)], m.id[w], "", [...LEVEL])).toMatchObject({ ok: true });
