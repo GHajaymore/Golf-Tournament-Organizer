@@ -14,8 +14,8 @@ import { act, pressable } from "./pressable";
  * And Publish to players, pressed over changes that are not saved: the box says so before the press.
  *
  * And what that press said, once it is no longer so (29 Dec 2026): "…are not published: 2 players have no group." stood on the screen
- * after both had been given one. It is true of the sheet as it was when it was pressed, so it goes with the first redraw that
- * brings another sheet, and when the screen is left; the press's own redraw, and a move nobody has saved, leave it where it is.
+ * after both had been given one. It is true of the sheet as it was when it was pressed, so it goes on her next press anywhere, on
+ * Back, and when the screen is left. No redraw takes it down: the press's own and somebody else's change leave it where it is.
  */
 const save = vi.hoisted(() => vi.fn());
 const move = vi.hoisted(() => vi.fn());
@@ -221,6 +221,7 @@ describe("what Publish to players said, on the Tee times screen, once it is no l
     screen.show(screenOf(more, box));
     await act(async () => {});
   };
+  const pressAnywhere = (screen: Screen) => screen.press(screen.box);
   const pressPublish = (screen: Screen) => screen.press(screen.button(/^\s*Publish to players$/));
 
   /** Pressed in the box on a tournament not yet published; the server answers, and its redraw says the tournament is published. */
@@ -266,21 +267,21 @@ describe("what Publish to players said, on the Tee times screen, once it is no l
     expect(line(screen)).toBe(OUT);
   });
 
-  it("CONTROL P2: a move not saved, and a redraw that changes nothing, keep the line and the refusal", async () => {
+  it("CONTROL P2: a move not saved, and a redraw that changes nothing, keep the refusal; the line went as she pressed Publish this sheet", async () => {
     const screen = await published(first, NOT_OUT);
     await refusedPublish(screen);
     await redraw(screen, stored(groupsOf("ABCD", "EFG", "HIJ"), stampOf(1)));
-    expect(line(screen)).toBe(NOT_OUT);
+    expect(line(screen)).toBe("");
     expect(screen.text()).toContain(REFUSED);
     screen.fire(screen.find("Move A", (n) => n.getAttribute("aria-label") === "Move zz Player A to"), "onChange", { target: { value: "1" } });
     await act(async () => {});
     expect(screen.text(), "CONTROL: the move is on the screen and not stored").toContain("1 change not saved yet.");
-    expect(line(screen)).toBe(NOT_OUT);
     expect(screen.text()).toContain(REFUSED);
   });
 
-  it("RED P3: one of the two is given a group: the line goes", async () => {
-    const screen = await published(first, NOT_OUT);
+  it("RED P3: she puts one of the two in a group, and one redraw says the tournament is published and brings her new sheet: the line goes", async () => {
+    const screen = await published(first, NOT_OUT, { ...first, eventPublished: false });
+    pressAnywhere(screen);
     await redraw(screen, stored(ELEVEN, stampOf(2)));
     expect(line(screen), "it still says 2 players have no group").toBe("");
     expect(screen.text()).toContain(YOURS);
@@ -308,30 +309,35 @@ describe("what Publish to players said, on the Tee times screen, once it is no l
     expect([line(screen), screen.text().includes(REFUSED)]).toEqual(["", false]);
   });
 
-  it("RED P7: a sheet saved half done, with the same two left out: the line goes", async () => {
+  it("RED P7: another desk saves a sheet with the same two left out: the line stays until she presses, and goes then", async () => {
     const screen = await published(first, NOT_OUT);
     await redraw(screen, stored(groupsOf("BCD", "EFGA", "HIJ"), stampOf(2)));
+    expect(line(screen)).toBe(NOT_OUT);
+    pressAnywhere(screen);
     expect(line(screen)).toBe("");
     expect(screen.text()).toContain(YOURS);
   });
 
-  it("RED P8: both are given one and the sheet is published: the line goes, and the sheet is the one they have", async () => {
+  it("RED P8: she gives both one and the sheet is published: the line goes, and the sheet is the one they have", async () => {
     const screen = await published(first, NOT_OUT);
+    pressAnywhere(screen);
     await redraw(screen, { ...stored(TWELVE, stampOf(2)), published: true });
     expect(line(screen)).toBe("");
     expect(screen.text()).toContain(THEIRS);
   });
 
-  it("RED P9: the tee times went out with the press and are taken back: the line no longer says they are out", async () => {
+  it("RED P9: the tee times went out with the press and she takes them back: the line no longer says they are out", async () => {
     const whole = stored(TWELVE, stampOf(1));
     const screen = await published(whole, OUT, { ...whole, published: true });
+    pressAnywhere(screen);
     await redraw(screen, { ...whole, published: false });
     expect(line(screen)).toBe("");
     expect(screen.text()).toContain(YOURS);
   });
 
-  it("RED P10: another round is opened on the same screen: the line is not said over its sheet", async () => {
+  it("RED P10: Back opens another round on the same screen: the line is not said over its sheet", async () => {
     const screen = await published(first, NOT_OUT);
+    screen.heard("popstate");
     await redraw(screen, { ...stored(TWELVE, stampOf(3)), stageId: "s2", isRound1: false });
     expect(line(screen)).toBe("");
   });

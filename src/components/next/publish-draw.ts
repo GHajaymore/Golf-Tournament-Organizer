@@ -74,19 +74,10 @@ export function sayPublished(path: string, text: string) {
 export function usePublishedLine(): { path: string; text: string } | null {
   return useSyncExternalStore(listen, () => line, () => null);
 }
-/** Take the line down: it is no longer so, or the screen it was said on is left. */
+/** Take the line down: she has pressed something else, or the screen it was said on is left. */
 export function takeDownPublished() {
   line = null;
   tell();
-}
-/** What the press said goes when the saved sheet changes after it. The press's own redraw is the one that first says the tournament
- * is published, so that one leaves it up. */
-export function useTakeDownPublished(eventPublished: boolean, sheet: string) {
-  const was = useRef({ eventPublished, sheet });
-  useEffect(() => {
-    if (was.current.eventPublished && was.current.sheet !== sheet) takeDownPublished();
-    was.current = { eventPublished, sheet };
-  }, [eventPublished, sheet]);
 }
 
 /** The Tee times screen's side: offer the draw while `on`, take it back when it is not or the screen is left. */

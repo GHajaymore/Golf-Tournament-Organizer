@@ -20,8 +20,8 @@ import { addDays, dayIn, dropClub, makeClub, makeEvent, memberSession, prisma, s
  *   the sheet taken back  the player's time goes, the tournament stays live, and Home offers the round's times again
  *   not once it is played the first group has started while the desk's page was open: Unpublish and Save sheet are both refused under
  *                         the buttons, whole and on the screen at 320 wide, and the sheet stays out; the day put back, it is taken
- *   what it said, after   two with no group: the line and the refusal under "Publish this sheet" go as soon as one is given a group,
- *                         and the line does not come back to Home by the page's own links (29 Dec 2026)
+ *   what it said, after   two with no group: the line goes on her next press, the refusal under "Publish this sheet" once one is given a
+ *                         group, and the line does not come back to Home by the page's own links (29 Dec 2026)
  *   on Round 2's sheet    a player moved there and not saved when she presses: the sheet's line says players have the published one,
  *                         and her move is still on the screen, not saved (29 Dec 2026)
  *   a stale second tab    the box open on one tournament, the session moved to another: refused in the box, NEITHER published
@@ -344,11 +344,11 @@ test("two with no group: once one is given a group, neither the line nor the ref
       await box.getByRole("listitem").filter({ hasText: who }).getByRole("button", { name: "Put in group" }).click();
     };
 
-    await test.step("Publish this sheet is refused, and what the press said is still so", async () => {
+    await test.step("Publish this sheet is refused, and what the press before it said is gone", async () => {
       await publishSheet();
       await expect(refusal, "a sheet with two left off was not refused").toBeVisible({ timeout: 20_000 });
       await expect(page.getByText("Not in a group yet (2)")).toBeVisible();
-      await expect(lineOf(page)).toHaveText(NOT_OUT);
+      await expect(lineOf(page), "she pressed since, and it is still said").toHaveCount(0);
     });
 
     await test.step("one is given a group: neither sentence still says two", async () => {

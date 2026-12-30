@@ -4,7 +4,7 @@ import { indexLabel } from "@/lib/domain/handicap-label";
 import { eighteenHoleFigure, inEighteens } from "@/lib/domain/stored-index";
 import FieldInfo from "./FieldInfo";
 import { useId, useMemo, useState } from "react";
-import { leavesUnsaved, registersDraw, useOfferDraw, useSayUnsaved, useTakeDownPublished } from "./next/publish-draw";
+import { leavesUnsaved, registersDraw, useOfferDraw, useSayUnsaved } from "./next/publish-draw";
 import { formGroups } from "@/lib/domain/grouping";
 import { dealSeed, seededRandom } from "@/lib/domain/seeded-random";
 import type { FormationRule, Player } from "@/lib/domain/types";
@@ -395,7 +395,6 @@ export function FoursomeMaker({
     everybodyDrawn: undrawnOn({ ...baseSheet, groups: [...draftGroups] }, [...fieldIds]).length === 0,
   };
   useSayUnsaved(leavesUnsaved(onScreen), stageId);
-  useTakeDownPublished(eventPublished, [savedAt, published, players.length].join());
   // "2 players have no group" goes once fewer than that have none. Any other refusal stays, and so does one that came with the redraw.
   const owed = undrawnOn(baseSheet, [...fieldIds]).length;
   const [owedWas, setOwedWas] = useState(owed);
