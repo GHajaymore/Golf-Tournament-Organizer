@@ -8,6 +8,7 @@ import { LEFT_THE_FIELD } from "../domain/left-the-field";
 import { bracketDraws } from "../domain/my-tie";
 import { potAudience } from "../domain/pot-audience";
 import { oneCardPerSide } from "../domain/team-entry";
+import { tracksPerRound, type AttendanceMode } from "../domain/attendance";
 import { hasAResult, hasAStroke } from "./round-cards";
 
 /** The client a step runs on: the shared one, or a transaction's, so one press can be all-or-nothing. */
@@ -246,12 +247,12 @@ async function readWhoPlayed(eventId: string, db: Db): Promise<WhoPlayed> {
     db.match.findMany({ where: { eventId }, select: { stageId: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, holes: true } }),
     db.team.findMany({ where: { eventId }, select: { id: true, members: { select: { playerId: true } }, scorecards: { where: { playerId: "" }, select: { stageId: true, strokes: true } } } }),
     db.stage.findMany({ where: { eventId }, select: { id: true, format: true, scoreInput: true, scoringBasis: true } }),
-    db.roundAttendance.findMany({ where: { eventId, status: "out" }, select: { stageId: true, playerId: true } }),
+    db.roundAttendance.findMany({ where: { eventId, status: "out" }, select: { stageId: true, playerId: true, event: { select: { attendanceMode: true } } } }),
   ]);
   const members = new Map(teams.map((t) => [t.id, t.members.map((m) => m.playerId)]));
-  // One card for the side names no player: on a round kept that way, a score on it is every member's but one marked out of the round.
+  // One card for the side names no player: on a round kept that way, a score on it is every member's but one marked out of the round, where the sign-up is on.
   const oneCard = new Set(rounds.filter((r) => oneCardPerSide(r.format, r.scoreInput, r.scoringBasis)).map((r) => r.id));
-  const isOut = (stageId: string, playerId: string) => marked.some((o) => o.stageId === stageId && o.playerId === playerId);
+  const isOut = (stageId: string, playerId: string) => marked.some((o) => o.stageId === stageId && o.playerId === playerId && tracksPerRound(o.event.attendanceMode as AttendanceMode));
   for (const t of teams) for (const c of t.scorecards) if (oneCard.has(c.stageId) && hasAStroke(c.strokes)) for (const m of t.members) if (!isOut(c.stageId, m.playerId)) say(out, c.stageId, m.playerId);
   for (const m of matches) {
     if (!hasAResult(m.holes)) continue;

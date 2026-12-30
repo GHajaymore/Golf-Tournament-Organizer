@@ -221,13 +221,17 @@ describe("what the same round does not change", () => {
     expect(await m.read(pot)).toEqual(settled(eleven));
   });
 
-  it("a member marked out of the round pays nothing when the rest of the side play it", async () => {
+  it.each([
+    ["a member marked out of the round pays nothing when the rest of the side play it", "opt-out", TWELVE.filter((w) => w !== "Dot")],
+    ["an old mark counts for nothing once the weekly sign-up is turned off: the member pays with the rest of the side", "everyone", TWELVE],
+  ] as const)("%s", async (_title, attendanceMode, inIt) => {
     const m = await sixteen();
+    await prisma.event.update({ where: { id: m.e.eventId }, data: { attendanceMode } });
     await prisma.roundAttendance.create({ data: { eventId: m.e.eventId, stageId: m.stageId, playerId: m.id.Dot, status: "out", decidedBy: `${TAG} desk` } });
     await m.cardsFor(3);
     const pot = await m.pin();
     await m.close();
-    expect(await m.read(pot)).toEqual(settled(TWELVE.filter((w) => w !== "Dot")));
+    expect(await m.read(pot)).toEqual(settled(inIt));
   });
 
   it("a birdies pot everybody is in charges nobody, a player who left after their side scored included", async () => {
