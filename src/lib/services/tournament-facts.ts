@@ -6,7 +6,8 @@ import { prisma } from "../db";
 /** The client a lock is read on: the shared one, or a transaction's own (B124). */
 export type LockDb = Prisma.TransactionClient;
 import { roundKicker, roundOrWeekLabel } from "../domain/round-label";
-import { cardsNotFinal, cutFeederOf, cutHasBeenMade, cutsToMakeAgain } from "../domain/cut-ready";
+import { cardsNotFinal, cutFeederOf, cutHasBeenMade, cutIsRecorded, cutRoundAfter, cutsToMakeAgain } from "../domain/cut-ready";
+import { cardsAtTheClose } from "../domain/cards-at-the-close";
 import { allowsAutoConfirm } from "../tournament-settings";
 import { roundIsScheduled, type SetupFacts } from "../domain/setup-flow";
 import { roundShapeMismatch } from "../domain/round-shape";
@@ -659,12 +660,18 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
  * cards are final is `cardsNotFinal`, the cut's own split, under the club's
  * own answer to "does the committee accept cards" (`allowsAutoConfirm`).
  *
+ * WHO IS NAMED is `cardsAtTheClose`, the one rule (28 Dec 2026): a card with a hole
+ * missing in stroke play (`short`), then a card not final (`unsigned`), each A to Z
+ * and nobody twice. Where this close makes the FIRST cut out of the round, the cut's
+ * own sentence names a short card (`strokeCutJudged`, asked before this), so it is
+ * left out here; worked out below from the rounds this already reads, never handed down.
+ *
  * `db`: the transaction the round is closed in, under the event's lock (`setRoundClosed`).
  */
 export async function roundCloseFactsFor(eventId: string, stageId: string, db: LockDb = prisma): Promise<RoundCloseFacts | null> {
   const [event, stages] = await Promise.all([
     db.event.findUnique({ where: { id: eventId } }),
-    db.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: { id: true, type: true, position: true, description: true, teeSheet: true } }),
+    db.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: { id: true, type: true, position: true, description: true, teeSheet: true, format: true, holes: true, scoringBasis: true, cutEnabled: true, cutMadeAt: true, closedAt: true } }),
   ]);
   const stage = stages.find((s) => s.id === stageId);
   if (!event || !stage) return null;
@@ -701,14 +708,19 @@ export async function roundCloseFactsFor(eventId: string, stageId: string, db: L
     cards.filter((c) => names.has(c.playerId)),
     staffApproves,
   );
+  // The round after, of the PLAYING rounds in order, when it is cut into out of this one (`cutRoundAfter`, as the cut's own
+  // service reads it). A cut already made is made AGAIN by this close and says nothing of a short card, so the list names him.
+  const cutInto = cutRoundAfter(stages.filter((s) => isPlayingRound(s.type)), stage.id);
+  // Nobody signs a casual round's card (`reviewsScores`), so nothing in one waits on a signature.
+  const closesOver = cardsAtTheClose({ field, cards, round: stage, staffApproves, signs: reviewsScores(event.shape), cutFollows: cutInto !== null && !cutIsRecorded(stages, cutInto.id) });
   // Which hole each match went off: a nine is undecided on the holes left to PLAY.
   const startOf = await matchStartsOf(eventId, event, [stage], db);
   const started = matches.map((m) => ({ ...m, ...startOf(m) }));
   const nines = await nassauNinesOf(eventId, event.leaguePoints, [{ ...stage, closedAt: null }], started, db);
   return {
     label: roundKicker(stage.description, roundOrWeekLabel(stages, stage.id, leagueOf(event)) || "This round"),
-    // Nobody signs a casual round's card (`reviewsScores`), so nothing in one waits on a signature.
-    unsigned: reviewsScores(event.shape) ? split.pending.map((c) => names.get(c.playerId) ?? "A player") : [],
+    short: closesOver.short,
+    unsigned: closesOver.unsigned,
     staffApproves,
     disputed: split.disputed.length + disputedMatches,
     played,
@@ -838,6 +850,24 @@ async function withLiveFacts(eventId: string, c: Core, today: string, opts: { re
   const halvedNines = rounds.map((r) => ({ label: r.label || "A round", count: ninesOf.get(r.id)?.halved ?? 0 })).filter((r) => r.count > 0);
   const notGivenNines = rounds.map((r) => ({ label: r.label || "A round", ...(ninesOf.get(r.id)?.notGiven ?? { matches: 0, nines: 0 }) })).filter((r) => r.matches > 0);
 
+  /**
+   * THE CARDS MAKE RESULTS FINAL CLOSES OVER (28 Dec 2026): `cardsAtTheClose`, the rule closing a round asks, of every OPEN playing
+   * round with a result. Off the state already read: the STORED cards (`scoreRows.cards`; `scorecards` has statuses rewritten) and
+   * the confirmed field, so a withdrawn player's card stays out. No query. A round already closed had its question at its close.
+   * `cutFollows` is false, always: completing makes no cut (`completingRoundsCheck`), and a cut waiting to be made again is
+   * refused before anything is asked (`reopenedCutRefusal`), so no cut's sentence names a short card here.
+   */
+  const staffApproves = state ? !allowsAutoConfirm(settingsOf(state.event)) : false;
+  const openCards = rounds
+    .filter((r) => !r.closed && r.hasResult)
+    .flatMap((r) => {
+      const stage = state?.stages.find((s) => s.id === r.id);
+      if (!state || !stage) return [];
+      const cards = (state.scoreRows?.cards ?? []).filter((card) => card.stageId === r.id);
+      const closesOver = cardsAtTheClose({ field: state.confirmed, cards, round: stage, staffApproves, signs: reviewsScores(state.event.shape), cutFollows: false });
+      return [{ label: r.label || "A round", staffApproves, ...closesOver }];
+    });
+
   return {
     ...c.facts,
     today,
@@ -849,6 +879,7 @@ async function withLiveFacts(eventId: string, c: Core, today: string, opts: { re
     unwonContests,
     halvedNines,
     notGivenNines,
+    openCards,
     // As the nines are: off the state read for this, and never for the step alone.
     notWorkedOut: live && opts.review && state ? { ...notWorkedOutIn(state), netSkins: await netSkinsNotWorkedOut(state, opts.under ?? prisma) } : ALL_WORKED_OUT,
     review: state

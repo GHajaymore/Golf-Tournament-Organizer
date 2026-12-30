@@ -7,8 +7,9 @@ import { Icon } from "./Icon";
  * Tournament Director's ruling, panel 8.1 Q4): a card is not approved (or, where
  * players sign, not signed) yet. Closing leaves it as it stands — it can still
  * be approved or signed afterwards. Asked in the server's own words, which name
- * whose card ("Sam Reed’s card isn’t approved yet. Close Round 2 anyway? You
- * can still approve it afterwards."), where the close was pressed.
+ * whose card ("Sam Reed’s card isn’t approved yet and will count as it stands.
+ * You can still approve it after Round 2 is closed. Close Round 2 anyway?"),
+ * where the close was pressed.
  *
  * One component for all three doors that close a round — the dashboard's ready
  * card, its cut card and Rounds & formats — so the question reads and answers

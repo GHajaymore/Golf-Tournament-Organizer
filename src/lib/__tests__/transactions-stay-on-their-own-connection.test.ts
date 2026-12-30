@@ -545,6 +545,8 @@ const HANDED_ANOTHER_WAY: Record<string, string> = {
     "handed on as `on`, which is that transaction where there is one",
   "src/lib/services/round-course-put-right.ts  const moved = await whatACardWouldChange(on, eventId, others.map((r) => ({ ...r, results: r.toPutRight || r.decided })));":
     "handed on as `on`, which is that transaction where there is one",
+  "src/lib/services/tournament-facts.ts  const cutInto = cutRoundAfter(stages.filter((s) => isPlayingRound(s.type)), stage.id);":
+    "pure: `domain/cut-ready.ts` picks the round after out of the rounds this scope has just read on its own `db`; the service of the same name in `stroke-cut.ts`, which takes a client, is not the one called",
 };
 
 const labelFile = (s: Scope) => s.label.split(" ")[0].replace(/:\d+$/, "");
