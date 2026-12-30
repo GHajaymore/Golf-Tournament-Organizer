@@ -1081,8 +1081,15 @@ describe("the tee sheet is the organizer's to save and announce", () => {
     expect(src).toMatch(/MAX_SHEET_BYTES/);
   });
 
-  it("validates against the confirmed field before storing", () => {
-    expect(src).toMatch(/validateTeeSheet\(clean, new Set/);
+  it("validates against the round's field before storing", () => {
+    // The field is the one service's answer, and what is stored is what was judged: as sent, and again as players would be shown it.
+    const save = src.slice(src.indexOf("export async function saveTeeSheet"), src.indexOf("export async function setTeeSheetPublished"));
+    expect(save).toMatch(/const field = \(await sheetFieldFor\(session\.eventId, stageId\)\)\.ids;/);
+    const stored = save.indexOf("await showSheet(");
+    for (const judged of ['validateTeeSheet(clean, field, "draft")', 'validateTeeSheet(next, await whoIsAskedFor(session.eventId, stageId, clean, field, stage.teeSheetPublished ? null : before), "publish")']) {
+      expect(save.indexOf(judged), judged).toBeGreaterThan(-1);
+      expect(save.indexOf(judged), judged).toBeLessThan(stored);
+    }
   });
 
   it("cannot publish a sheet that was never saved", () => {

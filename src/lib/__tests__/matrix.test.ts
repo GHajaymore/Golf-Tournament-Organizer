@@ -5795,6 +5795,7 @@ describe("an upstream edit to the tee sheet, every round type × step × publish
   /** A sheet of `n` players in fours, ten minutes apart — the Rules do not say how a club sends its groups out. */
   const sheetOf = (n: number): TeeSheet => ({
     savedAt: "t",
+    byHand: [],
     startType: "tee-times",
     groups: Array.from({ length: Math.ceil(n / 4) }, (_, g) => ({
       name: `Group ${g + 1}`,

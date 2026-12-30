@@ -8,7 +8,8 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
  *
  *   the draw   Round 1's groups as they stand on the screen, not saved yet, with the screen's OWN save. "Publish to players"
  *              saves them first, then publishes, so what she is looking at is what the players are sent. Two presses fewer than
- *              saving, then publishing the sheet, then publishing the tournament.
+ *              saving, then publishing the sheet, then publishing the tournament. Where somebody has no group, or the round is
+ *              a later one, the press saves nothing, and the box says that what is on the screen is not saved (`leavesUnsaved`).
  *   the line   what the press did, said on the screen it was pressed on once the dialog has closed.
  *
  * It adds no power: the save is the screen's ordinary one, which asks its own gate and its own checks on the server.
@@ -33,11 +34,23 @@ export function registersDraw(f: {
   drawOnScreen: boolean;
   /** The groups on the screen are the saved ones. */
   sameAsSaved: boolean;
+  /** Everybody in the round's field is in one of the groups. If not, the press publishes no times for the round, so it saves none. */
+  everybodyDrawn: boolean;
 }): boolean {
-  return f.isRound1 && !f.eventPublished && !f.sheetPublished && f.drawOnScreen && !f.sameAsSaved;
+  return f.isRound1 && !f.eventPublished && !f.sheetPublished && f.drawOnScreen && !f.sameAsSaved && f.everybodyDrawn;
+}
+
+/**
+ * Has she changed groups the press will not save, in a round not out yet? Then the box says so. A later round with no sheet saved is
+ * left alone: its groups are the screen's own first draw, and the box already says that its times wait.
+ */
+export function leavesUnsaved(f: Parameters<typeof registersDraw>[0] & { sheetSaved: boolean }): boolean {
+  return !f.eventPublished && !f.sheetPublished && f.drawOnScreen && !f.sameAsSaved && (f.isRound1 || f.sheetSaved) && !registersDraw(f);
 }
 
 let draw: DrawOnScreen | null = null;
+/** The round, the first or a later one, whose groups on the screen the press will not save. */
+let unsaved: string | null = null;
 let line: { path: string; text: string } | null = null;
 const heard = new Set<() => void>();
 const tell = () => heard.forEach((f) => f());
@@ -52,6 +65,10 @@ export function useDrawOnScreen(): DrawOnScreen | null {
   return useSyncExternalStore(listen, () => draw, () => null);
 }
 
+export function useUnsavedDraw(): string | null {
+  return useSyncExternalStore(listen, () => unsaved, () => null);
+}
+
 /** Say what the press did, on the screen it was pressed on. */
 export function sayPublished(path: string, text: string) {
   line = { path, text };
@@ -59,6 +76,11 @@ export function sayPublished(path: string, text: string) {
 }
 export function usePublishedLine(): { path: string; text: string } | null {
   return useSyncExternalStore(listen, () => line, () => null);
+}
+/** Take the line down: she has pressed something else, or the screen it was said on is left. */
+export function takeDownPublished() {
+  line = null;
+  tell();
 }
 
 /** The Tee times screen's side: offer the draw while `on`, take it back when it is not or the screen is left. */
@@ -81,4 +103,17 @@ export function useOfferDraw(on: boolean, offer: DrawOnScreen) {
       }
     };
   }, [on, stageId, replaces]);
+}
+
+/** And while `on`, that this round's groups on the screen stay unsaved when the tournament is published. */
+export function useSayUnsaved(on: boolean, stageId: string) {
+  useEffect(() => {
+    if (!on) return;
+    unsaved = stageId;
+    tell();
+    return () => {
+      unsaved = null;
+      tell();
+    };
+  }, [on, stageId]);
 }

@@ -57,6 +57,7 @@ describe("who is in a round a cut was made into", () => {
     "lib/domain/match-start.ts": "the hole a match went off",
     "lib/services/teams.ts": "the hole a match went off",
     "lib/domain/tee-sheet.ts": "the parser",
+    "lib/domain/tee-sheet-moves.ts": "whether a stored sheet may be shown, told the round's field by both doors that ask (`sheetFieldFor`)",
     "lib/registration.ts": "whether a player is drawn, for a withdrawal",
     "lib/services/field-change.ts": "the last time on a sheet, for a late entry",
     "lib/services/messaging.ts": "who is in a group's conversation",

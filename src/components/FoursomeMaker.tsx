@@ -4,7 +4,7 @@ import { indexLabel } from "@/lib/domain/handicap-label";
 import { eighteenHoleFigure, inEighteens } from "@/lib/domain/stored-index";
 import FieldInfo from "./FieldInfo";
 import { useId, useMemo, useState } from "react";
-import { registersDraw, useOfferDraw } from "./next/publish-draw";
+import { leavesUnsaved, registersDraw, useOfferDraw, useSayUnsaved } from "./next/publish-draw";
 import { formGroups } from "@/lib/domain/grouping";
 import { dealSeed, seededRandom } from "@/lib/domain/seeded-random";
 import type { FormationRule, Player } from "@/lib/domain/types";
@@ -12,8 +12,8 @@ import { listNames } from "@/lib/format";
 import { drawReadiness } from "@/lib/domain/draw-readiness";
 import { useTransition } from "react";
 import { moveInTeeSheet, saveTeeSheet, setTeeSheetPublished } from "@/app/actions/tee-sheet";
-import { drawTimesFrom, sameSheet, sheetOnScreen, sheetStatusLine, startStyleOf, type TeeSheetGroup } from "@/lib/domain/tee-sheet";
-import { applyMoves, emptiedGroups, groupStep, GROUPS_NOTE, moveKindsOf, playerMoveOptions, removalLines, shortGroupWarnings, SIDES_NOTE, type MoveMode, type MoveOption, type SheetMove } from "@/lib/domain/tee-sheet-moves";
+import { drawTimesFrom, sameSheet, sheetOnScreen, sheetStatusLine, startStyleOf, undrawnOn, unplacedRefusal, type TeeSheetGroup } from "@/lib/domain/tee-sheet";
+import { applyMoves, emptiedGroups, groupsOfOne, groupStep, GROUPS_NOTE, moveKindsOf, playerMoveOptions, removalLines, shortGroupWarnings, SIDES_NOTE, type MoveMode, type MoveOption, type SheetMove } from "@/lib/domain/tee-sheet-moves";
 import { Icon } from "./Icon";
 import { ReplacePlayer } from "./ReplacePlayer";
 import type { ReplaceCandidate, ReplaceWorld } from "@/lib/domain/tee-sheet-replace";
@@ -186,6 +186,8 @@ export function FoursomeMaker({
   const [savedSnapshot, setSavedSnapshot] = useState<readonly TeeSheetGroup[]>(savedGroups);
   // The server's answer wins when it changes: "Publish to players" publishes this sheet from the strip, not from here.
   const [told, setTold] = useState({ savedAt, published });
+  // A save was refused, and this is the stamp of the sheet it was made over; null once another press is made.
+  const [refusedOver, setRefusedOver] = useState<string | null>(null);
   if (told.savedAt !== savedAt || told.published !== published) {
     setTold({ savedAt, published });
     setSaveState({ savedAt, published });
@@ -216,6 +218,12 @@ export function FoursomeMaker({
    * iterating, rather than snapping shut after each change.
    */
   const [showDrawControls, setShowDrawControls] = useState(!savedAt);
+  // Another desk saved first. What it stored is shown in place of the draw that was refused, which is dealt again if she re-draws:
+  // left on the screen it would carry the new sheet's stamp, and the next press would write it over a sheet nobody had looked at.
+  if (refusedOver !== null && refusedOver !== savedAt) {
+    setRefusedOver(null);
+    setShowDrawControls(!savedAt);
+  }
   const [saveError, setSaveError] = useState("");
   // What a change to a sheet players were already sent has said (`teeSheetWarnWords`), beside the button pressed.
   const [saveWarning, setSaveWarning] = useState("");
@@ -321,12 +329,16 @@ export function FoursomeMaker({
    */
   const fieldIds = useMemo(() => new Set(players.map((p) => p.id)), [players]);
   const moving = canMove && !door && !!savedAt && shown.source === "saved" && savedGroups.length > 0;
-  const baseSheet = useMemo(() => ({ savedAt, startType: savedStart || "tee", groups: [...savedGroups] }), [savedAt, savedStart, savedGroups]);
+  // With changes not saved, the groups on the screen are neither "the sheet you saved" nor "the sheet they have".
+  const unsavedMoves = moving && moves.length > 0;
+  const baseSheet = useMemo(() => ({ savedAt, startType: savedStart || "tee", groups: [...savedGroups], byHand: [] }), [savedAt, savedStart, savedGroups]);
   const draft = useMemo(() => {
     const r = applyMoves(baseSheet, moves, fieldIds, locks);
     return r.ok ? r.sheet : baseSheet;
   }, [baseSheet, moves, fieldIds, locks]);
   const draftGroups: readonly TeeSheetGroup[] = moving ? draft.groups : shown.groups;
+  // While the sheet may still change. Not in a round of singles matches: a player whose opponent has withdrawn does not go out.
+  const ofOne = publishDoor || moveMode === "groups" ? [] : groupsOfOne({ ...baseSheet, groups: [...draftGroups] }, fieldIds, shown.source === "saved" ? locks : {});
   const addMove = (m: SheetMove) => {
     const r = applyMoves(draft, [m], fieldIds, locks);
     if (!r.ok) {
@@ -335,6 +347,7 @@ export function FoursomeMaker({
     }
     setMoveError("");
     setMoves((all) => [...all, m]);
+    setConfirmPublishSaved(false);
   };
   const saveMoves = () => {
     setMoveError("");
@@ -366,21 +379,31 @@ export function FoursomeMaker({
     .join(" · ");
 
   /** The draw on the screen, as the sheet it is saved as. */
-  const sheetNow = () => ({ savedAt: "", startType, groups: previewSheet });
+  const sheetNow = () => ({ savedAt: "", startType, groups: previewSheet, byHand: [] });
 
   /**
    * WHAT "PUBLISH TO PLAYERS" SAVES FIRST (S4): Round 1's groups on this screen, when they are not the saved ones. A new draw is
    * saved as a draft; changes laid over a saved sheet are saved as those changes. Both are this screen's own saves, with the
    * server's own checks, and neither tells anybody anything.
    */
+  const onScreen = {
+    isRound1: isRound1 && !!stageId,
+    eventPublished,
+    sheetPublished: saveState.published,
+    drawOnScreen: draftGroups.length > 0,
+    sameAsSaved: shown.source === "saved" ? moves.length === 0 : savedDraw && sameSheet(previewSheet, savedSnapshot),
+    everybodyDrawn: undrawnOn({ ...baseSheet, groups: [...draftGroups] }, [...fieldIds]).length === 0,
+  };
+  useSayUnsaved(leavesUnsaved({ ...onScreen, sheetSaved: savedDraw }), stageId);
+  // "2 players have no group" goes once fewer than that have none. Any other refusal stays, and so does one that came with the redraw.
+  const owed = undrawnOn(baseSheet, [...fieldIds]).length;
+  const [owedWas, setOwedWas] = useState(owed);
+  if (owed !== owedWas) {
+    setOwedWas(owed);
+    if (owed < owedWas && saveError === unplacedRefusal(owedWas)) setSaveError("");
+  }
   useOfferDraw(
-    registersDraw({
-      isRound1: isRound1 && !!stageId,
-      eventPublished,
-      sheetPublished: saveState.published,
-      drawOnScreen: draftGroups.length > 0,
-      sameAsSaved: shown.source === "saved" ? moves.length === 0 : savedDraw && sameSheet(previewSheet, savedSnapshot),
-    }),
+    registersDraw(onScreen),
     {
       stageId,
       replaces: savedDraw,
@@ -391,7 +414,9 @@ export function FoursomeMaker({
           return res;
         }
         const sheet = sheetNow();
-        const res = await saveTeeSheet(stageId, sheet, false);
+        setRefusedOver(null);
+        const res = await saveTeeSheet(stageId, sheet, false, savedAt);
+        if (!res.ok) setRefusedOver(savedAt);
         if (res.ok) {
           setSavedSnapshot(sheet.groups);
           // The sheet the players are sent is what she reads next, not the controls that made it.
@@ -404,11 +429,13 @@ export function FoursomeMaker({
 
   const persist = (publish: boolean) => {
     setSaveError("");
+    setRefusedOver(null);
     startSaveTransition(async () => {
       const sheet = sheetNow();
-      const res = await saveTeeSheet(stageId, sheet, publish);
+      const res = await saveTeeSheet(stageId, sheet, publish, savedAt);
       if (!res.ok) {
         setSaveError(res.error ?? "Couldn't save the sheet.");
+        setRefusedOver(savedAt);
         return;
       }
       setSaveWarning(res.warning ?? "");
@@ -930,9 +957,9 @@ export function FoursomeMaker({
           <Icon name={saveState.published ? "ph ph-megaphone" : "ph ph-floppy-disk"} />{" "}
           {sheetStatusLine({
             published: saveState.published,
-            onScreenIsSaved: shown.source === "saved" || sameSheet(previewSheet, savedSnapshot),
+            onScreenIsSaved: !unsavedMoves && (shown.source === "saved" || sameSheet(previewSheet, savedSnapshot)),
           })}
-          {shown.source === "saved" && !groupStarted && !publishDoor ? " Re-draw it to change it." : ""}
+          {shown.source === "saved" && !unsavedMoves && !groupStarted && !publishDoor ? " Re-draw it to change it." : ""}
         </p>
       )}
       {saveWarning && !saveError && (
@@ -944,7 +971,7 @@ export function FoursomeMaker({
       {/* A saved draft is published as it stands — see `publishSaved`. Only
           while the saved sheet is what is on screen, so what is published is
           what the organizer is reading. */}
-      {stageId && savedDraw && !saveState.published && shown.source === "saved" && (
+      {stageId && savedDraw && !saveState.published && shown.source === "saved" && !unsavedMoves && (
         <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", margin: "0 0 14px" }}>
           {!confirmPublishSaved ? (
             <button type="button" className="btn btn-primary" disabled={savePending || !!publishDoor} onClick={() => setConfirmPublishSaved(true)}>
@@ -1041,6 +1068,11 @@ export function FoursomeMaker({
           {replaceSaid}
         </p>
       )}
+      {ofOne.map((line, i) => (
+        <p key={i} role="note" className="text-muted" style={{ margin: "0 0 10px", fontSize: 13 }}>
+          <Icon name="warning-circle" /> {line}
+        </p>
+      ))}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))", gap: 12 }}>
         {draftGroups.map((g, i) => {
           // A player who has left the field since the sheet was saved has no

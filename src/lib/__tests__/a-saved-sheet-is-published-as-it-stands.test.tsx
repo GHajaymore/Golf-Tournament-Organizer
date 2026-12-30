@@ -1,8 +1,11 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { act, pressable } from "./pressable";
+
+const server = vi.hoisted(() => ({ save: vi.fn(), show: vi.fn(), move: vi.fn() }));
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }), useSearchParams: () => new URLSearchParams("") }));
-vi.mock("@/app/actions/tee-sheet", () => ({ saveTeeSheet: vi.fn(), setTeeSheetPublished: vi.fn() }));
+vi.mock("@/app/actions/tee-sheet", () => ({ saveTeeSheet: server.save, setTeeSheetPublished: server.show, moveInTeeSheet: server.move }));
 
 import { FoursomeMaker } from "@/components/FoursomeMaker";
 import { drawTimesFrom, sameSheet, sheetStatusLine, type TeeSheetGroup } from "@/lib/domain/tee-sheet";
@@ -123,5 +126,235 @@ describe("the line under the draw says what is on screen", () => {
     expect(sameSheet(CUP, [{ ...CUP[0], time: "12:46 PM" }, CUP[1], CUP[2]])).toBe(false);
     expect(sameSheet(CUP, [{ ...CUP[0], playerIds: ["a", "b", "c", "e"] }, CUP[1], CUP[2]])).toBe(false);
     expect(sameSheet(CUP, CUP.slice(0, 2))).toBe(false);
+  });
+});
+
+/**
+ * GROUPS WITH CHANGES NOT SAVED ARE NEITHER "THE SHEET YOU SAVED" NOR "THE SHEET THEY HAVE" (29 Dec 2026).
+ *
+ * She moved a player on a saved sheet, saved nothing, and the line over the groups still said "this is the sheet you saved" beside
+ * "Publish this sheet", which publishes the stored groups and not the ones she was looking at. So until the changes are saved or
+ * cancelled the line says the draw below is not saved, and that press is not there. Save changes and Cancel are, always: either
+ * brings it back, with its box shut.
+ */
+describe("changes not saved on a saved sheet", () => {
+  /** Eleven of them: Group 3 is a three, so it has room. */
+  const eleven = field.slice(0, 11);
+  const ROOMY: TeeSheetGroup[] = [CUP[0], CUP[1], { ...CUP[2], playerIds: ["i", "j", "k"] }];
+  const A_IN_3: TeeSheetGroup[] = [{ ...CUP[0], playerIds: ["b", "c", "d"] }, CUP[1], { ...CUP[2], playerIds: ["i", "j", "k", "a"] }];
+  const STAMP = "2026-12-29T20:00:00.000Z";
+  const LATER = "2026-12-29T20:05:00.000Z";
+
+  const DRAFT_SAVED = "Saved as a draft — this is the sheet you saved.";
+  const DRAFT_MOVED = "Saved as a draft — the draw below is new and not saved. The saved sheet is unchanged until you save this one.";
+  const OUT_SAVED = "Published to players — this is the sheet they have.";
+  const OUT_MOVED = "Published to players — the draw below is new and not saved. Players still have the published sheet until you save this one.";
+  const REDRAW_IT = "Re-draw it to change it.";
+  const BOX = "This shows the sheet below to every player, as it is. Publish it?";
+
+  type Screen = Awaited<ReturnType<typeof pressable>>;
+  const maker = (more: object = {}) => <FoursomeMaker players={eleven} stageId="s1" savedAt={STAMP} savedStart="tee" savedGroups={ROOMY} canMove {...more} />;
+  const shown = (screen: Screen, name: string) => screen.box.all().filter((n) => n.nodeName === "BUTTON" && (n.getAttribute("aria-label") ?? n.textContent).trim() === name).length;
+  const offered = (screen: Screen) => shown(screen, "Publish this sheet");
+  const press = (screen: Screen, name: string) => screen.press(screen.button(new RegExp(`^\\s*${name}$`)));
+  const moveTo = (screen: Screen, who: string, group: number) =>
+    screen.fire(screen.find(`Move ${who}`, (n) => n.getAttribute("aria-label") === `Move zz Player ${who} to`), "onChange", { target: { value: String(group - 1) } });
+  /** Whatever else is true, the way out is on the screen: the count, Save changes and Cancel. */
+  const theWayOut = (screen: Screen, says: string) => {
+    expect(screen.text()).toContain(says);
+    expect([shown(screen, "Save changes"), shown(screen, "Cancel")], "Save changes and Cancel, one of each").toEqual([1, 1]);
+  };
+
+  beforeEach(() => {
+    for (const f of Object.values(server)) f.mockReset();
+    server.save.mockResolvedValue({ ok: true });
+    server.show.mockResolvedValue({ ok: true });
+    server.move.mockResolvedValue({ ok: true, said: "" });
+  });
+
+  it("CONTROL: with no move the draft is the sheet she saved, and it is offered", async () => {
+    const screen = await pressable(maker());
+    expect(screen.text()).toContain(`${DRAFT_SAVED} ${REDRAW_IT}`);
+    expect(offered(screen)).toBe(1);
+    screen.close();
+  });
+
+  it("RED M1: a move on a saved draft: the line says the draw below is not saved, and does not send her to the re-draw", async () => {
+    const screen = await pressable(maker());
+    moveTo(screen, "A", 3);
+    theWayOut(screen, "1 change not saved yet.");
+    expect(screen.text()).toContain(DRAFT_MOVED);
+    expect(screen.text()).not.toContain(DRAFT_SAVED);
+    expect(screen.text()).not.toContain(REDRAW_IT);
+    screen.close();
+  });
+
+  it("RED M2: a move on a published sheet: players still have the published one, and the line says so", async () => {
+    const screen = await pressable(maker({ published: true }));
+    expect(screen.text(), "CONTROL: before the move").toContain(`${OUT_SAVED} ${REDRAW_IT}`);
+    moveTo(screen, "A", 3);
+    theWayOut(screen, "1 change not saved yet.");
+    expect(screen.text()).toContain(OUT_MOVED);
+    expect(screen.text()).not.toContain(OUT_SAVED);
+    expect(screen.text()).not.toContain(REDRAW_IT);
+    expect(offered(screen)).toBe(0);
+    press(screen, "Cancel");
+    expect(screen.text()).toContain(`${OUT_SAVED} ${REDRAW_IT}`);
+    screen.close();
+  });
+
+  it("RED M3: Publish this sheet is not offered over a change not saved, and Cancel brings it back", async () => {
+    const screen = await pressable(maker());
+    moveTo(screen, "A", 3);
+    theWayOut(screen, "1 change not saved yet.");
+    expect(offered(screen), "Publish this sheet is offered over groups it would not publish").toBe(0);
+    press(screen, "Cancel");
+    expect(offered(screen), "the press did not come back").toBe(1);
+    expect(screen.text()).toContain(`${DRAFT_SAVED} ${REDRAW_IT}`);
+    screen.close();
+  });
+
+  it("RED M4: the box is open and she moves somebody: the box goes, and after Cancel the press is back with the box shut", async () => {
+    const screen = await pressable(maker());
+    press(screen, "Publish this sheet");
+    expect(screen.text(), "CONTROL: the box is open").toContain(BOX);
+    moveTo(screen, "A", 3);
+    expect(screen.text(), "the box still offers to publish the sheet below, as it is").not.toContain(BOX);
+    expect(shown(screen, "Publish the tee sheet")).toBe(0);
+    theWayOut(screen, "1 change not saved yet.");
+    press(screen, "Cancel");
+    expect(offered(screen)).toBe(1);
+    expect(screen.text(), "the box came back by itself").not.toContain(BOX);
+    expect(server.show, "something was published on the way").not.toHaveBeenCalled();
+    screen.close();
+  });
+
+  it("RED M5: and after Save changes too: the press is back over the sheet with the move in it, with the box shut", async () => {
+    const screen = await pressable(maker());
+    press(screen, "Publish this sheet");
+    moveTo(screen, "A", 3);
+    press(screen, "Save changes");
+    await act(async () => {});
+    expect(server.move).toHaveBeenCalledExactlyOnceWith("s1", STAMP, [expect.objectContaining({ playerId: "a" })]);
+    screen.show(maker({ savedAt: LATER, savedGroups: A_IN_3 }));
+    await act(async () => {});
+    expect(screen.text(), "the box came back by itself").not.toContain(BOX);
+    expect(offered(screen)).toBe(1);
+    expect(screen.text()).toContain(`${DRAFT_SAVED} ${REDRAW_IT}`);
+    screen.close();
+  });
+
+  it("CONTROL: move, Save changes, publish: the move is saved, then that sheet is published", async () => {
+    const screen = await pressable(maker());
+    moveTo(screen, "A", 3);
+    press(screen, "Save changes");
+    await act(async () => {});
+    screen.show(maker({ savedAt: LATER, savedGroups: A_IN_3 }));
+    await act(async () => {});
+    press(screen, "Publish this sheet");
+    press(screen, "Publish the tee sheet");
+    await act(async () => {});
+    expect(server.show).toHaveBeenCalledExactlyOnceWith("s1", true);
+    expect(server.move.mock.invocationCallOrder[0]).toBeLessThan(server.show.mock.invocationCallOrder[0]);
+    expect(screen.text()).toContain(`${OUT_SAVED} ${REDRAW_IT}`);
+    screen.close();
+  });
+
+  it("RED M6: a sheet taken back with a change not saved: once the draw controls are shut, it is not offered until Cancel", async () => {
+    const screen = await pressable(maker({ published: true }));
+    moveTo(screen, "A", 3);
+    screen.press(screen.button(/^\s*Re-draw this sheet/));
+    press(screen, "Unpublish");
+    await act(async () => {});
+    expect(server.show).toHaveBeenCalledExactlyOnceWith("s1", false);
+    press(screen, "Close the draw controls");
+    theWayOut(screen, "1 change not saved yet.");
+    expect(offered(screen)).toBe(0);
+    expect(screen.text()).toContain(DRAFT_MOVED);
+    press(screen, "Cancel");
+    expect(offered(screen)).toBe(1);
+    screen.close();
+  });
+
+  it("RED M7: a move and the same move back is still two changes not saved: not offered, and Cancel brings it back", async () => {
+    const screen = await pressable(maker());
+    moveTo(screen, "A", 3);
+    moveTo(screen, "A", 1);
+    theWayOut(screen, "2 changes not saved yet.");
+    expect(offered(screen)).toBe(0);
+    press(screen, "Cancel");
+    expect(offered(screen)).toBe(1);
+    screen.close();
+  });
+
+  it("RED M8: a move another desk's sheet has made impossible: still not saved, not offered, and Cancel brings it back", async () => {
+    const screen = await pressable(maker());
+    moveTo(screen, "A", 3);
+    // The other desk put B in Group 3 first, so there is no room for A now.
+    screen.show(maker({ savedAt: LATER, savedGroups: [{ ...CUP[0], playerIds: ["a", "c", "d"] }, CUP[1], { ...CUP[2], playerIds: ["i", "j", "k", "b"] }] }));
+    await act(async () => {});
+    theWayOut(screen, "1 change not saved yet.");
+    expect(offered(screen)).toBe(0);
+    press(screen, "Cancel");
+    expect(offered(screen)).toBe(1);
+    screen.close();
+  });
+
+  it("RED M9: a draw saved from this screen, the controls shut, then a group moved: not hers, though the deal is the saved one", async () => {
+    const screen = await pressable(maker({ savedAt: "", savedStart: "", savedGroups: [] }));
+    press(screen, "Save sheet");
+    await act(async () => {});
+    const sheet = server.save.mock.calls[0][1] as { groups: TeeSheetGroup[] };
+    screen.show(maker({ savedGroups: sheet.groups }));
+    await act(async () => {});
+    press(screen, "Close the draw controls");
+    const positions = screen.box.all().filter((n) => n.nodeName === "SELECT" && /position/i.test(n.getAttribute("aria-label") ?? ""));
+    expect(positions.length).toBeGreaterThan(0);
+    screen.fire(positions[0], "onChange", { target: { value: "1" } });
+    await act(async () => {});
+    expect(screen.text()).toContain("1 change not saved yet.");
+    expect(screen.text()).toContain("the draw below is new and not saved");
+    screen.close();
+  });
+
+  it("CONTROL: a first Save with the draw controls still open: it is the sheet she saved, with no press and no word of the re-draw", async () => {
+    const screen = await pressable(maker({ savedAt: "", savedStart: "", savedGroups: [], canMove: false }));
+    press(screen, "Save sheet");
+    await act(async () => {});
+    expect(server.save).toHaveBeenCalledTimes(1);
+    const sheet = server.save.mock.calls[0][1] as { groups: TeeSheetGroup[] };
+    for (const now of [null, maker({ savedAt: LATER, savedGroups: sheet.groups })]) {
+      if (now) screen.show(now);
+      await act(async () => {});
+      expect(shown(screen, "Close the draw controls"), "the controls are still open").toBe(1);
+      expect(screen.text()).toContain(DRAFT_SAVED);
+      expect(offered(screen), "offered beside the open draw controls").toBe(0);
+      expect(screen.text()).not.toContain(REDRAW_IT);
+    }
+    screen.close();
+  });
+
+  it.each([
+    ["a group has started", { locks: { 0: "Group 1 has teed off." } }],
+    ["a two-tee start", { savedStart: "split", savedGroups: [ROOMY[0], { ...ROOMY[1], startHole: 1, time: "12:45 PM" }, ROOMY[2]] }],
+    ["a shotgun", { savedStart: "shotgun", savedGroups: ROOMY.map((g, i) => ({ ...g, startHole: i + 1, time: "12:45 PM" })) }],
+    ["a withdrawn player still on the sheet", { players: eleven.slice(1) }],
+    ["a round of matches", { moveMode: "groups" }],
+  ])("CONTROL: %s, and no move: offered as it was", async (_, more) => {
+    const screen = await pressable(maker(more));
+    expect(offered(screen)).toBe(1);
+    expect(screen.text()).toContain(DRAFT_SAVED);
+    screen.close();
+  });
+
+  it("CONTROL: the tournament is completed meanwhile: nothing can be moved, so the line is about the saved sheet again", async () => {
+    const screen = await pressable(maker());
+    moveTo(screen, "A", 3);
+    const final = "The tournament is completed, so its tee sheets are final.";
+    screen.show(maker({ door: final, saveDoor: final }));
+    await act(async () => {});
+    expect(shown(screen, "Save changes")).toBe(0);
+    expect(screen.text()).toContain(DRAFT_SAVED);
+    screen.close();
   });
 });

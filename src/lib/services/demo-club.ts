@@ -264,6 +264,7 @@ function teeSheet(players: { id: string }[]) {
     savedAt: new Date().toISOString(),
     startType: "tee",
     groups: demoGroups(players.length).map((g) => ({ name: g.name, startHole: 1, time: g.time, playerIds: g.players.map((i) => players[i].id) })),
+    byHand: [],
   });
 }
 

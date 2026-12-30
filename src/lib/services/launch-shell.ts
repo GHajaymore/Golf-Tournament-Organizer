@@ -2,9 +2,8 @@ import "server-only";
 import { cache } from "react";
 import { prisma } from "../db";
 import { screenName } from "../nav";
-import { parseTeeSheet, undrawnOn } from "../domain/tee-sheet";
-import { leftOffWarning, publishToPlayers } from "../domain/publish-to-players";
-import { sheetFieldFor } from "./sheet-field";
+import { leftOffWarning, publishToPlayers, sheetsNotPublished } from "../domain/publish-to-players";
+import { unplacedOnSheet } from "./sheet-field";
 import { playedOnBy } from "./courses";
 import type { EventState } from "./tournament";
 import { launchDialogOf, lockFactsOf, tournamentStatus, type NextAction, type TournamentFacts, type TournamentStatus } from "../domain/tournament-status";
@@ -43,7 +42,7 @@ export interface LaunchShell extends PublishSayings {
   };
 }
 
-/** Entered players whom a saved sheet not yet shown gives no tee time, by round; read once a request (both mounts ask it). */
+/** The names of the players a saved sheet not yet shown gives no group, by round; read once a request (both mounts ask it). */
 const leftOffSheets = cache(async (eventId: string): Promise<Map<string, string[]>> => {
   const out = new Map<string, string[]>();
   const stages = await prisma.stage.findMany({
@@ -51,9 +50,7 @@ const leftOffSheets = cache(async (eventId: string): Promise<Map<string, string[
     select: { id: true, teeSheet: true },
   });
   for (const stage of stages) {
-    const sheet = parseTeeSheet(stage.teeSheet ?? "");
-    if (!sheet) continue;
-    const ids = undrawnOn(sheet, [...(await sheetFieldFor(eventId, stage.id)).ids]);
+    const ids = await unplacedOnSheet(eventId, stage.id, stage.teeSheet);
     if (ids.length === 0) continue;
     const players = await prisma.player.findMany({ where: { eventId, id: { in: ids } }, select: { name: true }, orderBy: { name: "asc" } });
     out.set(stage.id, players.map((p) => p.name));
@@ -63,7 +60,7 @@ const leftOffSheets = cache(async (eventId: string): Promise<Map<string, string[
 
 /**
  * WHAT THE PUBLISH DIALOG SAYS, for both its mounts (the shell's press and the dashboard's card): the machine's warnings, with
- * the entered players a sheet going out leaves with no time NAMED first; and the three lists, the second from the publish rule's
+ * the players a saved sheet gives no group NAMED first; and the three lists, the second from the publish rule's
  * own lines (`publishToPlayers(...).tells`). `drawn` is the same answer asked of the facts as they will stand once the draw on
  * the Tee times screen is saved, so the words are true of what that press does.
  */
@@ -74,12 +71,11 @@ export async function publishSayingsFor(a: {
 }): Promise<PublishSayings & { drawn: PublishDrawn }> {
   const { facts } = a.told;
   const left = await leftOffSheets(a.eventId);
-  const say = (f: TournamentFacts, status: TournamentStatus, drawnId: string | null): PublishSayings => {
+  const say = (f: TournamentFacts, status: TournamentStatus): PublishSayings => {
     const answer = publishToPlayers({ status: f.status, launchRefusal: status.refusals.launch, rounds: f.rounds });
     const off = answer.ok
       ? leftOffWarning(
-          // The draw on the screen is made from today's field, so it leaves nobody off.
-          answer.publishSheets.filter((s) => s.id !== drawnId).map((s) => ({ label: s.label, names: left.get(s.id) ?? [] })),
+          sheetsNotPublished(f.rounds).map((s) => ({ label: s.label, names: left.get(s.id) ?? [] })),
           screenName("/foursomes"),
         )
       : null;
@@ -93,10 +89,11 @@ export async function publishSayingsFor(a: {
   const r1 = facts.rounds.find((r) => r.playing);
   let drawn: PublishDrawn = null;
   if (r1 && r1.teeSheetSaved !== null && !r1.teeSheetPublished) {
-    const after: TournamentFacts = { ...facts, rounds: facts.rounds.map((r) => (r.id === r1.id ? { ...r, teeSheetSaved: true } : r)) };
-    drawn = { stageId: r1.id, ...say(after, tournamentStatus(after), r1.id) };
+    // The draw on the screen gives everybody in today's field a group (`registersDraw`).
+    const after: TournamentFacts = { ...facts, rounds: facts.rounds.map((r) => (r.id === r1.id ? { ...r, teeSheetSaved: true, teeSheetUnplaced: 0 } : r)) };
+    drawn = { stageId: r1.id, ...say(after, tournamentStatus(after)) };
   }
-  return { ...say(facts, a.told.status, null), drawn };
+  return { ...say(facts, a.told.status), drawn };
 }
 
 /**

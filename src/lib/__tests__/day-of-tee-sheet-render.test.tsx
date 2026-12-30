@@ -33,6 +33,7 @@ const sheet: TeeSheet = {
     { name: "Group 2", startHole: 1, time: "8:10 AM", playerIds: ["e", "f"] },
     { name: "Group 3", startHole: 10, time: "8:00 AM", playerIds: ["g", "h", "i"] },
   ],
+  byHand: [],
 };
 const field = new Set(["a", "b", "c", "d", "e", "f", "g", "h", "i", "late"]);
 

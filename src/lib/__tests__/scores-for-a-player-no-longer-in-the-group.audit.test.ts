@@ -121,6 +121,7 @@ async function cleanup() {
 
 const sheetOf = (ids: Record<Who, string>, groups: readonly (readonly Who[])[]) => ({
   savedAt: new Date().toISOString(),
+  byHand: [],
   startType: "tee",
   groups: groups.map((g, i) => ({ name: `Group ${i + 1}`, startHole: 1, time: `9:${3 + i}0 AM`, playerIds: g.map((p) => ids[p]) })),
 });
@@ -207,9 +208,12 @@ async function atTheDesk<T extends { ok: boolean; error?: string }>(t: Club, pre
   expect(answer.ok, `fixture: the desk's press was refused: ${answer.error ?? ""}`).toBe(true);
 }
 const stored = async (t: Club) => prisma.stage.findUniqueOrThrow({ where: { id: t.stageId }, select: { teeSheet: true, teeSheetPublished: true } });
+const savedAt = async (t: Club): Promise<string> => JSON.parse((await stored(t)).teeSheet).savedAt;
 const moves = (t: Club, name: Who, toGroup: number) =>
-  atTheDesk(t, async () => moveInTeeSheet(t.stageId, JSON.parse((await stored(t)).teeSheet).savedAt, [{ kind: "player", playerId: t.ids[name], toGroup: toGroup - 1 }]));
-const redraws = (t: Club, groups: Who[][], shown: boolean) => atTheDesk(t, () => saveTeeSheet(t.stageId, sheetOf(t.ids, groups), shown));
+  atTheDesk(t, async () => moveInTeeSheet(t.stageId, await savedAt(t), [{ kind: "player", playerId: t.ids[name], toGroup: toGroup - 1 }]));
+const redraws = (t: Club, groups: Who[][], shown: boolean) => atTheDesk(t, async () => saveTeeSheet(t.stageId, sheetOf(t.ids, groups), shown, await savedAt(t)));
+/** Ivy is out of the round, so everybody in it has a group: a sheet that leaves somebody out is not shown. */
+const withoutIvy = (t: Club) => prisma.player.update({ where: { id: t.ids.Ivy }, data: { status: "withdrawn" } });
 const shows = (t: Club, shown: boolean) => atTheDesk(t, () => setTeeSheetPublished(t.stageId, shown));
 
 // ── the phones ──────────────────────────────────────────────────────────────
@@ -382,6 +386,7 @@ for (const { door, kept, sends } of DOORS) {
         expect(await lines(t), "a pause was put on the record as scores not saved").toEqual([]);
         expect(await cardOf(t, "Bea")).toEqual([null, null]);
         expect(await keepers(t)).toBe(0);
+        await withoutIvy(t);
         await shows(t, true);
         const answer = await sends(t, "Ann", t.ids.Bea, card(t, 6, 7));
         expect(answer.ok, answer.says).toBe(true);
@@ -552,15 +557,18 @@ describe("every way the desk can part two players is remembered", () => {
 
   it("the sheet drawn again and shown", async () => {
     await withClub({ kept }, async (t) => {
-      await redraws(t, [["Ann", "Cat", "Dan"], ["Bea", "Eve", "Fay"], ["Gus", "Hal"]], true);
+      await redraws(t, [["Ann", "Cat", "Dan"], ["Bea", "Eve", "Fay"], ["Gus", "Hal", "Ivy"]], true);
       expect(await sends(t, "Ann", t.ids.Bea, card(t, 6, 7))).toEqual(FOR_GOOD(IN_ANOTHER));
       expect(await lines(t)).toEqual([MOVED_LINE]);
     });
   });
 
-  it("left off the sheet drawn again: in no group", async () => {
+  it("out of the round while the sheet is drawn again, and entered in it afterwards: in no group", async () => {
     await withClub({ kept }, async (t) => {
-      await redraws(t, [["Ann", "Cat", "Dan"], ["Eve", "Fay"], ["Gus", "Hal"]], true);
+      const bea = (status: string) => prisma.player.update({ where: { id: t.ids.Bea }, data: { status } });
+      await bea("withdrawn");
+      await redraws(t, [["Ann", "Cat", "Dan"], ["Eve", "Fay"], ["Gus", "Hal", "Ivy"]], true);
+      await bea("confirmed");
       expect(await sends(t, "Ann", t.ids.Bea, card(t, 6, 7))).toEqual(FOR_GOOD(`zz-Bea is not in your group now, so holes 1 and 2 were not saved on their card. ${TOLD}`));
       expect(await lines(t)).toEqual([`${SENT} zz-Bea is not in a group on the tee sheet. ${BOTH_BLANK}`]);
     });
@@ -568,7 +576,7 @@ describe("every way the desk can part two players is remembered", () => {
 
   it("a draft saved over the shown sheet waits, and once it is shown with other groups the scores are on the record", async () => {
     await withClub({ kept }, async (t) => {
-      await redraws(t, [["Ann", "Cat", "Dan"], ["Bea", "Eve", "Fay"], ["Gus", "Hal"]], false);
+      await redraws(t, [["Ann", "Cat", "Dan"], ["Bea", "Eve", "Fay"], ["Gus", "Hal", "Ivy"]], false);
       expect((await sends(t, "Ann", t.ids.Bea, card(t, 6, 7))).waits, "the sheet is hidden, and she was drawn with her").toBe(true);
       expect(await lines(t)).toEqual([]);
       await shows(t, true);
@@ -906,8 +914,8 @@ describe("who is sending", () => {
       expect(await cardOf(t, "Ivy")).toEqual([5, null]);
     });
     await withClub({ kept: "each" }, async (t) => {
-      await redraws(t, [["Ann", "Cat", "Dan"], ["Eve", "Fay"], ["Gus", "Hal"]], true);
       await atTheDesk(t, () => removeSignup(t.ids.Bea));
+      await redraws(t, [["Ann", "Cat", "Dan"], ["Eve", "Fay"], ["Gus", "Hal", "Ivy"]], true);
       expect(await sends(t, "Bea", t.ids.Bea, card(t, 6, 7))).toEqual(told);
       expect(await lines(t)).toHaveLength(1);
     });
@@ -1089,29 +1097,33 @@ describe("the notice on Score entry, and Got it", () => {
 });
 
 describe("a sheet that keeps changing under the press", () => {
-  const PRESSES: [string, boolean, (t: Club) => Promise<{ ok: boolean; error?: string }>][] = [
-    ["Publish", false, (t) => setTeeSheetPublished(t.stageId, true)],
-    ["Unpublish", true, (t) => setTeeSheetPublished(t.stageId, false)],
-    ["Save and publish", true, (t) => saveTeeSheet(t.stageId, sheetOf(t.ids, DRAWN), true)],
-    ["Save as a draft", true, (t) => saveTeeSheet(t.stageId, sheetOf(t.ids, DRAWN), false)],
+  /** `reads`: a press that shows or hides the sheet as it stands reads it again and tries again; a save is of the sheet it was made from, so one change is enough to stop it. */
+  const PRESSES: [name: string, shown: boolean, reads: number, press: (t: Club) => Promise<{ ok: boolean; error?: string }>][] = [
+    ["Publish", false, 2, (t) => setTeeSheetPublished(t.stageId, true)],
+    ["Unpublish", true, 2, (t) => setTeeSheetPublished(t.stageId, false)],
+    ["Save and publish", true, 1, async (t) => saveTeeSheet(t.stageId, sheetOf(t.ids, DRAWN), true, await savedAt(t))],
+    ["Save as a draft", true, 1, async (t) => saveTeeSheet(t.stageId, sheetOf(t.ids, DRAWN), false, await savedAt(t))],
   ];
-  for (const [name, shown, press] of PRESSES) {
+  for (const [name, shown, reads, press] of PRESSES) {
     it(`${name} says so in a sentence and changes nothing, and pressed again it is done`, async () => {
       await withClub({ kept: "each" }, async (t) => {
+        await withoutIvy(t);
         await prisma.stage.update({ where: { id: t.stageId }, data: { teeSheetPublished: shown } });
         const round = () => prisma.stage.findUniqueOrThrow({ where: { id: t.stageId }, select: { teeSheetPublished: true, teeGroupsWas: true } });
         const before = await round();
         let changes = 0;
         between.sheet = async () => {
           changes += 1;
-          const { teeSheet } = await stored(t);
-          await prisma.stage.update({ where: { id: t.stageId }, data: { teeSheet: JSON.stringify({ ...JSON.parse(teeSheet), savedAt: new Date(Date.UTC(2030, 0, 1, 0, 0, changes)).toISOString() }) } });
+          const sheet = JSON.parse((await stored(t)).teeSheet);
+          // Another desk moves the first group's time: the same sheet stored again under a new stamp is no change to a save.
+          sheet.groups[0].time = `6:${String(changes).padStart(2, "0")} AM`;
+          await prisma.stage.update({ where: { id: t.stageId }, data: { teeSheet: JSON.stringify({ ...sheet, savedAt: new Date(Date.UTC(2030, 0, 1, 0, 0, changes)).toISOString() }) } });
         };
         signInDesk(t);
         const answer = await press(t);
         between.sheet = null;
         expect({ ok: answer.ok, error: answer.error }).toEqual({ ok: false, error: LOOK_AGAIN });
-        expect(changes, "it looked again before it said so").toBeGreaterThan(1);
+        expect(changes, "CONTROL: the sheet changed under the press, as often as this press reads it").toBeGreaterThanOrEqual(reads);
         expect(await round()).toEqual(before);
         await atTheDesk(t, () => press(t));
       });

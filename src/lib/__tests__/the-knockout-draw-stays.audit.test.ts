@@ -146,7 +146,7 @@ const match = async (t: Made, round: number, a: Who, b: Who, o: { holes?: string
   if (o.cardA) await prisma.matchScorecard.create({ data: { eventId: t.eventId, matchId, slot: "A", strokes: o.cardA } });
   if (o.cardB) await prisma.matchScorecard.create({ data: { eventId: t.eventId, matchId, slot: "B", strokes: o.cardB } });
 };
-/** The knockout's tee sheet, saved and not yet shown: the two ties, ten minutes apart. */
+/** The knockout's tee sheet, saved and not yet shown: the two ties, and the two who are entered and in neither, as Tee times draws everybody entered. */
 const sheetSaved = (t: Made, round: number) =>
   prisma.stage.update({
     where: { id: t.stages[round] },
@@ -154,7 +154,7 @@ const sheetSaved = (t: Made, round: number) =>
       teeSheet: JSON.stringify({
         savedAt: "2026-12-19T18:00:00.000Z",
         startType: "tee",
-        groups: [["Six", "Five"], ["Tomas", "Bea"]].map((pair, i) => ({ name: `Group ${i + 1}`, startHole: 1, time: `9:${i}0 AM`, half: "", playerIds: pair.map((w) => t.id[w as Who]) })),
+        groups: [["Six", "Five"], ["Tomas", "Bea"], ["Kiri", "Ffion"]].map((pair, i) => ({ name: `Group ${i + 1}`, startHole: 1, time: `9:${i}0 AM`, half: "", playerIds: pair.map((w) => t.id[w as Who]) })),
       }),
     },
   });

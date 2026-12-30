@@ -86,6 +86,12 @@ export interface RoundFacts {
   /** The saved sheet has been shown to players (`Stage.teeSheetPublished`); false where there is none. */
   teeSheetPublished: boolean;
   /**
+   * BEFORE THE LAUNCH, how many of the round's field a saved sheet not yet shown gives no group: while it is more than 0 the press that
+   * publishes the tournament leaves the sheet as it is saved. 0 where there is none to show, and always 0 once the tournament is
+   * published: nothing asks it then, and Tee times asks its own question at its own press (`mustHaveAGroup`).
+   */
+  teeSheetUnplaced: number;
+  /**
    * HAS THIS ROUND BEEN PLAYED AT ALL — the one definition, the widest of
    * today's three spellings (`roundsWithResults`): an individual or team card,
    * a match card, a Match with a hole or a forfeit, and — for a knockout round

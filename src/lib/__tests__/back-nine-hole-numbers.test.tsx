@@ -81,7 +81,7 @@ describe("what a player and a committee actually read", () => {
   it("the printed card heads 10-18 and sends a shotgun group to the 12th", () => {
     const html = renderToStaticMarkup(
       <TeeSheetPrint
-        groups={[{ name: "Group 1", startHole: 3, time: "", players: [] }]}
+        groups={[{ name: "Group 1", startHole: 3, time: "", players: [{ name: "Ann Doyle", handicap: 8 }] }]}
         clubName="Braid Hollow"
         courseName={card.name}
         dates=""
