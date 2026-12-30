@@ -20,7 +20,7 @@ import { perPlayerPotRefusal } from "@/lib/domain/shared-ball";
 import { ContestsClient } from "@/components/ContestsClient";
 import { isHeadToHead } from "@/lib/stage-types";
 import { potMembership, isPotEntryMode } from "@/lib/domain/pot-entry";
-import { potAudience } from "@/lib/domain/pot-audience";
+import { agreedUnderTheName, potAudience } from "@/lib/domain/pot-audience";
 import { stakesKept } from "@/lib/domain/who-is-in";
 import { golfTermsForEvent } from "@/lib/services/organization";
 import { gamesShownTo } from "@/lib/services/money-shown";
@@ -148,17 +148,28 @@ export async function GroupGames({
    *
    * A group with no pot yet still offers the default one to start.
    */
+  // Who the games under each name were agreed between, read once: a skins game under a group's name follows those people, and
+  // a group's card is his who agreed its game, not whoever a redraw put in the group since (`agreedUnderTheName`).
+  const agreedRows = week
+    ? await prisma.sideGame.findMany({ where: { stageId: week.id, groupKey: { not: "" } }, select: { stageId: true, groupKey: true, agreedWith: true } })
+    : [];
+  const confirmedIds = state.confirmed.map((p) => p.id);
+  const agreedFor = (groupKey: string) => agreedUnderTheName(agreedRows, { stageId: week?.id ?? "", groupKey }, confirmedIds);
   const groupPotRows = (
     week
       ? await prisma.skinsPot.findMany({
           where: { stageId: week.id, groupKey: { not: "" } },
-          select: { groupKey: true, net: true, scope: true, entrants: { select: { playerId: true } } },
+          select: { groupKey: true, net: true, scope: true, entrants: { select: { playerId: true, confirmed: true } } },
           orderBy: [{ groupKey: "asc" }, { scope: "asc" }, { net: "asc" }],
         })
       : []
-  ).filter((r) => games.shows({ groupKey: r.groupKey, entryMode: "opt-in", entrantIds: r.entrants.map((e) => e.playerId) }));
+  ).filter((r) => games.shows({ groupKey: r.groupKey, entryMode: "opt-in", entrantIds: r.entrants.map((e) => e.playerId), agreedWith: agreedFor(r.groupKey).people }));
+  const peopleOf = (g: { name: string; playerIds: string[] }) => {
+    const agreed = agreedFor(g.name);
+    return agreed.sets > 0 ? agreed.people : g.playerIds;
+  };
   const groups = drawn.filter(
-    (g) => !games.lens || g.playerIds.some((id) => games.mine.has(id)) || groupPotRows.some((r) => r.groupKey === g.name),
+    (g) => !games.lens || peopleOf(g).some((id) => games.mine.has(id)) || groupPotRows.some((r) => r.groupKey === g.name),
   );
   /** One pot's card for this reader: while the organizer keeps the standings, his own line of it and no other player's. */
   const cardOf = async (net: boolean, scope: SkinsScope, name: string) => {
@@ -218,10 +229,10 @@ export async function GroupGames({
     ? (
         await prisma.sideGame.findMany({
           where: { stageId: week.id, groupKey: { not: "" } },
-          select: { groupKey: true, kind: true, entryMode: true, entrants: { select: { playerId: true } } },
+          select: { groupKey: true, kind: true, entryMode: true, agreedWith: true, entrants: { select: { playerId: true } } },
         })
       )
-        .filter((r) => games.shows({ groupKey: r.groupKey, entryMode: r.entryMode, entrantIds: r.entrants.map((e) => e.playerId) }))
+        .filter((r) => games.shows({ groupKey: r.groupKey, entryMode: r.entryMode, entrantIds: r.entrants.map((e) => e.playerId), agreedWith: r.agreedWith }))
         .map((r) => ({ name: r.groupKey, kind: r.kind }))
     : [];
 
@@ -364,7 +375,7 @@ export async function GroupGames({
           orderBy: [{ groupKey: "asc" }, { createdAt: "asc" }],
         })
       : []
-  ).filter((g) => games.shows({ groupKey: g.groupKey, entryMode: g.entryMode, entrantIds: g.entrants.map((e) => e.playerId) }));
+  ).filter((g) => games.shows({ groupKey: g.groupKey, entryMode: g.entryMode, entrantIds: g.entrants.map((e) => e.playerId), agreedWith: g.agreedWith }));
   const namedPlayedOnceOver = await playedOnceRoundIsOver(session.eventId, namedSideGames);
   const namedBets = [...new Set(namedSideGames.map((g) => g.groupKey))].map((name) => {
     // A fourball's name narrows the bet to that fourball; any other name is
@@ -411,7 +422,8 @@ export async function GroupGames({
     .map((p) => ({ id: p.id, name: p.name }));
   /**
    * A PLAYER STARTS A GAME WITH HIMSELF IN (piece D, the design's A1 and A2): his own entry, and the people under each name he is
-   * SHOWN, by store, from the reads above (`groupPotRows`, `namedSideGames`, both through `games.shows`), cut to the field.
+   * SHOWN, by store, from the reads above (`groupPotRows`, `namedSideGames`, both through `games.shows`), cut to the field and
+   * to the people whose stake under the name is paid: what the door counts as their word at a start (`consentRefusal`).
    */
   const asPlayer = session.viewRole === "player";
   const reader = scoreReader(session.viewRole);
@@ -419,8 +431,16 @@ export async function GroupGames({
   const myIds = asPlayer ? (games.mine.size > 0 ? games.mine : await myPlayerIds(session.eventId, session.email)) : new Set<string>();
   const myPlayerId = [...myIds].find((id) => inField.has(id));
   const under = [
-    ...groupPotRows.map((r) => ({ name: r.groupKey, store: "skins" as const, people: r.entrants.map((e) => e.playerId).filter((id) => inField.has(id)) })),
-    ...namedSideGames.map((g) => ({ name: g.groupKey, store: "side" as const, people: g.entrants.map((e) => e.playerId).filter((id) => inField.has(id)) })),
+    ...groupPotRows.map((r) => ({
+      name: r.groupKey,
+      store: "skins" as const,
+      people: r.entrants.filter((e) => e.confirmed).map((e) => e.playerId).filter((id) => inField.has(id)),
+    })),
+    ...namedSideGames.map((g) => ({
+      name: g.groupKey,
+      store: "side" as const,
+      people: g.entrants.filter((e) => e.confirmed && !e.excluded).map((e) => e.playerId).filter((id) => inField.has(id)),
+    })),
   ];
 
   return (

@@ -62,7 +62,7 @@ export const TROUBLE_PART: GuideSection = {
       kind: "list",
       items: [
         "**One card.** On " + ENTRY + ", choose the round and the **Player**, enter it **Hole by hole** or as a **Full card**, and press [[Save scorecard]].",
-        "**Many cards.** Use [[Import scores]] from a spreadsheet. A finished card comes in as returned and one press of [[Approve N clean cards]] accepts the file. An unfinished card waits under **Needs attention**.",
+        "**Many cards.** Enter them one at a time. On a round where each player has a card, one you type waits under **Needs attention** until you press [[Approve anyway]] on it.",
         "**Two people changed the same hole.** Nothing is written. The card shows **Mine** and **Theirs** for the holes that differ. Choose [[Use theirs]] or [[Keep mine]].",
         "**A card is disputed.** It stays off the leaderboard until you settle it on " + ENTRY + ". A match in a round robin counts as not played yet, never as a halve.",
       ],

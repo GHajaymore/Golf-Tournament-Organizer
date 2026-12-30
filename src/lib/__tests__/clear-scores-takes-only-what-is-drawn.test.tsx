@@ -133,7 +133,7 @@ const entryModes = (format: string) => {
       teeGroups: matches ? [] : [{ name: "Zz group", time: "", playerIds: ["ann", "ben"] }],
     },
   };
-  return <EntryModes rounds={[round] as never} activeIndex={0} players={people as never} isStaff isAdmin playedAtOnlyOpen={false} scoresShown={{ [ROUND]: club.marks() }} />;
+  return <EntryModes rounds={[round] as never} activeIndex={0} players={people as never} isStaff isAdmin filesHeld={false} playedAtOnlyOpen={false} scoresShown={{ [ROUND]: club.marks() }} />;
 };
 
 /**

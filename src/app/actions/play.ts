@@ -1199,6 +1199,7 @@ export async function savePlayMatchCard(matchId: string, strokes: CardCell[], op
         holes: holeCount,
         firstHole: firstHoleForRound(stage),
         over,
+        byPlayer: true,
         order,
       });
       // Nothing was written: the newer card comes back with the holes in words, and where a ball was picked up.

@@ -174,6 +174,7 @@ export function EntryModes({
   absentByStage = {},
   casual = false,
   setupLocked = false,
+  filesHeld,
   scoresShown,
   scoresNotTaken = {},
   paymentsRecorded = 0,
@@ -258,6 +259,8 @@ export function EntryModes({
   venueIsHome?: boolean;
   /** Setup is locked — clearing a round's scores is refused until it is unlocked. */
   setupLocked?: boolean;
+  /** Scores from a file are held for later (`scoreFilesHeld`, asked by the page): Import scores is not drawn. */
+  filesHeld: boolean;
   /** The marks of each round's scores, for its Clear scores, as they stood when this screen opened: a round not named here is not cleared. */
   scoresShown: ScoresShown;
   /** Payments already recorded on this tournament: a clear leaves them, and its confirm says so when there are some. */
@@ -422,7 +425,7 @@ export function EntryModes({
                 destructive control beside the card they are filling in as
                 they play. A wrong score on a quick round is fixed by typing
                 over it, which is the only correction two people need. */}
-            {isStaff && !casual && !bracket && !inSides && !cupRound && !completedBecause && (
+            {isStaff && !casual && !filesHeld && !bracket && !inSides && !cupRound && !completedBecause && (
               <button
                 type="button"
                 className="btn btn-secondary"
@@ -475,7 +478,7 @@ export function EntryModes({
         </div>
       )}
 
-      {importing && isStaff && !bracket && !inSides && (
+      {importing && isStaff && !filesHeld && !bracket && !inSides && (
         <div className="entry-after-card" style={{ marginBottom: 16 }}>
           <ScoreImport
             stageId={round.stageId}

@@ -22,6 +22,8 @@ export interface CardCorrected {
   kept?: boolean;
   /** The results were kept, and a round still to play is on the corrected card. */
   stillToPlay?: boolean;
+  /** One sentence a tournament whose settled side games paid differently on the corrected card (`sideGamesMovedWords`). */
+  gamesMoved?: string[];
 }
 
 /** The tournaments whose old card cannot be kept, by why. */
@@ -34,6 +36,19 @@ export interface CannotKeep {
   noIndex?: string[];
   /** Its own results need no index, and net skins on them wait for one. Left out where there is none. */
   netSkins?: string[];
+}
+
+/**
+ * A tournament's settled side games came out differently on the corrected card: how many, and where to look (golf ruling, 18 Dec
+ * 2026). Never the game, its group or a player: a group's game is its own, and Winners & money shows each person theirs.
+ */
+export function sideGamesMovedWords(tournament: string, count: number): string {
+  return `${count} side ${count === 1 ? "game" : "games"} in ${tournament} came out differently. Open its Winners & money to see what is left to pay.`;
+}
+
+/** The same, on the tournament's own record. */
+export function sideGamesMovedOnRecord(count: number): string {
+  return `The course card was corrected; ${count} side ${count === 1 ? "game was" : "games were"} worked out again and came out differently`;
 }
 
 /** The card is saved and some of the work is not done: which, and that the same press finishes it. Empty when all is done. */

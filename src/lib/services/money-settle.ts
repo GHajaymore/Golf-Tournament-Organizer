@@ -4,7 +4,7 @@ import type { MoneyMode } from "@/lib/domain/money-mode";
 import { moneyFor, playedOnceRoundIsOver } from "@/lib/services/expenses";
 import { isPotEntryMode, potMembership } from "@/lib/domain/pot-entry";
 import { isSkinsScope } from "@/lib/domain/skins-pot";
-import { skinsPotFor, skinsSeasonFor } from "@/lib/services/skins-pot";
+import { skinsPotFor, skinsSeasonSaid } from "@/lib/services/skins-pot";
 import type { PotStatus } from "@/lib/domain/pot-status";
 
 /**
@@ -13,7 +13,7 @@ import type { PotStatus } from "@/lib/domain/pot-status";
  * when it is), so the two cannot read the money differently.
  *
  * FINAL ONLY, NEVER LIVE (`docs/claude/money.md`) is held where it always was, at the sinks this calls: `moneyFor` reads the
- * ledger through `gameNets`, which answers `[]` for a game that can still change, and `skinsSeasonFor` counts settled rounds.
+ * ledger through `gameNets`, which answers `[]` for a game that can still change, and `skinsSeasonSaid` counts settled rounds.
  * Nothing here works out a figure of its own, so a screen written later cannot show an amount the sink would not.
  * TourneyHQ works money out and records it. It never moves it.
  */
@@ -25,7 +25,8 @@ export async function settleHalfFor(args: {
   moneyMode: MoneyMode;
 }) {
   const { eventId, email, name, isStaff, moneyMode } = args;
-  const skinsSeason = await skinsSeasonFor(eventId);
+  // The settled weeks' totals, and the one line for a week left out because it is not closed (M13).
+  const { rows: skinsSeason, notCounted: skinsNotCounted } = await skinsSeasonSaid(eventId);
   /**
    * The ledger for whoever is running it. Read with the organizer's own email, which is right even when they are not playing:
    * everything a treasurer needs (the standing, the transfers, the lines) is event-wide, and the "you" parts have nobody to match.
@@ -35,7 +36,7 @@ export async function settleHalfFor(args: {
     moneyMode === "float"
       ? await prisma.tournamentFund.findMany({ where: { eventId }, orderBy: { createdAt: "desc" } })
       : [];
-  return { skinsSeason, ledger, fundLines };
+  return { skinsSeason, skinsNotCounted, ledger, fundLines };
 }
 
 /**

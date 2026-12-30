@@ -58,9 +58,13 @@ Ajay 2026-10-11: "it should be pure knockouts"). Four things to know before touc
     (`services/flights-fixed.ts`), asked by the page and by every write, and a round opened again does not make it unpublished.
   - Recording her asks again the prizes for 1st that SOMEBODY ELSE holds, and no others (`takeBackFirstPrizes`; hers stands). Which lines
     are for 1st is `firstPlaceLineOf`: a word it does not know ("Ladies winner", "Nearest the line winner") means the line is LEFT, so add a
-    word to its list only where the line can mean nothing but 1st. Taking her back asks every award again (`takeBackAwards`).
+    word to its list only where the line can mean nothing but 1st. The flight is found by the one reader of a prize's name (`flightNamed` in
+    `domain/prize-line.ts`, 27 Dec 2026), but a flight known by its letter alone ("B — Winner") is LEFT here, though its winner list opens
+    on Flight B. Taking her back asks every award again (`takeBackAwards`).
   - A flight that goes takes its prize lines with it when the division is WRITTEN without it (`takeOffLinesOfFlightsGone`), never at the
     withdrawal: a line with a winner stays, and so does one the tournament's own flight of that name would claim. The press says so.
+    Which lines go is `prizeLineGoesWithFlight`, stricter than a rename: "Seniors — Winner" goes, "Seniors best net" follows a rename
+    but is left as typed here, and each line left is named.
   - Completed with only her record and no tie played, the knockout was abandoned, and the rounds before it decide.
   - All of it from `FLIGHT_OF_ONE_FROM` (its own day, `FLIGHT_OF_ONE_RULE_ON`: the day it ships, which the guide names too), asked of the COMPLETION: a tournament read out before then keeps its places,
     its season points and its report. Rows: `a-flight-of-one-holds-nobody-back.test.tsx`, `a-flight-of-one.audit.test.ts`.
@@ -671,3 +675,6 @@ report it records (`own`), so the write says nothing of that one. The three door
 its own yes (`ReportAnswered`), through its own refresh, until the next answer to any press there. The Bracket's presses share one place for
 them, round the whole screen (`HoldsTheLastAnswer`), and its set-up presses (the flights, the arrangement, the play-by dates, the round
 opened again for a disqualified player) take them down too: one of those can make the draw again.
+
+League play-offs are held for later (29 Dec 2026, `src/lib/domain/held-for-later.ts`): no league is given a size, a copy starts with none, and
+only a league that already holds a size draws its play-off weeks.

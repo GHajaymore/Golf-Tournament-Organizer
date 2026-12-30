@@ -33,6 +33,8 @@ const meanwhile = vi.hoisted(() => ({ run: null as null | (() => Promise<unknown
  * for itself. `told` is every answer a door was given, in order: `roundClosedRefusal` is the one read of that column and no other.
  */
 const doorAsked = vi.hoisted(() => ({ run: null as null | (() => Promise<unknown>), told: [] as ("open" | "closed")[] }));
+// Held for later (29 Dec 2026): this file is about score files, so their door is open here (`domain/held-for-later.ts`).
+vi.mock("@/lib/domain/held-for-later", async (original) => ({ ...(await original<object>()), SCORE_FILES_HELD: false }));
 vi.mock("@/lib/db", async () => {
   const { PrismaClient: Client } = await import("@prisma/client");
   const { landsFreely } = await import("./lands-in-between");

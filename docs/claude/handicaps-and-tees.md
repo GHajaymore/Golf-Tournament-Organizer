@@ -312,7 +312,8 @@ silent, and Replace on the tee sheet printed "no index (gross only)" over a play
   staff correction (`correctRoundStrokes`, `actions/committee-figure.ts`): whole strokes 0 to 54 and a
   required reason, that player's `override` and `frozen` in one statement, an audit line with old, new, who
   and why; refused once results are released. The launch row, the rail and the doors' notes speak only of
-  players still to be given strokes before play.
+  players still to be given strokes before play. A prize already given on the round goes back to be confirmed when the
+  figure changes (row M4, 27 Dec 2026: `takeBackAwardsIfChanged` with `STROKES_CORRECTED`; `docs/claude/lock-scopes.md`).
 - **PR B (the sink)** stops the chain pricing a player with no figure, and flips `SINK_LIVE` in the same
   commit, which turns every sentence to "their cards wait". Until it lands, an organizer who ignores every
   notice can still score a player as a scratch golfer; the band and What's next keep naming them.

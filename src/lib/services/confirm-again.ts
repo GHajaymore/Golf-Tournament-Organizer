@@ -2,6 +2,8 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "./round-cards";
+import { scoringCardOf } from "./course-played";
+import type { LockDb } from "./tournament-facts";
 import { getSession } from "@/lib/auth";
 import { logAudit } from "./action-shared";
 import {
@@ -66,6 +68,17 @@ export async function takeBackAwards(tx: Prisma.TransactionClient, eventId: stri
     ],
   });
   return prizes.length + champions.length + contests.length;
+}
+
+/**
+ * WHETHER AN AWARD STANDS ON THE SCORES: a prize the scores decide has a winner, or a champion is on the board. What
+ * `takeBackAwards` takes back with no ruling, asked without taking it: the same two reads and the same filter. For a door that
+ * keeps what the award was given on instead of taking the award back (a casual round's handicap, `updateSignup`).
+ */
+export async function scoredAwardsStand(db: Pick<Prisma.TransactionClient, "prize" | "honoursEntry">, eventId: string): Promise<boolean> {
+  const awarded = await db.prize.findMany({ where: { eventId, winnerId: { not: null } }, select: { category: true } });
+  if (awarded.some((p) => scoresDecideThePrize(p.category))) return true;
+  return (await db.honoursEntry.count({ where: { eventId } })) > 0;
 }
 
 /**
@@ -249,11 +262,28 @@ const AWARDS_STILL_STAND =
  * THE ROUND'S RESULTS AS THEY ARE STORED, to be compared after a correction, or null when nothing has been awarded: then
  * there is nothing to take back, and a save on the course costs two counts. Holes as the board reads them, so a save that
  * changes none of them is no change: "P" where a pick-up was said, and never who signed the card or when.
+ *
+ * AND THE TWO THINGS THAT MOVE A NET RESULT WITH NO STROKE MOVING (rows N6 and M4, 27 Dec 2026):
+ *   the card the round is scored on (`scoringCardOf`): the same strokes on other pars or another stroke index are other
+ *   points, another net score and another countback, so a corrected course card changes a medal's or a Stableford's winner;
+ *   the handicaps the round has stored (`RoundHandicap`): the strokes a committee gave, corrected, are another net score.
+ * Whichever changed, the prize goes back even where the same player still leads (golf ruling of 27 Dec 2026, no. 4): the
+ * question is what the prize stood on, never who would win now. A figure saved as the one already there is no change, so
+ * nothing about WHEN a row was written is kept here.
+ *
+ * ONLY THE HANDICAPS OF PLAYERS WITH A SCORE OF THEIR OWN IN THE ROUND, where every card in it is one player's. Any card saved
+ * freezes whoever entered after the round began (`freezeRoundHandicaps`), and he has no result yet: a group's cards saved
+ * again as they were would otherwise take every prize back for a row nobody's score stands on. Where sides return cards, a
+ * side's figure is worked from all its members, so every row is kept.
+ *
+ * `db`: the caller's transaction where it holds the lock an award is written under, so an award made a moment before is seen.
+ *
+ * Two of these are compared by `sameResultsUnderAwards` and by nothing else: it knows which stored handicap is a change.
  */
-export async function resultsUnderAwards(eventId: string, stageId: string): Promise<string | null> {
+export async function resultsUnderAwards(eventId: string, stageId: string, db: LockDb = prisma): Promise<string | null> {
   const [prizes, champions] = await Promise.all([
-    prisma.prize.count({ where: { eventId, winnerId: { not: null } } }),
-    prisma.honoursEntry.count({ where: { eventId } }),
+    db.prize.count({ where: { eventId, winnerId: { not: null } } }),
+    db.honoursEntry.count({ where: { eventId } }),
   ]);
   if (prizes + champions === 0) return null;
   const list = (json: string): unknown[] => {
@@ -265,21 +295,67 @@ export async function resultsUnderAwards(eventId: string, stageId: string): Prom
     }
   };
   const orderBy = { id: "asc" } as const;
-  const [cards, sideCards, matches, matchCards] = await Promise.all([
-    prisma.scorecard.findMany({ where: { eventId, stageId }, orderBy, select: { playerId: true, strokes: true, pickUpMarks: true } }),
-    prisma.teamScorecard.findMany({ where: { eventId, stageId }, orderBy, select: { id: true, strokes: true, pickedUp: true } }),
-    prisma.match.findMany({ where: { eventId, stageId }, orderBy, select: { id: true, holes: true, forfeitedBy: true } }),
-    prisma.matchScorecard.findMany({ where: { eventId, match: { stageId } }, orderBy, select: { id: true, strokes: true } }),
+  const [cards, sideCards, matches, matchCards, handicaps, scoredOn] = await Promise.all([
+    db.scorecard.findMany({ where: { eventId, stageId }, orderBy, select: { playerId: true, strokes: true, pickUpMarks: true } }),
+    db.teamScorecard.findMany({ where: { eventId, stageId }, orderBy, select: { id: true, strokes: true, pickedUp: true } }),
+    db.match.findMany({ where: { eventId, stageId }, orderBy, select: { id: true, holes: true, forfeitedBy: true } }),
+    db.matchScorecard.findMany({ where: { eventId, match: { stageId } }, orderBy, select: { id: true, strokes: true } }),
+    db.roundHandicap.findMany({ where: { eventId, stageId }, orderBy, select: { playerId: true, frozen: true, override: true, frozenParStrokes: true, frozenAllowance: true } }),
+    scoringCardOf(eventId, stageId, db),
   ]);
+  const own = cards.map((c) => ({ playerId: c.playerId, strokes: list(c.strokes) as (number | null)[], marks: c.pickUpMarks }));
+  const scores = new Set(own.filter((c) => c.strokes.some((s) => s !== null)).map((c) => c.playerId));
+  const playedOff = sideCards.length + matchCards.length > 0 ? handicaps : handicaps.filter((h) => scores.has(h.playerId));
   return JSON.stringify([
-    cards.map((c) => {
-      const strokes = list(c.strokes) as (number | null)[];
-      return [c.playerId, cardCells(strokes, storedPickUpMarks(c.pickUpMarks, strokes.length))];
-    }),
+    own.map((c) => [c.playerId, cardCells(c.strokes, storedPickUpMarks(c.marks, c.strokes.length))]),
     sideCards.map((c) => [c.id, list(c.strokes), list(c.pickedUp).map((p) => p === true)]),
     matches.map((m) => [m.id, list(m.holes), m.forfeitedBy]),
     matchCards.map((c) => [c.id, list(c.strokes)]),
+    scoredOn,
+    playedOff.map((h) => [h.playerId, h.frozen, h.override, h.frozenParStrokes, h.frozenAllowance]),
   ]);
+}
+
+/** A stored handicap as `resultsUnderAwards` keeps it: the player, `frozen`, `override`, the strokes for par and the allowance. */
+type StoredStrokes = [string, number | null, number | null, number | null, number | null];
+/** Where the stored handicaps are in what `resultsUnderAwards` answers: its last part. */
+const HANDICAPS_PART = 5;
+
+/**
+ * WHETHER A SAVE MOVED WHAT THE PRIZES STAND ON (28 Dec 2026): the one compare of two answers of `resultsUnderAwards`.
+ *
+ * THE SAME AGAIN MOVES NOTHING. Every part but the handicaps is the same or it is not. A handicap is the same where the
+ * committee's figure for the player is the one it was, and where the round had frozen him before, every figure it froze. A
+ * player the round had NOT frozen before the save was playing off his handicap as it was read, and the freeze only writes that
+ * figure down (`freezeRoundHandicaps`, made by any card saved): the first card saved again in a round scored before its
+ * handicaps were stored, or after they were released, took every prize back with not a stroke nor a handicap moved. So a row
+ * that appears, or that is frozen for the first time, is no change. The strokes a committee gives or corrects are written as
+ * its figure too (`correctRoundStrokes`), so they are seen whether or not he was frozen. A row frozen before and gone, or
+ * released, is a change.
+ */
+export function sameResultsUnderAwards(stood: string, now: string): boolean {
+  if (stood === now) return true;
+  const parts = (answer: string): unknown[] => {
+    try {
+      const parsed: unknown = JSON.parse(answer);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  };
+  const [was, is] = [parts(stood), parts(now)];
+  // One written before the handicaps were kept (a correction left on record) has no handicaps to compare: it is another answer.
+  if (was.length !== HANDICAPS_PART + 1 || is.length !== HANDICAPS_PART + 1) return false;
+  if (JSON.stringify(was.slice(0, HANDICAPS_PART)) !== JSON.stringify(is.slice(0, HANDICAPS_PART))) return false;
+  const rows = (part: unknown) => new Map((Array.isArray(part) ? (part as StoredStrokes[]) : []).map((row) => [row[0], row]));
+  const [before, after] = [rows(was[HANDICAPS_PART]), rows(is[HANDICAPS_PART])];
+  for (const playerId of new Set([...before.keys(), ...after.keys()])) {
+    const [b, a] = [before.get(playerId), after.get(playerId)];
+    if ((b?.[2] ?? null) !== (a?.[2] ?? null)) return false;
+    if (b === undefined || b[1] === null) continue;
+    if (a === undefined || JSON.stringify(a) !== JSON.stringify(b)) return false;
+  }
+  return true;
 }
 
 /**
@@ -294,7 +370,9 @@ export async function resultsUnderAwards(eventId: string, stageId: string): Prom
  * a throw reads as there: what could not be taken back is put on the record for the Committee instead.
  */
 export async function takeBackAwardsIfChanged(eventId: string, stageId: string, stood: string | null, cause: Cause, player?: string): Promise<void> {
-  if (stood === null || stood === (await resultsUnderAwards(eventId, stageId))) return;
+  if (stood === null) return;
+  const now = await resultsUnderAwards(eventId, stageId);
+  if (now !== null && sameResultsUnderAwards(stood, now)) return;
   // The result is saved, so a tournament that is busy is asked again before it is said.
   const actor = player ?? (await actorName());
   for (let tries = 0; tries < 3; tries += 1) {

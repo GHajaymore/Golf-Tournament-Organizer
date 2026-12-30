@@ -18,6 +18,8 @@ import { PRIZE_CONFIRM_AGAIN } from "@/lib/domain/confirm-again";
  */
 /** Run once, just before the first write of a match's HOLES: the gap between a card being stored and its match being worked. */
 const gap = vi.hoisted(() => ({ run: null as null | (() => Promise<unknown>), ran: 0 }));
+// Held for later (29 Dec 2026): this file is about score files, so their door is open here (`domain/held-for-later.ts`).
+vi.mock("@/lib/domain/held-for-later", async (original) => ({ ...(await original<object>()), SCORE_FILES_HELD: false }));
 vi.mock("@/lib/db", async () => {
   const { PrismaClient: Client } = await import("@prisma/client");
   const { landsFreely } = await import("./lands-in-between");

@@ -26,7 +26,7 @@
  * 63 cells, worked from the Rules by a route this file does not take).
  */
 
-import { needsStrokeIndex, parseIndex } from "./card-trust";
+import { needsStrokeIndex, parseIndex } from "./no-stroke-index";
 
 /** A set of tees as stored: `strokeIndex` is the Tee row's JSON column ("" when the set has none of its own). */
 export interface PlayedTee {

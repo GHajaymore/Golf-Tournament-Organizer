@@ -57,6 +57,8 @@ import { readVerbatim } from "./source";
 type Fires = (model: string, operation: string, args: unknown) => boolean;
 /** One-shot: the first query that `when` matches runs `run` to its end, then goes on. `after` looks once that query is done, before the app hears of it. */
 const raced = vi.hoisted(() => ({ arms: [] as { when: Fires; run: () => Promise<void>; after?: () => Promise<void> }[], ran: 0 }));
+// Held for later (29 Dec 2026): this file is about score files, so their door is open here (`domain/held-for-later.ts`).
+vi.mock("@/lib/domain/held-for-later", async (original) => ({ ...(await original<object>()), SCORE_FILES_HELD: false }));
 vi.mock("@/lib/db", async () => {
   const { PrismaClient: Client } = await import("@prisma/client");
   return {

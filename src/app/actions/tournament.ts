@@ -5,6 +5,8 @@ import { COURSE_REF, roundCard } from "@/lib/services/course-resolution";
 import { playedOnBy } from "@/lib/services/courses";
 import { eventCurrencyRefusal } from "@/lib/services/money-recorded";
 import { formatDeadline, parseDeadlineIso } from "@/lib/deadline";
+import { SCORE_FILE_REFUSAL } from "@/lib/domain/held-for-later";
+import { leaguePlayoffsHeld, scoreFilesHeld } from "@/lib/held-doors";
 import {
   CLONED_EVENT_FIELDS,
   CLONED_STAGE_FIELDS,
@@ -184,8 +186,9 @@ import { outOfDateWords, type CardCell } from "@/lib/domain/card-write";
 import { cardCells, marksAfterWrite, pickUpMarksColumn, storedPickUpMarks, type PickUpMark } from "@/lib/domain/pick-up-mark";
 import { writeScorecard, cellsInOrder, certifyCard, flagCard, CardChangedBeforeSigning, assertSignsCards, assertRoundOpen, nameForTheRecord, roundClosedRefusal, storedCard, type CardAtTheClub, type SaveCardResult } from "@/lib/services/scorecard-write";
 import { flightLabel } from "@/lib/domain/flight-label";
-import { carryPrizeLines, prizeLinesToRename, takeOffLinesOfFlightsGone, type RenamedFlight } from "@/lib/services/prize-lines-follow-a-flight";
-import { prizeLinesRecorded, prizeLinesSaid, prizeRemovedWords, prizesRenamedRecorded, wonPrizesRenamedSaid, type PrizeLinesMoved } from "@/lib/domain/prize-line";
+import { carryPrizeLines, renameFlightAndPrizes, takeOffLinesOfFlightsGone } from "@/lib/services/prize-lines-follow-a-flight";
+import { prizeNamesNow } from "@/lib/services/prize-names";
+import { NO_NAMES, prizeLinesRecorded, prizeLinesSaid, prizeRemovedWords, type PrizeLinesMoved } from "@/lib/domain/prize-line";
 import {
   freezeRoundHandicaps,
   handicapsFollowAgain,
@@ -203,8 +206,8 @@ import { playingHandicapInRound, roundAsFormat, sidesOfRound } from "@/lib/round
 import { cutCannotBeMade, cutGaveOutCards, cutsMadeAfter, hasAnyStroke } from "@/lib/domain/cut-ready";
 import { SCORES_CHANGED_SINCE, SCORES_NOT_NAMED, clearedTally, cutMadeRefusal, finishedRefusal, noResult, signedOffRefusal } from "@/lib/domain/clear-scores";
 import { holdScores, readScoresShown, scoreMarks, type ScoresWhere } from "@/lib/services/scores-shown";
-import { CARD_REOPENED, CONCESSION_RECORDED, CONCESSION_TAKEN_BACK, SCORE_CORRECTED, MATCH_CLEARED, MATCH_REOPENED, TIE_TAKEN_BACK, TOURNAMENT_REOPENED, roundReopened } from "@/lib/domain/confirm-again";
-import { actorName, resultsUnderAwards, takeBackAwards, takeBackAwardsIfChanged, takeBackAwardsWith } from "@/lib/services/confirm-again";
+import { CARD_REOPENED, CONCESSION_RECORDED, CONCESSION_TAKEN_BACK, SCORE_CORRECTED, SCORES_CLEARED, MATCH_CLEARED, MATCH_REOPENED, ROUND_HAS_A_WINNER, TIE_TAKEN_BACK, TOURNAMENT_REOPENED, roundReopened } from "@/lib/domain/confirm-again";
+import { actorName, resultsUnderAwards, scoredAwardsStand, takeBackAwards, takeBackAwardsIfChanged, takeBackAwardsWith } from "@/lib/services/confirm-again";
 import { isTournamentShape, isMatch, type TournamentShape } from "@/lib/tournament-shape";
 import { scoringForNewRound, eventAnswerNow, roundsToMoveWith, roundScoring, isScoreKeeping, isEndCheck, entryRefusalFor } from "@/lib/domain/round-scoring";
 import { assertOwnMatch, matchNotHere, playerRoundRefusal } from "@/lib/services/match-membership";
@@ -1445,16 +1448,6 @@ export async function updateSignup(playerId: string, patch: SignupPatch): Promis
     ...(data.handicap !== undefined || data.handicapType !== undefined ? { handicap: player.handicap, handicapType: player.handicapType } : {}),
     ...(data.email !== undefined ? { email: player.email } : {}),
   };
-  const wrote = await prisma.player.updateMany({ where: { id: playerId, eventId, ...guard }, data });
-  if (wrote.count === 0) {
-    const now = await prisma.player.findFirst({ where: { id: playerId, eventId } });
-    if (!now) return { ok: false, error: "Player not found." };
-    const again = pressAsSeen(SIGNUP_FACTS, signupHeld(now), patch);
-    await refresh();
-    if (!again.ok) return signupRefusal(again.fact, now, patch);
-    return { ok: false, error: `${now.name}'s details were changed on another screen. Look again before saving.` };
-  }
-
   /**
    * A CASUAL ROUND TAKES THE CORRECTION (2026-10-07).
    *
@@ -1469,15 +1462,47 @@ export async function updateSignup(playerId: string, patch: SignupPatch): Promis
    *
    * So on a casual round the correction un-freezes that player: the round
    * reads the corrected figure at once, and the next card freezes it again.
+   *
+   * BUT A ROUND THAT HAS A WINNER KEEPS THE STROKES IT WAS PLAYED OFF (Golf Product Lead, 28 Dec 2026). A prize the scores
+   * decide, or the champion, was given on those strokes (`scoredAwardsStand`), so a different figure is refused in words and
+   * nothing of the edit is written; the same figure again, or a name, is saved and the round's figure stays. Asked behind the
+   * event's lock, where an award is written, with the entry and the un-freeze in the same transaction: an award landing at
+   * the same moment waits, and is then given on the figures it reads.
    */
-  if (data.handicap !== undefined) {
-    const shape = await prisma.event.findUnique({ where: { id: eventId }, select: { shape: true } });
-    if (isMatch(shape?.shape)) {
-      await prisma.roundHandicap.updateMany({
-        where: { eventId, playerId, frozen: { not: null } },
-        data: { frozen: null, frozenExact: null, frozenParStrokes: null, frozenPar: null, frozenIndex: null, frozenAt: null },
-      });
-    }
+  // The entry's one write, on the client it is handed: the shared one, or the transaction that holds the tournament's lock.
+  const writeEntry = (db: Pick<Prisma.TransactionClient, "player">) => db.player.updateMany({ where: { id: playerId, eventId, ...guard }, data });
+  const casual = data.handicap !== undefined && isMatch((await prisma.event.findUnique({ where: { id: eventId }, select: { shape: true } }))?.shape);
+  const wrote = !casual
+    ? await writeEntry(prisma)
+    : await refusedIfBusy(
+        () =>
+          prisma.$transaction(
+            async (tx): Promise<{ count: number } | { ok: false; error: string }> => {
+              await lockEventFirst(tx, eventId);
+              const frozen = { eventId, playerId, frozen: { not: null } };
+              const stands = (await tx.roundHandicap.count({ where: frozen })) > 0 && (await scoredAwardsStand(tx, eventId));
+              if (stands && data.handicap !== player.handicap) return { ok: false, error: ROUND_HAS_A_WINNER };
+              const { count } = await writeEntry(tx);
+              if (count > 0 && !stands) {
+                await tx.roundHandicap.updateMany({
+                  where: frozen,
+                  data: { frozen: null, frozenExact: null, frozenParStrokes: null, frozenPar: null, frozenIndex: null, frozenAt: null },
+                });
+              }
+              return { count };
+            },
+            { maxWait: 5_000, timeout: 15_000 },
+          ),
+        EVENT_BUSY_REFUSAL,
+      );
+  if (!("count" in wrote)) return wrote;
+  if (wrote.count === 0) {
+    const now = await prisma.player.findFirst({ where: { id: playerId, eventId } });
+    if (!now) return { ok: false, error: "Player not found." };
+    const again = pressAsSeen(SIGNUP_FACTS, signupHeld(now), patch);
+    await refresh();
+    if (!again.ok) return signupRefusal(again.fact, now, patch);
+    return { ok: false, error: `${now.name}'s details were changed on another screen. Look again before saving.` };
   }
 
   // Correcting a detail here corrects it on the roster too — that's the point
@@ -6287,6 +6312,7 @@ export async function saveTeamScorecard(
     firstHole: firstHoleForRound(stage),
     // These cards cannot say which match they had seen, so a new score never goes over a result somebody entered.
     over: match && { match, startedFrom: undefined, by: session.name },
+    byPlayer: !isStaff,
     order: { from, writer: writerOf(session) },
   });
   // The match goes back, as the card does, to a screen that says what it read.
@@ -7439,6 +7465,8 @@ export async function cloneEvent(
       // Before `carried`, so the source's own bracket mode still wins.
       ...newEventDefaults(),
       ...carried,
+      // Held for later: a copy is given no play-offs, whatever its source holds.
+      ...((await leaguePlayoffsHeld()) ? { leaguePlayoffClubs: 0 } : {}),
       // Over the carried course and card: a kept card stays on the source (`copiedCourse`).
       ...copiedCourseFields(copied),
       // The organizer's number, carried as it was; the cap is applied on read
@@ -8828,6 +8856,8 @@ export async function setPrizeWinner(
             prizeId,
             playerId: id,
             playerName: awardedTo?.name ?? "",
+            // Only the rule asks which prizes are gross ones.
+            names: event?.onePrizePerPlayer ? await prizeNamesNow(tx, eventId) : NO_NAMES,
           });
           if (refusal) return { ok: false, error: refusal, choose: true };
           await tx.prize.updateMany({ where: { id: prizeId, eventId }, data: { winnerId: id || null } });
@@ -8940,6 +8970,7 @@ export async function setPrizeCounts(prizeId: string, counts: boolean): Promise<
         prizeId,
         playerId: prize.winnerId,
         playerName: names.get(prize.winnerId) ?? "",
+        names: await prizeNamesNow(tx, eventId),
       });
       if (refusal) {
         const held = holdings.find((p) => p.id !== prizeId && p.counts && p.winnerId === prize.winnerId);
@@ -9202,43 +9233,6 @@ async function flightsOpenForChange(eventId: string): Promise<
   return { ok: true, eventId, state, stored: event.bracketDraw };
 }
 
-type FlightRenamed = { ok: true; was: string; now: string; moved: string; said?: string } | { ok: false; error?: string; lock?: ScopeLock };
-
-/**
- * GIVE A FLIGHT A NEW NAME, AND ITS PRIZE LINES WITH IT (H12-2): the one way, for a flight of the field and one of the draw.
- *
- * A prize line is tied to its flight by the flight's name (`prizeLinesToRename`). What is on offer is money's, whatever lock the
- * flight itself is under, so the money lock is asked as well, but only where a line would be reworded: a name that touches no
- * prize is no business of it. It is asked again on the transaction, and the lines are read there, under the event's lock: the
- * tournament may be completed, or a line typed, while this waits. `write` keeps the flight's own name on that transaction.
- * A prize already won takes the new name too, its winner and amount as they were; `said` is for beside the press, `moved` for the record.
- */
-async function renameFlightAndPrizes(
-  eventId: string,
-  flight: RenamedFlight,
-  name: string,
-  write: (tx: PrizeTx) => Promise<{ ok: boolean; error?: string }>,
-): Promise<FlightRenamed> {
-  const what = "rename a flight that has prizes";
-  if ((await prizeLinesToRename(prisma, eventId, flight, name)).lines.length > 0) {
-    const money = await refuseIfLocked(eventId, "money", what);
-    if (money) return money;
-  }
-  return prisma.$transaction(async (tx) => {
-    await lockEventForPrizes(tx, eventId);
-    const { was, now, lines } = await prizeLinesToRename(tx, eventId, flight, name);
-    if (lines.length > 0) {
-      const completed = await refuseIfCompleted(eventId, "money", what, tx);
-      if (completed) return completed;
-    }
-    const kept = await write(tx);
-    if (!kept.ok) return { ok: false as const, error: kept.error };
-    for (const l of lines) await tx.prize.updateMany({ where: { id: l.id, eventId, category: l.from }, data: { category: l.to } });
-    const said = wonPrizesRenamedSaid(lines);
-    return { ok: true as const, was, now, moved: prizesRenamedRecorded(lines), ...(said ? { said } : {}) };
-  });
-}
-
 /**
  * The flights as moved or reseeded, written under the event's lock, and only while nothing has been played: a report
  * filed while the door was deciding is asked again there (`drawHeldUnderLock`, 5.3), and the flights stay as they were.
@@ -9396,7 +9390,7 @@ export async function renameFlight(flight: unknown, name: unknown): Promise<{ ok
   const plan = parseFlightPlan(open.stored);
   if (!plan) return { ok: false, error: "Divide the field into flights first." };
   if (typeof flight !== "number" || !Number.isInteger(flight) || typeof name !== "string") return { ok: false, error: "Give the bracket a name." };
-  const clean = name.slice(0, 40);
+  const clean = name.replace(/\s+/g, " ").trim().slice(0, 40);
   const asked = planRenamed(plan, flight, clean);
   if (!asked.ok) return { ok: false, error: asked.error };
   const done = await renameFlightAndPrizes(open.eventId, { draw: flight }, clean, async (tx) => {
@@ -9430,7 +9424,8 @@ export async function renameGroup(groupId: string, name: string): Promise<{ ok: 
   const eventId = await requireStaffEvent();
   const locked = await refuseIfLocked(eventId, "flights", "rename a flight", { except: ["draw"] });
   if (locked) return locked;
-  const clean = name.trim().slice(0, 40);
+  // Spaces as `nameKey` reads them: a name kept with two where a prize line has one would still be one name.
+  const clean = name.replace(/\s+/g, " ").trim().slice(0, 40);
   if (!clean) return { ok: false, error: "Give the flight a name." };
 
   // A flight, not a match carrier — see `Group.stageId`. Renaming a carrier
@@ -9995,6 +9990,7 @@ export async function importScores(
 ): Promise<ScoreImportOutcome> {
   stageId = oneId(stageId) ?? "";
   const eventId = await requireStaffEvent();
+  if (await scoreFilesHeld()) return { ok: false, written: 0, error: SCORE_FILE_REFUSAL };
   // Whoever ran the import is who the field will ask about these scores.
   const importedBy = (await getSession())?.name ?? "";
   const scoresClosed = await refuseScoreWriteIfCompleted(eventId);
@@ -10557,6 +10553,7 @@ export async function importTeamScores(
 ): Promise<ScoreImportOutcome> {
   stageId = oneId(stageId) ?? "";
   const eventId = await requireStaffEvent();
+  if (await scoreFilesHeld()) return { ok: false, written: 0, error: SCORE_FILE_REFUSAL };
   const stage = await prisma.stage.findFirst({ where: { id: stageId, eventId } });
   if (!stage) return { ok: false, written: 0, error: "That round isn't in this tournament." };
   const scoresClosed = await refuseScoreWriteIfCompleted(eventId);
@@ -10802,6 +10799,8 @@ export async function clearRoundScores(
   if (shut) return { ok: false, cleared: 0, error: shut };
   const marks = readScoresShown(shown);
   if (!marks) return { ok: false, cleared: 0, error: SCORES_NOT_NAMED };
+  // Who pressed, for the line a prize taken back is given: read before the transaction opens, never inside it.
+  const actor = await actorName();
 
   const busy = await refusedIfBusy(() =>
     prisma.$transaction(
@@ -10922,6 +10921,8 @@ export async function clearRoundScores(
                   ...(theirSides.length ? [{ matchId: "", playerId: "", teamId: { in: theirSides } }] : []),
                   // Every card of a match cleared, both sides': a card left behind would rebuild its holes.
                   ...(matchIds.length ? [{ matchId: { in: matchIds } }] : []),
+                  // And his side's cards of a match no longer in the round: left, they stop its next one.
+                  ...(theirSides.length ? [{ teamId: { in: theirSides }, matchId: { notIn: ["", ...matchIds] } }] : []),
                 ],
               },
           matches: { eventId, id: { in: matchIds } },
@@ -11049,7 +11050,16 @@ export async function clearRoundScores(
           await sidesLeftWithoutACardStartAgain(tx, eventId, { id: stageId, format: stage.format }, { teamId: null, playerIds: scoped });
         }
 
-        return { ok: true, cleared: tally.playerCards + tally.sideCards + tally.matches + tally.playoffs, tally };
+        /**
+         * A PRIZE GIVEN ON SCORES THAT ARE GONE IS CONFIRMED AGAIN (Golf Product Lead, 28 Dec 2026), as a cleared match's is
+         * (`clearMatch`): every prize a score decides, and the champion, each with its line, on this transaction and under the
+         * lock taken first. A selection and the whole round alike. One measured on the course stays; nothing cleared, or no
+         * prize given, writes nothing.
+         */
+        const clearedNow = tally.playerCards + tally.sideCards + tally.matches + tally.playoffs;
+        if (clearedNow > 0) await takeBackAwards(tx, eventId, SCORES_CLEARED, actor);
+
+        return { ok: true, cleared: clearedNow, tally };
       },
       { maxWait: 5_000, timeout: 15_000 },
     ),

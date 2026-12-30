@@ -181,6 +181,9 @@ export function potMembership(
   return { entrants, pending, excluded };
 }
 
+/** An everyone-in game whose round has its first score: its players are settled, and only the desk changes them (Golf, 30 Dec 2026). */
+export const GAME_HAS_STARTED = "This game has started, so only the organizer can change who is in it. Ask them.";
+
 /** What the mode is called on screen, and what it promises. */
 export const POT_MODE_LABEL: Record<PotEntryMode, string> = {
   "opt-in": "Players opt in",

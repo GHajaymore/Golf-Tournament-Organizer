@@ -4,6 +4,7 @@ import { cleanStrokes } from "@/lib/domain/score-payload";
 import { writeWhatChanged, cardConflictWords, clearedByTheClubWords, type CardCell } from "@/lib/domain/card-write";
 import { sideCardKey } from "@/lib/domain/entry-under";
 import { cardKey, judgeSave, readSends, sendsColumn } from "@/lib/domain/save-order";
+import { leagueCardRefusal } from "@/lib/services/league-side-card";
 import { ruleOnTheCard, type MatchThen, type OverAMatch, type RuledOnACard } from "@/lib/services/match-started-from";
 import {
   clearedByTheClub,
@@ -90,7 +91,7 @@ function cleanRead(raw: unknown, holes: number): CardCell[] | null {
   return strokes && strokes.map((s, i) => (raw[i] === "P" ? "P" : s));
 }
 
-interface TeamCardToWrite {
+export interface TeamCardToWrite {
   eventId: string;
   round: { id: string; format: string };
   matchId: string;
@@ -107,6 +108,8 @@ interface TeamCardToWrite {
   firstHole: number;
   /** The match as the caller read it, and what its screen names. Null for a side's card in a round of no matches. */
   over: OverAMatch | null;
+  /** A player saves it, not staff: a refusal tells him who can put it right. */
+  byPlayer: boolean;
   /** Which page sends it, and which press on each hole is its last. */
   order?: SaidOrder;
 }
@@ -116,8 +119,11 @@ export async function writeTeamCard(input: TeamCardToWrite, triesLeft = TRIES): 
   const { eventId, round, matchId, teamId, playerId, pickedUp, readCard, holes, firstHole, over } = input;
   const key = { stageId_matchId_teamId_playerId: { stageId: round.id, matchId, teamId, playerId } };
   const who = { teamId, playerIds: playerId ? [playerId] : [], overAMatch: over !== null };
-  const rule = (db: ScoreDb, now: (stored: readonly CardCell[]) => CardCell[]): Promise<RuledOnACard> =>
-    over === null ? Promise.resolve(NO_MATCH) : ruleOnTheCard(db, over, sideCardKey(teamId, playerId), now, holes);
+  const rule = async (db: ScoreDb, now: (stored: readonly CardCell[]) => CardCell[]): Promise<RuledOnACard> => {
+    const ruled = over === null ? NO_MATCH : await ruleOnTheCard(db, over, sideCardKey(teamId, playerId), now, holes);
+    const words = ruled.may === "no" ? null : await leagueCardRefusal(db, input);
+    return words === null ? ruled : { may: "no", words };
+  };
   const sent: CardCell[] = pickedUp ? input.strokes.map((s, i) => (pickedUp[i] ? "P" : s)) : input.strokes;
   const row = (cells: readonly CardCell[]) => ({ strokes: JSON.stringify(strokesOfCells(cells)), pickedUp: JSON.stringify(picksOf(cells)) });
   const held = { id: true, strokes: true, pickedUp: true, writeNo: true, sends: true } as const;

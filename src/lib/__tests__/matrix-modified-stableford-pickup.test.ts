@@ -101,7 +101,7 @@ describe("cardPoints: the player's card", () => {
   });
   it("over: Bea's blank is -3, so she is level with Ann at -1, never ahead", () => {
     expect(pts(BEA, true)).toBe(-1);
-    expect(pts(BEA, true)).toBeLessThanOrEqual(pts(ANN, true));
+    expect(pts(BEA, true)).toBeLessThanOrEqual(pts(ANN, true) as number);
   });
   it("a card with no score is 0 on a closed round, never 3 x -3", () => {
     expect(pts([null, null, null], true)).toBe(0);

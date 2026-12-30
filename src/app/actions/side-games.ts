@@ -12,7 +12,7 @@ import {
   NAME_TAKEN, NOT_IN_THIS_GAME, UNCLEAR_GAME_PRESS, alreadyHas, gamePressOf, groupNameIsTheirs, judgeStake, nameHeldByAGame, sameStart, sideGameLabel, stakeRefusal, stakeSent,
   type GamePress, type WhereToChange,
 } from "@/lib/domain/game-press";
-import { consentRefusal, isUniqueViolation, whereToChange, whoMayBeNamed } from "@/lib/services/game-people";
+import { consentRefusal, isUniqueViolation, stakeFromTheFieldRefusal, whereToChange, whoMayBeNamed } from "@/lib/services/game-people";
 import type { ScopeLock } from "@/lib/domain/tournament-status";
 import { archiveRefusalFor } from "@/lib/services/club-archive";
 import { potAudience } from "@/lib/domain/pot-audience";
@@ -25,6 +25,8 @@ import { money } from "@/lib/domain/money-format";
 import { oneId } from "@/lib/domain/one-id";
 import { isMatch } from "@/lib/tournament-shape";
 import { currencyForEvent } from "@/lib/services/organization";
+import { enteredCardCount } from "@/lib/services/round-cards";
+import { GAME_HAS_STARTED } from "@/lib/domain/pot-entry";
 
 /**
  * The side bets the cards settle: low gross, low net, birdies, eagles, Nassau.
@@ -96,6 +98,7 @@ type GameAccess =
        */
       isStaff: boolean;
       playerId: string | null;
+      group: readonly string[] | null;
     }
   | { ok: false; error: string };
 
@@ -110,7 +113,7 @@ async function requireGameAccess(sideGameId: string): Promise<GameAccess> {
 
   // The refusal is carried out rather than thrown, so a player told "that
   // fourball is not yours" gets a sentence instead of a crashed screen.
-  const access = await requirePotAccess(game.stageId, game.groupKey);
+  const access = await requirePotAccess(game.stageId, game.groupKey, { games: [game] });
   if (!access.ok) return { ok: false, error: access.error };
   if (game.eventId !== access.eventId) return { ok: false, error: NOT_YOURS };
 
@@ -120,6 +123,7 @@ async function requireGameAccess(sideGameId: string): Promise<GameAccess> {
     eventId: access.eventId,
     isStaff: access.isStaff,
     playerId: access.playerId,
+    group: access.group,
   };
 }
 
@@ -178,6 +182,7 @@ export async function saveSideGame(
   // sheet, so a fourball's opt-out birdie pot enters those four rather than the whole field). Between who is pressing and whose
   // the name is: the lock, then whether the press is clear (Golf, "Gaps decided" (c) and (d)).
   const access = await requirePotAccess(stageId, groupKey, {
+    games: [{ kind: String(kind) }],
     first: async (eventId) => {
       // The game's definition is what was OFFERED: shut at completion, Reopen the way out (PR L). Who is in it and who has paid are not.
       if (asked?.kind === "start") {
@@ -485,11 +490,11 @@ export async function setSideGameEntrants(
    *
    * Confirming a stake somebody asked for is fine; creating one on their
    * behalf is not. `requestSideGameEntry` only ever writes its own caller, so
-   * a row under this name is that player's own word. The rule is `consentRefusal`'s, the one copy the start asks too.
+   * a row on this game is that player's own word for it. The rule is `consentRefusal`'s, the one copy the start asks too.
    */
   const onSheet = parseTeeSheet(stage?.teeSheet ?? "")?.groups.some((g) => g.name === game.groupKey);
-  if (game.groupKey && !onSheet && !found.isStaff) {
-    const notAsked = await consentRefusal("side", game.stageId, game.groupKey, found.playerId, broughtIn);
+  if (game.groupKey && !(onSheet && found.group) && !found.isStaff) {
+    const notAsked = await consentRefusal("side", game.stageId, game.groupKey, game.id, found.playerId, broughtIn);
     if (notAsked) return { ok: false, error: notAsked };
   }
 
@@ -627,8 +632,10 @@ export async function requestSideGameEntry(
    * `requestContestEntry`.
    */
   if (game.entryMode === "opt-out") {
+    const started = session.role === "player" && (await enteredCardCount(session.eventId, game.stageId)) > 0;
     if (join) {
       if (existing?.excluded) {
+        if (started) return { ok: false, error: GAME_HAS_STARTED };
         await prisma.sideGameEntry.delete({ where: { id: existing.id } });
         await logAudit(session.eventId, "sidegame.request", `${me.name} opted back into ${game.kind}`);
       }
@@ -638,6 +645,7 @@ export async function requestSideGameEntry(
     if (existing?.confirmed && !existing.excluded) {
       return { ok: false, error: "The organizer has your money for this one — ask them to take you out." };
     }
+    if (started && !existing?.excluded) return { ok: false, error: GAME_HAS_STARTED };
     await prisma.sideGameEntry.upsert({
       where: { sideGameId_playerId: { sideGameId, playerId: me.id } },
       update: { excluded: true, confirmed: false },
@@ -678,6 +686,10 @@ export async function confirmSideGameEntry(
   playerId: string,
   paid: boolean,
 ): Promise<SideGameResult> {
+  sideGameId = oneId(sideGameId) ?? "";
+  playerId = oneId(playerId) ?? "";
+  // Read as yes or no, once: what is asked below and what is written are the same answer.
+  paid = paid === true;
   const found = await requireGameAccess(sideGameId);
   if (!found.ok) return { ok: false, error: found.error };
   const { game, eventId } = found;
@@ -686,6 +698,12 @@ export async function confirmSideGameEntry(
     where: { sideGameId_playerId: { sideGameId, playerId } },
   });
   if (!entry) return { ok: false, error: "They haven't put their name down." };
+  // A stake is taken only from a player in the field; one handed back is always taken (`stakeFromTheFieldRefusal`).
+  if (paid === true) {
+    const gone = await stakeFromTheFieldRefusal(eventId, playerId);
+    if (gone) return { ok: false, error: gone };
+    if (found.group && !found.group.includes(playerId)) return { ok: false, error: NOT_IN_THIS_GAME };
+  }
 
   await prisma.sideGameEntry.update({ where: { id: entry.id }, data: { confirmed: paid } });
   await logAudit(eventId, "sidegame.confirm", `${game.kind}: ${paid ? "took" : "un-took"} a stake`);

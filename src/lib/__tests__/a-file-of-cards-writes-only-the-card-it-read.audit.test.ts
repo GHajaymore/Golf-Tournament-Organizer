@@ -46,6 +46,8 @@ const session: { current: Session | null } = { current: null };
 /** The read a press makes, and what lands right after it: `who` is the player (or side) whose card the read is of. */
 const gap: { on: GapOn | null; who: string; run: null | (() => Promise<void>); fired: number } = { on: null, who: "", run: null, fired: 0 };
 
+// Held for later (29 Dec 2026): this file is about score files, so their door is open here (`domain/held-for-later.ts`).
+vi.mock("@/lib/domain/held-for-later", async (original) => ({ ...(await original<object>()), SCORE_FILES_HELD: false }));
 vi.mock("@/lib/auth", () => ({ getSession: async () => session.current, setActiveEvent: async () => {} }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined, set: () => {}, delete: () => {} }), headers: async () => new Headers() }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));

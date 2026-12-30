@@ -1,6 +1,6 @@
 import type { HoleResult } from "./types";
 import { isKnockoutRound } from "../stage-types";
-import { needsStrokeIndex } from "./card-trust";
+import { needsStrokeIndex } from "./no-stroke-index";
 import { onceEach } from "./tee-index";
 import { RESULT_ONLY_COUNTBACK } from "./result-only";
 import { TOUGHEST_HOLES_PUBLISHED_FROM } from "./rule-dates";
