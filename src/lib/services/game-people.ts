@@ -57,8 +57,8 @@ export async function stakeFromTheFieldRefusal(
  * their caller. A row on skins is a word about skins, never about a side game. Staff may name anybody in the game's audience.
  *
  * A PERSON'S WORD IS FOR THE GAME THEY GAVE IT ON (Golf Product Lead, 28 Dec 2026). It is one of two things: a row of their own
- * on THIS game (their name put down, or their stake in it), or a stake of theirs already PAID under the name in the same store. A
- * name put down on one game says nothing of another game under the same name, and "I am out" is a word about nothing.
+ * on THIS game (their name put down, or their stake in it), or a stake of theirs already PAID, in the same store, in a game under
+ * the name that the presser has paid into too. A name put down on one game says nothing of another game under the same name, and "I am out" is a word about nothing.
  */
 export type GameStore = "side" | "skins";
 
@@ -90,8 +90,8 @@ export async function consentRefusal(
       g.entrants
         // "I am out" is never a word for a game.
         .filter((e) => !e.excluded)
-        // A name put down counts on the game it was put down on; a paid stake counts under the whole name.
-        .filter((e) => e.confirmed || (gameId !== null && g.id === gameId))
+        // A name put down counts on the game it was put down on; a paid stake counts from any game the presser has paid into.
+        .filter((e) => (gameId !== null && g.id === gameId) || (e.confirmed && g.entrants.some((p) => p.confirmed && p.playerId === presserId)))
         .map((e) => e.playerId),
     ),
   );

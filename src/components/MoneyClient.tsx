@@ -24,6 +24,7 @@ import { useMoney } from "@/components/CurrencyProvider";
 import { ConfirmButton } from "./ConfirmButton";
 import { Icon } from "./Icon";
 import { SeenLine } from "./SeenLine";
+import { bringIntoView } from "@/lib/bring-into-view";
 import { saysChangedElsewhere } from "@/lib/domain/seen-figure";
 import { MoreInfo } from "./MoreInfo";
 
@@ -86,6 +87,7 @@ export function MoneyClient({
   const { money, plain, parse: centsFrom, locale } = useMoney();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState("");
+  const [refused, setRefused] = useState<{ id: string; words: string } | null>(null);
   /** "Saved." and a split another screen changed that this press did not send, kept (D19-UNTOUCHED-BOX, Q1). */
   const [notice, setNotice] = useState("");
   const [adding, setAdding] = useState(false);
@@ -1084,6 +1086,7 @@ export function MoneyClient({
                           ? "waiting for its winner to be confirmed again"
                           : "still open"}
                 </span>
+                {refused?.id === c.id && <span role="alert" ref={bringIntoView} style={{ display: "block", fontSize: 13 }}>{refused.words}</span>}
               </span>
               {c.yourCents !== 0 && (
                 <span
@@ -1110,7 +1113,7 @@ export function MoneyClient({
                   onClick={() =>
                     startTransition(async () => {
                       const res = await requestContestEntry(c.id, !c.youIn);
-                      if (!res.ok) setError(res.error ?? "Couldn't do that.");
+                      setRefused(res.ok ? null : { id: c.id, words: res.error ?? "Couldn't do that." });
                     })
                   }
                   style={{
@@ -1164,6 +1167,7 @@ export function MoneyClient({
                   {money(g.buyInCents)} each · {money(g.potCents)} pot · {g.entrants} in
                 </span>
                 {g.note && <span style={{ display: "block", fontSize: 13 }}>{g.note}</span>}
+                {refused?.id === g.id && <span role="alert" ref={bringIntoView} style={{ display: "block", fontSize: 13 }}>{refused.words}</span>}
               </span>
               {view.playerId && (
                 <button
@@ -1189,7 +1193,7 @@ export function MoneyClient({
                             !g.youIn,
                           )
                         : await requestSideGameEntry(g.id, !g.youIn);
-                      if (!res.ok) setError(res.error ?? "Couldn't do that.");
+                      setRefused(res.ok ? null : { id: g.id, words: res.error ?? "Couldn't do that." });
                     })
                   }
                   style={{
