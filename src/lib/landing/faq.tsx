@@ -292,14 +292,9 @@ export const FAQ: FaqGroup[] = [
         a: () => <p>They show as having played fewer rounds — never as having scored nothing.</p>,
       },
       {
-        id: "playoff",
-        q: "In an interclub league, what if a play-off meeting ends level?",
-        a: () => <p>It&rsquo;s settled by a play-off hole. The organizer records who won it, and the next round&rsquo;s draw waits until they do — nobody is sent through on a guess.</p>,
-      },
-      {
         id: "interclub",
         q: "Do you support interclub leagues?",
-        a: () => <p>Yes — clubs as flights, weekly pairs, meetings and a table. Clubs level on points share the place; your own tie-break chain sets the order they&rsquo;re listed in and the play-off seeding, never the alphabet.</p>,
+        a: () => <p>Yes — clubs as flights, weekly pairs, meetings and a table. Clubs level on points share the place; your own tie-break chain sets the order they&rsquo;re listed in.</p>,
       },
     ],
   },

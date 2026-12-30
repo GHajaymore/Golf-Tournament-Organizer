@@ -5,6 +5,10 @@ import { watchPageErrors } from "./page-errors";
 import { inViewOnceTheLockIsDrawn, RIGHT_ENDS } from "./refusal-in-view";
 import { signedInNow } from "../scripts/session-cookie.mjs";
 import { live } from "./live";
+import { E2E_FORCE_ERROR_KEY } from "./force-error-fixture.mjs";
+
+// Held for later (29 Dec 2026): this spec uses a league's play-offs, so its requests ask for that door to be open (`src/lib/held-doors.ts`).
+test.use({ extraHTTPHeaders: { "x-e2e-open-held-doors": E2E_FORCE_ERROR_KEY } });
 
 /**
  * A SECRETARY RUNS A CLUB LEAGUE FROM ITS FIRST WEEK TO ITS CHAMPION, AND EVERY

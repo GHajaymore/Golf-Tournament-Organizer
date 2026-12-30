@@ -98,7 +98,7 @@ describe("the League section's controls shut when the tournament is completed", 
   });
 
   it("LeagueSettings: Save is disabled and marked when locked, live otherwise", () => {
-    const props = { points: "match" as const, matchBonus: 2, pairs: 2, playoffs: 0, absentPair: "loses" as const, canEdit: true };
+    const props = { points: "match" as const, matchBonus: 2, pairs: 2, playoffs: 0, playoffsHeld: false, absentPair: "loses" as const, canEdit: true };
     const shut = renderToStaticMarkup(<LeagueSettings {...props} locked />);
     const open = renderToStaticMarkup(<LeagueSettings {...props} locked={false} />);
     expect(shut).toContain(mark);

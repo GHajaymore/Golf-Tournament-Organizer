@@ -18,6 +18,8 @@ const prisma = new PrismaClient();
 const TAG = "zz-league-settings";
 
 const session = { email: `${TAG}@example.invalid`, name: `${TAG} organizer`, eventId: "", role: "admin", viewRole: "admin" };
+// Held for later (29 Dec 2026): this file gives a league play-offs, so their door is open here (`domain/held-for-later.ts`).
+vi.mock("@/lib/domain/held-for-later", async (original) => ({ ...(await original<object>()), LEAGUE_PLAYOFFS_HELD: false }));
 vi.mock("@/lib/auth", () => ({ getSession: async () => session, setActiveEvent: async () => {} }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
 

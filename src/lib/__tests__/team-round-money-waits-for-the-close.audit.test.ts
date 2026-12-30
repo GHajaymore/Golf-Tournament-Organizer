@@ -25,6 +25,8 @@ import { PrismaClient } from "@prisma/client";
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/team-round-money-waits-for-the-close.audit.test.ts
  */
 const jar = vi.hoisted(() => new Map<string, string>());
+// Held for later (29 Dec 2026): this file is about score files, so their door is open here (`domain/held-for-later.ts`).
+vi.mock("@/lib/domain/held-for-later", async (original) => ({ ...(await original<object>()), SCORE_FILES_HELD: false }));
 vi.mock("next/headers", () => ({
   cookies: async () => ({
     get: (name: string) => {

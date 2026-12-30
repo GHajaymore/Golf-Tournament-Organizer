@@ -533,6 +533,8 @@ export const FULL_ONLY = [
   "e2e/important-controls-are-changed.spec.ts",
   // A league pair that did not turn up, said on its match and read off the table (ruling 7, 14 Dec 2026).
   "e2e/a-pair-that-did-not-turn-up.spec.ts",
+  // 29 Dec 2026, held for later: Score entry without Import scores and a typed card saved; League settings without play-offs, and the table deciding.
+  "e2e/cards-are-typed-and-the-table-decides.spec.ts",
   "e2e/interclub-draw-the-week.spec.ts",
   "e2e/interclub-league.spec.ts",
   "e2e/joining-a-club-refusals.spec.ts",

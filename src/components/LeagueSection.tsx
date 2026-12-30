@@ -19,6 +19,7 @@ import { LeaguePlayoffs } from "@/components/LeaguePlayoffs";
 import { PlayoffDecision, type DecidableMeeting } from "@/components/PlayoffDecision";
 import { leagueMeetings as meetingsOfRound } from "@/lib/services/league";
 import { keepingPreview } from "@/lib/services/screens-shown";
+import { leaguePlayoffsHeld } from "@/lib/held-doors";
 import type { ScopeLock } from "@/lib/domain/tournament-status";
 
 /**
@@ -73,6 +74,7 @@ export async function LeagueSection({
   const matchBonus = event?.leagueMatchBonus ?? 2;
   const pairs = event?.leaguePairs ?? 0;
   const absentPair = absentPairNow(event?.leagueAbsentPair ?? "");
+  const playoffsHeld = await leaguePlayoffsHeld();
 
   /**
    * A LEAGUE IS SWITCHED ON, NOT INFERRED. Flights and a four-ball round are
@@ -102,6 +104,7 @@ export async function LeagueSection({
           matchBonus={matchBonus}
           pairs={pairs}
           playoffs={event?.leaguePlayoffClubs ?? 0}
+          playoffsHeld={playoffsHeld}
           absentPair={absentPair}
           canEdit={canEdit}
           locked={lock !== null}
@@ -194,6 +197,7 @@ export async function LeagueSection({
         matchBonus={matchBonus}
         pairs={pairs}
         playoffs={event?.leaguePlayoffClubs ?? 0}
+        playoffsHeld={playoffsHeld}
         absentPair={absentPair}
         canEdit={canEdit}
         locked={lock !== null}

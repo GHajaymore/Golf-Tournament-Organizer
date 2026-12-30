@@ -91,7 +91,7 @@ const cup = () => (
     run={(fn) => void Promise.resolve(fn()).catch(() => undefined)}
   />
 );
-const league = () => <LeagueSettings points="holes-and-match" matchBonus={2} pairs={4} playoffs={0} absentPair="loses" canEdit locked={false} />;
+const league = () => <LeagueSettings points="holes-and-match" matchBonus={2} pairs={4} playoffs={0} playoffsHeld={false} absentPair="loses" canEdit locked={false} />;
 const allowance = () => <RoundAllowance stageId="s1" info={{ allowance: 100, recommended: 95, overridden: true }} />;
 
 interface Case {

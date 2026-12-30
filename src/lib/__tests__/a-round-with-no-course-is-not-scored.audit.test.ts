@@ -20,6 +20,8 @@ import { randomBytes } from "node:crypto";
  */
 type Session = { email: string; name: string; eventId: string; role: string; viewRole?: string };
 const session: { current: Session | null } = { current: null };
+// Held for later (29 Dec 2026): this file is about score files, so their door is open here (`domain/held-for-later.ts`).
+vi.mock("@/lib/domain/held-for-later", async (original) => ({ ...(await original<object>()), SCORE_FILES_HELD: false }));
 vi.mock("@/lib/auth", () => ({ getSession: async () => session.current, setActiveEvent: async () => {} }));
 /** The round code's session on a player's phone. */
 interface Phone { eventId: string; stageId: string; playerId: string; playerName: string; roundLabel: string }

@@ -7,6 +7,7 @@ import { seed, memberSession, eventFacts, eachKeepsTheirOwn, rng, MARK, COURSE, 
 import { expectLaunched, pressComplete } from "../end-early";
 import { openDisclosure } from "../console/index";
 import { live } from "../live";
+import { E2E_FORCE_ERROR_KEY } from "../force-error-fixture.mjs";
 
 /**
  * SCENARIO — tournament F: the Eagle club's Foursomes & Four-Ball Day. The
@@ -22,6 +23,8 @@ const LOG = () => join(OUT, `five-${PHASE}.txt`);
 export const F_NAME = `${MARK} Foursomes Day${process.env.RUN ? ` ${process.env.RUN}` : ""}`;
 
 test.use({ actionTimeout: 45_000, navigationTimeout: 60_000 });
+// Held for later (29 Dec 2026): this spec uses a file of scores, so its requests ask for that door to be open (`src/lib/held-doors.ts`).
+test.use({ extraHTTPHeaders: { "x-e2e-open-held-doors": E2E_FORCE_ERROR_KEY } });
 
 test.beforeAll(() => {
   mkdirSync(OUT, { recursive: true });

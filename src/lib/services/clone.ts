@@ -127,6 +127,9 @@ export const CLONED_EVENT_FIELDS = [
    * and match with six pairs a side and a top-four play-off does that again
    * next year, and having to set it back every season is how a league's table
    * quietly changes meaning between one year and the next.
+   *
+   * While play-offs are held for later (`domain/held-for-later.ts`), `cloneEvent`
+   * gives the copy no play-offs whatever this list carries.
    */
   "leaguePoints",
   "leagueMatchBonus",

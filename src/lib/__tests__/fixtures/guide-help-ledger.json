@@ -1539,5 +1539,9 @@
 {"k":"help:card:using the microphone? say only the","t":"using the microphone? say only the scores, one after another.","w":10},
 {"k":"help:card:on full card they go in","t":"on full card they go in from the first empty hole.","w":11},
 {"k":"help:card:a word it does not know","t":"a word it does not know stops it. it then tells you which hole to put in.","w":17},
-{"k":"help:card:put a score in by hand","t":"put a score in by hand and the microphone stops.","w":10}
+{"k":"help:card:put a score in by hand","t":"put a score in by hand and the microphone stops.","w":10},
+{"k":"guide:day:steps:many cards to put in: enter them one","t":"many cards to put in: enter them one at a time here, or let players keep and certify their own on a phone. one","w":60},
+{"k":"guide:special:steps:copied a league that had a final? its","t":"copied a league that had a final? its week comes over as an ordinary week that counts in the table. delete it ","w":28},
+{"k":"guide:trouble:list:many cards. enter them one at a time.","t":"many cards. enter them one at a time. on a round where each player has a card, one you type waits under needs ","w":31},
+{"k":"faq:interclub:answer:yes — clubs as flights, weekly pairs, meetings ~7159bfc1b7","t":"yes — clubs as flights, weekly pairs, meetings and a table. clubs level on","w":28}
 ]

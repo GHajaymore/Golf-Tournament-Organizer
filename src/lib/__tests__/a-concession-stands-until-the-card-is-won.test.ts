@@ -34,6 +34,8 @@ const who = vi.hoisted(() => ({ role: "admin" }));
 const pages = vi.hoisted(() => ({ drawnAgain: 0 }));
 /** What somebody else does between a door's read of the match and its write. */
 const race = vi.hoisted(() => ({ lands: null as (() => void) | null }));
+// Held for later (29 Dec 2026): this file is about score files, so their door is open here (`domain/held-for-later.ts`).
+vi.mock("@/lib/domain/held-for-later", async (original) => ({ ...(await original<object>()), SCORE_FILES_HELD: false }));
 vi.mock("@/lib/services/course-not-chosen", async (orig) => ({ ...(await orig<object>()), courseNotChosenRefusal: async () => null }));
 vi.mock("@/lib/db", () => ({
   prisma: new Proxy(fake.prisma, {

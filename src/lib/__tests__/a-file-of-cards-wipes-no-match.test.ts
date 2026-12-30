@@ -12,6 +12,8 @@ import { NO_NINES, resultOnlyColumn } from "@/lib/domain/result-only";
  */
 type Row = Record<string, unknown>;
 const db = vi.hoisted(() => ({ stage: {} as Record<string, unknown>, match: {} as Record<string, unknown>, cards: [] as Record<string, unknown>[], sides: [] as Record<string, unknown>[], writes: 0 }));
+// Held for later (29 Dec 2026): this file is about score files, so their door is open here (`domain/held-for-later.ts`).
+vi.mock("@/lib/domain/held-for-later", async (original) => ({ ...(await original<object>()), SCORE_FILES_HELD: false }));
 vi.mock("@/lib/services/course-not-chosen", async (orig) => ({ ...(await orig<object>()), courseNotChosenRefusal: async () => null }));
 vi.mock("@/lib/db", () => {
   const people = ["ann", "ben", "cat", "dee"].map((id) => ({ id, name: `${id[0].toUpperCase()}${id.slice(1)} Zz`, status: "confirmed", handicap: 0, handicapType: "", teeId: null, gender: "", groupId: null }));

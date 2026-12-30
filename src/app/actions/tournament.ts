@@ -5,6 +5,8 @@ import { COURSE_REF, roundCard } from "@/lib/services/course-resolution";
 import { playedOnBy } from "@/lib/services/courses";
 import { eventCurrencyRefusal } from "@/lib/services/money-recorded";
 import { formatDeadline, parseDeadlineIso } from "@/lib/deadline";
+import { SCORE_FILE_REFUSAL } from "@/lib/domain/held-for-later";
+import { leaguePlayoffsHeld, scoreFilesHeld } from "@/lib/held-doors";
 import {
   CLONED_EVENT_FIELDS,
   CLONED_STAGE_FIELDS,
@@ -7347,6 +7349,8 @@ export async function cloneEvent(
       // Before `carried`, so the source's own bracket mode still wins.
       ...newEventDefaults(),
       ...carried,
+      // Held for later: a copy is given no play-offs, whatever its source holds.
+      ...((await leaguePlayoffsHeld()) ? { leaguePlayoffClubs: 0 } : {}),
       // Over the carried course and card: a kept card stays on the source (`copiedCourse`).
       ...copiedCourseFields(copied),
       // The organizer's number, carried as it was; the cap is applied on read
@@ -9903,6 +9907,7 @@ export async function importScores(
 ): Promise<ScoreImportOutcome> {
   stageId = oneId(stageId) ?? "";
   const eventId = await requireStaffEvent();
+  if (await scoreFilesHeld()) return { ok: false, written: 0, error: SCORE_FILE_REFUSAL };
   // Whoever ran the import is who the field will ask about these scores.
   const importedBy = (await getSession())?.name ?? "";
   const scoresClosed = await refuseScoreWriteIfCompleted(eventId);
@@ -10465,6 +10470,7 @@ export async function importTeamScores(
 ): Promise<ScoreImportOutcome> {
   stageId = oneId(stageId) ?? "";
   const eventId = await requireStaffEvent();
+  if (await scoreFilesHeld()) return { ok: false, written: 0, error: SCORE_FILE_REFUSAL };
   const stage = await prisma.stage.findFirst({ where: { id: stageId, eventId } });
   if (!stage) return { ok: false, written: 0, error: "That round isn't in this tournament." };
   const scoresClosed = await refuseScoreWriteIfCompleted(eventId);

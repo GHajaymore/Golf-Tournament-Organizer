@@ -6,6 +6,7 @@ import { seed, setPlanFor, names, indexes, memberSession, eventFacts, rng, card,
 import { expectLaunched, pressComplete } from "../end-early";
 import { verifyByCode } from "../verify-by-code";
 import { live } from "../live";
+import { E2E_FORCE_ERROR_KEY } from "../force-error-fixture.mjs";
 
 /**
  * SCENARIO — tournament A: a community golf society on Birdie ($49),
@@ -27,6 +28,8 @@ const OFFSET = 200;
 
 // A control that never becomes usable fails in under a minute.
 test.use({ actionTimeout: 45_000, navigationTimeout: 60_000 });
+// Held for later (29 Dec 2026): this spec uses a file of scores, so its requests ask for that door to be open (`src/lib/held-doors.ts`).
+test.use({ extraHTTPHeaders: { "x-e2e-open-held-doors": E2E_FORCE_ERROR_KEY } });
 
 test.beforeAll(() => {
   mkdirSync(OUT, { recursive: true });

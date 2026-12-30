@@ -39,6 +39,8 @@ import { choseOverUnseen, typedOverUnseen, type Saw, type SeenFact } from "@/lib
 import { onlyWritten, pressAsSeen } from "@/lib/services/seen-press";
 import { leagueWeekMeetings, noPairWords, unopposedPairs } from "@/lib/domain/league-draw";
 import { isLeaguePlayoffSize, type LeaguePlayoffSize } from "@/lib/domain/league-playoff";
+import { LEAGUE_OTHER_SIZE_REFUSAL, LEAGUE_PLAYOFF_REFUSAL, LEAGUE_PLAYOFFS_DRAWN_REFUSAL } from "@/lib/domain/held-for-later";
+import { leaguePlayoffsHeld } from "@/lib/held-doors";
 import { carrierNamesFor, matchCarrierGroup } from "@/lib/services/match-carrier";
 import { EVENT_BUSY_REFUSAL, REDRAW_BUSY_REFUSAL, hasAStroke, lockEventFirst, redrawBusy, redrawRefusalFor, redrawRefusalUnderLock, refusedIfBusy } from "@/lib/services/round-cards";
 import { boardChanged } from "@/lib/services/board-refresh";
@@ -637,6 +639,7 @@ export async function setLeagueSettings(input: {
       select: { leaguePoints: true, leagueMatchBonus: true, leaguePairs: true, leaguePlayoffClubs: true, leagueAbsentPair: true },
     });
   const moved = (e: unknown) => e instanceof Error && e.message === LEAGUE_SEEN_MOVED;
+  const alreadyDrawn = (e: unknown) => e instanceof Error && e.message === LEAGUE_PLAYOFFS_DRAWN_REFUSAL;
   /**
    * Judged against what is held, and written only over it. A setting another screen saved between that read and the write is
    * judged again from a fresh read, as the cup is (one retry): refused in rule 2 words if the press would now go over it, written
@@ -659,6 +662,13 @@ export async function setLeagueSettings(input: {
     }
     const written = onlyWritten(sent, seen.write);
     if (Object.keys(written).length === 0) return { ok: true };
+    // HELD FOR LATER (`domain/held-for-later.ts`): no league is given play-offs. One that holds them keeps its size, or takes them off
+    // while no play-off week has a match.
+    let takenOff: string[] | null = null;
+    if (written.playoffs !== undefined && (await leaguePlayoffsHeld())) {
+      if (written.playoffs !== 0) return { ok: false, error: held.playoffs === 0 ? LEAGUE_PLAYOFF_REFUSAL : LEAGUE_OTHER_SIZE_REFUSAL };
+      takenOff = (await leagueSeason(eventId)).playoffs;
+    }
     lastHeld = held;
     lastWritten = seen.write;
     const points = written.points ?? held.points;
@@ -685,6 +695,12 @@ export async function setLeagueSettings(input: {
     // that change, whichever way the settings are written below, and a refusal writes none of them.
     const change = written.points !== undefined ? { leaguePoints: written.points } : {};
     const writeOver = async (tx: Prisma.TransactionClient, also: { leagueAbsentPair?: string } = {}) => {
+      if (takenOff) {
+        // Counted under the lock a draw writes under, so a play-off week is never drawn between the count and this write.
+        await lockEventFirst(tx, eventId);
+        const drawn = await tx.match.count({ where: { eventId, stageId: { in: takenOff } } });
+        if (drawn > 0) throw new Error(LEAGUE_PLAYOFFS_DRAWN_REFUSAL);
+      }
       const wrote = await tx.event.updateMany({ where: { id: eventId, ...guard }, data: { ...data, ...also } });
       if (wrote.count === 0) throw new Error(LEAGUE_SEEN_MOVED);
       return wrote;
@@ -694,6 +710,7 @@ export async function setLeagueSettings(input: {
         const saved = await changeWithinLimit(eventId, change, (tx) => writeOver(tx));
         if (!saved.ok) return saved;
       } catch (e) {
+        if (alreadyDrawn(e)) return { ok: false, error: LEAGUE_PLAYOFFS_DRAWN_REFUSAL };
         if (!moved(e)) throw e;
         continue;
       }
@@ -743,6 +760,7 @@ export async function setLeagueSettings(input: {
           if (!saved.ok) return saved;
         }
       } catch (e) {
+        if (alreadyDrawn(e)) return { ok: false, error: LEAGUE_PLAYOFFS_DRAWN_REFUSAL };
         if (!moved(e)) throw e;
         continue;
       }
@@ -859,6 +877,9 @@ export async function drawLeagueWeek(
     };
   }
 
+  const sizeHeld = async (db: Prisma.TransactionClient) =>
+    (await db.event.findUnique({ where: { id: eventId }, select: { leaguePlayoffClubs: true } }))?.leaguePlayoffClubs ?? 0;
+  const sizeRead = await sizeHeld(prisma);
   const { season, playoffs } = await leagueSeason(eventId);
 
   const clubs = await prisma.group.findMany({
@@ -1023,6 +1044,8 @@ export async function drawLeagueWeek(
     // B134: the rows are locked (in `redrawRefusalUnderLock`'s one order) before the re-check, so a tap in flight is seen.
     const completed = await refuseIfCompleted(eventId, "sides", "draw a league week", tx);
     if (completed) return completed;
+    // The play-offs changed while this waited: the meetings above are of another kind of week.
+    if ((await sizeHeld(tx)) !== sizeRead) return { ok: false, error: EVENT_BUSY_REFUSAL };
     const drawn = await tx.match.count({ where: { eventId, stageId } });
     const scored = drawn > 0 ? await redrawRefusalUnderLock(tx, eventId, stageId) : null;
     plan = await leagueWeekPlan(eventId, stageId, meetings, tx);
