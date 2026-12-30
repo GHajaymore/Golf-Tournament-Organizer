@@ -1,0 +1,22 @@
+[
+ {
+  "what": "HLFA: The switch a tournament with no league is offered asks about play-offs once a scoring is chosen",
+  "file": "src/components/LeagueSection.tsx",
+  "from": "          playoffs={event?.leaguePlayoffClubs ?? 0}\n          playoffsHeld={playoffsHeld}\n",
+  "to": "          playoffs={event?.leaguePlayoffClubs ?? 0}\n          playoffsHeld={false}\n",
+  "spec": "e2e/cards-are-typed-and-the-table-decides.spec.ts",
+  "grep": "League settings do not ask about play-offs",
+  "project": "desktop",
+  "row": "League settings do not ask about play-offs, and the table decides the league"
+ },
+ {
+  "what": "HLFB: A league's settings are not told that play-offs are held",
+  "file": "src/components/LeagueSection.tsx",
+  "from": "        pairs={pairs}\n        playoffs={event?.leaguePlayoffClubs ?? 0}\n        playoffsHeld={playoffsHeld}\n",
+  "to": "        pairs={pairs}\n        playoffs={event?.leaguePlayoffClubs ?? 0}\n        playoffsHeld={false}\n",
+  "audit": [
+   "src/lib/__tests__/score-entry-and-league-settings-while-held.audit.test.ts"
+  ],
+  "row": "a league with no play-offs is asked nothing about them"
+ }
+]
