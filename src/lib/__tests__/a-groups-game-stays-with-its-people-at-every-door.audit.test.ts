@@ -24,6 +24,9 @@ import { PrismaClient } from "@prisma/client";
  *     won, so every skin won is Dot's. Dot +$2.00, Cat -$2.00.
  *   Together: Ann +15.00, Bea -5.00, Cat -17.00, Dot -13.00, Eve +30.00, Fay -10.00, Gus 0.00 (they add to nothing).
  *
+ * PART 3, a group's skins game: whose names its tick list takes, and which entry a shared address stands for. After Part 1's
+ * redraw the list goes by Eve and Fay, who agreed the birdies under the name. Where nobody agreed a game under it, by the sheet.
+ *
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/a-groups-game-stays-with-its-people-at-every-door.audit.test.ts
  */
 
@@ -262,7 +265,7 @@ const potAsRead = async (potId: string, everybody: string[]) => {
   const pot = await thePot(potId);
   return { groupKey: NAME, entryMode: "opt-in", entrantIds: [...pot.staked, ...pot.asked], agreedWith: everybody };
 };
-const priced = (stageId: string, cents: number) => saveSkinsPot(stageId, { buyInCents: cents, net: false, scope: "full", groupKey: NAME, ...seenAt(200) });
+const priced = (stageId: string, cents: number, groupKey = NAME) => saveSkinsPot(stageId, { buyInCents: cents, net: false, scope: "full", groupKey, ...seenAt(200) });
 
 describe("one name, two games agreed between different people, and a skins game under it", () => {
   it("Eve, who agreed the low gross only and has no stake in the skins: is shown the skins game, and her press at its stake box is taken", async () => {
@@ -352,5 +355,57 @@ describe("one name, two games agreed between different people, and a skins game 
     }
     await prisma.stage.update({ where: { id: stageId }, data: { closedAt: new Date() } });
     expect(await figures(e)).toEqual({ Ann: 1500, Bea: -500, Cat: -1700, Dot: -1300, Eve: 3000, Fay: -1000, Gus: 0 });
+  });
+});
+
+// ── PART 3 ──────────────────────────────────────────────────────────────────
+
+/** A gross skins game at $2 under this name, with nobody in it yet. */
+const emptyPot = async (e: MoneyEvent, stageId: string, groupKey: string) =>
+  (await prisma.skinsPot.create({ data: { eventId: e.eventId, stageId, net: false, scope: "full", groupKey, buyInCents: 200 }, select: { id: true } })).id;
+const ticked = (stageId: string, playerIds: string[]) => setSkinsEntrants(stageId, false, "full", playerIds, "Group 3");
+const ONE_NOT_IN_IT = { ok: false, error: "1 of those players aren't in Group 3. A group's pot is for the group playing it." };
+
+describe("the tick list of Group 3's skins game", () => {
+  it.each(["Eve", "the secretary"] as const)("goes by the two who agreed the birdies under the name, with %s ticking: Fay, in Group 2 now, is taken, and Dot, in Group 3 now, is not", async (who) => {
+    const { e, ids, stageId } = await redrawn();
+    const potId = await emptyPot(e, stageId, "Group 3");
+    await signIn(e.eventId, who === "Eve" ? e.email("Eve") : SECRETARY);
+    expect(await ticked(stageId, [ids.Fay])).toMatchObject({ ok: true });
+    expect((await thePot(potId)).staked).toEqual([ids.Fay]);
+    expect(await ticked(stageId, [ids.Fay, ids.Dot])).toEqual(ONE_NOT_IN_IT);
+    expect((await thePot(potId)).staked).toEqual([ids.Fay]);
+  });
+
+  it("CONTROL: with no game agreed under the name it goes by the sheet: Dot, in Group 3, is taken, and Fay, in Group 2, is not", async () => {
+    const { e, ids, stageId } = await sevenOn(REDRAWN);
+    const potId = await emptyPot(e, stageId, "Group 3");
+    await signIn(e.eventId, e.email("Eve"));
+    expect(await ticked(stageId, [ids.Dot])).toMatchObject({ ok: true });
+    expect((await thePot(potId)).staked).toEqual([ids.Dot]);
+    expect(await ticked(stageId, [ids.Dot, ids.Fay])).toEqual(ONE_NOT_IN_IT);
+    expect((await thePot(potId)).staked).toEqual([ids.Dot]);
+  });
+});
+
+describe("a parent and a child in the field on one address", () => {
+  // The two ids are given, not left to chance, and made in both orders: the entry is the one of the lower id, not the one made first.
+  it.each([["first", ["1", "2"]], ["last", ["2", "1"]]] as const)("the entry of the lower id, made %s, is the one at a group's stake box, as when they put a name down", async (_, made) => {
+    const { e, ids, stageId } = await sevenOn(AS_AGREED);
+    const family = `${TAG}.family@example.invalid`;
+    const entry = (n: string) => `${e.eventId}-${n}`;
+    for (const n of made) await e.player(`Family ${n}`, { id: entry(n), email: family, seed: 7 + Number(n) });
+    await prisma.account.create({ data: { eventId: e.eventId, email: family, name: `${TAG} family`, role: "player" } });
+    const sheet = AS_AGREED(ids);
+    for (const [i, n] of ["1", "2"].entries()) sheet.groups[i].playerIds.push(entry(n));
+    await prisma.stage.update({ where: { id: stageId }, data: { teeSheet: JSON.stringify(sheet) } });
+    const [pot1, pot2] = [await emptyPot(e, stageId, "Group 1"), await emptyPot(e, stageId, "Group 2")];
+
+    await signIn(e.eventId, family);
+    expect(await priced(stageId, 300, "Group 1")).toMatchObject({ ok: true });
+    expect(await priced(stageId, 300, "Group 2")).toMatchObject({ ok: false });
+    expect([(await thePot(pot1)).buyInCents, (await thePot(pot2)).buyInCents]).toEqual([300, 200]);
+    expect(await requestSkinsEntry(stageId, false, "full", "Group 1", true)).toMatchObject({ ok: true });
+    expect((await thePot(pot1)).asked).toEqual([entry("1")]);
   });
 });
