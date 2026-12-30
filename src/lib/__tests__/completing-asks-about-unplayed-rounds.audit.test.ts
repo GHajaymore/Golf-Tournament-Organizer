@@ -116,7 +116,8 @@ describe("completing with a round nobody has played", () => {
     expect(await setEventStatus(eventId, "completed")).toEqual({
       ok: false,
       needsUnplayedConfirm: true,
-      error: "Round 2 has no scores. Completing will close it as not played, and results will be decided on the rounds played.",
+      // Round 1's card is entered and never approved, and Round 1 is open: named first (28 Dec 2026, the signed F9), then the round nobody played, word for word.
+      error: `${TAG} player’s card for Round 1 isn’t approved yet and will count as it stands. Round 2 has no scores. Completing will close it as not played, and results will be decided on the rounds played.`,
     });
     expect(await state(eventId, rounds[1]), "asking changed something").toEqual({ status: "live", roundClosed: false });
     // A public endpoint: anything but the question's own words is not a yes, and is answered with the question again.

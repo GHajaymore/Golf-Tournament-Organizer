@@ -290,6 +290,17 @@ press is refused, in words that name the round, and nothing of it is saved. Put 
 
 Tested on rows: `a-round-to-play-keeps-its-card.audit.test.ts`.
 
+**And the presses that race it ask again once they hold the tournament (M14, 27 Dec 2026).** A card save is let through while
+nothing published is to be played on the course, so a Publish or a move of a round that read the card first and wrote after the
+save left a published round on a course no net score can be worked on. Publish asks launch's own card reader again on its
+transaction, straight after the event lock (`roundsMissingCards(eventId, tx)`), and a round's move asks `movedCardRefusalFor`
+again in `roundMayMove`, after the course row is held. Whichever lands second is refused, in the words it always had. On rows:
+`publish-asks-its-card-under-the-lock.audit.test.ts` and `a-round-is-not-moved-onto-an-emptied-card.audit.test.ts`.
+
+**A round added once published is never refused for its card (24o-6, 27 Dec 2026).** It says so at once
+(`roundAddedNeedsACard`, returned by `addStage` as `said`), and Rounds & formats goes on saying it (`cantTakeScoresYet`) until
+the card is there or the round has another course.
+
 ## A course with scores on it is not removed (20 Dec 2026)
 
 `deleteClubCourse` used to copy the card onto each tournament that would lose it. The copy kept the pars and the stroke index and

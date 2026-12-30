@@ -347,7 +347,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "A certified card takes no more scores.",
       "Signed too soon? Tap [[Change my card]], then certify it again.",
       "Next round ready? Open its card from a button on this one.",
-      "Only an accepted card is a result.",
+      "Not signed when the round is closed? It counts as it stands.",
     ],
   },
   {

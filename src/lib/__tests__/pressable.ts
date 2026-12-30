@@ -1,6 +1,7 @@
 import { act, createElement, type ReactElement } from "react";
 import { vi } from "vitest";
 import { NOT_YET_SEEN_MS } from "@/lib/domain/page-presses";
+import { commentAt } from "./drawn-words";
 
 /**
  * A COMPONENT THAT CAN BE PRESSED, WITHOUT A BROWSER (C2b, 11 Dec 2026).
@@ -104,10 +105,21 @@ function asTheServerDrewIt(html: string, into: FakeNode) {
   const doc = into.ownerDocument;
   let at = into;
   let read = 0;
-  for (const [whole, comment, end, tag, attrs, shut, text] of html.matchAll(/<!--([^]*?)-->|<\/([\w-]+)>|<([\w-]+)((?:\s+[^\s=>/]+(?:="[^"]*")?)*)\s*(\/?)>|([^<]+)/g)) {
+  // A comment is walked to its end (`commentAt`); an end tag, a tag or a run of text is matched where the last part stopped, and nowhere later.
+  const part = /<\/([\w-]+)>|<([\w-]+)((?:\s+[^\s=>/]+(?:="[^"]*")?)*)\s*(\/?)>|([^<]+)/y;
+  while (read < html.length) {
+    const comment = commentAt(html, read);
+    if (comment) {
+      at.appendChild(Object.assign(doc.createTextNode(comment.holds), { nodeType: 8, nodeName: "#comment" }));
+      read = comment.ends;
+      continue;
+    }
+    part.lastIndex = read;
+    const found = part.exec(html);
+    if (!found) break;
+    const [whole, end, tag, attrs, shut, text] = found;
     read += whole.length;
-    if (comment !== undefined) at.appendChild(Object.assign(doc.createTextNode(comment), { nodeType: 8, nodeName: "#comment" }));
-    else if (end) at = at.parentNode!;
+    if (end) at = at.parentNode!;
     else if (text !== undefined) at.appendChild(doc.createTextNode(asWritten(text)));
     else {
       const el = at.appendChild(doc.createElement(tag));

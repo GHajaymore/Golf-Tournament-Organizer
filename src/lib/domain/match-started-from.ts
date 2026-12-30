@@ -1,3 +1,4 @@
+import { matchIsDone } from "./absent-pair";
 import { matchIsOver, resolveMatch, sideThatConceded } from "./match";
 import { cardRevision, MAX_STARTING_CARDS } from "./pending-card";
 import { isWorkedFromCards, marksOtherHoles, readResultOnly } from "./result-only";
@@ -247,10 +248,32 @@ export const notJudgedWords = (standing: string | null, done: "confirmed" | "dis
     ? `This match has changed since this page was opened, and is not finished now. Nothing was ${done}. Reload to see it.`
     : notSeenWords(standing, done);
 
-/** A match an approval left as it was, and why. `standing`: what the club holds now, where the result had changed. */
+/**
+ * ONLY A MATCH THAT HAS A RESULT CAN BE CONFIRMED (Golf Product Lead, 27 Dec 2026). Won with holes left (Rule 3.2a(3)), conceded
+ * at any point (Rule 3.2b), one side or neither there and recorded so (Rule 5.3a), a Final result, or level after its last hole:
+ * each has one. A match still being played has none to sign, and confirmed all the same it took no more holes from either phone
+ * while the board said Live.
+ *
+ * The one test is `matchIsDone`. The desk and a signing player ask here (`confirmMatch`, `confirmMatches`). The round code's door
+ * (`play.ts`) still holds its own copy, which answers differently for a concession and for neither side came; it moves here with
+ * the score release (sheet d, ruling 14).
+ *
+ * `staff` are told the way out as well. The first sentence is the round code's own.
+ */
+export const NOT_FINISHED_TO_CONFIRM = "This match isn't finished yet, so there's no result to confirm.";
+export const NOT_FINISHED_TO_CONFIRM_AT_THE_DESK = `${NOT_FINISHED_TO_CONFIRM} If it ended early, record the concession or enter the final result first.`;
+export function notFinishedToConfirm(row: Parameters<typeof matchIsDone>[0], startHole: number, staff: boolean): string | null {
+  if (matchIsDone(row, startHole)) return null;
+  return staff ? NOT_FINISHED_TO_CONFIRM_AT_THE_DESK : NOT_FINISHED_TO_CONFIRM;
+}
+
+/**
+ * A match an approval left as it was, and why. `standing`: what the club holds now, where the result had changed.
+ * `not-finished`: the list showed it as it is, and it has no result to confirm (`notFinishedToConfirm`).
+ */
 export interface LeftOut {
   id: string;
-  is: "signed-off" | "disputed" | "changed" | "not-here";
+  is: "signed-off" | "disputed" | "changed" | "not-here" | "not-finished";
   standing: string | null;
 }
 
@@ -259,6 +282,7 @@ export function leftOutWords(left: LeftOut): string {
   if (left.is === "disputed") return "This result has been disputed since this page was opened, so it is not confirmed. Reload to see it.";
   if (left.is === "not-here") return "That match is no longer in this tournament.";
   if (left.is === "signed-off") return "This result has already been signed off.";
+  if (left.is === "not-finished") return NOT_FINISHED_TO_CONFIRM_AT_THE_DESK;
   return notJudgedWords(left.standing, "confirmed");
 }
 
@@ -269,6 +293,8 @@ export function approvedWords(approved: number, left: readonly { match: string; 
     if (is === "signed-off") return "already signed off";
     if (is === "disputed") return "disputed";
     if (is === "not-here") return "no longer in this tournament";
+    // The first sentence, as one of several in a line: without its capital and its full stop.
+    if (is === "not-finished") return `${NOT_FINISHED_TO_CONFIRM.charAt(0).toLowerCase()}${NOT_FINISHED_TO_CONFIRM.slice(1, -1)}`;
     return standing === null ? "not finished now" : `the result is now: ${standing}`;
   };
   const done = approved === 0 ? "Nothing was approved." : `Approved ${approved} result${approved === 1 ? "" : "s"}.`;

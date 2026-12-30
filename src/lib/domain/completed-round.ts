@@ -25,8 +25,11 @@ import { holesPlayed } from "./handicap";
  * points and the player stays in (Rule 21.1c), so a short Stableford card is
  * ranked on the points it holds.
  *
- * Asked only of a round the committee has CLOSED. An open round's short card
- * is a card still in play, "thru 12", and keeps its provisional place.
+ * The boards ask it only of a round the committee has CLOSED: an open round's
+ * short card is a card still in play, "thru 12", and keeps its provisional
+ * place. The close itself asks it of the round it is ABOUT to close
+ * (`cardsAtTheClose`, 28 Dec 2026), to say before the press whose card will
+ * then be no score.
  */
 export function holesToComplete(round: { type: string; format: string; holes: number | null | undefined }): number {
   return isIndividualStrokeRound(round) && usesStandardBoard(round.format) ? holesPlayed(round.holes) : 1;

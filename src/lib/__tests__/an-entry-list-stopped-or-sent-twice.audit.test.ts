@@ -259,6 +259,15 @@ describe("the same list sent twice at once (A2)", () => {
     expect((await field(t)).map((p) => p.name)).toEqual([name("Tom"), name("Quin")]);
   });
 
+  it("somebody of the name entered with an email meanwhile leaves out a line that is only the name, and names it with its line", async () => {
+    const t = await tournament("only a name meanwhile");
+    between.run = () => importCsvSignups(file("Name,Email,Handicap", `${name("Uma")},${at("uma")},10`));
+    const mine = await importCsvSignups(file("Name,Handicap", `${name("Vic")},12`, `${name("Uma")},10`));
+    expect(between.ran, "STAGING: the other desk's import never landed").toBe(1);
+    expect(mine).toMatchObject({ imported: 1, skippedDuplicates: 0, inField: { count: 1, first: [{ line: 3, name: name("Uma"), cell: "" }] } });
+    expect((await field(t)).map((p) => [p.name, p.email])).toEqual([[name("Uma"), at("uma")], [name("Vic"), ""]]);
+  });
+
   it("CONTROL: a guest this very list has just put on Members is still a guest when the field is read again", async () => {
     // No email, no handicap ID, no number: a guest. Judged on a Members list that already holds him he would be a member with no
     // mobile, which this tournament asks of every member, and he would be dropped as a line that cannot be read.

@@ -139,6 +139,8 @@ import {
   NOT_FINISHED_TO_DISPUTE,
   RESULT_STANDS_MEANWHILE,
   asRead,
+  notFinishedToConfirm,
+  resultInWords,
   sawThisResult,
   saysWhatItWasShown,
   shownMatches,
@@ -147,6 +149,8 @@ import {
   type ShownResult,
   type StrokesSeen,
 } from "@/lib/domain/match-started-from";
+import { deskIsAsked, holesChangedLines, holesInWords, resultChangedLine, type ConfirmedUnseen } from "@/lib/domain/confirmation-seen";
+import { confirmedUnseen, recordConfirmationOff } from "@/lib/services/confirmation-seen";
 import { CardChangedMeanwhile, cardsOnTheMatch, enteredAgain, heldMatch, judgedMeanwhile, pressesOnTheCards, takeCardsOff, whyLeftOut, whyNotCleared, whyNotJudged, type StandingMatch } from "@/lib/services/match-started-from";
 import { markKnockoutScoreDay, markScoreDay } from "@/lib/services/score-day";
 import { cellsOfRow, sentCells, writeTeamCard } from "@/lib/services/team-card-write";
@@ -214,12 +218,12 @@ import { withEventIntakeLock } from "@/lib/services/intake-lock";
 import { closedRoundsMissedBy, fieldFactsFor, fieldRefusal, fieldVerdictFor } from "@/lib/services/field-change";
 import { reserveWords, unplacedWords, warnWords, type FieldWarn } from "@/lib/domain/field-change";
 import { concessionRefusal, storedMatchIsOver } from "@/lib/domain/match";
-import { LEFT_THE_FIELD } from "@/lib/domain/left-the-field";
-import { parseCsv, csvRowsRefusal, hasNameColumn, cell, saidCell, type CsvTable } from "@/lib/csv";
-import { planCsvSignups, readChoices, tooManyOfOneName, maskEmail, maskHandicapId, type SignupRowPlan } from "@/lib/domain/csv-signups";
+import { hasLeftTheField, LEFT_THE_FIELD } from "@/lib/domain/left-the-field";
+import { parseCsv, fileRefusal, csvRowsRefusal, runsOnLines, linesNotPeople, peopleIn, unusedHeadings, columnHolds, type LinesNotPeople, hasNameColumn, cell, saidCell, handicapCell, doubledColumns, commaInHandicap, type CsvTable } from "@/lib/csv";
+import { besideOnPlan, namedLines, planCsvSignups, readChoices, settledPlan, tooManyOfOneName, maskEmail, maskHandicapId, type NamedLines, type SignupFacts, type SignupRowPlan } from "@/lib/domain/csv-signups";
 import { GUEST, MEMBER, CODES_TURNED_ON, isGuest, readStanding, type EntryStanding, type StandingCheck } from "@/lib/domain/entry-standing";
-import { inOneLine, noMemberSay, tallyNames, type NameLines } from "@/lib/domain/left-out-words";
-import { HANDICAP_ID_MAX, heldIdWords, idKey, keepsHisPlace, leavesTheNameFree, namesakeInFieldWords, personKey, sameEntrant } from "@/lib/domain/entry-member";
+import { besideOneSay, commaHandicapsSay, commaLine, inOneLine, lineSaid, linesSaid, noMemberSay, NOTES_NOT_KEPT, runsOnSay, tallyNames, type BesideOne, type CommaLine, type LineSaid, type LinesSaid, type NameLines } from "@/lib/domain/left-out-words";
+import { HANDICAP_ID_MAX, heldIdWords, idKey, keepsHisPlace, leavesTheNameFree, namesakeInFieldWords, onMembers, personKey, sameEntrant, type OnMembers } from "@/lib/domain/entry-member";
 import { cloneSingleMatchRule, parseSingleMatchRule, singleMatchRuleRefusal } from "@/lib/domain/single-match";
 import { singleMatchFor, type SingleMatchView } from "@/lib/services/single-match";
 import { resolveThirdPlace, THIRD_PLACE_IN_FLIGHTS, THIRD_PLACE_LABEL } from "@/lib/domain/third-place";
@@ -346,8 +350,8 @@ import { logAudit, roundWordsFor } from "@/lib/services/action-shared";
 import { acrossRoundsRefusal, afterTermChange, beforeTermChange, roundRefusal, roundVerdictFor } from "@/lib/services/round-change";
 import { filesMatches, goesWithItWords, redrawWords, SCHEDULES_WORDS } from "@/lib/domain/round-change";
 import { purgeEvent, purgeRound } from "@/lib/services/purge";
-import { scoreReader } from "@/lib/domain/round-without-a-course";
-import { cardStopsTheChange } from "@/lib/services/round-card-lines";
+import { roundAddedNeedsACard, scoreReader } from "@/lib/domain/round-without-a-course";
+import { cardStopsTheChange, roundsMissingCards } from "@/lib/services/round-card-lines";
 import { ROUND_TERMS, roundChangedMeanwhile } from "@/lib/services/round-as-read";
 import { archiveRefusalFor, archiveRefusalOf, assertEventWritable } from "@/lib/services/club-archive";
 import { holesChanged } from "@/lib/domain/card-correction";
@@ -944,7 +948,7 @@ const enteredKeys = (p: Pick<EnteredSeen, "name" | "ghin" | "member">) => ({
   memberNumber: p.member?.memberNumber ?? "",
 });
 /** The same, with whether it is in the field, its email, and whether it is filed under a member. */
-const enteredAs = (p: EnteredSeen) => ({ ...enteredKeys(p), status: p.status, email: p.email, inMembers: p.member !== null });
+const enteredAs = (p: EnteredSeen) => ({ ...enteredKeys(p), ownGhin: p.ghin, status: p.status, email: p.email, inMembers: p.member !== null });
 
 /**
  * A CASUAL ROUND HOLDS AT MOST EIGHT (Ajay, 2026-09-08: "number of players
@@ -1128,7 +1132,8 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
     return keepsHisPlace({ status: entered.status, limit: capacity, inField, waitingMovesIn: noneMovesIn ? 0 : waiting, reserve });
   };
   const duplicateRefusal = async (duplicate: EnteredSeen): Promise<SignupResult> => {
-    const how = cleanEmail ? "with that email" : "under that name";
+    const itsOwnId = idKey(cleanGhin) !== "" && idKey(cleanGhin) === idKey(duplicate.ghin);
+    const how = cleanEmail ? "with that email" : itsOwnId ? `with handicap ID ${cleanGhin}` : "under that name";
     return {
       ok: false,
       error:
@@ -1145,6 +1150,7 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
               : // The way out, in Golf's words: what tells a second person of the name apart.
                 namesakeInFieldWords(duplicate.name, clean, enteredAs(duplicate), {
                   guest,
+                  ghin: cleanGhin,
                   underWay: launchedForWithdrawal(event),
                   keepsPlace: await losesNothing(duplicate),
                 }),
@@ -1887,7 +1893,7 @@ export async function reinstateWithdrawn(playerId: string): Promise<{ ok: true; 
    agree on what a column is — a club whose spreadsheet says "Hcp Index"
    should not be understood by one screen and rejected by the other. */
 
-export interface CsvImportResult {
+export interface CsvImportResult extends LinesNotPeople, NamedLines {
   imported: number;
   skippedDuplicates: number;
   skippedInvalid: number;
@@ -1913,8 +1919,20 @@ export interface CsvImportResult {
   notLinked?: NameLines[];
   /** Rows left out because nothing tells them apart from another row of that name in the file. Absent when there are none. */
   sameName?: NameLines[];
+  /** The lines that went in beside somebody of that name who may be the same person (`besideOneSay`), in sentences. Absent when there are none. */
+  besideSaid?: string[];
   /** Rows left out because a player of another name has their email. Never among the duplicates. Absent when there are none. */
   emailTaken?: NameLines[];
+  /** Handicaps the file gave that could not be read ("12..4", "54.1", "Scr"): the player was entered with none, and is named. Absent when there are none. */
+  unread?: LinesSaid;
+  /**
+   * What the file's columns and cells were read as, in sentences: one fact in two columns with one of them empty ("Mobile has nothing in
+   * it, so Phone was used."), which of two name columns was used, and a handicap that may be written with a comma (`commaHandicapsSay`).
+   * Absent when there is none.
+   */
+  columnsSaid?: string[];
+  /** Headings the app has no column for, to name (`ignoredColumnsSay`), as the member import does. Absent when there are none. */
+  unknownColumns?: string[];
 }
 
 /** One row of the preview: what the import will do with it. Masked: the screen needs to recognise, not copy. */
@@ -1929,6 +1947,11 @@ export interface CsvPreviewRow {
   check: StandingCheck | null;
   rosterName: string;
   skip: SignupRowPlan["skip"];
+  because?: SignupRowPlan["because"];
+  /** Entered, and so is another line of his name and member number (`oneNumberSay`): beside the row, to be checked. */
+  onOneNumber?: true;
+  /** Entered beside somebody of that name who may be the same person (`besideOneSay`). Absent for every other line. */
+  besideOne?: BesideOne;
   emailDropped: boolean;
   /** The set the file's Tee cell will put this player on, by its stored name ("White" for "white"); "" for none (E2). */
   tee: string;
@@ -1936,14 +1959,20 @@ export interface CsvPreviewRow {
   teeCheck: string | null;
 }
 
-/** `teeLine`: only for a file with a Tee column, the line above the rows saying what that column will do. */
-export type CsvPreviewResult = { ok: true; rows: CsvPreviewRow[]; teeLine?: string } | { ok: false; error: string };
+/**
+ * `teeLine`: only for a file with a Tee column, the line above the rows saying what that column will do. `unread`, `LinesNotPeople`
+ * and `columnsSaid` are what the import will answer of the same file (`CsvImportResult`), said before anything is entered: a handicap
+ * that may be written with a comma is named for the rows that will be entered, in the import's own words.
+ */
+export type CsvPreviewResult =
+  | ({ ok: true; rows: CsvPreviewRow[]; teeLine?: string; unread?: LinesSaid; columnsSaid?: string[]; unknownColumns?: string[] } & LinesNotPeople & NamedLines)
+  | { ok: false; error: string };
 
 /** The field as an entry list is judged against it, on the client it is handed: the import asks again under its lock, on the lock's own. */
 const fieldToJudge = (db: Prisma.TransactionClient, eventId: string) =>
   db.player.findMany({
     where: { eventId },
-    select: { email: true, name: true, ghin: true, teeId: true, memberId: true, member: { select: { ghin: true, memberNumber: true } } },
+    select: { email: true, name: true, ghin: true, handicap: true, handicapType: true, handicapSource: true, teeId: true, status: true, standing: true, memberId: true, member: { select: { email: true, ghin: true, memberNumber: true } } },
   });
 type FieldToJudge = Awaited<ReturnType<typeof fieldToJudge>>;
 
@@ -1968,6 +1997,12 @@ async function readEntryList(
       judge: (field: FieldToJudge) => SignupRowPlan[];
       filedUnder: Set<string>;
       roster: HeldMember[];
+      /** What Members held of each name before the file. */
+      members: OnMembers;
+      /** What the columns were read as, to be said by the check and the import alike: which of two was used, and a Notes column's end. */
+      columnsSaid: string[];
+      /** The headings nothing was read under. Absent when there are none. */
+      ignored: { unknownColumns?: string[] };
     }
 > {
   if (typeof csv !== "string") return { error: "The file is empty." };
@@ -1982,6 +2017,9 @@ async function readEntryList(
    */
   const table = parseCsv(csv);
   if (!table) return { error: "The file is empty." };
+  // A file that cannot be read to its end is not read at all (`fileRefusal`), and says which line stops it.
+  const notRead = fileRefusal(table);
+  if (notRead) return { error: notRead };
   const tooLong = csvRowsRefusal(table.rows.length);
   if (tooLong) return { error: tooLong };
   if (!hasNameColumn(table)) {
@@ -1990,8 +2028,11 @@ async function readEntryList(
         'Couldn\'t find a name column in the header row. Expected a header like: name, handicap, email, phone — or first name and last name in separate columns.',
     };
   }
-  // Before anything is written: a casual round cannot be imported past eight.
-  const casualFull = await casualRoundFull(event, table.rows.length);
+  // One fact in two columns: refused where both hold anything, read and said where one is empty (`doubledColumns`). Before a row is read.
+  const doubled = doubledColumns(table);
+  if (doubled.refusal) return { error: doubled.refusal };
+  // Before anything is written: a casual round cannot be imported past eight people. A total under eight names is not a ninth.
+  const casualFull = await casualRoundFull(event, peopleIn(table));
   if (casualFull) return { error: casualFull };
   // Same rule as every other way in: the organizer's setting, on any plan.
   // Refused at the header rather than row by row: a file with no phone column
@@ -2018,16 +2059,40 @@ async function readEntryList(
   ]);
   // The names on Members BEFORE the file: the import adds to `roster` as it goes, and a guest the file put there is still a guest.
   const rosterNames = roster.map((m) => m.name);
+  const members = onMembers(roster);
   const choices = readChoices(rawChoices, table.rows.length);
   const judge = (field: FieldToJudge): SignupRowPlan[] => {
-    // What tells an entry apart from a namesake on the list: its handicap ID (or its member's) and its member's number.
-    const existing = field.map((p) => ({ email: p.email, ...enteredKeys(p), onNoTees: p.teeId === null }));
-    return planCsvSignups(table, { existing, rosterNames, needsPhone }, choices);
+    const existing = field.map((p): SignupFacts["existing"][number] => ({
+      ...p,
+      onNoTees: p.teeId === null,
+      left: !hasLeftTheField(p.status) ? null : p.status === "disqualified" ? "disqualified" : "withdrawn",
+      inField: p.status === "confirmed",
+      emailBox: !isGuest(p) && (p.status === "confirmed" || p.status === "waitlisted"),
+    }));
+    return planCsvSignups(table, { existing, rosterNames, needsPhone, members }, choices);
   };
   const plan = judge(entered);
   const oneName = tooManyOfOneName(plan);
   if (oneName) return { error: oneName };
-  return { table, plan, judge, filedUnder: membersAlreadyIn(entered, roster), roster };
+  const unknownColumns = unusedHeadings(table);
+  return {
+    table,
+    plan,
+    judge,
+    filedUnder: membersAlreadyIn(entered, roster),
+    roster,
+    members,
+    columnsSaid: [...doubled.said, ...runsOnSay(runsOnLines(table)), ...(columnHolds(table, "notes") ? [NOTES_NOT_KEPT] : [])],
+    ignored: unknownColumns.length > 0 ? { unknownColumns } : {},
+  };
+}
+
+/** Whether everybody the list enters gets a place, as the import will count it. Asked only where a sentence turns on it. */
+async function placeForAll(event: Parameters<typeof fieldLimitFor>[0] & { id: string }, plan: readonly SignupRowPlan[]): Promise<boolean> {
+  if (!plan.some((p) => p.besideOne || p.onOneNumber)) return true;
+  const capacity = await fieldLimitFor(event);
+  if (capacity <= 0) return true;
+  return (await prisma.player.count({ where: { eventId: event.id, status: "confirmed" } })) + plan.filter((p) => !p.skip).length <= capacity;
 }
 
 /**
@@ -2049,15 +2114,21 @@ export async function previewCsvSignups(csv: string): Promise<CsvPreviewResult> 
    * will not be moved; the line above the rows says what the column does on this tournament.
    */
   const tees = read.table.columns.includes("preferredTee") ? await fileTeesFor(eventId, settingsOf(event).teePolicy) : null;
-  return {
-    ok: true,
-    ...(tees ? { teeLine: FILE_TEE_LINE[tees.state] } : {}),
-    rows: read.plan.map((p) => {
+  // The handicaps nobody can read, of the rows that will be entered: named here as the import will name them (`unreadFiguresSay`).
+  const unread: LineSaid[] = [];
+  // And the handicaps that may be written with a comma, 12,4 not quoted, of the same rows (`commaInHandicap`).
+  const commas: CommaLine[] = [];
+  const allHaveAPlace = await placeForAll(event, read.plan);
+  const rows: CsvPreviewRow[] = read.plan.map((p) => {
+      const besideOne = besideOnPlan(p, allHaveAPlace);
       const said = tees ? saidCell(read.table, read.table.rows[p.row], "preferredTee") : "";
       const match = tees && !p.skip ? matchFileTee(said, tees) : null;
       // A row already in the field is skipped whole: the file never beats tees already set, by hand or otherwise.
-      const teeCheck = tees && p.skip === "duplicate" && said ? inFieldTeeCheck(said, tees, p.onNoTees === true) : match ? fileTeeCheck(match) : null;
-      const hcp = parseHandicapInput(cell(read.table, read.table.rows[p.row], "handicap"));
+      const teeCheck = tees && (p.skip === "duplicate" || p.skip === "email-not-added") && p.because !== "listed-twice" && p.because !== "number-on-list" && said ? inFieldTeeCheck(said, tees, p.onNoTees === true) : match ? fileTeeCheck(match) : null;
+      const hcp = parseHandicapInput(handicapCell(read.table, read.table.rows[p.row]));
+      if (!hcp.ok && !p.skip) unread.push(lineSaid(p.line, p.name, handicapCell(read.table, read.table.rows[p.row])));
+      const written = p.skip ? null : commaInHandicap(read.table, read.table.rows[p.row]);
+      if (written) commas.push(commaLine(p.line, p.name, written));
       // "6.8 (9)" where the file says nine holes: the list is checked on what will be stored, not on half of it.
       const handicapType = saidHandicapType(cell(read.table, read.table.rows[p.row], "handicapType")) ?? "18";
       return {
@@ -2070,11 +2141,23 @@ export async function previewCsvSignups(csv: string): Promise<CsvPreviewResult> 
         check: p.check,
         rosterName: p.rosterName,
         skip: p.skip,
+        because: p.because,
+        ...(p.onOneNumber ? { onOneNumber: true as const } : {}),
+        ...(besideOne ? { besideOne } : {}),
         emailDropped: p.emailDropped,
         tee: match?.kind === "set" ? match.name : "",
         teeCheck,
       };
-    }),
+  });
+  return {
+    ok: true,
+    ...(tees ? { teeLine: FILE_TEE_LINE[tees.state] } : {}),
+    rows,
+    unread: linesSaid(unread),
+    ...namedLines(read.plan, "check", allHaveAPlace, launchedForWithdrawal(event)),
+    ...linesNotPeople(read.table),
+    ...read.ignored,
+    ...(read.columnsSaid.length + commas.length ? { columnsSaid: [...read.columnsSaid, ...commaHandicapsSay(commas, "check")] } : {}),
   };
 }
 
@@ -2157,6 +2240,10 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
     gender: string;
     guest: boolean;
     emailDropped: boolean;
+    /** The handicap cell the reader could not read, to name once the line is entered. Null where it was read, or gave nothing. */
+    notRead: LineSaid | null;
+    /** A handicap that may be written with a comma (`commaInHandicap`), to name once the line is entered. Null for every other line. */
+    comma: CommaLine | null;
   }> = [];
   for (const p of accepted) {
     const cols = table.rows[p.row];
@@ -2167,7 +2254,9 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
     // is 2.4, and a plus handicap is 2.4 the other way. An entry list is where
     // the club's better players arrive, so this is the importer where the sign
     // was wrong most often.
-    const hcp = parseHandicapInput(cell(table, cols, "handicap"));
+    const hcp = parseHandicapInput(handicapCell(table, cols));
+    // 12,4 not quoted: where the app is sure, the readers gave a blank for both cells, here and in the plan; either way it is named.
+    const written = commaInHandicap(table, cols);
     const handicap = hcp.ok ? hcp.value : 0;
     // An empty cell, no handicap column at all, or something unreadable are all
     // the absence of a handicap rather than a scratch one — and the roster has
@@ -2219,6 +2308,9 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
       gender: (await memberGender(memberId)) || saidCell(table, cols, "gender"),
       guest,
       emailDropped: p.emailDropped,
+      // Never in silence: he is entered with no handicap, and named with his line and the cell as it was written.
+      notRead: hcp.ok ? null : lineSaid(p.line, name, handicapCell(table, cols)),
+      comma: written ? commaLine(p.line, name, written) : null,
     });
   }
 
@@ -2242,14 +2334,13 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
    */
   // ONE WRITE, however long the list is: the lock is held for five seconds at most, and a list written a row at a time inside it ran
   // out of them somewhere past a few hundred names, entered nobody, and did the same on every press.
-  const { going, entered, since } = await withEventIntakeLock(eventId, async (tx) => {
-    const now = lines.length > 0 ? read.judge(await fieldToJudge(tx, eventId)) : [];
-    const going = lines.filter((line) => !now[line.row].skip);
-    const since = lines.map((line) => now[line.row]).filter((p) => p.skip);
+  const { going, entered, did, allHaveAPlace } = await withEventIntakeLock(eventId, async (tx) => {
+    const did = lines.length > 0 ? settledPlan(plan, read.judge(await fieldToJudge(tx, eventId)), read.members) : plan;
+    const going = lines.filter((line) => !did[line.row].skip);
     const goingAs = new Set(going.map((line) => line.memberId));
     const notNeeded = lines.flatMap((line) => (line.memberId && madeHere.has(line.memberId) && !goingAs.has(line.memberId) ? [line.memberId] : []));
     if (notNeeded.length > 0) await tx.member.deleteMany({ where: { id: { in: notNeeded }, organizationId: event.organizationId, entries: { none: {} } } });
-    if (going.length === 0) return { going, entered: [] as string[], since };
+    if (going.length === 0) return { going, entered: [] as string[], did, allHaveAPlace: true };
     const confirmedCount = await tx.player.count({ where: { eventId, status: "confirmed" } });
     const agg = await tx.player.aggregate({ where: { eventId }, _max: { seed: true } });
     const firstSeed = (agg._max.seed ?? 0) + 1;
@@ -2276,7 +2367,7 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
     // Each line's own entry, by its seed: the order the rows come back in is nobody's promise.
     const idOf = new Map(made.map((p) => [p.seed, p.id]));
     await grantPlayerAccounts(tx, eventId, going);
-    return { going, entered: going.map((_line, i) => idOf.get(firstSeed + i) ?? ""), since };
+    return { going, entered: going.map((_line, i) => idOf.get(firstSeed + i) ?? ""), did, allHaveAPlace: going.length <= free };
   });
   for (const [i, line] of going.entries()) {
     imported += 1;
@@ -2305,14 +2396,17 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
   }
 
   await refresh();
-  // What was left out: by the first reading, and by the one under the lock.
-  const leftOut = [...plan.filter((p) => p.skip), ...since];
-  const skippedDuplicates = leftOut.filter((p) => p.skip === "duplicate").length;
-  const skippedInvalid = leftOut.filter((p) => p.skip === "invalid").length;
-  const sameName = tallyNames(leftOut.filter((p) => p.skip === "same-name").map((p) => p.name));
-  const emailTaken = tallyNames(leftOut.filter((p) => p.skip === "email-taken").map((p) => p.name));
+  // What was done with each line, by the reading under the lock (`settledPlan`): who was left out, and who went in beside whom.
+  const skippedDuplicates = did.filter((p) => p.skip === "duplicate").length;
+  const skippedInvalid = did.filter((p) => p.skip === "invalid").length;
+  const sameName = tallyNames(did.filter((p) => p.skip === "same-name").map((p) => p.name));
+  const emailTaken = tallyNames(did.filter((p) => p.skip === "email-taken").map((p) => p.name));
+  const published = launchedForWithdrawal(event);
+  const beside = besideOneSay(did.flatMap((p) => (p.skip ? [] : (besideOnPlan(p, allHaveAPlace) ?? []))), "import", published);
   // Golf, 24 Dec, 4c: filed under nobody, and it says so. A guest has no member to be linked to.
   const notLinked = tallyNames(going.filter((l) => !l.guest && l.memberId === null).map((l) => l.name));
+  // Only of the lines entered: one left out wrote nothing, so nothing of it was left blank or is to be checked.
+  const commasEntered = going.flatMap((line) => (line.comma ? [line.comma] : []));
   return {
     imported,
     skippedDuplicates,
@@ -2322,6 +2416,12 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
     ...(notLinked.length ? { notLinked } : {}),
     ...(sameName.length ? { sameName } : {}),
     ...(emailTaken.length ? { emailTaken } : {}),
+    ...namedLines(did, "import", allHaveAPlace, published),
+    ...(beside ? { besideSaid: [beside] } : {}),
+    unread: linesSaid(going.flatMap((line) => (line.notRead ? [line.notRead] : []))),
+    ...linesNotPeople(table),
+    ...read.ignored,
+    ...(read.columnsSaid.length + commasEntered.length ? { columnsSaid: [...read.columnsSaid, ...commaHandicapsSay(commasEntered, "entries")] } : {}),
     ...(emailsDropped ? { emailsDropped } : {}),
     ...(codesTurnedOn ? { codesTurnedOn } : {}),
     ...(onFileTees ? { onFileTees } : {}),
@@ -4198,7 +4298,7 @@ export interface AddStageOptions {
 export async function addStage(
   type: string,
   countOrOpts: number | AddStageOptions = 1,
-): Promise<{ id?: string; error?: string; lock?: ScopeLock }> {
+): Promise<{ id?: string; error?: string; lock?: ScopeLock; said?: string }> {
   const gate = await staffEventOrRefusal();
   if ("refused" in gate) return { error: gate.refused };
   const { eventId } = gate;
@@ -4399,6 +4499,7 @@ export async function addStage(
     ? [...new Set((await prisma.roundAttendance.findMany({ where: { eventId, decidedBy: { contains: STAND_IN_MARK } }, select: { playerId: true } })).map((r) => r.playerId))]
     : [];
   let firstId: string | undefined;
+  const addedIds: string[] = [];
   // The plan's limit is not asked here: a round added never ends a long event, and a knockout may hold its qualifying round
   // before its bracket. Publishing asks it of a knockout that still has none (`publishToPlayersNow`).
   await prisma.$transaction(async (tx) => {
@@ -4408,6 +4509,7 @@ export async function addStage(
         data: { ...common, scoringBasis, position: position + i, playedOn: storedDays[i] ?? "", ...scoringForNewRound({ scoreKeeping: ev?.scoreKeeping ?? null, shape: ev?.shape }) },
       });
       if (i === 0) firstId = created.id;
+      addedIds.push(created.id);
       if (standIns.length > 0) {
         await tx.roundAttendance.createMany({
           data: standIns.map((playerId) => ({ eventId, stageId: created.id, playerId, status: "out", decidedBy: `Desk ${STAND_IN_MARK}an earlier week only)` })),
@@ -4475,8 +4577,20 @@ export async function addStage(
   // nobody without an account can enter. No-op when codes are off.
   await ensureRoundCodes(eventId);
 
+  /**
+   * SAID AT ONCE, NEVER REFUSED (24o-6, 27 Dec 2026). A round added to a published tournament at a course whose card cannot score its
+   * format said nothing until the first score was refused on the tee. Launch's own reader (`roundsMissingCards`), asked of the rounds
+   * this press made: a round with no course CHOSEN, or whose matches are at courses of their own, has its own words elsewhere. Before
+   * publishing nothing is said here: Rounds & formats says it, and Publish stops on it.
+   */
+  const bare =
+    evFull0 && isLaunched(evFull0.status)
+      ? (await roundsMissingCards(eventId)).filter((r) => addedIds.includes(r.stageId) && !r.unchosen && !r.matches)
+      : [];
+  const said = roundAddedNeedsACard(bare.map((r) => r.label), bare[0]?.course ?? "", scoreReader(session?.role ?? ""));
+
   await refresh();
-  return { id: firstId };
+  return { id: firstId, ...(said ? { said } : {}) };
 }
 
 export async function removeStage(stageId: string, force = false): Promise<{ ok: boolean; needsConfirm?: boolean; cards?: number; stakes?: number; records?: number; drawn?: string; refused?: string; error?: string; lock?: ScopeLock; /** What its going did to a published draw. */ said?: string }> {
@@ -4612,7 +4726,7 @@ export async function removeStage(stageId: string, force = false): Promise<{ ok:
  */
 type MatchHolesAnswer =
   | ({ ok: true; holes?: HoleResult[]; match?: HeldMatch; said?: string } & OrderAnswer)
-  | ({ ok: false; error: string; holes?: HoleResult[]; replaced?: HoleResult[]; match?: HeldMatch; wait?: RefusalMarks["wait"] } & OrderAnswer)
+  | ({ ok: false; error: string; holes?: HoleResult[]; replaced?: HoleResult[]; match?: HeldMatch; wait?: RefusalMarks["wait"]; /** Nothing was written: the desk is asked first (`domain/confirmation-seen.ts`). */ confirmed?: ConfirmedUnseen } & OrderAnswer)
   | DrawnAgainRefusal;
 
 export async function saveMatchHoles(
@@ -4627,6 +4741,8 @@ export async function saveMatchHoles(
   concession?: unknown,
   /** Which page sends it, and which press on each hole is its last: `{ p, seen, n }` (`domain/save-order.ts`). Whatever was posted: `pageOf` reads it. */
   from?: unknown,
+  /** The confirmation the desk's page has shown, or "none" (`domain/confirmation-seen.ts`). Whatever was posted. Only Score entry says: LAST, as `from` is of the rest. */
+  confirmation?: unknown,
 ): Promise<MatchHolesAnswer> {
   ({ concession, from } = pressArgumentsInPlace(concession, from));
   // The round was deleted before these holes arrived: final, in the pad's words (`roundSweptUnder`).
@@ -4645,7 +4761,7 @@ export async function saveMatchHoles(
   // by `resolveMatch(list).complete`: an empty list was a finished match, and
   // ["A"] an eighteen-hole match won 1 up
   // (`a-match-result-is-a-card-of-its-length.audit.test.ts`).
-  const columns = { ...ROW_HELD, scoredAt: true, writeNo: true, sends: true, stageId: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, drawnFrom: true, stage: { select: { holes: true, nine: true } } } as const;
+  const columns = { ...ROW_HELD, scoredAt: true, writeNo: true, sends: true, stageId: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, drawnFrom: true, confirmedBy: true, stage: { select: { holes: true, nine: true } } } as const;
   const owner = await prisma.match.findFirst({ where: { id: matchId, eventId }, select: columns });
   if (!owner) throw await notInOpenEvent(eventId, "match");
   // Drawn again since it was asked: this card is not one of the new pair's, so it is not judged among theirs.
@@ -4787,6 +4903,16 @@ export async function saveMatchHoles(
   // (`domain/entry-under.ts`; answered above where the save says what it started from). A page that does not say what it started from has been refused over one above.
   const ruling = rulingOnTappedHoles(owner, JSON.stringify(clean), startedFrom, roundHoles);
   if (ruling.then === "leave") return { ok: true, writeNo, ...(await savedAgain(session, eventId, owner.stageId)), match: heldAs(owner) };
+  // CONFIRMED, AND THIS DESK HAD NOT SEEN IT (27 Dec 2026): nothing is written, the confirmation stays on, and the desk is asked
+  // (`domain/confirmation-seen.ts`). One line for each hole these taps would change; over a Final result no hole was played.
+  const staff = deskIsAsked(session.role);
+  const tapsOver = clean;
+  const askedOf = (row: NonNullable<typeof owner>) =>
+    staff
+      ? confirmedUnseen({ ...row, id: matchId, eventId }, confirmation, ({ names }) => (readResultOnly(row) ? [] : holesChangedLines(was, tapsOver, firstHoleForRound(row.stage), names)))
+      : null;
+  const asked = await askedOf(owner);
+  if (asked) return { ok: false, ...asked, writeNo, match: heldAs(owner) };
   const startOf = await matchStartsFor(eventId);
   const { startHole } = startOf(owner, clean);
   const leaves = ruling.then === "back" ? storedHoles(ruling.entry.holes, roundHoles) : clean;
@@ -4825,6 +4951,9 @@ export async function saveMatchHoles(
       ...result,
       scoreStatus: "pending",
       confirmedById: null,
+      // And the name of whoever had confirmed it, as every other door that puts a match back to pending writes it: a match that
+      // waits again was confirmed by nobody. The record line below is made from the row as it was read, so it still names them.
+      confirmedBy: "",
       // Who wrote it, and a clean slate of signatures — as `applyMatchResult`
       // and the round-code saves record them (2026-11-04): the end-of-round
       // check refuses the author, and a signature of an older scoreline is
@@ -4846,7 +4975,15 @@ export async function saveMatchHoles(
     const again = await forThisDraw(press);
     if (!again.ok) return again;
   }
-  if (written.count === 0 && startedFrom !== undefined) return { ok: false, error: MATCH_CHANGED_ELSEWHERE, match: await heldMatch(matchId) };
+  if (written.count === 0 && startedFrom !== undefined) {
+    // Confirmed between the read and the write, and nothing else moved: that desk had not seen it either, so it is asked the same.
+    const now = await prisma.match.findFirst({ where: { id: matchId, eventId }, select: columns });
+    if (now && owner.scoreStatus !== "confirmed" && now.holes === owner.holes && now.resultOnly === owner.resultOnly && now.forfeitedBy === owner.forfeitedBy) {
+      const since = await askedOf(now);
+      if (since) return { ok: false, ...since, writeNo: now.writeNo, match: heldAs(now) };
+    }
+    return { ok: false, error: MATCH_CHANGED_ELSEWHERE, match: await heldMatch(matchId) };
+  }
   if (written.count === 0) {
     const now = await prisma.match.findFirst({ where: { id: matchId, eventId }, select: { scoreStatus: true } });
     if (!now) throw await notInOpenEvent(eventId, "match");
@@ -4854,6 +4991,10 @@ export async function saveMatchHoles(
     throw new ScoreRefused(SIGNED_OFF_MATCH_REFUSAL);
   }
   await recordConcession(eventId, { ...owner, id: matchId }, result, session.name);
+  // A confirmation this write took off is on the record, whichever desk did it and whether or not it was asked (27 Dec 2026).
+  if (staff && ruling.then !== "back") {
+    await recordConfirmationOff({ ...owner, id: matchId, eventId }, readResultOnly(owner) ? "the result" : holesInWords(was, clean, firstHoleForRound(owner.stage)), session.name);
+  }
   await takeBackAwardsIfChanged(eventId, owner.stageId, stood, SCORE_CORRECTED);
   const draw = await drawAgainIfClosed(eventId, owner.stageId);
   if (clean.some((h) => h !== null)) await markScoreDay(eventId, owner.stageId);
@@ -4910,7 +5051,9 @@ export async function applyMatchResult(
    * `pageOf` reads it. LAST: arguments arrive by position, so in either place above a page's concession would be read as an order.
    */
   from?: unknown,
-): Promise<ResultSaved & { match?: HeldMatch }> {
+  /** The confirmation the desk's page has shown, or "none" (`domain/confirmation-seen.ts`). Whatever was posted. Only Score entry says, after `from`. */
+  confirmation?: unknown,
+): Promise<ResultSaved & { match?: HeldMatch; /** Nothing was written: the desk is asked first. */ confirmed?: ConfirmedUnseen }> {
   const { eventId, session } = await requireScoreEntry();
   matchId = String(matchId);
   // A page open across a release says `unpressed` one place earlier: read into its own place before anything is made of either.
@@ -4955,6 +5098,8 @@ export async function applyMatchResult(
   const clears = undone.forfeitedBy !== undefined;
   const asks = { by: pressedBy(session), drew: concession, cup: !clears };
   const pressed = unpressed !== true;
+  // The desk says which confirmation its page has shown (27 Dec 2026): over one it has not, it is asked, and nothing is written.
+  const asksFirst = deskIsAsked(session.role) && confirmation !== undefined;
   // The match as it is judged: read again, and judged again, where a save that says its order finds that it has moved (`JUDGED_AT_MOST`).
   let row = match;
   for (let judged = 1; ; judged += 1) {
@@ -4978,6 +5123,13 @@ export async function applyMatchResult(
       if (standing === "stands" || standing === "beneath" || standing === "gone") return { ...(await overConcession({ standing, row, writing: written, phoneOf })), writeNo };
       if (over !== "write") return { ...refusedOver(over), writeNo, match: heldAs(row) };
       if (inOrder.is === "since") return { ...changedSince(row, total), writeNo, match: heldAs(row) };
+      // CONFIRMED, AND THIS DESK HAD NOT SEEN IT: asked of the row as it is judged, so one confirmed while this waited is asked about too.
+      const confirmedAs = { ...row, eventId };
+      const enteredHoles = JSON.stringify(written.holes);
+      const asked = asksFirst
+        ? await confirmedUnseen(confirmedAs, confirmation, (it) => [resultChangedLine(it.standing, resultInWords(enteredHoles, it.startHole, it.names))])
+        : null;
+      if (asked) return { ok: false, ...asked, writeNo, match: heldAs(row) };
       const goesIn = asTheClubHadIt(row, written, pressed);
       /**
        * A PLAYER'S RESULT IS WRITTEN ONLY OVER ONE NOT SIGNED OFF (Security SHOULD 2
@@ -4995,11 +5147,14 @@ export async function applyMatchResult(
       const stood = await resultsUnderAwards(eventId, row.stageId);
       const savedResult = await prisma.match.updateMany({
         // Only over the presses it was judged by, so a later one of its page's is never written over; and one that says no order keeps every press there.
-        where: { id: matchId, eventId, ...asDrawn(drawn.seen, row), ...(player ? { scoreStatus: { not: "confirmed" } } : {}), ...(clears ? { forfeitedBy: row.forfeitedBy, absentSide: row.absentSide } : {}), ...(startedFrom !== undefined ? { holes: row.holes } : {}), sends: row.sends },
+        // A desk that says what it has seen never writes over a confirmation that landed since the row was judged: it is asked about on the next pass.
+        where: { id: matchId, eventId, ...asDrawn(drawn.seen, row), ...(player ? { scoreStatus: { not: "confirmed" } } : {}), ...(asksFirst && row.scoreStatus !== "confirmed" ? { scoreStatus: { not: "confirmed" } } : {}), ...(clears ? { forfeitedBy: row.forfeitedBy, absentSide: row.absentSide } : {}), ...(startedFrom !== undefined ? { holes: row.holes } : {}), sends: row.sends },
         data: { ...STAMPED, sends: inOrder.written, holes: JSON.stringify(written.holes), resultOnly: goesIn.resultOnly, under: "", ...undone, scoreStatus: "pending", scoredAt: new Date(), confirmedById: null, confirmedBy: "", enteredBy: session.name, enteredById: await authorPlayerId(eventId, session), attestedBy: "[]" },
       });
       if (savedResult.count > 0) {
         if (standing === "may-go") await concessionReplaced(row, written, session.name);
+        // A confirmation this result took off is on the record, whichever desk entered it (27 Dec 2026).
+        if (!player) await recordConfirmationOff(confirmedAs, "the result", session.name);
         await markScoreDay(eventId, row.stageId);
         await takeBackAwardsIfChanged(eventId, row.stageId, stood, SCORE_CORRECTED);
         const draw = await drawAgainIfClosed(eventId, row.stageId);
@@ -6325,6 +6480,9 @@ export async function confirmMatch(matchId: string, seen: SeenResult): Promise<C
     if (!signer) return { ok: false, error: "You can only confirm a match you played in." };
     const unseen = await whyNotJudged(match, seen, "confirmed");
     if (unseen) return { ok: false, error: unseen };
+    // A match still being played has no result to sign (`notFinishedToConfirm`, 27 Dec 2026): signed, it took no more holes.
+    const unfinished = notFinishedToConfirm(match, (await matchStartsFor(eventId))(match).startHole, false);
+    if (unfinished) return { ok: false, error: unfinished };
 
     /**
      * THE CLUB'S ATTESTATION RULE, WHICH USED TO BE IGNORED.
@@ -6350,7 +6508,9 @@ export async function confirmMatch(matchId: string, seen: SeenResult): Promise<C
 
     // The result that was signed, and the signatures beside it: one that changed since is not this player's word.
     const signed = await prisma.match.updateMany({
-      where: { id: matchId, eventId, ...asRead(match), attestedBy: match.attestedBy },
+      // And who was recorded as not there, as read: "neither side came" is done by that column alone, so one put back in
+      // between is not signed with nothing on it (`notFinishedToConfirm` read it; `asRead` does not hold it).
+      where: { id: matchId, eventId, ...asRead(match), absentSide: match.absentSide, attestedBy: match.attestedBy },
       data: {
         scoreStatus: outcome.status,
         attestedBy: JSON.stringify(outcome.attestedBy),
@@ -6384,8 +6544,12 @@ export async function confirmMatch(matchId: string, seen: SeenResult): Promise<C
 
   const unseen = await whyNotJudged(match, seen, "confirmed");
   if (unseen) return { ok: false, error: unseen };
+  // The same at the desk, with the way out: a concession, or the final result (`notFinishedToConfirm`).
+  const unfinished = notFinishedToConfirm(match, (await matchStartsFor(eventId))(match).startHole, true);
+  if (unfinished) return { ok: false, error: unfinished };
   const approved = await prisma.match.updateMany({
-    where: { id: matchId, eventId, ...asRead(match) },
+    // The absence as read, too: a match put back between the read and this write has no result, and is not confirmed.
+    where: { id: matchId, eventId, ...asRead(match), absentSide: match.absentSide },
     data: { scoreStatus: "confirmed", under: "", confirmedById: session.accountId || null, confirmedBy: session.name },
   });
   if (approved.count === 0) {
@@ -6432,6 +6596,9 @@ export interface BatchApproval {
  * changed since is left waiting. The answer says which were approved and why each of the others was not: the screen marked
  * every match it had sent as signed off, whatever had become of it here. A list that says of none what it showed comes from a
  * page drawn before this, which would have said they were all signed off already: refused, and told to reload.
+ *
+ * AND ONLY THE ONES THAT ARE OVER (27 Dec 2026). A match still being played has no result to confirm (`notFinishedToConfirm`): it
+ * is left out and named, and the finished ones beside it are approved.
  */
 export async function confirmMatches(shown: ShownResult[]): Promise<BatchApproval> {
   const refused = (error: string): BatchApproval => ({ ok: false, confirmed: 0, approved: [], left: [], error });
@@ -6448,8 +6615,12 @@ export async function confirmMatches(shown: ShownResult[]): Promise<BatchApprova
 
   const sent = shownMatches(shown);
   if (sent.size > 0 && ![...sent.values()].some(saysWhatItWasShown)) return refused(APPROVED_FROM_AN_OLDER_PAGE);
-  const here = await prisma.match.findMany({ where: { id: { in: [...sent.keys()] }, eventId }, select: { id: true, ...MATCH_STANDS } });
-  const waiting = here.filter((m) => sawThisResult(sent.get(m.id), m));
+  const here = await prisma.match.findMany({
+    where: { id: { in: [...sent.keys()] }, eventId },
+    select: { id: true, stageId: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, absentSide: true, ...MATCH_STANDS },
+  });
+  const startOf = await matchStartsFor(eventId);
+  const waiting = here.filter((m) => sawThisResult(sent.get(m.id), m) && notFinishedToConfirm(m, startOf(m).startHole, true) === null);
   const signed = await prisma.match.updateManyAndReturn({
     where: {
       // Beside the eventId that bounds them, so `audit-idor.test.ts` reads both in one clause. An empty list updates nothing.
@@ -6458,7 +6629,8 @@ export async function confirmMatches(shown: ShownResult[]): Promise<BatchApprova
       // Not "everything selected": only what is genuinely awaiting a decision.
       scoreStatus: { notIn: ["confirmed", "auto-confirmed", "disputed"] },
       // And each as it was just read: one entered again in between is left waiting.
-      OR: waiting.map((m) => ({ id: m.id, ...asRead(m) })),
+      // The absence included: it alone makes "neither side came" a result (`notFinishedToConfirm`).
+      OR: waiting.map((m) => ({ id: m.id, ...asRead(m), absentSide: m.absentSide })),
     },
     data: { scoreStatus: "confirmed", under: "", confirmedById: session.accountId || null, confirmedBy: session.name },
     select: { id: true },

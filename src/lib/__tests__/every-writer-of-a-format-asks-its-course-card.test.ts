@@ -12,7 +12,7 @@ import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
  * makes the question somebody else's. Whether the answer is right is `a-format-that-needs-a-card-its-course-lacks.audit.test.ts`.
  */
 const NOT_A_CHANGE: Record<string, string> = {
-  "actions/tournament.ts addStage": "a new round: nothing was said of it to anybody, Home names its course, and its first card is refused (3a)",
+  "actions/tournament.ts addStage": "a new round, never refused: it says at once where its course's card cannot score it (24o-6), Home names its course, and its first card is refused (3a)",
   "actions/setup-suggest.ts applySetupProposal": "new rounds, as addStage's: publishing stops on them, and after it their first card is refused (3a)",
   "actions/tournament.ts cloneEvent": "a copy is a draft: publishing stops on it",
   "actions/tournament.ts createTournament": "a new tournament is a draft: publishing stops on it",

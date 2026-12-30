@@ -52,6 +52,8 @@ const club = vi.hoisted(() => {
     concedes: [] as string[],
     /** Whose concession stands at the club, by player id: a result then meets it as it does at the door (`concessionStands`). */
     conceded: "",
+    /** Who has confirmed each match at the club, by match: a desk whose save names no such confirmation is asked first (`domain/confirmation-seen.ts`). */
+    confirmedBy: {} as Record<string, string>,
   };
   /** One save at the club: what it wrote is the club's even where the answer never comes back. */
   const at = async (name: string, args: unknown[], write: () => unknown): Promise<unknown> => {
@@ -94,9 +96,29 @@ vi.mock("@/app/actions/tournament", async () => {
   club.otherEvent = OTHER_EVENT_DIGEST;
   const { at } = club;
   const unused = async () => ({ ok: true });
+  const { CHANGING_TAKES_THE_CONFIRMATION_OFF, confirmedSinceWords, holesChangedLines, sawTheConfirmation } = await import("@/lib/domain/confirmation-seen");
+  /**
+   * The desk's question, as the door asks it (`services/confirmation-seen.ts`): the match is confirmed at the club and the save
+   * names no such confirmation, so nothing is written and the answer has the lines of the box. Null where it is not asked.
+   */
+  const askedFirst = (id: string, says: unknown, sent: HoleResult[]) => {
+    const by = club.confirmedBy[id];
+    const held = club.held[id];
+    if (by === undefined || says === undefined || sawTheConfirmation(says, { holes: JSON.stringify(held.holes), forfeitedBy: "", confirmedBy: by })) return null;
+    const first = confirmedSinceWords(by, null);
+    const said = [first, ...holesChangedLines(held.holes, sent, 1, names), CHANGING_TAKES_THE_CONFIRMATION_OFF];
+    return { ok: false, error: first, confirmed: { by, seen: { card: held.holes, forfeitedBy: "" }, said }, match: heldAs(clubRow(held)) };
+  };
+  /** A save that goes over a confirmed match takes the confirmation off, as the door's write does. */
+  const takesItOff = (id: string) => {
+    if (club.confirmedBy[id] === undefined) return;
+    delete club.confirmedBy[id];
+    club.held[id].status = undefined;
+  };
   return {
-    saveMatchHoles: (id: string, sent: HoleResult[], from: HoleResult[][]) =>
-      at("holes", [id, sent, from], () => clubTakesHoles(club.held[id], sent, from)),
+    // After the card it started from: nothing, the pair on the screen, the concession it drew, its order, and LAST the confirmation its screen has shown.
+    saveMatchHoles: (id: string, sent: HoleResult[], from: HoleResult[][], ...more: unknown[]) =>
+      at("holes", [id, sent, from], () => askedFirst(id, more[4], sent) ?? (takesItOff(id), clubTakesHoles(club.held[id], sent, from))),
     // Everything the screen handed over, as it handed it over: parameters given names here would follow a wrong order without a word.
     applyMatchResult: (...handed: unknown[]) =>
       at("result", handed, () => {
@@ -132,7 +154,14 @@ vi.mock("@/app/actions/tournament", async () => {
         club.strokes.push(strokes);
         return clubClears(club.held[id], from, strokes, names);
       }),
-    confirmMatch: unused, confirmMatches: unused, disputeMatch: unused, forfeitMatch: unused, reopenMatch: unused,
+    // This desk confirms it: the club holds it as confirmed, by this desk's name.
+    confirmMatch: (id: string) =>
+      at("confirm", [id], () => {
+        club.confirmedBy[id] = "Dan Vv";
+        club.held[id].status = "confirmed";
+        return { ok: true, status: "confirmed", outstanding: 0 };
+      }),
+    confirmMatches: unused, disputeMatch: unused, forfeitMatch: unused, reopenMatch: unused,
   };
 });
 vi.mock("@/components/RoomLink", () => ({ default: (p: { children: ReactElement }) => <a>{p.children}</a> }));
@@ -232,7 +261,7 @@ const onAPhone = (cards: { A?: (number | null)[]; B?: (number | null)[] }) => {
 
 beforeEach(async () => {
   vi.useFakeTimers();
-  Object.assign(club, { next: [], calls: [], held: {}, hold: "", rework: null, named: [], seen: [], pair: "", strokes: [], stands: [], meanwhile: null, concedes: [], conceded: "" });
+  Object.assign(club, { next: [], calls: [], held: {}, hold: "", rework: null, named: [], seen: [], pair: "", strokes: [], stands: [], meanwhile: null, concedes: [], conceded: "", confirmedBy: {} });
   phone = await pressable(<i />);
   vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
 });
@@ -1171,7 +1200,8 @@ describe("a Final result on the desk", () => {
       await enterBy(/Final result only/);
       await apply();
       // The match, who won, by how much, no nines, the card it was typed over, the pair on the screen, that nobody had conceded, and that somebody pressed it.
-      expect(sent("result"), "the press was not handed over in the order the club reads it").toStrictEqual([["m1", "A", "2&1", n, [BLANK], ["m1a", "m1b"], "", false]]);
+      // Then its order, which this press has none of, and LAST the confirmation this screen has shown of the match: none (27 Dec 2026).
+      expect(sent("result"), "the press was not handed over in the order the club reads it").toStrictEqual([["m1", "A", "2&1", n, [BLANK], ["m1a", "m1b"], "", false, undefined, "none"]]);
       heldAsResult("m1", TWO_AND_ONE);
       expect(phone.text()).toMatch(SAYS_SAVED);
       expect(times(OFF), "the result is saved, and the sentence still says it is off").toBe(0);
@@ -2366,5 +2396,91 @@ describe("a Final result on the desk", () => {
       expect(club.held.m1.sides.A).toEqual([5, n, n, n]);
       expect(phone.text()).toContain("You put a score in by hand, so the microphone stopped. Nothing you said was put in.");
     });
+  });
+});
+
+/**
+ * A MATCH ANOTHER DESK CONFIRMED AFTER THIS PAGE WAS DRAWN (Golf Product Lead, 27 Dec 2026, and the section of 28 Dec).
+ *
+ * The club above asks first, as the door does: nothing is written, and its answer has the lines of the box. What is asked of
+ * the SCREEN here: the question is put to the person and never answered for them; two of them are shown one after the other,
+ * the first pressed first, and each answer moves its own match only; after "Keep the confirmed result" no not-saved line is
+ * left; and a desk that confirmed the match itself has seen the confirmation, and is not asked.
+ *
+ * By hand, over four holes: Ann wins the 1st, 2nd and 3rd, which is three up with one to play, so the match is over on the
+ * 3rd and the 4th is not played. The 1st given to Ben instead leaves Ann one up after three.
+ */
+describe("a match another desk confirmed after this page was drawn", () => {
+  const WON: HoleResult[] = ["A", "A", "A", n];
+  const FIRST_TO_BEN: HoleResult[] = ["B", "A", "A", n];
+  const catAndDee = { aName: "Cat Xx", bName: "Dee Ww", label: "Match 2" };
+  const KEEP = "Keep the confirmed result";
+  const CHANGE = "Change it";
+  const ASKED = "This match was confirmed by Eve Uu after you opened it. Nothing was saved.";
+  const otherDeskConfirms = (id: string) => {
+    club.confirmedBy[id] = "Eve Uu";
+    club.held[id].status = "confirmed";
+  };
+  /** The questions on the screen, each as its text. */
+  const boxes = () => phone.box.all().filter((x) => x.nodeType === 1 && x.props.role === "alertdialog").map((x) => x.textContent);
+  const holesSent = () => sent("holes").map((a) => a[0]);
+
+  it("Keep the confirmed result: the club's card is on the screen, and no not-saved line is left", async () => {
+    await open("hole-results", theMatch("m1", { holes: WON }));
+    otherDeskConfirms("m1");
+    await press(ben(1));
+    expect(boxes(), "the desk was not asked").toHaveLength(1);
+    expect(boxes()[0]).toContain("Ann Zz v Ben Yy");
+    expect(boxes()[0]).toContain(ASKED);
+    expect(boxes()[0]).toContain("Hole 1. Confirmed: Ann Zz won. Entered here: Ben Yy won.");
+    expect(club.held.m1.holes, "CONTROL: nothing was written").toEqual(WON);
+    await press(KEEP);
+    expect(boxes(), "the box stays after its answer").toEqual([]);
+    expect([club.held.m1.holes, club.confirmedBy.m1], "keeping it changed the club's match").toEqual([WON, "Eve Uu"]);
+    expect(holesSent(), "something was sent again after Keep").toEqual(["m1"]);
+    expect(onScreen(), "the club's card is not what the screen shows").toEqual(WON);
+    // The person was asked and answered: a not-saved line after that reads as a fault still to be dealt with.
+    expect(phone.text(), "a not-saved line is left after Keep").not.toContain("Nothing was saved");
+    expect(phone.text(), "the screen still reads as saving").not.toContain("Saving");
+    expect(phone.text(), "the screen says Saved, and nothing was").not.toMatch(SAYS_SAVED);
+    expect([thereIs(SAVE), namesIt()], "something is said to be waiting").toEqual([false, false]);
+  });
+
+  it("two matches asked about at once: one box after the other in the order pressed, and each answer moves its own match only", async () => {
+    await open("hole-results", theMatch("m1", { holes: WON }), theMatch("m2", { ...catAndDee, holes: WON }));
+    otherDeskConfirms("m1");
+    otherDeskConfirms("m2");
+    await press(ben(1));
+    expect(boxes(), "CONTROL: asked about the first").toHaveLength(1);
+    quick(/Cat Xx v Dee Ww/);
+    await press("Hole 1 to Dee Ww");
+    // The second question has come, and waits behind the first: nobody has answered either.
+    expect(holesSent(), "CONTROL: both saves reached the club, and neither was sent again").toEqual(["m1", "m2"]);
+    expect(boxes(), "two boxes at once, or none").toHaveLength(1);
+    expect(boxes()[0], "the first pressed is not the first asked").toContain("Ann Zz v Ben Yy");
+    expect(boxes()[0]).not.toContain("Cat Xx v Dee Ww");
+    expect([club.held.m1.holes, club.held.m2.holes, club.confirmedBy], "a question was answered for the person").toEqual([WON, WON, { m1: "Eve Uu", m2: "Eve Uu" }]);
+    await press(CHANGE);
+    // Her yes was for Ann v Ben: its hole is in and its confirmation is off. Cat v Dee is as it was, and is asked about now.
+    expect([club.held.m1.holes, club.confirmedBy.m1]).toEqual([FIRST_TO_BEN, undefined]);
+    expect([club.held.m2.holes, club.confirmedBy.m2], "the yes for one match moved the other").toEqual([WON, "Eve Uu"]);
+    expect(holesSent()).toEqual(["m1", "m2", "m1"]);
+    expect(boxes(), "the second question did not open when the first was answered").toHaveLength(1);
+    expect(boxes()[0]).toContain("Cat Xx v Dee Ww");
+    await press(KEEP);
+    expect(boxes()).toEqual([]);
+    expect([club.held.m1.holes, club.held.m2.holes, club.confirmedBy], "the no for one match moved the other").toEqual([FIRST_TO_BEN, WON, { m2: "Eve Uu" }]);
+    expect(holesSent(), "something was sent after Keep").toEqual(["m1", "m2", "m1"]);
+    expect(phone.text()).not.toContain("Nothing was saved");
+  });
+
+  it("the desk that confirmed it itself has seen the confirmation: its next hole is not asked about, and goes in", async () => {
+    await open("hole-results", theMatch("m1", { holes: WON }));
+    await press(/Confirm result/);
+    expect(club.confirmedBy.m1, "CONTROL: this desk confirmed it").toBe("Dan Vv");
+    await press(ben(1));
+    expect(boxes(), "a desk was asked about its own confirmation").toEqual([]);
+    expect([club.held.m1.holes, club.confirmedBy.m1], "the hole did not go in, or the confirmation is still on").toEqual([FIRST_TO_BEN, undefined]);
+    expect(holesSent()).toEqual(["m1"]);
   });
 });

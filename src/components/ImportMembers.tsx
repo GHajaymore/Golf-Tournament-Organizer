@@ -2,7 +2,7 @@
 import { useRef, useState, useTransition } from "react";
 import Link from "@/components/RoomLink";
 import { importCsvMembers, type MemberImportResult } from "@/app/actions/roster";
-import { csvSizeRefusal } from "@/lib/csv";
+import { readListFile, withTheGuess } from "@/lib/file-text";
 import { IMPORT_NOT_HEARD } from "@/lib/domain/left-out-words";
 import { pressFailure } from "@/lib/domain/shown-event";
 import { ImportSummary } from "./RosterClient";
@@ -26,18 +26,17 @@ export function ImportMembersButton({ primary = false }: { primary?: boolean }) 
 
   const onFile = async (file: File) => {
     setResult(null);
-    // Over the body limit the request never reaches the server, so this is the
-    // only place it can be explained (the same rule as the Members screen).
-    const tooBig = csvSizeRefusal(file.size);
+    // Over the body limit the request never reaches the server, and which letters its bytes are is known only here, so this is the
+    // only place either can be explained (the same rule as the Members screen).
+    const read = await readListFile(file);
     const empty = { imported: 0, updated: 0, skippedDuplicates: 0, skippedInvalid: 0, unknownColumns: [], nineReplaced: 0, leftOut: [], sameNameTwice: false, emailNotSaved: [], checkTheName: [] };
-    if (tooBig) {
-      setResult({ ...empty, error: tooBig });
+    if ("refusal" in read) {
+      setResult({ ...empty, error: read.refusal });
     } else {
-      const text = await file.text();
       startTransition(async () => {
         try {
           // The action revalidates the whole layout, so the new names are on the screen it returns to.
-          setResult(await importCsvMembers(text));
+          setResult(withTheGuess(await importCsvMembers(read.text), read.guessed));
         } catch (e) {
           setResult({ ...empty, error: pressFailure(e, IMPORT_NOT_HEARD) });
         }
