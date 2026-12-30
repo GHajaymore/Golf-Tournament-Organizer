@@ -394,7 +394,7 @@ export function FoursomeMaker({
     sameAsSaved: shown.source === "saved" ? moves.length === 0 : savedDraw && sameSheet(previewSheet, savedSnapshot),
     everybodyDrawn: undrawnOn({ ...baseSheet, groups: [...draftGroups] }, [...fieldIds]).length === 0,
   };
-  useSayUnsaved(leavesUnsaved(onScreen), stageId);
+  useSayUnsaved(leavesUnsaved({ ...onScreen, sheetSaved: savedDraw }), stageId);
   // "2 players have no group" goes once fewer than that have none. Any other refusal stays, and so does one that came with the redraw.
   const owed = undrawnOn(baseSheet, [...fieldIds]).length;
   const [owedWas, setOwedWas] = useState(owed);

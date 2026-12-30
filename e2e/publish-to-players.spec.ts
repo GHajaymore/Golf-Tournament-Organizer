@@ -306,13 +306,20 @@ async function twoWithNoGroup(club: Club, name: string) {
   return { ...f, left: f.players.slice(3) };
 }
 
-/** Publish to players, pressed on the screen she is on, and its answer read there. */
-async function publishHere(page: Page, answer = NOT_OUT) {
+/** The box Publish to players opens on the screen she is on. */
+async function openBox(page: Page) {
   const press = page.getByRole("button", { name: "Publish to players" }).filter({ visible: true }).first();
   await expect(press, "this screen draws no Publish to players").toBeEnabled({ timeout: 30_000 });
   await live(press);
   await press.click();
   const dialog = new HomeScreen(page).launchDialog();
+  await expect(dialog.getByRole("button", { name: "Publish to players" })).toBeVisible({ timeout: 15_000 });
+  return dialog;
+}
+
+/** Publish to players, pressed on the screen she is on, and its answer read there. */
+async function publishHere(page: Page, answer = NOT_OUT) {
+  const dialog = await openBox(page);
   await dialog.getByRole("button", { name: "Publish to players" }).click();
   await expect(dialog, "the box stayed open: publishing was refused").toHaveCount(0, { timeout: 30_000 });
   await expect(lineOf(page), "the screen does not say what the press did").toHaveText(answer, { timeout: 20_000 });
@@ -412,7 +419,7 @@ test("pressed on Home, then to Tee times and back by the page's own links: what 
   }
 });
 
-test("a player moved on Round 2's sheet and not saved, then Publish to players: the line says players have the published sheet, and the move waits", async ({ browser, baseURL }, testInfo) => {
+test("a player moved on Round 2's sheet and not saved, then Publish to players: the box says so before the press, the line says players have the published sheet, and the move waits", async ({ browser, baseURL }, testInfo) => {
   test.setTimeout(150_000);
   const mark = `zz-publishround2-${testInfo.project.name.replace(/[^a-z]/gi, "").toLowerCase()}`;
   const errors: string[] = [];
@@ -446,6 +453,23 @@ test("a player moved on Round 2's sheet and not saved, then Publish to players: 
     await live(move);
     await move.selectOption({ label: "Group 2 · 9:30 AM · 2 players" });
     await expect(page.getByText("1 change not saved yet.")).toBeVisible();
+
+    // Said in the box before the press. With the move cancelled it is not said; and the move is made again for the press.
+    const LEFT = "Publishing does not save the changes on your screen. To keep them, press Cancel and save them first.";
+    const NOT_SAVED = /does not save the changes/;
+    const box = await openBox(page);
+    await expect(box, "the box does not say her move is not saved").toContainText(LEFT);
+    await box.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(box).toHaveCount(0);
+    await page.getByRole("region", { name: "Move players and groups" }).getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(page.getByText("1 change not saved yet.")).toHaveCount(0);
+    await openBox(page);
+    await expect(box, "CONTROL: with the move cancelled").not.toContainText(NOT_SAVED);
+    await box.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(box).toHaveCount(0);
+    await move.selectOption({ label: "Group 2 · 9:30 AM · 2 players" });
+    await expect(page.getByText("1 change not saved yet.")).toBeVisible();
+    expect(await stored(round2), "nothing is published before the press").toEqual({ status: "draft", sheetOut: false });
 
     await publishHere(page, "Published to players. Tee times are out for Round 1 and Round 2.");
     expect(await stored(round1), "Round 1").toEqual({ status: "live", sheetOut: true });
