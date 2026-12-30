@@ -113,6 +113,24 @@ test("no screen people open most has put on weight", async ({ browser, browserNa
   test.setTimeout(240_000);
   const data = JSON.parse(readFileSync(".e2e/data.json", "utf8")) as { shareToken: string };
   const device = { viewport: testInfo.project.use.viewport ?? { width: 393, height: 851 }, userAgent: testInfo.project.use.userAgent, isMobile: true, hasTouch: true };
+  {
+    const c = await browser.newContext({ ...device, storageState: ".e2e/player.json" });
+    const p = await c.newPage();
+    await p.goto("/me/card", { waitUntil: "networkidle" });
+    const got = await p.evaluate(async () => {
+      const urls = [...new Set(performance.getEntriesByType("resource").filter((r) => /\.js(\?|$)/.test(r.name)).map((r) => r.name))];
+      const marks: Record<string, string> = { dates: "sept.", points: "No points yet", money: "currencyDisplay", trust: "Nobody", prize: "nearest", locale: "Español", guide: "Winners & money", pots: "not closed", settle: "Waits for a game", course: "strokeIndex" };
+      const out: string[] = [];
+      for (const u of urls) {
+        const text = await (await fetch(u)).text();
+        const e = performance.getEntriesByName(u)[0] as PerformanceResourceTiming;
+        out.push(`${e.encodedBodySize} ${text.length} ${u.split("/").slice(-2).join("/").split("?")[0]} [${Object.entries(marks).filter(([, m]) => text.includes(m)).map(([k]) => k).join(" ")}] ${(text.match(/^[^{]*\{([^:]{1,12}):/)?.[1] ?? "")} modules ${[...text.matchAll(/[{,](\d{1,6}):(?:function|\()/g)].map((m) => m[1]).join(",").slice(0, 400)}`);
+      }
+      return out;
+    });
+    for (const g of got.sort((a, b) => Number(b.split(" ")[0]) - Number(a.split(" ")[0]))) console.log("[probe] " + g);
+    await c.close();
+  }
   const visits: Array<[name: string, state: string | undefined, path: string]> = [
     ["the front door", undefined, "/"],
     ["the public board", undefined, `/live/${data.shareToken}`],
