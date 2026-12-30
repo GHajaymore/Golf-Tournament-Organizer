@@ -16,7 +16,7 @@ import { Icon } from "./Icon";
  * already drawn stays a re-draw.
  *
  * Panel review of #1029:
- *   - a group already OUT on the course (`markTeedOff`) stays selectable but is
+ *   - a group already OUT on the course (`markBegun`) stays selectable but is
  *     marked "teed off" and listed last, and choosing it says, in one line,
  *     that joining it is the Committee's call;
  *   - nothing is chosen for you: the select starts on "Choose a group" and the
@@ -35,7 +35,7 @@ export function PlaceInGroup({
   stageId: string;
   /** In the round's field, on no group of the saved sheet. */
   undrawn: Array<{ id: string; name: string }>;
-  /** The saved sheet's groups with room for one more, the ones already out marked and last (`markTeedOff`). */
+  /** The saved sheet's groups with room for one more, the ones already out marked and last (`markBegun`). */
   groups: GroupWithRoom[];
   /** Why nobody can be placed now (`fieldRefusal(…, "place-in-group")`), or null. */
   door: string | null;

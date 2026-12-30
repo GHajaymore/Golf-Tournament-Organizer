@@ -15,15 +15,15 @@
  * group's players now holding the first slot's time and hole, and the others
  * slide down a slot. A shotgun slot carries its hole the same way.
  *
- * A SLOT THAT HAS BEGUN IS LOCKED: a group whose starting time has come at the
- * club (`markTeedOff`, told the club's day and wall clock) or any group with a
- * card in for the round. Nobody moves out of or into it and its players do not
+ * A SLOT THAT HAS BEGUN IS LOCKED: a group on a sheet players were shown whose
+ * starting time has come at the club (`markTeedOff`, told the club's day and
+ * wall clock) or any group with a card in for the round. Nobody moves out of or into it and its players do not
  * change slot.
  */
 
 import { needsTeams } from "../formats";
 import { roundIsStroke } from "../stage-types";
-import { GROUP_MOST, markTeedOff, type GroupWithRoom, type TeeSheet, type TeeSheetGroup } from "./tee-sheet";
+import { GROUP_MOST, groupsWithRoom, markTeedOff, parseTeeSheet, publishRefusal, type GroupWithRoom, type TeeSheet, type TeeSheetGroup } from "./tee-sheet";
 
 export type SheetMove =
   | { kind: "player"; playerId: string; toGroup: number }
@@ -37,13 +37,22 @@ export type SlotLocks = Record<number, string>;
 const nameOf = (sheet: TeeSheet, i: number) => sheet.groups[i]?.name || `Group ${i + 1}`;
 
 /**
+ * DOES THE CLOCK START A GROUP? Only on a sheet players have been shown (Rule 5.3a; golf ruling 3, 28 Dec 2026): a time nobody
+ * was told is no starting time, and until then only a card in starts a group.
+ */
+export function clockStartsAGroup(shown: boolean): boolean {
+  return shown;
+}
+
+/**
  * WHICH SLOTS HAVE BEGUN. `roundDay` "" (no day) marks nobody teed off; the
  * club's day and wall clock are TOLD, never read here. A teed-off reason wins
- * over a card-in one, being the plainer fact.
+ * over a card-in one, being the plainer fact. A group with nobody in it has
+ * not begun, whatever the time: there is nobody to tee off.
  */
 export function slotLocks(
   sheet: TeeSheet,
-  facts: { roundDay: string; now: { day: string; minutes: number }; cardsIn: ReadonlySet<string> },
+  facts: { roundDay: string; now: { day: string; minutes: number }; cardsIn: ReadonlySet<string>; shown: boolean },
 ): SlotLocks {
   const rows: GroupWithRoom[] = sheet.groups.map((g, index) => ({
     index,
@@ -55,7 +64,7 @@ export function slotLocks(
   }));
   const out: SlotLocks = {};
   for (const r of markTeedOff(rows, facts.roundDay, facts.now)) {
-    if (r.teedOff) out[r.index] = `${r.name} teed off${r.time ? ` at ${r.time}` : ""}.`;
+    if (r.teedOff && r.players > 0 && clockStartsAGroup(facts.shown)) out[r.index] = `${r.name} teed off${r.time ? ` at ${r.time}` : ""}.`;
   }
   sheet.groups.forEach((g, i) => {
     if (!(i in out) && g.playerIds.some((id) => facts.cardsIn.has(id))) out[i] = `${nameOf(sheet, i)} has a card in.`;
@@ -227,6 +236,38 @@ export function settleSheet(
   return { sheet: { ...sheet, groups }, removed };
 }
 
+/**
+ * NOWHERE TO PUT ONE MORE: a group is under way, so the sheet is not drawn again, and no group has room. The two facts that shut
+ * "Re-draw this sheet" and "Put in a group". `locks` are the stored sheet's groups under way; `sheet` is the one about to be shown.
+ */
+export function nowhereToPut(sheet: TeeSheet, field: ReadonlySet<string>, locks: SlotLocks): boolean {
+  return Object.keys(locks).length > 0 && groupsWithRoom(sheet, field).length === 0;
+}
+
+/** A stored sheet players may be shown: the text to store with it, the sheet that text holds, and the one it was before a group was taken off it. */
+export interface SheetToShow {
+  ok: true;
+  text: string;
+  sheet: TeeSheet | null;
+  settledFrom: TeeSheet | null;
+}
+
+/**
+ * A SHEET ALREADY STORED, ON ITS WAY TO PLAYERS: the one answer for the two doors that show one as it is saved, Tee times' own Publish
+ * and Publish to players. Refused while anybody in the field has no group; a group with nobody in it is taken off, and then the sheet
+ * is a new one, stamped `at`. Where none is, the stored text comes back as it is: a sheet is not written again for being shown.
+ */
+export function storedSheetToShow(stored: string, field: ReadonlySet<string>, at: string): SheetToShow | { ok: false; says: string } {
+  const sheet = parseTeeSheet(stored);
+  if (!sheet) return { ok: true, text: stored, sheet, settledFrom: null };
+  const says = publishRefusal(sheet, field);
+  if (says) return { ok: false, says };
+  const settled = settleSheet(sheet, field, {}, false);
+  if (settled.removed.length === 0) return { ok: true, text: stored, sheet, settledFrom: null };
+  const next = { ...settled.sheet, savedAt: at };
+  return { ok: true, text: JSON.stringify(next), sheet: next, settledFrom: sheet };
+}
+
 /** The slot a group's up (-1) or down (+1) arrow sends it to, skipping locked slots; null at the end. */
 export function groupStep(sheet: TeeSheet, locks: SlotLocks, from: number, dir: -1 | 1): number | null {
   if (locks[from]) return null;
@@ -255,7 +296,7 @@ export function playerMoveOptions(sheet: TeeSheet, playerId: string, field: Read
   });
 }
 
-/** Said under the sheet: every group the draft leaves short, in the club's words. */
+/** Said with the unsaved moves: every group of two or three, in the club's words. A group of one is said over the groups (`groupsOfOne`). */
 export function shortGroupWarnings(
   sheet: TeeSheet,
   field: ReadonlySet<string>,
@@ -265,9 +306,13 @@ export function shortGroupWarnings(
     const n = inField(g, field);
     if (n === 3) return [`${nameOf(sheet, i)} goes out as a ${terms.groupOfThree}.`];
     if (n === 2) return [`${nameOf(sheet, i)} goes out as a ${terms.groupOfTwo}.`];
-    if (n === 1) return [`${nameOf(sheet, i)} goes out with one player.`];
     return [];
   });
+}
+
+/** Said over the groups, on any sheet that may still change: each group of one that has not started. Never a refusal. */
+export function groupsOfOne(sheet: TeeSheet, field: ReadonlySet<string>, locks: SlotLocks): string[] {
+  return sheet.groups.flatMap((g, i) => (inField(g, field) === 1 && !locks[i] ? [`${nameOf(sheet, i)} goes out with one player.`] : []));
 }
 
 /**

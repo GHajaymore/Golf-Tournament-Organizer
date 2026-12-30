@@ -221,6 +221,7 @@ walk("a publish on its way: nothing shuts the box, a lost answer is said in it, 
   await expect(boxWords(box)).toHaveText("This tournament has already been published to players, so there is nothing to publish.", { timeout: 25_000 });
 
   // CONTROL: the same press beside the box shuts it once nothing is on its way.
+  await expect(box.getByRole("button", { name: "Cancel", exact: true }), "the press is answered and the box is still busy").toBeEnabled();
   await page.mouse.click(4, 4);
   await expect(box, "a press beside the box no longer shuts it").toHaveCount(0);
 });

@@ -281,14 +281,15 @@ describe("a stroke-play cut", () => {
     await as(adminUser);
     const sheet = (ids: string[]) => ({
       savedAt: "",
+      byHand: [],
       startType: "tee",
       groups: [{ name: "Group 1", startHole: 1, time: "8:00 AM", playerIds: ids }],
     });
-    const refused = await saveTeeSheet(r2, sheet([id.a, id.b, id.c, id.d]), true);
+    const refused = await saveTeeSheet(r2, sheet([id.a, id.b, id.c, id.d]), true, "");
     expect(refused.ok).toBe(false);
     expect(refused.ok ? "" : refused.error).toMatch(/missed the cut/);
     // The control: the same sheet without her is accepted.
-    expect(await saveTeeSheet(r2, sheet([id.a, id.b, id.c]), true)).toEqual({ ok: true });
+    expect(await saveTeeSheet(r2, sheet([id.a, id.b, id.c]), true, "")).toEqual({ ok: true });
 
     // A sheet drawn BEFORE the cut still has her on it: she is shown no tee time.
     await prisma.stage.update({

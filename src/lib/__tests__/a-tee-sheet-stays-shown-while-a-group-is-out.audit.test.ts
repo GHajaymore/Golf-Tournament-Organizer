@@ -131,6 +131,7 @@ const dayAfter = (day: string, n: number) => {
 
 const sheetOf = (groups: Key[][], times = TIMES) => ({
   savedAt: SAVED,
+  byHand: [],
   startType: "tee",
   groups: groups.map((g, i) => ({ name: `Group ${i + 1}`, startHole: 1, time: times[i], playerIds: g.map((k) => ids[k]) })),
 });
@@ -204,7 +205,7 @@ afterAll(async () => {
 /** The two presses that take a shown sheet back, each as the desk makes it. */
 const TAKES_IT_BACK = [
   { press: "Unpublish", act: () => setTeeSheetPublished(stageId, false) },
-  { press: "saving a draft over it", act: () => saveTeeSheet(stageId, sheetOf(REDRAWN), false) },
+  { press: "saving a draft over it", act: () => saveTeeSheet(stageId, sheetOf(REDRAWN), false, SAVED) },
 ] as const;
 
 describe("a shown tee sheet is not taken back while a group is out", () => {
@@ -221,7 +222,7 @@ describe("a shown tee sheet is not taken back while a group is out", () => {
       await theRound({ day: (today) => dayAfter(today, -1) });
       const before = await row();
       // The draft keeps no group back: on a later day every one of them has begun, so it is sent as it stands.
-      const answer = press === "Unpublish" ? await act() : await saveTeeSheet(stageId, sheetOf(DRAWN), false);
+      const answer = press === "Unpublish" ? await act() : await saveTeeSheet(stageId, sheetOf(DRAWN), false, SAVED);
       expect(answer, `${press} was taken a day after the round went out`).toEqual({ ok: false, error: GROUP_ONE_OUT });
       await nothingCameOf(before);
     });
@@ -232,7 +233,7 @@ describe("a shown tee sheet is not taken back while a group is out", () => {
       const before = await row();
       lands.run = () =>
         prisma.scorecard.create({ data: { eventId, stageId, playerId: ids.eve, strokes: JSON.stringify([5, ...new Array<number>(17).fill(0)]), status: "entered" } });
-      const answer = press === "Unpublish" ? await act() : await saveTeeSheet(stageId, sheetOf(DRAWN, ["4:50 PM", "5:00 PM", "5:10 PM"]), false);
+      const answer = press === "Unpublish" ? await act() : await saveTeeSheet(stageId, sheetOf(DRAWN, ["4:50 PM", "5:00 PM", "5:10 PM"]), false, SAVED);
       expect(lands.ran, `${press} asked nothing under a lock, so a card that arrives meanwhile is never seen`).toBe(1);
       expect(answer.ok, `${press} hid the sheet from a group whose card had just come in`).toBe(false);
       expect(CARD_CAME_IN).toContain(answer.error);
@@ -257,7 +258,7 @@ describe("CONTROL: a sheet nobody is playing from is still the desk's to take ba
       const later = ["4:50 PM", "5:00 PM", "5:10 PM"];
       await theRound({ times: later });
       pushed.emails.length = 0;
-      const answer = press === "Unpublish" ? await setTeeSheetPublished(stageId, false) : await saveTeeSheet(stageId, sheetOf(REDRAWN, later), false);
+      const answer = press === "Unpublish" ? await setTeeSheetPublished(stageId, false) : await saveTeeSheet(stageId, sheetOf(REDRAWN, later), false, SAVED);
       expect(answer.ok, `${press} was refused before anybody has teed off: ${answer.error ?? ""}`).toBe(true);
       expect((await row()).teeSheetPublished).toBe(false);
       expect([...pushed.emails].sort()).toEqual(everybody());
@@ -275,7 +276,7 @@ describe("CONTROL: a sheet nobody is playing from is still the desk's to take ba
 
   it("CONTROL: a draft of a sheet nobody has been shown is saved while the first group's time has come", async () => {
     await theRound({ shown: false });
-    const answer = await saveTeeSheet(stageId, sheetOf(REDRAWN), false);
+    const answer = await saveTeeSheet(stageId, sheetOf(REDRAWN), false, SAVED);
     expect(answer, "a sheet that was never shown was refused as one that must stay shown").toEqual({ ok: true });
     const now = await row();
     expect(now.teeSheetPublished).toBe(false);
@@ -285,7 +286,7 @@ describe("CONTROL: a sheet nobody is playing from is still the desk's to take ba
 
   it("CONTROL: a change that keeps the sheet shown is still taken with a group out, and moves only who it moves", async () => {
     await theRound({});
-    const answer = await saveTeeSheet(stageId, sheetOf(REDRAWN), true);
+    const answer = await saveTeeSheet(stageId, sheetOf(REDRAWN), true, SAVED);
     expect(answer.ok, `a change to a group that has not started was refused: ${answer.error ?? ""}`).toBe(true);
     const now = await row();
     expect(now.teeSheetPublished).toBe(true);

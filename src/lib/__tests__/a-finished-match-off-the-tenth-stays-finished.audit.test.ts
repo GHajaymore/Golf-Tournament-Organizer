@@ -52,6 +52,7 @@ const sheet = (startA: number, startB = 1) => ({
     { name: "Group 1", startHole: startA, time: "9:00 AM", half: "" as const, playerIds: [ids.a, ids.b] },
     { name: "Group 2", startHole: startB, time: "9:00 AM", half: "" as const, playerIds: [ids.c, ids.d] },
   ],
+  byHand: [],
 });
 const row = () => prisma.match.findUniqueOrThrow({ where: { id: ids.match } });
 const holesNow = async () => JSON.parse((await row()).holes) as HoleResult[];
@@ -166,10 +167,10 @@ describe("a final result is not holes to add to", () => {
 describe("the sheet a match is read from stays as it was once the match has a hole in", () => {
   it("a re-draw that moves its group is refused, and one that keeps it is saved", async () => {
     await savePlayMatchHoles(ids.match, WON, { readHoles: NONE });
-    const moved = await saveTeeSheet(ids.stage, sheet(1), false);
+    const moved = await saveTeeSheet(ids.stage, sheet(1), false, sheet(10).savedAt);
     expect(moved).toMatchObject({ ok: false, error: expect.stringContaining("Group 1 has a card in.") });
     expect(await startOfA()).toBe(10);
-    expect(await saveTeeSheet(ids.stage, sheet(10, 5), false)).toMatchObject({ ok: true });
+    expect(await saveTeeSheet(ids.stage, sheet(10, 5), false, sheet(10).savedAt)).toMatchObject({ ok: true });
     expect(await startOfA()).toBe(10);
   });
 
@@ -180,7 +181,7 @@ describe("the sheet a match is read from stays as it was once the match has a ho
   });
 
   it("CONTROL: before a hole is in, the sheet may be drawn again", async () => {
-    expect(await saveTeeSheet(ids.stage, sheet(1), false)).toMatchObject({ ok: true });
+    expect(await saveTeeSheet(ids.stage, sheet(1), false, sheet(10).savedAt)).toMatchObject({ ok: true });
     expect(await startOfA()).toBe(1);
   });
 

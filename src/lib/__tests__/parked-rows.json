@@ -309,5 +309,15 @@
         "a final after a medal: the results are final, and the report reads \"Not finished. Ann 2 up after 13.\""
       ]
     }
+  ],
+  "what-a-refused-publish-leaves-her-to-do.audit.test.ts": [
+    {
+      "piece": "Tee times, a knockout's or a cup's sheet",
+      "under": "KO: a round whose matches say who plays",
+      "rows": [
+        "KO: one confirmed after the draw has no match in it: published, the eight told: a knockout",
+        "KO: one confirmed after the draw has no match in it: published, the eight told: a cup session"
+      ]
+    }
   ]
 }

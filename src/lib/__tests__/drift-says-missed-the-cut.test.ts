@@ -9,6 +9,7 @@ import { driftSentence, teeSheetDrift, type TeeSheet } from "@/lib/domain/tee-sh
  */
 const sheet = (groups: string[][]): TeeSheet => ({
   savedAt: "",
+  byHand: [],
   startType: "tee",
   groups: groups.map((ids, i) => ({ name: `Group ${i + 1}`, startHole: 1, time: "", playerIds: ids })),
 });

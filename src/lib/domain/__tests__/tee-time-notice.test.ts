@@ -11,6 +11,7 @@ import type { TeeSheet } from "../tee-sheet";
 function sheet(groups: Array<{ time: string; startHole: number; playerIds: string[] }>): TeeSheet {
   return {
     savedAt: "2026-05-01T00:00:00.000Z",
+    byHand: [],
     startType: "tee",
     groups: groups.map((g, i) => ({ name: `Group ${i + 1}`, startHole: g.startHole, time: g.time, playerIds: g.playerIds })),
   };

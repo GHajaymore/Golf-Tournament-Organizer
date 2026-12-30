@@ -170,9 +170,10 @@ export function TeeSheetPrint({
    *  strings for holes with no position. No pin sheet, no row. */
   pins?: string[];
 }) {
-  const printable = groups;
+  // A draft may hold a group with nobody in it: there is no card to print for it.
+  const printable = groups.filter((g) => g.players.length > 0);
   const nums = Array.from({ length: holes }, (_, i) => i);
-  if (groups.length === 0) return null;
+  if (printable.length === 0) return null;
 
   /**
    * THE COLUMNS OF A REAL SCORECARD, which break at the turn.
