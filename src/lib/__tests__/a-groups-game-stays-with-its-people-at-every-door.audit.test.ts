@@ -93,6 +93,7 @@ const sheetOf = (ids: Ids, groups: ReadonlyArray<readonly [string, readonly Seve
   savedAt,
   startType: "tee",
   groups: groups.map(([name, who], i) => ({ name, startHole: 1, time: TIMES[i], playerIds: who.map((w) => ids[w]) })),
+  byHand: [],
 });
 
 /** An event of seven with a round a week ahead on `sheet`, the secretary's and every player's account, and nobody signed in. */
