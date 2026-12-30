@@ -1,0 +1,11 @@
+[
+ {
+  "what": "K3C-6 a line that waits whole still offers Mark settled",
+  "file": "src/components/MoneyClient.tsx",
+  "from": "              {t.cents - (t.waitsCents ?? 0) > 0 && (",
+  "to": "              {t.cents > 0 && (",
+  "unit": [
+   "src/lib/__tests__/a-waiting-line-says-so.test.tsx"
+  ]
+ }
+]
