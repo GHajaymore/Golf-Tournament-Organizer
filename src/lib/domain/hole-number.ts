@@ -19,7 +19,7 @@
  * ranked 1..9) and `nineTwiceStrokeIndex` (a nine played as eighteen).
  */
 
-import { needsStrokeIndex } from "./card-trust";
+import { needsStrokeIndex } from "./no-stroke-index";
 import { onceEach } from "./tee-index";
 
 export function firstHoleOf(card: object | null | undefined): number {

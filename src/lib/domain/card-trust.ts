@@ -1,4 +1,7 @@
 import { formatDay } from "./locale";
+import { needsStrokeIndex } from "./no-stroke-index";
+
+export { needsStrokeIndex, parseIndex } from "./no-stroke-index";
 
 /**
  * WHETHER ANYBODY HAS CHECKED THIS COURSE CARD, SAID OUT LOUD.
@@ -28,42 +31,6 @@ import { formatDay } from "./locale";
 
 /** How old a checked card may be before it is worth checking again. */
 export const RECHECK_AFTER_DAYS = 365;
-
-/**
- * A CARD WITH PARS AND NO STROKE INDEX, WHICH IS NOW A STATE THAT EXISTS.
- *
- * Until 2026-09-19 the directory importer refused such a card outright and
- * stored nothing — throwing away every hole's par because one other column
- * was empty. It keeps them now, which is right, and creates a card that can
- * score GROSS and cannot allocate a single handicap stroke.
- *
- * That has to be said out loud wherever the card is used, because the failure
- * is the invisible one: `holeStrokesReceived` takes a stroke index per hole,
- * and a missing one reads as 18 — so every shot lands on the hole the app
- * thinks is hardest, silently, and a net leaderboard is wrong all day.
- */
-/**
- * A stored card column as numbers — `"[7,3,11,…]"`, or "" where there is none.
- *
- * Kept beside the rule that reads it, because every caller of that rule has a
- * stored string and a hand-rolled parse in each one is a hand-rolled bug in
- * each one: `JSON.parse` throws on "" and on anything a directory ever sent
- * that was not an array.
- */
-export function parseIndex(stored: string | null | undefined): number[] {
-  if (!stored) return [];
-  try {
-    const v: unknown = JSON.parse(stored);
-    return Array.isArray(v) ? v.map((n) => (typeof n === "number" && Number.isFinite(n) ? n : 0)) : [];
-  } catch {
-    return [];
-  }
-}
-
-export function needsStrokeIndex(strokeIndex: readonly number[] | null | undefined): boolean {
-  if (!strokeIndex || strokeIndex.length === 0) return true;
-  return strokeIndex.every((v) => !v);
-}
 
 /**
  * AN INDEX THAT RUNS 1 TO 18 (OR 1 TO 9) IN HOLE ORDER, which is how a blank one was once filled in (S2b).

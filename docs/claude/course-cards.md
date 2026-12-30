@@ -126,7 +126,7 @@ and never refuses.
 A directory card can arrive with pars and an all-zero stroke index (`cardProblems(..., allowMissingIndex)` keeps it on
 purpose: the pars are worth having). It is a card for GROSS scoring and not for strokes:
 
-- `needsStrokeIndex` (`domain/card-trust.ts`) is the one answer; `hasUsableIndex` (`lib/courses.ts`) asks it of a stored column.
+- `needsStrokeIndex` (`domain/no-stroke-index.ts`) is the one answer; `hasUsableIndex` (`lib/courses.ts`) asks it of a stored column.
 - `roundCardStatus` is `missing` for a net, both or Stableford round on it (`CardSource.hasIndex`, `indexedVenues`), so launch
   stops; a gross round needs par only and stays ready. A net match with no index is refused in words by `match-from-cards.ts`.
 - `holeStrokesReceived` gives a stroke index of 0 (missing) no strokes (it used to read `0 <= PH % n` as true on every hole, so
@@ -175,8 +175,8 @@ by a shorter one) or a hole holds the stored 0.
   and `cardWorking`'s `pointsWhy` is `noPointsYet(course)`: "No points yet. The card for … has no stroke index, so
   nobody can say which holes your strokes fall on. Your scores are kept." Off 0, and on a card priced by nobody, the
   points stay; an index missing on SOME holes is counted over the rest, as above. The rule asks `needsStrokeIndex`
-  (`card-trust.ts`) and the words are in `figure-working.ts`, NOT `board-without-an-index.ts`: My card's script may
-  take only `card-trust.ts`'s free names (`the-console-shell-stays-light.test.ts`). `domain/__tests__/card-points.test.ts`.
+  (`no-stroke-index.ts`) and the words are in `figure-working.ts`, NOT `board-without-an-index.ts`: My card's script may
+  take nothing that leads to the date words, `card-trust.ts` included (`the-console-shell-stays-light.test.ts`). `domain/__tests__/card-points.test.ts`.
 - Teams and reports (P44-B1b, 7 Dec 2026): `team.ts`, `report-graphics.ts` and `report-highlights.ts` read `holeOnCard`.
   A side's card (`TeamCard`) carries `parKnown`, `netKnown` and `pointsKnown`; a hole past the card (a round of eighteen
   on a nine-entry card) is the card's gap, never a par of 0; a single ball's finished round is net = gross less the

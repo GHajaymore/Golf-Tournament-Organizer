@@ -1,7 +1,7 @@
 import {
   stablefordPointsForHole, modifiedStablefordForHole, allocationHoles, holeStrokesReceived, blankHolePoints, pickedUpPoints,
 } from "./stroke";
-import { needsStrokeIndex } from "./card-trust";
+import { needsStrokeIndex } from "./no-stroke-index";
 import { holeOnCard, strokesOnCardHole } from "./hole-on-card";
 import { netDoubleBogey } from "./handicap-record";
 import { pickUpsOf, type PickUpMark } from "./pick-up-mark";
