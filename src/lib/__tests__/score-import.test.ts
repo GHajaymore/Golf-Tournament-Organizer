@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
   parseScoreCsv,
-  normalizeDelimiters,
   resolvePlayer,
   readHoleResult,
   importShapesFor,
@@ -293,8 +292,75 @@ describe("files arrive in whatever Excel produced", () => {
     expect(r.ready).toBe(1);
   });
 
-  it("leaves a comma file exactly alone", () => {
-    expect(normalizeDelimiters("Player,1,2\nA,4,5")).toBe("Player,1,2\nA,4,5");
+  it("leaves a comma file exactly alone: a semicolon in a cell of it is not a new column", () => {
+    const csv = ["Player,1,2,3,4,5,6,7,8,9", "Alex Vaughn,4,5,3,4,4,4,3,4,5"].join("\n");
+    const r = parseScoreCsv(csv, "strokes", FIELD, 9);
+    expect(r.problems).toEqual([]);
+    expect(r.strokeRows[0].strokes).toEqual([4, 5, 3, 4, 4, 4, 3, 4, 5]);
+    const odd = parseScoreCsv(["Player,1,2,3,4,5,6,7,8,9", "Alex Vaughn,4;5,5,3,4,4,4,3,4,5"].join("\n"), "strokes", FIELD, 9);
+    expect(odd.ready).toBe(0);
+    expect(odd.problems.map((p) => p.message).join(" ")).toContain('Hole 1 reads "4;5"');
+  });
+
+  it("the heading line decides, by the one rule the entry files are read by (K4-A): a comma inside a quoted heading is not a column", () => {
+    // Nine tabs outside quotes and no comma outside them, so tabs. It was read as a comma file, for the comma in the first heading.
+    const tsv = ['"Player (last, first)"\t1\t2\t3\t4\t5\t6\t7\t8\t9', "Sam Okafor\t4\t4\t4\t4\t4\t4\t4\t4\t5"].join("\n");
+    const r = parseScoreCsv(tsv, "strokes", FIELD, 9);
+    expect(r.problems).toEqual([]);
+    expect(r.strokeRows.map((row) => [row.playerId, row.strokes])).toEqual([["p2", [4, 4, 4, 4, 4, 4, 4, 4, 5]]]);
+    // And the same with semicolons, where a score is never split at a comma in another cell.
+    const semi = ['"Player (last, first)";1;2;3;4;5;6;7;8;9', "Sam Okafor;4;4;4;4;4;4;4;4;5"].join("\n");
+    expect(parseScoreCsv(semi, "strokes", FIELD, 9).ready).toBe(1);
+  });
+});
+
+describe("a line of the file is named by its own number, and a file that cannot be read to its end is not read", () => {
+  it("a blank line above her is counted: the bad cell is on line 4 of the text", () => {
+    const r = parseScoreCsv("Player,1,2\n\nAlex Vaughn,4,5\nSam Okafor,x,4", "strokes", FIELD, 2);
+    expect([r.ready, r.seen, r.problems.map((p) => p.row)]).toEqual([1, 2, [4]]);
+  });
+
+  it("a quote mark that opens a cell and is not closed: nothing is ready, and the line is said", () => {
+    const r = parseScoreCsv('Player,1,2,Notes\nAlex Vaughn,4,5,"wet\nSam Okafor,4,4,', "strokes", FIELD, 2);
+    expect([r.ready, r.seen, r.strokeRows]).toEqual([0, 0, []]);
+    expect(r.problems).toEqual([{ row: 2, message: expect.stringMatching(/^Line 2 has a quote mark/) }]);
+  });
+});
+
+describe("a card swallowed by a cell in quotes is never lost without a word (28 Dec 2026)", () => {
+  /** The words both importers of people say, by hand. */
+  const look = (line: string, to: number) =>
+    `Check ${line}: a cell in quotes runs on to line ${to}, which looks like a line of its own. If it is, take the quote marks out and import the file again.`;
+  const read = (shape: "strokes" | "net-strokes" | "hole-results" | "match-results", ...rows: string[]) => {
+    const r = parseScoreCsv(rows.join("\n"), shape, FIELD, 3);
+    return [r.ready, r.said];
+  };
+
+  it("Sam's card is inside Alex's Total, or in the notes on a line shorter than the headings: Alex's is ready, and she is told where to look", () => {
+    for (const shape of ["strokes", "net-strokes"] as const) {
+      expect(read(shape, "Player,1,2,3,Total", 'Alex Vaughn,4,4,4,"12', 'Sam Okafor,5,5,5,15"')).toEqual([1, [look("line 2 (Alex Vaughn)", 3)]]);
+      expect(read(shape, "Player,Hole 1,H2,3,Total,Notes", 'Alex Vaughn,4,4,4,12,"wet', 'Sam Okafor,5,5,5"')).toEqual([1, [look("line 2 (Alex Vaughn)", 3)]]);
+    }
+  });
+
+  it("the same of a file of matches, and of a card the headings swallowed", () => {
+    expect(read("hole-results", "Player A,Player B,1,2,3,Notes", 'Alex Vaughn,Sam Okafor,A,H,B,"wet', 'Sam Okafor,Alex Vaughn,A,A,A,dry"')).toEqual([1, [look("line 2", 3)]]);
+    expect(read("match-results", "Player A,Player B,Winner,Margin,Notes", 'Alex Vaughn,Sam Okafor,A,2 up,"wet', 'Sam Okafor,Alex Vaughn,A,1 up,dry"')).toEqual([1, [look("line 2", 3)]]);
+    expect(read("strokes", 'Player,1,2,3,"Total', 'Alex Vaughn,4,4,4,12"', "Sam Okafor,5,5,5,15")).toEqual([1, [look("line 1 (the headings)", 2)]]);
+  });
+
+  it("control: a note on two lines, a total in quotes and an ordinary file say nothing, and both cards are ready", () => {
+    expect(read("strokes", "Player,1,2,3,Notes", 'Alex Vaughn,4,4,4,"wet all day', 'and windy"', "Sam Okafor,5,5,5,")).toEqual([2, []]);
+    expect(read("strokes", "Player,1,2,3,Total", 'Alex Vaughn,4,4,4,"12"', 'Sam Okafor,5,5,5,"15"')).toEqual([2, []]);
+  });
+});
+
+describe("a letter lost before the file reached us", () => {
+  it("stops nobody else's scores: no name is written from this file, and one that matches nobody is said as it always was", () => {
+    const r = parseScoreCsv("Player,1,2\nAlex Vaughn,4,5\nzz Nu\uFFFDez,4,4", "strokes", [...FIELD, { id: "zz-n", name: "zz Nu\uFFFDez" }], 2);
+    expect([r.ready, r.problems, r.strokeRows.map((s) => s.strokes)]).toEqual([2, [], [[4, 5], [4, 4]]]);
+    const nobody = parseScoreCsv("Player,1,2\nAlex Vaughn,4,5\nzz Nu\uFFFDez,4,4", "strokes", FIELD, 2);
+    expect([nobody.ready, nobody.problems.length]).toEqual([1, 1]);
   });
 });
 
