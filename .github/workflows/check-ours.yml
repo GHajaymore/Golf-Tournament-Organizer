@@ -1,0 +1,43 @@
+name: Check (real rows)
+# Throwaway: one machine, the whole real-row suite of one finished change, before it takes a pull request's sixteen.
+# Put on a check/real-rows-* branch by run-real-rows.sh, never merged.
+on:
+  push:
+    branches: ["check/real-rows-*"]
+permissions:
+  contents: read
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tourneyhq_ci
+  PRISMA_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tourneyhq_ci
+  SHADOW_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tourneyhq_shadow
+  ADMIN_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+  NEXT_TELEMETRY_DISABLED: "1"
+  NODE_OPTIONS: --max-old-space-size=6144
+jobs:
+  rows:
+    name: Every real row
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: tourneyhq_ci
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+        ports:
+          - 5432:5432
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: The new and changed rows alone first
+        run: npx vitest run --config vitest.audit.config.ts src/lib/__tests__/a-draft-prints-round-its-empty-group.audit.test.ts src/lib/__tests__/a-finished-match-off-the-tenth-stays-finished.audit.test.ts src/lib/__tests__/a-part-built-tee-sheet-is-not-shown.audit.test.ts src/lib/__tests__/a-press-lands-on-the-event-it-shows.audit.test.ts src/lib/__tests__/a-redraw-keeps-a-group-game-with-its-people-controls.audit.test.ts src/lib/__tests__/a-redraw-keeps-a-group-game-with-its-people.audit.test.ts src/lib/__tests__/a-tee-sheet-stays-shown-while-a-group-is-out.audit.test.ts src/lib/__tests__/an-alert-names-its-event.audit.test.ts src/lib/__tests__/an-entry-list-is-compared-and-paired.audit.test.ts src/lib/__tests__/an-entry-list-sent-again-enters-nobody-twice.audit.test.ts src/lib/__tests__/an-entry-list-stopped-or-sent-twice.audit.test.ts src/lib/__tests__/entries-doors-two-of-one-name.audit.test.ts src/lib/__tests__/import-names-what-it-could-not-read.audit.test.ts src/lib/__tests__/import-warns-of-duplicate-columns.audit.test.ts src/lib/__tests__/member-import-names-what-it-leaves.audit.test.ts src/lib/__tests__/scores-for-a-player-no-longer-in-the-group.audit.test.ts src/lib/__tests__/stroke-cut-is-applied.audit.test.ts src/lib/__tests__/tee-sheet-change.audit.test.ts src/lib/__tests__/the-knockout-draw-and-the-rounds-around-it.audit.test.ts src/lib/__tests__/the-knockout-draw-stays.audit.test.ts src/lib/__tests__/the-publish-door.audit.test.ts src/lib/__tests__/what-a-refused-publish-leaves-her-to-do.audit.test.ts 
+      - name: Test against real rows
+        run: npx vitest run --config vitest.audit.config.ts
