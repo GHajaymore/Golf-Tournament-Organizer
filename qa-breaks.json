@@ -1,0 +1,38 @@
+[
+ {
+  "what": "a side's card that names no player counts for nobody on the side",
+  "file": "src/lib/services/playing-history.ts",
+  "from": "  for (const t of teams) for (const c of t.scorecards) if (oneCard.has(c.stageId) && hasAStroke(c.strokes)) for (const m of t.members) if (!isOut(c.stageId, m.playerId)) say(out, c.stageId, m.playerId);\n  for (const m of matches) {\n",
+  "to": "  for (const m of matches) {\n",
+  "audit": [
+   "src/lib/__tests__/a-sides-card-counts-for-its-side.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a side's card is every member's in whoHasACard too, which the pots settled by the scores ask",
+  "file": "src/lib/services/playing-history.ts",
+  "from": "  for (const c of [...cards, ...sideCards]) if (hasAStroke(c.strokes)) say(out, c.stageId, c.playerId);\n",
+  "to": "  for (const c of [...cards, ...sideCards]) if (hasAStroke(c.strokes)) say(out, c.stageId, c.playerId);\n  for (const t of await db.team.findMany({ where: { eventId }, select: { members: { select: { playerId: true } }, scorecards: { where: { playerId: \"\" }, select: { stageId: true, strokes: true } } } })) for (const c of t.scorecards) if (hasAStroke(c.strokes)) for (const m of t.members) say(out, c.stageId, m.playerId);\n",
+  "audit": [
+   "src/lib/__tests__/a-sides-card-counts-for-its-side.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a side's card counts whether or not the round is kept with one card a side",
+  "file": "src/lib/services/playing-history.ts",
+  "from": "if (oneCard.has(c.stageId) && hasAStroke(c.strokes)) for (const m of t.members)",
+  "to": "if (hasAStroke(c.strokes)) for (const m of t.members)",
+  "audit": [
+   "src/lib/__tests__/a-sides-card-counts-for-its-side.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a member marked out of the round is still counted by the side's card",
+  "file": "src/lib/services/playing-history.ts",
+  "from": "if (!isOut(c.stageId, m.playerId)) say(out, c.stageId, m.playerId);",
+  "to": "say(out, c.stageId, m.playerId);",
+  "audit": [
+   "src/lib/__tests__/a-sides-card-counts-for-its-side.audit.test.ts"
+  ]
+ }
+]
