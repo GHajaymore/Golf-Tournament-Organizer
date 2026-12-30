@@ -1,0 +1,9 @@
+[
+ {
+  "what": "39 again: Round 1 with somebody in no group is not told that the moves stay unsaved",
+  "file": "src/components/next/publish-draw.ts",
+  "from": "(f.isRound1 || f.sheetSaved) && !registersDraw(f)",
+  "to": "!f.isRound1 && f.sheetSaved && !registersDraw(f)",
+  "unit": ["src/lib/__tests__/a-refused-save-shows-the-stored-sheet.test.tsx"]
+ }
+]
