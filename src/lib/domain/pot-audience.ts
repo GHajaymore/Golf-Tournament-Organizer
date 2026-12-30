@@ -114,11 +114,10 @@ export function peopleToKeepTheGameWith(
  * players in that group, read from the round's published tee sheet, because
  * the sheet is the only record of who is playing with whom.
  *
- * Two deliberate fallbacks, both to the field rather than to nobody:
- *
- *  - a groupKey naming no group on the sheet — a redraw renamed them, or the
- *    key is an ad-hoc bet rather than a fourball;
- *  - a group whose players are all gone from the confirmed field.
+ * One deliberate fallback to the field rather than to nobody: a groupKey
+ * naming no group on the sheet — a redraw renamed them, or the key is an
+ * ad-hoc bet rather than a fourball. A group whose players have all left the
+ * field holds nobody: its game is nobody else's, and a paid stake still settles.
  *
  * Stranding a pot is the worse failure of the two. A pot has to settle to
  * somebody or the ledger does not balance, and money nobody can reach is worse
@@ -144,6 +143,5 @@ export function potAudience(
   // Narrowed to the confirmed field, so a name left on a stale sheet — a
   // player who withdrew after it was published — cannot be staked in a bet.
   const inField = new Set(fieldIds);
-  const members = group.filter((id) => inField.has(id));
-  return members.length > 0 ? members : fieldIds;
+  return group.filter((id) => inField.has(id));
 }

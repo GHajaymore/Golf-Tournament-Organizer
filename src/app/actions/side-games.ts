@@ -96,6 +96,7 @@ type GameAccess =
        */
       isStaff: boolean;
       playerId: string | null;
+      inGroup: boolean;
     }
   | { ok: false; error: string };
 
@@ -110,7 +111,7 @@ async function requireGameAccess(sideGameId: string): Promise<GameAccess> {
 
   // The refusal is carried out rather than thrown, so a player told "that
   // fourball is not yours" gets a sentence instead of a crashed screen.
-  const access = await requirePotAccess(game.stageId, game.groupKey);
+  const access = await requirePotAccess(game.stageId, game.groupKey, { games: [game] });
   if (!access.ok) return { ok: false, error: access.error };
   if (game.eventId !== access.eventId) return { ok: false, error: NOT_YOURS };
 
@@ -120,6 +121,7 @@ async function requireGameAccess(sideGameId: string): Promise<GameAccess> {
     eventId: access.eventId,
     isStaff: access.isStaff,
     playerId: access.playerId,
+    inGroup: access.inGroup,
   };
 }
 
@@ -178,6 +180,7 @@ export async function saveSideGame(
   // sheet, so a fourball's opt-out birdie pot enters those four rather than the whole field). Between who is pressing and whose
   // the name is: the lock, then whether the press is clear (Golf, "Gaps decided" (c) and (d)).
   const access = await requirePotAccess(stageId, groupKey, {
+    games: [{ kind: String(kind) }],
     first: async (eventId) => {
       // The game's definition is what was OFFERED: shut at completion, Reopen the way out (PR L). Who is in it and who has paid are not.
       if (asked?.kind === "start") {
@@ -488,7 +491,7 @@ export async function setSideGameEntrants(
    * a row on this game is that player's own word for it. The rule is `consentRefusal`'s, the one copy the start asks too.
    */
   const onSheet = parseTeeSheet(stage?.teeSheet ?? "")?.groups.some((g) => g.name === game.groupKey);
-  if (game.groupKey && !onSheet && !found.isStaff) {
+  if (game.groupKey && !(onSheet && found.inGroup) && !found.isStaff) {
     const notAsked = await consentRefusal("side", game.stageId, game.groupKey, game.id, found.playerId, broughtIn);
     if (notAsked) return { ok: false, error: notAsked };
   }
