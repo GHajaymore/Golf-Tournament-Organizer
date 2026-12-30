@@ -1,0 +1,1086 @@
+[
+ {
+  "what": "HLFA: A file of players' cards comes in while score files are held",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  if (await scoreFilesHeld()) return { ok: false, written: 0, error: SCORE_FILE_REFUSAL };\n  // Whoever ran the import is who the field will ask about these scores.\n",
+  "to": "  // Whoever ran the import is who the field will ask about these scores.\n",
+  "audit": [
+   "src/lib/__tests__/scores-go-in-card-by-card.audit.test.ts"
+  ],
+  "row": "over a card signed by the player: refused in words"
+ },
+ {
+  "what": "HLFA: A file of sides' cards comes in while score files are held",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  if (await scoreFilesHeld()) return { ok: false, written: 0, error: SCORE_FILE_REFUSAL };\n  const stage = await prisma.stage.findFirst({ where: { id: stageId, eventId } });\n",
+  "to": "  const stage = await prisma.stage.findFirst({ where: { id: stageId, eventId } });\n",
+  "audit": [
+   "src/lib/__tests__/scores-go-in-card-by-card.audit.test.ts"
+  ],
+  "row": "for a side with no card yet: refused, and it has none"
+ },
+ {
+  "what": "HLFA: A refused file of players' cards still moves the day a quick round runs to",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  if (await scoreFilesHeld()) return { ok: false, written: 0, error: SCORE_FILE_REFUSAL };\n  // Whoever ran the import is who the field will ask about these scores.\n",
+  "to": "  if (await scoreFilesHeld()) {\n    await scoreReachedTheRound(eventId, new Date());\n    return { ok: Boolean(0), written: 0, error: SCORE_FILE_REFUSAL };\n  }\n  // Whoever ran the import is who the field will ask about these scores.\n",
+  "audit": [
+   "src/lib/__tests__/scores-go-in-card-by-card.audit.test.ts"
+  ],
+  "row": "is answered before anything of the round is written"
+ },
+ {
+  "what": "HLFA: A refused file of sides' cards still moves the day a quick round runs to",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  if (await scoreFilesHeld()) return { ok: false, written: 0, error: SCORE_FILE_REFUSAL };\n  const stage = await prisma.stage.findFirst({ where: { id: stageId, eventId } });\n",
+  "to": "  if (await scoreFilesHeld()) {\n    await scoreReachedTheRound(eventId, new Date());\n    return { ok: Boolean(0), written: 0, error: SCORE_FILE_REFUSAL };\n  }\n  const stage = await prisma.stage.findFirst({ where: { id: stageId, eventId } });\n",
+  "audit": [
+   "src/lib/__tests__/scores-go-in-card-by-card.audit.test.ts"
+  ],
+  "row": "is answered before anything of the round is written"
+ },
+ {
+  "what": "HLFA: A copy of a league brings its play-off size while play-offs are held",
+  "file": "src/app/actions/tournament.ts",
+  "from": "      ...((await leaguePlayoffsHeld()) ? { leaguePlayoffClubs: 0 } : {}),\n",
+  "to": "      ...{},\n",
+  "audit": [
+   "src/lib/__tests__/a-league-is-decided-by-its-table.audit.test.ts"
+  ],
+  "row": "of a Top 4 league brings its weeks, scoring and pairs, and no play-offs"
+ },
+ {
+  "what": "HLFA: A league with no play-offs is given a size",
+  "file": "src/app/actions/league.ts",
+  "from": "if (written.playoffs !== 0) return",
+  "to": "if (written.playoffs !== 0 && held.playoffs !== 0) return",
+  "audit": [
+   "src/lib/__tests__/a-league-is-decided-by-its-table.audit.test.ts"
+  ],
+  "row": "is not given play-offs for %i clubs"
+ },
+ {
+  "what": "HLFA: A league that holds a size is given another",
+  "file": "src/app/actions/league.ts",
+  "from": "if (written.playoffs !== 0) return",
+  "to": "if (written.playoffs !== 0 && held.playoffs === 0) return",
+  "audit": [
+   "src/lib/__tests__/a-league-is-decided-by-its-table.audit.test.ts"
+  ],
+  "row": "another size is refused, and it keeps the 4 and the bonus it had"
+ },
+ {
+  "what": "HLFA: The two refusals of a size are said the wrong way round",
+  "file": "src/app/actions/league.ts",
+  "from": "error: held.playoffs === 0 ?",
+  "to": "error: held.playoffs !== 0 ?",
+  "audit": [
+   "src/lib/__tests__/a-league-is-decided-by-its-table.audit.test.ts"
+  ],
+  "row": "is not given play-offs for %i clubs"
+ },
+ {
+  "what": "HLFA: No play-offs is taken with a play-off week drawn",
+  "file": "src/app/actions/league.ts",
+  "from": "if (drawn > 0) throw new Error(LEAGUE_PLAYOFFS_DRAWN_REFUSAL);",
+  "to": "if (drawn > 99) throw new Error(LEAGUE_PLAYOFFS_DRAWN_REFUSAL);",
+  "audit": [
+   "src/lib/__tests__/a-league-is-decided-by-its-table.audit.test.ts"
+  ],
+  "row": "No play-offs is refused once the semi-finals are drawn"
+ },
+ {
+  "what": "HLFA: No play-offs counts the drawn weeks of the season too",
+  "file": "src/app/actions/league.ts",
+  "from": "{ eventId, stageId: { in: takenOff } }",
+  "to": "{ eventId }",
+  "audit": [
+   "src/lib/__tests__/a-league-is-decided-by-its-table.audit.test.ts"
+  ],
+  "row": "No play-offs is taken with the season drawn and played and no play-off week drawn"
+ },
+ {
+  "what": "HLFA: No play-offs counts the drawn play-off matches without waiting for a draw under way",
+  "file": "src/app/actions/league.ts",
+  "from": "        await lockEventFirst(tx, eventId);\n        const drawn = await tx.match.count(",
+  "to": "        const drawn = await tx.match.count(",
+  "audit": [
+   "src/lib/__tests__/a-league-is-decided-by-its-table.audit.test.ts"
+  ],
+  "row": "the draw has the tournament first: No play-offs waits for it, and is refused"
+ },
+ {
+  "what": "HLFA: No play-offs once drawn ends in an error, not in its sentence",
+  "file": "src/app/actions/league.ts",
+  "from": "        if (alreadyDrawn(e)) return { ok: false, error: LEAGUE_PLAYOFFS_DRAWN_REFUSAL };\n        if (!moved(e)) throw e;\n        continue;\n      }\n    } else {",
+  "to": "        if (!moved(e)) throw e;\n        continue;\n      }\n    } else {",
+  "audit": [
+   "src/lib/__tests__/a-league-is-decided-by-its-table.audit.test.ts"
+  ],
+  "row": "No play-offs is refused once the semi-finals are drawn"
+ },
+ {
+  "what": "HLFA: No play-offs once drawn, sent with a new answer for an absent pair, ends in an error, not in its sentence",
+  "file": "src/app/actions/league.ts",
+  "from": "        if (alreadyDrawn(e)) return { ok: false, error: LEAGUE_PLAYOFFS_DRAWN_REFUSAL };\n        if (!moved(e)) throw e;\n        continue;\n      }\n      await logAudit(eventId, \"league-absent-pair\"",
+  "to": "        if (!moved(e)) throw e;\n        continue;\n      }\n      await logAudit(eventId, \"league-absent-pair\"",
+  "audit": [
+   "src/lib/__tests__/a-league-is-decided-by-its-table.audit.test.ts"
+  ],
+  "row": "No play-offs sent with a new answer for a pair that does not turn up, once drawn"
+ },
+ {
+  "what": "HLFA: A final is drawn although No play-offs was saved after the draw read the size",
+  "file": "src/app/actions/league.ts",
+  "from": "if ((await sizeHeld(tx)) !== sizeRead)",
+  "to": "if ((await sizeHeld(tx)) < 0)",
+  "audit": [
+   "src/lib/__tests__/a-league-is-decided-by-its-table.audit.test.ts"
+  ],
+  "row": "No play-offs is saved after the draw read the size: the draw is told to try again and draws nothing"
+ },
+ {
+  "what": "HLFA: Import scores is on Score entry while files are held",
+  "file": "src/components/EntryModes.tsx",
+  "from": "{isStaff && !casual && !filesHeld && !bracket",
+  "to": "{isStaff && !casual && !bracket",
+  "unit": [
+   "src/lib/__tests__/score-entry-is-told-files-are-held.test.tsx"
+  ],
+  "row": "held: not drawn, and Whole field and the card are"
+ },
+ {
+  "what": "HLFA: The page tells Score entry that files are not held",
+  "file": "src/app/(app)/entry/page.tsx",
+  "from": "      filesHeld={await scoreFilesHeld()}\n",
+  "to": "      filesHeld={Boolean(0)}\n",
+  "audit": [
+   "src/lib/__tests__/score-entry-and-league-settings-while-held.audit.test.ts"
+  ],
+  "row": "on a round of players: no Import scores"
+ },
+ {
+  "what": "HLFA: The sides' Score entry draws Import scores while files are held",
+  "file": "src/app/(app)/entry/page.tsx",
+  "from": "{isStaff && !filesHeld && teams.length > 0 && (",
+  "to": "{isStaff && teams.length > 0 && (",
+  "audit": [
+   "src/lib/__tests__/score-entry-and-league-settings-while-held.audit.test.ts"
+  ],
+  "row": "on a round of sides: no Import scores"
+ },
+ {
+  "what": "HLFA: The switch a tournament with no league is offered asks about play-offs once a scoring is chosen",
+  "file": "src/components/LeagueSection.tsx",
+  "from": "          playoffs={event?.leaguePlayoffClubs ?? 0}\n          playoffsHeld={playoffsHeld}\n",
+  "to": "          playoffs={event?.leaguePlayoffClubs ?? 0}\n",
+  "spec": "e2e/cards-are-typed-and-the-table-decides.spec.ts",
+  "grep": "League settings do not ask about play-offs",
+  "project": "desktop",
+  "row": "League settings do not ask about play-offs, and the table decides the league"
+ },
+ {
+  "what": "HLFB: A league's settings are not told that play-offs are held",
+  "file": "src/components/LeagueSection.tsx",
+  "from": "        pairs={pairs}\n        playoffs={event?.leaguePlayoffClubs ?? 0}\n        playoffsHeld={playoffsHeld}\n",
+  "to": "        pairs={pairs}\n        playoffs={event?.leaguePlayoffClubs ?? 0}\n",
+  "audit": [
+   "src/lib/__tests__/score-entry-and-league-settings-while-held.audit.test.ts"
+  ],
+  "row": "a league with no play-offs is asked nothing about them"
+ },
+ {
+  "what": "HLFB: League settings ask a league with no play-offs for a size",
+  "file": "src/components/LeagueSettings.tsx",
+  "from": "{system !== \"\" && !(playoffsHeld && stored.playoffSize === 0) && (",
+  "to": "{system !== \"\" && !(playoffsHeld && stored.playoffSize < 0) && (",
+  "audit": [
+   "src/lib/__tests__/score-entry-and-league-settings-while-held.audit.test.ts"
+  ],
+  "row": "a league with no play-offs is asked nothing about them"
+ },
+ {
+  "what": "HLFB: A league that holds a size is offered the others",
+  "file": "src/components/LeagueSettings.tsx",
+  "from": "LEAGUE_PLAYOFF_SIZES.filter((n) => !playoffsHeld || n === 0 || n === stored.playoffSize).map(",
+  "to": "LEAGUE_PLAYOFF_SIZES.map(",
+  "audit": [
+   "src/lib/__tests__/score-entry-and-league-settings-while-held.audit.test.ts"
+  ],
+  "row": "a league that holds play-offs for 4 is shown that and No play-offs, no other size"
+ },
+ {
+  "what": "HLFB: A league that holds a size is not told when it can come off",
+  "file": "src/components/LeagueSettings.tsx",
+  "from": "            {playoffsHeld && playoffSize !== 0 && `${LEAGUE_PLAYOFFS_STAY} `}\n",
+  "to": "            {null}\n",
+  "audit": [
+   "src/lib/__tests__/score-entry-and-league-settings-while-held.audit.test.ts"
+  ],
+  "row": "a league that holds play-offs for 4 is shown that ... and the line that says when they can come off"
+ },
+ {
+  "what": "HLFB: A server with no key opens the doors to an empty header",
+  "file": "src/lib/held-doors.ts",
+  "from": "  if (!key) return false;\n",
+  "to": "  void 0;\n",
+  "audit": [
+   "src/lib/__tests__/a-held-door-and-the-test-key.audit.test.ts"
+  ],
+  "row": "the server has no key, and the request carries an empty one: shut"
+ },
+ {
+  "what": "HLFB: The doors open on Vercel",
+  "file": "src/lib/held-doors.ts",
+  "from": "  if (process.env.VERCEL) return false;\n",
+  "to": "  void 0;\n",
+  "audit": [
+   "src/lib/__tests__/a-held-door-and-the-test-key.audit.test.ts"
+  ],
+  "row": "on Vercel, with the key on both: shut"
+ },
+ {
+  "what": "HLFB: Any value in the header opens the doors",
+  "file": "src/lib/held-doors.ts",
+  "from": "get(OPEN_HELD_DOORS_HEADER) === key",
+  "to": "get(OPEN_HELD_DOORS_HEADER) !== null",
+  "audit": [
+   "src/lib/__tests__/a-held-door-and-the-test-key.audit.test.ts"
+  ],
+  "row": "the server has the key, and the request carries another: shut"
+ },
+ {
+  "what": "HLFB: The error screen's header opens the doors",
+  "file": "src/lib/held-doors.ts",
+  "from": "\"x-e2e-open-held-doors\"",
+  "to": "\"x-e2e-force-error\"",
+  "audit": [
+   "src/lib/__tests__/a-held-door-and-the-test-key.audit.test.ts"
+  ],
+  "row": "the server has the key, and the request carries it in the error screen's header: shut"
+ },
+ {
+  "what": "HLFB: A server with the key opens the doors to a request that says nothing",
+  "file": "src/lib/held-doors.ts",
+  "from": "get(OPEN_HELD_DOORS_HEADER) === key",
+  "to": "get(OPEN_HELD_DOORS_HEADER) !== `${key}-2`",
+  "audit": [
+   "src/lib/__tests__/a-held-door-and-the-test-key.audit.test.ts"
+  ],
+  "row": "the server has the key, and the request says nothing: shut"
+ },
+ {
+  "what": "HLFB: The test key does not open score files",
+  "file": "src/lib/held-doors.ts",
+  "from": "SCORE_FILES_HELD && !(await openedByTheTest())",
+  "to": "SCORE_FILES_HELD",
+  "audit": [
+   "src/lib/__tests__/a-held-door-and-the-test-key.audit.test.ts"
+  ],
+  "row": "CONTROL: the server has the key and the request carries it: both are open"
+ },
+ {
+  "what": "HLFB: The test key does not open league play-offs",
+  "file": "src/lib/held-doors.ts",
+  "from": "LEAGUE_PLAYOFFS_HELD && !(await openedByTheTest())",
+  "to": "LEAGUE_PLAYOFFS_HELD",
+  "audit": [
+   "src/lib/__tests__/a-held-door-and-the-test-key.audit.test.ts"
+  ],
+  "row": "CONTROL: the server has the key and the request carries it: both are open"
+ },
+ {
+  "what": "HLFB: Score files stay shut with their constant turned",
+  "file": "src/lib/held-doors.ts",
+  "from": "SCORE_FILES_HELD && !(await openedByTheTest())",
+  "to": "!(await openedByTheTest())",
+  "audit": [
+   "src/lib/__tests__/a-held-door-opened.audit.test.ts"
+  ],
+  "row": "a file of players' cards and one of sides' cards come in"
+ },
+ {
+  "what": "HLFB: League play-offs stay shut with their constant turned",
+  "file": "src/lib/held-doors.ts",
+  "from": "LEAGUE_PLAYOFFS_HELD && !(await openedByTheTest())",
+  "to": "!(await openedByTheTest())",
+  "audit": [
+   "src/lib/__tests__/a-held-door-opened.audit.test.ts"
+  ],
+  "row": "the settings offer none, 2, 4 and 8"
+ },
+ {
+  "what": "HLFB: Score files are shipped open",
+  "file": "src/lib/domain/held-for-later.ts",
+  "from": "SCORE_FILES_HELD: boolean = true",
+  "to": "SCORE_FILES_HELD: boolean = Boolean(0)",
+  "unit": [
+   "src/lib/__tests__/held-for-later.test.ts"
+  ],
+  "row": "score files and league play-offs are both held"
+ },
+ {
+  "what": "HLFB: League play-offs are shipped open",
+  "file": "src/lib/domain/held-for-later.ts",
+  "from": "LEAGUE_PLAYOFFS_HELD: boolean = true",
+  "to": "LEAGUE_PLAYOFFS_HELD: boolean = Boolean(0)",
+  "unit": [
+   "src/lib/__tests__/held-for-later.test.ts"
+  ],
+  "row": "score files and league play-offs are both held"
+ },
+ {
+  "what": "HLFB: The landing page offers a league's play-offs",
+  "file": "src/lib/landing/features.ts",
+  "from": "pairs per club\"",
+  "to": "pairs per club, play-offs\"",
+  "unit": [
+   "src/lib/__tests__/what-is-held-is-not-offered.test.tsx"
+  ],
+  "row": "no place offers them"
+ },
+ {
+  "what": "HLFB: The guide offers a file of scores",
+  "file": "src/lib/guide-day-parts.ts",
+  "from": "**Many cards.** Enter them one at a time.",
+  "to": "**Many cards.** Use [[Import scores]] from a spreadsheet.",
+  "unit": [
+   "src/lib/__tests__/what-is-held-is-not-offered.test.tsx"
+  ],
+  "row": "no place offers one"
+ },
+ {
+  "what": "HLFB: League settings say the play-offs stay beside the choice to take them off",
+  "file": "src/components/LeagueSettings.tsx",
+  "from": "{playoffsHeld && playoffSize !== 0 && ",
+  "to": "{playoffsHeld && ",
+  "unit": [
+   "src/lib/__tests__/league-settings-say-what-is-chosen.test.tsx"
+  ],
+  "row": "No play-offs chosen: the line no longer says the play-offs stay"
+ },
+ {
+  "what": "HLFB: The guide names a button only a league with play-offs shows",
+  "file": "src/lib/guide-steps.ts",
+  "from": "Dating a round for the first time tells nobody.\"",
+  "to": "Dating a round for the first time tells nobody. A tie settled by a play-off hole: [[Record the play-off hole]].\"",
+  "unit": [
+   "src/lib/__tests__/what-is-held-is-not-offered.test.tsx"
+  ],
+  "row": "no place offers them"
+ },
+ {
+  "what": "TSFA: A league pair's card is taken before its week is drawn, and stays under no match",
+  "file": "src/lib/services/league-side-card.ts",
+  "from": "  if (drawn.length === 0)\n",
+  "to": "  if (drawn.length === 0) return null;\n  if (drawn.length === 0)\n",
+  "audit": [
+   "src/lib/__tests__/a-league-card-waits-for-its-draw.audit.test.ts"
+  ],
+  "row": "RED 1 the desk"
+ },
+ {
+  "what": "TSFA: A page opened before the draw saves a card that is not on the match",
+  "file": "src/lib/services/league-side-card.ts",
+  "from": "  if (drawn.some((m) => m.teamAId === teamId || m.teamBId === teamId))\n",
+  "to": "  if (drawn.some((m) => m.teamAId === teamId || m.teamBId === teamId)) return null;\n  if (drawn.length === 0)\n",
+  "audit": [
+   "src/lib/__tests__/a-league-card-waits-for-its-draw.audit.test.ts"
+  ],
+  "row": "RED 4 the desk"
+ },
+ {
+  "what": "TSFA: The pair drawn second is told it has no match, from a page opened before the draw",
+  "file": "src/lib/services/league-side-card.ts",
+  "from": "m.teamAId === teamId || m.teamBId === teamId",
+  "to": "m.teamAId === teamId",
+  "audit": [
+   "src/lib/__tests__/a-league-card-waits-for-its-draw.audit.test.ts"
+  ],
+  "row": "for the pair drawn as side B"
+ },
+ {
+  "what": "TSFA: A card is taken for a pair with no match in the week",
+  "file": "src/lib/services/league-side-card.ts",
+  "from": "  const pair = (await sideNamesOf(",
+  "to": "  if (drawn.length > 0) return null;\n  const pair = (await sideNamesOf(",
+  "audit": [
+   "src/lib/__tests__/a-league-card-waits-for-its-draw.audit.test.ts"
+  ],
+  "row": "RED a pair in no match"
+ },
+ {
+  "what": "TSFA: A pair with nobody put up against it has its card taken",
+  "file": "src/lib/services/league-side-card.ts",
+  "from": "  const pair = (await sideNamesOf(",
+  "to": "  if (drawn.length > 0) return null;\n  const pair = (await sideNamesOf(",
+  "audit": [
+   "src/lib/__tests__/a-league-card-waits-for-its-draw.audit.test.ts"
+  ],
+  "row": "RED a pair with nobody to play"
+ },
+ {
+  "what": "TSFA: A player whose pair has no match is not told what to do with his scores",
+  "file": "src/lib/services/league-side-card.ts",
+  "from": "${byPlayer ? \" Keep them on paper",
+  "to": "${!byPlayer ? \" Keep them on paper",
+  "unit": [
+   "src/lib/__tests__/a-week-not-drawn-says-so.test.ts"
+  ],
+  "row": "a pair in no match of the week"
+ },
+ {
+  "what": "TSFA: A second card is taken beside the pair's own older one",
+  "file": "src/lib/services/league-side-card.ts",
+  "from": "[over.match.teamAId, over.match.teamBId]",
+  "to": "[over.match.teamAId, over.match.teamBId].filter((id) => id !== teamId)",
+  "audit": [
+   "src/lib/__tests__/a-league-card-waits-for-its-draw.audit.test.ts"
+  ],
+  "row": "RED 10 his partner's older card"
+ },
+ {
+  "what": "TSFA: A card is taken on a match whose other pair has older ones",
+  "file": "src/lib/services/league-side-card.ts",
+  "from": "[over.match.teamAId, over.match.teamBId]",
+  "to": "[teamId]",
+  "audit": [
+   "src/lib/__tests__/a-league-card-waits-for-its-draw.audit.test.ts"
+  ],
+  "row": "RED 10b only the other pair has older cards"
+ },
+ {
+  "what": "TSFA: An older card that holds a pick-up alone does not stop the match",
+  "file": "src/lib/services/league-side-card.ts",
+  "from": "nobodyWroteOn({ strokes: c.strokes, marks: c.pickedUp })",
+  "to": "nobodyWroteOn({ strokes: c.strokes })",
+  "audit": [
+   "src/lib/__tests__/a-league-card-waits-for-its-draw.audit.test.ts"
+  ],
+  "row": "RED 10 an older card that holds a pick-up alone"
+ },
+ {
+  "what": "TSFA: The refusal reads out one older card and leaves the others unsaid",
+  "file": "src/lib/services/league-side-card.ts",
+  "from": ".map(readOut).join(\"; \")",
+  "to": ".slice(0, 1).map(readOut).join(\"; \")",
+  "audit": [
+   "src/lib/__tests__/a-league-card-waits-for-its-draw.audit.test.ts"
+  ],
+  "row": "RED 10d both partners have older cards"
+ },
+ {
+  "what": "TSFA: The older cards are read out in the order they were stored, not the pair's",
+  "file": "src/lib/services/league-side-card.ts",
+  "from": ".sort((a, b) => place(a) - place(b)).map(readOut)",
+  "to": ".map(readOut)",
+  "audit": [
+   "src/lib/__tests__/a-league-card-waits-for-its-draw.audit.test.ts"
+  ],
+  "row": "RED 10d both partners have older cards"
+ },
+ {
+  "what": "TSFA: The two pairs' older cards are read out mixed together",
+  "file": "src/lib/services/league-side-card.ts",
+  "from": "pairs.indexOf(c.teamId) * 100 + (",
+  "to": "(",
+  "audit": [
+   "src/lib/__tests__/a-league-card-waits-for-its-draw.audit.test.ts"
+  ],
+  "row": "RED 10e both pairs have older cards"
+ },
+ {
+  "what": "TSFA: A league with scoring off refuses a card of a week not drawn",
+  "file": "src/lib/services/league-side-card.ts",
+  "from": "isLeaguePointsSystem(event.leaguePoints) && event.stages",
+  "to": "event.stages",
+  "audit": [
+   "src/lib/__tests__/a-league-card-waits-for-its-draw.audit.test.ts"
+  ],
+  "row": "league scoring off, the pairs still n"
+ },
+ {
+  "what": "TSFA: A cup's session refuses its pairs' cards as a league week does",
+  "file": "src/lib/services/league-side-card.ts",
+  "from": "s.id === stageId && s.type !== TEAM_SESSION",
+  "to": "s.id === stageId",
+  "audit": [
+   "src/lib/__tests__/a-league-card-waits-for-its-draw.audit.test.ts"
+  ],
+  "row": "a cup pair's card on its match, beside one saved on the round"
+ },
+ {
+  "what": "TSFA: The refusal counts the week from the wrong round",
+  "file": "src/lib/services/league-side-card.ts",
+  "from": "roundOrWeekLabel(event.stages, stageId, true)",
+  "to": "roundOrWeekLabel(event.stages, event.stages.filter((s) => s.position === 0)[0].id, true)",
+  "audit": [
+   "src/lib/__tests__/a-league-card-waits-for-its-draw.audit.test.ts"
+  ],
+  "row": "RED 1 the desk"
+ },
+ {
+  "what": "TSFA: A side of no club has its card refused in a league",
+  "file": "src/lib/services/league-side-card.ts",
+  "from": "  if ((await db.team.count({ where: { id: teamId, eventId, clubGroupId: { not: null } } })) === 0) return null;\n",
+  "to": "  if (teamId === \"\") return null;\n",
+  "audit": [
+   "src/lib/__tests__/a-league-card-waits-for-its-draw.audit.test.ts"
+  ],
+  "row": "a side of no club, in a league"
+ },
+ {
+  "what": "TSFA: On a match, a side of no club is held to a league pair's rule",
+  "file": "src/lib/services/league-side-card.ts",
+  "from": "team: { clubGroupId: { not: null } }, matchId",
+  "to": "matchId",
+  "audit": [
+   "src/lib/__tests__/a-league-card-waits-for-its-draw.audit.test.ts"
+  ],
+  "row": "sides of no club on a match, beside an older card of one of them"
+ },
+ {
+  "what": "TSFA: The match's own cards stop its next save",
+  "file": "src/lib/services/league-side-card.ts",
+  "from": "matchId: { not: on } }",
+  "to": "matchId: { not: \"\" } }",
+  "audit": [
+   "src/lib/__tests__/a-league-card-waits-for-its-draw.audit.test.ts"
+  ],
+  "row": "an ordinary league day"
+ },
+ {
+  "what": "TSFA: An emptied older card is left beside the match, and the table reads it",
+  "file": "src/lib/services/league-side-card.ts",
+  "from": "    for (const { id, strokes, pickedUp } of empty) await db.teamScorecard.deleteMany({ where: { id, strokes, pickedUp } });",
+  "to": "    void empty;",
+  "audit": [
+   "src/lib/__tests__/a-league-card-waits-for-its-draw.audit.test.ts"
+  ],
+  "row": "RED 6 typed, emptied, drawn again"
+ },
+ {
+  "what": "TSFA: An emptied older card stops the match",
+  "file": "src/lib/services/league-side-card.ts",
+  "from": "cards.filter((c) => !blank(c))",
+  "to": "[...cards]",
+  "audit": [
+   "src/lib/__tests__/a-league-card-waits-for-its-draw.audit.test.ts"
+  ],
+  "row": "RED 10f the other pair's emptied cards"
+ },
+ {
+  "what": "TSFA: A score that lands on an emptied older card is taken away with it",
+  "file": "src/lib/services/league-side-card.ts",
+  "from": "{ where: { id, strokes, pickedUp } }",
+  "to": "{ where: { id } }",
+  "audit": [
+   "src/lib/__tests__/a-league-card-waits-for-its-draw.audit.test.ts"
+  ],
+  "row": "an older card read as emptied, and given a score"
+ },
+ {
+  "what": "TSFA: An older card is read out past its last mark",
+  "file": "src/lib/services/league-side-card.ts",
+  "from": ".replace(/(?: –)+$/, \"\")",
+  "to": ".trim()",
+  "audit": [
+   "src/lib/__tests__/a-league-card-waits-for-its-draw.audit.test.ts"
+  ],
+  "row": "RED 10d both partners have older cards"
+ },
+ {
+  "what": "TSFA: An older card's empty hole is left out, so its scores move to other holes",
+  "file": "src/lib/services/league-side-card.ts",
+  "from": "(s ?? \"–\")",
+  "to": "(s ?? \"\")",
+  "audit": [
+   "src/lib/__tests__/a-league-card-waits-for-its-draw.audit.test.ts"
+  ],
+  "row": "RED 10 holes not played are shown as a dash"
+ },
+ {
+  "what": "TSFA: A hole picked up is read out as a letter",
+  "file": "src/lib/services/league-side-card.ts",
+  "from": "\"picked up\"",
+  "to": "\"P\"",
+  "audit": [
+   "src/lib/__tests__/a-league-card-waits-for-its-draw.audit.test.ts"
+  ],
+  "row": "RED 10d both partners have older cards"
+ },
+ {
+  "what": "TSFA: An older card is read out for its first holes only",
+  "file": "src/lib/services/league-side-card.ts",
+  "from": "cellsOfRow(c, 18)",
+  "to": "cellsOfRow(c, 3)",
+  "audit": [
+   "src/lib/__tests__/a-league-card-waits-for-its-draw.audit.test.ts"
+  ],
+  "row": "RED 10 holes not played are shown as a dash"
+ },
+ {
+  "what": "TSFA: An older card is read out under the pair's name, so nobody knows whom to tick",
+  "file": "src/lib/services/league-side-card.ts",
+  "from": "players.find((p) => p.id === c.playerId)?.name ?? c.team.name",
+  "to": "c.team.name",
+  "audit": [
+   "src/lib/__tests__/a-league-card-waits-for-its-draw.audit.test.ts"
+  ],
+  "row": "RED 10c one partner has an older card"
+ },
+ {
+  "what": "TSFB: A side's one older card is read out under no name",
+  "file": "src/lib/services/league-side-card.ts",
+  "from": "?.name ?? c.team.name",
+  "to": "?.name ?? \"A card\"",
+  "audit": [
+   "src/lib/__tests__/a-league-card-waits-for-its-draw.audit.test.ts"
+  ],
+  "row": "RED 10d a side that plays one ball"
+ },
+ {
+  "what": "TSFB: A player whose week is not drawn is told to draw it himself",
+  "file": "src/lib/services/league-side-card.ts",
+  "from": "${byPlayer ? `Write them on paper",
+  "to": "${!byPlayer ? `Write them on paper",
+  "audit": [
+   "src/lib/__tests__/a-league-card-waits-for-its-draw.audit.test.ts"
+  ],
+  "row": "RED 2 a player, his own card"
+ },
+ {
+  "what": "TSFB: A player with an older card is sent to Clear scores, which he does not have",
+  "file": "src/lib/services/league-side-card.ts",
+  "from": "const then = byPlayer ?",
+  "to": "const then = !byPlayer ?",
+  "audit": [
+   "src/lib/__tests__/a-league-card-waits-for-its-draw.audit.test.ts"
+  ],
+  "row": "RED 10 a player's phone"
+ },
+ {
+  "what": "TSFB: A player signed in is told what an organizer is told",
+  "file": "src/app/actions/tournament.ts",
+  "from": "    byPlayer: !isStaff,",
+  "to": "    byPlayer: isStaff,",
+  "audit": [
+   "src/lib/__tests__/a-league-card-waits-for-its-draw.audit.test.ts"
+  ],
+  "row": "RED 2 a player, his own card"
+ },
+ {
+  "what": "TSFB: A player by the round code is told what an organizer is told",
+  "file": "src/app/actions/play.ts",
+  "from": "        byPlayer: true,",
+  "to": "        byPlayer: !match.id,",
+  "audit": [
+   "src/lib/__tests__/a-league-card-waits-for-its-draw.audit.test.ts"
+  ],
+  "row": "by the round code"
+ },
+ {
+  "what": "TSFB: A card goes on a match while its week is drawn again, and is left on a match that is gone",
+  "file": "src/lib/services/team-card-write.ts",
+  "from": "overAMatch: over !== null };",
+  "to": "overAMatch: over !== null && over.match.teamAId === \"\" };",
+  "audit": [
+   "src/lib/__tests__/a-league-card-waits-for-its-draw.audit.test.ts"
+  ],
+  "row": "a card on its match, sent"
+ },
+ {
+  "what": "TSFB: Every save takes a league pair's card, whatever the rule says",
+  "file": "src/lib/services/team-card-write.ts",
+  "from": "return words === null ? ruled : {",
+  "to": "return words === null || over === null ? ruled : {",
+  "unit": [
+   "src/lib/__tests__/a-week-not-drawn-says-so.test.ts"
+  ],
+  "row": "the week not drawn"
+ },
+ {
+  "what": "TSFB: Clear scores leaves a ticked side's card of a match that is gone",
+  "file": "src/app/actions/tournament.ts",
+  "from": "[{ teamId: { in: theirSides }, matchId: { notIn: [\"\", ...matchIds] } }]",
+  "to": "[{ teamId: { in: theirSides }, playerId: \"\", matchId: \"\" }]",
+  "audit": [
+   "src/lib/__tests__/a-league-card-waits-for-its-draw.audit.test.ts"
+  ],
+  "row": "RED 12 Clear scores with the pair ticked"
+ },
+ {
+  "what": "TSFB: Clear scores takes every side's card of a match that is gone, ticked or not",
+  "file": "src/app/actions/tournament.ts",
+  "from": "[{ teamId: { in: theirSides }, matchId: { notIn: [\"\", ...matchIds] } }]",
+  "to": "[{ matchId: { notIn: [\"\", ...matchIds] } }]",
+  "audit": [
+   "src/lib/__tests__/a-league-card-waits-for-its-draw.audit.test.ts"
+  ],
+  "row": "RED 12 Clear scores with the pair ticked"
+ },
+ {
+  "what": "TSFB: Clear scores with one partner ticked takes the other's card in no match too",
+  "file": "src/app/actions/tournament.ts",
+  "from": "[{ teamId: { in: theirSides }, matchId: { notIn: [\"\", ...matchIds] } }]",
+  "to": "[{ teamId: { in: theirSides }, matchId: { notIn: [...matchIds] } }]",
+  "audit": [
+   "src/lib/__tests__/clearing-a-round-clears-its-side-cards.audit.test.ts"
+  ],
+  "row": "only the ticked partner's side cards go"
+ },
+ {
+  "what": "TSFB: The guide does not say to draw the week before its scores go in",
+  "file": "src/lib/guide-steps.ts",
+  "from": "Draw the week before you enter its scores. Until then, keep the paper cards.",
+  "to": "Nominate the pairs before the week is drawn.",
+  "unit": [
+   "src/lib/__tests__/a-week-not-drawn-says-so.test.ts"
+  ],
+  "row": "the organizer's guide: draw first"
+ },
+ {
+  "what": "TSFB: The guide does not say that a medal day for pairs is a tournament of its own",
+  "file": "src/lib/guide-steps.ts",
+  "from": "Every round in pairs in a league counts as a week of matches. Make a medal day for pairs a tournament of its own.",
+  "to": "A league may have a medal day for pairs.",
+  "unit": [
+   "src/lib/__tests__/a-week-not-drawn-says-so.test.ts"
+  ],
+  "row": "the organizer's guide: draw first"
+ },
+ {
+  "what": "TSFB: The Help does not say when scores go in",
+  "file": "src/lib/player-help.ts",
+  "from": "Scores go in once the week is drawn. Until then, keep a paper card.",
+  "to": "Ask your {organizer} who you play.",
+  "unit": [
+   "src/lib/__tests__/a-week-not-drawn-says-so.test.ts"
+  ],
+  "row": "the player's Help"
+ },
+ {
+  "what": "TSFB: The secretary's card for a week not drawn is taken, and nobody tells her to draw",
+  "file": "src/lib/services/league-side-card.ts",
+  "from": "  if (drawn.length === 0)\n",
+  "to": "  if (drawn.length === 0 && !byPlayer) return null;\n  if (drawn.length === 0)\n",
+  "spec": "e2e/a-league-week-not-drawn-takes-no-card.spec.ts",
+  "grep": "the secretary types a card in a week that is not drawn",
+  "project": "desktop",
+  "row": "the secretary types a card in a week that is not drawn"
+ },
+ {
+  "what": "TSFB: A player's card for a week not drawn is taken, and nobody tells him to keep it",
+  "file": "src/lib/services/league-side-card.ts",
+  "from": "  if (drawn.length === 0)\n",
+  "to": "  if (drawn.length === 0 && byPlayer) return null;\n  if (drawn.length === 0)\n",
+  "spec": "e2e/a-league-week-not-drawn-takes-no-card.spec.ts",
+  "grep": "a player types a card in a week that is not drawn",
+  "project": "desktop",
+  "row": "a player types a card in a week that is not drawn"
+ },
+ {
+  "what": "TSFB: A week is drawn over scores already in it",
+  "file": "src/app/actions/league.ts",
+  "from": "    if (inTheWay) return { ok: false, error: inTheWay };\n",
+  "to": "    void inTheWay;\n",
+  "audit": [
+   "src/lib/__tests__/a-league-draw-over-an-older-card.audit.test.ts"
+  ],
+  "row": "RED 9 a week not drawn that holds an older card with 'scores'"
+ },
+ {
+  "what": "TSFB: A week is drawn again over a pick-up on its match",
+  "file": "src/lib/services/league-side-card.ts",
+  "from": "nobodyWroteOn({ strokes: c.strokes, marks: c.pickedUp })",
+  "to": "nobodyWroteOn({ strokes: c.strokes })",
+  "audit": [
+   "src/lib/__tests__/a-league-draw-over-an-older-card.audit.test.ts"
+  ],
+  "row": "RED 7 a hole picked up on the match"
+ },
+ {
+  "what": "TSFB: A week is drawn again over the cards of the matches it takes away",
+  "file": "src/lib/services/league-side-card.ts",
+  "from": "matchId: { not: on } }",
+  "to": "matchId: on ? { not: on } : \"\" }",
+  "audit": [
+   "src/lib/__tests__/a-league-draw-over-an-older-card.audit.test.ts"
+  ],
+  "row": "RED 7 a hole picked up on the match"
+ },
+ {
+  "what": "TSFB: An emptied card stops the draw",
+  "file": "src/lib/services/league-side-card.ts",
+  "from": "cards.filter((c) => !blank(c))",
+  "to": "[...cards]",
+  "audit": [
+   "src/lib/__tests__/a-league-draw-over-an-older-card.audit.test.ts"
+  ],
+  "row": "CONTROL an emptied card in a week not drawn"
+ },
+ {
+  "what": "TSFB: The draw's refusal reads out one card of four",
+  "file": "src/lib/services/league-side-card.ts",
+  "from": ".map(readOut).join(\"; \")",
+  "to": ".slice(0, 1).map(readOut).join(\"; \")",
+  "audit": [
+   "src/lib/__tests__/a-league-draw-over-an-older-card.audit.test.ts"
+  ],
+  "row": "RED 9b two pairs' four older cards"
+ },
+ {
+  "what": "TSFB: The draw is refused over a card and does not say which screen clears it",
+  "file": "src/lib/services/league-side-card.ts",
+  "from": "${CLEAR_THEM} draw again,",
+  "to": "Draw again,",
+  "audit": [
+   "src/lib/__tests__/a-league-draw-over-an-older-card.audit.test.ts"
+  ],
+  "row": "RED 9 a week not drawn"
+ },
+ {
+  "what": "TSFB: The card of a club that rests stops the other clubs' draw",
+  "file": "src/app/actions/league.ts",
+  "from": "plan.draws.flatMap((d) => d.clubs.flatMap(plan.pairsOf))",
+  "to": "(await tx.team.findMany({ where: { eventId, stageId }, select: { id: true } })).map((t) => t.id)",
+  "audit": [
+   "src/lib/__tests__/a-league-draw-over-an-older-card.audit.test.ts"
+  ],
+  "row": "CONTROL three clubs, and the one that rests"
+ },
+ {
+  "what": "TSFB: A meeting under way is listed, and its scores are cleared for nothing",
+  "file": "src/app/actions/league.ts",
+  "from": "plan.draws.flatMap((d) => d.clubs.flatMap(plan.pairsOf))",
+  "to": "(await tx.team.findMany({ where: { eventId, stageId }, select: { id: true } })).map((t) => t.id)",
+  "audit": [
+   "src/lib/__tests__/a-league-draw-over-an-older-card.audit.test.ts"
+  ],
+  "row": "RED 9c the week drawn again with another meeting scored"
+ },
+ {
+  "what": "TSFB: The week is drawn over the older card of a pair that gets no match",
+  "file": "src/app/actions/league.ts",
+  "from": "plan.draws.flatMap((d) => d.clubs.flatMap(plan.pairsOf))",
+  "to": "plan.draws.flatMap((d) => d.matches.flat())",
+  "audit": [
+   "src/lib/__tests__/a-league-draw-over-an-older-card.audit.test.ts"
+  ],
+  "row": "RED a pair left over"
+ },
+ {
+  "what": "TSFB: With league scoring off a draw is refused in a sentence that names no week",
+  "file": "src/lib/services/league-side-card.ts",
+  "from": "return week && list ?",
+  "to": "return list ?",
+  "audit": [
+   "src/lib/__tests__/a-league-draw-over-an-older-card.audit.test.ts"
+  ],
+  "row": "CONTROL league scoring off"
+ },
+ {
+  "what": "TSFC: A week is drawn over scores already in it",
+  "file": "src/app/actions/league.ts",
+  "from": "    if (inTheWay) return { ok: false, error: inTheWay };\n",
+  "to": "    void inTheWay;\n",
+  "audit": [
+   "src/lib/__tests__/a-league-draw-over-an-older-card.audit.test.ts"
+  ],
+  "row": "RED 9 a week not drawn that holds an older card with 'scores'"
+ },
+ {
+  "what": "TSFC: A week is drawn again over a pick-up on its match",
+  "file": "src/lib/services/league-side-card.ts",
+  "from": "nobodyWroteOn({ strokes: c.strokes, marks: c.pickedUp })",
+  "to": "nobodyWroteOn({ strokes: c.strokes })",
+  "audit": [
+   "src/lib/__tests__/a-league-draw-over-an-older-card.audit.test.ts"
+  ],
+  "row": "RED 7 a hole picked up on the match"
+ },
+ {
+  "what": "TSFC: A week is drawn again over the cards of the matches it takes away",
+  "file": "src/lib/services/league-side-card.ts",
+  "from": "matchId: { not: on } }",
+  "to": "matchId: on ? { not: on } : \"\" }",
+  "audit": [
+   "src/lib/__tests__/a-league-draw-over-an-older-card.audit.test.ts"
+  ],
+  "row": "RED 7 a hole picked up on the match"
+ },
+ {
+  "what": "TSFC: An emptied card stops the draw",
+  "file": "src/lib/services/league-side-card.ts",
+  "from": "cards.filter((c) => !blank(c))",
+  "to": "[...cards]",
+  "audit": [
+   "src/lib/__tests__/a-league-draw-over-an-older-card.audit.test.ts"
+  ],
+  "row": "CONTROL an emptied card in a week not drawn"
+ },
+ {
+  "what": "TSFC: The draw's refusal reads out one card of four",
+  "file": "src/lib/services/league-side-card.ts",
+  "from": ".map(readOut).join(\"; \")",
+  "to": ".slice(0, 1).map(readOut).join(\"; \")",
+  "audit": [
+   "src/lib/__tests__/a-league-draw-over-an-older-card.audit.test.ts"
+  ],
+  "row": "RED 9b two pairs' four older cards"
+ },
+ {
+  "what": "TSFC: The draw is refused over a card and does not say which screen clears it",
+  "file": "src/lib/services/league-side-card.ts",
+  "from": "${CLEAR_THEM} draw again,",
+  "to": "Draw again,",
+  "audit": [
+   "src/lib/__tests__/a-league-draw-over-an-older-card.audit.test.ts"
+  ],
+  "row": "RED 9 a week not drawn"
+ },
+ {
+  "what": "TSFC: The card of a club that rests stops the other clubs' draw",
+  "file": "src/app/actions/league.ts",
+  "from": "plan.draws.flatMap((d) => d.clubs.flatMap(plan.pairsOf))",
+  "to": "(await tx.team.findMany({ where: { eventId, stageId }, select: { id: true } })).map((t) => t.id)",
+  "audit": [
+   "src/lib/__tests__/a-league-draw-over-an-older-card.audit.test.ts"
+  ],
+  "row": "CONTROL three clubs, and the one that rests"
+ },
+ {
+  "what": "TSFC: A meeting under way is listed, and its scores are cleared for nothing",
+  "file": "src/app/actions/league.ts",
+  "from": "plan.draws.flatMap((d) => d.clubs.flatMap(plan.pairsOf))",
+  "to": "(await tx.team.findMany({ where: { eventId, stageId }, select: { id: true } })).map((t) => t.id)",
+  "audit": [
+   "src/lib/__tests__/a-league-draw-over-an-older-card.audit.test.ts"
+  ],
+  "row": "RED 9c the week drawn again with another meeting scored"
+ },
+ {
+  "what": "TSFC: The week is drawn over the older card of a pair that gets no match",
+  "file": "src/app/actions/league.ts",
+  "from": "plan.draws.flatMap((d) => d.clubs.flatMap(plan.pairsOf))",
+  "to": "plan.draws.flatMap((d) => d.matches.flat())",
+  "audit": [
+   "src/lib/__tests__/a-league-draw-over-an-older-card.audit.test.ts"
+  ],
+  "row": "RED a pair left over"
+ },
+ {
+  "what": "TSFC: With league scoring off a draw is refused in a sentence that names no week",
+  "file": "src/lib/services/league-side-card.ts",
+  "from": "return week && list ?",
+  "to": "return list ?",
+  "audit": [
+   "src/lib/__tests__/a-league-draw-over-an-older-card.audit.test.ts"
+  ],
+  "row": "CONTROL league scoring off"
+ },
+ {
+  "what": "TSFC: The meeting with a pick-up alone is drawn again, and stops the others' draw",
+  "file": "src/lib/services/league-week.ts",
+  "from": "keeping([...week.underWay, ...week.pickedUp])",
+  "to": "keeping([...week.underWay])",
+  "audit": [
+   "src/lib/__tests__/a-league-draw-over-an-older-card.audit.test.ts"
+  ],
+  "row": "RED 7a four clubs"
+ },
+ {
+  "what": "TSFC: A pick-up on an older card, under no match, keeps the meeting",
+  "file": "src/lib/services/league-week.ts",
+  "from": "marks: c.pickedUp }) && matches.some((m) => m.id === c.matchId))",
+  "to": "marks: c.pickedUp }))",
+  "audit": [
+   "src/lib/__tests__/a-league-draw-over-an-older-card.audit.test.ts"
+  ],
+  "row": "CONTROL 7c four clubs"
+ },
+ {
+  "what": "TSFC: With no other meeting left to draw, the press says pairs are needed and not that a hole is picked up",
+  "file": "src/lib/services/league-week.ts",
+  "from": "others.open.length > 0 ? others : keeping([...week.underWay])",
+  "to": "others",
+  "audit": [
+   "src/lib/__tests__/a-league-draw-over-an-older-card.audit.test.ts"
+  ],
+  "row": "RED 7 a hole picked up on the match"
+ },
+ {
+  "what": "TSFC: With no other meeting left to draw, the scores of the meeting that stands are read out to be cleared",
+  "file": "src/lib/services/league-week.ts",
+  "from": "others : keeping([...week.underWay])",
+  "to": "others : keeping([])",
+  "audit": [
+   "src/lib/__tests__/a-league-draw-over-an-older-card.audit.test.ts"
+  ],
+  "row": "RED 9c the week drawn again with another meeting scored"
+ },
+ {
+  "what": "TSFC: A meeting recorded as one neither pair came to is drawn again",
+  "file": "src/lib/services/league-week.ts",
+  "from": "[...begun, ...week.recorded]",
+  "to": "begun",
+  "unit": [
+   "src/lib/__tests__/a-meeting-later-in-the-week.test.ts"
+  ],
+  "row": "keeps a meeting recorded as one neither pair came to"
+ },
+ {
+  "what": "SBF1: A card its player walked off with, or one ruled out, wins skins on the board",
+  "file": "src/lib/services/points-standings.ts",
+  "from": "aLeaversCardCounts(p.status, byPlayer.get(p.id) ?? [], holeCount)",
+  "to": "true",
+  "audit": [
+   "src/lib/__tests__/a-skins-pick-up-settles.audit.test.ts"
+  ]
+ },
+ {
+  "what": "SBF1: A nine-hole card is asked for eighteen scores, so a finished leaver is off the board",
+  "file": "src/lib/services/points-standings.ts",
+  "from": "byPlayer.get(p.id) ?? [], holeCount)",
+  "to": "byPlayer.get(p.id) ?? [], 18)",
+  "audit": [
+   "src/lib/__tests__/a-skins-pick-up-settles.audit.test.ts"
+  ]
+ },
+ {
+  "what": "SBF1: A finished player put back on the waiting list is off the board and still paid",
+  "file": "src/lib/services/points-standings.ts",
+  "from": "where: { eventId },\n      select: { id: true, name: true, status: true },",
+  "to": "where: { eventId, status: { in: [\"confirmed\", \"withdrawn\"] } },\n      select: { id: true, name: true, status: true },",
+  "audit": [
+   "src/lib/__tests__/a-skins-pick-up-settles.audit.test.ts"
+  ]
+ },
+ {
+  "what": "SBF1: A player who withdrew is priced off 0 on the board",
+  "file": "src/lib/services/points-standings.ts",
+  "from": "where: { eventId },\n      select: { ...FIELD_PLAYER, status: true },",
+  "to": "where: { eventId, status: \"confirmed\" },\n      select: { ...FIELD_PLAYER, status: true },",
+  "audit": [
+   "src/lib/__tests__/board-handicaps.audit.test.ts"
+  ]
+ },
+ {
+  "what": "SBF1: A player who withdrew moves everybody's strokes",
+  "file": "src/lib/services/points-standings.ts",
+  "from": "field: players.filter((p) => p.status === \"confirmed\")",
+  "to": "field: players",
+  "audit": [
+   "src/lib/__tests__/board-handicaps.audit.test.ts"
+  ]
+ },
+ {
+  "what": "SBF1: Names of people with no card in the round go out with the board",
+  "file": "src/lib/services/points-standings.ts",
+  "from": "players.filter((p) => byPlayer.has(p.id)).map((p) => [p.id, p.name])",
+  "to": "players.map((p) => [p.id, p.name])",
+  "audit": [
+   "src/lib/__tests__/board-handicaps.audit.test.ts"
+  ]
+ }
+]
