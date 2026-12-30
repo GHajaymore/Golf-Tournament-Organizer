@@ -76,7 +76,8 @@ test("Make results final over an open round names the card with a hole missing, 
       await complete.click();
       await box.getByRole("button", { name: "Complete anyway" }).click();
       await expect.poll(() => statusOf(day), { timeout: 30_000, message: "Complete anyway did not complete it" }).toBe("completed");
-      expect(await roundClosed(day.round1), "the box said the round closes, and it did not").toBe(true);
+      // The press writes the result first and closes the round just after, so the round is waited for as the result is.
+      await expect.poll(() => roundClosed(day.round1), { timeout: 20_000, message: "the box said the round closes, and it did not" }).toBe(true);
     });
   } finally {
     await dropClub(mark);
