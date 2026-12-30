@@ -591,6 +591,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "You see the field's games, your group's and your own.",
       "Starting a side game? You're in it. Your {organizer} adds the rest.",
       "Your group already has that game? Change it on Side games.",
+      "Everyone in a game? After its first score, only your {organizer} changes that.",
       "Low gross and low net wait until the results are published.",
       "Only people playing in the event can add a cost.",
       "A card in dispute holds its games until it is settled.",

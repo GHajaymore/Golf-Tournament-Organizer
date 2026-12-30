@@ -25,6 +25,8 @@ import { money } from "@/lib/domain/money-format";
 import { oneId } from "@/lib/domain/one-id";
 import { isMatch } from "@/lib/tournament-shape";
 import { currencyForEvent } from "@/lib/services/organization";
+import { enteredCardCount } from "@/lib/services/round-cards";
+import { GAME_HAS_STARTED } from "@/lib/domain/pot-entry";
 
 /**
  * The side bets the cards settle: low gross, low net, birdies, eagles, Nassau.
@@ -630,8 +632,10 @@ export async function requestSideGameEntry(
    * `requestContestEntry`.
    */
   if (game.entryMode === "opt-out") {
+    const started = session.role === "player" && (await enteredCardCount(session.eventId, game.stageId)) > 0;
     if (join) {
       if (existing?.excluded) {
+        if (started) return { ok: false, error: GAME_HAS_STARTED };
         await prisma.sideGameEntry.delete({ where: { id: existing.id } });
         await logAudit(session.eventId, "sidegame.request", `${me.name} opted back into ${game.kind}`);
       }
@@ -641,6 +645,7 @@ export async function requestSideGameEntry(
     if (existing?.confirmed && !existing.excluded) {
       return { ok: false, error: "The organizer has your money for this one — ask them to take you out." };
     }
+    if (started && !existing?.excluded) return { ok: false, error: GAME_HAS_STARTED };
     await prisma.sideGameEntry.upsert({
       where: { sideGameId_playerId: { sideGameId, playerId: me.id } },
       update: { excluded: true, confirmed: false },

@@ -15,11 +15,13 @@ import { contestsToConfirmAgain } from "@/lib/services/confirm-again";
 import { CONTEST_WINNERS } from "@/lib/domain/confirm-again";
 import { namesTouched, samePeople, shownLists, shownWinners, type PotPress, type WinnersPress } from "@/lib/domain/who-is-in";
 import { outOfThePotSince, winnersNamedSince, wonSinceStaysIn } from "@/lib/domain/seen-figure";
-import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "@/lib/services/round-cards";
+import { enteredCardCount, EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "@/lib/services/round-cards";
 import { inFieldOrder, outOfThePot, wonUnseen } from "@/lib/services/contest-winners";
 import { money } from "@/lib/domain/money-format";
 import { oneId } from "@/lib/domain/one-id";
 import { stakeFromTheFieldRefusal } from "@/lib/services/game-people";
+import { contestStatesFor } from "@/lib/services/expenses";
+import { GAME_HAS_STARTED } from "@/lib/domain/pot-entry";
 import { currencyForEvent } from "@/lib/services/organization";
 
 /**
@@ -352,7 +354,7 @@ export async function requestContestEntry(contestId: string, join: boolean): Pro
 
   const contest = await prisma.contest.findFirst({
     where: { id: contestId, eventId: session.eventId },
-    select: { id: true, name: true, entryMode: true },
+    select: { id: true, name: true, entryMode: true, stageId: true, entrants: { where: { won: true }, select: { playerId: true } } },
   });
   if (!contest) return { ok: false, error: "That game isn't in this tournament." };
 
@@ -382,10 +384,16 @@ export async function requestContestEntry(contestId: string, join: boolean): Pro
    * decision about money and is left to the organizer.
    */
   if (contest.entryMode === "opt-out") {
+    // Its round's first score, anybody's (the tournament's, for a contest across all of it), or a contest no longer open.
+    const started =
+      session.role === "player" &&
+      ((await enteredCardCount(session.eventId, contest.stageId)) > 0 ||
+        (await contestStatesFor(session.eventId))({ ...contest, winnerIds: contest.entrants.map((e) => e.playerId) }) !== "open");
     if (join) {
       // Already in — the only thing that can be keeping them out is an
       // exclusion, so clear it. Nothing else to write.
       if (existing?.excluded) {
+        if (started) return { ok: false, error: GAME_HAS_STARTED };
         await prisma.contestEntry.delete({ where: { id: existing.id } });
         await logAudit(session.eventId, "contest.request", `${me.name} opted back into ${contest.name}`);
       }
@@ -395,6 +403,7 @@ export async function requestContestEntry(contestId: string, join: boolean): Pro
     if (existing?.confirmed && !existing.excluded) {
       return { ok: false, error: "The organizer has your money for this one — ask them to take you out." };
     }
+    if (started && !existing?.excluded) return { ok: false, error: GAME_HAS_STARTED };
     await prisma.contestEntry.upsert({
       where: { contestId_playerId: { contestId, playerId: me.id } },
       update: { excluded: true, confirmed: false },
