@@ -177,7 +177,35 @@ describe("Publish to players over moves that are not saved", () => {
     moves(screen, "A", 2);
     expect(screen.text(), "CONTROL: the move is on the screen and not stored").toContain("1 change not saved yet.");
     expect(box(screen)).toMatch(SAYS_NOT_SAVED);
+    expect(box(screen)).toContain("Somebody has no group, so publishing does not save the changes on your screen. To keep them, press Cancel and save them first.");
     expect(publish, "said before the press").not.toHaveBeenCalled();
+    screen.close();
+  });
+  it("a later round nobody has drawn: the groups on the screen are the screen's own, and the box does not ask her to save them", async () => {
+    const screen = await pressable(both({ stageId: "s2", isRound1: false }));
+    expect(order(screen), "CONTROL: a draw is on the screen").toHaveLength(12);
+    expect(box(screen)).not.toMatch(SAYS_NOT_SAVED);
+    screen.close();
+  });
+  it("RED R6: a move on a later round is not saved: the box says so, and no more once the move is cancelled or the screen is left", async () => {
+    const LATER = "Publishing does not save the changes on your screen. To keep them, press Cancel and save them first.";
+    const round2 = { ...stored(groupsOf("ABCD", "EFG", "IJKL", "H"), FIRST_STAMP), stageId: "s2", isRound1: false };
+    const publishBox = <LaunchConfirm summary={summary} launchOpen={launchOpen} lists={lists} drawn={{ stageId: "s1", launchOpen, lists }} onClose={() => {}} />;
+    const on = (tab: string) => <>{tab === "tee times" && maker({ canMove: true, ...round2 })}{publishBox}</>;
+    const screen = await pressable(on("tee times"));
+    expect(box(screen), "CONTROL: nothing moved").not.toMatch(SAYS_NOT_SAVED);
+    moves(screen, "H", 1);
+    expect(screen.text(), "CONTROL: the move is on the screen and not stored").toContain("1 change not saved yet.");
+    expect(box(screen)).toContain(LATER);
+    expect(box(screen)).not.toContain("Somebody has no group");
+    // The bar's own Cancel is drawn above the box's.
+    screen.press(screen.find("the bar's Cancel", (x) => x.props.role === "region").all().find((x) => x.nodeName === "BUTTON" && x.textContent.trim() === "Cancel")!);
+    expect(box(screen), "the move is cancelled").not.toMatch(SAYS_NOT_SAVED);
+    moves(screen, "H", 1);
+    expect(box(screen)).toContain(LATER);
+    screen.show(on("home"));
+    await act(async () => {});
+    expect(box(screen), "she has left the Tee times screen").not.toMatch(SAYS_NOT_SAVED);
     screen.close();
   });
 });
