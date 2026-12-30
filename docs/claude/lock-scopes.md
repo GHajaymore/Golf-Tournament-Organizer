@@ -97,10 +97,40 @@ contest's winner go back on one ruling only, their own winner's disqualification
 (`takeBackAwardsIfChanged`, which compares the round before and after, so an unchanged save takes nothing back), a concession, and a score sent from a player’s round code, whose round is open while a knockout decided in its Final has had its prizes given (the player is never told his score was not saved: what could not be taken back goes on the record). The award and the write that moves it are one transaction (`takeBackAwardsWith`): both happen or neither does. The only player of a flight recorded as its winner asks again the prizes for 1st that somebody else holds, and no others (`takeBackFirstPrizes`). Nothing about money locks at launch. TourneyHQ still
 only records money and never moves it (hard rule 7).
 
+**What a round's prizes stand on** (27 Dec 2026, rows N6 and M4) is one snapshot, `resultsUnderAwards`: its cards, its matches, the card it
+is scored on as resolved (`scoringCardOf`, pars and stroke index) and what each scoring player plays off in it (the round's stored handicap
+rows). So two corrections that move a net result with no stroke moving take the prizes back as a corrected stroke does: a course card
+corrected and re-scored (`writeScoringCard` asks every scored round the new card reaches, a match moved or not, with "the course card was
+corrected") and a committee's strokes corrected (`correctRoundStrokes`, "a player’s strokes for the round were corrected"). The test is
+"did anything the prize stood on change", never "did the winner change" (golf ruling of 27 Dec 2026, no. 4): a name, a yardage, a figure
+saved as it was, "Keep those results as they were", a completed or archived tournament and a round with no prize given take nothing back.
+Two answers are compared in one place, `sameResultsUnderAwards` (28 Dec 2026): a player the round had not frozen before the save is no
+change when a card's save freezes him, because the freeze writes down what he was already playing off, so a card saved again as it was
+in a round scored before its handicaps were stored takes nothing back; the committee's own figure is compared whether he was frozen or
+not. And a round holding matches only is scored on no card (`scoringCardOf` answers ""): a match is stored hole by hole and stands until
+it is worked again, so one that could not be worked just now, or that was tapped, keeps its prize, and the prize goes back when it moves.
+Both read what the prizes stood on BEHIND the lock an award waits for (the Event row: `FOR UPDATE` for the card, `FOR KEY SHARE` for the
+strokes), so an award given while the correction was reading is seen. Only a player with a score in the round has their handicap row in the
+snapshot of a round of individual cards: the first card of a round freezes every confirmed player, which is no correction.
+
+**Three doors beside those two (K3's one correction pass, 28 Dec 2026; the words are the Golf Product Lead's).**
+- **A round's scores cleared** (`clearRoundScores`): where anything was cleared, a selection or the whole round, `takeBackAwards` runs on
+  the clear's own transaction, under the Event lock it takes first, with "scores in the round were cleared". A prize measured on the
+  course stays, and no prize given writes nothing.
+- **An entry's handicap on a casual round** (`updateSignup`): a casual round lets the figure it froze go when the host corrects a handicap.
+  Once the round has a winner (`scoredAwardsStand`: a prize a score decides has a winner, or a champion is on the board) a different
+  figure is refused in words (`ROUND_HAS_A_WINNER`) and nothing is written; a name, or the same figure, is saved and the frozen figure
+  stays. The question, the entry's write and the un-freeze are one small transaction behind the Event lock, so an award landing at the
+  same moment waits and is then given on the figures it reads. A tournament's round is untouched: its frozen row is never rewritten.
+- **Which rounds a corrected card lists** (`roundsToWork`): a round with no match in it is listed only where its tournament is neither
+  completed nor a casual round, told apart by one read. A completed tournament is still named by the save, and one completed after
+  the list was made is caught there too.
+
 | Side | Action | Why |
 | --- | --- | --- |
 | offer (asks `money`) | `addPrize`, `updatePrize`, `removePrize`, `applyPrizeStructure` | the prize table |
 | offer | `setOnePrizePerPlayer`, `setPrizeCounts` | the one-prize rule |
+| offer, beside the flight's own lock | `renameGroup`, `renameFlight`, `renameCupTeam` | the words of a prize on offer, so `money` is asked only where a prize line takes the new name (`renameFlightAndPrizes`, `services/prize-lines-follow-a-flight.ts`), and again inside the write |
 | offer | `addContest`, `removeContest` | a contest's definition |
 | offer | `saveSkinsPot`, `removeSkinsPot` | a pot's definition and stake; a start asks `money` as "start a skins game", a change as "change a skins game" |
 | offer | `saveSideGame`, `removeSideGame` | a side game's definition and stake; a start asks `money` as "start a side game", a change as "change a side game" |

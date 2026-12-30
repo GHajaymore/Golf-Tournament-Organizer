@@ -648,6 +648,8 @@ export const FULL_ONLY = [
   "e2e/prize-amounts-keep-what-was-typed.spec.ts",
   // A prize goes to whoever the result says (a Final, a cup session, a flight over two courses), and its line follows its flight.
   "e2e/prize-lines-by-the-result.spec.ts",
+  // 28 Dec: a card corrected on Score entry after the round is closed: the scored prizes ask for their winner again, nearest the pin stands, and the list is in the corrected order.
+  "e2e/a-card-corrected-after-close-takes-the-prize-back.spec.ts",
   // 20 Dec: the phone turned while a prize amount is typed: both layouts show what was typed, stored or said, and the old amount is never sent.
   "e2e/a-prize-amount-typed-as-the-phone-is-turned.spec.ts",
   "e2e/prizes.spec.ts",

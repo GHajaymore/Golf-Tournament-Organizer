@@ -27,7 +27,9 @@ import { stakesInHand, THE_POT, THE_POT_NAME } from "../domain/pot-in-hand";
 import { BOARDS_NEED_AN_INDEX_FROM, completedBefore, SIDE_GAME_RULES_FROM } from "../domain/rule-dates";
 import { netSkinsRefusedWords, whyNoStrokes, type GameNotWorkedOut } from "../domain/board-without-an-index";
 import type { CourselessReader } from "../domain/round-without-a-course";
-import { roundKicker, roundLabel } from "../domain/round-label";
+import { roundKicker, roundLabel, roundNumber, roundWordFor } from "../domain/round-label";
+import { leagueOf } from "../domain/league-of";
+import { notCountedYet, waitsForTheClose } from "../domain/pot-waits";
 import { courseModeOf } from "../domain/venue";
 import { isFinished } from "../domain/lifecycle-state";
 import { isMatch, signsCards } from "../tournament-shape";
@@ -777,6 +779,16 @@ export interface SkinsSeasonRow {
  * a week already settled cannot change because a later one was played.
  */
 export async function skinsSeasonFor(eventId: string): Promise<SkinsSeasonRow[]> {
+  return (await skinsSeasonSaid(eventId)).rows;
+}
+
+/**
+ * THE SEASON'S SKINS, AND WHICH WEEKS IT HAS LEFT OUT FOR WANT OF A CLOSE (row M13). A week with every hole in whose pot waits
+ * only for the round to be closed is in no total below, and the table said nothing of it: `notCounted` is the one line that
+ * does ("Not counted yet: Week 3 and Week 5. They are not closed."), or "" when no such week is left out. Words only: the
+ * totals are the settled weeks', exactly as before. The rounds are read for their numbers only when a week is left out.
+ */
+export async function skinsSeasonSaid(eventId: string): Promise<{ rows: SkinsSeasonRow[]; notCounted: string }> {
   const pots = await prisma.skinsPot.findMany({
     // THE CLUB'S POTS ONLY.
     //
@@ -794,7 +806,7 @@ export async function skinsSeasonFor(eventId: string): Promise<SkinsSeasonRow[]>
     // which for a season total is money that never appears.
     select: { stageId: true, net: true, scope: true },
   });
-  if (pots.length === 0) return [];
+  if (pots.length === 0) return { rows: [], notCounted: "" };
 
   const weeks = await Promise.all(
     pots.map((p) =>
@@ -824,7 +836,19 @@ export async function skinsSeasonFor(eventId: string): Promise<SkinsSeasonRow[]>
     }
   }
 
-  return [...totals.entries()]
+  const rows = [...totals.entries()]
     .map(([playerId, t]) => ({ playerId, name: nameById[playerId] ?? "—", ...t }))
     .sort((a, b) => b.netCents - a.netCents || a.name.localeCompare(b.name));
+
+  const leftOut = pots.filter((_, i) => {
+    const week = weeks[i];
+    return !!week && !!week.result?.provisional && !week.notWorkedOut && waitsForTheClose(week);
+  });
+  if (leftOut.length === 0) return { rows, notCounted: "" };
+  const [event, stages] = await Promise.all([
+    prisma.event.findUnique({ where: { id: eventId }, select: { playKind: true, leaguePoints: true, attendanceMode: true } }),
+    prisma.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: { id: true, type: true, position: true } }),
+  ]);
+  const numbers = leftOut.map((p) => roundNumber(stages, p.stageId)).filter((n) => n > 0);
+  return { rows, notCounted: notCountedYet(roundWordFor(stages, !!event && leagueOf(event)), numbers) };
 }

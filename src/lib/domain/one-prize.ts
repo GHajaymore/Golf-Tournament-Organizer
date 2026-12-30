@@ -21,6 +21,9 @@
  */
 
 import { placeTexts } from "@/lib/domain/flight-places";
+import { prizeBasis, type PrizeNames } from "./prize-line";
+
+export { looksLikeSkillPrize, measuredOnTheCourse } from "./skill-prize";
 
 export interface PrizeHolding {
   id: string;
@@ -37,32 +40,11 @@ export const ONE_PRIZE_HELP =
 export const COUNTS_LABEL = "Counts toward one prize per player";
 
 /**
- * Whether a name reads as a SKILL prize rather than a placing one — the default
- * for a line typed by hand, which the organizer can switch on the row.
- *
- * Kept narrow on purpose. A wrong "skill" lets a player take two placing
- * prizes without anybody choosing it; a wrong "placing" is refused on the
- * screen, where the switch beside it is the remedy.
+ * Whether a line's name says it is a GROSS prize — which is decided first. Asked of the one reader of it (`prizeBasis`), which
+ * needs the event's own names: "Gross division — Winner" is the Gross division's prize and is not for a gross score.
  */
-export function looksLikeSkillPrize(category: string): boolean {
-  // "Twos", never "two": "Day two winner" is a placing prize.
-  return measuredOnTheCourse(category) || /\btwos\b|\bhole[\s-]in[\s-]one\b/.test(category.toLowerCase());
-}
-
-/** The skill prizes MEASURED on the course (nearest the pin, longest drive): no card decides one, unlike the twos. */
-export function measuredOnTheCourse(category: string): boolean {
-  const c = category.toLowerCase();
-  return (
-    /\b(nearest|closest)\b.*\b(pin|hole|flag)\b/.test(c) ||
-    /\bkp\b|\bntp\b|\bctp\b/.test(c) ||
-    /\b(longest|straightest)\s+(drive|putt)\b/.test(c) ||
-    /\blong\s+drive\b/.test(c)
-  );
-}
-
-/** Whether a line's name says it is a GROSS prize — which is decided first. */
-export function isGrossPrize(category: string): boolean {
-  return /\bgross\b/i.test(category) && !/\bnet\b/i.test(category);
+export function isGrossPrize(category: string, names: PrizeNames): boolean {
+  return prizeBasis(category, names) === "gross";
 }
 
 /**
@@ -92,6 +74,8 @@ export function onePrizeRefusal(input: {
   prizeId: string;
   playerId: string;
   playerName: string;
+  /** The event's own names, for which of the two prizes is a gross one. */
+  names: PrizeNames;
 }): string | null {
   if (!input.on || !input.playerId) return null;
   const prize = input.prizes.find((p) => p.id === input.prizeId);
@@ -99,7 +83,7 @@ export function onePrizeRefusal(input: {
   const held = otherPrizeHeld(input.prizes, input.prizeId, input.playerId);
   if (!held) return null;
   const who = input.playerName || "That player";
-  if (isGrossPrize(prize.category) && !isGrossPrize(held.category)) {
+  if (isGrossPrize(prize.category, input.names) && !isGrossPrize(held.category, input.names)) {
     return `${who} already has ${held.category}. This tournament gives one prize per player, gross first — clear ${held.category} to give ${prize.category} here, or choose the next player.`;
   }
   return `${who} already has ${held.category}. This tournament gives one prize per player — choose the next player.`;
@@ -148,9 +132,9 @@ export function onePrizeTickRefusal(prizes: PrizeHolding[], nameOf: (playerId: s
  * final report and the player's list read in the committee's order.
  * With the rule off the list is returned as it came.
  */
-export function awardOrder<T extends { category: string; counts: boolean }>(prizes: T[], on: boolean): T[] {
+export function awardOrder<T extends { category: string; counts: boolean }>(prizes: T[], on: boolean, names: PrizeNames): T[] {
   if (!on) return prizes;
-  const rank = (p: T) => (!p.counts ? 2 : isGrossPrize(p.category) ? 0 : 1);
+  const rank = (p: T) => (!p.counts ? 2 : isGrossPrize(p.category, names) ? 0 : 1);
   return prizes.map((p, i) => ({ p, i })).sort((a, b) => rank(a.p) - rank(b.p) || a.i - b.i).map((x) => x.p);
 }
 

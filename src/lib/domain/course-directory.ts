@@ -1,5 +1,5 @@
 import { cardProblems } from "./venue";
-import { needsStrokeIndex } from "./card-trust";
+import { needsStrokeIndex } from "./no-stroke-index";
 import { implausibleCard } from "./scorecard-parse";
 import { holesPlayed } from "./handicap";
 

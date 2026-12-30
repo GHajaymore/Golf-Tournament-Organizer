@@ -63,7 +63,7 @@ const { applySourceCard, nameMatchVenue, saveClubCourse, saveTee } = await impor
 const { saveCustomCourse } = await import("@/app/actions/tournament");
 const { loadEventStateUncached } = await import("@/lib/services/tournament");
 const { directorySourceUrl } = await import("@/lib/domain/course-directory");
-const { afterKeepWords, cannotKeepWords, leftAsTheyWereWords, notFinishedWords, staysWords } = await import("@/lib/domain/card-corrected-words");
+const { afterKeepWords, cannotKeepWords, leftAsTheyWereWords, notFinishedWords, sideGamesMovedOnRecord, sideGamesMovedWords, staysWords } = await import("@/lib/domain/card-corrected-words");
 const { recentChanges } = await import("@/lib/services/recent-changes");
 const { saw } = await import("./a-press-says-what-it-saw");
 const { noticeSaveShows } = await import("./the-notice-take-shows");
@@ -492,6 +492,13 @@ describe("a stroke index corrected under matches scored from cards, and re-score
     );
     expect(after(over("zz Autumn Cup", "no-card", "archived"))).toContain("zz Autumn Cup is archived. Its match results stay as they were.");
     expect([notFinishedWords({}, "Save course"), leftAsTheyWereWords({})]).toEqual(["", ""]);
+  });
+
+  it("settled side games that came out differently are counted and their tournament named, one game and several", () => {
+    expect(sideGamesMovedWords("zz Spring Medal", 1)).toBe("1 side game in zz Spring Medal came out differently. Open its Winners & money to see what is left to pay.");
+    expect(sideGamesMovedWords("zz Spring Medal", 2)).toBe("2 side games in zz Spring Medal came out differently. Open its Winners & money to see what is left to pay.");
+    expect(sideGamesMovedOnRecord(1)).toBe("The course card was corrected; 1 side game was worked out again and came out differently");
+    expect(sideGamesMovedOnRecord(3)).toBe("The course card was corrected; 3 side games were worked out again and came out differently");
   });
 
   it("the question says why a card cannot be kept, each tournament under its own reason", () => {
