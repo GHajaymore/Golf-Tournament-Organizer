@@ -309,6 +309,10 @@ export const AREAS = {
       // R12: a round is closed where the cards are (the entry page has no area of its own), at a club a day ahead of the server's.
       "e2e/closed-round-refuses-a-tap.spec.ts",
       "e2e/closing-a-round-where-the-cards-are.spec.ts",
+      // 29 Dec 2026, the January score release: what a hole with no score costs, on the row of the card to be approved, open and closed.
+      "e2e/a-hole-with-no-score-says-its-cost.spec.ts",
+      // The same release: the question before a close and before the results are final names the cards it closes over.
+      "e2e/a-close-names-the-cards-it-closes-over.spec.ts",
       // B113: a round nobody has played is asked before it closes, and a match round counts matches.
       "e2e/closing-a-round-nobody-has-played.spec.ts",
       "e2e/closing-team-cup-and-tap-rounds.spec.ts",

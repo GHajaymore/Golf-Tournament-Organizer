@@ -348,7 +348,14 @@ describe("a round stopped by rain with cards in it, and a cut that counts it (re
   it("finished as told, Round 2 asks before it sends a and b; by the way out in the words, c and d go through", async () => {
     rained();
     expect(error(await close("r2"))).toMatch(/^Finish Round 1 first\..*If Round 1 will not count, clear its scores on Score entry instead/);
-    expect((await setRoundClosed("r1", true)).ok).toBe(true);
+    // No cut comes straight after Round 1, so its own close names the two cards with holes missing and asks (the January
+    // score release, 28 Dec 2026). She reads it and says yes: the way out below is what this row is about.
+    expect(await setRoundClosed("r1", true)).toEqual({
+      ok: false,
+      needsUnsignedConfirm: true,
+      error: "zz c’s and zz d’s cards have holes with no score, so those players will have no place in Round 1. Close Round 1 anyway?",
+    });
+    expect((await setRoundClosed("r1", true, true)).ok).toBe(true);
     expect(await setRoundClosed("r2", true)).toEqual({ ok: false, needsUnsignedConfirm: true, error: `${ONE} Finish the round and make the cut anyway?` });
     expect([F.holders("r3"), F.row("Stage", "r2").closedAt ?? null], "asked, and nothing written").toEqual([[], null]);
 

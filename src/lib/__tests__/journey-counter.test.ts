@@ -114,6 +114,83 @@ describe("the journey counter", () => {
     expect(lines.join("\n")).not.toContain("zz-secret");
   });
 
+  it("the page a walk begins on, saying its own address again as it wakes, is not a visit: before the count starts or after", async () => {
+    const walked = async (wakes: "never" | "before start" | "after start") => {
+      const { page, go, control } = fakePage();
+      go("http://x.test/dashboard?bust=1");
+      const walk = journey(page as never, "secretary-run-day");
+      if (wakes === "before start") go("http://x.test/dashboard?bust=1");
+      walk.start();
+      if (wakes === "after start") go("http://x.test/dashboard?bust=1");
+      await walk.press(control() as never, "“Open score entry”");
+      go("http://x.test/entry");
+      await walk.press(control() as never, "“Home” in the menu");
+      go("http://x.test/dashboard");
+      return walk.figures("phone");
+    };
+    for (const wakes of ["never", "before start", "after start"] as const) {
+      expect(await walked(wakes), `the page woke: ${wakes}`).toMatchObject({ route: ["/entry", "/dashboard"], screens: 2, visits: 2, returns: 0 });
+    }
+  });
+
+  it("a page the person is sent to, or sent back to, is still a visit when the walk began on a page already open", async () => {
+    const { page, go, control } = fakePage();
+    go("http://x.test/dashboard");
+    const walk = journey(page as never, "secretary-run-day");
+    walk.start();
+    go("http://x.test/choose"); // sent on before any press
+    go("http://x.test/dashboard"); // and back
+    await walk.press(control() as never, "“Open score entry”");
+    go("http://x.test/entry");
+    go("http://x.test/dashboard"); // an extra visit after a press
+    go("http://x.test/entry");
+    expect(walk.route).toEqual(["/choose", "/dashboard", "/entry", "/dashboard", "/entry"]);
+  });
+
+  /* QA's conditions on the rule above (29 Dec 2026), a row for each. */
+  type Walk = ReturnType<typeof journey>;
+  type Control = ReturnType<ReturnType<typeof fakePage>["control"]>;
+  const ACTS: Array<[string, (walk: Walk, control: Control) => unknown]> = [
+    ["a press", (w, c) => w.press(c as never, "a control")],
+    ["a key", (w, c) => w.key(c as never, "Enter", "Enter")],
+    ["typing", (w, c) => w.type(c as never, "zz", "a box")],
+    ["a pick", (w, c) => w.pick(c as never, async () => {}, "a date")],
+    ["a choice", (w, c) => w.choose(c as never, "Stroke Play", "a list")],
+    ["a note", (w) => w.note("reads the screen")],
+  ];
+  it.each(ACTS)("condition 1: the first act ends it, and %s is one: the page's own address after it is a visit", async (_act, act) => {
+    const { page, go, control } = fakePage();
+    go("http://x.test/dashboard");
+    const walk = journey(page as never, "secretary-run-day");
+    walk.start();
+    go("http://x.test/dashboard");
+    expect(walk.route, "the page waking is counted").toEqual([]);
+    await act(walk, control());
+    go("http://x.test/dashboard");
+    expect(walk.route).toEqual(["/dashboard"]);
+  });
+
+  it("condition 2: before the first act a different page is a visit, and so is coming back from it", () => {
+    const { page, go } = fakePage();
+    go("http://x.test/dashboard");
+    const walk = journey(page as never, "secretary-run-day");
+    walk.start();
+    go("http://x.test/dashboard");
+    go("http://x.test/choose");
+    expect(walk.route).toEqual(["/choose"]);
+    go("http://x.test/dashboard");
+    expect(walk.figures("phone")).toMatchObject({ route: ["/choose", "/dashboard"], screens: 2, visits: 2, returns: 0 });
+  });
+
+  it("condition 3: a counter attached before the first page opens counts that page, once, before any act", () => {
+    const { page, go } = fakePage();
+    const walk = journey(page as never, "player-member");
+    walk.start();
+    go("http://x.test/me?bust=1");
+    go("http://x.test/me?bust=1"); // and as it wakes
+    expect(walk.route).toEqual(["/me"]);
+  });
+
   it("a box typed into with no name given is named by its placeholder, never by what was typed", async () => {
     const { page, go, control } = fakePage();
     const walk = journey(page as never, "secretary-first-event");

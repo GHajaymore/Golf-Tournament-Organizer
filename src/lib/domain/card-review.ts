@@ -18,7 +18,10 @@
  */
 
 import { filledHoles } from "./card-approval";
+import { byNameShown } from "./by-name-shown";
+import type { PointsTable } from "./card-points";
 import { cardRevision } from "./pending-card";
+import { MODIFIED_STABLEFORD_WORST } from "./stroke";
 import { plural } from "../format";
 
 export interface CardForReview {
@@ -46,6 +49,12 @@ export interface CardVerdict {
   /** Filled holes, for "14 of 18" in the UI. */
   filled: number;
   holes: number;
+  /**
+   * The holes of the round with no score, as places on the card (0-based, as scores are stored), in card order: what
+   * `filled` counts the rest of. The screen prints each through `holeNumber`, so a back nine's reads 10 to 18, and says
+   * what they cost (`shortCardCost`). REQUIRED, on an approved card too: approving a short card does not make it whole.
+   */
+  missing: number[];
 }
 
 export interface ApprovalReview {
@@ -75,6 +84,8 @@ export function reviewCards(cards: CardForReview[]): ApprovalReview {
 
   for (const c of cards) {
     const filled = filledHoles(c.strokes, c.holes);
+    // The same test `filledHoles` counts by, so "17 of 18" and the hole named beside it cannot disagree.
+    const missing = Array.from({ length: c.holes }, (_, i) => i).filter((i) => c.strokes[i] == null);
     const flag = (reason: ExceptionReason) =>
       exceptions.push({
         id: c.id,
@@ -83,6 +94,7 @@ export function reviewCards(cards: CardForReview[]): ApprovalReview {
         reason,
         filled,
         holes: c.holes,
+        missing,
       });
 
     if (c.status === "disputed") {
@@ -141,7 +153,52 @@ export function needsAttention(review: ApprovalReview): CardVerdict[] {
   };
   return review.exceptions
     .filter((e) => e.reason !== "already-approved")
-    .sort((a, b) => order[a.reason] - order[b.reason] || a.playerName.localeCompare(b.playerName));
+    .sort((a, b) => order[a.reason] - order[b.reason] || byNameShown(a.playerName, b.playerName));
+}
+
+/**
+ * THE CARDS ALREADY APPROVED, A TO Z AS SHOWN (ruling 5 of sheet h, 28 Dec 2026: "the same in the Check cards list, inside
+ * each group"). The folded list where Reopen lives; it came out in the order the cards were loaded, which nobody at the
+ * desk knows. `needsAttention` is the other group, by what is to be decided and then by the same order of names.
+ */
+export function approvedCards(review: ApprovalReview): CardVerdict[] {
+  return review.exceptions.filter((e) => e.reason === "already-approved").sort((a, b) => byNameShown(a.playerName, b.playerName));
+}
+
+/**
+ * WHAT A BLANK HOLE COSTS A CARD IN ITS ROUND: points on the round's Stableford table, the card's "total" in stroke
+ * play, or null where there is nothing to lose (skins, a Nassau: a blank there is an ordinary pick-up). Asked of the
+ * round by `blankHoleCostOf` (`domain/blank-hole-cost.ts`), said by `shortCardCost`.
+ */
+export type BlankHoleCost = PointsTable | "total" | null;
+
+/**
+ * WHAT A HOLE WITH NO SCORE COSTS, said under the player's name on the approval row, on an approved row too (ruling 1 of
+ * sheet h, 28 Dec 2026; the UX Writer's signed words, section 3). Approving says "this is the card he returned", not "it
+ * is complete", so the row says what the blank costs before anybody closes the round over it: in stroke play the card
+ * has no total (Rule 3.3c), in Stableford the hole counts 0 points (Rule 21.1). Every sentence of it is here.
+ *
+ * MODIFIED STABLEFORD IS NOT 0 (the code review's M1; Golf, sheet n, no. 5 and no. 6): a hole not holed out gets the worst
+ * result the table gives, 3 points OFF, once no more holes are coming (`blankHolePoints`). So the row says the figure and
+ * when it is taken: "once the round is closed" while it is open, and nothing after the figure in a round already over,
+ * where the board has taken it. The figure is the table's own (`MODIFIED_STABLEFORD_WORST`), with the true minus sign, as
+ * the working of a total prints it (`blanksCharged`).
+ *
+ * `missing`: the holes' NUMBERS as the card on that screen heads them (`holeNumber`), in card order. One, two or three
+ * are named; four or more are counted, as cards are, and the card itself shows which. None: "".
+ * `costs`: what a blank hole costs in this round (`blankHoleCostOf`); null says nothing.
+ * `over`: no more holes are coming, the round is closed or the tournament completed (`skinsRoundClosed`).
+ * Every argument REQUIRED.
+ */
+export function shortCardCost(missing: readonly number[], costs: BlankHoleCost, over: boolean): string {
+  const n = missing.length;
+  if (n === 0 || costs === null) return "";
+  const which =
+    n === 1 ? `Hole ${missing[0]} has` : n <= 3 ? `Holes ${missing.slice(0, -1).join(", ")} and ${missing[n - 1]} have` : `${n} holes have`;
+  if (costs === "total") return `${which} no score, so this card has no total.`;
+  const each = n === 1 ? "it" : "each";
+  if (costs === "standard") return `${which} no score, so ${each} counts 0 points.`;
+  return `${which} no score, so ${each} counts −${-MODIFIED_STABLEFORD_WORST} points${over ? "" : " once the round is closed"}.`;
 }
 
 export function approvalSummary(review: ApprovalReview): string {
