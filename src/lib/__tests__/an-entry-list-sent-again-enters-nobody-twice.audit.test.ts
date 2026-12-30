@@ -804,3 +804,27 @@ describe("a guest's line beside an entry of that name", () => {
     nothingWrong(wrong);
   });
 });
+
+describe("one person in twice, still so on live: K4-B takes `.fails` off", () => {
+  it("control: the same mark on both, in once", async () => {
+    const c = await started("one mark");
+    await send(csv(HEADS, line(`${MARK} Pat O'Brien`, x("12.4"))));
+    await send(csv(HEADS, line(`${MARK} Pat O'Brien`, x("12.4"))));
+    expect(await fieldOf(c)).toHaveLength(1);
+  });
+
+  it.fails("K4-B, due 11 Jan 2027: O'Brien with a straight mark, then with a curly one: in once", async () => {
+    const c = await started("two marks");
+    await send(csv(HEADS, line(`${MARK} Pat O'Brien`, x("12.4"))));
+    await send(csv(HEADS, line(`${MARK} Pat O\u2019Brien`, x("12.4"))));
+    expect(await fieldOf(c)).toHaveLength(1);
+  });
+
+  it.fails("K4-B, due 11 Jan 2027: in under his own ID with no email, then put on Members and ticked: in once", async () => {
+    const c = await started("ticked beside his own ID");
+    await prisma.player.create({ data: { eventId: c.eventId, name: TOM, ghin: "7001", handicap: 12.4, seed: 1, status: "confirmed" } });
+    const tom = await hold(prisma, c, { name: TOM, ghin: "7001", handicap: 12.4 });
+    await addMembersToEvent([tom]);
+    expect(await fieldOf(c)).toHaveLength(1);
+  });
+});
