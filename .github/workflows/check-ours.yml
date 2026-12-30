@@ -1,0 +1,43 @@
+name: Check (real rows)
+# Throwaway: one machine, the whole real-row suite of one finished change, before it takes a pull request's sixteen.
+# Put on a check/real-rows-* branch by run-real-rows.sh, never merged.
+on:
+  push:
+    branches: ["check/real-rows-*"]
+permissions:
+  contents: read
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tourneyhq_ci
+  PRISMA_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tourneyhq_ci
+  SHADOW_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tourneyhq_shadow
+  ADMIN_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+  NEXT_TELEMETRY_DISABLED: "1"
+  NODE_OPTIONS: --max-old-space-size=6144
+jobs:
+  rows:
+    name: Every real row
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: tourneyhq_ci
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+        ports:
+          - 5432:5432
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: The new and changed rows alone first
+        run: npx vitest run --config vitest.audit.config.ts src/lib/__tests__/a-card-changed-while-flagged.audit.test.ts src/lib/__tests__/a-certificate-is-a-press-on-every-hole.audit.test.ts src/lib/__tests__/a-cleared-round-asks-its-prizes-again.audit.test.ts src/lib/__tests__/a-completed-round-takes-no-card.audit.test.ts src/lib/__tests__/a-concession-and-a-typed-result-meet.audit.test.ts src/lib/__tests__/a-concession-is-not-lost-to-one-score.audit.test.ts src/lib/__tests__/a-corrected-card-and-a-closed-stableford.audit.test.ts src/lib/__tests__/a-corrected-card-says-which-side-games-moved.audit.test.ts src/lib/__tests__/a-cup-makes-its-teams.audit.test.ts src/lib/__tests__/a-draft-prints-round-its-empty-group.audit.test.ts src/lib/__tests__/a-figure-the-club-puts-there-is-a-write.audit.test.ts src/lib/__tests__/a-file-after-a-clear-starts-from-its-number.audit.test.ts src/lib/__tests__/a-file-of-cards-with-nothing-in-between-comes-in.audit.test.ts src/lib/__tests__/a-file-of-cards-writes-only-the-card-it-read.audit.test.ts src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts src/lib/__tests__/a-final-result-asks-first.audit.test.ts src/lib/__tests__/a-finished-match-off-the-tenth-stays-finished.audit.test.ts src/lib/__tests__/a-groups-game-stays-with-its-people-at-every-door.audit.test.ts src/lib/__tests__/a-held-door-and-the-test-key.audit.test.ts src/lib/__tests__/a-held-door-opened.audit.test.ts src/lib/__tests__/a-late-save-on-real-rows.audit.test.ts src/lib/__tests__/a-league-card-waits-for-its-draw.audit.test.ts src/lib/__tests__/a-league-draw-over-an-older-card.audit.test.ts src/lib/__tests__/a-league-is-decided-by-its-table.audit.test.ts src/lib/__tests__/a-match-off-the-tenth-is-over-on-every-screen.audit.test.ts src/lib/__tests__/a-match-result-is-a-card-of-its-length.audit.test.ts src/lib/__tests__/a-part-built-tee-sheet-is-not-shown.audit.test.ts src/lib/__tests__/a-pick-up-is-marked.audit.test.ts src/lib/__tests__/a-players-word-is-for-the-game-they-asked-into.audit.test.ts src/lib/__tests__/a-press-lands-on-the-event-it-shows.audit.test.ts src/lib/__tests__/a-private-board-is-private-everywhere.audit.test.ts src/lib/__tests__/a-prize-line-follows-two-desks.audit.test.ts src/lib/__tests__/a-prize-list-opened-changes-nothing.audit.test.ts src/lib/__tests__/a-redraw-keeps-a-group-game-with-its-people-controls.audit.test.ts src/lib/__tests__/a-redraw-keeps-a-group-game-with-its-people.audit.test.ts src/lib/__tests__/a-reopened-result-leaves-nothing-standing.audit.test.ts src/lib/__tests__/a-round-with-no-course-is-not-scored.audit.test.ts src/lib/__tests__/a-save-names-its-match.audit.test.ts src/lib/__tests__/a-side-is-stamped-at-its-first-score.audit.test.ts src/lib/__tests__/a-skins-pick-up-settles.audit.test.ts src/lib/__tests__/a-stake-is-taken-from-somebody-in-the-field.audit.test.ts src/lib/__tests__/a-team-round-imports-from-a-file.audit.test.ts src/lib/__tests__/a-tee-press-and-a-first-card-meet.audit.test.ts src/lib/__tests__/a-tee-sheet-stays-shown-while-a-group-is-out.audit.test.ts src/lib/__tests__/a-waiting-line-is-not-marked-settled.audit.test.ts src/lib/__tests__/an-alert-names-its-event.audit.test.ts src/lib/__tests__/an-entry-edit-leaves-a-prized-rounds-strokes.audit.test.ts src/lib/__tests__/an-imported-card-is-returned.audit.test.ts src/lib/__tests__/board-handicaps.audit.test.ts src/lib/__tests__/corrected-strokes-take-the-prize-back.audit.test.ts src/lib/__tests__/every-late-save-in-every-order.audit.test.ts src/lib/__tests__/imported-cards-score-the-match.audit.test.ts src/lib/__tests__/league-settings.audit.test.ts src/lib/__tests__/net-import-uses-the-round-card.audit.test.ts src/lib/__tests__/one-card-for-the-side-is-scored.audit.test.ts src/lib/__tests__/score-entry-and-league-settings-while-held.audit.test.ts src/lib/__tests__/scores-for-a-player-no-longer-in-the-group.audit.test.ts src/lib/__tests__/scores-go-in-card-by-card.audit.test.ts src/lib/__tests__/stored-results-give-the-strokes-for-the-pars.audit.test.ts src/lib/__tests__/stroke-cut-is-applied.audit.test.ts src/lib/__tests__/team-round-money-waits-for-the-close.audit.test.ts src/lib/__tests__/tee-sheet-change.audit.test.ts src/lib/__tests__/the-club-puts-an-entry-back.audit.test.ts src/lib/__tests__/the-knockout-draw-and-the-rounds-around-it.audit.test.ts src/lib/__tests__/the-knockout-draw-stays.audit.test.ts src/lib/__tests__/the-prize-picker-reads-a-tie-on-real-rows.audit.test.ts src/lib/__tests__/the-publish-door.audit.test.ts src/lib/__tests__/two-entries-at-one-address-start-a-game.audit.test.ts src/lib/__tests__/what-a-refused-publish-leaves-her-to-do.audit.test.ts 
+      - name: Test against real rows
+        run: npx vitest run --config vitest.audit.config.ts
