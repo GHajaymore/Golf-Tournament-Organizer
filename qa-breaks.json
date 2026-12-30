@@ -1,0 +1,139 @@
+[
+ {
+  "what": "34 R2: a refused save leaves the draw controls open over the new sheet",
+  "file": "src/components/FoursomeMaker.tsx",
+  "unit": [
+   "src/lib/__tests__/a-refused-save-shows-the-stored-sheet.test.tsx"
+  ],
+  "caughtBy": "RED R2, three rows",
+  "from": "    setShowDrawControls(!savedAt);\n",
+  "to": "    setShowDrawControls(true);\n"
+ },
+ {
+  "what": "55 a group of one is not said over the groups",
+  "file": "src/components/FoursomeMaker.tsx",
+  "from": "      {ofOne.map((line, i) => (",
+  "to": "      {ofOne.slice(0, 0).map((line, i) => (",
+  "audit": [
+   "src/lib/__tests__/what-a-refused-publish-leaves-her-to-do.audit.test.ts"
+  ],
+  "unit": [
+   "src/lib/__tests__/the-draw-saved-is-the-draw-on-screen.test.tsx"
+  ],
+  "caughtBy": "ALONE, and the row of the unsaved moves"
+ },
+ {
+  "what": "Publish this sheet is offered over changes not saved",
+  "file": "src/components/FoursomeMaker.tsx",
+  "from": "shown.source === \"saved\" && !unsavedMoves && (",
+  "to": "shown.source === \"saved\" && (",
+  "unit": [
+   "src/lib/__tests__/a-saved-sheet-is-published-as-it-stands.test.tsx"
+  ],
+  "row": "RED M3"
+ },
+ {
+  "what": "Publish this sheet is offered over changes not saved",
+  "file": "src/components/FoursomeMaker.tsx",
+  "from": "shown.source === \"saved\" && !unsavedMoves && (",
+  "to": "shown.source === \"saved\" && (",
+  "spec": "e2e/tee-sheet-moves.spec.ts",
+  "grep": "on a draft: a move takes Publish this sheet and its open box away",
+  "project": "small-phone",
+  "row": "on a draft: a move takes Publish this sheet and its open box away"
+ },
+ {
+  "what": "any refusal is wiped once somebody is placed, though it is still so",
+  "file": "src/components/FoursomeMaker.tsx",
+  "from": "owed < owedWas && saveError === unplacedRefusal(owedWas)",
+  "to": "owed < owedWas && unplacedRefusal(owedWas) !== \"\"",
+  "unit": [
+   "src/lib/__tests__/a-refused-save-shows-the-stored-sheet.test.tsx"
+  ],
+  "row": "RED R2"
+ },
+ {
+  "what": "the open publish box is left open by a move, and comes back after Cancel",
+  "file": "src/components/FoursomeMaker.tsx",
+  "from": "setMoves((all) => [...all, m]);\n    setConfirmPublishSaved(false);",
+  "to": "setMoves((all) => [...all, m]);",
+  "unit": [
+   "src/lib/__tests__/a-saved-sheet-is-published-as-it-stands.test.tsx"
+  ],
+  "row": "RED M4"
+ },
+ {
+  "what": "a draw saved from this screen is still called hers after a move",
+  "file": "src/components/FoursomeMaker.tsx",
+  "from": "!unsavedMoves && (shown.source === \"saved\" || sameSheet(previewSheet, savedSnapshot))",
+  "to": "(shown.source === \"saved\" && !unsavedMoves) || sameSheet(previewSheet, savedSnapshot)",
+  "unit": [
+   "src/lib/__tests__/a-saved-sheet-is-published-as-it-stands.test.tsx"
+  ],
+  "row": "RED M9"
+ },
+ {
+  "what": "BOX1: a later round's move is not said",
+  "file": "src/components/next/publish-draw.ts",
+  "from": "(f.isRound1 || f.sheetSaved) && !registersDraw(f)",
+  "to": "f.isRound1 && !registersDraw(f)",
+  "unit": [
+   "src/components/next/__tests__/publish-draw.test.ts"
+  ]
+ },
+ {
+  "what": "BOX2: the screen's own first draw is taken for her change",
+  "file": "src/components/next/publish-draw.ts",
+  "from": "(f.isRound1 || f.sheetSaved) && !registersDraw(f)",
+  "to": "!registersDraw(f)",
+  "unit": [
+   "src/components/next/__tests__/publish-draw.test.ts",
+   "src/lib/__tests__/a-refused-save-shows-the-stored-sheet.test.tsx"
+  ]
+ },
+ {
+  "what": "BOX3: said over a sheet already out",
+  "file": "src/components/next/publish-draw.ts",
+  "from": "return !f.eventPublished && !f.sheetPublished && f.drawOnScreen && !f.sameAsSaved && (",
+  "to": "return !f.eventPublished && f.drawOnScreen && !f.sameAsSaved && (",
+  "unit": [
+   "src/components/next/__tests__/publish-draw.test.ts"
+  ]
+ },
+ {
+  "what": "BOX4: the box asks for Round 1 only",
+  "file": "src/components/launch/LaunchConfirm.tsx",
+  "from": "{unsaved !== null && (",
+  "to": "{!!drawn && unsaved === drawn.stageId && (",
+  "unit": [
+   "src/lib/__tests__/a-refused-save-shows-the-stored-sheet.test.tsx"
+  ]
+ },
+ {
+  "what": "BOX5: a later round is told somebody has no group",
+  "file": "src/components/launch/LaunchConfirm.tsx",
+  "from": "{unsaved === drawn?.stageId ? \"Somebody has no group, so publishing\" : \"Publishing\"} does not",
+  "to": "Somebody has no group, so publishing does not",
+  "unit": [
+   "src/lib/__tests__/a-refused-save-shows-the-stored-sheet.test.tsx"
+  ]
+ },
+ {
+  "what": "BOX6: the screen never says a sheet is saved",
+  "file": "src/components/FoursomeMaker.tsx",
+  "from": "leavesUnsaved({ ...onScreen, sheetSaved: savedDraw })",
+  "to": "leavesUnsaved({ ...onScreen, sheetSaved: false })",
+  "unit": [
+   "src/lib/__tests__/a-refused-save-shows-the-stored-sheet.test.tsx"
+  ]
+ },
+ {
+  "what": "BOX7 (browser): the walk notices the box is silent over Round 2's move",
+  "file": "src/components/FoursomeMaker.tsx",
+  "from": "leavesUnsaved({ ...onScreen, sheetSaved: savedDraw })",
+  "to": "leavesUnsaved({ ...onScreen, sheetSaved: false })",
+  "spec": "e2e/publish-to-players.spec.ts",
+  "grep": "a player moved on Round 2",
+  "project": "phone"
+ }
+]
