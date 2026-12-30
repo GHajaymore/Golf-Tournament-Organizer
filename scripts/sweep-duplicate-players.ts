@@ -32,6 +32,11 @@
  * neither is nobody. Every status counts, as it does there (`existing` is
  * every row of the event).
  *
+ * Since 28 Dec 2026 the importer reads more spellings as one name ("José" and
+ * "Jose", "Hale, Ann" and "Ann Hale": `personKey`). This script does not, on
+ * purpose: the importer leaves a line out and says so, and this takes a row
+ * away. What it calls one player the importer does too, never the reverse.
+ *
  * WHAT IS KEPT. Within a cluster of rows sharing a key:
  *   - exactly one row has ties (scores, cards, stakes, a team, a tee or a
  *     flight, see LINKS)  -> that row is kept, the others are deleted;
