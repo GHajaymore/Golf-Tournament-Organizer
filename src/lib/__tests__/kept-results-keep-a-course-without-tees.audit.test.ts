@@ -748,6 +748,33 @@ async function publishesOnTheIndex(t: Made): Promise<void> {
   expect([await strokes(t, t.one), await strokes(t, t.two)], "26 is zz Second Links' White against the typed card's par 71").toEqual([BARE_INDEX, BARE_INDEX]);
 }
 
+/** The ruled sentence for two rounds owed their course (the Golf Product Lead, 23 Dec 2026, section 2), typed out, never read from the code. */
+const OWED_THEIR_COURSE =
+  "Round 1 and Round 2 have no course, so their players would get strokes off the Handicap Index as it is. Choose each one's course on Rounds & formats before publishing.";
+
+/**
+ * The same draft with ONE course left on it, every set of it rated: no tees are asked and Event details does not hold her, as before;
+ * and its rounds are asked for their course (the ruling of 23 Dec, section 1: "One course left on a tournament that keeps no set:
+ * Asked. The app never names the course itself."; its PC7). Publish is refused in that sentence on every surface and at the door,
+ * nothing is published, and both rounds stay on the Handicap Index as it is.
+ */
+async function askedForItsRoundsCourse(t: Made): Promise<void> {
+  expect([await strokes(t, t.one), await strokes(t, t.two)], "the fixture: both rounds on the index as it is").toEqual([BARE_INDEX, BARE_INDEX]);
+  const { status, facts } = (await tournamentStatusNow(t.event))!;
+  expect(status.refusals.launch, "the gate: the rounds are asked for their course").toBe(OWED_THEIR_COURSE);
+  expect(JSON.stringify(status), "the tees sentence, anywhere the status says it").not.toContain("Choose the tees");
+  expect(facts.teesOwed ?? null, "a round naming no course is played where nothing is rated: no tees are owed").toBeNull();
+  const details = status.setup.steps.find((s) => s.key === "event");
+  expect({ holds: details?.holds, holdsOn: details?.holdsOn ?? null }, "Event details holds her for a job that is on Rounds & formats").toEqual({ holds: false, holdsOn: null });
+  expect(fieldMarkOf("tees", status, "", null), "Played from is marked as needed before publishing").not.toBe("required-before-launch");
+  expect((await setupRailFor(t.event))!.launch.refusal, "the launch box").toBe(OWED_THEIR_COURSE);
+  const res = await publishToPlayers(t.event);
+  expect({ ok: res.ok, error: res.error }, "the door").toEqual({ ok: false, error: OWED_THEIR_COURSE });
+  expect((await prisma.event.findUniqueOrThrow({ where: { id: t.event }, select: { status: true } })).status, "a refused press published it").not.toBe("live");
+  expect(await prisma.stage.count({ where: { eventId: t.event, courseId: { not: null } } }), "the app named the course itself").toBe(0);
+  expect([await strokes(t, t.one), await strokes(t, t.two)], "a refused press moved a figure").toEqual([BARE_INDEX, BARE_INDEX]);
+}
+
 /**
  * F-A, THE DEAD END BETWEEN #1881 AND #1892 (the Principal Engineer's design and review of "publish asks course", 23 Dec, F-A,
  * SERIOUS). Written before the cure by somebody other than its builder; lifted from PC5 and PC7's tees half
@@ -761,8 +788,10 @@ async function publishesOnTheIndex(t: Made): Promise<void> {
  * played where nothing is rated, on the Handicap Index as it is, so no tees are owed and the draft publishes.
  *
  * By design: F-A1 holds on #1892 alone (two courses, so no course stands in) and is red on #1892 joined with #1881 until the cure;
- * F-A2 is red on #1892 alone and on the join until the cure. Once "publish asks course" lands, F-A2 is asked for its rounds'
- * course instead (its PC7): that PR moves F-A2's expectation, with its ruling, at its rebase.
+ * F-A2 is red on #1892 alone and on the join until the cure. "Publish asks course" has landed (K2a, 27 Dec 2026), and F-A2 is asked
+ * for its rounds' course instead, as this block said it would be: the ruling of 23 Dec, section 1, "One course left on a tournament
+ * that keeps no set: Asked. The app never names the course itself." (its PC7). Its tees half stands as written: no tees asked, Event
+ * details not held. F-A1 still publishes: a course of its tournament has no tees, so nothing is asked (PC5).
  */
 describe("F-A1, F-A2: a draft that keeps no set, on a typed card, is published on the index", () => {
   it("F-A's figure: 100% of 20.6 with no rated set where it is played is 21; zz Second Links' White on the typed card's par 71 would be 26", () => {
@@ -783,7 +812,7 @@ describe("F-A1, F-A2: a draft that keeps no set, on a typed card, is published o
     await publishesOnTheIndex(t);
   });
 
-  it("F-A2 (PC7's tees half): zz Second Links the ONLY course, the typed card's own unticked: no tees asked, Event details not held, published, 21", async () => {
+  it("F-A2 (PC7): zz Second Links the ONLY course, the typed card's own unticked: no tees asked, Event details not held; its rounds are asked for their course, nothing published, 21", async () => {
     const t = await weekend({ typedCard: true });
     expect(await setEventCourses([t.first, t.second]), "the fixture: zz Second Links ticked").toEqual({ ok: true });
     expect(await markOf(t), "the fixture: the tournament keeps no set").toEqual(KEEPS_NO_SET);
@@ -794,7 +823,7 @@ describe("F-A1, F-A2: a draft that keeps no set, on a typed card, is published o
     expect(await prisma.event.findUniqueOrThrow({ where: { id: t.event }, select: { courseId: true } }), "the fixture: the tournament names no course, its card is typed").toEqual({ courseId: null });
     expect(await prisma.stage.count({ where: { eventId: t.event, courseId: { not: null } } }), "the fixture: no round names a course").toBe(0);
     await datedOnEventDetails(t);
-    await publishesOnTheIndex(t);
+    await askedForItsRoundsCourse(t);
   });
 });
 

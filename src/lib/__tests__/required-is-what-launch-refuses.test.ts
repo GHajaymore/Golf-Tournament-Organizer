@@ -31,6 +31,8 @@ const MOVES: Move[] = [
   { name: "no rounds", apply: (f) => ({ ...f, rounds: [] }) },
   { name: "tees nobody chose", apply: (f) => ({ ...f, teesOwed: { rounds: [{ id: f.rounds[0].id, label: "Round 1" }], on: "event" } }) },
   { name: "a round's own tees nobody chose", apply: (f) => ({ ...f, teesOwed: { rounds: [{ id: f.rounds[0].id, label: "Round 1" }], on: "round" } }) },
+  // A round owed its course (`courseOwedFact`, 23 Dec 2026): Rounds & formats holds, and its field carries the mark.
+  { name: "a round owed its course", apply: (f) => ({ ...f, courseOwed: { rounds: [{ id: f.rounds[0].id, label: "Round 1" }] } }) },
 ];
 
 const KEYS = Object.keys(SETUP_FIELDS) as FieldKey[];

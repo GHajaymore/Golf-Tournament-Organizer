@@ -4,7 +4,7 @@ import { readSource } from "../../__tests__/source";
 import { screenName } from "../../nav";
 
 /** Setup that refuses nothing: sides, a cup, draws and tees all as they should be. */
-const SET_UP = { noSides: false, cupTeams: null, undrawn: [], flightsMade: true, teesOwed: null } as const;
+const SET_UP = { noSides: false, cupTeams: null, undrawn: [], flightsMade: true, teesOwed: null, courseOwed: null } as const;
 
 /**
  * GUIDE WITHIN A PHASE, GATE BETWEEN THEM.
@@ -121,7 +121,8 @@ describe("going live", () => {
     // those facts, and the dialog is its `.launch`.
     expect(readSource("src/lib/services/tournament-status.ts")).toMatch(/const facts = await setupSideFactsFor\(eventId\);\s*return facts \? setupFlowOf\(facts\) : null;/);
     const facts = readSource("src/lib/services/tournament-facts.ts");
-    expect(facts).toContain("await roundsMissingCards(id)");
+    // `db`: inside a transaction it is asked of the rows that transaction has written, as every other read here is.
+    expect(facts).toContain("await roundsMissingCards(id, db)");
     expect(facts).toContain("missingCards: missing.get(id) ?? []");
     expect(readSource("src/lib/domain/tournament-status.ts")).toContain("missingCards: f.missingCards");
   });

@@ -90,6 +90,9 @@ describe("every dialog is accounted for", () => {
       { file: "CommitteeCorrection.tsx", modal: true, announced: true },
       // The same question at the desk, before a certified card is changed: over Save, on Score entry.
       { file: "DeskCertifiedCard.tsx", modal: false, announced: true },
+      // The same box before a match confirmed since the page was drawn is changed (27 Dec 2026): under the card, on Score entry.
+      // Measured on a phone by `e2e/a-match-is-confirmed-when-it-is-over.spec.ts`, where it is opened.
+      { file: "DeskConfirmedMatch.tsx", modal: false, announced: true },
       // The launch dialog, lifted out of LifecycleBar (R10b): the card and the shell press this one.
       { file: "launch/LaunchConfirm.tsx", modal: true, announced: true },
       { file: "LifecycleBar.tsx", modal: true, announced: true },

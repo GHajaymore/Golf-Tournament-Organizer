@@ -28,6 +28,46 @@ export function scoresNeedACard(round: string, course: string, reader: Courseles
   return `${round} can't take scores yet: ${lacks}. ${reader === "assistant" ? "Ask an Organizer to add its card in Event details → Courses first." : "Add the card in the course library on Event details first."}`;
 }
 
+/** Where the sentence a round is added with ends, and what it cannot do yet begins. */
+const ADDED = " added. ";
+
+/** "Round 2"; "Rounds 2, 3 and 4" where they are numbered alike; their names in a list where they are not. */
+export function roundsNamed(rounds: readonly string[]): string {
+  const listed = (names: readonly string[]) => (names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
+  const parts = rounds.map((r) => /^(\S+) (\d+)$/.exec(r));
+  const word = parts[0]?.[1];
+  const alike = rounds.length > 1 && !!word && parts.every((p) => p?.[1] === word);
+  return alike ? `${word}s ${listed(parts.map((p) => p?.[2] ?? ""))}` : listed(rounds);
+}
+
+/**
+ * Said at once where a round is ADDED to a published tournament and its course has no card its format can be scored on (24o-6,
+ * 27 Dec 2026): it was added in silence, and the first anybody heard was a score refused on the tee. Never a refusal: the round is
+ * added. `rounds` are the ones the press made that cannot be scored, all at the one `course` ("" where the tournament's own course
+ * has no name); null where there is none. Nobody but staff adds a round, so a player is not written for.
+ */
+export function roundAddedNeedsACard(rounds: readonly string[], course: string, reader: CourselessReader): string | null {
+  if (rounds.length === 0) return null;
+  const one = rounds.length === 1;
+  const lacks = `${course || "the tournament's own course"} ${HAS_NO_CARD}`;
+  const add = reader === "assistant" ? "Ask an Organizer to add its card in Event details → Courses" : "Add the card in the course library on Event details";
+  return `${roundsNamed(rounds)} ${one ? "is" : "are"}${ADDED}${one ? "It" : "They"} can't take scores yet: ${lacks}. ${add}, or choose another course for ${one ? "the round" : "each of them"}.`;
+}
+
+/** The same, for a screen that has just said the round is added in words of its own: from "It can't take scores yet" on. */
+export const afterItIsAdded = (said: string): string => said.slice(said.indexOf(ADDED) + ADDED.length);
+
+/**
+ * And said on Rounds & formats for as long as it is so, once the tournament is published (24o-6): before that the notice there is
+ * launch's own refusal. Null where every round to play can be scored.
+ */
+export function cantTakeScoresYet(rounds: readonly string[]): string | null {
+  if (rounds.length === 0) return null;
+  return rounds.length === 1
+    ? `${rounds[0]} ${HAS_NO_CARD}, so it can't take scores yet.`
+    : `${roundsNamed(rounds)} ${HAS_NO_CARD.replace(/^has /, "have ")}, so they can't take scores yet.`;
+}
+
 /** The link beside it, which opens that round. */
 export const chooseItsCourse = (round: string) => `Choose ${round}'s course`;
 

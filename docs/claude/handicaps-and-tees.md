@@ -111,6 +111,12 @@ receive their own less his (Appendix C). The USGA's committee guidance, for US c
 UNROUNDED difference and can be a stroke different; where the bodies differ the shared text decides, and "13 v 12, one
 stroke" is a sum a desk can check. `matrix.test.ts` holds four pairings where the two ways differ and one where they agree.
 
+**A knockout tie has no Match row, so none of those rows reached it** (28 Dec 2026, finding F2): what a player reads on
+Board ("You receive 14 strokes from … (23 v 9).", `myTieCard`) is held by
+`a-net-knockout-gives-the-strokes-the-rules-give.audit.test.ts` (three flights of 5, 8 and 11, two sets on the course, 100%
+and a committee's 90%; 8.2 v 21.3 off 71.3 / 128 / par 72 is 14, and 15 by the unrounded difference) and in a browser by
+`e2e/a-net-knockout-says-the-strokes.spec.ts`.
+
 **AND THE FIGURE ITSELF DEPENDS ON THE ROUND, NOT ONLY ON THE FORMAT.** Appendix C gives a
 four-ball 85% at stroke play and 90% in a match. The format table holds one number per format and
 for Four-Ball held the match-play one, so a four-ball medal was offered 90% as "the recommended
@@ -678,6 +684,17 @@ Player row in the app and allows exactly one to set tees.
   that is also the set an unnamed round is priced off, and a round already played. An event already published is not
   asked, so `defaultTeeFor` stays for those. Held by `tees-owed.test.ts`, `publish-needs-tees.audit.test.ts` and a
   cell in `matrix.test.ts`.
+- **No event is published on a round that names no course, where the tournament keeps no set** (the Golf Product Lead,
+  2026-12-23). A copy of a tournament that keeps no set (`keepsNoSet`: `defaultTeeKept` with no `defaultTeeId`) keeps none
+  either, and a round naming no course cannot be given tees: its field played off the Handicap Index as it is, 20.6 as 21
+  where the tees give 22, 25 or 28. `courseOwedFact` (`domain/launch-check.ts`) names those rounds, and `launchRefusal`
+  refuses after the card and before the tees: "Round 2 has no course, so its players would get strokes off the Handicap
+  Index as it is. Choose its course on Rounds & formats before publishing." The way out opens that round
+  (`courseWayOut`), and its Course picker reads "Not set", never a course the tournament does not name. It is not asked
+  where the tournament names a course, where it has no course or one of its courses has no rated set, where players choose their own, of a round that
+  uses no handicap, or of one already played; a round added after publishing is never refused, and its line says it
+  until it has a course or has started. Held by `course-owed.test.ts`, `publish-asks-a-rounds-course.audit.test.ts` and
+  `e2e/publish-asks-a-rounds-course.spec.ts`.
 
 ## Moved from CLAUDE.md (20 Nov 2026): Golf rules that have bitten
 

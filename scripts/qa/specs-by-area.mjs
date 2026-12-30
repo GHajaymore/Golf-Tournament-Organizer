@@ -106,6 +106,8 @@ export const AREAS = {
       // 24 Dec 2026: the only player of a flight is recorded as its winner without a match, and that is taken back.
       "e2e/flight-of-one.spec.ts",
       "e2e/organizer-knockout-flights.spec.ts",
+      // 28 Dec 2026 (F2): a NET knockout in three flights, off rated tees: each player reads the strokes the Rules give.
+      "e2e/a-net-knockout-says-the-strokes.spec.ts",
       "e2e/organizer-knockout-report.spec.ts",
       "e2e/knockout-flights-adjust.spec.ts",
       "e2e/leaderboard-views.spec.ts",
@@ -208,7 +210,7 @@ export const AREAS = {
       "e2e/a-seeded-final-waits-on-a-shared-place.spec.ts",
     ],
     // Every scenario builds its rounds through this screen.
-    scenarios: ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k"],
+    scenarios: ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l"],
     dateSensitive: true,
     actions: [],
   },
@@ -309,6 +311,10 @@ export const AREAS = {
       // R12: a round is closed where the cards are (the entry page has no area of its own), at a club a day ahead of the server's.
       "e2e/closed-round-refuses-a-tap.spec.ts",
       "e2e/closing-a-round-where-the-cards-are.spec.ts",
+      // 29 Dec 2026, the January score release: what a hole with no score costs, on the row of the card to be approved, open and closed.
+      "e2e/a-hole-with-no-score-says-its-cost.spec.ts",
+      // The same release: the question before a close and before the results are final names the cards it closes over.
+      "e2e/a-close-names-the-cards-it-closes-over.spec.ts",
       // B113: a round nobody has played is asked before it closes, and a match round counts matches.
       "e2e/closing-a-round-nobody-has-played.spec.ts",
       "e2e/closing-team-cup-and-tap-rounds.spec.ts",
@@ -472,6 +478,8 @@ export const FULL_ONLY = [
   "e2e/standing-tees.spec.ts",
   // RD-39: publishing refused while nobody chose the tees (the event's, then a round's at another course), chosen from the way out, published.
   "e2e/publish-needs-tees.spec.ts",
+  // Publish asks course (23 Dec): a tournament that keeps no set, a round naming no course: refused at the press, answered under Course, published; a round added once live says it cannot take scores yet (24o-6).
+  "e2e/publish-asks-a-rounds-course.spec.ts",
   // The golf ruling of 19 Dec: a round with no course takes no first score and says where to choose one; one scored with none is put right from Home; a closed round in the way is opened first.
   "e2e/a-round-with-no-course.spec.ts",
   "e2e/course-lookup-on-event.spec.ts",
@@ -566,6 +574,9 @@ export const FULL_ONLY = [
   "e2e/match-card-stale-phone.spec.ts",
   // A match sent off the 10th in a shotgun, kept on a player's phone: over at 5&4 on the 5th there and on Score entry (12 Dec).
   "e2e/a-match-off-the-tenth-is-won-on-the-fifth.spec.ts",
+  // 27 Dec 2026: Confirm result refused on a match that is not over (the desk, and its player), and a desk that had not seen a confirmation asked
+  // before its hole takes it off (Keep the confirmed result, Change it, the line in Recent changes).
+  "e2e/a-match-is-confirmed-when-it-is-over.spec.ts",
   "e2e/match-kept-by.spec.ts",
   // n13: a final drawn again while phones and Score entry show the old one (refused in words, one press to open it, Got it), and a card the
   // club will never take, found after its match is gone, never sent again (the round code and My match).
@@ -731,6 +742,8 @@ export const FULL_ONLY = [
   "e2e/change-my-card.spec.ts",
   // 27 Dec 2026: Certify pressed while the last hole's save is out, both doors: a figure that comes with its answer is said and not certified, and with none the one press certifies.
   "e2e/certify-pressed-while-a-save-is-out.spec.ts",
+  // 28 Dec 2026, launch check journey 6: a whole round by round code on a poor signal, with decimal indexes and figures by hand: eighteen holes as the signal comes and goes, Certify with no signal, her own line on the board; holes kept while the committee closes the round; the browser opened again on unsent holes.
+  "e2e/a-round-by-code-on-a-poor-signal.spec.ts",
   // 19 Dec 2026: two phones on one match: a hole, a stroke, a Clear, a Confirm, a Dispute and a list approved from a screen that never saw the result change nothing and name it; a player's stroke kept with no signal, sent over the desk's result.
   "e2e/two-phones-one-match.spec.ts",
   // 19 Dec 2026: a hole tapped while another tournament is open in the same browser: kept on neither, said, put in by doing what it says, and no stroke on the wrong card (match round and medal).
