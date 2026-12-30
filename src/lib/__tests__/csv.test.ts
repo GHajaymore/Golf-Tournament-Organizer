@@ -21,28 +21,28 @@ import {
 
 describe("splitCsvLine", () => {
   it("splits a plain row", () => {
-    expect(splitCsvLine("Ann,12.4,ann@example.com")).toEqual(["Ann", "12.4", "ann@example.com"]);
+    expect(splitCsvLine("Ann,12.4,ann@example.com", ",")).toEqual(["Ann", "12.4", "ann@example.com"]);
   });
 
   it("keeps commas inside quoted fields", () => {
     // "Doyle, Ann" is how half the world's exports write a name.
-    expect(splitCsvLine('"Doyle, Ann",12.4')).toEqual(["Doyle, Ann", "12.4"]);
+    expect(splitCsvLine('"Doyle, Ann",12.4', ",")).toEqual(["Doyle, Ann", "12.4"]);
   });
 
   it("unescapes doubled quotes", () => {
-    expect(splitCsvLine('"Ann ""AJ"" Doyle",8')).toEqual(['Ann "AJ" Doyle', "8"]);
+    expect(splitCsvLine('"Ann ""AJ"" Doyle",8', ",")).toEqual(['Ann "AJ" Doyle', "8"]);
   });
 
   it("preserves empty cells rather than dropping them", () => {
     // Dropping an empty cell shifts every column after it, which silently
     // files phone numbers as handicaps.
-    expect(splitCsvLine("Ann,,ann@example.com")).toEqual(["Ann", "", "ann@example.com"]);
-    expect(splitCsvLine("Ann,12.4,")).toEqual(["Ann", "12.4", ""]);
+    expect(splitCsvLine("Ann,,ann@example.com", ",")).toEqual(["Ann", "", "ann@example.com"]);
+    expect(splitCsvLine("Ann,12.4,", ",")).toEqual(["Ann", "12.4", ""]);
   });
 
   it("handles a single field and an empty line", () => {
-    expect(splitCsvLine("Ann")).toEqual(["Ann"]);
-    expect(splitCsvLine("")).toEqual([""]);
+    expect(splitCsvLine("Ann", ",")).toEqual(["Ann"]);
+    expect(splitCsvLine("", ",")).toEqual([""]);
   });
 });
 

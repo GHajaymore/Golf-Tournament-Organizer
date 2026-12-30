@@ -25,7 +25,7 @@ export function SettleHalf({
 }) {
   return (
     <>
-      <SkinsSeason rows={settle.skinsSeason} />
+      <SkinsSeason rows={settle.skinsSeason} notCounted={settle.skinsNotCounted} />
 
       {/* The kitty, when this tournament keeps one. Below the pots because the pots are what people ask about on the day,
           and the kitty is what the organizer reconciles afterwards. */}

@@ -51,7 +51,7 @@ import { createSession, setActiveEvent } from "@/lib/auth";
 import { recordSettlement } from "@/app/actions/expenses";
 import { importTeamScores, saveTeamScorecard, saveTeamScorecards, setRoundClosed } from "@/app/actions/tournament";
 import { moneyFor, roundMoneyFor, type RoundMoneyView } from "@/lib/services/expenses";
-import { skinsPotFor, skinsSeasonFor } from "@/lib/services/skins-pot";
+import { skinsPotFor, skinsSeasonFor, skinsSeasonSaid } from "@/lib/services/skins-pot";
 import { RoundMoney } from "@/components/RoundMoney";
 import { LEVEL, moneyClub, WHO, type MoneyEvent, type Who } from "./money-fixture";
 import { CARDS_NOT_RETURNED, FINAL_AT_THE_CLOSE, HOLES_BLANK, WON_SHOWS_LATER, potCardText, withoutTags } from "./skins-pot-words";
@@ -268,7 +268,7 @@ describe("a group's own pot, the other rounds, and the round opened again", () =
     expect(await figures(e)).toEqual(ANN_ALONE);
   });
 
-  it("R9 closed and paid in part, then opened again: the games go back to $0.00, Bea's recorded $10 stays, and the settle-up turns it round", async () => {
+  it("R9 closed and paid in part, then opened again: the games go back to $0.00, Bea's recorded $10 stays, and the line that would turn it round waits", async () => {
     const { e, as } = await anOpenEvent();
     const { stageId } = await aRound(e, "birdies");
     await as("desk");
@@ -281,16 +281,17 @@ describe("a group's own pot, the other rounds, and the round opened again", () =
     const kept = await prisma.settlement.findMany({ where: { eventId: e.eventId }, select: { fromPlayerId: true, toPlayerId: true, cents: true } });
     expect(kept, "a payment that was made is a fact").toEqual([{ fromPlayerId: e.id.Bea, toPlayerId: e.id.Ann, cents: 1000 }]);
     /**
-     * WHAT THE SETTLE-UP LISTS THEN, pinned as it is today and not as it was ruled: the games are nothing and the payment
-     * stands, so the one line left is Bea's own $10 turned round, Ann to Bea, with Mark settled beside it, under the
-     * sentence that a game is not final yet. Going live does the same to an open side's round whose payment is recorded.
-     * GOLF HAS STILL TO RULE whether a line that only undoes a recorded payment is held while a game waits. If it is to
-     * be held, this is the row that changes.
+     * WHAT THE SETTLE-UP LISTS THEN (ruled 24 Dec 2026, built 28 Dec as M12): the games are nothing and the payment stands,
+     * so the one line left is Bea's own $10 turned round, Ann to Bea. Not a figure is worked differently: Ann still stands
+     * at -$10.00 and the line is still in the list. But all of it WAITS (`waitingPart`), so it has no Mark settled and the
+     * door refuses it, under the sentence that a game is not final yet. The words are `a-waiting-line-says-so.test.tsx`.
      */
     const ann = await moneyFor(e.eventId, e.email("Ann"));
     expect(ann.gamesWait, "the list says a game with money in it is not final").toBe(true);
-    expect(ann, "Ann reads You owe $10.00").toMatchObject({ netCents: -1000, gamesCents: 0 });
-    expect(ann.transfers).toMatchObject([{ fromPlayerId: e.id.Ann, toPlayerId: e.id.Bea, cents: 1000 }]);
+    expect(ann, "the figure is the one it was").toMatchObject({ netCents: -1000, gamesCents: 0 });
+    expect(ann.transfers).toMatchObject([{ fromPlayerId: e.id.Ann, toPlayerId: e.id.Bea, cents: 1000, waitsCents: 1000 }]);
+    expect(await recordSettlement(e.id.Ann, e.id.Bea, 1000), "handing it back is not recorded while the game waits").toMatchObject({ ok: false });
+    expect(await prisma.settlement.count({ where: { eventId: e.eventId } })).toBe(1);
   });
 
   it("R10 Round 1 closed and Round 2 a full four-ball still open: Round 1's money only, and Round 2 named for the close", async () => {
@@ -311,8 +312,11 @@ describe("a group's own pot, the other rounds, and the round opened again", () =
     const { stageId } = await aRound(e, "skins");
     const ann = async () => (await skinsSeasonFor(e.eventId)).find((r) => r.playerId === e.id.Ann);
     expect(await ann()).toMatchObject({ netCents: 3000, weeksPlayed: 1 });
+    // And says which, and why (M13): every hole of Round 2 is in, and only its close is left.
+    expect((await skinsSeasonSaid(e.eventId)).notCounted).toBe("Not counted yet: Round 2. It is not closed.");
     await closeRow(stageId);
     expect(await ann()).toMatchObject({ netCents: 6000, weeksPlayed: 2 });
+    expect((await skinsSeasonSaid(e.eventId)).notCounted, "every round closed: no line").toBe("");
   });
 
   it("somebody withdrawing does not release it: the cards left can still be corrected", async () => {

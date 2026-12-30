@@ -55,7 +55,12 @@ export function closedRoundsNotReturned(
   );
 }
 
-function holesWithAScore(strokes: string): number {
+/**
+ * THE HOLES WITH A SCORE ON A STORED CARD (`Scorecard.strokes`), counted as the board counts them (`holeReturned`). The one
+ * count: the question on Entries above, the cards a close closes over (`cardsAtTheClose`) and the list of cards returned
+ * (`cardsReturned`) all ask it, so none can call a card short that another calls whole. A card that cannot be read holds none.
+ */
+export function holesWithAScore(strokes: string): number {
   try {
     const holes: unknown = JSON.parse(strokes);
     return Array.isArray(holes) ? holes.filter(holeReturned).length : 0;

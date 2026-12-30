@@ -186,8 +186,9 @@ import { outOfDateWords, type CardCell } from "@/lib/domain/card-write";
 import { cardCells, marksAfterWrite, pickUpMarksColumn, storedPickUpMarks, type PickUpMark } from "@/lib/domain/pick-up-mark";
 import { writeScorecard, cellsInOrder, certifyCard, flagCard, CardChangedBeforeSigning, assertSignsCards, assertRoundOpen, nameForTheRecord, roundClosedRefusal, storedCard, type CardAtTheClub, type SaveCardResult } from "@/lib/services/scorecard-write";
 import { flightLabel } from "@/lib/domain/flight-label";
-import { carryPrizeLines, prizeLinesToRename, takeOffLinesOfFlightsGone, type RenamedFlight } from "@/lib/services/prize-lines-follow-a-flight";
-import { prizeLinesRecorded, prizeLinesSaid, prizeRemovedWords, prizesRenamedRecorded, wonPrizesRenamedSaid, type PrizeLinesMoved } from "@/lib/domain/prize-line";
+import { carryPrizeLines, renameFlightAndPrizes, takeOffLinesOfFlightsGone } from "@/lib/services/prize-lines-follow-a-flight";
+import { prizeNamesNow } from "@/lib/services/prize-names";
+import { NO_NAMES, prizeLinesRecorded, prizeLinesSaid, prizeRemovedWords, type PrizeLinesMoved } from "@/lib/domain/prize-line";
 import {
   freezeRoundHandicaps,
   handicapsFollowAgain,
@@ -205,8 +206,8 @@ import { playingHandicapInRound, roundAsFormat, sidesOfRound } from "@/lib/round
 import { cutCannotBeMade, cutGaveOutCards, cutsMadeAfter, hasAnyStroke } from "@/lib/domain/cut-ready";
 import { SCORES_CHANGED_SINCE, SCORES_NOT_NAMED, clearedTally, cutMadeRefusal, finishedRefusal, noResult, signedOffRefusal } from "@/lib/domain/clear-scores";
 import { holdScores, readScoresShown, scoreMarks, type ScoresWhere } from "@/lib/services/scores-shown";
-import { CARD_REOPENED, CONCESSION_RECORDED, CONCESSION_TAKEN_BACK, SCORE_CORRECTED, MATCH_CLEARED, MATCH_REOPENED, TIE_TAKEN_BACK, TOURNAMENT_REOPENED, roundReopened } from "@/lib/domain/confirm-again";
-import { actorName, resultsUnderAwards, takeBackAwards, takeBackAwardsIfChanged, takeBackAwardsWith } from "@/lib/services/confirm-again";
+import { CARD_REOPENED, CONCESSION_RECORDED, CONCESSION_TAKEN_BACK, SCORE_CORRECTED, SCORES_CLEARED, MATCH_CLEARED, MATCH_REOPENED, ROUND_HAS_A_WINNER, TIE_TAKEN_BACK, TOURNAMENT_REOPENED, roundReopened } from "@/lib/domain/confirm-again";
+import { actorName, resultsUnderAwards, scoredAwardsStand, takeBackAwards, takeBackAwardsIfChanged, takeBackAwardsWith } from "@/lib/services/confirm-again";
 import { isTournamentShape, isMatch, type TournamentShape } from "@/lib/tournament-shape";
 import { scoringForNewRound, eventAnswerNow, roundsToMoveWith, roundScoring, isScoreKeeping, isEndCheck, entryRefusalFor } from "@/lib/domain/round-scoring";
 import { assertOwnMatch, matchNotHere, playerRoundRefusal } from "@/lib/services/match-membership";
@@ -219,12 +220,12 @@ import { withEventIntakeLock } from "@/lib/services/intake-lock";
 import { closedRoundsMissedBy, fieldFactsFor, fieldRefusal, fieldVerdictFor } from "@/lib/services/field-change";
 import { reserveWords, unplacedWords, warnWords, type FieldWarn } from "@/lib/domain/field-change";
 import { concessionRefusal, storedMatchIsOver } from "@/lib/domain/match";
-import { LEFT_THE_FIELD } from "@/lib/domain/left-the-field";
-import { parseCsv, csvRowsRefusal, hasNameColumn, cell, saidCell, type CsvTable } from "@/lib/csv";
-import { planCsvSignups, readChoices, tooManyOfOneName, maskEmail, maskHandicapId, type SignupRowPlan } from "@/lib/domain/csv-signups";
+import { hasLeftTheField, LEFT_THE_FIELD } from "@/lib/domain/left-the-field";
+import { parseCsv, fileRefusal, csvRowsRefusal, runsOnLines, linesNotPeople, peopleIn, unusedHeadings, columnHolds, type LinesNotPeople, hasNameColumn, cell, saidCell, handicapCell, doubledColumns, commaInHandicap, type CsvTable } from "@/lib/csv";
+import { besideOnPlan, namedLines, planCsvSignups, readChoices, settledPlan, tooManyOfOneName, maskEmail, maskHandicapId, type NamedLines, type SignupFacts, type SignupRowPlan } from "@/lib/domain/csv-signups";
 import { GUEST, MEMBER, CODES_TURNED_ON, isGuest, readStanding, type EntryStanding, type StandingCheck } from "@/lib/domain/entry-standing";
-import { inOneLine, noMemberSay, tallyNames, type NameLines } from "@/lib/domain/left-out-words";
-import { HANDICAP_ID_MAX, heldIdWords, idKey, keepsHisPlace, leavesTheNameFree, namesakeInFieldWords, personKey, sameEntrant } from "@/lib/domain/entry-member";
+import { besideOneSay, commaHandicapsSay, commaLine, inOneLine, lineSaid, linesSaid, noMemberSay, NOTES_NOT_KEPT, runsOnSay, tallyNames, type BesideOne, type CommaLine, type LineSaid, type LinesSaid, type NameLines } from "@/lib/domain/left-out-words";
+import { HANDICAP_ID_MAX, heldIdWords, idKey, keepsHisPlace, leavesTheNameFree, namesakeInFieldWords, onMembers, personKey, sameEntrant, type OnMembers } from "@/lib/domain/entry-member";
 import { cloneSingleMatchRule, parseSingleMatchRule, singleMatchRuleRefusal } from "@/lib/domain/single-match";
 import { singleMatchFor, type SingleMatchView } from "@/lib/services/single-match";
 import { resolveThirdPlace, THIRD_PLACE_IN_FLIGHTS, THIRD_PLACE_LABEL } from "@/lib/domain/third-place";
@@ -949,7 +950,7 @@ const enteredKeys = (p: Pick<EnteredSeen, "name" | "ghin" | "member">) => ({
   memberNumber: p.member?.memberNumber ?? "",
 });
 /** The same, with whether it is in the field, its email, and whether it is filed under a member. */
-const enteredAs = (p: EnteredSeen) => ({ ...enteredKeys(p), status: p.status, email: p.email, inMembers: p.member !== null });
+const enteredAs = (p: EnteredSeen) => ({ ...enteredKeys(p), ownGhin: p.ghin, status: p.status, email: p.email, inMembers: p.member !== null });
 
 /**
  * A CASUAL ROUND HOLDS AT MOST EIGHT (Ajay, 2026-09-08: "number of players
@@ -1133,7 +1134,8 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
     return keepsHisPlace({ status: entered.status, limit: capacity, inField, waitingMovesIn: noneMovesIn ? 0 : waiting, reserve });
   };
   const duplicateRefusal = async (duplicate: EnteredSeen): Promise<SignupResult> => {
-    const how = cleanEmail ? "with that email" : "under that name";
+    const itsOwnId = idKey(cleanGhin) !== "" && idKey(cleanGhin) === idKey(duplicate.ghin);
+    const how = cleanEmail ? "with that email" : itsOwnId ? `with handicap ID ${cleanGhin}` : "under that name";
     return {
       ok: false,
       error:
@@ -1150,6 +1152,7 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
               : // The way out, in Golf's words: what tells a second person of the name apart.
                 namesakeInFieldWords(duplicate.name, clean, enteredAs(duplicate), {
                   guest,
+                  ghin: cleanGhin,
                   underWay: launchedForWithdrawal(event),
                   keepsPlace: await losesNothing(duplicate),
                 }),
@@ -1449,16 +1452,6 @@ export async function updateSignup(playerId: string, patch: SignupPatch): Promis
     ...(data.handicap !== undefined || data.handicapType !== undefined ? { handicap: player.handicap, handicapType: player.handicapType } : {}),
     ...(data.email !== undefined ? { email: player.email } : {}),
   };
-  const wrote = await prisma.player.updateMany({ where: { id: playerId, eventId, ...guard }, data });
-  if (wrote.count === 0) {
-    const now = await prisma.player.findFirst({ where: { id: playerId, eventId } });
-    if (!now) return { ok: false, error: "Player not found." };
-    const again = pressAsSeen(SIGNUP_FACTS, signupHeld(now), patch);
-    await refresh();
-    if (!again.ok) return signupRefusal(again.fact, now, patch);
-    return { ok: false, error: `${now.name}'s details were changed on another screen. Look again before saving.` };
-  }
-
   /**
    * A CASUAL ROUND TAKES THE CORRECTION (2026-10-07).
    *
@@ -1473,15 +1466,47 @@ export async function updateSignup(playerId: string, patch: SignupPatch): Promis
    *
    * So on a casual round the correction un-freezes that player: the round
    * reads the corrected figure at once, and the next card freezes it again.
+   *
+   * BUT A ROUND THAT HAS A WINNER KEEPS THE STROKES IT WAS PLAYED OFF (Golf Product Lead, 28 Dec 2026). A prize the scores
+   * decide, or the champion, was given on those strokes (`scoredAwardsStand`), so a different figure is refused in words and
+   * nothing of the edit is written; the same figure again, or a name, is saved and the round's figure stays. Asked behind the
+   * event's lock, where an award is written, with the entry and the un-freeze in the same transaction: an award landing at
+   * the same moment waits, and is then given on the figures it reads.
    */
-  if (data.handicap !== undefined) {
-    const shape = await prisma.event.findUnique({ where: { id: eventId }, select: { shape: true } });
-    if (isMatch(shape?.shape)) {
-      await prisma.roundHandicap.updateMany({
-        where: { eventId, playerId, frozen: { not: null } },
-        data: { frozen: null, frozenExact: null, frozenParStrokes: null, frozenPar: null, frozenIndex: null, frozenAt: null },
-      });
-    }
+  // The entry's one write, on the client it is handed: the shared one, or the transaction that holds the tournament's lock.
+  const writeEntry = (db: Pick<Prisma.TransactionClient, "player">) => db.player.updateMany({ where: { id: playerId, eventId, ...guard }, data });
+  const casual = data.handicap !== undefined && isMatch((await prisma.event.findUnique({ where: { id: eventId }, select: { shape: true } }))?.shape);
+  const wrote = !casual
+    ? await writeEntry(prisma)
+    : await refusedIfBusy(
+        () =>
+          prisma.$transaction(
+            async (tx): Promise<{ count: number } | { ok: false; error: string }> => {
+              await lockEventFirst(tx, eventId);
+              const frozen = { eventId, playerId, frozen: { not: null } };
+              const stands = (await tx.roundHandicap.count({ where: frozen })) > 0 && (await scoredAwardsStand(tx, eventId));
+              if (stands && data.handicap !== player.handicap) return { ok: false, error: ROUND_HAS_A_WINNER };
+              const { count } = await writeEntry(tx);
+              if (count > 0 && !stands) {
+                await tx.roundHandicap.updateMany({
+                  where: frozen,
+                  data: { frozen: null, frozenExact: null, frozenParStrokes: null, frozenPar: null, frozenIndex: null, frozenAt: null },
+                });
+              }
+              return { count };
+            },
+            { maxWait: 5_000, timeout: 15_000 },
+          ),
+        EVENT_BUSY_REFUSAL,
+      );
+  if (!("count" in wrote)) return wrote;
+  if (wrote.count === 0) {
+    const now = await prisma.player.findFirst({ where: { id: playerId, eventId } });
+    if (!now) return { ok: false, error: "Player not found." };
+    const again = pressAsSeen(SIGNUP_FACTS, signupHeld(now), patch);
+    await refresh();
+    if (!again.ok) return signupRefusal(again.fact, now, patch);
+    return { ok: false, error: `${now.name}'s details were changed on another screen. Look again before saving.` };
   }
 
   // Correcting a detail here corrects it on the roster too — that's the point
@@ -1870,7 +1895,7 @@ export async function reinstateWithdrawn(playerId: string): Promise<{ ok: true; 
    agree on what a column is — a club whose spreadsheet says "Hcp Index"
    should not be understood by one screen and rejected by the other. */
 
-export interface CsvImportResult {
+export interface CsvImportResult extends LinesNotPeople, NamedLines {
   imported: number;
   skippedDuplicates: number;
   skippedInvalid: number;
@@ -1896,8 +1921,20 @@ export interface CsvImportResult {
   notLinked?: NameLines[];
   /** Rows left out because nothing tells them apart from another row of that name in the file. Absent when there are none. */
   sameName?: NameLines[];
+  /** The lines that went in beside somebody of that name who may be the same person (`besideOneSay`), in sentences. Absent when there are none. */
+  besideSaid?: string[];
   /** Rows left out because a player of another name has their email. Never among the duplicates. Absent when there are none. */
   emailTaken?: NameLines[];
+  /** Handicaps the file gave that could not be read ("12..4", "54.1", "Scr"): the player was entered with none, and is named. Absent when there are none. */
+  unread?: LinesSaid;
+  /**
+   * What the file's columns and cells were read as, in sentences: one fact in two columns with one of them empty ("Mobile has nothing in
+   * it, so Phone was used."), which of two name columns was used, and a handicap that may be written with a comma (`commaHandicapsSay`).
+   * Absent when there is none.
+   */
+  columnsSaid?: string[];
+  /** Headings the app has no column for, to name (`ignoredColumnsSay`), as the member import does. Absent when there are none. */
+  unknownColumns?: string[];
 }
 
 /** One row of the preview: what the import will do with it. Masked: the screen needs to recognise, not copy. */
@@ -1912,6 +1949,11 @@ export interface CsvPreviewRow {
   check: StandingCheck | null;
   rosterName: string;
   skip: SignupRowPlan["skip"];
+  because?: SignupRowPlan["because"];
+  /** Entered, and so is another line of his name and member number (`oneNumberSay`): beside the row, to be checked. */
+  onOneNumber?: true;
+  /** Entered beside somebody of that name who may be the same person (`besideOneSay`). Absent for every other line. */
+  besideOne?: BesideOne;
   emailDropped: boolean;
   /** The set the file's Tee cell will put this player on, by its stored name ("White" for "white"); "" for none (E2). */
   tee: string;
@@ -1919,14 +1961,20 @@ export interface CsvPreviewRow {
   teeCheck: string | null;
 }
 
-/** `teeLine`: only for a file with a Tee column, the line above the rows saying what that column will do. */
-export type CsvPreviewResult = { ok: true; rows: CsvPreviewRow[]; teeLine?: string } | { ok: false; error: string };
+/**
+ * `teeLine`: only for a file with a Tee column, the line above the rows saying what that column will do. `unread`, `LinesNotPeople`
+ * and `columnsSaid` are what the import will answer of the same file (`CsvImportResult`), said before anything is entered: a handicap
+ * that may be written with a comma is named for the rows that will be entered, in the import's own words.
+ */
+export type CsvPreviewResult =
+  | ({ ok: true; rows: CsvPreviewRow[]; teeLine?: string; unread?: LinesSaid; columnsSaid?: string[]; unknownColumns?: string[] } & LinesNotPeople & NamedLines)
+  | { ok: false; error: string };
 
 /** The field as an entry list is judged against it, on the client it is handed: the import asks again under its lock, on the lock's own. */
 const fieldToJudge = (db: Prisma.TransactionClient, eventId: string) =>
   db.player.findMany({
     where: { eventId },
-    select: { email: true, name: true, ghin: true, teeId: true, memberId: true, member: { select: { ghin: true, memberNumber: true } } },
+    select: { email: true, name: true, ghin: true, handicap: true, handicapType: true, handicapSource: true, teeId: true, status: true, standing: true, memberId: true, member: { select: { email: true, ghin: true, memberNumber: true } } },
   });
 type FieldToJudge = Awaited<ReturnType<typeof fieldToJudge>>;
 
@@ -1951,6 +1999,12 @@ async function readEntryList(
       judge: (field: FieldToJudge) => SignupRowPlan[];
       filedUnder: Set<string>;
       roster: HeldMember[];
+      /** What Members held of each name before the file. */
+      members: OnMembers;
+      /** What the columns were read as, to be said by the check and the import alike: which of two was used, and a Notes column's end. */
+      columnsSaid: string[];
+      /** The headings nothing was read under. Absent when there are none. */
+      ignored: { unknownColumns?: string[] };
     }
 > {
   if (typeof csv !== "string") return { error: "The file is empty." };
@@ -1965,6 +2019,9 @@ async function readEntryList(
    */
   const table = parseCsv(csv);
   if (!table) return { error: "The file is empty." };
+  // A file that cannot be read to its end is not read at all (`fileRefusal`), and says which line stops it.
+  const notRead = fileRefusal(table);
+  if (notRead) return { error: notRead };
   const tooLong = csvRowsRefusal(table.rows.length);
   if (tooLong) return { error: tooLong };
   if (!hasNameColumn(table)) {
@@ -1973,8 +2030,11 @@ async function readEntryList(
         'Couldn\'t find a name column in the header row. Expected a header like: name, handicap, email, phone — or first name and last name in separate columns.',
     };
   }
-  // Before anything is written: a casual round cannot be imported past eight.
-  const casualFull = await casualRoundFull(event, table.rows.length);
+  // One fact in two columns: refused where both hold anything, read and said where one is empty (`doubledColumns`). Before a row is read.
+  const doubled = doubledColumns(table);
+  if (doubled.refusal) return { error: doubled.refusal };
+  // Before anything is written: a casual round cannot be imported past eight people. A total under eight names is not a ninth.
+  const casualFull = await casualRoundFull(event, peopleIn(table));
   if (casualFull) return { error: casualFull };
   // Same rule as every other way in: the organizer's setting, on any plan.
   // Refused at the header rather than row by row: a file with no phone column
@@ -2001,16 +2061,40 @@ async function readEntryList(
   ]);
   // The names on Members BEFORE the file: the import adds to `roster` as it goes, and a guest the file put there is still a guest.
   const rosterNames = roster.map((m) => m.name);
+  const members = onMembers(roster);
   const choices = readChoices(rawChoices, table.rows.length);
   const judge = (field: FieldToJudge): SignupRowPlan[] => {
-    // What tells an entry apart from a namesake on the list: its handicap ID (or its member's) and its member's number.
-    const existing = field.map((p) => ({ email: p.email, ...enteredKeys(p), onNoTees: p.teeId === null }));
-    return planCsvSignups(table, { existing, rosterNames, needsPhone }, choices);
+    const existing = field.map((p): SignupFacts["existing"][number] => ({
+      ...p,
+      onNoTees: p.teeId === null,
+      left: !hasLeftTheField(p.status) ? null : p.status === "disqualified" ? "disqualified" : "withdrawn",
+      inField: p.status === "confirmed",
+      emailBox: !isGuest(p) && (p.status === "confirmed" || p.status === "waitlisted"),
+    }));
+    return planCsvSignups(table, { existing, rosterNames, needsPhone, members }, choices);
   };
   const plan = judge(entered);
   const oneName = tooManyOfOneName(plan);
   if (oneName) return { error: oneName };
-  return { table, plan, judge, filedUnder: membersAlreadyIn(entered, roster), roster };
+  const unknownColumns = unusedHeadings(table);
+  return {
+    table,
+    plan,
+    judge,
+    filedUnder: membersAlreadyIn(entered, roster),
+    roster,
+    members,
+    columnsSaid: [...doubled.said, ...runsOnSay(runsOnLines(table)), ...(columnHolds(table, "notes") ? [NOTES_NOT_KEPT] : [])],
+    ignored: unknownColumns.length > 0 ? { unknownColumns } : {},
+  };
+}
+
+/** Whether everybody the list enters gets a place, as the import will count it. Asked only where a sentence turns on it. */
+async function placeForAll(event: Parameters<typeof fieldLimitFor>[0] & { id: string }, plan: readonly SignupRowPlan[]): Promise<boolean> {
+  if (!plan.some((p) => p.besideOne || p.onOneNumber)) return true;
+  const capacity = await fieldLimitFor(event);
+  if (capacity <= 0) return true;
+  return (await prisma.player.count({ where: { eventId: event.id, status: "confirmed" } })) + plan.filter((p) => !p.skip).length <= capacity;
 }
 
 /**
@@ -2032,15 +2116,21 @@ export async function previewCsvSignups(csv: string): Promise<CsvPreviewResult> 
    * will not be moved; the line above the rows says what the column does on this tournament.
    */
   const tees = read.table.columns.includes("preferredTee") ? await fileTeesFor(eventId, settingsOf(event).teePolicy) : null;
-  return {
-    ok: true,
-    ...(tees ? { teeLine: FILE_TEE_LINE[tees.state] } : {}),
-    rows: read.plan.map((p) => {
+  // The handicaps nobody can read, of the rows that will be entered: named here as the import will name them (`unreadFiguresSay`).
+  const unread: LineSaid[] = [];
+  // And the handicaps that may be written with a comma, 12,4 not quoted, of the same rows (`commaInHandicap`).
+  const commas: CommaLine[] = [];
+  const allHaveAPlace = await placeForAll(event, read.plan);
+  const rows: CsvPreviewRow[] = read.plan.map((p) => {
+      const besideOne = besideOnPlan(p, allHaveAPlace);
       const said = tees ? saidCell(read.table, read.table.rows[p.row], "preferredTee") : "";
       const match = tees && !p.skip ? matchFileTee(said, tees) : null;
       // A row already in the field is skipped whole: the file never beats tees already set, by hand or otherwise.
-      const teeCheck = tees && p.skip === "duplicate" && said ? inFieldTeeCheck(said, tees, p.onNoTees === true) : match ? fileTeeCheck(match) : null;
-      const hcp = parseHandicapInput(cell(read.table, read.table.rows[p.row], "handicap"));
+      const teeCheck = tees && (p.skip === "duplicate" || p.skip === "email-not-added") && p.because !== "listed-twice" && p.because !== "number-on-list" && said ? inFieldTeeCheck(said, tees, p.onNoTees === true) : match ? fileTeeCheck(match) : null;
+      const hcp = parseHandicapInput(handicapCell(read.table, read.table.rows[p.row]));
+      if (!hcp.ok && !p.skip) unread.push(lineSaid(p.line, p.name, handicapCell(read.table, read.table.rows[p.row])));
+      const written = p.skip ? null : commaInHandicap(read.table, read.table.rows[p.row]);
+      if (written) commas.push(commaLine(p.line, p.name, written));
       // "6.8 (9)" where the file says nine holes: the list is checked on what will be stored, not on half of it.
       const handicapType = saidHandicapType(cell(read.table, read.table.rows[p.row], "handicapType")) ?? "18";
       return {
@@ -2053,11 +2143,23 @@ export async function previewCsvSignups(csv: string): Promise<CsvPreviewResult> 
         check: p.check,
         rosterName: p.rosterName,
         skip: p.skip,
+        because: p.because,
+        ...(p.onOneNumber ? { onOneNumber: true as const } : {}),
+        ...(besideOne ? { besideOne } : {}),
         emailDropped: p.emailDropped,
         tee: match?.kind === "set" ? match.name : "",
         teeCheck,
       };
-    }),
+  });
+  return {
+    ok: true,
+    ...(tees ? { teeLine: FILE_TEE_LINE[tees.state] } : {}),
+    rows,
+    unread: linesSaid(unread),
+    ...namedLines(read.plan, "check", allHaveAPlace, launchedForWithdrawal(event)),
+    ...linesNotPeople(read.table),
+    ...read.ignored,
+    ...(read.columnsSaid.length + commas.length ? { columnsSaid: [...read.columnsSaid, ...commaHandicapsSay(commas, "check")] } : {}),
   };
 }
 
@@ -2140,6 +2242,10 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
     gender: string;
     guest: boolean;
     emailDropped: boolean;
+    /** The handicap cell the reader could not read, to name once the line is entered. Null where it was read, or gave nothing. */
+    notRead: LineSaid | null;
+    /** A handicap that may be written with a comma (`commaInHandicap`), to name once the line is entered. Null for every other line. */
+    comma: CommaLine | null;
   }> = [];
   for (const p of accepted) {
     const cols = table.rows[p.row];
@@ -2150,7 +2256,9 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
     // is 2.4, and a plus handicap is 2.4 the other way. An entry list is where
     // the club's better players arrive, so this is the importer where the sign
     // was wrong most often.
-    const hcp = parseHandicapInput(cell(table, cols, "handicap"));
+    const hcp = parseHandicapInput(handicapCell(table, cols));
+    // 12,4 not quoted: where the app is sure, the readers gave a blank for both cells, here and in the plan; either way it is named.
+    const written = commaInHandicap(table, cols);
     const handicap = hcp.ok ? hcp.value : 0;
     // An empty cell, no handicap column at all, or something unreadable are all
     // the absence of a handicap rather than a scratch one — and the roster has
@@ -2202,6 +2310,9 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
       gender: (await memberGender(memberId)) || saidCell(table, cols, "gender"),
       guest,
       emailDropped: p.emailDropped,
+      // Never in silence: he is entered with no handicap, and named with his line and the cell as it was written.
+      notRead: hcp.ok ? null : lineSaid(p.line, name, handicapCell(table, cols)),
+      comma: written ? commaLine(p.line, name, written) : null,
     });
   }
 
@@ -2225,14 +2336,13 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
    */
   // ONE WRITE, however long the list is: the lock is held for five seconds at most, and a list written a row at a time inside it ran
   // out of them somewhere past a few hundred names, entered nobody, and did the same on every press.
-  const { going, entered, since } = await withEventIntakeLock(eventId, async (tx) => {
-    const now = lines.length > 0 ? read.judge(await fieldToJudge(tx, eventId)) : [];
-    const going = lines.filter((line) => !now[line.row].skip);
-    const since = lines.map((line) => now[line.row]).filter((p) => p.skip);
+  const { going, entered, did, allHaveAPlace } = await withEventIntakeLock(eventId, async (tx) => {
+    const did = lines.length > 0 ? settledPlan(plan, read.judge(await fieldToJudge(tx, eventId)), read.members) : plan;
+    const going = lines.filter((line) => !did[line.row].skip);
     const goingAs = new Set(going.map((line) => line.memberId));
     const notNeeded = lines.flatMap((line) => (line.memberId && madeHere.has(line.memberId) && !goingAs.has(line.memberId) ? [line.memberId] : []));
     if (notNeeded.length > 0) await tx.member.deleteMany({ where: { id: { in: notNeeded }, organizationId: event.organizationId, entries: { none: {} } } });
-    if (going.length === 0) return { going, entered: [] as string[], since };
+    if (going.length === 0) return { going, entered: [] as string[], did, allHaveAPlace: true };
     const confirmedCount = await tx.player.count({ where: { eventId, status: "confirmed" } });
     const agg = await tx.player.aggregate({ where: { eventId }, _max: { seed: true } });
     const firstSeed = (agg._max.seed ?? 0) + 1;
@@ -2259,7 +2369,7 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
     // Each line's own entry, by its seed: the order the rows come back in is nobody's promise.
     const idOf = new Map(made.map((p) => [p.seed, p.id]));
     await grantPlayerAccounts(tx, eventId, going);
-    return { going, entered: going.map((_line, i) => idOf.get(firstSeed + i) ?? ""), since };
+    return { going, entered: going.map((_line, i) => idOf.get(firstSeed + i) ?? ""), did, allHaveAPlace: going.length <= free };
   });
   for (const [i, line] of going.entries()) {
     imported += 1;
@@ -2288,14 +2398,17 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
   }
 
   await refresh();
-  // What was left out: by the first reading, and by the one under the lock.
-  const leftOut = [...plan.filter((p) => p.skip), ...since];
-  const skippedDuplicates = leftOut.filter((p) => p.skip === "duplicate").length;
-  const skippedInvalid = leftOut.filter((p) => p.skip === "invalid").length;
-  const sameName = tallyNames(leftOut.filter((p) => p.skip === "same-name").map((p) => p.name));
-  const emailTaken = tallyNames(leftOut.filter((p) => p.skip === "email-taken").map((p) => p.name));
+  // What was done with each line, by the reading under the lock (`settledPlan`): who was left out, and who went in beside whom.
+  const skippedDuplicates = did.filter((p) => p.skip === "duplicate").length;
+  const skippedInvalid = did.filter((p) => p.skip === "invalid").length;
+  const sameName = tallyNames(did.filter((p) => p.skip === "same-name").map((p) => p.name));
+  const emailTaken = tallyNames(did.filter((p) => p.skip === "email-taken").map((p) => p.name));
+  const published = launchedForWithdrawal(event);
+  const beside = besideOneSay(did.flatMap((p) => (p.skip ? [] : (besideOnPlan(p, allHaveAPlace) ?? []))), "import", published);
   // Golf, 24 Dec, 4c: filed under nobody, and it says so. A guest has no member to be linked to.
   const notLinked = tallyNames(going.filter((l) => !l.guest && l.memberId === null).map((l) => l.name));
+  // Only of the lines entered: one left out wrote nothing, so nothing of it was left blank or is to be checked.
+  const commasEntered = going.flatMap((line) => (line.comma ? [line.comma] : []));
   return {
     imported,
     skippedDuplicates,
@@ -2305,6 +2418,12 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
     ...(notLinked.length ? { notLinked } : {}),
     ...(sameName.length ? { sameName } : {}),
     ...(emailTaken.length ? { emailTaken } : {}),
+    ...namedLines(did, "import", allHaveAPlace, published),
+    ...(beside ? { besideSaid: [beside] } : {}),
+    unread: linesSaid(going.flatMap((line) => (line.notRead ? [line.notRead] : []))),
+    ...linesNotPeople(table),
+    ...read.ignored,
+    ...(read.columnsSaid.length + commasEntered.length ? { columnsSaid: [...read.columnsSaid, ...commaHandicapsSay(commasEntered, "entries")] } : {}),
     ...(emailsDropped ? { emailsDropped } : {}),
     ...(codesTurnedOn ? { codesTurnedOn } : {}),
     ...(onFileTees ? { onFileTees } : {}),
@@ -8741,6 +8860,8 @@ export async function setPrizeWinner(
             prizeId,
             playerId: id,
             playerName: awardedTo?.name ?? "",
+            // Only the rule asks which prizes are gross ones.
+            names: event?.onePrizePerPlayer ? await prizeNamesNow(tx, eventId) : NO_NAMES,
           });
           if (refusal) return { ok: false, error: refusal, choose: true };
           await tx.prize.updateMany({ where: { id: prizeId, eventId }, data: { winnerId: id || null } });
@@ -8853,6 +8974,7 @@ export async function setPrizeCounts(prizeId: string, counts: boolean): Promise<
         prizeId,
         playerId: prize.winnerId,
         playerName: names.get(prize.winnerId) ?? "",
+        names: await prizeNamesNow(tx, eventId),
       });
       if (refusal) {
         const held = holdings.find((p) => p.id !== prizeId && p.counts && p.winnerId === prize.winnerId);
@@ -9115,43 +9237,6 @@ async function flightsOpenForChange(eventId: string): Promise<
   return { ok: true, eventId, state, stored: event.bracketDraw };
 }
 
-type FlightRenamed = { ok: true; was: string; now: string; moved: string; said?: string } | { ok: false; error?: string; lock?: ScopeLock };
-
-/**
- * GIVE A FLIGHT A NEW NAME, AND ITS PRIZE LINES WITH IT (H12-2): the one way, for a flight of the field and one of the draw.
- *
- * A prize line is tied to its flight by the flight's name (`prizeLinesToRename`). What is on offer is money's, whatever lock the
- * flight itself is under, so the money lock is asked as well, but only where a line would be reworded: a name that touches no
- * prize is no business of it. It is asked again on the transaction, and the lines are read there, under the event's lock: the
- * tournament may be completed, or a line typed, while this waits. `write` keeps the flight's own name on that transaction.
- * A prize already won takes the new name too, its winner and amount as they were; `said` is for beside the press, `moved` for the record.
- */
-async function renameFlightAndPrizes(
-  eventId: string,
-  flight: RenamedFlight,
-  name: string,
-  write: (tx: PrizeTx) => Promise<{ ok: boolean; error?: string }>,
-): Promise<FlightRenamed> {
-  const what = "rename a flight that has prizes";
-  if ((await prizeLinesToRename(prisma, eventId, flight, name)).lines.length > 0) {
-    const money = await refuseIfLocked(eventId, "money", what);
-    if (money) return money;
-  }
-  return prisma.$transaction(async (tx) => {
-    await lockEventForPrizes(tx, eventId);
-    const { was, now, lines } = await prizeLinesToRename(tx, eventId, flight, name);
-    if (lines.length > 0) {
-      const completed = await refuseIfCompleted(eventId, "money", what, tx);
-      if (completed) return completed;
-    }
-    const kept = await write(tx);
-    if (!kept.ok) return { ok: false as const, error: kept.error };
-    for (const l of lines) await tx.prize.updateMany({ where: { id: l.id, eventId, category: l.from }, data: { category: l.to } });
-    const said = wonPrizesRenamedSaid(lines);
-    return { ok: true as const, was, now, moved: prizesRenamedRecorded(lines), ...(said ? { said } : {}) };
-  });
-}
-
 /**
  * The flights as moved or reseeded, written under the event's lock, and only while nothing has been played: a report
  * filed while the door was deciding is asked again there (`drawHeldUnderLock`, 5.3), and the flights stay as they were.
@@ -9309,7 +9394,7 @@ export async function renameFlight(flight: unknown, name: unknown): Promise<{ ok
   const plan = parseFlightPlan(open.stored);
   if (!plan) return { ok: false, error: "Divide the field into flights first." };
   if (typeof flight !== "number" || !Number.isInteger(flight) || typeof name !== "string") return { ok: false, error: "Give the bracket a name." };
-  const clean = name.slice(0, 40);
+  const clean = name.replace(/\s+/g, " ").trim().slice(0, 40);
   const asked = planRenamed(plan, flight, clean);
   if (!asked.ok) return { ok: false, error: asked.error };
   const done = await renameFlightAndPrizes(open.eventId, { draw: flight }, clean, async (tx) => {
@@ -9343,7 +9428,8 @@ export async function renameGroup(groupId: string, name: string): Promise<{ ok: 
   const eventId = await requireStaffEvent();
   const locked = await refuseIfLocked(eventId, "flights", "rename a flight", { except: ["draw"] });
   if (locked) return locked;
-  const clean = name.trim().slice(0, 40);
+  // Spaces as `nameKey` reads them: a name kept with two where a prize line has one would still be one name.
+  const clean = name.replace(/\s+/g, " ").trim().slice(0, 40);
   if (!clean) return { ok: false, error: "Give the flight a name." };
 
   // A flight, not a match carrier — see `Group.stageId`. Renaming a carrier
@@ -10717,6 +10803,8 @@ export async function clearRoundScores(
   if (shut) return { ok: false, cleared: 0, error: shut };
   const marks = readScoresShown(shown);
   if (!marks) return { ok: false, cleared: 0, error: SCORES_NOT_NAMED };
+  // Who pressed, for the line a prize taken back is given: read before the transaction opens, never inside it.
+  const actor = await actorName();
 
   const busy = await refusedIfBusy(() =>
     prisma.$transaction(
@@ -10966,7 +11054,16 @@ export async function clearRoundScores(
           await sidesLeftWithoutACardStartAgain(tx, eventId, { id: stageId, format: stage.format }, { teamId: null, playerIds: scoped });
         }
 
-        return { ok: true, cleared: tally.playerCards + tally.sideCards + tally.matches + tally.playoffs, tally };
+        /**
+         * A PRIZE GIVEN ON SCORES THAT ARE GONE IS CONFIRMED AGAIN (Golf Product Lead, 28 Dec 2026), as a cleared match's is
+         * (`clearMatch`): every prize a score decides, and the champion, each with its line, on this transaction and under the
+         * lock taken first. A selection and the whole round alike. One measured on the course stays; nothing cleared, or no
+         * prize given, writes nothing.
+         */
+        const clearedNow = tally.playerCards + tally.sideCards + tally.matches + tally.playoffs;
+        if (clearedNow > 0) await takeBackAwards(tx, eventId, SCORES_CLEARED, actor);
+
+        return { ok: true, cleared: clearedNow, tally };
       },
       { maxWait: 5_000, timeout: 15_000 },
     ),

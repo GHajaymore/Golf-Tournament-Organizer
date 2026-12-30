@@ -27,9 +27,16 @@ export interface SkinsSeasonRowView {
 
 /** Digits only, with the right number of them for this club's currency. */
 
-export function SkinsSeason({ rows }: { rows: SkinsSeasonRowView[] }) {
+export function SkinsSeason({
+  rows,
+  notCounted,
+}: {
+  rows: SkinsSeasonRowView[];
+  /** The one line for weeks with every hole in that are not closed (`notCountedYet`), or "". REQUIRED: left out, a week is missing with no word. */
+  notCounted: string;
+}) {
   const { plain: money } = useMoney();
-  if (rows.length === 0) return null;
+  if (rows.length === 0 && !notCounted) return null;
 
   return (
     <div className="card elev-sm" style={{ gap: 10, marginTop: 16 }}>
@@ -44,6 +51,13 @@ export function SkinsSeason({ rows }: { rows: SkinsSeasonRowView[] }) {
         </FieldInfo>
       </div>
 
+      {notCounted && (
+        <p data-skins-not-counted style={{ fontSize: 13, margin: 0, lineHeight: 1.5, overflowWrap: "anywhere" }}>
+          {notCounted}
+        </p>
+      )}
+
+      {rows.length > 0 && (
       <div style={{ overflowX: "auto" }}>
         <table className="table" style={{ fontSize: 13 }}>
           <thead>
@@ -78,6 +92,7 @@ export function SkinsSeason({ rows }: { rows: SkinsSeasonRowView[] }) {
           </tbody>
         </table>
       </div>
+      )}
     </div>
   );
 }

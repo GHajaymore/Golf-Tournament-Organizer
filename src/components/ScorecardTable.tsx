@@ -473,6 +473,7 @@ export function ScorecardTable({
     roundOver,
     firstHole,
     locale,
+    courseName,
   });
   const fig = cw.figures;
   const { played, gross, parThru, received, net } = fig;
@@ -741,7 +742,8 @@ export function ScorecardTable({
         {pars.length > 0 && pointsTable && (
           <Total
             label="Points"
-            value={played ? String(cw.points) : "—"}
+            // No figure where the card has no stroke index for the strokes to fall by (`cardPoints` null): the dash, and why.
+            value={played && cw.points !== null ? String(cw.points) : "—"}
             {...(pointsWhy
               ? { onExplain: () => toggle({ kind: "points" }), explained: why?.kind === "points", explainId: whyId }
               : {})}

@@ -19,7 +19,7 @@ import { textContentsOf } from "./firefox-two-worlds"; // a Firefox 159 workarou
  *   2. a team cup      two matches of the last session scored for the winners: the report names the session, never a player by
  *                      guess; and where only one match of it scored, that player, with the score he won by
  *   3. a renamed flight on two courses   "Flight C — Best net" follows Flight C to "Seniors", and opens on the Seniors' best net
- *   4. the field size on Event set-up makes the flights again, and says which prize lines moved and which was left
+ *   4. the field size on Event set-up makes the flights again, and says which prize lines moved and the new words of one typed with no dash
  *   5. the Arrangement card on the knockout's own screen says it
  *   6. the Draw line on Rounds & formats says it
  *
@@ -336,9 +336,10 @@ test("a flight renamed before the first card keeps its prize, and its best net o
 
 /**
  * 4. Three flights of two, the third called Seniors. Setting the field size to the six already in it makes the flights again, each
- * with its plain name, so Seniors is Flight C. "Seniors — Winner" goes with it. "Seniors best net" is the club's own sentence.
+ * with its plain name, so Seniors is Flight C. "Seniors — Winner" goes with it. So does "Seniors best net": the name comes first and
+ * only a prize's words follow it, so it is the flight's (QA ruling 1, 20 Dec 2026), and the press says its new words, for nobody typed them.
  */
-test("setting the field size makes the flights again, and Event set-up says which prize moved and which was left as typed", async ({ page, context, baseURL }, testInfo) => {
+test("setting the field size makes the flights again, and Event set-up says the prize lines moved and the new words of the one typed with no dash", async ({ page, context, baseURL }, testInfo) => {
   await withClub(testInfo, "field", page, async (club) => {
     const { event, flights } = await rf.makeEvent(club, "Autumn Medal", {
       status: "draft",
@@ -358,15 +359,15 @@ test("setting the field size makes the flights again, and Event set-up says whic
     await page.getByLabel("Target player count").fill("6");
     await answered(page, () => page.getByRole("button", { name: "Apply", exact: true }).click());
     await expect(page.locator("main").getByRole("status").filter({ hasText: "The prize" }), "Event set-up does not say what became of the two prizes").toHaveText(
-      "The prize “Seniors — Winner” is now “Flight C — Winner”. The prize “Seniors best net” was left as typed. Check its name on Prizes.",
+      "2 prize lines now carry the new flight names. Check them on Prizes. The prize “Seniors best net” is now “Flight C best net”.",
       { timeout: 30_000 },
     );
-    expect(await prizeLines(event.id), "what was said is not what was stored").toEqual(["Flight C — Winner", "Seniors best net"]);
+    expect(await prizeLines(event.id), "what was said is not what was stored").toEqual(["Flight C — Winner", "Flight C best net"]);
 
     // Where the sentence sends her: the line has its new name and the amount it had.
     await page.goto(`/prizes?bust=${Date.now()}`);
     await expect(page.getByLabel("Amount for Flight C — Winner").locator("visible=true"), "Prizes does not show the line by its new name, with its amount").toHaveValue("40", { timeout: 30_000 });
-    await expect(page.getByLabel("Amount for Seniors best net").locator("visible=true")).toHaveValue("20");
+    await expect(page.getByLabel("Amount for Flight C best net").locator("visible=true")).toHaveValue("20");
   });
 });
 

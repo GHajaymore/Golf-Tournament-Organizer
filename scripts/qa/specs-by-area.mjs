@@ -251,6 +251,8 @@ export const AREAS = {
       // B137-b: a refused add says why and never "Saved"; the next one that works says Saved.
       "e2e/refused-entry-never-says-saved.spec.ts",
       "e2e/import-marks-member-or-guest.spec.ts",
+      // K4-A (draft #1678, rulings of 27 Dec): a phone and a mobile column both filled are refused on Entries and Members, one empty is read and said, and a semicolon file names the handicap it could not read.
+      "e2e/import-refuses-a-doubled-column.spec.ts",
     ],
     // Members enter from their own phones in the society's Stableford.
     scenarios: ["a"],
@@ -309,6 +311,10 @@ export const AREAS = {
       // R12: a round is closed where the cards are (the entry page has no area of its own), at a club a day ahead of the server's.
       "e2e/closed-round-refuses-a-tap.spec.ts",
       "e2e/closing-a-round-where-the-cards-are.spec.ts",
+      // 29 Dec 2026, the January score release: what a hole with no score costs, on the row of the card to be approved, open and closed.
+      "e2e/a-hole-with-no-score-says-its-cost.spec.ts",
+      // The same release: the question before a close and before the results are final names the cards it closes over.
+      "e2e/a-close-names-the-cards-it-closes-over.spec.ts",
       // B113: a round nobody has played is asked before it closes, and a match round counts matches.
       "e2e/closing-a-round-nobody-has-played.spec.ts",
       "e2e/closing-team-cup-and-tap-rounds.spec.ts",
@@ -646,6 +652,8 @@ export const FULL_ONLY = [
   "e2e/prize-amounts-keep-what-was-typed.spec.ts",
   // A prize goes to whoever the result says (a Final, a cup session, a flight over two courses), and its line follows its flight.
   "e2e/prize-lines-by-the-result.spec.ts",
+  // 28 Dec: a card corrected on Score entry after the round is closed: the scored prizes ask for their winner again, nearest the pin stands, and the list is in the corrected order.
+  "e2e/a-card-corrected-after-close-takes-the-prize-back.spec.ts",
   // 20 Dec: the phone turned while a prize amount is typed: both layouts show what was typed, stored or said, and the old amount is never sent.
   "e2e/a-prize-amount-typed-as-the-phone-is-turned.spec.ts",
   "e2e/prizes.spec.ts",

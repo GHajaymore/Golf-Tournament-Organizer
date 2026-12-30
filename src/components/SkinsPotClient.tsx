@@ -23,6 +23,7 @@ import { askedToJoin, TICK_IN_LINE } from "@/lib/domain/pot-entry";
 import { netSkinsWords, type GameNotWorkedOut } from "@/lib/domain/board-without-an-index";
 import type { CourselessReader } from "@/lib/domain/round-without-a-course";
 import { TickIn } from "./TickIn";
+import { potWaitsWords } from "@/lib/domain/pot-waits";
 
 /**
  * The skins pot on one week of a league.
@@ -735,13 +736,7 @@ function RoundSkins({
           {r.provisional && (
             <p style={{ fontSize: 13, margin: "0 0 10px", color: "var(--color-accent-200)" }}>
               <Icon name="warning-circle" />{" "}
-              {view.inDispute
-                ? "Provisional: a card in this pot is in dispute."
-                : view.cardsNotReturned
-                  ? "Provisional: every hole is in, but not every card is returned yet. The pot is final once they are, or when the round is closed."
-                  : view.finalAtTheClose
-                    ? "Provisional: every hole is in. The pot is final when the round is closed."
-                    : "Provisional — some holes have no score yet."}
+              {potWaitsWords({ inDispute: view.inDispute, cardsNotReturned: view.cardsNotReturned === true, finalAtTheClose: view.finalAtTheClose === true })}
               {!forSomethingElse && " What each player won shows once the pot is final."}
             </p>
           )}

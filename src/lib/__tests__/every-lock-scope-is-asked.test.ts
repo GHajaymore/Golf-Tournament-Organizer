@@ -272,28 +272,31 @@ describe("money and the cup: which side each action is on (PR L)", () => {
   /**
    * BOTH SIDES IN ONE ACTION: `setSkinsEntrants` upserts its pot, so naming entrants for a pot that is not there STARTS it
    * (the offer's, shut at completion) while changing the entrants of a pot that is there is the ledger's and stays open.
-   * It asks `money` only when no pot exists, and before the upsert.
+   * It asks `money` only when no pot exists, and before the upsert. The pot is read once, higher up: who may be named asks of it too (`consentRefusal`).
    */
   it("setSkinsEntrants asks money only when no pot exists yet, and before it creates one", () => {
     const b = body("skins.ts", "setSkinsEntrants");
-    const m = b.match(/const existing = await prisma\.skinsPot\.findUnique\([\s\S]*?\);\s*if \(!existing\) \{\s*const locked = await refuseIfLocked\(eventId, "money", "start a skins game"\);\s*if \(locked\) return locked;\s*\}/);
+    const m = b.match(/const existing = await prisma\.skinsPot\.findUnique\([\s\S]*?\);[\s\S]*?\n  if \(!existing\) \{\s*const locked = await refuseIfLocked\(eventId, "money", "start a skins game"\);\s*if \(locked\) return locked;\s*\}/);
     expect(m, "setSkinsEntrants does not ask money for a pot that does not exist").not.toBeNull();
     expect(b.indexOf("refuseIfLocked("), "asked after the upsert").toBeLessThan(b.indexOf("skinsPot.upsert("));
     expect(b.match(/refuseIfLocked\(/g)?.length).toBe(1);
   });
 
   /**
-   * A FLIGHT'S NAME IS NOT MONEY'S, BUT THE PRIZE LINE THAT TAKES IT IS (H12-2): both rename actions go through one helper. It
-   * asks `money` where a line would be reworded, and again on the transaction, under the event's lock and before any write.
+   * A FLIGHT'S NAME IS NOT MONEY'S, BUT THE PRIZE LINE THAT TAKES IT IS (H12-2): all three rename actions, a cup team's with them,
+   * go through one helper, which stands in a service because it is not an action. It asks `money` where a line would be reworded, and again on the transaction, under the event's lock and before any write.
    */
   it("renaming a flight asks money when its prize lines move, before its transaction and again inside it", () => {
-    const file = sources["tournament.ts"];
-    const helper = file.slice(file.indexOf("async function renameFlightAndPrizes("), file.indexOf("async function keepFlights("));
-    expect(helper).toMatch(/\.lines\.length > 0\) \{\s*const money = await refuseIfLocked\(eventId, "money", what\);\s*if \(money\) return money;\s*\}\s*return prisma\.\$transaction\(/);
+    const file = readSource("src/lib/services/prize-lines-follow-a-flight.ts");
+    const helper = file.slice(file.indexOf("export async function renameFlightAndPrizes("), file.indexOf("export type FlightsMadeAgain"));
     expect(helper).toMatch(
-      /lockEventForPrizes\(tx, eventId\);[\s\S]*?prizeLinesToRename\(tx,[\s\S]*?await refuseIfCompleted\(eventId, "money", what, tx\);\s*if \(completed\) return completed;\s*\}[\s\S]*?await write\(tx\);[\s\S]*?tx\.prize\.updateMany\(/,
+      /\.lines\.length > 0\) \{\s*const money = await refuseIfLocked\(eventId, "money", what\);\s*if \(money\) return money;\s*\}\s*return refusedIfBusy\(\s*\(\) =>\s*prisma\.\$transaction\(/,
+    );
+    expect(helper).toMatch(
+      /lockEventFirst\(tx, eventId\);[\s\S]*?linesOfTheRename\(tx,[\s\S]*?await refuseIfCompleted\(eventId, "money", what, tx\);\s*if \(completed\) return completed;\s*\}[\s\S]*?await write\(tx\);[\s\S]*?tx\.prize\.updateMany\(/,
     );
     for (const name of ["renameFlight", "renameGroup"]) expect(body("tournament.ts", name), name).toContain("await renameFlightAndPrizes(");
+    expect(body("cup.ts", "renameCupTeam")).toContain("await renameFlightAndPrizes(");
   });
 
   it("every exported action of the money and cup files is classified, once", () => {

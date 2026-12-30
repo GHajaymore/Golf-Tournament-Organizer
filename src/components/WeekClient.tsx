@@ -16,6 +16,7 @@ import { useKeepingPreview } from "@/lib/use-keeping-preview";
 import { OWN_RESULT } from "@/lib/domain/overall-rounds";
 import { TotalNote } from "./TotalNote";
 import { BoardWaits } from "./BoardWaits";
+import { potWaitsWords, waitsForTheClose } from "@/lib/domain/pot-waits";
 import {
   SkinsStandingsTable,
   NassauMatches,
@@ -670,6 +671,13 @@ export function WeekClient({ view, canManageMoney, carry }: { view: WeekView; ca
                         <span className="tag" style={{ fontSize: 13 }}>{pot.inDispute ? "provisional: a card is in dispute" : "provisional"}</span>
                       )}
                     </div>
+                    {/* Why it waits, where every hole is in and only the close is left (M13): the pot's own sentence, so a week
+                        nobody closed does not read as a fault all season. */}
+                    {pot.result.provisional && !pot.notWorkedOut && waitsForTheClose(pot) && (
+                      <p data-pot-waits style={{ fontSize: 13, margin: "0 0 4px", lineHeight: 1.5 }}>
+                        {potWaitsWords(pot)}
+                      </p>
+                    )}
                     {/* See `stakesGoBack`: a refund is a payout, so asking
                         "has nobody any winnings" never said stakes go back. */}
                     {pot.notWorkedOut ? (

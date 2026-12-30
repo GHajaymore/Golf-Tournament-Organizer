@@ -280,6 +280,10 @@ test("a new organizer runs a net medal from nothing to a finished board", async 
     await open(page, "/dashboard");
     await pressComplete(page);
     const confirm = page.getByRole("alertdialog");
+    // The secretary typed four cards and approved none, so the first press says so (2026-12-28);
+    // the yes to that is not the yes to the deletion, which is asked in a box of its own.
+    await expect(confirm).toContainText("4 cards for Round 1 aren’t approved yet and will count as they stand.");
+    await confirm.getByRole("button", { name: "Complete anyway" }).click();
     // A free club's completed tournament is kept read-only for fifteen days and
     // then deleted (2026-10-21), so the warning offers the report first.
     await expect(confirm.getByRole("link", { name: "Open the final report" })).toHaveAttribute("href", "/reports/final");

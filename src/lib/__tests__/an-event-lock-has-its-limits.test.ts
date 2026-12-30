@@ -23,7 +23,6 @@ const NOT_YET: Record<string, number> = {
   "src/app/actions/expenses.ts recordSettlement": 1,
   "src/app/actions/league.ts drawLeagueWeek": 1,
   "src/app/actions/tournament.ts keepDivision": 1,
-  "src/app/actions/tournament.ts renameFlightAndPrizes": 1,
   "src/app/actions/tournament.ts setOnePrizePerPlayer": 1,
   "src/app/actions/tournament.ts setPrizeCounts": 1,
   "src/lib/services/draw-sides.ts drawSideMatches": 1,

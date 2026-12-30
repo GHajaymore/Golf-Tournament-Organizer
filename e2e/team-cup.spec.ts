@@ -621,8 +621,12 @@ test("a team cup, played by its players", async ({ page, baseURL }) => {
     await as(page, baseURL!, "organizer");
     // The cup is live, and a team's name is the cup scope's (PR L): locked by launch, opened for this one step by a
     // committee correction on the cup, closed again below. The lineup and the points beside it never needed one.
+    // And a prize named for the team takes the new name with it (20 Dec 2026): one still to be won, and one a Whites player has won.
     const prisma = new PrismaClient();
+    const made: string[] = [];
     try {
+      await prisma.prize.create({ data: { eventId: f.eventId, position: 0, category: "Whites — Winner", amount: 20 } }).then((p) => made.push(p.id));
+      await prisma.prize.create({ data: { eventId: f.eventId, position: 1, category: "Whites — Best net", amount: 10, winnerId: (f.players as Record<string, string>).b1 } }).then((p) => made.push(p.id));
       await openCorrectionFor(prisma, f.eventId, "cup");
       await open(page, "/cup");
     } finally {
@@ -638,9 +642,18 @@ test("a team cup, played by its players", async ({ page, baseURL }) => {
     expect(await inViewOnceSettled(refused), "the refusal left the screen once the page settled").toBe(true);
     await whites.getByLabel("Team name").fill("White Knights");
     await whites.getByRole("button", { name: "Save name" }).click();
-    await expect(page.getByRole("group", { name: "Team White Knights" })).toBeVisible({ timeout: 20_000 });
+    const knights = page.getByRole("group", { name: "Team White Knights" });
+    await expect(knights).toBeVisible({ timeout: 20_000 });
+    await expect(knights.locator("[data-prizes-said]"), "the card does not say that a prize already won has a new name").toHaveText(
+      "The prize “Whites — Best net” is now “White Knights — Best net”. Its winner and amount have not changed.",
+      { timeout: 20_000 },
+    );
     const closer = new PrismaClient();
     try {
+      expect(await closer.prize.findMany({ where: { id: { in: made } }, orderBy: { position: "asc" }, select: { category: true, winnerId: true, amount: true } })).toEqual([
+        { category: "White Knights — Winner", winnerId: null, amount: 20 },
+        { category: "White Knights — Best net", winnerId: (f.players as Record<string, string>).b1, amount: 10 },
+      ]);
       await endCorrectionFor(closer, f.eventId);
     } finally {
       await closer.$disconnect();

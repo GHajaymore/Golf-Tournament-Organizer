@@ -21,34 +21,11 @@
  * wrong player is worse than no import at all.
  */
 
-import { parseCsv, splitCsvLine } from "../csv";
+import { brokenRefusal, parseCsv, runsOnLines } from "../csv";
+import { runsOnSay } from "./left-out-words";
 import { marginRefusal } from "./match";
 import { lookupFormat } from "../formats";
 import { isStroke } from "./score-payload";
-
-/**
- * Commas, whatever the file arrived with.
- *
- * A straight copy out of Excel is TAB-separated, and a European CSV export is
- * semicolons — both parsed as one giant column and died with "no hole
- * columns found", which reads as the importer being broken rather than the
- * clipboard being Excel's. When the header line has no commas but does have
- * tabs or semicolons, that character is the delimiter; it is swapped for
- * commas outside quotes and the rest of the pipeline never knows.
- */
-export function normalizeDelimiters(csv: string): string {
-  const header = csv.split(/\r?\n/).find((l) => l.trim()) ?? "";
-  if (header.includes(",")) return csv;
-  const delim = header.includes("\t") ? "\t" : header.includes(";") ? ";" : null;
-  if (!delim) return csv;
-  let out = "";
-  let inQuotes = false;
-  for (const c of csv) {
-    if (c === '"') inQuotes = !inQuotes;
-    out += c === delim && !inQuotes ? "," : c;
-  }
-  return out;
-}
 
 export type ScoreImportShape = "strokes" | "net-strokes" | "hole-results" | "match-results";
 
@@ -261,6 +238,8 @@ export interface ScoreImportResult {
   ready: number;
   /** Rows the file contained, header excluded. */
   seen: number;
+  /** To be looked at, before the import and after it: a card inside another line's quoted cell is no row of the file (`runsOnLines`). */
+  said: string[];
 }
 
 export interface FieldPlayer {
@@ -423,17 +402,25 @@ export function parseScoreCsv(
     problems: [],
     ready: 0,
     seen: 0,
+    said: [],
   };
 
-  csv = normalizeDelimiters(csv);
+  // Tabs straight out of a spreadsheet, a club system's semicolons, or commas: the one reader decides, from the heading line
+  // (`delimiterOf` in csv.ts), as it does for a file of members or entries. This file had a rule of its own for it until K4-A.
   const table = parseCsv(csv);
+  const notRead = table && brokenRefusal(table);
+  if (notRead) {
+    out.problems.push({ row: table.broken ?? 1, message: notRead });
+    return out;
+  }
   if (!table || table.rows.length === 0) {
     out.problems.push({ row: 1, message: "That file has no rows — check it saved as CSV." });
     return out;
   }
   out.seen = table.rows.length;
+  out.said = runsOnSay(runsOnLines(table));
 
-  const headers = firstLine(csv).map((h) => h.trim());
+  const headers = table.headers;
   const cols = holeColumns(headers, holes);
   const headerOf = (i: number) => headers[i] ?? "";
 
@@ -446,7 +433,7 @@ export function parseScoreCsv(
   }
 
   table.rows.forEach((row, i) => {
-    const line = i + 2; // header is line 1
+    const line = table.lines[i];
 
     if (shape === "strokes" || shape === "net-strokes") {
       const r = resolvePlayer(row[0] ?? "", field);
@@ -558,10 +545,4 @@ export function templateCsv(shape: ScoreImportShape, holes = 18): string {
   if (shape === "strokes" || shape === "net-strokes") return `Player,${nums}`;
   if (shape === "hole-results") return `Player A,Player B,${nums}`;
   return "Player A,Player B,Winner,Margin";
-}
-
-/** Exported for the importer's own preview, which shows the first line back. */
-export function firstLine(csv: string): string[] {
-  const line = csv.split(/\r?\n/).find((l) => l.trim());
-  return line ? splitCsvLine(line) : [];
 }

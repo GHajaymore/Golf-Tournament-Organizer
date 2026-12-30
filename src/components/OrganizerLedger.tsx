@@ -5,6 +5,7 @@ import type { MoneyView } from "@/lib/services/expenses";
 import { useMoney } from "@/components/CurrencyProvider";
 import { splitLabel } from "@/lib/domain/expense-split-label";
 import { stillToSettle } from "@/lib/domain/money-layout";
+import { LINE_WAITS, askedNow, moreWaits, waitsForAGame } from "@/lib/domain/settle-waits";
 import { THE_POT } from "@/lib/domain/pot-in-hand";
 import { ConfirmButton } from "./ConfirmButton";
 import { Icon } from "./Icon";
@@ -46,7 +47,8 @@ export function OrganizerLedger({ view }: { view: MoneyView }) {
   const square = view.standing.filter((s) => s.netCents === 0);
   // What is still to move. The transfers ARE the outstanding position — a
   // settled payment has already been folded into the standing.
-  const outstanding = view.transfers.reduce((a, t) => a + t.cents, 0);
+  // Less what waits for a game (M12, `domain/settle-waits.ts`): that part is not asked for yet, and takes no press.
+  const outstanding = view.transfers.reduce((a, t) => a + t.cents - (t.waitsCents ?? 0), 0);
 
   return (
     <section className="card elev-sm" style={{ marginTop: 16, gap: 10 }}>
@@ -113,8 +115,14 @@ export function OrganizerLedger({ view }: { view: MoneyView }) {
               }}
             >
               <span>{s.name}</span>
-              <span style={{ fontVariantNumeric: "tabular-nums", color: tone(s.netCents) }}>
-                {money(s.netCents)}
+              {/* What is asked now, and beside it what waits for a game: the two add up to where he stands. */}
+              <span style={{ fontVariantNumeric: "tabular-nums", color: tone(askedNow(s.netCents, s.waitsCents ?? 0)), textAlign: "right" }}>
+                {money(askedNow(s.netCents, s.waitsCents ?? 0))}
+                {(s.waitsCents ?? 0) > 0 && (
+                  <span data-stands-waits style={{ display: "block", color: "var(--color-text)" }}>
+                    {waitsForAGame(money(s.waitsCents ?? 0))}
+                  </span>
+                )}
               </span>
             </div>
           ))}
@@ -133,31 +141,40 @@ export function OrganizerLedger({ view }: { view: MoneyView }) {
                 key={`${t.fromPlayerId}-${t.toPlayerId}-${t.cents}`}
                 style={{
                   display: "flex",
+                  flexWrap: "wrap",
                   alignItems: "center",
                   gap: 10,
                   padding: "6px 0",
                   borderBottom: "1px solid var(--color-divider)",
                 }}
               >
-                <span style={{ flex: 1, fontSize: 13 }}>
+                <span style={{ flex: 1, fontSize: 13, minWidth: 0 }}>
                   {t.fromName} <Icon name="arrow-right" aria-label="pays" /> {t.toName}
                 </span>
-                <span style={{ fontVariantNumeric: "tabular-nums", fontWeight: 600 }}>{money(t.cents)}</span>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  style={{ fontSize: 13 }}
-                  disabled={pending}
-                  onClick={() =>
-                    startTransition(async () => {
-                      setError("");
-                      const res = await recordSettlement(t.fromPlayerId, t.toPlayerId, t.cents);
-                      if (!res.ok) setError(res.error ?? "Couldn't record that.");
-                    })
-                  }
-                >
-                  Mark settled
-                </button>
+                <span style={{ fontVariantNumeric: "tabular-nums", fontWeight: 600 }}>{money(t.cents - (t.waitsCents ?? 0) || t.cents)}</span>
+                {/* A line that waits has no press: the door refuses it too (`recordSettlement`). What is asked today keeps its own. */}
+                {t.cents - (t.waitsCents ?? 0) > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    style={{ fontSize: 13 }}
+                    disabled={pending}
+                    onClick={() =>
+                      startTransition(async () => {
+                        setError("");
+                        const res = await recordSettlement(t.fromPlayerId, t.toPlayerId, t.cents - (t.waitsCents ?? 0));
+                        if (!res.ok) setError(res.error ?? "Couldn't record that.");
+                      })
+                    }
+                  >
+                    Mark settled
+                  </button>
+                )}
+                {(t.waitsCents ?? 0) > 0 && (
+                  <span data-line-waits style={{ flexBasis: "100%", fontSize: 13, lineHeight: 1.5, overflowWrap: "anywhere" }}>
+                    {t.cents - (t.waitsCents ?? 0) > 0 ? moreWaits(money(t.waitsCents ?? 0)) : LINE_WAITS}
+                  </span>
+                )}
               </div>
             ))}
           </div>

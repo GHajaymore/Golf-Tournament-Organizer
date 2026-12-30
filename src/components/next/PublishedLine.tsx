@@ -4,12 +4,16 @@ import { usePathname } from "next/navigation";
 import { Icon } from "../Icon";
 import { takeDownPublished, usePublishedLine } from "./publish-draw";
 
-/** What "Publish to players" did, on the screen it was pressed on, until that screen is left or reloaded, or the saved sheet on Tee times changes. */
+/** What "Publish to players" did, on the screen it was pressed on, until she presses anything or leaves the screen. */
 export function PublishedLine() {
   const path = usePathname();
   const said = usePublishedLine();
   useEffect(() => {
-    if (said && said.path !== path) takeDownPublished();
+    if (!said) return;
+    if (said.path !== path) return takeDownPublished();
+    const gone = ["click", "popstate"];
+    gone.forEach((e) => window.addEventListener(e, takeDownPublished, true));
+    return () => gone.forEach((e) => window.removeEventListener(e, takeDownPublished, true));
   }, [said, path]);
   if (!said || said.path !== path) return null;
   return (

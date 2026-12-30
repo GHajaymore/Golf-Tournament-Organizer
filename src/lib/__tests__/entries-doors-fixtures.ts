@@ -128,7 +128,7 @@ export const entriesOf = (db: PrismaClient, c: Club) =>
 export const FATHER: Held = { name: TOM, memberNumber: "101", ghin: "7001", handicap: 12.4 };
 export const SON: Held = { name: TOM, memberNumber: "102", ghin: "7002", handicap: 20.1 };
 
-/** Where the database's "first" decides the outcome today, a case is played with the two made in each order. */
+/** Where which member comes first might decide the outcome, a case is played with the two made in each order. */
 export type Order = "father made first" | "son made first";
 export const ORDERS: Order[] = ["father made first", "son made first"];
 
@@ -136,13 +136,18 @@ export interface Toms extends Club {
   father: string;
   son: string;
   order: Order;
-  /** Which Tom today's lookup by the name (the same `where`, no order) gives first in this club. */
+  /** Which Tom was made first in this club, as its rows say. */
   firstFound: "the father" | "the son" | "neither";
 }
 
-/** Today's unordered lookup of a member by the name, asked exactly as the doors ask it. */
+/**
+ * Which of the two the club's rows say was made first. ORDERED, because with no order asked the database gives whichever it likes: on a
+ * machine that gave the son first in both clubs, a row was red for that alone. It proves the two were MADE in each order, and no more.
+ * The doors read the members with no order either; that the order handed to them changes nothing is `whoIsEntering`'s own row
+ * (`entry-member.test.ts`, each list both ways round).
+ */
 async function firstOfTheName(db: PrismaClient, c: Club, f: string, s: string): Promise<Toms["firstFound"]> {
-  const first = await db.member.findFirst({ where: { organizationId: c.orgId, name: { equals: TOM, mode: "insensitive" } }, select: { id: true } });
+  const first = await db.member.findFirst({ where: { organizationId: c.orgId, name: { equals: TOM, mode: "insensitive" } }, orderBy: { createdAt: "asc" }, select: { id: true } });
   return first?.id === f ? "the father" : first?.id === s ? "the son" : "neither";
 }
 
@@ -161,14 +166,14 @@ export async function twoToms(db: PrismaClient, organizerId: string, order: Orde
 }
 
 /**
- * THE TWO ORDERS WERE BOTH REACHED (Golf, 22 Dec): a row played in two clubs proves the rule only if the name lookup gave the
- * father first in one and the son first in the other. Otherwise the row is not green, whatever it found: it says so.
+ * THE TWO ORDERS WERE BOTH REACHED (Golf, 22 Dec): a row played in two clubs proves the rule only if the father was made first in one
+ * and the son first in the other. Otherwise the row is not green, whatever it found: it says so.
  */
 export function bothOrdersReached(played: Toms[]): string[] {
   const firsts = new Set(played.map((t) => t.firstFound));
   return firsts.has("the father") && firsts.has("the son")
     ? []
-    : [`both orders not reached: the name lookup gave ${played.map((t) => `${t.firstFound} first (${t.order})`).join(" and ")}`];
+    : [`both orders not reached: made ${played.map((t) => `${t.firstFound} first (${t.order})`).join(" and ")}`];
 }
 
 /** Which of the two an entry is filed under, in words. */

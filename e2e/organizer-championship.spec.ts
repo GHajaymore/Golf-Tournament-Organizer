@@ -107,7 +107,10 @@ async function finish(page: Page, round: string) {
   const anyway = page.getByRole("button", { name: "Close anyway" });
   await expect(closedNotes.nth(before).or(anyway)).toBeVisible({ timeout: 30_000 });
   if (await anyway.isVisible()) {
-    await expect(page.getByRole("group", { name: "Close the round anyway?" })).toContainText(`approved yet. Close ${round} anyway?`);
+    // The card's cost, then (behind what may still be done with it) the one question, last.
+    const ask = page.getByRole("group", { name: "Close the round anyway?" });
+    await expect(ask).toContainText("approved yet and will count as");
+    await expect(ask).toContainText(`Close ${round} anyway?`);
     await anyway.click();
   }
   await expect(closedNotes).toHaveCount(before + 1, { timeout: 30_000 });

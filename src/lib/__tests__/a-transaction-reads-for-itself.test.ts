@@ -48,6 +48,7 @@ const IN_FRONT: Record<string, string> = {
   playedOnceRoundIsOver: "src/lib/services/expenses.ts",
   sidePotStates: "src/lib/services/expenses.ts",
   sidePotOutcomes: "src/lib/services/expenses.ts",
+  settledGamesOf: "src/lib/services/expenses.ts",
   casualMoney: "src/lib/services/casual-round.ts",
   skinsSeasonFor: "src/lib/services/skins-pot.ts",
   tournamentStatusNow: "src/lib/services/tournament-status.ts",

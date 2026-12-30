@@ -18,7 +18,10 @@ export function seesPot(pot: {
   mine: readonly string[];
   /** Everyone with a row on the pot: in it, or asked. */
   entrantIds: readonly string[];
-  /** Who a side game was agreed between (`SideGame.agreedWith`, `groupOfGame`). A skins pot or a contest has none. */
+  /**
+   * Who a side game was agreed between (`SideGame.agreedWith`, `groupOfGame`). A skins game under a group's name follows the
+   * people who agreed a game under that name (`agreedUnderTheName`); a contest has none.
+   */
   agreedWith?: readonly string[];
 }): boolean {
   const key = (pot.groupKey ?? "").trim();
@@ -48,6 +51,33 @@ export function groupOfGame(game: { groupKey: string; agreedWith: readonly strin
   if (game.agreedWith.length > 0) return game.agreedWith;
   const group = parseTeeSheet(teeSheetJson ?? "")?.groups.find((g) => g.name === key);
   return group ? group.playerIds : null;
+}
+
+/**
+ * THE PEOPLE A NAME'S GAMES WERE AGREED BETWEEN, on one round (Golf Product Lead, 28 Dec 2026). One name is one set of people:
+ * four who agree a Nassau and skins on the first tee are the same four for both, so a skins game under a group's name is SHOWN
+ * to, and RUN by, the people who agreed a side game under that name, and not whoever a redraw put in the group since. Where two
+ * games under the name were agreed between different people (`sets` is 2 or more), it is everybody who agreed either.
+ *
+ * Three things it keeps:
+ *   1. sight and standing only, never a stake: nobody is IN a skins game but by a row of their own, and no reader of the money
+ *      asks this for who pays;
+ *   2. only side games of the SAME round and the SAME name, and only ones agreed between people (`agreedWith` not empty);
+ *   3. only people still in the field (`fieldIds`), as `potAudience` cuts a group.
+ * `sets` 0: no game under the name was agreed between people, and the reader asks the sheet as before.
+ */
+export function agreedUnderTheName(
+  sideGames: readonly { stageId: string; groupKey: string; agreedWith: readonly string[] }[],
+  game: { stageId: string; groupKey: string },
+  fieldIds: readonly string[],
+): { people: string[]; sets: number } {
+  const key = (game.groupKey ?? "").trim();
+  if (!key) return { people: [], sets: 0 };
+  const agreed = sideGames.filter((g) => g.stageId === game.stageId && (g.groupKey ?? "").trim() === key && g.agreedWith.length > 0);
+  const sets = new Set(agreed.map((g) => [...g.agreedWith].sort().join(" ")));
+  const inField = new Set(fieldIds);
+  const people = [...new Set(agreed.flatMap((g) => g.agreedWith))].filter((id) => inField.has(id));
+  return { people, sets: sets.size };
 }
 
 /**

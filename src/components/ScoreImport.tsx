@@ -14,6 +14,8 @@ import {
   type FieldPlayer,
 } from "@/lib/domain/score-import";
 import type { HoleResult } from "@/lib/domain/types";
+import { NOT_UTF8 } from "@/lib/domain/left-out-words";
+import { textFromBytes } from "@/lib/file-text";
 import { Icon } from "./Icon";
 
 /** A side, among the names a row can match — never a player id. */
@@ -67,7 +69,9 @@ function RoundImport({
   );
   const [shape, setShape] = useState<ScoreImportShape>(allowed[0]);
   const [text, setText] = useState("");
-  const [result, setResult] = useState<{ written: number; problems?: string[] } | null>(null);
+  // The file in the box was not saved as UTF-8, so its letters are a guess (`textFromBytes`): said until the box changes.
+  const [guessed, setGuessed] = useState(false);
+  const [result, setResult] = useState<{ written: number; problems?: string[]; said: string[] } | null>(null);
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
 
@@ -84,11 +88,19 @@ function RoundImport({
   const blanks = [...(parsed?.strokeRows.map((r) => r.strokes) ?? []), ...(parsed?.matchRows.map((r) => r.holes ?? []) ?? [])].filter((card) => (card as unknown[]).includes(null)).length;
 
   const readFile = (file: File) => {
+    // The box first: a file that cannot be read left the last one's scores in it, ready to import beside the refusal.
+    setText("");
+    setGuessed(false);
     setError("");
     setResult(null);
     file
-      .text()
-      .then(setText)
+      .arrayBuffer()
+      .then((bytes) => {
+        const read = textFromBytes(new Uint8Array(bytes));
+        if ("refusal" in read) return setError(read.refusal);
+        setText(read.text);
+        setGuessed(read.guessed);
+      })
       .catch(() => setError("Couldn't read that file."));
   };
 
@@ -123,7 +135,7 @@ function RoundImport({
         setError(res.error ?? res.problems?.[0] ?? "Nothing could be imported.");
         return;
       }
-      setResult({ written: res.written, problems: res.problems });
+      setResult({ written: res.written, problems: res.problems, said: parsed.said });
       setText("");
       // NOT closed here (2026-10-09). This called `onDone` straight after
       // setting the result, and the host closes the panel on it — so a
@@ -246,6 +258,7 @@ ${active.sampleRow}`}
           disabled={pending}
           onChange={(e) => {
             setText(e.target.value);
+            setGuessed(false);
             setResult(null);
           }}
           onDrop={(e) => {
@@ -284,6 +297,7 @@ ${active.sampleRow}`}
         </div>
       </div>
 
+      {guessed && parsed && <p style={{ fontSize: 13, margin: 0 }}>{NOT_UTF8}</p>}
       {/* The verdict, before anything is written. */}
       {parsed && (
         <div
@@ -307,6 +321,11 @@ ${active.sampleRow}`}
           {active.key === "match-results" && parsed.ready > 0 && <p style={{ margin: "6px 0 0" }}>{RESULT_REPLACES_WORDS}</p>}
           {parsed.matchRows.some((r) => r.holes?.some((h) => h !== null)) && <p style={{ margin: "6px 0 0" }}>{HOLES_REPLACE_RESULT_WORDS}</p>}
           {blanks > 0 && <p style={{ margin: "6px 0 0" }}>{BLANK_KEEPS_WORDS}</p>}
+          {parsed.said.map((s) => (
+            <p key={s} style={{ margin: "6px 0 0", overflowWrap: "anywhere" }}>
+              {s}
+            </p>
+          ))}
           {parsed.problems.length > 0 && (
             <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
               {parsed.problems.slice(0, 8).map((p, i) => (
@@ -335,6 +354,11 @@ ${active.sampleRow}`}
               ? "They are on the board."
               : "Finished cards are in as returned. Accept them under Approve this round."}
           </p>
+          {result.said.map((s) => (
+            <p key={s} style={{ margin: "4px 0 0", overflowWrap: "anywhere" }}>
+              {s}
+            </p>
+          ))}
           {result.problems?.map((p, i) => (
             <p key={i} style={{ margin: "4px 0 0", color: "var(--color-danger)" }}>
               <Icon name="warning-circle" /> {p}

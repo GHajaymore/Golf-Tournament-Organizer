@@ -12,7 +12,7 @@ import {
   NAME_TAKEN, NOT_IN_THIS_GAME, UNCLEAR_GAME_PRESS, alreadyHas, gamePressOf, groupNameIsTheirs, judgeStake, nameHeldByAGame, sameStart, sideGameLabel, stakeRefusal, stakeSent,
   type GamePress, type WhereToChange,
 } from "@/lib/domain/game-press";
-import { consentRefusal, isUniqueViolation, whereToChange, whoMayBeNamed } from "@/lib/services/game-people";
+import { consentRefusal, isUniqueViolation, stakeFromTheFieldRefusal, whereToChange, whoMayBeNamed } from "@/lib/services/game-people";
 import type { ScopeLock } from "@/lib/domain/tournament-status";
 import { archiveRefusalFor } from "@/lib/services/club-archive";
 import { potAudience } from "@/lib/domain/pot-audience";
@@ -485,11 +485,11 @@ export async function setSideGameEntrants(
    *
    * Confirming a stake somebody asked for is fine; creating one on their
    * behalf is not. `requestSideGameEntry` only ever writes its own caller, so
-   * a row under this name is that player's own word. The rule is `consentRefusal`'s, the one copy the start asks too.
+   * a row on this game is that player's own word for it. The rule is `consentRefusal`'s, the one copy the start asks too.
    */
   const onSheet = parseTeeSheet(stage?.teeSheet ?? "")?.groups.some((g) => g.name === game.groupKey);
   if (game.groupKey && !onSheet && !found.isStaff) {
-    const notAsked = await consentRefusal("side", game.stageId, game.groupKey, found.playerId, broughtIn);
+    const notAsked = await consentRefusal("side", game.stageId, game.groupKey, game.id, found.playerId, broughtIn);
     if (notAsked) return { ok: false, error: notAsked };
   }
 
@@ -678,6 +678,10 @@ export async function confirmSideGameEntry(
   playerId: string,
   paid: boolean,
 ): Promise<SideGameResult> {
+  sideGameId = oneId(sideGameId) ?? "";
+  playerId = oneId(playerId) ?? "";
+  // Read as yes or no, once: what is asked below and what is written are the same answer.
+  paid = paid === true;
   const found = await requireGameAccess(sideGameId);
   if (!found.ok) return { ok: false, error: found.error };
   const { game, eventId } = found;
@@ -686,6 +690,11 @@ export async function confirmSideGameEntry(
     where: { sideGameId_playerId: { sideGameId, playerId } },
   });
   if (!entry) return { ok: false, error: "They haven't put their name down." };
+  // A stake is taken only from a player in the field; one handed back is always taken (`stakeFromTheFieldRefusal`).
+  if (paid === true) {
+    const gone = await stakeFromTheFieldRefusal(eventId, playerId);
+    if (gone) return { ok: false, error: gone };
+  }
 
   await prisma.sideGameEntry.update({ where: { id: entry.id }, data: { confirmed: paid } });
   await logAudit(eventId, "sidegame.confirm", `${game.kind}: ${paid ? "took" : "un-took"} a stake`);

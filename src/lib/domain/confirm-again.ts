@@ -10,7 +10,8 @@
  * Both halves live here: the line written (`prizeTakenBackDetail`, `championTakenBackDetail`) and the line read
  * (`takenBackFrom`), so a change to the words cannot part them. The record keeps no column for this, and needs none.
  */
-import { measuredOnTheCourse } from "./one-prize";
+// From the small file that holds the rule: `one-prize` brings the whole reader of a prize line with it.
+import { measuredOnTheCourse } from "./skill-prize";
 
 /** The audit actions. `prize.` is filed under Money by `changeKind`; the champion's is filed with the results. */
 export const PRIZE_CONFIRM_AGAIN = "prize.confirm-again";
@@ -33,6 +34,15 @@ export const PAIR_ABSENT: Cause = "a pair was recorded as not turning up";
 export const PAIR_ABSENCE_TAKEN_BACK: Cause = "a match a pair had not turned up for was put back";
 export const ABSENT_PAIR_RULE_CHANGED: Cause = "the league changed what happens to a pair that does not turn up";
 export const SCORE_CORRECTED: Cause = "a score was corrected";
+/** The course's card, not anybody's scorecard: not a stroke need have changed (row N6, 27 Dec 2026; ruling b on #1831). */
+export const COURSE_CARD_CORRECTED: Cause = "the course card was corrected";
+/** The strokes a committee gave a player with no handicap index, corrected once a card is in (row M4; golf ruling of 27 Dec 2026, no. 5). */
+export const STROKES_CORRECTED: Cause = "a player’s strokes for the round were corrected";
+/**
+ * A round's scores cleared, the whole round or the cards chosen (Golf Product Lead, 28 Dec 2026): "in the round", because the
+ * same door clears a selection.
+ */
+export const SCORES_CLEARED: Cause = "scores in the round were cleared";
 export const CARD_REOPENED: Cause = "a scorecard was reopened";
 export const TIE_TAKEN_BACK: Cause = "a knockout result was taken back";
 /** The only player of a flight recorded as its winner (24 Dec 2026): 1st goes from nobody to her, and nobody else's place moves. */
@@ -85,6 +95,12 @@ export const confirmAgainWords = (name: string, cause: Cause): string => `Was ${
  * winner's disqualification (`MeasuredRuling`).
  */
 export const scoresDecideThePrize = (category: string): boolean => !measuredOnTheCourse(category);
+
+/**
+ * A casual round's handicap typed over once the round has a winner (Golf Product Lead, 28 Dec 2026): "a winner", not "a prize",
+ * since a round among friends often has no prize and the champion on the board counts as well. It names no room.
+ */
+export const ROUND_HAS_A_WINNER = "This round already has a winner, so its handicaps stay as they were played. Take the winner off first, then change the handicap.";
 
 /**
  * THE ONE RULING THAT MOVES WHAT WAS MEASURED (G3; Golf Product Lead, 13 Dec 2026). A disqualified player holds no prize

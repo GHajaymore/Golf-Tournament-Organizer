@@ -3,6 +3,7 @@ import "server-only";
 import { prisma } from "../db";
 import { sessionOrRefusal } from "@/lib/services/shown-event";
 import { parseTeeSheet } from "../domain/tee-sheet";
+import { agreedUnderTheName } from "../domain/pot-audience";
 import { archiveRefusalFor } from "./club-archive";
 import type { ScopeLock } from "../domain/tournament-status";
 
@@ -110,6 +111,19 @@ async function stageInEvent(eventId: string, stageId: string): Promise<boolean> 
   return !!stage && stage.eventId === eventId;
 }
 
+/**
+ * THE PEOPLE THE GAMES UNDER A NAME WERE AGREED BETWEEN, on this round, read once for a door (`agreedUnderTheName` holds the
+ * rule). `sets` 0: nothing under the name was agreed between people, and the door asks the tee sheet as before.
+ */
+export async function agreedPeopleUnder(eventId: string, stageId: string, groupKey: string): Promise<{ people: string[]; sets: number }> {
+  const key = (groupKey ?? "").trim();
+  if (!key) return { people: [], sets: 0 };
+  const games = await prisma.sideGame.findMany({ where: { eventId, stageId, groupKey: key }, select: { stageId: true, groupKey: true, agreedWith: true } });
+  if (!games.some((g) => g.agreedWith.length > 0)) return { people: [], sets: 0 };
+  const field = await prisma.player.findMany({ where: { eventId, status: "confirmed" }, select: { id: true } });
+  return agreedUnderTheName(games, { stageId, groupKey: key }, field.map((p) => p.id));
+}
+
 export async function requirePotAccess(
   stageId: string,
   groupKey: string,
@@ -143,8 +157,10 @@ export async function requirePotAccess(
   const email = (session.email ?? "").trim().toLowerCase();
   if (!email) return no("Only an organizer or assistant can do that");
 
+  // One address can hold two entries (a parent and a child): the lowest id, the same one every other players' door picks.
   const me = await prisma.player.findFirst({
     where: { eventId, ...byAddress(email), status: "confirmed" },
+    orderBy: { id: "asc" },
     select: { id: true },
   });
   if (!me) return no("Only a player in that group can run its game");
@@ -201,6 +217,18 @@ export async function requirePotAccess(
     [...pots, ...games].flatMap((p) => p.entrants.map((e) => e.playerId)),
   );
   if (entrants.has(me.id)) return yes(eventId, me.id);
+
+  /**
+   * A NAME WHOSE GAME WAS AGREED BETWEEN PEOPLE: those people, wherever they tee off now, and nobody else (Golf Pro, 8 Dec 2026:
+   * a redraw moves tee times and never the game; Golf Product Lead, 28 Dec 2026: one name is one set of people, for the skins
+   * under it too). Asked BEFORE the sheet, so the game is run by the people who agreed it, wherever a redraw has put them
+   * since.
+   */
+  const agreed = await agreedPeopleUnder(eventId, stageId, key);
+  if (agreed.sets > 0) {
+    if (agreed.people.includes(me.id)) return yes(eventId, me.id);
+    return no("Only somebody in that group can run its game", "a-group-not-his");
+  }
 
   /**
    * A TEE-SHEET GROUP: the fourball currently playing together, and NOBODY
