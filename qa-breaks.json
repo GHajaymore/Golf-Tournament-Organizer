@@ -1,0 +1,13 @@
+[
+ {
+  "what": "7: a name that is in already is not said beside it",
+  "file": "src/components/RegistrationClient.tsx",
+  "from": "{p.sameNameAs && <div",
+  "to": "{!p && <div",
+  "audit": [
+   "src/lib/__tests__/a-name-in-twice-is-said-on-entries.audit.test.ts"
+  ],
+  "unit": [],
+  "red": "[[\"audit\", 1, \"a name on the list, entered again by its owner > by the link: let in, and told what a new name is told; Entries says it beside both\", \"AssertionError: expe"
+ }
+]
