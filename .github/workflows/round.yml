@@ -234,7 +234,9 @@ jobs:
   audit:
     name: Database suite
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    # It takes 20 to 39 minutes. The same figure as in scripts/qa/round.mjs, so that a slow machine is
+    # stopped by the job (INCOMPLETE, run again) and never by the script (a red suite, NOT CLEAN).
+    timeout-minutes: 55
     services:
       postgres:
         image: postgres:16-alpine
@@ -253,8 +255,8 @@ jobs:
       - uses: ./.github/actions/setup
       - name: The database suite
         run: node scripts/qa/round.mjs audit --audit-only
-      - name: Keep the logs if it failed
-        if: failure()
+      - name: Keep the logs if it failed or was stopped
+        if: failure() || cancelled()
         uses: actions/upload-artifact@v4
         with:
           name: audit-logs
