@@ -266,7 +266,7 @@ const app = appId();
 // `--build` alone runs it first as it always did, and `--build --no-audit` is the round's build job, which
 // leaves it to that other job. Its verdict binds the round either way (merge.mjs `--audit=<job result>`).
 if (flag("audit-only") || (flag("build") && !flag("no-audit"))) {
-  const audit = await run("npx vitest run --config vitest.audit.config.ts", { log: join(OUT, "audit.log"), minutes: 40 });
+  const audit = await run("npx vitest run --config vitest.audit.config.ts", { log: join(OUT, "audit.log"), minutes: 55 });
   const auditSaid = strip(readFileSync(join(OUT, "audit.log"), "utf8")).split("\n").filter((l) => /Test Files|Tests /.test(l)).map((l) => l.trim());
   say(`database suite: exit=${audit} ${auditSaid.join(" · ")}`);
   if (audit !== 0) finish("NOT RUN — the database suite failed", 8);

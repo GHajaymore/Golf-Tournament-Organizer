@@ -10,6 +10,11 @@ name: Round waiter
 # — it re-runs that run's failed jobs, which are exactly those parts and the
 # verdict after them. Up to the third attempt; after that a person looks.
 #
+# A PART STOPPED BY ITS OWN TIME LIMIT ends the run as "cancelled", not "failure" (31 Dec 2026: the
+# database suite, on a slow machine, and nobody ran it again). A run somebody STOPPED BY HAND ends
+# the same way, and it leaves a verdict too: ten of the last twelve did. So a cancelled run is run
+# again only when GitHub says, of every job it cancelled, that the job went past its time limit.
+#
 # It re-runs NOTHING else. NOT CLEAN is a finding and stays one: zero retries
 # is still the rule for a test (playwright.config.ts), and a red test is never
 # re-run until it passes. A run with no verdict at all (the build failed) is
@@ -26,11 +31,12 @@ on:
 permissions:
   actions: write
   contents: read
+  checks: read # GitHub's own words on why a job was cancelled
 
 jobs:
   rerun:
     name: Re-run a round the machine did not finish
-    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 3
+    if: (github.event.workflow_run.conclusion == 'cancelled' || github.event.workflow_run.conclusion == 'failure') && github.event.workflow_run.run_attempt < 3
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -41,7 +47,17 @@ jobs:
           RUN_ID: ${{ github.event.workflow_run.id }}
           ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
           NAME: ${{ github.event.workflow_run.name }}
+          ENDED: ${{ github.event.workflow_run.conclusion }}
         run: |
+          if [ "$ENDED" = cancelled ]; then
+            JOBS=$(gh api --paginate "repos/$REPO/actions/runs/$RUN_ID/jobs?filter=latest&per_page=100" -q '.jobs[] | select(.conclusion == "cancelled") | .id')
+            for JOB in $JOBS; do
+              if ! gh api "repos/$REPO/check-runs/$JOB/annotations" -q '.[].message' | grep -q 'exceeded the maximum execution time'; then
+                echo "$NAME run $RUN_ID was stopped, and not by a time limit (job $JOB). Not re-run."
+                exit 0
+              fi
+            done
+          fi
           if ! gh run download "$RUN_ID" -R "$REPO" -n verdict -D verdict; then
             echo "$NAME run $RUN_ID (attempt $ATTEMPT) left no verdict — the build or the plan failed. Not re-run: a person reads it."
             exit 0
