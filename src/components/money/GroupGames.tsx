@@ -26,6 +26,7 @@ import { golfTermsForEvent } from "@/lib/services/organization";
 import { gamesShownTo } from "@/lib/services/money-shown";
 import { CourseChosenNote } from "@/components/CourseChosenNote";
 import { sideGamesWorkedAgain } from "@/lib/services/course-chosen-notes";
+import { startedForPlayers, type GameAsked } from "@/lib/services/game-access";
 import { myPlayerIds } from "@/lib/services/me";
 import { ownSkinsOnly, potsOfGroup, roundPotKey, type SkinsScope } from "@/lib/domain/skins-pot";
 import { fieldGamesHome } from "@/lib/domain/money-parts";
@@ -176,6 +177,9 @@ export async function GroupGames({
     const view = await skinsPotFor(session.eventId, week!.id, net, scope, name);
     return view && games.lens?.held ? ownSkinsOnly(view, games.mine) : view;
   };
+  const asPlayer = session.viewRole === "player";
+  /** Whether a player's card of a group's game is greyed: its people have begun, so its doors refuse him. Never the desk's. */
+  const hasBegun = async (name: string, game: GameAsked) => asPlayer && startedForPlayers(session.eventId, week!.id, name, game);
   const potKey = (name: string, g: { net: boolean; scope: SkinsScope }) =>
     `${name}-${g.net ? "net" : "gross"}-${g.scope}`;
 
@@ -187,6 +191,7 @@ export async function GroupGames({
             group: g,
             key: potKey(g.name, game),
             view: await cardOf(game.net, game.scope, g.name),
+            begun: await hasBegun(g.name, game),
           })),
         ),
       )
@@ -212,6 +217,7 @@ export async function GroupGames({
             name,
             key: potKey(name, game),
             view: await cardOf(game.net, game.scope, name),
+            begun: await hasBegun(name, game),
           })),
         ),
       )
@@ -376,6 +382,7 @@ export async function GroupGames({
         })
       : []
   ).filter((g) => games.shows({ groupKey: g.groupKey, entryMode: g.entryMode, entrantIds: g.entrants.map((e) => e.playerId), agreedWith: g.agreedWith }));
+  const begunIds = (await Promise.all(namedSideGames.map(async (g) => ((await hasBegun(g.groupKey, g)) ? [g.id] : [])))).flat();
   const namedPlayedOnceOver = await playedOnceRoundIsOver(session.eventId, namedSideGames);
   const namedBets = [...new Set(namedSideGames.map((g) => g.groupKey))].map((name) => {
     // A fourball's name narrows the bet to that fourball; any other name is
@@ -398,6 +405,7 @@ export async function GroupGames({
             stakeNote: g.stakeNote,
             entryMode: potModeOf(g.entryMode),
             entrantIds: m.entrants,
+            begun: begunIds.includes(g.id),
             stakesKept: stakesKept(m.entrants, field.map((p) => p.id), state.players),
             pending: m.pending.map((playerId) => ({ playerId, name: potNameOf(playerId) })),
             excluded: m.excluded.map((playerId) => ({ playerId, name: potNameOf(playerId) })),
@@ -425,7 +433,6 @@ export async function GroupGames({
    * SHOWN, by store, from the reads above (`groupPotRows`, `namedSideGames`, both through `games.shows`), cut to the field and
    * to the people whose stake under the name is paid: what the door counts as their word at a start (`consentRefusal`).
    */
-  const asPlayer = session.viewRole === "player";
   const reader = scoreReader(session.viewRole);
   const inField = new Set(fieldForBets.map((p) => p.id));
   const myIds = asPlayer ? (games.mine.size > 0 ? games.mine : await myPlayerIds(session.eventId, session.email)) : new Set<string>();
@@ -607,9 +614,9 @@ export async function GroupGames({
           />
         ))}
 
-      {pots.map(({ group, key, view }) =>
+      {pots.map(({ group, key, view, begun }) =>
         view ? (
-          <SkinsPotClient locked={moneyLocked}
+          <SkinsPotClient locked={moneyLocked} begun={begun}
             key={key}
             rounds={rounds}
             activeStageId={week!.id}
@@ -644,9 +651,9 @@ export async function GroupGames({
       )}
 
       {/* The bets that cross fourballs, after the fourballs' own. */}
-      {adHoc.map(({ name, key, view }) =>
+      {adHoc.map(({ name, key, view, begun }) =>
         view ? (
-          <SkinsPotClient locked={moneyLocked}
+          <SkinsPotClient locked={moneyLocked} begun={begun}
             key={key}
             rounds={rounds}
             activeStageId={week!.id}

@@ -9,6 +9,8 @@ import { paysWhen } from "../domain/money-layout";
 import type { SkinsScope } from "../domain/skins-pot";
 import { potScopeOn } from "./skins-pot";
 import type { ScopeLock } from "../domain/tournament-status";
+import { GAME_HAS_STARTED, STAKE_IS_SETTLED } from "../domain/pot-entry";
+import { gameHasStarted } from "./playing-history";
 
 /**
  * Who may run WHICH game — the one reader for every player-money pot.
@@ -92,8 +94,8 @@ export type PotAccess =
  */
 export type NameNotHis = "a-group-not-his" | "not-in-it";
 
-/** A refusal: in words, and, where it came from the lock or the name, which (`lock`, `whose`). */
-export type PotRefusal = { ok: false; error: string; lock?: ScopeLock; whose?: NameNotHis };
+/** A refusal: in words, and, where it came from the lock or the name, which (`lock`, `whose`); of a stake now settled, the stake the club holds. */
+export type PotRefusal = { ok: false; error: string; lock?: ScopeLock; whose?: NameNotHis; changed?: { buyInCents: number; stakeNote: string } };
 
 /**
  * WHAT A DOOR ASKS BETWEEN WHO IS PRESSING AND WHOSE THE NAME IS (the Principal Engineer's "one press" design, section 2; Golf,
@@ -132,41 +134,52 @@ export async function agreedPeopleUnder(eventId: string, stageId: string, groupK
 
 const THEIRS_TO_RUN = "Only somebody in that group can run its game";
 
-/** Which game a door is about: a side game by its kind, a skins game by its pot. */
+/** Which game a door is about: a side game by its kind, a skins game by its pot; and what its press changes: the stake (or takes the game off), who is in it with the ids it names, or nothing play settles. */
 export type GameAsked = { kind: string } | { net: boolean; scope: string };
+export type GameChange = "stake" | { who: readonly string[] } | null;
 
 /**
  * WHOSE ONE GAME IS: the one check every player's door asks after the name. A game is run by its people, whatever its name: those
  * it was agreed between, else the group out under the name now, so long as every stake in it is one of theirs, a leaver's too; and
  * by whoever has a stake in it. Under a name that is no group, a game with no stake yet is open.
- * A game that takes in everybody unasked (a Nassau, the match, an everyone-in pot) is its group's or the desk's, never a payer's.
+ * A game that takes in everybody unasked (a Nassau, the match, an everyone-in pot) is its group's or the desk's, never a payer's. `people` is whose score starts it, whoever asks: the group that holds every stake in it, else those ticked in. `held`: its stake, if it stands.
  */
-async function whoseGame(eventId: string, stageId: string, groupKey: string, asked: GameAsked, me: string): Promise<{ refusal: PotRefusal | null; group: readonly string[] | null }> {
-  const entrants = { where: { confirmed: true }, select: { playerId: true } };
+async function whoseGame(eventId: string, stageId: string, groupKey: string, asked: GameAsked, me: string): Promise<{ refusal: PotRefusal | null; group: readonly string[] | null; people: readonly string[]; held: PotRefusal["changed"] }> {
+  const stake = { buyInCents: true, stakeNote: true, entrants: { where: { confirmed: true }, select: { playerId: true } } };
   const stage = await prisma.stage.findUnique({ where: { id: stageId }, select: { teeSheet: true } });
-  const side = "kind" in asked ? await prisma.sideGame.findFirst({ where: { stageId, kind: asked.kind, groupKey }, select: { agreedWith: true, entryMode: true, entrants } }) : null;
+  const side = "kind" in asked ? await prisma.sideGame.findFirst({ where: { stageId, kind: asked.kind, groupKey }, select: { agreedWith: true, entryMode: true, ...stake } }) : null;
   const scope = "kind" in asked ? "" : await potScopeOn(stageId, asked.net, groupKey, asked.scope as SkinsScope);
-  const pot = "kind" in asked ? null : await prisma.skinsPot.findFirst({ where: { stageId, net: asked.net, scope, groupKey }, select: { entrants } });
+  const pot = "kind" in asked ? null : await prisma.skinsPot.findFirst({ where: { stageId, net: asked.net, scope, groupKey }, select: stake });
   // A skins game goes by the people who agreed a side game under its name: ONE agreement holds him and every stake, never two between them.
   const under = "kind" in asked ? [side] : await prisma.sideGame.findMany({ where: { stageId, groupKey }, select: { agreedWith: true } });
   const agreed = under.flatMap((g) => (g && g.agreedWith.length > 0 ? [g.agreedWith] : []));
   const sheet = groupOfGame({ groupKey, agreedWith: [] }, stage?.teeSheet ?? "");
   const groups: (readonly string[])[] = agreed.length > 0 ? agreed : sheet ? [sheet] : [];
   const named = groups.length > 0;
-  const staked = ((side ?? pot)?.entrants ?? []).map((e) => e.playerId);
-  const group = groups.some((g) => g.includes(me) && staked.every((id) => g.includes(id))) ? groups.flat() : null;
+  const row = side ?? pot;
+  const staked = (row?.entrants ?? []).map((e) => e.playerId);
+  const holds = groups.filter((g) => staked.every((id) => g.includes(id)));
+  const group = holds.some((g) => g.includes(me)) ? groups.flat() : null;
   const unasked = side?.entryMode === "opt-out" || ("kind" in asked && paysWhen(asked.kind) === "as-each-bet-is-decided");
-  if (group || (!unasked && (staked.includes(me) || (!named && staked.length === 0)))) return { refusal: null, group };
-  return { refusal: no(THEIRS_TO_RUN, named ? "a-group-not-his" : staked.length > 0 ? "not-in-it" : undefined), group };
+  const his = group || (!unasked && (staked.includes(me) || (!named && staked.length === 0)));
+  const refusal = his ? null : no(THEIRS_TO_RUN, named ? "a-group-not-his" : staked.length > 0 ? "not-in-it" : undefined);
+  return { refusal, group, people: holds.length > 0 ? holds.flat() : staked, held: row ? { buyInCents: row.buyInCents, stakeNote: row.stakeNote } : undefined };
 }
 
-/** Who may run the games a door is about: whose the name is, then whose each game is. `games` is required, so no door can forget. */
-export async function requirePotAccess(stageId: string, groupKey: string, ask: { games: GameAsked[]; first?: BeforeTheName }): Promise<PotAccess> {
+/** Whether a game's own people have begun, for the screen that draws it to a player: the answer its doors give (`requirePotAccess`). */
+export async function startedForPlayers(eventId: string, stageId: string, groupKey: string, asked: GameAsked): Promise<boolean> {
+  return gameHasStarted(eventId, stageId, (await whoseGame(eventId, stageId, groupKey.trim(), asked, "")).people);
+}
+
+/** Who may run the games a door is about: whose the name is, whose each game is, and, of a player, whether its people have begun (a stake where no game stands is a new game, and open). `games` and `changes` are required, so no door can forget. */
+export async function requirePotAccess(stageId: string, groupKey: string, ask: { games: GameAsked[]; changes: GameChange; first?: BeforeTheName }): Promise<PotAccess> {
   const access = await nameAccess(stageId, groupKey, ask);
   if (!access.ok || !access.playerId) return access;
   for (const game of ask.games) {
     const whose = await whoseGame(access.eventId, stageId, (groupKey ?? "").trim(), game, access.playerId);
     if (whose.refusal) return whose.refusal;
+    const named = ask.changes === "stake" ? (whose.held ? [] : null) : ask.changes && ask.changes.who;
+    if (named && (await gameHasStarted(access.eventId, stageId, [...whose.people, ...named]))) return ask.changes === "stake" ? { ...no(STAKE_IS_SETTLED), changed: whose.held } : no(GAME_HAS_STARTED);
     access.group = whose.group;
   }
   return access;

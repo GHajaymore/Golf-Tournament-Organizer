@@ -126,6 +126,7 @@ export async function saveSkinsPot(
   // lock, then whether the press is clear (Golf, "Gaps decided" (c) and (d)).
   const access = await requirePotAccess(stageId, groupKey, {
     games: [{ net: input?.net === true, scope: String(input?.scope) }],
+    changes: asked?.kind === "start" ? null : "stake",
     first: async (eventId) => {
       // The pot's definition is what was OFFERED: shut at completion, Reopen the way out (PR L). Who is in it and who has paid are not.
       if (asked?.kind === "start") {
@@ -140,7 +141,7 @@ export async function saveSkinsPot(
   });
   if (!access.ok) {
     if (access.lock) return { ok: false, error: access.error, lock: access.lock };
-    if (asked?.kind !== "start" || !access.whose) return { ok: false, error: access.error };
+    if (asked?.kind !== "start" || !access.whose) return { ok: false, error: access.error, changed: access.changed };
     // The start form's own two sentences, said at the door too ("Stake on Money" 1): nothing of anybody's game, no link.
     if (access.whose === "a-group-not-his") return { ok: false, error: groupNameIsTheirs(groupKey) };
     if (!isSkinsScope(input.scope)) return { ok: false, error: "Choose the front nine, the back nine, or all eighteen." };
@@ -394,7 +395,7 @@ export async function setSkinsEntrants(
 ): Promise<SkinsResult> {
   net = net === true;
   const key = (groupKey ?? "").trim();
-  const access = await requirePotAccess(stageId, key, { games: [{ net, scope: String(scope) }] });
+  const access = await requirePotAccess(stageId, key, { games: [{ net, scope: String(scope) }], changes: { who: playerIds } });
   if (!access.ok) return { ok: false, error: access.error };
   const eventId = access.eventId;
   if (!isSkinsScope(scope)) {
@@ -575,7 +576,7 @@ export async function removeSkinsPot(
 ): Promise<SkinsResult> {
   net = net === true;
   const key = (groupKey ?? "").trim();
-  const access = await requirePotAccess(stageId, key, { games: [{ net, scope: String(scope) }] });
+  const access = await requirePotAccess(stageId, key, { games: [{ net, scope: String(scope) }], changes: "stake" });
   if (!access.ok) return { ok: false, error: access.error };
   const eventId = access.eventId;
   const locked = await refuseIfLocked(eventId, "money", "remove a skins game");
@@ -733,7 +734,7 @@ export async function confirmSkinsEntry(
   paid = paid === true;
   playerId = oneId(playerId) ?? "";
   const key = (groupKeyInput ?? "").trim();
-  const access = await requirePotAccess(stageId, key, { games: [{ net, scope: String(scope) }] });
+  const access = await requirePotAccess(stageId, key, { games: [{ net, scope: String(scope) }], changes: { who: [playerId] } });
   if (!access.ok) return { ok: false, error: access.error };
 
   if (!isSkinsScope(scope)) {

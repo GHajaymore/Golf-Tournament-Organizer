@@ -7,7 +7,7 @@ import { getSession } from "@/lib/auth";
 import { CARD_SIDE_GAMES, paysWhen } from "@/lib/domain/money-layout";
 import { perPlayerPotRefusal } from "@/lib/domain/shared-ball";
 import { MAX_EXPENSE_CENTS } from "@/lib/domain/expenses";
-import { requirePotAccess } from "@/lib/services/game-access";
+import { requirePotAccess, type GameChange } from "@/lib/services/game-access";
 import {
   NAME_TAKEN, NOT_IN_THIS_GAME, UNCLEAR_GAME_PRESS, alreadyHas, gamePressOf, groupNameIsTheirs, judgeStake, nameHeldByAGame, sameStart, sideGameLabel, stakeRefusal, stakeSent,
   type GamePress, type WhereToChange,
@@ -104,7 +104,7 @@ type GameAccess =
 
 const NOT_YOURS = "That side game isn't in this tournament.";
 
-async function requireGameAccess(sideGameId: string): Promise<GameAccess> {
+async function requireGameAccess(sideGameId: string, changes: GameChange): Promise<GameAccess> {
   const game = await prisma.sideGame.findUnique({
     where: { id: sideGameId },
     select: { id: true, kind: true, eventId: true, stageId: true, groupKey: true, agreedWith: true },
@@ -113,7 +113,7 @@ async function requireGameAccess(sideGameId: string): Promise<GameAccess> {
 
   // The refusal is carried out rather than thrown, so a player told "that
   // fourball is not yours" gets a sentence instead of a crashed screen.
-  const access = await requirePotAccess(game.stageId, game.groupKey, { games: [game] });
+  const access = await requirePotAccess(game.stageId, game.groupKey, { games: [game], changes });
   if (!access.ok) return { ok: false, error: access.error };
   if (game.eventId !== access.eventId) return { ok: false, error: NOT_YOURS };
 
@@ -183,6 +183,7 @@ export async function saveSideGame(
   // the name is: the lock, then whether the press is clear (Golf, "Gaps decided" (c) and (d)).
   const access = await requirePotAccess(stageId, groupKey, {
     games: [{ kind: String(kind) }],
+    changes: asked?.kind === "start" ? null : "stake",
     first: async (eventId) => {
       // The game's definition is what was OFFERED: shut at completion, Reopen the way out (PR L). Who is in it and who has paid are not.
       if (asked?.kind === "start") {
@@ -197,7 +198,7 @@ export async function saveSideGame(
   });
   if (!access.ok) {
     if (access.lock) return { ok: false, error: access.error, lock: access.lock };
-    if (asked?.kind !== "start" || !access.whose) return { ok: false, error: access.error };
+    if (asked?.kind !== "start" || !access.whose) return { ok: false, error: access.error, changed: access.changed };
     // The start form's own two sentences, said at the door too ("Stake on Money" 1): nothing of anybody's game, no link.
     if (access.whose === "a-group-not-his") return { ok: false, error: groupNameIsTheirs(groupKey) };
     if (!KINDS.includes(kind)) return { ok: false, error: "Unknown side game." };
@@ -429,7 +430,7 @@ export async function setSideGameEntrants(
   playerIds: string[],
   press?: PotPress,
 ): Promise<SideGameResult> {
-  const found = await requireGameAccess(sideGameId);
+  const found = await requireGameAccess(sideGameId, { who: playerIds });
   if (!found.ok) return { ok: false, error: found.error };
   const { game, eventId } = found;
 
@@ -690,7 +691,7 @@ export async function confirmSideGameEntry(
   playerId = oneId(playerId) ?? "";
   // Read as yes or no, once: what is asked below and what is written are the same answer.
   paid = paid === true;
-  const found = await requireGameAccess(sideGameId);
+  const found = await requireGameAccess(sideGameId, { who: [playerId] });
   if (!found.ok) return { ok: false, error: found.error };
   const { game, eventId } = found;
 
@@ -712,7 +713,7 @@ export async function confirmSideGameEntry(
 }
 
 export async function removeSideGame(sideGameId: string): Promise<SideGameResult> {
-  const found = await requireGameAccess(sideGameId);
+  const found = await requireGameAccess(sideGameId, "stake");
   if (!found.ok) return { ok: false, error: found.error };
   const { game, eventId } = found;
   const locked = await refuseIfLocked(eventId, "money", "remove a side game");

@@ -19,7 +19,7 @@ import { inWords, mayHaveGoneThrough, type PressFailure } from "@/lib/press-in-w
 import { Icon } from "./Icon";
 import { useAction } from "./useAction";
 import { useSeenFigures, useStoredFacts } from "./useStoredFacts";
-import { askedToJoin, TICK_IN_LINE } from "@/lib/domain/pot-entry";
+import { askedToJoin, GAME_IS_SETTLED, STAKE_IS_SETTLED, TICK_IN_LINE } from "@/lib/domain/pot-entry";
 import { netSkinsWords, type GameNotWorkedOut } from "@/lib/domain/board-without-an-index";
 import type { CourselessReader } from "@/lib/domain/round-without-a-course";
 import { TickIn } from "./TickIn";
@@ -137,6 +137,7 @@ function RoundSkins({
   groupKey = "",
   groupLabel = "",
   locked = false,
+  begun = false,
   overAllEighteen = false,
   reader = null,
   picker,
@@ -155,6 +156,7 @@ function RoundSkins({
    * never do.
    */
   locked?: boolean;
+  /** A group's own game, one of its people with a score, drawn to a player: its stake and who is in it are the desk's to change now. */ begun?: boolean;
   rounds: SkinsRound[];
   activeStageId: string;
   view: SkinsView;
@@ -204,13 +206,13 @@ function RoundSkins({
    */
   const [chosen, setChosen] = useState<SkinsScope | null>(null);
   const asksHoles = view.roundHoles !== 9;
-  const scope: SkinsScope = asksHoles && !locked && chosen ? chosen : view.scope;
+  const scope: SkinsScope = asksHoles && !locked && !begun && chosen ? chosen : view.scope;
   const another = scope !== view.scope;
   /** The second game started from here, said until the next press on the card. */
   const [started, setStarted] = useState<SkinsScope | null>(null);
   const words = anotherGameWords(view.scope, scope);
   /** The greyed controls point at the line that says whose list it is. */
-  const whyShut = another ? `${fid}-whose-list` : undefined;
+  const whyShut = another || begun ? `${fid}-whose-list` : undefined;
   const [renaming, setRenaming] = useState(false);
   const [newName, setNewName] = useState("");
   /* A refused name is said in the rename box, where Save name was pressed — not at the foot of
@@ -287,8 +289,8 @@ function RoundSkins({
       );
       if ("failed" in res) return mayHaveGoneThrough(res.failed) ? { ok: false, error: FORM_MAY_NOT_HAVE_SAVED } : res;
       // Another nine refused because it stands is changed on its own card, never by pressing here again: this card still showed nothing
-      // of it. So Holes and the buy-in go back to this card's own, or one more press would price this game with the other one's figure.
-      if (another && !res.ok && res.changed) {
+      // of it. So Holes and the buy-in go back to this card's own, or one more press would price this game with the other one's figure. The buy-in too where it is settled now.
+      if (!res.ok && res.changed && (another || res.error === STAKE_IS_SETTLED)) {
         seen.forget(fact);
         boxBack();
         setChosen(null);
@@ -503,7 +505,7 @@ function RoundSkins({
               id={`${fid}-holes`}
               className="input"
               value={scope}
-              disabled={locked}
+              disabled={locked || begun}
               onChange={(e) => {
                 setStarted(null);
                 setChosen(e.target.value as SkinsScope);
@@ -515,7 +517,7 @@ function RoundSkins({
             </select>
           </div>
         )}
-        <button type="button" className="btn btn-primary" disabled={pending || locked} onClick={saveSetup}>
+        <button type="button" className="btn btn-primary" disabled={pending || locked || begun} onClick={saveSetup}>
           {another ? words.start : "Save"}
         </button>
         {setupRefusal && (
@@ -523,9 +525,9 @@ function RoundSkins({
             <Icon name="warning-circle" /> {setupRefusal}
           </p>
         )}
-        {another && (
+        {(another || begun) && (
           <p id={whyShut} role="status" style={{ margin: 0, flexBasis: "100%", fontSize: 13.5, lineHeight: 1.5 }}>
-            {words.whoseList}
+            {begun ? GAME_IS_SETTLED : words.whoseList}
           </p>
         )}
         {/* Not on a card the page has drawn again as the very game that was started. */}
@@ -555,7 +557,7 @@ function RoundSkins({
             className="btn btn-secondary"
             style={{ padding: "2px 10px", fontSize: 13, marginLeft: "auto" }}
             // Cancel is never shut by Holes: it writes nothing.
-            disabled={list ? list.sending : another}
+            disabled={list ? list.sending : another || begun}
             aria-describedby={list ? undefined : whyShut}
             onClick={() => {
               setStarted(null);
@@ -598,7 +600,7 @@ function RoundSkins({
                 <TickIn
                   key={id}
                   name={name(id)}
-                  disabled={pending || another}
+                  disabled={pending || another || begun}
                   describedBy={whyShut}
                   onClick={() => {
                     setSetupPressed(false);
@@ -858,7 +860,7 @@ function RoundSkins({
           title="Remove this pot"
           confirmLabel="Remove the pot"
           note={`${view.entrantIds.length} ${view.entrantIds.length === 1 ? "person has" : "people have"} paid in.`}
-          disabled={pending || locked || another}
+          disabled={pending || locked || another || begun}
           describedBy={whyShut}
           onConfirm={() => {
             setSetupPressed(false);

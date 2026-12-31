@@ -127,8 +127,16 @@ const NOBODY = { Ann: 0, Bea: 0, Cat: 0, Dot: 0, Eve: 0, Fay: 0, Gus: 0 };
 const ANN_AND_BEA = { ...NOBODY, Ann: 1500, Bea: -1500 };
 const CAT_AND_DOT = { ...NOBODY, Cat: 1500, Dot: -1500 };
 
-/** The round, its two matches won out, and whatever `first` puts on it; then the desk's redraw where `redraw` says so. Signed out. */
-async function theRound(redraw: boolean, first: (m: Awaited<ReturnType<typeof sevenOn>>) => Promise<unknown> = async () => {}) {
+const WON = JSON.stringify(new Array(18).fill("A"));
+/**
+ * The two matches drawn and not a hole of them played. A group's game is settled before its first score (Golf, 30 Dec 2026), so a row whose
+ * press a PLAYER makes on a game that stands is pressed on this, and played out afterwards where its figures are read.
+ */
+const NOT_PLAYED = JSON.stringify(new Array(18).fill(null));
+const playedOut = (stageId: string) => prisma.match.updateMany({ where: { stageId }, data: { holes: WON } });
+
+/** The round, its two matches won out (or as `holes` says), and whatever `first` puts on it; then the desk's redraw where `redraw` says so. Signed out. */
+async function theRound(redraw: boolean, first: (m: Awaited<ReturnType<typeof sevenOn>>) => Promise<unknown> = async () => {}, holes = WON) {
   const made = await sevenOn(BEFORE);
   const { e, ids, stageId } = made;
   await first(made);
@@ -139,7 +147,7 @@ async function theRound(redraw: boolean, first: (m: Awaited<ReturnType<typeof se
   await prisma.stage.update({ where: { id: stageId }, data: { type: "Round Robin", format: "Match Play" } });
   for (const [a, b] of [["Ann", "Bea"], ["Cat", "Dot"]] as const) {
     await prisma.match.create({
-      data: { eventId: e.eventId, stageId, groupId: e.groupId, round: 1, playerAId: ids[a], playerBId: ids[b], holes: JSON.stringify(new Array(18).fill("A")) },
+      data: { eventId: e.eventId, stageId, groupId: e.groupId, round: 1, playerAId: ids[a], playerBId: ids[b], holes },
     });
   }
   jar.clear();
@@ -184,10 +192,11 @@ describe("a new game under a group's name is the group's that is out under it no
   });
 
   it("CONTROL: after the redraw Ann still changes the birdie game she agreed, and the desk sets a Nassau for the group out now", async () => {
-    const { e, stageId } = await theRound(true, birdiesOf);
+    const { e, stageId } = await theRound(true, birdiesOf, NOT_PLAYED);
     await signIn(e.eventId, e.email("Ann"));
     expect(await saveSideGame(stageId, "birdies", 200, "Group 1", undefined, seenAt(100))).toMatchObject({ ok: true });
     expect((await theGame(stageId, "birdies")).buyInCents).toBe(200);
+    await playedOut(stageId);
     await signIn(e.eventId, SECRETARY);
     expect(await saveSideGame(stageId, "nassau", 500, "Group 1", undefined, NEW)).toMatchObject({ ok: true });
     expect(await figures(e)).toEqual(CAT_AND_DOT);
@@ -303,7 +312,7 @@ async function redraw(m: Made, sheet: TeeSheet) {
 
 describe("a group's skins game after the redraw is the people's whose stakes are in it", () => {
   it("Ann ticks Cat in once Cat has put her own name down, and not before", async () => {
-    const m = await theRound(true, (m) => skinsOf(m, "full", ["Ann"]));
+    const m = await theRound(true, (m) => skinsOf(m, "full", ["Ann"]), NOT_PLAYED);
     const { e, ids, stageId } = m;
     await signIn(e.eventId, e.email("Ann"));
     expect(await setSkinsEntrants(stageId, false, "full", [ids.Ann, ids.Cat], "Group 1")).toEqual({ ok: false, error: notAskedYet(1) });
@@ -316,7 +325,7 @@ describe("a group's skins game after the redraw is the people's whose stakes are
   });
 
   it("Ann's All 18 and Cat's Front 9 stand under one name: neither changes the other's stake, ticks in it, or removes it", async () => {
-    const m = await theRound(true, (m) => skinsOf(m, "full", ["Ann", "Bea"]));
+    const m = await theRound(true, (m) => skinsOf(m, "full", ["Ann", "Bea"]), NOT_PLAYED);
     const { e, ids, stageId } = m;
     await signIn(e.eventId, e.email("Cat"));
     expect(await saveSkinsPot(stageId, { buyInCents: 300, net: false, scope: "front", groupKey: "Group 1", ...NEW })).toMatchObject({ ok: true });
@@ -344,7 +353,7 @@ describe("a group's skins game after the redraw is the people's whose stakes are
   });
 
   it("CONTROL: with no redraw Bea, in the group and not in the skins yet, changes the buy-in and ticks herself in", async () => {
-    const m = await theRound(false, (m) => skinsOf(m, "full", ["Ann"]));
+    const m = await theRound(false, (m) => skinsOf(m, "full", ["Ann"]), NOT_PLAYED);
     await signIn(m.e.eventId, m.e.email("Bea"));
     expect(await saveSkinsPot(m.stageId, { buyInCents: 300, net: false, scope: "full", groupKey: "Group 1", ...seenAt(200) })).toMatchObject({ ok: true });
     expect(await setSkinsEntrants(m.stageId, false, "full", [m.ids.Ann, m.ids.Bea], "Group 1")).toMatchObject({ ok: true });
@@ -352,7 +361,7 @@ describe("a group's skins game after the redraw is the people's whose stakes are
   });
 
   it("Bea paid in and has withdrawn: Ann, not paid in, leaves the buy-in as it was; Ann paid in changes it, and so does the desk", async () => {
-    const m = await theRound(false, (m) => skinsOf(m, "full", ["Bea"]));
+    const m = await theRound(false, (m) => skinsOf(m, "full", ["Bea"]), NOT_PLAYED);
     const { e, ids, stageId } = m;
     await prisma.player.update({ where: { id: ids.Bea }, data: { status: "withdrawn" } });
     await prisma.stage.update({ where: { id: stageId }, data: { teeSheet: JSON.stringify(sheetOf(ids, [["Group 1", ["Ann"]], ["Group 2", ["Cat", "Dot"]]])) } });
@@ -369,7 +378,7 @@ describe("a group's skins game after the redraw is the people's whose stakes are
   });
 
   it("a stake in Cat's Front 9 is a word for Cat's Front 9: Ann ticks neither Cat nor Dot into her All 18 by it", async () => {
-    const m = await theRound(true, (m) => skinsOf(m, "full", ["Ann", "Bea"]));
+    const m = await theRound(true, (m) => skinsOf(m, "full", ["Ann", "Bea"]), NOT_PLAYED);
     await skinsOf(m, "front", ["Cat", "Dot"]);
     await signIn(m.e.eventId, m.e.email("Ann"));
     const everybody = [m.ids.Ann, m.ids.Bea, m.ids.Cat, m.ids.Dot];
@@ -380,7 +389,7 @@ describe("a group's skins game after the redraw is the people's whose stakes are
   it("CONTROL: a stake in a game Ann has paid into too is a word for the next one: Ann brings Bea from All 18 into a Back 9", async () => {
     const m = await theRound(false, async (m) => {
       await prisma.skinsPot.updateMany({ where: { id: (await skinsOf(m, "full", ["Ann", "Bea"])).id }, data: { groupKey: "zz pals" } });
-    });
+    }, NOT_PLAYED);
     const { e, ids, stageId } = m;
     await signIn(e.eventId, e.email("Ann"));
     expect(await saveSkinsPot(stageId, { buyInCents: 100, net: false, scope: "back", groupKey: "zz pals", start: { playerIds: [ids.Ann, ids.Bea] } })).toMatchObject({ ok: true });

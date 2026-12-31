@@ -136,7 +136,7 @@ const asPlayer = (who: string) => {
  * question it is asking.
  */
 async function ask(key: string, stage = stageId): Promise<string> {
-  const answer = await requirePotAccess(stage, key, { games: [] });
+  const answer = await requirePotAccess(stage, key, { games: [], changes: null });
   return answer.ok ? answer.eventId : answer.error;
 }
 
