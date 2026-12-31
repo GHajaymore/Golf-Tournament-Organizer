@@ -4,6 +4,7 @@ import { looksLikePhone, parseHandicapInput, saidHandicapType } from "./registra
 import {
   addressKey,
   alreadyIn,
+  filedUnderAnother,
   idKey,
   lineIndex,
   nearestFirst,
@@ -355,8 +356,10 @@ export function planCsvSignups(
     }
     under(byName, l.who, l);
   }
+  const filed = new Map([...byName].flatMap(([who, lines]) => [...filedUnderAnother(lines, entriesOf.get(who) ?? [], facts.members)]));
+  for (const [l, entry] of filed) isIn.set(l, { entry, by: "not Members'", on: "handicap ID" });
   const onShared = new Map<Line, OnShared<EntryHeld>>();
-  for (const [who, lines] of byName) for (const [l, answer] of pairOnSharedNumber(lines, entriesOf.get(who) ?? [], facts.members)) onShared.set(l, answer);
+  for (const [who, lines] of byName) for (const [l, answer] of pairOnSharedNumber(lines, entriesOf.get(who) ?? [], facts.members, filed)) onShared.set(l, answer);
 
   /**
    * A LINE THAT IS ONLY A NAME IS JUDGED AFTER THE LINES OF THAT NAME WITH AN EMAIL, so a file gives one answer whichever way up it is:

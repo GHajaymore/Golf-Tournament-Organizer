@@ -643,16 +643,20 @@ describe("Tom is in by his name, under the one Tom Members holds; then a line wi
     expect([names(answers.check, TOM), names(answers.after, TOM)], "the club itself says they are two: there is nothing to tell her").toEqual([false, false]);
   });
 
-  it.each([["the father's line first", false], ["the son's line first", true]])("the son is in by his name at 20.1, and is put on Members after that; then a list of the two with their IDs, %s: both lines go in, and are named", async (label, sonFirst) => {
+  it.each([["the father's line first", false], ["the son's line first", true]])("the son is in by his name at 20.1, and is put on Members after that; then a list of the two with their IDs, %s: the father goes in, the son is the one entered, and both are named; the list again adds nobody", async (label, sonFirst) => {
     const c = await started(`put on Members in between ${label}`);
     await hold(prisma, c, { name: TOM, ghin: "7001", handicap: 12.4 });
     await send(csv(HEADS, line(TOM, x("20.1"))));
     await hold(prisma, c, { name: TOM, ghin: "7002", handicap: 20.1 });
     const rows = [line(TOM, x("12.4"), { id: "7001" }), line(TOM, x("20.1"), { id: "7002" })];
-    const answers = await send(csv(HEADS, ...(sonFirst ? rows.reverse() : rows)));
+    const list = csv(HEADS, ...(sonFirst ? rows.reverse() : rows));
+    const answers = await send(list);
     const wrong = notNamed(answers, TOM, "the list");
     const now = await handicapsIn(c);
-    if (now.join() !== "12.4,20.1,20.1") wrong.push(`${now.join(", ")} in the field, not 12.4, 20.1 and 20.1`);
+    if (now.join() !== "12.4,20.1") wrong.push(`${now.join(", ")} in the field, not 12.4 and 20.1`);
+    await send(list);
+    const again = await handicapsIn(c);
+    if (again.join() !== "12.4,20.1") wrong.push(`the same list again: ${again.join(", ")} in the field, not 12.4 and 20.1`);
     nothingWrong(wrong);
   });
 
@@ -805,7 +809,7 @@ describe("a guest's line beside an entry of that name", () => {
   });
 });
 
-describe("one person in twice, still so on live: K4-B takes `.fails` off", () => {
+describe("one person is in once, whichever mark is in his name, and ticked beside his own ID", () => {
   it("control: the same mark on both, in once", async () => {
     const c = await started("one mark");
     await send(csv(HEADS, line(`${MARK} Pat O'Brien`, x("12.4"))));
@@ -813,14 +817,14 @@ describe("one person in twice, still so on live: K4-B takes `.fails` off", () =>
     expect(await fieldOf(c)).toHaveLength(1);
   });
 
-  it.fails("K4-B, due 11 Jan 2027: O'Brien with a straight mark, then with a curly one: in once", async () => {
+  it("O'Brien with a straight mark, then with a curly one: in once", async () => {
     const c = await started("two marks");
     await send(csv(HEADS, line(`${MARK} Pat O'Brien`, x("12.4"))));
     await send(csv(HEADS, line(`${MARK} Pat O\u2019Brien`, x("12.4"))));
     expect(await fieldOf(c)).toHaveLength(1);
   });
 
-  it.fails("K4-B, due 11 Jan 2027: in under his own ID with no email, then put on Members and ticked: in once", async () => {
+  it("in under his own ID with no email, then put on Members and ticked: in once", async () => {
     const c = await started("ticked beside his own ID");
     await prisma.player.create({ data: { eventId: c.eventId, name: TOM, ghin: "7001", handicap: 12.4, seed: 1, status: "confirmed" } });
     const tom = await hold(prisma, c, { name: TOM, ghin: "7001", handicap: 12.4 });

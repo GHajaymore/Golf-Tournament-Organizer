@@ -195,7 +195,7 @@ describe("an entry filed under a member by his name, and a line with the ID, num
     expect(said).toContain(`${TOM} is on this list with an email, and a ${TOM} with no email is already in the field. Both are in the field.`);
   });
 
-  it("the son is in by his name, 20.1; the list has the father and the son with his own ID: 2 while Members holds the father only, 3 once it holds both, each named", async () => {
+  it("the son is in by his name, 20.1; the list has the father and the son with his own ID: 2, whether Members holds the father only or both of them, each named", async () => {
     const list = [{ id: "7001", off: 12.4 }, { id: "7002", off: 20.1 }];
     for (const lines of [list, [...list].reverse()]) {
       const c = await place([FATHER], [{ under: 0, off: 20.1 }]);
@@ -204,12 +204,14 @@ describe("an entry filed under a member by his name, and a line with the ID, num
       expect(said).toContain("is on this list with the handicap ID Members gives that name, off 12.4.");
       const son = lines.indexOf(list[1]) + 2;
       expect(said).toContain(`1 line was left out, because its handicap ID is not the one Members gives the ${TOM} already in the field: line ${son} (${TOM}). If it is a different person, ${WAY}, with that handicap ID. If the ID in Members is old, correct it in Members.`);
-      // The way in it gives: he goes in at one press.
       const both = await place([FATHER, { ghin: "7002", handicap: 20.1 }], [{ under: 0, off: 20.1 }]);
-      const three = await send(file(...lines));
+      const held = await send(file(...lines));
+      expect(await playing(both)).toBe(2);
+      expect(held.said).toContain(`1 line was left out, because its handicap ID is not the one Members gives the ${TOM} already in the field: line ${son} (${TOM}).`);
+      expect(held.said).toContain("is on this list with the handicap ID Members gives that name, off 12.4.");
+      // The way in it gives: he goes in at one press.
+      expect((await addSignup({ name: TOM, email: "", phone: "", ghin: "7002", handicap: 20.1 } as Parameters<typeof addSignup>[0])).ok).toBe(true);
       expect(await playing(both)).toBe(3);
-      expect(three.said).toContain(`${TOM} is on this list with the handicap ID Members gives another ${TOM}, off 20.1. The ${TOM} already in the field plays off 20.1. Both are in the field.`);
-      expect(three.said).toContain("is on this list with the handicap ID Members gives that name, off 12.4.");
     }
   });
 

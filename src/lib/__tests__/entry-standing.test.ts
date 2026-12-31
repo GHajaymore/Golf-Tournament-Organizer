@@ -31,7 +31,7 @@ import { ORG_GUEST_ROLES } from "../services/access";
  */
 
 /** A club with nobody on Members, and one with these. */
-const onMembersOf = (held: Array<{ name: string; ghin?: string; memberNumber?: string }>) => onMembers(held.map((m) => ({ ghin: "", memberNumber: "", ...m })));
+const onMembersOf = (held: Array<{ name: string; ghin?: string; memberNumber?: string; email?: string }>) => onMembers(held.map((m) => ({ ghin: "", memberNumber: "", email: "", ...m })));
 const NOBODYS = onMembersOf([]);
 
 /** An entry as it stands: what is on it, what the member it is filed under has (nobody, where it is not said), and its handicap (none, the same). */
@@ -470,6 +470,95 @@ describe("one reading of an entry list, for the preview and the import", () => {
       const plan = planCsvSignups(parseCsv("name,handicap,member number,phone,member or guest\nzz Tom,12.1,101,,member\nzz Tom,30,101,,member")!, { existing: [entered({ name: "zz Tom", ...on101, off: 12.4 })], rosterNames: ["zz Tom", "zz Tom"], needsPhone: true, members: TWO }, {});
       expect(plan.map((p) => p.because === "no-mobile")).toEqual([false, true]);
     });
+  });
+
+  /**
+   * AN ENTRY FILED UNDER A MEMBER IT IS NOT (Golf, 30 Dec 2026). Tom is in by his name under his father's record, 7001 at 12.4. Members gives
+   * 7002 and 7003 to other Toms. Asked in every order of the file and of the field.
+   */
+  describe("in by the name alone under his father, and the list has the family's handicap IDs", () => {
+    const TOMS = onMembersOf([{ name: "zz Tom", ghin: "7001" }, { name: "zz Tom", ghin: "7002" }, { name: "zz Tom", ghin: "7003" }]);
+    const UNDER: Stands = { name: "zz Tom", member: { ghin: "7001" }, off: 20.1 };
+    const orders = <T,>(all: readonly T[]): T[][] => (all.length < 2 ? [[...all]] : all.flatMap((one, i) => orders([...all.slice(0, i), ...all.slice(i + 1)]).map((rest) => [one, ...rest])));
+    /** The lines that go in ("ID handicap"), the same whichever way up the file and the field are. */
+    const goingIn = (field: Array<Partial<Stands>>, lines: Array<[id: string, off: string, email?: string]>) => {
+      const answers = orders(lines).flatMap((file) =>
+        orders(field).map((existing) => {
+          const plan = planCsvSignups(parseCsv(["name,handicap id,handicap,email", ...file.map((l) => `zz Tom,${l[0]},${l[1]},${l[2] ?? ""}`)].join("\n"))!, { existing: existing.map((e) => entered({ ...UNDER, ...e })), rosterNames: ["zz Tom", "zz Tom", "zz Tom"], needsPhone: false, members: TOMS }, {});
+          return file.filter((_l, i) => plan[i].skip === null).map(([id, off]) => `${id} ${off}`).sort();
+        }),
+      );
+      for (const a of answers) expect(a, "the order of the file or of the field changed the answer").toEqual(answers[0]);
+      return answers[0];
+    };
+    const DAD: [string, string] = ["7001", "12.4"];
+
+    it("the father goes in and the nearest other Tom is the one entered: one line for one entry, equal ones by the figure and then the ID", () => {
+      expect(goingIn([{}], [DAD, ["7002", "20.1"]])).toEqual(["7001 12.4"]);
+      expect(goingIn([{}], [DAD, ["7002", "20.6"], ["7003", "20.2"]])).toEqual(["7001 12.4", "7002 20.6"]);
+      expect(goingIn([{}], [DAD, ["7002", "20.3"], ["7003", "19.9"]])).toEqual(["7001 12.4", "7002 20.3"]);
+      expect(goingIn([{}], [DAD, ["7002", "20.1"], ["7003", "20.1"]])).toEqual(["7001 12.4", "7003 20.1"]);
+      // His ID on two lines is one golfer.
+      expect(goingIn([{}], [DAD, ["7002", "20.1"], ["7002", "20.4"]])).toEqual(["7001 12.4"]);
+      // Two entries of the name under the father: one for each.
+      expect(goingIn([{}, { off: 21.0 }], [DAD, ["7002", "20.1"], ["7003", "21.2"]])).toEqual(["7001 12.4"]);
+    });
+
+    it("the father's ID may be on another entry and on no line of the file; one with an entry of his own takes nobody else's", () => {
+      const dad: Stands = { name: "zz Tom", ghin: "7001", off: 12.4, member: undefined };
+      expect(goingIn([{}, dad], [["7002", "20.1"]])).toEqual([]);
+      expect(goingIn([{}, dad, { ghin: "7003", member: undefined, off: 20.6 }], [["7002", "20.6"], ["7003", "20.1"]])).toEqual([]);
+      // Near his father's figure, that other entry says nothing.
+      expect(goingIn([{ off: 12.9 }, dad], [["7002", "12.9"]])).toEqual(["7002 12.9"]);
+      // Linked to his father by the email: his father's, at any handicap.
+      expect(goingIn([{ email: "dad@example.invalid", member: { ghin: "7001", email: "dad@example.invalid" } }, dad], [["7002", "20.1"]])).toEqual(["7002 20.1"]);
+    });
+
+    it("controls: the father's line is the entry, or his ID is nowhere: the son goes in. So he does with an email that is not the entry's", () => {
+      expect(goingIn([{ off: 12.4 }], [DAD, ["7002", "12.9"]])).toEqual(["7002 12.9"]);
+      expect(goingIn([{ off: undefined }], [DAD, ["7002", "12.9"]])).toEqual(["7002 12.9"]);
+      expect(goingIn([{}], [["7002", "20.1"]])).toEqual(["7002 20.1"]);
+      expect(goingIn([{ ghin: "7009" }], [DAD, ["7002", "20.1"]])).toEqual(["7001 12.4", "7002 20.1"]);
+      expect(goingIn([{ email: "one@example.invalid" }], [DAD, ["7002", "20.1", "two@example.invalid"]])).toEqual(["7001 12.4", "7002 20.1"]);
+      // The one entered is taken already, by a line with an ID Members has not: today's answer, and he is not two.
+      expect(goingIn([{}], [DAD, ["7009", "20.2"], ["7002", "20.1"]])).toEqual(["7001 12.4", "7002 20.1"]);
+    });
+
+    it("one still in the field is asked before one who withdrew", () => {
+      expect(goingIn([{ off: 20.1, left: "withdrawn" }, { off: 20.3 }], [DAD, ["7002", "20.1"], ["7003", "20.9"]])).toEqual(["7001 12.4"]);
+      const [, son] = planCsvSignups(parseCsv("name,handicap id,handicap\nzz Tom,7001,12.4\nzz Tom,7002,20.1")!, { existing: [entered({ ...UNDER, left: "withdrawn" }), entered({ ...UNDER, off: 20.6 })], rosterNames: ["zz Tom"], needsPhone: false, members: TOMS }, {});
+      expect([son.skip, son.because]).toEqual(["left-out", "not-members"]);
+    });
+  });
+
+  /** Another email and another member number (Golf, 30 Dec 2026): in, and named; and nothing is said where he is known to be two. */
+  it("in on one email and number, and the line gives another of each: beside him, unless Members or the handicap IDs say there are two, or he has left", () => {
+    const [A, B] = ["a@example.invalid", "b@example.invalid"];
+    const beside = (says: string, more: Array<{ ghin?: string; memberNumber?: string; email?: string }> = [], over: Partial<Stands> = {}) => {
+      const [p] = planCsvSignups(parseCsv(`name,email,handicap id,member number,handicap\nzz Tom,${says},12.1`)!, {
+        existing: [entered({ name: "zz Tom", email: A, member: { memberNumber: "101", email: A }, off: 12.4, ...over })],
+        rosterNames: [],
+        needsPhone: false,
+        members: onMembersOf([{ name: "zz Tom", memberNumber: "101", email: over.member?.email ?? A }, ...more.map((m) => ({ name: "zz Tom", ...m }))]),
+      }, {});
+      expect(p.skip, says).toBeNull();
+      return p.besideOne?.about?.why ?? null;
+    };
+    const line = `${B},,205`;
+    expect(beside(line)).toBe("emails");
+    expect(beside(`${B},7002,205`), "an ID on the line alone").toBe("emails");
+    // Members holds the second man, by any one of the three.
+    expect(beside(line, [{ memberNumber: "205" }])).toBeNull();
+    expect(beside(line, [{ email: B }])).toBeNull();
+    expect(beside(`${B},7002,205`, [{ ghin: "7002" }])).toBeNull();
+    // The IDs differ, on the entry or only his member's.
+    expect(beside(`${B},7002,205`, [], { ghin: "7001" })).toBeNull();
+    expect(beside(`${B},7002,205`, [], { member: { ghin: "7001", memberNumber: "101" } })).toBeNull();
+    // He has left the field.
+    for (const left of ["withdrawn", "disqualified"] as const) expect(beside(line, [], { left }), left).toBeNull();
+    // CONTROLS: the email that is his own member's is no second man's; and with the number silent or the same it is said, whoever holds the email.
+    expect(beside(line, [], { member: { memberNumber: "101", email: B } })).toBe("emails");
+    for (const says of [`${B},,`, `${B},,101`]) for (const left of [undefined, "withdrawn"] as const) expect(beside(says, [{ email: B }], { left }), says).toBe("emails");
   });
 
   it("applies the organizer's switches, and a switch clears the check", () => {

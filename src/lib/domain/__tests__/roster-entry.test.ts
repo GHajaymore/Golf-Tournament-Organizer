@@ -28,7 +28,7 @@ import {
 const person = (id: string, over: Partial<RosterPerson> = {}): RosterPerson => ({
   id, name: `Zz ${id}`, email: `zz.${id}@example.invalid`, phone: "", ghin: "", memberNumber: "", handicapSource: "manual", entries: [], ...over,
 });
-const entry = (over: Partial<FieldEntry>): FieldEntry => ({ memberId: null, name: "Zz somebody", email: "", status: "confirmed", ghin: "", memberNumber: "", ...over });
+const entry = (over: Partial<FieldEntry>): FieldEntry => ({ memberId: null, name: "Zz somebody", email: "", status: "confirmed", ghin: "", ownGhin: "", memberNumber: "", ...over });
 const NONE = { phone: false };
 const why = (m: RosterPerson, field: FieldEntry[], needs = NONE): LeftOutWhy | "goes in" | "already in" => {
   const plan = planWholeRoster([m], field, needs);
@@ -86,7 +86,8 @@ describe("who one press puts in", () => {
     // A father and a son of one name, and no email on either: the ID or the number tells them apart, and he goes in.
     expect(why({ ...jose, ghin: "7001" }, [typed({ ghin: "7002" })])).toBe("goes in");
     expect(why({ ...jose, memberNumber: "41" }, [typed({ memberNumber: "42" })])).toBe("goes in");
-    // CONTROL: the same ID or number, or one side with none, tells nobody apart.
+    // The same ID on the entry itself is him. CONTROL: lent by its member, or the same number, or one side with none, it tells nobody apart.
+    expect(why({ ...jose, ghin: "7001" }, [typed({ ghin: "007 001", ownGhin: "007 001" })])).toBe("already in");
     expect(why({ ...jose, ghin: "7001" }, [typed({ ghin: "007 001" })])).toBe("same-name");
     expect(why({ ...jose, memberNumber: "41" }, [typed({ memberNumber: "041" })])).toBe("same-name");
     expect(why({ ...jose, ghin: "7001" }, [typed()])).toBe("same-name");
@@ -197,6 +198,22 @@ describe("the ticks' own question, already in the field or not", () => {
   it("is asked by the link and by the email, and a blank email matches nobody", () => {
     const isIn = enteredIn([entry({ memberId: "a" }), entry({ email: "Zz.B@example.invalid" }), entry({ email: "" })]);
     expect([person("a"), person("b"), person("c"), person("d", { email: "" })].map(isIn)).toEqual([true, true, false, false]);
+  });
+
+  it("and by the name with the handicap ID on the entry itself, as one press is: never the name alone, the ID alone, or an ID its member lends it", () => {
+    const tom = person("a", { name: "Zz Tom", email: "", ghin: "7001" });
+    const on = (over: Partial<FieldEntry>) => {
+      const field = [entry({ name: "zz TOM", ...over })];
+      return [enteredIn(field)(tom), why(tom, field)];
+    };
+    expect(on({ ghin: "7001", ownGhin: "007-001" })).toEqual([true, "already in"]);
+    expect(on({ ghin: "7001", ownGhin: "7001", email: "zz.new@example.invalid", memberId: "b" })).toEqual([true, "already in"]);
+    expect(on({ ghin: "7001", ownGhin: "7001", status: "withdrawn" })).toEqual([true, "withdrawn"]);
+    expect(on({ ghin: "7001" })).toEqual([false, "same-name"]);
+    expect(on({})).toEqual([false, "same-name"]);
+    expect(on({ name: "Zz Pat", ghin: "7001", ownGhin: "7001" })).toEqual([false, "goes in"]);
+    expect(on({ ghin: "7002", ownGhin: "7002" })).toEqual([false, "goes in"]);
+    expect(enteredIn([entry({ name: "Zz Tom" })])({ ...tom, ghin: "N/A" }), "a blank is no ID").toBe(false);
   });
 });
 

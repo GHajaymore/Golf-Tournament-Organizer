@@ -56,10 +56,11 @@ const undotted = (word: string): string => word.replace(/\.$/, "");
  * A club system writes "Hale, Ann" where a person writes "Ann Hale", and the two were two people: on Members twice, and in the field
  * twice. Two parts either side of a comma are turned round. What follows a name is set aside first and put last, so "Smith, Jr" is
  * "smith jr" and never "jr smith". With more commas than that nobody can say which part is which, so it stands as typed. The marks
- * round a nickname are no letters of it. The name STORED is always the one typed: this only says whether two are one.
+ * round a nickname are no letters of it, straight or curly, and the mark in O'Brien is one mark however it was typed. The name STORED
+ * is always the one typed: this only says whether two are one.
  */
 export function personKey(name: string): string {
-  const typed = (name ?? "").normalize("NFD").replace(/[\p{M}"]/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
+  const typed = (name ?? "").normalize("NFD").replace(/[\p{M}"“”]/gu, "").replace(/[’‘ʼ`´]/g, "'").toLowerCase().replace(/\s+/g, " ").trim();
   const after: string[] = [];
   const parts: string[] = [];
   for (const part of typed.split(",").map((p) => p.trim()).filter(Boolean)) {
@@ -265,6 +266,14 @@ export function sameEntrant(a: EntrantKeys, b: EntrantKeys): boolean {
   return compare(idKey(a.ghin), idKey(b.ghin)) !== "different" && compare(numberKey(a.memberNumber), numberKey(b.memberNumber)) !== "different";
 }
 
+/**
+ * THE SAME NAME, WITH THE SAME HANDICAP ID ON THE ENTRY ITSELF (Golf, 30 Dec 2026): he is in, whatever email or number is new. Asked by
+ * the ticks, the whole roster, Members and Add someone new. `ownGhin` is never the ID the entry's member lends it.
+ */
+export function sameNameAndId(says: Pick<EntrantKeys, "name" | "ghin">, entry: { name: string; ownGhin: string }): boolean {
+  return compare(idKey(says.ghin), idKey(entry.ownGhin)) === "same" && personKey(says.name) === personKey(entry.name);
+}
+
 /* ── AN ENTRY LIST AGAINST THE FIELD (Golf Product Lead, 28 Dec 2026; the design of that day) ────────────────────────────────── */
 
 /** What two of one name can agree on, in the words a sentence names it by. */
@@ -295,13 +304,14 @@ export interface Entered extends EntryIndex {
   inField: boolean;
 }
 
-/** What Members holds of each name: the handicap IDs, and how many people are on each member number. By `personKey`, as keys. */
-export type OnMembers = ReadonlyMap<string, { ids: ReadonlySet<string>; numbers: ReadonlyMap<string, number> }>;
-export function onMembers(held: ReadonlyArray<Pick<MemberHeld, "name" | "ghin" | "memberNumber">>): OnMembers {
-  const by = new Map<string, { ids: Set<string>; numbers: Map<string, number> }>();
+/** What Members holds of each name: the handicap IDs, the emails, and how many people are on each member number. By `personKey`, as keys. */
+export type OnMembers = ReadonlyMap<string, { ids: ReadonlySet<string>; emails: ReadonlySet<string>; numbers: ReadonlyMap<string, number> }>;
+export function onMembers(held: ReadonlyArray<Pick<MemberHeld, "name" | "ghin" | "memberNumber" | "email">>): OnMembers {
+  const by = new Map<string, { ids: Set<string>; emails: Set<string>; numbers: Map<string, number> }>();
   for (const m of held) {
-    const of = by.get(personKey(m.name)) ?? { ids: new Set<string>(), numbers: new Map<string, number>() };
+    const of = by.get(personKey(m.name)) ?? { ids: new Set<string>(), emails: new Set<string>(), numbers: new Map<string, number>() };
     by.set(personKey(m.name), of);
+    of.emails.add(addressKey(m.email));
     const [id, number] = [idKey(m.ghin), numberKey(m.memberNumber)];
     if (id) of.ids.add(id);
     if (number) of.numbers.set(number, (of.numbers.get(number) ?? 0) + 1);
@@ -338,8 +348,10 @@ export type SameOrAnother = { is: "same"; by: SameBy; on: Proof } | { is: "may b
  *   1   the entry's own ID, the same          same, whatever else differs
  *   2   the ID its member holds now, the same linked, or near: same. Else may be, apart
  *   3   its own ID differs, not its member's  another
- *   4   its member's ID differs               given to another of the name: row 10; two emails: row 5; near: same; else may be
- *   5   two emails of their own that differ   may be, at any handicap; another where the member numbers differ too
+ *   4   its member's ID differs               given to another of the name: row 10; near: same; else may be. With two emails: may be, or
+ *                                             another where the member numbers differ too
+ *   5   two emails of their own that differ   may be, at any handicap. Where the member numbers differ too, another if the entry has left
+ *                                             or Members holds the line's number, email or ID on another of the name
  *   6   the email only its member has         as row 2
  *   7   a number Members gives to two         may be, shared: `pairOnSharedNumber` decides
  *   8   the member's number                   the same: as row 2. Differs: as row 4
@@ -360,15 +372,16 @@ export function sameOrAnother(line: OnTheList, entry: Entered, members: OnMember
   const hisId = compare(line.ghin, his.ghin);
   const number = compare(line.memberNumber, his.memberNumber);
   const twoEmails = compare(line.email, entry.email) === "different";
-  const emails: SameOrAnother = number === "different" ? { is: "another" } : { is: "may be", why: "emails", on: "email" };
+  const emails: SameOrAnother = { is: "may be", why: "emails", on: "email" };
 
   if (compare(line.ghin, entry.ghin) === "same") return { is: "same", by: "own", on: "handicap ID" };
   if (hisId === "same") return asHisMember("handicap ID");
   if (compare(line.ghin, entry.ghin) === "different" && compare(entry.ghin, his.ghin) !== "same") return { is: "another" };
-  if (hisId === "different") return of?.ids.has(line.ghin) ? anothers("handicap ID") : twoEmails ? emails : notMembers("handicap ID");
-  if (twoEmails) return emails;
-  if (!entry.email && compare(line.email, his.email) === "same") return asHisMember("email");
+  if (hisId === "different") return of?.ids.has(line.ghin) ? anothers("handicap ID") : !twoEmails ? notMembers("handicap ID") : number === "different" ? { is: "another" } : emails;
   const onNumber = of?.numbers.get(line.memberNumber) ?? 0;
+  const heldApart = onNumber > 0 || of?.ids.has(line.ghin) || (of?.emails.has(line.email) && line.email !== his.email);
+  if (twoEmails) return number === "different" && (entry.left || heldApart) ? { is: "another" } : emails;
+  if (!entry.email && compare(line.email, his.email) === "same") return asHisMember("email");
   if (onNumber > 1 && number !== "different") return { is: "may be", why: "shared", on: "member number" };
   if (number === "same") return asHisMember("member number");
   if (number === "different") return onNumber > 0 ? anothers("member number") : notMembers("member number");
@@ -395,7 +408,11 @@ function byValues(a: Values, b: Values): number {
   return at < 0 ? 0 : a[at] < b[at] ? -1 : 1;
 }
 const LAST = Number.POSITIVE_INFINITY;
+const lineValues = (l: SharedLine): Values => [lineIndex(l, null) ?? LAST, l.ghin, l.email, l.written];
 const entryValues = (e: Entered): Values => [entryIndex(e) ?? LAST, e.ghin, e.email, e.member?.ghin ?? "", e.member?.memberNumber ?? "", e.member?.email ?? ""];
+
+/** Which line and entry are paired first: an entry still in, then the nearest, then by the values. */
+const pairRank = (l: SharedLine, e: Entered): Values => [e.left ? 1 : 0, tenthsApart(l, e) ?? LAST, ...lineValues(l), ...entryValues(e)];
 
 /** The entries, those still in first, then the nearest to the line, one with no handicap last. */
 export function nearestFirst<E extends Entered>(line: OnTheList, entries: readonly E[]): E[] {
@@ -420,6 +437,36 @@ export function alreadyIn<E extends Entered>(line: OnTheList, entries: readonly 
   return same.find((s) => s.by === "own" && !s.entry.left) ?? same[0] ?? null;
 }
 
+/**
+ * AN ENTRY FILED UNDER A MEMBER IT IS NOT (Golf, 30 Dec 2026): the lines of ONE name that are such an entry. It was made from the name
+ * alone, its member's handicap ID is on a line or an entry more than 1.0 from it, and no line is it. Then the line 1.0 away or less, a
+ * blank is not, whose ID Members gives another of the name is it, and so is every line with that ID. One ID for one entry, the nearest
+ * first, equal ones by the values and never by the file's order. Two different emails are two people still.
+ */
+export function filedUnderAnother<L extends SharedLine, E extends Entered>(lines: readonly L[], entries: readonly E[], held: OnMembers): Map<L, E> {
+  const isIn = lines.map((l) => alreadyIn(l, entries, held));
+  const answered = new Set(isIn.map((him) => him?.entry));
+  const open = lines.filter((_l, i) => !isIn[i]);
+  const others = entries.map((e): OnTheList => ({ who: lines[0].who, ghin: e.ghin, memberNumber: "", email: e.email, handicap: entryIndex(e), handicapType: "18" }));
+  const mayBeById = (l: OnTheList, e: E): MayBe | null => {
+    const answer = sameOrAnother(l, e, held);
+    return answer.is === "may be" && answer.on === "handicap ID" ? answer.why : null;
+  };
+  const notHis = entries.filter((e) => [...lines, ...others].some((o) => mayBeById(o, e) === "apart"));
+  const pairs = open
+    .flatMap((line) => notHis.map((entry) => ({ line, entry })))
+    .filter(({ line, entry }) => mayBeById(line, entry) === "another's" && tenthsApart(line, entry) !== null && compare(line.email, entry.email) !== "different")
+    .map((p) => ({ ...p, rank: pairRank(p.line, p.entry) }))
+    .sort((a, b) => byValues(a.rank, b.rank));
+  const found = new Map<L, E>();
+  for (const { line, entry } of pairs) {
+    if (found.has(line) || answered.has(entry)) continue;
+    answered.add(entry);
+    for (const l of open) if (l.ghin === line.ghin) found.set(l, entry);
+  }
+  return found;
+}
+
 /** A line as it is paired: how it is written, to know a copy, and whether it lacks the mobile this club asks for. */
 export interface SharedLine extends OnTheList {
   written: string;
@@ -435,21 +482,20 @@ export type OnShared<E extends Entered> = { is: "him"; entry: E } | { is: "goes 
  *
  * The order of the file and of the field never decides (`byValues`). A line with an ID that no entry there has is another golfer, whatever
  * the count, and is counted first; a line with no mobile takes nobody's place, because it will not go in. A line without an answer gives
- * no such number, is an entry by his ID or email, or is a copy of a line that goes in.
+ * no such number, is an entry by his ID or email or in `filed` (`filedUnderAnother`), or is a copy of a line that goes in.
  *
  * A line left out by the handicap alone, on an ID that is not the entry's, uses up nobody's entry: a line of his own may still come for it.
  */
-export function pairOnSharedNumber<L extends SharedLine, E extends Entered>(lines: readonly L[], entries: readonly E[], held: OnMembers): Map<L, OnShared<E>> {
+export function pairOnSharedNumber<L extends SharedLine, E extends Entered>(lines: readonly L[], entries: readonly E[], held: OnMembers, filed: ReadonlyMap<L, E> = new Map()): Map<L, OnShared<E>> {
   const answers = new Map<L, OnShared<E>>();
   const numbers = lines.length > 0 ? held.get(lines[0].who)?.numbers : undefined;
   if (!numbers || !lines.some((l) => (numbers.get(l.memberNumber) ?? 0) > 1)) return answers;
-  const lineValues = (l: L): Values => [lineIndex(l, null) ?? LAST, l.ghin, l.email, l.written];
 
-  const answered = new Set<E>();
+  const answered = new Set<E>(filed.values());
   const open = lines.filter((l) => {
     const him = alreadyIn(l, entries, held);
     if (him && him.by !== "not Members'") answered.add(him.entry);
-    return !him;
+    return !him && !filed.has(l);
   });
   for (const [number, people] of [...numbers].filter(([, n]) => n > 1).sort(byValues)) {
     const there = entries.filter((e) => !e.member?.memberNumber || e.member.memberNumber === number);
@@ -470,7 +516,7 @@ export function pairOnSharedNumber<L extends SharedLine, E extends Entered>(line
     const pairs = kept
       .flatMap((line) => there.filter((entry) => !answered.has(entry)).map((entry) => ({ line, entry, answer: sameOrAnother(line, entry, held) })))
       .filter(({ line, entry, answer }) => answer.is === "may be" && answer.why === "shared" && near(line, entry))
-      .map((p) => ({ ...p, rank: [p.entry.left ? 1 : 0, tenthsApart(p.line, p.entry) ?? LAST, ...lineValues(p.line), ...entryValues(p.entry)] }))
+      .map((p) => ({ ...p, rank: pairRank(p.line, p.entry) }))
       .sort((a, b) => byValues(a.rank, b.rank));
     for (const { line, entry } of pairs) {
       if (answers.has(line) || answered.has(entry)) continue;

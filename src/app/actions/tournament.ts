@@ -225,7 +225,7 @@ import { parseCsv, fileRefusal, csvRowsRefusal, runsOnLines, linesNotPeople, peo
 import { besideOnPlan, namedLines, planCsvSignups, readChoices, settledPlan, tooManyOfOneName, maskEmail, maskHandicapId, type NamedLines, type SignupFacts, type SignupRowPlan } from "@/lib/domain/csv-signups";
 import { GUEST, MEMBER, CODES_TURNED_ON, isGuest, readStanding, type EntryStanding, type StandingCheck } from "@/lib/domain/entry-standing";
 import { besideOneSay, commaHandicapsSay, commaLine, inOneLine, lineSaid, linesSaid, noMemberSay, NOTES_NOT_KEPT, runsOnSay, tallyNames, type BesideOne, type CommaLine, type LineSaid, type LinesSaid, type NameLines } from "@/lib/domain/left-out-words";
-import { HANDICAP_ID_MAX, heldIdWords, idKey, keepsHisPlace, leavesTheNameFree, namesakeInFieldWords, onMembers, personKey, sameEntrant, type OnMembers } from "@/lib/domain/entry-member";
+import { HANDICAP_ID_MAX, addressKey, heldIdWords, idKey, keepsHisPlace, leavesTheNameFree, namesakeInFieldWords, onMembers, personKey, sameEntrant, sameNameAndId, type OnMembers } from "@/lib/domain/entry-member";
 import { cloneSingleMatchRule, parseSingleMatchRule, singleMatchRuleRefusal } from "@/lib/domain/single-match";
 import { singleMatchFor, type SingleMatchView } from "@/lib/services/single-match";
 import { resolveThirdPlace, THIRD_PLACE_IN_FLIGHTS, THIRD_PLACE_LABEL } from "@/lib/domain/third-place";
@@ -1104,18 +1104,14 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
   // member's) is another person, who enters: the son beside his father, withdrawn or not. The same ID is still refused.
   // And a withdrawn entry nothing is known of does not stop somebody with a handicap ID (`leavesTheNameFree`, 24 Dec).
   const DUPLICATE_SEEN = { name: true, status: true, email: true, ghin: true, groupId: true, member: { select: { ghin: true, memberNumber: true } } } as const;
-  const findDuplicate = (db: Pick<typeof prisma, "player">) =>
-    cleanEmail
-      ? db.player.findFirst({
-          where: { eventId, ...byAddress(cleanEmail) },
-          select: DUPLICATE_SEEN,
-        })
-      : db.player
-          .findMany({
-            where: { eventId, name: { equals: clean, mode: "insensitive" } },
-            select: DUPLICATE_SEEN,
-          })
-          .then((namesakes) => namesakes.find((p) => sameEntrant(entrant, enteredKeys(p)) && !leavesTheNameFree(entrant, enteredAs(p))) ?? null);
+  const findDuplicate = async (db: Pick<typeof prisma, "player">) => {
+    const onEmail = cleanEmail ? await db.player.findFirst({ where: { eventId, ...byAddress(cleanEmail) }, select: DUPLICATE_SEEN }) : null;
+    if (onEmail) return onEmail;
+    // Every entry, because one name is written many ways (`personKey`). With a new email he is another person, but for the ID on the entry.
+    const isHim = (p: EnteredSeen) =>
+      cleanEmail ? sameNameAndId(entrant, enteredAs(p)) : sameEntrant(entrant, enteredKeys(p)) && !leavesTheNameFree(entrant, enteredAs(p));
+    return (await db.player.findMany({ where: { eventId }, select: DUPLICATE_SEEN })).find(isHim) ?? null;
+  };
   // The plan's field cap over the stored number, as `register` and `enter` do.
   // A club moved down to Par keeps the unlimited field it set on a higher tier,
   // and this confirmed an eleventh player past a ten-player cap (2026-09-30).
@@ -1135,7 +1131,7 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
   };
   const duplicateRefusal = async (duplicate: EnteredSeen): Promise<SignupResult> => {
     const itsOwnId = idKey(cleanGhin) !== "" && idKey(cleanGhin) === idKey(duplicate.ghin);
-    const how = cleanEmail ? "with that email" : itsOwnId ? `with handicap ID ${cleanGhin}` : "under that name";
+    const how = cleanEmail && cleanEmail === addressKey(duplicate.email) ? "with that email" : itsOwnId ? `with handicap ID ${cleanGhin}` : "under that name";
     return {
       ok: false,
       error:
@@ -1150,7 +1146,7 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
             : cleanEmail
               ? `${duplicate.name} is already in the field ${how}.`
               : // The way out, in Golf's words: what tells a second person of the name apart.
-                namesakeInFieldWords(duplicate.name, clean, enteredAs(duplicate), {
+                namesakeInFieldWords(duplicate.name, duplicate.name, enteredAs(duplicate), {
                   guest,
                   ghin: cleanGhin,
                   underWay: launchedForWithdrawal(event),
