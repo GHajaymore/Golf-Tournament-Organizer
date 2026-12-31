@@ -11,6 +11,7 @@ import { featureGroups } from "../landing/features";
 import { landingPrices } from "../landing/pricing";
 import { parsePricingOverrides, PLANS } from "../plans";
 import { PLAYER_HELP_TOPICS } from "../player-help";
+import { wordsOnThePage } from "./drawn-words";
 import { readSource } from "./source";
 
 /**
@@ -28,8 +29,7 @@ const FILES_HELD = heldNow("SCORE_FILES_HELD");
 const PLAYOFFS_HELD = heldNow("LEAGUE_PLAYOFFS_HELD");
 
 const ctx: FaqContext = { prices: landingPrices(editionFor("US"), parsePricingOverrides(null)), email: null, launch: "live" };
-const plain = (html: string) => html.replace(/<[^>]+>/g, "").replace(/&rsquo;/g, "’").replace(/&#x27;/g, "'").replace(/&amp;/g, "&");
-const questions = FAQ.flatMap((g) => g.items.map((i) => ({ id: i.id, words: plain(`${i.q} ${renderToStaticMarkup(<>{i.a(ctx)}</>)}`) })));
+const questions = FAQ.flatMap((g) => g.items.map((i) => ({ id: i.id, words: wordsOnThePage(`${i.q} ${renderToStaticMarkup(<>{i.a(ctx)}</>)}`) })));
 
 /** Every string inside a value, however deep. */
 function strings(value: unknown, out: string[] = []): string[] {
