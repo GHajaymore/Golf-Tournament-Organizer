@@ -24,10 +24,11 @@ manual is `docs/testing.md`). In one paragraph, so nobody acts on the old rules:
 - **The machine is not the app**: a part the runner, the setup, the build download or the browser
   install stopped makes the verdict `INCOMPLETE — re-run`, never NOT CLEAN, and `round-waiter.yml`
   re-runs it. A crashed browser or a timed-out test is still a finding.
-  A part stopped by its job's time limit is run again too; a round stopped by hand is not.
 - **Zero retries stays**; `e2e/quarantine.json` (owner, reason, expiry) is the only way a red test
   does not count, and every entry is reported in every verdict.
 - **`node scripts/qa/retro.mjs --write`** is the evidence for changing any of this.
+
+A part stopped by its job's time limit is run again too, like one the machine stopped; a round stopped by hand is not.
 
 **TWO SESSIONS ON ONE MACHINE SHARE ONE FIXTURE, AND A PLAYWRIGHT RUN IN EITHER WIPES THE
 OTHER'S.** Every run seeds the e2e fixture at its start and tears it down at its end, under one
