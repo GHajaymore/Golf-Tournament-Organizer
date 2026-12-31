@@ -178,7 +178,7 @@ export async function requirePotAccess(stageId: string, groupKey: string, ask: {
   for (const game of ask.games) {
     const whose = await whoseGame(access.eventId, stageId, (groupKey ?? "").trim(), game, access.playerId);
     if (whose.refusal) return whose.refusal;
-    const named = ask.changes === "stake" ? (whose.held ? [] : null) : ask.changes && ask.changes.who;
+    const named = ask.changes === "stake" ? (whose.held ? [] : null) : ask.changes && (ask.changes.who ?? []);
     if (named && (await gameHasStarted(access.eventId, stageId, [...whose.people, ...named]))) return ask.changes === "stake" ? { ...no(STAKE_IS_SETTLED), changed: whose.held } : no(GAME_HAS_STARTED);
     access.group = whose.group;
   }
