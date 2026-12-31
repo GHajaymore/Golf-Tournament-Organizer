@@ -3443,6 +3443,7 @@ describe("saying where a tournament is played, from score entry", () => {
         activeIndex={0}
         players={[{ id: "p1", name: "Alex Vaughn", handicap: 8 }]}
         isStaff
+        filesHeld={false}
         defaultMode="match"
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         {...(screen as any)}
@@ -3509,6 +3510,7 @@ describe("saying where a tournament is played, from score entry", () => {
           activeIndex={0}
           players={[{ id: "p1", name: "Alex Vaughn", handicap: 8 }]}
           isStaff
+          filesHeld={false}
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           {...(screen as any)}
         />,

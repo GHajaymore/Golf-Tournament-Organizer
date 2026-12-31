@@ -205,9 +205,12 @@ for (const which of ["me", "code"] as const) {
       watchPageErrors(rounds, errors, "the secretary");
       await drawAgain(rounds, w);
 
-      // Opened with signal; the club has the hole and has not answered yet.
+      // Opened with signal; the club has the hole and has not answered yet. The old page goes first, with no signal: a card is
+      // sent 0.6 seconds after its tap, and one it sent into a reload died there and was counted (PR #1935, 31 Dec).
+      const at = page.url();
+      await page.goto("about:blank");
       signal.is = "slow";
-      await page.reload();
+      await page.goto(at);
       const noMatch = page.getByText(door.noMatch);
       await expect(noMatch, `${door.name} has not drawn with no match`).toBeVisible({ timeout: 30_000 });
       const waiting = page.getByText(NOT_SENT, { exact: true });

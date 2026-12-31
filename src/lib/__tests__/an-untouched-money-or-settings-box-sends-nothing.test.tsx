@@ -117,7 +117,7 @@ const cup = (points: number, holder: string) => (
   <CupTile teams={TEAMS} pointsToWin={points} holder={holder} locked={false} lockWhy={null} pending={false} run={(fn) => void fn()} />
 );
 const league = (bonus: number, playoffs: number) => (
-  <LeagueSettings points="holes-and-match" matchBonus={bonus} pairs={4} playoffs={playoffs} absentPair="loses" canEdit locked={false} />
+  <LeagueSettings points="holes-and-match" matchBonus={bonus} pairs={4} playoffs={playoffs} playoffsHeld={false} absentPair="loses" canEdit locked={false} />
 );
 const allowance = (percent: number) => <RoundAllowance stageId="s1" info={{ allowance: percent, recommended: 95, overridden: true }} />;
 

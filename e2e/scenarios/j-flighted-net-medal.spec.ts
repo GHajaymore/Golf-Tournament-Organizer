@@ -6,6 +6,7 @@ import { seed, eventFacts, rng, card, MARK, COURSE, COURSE_CITY, createTournamen
 import { expectLaunched } from "../end-early";
 import { openDisclosure } from "../console/index";
 import { live } from "../live";
+import { E2E_FORCE_ERROR_KEY } from "../force-error-fixture.mjs";
 
 /**
  * SCENARIO — tournament J: the Eagle club's Flighted Net Medal, tees by
@@ -23,6 +24,8 @@ export const J_NAME = `${MARK} Flighted Net Medal${process.env.RUN ? ` ${process
 const RED = { name: "Red", courseRating: 69.0, slopeRating: 118, par: 72 };
 
 test.use({ actionTimeout: 45_000, navigationTimeout: 60_000 });
+// Held for later (29 Dec 2026): this spec uses a file of scores, so its requests ask for that door to be open (`src/lib/held-doors.ts`).
+test.use({ extraHTTPHeaders: { "x-e2e-open-held-doors": E2E_FORCE_ERROR_KEY } });
 
 test.beforeAll(() => {
   mkdirSync(OUT, { recursive: true });

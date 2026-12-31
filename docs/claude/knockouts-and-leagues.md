@@ -675,3 +675,6 @@ report it records (`own`), so the write says nothing of that one. The three door
 its own yes (`ReportAnswered`), through its own refresh, until the next answer to any press there. The Bracket's presses share one place for
 them, round the whole screen (`HoldsTheLastAnswer`), and its set-up presses (the flights, the arrangement, the play-by dates, the round
 opened again for a disqualified player) take them down too: one of those can make the draw again.
+
+League play-offs are held for later (29 Dec 2026, `src/lib/domain/held-for-later.ts`): no league is given a size, a copy starts with none, and
+only a league that already holds a size draws its play-off weeks.

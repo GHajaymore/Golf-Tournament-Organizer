@@ -10,6 +10,7 @@ import { PHASE_WORDS } from "../../src/lib/domain/event-next";
 import { live } from "../live";
 import { certify, changeMyCard } from "../own-card";
 import { certifiedLine, scoreFor, tileOf } from "../score-pad";
+import { E2E_FORCE_ERROR_KEY } from "../force-error-fixture.mjs";
 
 /** The home's head is "<event name> · <phaseWord>" (docs/navigation.md); the phase words are the app's own. */
 const HOME_HEAD = new RegExp(` · (${Object.values(PHASE_WORDS).join("|")})$`);
@@ -29,6 +30,8 @@ const CLUB_EMAIL = `${MARK}-club@example.invalid`;
 
 // A control that never becomes usable fails in under a minute, not at the phase's end.
 test.use({ actionTimeout: 45_000, navigationTimeout: 60_000 });
+// Held for later (29 Dec 2026): this spec uses a file of scores, so its requests ask for that door to be open (`src/lib/held-doors.ts`).
+test.use({ extraHTTPHeaders: { "x-e2e-open-held-doors": E2E_FORCE_ERROR_KEY } });
 
 test.beforeAll(() => {
   mkdirSync(OUT, { recursive: true });

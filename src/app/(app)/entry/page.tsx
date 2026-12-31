@@ -78,6 +78,7 @@ import { readResultOnly } from "@/lib/domain/result-only";
 import { heldAs, keptUnder } from "@/lib/domain/entry-under";
 import { matchKeptBy } from "@/lib/domain/match-kept-by";
 import { listOffersClearScores, offersClearScores } from "@/lib/domain/clear-scores-offered";
+import { scoreFilesHeld } from "@/lib/held-doors";
 import { concededWords } from "@/lib/domain/concession-kept";
 import { concessionMark, lostByAbsence } from "@/lib/domain/concession-stands";
 import { keepMyMatchHoles, keepMyMatchResult } from "@/app/actions/tournament";
@@ -1015,6 +1016,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
     }
     // No card for a side before the round has a course: every score in it would be refused where it is stored.
     const owed = await courseOwed(activeStage.id);
+    const filesHeld = await scoreFilesHeld();
     return (
       <>
         <p className="kicker">Manage</p>
@@ -1022,7 +1024,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         {cupNav}
         <RoundNeedsCourse needs={owed} isStaff={isStaff} />
         {/* A team round comes back as a spreadsheet as often as a medal does. */}
-        {isStaff && teams.length > 0 && (
+        {isStaff && !filesHeld && teams.length > 0 && (
           <TeamScoreImport
             stageId={activeStage.id}
             format={activeStage.format}
@@ -1798,6 +1800,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
     <EntryModes
       // The rounds' lock (PR 5b) — the one `clearRoundScores` asks (`refuseIfLocked(…, "rounds")`).
       setupLocked={(await scopeLockFor(session.eventId, "rounds")) !== null}
+      filesHeld={await scoreFilesHeld()}
       // Of the rounds it draws the cards of, and no other: a clear of one it does not draw is refused whatever its buttons say.
       scoresShown={Object.fromEntries(rrStages.filter((s) => listOffersClearScores({ sides: needsTeams(s.format), knockout: isKnockoutRound(s.type) })).map((s) => [s.id, scoresShown[s.id] ?? []]))}
       paymentsRecorded={await paymentsRecorded(session.eventId)}

@@ -6,6 +6,7 @@ import { PrismaClient } from "@prisma/client";
 import { seed, memberSession, eventFacts, rng, card, MARK, COURSE, COURSE_CITY, createTournament, becomesEnabled } from "./kit.mjs";
 import { expectLaunched, pressComplete } from "../end-early";
 import { live } from "../live";
+import { E2E_FORCE_ERROR_KEY } from "../force-error-fixture.mjs";
 
 /**
  * SCENARIO — tournament I: the Eagle club's Two-Course Open. 36-hole gross
@@ -27,6 +28,8 @@ const AWAY_ID = `${MARK}-away-catalogue`;
 const PAR_SUM = HOME.reduce((a, b) => a + b, 0) + AWAY.reduce((a, b) => a + b, 0);
 
 test.use({ actionTimeout: 45_000, navigationTimeout: 60_000 });
+// Held for later (29 Dec 2026): this spec uses a file of scores, so its requests ask for that door to be open (`src/lib/held-doors.ts`).
+test.use({ extraHTTPHeaders: { "x-e2e-open-held-doors": E2E_FORCE_ERROR_KEY } });
 
 test.beforeAll(() => {
   mkdirSync(OUT, { recursive: true });

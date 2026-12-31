@@ -20,6 +20,8 @@ let session: Record<string, string> | null = null;
 vi.mock("@/lib/auth", () => ({ getSession: async () => session, setActiveEvent: async () => {} }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 vi.mock("@/lib/services/board-refresh", () => ({ boardChanged: () => {} }));
+// Held for later (29 Dec 2026): two rows here load a score file, so that door is open here (`domain/held-for-later.ts`).
+vi.mock("@/lib/domain/held-for-later", async (original) => ({ ...(await original<object>()), SCORE_FILES_HELD: false }));
 
 const { clearAsShown: clearRoundScores } = await import("./clear-as-shown");
 const { applyMatchResult, clearMatch, forfeitMatch, importScores, importTeamScores, reopenMatch, reopenScorecard, saveMatchHoles, saveMatchScorecard, saveScorecard, saveTeamScorecard, setEventStatus, setPrizeWinner, setRoundClosed } =
@@ -407,7 +409,7 @@ describe("U4: a round with no card left in it follows the index again", () => {
   it("and on a side's one card, when its only stroke is rubbed out", async () => {
     const f = await tournament("side", [["Ann", 15], ["Ben", 20]], { type: "Stroke Play Round", format: "Foursomes", scoringBasis: "net" });
     const team = await prisma.team.create({ data: { eventId: f.eventId, name: `${TAG} side`, members: { create: [{ playerId: f.ids.Ann, position: 0 }, { playerId: f.ids.Ben, position: 1 }] } } });
-    const card = { eventId: f.eventId, round: { id: f.stageId, format: "Foursomes" }, matchId: "", teamId: team.id, playerId: "", holes: 18, firstHole: 1, over: null };
+    const card = { eventId: f.eventId, round: { id: f.stageId, format: "Foursomes" }, matchId: "", teamId: team.id, playerId: "", holes: 18, firstHole: 1, over: null, byPlayer: false };
     const frozen = () => prisma.roundHandicap.count({ where: { stageId: f.stageId, frozen: { not: null } } });
     expect(await writeTeamCard({ ...card, strokes: oneStroke })).toMatchObject({ ok: true });
     expect(await frozen(), "CONTROL: a card is in, so the round is frozen").toBe(2);

@@ -1,5 +1,5 @@
 import "dotenv/config";
-import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 
 /**
@@ -23,6 +23,7 @@ import { PrismaClient } from "@prisma/client";
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
 import { skinsBoard, modifiedStablefordBoard } from "@/lib/services/points-standings";
+import { skinsPotFor } from "@/lib/services/skins-pot";
 import { courseHandicapMap, playingHandicapFrom } from "@/lib/domain/handicap";
 import { holeStrokesReceived } from "@/lib/domain/stroke";
 
@@ -271,5 +272,52 @@ describe("a committee override reaches the boards", () => {
     expect(hooper?.holesWon ?? []).not.toContain(14);
 
     await prisma.roundHandicap.deleteMany({ where: { eventId, stageId } });
+  });
+});
+
+/**
+ * A PLAYER WHO WITHDREW IS PRICED AS THE POT PRICES HIM. Net, 4s on every hole for both. By hand: 12.4 x 140 / 113 = 15.36,
+ * and rating = par adds nothing, so 15 strokes, on stroke index 1 to 15. The hooper nets 3 against 4 there and wins each
+ * outright for one skin; 16 to 18 tie. So 15 skins, holes 1 to 15.
+ */
+describe("a net skins board with a player who withdrew", () => {
+  const ONE_TO_15 = Array.from({ length: 15 }, (_, i) => [i + 1, 1]); // hole, skins
+  const hoopers = (o: { holes: readonly { hole: number; playerId: string | null; value: number }[] }) =>
+    o.holes.filter((h) => h.playerId === player.hooper).map((h) => [h.hole, h.value]);
+
+  beforeEach(async () => {
+    await prisma.roundHandicap.deleteMany({ where: { eventId, stageId } }); // nothing frozen: the figure is worked from his index and tees
+    await prisma.scorecard.deleteMany({ where: { eventId, stageId } });
+    await prisma.scorecard.createMany({
+      data: [player.hooper, player.scratch].map((playerId) => ({ eventId, stageId, playerId, strokes: JSON.stringify(new Array(18).fill(4)) })),
+    });
+  });
+  afterEach(async () => {
+    await prisma.player.update({ where: { id: player.hooper }, data: { status: "confirmed" } });
+    await prisma.event.update({ where: { id: eventId }, data: { teePolicy: "one" } });
+  });
+
+  it("gives him his 15 strokes, not 0: 15 skins on the board and in the pot", async () => {
+    const pot = await prisma.skinsPot.create({ data: { eventId, stageId, buyInCents: 1000, net: true } });
+    await prisma.skinsEntry.createMany({ data: [player.hooper, player.scratch].map((playerId) => ({ potId: pot.id, playerId, confirmed: true })) });
+    await prisma.player.update({ where: { id: player.hooper }, data: { status: "withdrawn" } });
+    const board = await skinsBoard(eventId, stageId, 18, true, SI);
+    const view = await skinsPotFor(eventId, stageId, true, "full", "");
+    expect({ board: hoopers(board.outcome), pot: hoopers(view!) }).toEqual({ board: ONE_TO_15, pot: ONE_TO_15 });
+  });
+
+  it("control: one who withdrew off a par-71 set does not lower the field's par", async () => {
+    // Counted in the field he would give both others a stroke (16 and 1): the 1st ties, and it reads 16 skins on 2 to 16.
+    const course = await prisma.tee.findUniqueOrThrow({ where: { id: teeId }, select: { courseId: true } });
+    const reds = await prisma.tee.create({
+      data: { ...course, name: `${TAG} reds`, courseRating: 71, slopeRating: SLOPE, par: 71, pars: JSON.stringify([...PARS.slice(1), 3]), position: 1 },
+    });
+    await prisma.player.create({
+      data: { eventId, name: `${TAG} gone`, email: `${TAG}.gone@example.invalid`.toLowerCase(), seed: 3, status: "withdrawn", handicap: 10, teeId: reds.id },
+    });
+    await prisma.event.update({ where: { id: eventId }, data: { teePolicy: "own" } });
+    const board = await skinsBoard(eventId, stageId, 18, true, SI);
+    expect(hoopers(board.outcome)).toEqual(ONE_TO_15);
+    expect(Object.keys(board.nameById).sort(), "a name with no card in the round went out with the board").toEqual([player.hooper, player.scratch].sort());
   });
 });

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ids, landsUnheard, type MedalWriter, only, prisma, SIDE_IN_A_MEDAL, STROKE_CARD } from "./cleared-sent-again";
 
 /**
@@ -17,6 +17,8 @@ import { ids, landsUnheard, type MedalWriter, only, prisma, SIDE_IN_A_MEDAL, STR
  *
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/a-file-after-a-clear-starts-from-its-number.audit.test.ts
  */
+// Held for later (29 Dec 2026): this file is about score files, so their door is open here (`domain/held-for-later.ts`).
+vi.mock("@/lib/domain/held-for-later", async (original) => ({ ...(await original<object>()), SCORE_FILES_HELD: false }));
 const { importScores, importTeamScores } = await import("@/app/actions/tournament");
 
 type Strokes = (number | null)[];

@@ -44,6 +44,8 @@ const fake = vi.hoisted(() => {
   const prisma: object = new Proxy({}, { get: (_t, name: string) => (name === "$transaction" ? async (f: ((db: object) => unknown) | unknown[]) => (typeof f === "function" ? f(prisma) : Promise.all(f)) : name === "$queryRaw" ? async () => [] : name === "$executeRaw" ? async () => 1 : name === "then" ? undefined : model(name)) });
   return { state, prisma };
 });
+// Held for later (29 Dec 2026): this file is about score files, so their door is open here (`domain/held-for-later.ts`).
+vi.mock("@/lib/domain/held-for-later", async (original) => ({ ...(await original<object>()), SCORE_FILES_HELD: false }));
 vi.mock("@/lib/services/course-not-chosen", async (orig) => ({ ...(await orig<object>()), courseNotChosenRefusal: async () => null }));
 vi.mock("@/lib/db", () => ({ prisma: fake.prisma }));
 vi.mock("@/lib/auth", () => ({ getSession: async () => ({ eventId: "e", email: "zz-desk@example.invalid", name: "Desk", role: "admin", viewRole: "admin", userId: "", accountId: "" }) }));

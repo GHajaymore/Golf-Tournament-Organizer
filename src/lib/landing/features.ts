@@ -98,7 +98,7 @@ export function featureGroups({ localGolf }: { localGolf: boolean }): FeatureGro
         { t: "A public sign-up link — no account", s: "auto-confirm to capacity, or approve each entry" },
         { t: "Invite players from your phone's share sheet", s: "WhatsApp, text or a copied message" },
         { t: "The league's “This week” sheet", s: "movement, who turned out, and a purse check" },
-        { t: "Interclub scoring systems", s: "match play, holes won, Nassau — pairs per club, play-offs" },
+        { t: "Interclub scoring systems", s: "match play, holes won, Nassau — pairs per club" },
         { t: "Roster import from a spreadsheet" },
         { t: "Course card check", s: "flags a card that's unchecked, missing stroke index, or old" },
         ...(localGolf
@@ -148,7 +148,6 @@ export function featureGroups({ localGolf }: { localGolf: boolean }): FeatureGro
         { t: "Console controls named for screen readers" },
         { t: "The kitty and the organizer's ledger", s: "fees in, costs out — did it balance" },
         { t: "One-tap prize tables", s: "top 3, best gross & net, flights, twos, nearest the pin" },
-        { t: "Score import from a spreadsheet", s: "every row checked against the field first" },
         { t: "A club handicap record", s: "from members' own cards — not an official index" },
         { t: "A tournament can override the club's currency", s: "nothing is converted" },
         { t: "Spoken questions at the scoring desk", s: "handicap, opponent, standing" },

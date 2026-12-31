@@ -43,7 +43,7 @@ export const SCORE_ENTRY_GUIDE: GuideVariant = {
         { kind: "h", text: "After the tournament is completed" },
         {
           kind: "p",
-          text: "Once the tournament is completed its result is final (Rule 20.2e), so Score entry is read-only: **Import scores** and **Clear scores** are gone, every card can be looked at but not typed over, the hole boxes and **Save scorecard** are shut, and **This round is finished** cannot be unticked. The screen says why in one line. To correct a card, **Reopen** the tournament on Home, make the correction, and complete it again. A card refused on the server in the same words is put back to what was stored.",
+          text: "Once the tournament is completed its result is final (Rule 20.2e), so Score entry is read-only: **Clear scores** is gone, every card can be looked at but not typed over, the hole boxes and **Save scorecard** are shut, and **This round is finished** cannot be unticked. The screen says why in one line. To correct a card, **Reopen** the tournament on Home, make the correction, and complete it again. A card refused on the server in the same words is put back to what was stored.",
         },
         {
           kind: "p",

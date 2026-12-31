@@ -4,6 +4,7 @@ import { live } from "./live";
 import { leaveWithNoSignal } from "./score-pad";
 import { DOORS, aDevice, box, hole, noSignalForTheCard, nothingWaiting, otherErrors, ownCard, score, type Door, type OwnCard } from "./own-card";
 import { watchPageErrors } from "./page-errors";
+import { E2E_FORCE_ERROR_KEY } from "./force-error-fixture.mjs";
 
 /**
  * A SCORE KEPT ON A PHONE WITH NO SIGNAL, AND A FILE THE SECRETARY IMPORTS MEANWHILE (27 Dec 2026), on both doors of a player's own card.
@@ -28,6 +29,8 @@ import { watchPageErrors } from "./page-errors";
 
 // The saves are held by `page.route`, which a service worker would go round.
 test.use({ serviceWorkers: "block" });
+// Held for later (29 Dec 2026): this spec uses a file of scores, so its requests ask for that door to be open (`src/lib/held-doors.ts`).
+test.use({ extraHTTPHeaders: { "x-e2e-open-held-doors": E2E_FORCE_ERROR_KEY } });
 
 const PHONES = ["phone", "small-phone"];
 const SEVENTH = 7;

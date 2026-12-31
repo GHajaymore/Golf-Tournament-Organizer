@@ -4,6 +4,10 @@ import { test, expect, type Locator, type Page } from "./coverage";
 import { prisma, makeClub, dropClub, makeEvent, signIn, CARD_PARS } from "./rounds-fixture";
 import { watchPageErrors } from "./page-errors";
 import { expectFitsAt320 } from "./overflow";
+import { E2E_FORCE_ERROR_KEY } from "./force-error-fixture.mjs";
+
+// Held for later (29 Dec 2026): this spec uses a file of scores, so its requests ask for that door to be open (`src/lib/held-doors.ts`).
+test.use({ extraHTTPHeaders: { "x-e2e-open-held-doors": E2E_FORCE_ERROR_KEY } });
 
 /**
  * S5b (WA-28 part 2) — SCORE ENTRY SHOWS THE CARD FIRST ON A PHONE.

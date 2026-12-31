@@ -25,6 +25,8 @@ import { drawnWords } from "./drawn-words";
 type Seen = { eventId: string; email: string; viewRole: string; name: string; role: string; userId: string; accountId: string };
 let signedIn: Seen | null = null;
 let code: { eventId: string; stageId: string; playerId: string; playerName: string; roundLabel: string } | null = null;
+// Held for later (29 Dec 2026): this file is about score files, so their door is open here (`domain/held-for-later.ts`).
+vi.mock("@/lib/domain/held-for-later", async (original) => ({ ...(await original<object>()), SCORE_FILES_HELD: false }));
 vi.mock("@/lib/auth", async (original) => ({ ...(await original<object>()), getSession: async () => signedIn }));
 vi.mock("@/lib/play-auth", async (original) => ({ ...(await original<object>()), getPlaySession: async () => code }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (f: (...a: unknown[]) => unknown) => f }));

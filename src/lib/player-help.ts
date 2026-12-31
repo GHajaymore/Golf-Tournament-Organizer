@@ -527,6 +527,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "The other club put up fewer pairs? Yours may win unopposed.",
       "Only your partner is missing? You can play alone.",
       "Your partner may join you before any hole starts.",
+      "Scores go in once the week is drawn. Until then, keep a paper card.",
     ],
   },
   {
