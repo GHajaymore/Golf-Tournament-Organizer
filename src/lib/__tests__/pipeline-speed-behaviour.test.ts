@@ -180,7 +180,7 @@ describe("the parts of a night, in the round's verdict", () => {
     const reruns = /^\s+([A-Z]+)\*\)\s*$/m.exec(waiter)?.[1];
     expect(reruns).toBe("INCOMPLETE");
     expect(n.verdict.startsWith(reruns!)).toBe(true);
-    const below = Number(/if: .*conclusion == 'failure' && github\.event\.workflow_run\.run_attempt < (\d+)\s*$/m.exec(waiter)?.[1]);
+    const below = Number(/if: .*conclusion == 'failure'\)? && github\.event\.workflow_run\.run_attempt < (\d+)\s*$/m.exec(waiter)?.[1]);
     expect([1, 2, 3, 4].filter((attempt) => attempt < below), "the attempts it re-runs after").toEqual([1, 2]);
   });
 

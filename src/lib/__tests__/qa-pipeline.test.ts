@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { existsSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readSource, readVerbatim } from "./source";
 // Plain JavaScript on purpose, as in qa-framework.test.ts: the pipeline runs on a bare runner.
@@ -509,6 +511,48 @@ describe("the machine is not the app (item D)", () => {
     expect(waiter).toContain("run_attempt < 3");
     const merge = readVerbatim("scripts/qa/merge.mjs");
     expect(merge).toContain('const INCOMPLETE = "INCOMPLETE — re-run";');
+  });
+
+  it("a run whose part ran out of time is run again, and one somebody stopped is not", () => {
+    const waiter = readVerbatim(".github/workflows/round-waiter.yml").replace(/\r\n/g, "\n");
+    const script = waiter.slice(waiter.indexOf("        run: |\n") + "        run: |\n".length).replace(/^ {10}/gm, "");
+    const dir = mkdtempSync(join(tmpdir(), "waiter-"));
+    try {
+      // GitHub's own words for the three endings, read from real runs on 31 Dec 2026.
+      const LIMIT = "The job has exceeded the maximum execution time of 40m0s";
+      const HAND = "The run was canceled by @somebody.";
+      const asked = (ended: string, words: string[]) => {
+        const gh = [
+          "gh() {",
+          '  case "$*" in',
+          `    *"/jobs?"*) echo "${words.map((_, i) => i + 1).join(" ")}" ;;`,
+          ...words.map((w, i) => `    *"check-runs/${i + 1}/annotations"*) echo "${w}"; echo "The operation was canceled." ;;`),
+          '    "run download"*) mkdir -p verdict; echo \'{"verdict":"INCOMPLETE — re-run","infrastructure":["x"]}\' > verdict/verdict.json ;;',
+          '    "run rerun"*) echo RERUN ;;',
+          '    *) echo "not expected: $*" >&2; return 1 ;;',
+          "  esac",
+          "}",
+        ].join("\n");
+        return execFileSync("bash", ["-e", "-c", `${gh}\n${script}`], { cwd: dir, encoding: "utf8", env: { ...process.env, REPO: "x/y", RUN_ID: "7", ATTEMPT: "1", NAME: "Round", ENDED: ended, GITHUB_STEP_SUMMARY: "summary.txt" } });
+      };
+      expect(asked("failure", []), "CONTROL: a red run that is INCOMPLETE, as before").toContain("RERUN");
+      expect(asked("cancelled", [LIMIT])).toContain("RERUN");
+      expect(asked("cancelled", [HAND, HAND])).not.toContain("RERUN");
+      expect(asked("cancelled", [LIMIT, HAND]), "stopped by hand after one part had run out of time").not.toContain("RERUN");
+      expect(asked("cancelled", [""]), "a job that never started says nothing").not.toContain("RERUN");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("the database suite's limit is one figure, and a stopped suite keeps its log", () => {
+    const round = readVerbatim(".github/workflows/round.yml").replace(/\r\n/g, "\n");
+    const audit = round.slice(round.indexOf("\n  audit:"), round.indexOf("\n  build:"));
+    const job = Number(/^ {4}timeout-minutes: (\d+)$/m.exec(audit)?.[1]);
+    const script = Number(/"audit\.log"\), minutes: (\d+)/.exec(readVerbatim("scripts/qa/round.mjs"))?.[1]);
+    expect(job, "39 minutes is a normal slow machine").toBeGreaterThanOrEqual(55);
+    expect(script).toBe(job);
+    expect(audit).toContain("if: failure() || cancelled()");
   });
 
   it("the database suite runs beside the build, and a red one still fails the round", () => {
