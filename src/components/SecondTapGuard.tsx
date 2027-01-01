@@ -15,8 +15,8 @@ const PRESSABLE =
  * by press: a tap on the spot of the last one, within `SECOND_TAP_MS` of something ELSE coming to stand there, is not
  * taken. Timed from the change and not from the first tap, because the answer may be slow.
  *
- * Never held: the same control pressed again, a key on the keyboard, a spot nobody has just tapped. A control that stays
- * and changes what it DOES is `useJustChanged`'s.
+ * Never held: the same control pressed again, a key on the keyboard, a spot nobody has just tapped, and a strip marked
+ * `data-repeat-taps` (the holes of a card), which moves under the finger on purpose and only changes what is shown.
  */
 export function SecondTapGuard() {
   useEffect(holdSecondTaps, []);
@@ -28,9 +28,10 @@ export function holdSecondTaps(): () => void {
   let last: { x: number; y: number; el: Element; now: Element | null; at: number; changedAt: number } | null = null;
   let held = false;
   let frame = 0;
-  const seen = new MutationObserver(() => {
-    frame ||= requestAnimationFrame(look);
-  });
+  const soon = () => {
+    if (last) frame ||= requestAnimationFrame(look);
+  };
+  const seen = new MutationObserver(soon);
   function forget() {
     last = null;
     seen.disconnect();
@@ -53,7 +54,7 @@ export function holdSecondTaps(): () => void {
     }
     const el = e.target instanceof Element ? e.target.closest(PRESSABLE) : null;
     const t = performance.now();
-    held = !!last && !!el && el !== last.el && t - last.changedAt < SECOND_TAP_MS && Math.hypot(e.clientX - last.x, e.clientY - last.y) <= NEAR_PX;
+    held = !!last && !!el && el !== last.el && !el.closest("[data-repeat-taps]") && t - last.changedAt < SECOND_TAP_MS && Math.hypot(e.clientX - last.x, e.clientY - last.y) <= NEAR_PX;
     if (held || !el) return;
     last = { x: e.clientX, y: e.clientY, el, now: el, at: t, changedAt: -Infinity };
     seen.observe(document.body, { childList: true, subtree: true, attributes: true });
@@ -68,11 +69,14 @@ export function holdSecondTaps(): () => void {
   window.addEventListener("click", onClick, true);
   window.addEventListener("pointercancel", forget, true);
   window.addEventListener("wheel", forget, { capture: true, passive: true });
+  // A list moved by code, or a sheet that slid in, changes what stands there with nothing drawn again.
+  for (const moved of ["scroll", "transitionend"]) window.addEventListener(moved, soon, { capture: true, passive: true });
   return () => {
     forget();
     window.removeEventListener("pointerdown", onDown, true);
     window.removeEventListener("click", onClick, true);
     window.removeEventListener("pointercancel", forget, true);
     window.removeEventListener("wheel", forget, true);
+    for (const moved of ["scroll", "transitionend"]) window.removeEventListener(moved, soon, true);
   };
 }

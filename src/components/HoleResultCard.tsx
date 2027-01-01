@@ -199,7 +199,7 @@ export function HoleResultCard({
 
   return (
     <div>
-      <div ref={stripRef} style={{ display: "flex", gap: 4, marginBottom: 10, overflowX: "auto", paddingBottom: 2 }}>
+      <div ref={stripRef} data-repeat-taps style={{ display: "flex", gap: 4, marginBottom: 10, overflowX: "auto", paddingBottom: 2 }}>
         {Array.from({ length: count }, (_, i) => (
           <button
             key={i}

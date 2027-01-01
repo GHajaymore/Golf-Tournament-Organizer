@@ -10,11 +10,11 @@ import { readSource } from "./source";
  * the repeat, however long the answer took, and a tap a second after it is somebody choosing what they now see.
  */
 
-/** A control, or a plain thing that is none. */
+/** A control; on a card's strip of holes when said so. */
 class Thing {
-  constructor(public name: string, private control = true) {}
-  closest() {
-    return this.control ? this : null;
+  constructor(public name: string, private onStrip = false) {}
+  closest(what: string) {
+    return what === "[data-repeat-taps]" && !this.onStrip ? null : this;
   }
 }
 type Ear = (e: unknown) => void;
@@ -114,7 +114,34 @@ describe("a repeat tap on a spot where something else has come to stand", () => 
   });
 });
 
+it("a list moved by code, or a sheet that slid in, is seen when it moves and not at the next thing drawn", () => {
+  for (const moved of ["scroll", "transitionend"]) {
+    under = first;
+    tap(first);
+    under = second;
+    ears.get(moved)!({});
+    wait(300);
+    expect(tap(second), moved).toBe(false);
+    wait(SECOND_TAP_MS);
+    // Something else on the page is drawn: the spot itself has stood still, so the press that was meant is taken.
+    changed();
+    wait(16);
+    expect(tap(second), `${moved}, a meant tap after it`).toBe(true);
+    wait(20_000);
+  }
+});
+
 describe("every other tap is taken", () => {
+  it("hole after hole at one spot of a card's strip, which moves under the finger on purpose", () => {
+    under = first;
+    tap(first);
+    wait(60);
+    const hole = new Thing("Hole 9", true);
+    nowStands(hole);
+    wait(200);
+    expect(tap(hole)).toBe(true);
+  });
+
   it("the same control again and again, as on a score pad or a plus and a minus", () => {
     under = first;
     for (let i = 0; i < 5; i++) {
