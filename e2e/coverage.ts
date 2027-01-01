@@ -3,7 +3,7 @@ import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { explainHydration, keepWhatTheServerSent } from "./page-errors";
 import { actionsInFormPost } from "./form-post-action";
-import { watchNavigation } from "./goto-watchdog";
+import { lookAfterFailure, watchNavigation } from "./goto-watchdog";
 import { isRetryableGotoError } from "./stall-cdp-format";
 import { CONTROL_CHANGED, changeLine, watchControls } from "./form-controls";
 
@@ -431,13 +431,15 @@ export async function closeAll(...contexts: BrowserContext[]): Promise<void> {
 
 export const test = base.extend<object, { coverageOfHandMadeContexts: void }>({
   // The default context every `page` fixture uses.
-  context: async ({ context }, use) => {
+  context: async ({ context }, use, testInfo) => {
     recordCoverage(context);
     await watchRefusals(context);
     await watchControls(context);
     await noPushOnWebKit(context);
     await keepWhatTheServerSent(context);
     await use(context);
+    // Every context still open, a second player's too: this one's own pages are often not the ones that stopped.
+    if (testInfo.status !== testInfo.expectedStatus) await lookAfterFailure((context.browser()?.contexts() ?? [context]).flatMap((c) => c.pages()), testInfo.title);
   },
   // And any context a spec makes for itself — a second player, a signed-out
   // visitor — which is where the multi-role flows live.
