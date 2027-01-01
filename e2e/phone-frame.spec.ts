@@ -359,6 +359,32 @@ test("on the day of play Suspend play stands clear of the event's name, and its 
   }
 });
 
+test("the foot of Home and of Rounds & formats meets the tabs, at the top of the page and at its end", async ({ browser, baseURL }, testInfo) => {
+  test.skip(testInfo.project.name === "desktop", "the phone's frame: the desktop's is console-frame.spec.ts");
+  test.setTimeout(120_000);
+  const f = await statusFixture(browser, baseURL, testInfo, { family: "pframefoot", ...twoDays(clubToday(ZONE), 3) });
+  try {
+    await prisma.organization.update({ where: { id: f.orgId }, data: { timeZone: ZONE } });
+    const page = await f.ctx.newPage();
+    for (const path of ["/dashboard", "/stages"]) {
+      await open(page, path);
+      const dock = page.locator("main .r-dock").first();
+      await expect(dock, `${path} has no foot`).toBeVisible();
+      const gap = async () => {
+        const [its, tabsAt] = [await dock.boundingBox(), await phoneFoot(page).boundingBox()];
+        return its && tabsAt ? Math.round(Math.abs(its.y + its.height - tabsAt.y)) : 9999;
+      };
+      const meets = (where: string) =>
+        expect.poll(gap, { message: `${path}, ${where}: the foot does not stand on the tabs` }).toBeLessThanOrEqual(1);
+      await meets("at the top");
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await meets("at the end");
+    }
+  } finally {
+    await f.done();
+  }
+});
+
 test("at 320px, with a long event name, the bar, the tabs and the open sheet fit", async ({ browser, baseURL }, testInfo) => {
   test.skip(testInfo.project.name === "desktop", "the phone's frame: the desktop's is console-frame.spec.ts");
   test.setTimeout(180_000);
