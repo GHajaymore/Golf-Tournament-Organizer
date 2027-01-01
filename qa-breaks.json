@@ -1,0 +1,29 @@
+[
+ {
+  "what": "the cut's door: Home's cut card counts one fewer out than miss the cut, in a browser",
+  "file": "src/app/(app)/dashboard/page.tsx",
+  "from": "missed: Math.max(0, made.state.strokeStandings.length - through - waiting),",
+  "to": "missed: Math.max(0, made.state.strokeStandings.length - through - waiting - 1),",
+  "spec": "e2e/closing-a-round-where-the-cards-are.spec.ts",
+  "project": "phone",
+  "grep": "closed from the cut's own door"
+ },
+ {
+  "what": "check cards: a side with no card is asked about as a player, in a browser",
+  "file": "src/lib/domain/tournament-status.ts",
+  "from": "const unit = sides ? \"side\" : \"player\";",
+  "to": "const unit = \"player\";",
+  "spec": "e2e/closing-a-round-where-the-cards-are.spec.ts",
+  "project": "phone",
+  "grep": "each is named as a side"
+ },
+ {
+  "what": "check cards: a player who withdrew is still waited for, in a browser",
+  "file": "src/app/(app)/entry/page.tsx",
+  "from": "return cardsReturned(state.confirmed.filter((p) => !cutField || cutField.has(p.id))",
+  "to": "return cardsReturned(state.players.filter((p) => !cutField || cutField.has(p.id))",
+  "spec": "e2e/closing-a-round-where-the-cards-are.spec.ts",
+  "project": "phone",
+  "grep": "withdrawn at another desk"
+ }
+]
