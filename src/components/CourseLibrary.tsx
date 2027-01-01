@@ -222,7 +222,8 @@ export function CourseLibrary({
    */
   const opened = openCourseId ? courses.find((c) => c.id === openCourseId) ?? null : null;
   const [homeCourseId, setHomeCourseId] = useState<string | null>(homeCourse);
-  const [editing, setEditing] = useState<string | null>(opened?.id ?? null);
+  // Somebody who may not change a course is sent to the room's open line, never to boxes with no press.
+  const [editing, setEditing] = useState<string | null>(room && !canEdit ? null : (opened?.id ?? null));
   const [adding, setAdding] = useState(false);
   const [pasting, setPasting] = useState(false);
   const [searching, setSearching] = useState(Boolean(room) && canEdit && courses.length === 0);
@@ -255,6 +256,7 @@ export function CourseLibrary({
   const [openId, setOpenId] = useState<string | null>(opened?.id ?? null);
   const [verifiedHere, setVerifiedHere] = useState<string | null>(null);
   const verifiedAt = useRef(0);
+  const openedAt = useRef(0);
   const [blocked, setBlocked] = useState(false);
   /** What a press that threw says: the club's own screen needs no event open, the event's does. */
   const lost = { anyEventOpen: !eventPick };
@@ -809,6 +811,9 @@ export function CourseLibrary({
     });
   const openLine = (id: string) => {
     if (form) return setBlocked(true);
+    // A second tap on Change does not shut the line the first one opened.
+    if (openId === id && Date.now() - openedAt.current < NEW_ACT_MS) return;
+    openedAt.current = Date.now();
     setError("");
     setNotice("");
     setCheck(null);

@@ -32,6 +32,7 @@ import { CourseLibrary, owedWord } from "@/components/CourseLibrary";
 import { BLOCKED_LINE } from "@/components/room/Dock";
 import { directorySourceUrl } from "@/lib/domain/course-directory";
 import type { ClubCourse, ClubTee } from "@/lib/services/courses";
+import { NEW_ACT_MS } from "@/components/room/useJustChanged";
 import { act, pressable, type Pressable } from "./pressable";
 import { ALL_WELL, theClubAnswers } from "./the-press-check";
 
@@ -92,9 +93,10 @@ const nameBox = () => on.find("the Course name box", (n) => n.nodeName === "INPU
 const holeBoxes = () => there((n) => n.nodeName === "INPUT" && /, hole \d+$/.test(n.getAttribute("aria-label") ?? ""));
 const type = (box: Pressable, words: string) => on.fire(box, "onChange", { target: { value: words } });
 const doorsKnocked = () => club.doors.map((d) => d[0]);
+const overASecond = () => act(async () => void (await vi.advanceTimersByTimeAsync(NEW_ACT_MS)));
 
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
   club.doors.length = 0;
   club.next.length = 0;
   theClubAnswers(ALL_WELL);
@@ -217,8 +219,26 @@ describe("what could move under a finger (section 6)", () => {
     await show({ courses: [ASH, course("zz Birch Hill"), HEATH, MOOR] });
     const names = () => lines().map((l) => l.all().filter((n) => n.nodeName === "B").map(said)[0]);
     expect(names()).toEqual(["zz Ash Vale", "zz Heath Park", "zz Moor End", "zz Birch Hill"]);
+    await overASecond();
     await press(change("zz Heath Park"));
     expect(names()).toEqual(["zz Ash Vale", "zz Birch Hill", "zz Heath Park", "zz Moor End"]);
+  });
+
+  it("two taps on Change open the course and leave it open; a press a second later shuts it", async () => {
+    await draw(room());
+    await press(change("zz Heath Park"));
+    await press(change("zz Heath Park"));
+    expect(there((n) => n.props.className === "r-course-open"), "the second tap shut the course").toHaveLength(1);
+    await overASecond();
+    await press(change("zz Heath Park"));
+    expect(there((n) => n.props.className === "r-course-open")).toHaveLength(0);
+  });
+
+  it("somebody who may not change courses, sent here for one course: its line is open to read, with no boxes and nothing at the foot", async () => {
+    await draw(room({ canEdit: false, openCourseId: HEATH.id }));
+    expect(openCourse().textContent).toContain(`Par ${PARS.join(" ")}`);
+    expect(there((n) => n.nodeName === "INPUT"), "boxes with no press to save them").toHaveLength(0);
+    expect(there((n) => n.hasAttribute("data-dock"))).toHaveLength(0);
   });
 
   it("6.4: the directory's answer opens under Check source, inside the course, and Remove is not drawn while it stands", async () => {
