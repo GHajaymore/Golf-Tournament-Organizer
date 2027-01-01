@@ -118,25 +118,25 @@ describe("where the prizes screen puts it", () => {
     const src = page();
     const at = (s: string) => src.indexOf(s);
     expect(at("<MoneyModeLine"), "the statement is gone").toBeGreaterThan(-1);
-    for (const after of ["<PrizesClient", "<SkinsPotClient", "<SettleHalf", "{newScreen && moneySetup", "{!newScreen && moneySetup"]) {
+    for (const after of ["<PrizesClient", "{!newScreen && games}", "<SettleHalf", "{!newScreen && moneySetup"]) {
       expect(at("<MoneyModeLine"), `${after} is above the statement`).toBeLessThan(at(after));
     }
   });
 
-  it("keeps ONE picker: at the foot on today's screen, folded under the statement on the redesigned one (R8a)", () => {
+  it("keeps ONE picker: at the foot on today's screen, and behind one line over the prizes in the room", () => {
     /**
      * A STATEMENT, NOT A SECOND COPY OF THE PICKER. Two controls for one
      * setting on one screen is how they come to disagree, so the picker is
      * ONE element and one boolean (`newScreen`) says where it is drawn. Today's
-     * screen keeps it at the foot, where the settings are. The redesigned
-     * screen (R8a, behind the switch) puts it first, right after the statement
-     * and folded to one line on a phone, because the answer decides what every
-     * card below means.
+     * screen keeps it at the foot, where the settings are. The room
+     * (`PrizesRoom`, behind the switch) is handed it with its answer in words
+     * and draws both first, because the answer decides what everything below
+     * means. Nothing else there states the mode, so it is said once.
      */
     const src = page();
     expect(src.split("<MoneySetup").length - 1, "the picker has been duplicated").toBe(1);
     expect(src.indexOf("{!newScreen && moneySetup"), "today's picker is not at the foot").toBeGreaterThan(src.indexOf("<OrganizerLedger"));
-    expect(src.indexOf("{newScreen && moneySetup"), "the redesigned picker is not under the statement").toBeLessThan(src.indexOf("<PrizesClient"));
+    expect(src).toMatch(/<PrizesRoom\s[\s\S]*?money=\{\{ says: `Money: [^\n]*setup: moneySetup \}\}[\s\S]*?<\/PrizesRoom>\s*\) : \([\s\S]*?<MoneyModeLine/);
   });
 
   it("has somewhere for the jump to land", () => {

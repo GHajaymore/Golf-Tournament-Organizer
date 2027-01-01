@@ -35,6 +35,8 @@ describe("who asked to join a game", () => {
     expect(screen.text()).toContain("Asked to join (2)");
     screen.show(list([], ["a", "b", "c"]));
     expect(places()).toEqual(["zz Ann is in", "zz Bea is in", "zz Cat is in"]);
+    expect(screen.text(), "a count of nobody stands over those who are in").not.toContain("Asked to join");
+    expect(screen.text()).toContain("Nobody is waiting to join");
   });
 
   it("his place is as wide as the control that stood there: its words are still laid out under his, and no reader hears them", async () => {
@@ -44,12 +46,23 @@ describe("who asked to join a game", () => {
     expect(under.map((n) => n.textContent)).toEqual(["Tick in zz Ann"]);
   });
 
-  it("somebody who asks later stands last; one no longer asking and not in is greyed; one who asks again can be ticked in", async () => {
+  it("somebody who asks later stands last; one no longer asking and not in is out, and why is said; one who asks again can be ticked in", async () => {
     screen = await pressable(list([ANN, CAT]));
     screen.show(list([ANN, BEA], []));
-    expect(places()).toEqual(["Tick in zz Ann (live)", "Tick in zz Cat (shut)", "Tick in zz Bea (live)"]);
+    expect(places()).toEqual(["Tick in zz Ann (live)", "zz Cat is out", "Tick in zz Bea (live)"]);
+    expect(screen.text()).toContain("They are not in the game until you tick them in. Whoever is out was taken out, or took their name back.");
     screen.show(list([ANN, BEA, CAT, DOT], []));
     expect(places()).toEqual(["Tick in zz Ann (live)", "Tick in zz Cat (live)", "Tick in zz Bea (live)", "Tick in zz Dot (live)"]);
+    expect(screen.text()).not.toContain("Whoever is out");
+  });
+
+  it("ticked in and taken out again while the page is open: he is out, with why, and nothing offers a press the club would refuse", async () => {
+    screen = await pressable(list([ANN]));
+    screen.show(list([], ["a"]));
+    expect(screen.text()).not.toContain("Whoever is out");
+    screen.show(list([], []));
+    expect(places()).toEqual(["zz Ann is out"]);
+    expect(screen.text()).toContain("Whoever is out was taken out, or took their name back. To put them in, use 'In the pot' on this card.");
   });
 
   it("nobody asking draws nothing, and every control waits while a save is out", async () => {

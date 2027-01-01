@@ -10,12 +10,10 @@ import { leadersSoFar, loadEventState, playingStages, roundWaitsFor } from "@/li
 import { printKit } from "@/lib/services/print-kit";
 import { staleSentence } from "@/lib/domain/print-kit";
 import type { ConsoleMode } from "@/lib/console-url";
-import { BUILD_PREVIEW, relocate } from "@/lib/domain/console-merges";
+import { BUILD_PREVIEW } from "@/lib/domain/console-merges";
 import { STEPPER_PREVIEW } from "@/lib/domain/lifecycle-track";
 import { screensShownFor, keepingPreview } from "@/lib/services/screens-shown";
-import { eventNextFor } from "@/lib/services/event-next";
-import { boardDock } from "@/lib/services/event-dock";
-import { archiveRefusalFor } from "@/lib/services/club-archive";
+import { roomDock } from "@/lib/services/event-dock";
 import { openTournamentJob } from "@/lib/services/whats-next";
 import { scopeLockFor, completionLockFor, screenLocksFor, tournamentStatusFor } from "@/lib/services/tournament-status";
 import { asksTeeSheet, isKnockoutRound } from "@/lib/stage-types";
@@ -717,15 +715,7 @@ export default async function FoursomesPage({
     const sheetMade = groupsOf.length > 0;
     const helpSection = TEE_TIMES_GUIDE.sections.find((s) => s.id === TEE_TIMES_GUIDE.sectionId);
     // THE DOCK (S5): the groups' own press while they have one, else the event's next. Null where nobody here may press anything.
-    const next = await (async () => {
-      if (!isStaff || (await archiveRefusalFor(session.eventId)) !== null) return null;
-      const event = await eventNextFor(session.eventId, state.today);
-      const dock = await boardDock(session, event);
-      const press = dock?.press && "href" in dock.press ? dock.press : null;
-      const to = press ? relocate({ href: press.href, job: event?.job.key, role: session.viewRole, roundId: event?.job.roundId ?? undefined }, shown) : "";
-      // A press to the sheet that is open here would do nothing.
-      return { line: dock?.line ?? null, press: press && !(to.startsWith("/foursomes") && to.includes(stage.id)) ? { label: press.label, href: to } : null };
-    })();
+    const next = isStaff ? await roomDock(session, state.today, shown, (to) => to.startsWith("/foursomes") && to.includes(stage.id)) : null;
     const times = sheetTimes(sheetState);
     // On a sheet nobody has been shown, in a round played one by one, whoever has no group is put in one among the groups themselves.
     const placedAbove = replaceMode === "players" && teams.length === 0 && !stage.teeSheetPublished && !doors?.save;

@@ -305,6 +305,7 @@ const STILL_BARE: Record<string, number> = {
   "src/components/PlayerSignOut.tsx": 1,
   "src/components/PlayoffDecision.tsx": 1,
   "src/components/PrizesClient.tsx": 7,
+  "src/components/prizes/PrizesRoom.tsx": 1, // an amount that was left: `useTypedBoxes` sends it, and catches it
   "src/components/RegisterClient.tsx": 3,
   "src/components/RegistrationClient.tsx": 12,
   "src/components/ReplacePlayer.tsx": 1,
@@ -357,7 +358,7 @@ const STILL_BARE: Record<string, number> = {
   "src/components/rounds/use-round-ctx.tsx": 11,
   "src/components/shell/AccountParts.tsx": 2,
 };
-const STILL_BARE_IN_ALL = 267;
+const STILL_BARE_IN_ALL = 268;
 
 /**
  * Holding a screen a set-up press must never take away: none, ever. Players & scoring's three presses (Save settings through

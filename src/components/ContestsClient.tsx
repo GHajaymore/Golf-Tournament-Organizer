@@ -32,6 +32,7 @@ import { disqualifiedWinnerWords } from "@/lib/domain/confirm-again";
 import { NOTHING_SEEN, stakeSeenAs, type StakeSeen } from "@/lib/domain/game-press";
 import { endingWithTheDrawn, hasLeftName, stakeKeptName, takeOutWords, winGoesTooWords, type PotPress, type StakeKept } from "@/lib/domain/who-is-in";
 import { GAME_IS_SETTLED } from "@/lib/domain/pot-entry";
+import { StandsStill } from "./room/StandsStill";
 import { AskedToJoin } from "./TickIn";
 import { useSaveQueue } from "./useSaveQueue";
 import { useTypedBoxes } from "./useTypedBoxes";
@@ -218,6 +219,7 @@ function ContestCard({
   modeToggle,
   refusal,
   onRefused,
+  askedLast,
 }: {
   c: ContestView;
   field: Array<{ id: string; name: string }>;
@@ -229,6 +231,7 @@ function ContestCard({
   /** What this contest's last press was refused with, because the page was behind. */
   refusal: string | null;
   onRefused: (words: string) => void;
+  askedLast: boolean;
 }) {
   const { money } = useMoney();
   const seen = useSeenFigures();
@@ -254,6 +257,7 @@ function ContestCard({
     ...disqualified.map((p) => ({ id: p.id, name: `${p.name} · DQ` })),
     ...left.map((p) => ({ id: p.id, name: hasLeftName(p.name) })),
   ];
+  const asking = <AskedToJoin asking={askersOf(c.pending)} inGame={c.entrantIds} disabled={pending} onTick={(id) => run(() => confirmContestEntry(c.id, id, true))} style={ASKED} />;
   return (
     <div style={{ marginTop: 14, paddingTop: 12, borderTop: "1px solid var(--color-divider)" }}>
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
@@ -274,7 +278,7 @@ function ContestCard({
           handed the money over. Shown first, because collecting from
           these people is the job — and their stake is NOT in the pot
           above until it is taken. */}
-      <AskedToJoin asking={askersOf(c.pending)} inGame={c.entrantIds} disabled={pending} onTick={(id) => run(() => confirmContestEntry(c.id, id, true))} style={ASKED} />
+      {!askedLast && asking}
 
       {/* Who paid in. */}
       <div style={{ marginTop: 8 }}>
@@ -365,6 +369,7 @@ function ContestCard({
         disabled={offerBusy}
         onConfirm={() => run(() => removeContest(c.id))}
       />
+      {askedLast && <StandsStill when={c.entrantIds.length}>{asking}</StandsStill>}
     </div>
   );
 }
@@ -386,6 +391,7 @@ function RoundGames({
   headToHead = true,
   noCardPots = false,
   playedBySides = false,
+  askedLast = false,
   contestsApply = true,
   rows = "all",
   title,
@@ -450,6 +456,7 @@ function RoundGames({
    * round is closed, so a held pot says only that, and never "sooner" (Golf Product Lead, 24 Dec 2026).
    */
   playedBySides?: boolean;
+  askedLast?: boolean;
   /**
    * Whether NAME-A-WINNER contests belong on this screen at all.
    *
@@ -787,6 +794,9 @@ function RoundGames({
           if (noCardPots && !betweenSides(row.kind) && !on) return null;
           if (rows === "on" && !on) return null;
           if (rows === "off" && on) return null;
+          const asking = on && game && !betweenSides(row.kind) && (
+            <AskedToJoin key={game.id} asking={askersOf(game.pending)} inGame={game.entrantIds} disabled={pending || game.begun} onTick={(id) => run(() => confirmSideGameEntry(game.id, id, true))} style={ASKED} />
+          );
           return (
             <div key={row.kind} style={{ paddingTop: 10, borderTop: "1px solid var(--color-divider)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
@@ -926,9 +936,7 @@ function RoundGames({
                   nobody, and every loser was charged all the same. */}
               {on && game && !betweenSides(row.kind) && modeToggle("sideGame", game.id, game.entryMode)}
 
-              {on && game && !betweenSides(row.kind) && (
-                <AskedToJoin key={game.id} asking={askersOf(game.pending)} inGame={game.entrantIds} disabled={pending || game.begun} onTick={(id) => run(() => confirmSideGameEntry(game.id, id, true))} style={ASKED} />
-              )}
+              {!askedLast && asking}
 
               {on && (
                 <div style={{ marginTop: 8 }}>
@@ -1008,6 +1016,7 @@ function RoundGames({
                   )}
                 </div>
               )}
+              {askedLast && asking && <StandsStill when={game?.entrantIds.length ?? 0}>{asking}</StandsStill>}
             </div>
           );
         })}
@@ -1060,6 +1069,7 @@ function RoundGames({
           modeToggle={modeToggle}
           refusal={behind?.contestId === c.id && behind.words === error ? error : null}
           onRefused={(words) => setBehind({ contestId: c.id, words })}
+          askedLast={askedLast}
         />
       ))}
       </div>

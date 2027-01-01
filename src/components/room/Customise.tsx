@@ -18,6 +18,7 @@ export function Customise({
   opened,
   changed,
   rows,
+  arrives = false,
   children,
 }: {
   /** "Customize this event". */
@@ -30,12 +31,14 @@ export function Customise({
   changed: number;
   /** The ids of the rows inside. */
   rows: readonly string[];
+  /** Open as the page opens, because something in it waits for an answer. */
+  arrives?: boolean;
   children: ReactNode;
 }) {
   const room = useRoom();
   const region = useId();
   const inside = room.open !== null && rows.includes(room.open);
-  const [on, setOn] = useState(inside);
+  const [on, setOn] = useState(inside || arrives);
   // A row inside, opened from elsewhere on the card, opens this; it then stays open when that row closes.
   useEffect(() => {
     if (inside) setOn(true);

@@ -70,6 +70,8 @@ class FakeNode {
   blur() { if (this.ownerDocument.activeElement === this) this.ownerDocument.activeElement = null; }
   /** Nothing is laid out here, so there is nowhere to scroll to (`bringIntoView`). */
   scrollIntoView() {}
+  /** And everything stands at the top, until a test says where. */
+  getBoundingClientRect() { return { top: 0 }; }
   /** Enough of a selector for "where does the keyboard go": `tag`, `tag[type="radio"]` and `:checked` on either, separated by commas. */
   querySelector(list: string): FakeNode | null {
     const wanted = list.split(",").map((s) => /^([a-z]+)(?:\[type="([a-z]+)"\])?(:checked)?$/.exec(s.trim()) ?? refuseSelector(s));

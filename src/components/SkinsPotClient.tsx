@@ -22,6 +22,7 @@ import { useSeenFigures, useStoredFacts } from "./useStoredFacts";
 import { GAME_IS_SETTLED, STAKE_IS_SETTLED } from "@/lib/domain/pot-entry";
 import { netSkinsWords, type GameNotWorkedOut } from "@/lib/domain/board-without-an-index";
 import type { CourselessReader } from "@/lib/domain/round-without-a-course";
+import { StandsStill } from "./room/StandsStill";
 import { AskedToJoin } from "./TickIn";
 import { potWaitsWords } from "@/lib/domain/pot-waits";
 
@@ -139,6 +140,7 @@ function RoundSkins({
   locked = false,
   begun = false,
   overAllEighteen = false,
+  askedLast = false,
   reader = null,
   picker,
   onPickRound,
@@ -148,6 +150,8 @@ function RoundSkins({
   onPickRound: (stageId: string) => void;
   /** Its round was made eighteen holes after the pot was: the card says what it is played over now, until it settles (ruling 10). */
   overAllEighteen?: boolean;
+  /** Those who asked to join stand at the end of the card: in the room a new one joining them moves nothing under a finger. */
+  askedLast?: boolean;
   /** Who is reading it, for what to do about a card with no stroke index. Left out, only that it cannot be worked out is said. */
   reader?: CourselessReader | null;
   /**
@@ -347,6 +351,22 @@ function RoundSkins({
   const rows: readonly Row[] = (r?.provisional ? r.skinsByPlayer : r?.shares) ?? [];
   const showAmounts = !forSomethingElse && !r?.provisional;
   const net = (s: Row) => s.netCents ?? 0;
+  const asking = (
+    <AskedToJoin
+      key={`${view.net}|${view.scope}|${groupKey}`}
+      asking={view.pendingIds.map((id) => ({ id, name: name(id) }))}
+      inGame={view.entrantIds}
+      disabled={pending || another || begun}
+      describedBy={whyShut}
+      onTick={(id) => {
+        setSetupPressed(false);
+        setListPressed(false);
+        setStarted(null);
+        run(() => confirmSkinsEntry(activeStageId, view.net, view.scope, groupKey, id, true));
+      }}
+      style={askedLast ? undefined : { marginBottom: 12 }}
+    />
+  );
 
   return (
     <div className="card elev-sm" style={{ gap: 14, marginTop: 16 }}>
@@ -550,22 +570,7 @@ function RoundSkins({
           confirmed stakes only. First, as on a contest's card, because the names
           of those who are in grow with every tick and would push these down.
         */}
-        {!list && (
-          <AskedToJoin
-            key={`${view.net}|${view.scope}|${groupKey}`}
-            asking={view.pendingIds.map((id) => ({ id, name: name(id) }))}
-            inGame={view.entrantIds}
-            disabled={pending || another || begun}
-            describedBy={whyShut}
-            onTick={(id) => {
-              setSetupPressed(false);
-              setListPressed(false);
-              setStarted(null);
-              run(() => confirmSkinsEntry(activeStageId, view.net, view.scope, groupKey, id, true));
-            }}
-            style={{ marginBottom: 12 }}
-          />
-        )}
+        {!list && !askedLast && asking}
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           <span className="card-kicker">
             In the pot — {view.entrantIds.length} {view.entrantIds.length === 1 ? "player" : "players"}
@@ -859,6 +864,7 @@ function RoundSkins({
           }}
         />
       )}
+      {!list && askedLast && <StandsStill when={view.entrantIds.length}>{asking}</StandsStill>}
     </div>
   );
 }

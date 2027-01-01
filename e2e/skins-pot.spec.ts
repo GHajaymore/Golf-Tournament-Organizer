@@ -269,11 +269,11 @@ test.describe("@redesign", () => {
   });
 
   /**
-   * THE ROUND CHANGED FROM THE KEYBOARD (code review of 24 Dec 2026, C2). The picker stands inside the card, and the card is drawn new
+   * THE ROUND CHANGED FROM THE KEYBOARD (code review of 24 Dec 2026, C2). Today the picker stands inside the card, and the card is drawn new
    * for each round, so nothing typed for one is left on the next. The gross and the net game are two cards with a picker each: the one
    * she used has the keyboard on the round she came to, so the next arrow key works too, and the other card does not take it.
    */
-  test("a round changed with the arrow keys leaves the keyboard on that card's own round picker", async ({ page, context, baseURL }, testInfo) => {
+  test("a round changed with the arrow keys leaves the keyboard on the round picker that changed it: each card's own today, and the room's one", async ({ page, context, baseURL }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop", "a keyboard is a laptop's");
     test.setTimeout(120_000);
     const errors: string[] = [];
@@ -286,8 +286,7 @@ test.describe("@redesign", () => {
         data: stages.flatMap((s) => [false, true].map((net) => ({ eventId: event.id, stageId: s.id, net, scope: "full", buyInCents: 1000 }))),
       });
       await rf.signIn(context, baseURL!, club, event.id);
-      const screen = new PrizesScreen(page);
-      await screen.open(stages[0].id);
+      await page.goto(`/prizes?round=${stages[0].id}`);
       const pickers = page.locator(".card", { has: page.getByLabel(/^Buy-in \(/) }).getByRole("combobox", { name: "Round", exact: true });
       await expect(pickers, "the page has not two skins cards, each with its round picker").toHaveCount(2);
       // Hers is the second: a page that gave the keyboard to every card's picker would leave it on the first.
@@ -303,6 +302,18 @@ test.describe("@redesign", () => {
       await page.keyboard.press("ArrowUp");
       await expect(hers, "the second arrow key went nowhere").toHaveValue(stages[0].id, { timeout: 20_000 });
       await expect(hers).toBeFocused();
+
+      // In the room there is one picker, over every pot of the round, and it keeps the keyboard in the same way.
+      await new PrizesScreen(page).open(stages[0].id);
+      const round = page.getByRole("combobox", { name: "Round", exact: true });
+      await expect(round, "the room has not one round picker").toHaveCount(1);
+      await live(round, "the room's round picker");
+      await round.focus();
+      for (const [key, to] of [["ArrowDown", stages[1].id], ["ArrowUp", stages[0].id]] as const) {
+        await page.keyboard.press(key);
+        await expect(round, `${key} went nowhere`).toHaveValue(to, { timeout: 20_000 });
+        await expect(round).toBeFocused();
+      }
     } finally {
       await rf.dropClub(mark);
     }

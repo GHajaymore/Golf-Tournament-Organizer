@@ -237,7 +237,6 @@ export const AREAS = {
       "src/components/players/FieldRow.tsx",
       "src/components/players/FieldRowMore.tsx",
       "src/components/players/PendingRow.tsx",
-      "src/components/players/RoomNotices.tsx",
       "src/app/actions/register.ts",
       "src/app/actions/disqualify.ts",
     ],
@@ -680,6 +679,8 @@ export const FULL_ONLY = [
   "e2e/a-card-corrected-after-close-takes-the-prize-back.spec.ts",
   // 20 Dec: the phone turned while a prize amount is typed: both layouts show what was typed, stored or said, and the old amount is never sent.
   "e2e/a-prize-amount-typed-as-the-phone-is-turned.spec.ts",
+  // 1 Jan: the Prizes & side games room: nothing moves under the thumb, a figure with no signal is kept, and finished it reads.
+  "e2e/prizes-room.spec.ts",
   "e2e/prizes.spec.ts",
   // How many times a casual round's screen, the step to it and the organizer's dashboard read the database; two people at once (every screen: shared ground).
   "e2e/reads-per-draw.spec.ts",

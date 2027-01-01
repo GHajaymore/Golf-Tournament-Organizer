@@ -314,6 +314,7 @@ describe("what is next is said once, whichever rooms are on", () => {
     ["/reports", "results"],
     ["/registration", "players"],
     ["/foursomes", "teeTimes"],
+    ["/prizes", "prizes"],
   ]);
   /** Home's page draws a Dock too. Nothing is asked of it here: the frame is quiet on Home in either look, and Home's own box says what is next. */
   const HOME = "/dashboard";
@@ -489,6 +490,10 @@ describe("what is next is said once, whichever rooms are on", () => {
     expect(teeTimes).toMatch(/if \(shown\.has\("teeTimes"\) && stage && told && plan\?\.built\) \{/);
     expect(teeTimes.match(/<TeeTimesScreen\s/g), "the Tee times room is drawn in one place").toHaveLength(1);
     expect(teeTimes.indexOf('if (shown.has("teeTimes")'), "and that place is under its key").toBeLessThan(teeTimes.indexOf("<TeeTimesScreen"));
+    const prizes = readSource("src/app/(app)/prizes/page.tsx");
+    expect(prizes).toMatch(/const newScreen = shown\.has\("prizes"\);/);
+    expect(prizes).toMatch(/\{newScreen \? \(\s*<PrizesRoom\s/);
+    expect(prizes.match(/<PrizesRoom\s/g), "the Prizes room is drawn in one place").toHaveLength(1);
     // The one rule, in its two halves, and no list of addresses in the browser's file.
     const here = readSource("src/lib/shell-here.ts");
     expect(here).not.toMatch(/DOCKED_ROOMS|"\/stages"|"\/event"/);

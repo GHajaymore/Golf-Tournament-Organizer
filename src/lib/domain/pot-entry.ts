@@ -218,8 +218,11 @@ export const POT_MODE_HELP: Record<PotEntryMode, string> = {
  * money" and "— take $5", said the app takes money, and it never does (it calculates and records money; it never moves it). The
  * control carries no money figure: for a game played for a pint there is none to carry.
  */
-export const askedToJoin = (n: number): string => `Asked to join (${n})`;
+export const askedToJoin = (n: number): string => (n > 0 ? `Asked to join (${n})` : "Nobody is waiting to join");
 export const tickIn = (name: string): string => `Tick in ${name}`;
 /** What stands in that control's place once he is in. Shorter than it, always: the place keeps its width. */
 export const isInNow = (name: string): string => `${name} is in`;
+/** What stands there once his name is down no more: a tick here would be refused, so the line under the list says where he is put in. */
+export const isOutNow = (name: string): string => `${name} is out`;
+export const OUT_LINE = "Whoever is out was taken out, or took their name back. To put them in, use 'In the pot' on this card.";
 export const TICK_IN_LINE = "They are not in the game until you tick them in.";

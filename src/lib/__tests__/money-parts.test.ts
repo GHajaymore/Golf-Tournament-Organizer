@@ -134,7 +134,11 @@ describe("a field's pots and contests are mounted once", () => {
     expect(prizesPage).toContain('fieldGamesHome({ casual: isMatch(state.event.shape) }) === "prizes"');
     expect(gamesPage).toContain('fieldGamesHome({ casual }) === "group-games"');
     // Prizes: every pot and contest mount sits between the first fieldGamesHere guard and the season's skins that follows them.
+    // They are written down once (`games`), and that one place is drawn in the room or on the old screen, never on both.
     const from = prizesPage.indexOf("fieldGamesHere && week && noCardPots");
+    expect(prizesPage).toMatch(/\{newScreen \? \(\s*<PrizesRoom\s[\s\S]*?\{games\}[\s\S]*?<\/PrizesRoom>/);
+    expect(prizesPage).toMatch(/\{!newScreen && games\}/);
+    expect((prizesPage.match(/\bgames\}/g) ?? []).length).toBe(2);
     const to = prizesPage.indexOf("<SettleHalf");
     expect(from).toBeGreaterThan(-1);
     for (const m of prizesPage.matchAll(/<(SkinsPotClient|ContestsClient)\b/g)) {
@@ -153,7 +157,10 @@ describe("a field's pots and contests are mounted once", () => {
 
   it("how money works is mounted once: at the top, folded, on the new screen; at the foot on the old one", () => {
     expect((prizesPage.match(/<MoneySetup\b/g) ?? []).length).toBe(1);
-    expect(prizesPage).toMatch(/\{newScreen && moneySetup && \(\s*<SectionFold/);
+    expect(prizesPage).toMatch(/\{newScreen \? \(\s*<PrizesRoom\s[\s\S]*?answered: moneyAnswered, setup: moneySetup \}\}/);
+    const room = readSource("src", "components", "prizes", "PrizesRoom.tsx");
+    expect((room.match(/\{money\.setup\}/g) ?? []).length).toBe(1);
+    expect(room.indexOf("{money.setup}"), "the choice is under what it decides").toBeLessThan(room.indexOf("<RoomHeading"));
     expect(prizesPage).toMatch(/\{!newScreen && moneySetup && \(/);
   });
 });
@@ -232,7 +239,10 @@ describe("Winners & money's settle half is mounted once, by one boolean (R8b)", 
     expect(prizesPage).toMatch(/const settle = moneyShown\s*\? null\s*: await settleHalfFor\(/);
     expect((prizesPage.match(/<SettleHalf\b/g) ?? []).length).toBe(1);
     expect(prizesPage).toMatch(/\{settle && \(\s*<SettleHalf/);
-    expect(prizesPage).toContain('part={prizeTableHalf("prizes", moneyShown)}');
+    // In the room the lines are the room's own, so the table under it is the winners alone, and only while this screen settles.
+    expect(prizesPage).toContain('part={newScreen ? "settle" : prizeTableHalf("prizes", moneyShown)}');
+    expect(prizesPage).toMatch(/\{!\(newScreen && moneyShown\) && \(\s*<div id="winners"[^>]*>\s*<PrizesClient/);
+    expect((prizesPage.match(/<PrizesClient\b/g) ?? []).length).toBe(1);
   });
 
   it("Winners & money opens on the switch's own guard, draws each half once, and asks the same readers", () => {
