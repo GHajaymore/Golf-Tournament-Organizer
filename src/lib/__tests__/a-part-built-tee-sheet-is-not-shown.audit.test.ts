@@ -130,6 +130,7 @@ const THREE_UNPLACED = "3 players have no group. Put each in a group, or draw th
 const TWO_UNPLACED = "2 players have no group. Put each in a group, or draw the sheet again.";
 const ONE_UNPLACED = "1 player has no group. Put them in a group, or draw the sheet again.";
 const CHANGED_ELSEWHERE = "The sheet changed while you were choosing. Look again and choose.";
+const SHOWN_SINCE = "The saved sheet was published while you were choosing, so players can see it now. Save yours again and they see no sheet until you publish.";
 const TOO_LARGE = "That sheet is too large to be one round.";
 
 const at = (who: string) => `${MARK}.${who}@example.invalid`;
@@ -549,7 +550,7 @@ describe("groups made by hand, each press saved (1 Jan 2027)", () => {
   it("a draft made over a sheet players could not see is refused once another desk has published it: they keep their times, and nobody is told", async () => {
     await put(sheet(FULL), true);
     const before = await row();
-    expect(await saveTeeSheet(stageId, sheet(FULL, [1]), false, SAVED, true)).toEqual({ ok: false, error: CHANGED_ELSEWHERE });
+    expect(await saveTeeSheet(stageId, sheet(FULL, [1]), false, SAVED, true)).toEqual({ ok: false, error: SHOWN_SINCE });
     expect(await row()).toEqual(before);
     expect(pushed.keys).toEqual([]);
     // CONTROL: the same draft over a sheet nobody has been shown is taken.
