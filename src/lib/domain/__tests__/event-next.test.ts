@@ -487,7 +487,7 @@ describe("a league of round robins: the job names the round it is on, and what h
     for (const scored of ["2026-10-30", TODAY]) {
       const n = league(1, [{ over: 5, scored }, { over: 0 }]);
       expect(n.job, scored).toMatchObject({ key: "cards", text: SENTENCE, action: "Open Round 1 scores", door: { kind: "go", href: "/entry?round=r1" }, roundId: "r1", quiet: false, enabled: true });
-      expect(n.held).toEqual({ roundId: "r1", text: SENTENCE });
+      expect(n.held).toEqual({ roundId: "r1", text: SENTENCE, next: "Round 2" });
       expect(nowOf(n)).toEqual(["r1"]);
       expect(n.stops.find((s) => s.roundId === "r1")!.reason).toBe(SENTENCE);
     }
@@ -518,7 +518,7 @@ describe("a league of round robins: the job names the round it is on, and what h
     ]) {
       const n = league(1, [{ over: 5, on: "2026-11-02" }, { over: 0, on }]);
       expect(n.job).toMatchObject({ key: "cards", text: said, action: "Open Round 1 scores", door: { kind: "go", href: "/entry?round=r1" }, roundId: "r1" });
-      expect(n.held).toEqual({ roundId: "r1", text: said });
+      expect(n.held).toEqual({ roundId: "r1", text: said, next: "Round 2" });
       expect(nowOf(n)).toEqual(["r1"]);
     }
   });
@@ -534,7 +534,7 @@ describe("a league of round robins: the job names the round it is on, and what h
     ])("is Round 1's close: %s", (_when, first) => {
       const n = league(1, [first, { over: 0, on: "2026-11-09" }]);
       expect(n.job).toMatchObject({ key: "close", text: ALL_IN, action: "Close Round 1", door: { kind: "go", href: "/stages?round=r1&open=close" }, roundId: "r1", quiet: false, enabled: true });
-      expect(n.held).toEqual({ roundId: "r1", text: ALL_IN });
+      expect(n.held).toEqual({ roundId: "r1", text: ALL_IN, next: "Round 2" });
       expect(nowOf(n)).toEqual(["r1"]);
       expect(n.stops[n.now!].reason).toBe(ALL_IN);
       expect(n.count).toEqual({ group: "play", done: 0, required: 2, optional: 0 });

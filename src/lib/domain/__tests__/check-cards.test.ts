@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { CHANGED_WHILE_READING, agreedToClose, checkCards, closeAsks, type CheckCards, type CheckCardsFacts } from "../check-cards";
 import { matchIsDone } from "../absent-pair";
-import { cardsReturned, cardsReturnedLine, type CardsReturned } from "../cards-returned";
+import { cardsReturned, cardsReturnedLine, sidesReturned, type CardsReturned } from "../cards-returned";
 import { closingWords, heldRoundWords, matchesState } from "../closing-words";
 import { MARKED_OUT_WORDS } from "../missing-cards";
 import { roundCloseCheck, type RoundCloseFacts } from "../tournament-status";
@@ -18,7 +18,7 @@ import { readSource } from "../../__tests__/source";
  *   agreedToClose(agreed: unknown, asks: string): boolean
  *   CHANGED_WHILE_READING
  *
- *   CheckCardsFacts  round, kind, closeOffered, closed, locked, cards, matches, held, makesCut, league, tickGoesWhenOpened
+ *   CheckCardsFacts  round, kind, closeOffered, closed, locked, cards, inSides, matches, held, nextRound, makesCut, league, tickGoesWhenOpened
  *   CheckCards       state, title, band, stateLine, cardsIn, lines, dock, reopen, anyway, awayNote, whatClosingDoes
  *
  * WHICH RULE DECIDES WHAT, and who asks it. The page hands over answers already given; the rule works none of them out again:
@@ -32,8 +32,9 @@ import { readSource } from "../../__tests__/source";
  *   the server the question and every refusal: `closeAsks` joins it in one place, and `agreedToClose` says whether a yes answers it
  *   the screen which row is open, the sentence last sent, and typing on this device that is not saved
  *
- * A ROUND PLAYED IN SIDES hands over neither cards nor matches. A side's card holds strokes and picked-up holes, and nothing that says it
- * was signed, accepted or disputed, in any of the formats. So such a round is Open, and never Ready.
+ * A ROUND PLAYED IN SIDES (Golf's ruling 8, 1 Jan 2027, over the Open state of 28 Dec) hands over one line for each side, counted as Home
+ * counts them: `sidesReturned` of the state's own `sidesOwed`. Nothing stored says a side's card is signed or disputed, so a side is
+ * back when its card is whole, and such a round is Waiting, Ready or Closed and never To settle.
  */
 
 const strokes = (n: number) => JSON.stringify([...Array(n).fill(4), ...Array(18 - n).fill(null)]);
@@ -58,8 +59,10 @@ const medal = (over: Partial<CheckCardsFacts> = {}): CheckCardsFacts => ({
   closed: false,
   locked: "",
   cards: cardsOf(FOUR, signed(...FOUR)),
+  inSides: false,
   matches: null,
   held: "",
+  nextRound: "",
   makesCut: false,
   league: false,
   tickGoesWhenOpened: false,
@@ -75,8 +78,9 @@ const TWO_DONE = [M("zz-m1", "Zz Ann v Zz Bo", true), M("zz-m2", "Zz Cy v Zz Di"
 /** The second result disputed: over, and somebody says it is wrong (`Match.scoreStatus` is "disputed"). */
 const ONE_DISPUTED = [TWO_DONE[0], M("zz-m2", "Zz Cy v Zz Di", true, true)];
 const ONE_OUT = [TWO_DONE[0], M("zz-m3", "Zz Eve v Zz Fay", false), TWO_DONE[1]];
-/** A round of sides' cards: neither the one nor the other. */
-const sides = (over: Partial<CheckCardsFacts> = {}) => medal({ cards: null, matches: null, ...over });
+/** A side as the loader counts it: how many holes are in, and whether its card is whole. */
+const side = (name: string, holes: number, cardIn = holes === 18) => ({ teamId: `zz-${name}`, name: `Zz ${name}`, holes, cardIn });
+const sides = (of: ReturnType<typeof side>[], over: Partial<CheckCardsFacts> = {}) => medal({ cards: sidesReturned(of), inSides: true, ...over });
 
 const CLOSE = { label: "Close Round 1", act: "close" };
 const WITHOUT = { label: "Close Round 1 without them", act: "close" };
@@ -107,9 +111,9 @@ describe("the states of a round's cards, and what the dock offers in each", () =
     const a = checkCards(medal({ cards: disputedDi }));
     expect(a).toMatchObject({ state: "to-settle", band: "To settle", stateLine: "3 of 4 cards returned. 1 result is disputed." });
     expect(a.dock).toEqual({
-      says: "Next: settle Zz Di's card.",
+      says: "Next: settle Zz Di’s card.",
       waiting: false,
-      filled: { label: "Open Zz Di's card", act: "open-card", id: "zz-di" },
+      filled: { label: "Open Zz Di’s card", act: "open-card", id: "zz-di" },
       second: null,
     });
   });
@@ -185,7 +189,7 @@ describe("one count, said one way: a card is returned, and never in", () => {
     expect(checkCards(medal({ cards: cardsOf([ANN], signed(ANN)) })).stateLine).toBe("1 of 1 card returned.");
     // A round of matches has its own count there; where nothing is counted there is no such string.
     expect(checkCards(matchRound(ONE_OUT)).cardsIn).toBe(matchesState(false, 2, 3, "Round 1"));
-    expect(checkCards(sides()).cardsIn).toBe("");
+    expect(checkCards(matchRound([])).cardsIn).toBe("");
   });
 });
 
@@ -270,8 +274,8 @@ describe("a round of matches says match, never card", () => {
   it("is never ready with no match drawn: nothing left to play is not everything played", () => {
     const a = checkCards(matchRound([]));
     expect(matchesState(false, 0, 0, "Round 1"), "what the screen says of it today").toBe("Open");
-    expect(a.state).not.toBe("ready");
-    expect(a.dock?.filled ?? null).toBeNull();
+    expect(a).toMatchObject({ state: "open", stateLine: "Round 1 is open." });
+    expect(a.dock).toEqual({ says: "No match is drawn in Round 1 yet.", waiting: false, filled: null, second: CLOSE });
   });
 
   it("has no word card anywhere in it, in any state", () => {
@@ -286,9 +290,10 @@ describe("a league round held by the next round's day", () => {
   const words = (finished: number, total: number) => heldRoundWords({ round: "Round 1", finished, total, next: "Round 2", nextDay: "Thu 7 Jan" });
 
   it("every match in: What's next's sentence word for word, a clock, no filled press, and Close Round 1 now", () => {
-    const a = checkCards(matchRound(TWO_DONE, { held: words(2, 2) }));
+    const a = checkCards(matchRound(TWO_DONE, { held: words(2, 2), nextRound: "Round 2" }));
     expect(a).toMatchObject({ state: "held", stateLine: "Round 1: all 2 matches finished. Round 2 opens on Thu 7 Jan, or sooner if you close Round 1.", lines: [] });
-    expect(a.dock).toMatchObject({ waiting: true, filled: null, second: { label: "Close Round 1 now", act: "close" } });
+    // The UX Writer's signed line: the next round by the name the sentence over it has just given it.
+    expect(a.dock).toEqual({ says: "Waiting for Round 2’s day.", waiting: true, filled: null, second: { label: "Close Round 1 now", act: "close" } });
     // CONTROL: with nothing holding it, the same round is ready.
     expect(checkCards(matchRound(TWO_DONE)).state).toBe("ready");
   });
@@ -310,16 +315,43 @@ describe("each other kind of round", () => {
     const a = checkCards(medal({ kind: "points" }));
     expect(a.dock).toEqual({ says: "Next: close Round 1. Marks the round as played.", waiting: false, filled: CLOSE, second: null });
     expect(a.whatClosingDoes).toBe(closingWords("points", false).whole);
-    expect(checkCards(medal()).whatClosingDoes).toBe(closingWords("stroke", false).whole);
-    expect(checkCards(matchRound(TWO_DONE)).whatClosingDoes).toBe(closingWords("match", false).whole);
+    // The Rounds screen's words, but for the tick: there is none here.
+    const leftOpen = (kind: "stroke" | "match") => closingWords(kind, false).whole.replace("Leave it unticked while", "Leave it open while");
+    expect(checkCards(medal()).whatClosingDoes).toBe(leftOpen("stroke"));
+    expect(checkCards(matchRound(TWO_DONE)).whatClosingDoes).toBe(leftOpen("match"));
+    for (const f of [medal(), matchRound(TWO_DONE), medal({ kind: "points" })]) expect(checkCards(f).whatClosingDoes).not.toMatch(/tick/);
   });
 
-  it("a round of sides is Open and never Ready: no list, no filled press, and a plain Close", () => {
-    const a = checkCards(sides());
-    expect(a).toMatchObject({ state: "open", title: "Check cards & close", band: "Open", stateLine: "Round 1 is open.", cardsIn: "", lines: [] });
-    expect(a.dock).toMatchObject({ waiting: false, filled: null, second: CLOSE });
-    // Closed and reopened like any other.
-    expect(checkCards(sides({ closed: true }))).toMatchObject({ state: "closed", reopen: REOPEN });
+  it("a four-ball is counted in sides, one line for each (Golf's twelve, by hand): 10 of 12, and never 20 of 24", () => {
+    // 24 players in 12 sides: ten cards whole, Park & Heath with 14 holes, Lund & Reed with none.
+    const ten = Array.from({ length: 10 }, (_, i) => side(`${i + 1}`, 18));
+    const a = checkCards(sides([side("Park & Heath", 14), ...ten, side("Lund & Reed", 0)]));
+    expect(a).toMatchObject({ state: "waiting", title: "Check cards & close", band: "Waiting", stateLine: "10 of 12 cards returned. 2 to come.", awayNote: "" });
+    expect(a.lines, "nobody's card first, then the one being written; nothing says signed, and no Withdrew is behind it").toEqual([
+      { id: "zz-Lund & Reed", what: "side", name: "Zz Lund & Reed", says: "No card yet", state: "none", opens: "side", warn: false },
+      { id: "zz-Park & Heath", what: "side", name: "Zz Park & Heath", says: "14 holes in", state: "writing", opens: "side", warn: false },
+    ]);
+    expect(a.dock).toEqual({ says: "Waiting for 2 cards.", waiting: true, filled: null, second: WITHOUT });
+    expect(checkCards(sides([side("A", 1), ...ten])).lines[0].says).toBe("1 hole in");
+    // A best two of three with a ball short at the 18th has 18 holes begun and is not back: the loader's answer, never the holes.
+    expect(checkCards(sides([side("A", 18, false), ...ten])).stateLine).toBe("10 of 11 cards returned. 1 to come.");
+  });
+
+  it("sides: every card whole is Ready, closed it is reopened like any other, and in a league nobody is said to be marked out of it", () => {
+    const whole = [side("A", 18), side("B", 18)];
+    expect(checkCards(sides(whole))).toMatchObject({ state: "ready", stateLine: "2 of 2 cards returned.", dock: { filled: CLOSE, second: null } });
+    expect(checkCards(sides(whole, { closed: true }))).toMatchObject({ state: "closed", reopen: REOPEN });
+    expect(checkCards(sides([side("A", 18), side("B", 3)], { league: true })).awayNote).toBe("");
+  });
+
+  it("nobody has a card to return: open, and the dock says so beside a plain Close", () => {
+    const a = checkCards(medal({ cards: cardsOf([DI], [], [DI]) }));
+    expect(a).toMatchObject({ state: "open", band: "Open", stateLine: "Round 1 is open.", cardsIn: "", lines: [] });
+    expect(a.dock).toEqual({ says: "Nobody has a card to return for Round 1.", waiting: false, filled: null, second: CLOSE });
+  });
+
+  it("never says a round's cards are not counted here: Home counts them (Golf's ruling 8)", () => {
+    for (const f of [sides([]), sides([side("A", 2)]), medal({ cards: null }), matchRound([])]) expect(JSON.stringify(checkCards(f))).not.toMatch(/not counted/);
   });
 
   it("an open knockout has the scoring window alone: no state, no list and no close", () => {
@@ -372,7 +404,7 @@ describe("two desks", () => {
 
 /** Closing Round 1 with nothing to ask: played, players sign their own cards. */
 const nothingToAsk: RoundCloseFacts = {
-  label: "Round 1", unsigned: [], short: [], staffApproves: false, disputed: 0, played: true, halvedNines: 0, unfinishedMatches: { left: 0, total: 0 }, unwonContests: [],
+  label: "Round 1", unsigned: [], short: [], staffApproves: false, disputed: 0, played: true, halvedNines: 0, unfinishedMatches: { left: 0, total: 0 }, unwonContests: [], noCard: { names: [], costs: "" },
 };
 
 describe("the server's one question", () => {
@@ -399,6 +431,20 @@ describe("the server's one question", () => {
     expect(closeAsks("", roundCloseCheck(nothingToAsk))).toBe("");
   });
 
+  it("names who has no card before the cards that are not whole or not signed, up to three, then counts them, with what it costs", () => {
+    const asks = (names: string[], costs: "place" | "cut" | "", over: Partial<RoundCloseFacts> = {}) => closeAsks("", roundCloseCheck({ ...nothingToAsk, noCard: { names, costs }, ...over }));
+    // The UX Writer's repaired sentence (28 Dec 2026).
+    expect(asks(["Casey Lund", "Sam Reed"], "place")).toBe("Casey Lund and Sam Reed have no card for Round 1, so those players will have no place in it. Close Round 1 anyway?");
+    expect(asks(["Casey Lund", "Sam Reed"], "cut")).toBe("Casey Lund and Sam Reed have no card for Round 1, so those players will miss the cut. Close Round 1 anyway?");
+    expect(asks(["Casey Lund"], "place")).toBe("Casey Lund has no card for Round 1, so that player will have no place in it. Close Round 1 anyway?");
+    expect(asks(["A", "B", "C"], "")).toBe("A, B and C have no card for Round 1. Close Round 1 anyway?");
+    expect(asks(["A", "B", "C", "D"], "cut")).toBe("4 players have no card for Round 1, so those players will miss the cut. Close Round 1 anyway?");
+    expect(asks(["Casey Lund"], "place", { unsigned: ["Zz Ann"], short: ["Zz Bo"], halvedNines: 1 })).toMatch(/^1 match has a nine unfinished.*Casey Lund has no card.*Zz Bo’s card has a hole.*Zz Ann’s card isn’t signed/);
+    // Nobody has played: that sentence stands alone, and a dispute is still refused.
+    expect(asks(["Casey Lund"], "place", { played: false })).not.toContain("Casey Lund");
+    expect(roundCloseCheck({ ...nothingToAsk, noCard: { names: ["Casey Lund"], costs: "place" }, disputed: 1 })).toHaveProperty("refuse");
+  });
+
   it("a refusal is not a question: nothing of it can be agreed to", () => {
     const refused = roundCloseCheck({ ...nothingToAsk, disputed: 1 });
     expect(refused).toHaveProperty("refuse");
@@ -421,7 +467,7 @@ describe("the server's one question", () => {
 describe("the words, over every state", () => {
   const everyState = (): CheckCards[] => [oneOut, disputedDi, cardsOf(FOUR, signed(...FOUR)), null].flatMap((cards) =>
     [{}, { closed: true }, { makesCut: true }, { kind: "points" as const }, { locked: "Locked." }, { closeOffered: false }].map((over) => checkCards(medal({ cards, ...over }))),
-  ).concat([ONE_OUT, TWO_DONE, ONE_DISPUTED].flatMap((m) => [checkCards(matchRound(m)), checkCards(matchRound(m, { held: "Round 2 opens on Thu 7 Jan." })), checkCards(matchRound(m, { closed: true }))]));
+  ).concat([ONE_OUT, TWO_DONE, ONE_DISPUTED].flatMap((m) => [checkCards(matchRound(m)), checkCards(matchRound(m, { held: "Round 2 opens on Thu 7 Jan.", nextRound: "Round 2" })), checkCards(matchRound(m, { closed: true }))]));
   const presses = (a: CheckCards) => [a.dock?.filled, a.dock?.second, a.reopen].filter((p) => !!p);
 
   it("meets every state there is", () => {
