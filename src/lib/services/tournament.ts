@@ -595,9 +595,11 @@ export interface StrokeStanding {
   flightPlayoff?: FlightPlayoff;
 }
 
-/** A side a team round waits for: out on the course or not, and in or not (its card whole, or its matches done with). */
+/** A side a team round waits for: out on the course or not, and in or not (its card whole, or its matches done with). `holes`: how many its card has a score on. */
 export interface SideOwed {
   teamId: string;
+  name: string;
+  holes: number;
   begun: boolean;
   cardIn: boolean;
 }
@@ -2203,6 +2205,8 @@ export async function loadEventStateUncached(
       return [
         {
           teamId: t.id,
+          name: t.name,
+          holes: card.begun,
           begun: card.begun > 0 || own.some((m) => matchIsDone(m, m.startHole) || matchSettled(m)),
           cardIn: card.cardIn || (own.length > 0 && own.every((m) => matchIsDone(m, m.startHole))),
         },

@@ -293,6 +293,7 @@ describe("what is next is said once, whichever rooms are on", () => {
     ["/event", "event"],
     ["/stages", "rounds"],
     ["/tournaments", "events"],
+    ["/entry", "scoreEntry"],
   ]);
   /** Home's page draws a Dock too. Nothing is asked of it here: the frame is quiet on Home in either look, and Home's own box says what is next. */
   const HOME = "/dashboard";
@@ -446,6 +447,12 @@ describe("what is next is said once, whichever rooms are on", () => {
     expect(rounds).toMatch(/if \(cardExtras\) \{[\s\S]*?<RoundsCard\s/);
     expect(rounds.match(/<RoundsCard\s/g), "Rounds' card is drawn in one place").toHaveLength(1);
     expect(readSource("src/app/(app)/tournaments/page.tsx")).toMatch(/\(await screensShownFor\(session\)\)\.has\("events"\) \? \(\s*<CreateEvent\s/);
+    // Score entry: the card under the round, or its foot alone, and nothing at all while its key is off.
+    const entry = readSource("src/app/(app)/entry/page.tsx");
+    const draws = entry.slice(entry.indexOf("const closingFor"), entry.indexOf("if (scoringNeedsCourse && !courseKnown)"));
+    expect(draws).toMatch(/=> \{\s*if \(!shown\.has\("scoreEntry"\) \|\| !isStaff \|\| casualRound\) return null;/);
+    expect(draws.match(/<CheckCards\s/g), "the card, and the foot alone").toHaveLength(2);
+    expect(entry.match(/<CheckCards\s/g), "and nowhere else").toHaveLength(2);
     // The one rule, in its two halves, and no list of addresses in the browser's file.
     const here = readSource("src/lib/shell-here.ts");
     expect(here).not.toMatch(/DOCKED_ROOMS|"\/stages"|"\/event"/);

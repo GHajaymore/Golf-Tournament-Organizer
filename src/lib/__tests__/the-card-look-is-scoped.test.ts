@@ -46,7 +46,7 @@ const SCOPE = '[data-look="card"]';
  * imports card.css into, so every card rule would have reached inside print.
  */
 
-const CARD_CSS = [...["src/components/card/card.css", "src/components/room/room.css"].map((f) => stripComments(readFileSync(join(process.cwd(), f), "utf8"))), HOME_CSS, BOX_CSS].join("\n");
+const CARD_CSS = [...["src/components/card/card.css", "src/components/room/room.css", "src/components/entry/check-cards.css"].map((f) => stripComments(readFileSync(join(process.cwd(), f), "utf8"))), HOME_CSS, BOX_CSS].join("\n");
 
 interface Rule {
   selectors: string[];
@@ -133,6 +133,7 @@ describe("the card's stylesheet is scoped", () => {
     expect(RULES.length, "the rule walk found almost nothing").toBeGreaterThan(30);
     expect(RULES.flatMap((r) => r.selectors)).toContain(`${SCOPE} .c-card`);
     expect(RULES.flatMap((r) => r.selectors), "room.css was not read").toContain(`${SCOPE} .r-row`);
+    expect(RULES.flatMap((r) => r.selectors), "Check cards & close's sheet was not read").toContain(`${SCOPE} .cc-line`);
     expect(RULES.flatMap((r) => r.selectors), "Home's sheet was not read").toContain(`${SCOPE} .h-foot`);
     expect(RULES.flatMap((r) => r.selectors), "the boxes' sheet was not read").toContain(`${SCOPE} .bx-box`);
   });

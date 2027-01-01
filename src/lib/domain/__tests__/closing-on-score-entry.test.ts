@@ -1,8 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { playersWithNoCard, noCardReturnedWords, noCardReturnedLabel, closingState } from "../missing-cards";
 import { closingWords, closingTickShown, closingKind, heldRoundWords, matchesState, tickGoesWhenOpened, windowWords } from "../closing-words";
 import { storedMatchIsOver } from "../match";
-import { unplacedWorking, CITE } from "../figure-working";
 import { scoreEntryAsksWhere } from "../venue";
 import { releaseView } from "../release-results";
 import { readSource } from "../../__tests__/source";
@@ -11,57 +9,6 @@ import { readSource } from "../../__tests__/source";
  * CLOSING A ROUND ON SCORE ENTRY (R12): the words and the small rules the redesigned screens read, each worked from what the
  * Rules and the board say rather than from the code's own route.
  */
-
-const field = [
-  { id: "a", name: "Zz Ann" },
-  { id: "b", name: "Zz Bo" },
-  { id: "c", name: "Zz Cy" },
-  { id: "d", name: "Zz Di" },
-];
-
-describe("who is still owed a card", () => {
-  it("is the field, less those who hold a card with a hole on it, less those marked out for the week", () => {
-    const owed = playersWithNoCard(field, new Set(["a"]), new Set(["d"]));
-    expect(owed.map((p) => p.id)).toEqual(["b", "c"]);
-  });
-
-  it("is nobody when every card is in (the control: the same field with none in is all of it)", () => {
-    expect(playersWithNoCard(field, new Set(field.map((p) => p.id)), new Set())).toEqual([]);
-    expect(playersWithNoCard(field, new Set(), new Set()).map((p) => p.id)).toEqual(["a", "b", "c", "d"]);
-  });
-
-  it("keeps the order of the field it was handed", () => {
-    const owed = playersWithNoCard([field[2], field[0], field[1]], new Set(), new Set());
-    expect(owed.map((p) => p.id)).toEqual(["c", "a", "b"]);
-  });
-});
-
-describe("No card returned is the board's own sentence, with its Rule", () => {
-  it("says what unplacedWorking says for a player with no card in a closed round", () => {
-    const board = unplacedWorking({ ranked: false, thru: 0, missedRound: "Round 2" });
-    expect(board).not.toBeNull();
-    const panel = noCardReturnedWords("Round 2");
-    expect(panel.says).toBe(board!.says);
-    expect(panel.cite).toBe(board!.cite);
-    // Rule 3.3b: a card must be returned and certified; none returned, no score for the round.
-    expect(panel.cite).toBe(CITE.noReturn);
-    expect(panel.says).toContain("No card was returned for Round 2");
-  });
-
-  it("labels the line with the round, so two rounds are never confused", () => {
-    expect(noCardReturnedLabel("Round 2")).toBe("No card returned: Round 2");
-    expect(noCardReturnedLabel("Round 1")).not.toBe(noCardReturnedLabel("Round 2"));
-  });
-});
-
-describe("the close section's state, said on its folded line", () => {
-  it("says closed, then how many cards are to come, then that they are in", () => {
-    expect(closingState(true, 3, "Round 1")).toBe("Round 1 is closed");
-    expect(closingState(false, 1, "Round 1")).toBe("1 card to come");
-    expect(closingState(false, 2, "Round 1")).toBe("2 cards to come");
-    expect(closingState(false, 0, "Round 1")).toBe("Cards are in");
-  });
-});
 
 describe("what the tick says about itself", () => {
   it("keeps the old screen's whole paragraph word for word, and the short line is a line of it", () => {

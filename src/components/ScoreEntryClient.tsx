@@ -103,6 +103,7 @@ import { DeskConfirmedMatch } from "./DeskConfirmedMatch";
 import { startDictation, type Dictation } from "@/lib/dictation";
 import { holeNumber, holesNamed } from "@/lib/domain/hole-number";
 import { bringIntoView } from "@/lib/bring-into-view";
+import { bringToTop, useOpenedOnEntry } from "@/components/entry/open-on-entry";
 import { formatDayAt } from "@/lib/domain/locale";
 import { asksWhereBeforeScoring, scoreEntryAsksWhere } from "@/lib/domain/venue";
 
@@ -1242,6 +1243,13 @@ function EntryScreen({
       );
     }
   };
+
+  useOpenedOnEntry(({ what, id }) => {
+    if (what !== "match" || !matches.some((m) => m.id === id)) return false;
+    openMatch(id);
+    bringToTop(() => entryRef.current);
+    return true;
+  });
 
   const active = matches.find((m) => m.id === selectedId);
 

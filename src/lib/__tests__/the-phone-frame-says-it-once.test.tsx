@@ -57,8 +57,8 @@ function navOf(track: LifecycleTrack | null, role: Role = "admin"): PhoneNav {
 }
 const bar = (track: LifecycleTrack, here: string, role: Role = "admin", event: { name: string; dates: string } | null = EVENT) =>
   renderToStaticMarkup(<PhoneBar brand={{ name: "Quillstone Links", logoUrl: "" }} event={event} track={track} canSwitch={role === "admin"} nav={navOf(track, role)} here={here} />);
-const foot = (track: LifecycleTrack, here: string, role: Role = "admin", over: Partial<StepperPress> = {}) =>
-  renderToStaticMarkup(<PhoneFoot nav={navOf(track, role)} track={track} press={{ ...press, shut: shutTo(track, role), ...over }} who={who(role)} docked={DOCKED_ROOMS} here={here} />);
+const foot = (track: LifecycleTrack, here: string, role: Role = "admin", over: Partial<StepperPress> = {}, docked = DOCKED_ROOMS) =>
+  renderToStaticMarkup(<PhoneFoot nav={navOf(track, role)} track={track} press={{ ...press, shut: shutTo(track, role), ...over }} who={who(role)} docked={docked} here={here} />);
 const sheet = (track: LifecycleTrack, at: string | null, here: string, role: Role = "admin") =>
   renderToStaticMarkup(<SheetBody title="t" groups={navOf(track, role).sheet} at={at} here={here} who={who(role)} go={() => undefined} leave={() => undefined} />);
 
@@ -118,7 +118,8 @@ describe("the Now line", () => {
     expect(ready.job.door, "CONTROL").toEqual({ kind: "press", act: "publish" });
     expect(foot(ready, "/registration", "admin", { publish: dialog }), "CONTROL: Publish is on the line in a room").toContain(LINE);
     expect(foot(ready, "/dashboard", "admin", { publish: dialog }), "Publish is on Home twice").not.toContain(LINE);
-    expect(foot(live, "/entry"), "the job is done here").not.toContain(LINE);
+    // Score entry says it in its own foot (S8); in a room with none, the job's own room is silent all the same.
+    expect(foot(live, "/entry", "admin", {}, []), "the job is done here").not.toContain(LINE);
     expect(waiting.job.quiet, "CONTROL: a wait").toBe(true);
     expect(foot(waiting, "/registration"), "a wait has nothing to press").not.toContain(LINE);
     expect(foot(done, "/registration"), "a finished event asks for nothing").not.toContain(LINE);
@@ -136,7 +137,7 @@ describe("the Now line", () => {
   });
 
   it("a refused job reads Needs you, with its reason and its one way out, and no press", () => {
-    const html = foot(held, "/entry");
+    const html = foot(held, "/foursomes");
     expect(html).toContain('data-state="held"');
     expect(words(html)).toContain(STATE_WORD.held);
     expect(words(html)).toContain("Nobody is entered yet.");
