@@ -1,0 +1,11 @@
+[
+ {
+  "what": "score card: an approved card still takes keys",
+  "file": "src/components/StrokePlayEntry.tsx",
+  "from": "const readsOnly = !!room && !scoresAGroup && isCardLocked(cardStatus[playerId] ?? \"\") && notSaved.length === 0;",
+  "to": "const readsOnly = !!room && !scoresAGroup && isCardLocked(\"\") && notSaved.length === 0;",
+  "unit": [
+   "src/lib/__tests__/an-approved-card-opens-to-be-read.test.tsx"
+  ]
+ }
+]
