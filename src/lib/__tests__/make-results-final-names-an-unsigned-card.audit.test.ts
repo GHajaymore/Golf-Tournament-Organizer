@@ -52,6 +52,8 @@ const NAMED = ["zz-Ann Lee", "zz-Bo Park", "zz-Cy Ode", "zz-Di Fenn", "zz-Ed Mos
 /** How often a name is said. */
 const times = (words: string, name: string) => words.split(name).length - 1;
 const DISPUTED = "1 result is disputed, so the tournament can’t be finished yet. Open it on Score entry, settle the question, then finish.";
+/** The way out a refused completion carries, drawn under its sentence. */
+const TO_SCORE_ENTRY = { href: "/entry", says: "Open Score entry" };
 const WAITING = "1 result is still waiting to be signed off, so the result is not settled yet. Approve or correct it on Score entry, then finish.";
 
 type CardStatus = "entered" | "certified" | "approved" | "disputed";
@@ -163,7 +165,7 @@ describe("Make results final, where players sign and no staff approve", () => {
 
   it("one card disputed and one unsigned: refused for the dispute, and once it is settled the secretary is asked about zz-Bo Park’s card alone", async () => {
     const m = await medal({ approval: "players", field: 6, statusOf: (i) => (i === 0 ? "disputed" : i === 1 ? "entered" : "certified") });
-    expect(await makeFinal(m.eventId), "STAGING: the dispute is refused first").toEqual({ ok: false, error: DISPUTED });
+    expect(await makeFinal(m.eventId), "STAGING: the dispute is refused first").toEqual({ ok: false, error: DISPUTED, wayOut: TO_SCORE_ENTRY });
     // The committee rules on Ann's card: it stands, certified.
     await prisma.scorecard.update({ where: { id: m.cards[0] }, data: marks("certified") });
     const asked = await makeFinal(m.eventId);
@@ -186,7 +188,7 @@ describe("Make results final, where players sign and no staff approve", () => {
 
   it("CONTROL (green today): the dispute is refused, in the words it has, and the unsigned card is not mentioned beside it", async () => {
     const m = await medal({ approval: "players", field: 6, statusOf: (i) => (i === 0 ? "disputed" : i === 1 ? "entered" : "certified") });
-    expect(await makeFinal(m.eventId)).toEqual({ ok: false, error: DISPUTED });
+    expect(await makeFinal(m.eventId)).toEqual({ ok: false, error: DISPUTED, wayOut: TO_SCORE_ENTRY });
     expect(await stands(m.eventId)).toEqual(LIVE_AND_OPEN);
   }, 120_000);
 
@@ -232,8 +234,8 @@ describe("Make results final, where staff approve", () => {
 
   it("CONTROL (green today): a certified card waiting for the committee is refused, not asked about", async () => {
     const m = await medal({ approval: "staff", field: 6, statusOf: (i) => (i === 0 ? "certified" : "approved") });
-    expect(await makeFinal(m.eventId)).toEqual({ ok: false, error: WAITING });
-    expect(await makeFinal(m.eventId, WAITING), "a yes does not get past a refusal").toEqual({ ok: false, error: WAITING });
+    expect(await makeFinal(m.eventId)).toEqual({ ok: false, error: WAITING, wayOut: TO_SCORE_ENTRY });
+    expect(await makeFinal(m.eventId, WAITING), "a yes does not get past a refusal").toEqual({ ok: false, error: WAITING, wayOut: TO_SCORE_ENTRY });
     expect(await stands(m.eventId)).toEqual(LIVE_AND_OPEN);
   }, 120_000);
 

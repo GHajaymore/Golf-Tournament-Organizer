@@ -43,6 +43,8 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 
 const { setEventStatus, setRoundClosed } = await import("@/app/actions/tournament");
 
+/** The way out a refused completion carries, drawn under its sentence. */
+const TO_SCORE_ENTRY = { href: "/entry", says: "Open Score entry" };
 const WAITING = "1 result is still waiting to be signed off, so the result is not settled yet. Approve or correct it on Score entry, then finish.";
 
 type CardStatus = "entered" | "certified" | "approved";
@@ -308,8 +310,8 @@ describe("unsigned cards: two rounds, the order of names, and a card signed whil
 describe("where staff approve", () => {
   it("GREEN TODAY, AND STAYS: of two cards not approved one is certified and waiting: Make results final is refused, as today, and nobody is asked", async () => {
     const b = await eventOf({ approval: "staff", field: [one("zz-Ann Lee", "certified"), one("zz-Bo Park", "entered"), ...others(3, "approved")] });
-    expect(await makeFinal(b.eventId)).toEqual({ ok: false, error: WAITING });
-    expect(await makeFinal(b.eventId, WAITING), "a yes does not get past a refusal").toEqual({ ok: false, error: WAITING });
+    expect(await makeFinal(b.eventId)).toEqual({ ok: false, error: WAITING, wayOut: TO_SCORE_ENTRY });
+    expect(await makeFinal(b.eventId, WAITING), "a yes does not get past a refusal").toEqual({ ok: false, error: WAITING, wayOut: TO_SCORE_ENTRY });
     expect(await stands(b.eventId)).toEqual(LIVE_AND_OPEN);
   }, 120_000);
 });
