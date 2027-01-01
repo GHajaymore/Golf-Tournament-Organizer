@@ -114,7 +114,10 @@ describe("row 45: Score entry, a press refused because the final was drawn again
     },
     {
       row: "Clear", scoreInput: "hole-results", action: "clearMatch", said: DESK("Nothing was cleared."),
-      press: () => screen!.press(screen!.button(/^\s*Clear\s*$/)),
+      press: () => {
+        screen!.press(screen!.button(/^\s*Clear\s*$/));
+        screen!.press(screen!.button("Clear the match"));
+      },
     },
     {
       row: "a concession", scoreInput: "hole-results", action: "forfeitMatch", said: DESK("The concession by zz-Bea was not recorded."),

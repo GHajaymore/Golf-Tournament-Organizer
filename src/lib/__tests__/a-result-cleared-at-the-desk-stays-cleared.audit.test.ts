@@ -174,6 +174,7 @@ describe("a Final result cleared, with a score over it that never got through", 
 
       signal.next.push("answer lost");
       phone.press(phone.button("Clear"));
+      phone.press(phone.button("Clear the match"));
       await settles("Clear");
       expect(signal.done, "CONTROL: the Clear was done").toEqual(["clear"]);
       expect(phone.text(), "CONTROL: and the desk was told nobody can say").toContain("We cannot tell whether that match was cleared.");

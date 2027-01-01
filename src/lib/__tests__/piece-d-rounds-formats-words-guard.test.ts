@@ -49,7 +49,7 @@ const AFTER_A_CLEAR = { screen: "src/components/ScoreEntryClient.tsx", says: "Yo
 const STOPS_THE_MICROPHONE = {
   words: "src/lib/domain/spoken-holes.ts",
   says: [
-    { it: "You pressed Clear", by: "clear", screen: "src/components/ScoreEntryClient.tsx", draws: /onClick=\{doClear\}>\s*Clear\s*</ },
+    { it: "You pressed Clear", by: "clear", screen: "src/components/ScoreEntryClient.tsx", draws: /\{clearAsked === active\.id \? "Keep" : "Clear"\}/ },
     { it: "You pressed Certify", by: "certify", screen: "src/components/PlayerCard.tsx", draws: /<Icon name="check" \/> Certify my card\s*</ },
   ],
 };

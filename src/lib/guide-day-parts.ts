@@ -141,8 +141,9 @@ export const WRONG_SCORE_PART: GuideSection = {
       items: [
         "Open " + ENTRY + ", choose the round and the player, and look at the hole the player means. Compare it with their own card, their phone or the paper card.",
         "Press [[Reopen]] on the approved card.",
+        "It asks first, because prizes already given on these scores are taken back. Press [[Reopen the card]]. The card stays where it is on the list.",
         "Change the hole and press [[Save scorecard]].",
-        "Approve it again with [[Approve N clean cards]], or [[Approve anyway]] from **Needs attention**. Only an approved card is a result.",
+        "Approve it again with [[Approve N clean cards]], or [[Approve again]] on its own row. Once you have left Score entry and come back, it is [[Approve anyway]] under **Needs attention**. Only an approved card is a result.",
         "Look at the " + BOARD + ". The player's total and place have moved, and so has everyone who was level with them.",
       ],
     },

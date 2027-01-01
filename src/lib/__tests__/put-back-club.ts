@@ -220,8 +220,10 @@ export async function aMatch(at: Fixture, { start, presses }: History) {
       const box = phone.find("the margin", (n) => n.nodeName === "INPUT" && n.props.id === "score-entry-result-margin");
       phone.fire(box, "onChange", { target: { value: marginOf(p.entry?.id ?? "") } });
       phone.press(phone.button(/Apply result/));
-    } else if (p.did === "clear") phone.press(phone.button("Clear"));
-    else if (p.did === "save now") {
+    } else if (p.did === "clear") {
+      phone.press(phone.button("Clear"));
+      phone.press(phone.button("Clear the match"));
+    } else if (p.did === "save now") {
       if (noGap && !buttonSaying("Save them now")) return;
       phone.press(phone.button(/Save them now/));
     } else throw new Error(`this phone cannot "${p.did}"`);

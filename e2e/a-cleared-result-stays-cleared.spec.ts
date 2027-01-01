@@ -150,6 +150,7 @@ test("the desk clears a result, a phone still showing it taps a hole on and off:
     await expect(clear).toBeEnabled({ timeout: 30_000 });
     await live(clear, "Clear on Score entry");
     await clear.click();
+    await desk.getByRole("button", { name: "Clear the match", exact: true }).click();
     await expect.poll(club, { timeout: 30_000, message: "CONTROL: Clear did not empty the match" }).toBe(NOTHING);
 
     // Hole by hole, the 3rd by mistake, and off again. Pressed twice within 400 ms the card takes it for one tap, so she waits.
@@ -221,7 +222,8 @@ test("one desk page clears a result, the other still shows it and taps a hole: i
     const clear = clearing.getByRole("main").getByRole("button", { name: "Clear", exact: true });
     await expect(clear).toBeEnabled({ timeout: 30_000 });
     await live(clear, "Clear on Score entry");
-    await pressedAndAnswered(clearing, clear);
+    await clear.click();
+    await pressedAndAnswered(clearing, clearing.getByRole("button", { name: "Clear the match", exact: true }));
     await expect.poll(club, { timeout: 30_000, message: "CONTROL: Clear did not empty the match" }).toBe(NOTHING);
 
     // The 3rd by mistake. The club refuses the hole: it went over a match this page had not seen.

@@ -37,7 +37,8 @@ import { TypedBeforeLoadSync } from "./TypedBeforeLoadSync";
  * Text boxes only. A tick-box or a dropdown changed that early is left as it
  * is: most of those save the moment they change, and saving on somebody's
  * behalf a second after the page loads is a worse surprise than a switch that
- * has to be flipped again.
+ * has to be flipped again. A dropdown that only chooses what the screen shows
+ * can keep the choice itself (`usePickedBeforeLive`).
  *
  * There is no Content-Security-Policy yet (`next.config.mjs` says why). The
  * day there is, this inline script needs its nonce like the theme styles do.

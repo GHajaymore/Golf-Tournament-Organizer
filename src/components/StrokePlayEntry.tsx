@@ -18,6 +18,8 @@ import { DESK_CERTIFIED_SINCE, DESK_CHANGES_CERTIFIED } from "@/lib/domain/card-
 import { cardsAtTheClub, visibleSaveNote, lockedSaveNote, type SavedNote } from "@/lib/domain/save-note";
 import { saveScorecard, saveScorecards } from "@/app/actions/tournament";
 import { CardConflict } from "@/components/CardConflict";
+import { usePageIsLive } from "@/components/usePageIsLive";
+import { usePickedBeforeLive } from "@/components/usePickedBeforeLive";
 import { bringIntoView } from "@/lib/bring-into-view";
 import { DeskCertifiedCard } from "@/components/DeskCertifiedCard";
 import { cardGrossTotal } from "@/lib/domain/card-gross";
@@ -124,7 +126,10 @@ export function StrokePlayEntry({
   readOnlyBecause = "",
   roundOver = false,
   asked = null,
+  lastPlayer,
 }: {
+  /** The player somebody chose on this screen, kept by it while another round or the matches are open. */
+  lastPlayer?: { current: string };
   /** The card asked for from the notice above the cards (`ScoresNotTakenNotice`): opened once for each press (`turn`). */
   asked?: { playerId: string; turn: number } | null;
   /** The round is closed (`skinsRoundClosed`): a blank hole then scores as the board scores it (`blankHolePoints`). */
@@ -206,10 +211,22 @@ export function StrokePlayEntry({
    * — so on a league week the pre-selected player could be one of the people
    * who told the club they could not make it. The first keystroke then lands
    * on the wrong card, and nothing on the screen said so.
+   *
+   * Nor does it go back to the first of them once somebody was chosen (1 Jan 2027): another round keeps him, and where he is not in
+   * it nobody is chosen.
    */
   const presentPlayers = players.filter((p) => !p.absent);
   const absentPlayers = players.filter((p) => p.absent);
-  const [playerId, setPlayerId] = useState(presentPlayers[0]?.id ?? players[0]?.id ?? "");
+  const [playerId, setPlayerId] = useState(() => {
+    const last = lastPlayer?.current;
+    return last ? (presentPlayers.find((p) => p.id === last)?.id ?? "") : (presentPlayers[0]?.id ?? players[0]?.id ?? "");
+  });
+  const choose = (id: string) => {
+    if (lastPlayer) lastPlayer.current = id;
+    setPlayerId(id);
+  };
+  const picker = usePickedBeforeLive(playerId, choose, (id) => players.some((p) => p.id === id));
+  const live = usePageIsLive();
   const [cards, setCards] = useState<Record<string, KeptHole[]>>(() => {
     const init: Record<string, KeptHole[]> = {};
     for (const p of players) init[p.id] = cardsByPlayer[p.id] ?? new Array(holes).fill(null);
@@ -227,7 +244,8 @@ export function StrokePlayEntry({
   // A casual round opens on the hole at every width — it is scored on the
   // course, and the same answer on server and client needs no effect.
   const [view, setView] = useState<"hole" | "card">(casual ? "hole" : "card");
-  useEffect(() => {
+  // Before it is drawn: the boxes wake as this page comes alive, and on a phone never as the full card.
+  useLayoutEffect(() => {
     if (window.matchMedia("(max-width: 767px)").matches) setView("hole");
   }, []);
 
@@ -252,7 +270,7 @@ export function StrokePlayEntry({
   /** The card asked for from the notice above: chosen, and brought into view with the picker that says whose it is. */
   useEffect(() => {
     if (!asked) return;
-    setPlayerId(asked.playerId);
+    choose(asked.playerId);
     const group = teeGroups.findIndex((g) => g.playerIds.includes(asked.playerId));
     if (group !== -1) setGroupIdx(group);
     document.getElementById(`${stageId}-entry-player`)?.focus();
@@ -362,7 +380,10 @@ export function StrokePlayEntry({
    * club has finished with is not put back over: its scores are said instead. Over a score the club changed since, that one is said.
    */
   const [notPutBack, setNotPutBack] = useState("");
-  const nameOf = (id: string) => players.find((p) => p.id === id)?.name ?? "A card";
+  /** Every name told here: somebody withdrawn at another desk is still said by his. */
+  const names = useRef(new Map<string, string>());
+  players.forEach((p) => names.current.set(p.id, p.name));
+  const nameOf = (id: string) => names.current.get(id) ?? "A card";
   /** The scores typed here that a final card does not take, each one said: found on a reload, or refused by a Save (20 Dec 2026). */
   const finalWords = (id: string, typed: { holes: readonly number[]; cells: readonly KeptHole[] }) =>
     notPutBackWords(nameOf(id), typed.holes, typed.cells.map(holeWords), firstHole, "The card is final, so the club’s is shown.");
@@ -948,7 +969,7 @@ export function StrokePlayEntry({
   // The card is the phone's now (`RoundGoneOnPhone`, above every screen): the pad would offer scoring a round that is gone.
   if (gone) return null;
 
-  if (!player) {
+  if (players.length === 0) {
     return (
       <div className="card elev-sm">
         <span className="text-muted" style={{ fontSize: 13 }}>
@@ -1046,6 +1067,8 @@ export function StrokePlayEntry({
   // chooses, and that one player's totals, describe nobody in particular —
   // each row carries its own "+1 thru 7".
   const onePlayerHead = !casual || view === "card";
+  // The player chosen is not in this round any more, or nobody is: no card is drawn, so nothing typed can land on another's.
+  const nobody = !player && (onePlayerHead || cardPlayers.length === 0);
 
   /* THE VOICE ROW (S5b, E4). In the hole view, which is a phone's, it follows hole 1's pad so the pad is on the
      first screen; beside the full card it stays above the grid. One element, in one place at a time, in screen
@@ -1085,7 +1108,8 @@ export function StrokePlayEntry({
               The absent are kept, and kept SECOND. A player who turned up
               unannounced still played, and a card is the proof; what this
               stops is the misclick, not the entry. */}
-          <select id={`${stageId}-entry-player`} className="input" value={playerId} onChange={(e) => setPlayerId(e.target.value)}>
+          <select ref={picker} id={`${stageId}-entry-player`} className="input" value={player ? playerId : ""} onChange={(e) => choose(e.target.value)}>
+            {!player && <option value="">Choose a player</option>}
             {absentPlayers.length === 0 ? (
               players.map((p) => (
                 <option key={p.id} value={p.id}>{p.name} ({roundFigureLabel(p, playsOff[p.id])})</option>
@@ -1161,7 +1185,11 @@ export function StrokePlayEntry({
           <Icon name="lock-simple" /> {readOnlyBecause}
         </p>
       )}
-      <fieldset disabled={!!readOnlyBecause} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+      {nobody ? (
+        playerId && <p role="status" style={{ margin: "12px 0 0", fontSize: 15, lineHeight: 1.45 }}>{nameOf(playerId)} is no longer in this round.</p>
+      ) : (
+      // Shut until the page's script is running: a score typed before it would be typed for the player the server chose.
+      <fieldset disabled={!!readOnlyBecause || !live} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       {/* The voice row is ONE element drawn in one of two places (`voiceRow`): above the grid, or after hole 1's pad. */}
       {!casual && view !== "hole" && voiceRow}
 
@@ -1407,6 +1435,7 @@ export function StrokePlayEntry({
       )}
       {cardPlayers.length > 0 && !photoFolded && !casual && <div style={{ marginTop: 14 }}>{photoReader}</div>}
       </fieldset>
+      )}
     </div>
   );
 }
