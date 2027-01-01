@@ -527,6 +527,8 @@ export const press = async (name: string | RegExp) => {
   const [button, second] = buttons(name);
   expect([!!button, !!second], `CONTROL: one "${name}" on the screen`).toEqual([true, false]);
   phone.press(button);
+  // Clear asks first, and its yes is on the line under it (1 Jan 2027).
+  if (name === "Clear") phone.press(phone.button("Clear the match"));
   await wait(0);
 };
 /** The two figures are put to the person. */

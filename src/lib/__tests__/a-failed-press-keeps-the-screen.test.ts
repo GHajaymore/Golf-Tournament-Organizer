@@ -313,7 +313,6 @@ const STILL_BARE: Record<string, number> = {
   "src/components/ReportSettingsPanel.tsx": 1,
   "src/components/ResetPasswordForm.tsx": 1,
   "src/components/RosterClient.tsx": 2,
-  "src/components/RoundApproval.tsx": 4,
   "src/components/RoundAvailability.tsx": 1,
   "src/components/RoundClosedControl.tsx": 1,
   "src/components/RoundDeadlineControl.tsx": 1,

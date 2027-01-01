@@ -748,6 +748,7 @@ export function EntryModes({
        */}
       {mode === "stroke" && isStaff && !casual && !bracket && !inSides && (
         <RoundApproval
+          key={`approve-${round.stageId}`}
           stageId={round.stroke.stageId}
           isAdmin={isAdmin}
           // What a hole with no score costs is said under the name (`shortCardCost`): by the round's own scoring and the card's own numbers.

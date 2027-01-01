@@ -16,7 +16,8 @@ import {
  *
  *   a medal          "no total" while it waits, once approved, and after the round is closed; closed from Home and from Rounds & formats,
  *                    both asked first; the board then gives him no place though 68 on 17 holes is the lowest figure (Rule 3.3c)
- *   Approve anyway   moves the row and the counts, here and on Home; Reopen puts it back, the sentence with it
+ *   Approve anyway   says so in the row, which stays where it is, and moves the counts, here and on Home; the page opened again lists
+ *                    the approved A to Z, and a card reopened is back among the ones to approve, the sentence with it
  *   marked out       a player marked out for the week with holes in is listed and counted; with none he is not
  *   Modified         the hole is 3 points off once the round is closed: Golf's own example, 18 points on 17 holes, then 15, and the
  *                    player on 16 with a whole card is behind him before the close and ahead of him after it
@@ -58,14 +59,14 @@ test("a medal card with the 7th blank says it has no total, waiting, approved an
       await expect(row.getByText("Holes missing — 17 of 18", { exact: true })).toBeVisible();
       await expect(row.getByText(NO_TOTAL, { exact: true })).toBeVisible();
 
-      // Approve anyway: he moves to the approved cards, and the sentence goes with him.
+      // Approve anyway: his row says so where it stands, and keeps the sentence.
       const approve = row.getByRole("button", { name: "Approve anyway" });
       await live(approve, "Approve anyway");
       await approve.click();
-      await expect(panel.getByText(`Approved ${CY}'s card individually.`)).toBeVisible({ timeout: 20_000 });
+      await expect(row.getByText("Approved", { exact: true })).toBeVisible({ timeout: 20_000 });
+      await expect(row.getByText(NO_TOTAL, { exact: true }), "approving the card hid what the hole costs").toBeVisible();
+      await expect(row.getByText(/^Holes missing/), "an approved card still says why it needed attention").toHaveCount(0);
       const approved = await openApproved(panel, 4);
-      await expect(rowOf(approved, CY).getByText(NO_TOTAL, { exact: true }), "approving the card hid what the hole costs").toBeVisible();
-      await expect(panel.getByText("Needs attention", { exact: true }), "an approved card is still said to need attention").toHaveCount(0);
       // CONTROL: the three whole cards beside it say no cost.
       await expect(costs(panel)).toHaveCount(1);
       await expect(rowOf(approved, ABE)).toBeVisible();
@@ -141,22 +142,27 @@ test("Approve anyway counts the short card in, here and on Home, lists the appro
     const approve = rowOf(panel, CY).getByRole("button", { name: "Approve anyway" });
     await live(approve, "Approve anyway");
     await approve.click();
-    await expect(panel.getByText(`Approved ${CY}'s card individually.`)).toBeVisible({ timeout: 20_000 });
-    const approved = await openApproved(panel, 4);
-    await expect(rowOf(approved, CY).getByText(NO_TOTAL, { exact: true })).toBeVisible();
-    // Entered Dee, Cy, Bea, Abe: read A to Z.
-    expect(await orderIn(approved, [DEE, CY, BEA, ABE]), "the approved cards are not A to Z").toEqual([ABE, BEA, CY, DEE]);
+    await expect(rowOf(panel, CY).getByText("Approved", { exact: true })).toBeVisible({ timeout: 20_000 });
     await expect(page.locator("[data-cards-returned]"), "the approved card is not counted as returned").toContainText("4 of 5 cards returned", { timeout: 20_000 });
     await page.goto(`/dashboard?bust=${Date.now()}`);
     await expect(home, "Home does not count the approved card").toContainText("Round 1 · 4 of 5 cards in", { timeout: 30_000 });
 
     const again = await openApproval(page, day.round1);
-    const reopen = rowOf(await openApproved(again, 4), CY).getByRole("button", { name: "Reopen" });
+    const approved = await openApproved(again, 4);
+    const row = rowOf(approved, CY);
+    await expect(row.getByText(NO_TOTAL, { exact: true })).toBeVisible();
+    // Entered Dee, Cy, Bea, Abe: read A to Z.
+    expect(await orderIn(approved, [DEE, CY, BEA, ABE]), "the approved cards are not A to Z").toEqual([ABE, BEA, CY, DEE]);
+    await expect(again.getByText("Needs attention", { exact: true }), "an approved card is still said to need attention").toHaveCount(0);
+    const reopen = row.getByRole("button", { name: "Reopen", exact: true });
     await live(reopen, "Reopen");
     await reopen.click();
-    await expect(again.getByText(`Reopened ${CY}'s card.`)).toBeVisible({ timeout: 20_000 });
-    await expect(again.getByText("Needs attention", { exact: true })).toBeVisible();
-    const back = rowOf(again, CY);
+    await row.getByRole("button", { name: "Reopen the card", exact: true }).click();
+    await expect(row.getByText("Reopened, to approve again", { exact: true })).toBeVisible({ timeout: 20_000 });
+
+    const after = await openApproval(page, day.round1);
+    await expect(after.getByText("Needs attention", { exact: true })).toBeVisible();
+    const back = rowOf(after, CY);
     await expect(back.getByRole("button", { name: "Approve anyway" }), "Reopen left the card where it was").toBeVisible();
     await expect(back.getByText("Holes missing — 17 of 18", { exact: true })).toBeVisible();
     await expect(back.getByText(NO_TOTAL, { exact: true })).toBeVisible();
