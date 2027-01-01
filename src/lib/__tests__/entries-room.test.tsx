@@ -141,6 +141,21 @@ describe("the whole room", () => {
     expect(card.box.all().filter((n) => n.getAttribute("data-dock") !== null)).toHaveLength(1);
   });
 
+  it("NOBODY IN, AND NO ROSTER TO ADD FROM: the Dock opens entries in one press, as a new club's first event needs; refused, it says why", async () => {
+    const shut = { event: { ...SCREEN.event, registrationOpen: false, registrationToken: null }, confirmed: [] };
+    await open(shut);
+    expect(dock()).toContain("Nobody has entered yet.");
+    server.answers.setEntriesOpen = { ok: false, error: "Zz not now." };
+    await press("Open entries");
+    expect(sent("setEntriesOpen")).toEqual([[true]]);
+    expect(dock()).toContain("Zz not now.");
+    expect(dock()).toContain("Open entries");
+    card.close();
+    // CONTROL: with somebody in, the Dock has the event's own job and the line keeps its Change.
+    await open({ ...shut, confirmed: [TESS] });
+    expect(dock()).not.toContain("Open entries");
+  });
+
   it("is drawn from nothing while its facts are not there", async () => {
     card = await pressable(<EntriesRoom {...SCREEN} room={null} />);
     expect(card.text()).toBe("");

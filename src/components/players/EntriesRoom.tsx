@@ -184,6 +184,7 @@ function TheRoom({ room, ...x }: Screen & { room: EntriesRoomFacts }) {
       };
     }
     if (add.dockPress) return { line: { says: NOBODY_ENTERED }, press: add.dockPress };
+    if (players.length === 0 && terms.openPress) return { line: { says: NOBODY_ENTERED }, press: terms.openPress };
     if (asking > 0 && !doors.approve && shown.filter !== "pending") {
       const approve = () => {
         show("pending");

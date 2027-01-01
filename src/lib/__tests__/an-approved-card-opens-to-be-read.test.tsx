@@ -97,7 +97,7 @@ describe("an approved card, in the new look", () => {
   it("approved on another screen while a group is scored: the others keep the pad and Save, and only that card is shut", async () => {
     const both = [{ playerIds: ["ada", "ben"] }];
     screen = await pressable(entry({}, true, "", both));
-    act(() => screen.fire(screen.button("Hole by hole"), "onClick"));
+    act(() => screen.fire(screen.button(/Hole by hole$/), "onClick"));
     expect(drawn.pad, "CONTROL: the pad holds the pair").toEqual([{ id: "ada", signed: false }, { id: "ben", signed: false }]);
     drawn.pad = null;
     screen.show(entry({ ada: "approved" }, true, "", both));
