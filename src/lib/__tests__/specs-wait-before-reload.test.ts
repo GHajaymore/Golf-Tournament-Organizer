@@ -33,8 +33,8 @@ export const MIN_RELOADS = 100;
 
 const WRITE_PRESS = /\.(click|fill|check|selectOption|press|blur|setChecked)\(/;
 const RELOAD = /\.reload\(/;
-/** A REAL wait: an `expect` (screen state or poll) or the helper. */
-const REAL_WAIT = /\bexpect\b|\.poll\(|savedBeforeReload\(/;
+/** A REAL wait: an `expect` (screen state or poll), the helper, or Score entry's own `expectClosed` (held below to be one). */
+const REAL_WAIT = /\bexpect\b|\.poll\(|savedBeforeReload\(|\.expectClosed\(/;
 /** A line holding any of these is never counted as the wait, even if it also holds an `expect`. */
 const NOT_A_WAIT = /waitForTimeout|networkidle|waitForLoadState/;
 
@@ -101,6 +101,14 @@ describe("a spec waits on the save before it reloads", () => {
       "rounds-and-formats.spec.ts": /nine holes was not stored before the reload/,
     };
     for (const [f, re] of Object.entries(SITES)) expect(readVerbatim("e2e", f), `${f} lost its wait before the reload`).toMatch(re);
+  });
+
+  it("Score entry's expectClosed is a wait on the screen: it expects Reopen, which is drawn from the stored round", () => {
+    const held = readSource("e2e/console", "scoreEntry.ts").match(/async expectClosed\([^)]*\)[^{]*\{([\s\S]*?)\n  \}/);
+    expect(held, "expectClosed is not on Score entry's page object").not.toBeNull();
+    expect(held![1]).toMatch(/await expect\(this\.reopenPress\(section\)[^;]*\.toBeVisible\(/);
+    expect(directReloads("await yes.click();\nawait screen.expectClosed(section);\nawait page.reload();").direct).toHaveLength(0);
+    expect(directReloads("await yes.click();\nawait screen.expectOpen(section);\nawait page.reload();").direct, "CONTROL: no other helper is a wait by its name").toHaveLength(1);
   });
 
   it("CONTROL: a planted press then reload is refused, and a real wait between passes", () => {
