@@ -395,14 +395,12 @@ export const MUTED_WORDS = "Your organizer has turned off your posts here. You c
 export const LEFT_THE_FIELD_WORDS =
   "You're not playing in this event now, so you can read this but not post. Ask the organizer if that is wrong.";
 
-/** Said to a player with no confirmed entry where they would pick one; the organizer is named only where they have that line. */
+/** Said to a player with no confirmed entry where they would pick one. */
 export const WRITE_ONCE_CONFIRMED_WORDS = "You can write to other players once your entry is confirmed.";
-export const ORGANIZER_NOW_WORDS = "You can message the organizer now.";
-
-/** Why `mayWriteTo` gives this person nobody, in words; "" for staff and for a player in the field. */
+/** Why `mayWriteTo` gives this person nobody, in words ("" for staff and a player in the field); the organizer is named only to somebody who has that line. */
 export function cannotWriteWords(ctx: Pick<MembershipContext, "role" | "playerId" | "leftPlayerId" | "waitingPlayerId">): string {
   if (ctx.role !== "player" || ctx.playerId) return "";
-  if (ctx.waitingPlayerId) return `${WRITE_ONCE_CONFIRMED_WORDS} ${ORGANIZER_NOW_WORDS}`;
+  if (ctx.waitingPlayerId) return `${WRITE_ONCE_CONFIRMED_WORDS} You can message the organizer now.`;
   return ctx.leftPlayerId ? LEFT_THE_FIELD_WORDS : WRITE_ONCE_CONFIRMED_WORDS;
 }
 

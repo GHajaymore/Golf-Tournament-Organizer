@@ -116,8 +116,7 @@ export async function membershipFor(viewer: MessagingViewer, eventId: string): P
   if (!event) return null;
 
   // WHO THIS IS IN THE FIELD is `myPlayerIds`, the one answer every player door asks: a confirmed entry. An entry that has
-  // left the field keeps the notices only (`leftPlayerId`); one waiting (for approval, or on the waiting list) is in nothing
-  // yet, as a waiting guest is, and has its line to the organizer (`waitingPlayerId`). One read for both.
+  // left the field keeps the notices only (`leftPlayerId`); one waiting is in nothing yet but its line to the organizer (`waitingPlayerId`).
   const mine = [...(await myPlayerIds(eventId, key))];
   const [player, others, member, directs] = await Promise.all([
     mine.length ? prisma.player.findFirst({ where: { id: { in: mine }, eventId }, orderBy: { id: "asc" }, select: { id: true, groupId: true } }) : null,
