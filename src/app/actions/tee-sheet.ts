@@ -113,6 +113,8 @@ async function labelOf(eventId: string, stageId: string): Promise<string> {
 
 /** Said by every press made from a sheet another press has changed since: nothing is written over it. */
 const SHEET_CHANGED = "The sheet changed while you were choosing. Look again and choose.";
+/** Said once to a draft made before the stored sheet was published: the same press again is hers to make, and hides it. */
+const SHOWN_SINCE = "Your players were sent the saved sheet while you were choosing. Save yours and it is hidden from them until you publish again.";
 /** How often `showSheet` looks again at a sheet another press changed under it. More than this is a sheet that will not settle: said. */
 const SHOW_TRIES = 8;
 /** Shown or hidden, with whether THIS press moved it, and whether it was all stored `already`; or not, in words. */
@@ -189,7 +191,7 @@ async function hideSheet(eventId: string, stageId: string, draft: { json: string
         const completed = await refuseIfCompleted(eventId, "teeSheet", "change the tee sheet", tx);
         if (completed) return { ok: false, error: completed.error };
         const now = await tx.stage.findFirst({ where: { id: stageId, eventId }, select: { teeSheet: true, teeSheetPublished: true } });
-        if (draft?.unshown && now?.teeSheetPublished) return { ok: false, error: SHEET_CHANGED };
+        if (draft?.unshown && now?.teeSheetPublished) return { ok: false, error: SHOWN_SINCE };
         const was = parseTeeSheet(now?.teeSheet ?? "");
         if (was) {
           const locks = await slotLocksFor(eventId, stageId, was, tx);
