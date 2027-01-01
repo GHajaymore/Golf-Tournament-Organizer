@@ -290,8 +290,10 @@ export function useFieldList(input: FieldListInput): { saves: Record<string, Row
     if (o.busy) return;
     if (!yes) return setOffer({ ...o, done: `Members keeps ${indexFigure(o.memberFrom)} for ${o.name}.` });
     setOffer({ ...o, busy: true });
-    const res = await inWords(
-      () => setPlayerIndex(o.playerId, { index: o.to, kind: "18", expectedFrom: o.to, expectedKind: "18", alsoMember: true, reason: "Correction on Entries" }),
+    const now = { [`members:${o.playerId}`]: { handicap: o.to, handicapType: "18" } };
+    const res = await seen.press(
+      { sent: now, shown: now },
+      (saw) => setPlayerIndex(o.playerId, { index: o.to, kind: "18", saw, expectedFrom: figureSeen(saw), expectedKind: kindSeen(saw), alsoMember: true, reason: "Correction on Entries" }),
       { not: "Members was not changed", nothingTyped: true },
     );
     setOffer({ ...o, busy: false, done: res.ok ? `Done. Members has ${indexFigure(o.to)} for ${o.name} now.` : (res.error ?? "Couldn't change Members.") });

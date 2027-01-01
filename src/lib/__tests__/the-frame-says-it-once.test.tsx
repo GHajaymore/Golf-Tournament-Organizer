@@ -503,7 +503,7 @@ describe("what the rail says on a row with nothing to do, and on the club's own 
     }
     expect(draw(setUp, "/tournaments"), "Events").not.toContain("Switch event");
     expect(nowRow(draw(setUp, "/members")), "the way back stays").toContain("sh-row");
-    expect(draw(setUp, "/registration"), "CONTROL: an event room keeps its green box").toContain('class="sh-now"');
+    expect(draw(setUp, "/money"), "CONTROL: an event room with no Dock keeps its green box").toContain('class="sh-now"');
   });
   it("on the club's own screens the whole frame says where she is once, in the bar, and the rail marks no row", () => {
     const marks = (html: string) => {

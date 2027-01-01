@@ -33,7 +33,7 @@ export function PendingRow({ player: p, more, answer, gone, onAnswer }: {
   const [height, setHeight] = useState<number>();
   const hintId = useId();
   const { value, hint, ready } = guestFigure(figure, gave, guest && more.pending.netEvent);
-  const shut = more.archived ? null : more.pending.approve;
+  const door: string | null = more.archived ? null : more.pending.approve;
 
   const press = async (said: "accepted" | "declined") => {
     if (busy || (said === "accepted" && !ready)) return;
@@ -41,7 +41,7 @@ export function PendingRow({ player: p, more, answer, gone, onAnswer }: {
     setHeight(box.current?.offsetHeight);
     setBusy(said);
     setProblem("");
-    const res = await inWords(() => (said === "accepted" ? approveSignup(p.id, guest && more.pending.netEvent ? value : undefined) : removeSignup(p.id)), {
+    const res = await inWords<{ ok: boolean; error?: string }>(() => (said === "accepted" ? approveSignup(p.id, guest && more.pending.netEvent ? value : undefined) : removeSignup(p.id)), {
       not: said === "accepted" ? "Not accepted" : "Not declined",
       nothingTyped: !guest,
     });
@@ -81,17 +81,17 @@ export function PendingRow({ player: p, more, answer, gone, onAnswer }: {
               {hint}
             </p>
           )}
-          {shut && <p className="f-why">{shut}</p>}
+          {door && <p className="f-why">{door}</p>}
           {!more.archived && (
             <div className="f-answers">
-              {!shut && (
-                <button type="button" className="btn btn-secondary" aria-disabled={!ready || busy !== null || undefined} aria-describedby={ready ? undefined : hintId} onClick={() => void press("accepted")}>
+              {!door && (
+                <button type="button" className="btn btn-secondary btn-name" aria-disabled={!ready || busy !== null || undefined} aria-describedby={ready ? undefined : hintId} onClick={() => void press("accepted")}>
                   {busy === "accepted" ? "Accepting…" : p.sameNameAs ? W.approveDifferent : "Accept"}
                   <span className="sr-only"> {p.name}</span>
                 </button>
               )}
               {!more.pending.decline && (
-                <button type="button" className="btn btn-secondary" aria-disabled={busy !== null || undefined} onClick={() => void press("declined")}>
+                <button type="button" className="btn btn-secondary btn-name" aria-disabled={busy !== null || undefined} onClick={() => void press("declined")}>
                   {busy === "declined" ? "Declining…" : p.sameNameAs ? W.declineAlready : "Decline"}
                   <span className="sr-only"> {p.name}</span>
                 </button>

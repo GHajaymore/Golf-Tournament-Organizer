@@ -117,6 +117,8 @@ function uses(source: string, name: string): number {
   for (const _ of src.matchAll(new RegExp(`\\.\\.\\.${name}\\s*[(<]`, "g"))) n += 1;
   for (const _ of src.matchAll(new RegExp(`<${name}[\\s/>]`, "g"))) n += 1;
   for (const _ of src.matchAll(new RegExp(`[{(,=]\\s*${name}\\s*[,})\\]]`, "g"))) n += 1;
+  // One of the two a page chooses between, drawn under one name: `const Screen = room ? EntriesRoom : RegistrationClient;`.
+  for (const _ of src.matchAll(new RegExp(`\\?\\s*(?:${name}\\s*:\\s*\\w+|\\w+\\s*:\\s*${name})\\s*;`, "g"))) n += 1;
   return n;
 }
 
@@ -347,6 +349,13 @@ describe("the domain is reachable", () => {
     expect(uses("const sent = { points, ...settingsToSend(form, stored) };", "settingsToSend")).toBe(1);
     expect(uses("save(...argsFor(row));", "argsFor")).toBe(1);
     expect(uses("const sent = helper.settingsToSend(form);", "settingsToSend")).toBe(0);
+  });
+
+  it("reads the two screens a page chooses between, and not a type of the same name", () => {
+    const page = "const Screen = room ? EntriesRoom : RegistrationClient;";
+    expect(uses(page, "EntriesRoom")).toBe(1);
+    expect(uses(page, "RegistrationClient")).toBe(1);
+    expect(uses("let screen: EntriesRoom;", "EntriesRoom")).toBe(0);
   });
 
   it("reads a REAL call site that a comment sits on top of", () => {

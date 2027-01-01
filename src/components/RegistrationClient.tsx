@@ -349,14 +349,14 @@ export function RegistrationClient({
   // the switches', a refused import) so a stale one cannot hide a true "Saved", and the badge is told whether the
   // press that just finished ended in a refusal, never "Saved" beside one.
   const refusalHeld = Boolean(rowError || addError || switchRefused || file.refused);
-  const startTransition = (work: () => Promise<void>) => {
+  function startTransition(work: () => Promise<void>) {
     setRowError("");
     setAddError("");
     setSwitchRefused("");
     setRemoveNote("");
     file.clearRefusal();
     startRawTransition(work);
-  };
+  }
   const tableSaveStatus = useSaveStatus(pending, refusalHeld);
   const [approvalShown, showApproval] = useOptimistic(event.registrationApproval);
   // What the import and the public form will actually insist on — the page

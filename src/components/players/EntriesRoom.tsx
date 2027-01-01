@@ -68,7 +68,7 @@ export function EntriesRoom({ room, ...screen }: Screen & { room: EntriesRoomFac
 function TheRoom({ room, ...x }: Screen & { room: EntriesRoomFacts }) {
   const { event, confirmed, waitlist, pendingEntries, locked, fieldLocks = [], correction = null, underWay = null, flights = [], tees = [], isAdmin, needsEmail = true } = x;
   const archived = room.archived !== null;
-  const doors = archived ? (Object.fromEntries(FIELD_CHANGES.map((c) => [c, room.archived])) as FieldDoors) : x.doors;
+  const doors: FieldDoors = archived ? (Object.fromEntries(FIELD_CHANGES.map((c) => [c, room.archived])) as FieldDoors) : x.doors;
   const players = [...of(confirmed, "confirmed"), ...of(waitlist, "waitlisted"), ...of(pendingEntries, "pending"), ...of(room.guests, "pending")];
   const golfWords = useGolfTerms();
   const listBox = useRef<HTMLDivElement>(null);
@@ -160,7 +160,7 @@ function TheRoom({ room, ...x }: Screen & { room: EntriesRoomFacts }) {
       </>
     ),
   });
-  const terms = useEntriesLine({ event, confirmed: confirmed.length, doors, locked, isAdmin, archived, lockNote: null });
+  const terms = useEntriesLine({ event: { ...event, startOn: event.startOn ?? "" }, confirmed: confirmed.length, doors, locked, isAdmin, archived, lockNote: null });
 
   // ---- what is owed: a guest has no email and no mobile by the ruling, so neither is a gap
   const inTheField = [...confirmed, ...waitlist];
