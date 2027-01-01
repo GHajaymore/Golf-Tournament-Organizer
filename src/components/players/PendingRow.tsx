@@ -86,14 +86,12 @@ export function PendingRow({ player: p, more, answer, gone, onAnswer }: {
             <div className="f-answers">
               {!door && (
                 <button type="button" className="btn btn-secondary btn-name" aria-disabled={!ready || busy !== null || undefined} aria-describedby={ready ? undefined : hintId} onClick={() => void press("accepted")}>
-                  {busy === "accepted" ? "Accepting…" : p.sameNameAs ? W.approveDifferent : "Accept"}
-                  <span className="sr-only"> {p.name}</span>
+                  <span>{busy === "accepted" ? "Accepting…" : p.sameNameAs ? W.approveDifferent : "Accept"}<span className="sr-only"> {p.name}</span></span>
                 </button>
               )}
               {!more.pending.decline && (
                 <button type="button" className="btn btn-secondary btn-name" aria-disabled={busy !== null || undefined} onClick={() => void press("declined")}>
-                  {busy === "declined" ? "Declining…" : p.sameNameAs ? W.declineAlready : "Decline"}
-                  <span className="sr-only"> {p.name}</span>
+                  <span>{busy === "declined" ? "Declining…" : p.sameNameAs ? W.declineAlready : "Decline"}<span className="sr-only"> {p.name}</span></span>
                 </button>
               )}
             </div>

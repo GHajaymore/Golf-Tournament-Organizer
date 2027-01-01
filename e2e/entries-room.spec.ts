@@ -31,6 +31,9 @@ import { PLAYER_LINK_WORDS } from "../src/lib/domain/player-link";
 const COURSE_PARS = [4, 4, 3, 5, 4, 4, 3, 4, 5, 4, 3, 4, 5, 4, 4, 3, 4, 5];
 const COURSE_SI = [7, 3, 15, 1, 11, 5, 17, 13, 9, 8, 4, 16, 2, 12, 6, 18, 14, 10];
 
+// Answers are held and dropped here, and a service worker would answer in their place.
+test.use({ serviceWorkers: "block" });
+
 interface Desk {
   club: Club;
   page: Page;
@@ -96,6 +99,7 @@ test.describe("@redesign the Entries room", () => {
       await expect(room.figure("confirmed")).toContainText("5 of 5");
 
       await page.reload();
+      await expect(page.getByText("Zz Cy Heath").filter({ visible: true }).first()).toBeVisible({ timeout: 20_000 });
       await expect(room.figure("waitlisted")).toContainText("1");
       await expect(room.figure("pending")).toContainText("0");
       await expect(row(ann.id), "an entry answered before the reload is still asked about").toHaveCount(0);

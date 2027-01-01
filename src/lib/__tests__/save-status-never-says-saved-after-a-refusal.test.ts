@@ -95,7 +95,7 @@ describe("the screens that were gaps now map a refusal to the badge", () => {
     "RegistrationClient.tsx": {
       // `file`: the list's own refusal, held and cleared by `players/EntryFile.tsx` (asserted below).
       reads: ["rowError", "addError", "switchRefused", "file"],
-      wrapper: /const startTransition = [\s\S]*?startRawTransition\(work\);/,
+      wrapper: /function startTransition\([\s\S]*?startRawTransition\(work\);/,
     },
     "rounds/use-round-ctx.tsx": {
       reads: ["refused", "formatSaid", "dueError", "optError", "dateRefused", "removeRefused", "keptByRefusal", "scoringRefusal", "rescore", "removeCost"],
