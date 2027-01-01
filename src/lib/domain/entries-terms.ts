@@ -48,6 +48,8 @@ export function closeIsTheJob(entries: EntriesOpen, deadline: string): string | 
 /** What the Dock's press is told to say of a press that did not land. */
 export const CLOSE_PRESS = { not: "Entries were not closed", nothingTyped: true };
 export const ENTRIES_CLOSED = "Entries closed.";
+export const OPEN_PRESS = { not: "Entries were not opened", nothingTyped: true };
+export const ENTRIES_OPENED = "Entries are open.";
 
 /**
  * Is Change drawn on the line? Only while something inside can be pressed: the one open-or-close button (any staff; none once the

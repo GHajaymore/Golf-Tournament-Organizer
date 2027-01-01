@@ -179,8 +179,7 @@ async function publishTheLink(walk: Journey, page: Page): Promise<string> {
   }
   await walk.settle();
   await walk.press(page.getByRole("button", { name: /^Open entries/ }), "“Open entries”");
-  await expect(page.getByRole("button", { name: "Close entries" })).toBeVisible({ timeout: 20_000 });
-  // The link panel opens itself a moment after the button turns; read it once it is drawn.
+  // The link is drawn a moment after the press is answered; read it once it is there.
   const readLink = () => page.locator("input").evaluateAll((els) => (els as HTMLInputElement[]).map((e) => e.value).find((v) => v.includes("/register/")) ?? "");
   await expect.poll(readLink, { timeout: 20_000, message: "no sign-up link is shown" }).toMatch(/\/register\//);
   const link = await readLink();
