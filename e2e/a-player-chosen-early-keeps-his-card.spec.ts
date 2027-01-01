@@ -29,7 +29,7 @@ const thePicker = (page: Page): Locator => page.getByLabel("Player", { exact: tr
 /** As a thumb does while the page's script is still on its way: no `live()` first, on purpose. */
 const chooseEarly = async (picker: Locator, id: string): Promise<void> => {
   await picker.selectOption(id);
-  const held = await picker.evaluate((el) => Object.keys(el).some((k) => k.startsWith("__react")));
+  const held = await picker.page().evaluate(() => Object.keys(document.querySelector('select[id$="-entry-player"]')!).some((k) => k.startsWith("__react")));
   expect(held, "CONTROL: the page was live before the player was chosen").toBe(false);
 };
 /** The full card: what a phone is not shown first. */
@@ -53,8 +53,8 @@ for (const approved of [false, true]) {
       await page.goto(`/entry?round=${day.round1}`);
       const picker = thePicker(page);
       await live(picker, "the list of players");
-      const ids = await picker.locator("option").evaluateAll((all) => all.map((o) => (o as HTMLOptionElement).value));
-      const [first, fourth] = [ids[0], ids[3]];
+      const option = async (n: number) => (await picker.locator("option").nth(n).getAttribute("value"))!;
+      const [first, fourth] = [await option(0), await option(3)];
       if (approved) {
         await prisma.scorecard.create({
           data: { eventId: day.eventId, stageId: day.round1, playerId: first, strokes: JSON.stringify(over(0)), status: "approved", certifiedBy: "zz marker", certifiedAt: new Date(), approvedBy: "zz committee", approvedAt: new Date() },

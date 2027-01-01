@@ -121,6 +121,8 @@ describe("the create: one card of four lines, each already answered with its sou
   });
 
   it("Home's comes in a file of its own, and the server draws the same form word for word: nothing appears late or jumps", async () => {
+    // The server's drawing waits on the real clock.
+    vi.useRealTimers();
     const html = await drawnWhole(<HomesCreateEvent door="home" contexts={[ctx()]} />);
     expect(html).toContain('data-create-event="home"');
     expect(html, "not live until the page has it").toContain('data-create-live="false"');
