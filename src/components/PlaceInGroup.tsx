@@ -4,6 +4,7 @@ import { placeInTeeGroup } from "@/app/actions/tee-sheet";
 import { startHoleNumber } from "@/lib/domain/hole-number";
 import { minutesOfTeeTime, teedOffCaution, type GroupWithRoom } from "@/lib/domain/tee-sheet";
 import { Icon } from "./Icon";
+import { inWords } from "@/lib/press-in-words";
 
 const NEW = "new";
 
@@ -72,7 +73,7 @@ export function PlaceInGroup({
     const isNew = !!late && choice[p.id] === NEW;
     if (!g && !isNew) return;
     startTransition(async () => {
-      const res = await (g ? placeInTeeGroup(stageId, p.id, g.index) : placeInTeeGroup(stageId, p.id, null, late?.asksTime ? at : ""));
+      const res = await inWords(() => placeInTeeGroup(stageId, p.id, g ? g.index : null, !g && late?.asksTime ? at : ""), { not: "Not put in a group" });
       if (res.ok) {
         setError("");
         setLateAt(null);

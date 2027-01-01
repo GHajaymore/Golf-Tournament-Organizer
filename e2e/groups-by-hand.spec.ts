@@ -48,6 +48,8 @@ async function eightToPlay(what: string, browser: Parameters<typeof withTeeTimes
   expect(errors, errors.join("\n")).toEqual([]);
 }
 
+test.use({ serviceWorkers: "block" });
+
 test.describe("@redesign groups made by hand", () => {
   test("eight are put in two groups by name, two change places, it is published, and a late entry starts a third group", async ({ browser, baseURL }, testInfo) => {
     test.setTimeout(240_000);
@@ -74,7 +76,9 @@ test.describe("@redesign groups made by hand", () => {
       // Both groups are full, so the two change places.
       const [ann, bo] = [players[0], players[4]];
       await screen.openGroup("Group 1");
-      await screen.section("draw").getByLabel(`Move ${ann.name} to`).selectOption({ label: bo.name });
+      const moveAnn = screen.section("draw").getByLabel(`Move ${ann.name} to`);
+      await live(moveAnn);
+      await moveAnn.selectOption({ label: bo.name });
       await expect
         .poll(async () => (await storedSheet(stageId)).groups.map((g) => [...g.playerIds].sort()), { timeout: 20_000, message: "the two did not change places" })
         .toEqual([[bo.id, ...players.slice(1, 4).map((p) => p.id)].sort(), [ann.id, ...players.slice(5).map((p) => p.id)].sort()]);

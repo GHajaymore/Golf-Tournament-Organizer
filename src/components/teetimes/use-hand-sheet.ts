@@ -16,8 +16,9 @@ const A_PUT = { not: "Not saved", nothingTyped: true };
  * only then what she has done since.
  *
  * `hold`: a list of names is open, so a sheet another desk saved waits (`behind`) and moves nothing under her finger.
+ * `told`: a refusal is the screen's too, because these groups go where another desk has published the sheet.
  */
-export function useHandSheet(stageId: string, stored: TeeSheet, hold: boolean) {
+export function useHandSheet(stageId: string, stored: TeeSheet, hold: boolean, told: (says: string) => void) {
   const router = useRouter();
   const [base, setBase] = useState(stored);
   const [mine, setMine] = useState<TeeSheet | null>(null);
@@ -47,6 +48,7 @@ export function useHandSheet(stageId: string, stored: TeeSheet, hold: boolean) {
       setProblem(res.error ?? "Couldn’t save the sheet.");
       // No answer, or no signal: it stays as she made it, and is sent again.
       if ("failed" in res) return;
+      told(res.error ?? "");
       setOut(null);
       setMine(null);
       setRefused(true);
@@ -68,6 +70,7 @@ export function useHandSheet(stageId: string, stored: TeeSheet, hold: boolean) {
     sheet: mine ?? base,
     change: (sheet: TeeSheet) => {
       setMine(sheet);
+      told("");
       if (!out || out.kept || busy) setProblem("");
     },
     problem,

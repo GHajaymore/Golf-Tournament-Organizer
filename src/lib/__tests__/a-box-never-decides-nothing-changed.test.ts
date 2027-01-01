@@ -208,6 +208,7 @@ const FORMS_JUDGED: Record<string, Record<string, string>> = {
   },
 
   "src/components/players/FieldList.tsx": { "held !== index.value": "whether Members still holds another figure than the one just saved: it draws the offer, and sends nothing" },
+  "src/components/PlaceInGroup.tsx": { "(...) === NEW": "which choice of the list is picked: a group of their own, or one that stands" },
   "src/components/PlayClient.tsx": { "g.key === group": WHICH },
   "src/components/PlaySettings.tsx": { "teeId !== defaultTeeId": STILL_OPEN },
   "src/components/RegistrationClient.tsx": { "v === p.id": WHICH, "rowSaid.at === p.id": WHICH, "linkFor === p.id": WHICH },

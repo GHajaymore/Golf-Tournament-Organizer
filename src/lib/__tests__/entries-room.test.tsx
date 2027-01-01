@@ -206,6 +206,18 @@ describe("an entry awaiting approval", () => {
     await press("Accept Zz Gil Guest");
     expect(sent("approveSignup")).toEqual([["gil", 18]]);
   });
+
+  it("A GUEST'S FIGURE CORRECTED WHILE THE ENTRY WAITS is the one Accept sends; one being typed is left as it is", async () => {
+    const gave = (figure: string) => ({ guests: [{ ...GIL, asked: { ...GIL.asked, gave: figure } }] });
+    await open({ netEvent: true }, gave("24"));
+    const box = () => card.find("the figure", (n) => n.nodeName === "INPUT" && n.props.maxLength === 12);
+    expect(box().props.value, "CONTROL: it starts as the guest gave it").toBe("24");
+    card.show(screen({ netEvent: true }, gave("18.0")));
+    expect(box().props.value, "Accept would put the old figure back").toBe("18.0");
+    card.fire(box(), "onChange", { target: { value: "17" } });
+    card.show(screen({ netEvent: true }, gave("16")));
+    expect(box().props.value, "a figure being typed was taken away").toBe("17");
+  });
 });
 
 describe("leaving the field", () => {
@@ -224,6 +236,10 @@ describe("leaving the field", () => {
     expect(rowsDrawn()).toEqual(["tess", "una"]);
     expect(row("una")).toContain("Removed");
     expect(offered("Change Zz Una Reid")).toBe(false);
+    card.show(screen());
+    await answered();
+    expect(row("una"), "put back since, and still called removed").not.toContain("Removed");
+    expect(offered("Change Zz Una Reid")).toBe(true);
   });
 
   it("several: the Dock counts who is ticked, takes no press for nobody, and sends them together", async () => {

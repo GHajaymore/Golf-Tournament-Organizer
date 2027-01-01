@@ -304,6 +304,8 @@ export const AREAS = {
       "e2e/tee-sheet-five-ball-refused.spec.ts",
       // S4: Publish to players sends the saved sheet with the one press; taken back, the times go and the event stays live.
       "e2e/publish-to-players.spec.ts",
+      // QA 81.5: two desks on one saved sheet: one publishes it, the other's draft is refused and the player keeps their time.
+      "e2e/two-desks-and-one-tee-sheet.spec.ts",
       // Cut A (event-first, 15 Nov): the members list asked for at the draw, and offered on Entries.
       "e2e/members-asked-at-the-draw.spec.ts",
       // 20 Dec: the whole roster entered with one press (how many, who is left out, no signal), and a new tournament from Home.

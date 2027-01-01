@@ -9,8 +9,8 @@ import { act, pressable, type Pressable } from "./pressable";
  * and nobody else, may reopen it, and is asked first. A score typed before the approval came is never shown as the approved card: it
  * keeps its keys and its Save until it has gone. In a browser: `e2e/the-card-scores-are-entered-on.spec.ts`.
  */
-const drawn = vi.hoisted(() => ({ onSet: undefined as undefined | ((hole: number, v: number | null) => void), pad: null as null | { id: string; signed?: boolean }[] }));
-const reopenScorecard = vi.hoisted(() => vi.fn(async () => ({ ok: true })));
+const drawn = vi.hoisted(() => ({ onSet: undefined as undefined | ((hole: number, v: number | null) => void), strokes: [] as unknown[], pad: null as null | { id: string; signed?: boolean }[] }));
+const reopenScorecard = vi.hoisted(() => vi.fn(async (): Promise<{ ok: boolean; error?: string }> => ({ ok: true })));
 vi.mock("@/components/HoleByHoleCard", () => ({
   HoleByHoleCard: (p: { players: { id: string; signed?: boolean }[] }) => {
     drawn.pad = p.players.map(({ id, signed }) => ({ id, signed }));
@@ -18,8 +18,9 @@ vi.mock("@/components/HoleByHoleCard", () => ({
   },
 }));
 vi.mock("@/components/ScorecardTable", () => ({
-  ScorecardTable: (p: { onSet?: (hole: number, v: number | null) => void }) => {
+  ScorecardTable: (p: { strokes: unknown[]; onSet?: (hole: number, v: number | null) => void }) => {
     drawn.onSet = p.onSet;
+    drawn.strokes = p.strokes;
     return null;
   },
 }));
@@ -32,9 +33,9 @@ vi.mock("next/navigation", async (original) => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-const FIELD = ["Ada", "Ben"].map((name) => ({ id: name.toLowerCase(), name: `zz-${name}`, handicap: 0 }));
-const entry = (status: Record<string, string>, isAdmin = true, isOver = "", groups: { playerIds: string[] }[] = []) => (
-  <StrokePlayEntry stageId="r1" players={FIELD as never} pars={[4, 4, 4]} yards={[]} strokeIndex={[1, 2, 3]} holes={3} cardsByPlayer={{}} cardStatus={status} readOnlyBecause={isOver} isStaff teeGroups={groups as never} room={{ kicker: "Round 1 · Stroke", isAdmin }} />
+const FIELD = ["Ada", "Ben", "Cal"].map((name) => ({ id: name.toLowerCase(), name: `zz-${name}`, handicap: 0 }));
+const entry = (status: Record<string, string>, isAdmin = true, isOver = "", groups: { playerIds: string[] }[] = [], club: Record<string, (number | null)[]> = {}) => (
+  <StrokePlayEntry stageId="r1" players={FIELD as never} pars={[4, 4, 4]} yards={[]} strokeIndex={[1, 2, 3]} holes={3} cardsByPlayer={club as never} cardStatus={status} readOnlyBecause={isOver} isStaff teeGroups={groups as never} room={{ kicker: "Round 1 · Stroke", isAdmin }} />
 );
 
 let screen: Awaited<ReturnType<typeof pressable>>;
@@ -97,11 +98,40 @@ describe("an approved card, in the new look", () => {
   it("approved on another screen while a group is scored: the others keep the pad and Save, and only that card is shut", async () => {
     const both = [{ playerIds: ["ada", "ben"] }];
     screen = await pressable(entry({}, true, "", both));
-    act(() => screen.fire(screen.button(/Hole by hole$/), "onClick"));
+    screen.fire(screen.button(/Hole by hole$/), "onClick");
+    screen.fire(screen.find("Scoring", (n) => n.nodeName === "SELECT" && n.getAttribute("id") === "r1-entry-scoring"), "onChange", { target: { value: "0" } });
     expect(drawn.pad, "CONTROL: the pad holds the pair").toEqual([{ id: "ada", signed: false }, { id: "ben", signed: false }]);
     drawn.pad = null;
     screen.show(entry({ ada: "approved" }, true, "", both));
     expect(drawn.pad, "Ben's pad went with Ada's approval").toEqual([{ id: "ada", signed: true }, { id: "ben", signed: false }]);
     expect(offers("Save scorecard")).toBe(true);
+  });
+
+  it("is drawn as the club holds it, never as this screen first read it", async () => {
+    screen = await pressable(entry({}, true, "", [], { ada: [4, 4, null] }));
+    expect(drawn.strokes, "CONTROL: two holes so far").toEqual([4, 4, null]);
+    // Its last hole was sent, and it was approved, from somewhere else.
+    screen.show(entry({ ada: "approved" }, true, "", [], { ada: [4, 4, 6] }));
+    expect(drawn.strokes).toEqual([4, 4, 6]);
+  });
+
+  it("a reopening that was refused is no longer said once the card is open", async () => {
+    reopenScorecard.mockResolvedValueOnce({ ok: false, error: "zz not now" });
+    screen = await pressable(entry({ ada: "approved" }));
+    tap("Reopen this card");
+    await act(async () => void (await vi.advanceTimersByTimeAsync(NEW_ACT_MS + 50)));
+    await act(async () => tap("Reopen the card"));
+    expect(screen.text(), "CONTROL: the refusal is said").toContain("zz not now");
+    screen.show(entry({}));
+    expect(screen.text()).not.toContain("zz not now");
+  });
+
+  it("the pad is the chosen player's: somebody in no group is not shown the last group's", async () => {
+    screen = await pressable(entry({}, true, "", [{ playerIds: ["ada", "ben"] }]));
+    screen.fire(screen.button(/Hole by hole$/), "onClick");
+    screen.fire(screen.find("Scoring", (n) => n.nodeName === "SELECT" && n.getAttribute("id") === "r1-entry-scoring"), "onChange", { target: { value: "0" } });
+    expect(drawn.pad?.map((p) => p.id), "CONTROL: the pad holds the pair").toEqual(["ada", "ben"]);
+    screen.fire(screen.find("Player", (n) => n.nodeName === "SELECT" && n.getAttribute("id") === "r1-entry-player"), "onChange", { target: { value: "cal" } });
+    expect(drawn.pad?.map((p) => p.id), "the name over the pad and the scores under it are different people's").toEqual(["cal"]);
   });
 });
