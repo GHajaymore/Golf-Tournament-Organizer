@@ -195,6 +195,8 @@ const wait = (ms = 10) => act(async () => void (await vi.advanceTimersByTimeAsyn
 const says = (...how: How[]) => club.next.push(...how);
 const press = async (name: string | RegExp) => {
   phone.press(phone.button(name));
+  // Clear asks first, and its yes is on the line under it (1 Jan 2027).
+  if (name === "Clear") phone.press(phone.button("Clear the match"));
   await wait();
 };
 /** A press with its answer still out, so the next one is made before it comes. */
@@ -340,6 +342,20 @@ describe("a hole tapped on the desk's match card", () => {
     expect(club.held.m1.holes).toEqual(row.screen);
     expect(onScreen()).toEqual(row.screen);
     expect(thereIs(SAVE), "nothing is waiting once it is in").toBe(false);
+  });
+
+  it("Clear asks first: one press sends nothing, and the same place is then Keep", async () => {
+    await open("hole-results", theMatch("m1", { holes: ["A", "B", n, n] }));
+    phone.press(phone.button("Clear"));
+    await wait();
+    expect(phone.text()).toContain("Clear Ann Zz v Ben Yy? Every hole and the result are taken off.");
+    phone.press(phone.button("Keep"));
+    await wait();
+    expect(phone.text()).not.toContain("Every hole and the result are taken off.");
+    expect(sent("clear"), "a press of Clear and a second on the same place cleared the match").toEqual([]);
+    await press("Clear");
+    expect(sent("clear")).toHaveLength(1);
+    expect(thereIs("Clear the match"), "the question outlived its answer").toBe(false);
   });
 
   it("Clear with its answer lost: the card still on the screen may be gone at the club, so it waits and can be sent", async () => {

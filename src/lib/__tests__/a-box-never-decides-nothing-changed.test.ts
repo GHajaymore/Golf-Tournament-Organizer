@@ -211,6 +211,7 @@ const FORMS_JUDGED: Record<string, Record<string, string>> = {
   "src/components/PlaySettings.tsx": { "teeId !== defaultTeeId": STILL_OPEN },
   "src/components/RegistrationClient.tsx": { "v === p.id": WHICH, "rowSaid.at === p.id": WHICH, "linkFor === p.id": WHICH },
   "src/components/ResetPasswordForm.tsx": { "password !== confirm": "the two boxes typed here, not a stored value" },
+  "src/components/RoundApproval.tsx": { "asked === e.id": WHICH },
   "src/components/rounds/RoundsCard.tsx": {
     "JSON.stringify(cutDraft) !== JSON.stringify": "whether closing the line loses a choice: Save sends all the same, and what it is compared with is useStoredFacts's",
     "JSON.stringify(carryDraft) !== JSON.stringify": "the same",

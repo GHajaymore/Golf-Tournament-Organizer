@@ -479,7 +479,11 @@ const isClear = (req: Request) => {
   const body = req.postData() ?? "";
   return body.startsWith(`["${ids.singlesMatch}"`) && !isHoleSave(ids.singlesMatch)(req);
 };
-const clearButton = (page: Page) => page.getByRole("button", { name: "Clear", exact: true });
+/** Clear asks first, on the line under it. */
+const pressClear = async (page: Page) => {
+  await page.getByRole("button", { name: "Clear", exact: true }).click();
+  await page.getByRole("button", { name: "Clear the match", exact: true }).click();
+};
 const hole4ToAilsa = (page: Page) => page.getByRole("button", { name: "Hole 4 to Zz Ailsa", exact: true });
 const hole3Halved = (page: Page) => page.getByRole("button", { name: "Hole 3 halved", exact: true });
 /**
@@ -510,7 +514,7 @@ async function secretaryClears(page: Page, context: BrowserContext, baseURL: str
   await live(hole4ToAilsa(page), "hole 4's button");
 
   const answered = line === "answered" ? page.waitForResponse((r) => isClear(r.request()), { timeout: 30_000 }) : null;
-  await clearButton(page).click();
+  await pressClear(page);
   await expect.poll(() => clears.settled, { timeout: 30_000, message: "Clear's request never left the page: this step did not run" }).toBeGreaterThanOrEqual(1);
   if (answered) await answered;
   const cleared = line !== "never reached the club";
@@ -520,7 +524,7 @@ async function secretaryClears(page: Page, context: BrowserContext, baseURL: str
 /** Clear pressed again, and its whole answer waited for. */
 async function clearAgain(page: Page) {
   const answered = page.waitForResponse((r) => isClear(r.request()), { timeout: 30_000 });
-  await clearButton(page).click();
+  await pressClear(page);
   await answered;
 }
 

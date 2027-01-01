@@ -98,6 +98,7 @@ import { VenuePrompt, type VenueCourse } from "./VenuePrompt";
 import { Icon } from "./Icon";
 import { MicNote } from "./MicNote";
 import { ConcessionBeneath } from "./ConcessionBeneath";
+import { AskedUnder } from "./AskedUnder";
 import { ConfirmButton } from "./ConfirmButton";
 import { DeskConfirmedMatch } from "./DeskConfirmedMatch";
 import { startDictation, type Dictation } from "@/lib/dictation";
@@ -884,6 +885,8 @@ function EntryScreen({
    * fact that there is a choice.
    */
   const [showModes, setShowModes] = useState(false);
+  /** The match whose Clear has been pressed and not yet answered. */
+  const [clearAsked, setClearAsked] = useState("");
 
   /**
    * Which shapes this round's format can actually be written down as.
@@ -3118,12 +3121,26 @@ function EntryScreen({
                   : `Holes won — ${aLabel} ${holesWonA} · ${bLabel} ${holesWonB}`}
             </span>
             <div style={{ display: "flex", gap: 8 }}>
-              <button type="button" className="btn btn-secondary" disabled={shut} onClick={doClear}>
-                Clear
+              <button type="button" className="btn btn-secondary" style={{ minWidth: 76 }} disabled={shut} onClick={() => setClearAsked(clearAsked === active.id ? "" : active.id)}>
+                {clearAsked === active.id ? "Keep" : "Clear"}
               </button>
               <Link className="btn btn-primary" href="/leaderboard">
                 <Icon name="ranking" /> Leaderboard
               </Link>
+            </div>
+            {/* Its room is kept once it has been asked: a page scrolled to its end that grows shorter pulls the card down. */}
+            <div key={`asked-${active.id}`} style={{ flexBasis: "100%" }} ref={(el) => { if (el) el.style.minHeight = `${el.offsetHeight}px`; }}>
+              {clearAsked === active.id && (
+                <AskedUnder
+                  says={`Clear ${versusOf(active)}? Every hole and the result are taken off.`}
+                  yes="Clear the match"
+                  off={shut}
+                  onYes={() => {
+                    setClearAsked("");
+                    doClear();
+                  }}
+                />
+              )}
             </div>
             {noteAt === "foot" && <div style={{ flexBasis: "100%" }}>{statusLine}</div>}
           </div>

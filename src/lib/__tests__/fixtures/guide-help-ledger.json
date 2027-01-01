@@ -1095,7 +1095,7 @@
 {"k":"guide:wrongscore:steps:open score entry, choose the round and the","t":"open score entry, choose the round and the player, and look at the hole the player means. compare it with thei","w":29},
 {"k":"guide:wrongscore:steps:press reopen on the approved card.","t":"press reopen on the approved card.","w":6},
 {"k":"guide:wrongscore:steps:change the hole and press save scorecard.","t":"change the hole and press save scorecard.","w":7},
-{"k":"guide:wrongscore:steps:approve it again with approve n clean cards,","t":"approve it again with approve n clean cards, or approve anyway from needs attention. only an approved card is ","w":21},
+{"k":"guide:wrongscore:steps:approve it again with approve n clean cards,","t":"approve it again with approve n clean cards, or approve anyway from needs attention. only an approved card is ","w":38},
 {"k":"guide:wrongscore:steps:look at the leaderboard. the player's total and","t":"look at the leaderboard. the player's total and place have moved, and so has everyone who was level with them.","w":20},
 {"k":"guide:wrongscore:h:if the results are already final","t":"if the results are already final","w":6},
 {"k":"guide:wrongscore:steps:on the dashboard, press reopen tournament and confirm.","t":"on the dashboard, press reopen tournament and confirm. score entry is read-only while the tournament is comple","w":24},
@@ -1543,7 +1543,7 @@
 {"k":"guide:start:steps:the file is read as your club's system","t":"the file is read as your club's system writes it: separated by commas, semicolons or tabs, with a handicap wri","w":562},
 {"k":"guide:field:steps:an entry file is read as your club's","t":"an entry file is read as your club's system writes it, the same as on members: separated by commas, semicolons","w":230},
 {"k":"help:sign:not signed when the round is","t":"not signed when the round is closed? it counts as it stands.","w":12},
-{"k":"guide:day:steps:work through needs attention with approve anyway where","t":"work through needs attention with approve anyway where right. you can approve a card that has no score on a ho","w":110},
+{"k":"guide:day:steps:work through needs attention with approve anyway where","t":"work through needs attention with approve anyway where right. you can approve a card that has no score on a ho","w":158},
 {"k":"guide:day:steps:many cards to put in: enter them one","t":"many cards to put in: enter them one at a time here, or let players keep and certify their own on a phone. one","w":60},
 {"k":"guide:special:steps:copied a league that had a final? its","t":"copied a league that had a final? its week comes over as an ordinary week that counts in the table. delete it ","w":28},
 {"k":"guide:trouble:list:many cards. enter them one at a time.","t":"many cards. enter them one at a time. on a round where each player has a card, one you type waits under needs ","w":31},
@@ -1559,5 +1559,6 @@
 {"k":"redesign:events:startevent:p:under the four lines are two more ways","t":"under the four lines are two more ways on. start from a template opens the list of ready-made events: a team c","w":138},
 {"k":"redesign:rounds:rounds:p:a course whose card nobody has checked is","t":"a course whose card nobody has checked is said on this screen, with the way to check it. it stops nothing: che","w":37},
 {"k":"redesign:rounds:rounds:p:close round 1, wherever you press it, opens","t":"close round 1, wherever you press it, opens the line that closes that round, on that round, even when a later ","w":52},
-{"k":"redesign:rounds:rounds:p:where rounds have no day yet, the days","t":"where rounds have no day yet, the days line says how many and gives them all one at once: the first day and ho","w":41}
+{"k":"redesign:rounds:rounds:p:where rounds have no day yet, the days","t":"where rounds have no day yet, the days line says how many and gives them all one at once: the first day and ho","w":41},
+{"k":"guide:wrongscore:steps:it asks first, because prizes already given on","t":"it asks first, because prizes already given on these scores are taken back. press reopen the card. the card st","w":26}
 ]

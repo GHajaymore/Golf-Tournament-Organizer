@@ -5,6 +5,7 @@ import { ceilingOf } from "./journey-budgets";
 import { statusFixture, cardsIn, prisma, type StatusFixture } from "./status-fixture";
 import { statusCard } from "./end-early";
 import { live } from "./live";
+import { rowOf } from "./short-cards";
 import { clubToday } from "../src/lib/domain/club-clock";
 
 /**
@@ -142,7 +143,9 @@ test("J8 secretary-run-day: two paper cards in, Round 1 closed", async ({ browse
       const row = page.getByRole("button", { name: "Approve anyway" }).locator("xpath=..").filter({ hasText: names.get(p.id)! });
       await expect(row, `${names.get(p.id)}'s saved card is not offered for approval`).toBeVisible({ timeout: 20_000 });
       await walk.press(row.getByRole("button", { name: "Approve anyway" }), `“Approve anyway” (${names.get(p.id)}'s typed card)`);
-      await expect(page.getByText(`Approved ${names.get(p.id)}'s card individually.`), "the card was not approved").toBeVisible({ timeout: 20_000 });
+      // Said in the row that was pressed, under the name.
+      const panel = page.locator(".card").filter({ has: page.locator(".card-title", { hasText: /^Approve this round$/ }) }).last();
+      await expect(rowOf(panel, names.get(p.id)!).getByText("Approved", { exact: true }), "the card was not approved").toBeVisible({ timeout: 20_000 });
     }
 
     // 3. Back to the home, where every card in asks for the round to be closed; the press and its confirm.

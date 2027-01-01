@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, it, expect, vi } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 
 /** What the server answers a create with, what it was sent, and whether the page was read again. */
@@ -121,6 +121,8 @@ describe("the create: one card of four lines, each already answered with its sou
   });
 
   it("Home's comes in a file of its own, and the server draws the same form word for word: nothing appears late or jumps", async () => {
+    // The server's drawing waits on the real clock.
+    vi.useRealTimers();
     const html = await drawnWhole(<HomesCreateEvent door="home" contexts={[ctx()]} />);
     expect(html).toContain('data-create-event="home"');
     expect(html, "not live until the page has it").toContain('data-create-live="false"');
@@ -198,9 +200,12 @@ describe("the create: one card of four lines, each already answered with its sou
 });
 
 let drawn: Awaited<ReturnType<typeof pressable>> | null = null;
+// Create stands where a line's Save stood a moment ago, and takes nothing for a second: `press` waits it out on this clock.
+beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }));
 afterEach(() => {
   drawn?.close();
   drawn = null;
+  vi.useRealTimers();
   Object.assign(server, { answer: { ok: true }, sent: [], refreshed: 0 });
 });
 /** The card as a person presses it. */

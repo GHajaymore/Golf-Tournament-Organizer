@@ -269,6 +269,7 @@ test("the committee types a result, has it disputed, confirms it, reopens it and
 
   await test.step("a confirmed result cannot be cleared, and the screen says so where the press was", async () => {
     await page.getByRole("button", { name: "Clear", exact: true }).click();
+    await page.getByRole("button", { name: "Clear the match", exact: true }).click();
     const refused = page.getByText("That result has been confirmed. An organizer has to reopen it before it can be cleared.");
     await expect(refused).toBeVisible({ timeout: 20_000 });
     await expect(refused, "the refusal is not on screen where Clear was pressed").toBeInViewport();
@@ -297,6 +298,7 @@ test("the committee types a result, has it disputed, confirms it, reopens it and
     // a person waits for the card to stop saying it is signed off, and so does this.
     await expect(signedOff, "after Reopen the card still says it is signed off").toHaveCount(0, { timeout: 20_000 });
     await page.getByRole("button", { name: "Clear", exact: true }).click();
+    await page.getByRole("button", { name: "Clear the match", exact: true }).click();
     // Clear is not optimistic: the holes-won line reads 0 · 0 only once clearMatch has returned ok. A press
     // that never reached its handler, a refusal and a thrown action all leave the card as it was, so this
     // claims no cause: it quotes what the status line said and leaves the cause to that and the trace.
@@ -339,12 +341,12 @@ test("the organizer reopens an approved card and clears one player's scores, and
   await test.step("an approved card is reopened, and only that one", async () => {
     await page.getByText(/^Approved \(2\)$/).click();
     const ailsaRow = page.locator("details div", { hasText: "Zz Ailsa" }).last();
-    await live(ailsaRow.getByRole("button", { name: "Reopen" }), "Reopen");
-    await ailsaRow.getByRole("button", { name: "Reopen" }).click();
-    await expect(page.getByText("Reopened Zz Ailsa's card.")).toBeVisible({ timeout: 20_000 });
-    // "Needs attention" opens above Clear scores a moment after the words: pressed in that gap, the button slid from under the press
-    // (nightly 53079641298, Firefox). A person sees the card move to its new list; so does this.
-    await expect(page.getByText(/^Approved \(1\)$/), "the reopened card is still listed as approved").toBeVisible({ timeout: 20_000 });
+    await live(ailsaRow.getByRole("button", { name: "Reopen", exact: true }), "Reopen");
+    await ailsaRow.getByRole("button", { name: "Reopen", exact: true }).click();
+    await ailsaRow.getByRole("button", { name: "Reopen the card", exact: true }).click();
+    // Offered again in her own row, which stays where it is: nothing opens above Clear scores any more.
+    await expect(ailsaRow.getByRole("button", { name: "Approve again", exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText(/^Approved \(1\)$/), "the reopened card is still counted as approved").toBeVisible({ timeout: 20_000 });
     await expect.poll(async () => (await card(ids.ailsa))?.status, { message: "the card was not reopened" }).toBe("entered");
     expect((await card(ids.bram))?.status, "the other card was reopened too").toBe("approved");
   });
@@ -364,13 +366,12 @@ test("the organizer reopens an approved card and clears one player's scores, and
     await page.goto(`/entry?round=${ids.medal}&bust=${Date.now()}`);
     await page.getByText(/^Approved \(1\)$/).click();
     const bramRow = page.locator("details div", { hasText: "Zz Bram" }).last();
-    await live(bramRow.getByRole("button", { name: "Reopen" }), "Reopen");
-    await bramRow.getByRole("button", { name: "Reopen" }).click();
+    await live(bramRow.getByRole("button", { name: "Reopen", exact: true }), "Reopen");
+    await bramRow.getByRole("button", { name: "Reopen", exact: true }).click();
+    await bramRow.getByRole("button", { name: "Reopen the card", exact: true }).click();
     await expect.poll(async () => (await card(ids.bram))?.status, { message: "Zz Bram's card was not reopened" }).toBe("entered");
-    // The page moves when the answer lands, not when the club has it: Clear scores, pressed in that gap, slid from under the press
-    // (nightly 51647170760, Firefox at 320 px). So this waits for the words, as the first Reopen above does.
-    await expect(page.getByText("Reopened Zz Bram's card.")).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByText(/^Approved \(1\)$/), "the reopened card is still listed as approved").toHaveCount(0, { timeout: 20_000 });
+    await expect(bramRow.getByRole("button", { name: "Approve again", exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText(/^Approved \(0\)$/), "the reopened card is still counted as approved").toBeVisible({ timeout: 20_000 });
     await page.getByRole("button", { name: /Clear scores/ }).click();
     await page.getByRole("checkbox", { name: "Zz Bram" }).check();
     await page.getByRole("button", { name: "Clear 1 selected" }).click();
