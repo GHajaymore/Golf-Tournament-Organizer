@@ -445,6 +445,22 @@ describe("the server's one question", () => {
     expect(roundCloseCheck({ ...nothingToAsk, noCard: { names: ["Casey Lund"], costs: "place" }, disputed: 1 })).toHaveProperty("refuse");
   });
 
+  it("names a side as it names a player, once, and a side whose card is not whole behind it (Golf, 1 Jan 2027)", () => {
+    const asks = (names: string[], short: { name: string; holes: number }[], over: { costs?: "place" | ""; points?: boolean } = {}) =>
+      closeAsks("", roundCloseCheck({ ...nothingToAsk, noCard: { names, costs: over.costs ?? "place", sides: { short, points: over.points ?? false } } }));
+    expect(asks(["zz Heath A"], [])).toBe("zz Heath A has no card for Round 1, so that side will have no place in it. Close Round 1 anyway?");
+    expect(asks(["zz Heath A", "zz Heath B"], [])).toBe("zz Heath A and zz Heath B have no card for Round 1, so those sides will have no place in it. Close Round 1 anyway?");
+    expect(asks(["A", "B", "C", "D", "E"], [])).toBe("5 sides have no card for Round 1, so those sides will have no place in it. Close Round 1 anyway?");
+    expect(asks(["zz Heath A"], [], { costs: "" })).toBe("zz Heath A has no card for Round 1. Close Round 1 anyway?");
+    expect(asks([], [{ name: "zz Heath C", holes: 14 }])).toBe("zz Heath C has 14 holes in, so that side has no total for Round 1. Close Round 1 anyway?");
+    expect(asks([], [{ name: "zz Heath C", holes: 1 }], { points: true })).toBe("zz Heath C has 1 hole in, so each hole without a score counts 0 points. Close Round 1 anyway?");
+    expect(asks([], ["A", "B", "C", "D"].map((name) => ({ name, holes: 9 })))).toBe("4 sides have holes with no score, so those sides have no total for Round 1. Close Round 1 anyway?");
+    expect(asks(["zz Heath A"], [{ name: "zz Heath C", holes: 14 }])).toBe(
+      "zz Heath A has no card for Round 1, so that side will have no place in it. zz Heath C has 14 holes in, so that side has no total for Round 1. Close Round 1 anyway?",
+    );
+    expect(asks([], []), "CONTROL: every side is in, and something is asked").toBe("");
+  });
+
   it("a refusal is not a question: nothing of it can be agreed to", () => {
     const refused = roundCloseCheck({ ...nothingToAsk, disputed: 1 });
     expect(refused).toHaveProperty("refuse");
