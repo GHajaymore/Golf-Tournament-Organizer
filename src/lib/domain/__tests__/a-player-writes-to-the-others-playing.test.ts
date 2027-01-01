@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { mayWriteTo, cannotWriteWords, deskOf, visibleScopes, canPostToScope, scopeKey, type MembershipContext } from "@/lib/domain/messaging";
+import { mayWriteTo, cannotWriteWords, visibleScopes, canPostToScope, scopeKey, type MembershipContext } from "@/lib/domain/messaging";
 import { readSource } from "@/lib/__tests__/source";
 
 /**
@@ -12,7 +12,7 @@ import { readSource } from "@/lib/__tests__/source";
  *   | organizer                   | yes       | yes     | yes        | yes       | yes          |
  *   | assistant                   | yes       | yes     | yes        | yes       | yes          |
  *   | player, confirmed entry     | yes       | no      | no         | no        | no           |
- *   | player, waiting             | no        | no      | no         | no        | no           |
+ *   | player, entry waiting       | no        | no      | no         | no        | no           |
  *   | player, left the field      | no        | no      | no         | no        | no           |
  *   | member of the club, no entry| no        | no      | no         | no        | no           |
  */
@@ -20,19 +20,20 @@ import { readSource } from "@/lib/__tests__/source";
 const STATES = ["confirmed", "pending", "waitlisted", "withdrawn", "disqualified"] as const;
 const FIELD = STATES.map((status) => ({ id: `zz-${status}`, status }));
 
-type Writer = Pick<MembershipContext, "role" | "playerId" | "leftPlayerId" | "waitingPlayerId">;
+type Writer = Pick<MembershipContext, "role" | "playerId" | "leftPlayerId">;
 const WRITERS: [string, Writer, string][] = [
   ["organizer", { role: "admin", playerId: null }, "YYYYY"],
   ["organizer who also plays", { role: "admin", playerId: "zz-own" }, "YYYYY"],
-  ["organizer whose own entry waits", { role: "admin", playerId: null, waitingPlayerId: "zz-own" }, "YYYYY"],
+  ["organizer whose own entry has left the field", { role: "admin", playerId: null, leftPlayerId: "zz-own" }, "YYYYY"],
   ["assistant", { role: "assistant", playerId: null }, "YYYYY"],
   ["player, confirmed entry", { role: "player", playerId: "zz-own" }, "Y...."],
-  ["player, waiting", { role: "player", playerId: null, waitingPlayerId: "zz-own" }, "....."],
   ["player, left the field", { role: "player", playerId: null, leftPlayerId: "zz-own" }, "....."],
-  ["member of the club, no entry", { role: "player", playerId: null }, "....."],
+  // An entry that waits is not in the context at all: the same row as no entry.
+  ["player whose entry waits, or a member of the club with no entry", { role: "player", playerId: null }, "....."],
 ];
 
-const ONCE_CONFIRMED = "You can write to other players once your entry is confirmed.";
+const ONCE_CONFIRMED = "You can write to other players once you have a confirmed entry in this event.";
+const LEFT = "You're not playing in this event now, so you can read this but not post. Ask the organizer if that is wrong.";
 
 describe("who a person may start a conversation with", () => {
   it.each(WRITERS)("%s", (_name, writer, row) => {
@@ -53,19 +54,14 @@ describe("who a person may start a conversation with", () => {
 });
 
 describe("the words for somebody who is offered nobody", () => {
-  it("says when, and names the organizer only to somebody who has that line", () => {
-    expect(cannotWriteWords({ role: "player", playerId: null, waitingPlayerId: "zz-own" })).toBe(`${ONCE_CONFIRMED} You can message the organizer now.`);
+  it("says when, in one sentence true for an entry that waits and for no entry, and does not name the organizer", () => {
     expect(cannotWriteWords({ role: "player", playerId: null })).toBe(ONCE_CONFIRMED);
+    expect(ONCE_CONFIRMED).not.toMatch(/organi[sz]er/i);
+    expect(ONCE_CONFIRMED).not.toContain("your entry");
   });
 
   it("somebody who has left the field is given the sentence they are given everywhere else", () => {
-    expect(cannotWriteWords({ role: "player", playerId: null, leftPlayerId: "zz-own" })).toBe(
-      "You're not playing in this event now, so you can read this but not post. Ask the organizer if that is wrong.",
-    );
-  });
-
-  it("an entry that waits speaks before one that left: it is the one that can still be confirmed", () => {
-    expect(cannotWriteWords({ role: "player", playerId: null, leftPlayerId: "zz-old", waitingPlayerId: "zz-new" })).toContain(ONCE_CONFIRMED);
+    expect(cannotWriteWords({ role: "player", playerId: null, leftPlayerId: "zz-own" })).toBe(LEFT);
   });
 
   it.each(WRITERS)("%s: there are words exactly when the whole field is refused", (_name, writer, row) => {
@@ -93,20 +89,33 @@ describe("the line to the organizer", () => {
     ...over,
   });
 
-  it("is the entry's own: in the field first, then left it, then waiting; nobody's for somebody with no entry", () => {
-    expect(deskOf({ playerId: "zz-in", leftPlayerId: null, waitingPlayerId: null })).toBe("zz-in");
-    expect(deskOf({ playerId: null, leftPlayerId: "zz-left", waitingPlayerId: "zz-waiting" })).toBe("zz-left");
-    expect(deskOf({ playerId: null, waitingPlayerId: "zz-waiting" })).toBe("zz-waiting");
-    expect(deskOf({ playerId: null })).toBeNull();
+  it("belongs to an entry in the field or one that has left it; somebody with neither has none", () => {
+    expect(visibleScopes(ctx({ playerId: "zz-in" }))).toContain(scopeKey("desk", "zz-in"));
+    const left = ctx({ leftPlayerId: "zz-left" });
+    expect(visibleScopes(left)).toContain(scopeKey("desk", "zz-left"));
+    expect(canPostToScope(left, scopeKey("desk", "zz-left"))).toBe(true);
+    // An entry that waits, and no entry: nothing of the event's, and no line, their own entry's included.
+    expect(visibleScopes(ctx({}))).toEqual([]);
+    expect(canPostToScope(ctx({}), scopeKey("desk", "zz-cal"))).toBe(false);
+  });
+});
+
+describe("each Messages page says the words, once, to everybody the rule gives nobody", () => {
+  const PAGES: [string, string[]][] = [
+    ["the player's app", ["src", "app", "(player)", "me", "messages", "page.tsx"]],
+    ["the console", ["src", "app", "(app)", "messages", "page.tsx"]],
+  ];
+  it.each(PAGES)("%s", (_name, path) => {
+    const page = readSource(...path);
+    expect(page.split("cannotWriteWords(ctx) ||").length - 1, "the sub-heading does not ask the words").toBe(1);
+    expect(page, "somebody who has left the field is kept the old sub-heading").not.toMatch(/leftPlayerId\s*&&\s*cannotWriteWords/);
   });
 
-  it("somebody waiting has that line and nothing else of the event's", () => {
-    const waiting = ctx({ waitingPlayerId: "zz-cal" });
-    expect(visibleScopes(waiting)).toEqual([scopeKey("desk", "zz-cal")]);
-    expect(canPostToScope(waiting, scopeKey("desk", "zz-cal"))).toBe(true);
-    // CONTROL: without the entry there is no line, and another entry's line is never theirs.
-    expect(visibleScopes(ctx({}))).toEqual([]);
-    expect(canPostToScope(waiting, scopeKey("desk", "zz-ann"))).toBe(false);
+  it("New message is drawn only with somewhere to post or somebody to pick, and the empty list does not say to start one", () => {
+    const client = readSource("src", "components", "MessagesClient.tsx");
+    expect(client).toContain("const canStart = composable.length > 0 || people.length > 0;");
+    expect(client).toMatch(/\{canStart && \(\s*<button[^>]*>\s*<Icon name="plus" \/> New message/);
+    expect(client).toContain('No conversations yet{canStart ?');
   });
 });
 

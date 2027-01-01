@@ -42,7 +42,6 @@ import {
   mutedWordsFor,
   mayWriteTo,
   cannotWriteWords,
-  deskOf,
   MUTED_WORDS,
   type MembershipContext,
   type ScopeKey,
@@ -50,11 +49,11 @@ import {
 } from "@/lib/domain/messaging";
 import { isGuest } from "@/lib/domain/entry-standing";
 import type { GuestIdentity } from "@/lib/domain/player-link";
-import { hasLeftTheField } from "@/lib/domain/left-the-field";
+import { LEFT_THE_FIELD } from "@/lib/domain/left-the-field";
 import { myPlayerIds, myPlayerIdsFor } from "@/lib/services/me";
 
 /** The words a muted guest is given where they tried to post (S8); the rule is `mutedWordsFor`. */
-export { MUTED_WORDS, deskOf, cannotWriteWords };
+export { MUTED_WORDS, cannotWriteWords };
 
 /**
  * Reading and writing conversations.
@@ -116,11 +115,11 @@ export async function membershipFor(viewer: MessagingViewer, eventId: string): P
   if (!event) return null;
 
   // WHO THIS IS IN THE FIELD is `myPlayerIds`, the one answer every player door asks: a confirmed entry. An entry that has
-  // left the field keeps the notices only (`leftPlayerId`); one waiting is in nothing yet but its line to the organizer (`waitingPlayerId`).
+  // left the field keeps the notices only (`leftPlayerId`); one waiting for approval is in nothing yet, as a waiting guest is.
   const mine = [...(await myPlayerIds(eventId, key))];
-  const [player, others, member, directs] = await Promise.all([
+  const [player, left, member, directs] = await Promise.all([
     mine.length ? prisma.player.findFirst({ where: { id: { in: mine }, eventId }, orderBy: { id: "asc" }, select: { id: true, groupId: true } }) : null,
-    mine.length ? ([] as { id: string; status: string }[]) : prisma.player.findMany({ where: { eventId, ...byAddress(key), status: { not: "confirmed" } }, orderBy: { id: "asc" }, select: { id: true, status: true } }),
+    mine.length ? null : prisma.player.findFirst({ where: { eventId, ...byAddress(key), status: { in: LEFT_THE_FIELD } }, select: { id: true } }),
     prisma.member.findFirst({
       where: { organizationId: event.organizationId, email: { equals: key, mode: "insensitive" } },
       select: { id: true },
@@ -135,7 +134,6 @@ export async function membershipFor(viewer: MessagingViewer, eventId: string): P
       select: { thread: { select: { scopeKey: true } } },
     }),
   ]);
-  const left = others.find((p) => hasLeftTheField(p.status));
 
   return contextFrom({
     event,
@@ -146,7 +144,6 @@ export async function membershipFor(viewer: MessagingViewer, eventId: string): P
     muted: false,
     player,
     leftPlayerId: left?.id ?? null,
-    waitingPlayerId: others.find((p) => !hasLeftTheField(p.status))?.id ?? null,
     onRoster: !!member || !!player || !!left || role !== "player",
     directs,
   });
@@ -186,7 +183,6 @@ async function contextFrom(f: {
   muted: boolean;
   player: { id: string; groupId: string | null } | null;
   leftPlayerId: string | null;
-  waitingPlayerId?: string | null;
   onRoster: boolean;
   directs: { thread: { scopeKey: string } }[];
 }): Promise<MembershipContext> {
@@ -301,7 +297,6 @@ async function contextFrom(f: {
     eventId,
     playerId,
     leftPlayerId: f.leftPlayerId,
-    waitingPlayerId: f.waitingPlayerId ?? null,
     onRoster: f.onRoster,
     groupIds: player?.groupId ? [player.groupId] : [],
     stageIds,

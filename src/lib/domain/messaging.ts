@@ -194,8 +194,6 @@ export interface MembershipContext {
    * (ruled 14 Dec). Never set beside `playerId`.
    */
   leftPlayerId?: string | null;
-  /** Their entry while it waits (for approval, or on the waiting list) and they have no confirmed one: their own line to the organizer, nothing else. */
-  waitingPlayerId?: string | null;
   /** Whether they are on the club roster at all. */
   onRoster: boolean;
   /**
@@ -263,11 +261,6 @@ export function teeGroupId(stageId: string, groupName: string): string {
   return `${stageId}#${groupName}`;
 }
 
-/** The entry whose line to the organizer is this person's: in the field, left it, or waiting. Null for somebody with no entry. */
-export function deskOf(ctx: Pick<MembershipContext, "playerId" | "leftPlayerId" | "waitingPlayerId">): string | null {
-  return ctx.playerId ?? ctx.leftPlayerId ?? ctx.waitingPlayerId ?? null;
-}
-
 /**
  * WHO A PERSON MAY START A CONVERSATION WITH, of these entries (Golf Product Lead, 1 Jan 2027). The ONE rule: the list
  * (`messageableField`) and the press (`openDirectThreadWithPlayers`) both ask it. The organizer and assistants: every
@@ -324,8 +317,8 @@ export function visibleScopes(ctx: MembershipContext): ScopeKey[] {
   for (const id of ctx.matchIds) keys.push(scopeKey("match", id));
   for (const id of ctx.directThreadIds) keys.push(scopeKey("direct", id));
   // Message the organizer: a player in the field reads their own desk.
-  // So does one who has left it, or whose entry waits: the line they are told to ask on ("Ask the organizer if that is wrong").
-  const desk = deskOf(ctx);
+  // So does one who has left it: the line they are told to ask on ("Ask the organizer if that is wrong").
+  const desk = ctx.playerId ?? ctx.leftPlayerId;
   if (desk) keys.push(scopeKey("desk", desk));
 
   /**
@@ -395,12 +388,11 @@ export const MUTED_WORDS = "Your organizer has turned off your posts here. You c
 export const LEFT_THE_FIELD_WORDS =
   "You're not playing in this event now, so you can read this but not post. Ask the organizer if that is wrong.";
 
-/** Said to a player with no confirmed entry where they would pick one. */
-export const WRITE_ONCE_CONFIRMED_WORDS = "You can write to other players once your entry is confirmed.";
-/** Why `mayWriteTo` gives this person nobody, in words ("" for staff and a player in the field); the organizer is named only to somebody who has that line. */
-export function cannotWriteWords(ctx: Pick<MembershipContext, "role" | "playerId" | "leftPlayerId" | "waitingPlayerId">): string {
+/** Said to a player with no confirmed entry (one that waits, or none) where they would pick somebody. */
+export const WRITE_ONCE_CONFIRMED_WORDS = "You can write to other players once you have a confirmed entry in this event.";
+/** Why `mayWriteTo` gives this person nobody, in words ("" for staff and a player in the field). */
+export function cannotWriteWords(ctx: Pick<MembershipContext, "role" | "playerId" | "leftPlayerId">): string {
   if (ctx.role !== "player" || ctx.playerId) return "";
-  if (ctx.waitingPlayerId) return `${WRITE_ONCE_CONFIRMED_WORDS} You can message the organizer now.`;
   return ctx.leftPlayerId ? LEFT_THE_FIELD_WORDS : WRITE_ONCE_CONFIRMED_WORDS;
 }
 

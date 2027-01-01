@@ -79,7 +79,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
     : false;
   const talkingNote = isStaff
     ? staffReachNote(ctx.orgNoun, hasCup)
-    : (!ctx.leftPlayerId && cannotWriteWords(ctx)) || "Your group, your flight, your match, and anyone in the field.";
+    : cannotWriteWords(ctx) || "Your group, your flight, your match, and anyone in the field.";
 
   // Switched off: today's page, before `?tab=` is read.
   if (announcementsPlace(shown.has("messages")) !== "messages") {

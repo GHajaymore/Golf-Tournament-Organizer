@@ -6,17 +6,19 @@ import { watchPageErrors } from "./page-errors";
  * A PLAYER WRITES TO THE OTHERS PLAYING (Golf Product Lead, 1 Jan 2027).
  *
  * In Messages a player with a confirmed entry is offered the other confirmed players, and writes to one. Somebody whose
- * entry is waiting for approval is offered nobody: they have their own line to the organizer, and the page says so once.
+ * entry is waiting for approval is offered nobody, and the page says when they can, once.
  *
  * Pressed as the two people who would, on a phone each:
  *
  *   the player   opens Messages, presses New message, is offered the other player and not the one who is waiting,
  *                and writes to him (the control: the list and the press still work)
- *   the one waiting   opens Messages, reads the sentence once, is drawn no list of people, presses Message the
- *                organizer and writes; and the player's own request, sent again from this phone, is refused in words
+ *   the one waiting   opens Messages, reads the sentence once, and is drawn no New message, no line to the organizer
+ *                and no list of people, in the player's app and in the console; a request for a player made from
+ *                this phone is refused in words; then his entry is withdrawn, and he reads the sentence somebody
+ *                who has left the field is given everywhere else, with his line to the organizer
  *
  * Read back from the database at each step. Actions pressed: startDirectThread (as the player, and as the one
- * waiting), sendMessage (the one waiting, to the organizer).
+ * waiting).
  *
  * Fixture facts are read from the fixture. Service workers are blocked in both contexts. Memory: two browser
  * contexts, one page each, about 400 MB. One project: a conversation is not a layout.
@@ -29,10 +31,11 @@ const ZONE = "UTC";
 const MARK = "zz-writes-field-spec";
 const WAITING = "Cal Thistlewick";
 const WAITING_EMAIL = `${MARK}-waiting@example.invalid`;
-const SENTENCE = "You can write to other players once your entry is confirmed. You can message the organizer now.";
+const SENTENCE = "You can write to other players once you have a confirmed entry in this event.";
+const LEFT = "You're not playing in this event now, so you can read this but not post. Ask the organizer if that is wrong.";
+const ORGANIZER_LINE = /^Message the organi[sz]er$/;
 const STAMP = Date.now().toString(36);
 const TO_A_PLAYER = `zz Nine holes on Friday? (${STAMP})`;
-const TO_THE_ORGANIZER = `zz Am I in for Saturday? (${STAMP})`;
 
 async function phone(browser: Browser, testInfo: TestInfo, baseURL: string, session: string, eventId: string) {
   const context = await browser.newContext({ ...testInfo.project.use, baseURL, serviceWorkers: "block", storageState: { cookies: [], origins: [] } });
@@ -40,11 +43,11 @@ async function phone(browser: Browser, testInfo: TestInfo, baseURL: string, sess
   return context;
 }
 
-/** Messages in the player's app, drawn, with the one-time notice about data rates put away if it is up. */
-async function inbox(page: Page) {
+/** Messages in the player's app, drawn (`ready` is a button this person is drawn), with the one-time notice about data rates put away if it is up. */
+async function inbox(page: Page, ready = "New message") {
   await page.goto(`/me/messages?bust=${Date.now()}`);
   const main = page.locator("main");
-  await expect(main.getByRole("button", { name: "New message" }), "Messages has not drawn New message").toBeEnabled({ timeout: 30_000 });
+  await expect(main.getByRole("button", { name: ready }), `Messages has not drawn ${ready}`).toBeEnabled({ timeout: 30_000 });
   expect(new URL(page.url()).pathname, "Messages was not opened").toBe("/me/messages");
   const gotIt = page.getByRole("button", { name: "Got it" });
   if (await gotIt.count()) await gotIt.click();
@@ -80,7 +83,7 @@ test.describe("a player writes to the others playing", () => {
     }
   });
 
-  test("a confirmed player writes to another; somebody waiting for approval has the organizer, no list, and a request of their own is refused in words", async ({ browser, baseURL }, testInfo) => {
+  test("a confirmed player writes to another; somebody waiting for approval is told when, is drawn nothing to press, and a request of their own is refused in words", async ({ browser, baseURL }, testInfo) => {
     test.skip(testInfo.project.name !== "phone", "one project: a conversation is not a layout");
     test.setTimeout(240_000);
     const errors: string[] = [];
@@ -92,7 +95,7 @@ test.describe("a player writes to the others playing", () => {
       watchPageErrors(she, errors, "player");
       watchPageErrors(he, errors, "waiting");
 
-      /** What her phone sent when she wrote to the other player: sent again below, from his. */
+      /** What her phone asked when she wrote to the other player: his phone asks the same below. */
       let request = { headers: {} as Record<string, string>, body: "" };
 
       await test.step("CONTROL: the player is offered the other player, not the one waiting, and writes to him", async () => {
@@ -123,41 +126,52 @@ test.describe("a player writes to the others playing", () => {
           .toBe(player.email);
       });
 
-      await test.step("the one waiting reads the sentence once, and is drawn no list of people", async () => {
-        const main = await inbox(he);
-        await expect(main.getByText(SENTENCE, { exact: true }), "the page does not say who he can write to, once").toHaveCount(1);
-        await expect(main.getByRole("button", { name: /^Message the organi[sz]er$/ }), "he has no line to the organizer").toBeVisible();
-        await main.getByRole("button", { name: "New message" }).click();
-        const group = main.getByLabel("Send to a group");
-        await expect(group, "New message did not open its card").toBeVisible({ timeout: 20_000 });
-        await expect(main.getByRole("combobox", { name: "…or send to one person" }), "an empty list of people is drawn").toHaveCount(0);
-        await expect(group.locator("option"), "he can write somewhere other than to the organizer").toHaveCount(1);
+      await test.step("the one waiting reads the sentence once, and is drawn no New message, no line to the organizer and no list", async () => {
+        // Message settings is drawn for everybody: once it can be pressed the page is live, and what is absent is absent.
+        const main = await inbox(he, "Message settings");
+        await expect(main.getByText(SENTENCE, { exact: true }), "the page does not say when he can write to players, once").toHaveCount(1);
+        await expect(main.getByRole("button", { name: "New message" }), "New message is drawn with nothing to choose").toHaveCount(0);
+        await expect(main.getByRole("button", { name: ORGANIZER_LINE }), "an entry that waits has a line to the organizer").toHaveCount(0);
+        await expect(main.getByRole("combobox"), "a list to pick from is drawn").toHaveCount(0);
+        await expect(main.getByText("start one above"), "he is told to start a conversation he cannot start").toHaveCount(0);
         await expect(main.getByText(other.name), "a player's name is on his screen").toHaveCount(0);
-        await expect(main.getByText(SENTENCE, { exact: true }), "the sentence is said twice").toHaveCount(1);
       });
 
-      await test.step("he writes to the organizer on his own line", async () => {
-        await he.locator("main").getByRole("button", { name: /^Message the organi[sz]er$/ }).click();
-        await he.locator("main").getByPlaceholder("Message…").fill(TO_THE_ORGANIZER);
-        await he.locator("main").getByRole("button", { name: "Send", exact: true }).click();
-        await expect(he.locator("[data-authored]").filter({ hasText: TO_THE_ORGANIZER }), "he is not shown what he wrote").toBeVisible({ timeout: 20_000 });
-        await expect
-          .poll(async () => (await prisma.message.findFirst({ where: { body: TO_THE_ORGANIZER }, select: { thread: { select: { scopeKey: true } } } }))?.thread.scopeKey ?? "", { timeout: 20_000 })
-          .toBe(`desk:${waitingId}`);
+      await test.step("the console's Messages says the same to him, once", async () => {
+        await he.goto(`/messages?bust=${Date.now()}`);
+        await expect(he.getByRole("button", { name: "Message settings" }), "the console's Messages has not drawn").toBeEnabled({ timeout: 30_000 });
+        expect(new URL(he.url()).pathname, "the console's Messages was not opened").toBe("/messages");
+        await expect(he.getByText(SENTENCE, { exact: true }), "the console does not say when he can write to players, once").toHaveCount(1);
+        await expect(he.getByText("anyone in the field"), "the console tells him he can write to anyone in the field").toHaveCount(0);
+        await expect(he.getByRole("button", { name: "New message" }), "New message is drawn with nothing to choose").toHaveCount(0);
+        await expect(he.getByText(other.name), "a player's name is on his screen").toHaveCount(0);
       });
 
-      await test.step("her request, sent again from his phone, is refused in words and nothing is made", async () => {
+      await test.step("a request for a player made from this phone is refused in words and nothing is made", async () => {
         expect(request.headers["next-action"], "the control did not keep the request her phone sent").toBeTruthy();
         expect(request.body, "her request did not name the other player").toContain(other.id);
-        await inbox(he);
+        await inbox(he, "Message settings");
         const answer = await he.evaluate(async ({ headers, body }) => {
           const res = await fetch(window.location.pathname, { method: "POST", headers, body });
           return { status: res.status, text: await res.text() };
         }, request);
         expect(answer.status, "the request was not answered").toBe(200);
-        expect(answer.text, "a request naming a player, from somebody waiting, is not refused in the ruling's words").toContain(SENTENCE);
+        // The two counts are the proof that nothing was made. The words alone are not: his page holds the same sentence.
         expect(await prisma.threadParticipant.count({ where: { whoKey: WAITING_EMAIL, thread: { scopeKey: { startsWith: "direct:" } } } }), "a conversation was begun for somebody whose entry is not confirmed").toBe(0);
-        expect(await prisma.message.count({ where: { authorKey: WAITING_EMAIL, body: TO_A_PLAYER } }), "his copy of her message was stored").toBe(0);
+        expect(await prisma.message.count({ where: { authorKey: WAITING_EMAIL } }), "a message of his was stored").toBe(0);
+        expect(answer.text, "the refusal does not say when he can write to players").toContain(SENTENCE);
+      });
+
+      await test.step("his entry is withdrawn: he reads the sentence given to somebody who has left the field, and has his line to the organizer", async () => {
+        await prisma.player.update({ where: { id: waitingId }, data: { status: "withdrawn" } });
+        const main = await inbox(he);
+        await expect(main.getByText(LEFT, { exact: true }), "somebody withdrawn is not told what they can do, once").toHaveCount(1);
+        await expect(main.getByText("anyone in the field"), "somebody withdrawn is told he can write to anyone in the field").toHaveCount(0);
+        await expect(main.getByText(SENTENCE, { exact: true }), "somebody withdrawn is given the sentence for an entry that waits").toHaveCount(0);
+        await expect(main.getByRole("button", { name: ORGANIZER_LINE }), "somebody withdrawn has no line to the organizer").toBeVisible();
+        await main.getByRole("button", { name: "New message" }).click();
+        await expect(main.getByLabel("Send to a group"), "New message did not open its card").toBeVisible({ timeout: 20_000 });
+        await expect(main.getByRole("combobox", { name: "…or send to one person" }), "somebody withdrawn is drawn a list of people").toHaveCount(0);
       });
 
       expect(errors, "a page logged an error").toEqual([]);
