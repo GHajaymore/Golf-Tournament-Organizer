@@ -8,6 +8,7 @@
   "sideEffects": [
     "*.css",
     "src/app/(app)/print/page.tsx",
+    "src/app/(app)/reports/final/page.tsx",
     "src/app/(app)/stages/page.tsx",
     "src/app/(app)/tournaments/page.tsx",
     "src/app/(player)/me/page.tsx",

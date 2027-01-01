@@ -71,7 +71,8 @@ describe("the table on the card says what today's table says", () => {
 /** What stands under one name. */
 const under = (name: string, look: Partial<Look> = {}, rows = FIELD) => {
   const html = renderToStaticMarkup(<LeaderboardTable isStroke sheet {...look} rows={rows} />);
-  const tr = html.split("<tr").find((t) => t.includes(name)) ?? "";
+  // The first name in a row is whose row it is: a tie names the other player too.
+  const tr = html.split("<tr").find((t) => t.match(/zz \w+/)?.[0] === name) ?? "";
   return { tr, parts: Object.fromEntries([...(tr.match(/<div class="b-under">(.*?)<\/div>/)?.[1] ?? "").matchAll(/<(b|span)(?: class="b-in-(\w+)")?>([^<]*)</g)].map(([, tag, column, says]) => [column ?? tag, says])) };
 };
 
@@ -129,11 +130,12 @@ describe("the sheet in the Results room", () => {
     const [sheet, exports] = ["Standings so far", ">Exports<"].map((w) => html.indexOf(w));
     const pressed = html.match(/<button[^>]*>(?:(?!<\/button>).)*Print<\/button>/g) ?? [];
     expect(pressed).toHaveLength(1);
-    expect(pressed[0]).toContain("no-print");
+    const print = pressed[0] ?? "";
+    expect(print).toContain("no-print");
     expect(sheet).toBeGreaterThan(-1);
     expect(exports).toBeGreaterThan(sheet);
-    expect(html.indexOf(pressed[0])).toBeGreaterThan(html.lastIndexOf("</table>"));
-    expect(html.indexOf(pressed[0])).toBeLessThan(exports);
+    expect(html.indexOf(print)).toBeGreaterThan(html.lastIndexOf("</table>"));
+    expect(html.indexOf(print)).toBeLessThan(exports);
     // CONTROL: today's screen has the exports first and the button in the sheet's own heading.
     const today = draw();
     expect(today.indexOf(">Exports<")).toBeLessThan(today.indexOf("Standings so far"));

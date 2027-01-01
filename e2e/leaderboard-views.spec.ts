@@ -278,14 +278,12 @@ test.describe("@redesign the view menu on the leaderboard", () => {
     }
     expect(errors, errors.join("\n")).toEqual([]);
   });
-});
 
-/**
- * THE TABLE IN THE CARD (page 79, rows 6, 8, 10 and 11). What a narrow card has no column for stands under the name, so each figure is on
- * the screen once at every size; a card that comes in while the page is open moves nothing above the table; and the one button at the foot
- * is the staff's.
- */
-test.describe("@redesign the table in the card", () => {
+  /**
+   * THE TABLE IN THE CARD (page 79, rows 6, 8, 10 and 11). What a narrow card has no column for stands under the name, so each figure is on
+   * the screen once at every size; a card that comes in while the page is open moves nothing above the table; and the one button at the foot
+   * is the staff's.
+   */
   test("each figure is shown once, a card that comes in moves nothing above the table, and a player has no button at the foot", async ({ browser, baseURL }, testInfo) => {
     test.setTimeout(240_000);
     const errors: string[] = [];
@@ -323,11 +321,9 @@ test.describe("@redesign the table in the card", () => {
         const below = await rowOf(LONG).locator(`.b-in-${figure}`).isVisible();
         expect([column, below].filter(Boolean), `${figure}: column ${column}, under the name ${below}`).toHaveLength(1);
       }
-      const sideways = await desk.evaluate(() => {
-        const box = document.querySelector("[data-leaderboard-screen] .table-scroll")!;
-        return box.scrollWidth - box.clientWidth;
-      });
-      expect(sideways, "the table runs off the card").toBeLessThanOrEqual(1);
+      const card = (await board.region().locator(".table-scroll").first().boundingBox())!;
+      const table = (await board.region().locator(".table-scroll table").first().boundingBox())!;
+      expect(table.x + table.width, "the table runs off the card").toBeLessThanOrEqual(card.x + card.width + 1);
 
       // ── a card comes in while she reads ──
       await expect(board.region().locator(".r-dock .c-primary"), "the room has one filled button, the event's job").toHaveCount(1);

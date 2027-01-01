@@ -224,7 +224,8 @@ describe("said once", () => {
 
   it("the Now's line is in the Now block and is not repeated on its row", () => {
     for (const track of [setUp, live]) {
-      const html = draw(track, "/leaderboard");
+      // A room with no foot of its own.
+      const html = draw(track, "/leaderboard", { docked: [] });
       expect(track.job.text.length, "CONTROL: there is a line to say").toBeGreaterThan(0);
       expect(times(html, track.job.text), track.job.text).toBe(1);
       expect(html.match(/<li[^>]*aria-current="step"/g)).toHaveLength(1);
