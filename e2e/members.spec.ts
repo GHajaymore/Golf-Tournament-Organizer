@@ -7,6 +7,7 @@ import { prisma, makeClub, dropClub, makeEvent, signIn, signInWith, memberSessio
 import { consoleUrl } from "../src/lib/console-url";
 import { openMembers, openHistory } from "./console/members";
 import { live } from "./live";
+import { pressSettled } from "./press-settled";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expectFitsAt320 } from "./overflow";
@@ -277,6 +278,8 @@ test("the secretary adds, corrects, retires, imports and enters members from the
     await expect(page.getByText(/A member who has played cannot be removed/)).toBeVisible();
 
     await page.getByRole("button", { name: `Remove ${cy} from the roster` }).click();
+    await expect(row(page, cy), "one press took a member off the roster").toBeVisible();
+    await pressSettled(row(page, cy).getByRole("button", { name: "Remove member" }));
     await expect(row(page, cy)).toHaveCount(0, { timeout: 20_000 });
     await open(page);
     await expect(row(page, bo), "the roster did not draw its rows after the reload").toBeVisible();

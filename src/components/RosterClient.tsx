@@ -13,6 +13,7 @@ import { rosterSelection } from "@/lib/domain/roster-selection";
 import { indexLabel, indexFigure, hasIndex, NO_INDEX } from "@/lib/domain/handicap-label";
 import { parseHandicapInput, STAFF_HANDICAP_REFUSAL } from "@/lib/domain/registration-intake";
 import { memberHistoryHref, type ConsoleMode } from "@/lib/console-url";
+import { ConfirmButton } from "./ConfirmButton";
 import { Icon } from "./Icon";
 import "./people-table.css";
 import { useAction } from "./useAction";
@@ -1050,20 +1051,18 @@ export function RosterClient({
                         nothing on screen to read. The reason is in the
                         accessible name, and in a sentence under the table for
                         everybody else; a `title` alone never appears on a phone
-                        and is not announced to a screen reader. */}
-                    <button
-                      type="button"
-                      className="btn btn-icon"
-                      aria-label={
+                        and is not announced to a screen reader. Asked first:
+                        there is no undo. */}
+                    <ConfirmButton
+                      title={
                         m.entryCount > 0
                           ? `Cannot remove ${m.name} — they have played in ${m.entryCount} tournament${m.entryCount === 1 ? "" : "s"}. Set them inactive instead.`
                           : `Remove ${m.name} from the roster`
                       }
+                      confirmLabel="Remove member"
                       disabled={pending || m.entryCount > 0}
-                      onClick={() => run(`row:${m.id}`, () => deleteMember(m.id))}
-                    >
-                      <Icon name="trash" />
-                    </button>
+                      onConfirm={() => run(`row:${m.id}`, () => deleteMember(m.id))}
+                    />
                   </td>
                 </tr>
                 {refusedAt(`row:${m.id}`) && (

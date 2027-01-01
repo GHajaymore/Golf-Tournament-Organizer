@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { test, expect } from "./coverage";
 import { live } from "./live";
+import { pressSettled } from "./press-settled";
 import { prisma, makeClub, makeEvent, dropClub, memberSession, signIn, signInWith, type Club } from "./rounds-fixture";
 
 /**
@@ -14,8 +15,9 @@ import { prisma, makeClub, makeEvent, dropClub, memberSession, signIn, signInWit
  *
  * One table, one walk. Each row is a screen with THREE people on it and one press beside each:
  *
- *   the first one's press is tapped, and the same spot again 250 ms later   → the club holds ONE: the one that was tapped
- *   and the same spot once more, after the answer has come back            → still that one, and nobody else
+ *   the first one's press is tapped, and the same spot again 250 ms later        → the club holds ONE: the one that was tapped
+ *   the same, with the second tap 250 ms after the line has LEFT the spot        → still that one, and nobody else
+ *   and the same spot a second after that, when it is read and meant             → the one standing there now, as it should
  *
  * The rows, worst first (the whole class and its grades are in the sweep's table):
  *
@@ -27,8 +29,7 @@ import { prisma, makeClub, makeEvent, dropClub, memberSession, signIn, signInWit
  * The page's own scroll anchoring is switched off, as in `prizes-two-taps.spec.ts`: Safari has none, and most players and
  * many secretaries hold an iPhone.
  *
- * Each try is written on the test: how far apart the taps were, when the answer came, what each tap came down on, and what
- * the club holds after the pair and after the third.
+ * Each try is written on the test: what each tap came down on, and what the club holds after it.
  */
 
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -57,7 +58,14 @@ type Made = {
   again: () => Promise<unknown>;
 };
 
-type Row = { key: string; says: string; stores: string; make: () => Promise<Made> };
+type Row = {
+  key: string;
+  says: string;
+  stores: string;
+  /** The press that asks first, and the words of its yes: the pair of taps then stores nothing at all. */
+  yes?: string;
+  make: () => Promise<Made>;
+};
 
 let club: Club;
 let mark = "";
@@ -119,6 +127,7 @@ const ROWS: Row[] = [
     key: "roster",
     says: "Remove a member on Members",
     stores: "a member taken off the roster",
+    yes: "Remove member",
     make: async () => {
       const m = await makeEvent(club, "Roster", { stages: [{}], players: 1 });
       const people = ["Acorn Vale", "Birch Vale", "Cedar Vale"].map((n) => `${mark} ${n}`);
@@ -208,6 +217,7 @@ async function noteTaps(page: Page) {
       "pointerdown",
       (e) => {
         const b = document.elementFromPoint(e.clientX, e.clientY)?.closest("button");
+        (window as unknown as { zzTapped?: Element | null }).zzTapped = b ?? null;
         w.zzLanded.push(b ? `"${(b.getAttribute("aria-label") ?? b.textContent ?? "").trim()}"${b.disabled ? " (greyed)" : ""}` : "no button");
       },
       true,
@@ -241,56 +251,89 @@ async function arrive(page: Page, m: Made): Promise<number> {
   return shown;
 }
 
+/** Resolves when something else stands on the spot the last tap came down on. */
+const spotChanged = (page: Page, at: { x: number; y: number }) =>
+  page.waitForFunction(
+    ({ x, y }) => {
+      const w = window as unknown as { zzTapped?: Element | null };
+      return (document.elementFromPoint(x, y)?.closest("button") ?? null) !== w.zzTapped;
+    },
+    at,
+    { polling: "raf", timeout: 20_000 },
+  );
+
 for (const row of ROWS) {
-  test(`${row.says}: three on the screen, the first one's press tapped twice 250 ms apart and once more after its answer, and the club holds one`, async ({ page, context, baseURL }, testInfo) => {
+  test(`${row.says}: a repeat tap 250 ms after the first, or 250 ms after the line has left, takes nobody else; a tap a second later is taken`, async ({ page, context, baseURL }, testInfo) => {
     test.setTimeout(180_000);
     const m = made.get(row.key)!;
     if (m.player) await signInWith(context, baseURL!, m.player, m.event);
     else await signIn(context, baseURL!, club, m.event);
     const saves = savesOf(page);
-    await m.again();
-    expect(await m.stored(), "CONTROL: the club already holds a press before anybody tapped").toEqual([]);
 
-    const shown = await arrive(page, m);
-    expect(shown, `CONTROL: none of ${m.screens.join(", ")} offers the three presses (the last showed ${shown})`).toBe(3);
-    await page.addStyleTag({ content: "* { overflow-anchor: none !important }" });
-    const presses = m.presses(page);
-    await live(presses);
-    await stand(page, presses.first());
-    const words = (await m.whose(presses.first())).trim();
-    const first = m.people.find((p) => words.includes(p));
-    expect(first, `CONTROL: the first press is beside "${words}", which names none of ${m.people.join(", ")}`).toBeTruthy();
-    await noteTaps(page);
-    const at = await middleOf(presses.first());
+    /** The screen opened on the three, standing still, with its first press found. */
+    const opened = async () => {
+      await m.again();
+      expect(await m.stored(), "CONTROL: the club already holds a press before anybody tapped").toEqual([]);
+      const shown = await arrive(page, m);
+      expect(shown, `CONTROL: none of ${m.screens.join(", ")} offers the three presses (the last showed ${shown})`).toBe(3);
+      await page.addStyleTag({ content: "* { overflow-anchor: none !important }" });
+      const press = m.presses(page).first();
+      await live(m.presses(page));
+      await stand(page, press);
+      const words = (await m.whose(press)).trim();
+      const first = m.people.find((p) => words.includes(p));
+      expect(first, `CONTROL: the first press is beside "${words}", which names none of ${m.people.join(", ")}`).toBeTruthy();
+      await noteTaps(page);
+      return { press, first: first! };
+    };
+    const note = async (what: string) => {
+      const held = await m.stored();
+      const said = `${what}: the taps came down on ${(await landed(page)).join(" then ") || "nothing the page saw"}; the club holds ${row.stores} for ${held.join(", ") || "nobody"}`;
+      testInfo.annotations.push({ type: "tries", description: said });
+      return { held, said };
+    };
 
-    // The pair: the press, and the same spot a quarter of a second later.
-    const sentBefore = saves.sent;
-    const t0 = Date.now();
-    await page.mouse.click(at.x, at.y);
-    await until(t0 + GAP_MS);
-    const t1 = Date.now();
-    await page.mouse.click(at.x, at.y);
-    await expect.poll(() => saves.sent, { timeout: 20_000, message: "CONTROL: the first tap sent nothing" }).toBeGreaterThan(sentBefore);
-    await settled(saves, row.says);
-    const answered = saves.heard - t0;
-    const afterThePair = await m.stored();
+    // 1. The pair: the press, and the same spot a quarter of a second later.
+    {
+      const { press, first } = await opened();
+      const at = await middleOf(press);
+      const sentBefore = saves.sent;
+      const t0 = Date.now();
+      await page.mouse.click(at.x, at.y);
+      await until(t0 + GAP_MS);
+      const gap = Date.now() - t0;
+      await page.mouse.click(at.x, at.y);
+      if (!row.yes) await expect.poll(() => saves.sent, { timeout: 20_000, message: "CONTROL: the first tap sent nothing" }).toBeGreaterThan(sentBefore);
+      await page.waitForTimeout(700);
+      await settled(saves, row.says);
+      const { held, said } = await note(`${gap} ms apart`);
+      expect(gap, `CONTROL: the second tap left this machine ${gap} ms after the first, which says nothing about a double tap`).toBeLessThan(STILL_A_DOUBLE_TAP_MS);
+      expect.soft(held, `a double tap on one press stored ${row.stores} for somebody who was not tapped, or for nobody: ${said}`).toEqual(row.yes ? [] : [first]);
+    }
 
-    // And once more, on the same spot, now that the answer is on the screen.
+    // 2. A slow answer: the second tap comes 250 ms after the line has gone from under the finger.
+    const { press, first } = await opened();
+    let take = press;
+    if (row.yes) {
+      await press.click();
+      take = page.getByRole("main").getByRole("button", { name: row.yes, exact: true });
+      await expect(take, "the press did not ask first").toBeVisible();
+      await page.waitForTimeout(800);
+    }
+    const at = await middleOf(take);
     await page.mouse.click(at.x, at.y);
-    // A save that tap started, where there is one, has left by now; `settled` then waits for its answer.
+    await spotChanged(page, at);
+    const left = Date.now();
+    await until(left + GAP_MS);
+    await page.mouse.click(at.x, at.y);
     await page.waitForTimeout(700);
     await settled(saves, row.says);
-    const afterTheThird = await m.stored();
-    const cameDownOn = await landed(page);
+    const second = await note("250 ms after the line left");
+    expect(second.held, `a repeat tap on the spot where the press stood stored ${row.stores} for somebody who was not tapped: ${second.said}`).toEqual([first]);
 
-    const said =
-      `tapped the press beside ${first}, the same spot again ${t1 - t0} ms later (the last answer came ${answered} ms after the first tap), and once more after it; ` +
-      `the taps came down on ${cameDownOn.join(" then ") || "nothing the page saw"}; ` +
-      `the club holds ${row.stores} for ${afterThePair.join(", ") || "nobody"} after the pair and for ${afterTheThird.join(", ") || "nobody"} after the third`;
-    testInfo.annotations.push({ type: "tries", description: said });
-
-    expect(t1 - t0, `CONTROL: the second tap left this machine ${t1 - t0} ms after the first, which says nothing about a double tap`).toBeLessThan(STILL_A_DOUBLE_TAP_MS);
-    expect.soft(afterThePair, `a double tap on one press stored ${row.stores} for somebody who was not tapped, or for nobody: ${said}`).toEqual([first]);
-    expect(afterTheThird, `a tap on the spot where the press stood stored ${row.stores} for somebody who was not tapped: ${said}`).toEqual([first]);
+    // 3. The next one is still offered, and a press on it that is meant is taken.
+    await pressSettled(m.presses(page).first());
+    if (row.yes) await pressSettled(page.getByRole("main").getByRole("button", { name: row.yes, exact: true }));
+    await expect.poll(async () => (await m.stored()).length, { timeout: 20_000, message: "a press that was meant was not taken" }).toBe(2);
   });
 }
