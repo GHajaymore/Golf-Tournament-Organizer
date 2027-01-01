@@ -78,9 +78,11 @@ const tick = (...names: string[]) => {
     on.fire(label.all().filter((n) => n.nodeName === "INPUT")[0], "onChange", { target: { checked: true } });
   }
 };
-/** The press that puts the ticked names in, pressed once: ticking them took longer than the Dock holds a press that is a new act. */
+/** Past the second the Dock holds a press that is a new act: what is off after it is off for its own reason. */
+const pastTheHold = () => act(async () => void (await vi.advanceTimersByTimeAsync(NEW_ACT_MS + 50)));
+/** The press that puts the ticked names in, pressed once: ticking them took longer than that. */
 const put = async (label: string) => {
-  await act(async () => void (await vi.advanceTimersByTimeAsync(NEW_ACT_MS + 50)));
+  await pastTheHold();
   tap(foot(label));
   await settle();
 };
@@ -126,6 +128,7 @@ describe("putting players in", () => {
     await draw(room(sheet(["", ""])));
     expect(dock().textContent).toContain("place 8 players on the tee sheet.");
     await press(foot("Add players to 8:00 AM"));
+    await pastTheHold();
     expect(foot("Tick players for 8:00 AM").props["aria-disabled"], "nobody is ticked").toBe(true);
     tick("Cy", "Ann", "Bo", "Hal");
     expect(dock().textContent).toContain("8:00 AM has 4 of 4. 8 still to place.");
@@ -189,6 +192,7 @@ describe("putting players in", () => {
     await press(foot("Add players to 8:10 AM"));
     tick("Hal");
     await put("Put 1 player in 8:10 AM");
+    await pastTheHold();
     expect(foot("Publish zz").props["aria-disabled"], "a sheet not stored yet could be published").toBe(true);
     await act(async () => answer({ ok: true }));
     await again(room(sheet(["ABCD", "EFGH"], NEXT, ["H"])));
