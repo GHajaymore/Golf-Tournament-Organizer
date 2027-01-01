@@ -18,6 +18,7 @@ import { SideBetStart } from "@/components/SideBetStart";
 import { ScopeLockBanner } from "@/components/ScopeLockBanner";
 import { screenLocksFor } from "@/lib/services/tournament-status";
 import { parseTeeSheet, teeSheetAsPlayed } from "@/lib/domain/tee-sheet";
+import { agreedUnderTheName } from "@/lib/domain/pot-audience";
 import { golfTermsForEvent } from "@/lib/services/organization";
 
 export const metadata = screenMetadata("/me/money");
@@ -160,24 +161,34 @@ export default async function MoneyPage() {
    * ONLY THE GAMES HE IS SHOWN (`gamesShownTo`): another group's game is not named to him here either. A name that is taken by
    * one he is not shown is still refused, by the server, as a name.
    */
-  const games = await gamesShownTo(session, session.eventId, bettable?.teeSheet ?? "", (state?.confirmed ?? []).map((p) => p.id));
+  const confirmedIds = (state?.confirmed ?? []).map((p) => p.id);
+  const games = await gamesShownTo(session, session.eventId, bettable?.teeSheet ?? "", confirmedIds);
   // The named games on this round HE IS SHOWN, read once: the names they hold (`taken`) and the people under each (`under`).
+  // Every named side game of the round first, shown or not: who a skins game under the same name follows (`agreedUnderTheName`).
+  const namedSide = bettable
+    ? await prisma.sideGame.findMany({
+        where: { stageId: bettable.id, groupKey: { not: "" } },
+        select: { stageId: true, groupKey: true, kind: true, entryMode: true, agreedWith: true, entrants: { select: { playerId: true, confirmed: true, excluded: true } } },
+      })
+    : [];
   const shownSkins = bettable
     ? (
         await prisma.skinsPot.findMany({
           where: { stageId: bettable.id, groupKey: { not: "" } },
-          select: { groupKey: true, entrants: { select: { playerId: true } } },
+          select: { groupKey: true, entrants: { select: { playerId: true, confirmed: true } } },
         })
-      ).filter((r) => games.shows({ groupKey: r.groupKey, entryMode: "opt-in", entrantIds: r.entrants.map((e) => e.playerId) }))
+      ).filter((r) =>
+        games.shows({
+          groupKey: r.groupKey,
+          entryMode: "opt-in",
+          entrantIds: r.entrants.map((e) => e.playerId),
+          agreedWith: agreedUnderTheName(namedSide, { stageId: bettable.id, groupKey: r.groupKey }, confirmedIds).people,
+        }),
+      )
     : [];
-  const shownSide = bettable
-    ? (
-        await prisma.sideGame.findMany({
-          where: { stageId: bettable.id, groupKey: { not: "" } },
-          select: { groupKey: true, kind: true, entryMode: true, entrants: { select: { playerId: true } } },
-        })
-      ).filter((r) => games.shows({ groupKey: r.groupKey, entryMode: r.entryMode, entrantIds: r.entrants.map((e) => e.playerId) }))
-    : [];
+  const shownSide = namedSide.filter((r) =>
+    games.shows({ groupKey: r.groupKey, entryMode: r.entryMode, entrantIds: r.entrants.map((e) => e.playerId), agreedWith: r.agreedWith }),
+  );
   const taken = bettable
     ? [
         ...shownSkins.map((r) => ({ name: r.groupKey, kind: "skins" })),
@@ -209,12 +220,21 @@ export default async function MoneyPage() {
     .sort((a, b) => a.name.localeCompare(b.name));
   /**
    * THE PEOPLE UNDER EACH NAME HE IS SHOWN, by store (piece D, the design's A2): who he may tick into a game he starts under that
-   * name, because their own row there is their word. Only games he is shown (the reads above), and only people in `field`.
+   * name, because a stake of theirs paid under it is their word (`consentRefusal`: a name only put down is a word for the game
+   * it was put down on, and "I am out" for none). Only games he is shown (the reads above), and only people in `field`.
    */
   const inField = new Set(field.map((p) => p.id));
   const under = [
-    ...shownSkins.map((r) => ({ name: r.groupKey, store: "skins" as const, people: r.entrants.map((e) => e.playerId).filter((id) => inField.has(id)) })),
-    ...shownSide.map((r) => ({ name: r.groupKey, store: "side" as const, people: r.entrants.map((e) => e.playerId).filter((id) => inField.has(id)) })),
+    ...shownSkins.map((r) => ({
+      name: r.groupKey,
+      store: "skins" as const,
+      people: r.entrants.filter((e) => e.confirmed).map((e) => e.playerId).filter((id) => inField.has(id)),
+    })),
+    ...shownSide.map((r) => ({
+      name: r.groupKey,
+      store: "side" as const,
+      people: r.entrants.filter((e) => e.confirmed && !e.excluded).map((e) => e.playerId).filter((id) => inField.has(id)),
+    })),
   ];
 
   /** A round with this player's stake in it, still being played. */

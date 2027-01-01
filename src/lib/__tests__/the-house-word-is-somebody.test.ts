@@ -21,7 +21,7 @@ const ALLOWED: Record<string, string> = {
   "src/lib/guide/redesign/players.ts": "quotes guide-steps.ts (PR 1355)",
   "src/components/AccessClient.tsx": "PR 1361",
   "src/components/DescribeTournament.tsx": "PR 1380",
-  "src/components/RegistrationClient.tsx": "PR 1358 and PR 1365",
+  "src/lib/domain/left-out-words.ts": "the title of a panel on Entries (`WAY_IN`), named in guide-steps.ts (PR 1355)",
   "src/components/PlayGroupKeeping.tsx": "its button is named in player-help.ts (PR 1370)",
   "src/components/EntryTermsCard.tsx": "its caption is named in guide-steps.ts (PR 1355)",
   "src/lib/domain/tee-sheet.ts": "guide-steps.ts quotes it (PR 1355)",

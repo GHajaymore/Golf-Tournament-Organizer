@@ -67,7 +67,7 @@ describe("the final boxes' look does not come", () => {
       screen.press(screen.button("Make results final"));
       const boxes = theme.all().filter((n) => n.getAttribute("role") === "alertdialog");
       expect(boxes.map((n) => n.getAttribute("class")), "not today's box").toEqual(["dialog"]);
-      expect(boxes[0].textContent).toContain("Make results final?");
+      expect(boxes[0].textContent).toMatch(/^Complete “/);
       expect(boxes[0].all().filter((n) => n.nodeName === "BUTTON").map((n) => n.textContent.trim())).toEqual(["Cancel", "Make results final"]);
     } finally {
       screen.close();

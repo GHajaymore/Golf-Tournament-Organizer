@@ -207,12 +207,16 @@ export async function pressable(element: ReactElement, beforeItIsLive?: (page: F
     /**
      * A real button that is `disabled` takes no click, so neither does this. Where a question has only just come (`CardConflict`), the
      * person reads it first: the press waits until its buttons take one, as a browser test's click does. To press sooner, `fire`.
+     * What listens on the window for a click hears it before the control does.
      */
     press: (n: FakeNode) => {
       if (isShut(n)) throw new Error(`pressed a disabled control: ${n.getAttribute("aria-label") ?? n.textContent}`);
       if (n.props["aria-disabled"] === "true" && vi.isFakeTimers() && inAQuestion(n)) act(() => void vi.advanceTimersByTime(NOT_YET_SEEN_MS));
       // Nothing is handed back: a handler that waits for the club returns a promise, and an `act` given one nobody awaits draws no answer.
-      act(() => void n.props.onClick?.({ currentTarget: n }));
+      act(() => {
+        listening.filter((l) => l.type === "click").forEach((l) => l.hears({ type: "click" }));
+        n.props.onClick?.({ currentTarget: n });
+      });
     },
     /** Any other handler, by its React name. */
     fire: (n: FakeNode, handler: string, e: Record<string, unknown> = {}) => act(() => (n.props[handler] as (e: unknown) => void)({ currentTarget: n, ...e })),

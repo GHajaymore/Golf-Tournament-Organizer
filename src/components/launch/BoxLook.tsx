@@ -39,7 +39,7 @@ import { useBoxKeyboard } from "./useBoxKeyboard";
  * stands aside and the sentence says it: a missing line is safe, a false one is not.
  *
  * CHANGES ON THE SCREEN THAT PUBLISHING DOES NOT SAVE (29 Dec 2026) are said in the same place, never both at once: Round 1's groups
- * are saved first when everybody has one, and are not saved while somebody has none. The Times line then stays, because the saved sheet
+ * are saved first when everybody has one, and are not saved while somebody has none; a later round's never are. The Times line then stays, because the saved sheet
  * is still the one the press goes by. It is the one sentence that differs from today's: it names this box's own quiet button.
  *
  * WHAT A SPEC FINDS IS WHAT IT FOUND: the roles, the dialog's name ("Publish “…” to players?", read whole by a screen reader while
@@ -117,7 +117,7 @@ export function PublishBoxLook({ boxRef, titleId, summary, lines, stopped, drawF
             )}
             {!stopped && staysUnsaved && (
               <p className="bx-first" data-draw-not-saved="">
-                Somebody has no group, so publishing does not save the changes on your screen. To keep them, press Not yet and save them first.
+                {staysUnsaved} does not save the changes on your screen. To keep them, press Not yet and save them first.
               </p>
             )}
             {!stopped && players.length > 0 && (

@@ -46,18 +46,22 @@ export interface FinalBoxParts {
   onAct: () => void;
 }
 
-/** Offered before a plan deletes the event: the report to print or save, and Results. The same two the box draws below, for a look. */
+/** Offered before a plan deletes the event: the report to print or save, and Results. The same two the box draws below (there it is still "Reports"), for a look. */
 const TAKE_AWAY = [
   { says: "Open the final report", href: "/reports/final" },
   { says: "Go to Results", href: "/reports" },
 ] as const;
 
-/** The heading of every box that makes the results final: it asks, in the press's own words, so nothing under it does. */
+/** In the new look, the heading of every box that makes the results final: it asks, in the press's own words, so nothing under it does. */
 export const FINAL_ASKS = `${ACT_WORDS.final}?`;
-/** What becoming final does, and what reopening does: the confirmation's two sentences. */
+/** What becoming final does, and, in the new look, what reopening does: the confirmation's two sentences. */
 export const FINAL_SAYS = "The result becomes final: every round still open is closed, and the boards read Final. You can reopen it from here to correct a card.";
 export const REOPEN_SAYS =
   `The boards stop reading Final. Rounds stay closed: reopen the round whose cards you need to change. Then press ${ACT_WORDS.final} again. The champion and prize winners go back to be confirmed again. Prizes measured on the course, such as nearest the pin, keep their winners.`;
+
+/** What reopening does, in today's box. */
+export const REOPEN_SAYS_TODAY =
+  "The boards stop reading Final. Rounds stay closed — re-open the round you need to change its cards — and you can complete the tournament again afterwards. Its champion and prize winners go back to be confirmed again; prizes measured on the course, such as nearest the pin, keep theirs.";
 
 export function FinalConfirm({
   name,
@@ -130,7 +134,7 @@ export function FinalConfirm({
             aria-describedby="complete-unplayed-body"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="dialog-title" id="complete-unplayed-title">{FINAL_ASKS}</div>
+            <div className="dialog-title" id="complete-unplayed-title">Complete “{name}”?</div>
             <div className="dialog-body" id="complete-unplayed-body">
               {askingUnplayed}
               {/* Nothing comes after this box on a plan that keeps the event; on the free plan the next one asks. */}
@@ -139,7 +143,7 @@ export function FinalConfirm({
             {!askingFirst && <div className="dialog-actions">
               <button type="button" className="btn btn-secondary" onClick={onShutUnplayed}>Keep playing</button>
               <button type="button" className="btn btn-primary" disabled={pending} onClick={onCompleteAnyway}>
-                {ACT_WORDS.final}
+                Complete anyway
               </button>
             </div>}
           </div>
@@ -156,7 +160,7 @@ export function FinalConfirm({
             aria-describedby="complete-delete-body"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="dialog-title" id="complete-delete-title">{FINAL_ASKS}</div>
+            <div className="dialog-title" id="complete-delete-title">Complete “{name}”?</div>
             <div className="dialog-body" id="complete-delete-body">
               {/* The upgrade FIRST, before the terms and the delete button —
                   asked before anything goes, never after. */}
@@ -184,11 +188,11 @@ export function FinalConfirm({
                 <Icon name="trophy" /> Open the final report
               </Link>
               <Link className="btn btn-secondary" href="/reports">
-                <Icon name="download-simple" /> Go to Results
+                <Icon name="download-simple" /> Go to Reports
               </Link>
               <button type="button" className="btn btn-secondary" onClick={onShutDelete}>Cancel</button>
               <button type="button" className="btn btn-primary" disabled={pending} onClick={onCompleteIt}>
-                <Icon name="check-circle" /> {ACT_WORDS.final}
+                <Icon name="check-circle" /> Complete it
               </button>
             </div>}
           </div>
@@ -206,10 +210,10 @@ export function FinalConfirm({
             onClick={(e) => e.stopPropagation()}
           >
             <div className="dialog-title" id="status-dialog-title">
-              {confirmingStatus === "completed" ? FINAL_ASKS : `Reopen “${name}”?`}
+              {confirmingStatus === "completed" ? `Complete “${name}”?` : `Reopen “${name}”?`}
             </div>
             <div className="dialog-body" id="status-dialog-body">
-              {confirmingStatus === "completed" ? FINAL_SAYS : REOPEN_SAYS}
+              {confirmingStatus === "completed" ? FINAL_SAYS : REOPEN_SAYS_TODAY}
               {confirmingStatus === "completed" && firstPlace}
             </div>
             {!askingFirst && <div className="dialog-actions">

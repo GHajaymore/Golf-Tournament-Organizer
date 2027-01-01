@@ -86,6 +86,7 @@ export const WRITERS: Record<string, Writer> = {
   "src/lib/services/match-started-from.ts#enteredAgain": { not: "forgets an entry kept under a match's scores; the holes stay" },
   "src/lib/services/team-card-write.ts#writeTeamCard": { later: OTHER_CARD },
   "src/app/actions/tournament.ts#importTeamScores": { later: OTHER_CARD },
+  "src/lib/services/league-side-card.ts#leagueCardRefusal": { not: "takes away a league pair's older card with nothing on it, beside the one its match keeps; no score" },
 
   // The club's own corrections of where it was played.
   "src/lib/services/match-from-cards.ts#moveMatchTo": { not: WORKED_AGAIN },

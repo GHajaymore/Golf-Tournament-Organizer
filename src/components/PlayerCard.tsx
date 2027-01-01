@@ -354,7 +354,7 @@ function OneCard({
   const summary = useMemo(() => {
     // The card's own figures and their working (`cardWorking`) — the same call
     // the full card's totals row prints from, so the strip and the card agree.
-    const cw = cardWorking({ holes, pars, strokeIndex, strokes, shotsPerHole, playingHandicap, handicapParts, pointsTable, pickedUp, roundOver, locale });
+    const cw = cardWorking({ holes, pars, strokeIndex, strokes, shotsPerHole, playingHandicap, handicapParts, pointsTable, pickedUp, roundOver, locale, courseName });
     const fig = cw.figures;
     return {
       // None after a hole picked up, as on the board: such a card has no gross total (Rule 3.3c), and so no net.
@@ -368,7 +368,7 @@ function OneCard({
       netWhy: cw.net,
       pointsWhy: cw.pointsWhy,
     };
-  }, [strokes, pars, strokeIndex, shotsPerHole, holes, pointsTable, pickedUp, roundOver, playingHandicap, handicapParts, locale]);
+  }, [strokes, pars, strokeIndex, shotsPerHole, holes, pointsTable, pickedUp, roundOver, playingHandicap, handicapParts, locale, courseName]);
 
   /**
    * WHY THIS HOLE HAS THE DOTS IT HAS — the sentence from `strokesOnHole`, the
@@ -969,7 +969,8 @@ function OneCard({
             {knownCourse && pointsTable && (
               <Stat
                 label="Points"
-                value={summary.played === 0 ? "–" : String(summary.points)}
+                // No figure where the card has no stroke index for the strokes to fall by (`cardPoints` null): the dash, and why.
+                value={summary.played === 0 || summary.points === null ? "–" : String(summary.points)}
                 working={summary.pointsWhy}
               />
             )}

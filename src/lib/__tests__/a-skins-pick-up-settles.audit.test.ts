@@ -101,7 +101,8 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await prisma.scorecard.deleteMany({ where: { eventId } });
-  await prisma.stage.update({ where: { id: stageId }, data: { closedAt: null, format: "Individual Stroke Play", scoringBasis: "gross" } });
+  await prisma.stage.update({ where: { id: stageId }, data: { closedAt: null, format: "Individual Stroke Play", scoringBasis: "gross", holes: 18 } });
+  await prisma.player.updateMany({ where: { eventId }, data: { status: "confirmed" } });
   session = null;
 });
 
@@ -219,5 +220,73 @@ describe("the live board and the pot say the same thing", () => {
     const view = await skinsPotFor(eventId, stageId, false, "full", "");
     expect(winnerOf2(view!)).toBeNull();
     expect(view?.result?.provisional).toBe(true);
+  });
+
+  /**
+   * A PLAYER WHO LEFT AFTER THE ROUND: whose card counts is one question (`aLeaversCardCounts`), asked by board and pot.
+   *
+   * All par but Dot 2 at the 3rd, and Dot 2 and Ann 2 at the 7th (both par 3). By hand:
+   *   Dot's card counts   1 and 2 tie and carry, Dot takes the 3rd: 2 + 1 = 3. 4 to 6 carry, the 7th is tied by Dot and
+   *                       Ann, the rest tie. The only skins won are Dot's, so the $40 is his: +$30.
+   *   it does not         1 to 6 tie and carry, Ann alone at the 7th: 6 + 1 = 7. The only skins won, so +$30 to her.
+   */
+  const DOT_3 = [["dot", 3, 3]]; // who, on which hole, for how many skins
+  const ANN_7 = [["ann", 7, 7]];
+  const theFour = async (dot: (number | null)[], holes = 18) => {
+    await card("ann", round({ 7: 2 }).slice(0, holes));
+    await card("bea", round().slice(0, holes));
+    await card("cat", round().slice(0, holes));
+    await card("dot", dot.slice(0, holes));
+  };
+  const DOTS = round({ 3: 2, 7: 2 });
+  const close = () => prisma.stage.update({ where: { id: stageId }, data: { closedAt: new Date() } });
+  const dotIs = (status: string) => prisma.player.update({ where: { id: id.dot }, data: { status } });
+  const everySkin = (o: { holes: readonly { hole: number; playerId: string | null; value: number }[] }) =>
+    o.holes.filter((h) => h.playerId).map((h) => [NAMES.find((w) => id[w] === h.playerId), h.hole, h.value]);
+  const both = async (holes = 18) => {
+    const { outcome } = await skinsBoard(eventId, stageId, holes, false, SI);
+    const view = (await skinsPotFor(eventId, stageId, false, "full", ""))!;
+    return { won: { board: everySkin(outcome), pot: everySkin(view) }, listed: outcome.standings.map((s) => s.playerId), view };
+  };
+
+  it("finished the round, then withdrew: his 3 skins stand on both, and Ann has none", async () => {
+    await theFour(DOTS);
+    await close();
+    await dotIs("withdrawn");
+    expect((await moneyFor(eventId, email("dot"))).gamesCents).toBe(3000);
+    expect((await both()).won).toEqual({ board: DOT_3, pot: DOT_3 });
+  });
+
+  it("the same on a round of nine, nine scores each", async () => {
+    await prisma.stage.update({ where: { id: stageId }, data: { holes: 9 } });
+    await theFour(DOTS, 9);
+    await close();
+    await dotIs("withdrawn");
+    expect((await both(9)).won).toEqual({ board: DOT_3, pot: DOT_3 });
+  });
+
+  it("put back with the field full, so on the waitlist: his 3 skins still stand on both", async () => {
+    await theFour(DOTS);
+    await close();
+    await dotIs("waitlisted");
+    expect((await both()).won).toEqual({ board: DOT_3, pot: DOT_3 });
+  });
+
+  it("control: withdrawn after 6 holes of an open round, his card counts on neither", async () => {
+    await theFour(DOTS.map((s, i) => (i < 6 ? s : null)));
+    await dotIs("withdrawn");
+    const { won, listed, view } = await both();
+    expect(won).toEqual({ board: ANN_7, pot: ANN_7 });
+    expect(listed).not.toContain(id.dot);
+    expect(view.result?.provisional).toBe(true);
+  });
+
+  it("control: disqualified with a full card, it counts on neither", async () => {
+    await theFour(DOTS);
+    await close();
+    await dotIs("disqualified");
+    const { won, listed } = await both();
+    expect(won).toEqual({ board: ANN_7, pot: ANN_7 });
+    expect(listed).not.toContain(id.dot);
   });
 });

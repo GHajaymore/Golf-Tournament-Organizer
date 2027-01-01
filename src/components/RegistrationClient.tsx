@@ -39,7 +39,9 @@ import { useCaughtUp } from "./useAction";
 import type { CorrectionFacts, ScopeLock } from "@/lib/domain/tournament-status";
 import { RosterPicker } from "./RosterPicker";
 import type { RosterCandidate } from "@/lib/services/roster";
-import { csvSizeRefusal } from "@/lib/csv";
+import type { LinesNotPeople } from "@/lib/csv";
+import type { NamedLines } from "@/lib/domain/csv-signups";
+import { readListFile, withTheGuess } from "@/lib/file-text";
 import { playerTeeCounts } from "@/lib/tournament-settings";
 import { contactGaps } from "@/lib/domain/contact-gaps";
 import { setPlayerTee } from "@/app/actions/courses";
@@ -64,7 +66,8 @@ import { EMAIL_MAX, PERSON_NAME_MAX, PHONE_MAX, PLACE_MAX } from "@/lib/domain/t
 import { HANDICAP_BODIES, bodyInProse, bodyShortLabel, handicapBody as bodyById } from "@/lib/domain/handicap-body";
 import Link from "@/components/RoomLink";
 import { EntryListAnswer } from "@/components/EntryListAnswer";
-import { ENTRIES_NOT_HEARD } from "@/lib/domain/left-out-words";
+import { besideOneSay, emailNotAddedSay, ENTRIES_NOT_HEARD, ignoredColumnsSay, inFieldSay, noMobileSay, noNameSay, sameNumberSay, tooManyValuesSay, totalsSay, turnsOnHisEmail, unreadFiguresSay, WAY_IN, type LinesSaid } from "@/lib/domain/left-out-words";
+import { NamesSaid } from "@/components/NamesSaid";
 import "./people-table.css";
 
 /** Each field change's refusal, or null where it is open (`fieldDoors`). */
@@ -76,6 +79,25 @@ const SKIPPED_WORDS: Record<NonNullable<CsvPreviewRow["skip"]>, string> = {
   invalid: "Skipped: no name, a broken email or no mobile",
   "same-name": "Left out: nothing tells it apart from another row of that name",
   "email-taken": "Email used by another player: left out",
+  "in-field": "Left out: that name already has an entry",
+  "email-not-added": "Already entered: left out, and the email not added",
+  "too-many-values": "Left out: too many values on this line",
+  total: "Left out: a total, not a person",
+  "left-out": "Left out: it may be the entry of that name",
+};
+/** The same, where the reason is known more closely than `skip` has it. */
+const BECAUSE_WORDS: Record<NonNullable<CsvPreviewRow["because"]>, string> = {
+  "no-mobile": "Left out: no mobile",
+  "listed-twice": "Left out: on this list twice",
+  "number-on-list": "Left out: same number as another line of that name",
+  "number-entered": "Left out: same number as the entry of that name",
+  members: "Already in the field: skipped",
+  withdrawn: "Left out: that player has withdrawn",
+  disqualified: "Left out: that player was disqualified",
+  "not-members": "Left out: not what Members has for that name",
+  "nothing-tells": "Left out: nothing tells it apart from the entry of that name",
+  "same-email": "Left out: same email, different handicap ID",
+  past: "Left out: Members has no more people of that name and number",
 };
 
 /** The page's origin never changes while it is open, so nothing to subscribe to. */
@@ -106,6 +128,7 @@ interface Signup {
   promotedAt?: string | null;
   /** "Don't show my name on public pages": signed out, they are "Player (name withheld)". */
   publicNameWithheld?: boolean;
+  sameNameAs?: string;
   /** As stored (`Player.standing`); read only through `entryStanding`. */
   standing?: string;
 }
@@ -301,7 +324,17 @@ export function RegistrationClient({
   const hint = standingHint(event.organizationName ?? "", golfWords);
   // The CSV preview ("Check the list"): the file's text, what each row will be, and the organizer's switches.
   // `teeLine`: only for a file with a Tee column, what that column will do on this tournament (E2).
-  const [preview, setPreview] = useState<{ csv: string; rows: CsvPreviewRow[]; teeLine?: string } | null>(null);
+  // And what the file's own cells will do (K4-A): the lines left out for too many values, the handicaps nobody can read, the column used.
+  const [preview, setPreview] = useState<(LinesNotPeople & NamedLines & {
+    csv: string;
+    /** Which letters its bytes are was a guess (`textFromBytes`): said now, and again after the import. */
+    guessed: boolean;
+    rows: CsvPreviewRow[];
+    teeLine?: string;
+    unread?: LinesSaid;
+    columnsSaid?: string[];
+    unknownColumns?: string[];
+  }) | null>(null);
   const [choices, setChoices] = useState<Record<number, EntryStanding>>({});
   // The "Add someone new" captions are real <label>s for their controls.
   const fid = useId();
@@ -702,18 +735,21 @@ export function RegistrationClient({
   const onFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    // The file checked before this one goes first: left on the screen beside a refusal of the new one, its Import put the wrong list in.
+    setPreview(null);
+    setChoices({});
     setImportResult(null);
     // Checked before the upload, not after. Over the platform's body limit the
     // request is rejected before any of our code runs — no error, no result,
     // the screen just does nothing — so the only place this can be caught and
-    // explained is here.
-    const tooBig = csvSizeRefusal(file.size);
-    if (tooBig) {
-      setImportResult({ imported: 0, skippedDuplicates: 0, skippedInvalid: 0, error: tooBig });
+    // explained is here. And so are its letters: the server is sent text
+    // (`file-text.ts`).
+    const read = await readListFile(file);
+    if ("refusal" in read) {
+      setImportResult({ imported: 0, skippedDuplicates: 0, skippedInvalid: 0, error: read.refusal });
       if (fileRef.current) fileRef.current.value = "";
       return;
     }
-    const text = await file.text();
     /**
      * CHECK THE LIST FIRST (no-email player identity, PR 1). The file is read
      * by the server and shown row by row — member or guest, and why a row is
@@ -722,13 +758,14 @@ export function RegistrationClient({
      */
     startTransition(async () => {
       try {
-        const res = await previewCsvSignups(text);
+        const res = await previewCsvSignups(read.text);
         if (!res.ok) {
           setImportResult({ imported: 0, skippedDuplicates: 0, skippedInvalid: 0, error: res.error });
           return;
         }
         setChoices({});
-        setPreview({ csv: text, rows: res.rows, teeLine: res.teeLine });
+        const seen = withTheGuess(res, read.guessed);
+        setPreview({ ...seen, csv: read.text, guessed: read.guessed });
       } catch {
         setImportResult({
           imported: 0,
@@ -744,14 +781,15 @@ export function RegistrationClient({
   /** The preview's rows with the organizer's switches applied — what Import will do. */
   const previewRows = (preview?.rows ?? []).map((r) => (choices[r.row] ? { ...r, standing: choices[r.row], check: null } : r));
   const importing = previewRows.filter((r) => !r.skip);
+  const besideOne = besideOneSay(importing.flatMap((r) => (r.besideOne && (r.standing !== "guest" || !turnsOnHisEmail(r.besideOne)) ? [r.besideOne] : [])), "check", !!underWay);
   /** A Tees column on Check the list only where a row has something to say about its tees (E2). */
   const previewTees = previewRows.some((r) => r.tee || r.teeCheck);
   const confirmImport = () => {
     if (!preview) return;
-    const text = preview.csv;
+    const { csv, guessed } = preview;
     startTransition(async () => {
       try {
-        setImportResult(await importCsvSignups(text, choices));
+        setImportResult(withTheGuess(await importCsvSignups(csv, choices), guessed));
         setPreview(null);
         setChoices({});
       } catch (e) {
@@ -1647,7 +1685,7 @@ export function RegistrationClient({
         <RosterPicker candidates={roster} eventName={event.name} locked={!!doors.add}
           whole={doors.add || doors.bulk ? null : { places: unlimited ? null : Math.max(0, event.capacity - confirmed.length) }} />
         <div className="card elev-sm" style={{ gap: 10 }}>
-          <span className="card-title" style={{ fontSize: 15 }}>Add someone new</span>
+          <span className="card-title" style={{ fontSize: 15 }}>{WAY_IN}</span>
           <p className="text-muted" style={{ fontSize: 13, margin: "-4px 0 0" }}>
             Anyone added here joins the {org.noun} roster too, so you only enter their details once.
           </p>
@@ -1882,6 +1920,44 @@ export function RegistrationClient({
                   {preview.teeLine}
                 </p>
               )}
+              {/* THE FILE'S OWN CELLS, said before Import as the import will say them (K4-A, 27 Dec 2026). Not a status: the summary
+                  above is. Each cell is drawn as text. */}
+              {preview.columnsSaid?.map((said) => (
+                <p key={said} style={{ fontSize: 13, margin: 0, overflowWrap: "anywhere" }}>
+                  {said}
+                </p>
+              ))}
+              {preview.unknownColumns && (
+                <p className="text-muted" style={{ fontSize: 13, margin: 0, overflowWrap: "anywhere" }}>
+                  {ignoredColumnsSay(preview.unknownColumns)}
+                </p>
+              )}
+              {preview.tooManyValues && (
+                <p style={{ fontSize: 13, margin: 0, overflowWrap: "anywhere" }} data-testid="csv-too-many-values">
+                  {tooManyValuesSay(preview.tooManyValues, "check")}
+                </p>
+              )}
+              {preview.inField && <p style={{ fontSize: 13, margin: 0, overflowWrap: "anywhere" }}>{inFieldSay(preview.inField, "check")}</p>}
+              {preview.emailNotAdded && <p style={{ fontSize: 13, margin: 0, overflowWrap: "anywhere" }}>{emailNotAddedSay(preview.emailNotAdded, "check")}</p>}
+              {[...(preview.leftOutSaid ?? []), ...(preview.oneNumber ?? [])].map((said) => (
+                <p key={said} style={{ fontSize: 13, margin: 0, overflowWrap: "anywhere" }}>
+                  {said}
+                </p>
+              ))}
+              {preview.sameNumber && <p style={{ fontSize: 13, margin: 0, overflowWrap: "anywhere" }}>{sameNumberSay(preview.sameNumber, "check")}</p>}
+              {preview.noMobile && <p style={{ fontSize: 13, margin: 0, overflowWrap: "anywhere" }}>{noMobileSay(preview.noMobile, "check")}</p>}
+              {besideOne && <p style={{ fontSize: 13, margin: 0, overflowWrap: "anywhere" }}>{besideOne}</p>}
+              {preview.totals && (
+                <p style={{ fontSize: 13, margin: 0, overflowWrap: "anywhere" }} data-testid="csv-totals">
+                  {totalsSay(preview.totals, "check")}
+                </p>
+              )}
+              {preview.noName && <p style={{ fontSize: 13, margin: 0, overflowWrap: "anywhere" }}>{noNameSay(preview.noName, "check")}</p>}
+              {preview.unread && (
+                <div data-testid="csv-unread">
+                  <NamesSaid say={unreadFiguresSay(preview.unread, "check")} />
+                </div>
+              )}
               <div className="table-scroll">
                 <table className="table" style={{ fontSize: 13 }}>
                   <thead>
@@ -1907,7 +1983,7 @@ export function RegistrationClient({
                         <td>
                           {r.skip ? (
                             <span className="text-muted">
-                              {SKIPPED_WORDS[r.skip]}
+                              {r.because ? BECAUSE_WORDS[r.because] : SKIPPED_WORDS[r.skip]}
                             </span>
                           ) : (
                             <>
@@ -1916,6 +1992,11 @@ export function RegistrationClient({
                                 <span style={{ display: "block", color: "var(--color-accent-200)" }}>
                                   <Icon name="warning-circle" /> Check: {CHECK_WORDS[r.check]}
                                   {r.rosterName ? ` (${r.rosterName})` : ""}
+                                </span>
+                              )}
+                              {r.onOneNumber && (
+                                <span style={{ display: "block", color: "var(--color-accent-200)" }}>
+                                  <Icon name="warning-circle" /> Check: same name and member number as another line
                                 </span>
                               )}
                             </>
@@ -2059,9 +2140,9 @@ export function RegistrationClient({
 /**
  * MEMBER OR GUEST, beside the name (no-email player identity, PR 1): "Member"
  * or "Guest", and "No email yet" for a member without one. Read through
- * `entryStanding`, so an entry made before A039 reads as a member.
+ * `entryStanding`, so an entry made before A039 reads as a member. And under them, that the name is in already.
  */
-function StandingTags({ p }: { p: { standing?: string; email?: string } }) {
+function StandingTags({ p }: { p: { standing?: string; email?: string; sameNameAs?: string } }) {
   const s = entryStanding(p);
   // Muted by its style, not the `text-muted` class: that class under a name is the home club's line.
   const tag = {
@@ -2080,6 +2161,7 @@ function StandingTags({ p }: { p: { standing?: string; email?: string } }) {
         {STANDING_TAG[s]}
       </span>
       {s === "member" && !(p.email ?? "").trim() && <span style={tag}>{NO_EMAIL_YET}</span>}
+      {p.sameNameAs && <div style={{ fontSize: 13, fontWeight: 600 }}><Icon name="warning" /> {GUEST_WORDS.sameName(p.sameNameAs)}</div>}
     </>
   );
 }

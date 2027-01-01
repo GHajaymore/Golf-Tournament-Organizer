@@ -28,6 +28,8 @@ manual is `docs/testing.md`). In one paragraph, so nobody acts on the old rules:
   does not count, and every entry is reported in every verdict.
 - **`node scripts/qa/retro.mjs --write`** is the evidence for changing any of this.
 
+A part stopped by its job's time limit is run again too, like one the machine stopped; a round stopped by hand is not.
+
 **TWO SESSIONS ON ONE MACHINE SHARE ONE FIXTURE, AND A PLAYWRIGHT RUN IN EITHER WIPES THE
 OTHER'S.** Every run seeds the e2e fixture at its start and tears it down at its end, under one
 mark, in the one development database — whichever worktree it is started from. On 2026-10-13 a

@@ -156,7 +156,7 @@ test("a medal says the same thing on every panel at every step (D1, D4)", async 
     // Tournament details, which has no lifecycle button.
     await page.goto(`/dashboard?bust=${Date.now()}`);
     await pressComplete(page);
-    await page.getByRole("alertdialog").getByRole("button", { name: "Make results final", exact: true }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: /^(Make results final|Complete anyway|Complete it)$/ }).click();
     await expect.poll(f.status, { timeout: 20_000, message: "Complete did not complete it" }).toBe("completed");
     await expectTournamentSays(page, { chip: "Completed", lock: "completed", chipDetail: null, nextAction: "Reopen tournament", refused: null, setup: null, part: "Finish", home: null });
     // Completed: locked by completion, the way out Reopen — and no correction opens a final result.

@@ -15,10 +15,13 @@ import { contestsToConfirmAgain } from "@/lib/services/confirm-again";
 import { CONTEST_WINNERS } from "@/lib/domain/confirm-again";
 import { namesTouched, samePeople, shownLists, shownWinners, type PotPress, type WinnersPress } from "@/lib/domain/who-is-in";
 import { outOfThePotSince, winnersNamedSince, wonSinceStaysIn } from "@/lib/domain/seen-figure";
-import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "@/lib/services/round-cards";
+import { enteredCardCount, EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "@/lib/services/round-cards";
 import { inFieldOrder, outOfThePot, wonUnseen } from "@/lib/services/contest-winners";
 import { money } from "@/lib/domain/money-format";
 import { oneId } from "@/lib/domain/one-id";
+import { stakeFromTheFieldRefusal } from "@/lib/services/game-people";
+import { contestStatesFor } from "@/lib/services/expenses";
+import { GAME_HAS_STARTED } from "@/lib/domain/pot-entry";
 import { currencyForEvent } from "@/lib/services/organization";
 
 /**
@@ -177,6 +180,12 @@ export async function setContestEntrants(contestId: string, playerIds: string[],
           const staysIn = await wonUnseen(tx, eventId, contestId, rows.map((e) => e.playerId).filter((id) => takenOut.includes(id)), press);
           if (staysIn) return { ok: false, error: wonSinceStaysIn(staysIn.name), changed: { winnerIds: staysIn.winnerIds } };
           const ids = await fieldIds(eventId, added, tx);
+          // A stake is taken only from a player in the field (`stakeFromTheFieldRefusal`): asked of the names this press brings
+          // in, never of somebody whose stake is in already. Refused whole, so nothing of the press is written.
+          const inAlready = new Set(rows.map((e) => e.playerId));
+          const broughtIn = ids.filter((id) => !inAlready.has(id));
+          const gone = await stakeFromTheFieldRefusal(eventId, broughtIn, tx);
+          if (gone) return { ok: false, error: gone };
           await tx.contestEntry.deleteMany({
             where: { contestId, playerId: { in: takenOut }, confirmed: true, excluded: false },
           });
@@ -345,7 +354,7 @@ export async function requestContestEntry(contestId: string, join: boolean): Pro
 
   const contest = await prisma.contest.findFirst({
     where: { id: contestId, eventId: session.eventId },
-    select: { id: true, name: true, entryMode: true },
+    select: { id: true, name: true, entryMode: true, stageId: true, entrants: { where: { won: true }, select: { playerId: true } } },
   });
   if (!contest) return { ok: false, error: "That game isn't in this tournament." };
 
@@ -375,10 +384,16 @@ export async function requestContestEntry(contestId: string, join: boolean): Pro
    * decision about money and is left to the organizer.
    */
   if (contest.entryMode === "opt-out") {
+    // Its round's first score, anybody's (the tournament's, for a contest across all of it), or a contest no longer open.
+    const started =
+      session.role === "player" &&
+      ((await enteredCardCount(session.eventId, contest.stageId)) > 0 ||
+        (await contestStatesFor(session.eventId))({ ...contest, winnerIds: contest.entrants.map((e) => e.playerId) }) !== "open");
     if (join) {
       // Already in — the only thing that can be keeping them out is an
       // exclusion, so clear it. Nothing else to write.
       if (existing?.excluded) {
+        if (started) return { ok: false, error: GAME_HAS_STARTED };
         await prisma.contestEntry.delete({ where: { id: existing.id } });
         await logAudit(session.eventId, "contest.request", `${me.name} opted back into ${contest.name}`);
       }
@@ -388,6 +403,7 @@ export async function requestContestEntry(contestId: string, join: boolean): Pro
     if (existing?.confirmed && !existing.excluded) {
       return { ok: false, error: "The organizer has your money for this one — ask them to take you out." };
     }
+    if (started && !existing?.excluded) return { ok: false, error: GAME_HAS_STARTED };
     await prisma.contestEntry.upsert({
       where: { contestId_playerId: { contestId, playerId: me.id } },
       update: { excluded: true, confirmed: false },
@@ -427,6 +443,10 @@ export async function confirmContestEntry(
   playerId: string,
   paid: boolean,
 ): Promise<ContestResult> {
+  contestId = oneId(contestId) ?? "";
+  playerId = oneId(playerId) ?? "";
+  // Read as yes or no, once: what is asked below and what is written are the same answer.
+  paid = paid === true;
   const { eventId } = await requireStaff();
   const contest = await contestInEvent(eventId, contestId);
 
@@ -434,12 +454,17 @@ export async function confirmContestEntry(
     where: { contestId_playerId: { contestId, playerId } },
   });
   if (!entry) return { ok: false, error: "They haven't put their name down." };
+  // A stake is taken only from a player in the field; one handed back is always taken (`stakeFromTheFieldRefusal`).
+  if (paid === true) {
+    const gone = await stakeFromTheFieldRefusal(eventId, playerId);
+    if (gone) return { ok: false, error: gone };
+  }
 
   await prisma.contestEntry.update({ where: { id: entry.id }, data: { confirmed: paid } });
   await logAudit(
     eventId,
     "contest.confirm",
-    `${contest.name}: ${paid ? "took" : "un-took"} ${playerId}'s stake`,
+    `${contest.name}: ${paid ? "took" : "un-took"} a stake`,
   );
   revalidatePath("/", "layout");
   return { ok: true };

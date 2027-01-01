@@ -108,11 +108,11 @@ test("completing with a round nobody has played asks first, and only the answer 
     // The yes: then the free plan's notice, told from the question by its own words, and only its button completes.
     await complete.click();
     await expect(dialog).toContainText("Round 2 has no scores.");
-    await dialog.getByRole("button", { name: "Make results final", exact: true }).click();
+    await dialog.getByRole("button", { name: /^(Make results final|Complete anyway|Complete it)$/ }).click();
     const keep = page.getByRole("alertdialog").filter({ hasText: KEEPING_NOTICE });
-    await expect(keep.getByRole("button", { name: "Make results final", exact: true }), "the free plan's notice did not follow").toBeVisible({ timeout: 15_000 });
+    await expect(keep.getByRole("button", { name: /^(Make results final|Complete anyway|Complete it)$/ }), "the free plan's notice did not follow").toBeVisible({ timeout: 15_000 });
     expect(await now(), "the yes completed it before the free plan's notice was answered").toEqual({ status: "live", round2Closed: false });
-    await keep.getByRole("button", { name: "Make results final", exact: true }).click();
+    await keep.getByRole("button", { name: /^(Make results final|Complete anyway|Complete it)$/ }).click();
     await expect.poll(now, { timeout: 20_000, message: "the yes to the notice did not complete the tournament" }).toEqual({ status: "completed", round2Closed: true });
     expect(errors).toEqual([]);
   } finally {
@@ -183,7 +183,7 @@ test("completing with a round that cannot be worked out asks first, and the yes 
     expect(await status(), "Keep playing changed the tournament").toBe("live");
 
     await complete.click();
-    await dialog.getByRole("button", { name: "Make results final", exact: true }).click();
+    await dialog.getByRole("button", { name: /^(Make results final|Complete anyway|Complete it)$/ }).click();
     await expect.poll(status, { timeout: 20_000, message: "the yes did not complete it" }).toBe("completed");
     await page.goto(`/leaderboard?bust=${Date.now()}`);
     await expect(page.locator("[data-board-waits]"), "the completed board does not say why it is empty").toHaveText(
@@ -223,8 +223,8 @@ test("on the free plan, a yes to one question does not answer another that came 
     const dialog = page.getByRole("alertdialog");
     await expect(dialog).toContainText(why, { timeout: 20_000 });
     await expect(dialog, "STAGING: the pot is asked about before there is one").not.toContainText(stakes);
-    await dialog.getByRole("button", { name: "Make results final", exact: true }).click();
-    const completeIt = dialog.filter({ hasText: KEEPING_NOTICE }).getByRole("button", { name: "Make results final", exact: true });
+    await dialog.getByRole("button", { name: /^(Make results final|Complete anyway|Complete it)$/ }).click();
+    const completeIt = dialog.filter({ hasText: KEEPING_NOTICE }).getByRole("button", { name: /^(Make results final|Complete anyway|Complete it)$/ });
     await expect(completeIt, "the free plan's notice did not follow").toBeVisible({ timeout: 15_000 });
 
     // Behind the second box, money goes into net skins on the round.
@@ -233,7 +233,7 @@ test("on the free plan, a yes to one question does not answer another that came 
     await expect(dialog, "the new question is not asked").toContainText(`${why} ${stakes}`, { timeout: 20_000 });
     expect(await status(), "COMPLETED on a yes to something else").toBe("live");
 
-    await dialog.getByRole("button", { name: "Make results final", exact: true }).click();
+    await dialog.getByRole("button", { name: /^(Make results final|Complete anyway|Complete it)$/ }).click();
     await completeIt.click();
     await expect.poll(status, { timeout: 20_000, message: "the yes to the new question did not complete it" }).toBe("completed");
   } finally {

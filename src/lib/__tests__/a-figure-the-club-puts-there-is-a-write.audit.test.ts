@@ -19,6 +19,8 @@ import { atTheCodeOf, clearTheMatch, HOLES, ids, prisma } from "./cleared-sent-a
 
 /** A phone's press, made to land just before the app's next write of a card or a match. `ran` proves that it did. */
 const meanwhile = vi.hoisted(() => ({ run: null as null | (() => Promise<unknown>), ran: 0 }));
+// Held for later (29 Dec 2026): this file is about score files, so their door is open here (`domain/held-for-later.ts`).
+vi.mock("@/lib/domain/held-for-later", async (original) => ({ ...(await original<object>()), SCORE_FILES_HELD: false }));
 vi.mock("@/lib/db", async (original) => {
   const real = await original<typeof import("@/lib/db")>();
   const { landsFreely } = await import("./lands-in-between");

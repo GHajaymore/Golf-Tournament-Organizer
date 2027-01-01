@@ -7,6 +7,14 @@
    the top of the window, capped above the tab bar, scrolling inside itself.
    Its own sheet, imported by PlayStatusControl, so only the console sends it:
    a player's page never draws this control (screen-styles-stay-on-their-screen). */
+/* ON SCORE ENTRY THE ROW TAKES NO HEIGHT (31 Dec 2026). It comes with the day's first score, and as a row it pushed the match card
+   down 54px as somebody tapped it. It stands at the right of the strip that says the round, which is taller (48px and 16 under it). */
+@media (min-width: 821px) {
+  #club-theme:not(:has(> .sh-bar)) .app-main:has(.entry-stack):has(.ls-folded) :is(.suspend-compact) {
+    float: right;
+    margin: 7px 0 0 12px !important;
+  }
+}
 @media (max-width: 820px) {
   .suspend-compact {
     position: fixed;

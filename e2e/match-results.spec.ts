@@ -342,6 +342,9 @@ test("the organizer reopens an approved card and clears one player's scores, and
     await live(ailsaRow.getByRole("button", { name: "Reopen" }), "Reopen");
     await ailsaRow.getByRole("button", { name: "Reopen" }).click();
     await expect(page.getByText("Reopened Zz Ailsa's card.")).toBeVisible({ timeout: 20_000 });
+    // "Needs attention" opens above Clear scores a moment after the words: pressed in that gap, the button slid from under the press
+    // (nightly 53079641298, Firefox). A person sees the card move to its new list; so does this.
+    await expect(page.getByText(/^Approved \(1\)$/), "the reopened card is still listed as approved").toBeVisible({ timeout: 20_000 });
     await expect.poll(async () => (await card(ids.ailsa))?.status, { message: "the card was not reopened" }).toBe("entered");
     expect((await card(ids.bram))?.status, "the other card was reopened too").toBe("approved");
   });

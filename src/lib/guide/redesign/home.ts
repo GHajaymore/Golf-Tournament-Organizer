@@ -85,7 +85,7 @@ export const HOME_GUIDE: GuideVariant = {
         },
         {
           kind: "p",
-          text: "**What players see the moment you publish** says who can see the leaderboard (publishing does not change that; you set it under Share on Home), names the rounds whose tee times go out (every tee sheet you have saved is published by the same press, except one where a player has no group), and says who is sent what: each player on those sheets is sent their time, or no message goes out when no sheet is saved. On Tee times & draw, with Round 1's groups on the screen and not saved, the box says the draw on your screen is saved first. Where somebody has no group, publishing does not save the changes on your screen, and the box says so: to keep them, press **Not yet** and save them first.",
+          text: "**What players see the moment you publish** says who can see the leaderboard (publishing does not change that; you set it under Share on Home), names the rounds whose tee times go out (every tee sheet you have saved is published by the same press, except one where a player has no group), and says who is sent what: each player on those sheets is sent their time, or no message goes out when no sheet is saved. On Tee times & draw, with Round 1's groups on the screen and not saved, the box says the draw on your screen is saved first. Where somebody has no group, or you have changed a later round's draft sheet, publishing does not save the changes on your screen, and the box says so: to keep them, press **Not yet** and save them first.",
         },
         {
           kind: "p",

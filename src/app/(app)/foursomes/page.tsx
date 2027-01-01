@@ -470,6 +470,8 @@ export default async function FoursomesPage({
   /** The groups. The redesigned screen has its own round tabs, so it hands the maker none (`pickRounds` false). */
   const makerEl = (pickRounds: boolean) => (
       <FoursomeMaker
+        // Each round its own screen, or changes not saved on one are saved on the next. Not the id alone: `RoundDaySetup` beside it has that key.
+        key={`groups-${stage?.id}`}
         firstHole={firstHole}
         canMove={canMove}
         door={moveDoor}

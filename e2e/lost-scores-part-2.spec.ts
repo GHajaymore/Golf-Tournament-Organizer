@@ -541,6 +541,8 @@ async function clearIsInDoubt(page: Page) {
 async function cardIsBlank(page: Page) {
   await expect(hole3Halved(page), "the cleared holes are still on the screen").toHaveAttribute("aria-pressed", "false", { timeout: 20_000 });
   await expect(hole4ToAilsa(page), "the cleared card cannot be pressed").toBeEnabled();
+  // This box opens with the same fresh copy that closes the card: pressed before it, a tap may land while the card is shut.
+  await expect(page.getByRole("combobox", { name: "Played at" })).toBeEnabled();
 }
 
 const noSecretaryErrors = (errs: string[]) => expect(errs.filter((e) => !/Load failed|Failed to fetch|NetworkError/.test(e))).toEqual([]);

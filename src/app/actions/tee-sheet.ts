@@ -54,6 +54,7 @@ import { roundWordsFor } from "@/lib/services/action-shared";
 import { nameRefusal, PERSON_NAME_MAX } from "@/lib/domain/typed-limits";
 import { indexFigure, NO_INDEX, readHandicapIndex } from "@/lib/domain/handicap-label";
 import { storedIndex } from "@/lib/domain/stored-index";
+import { personKey } from "@/lib/domain/entry-member";
 import { GUEST } from "@/lib/domain/entry-standing";
 import { oneId } from "@/lib/domain/one-id";
 import { upsertMember, memberGender } from "@/lib/services/roster";
@@ -761,7 +762,8 @@ export async function replaceInTeeSheet(
     const typed = readHandicapIndex(typeof who.index === "string" ? who.index : "");
     if (typed.kind === "unreadable") return { ok: false, error: "Enter the handicap as a number, like 12.4 — or +2.4 for a plus handicap. Leave it blank if they have none." };
     if (typed.kind === "out-of-range") return { ok: false, error: "A handicap index runs from +10 to 54." };
-    const clash = await prisma.player.findFirst({ where: { eventId: session.eventId, name: { equals: name, mode: "insensitive" } }, select: { name: true } });
+    const inIt = await prisma.player.findMany({ where: { eventId: session.eventId }, select: { name: true } });
+    const clash = inIt.find((p) => personKey(p.name) === personKey(name));
     if (clash) return { ok: false, error: `${clash.name} is already in this tournament. Choose them from the list.` };
     const index = typed.kind === "index" ? typed.value : null;
     const needsFigure = figureRefusal([stage.scoringBasis], name, index !== null);

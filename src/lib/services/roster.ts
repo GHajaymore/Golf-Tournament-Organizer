@@ -157,7 +157,7 @@ export async function wholeRosterOn(db: Prisma.TransactionClient, organizationId
     select: { memberId: true, name: true, email: true, status: true, ghin: true, member: { select: { ghin: true, memberNumber: true } } },
   });
   // What tells an entry apart from a namesake, as Add player and the entry list read it (`enteredKeys`): its own handicap ID, else its member's.
-  const field = entries.map(({ member, ...p }) => ({ ...p, ghin: p.ghin || member?.ghin || "", memberNumber: member?.memberNumber ?? "" }));
+  const field = entries.map(({ member, ...p }) => ({ ...p, ownGhin: p.ghin, ghin: p.ghin || member?.ghin || "", memberNumber: member?.memberNumber ?? "" }));
   return { members, field };
 }
 
@@ -176,7 +176,7 @@ export async function rosterForEvent(eventId: string): Promise<RosterCandidate[]
   ]);
   const needs: ContactNeeds = event ? await entryContactNeeds(event) : { phone: false };
 
-  // By the member link or the email, as the add itself asks (`enteredIn`).
+  // As the add itself asks (`enteredIn`).
   const isIn = enteredIn(field);
   const leftOut = new Map(planWholeRoster(members, field, needs).leftOut.map((l) => [l.id, l.why]));
 

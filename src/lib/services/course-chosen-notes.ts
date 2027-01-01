@@ -18,6 +18,7 @@ import { dayAtClubForEvent } from "./club-clock";
 import { holesOf } from "./match-from-cards";
 import { matchStartsFor } from "./match-start";
 import { gamesShownTo, type MoneyViewer } from "./money-shown";
+import { agreedUnderTheName } from "../domain/pot-audience";
 import { golfTermsForEvent } from "./organization";
 
 /**
@@ -118,19 +119,30 @@ export async function sideGamesWorkedAgain(viewer: MoneyViewer, eventId: string,
         .flatMap((m) => `${m.a} & ${m.b}`.split(" & ")),
     );
     const entrants = { entrants: { select: { playerId: true } } } as const;
-    const [skins, games, shown] = await Promise.all([
+    const fieldIds = confirmed.map((p) => p.id);
+    const [skins, games, agreedRows, shown] = await Promise.all([
       prisma.skinsPot.findMany({ where: { eventId, stageId: stage.id, net: true }, select: { groupKey: true, ...entrants } }),
-      prisma.sideGame.findMany({ where: { eventId, stageId: stage.id, kind: { in: ["low-net", "nassau", "match"] } }, select: { groupKey: true, kind: true, entryMode: true, ...entrants } }),
-      gamesShownTo(viewer, eventId, stage.teeSheet ?? "", confirmed.map((p) => p.id)),
+      prisma.sideGame.findMany({
+        where: { eventId, stageId: stage.id, kind: { in: ["low-net", "nassau", "match"] } },
+        select: { groupKey: true, kind: true, entryMode: true, agreedWith: true, ...entrants },
+      }),
+      // Every side game of the round under a name, of any kind: who a skins game under that name follows (`agreedUnderTheName`).
+      prisma.sideGame.findMany({ where: { eventId, stageId: stage.id, groupKey: { not: "" } }, select: { stageId: true, groupKey: true, agreedWith: true } }),
+      gamesShownTo(viewer, eventId, stage.teeSheet ?? "", fieldIds),
     ]);
     const reached = [
-      ...skins.map((g) => ({ ...g, entryMode: "opt-in", movers: new Set(strokes.keys()) })),
+      ...skins.map((g) => ({
+        ...g,
+        entryMode: "opt-in",
+        agreedWith: agreedUnderTheName(agreedRows, { stageId: stage.id, groupKey: g.groupKey }, fieldIds).people,
+        movers: new Set(strokes.keys()),
+      })),
       ...games.map((g) => ({ ...g, movers: g.kind === "low-net" ? new Set(strokes.keys()) : inMoved })),
     ].some((g) => {
       const ids = g.entrants.map((e) => e.playerId);
       // Everybody is in an opt-out game unless he said not, so anybody's new strokes reach it.
       const touched = g.entryMode === "opt-out" ? g.movers.size > 0 : ids.some((id) => g.movers.has(id));
-      return touched && shown.shows({ groupKey: g.groupKey, entryMode: g.entryMode, entrantIds: ids });
+      return touched && shown.shows({ groupKey: g.groupKey, entryMode: g.entryMode, entrantIds: ids, agreedWith: g.agreedWith });
     });
     if (reached) said.push(sideGamesWorkedAgainWords(roundOnRecord(line.detail), dayOf(line.createdAt)));
   }

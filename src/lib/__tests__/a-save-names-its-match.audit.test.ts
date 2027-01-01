@@ -22,6 +22,8 @@ import { asListed, asShown } from "./as-shown";
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/a-save-names-its-match.audit.test.ts
  */
 const meanwhile = vi.hoisted(() => ({ run: null as null | (() => Promise<unknown>), ran: 0 }));
+// Held for later (29 Dec 2026): this file is about score files, so their door is open here (`domain/held-for-later.ts`).
+vi.mock("@/lib/domain/held-for-later", async (original) => ({ ...(await original<object>()), SCORE_FILES_HELD: false }));
 vi.mock("@/lib/db", async () => {
   const { PrismaClient: Client } = await import("@prisma/client");
   const { keptWithTheCard, landsFreely } = await import("./lands-in-between");

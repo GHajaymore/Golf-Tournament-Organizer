@@ -170,7 +170,15 @@ describe("completing a tournament closes its rounds", () => {
     earlierClose = new Date("2026-09-01T12:00:00Z");
     await prisma.stage.update({ where: { id: stageIds[0] }, data: { closedAt: earlierClose } });
 
-    expect(await setEventStatus(eventId, "completed")).toEqual({ ok: true });
+    // Round 2 is still open and the finisher's card in it was entered and never approved, so the press asks first, naming
+    // whose (the January score release, 28 Dec 2026). The secretary reads it and answers with the question's own words.
+    const asked = await setEventStatus(eventId, "completed");
+    expect(asked).toEqual({
+      ok: false,
+      needsUnplayedConfirm: true,
+      error: `${TAG} finisher’s card for Round 2 isn’t approved yet and will count as it stands. Making the results final closes Round 2.`,
+    });
+    expect(await setEventStatus(eventId, "completed", false, asked.error)).toEqual({ ok: true });
 
     const stages = await prisma.stage.findMany({
       where: { id: { in: stageIds } },

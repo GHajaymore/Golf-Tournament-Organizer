@@ -28,7 +28,6 @@ const PINNED: [label: string, file: string][] = [
   ["Publish to players", "src/lib/domain/launch-words.ts"],
   ["Make results final", "src/lib/domain/event-next.ts"],
   ["Reopen tournament", "src/components/launch/FinalConfirm.tsx"],
-  ["Import scores", "src/components/EntryModes.tsx"],
   ["Suspend play now", "src/components/PlayStatusControl.tsx"],
   ["Start this game", "src/components/ContestsClient.tsx"],
   ["Everyone with a card", "src/components/SkinsPotClient.tsx"],

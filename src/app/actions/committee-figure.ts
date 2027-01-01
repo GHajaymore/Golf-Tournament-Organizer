@@ -10,6 +10,8 @@ import { netSideGamesFor } from "@/lib/services/committee-figure";
 import { whileSidesStand } from "@/lib/services/round-cards";
 import { sideNamesOf } from "@/lib/services/side-names";
 import { drawAgainIfClosed } from "@/lib/services/knockout-result";
+import { resultsUnderAwards, takeBackAwardsIfChanged } from "@/lib/services/confirm-again";
+import { STROKES_CORRECTED } from "@/lib/domain/confirm-again";
 import { isFinished } from "@/lib/domain/lifecycle-state";
 import { indexToFreeze } from "@/lib/domain/round-handicap";
 import { roundLabel } from "@/lib/domain/round-label";
@@ -52,6 +54,12 @@ import {
  *                silently); on a closed round (its results stand); nor while the player has a stored match
  *                result in the round, which keeps the strokes it was derived with until PR B re-derives it.
  *   CONFIRMED    the band shows who, from what and to what, and what is worked out again, before the press.
+ *   PRIZES       one already given on the round goes back to be confirmed (row M4, 27 Dec 2026). The round is open, and a
+ *                prize may be given on an open round: the net order moved with the figure and the prize stayed with
+ *                whoever had led. The figure a player plays off is part of what a prize stands on
+ *                (`resultsUnderAwards`), so every prize a score decides is asked again, even where the same player
+ *                still leads (golf ruling of 27 Dec 2026, no. 4), and none where the figure is saved as it was. What
+ *                the prizes stood on is read where the figure is written, behind the lock an award waits for.
  */
 
 export interface CorrectStrokesResult {
@@ -137,7 +145,7 @@ export async function correctRoundStrokes(stageId: unknown, playerId: unknown, s
     return { ok: false, error: correctionMatchSaid(player.name, label, opponent ?? "") };
   }
 
-  const before = await prisma.roundHandicap.findUnique({ where: { stageId_playerId: { stageId, playerId } }, select: { frozen: true, frozenParStrokes: true } });
+  const before = await prisma.roundHandicap.findUnique({ where: { stageId_playerId: { stageId, playerId } }, select: { frozen: true, override: true, frozenParStrokes: true } });
   /**
    * THE STROKES FOR TEES OF A HIGHER PAR (Rule 6.2b; re-review R3). A row the freeze wrote carries the
    * field's figure; a late entrant has no row, and a frozen row with none reads nought for ever. So the
@@ -152,7 +160,9 @@ export async function correctRoundStrokes(stageId: unknown, playerId: unknown, s
   // freezes now: a row frozen before keeps what it froze with.
   // Read and written while no side can change (`whileSidesStand`), and the row asked again there: a join landing in
   // between has frozen him at his side's figure, which this must not write over with the figure of the side he was on.
-  await whileSidesStand(eventId, async (tx) => {
+  const stood = await whileSidesStand(eventId, async (tx) => {
+    // What the round's prizes stand on, before the figure is written: an award waits for this lock, so one given first is seen.
+    const under = await resultsUnderAwards(eventId, stageId, tx);
     const now = await tx.roundHandicap.findUnique({ where: { stageId_playerId: { stageId, playerId } }, select: { frozen: true } });
     const frozenAllowance = now?.frozen == null ? await allowanceToFreezeFor(tx, eventId, stageId, playerId) : undefined;
     // An index the round has already kept stays kept (ruling 9): these strokes price him, and his index parts him from a level player.
@@ -162,15 +172,22 @@ export async function correctRoundStrokes(stageId: unknown, playerId: unknown, s
       update: { override: strokes, frozen: strokes, frozenExact: null, frozenIndex, frozenParStrokes: parStrokes, frozenAllowance, frozenAt },
       create: { eventId, stageId, playerId, override: strokes, frozen: strokes, frozenExact: null, frozenIndex, frozenParStrokes: parStrokes, frozenAllowance, frozenAt },
     });
+    return under;
   });
-  await logAudit(
-    eventId,
-    "strokes-corrected",
-    correctionAuditLine({ name: player.name, round: label, from: before?.frozen ?? null, to: strokes, reason: why }),
-  );
-  // The round was open as this was pressed. Closed since, its draw was made on the figure this has just replaced.
-  await drawAgainIfClosed(eventId, stageId);
+  // The committee's figure saved as the one already there is no correction: nothing moved, so nothing goes on the record.
+  const sameAgain = before?.override === strokes && before?.frozen === strokes;
+  if (!sameAgain) {
+    await logAudit(
+      eventId,
+      "strokes-corrected",
+      correctionAuditLine({ name: player.name, round: label, from: before?.frozen ?? null, to: strokes, reason: why }),
+    );
+  }
   revalidatePath("/", "layout");
   boardChanged(eventId);
+  // A prize given on the figure this has just replaced goes back to be confirmed, before the draw is asked.
+  await takeBackAwardsIfChanged(eventId, stageId, stood, STROKES_CORRECTED);
+  // The round was open as this was pressed. Closed since, its draw was made on the figure this has just replaced.
+  await drawAgainIfClosed(eventId, stageId);
   return { ok: true };
 }

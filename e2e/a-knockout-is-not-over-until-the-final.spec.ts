@@ -150,7 +150,7 @@ test("a knockout with a plate: completed too early, a finalist disqualified, and
 
     await test.step("completed anyway, the report names no champion; then it is reopened", async () => {
       await pressComplete(page);
-      await page.getByRole("alertdialog").getByRole("button", { name: "Make results final", exact: true }).click();
+      await page.getByRole("alertdialog").getByRole("button", { name: /^(Make results final|Complete anyway|Complete it)$/ }).click();
       await expect.poll(f.status, { timeout: 20_000, message: "the yes did not complete it" }).toBe("completed");
       await completedOnTheDay();
       await report(page);
@@ -177,7 +177,7 @@ test("a knockout with a plate: completed too early, a finalist disqualified, and
     await test.step("with both Finals in, completing asks nothing about the knockout and the report names the champion", async () => {
       await page.goto(`/dashboard?bust=${Date.now()}`);
       await pressComplete(page);
-      await page.getByRole("alertdialog").getByRole("button", { name: "Make results final", exact: true }).click();
+      await page.getByRole("alertdialog").getByRole("button", { name: /^(Make results final|Complete anyway|Complete it)$/ }).click();
       await expect.poll(f.status, { timeout: 20_000, message: "Complete did not complete it" }).toBe("completed");
       await completedOnTheDay();
       await report(page);

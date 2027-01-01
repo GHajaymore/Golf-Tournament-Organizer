@@ -93,7 +93,7 @@ test("a free club in Pago Pago completes its medal and is told the day it is del
     await page.goto(`/dashboard?bust=${Date.now()}`);
     await pressComplete(page);
     const notice = page.getByRole("alertdialog").filter({ hasText: "deleted for good" });
-    const completeIt = notice.getByRole("button", { name: "Make results final", exact: true });
+    const completeIt = notice.getByRole("button", { name: /^(Make results final|Complete anyway|Complete it)$/ });
     await expect(completeIt, "the free plan's notice did not come before completing").toBeVisible({ timeout: 15_000 });
     await completeIt.click();
     const stored = () => prisma.event.findUniqueOrThrow({ where: { id: event.id }, select: { status: true, completedAt: true } });

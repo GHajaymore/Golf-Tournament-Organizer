@@ -217,6 +217,7 @@ const FORMS_JUDGED: Record<string, Record<string, string>> = {
     "left.length === unplayed.length": "how many rounds could not be changed",
   },
   "src/components/ScoringClient.tsx": { "i === order.length": WHICH },
+  "src/components/SkinsPotClient.tsx": { "res.error === STAKE_IS_SETTLED": "which refusal came back, never whether anything changed" },
   "src/components/StrokePlayEntry.tsx": { "JSON.stringify(snapshot[id] ?? []) !== lastSent.current": LAST_SENT, "c.id === id": WHICH },
   "src/components/ThemePicker.tsx": {
     "draft.accentKey !== theme.accentKey": STILL_OPEN,

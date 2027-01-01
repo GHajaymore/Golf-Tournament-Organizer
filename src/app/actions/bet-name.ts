@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { requirePotAccess, AD_HOC_NAME_MAX } from "@/lib/services/game-access";
 import { logAudit } from "@/lib/services/action-shared";
 import { oneId } from "@/lib/domain/one-id";
+import { groupOfGame } from "@/lib/domain/pot-audience";
 
 /**
  * Renaming a side bet.
@@ -56,6 +57,18 @@ export async function renameBet(
   }
 
   /**
+   * EVERY game under the old name moves together.
+   *
+   * A crew running skins and a birdie pot as one bet settles as one bet. Moving
+   * the row somebody happened to be looking at would split their money into two
+   * labels and leave half of it under a name nobody recognises. So every one of them has to be his to run.
+   */
+  const [pots, games] = await Promise.all([
+    prisma.skinsPot.findMany({ where: { stageId, groupKey: from }, select: { net: true, scope: true } }),
+    prisma.sideGame.findMany({ where: { stageId, groupKey: from }, select: { kind: true } }),
+  ]);
+
+  /**
    * BOTH names are checked, and that is the point.
    *
    * The old one says this bet is yours to change. The new one says you are
@@ -64,25 +77,14 @@ export async function renameBet(
    * `potAudience` resolves its audience to that fourball, which in opt-out
    * mode enters them and charges them the stake.
    */
-  const mine = await requirePotAccess(stageId, from);
+  const mine = await requirePotAccess(stageId, from, { games: [...pots, ...games], changes: null });
   if (!mine.ok) return { ok: false, error: mine.error };
 
-  const target = await requirePotAccess(stageId, to);
+  const target = await requirePotAccess(stageId, to, { games: [], changes: null });
   if (!target.ok) return { ok: false, error: target.error };
 
   const eventId = mine.eventId;
 
-  /**
-   * EVERY game under the old name moves together.
-   *
-   * A crew running skins and a birdie pot as one bet settles as one bet. Moving
-   * the row somebody happened to be looking at would split their money into two
-   * labels and leave half of it under a name nobody recognises.
-   */
-  const [pots, games] = await Promise.all([
-    prisma.skinsPot.findMany({ where: { stageId, groupKey: from }, select: { id: true } }),
-    prisma.sideGame.findMany({ where: { stageId, groupKey: from }, select: { id: true } }),
-  ]);
   // Asked before "the same name is nothing to do": a rename whose answer was lost may have been kept, and
   // the old name put back over it is then not stored, so it is not a yes.
   if (pots.length + games.length === 0) {
@@ -106,11 +108,19 @@ export async function renameBet(
     return { ok: false, error: `There is already a game called ${to} on this round.` };
   }
 
+  // A group's game keeps its people under the new name, so the rename moves no figure. A pot ticked in by name has them already.
+  const stage = await prisma.stage.findUnique({ where: { id: stageId }, select: { teeSheet: true } });
+  const group = groupOfGame({ groupKey: from, agreedWith: [] }, stage?.teeSheet ?? "") ?? [];
+
   // One transaction: a rename that moved the skins and not the birdie pot
   // would leave one crew's money under two names, which is the failure this
   // whole action exists to prevent.
   await prisma.$transaction([
     prisma.skinsPot.updateMany({ where: { stageId, groupKey: from }, data: { groupKey: to } }),
+    prisma.sideGame.updateMany({
+      where: { stageId, groupKey: from, agreedWith: { isEmpty: true }, OR: [{ entryMode: "opt-out" }, { kind: { in: ["nassau", "match"] } }] },
+      data: { agreedWith: [...group] },
+    }),
     prisma.sideGame.updateMany({ where: { stageId, groupKey: from }, data: { groupKey: to } }),
   ]);
 

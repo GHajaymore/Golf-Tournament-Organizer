@@ -58,9 +58,9 @@ describe("who a pot is offered to", () => {
     expect(potAudience(g("Group 9"), TWO_GROUPS, FIELD)).toEqual(FIELD);
   });
 
-  it("falls back to the field when every member of the group has gone", () => {
+  it("holds nobody when every member of the group has gone, and never the field", () => {
     const allGone = sheet([{ name: "Group 1", playerIds: ["ghost-a", "ghost-b"] }]);
-    expect(potAudience(g("Group 1"), allGone, FIELD)).toEqual(FIELD);
+    expect(potAudience(g("Group 1"), allGone, FIELD)).toEqual([]);
   });
 
   it("falls back when there is no tee sheet at all", () => {

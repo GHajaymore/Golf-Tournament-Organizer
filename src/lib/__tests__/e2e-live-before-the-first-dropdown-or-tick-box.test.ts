@@ -17,7 +17,8 @@ import { readSource } from "./source";
  *     - an earlier press (fill, click, press, selectOption, check, ...) or a `live(` -> fine, the page has shown
  *       it is live;
  *     - the top of the function / test (an arrow or `function` body opening)  -> fine: the load is the caller's,
- *       and a helper's callers are judged where they load.
+ *       and a helper's callers are judged where they load. A `test.step` is not a top: the step before it is read.
+ *       (A page object's callback, `withScoreEntry(...)`, loads through `openScreen`, which waits for every control.)
  *   WHAT IT CANNOT SEE: a click that navigates and so starts a new page, followed by a press with no load line
  *   between (a click is taken as proof of life), and a load done inside a helper. Those are on review.
  *
@@ -27,6 +28,7 @@ import { readSource } from "./source";
 const TARGET = /\.(selectOption|check|uncheck)\(/;
 const LOAD = /\.(goto|reload|goBack|goForward)\(|\bwaitForURL\(|\bawait\s+(?:goto|open|visit|load)\w*\(|\.open\w*\(/;
 const PROOF = /\b(live)\(|\.(fill|click|dblclick|press|pressSequentially|tap|setInputFiles|selectOption|check|uncheck)\(/;
+const STEP = /\btest\.step\(/;
 const TOP_OF_FUNCTION = /(=>\s*\{|\bfunction\b[^{]*\{)\s*$/;
 
 /** Line numbers (1-based, in the comment-stripped source) of a first dropdown or tick-box press with no `live()`. */
@@ -43,7 +45,7 @@ export function unguardedFirstPresses(src: string): number[] {
         break;
       }
       if (PROOF.test(t)) break;
-      if (TOP_OF_FUNCTION.test(t)) break;
+      if (TOP_OF_FUNCTION.test(t) && !STEP.test(t)) break;
     }
   }
   return hits;
@@ -142,6 +144,8 @@ describe("a dropdown or tick-box is pressed only once the page is live", () => {
     expect(unguardedFirstPresses(guarded)).toEqual([]);
     const second = ['await page.goto("/x");', 'await page.getByLabel("T").fill("a");', 'await page.getByLabel("A").selectOption("1");'].join("\n");
     expect(unguardedFirstPresses(second)).toEqual([]);
+    const nextStep = ['await page.goto("/x");', "});", 'await test.step("then", async () => {', 'await box.check();'].join("\n");
+    expect(unguardedFirstPresses(nextStep)).toEqual([4]);
     const helper = ["async function pick(page) {", 'await page.getByLabel("A").selectOption("1");', "}", 'await page.goto("/x");'].join("\n");
     expect(unguardedFirstPresses(helper)).toEqual([]);
     const secondLoad = ['await page.goto("/x");', 'await page.getByLabel("T").fill("a");', 'await page.goto("/y");', 'await box.uncheck();'].join("\n");

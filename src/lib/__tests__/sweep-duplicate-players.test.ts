@@ -3,7 +3,10 @@ import {
   sameKey, planCluster, mergeFill, duplicateClusters, databaseIsLocal, parseArgs, LINKS, NOT_TIES,
   type SweepPlayer, type RowTies,
 } from "../../../scripts/sweep-duplicate-players";
-import { readSource, readVerbatim } from "./source";
+import { parseCsv } from "../csv";
+import { planCsvSignups } from "../domain/csv-signups";
+import { onMembers, personKey } from "../domain/entry-member";
+import { readVerbatim } from "./source";
 
 /**
  * J41, the parts that need no database: the rule, the choice of which row to
@@ -35,18 +38,28 @@ describe("the importer's key", () => {
     expect(duplicateClusters(rows).size).toBe(0);
   });
 
-  it("is the key the importer uses (the importer's source, read through readSource)", () => {
-    // importCsvSignups is "use server" and exports only async functions, so
-    // its rule cannot be imported. Pin the spelling instead: if the importer's
-    // key moves, this goes red and the sweep must follow it.
-    const src = readSource("src", "lib", "domain", "csv-signups.ts");
-    expect(src).toContain("new Set(facts.existing.map((p) => p.email.trim().toLowerCase()).filter(Boolean))");
-    expect(src).toContain("facts.existing.filter((p) => !p.email.trim()).map((p) => p.name.trim().toLowerCase())");
-    expect(src).toContain("entryEmail ? seenEmails.has(entryEmail) : seenNames.has(nameKey)");
-    // CONTROL: the pin can see a difference.
-    expect(src.replace("p.name.trim().toLowerCase()", "p.name")).not.toContain(
-      "facts.existing.filter((p) => !p.email.trim()).map((p) => p.name.trim().toLowerCase())",
-    );
+  it("never calls two rows one player where the importer would not (the importer itself is asked)", () => {
+    // Its name key is `personKey` since 28 Dec 2026, which reads more spellings as one; the sweep takes rows away, so it stays the narrower.
+    // Until that day this read three expressions in the importer's source; the comparison is a function now (`sameOrAnother`), so it is asked.
+    const leavesOut = (entry: { name: string; email: string }, line: { name: string; email: string }) =>
+      planCsvSignups(
+        parseCsv(`name,email\n"${line.name}",${line.email}`)!,
+        { existing: [{ ...entry, ghin: "", member: null, handicap: 0, handicapType: "18", handicapSource: "none", left: null, inField: true, onNoTees: false, emailBox: true }], rosterNames: [], needsPhone: false, members: onMembers([]) },
+        {},
+      )[0].skip !== null;
+    const names = ["zz Ann Hale", " ZZ ann hale ", "Hale, zz Ann", "zz Ann  Hale", "zz José Hale", "zz Jose Hale", "zz Ann Hale Jr"];
+    const pairs = names.flatMap((a) => names.map((b) => [a, b] as const));
+    const one = (key: (name: string) => string | null) => pairs.filter(([a, b]) => key(a) === key(b)).map((p) => p.join(" / "));
+    const swept = one((name) => sameKey({ name, email: "" }));
+    expect(swept.filter((p) => !one(personKey).includes(p))).toEqual([]);
+    // By the name where neither has an email, and by the email of that name; two emails are two people to both.
+    const [E, F] = ["x@example.invalid", "y@example.invalid"];
+    for (const [a, b] of pairs.filter(([a, b]) => swept.includes(`${a} / ${b}`))) {
+      expect(leavesOut({ name: a, email: "" }, { name: b, email: "" }), `${a} / ${b}`).toBe(true);
+      expect(leavesOut({ name: a, email: E }, { name: b, email: E.toUpperCase() }), `${a} / ${b}, one email`).toBe(true);
+      expect([leavesOut({ name: a, email: E }, { name: b, email: F }), sameKey({ name: a, email: E }) === sameKey({ name: b, email: F })], `${a} / ${b}, two emails`).toEqual([false, false]);
+    }
+    expect(swept.length, "control: the importer reads more of them as one").toBeLessThan(one(personKey).length);
   });
 });
 

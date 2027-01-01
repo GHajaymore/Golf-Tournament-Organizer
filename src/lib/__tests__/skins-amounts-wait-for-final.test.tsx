@@ -164,6 +164,24 @@ describe("the league's week sheet", () => {
     expect(words.split("24.00"), "the pot is the only 24.00 on the sheet").toHaveLength(2);
   });
 
+  // M13 (Golf Product Lead, 24 Dec 2026): a week nobody closed says why its pot waits, in the pot's own sentence.
+  it("every hole in and only the close left: the pot's own sentence, on the week sheet too", () => {
+    const words = week(viewOf(pot(DAY, 4, true), { finalAtTheClose: true }));
+    expect(words).toContain("Provisional: every hole is in. The pot is final when the round is closed.");
+    expect(words).not.toContain("zz Bea — ");
+  });
+
+  it("every hole in and a card not returned: it says the cards, or the close", () => {
+    const words = week(viewOf(pot(DAY, 4, true), { cardsNotReturned: true }));
+    expect(words).toContain("Provisional: every hole is in, but not every card is returned yet. The pot is final once they are, or when the round is closed.");
+  });
+
+  it("CONTROL: holes still out, a card in dispute, or a pot that is final: nothing says it waits for the close", () => {
+    for (const view of [viewOf(pot(DAY, 2)), viewOf(pot(DAY, 4, true), { inDispute: true, finalAtTheClose: true }), viewOf(pot(DAY, 4))]) {
+      expect(week(view)).not.toMatch(/when the round is closed/);
+    }
+  });
+
   it("CONTROL: all in, the winners' amounts, and the refund where nobody won a skin", () => {
     const words = week(viewOf(pot(DAY, 4)));
     expect(words).toMatch(/zz Bea — 3 skins, \D*18\.00/);

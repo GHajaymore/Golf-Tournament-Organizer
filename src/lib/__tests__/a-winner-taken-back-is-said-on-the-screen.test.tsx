@@ -45,6 +45,7 @@ describe("the honours board", () => {
   });
 });
 
-it("the Reopen dialog says it before the press", () => {
+it("the Reopen dialog says it before the press, in today's box and in the new look", () => {
+  expect(readSource("src/components/launch/FinalConfirm.tsx")).toContain("Its champion and prize winners go back to be confirmed again");
   expect(readSource("src/components/launch/FinalConfirm.tsx")).toContain("The champion and prize winners go back to be confirmed again");
 });

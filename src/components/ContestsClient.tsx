@@ -31,7 +31,7 @@ import { contestLine, type ContestState } from "@/lib/domain/money-layout";
 import { disqualifiedWinnerWords } from "@/lib/domain/confirm-again";
 import { NOTHING_SEEN, stakeSeenAs, type StakeSeen } from "@/lib/domain/game-press";
 import { endingWithTheDrawn, hasLeftName, stakeKeptName, takeOutWords, winGoesTooWords, type PotPress, type StakeKept } from "@/lib/domain/who-is-in";
-import { askedToJoin, TICK_IN_LINE } from "@/lib/domain/pot-entry";
+import { askedToJoin, GAME_IS_SETTLED, TICK_IN_LINE } from "@/lib/domain/pot-entry";
 import { TickIn } from "./TickIn";
 import { useSaveQueue } from "./useSaveQueue";
 import { useTypedBoxes } from "./useTypedBoxes";
@@ -155,6 +155,7 @@ export interface SideGameView {
   inDispute?: boolean;
   entryMode: string;
   excluded: { playerId: string; name: string }[];
+  /** A players' own game, one of its people with a score, drawn to a player: greyed, for only the desk changes it now. */ begun?: boolean;
 }
 
 /**
@@ -828,7 +829,7 @@ function RoundGames({
                       stakes.typing(row.kind)(e);
                     }}
                     placeholder="0.00"
-                    disabled={offerBusy}
+                    disabled={offerBusy || game?.begun}
                     style={{ width: 82, minHeight: 44, textAlign: "right" }}
                     onKeyDown={leaveOnEnter}
                     onBlur={(e) => {
@@ -887,10 +888,11 @@ function RoundGames({
                     title={`Take ${row.label} off this round`}
                     confirmLabel="Take it off"
                     note="The game goes. Anybody who has paid in has to be taken out of the pot first."
-                    disabled={offerBusy}
+                    disabled={offerBusy || game.begun}
                     onConfirm={() => run(() => removeSideGame(game.id))}
                   />
                 )}
+                {game?.begun && <p style={{ margin: 0, flexBasis: "100%", fontSize: 13.5, lineHeight: 1.5 }}>{GAME_IS_SETTLED}</p>}
                 {stakeSaid?.kind === row.kind && (
                   <p className="form-error" role="alert" style={{ margin: 0, flexBasis: "100%" }} ref={bringIntoView}>
                     <Icon name="warning-circle" /> {stakeSaid.error}
@@ -952,7 +954,7 @@ function RoundGames({
                   <span className="card-kicker">{askedToJoin(game.pending.length)}</span>
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
                     {game.pending.map((p) => (
-                      <TickIn key={p.playerId} name={p.name} disabled={pending} onClick={() => run(() => confirmSideGameEntry(game.id, p.playerId, true))} />
+                      <TickIn key={p.playerId} name={p.name} disabled={pending || game.begun} onClick={() => run(() => confirmSideGameEntry(game.id, p.playerId, true))} />
                     ))}
                   </div>
                   <p className="text-muted" style={{ fontSize: 13, margin: "8px 0 0", lineHeight: 1.5 }}>
@@ -980,7 +982,7 @@ function RoundGames({
                             name={p.name}
                             on={isIn}
                             tone="in"
-                            disabled={pending || !game}
+                            disabled={pending || !game || game.begun}
                             onClick={() => {
                               if (!game) return;
                               togglePot("sideGame", game.id, game.entryMode, p.id, isIn, game.entrantIds, setSideGameEntrants);
@@ -997,7 +999,7 @@ function RoundGames({
                         <StakeKeptChip
                           key={p.id}
                           who={p}
-                          disabled={pending}
+                          disabled={pending || !!game?.begun}
                           onTakeOut={() => {
                             if (!game) return;
                             togglePot("sideGame", game.id, game.entryMode, p.id, true, game.entrantIds, setSideGameEntrants);

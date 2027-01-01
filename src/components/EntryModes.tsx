@@ -26,6 +26,8 @@ import { KnockoutTies } from "./KnockoutTies";
 import type { EntryTie, ThirdPlaceCard } from "@/lib/domain/knockout-ties";
 import { scoreEntryAsksWhere } from "@/lib/domain/venue";
 import { figuresOf, type KeptHole } from "@/lib/domain/phone-card";
+import { firstHoleOf } from "@/lib/domain/hole-number";
+import { blankHoleCostOf } from "@/lib/domain/blank-hole-cost";
 
 // Behind a press, and each writes to the server: not part of the first load of a
 // screen used on the course. See LazyPanel.tsx.
@@ -172,6 +174,7 @@ export function EntryModes({
   absentByStage = {},
   casual = false,
   setupLocked = false,
+  filesHeld,
   scoresShown,
   scoresNotTaken = {},
   paymentsRecorded = 0,
@@ -256,6 +259,8 @@ export function EntryModes({
   venueIsHome?: boolean;
   /** Setup is locked — clearing a round's scores is refused until it is unlocked. */
   setupLocked?: boolean;
+  /** Scores from a file are held for later (`scoreFilesHeld`, asked by the page): Import scores is not drawn. */
+  filesHeld: boolean;
   /** The marks of each round's scores, for its Clear scores, as they stood when this screen opened: a round not named here is not cleared. */
   scoresShown: ScoresShown;
   /** Payments already recorded on this tournament: a clear leaves them, and its confirm says so when there are some. */
@@ -420,7 +425,7 @@ export function EntryModes({
                 destructive control beside the card they are filling in as
                 they play. A wrong score on a quick round is fixed by typing
                 over it, which is the only correction two people need. */}
-            {isStaff && !casual && !bracket && !inSides && !cupRound && !completedBecause && (
+            {isStaff && !casual && !filesHeld && !bracket && !inSides && !cupRound && !completedBecause && (
               <button
                 type="button"
                 className="btn btn-secondary"
@@ -473,7 +478,7 @@ export function EntryModes({
         </div>
       )}
 
-      {importing && isStaff && !bracket && !inSides && (
+      {importing && isStaff && !filesHeld && !bracket && !inSides && (
         <div className="entry-after-card" style={{ marginBottom: 16 }}>
           <ScoreImport
             stageId={round.stageId}
@@ -510,7 +515,7 @@ export function EntryModes({
   // otherwise it warns about scoring and stays above.
   const venueAfterCard = !!round.venueSettled;
   const venueBlock = (mode === "stroke" || !round.venue) && !bracket && (
-        <div className={venueAfterCard ? "entry-after-card" : undefined} style={{ minWidth: 0 }}>
+        <div className={venueAfterCard ? "entry-after-card" : undefined} style={{ minWidth: 0, display: venueAfterCard ? undefined : "contents" }}>
         <RoundVenue
           /* `venue-` prefixed, NOT the bare stage id.
              ScoreEntryClient and StrokePlayEntry are siblings of this in the
@@ -655,7 +660,7 @@ export function EntryModes({
           pars={round.card.pars}
           yards={round.card.yards}
           strokeIndex={round.card.strokeIndex}
-          firstHole={round.card.firstHole}
+          firstHole={firstHoleOf(round.card)}
           netMode={round.netMode}
           scoreInput={round.scoreInput}
           courseKnown={courseKnown}
@@ -687,7 +692,7 @@ export function EntryModes({
           pars={round.card.pars}
           yards={round.card.yards}
           strokeIndex={round.card.strokeIndex}
-          firstHole={round.card.firstHole}
+          firstHole={firstHoleOf(round.card)}
           holes={round.stroke.holes}
           stageId={round.stroke.stageId}
           asked={asked?.stageId === round.stageId ? asked : null}
@@ -736,6 +741,11 @@ export function EntryModes({
         <RoundApproval
           stageId={round.stroke.stageId}
           isAdmin={isAdmin}
+          // What a hole with no score costs is said under the name (`shortCardCost`): by the round's own scoring and the card's own numbers.
+          costs={blankHoleCostOf(round.scoringBasis, round.format)}
+          // Closed, or the tournament completed: the points of a blank hole are taken, so the row says so (the value the card above is handed).
+          over={round.stroke.over === true}
+          firstHole={firstHoleOf(round.card)}
           cards={cardsForReview(Object.fromEntries(Object.entries(round.stroke.cardsByPlayer).map(([id, card]) => [id, figuresOf(card)])), round.stroke.cardStatus, players, round.stroke.holes)}
         />
       )}

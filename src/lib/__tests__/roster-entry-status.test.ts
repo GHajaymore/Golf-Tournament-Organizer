@@ -13,10 +13,12 @@ import { memberEntryFor, fieldSizeOf, type EntryRow } from "@/lib/domain/roster-
  * said thirty, and both numbers were badged green.
  */
 
-const member = { id: "m1", email: "Rita@Example.invalid" };
+const member = { id: "m1", name: "Zz Rita", email: "Rita@Example.invalid", ghin: "" };
 
 const entry = (status: string, over: Partial<EntryRow> = {}): EntryRow => ({
   memberId: "m1",
+  name: "Zz Rita",
+  ghin: "",
   email: "rita@example.invalid",
   status,
   ...over,
@@ -71,9 +73,19 @@ describe("where a member stands in the open tournament", () => {
   it("ignores a member with no email against an entry with none either", () => {
     // Two blanks are not a match; that would make every unlinked entry belong
     // to every member without an address.
-    const blank = { id: "m2", email: "" };
+    const blank = { ...member, id: "m2", email: "" };
     const row = entry("confirmed", { memberId: null, email: "" });
     expect(memberEntryFor(blank, [row])).toEqual({ status: "out", live: false });
+  });
+
+  it("matches the name with the handicap ID on the entry, and never the one without the other", () => {
+    const rita = { ...member, email: "", ghin: "7001" };
+    const row = (over: Partial<EntryRow>) => entry("confirmed", { memberId: null, email: "", ...over });
+    expect(memberEntryFor(rita, [row({ name: "ZZ RITA", ghin: "007001" })]).status).toBe("in");
+    expect(memberEntryFor(rita, [row({ ghin: "7002" })]).status).toBe("out");
+    expect(memberEntryFor(rita, [row({ name: "Zz Rosa", ghin: "7001" })]).status).toBe("out");
+    expect(memberEntryFor(rita, [row({})]).status, "the name alone").toBe("out");
+    expect(memberEntryFor({ ...rita, ghin: "" }, [row({})]).status, "two blanks").toBe("out");
   });
 
   it("takes the strongest live claim when somebody has re-entered", () => {
@@ -96,6 +108,8 @@ describe("where a member stands in the open tournament", () => {
 describe("how many the screen calls the field", () => {
   const other = (status: string, n: number): EntryRow => ({
     memberId: `x${n}`,
+    name: `Zz ${n}`,
+    ghin: "",
     email: `x${n}@example.invalid`,
     status,
   });

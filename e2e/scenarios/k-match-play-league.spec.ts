@@ -5,6 +5,7 @@ import { PrismaClient } from "@prisma/client";
 import { seed, memberSession, eventFacts, rng, MARK, COURSE, COURSE_CITY, createTournament, becomesEnabled } from "./kit.mjs";
 import { completeControl, expectLaunched } from "../end-early";
 import { live } from "../live";
+import { E2E_FORCE_ERROR_KEY } from "../force-error-fixture.mjs";
 
 /**
  * SCENARIO — tournament K: the Eagle club's Winter Match Play League. The
@@ -21,6 +22,8 @@ export const K_NAME = `${MARK} Winter Match Play${process.env.RUN ? ` ${process.
 const FED = () => join(OUT, "fed-results.json");
 
 test.use({ actionTimeout: 45_000, navigationTimeout: 60_000 });
+// Held for later (29 Dec 2026): this spec uses a file of scores, so its requests ask for that door to be open (`src/lib/held-doors.ts`).
+test.use({ extraHTTPHeaders: { "x-e2e-open-held-doors": E2E_FORCE_ERROR_KEY } });
 
 test.beforeAll(() => {
   mkdirSync(OUT, { recursive: true });

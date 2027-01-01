@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  whoIsEntering,
+  whoIsEntering as whoIsEnteringOf,
   sameEntrant,
   personKey,
   idKey,
@@ -23,10 +23,46 @@ import {
 const says = (over: Partial<EntrantSays> = {}): EntrantSays => ({ name: "Zz Tom Hale", email: "", ghin: "", memberNumber: "", handicap: null, ...over });
 const held = (id: string, over: Partial<MemberHeld> = {}): MemberHeld => ({ id, name: "Zz Tom Hale", email: "", ghin: "", memberNumber: "", handicap: null, ...over });
 
+/**
+ * ASKED WITH THE MEMBERS BOTH WAYS ROUND, EVERY TIME: the doors read them with no order asked, so the database hands them over in any,
+ * and one order's right answer proves nothing of the other's.
+ */
+const whoIsEntering = (...[who, members, ...rest]: Parameters<typeof whoIsEnteringOf>): ReturnType<typeof whoIsEnteringOf> => {
+  const answer = whoIsEnteringOf(who, members, ...rest);
+  expect(whoIsEnteringOf(who, [...members].reverse(), ...rest), "the order the members came in changed the answer").toEqual(answer);
+  return answer;
+};
+
 describe("the keys two entries are compared by", () => {
   it("a name: capitals, accents and spaces aside", () => {
     expect(personKey("José  Núñez")).toBe("jose nunez");
     expect(personKey(" TOM hale ")).toBe("tom hale");
+  });
+
+  it("a name written the surname first is the same name, what follows it stays last, and more commas than that are left as typed", () => {
+    for (const one of ["Hale, Ann", "HALE,ANN", " hale ,  ann ", "Ann Hale", "Ann Hale,"]) expect(personKey(one), one).toBe("ann hale");
+    expect(personKey("de la Cruz, José")).toBe("jose de la cruz");
+    for (const jr of ["Hale, Ann, Jr.", "Hale, Jr, Ann", "Hale, Ann Jr", "Hale Jr., Ann", "Ann Hale, Jr", "Ann Hale Jr."]) expect(personKey(jr), jr).toBe("ann hale jr");
+    // One part and what follows it: never "jr smith", never "ltd zz golf".
+    expect(["Smith, Jr", "Smith, III", "zz Golf, Ltd.", "zz Golf, Inc"].map(personKey)).toEqual(["smith jr", "smith iii", "zz golf ltd", "zz golf inc"]);
+    // Co is a first name.
+    expect(personKey("Nguyen, Co")).toBe("co nguyen");
+    expect(personKey("Hale, Ann, Bea")).toBe("hale, ann, bea");
+    // CONTROL: a father and his son are two names, and a surname that begins as one of these words does is a surname.
+    expect(personKey("Hale, Ann Jr")).not.toBe(personKey("Hale, Ann"));
+    expect(["Ann Jr", "Jr", "Coe, Ann", "Ann Co"].map(personKey)).toEqual(["ann jr", "jr", "ann coe", "ann co"]);
+  });
+
+  it("the marks round a nickname are no part of the name: the club holds him with them or without", () => {
+    expect(personKey('Tom "Tank" Hale')).toBe("tom tank hale");
+    expect(personKey('Tom "Tank" Hale')).toBe(personKey("Tom Tank Hale"));
+    expect(personKey("Tom O'Hale")).not.toBe(personKey("Tom OHale"));
+  });
+
+  it("the mark in O'Brien is one mark however it is typed, and a curly nickname is a straight one; with no mark it is another name", () => {
+    for (const mark of ["'", "\u2019", "\u2018", "\u02BC", "`", "\u00B4"]) expect(personKey(`Zz Pat O${mark}Brien`), mark).toBe("zz pat o'brien");
+    expect(personKey("Zz Rob \u201CBob\u201D Hale")).toBe(personKey('Zz Rob "Bob" Hale'));
+    expect(personKey("Zz Al O'Hale")).not.toBe(personKey("Zz Al OHale"));
   });
 
   it("a handicap ID: spaces, dots and front zeros aside; a cell that says nothing, or a spreadsheet figure, is blank", () => {
@@ -93,6 +129,12 @@ describe("a staff door: who this entrant is on the members list", () => {
   it("a member number alone does not settle a line whose index is nearer the other member of the name", () => {
     const club = [held("father", { memberNumber: "42", handicap: 10 }), held("son", { handicap: 19 })];
     expect(whoIsEntering(says({ memberNumber: "42", handicap: 20 }), club, "staff")).toEqual({ is: "unsure" });
+  });
+
+  it("a father and a son on one number: the email settles the father's line, and the other line is nobody's", () => {
+    const club = [held("father", { email: "zz-dad@example.invalid", memberNumber: "101", handicap: 12.4 }), held("son", { memberNumber: "101", handicap: 20.1 })];
+    expect(whoIsEntering(says({ email: "zz-dad@example.invalid", memberNumber: "101", handicap: 12.4 }), club, "staff")).toEqual({ is: "member", id: "father" });
+    expect(whoIsEntering(says({ memberNumber: "101", handicap: 20.1 }), club, "staff")).toEqual({ is: "unsure" });
   });
 
   it("a member already filed by this press is never chosen twice", () => {
@@ -174,10 +216,10 @@ describe("whether the one entered would still have his place, withdrawn and put 
 
 describe("the words a refusal says (Golf, 22 Dec, reworded 24 Dec, 4c)", () => {
   it("a name already in the field: what to give, and to whom", () => {
-    expect(namesakeInFieldWords("Zz Tom Hale", "Zz Tom Hale", { ghin: "7001", memberNumber: "", email: "", inMembers: true }, { guest: false, underWay: false, keepsPlace: true })).toBe(
-      "Zz Tom Hale is already in the field under that name. If this is a different Zz Tom Hale, add a handicap ID and press Add again.",
+    expect(namesakeInFieldWords("Zz Tom Hale", "Zz Tom Hale", { ghin: "7001", ownGhin: "", memberNumber: "", email: "", inMembers: true }, { guest: false, ghin: "", underWay: false, keepsPlace: true })).toBe(
+      "Zz Tom Hale is already in the field under that name. If this is a different Zz Tom Hale, add a handicap ID, then add them again.",
     );
-    expect(namesakeInFieldWords("Zz Tom Hale", "Zz Tom Hale", { ghin: "", memberNumber: "", email: "", inMembers: true }, { guest: false, underWay: false, keepsPlace: true })).toMatch(/first put a handicap ID on the one already entered, in Members\. Then add this one with a handicap ID\.$/);
+    expect(namesakeInFieldWords("Zz Tom Hale", "Zz Tom Hale", { ghin: "", ownGhin: "", memberNumber: "", email: "", inMembers: true }, { guest: false, ghin: "", underWay: false, keepsPlace: true })).toMatch(/first put a handicap ID on the one already entered, in Members\. Then add this one with a handicap ID\.$/);
   });
 
   it("a handicap ID another member holds: the namesake is named as such, anybody else is not named", () => {

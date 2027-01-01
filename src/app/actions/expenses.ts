@@ -27,6 +27,7 @@ import { canAddExpense, resolveExpenseEntry } from "@/lib/domain/expense-entry";
 import { golfRegister, golfTermsFor } from "@/lib/domain/golf-terms";
 import { PERCENT_WHOLE } from "@/lib/domain/percent-split";
 import { oneId } from "@/lib/domain/one-id";
+import { waitingRefusal } from "@/lib/domain/settle-waits";
 
 /**
  * Shared-expense actions.
@@ -794,6 +795,21 @@ export async function recordSettlement(
   const standing = view.transfers.find(
     (t) => t.fromPlayerId === fromPlayerId && t.toPlayerId === toPlayerId,
   );
+
+  /**
+   * AN AMOUNT THAT WAITS IS NOT RECORDED (M12; `domain/settle-waits.ts`). The screen gives a waiting line no press, but a
+   * second phone, or a page opened before the game went back to "not final", still has one. Refused here, from the same
+   * list the screen is drawn from, so the wrong second payment is never on the record. What is asked today is taken.
+   */
+  const waits = standing?.waitsCents ?? 0;
+  if (standing && waits > 0 && amount > standing.cents - waits) {
+    revalidatePath("/", "layout");
+    const askedNow = standing.cents - waits;
+    return {
+      ok: false,
+      error: waitingRefusal(nameOf(fromPlayerId), nameOf(toPlayerId), money(waits, currency), askedNow > 0 ? money(askedNow, currency) : ""),
+    };
+  }
 
   /**
    * A PAYMENT IS RECORDED ONCE (H6 2, 12 Dec 2026). He pressed Mark settled, and a minute later the other of the two, or

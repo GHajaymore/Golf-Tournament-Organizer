@@ -170,7 +170,7 @@ test.describe("the complete-and-delete dialog", () => {
   /**
    * THE SECOND DIALOG IN `LifecycleBar` (2026-09-29): completing a tournament
    * on the free Par plan deletes it, so the button asks first — the terms, the
-   * upgrade, and Go to Results. It opens only for a club held to the Par terms,
+   * upgrade, and Go to Reports. It opens only for a club held to the Par terms,
    * and only when completing is not refused, and the shared fixture is neither:
    * its club has no plan row and its review queue holds a disputed card.
    *
@@ -178,7 +178,7 @@ test.describe("the complete-and-delete dialog", () => {
    * fixture: a Par club and an empty live tournament, the fixture's organizer
    * made its admin, named off the fixture's club so the fixture's teardown
    * sweeps it if this dies half way. The dialog is opened, measured, and
-   * CANCELLED — its "Make results final" is never pressed — and everything is
+   * CANCELLED — its filled button is never pressed — and everything is
    * removed in a `finally`.
    */
   test(`complete and delete ${FITS}`, async ({ page, baseURL }) => {
@@ -223,7 +223,7 @@ test.describe("the complete-and-delete dialog", () => {
       const dialog = page.getByRole("alertdialog");
       await expect(dialog).toBeVisible();
       // Since 2026-10-21 completing keeps it read-only for 15 days, then deletes it.
-      await expect(dialog).toContainText(/^Make results final\?/);
+      await expect(dialog).toContainText(/^(Complete “|Make results final\?)/);
       await expect(dialog).toContainText(/read-only, for 15 days/i);
       await expect(dialog).toContainText(/deleted for good/i);
       await fitsTheViewport(page, dialog, "the complete-and-delete dialog");

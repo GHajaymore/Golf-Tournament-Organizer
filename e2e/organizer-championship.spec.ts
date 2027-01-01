@@ -6,6 +6,10 @@ import { makeBoardPublic, readPublicBoard } from "./public-board";
 import { expectLaunched } from "./end-early";
 import { openDisclosure } from "./console/index";
 import { live } from "./live";
+import { E2E_FORCE_ERROR_KEY } from "./force-error-fixture.mjs";
+
+// Held for later (29 Dec 2026): this spec uses a file of scores, so its requests ask for that door to be open (`src/lib/held-doors.ts`).
+test.use({ extraHTTPHeaders: { "x-e2e-open-held-doors": E2E_FORCE_ERROR_KEY } });
 
 /**
  * A 36-HOLE CLUB CHAMPIONSHIP WITH A CUT, RUN FROM NOTHING.
@@ -103,7 +107,10 @@ async function finish(page: Page, round: string) {
   const anyway = page.getByRole("button", { name: "Close anyway" });
   await expect(closedNotes.nth(before).or(anyway)).toBeVisible({ timeout: 30_000 });
   if (await anyway.isVisible()) {
-    await expect(page.getByRole("group", { name: "Close the round anyway?" })).toContainText(`approved yet. Close ${round} anyway?`);
+    // The card's cost, then (behind what may still be done with it) the one question, last.
+    const ask = page.getByRole("group", { name: "Close the round anyway?" });
+    await expect(ask).toContainText("approved yet and will count as");
+    await expect(ask).toContainText(`Close ${round} anyway?`);
     await anyway.click();
   }
   await expect(closedNotes).toHaveCount(before + 1, { timeout: 30_000 });

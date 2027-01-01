@@ -47,8 +47,8 @@ export interface PublishBoxParts {
   stopped: PublishStopped | null;
   /** Round 1's draw on the screen is saved first; `replaces` when it takes the place of a saved sheet. */
   drawFirst: { replaces: boolean } | null;
-  /** Round 1's changes on the screen leave somebody with no group, so the press does not save them (`leavesUnsaved`). REQUIRED: a look says so. */
-  staysUnsaved: boolean;
+  /** Changes on the screen the press does not save (`leavesUnsaved`): how the sentence begins, or null for none. REQUIRED: a look says so. */
+  staysUnsaved: string | null;
   /** What becomes fixed (the machine's locks). */
   fixed: LaunchLists["fixed"];
   /** What players see the moment it is pressed. */
@@ -91,7 +91,7 @@ export interface PublishLook extends PublishLines {
  *
  * THE DRAW ON THE TEE TIMES SCREEN (`publish-draw.ts`): where Round 1's groups are on the screen and not saved, the dialog says
  * so, reads its words from `drawn` (the facts as they will stand), and the press saves them first. A save the server refuses
- * publishes nothing. Where somebody has no group the press saves nothing, and the dialog says that instead.
+ * publishes nothing. Where somebody has no group, or the changes are to a later round, the press saves nothing, and the dialog says that instead.
  *
  * Owns its own answer: a press the server refuses is said in the foot with the buttons, which stays put, and the dialog stays.
  * `onClose` is called on Cancel, on a click outside, and after a press that went through; what it did is then said on the screen
@@ -155,7 +155,8 @@ export function LaunchConfirm({
   const offered = useDrawOnScreen();
   const draw = offered && drawn && offered.stageId === drawn.stageId ? offered : null;
   const unsaved = useUnsavedDraw();
-  const staysUnsaved = !!drawn && unsaved === drawn.stageId;
+  /** How the sentence on the changes the press does not save begins, in both looks: Round 1's for somebody with no group, or a later round's. */
+  const staysUnsaved = unsaved === null ? null : unsaved === drawn?.stageId ? "Somebody has no group, so publishing" : "Publishing";
   const launchOpen = draw && drawn ? drawn.launchOpen : asIs;
   const lists = listsAsIs && draw && drawn ? drawn.lists : listsAsIs;
   const players = draw && drawn ? drawn.lists.players : playersAsIs;
@@ -271,7 +272,7 @@ export function LaunchConfirm({
         )}
         {staysUnsaved && (
           <p data-draw-not-saved="" style={{ ...blockStyle, fontWeight: 600 }}>
-            Somebody has no group, so publishing does not save the changes on your screen. To keep them, press Cancel and save them first.
+            {staysUnsaved} does not save the changes on your screen. To keep them, press Cancel and save them first.
           </p>
         )}
         {lists ? (

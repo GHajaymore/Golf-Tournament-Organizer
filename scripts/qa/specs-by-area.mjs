@@ -253,6 +253,8 @@ export const AREAS = {
       // B137-b: a refused add says why and never "Saved"; the next one that works says Saved.
       "e2e/refused-entry-never-says-saved.spec.ts",
       "e2e/import-marks-member-or-guest.spec.ts",
+      // K4-A (draft #1678, rulings of 27 Dec): a phone and a mobile column both filled are refused on Entries and Members, one empty is read and said, and a semicolon file names the handicap it could not read.
+      "e2e/import-refuses-a-doubled-column.spec.ts",
     ],
     // Members enter from their own phones in the society's Stableford.
     scenarios: ["a"],
@@ -311,6 +313,10 @@ export const AREAS = {
       // R12: a round is closed where the cards are (the entry page has no area of its own), at a club a day ahead of the server's.
       "e2e/closed-round-refuses-a-tap.spec.ts",
       "e2e/closing-a-round-where-the-cards-are.spec.ts",
+      // 29 Dec 2026, the January score release: what a hole with no score costs, on the row of the card to be approved, open and closed.
+      "e2e/a-hole-with-no-score-says-its-cost.spec.ts",
+      // The same release: the question before a close and before the results are final names the cards it closes over.
+      "e2e/a-close-names-the-cards-it-closes-over.spec.ts",
       // B113: a round nobody has played is asked before it closes, and a match round counts matches.
       "e2e/closing-a-round-nobody-has-played.spec.ts",
       "e2e/closing-team-cup-and-tap-rounds.spec.ts",
@@ -537,6 +543,10 @@ export const FULL_ONLY = [
   "e2e/important-controls-are-changed.spec.ts",
   // A league pair that did not turn up, said on its match and read off the table (ruling 7, 14 Dec 2026).
   "e2e/a-pair-that-did-not-turn-up.spec.ts",
+  // 29 Dec 2026, held for later: Score entry without Import scores and a typed card saved; League settings without play-offs, and the table deciding.
+  "e2e/cards-are-typed-and-the-table-decides.spec.ts",
+  // A league week nobody has drawn: a card typed is refused in words, at three sizes, and goes in on the match after the draw.
+  "e2e/a-league-week-not-drawn-takes-no-card.spec.ts",
   "e2e/interclub-draw-the-week.spec.ts",
   "e2e/interclub-league.spec.ts",
   "e2e/joining-a-club-refusals.spec.ts",
@@ -594,10 +604,14 @@ export const FULL_ONLY = [
   "e2e/me-money-shows-a-settled-nassau-live.spec.ts",
   // A four-ball medal's pots wait for the secretary to close the round: a player types the last card, corrects it after a lost signal, and the money follows (money: shared ground).
   "e2e/a-sides-money-waits-for-the-close.spec.ts",
+  // A closest to the pin everybody is in, on a round kept on one card per side: closed, it holds the stake of every side that played (money: shared ground).
+  "e2e/a-sides-card-counts-for-its-side.spec.ts",
   "e2e/money-nav.spec.ts",
   "e2e/named-side-bet.spec.ts",
   // D19-UNTOUCHED-BOX piece D (SB-L, SB-F4): a player's start over a game that arrived after her form was drawn says where to change it, as a link; a game she is not shown gives her form nothing.
   "e2e/a-start-over-a-standing-game-says-where-to-change-it.spec.ts",
+  // A group's game is settled before its first score: a stake typed over it afterwards is refused in words where it was typed, and the card drawn again is greyed (money: shared ground).
+  "e2e/a-groups-game-is-settled-before-its-first-score.spec.ts",
   "e2e/net-without-tees-says-so.spec.ts",
   // Lane N PR A with state machine PR 9a: no handicap index in a net round - the launch dialog names the player first (plain event, league).
   "e2e/no-index-warning-in-the-launch-dialog.spec.ts",
@@ -646,6 +660,8 @@ export const FULL_ONLY = [
   "e2e/prize-amounts-keep-what-was-typed.spec.ts",
   // A prize goes to whoever the result says (a Final, a cup session, a flight over two courses), and its line follows its flight.
   "e2e/prize-lines-by-the-result.spec.ts",
+  // 28 Dec: a card corrected on Score entry after the round is closed: the scored prizes ask for their winner again, nearest the pin stands, and the list is in the corrected order.
+  "e2e/a-card-corrected-after-close-takes-the-prize-back.spec.ts",
   // 20 Dec: the phone turned while a prize amount is typed: both layouts show what was typed, stored or said, and the old amount is never sent.
   "e2e/a-prize-amount-typed-as-the-phone-is-turned.spec.ts",
   "e2e/prizes.spec.ts",
@@ -748,6 +764,8 @@ export const FULL_ONLY = [
   "e2e/another-event-open-while-scoring.spec.ts",
   // Lost scores Part 2, the hard cases (22 Dec): a late save, a tap while a hole saves, the tap after a lost Clear, staff cards with no signal.
   "e2e/lost-scores-part-2.spec.ts",
+  // 31 Dec: the desk's match card stands still between a press and its answer, and a tap at an ordinary pace is kept for the side tapped.
+  "e2e/a-tap-while-the-match-card-moves.spec.ts",
   "e2e/staff-kept-cards.spec.ts",
   // The state machine's family walks (PR 3): the core lifecycle every tournament goes through.
   // PR 4: each action that now asks the machine, pressed once in the state it refuses (launch, complete, close a round, every door into scoring).

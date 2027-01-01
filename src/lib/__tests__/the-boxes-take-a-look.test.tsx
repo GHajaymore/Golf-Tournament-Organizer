@@ -311,7 +311,7 @@ describe("a draw on the screen is saved first: the saved sheet's Times line stan
     summary: SUMMARY,
     ...publishLines(FACTS),
     drawFirst: null,
-    staysUnsaved: false,
+    staysUnsaved: null,
     fixed: [],
     players: LISTS.players,
     open: null,
@@ -349,6 +349,9 @@ describe("a draw on the screen is saved first: the saved sheet's Times line stan
 
 /** The sentence, word for word as it was signed, and today's box's own. */
 const NOT_SAVED = "Somebody has no group, so publishing does not save the changes on your screen. To keep them, press Not yet and save them first.";
+/** A later round's changes, which the press never saves (#1933). */
+const LATER_NOT_SAVED = "Publishing does not save the changes on your screen. To keep them, press Not yet and save them first.";
+const LATER_NOT_SAVED_TODAY = "Publishing does not save the changes on your screen. To keep them, press Cancel and save them first.";
 const NOT_SAVED_TODAY = "Somebody has no group, so publishing does not save the changes on your screen. To keep them, press Cancel and save them first.";
 const GOES_FIRST = "The draw on your screen is saved first, in place of the tee sheet you saved before, and these are the times players are sent.";
 const ONE_OUT = "Round 1's tee times are not published: 1 player has no group.";
@@ -381,7 +384,7 @@ describe("the new box says what it does not publish and what it does not save: e
   const heldBack = (words: string, label = "Round 1") => ({ round: label, groups: GROUPS, held: words });
   const later = [["8:10 AM", 2], ["8:20 AM", 3]].map(([time, n]) => ({ name: `Group ${n}`, startHole: 1, time: String(time), playerIds: [] }));
 
-  const TABLE: { what: string; screen: Screen; times: PublishLineFacts["times"]; reads: string | null; notSaved: boolean }[] = [
+  const TABLE: { what: string; screen: Screen; times: PublishLineFacts["times"]; reads: string | null; notSaved: string | false }[] = [
     { what: "1 left out", screen: "nothing", times: heldBack(ONE_OUT), reads: ONE_OUT, notSaved: false },
     { what: "3 left out", screen: "nothing", times: heldBack("Round 1's tee times are not published: 3 players have no group."), reads: "Round 1's tee times are not published: 3 players have no group.", notSaved: false },
     { what: "a round with no label", screen: "nothing", times: heldBack("The tee times are not published: 1 player has no group.", ""), reads: "The tee times are not published: 1 player has no group.", notSaved: false },
@@ -390,16 +393,16 @@ describe("the new box says what it does not publish and what it does not save: e
     { what: "CONTROL: all placed", screen: "nothing", times: whole, reads: EVERY_TEN, notSaved: false },
     { what: "CONTROL: the first group taken off, the next at 8:10 and 8:20", screen: "nothing", times: { ...whole, groups: later }, reads: "Round 1, from 8:10 AM, every 10 minutes", notSaved: false },
     { what: "CONTROL: no sheet saved", screen: "nothing", times: { ...whole, groups: [] }, reads: "Round 1: no tee times yet", notSaved: false },
-    { what: "CONTROL: another round's changes on the screen", screen: "another round", times: whole, reads: EVERY_TEN, notSaved: false },
-    { what: "a good saved sheet, a half-made one on the screen", screen: "left out", times: whole, reads: EVERY_TEN, notSaved: true },
-    { what: "no sheet saved, a half-made one on the screen", screen: "left out", times: { ...whole, groups: [] }, reads: "Round 1: no tee times yet", notSaved: true },
-    { what: "the saved sheet leaves 1 out, and changes on the screen still do", screen: "left out", times: heldBack(ONE_OUT), reads: ONE_OUT, notSaved: true },
+    { what: "another round's changes on the screen", screen: "another round", times: whole, reads: EVERY_TEN, notSaved: LATER_NOT_SAVED },
+    { what: "a good saved sheet, a half-made one on the screen", screen: "left out", times: whole, reads: EVERY_TEN, notSaved: NOT_SAVED },
+    { what: "no sheet saved, a half-made one on the screen", screen: "left out", times: { ...whole, groups: [] }, reads: "Round 1: no tee times yet", notSaved: NOT_SAVED },
+    { what: "the saved sheet leaves 1 out, and changes on the screen still do", screen: "left out", times: heldBack(ONE_OUT), reads: ONE_OUT, notSaved: NOT_SAVED },
   ];
   for (const row of TABLE) {
     it(row.what, () => {
       const html = newBox(row.screen, row.times);
       expect(timesOf(html)).toBe(row.reads);
-      expect(partOf(html, "data-draw-not-saved"), "the sentence about the changes on the screen").toEqual(row.notSaved ? [NOT_SAVED] : []);
+      expect(partOf(html, "data-draw-not-saved"), "the sentence about the changes on the screen").toEqual(row.notSaved ? [row.notSaved] : []);
       expect(partOf(html, "data-draw-saved-first"), "nothing on this screen is saved first").toEqual([]);
     });
   }
@@ -441,7 +444,7 @@ describe("the new box says what it does not publish and what it does not save: e
   it("a look cannot be drawn without being told: `staysUnsaved` is one of its parts, and never optional", () => {
     const src = readSource("src/components/launch/LaunchConfirm.tsx");
     const parts = src.slice(src.indexOf("export interface PublishBoxParts"), src.indexOf("export interface PublishLook"));
-    expect(parts).toMatch(/\bstaysUnsaved: boolean;/);
+    expect(parts).toMatch(/\bstaysUnsaved: string \| null;/);
   });
 });
 
@@ -452,8 +455,11 @@ describe("today's box and the changes on the screen that nobody saves (no row he
     expect(presses(html)[0]).toBe("Cancel");
     expect(html).not.toContain("data-draw-saved-first");
   });
-  it("CONTROL: nothing on the screen, another round's changes, or everybody placed: it is not said", () => {
-    for (const screen of ["nothing", "another round", "all placed"] as const) expect(over(screen, {}), screen).not.toContain("data-draw-not-saved");
+  it("another round's changes: said, and no word of somebody with no group", () => {
+    expect(partOf(over("another round", {}), "data-draw-not-saved")).toEqual([LATER_NOT_SAVED_TODAY]);
+  });
+  it("CONTROL: nothing on the screen, or everybody placed: it is not said", () => {
+    for (const screen of ["nothing", "all placed"] as const) expect(over(screen, {}), screen).not.toContain("data-draw-not-saved");
     expect(partOf(over("all placed", {}), "data-draw-saved-first")).toEqual([GOES_FIRST]);
   });
 });
@@ -489,14 +495,14 @@ describe("the boxes that make the results final, with no look handed in, are tod
     const html = clean(finalBox({ confirmingStatus: "completed" }));
     expect(html).toContain('class="dialog"');
     expect(html).not.toContain("data-look");
-    expect(saidBy(html, "status-dialog-title")).toBe("Make results final?");
+    expect(saidBy(html, "status-dialog-title")).toBe(`Complete “${NAME}”?`);
     expect(presses(html)).toEqual(["Cancel", ACT_WORDS.final]);
     expect(html).toContain(FINAL_SAYS);
     expect(presses(clean(finalBox({ confirmingStatus: "live" })))).toEqual(["Cancel", "Reopen tournament"]);
   });
   it("the unplayed rounds and the plan's terms keep their presses", () => {
-    expect(presses(clean(finalBox({ askingUnplayed: ASKED })))).toEqual(["Keep playing", "Make results final"]);
-    expect(presses(clean(finalBox({ confirmingDelete: true, deletesOnComplete: true })))).toEqual(["Cancel", "Make results final"]);
+    expect(presses(clean(finalBox({ askingUnplayed: ASKED })))).toEqual(["Keep playing", "Complete anyway"]);
+    expect(presses(clean(finalBox({ confirmingDelete: true, deletesOnComplete: true })))).toEqual(["Cancel", "Complete it"]);
   });
 });
 

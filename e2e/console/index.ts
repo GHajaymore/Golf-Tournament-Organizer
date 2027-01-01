@@ -16,14 +16,20 @@ import type { ScreenKey } from "../../src/lib/domain/console-merges";
  * hydration, and Save, still disabled, plans one request fewer: nightly G113, event-setup-calm "a tee save that
  * does not reach the server"). The signal is the one the round-code specs use: a control React drew carries its
  * fiber (`__reactFiber$`), read in the page's own world. A screen with no control at all is judged by its heading.
+ *
+ * EVERY control on the screen is asked, not the first one: React takes a page over from the top down, and the picker under
+ * the first button was changed in between, put back, and a card typed for the wrong player (nightly 53104705834). A control
+ * carries its fiber a moment before React's changes are in, so the page is given a tenth of a second more.
  */
 export async function openScreen(page: Page, path: string): Promise<void> {
   await page.goto(consoleUrl(path, "build"));
   await page.locator("h1").first().waitFor({ state: "visible" });
   await page.waitForFunction(() => {
-    const el = document.querySelector('main button, main select, main input:not([type="hidden"]), main textarea') ?? document.querySelector("h1");
-    return !!el && Object.keys(el).some((k) => k.startsWith("__reactFiber$"));
+    const held = (el: Element | null) => !!el && Object.keys(el).some((k) => k.startsWith("__reactFiber$"));
+    const drawn = [...document.querySelectorAll('main button, main select, main input:not([type="hidden"]), main textarea')].filter((el) => el.getClientRects().length > 0);
+    return drawn.length > 0 ? drawn.every(held) : held(document.querySelector("h1"));
   });
+  await page.waitForTimeout(100);
 }
 
 /**

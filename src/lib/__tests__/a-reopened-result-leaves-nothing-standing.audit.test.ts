@@ -20,9 +20,11 @@ let session: Record<string, string> | null = null;
 vi.mock("@/lib/auth", () => ({ getSession: async () => session, setActiveEvent: async () => {} }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 vi.mock("@/lib/services/board-refresh", () => ({ boardChanged: () => {} }));
+// Held for later (29 Dec 2026): two rows here load a score file, so that door is open here (`domain/held-for-later.ts`).
+vi.mock("@/lib/domain/held-for-later", async (original) => ({ ...(await original<object>()), SCORE_FILES_HELD: false }));
 
 const { clearAsShown: clearRoundScores } = await import("./clear-as-shown");
-const { applyMatchResult, clearMatch, forfeitMatch, reopenMatch, reopenScorecard, saveMatchScorecard, saveScorecard, setEventStatus, setPrizeWinner, setRoundClosed } =
+const { applyMatchResult, clearMatch, forfeitMatch, importScores, importTeamScores, reopenMatch, reopenScorecard, saveMatchHoles, saveMatchScorecard, saveScorecard, saveTeamScorecard, setEventStatus, setPrizeWinner, setRoundClosed } =
   await import("@/app/actions/tournament");
 const { confirmChampion } = await import("@/app/actions/roster");
 const { disqualifyPlayer, reinstatePlayer } = await import("@/app/actions/disqualify");
@@ -216,6 +218,62 @@ describe("G4: a result corrected on a closed round, with nothing reopened, takes
     expect(await why(f.eventId, f.winner)).toBe(`Was ${TAG} Bo until a score was corrected. Confirm the winner again.`);
   }, 60_000);
 
+  /**
+   * THE SAME AGAIN MOVES NOTHING, AT EVERY DOOR THAT SAVES A SCORE (28 Dec 2026). A round scored before its handicaps were
+   * stored (or released since) is frozen by the next card saved. That freeze writes down what the round was already played
+   * off, so it is no change: saved again as it was, each card left the prize where it was until the handicaps became part
+   * of what a prize stands on, and then every one of these took it back. A score that does change still takes it.
+   */
+  const neverFrozen = (stageId: string) => prisma.roundHandicap.deleteMany({ where: { stageId } });
+  const frozenRows = (stageId: string) => prisma.roundHandicap.count({ where: { stageId, frozen: { not: null } } });
+  const givenTo = async (eventId: string, winnerId: string) => (await prisma.prize.create({ data: { eventId, position: 1, category: "Winner", winnerId } })).id;
+
+  it("a file of the same cards, in a round whose handicaps were never stored: the prize stands; with one score changed it goes back", async () => {
+    const f = await medal("file");
+    await prisma.prize.update({ where: { id: f.winner }, data: { winnerId: f.ids.Bo } });
+    expect(await frozenRows(f.stageId), "fixture: nothing is frozen").toBe(0);
+    expect(await importScores(f.stageId, "strokes", [{ playerId: f.ids.Bo, strokes: JSON.parse(gross(3)) }])).toMatchObject({ ok: true });
+    expect(await winnerOf(f.winner), "the same card again").toBe(f.ids.Bo);
+    expect(await importScores(f.stageId, "strokes", [{ playerId: f.ids.Bo, strokes: JSON.parse(gross(5)) }])).toMatchObject({ ok: true, written: 1 });
+    expect(await winnerOf(f.winner)).toBeNull();
+  }, 60_000);
+
+  it("a match's card and its tapped holes saved again as they were: the prize stands; a changed card takes it back", async () => {
+    const f = await singles("again");
+    const four = new Array<number | null>(18).fill(4);
+    const five = new Array<number | null>(18).fill(5);
+    expect(await saveMatchScorecard(f.oneTwo, "A", four)).toMatchObject({ ok: true });
+    expect(await saveMatchScorecard(f.oneTwo, "B", five)).toMatchObject({ ok: true });
+    const tapped: ("A" | "B" | "H" | null)[] = ["A", "A", "A", ...new Array<"H">(15).fill("H")];
+    expect(await saveMatchHoles(f.threeFour, tapped)).toMatchObject({ ok: true });
+    const prize = await givenTo(f.eventId, f.ids.One);
+    await neverFrozen(f.stageId);
+    expect(await saveMatchScorecard(f.oneTwo, "A", four)).toMatchObject({ ok: true });
+    expect(await frozenRows(f.stageId), "CONTROL: that save froze the round").toBeGreaterThan(0);
+    expect(await winnerOf(prize), "the same card again").toBe(f.ids.One);
+    expect(await saveMatchHoles(f.threeFour, tapped)).toMatchObject({ ok: true });
+    expect(await winnerOf(prize), "the same holes again").toBe(f.ids.One);
+    expect(await saveMatchScorecard(f.oneTwo, "A", [6, ...four.slice(1)])).toMatchObject({ ok: true });
+    expect(await winnerOf(prize)).toBeNull();
+  }, 60_000);
+
+  it("a side's one card saved again as it was, from the desk and from a file: the prize stands; a changed card takes it back", async () => {
+    const f = await tournament("side-again", [["Ann", 15], ["Ben", 20]], { type: "Stroke Play Round", format: "Foursomes", scoringBasis: "net" });
+    const team = await prisma.team.create({ data: { eventId: f.eventId, stageId: f.stageId, name: `${TAG} pair`, members: { create: [{ playerId: f.ids.Ann, position: 0 }, { playerId: f.ids.Ben, position: 1 }] } } });
+    const fives = new Array<number | null>(18).fill(5);
+    expect(await saveTeamScorecard(team.id, "", "", fives)).toMatchObject({ ok: true });
+    const prize = await givenTo(f.eventId, f.ids.Ann);
+    await neverFrozen(f.stageId);
+    expect(await saveTeamScorecard(team.id, "", "", fives)).toMatchObject({ ok: true });
+    expect(await frozenRows(f.stageId), "CONTROL: that save froze the round").toBeGreaterThan(0);
+    expect(await winnerOf(prize), "the same card again").toBe(f.ids.Ann);
+    await neverFrozen(f.stageId);
+    expect(await importTeamScores(f.stageId, [{ teamId: team.id, strokes: fives }])).toMatchObject({ ok: true });
+    expect(await winnerOf(prize), "the same card again, from a file").toBe(f.ids.Ann);
+    expect(await saveTeamScorecard(team.id, "", "", [4, ...fives.slice(1)])).toMatchObject({ ok: true });
+    expect(await winnerOf(prize)).toBeNull();
+  }, 60_000);
+
   it("a match result corrected does the same, and the same result again does not", async () => {
     const f = await singles("result");
     const prize = await prisma.prize.create({ data: { eventId: f.eventId, position: 1, category: "Winner" } });
@@ -353,7 +411,7 @@ describe("U4: a round with no card left in it follows the index again", () => {
   it("and on a side's one card, when its only stroke is rubbed out", async () => {
     const f = await tournament("side", [["Ann", 15], ["Ben", 20]], { type: "Stroke Play Round", format: "Foursomes", scoringBasis: "net" });
     const team = await prisma.team.create({ data: { eventId: f.eventId, name: `${TAG} side`, members: { create: [{ playerId: f.ids.Ann, position: 0 }, { playerId: f.ids.Ben, position: 1 }] } } });
-    const card = { eventId: f.eventId, round: { id: f.stageId, format: "Foursomes" }, matchId: "", teamId: team.id, playerId: "", holes: 18, firstHole: 1, over: null };
+    const card = { eventId: f.eventId, round: { id: f.stageId, format: "Foursomes" }, matchId: "", teamId: team.id, playerId: "", holes: 18, firstHole: 1, over: null, byPlayer: false };
     const frozen = () => prisma.roundHandicap.count({ where: { stageId: f.stageId, frozen: { not: null } } });
     expect(await writeTeamCard({ ...card, strokes: oneStroke })).toMatchObject({ ok: true });
     expect(await frozen(), "CONTROL: a card is in, so the round is frozen").toBe(2);

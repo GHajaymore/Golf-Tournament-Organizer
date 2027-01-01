@@ -27,6 +27,7 @@ import {
   LEAGUE_PLAYOFF_SIZES,
   type LeaguePlayoffSize,
 } from "@/lib/domain/league-playoff";
+import { LEAGUE_PLAYOFFS_STAY } from "@/lib/domain/held-for-later";
 import { saysChangedElsewhere } from "@/lib/domain/seen-figure";
 import { FORM_MAY_NOT_HAVE_SAVED } from "@/lib/domain/typed-box";
 import { mayHaveGoneThrough } from "@/lib/press-in-words";
@@ -66,6 +67,7 @@ export function LeagueSettings({
   matchBonus,
   pairs,
   playoffs,
+  playoffsHeld,
   absentPair,
   canEdit,
   locked,
@@ -80,6 +82,8 @@ export function LeagueSettings({
   matchBonus: number;
   pairs: number;
   playoffs: number;
+  /** Play-offs are held for later (`leaguePlayoffsHeld`, asked by the section): a league with none is not asked, one that has them may take them off. */
+  playoffsHeld: boolean;
   /** What happens to a pair that does not turn up, as it stands (ruling 7). */
   absentPair: AbsentPairAnswer;
   canEdit: boolean;
@@ -266,7 +270,7 @@ export function LeagueSettings({
         </div>
       )}
 
-      {system !== "" && (
+      {system !== "" && !(playoffsHeld && stored.playoffSize === 0) && (
         <div className="field">
           <label htmlFor="league-playoffs">Play-offs</label>
           <select
@@ -278,7 +282,7 @@ export function LeagueSettings({
               change("playoffSize", Number(e.target.value) as LeaguePlayoffSize);
             }}
           >
-            {LEAGUE_PLAYOFF_SIZES.map((n) => (
+            {LEAGUE_PLAYOFF_SIZES.filter((n) => !playoffsHeld || n === 0 || n === stored.playoffSize).map((n) => (
               <option key={n} value={n}>
                 {LEAGUE_PLAYOFF_LABEL[n]}
               </option>
@@ -288,6 +292,7 @@ export function LeagueSettings({
             className="text-muted"
             style={{ fontSize: 13, margin: "4px 0 0", lineHeight: 1.55 }}
           >
+            {playoffsHeld && playoffSize !== 0 && `${LEAGUE_PLAYOFFS_STAY} `}
             {playoffSize === 0
               ? "The season table is the final word."
               : `The last ${Math.log2(playoffSize) === 1 ? "team round is the final" : `${Math.log2(playoffSize)} team rounds are the play-offs`}, and the table counts only the weeks before. Seeds follow the season table, in the order it is printed; a level play-off meeting is settled on a play-off hole.`}

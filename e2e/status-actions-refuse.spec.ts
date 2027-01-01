@@ -108,7 +108,7 @@ test("the organizer's presses are refused or asked in the machine's words", asyn
       await prisma.scorecard.updateMany({ where: { stageId: f.stageIds[0], playerId: f.playerIds[1] }, data: { status: "disputed" } });
       await live(complete, "Make results final");
       await complete.click();
-      await page.getByRole("alertdialog").getByRole("button", { name: "Make results final", exact: true }).click();
+      await page.getByRole("alertdialog").getByRole("button", { name: /^(Make results final|Complete anyway|Complete it)$/ }).click();
       await expect(page.locator("main")).toContainText("1 result is disputed, so the tournament can’t be finished yet.", { timeout: 20_000 });
       expect(await f.status(), "completed over a disputed card").toBe("live");
     } finally {
@@ -190,7 +190,7 @@ test("the organizer's presses are refused or asked in the machine's words", asyn
       await box.click();
       const ask = page.getByRole("group", { name: "Close the round anyway?" });
       // The committee accepts cards here (the default), so the card waits on an approval.
-      await expect(ask).toContainText("Ostin Pell’s card isn’t approved yet. Close Round 1 anyway? You can still approve it afterwards.", { timeout: 20_000 });
+      await expect(ask).toContainText("Ostin Pell’s card isn’t approved yet and will count as it stands. You can still approve it after Round 1 is closed. Close Round 1 anyway?", { timeout: 20_000 });
       await ask.getByRole("button", { name: "Keep it open" }).click();
       await expect(ask).toHaveCount(0);
       expect(await closedAt(), "Keep it open closed the round").toBeNull();

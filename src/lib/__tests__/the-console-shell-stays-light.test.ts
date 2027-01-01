@@ -113,27 +113,13 @@ describe("the console shell and the leaderboard import only the leaf they need",
  * It was sent the date words of seventeen languages and places and the whole money writer, 6 KB of a ceiling it stood 96 bytes under,
  * because three of its files asked their modules for a name or one line. The rows above name those files. This follows every import of
  * everything the page draws in the browser, so a fourth road is refused as well, and the failure prints it.
+ *
+ * A name that uses none of what its file imports is followed like any other. Until 30 Dec 2026 two names of `card-trust.ts` were let by,
+ * because the build had sent them alone; asked by one file more, the build sent the whole table with them.
  */
 const MY_CARD = ["src/app/layout.tsx", "src/app/error.tsx", "src/app/(player)/layout.tsx", "src/app/(player)/error.tsx", "src/app/(player)/me/card/page.tsx"];
 const DATE_WORDS = "src/lib/domain/date-words.data.ts";
 const MONEY_WRITER = "src/lib/domain/money-format.ts";
-
-/**
- * A file whose road to the table the build closes by itself: these names of it use nothing it imports, and a page that takes only them
- * is sent only them (read in the built files, 26 Dec 2026). Any other name taken from it is followed.
- */
-const FREE_NAMES: Record<string, readonly string[]> = { "src/lib/domain/card-trust.ts": ["needsStrokeIndex", "parseIndex"] };
-
-function takesFreeNamesOnly(source: string, spec: string, file: string): boolean {
-  const free = FREE_NAMES[file];
-  if (!free) return false;
-  const taken = [...source.matchAll(/\bimport\s*\{([^{}]*)\}\s*from\s*["']([^"']+)["']/g)]
-    .filter((m) => m[2] === spec)
-    .flatMap((m) => m[1].split(","))
-    .map((name) => name.trim().split(/\s+as\s+/)[0])
-    .filter((name) => name !== "" && !/^type\s/.test(name));
-  return taken.length > 0 && taken.every((name) => free.includes(name));
-}
 
 const says = (word: "client" | "server", source: string) => new RegExp(`^\\s*["']use ${word}["']`).test(source);
 
@@ -152,7 +138,7 @@ function follow(from: readonly string[], src: Tree, toTheBrowser: boolean): { as
     }
     for (const spec of broughtBy(source)) {
       const to = fileOf(file, spec, src);
-      if (to === null || askedBy.has(to) || takesFreeNamesOnly(source, spec, to)) continue;
+      if (to === null || askedBy.has(to)) continue;
       askedBy.set(to, file);
       waiting.push(to);
     }
@@ -180,7 +166,7 @@ describe("My card is sent neither the date words of every language nor the money
       }
     };
     read("src");
-    for (const file of [...MY_CARD, DATE_WORDS, MONEY_WRITER, ...Object.keys(FREE_NAMES)]) expect(files.has(file), `CONTROL: ${file} is not there`).toBe(true);
+    for (const file of [...MY_CARD, DATE_WORDS, MONEY_WRITER]) expect(files.has(file), `CONTROL: ${file} is not there`).toBe(true);
 
     const { drawnThere } = follow(MY_CARD, files, true);
     for (const file of ["src/components/PlayerCard.tsx", "src/components/ClubFormatting.tsx", "src/components/GuestWaitingCardView.tsx"]) expect(drawnThere, `CONTROL: the page draws ${file}`).toContain(file);
@@ -188,7 +174,7 @@ describe("My card is sent neither the date words of every language nor the money
     expect([...askedBy.keys()], "CONTROL: the walk goes on past the first file").toContain("src/lib/domain/figure-working.ts");
 
     // The same walk finds each of them where it is wanted: the list of kept cards writes a date, a screen with `useMoney` an amount, and
-    // the note on a course card takes a name of `card-trust.ts` that is not one of the free ones.
+    // the note on a course card says when the card was checked.
     const reaches = (from: string, file: string) => wayTo(file, follow([from], files, false).askedBy).length > 0;
     expect(reaches("src/components/KeptCards.tsx", DATE_WORDS), "CONTROL").toBe(true);
     expect(reaches("src/components/CardTrustNote.tsx", DATE_WORDS), "CONTROL").toBe(true);

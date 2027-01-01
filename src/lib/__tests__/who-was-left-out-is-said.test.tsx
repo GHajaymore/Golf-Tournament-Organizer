@@ -112,6 +112,72 @@ describe("the member import's answer", () => {
     expect((await summary({})).text()).toBe(NOTHING_TO_IMPORT);
   });
 
+  it("K4-A a handicap that could not be read is named with its line and the cell as written; one who had a handicap is said to keep it", async () => {
+    const one = await summary({ imported: 2, unread: { count: 1, first: [{ line: 5, name: "zz-Cal", cell: "12..4" }] } });
+    expect(one.text()).toBe('2 added1 handicap could not be read and was left blank: line 5, zz-Cal ("12..4"). Type it on Members.');
+    one.close();
+    const kept = await summary({ updated: 1, unread: { count: 1, first: [{ line: 2, name: "zz-Lee", cell: "Scr" }] }, unreadKept: true });
+    expect(kept.text()).toBe(
+      '1 updated1 handicap could not be read and was left blank: line 2, zz-Lee ("Scr"). Type it on Members.A member who already had a handicap keeps it.',
+    );
+  });
+
+  it("K4-A six unread: five in sight and 'and 1 more', with no press", async () => {
+    const first = ["A", "B", "C", "D", "E"].map((n, i) => ({ line: i + 2, name: `zz-${n}`, cell: `x${i}` }));
+    const s = await summary({ imported: 6, unread: { count: 6, first } });
+    expect(s.text()).toBe(
+      '6 added6 handicaps could not be read and were left blank: line 2, zz-A ("x0"), line 3, zz-B ("x1"), line 4, zz-C ("x2"), line 5, zz-D ("x3"), line 6, zz-E ("x4") and 1 more. Type them on Members.',
+    );
+    expect(s.text()).not.toContain("Show all");
+  });
+
+  it("K4-A a line with more values than headings is named, a column with nothing in it is said, and neither is 'every row was already there'", async () => {
+    const s = await summary({
+      tooManyValues: { count: 1, first: [{ line: 2, name: "zz-Bea", cell: "" }] },
+      columnsSaid: ["Mobile has nothing in it, so Phone was used."],
+    });
+    expect(s.text()).toBe(
+      '1 line was left out because it has more values than headings: line 2 (zz-Bea). If a handicap is written with a comma, such as 12,4, put it in quotes ("12,4") or save the file with semicolons, then import that line again. If a line has a tick or a note to the right of the table, give that column a heading or clear it.Mobile has nothing in it, so Phone was used.',
+    );
+    expect(s.text()).not.toContain(NOTHING_TO_IMPORT);
+  });
+
+  it("a line that is only a name, and somebody of it in the field, is named with its line", async () => {
+    const e = await see(<EntryListAnswer result={{ imported: 5, skippedDuplicates: 0, skippedInvalid: 0, inField: { count: 1, first: [{ line: 3, name: "zz Ann Hale", cell: "" }] } }} />);
+    expect(e.text()).toContain("1 line was left out, because somebody of that name already has an entry and the line has no email, handicap ID or member number: line 3 (zz Ann Hale).");
+  });
+
+  it("a line left out because he is in the field with no email is named, with where the email goes", async () => {
+    const e = await see(<EntryListAnswer result={{ imported: 5, skippedDuplicates: 0, skippedInvalid: 0, emailNotAdded: { count: 1, first: [{ line: 3, name: "zz-Tom Hale", cell: "" }], on: "handicap ID", inField: true, emailBox: true } }} />);
+    expect(e.text()).toContain("zz-Tom Hale is already in the field (same handicap ID). The email was not added: add it in the Email box beside the name, on Entries.");
+  });
+
+  it("who was left out for what Members holds, and who went in beside somebody, is said after the import, each once", async () => {
+    const [OUT, IN, TWICE] = ["zz left out sentence", "zz went in beside sentence", "zz twice on one number sentence"];
+    const e = await see(<EntryListAnswer result={{ imported: 5, skippedDuplicates: 0, skippedInvalid: 0, leftOutSaid: [OUT], besideSaid: [IN], oneNumber: [TWICE] }} />);
+    for (const words of [OUT, IN, TWICE]) expect(e.text().split(words), words).toHaveLength(2);
+  });
+
+  it("a column the app does not know is named on Entries as on Members", async () => {
+    const e = await see(<EntryListAnswer result={{ imported: 5, skippedDuplicates: 0, skippedInvalid: 0, unknownColumns: ["Playing Hcp"] }} />);
+    expect(e.text()).toContain("Ignored column: Playing Hcp. Rename to a recognised heading and upload again to bring it in.");
+  });
+
+  it("a total and a line with no name are named, on Members and on Entries, and a file of nothing else is not called up to date", async () => {
+    const over = { totals: { count: 1, first: [{ line: 42, name: "", cell: "Total" }] }, noName: { count: 1, first: [{ line: 9, name: "", cell: "" }] } };
+    const WORDS = '1 line was left out because it is a total and not a person: line 42 ("Total"). If it is a person, add them by hand.1 line was left out because it has no name: line 9.';
+    const s = await summary(over);
+    expect(s.text()).toBe(WORDS);
+    s.close();
+    const e = await see(<EntryListAnswer result={{ imported: 5, skippedDuplicates: 0, skippedInvalid: 0, ...over }} />);
+    expect(e.text()).toContain(WORDS);
+  });
+
+  it("K4-A a cell from the file is drawn as text: markup in it is never an element", async () => {
+    const s = await summary({ imported: 1, unread: { count: 1, first: [{ line: 2, name: "zz-<b>Cal</b>", cell: "<img src=x>" }] } });
+    expect(s.text()).toContain('line 2, zz-<b>Cal</b> ("<img src=x>")');
+  });
+
   it("23 names: ten in sight, then a press for all of them", async () => {
     const names = Array.from({ length: 23 }, (_, i) => `zz-Golfer ${String.fromCharCode(65 + i)}`);
     const s = await summary({ leftOut: who(...names) });
@@ -134,7 +200,7 @@ describe("the member import's answer", () => {
 });
 
 const LOST = "We did not hear back, so it may have gone in. Import the file again: nobody is added twice.";
-const aFile = { size: 20, text: async () => "name\nzz-Tom Hale" };
+const aFile = { size: 20, arrayBuffer: async () => new TextEncoder().encode("name\nzz-Tom Hale").buffer };
 const settle = () => act(async () => void (await new Promise((r) => setTimeout(r, 0))));
 
 describe("the answer is lost on the way back", () => {
@@ -163,6 +229,24 @@ describe("the answer is lost on the way back", () => {
     await settle();
     expect(s.text()).toContain(LOST);
     expect(s.text()).not.toContain("nothing was added");
+  });
+});
+
+describe("a file that was not saved as UTF-8", () => {
+  /** "name", then zz Núñez as Windows writes it: ú is one byte, FA, and ñ is F1. */
+  const windows = { size: 13, arrayBuffer: async () => Uint8Array.from([...Buffer.from("name\nzz N"), 0xfa, 0xf1, ...Buffer.from("ez")]).buffer };
+
+  it("Members sends the server the letters she would read, and says it guessed them, above what the import says", async () => {
+    let sent = "";
+    club.importMembers = async (csv: unknown) => {
+      sent = String(csv);
+      return { imported: 1, updated: 0, skippedDuplicates: 0, skippedInvalid: 0, unknownColumns: [], nineReplaced: 0, leftOut: [], sameNameTwice: false, emailNotSaved: [], checkTheName: [], columnsSaid: ["zz-the server's own"] };
+    };
+    const s = await see(<RosterClient clubName="zz club" eventName="" history={null} fieldLocked={null} members={[]} fieldSize={0} unlinkedCount={0} />);
+    await s.fire(s.find("the file box", (n) => n.nodeName === "INPUT" && n.props.type === "file"), "onChange", { target: { files: [windows] } });
+    await settle();
+    expect(sent).toBe("name\nzz Núñez");
+    expect(s.text()).toContain('This file was not saved as UTF-8. Check the names with accents, such as "Núñez", and correct any that are wrong by hand.zz-the server');
   });
 });
 
@@ -215,6 +299,17 @@ describe("the entry list's answer", () => {
     );
   });
 
+  it("a line left out on a number alone, and one with no mobile, are named after the import and not only counted", async () => {
+    const said = await list({
+      skippedDuplicates: 1,
+      skippedInvalid: 1,
+      sameNumber: { count: 1, first: [{ line: 3, name: "zz-Tom Hale", cell: "" }], on: "member number" },
+      noMobile: { count: 1, first: [{ line: 2, name: "zz-Bea", cell: "" }], commas: { count: 1, first: [{ line: 2, name: "zz-Bea", read: "12", next: "4", sure: true }] } },
+    });
+    expect(said).toContain("1 line was left out, because another line or entry of that name has the same member number: line 3 (zz-Tom Hale). If it is a different person, put their own email on that line and import the file again.");
+    expect(said).toContain('1 line was left out because this club asks for a mobile: line 2 (zz-Bea). The handicap may be written with a comma: 12 with "4" in the next cell. Add the mobile to the file, or add zz-Bea on Entries.');
+  });
+
   it("a row on another player's email is named with its own reason, and is not one of the duplicates: one, and several", async () => {
     const one = await list({ emailTaken: who("zz-Sam Hale") });
     expect(one).toContain(
@@ -225,6 +320,23 @@ describe("the entry list's answer", () => {
     expect(await list({ emailTaken: who("zz-Sam Hale", "zz-Ann Moss", "zz-Lee Reed") })).toContain(
       "3 rows were left out, because their emails are already used by other players in the field: zz-Sam Hale, zz-Ann Moss, zz-Lee Reed. An email is one player's sign-in. Take the email off those rows, or give them another, then import it again.",
     );
+  });
+
+  it("K4-A what the file's cells and columns did: the unread handicaps sent to Entries, the lines with too many values, the column used", async () => {
+    const said = await list({
+      unread: { count: 2, first: [{ line: 5, name: "zz-Cal", cell: "12..4" }, { line: 6, name: "zz-Dan", cell: "Scr" }] },
+      tooManyValues: { count: 2, first: [{ line: 2, name: "zz-Bea", cell: "" }, { line: 7, name: "zz-Eve", cell: "" }] },
+      columnsSaid: ["Mobile has nothing in it, so Phone was used."],
+    });
+    expect(said).toContain('2 handicaps could not be read and were left blank: line 5, zz-Cal ("12..4"), line 6, zz-Dan ("Scr"). Type them on Entries.');
+    expect(said).toContain(
+      '2 lines were left out because they have more values than headings: line 2 (zz-Bea) and line 7 (zz-Eve). If a handicap is written with a comma, such as 12,4, put it in quotes ("12,4") or save the file with semicolons, then import those lines again. If a line has a tick or a note to the right of the table, give that column a heading or clear it.',
+    );
+    expect(said).toContain("Mobile has nothing in it, so Phone was used.");
+    open?.close();
+    // CONTROL: an answer with none of the three says none of them.
+    const plain = await list({});
+    expect(plain).toBe(" Imported 5.");
   });
 
   it("the file's tees: how many are on them, why the column moved nobody, and each player it did not move", async () => {
@@ -251,19 +363,31 @@ describe("the way out of a name already in the field, which can be followed", ()
   const LEAD = "zz-Tom Hale is already in the field under that name. If this is a different zz-Tom Hale, ";
   const FIRST_THE_OTHER = `${LEAD}first put a handicap ID on the one already entered, in Members. Then add this one with a handicap ID.`;
 
-  const BY_EMAIL = "add their email and press Add again.";
+  const BY_EMAIL = "add their email, then add them again.";
   const OUT_AND_BACK = "withdraw the one already entered, add this one with a handicap ID, then press Put back beside the first.";
   const BOTH_AGAIN = "remove the one already entered and add both, each with a handicap ID.";
-  const ANOTHER_NAME = "make this one's name different, such as with a middle initial, and press Add again.";
+  const BOTH_WITH_THEIR_OWN = "remove the one already entered and add both, each with their own handicap ID.";
+  const ANOTHER_NAME = "make this one's name different, such as with a middle initial, then add them again.";
 
   /** What is known of the one entered, and how things stand: under way (Withdraw, not Remove), a guest being added, a place he would lose. */
   const says = (known: Partial<Parameters<typeof namesakeInFieldWords>[2]>, now: Partial<Parameters<typeof namesakeInFieldWords>[3]> = {}) =>
-    namesakeInFieldWords(TOM, TOM, { ghin: "", memberNumber: "", email: "", inMembers: false, ...known }, { guest: false, underWay: false, keepsPlace: true, ...now });
+    namesakeInFieldWords(TOM, TOM, { ghin: "", ownGhin: "", memberNumber: "", email: "", inMembers: false, ...known }, { guest: false, ghin: "", underWay: false, keepsPlace: true, ...now });
 
   it("the one entered has a handicap ID: give this one another, whether or not he is in Members", () => {
-    expect(says({ ghin: "7001", inMembers: true })).toBe(`${LEAD}add a handicap ID and press Add again.`);
-    expect(says({ ghin: "7001", memberNumber: "101", inMembers: true })).toBe(`${LEAD}add a handicap ID and press Add again.`);
-    expect(says({ ghin: "7001" })).toBe(`${LEAD}add a handicap ID and press Add again.`);
+    expect(says({ ghin: "7001", inMembers: true })).toBe(`${LEAD}add a handicap ID, then add them again.`);
+    expect(says({ ghin: "7001", memberNumber: "101", inMembers: true })).toBe(`${LEAD}add a handicap ID, then add them again.`);
+    expect(says({ ghin: "7001" })).toBe(`${LEAD}add a handicap ID, then add them again.`);
+  });
+
+  it("the handicap ID typed is the one entered's: said, where it is on his entry; where only Members gives it to his name, an email is the way", () => {
+    expect(says({ ghin: "7001", ownGhin: "7001", inMembers: true }, { ghin: " 07001 " })).toBe(`${TOM} is already in the field with handicap ID 07001.`);
+    const MEMBERS_GIVES = `${TOM} is already in the field under that name, and Members gives handicap ID 7001 to that name. If this is a different ${TOM}, `;
+    const his = { ghin: "7001", inMembers: true };
+    expect(says(his, { ghin: "7001" })).toBe(`${MEMBERS_GIVES}${BY_EMAIL} With no email, ${BOTH_WITH_THEIR_OWN}`);
+    // "Their own": the one Members gives the first would be refused again, out or in.
+    expect(says(his, { ghin: "7001", underWay: true })).toBe(`${MEMBERS_GIVES}${BY_EMAIL} With no email, withdraw the one already entered, add this one with their own handicap ID, then press Put back beside the first.`);
+    expect(says(his, { ghin: "7001", underWay: true, keepsPlace: false })).toBe(`${MEMBERS_GIVES}${BY_EMAIL} With no email, ${ANOTHER_NAME}`);
+    expect(says(his, { ghin: "7001", guest: true })).toBe(`${MEMBERS_GIVES}${BOTH_WITH_THEIR_OWN}`);
   });
 
   it("he has none and is filed under nobody in Members: never sent there, where no handicap ID would reach his entry", () => {

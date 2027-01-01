@@ -210,6 +210,7 @@ test("the secretary adds, corrects, retires, imports and enters members from the
   });
 
   await test.step("put two of them into the tournament from here; the list then says so", async () => {
+    await live(page.getByLabel(`Select ${bo}`));
     await page.getByLabel(`Select ${bo}`).check();
     await page.getByLabel(`Select ${ada}`).check();
     await expect(page.getByText("2 selected")).toBeVisible();
@@ -295,6 +296,31 @@ test("the secretary adds, corrects, retires, imports and enters members from the
   });
 
   expect(errors, "a screen threw").toEqual([]);
+});
+
+test("a members list a spreadsheet saved on Windows keeps the letters of its names, and the screen says to check them", async ({ page, context, baseURL }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "one project: the list is a table at desktop width");
+  test.setTimeout(90_000);
+  const errors: string[] = [];
+  watchPageErrors(page, errors, "secretary");
+  const open1 = club.events.find((e) => e.slug === "captains");
+  await context.addCookies([
+    { name: "ng_session", value: club.organizer.session, url: baseURL! },
+    { name: "ng_active_event", value: sign(open1!.id), url: baseURL! },
+  ]);
+  await open(page);
+  const nunez = who("Zoe N\u00FA\u00F1ez");
+  // One byte a letter, as Windows writes it: \u00FA is FA and \u00F1 is F1. Read as UTF-8, both are a letter that is lost.
+  const windows = Buffer.from(["name,email,handicap", `${nunez},${mail("zoe")},14.2`].join("\r\n"), "latin1");
+  expect(windows.includes(Buffer.from([0xfa, 0xf1])), "CONTROL: the file is not UTF-8").toBe(true);
+  await page.locator('input[type="file"]').setInputFiles({ name: "members.csv", mimeType: "text/csv", buffer: windows });
+  const summary = page.getByRole("status").filter({ hasText: "1 added" });
+  await expect(summary).toBeVisible({ timeout: 20_000 });
+  await expect(summary).toContainText('This file was not saved as UTF-8. Check the names with accents, such as "N\u00FA\u00F1ez", and correct any that are wrong by hand.');
+  await open(page);
+  await expect(row(page, nunez)).toHaveCount(1);
+  await expect(row(page, nunez)).toContainText("14.2");
+  expect(errors).toEqual([]);
 });
 
 /**
