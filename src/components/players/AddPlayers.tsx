@@ -121,7 +121,8 @@ export interface AddPlayersInput {
 
 export interface AddPlayersProps extends AddPlayersInput {
   open: boolean;
-  way: AddWay;
+  /** Null until one is chosen on an empty roster: the pointer then says which is drawn. */
+  way: AddWay | null;
   ticks: ReadonlySet<string>;
   boxes: NewPlayerBoxes;
   /** Which press is out, if one is: its boxes and ticks are shut until the answer comes. */
@@ -159,8 +160,9 @@ export function useAddPlayers(input: AddPlayersInput): { saves: Record<string, R
   // The club's golf words: a {cart} is a buggy in Britain.
   const golfWords = useGolfTerms();
   const [open, setOpen] = useState(entered === 0);
-  // Nobody on the roster: there is nobody to tick, and a club's first field comes from its file, which fills the roster too.
-  const [way, setWay] = useState<AddWay>(members.length === 0 && input.file ? "file" : "members");
+  // Nobody on the roster: there is nobody to tick, and a club's first field comes from its file, which fills the roster too. Not by
+  // touch, where a file is seldom at hand: there it starts on one player (`AddPlayers`, which knows the pointer).
+  const [way, setWay] = useState<AddWay | null>(members.length === 0 && input.file ? null : "members");
   const [ticks, setTicks] = useState<ReadonlySet<string>>(new Set());
   const [boxes, setBoxes] = useState<NewPlayerBoxes>(NO_NEW_PLAYER);
   const [busy, setBusy] = useState<"whole" | "ticks" | "new" | null>(null);
@@ -777,7 +779,8 @@ export function AddPlayers(fold: AddPlayersProps) {
 
   const hasFile = file !== undefined && file !== null;
   const ways = waysInOrder(pointer, hasFile);
-  const shown: AddWay = ways.includes(way) ? way : "members";
+  const start: AddWay = way ?? (pointer === "coarse" ? "new" : "file");
+  const shown: AddWay = ways.includes(start) ? start : "members";
 
   /** Asks the room for one of the fold's lines. False where another line holds a change nobody has saved: the dock says so. */
   const ask = (row: string): boolean => {

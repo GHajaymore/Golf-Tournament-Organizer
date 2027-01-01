@@ -514,9 +514,11 @@ export function StrokePlayEntry({
 
   /**
    * AN APPROVED CARD OPENS TO BE READ, in the new look: no keys, and the organizer's "Reopen this card". Not while anything typed here is
-   * not saved: what is on the screen is then not the approved card, and Save is still needed.
+   * not saved: what is on the screen is then not the approved card, and Save is still needed. Nor while a GROUP is scored: the others
+   * keep their pad, and the approved card's own tile is shut instead (`signed`, in `cardPlayers`).
    */
-  const readsOnly = !!room && isCardLocked(cardStatus[playerId] ?? "") && notSaved.length === 0;
+  const scoresAGroup = view === "hole" && (teeGroups[groupIdx]?.playerIds.length ?? 0) > 1;
+  const readsOnly = !!room && !scoresAGroup && isCardLocked(cardStatus[playerId] ?? "") && notSaved.length === 0;
   /** The card "Reopen this card" was pressed on and not yet answered, and why the last yes was refused. */
   const [reopening, setReopening] = useState("");
   const [notReopened, setNotReopened] = useState<{ id: string; why: string } | null>(null);
@@ -605,8 +607,9 @@ export function StrokePlayEntry({
       id: p.id,
       name: p.name,
       shotsOn: (hole: number) => shotsByPlayer[p.id]?.[hole] ?? 0,
+      signed: !!room && chosen.length > 1 && isCardLocked(cardStatus[p.id] ?? ""),
     }));
-  }, [groupIdx, teeGroups, players, playerId, shotsByPlayer]);
+  }, [groupIdx, teeGroups, players, playerId, shotsByPlayer, room, cardStatus]);
 
   /**
    * Saves the cards that actually have scores on them.
