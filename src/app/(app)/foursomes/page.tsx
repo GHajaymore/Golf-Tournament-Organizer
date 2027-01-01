@@ -507,6 +507,7 @@ export default async function FoursomesPage({
         // The sheet of record, so the screen shows what the players were given
         // rather than a fresh shuffle — see `sheetOnScreen`.
         savedGroups={savedSheet?.groups ?? []}
+        savedByHand={savedSheet?.byHand ?? []}
         savedStart={savedSheet?.startType}
         published={stage?.teeSheetPublished ?? false}
         // Beside Publish (J39/J40 PR 2): how many of this sheet's field a tee-time push cannot reach.
@@ -721,6 +722,8 @@ export default async function FoursomesPage({
       return { line: dock?.line ?? null, press: press && !(to.startsWith("/foursomes") && to.includes(stage.id)) ? { label: press.label, href: to } : null };
     })();
     const times = sheetTimes(sheetState);
+    // On a sheet nobody has been shown, in a round played one by one, whoever has no group is put in one among the groups themselves.
+    const placedAbove = replaceMode === "players" && teams.length === 0 && !stage.teeSheetPublished && !doors?.save;
     return (
       <TeeTimesScreen
         hint={
@@ -799,11 +802,11 @@ export default async function FoursomesPage({
           teeTimes: {
             state: times,
             // Somebody has no group: the foot's press goes to this section, so a phone does not fold it.
-            open: undrawn.length > 0,
+            open: undrawn.length > 0 && !placedAbove,
             node: (
               <>
                 {driftEl}
-                {placeEl}
+                {!placedAbove && placeEl}
                 <p className="text-muted" style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>
                   The start and the tee times are set in the groups above; a late entry is put in a group here.
                 </p>

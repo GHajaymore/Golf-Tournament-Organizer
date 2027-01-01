@@ -15,6 +15,9 @@ import { drawReadiness } from "@/lib/domain/draw-readiness";
 import { useTransition } from "react";
 import { moveInTeeSheet, saveTeeSheet, setTeeSheetPublished } from "@/app/actions/tee-sheet";
 import { drawTimesFrom, sameSheet, sheetOnScreen, sheetStatusLine, startStyleOf, undrawnOn, unplacedRefusal, type TeeSheetGroup } from "@/lib/domain/tee-sheet";
+import { emptyGroupsFor, placedByHand, type ManualWorld } from "@/lib/domain/tee-sheet-manual";
+import { GroupsByHand } from "./teetimes/GroupsByHand";
+import { MoveTo } from "./teetimes/MoveTo";
 import { applyMoves, emptiedGroups, groupsOfOne, groupStep, GROUPS_NOTE, moveKindsOf, playerMoveOptions, removalLines, shortGroupWarnings, SIDES_NOTE, type MoveMode, type MoveOption, type SheetMove } from "@/lib/domain/tee-sheet-moves";
 import { Icon } from "./Icon";
 import { ReplacePlayer } from "./ReplacePlayer";
@@ -40,7 +43,7 @@ import {
 } from "@/lib/domain/draw";
 
 /** How the field is carved into groups. "standings" needs a round played. */
-type Pairing = FormationRule | "standings";
+type Pairing = FormationRule | "standings" | "hand";
 
 const ALGORITHMS: Array<{ key: Pairing; label: string; icon: string; desc: string; needsStandings?: boolean }> = [
   { key: "random", label: "Random", icon: "ph ph-shuffle", desc: "Completely random groups — shuffle and deal." },
@@ -54,6 +57,7 @@ const ALGORITHMS: Array<{ key: Pairing; label: string; icon: string; desc: strin
     desc: "Group by the leaderboard — you play with the players nearest you on the board. The standard re-pairing from round two on.",
     needsStandings: true,
   },
+  { key: "hand", label: "By hand", icon: "ph ph-hand-pointing", desc: "You put each player in a group yourself." },
 ];
 
 const avg = (nums: number[]) =>
@@ -94,6 +98,7 @@ export function FoursomeMaker({
   rosterSize = 0,
   sides = [],
   savedGroups = [],
+  savedByHand = [],
   savedStart = "",
   terms = golfTermsFor("us"),
   requests = [],
@@ -152,6 +157,8 @@ export function FoursomeMaker({
    * sheet exists and the organizer is not re-drawing; see `sheetOnScreen`.
    */
   savedGroups?: TeeSheetGroup[];
+  /** Who was put in their group by hand on it. */
+  savedByHand?: string[];
   /** How the saved sheet went off — tee, split or shotgun. Empty when there is none. */
   savedStart?: string;
   players: Player[];
@@ -282,7 +289,10 @@ export function FoursomeMaker({
     [sides, byId],
   );
   const bySides = playingSides.length > 0;
-  const requestsApply = !bySides && algo !== "standings" && requests.length > 0;
+  /** Groups made by hand: the room's, on a sheet nobody has been shown, in a round played one by one (Golf, 1 Jan 2027). */
+  const handOffered = !!dock && !dock.archived && moveMode === "players" && !bySides && !saveState.published && !saveDoor;
+  const byHand = algo === "hand" && handOffered;
+  const requestsApply = !bySides && !byHand && algo !== "standings" && requests.length > 0;
 
   const drawn = useMemo(() => {
     // Made new for every deal, so the page being read again after a save deals the draw that was saved. Only Reshuffle changes it,
@@ -309,7 +319,7 @@ export function FoursomeMaker({
       formed =
         algo === "standings"
           ? groupByStandings(players, positionOf, size, (i) => `fs-${i}`)
-          : formGroups(inEighteens(players), algo, { mode: "perFlight", value: size }, (i) => `fs-${i}`, rng);
+          : formGroups(inEighteens(players), algo === "hand" ? "random" : algo, { mode: "perFlight", value: size }, (i) => `fs-${i}`, rng);
     }
     const ordered = orderGroups(formed, order, positionOf, rng);
     // PAIRING REQUESTS, after the draw has decided everything else — never on
@@ -335,7 +345,8 @@ export function FoursomeMaker({
   const shotgunWarning = shotgunOverWarning(groups.length, holes, players.length);
 
   /** The draw being made, in the shape a saved sheet has. */
-  const previewSheet: TeeSheetGroup[] = groups.map((g, i) => ({
+  const world: ManualWorld = { field: new Set(byId.keys()), units: players.map((p) => ({ ids: [p.id], name: p.name })), opponents: [], size, locks };
+  const previewSheet: TeeSheetGroup[] = byHand ? emptyGroupsFor(world, startType, { firstTee, interval, holes, hour24 }).groups : groups.map((g, i) => ({
     name: `Group ${i + 1}`,
     startHole: slots[i].startHole,
     half: slots[i].half,
@@ -352,7 +363,7 @@ export function FoursomeMaker({
   const moving = canMove && !door && !!savedAt && shown.source === "saved" && savedGroups.length > 0;
   // With changes not saved, the groups on the screen are neither "the sheet you saved" nor "the sheet they have".
   const unsavedMoves = moving && moves.length > 0;
-  const baseSheet = useMemo(() => ({ savedAt, startType: savedStart || "tee", groups: [...savedGroups], byHand: [] }), [savedAt, savedStart, savedGroups]);
+  const baseSheet = useMemo(() => ({ savedAt, startType: savedStart || "tee", groups: [...savedGroups], byHand: [...savedByHand] }), [savedAt, savedStart, savedGroups, savedByHand]);
   const draft = useMemo(() => {
     const r = applyMoves(baseSheet, moves, fieldIds, locks);
     return r.ok ? r.sheet : baseSheet;
@@ -539,6 +550,8 @@ export function FoursomeMaker({
       ? { label: LAUNCH_WORDS.act, problem: saveError || null, onPress: () => dock?.publish?.() }
       : { label: publishTimesAct(dock?.round ?? ""), busy: publishing, off: savePending && !publishing, problem: saveError || null, onPress: () => (newDraw ? setConfirmPublish(true) : setConfirmPublishSaved(true)) },
   };
+  // Begun by hand, or with somebody in no group: made by hand from here, each press saved.
+  const hand = handOffered && moving && (owed > 0 || savedByHand.length > 0);
   const work = (): DockWork => {
     if (unsavedMoves) {
       return {
@@ -567,21 +580,25 @@ export function FoursomeMaker({
     }
     if (saveBlock && !savedDraw) return { line: { says: saveBlock.problem }, press: saveBlock.href ? { label: saveBlock.linkLabel ?? "Open Entries", href: saveBlock.href } : undefined };
     if (newDraw) {
+      const placed = placedByHand(baseSheet, fieldIds);
+      const replaces = placed > 0 ? ` It replaces the ${placed} ${placed === 1 ? "player" : "players"} you placed by hand.` : "";
+      if (byHand) return { state: "Not saved", line: { says: `You put each player in a group yourself.${replaces}` }, press: { label: "Make empty groups", busy: savePending ? "Saving…" : null, problem: saveError || null, onPress: () => persist(false) } };
       return {
         ...publishes,
         state: "Not saved",
-        line: { says: saveState.published ? "Players still have the sheet you published. This draw is not saved." : "This draw is not saved, and players can’t see it yet." },
+        line: { says: saveState.published ? "Players still have the sheet you published. This draw is not saved." : "This draw is not saved, and players can’t see it yet." + replaces },
         second: saveState.published ? beside("Keep the sheet they have", () => setShowDrawControls(false)) : saveDoor ? null : beside(savePending && !publishing ? "Saving…" : "Save sheet", () => { setAtWork("save"); persist(false); }),
       };
     }
     if (!savedDraw || saveState.published) return {};
     if (owed > 0) return { line: { says: `${owed} ${owed === 1 ? "player has" : "players have"} no tee time.` }, press: { label: "Put in a group", href: "#teeTimes" } };
-    return { ...publishes, line: { says: "Players see nothing until you publish." } };
+    const empty = emptiedGroups(baseSheet, fieldIds, locks).length;
+    return { ...publishes, line: { says: `Players see nothing until you publish.${empty ? ` ${empty} empty ${empty === 1 ? "group" : "groups"} will be removed.` : ""}${hand ? ofOne.map((l) => ` ${l}`).join("") : ""}` } };
   };
-  useRoomDock(dock ? work() : null);
-  const counted = `${groups.length} ${groups.length === 1 ? "group" : "groups"}${summary ? ` · ${summary}` : ""}`;
+  useRoomDock(dock && !hand ? work() : null);
+  const counted = byHand ? `${previewSheet.length} ${previewSheet.length === 1 ? "group" : "groups"}, nobody in them yet` : `${groups.length} ${groups.length === 1 ? "group" : "groups"}${summary ? ` · ${summary}` : ""}`;
   // Outline, not filled (console sweep, J51): another draw is a try, not the finish.
-  const reshuffle = (algo === "random" || order === "random") && (
+  const reshuffle = !byHand && (algo === "random" || order === "random") && (
     <button type="button" className="btn btn-secondary" onClick={() => setDeal((n) => n + 1)}>
       <Icon name="shuffle" /> Reshuffle
     </button>
@@ -720,7 +737,7 @@ export function FoursomeMaker({
             </p>
           )}
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            {ALGORITHMS.map((a) => {
+            {ALGORITHMS.filter((a) => a.key !== "hand" || handOffered).map((a) => {
               const on = a.key === algo;
               const off = a.needsStandings && !hasStandings;
               return (
@@ -767,7 +784,7 @@ export function FoursomeMaker({
           )}
         </div>
 
-        <div>
+        <div hidden={byHand}>
           <div className="text-muted" style={{ fontSize: 13, marginBottom: 6 }}>Order off the tee</div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             {DRAW_ORDERS.map((d) => {
@@ -1099,7 +1116,7 @@ export function FoursomeMaker({
       {canMove && door && shown.source === "saved" && (
         <p role="note" className="text-muted" style={{ margin: "0 0 12px", fontSize: 13 }}>{door}</p>
       )}
-      {moving && (
+      {moving && !hand && (
         <div role="region" aria-label="Move players and groups" style={{ display: "flex", flexDirection: "column", gap: 8, margin: "0 0 12px" }}>
           <p className="text-muted" style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>
             {moveMode === "sides" ? SIDES_NOTE : moveMode === "groups" ? GROUPS_NOTE : "Move a player to another group, or a group earlier or later. The times stay with the slots."} Nothing is saved until you press Save changes.
@@ -1148,7 +1165,7 @@ export function FoursomeMaker({
           {replaceSaid}
         </p>
       )}
-      {ofOne.map((line, i) => (
+      {!hand && ofOne.map((line, i) => (
         <p key={i} role="note" className="text-muted" style={{ margin: "0 0 10px", fontSize: 13 }}>
           <Icon name="warning-circle" /> {line}
         </p>
@@ -1159,6 +1176,9 @@ export function FoursomeMaker({
           {reshuffle}
         </div>
       )}
+      {hand ? (
+        <GroupsByHand stageId={stageId} stored={baseSheet} players={players} requests={requests} holes={holes} locks={locks} firstHole={firstHole} publishes={toPlayers ? LAUNCH_WORDS.act : publishTimesAct(dock?.round ?? "")} done={work} />
+      ) : (
       <div className={dock ? "t-groups" : undefined} style={dock ? undefined : { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))", gap: 12 }}>
         {draftGroups.map((g, i) => {
           // A player who has left the field since the sheet was saved has no
@@ -1170,7 +1190,7 @@ export function FoursomeMaker({
             <div key={`${shown.source}-${i}`} id={`group-${i + 1}`} className={dock ? "t-group" : "card elev-sm"} style={{ gap: 6, minWidth: 0, scrollMarginTop: 80 }}>
               <div className={dock ? "t-head" : undefined} style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                 <span style={{ fontWeight: 600, fontSize: 14 }}>{g.name || `Group ${i + 1}`}</span>
-                <span className="text-muted" style={{ fontSize: 13 }}>avg {avg(gp.map((p) => eighteenHoleFigure(p)))}</span>
+                {gp.length > 0 && <span className="text-muted" style={{ fontSize: 13 }}>avg {avg(gp.map((p) => eighteenHoleFigure(p)))}</span>}
                 {dock && moving && !locks[i] && (
                   <button type="button" className="t-change" aria-expanded={opened} aria-label={`Change ${g.name || `Group ${i + 1}`}`} onClick={() => setOpenAt(opened ? null : i)}>
                     {opened ? "Done" : "Change"}
@@ -1249,7 +1269,9 @@ export function FoursomeMaker({
                     </span>
                     <span className="text-muted" style={{ fontVariantNumeric: "tabular-nums" }}>{indexLabel(p)}</span>
                   </div>
-                  {opened && moveKindsOf(moveMode).player && !locks[i] && (
+                  {opened && moveKindsOf(moveMode).player && !locks[i] && (dock ? (
+                    <MoveTo player={p} sheet={draft} field={fieldIds} locks={locks} nameOf={(id) => byId.get(id)?.name ?? ""} shut={movePending} onMove={addMove} />
+                  ) : (
                     <select
                       aria-label={`Move ${p.name} to`}
                       className="input"
@@ -1265,7 +1287,7 @@ export function FoursomeMaker({
                         </option>
                       ))}
                     </select>
-                  )}
+                  ))}
                   {opened && replace && !locks[i] && (
                     // Not while a draft of moves is open: the slot numbers it shows are not yet the saved sheet's.
                     moves.length === 0 ? (
@@ -1323,6 +1345,7 @@ export function FoursomeMaker({
           );
         })}
       </div>
+      )}
     </>
   );
 }

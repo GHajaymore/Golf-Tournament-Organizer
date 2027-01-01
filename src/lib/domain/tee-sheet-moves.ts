@@ -29,7 +29,9 @@ export type SheetMove =
   | { kind: "player"; playerId: string; toGroup: number }
   /** A whole side (a pair, or a match's four): they move together or not at all. */
   | { kind: "side"; playerIds: string[]; toGroup: number }
-  | { kind: "group"; from: number; to: number };
+  | { kind: "group"; from: number; to: number }
+  /** Two players change places, in a round played one by one: each takes the other's group and time, and nobody else moves. */
+  | { kind: "swap"; a: string; b: string };
 
 /** Locked slot index -> the sentence that says why ("Group 2 teed off at 8:10."). */
 export type SlotLocks = Record<number, string>;
@@ -77,6 +79,7 @@ const inField = (g: TeeSheetGroup, field: ReadonlySet<string>) => g.playerIds.fi
 /** Whether a move is a no-change (a player to their own group, a group to its own place). */
 function same(m: SheetMove, sheet: TeeSheet): boolean {
   if (m.kind === "group") return m.from === m.to;
+  if (m.kind === "swap") return sheet.groups.some((g) => g.playerIds.includes(m.a) && g.playerIds.includes(m.b));
   if (m.kind === "side") return Array.isArray(m.playerIds) && m.playerIds.length > 0 && m.playerIds.every((id) => sheet.groups[m.toGroup]?.playerIds.includes(id));
   return sheet.groups[m.toGroup]?.playerIds.includes(m.playerId) ?? false;
 }
@@ -145,6 +148,17 @@ export function applyMove(
         ),
       },
     };
+  }
+
+  if (move.kind === "swap") {
+    const ids = [move.a, move.b];
+    if (ids.some((id) => typeof id !== "string" || !field.has(id))) return { ok: false, says: "That player isn’t in this round’s field." };
+    const homes = ids.map((id) => sheet.groups.findIndex((g) => g.playerIds.includes(id)));
+    if (homes.some((h) => h < 0)) return { ok: false, says: "That player isn’t in a group yet. Put them in a group first." };
+    if (same(move, sheet)) return { ok: true, sheet };
+    for (const h of homes) if (locks[h]) return { ok: false, says: `${locks[h]} Nobody moves in or out of it.` };
+    const other = (id: string) => (id === move.a ? move.b : id === move.b ? move.a : id);
+    return { ok: true, sheet: { ...sheet, groups: sheet.groups.map((g) => ({ ...g, playerIds: g.playerIds.map(other) })) } };
   }
 
   if (!slot(move.from) || !slot(move.to)) return { ok: false, says: "That group isn’t on the sheet." };

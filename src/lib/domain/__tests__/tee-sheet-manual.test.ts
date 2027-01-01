@@ -213,6 +213,12 @@ describe("room for a unit, and the next group with room", () => {
     expect(nextGroupWithRoom(s, w)).toBe(2);
     expect(nextGroupWithRoom(sheetOf([["a", "b", "c", "d"]]), world(singles(["a", "b", "c", "d", "e"])))).toBeNull();
   });
+  it("groups of three go on to the next group, and the first is offered a fourth only once every group has its three", () => {
+    const ten = world(singles("abcdefghij".split("")), { size: 3 });
+    expect(nextGroupWithRoom(sheetOf([["a", "b", "c"], [], []]), ten, 0)).toBe(1);
+    expect(nextGroupWithRoom(sheetOf([["a", "b"], ["d", "e", "f"], []]), ten, 1), "the group after the one just filled, not the gap behind it").toBe(2);
+    expect(nextGroupWithRoom(sheetOf([["a", "b", "c"], ["d", "e", "f"], ["g", "h", "i"]]), ten, 2)).toBe(0);
+  });
   it("placing asks that one rule and says its sentence; a refused place changes nothing", () => {
     expect(placeUnit(s, pair.ids, 2, w)).toEqual({ ok: false, says: "Group 3 has 1 place. Park & Heath need 2." });
     const placed = placeUnit(s, pair.ids, 3, w);

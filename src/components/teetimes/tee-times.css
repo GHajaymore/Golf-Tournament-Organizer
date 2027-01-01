@@ -126,3 +126,58 @@
   text-underline-offset: 4px;
   cursor: pointer;
 }
+
+/* Made by hand: a player with what moves them, and the names to tick under the group they go in. */
+[data-look="card"] .t-hand {
+  grid-template-columns: minmax(0, 1fr);
+}
+[data-look="card"] .t-person {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 10px;
+  min-width: 0;
+  padding: 3px 0;
+  font-size: 15px;
+}
+[data-look="card"] .t-person > span:first-child {
+  flex: 1 1 120px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+[data-look="card"] .t-move {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+[data-look="card"] .t-add {
+  justify-self: start;
+}
+[data-look="card"] .t-pick {
+  display: grid;
+  min-width: 0;
+  padding-top: 6px;
+}
+[data-look="card"] .t-pick > label {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  border-bottom: 1px solid var(--color-rule);
+  font-size: 15px;
+  cursor: pointer;
+}
+[data-look="card"] .t-pick > label > input {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--color-accent);
+}
+[data-look="card"] .t-pick > label > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+[data-look="card"] .t-pick small {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: 13px;
+}

@@ -179,7 +179,7 @@ type Hidden = { ok: false; error: string } | { ok: true; edge: boolean; already:
  * look is seen, and one that lands later waits. A shown sheet stays shown once a group has started (`shownSheetStays`); a draft of a
  * sheet nobody has been shown keeps only its started groups, as they were (`startedGroupsRefusal`).
  */
-async function hideSheet(eventId: string, stageId: string, draft: { json: string; sheet: TeeSheet; madeFrom: string } | null): Promise<Hidden> {
+async function hideSheet(eventId: string, stageId: string, draft: { json: string; sheet: TeeSheet; madeFrom: string; unshown: boolean } | null): Promise<Hidden> {
   return refusedIfBusy(
     () =>
       prisma.$transaction(async (tx): Promise<Hidden> => {
@@ -188,6 +188,7 @@ async function hideSheet(eventId: string, stageId: string, draft: { json: string
         const completed = await refuseIfCompleted(eventId, "teeSheet", "change the tee sheet", tx);
         if (completed) return { ok: false, error: completed.error };
         const now = await tx.stage.findFirst({ where: { id: stageId, eventId }, select: { teeSheet: true, teeSheetPublished: true } });
+        if (draft?.unshown && now?.teeSheetPublished) return { ok: false, error: SHEET_CHANGED };
         const was = parseTeeSheet(now?.teeSheet ?? "");
         if (was) {
           const locks = await slotLocksFor(eventId, stageId, was, tx);
@@ -242,13 +243,15 @@ const MAX_SHEET_BYTES = 64 * 1024;
  * groups are taken off, and it is refused while anybody has no group (`whoIsAskedFor`).
  *
  * `baseSavedAt` is the `savedAt` of the sheet the screen was drawn over, ""
- * where the round had none (`showSheet`).
+ * where the round had none (`showSheet`). `unshown`: she was reading a sheet players cannot see, as one made by hand always is. Where
+ * another desk has published it since, which stamps nothing, the draft is refused: saved, it would take every player's time away.
  */
 export async function saveTeeSheet(
   stageId: string,
   sheet: TeeSheet,
   publish: boolean,
   baseSavedAt: string,
+  unshown = false,
 ): Promise<TeeSheetResult> {
   stageId = oneId(stageId) ?? "";
   const session = await requireStaffSession();
@@ -303,7 +306,7 @@ export async function saveTeeSheet(
     if (!shown.ok) return await lookAgain(shown.error);
     ({ edge, already } = shown);
   } else {
-    const hidden = await hideSheet(session.eventId, stageId, { json, sheet: next, madeFrom: baseSavedAt });
+    const hidden = await hideSheet(session.eventId, stageId, { json, sheet: next, madeFrom: baseSavedAt, unshown: unshown === true });
     if (!hidden.ok) return await lookAgain(hidden.error);
     already = hidden.already;
     if (hidden.edge) await tellTakenBack(session.eventId, stageId, hidden.was);
@@ -580,6 +583,7 @@ export async function moveInTeeSheet(
   const clean: SheetMove[] = [];
   for (const m of moves) {
     if (m && m.kind === "player" && typeof m.playerId === "string" && Number.isInteger(m.toGroup)) clean.push({ kind: "player", playerId: m.playerId, toGroup: m.toGroup });
+    else if (m && m.kind === "swap" && typeof m.a === "string" && typeof m.b === "string") clean.push({ kind: "swap", a: m.a, b: m.b });
     else if (m && m.kind === "group" && Number.isInteger(m.from) && Number.isInteger(m.to)) clean.push({ kind: "group", from: m.from, to: m.to });
     else if (
       m &&
@@ -598,7 +602,7 @@ export async function moveInTeeSheet(
   // What may move is `moveModeOf`, the same answer the screen drew its controls from.
   const mode = moveModeOf(stage);
   const kinds = moveKindsOf(mode);
-  if (!kinds.player && clean.some((m) => m.kind === "player")) return { ok: false, error: mode === "sides" ? SIDES_NOTE : GROUPS_NOTE };
+  if (!kinds.player && clean.some((m) => m.kind === "player" || m.kind === "swap")) return { ok: false, error: mode === "sides" ? SIDES_NOTE : GROUPS_NOTE };
   if (!kinds.side && clean.some((m) => m.kind === "side")) {
     return { ok: false, error: mode === "groups" ? GROUPS_NOTE : "This round is played one by one. Move a player, not a side." };
   }

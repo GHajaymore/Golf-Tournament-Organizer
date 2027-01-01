@@ -113,10 +113,14 @@ export function roomFor(sheet: TeeSheet, groupIndex: number, unit: ManualUnit, w
   return { ok: false, says: `${nameOf(sheet, groupIndex)} has ${places} ${places === 1 ? "place" : "places"}. ${unit.name} need ${coming}.` };
 }
 
-/** The first group that has not begun and has a place, or null. */
-export function nextGroupWithRoom(sheet: TeeSheet, world: ManualWorld): number | null {
-  const at = sheet.groups.findIndex((_, i) => !world.locks[i] && inGroup(sheet, i, world) < GROUP_MOST);
-  return at < 0 ? null : at;
+/**
+ * The next group to put somebody in, or null: one that has not begun and is short of the size chosen, else one with a place. Looked for
+ * from the one `after`, and then from the top: groups of three go on to the next, and do not come back to the first for a fourth.
+ */
+export function nextGroupWithRoom(sheet: TeeSheet, world: ManualWorld, after = -1): number | null {
+  const order = sheet.groups.map((_, i) => (after + 1 + i) % sheet.groups.length).filter((i) => !world.locks[i]);
+  const short = (most: number) => order.find((i) => inGroup(sheet, i, world) < most);
+  return short(Math.min(world.size, GROUP_MOST)) ?? short(GROUP_MOST) ?? null;
 }
 
 /** Put a unit in a group by hand: from no group, or from another one. Its players carry the hand mark from then on. */

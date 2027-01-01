@@ -79,6 +79,27 @@ describe("moving one player", () => {
   });
 });
 
+describe("two players change places", () => {
+  it("each takes the other's place in the other's group; nobody else moves and every time stays", () => {
+    const next = ok(applyMove(sheet, { kind: "swap", a: "b", b: "k" }, field, {}));
+    expect(ids(next)).toEqual(["akcd", "efg", "hi", "jblm"]);
+    expect(times(next)).toEqual(times(sheet));
+  });
+
+  it("is refused where either group has begun, whichever of the two is named first", () => {
+    const locks = { 1: "Group 2 teed off at 8:10." };
+    const says = { ok: false, says: "Group 2 teed off at 8:10. Nobody moves in or out of it." };
+    expect(applyMove(sheet, { kind: "swap", a: "e", b: "h" }, field, locks)).toEqual(says);
+    expect(applyMove(sheet, { kind: "swap", a: "h", b: "e" }, field, locks)).toEqual(says);
+  });
+
+  it("two of one group is no change; one outside the field, or in no group, is refused", () => {
+    expect(applyMove(sheet, { kind: "swap", a: "a", b: "c" }, field, {})).toEqual({ ok: true, sheet });
+    expect(applyMove(sheet, { kind: "swap", a: "a", b: "z" }, field, {})).toMatchObject({ ok: false });
+    expect(applyMove(sheet, { kind: "swap", a: "a", b: "n" }, new Set([...field, "n"]), {})).toEqual({ ok: false, says: "That player isn’t in a group yet. Put them in a group first." });
+  });
+});
+
 describe("moving a whole group: the players move, the times stay with the slots", () => {
   it("the third group goes first — two taps up — and the others slide down", () => {
     const one = ok(applyMove(sheet, { kind: "group", from: 2, to: 1 }, field, {}));

@@ -545,6 +545,47 @@ describe("two desks on one sheet (rows 19, 20, 21)", () => {
   });
 });
 
+describe("groups made by hand, each press saved (1 Jan 2027)", () => {
+  it("a draft made over a sheet players could not see is refused once another desk has published it: they keep their times, and nobody is told", async () => {
+    await put(sheet(FULL), true);
+    const before = await row();
+    expect(await saveTeeSheet(stageId, sheet(FULL, [1]), false, SAVED, true)).toEqual({ ok: false, error: CHANGED_ELSEWHERE });
+    expect(await row()).toEqual(before);
+    expect(pushed.keys).toEqual([]);
+    // CONTROL: the same draft over a sheet nobody has been shown is taken.
+    await put(sheet(FULL), false);
+    expect(await saveTeeSheet(stageId, sheet(FULL, [1]), false, SAVED, true)).toEqual({ ok: true });
+  });
+
+  it("two puts, one after the other, each over the sheet the last one stored; the same put sent again is taken as her own", async () => {
+    await put(sheet([[], [], []]), false);
+    const first = sheet([[1, 2, 3, 4], [], []], [1, 2, 3, 4]);
+    expect(await saveTeeSheet(stageId, first, false, SAVED, true)).toEqual({ ok: true });
+    expect(await saveTeeSheet(stageId, first, false, SAVED, true), "her own save, its answer lost").toEqual({ ok: true });
+    const stamp = (await stored()).savedAt;
+    expect(await saveTeeSheet(stageId, sheet([[1, 2, 3, 4], [5, 6], []], [1, 2, 3, 4, 5, 6]), false, stamp, true)).toEqual({ ok: true });
+    expect((await stored()).groups.map((g) => g.playerIds.length)).toEqual([4, 2, 0]);
+    expect([...((await stored()).byHand ?? [])].sort()).toEqual([1, 2, 3, 4, 5, 6].map((n) => p[n]).sort());
+  });
+
+  it("two change places on a published sheet: those two are told, and no other; a round of sides takes no such move", async () => {
+    await put(sheet(FULL), true);
+    expect(await moveInTeeSheet(stageId, SAVED, [{ kind: "swap", a: p[1], b: p[5] }])).toMatchObject({ ok: true });
+    expect((await stored()).groups.map((g) => g.playerIds)).toEqual([[5, 2, 3, 4], [1, 6, 7, 8], [9, 10, 11, 12]].map((g) => g.map((n) => p[n])));
+    expect((await row()).teeSheetPublished).toBe(true);
+    expect(new Set(pushed.keys).size, "the two whose time changed").toBe(2);
+    await prisma.stage.update({ where: { id: stageId }, data: { format: "Four-Ball" } });
+    try {
+      await put(sheet(FULL), false);
+      const before = await row();
+      expect((await moveInTeeSheet(stageId, SAVED, [{ kind: "swap", a: p[1], b: p[5] }])).ok).toBe(false);
+      expect(await row()).toEqual(before);
+    } finally {
+      await prisma.stage.update({ where: { id: stageId }, data: { format: "Stroke Play" } });
+    }
+  });
+});
+
 describe("what is sent is not trusted (rows 22, 23, 24)", () => {
   it("row 22: a player's own session is refused at the save and at the flag, before anything is read", async () => {
     await put(sheet(FULL), false);
