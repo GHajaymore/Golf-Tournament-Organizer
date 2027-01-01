@@ -760,6 +760,8 @@ export const FULL_ONLY = [
   "e2e/another-event-open-while-scoring.spec.ts",
   // Lost scores Part 2, the hard cases (22 Dec): a late save, a tap while a hole saves, the tap after a lost Clear, staff cards with no signal.
   "e2e/lost-scores-part-2.spec.ts",
+  // 31 Dec: the desk's match card stands still between a press and its answer, and a tap at an ordinary pace is kept for the side tapped.
+  "e2e/a-tap-while-the-match-card-moves.spec.ts",
   "e2e/staff-kept-cards.spec.ts",
   // The state machine's family walks (PR 3): the core lifecycle every tournament goes through.
   // PR 4: each action that now asks the machine, pressed once in the state it refuses (launch, complete, close a round, every door into scoring).

@@ -272,6 +272,7 @@ export function RoundVenue({
     });
 
   return (
+    <>
     <div
       className="card elev-sm"
       style={{
@@ -365,15 +366,6 @@ export function RoundVenue({
             decides the shots, and is printed on every card
           </span>
         </label>
-      )}
-
-      {/* WHY BOTH ARE SHUT, said under them before anybody presses (J12, PR 7b): the rounds
-          rule's own sentence, the one `setStageCourse` would refuse with. Said wherever either
-          control is drawn — the venue picker alone on a course with one set. */}
-      {shutBy !== null && (drawPickers ? teesHere.length > 1 || venues.length > 1 || library.length > 0 || noVenue : teesHere.length > 1) && (
-        <p id={`tees-door-${stageId}`} data-testid="tees-door" className="text-muted" style={{ fontSize: 13, margin: 0, lineHeight: 1.5 }}>
-          <Icon name="lock-simple" /> {shutBy}
-        </p>
       )}
 
       {/* Beside the control, and holding the number the server counted. The
@@ -482,5 +474,18 @@ export function RoundVenue({
         </p>
       )}
     </div>
+    {/* WHY BOTH ARE SHUT, said before anybody presses (J12, PR 7b): the rounds
+        rule's own sentence, the one `setStageCourse` would refuse with. Said wherever either
+        control is drawn — the venue picker alone on a course with one set.
+        UNDER THE CARD (`order`, in `.entry-stack`; 31 Dec 2026), its space kept once said: it comes and goes with the round's
+        scores, and the card is not to move under the hand that taps them. */}
+    <div style={{ order: 1 }} ref={(el) => { if (el) el.style.minHeight = `${el.offsetHeight}px`; }}>
+      {shutBy !== null && (drawPickers ? teesHere.length > 1 || venues.length > 1 || library.length > 0 || noVenue : teesHere.length > 1) && (
+        <p id={`tees-door-${stageId}`} data-testid="tees-door" className="text-muted" style={{ fontSize: 13, margin: "8px 0 16px", lineHeight: 1.5 }}>
+          <Icon name="lock-simple" /> {shutBy}
+        </p>
+      )}
+    </div>
+    </>
   );
 }

@@ -21,8 +21,9 @@ const SCREEN = "src/components/ScoreEntryClient.tsx";
 /**
  * What the screen keeps from one drawing to the next without React. Only `latest` is the matches. `speech` is the match and the side
  * the microphone was pressed for (26 Dec 2026): it says where the words may go, and holds no score.
+ * `venueSaid` is the line a change of course or nine was answered with (31 Dec 2026): it keeps the line's place, and holds no score.
  */
-const REFS = ["entryRef", "failures", "lastOpened", "latest", "outstanding", "recognitionRef", "sideChain", "speech"];
+const REFS = ["entryRef", "failures", "lastOpened", "latest", "outstanding", "recognitionRef", "sideChain", "speech", "venueSaid"];
 /** Every way a match is written at the club from here. Each is sent from one place, and its answer goes to `happened`. */
 const SAVES = ["saveMatchHoles", "applyMatchResult", "saveMatchScorecard", "clearMatch", "setMatchCourse"];
 /** The parts of the rule: asked here, one of them would be half an answer. */
