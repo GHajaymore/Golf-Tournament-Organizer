@@ -245,8 +245,8 @@ test("a sheet saved before the cut is not published with players who missed it, 
         await screen.open(second.id);
         await expect(page.locator("[data-sheet-cut-out]"), "nothing is said before the press").toContainText(missed);
         const button = await publish();
-        // The refusal of the press, not the card above that said it first.
-        const refused = page.locator(":not([data-sheet-cut-out]) > p").filter({ hasText: missed });
+        // The refusal of the press, in the foot over it, not the card above that said it first.
+        const refused = screen.foot().getByRole("alert").filter({ hasText: missed });
         await expect(refused, "Publish was not refused in words").toBeVisible();
         await expect(button, "the press is not offered again").toBeVisible();
         await saidBeside(refused, button, "publishing a sheet that holds players who missed the cut");
