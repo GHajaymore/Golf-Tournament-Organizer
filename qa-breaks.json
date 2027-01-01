@@ -1,0 +1,11 @@
+[
+ {
+  "what": "the foot stands off the tabs",
+  "file": "src/components/shell/phone.css",
+  "from": "padding-bottom: 0 !important;",
+  "to": "padding-bottom: 16px !important;",
+  "spec": "e2e/phone-frame.spec.ts",
+  "project": "phone",
+  "grep": "the foot of Home and of Rounds & formats meets the tabs"
+ }
+]
