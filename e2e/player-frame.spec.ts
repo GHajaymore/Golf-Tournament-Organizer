@@ -3,6 +3,7 @@ import { test, expect, closeAll, type Browser, type BrowserContext, type Locator
 import { SHOWN_EVENT_ATTRIBUTE } from "../src/lib/domain/shown-event";
 import { directKeyFor } from "../src/lib/domain/messaging";
 import { FORGET_ME_ON_THIS_PHONE } from "../src/lib/domain/guest-waiting-words";
+import { textContentsOf } from "./firefox-two-worlds";
 import { live } from "./live";
 import { overflowing, pageSidewaysPx } from "./overflow";
 import { watchPageErrors } from "./page-errors";
@@ -97,6 +98,8 @@ async function openBar(page: Page, path: string) {
 async function openInFrame(page: Page, path: string) {
   await openBar(page, path);
   await expect(page.getByRole("heading", { level: 1 }).first(), `${path}: the screen under the frame has not drawn`).toBeVisible({ timeout: 30_000 });
+  // Drawn is not alive: the presses that follow start from the frame.
+  await live(tabs(page).getByRole("link").first(), "the frame's tabs");
 }
 
 const boxOf = async (what: Locator, said: string) => {
@@ -386,13 +389,15 @@ test.describe("@redesign the player's frame", () => {
       await expect(line, "CONTROL: the card says play is suspended before anybody suspended it").toHaveCount(0);
 
       /** Each key of the pad, where it stands on the screen. */
-      const places = () =>
-        keys.evaluateAll((all) =>
-          all.map((key) => {
-            const r = key.getBoundingClientRect();
-            return `${(key.textContent ?? "").trim()} at ${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)}`;
-          }),
-        );
+      const places = async () => {
+        const words = await textContentsOf(keys);
+        const all: string[] = [];
+        for (let i = 0; i < words.length; i++) {
+          const r = await boxOf(keys.nth(i), `the key ${words[i]}`);
+          all.push(`${words[i].trim()} at ${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.right - r.left)}x${Math.round(r.height)}`);
+        }
+        return all;
+      };
       const scrolledTo = () => page.evaluate(() => Math.round(window.scrollY));
       const before = await places();
       const stood = await scrolledTo();
