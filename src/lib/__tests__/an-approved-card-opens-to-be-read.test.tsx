@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StrokePlayEntry } from "@/components/StrokePlayEntry";
+import { NEW_ACT_MS } from "@/components/room/useJustChanged";
 import { act, pressable, type Pressable } from "./pressable";
 
 /**
@@ -63,6 +64,9 @@ describe("an approved card, in the new look", () => {
     tap("Reopen this card");
     tap("Keep");
     expect(offers("Reopen the card"), "the second tap answered for him").toBe(true);
+    await act(async () => tap("Reopen the card"));
+    expect(reopenScorecard, "a press that has just changed its words takes no tap").not.toHaveBeenCalled();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(NEW_ACT_MS + 50)));
     await act(async () => tap("Reopen the card"));
     expect(reopenScorecard).toHaveBeenCalledTimes(1);
     expect(reopenScorecard).toHaveBeenCalledWith("r1", "ada");
