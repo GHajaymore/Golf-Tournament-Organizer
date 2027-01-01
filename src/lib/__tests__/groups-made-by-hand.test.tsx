@@ -98,6 +98,7 @@ const choose = async (name: string, value: string) => {
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   vi.stubGlobal("scrollBy", scrolled);
+  vi.stubGlobal("self", globalThis);
   scrolled.mockClear();
   refresh.mockClear();
   stands = [];
