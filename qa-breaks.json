@@ -1,0 +1,191 @@
+[
+ {
+  "what": "check cards: an old yes answers a new question (rule)",
+  "file": "src/lib/domain/check-cards.ts",
+  "from": "return agreed === true || agreed === asks;",
+  "to": "return agreed === true || agreed === asks || (typeof agreed === \"string\" && agreed !== \"\");",
+  "unit": [
+   "src/lib/domain/__tests__/check-cards.test.ts"
+  ]
+ },
+ {
+  "what": "check cards: an old yes answers a new question (real rows)",
+  "file": "src/lib/domain/check-cards.ts",
+  "from": "return agreed === true || agreed === asks;",
+  "to": "return agreed === true || agreed === asks || (typeof agreed === \"string\" && agreed !== \"\");",
+  "audit": [
+   "src/lib/__tests__/a-yes-closes-only-over-what-it-was-shown.audit.test.ts"
+  ]
+ },
+ {
+  "what": "check cards: a disputed card no longer stops the close",
+  "file": "src/lib/domain/check-cards.ts",
+  "from": "  if (disputed.length > 0) {",
+  "to": "  if (disputed.length > 99) {",
+  "unit": [
+   "src/lib/domain/__tests__/check-cards.test.ts"
+  ]
+ },
+ {
+  "what": "check cards: ready with nothing counted",
+  "file": "src/lib/domain/check-cards.ts",
+  "from": "  if (total === 0) {",
+  "to": "  if (total === -1) {",
+  "unit": [
+   "src/lib/domain/__tests__/check-cards.test.ts"
+  ]
+ },
+ {
+  "what": "check cards: the yes tapped twice reopens the round",
+  "file": "src/components/entry/CheckCards.tsx",
+  "from": "  const waits = busy !== null || quiet;\n  return (\n    <div className=\"r-quiet\">",
+  "to": "  const waits = busy !== null || (quiet && press === \"\");\n  return (\n    <div className=\"r-quiet\">",
+  "unit": [
+   "src/lib/__tests__/check-cards-on-score-entry.test.tsx"
+  ]
+ },
+ {
+  "what": "check cards: the yes sends no sentence",
+  "file": "src/components/entry/CheckCards.tsx",
+  "from": "send(room, true, toAnswer.question)",
+  "to": "send(room, true)",
+  "unit": [
+   "src/lib/__tests__/check-cards-on-score-entry.test.tsx"
+  ]
+ },
+ {
+  "what": "check cards: with no signal the question goes, in a browser",
+  "file": "src/components/entry/CheckCards.tsx",
+  "from": "        setRefused({ says: res.error ?? \"Couldn't save that.\"",
+  "to": "        setAsked(null);\n        setRefused({ says: res.error ?? \"Couldn't save that.\"",
+  "spec": "e2e/closing-a-round-where-the-cards-are.spec.ts",
+  "project": "phone",
+  "grep": "no signal at the yes"
+ },
+ {
+  "what": "check cards: the foot is stuck under the phone's tabs, in a browser",
+  "file": "src/components/entry/CheckCards.tsx",
+  "from": "{ \"--r-dock\": \"static\", \"--r-above\": \"100dvh\", marginTop: 16 }",
+  "to": "{ \"--r-dock\": \"fixed\", \"--r-tabs\": \"0px\", \"--r-above\": \"100dvh\", marginTop: 16 }",
+  "spec": "e2e/closing-a-round-where-the-cards-are.spec.ts",
+  "project": "phone",
+  "grep": "stands whole on the screen"
+ },
+ {
+  "what": "check cards: who has no card is not named, in a browser",
+  "file": "src/app/actions/tournament.ts",
+  "from": "roundCloseFactsFor(eventId, stage.id, tx, namesNoCard)",
+  "to": "roundCloseFactsFor(eventId, stage.id, tx, namesNoCard && stage.id === \"\")",
+  "spec": "e2e/closing-a-round-where-the-cards-are.spec.ts",
+  "project": "phone",
+  "grep": "closed with a card missing"
+ },
+ {
+  "what": "approval: an assistant is offered Reopen",
+  "file": "src/components/RoundApproval.tsx",
+  "from": "{none || (approved && !isAdmin) ? (",
+  "to": "{none || (approved && !isAdmin && stageId === \"\") ? (",
+  "unit": [
+   "src/lib/__tests__/the-approval-list-stands-still.test.tsx"
+  ]
+ },
+ {
+  "what": "entries: a full field's entry is said to be in the field",
+  "file": "src/lib/domain/entries-room.ts",
+  "from": "return status === \"waitlisted\" ? \"Accepted, on the waitlist\"",
+  "to": "return status === \"pending\" ? \"Accepted, on the waitlist\"",
+  "unit": [
+   "src/lib/domain/__tests__/entries-room.test.ts"
+  ]
+ },
+ {
+  "what": "entries: the remove question counts people who move, not places",
+  "file": "src/lib/domain/entries-room.ts",
+  "from": "`${places} places will be free`",
+  "to": "`${moving} places will be free`",
+  "unit": [
+   "src/lib/domain/__tests__/entries-room.test.ts"
+  ]
+ },
+ {
+  "what": "entries: an open row is hidden by a search",
+  "file": "src/components/players/FieldList.tsx",
+  "from": "(live.has(row.id) && room.open === fieldRowId(row.id))",
+  "to": "(live.has(row.id) && room.open === \"\")",
+  "unit": [
+   "src/lib/__tests__/field-list.test.tsx"
+  ]
+ },
+ {
+  "what": "entries: a notice that comes later pushes the list down",
+  "file": "src/components/players/RoomNotices.tsx",
+  "from": "(all ? opened : opened.slice(0, FIRST))",
+  "to": "(all ? now : now.slice(0, FIRST))",
+  "unit": [
+   "src/lib/__tests__/entries-room.test.tsx"
+  ]
+ },
+ {
+  "what": "entries: a lost answer is said to have added nobody",
+  "file": "src/components/players/AddPlayers.tsx",
+  "from": "const lost = mayHaveGoneThrough(r.failed);",
+  "to": "const lost = mayHaveGoneThrough(undefined);",
+  "unit": [
+   "src/lib/__tests__/add-players.test.tsx"
+  ]
+ },
+ {
+  "what": "entries: an empty roster starts on the members way",
+  "file": "src/components/players/AddPlayers.tsx",
+  "from": "members.length === 0 && input.file ? null : \"members\"",
+  "to": "members.length < 0 && input.file ? null : \"members\"",
+  "unit": [
+   "src/lib/__tests__/add-players.test.tsx"
+  ]
+ },
+ {
+  "what": "entries: a guest is accepted without the committee's figure",
+  "file": "src/components/players/PendingRow.tsx",
+  "from": "(said === \"accepted\" && !ready)",
+  "to": "(said === \"accepted\" && !ready && !guest)",
+  "unit": [
+   "src/lib/__tests__/entries-room.test.tsx"
+  ]
+ },
+ {
+  "what": "entries: a lapsed club is offered the presses",
+  "file": "src/components/players/EntriesRoom.tsx",
+  "from": "const archived = room.archived !== null;",
+  "to": "const archived = room.archived === \"\";",
+  "spec": "e2e/entries-room.spec.ts",
+  "project": "desktop",
+  "grep": "a club that has lapsed"
+ },
+ {
+  "what": "entries: an answered entry leaves the list and the next comes up under the thumb",
+  "file": "src/components/players/FieldList.tsx",
+  "from": "(p.status === \"pending\" || answer === \"accepted\" || answer === \"declined\")",
+  "to": "(p.status === \"pending\")",
+  "spec": "e2e/entries-room.spec.ts",
+  "project": "desktop",
+  "grep": "two taps on one Accept"
+ },
+ {
+  "what": "entries: a tick hidden by the search is not removed",
+  "file": "src/components/players/EntriesRoom.tsx",
+  "from": "const going = players.filter((p) => ticks?.has(p.id));",
+  "to": "const going = players.filter((p) => ticks?.has(p.id)).slice(0, 2);",
+  "spec": "e2e/entries-room.spec.ts",
+  "project": "desktop",
+  "grep": "several removed"
+ },
+ {
+  "what": "entries: the flight given in the row is not sent",
+  "file": "src/components/players/FieldList.tsx",
+  "from": "if (groupId !== null) sends.push(",
+  "to": "if (groupId !== null && groupId === p.id) sends.push(",
+  "spec": "e2e/entries-room.spec.ts",
+  "project": "desktop",
+  "grep": "tees and a flight"
+ }
+]
