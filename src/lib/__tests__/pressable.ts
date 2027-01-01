@@ -1,6 +1,7 @@
 import { act, createElement, type ReactElement } from "react";
 import { vi } from "vitest";
 import { NOT_YET_SEEN_MS } from "@/lib/domain/page-presses";
+import { NEW_ACT_MS } from "@/components/room/useJustChanged";
 import { commentAt } from "./drawn-words";
 
 /**
@@ -82,6 +83,9 @@ class FakeNode {
 
 /** Is this a button of a question put to the person, and not a control that says why it is refused? */
 const inAQuestion = (n: FakeNode): boolean => n.parentNode !== null && (n.parentNode.props.role === "alertdialog" || inAQuestion(n.parentNode));
+
+/** Is this the press of a room's dock, which takes nothing for a second after it has become another act? */
+const inTheDock = (n: FakeNode): boolean => n.parentNode !== null && (n.parentNode.props["data-dock"] !== undefined || inTheDock(n.parentNode));
 
 class FakeDocument {
   nodeType = 9;
@@ -199,12 +203,14 @@ export async function pressable(element: ReactElement, beforeItIsLive?: (page: F
       }),
     /**
      * A real button that is `disabled` takes no click, so neither does this. Where a question has only just come (`CardConflict`), the
-     * person reads it first: the press waits until its buttons take one, as a browser test's click does. To press sooner, `fire`.
+     * person reads it first: the press waits until its buttons take one, as a browser test's click does; so it does for a dock whose press has just
+     * become another act. To press sooner, `fire`.
      * What listens on the window for a click hears it before the control does.
      */
     press: (n: FakeNode) => {
       if (n.props.disabled) throw new Error(`pressed a disabled control: ${n.getAttribute("aria-label") ?? n.textContent}`);
       if (n.props["aria-disabled"] === "true" && vi.isFakeTimers() && inAQuestion(n)) act(() => void vi.advanceTimersByTime(NOT_YET_SEEN_MS));
+      if (n.props["aria-disabled"] === true && vi.isFakeTimers() && inTheDock(n)) act(() => void vi.advanceTimersByTime(NEW_ACT_MS));
       // Nothing is handed back: a handler that waits for the club returns a promise, and an `act` given one nobody awaits draws no answer.
       act(() => {
         listening.filter((l) => l.type === "click").forEach((l) => l.hears({ type: "click" }));

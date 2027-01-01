@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { act, pressable } from "./pressable";
 import { stripComments } from "./source";
@@ -10,6 +10,7 @@ import { Customise } from "@/components/room/Customise";
 import { BLOCKED_LINE, Dock } from "@/components/room/Dock";
 import { CHANGE_LOST, CHANGE_UNSURE, FIXED_WHILE_OPEN, RoomCard, useRoom, type Room, type RowSave } from "@/components/room/RoomCard";
 import { RoomState } from "@/components/room/RoomState";
+import { NEW_ACT_MS } from "@/components/room/useJustChanged";
 import { SetupRow, rowStateOf, type SetupRowProps } from "@/components/room/SetupRow";
 import { MARK_WORDS } from "@/components/setup/SetupField";
 import { LookKit } from "@/app/styleguide/LookKit";
@@ -54,6 +55,7 @@ let drawn: Awaited<ReturnType<typeof pressable>> | null = null;
 afterEach(() => {
   drawn?.close();
   drawn = null;
+  vi.useRealTimers();
 });
 const editors = () => drawn!.box.all().map((n) => n.getAttribute("data-editor")).filter((n) => n !== null);
 const focused = () => drawn!.box.ownerDocument.activeElement;
@@ -525,6 +527,7 @@ const primariesIn = (markup: string) => (markup.match(/class="(?:[^"]* )?(?:c-pr
 
 describe("Dock: one primary and one line", () => {
   it("holds the press handed in; the open row's Save takes its place with Cancel beside it, and saying it is saved closes the row", async () => {
+    vi.useFakeTimers();
     const press = vi.fn();
     const saves = { tees: save({ onSave: (r) => r.saved("Tees saved for this event.") }) };
     drawn = await pressable(room(row(), { saves, dock: <Dock line={NEXT} press={{ label: "Publish to players", onPress: press }} /> }));
@@ -540,6 +543,46 @@ describe("Dock: one primary and one line", () => {
     expect(press).toHaveBeenCalledTimes(1);
     drawn.press(drawn.button("Change Tees"));
     expect(drawn.text(), "the saved line outlived the next press").not.toContain("Tees saved for this event.");
+  });
+
+  describe("a press that becomes another act takes nothing for one second", () => {
+    beforeEach(() => void vi.useFakeTimers());
+    /** A tap as a finger makes it, whether or not the button is ready for it. */
+    const tap = (n: ReturnType<typeof rowOf>) => drawn!.fire(n, "onClick");
+    const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+    const off = (n: ReturnType<typeof rowOf>) => n.props["aria-disabled"];
+    const saves = { tees: save({ onSave: (r) => r.saved("Tees saved for this event.") }) };
+
+    it("two taps on Save tees save the tees and do not publish; a second later one tap does", async () => {
+      const publish = vi.fn();
+      drawn = await pressable(room(row(), { saves, dock: <Dock line={NEXT} press={{ label: "Publish to players", onPress: publish }} /> }));
+      expect(off(drawn.button("Publish to players")), "held as it was first drawn").toBeUndefined();
+      tap(drawn.button("Change Tees"));
+      expect(off(drawn.button("Save tees")), "the Save of a line just opened was held").toBeUndefined();
+      tap(drawn.button("Save tees"));
+      tap(drawn.button("Publish to players"));
+      expect(publish, "the second tap of Save published the event").not.toHaveBeenCalled();
+      expect(off(drawn.button("Publish to players"))).toBe(true);
+      expect(drawn.button("Publish to players").props.disabled, "a disabled button loses the keyboard").toBeUndefined();
+      wait(NEW_ACT_MS - 1);
+      tap(drawn.button("Publish to players"));
+      expect(publish).not.toHaveBeenCalled();
+      wait(1);
+      tap(drawn.button("Publish to players"));
+      expect(publish).toHaveBeenCalledTimes(1);
+    });
+
+    it("another label is another act, unless the press says it is the same one", async () => {
+      const drop = vi.fn();
+      const dock = (label: string, act?: string) => room(row(), { dock: <Dock line={null} press={{ label, act, onPress: drop }} /> });
+      drawn = await pressable(dock("Remove 2 players", "remove"));
+      drawn.show(dock("Remove 3 players", "remove"));
+      tap(drawn.button("Remove 3 players"));
+      expect(drop, "a count that moved held the press").toHaveBeenCalledTimes(1);
+      drawn.show(dock("Close entries"));
+      tap(drawn.button("Close entries"));
+      expect(drop).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("goes somewhere as a link", () => {
