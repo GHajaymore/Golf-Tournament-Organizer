@@ -144,6 +144,8 @@ const PRESSES: { press: string; held: string; hole: number; clear?: true; back?:
   // What stands under the card goes with a Clear, and a page scrolled to its end that grows shorter pulls the card down.
   { press: "the only hole taken back, the page at its end", held: "A", hole: 1, back: true, answer: "held", atTheEnd: true },
   { press: "a Clear of a decided match, the page at its end", held: "AAAAAAAAAA", hole: 1, clear: true, answer: "held", atTheEnd: true },
+  // The offer to record a concession goes as the card decides the match, and is taller than what comes.
+  { press: "the hole that decides the match, the page at its end", held: "AAAAAAAAA", hole: 10, answer: "held", atTheEnd: true },
 ];
 
 for (const names of ["ordinary", "long"] as const)
