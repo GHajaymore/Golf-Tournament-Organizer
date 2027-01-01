@@ -43,7 +43,10 @@ export function ReportsClient({
   casual = false,
   rankedOn = "net",
   contests,
+  sheet = false,
 }: {
+  /** In the Results room: one column, what is printed before its exports, and Print under it. */
+  sheet?: boolean;
   /**
    * The closest to the pin and long drive for this round, from `contestBoard`
    * — printed under the standings with their winners and sponsors (2026-10-17).
@@ -325,10 +328,89 @@ export function ReportsClient({
     }]),
   ];
 
+  const print = (
+    <button type="button" className={sheet ? "btn btn-secondary no-print" : "btn btn-secondary"} onClick={() => window.print()}>
+      <Icon name="printer" /> Print
+    </button>
+  );
+
+  /* No snapshot at all for a format the app does not score. A printed
+     table is read as a result whatever the caption says, and this is the
+     page whose output gets pinned to a noticeboard. */
+  const standings = !scored ? null : (
+    <div className="card elev-sm print-card">
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+          {/* Club identity on the printed standings — these get pinned to a
+              noticeboard or handed out at prizegiving. */}
+          {brand?.logoUrl && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={brand.logoUrl}
+              alt=""
+              style={{ height: 30, width: "auto", maxWidth: 110, objectFit: "contain", flex: "none" }}
+            />
+          )}
+          <div style={{ minWidth: 0 }}>
+            <span className="card-title" style={{ fontSize: 15 }}>{snapshotTitle}</span>
+            <div className="text-muted" style={{ fontSize: 13 }}>
+              {[brand?.name, eventName].filter(Boolean).join(" · ")}
+            </div>
+            {/* Under the club and the tournament, so the three lines read as
+                one caption on the printed sheet rather than a warning bolted
+                above the table. Empty once it is genuinely final. */}
+            {snapshotNote && (
+              <div className="text-muted" style={{ fontSize: 13, marginTop: 2 }}>
+                {snapshotNote}
+              </div>
+            )}
+          </div>
+        </div>
+        {!sheet && print}
+      </div>
+      {/* A casual round prints the table its own screen shows — the number
+          it is played for and the to-par. The full table's Net repeated the
+          Gross on a level round (nobody gets shots) and pushed To par off a
+          320px phone (2026-10-07). */}
+      {board ?? (
+        <LeaderboardTable isStroke={isStroke} isStableford={isStableford} rows={rows} compact={casual} rankedOn={rankedOn} sheet={sheet} />
+      )}
+      <TotalNote note={totalNote} />
+      {/* What the office codes on the sheet mean, for the codes it carries (PR B). */}
+      {!board && resultsLegend(rows) && (
+        <p className="text-muted" style={{ margin: "8px 0 0", fontSize: 13 }}>
+          {resultsLegend(rows)}
+        </p>
+      )}
+      {/* The contests on the sheet that goes to the noticeboard, from the
+          reader the public board uses (`contestBoard`). Names, never stakes. */}
+      {contests && contests.lines.length > 0 && (
+        <section style={{ marginTop: 12 }} aria-label="Contests">
+          <span className="card-kicker">Contests</span>
+          <ul style={{ margin: "6px 0 0", paddingLeft: 18, fontSize: 13, lineHeight: 1.6 }}>
+            {contests.lines.map((c) => (
+              <li key={c.id}>
+                <b>{c.title}</b> — {c.winners.length ? c.winners.join(" & ") : "not decided yet"}
+                {c.sponsorName ? ` · sponsored by ${c.sponsorName}` : ""}
+              </li>
+            ))}
+          </ul>
+          {contests.thanks.length > 0 && (
+            <p className="text-muted" style={{ fontSize: 13, margin: "6px 0 0" }}>
+              Thanks to our sponsors: {contests.thanks.map((s) => s.name).join(", ")}
+            </p>
+          )}
+        </section>
+      )}
+    </div>
+  );
+
   return (
     // Exports, opens and prints — nothing here writes (no action is imported), so the
     // whole of it stays live in an archived tournament (`archive-read-only.ts`).
-    <div className="page-split" data-reads="" style={{ display: "grid", gridTemplateColumns: "360px minmax(0, 1fr)", gap: 16, alignItems: "start" }}>
+    <div className="page-split" data-reads="" style={{ display: "grid", gridTemplateColumns: sheet ? "minmax(0, 1fr)" : "360px minmax(0, 1fr)", gap: 16, alignItems: "start" }}>
+      {sheet && standings}
+      {sheet && standings && <div>{print}</div>}
       <div className="card elev-sm" style={{ gap: 10 }}>
         <span className="card-title" style={{ fontSize: 15 }}>Exports</span>
         {exports.map((e) => (
@@ -349,78 +431,7 @@ export function ReportsClient({
           For a PDF: Print → &ldquo;Save as PDF&rdquo;.
         </p>
       </div>
-      {/* No snapshot at all for a format the app does not score. A printed
-          table is read as a result whatever the caption says, and this is the
-          page whose output gets pinned to a noticeboard. */}
-      {!scored ? null : (
-      <div className="card elev-sm print-card">
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
-            {/* Club identity on the printed standings — these get pinned to a
-                noticeboard or handed out at prizegiving. */}
-            {brand?.logoUrl && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={brand.logoUrl}
-                alt=""
-                style={{ height: 30, width: "auto", maxWidth: 110, objectFit: "contain", flex: "none" }}
-              />
-            )}
-            <div style={{ minWidth: 0 }}>
-              <span className="card-title" style={{ fontSize: 15 }}>{snapshotTitle}</span>
-              <div className="text-muted" style={{ fontSize: 13 }}>
-                {[brand?.name, eventName].filter(Boolean).join(" · ")}
-              </div>
-              {/* Under the club and the tournament, so the three lines read as
-                  one caption on the printed sheet rather than a warning bolted
-                  above the table. Empty once it is genuinely final. */}
-              {snapshotNote && (
-                <div className="text-muted" style={{ fontSize: 13, marginTop: 2 }}>
-                  {snapshotNote}
-                </div>
-              )}
-            </div>
-          </div>
-          <button type="button" className="btn btn-secondary" onClick={() => window.print()}>
-            <Icon name="printer" /> Print
-          </button>
-        </div>
-        {/* A casual round prints the table its own screen shows — the number
-            it is played for and the to-par. The full table's Net repeated the
-            Gross on a level round (nobody gets shots) and pushed To par off a
-            320px phone (2026-10-07). */}
-        {board ?? (
-          <LeaderboardTable isStroke={isStroke} isStableford={isStableford} rows={rows} compact={casual} rankedOn={rankedOn} />
-        )}
-        <TotalNote note={totalNote} />
-        {/* What the office codes on the sheet mean, for the codes it carries (PR B). */}
-        {!board && resultsLegend(rows) && (
-          <p className="text-muted" style={{ margin: "8px 0 0", fontSize: 13 }}>
-            {resultsLegend(rows)}
-          </p>
-        )}
-        {/* The contests on the sheet that goes to the noticeboard, from the
-            reader the public board uses (`contestBoard`). Names, never stakes. */}
-        {contests && contests.lines.length > 0 && (
-          <section style={{ marginTop: 12 }} aria-label="Contests">
-            <span className="card-kicker">Contests</span>
-            <ul style={{ margin: "6px 0 0", paddingLeft: 18, fontSize: 13, lineHeight: 1.6 }}>
-              {contests.lines.map((c) => (
-                <li key={c.id}>
-                  <b>{c.title}</b> — {c.winners.length ? c.winners.join(" & ") : "not decided yet"}
-                  {c.sponsorName ? ` · sponsored by ${c.sponsorName}` : ""}
-                </li>
-              ))}
-            </ul>
-            {contests.thanks.length > 0 && (
-              <p className="text-muted" style={{ fontSize: 13, margin: "6px 0 0" }}>
-                Thanks to our sponsors: {contests.thanks.map((s) => s.name).join(", ")}
-              </p>
-            )}
-          </section>
-        )}
-      </div>
-      )}
+      {!sheet && standings}
     </div>
   );
 }

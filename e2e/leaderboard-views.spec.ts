@@ -244,11 +244,11 @@ test.describe("@redesign the view menu on the leaderboard", () => {
       const board = new LeaderboardPage(page);
 
       await board.open();
-      // The board's own heading and kicker are what say it is drawn; the week's own kicker is "League".
+      // The card's heading and the small word over it say which board is drawn; over the week's it is "League".
       const heading = board.region().getByRole("heading", { level: 1 });
       await expect(heading, "the league's Board view has no heading of its own").toHaveText("Leaderboard", { timeout: 30_000 });
       await expect(board.tab("Board")).toHaveAttribute("aria-current", "page");
-      const weekKicker = board.region().locator(".page-kicker").filter({ hasText: /^League$/ });
+      const weekKicker = board.region().locator(".c-club").filter({ hasText: /^League$/ });
       for (const round of [1, 2]) {
         await expect(board.tab("This week"), "a league's board offers no This week tab").toBeEnabled();
         await board.tab("This week").click();
@@ -274,6 +274,84 @@ test.describe("@redesign the view menu on the leaderboard", () => {
       await expect(board.tab("This week")).toHaveAttribute("aria-current", "page");
     } finally {
       await context.close();
+      await dropClub(mark);
+    }
+    expect(errors, errors.join("\n")).toEqual([]);
+  });
+
+  /**
+   * THE TABLE IN THE CARD (page 79, rows 6, 8, 10 and 11). What a narrow card has no column for stands under the name, so each figure is on
+   * the screen once at every size; a card that comes in while the page is open moves nothing above the table; and the one button at the foot
+   * is the staff's.
+   */
+  test("each figure is shown once, a card that comes in moves nothing above the table, and a player has no button at the foot", async ({ browser, baseURL }, testInfo) => {
+    test.setTimeout(240_000);
+    const errors: string[] = [];
+    const mark = `zz-lb-card-${testInfo.project.name}`;
+    const club = await makeClub(mark);
+    const open = () => browser.newContext({ ...testInfo.project.use, baseURL, serviceWorkers: "block", storageState: { cookies: [], origins: [] } });
+    const secretary = await open();
+    const guest = await open();
+    try {
+      const { event, stages, players } = await makeEvent(club, "Table Knockout", {
+        status: "live",
+        stages: [
+          { type: "Stroke Play Round", format: "Stroke Play", scoringBasis: "net" },
+          { type: "Bracket Stage", format: "Match Play", scoringBasis: "gross" },
+        ],
+        players: 4,
+        flights: 2,
+        event: { shape: "knockout", qualifyMode: "overall", qualifyOverall: 2, bracketMode: "single", leaderboardVisibility: "public" },
+      });
+      const LONG = "zz Bartholomew Featherstonehaugh-Cholmondeley";
+      await prisma.player.update({ where: { id: players[0].id }, data: { name: LONG } });
+      for (const p of players.slice(0, 2)) await returnCard(event.id, stages[0].id, p.id);
+
+      await signIn(secretary, baseURL!, club, event.id);
+      const desk = await secretary.newPage();
+      watchPageErrors(desk, errors, "secretary");
+      const board = new LeaderboardPage(desk);
+      await board.open();
+      const rowOf = (name: string) => board.region().locator("tbody tr").filter({ hasText: name });
+      await expect(rowOf(LONG)).toBeVisible();
+
+      // ── each figure once: in its column, or under the name, never both and never neither ──
+      for (const figure of ["flight", "thru", "gross", "net"]) {
+        const column = await rowOf(LONG).locator(`td.b-${figure}`).isVisible();
+        const below = await rowOf(LONG).locator(`.b-in-${figure}`).isVisible();
+        expect([column, below].filter(Boolean), `${figure}: column ${column}, under the name ${below}`).toHaveLength(1);
+      }
+      const card = (await board.region().locator(".table-scroll").first().boundingBox())!;
+      const table = (await board.region().locator(".table-scroll table").first().boundingBox())!;
+      expect(table.x + table.width, "the table runs off the card").toBeLessThanOrEqual(card.x + card.width + 1);
+
+      // ── a card comes in while she reads ──
+      await expect(board.region().locator(".r-dock .c-primary"), "the room has one filled button, the event's job").toHaveCount(1);
+      const filled = await desk.evaluate(() => {
+        const ground = (el: Element) => getComputedStyle(el).backgroundColor;
+        const press = document.querySelector(".r-dock .c-primary")!;
+        return [...document.querySelectorAll("[data-leaderboard-screen] .btn-primary")].filter((el) => ground(el) === ground(press)).length;
+      });
+      expect(filled, "a second filled button").toBe(0);
+      const top = async () => [await board.tab("Bracket").boundingBox(), await board.region().locator("thead").boundingBox()].map((b) => Math.round(b!.y));
+      const before = await top();
+      await returnCard(event.id, stages[0].id, players[2].id);
+      await expect(rowOf(players[2].name).locator("td").last(), "the board did not draw the card that came in").not.toHaveText("—", { timeout: 90_000 });
+      const after = await top();
+      for (const [i, what] of ["the tabs", "the table"].entries()) expect(Math.abs(after[i] - before[i]), `${what} moved when a card came in`).toBeLessThanOrEqual(1);
+
+      // ── and a player reads the same table with nothing to press at the foot ──
+      const { session } = await memberSession(event.id, `${mark}-p1@example.invalid`, players[1].name);
+      await signInWith(guest, baseURL!, session, event.id);
+      const phone = await guest.newPage();
+      watchPageErrors(phone, errors, "player");
+      const theirs = new LeaderboardPage(phone);
+      await theirs.open();
+      await expect(theirs.region().locator("tbody tr").filter({ hasText: LONG })).toBeVisible();
+      await expect(theirs.region().locator(".r-dock")).toHaveCount(0);
+    } finally {
+      await secretary.close();
+      await guest.close();
       await dropClub(mark);
     }
     expect(errors, errors.join("\n")).toEqual([]);

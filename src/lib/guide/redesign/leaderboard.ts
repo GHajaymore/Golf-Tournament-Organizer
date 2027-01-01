@@ -31,6 +31,10 @@ export const LEADERBOARD_GUIDE: GuideVariant = {
         },
         {
           kind: "p",
+          text: "**On a phone the table fits the screen.** The flight and the holes played stand under each name; a wider screen gives them columns. A player who goes through to the next stage is marked **Advancing**. The button at the foot is the event’s next job, for the organizer and helpers only.",
+        },
+        {
+          kind: "p",
           text: "Only an event with a second board shows tabs, and a tab never appears for a board the event does not have. On a blind event players see no leaderboard and no views until you publish.",
         },
       ],

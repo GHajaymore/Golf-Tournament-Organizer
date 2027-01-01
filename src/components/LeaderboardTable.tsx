@@ -207,6 +207,22 @@ function tieNote(r: StandingRow): string {
     : "Tied for the last place — play-off to decide";
 }
 
+/**
+ * A name's second line on the sheet: what a narrow card has no column for, each in a part its own sheet hides where the column stands
+ * (`boards/board.css`), and the word for going through, so the tint is never the only sign. A place still to be settled is not
+ * through yet: its own note says so.
+ */
+function UnderName({ r, parts }: { r: StandingRow; parts: readonly (readonly [column: string, says: string])[] }) {
+  const through = r.advancing && !r.tiedAtCut;
+  if (!through && !parts.some(([, says]) => says)) return null;
+  return (
+    <div className="b-under">
+      {through && <b>Advancing</b>}
+      {parts.map(([column, says]) => says && <span key={column} className={`b-in-${column}`}>{says}</span>)}
+    </div>
+  );
+}
+
 /** Renders the standings for either format. `compact` = the dashboard preview. */
 export function LeaderboardTable({
   isStroke,
@@ -214,6 +230,7 @@ export function LeaderboardTable({
   rows,
   compact = false,
   rankedOn = "net",
+  sheet = false,
   emptyNote = "Nothing to rank here yet.",
 }: {
   isStroke: boolean;
@@ -248,6 +265,8 @@ export function LeaderboardTable({
    * which has no second number to choose between.
    */
   rankedOn?: "gross" | "net";
+  /** In a room of the new look: every cell is named, so the card's own sheet lays the columns out by its width. The figures are the same. */
+  sheet?: boolean;
   /**
    * What to say instead of a table when there are no rows.
    *
@@ -285,7 +304,9 @@ export function LeaderboardTable({
 
   const num = { fontVariantNumeric: "tabular-nums" as const };
   const rowStyle = (advancing: boolean) =>
-    advancing && !compact ? { background: "var(--color-accent-900)" } : undefined;
+    advancing && !compact && !sheet ? { background: "var(--color-accent-900)" } : undefined;
+  const on = (column: string) => (sheet ? `b-${column}` : undefined);
+  const through = (r: StandingRow) => (r.advancing ? on("through") : undefined);
 
   /**
    * The flight column, only where there is more than one flight.
@@ -314,25 +335,25 @@ export function LeaderboardTable({
   if (isStroke) {
     return (
       <div className="table-scroll">
-        <table className="table">
+        <table className={sheet ? `table b-sheet b-on-${isStableford ? "points" : rankedOn}` : "table"}>
           <thead>
             <tr>
               <th style={{ width: 40 }}>#</th>
               <th>Player</th>
-              {showFlight && <th>Flight</th>}
-              {!compact && <th style={{ textAlign: "center" }}>Thru</th>}
-              {!compact && <th style={{ textAlign: "right" }}>Gross</th>}
+              {showFlight && <th className={on("flight")}>Flight</th>}
+              {!compact && <th className={on("thru")} style={{ textAlign: "center" }}>Thru</th>}
+              {!compact && <th className={on("gross")} style={{ textAlign: "right" }}>Gross</th>}
               {/* THE NUMBER THIS ROUND IS DECIDED ON, where there is only room
                   for one of them. See `rankedOn`. */}
               {!isStableford && (
-                <th style={{ textAlign: "right" }}>{compact && rankedOn === "gross" ? "Gross" : "Net"}</th>
+                <th className={on(compact ? rankedOn : "net")} style={{ textAlign: "right" }}>{compact && rankedOn === "gross" ? "Gross" : "Net"}</th>
               )}
               <th style={{ textAlign: "right" }}>{isStableford ? "Pts" : "To par"}</th>
             </tr>
           </thead>
           <FlipTableBody>
             {rows.map((r) => (
-              <tr key={r.id} data-flip-key={r.id} style={rowStyle(r.advancing)}>
+              <tr key={r.id} data-flip-key={r.id} className={through(r)} style={rowStyle(r.advancing)}>
                 {/* No position where none was earned — but the card beside it
                     is still shown. That is the whole of "show, do not rank". */}
                 {/* One text colour for every data cell (Ajay, 2026-09-30: "I
@@ -354,6 +375,17 @@ export function LeaderboardTable({
                 </td>
                 <td style={{ fontWeight: 500 }}>
                   {r.name}
+                  {sheet && (
+                    <UnderName
+                      r={r}
+                      parts={[
+                        ["flight", showFlight ? r.flight : ""],
+                        ["thru", todaysThru(r, r.holesOwed).thru > 0 ? `thru ${todaysThru(r, r.holesOwed).thru}` : ""],
+                        ["gross", r.thru > 0 && !r.noStrokeTotal ? `gross ${r.gross}` : ""],
+                        ["net", r.thru > 0 && !isStableford ? `net ${r.net}` : ""],
+                      ]}
+                    />
+                  )}
                   {/* On the page, not in a tooltip. A reader who finds someone
                       unranked needs the reason where they are looking, and a
                       `title` is invisible on the phone this is read on. */}
@@ -368,18 +400,18 @@ export function LeaderboardTable({
                     </div>
                   )}
                 </td>
-                {showFlight && <td>{r.flight}</td>}
+                {showFlight && <td className={on("flight")}>{r.flight}</td>}
                 {/* Today's round, as the public board and the player's read it
                     — "Thru 36" against a player not yet started on Round 2
                     was the tournament's count (T67). */}
                 {!compact && (
-                  <td style={{ textAlign: "center", ...num }}>
+                  <td className={on("thru")} style={{ textAlign: "center", ...num }}>
                     {todaysThru(r, r.holesOwed).thru > 0 ? todaysThru(r, r.holesOwed).thru : "—"}
                   </td>
                 )}
-                {!compact && <td style={{ textAlign: "right", ...num }}>{r.thru > 0 && !r.noStrokeTotal ? r.gross : "—"}</td>}
+                {!compact && <td className={on("gross")} style={{ textAlign: "right", ...num }}>{r.thru > 0 && !r.noStrokeTotal ? r.gross : "—"}</td>}
                 {!isStableford && (
-                  <td style={{ textAlign: "right", ...num }}>
+                  <td className={on(compact ? rankedOn : "net")} style={{ textAlign: "right", ...num }}>
                     {r.thru > 0 ? (compact && rankedOn === "gross" ? r.gross : r.net) : "—"}
                   </td>
                 )}
@@ -402,29 +434,21 @@ export function LeaderboardTable({
   // Match play
   return (
     <div className="table-scroll">
-      <table className="table">
+      <table className={sheet ? "table b-sheet" : "table"}>
         <thead>
           <tr>
             <th style={{ width: 40 }}>#</th>
             <th>Player</th>
-            {showFlight && <th>{compact ? "Fl" : "Flight"}</th>}
-            {compact ? (
-              <th>W-L-½</th>
-            ) : (
-              <>
-                <th style={{ textAlign: "center" }}>P</th>
-                <th style={{ textAlign: "center" }}>W</th>
-                <th style={{ textAlign: "center" }}>L</th>
-                <th style={{ textAlign: "center" }}>½</th>
-              </>
-            )}
+            {showFlight && <th className={on("flight")}>{compact ? "Fl" : "Flight"}</th>}
+            {(compact || sheet) && <th className={on("record")}>W-L-½</th>}
+            {!compact && ["P", "W", "L", "½"].map((h) => <th key={h} className={on("count")} style={{ textAlign: "center" }}>{h}</th>)}
             <th style={{ textAlign: "right" }}>Holes&nbsp;±</th>
             <th style={{ textAlign: "right" }}>Pts</th>
           </tr>
         </thead>
         <FlipTableBody>
           {rows.map((r) => (
-            <tr key={r.id} data-flip-key={r.id} style={rowStyle(r.advancing)}>
+            <tr key={r.id} data-flip-key={r.id} className={through(r)} style={rowStyle(r.advancing)}>
               {/* A match player who has not teed off is `ranked` but not
                   `started`; no position until there is a result, matching the
                   hero on `/me`. See `holdsPosition`. */}
@@ -432,6 +456,7 @@ export function LeaderboardTable({
               <td style={num}>{holdsPosition(r) ? placeText(r, shared) : "—"}</td>
               <td style={{ fontWeight: 500 }}>
                 {r.name}
+                {sheet && <UnderName r={r} parts={[["flight", showFlight ? r.flight : ""]]} />}
                 {/* A round robin's cut waiting on the committee (J31): the same
                     note as the stroke board's, where it applies — a tie the cut's
                     rule leaves to a play-off or a draw. A knockout's qualifying
@@ -442,17 +467,9 @@ export function LeaderboardTable({
                   </div>
                 )}
               </td>
-              {showFlight && <td>{r.flight}</td>}
-              {compact ? (
-                <td style={num}>{r.record}</td>
-              ) : (
-                <>
-                  <td style={{ textAlign: "center", ...num }}>{r.played}</td>
-                  <td style={{ textAlign: "center", ...num }}>{r.wins}</td>
-                  <td style={{ textAlign: "center", ...num }}>{r.losses}</td>
-                  <td style={{ textAlign: "center", ...num }}>{r.ties}</td>
-                </>
-              )}
+              {showFlight && <td className={on("flight")}>{r.flight}</td>}
+              {(compact || sheet) && <td className={on("record")} style={num}>{r.record}</td>}
+              {!compact && [r.played, r.wins, r.losses, r.ties].map((n, i) => <td key={i} className={on("count")} style={{ textAlign: "center", ...num }}>{n}</td>)}
               <td style={{ textAlign: "right", ...num }}>{r.diff}</td>
               <td style={{ textAlign: "right", fontWeight: 600, color: "var(--color-accent-200)", ...num }}>{r.pts}</td>
             </tr>

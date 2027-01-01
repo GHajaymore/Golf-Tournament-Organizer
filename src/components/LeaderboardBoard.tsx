@@ -15,11 +15,15 @@ export function LeaderboardBoard({
   isStableford = false,
   rows,
   isStaff = false,
+  ...look
 }: {
   isStroke: boolean;
   isStableford?: boolean;
   rows: StandingRow[];
   isStaff?: boolean;
+  /** The new look's, handed to the table as they are (`LeaderboardTable`). */
+  sheet?: boolean;
+  rankedOn?: "gross" | "net";
 }) {
   const [view, setView] = useState<"overall" | "flight">("overall");
 
@@ -72,7 +76,7 @@ export function LeaderboardBoard({
       )}
 
       {view === "overall" || flights.length < 2 ? (
-        <LeaderboardTable isStroke={isStroke} isStableford={isStableford} rows={rows} />
+        <LeaderboardTable isStroke={isStroke} isStableford={isStableford} rows={rows} {...look} />
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
           {flights.map((f) => {
@@ -83,7 +87,7 @@ export function LeaderboardBoard({
             return (
               <div key={f}>
                 <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 6 }}>{f}</div>
-                <LeaderboardTable isStroke={isStroke} isStableford={isStableford} rows={fr} />
+                <LeaderboardTable isStroke={isStroke} isStableford={isStableford} rows={fr} {...look} />
               </div>
             );
           })}
@@ -99,7 +103,7 @@ export function LeaderboardBoard({
             ungrouped.length > 0 && (
               <div>
                 <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 6 }}>Ungrouped</div>
-                <LeaderboardTable isStroke={isStroke} isStableford={isStableford} rows={ungrouped} />
+                <LeaderboardTable isStroke={isStroke} isStableford={isStableford} rows={ungrouped} {...look} />
               </div>
             )
           )}

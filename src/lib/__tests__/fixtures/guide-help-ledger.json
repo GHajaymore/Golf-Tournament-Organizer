@@ -887,7 +887,7 @@
 {"k":"redesign:results:makefinal","t":"Part 10 - Making the results final","w":4,"rep":[]},
 {"k":"redesign:results:makefinal:where:afterwards → results","t":"afterwards → results","w":3},
 {"k":"redesign:results:makefinal:p:the last act of a tournament has one","t":"the last act of a tournament has one name everywhere: make results final. it completes the tournament: the boa","w":93},
-{"k":"redesign:results:makefinal:steps:finish play: close each round on score entry,","t":"finish play: close each round on score entry, or decide the final of a knockout, or the last match. when play ","w":38},
+{"k":"redesign:results:makefinal:steps:finish play: close each round on score entry,","t":"finish play: close each round on score entry, or decide the final of a knockout, or the last match. when play ","w":47},
 {"k":"redesign:results:makefinal:steps:press make results final. it takes you to","t":"press make results final. it takes you to where the step asks and confirms.","w":14},
 {"k":"redesign:results:makefinal:steps:to correct a card afterwards, press reopen to","t":"to correct a card afterwards, press reopen to correct a card on results, correct the card, close the round aga","w":26},
 {"k":"redesign:results:makefinal:p:until play is over results says when the","t":"until play is over results says when the press will be offered, and a refusal is said where it is, with the re","w":61},
@@ -1576,5 +1576,8 @@
 {"k":"redesign:members:clubmembers:steps:press a member's name in the list. their","t":"press a member's name in the list. their history opens under the name; press the name again to close it.","w":20},
 {"k":"redesign:members:clubmembers:p:the one filled button at the foot of","t":"the one filled button at the foot of the card is always the next thing: add member, or save changes while a me","w":57},
 {"k":"redesign:members:clubmembers:steps:press the pencil beside a name to correct","t":"press the pencil beside a name to correct a member. the form opens under that name, and a change you have not ","w":33},
-{"k":"redesign:members:clubmembers:steps:press the bin to remove a member. it","t":"press the bin to remove a member. it asks first, because their handicap, numbers and notes go too. somebody wh","w":35}
+{"k":"redesign:members:clubmembers:steps:press the bin to remove a member. it","t":"press the bin to remove a member. it asks first, because their handicap, numbers and notes go too. somebody wh","w":35},
+{"k":"redesign:leaderboard:leaderboardviews:p:on a phone the table fits the screen.","t":"on a phone the table fits the screen. the flight and the holes played stand under each name; a wider screen gi","w":52},
+{"k":"redesign:results:makefinal:steps:press it, then make results final on home,","t":"press it, then make results final on home, which asks and confirms.","w":12},
+{"k":"redesign:results:makefinal:p:from the top, results shows where the results","t":"from the top, results shows where the results stand, the report on one page, the round you are reading and its","w":67}
 ]
