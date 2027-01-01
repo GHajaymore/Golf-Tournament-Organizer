@@ -211,6 +211,7 @@ const READS_MARKS: Record<string, string> = {
   "src/components/PrintReportButton.tsx": "print the final report",
   "src/components/SignUpPoster.tsx": "print the sign-up poster",
   "src/components/players/EntryFile.tsx": "download the entry-list template",
+  "src/components/players/EntriesRoom.tsx": "its figures: which of the entries the list shows",
   "src/components/BracketClient.tsx": "print the draw, show a found player's path, clear it",
   "src/components/print/PrintKitClient.tsx": "the print kit: choose sheets and print — `recordPrinted` records nothing in an archive",
   "src/components/LeaderboardBoard.tsx": "Overall or by flight (the board's view)",

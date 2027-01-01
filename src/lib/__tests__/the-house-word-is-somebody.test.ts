@@ -18,7 +18,6 @@ const ALLOWED: Record<string, string> = {
   "src/app/actions/tournament.ts": "PR 1370",
   "src/lib/guide-steps.ts": "PR 1355",
   "src/lib/player-help.ts": "PR 1370",
-  "src/lib/guide/redesign/players.ts": "quotes guide-steps.ts (PR 1355)",
   "src/components/AccessClient.tsx": "PR 1361",
   "src/components/DescribeTournament.tsx": "PR 1380",
   "src/lib/domain/left-out-words.ts": "the title of a panel on Entries (`WAY_IN`), named in guide-steps.ts (PR 1355)",
