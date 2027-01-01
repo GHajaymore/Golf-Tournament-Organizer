@@ -217,7 +217,7 @@ function TheRoom({ room, ...x }: Screen & { room: EntriesRoomFacts }) {
           />
         }
       >
-        <div className="f-figures" role="group" aria-label="Who is in">
+        <div className="f-figures" role="group" aria-label="Who is in" data-reads="">
           {figures.map((f) => (
             <button key={f.filter} type="button" aria-pressed={shown.filter === f.filter} data-figure={f.filter} className={f.count === 0 ? "is-none" : undefined} onClick={() => show(f.filter)}>
               <span>{f.label}</span>

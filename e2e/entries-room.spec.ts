@@ -221,9 +221,10 @@ test.describe("@redesign the Entries room", () => {
       await room.dock().getByRole("button", { name: "Remove 3 players" }).click();
       // Three places come free and two people wait for them.
       await expect.poll(() => asked).toContain("Remove 3 players? 3 places will be free, so the first 2 on the waiting list move in and are emailed.");
-      await expect.poll(() => prisma.player.count({ where: { eventId: event.id, status: "confirmed" } }), { timeout: 20_000 }).toBe(11);
-      const left = await prisma.player.findMany({ where: { eventId: event.id, status: { in: ["confirmed", "waitlisted"] } }, select: { name: true }, orderBy: { name: "asc" } });
-      expect(left.map((p) => p.name.slice(-3)), "the three that were ticked are not the three that went").toEqual(["001", "003", "004", "006", "007", "008", "010", "011", "012", "013", "014"]);
+      // They go one after another, so who is left is asked until it is all three.
+      const left = async () =>
+        (await prisma.player.findMany({ where: { eventId: event.id, status: "confirmed" }, select: { name: true }, orderBy: { name: "asc" } })).map((p) => p.name.slice(-3));
+      await expect.poll(left, { timeout: 20_000, message: "the three that were ticked are not the three that went" }).toEqual(["001", "003", "004", "006", "007", "008", "010", "011", "012", "013", "014"]);
       await expect(room.entries()).toContainText("3 removed.", { timeout: 20_000 });
       await page.reload();
       await expect(room.figure("confirmed")).toContainText("11 of 12");
