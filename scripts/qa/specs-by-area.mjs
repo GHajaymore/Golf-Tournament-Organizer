@@ -768,6 +768,8 @@ export const FULL_ONLY = [
   "e2e/play-suspended-stands-still.spec.ts",
   // Page 81 rows 1, 4 and 5: a second press on the spot of a move, Generate flights over flights sorted by hand, and the Random preview.
   "e2e/flights-today.spec.ts",
+  // Page 84 rows 1 and 2: Verify card tapped twice on one spot, and the spot of a removed course tapped again.
+  "e2e/courses-today.spec.ts",
   "e2e/staff-kept-cards.spec.ts",
   // The state machine's family walks (PR 3): the core lifecycle every tournament goes through.
   // PR 4: each action that now asks the machine, pressed once in the state it refuses (launch, complete, close a round, every door into scoring).
