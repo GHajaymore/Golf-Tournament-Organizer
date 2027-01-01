@@ -283,8 +283,8 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
     return cardsReturned(state.confirmed.filter((p) => !cutField || cutField.has(p.id)).map((p) => ({ id: p.id, name: p.name })), cardsOf(round.id), out);
   };
   type Sides = ReadonlyMap<string, { name: string; members: ReadonlyArray<{ playerId: string }> }>;
-  /** The same two lists for a round in sides: who is back is the loader's (`sidesOwed`), the holes off the cards it read. `known`: the sides, where the branch holds them. */
-  const sidesBack = async (round: NonNullable<typeof activeStage>, known?: Sides) => {
+  /** The same two lists for a round in sides: who is back is the loader's (`sidesOwed`), the holes off the cards it read. */
+  const sidesBack = (round: NonNullable<typeof activeStage>, sides: Sides) => {
     const owed = state.sidesOwed(round);
     const strokesOn = (stored: string): (number | null)[] => {
       try {
@@ -294,11 +294,6 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         return [];
       }
     };
-    const sides: Sides =
-      known ??
-      new Map(
-        (await prisma.team.findMany({ where: { eventId: session.eventId, id: { in: owed.map((s) => s.teamId) } }, select: { id: true, name: true, members: { select: { playerId: true } } } })).map((t) => [t.id, t]),
-      );
     return sidesReturned(
       owed.map((s) => {
         const side = sides.get(s.teamId);
@@ -354,7 +349,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
       closeOffered: closingTickShown({ ...activeStage, closed }),
       closed,
       locked: completedWords,
-      cards: kind === "match" ? null : inSides ? await sidesBack(activeStage, sides) : isIndividualStrokeRound(activeStage) ? await cardsBack(activeStage, state.outOn(activeStage.id)) : null,
+      cards: kind === "match" ? null : inSides ? (sides ? sidesBack(activeStage, sides) : null) : isIndividualStrokeRound(activeStage) ? await cardsBack(activeStage, state.outOn(activeStage.id)) : null,
       inSides,
       matches:
         kind === "match"

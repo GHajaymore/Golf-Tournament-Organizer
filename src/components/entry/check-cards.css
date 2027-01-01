@@ -26,7 +26,12 @@
   letter-spacing: inherit;
   text-overflow: ellipsis;
   color: inherit;
-  background: transparent;
+  /* Drawn here, mark and all: an iPhone's own list ignores the ground and puts the name white on pale grey. */
+  appearance: none;
+  padding-right: 32px;
+  background:
+    linear-gradient(45deg, transparent 50%, currentcolor 50%) right 16px center / 6px 6px no-repeat,
+    linear-gradient(-45deg, currentcolor 50%, transparent 50%) right 10px center / 6px 6px no-repeat;
   border: 1px solid currentcolor;
   border-radius: 6px;
 }

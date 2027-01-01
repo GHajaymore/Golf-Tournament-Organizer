@@ -1040,7 +1040,7 @@ export function StrokePlayEntry({
     if (!casual && toSend(id, answer).waits.length > 0) saveCards({ ...cards, [id]: answer }, id);
   };
   // Save is named only while it can send one of the cards. An approved one says what has to happen first, once: not again where its refusal does.
-  const saveHelps = !casual && !readOnlyBecause && notSaved.some((c) => !approved(c.id));
+  const saveHelps = !casual && !readOnlyBecause && !!player && notSaved.some((c) => !approved(c.id));
   const approvedWaiting = readOnlyBecause ? [] : notSaved.filter((c) => isCardLocked(cardStatus[c.id] ?? "") && !refusalsNow.some((r) => r.id === c.id));
   const notSavedLine = [
     notSavedWords(notSaved.map((c) => ({ name: nameOf(c.id), holes: c.holes })), keptHere, saveHelps ? "Press Save scorecard." : "").trim(),
@@ -1086,6 +1086,9 @@ export function StrokePlayEntry({
   const onePlayerHead = !casual || view === "card";
   // The player chosen is not in this round any more, or nobody is: no card is drawn, so nothing typed can land on another's.
   const nobody = !player && (onePlayerHead || cardPlayers.length === 0);
+
+  // A casual card saves itself, so it says this only when that has failed. Said with no card open too: what waits is another player's.
+  const notSavedYet = <NotSavedYet words={!pending && (!casual || autoFailed) ? notSavedLine : ""} notes={[notPutBack, ...(casual ? [] : Object.values(clubSince))].filter(Boolean).join(" ")} />;
 
   /* THE VOICE ROW (S5b, E4). In the hole view, which is a phone's, it follows hole 1's pad so the pad is on the
      first screen; beside the full card it stays above the grid. One element, in one place at a time, in screen
@@ -1165,7 +1168,10 @@ export function StrokePlayEntry({
         </p>
       )}
       {nobody ? (
-        playerId && <p role="status" style={{ margin: "12px 0 0", fontSize: 15, lineHeight: 1.45 }}>{nameOf(playerId)} is no longer in this round.</p>
+        <>
+          {playerId && <p role="status" style={{ margin: "12px 0 0", fontSize: 15, lineHeight: 1.45 }}>{nameOf(playerId)} is no longer in this round.</p>}
+          {!room && notSavedYet}
+        </>
       ) : (
       // Shut until the page's script is running: a score typed before it would be typed for the player the server chose.
       <fieldset disabled={!!readOnlyBecause || !live} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
@@ -1387,8 +1393,7 @@ export function StrokePlayEntry({
         </button>
       </div>
       )}
-      {/* A casual card saves itself, so it says this only when that has failed. */}
-      {!room && <NotSavedYet words={!pending && (!casual || autoFailed) ? notSavedLine : ""} notes={[notPutBack, ...(casual ? [] : Object.values(clubSince))].filter(Boolean).join(" ")} />}
+      {!room && notSavedYet}
 
       {/* Another way to get a card in without typing it. It fills the grid
           above and does not save; the submit is still what writes anything.
@@ -1457,7 +1462,7 @@ export function StrokePlayEntry({
         >
           {inside}
         </EntryRoom>
-        <NotSavedYet words={pending ? "" : notSavedLine} notes={[notPutBack, ...Object.values(clubSince)].filter(Boolean).join(" ")} />
+        {notSavedYet}
       </>
     );
   }

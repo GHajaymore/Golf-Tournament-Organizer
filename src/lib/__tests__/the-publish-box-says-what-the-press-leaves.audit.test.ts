@@ -3,6 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
+import { withoutTags } from "./without-tags";
 
 /**
  * THE NEW PUBLISH BOX SAYS WHAT THE PRESS THEN DOES, on real rows (29 Dec 2026; written BEFORE the build, from the page and never from
@@ -220,7 +221,7 @@ const linesOf = ({ event, state, machine, next }: Held, shell: Awaited<ReturnTyp
   publishLinesFor({ eventId: event.id, state, told: machine, stops: next.stops, launch: { enabled: shell.action.enabled, refusal: shell.action.disabledBecause, wayOut: shell.action.wayOut } });
 
 /** As it is read; a hard space kept, so that the held-back words can be held to having none. */
-const plain = (html: string) => html.replace(/<[^>]+>/g, "").replace(/&#x27;/g, "'").replace(/&amp;/g, "&");
+const plain = (html: string) => withoutTags(html).replace(/&#x27;/g, "'").replace(/&amp;/g, "&");
 const read = (words: string | null) => (words ?? "").split(String.fromCharCode(160)).join(" ");
 
 async function box(m: Made, before: (h: Held) => Promise<unknown> = async () => undefined) {

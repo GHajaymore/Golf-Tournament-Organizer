@@ -90,7 +90,7 @@ export function Dock({ line, press, refused = null, refusedWayOut = null, second
         ) : second ? (
           <div className="r-two">
             {second}
-            {press && <Filled press={press} room={room} />}
+            {press && <Filled press={press} room={room} quiet={quiet} />}
           </div>
         ) : (
           press && <Filled press={press} room={room} quiet={quiet} />

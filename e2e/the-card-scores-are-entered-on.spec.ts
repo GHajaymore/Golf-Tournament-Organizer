@@ -86,7 +86,11 @@ test.describe("@redesign the card scores are entered on", () => {
     await picker(page).selectOption(day.id[BEA]);
     const pad = room(page).locator(".sc-pad").first();
     await expect(pad).toBeVisible();
-    await pad.scrollIntoViewIfNeeded();
+    // The name can be read on every engine: the band's own ground shows through the list, which is not the browser's own box.
+    expect(await page.evaluate(() => getComputedStyle(document.querySelector(".er-player")!).appearance), "the list of players is the browser's own box").toBe("none");
+    // Rolled as a thumb would, until the last key stands over the foot.
+    const before = [await standsAt(pad), await standsAt(foot(page))];
+    await page.evaluate((by) => window.scrollBy(0, Math.max(0, by)), before[0].y + before[0].height - before[1].y + 8);
     await page.waitForTimeout(250);
     const [keys, under] = [await standsAt(pad), await standsAt(foot(page))];
     testInfo.annotations.push({ type: "measured", description: `keys ${Math.round(keys.y)} to ${Math.round(keys.y + keys.height)}, foot from ${Math.round(under.y)}` });
@@ -112,6 +116,8 @@ test.describe("@redesign the card scores are entered on", () => {
     await expect(save(page), "an approved card offers Save").toHaveCount(0);
 
     const reopen = foot(page).getByRole("button", { name: "Reopen this card", exact: true });
+    // It has only just come there (another player was chosen), so it takes nothing for a second.
+    await expect(reopen).not.toHaveAttribute("aria-disabled", "true");
     const at = await standsAt(reopen);
     const thumb = { x: at.x + at.width / 2, y: at.y + at.height / 2 };
     await page.mouse.click(thumb.x, thumb.y);
