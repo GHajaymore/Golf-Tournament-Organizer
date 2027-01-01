@@ -150,7 +150,8 @@ async function opened(page: Page, baseURL: string, c: Card, letters: string, hol
     await keepCardOf(page, "Zz Ailsa Muir");
   }
   await live(chip(page, hole));
-  await page.addStyleTag({ content: "* { overflow-anchor: none !important }" });
+  // The scroll bar of a desktop stands from the start: one that comes as the page grows moves it all sideways by half its own width.
+  await page.addStyleTag({ content: "* { overflow-anchor: none !important } html { overflow-y: scroll !important }" });
   const saves: Saves = { sent: 0, out: 0, heard: 0 };
   await page.route("**/*", async (route) => {
     const req = route.request();
