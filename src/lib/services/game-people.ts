@@ -9,6 +9,8 @@ import { isMatch } from "../tournament-shape";
 import { screensShownForAction } from "./screens-shown";
 import { myPlayerIds } from "./me";
 import { NOT_IN_THIS_GAME, NO_STAKE_FROM_OUTSIDE_THE_FIELD, START_NEEDS_YOU, notAskedYet, type WhereToChange } from "../domain/game-press";
+import { GAME_HAS_STARTED } from "../domain/pot-entry";
+import { gameHasStarted } from "./playing-history";
 
 /** Somebody's identical write landed first on the same unique key (Prisma's P2002): read again, never retried in a loop. */
 export const isUniqueViolation = (e: unknown): boolean => !!e && typeof e === "object" && (e as { code?: string }).code === "P2002";
@@ -133,8 +135,10 @@ export async function whoMayBeNamed(p: {
   const session = await getSession();
   const mine = await myPlayerIds(p.eventId, session?.email ?? "");
   if (!p.playerId || !p.ids.some((id) => mine.has(id))) return START_NEEDS_YOU;
+  const others = p.ids.filter((id) => !mine.has(id));
+  if (await gameHasStarted(p.eventId, p.stageId, others)) return GAME_HAS_STARTED;
   const onSheet = parseTeeSheet(teeSheet)?.groups.some((g) => g.name === p.groupKey);
   if (!p.groupKey || onSheet) return null;
-  // A start: no game stands yet, so nobody's name is down on it. His own entries need nobody's word.
-  return consentRefusal(p.store, p.stageId, p.groupKey, null, p.playerId, p.ids.filter((id) => !mine.has(id)));
+  // A start: no game stands yet, so nobody's name is down on it. His own entries need nobody's word; anybody else with a score is the desk's to tick in.
+  return consentRefusal(p.store, p.stageId, p.groupKey, null, p.playerId, others);
 }

@@ -173,9 +173,10 @@ function isParamScoped(body: string, param: string, alreadyScoped: string[]): bo
   const fetchedThenCompared =
     new RegExp(`where:\\s*\\{\\s*id:\\s*${param}\\b`).test(body) &&
     /\.(eventId|organizationId)\s*(!==|===)/.test(body);
+  // Who a press NAMES (`{ who: [playerId] }`) is asked for a score at the door, never whether they are in this event.
   const handedToAssertion = new RegExp(
     `\\b(assert\\w+|\\w+InEvent|effectiveAccess|require\\w*Access|venueAsked)\\s*\\([^)]*\\b${param}\\b`,
-  ).test(body);
+  ).test(body.replace(/\{ who: [^}]*\}/g, ""));
   // Or it is tested for membership of a set built from a scoped query — how
   // the bulk paths narrow ids they receive by the hundred rather than issuing
   // a lookup per row: `field.has(row.playerId)` in importScores, where `field`

@@ -35,6 +35,7 @@ vi.mock("@/lib/bring-into-view", () => ({ bringIntoView: () => {} })); // the sa
 
 import { SkinsPotClient, type SkinsView } from "@/components/SkinsPotClient";
 import { anotherGameWords, enterABuyIn } from "@/lib/domain/game-press";
+import { GAME_IS_SETTLED, STAKE_IS_SETTLED } from "@/lib/domain/pot-entry";
 import type { Pressable } from "./pressable";
 import { ALL_WELL, theClubAnswers } from "./the-press-check";
 import { buttonSaying, byIdEnding, draw, enter, pressButton, settled, the, typeInto, type Screen } from "./untouched-money-box-harness";
@@ -54,12 +55,12 @@ const [ANN, BEA, CAT, DOT] = ["zz-ann", "zz-bea", "zz-cat", "zz-dot"];
 const NAME: Record<string, string> = { [ANN]: "zz Ann", [BEA]: "zz Bea", [CAT]: "zz Cat", [DOT]: "zz Dot" };
 const FOUR = [ANN, BEA, CAT, DOT];
 const LARCH = "zz-Larch four";
-const card = (over: Partial<SkinsView> = {}, locked = false) => {
+const card = (over: Partial<SkinsView> = {}, locked = false, begun = false) => {
   const view: SkinsView = {
     buyInCents: 600, stakeNote: "", net: false, scope: "full", roundHoles: 18, entrantIds: [], pendingIds: [],
     field: FOUR.map((id) => ({ id, name: NAME[id], playing: true })), result: null, inDispute: false, transfers: [], nameById: NAME, holes: [], ...over,
   };
-  return <SkinsPotClient rounds={[{ stageId: "s1", label: "Round 1" }]} activeStageId="s1" view={view} groupKey={LARCH} groupLabel={LARCH} locked={locked} />;
+  return <SkinsPotClient rounds={[{ stageId: "s1", label: "Round 1" }]} activeStageId="s1" view={view} groupKey={LARCH} groupLabel={LARCH} locked={locked} begun={begun} />;
 };
 
 let screen: Screen;
@@ -273,6 +274,37 @@ describe("the page moves under the choice", () => {
     await chooses("back");
     screen.show(card({ entrantIds: [ANN], roundHoles: 9, scope: "front" }));
     expect([shut("Save"), shut("Change"), said("status")]).toEqual([false, false, []]);
+  });
+});
+
+/** A group's game is settled before its first score (Golf, 30 Dec 2026): its players' card is greyed, and says why. The desk's never is. */
+describe("one of the game's people has a score", () => {
+  it("SC-17 drawn to a player after it: Holes, Save, Change, Remove and the tick-in are shut and point at the line that says why, and only the name is open", async () => {
+    screen = await draw(card({ entrantIds: [ANN], pendingIds: [DOT] }, false, true));
+    expect(said("status")).toEqual([GAME_IS_SETTLED]);
+    expect(holes().props.disabled, "Holes can be changed").toBe(true);
+    for (const control of ["Change", "Remove this pot", "Tick in zz Dot"]) {
+      const why = the(screen, `the line ${control} points at`, (n) => n.getAttribute("id") === buttonSaying(screen, control).getAttribute("aria-describedby"));
+      expect(why.textContent.trim(), `${control} does not say why`).toBe(GAME_IS_SETTLED);
+    }
+    const live = screen.box.all().filter((n) => n.nodeName === "BUTTON" && !n.props.disabled).map((n) => n.textContent.trim());
+    expect(live, "a control the club would refuse can be pressed").toEqual(["Rename"]);
+  });
+
+  it("SC-18 while Holes says Front 9 on a card drawn before it: the card is All 18 again, greyed, and the line is the game's own", async () => {
+    screen = await draw(card({ entrantIds: [ANN] }));
+    await chooses("front");
+    screen.show(card({ entrantIds: [ANN] }, false, true));
+    expect([holes().props.value, drawnNow("Save"), shut("Save"), said("status")]).toEqual(["full", true, true, [GAME_IS_SETTLED]]);
+  });
+
+  it("SC-19 a buy-in typed on a card drawn before it is refused in words, and the box goes back to what the club holds", async () => {
+    screen = await draw(card());
+    await types("20");
+    club.answers.saveSkinsPot = [{ ok: false, error: STAKE_IS_SETTLED, changed: { buyInCents: 600, stakeNote: "" } }];
+    await presses("Save");
+    expect([said("alert"), buyIn().props.value]).toEqual([[STAKE_IS_SETTLED], "6.00"]);
+    expect(sentTo("saveSkinsPot")).toHaveLength(1);
   });
 });
 

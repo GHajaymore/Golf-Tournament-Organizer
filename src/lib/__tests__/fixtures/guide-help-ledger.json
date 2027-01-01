@@ -180,7 +180,7 @@
 {"k":"guide:field:steps:under add someone new: player name, then member","t":"under add someone new: player name, then member or guest (not a club member). a member belongs to the club; ad","w":228},
 {"k":"guide:field:steps:or import csv with a header row: a","t":"or import csv with a header row: a name column (or first name and last name), plus phone if this tournament as","w":205},
 {"k":"guide:field:steps:before anything is added you see check the","t":"before anything is added you see check the list: every row as member or guest (not a club member), how many of","w":112},
-{"k":"guide:field:steps:the field shows member or guest beside each","t":"the field shows member or guest beside each name, and no email yet beside a member without one; add it in thei","w":42},
+{"k":"guide:field:steps:the field shows member or guest beside each","t":"the field shows member or guest beside each name, and no email yet beside a member without one; add it in thei","w":82},
 {"k":"guide:field:steps:a guest's player link (no email, no app):","t":"a guest's player link (no email, no app): on a guest's row press player link. a panel opens under the row and ","w":426},
 {"k":"guide:field:tip:when you add somebody without an email to","t":"when you add somebody without an email to a tournament that signs players in by email only, round codes come o","w":54},
 {"k":"guide:field:h:let players sign up themselves","t":"let players sign up themselves","w":5},
@@ -1551,7 +1551,8 @@
 {"k":"guide:special:steps:every round in pairs in a league counts","t":"every round in pairs in a league counts as a week of matches. make a medal day for pairs a tournament of its o","w":24},
 {"k":"guide:special:steps:draw the week before you enter its scores.","t":"draw the week before you enter its scores. until then, keep the paper cards.","w":14},
 {"k":"help:pair-missing:scores go in once the week","t":"scores go in once the week is drawn. until then, keep a paper card.","w":14},
-{"k":"guide:money:list:everyone in the field: once the first score","t":"everyone in the field: once the first score of its round is in (of the tournament, for a contest across all of","w":52},
+{"k":"guide:money:list:everyone in the field: once the first score","t":"everyone in the field: once the first score of its round is in (of the tournament, for a contest across all of","w":132},
 {"k":"help:money:everyone in a game? after its","t":"everyone in a game? after its first score, only your {organizer} changes that.","w":13},
-{"k":"help:money:skins nobody has paid into, and","t":"skins nobody has paid into, and no side game? the group now runs them.","w":14}
+{"k":"help:money:skins nobody has paid into, and","t":"skins nobody has paid into, and no side game? the group now runs them.","w":14},
+{"k":"help:money:agree your group's game first. once","t":"agree your group's game first. once one score is saved, only your {organizer} changes it. card typed at the en","w":25}
 ]

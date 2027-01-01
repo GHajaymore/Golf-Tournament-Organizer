@@ -263,6 +263,12 @@ async function readWhoPlayed(eventId: string, db: Db): Promise<WhoPlayed> {
   return out;
 }
 
+/** WHETHER ONE OF THESE PEOPLE HAS A SCORE IN THIS ROUND (`whoPlayed`): from then on a game between them is the desk's to change. */
+export async function gameHasStarted(eventId: string, stageId: string, people: readonly string[]): Promise<boolean> {
+  const played = (await whoPlayed(eventId)).get(stageId);
+  return people.some((id) => played?.has(id));
+}
+
 /**
  * WHETHER A WITHDRAWAL NOW IS ONE OF A LAUNCHED TOURNAMENT (`withdrawEntry`'s `launched`): launched, and
  * not a casual round (which keeps its own rule). The ONE spelling, asked by the organizer's Withdraw

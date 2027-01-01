@@ -77,10 +77,10 @@ export async function renameBet(
    * `potAudience` resolves its audience to that fourball, which in opt-out
    * mode enters them and charges them the stake.
    */
-  const mine = await requirePotAccess(stageId, from, { games: [...pots, ...games] });
+  const mine = await requirePotAccess(stageId, from, { games: [...pots, ...games], changes: null });
   if (!mine.ok) return { ok: false, error: mine.error };
 
-  const target = await requirePotAccess(stageId, to, { games: [] });
+  const target = await requirePotAccess(stageId, to, { games: [], changes: null });
   if (!target.ok) return { ok: false, error: target.error };
 
   const eventId = mine.eventId;
