@@ -1,11 +1,12 @@
 "use client";
-import { useId, useRef, useState, useTransition } from "react";
+import { useContext, useId, useRef, useState, useTransition } from "react";
 import { addAnnouncement, toggleAnnouncementPin, removeAnnouncement } from "@/app/actions/tournament";
 import { DraftAssistant } from "@/components/DraftAssistant";
 import { postRefusalFor, refusalAfterEdit, type AnnouncementField } from "@/lib/domain/announcement-post";
 import { ConfirmButton } from "./ConfirmButton";
 import { SaveState, useSaveStatus } from "./SaveState";
 import { Icon } from "./Icon";
+import { MessagesDock, useMessagesDock } from "./messages/messages-dock";
 
 export interface AnnouncementRow {
   id: string;
@@ -24,6 +25,8 @@ export function AnnouncementsClient({
   aiAvailable?: boolean;
 }) {
   const fid = useId();
+  // Inside the Messages room, or null: today's look.
+  const dock = useContext(MessagesDock);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [pinned, setPinned] = useState(false);
@@ -34,10 +37,13 @@ export function AnnouncementsClient({
   const saveStatus = useSaveStatus(pending, refusal?.error ?? null);
   const titleRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
-  const titleRefusal = refusal && refusal.field !== "body" ? refusal : null;
+  // In the room a refusal about the whole notice, or a pin, is the Dock's to say.
+  const wholeRefusal = dock && refusal && !refusal.field ? refusal : null;
+  const titleRefusal = refusal && refusal.field !== "body" && !wholeRefusal ? refusal : null;
   const bodyRefusal = refusal?.field === "body" ? refusal : null;
   const refuse = (r: { error: string; field?: AnnouncementField }) => {
     setRefusal(r);
+    if (dock && !r.field) return;
     (r.field === "body" ? bodyRef : titleRef).current?.focus();
   };
 
@@ -64,6 +70,8 @@ export function AnnouncementsClient({
       setPinned(false);
     });
   };
+
+  useMessagesDock({ press: { label: "Post", off: pending, problem: wholeRefusal?.error ?? null, onPress: submit } });
 
   return (
     <>
@@ -130,9 +138,11 @@ export function AnnouncementsClient({
           </label>
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <SaveState status={saveStatus} label="Posted" />
-            <button type="button" className="btn btn-primary" disabled={pending} onClick={submit}>
-              <Icon name="megaphone" /> Post
-            </button>
+            {!dock && (
+              <button type="button" className="btn btn-primary" disabled={pending} onClick={submit}>
+                <Icon name="megaphone" /> Post
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -148,7 +158,8 @@ export function AnnouncementsClient({
           // said what this post is about, and overwriting it would be the tool
           // deciding it knows better.
           if (!title.trim()) setTitle(suggested);
-          window.scrollTo({ top: 0, behavior: "smooth" });
+          if (dock) bodyRef.current?.focus();
+          else window.scrollTo({ top: 0, behavior: "smooth" });
         }}
       />
 

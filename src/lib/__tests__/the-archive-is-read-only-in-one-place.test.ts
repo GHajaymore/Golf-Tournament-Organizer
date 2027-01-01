@@ -206,6 +206,7 @@ const READS_MARKS: Record<string, string> = {
   "src/components/LeaderboardBoard.tsx": "Overall or by flight (the board's view)",
   "src/components/RoundAvailability.tsx": "calendar or list (the view)",
   "src/components/ScoreEntryClient.tsx": "the match list's search box and status chips (a filter)",
+  "src/components/MessagesClient.tsx": "opens an old conversation and goes back to the list, in the Messages room",
 };
 const NEW_TOURNAMENT_MARKS: Record<string, string> = {
   "src/components/CopyLastEvent.tsx": "Copy last event — `cloneEvent` reads the source and writes only the copy",

@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, useRef, useTransition } from "react";
+import { useContext, useState, useEffect, useLayoutEffect, useRef, useTransition } from "react";
 import { useFormatting } from "./CurrencyProvider";
 import {
   readThread,
@@ -17,6 +17,7 @@ import { messageAudience } from "@/lib/domain/message-audience";
 import { formatMonthDayAt } from "@/lib/domain/locale";
 import { Icon } from "./Icon";
 import { MoreInfo } from "./MoreInfo";
+import { MessagesDock, useMessagesDock } from "./messages/messages-dock";
 
 /**
  * The messages screen.
@@ -190,6 +191,8 @@ export function MessagesClient({
 }) {
   // The club's way of writing a date, from the same context its currency comes from.
   const { locale } = useFormatting();
+  // Inside the Messages room, or null: today's look, and the player's.
+  const dock = useContext(MessagesDock);
   // Mounted-only, so the server and the first client render agree — see `when`.
   // A minute is enough: the shortest thing it says is "1m".
   const [now, setNow] = useState<number | null>(null);
@@ -207,6 +210,8 @@ export function MessagesClient({
   const [composeTarget, setComposeTarget] = useState("");
   const [pending, start] = useTransition();
   const endRef = useRef<HTMLDivElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const atNewest = useRef(true);
 
   // Null until we have looked, so the notice never flashes on for somebody who
   // dismissed it months ago — localStorage is not readable during the server
@@ -240,6 +245,7 @@ export function MessagesClient({
   useEffect(() => {
     if (!openId) {
       setView(null);
+      atNewest.current = true;
       return;
     }
     let live = true;
@@ -261,8 +267,12 @@ export function MessagesClient({
 
   // A conversation is read from the bottom, like every other one.
   useEffect(() => {
-    endRef.current?.scrollIntoView({ block: "end" });
-  }, [view]);
+    if (!dock) endRef.current?.scrollIntoView({ block: "end" });
+  }, [view, dock]);
+  // In the room the box moves and never the page, and only where the newest was already in view.
+  useLayoutEffect(() => {
+    if (dock && atNewest.current && boxRef.current) boxRef.current.scrollTop = boxRef.current.scrollHeight;
+  }, [view, dock]);
 
   const post = (scope: string) => {
     const body = draft;
@@ -288,6 +298,15 @@ export function MessagesClient({
     });
   };
 
+  // From the press that opens a conversation its Dock says Send, off until there are words: "New message" is never under the same thumb.
+  useMessagesDock(
+    openId
+      ? { press: view && !view.canPost ? undefined : { label: "Send", busy: pending ? "Sending…" : null, off: !view || !draft.trim(), problem: error || null, onPress: () => view && post(view.scopeKey) } }
+      : composing
+        ? null
+        : { press: { label: "New message", onPress: (room) => (room.openRow("write"), setComposing(true)) } },
+  );
+
   if (openId && view) {
     return (
       <div className="card elev-sm" style={{ gap: 0, padding: 0, overflow: "hidden" }}>
@@ -305,6 +324,7 @@ export function MessagesClient({
             className="btn btn-secondary"
             style={{ padding: "4px 10px" }}
             onClick={() => setOpenId(null)}
+            data-reads={dock ? "" : undefined}
           >
             <Icon name="arrow-left" /> Back
           </button>
@@ -321,7 +341,12 @@ export function MessagesClient({
           </div>
         </div>
 
-        <div style={{ padding: 14, display: "flex", flexDirection: "column", gap: 10, maxHeight: 520, overflowY: "auto" }}>
+        <div
+          ref={boxRef}
+          className={dock ? "r-thread" : undefined}
+          onScroll={(e) => (atNewest.current = e.currentTarget.scrollHeight - e.currentTarget.scrollTop - e.currentTarget.clientHeight < 24)}
+          style={{ padding: 14, display: "flex", flexDirection: "column", gap: 10, maxHeight: dock ? undefined : 520, overflowY: "auto" }}
+        >
           {view.messages.length === 0 && (
             <p className="text-muted" style={{ fontSize: 13, margin: 0 }}>
               Nothing here yet. Say something.
@@ -359,7 +384,7 @@ export function MessagesClient({
           <div ref={endRef} />
         </div>
 
-        {view.canPost ? (
+        {dock?.archived ? null : view.canPost ? (
           <div style={{ borderTop: "1px solid var(--color-divider)", padding: 10, display: "flex", gap: 8 }}>
             <textarea
               value={draft}
@@ -386,35 +411,41 @@ export function MessagesClient({
                 fontFamily: "inherit",
               }}
             />
-            <button type="button" className="btn btn-primary" disabled={pending} onClick={() => post(view.scopeKey)}>
-              {pending ? "…" : "Send"}
-            </button>
+            {!dock && (
+              <button type="button" className="btn btn-primary" disabled={pending} onClick={() => post(view.scopeKey)}>
+                {pending ? "…" : "Send"}
+              </button>
+            )}
           </div>
         ) : (
           <ReplyClosed mutedWords={view.mutedWords} organizer={organizer} />
         )}
-        {error && (
+        {error && !dock && (
           <p style={{ color: "var(--color-danger)", fontSize: 13, margin: 0, padding: "0 14px 10px" }}>{error}</p>
         )}
       </div>
     );
   }
 
-  return (
+  const notice = seenRates === false && <FirstUseNotice onDismiss={ackRates} />;
+  // Over the list today; in the room under it, the notice last, so nothing that comes late stands over what is pressed.
+  const besideTheList = (
     <>
-      {seenRates === false && <FirstUseNotice onDismiss={ackRates} />}
+      {!dock && notice}
 
-      <div style={{ display: "flex", gap: 8, marginBottom: 12, flexWrap: "wrap", alignItems: "center" }}>
-        <button
-          type="button"
-          className="btn btn-primary"
-          onClick={() => {
-            setComposeTarget("");
-            setComposing((v) => !v);
-          }}
-        >
-          <Icon name="plus" /> New message
-        </button>
+      <div className={dock ? "r-quiet" : undefined} style={{ display: "flex", gap: 8, marginBottom: 12, flexWrap: "wrap", alignItems: "center" }}>
+        {!dock && (
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => {
+              setComposeTarget("");
+              setComposing((v) => !v);
+            }}
+          >
+            <Icon name="plus" /> New message
+          </button>
+        )}
         {/* Message the organizer: every player has it, member or guest alike (J39/J40 PR 2). */}
         {deskKey && !isStaff && (
           <button
@@ -449,6 +480,13 @@ export function MessagesClient({
           canText={!guest}
         />
       )}
+      {dock && notice}
+    </>
+  );
+
+  return (
+    <>
+      {!dock && besideTheList}
 
       {composing && (
         <ComposePanel
@@ -462,10 +500,12 @@ export function MessagesClient({
             setComposing(false);
             setOpenId(id);
           }}
+          onCancel={() => setComposing(false)}
         />
       )}
 
-      <div className="card elev-sm" style={{ gap: 0, padding: 0, overflow: "hidden" }}>
+      {/* In the room the composer stands alone: its Cancel brings the list back. */}
+      {!(dock && composing) && <div className="card elev-sm" style={{ gap: 0, padding: 0, overflow: "hidden" }}>
         {threads.length === 0 && (
           <p className="text-muted" style={{ fontSize: 14, margin: 0, padding: 16 }}>
             No conversations yet — start one above.
@@ -476,6 +516,7 @@ export function MessagesClient({
             key={t.id}
             type="button"
             onClick={() => setOpenId(t.id)}
+            data-reads={dock ? "" : undefined}
             style={{
               display: "flex",
               alignItems: "center",
@@ -525,7 +566,8 @@ export function MessagesClient({
             </div>
           </button>
         ))}
-      </div>
+      </div>}
+      {dock && !composing && besideTheList}
     </>
   );
 }
@@ -659,6 +701,7 @@ export function ComposePanel({
   composable,
   people,
   onOpen,
+  onCancel,
   isStaff,
   initialTarget = "",
   mutedWords = "",
@@ -667,6 +710,8 @@ export function ComposePanel({
   /** Who can be messaged: a name, and their entry in this tournament — never an address. */
   people: { name: string; id: string }[];
   onOpen: (threadId: string) => void;
+  /** The Dock's Cancel, in the room. */
+  onCancel?: () => void;
   isStaff: boolean;
   /** The scope to open on (the desk, for "Message the organizer"), when it is one of `composable`. */
   initialTarget?: string;
@@ -676,6 +721,7 @@ export function ComposePanel({
    */
   mutedWords?: string;
 }) {
+  const dock = useContext(MessagesDock);
   const [body, setBody] = useState("");
   // Opens on THIS TOURNAMENT where that is somewhere the writer may post, not on the first group in
   // the list. The first is the whole club, and a message cannot be called back: an organizer on a
@@ -751,6 +797,9 @@ export function ComposePanel({
     });
   };
 
+  const sends = alsoText && canText ? "Send + text" : "Send";
+  useMessagesDock({ save: { label: sends, dirty: body !== "", busy: pending ? "Sending…" : null, problem: error || null, onSave: send, onCancel: () => onCancel?.() } });
+
   return (
     <div className="card elev-sm" style={{ gap: 10, marginBottom: 12 }}>
       {mutedWords && (
@@ -812,7 +861,7 @@ export function ComposePanel({
           person sets the first select to "" — a value none of its options
           carries, so it renders BLANK. The card asked "Who is this for?" and
           then showed nothing selected while a real answer was in force. */}
-      <p className="text-muted" style={{ fontSize: 13, margin: 0, lineHeight: 1.5 }}>
+      <p className={dock ? "text-muted r-going" : "text-muted"} style={{ fontSize: 13, margin: 0, lineHeight: 1.5 }}>
         {audience.lead}
         <b>{audience.said}</b>
         {audience.detail ? ` ${audience.detail}` : "."}
@@ -917,12 +966,14 @@ export function ComposePanel({
         </p>
       )}
 
-      {error && <p style={{ color: "var(--color-danger)", fontSize: 13, margin: 0 }}>{error}</p>}
-      <div>
-        <button type="button" className="btn btn-primary" disabled={pending} onClick={send}>
-          {pending ? "Sending…" : alsoText && canText ? "Send + text" : "Send"}
-        </button>
-      </div>
+      {!dock && error && <p style={{ color: "var(--color-danger)", fontSize: 13, margin: 0 }}>{error}</p>}
+      {!dock && (
+        <div>
+          <button type="button" className="btn btn-primary" disabled={pending} onClick={send}>
+            {pending ? "Sending…" : sends}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

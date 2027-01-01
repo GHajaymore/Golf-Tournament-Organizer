@@ -27,6 +27,8 @@ export interface DockPress {
   problem?: string | null;
   /** The machine's refusal before any press: the button stays, drawn off, with the sentence and the way out under it. */
   refused?: { reason: string; wayOut: LinkOut | null } | null;
+  /** Nothing to send yet: the same button, drawn off with no sentence, so nothing moves when it comes on. */
+  off?: boolean;
 }
 
 export interface DockLine {
@@ -93,11 +95,11 @@ function Filled({ press, room }: { press: DockPress; room: Room }) {
   return (
     <button
       type="button"
-      className="c-primary"
-      aria-disabled={press.busy ? true : undefined}
+      className={press.off ? "c-primary is-off" : "c-primary"}
+      aria-disabled={press.busy || press.off ? true : undefined}
       aria-busy={press.busy ? true : undefined}
       onClick={() => {
-        if (!press.busy) press.onPress?.(room);
+        if (!press.busy && !press.off) press.onPress?.(room);
       }}
     >
       {press.busy || press.label}
