@@ -1584,5 +1584,6 @@
 {"k":"redesign:players:playersroom:steps:press change beside a name for everything about","t":"press change beside a name for everything about that player: handicap, email, tees, flight, a guest's player l","w":29},
 {"k":"redesign:players:playersroom:steps:press add players for the three ways in:","t":"press add players for the three ways in: club members, somebody new or from a file.","w":16},
 {"k":"redesign:players:playersroom:steps:press remove several under the list, tick the","t":"press remove several under the list, tick the names, and press the button at the foot. it says who moves in fr","w":36},
-{"k":"redesign:scoreEntry:scoreentry:p:the line scoring window on the card says","t":"the line scoring window on the card says whether scores are still taken; press change to choose follow the dat","w":60}
+{"k":"redesign:scoreEntry:scoreentry:p:the line scoring window on the card says","t":"the line scoring window on the card says whether scores are still taken; press change to choose follow the dat","w":60},
+{"k":"redesign:events:startevent:p:that first screen lists your events, with how","t":"that first screen lists your events, with how many: press a row to open that event, and its right side says yo","w":90}
 ]

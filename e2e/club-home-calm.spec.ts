@@ -91,7 +91,7 @@ test.describe("@redesign the club home, calm", () => {
 
       await rows.nth(1).dblclick();
       await page.waitForURL(/\/dashboard/, { timeout: 60_000 });
-      await expect(page.locator("main").first(), "Home was not drawn").toBeVisible({ timeout: 30_000 });
+      await expect(page.locator("main").getByRole("heading", { level: 1 }), "Home was not drawn").toContainText(second.name, { timeout: 30_000 });
       expect(await openEvent(context), "the second tap opened another event").toContain(second.id);
       expect(new URL(page.url()).pathname, "the second tap went on from Home").toBe("/dashboard");
       await expect(page.getByRole("dialog"), "the second tap opened something on Home").toHaveCount(0);

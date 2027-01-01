@@ -327,7 +327,7 @@ export default async function ChooseTournamentPage({
           {/* The one lockup — not the mark in a tinted tile, which was a third
               treatment of "the logo" beside the sidebar's and the landing's. */}
           <Lockup size={LOGO_SIZE.md} />
-          <SignOut />
+          <SignOut size={12} />
         </div>
 
         {/* Your account sits with your name — where a person looks for their own

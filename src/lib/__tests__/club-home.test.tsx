@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { readSource, readVerbatim } from "./source";
+import { readSource } from "./source";
 import { CLUB_HOME, clubHomeShown } from "../domain/console-merges";
 import { orgSetupState, type OrgSetupState } from "../domain/org-setup";
 import { OPEN_EVENT_DELETED_LINE } from "../domain/deleted-words";
@@ -80,12 +80,12 @@ describe("the club home has one switch, off, read on the server", () => {
       expect(today, `today's screen lost: ${piece}`).toContain(piece);
     }
     // The parts both looks draw are written once, above the switch, and stand in today's return where they always did.
-    for (const part of ["{notices}", "{list}", "{create}", "<SignOut />"]) expect(today.split(part).length - 1, `${part} in today's return`).toBe(1);
+    for (const part of ["{notices}", "{list}", "{create}", "<SignOut size={12} />"]) expect(today.split(part).length - 1, `${part} in today's return`).toBe(1);
     expect(today, "the new look's class reached today's screen").not.toMatch(/className="ch[" -]/);
   });
 
   it("the sheet reaches nothing but the new look: every rule starts at .ch, and every colour is a token", () => {
-    const css = readVerbatim(SHEET).replace(/\/\*[\s\S]*?\*\//g, "");
+    const css = readSource(SHEET);
     const rules = css.split("\n").map((l) => l.trim()).filter((l) => l !== "");
     expect(rules.length, "CONTROL: the sheet was read").toBeGreaterThan(20);
     for (const rule of rules) for (const selector of rule.slice(0, rule.indexOf("{")).split(",")) expect(selector.trim(), rule).toMatch(/^\.ch(?![A-Za-z0-9_])/);
@@ -175,7 +175,7 @@ describe("one way out, said twice", () => {
     const out = forms(html);
     expect(out).toHaveLength(2);
     expect(out[0]).toBe(out[1]);
-    expect(out[0]).toBe(renderToStaticMarkup(<SignOut />));
+    expect(out[0]).toBe(forms(renderToStaticMarkup(<SignOut />))[0]);
     expect(words(out[0]).trim()).toBe("Sign out");
     expect(out[0], "this phone's alerts do not leave with the person").toContain('name="pushEndpoint"');
   });
@@ -183,7 +183,7 @@ describe("one way out, said twice", () => {
   it("the action is written in one form only, and the page has none of its own", () => {
     expect(readSource(SCREEN).split("signOutAction").length - 1, "the import and the one form").toBe(2);
     expect(readSource(PAGE)).not.toContain("signOutAction");
-    expect(readSource(PAGE).split("<SignOut />").length - 1, "today's screen draws the same component").toBe(1);
+    expect(readSource(PAGE).split("<SignOut size={12} />").length - 1, "today's screen draws the same component").toBe(1);
   });
 
   it("in the bar it is two presses away and last in its list, after Your account", () => {

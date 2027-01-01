@@ -9,12 +9,12 @@ import { PushEndpointField } from "./PushEndpointField";
 import { RoundGoneOnPhone } from "./RoundGoneOnPhone";
 
 /** THE ONE WAY OUT of `/choose`, in either look: the bar's Sign out and the one after "Not you?" are this form and no other. */
-export function SignOut() {
+export function SignOut({ size }: { size?: number }) {
   return (
     <form action={signOutAction}>
       {/* This phone's alerts leave with the person signing out (safety sweep G-4). */}
       <PushEndpointField />
-      <button type="submit" className="btn btn-secondary" style={{ fontSize: 12 }}>
+      <button type="submit" className="btn btn-secondary" style={size ? { fontSize: size } : undefined}>
         <Icon name="sign-out" /> Sign out
       </button>
     </form>
