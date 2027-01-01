@@ -1,0 +1,110 @@
+[
+ {
+  "what": "kit: a Dock link that has taken a Save's place goes at once",
+  "file": "src/components/room/Dock.tsx",
+  "from": "const quiet = useJustChanged(act, save !== null);",
+  "to": "const quiet = useJustChanged(act, save !== null) && false;",
+  "unit": [
+   "src/lib/__tests__/a-rooms-dock-link-waits.test.tsx"
+  ]
+ },
+ {
+  "what": "kit: a held list is the club's list as it is now",
+  "file": "src/components/room/useHeldRows.ts",
+  "from": "  return list;\n",
+  "to": "  return list.length < 0 ? list : rows.map((r) => ({ first: r, row: r, gone: false }));\n",
+  "unit": [
+   "src/lib/__tests__/a-list-holds-its-rows.test.tsx"
+  ]
+ },
+ {
+  "what": "approval: the rows are not held, in a browser",
+  "file": "src/components/room/useHeldRows.ts",
+  "from": "  return list;\n",
+  "to": "  return list.length < 0 ? list : rows.map((r) => ({ first: r, row: r, gone: false }));\n",
+  "spec": "e2e/reopen-moves-nothing.spec.ts",
+  "project": "phone",
+  "grep": "with one card reopened every other Reopen stands where it stood"
+ },
+ {
+  "what": "approval: Reopen acts at the first press",
+  "file": "src/components/RoundApproval.tsx",
+  "from": "(approved ? setAsked(question ? \"\" : e.id) :",
+  "to": "(approved ? press(e.id, \"Not reopened\", () => reopenScorecard(stageId, e.playerId)) :",
+  "unit": [
+   "src/lib/__tests__/the-approval-list-stands-still.test.tsx"
+  ]
+ },
+ {
+  "what": "approval: the press that has become another one is taken at once",
+  "file": "src/components/RoundApproval.tsx",
+  "from": "const off = useJustChanged(says) || quiet;",
+  "to": "useJustChanged(says);\n  const off = quiet;",
+  "unit": [
+   "src/lib/__tests__/the-approval-list-stands-still.test.tsx"
+  ]
+ },
+ {
+  "what": "approval: nothing holds the other rows after an answer",
+  "file": "src/components/RoundApproval.tsx",
+  "from": "${said?.at} ${said?.words}`);",
+  "to": "${said?.at} ${said?.words}`) && false;",
+  "unit": [
+   "src/lib/__tests__/the-approval-list-stands-still.test.tsx"
+  ]
+ },
+ {
+  "what": "approval: a reopened card offers nothing until the screen is opened again",
+  "file": "src/components/RoundApproval.tsx",
+  "from": "{none || (approved && !isAdmin) ? (",
+  "to": "{none || (fold && !approved) || (approved && !isAdmin) ? (",
+  "spec": "e2e/reopen-moves-nothing.spec.ts",
+  "project": "desktop",
+  "grep": "with one card reopened every other Reopen stands where it stood"
+ },
+ {
+  "what": "entry: a player chosen before the page was live is put back to the first",
+  "file": "src/components/usePickedBeforeLive.ts",
+  "from": "picked !== value && valid(picked)) set(picked);",
+  "to": "picked !== value && valid(picked) && picked === \"\") set(picked);",
+  "unit": [
+   "src/lib/__tests__/a-player-picked-before-the-page-is-live.test.tsx"
+  ]
+ },
+ {
+  "what": "entry: the same, in a browser",
+  "file": "src/components/usePickedBeforeLive.ts",
+  "from": "picked !== value && valid(picked)) set(picked);",
+  "to": "picked !== value && valid(picked) && picked === \"\") set(picked);",
+  "spec": "e2e/a-player-chosen-early-keeps-his-card.spec.ts",
+  "project": "phone",
+  "grep": "chosen before the page was live, the fourth player's card is the one typed"
+ },
+ {
+  "what": "entry: the boxes take a score before the page is live",
+  "file": "src/components/StrokePlayEntry.tsx",
+  "from": "disabled={!!readOnlyBecause || !live}",
+  "to": "disabled={!!readOnlyBecause || (!live && playerId === \"\")}",
+  "unit": [
+   "src/lib/__tests__/a-card-is-typed-for-the-player-chosen.test.tsx"
+  ]
+ },
+ {
+  "what": "entry: withdrawn, another player's card is drawn in his place",
+  "file": "src/components/StrokePlayEntry.tsx",
+  "from": "const nobody = !player && (",
+  "to": "const nobody = !player && !playerId && (",
+  "unit": [
+   "src/lib/__tests__/a-card-is-typed-for-the-player-chosen.test.tsx"
+  ]
+ },
+ {
+  "what": "match card: Clear clears at the first press",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "onClick={() => setClearAsked(clearAsked === active.id ? \"\" : active.id)}",
+  "to": "onClick={() => doClear()}",
+  "spec": "e2e/a-tap-while-the-match-card-moves.spec.ts",
+  "project": "phone",
+  "grep": "two taps on Save them now clear nothing, and Clear pressed once only asks"
+ }
+]
