@@ -141,7 +141,9 @@ test.describe("@redesign the player's frame", () => {
       // The other event: one press from the open menu.
       await other.click();
       await expect(app(page), "the other event did not open").toHaveAttribute(SHOWN_EVENT_ATTRIBUTE, c.b.id, { timeout: 30_000 });
-      await openInFrame(page, "/me");
+      // And it is still the open event on a fresh load, in the frame.
+      await page.goto(`/me${FRAME}`);
+      await expect(page.locator("#player-theme.pf"), "the frame's switch did not open at the preview address").toBeVisible({ timeout: 30_000 });
       await expect(name(page), "on a fresh load the bar names the event left behind").toContainText(c.b.name);
       await name(page).click();
       await expect(bar(page).locator(".pf-menu").getByRole("button", { name: c.a.name }), "the event left is not offered back").toBeVisible();
