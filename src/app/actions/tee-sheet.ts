@@ -505,7 +505,7 @@ export async function placeInTeeGroup(
     if (moveModeOf(stage) !== "players") return { ok: false, error: "Choose a group." };
     const begun = await slotLocksFor(session.eventId, stageId, sheet);
     const place = groupsWithRoom(sheet, field).find((g) => !(g.index in begun));
-    if (place) return await lookAgain(`${place.name} has a place. Choose that group.`);
+    if (place) return await lookAgain(`${place.name} has room. Choose that group.`);
     const late = lateGroup(sheet, holesPlayed(stage.holes), newAt);
     if (!late.ok) return { ok: false, error: late.says };
     over = { ...sheet, groups: [...sheet.groups, late.group] };

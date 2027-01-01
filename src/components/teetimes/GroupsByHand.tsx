@@ -124,7 +124,7 @@ export function GroupsByHand({ stageId, stored, players, requests, holes, locks,
       const n = ticked.length;
       return {
         state,
-        line: { says: hand.behind ? "Somebody else changed this sheet. Press Done to see it." : `${called(sheet, at)}: ${inIt(at) + n} of ${GROUP_MOST}. ${toPlace} to place.` },
+        line: { says: hand.behind ? "Somebody else changed this sheet. Press Done to see it." : `${called(sheet, at)} has ${inIt(at) + n} of ${GROUP_MOST}. ${toPlace} still to place.` },
         // One act, so the first tick's press is taken at once. With nobody ticked it is drawn off: a second tap puts nobody in.
         press: { act: "put", label: n ? `Put ${n} ${n === 1 ? "player" : "players"} in ${called(sheet, at)}` : `Tick players for ${called(sheet, at)}`, off: n === 0, problem, onPress: () => put(at) },
         second: shut,

@@ -128,7 +128,7 @@ describe("putting players in", () => {
     await press(foot("Add players to 8:00 AM"));
     expect(foot("Tick players for 8:00 AM").props["aria-disabled"], "nobody is ticked").toBe(true);
     tick("Cy", "Ann", "Bo", "Hal");
-    expect(dock().textContent).toContain("8:00 AM: 4 of 4. 8 to place.");
+    expect(dock().textContent).toContain("8:00 AM has 4 of 4. 8 still to place.");
     await put("Put 4 players in 8:00 AM");
     expect(save).toHaveBeenCalledTimes(1);
     expect(sent(0)).toEqual({ stageId: "s1", groups: ["CABH", ""], times: ["8:00 AM", "8:10 AM"], byHand: "ABCH", publish: false, over: STAMP, unshown: true });

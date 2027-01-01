@@ -112,7 +112,7 @@ const NAMES = ["Ilse Marrow", "Odo Fennick", "Brannoch Vale", "Tamsin Ould", "Pe
 const FIELD = NAMES.length;
 
 /** The sentence every press made from a sheet that has changed since is given, typed out. */
-const CHANGED_ELSEWHERE = "Your players were sent the saved sheet while you were choosing. Save yours and it is hidden from them until you publish again.";
+const CHANGED_ELSEWHERE = "The saved sheet was published while you were choosing, so players can see it now. Save yours again and they see no sheet until you publish.";
 /** What a player is sent when a sheet they were shown is taken back, and when it is first shown (typed out). */
 const NEW_TIME_WILL_FOLLOW = "a new time will follow";
 const TIME_IS_SET = "Your tee time is set";

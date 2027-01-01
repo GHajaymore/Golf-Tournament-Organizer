@@ -46,7 +46,7 @@ const DRAFT_TIME = "11:00 AM";
 const DRAFT_AS_SAVED = "Saved as a draft — this is the sheet you saved.";
 const DRAW_NOT_SAVED = "Saved as a draft — the draw below is new and not saved. The saved sheet is unchanged until you save this one.";
 const PUBLISHED = "Published to players — this is the sheet they have.";
-const CHANGED_ELSEWHERE = "Your players were sent the saved sheet while you were choosing. Save yours and it is hidden from them until you publish again.";
+const CHANGED_ELSEWHERE = "The saved sheet was published while you were choosing, so players can see it now. Save yours again and they see no sheet until you publish.";
 
 const isAction = (r: Response) => r.request().method() === "POST" && !!r.request().headers()["next-action"];
 
@@ -146,7 +146,7 @@ test("desk B publishes the saved sheet while desk A has a new draw open: A's Sav
 
     await test.step("before anybody publishes, the player's phone is on Round 1 and has nothing of Round 2", async () => {
       await mine.goto(`/me?bust=${Date.now()}`);
-      await expect(mine.getByRole("heading", { level: 1 }), "the page has not drawn, or is not Round 1").toContainText("Round 1", { timeout: 30_000 });
+      await expect(mine.getByRole("heading", { level: 1, name: /Round 1/ }), "the page has not drawn, or is not Round 1").toBeVisible({ timeout: 30_000 });
       const body = mine.locator("body");
       await expect(body).not.toContainText(R2_TIME);
     });
@@ -223,7 +223,7 @@ test("control: nobody publishes: desk A's draft is saved, not shown, and the pla
     expect(after.teeSheet, "the sheet stored is still the one she drew over").not.toBe(f.saved);
 
     await mine.goto(`/me?bust=${Date.now()}`);
-    await expect(mine.getByRole("heading", { level: 1 }), "the page has not drawn, or is not Round 1").toContainText("Round 1", { timeout: 30_000 });
+    await expect(mine.getByRole("heading", { level: 1, name: /Round 1/ }), "the page has not drawn, or is not Round 1").toBeVisible({ timeout: 30_000 });
     const body = mine.locator("body");
     await expect(body).not.toContainText(DRAFT_TIME);
     await expect(body).not.toContainText(R2_TIME);

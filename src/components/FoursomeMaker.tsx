@@ -608,7 +608,7 @@ export function FoursomeMaker({
       return {
         ...publishes,
         state: "Not saved",
-        line: { says: saveState.published ? "Players still have the sheet you published. This draw is not saved." : "This draw is not saved, and players can’t see it yet." + replaces },
+        line: { says: (saveState.published ? "Players still have the sheet you published. This draw is not saved." : "This draw is not saved, and players can’t see it yet.") + replaces },
         second: saveState.published ? beside("Keep the sheet they have", () => setShowDrawControls(false)) : saveDoor ? null : beside(savePending && !publishing ? "Saving…" : "Save sheet", () => { setAtWork("save"); persist(false); }),
       };
     }
