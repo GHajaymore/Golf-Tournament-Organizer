@@ -1,0 +1,35 @@
+[
+ {
+  "what": "what stands under the card may grow shorter while its match is open: desktop, the page at its end",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "<div key={`said-${active.id}`} style={{ display: \"flow-root\" }} ref={(el) => { if (el) el.style.minHeight = `${el.offsetHeight}px`; }}>",
+  "to": "<div key={`said-${active.id}`} style={{ display: \"flow-root\" }}>",
+  "spec": "e2e/a-tap-while-the-match-card-moves.spec.ts",
+  "project": "desktop",
+  "grep": "the page at its end"
+ },
+ {
+  "what": "what stands under the card may grow shorter while its match is open: phone, the only hole taken back",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "<div key={`said-${active.id}`} style={{ display: \"flow-root\" }} ref={(el) => { if (el) el.style.minHeight = `${el.offsetHeight}px`; }}>",
+  "to": "<div key={`said-${active.id}`} style={{ display: \"flow-root\" }}>",
+  "spec": "e2e/a-tap-while-the-match-card-moves.spec.ts",
+  "project": "phone",
+  "grep": "the only hole taken back"
+ },
+ {
+  "what": "neither block under the card keeps its height: desktop, the page at its end",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "<div key={`said-${active.id}`} style={{ display: \"flow-root\" }} ref={(el) => { if (el) el.style.minHeight = `${el.offsetHeight}px`; }}>",
+  "to": "<div key={`said-${active.id}`} style={{ display: \"flow-root\" }}>",
+  "spec": "e2e/a-tap-while-the-match-card-moves.spec.ts",
+  "project": "desktop",
+  "also": [
+   {
+    "from": "<div key={`standing-${active.id}`} style={{ marginTop: 12 }} ref={(el) => { if (el) el.style.minHeight = `${el.offsetHeight}px`; }}>",
+    "to": "<div key={`standing-${active.id}`} style={{ marginTop: 12 }}>"
+   }
+  ],
+  "grep": "the page at its end"
+ }
+]
