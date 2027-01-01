@@ -99,7 +99,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
       archived={archived !== null}
       tabs={tabs.length > 1 ? <ScreenTabs label="Messages" tabs={strip} active={asked} /> : null}
     >
-      {asked === "announcements" ? <AnnouncementsPanel eventId={session.eventId} /> : await conversations()}
+      {asked === "announcements" ? <AnnouncementsPanel eventId={session.eventId} room /> : await conversations()}
     </MessagesRoom>
   );
 }

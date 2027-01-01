@@ -187,7 +187,7 @@ export function MessagesClient({
   mutedWords = "",
 }: {
   threads: ThreadListItem[];
-  composable: { key: string; label: string; kind: string }[];
+  composable: { key: string; label: string; kind: string; empty?: boolean }[];
   /** Everyone in the field, minus anyone who has turned direct messages off. */
   /** Who can be messaged: a name, and their entry in this tournament — never an address. */
   people: { name: string; id: string }[];
@@ -518,7 +518,8 @@ export function MessagesClient({
           isStaff={isStaff}
           initialTarget={composeTarget}
           mutedWords={mutedWords}
-          onOpen={(id) => {
+          onOpen={(id, line) => {
+            put({ at: id, line });
             setComposing(false);
             setOpenId(id);
           }}
@@ -530,7 +531,7 @@ export function MessagesClient({
       {!(dock && composing) && <div className="card elev-sm" style={{ gap: 0, padding: 0, overflow: "hidden" }}>
         {threads.length === 0 && (
           <p className="text-muted" style={{ fontSize: 14, margin: 0, padding: 16 }}>
-            No conversations yet — start one above.
+            {dock ? "No conversations yet." : "No conversations yet — start one above."}
           </p>
         )}
         {threads.map((t) => (
@@ -729,10 +730,10 @@ export function ComposePanel({
   initialTarget = "",
   mutedWords = "",
 }: {
-  composable: { key: string; label: string; kind: string }[];
+  composable: { key: string; label: string; kind: string; empty?: boolean }[];
   /** Who can be messaged: a name, and their entry in this tournament — never an address. */
   people: { name: string; id: string }[];
-  onOpen: (threadId: string) => void;
+  onOpen: (threadId: string, line: string) => void;
   /** The Dock's Cancel, in the room. */
   onCancel?: () => void;
   isStaff: boolean;
@@ -802,7 +803,7 @@ export function ComposePanel({
       // Opening a direct thread carries the first message with it, because the
       // membership that makes the thread visible does not exist until it has
       // been created.
-      const res = await answered<PostResult>(
+      const res = await answered<PostResult & { texted?: number; failed?: number }>(
         dock,
         () => (person ? startDirectThread([person], body) : alsoText && canText ? broadcastWithText(target, body) : sendTo(target, body, isStaff && (!dock || BROADCASTS.includes(kind)))),
         { not: "Not sent" },
@@ -812,7 +813,7 @@ export function ComposePanel({
         return;
       }
       setBody("");
-      if (res.threadId) onOpen(res.threadId);
+      if (res.threadId) onOpen(res.threadId, res.texted === undefined ? "" : `Sent in the app. Texts: ${res.texted} sent, ${res.failed ?? 0} failed.`);
     });
   };
 
@@ -884,6 +885,7 @@ export function ComposePanel({
         {audience.lead}
         <b>{audience.said}</b>
         {audience.detail ? ` ${audience.detail}` : "."}
+        {dock && !person && composable.find((c) => c.key === target)?.empty ? " Nobody is in it yet." : ""}
       </p>
       <textarea
         value={body}

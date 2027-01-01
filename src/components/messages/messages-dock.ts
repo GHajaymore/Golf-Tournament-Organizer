@@ -11,7 +11,6 @@ import type { RowSave } from "../room/RoomCard";
  */
 export interface DockWork {
   press?: DockPress;
-  /** The composer's Send, with Cancel beside it. */
   save?: RowSave;
   line?: DockLine;
 }

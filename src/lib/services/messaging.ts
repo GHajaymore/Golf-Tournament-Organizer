@@ -857,8 +857,8 @@ export async function unreadTotal(ctx: MembershipContext): Promise<number> {
  */
 export async function composableScopes(
   ctx: MembershipContext,
-): Promise<{ key: ScopeKey; label: string; kind: ScopeKind }[]> {
-  const out: { key: ScopeKey; label: string; kind: ScopeKind }[] = [];
+): Promise<{ key: ScopeKey; label: string; kind: ScopeKind; empty?: boolean }[]> {
+  const out: { key: ScopeKey; label: string; kind: ScopeKind; empty?: boolean }[] = [];
   const keys = visibleScopes(ctx).filter((k) => canPostToScope(ctx, k));
 
   const [groups, stages, teams] = await Promise.all([
@@ -868,7 +868,7 @@ export async function composableScopes(
     // the round name prefixed with the word "Flight" by the label builder.
     prisma.group.findMany({
       where: { eventId: ctx.eventId, isCarrier: false },
-      select: { id: true, name: true },
+      select: { id: true, name: true, _count: { select: { players: { where: { status: "confirmed" } } } } },
       // In order, because an unnamed flight is called by its position.
       orderBy: { position: "asc" },
     }),
@@ -877,7 +877,7 @@ export async function composableScopes(
       select: { id: true, type: true, description: true, position: true },
       orderBy: { position: "asc" },
     }),
-    prisma.team.findMany({ where: { eventId: ctx.eventId }, select: { id: true, name: true } }),
+    prisma.team.findMany({ where: { eventId: ctx.eventId }, select: { id: true, name: true, _count: { select: { members: true } } } }),
   ]);
   // What every board calls the flight — `flightLabel`. This printed "Flight "
   // + the name, so a flight the club named "Seniors" was "Flight Seniors".
@@ -933,15 +933,15 @@ export async function composableScopes(
    */
   if (ctx.role === "admin" || ctx.role === "assistant") {
     const seen = new Set(out.map((o) => o.key));
-    const add = (kind: ScopeKind, id: string, label: string) => {
+    const add = (kind: ScopeKind, id: string, label: string, empty?: boolean) => {
       const key = scopeKey(kind, id);
       if (seen.has(key)) return;
       seen.add(key);
-      out.push({ key, label, kind });
+      out.push({ key, label, kind, empty });
     };
-    for (const g of groups) add("flight", g.id, groupName.get(g.id) ?? "Flight");
+    for (const g of groups) add("flight", g.id, groupName.get(g.id) ?? "Flight", g._count.players === 0);
     for (const s of stages) add("round", s.id, stageName.get(s.id) ?? "Round");
-    for (const t of teams) add("team", t.id, t.name);
+    for (const t of teams) add("team", t.id, t.name, t._count.members === 0);
   }
 
   return out;

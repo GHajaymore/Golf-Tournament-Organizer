@@ -513,6 +513,18 @@ describe("what an organizer can compose to", () => {
     expect(flights).toContain("Flight B");
   });
 
+  it("says which flight has nobody in it yet, and only that one", async () => {
+    const admin = (await ctxFor("olive", "admin"))!;
+    const nobody = await prisma.group.create({ data: { eventId, name: "C", position: 2 } });
+    try {
+      const flights = (await composableScopes(admin)).filter((s) => s.kind === "flight");
+      expect(flights.filter((s) => s.empty).map((s) => s.key)).toEqual([scopeKey("flight", nobody.id)]);
+      expect(flights).toHaveLength(3);
+    } finally {
+      await prisma.group.delete({ where: { id: nobody.id } });
+    }
+  });
+
   it("offers players-only alongside the whole tournament", async () => {
     const admin = (await ctxFor("olive", "admin"))!;
     const kinds = (await composableScopes(admin)).map((s) => s.kind);

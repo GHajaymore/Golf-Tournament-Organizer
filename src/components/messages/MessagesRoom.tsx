@@ -11,7 +11,6 @@ import "../room/room.css";
  * (`MessagesClient`, `AnnouncementsPanel`); they hand their press up (`messages-dock.ts`). Mounted by `messages/page.tsx` and nowhere else.
  */
 export function MessagesRoom({ event, first, archived, tabs, children }: {
-  /** Over the title: whose players will read this. */
   event: string;
   /** The press the Dock is drawn with before the page is live, so nothing moves when it is. */
   first: string;

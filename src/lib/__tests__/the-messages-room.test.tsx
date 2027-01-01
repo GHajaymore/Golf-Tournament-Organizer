@@ -446,6 +446,45 @@ describe("the room's other presses fail in words too", () => {
   });
 });
 
+describe("what the room says that today's screen does not", () => {
+  const choose = (key: string) => on.fire(on.find("the groups", (n) => n.props["aria-label"] === "Send to a group"), "onChange", { target: { value: key } });
+
+  it("a flight nobody is in yet is said to be empty, beside who it is going to; one with players is not", async () => {
+    await draw(inTheRoom(talk()));
+    await press("New message");
+    choose("flight:a");
+    expect(on.text()).toContain("Going to everyone in Flight A.");
+    expect(on.text()).not.toContain("Nobody is in it yet.");
+    choose("flight:b");
+    expect(on.text()).toContain("Going to everyone in Flight B. Nobody is in it yet.");
+  });
+
+  it("a message sent as a text too: how many texts went and how many failed, until the conversation is left", async () => {
+    await draw(inTheRoom(talk()));
+    await press("New message");
+    type("zz play is delayed");
+    on.fire(on.find("the text box to tick", (n) => n.props.type === "checkbox"), "onChange", { target: { checked: true } });
+    await press("Send + text");
+    expect(club.doors).toEqual(["broadcastWithText"]);
+    expect(dock()).toMatch(/Sent in the app\. Texts: 12 sent, 2 failed\.Send$/);
+    await press(/Back$/);
+    await press(/^Everyone in this tournament/);
+    expect(dock()).toBe("Send");
+  });
+
+  it("with no conversation it does not point above itself; today's screen does, where its press is", async () => {
+    club.threads = {};
+    await draw(inTheRoom(talk()));
+    expect(on.text()).toContain("No conversations yet.");
+    on.close();
+    await draw(talk());
+    expect(on.text()).toContain("No conversations yet — start one above.");
+    await press(/New message$/);
+    on.fire(on.find("the groups", (n) => n.props["aria-label"] === "Send to a group"), "onChange", { target: { value: "flight:b" } });
+    expect(on.text()).not.toContain("Nobody is in it yet.");
+  });
+});
+
 describe("with the room off, today's screen", () => {
   it("keeps its own buttons where they were, and has no Dock and no mark", async () => {
     await draw(talk());
