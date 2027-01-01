@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
-import { openCourses, courseLine, openCourse, pressTheFoot, coursesDock } from "./console/courses";
+import { openCourses, courseLine, openCourse, pressTheFoot, coursesDock, confirmRemove } from "./console/courses";
 import { live } from "./live";
 import { CARD_PARS, centre, dropClub, gotoStages, makeClub, makeEvent, openCustomize, openRound, signIn } from "./rounds-fixture";
 
@@ -214,7 +214,7 @@ test.describe("@redesign", () => {
 
     await again.getByRole("button", { name: "Remove", exact: true }).click();
     expect(await storedHere(), "one press removed a course without asking").not.toBeNull();
-    await again.getByRole("button", { name: "Remove the course" }).click();
+    await confirmRemove(page);
     await expect.poll(storedHere, { timeout: 20_000, message: "the course was not removed" }).toBeNull();
     await expect(listed(), "the removed course does not keep its line").toContainText("Removed", { timeout: 20_000 });
     expect(errors, "a screen threw").toEqual([]);

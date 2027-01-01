@@ -254,9 +254,12 @@ export function CourseLibrary({
   const [pending, startTransition] = useTransition();
   /** The room only: the course whose line is open, the card this desk has just verified, and a line asked for over an unsaved form. */
   const [openId, setOpenId] = useState<string | null>(opened?.id ?? null);
-  const [verifiedHere, setVerifiedHere] = useState<string | null>(null);
+  const [verifiedHereId, setVerifiedHereId] = useState<string | null>(null);
   const verifiedAt = useRef(0);
   const openedAt = useRef(0);
+  /** The lines opened since the page was: each stays drawn, out of sight, so tees being typed in one are there when it is opened again. */
+  const wasOpen = useRef(new Set(openId ? [openId] : []));
+  const askedAt = useRef(0);
   const [blocked, setBlocked] = useState(false);
   /** What a press that threw says: the club's own screen needs no event open, the event's does. */
   const lost = { anyEventOpen: !eventPick };
@@ -451,8 +454,8 @@ export function CourseLibrary({
       const unfinished = notFinishedWords(res, "Save course");
       // The card stays open while there is work left: the same press finishes it.
       if (unfinished) {
-        setError(unfinished);
-        setNotice(left);
+        setError(room ? [unfinished, left].filter(Boolean).join(" ") : unfinished);
+        setNotice(room ? "" : left);
         return;
       }
       // A half of the card another screen changed, which this press did not send, is kept and said (Q1); "Saved." is said once.
@@ -497,8 +500,8 @@ export function CourseLibrary({
       const left = [leftAsTheyWereWords(res), ...(res.gamesMoved ?? [])].filter(Boolean).join(" ");
       const unfinished = notFinishedWords(res, "Take the directory’s card");
       if (unfinished) {
-        setError(unfinished);
-        setNotice(left);
+        setError(room ? [unfinished, left].filter(Boolean).join(" ") : unfinished);
+        setNotice(room ? "" : left);
         return;
       }
       // Reading the differences hole by hole and accepting them IS checking
@@ -785,6 +788,11 @@ export function CourseLibrary({
     </div>
   );
   const form = adding || editing !== null;
+  const remove = (c: ClubCourse) =>
+    startTransition(async () => {
+      const res = await inWords(() => deleteClubCourse(c.id), lost);
+      if (!res.ok) setError(res.error ?? "Couldn't remove the course.");
+    });
   const checkSource = (c: ClubCourse) =>
     startTransition(async () => {
       setCheck(null);
@@ -804,16 +812,12 @@ export function CourseLibrary({
         shown: res.shown,
       });
     });
-  const remove = (c: ClubCourse) =>
-    startTransition(async () => {
-      const res = await inWords(() => deleteClubCourse(c.id), lost);
-      if (!res.ok) setError(res.error ?? "Couldn't remove the course.");
-    });
   const openLine = (id: string) => {
-    if (form) return setBlocked(true);
-    // A second tap on Change does not shut the line the first one opened.
-    if (openId === id && Date.now() - openedAt.current < NEW_ACT_MS) return;
+    if (form || searching || pasting) return setBlocked(true);
+    // No Change is taken within a second of the last: the second tap neither shuts the line nor opens the one that came under it.
+    if (Date.now() - openedAt.current < NEW_ACT_MS) return;
     openedAt.current = Date.now();
+    wasOpen.current.add(id);
     setError("");
     setNotice("");
     setCheck(null);
@@ -822,23 +826,22 @@ export function CourseLibrary({
   };
   const verify = (c: ClubCourse, on: boolean) => {
     // Today's screen, where Unverify comes under the finger that verified: a second tap takes nothing for a second. The room has no such place.
-    if (!room && !on && verifiedHere === c.id && Date.now() - verifiedAt.current < NEW_ACT_MS) return;
+    if (!room && !on && verifiedHereId === c.id && Date.now() - verifiedAt.current < NEW_ACT_MS) return;
     startTransition(async () => {
       setError("");
       const res = await inWords(() => (on ? verifyCourseCard(c.id) : unverifyCourseCard(c.id)), lost);
       if (!res.ok) return setError(res.error ?? "Couldn't change the card's status.");
       verifiedAt.current = Date.now();
-      setVerifiedHere(on ? c.id : null);
+      setVerifiedHereId(on ? c.id : null);
     });
   };
-  /** ONE COURSE, OPEN (page 84): its tees, its card, then the presses; Remove last and alone, and not drawn while the directory's answer stands over it. */
-  const openCourse = (c: ClubCourse) => {
-    if (editing === c.id) return formBox;
+  /** ONE COURSE, OPEN (page 84): its tees, its card, then the presses; Remove last and alone, and not drawn while the directory's answer stands over it. Out of sight, never gone, while its card's form stands over it. */
+  const openCourse = (c: ClubCourse, explainer: ReactNode) => {
     const answered = check?.courseId === c.id;
     return (
-      <>
+      <div hidden={editing === c.id}>
         <TeeEditor courseId={c.id} tees={c.tees} canEdit={canEdit} cardPars={c.pars.length > 0 ? c.pars : null} defaultOpen />
-        <PlaysExplainer />
+        {explainer}
         {c.pars.length > 0 && (
           <p data-card-read="">
             Par {c.pars.join(" ")}
@@ -850,7 +853,7 @@ export function CourseLibrary({
             <button type="button" className="btn btn-secondary" disabled={pending} onClick={() => openEdit(c)}>Edit the card</button>
             {/* Once pressed this place is words: "Unverify" never comes under the finger that verified (6.1). */}
             {c.verified ? (
-              <span data-verified="">Verified by {verifiedHere === c.id ? "you" : c.verifiedBy || "the club"}</span>
+              <span data-verified="">Verified by {verifiedHereId === c.id ? "you" : c.verifiedBy || "the club"}</span>
             ) : (
               <button type="button" className="btn btn-secondary" disabled={pending} onClick={() => verify(c, true)}>Verify card</button>
             )}
@@ -859,17 +862,22 @@ export function CourseLibrary({
             )}
           </div>
         )}
-        {!c.verified && <p className="text-muted">Verify it once it matches the printed card, the stroke index above all: a wrong one sends handicap shots to the wrong holes.</p>}
+        {!canEdit && c.verified && c.verifiedBy && <p className="text-muted">Card checked by {c.verifiedBy}</p>}
+        {canEdit && isDirectorySource(c.sourceUrl) && <p className="text-muted"><b>Check source</b> asks the directory whether an imported card has changed. It never writes: you see what differs and decide.</p>}
+        {!c.verified && <p className="text-muted">{c.sourceUrl && `Imported from ${c.sourceUrl} — nobody has checked it against the real card. `}Verify it once it matches the printed card, the stroke index above all: a wrong one sends handicap shots to the wrong holes.</p>}
         {answered && checkBox}
         {canEdit && !answered && (
           <div className="r-course-foot">
-            <ConfirmButton className="btn btn-secondary" label="Remove" title="Remove this course" confirmLabel="Remove the course" note={REMOVE_NOTE} disabled={pending} onConfirm={() => remove(c)} />
-            {c.verified && <button type="button" className="btn btn-ghost" disabled={pending} onClick={() => verify(c, false)}>Take the check off</button>}
+            {/* "Remove the course" comes up where Remove stood, so for a second it takes nothing: two taps on Remove remove no course. */}
+            <ConfirmButton confirmLabel="Remove the course" note={REMOVE_NOTE} disabled={pending} onConfirm={() => { if (Date.now() - askedAt.current >= NEW_ACT_MS) remove(c); }}
+              rest={(ask) => <button type="button" className="btn btn-secondary" disabled={pending} onClick={() => { askedAt.current = Date.now(); ask(); }}><Icon name="trash" /> Remove</button>} />
+            {c.verified && <button type="button" className="btn btn-ghost" disabled={pending} onClick={() => verify(c, false)}>Mark as unverified</button>}
           </div>
         )}
-      </>
+      </div>
     );
   };
+  const plays = <PlaysExplainer />;
   // A course added comes in at its place once nothing is open; a removed one keeps its line under the one it stood under (6.2, 6.3).
   const placeOf = new Map(courses.map((c, i) => [c.id, i]));
   let last = -1;
@@ -925,9 +933,9 @@ export function CourseLibrary({
                     )}
                   </td>
                 </tr>
-                {openId === c.id && !gone && (
-                  <tr>
-                    <td colSpan={2} className="r-course-open">{openCourse(c)}</td>
+                {(openId === c.id || wasOpen.current.has(c.id)) && !gone && (
+                  <tr hidden={openId !== c.id}>
+                    <td colSpan={2} className={openId === c.id ? "r-course-open" : undefined}>{editing === c.id && formBox}{openCourse(c, plays)}</td>
                   </tr>
                 )}
               </Fragment>
@@ -1121,7 +1129,7 @@ export function CourseLibrary({
           </table>
           {/* Once, under the whole library — see `PlaysExplainer`. Per course
               it was the same paragraph repeated for every venue the club has. */}
-          <PlaysExplainer />
+          {plays}
         </div>
       )}
 
@@ -1186,7 +1194,7 @@ export function CourseLibrary({
               cardNote: c.cardNote,
             }))}
             value={homeCourseId ?? ""}
-            disabled={pending}
+            disabled={pending || (Boolean(room) && open)}
             noneLabel="None — choose per tournament"
             searchDirectory
             hint="applies to new tournaments; existing ones keep their venues"
@@ -1295,7 +1303,7 @@ export function CourseLibrary({
       ? null
       : form
         ? { label: editing ? "Save course" : "Add course", act: "save", busy: pending ? "Saving…" : null, off: !name.trim(), problem: error && !saysChangedElsewhere(error) ? error : null, onPress: () => save() }
-        : { label: "Add a course", act: "add", problem: error || null, onPress: () => { setError(""); setNotice(""); setCheck(null); setSearching(true); } };
+        : { label: "Add a course", act: "add", problem: error || null, onPress: () => { setError(""); setNotice(""); setCheck(null); setOpenId(null); setSearching(true); } };
   return room({
     totals: `${courses.length} course${courses.length === 1 ? "" : "s"}`,
     line: asks ? "Answer the question first." : form ? notice || name.trim() : open ? "" : notice,

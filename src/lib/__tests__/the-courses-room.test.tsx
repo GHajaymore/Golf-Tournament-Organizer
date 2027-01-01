@@ -167,8 +167,8 @@ describe("what could move under a finger (section 6)", () => {
     expect(presses.all().filter((n) => n.nodeName === "BUTTON").map(said)).toEqual(["Edit the card"]);
     // Taking the check off is a press of its own, at the foot of the course, after Remove: nothing comes under Remove when it goes.
     const foot = on.find("the course's foot", (n) => n.props.className === "r-course-foot");
-    expect(foot.all().filter((n) => n.nodeName === "BUTTON").map(said)).toEqual(["Remove", "Take the check off"]);
-    await press(button("Take the check off"));
+    expect(foot.all().filter((n) => n.nodeName === "BUTTON").map(said)).toEqual(["Remove", "Mark as unverified"]);
+    await press(button("Mark as unverified"));
     expect(doorsKnocked().at(-1)).toBe("unverifyCourseCard");
   });
 
@@ -189,6 +189,8 @@ describe("what could move under a finger (section 6)", () => {
     await press(change("zz Ash Vale"));
     await press(button("Remove", openCourse()));
     expect(doorsKnocked(), "one press removed a course without asking").toEqual([]);
+    // Read first: the confirmation takes nothing for a second (PE 4, below).
+    await overASecond();
     await press(button("Remove the course"));
     expect(club.doors).toEqual([["deleteClubCourse", ASH.id]]);
     await show({ courses: [HEATH, MOOR] });
@@ -232,6 +234,113 @@ describe("what could move under a finger (section 6)", () => {
     await overASecond();
     await press(change("zz Heath Park"));
     expect(there((n) => n.props.className === "r-course-open")).toHaveLength(0);
+  });
+
+  it("PE 5: a tap on another course's Change within a second of the last opens nothing; a second later it opens that course", async () => {
+    await draw(room());
+    await press(change("zz Heath Park"));
+    // The list moved under the finger, and the second tap came down on the next line's Change.
+    await press(change("zz Moor End"));
+    const opened = () => ["zz Ash Vale", "zz Heath Park", "zz Moor End"].filter((name) => change(name).props["aria-expanded"] === true);
+    expect(opened(), "the second tap opened a course nobody chose").toEqual(["zz Heath Park"]);
+    await overASecond();
+    await press(change("zz Moor End"));
+    expect(opened()).toEqual(["zz Moor End"]);
+  });
+
+  it("PE 4: Remove tapped twice removes nothing, the confirmation having come up under the finger; asked again and read, it removes", async () => {
+    await draw(room());
+    await press(change("zz Ash Vale"));
+    await press(button("Remove", openCourse()));
+    // The second tap of the two, on "Remove the course" where Remove stood.
+    await press(button("Remove the course"));
+    expect(club.doors, "two taps on Remove removed the course").toEqual([]);
+    expect(lineOf("zz Ash Vale").textContent, "the course is said to be removed").not.toContain("Removed");
+    await press(button("Remove", openCourse()));
+    await overASecond();
+    await press(button("Remove the course"));
+    expect(club.doors).toEqual([["deleteClubCourse", ASH.id]]);
+  });
+
+  it("PE 1: tees being typed in a course are still there after another line is opened, and after Edit the card and its Cancel", async () => {
+    await draw(room());
+    await press(change("zz Heath Park"));
+    await press(button("Add tees", openCourse()));
+    /** The Name box of a set of tees being typed, wherever one is drawn. */
+    const teeNames = () => there((n) => n.nodeName === "INPUT" && n.props.placeholder === "Blue");
+    expect(teeNames(), "CONTROL: Add tees opened no boxes").toHaveLength(1);
+    type(teeNames()[0], "zz Yellow");
+    await overASecond();
+    await press(change("zz Ash Vale"));
+    expect(openCourse().textContent, "CONTROL: the other course did not open").toContain("Remove");
+    expect(there((n) => n.nodeName === "TR" && n.props.hidden === true), "the line that was shut is still on the screen beside the open one").toHaveLength(1);
+    expect(openCourse().all().filter((n) => teeNames().includes(n)), "the tees being typed are drawn in another course").toHaveLength(0);
+    await overASecond();
+    await press(change("zz Heath Park"));
+    expect(openCourse().all().filter((n) => teeNames().includes(n)).map((b) => b.props.value), "the tees being typed were lost when another line opened").toEqual(["zz Yellow"]);
+    // The card's form stands over the course's parts, and goes again.
+    await press(button("Edit the card", openCourse()));
+    expect(holeBoxes(), "CONTROL: the card's form did not open").toHaveLength(54);
+    await press(button("Cancel", dock()));
+    expect(openCourse().all().filter((n) => teeNames().includes(n)).map((b) => b.props.value), "the tees being typed were lost when the card's form opened").toEqual(["zz Yellow"]);
+    expect(club.doors, "nothing was pressed that saves").toEqual([]);
+  });
+
+  it("PE 2: Add a course shuts the open course, so no card's form opens beside the look-up, where the foot has no Save", async () => {
+    await draw(room());
+    await press(change("zz Heath Park"));
+    await press(button("Add a course", dock()));
+    expect(there((n) => n.hasAttribute("data-panel")), "CONTROL: the look-up did not open").toHaveLength(1);
+    expect(there((n) => n.props.className === "r-course-open"), "a course is still open beside the look-up: its Edit the card opens a form with no Save").toHaveLength(0);
+    expect(there((n) => n.nodeName === "TR" && n.props.hidden === false), "a course's parts are in sight beside the look-up").toHaveLength(0);
+    // Every form this screen can draw from here has its press in the foot.
+    await press(button("Type it in"));
+    expect(holeBoxes()).toHaveLength(54);
+    expect(dock().all().filter((n) => n.nodeName === "BUTTON").map(said)).toEqual(["Cancel", "Add course"]);
+  });
+
+  it("PE 3: while the look-up or Paste a card is open no course opens and the home course takes no change, so nothing can be refused unsaid", async () => {
+    await draw(room());
+    const home = () => on.find("the home course box", (n) => n.nodeName === "INPUT" && String(n.props.id).endsWith("-course"));
+    expect(home().props.disabled, "CONTROL: the home course takes no change with nothing open").toBe(false);
+    await press(button("Add a course", dock()));
+    await press(change("zz Heath Park"));
+    expect(there((n) => n.props.className === "r-course-open"), "a course opened beside the look-up, where the foot says no refusal").toHaveLength(0);
+    expect(dock().textContent).toContain(BLOCKED_LINE);
+    expect(home().props.disabled, "the home course can be changed beside the look-up, where the foot says no refusal").toBe(true);
+    await press(button("Paste a card"));
+    await press(change("zz Heath Park"));
+    expect(there((n) => n.props.className === "r-course-open"), "a course opened beside Paste a card").toHaveLength(0);
+    // Shut, a course opens again, and what it is refused is said in the foot (6.5).
+    await press(button("Cancel", dock()));
+    await press(change("zz Heath Park"));
+    club.next.push({ ok: false, error: "zz A course with scores cannot be removed." });
+    await press(button("Remove", openCourse()));
+    await overASecond();
+    await press(button("Remove the course"));
+    expect(dock().textContent).toContain("zz A course with scores cannot be removed.");
+  });
+
+  it("PE 6: work left after a save, and what it left as it was, are both said over the foot's press", async () => {
+    await draw(room());
+    await press(change("zz Heath Park"));
+    await press(button("Edit the card", openCourse()));
+    club.next.push({ ok: true, notFinished: ["zz Spring Medal"], gamesMoved: ["zz The skins of zz Spring Medal are on the new card."] });
+    await press(button("Save course", dock()));
+    expect(dock().textContent).toContain("Press Save course again to finish it.");
+    expect(dock().textContent, "what the save moved is not said where a person reads (the foot drops its line for a refusal)").toContain("zz The skins of zz Spring Medal are on the new card.");
+  });
+
+  it("PE 7: a course from the directory says what Check source does and where an unverified card came from; a reader is told who checked a card", async () => {
+    const listed = { ...HEATH, source: "imported", sourceUrl: directorySourceUrl("zz-1") };
+    await draw(room({ courses: [ASH, listed, MOOR] }));
+    await press(change("zz Heath Park"));
+    expect(openCourse().textContent).toContain("Check source asks the directory whether an imported card has changed. It never writes: you see what differs and decide.");
+    expect(openCourse().textContent).toContain(`Imported from ${listed.sourceUrl}`);
+    on.close();
+    await draw(room({ canEdit: false }));
+    await press(on.find("Open zz Moor End", (n) => n.getAttribute("aria-label") === "Open zz Moor End"));
+    expect(openCourse().textContent).toContain("Card checked by zz Wren");
   });
 
   it("somebody who may not change courses, sent here for one course: its line is open to read, with no boxes and nothing at the foot", async () => {

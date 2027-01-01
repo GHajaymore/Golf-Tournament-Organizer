@@ -3,7 +3,7 @@ import { prisma, makeClub, dropClub, makeEvent, signIn, type Club } from "./roun
 import { watchPageErrors } from "./page-errors";
 import { expectFitsAt320 } from "./overflow";
 import { middleOf, saidOf, savesOf, settled, stand, standsAt } from "./remembered-spot";
-import { openCourses, library, coursesDock, courseLine, openCourse, pressTheFoot, backLink } from "./console/courses";
+import { openCourses, library, coursesDock, courseLine, openCourse, pressTheFoot, backLink, confirmRemove } from "./console/courses";
 
 /**
  * THE COURSES ROOM, USED AS A SECRETARY USES IT (the UI/UX Lead's page 84, section 7, 1 Jan 2027; behind the Courses room's switch).
@@ -17,6 +17,8 @@ import { openCourses, library, coursesDock, courseLine, openCourse, pressTheFoot
  *   5. a course with a scored card asks its question in the card, and the foot has no press until it is answered
  *   6. sent from Score entry for one course: that course is open on its card, and Back goes there
  *   9. thirty courses with names of sixty letters, at 320
+ *   PE 1. tees being typed in a course stay when another line is opened, and when its card's form opens over them (the second read)
+ *   PE 4. Remove tapped twice on the same spot removes nothing: its confirmation comes up under the finger and rests for a second
  *
  * Every test signs in with no event open but row 6: the room needs a club, not an event (row 10). Today's screen (Tournament details)
  * is `courses-today.spec.ts`. Clubs are `zz-courses-room-…`, names invented, dropped in a `finally`.
@@ -95,7 +97,7 @@ test.describe("@redesign the Courses room", () => {
       await settled(page, saves, "the tap on the same spot");
       expect(await verified(club), `a tap on the spot of Verify card took the check off, or checked another card (it held ${saidOf(there)})`).toEqual([three[0]]);
       // Taking the check off is a press of its own, at the foot of the course.
-      await expect(open.getByRole("button", { name: "Take the check off", exact: true })).toBeVisible();
+      await expect(open.getByRole("button", { name: "Mark as unverified", exact: true })).toBeVisible();
       await expect(open.getByRole("button", { name: "Unverify" }), "Unverify is back").toHaveCount(0);
 
       await page.reload();
@@ -121,6 +123,8 @@ test.describe("@redesign the Courses room", () => {
       await expect(sure, "CONTROL: Remove did not ask before removing").toHaveCount(1);
       expect(await kept(club), "one press removed a course without asking").toEqual(three);
       const spot = await middleOf(sure);
+      // Read first: it came up where Remove stood, and takes nothing for a second (PE 4).
+      await page.waitForTimeout(1_200);
       await page.mouse.click(spot.x, spot.y);
       await expect.poll(() => kept(club), { timeout: 20_000, message: "CONTROL: the first course was not removed" }).toEqual(three.slice(1));
       await settled(page, saves, "the removal");
@@ -136,6 +140,71 @@ test.describe("@redesign the Courses room", () => {
       await page.reload();
       await expect(courseLine(page, three[1]), "the courses left are not listed after a reload").toBeVisible({ timeout: 20_000 });
       await expect(library(page).locator("tr[data-course-line]"), "the removed line is still there once the page is opened again").toHaveCount(2);
+    });
+  });
+
+  test("PE 4: Remove tapped twice on the same spot removes nothing; asked again and read, it removes", async ({ page, context, baseURL }, testInfo) => {
+    test.setTimeout(180_000);
+    await atTheDesk("twice", { page }, testInfo, async ({ club, three }) => {
+      await context.addCookies([{ name: "ng_session", value: club.session, url: baseURL! }]);
+      const saves = savesOf(page);
+      await openCourses(page);
+      const open = await openCourse(page, three[0]);
+      const bin = open.getByRole("button", { name: "Remove", exact: true });
+      await stand(page, bin);
+      const spot = await middleOf(bin);
+      // A double tap: the second comes down on whatever the first put there.
+      await page.mouse.click(spot.x, spot.y);
+      await page.mouse.click(spot.x, spot.y);
+      await settled(page, saves, "the two taps on Remove");
+      expect(await kept(club), "two taps on Remove removed the course").toEqual(three);
+      // The confirmation took the second tap and went: had the tap missed it, it would still be asking, and this row would prove nothing.
+      await expect(bin, "the second tap did not come down on the confirmation: at this size the row proves nothing").toBeVisible();
+      await expect(courseLine(page, three[0]).getByRole("button"), "the course's line is no longer a course's line").toHaveCount(1);
+
+      // CONTROL: asked again and read for a second, it removes.
+      await bin.click();
+      await confirmRemove(page);
+      await expect.poll(() => kept(club), { timeout: 20_000, message: "CONTROL: Remove, read and confirmed, did not remove the course" }).toEqual(three.slice(1));
+      await expect(courseLine(page, three[0]), "the removed course does not keep its line").toContainText("Removed", { timeout: 20_000 });
+    });
+  });
+
+  test("PE 1: tees being typed in a course are still there after another line is opened, and after Edit the card and its Cancel; then they are saved", async ({ page, context, baseURL }, testInfo) => {
+    test.setTimeout(180_000);
+    await atTheDesk("tees", { page }, testInfo, async ({ club, three }) => {
+      await context.addCookies([{ name: "ng_session", value: club.session, url: baseURL! }]);
+      await openCourses(page);
+      const open = await openCourse(page, three[0]);
+      await open.getByRole("button", { name: "Add tees" }).click();
+      const name = open.getByRole("textbox", { name: "Name", exact: true });
+      const rating = open.getByRole("textbox", { name: "Course Rating", exact: true });
+      await name.fill("Yellow");
+      await rating.fill("71.4");
+      await open.getByRole("textbox", { name: "Slope", exact: true }).fill("128");
+
+      // Another course is opened: the first shuts, and its boxes are out of sight.
+      await openCourse(page, three[1]);
+      await expect(courseLine(page, three[0]).getByRole("button"), "CONTROL: the first course is still open beside the second").toHaveAttribute("aria-expanded", "false");
+      await expect(open.getByRole("button", { name: "Edit the card", exact: true }), "CONTROL: the second course did not open").toBeVisible();
+      await expect(name, "the tees being typed in the first course are in sight in the second").toHaveCount(0);
+
+      await openCourse(page, three[0]);
+      await expect(name, "the tees being typed were lost when another line opened").toHaveValue("Yellow");
+      await expect(rating, "the rating being typed was lost when another line opened").toHaveValue("71.4");
+
+      // The card's form stands over the course's parts, and goes again.
+      await open.getByRole("button", { name: "Edit the card", exact: true }).click();
+      await expect(open.getByRole("textbox", { name: "Course name" }), "CONTROL: the card's form did not open").toHaveValue(three[0]);
+      await coursesDock(page).getByRole("button", { name: "Cancel", exact: true }).click();
+      await expect(name, "the tees being typed were lost when the card's form opened").toHaveValue("Yellow");
+      await expect(rating, "the rating being typed was lost when the card's form opened").toHaveValue("71.4");
+
+      // And they are the club's once saved.
+      await open.getByRole("button", { name: "Save tees", exact: true }).click();
+      await expect
+        .poll(async () => (await prisma.tee.findMany({ where: { course: { organizationId: club.orgId, name: three[0] } }, select: { name: true, courseRating: true, slopeRating: true } })).map((t) => [t.name, t.courseRating, t.slopeRating]), { timeout: 20_000, message: "the tees typed were not stored" })
+        .toEqual([["Yellow", 71.4, 128]]);
     });
   });
 

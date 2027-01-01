@@ -2,7 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 import { consoleUrl } from "../../src/lib/console-url";
 import { live } from "../live";
-import { SCREENS_BUILT } from "./index";
+import { SCREENS_BUILT, openDisclosure } from "./index";
 
 /**
  * THE CLUB'S COURSES ROOM (R2; page 84), as a person uses it: `/courses`, reached while it is only previewed. One card: a line for
@@ -31,14 +31,28 @@ export const coursesDock = (page: Page): Locator => page.locator("[data-courses-
 /** A course's line in the list, by its name. */
 export const courseLine = (page: Page, name: string): Locator => library(page).locator("tr[data-course-line]").filter({ hasText: name }).first();
 
-/** Opens a course's line (Change; Open for somebody who only reads) where it is shut, and returns what it holds. One is open at a time. */
+/**
+ * Opens a course's line (Change; Open for somebody who only reads) where it is shut, and returns what it holds. One is open at a time.
+ * No Change is taken within a second of the last, so the one opener presses until the line says it is open, as a person does.
+ */
 export async function openCourse(page: Page, name: string): Promise<Locator> {
   const press = courseLine(page, name).getByRole("button");
   await live(press, `the press on ${name}'s line`);
-  if ((await press.getAttribute("aria-expanded")) !== "true") await press.click();
+  await openDisclosure(press);
   const open = library(page).locator("td.r-course-open");
   await expect(open, `${name} did not open`).toBeVisible();
   return open;
+}
+
+/**
+ * Confirms the removal Remove has just asked for in the open course. "Remove the course" comes up where Remove stood, so for a second
+ * it takes nothing; a person reads it first, and so does this.
+ */
+export async function confirmRemove(page: Page): Promise<void> {
+  const sure = library(page).getByRole("button", { name: "Remove the course", exact: true });
+  await expect(sure, "Remove did not ask before removing").toBeVisible();
+  await page.waitForTimeout(1_200);
+  await sure.click();
 }
 
 /** Presses the foot's press by its words, once it takes a press: for a second after it becomes another act it takes nothing. */
