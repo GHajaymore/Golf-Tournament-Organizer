@@ -1,0 +1,20 @@
+[
+  {
+    "what": "the next name moves up under the finger once somebody is ticked in",
+    "file": "src/components/TickIn.tsx",
+    "from": "  const places = late.length > 0 ? [...held, ...late] : held;",
+    "to": "  const places = asking;",
+    "spec": "e2e/prizes-two-taps.spec.ts",
+    "project": "phone",
+    "grep": "three asked to join a skins pot, the first one's tick-in tapped, and the same spot again after its answer: one is in"
+  },
+  {
+    "what": "a place narrower than the control that stood there, so the names beside it close up",
+    "file": "src/components/TickIn.tsx",
+    "from": "              <span aria-hidden style={{ ...ONE_CELL, visibility: \"hidden\" }}>{tickIn(p.name)}</span>",
+    "to": "              <span aria-hidden style={{ ...ONE_CELL, visibility: \"hidden\" }}></span>",
+    "unit": [
+      "src/lib/__tests__/those-ticked-in-keep-their-place.test.tsx"
+    ]
+  }
+]
