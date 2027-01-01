@@ -208,6 +208,7 @@ test("the strip of holes: one spot tapped three times, 250 ms apart, walks three
 
 test("setting up an event by a few questions: Next, and Next again 250 ms later on the same spot, moves on two questions", async ({ page, context, baseURL, hasTouch }, testInfo) => {
   test.skip(testInfo.project.name === "desktop", "a laptop shows every question on one screen, with no Next");
+  test.skip(testInfo.project.name === "small-phone", "at 320 no two questions running leave Next on one spot (measured 1 Jan 2027), so there is no second tap to lose");
   test.setTimeout(150_000);
   await context.addCookies([{ name: "ng_session", value: newClub.session, url: baseURL! }]);
   await page.goto(`/choose?stay=1&bust=${Date.now()}`);
