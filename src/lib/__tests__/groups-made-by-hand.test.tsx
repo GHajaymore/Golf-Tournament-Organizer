@@ -344,6 +344,19 @@ describe("By hand, where it is offered", () => {
     expect(made()).toBe(1);
   });
 
+  it("the last of a drawn sheet put in by hand: the sheet's own groups take the board's place, and their presses wait a second", async () => {
+    const all = { savedStart: "tee", savedByHand: ["H"] } as const;
+    await draw(inRoom({ ...all, savedGroups: sheet(["ABCD", "EFG"]).groups, savedAt: STAMP }));
+    expect(there((n) => (n.getAttribute("class") ?? "").includes("t-hand")), "control: somebody waits, so the groups are made by hand").toHaveLength(1);
+    await again(inRoom({ ...all, savedGroups: sheet(["ABCD", "EFGH"]).groups, savedAt: new Date(Date.parse(STAMP) + 60_000).toISOString() }));
+    expect(there((n) => (n.getAttribute("class") ?? "").includes("t-hand"))).toHaveLength(0);
+    await press(there((n) => n.nodeName === "BUTTON" && n.getAttribute("aria-label") === "Change Group 1")[0]);
+    const later = () => on.find("Group 1 later", (n) => n.nodeName === "BUTTON" && n.getAttribute("aria-label") === "Move Group 1 later");
+    expect(later().getAttribute("aria-disabled")).toBe("true");
+    await act(async () => void (await vi.advanceTimersByTimeAsync(NEW_ACT_MS + 50)));
+    expect(later().getAttribute("aria-disabled")).toBe(null);
+  });
+
   it("not on today's screen, not for a round of sides, and not once players have the sheet", async () => {
     await draw(maker());
     expect(byHand()).toEqual([]);
