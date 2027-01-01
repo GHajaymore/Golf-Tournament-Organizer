@@ -79,11 +79,11 @@ async function archivedFor(session: { eventId: string; role: string }): Promise<
  * One conversation. Null for "no such thread" AND for "not yours" — telling
  * those apart would confirm a thread exists to somebody not entitled to know.
  */
-export async function readThread(threadId: string): Promise<ThreadView | null> {
+export async function readThread(threadId: string, newest = false): Promise<ThreadView | null> {
   const id = asText(threadId, 64);
   if (!id) return null;
   const { ctx } = await requireActor({ threadId: id });
-  return threadView(ctx, id);
+  return threadView(ctx, id, newest === true);
 }
 
 /**

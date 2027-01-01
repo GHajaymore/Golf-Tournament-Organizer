@@ -14,7 +14,7 @@ import { sinceWords } from "@/lib/domain/since";
  * A server component. It reads this event's notices itself and draws NO heading: the page that mounts it owns
  * the one `h1`. `eventId` is required, and the caller has already asked who may be here (`requireScreen`).
  */
-export async function AnnouncementsPanel({ eventId }: { eventId: string }) {
+export async function AnnouncementsPanel({ eventId, room = false }: { eventId: string; room?: boolean }) {
   const items = await prisma.announcement.findMany({
     where: { eventId },
     orderBy: [{ pinned: "desc" }, { createdAt: "desc" }],
@@ -33,7 +33,7 @@ export async function AnnouncementsPanel({ eventId }: { eventId: string }) {
         <MoreInfo short="Shown on each player's Today screen — not sent to phones." style={{ marginTop: 6 }}>
           For schedule changes, weather and results. A notice appears on each player&rsquo;s Today
           screen when they open it: pinned ones at the top, the rest at the foot. Nothing is sent to
-          their phones. To reach somebody now, send them a message instead.
+          their phones. {room ? "To write to one flight, one group or one person, use Conversations." : "To reach somebody now, send them a message instead."}
         </MoreInfo>
       </div>
       <AnnouncementsClient

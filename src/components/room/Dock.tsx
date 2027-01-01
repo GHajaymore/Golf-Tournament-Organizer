@@ -34,6 +34,8 @@ export interface DockPress {
   problem?: string | null;
   /** The machine's refusal before any press: the button stays, drawn off, with the sentence and the way out under it. */
   refused?: { reason: string; wayOut: LinkOut | null } | null;
+  /** Nothing to send yet: the same button, drawn off with no sentence, so nothing moves when it comes on. */
+  off?: boolean;
 }
 
 export interface DockLine {
@@ -108,12 +110,12 @@ function Filled({ press, room, quiet = false }: { press: DockPress; room: Room; 
       </Link>
     );
   }
-  const waits = press.busy || quiet;
+  const waits = press.busy || press.off || quiet;
   // Not `disabled` while it works: a button that is loses the keyboard, and a save that fails would leave it on nothing.
   return (
     <button
       type="button"
-      className="c-primary"
+      className={press.off ? "c-primary is-off" : "c-primary"}
       aria-disabled={waits ? true : undefined}
       aria-busy={press.busy ? true : undefined}
       onClick={() => {

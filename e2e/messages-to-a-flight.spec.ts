@@ -2,6 +2,8 @@ import { test, expect, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { prisma, makeClub, dropClub, makeEvent, signIn, signInWith, memberSession, centre, saidBeside } from "./rounds-fixture";
 import * as messages from "./console/messages";
+import { live } from "./live";
+import { overflowing } from "./overflow";
 
 /**
  * THE SECRETARY WRITES TO ONE FLIGHT SHE IS NOT IN — once in the app, once
@@ -234,6 +236,125 @@ test.describe("@redesign messages: Conversations with the tab strip", () => {
       await ctxA.close();
       await ctxB.close();
       await prisma.smsDelivery.deleteMany({ where: { organizationId: club.orgId } }).catch(() => {});
+      await dropClub(mark);
+    }
+    expect(errors, errors.join("\n")).toEqual([]);
+  });
+});
+
+/**
+ * NOTHING MOVES UNDER THE THUMB (the Messages room, page 77; the UI/UX Lead's decisions of 1 Jan 2027), while the redesign is only
+ * previewed. One Dock holds the room's one filled button, and it stays where it is when a send is refused, when it answers and when
+ * there is no signal; the text box of a conversation stays where it is when its message arrives. Then the two the page found by
+ * reading: Enter pressed twice sends one message, and words typed for Flight A are not in Flight B's box. Written without a local
+ * Playwright run (none on the desktop).
+ */
+test.describe("@redesign messages: the room's Dock", () => {
+  test.use({ serviceWorkers: "block" });
+  test("Send stays under the thumb through a refusal, an answer and a lost signal; two Enters send once; each flight has its own words", async ({ page, context, baseURL }, testInfo) => {
+    test.skip(!WALKED.includes(testInfo.project.name), "walked at laptop and phone size");
+    const errors: string[] = [];
+    watchPageErrors(page, errors, "secretary");
+    const mark = `zz-maf-dock-${testInfo.project.name}`;
+    const club = await makeClub(mark);
+    try {
+      const { event, flights } = await makeEvent(club, "Winter Foursomes", { status: "live", stages: [{}], players: 4, flights: 2 });
+      await signIn(context, baseURL!, club, event.id);
+      const kept = async (flight: number) =>
+        (await prisma.message.findMany({ where: { thread: { eventId: event.id, scopeKey: `flight:${flights[flight].id}` } }, orderBy: { createdAt: "asc" } })).map((m) => m.body);
+
+      const screen = await messages.open(page);
+      const newMessage = screen.getByRole("button", { name: "New message", exact: true });
+      const send = screen.getByRole("button", { name: "Send", exact: true });
+      const box = screen.getByPlaceholder("Message…");
+      const bubbles = (text: string) => screen.locator("[data-authored]").filter({ hasText: text });
+      // On a phone, from the tabs under it: the iPhone's engine here draws its scrollbars beside the page, which lifts all of it, tabs and all,
+      // by 10px (1 Jan 2027, the picture of the run); a phone lays them over it.
+      const tabs = page.locator(".sp-foot");
+      const top = async (of: typeof send) => Math.round((await of.boundingBox())!.y - ((await tabs.isVisible()) ? (await tabs.boundingBox())!.y : 0));
+      const staysAt = (of: typeof send, was: number, what: string) =>
+        expect.poll(async () => Math.abs((await top(of)) - was), { message: `${what}: it moved from ${was}px` }).toBeLessThanOrEqual(1);
+      const writeTo = async (flight: string, words: string) => {
+        await newMessage.click();
+        const group = screen.getByLabel("Send to a group");
+        const value = await group.locator("option", { hasText: flight }).first().getAttribute("value");
+        expect(value, `${flight} is not somewhere the secretary can write to`).toBeTruthy();
+        await group.selectOption(value!);
+        await box.fill(words);
+      };
+
+      // ── refused: said over Send, and Send has not moved ──
+      await live(newMessage);
+      await writeTo("Flight A", "A".repeat(4001));
+      const inComposer = await top(send);
+      await send.click();
+      await expect(screen.getByText("Keep it under 4000 characters.", { exact: true })).toBeVisible({ timeout: 20_000 });
+      await staysAt(send, inComposer, "Send, under a refusal");
+      expect(await kept(0), "a refused message was kept").toEqual([]);
+
+      // ── sent: its conversation is open, and the press there is Send, drawn off until there are words ──
+      await box.fill("zz first tee at 8");
+      await send.click();
+      await expect(bubbles("zz first tee at 8")).toBeVisible({ timeout: 20_000 });
+      await expect(newMessage).toHaveCount(0);
+      await expect(send).toHaveAttribute("aria-disabled", "true");
+      await expect(screen.locator(".c-primary"), "more than one filled button in the room").toHaveCount(1);
+
+      // ── Enter twice: one message, and neither the box nor Send has moved ──
+      await box.fill("zz tee moved");
+      const [boxAt, sendAt] = [await top(box), await top(send)];
+      await box.press("Enter");
+      await box.press("Enter");
+      await expect(bubbles("zz tee moved")).toBeVisible({ timeout: 20_000 });
+      await expect(box).toHaveValue("");
+      await staysAt(box, boxAt, "the text box, when its message arrives");
+      await staysAt(send, sendAt, "Send, when its message arrives");
+      expect(await kept(0)).toEqual(["zz first tee at 8", "zz tee moved"]);
+
+      // ── no signal: Not sent, the words kept; the same press sends them once it is back ──
+      await box.fill("zz bring an umbrella");
+      await context.setOffline(true);
+      await send.click();
+      await expect(
+        screen.getByText("Not sent, because there is no signal. What you entered is still on this screen. Press it again when the signal is back.", { exact: true }),
+      ).toBeVisible({ timeout: 20_000 });
+      await expect(box, "the words were lost with the signal").toHaveValue("zz bring an umbrella");
+      await staysAt(send, sendAt, "Send, with no signal");
+      await context.setOffline(false);
+      await send.click();
+      await expect(bubbles("zz bring an umbrella")).toBeVisible({ timeout: 20_000 });
+      expect(await kept(0)).toEqual(["zz first tee at 8", "zz tee moved", "zz bring an umbrella"]);
+
+      // ── the smallest phone, with the conversation open ──
+      const size = page.viewportSize();
+      await page.setViewportSize({ width: 320, height: 568 });
+      await expect(send).toBeInViewport();
+      expect(await overflowing(page), "something runs past the edge at 320px").toEqual([]);
+      if (size) await page.setViewportSize(size);
+
+      // ── words for Flight A, then Flight B's conversation: its box is empty, and A's words are still A's ──
+      await box.fill("zz for A");
+      await screen.getByRole("button", { name: "Back" }).click();
+      await writeTo("Flight B", "zz B tees at 9");
+      await send.click();
+      await expect(bubbles("zz B tees at 9")).toBeVisible({ timeout: 20_000 });
+      await expect(box, "Flight A's words stand in Flight B's box").toHaveValue("");
+      await screen.getByRole("button", { name: "Back" }).click();
+      await screen.getByRole("button", { name: /^Flight A/ }).click();
+      await expect(bubbles("zz bring an umbrella")).toBeVisible({ timeout: 20_000 });
+      await expect(box).toHaveValue("zz for A");
+      expect(await kept(1)).toEqual(["zz B tees at 9"]);
+
+      // ── loaded again: what was sent is in the list, and words never sent are gone with the page they were typed on ──
+      await page.reload();
+      const flightA = screen.getByRole("button", { name: /^Flight A/ });
+      await expect(flightA).toContainText("zz bring an umbrella");
+      await live(flightA);
+      await flightA.click();
+      await expect(bubbles("zz bring an umbrella")).toBeVisible({ timeout: 20_000 });
+      await expect(box).toHaveValue("");
+    } finally {
+      await context.setOffline(false);
       await dropClub(mark);
     }
     expect(errors, errors.join("\n")).toEqual([]);

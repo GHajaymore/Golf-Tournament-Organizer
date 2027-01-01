@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, useRef, useTransition } from "react";
+import { useContext, useState, useEffect, useLayoutEffect, useReducer, useRef, useTransition } from "react";
 import { useFormatting } from "./CurrencyProvider";
 import {
   readThread,
@@ -12,11 +12,12 @@ import {
   previewSmsBroadcast,
   broadcastWithText,
 } from "@/app/actions/messaging";
-import type { ThreadListItem, ThreadView } from "@/lib/services/messaging";
+import type { PostResult, ThreadListItem, ThreadView } from "@/lib/services/messaging";
 import { messageAudience } from "@/lib/domain/message-audience";
 import { formatMonthDayAt } from "@/lib/domain/locale";
 import { Icon } from "./Icon";
 import { MoreInfo } from "./MoreInfo";
+import { answered, MessagesDock, useMessagesDock } from "./messages-dock";
 
 /**
  * The messages screen.
@@ -154,6 +155,24 @@ export function ReplyClosed({ mutedWords, organizer }: { mutedWords: string; org
   );
 }
 
+/** What one conversation holds: its words, the refusal of its last send, what else is to be said of it, and whether a send is on its way. */
+type Box = { draft: string; error: string; line: string; out: boolean };
+const EMPTY: Box = { draft: "", error: "", line: "", out: false };
+/** `sent`: the words that went. Only they leave the box; what was typed behind them while they were on their way stays. */
+function kept(all: Record<string, Box>, { at, sent, ...now }: Partial<Box> & { at: string; sent?: string }): Record<string, Box> {
+  const was = all[at] ?? EMPTY;
+  const draft = sent && was.draft.startsWith(sent) ? was.draft.slice(sent.length).trimStart() : was.draft;
+  return { ...all, [at]: { ...was, draft, ...now } };
+}
+
+/** One message, one press. The ordinary door first, the narrower; then, for an organizer writing to a flight they are not in, the broadcast one. */
+async function sendTo(scope: string, body: string, staff: boolean): Promise<PostResult> {
+  const res = await sendMessage(scope, body);
+  return res.ok || !staff ? res : broadcastToScope(scope, body);
+}
+/** What the broadcast door takes. In the room staff are sent on to it only for these: anywhere else its refusal would hide the real one. */
+const BROADCASTS = ["club", "event", "players", "staff", "flight", "round", "team"];
+
 export function MessagesClient({
   threads,
   composable,
@@ -168,7 +187,7 @@ export function MessagesClient({
   mutedWords = "",
 }: {
   threads: ThreadListItem[];
-  composable: { key: string; label: string; kind: string }[];
+  composable: { key: string; label: string; kind: string; empty?: boolean }[];
   /** Everyone in the field, minus anyone who has turned direct messages off. */
   /** Who can be messaged: a name, and their entry in this tournament — never an address. */
   people: { name: string; id: string }[];
@@ -190,6 +209,8 @@ export function MessagesClient({
 }) {
   // The club's way of writing a date, from the same context its currency comes from.
   const { locale } = useFormatting();
+  // Inside the Messages room, or null: today's look, and the player's.
+  const dock = useContext(MessagesDock);
   // Mounted-only, so the server and the first client render agree — see `when`.
   // A minute is enough: the shortest thing it says is "1m".
   const [now, setNow] = useState<number | null>(null);
@@ -200,13 +221,17 @@ export function MessagesClient({
   }, []);
   const [openId, setOpenId] = useState<string | null>(null);
   const [view, setView] = useState<ThreadView | null>(null);
-  const [draft, setDraft] = useState("");
-  const [error, setError] = useState("");
+  // In the room every conversation keeps its own, until the page is left. Today's look has one box for them all.
+  const [boxes, put] = useReducer(kept, {});
+  const at = (dock && openId) || "";
+  const { draft, error, line, out } = boxes[at] ?? EMPTY;
   const [composing, setComposing] = useState(false);
   // Which scope the compose panel opens on: the desk when "Message the organizer" was pressed.
   const [composeTarget, setComposeTarget] = useState("");
   const [pending, start] = useTransition();
   const endRef = useRef<HTMLDivElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const atNewest = useRef(true);
 
   // Null until we have looked, so the notice never flashes on for somebody who
   // dismissed it months ago — localStorage is not readable during the server
@@ -240,53 +265,69 @@ export function MessagesClient({
   useEffect(() => {
     if (!openId) {
       setView(null);
+      atNewest.current = true;
       return;
     }
     let live = true;
+    if (dock) put({ at: "", error: "" });
+    const shut = () => {
+      if (live && dock) { setOpenId(null); put({ at: "", error: "This conversation did not open. Check the signal, then press it again." }); }
+    };
     // Both caught: somebody who opens a conversation and taps away before it
     // has loaded leaves a request Safari REJECTS ("Load failed") where
     // Chromium drops it. Nothing was lost — the thread loads when it is next
     // opened, and is marked read then.
-    readThread(openId)
+    readThread(openId, dock !== null)
       .then((v) => {
         if (!live) return;
         setView(v);
         if (v) markThreadRead(openId).catch(() => {});
+        else shut();
       })
-      .catch(() => {});
+      .catch(shut);
     return () => {
       live = false;
     };
-  }, [openId]);
+  }, [openId, dock]);
 
   // A conversation is read from the bottom, like every other one.
   useEffect(() => {
-    endRef.current?.scrollIntoView({ block: "end" });
-  }, [view]);
+    if (!dock) endRef.current?.scrollIntoView({ block: "end" });
+  }, [view, dock]);
+  // In the room the box moves and never the page, and only where the newest was already in view.
+  useLayoutEffect(() => {
+    if (dock && atNewest.current && boxRef.current) boxRef.current.scrollTop = boxRef.current.scrollHeight;
+  }, [view, dock]);
 
-  const post = (scope: string) => {
+  const post = ({ scopeKey, kind }: ThreadView) => {
     const body = draft;
-    if (!body.trim()) return;
-    setError("");
+    if (!body.trim() || (dock && out)) return;
+    put({ at, error: "", line: "", out: true });
     start(async () => {
-      // An organizer writing to a flight they are not in needs the broadcast
-      // path; everyone else, and staff writing somewhere they ARE in, uses the
-      // ordinary one. Trying the ordinary one first keeps the common case on
-      // the narrower endpoint.
-      let res = await sendMessage(scope, body);
-      if (!res.ok && isStaff) res = await broadcastToScope(scope, body);
+      const res = await answered(dock, () => sendTo(scopeKey, body, isStaff && (!dock || BROADCASTS.includes(kind))), { not: "Not sent" });
       if (!res.ok) {
-        setError(res.error ?? "Couldn't send that.");
+        put({ at, out: false, error: res.error ?? "Couldn't send that." });
         return;
       }
-      setDraft("");
+      put({ at, out: false, ...(dock ? { sent: body } : { draft: "" }) });
       if (res.threadId) {
-        setOpenId(res.threadId);
-        const fresh = await readThread(res.threadId);
-        setView(fresh);
+        if (!dock) setOpenId(res.threadId);
+        // Read outside the press, so a good send is never called a failed one; and whoever has gone on to another conversation stays there.
+        const fresh = await (dock ? readThread(res.threadId, true).catch(() => null) : readThread(res.threadId));
+        if (dock && !fresh) put({ at, line: "Sent. Open this conversation again to see it." });
+        setView((v) => (dock && v?.id !== fresh?.id ? v : fresh));
       }
     });
   };
+
+  // From the press that opens a conversation its Dock says Send, off until there are words: "New message" is never under the same thumb.
+  useMessagesDock(
+    openId
+      ? { press: view && !view.canPost ? undefined : { label: "Send", busy: out ? "Sending…" : null, off: !view || !draft.trim(), problem: error || null, onPress: () => view && post(view) }, line: line ? { says: line } : undefined }
+      : composing
+        ? null
+        : { press: { label: "New message", problem: error || null, onPress: (room) => (room.openRow("write"), put({ at, error: "" }), setComposing(true)) } },
+  );
 
   if (openId && view) {
     return (
@@ -304,7 +345,8 @@ export function MessagesClient({
             type="button"
             className="btn btn-secondary"
             style={{ padding: "4px 10px" }}
-            onClick={() => setOpenId(null)}
+            onClick={() => (put({ at, line: "" }), setOpenId(null))}
+            data-reads={dock ? "" : undefined}
           >
             <Icon name="arrow-left" /> Back
           </button>
@@ -321,7 +363,12 @@ export function MessagesClient({
           </div>
         </div>
 
-        <div style={{ padding: 14, display: "flex", flexDirection: "column", gap: 10, maxHeight: 520, overflowY: "auto" }}>
+        <div
+          ref={boxRef}
+          className={dock ? "r-thread" : undefined}
+          onScroll={(e) => (atNewest.current = e.currentTarget.scrollHeight - e.currentTarget.scrollTop - e.currentTarget.clientHeight < 24)}
+          style={{ padding: 14, display: "flex", flexDirection: "column", gap: 10, maxHeight: dock ? undefined : 520, overflowY: "auto" }}
+        >
           {view.messages.length === 0 && (
             <p className="text-muted" style={{ fontSize: 13, margin: 0 }}>
               Nothing here yet. Say something.
@@ -359,17 +406,17 @@ export function MessagesClient({
           <div ref={endRef} />
         </div>
 
-        {view.canPost ? (
+        {dock?.archived ? null : view.canPost ? (
           <div style={{ borderTop: "1px solid var(--color-divider)", padding: 10, display: "flex", gap: 8 }}>
             <textarea
               value={draft}
-              onChange={(e) => setDraft(e.target.value)}
+              onChange={(e) => put({ at, draft: e.target.value })}
               onKeyDown={(e) => {
                 // Enter sends, Shift+Enter is a new line — what every other
                 // messaging app on the phone in their pocket does.
                 if (e.key === "Enter" && !e.shiftKey) {
                   e.preventDefault();
-                  post(view.scopeKey);
+                  post(view);
                 }
               }}
               rows={1}
@@ -386,35 +433,41 @@ export function MessagesClient({
                 fontFamily: "inherit",
               }}
             />
-            <button type="button" className="btn btn-primary" disabled={pending} onClick={() => post(view.scopeKey)}>
-              {pending ? "…" : "Send"}
-            </button>
+            {!dock && (
+              <button type="button" className="btn btn-primary" disabled={pending} onClick={() => post(view)}>
+                {pending ? "…" : "Send"}
+              </button>
+            )}
           </div>
         ) : (
           <ReplyClosed mutedWords={view.mutedWords} organizer={organizer} />
         )}
-        {error && (
+        {error && !dock && (
           <p style={{ color: "var(--color-danger)", fontSize: 13, margin: 0, padding: "0 14px 10px" }}>{error}</p>
         )}
       </div>
     );
   }
 
-  return (
+  const notice = seenRates === false && <FirstUseNotice onDismiss={ackRates} />;
+  // Over the list today; in the room under it, the notice last, so nothing that comes late stands over what is pressed.
+  const besideTheList = (
     <>
-      {seenRates === false && <FirstUseNotice onDismiss={ackRates} />}
+      {!dock && notice}
 
-      <div style={{ display: "flex", gap: 8, marginBottom: 12, flexWrap: "wrap", alignItems: "center" }}>
-        <button
-          type="button"
-          className="btn btn-primary"
-          onClick={() => {
-            setComposeTarget("");
-            setComposing((v) => !v);
-          }}
-        >
-          <Icon name="plus" /> New message
-        </button>
+      <div className={dock ? "r-quiet" : undefined} style={{ display: "flex", gap: 8, marginBottom: 12, flexWrap: "wrap", alignItems: "center" }}>
+        {!dock && (
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => {
+              setComposeTarget("");
+              setComposing((v) => !v);
+            }}
+          >
+            <Icon name="plus" /> New message
+          </button>
+        )}
         {/* Message the organizer: every player has it, member or guest alike (J39/J40 PR 2). */}
         {deskKey && !isStaff && (
           <button
@@ -449,6 +502,13 @@ export function MessagesClient({
           canText={!guest}
         />
       )}
+      {dock && notice}
+    </>
+  );
+
+  return (
+    <>
+      {!dock && besideTheList}
 
       {composing && (
         <ComposePanel
@@ -458,17 +518,20 @@ export function MessagesClient({
           isStaff={isStaff}
           initialTarget={composeTarget}
           mutedWords={mutedWords}
-          onOpen={(id) => {
+          onOpen={(id, line) => {
+            put({ at: id, line });
             setComposing(false);
             setOpenId(id);
           }}
+          onCancel={() => setComposing(false)}
         />
       )}
 
-      <div className="card elev-sm" style={{ gap: 0, padding: 0, overflow: "hidden" }}>
+      {/* In the room the composer stands alone: its Cancel brings the list back. */}
+      {!(dock && composing) && <div className="card elev-sm" style={{ gap: 0, padding: 0, overflow: "hidden" }}>
         {threads.length === 0 && (
           <p className="text-muted" style={{ fontSize: 14, margin: 0, padding: 16 }}>
-            No conversations yet — start one above.
+            {dock ? "No conversations yet." : "No conversations yet — start one above."}
           </p>
         )}
         {threads.map((t) => (
@@ -476,6 +539,7 @@ export function MessagesClient({
             key={t.id}
             type="button"
             onClick={() => setOpenId(t.id)}
+            data-reads={dock ? "" : undefined}
             style={{
               display: "flex",
               alignItems: "center",
@@ -525,7 +589,8 @@ export function MessagesClient({
             </div>
           </button>
         ))}
-      </div>
+      </div>}
+      {dock && !composing && besideTheList}
     </>
   );
 }
@@ -556,13 +621,14 @@ function OptOutPanel({
   surface?: "player" | "console";
   canText?: boolean;
 }) {
+  const dock = useContext(MessagesDock);
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
 
   const toggle = (next: boolean) => {
     setError("");
     start(async () => {
-      const res = await setMyMessagesOptOut(next, surface);
+      const res = await answered(dock, () => setMyMessagesOptOut(next, surface), { nothingTyped: true });
       if (!res.ok) {
         setError(res.error ?? "Couldn't save that.");
         return;
@@ -574,7 +640,7 @@ function OptOutPanel({
   const toggleSms = (next: boolean) => {
     setError("");
     start(async () => {
-      const res = await setMySmsOptIn(next);
+      const res = await answered(dock, () => setMySmsOptIn(next), { nothingTyped: true });
       if (!res.ok) {
         setError(res.error ?? "Couldn't save that.");
         return;
@@ -659,14 +725,17 @@ export function ComposePanel({
   composable,
   people,
   onOpen,
+  onCancel,
   isStaff,
   initialTarget = "",
   mutedWords = "",
 }: {
-  composable: { key: string; label: string; kind: string }[];
+  composable: { key: string; label: string; kind: string; empty?: boolean }[];
   /** Who can be messaged: a name, and their entry in this tournament — never an address. */
   people: { name: string; id: string }[];
-  onOpen: (threadId: string) => void;
+  onOpen: (threadId: string, line: string) => void;
+  /** The Dock's Cancel, in the room. */
+  onCancel?: () => void;
   isStaff: boolean;
   /** The scope to open on (the desk, for "Message the organizer"), when it is one of `composable`. */
   initialTarget?: string;
@@ -676,6 +745,7 @@ export function ComposePanel({
    */
   mutedWords?: string;
 }) {
+  const dock = useContext(MessagesDock);
   const [body, setBody] = useState("");
   // Opens on THIS TOURNAMENT where that is somewhere the writer may post, not on the first group in
   // the list. The first is the whole club, and a message cannot be called back: an organizer on a
@@ -733,23 +803,22 @@ export function ComposePanel({
       // Opening a direct thread carries the first message with it, because the
       // membership that makes the thread visible does not exist until it has
       // been created.
-      const res = person
-        ? await startDirectThread([person], body)
-        : alsoText && canText
-          ? await broadcastWithText(target, body)
-          : await (async () => {
-              const r = await sendMessage(target, body);
-              // The broadcast door is staff's: a player's refusal (a muted guest's, say) is said as it came.
-              return r.ok || !isStaff ? r : broadcastToScope(target, body);
-            })();
+      const res = await answered<PostResult & { texted?: number; failed?: number }>(
+        dock,
+        () => (person ? startDirectThread([person], body) : alsoText && canText ? broadcastWithText(target, body) : sendTo(target, body, isStaff && (!dock || BROADCASTS.includes(kind)))),
+        { not: "Not sent" },
+      );
       if (!res.ok) {
         setError(res.error ?? "Couldn't send that.");
         return;
       }
       setBody("");
-      if (res.threadId) onOpen(res.threadId);
+      if (res.threadId) onOpen(res.threadId, res.texted === undefined ? "" : `Sent in the app. Texts: ${res.texted} sent, ${res.failed ?? 0} failed.`);
     });
   };
+
+  const sends = alsoText && canText ? "Send + text" : "Send";
+  useMessagesDock({ save: { label: sends, dirty: body !== "", busy: pending ? "Sending…" : null, problem: error || null, onSave: send, onCancel: () => onCancel?.() } });
 
   return (
     <div className="card elev-sm" style={{ gap: 10, marginBottom: 12 }}>
@@ -812,10 +881,11 @@ export function ComposePanel({
           person sets the first select to "" — a value none of its options
           carries, so it renders BLANK. The card asked "Who is this for?" and
           then showed nothing selected while a real answer was in force. */}
-      <p className="text-muted" style={{ fontSize: 13, margin: 0, lineHeight: 1.5 }}>
+      <p className={dock ? "text-muted r-going" : "text-muted"} style={{ fontSize: 13, margin: 0, lineHeight: 1.5 }}>
         {audience.lead}
         <b>{audience.said}</b>
         {audience.detail ? ` ${audience.detail}` : "."}
+        {dock && !person && composable.find((c) => c.key === target)?.empty ? " Nobody is in it yet." : ""}
       </p>
       <textarea
         value={body}
@@ -917,12 +987,14 @@ export function ComposePanel({
         </p>
       )}
 
-      {error && <p style={{ color: "var(--color-danger)", fontSize: 13, margin: 0 }}>{error}</p>}
-      <div>
-        <button type="button" className="btn btn-primary" disabled={pending} onClick={send}>
-          {pending ? "Sending…" : alsoText && canText ? "Send + text" : "Send"}
-        </button>
-      </div>
+      {!dock && error && <p style={{ color: "var(--color-danger)", fontSize: 13, margin: 0 }}>{error}</p>}
+      {!dock && (
+        <div>
+          <button type="button" className="btn btn-primary" disabled={pending} onClick={send}>
+            {pending ? "Sending…" : sends}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

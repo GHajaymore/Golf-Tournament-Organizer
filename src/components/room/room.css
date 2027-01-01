@@ -473,6 +473,79 @@
   border-top: 1px solid var(--color-rule);
 }
 
+/* ---------- Messages: its tabs, its conversations and one open thread, in the card (page 77) ---------- */
+[data-look="card"] .r-talk {
+  min-width: 0;
+}
+[data-look="card"] .r-talk > nav {
+  padding: 10px 14px 0;
+}
+/* The tab you are on is the underlined one; the other is a button. */
+[data-look="card"] .r-talk > nav [aria-current="page"] {
+  border-radius: 0;
+  box-shadow: inset 0 -3px 0 var(--color-link);
+  color: var(--color-link);
+}
+/* Today's own parts, drawn on the one card: no card of their own inside it. */
+[data-look="card"] .r-talk .card {
+  min-width: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+[data-look="card"] .r-talk .btn {
+  min-height: 44px;
+}
+/* The Dock's press is the room's one filled button. */
+[data-look="card"] .r-talk .btn-primary {
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 1px var(--color-rule-strong);
+  color: var(--color-link);
+}
+/* Two lines are held for who it is going to, so the text box under it stays where it is while a name is picked. */
+[data-look="card"] .r-going {
+  min-height: 3em;
+}
+/* One height whatever is in it: what comes into a thread never moves the text box or the Dock under it. 480px is all that stands
+   round it on a phone: the bar, the band, the tabs, the name, the text box, the Dock and the tab bar. */
+[data-look="card"] .r-thread {
+  height: max(160px, calc(100dvh - 480px));
+  overscroll-behavior: contain;
+}
+/* At a desk the whole room has one height and its body scrolls, so the Dock stays put whatever comes into the body, and a refusal over
+   Send takes its room from the body. */
+@media screen and (min-width: 821px) {
+  [data-look="card"].r-room:has(.r-talk) {
+    height: max(460px, calc(100dvh - 200px));
+  }
+  [data-look="card"] .c-card:has(.r-talk) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+  [data-look="card"] .r-rows:has(> .r-talk) {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+  }
+  [data-look="card"] .r-talk:has(.r-thread) {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+  [data-look="card"] .r-talk .card:has(> .r-thread) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+  [data-look="card"] .r-talk .r-thread {
+    flex: 1;
+    height: auto;
+    min-height: 0;
+  }
+}
 /* ---------- the dock ---------- */
 [data-look="card"] .r-dock {
   position: var(--r-dock, sticky);
@@ -542,6 +615,15 @@
 [data-look="card"] .r-dock button:disabled,
 [data-look="card"] .r-dock button[aria-disabled="true"] {
   cursor: default;
+}
+/* Nothing to send yet: the same button and the same size, drawn off by its dashed edge. */
+[data-look="card"] .r-dock .c-primary.is-off {
+  background: var(--color-surface-2);
+  color: var(--color-text);
+}
+[data-look="card"] .r-dock .c-primary.is-off:not(:focus-visible) {
+  outline: 1.5px dashed var(--color-rule-strong);
+  outline-offset: -1.5px;
 }
 /* Refused: the same button, drawn off by its dashed edge, and the machine's sentence under it. Never faded words. */
 [data-look="card"] .r-dock .refused-action .btn {
@@ -657,6 +739,9 @@
   }
   [data-look="card"].r-room {
     min-height: 0;
+  }
+  [data-look="card"] .r-thread {
+    height: auto;
   }
 }
 

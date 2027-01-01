@@ -30,6 +30,17 @@
   #club-theme:has(> .sp-foot) .app-main {
     padding-bottom: 16px !important;
   }
+  /* A room with a dock reaches the tabs itself, short or long: its button stood 16px higher while the card was short, and moved when a
+     refusal made it long. */
+  #club-theme:has(> .sp-foot):has(.r-dock) {
+    --r-above: calc(31px + env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px));
+  }
+  #club-theme:has(> .sp-foot) .app-main:has(.r-dock) {
+    padding-bottom: 0 !important;
+  }
+  #club-theme:has(> .sp-foot) .r-room:has(.r-dock) {
+    margin-bottom: 0;
+  }
   #club-theme:has(> .sp-foot) .ls-folded,
   #club-theme:has(> .sp-foot) .ls-head .ls-chip {
     display: none;
