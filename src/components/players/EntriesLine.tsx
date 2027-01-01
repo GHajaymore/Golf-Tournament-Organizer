@@ -6,7 +6,7 @@ import type { DockPress } from "@/components/room/Dock";
 import type { Room } from "@/components/room/RoomCard";
 import { SetupRow } from "@/components/room/SetupRow";
 import { dayAsDate } from "@/lib/deadline";
-import { CLOSE_PRESS, ENTRIES_CLOSED, ENTRIES_LABEL, ENTRIES_ROW, closeIsTheJob, entriesAnswer, entriesDetail, termsOffered } from "@/lib/domain/entries-terms";
+import { CLOSE_PRESS, ENTRIES_CLOSED, ENTRIES_LABEL, ENTRIES_OPENED, ENTRIES_ROW, OPEN_PRESS, closeIsTheJob, entriesAnswer, entriesDetail, termsOffered } from "@/lib/domain/entries-terms";
 import type { FieldDoors } from "@/lib/domain/field-change";
 import { inWords } from "@/lib/press-in-words";
 import { entriesOpen, type EntriesOpen } from "@/lib/registration";
@@ -81,6 +81,8 @@ export function useEntriesLine({ event, confirmed, doors, locked, isAdmin, archi
   job: string | null;
   /** "Close entries" for the Dock, or null when nobody here may press it. Filled only while `job` says so: the Dock's rule is the room's. */
   closePress: DockPress | null;
+  /** "Open entries", likewise: the Dock's while nobody is in, so a new event's link is one press away. */
+  openPress: DockPress | null;
   line: EntriesLineProps;
 } {
   const entries = entriesOpen({
@@ -101,25 +103,27 @@ export function useEntriesLine({ event, confirmed, doors, locked, isAdmin, archi
   /** A second press in the same turn finds the first still out. */
   const out = useRef(false);
 
-  const close = async (room: Room) => {
+  const turn = async (room: Room, open: boolean) => {
     if (out.current) return;
     out.current = true;
     setBusy(true);
     setProblem("");
     // What the last press said is not left standing over this one's answer.
     room.say("");
-    const r = await inWords(() => setEntriesOpen(false), CLOSE_PRESS);
+    const r = await inWords(() => setEntriesOpen(open), open ? OPEN_PRESS : CLOSE_PRESS);
     out.current = false;
     setBusy(false);
-    if (r.ok) room.say(ENTRIES_CLOSED);
+    if (r.ok) room.say(open ? ENTRIES_OPENED : ENTRIES_CLOSED);
     else setProblem(r.error ?? "That change was not saved. Try again.");
   };
 
-  const closes = !archived && entries.action?.do === "close";
+  const press = (does: "open" | "close", doing: string): DockPress | null =>
+    !archived && entries.action?.do === does ? { label: entries.action.label, onPress: (room) => turn(room, does === "open"), busy: busy ? doing : null, problem: problem || null } : null;
   return {
     entries,
     job: closeIsTheJob(entries, event.regDeadline),
-    closePress: closes ? { label: entries.action?.label ?? "", onPress: close, busy: busy ? "Closing…" : null, problem: problem || null } : null,
+    closePress: press("close", "Closing…"),
+    openPress: press("open", "Opening…"),
     line: {
       entries,
       answer: entriesAnswer(entries, event.regDeadline, event.locale),

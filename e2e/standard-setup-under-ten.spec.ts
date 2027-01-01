@@ -276,13 +276,10 @@ async function fromTheMenu(w: Hands, page: Page, path: string, shell: Shell) {
  */
 async function addTheRoster(w: Hands, page: Page, eventId: () => Promise<string>) {
   await w.settle();
-  const card = page
-    .locator(".card-title", { hasText: /^Add from the club roster$/ })
-    .locator("xpath=ancestor::div[contains(concat(' ', normalize-space(@class), ' '), ' card ')][1]");
-  await expect(card, "Entries offers no Add from the club roster").toBeVisible({ timeout: 30_000 });
-  const add = card.getByRole("button", { name: /^Add all 8 members to / });
-  await expect(add, "the one press does not offer the roster's eight").toBeEnabled({ timeout: 20_000 });
-  await w.press(add, "“Add all 8 members”, in Add from the club roster");
+  // On today's screen it stands in the roster's card, in the Entries room in its foot: one press either way.
+  const add = page.getByRole("button", { name: /^Add all 8 members to / });
+  await expect(add, "the one press does not offer the roster's eight").toBeEnabled({ timeout: 30_000 });
+  await w.press(add, "“Add all 8 members”");
   const id = await eventId();
   await expect
     .poll(() => prisma.player.count({ where: { eventId: id, status: "confirmed" } }), { timeout: 30_000, message: "the eight members were not entered" })

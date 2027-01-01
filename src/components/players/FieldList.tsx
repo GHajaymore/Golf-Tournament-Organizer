@@ -499,13 +499,13 @@ export function FieldList({ rows, showTees, showFlight, doors, may, lockNote, fi
   const cols = ["hcp", ...(showTees ? ["tees"] : []), ...(showFlight ? ["flight"] : [])].join(" ");
 
   return (
-    <div className="f-list" role="table" aria-label="Players" data-cols={cols}>
+    <div className="f-list" data-cols={cols}>
       {rows.length >= SEARCH_FROM && (
-        <div className="f-find" role="presentation">
+        <div className="f-find">
           <input className="input" type="search" aria-label="Find a player" placeholder="Find a player" value={typed} onChange={(e) => setTyped(e.target.value)} />
         </div>
       )}
-      <div className="f-over" role="presentation">
+      <div className="f-over">
         <p className="f-count" role="status">
           {fieldCount(drawn.filter((r) => live.has(r.id)).length, rows.length, narrowed)}
         </p>
@@ -516,79 +516,82 @@ export function FieldList({ rows, showTees, showFlight, doors, may, lockNote, fi
         )}
       </div>
       {drawn.length === 0 && typed.trim() !== "" && <p className="f-nobody">{nobodyMatches(typed)}</p>}
+      {/* The table is the headings and the rows, and nothing else: a reader refuses one that holds a search box or a count. */}
       {drawn.length > 0 && (
-        <div data-field-head="" role="row" className="f-head">
-          <span role="columnheader" data-col="num">
-            #
-          </span>
-          <span role="columnheader" data-col="player">
-            Player
-          </span>
-          <span role="columnheader" data-col="hcp">
-            Hcp
-          </span>
-          {showTees && (
-            <span role="columnheader" data-col="tees">
-              Tees
+        <div role="table" aria-label="Players">
+          <div data-field-head="" role="row" className="f-head">
+            <span role="columnheader" data-col="num">
+              #
             </span>
-          )}
-          {showFlight && (
-            <span role="columnheader" data-col="flight">
-              Flight
+            <span role="columnheader" data-col="player">
+              Player
             </span>
-          )}
-          <span role="columnheader" data-col="press">
-            <span className="sr-only">Change</span>
-          </span>
+            <span role="columnheader" data-col="hcp">
+              Hcp
+            </span>
+            {showTees && (
+              <span role="columnheader" data-col="tees">
+                Tees
+              </span>
+            )}
+            {showFlight && (
+              <span role="columnheader" data-col="flight">
+                Flight
+              </span>
+            )}
+            <span role="columnheader" data-col="press">
+              <span className="sr-only">Change</span>
+            </span>
+          </div>
+          {drawn.map((row) => {
+            const p = row.player;
+            const open = room.open === fieldRowId(row.id);
+            const gone = !live.has(row.id);
+            const answer = answers[row.id] ?? null;
+            // An entry that was accepted or declined says so where its two presses stood, which keeps their height.
+            const asked = more !== undefined && (p.status === "pending" || answer === "accepted" || answer === "declined");
+            const ticks = more?.ticks && !gone && !answer ? more.ticks : null;
+            const enter = () => {
+              if (room.save && !room.save.busy) room.save.onSave(room);
+            };
+            return (
+              <FieldRow
+                key={row.id}
+                row={row}
+                showTees={showTees}
+                showFlight={showFlight}
+                press={gone || answer ? "none" : pressOf(row, doors, may, more)}
+                lockNote={lockNote}
+                words={asked ? null : answer ? answeredWords(answer, p.status) : gone ? NOT_IN_NOW : null}
+                badge={more && <RowBadges player={p} />}
+                tick={ticks && { on: ticks.on.has(row.id), onTurn: () => ticks.turn(row.id) }}
+                under={
+                  asked && !ticks ? (
+                    <PendingRow player={p} more={more} answer={answer} gone={gone} onAnswer={(a) => onAnswer(p.id, a)} />
+                  ) : offer?.playerId === row.id ? (
+                    <MembersOffer offer={offer} onAnswer={onMembers} />
+                  ) : null
+                }
+                calm={calm?.id === row.id ? calm.says : null}
+                editor={
+                  open ? (
+                    <RowBoxes
+                      player={p}
+                      boxes={boxesOf(p)}
+                      doors={doors}
+                      may={may}
+                      onChange={(change) => onChange(p, change)}
+                      onEnter={enter}
+                      more={more}
+                      foot={more && <RowOut player={p} more={more} out={out?.id === row.id ? out : null} onOut={() => onOut(p, room)} />}
+                    />
+                  ) : null
+                }
+              />
+            );
+          })}
         </div>
       )}
-      {drawn.map((row) => {
-        const p = row.player;
-        const open = room.open === fieldRowId(row.id);
-        const gone = !live.has(row.id);
-        const answer = answers[row.id] ?? null;
-        // An entry that was accepted or declined says so where its two presses stood, which keeps their height.
-        const asked = more !== undefined && (p.status === "pending" || answer === "accepted" || answer === "declined");
-        const ticks = more?.ticks && !gone && !answer ? more.ticks : null;
-        const enter = () => {
-          if (room.save && !room.save.busy) room.save.onSave(room);
-        };
-        return (
-          <FieldRow
-            key={row.id}
-            row={row}
-            showTees={showTees}
-            showFlight={showFlight}
-            press={gone || answer ? "none" : pressOf(row, doors, may, more)}
-            lockNote={lockNote}
-            words={asked ? null : answer ? answeredWords(answer, p.status) : gone ? NOT_IN_NOW : null}
-            badge={more && <RowBadges player={p} />}
-            tick={ticks && { on: ticks.on.has(row.id), onTurn: () => ticks.turn(row.id) }}
-            under={
-              asked && !ticks ? (
-                <PendingRow player={p} more={more} answer={answer} gone={gone} onAnswer={(a) => onAnswer(p.id, a)} />
-              ) : offer?.playerId === row.id ? (
-                <MembersOffer offer={offer} onAnswer={onMembers} />
-              ) : null
-            }
-            calm={calm?.id === row.id ? calm.says : null}
-            editor={
-              open ? (
-                <RowBoxes
-                  player={p}
-                  boxes={boxesOf(p)}
-                  doors={doors}
-                  may={may}
-                  onChange={(change) => onChange(p, change)}
-                  onEnter={enter}
-                  more={more}
-                  foot={more && <RowOut player={p} more={more} out={out?.id === row.id ? out : null} onOut={() => onOut(p, room)} />}
-                />
-              ) : null
-            }
-          />
-        );
-      })}
     </div>
   );
 }
