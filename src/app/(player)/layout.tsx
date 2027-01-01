@@ -53,6 +53,7 @@ import { playStatusOf } from "@/lib/domain/play-status";
 import { headers } from "next/headers";
 import { playerFrameShown } from "@/lib/domain/console-merges";
 import { PLAYER_FRAME_CSS } from "@/components/player-frame-sheet";
+import { PlayerBar } from "@/components/PlayerBar";
 
 /**
  * The player's app.
@@ -184,6 +185,42 @@ export default async function PlayLayout({ children }: { children: React.ReactNo
   const fmt = session.eventId
     ? await formattingForEvent(session.eventId)
     : { locale: DEFAULT_LOCALE, currency: DEFAULT_CURRENCY };
+  // Drawn once, by today's header or by the new frame's bar (`PlayerBar`): the same two presses in either look.
+  const viewsAsStaff = session.viewRole === "admin" || session.viewRole === "assistant";
+  const leave = guest ? <GuestForget /> : <PlayerSignOut name={session.name} />;
+  const messages = ctx && (
+          <Link
+            href="/me/messages"
+            aria-label={unread > 0 ? `Messages, ${unread} unread` : "Messages"}
+            className="btn btn-secondary"
+            style={{ fontSize: 13, position: "relative", padding: "6px 10px" }}
+          >
+            <Icon name="chat-circle-dots" style={{ fontSize: 17 }} />
+            {unread > 0 && (
+              <span
+                aria-hidden
+                style={{
+                  position: "absolute",
+                  top: -6,
+                  right: -6,
+                  minWidth: 20,
+                  height: 20,
+                  lineHeight: "20px",
+                  borderRadius: 999,
+                  background: "var(--color-accent-300)",
+                  color: "var(--color-on-accent)",
+                  fontSize: 13,
+                  fontWeight: 700,
+                  display: "grid",
+                  placeItems: "center",
+                  padding: "0 4px",
+                }}
+              >
+                {unread > 9 ? "9+" : unread}
+              </span>
+            )}
+          </Link>
+  );
 
   return (
     <CurrencyProvider currency={fmt.currency} locale={fmt.locale}>
@@ -210,6 +247,11 @@ export default async function PlayLayout({ children }: { children: React.ReactNo
       {/* Off the printout with the tab bar — see the note on PlayTabs. A
           player printing their card was getting the club lockup, the messages
           button and a sign-out control on the paper. */}
+      {frame ? (
+        <PlayerBar switcher={switcher} name={gateEvent?.name ?? ""} brand={brand} staffSide={viewsAsStaff ? `Go to the ${organizer}’s side` : null} messages={messages}>
+          {leave}
+        </PlayerBar>
+      ) : (
       <header
         className="no-print"
         style={{
@@ -248,40 +290,8 @@ export default async function PlayLayout({ children }: { children: React.ReactNo
             should not have to sign out to run their own tournament. Rendered
             only for staff; a player has nothing to switch to. */}
         <div data-player-controls style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0, marginLeft: "auto" }}>
-          {ctx && (
-          <Link
-            href="/me/messages"
-            aria-label={unread > 0 ? `Messages, ${unread} unread` : "Messages"}
-            className="btn btn-secondary"
-            style={{ fontSize: 13, position: "relative", padding: "6px 10px" }}
-          >
-            <Icon name="chat-circle-dots" style={{ fontSize: 17 }} />
-            {unread > 0 && (
-              <span
-                aria-hidden
-                style={{
-                  position: "absolute",
-                  top: -6,
-                  right: -6,
-                  minWidth: 20,
-                  height: 20,
-                  lineHeight: "20px",
-                  borderRadius: 999,
-                  background: "var(--color-accent-300)",
-                  color: "var(--color-on-accent)",
-                  fontSize: 13,
-                  fontWeight: 700,
-                  display: "grid",
-                  placeItems: "center",
-                  padding: "0 4px",
-                }}
-              >
-                {unread > 9 ? "9+" : unread}
-              </span>
-            )}
-          </Link>
-          )}
-          {(session.viewRole === "admin" || session.viewRole === "assistant") && (
+          {messages}
+          {viewsAsStaff && (
             <Link
               href="/dashboard"
               className="btn btn-secondary"
@@ -296,9 +306,10 @@ export default async function PlayLayout({ children }: { children: React.ReactNo
               iPad, left the next person signed in as them. */}
           {/* A guest has no account to sign out of: "Forget me on this phone"
               clears the link from this browser only, and revokes nothing. */}
-          {guest ? <GuestForget /> : <PlayerSignOut name={session.name} />}
+          {leave}
         </div>
       </header>
+      )}
 
       {/* A browser holding a sign-in AND a player link: the other, offered beside (S4). */}
       {viewSwitch.other && (
@@ -313,7 +324,7 @@ export default async function PlayLayout({ children }: { children: React.ReactNo
         />
       )}
 
-      <TournamentSwitcher switcher={switcher} />
+      {!frame && <TournamentSwitcher switcher={switcher} />}
 
       <main
         // Started afresh when another event is open: see the console's layout.

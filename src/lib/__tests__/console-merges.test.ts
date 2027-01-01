@@ -306,7 +306,7 @@ function sourceFiles(dir: string, out: string[] = []): string[] {
 }
 
 /** The switches that read the server's environment: called from a server file, never a client one. */
-const SERVER_SWITCHES = /\b(mergesShown|stepperShown)\(/;
+const SERVER_SWITCHES = /\b(mergesShown|stepperShown|playerFrameShown)\(/;
 const DEFINED_IN = ["src/lib/domain/console-merges.ts", "src/lib/domain/lifecycle-track.ts"];
 
 /**
