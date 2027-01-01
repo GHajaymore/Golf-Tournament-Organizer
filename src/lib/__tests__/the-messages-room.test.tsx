@@ -116,6 +116,12 @@ const press = async (name: string | RegExp) => {
 };
 const box = () => on.find("the text box", (n) => n.props.placeholder === "Message…");
 const type = (words: string, into = box()) => on.fire(into, "onChange", { target: { value: words } });
+const enter = () => on.fire(box(), "onKeyDown", { key: "Enter", shiftKey: false, preventDefault: () => {} });
+/** The club answers every press still on its way. */
+const letThemAnswer = async () => {
+  club.waiting.splice(0).forEach((go) => go());
+  await answered();
+};
 const words = () => box().props.value;
 const dock = () => on.find("the Dock", (n) => n.hasAttribute("data-dock")).textContent;
 const there = (is: (n: Pressable) => boolean) => on.box.all().filter((n) => n.nodeType === 1 && is(n));
@@ -264,6 +270,65 @@ describe("a notice", () => {
     await press("Post");
     expect(dock()).toBe("zz too many noticesPost");
     expect(notice(/tee times posted/).props.value).toBe("zz Round 2 times");
+  });
+});
+
+describe("every conversation keeps its own words, and one press sends once", () => {
+  it("Enter twice on the same words: one message", async () => {
+    await draw(inTheRoom(talk()));
+    await press(/^Flight A/);
+    type("zz tee moved");
+    club.next.push("on its way");
+    enter();
+    enter();
+    expect(dock()).toBe("Sending…");
+    await letThemAnswer();
+    expect(club.doors).toEqual(["sendMessage"]);
+    expect(stored("a")).toEqual(["zz A tees at 8", "zz tee moved"]);
+  });
+
+  it("words typed for Flight A are not in Flight B's box, and are there again in A's", async () => {
+    await draw(inTheRoom(talk()));
+    await press(/^Flight A/);
+    type("zz for A");
+    await press(/Back$/);
+    await press(/^Flight B/);
+    expect(words()).toBe("");
+    expect(off("Send")).toBe(true);
+    await press(/Back$/);
+    await press(/^Flight A/);
+    expect(words()).toBe("zz for A");
+  });
+
+  it("a send takes only the words that went, from the conversation they went from", async () => {
+    await draw(inTheRoom(talk()));
+    await press(/^Flight A/);
+    type("zz moved");
+    club.next.push("on its way");
+    await press("Send");
+    type("zz moved and bring an umbrella");
+    await press(/Back$/);
+    await press(/^Flight B/);
+    type("zz for B");
+    await letThemAnswer();
+    expect(on.text(), "still in Flight B").toContain("zz B tees at 9");
+    expect(words()).toBe("zz for B");
+    await press(/Back$/);
+    await press(/^Flight A/);
+    expect(on.text()).toContain("zz moved");
+    expect(words()).toBe("and bring an umbrella");
+  });
+
+  it("a refusal stays with the conversation it was about", async () => {
+    await draw(inTheRoom(talk()));
+    await press(/^Flight A/);
+    type("zz moved");
+    club.next.push({ refuse: "zz refused" }, { refuse: "zz refused" });
+    await press("Send");
+    await press(/Back$/);
+    expect(dock()).toBe("New message");
+    await press(/^Flight B/);
+    expect(dock()).toBe("Send");
   });
 });
 

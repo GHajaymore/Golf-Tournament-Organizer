@@ -1,5 +1,5 @@
 "use client";
-import { useContext, useState, useEffect, useLayoutEffect, useRef, useTransition } from "react";
+import { useContext, useState, useEffect, useLayoutEffect, useReducer, useRef, useTransition } from "react";
 import { useFormatting } from "./CurrencyProvider";
 import {
   readThread,
@@ -155,6 +155,16 @@ export function ReplyClosed({ mutedWords, organizer }: { mutedWords: string; org
   );
 }
 
+/** What one conversation holds: its words, the refusal of its last send, and whether a send from it is still on its way. */
+type Box = { draft: string; error: string; out: boolean };
+const EMPTY: Box = { draft: "", error: "", out: false };
+/** `sent`: the words that went. Only they leave the box; what was typed behind them while they were on their way stays. */
+function kept(all: Record<string, Box>, { at, sent, ...now }: Partial<Box> & { at: string; sent?: string }): Record<string, Box> {
+  const was = all[at] ?? EMPTY;
+  const draft = sent && was.draft.startsWith(sent) ? was.draft.slice(sent.length).trimStart() : was.draft;
+  return { ...all, [at]: { ...was, draft, ...now } };
+}
+
 export function MessagesClient({
   threads,
   composable,
@@ -203,8 +213,10 @@ export function MessagesClient({
   }, []);
   const [openId, setOpenId] = useState<string | null>(null);
   const [view, setView] = useState<ThreadView | null>(null);
-  const [draft, setDraft] = useState("");
-  const [error, setError] = useState("");
+  // In the room every conversation keeps its own, until the page is left. Today's look has one box for them all.
+  const [boxes, put] = useReducer(kept, {});
+  const at = (dock && openId) || "";
+  const { draft, error, out } = boxes[at] ?? EMPTY;
   const [composing, setComposing] = useState(false);
   // Which scope the compose panel opens on: the desk when "Message the organizer" was pressed.
   const [composeTarget, setComposeTarget] = useState("");
@@ -276,8 +288,8 @@ export function MessagesClient({
 
   const post = (scope: string) => {
     const body = draft;
-    if (!body.trim()) return;
-    setError("");
+    if (!body.trim() || (dock && out)) return;
+    put({ at, error: "", out: true });
     start(async () => {
       // An organizer writing to a flight they are not in needs the broadcast
       // path; everyone else, and staff writing somewhere they ARE in, uses the
@@ -286,14 +298,15 @@ export function MessagesClient({
       let res = await sendMessage(scope, body);
       if (!res.ok && isStaff) res = await broadcastToScope(scope, body);
       if (!res.ok) {
-        setError(res.error ?? "Couldn't send that.");
+        put({ at, out: false, error: res.error ?? "Couldn't send that." });
         return;
       }
-      setDraft("");
+      put({ at, out: false, ...(dock ? { sent: body } : { draft: "" }) });
       if (res.threadId) {
-        setOpenId(res.threadId);
+        if (!dock) setOpenId(res.threadId);
         const fresh = await readThread(res.threadId);
-        setView(fresh);
+        // In the room whoever has gone on to another conversation stays in it.
+        setView((v) => (dock && v?.id !== fresh?.id ? v : fresh));
       }
     });
   };
@@ -301,7 +314,7 @@ export function MessagesClient({
   // From the press that opens a conversation its Dock says Send, off until there are words: "New message" is never under the same thumb.
   useMessagesDock(
     openId
-      ? { press: view && !view.canPost ? undefined : { label: "Send", busy: pending ? "Sending…" : null, off: !view || !draft.trim(), problem: error || null, onPress: () => view && post(view.scopeKey) } }
+      ? { press: view && !view.canPost ? undefined : { label: "Send", busy: out ? "Sending…" : null, off: !view || !draft.trim(), problem: error || null, onPress: () => view && post(view.scopeKey) } }
       : composing
         ? null
         : { press: { label: "New message", onPress: (room) => (room.openRow("write"), setComposing(true)) } },
@@ -388,7 +401,7 @@ export function MessagesClient({
           <div style={{ borderTop: "1px solid var(--color-divider)", padding: 10, display: "flex", gap: 8 }}>
             <textarea
               value={draft}
-              onChange={(e) => setDraft(e.target.value)}
+              onChange={(e) => put({ at, draft: e.target.value })}
               onKeyDown={(e) => {
                 // Enter sends, Shift+Enter is a new line — what every other
                 // messaging app on the phone in their pocket does.
