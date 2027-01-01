@@ -1,6 +1,6 @@
 import Link from "@/components/RoomLink";
 import type { ReactNode } from "react";
-import type { Switcher } from "@/lib/domain/tournament-switcher";
+import { standingWords, type Switcher } from "@/lib/domain/tournament-switcher";
 import { BackLink } from "./BackLink";
 import { Icon } from "./Icon";
 import { Logo, LOGO_SIZE, markSizeFor } from "./Logo";
@@ -17,7 +17,7 @@ import { SwitcherChoices } from "./TournamentSwitcher";
  */
 export function PlayerBar({ switcher, name, brand, staffSide, messages, children }: { switcher: Switcher; name: string; brand?: Brand | null; staffSide: string | null; messages: ReactNode; children: ReactNode }) {
   const { current, others } = switcher;
-  const state = current?.awaiting ? "Awaiting approval" : current?.waiting ? "Waiting list" : current?.watching ? "Watching · read-only" : "";
+  const state = standingWords(current);
   return (
     <header className="no-print pf-bar">
       <span className="pf-mark">

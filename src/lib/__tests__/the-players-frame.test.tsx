@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { readSource } from "./source";
 import { PLAYER_FRAME, playerFrameShown } from "../domain/console-merges";
 import { FORGET_ME_ON_THIS_PHONE } from "../domain/guest-waiting-words";
-import type { Switcher } from "../domain/tournament-switcher";
+import { standingWords, type Switcher } from "../domain/tournament-switcher";
 import { PLAYER_FRAME_CSS } from "@/components/player-frame-sheet";
 
 /** The address the bar is drawn at: a tab's own screen has no Back, a screen one level down has. */
@@ -151,6 +151,36 @@ describe("the bar: the name opens, and Sign out is the last thing in it", () => 
     expect(withState({ waiting: true })).toContain("<small>Waiting list</small>");
     expect(withState({ waiting: true, awaiting: true })).toContain("<small>Awaiting approval</small>");
     expect(withState({})).not.toContain("<small>");
+  });
+
+  it("the strip's pill and the bar's line are one function's words, written in neither", () => {
+    const standing = (over: Partial<NonNullable<Switcher["current"]>>) => ({ ...member.current!, ...over });
+    expect(standingWords(null)).toBe("");
+    expect(standingWords(standing({}))).toBe("");
+    expect(standingWords(standing({ watching: true }))).toBe("Watching · read-only");
+    expect(standingWords(standing({ waiting: true }))).toBe("Waiting list");
+    expect(standingWords(standing({ waiting: true, awaiting: true }))).toBe("Awaiting approval");
+    for (const file of ["src/components/PlayerBar.tsx", "src/components/TournamentSwitcher.tsx"]) {
+      expect(readSource(file), file).toContain("standingWords(current)");
+      expect(readSource(file), `${file} writes the words itself`).not.toMatch(/"(Awaiting approval|Waiting list|Watching · read-only)"/);
+    }
+    const strip = (over: Partial<NonNullable<Switcher["current"]>>) => renderToStaticMarkup(<TournamentSwitcher switcher={{ current: standing(over), others: [] }} />);
+    expect(strip({ waiting: true, awaiting: true })).toContain("Awaiting approval");
+    expect(strip({ waiting: true })).toContain("Waiting list");
+    expect(strip({ watching: true })).toContain("Watching · read-only");
+    expect(strip({}), "somebody playing in it has no pill").not.toMatch(/Watching|Waiting|Awaiting/);
+  });
+
+  it("open, the menu is shut by a tap anywhere: the name's own cover lies under the menu, and the bar rises over the tabs and the suspended line", () => {
+    expect(PLAYER_FRAME_CSS).toContain('.pf-bar details[open] > summary::before { content: ""; position: fixed; inset: 0; z-index: 1; }');
+    const z = (rule: RegExp) => Number(rule.exec(PLAYER_FRAME_CSS)?.[1] ?? Number.NaN);
+    expect(z(/\.pf-menu \{[^}]*z-index: (\d+);/), "the menu is not over its own cover").toBeGreaterThan(1);
+    const open = z(/\.pf-bar:has\(details\[open\]\) \{ z-index: (\d+); \}/);
+    expect(open, "the cover is under the suspended line").toBeGreaterThan(z(/\.pf-held \{[^}]*z-index: (\d+);/));
+    expect(readSource("src/components/PlayTabs.tsx"), "CONTROL: the tabs stand at 30").toContain("zIndex: 30,");
+    expect(open, "the cover is under the tabs").toBeGreaterThan(30);
+    // Sign out's question is drawn on the page's body, over the bar, so the cover never takes its presses.
+    expect(readSource("src/components/PlayerSignOut.tsx")).toMatch(/createPortal\([\s\S]*document\.body,/);
   });
 
   it("one level down, Back is drawn in the mark's place; on a tab's own screen the mark stands alone", () => {

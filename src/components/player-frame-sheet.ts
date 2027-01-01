@@ -7,6 +7,13 @@
  *
  * THE MENU HANGS FROM THE BAR and lies over the page: opening the name moves nothing under it. It never runs under the tabs (its
  * height stops short of them, and it scrolls), so Sign out, the last thing in it, is always reached.
+ *
+ * OPEN, IT IS SHUT BY A TAP ANYWHERE. The name's own `::before` lies over the whole screen while the menu is open: under the menu,
+ * and over everything else (the bar rises over the tabs and the suspended line for that). So the tap is the name's, which shuts the
+ * menu, and nothing under it is pressed.
+ *
+ * `.pf-leave .btn` DRESSES ONLY THE LEAVING PRESSES. Sign out's question is drawn through a portal on the page's body, outside the
+ * bar, so its two buttons are never reached from here. A guest's Forget, its Keep and the press that asks stand in the bar, and are meant.
  */
 export const PLAYER_FRAME_CSS = `
 #player-theme.pf .pf-bar { --pf-l: max(calc(12px + env(safe-area-inset-left, 0px)), calc(50% - 310px)); --pf-r: max(calc(12px + env(safe-area-inset-right, 0px)), calc(50% - 310px)); position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 8px; min-height: 56px; padding: env(safe-area-inset-top, 0px) var(--pf-r) 0 var(--pf-l); background: var(--color-bg); border-bottom: 1px solid var(--color-divider); }
@@ -24,7 +31,9 @@ export const PLAYER_FRAME_CSS = `
 #player-theme.pf .pf-bar > a.btn { flex: none; min-width: 48px; min-height: 48px; padding: 0 !important; }
 #player-theme.pf .pf-bar > a.btn > svg { font-size: 22px !important; }
 #player-theme.pf .pf-bar > a.btn > span { top: 2px !important; right: 2px !important; }
-#player-theme.pf .pf-menu { position: absolute; left: 0; right: 0; top: 100%; max-height: calc(100vh - 124px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); max-height: calc(100dvh - 124px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 8px var(--pf-r) 16px var(--pf-l); background: var(--color-surface); border-bottom: 1px solid var(--color-divider); }
+#player-theme.pf .pf-menu { position: absolute; left: 0; right: 0; top: 100%; max-height: calc(100vh - 124px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); max-height: calc(100dvh - 124px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); overflow-y: auto; z-index: 2; display: flex; flex-direction: column; gap: 6px; padding: 8px var(--pf-r) 16px var(--pf-l); background: var(--color-surface); border-bottom: 1px solid var(--color-divider); }
+#player-theme.pf .pf-bar:has(details[open]) { z-index: 40; }
+#player-theme.pf .pf-bar details[open] > summary::before { content: ""; position: fixed; inset: 0; z-index: 1; }
 #player-theme.pf .pf-menu > p { margin: 4px 0 0; font-size: 13px; font-weight: 700; color: var(--color-text-muted); }
 #player-theme.pf .pf-menu > a.btn { min-height: 52px; justify-content: flex-start; }
 #player-theme.pf .pf-leave { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 24px; }

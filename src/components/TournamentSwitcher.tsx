@@ -1,5 +1,5 @@
 import { enterTournament } from "@/app/actions/auth";
-import type { Switcher } from "@/lib/domain/tournament-switcher";
+import { standingWords, type Switcher } from "@/lib/domain/tournament-switcher";
 import { Icon } from "./Icon";
 
 /**
@@ -94,7 +94,7 @@ export function TournamentSwitcher({ switcher }: { switcher: Switcher }) {
                 whiteSpace: "nowrap",
               }}
             >
-              {current?.awaiting ? "Awaiting approval" : current?.waiting ? "Waiting list" : "Watching · read-only"}
+              {standingWords(current)}
             </span>
           )}
           {others.length > 0 && (

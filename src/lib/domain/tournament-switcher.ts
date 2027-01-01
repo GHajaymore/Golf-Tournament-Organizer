@@ -132,6 +132,11 @@ export interface Switcher {
   others: SwitcherEntry[];
 }
 
+/** Where somebody not playing stands in the tournament on screen, or "" for a player in it: the strip's pill and the new frame's bar. */
+export function standingWords(current: Switcher["current"]): string {
+  return current?.awaiting ? "Awaiting approval" : current?.waiting ? "Waiting list" : current?.watching ? "Watching · read-only" : "";
+}
+
 /**
  * WATCHING is a member looking at a tournament they are not in. It is never
  * said of staff: an organizer checking the player view is running the thing,
