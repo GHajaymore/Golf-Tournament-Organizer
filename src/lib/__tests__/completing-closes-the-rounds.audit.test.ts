@@ -215,12 +215,14 @@ describe("completing a tournament closes its rounds", () => {
 
   it("a line of the record that cannot be written never leaves a completed tournament with a round open: the press is not offered twice", async () => {
     const lines = () => prisma.auditLog.count({ where: { eventId, action: { in: ["play-suspension-ended", "tournament-completed"] } } });
+    // Round 2 still holds a card nobody approved, so the press is asked about it first, and answered (#1931).
+    const complete = async () => setEventStatus(eventId, "completed", false, (await setEventStatus(eventId, "completed")).error);
     for (const loses of ["play-suspension-ended", "tournament-completed"]) {
       await prisma.event.update({ where: { id: eventId }, data: { status: "live", completedAt: null, playSuspendedAt: new Date() } });
       await prisma.stage.update({ where: { id: stageIds[1] }, data: { closedAt: null } });
       record.loses = loses;
       try {
-        await expect(setEventStatus(eventId, "completed"), `CONTROL: ${loses} was lost`).rejects.toThrow("zz the record could not be written");
+        await expect(complete(), `CONTROL: ${loses} was lost`).rejects.toThrow("zz the record could not be written");
       } finally {
         record.loses = "";
       }
@@ -230,7 +232,7 @@ describe("completing a tournament closes its rounds", () => {
     // CONTROL: written as it should be, both lines are there.
     await prisma.event.update({ where: { id: eventId }, data: { status: "live", completedAt: null, playSuspendedAt: new Date() } });
     const before = await lines();
-    expect(await setEventStatus(eventId, "completed")).toEqual({ ok: true });
+    expect(await complete()).toEqual({ ok: true });
     expect((await lines()) - before).toBe(2);
   });
 });
