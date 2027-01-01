@@ -229,7 +229,8 @@ describe("the saves", () => {
     await draw(room(sheet(["", ""])));
     save.mockRejectedValueOnce(new TypeError("Failed to fetch"));
     await putAnn();
-    for (let i = 0; i < 6; i++) await settle();
+    // The sentence and the end of "Saving…" come a few turns apart, and how many is the machine's business: waited for, up to 300.
+    for (let i = 0; i < 300 && !on.text().includes("Not saved"); i++) await settle();
     expect(on.text()).toContain("Not saved");
     expect(inside(1)).toBe("A");
     await press(foot("Try again"));
