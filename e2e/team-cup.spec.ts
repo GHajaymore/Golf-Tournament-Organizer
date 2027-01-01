@@ -91,6 +91,7 @@ async function fits(page: Page, where: string) {
 /** The captains' lineup for one session, entered on the Team cup screen. */
 async function lineUp(page: Page, session: string, blues: string[], whites: string[]) {
   const card = page.getByRole("region", { name: `${session} lineup` });
+  await live(card.getByLabel(`Blues player 1, ${session}`));
   for (const [i, name] of blues.entries()) {
     await card.getByLabel(`Blues player ${i + 1}, ${session}`).selectOption({ label: name });
   }

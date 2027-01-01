@@ -119,6 +119,7 @@ test("a new organizer sets up the rounds, and the screen starts as a club plays"
 
   await test.step("the cut is a rule until there is a field", async () => {
     const box = page.getByRole("checkbox", { name: "Cut the field for Round 2" });
+    await live(box);
     await box.check();
     await expect(page.getByText("The top 16, and anyone tied with the last place, play Round 2. Nobody is entered yet.")).toBeVisible({ timeout: 20_000 });
     await expect(page.getByText(/Who plays Round 2, ranked on Round 1\./)).toBeVisible();

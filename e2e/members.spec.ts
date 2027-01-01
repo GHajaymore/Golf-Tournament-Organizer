@@ -210,6 +210,7 @@ test("the secretary adds, corrects, retires, imports and enters members from the
   });
 
   await test.step("put two of them into the tournament from here; the list then says so", async () => {
+    await live(page.getByLabel(`Select ${bo}`));
     await page.getByLabel(`Select ${bo}`).check();
     await page.getByLabel(`Select ${ada}`).check();
     await expect(page.getByText("2 selected")).toBeVisible();
