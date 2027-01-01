@@ -6,13 +6,13 @@ import { FORGET_ME_ON_THIS_PHONE } from "../domain/guest-waiting-words";
 import type { Switcher } from "../domain/tournament-switcher";
 import { PLAYER_FRAME_CSS } from "@/components/player-frame-sheet";
 
+/** The address the bar is drawn at: a tab's own screen has no Back, a screen one level down has. */
+const now = vi.hoisted(() => ({ path: "/me" }));
+
 vi.mock("next/navigation", () => ({ useRouter: () => ({ back: () => {}, refresh: () => {} }), usePathname: () => now.path, useSearchParams: () => new URLSearchParams("") }));
 vi.mock("@/app/actions/auth", () => ({ enterTournament: async () => undefined, signOutAction: async () => undefined }));
 vi.mock("@/app/actions/player-link", () => ({ choosePlayerView: async () => {}, forgetThisPhone: async () => {} }));
 vi.mock("@/lib/push-client", () => ({ releaseThisDevicesPush: async () => "", thisDevicesPushEndpoint: async () => "" }));
-
-/** The address the bar is drawn at: a tab's own screen has no Back, a screen one level down has. */
-const now = { path: "/me" };
 
 const { PlayerBar } = await import("@/components/PlayerBar");
 const { TournamentSwitcher } = await import("@/components/TournamentSwitcher");
