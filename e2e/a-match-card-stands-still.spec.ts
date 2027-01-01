@@ -106,6 +106,9 @@ test.afterAll(async () => {
   }
 });
 
+// A press read from the club's own row can be stored before its answer is back: nothing is left on its way when a test ends.
+test.afterEach(async ({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
+
 /** The desk before the player's own screen: Suspend play comes to the desk with a tournament's first score, and then it stays. */
 const CARDS = {
   "a player's own match": ["own", "player"],
@@ -268,7 +271,7 @@ for (const c of ["a cup match at the desk", "a league match at the desk"] as con
   test(`${c} is confirmed and reopened at the page's end`, async ({ page, baseURL, hasTouch }) => {
     test.setTimeout(120_000);
     const m = made[CARDS[c][0]];
-    await opened(page, baseURL!, c, "AAAAAAAAAA", 10);
+    const saves = await opened(page, baseURL!, c, "AAAAAAAAAA", 10);
     for (const [name, becomes] of [["Confirm result", "confirmed"], ["Reopen", "pending"]] as const) {
       await test.step(name, async () => {
         const button = page.getByRole("button", { name, exact: true });
@@ -282,6 +285,7 @@ for (const c of ["a cup match at the desk", "a league match at the desk"] as con
         expect(there, `${name}: what a finger meets on it`).toEqual(points.map(() => name));
         await pressAt(page, { x: r.x + r.width / 2, y: r.y + r.height / 2 }, !!hasTouch);
         await expect.poll(async () => (await prisma.match.findUniqueOrThrow({ where: { id: m.match } })).scoreStatus, { timeout: 20_000 }).toBe(becomes);
+        await expect.poll(() => saves.out, { timeout: 20_000 }).toBe(0);
       });
     }
   });
