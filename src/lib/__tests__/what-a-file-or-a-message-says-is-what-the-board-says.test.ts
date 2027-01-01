@@ -187,6 +187,6 @@ describe("the screens that write the files and the drafts call those functions (
 
   it("both downloads make their file with csvDocument", () => {
     expect(readSource("src", "components", "ReportsClient.tsx")).toMatch(/new Blob\(\[csvDocument\(/);
-    expect(readSource("src", "components", "RegistrationClient.tsx")).toMatch(/new Blob\(\[csvDocument\(/);
+    expect(readSource("src", "components", "players", "EntryFile.tsx")).toMatch(/new Blob\(\[csvDocument\(/);
   });
 });
