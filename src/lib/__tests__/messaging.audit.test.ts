@@ -675,6 +675,25 @@ describe("what the Messages screen sends about other people", () => {
   });
 });
 
+describe("what a conversation is called", () => {
+  it("an organizer in neither flight tells two flights' conversations apart, and neither is called theirs; the one in it keeps 'Your flight'", async () => {
+    const admin = (await ctxFor("olive", "admin"))!;
+    expect(admin.groupIds).toEqual([]);
+    const keys = [flightA, flightB].map((id) => scopeKey("flight", id));
+    const ids: string[] = [];
+    for (const key of keys) ids.push((await staffBroadcast(admin, key, "zz range opens at 7", "Organizer")).threadId!);
+
+    const list = await threadsFor(admin);
+    const called = ids.map((id) => list.find((t) => t.id === id)!);
+    expect(called.map((t) => t.title)).toEqual(["Flight A", "Flight B"]);
+    expect(called.map((t) => t.label)).toEqual(["Flight A", "Flight B"]);
+    expect(await threadView(admin, ids[1])).toMatchObject({ title: "Flight B", label: "Flight B" });
+
+    const rita = (await ctxFor("rita"))!;
+    expect((await threadsFor(rita)).find((t) => t.id === ids[0])).toMatchObject({ title: "Flight A", label: "Your flight" });
+  });
+});
+
 describe("a conversation longer than one reading of it", () => {
   it("501 messages: the Messages room is given the newest 500, in the order they were written; today's screen still the first 500", async () => {
     const admin = (await ctxFor("olive", "admin"))!;

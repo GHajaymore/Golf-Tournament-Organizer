@@ -22,7 +22,8 @@ export function MessagesRoom({ event, first, archived, tabs, children }: {
   const [work, hand] = useState<DockWork>({ press: { label: first } });
   const dock = useMemo(() => ({ hand, archived }), [archived]);
   return (
-    <div data-messages-screen="">
+    // As wide as the Dock, which runs to the edge of a phone past the card.
+    <div data-messages-screen="" style={{ margin: "0 -14px", padding: "0 14px" }}>
       <MessagesDock.Provider value={dock}>
         <RoomCard kicker={event} title="Messages" state={null} saves={work.save ? { write: work.save } : {}} dock={archived ? null : <Dock line={work.line ?? null} press={work.press ?? null} />}>
           <div className="r-talk">

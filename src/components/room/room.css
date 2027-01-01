@@ -473,6 +473,12 @@
 [data-look="card"] .r-talk > nav {
   padding: 10px 14px 0;
 }
+/* The tab you are on is the underlined one; the other is a button. */
+[data-look="card"] .r-talk > nav [aria-current="page"] {
+  border-radius: 0;
+  box-shadow: inset 0 -3px 0 var(--color-link);
+  color: var(--color-link);
+}
 /* Today's own parts, drawn on the one card: no card of their own inside it. */
 [data-look="card"] .r-talk .card {
   min-width: 0;
