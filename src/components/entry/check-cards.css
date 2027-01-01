@@ -1,4 +1,9 @@
 /* The card scores are entered on (`EntryRoom`): the body under the totals, and the picker that is the card's title, a thumb high. */
+[data-look="card"] .er-facts .c-lab {
+  /* The console's type floor is 13. */
+  font-size: 13px;
+  letter-spacing: 0.02em;
+}
 [data-look="card"] .er-body {
   min-width: 0;
   padding: 12px 14px 14px;

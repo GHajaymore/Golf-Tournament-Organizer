@@ -38,7 +38,7 @@ export function EntryRoom({ kicker, title, state, approved, figures, line, press
       <RuledCard className="r-docked">
         <ClubBand club={kicker} level={2} title={title} right={state && <>{approved && <Icon name="check" weight="bold" />} {state}</>} />
         {figures.length > 0 && (
-          <div className="c-facts" style={{ "--c-cols": figures.length } as CSSProperties}>
+          <div className="c-facts er-facts" style={{ "--c-cols": figures.length } as CSSProperties}>
             {figures.map((f) => (
               <div key={f.label}>
                 <span className="c-lab">{f.label}</span>
