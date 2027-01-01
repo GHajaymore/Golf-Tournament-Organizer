@@ -1,0 +1,307 @@
+/*
+ * THE ONE LIST OF PLAYERS on the Entries room (S3 of K7, piece E2; measures from the UI/UX Lead's design of 27 Dec 2026, section 2).
+ *
+ * Scoped like card.css and room.css: EVERY selector starts with [data-look="card"], which only RoomCard sets, and every colour is a
+ * var(--color-*) token. Held by field-list.test.tsx.
+ *
+ * ONE SHAPE BY THE CARD'S WIDTH, never the screen's (container queries, as room.css): under 520 a row is two lines, the name and
+ * under it "12.4 · White · Flight A", with its press at the right; from 520 the same row is columns, each figure under its heading.
+ * Nothing here scrolls sideways and nothing cuts a name: every piece of words wraps.
+ */
+
+/* ---------- over the list: the search box, the count, the way back ---------- */
+[data-look="card"] .f-find {
+  min-width: 0;
+  padding: 10px 14px 0;
+}
+[data-look="card"] .f-find > input {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  font-size: 16px;
+}
+[data-look="card"] .f-over {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 10px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px 6px 4px 14px;
+}
+[data-look="card"] .f-count {
+  min-width: 0;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+[data-look="card"] .f-nobody {
+  min-width: 0;
+  margin: 0;
+  padding: 10px 14px 16px;
+  font-size: 15px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- the list ---------- */
+[data-look="card"] .f-list {
+  min-width: 0;
+}
+/* The headings are a desk's: on a phone the second line of a row says the three figures in words. */
+[data-look="card"] .f-head {
+  display: none;
+}
+[data-look="card"] .f-row {
+  display: grid;
+  grid-template-columns: minmax(20px, min-content) minmax(0, 1fr) auto;
+  column-gap: 8px;
+  align-items: center;
+  min-width: 0;
+  min-height: 64px;
+  padding: 8px 6px 8px 14px;
+}
+[data-look="card"] .f-num {
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+}
+[data-look="card"] .f-who {
+  min-width: 0;
+}
+[data-look="card"] .f-name {
+  display: block;
+  min-width: 0;
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.28;
+  overflow-wrap: anywhere;
+}
+[data-look="card"] .f-line2 {
+  display: block;
+  min-width: 0;
+  margin-top: 2px;
+  font-size: 13.5px;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+/* The three figures are cells of their own from 520; under it the second line says them. */
+[data-look="card"] .f-fact {
+  display: none;
+  min-width: 0;
+  font-size: 15px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+[data-look="card"] .f-hcp {
+  font-variant-numeric: tabular-nums;
+}
+[data-look="card"] .f-act {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0 6px;
+  min-width: 0;
+}
+
+/* ---------- a mark: its words, and a shape that is not only a colour ---------- */
+[data-look="card"] .f-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 3px 8px 0 0;
+  font-size: 13.5px;
+  font-weight: 650;
+  line-height: 1.3;
+  color: var(--color-text);
+}
+[data-look="card"] .f-mark::before {
+  content: "";
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2.5px currentColor;
+}
+/* Owed: a filled dot. Out of the field: a bar. A guest: no shape, the word is who they are. */
+[data-look="card"] .f-mark[data-mark="no-handicap"]::before {
+  background: currentColor;
+}
+[data-look="card"] .f-mark[data-mark="withdrawn"]::before,
+[data-look="card"] .f-mark[data-mark="disqualified"]::before {
+  height: 3px;
+  border-radius: 0;
+  box-shadow: none;
+  background: currentColor;
+}
+[data-look="card"] .f-mark[data-mark="guest"] {
+  font-weight: 500;
+  color: var(--color-text-muted);
+}
+[data-look="card"] .f-mark[data-mark="guest"]::before {
+  display: none;
+}
+
+/* No handicap: the row is lit, and says so (the mark). The words on it are the lit ground's own ink. */
+[data-look="card"] .f-line.is-lit > .f-row {
+  background: var(--color-hi);
+  color: var(--color-on-hi);
+}
+[data-look="card"] .f-line.is-lit > .f-row .f-num,
+[data-look="card"] .f-line.is-lit > .f-row .f-line2,
+[data-look="card"] .f-line.is-lit > .f-row .f-mark,
+[data-look="card"] .f-line.is-lit > .f-row .r-press,
+[data-look="card"] .f-line.is-lit > .f-row .r-fixed {
+  color: var(--color-on-hi);
+}
+[data-look="card"] .f-line.is-lit > .f-row .r-press:focus-visible {
+  outline-color: var(--color-on-hi);
+}
+/* Pending approval: a ring round the row, and says so (the mark). Drawn inside the row, so it adds no width. */
+[data-look="card"] .f-line.is-ringed > .f-row {
+  box-shadow: inset 0 0 0 2.5px var(--color-ring);
+}
+
+/* ---------- the open row's boxes ---------- */
+[data-look="card"] .f-boxes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+[data-look="card"] .f-box {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+[data-look="card"] .f-box-lab {
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+[data-look="card"] .f-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(84px, auto);
+  gap: 8px;
+  min-width: 0;
+}
+[data-look="card"] .f-box input,
+[data-look="card"] .f-box select {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  font-size: 16px;
+}
+[data-look="card"] .f-read {
+  min-width: 0;
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+[data-look="card"] .f-calm {
+  min-width: 0;
+  padding: 0 14px 12px;
+  overflow-wrap: anywhere;
+}
+
+/* A finger: the row's press is 48 by 48. */
+@media (pointer: coarse) {
+  [data-look="card"] .f-row .r-press,
+  [data-look="card"] .f-over .r-press {
+    min-height: 48px;
+    min-width: 48px;
+  }
+}
+
+/* ---------- from 520: columns, each figure under its heading ---------- */
+@container (min-width: 520px) {
+  [data-look="card"] .f-head,
+  [data-look="card"] .f-row {
+    grid-template-columns: 36px minmax(0, 1fr) 64px 120px 96px 80px;
+    column-gap: 12px;
+    padding-left: 24px;
+    padding-right: 16px;
+  }
+  /* An event that says nothing of tees, or has no flights, has no such column. */
+  [data-look="card"] .f-list[data-cols="hcp"] .f-head,
+  [data-look="card"] .f-list[data-cols="hcp"] .f-row {
+    grid-template-columns: 36px minmax(0, 1fr) 64px 80px;
+  }
+  [data-look="card"] .f-list[data-cols="hcp tees"] .f-head,
+  [data-look="card"] .f-list[data-cols="hcp tees"] .f-row {
+    grid-template-columns: 36px minmax(0, 1fr) 64px 120px 80px;
+  }
+  [data-look="card"] .f-list[data-cols="hcp flight"] .f-head,
+  [data-look="card"] .f-list[data-cols="hcp flight"] .f-row {
+    grid-template-columns: 36px minmax(0, 1fr) 64px 96px 80px;
+  }
+  [data-look="card"] .f-head {
+    display: grid;
+    align-items: end;
+    min-width: 0;
+    padding-top: 10px;
+    padding-bottom: 6px;
+    border-top: 1px solid var(--color-rule);
+    font-size: 13px;
+    font-weight: 650;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--color-text-muted);
+  }
+  [data-look="card"] .f-row {
+    min-height: 52px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+  }
+  [data-look="card"] .f-fact {
+    display: block;
+  }
+  [data-look="card"] .f-line2 {
+    display: none;
+  }
+  /* Hcp is a column of figures: the heading and the figures end on one edge. */
+  [data-look="card"] .f-head > [data-col="hcp"],
+  [data-look="card"] .f-row > .f-hcp {
+    text-align: end;
+  }
+  [data-look="card"] .f-find,
+  [data-look="card"] .f-over,
+  [data-look="card"] .f-nobody,
+  [data-look="card"] .f-calm {
+    padding-left: 24px;
+    padding-right: 16px;
+  }
+  [data-look="card"] .f-boxes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 16px;
+  }
+  /* Under the name's column (24 + 36 + 12), not under a set-up line's answer. */
+  [data-look="card"] .f-line .r-editor {
+    padding: 2px 16px 18px 72px;
+  }
+}
+@container (min-width: 700px) {
+  [data-look="card"] .f-head,
+  [data-look="card"] .f-row {
+    grid-template-columns: 36px minmax(0, 1fr) 64px 150px 120px 80px;
+  }
+  [data-look="card"] .f-list[data-cols="hcp tees"] .f-head,
+  [data-look="card"] .f-list[data-cols="hcp tees"] .f-row {
+    grid-template-columns: 36px minmax(0, 1fr) 64px 150px 80px;
+  }
+  [data-look="card"] .f-list[data-cols="hcp flight"] .f-head,
+  [data-look="card"] .f-list[data-cols="hcp flight"] .f-row {
+    grid-template-columns: 36px minmax(0, 1fr) 64px 120px 80px;
+  }
+}

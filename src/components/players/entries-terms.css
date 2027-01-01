@@ -1,0 +1,133 @@
+/*
+ * THE ENTRIES LINE'S EDITOR, CUSTOMISE'S INSIDE AND THE THREE FOLDS on the Entries room (S3 of K7, piece E5; the UI/UX Lead's design
+ * of 27 Dec 2026, sections 2 and 6).
+ *
+ * Scoped like card.css, room.css, entries.css and add-players.css: EVERY selector starts with [data-look="card"], which only
+ * RoomCard sets, and every colour is a var(--color-*) token. Held by entries-terms.test.tsx.
+ *
+ * The line, the fold and its press are the kit's (room.css: .r-line, .r-more). What is here is the inside: today's cards are moved
+ * as they are, so inside the room's one card they lose their own frame (a card in a card is two edges for one thing). Nothing
+ * scrolls sideways and nothing cuts a name or a link: every piece of words wraps.
+ */
+
+/* ---------- a moved card has the room's frame, not one of its own ---------- */
+[data-look="card"] .e-terms > .card,
+[data-look="card"] .e-inside > .card,
+[data-look="card"] .e-fold-inside > .card {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: none;
+  min-width: 0;
+}
+
+/* ---------- a fold's line: the kit's, and a finger's height ---------- */
+[data-look="card"] .e-fold-press {
+  min-height: 48px;
+}
+[data-look="card"] .e-fold-inside {
+  padding: 8px 14px 16px;
+  min-width: 0;
+}
+
+/* ---------- Customise's inside: one piece under another ---------- */
+[data-look="card"] .e-inside {
+  display: grid;
+  gap: 24px;
+  min-width: 0;
+  padding: 8px 14px 16px;
+}
+[data-look="card"] .e-inside > * {
+  min-width: 0;
+  max-width: 100%;
+}
+[data-look="card"] .e-part {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+[data-look="card"] .e-part-title,
+[data-look="card"] .e-link-name {
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+[data-look="card"] .e-note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+[data-look="card"] .e-warn {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--color-danger);
+  overflow-wrap: anywhere;
+}
+[data-look="card"] .e-refused {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- the public link: its box takes the room, its Copy sits beside it and goes under it when there is none ---------- */
+[data-look="card"] .e-above {
+  padding: 8px 14px 14px;
+  min-width: 0;
+}
+[data-look="card"] .e-link {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+[data-look="card"] .e-link-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+[data-look="card"] .e-link-box {
+  flex: 1 1 200px;
+  min-width: 0;
+  min-height: 48px;
+  font-size: 13px;
+}
+[data-look="card"] .e-press {
+  min-height: 48px;
+}
+[data-look="card"] .e-presses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+[data-look="card"] .e-message {
+  min-height: 48px;
+  resize: vertical;
+  font-family: inherit;
+}
+
+/* ---------- a switch and its sentence: the whole label is the press ---------- */
+[data-look="card"] .e-tick {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 48px;
+  min-width: 0;
+  cursor: pointer;
+}
+[data-look="card"] .e-tick input {
+  flex: none;
+  margin-top: 3px;
+  accent-color: var(--color-accent);
+}
+[data-look="card"] .e-tick-name {
+  font-weight: 500;
+}
+[data-look="card"] .e-tick-says {
+  display: block;
+}

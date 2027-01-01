@@ -192,6 +192,13 @@ const WAITS_FOR_ROOM: Record<string, ScreenKey> = {
   "components/card/CardScroller.tsx:CardScroller": "scoreEntry",
   "components/card/MarkKey.tsx:MarkKey": "scoreEntry",
   "components/card/ScoreFigure.tsx:ScoreFigure": "scoreEntry",
+  // The Entries room (S3 of K7): the list, Add players, the Entries line, Customise and the folds, each until E1 mounts them.
+  "components/players/FieldList.tsx:useFieldList": "players",
+  "components/players/AddPlayers.tsx:useAddPlayers": "players",
+  "components/players/EntriesLine.tsx:useEntriesLine": "players",
+  "components/players/EntriesLine.tsx:EntriesLine": "players",
+  "components/players/EntriesCustomise.tsx:EntriesCustomise": "players",
+  "components/players/EntriesFolds.tsx:EntriesFolds": "players",
 };
 
 const KNOWN_DEAD: string[] = [
