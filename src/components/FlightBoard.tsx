@@ -532,7 +532,7 @@ export function FlightBoard({
                 <span style={room ? undefined : { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {pl.name}
                 </span>
-                <span className="text-muted" style={{ fontVariantNumeric: "tabular-nums" }}>{gone ? `In ${flightOf(pl.id)?.label ?? "no flight"}` : indexLabel(pl)}</span>
+                <span className="text-muted" style={{ fontVariantNumeric: "tabular-nums" }}>{gone && !flightOf(pl.id) ? "In no flight" : indexLabel(pl)}</span>
                 {/* The route that works without a mouse, and the only one that
                     works on a touch screen. */}
                 {(room ? edits && g.id === open : !disabled) && cards.length > 1 && (
@@ -544,7 +544,8 @@ export function FlightBoard({
                     style={room ? undefined : { width: 30, minHeight: "var(--tap-min, 22px)", padding: "0 0 0 4px", fontSize: 13, background: "transparent", border: "none" }}
                   >
                     {cards.map((c) => (
-                      <option key={c.id} value={c.id}>{c.label}</option>
+                      // Said in the box itself, as wide as it was: words beside it would make the line taller and move the next name.
+                      <option key={c.id} value={c.id}>{gone && c.id === flightOf(pl.id)?.id ? `In ${c.label}` : c.label}</option>
                     ))}
                   </select>
                 )}
