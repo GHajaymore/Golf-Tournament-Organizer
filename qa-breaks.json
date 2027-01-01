@@ -1,0 +1,74 @@
+[
+ {
+  "what": "board: Advancing is said of a place still to be settled",
+  "file": "src/components/LeaderboardTable.tsx",
+  "from": "const through = r.advancing && !r.tiedAtCut;",
+  "to": "const through = r.advancing;",
+  "unit": [
+   "src/lib/__tests__/the-board-room.test.tsx"
+  ]
+ },
+ {
+  "what": "board: a points game's net is said under the name",
+  "file": "src/components/LeaderboardTable.tsx",
+  "from": "[\"net\", r.thru > 0 && !isStableford ?",
+  "to": "[\"net\", r.thru > 0 ?",
+  "unit": [
+   "src/lib/__tests__/the-board-room.test.tsx"
+  ]
+ },
+ {
+  "what": "board: a gross is said for a card with a pick-up",
+  "file": "src/components/LeaderboardTable.tsx",
+  "from": "[\"gross\", r.thru > 0 && !r.noStrokeTotal ?",
+  "to": "[\"gross\", r.thru > 0 ?",
+  "unit": [
+   "src/lib/__tests__/the-board-room.test.tsx"
+  ]
+ },
+ {
+  "what": "board: a player is given the staff's press",
+  "file": "src/components/boards/BoardRoom.tsx",
+  "from": "(role !== \"admin\" && role !== \"assistant\")",
+  "to": "role === undefined",
+  "unit": [
+   "src/lib/__tests__/the-board-room.test.tsx"
+  ]
+ },
+ {
+  "what": "board: a lapsed club's event is given the press",
+  "file": "src/components/boards/BoardRoom.tsx",
+  "from": "(await archiveRefusalFor(session.eventId)) !== null",
+  "to": "(await archiveRefusalFor(session.eventId)) === \"never\"",
+  "unit": [
+   "src/lib/__tests__/the-board-room.test.tsx"
+  ]
+ },
+ {
+  "what": "results: an assistant is told the results are theirs to make final",
+  "file": "src/lib/domain/release-results.ts",
+  "from": "isAdmin ? \"ready\" : \"blocked\"",
+  "to": "isAdmin || says !== \"\" ? \"ready\" : \"blocked\"",
+  "unit": [
+   "src/lib/domain/__tests__/closing-on-score-entry.test.ts"
+  ]
+ },
+ {
+  "what": "commentary: what was typed while a line was on its way is emptied with it",
+  "file": "src/components/CommentaryPanel.tsx",
+  "from": "setText((now) => (now === text ? \"\" : now));",
+  "to": "setText(\"\");",
+  "spec": "e2e/commentary.spec.ts",
+  "project": "desktop",
+  "grep": "keeps the words in the box"
+ },
+ {
+  "what": "commentary: a line that could not be taken down says nothing in its row",
+  "file": "src/components/CommentaryPanel.tsx",
+  "from": "refusedAt(c.id)",
+  "to": "refusedAt(`${c.id} `)",
+  "spec": "e2e/commentary.spec.ts",
+  "project": "desktop",
+  "grep": "keeps the words in the box"
+ }
+]
