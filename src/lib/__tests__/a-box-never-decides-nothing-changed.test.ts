@@ -191,6 +191,11 @@ const FORMS_JUDGED: Record<string, Record<string, string>> = {
     "f.datesTentative !== savedDates.datesTentative": STILL_OPEN,
   },
   "src/components/FirstPlaceSettle.tsx": { "winnerOf(p) === COUNTBACK": "a word of the code", "winner === COUNTBACK": "a word of the code" },
+  "src/components/GroupingControls.tsx": {
+    "rule !== currentRule": "whether closing the line loses a choice: Generate flights sends the rule, the size and the number all the same, and nothing is left out of what is sent",
+    "mode !== currentMode": "the same",
+    "value !== stored": "the same",
+  },
   "src/components/HoleByHoleCard.tsx": { "hole === holes": WHICH },
   "src/components/HoleResultCard.tsx": { "hole === count": WHICH },
   "src/components/launch/LaunchConfirm.tsx": { "unsaved === drawn?.stageId": "which round the sentence is about: nothing is decided about sending" },

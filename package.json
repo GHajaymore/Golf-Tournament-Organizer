@@ -36,6 +36,7 @@
     "src/components/players/EntriesLine.tsx",
     "src/components/players/EntriesRoom.tsx",
     "src/components/players/FieldList.tsx",
+    "src/components/players/FlightsRoom.tsx",
     "src/components/print-face.ts",
     "src/components/rounds/RoundsCard.tsx",
     "src/components/shell/ConsoleFrameLazy.tsx",

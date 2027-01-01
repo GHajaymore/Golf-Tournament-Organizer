@@ -237,7 +237,6 @@ export const AREAS = {
       "src/components/players/FieldRow.tsx",
       "src/components/players/FieldRowMore.tsx",
       "src/components/players/PendingRow.tsx",
-      "src/components/players/RoomNotices.tsx",
       "src/app/actions/register.ts",
       "src/app/actions/disqualify.ts",
     ],
