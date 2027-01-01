@@ -215,8 +215,11 @@ describe("completing a tournament closes its rounds", () => {
 
   it("a line of the record that cannot be written never leaves a completed tournament with a round open: the press is not offered twice", async () => {
     const lines = () => prisma.auditLog.count({ where: { eventId, action: { in: ["play-suspension-ended", "tournament-completed"] } } });
-    // Round 2 still holds a card nobody approved, so the press is asked about it first, and answered (#1931).
-    const complete = async () => setEventStatus(eventId, "completed", false, (await setEventStatus(eventId, "completed")).error);
+    // While Round 2 is open it holds a card nobody approved, so the press is asked about it first, and answered (#1931).
+    const complete = async () => {
+      const asked = await setEventStatus(eventId, "completed");
+      return asked.ok ? asked : setEventStatus(eventId, "completed", false, asked.error);
+    };
     for (const loses of ["play-suspension-ended", "tournament-completed"]) {
       await prisma.event.update({ where: { id: eventId }, data: { status: "live", completedAt: null, playSuspendedAt: new Date() } });
       await prisma.stage.update({ where: { id: stageIds[1] }, data: { closedAt: null } });
