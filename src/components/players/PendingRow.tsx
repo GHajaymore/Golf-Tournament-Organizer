@@ -27,6 +27,12 @@ export function PendingRow({ player: p, more, answer, gone, onAnswer }: {
   const guest = isGuest(p);
   const gave = p.asked?.gave ?? "";
   const [figure, setFigure] = useState(gave);
+  // Corrected on this entry while it waits: a box nobody has typed in follows it, or Accept would put the old figure back.
+  const [was, setWas] = useState(gave);
+  if (was !== gave) {
+    setWas(gave);
+    if (figure === was) setFigure(gave);
+  }
   const [busy, setBusy] = useState<RowAnswer | null>(null);
   const [problem, setProblem] = useState("");
   const box = useRef<HTMLDivElement>(null);
