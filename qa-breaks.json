@@ -1,0 +1,101 @@
+[
+  {
+    "what": "1 an answer lost while a prize is added is called not added (row: the answer lost)",
+    "file": "src/components/prizes/PrizesRoom.tsx",
+    "from": "      if (!answer.ok) setRefused(\"failed\" in answer && mayHaveGoneThrough(answer.failed) ? CANNOT_TELL : (answer.error ?? \"\"));",
+    "to": "      if (!answer.ok) setRefused(\"failed\" in answer && mayHaveGoneThrough(answer.failed) && CANNOT_TELL.length === 0 ? CANNOT_TELL : (answer.error ?? \"\"));",
+    "unit": [
+      "src/lib/__tests__/the-prizes-room.test.tsx"
+    ]
+  },
+  {
+    "what": "2 a removal the club refuses is said nowhere (row: a removal refused is said at the foot by name)",
+    "file": "src/components/prizes/PrizesRoom.tsx",
+    "from": "      if (!answer.ok) setRefused(p ? named(p, answer.error ?? \"\") : (answer.error ?? \"\"));",
+    "to": "      if (!answer.ok) setRefused(\"\");",
+    "unit": [
+      "src/lib/__tests__/the-prizes-room.test.tsx"
+    ]
+  },
+  {
+    "what": "3 an amount not stored is not named at the foot (rows: no signal; an amount the club refuses)",
+    "file": "src/components/prizes/PrizesRoom.tsx",
+    "from": "  const notSaved = owed ? named(owed, amounts.notSaved(owed.id) ?? \"\") : \"\";",
+    "to": "  const notSaved = owed ? \"\" : \"\";",
+    "unit": [
+      "src/lib/__tests__/the-prizes-room.test.tsx"
+    ]
+  },
+  {
+    "what": "4 a removed prize gives up its place, so the next one's bin comes up under the thumb (row: the first of three removed)",
+    "file": "src/components/prizes/PrizesRoom.tsx",
+    "from": "  const rows = awardOrder(useHeldRows(shown, \"\").map(({ row, gone }) => ({ ...row, gone })), on, names ?? NO_NAMES);",
+    "to": "  const rows = awardOrder(useHeldRows(shown, \"\").filter(({ gone }) => !gone).map(({ row, gone }) => ({ ...row, gone })), on, names ?? NO_NAMES);",
+    "unit": [
+      "src/lib/__tests__/the-prizes-room.test.tsx"
+    ]
+  },
+  {
+    "what": "5 a finished tournament's prizes still take an amount, a bin and a new prize (row: finished)",
+    "file": "src/components/prizes/PrizesRoom.tsx",
+    "from": "  const reads = lock.locks.length > 0 || next === null;",
+    "to": "  const reads = next === null;",
+    "unit": [
+      "src/lib/__tests__/the-prizes-room.test.tsx"
+    ]
+  },
+  {
+    "what": "6 somebody who may only read is given the boxes (row: archived: it all reads)",
+    "file": "src/components/prizes/PrizesRoom.tsx",
+    "from": "  const reads = lock.locks.length > 0 || next === null;",
+    "to": "  const reads = lock.locks.length > 0;",
+    "unit": [
+      "src/lib/__tests__/the-prizes-room.test.tsx"
+    ]
+  },
+  {
+    "what": "7 a side game's list of those who asked is drawn anew when one is ticked in, so the next name comes up under the thumb (the owed row)",
+    "file": "src/components/ContestsClient.tsx",
+    "from": "            <AskedToJoin key={game.id} asking={askersOf(game.pending)} inGame={game.entrantIds} disabled={pending || game.begun} onTick={(id) => run(() => confirmSideGameEntry(game.id, id, true))} style={ASKED} />",
+    "to": "            <AskedToJoin key={game.pending.length} asking={askersOf(game.pending)} inGame={game.entrantIds} disabled={pending || game.begun} onTick={(id) => run(() => confirmSideGameEntry(game.id, id, true))} style={ASKED} />",
+    "spec": "e2e/prizes-two-taps.spec.ts",
+    "project": "phone",
+    "grep": "three asked to join a side game, the first one's tick-in tapped, and the same spot again after its answer: one is in"
+  },
+  {
+    "what": "8 somebody taken out of a game again is still offered a tick the club would refuse (row: ticked in and taken out again)",
+    "file": "src/components/TickIn.tsx",
+    "from": "          if (waiting(p)) {",
+    "to": "          if (waiting(p) || !inGame.includes(p.id)) {",
+    "unit": [
+      "src/lib/__tests__/those-ticked-in-keep-their-place.test.tsx"
+    ]
+  },
+  {
+    "what": "9 the tick-in controls stay live while a save is out (row: every control waits while a save is out)",
+    "file": "src/components/TickIn.tsx",
+    "from": "              <button key={p.id} type=\"button\" className=\"btn btn-name btn-secondary touch-target\" disabled={disabled} aria-describedby={describedBy} style={SIZE} onClick={() => onTick(p.id)}>",
+    "to": "              <button key={p.id} type=\"button\" className=\"btn btn-name btn-secondary touch-target\" disabled={disabled && false} aria-describedby={describedBy} style={SIZE} onClick={() => onTick(p.id)}>",
+    "unit": [
+      "src/lib/__tests__/those-ticked-in-keep-their-place.test.tsx"
+    ]
+  },
+  {
+    "what": "10 with the switch off the room is drawn in place of today's screen (today's row reads the three figures over the list)",
+    "file": "src/app/(app)/prizes/page.tsx",
+    "from": "  const newScreen = shown.has(\"prizes\");",
+    "to": "  const newScreen = !shown.has(\"prizes\");",
+    "spec": "e2e/prizes.spec.ts",
+    "project": "phone",
+    "grep": "the organizer adds a prize, re-prices it, awards it, takes the award back and removes it"
+  },
+  {
+    "what": "11 a winner can be picked while a round is still open",
+    "file": "src/app/(app)/prizes/page.tsx",
+    "from": "            awardRefusal={prizeField.awardRefusal}",
+    "to": "            awardRefusal={null}",
+    "spec": "e2e/a-prize-waits-for-the-result.spec.ts",
+    "project": "phone",
+    "grep": "an award waits for play to be over"
+  }
+]
