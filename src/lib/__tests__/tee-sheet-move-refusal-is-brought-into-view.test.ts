@@ -21,7 +21,7 @@ describe("the tee sheet's refused Save is brought into view", () => {
   });
 
   it("in the card's foot, a refusal is said over the press it refused", () => {
-    expect(src.match(/problem: saveError \|\| null/g), "Publish to players, and Publish the tee times").toHaveLength(2);
+    expect(src.match(/problem: saveError \|\| null/g), "Publish to players, Publish the tee times, and Make empty groups").toHaveLength(3);
     expect(src).toMatch(/label: "Save changes",[^}]*problem: moveError \|\| null/);
   });
 

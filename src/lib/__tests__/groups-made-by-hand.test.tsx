@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TeeSheet } from "@/lib/domain/tee-sheet";
 import type { Player } from "@/lib/domain/types";
+import { NEW_ACT_MS } from "@/components/room/useJustChanged";
 import { act, pressable, type Pressable } from "./pressable";
 import { ALL_WELL, theClubAnswers } from "./the-press-check";
 
@@ -73,6 +74,12 @@ const tick = (...names: string[]) => {
     on.fire(label.all().filter((n) => n.nodeName === "INPUT")[0], "onChange", { target: { checked: true } });
   }
 };
+/** The press that puts the ticked names in, pressed once: ticking them took longer than the Dock holds a press that is a new act. */
+const put = async (label: string) => {
+  await act(async () => void (await vi.advanceTimersByTimeAsync(NEW_ACT_MS + 50)));
+  tap(foot(label));
+  await settle();
+};
 const ticked = () => there((n) => n.nodeName === "INPUT" && n.props.type === "checkbox" && n.props.checked === true).length;
 const offered = () => there((n) => n.nodeName === "LABEL").map((n) => NAMES.find((name) => n.textContent.startsWith(`zz ${name}`)));
 const inGroup = (i: number) => on.find(`group ${i}`, (n) => n.getAttribute("id") === `group-${i}`);
@@ -112,8 +119,7 @@ describe("putting players in", () => {
     expect(foot("Tick players for 8:00 AM").props["aria-disabled"], "nobody is ticked").toBe(true);
     tick("Cy", "Ann", "Bo", "Hal");
     expect(dock().textContent).toContain("8:00 AM: 4 of 4. 8 to place.");
-    tap(foot("Put 4 players in 8:00 AM"));
-    await settle();
+    await put("Put 4 players in 8:00 AM");
     expect(save).toHaveBeenCalledTimes(1);
     expect(sent(0)).toEqual({ stageId: "s1", groups: ["CABH", ""], times: ["8:00 AM", "8:10 AM"], byHand: "ABCH", publish: false, over: STAMP, unshown: true });
     expect(inside(1)).toBe("CABH");
@@ -131,8 +137,7 @@ describe("putting players in", () => {
     await press(foot("Add players to 8:00 AM"));
     tick("Ann");
     stands = [300, 420];
-    tap(foot("Put 1 player in 8:00 AM"));
-    await settle();
+    await put("Put 1 player in 8:00 AM");
     expect(scrolled.mock.calls).toEqual([[0, 120]]);
   });
 
@@ -165,8 +170,7 @@ describe("putting players in", () => {
     await draw(room(sheet(["ABCD", "EFG"])));
     await press(foot("Add players to 8:10 AM"));
     tick("Hal");
-    tap(foot("Put 1 player in 8:10 AM"));
-    await settle();
+    await put("Put 1 player in 8:10 AM");
     expect(foot("Publish zz").props["aria-disabled"], "a sheet not stored yet could be published").toBe(true);
     await act(async () => answer({ ok: true }));
     await again(room(sheet(["ABCD", "EFGH"], NEXT, ["H"])));
@@ -206,16 +210,14 @@ describe("the saves", () => {
   const putAnn = async () => {
     await press(foot("Add players to 8:00 AM"));
     tick("Ann");
-    tap(foot("Put 1 player in 8:00 AM"));
-    await settle();
+    await put("Put 1 player in 8:00 AM");
   };
 
   it("one at a time: what is pressed while one is out goes with the next, over the sheet the first one stored", async () => {
     await draw(room(sheet(["", ""])));
     await putAnn();
     tick("Bo");
-    tap(foot("Put 1 player in 8:10 AM"));
-    await settle();
+    await put("Put 1 player in 8:10 AM");
     expect(save).toHaveBeenCalledTimes(1);
     await act(async () => answer({ ok: true }));
     await again(room(sheet(["A", ""], NEXT, ["A"])));

@@ -67,7 +67,7 @@ const HIDES_IN_ORDER = [
   /await tx\.stage\.findFirst\(/,
   /await slotLocksFor\(eventId, stageId, \w+, tx\)/,
   /shownSheetStays\(/,
-  /return \{ ok: false, error: \w+ \}/,
+  /return \{ ok: false, error: (?:stays|refused) \}/,
   /await showSheet\(tx, eventId, stageId, false\b/,
 ];
 /** The steps of `HIDES_IN_ORDER` that are missing from the hider's body or stand before the one above them. */
