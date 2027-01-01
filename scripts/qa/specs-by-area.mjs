@@ -764,6 +764,8 @@ export const FULL_ONLY = [
   "e2e/a-tap-while-the-match-card-moves.spec.ts",
   // 1 Jan 2027: the player chosen before Score entry was live, or withdrawn while his card was open: no score goes on somebody else's card.
   "e2e/a-player-chosen-early-keeps-his-card.spec.ts",
+  // 1 Jan 2027: a card reopened in "Approve this round": two taps reopen nobody, no other player's press moves, a prize is named first.
+  "e2e/reopen-moves-nothing.spec.ts",
   "e2e/staff-kept-cards.spec.ts",
   // The state machine's family walks (PR 3): the core lifecycle every tournament goes through.
   // PR 4: each action that now asks the machine, pressed once in the state it refuses (launch, complete, close a round, every door into scoring).
