@@ -1,0 +1,113 @@
+[
+  {
+    "what": "PF1 the frame's preview address opens it in production",
+    "file": "src/lib/domain/console-merges.ts",
+    "from": "q.get(BUILD_PREVIEW) === \"1\" && deployment !== \"production\");",
+    "to": "q.get(BUILD_PREVIEW) === \"1\" && deployment !== \"zz\");",
+    "unit": ["src/lib/__tests__/the-players-frame.test.tsx"]
+  },
+  {
+    "what": "PF2 the frame is drawn for everybody with no address while it is still building",
+    "file": "src/lib/domain/console-merges.ts",
+    "from": "return state === \"on\" || (q.get(STEPPER_PREVIEW)",
+    "to": "return state !== \"zz\" || (q.get(STEPPER_PREVIEW)",
+    "unit": ["src/lib/__tests__/the-players-frame.test.tsx"]
+  },
+  {
+    "what": "PF3 a press stands after Sign out in the menu, so Sign out is not last",
+    "file": "src/components/PlayerBar.tsx",
+    "from": "<div className=\"pf-leave\">{children}</div>",
+    "to": "<div className=\"pf-leave\">{children}</div>{staffSide && <button type=\"button\">{staffSide}</button>}",
+    "unit": ["src/lib/__tests__/the-players-frame.test.tsx"]
+  },
+  {
+    "what": "PF4 a player who is not staff is offered the organizer's side",
+    "file": "src/app/(player)/layout.tsx",
+    "from": "staffSide={viewsAsStaff ? `Go to the ${organizer}’s side` : null}",
+    "to": "staffSide={viewsAsStaff || organizer ? `Go to the ${organizer}’s side` : null}",
+    "spec": "e2e/player-frame.spec.ts",
+    "project": "phone",
+    "grep": "the name opens onto the other events"
+  },
+  {
+    "what": "PF5 a guest in the new frame is given Sign out, and no Forget me on this phone",
+    "file": "src/app/(player)/layout.tsx",
+    "from": "const leave = guest ? <GuestForget /> : <PlayerSignOut name={session.name} />;",
+    "to": "const leave = guest && !frame ? <GuestForget /> : <PlayerSignOut name={session.name} />;",
+    "spec": "e2e/player-frame.spec.ts",
+    "project": "phone",
+    "grep": "row 5"
+  },
+  {
+    "what": "PF6 today's strip is drawn under the new bar as well",
+    "file": "src/app/(player)/layout.tsx",
+    "from": "{!frame && <TournamentSwitcher switcher={switcher} />}",
+    "to": "{<TournamentSwitcher switcher={switcher} />}",
+    "spec": "e2e/player-frame.spec.ts",
+    "project": "phone",
+    "grep": "the name opens onto the other events"
+  },
+  {
+    "what": "PF7 the bar offers no other event",
+    "file": "src/components/PlayerBar.tsx",
+    "from": "<SwitcherChoices others={others} />",
+    "to": "<SwitcherChoices others={[]} />",
+    "spec": "e2e/player-frame.spec.ts",
+    "project": "phone",
+    "grep": "row 4"
+  },
+  {
+    "what": "PF8 the event's name is not kept to two lines at 320",
+    "file": "src/components/player-frame-sheet.ts",
+    "from": "-webkit-line-clamp: 2;",
+    "to": "-webkit-line-clamp: 9;",
+    "spec": "e2e/player-frame.spec.ts",
+    "project": "phone",
+    "grep": "row 6"
+  },
+  {
+    "what": "PF9 one level down the mark is drawn beside Back",
+    "file": "src/components/player-frame-sheet.ts",
+    "from": ".pf-mark:has(> a) > :not(a) { display: none; }",
+    "to": ".pf-mark:has(> a) > :not(a) { display: block; }",
+    "spec": "e2e/player-frame.spec.ts",
+    "project": "phone",
+    "grep": "row 7"
+  },
+  {
+    "what": "PF10 the suspended line in the new frame is printed",
+    "file": "src/app/(player)/layout.tsx",
+    "from": "<div className=\"no-print pf-held\">",
+    "to": "<div className=\"pf-held\">",
+    "spec": "e2e/player-frame.spec.ts",
+    "project": "phone",
+    "grep": "row 8"
+  },
+  {
+    "what": "PF11 the new bar is printed",
+    "file": "src/components/PlayerBar.tsx",
+    "from": "<header className=\"no-print pf-bar\">",
+    "to": "<header className=\"pf-bar\">",
+    "spec": "e2e/player-frame.spec.ts",
+    "project": "phone",
+    "grep": "row 8"
+  },
+  {
+    "what": "PF12 the suspended line is held at the very foot, under the tabs",
+    "file": "src/components/player-frame-sheet.ts",
+    "from": "position: sticky; bottom: calc(72px + env(safe-area-inset-bottom, 0px));",
+    "to": "position: sticky; bottom: 0;",
+    "spec": "e2e/player-frame.spec.ts",
+    "project": "phone",
+    "grep": "row 8"
+  },
+  {
+    "what": "PF13 on a phone on its side the bar stays held to the top",
+    "file": "src/components/player-frame-sheet.ts",
+    "from": "#player-theme.pf .pf-bar { position: relative; }",
+    "to": "#player-theme.pf .pf-bar { position: sticky; }",
+    "spec": "e2e/player-frame.spec.ts",
+    "project": "phone",
+    "grep": "row 11"
+  }
+]
