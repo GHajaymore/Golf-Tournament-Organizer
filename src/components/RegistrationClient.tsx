@@ -4,7 +4,6 @@ import { useGolfTerms } from "@/components/GolfTermsProvider";
 import { entriesOpen, overCapacity, suggestedInvite } from "@/lib/registration";
 import { dayAsDate } from "@/lib/deadline";
 import { parseHandicapInput, STAFF_HANDICAP_REFUSAL } from "@/lib/domain/registration-intake";
-import { promotionState } from "@/lib/domain/promotion";
 import { saidAfterPress } from "@/lib/after-the-press";
 import { setRequirePhone, approveSignup, rotatePublicToken } from "@/app/actions/tournament";
 import { Fragment, useId, useState, useRef, useEffect, useTransition, useSyncExternalStore, useOptimistic } from "react";
@@ -31,6 +30,8 @@ import { SCOPE_LOCK_REASON_ID, scopeLockBannerDrawn } from "./scope-lock-rules";
 import { useCaughtUp } from "./useAction";
 import type { CorrectionFacts, ScopeLock } from "@/lib/domain/tournament-status";
 import { useEntryFile } from "./players/EntryFile";
+import { PromotedBadge } from "./players/PromotedBadge";
+import { removeQuestion, removedSaid } from "@/lib/domain/entries-room";
 import { RosterPicker } from "./RosterPicker";
 import type { RosterCandidate } from "@/lib/services/roster";
 import { playerTeeCounts } from "@/lib/tournament-settings";
@@ -182,6 +183,8 @@ export function RegistrationClient({
   handicapBody?: { id: string; label: string; prose: string; number: string };
   /** No round yet and nobody entered: a society taking entries before it chooses a format. */
   noFormatYet?: boolean;
+  /** What only the new room draws (`players/EntriesRoom`): the page hands both screens one set of facts, and this one reads none of it. */
+  room?: unknown;
   event: EventInfo;
   /**
    * Whether this tournament's sign-in actually needs an address — see
@@ -523,23 +526,9 @@ export function RegistrationClient({
     const ids = rows.filter((r) => selected.has(r.id)).map((r) => r.id);
     if (ids.length === 0) return;
     const names = ids.map((id) => rows.find((r) => r.id === id)?.name ?? "").filter(Boolean);
-    /**
-     * WHO MOVES IN, SAID FIRST (Golf, 22 Dec 2026, Q1): the waiting list moves once, after the removals, and the server
-     * does it; the question says so before the press. Places freed are the confirmed entries removed, against the limit.
-     */
-    const freeing = confirmed.filter((r) => ids.includes(r.id)).length;
-    const room = event.capacity <= 0 ? freeing : Math.max(0, Math.min(freeing, event.capacity - (confirmed.length - freeing)));
-    const moving = Math.min(room, waitlist.filter((r) => !ids.includes(r.id)).length);
-    const whoMoves =
-      moving === 0
-        ? ""
-        : moving === 1
-          ? "1 place will be free, so the first on the waiting list moves in and is emailed."
-          : `${moving} places will be free, so the first ${moving} on the waiting list move in and are emailed.`;
-    // Deleting a signup can end someone's tournament. It is worth a sentence.
-    if (!window.confirm(`Remove ${names.length === 1 ? names[0] : `${names.length} players`}${whoMoves ? `? ${whoMoves}` : " from this tournament?"}\n\nAnyone who has already played is withdrawn instead, so their results stay.`)) {
-      return;
-    }
+    const waiting = waitlist.filter((r) => !ids.includes(r.id)).length;
+    // Deleting a signup can end someone's tournament. It is worth a sentence, and who moves in is part of it.
+    if (!window.confirm(removeQuestion({ names, freeing: confirmed.filter((r) => ids.includes(r.id)).length, confirmed: confirmed.length, waiting, capacity: event.capacity }))) return;
     startTransition(async () => {
       const res = await removeSignups(ids);
       if (res.error) {
@@ -548,18 +537,7 @@ export function RegistrationClient({
       }
       // It WORKED, so the note is not a refusal: said as a note, and the badge says Saved.
       setRowError("");
-      const removed = res.deleted + res.withdrawn;
-      setRemoveNote(
-        [
-          removed ? `${removed} removed.` : "",
-          res.movedIn?.length ? `Moved in from the waiting list: ${res.movedIn.join(", ")}.` : "",
-          res.withdrawn
-            ? `${res.withdrawn} ${res.withdrawn === 1 ? "player has" : "players have"} played, so ${res.withdrawn === 1 ? "that entry was" : "those entries were"} withdrawn rather than deleted — their results are kept.`
-            : "",
-        ]
-          .filter(Boolean)
-          .join(" "),
-      );
+      setRemoveNote(removedSaid(res));
     });
     setSelected((prev) => {
       const next = new Set(prev);
@@ -1832,67 +1810,3 @@ function StandingTags({ p }: { p: { standing?: string; email?: string; sameNameA
   );
 }
 
-/**
- * "Promoted 2 days ago", beside a player who came off the waitlist.
- *
- * The organizer's half of the promise the registration email makes. The player
- * is asked to say if they can no longer play (within 48 hours, or sooner
- * when the round is near); this is how
- * somebody notices that they have not, and picks up the phone.
- *
- * It is a prompt to chase, never a status. The player is in the field either
- * way — nothing here is provisional, nothing expires, and no other screen has
- * to know this badge exists.
- *
- * Rendered on the client on purpose: "2 days ago" against the reader's own
- * clock is the point, and computing it on the server would freeze it at
- * whatever the page was last rendered.
- */
-function PromotedBadge({ promotedAt }: { promotedAt?: string | null }) {
-  /**
-   * "Rendered on the client on purpose" above is half right, and the half it
-   * misses is what made this a bug: a `"use client"` component is still
-   * SERVER-rendered for the initial HTML. Both sides ran `Date.now()`, so a
-   * badge sitting either side of the 48-hour line went out as one label and
-   * hydrated as the other — React #418, the same fault as `MessagesClient`'s
-   * relative timestamps and the one `LiveRefresh` documents.
-   *
-   * Mount-only, so the server and the first client render agree. Until then
-   * there is no clock and the badge is not drawn; a waitlist badge is not
-   * worth a mismatch, and it appears on the same tick as everything else.
-   */
-  const [now, setNow] = useState<number | null>(null);
-  useEffect(() => setNow(Date.now()), []);
-
-  if (now === null) return null;
-  const state = promotionState(promotedAt, now);
-  if (state.kind === "none") return null;
-  const overdue = state.kind === "overdue";
-  return (
-    <span
-      // `text-muted` and the two tokens below are the ones this app actually
-      // defines. `--color-warning` was invented when this was written and
-      // resolved to nothing, which is why it was avoided; it is a real token
-      // since #464. `danger` is still right here — an unanswered promotion is
-      // a problem to chase, not a caution.
-      className={overdue ? undefined : "text-muted"}
-      title={
-        overdue
-          ? "Promoted off the waitlist and not heard from since — worth a call to confirm they are playing."
-          : "Promoted off the waitlist. They were asked to tell you if they cannot play."
-      }
-      style={{
-        marginLeft: 8,
-        fontSize: 13,
-        fontWeight: 500,
-        padding: "1px 7px",
-        borderRadius: 999,
-        whiteSpace: "nowrap",
-        color: overdue ? "var(--color-danger)" : undefined,
-        border: `1px solid ${overdue ? "var(--color-danger)" : "var(--color-divider)"}`,
-      }}
-    >
-      {state.label}
-    </span>
-  );
-}

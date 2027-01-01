@@ -35,6 +35,17 @@ export interface FieldPlayer {
   flight?: string;
   /** As stored (`Player.standing`); read only through `entryStanding`. */
   standing?: string;
+  phone?: string;
+  /** The club a visitor plays from; "" for none. */
+  homeClub?: string;
+  /** When this entry came off the waitlist, as an ISO string. */
+  promotedAt?: string | null;
+  /** "Don't show my name on public pages". */
+  publicNameWithheld?: boolean;
+  /** Another entry of this name, or "". */
+  sameNameAs?: string;
+  /** A guest who entered themselves and waits: when they asked, who invited them, and the figure they gave. */
+  asked?: { at: string; by: string; gave: string };
 }
 
 /** The four figures over the list: each shows its own rows. */
@@ -82,6 +93,8 @@ export interface FieldRowsInput {
   showTees: boolean;
   /** Does the event have flights? */
   showFlight: boolean;
+  /** What a player in the field and in no flight is said to have, where they should be in one: "No flight", or in a cup "No team yet". */
+  noFlight?: string;
 }
 
 export interface FieldRowView {
@@ -131,7 +144,7 @@ function inOrder(players: readonly FieldPlayer[], seeded: boolean): FieldPlayer[
 }
 
 /** Every player as a row, in the list's order. */
-export function fieldRows({ players, tees, defaultTeeName, seeded, showTees, showFlight }: FieldRowsInput): FieldRowView[] {
+export function fieldRows({ players, tees, defaultTeeName, seeded, showTees, showFlight, noFlight = "" }: FieldRowsInput): FieldRowView[] {
   const shared = new Map<string, number>();
   for (const p of players) shared.set(plain(p.name), (shared.get(plain(p.name)) ?? 0) + 1);
   return inOrder(players, seeded).map((p, i) => {
@@ -140,7 +153,7 @@ export function fieldRows({ players, tees, defaultTeeName, seeded, showTees, sho
     // What this player plays if left alone, in the old screen's words: their flight's set, the course's, or the tournament's.
     const own = p.teeId ? tees.find((t) => t.id === p.teeId)?.name : undefined;
     const teeName = showTees ? own || p.inheritedTee || defaultTeeName || "Tournament's tees" : "";
-    const flight = showFlight ? (p.flight ?? "") : "";
+    const flight = showFlight ? p.flight || (p.status === "confirmed" ? noFlight : "") : "";
     const at = i + 1;
     return {
       id: p.id,
@@ -159,6 +172,10 @@ export function fieldRows({ players, tees, defaultTeeName, seeded, showTees, sho
     };
   });
 }
+
+/** The row at the place it has kept: its number, and the number its press is told apart by, never change under a finger. */
+export const placedAt = (row: FieldRowView, place: number): FieldRowView =>
+  row.place === place ? row : { ...row, place, changeName: row.changeName.replace(/, number \d+$/, `, number ${place}`) };
 
 /** The rows a figure shows. "No handicap" is whoever in the field owes one, confirmed or not. */
 const passes = (row: FieldRowView, filter: FieldFilter | null): boolean =>

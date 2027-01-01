@@ -32,7 +32,10 @@ export function FieldRow({
   showFlight,
   press,
   lockNote,
-  aside = null,
+  words = null,
+  badge = null,
+  tick = null,
+  under = null,
   editor,
   calm = null,
 }: {
@@ -42,8 +45,14 @@ export function FieldRow({
   press: FieldRowPress;
   /** Fixed: the id of the card's note that says why (`RoomCard`'s `lockNotes`). */
   lockNote: string | null;
-  /** The room's own presses for this row, in Change's column: Approve and Decline on an entry awaiting approval. */
-  aside?: ReactNode;
+  /** What was done with this entry while the page was open, in its press's own place: nothing comes up under the next tap. */
+  words?: string | null;
+  /** Under the name: another entry of this name, or that this one came off the waitlist. */
+  badge?: ReactNode;
+  /** While several are being removed: this row's box, in Change's place. */
+  tick?: { on: boolean; onTurn: () => void } | null;
+  /** A whole line under the row: Accept and Decline on an entry awaiting approval, or an offer about what was saved. */
+  under?: ReactNode;
   /** The row's boxes, drawn only while it is open. */
   editor: ReactNode;
   /** Words that say this entry was changed on another screen: calm, in the row they are about, never an alert. */
@@ -103,6 +112,7 @@ export function FieldRow({
             </span>
           ))}
           {row.line && <span className="f-line2">{row.line}</span>}
+          {badge}
         </span>
         <span role="cell" data-col="hcp" className="f-fact f-hcp">
           {row.hcp}
@@ -118,18 +128,23 @@ export function FieldRow({
           </span>
         )}
         <span role="cell" data-col="press" className="f-act">
-          {press === "fixed" && (
+          {words && <span className="f-said">{words}</span>}
+          {tick && !words && (
+            <label className="f-tick-box">
+              <input type="checkbox" aria-label={`Remove ${row.name}`} checked={tick.on} onChange={tick.onTurn} />
+            </label>
+          )}
+          {!tick && !words && press === "fixed" && (
             <span className="r-fixed" aria-describedby={(lockNote === null ? null : room.lockNoteId(lockNote)) ?? undefined}>
               <Icon name="lock" />
               <span>Fixed</span>
             </span>
           )}
-          {press === "change" && !open && (
+          {!tick && !words && press === "change" && !open && (
             <button ref={change} type="button" className="r-press" aria-label={row.changeName} onClick={() => room.openRow(id)}>
               Change
             </button>
           )}
-          {aside}
         </span>
       </div>
       {open && (
@@ -140,6 +155,13 @@ export function FieldRow({
                 {editor}
               </fieldset>
             </div>
+          </div>
+        </div>
+      )}
+      {under && (
+        <div role="row">
+          <div role="cell" className="f-under">
+            {under}
           </div>
         </div>
       )}
