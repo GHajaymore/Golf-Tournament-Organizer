@@ -1,0 +1,20 @@
+[
+ {
+  "what": "by hand: a second tap sends a press with nobody ticked",
+  "file": "src/components/teetimes/GroupsByHand.tsx",
+  "from": "off: n === 0, problem, onPress: () => put(at)",
+  "to": "problem, onPress: () => put(at)",
+  "unit": [
+   "src/lib/__tests__/groups-made-by-hand.test.tsx"
+  ]
+ },
+ {
+  "what": "by hand: publish can be pressed before the sheet is stored",
+  "file": "src/components/teetimes/GroupsByHand.tsx",
+  "from": "if (hand.waiting || problem) return {",
+  "to": "if (problem) return {",
+  "unit": [
+   "src/lib/__tests__/groups-made-by-hand.test.tsx"
+  ]
+ }
+]
