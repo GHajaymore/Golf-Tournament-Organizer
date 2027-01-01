@@ -208,7 +208,7 @@ export function AnnouncementsClient({
         {items.length === 0 && (
           <div className="card elev-sm">
             <span className="text-muted" style={{ fontSize: 13 }}>
-              No announcements yet. Posts appear on every player&rsquo;s dashboard.
+              No announcements yet. A notice appears on every player&rsquo;s Today screen.
             </span>
           </div>
         )}

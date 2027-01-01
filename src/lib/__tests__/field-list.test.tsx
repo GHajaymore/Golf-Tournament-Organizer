@@ -594,7 +594,7 @@ describe("another desk, and the list drawn again", () => {
     press("Change Zz Tess Marlow");
     drawnAgain([UNA]);
     expect(rowsDrawn()).toEqual(["tess", "una"]);
-    expect(lineOf("tess").textContent).toContain("Not in the field now");
+    expect(lineOf("tess").textContent).toContain("No longer entered");
     expect(hasBox(HCP), "a player who is not in the field is still being changed").toBe(false);
     expect(offered("Save player")).toBe(false);
     press("Change Zz Una Reid");

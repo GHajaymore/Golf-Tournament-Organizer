@@ -144,8 +144,8 @@ describe("the list", () => {
       { id: "zz-di", what: "card", name: "Zz Di", says: "Disputed: waits on a ruling", state: "disputed", opens: "card", warn: true },
       { id: "zz-bo", what: "card", name: "Zz Bo", says: "No card yet", state: "none", opens: "here", warn: false },
       { id: "zz-cy", what: "card", name: "Zz Cy", says: "No card yet", state: "none", opens: "here", warn: false },
-      { id: "zz-ann", what: "card", name: "Zz Ann", says: "9 holes in, not signed yet", state: "writing", opens: "card", warn: false },
-      { id: "zz-eve", what: "card", name: "Zz Eve", says: "1 hole in, not signed yet", state: "writing", opens: "card", warn: false },
+      { id: "zz-ann", what: "card", name: "Zz Ann", says: "9 holes in, not signed or approved yet", state: "writing", opens: "card", warn: false },
+      { id: "zz-eve", what: "card", name: "Zz Eve", says: "1 hole in, not signed or approved yet", state: "writing", opens: "card", warn: false },
     ]);
   });
 
@@ -177,7 +177,7 @@ describe("one count, said one way: a card is returned, and never in", () => {
     expect(a.cardsIn).toBe("6 of 8 cards returned");
     expect(a.cardsIn, "the one string Home's line has too").toBe(cardsReturnedLine(cards));
     expect(a).toMatchObject({ state: "waiting", stateLine: "6 of 8 cards returned. 2 to come." });
-    expect(a.lines.map((l) => l.says)).toEqual(["No card yet", "18 holes in, not signed yet"]);
+    expect(a.lines.map((l) => l.says)).toEqual(["No card yet", "18 holes in, not signed or approved yet"]);
   });
 
   it("begins the state line with that string while cards are counted, whatever the state, and says one card in the singular", () => {

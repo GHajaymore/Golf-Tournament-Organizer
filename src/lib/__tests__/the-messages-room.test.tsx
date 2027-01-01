@@ -271,7 +271,7 @@ describe("a notice", () => {
     expect(on.text()).toContain("Add a title before posting.");
     type("zz carts on paths only", on.find("the message", (n) => n.nodeName === "TEXTAREA"));
     await press("Post");
-    expect(on.text()).toContain("Give this a title — it's the line players see on their dashboard.");
+    expect(on.text()).toContain("Give this a title. It is the line players see on their Today screen.");
     expect(club.doors).toEqual([]);
   });
 

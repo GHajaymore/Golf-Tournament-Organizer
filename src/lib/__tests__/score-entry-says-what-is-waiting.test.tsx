@@ -348,10 +348,10 @@ describe("a hole tapped on the desk's match card", () => {
     await open("hole-results", theMatch("m1", { holes: ["A", "B", n, n] }));
     phone.press(phone.button("Clear"));
     await wait();
-    expect(phone.text()).toContain("Clear Ann Zz v Ben Yy? Every hole and the result are taken off.");
+    expect(phone.text()).toContain("Clear Ann Zz v Ben Yy? Every hole, the result and both cards are taken off.");
     phone.press(phone.button("Keep"));
     await wait();
-    expect(phone.text()).not.toContain("Every hole and the result are taken off.");
+    expect(phone.text()).not.toContain("Every hole, the result and both cards are taken off.");
     expect(sent("clear"), "a press of Clear and a second on the same place cleared the match").toEqual([]);
     await press("Clear");
     expect(sent("clear")).toHaveLength(1);

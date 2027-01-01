@@ -142,7 +142,7 @@ describe("an announcement is checked at the boundary", () => {
   it("an untitled post is refused in the composer's own words", async () => {
     expect(await addAnnouncement("   ", "A message")).toEqual({
       ok: false,
-      error: "Give this a title — it's the line players see on their dashboard.",
+      error: "Give this a title. It is the line players see on their Today screen.",
       field: "title",
     });
     expect(await rows()).toBe(0);

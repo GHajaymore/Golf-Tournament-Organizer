@@ -682,6 +682,7 @@ export function EntryModes({
           isStaff={isStaff}
           hideHeader
           room={inRoom}
+          readOnlyBecause={completedBecause}
           pars={round.card.pars}
           yards={round.card.yards}
           strokeIndex={round.card.strokeIndex}

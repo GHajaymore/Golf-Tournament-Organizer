@@ -43,7 +43,7 @@ describe("cards returned and not (B08), worked from Rule 3.3b: returned means si
   });
 
   it("says holes in for a card being written, from paper or phone alike", () => {
-    expect(notReturnedWords(r.notReturned[0])).toBe("9 holes in, not signed yet");
+    expect(notReturnedWords(r.notReturned[0])).toBe("9 holes in, not signed or approved yet");
     expect(notReturnedWords(r.notReturned[2])).toBe("No card yet");
   });
 });

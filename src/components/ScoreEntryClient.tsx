@@ -423,6 +423,7 @@ function EntryScreen({
   isStaff = false,
   hideHeader = false,
   room = false,
+  readOnlyBecause = "",
   pars: parsProp = [],
   yards: yardsProp = [],
   strokeIndex: strokeIndexProp = [],
@@ -460,6 +461,8 @@ function EntryScreen({
   hideHeader?: boolean;
   /** The card in the new look (`EntryRoom`). */
   room?: boolean;
+  /** Why nothing can be saved here, for the card's foot: the tournament is completed. */
+  readOnlyBecause?: string;
   pars?: number[];
   yards?: number[];
   strokeIndex?: number[];
@@ -2317,7 +2320,7 @@ function EntryScreen({
           </div>
         ) : (
         <div className={room ? undefined : "card elev-sm"} ref={entryRef} style={{ scrollMarginTop: 60 }}>
-          <Frame room={room} kicker={active.label} title={versusOf(active)} says={failed.length > 0 || saveState === "failed" ? "Not saved yet" : saveState === "saving" ? "Saving…" : saveState === "saved" ? "Saved" : "Saves by itself"}>
+          <Frame room={room} kicker={active.label} title={versusOf(active)} says={readOnlyBecause || (failed.length > 0 || saveState === "failed" ? "Not saved yet" : saveState === "saving" ? "Saving…" : saveState === "saved" ? "Saved" : "Saves by itself")}>
           {/* Nothing in here changes while the match is scored: what does is under the card (`standing`). */}
           <div>
             {/* "Flight 1 · Round 1" describes a draw a casual round has none of. In the new look both stand in the band. */}
@@ -3137,7 +3140,7 @@ function EntryScreen({
             <div key={`asked-${active.id}`} style={{ flexBasis: "100%" }} ref={(el) => { if (el) el.style.minHeight = `${el.offsetHeight}px`; }}>
               {clearAsked === active.id && (
                 <AskedUnder
-                  says={`Clear ${versusOf(active)}? Every hole and the result are taken off.`}
+                  says={`Clear ${versusOf(active)}? Every hole, the result and both cards are taken off.`}
                   yes="Clear the match"
                   off={shut}
                   onYes={() => {

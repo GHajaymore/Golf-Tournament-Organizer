@@ -40,7 +40,7 @@ import { generatesPairings, isHeadToHead, isKnockoutRound, isIndividualStrokeRou
 import { isMatch } from "@/lib/tournament-shape";
 import { resolveAttendance, tracksPerRound, type AttendanceMode } from "@/lib/domain/attendance";
 import { teamsByMatch, effectiveCountBest } from "@/lib/services/teams";
-import { ballsAHoleNeeds } from "@/lib/domain/side-card";
+import { ballsAHoleNeeds, sideCardState } from "@/lib/domain/side-card";
 import { boardRulesFor } from "@/lib/domain/board-rules";
 import { aggregateTeamCard, singleBallTeamCard, matchStrokesPerHole, matchStrokesCount } from "@/lib/domain/team";
 import type { TeamEntryRow } from "@/components/TeamEntryClient";
@@ -282,10 +282,36 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
     const cutField = await strokeCutField(session.eventId, round.id);
     return cardsReturned(state.confirmed.filter((p) => !cutField || cutField.has(p.id)).map((p) => ({ id: p.id, name: p.name })), cardsOf(round.id), out);
   };
+  type Sides = ReadonlyMap<string, { name: string; members: ReadonlyArray<{ playerId: string }> }>;
+  /** The same two lists for a round in sides: who is back is the loader's (`sidesOwed`), the holes off the cards it read. `known`: the sides, where the branch holds them. */
+  const sidesBack = async (round: NonNullable<typeof activeStage>, known?: Sides) => {
+    const owed = state.sidesOwed(round);
+    const strokesOn = (stored: string): (number | null)[] => {
+      try {
+        const read: unknown = JSON.parse(stored);
+        return Array.isArray(read) ? read : [];
+      } catch {
+        return [];
+      }
+    };
+    const sides: Sides =
+      known ??
+      new Map(
+        (await prisma.team.findMany({ where: { eventId: session.eventId, id: { in: owed.map((s) => s.teamId) } }, select: { id: true, name: true, members: { select: { playerId: true } } } })).map((t) => [t.id, t]),
+      );
+    return sidesReturned(
+      owed.map((s) => {
+        const side = sides.get(s.teamId);
+        const filed = (state.scoreRows?.sideCards ?? []).filter((c) => c.stageId === round.id && c.teamId === s.teamId);
+        const members = (side?.members ?? []).map((m) => ({ playerId: m.playerId, left: false }));
+        return { ...s, name: side?.name ?? "Side", holes: sideCardState(round, members, filed.map((c) => ({ playerId: c.playerId, strokes: strokesOn(c.strokes) }))).begun };
+      }),
+    );
+  };
   type OwnMatch = (typeof state.matches)[number];
   const playersOf = (m: OwnMatch) => [m.playerAId, m.playerBId].map((id) => state.players.find((p) => p.id === id)?.name ?? "—");
   /** `sidesOf`: a match's two sides by name, from the branch that knows them. `card`: false where the round has no course, so none is drawn. */
-  const closingFor = async (sidesOf: (m: OwnMatch) => string[] = playersOf, card = true): Promise<ReactNode> => {
+  const closingFor = async (sidesOf: (m: OwnMatch) => string[] = playersOf, card = true, sides?: Sides): Promise<ReactNode> => {
     if (!shown.has("scoreEntry") || !isStaff || casualRound) return null;
     const next = await eventNextFor(session.eventId, state.today);
     const dock = next && dockFor(next, { isAdmin: session.viewRole === "admin", shut: shutTo({ steps: [], job: next.job }, session.viewRole) });
@@ -328,7 +354,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
       closeOffered: closingTickShown({ ...activeStage, closed }),
       closed,
       locked: completedWords,
-      cards: kind === "match" ? null : inSides ? sidesReturned(state.sidesOwed(activeStage)) : isIndividualStrokeRound(activeStage) ? await cardsBack(activeStage, state.outOn(activeStage.id)) : null,
+      cards: kind === "match" ? null : inSides ? await sidesBack(activeStage, sides) : isIndividualStrokeRound(activeStage) ? await cardsBack(activeStage, state.outOn(activeStage.id)) : null,
       inSides,
       matches:
         kind === "match"
@@ -1068,7 +1094,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         )}
         {owed && !owed.scored ? null : teamEntry}
         </Fragment>
-        {await closingFor((m) => [nameOf(m.teamAId), nameOf(m.teamBId)])}
+        {await closingFor((m) => [nameOf(m.teamAId), nameOf(m.teamBId)], true, teamById)}
       </>
     );
   }

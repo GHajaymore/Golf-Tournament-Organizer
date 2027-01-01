@@ -47,5 +47,5 @@ export function releaseView(
     const says = `${endedPlay(chipDetail)} ${next.label} completes the tournament; the final report and the money are then final.`;
     return { kind: isAdmin ? "ready" : "blocked", says };
   }
-  return { kind: "later", says: "The results are made final here once play is over." };
+  return { kind: "later", says: "Once play is over, the results are made final on Home." };
 }

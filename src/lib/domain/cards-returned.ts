@@ -78,7 +78,7 @@ export function cardsReturned(
 
 /**
  * THE SAME TWO LISTS FOR A ROUND PLAYED IN SIDES (Golf's ruling 8, 1 Jan 2027): one side, one card (Rule 23.2b), and it is back when the
- * loader says it is in (`sidesOwed`, the count Home makes), never by its holes. Nothing stored says a side's card is signed or disputed.
+ * loader says it is in (`sidesOwed`, the count Home makes), never by its holes; the page that holds the sides adds their names and holes. Nothing stored says a side's card is signed or disputed.
  */
 export function sidesReturned(sides: ReadonlyArray<{ teamId: string; name: string; holes: number; cardIn: boolean }>): CardsReturned {
   const lines = [...sides]
@@ -99,6 +99,6 @@ export const holesInWords = (holes: number): string => `${holes} ${holes === 1 ?
 /** What is said beside a player whose card is not back. */
 export function notReturnedWords(l: CardLine): string {
   if (l.state === "disputed") return "Disputed: waits on a ruling";
-  if (l.state === "writing") return `${holesInWords(l.holes)}, not signed yet`;
+  if (l.state === "writing") return `${holesInWords(l.holes)}, not signed or approved yet`;
   return "No card yet";
 }

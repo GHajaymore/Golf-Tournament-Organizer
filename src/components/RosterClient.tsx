@@ -701,9 +701,7 @@ export function RosterClient({
             {summary.unlinked === 1 ? "isn’t" : "aren’t"} on the roster
           </span>
           <p className="text-muted" style={{ fontSize: 13, margin: 0, lineHeight: 1.6 }}>
-            Their entries are fine and the tournament is unaffected — they were just added before the club
-            list existed, so nothing here knows about them. Adding them keeps their details for next season
-            instead of retyping the field.
+            Their entries are fine. Add them here and their details are kept for next season.
           </p>
           <button
             type="button"

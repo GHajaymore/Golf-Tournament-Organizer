@@ -5,6 +5,8 @@ import { statusFixture, prisma } from "./status-fixture";
 import { clubToday } from "../src/lib/domain/club-clock";
 import { addDays } from "../src/lib/domain/round-dates";
 import { statusCard } from "./end-early";
+import { live } from "./live";
+import { openRound } from "./rounds-fixture";
 import { END_EARLY } from "../src/lib/domain/lifecycle-track";
 
 /**
@@ -144,7 +146,7 @@ test("the stepper, the dashboard's button and the folded line agree at every ste
     const lists = page.locator("[data-cards-returned]");
     await expect(lists).toContainText("4 of 6 cards returned");
     await expect(lists.locator("[data-cards-not-returned] li")).toHaveCount(2);
-    await expect(lists.locator("[data-cards-not-returned] li").filter({ hasText: typed.name })).toContainText("9 holes in, not signed yet");
+    await expect(lists.locator("[data-cards-not-returned] li").filter({ hasText: typed.name })).toContainText("9 holes in, not signed or approved yet");
     await expect(lists.locator("[data-cards-not-returned] li").filter({ hasText: silent.name })).toContainText("No card yet");
     await prisma.scorecard.deleteMany({ where: { stageId: r1, playerId: typed.id } });
 
@@ -159,7 +161,13 @@ test("the stepper, the dashboard's button and the folded line agree at every ste
     }
     d = await dashboard(page);
     await expect(d.current).toContainText("Round 1");
-    await expect(page.getByRole("link", { name: /Close Round 1/ }).first()).toHaveAttribute("href", `/stages?round=${r1}&open=close`);
+    const closeIt = page.getByRole("link", { name: /Close Round 1/ }).first();
+    await expect(closeIt).toHaveAttribute("href", `/stages?round=${r1}&open=close`);
+    // Pressed: today's Rounds & formats, at that round, with its tick to press.
+    await live(closeIt, "Close Round 1");
+    await closeIt.click();
+    await expect(page).toHaveURL(new RegExp(`/stages\\?round=${r1}`), { timeout: 20_000 });
+    await expect((await openRound(page, r1)).getByRole("checkbox", { name: /^This round is finished/ }), "Close Round 1 does not lead to the tick that closes it").not.toBeChecked();
 
     // BETWEEN ROUNDS: Round 1 closed; Round 2's tee sheet, on Round 2's stop.
     await prisma.stage.update({ where: { id: r1 }, data: { closedAt: new Date() } });
