@@ -1,0 +1,11 @@
+[
+ {
+  "what": "PF2 the frame is drawn for everybody with no address while it is still building",
+  "file": "src/lib/domain/console-merges.ts",
+  "from": "return state === \"on\" || (q.get(STEPPER_PREVIEW)",
+  "to": "return state !== \"off\" || (q.get(STEPPER_PREVIEW)",
+  "unit": [
+   "src/lib/__tests__/the-players-frame.test.tsx"
+  ]
+ }
+]
