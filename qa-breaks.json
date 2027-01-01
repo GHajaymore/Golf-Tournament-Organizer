@@ -1,0 +1,11 @@
+[
+ {
+  "what": "entries: a full field's entry is said to be in the field",
+  "file": "src/lib/domain/entries-room.ts",
+  "from": "return status === \"waitlisted\" ? \"Accepted, on the waitlist\"",
+  "to": "return status !== \"waitlisted\" ? \"Accepted, on the waitlist\"",
+  "unit": [
+   "src/lib/domain/__tests__/entries-room.test.ts"
+  ]
+ }
+]
