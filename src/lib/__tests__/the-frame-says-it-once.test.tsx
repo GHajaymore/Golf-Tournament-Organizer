@@ -313,6 +313,7 @@ describe("what is next is said once, whichever rooms are on", () => {
     ["/leaderboard", "leaderboard"],
     ["/reports", "results"],
     ["/registration", "players"],
+    ["/foursomes", "teeTimes"],
   ]);
   /** Home's page draws a Dock too. Nothing is asked of it here: the frame is quiet on Home in either look, and Home's own box says what is next. */
   const HOME = "/dashboard";
@@ -436,17 +437,17 @@ describe("what is next is said once, whichever rooms are on", () => {
   });
 
   it("a room that gains a Dock names its address on its own line, and that line is enough", () => {
-    // Tee times, as it will declare it: a made-up table with that ONE line changed, and nothing else touched.
-    const later = { ...ROOMS, teeTimes: { ...ROOMS.teeTimes, docks: ["/foursomes"] } };
-    const six = new Set<ScreenKey>([...FOUR, "players", "teeTimes"]);
-    expect(docksShown(new Set<ScreenKey>(["teeTimes"]), later)).toEqual(["/foursomes"]);
-    expect(docksShown(new Set(FOUR), later), "off, it hands nothing").not.toContain("/foursomes");
+    // Winners & money, as it will declare it: a made-up table with that ONE line changed, and nothing else touched.
+    const later = { ...ROOMS, money: { ...ROOMS.money, docks: ["/money"] } };
+    const six = new Set<ScreenKey>([...FOUR, "players", "money"]);
+    expect(docksShown(new Set<ScreenKey>(["money"]), later)).toEqual(["/money"]);
+    expect(docksShown(new Set(FOUR), later), "off, it hands nothing").not.toContain("/money");
     for (const device of DEVICES) {
-      expect(frameSays(device, six, "/foursomes", "admin", docksShown(six, later)), `${device}: Tee times on, with its Dock`).toBe(false);
-      expect(frameSays(device, new Set(FOUR), "/foursomes", "admin", docksShown(new Set(FOUR), later)), `${device}: Tee times off`).toBe(true);
+      expect(frameSays(device, six, "/money", "admin", docksShown(six, later)), `${device}: Winners & money on, with its Dock`).toBe(false);
+      expect(frameSays(device, new Set(FOUR), "/money", "admin", docksShown(new Set(FOUR), later)), `${device}: Winners & money off`).toBe(true);
       // Another address of a room whose first page has one (Entries) draws no Dock, so the frame still says it there.
       expect(frameSays(device, six, "/grouping", "admin", docksShown(six, later)), `${device}: Flights`).toBe(true);
-      expect(frameSays(device, six, "/foursomes"), `${device}: CONTROL, today's table`).toBe(true);
+      expect(frameSays(device, six, "/money"), `${device}: CONTROL, today's table`).toBe(true);
     }
   });
 
@@ -484,6 +485,10 @@ describe("what is next is said once, whichever rooms are on", () => {
     expect(entries).toMatch(/const room = [^;]*playersRoomFor\(/);
     expect(entries).toMatch(/const Screen = room \? EntriesRoom : RegistrationClient;/);
     expect(entries.match(/EntriesRoom\b(?!Facts)/g), "the Entries room is drawn in one place: its import, and that choice").toHaveLength(3);
+    const teeTimes = readSource("src/app/(app)/foursomes/page.tsx");
+    expect(teeTimes).toMatch(/if \(shown\.has\("teeTimes"\) && stage && told && plan\?\.built\) \{/);
+    expect(teeTimes.match(/<TeeTimesScreen\s/g), "the Tee times room is drawn in one place").toHaveLength(1);
+    expect(teeTimes.indexOf('if (shown.has("teeTimes")'), "and that place is under its key").toBeLessThan(teeTimes.indexOf("<TeeTimesScreen"));
     // The one rule, in its two halves, and no list of addresses in the browser's file.
     const here = readSource("src/lib/shell-here.ts");
     expect(here).not.toMatch(/DOCKED_ROOMS|"\/stages"|"\/event"/);

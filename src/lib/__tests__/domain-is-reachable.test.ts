@@ -205,7 +205,6 @@ const KNOWN_DEAD: string[] = [
   "lib/domain/tee-sheet-manual.ts:opponentsApartLine",
   "lib/domain/tee-sheet-manual.ts:placeUnit",
   "lib/domain/tee-sheet-manual.ts:placedByHand",
-  "lib/domain/tee-sheet-manual.ts:reshuffle",
   "lib/domain/tee-sheet-manual.ts:unitsOffered",
   // SUPERSEDED 2026-10-31 by the Print kit's own normal-size card (components/print/PrintPages.tsx). Its
   // render tests (render.test.tsx, back-nine-hole-numbers.test.tsx) still pin the old full-page card;

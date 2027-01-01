@@ -137,7 +137,7 @@ describe("the Now line", () => {
   });
 
   it("a refused job reads Needs you, with its reason and its one way out, and no press", () => {
-    const html = foot(held, "/foursomes");
+    const html = foot(held, "/money");
     expect(html).toContain('data-state="held"');
     expect(words(html)).toContain(STATE_WORD.held);
     expect(words(html)).toContain("Nobody is entered yet.");
