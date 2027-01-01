@@ -2,7 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 import { test, expect } from "./coverage";
 import { live } from "./live";
 import { pressSettled } from "./press-settled";
-import { prisma, makeClub, makeEvent, dropClub, memberSession, signIn, signInWith, type Club } from "./rounds-fixture";
+import { prisma, makeClub, makeEvent, dropClub, dayIn, memberSession, returnCard, signIn, signInWith, type Club } from "./rounds-fixture";
 import { openSettingsTab } from "./settings-tabs";
 
 /**
@@ -30,6 +30,8 @@ import { openSettingsTab } from "./settings-tabs";
  *   Approve a guest, Players                   a guest nobody approved is in the field
  *   Add them, Club settings' Staff & access    somebody nobody chose is let into the club's staff, as an Admin
  *   Decline, Club settings' Staff & access     somebody nobody answered is turned away
+ *   Approve, the Bracket's results to approve  a result nobody read is on the draw, and its winner goes through
+ *   Approve anyway, Score entry                a card nobody looked at is a result
  *
  * The page's own scroll anchoring is switched off, as in `prizes-two-taps.spec.ts`: Safari has none, and most players and
  * many secretaries hold an iPhone.
@@ -300,6 +302,70 @@ const ROWS: Row[] = [
             (await prisma.joinRequest.findMany({ where: { organizationId: club.orgId, userId: { in: a.ids }, status: { not: "pending" } } })).map((r) => a.nameOf.get(r.userId) ?? r.userId),
           ),
         again: a.again,
+      };
+    },
+  },
+  {
+    key: "bracket",
+    says: "Approve a reported result on the Bracket",
+    stores: "a result on the draw",
+    make: async () => {
+      // Eight by seed, launched: the quarter-finals are 1 v 8, 4 v 5, 3 v 6 and 2 v 7, and the first three each hold a report by their higher seed.
+      const m = await makeEvent(club, "Knockout", {
+        status: "live",
+        stages: [{ type: "Bracket Stage", format: "Match Play", scoringBasis: "gross" }],
+        players: 8,
+        event: { shape: "knockout", format: "match", qualifyMode: "overall", qualifyOverall: 8, bracketMode: "single", launchedAt: new Date() },
+      });
+      const winners = [0, 3, 2].map((seed) => m.players[seed]);
+      const nameOf = new Map(m.players.map((p) => [p.id, p.name]));
+      const here = { eventId: m.event.id };
+      return {
+        event: m.event.id,
+        screens: ["/bracket?view=draw"],
+        people: winners.map((p) => p.name),
+        presses: (page) => page.getByRole("main").locator("section[aria-labelledby='reported-results']").getByRole("button", { name: /^Approve: / }),
+        whose: async (press) => (await press.getAttribute("aria-label")) ?? "",
+        stored: async () => sorted((await prisma.bracketWinner.findMany({ where: here })).map((w) => nameOf.get(w.winnerId) ?? w.winnerId)),
+        again: async () => {
+          await prisma.bracketWinner.deleteMany({ where: here });
+          await prisma.bracketReport.deleteMany({ where: here });
+          // As the players' phones file them, a minute apart.
+          for (const [i, p] of winners.entries()) {
+            await prisma.bracketReport.create({
+              data: { ...here, key: `winners-0-${i}`, winnerId: p.id, result: "2&1", reportedById: p.id, reportedBy: p.name, createdAt: new Date(Date.now() - (3 - i) * 60_000) },
+            });
+          }
+        },
+      };
+    },
+  },
+  {
+    key: "approve-anyway",
+    says: "Approve anyway on Score entry",
+    stores: "a card approved",
+    make: async () => {
+      // A medal played today, launched: three whole cards typed in that nobody has signed, so each waits on "Approve anyway".
+      const { timeZone } = await prisma.organization.findUniqueOrThrow({ where: { id: club.orgId }, select: { timeZone: true } });
+      const m = await makeEvent(club, "Cards", {
+        status: "live",
+        stages: [{ format: "Individual Stroke Play", scoringBasis: "gross", playedOn: dayIn(timeZone ?? "") }],
+        players: 3,
+        event: { launchedAt: new Date() },
+      });
+      for (const p of m.players) await returnCard(m.event.id, m.stages[0].id, p.id);
+      const nameOf = new Map(m.players.map((p) => [p.id, p.name]));
+      const here = { eventId: m.event.id };
+      return {
+        event: m.event.id,
+        screens: [`/entry?round=${m.stages[0].id}`],
+        people: m.players.map((p) => p.name),
+        presses: (page) =>
+          page.getByRole("main").locator(".card").filter({ has: page.locator(".card-title", { hasText: /^Approve this round$/ }) }).last().getByRole("button", { name: "Approve anyway", exact: true }),
+        // A card needing attention is one line: the name, why, and the press.
+        whose: lineOf,
+        stored: async () => sorted((await prisma.scorecard.findMany({ where: { ...here, status: "approved" } })).map((c) => nameOf.get(c.playerId) ?? c.playerId)),
+        again: () => prisma.scorecard.updateMany({ where: here, data: { status: "entered" } }),
       };
     },
   },
