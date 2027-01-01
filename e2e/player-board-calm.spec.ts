@@ -172,7 +172,6 @@ test.describe("@redesign the player's Board in the new frame", () => {
       // The screen asks every twenty seconds. Nothing here reloads it.
       await expect(suspended(page), "an open board never heard that play was suspended").toBeVisible({ timeout: 45_000 });
       await expect(said, "the new line was not drawn").toContainText("zz the newest line said");
-      await expect(myLine(page).locator("span").nth(1), "my line does not say I am second now").toHaveText("2");
 
       // Row 2: the new line moved nothing.
       expect(Math.round((await boxOf(said, "what was said")).height), "a longer line made its box taller").toBe(56);
@@ -182,10 +181,12 @@ test.describe("@redesign the player's Board in the new frame", () => {
       await expect(myWorking, "the open working was shut by the new scores").toBeVisible();
       await expect(myWorking.locator("strong"), "the open working is another player's now").toHaveText(me.name);
       expect(await order(page), "the rows changed places under an open working").toEqual(before);
+      await expect(myLine(page).locator("span").nth(1), "my line and my row say two different places under an open working").toHaveText("4");
       // Shut, the new order is drawn.
       await myFigure.click();
       await expect(myWorking).toBeHidden();
       await expect.poll(() => order(page), { timeout: 20_000, message: "the new order was not drawn when the working was shut" }).toEqual(after);
+      await expect(myLine(page).locator("span").nth(1), "my line does not say I am second now").toHaveText("2");
 
       // And on a fresh load it is what the club holds.
       await page.reload();

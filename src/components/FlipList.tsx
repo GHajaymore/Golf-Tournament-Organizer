@@ -69,11 +69,14 @@ function useRowReorder(root: RefObject<HTMLElement | null>) {
  */
 export function FlipList({
   children,
+  lead,
   style,
   className,
   hold = false,
 }: {
   children: ReactNode;
+  /** What stands over the list and says the same standing (my own line): held with the rows, or the two would disagree. */
+  lead?: ReactNode;
   style?: CSSProperties;
   className?: string;
   /**
@@ -86,8 +89,8 @@ export function FlipList({
   const ref = useRef<HTMLOListElement>(null);
   useRowReorder(ref);
   const [open, setOpen] = useState(false);
-  const [kept, setKept] = useState(children);
-  if (hold && !open && kept !== children) setKept(children);
+  const [kept, setKept] = useState({ lead, children });
+  if (hold && !open && kept.children !== children) setKept({ lead, children });
   useEffect(() => {
     const el = ref.current;
     if (!hold || !el) return;
@@ -95,10 +98,14 @@ export function FlipList({
     el.addEventListener("toggle", onToggle, true);
     return () => el.removeEventListener("toggle", onToggle, true);
   }, [hold]);
+  const now = hold && open ? kept : { lead, children };
   return (
-    <ol ref={ref} style={style} className={className}>
-      {hold && open ? kept : children}
-    </ol>
+    <>
+      {now.lead}
+      <ol ref={ref} style={style} className={className}>
+        {now.children}
+      </ol>
+    </>
   );
 }
 

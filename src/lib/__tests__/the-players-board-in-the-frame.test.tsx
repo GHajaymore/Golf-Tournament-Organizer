@@ -242,11 +242,17 @@ describe("the sheet: its own, scoped, and nothing on it moves under a finger", (
     expect(cover).toBeGreaterThan(0);
   });
 
+  it("a tie for first: both are dressed as leaders in the frame, and the third is not; today's screen dresses by the first row alone", () => {
+    const tied = [LEADER, row({ id: "t2", name: "zz t2", rank: 1, toPar: LEADER.toPar }), row({ id: "t3", name: "zz t3", rank: 3, toPar: 9 })];
+    expect(list(tied, { calm: true }).split('class="pb-lead"').length - 1).toBe(2);
+    expect(list(tied)).not.toContain("pb-lead");
+  });
+
   it("a new order waits while a working is open: the list is told to hold in the frame, and only there", () => {
-    expect(readSource("src/components/PlayerLeaderboard.tsx")).toContain("hold={calm}>");
+    expect(readSource("src/components/PlayerLeaderboard.tsx")).toContain("hold={calm} lead={lead}>");
     const flip = readSource("src/components/FlipList.tsx");
-    expect(flip).toContain("{hold && open ? kept : children}");
+    expect(flip, "my line is not held with the rows").toContain("const now = hold && open ? kept : { lead, children };");
     expect(flip).toContain('el.addEventListener("toggle", onToggle, true);');
-    expect(flip).toContain("if (hold && !open && kept !== children) setKept(children);");
+    expect(flip).toContain("if (hold && !open && kept.children !== children) setKept({ lead, children });");
   });
 });

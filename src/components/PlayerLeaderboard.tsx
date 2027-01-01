@@ -186,7 +186,7 @@ export function PlayerLeaderboard({
   // "T9" where a place is shared — the same rule `/me` uses. See `placeText`.
   const shared = sharedRanks(rows);
 
-  return (
+  const lead = (
     <>
       {/* Where am I — answered before a finger touches the screen. */}
       {you && (
@@ -239,17 +239,22 @@ export function PlayerLeaderboard({
         </p>
       )}
 
+    </>
+  );
+
+  return (
+    <>
       {/* A list that slides when rows change places — the one animation in the
           app, and only because a position change is real information. It is
           inert unless the board updates in place, which happens on the public
           spectator board and nowhere else. See FlipList. */}
-      <FlipList style={{ listStyle: "none", margin: 0, padding: 0 }} hold={calm}>
+      <FlipList style={{ listStyle: "none", margin: 0, padding: 0 }} hold={calm} lead={lead}>
         {rows.map((r, i) => {
         // Two different questions, and a 5&4 card answers them differently.
         // `started` is "is there a card to show" and decides whether a score
         // appears; `r.ranked` is "does this row hold a position" and decides
         // the number down the left and who is called the leader.
-        const leader = i === 0 && r.ranked && r.rank !== 0;
+        const leader = (i === 0 || (calm && r.rank === rows[0].rank)) && r.ranked && r.rank !== 0;
         /**
          * `r.started`, the field built for this question — not `thru > 0`.
          *
