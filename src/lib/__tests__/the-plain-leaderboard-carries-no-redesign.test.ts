@@ -17,7 +17,7 @@ import { readSwitch, leaderboardRule } from "../../../scripts/leaderboard-rewrit
  * new board and is never answered by the old one silently.
  */
 const PLAIN = ["src/app/(app)/leaderboard/page.tsx", "src/app/(app)/leaderboard/default-board.tsx"];
-const REDESIGN = /components\/boards\/|services\/week-view|services\/bracket-view|domain\/board-views|services\/screens-shown|console-url/;
+const REDESIGN = /components\/(boards|room|card)\/|services\/week-view|services\/bracket-view|domain\/board-views|services\/screens-shown|console-url/;
 
 describe("the plain leaderboard carries none of the redesign", () => {
   it.each(PLAIN)("%s imports no redesign module", (file) => {

@@ -887,7 +887,7 @@
 {"k":"redesign:results:makefinal","t":"Part 10 - Making the results final","w":4,"rep":[]},
 {"k":"redesign:results:makefinal:where:afterwards → results","t":"afterwards → results","w":3},
 {"k":"redesign:results:makefinal:p:the last act of a tournament has one","t":"the last act of a tournament has one name everywhere: make results final. it completes the tournament: the boa","w":93},
-{"k":"redesign:results:makefinal:steps:finish play: close each round on score entry,","t":"finish play: close each round on score entry, or decide the final of a knockout, or the last match. when play ","w":38},
+{"k":"redesign:results:makefinal:steps:finish play: close each round on score entry,","t":"finish play: close each round on score entry, or decide the final of a knockout, or the last match. when play ","w":47},
 {"k":"redesign:results:makefinal:steps:press make results final. it takes you to","t":"press make results final. it takes you to where the step asks and confirms.","w":14},
 {"k":"redesign:results:makefinal:steps:to correct a card afterwards, press reopen to","t":"to correct a card afterwards, press reopen to correct a card on results, correct the card, close the round aga","w":26},
 {"k":"redesign:results:makefinal:p:until play is over results says when the","t":"until play is over results says when the press will be offered, and a refusal is said where it is, with the re","w":61},
@@ -1560,5 +1560,8 @@
 {"k":"redesign:rounds:rounds:p:a course whose card nobody has checked is","t":"a course whose card nobody has checked is said on this screen, with the way to check it. it stops nothing: che","w":37},
 {"k":"redesign:rounds:rounds:p:close round 1, wherever you press it, opens","t":"close round 1, wherever you press it, opens the line that closes that round, on that round, even when a later ","w":52},
 {"k":"redesign:rounds:rounds:p:where rounds have no day yet, the days","t":"where rounds have no day yet, the days line says how many and gives them all one at once: the first day and ho","w":41},
-{"k":"guide:wrongscore:steps:it asks first, because prizes already given on","t":"it asks first, because prizes already given on these scores are taken back. press reopen the card. the card st","w":26}
+{"k":"guide:wrongscore:steps:it asks first, because prizes already given on","t":"it asks first, because prizes already given on these scores are taken back. press reopen the card. the card st","w":26},
+{"k":"redesign:leaderboard:leaderboardviews:p:on a phone the table fits the screen.","t":"on a phone the table fits the screen. the flight and the holes played stand under each name; a wider screen gi","w":52},
+{"k":"redesign:results:makefinal:steps:press it, then make results final on home,","t":"press it, then make results final on home, which asks and confirms.","w":12},
+{"k":"redesign:results:makefinal:p:from the top, results shows where the results","t":"from the top, results shows where the results stand, the report on one page, the round you are reading and its","w":67}
 ]

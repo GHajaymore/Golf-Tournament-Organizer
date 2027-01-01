@@ -1,4 +1,5 @@
 import { screenMetadataForEvent } from "@/lib/screen-metadata";
+import { screenName } from "@/lib/nav";
 import { hasKnockoutStage } from "@/lib/stage-types";
 import Link from "@/components/RoomLink";
 import { requireScreen } from "@/lib/page-helpers";
@@ -48,6 +49,11 @@ import { tournamentStatusFor } from "@/lib/services/tournament-status";
 import { ReleaseResults } from "@/components/results/ReleaseResults";
 import { BoardWaits } from "@/components/BoardWaits";
 import { releaseView } from "@/lib/domain/release-results";
+import { BoardRoom, boardDock } from "@/components/boards/BoardRoom";
+import { CardFacts } from "@/components/card/CardFacts";
+import { Customise } from "@/components/room/Customise";
+import { archiveRefusalFor } from "@/lib/services/club-archive";
+import { eventNextFor } from "@/lib/services/event-next";
 
 /**
  * D8 of the 2026-08-12 audit. This page called `standingRows` unconditionally
@@ -413,104 +419,106 @@ export default async function ReportsPage({
    * only). `releaseView` chooses the words from the state machine's own answer, on the club's day; the press stays the
    * machine's (`nextAction`). Today's screen draws nothing new.
    */
+  const inRoom = (await screensShownFor(session)).has("results");
   const releasing =
-    !casual && (await screensShownFor(session)).has("results")
+    !casual && inRoom
       ? await (async () => {
           const told = await tournamentStatusFor(session.eventId, loaded.today);
-          return told ? releaseView(told.status.step, told.status.nextAction, told.status.chipDetail, session.viewRole === "admin") : null;
+          // A lapsed club's event reads and exports; nobody reopens it.
+          const mayReopen = session.viewRole === "admin" && (await archiveRefusalFor(session.eventId)) === null;
+          return told ? releaseView(told.status.step, told.status.nextAction, told.status.chipDetail, mayReopen) : null;
         })()
       : null;
 
-  return (
+  /* The whole tournament on one page to send round — the same report
+     the public board links to once the tournament is finished. */
+  const onePage = (
+    <div style={{ margin: "12px 0 0", display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+      {/* A BUTTON THAT SAYS WHAT IT DOES (Ajay, 2026-10-26: "Final report"
+          in plain text was easy to miss). The primary act on this screen
+          once the tournament is over, worded as the lifecycle bar words it. */}
+      <Link href="/reports/final" className="btn btn-primary" style={{ minHeight: 44, display: "inline-flex", alignItems: "center", gap: 6 }}>
+        <Icon name="trophy" />
+        {state.event.status === "completed" ? "Open the final report" : "The results so far"}
+      </Link>
+      {/* What it holds, in one line, so the report is found here rather
+          than mistaken for the snapshot below (2026-10-21). */}
+      {!casual && (
+        <span className="text-muted" style={{ fontSize: 13, maxWidth: "52ch" }}>
+          The tournament on one page: the result, how it was won, the highlights, the money and what&rsquo;s next.
+        </span>
+      )}
+    </div>
+  );
+  const picker = choices.length > 1 && (
+    <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
+      <span className="text-muted" style={{ fontSize: 13 }}>
+        Showing
+      </span>
+      <RoundPicker
+        rounds={choices}
+        activeStageId={shownRoundOf(state)}
+        label="Which round the report and its exports are for"
+        style={{ minWidth: 0, maxWidth: "100%" }}
+      />
+    </div>
+  );
+  const facts = [
+    { label: "Players", value: state.confirmed.length, icon: "ph ph-users-three" },
+    {
+      /**
+       * One fact, counted once. This was a ternary on the event's format
+       * over two hand-built numbers; `boardProgress` already knows both the
+       * count and what it is counting.
+       */
+      label:
+        state.boardProgress.unit === "cards"
+          ? "Cards in"
+          : // A team round returns SIDES, and this tile sits above the
+            // sheet that gets printed and pinned up — the one that read
+            // "Cards in 0/16" over eight finished foursomes, counting a
+            // table the round never writes to against a field of players
+            // nobody was asking about.
+            state.boardProgress.unit === "sides"
+            ? "Sides in"
+            : // And a KNOCKOUT is counted in ties. This printed "Matches
+              // complete 0/0" over the seeded club's bracket with five
+              // ties decided — the same number the dashboard was printing
+              // until the rule moved into `boardProgress`, which is why
+              // this screen now gets it without knowing what a bracket is.
+              state.boardProgress.unit === "ties"
+              ? "Ties decided"
+              : // And a round the app does not score counts nothing: this
+                // tile printed "Cards in 0/16" directly above the notice
+                // that says the committee works the result out.
+                state.boardProgress.unit === "manual"
+                ? "Scored by hand"
+                : "Matches complete",
+      value:
+        // "0/0" under "Scored by hand" is the fraction again, one word
+        // later. There is no count to print for a round nothing counts.
+        state.boardProgress.unit === "manual"
+          ? "—"
+          : `${cardsDone}/${state.boardProgress.total}`,
+      icon: "ph ph-check-circle",
+    },
+    // A casual round has no flights and nobody advances to anything.
+    ...(casual
+      ? []
+      : [
+          { label: "Flights", value: state.groups.length, icon: "ph ph-squares-four" },
+          { label: "Advancing", value: state.advancingCount, icon: "ph ph-flag-checkered" },
+        ]),
+  ];
+  const sheets = (
     <>
-      <div style={{ marginBottom: 20 }}>
-        <div className="page-kicker">Finish</div>
-        <h1 className="page-title">Results</h1>
-        <p className="text-muted" style={{ margin: "6px 0 0", fontSize: 13 }}>
-          Download standings and results, or print a snapshot.
-        </p>
-        {/* The whole tournament on one page to send round — the same report
-            the public board links to once the tournament is finished. */}
-        <div style={{ margin: "12px 0 0", display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
-          {/* A BUTTON THAT SAYS WHAT IT DOES (Ajay, 2026-10-26: "Final report"
-              in plain text was easy to miss). The primary act on this screen
-              once the tournament is over, worded as the lifecycle bar words it. */}
-          <Link href="/reports/final" className="btn btn-primary" style={{ minHeight: 44, display: "inline-flex", alignItems: "center", gap: 6 }}>
-            <Icon name="trophy" />
-            {state.event.status === "completed" ? "Open the final report" : "The results so far"}
-          </Link>
-          {/* What it holds, in one line, so the report is found here rather
-              than mistaken for the snapshot below (2026-10-21). */}
-          {!casual && (
-            <span className="text-muted" style={{ fontSize: 13, maxWidth: "52ch" }}>
-              The tournament on one page: the result, how it was won, the highlights, the money and what&rsquo;s next.
-            </span>
-          )}
-        </div>
-        {releasing && <ReleaseResults view={releasing} />}
-        {choices.length > 1 && (
-          <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
-            <span className="text-muted" style={{ fontSize: 13 }}>
-              Showing
-            </span>
-            <RoundPicker
-              rounds={choices}
-              activeStageId={shownRoundOf(state)}
-              label="Which round the report and its exports are for"
-              style={{ minWidth: 0, maxWidth: "100%" }}
-            />
-          </div>
-        )}
-      </div>
-      <div className="stat-grid" style={{ marginBottom: 16 }}>
-        <StatCard label="Players" value={state.confirmed.length} icon="ph ph-users-three" />
-        {/* One fact, counted once. This was a ternary on the event's format
-            over two hand-built numbers; `boardProgress` already knows both the
-            count and what it is counting. */}
-        <StatCard
-          label={
-            state.boardProgress.unit === "cards"
-              ? "Cards in"
-              : // A team round returns SIDES, and this tile sits above the
-                // sheet that gets printed and pinned up — the one that read
-                // "Cards in 0/16" over eight finished foursomes, counting a
-                // table the round never writes to against a field of players
-                // nobody was asking about.
-                state.boardProgress.unit === "sides"
-                ? "Sides in"
-                : // And a KNOCKOUT is counted in ties. This printed "Matches
-                  // complete 0/0" over the seeded club's bracket with five
-                  // ties decided — the same number the dashboard was printing
-                  // until the rule moved into `boardProgress`, which is why
-                  // this screen now gets it without knowing what a bracket is.
-                  state.boardProgress.unit === "ties"
-                  ? "Ties decided"
-                  : // And a round the app does not score counts nothing: this
-                    // tile printed "Cards in 0/16" directly above the notice
-                    // that says the committee works the result out.
-                    state.boardProgress.unit === "manual"
-                    ? "Scored by hand"
-                    : "Matches complete"
-          }
-          value={
-            // "0/0" under "Scored by hand" is the fraction again, one word
-            // later. There is no count to print for a round nothing counts.
-            state.boardProgress.unit === "manual"
-              ? "—"
-              : `${cardsDone}/${state.boardProgress.total}`
-          }
-          icon="ph ph-check-circle"
-        />
-        {/* A casual round has no flights and nobody advances to anything. */}
-        {!casual && <StatCard label="Flights" value={state.groups.length} icon="ph ph-squares-four" />}
-        {!casual && <StatCard label="Advancing" value={state.advancingCount} icon="ph ph-flag-checkered" />}
-      </div>
       {kind === "manual" && (
         <div style={{ marginBottom: 16 }}>
           <ManualRoundNotice format={activeStage!.format} />
         </div>
       )}
       <ReportsClient
+        sheet={inRoom}
         rows={rows}
         isStroke={isStroke}
         isStableford={boardIsStableford(state)}
@@ -569,25 +577,63 @@ export default async function ReportsPage({
             : null
         }
       />
+    </>
+  );
+  // A casual round has no weekly sign-up to report on.
+  const turnedOut = !casual && <AttendanceReport report={attendance} />;
+  // THE RECORD, last — the tournament's audit log on screen (Ajay, 2026-09-27). Money, results, rounds, cuts and the field, newest first.
+  const record = (
+    <RecentChanges
+      title="Recent changes"
+      empty="Nothing recorded yet. Entries, withdrawals, results confirmed, rounds closed and money in or out appear here as they happen."
+      rows={await recentChanges(session.eventId, { take: 50 })}
+      locale={(await formattingForEvent(session.eventId)).locale}
+    />
+  );
+
+  // THE RESULTS ROOM (page 79, part 4): one column, the sheet before its exports, the two long lists shut, and the event's one job in the Dock.
+  if (inRoom) {
+    return (
+      <BoardRoom kicker={event.name} title={screenName("/reports")} dock={await boardDock(session, await eventNextFor(session.eventId, loaded.today))}>
+        {releasing && <ReleaseResults view={releasing} />}
+        {onePage}
+        {picker}
+        <CardFacts facts={facts} />
+        {sheets}
+        {turnedOut && (
+          <Customise title="Who turned out" holds={attendance.tracked ? "Every round of the season" : "Weekly sign-up is not used"} opened="Every round of the season" changed={0} rows={[]}>
+            {turnedOut}
+          </Customise>
+        )}
+        <Customise title="Recent changes" holds="The last 50, newest first" opened="The last 50, newest first" changed={0} rows={[]}>
+          {record}
+        </Customise>
+      </BoardRoom>
+    );
+  }
+
+  return (
+    <>
+      <div style={{ marginBottom: 20 }}>
+        <div className="page-kicker">Finish</div>
+        <h1 className="page-title">Results</h1>
+        <p className="text-muted" style={{ margin: "6px 0 0", fontSize: 13 }}>
+          Download standings and results, or print a snapshot.
+        </p>
+        {onePage}
+        {picker}
+      </div>
+      <div className="stat-grid" style={{ marginBottom: 16 }}>
+        {facts.map((f) => (
+          <StatCard key={f.label} {...f} />
+        ))}
+      </div>
+      {sheets}
       {/* BELOW the exports, because it is the long one. An organizer opening
           Reports wants the standings sheet first; the attendance grid is what
           they scroll to in September. */}
-      {/* A casual round has no weekly sign-up to report on. */}
-      {!casual && (
-        <div style={{ marginTop: 16 }}>
-          <AttendanceReport report={attendance} />
-        </div>
-      )}
-      {/* THE RECORD, last — the tournament's audit log on screen (Ajay,
-          2026-09-27). Money, results, rounds, cuts and the field, newest first. */}
-      <div style={{ marginTop: 16 }}>
-        <RecentChanges
-          title="Recent changes"
-          empty="Nothing recorded yet. Entries, withdrawals, results confirmed, rounds closed and money in or out appear here as they happen."
-          rows={await recentChanges(session.eventId, { take: 50 })}
-          locale={(await formattingForEvent(session.eventId)).locale}
-        />
-      </div>
+      {turnedOut && <div style={{ marginTop: 16 }}>{turnedOut}</div>}
+      <div style={{ marginTop: 16 }}>{record}</div>
     </>
   );
 }

@@ -11,8 +11,8 @@ import type { NextAction, Step } from "./tournament-status";
  */
 
 export type ReleaseView =
-  /** Play is over and the tournament may be completed: the machine's own label, pointing at the machine's press. */
-  | { kind: "ready"; says: string; verb: string; href: string; asks: string | null }
+  /** Play is over and the tournament may be completed, in the machine's own word for it. The press is the Dock's. */
+  | { kind: "ready"; says: string }
   /** Refused in place, with the reason the machine gave. */
   | { kind: "blocked"; says: string }
   /** The results are final. Reopening to correct a card is the way back. */
@@ -28,7 +28,7 @@ function endedPlay(chipDetail: string): string {
 
 export function releaseView(
   step: Step,
-  next: Pick<NextAction, "kind" | "label" | "href" | "enabled" | "disabledBecause" | "asks"> | null,
+  next: Pick<NextAction, "kind" | "label" | "href" | "enabled" | "disabledBecause"> | null,
   /** The machine's second line under "Play over" (`status.chipDetail`): it knows a knockout's final from a round's close. */
   chipDetail: string,
   /** Only the Organizer may complete or reopen (`setEventStatus`): everybody else reads the sentence and sees no control. */
@@ -45,7 +45,7 @@ export function releaseView(
   if (step === "play-over" && next && next.kind === "complete") {
     if (!next.enabled) return { kind: "blocked", says: next.disabledBecause ?? "The results cannot be made final yet." };
     const says = `${endedPlay(chipDetail)} ${next.label} completes the tournament; the final report and the money are then final.`;
-    return isAdmin ? { kind: "ready", says, verb: next.label, href: next.href, asks: next.asks } : { kind: "blocked", says };
+    return { kind: isAdmin ? "ready" : "blocked", says };
   }
   return { kind: "later", says: "The results are made final here once play is over." };
 }

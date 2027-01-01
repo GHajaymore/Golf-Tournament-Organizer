@@ -6,10 +6,10 @@ import { openScreen, SCREENS_BUILT } from "./index";
 import { faceDrawn } from "./which";
 
 /**
- * THE REDESIGNED "RESULTS" SCREEN, AS A PERSON USES IT (R12): Reports & export with the one verb for releasing drawn above
- * the exports. Opens at its building address and finds the release card by its anchor and its words, never by a position.
- * The card writes nothing itself: its verb is a link to the machine's own press, so a spec that presses the press does it on
- * the screen that asks (the Dashboard), then looks here again.
+ * THE REDESIGNED "RESULTS" SCREEN, AS A PERSON USES IT (R12): where the results stand, the sheet that prints, its exports, and the
+ * event's one job in the Dock. Opens at its building address and finds the release line by its anchor and its words, never by a position.
+ * The room writes nothing itself: the Dock's press leads to the machine's own press, so a spec that presses it does it on
+ * the screen that asks (Home), then looks here again.
  */
 export class ResultsPage {
   constructor(readonly page: Page) {}
@@ -22,14 +22,14 @@ export class ResultsPage {
     await openScreen(this.page, ResultsPage.path());
   }
 
-  /** The release card, whatever state it is in (`ready`, `blocked`, `released`, `later`). */
+  /** The release line, whatever state it is in (`ready`, `blocked`, `final`, `later`). */
   releaseCard(): Locator {
     return this.page.locator("[data-release-results]");
   }
 
-  /** The one verb, as a link, when the results can be released. */
+  /** The Dock's press, when the results can be made final. */
   releaseVerb(): Locator {
-    return this.releaseCard().getByRole("link", { name: "Make results final" });
+    return this.page.locator("main .r-dock").getByRole("link", { name: "Go to Home to make results final" });
   }
 
   /**

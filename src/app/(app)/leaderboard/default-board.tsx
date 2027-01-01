@@ -378,10 +378,8 @@ export async function defaultBoard(session: Session, loaded: EventState, params:
 
   // "Live" only on a day of play, the status card's phase (request-cached with the layout's ask). A casual round has no phase and keeps its word.
   const boardNext = await eventNextFor(event.id, state.today);
-  return (
-    <>
-      {picker}
-      {ownResult}
+  // The room says the heading and how old the board is itself, and nothing that comes and goes stands over its board.
+  const heading = redesign ? null : (
       <div
         style={{
           display: "flex",
@@ -423,7 +421,9 @@ export async function defaultBoard(session: Session, loaded: EventState, params:
             that matters for a label claiming to be live. */}
         <LiveRefresh renderedAt={new Date().toISOString()} compact final={event.status === "completed"} playDay={!boardNext || boardNext.phase === "live"} waiting={!!boardNext && boardNext.phase === "upcoming"} />
       </div>
-
+  );
+  const said = (
+    <>
       {boardShowsHighlights(casualRound) && highlights.length > 0 && (
         <div style={{ marginBottom: 16 }}>
           <span className="card-kicker" style={{ display: "block", marginBottom: 8 }}>Tournament highlights</span>
@@ -474,12 +474,20 @@ export async function defaultBoard(session: Session, loaded: EventState, params:
           </p>
         </div>
       )}
-
+    </>
+  );
+  return (
+    <>
+      {picker}
+      {ownResult}
+      {heading}
+      {!redesign && said}
       {waits ? <BoardWaits words={waits} /> : (
       <div className="card elev-sm">
-        <LeaderboardBoard isStroke={state.boardIsStroke} isStableford={boardIsStableford(state)} rows={rows} isStaff={isStaff} />
+        <LeaderboardBoard isStroke={state.boardIsStroke} isStableford={boardIsStableford(state)} rows={rows} isStaff={isStaff} sheet={redesign !== undefined} rankedOn={state.strokeRankingBasis === "gross" ? "gross" : "net"} />
         <TotalNote note={totalNote} />
         <p className="text-muted" style={{ fontSize: 13, marginTop: 8 }}>
+          {redesign && `${boardIntro(boardCopy)} `}
           {boardFootnote(boardCopy)}
         </p>
         {/* A match that came in as a Final result: the hole step not used on a
@@ -492,6 +500,7 @@ export async function defaultBoard(session: Session, loaded: EventState, params:
           ))}
       </div>
       )}
+      {redesign && <div style={{ marginTop: 16 }}>{said}</div>}
 
       {boardShowsCommentary(casualRound) && (
         <div style={{ marginTop: 16 }}>

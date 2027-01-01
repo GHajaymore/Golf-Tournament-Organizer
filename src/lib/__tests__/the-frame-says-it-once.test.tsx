@@ -16,6 +16,8 @@ import { trackOfFacts } from "../domain/__tests__/track-fixtures";
 import { FAMILY_FIXTURES, completed, launched } from "../domain/__tests__/tournament-facts-fixtures";
 import { KEEPS_SIDEBAR, clubScreens, framed, keepsSidebar, roomSaysNext } from "../shell-here";
 import { WHOLE_TREE_SWEEP_TIMEOUT, readSource, stripComments } from "./source";
+// A plain .mjs helper shared with next.config.mjs, which cannot import TypeScript.
+import { leaderboardRule, readSwitch } from "../../../scripts/leaderboard-rewrite.mjs";
 
 const address = vi.hoisted(() => ({ search: "" }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }), usePathname: () => "/stages", useSearchParams: () => new URLSearchParams(address.search) }));
@@ -263,7 +265,10 @@ describe("said once", () => {
     const docked = pages.filter((p) => [...reachedFrom(p)].some((f) => f.endsWith(".tsx") && /<Dock[\s/>]/.test(stripComments(readFileSync(join(process.cwd(), f), "utf8")))));
     expect(pages.length, "CONTROL: the pages were found").toBeGreaterThan(20);
     expect(docked.length, "CONTROL: a Dock was found").toBeGreaterThan(0);
-    expect(docked.map((p) => p.slice("src/app/(app)".length, -"/page.tsx".length)).sort(), "name the address on its room's own line in ROOMS (`docks`, src/lib/domain/console-merges.ts)").toEqual(SCREEN_KEYS.flatMap((k) => [...ROOMS[k].docks]).sort());
+    // The redesigned board is a folder of its own, answered at the board's address by the one rewrite.
+    const moved = leaderboardRule(readSwitch());
+    const address = (folder: string) => (folder === moved.destination ? moved.source : folder);
+    expect(docked.map((p) => address(p.slice("src/app/(app)".length, -"/page.tsx".length))).sort(), "name the address on its room's own line in ROOMS (`docks`, src/lib/domain/console-merges.ts)").toEqual(SCREEN_KEYS.flatMap((k) => [...ROOMS[k].docks]).sort());
   });
 });
 
@@ -276,6 +281,14 @@ describe("said once", () => {
  * WHICH PAGE DRAWS A DOCK UNDER WHICH KEY is written here BY HAND, from the pages, and each page is held to it; `ROOMS` is then held
  * to this table, so the declaration and the pages cannot drift apart. A room that gains a Dock adds one line there and one here.
  */
+describe("a player's phone is sent none of the rooms", () => {
+  it("the player's board and the public one reach no file of the kit or of the board's room", () => {
+    const kit = (entry: string) => [...reachedFrom(entry)].filter((f) => /^src\/components\/(room|boards)\//.test(f));
+    for (const page of ["src/app/(player)/me/board/page.tsx", "src/app/live/[token]/page.tsx"]) expect(kit(page), page).toEqual([]);
+    expect(kit("src/app/(app)/leaderboard/views/page.tsx").length, "CONTROL: the board's room is seen").toBeGreaterThan(5);
+  });
+});
+
 describe("what is next is said once, whichever rooms are on", () => {
   const FOUR: readonly ScreenKey[] = ["home", "event", "rounds", "events"];
   const without = (k: ScreenKey): readonly ScreenKey[] => FOUR.filter((x) => x !== k);
@@ -294,6 +307,8 @@ describe("what is next is said once, whichever rooms are on", () => {
     ["/stages", "rounds"],
     ["/tournaments", "events"],
     ["/messages", "messages"],
+    ["/leaderboard", "leaderboard"],
+    ["/reports", "results"],
   ]);
   /** Home's page draws a Dock too. Nothing is asked of it here: the frame is quiet on Home in either look, and Home's own box says what is next. */
   const HOME = "/dashboard";

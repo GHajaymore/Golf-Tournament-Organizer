@@ -11,6 +11,11 @@ import { ReportForPlayersOnly } from "@/components/ReportForPlayersOnly";
 import { isLeaderboardPublic } from "@/lib/tournament-settings";
 import { settingsOf } from "@/lib/services/tournament";
 import { reportAmountsOf, reportOpenToPublic, reportVisibilityOf } from "@/lib/domain/report-settings";
+import { screensShownFor } from "@/lib/services/screens-shown";
+import { RoomCard } from "@/components/room/RoomCard";
+import "@/components/card/card.css"; // the room's sheets come with the page (docs/claude/design.md)
+import "@/components/room/room.css";
+import "@/components/boards/board.css";
 
 export const metadata = { title: "Final report" };
 
@@ -42,8 +47,9 @@ export default async function FinalReportPage({ searchParams }: { searchParams: 
   const boardPublic = !!event && isLeaderboardPublic(settingsOf(event));
   const shareable = !!event && reportOpenToPublic(boardPublic, event.reportVisibility);
 
-  return (
-    <div style={{ display: "grid", gap: 16 }}>
+  const inRoom = (await screensShownFor(session)).has("results");
+  const tools = (
+    <>
       <div className="no-print" style={{ display: "flex", gap: 14, flexWrap: "wrap", alignItems: "center" }}>
         <Link href="/reports">← Results</Link>
         {found && <PrintReportButton />}
@@ -61,6 +67,38 @@ export default async function FinalReportPage({ searchParams }: { searchParams: 
           boardPublic={boardPublic}
         />
       )}
+      {found && isStaff && !boardPublic && !asPublic && (
+        <p className="text-muted no-print" style={{ margin: 0, fontSize: 13.5, maxWidth: "70ch" }}>
+          Only people signed in can see this tournament&rsquo;s leaderboard, so the report is for the players in it.
+          To share it more widely, set <strong>Who can see the leaderboard</strong> to <strong>Anyone with the link</strong> in{" "}
+          <Link href="/event">Event details</Link> → Players &amp; scoring.
+        </p>
+      )}
+      {found && isStaff && !asPublic && (
+        <div className="no-print">
+          <ReportRecapEditor recap={event?.reportRecap ?? ""} />
+        </div>
+      )}
+      {found && asPublic && (
+        <p className="text-muted no-print" style={{ margin: 0, fontSize: 13.5 }}>
+          This is the copy somebody who is not in the field is shown.
+        </p>
+      )}
+    </>
+  );
+
+  return (
+    <div style={{ display: "grid", gap: 16 }}>
+      {/* In the Results room the tools are one card, and the report under it is the document the club sends, as it was. */}
+      {inRoom ? (
+        <div className="no-print">
+          <RoomCard level={2} kicker={event?.name ?? ""} title="Final report" state={null} saves={{}}>
+            <div className="r-board" style={{ display: "grid", gap: 16 }}>{tools}</div>
+          </RoomCard>
+        </div>
+      ) : (
+        tools
+      )}
       {!found ? (
         <>
           <h1 className="page-title">Final report</h1>
@@ -69,34 +107,15 @@ export default async function FinalReportPage({ searchParams }: { searchParams: 
           </div>
         </>
       ) : (
-        <>
-          {isStaff && !boardPublic && !asPublic && (
-            <p className="text-muted no-print" style={{ margin: 0, fontSize: 13.5, maxWidth: "70ch" }}>
-              Only people signed in can see this tournament&rsquo;s leaderboard, so the report is for the players in it.
-              To share it more widely, set <strong>Who can see the leaderboard</strong> to <strong>Anyone with the link</strong> in{" "}
-              <Link href="/event">Event details</Link> → Players &amp; scoring.
-            </p>
+        <div style={{ borderRadius: 14, overflow: "hidden" }}>
+          {asPublic && !shareable ? (
+            <ReportForPlayersOnly embedded />
+          ) : found.kind === "cup" ? (
+            <FinalReport report={found.report} embedded />
+          ) : (
+            <EventReport report={found.report} embedded />
           )}
-          {isStaff && !asPublic && (
-            <div className="no-print">
-              <ReportRecapEditor recap={event?.reportRecap ?? ""} />
-            </div>
-          )}
-          {asPublic && (
-            <p className="text-muted no-print" style={{ margin: 0, fontSize: 13.5 }}>
-              This is the copy somebody who is not in the field is shown.
-            </p>
-          )}
-          <div style={{ borderRadius: 14, overflow: "hidden" }}>
-            {asPublic && !shareable ? (
-              <ReportForPlayersOnly embedded />
-            ) : found.kind === "cup" ? (
-              <FinalReport report={found.report} embedded />
-            ) : (
-              <EventReport report={found.report} embedded />
-            )}
-          </div>
-        </>
+        </div>
       )}
     </div>
   );
