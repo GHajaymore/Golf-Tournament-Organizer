@@ -1,8 +1,10 @@
 "use client";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { postCommentary, deleteCommentary, suggestCommentary } from "@/app/actions/commentary";
 import { ConfirmButton } from "./ConfirmButton";
 import { Icon } from "./Icon";
+import { RefusalLine } from "./RefusalLine";
+import { inWords, useAction } from "./useAction";
 import { commentarySource } from "@/lib/domain/commentary-source";
 
 export interface CommentaryItem {
@@ -34,17 +36,29 @@ export function CommentaryPanel({
   // what goes up is that line or the organizer's own — see `commentarySource`.
   const [drafted, setDrafted] = useState("");
   const [busy, setBusy] = useState(false);
-  const [pending, startTransition] = useTransition();
+  const { pending, run, refusedAt } = useAction();
 
-  const draftAi = async () => {
+  const draftAi = () => {
     setBusy(true);
-    const res = await suggestCommentary();
-    setBusy(false);
-    if (res.text) {
-      setText(res.text);
-      setDrafted(res.text);
-    }
+    run(async () => {
+      const res = await inWords(async () => ({ ok: true as const, ...(await suggestCommentary()) }), { not: "Not drafted" });
+      setBusy(false);
+      if (res.ok && res.text) {
+        setText(res.text);
+        setDrafted(res.text);
+      }
+      return res;
+    }, undefined, "box");
   };
+  // The words stay in the box until the club has them: a lost signal used to take them, and the screen with them.
+  const post = () =>
+    run(
+      // Posted as it was drafted, it is the assistant's line and is tagged as one; changed, it is the organizer's.
+      () => inWords(async () => { await postCommentary(text, commentarySource(text, drafted)); return { ok: true }; }, { not: "Not posted" }),
+      // Only the words that were posted: what was typed while they were on their way is the next line.
+      () => { setText((now) => (now === text ? "" : now)); setDrafted(""); },
+      "box",
+    );
 
   return (
     <div className="card elev-sm">
@@ -81,7 +95,7 @@ export function CommentaryPanel({
             <button
               type="button"
               className="btn btn-secondary"
-              disabled={busy || !aiAvailable}
+              disabled={pending || !aiAvailable}
               onClick={draftAi}
             >
               <Icon name={aiAvailable ? "ph ph-sparkle" : "ph ph-lock-simple"} />{" "}
@@ -97,18 +111,12 @@ export function CommentaryPanel({
               type="button"
               className="btn btn-primary"
               disabled={pending || !text.trim()}
-              onClick={() => {
-                // Posted as it was drafted, it is the assistant's line and is
-                // tagged as one; changed, it is the organizer's. Every line
-                // used to go up as the organizer's, so the tag never showed.
-                startTransition(() => postCommentary(text, commentarySource(text, drafted)));
-                setText("");
-                setDrafted("");
-              }}
+              onClick={post}
             >
               <Icon name="paper-plane-tilt" /> Post
             </button>
           </div>
+          <RefusalLine words={refusedAt("box")} />
         </div>
       )}
 
@@ -129,6 +137,7 @@ export function CommentaryPanel({
                 {c.source === "ai" && <span className="tag tag-accent" style={{ fontSize: 13, padding: "1px 6px" }}>AjAi</span>}
                 {c.author} · {c.when}
               </div>
+              <RefusalLine words={refusedAt(c.id)} />
             </div>
             {/* Was a 26x26 unlabelled × — well under the platform touch
                 minimum, and wired straight to a delete. The confirm pair that
@@ -139,7 +148,7 @@ export function CommentaryPanel({
                 title="Delete this line"
                 confirmLabel="Delete it"
                 disabled={pending}
-                onConfirm={() => startTransition(() => deleteCommentary(c.id))}
+                onConfirm={() => run(() => inWords(async () => { await deleteCommentary(c.id); return { ok: true }; }, { not: "Not deleted", nothingTyped: true }), undefined, c.id)}
               />
             )}
           </div>

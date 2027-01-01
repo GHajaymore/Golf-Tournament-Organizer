@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
+import { makeClub, dropClub, makeEvent, signIn } from "./rounds-fixture";
+import { live } from "./live";
 
 /**
  * A LINE OF COMMENTARY: POSTED, READ BY THE FIELD, AND TAKEN DOWN.
@@ -157,4 +159,87 @@ test("the organizer posts a line; a player and the public board read it, unsigne
   } finally {
     await closeAll(organizer, member, family);
   }
+});
+
+/**
+ * THE WORDS STAY IN THE BOX UNTIL THE CLUB HAS THEM (the Leaderboard room, 1 Jan 2027). Post emptied the box before the answer came, and
+ * nothing caught a lost signal: the line was gone and "This screen didn't load" stood where the board had been. Its own club, so that a
+ * signal lost on purpose is nobody else's.
+ */
+test.describe("a signal lost while a line is posted", () => {
+  // A save on WebKit is not always seen through the service worker (docs/claude/e2e-traps.md), and an answer is lost on purpose here.
+  test.use({ serviceWorkers: "block" });
+
+  test("keeps the words in the box, says why, and the line goes up once when it is posted again", async ({ page, context, baseURL }, info) => {
+    test.setTimeout(120_000);
+    const mark = `zz-lostline-${info.project.name.replace(/[^a-z]/gi, "").toLowerCase()}`;
+    const line = "The last two groups are on the fourteenth";
+    try {
+      const club = await makeClub(mark);
+      const { event } = await makeEvent(club, "Spring Medal", { stages: [{}], players: 2 });
+      await signIn(context, baseURL!, club, event.id);
+      const kept = (text: string) => prisma.commentary.count({ where: { eventId: event.id, text } });
+      const box = page.getByLabel("Commentary update");
+      const post = page.getByRole("button", { name: "Post", exact: true });
+      const said = (words: string) => page.locator('p[role="alert"]').filter({ hasText: words });
+      const lost = page.getByRole("heading", { name: "This screen didn’t load" });
+      await page.goto("/leaderboard");
+      await live(box);
+
+      // ── no signal: nothing left the phone, and it says so ──
+      await box.fill(line);
+      await context.setOffline(true);
+      expect(await page.evaluate(() => navigator.onLine), "CONTROL: the browser does not say it is offline").toBe(false);
+      await post.click();
+      await expect(said("Not posted, because there is no signal."), "nothing was said where Post was pressed").toBeVisible({ timeout: 25_000 });
+      await expect(box, "the line was lost with the signal").toHaveValue(line);
+      await expect(lost, "the whole screen was lost").toHaveCount(0);
+      await context.setOffline(false);
+      expect(await kept(line), "CONTROL: the line went up with no signal").toBe(0);
+
+      // ── the answer lost on its way back: it went up, and nobody is told it did not ──
+      let lostOnce = 0;
+      await page.route(/\/leaderboard(?:\?.*)?$/, async (route) => {
+        if (route.request().method() !== "POST" || lostOnce > 0) return route.fallback();
+        lostOnce += 1;
+        await route.fetch();
+        await route.abort("connectionreset");
+      });
+      await post.click();
+      await expect(said("this may already have gone through"), "a lost answer is not said, or is called not posted").toBeVisible({ timeout: 25_000 });
+      expect(lostOnce, "CONTROL: no answer was lost").toBe(1);
+      await expect(box, "the line was lost with the answer").toHaveValue(line);
+      await expect(lost, "the whole screen was lost").toHaveCount(0);
+      expect(await kept(line), "CONTROL: the line did not go up before its answer was lost").toBe(1);
+
+      // ── the next line goes up, and what was typed behind it while it was on its way stays ──
+      const next = "And the lead is down to one";
+      await box.fill(next);
+      let letGo: () => void = () => undefined;
+      const held = new Promise<void>((done) => { letGo = done; });
+      await page.route(/\/leaderboard(?:\?.*)?$/, async (route) => {
+        if (route.request().method() === "POST") await held;
+        await route.fallback();
+      });
+      await post.click();
+      await expect(post, "CONTROL: the press is not on its way").toBeDisabled();
+      await expect(box, "the box was emptied before the club had the line").toHaveValue(next);
+      await box.fill(`${next}, with two to play`);
+      letGo();
+      await expect(page.getByText(next, { exact: true }), "the line posted is not on the board").toBeVisible({ timeout: 20_000 });
+      await expect(box, "what was typed while the line was on its way was lost").toHaveValue(`${next}, with two to play`);
+      expect(await kept(next)).toBe(1);
+
+      // ── a line that could not be taken down says so in its own row ──
+      const row = page.getByText(next, { exact: true }).locator("xpath=../..");
+      await row.getByRole("button", { name: "Delete this line" }).click();
+      await context.setOffline(true);
+      await row.getByRole("button", { name: "Delete it" }).click();
+      await expect(row.locator('p[role="alert"]'), "a line that could not be taken down says nothing in its row").toContainText("Not deleted, because there is no signal.", { timeout: 25_000 });
+      await context.setOffline(false);
+      expect(await kept(next)).toBe(1);
+    } finally {
+      await dropClub(mark);
+    }
+  });
 });
