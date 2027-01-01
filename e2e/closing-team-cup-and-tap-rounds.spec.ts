@@ -76,7 +76,10 @@ async function build(mark: string, s: Seed): Promise<Built> {
     const sa = await side("Zz Rd Blues", made.flights[0].id, [p0.id, p1.id], 1);
     const sb = await side("Zz Rd Whites", made.flights[1].id, [p2.id, p3.id], 2);
     // A side's card with scores on it is the medal's RESULT (`roundsWithResultsFrom`); a round with none is asked about before it closes (B113).
-    if (s.played && s.matches === "none") await prisma.teamScorecard.create({ data: { eventId: made.event.id, stageId: stage.id, teamId: sa.id, strokes: JSON.stringify(new Array(18).fill(4)) } });
+    // In a four-ball each of the two keeps his own ball, so the side's card is back when both of theirs are full.
+    if (s.played && s.matches === "none") {
+      for (const p of [p0, p1]) await prisma.teamScorecard.create({ data: { eventId: made.event.id, stageId: stage.id, teamId: sa.id, playerId: p.id, strokes: JSON.stringify(new Array(18).fill(4)) } });
+    }
     if (s.matches === "sides") {
       const carrier = await prisma.group.create({ data: { eventId: made.event.id, name: "Four-Ball - session 1", position: 5, stageId: stage.id, isCarrier: true } });
       matchId = (
