@@ -49,6 +49,23 @@ export class PlayersPage {
     return this.entries().locator("[data-dock]");
   }
 
+  // ---- THE FLIGHTS ROOM (page 81): one card, each flight behind its own Change, one Dock
+
+  /** The room's card, on the Flights tab. */
+  flights(): Locator {
+    return this.page.locator("[data-flights-room]");
+  }
+
+  /** One flight, by its place in the list: a name can be changed, a place cannot. */
+  flight(place: number): Locator {
+    return this.flights().locator(".t-group").nth(place);
+  }
+
+  /** The Flights room's one foot. */
+  flightsDock(): Locator {
+    return this.flights().locator("[data-dock]");
+  }
+
   /** "Customise this event", closed on arrival: how players get in, guests, and the public link. */
   customise(): Locator {
     return this.entries().getByRole("button", { name: /^Customi[sz]e this event/ });

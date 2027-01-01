@@ -254,6 +254,8 @@ export const AREAS = {
       "e2e/entry-terms.spec.ts",
       // The Entries room (page 80, section 7): two taps, a lost answer, a row that stands still, several removed, 200 players.
       "e2e/entries-room.spec.ts",
+      // The Flights room (page 81, section 7): a moved player keeps his line, a draw is asked about before it is made again, tees by flight.
+      "e2e/flights-room.spec.ts",
       "e2e/disqualified-and-reinstated.spec.ts",
       "e2e/organizer-requires-a-phone.spec.ts",
       "e2e/enter-from-the-club-list.spec.ts",
