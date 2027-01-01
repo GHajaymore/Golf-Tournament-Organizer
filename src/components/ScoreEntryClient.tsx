@@ -1049,6 +1049,8 @@ function EntryScreen({
    * wherever that was, with everything else not taken before it (`failed`).
    */
   const [noteAt, setNoteAt] = useState<NoteAt>("card");
+  /** What a change of course or nine was answered, and of which match: over the card, so its place is kept, empty, once a later press is the one answered. */
+  const venueSaid = useRef<{ id: string; line: ReactNode }>({ id: "", line: null });
 
   /**
    * Writes still out, and whether any of them failed since the last time
@@ -1195,6 +1197,7 @@ function EntryScreen({
       undo();
       return;
     }
+    venueSaid.current = { id: m.id, line: null };
     let reworked: HoleResult[] | null = null;
     const run = async () => {
       const res = await setMatchCourse(m.id, courseId, nine);
@@ -1757,6 +1760,8 @@ function EntryScreen({
       </>
     );
 
+  if (noteAt === "venue") venueSaid.current.line = saveState === "saving" ? null : statusLine;
+
   /** A card taken in its order, and not as it was sent: a hole that is not on it is said, and so is one somebody else has scored. Never what a Clear took off. */
   const sayWhatStands = (m: EntryMatch, slot: Slot, { before, after, over, off }: { before: (number | null)[]; after: (number | null)[]; over: SaidOver[]; off: readonly number[] }) => {
     const theirs = after.flatMap((now, index) => {
@@ -2053,6 +2058,87 @@ function EntryScreen({
   /** The match on the screen has typing kept for another pair: its words stand where the card would, until Got it. */
   const cardWaits = !!forAnOldPair[active.id];
 
+  /**
+   * WHERE THE MATCH STANDS, UNDER THE CARD (31 Dec 2026). Everything here comes, goes or grows as holes are saved, cleared and confirmed.
+   * Over the card it moved the card with it, and a tap already on its way came down on another side, which was stored.
+   */
+  const standing = (
+    <div style={{ marginTop: 12 }}>
+      {/* A Final result is not a card: said, and the grid above is blank,
+          as the player's card is (QS2). */}
+      {effectiveMode === "holes" && phonedIn && (
+        <p role="status" style={{ margin: "8px 0 0", fontSize: 14, fontWeight: 600 }}>
+          {RESULT_ONLY_NO_CARD} Tap who won each hole to enter the card instead.
+        </p>
+      )}
+      {/* A DECIDED match reads as finished, not just as a bigger number.
+          The result takes the app's own "good outcome" colour — the same
+          accent-2 the boards use for under par and an advancing player —
+          and a Final chip, so a settled card is legible at a glance from
+          an in-progress one. An undecided match keeps the neutral accent
+          and shows no chip. */}
+      {resolution.complete && (
+        <span
+          className="tag tag-accent-2"
+          style={{ fontSize: 13, marginBottom: 5, display: "inline-block" }}
+        >
+          Final
+        </span>
+      )}
+      <div
+        style={{
+          fontFamily: "var(--font-heading)",
+          fontSize: 22,
+          color: resolution.complete ? "var(--color-accent-2-200)" : "var(--color-accent-200)",
+        }}
+      >
+        {statusBig}
+      </div>
+      {/* Not under a line that already says it: "Bea 2 up with 15 to
+          play" over "3 played · 15 to play" counted the same holes
+          twice (seen on the casual round's first real walk). */}
+      {!statusBig.includes("to play") && (
+        <div className="text-muted" style={{ fontSize: 13 }}>
+          {resolution.played} played · {resolution.remaining} to play
+        </div>
+      )}
+      {/* Sits under the score the eye is already on — for a press on
+          the card. See `noteAt` for the presses at its foot. */}
+      {(noteAt === "card" || noteAt === "save") && statusLine}
+      <NotSavedYet words={saveState === "saving" ? "" : waitingWords} notes={[notPutBack, ...Object.values(takenOff)].filter(Boolean).join(" ")}>
+        <button type="button" className="btn btn-secondary touch-target" onClick={saveWaiting}>
+          {SAVE_THEM_NOW}
+        </button>
+      </NotSavedYet>
+      {shut && (
+        <p role="status" style={{ margin: "6px 0 0", fontSize: 14, fontWeight: 600 }}>
+          This match is being changed. Scores can be entered again when the club has answered.
+        </p>
+      )}
+      {/* Who entered it and who signed it off. Not on a casual round: two friends do not query who entered a card. */}
+      {!casual && (
+        <div className="text-muted" style={{ fontSize: 13, marginTop: 3, display: "flex", gap: 10, flexWrap: "wrap" }}>
+          {(active.scoredAt || active.enteredBy) && (
+            /* No tooltip: "Entered by Ann · 12 Jun 2026" already says
+               who wrote it and when. The title repeated the visible text
+               in more words, and only to somebody with a mouse. */
+            <span>
+              <Icon name="clock-counter-clockwise" style={{ marginRight: 3 }} />
+              {active.enteredBy ? `Entered by ${active.enteredBy}` : "Entered"}
+              {active.scoredAt
+                ? ` · ${formatDayAt(new Date(active.scoredAt), locale, mounted ? undefined : "UTC")}`
+                : ""}
+            </span>
+          )}
+          {active.confirmedBy && (
+            <span><Icon name="seal-check" style={{ marginRight: 3 }} />Signed off by {active.confirmedBy}</span>
+          )}
+        </div>
+      )}
+      <ConcessionBeneath match={active} holes={holes} above={10} />
+    </div>
+  );
+
   return (
     <>
       {matches.filter((m) => m.id !== active.id && forAnOldPair[m.id]).map((m) => oldTypingNote(m.id))}
@@ -2216,120 +2302,55 @@ function EntryScreen({
           </div>
         ) : (
         <div className="card elev-sm" ref={entryRef} style={{ scrollMarginTop: 60 }}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: casual ? "flex-start" : "space-between", flexWrap: "wrap", gap: 10 }}>
-            <div>
-              {/* "Flight 1 · Round 1" describes a draw a casual round has none of. */}
-              {!casual && (
-                <div className="text-muted" style={{ fontSize: 13 }}>
-                  {active.label}
-                </div>
-              )}
-              {/* Not on a casual round: the bar over the screen is named after
-                  these two, and the card names them on every hole. */}
-              {!casual && (
-                <div style={{ fontFamily: "var(--font-heading)", fontSize: 18, marginTop: 2 }}>
-                  {active.aName} <span className="text-muted" style={{ fontSize: 13 }}>vs</span> {active.bName}
-                </div>
-              )}
-              {/* Where, which nine, and when it was written down. This is the
-                  first thing anyone checks when a card is queried, and in a
-                  league with no fixed venue it is the only way to tell two
-                  otherwise identical cards apart. */}
-              {/* Not on a casual round: its screen already heads itself with
-                  the course, and two friends do not query who entered a card. */}
-              {!casual && (
-              <div className="text-muted" style={{ fontSize: 13, marginTop: 3, display: "flex", gap: 10, flexWrap: "wrap" }}>
-                {active.courseName && (
-                  <span><Icon name="map-pin" style={{ marginRight: 3 }} />{active.courseName}</span>
-                )}
-                {totalHoles === 9 && nineByMatch[active.id] && (
-                  <span>{nineByMatch[active.id] === "back" ? "Back 9 (10–18)" : "Front 9 (1–9)"}</span>
-                )}
-                {(active.aTee || active.bTee) && (
-                  /* A bare "Blue" does not say it is a TEE, and the word
-                     that said so was in a `title` — invisible on the phone
-                     this screen is used on. Said in the visible text now: the
-                     tees are what every shot given on this card is calculated
-                     from, so which set was played is the first thing a query
-                     asks about. */
-                  <span>
-                    <Icon name="flag-pennant" style={{ marginRight: 3 }} />
-                    {active.aTee === active.bTee
-                      ? `${active.aTee} tees`
-                      : `${aLabel} ${active.aTee ?? "—"} · ${bLabel} ${active.bTee ?? "—"} tees`}
-                  </span>
-                )}
-                {(active.scoredAt || active.enteredBy) && (
-                  /* No tooltip: "Entered by Ann · 12 Jun 2026" already says
-                     who wrote it and when. The title repeated the visible text
-                     in more words, and only to somebody with a mouse. */
-                  <span>
-                    <Icon name="clock-counter-clockwise" style={{ marginRight: 3 }} />
-                    {active.enteredBy ? `Entered by ${active.enteredBy}` : "Entered"}
-                    {active.scoredAt
-                      ? ` · ${formatDayAt(new Date(active.scoredAt), locale, mounted ? undefined : "UTC")}`
-                      : ""}
-                  </span>
-                )}
-                {active.confirmedBy && (
-                  <span><Icon name="seal-check" style={{ marginRight: 3 }} />Signed off by {active.confirmedBy}</span>
-                )}
+          {/* Nothing in here changes while the match is scored: what does is under the card (`standing`). */}
+          <div>
+            {/* "Flight 1 · Round 1" describes a draw a casual round has none of. */}
+            {!casual && (
+              <div className="text-muted" style={{ fontSize: 13 }}>
+                {active.label}
               </div>
+            )}
+            {/* Not on a casual round: the bar over the screen is named after
+                these two, and the card names them on every hole. */}
+            {!casual && (
+              <div style={{ fontFamily: "var(--font-heading)", fontSize: 18, marginTop: 2 }}>
+                {active.aName} <span className="text-muted" style={{ fontSize: 13 }}>vs</span> {active.bName}
+              </div>
+            )}
+            {/* Where, and which nine. This is the
+                first thing anyone checks when a card is queried, and in a
+                league with no fixed venue it is the only way to tell two
+                otherwise identical cards apart. */}
+            {/* Not on a casual round: its screen already heads itself with
+                the course. */}
+            {!casual && (
+            <div className="text-muted" style={{ fontSize: 13, marginTop: 3, display: "flex", gap: 10, flexWrap: "wrap" }}>
+              {active.courseName && (
+                <span><Icon name="map-pin" style={{ marginRight: 3 }} />{active.courseName}</span>
               )}
-            </div>
-            {/* Left on a casual round, where it is the card's only heading. */}
-            <div style={{ textAlign: casual ? "left" : "right" }}>
-              {/* A DECIDED match reads as finished, not just as a bigger number.
-                  The result takes the app's own "good outcome" colour — the same
-                  accent-2 the boards use for under par and an advancing player —
-                  and a Final chip, so a settled card is legible at a glance from
-                  an in-progress one. An undecided match keeps the neutral accent
-                  and shows no chip. */}
-              {resolution.complete && (
-                <span
-                  className="tag tag-accent-2"
-                  style={{ fontSize: 13, marginBottom: 5, display: "inline-block" }}
-                >
-                  Final
+              {totalHoles === 9 && nineByMatch[active.id] && (
+                <span>{nineByMatch[active.id] === "back" ? "Back 9 (10–18)" : "Front 9 (1–9)"}</span>
+              )}
+              {(active.aTee || active.bTee) && (
+                /* A bare "Blue" does not say it is a TEE, and the word
+                   that said so was in a `title` — invisible on the phone
+                   this screen is used on. Said in the visible text now: the
+                   tees are what every shot given on this card is calculated
+                   from, so which set was played is the first thing a query
+                   asks about. */
+                <span>
+                  <Icon name="flag-pennant" style={{ marginRight: 3 }} />
+                  {active.aTee === active.bTee
+                    ? `${active.aTee} tees`
+                    : `${aLabel} ${active.aTee ?? "—"} · ${bLabel} ${active.bTee ?? "—"} tees`}
                 </span>
               )}
-              <div
-                style={{
-                  fontFamily: "var(--font-heading)",
-                  fontSize: 22,
-                  color: resolution.complete ? "var(--color-accent-2-200)" : "var(--color-accent-200)",
-                }}
-              >
-                {statusBig}
-              </div>
-              {/* Not under a line that already says it: "Bea 2 up with 15 to
-                  play" over "3 played · 15 to play" counted the same holes
-                  twice (seen on the casual round's first real walk). */}
-              {!statusBig.includes("to play") && (
-                <div className="text-muted" style={{ fontSize: 13 }}>
-                  {resolution.played} played · {resolution.remaining} to play
-                </div>
-              )}
-              {/* Sits under the score the eye is already on — for a press on
-                  the card. See `noteAt` for the presses at its foot. */}
-              {(noteAt === "card" || noteAt === "save") && statusLine}
-              <NotSavedYet words={saveState === "saving" ? "" : waitingWords} notes={[notPutBack, ...Object.values(takenOff)].filter(Boolean).join(" ")}>
-                <button type="button" className="btn btn-secondary touch-target" onClick={saveWaiting}>
-                  {SAVE_THEM_NOW}
-                </button>
-              </NotSavedYet>
-              {shut && (
-                <p role="status" style={{ margin: "6px 0 0", fontSize: 14, fontWeight: 600 }}>
-                  This match is being changed. Scores can be entered again when the club has answered.
-                </p>
-              )}
             </div>
+            )}
           </div>
 
-          <ConcessionBeneath match={active} holes={holes} above={10} />
-
           {cardWaits ? (
-            <div style={{ marginTop: 12 }}>{oldTypingNote(active.id)}</div>
+            <div style={{ marginTop: 12 }}>{oldTypingNote(active.id)}{standing}</div>
           ) : (
           <>
           {/* On a casual round this row is empty unless the round is a nine
@@ -2491,9 +2512,11 @@ function EntryScreen({
                   }}
                 />
               ))}
-            {/* Under the picker that was changed: on a phone the line under the match score is
-                over 200px above it, and a refused venue read as a choice that silently undid. */}
-            {noteAt === "venue" && <div style={{ flexBasis: "100%" }}>{statusLine}</div>}
+            {/* Under the picker that was changed: the line under the match score is
+                under the card, a phone's screen away, and a refused venue read as a choice that silently undid. */}
+            {(noteAt === "venue" || (venueSaid.current.id === active.id && venueSaid.current.line)) && (
+              <div style={{ flexBasis: "100%", visibility: noteAt === "venue" ? undefined : "hidden" }}>{noteAt === "venue" ? statusLine : venueSaid.current.line}</div>
+            )}
 
             {/* Which nine, when this round is 9 holes. Front and back carry
                 different pars and stroke indexes, so on a net match this
@@ -2532,14 +2555,6 @@ function EntryScreen({
               </span>
             )}
           </div>
-
-          {/* A Final result is not a card: said, and the grid below is blank,
-              as the player's card is (QS2). */}
-          {effectiveMode === "holes" && phonedIn && (
-            <p role="status" style={{ margin: "8px 0 0", fontSize: 14, fontWeight: 600 }}>
-              {RESULT_ONLY_NO_CARD} Tap who won each hole to enter the card instead.
-            </p>
-          )}
 
           {/* A casual match's hole results, one hole at a time — the shape every
               other casual card opens on. The grid below is "See the full card". */}
@@ -2717,7 +2732,7 @@ function EntryScreen({
           {effectiveMode === "handicap" && (
             <div inert={shut} style={{ margin: casual ? "0 0 12px" : "12px 0" }}>
               {/* A casual round's two players know how a hole is won; the
-                  match state above the card says who is winning them. */}
+                  match state under the card says who is winning them. */}
               {!casual && (
               <p className="text-muted" style={{ fontSize: 13, margin: "0 0 10px" }}>
                 {netMode
@@ -2958,6 +2973,10 @@ function EntryScreen({
             </div>
           )}
 
+          {/* Never shorter while its match is open: at the end of the page a shorter page pulls the card down under the hand. */}
+          <div key={`said-${active.id}`} style={{ display: "flow-root" }} ref={(el) => { if (el) el.style.minHeight = `${el.offsetHeight}px`; }}>
+          {standing}{" "}
+
           {/* Nothing to draw on a round nobody reviews unless there is a
               concession to undo — an empty strip otherwise. A match conceded
               after nine holes is settled too: its card is not, and reading the
@@ -3147,6 +3166,7 @@ function EntryScreen({
               </div>
             </div>
           ))}
+          </div>
           </>
           )}
         </div>

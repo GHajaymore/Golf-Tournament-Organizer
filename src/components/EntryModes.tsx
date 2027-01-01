@@ -515,7 +515,7 @@ export function EntryModes({
   // otherwise it warns about scoring and stays above.
   const venueAfterCard = !!round.venueSettled;
   const venueBlock = (mode === "stroke" || !round.venue) && !bracket && (
-        <div className={venueAfterCard ? "entry-after-card" : undefined} style={{ minWidth: 0 }}>
+        <div className={venueAfterCard ? "entry-after-card" : undefined} style={{ minWidth: 0, display: venueAfterCard ? undefined : "contents" }}>
         <RoundVenue
           /* `venue-` prefixed, NOT the bare stage id.
              ScoreEntryClient and StrokePlayEntry are siblings of this in the

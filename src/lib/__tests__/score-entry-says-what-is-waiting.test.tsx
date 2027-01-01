@@ -1275,13 +1275,13 @@ describe("a Final result on the desk", () => {
         saysSaved("1c: put away, it came back");
       });
 
-      /** The line above the card in its two parts: the one that says Saving or Saved, with the height it keeps, and what is under it. */
+      /** The line under the card in its two parts: the one that says Saving or Saved, with the height it keeps, and what is under it. */
       const statusLine = () => {
         const [line, ...under] = phone.find("the status line", (x) => x.nodeName === "DIV" && x.props.role === "status").children;
         return { line: line.textContent.trim(), icons: line.children.length, under: under.map((x) => x.textContent.trim()), height: [line.style.lineHeight, line.style.minHeight] };
       };
 
-      // Above the card, whatever comes and goes at a figure moves the boxes she is typing in, twice: a tap meant for one lands on another.
+      // Above the card it once was: whatever comes and goes there at a figure moves the boxes she is typing in, twice: a tap meant for one lands on another.
       it.each(["taken", "not taken for want of signal"])("a figure on its way, and then %s: the sentence stays in its own place, and the line over it keeps the height of one line", async (how) => {
         await firstFigure();
         const still = statusLine();
