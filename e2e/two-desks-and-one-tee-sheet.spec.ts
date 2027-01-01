@@ -46,7 +46,7 @@ const DRAFT_TIME = "11:00 AM";
 const DRAFT_AS_SAVED = "Saved as a draft — this is the sheet you saved.";
 const DRAW_NOT_SAVED = "Saved as a draft — the draw below is new and not saved. The saved sheet is unchanged until you save this one.";
 const PUBLISHED = "Published to players — this is the sheet they have.";
-const CHANGED_ELSEWHERE = "The sheet changed while you were choosing. Look again and choose.";
+const CHANGED_ELSEWHERE = "Your players were sent the saved sheet while you were choosing. Save yours and it is hidden from them until you publish again.";
 
 const isAction = (r: Response) => r.request().method() === "POST" && !!r.request().headers()["next-action"];
 

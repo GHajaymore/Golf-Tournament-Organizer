@@ -126,6 +126,10 @@
   text-underline-offset: 4px;
   cursor: pointer;
 }
+[data-look="card"] .t-change[aria-disabled="true"] {
+  color: var(--color-text);
+  cursor: default;
+}
 
 /* Made by hand: a player with what moves them, and the names to tick under the group they go in. */
 [data-look="card"] .t-hand {

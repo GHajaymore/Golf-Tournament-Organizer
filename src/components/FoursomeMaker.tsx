@@ -551,9 +551,15 @@ export function FoursomeMaker({
   });
 
   /** THE ROOM'S PRESS: what is on the screen and not saved, or saved and not shown to players. Nothing of these, and the event's next press stands there. */
+  /** A save of hers from the groups made by hand is out, or waits to be sent again: they stay, and no draw replaces them. */
+  const [handWaits, setHandWaits] = useState(false);
+  // Made by hand from here, each press saved: most of it was, or somebody has no group. A drawn sheet with everybody in one keeps its own changes.
+  const hand = handOffered && moving && (owed > 0 || handWaits || placedByHand(baseSheet, fieldIds) * 2 > players.length);
+  /** One board of groups has just taken the other's place: what came under her finger takes nothing for a second. */
+  const swapped = useJustChanged(String(hand));
   // The press that comes back where Cancel stood takes nothing for a second: two taps on Cancel save no draw.
   const asking = confirmPublish || confirmPublishSaved;
-  const waits = useJustChanged(asking ? "ask" : "", asking) || savePending || movePending;
+  const waits = useJustChanged(asking ? "ask" : "", asking) || swapped || savePending || movePending;
   const beside = (says: string, press: () => void) => (
     <button type="button" className="r-second" aria-disabled={waits || undefined} onClick={() => !waits && press()}>
       {says}
@@ -568,10 +574,6 @@ export function FoursomeMaker({
       ? { label: LAUNCH_WORDS.act, problem: saveError || null, onPress: () => dock?.publish?.() }
       : { label: publishTimesAct(dock?.round ?? ""), busy: publishing, off: savePending && !publishing, problem: saveError || null, onPress: () => (newDraw ? setConfirmPublish(true) : setConfirmPublishSaved(true)) },
   };
-  /** A save of hers from the groups made by hand is out, or waits to be sent again: they stay, and no draw replaces them. */
-  const [handWaits, setHandWaits] = useState(false);
-  // Made by hand from here, each press saved: most of it was, or somebody has no group. A drawn sheet with everybody in one keeps its own changes.
-  const hand = handOffered && moving && (owed > 0 || handWaits || placedByHand(baseSheet, fieldIds) * 2 > players.length);
   const work = (): DockWork => {
     if (unsavedMoves) {
       return {
@@ -1236,10 +1238,10 @@ export function FoursomeMaker({
                     const label = g.name || `Group ${i + 1}`;
                     return (
                       <>
-                        <button type="button" className="btn btn-secondary" style={{ minWidth: 44, minHeight: 44 }} aria-label={`Move ${label} earlier`} disabled={movePending || earlier === null} aria-disabled={(dock && sliding) || undefined} onClick={() => earlier !== null && !(dock && sliding) && addMove({ kind: "group", from: i, to: earlier })}>
+                        <button type="button" className="btn btn-secondary" style={{ minWidth: 44, minHeight: 44 }} aria-label={`Move ${label} earlier`} disabled={movePending || earlier === null} aria-disabled={(dock && (sliding || swapped)) || undefined} onClick={() => earlier !== null && !(dock && (sliding || swapped)) && addMove({ kind: "group", from: i, to: earlier })}>
                           <Icon name="arrow-up" />
                         </button>
-                        <button type="button" className="btn btn-secondary" style={{ minWidth: 44, minHeight: 44 }} aria-label={`Move ${label} later`} disabled={movePending || later === null} aria-disabled={(dock && sliding) || undefined} onClick={() => later !== null && !(dock && sliding) && addMove({ kind: "group", from: i, to: later })}>
+                        <button type="button" className="btn btn-secondary" style={{ minWidth: 44, minHeight: 44 }} aria-label={`Move ${label} later`} disabled={movePending || later === null} aria-disabled={(dock && (sliding || swapped)) || undefined} onClick={() => later !== null && !(dock && (sliding || swapped)) && addMove({ kind: "group", from: i, to: later })}>
                           <Icon name="arrow-down" />
                         </button>
                         <select
