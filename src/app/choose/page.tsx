@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireSession } from "@/lib/page-helpers";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { verify } from "@/lib/auth";
 import { chooseGreeting } from "@/lib/domain/choose-greeting";
 import { playerLanding } from "@/lib/domain/signup-choice";
-import { enterTournament, signOutAction } from "@/app/actions/auth";
-import { PushEndpointField } from "@/components/PushEndpointField";
+import { enterTournament } from "@/app/actions/auth";
+import { ClubHome, SignOut } from "@/components/ClubHome";
+import { clubHomeShown } from "@/lib/domain/console-merges";
 import { homeFor } from "@/lib/roles";
 import { safeNextPath } from "@/lib/domain/safe-next";
 import { prisma } from "@/lib/db";
@@ -26,6 +27,7 @@ import { CreateGround } from "@/components/create/CreateGround";
 import "@/components/card/card.css"; // the create's sheets come with the page, never with the part (docs/claude/design.md)
 import "@/components/room/room.css";
 import "@/components/create/create.css";
+import "@/components/club-home.css";
 import { createContextsFor } from "@/lib/services/create-contexts";
 import { screensShownFor } from "@/lib/services/screens-shown";
 import { orgProfile } from "@/lib/domain/org-profile";
@@ -149,50 +151,8 @@ export default async function ChooseTournamentPage({
   const seasons = await copySeasonsFor(accounts.filter((a) => a.role === "admin").map((a) => a.event));
   const greeting = chooseGreeting({ tournaments: accounts.length, lastOpenRemoved: gone, clubName: club?.name ?? null, runsAClub });
 
-  return (
-    <main
-      style={{
-        minHeight: "100vh",
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        padding: "64px 24px",
-        background:
-          "radial-gradient(1100px 650px at 85% -140px, var(--color-accent-900), transparent 62%), " +
-          "radial-gradient(900px 500px at -10% 110%, var(--color-accent-2-900), transparent 55%), " +
-          "var(--color-bg)",
-        color: "var(--color-text)",
-      }}
-    >
-      <div style={{ width: "min(640px, 100%)" }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 32 }}>
-          {/* The one lockup — not the mark in a tinted tile, which was a third
-              treatment of "the logo" beside the sidebar's and the landing's. */}
-          <Lockup size={LOGO_SIZE.md} />
-          <form action={signOutAction}>
-            {/* This phone's alerts leave with the person signing out (safety sweep G-4). */}
-            <PushEndpointField />
-            <button type="submit" className="btn btn-secondary" style={{ fontSize: 12 }}>
-              <Icon name="sign-out" /> Sign out
-            </button>
-          </form>
-        </div>
-
-        {/* Your account sits with your name — where a person looks for their own
-            details — not as a second header button, which stacked untidily
-            beside the logo on a phone (walked 2026-10-03). */}
-        <div className="page-kicker">
-          Signed in as {session.name} &middot; <Link href="/account">Your account</Link>
-        </div>
-        <h1 style={{ fontSize: 32, margin: "8px 0 4px" }}>
-          {greeting.title}
-        </h1>
-        <p className="text-muted" style={{ fontSize: 14, margin: "0 0 28px" }}>
-          {greeting.line}
-        </p>
-        {/* A quick round the club deleted under a phone that was scoring it: the phone's copy, until Done. */}
-        <RoundGoneOnPhone />
-        {/* The last event deleted: the line says what went and to create one to carry on, once (`deleteEvent`, GPL ruling 11 Dec 2026). */}
+  const notices = (
+    <>
         <DeletedNotice line={(await cookies()).get(DELETED_COOKIE)?.value ?? ""} />
         {/* The event they had open was deleted somewhere else, and the Events list is not theirs to open (`requireEventSession`). */}
         {session.openEventDeleted && (
@@ -200,38 +160,10 @@ export default async function ChooseTournamentPage({
             {OPEN_EVENT_DELETED_LINE}
           </p>
         )}
-        {/* Their own way on for anybody who runs no club, whether or not one has them on its list yet. */}
-        {(club || (accounts.length === 0 && !runsAClub)) && (
-          <p style={{ margin: "-12px 0 28px" }}>
-            <Link href="/me/events" className="btn btn-secondary">
-              <Icon name="calendar-check" /> See your events
-            </Link>
-          </p>
-        )}
-
-        {/* The organization checklist lives HERE, and this is the only place
-            it can. Every screen in the (app) shell goes through
-            requireEventSession, which bounces anybody without an active
-            tournament straight back to this page — so an organizer who has
-            just signed up can reach nothing else. This app is event-first: the
-            club settings hang off a tournament rather than the other way
-            round.
-
-            It renders nothing at all for somebody who runs no organization (a
-            player invited to a tournament) and nothing once everything that
-            applies is done, so the common case is unchanged.
-
-            `currentPath` matters here specifically: the "Create your first
-            tournament" step points at `/choose?stay=1`, which is THIS page —
-            and `CreateFirstTournament`, the form that does it, is a few lines
-            below. The row stays and still counts; it just stops offering a
-            click that reloads the page under it. */}
-        {setup && (
-          <div style={{ marginBottom: 18 }}>
-            <OrgSetupChecklist state={setup} currentPath="/choose" />
-          </div>
-        )}
-
+    </>
+  );
+  const list = (
+    <>
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           {accounts.map((a) => (
             <form key={a.id} action={enterTournament.bind(null, a.eventId)}>
@@ -307,6 +239,146 @@ export default async function ChooseTournamentPage({
             that runs them, rather than because somebody added you to that tournament.
           </p>
         )}
+    </>
+  );
+  const create = (await screensShownFor(session)).has("events") ? (
+          <CreateGround>
+          <CreateEvent
+            key={accounts.length}
+            door="gate"
+            contexts={await createContextsFor(session.email, facts?.country ?? "")}
+            first={accounts.length === 0}
+            organizationNamed={facts?.named ?? false}
+            clubSteps={(setup?.outstanding ?? []).map((s) => ({ key: s.key, title: s.title, href: s.href }))}
+            orgKind={facts?.kind ?? ""}
+            orgCountry={facts?.country ?? ""}
+            orgNoun={facts?.communityNoun ?? ""}
+            asks={(await myAsks(session.email)).map((a) => ({ status: a.status, outfit: a.outfit, asked: sinceWords(a.askedAt) }))}
+          />
+          </CreateGround>
+        ) : (
+        <CreateFirstTournament
+          key={accounts.length}
+          first={accounts.length === 0}
+          /* Whether "Who's running this?" is a real question — see the prop.
+             Every organization has a name from birth, so this is the derived
+             one, not the presence of a string. */
+          organizationNamed={facts?.named ?? false}
+          /* The club answers the first tournament waits on — see the prop.
+             The same list the checklist above renders, from the same call, so
+             a step cannot be outstanding in one and satisfied in the other. */
+          clubSteps={(setup?.outstanding ?? []).map((s) => ({
+            key: s.key,
+            title: s.title,
+            href: s.href,
+          }))}
+          /* Names the outfit in the app's own words wherever this screen
+             mentions it — "Name your society", "Change it later on Society
+             settings". Empty resolves to `personal`, which is what somebody
+             with no organization yet is about to be given. */
+          orgKind={facts?.kind ?? ""}
+          orgCountry={facts?.country ?? ""}
+          orgNoun={facts?.communityNoun ?? ""}
+          /* THE BEST STARTING POINT A CLUB HAS IS ONE OF ITS OWN — see the
+             prop. Only ones this person ORGANIZES, because `cloneEvent`
+             refuses anything else and a list must not offer what the action
+             will refuse; and never a casual round, which is a game of golf
+             rather than a template for a competition. Newest first, because
+             the tournament somebody repeats is nearly always the last one. */
+          copyable={accounts
+            .filter((a) => a.role === "admin" && !isMatch(a.event.shape))
+            .map((a) => ({ id: a.event.id, name: a.event.name, toldApart: toldApart.get(a.event.id) ?? "", season: seasons.get(a.event.id) }))}
+          /* Only asked when there is more than one — see the prop. Each one
+             carries its own plan, so the retention warning follows the pick. */
+          organizations={await organizationsForOrganizer(session.email)}
+          /* WHAT THEY HAVE ALREADY ASKED, so the answer survives a reload.
+             The ask itself was built in #433 and the "you have asked" state
+             lived only in the component — so somebody who refreshed was
+             offered the button again and met "you have already asked" as an
+             error. The service to answer it properly existed from that day and
+             nothing called it, which is exactly the class
+             `every-service-is-reached.test.ts` was written to catch. */
+          // Each with how long ago it was asked, in words, worked out HERE:
+          // the component is rendered again in the browser and must not do
+          // the arithmetic a second time, a moment later.
+          asks={(await myAsks(session.email)).map((a) => ({ status: a.status, outfit: a.outfit, asked: sinceWords(a.askedAt) }))}
+        />
+        );
+  // The new look (page 87), behind its own switch: off, everything below is today's screen, untouched.
+  if (clubHomeShown((await headers()).get("x-search") ?? "")) return <ClubHome greeting={greeting} name={session.name} notices={notices} setup={setup} count={accounts.length} list={list} create={create} />;
+
+  return (
+    <main
+      style={{
+        minHeight: "100vh",
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        padding: "64px 24px",
+        background:
+          "radial-gradient(1100px 650px at 85% -140px, var(--color-accent-900), transparent 62%), " +
+          "radial-gradient(900px 500px at -10% 110%, var(--color-accent-2-900), transparent 55%), " +
+          "var(--color-bg)",
+        color: "var(--color-text)",
+      }}
+    >
+      <div style={{ width: "min(640px, 100%)" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 32 }}>
+          {/* The one lockup — not the mark in a tinted tile, which was a third
+              treatment of "the logo" beside the sidebar's and the landing's. */}
+          <Lockup size={LOGO_SIZE.md} />
+          <SignOut />
+        </div>
+
+        {/* Your account sits with your name — where a person looks for their own
+            details — not as a second header button, which stacked untidily
+            beside the logo on a phone (walked 2026-10-03). */}
+        <div className="page-kicker">
+          Signed in as {session.name} &middot; <Link href="/account">Your account</Link>
+        </div>
+        <h1 style={{ fontSize: 32, margin: "8px 0 4px" }}>
+          {greeting.title}
+        </h1>
+        <p className="text-muted" style={{ fontSize: 14, margin: "0 0 28px" }}>
+          {greeting.line}
+        </p>
+        {/* A quick round the club deleted under a phone that was scoring it: the phone's copy, until Done. */}
+        <RoundGoneOnPhone />
+        {/* The last event deleted: the line says what went and to create one to carry on, once (`deleteEvent`, GPL ruling 11 Dec 2026). */}
+        {notices}
+        {/* Their own way on for anybody who runs no club, whether or not one has them on its list yet. */}
+        {(club || (accounts.length === 0 && !runsAClub)) && (
+          <p style={{ margin: "-12px 0 28px" }}>
+            <Link href="/me/events" className="btn btn-secondary">
+              <Icon name="calendar-check" /> See your events
+            </Link>
+          </p>
+        )}
+
+        {/* The organization checklist lives HERE, and this is the only place
+            it can. Every screen in the (app) shell goes through
+            requireEventSession, which bounces anybody without an active
+            tournament straight back to this page — so an organizer who has
+            just signed up can reach nothing else. This app is event-first: the
+            club settings hang off a tournament rather than the other way
+            round.
+
+            It renders nothing at all for somebody who runs no organization (a
+            player invited to a tournament) and nothing once everything that
+            applies is done, so the common case is unchanged.
+
+            `currentPath` matters here specifically: the "Create your first
+            tournament" step points at `/choose?stay=1`, which is THIS page —
+            and `CreateFirstTournament`, the form that does it, is a few lines
+            below. The row stays and still counts; it just stops offering a
+            click that reloads the page under it. */}
+        {setup && (
+          <div style={{ marginBottom: 18 }}>
+            <OrgSetupChecklist state={setup} currentPath="/choose" />
+          </div>
+        )}
+
+        {list}
 
         {/* OFFERED BEFORE THE TOURNAMENT BUILDER, and above it on the page.
             Not because it matters more, but because it is the request this
@@ -376,69 +448,7 @@ export default async function ChooseTournamentPage({
             first tournament exists, instead of staying open from its initial
             "no tournaments yet" state. */}
         {/* THE ONE CREATE, while the Events screen is shown (R5): three questions in place of today's form. Switched off, the picker's own form below is drawn unchanged. */}
-        {(await screensShownFor(session)).has("events") ? (
-          <CreateGround>
-          <CreateEvent
-            key={accounts.length}
-            door="gate"
-            contexts={await createContextsFor(session.email, facts?.country ?? "")}
-            first={accounts.length === 0}
-            organizationNamed={facts?.named ?? false}
-            clubSteps={(setup?.outstanding ?? []).map((s) => ({ key: s.key, title: s.title, href: s.href }))}
-            orgKind={facts?.kind ?? ""}
-            orgCountry={facts?.country ?? ""}
-            orgNoun={facts?.communityNoun ?? ""}
-            asks={(await myAsks(session.email)).map((a) => ({ status: a.status, outfit: a.outfit, asked: sinceWords(a.askedAt) }))}
-          />
-          </CreateGround>
-        ) : (
-        <CreateFirstTournament
-          key={accounts.length}
-          first={accounts.length === 0}
-          /* Whether "Who's running this?" is a real question — see the prop.
-             Every organization has a name from birth, so this is the derived
-             one, not the presence of a string. */
-          organizationNamed={facts?.named ?? false}
-          /* The club answers the first tournament waits on — see the prop.
-             The same list the checklist above renders, from the same call, so
-             a step cannot be outstanding in one and satisfied in the other. */
-          clubSteps={(setup?.outstanding ?? []).map((s) => ({
-            key: s.key,
-            title: s.title,
-            href: s.href,
-          }))}
-          /* Names the outfit in the app's own words wherever this screen
-             mentions it — "Name your society", "Change it later on Society
-             settings". Empty resolves to `personal`, which is what somebody
-             with no organization yet is about to be given. */
-          orgKind={facts?.kind ?? ""}
-          orgCountry={facts?.country ?? ""}
-          orgNoun={facts?.communityNoun ?? ""}
-          /* THE BEST STARTING POINT A CLUB HAS IS ONE OF ITS OWN — see the
-             prop. Only ones this person ORGANIZES, because `cloneEvent`
-             refuses anything else and a list must not offer what the action
-             will refuse; and never a casual round, which is a game of golf
-             rather than a template for a competition. Newest first, because
-             the tournament somebody repeats is nearly always the last one. */
-          copyable={accounts
-            .filter((a) => a.role === "admin" && !isMatch(a.event.shape))
-            .map((a) => ({ id: a.event.id, name: a.event.name, toldApart: toldApart.get(a.event.id) ?? "", season: seasons.get(a.event.id) }))}
-          /* Only asked when there is more than one — see the prop. Each one
-             carries its own plan, so the retention warning follows the pick. */
-          organizations={await organizationsForOrganizer(session.email)}
-          /* WHAT THEY HAVE ALREADY ASKED, so the answer survives a reload.
-             The ask itself was built in #433 and the "you have asked" state
-             lived only in the component — so somebody who refreshed was
-             offered the button again and met "you have already asked" as an
-             error. The service to answer it properly existed from that day and
-             nothing called it, which is exactly the class
-             `every-service-is-reached.test.ts` was written to catch. */
-          // Each with how long ago it was asked, in words, worked out HERE:
-          // the component is rendered again in the browser and must not do
-          // the arithmetic a second time, a moment later.
-          asks={(await myAsks(session.email)).map((a) => ({ status: a.status, outfit: a.outfit, asked: sinceWords(a.askedAt) }))}
-        />
-        )}
+        {create}
 
       </div>
     </main>

@@ -38,6 +38,7 @@ export function OrgSetupChecklist({
   state,
   shut = [],
   currentPath,
+  fold = false,
 }: {
   state: OrgSetupState;
   /**
@@ -59,6 +60,8 @@ export function OrgSetupChecklist({
    * the link goes.
    */
   currentPath?: string;
+  /** The club home's new look (page 87): the list stands shut under its own title and count, and opens beneath them. */
+  fold?: boolean;
 }) {
   if (state.ready) return null;
 
@@ -66,7 +69,7 @@ export function OrgSetupChecklist({
   const anyBlocked = state.steps.some((s) => s.blocked);
   const anyShut = state.steps.some((s) => shut.includes(s.href.split(/[?#]/)[0]));
 
-  return (
+  const list = (
     <section className="card elev-sm" style={{ gap: 14 }}>
       <div>
         <span className="card-title" style={{ fontSize: 15 }}>
@@ -261,4 +264,6 @@ export function OrgSetupChecklist({
       </ol>
     </section>
   );
+  if (!fold) return list;
+  return <details className="ch-fold"><summary>Setting up your {state.profile.noun} <span>{doneCount} of {state.steps.length} done</span></summary>{list}</details>;
 }
