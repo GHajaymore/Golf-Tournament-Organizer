@@ -83,6 +83,17 @@ export async function pageSidewaysPx(page: Page): Promise<number> {
   return page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 }
 
+/** The words an ellipsis cuts short inside `within` (a CSS selector), each as the whole of what it should say. */
+export async function wordsCutShort(page: Page, within: string): Promise<string[]> {
+  return page.evaluate(
+    (place) =>
+      [...document.querySelectorAll<HTMLElement>(`${place} *`)]
+        .filter((el) => getComputedStyle(el).textOverflow === "ellipsis" && el.scrollWidth > el.clientWidth)
+        .map((el) => el.textContent ?? ""),
+    within,
+  );
+}
+
 /** Two invented people with names as long as double-barrelled ones run: 40 and 42 characters, half of what the app takes (`PERSON_NAME_MAX`). */
 export const LONG_NAMES = ["Zz Maria-Magdalena Fitzgerald-Montgomery", "Zz Bartholomew Featherstone-Ravenscroft Jr"] as const;
 

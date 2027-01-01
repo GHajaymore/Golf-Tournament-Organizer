@@ -14,11 +14,29 @@ export const PRIZES_PATH = SCREENS_BUILT.prizes ?? "/prizes";
 export class PrizesScreen {
   constructor(readonly page: Page) {}
 
-  /** Opens the redesigned screen (optionally on one round) and waits for its marker. */
-  async open(round?: string): Promise<void> {
+  /**
+   * Opens the redesigned screen (optionally on one round), waits for its marker, and opens every skins pot and the side games, each of
+   * which is one line until it is pressed. `folds: "as they arrive"` leaves them as the page drew them.
+   */
+  async open(round?: string, { folds = "opened" }: { folds?: "opened" | "as they arrive" } = {}): Promise<void> {
     const path = round ? `${PRIZES_PATH}?round=${encodeURIComponent(round)}` : PRIZES_PATH;
     await this.page.goto(consoleUrl(path, "build"));
     await this.page.locator("[data-prizes-screen]").waitFor({ state: "visible" });
+    if (folds === "opened") await this.openGames();
+  }
+
+  /** The lines of the round's games: one for each skins pot, then "Side games". A round that can hold none has none. */
+  gameLines(): Locator {
+    return this.room().locator("#side-games [data-section] > button[aria-expanded]");
+  }
+
+  gameLine(name: string | RegExp): Locator {
+    return this.gameLines().filter({ hasText: name });
+  }
+
+  /** Every one of them opened, after the page was opened or loaded again. */
+  async openGames(): Promise<void> {
+    for (const line of await this.gameLines().all()) await openFold(line);
   }
 
   /** The whole card with its foot. */

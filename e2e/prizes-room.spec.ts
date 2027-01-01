@@ -2,7 +2,7 @@ import { test, expect, type Page } from "./coverage";
 import * as rf from "./rounds-fixture";
 import { watchPageErrors } from "./page-errors";
 import { live } from "./live";
-import { overflowing, pageSidewaysPx } from "./overflow";
+import { overflowing, pageSidewaysPx, wordsCutShort } from "./overflow";
 import { PrizesScreen } from "./console/prizes";
 
 /**
@@ -14,6 +14,8 @@ import { PrizesScreen } from "./console/prizes";
  *   4. a round with no skins: the round can still be changed
  *   5. finished: the amounts read, and who has paid can still be ticked
  *   6. thirty prizes with the longest names on a 320 phone
+ *   7. the games are one line each, shut as the page opens, and what was typed in one is still there when it is opened again
+ *   8. the one somebody asked to join is open, and only a press shuts or opens one after that
  *
  * Every press is read back from the database. Names are the fixture's. Service workers are blocked, so no answer comes from a cache.
  * Memory: one page for each test, about 150 MB.
@@ -169,6 +171,8 @@ test.describe("@redesign the Prizes & side games room", () => {
     await expect(round).toHaveValue(stages[1].id);
     await live(round, "the round picker");
     await round.selectOption(stages[2].id);
+    await expect(screen.gameLine(/^Skins/).first(), "Round 3 has no skins").toBeVisible({ timeout: 20_000 });
+    await screen.openGames();
     await expect(screen.skinsCard(), "Round 3 has no skins card").toBeVisible({ timeout: 20_000 });
     expect(new URL(page.url()).searchParams.get("round")).toBe(stages[2].id);
   });
@@ -192,6 +196,80 @@ test.describe("@redesign the Prizes & side games room", () => {
     await expect
       .poll(async () => rf.prisma.skinsEntry.count({ where: { potId: pot.id, confirmed: true } }), { timeout: 20_000, message: "who had paid could not be ticked on a finished tournament" })
       .toBe(2);
+  });
+
+  const heightOf = async (line: ReturnType<PrizesScreen["gameLine"]>) => (await line.boundingBox())!.height;
+  const pot = (at: Pick<At, "eventId" | "stages" | "players">, net: boolean, entrants: boolean[], buyInCents = 500) =>
+    rf.prisma.skinsPot.create({
+      data: { eventId: at.eventId, stageId: at.stages[0].id, net, scope: "full", buyInCents, entrants: { create: entrants.map((confirmed, i) => ({ playerId: at.players[i].id, confirmed })) } },
+    });
+
+  walk("each game is one shut line, and what was typed in it is kept", { stages: [{}] }, async ({ page, screen, ...at }) => {
+    const net = await pot(at, true, [true, true]);
+    await pot(at, false, [true], 100_000);
+    await rf.prisma.sideGame.create({ data: { eventId: at.eventId, stageId: at.stages[0].id, kind: "birdies", buyInCents: 200 } });
+    await rf.prisma.contest.create({ data: { eventId: at.eventId, stageId: at.stages[0].id, kind: "closest-pin", name: "Nearest the pin", hole: 7, buyInCents: 500 } });
+    await screen.open(at.stages[0].id, { folds: "as they arrive" });
+    const line = screen.gameLine("Skins, net, All 18");
+    await expect(line).toContainText("$5.00 each, 2 in");
+    await expect(screen.gameLine("Skins, gross, All 18")).toContainText("$1,000.00 each, 1 in");
+    await expect(screen.gameLine("Side games")).toContainText("2 on");
+    await expect(screen.gameLines()).toHaveCount(3);
+    const heights = new Set<number>();
+    for (const one of await screen.gameLines().all()) {
+      await live(one, "a game's line");
+      await expect(one, "a game is open as the page opens").toHaveAttribute("aria-expanded", "false");
+      const height = await heightOf(one);
+      heights.add(height);
+      expect(height, "a line is too small for a thumb").toBeGreaterThanOrEqual(48);
+    }
+    expect(await wordsCutShort(page, "#side-games [data-section] > button"), "a line's words are cut").toEqual([]);
+    expect(heights.size, "the lines are not of one height").toBe(1);
+
+    await line.click();
+    const box = page.locator("#skins-net-full").getByLabel(/^Buy-in \(/);
+    await box.fill("7.50");
+    await line.click();
+    await expect(box).toBeHidden();
+    await line.click();
+    await expect(box, "what was typed has gone").toHaveValue("7.50");
+    expect(await heightOf(line), "the line changed its height").toBe([...heights][0]);
+    expect((await rf.prisma.skinsPot.findUniqueOrThrow({ where: { id: net.id } })).buyInCents, "opening and shutting it stored something").toBe(500);
+    expect(await pageSidewaysPx(page), "the page scrolls sideways").toBeLessThanOrEqual(0);
+  });
+
+  walk("the game somebody asked to join is open, and no answer shuts or opens one", { stages: [{}], event: { moneyMode: "split" }, prizes: FIVE }, async ({ page, screen, ...at }) => {
+    await pot(at, true, [false, false]);
+    const gross = await pot(at, false, []);
+    await screen.open(at.stages[0].id, { folds: "as they arrive" });
+    const [asked, other] = [screen.gameLine("Skins, net, All 18"), screen.gameLine("Skins, gross, All 18")];
+    await expect(asked).toContainText("2 asked to join");
+    await expect(asked, "two asked to join, and their game is shut").toHaveAttribute("aria-expanded", "true");
+    await expect(other).toHaveAttribute("aria-expanded", "false");
+    await expect(screen.gameLine("Side games")).toContainText("None on");
+    const height = await heightOf(asked);
+
+    // ── both ticked in: its line says so, as high as it was, and it stays open ──
+    const ticks = screen.room().getByRole("button", { name: /^Tick in / });
+    for (const left of [1, 0]) {
+      await live(ticks.first(), "the skins card");
+      await ticks.first().click();
+      await expect(ticks).toHaveCount(left, { timeout: 20_000 });
+    }
+    await expect(asked).toContainText("$5.00 each, 2 in");
+    await expect(asked, "it shut by itself once nobody was waiting").toHaveAttribute("aria-expanded", "true");
+    expect(await heightOf(asked), "the line changed its height").toBe(height);
+
+    // ── somebody asks to join the other one while the page is open: its line says so, and it does not open under her ──
+    await rf.prisma.skinsEntry.create({ data: { potId: gross.id, playerId: at.players[2].id, confirmed: false } });
+    await screen.room().getByRole("checkbox", { name: "One prize per player" }).click();
+    await expect(other).toContainText("1 asked to join", { timeout: 20_000 });
+    await expect(other, "it opened by itself").toHaveAttribute("aria-expanded", "false");
+
+    await screen.settled();
+    await page.reload();
+    await expect(asked, "with nobody waiting it is shut as the page opens").toHaveAttribute("aria-expanded", "false");
+    await expect(other).toHaveAttribute("aria-expanded", "true");
   });
 
   const LONG = Array.from({ length: 30 }, (_, i): [string, number] => [`Zz ${i + 1} the Hollins Moss Ladies and Gentlemen Founders Memorial Salver for the day`.padEnd(80, "e").slice(0, 80), 1000 + i]);

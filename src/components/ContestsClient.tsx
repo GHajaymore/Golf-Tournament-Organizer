@@ -31,8 +31,9 @@ import { contestLine, type ContestState } from "@/lib/domain/money-layout";
 import { disqualifiedWinnerWords } from "@/lib/domain/confirm-again";
 import { NOTHING_SEEN, stakeSeenAs, type StakeSeen } from "@/lib/domain/game-press";
 import { endingWithTheDrawn, hasLeftName, stakeKeptName, takeOutWords, winGoesTooWords, type PotPress, type StakeKept } from "@/lib/domain/who-is-in";
-import { GAME_IS_SETTLED } from "@/lib/domain/pot-entry";
+import { askedToJoinLine, GAME_IS_SETTLED } from "@/lib/domain/pot-entry";
 import { StandsStill } from "./room/StandsStill";
+import { SectionFold } from "./setup/SectionFold";
 import { AskedToJoin } from "./TickIn";
 import { useSaveQueue } from "./useSaveQueue";
 import { useTypedBoxes } from "./useTypedBoxes";
@@ -69,6 +70,8 @@ const DERIVED_ROWS: Array<{ kind: string; label: string; help: string }> = [
 const MATCH_ONLY = new Set(["nassau", "match"]);
 /** A bet between the two sides of each match — never a pot somebody is in or out of. */
 const betweenSides = (kind: string) => MATCH_ONLY.has(kind);
+/** A game with a stake, or something else it is played for. */
+const isOn = (game: SideGameView) => game.buyInCents > 0 || game.stakeNote.trim().length > 0;
 /** Who asked to join, as `AskedToJoin` reads them, and its box on these cards. */
 const askersOf = (pending: ReadonlyArray<{ playerId: string; name: string }>) => pending.map((p) => ({ id: p.playerId, name: p.name }));
 const ASKED = { marginTop: 8, padding: "8px 10px", borderRadius: "var(--radius-md)", background: "color-mix(in srgb, var(--color-accent) 8%, transparent)" };
@@ -379,7 +382,22 @@ function ContestCard({
  * the next one's card: its stake boxes, a half-made game, what a refusal said.
  */
 export function ContestsClient(props: Parameters<typeof RoundGames>[0]) {
-  return <RoundGames key={props.stageId} {...props} />;
+  const games = <RoundGames key={props.stageId} {...props} />;
+  if (!props.askedLast) return games;
+  const on = props.sideGames.filter(isOn);
+  const asked = [...props.contests, ...on.filter((g) => !betweenSides(g.kind))].reduce((n, g) => n + g.pending.length, 0);
+  return (
+    <SectionFold
+      key={props.stageId}
+      id="side-games-on"
+      title="Side games"
+      state={asked > 0 ? askedToJoinLine(asked) : `${props.contests.length + on.length || "None"} on`}
+      needsYou={false}
+      arrives={asked > 0 ? "open" : "shut"}
+    >
+      {games}
+    </SectionFold>
+  );
 }
 
 function RoundGames({
@@ -748,7 +766,7 @@ function RoundGames({
       )}
 
       {/* Nothing to head on a round whose cards settle no pot and that has no match to bet on. */}
-      {(!noCardPots || headToHead || sideGames.some((g) => g.buyInCents > 0 || g.stakeNote.trim() !== "")) && (
+      {(!noCardPots || headToHead || sideGames.some(isOn)) && (
       <>
       {/* The pots the CARDS settle. No winner is ever picked here, and that is
           the point: the scores name one. All an organizer sets is the stake
@@ -774,7 +792,7 @@ function RoundGames({
           const game = sideGames.find((g) => g.kind === row.kind);
           const entered = new Set(game?.entrantIds ?? []);
           const forSomethingElse = !!game?.stakeNote.trim();
-          const on = !!game && (game.buyInCents > 0 || forSomethingElse);
+          const on = !!game && isOn(game);
           /**
            * A NASSAU IS NOT OFFERED ON A ROUND WITH NO MATCHES.
            *

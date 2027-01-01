@@ -219,6 +219,8 @@ export const POT_MODE_HELP: Record<PotEntryMode, string> = {
  * control carries no money figure: for a game played for a pint there is none to carry.
  */
 export const askedToJoin = (n: number): string => (n > 0 ? `Asked to join (${n})` : "Nobody is waiting to join");
+/** The same on the line of a fold that is shut or open over them. */
+export const askedToJoinLine = (n: number): string => `${n} asked to join`;
 export const tickIn = (name: string): string => `Tick in ${name}`;
 /** What stands in that control's place once he is in. Shorter than it, always: the place keeps its width. */
 export const isInNow = (name: string): string => `${name} is in`;
