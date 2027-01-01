@@ -14,7 +14,8 @@ import { prisma, makeClub, makeEvent, dropClub, signIn, type Club } from "./roun
  *          ONE person is in: the one whose name was on the button.
  *          (i)  the second tap within 300 ms of the first. Red here means the greying comes too late: SERIOUS (QA 80.2 a).
  *          (ii) the second tap after the answer has come back. The known fault: the next name has moved up under the thumb.
- *          In a skins pot and in a contest.
+ *          In a skins pot, in a contest, and in a side game the cards settle (birdies): the third door on the same list,
+ *          `confirmSideGameEntry` (second-tap class, row 12).
  *   Row 2. Three prizes. The first is removed (the bin, then "Remove it"), and the spot of that last press is tapped again.
  *          Two remain; and (page 82, 6.3) the tap asks to remove no other prize.
  *
@@ -34,6 +35,7 @@ let club: Club;
 let mark = "";
 let skins: Game;
 let contest: Game;
+let sideGame: Game;
 let prizes: { event: string; round: string };
 
 /** An event of four with one round, money answered, nothing on it yet. */
@@ -63,6 +65,15 @@ test.beforeAll(async ({}, testInfo) => {
     ...c,
     inIt: async () => (await prisma.contestEntry.findMany({ where: { contestId: kp.id, confirmed: true, excluded: false } })).map((e) => c.nameOf.get(e.playerId) ?? e.playerId).sort(),
     askAgain: () => prisma.contestEntry.updateMany({ where: { contestId: kp.id }, data: { confirmed: false, excluded: false, won: false } }),
+  };
+
+  const b = await heath("side game");
+  const birdies = await prisma.sideGame.create({ data: { eventId: b.event, stageId: b.round, kind: "birdies", buyInCents: 500, groupKey: "", createdBy: "zz" } });
+  await prisma.sideGameEntry.createMany({ data: b.asked.map((p) => ({ sideGameId: birdies.id, playerId: p.id, confirmed: false })) });
+  sideGame = {
+    ...b,
+    inIt: async () => (await prisma.sideGameEntry.findMany({ where: { sideGameId: birdies.id, confirmed: true, excluded: false } })).map((e) => b.nameOf.get(e.playerId) ?? e.playerId).sort(),
+    askAgain: () => prisma.sideGameEntry.updateMany({ where: { sideGameId: birdies.id }, data: { confirmed: false, excluded: false } }),
   };
 
   const p = await heath("prizes");
@@ -157,7 +168,7 @@ type Try = { gap: number; answered: number; landed: string[]; held: string[] };
 const saidOf = (first: string) => (t: Try) =>
   `taps ${t.gap} ms apart, the first answered after ${t.answered} ms: tapped "Tick in ${first}" and the same spot again; the taps came down on ${t.landed.join(" then ") || "nothing the page saw"}; in the game: ${t.held.join(", ") || "nobody"}`;
 
-for (const look of LOOKS) for (const [what, game] of [["a skins pot", () => skins], ["a contest", () => contest]] as const) {
+for (const look of LOOKS) for (const [what, game] of [["a skins pot", () => skins], ["a contest", () => contest], ["a side game", () => sideGame]] as const) {
   test(`${look.where}three asked to join ${what}, the first one's tick-in tapped twice within 300 ms: one is in`, async ({ page, context, baseURL }, testInfo) => {
     test.setTimeout(240_000);
     const g = game();
