@@ -1,0 +1,87 @@
+import type { ReactElement } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { StrokePlayEntry } from "@/components/StrokePlayEntry";
+import { act, pressable, type Pressable } from "./pressable";
+
+/**
+ * THE CARD IN THE NEW LOOK, AND AN APPROVED ONE (`EntryRoom`, 1 Jan 2027). An approved card takes no keys and offers no Save; the organizer,
+ * and nobody else, may reopen it, and is asked first. A score typed before the approval came is never shown as the approved card: it
+ * keeps its keys and its Save until it has gone. In a browser: `e2e/the-card-scores-are-entered-on.spec.ts`.
+ */
+const drawn = vi.hoisted(() => ({ onSet: undefined as undefined | ((hole: number, v: number | null) => void) }));
+const reopenScorecard = vi.hoisted(() => vi.fn(async () => ({ ok: true })));
+vi.mock("@/components/HoleByHoleCard", () => ({ HoleByHoleCard: () => null }));
+vi.mock("@/components/ScorecardTable", () => ({
+  ScorecardTable: (p: { onSet?: (hole: number, v: number | null) => void }) => {
+    drawn.onSet = p.onSet;
+    return null;
+  },
+}));
+vi.mock("@/app/actions/tournament", () => ({ saveScorecard: vi.fn(), saveScorecards: vi.fn(), readScorecardPhoto: vi.fn(), reopenScorecard }));
+vi.mock("@/components/RoomLink", () => ({ default: (p: { children: ReactElement }) => <a>{p.children}</a> }));
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+  usePathname: () => "/entry",
+  useSearchParams: () => new URLSearchParams(),
+}));
+
+const FIELD = ["Ada", "Ben"].map((name) => ({ id: name.toLowerCase(), name: `zz-${name}`, handicap: 0 }));
+const entry = (status: Record<string, string>, isAdmin = true, isOver = "") => (
+  <StrokePlayEntry stageId="r1" players={FIELD as never} pars={[4, 4, 4]} yards={[]} strokeIndex={[1, 2, 3]} holes={3} cardsByPlayer={{}} cardStatus={status} readOnlyBecause={isOver} isStaff room={{ kicker: "Round 1 · Stroke", isAdmin }} />
+);
+
+let screen: Awaited<ReturnType<typeof pressable>>;
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
+  reopenScorecard.mockClear();
+});
+afterEach(() => {
+  screen.close();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+const isPress = (says: string) => (n: Pressable) => n.nodeName === "BUTTON" && n.textContent === says;
+/** A tap as it falls, whether or not the press takes one yet. */
+const tap = (says: string) => screen.fire(screen.button(says), "onClick");
+const offers = (says: string) => screen.box.all().some(isPress(says));
+
+describe("an approved card, in the new look", () => {
+  it("takes no keys and offers no Save, and the card of somebody not approved takes both", async () => {
+    screen = await pressable(entry({ ada: "approved" }));
+    expect(drawn.onSet).toBeUndefined();
+    expect(offers("Save scorecard")).toBe(false);
+    screen.close();
+    screen = await pressable(entry({ ben: "approved" }));
+    expect(drawn.onSet).toBeTypeOf("function");
+    expect(offers("Save scorecard")).toBe(true);
+  });
+
+  it("is reopened by its yes, never by two taps on Reopen", async () => {
+    screen = await pressable(entry({ ada: "approved" }));
+    tap("Reopen this card");
+    tap("Keep");
+    expect(offers("Reopen the card"), "the second tap answered for him").toBe(true);
+    await act(async () => tap("Reopen the card"));
+    expect(reopenScorecard).toHaveBeenCalledTimes(1);
+    expect(reopenScorecard).toHaveBeenCalledWith("r1", "ada");
+  });
+
+  it("is not reopened by an assistant, nor once the tournament is completed", async () => {
+    screen = await pressable(entry({ ada: "approved" }, false));
+    expect(offers("Reopen this card")).toBe(false);
+    screen.close();
+    screen = await pressable(entry({ ada: "approved" }, true, "The tournament is completed."));
+    expect(offers("Reopen this card")).toBe(false);
+    expect(offers("Save scorecard")).toBe(false);
+  });
+
+  it("keeps the keys and Save while a score typed here is not at the club", async () => {
+    screen = await pressable(entry({}));
+    act(() => drawn.onSet!(0, 5));
+    screen.show(entry({ ada: "approved" }));
+    expect(drawn.onSet, "a typed score is shown as the approved card").toBeTypeOf("function");
+    expect(offers("Save scorecard")).toBe(true);
+  });
+});

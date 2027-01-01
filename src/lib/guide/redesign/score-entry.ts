@@ -23,6 +23,15 @@ export const SCORE_ENTRY_GUIDE: GuideVariant = {
           kind: "p",
           text: "A round is closed on Score entry, in the card **Check cards & close** under its scores, and its scoring window is set there too. Wherever the guide says to close a round on Rounds & formats, read Score entry. **Close Round n** on Home opens it. Every round has the card, a round played in sides and a cup session as much as a medal.",
         },
+        { kind: "h", text: "The card you type on" },
+        {
+          kind: "p",
+          text: "Score entry opens on one card, and its title is whose card it is: press the name to choose another player. Under the name stand the figures the round is won on, and at the foot the same name again, how many holes are in and **Save scorecard**. What is typed and not saved yet is said there. How to enter the scores, where the round was played and **Clear scores** are under **More for this round**.",
+        },
+        {
+          kind: "p",
+          text: "An approved card opens to be read. **Reopen this card** asks first, because prizes already given on it are taken back; **Keep** leaves it approved. A match has the same card with its two sides as the title, and saves each hole as you tap it.",
+        },
         { kind: "h", text: "What the round still waits for" },
         {
           kind: "p",

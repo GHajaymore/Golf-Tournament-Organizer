@@ -261,6 +261,9 @@ export interface ShownCard {
   status: string;
 }
 
+/** Said before an approved card is reopened, wherever it is reopened from. */
+export const reopenCardQuestion = (name: string) => `Reopen ${name}'s card? Prizes already given on these scores are taken back, and so is the champion. Award them again after.`;
+
 /** The card a screen shows, from the strokes and status it was handed. One rule for the screen and the server. */
 export function shownCard(strokes: ReadonlyArray<number | null>, status: string): ShownCard {
   return { revision: cardRevision(strokes), status };

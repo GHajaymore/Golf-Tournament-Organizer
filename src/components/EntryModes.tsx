@@ -292,7 +292,7 @@ export function EntryModes({
    * rotation or resize: moving the tools remounts them and would lose a pasted import, an open confirm or a
    * refusal. After a turn CSS keeps the picture right (`data-card-first`, globals.css).
    */
-  const [cardFirst, setCardFirst] = useState(false);
+  const [cardFirst, setCardFirst] = useState(playedAtOnlyOpen && isStaff && !casual);
   useEffect(() => {
     if (window.matchMedia?.(CARD_FIRST).matches) setCardFirst(true);
   }, []);
@@ -314,6 +314,8 @@ export function EntryModes({
         ? "stroke"
         : "match";
   const mode = modeByRound[roundIdx] ?? naturalMode;
+  /** The card in the new look (`EntryRoom`), for the desk: the same key the page closes a round here by. The tools then stand after it at every width. */
+  const inRoom = playedAtOnlyOpen && isStaff && !casual;
   const setMode = (m: "match" | "stroke") => setModeByRound((prev) => ({ ...prev, [roundIdx]: m }));
   /** The card asked for from the notice above the cards. Asked for again, it is opened again. */
   const [asked, setAsked] = useState<{ playerId: string; stageId: string; turn: number } | null>(null);
@@ -561,8 +563,11 @@ export function EntryModes({
         </div>
   );
 
+  /** Is there anything under "More for this round"? */
+  const offersMore = (!bracket && !inSides && !cupRound) || (isAdmin && clears && !completedBecause) || !!voice || (venueAfterCard && !!venueBlock);
+
   return (
-    <div className="entry-stack" data-card-first={cardFirst || undefined}>
+    <div className="entry-stack" data-card-first={(cardFirst && !inRoom) || undefined}>
       {/* NOT ON A CASUAL ROUND (2026-10-06). Its one screen — `CasualRoundScreen`
           — heads itself, says what is being played and where, and has no
           round to pick, no field to import and nothing to clear; every
@@ -602,7 +607,7 @@ export function EntryModes({
             </select>
           )}
         </div>
-        {(courseName || eventDates) && (
+        {!inRoom && (courseName || eventDates) && (
           /* Allowed to wrap (2026-09-26): a long course name once dragged the whole header past the edge of a phone. */
           <div className="text-muted" style={{ fontSize: 13, minWidth: 0, overflowWrap: "anywhere", marginTop: 6 }}>
             <Icon name="map-pin" style={{ marginRight: 4 }} />
@@ -676,6 +681,7 @@ export function EntryModes({
           format={round.format}
           isStaff={isStaff}
           hideHeader
+          room={inRoom}
           pars={round.card.pars}
           yards={round.card.yards}
           strokeIndex={round.card.strokeIndex}
@@ -731,6 +737,7 @@ export function EntryModes({
           venueIsHome={venueIsHome}
           casual={casual}
           meId={meId}
+          room={inRoom ? { kicker: [round.label, round.format].filter(Boolean).join(" · "), isAdmin } : null}
         />
         </DistanceUnitProvider>
       )}
@@ -773,9 +780,20 @@ export function EntryModes({
 
       {/* S5b: on a phone the tools come after the card in the DOM as well as on screen, so Tab and a
           screen reader meet them in the order they are shown. */}
-      {cardFirst && toolsRow}
-      {cardFirst && extras}
-      {cardFirst && venueAfterCard && venueBlock}
+      {inRoom ? offersMore && (
+        <details className="entry-after-card" style={{ marginTop: 16 }}>
+          <summary className="touch-target" style={{ cursor: "pointer", fontSize: 15, fontWeight: 600, marginBottom: 10 }}>More for this round</summary>
+          {toolsRow}
+          {extras}
+          {venueAfterCard && venueBlock}
+        </details>
+      ) : cardFirst && (
+        <>
+          {toolsRow}
+          {extras}
+          {venueAfterCard && venueBlock}
+        </>
+      )}
     </div>
   );
 }

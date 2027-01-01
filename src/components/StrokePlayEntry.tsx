@@ -12,11 +12,14 @@ import {
   modifiedStablefordForHole,
 } from "@/lib/domain/stroke";
 import { parseStrokesTranscript, strokesStop } from "@/lib/domain/spoken-figures";
-import { cardTotals, TOTAL_LABEL } from "@/lib/domain/card-totals";
+import { cardTotals, TOTAL_LABEL, type CardTotal } from "@/lib/domain/card-totals";
 import { CERTIFIED_CARD_REFUSAL, isCardLocked, LOCKED_CARD_REFUSAL, type CertificateSays } from "@/lib/domain/card-approval";
-import { DESK_CERTIFIED_SINCE, DESK_CHANGES_CERTIFIED } from "@/lib/domain/card-review";
+import { DESK_CERTIFIED_SINCE, DESK_CHANGES_CERTIFIED, reopenCardQuestion } from "@/lib/domain/card-review";
 import { cardsAtTheClub, visibleSaveNote, lockedSaveNote, type SavedNote } from "@/lib/domain/save-note";
-import { saveScorecard, saveScorecards } from "@/app/actions/tournament";
+import { reopenScorecard, saveScorecard, saveScorecards } from "@/app/actions/tournament";
+import { EntryRoom } from "@/components/entry/EntryRoom";
+import { useJustChanged } from "@/components/room/useJustChanged";
+import { inWords } from "@/lib/press-in-words";
 import { CardConflict } from "@/components/CardConflict";
 import { usePageIsLive } from "@/components/usePageIsLive";
 import { usePickedBeforeLive } from "@/components/usePickedBeforeLive";
@@ -127,7 +130,10 @@ export function StrokePlayEntry({
   roundOver = false,
   asked = null,
   lastPlayer,
+  room = null,
 }: {
+  /** The card in the new look (`EntryRoom`), with the line over the name and whether an approved card may be reopened from it; null is the screen as it was. */
+  room?: { kicker: string; isAdmin: boolean } | null;
   /** The player somebody chose on this screen, kept by it while another round or the matches are open. */
   lastPlayer?: { current: string };
   /** The card asked for from the notice above the cards (`ScoresNotTakenNotice`): opened once for each press (`turn`). */
@@ -505,6 +511,17 @@ export function StrokePlayEntry({
     casual ? "" : approved(id) ? "approved" : cardStatus[id] === "certified" || conflicts.some((c) => c.id === id && c.certified) || refusalsNow.some((r) => r.id === id && r.certified) ? "certified" : "";
   const shutNow = useRef(shutAs);
   shutNow.current = shutAs;
+
+  /**
+   * AN APPROVED CARD OPENS TO BE READ, in the new look: no keys, and the organizer's "Reopen this card". Not while anything typed here is
+   * not saved: what is on the screen is then not the approved card, and Save is still needed.
+   */
+  const readsOnly = !!room && isCardLocked(cardStatus[playerId] ?? "") && notSaved.length === 0;
+  /** The card "Reopen this card" was pressed on and not yet answered, and why the last yes was refused. */
+  const [reopening, setReopening] = useState("");
+  const [notReopened, setNotReopened] = useState<{ id: string; why: string } | null>(null);
+  const asksReopen = readsOnly && reopening === playerId;
+  const footWaits = useJustChanged(`${readsOnly} ${asksReopen}`);
 
   // Still true? `visibleSaveNote` carries the whole reason.
   const saveNote = visibleSaveNote(saved, JSON.stringify(cards), playerId);
@@ -1093,94 +1110,56 @@ export function StrokePlayEntry({
     </>
   );
 
-  return (
-    // A casual round's hole view is not framed twice: the hole card is the card.
-    <div className={casual && view === "hole" ? undefined : "card elev-sm"}>
-      {onePlayerHead && (
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
-        <div className="field" style={{ minWidth: 220 }}>
-          <label htmlFor={`${stageId}-entry-player`}>Player</label>
-          {/* Split into two groups when a league has marked anybody out, and
-              left as one flat list when it has not — a tournament has no
-              "this week" and a lone optgroup labelled "Playing this round"
-              would be a heading over the whole field.
-
-              The absent are kept, and kept SECOND. A player who turned up
-              unannounced still played, and a card is the proof; what this
-              stops is the misclick, not the entry. */}
-          <select ref={picker} id={`${stageId}-entry-player`} className="input" value={player ? playerId : ""} onChange={(e) => choose(e.target.value)}>
-            {!player && <option value="">Choose a player</option>}
-            {absentPlayers.length === 0 ? (
-              players.map((p) => (
-                <option key={p.id} value={p.id}>{p.name} ({roundFigureLabel(p, playsOff[p.id])})</option>
-              ))
-            ) : (
-              <>
-                <optgroup label="Playing this round">
-                  {presentPlayers.map((p) => (
-                    <option key={p.id} value={p.id}>{p.name} ({roundFigureLabel(p, playsOff[p.id])})</option>
-                  ))}
-                </optgroup>
-                <optgroup label="Marked out this week">
-                  {absentPlayers.map((p) => (
-                    <option key={p.id} value={p.id}>{p.name} ({roundFigureLabel(p, playsOff[p.id])})</option>
-                  ))}
-                </optgroup>
-              </>
-            )}
-          </select>
-          {player?.absent && (
-            <p className="text-muted" style={{ fontSize: 13, margin: "4px 0 0", lineHeight: 1.45 }}>
-              <Icon name="warning-circle" /> {player.name} is marked out for this round. Entering a card
-              here still counts it — change who is playing on the{" "}
-              <Link href="/foursomes">Tee times &amp; draw</Link> if they did play.
-            </p>
-          )}
-        </div>
-        {/* The figures this round is actually scored on, in reading order.
-            All four used to show on every card, so a gross medal reported a
-            Net and a Stableford total the tournament never reads, and a
-            Stableford round gave "to par" equal billing with the points it is
-            won on. Two of four numbers being noise is worse than two numbers:
-            on a phone in the sun the reader has to work out which is theirs.
-            `cardTotals` is derived from the round, so this cannot drift from
-            how the round is scored. */}
-        <div style={{ display: "flex", gap: 18, textAlign: "center" }}>
-          {cardTotals(scoringBasis, format).map((t) => (
-            <div key={t}>
-              <div className="card-kicker">{TOTAL_LABEL[t]}</div>
-              <div
-                style={{
-                  fontFamily: "var(--font-heading)",
-                  fontSize: 22,
-                  color:
-                    t === "toPar"
-                      ? "var(--color-accent-200)"
-                      : t === "points"
-                        ? "var(--color-accent-2-200)"
-                        : undefined,
-                }}
-              >
-                {t === "gross"
-                  ? (cardGrossTotal({ strokes, pickedUp: pickedUpOn(playerId), holes })?.total ?? "—")
-                  : !card.played
-                    ? "—"
-                    : t === "net"
-                      ? card.net
-                      : t === "toPar"
-                        ? toParText(card.toPar)
-                        : card.points}
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
+  /** Whose card. In the new look it is the card's title, and a name alone: the figure he plays off stands with the round's own. */
+  const named = (p: StrokePlayer) => (room && !players.some((o) => o.id !== p.id && o.name === p.name) ? p.name : `${p.name} (${roundFigureLabel(p, playsOff[p.id])})`);
+  const choice = (
+    <select ref={picker} id={`${stageId}-entry-player`} className={room ? "er-player" : "input"} value={player ? playerId : ""} onChange={(e) => choose(e.target.value)}>
+      {!player && <option value="">Choose a player</option>}
+      {absentPlayers.length === 0 ? (
+        players.map((p) => (
+          <option key={p.id} value={p.id}>{named(p)}</option>
+        ))
+      ) : (
+        <>
+          <optgroup label="Playing this round">
+            {presentPlayers.map((p) => (
+              <option key={p.id} value={p.id}>{named(p)}</option>
+            ))}
+          </optgroup>
+          <optgroup label="Marked out this week">
+            {absentPlayers.map((p) => (
+              <option key={p.id} value={p.id}>{named(p)}</option>
+            ))}
+          </optgroup>
+        </>
       )}
+    </select>
+  );
+  const markedOut = player?.absent && (
+    <p className="text-muted" style={{ fontSize: 13, margin: room ? "0 0 10px" : "4px 0 0", lineHeight: 1.45 }}>
+      <Icon name="warning-circle" /> {player.name} is marked out for this round. Entering a card
+      here still counts it — change who is playing on the{" "}
+      <Link href="/foursomes">Tee times &amp; draw</Link> if they did play.
+    </p>
+  );
+  const figureOfRound = (t: CardTotal) =>
+    t === "gross"
+        ? (cardGrossTotal({ strokes, pickedUp: pickedUpOn(playerId), holes })?.total ?? "—")
+        : !card.played
+          ? "—"
+          : t === "net"
+            ? card.net
+            : t === "toPar"
+              ? toParText(card.toPar)
+              : card.points;
 
+  const inside = (
+    <>
       {/* The whole-card dictation is not on a casual round: its card is kept a
           hole at a time, and the mic beside the hole ("Bea five, me four") is
           the one that fits that. */}
-      {readOnlyBecause && (
+      {room && markedOut}
+      {readOnlyBecause && !room && (
         <p className="text-muted" style={{ fontSize: 13, margin: "10px 0 0", lineHeight: 1.45 }}>
           <Icon name="lock-simple" /> {readOnlyBecause}
         </p>
@@ -1191,7 +1170,7 @@ export function StrokePlayEntry({
       // Shut until the page's script is running: a score typed before it would be typed for the player the server chose.
       <fieldset disabled={!!readOnlyBecause || !live} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       {/* The voice row is ONE element drawn in one of two places (`voiceRow`): above the grid, or after hole 1's pad. */}
-      {!casual && view !== "hole" && voiceRow}
+      {!casual && !readsOnly && view !== "hole" && voiceRow}
 
       {/* Two windows onto one card. The grid is for a desk and a stack of
           returned cards; the hole view is for a phone on the course. Both write
@@ -1199,8 +1178,8 @@ export function StrokePlayEntry({
 
           A casual round offers the other window from the foot of the card
           instead — it opens on the hole and nearly always stays there. */}
-      {!casual && (
-      <div style={{ display: "flex", gap: 6, marginTop: 14 }}>
+      {!casual && !readsOnly && (
+      <div style={{ display: "flex", gap: 6, marginTop: room ? 0 : 14 }}>
         {(["hole", "card"] as const).map((v) => (
           <button
             key={v}
@@ -1221,7 +1200,7 @@ export function StrokePlayEntry({
       </div>
       )}
 
-      {view === "hole" ? (
+      {view === "hole" && !readsOnly ? (
         <div style={{ marginTop: casual ? 0 : 14 }}>
           {teeGroups.length > 0 && !casual && (
             <div className="field" style={{ marginBottom: 14 }}>
@@ -1295,13 +1274,13 @@ export function StrokePlayEntry({
              seniors, ladies off three sets — names the right one per card. */
           tee={player?.tee ?? null}
           shotsPerHole={shotsOf(playerId)}
-          onSet={(i: number, v: number | null) => keepHole(playerId, i, holedIn(v))}
+          onSet={readsOnly ? undefined : (i: number, v: number | null) => keepHole(playerId, i, holedIn(v))}
           pickedUp={pickedUpOn(playerId)}
-          onPickUp={table ? (i: number, on: boolean) => pickUp(playerId, i, on) : undefined}
+          onPickUp={table && !readsOnly ? (i: number, on: boolean) => pickUp(playerId, i, on) : undefined}
           roundOver={roundOver}
         />
         {/* How a pick-up is put in and taken out of the grid: typing a score over the X says the hole was holed out. */}
-        {table && !readOnlyBecause && (
+        {table && !readOnlyBecause && !readsOnly && (
           <p className="text-muted" style={{ fontSize: 13, margin: "8px 0 0", lineHeight: 1.45 }}>
             X is a hole picked up. Type X to mark one, or type the score over it.
           </p>
@@ -1309,7 +1288,7 @@ export function StrokePlayEntry({
       </div>
       )}
 
-      {!casual && view === "hole" && voiceRow}
+      {!casual && !readsOnly && view === "hole" && voiceRow}
 
       {/* TWO SCORES FOR ONE HOLE: only the holes both changed are asked about; every other hole keeps its score either way. */}
       {asking?.both && (
@@ -1348,13 +1327,13 @@ export function StrokePlayEntry({
       <ChangedOnCards cards={players.map((p) => ({ id: p.id, who: p.name, over: changedSince.of(p.id), firstHole }))} />
 
       {/* Who was not saved and why, directly over the button that was pressed. */}
-      {refusalsSaid.length > 0 && (
+      {!room && refusalsSaid.length > 0 && (
         <p role="alert" data-not-taken style={{ margin: "12px 0 0", fontSize: 14, lineHeight: 1.45, fontWeight: 600, color: "var(--color-danger)" }}>
           {reasonsNotSaved(refusalsSaid.map((r) => ({ who: nameOf(r.id), why: r.why }))).join(" ")}
         </p>
       )}
       {/* Where the button those words name is. */}
-      {refusalsSaid.some((r) => r.certified) && (
+      {!room && refusalsSaid.some((r) => r.certified) && (
         <Link href={`/me/card?round=${encodeURIComponent(stageId)}`} className="btn btn-secondary" style={{ minHeight: 48, marginTop: 10 }}>
           Open My card
         </Link>
@@ -1392,7 +1371,7 @@ export function StrokePlayEntry({
             </button>
           </span>
         </div>
-      ) : (
+      ) : !room && (
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 12, paddingTop: 10, borderTop: "1px solid var(--color-divider)", flexWrap: "wrap", gap: 8 }}>
         <span className="text-muted" style={{ fontSize: 13 }}>
           {progressLine(card, holes)}
@@ -1409,7 +1388,7 @@ export function StrokePlayEntry({
       </div>
       )}
       {/* A casual card saves itself, so it says this only when that has failed. */}
-      <NotSavedYet words={!pending && (!casual || autoFailed) ? notSavedLine : ""} notes={[notPutBack, ...(casual ? [] : Object.values(clubSince))].filter(Boolean).join(" ")} />
+      {!room && <NotSavedYet words={!pending && (!casual || autoFailed) ? notSavedLine : ""} notes={[notPutBack, ...(casual ? [] : Object.values(clubSince))].filter(Boolean).join(" ")} />}
 
       {/* Another way to get a card in without typing it. It fills the grid
           above and does not save; the submit is still what writes anything.
@@ -1421,7 +1400,7 @@ export function StrokePlayEntry({
           round, so here is where it is reached for anyway. */}
       {/* Not on a casual round: it is scored on the phone, and reading a
           returned paper card is a desk's job a friendly does not have. */}
-      {cardPlayers.length > 0 && photoFolded && !casual && (
+      {cardPlayers.length > 0 && (photoFolded || room) && !casual && !readsOnly && (
         <details style={{ marginTop: 14 }}>
           <summary
             className="touch-target"
@@ -1433,9 +1412,107 @@ export function StrokePlayEntry({
           <div style={{ marginTop: 10 }}>{photoReader}</div>
         </details>
       )}
-      {cardPlayers.length > 0 && !photoFolded && !casual && <div style={{ marginTop: 14 }}>{photoReader}</div>}
+      {cardPlayers.length > 0 && !photoFolded && !room && !casual && <div style={{ marginTop: 14 }}>{photoReader}</div>}
       </fieldset>
       )}
+    </>
+  );
+
+  if (room) {
+    /** The cards the pad is scoring: a tee group by its name, or the one player. */
+    const group = !readsOnly && view === "hole" && cardPlayers.length > 1 ? teeGroups[groupIdx] : undefined;
+    const whose = group ? [group.name || `Group ${groupIdx + 1}`, group.time].filter(Boolean).join(", ") : nameOf(playerId);
+    const far = `${card.played} of ${holes}`;
+    const waiting = notSaved.length > 0 && `Not saved yet${notSaved.length > 1 || notSaved[0].id !== playerId ? `: ${notSaved.map((c) => nameOf(c.id)).join(", ")}` : ""}`;
+    const isApproved = isCardLocked(cardStatus[playerId] ?? "");
+    const refusal = notReopened?.id === playerId ? notReopened.why : refusalsSaid.length > 0 ? reasonsNotSaved(refusalsSaid.map((r) => ({ who: nameOf(r.id), why: r.why }))).join(" ") : null;
+    const yes = () => {
+      setNotReopened(null);
+      startTransition(async () => {
+        const res = await inWords(() => reopenScorecard(stageId, playerId), { not: "Not reopened", nothingTyped: true });
+        setReopening("");
+        if (!res.ok) setNotReopened({ id: playerId, why: res.error ?? "Not reopened." });
+      });
+    };
+    return (
+      <>
+        <EntryRoom
+          kicker={room.kicker}
+          title={<><label className="sr-only" htmlFor={`${stageId}-entry-player`}>Player</label>{choice}</>}
+          state={nobody ? null : isApproved ? "Approved" : far}
+          approved={isApproved}
+          figures={nobody ? [] : [
+            ...cardTotals(scoringBasis, format).map((t) => ({ label: TOTAL_LABEL[t], value: figureOfRound(t) })),
+            ...(playsOff[playerId] === undefined ? [] : [{ label: "Plays off", value: playsOff[playerId] }]),
+          ]}
+          line={nobody ? null : asksReopen ? { says: reopenCardQuestion(nameOf(playerId)) } : { lead: whose, says: ["", !group && far, readOnlyBecause || waiting || (readsOnly ? "Approved" : saidNote)].filter((w, i) => i === 0 || w).join(" · ").trim() }}
+          press={nobody || readOnlyBecause ? null : asksReopen ? { label: "Reopen the card", busy: pending ? "Reopening…" : null, onPress: yes } : readsOnly ? null : { label: "Save scorecard", busy: pending ? "Saving…" : null, onPress: save }}
+          second={readsOnly && room.isAdmin && !readOnlyBecause && (
+            <button type="button" className="r-second" aria-disabled={footWaits || pending || undefined} onClick={() => !footWaits && !pending && setReopening(asksReopen ? "" : playerId)}>
+              {asksReopen ? "Keep" : "Reopen this card"}
+            </button>
+          )}
+          refused={refusal}
+          refusedWayOut={refusalsSaid.some((r) => r.certified) ? { says: "Open My card", href: `/me/card?round=${encodeURIComponent(stageId)}` } : null}
+        >
+          {inside}
+        </EntryRoom>
+        <NotSavedYet words={pending ? "" : notSavedLine} notes={[notPutBack, ...Object.values(clubSince)].filter(Boolean).join(" ")} />
+      </>
+    );
+  }
+
+  return (
+    // A casual round's hole view is not framed twice: the hole card is the card.
+    <div className={casual && view === "hole" ? undefined : "card elev-sm"}>
+      {onePlayerHead && (
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
+        <div className="field" style={{ minWidth: 220 }}>
+          <label htmlFor={`${stageId}-entry-player`}>Player</label>
+          {/* Split into two groups when a league has marked anybody out, and
+              left as one flat list when it has not — a tournament has no
+              "this week" and a lone optgroup labelled "Playing this round"
+              would be a heading over the whole field.
+
+              The absent are kept, and kept SECOND. A player who turned up
+              unannounced still played, and a card is the proof; what this
+              stops is the misclick, not the entry. */}
+          {choice}
+          {markedOut}
+        </div>
+        {/* The figures this round is actually scored on, in reading order.
+            All four used to show on every card, so a gross medal reported a
+            Net and a Stableford total the tournament never reads, and a
+            Stableford round gave "to par" equal billing with the points it is
+            won on. Two of four numbers being noise is worse than two numbers:
+            on a phone in the sun the reader has to work out which is theirs.
+            `cardTotals` is derived from the round, so this cannot drift from
+            how the round is scored. */}
+        <div style={{ display: "flex", gap: 18, textAlign: "center" }}>
+          {cardTotals(scoringBasis, format).map((t) => (
+            <div key={t}>
+              <div className="card-kicker">{TOTAL_LABEL[t]}</div>
+              <div
+                style={{
+                  fontFamily: "var(--font-heading)",
+                  fontSize: 22,
+                  color:
+                    t === "toPar"
+                      ? "var(--color-accent-200)"
+                      : t === "points"
+                        ? "var(--color-accent-2-200)"
+                        : undefined,
+                }}
+              >
+                {figureOfRound(t)}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+      )}
+
+      {inside}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 import { useMemo, useTransition, useState } from "react";
 import { approveRound, approveScorecard, reopenScorecard } from "@/app/actions/tournament";
-import { reviewCards, approvalSummary, approveRoundNote, approvedCards, needsAttention, shortCardCost, shownCard, EXCEPTION_LABEL, type BlankHoleCost, type CardForReview, type CardVerdict, type ShownCard } from "@/lib/domain/card-review";
+import { reviewCards, approvalSummary, approveRoundNote, approvedCards, needsAttention, reopenCardQuestion, shortCardCost, shownCard, EXCEPTION_LABEL, type BlankHoleCost, type CardForReview, type CardVerdict, type ShownCard } from "@/lib/domain/card-review";
 import { holeNumber } from "@/lib/domain/hole-number";
 import { inWords } from "@/lib/press-in-words";
 import { useHeldRows, type HeldRow } from "./room/useHeldRows";
@@ -157,7 +157,7 @@ export function RoundApproval({
         )}
         {question && (
           <AskedUnder
-            says={`Reopen ${e.playerName}'s card? Prizes already given on these scores are taken back, and so is the champion. Award them again after.`}
+            says={reopenCardQuestion(e.playerName)}
             yes="Reopen the card"
             off={pending || quiet}
             onYes={() => press(e.id, "Not reopened", () => reopenScorecard(stageId, e.playerId))}

@@ -1,3 +1,43 @@
+/* The card scores are entered on (`EntryRoom`): the body under the totals, and the picker that is the card's title, a thumb high. */
+[data-look="card"] .er-body {
+  min-width: 0;
+  padding: 12px 14px 14px;
+}
+[data-look="card"] .er-body input,
+[data-look="card"] .er-body button {
+  /* A box the keyboard moves to stops above the foot, not behind it. */
+  scroll-margin-bottom: 96px;
+}
+[data-look="card"] .c-title > .er-player {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  margin: 0;
+  padding: 2px 8px;
+  font: inherit;
+  font-size: 0.85em;
+  letter-spacing: inherit;
+  text-overflow: ellipsis;
+  color: inherit;
+  background: transparent;
+  border: 1px solid currentcolor;
+  border-radius: 6px;
+}
+[data-look="card"] .er-player:focus-visible {
+  outline: 3px solid var(--color-on-band);
+  outline-offset: 2px;
+}
+/* The list that opens is the browser's own, on its own ground. */
+[data-look="card"] .er-player option,
+[data-look="card"] .er-player optgroup {
+  font-family: var(--font-body);
+  font-style: normal;
+  color: var(--color-text);
+  background: var(--color-surface);
+}
+
 /* Check cards & close on Score entry (S8). Scoped like the room's own sheet, and every colour is a token. */
 [data-look="card"] .cc-list {
   margin: 0;

@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useLayoutEffect, useMemo, useState, useRef, useTransition, type ReactNode } from "react";
+import { EntryRoom } from "@/components/entry/EntryRoom";
 import Link from "@/components/RoomLink";
 import {
   resolveMatch,
@@ -421,6 +422,7 @@ function EntryScreen({
   format = "Match Play",
   isStaff = false,
   hideHeader = false,
+  room = false,
   pars: parsProp = [],
   yards: yardsProp = [],
   strokeIndex: strokeIndexProp = [],
@@ -456,6 +458,8 @@ function EntryScreen({
   format?: string;
   isStaff?: boolean;
   hideHeader?: boolean;
+  /** The card in the new look (`EntryRoom`). */
+  room?: boolean;
   pars?: number[];
   yards?: number[];
   strokeIndex?: number[];
@@ -2312,18 +2316,19 @@ function EntryScreen({
             />
           </div>
         ) : (
-        <div className="card elev-sm" ref={entryRef} style={{ scrollMarginTop: 60 }}>
+        <div className={room ? undefined : "card elev-sm"} ref={entryRef} style={{ scrollMarginTop: 60 }}>
+          <Frame room={room} kicker={active.label} title={versusOf(active)} says={failed.length > 0 || saveState === "failed" ? "Not saved yet" : saveState === "saving" ? "Saving…" : saveState === "saved" ? "Saved" : "Saves by itself"}>
           {/* Nothing in here changes while the match is scored: what does is under the card (`standing`). */}
           <div>
-            {/* "Flight 1 · Round 1" describes a draw a casual round has none of. */}
-            {!casual && (
+            {/* "Flight 1 · Round 1" describes a draw a casual round has none of. In the new look both stand in the band. */}
+            {!casual && !room && (
               <div className="text-muted" style={{ fontSize: 13 }}>
                 {active.label}
               </div>
             )}
             {/* Not on a casual round: the bar over the screen is named after
                 these two, and the card names them on every hole. */}
-            {!casual && (
+            {!casual && !room && (
               <div style={{ fontFamily: "var(--font-heading)", fontSize: 18, marginTop: 2 }}>
                 {active.aName} <span className="text-muted" style={{ fontSize: 13 }}>vs</span> {active.bName}
               </div>
@@ -3124,7 +3129,7 @@ function EntryScreen({
               <button type="button" className="btn btn-secondary" style={{ minWidth: 76 }} disabled={shut} onClick={() => setClearAsked(clearAsked === active.id ? "" : active.id)}>
                 {clearAsked === active.id ? "Keep" : "Clear"}
               </button>
-              <Link className="btn btn-primary" href="/leaderboard">
+              <Link className={room ? "btn btn-secondary" : "btn btn-primary"} href="/leaderboard">
                 <Icon name="ranking" /> Leaderboard
               </Link>
             </div>
@@ -3194,6 +3199,7 @@ function EntryScreen({
           </div>
           </>
           )}
+          </Frame>
         </div>
         )}
         {scoredNowhere && (isStaff || active.status !== "confirmed") && (
@@ -3209,6 +3215,16 @@ function EntryScreen({
         )}
       </div>
     </>
+  );
+}
+
+/** The match in the new look's frame, or as it is. The foot has words only: a match saves itself, and its words are as long whatever they say. */
+function Frame({ room, kicker, title, says, children }: { room: boolean; kicker: string; title: string; says: string; children: ReactNode }) {
+  if (!room) return children;
+  return (
+    <EntryRoom kicker={kicker} title={title} state={null} approved={false} figures={[]} line={{ lead: title, says: `· ${says}` }} press={null} refused={null} refusedWayOut={null}>
+      {children}
+    </EntryRoom>
   );
 }
 

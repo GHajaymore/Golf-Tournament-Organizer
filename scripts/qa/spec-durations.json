@@ -404,6 +404,7 @@
    "e2e/a-round-by-code-on-a-poor-signal.spec.ts": 75,
    "e2e/cards-are-typed-and-the-table-decides.spec.ts": 40,
    "e2e/home-one-press.spec.ts": 8,
+   "e2e/the-card-scores-are-entered-on.spec.ts": 60,
    "e2e/the-new-rooms-keep-their-word.spec.ts": 25
   },
   "desktop": {
@@ -809,6 +810,7 @@
    "e2e/a-round-by-code-on-a-poor-signal.spec.ts": 0,
    "e2e/cards-are-typed-and-the-table-decides.spec.ts": 40,
    "e2e/home-one-press.spec.ts": 0,
+   "e2e/the-card-scores-are-entered-on.spec.ts": 50,
    "e2e/the-new-rooms-keep-their-word.spec.ts": 25
   },
   "small-phone": {
@@ -1214,6 +1216,7 @@
    "e2e/a-round-by-code-on-a-poor-signal.spec.ts": 80,
    "e2e/cards-are-typed-and-the-table-decides.spec.ts": 40,
    "e2e/home-one-press.spec.ts": 0,
+   "e2e/the-card-scores-are-entered-on.spec.ts": 50,
    "e2e/the-new-rooms-keep-their-word.spec.ts": 0
   }
  }
