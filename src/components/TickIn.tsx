@@ -37,13 +37,13 @@ export function AskedToJoin({ asking, inGame, disabled, onTick, describedBy, sty
           const waits = asking.some((a) => a.id === p.id);
           if (waits || !inGame.includes(p.id)) {
             return (
-              <button key={p.id} type="button" className="btn btn-secondary touch-target" disabled={disabled || !waits} aria-describedby={describedBy} style={SIZE} onClick={() => onTick(p.id)}>
+              <button key={p.id} type="button" className="btn btn-name btn-secondary touch-target" disabled={disabled || !waits} aria-describedby={describedBy} style={SIZE} onClick={() => onTick(p.id)}>
                 {tickIn(p.name)}
               </button>
             );
           }
           return (
-            <span key={p.id} className="btn btn-secondary touch-target" style={{ ...SIZE, display: "inline-grid", background: "none", borderColor: "transparent", cursor: "default" }}>
+            <span key={p.id} className="btn btn-name btn-secondary touch-target" style={{ ...SIZE, display: "inline-grid", background: "none", borderColor: "transparent", cursor: "default" }}>
               <span aria-hidden style={{ ...ONE_CELL, visibility: "hidden" }}>{tickIn(p.name)}</span>
               <span style={ONE_CELL}>{isInNow(p.name)}</span>
             </span>
