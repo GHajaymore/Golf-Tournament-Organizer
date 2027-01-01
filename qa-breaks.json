@@ -1,0 +1,75 @@
+[
+ {
+  "what": "any score in the round counts, not only the game's own people's",
+  "file": "src/lib/services/playing-history.ts",
+  "from": "  return people.some((id) => played?.has(id));",
+  "to": "  return people.length >= 0 && (played?.size ?? 0) > 0;",
+  "audit": [
+   "src/lib/__tests__/a-groups-game-is-settled-before-its-first-score.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the desk is asked too",
+  "file": "src/lib/services/game-access.ts",
+  "from": "  if (!access.ok || !access.playerId) return access;",
+  "to": "  if (!access.ok) return access;",
+  "also": [
+   {
+    "from": "(groupKey ?? \"\").trim(), game, access.playerId);",
+    "to": "(groupKey ?? \"\").trim(), game, access.playerId ?? \"\");"
+   },
+   {
+    "from": "    if (whose.refusal) return whose.refusal;",
+    "to": "    if (whose.refusal && access.playerId) return whose.refusal;"
+   }
+  ],
+  "audit": [
+   "src/lib/__tests__/a-groups-game-is-settled-before-its-first-score.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a stake where no game stands is refused as if one did",
+  "file": "src/lib/services/game-access.ts",
+  "from": "(whose.held ? [] : null)",
+  "to": "[]",
+  "audit": [
+   "src/lib/__tests__/a-side-game-is-run-by-its-own-people.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the people a press names are not counted",
+  "file": "src/lib/services/game-access.ts",
+  "from": "[...whose.people, ...named]",
+  "to": "[...whose.people]",
+  "audit": [
+   "src/lib/__tests__/a-groups-game-is-settled-before-its-first-score.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the group on the sheet now is counted, not the one that holds the stakes",
+  "file": "src/lib/services/game-access.ts",
+  "from": "people: holds.length > 0 ? holds.flat() : staked,",
+  "to": "people: sheet ?? staked,",
+  "audit": [
+   "src/lib/__tests__/a-groups-game-is-settled-before-its-first-score.audit.test.ts"
+  ]
+ },
+ {
+  "what": "only those ticked in are counted, never the group",
+  "file": "src/lib/services/game-access.ts",
+  "from": "people: holds.length > 0 ? holds.flat() : staked,",
+  "to": "people: staked,",
+  "audit": [
+   "src/lib/__tests__/a-groups-game-is-settled-before-its-first-score.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a start may name somebody who has a score",
+  "file": "src/lib/services/game-people.ts",
+  "from": "  if (await gameHasStarted(p.eventId, p.stageId, others)) return GAME_HAS_STARTED;",
+  "to": "  if (others.length < 0 && (await gameHasStarted(p.eventId, p.stageId, others))) return GAME_HAS_STARTED;",
+  "audit": [
+   "src/lib/__tests__/a-groups-game-is-settled-before-its-first-score.audit.test.ts"
+  ]
+ }
+]
