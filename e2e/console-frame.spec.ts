@@ -352,7 +352,8 @@ test("on a laptop the rail's head stays: the event, what is next and the marked 
     const page = await f.ctx.newPage();
     if (!isWide(page)) return;
     await page.setViewportSize({ width: 1024, height: 768 });
-    await open(page, "/entry");
+    // Money: a room with no foot of its own yet, so the rail says what is next.
+    await open(page, "/money");
     const rail = page.locator(".sh-rail");
     const box = async (sel: string) => {
       const b = await page.locator(sel).first().boundingBox();
@@ -370,7 +371,7 @@ test("on a laptop the rail's head stays: the event, what is next and the marked 
     expect(now.y + now.height, "what is next is cut by the window").toBeLessThanOrEqual(768);
     expect(now.y, "what is next scrolled away").toBeGreaterThanOrEqual(r.y - 1);
     // And the marked row is brought into view below the head, not under it.
-    await page.goto(`/entry${NEW}`);
+    await page.goto(`/money${NEW}`);
     await expect(rail).toBeVisible({ timeout: 30_000 });
     const head = await box(".sh-event");
     const here = await box('.sh-rail a[aria-current="page"]');
