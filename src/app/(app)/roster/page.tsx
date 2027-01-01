@@ -177,7 +177,7 @@ export default async function RosterPage({
       unlinkedCount={unlinked.length}
       members={members.map((m) => {
         const entry = memberEntryFor(m, entered);
-        return { ...m, entered: entry.live, entryStatus: entry.status };
+        return { ...m, inCasual: historyHere && m.inCasual, entered: entry.live, entryStatus: entry.status };
       })}
     />
     </>
