@@ -160,7 +160,7 @@ describe("one reader of a file, and no second one (K4-A, 27 Dec 2026)", () => {
   });
 
   it("every screen that takes a list reads its letters in one place, and none by the browser's own reading, which loses them", () => {
-    const SCREENS = ["ImportMembers.tsx", "RosterClient.tsx", "RegistrationClient.tsx", "ScoreImport.tsx"];
+    const SCREENS = ["ImportMembers.tsx", "RosterClient.tsx", "players/EntryFile.tsx", "ScoreImport.tsx"];
     for (const at of SCREENS) {
       const src = readSource("src", "components", at);
       // CONTROL: the screen has a file box, and asks the one reader.
@@ -222,7 +222,7 @@ describe("one reader of a file, and no second one (K4-A, 27 Dec 2026)", () => {
     const entries = readSource("src", "app", "actions", "tournament.ts");
     for (const [at, src] of [["the member import", roster], ["the entry list", entries]] as const) expect(src.match(/\bunusedHeadings\(table\)/g), at).toHaveLength(1);
     expect(entries.match(/\.\.\.read\.ignored\b/g), "Check the list, and the import").toHaveLength(2);
-    for (const at of ["RosterClient.tsx", "RegistrationClient.tsx", "EntryListAnswer.tsx"]) {
+    for (const at of ["RosterClient.tsx", "players/EntryFile.tsx", "EntryListAnswer.tsx"]) {
       expect(readSource("src", "components", at).match(/\bignoredColumnsSay\(/g), at).toHaveLength(1);
     }
   });
@@ -243,7 +243,7 @@ describe("one reader of a file, and no second one (K4-A, 27 Dec 2026)", () => {
   });
 
   it("the three screens say what could not be read through one saying", () => {
-    for (const parts of [["src", "components", "RosterClient.tsx"], ["src", "components", "EntryListAnswer.tsx"], ["src", "components", "RegistrationClient.tsx"]]) {
+    for (const parts of [["src", "components", "RosterClient.tsx"], ["src", "components", "EntryListAnswer.tsx"], ["src", "components", "players", "EntryFile.tsx"]]) {
       const src = readSource(...parts);
       const at = parts[parts.length - 1];
       expect(src, at).toMatch(/unreadFiguresSay\(/);

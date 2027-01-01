@@ -29,8 +29,9 @@ const LEFT: Record<string, number> = {
   "src/components/OrgSetupChecklist.tsx": 1,
   "src/components/OwnerDiscounts.tsx": 1,
   "src/components/PersonChip.tsx": 1,
+  // The file way, lifted whole out of `RegistrationClient.tsx`: the same two.
+  "src/components/players/EntryFile.tsx": 2,
   "src/components/print/PrintKitClient.tsx": 1,
-  "src/components/RegistrationClient.tsx": 2,
   "src/components/RosterClient.tsx": 1,
   "src/components/SeriesClient.tsx": 1,
   "src/components/SettingsChoice.tsx": 1,

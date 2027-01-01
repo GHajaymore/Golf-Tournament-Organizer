@@ -28,7 +28,7 @@ import { flightLabel } from "@/lib/domain/flight-label";
 import { awaitingApproval, formatDeadline, parseDeadlineIso } from "@/lib/registration";
 import { isGuest } from "@/lib/domain/entry-standing";
 import { figureRefusal } from "@/lib/domain/committee-figure";
-import { isPlayingRound } from "@/lib/stage-types";
+import { hasKnockoutStage, isPlayingRound } from "@/lib/stage-types";
 import { isStablefordRound } from "@/lib/domain/week-basis";
 import { everyRoundCounts } from "@/lib/domain/league-of";
 import { indexFigure } from "@/lib/domain/handicap-label";
@@ -41,7 +41,11 @@ import { FIELD_CHANGES, addFlightPick, fieldBanner, fieldDoors, fieldLockSaid, f
 import { WithdrawnList } from "@/components/WithdrawnList";
 import { acrossRoundsRefusal } from "@/lib/services/round-change";
 import { playersRoomFor } from "@/lib/services/players-room";
-import { EntriesHowInCard } from "@/components/players/EntriesHowInCard";
+import { EntriesRoom, type EntriesRoomFacts } from "@/components/players/EntriesRoom";
+import { dockFor, eventBand } from "@/lib/domain/event-rows";
+import { shutTo } from "@/lib/domain/shut-doors";
+import { archiveRefusalFor } from "@/lib/services/club-archive";
+import { eventNextFor } from "@/lib/services/event-next";
 import { strandedEntrantCount } from "@/lib/services/round-codes";
 import { PLAYER_TABS, howInHome, playerTabHref, unplacedPlacedOn } from "@/lib/domain/players-tabs";
 import { PlayersTabs } from "@/components/players/PlayersTabs";
@@ -206,14 +210,51 @@ export default async function RegistrationPage() {
     sameNameAs: sameNameAs(p),
   });
 
+  const strokes = await needsStrokesNoteFor(session.eventId, session.viewRole === "admin" || session.viewRole === "assistant");
+  const launched = isLaunched(state.event.status);
+  const ruling = launched
+    ? {
+        field: state.confirmed.map((p) => ({ id: p.id, name: p.name, holds: measuredHeldWords(p.name, held.get(p.id) ?? []) })),
+        disqualified: state.players.filter((p) => p.status === "disqualified").map((p) => ({ id: p.id, name: p.name })),
+        // A league is a field that changes week to week — attendance tracked
+        // per round. Not "more than one stroke round": a 36-hole
+        // championship is that too, and there a DQ IS for every round.
+        season: tracksPerRound(settingsOf(state.event).attendanceMode as AttendanceMode) ? state.event.name : null,
+      }
+    : null;
+  const changes = await recentChanges(session.eventId, { only: "field", take: 20 });
+
+  /** WHAT ONLY THE NEW ROOM DRAWS, and asks the club for nothing while the older screen is the one shown. */
+  const inRoom = async (): Promise<EntriesRoomFacts> => {
+    const [next, archived, strandedCount] = await Promise.all([eventNextFor(session.eventId, state.today), archiveRefusalFor(session.eventId), strandedEntrantCount(session.eventId)]);
+    const dock = next ? dockFor(next, { isAdmin: session.viewRole === "admin", shut: shutTo({ steps: [], job: next.job }, session.viewRole) }) : null;
+    return {
+      kicker: eventBand(next, "setup-entries", false).kicker,
+      // A job that is done on this very page is this page's own: the Dock says it and sends nobody to where they are.
+      dock: { line: dock?.line ?? null, press: dock?.press && "href" in dock.press && dock.press.href.split(/[?#]/)[0] !== "/registration" ? dock.press : null },
+      archived,
+      seeded: hasKnockoutStage(state.stages) && state.confirmed.some((p) => p.seed > 0),
+      guests: waitingGuests.map((g) => {
+        const row = guestRows.find((r) => r.id === g.id);
+        return { ...asRow(g), asked: { at: row?.askedAt ?? "", by: row?.invitedBy ?? "", gave: row?.declared ?? "" } };
+      }),
+      // HOW PLAYERS GET IN (R6, from R3-1): here while Players is shown (`howInHome`); the Event page stops drawing it by the same answer.
+      howIn: howIn === "entries" ? { settings: settingsOf(state.event), strandedCount, askedWeekly: state.stages.length > 1 || settingsOf(state.event).attendanceMode !== "everyone" } : null,
+      folds: { published: launched, withdrawn, reinstateDoor: doors.reinstate, ruling, changes, locale: formatting.locale },
+      strokes,
+    };
+  };
+  const Screen = room ? EntriesRoom : RegistrationClient;
+
   return (
     <>
-      {/* THE PLAYERS ROOM (R6): the tab strip, only while Players is shown; the page below is unchanged. */}
+      {/* THE PLAYERS ROOM (R6): the tab strip, only while Players is shown, and under it the room in the new look. */}
       {room && <PlayersTabs tabs={room.tabs} active="entries" search={room.search} />}
       {/* Every door on this screen (the roster pick, a late entry, a CSV import, an approval) lands its
           player here, so the note is said here, after the write, for as long as it is true (lane N). */}
-      <NeedsStrokesNote note={await needsStrokesNoteFor(session.eventId, session.viewRole === "admin" || session.viewRole === "assistant")} />
-    <RegistrationClient
+      {!room && <NeedsStrokesNote note={strokes} />}
+    <Screen
+      room={room ? await inRoom() : null}
       handicapBody={{ id: body.id, label: bodyShortLabel(body), prose: bodyInProse(body), number: body.number }}
       noFormatYet={state.stages.length === 0 && state.confirmed.length === 0}
       // The sets an organizer may put somebody on, and what a blank resolves
@@ -284,47 +325,30 @@ export default async function RegistrationPage() {
       isAdmin={session.viewRole === "admin"}
       roster={roster}
     />
-      {/* HOW PLAYERS GET IN (R6, from R3-1): here while Players is shown (`howInHome`); the Event page stops drawing it by the same answer. */}
-      {howIn === "entries" && (
-        <EntriesHowInCard
-          settings={settingsOf(state.event)}
-          strandedCount={await strandedEntrantCount(session.eventId)}
-          askedWeekly={state.stages.length > 1 || settingsOf(state.event).attendanceMode !== "everyone"}
-          canEdit={session.viewRole === "admin"}
-        />
-      )}
       {/* THE COMMITTEE'S RULING (2026-10-08). Only once play has begun —
           there is nothing to be disqualified from before it — and outside the
-          setup lock, since that is when the lock is on. */}
-      {isLaunched(state.event.status) && (
-        <DisqualifyPanel
-          field={state.confirmed.map((p) => ({ id: p.id, name: p.name, holds: measuredHeldWords(p.name, held.get(p.id) ?? []) }))}
-          disqualified={state.players.filter((p) => p.status === "disqualified").map((p) => ({ id: p.id, name: p.name }))}
-          // A league is a field that changes week to week — attendance tracked
-          // per round. Not "more than one stroke round": a 36-hole
-          // championship is that too, and there a DQ IS for every round.
-          season={tracksPerRound(settingsOf(state.event).attendanceMode as AttendanceMode) ? state.event.name : null}
-        />
-      )}
+          setup lock, since that is when the lock is on. In the room this and the
+          two lists under it are its three folds. */}
+      {!room && ruling && <DisqualifyPanel {...ruling} />}
       {/* WHO WITHDREW (2026-10-09, grid cell T45). Removing a player who has
           already played keeps them as withdrawn — "their results are kept" —
           and then they were on no list on this page: not the field, not the
           waitlist, nowhere. A disqualification has its own line above; a
           withdrawal had none. Their scores and any money still stand.
           And since day-of field changes (PR A), each has Put back. */}
-      <WithdrawnList withdrawn={withdrawn} door={doors.reinstate} />
+      {!room && <WithdrawnList withdrawn={withdrawn} door={doors.reinstate} />}
       {/* WHO CAME AND WENT — the field's lines from the audit log (Ajay,
           2026-09-27). A member who withdraws themselves took the confirmed
           count from 19 to 18 with nothing here saying who or when. */}
-      <div style={{ marginTop: 16 }}>
+      {!room && <div style={{ marginTop: 16 }}>
         <RecentChanges
           title="Recent changes to the field"
           empty="No entries or withdrawals recorded yet."
-          rows={await recentChanges(session.eventId, { only: "field", take: 20 })}
+          rows={changes}
           locale={(await formattingForEvent(session.eventId)).locale}
           showKind={false}
         />
-      </div>
+      </div>}
       <SetupFlowFooter flow={flow} href="/registration" />
     </>
   );

@@ -253,6 +253,8 @@ describe("the fold", () => {
 describe("club members", () => {
   it("NOBODY ON THE ROSTER: says so, offers 'Import members', and the dock has no press for a roster that is not there", async () => {
     await open({ members: [] });
+    expect(said(), "a club's first field comes from its file, so that way is the one drawn").toContain("The file way, as the room hands it in.");
+    pick("add-way", "members");
     expect(said()).toContain("The roster is empty.");
     expect(offered(/Import members/)).toBe(true);
     expect(offered(/^Add all/)).toBe(false);

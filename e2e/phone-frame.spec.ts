@@ -102,11 +102,11 @@ test("she opens More, Back shuts it, goes to a room from it and by a tab, and co
     expect(after, `the room starts ${after}px down`).toBeLessThanOrEqual(ABOVE_A_ROOM);
     if (before !== null) expect(after, `the room starts no higher than it did (${before}px)`).toBeLessThan(before);
 
-    // THE TABS are a set-up event's, and the room she is in is the marked one. One Now line stands over them.
+    // THE TABS are a set-up event's, and the room she is in is the marked one. Entries says what is next in its own foot.
     await expect(tabs(page).getByRole("link")).toHaveText(["Home", "Entries", "Tee times"]);
     await expect(tabs(page).locator('[aria-current="page"]')).toHaveText("Entries");
-    await expect(nowLine(page)).toBeVisible();
-    await expect(nowLine(page)).toHaveCount(1);
+    await expect(page.locator("[data-dock]")).toBeVisible({ timeout: 30_000 });
+    await expect(nowLine(page), "two things say what is next").toHaveCount(0);
 
     // MORE, AND BACK. She is where she was, and the keyboard is on More.
     await live(moreButton(page));
@@ -207,6 +207,9 @@ test("she opens More, Back shuts it, goes to a room from it and by a tab, and co
     await tabs(page).getByRole("link", { name: "Tee times", exact: true }).click();
     await expect(page).toHaveURL(/\/foursomes\?stepper=1&build=1/, { timeout: 30_000 });
     await expect(tabs(page).locator('[aria-current="page"]')).toHaveText("Tee times");
+    // A room with no foot of its own yet: one Now line stands over the tabs.
+    await expect(nowLine(page)).toBeVisible({ timeout: 30_000 });
+    await expect(nowLine(page)).toHaveCount(1);
     await page.locator(".sp-top").getByRole("link", { name: "Up to Home", exact: true }).click();
     await expect(page).toHaveURL(/\/dashboard\?stepper=1&build=1/, { timeout: 30_000 });
     // Said once, in Home's card (K7, H2; it was the stepper's Now box, which is not drawn on the new Home), and not again at the foot.
@@ -231,7 +234,8 @@ test("she publishes by the Now line, and the tabs follow the event: set up, play
     const page = await f.ctx.newPage();
     watchPageErrors(page, errors);
     expect(isLaunched(await f.status()), "CONTROL: the fixture's event is already published").toBe(false);
-    await open(page, "/registration");
+    // Money: a room with no foot of its own yet, so the Now line says what is next.
+    await open(page, "/money");
     await expect(tabs(page).getByRole("link")).toHaveText(["Home", "Entries", "Tee times"]);
     const publish = nowLine(page).getByRole("button", { name: "Publish to players" });
     await expect(publish, "the Now line offers no Publish").toBeVisible({ timeout: 30_000 });

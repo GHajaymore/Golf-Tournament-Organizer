@@ -66,15 +66,15 @@ const PINNED: [label: string, file: string][] = [
   ["Print…", "src/components/teetimes/PrintDoor.tsx"],
   ["Print…", "src/components/boards/CupView.tsx"],
   // Member or guest (the no-email player identity, PR 1): the CSV preview's buttons.
-  ["Download template", "src/components/RegistrationClient.tsx"],
+  ["Download template", "src/components/players/EntryFile.tsx"],
   // Cut A (event-first, 15 Nov): the members list asked for at the draw and offered on Entries.
   ["Import members", "src/components/ImportMembers.tsx"],
   ["Settled by a play-off?", "src/components/FirstPlaceSettle.tsx"],
   ["Add a player", "src/components/ImportMembers.tsx"],
   ["Create tournament", "src/components/CreateFirstTournament.tsx"],
-  ["Make guest", "src/components/RegistrationClient.tsx"],
-  ["Make member", "src/components/RegistrationClient.tsx"],
-  ["Choose another file", "src/components/RegistrationClient.tsx"],
+  ["Make guest", "src/components/players/EntryFile.tsx"],
+  ["Make member", "src/components/players/EntryFile.tsx"],
+  ["Choose another file", "src/components/players/EntryFile.tsx"],
   // A guest's player link panel (J39/J40): its words are the link's one module, drawn by PlayerLinkPanel.
   ["Player link", "src/lib/domain/player-link.ts"],
   ["Show QR", "src/lib/domain/player-link.ts"],

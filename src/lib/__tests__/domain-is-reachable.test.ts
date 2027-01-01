@@ -117,8 +117,8 @@ function uses(source: string, name: string): number {
   for (const _ of src.matchAll(new RegExp(`\\.\\.\\.${name}\\s*[(<]`, "g"))) n += 1;
   for (const _ of src.matchAll(new RegExp(`<${name}[\\s/>]`, "g"))) n += 1;
   for (const _ of src.matchAll(new RegExp(`[{(,=]\\s*${name}\\s*[,})\\]]`, "g"))) n += 1;
-  // `const List = here ? MembersRoom : RosterClient`: one of two components, chosen and then drawn by the name it was given.
-  for (const _ of src.matchAll(new RegExp(`\\?\\s*${name}\\s*:`, "g"))) n += 1;
+  // One of the two a page chooses between, drawn under one name: `const Screen = room ? EntriesRoom : RegistrationClient;`.
+  for (const _ of src.matchAll(new RegExp(`\\?\\s*(?:${name}\\s*:\\s*\\w+|\\w+\\s*:\\s*${name})\\s*;`, "g"))) n += 1;
   return n;
 }
 
@@ -193,13 +193,6 @@ const WAITS_FOR_ROOM: Record<string, ScreenKey> = {
   "components/card/ScoreFigure.tsx:ScoreFigure": "scoreEntry",
   // "3 of 15 groups have started" on Tee times & draw (T1, 28 Dec 2026): the room's state line draws it (T2).
   "lib/domain/sheet-state.ts:groupsStarted": "teeTimes",
-  // The Entries room (S3 of K7): the list, Add players, the Entries line, Customise and the folds, each until E1 mounts them.
-  "components/players/FieldList.tsx:useFieldList": "players",
-  "components/players/AddPlayers.tsx:useAddPlayers": "players",
-  "components/players/EntriesLine.tsx:useEntriesLine": "players",
-  "components/players/EntriesLine.tsx:EntriesLine": "players",
-  "components/players/EntriesCustomise.tsx:EntriesCustomise": "players",
-  "components/players/EntriesFolds.tsx:EntriesFolds": "players",
 };
 
 const KNOWN_DEAD: string[] = [
@@ -352,6 +345,13 @@ describe("the domain is reachable", () => {
     expect(uses("const sent = { points, ...settingsToSend(form, stored) };", "settingsToSend")).toBe(1);
     expect(uses("save(...argsFor(row));", "argsFor")).toBe(1);
     expect(uses("const sent = helper.settingsToSend(form);", "settingsToSend")).toBe(0);
+  });
+
+  it("reads the two screens a page chooses between, and not a type of the same name", () => {
+    const page = "const Screen = room ? EntriesRoom : RegistrationClient;";
+    expect(uses(page, "EntriesRoom")).toBe(1);
+    expect(uses(page, "RegistrationClient")).toBe(1);
+    expect(uses("let screen: EntriesRoom;", "EntriesRoom")).toBe(0);
   });
 
   it("reads a REAL call site that a comment sits on top of", () => {

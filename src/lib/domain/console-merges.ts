@@ -129,7 +129,7 @@ export const ROOMS: Readonly<Record<ScreenKey, { paths: readonly string[]; acces
   home: { paths: ["/dashboard"], access: "dashboard", docks: ["/dashboard"] },
   event: { paths: ["/event"], access: "event", docks: ["/event"] },
   rounds: { paths: ["/stages"], access: "stages", docks: ["/stages"] },
-  players: { paths: ["/registration", "/grouping", "/teams", "/cup"], access: "registration", docks: [] },
+  players: { paths: ["/registration", "/grouping", "/teams", "/cup"], access: "registration", docks: ["/registration"] },
   prizes: { paths: ["/prizes"], access: "prizes", docks: [] },
   teeTimes: { paths: ["/foursomes"], access: "foursomes", docks: [] },
   scoreEntry: { paths: ["/entry"], access: "entry", docks: ["/entry"] },

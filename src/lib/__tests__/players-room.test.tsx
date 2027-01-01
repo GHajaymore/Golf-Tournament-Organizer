@@ -168,7 +168,8 @@ describe("how players get in has ONE home (mounted once)", () => {
     expect(read("src/app/(app)/event/page.tsx")).toContain('howInHere={!shown.has("players")}');
     const entries = read("src/app/(app)/registration/page.tsx");
     expect(entries).toContain("howInHome(room !== null)");
-    expect(entries.match(/<EntriesHowInCard/g)).toHaveLength(1);
+    expect(entries).toMatch(/howIn: howIn === "entries" \? \{/);
+    expect(read("src/components/players/EntriesCustomise.tsx").match(/<EntriesHowInCard/g), "drawn by the room's Customise, from the page's answer").toHaveLength(1);
     const files = (dir: string): string[] =>
       readdirSync(dir).flatMap((n) => {
         const p = join(dir, n);

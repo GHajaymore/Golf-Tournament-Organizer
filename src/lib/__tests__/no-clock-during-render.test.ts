@@ -54,9 +54,9 @@ const ALLOWED: Record<string, { reads: number; why: string }> = {
     reads: 2,
     why: "mount-only state plus its one-minute tick, both inside useEffect; `when` takes the clock as an argument",
   },
-  "src/components/RegistrationClient.tsx": {
+  "src/components/players/PromotedBadge.tsx": {
     reads: 1,
-    why: "mount-only state inside useEffect; PromotedBadge draws nothing until there is a clock",
+    why: "mount-only state inside useEffect; it draws nothing until there is a clock",
   },
   "src/components/GuestWaitingCardView.tsx": {
     reads: 1,

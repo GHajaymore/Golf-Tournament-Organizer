@@ -159,7 +159,8 @@ export function useAddPlayers(input: AddPlayersInput): { saves: Record<string, R
   // The club's golf words: a {cart} is a buggy in Britain.
   const golfWords = useGolfTerms();
   const [open, setOpen] = useState(entered === 0);
-  const [way, setWay] = useState<AddWay>("members");
+  // Nobody on the roster: there is nobody to tick, and a club's first field comes from its file, which fills the roster too.
+  const [way, setWay] = useState<AddWay>(members.length === 0 && input.file ? "file" : "members");
   const [ticks, setTicks] = useState<ReadonlySet<string>>(new Set());
   const [boxes, setBoxes] = useState<NewPlayerBoxes>(NO_NEW_PLAYER);
   const [busy, setBusy] = useState<"whole" | "ticks" | "new" | null>(null);

@@ -1579,5 +1579,9 @@
 {"k":"redesign:members:clubmembers:steps:press the bin to remove a member. it","t":"press the bin to remove a member. it asks first, because their handicap, numbers and notes go too. somebody wh","w":35},
 {"k":"redesign:leaderboard:leaderboardviews:p:on a phone the table fits the screen.","t":"on a phone the table fits the screen. the flight and the holes played stand under each name; a wider screen gi","w":52},
 {"k":"redesign:results:makefinal:steps:press it, then make results final on home,","t":"press it, then make results final on home, which asks and confirms.","w":12},
-{"k":"redesign:results:makefinal:p:from the top, results shows where the results","t":"from the top, results shows where the results stand, the report on one page, the round you are reading and its","w":67}
+{"k":"redesign:results:makefinal:p:from the top, results shows where the results","t":"from the top, results shows where the results stand, the report on one page, the round you are reading and its","w":67},
+{"k":"redesign:players:playersroom:p:entries is one list. press a figure over","t":"entries is one list. press a figure over it, confirmed, waitlist, pending approval or no handicap, to see only","w":40},
+{"k":"redesign:players:playersroom:steps:press change beside a name for everything about","t":"press change beside a name for everything about that player: handicap, email, tees, flight, a guest's player l","w":29},
+{"k":"redesign:players:playersroom:steps:press add players for the three ways in:","t":"press add players for the three ways in: club members, somebody new or from a file.","w":16},
+{"k":"redesign:players:playersroom:steps:press remove several under the list, tick the","t":"press remove several under the list, tick the names, and press the button at the foot. it says who moves in fr","w":36}
 ]
