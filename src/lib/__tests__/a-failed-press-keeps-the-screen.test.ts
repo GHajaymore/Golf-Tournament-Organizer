@@ -239,7 +239,6 @@ const STILL_BARE: Record<string, number> = {
   "src/components/ContestSponsor.tsx": 1,
   "src/components/ContestsClient.tsx": 2,
   "src/components/CourseCardCamera.tsx": 1,
-  "src/components/CourseLibrary.tsx": 8,
   "src/components/CoursePicker.tsx": 3,
   "src/components/CourseSearch.tsx": 4,
   "src/components/CourseSetupPrompt.tsx": 1,
@@ -357,7 +356,7 @@ const STILL_BARE: Record<string, number> = {
   "src/components/rounds/use-round-ctx.tsx": 11,
   "src/components/shell/AccountParts.tsx": 2,
 };
-const STILL_BARE_IN_ALL = 267;
+const STILL_BARE_IN_ALL = 259;
 
 /**
  * Holding a screen a set-up press must never take away: none, ever. Players & scoring's three presses (Save settings through

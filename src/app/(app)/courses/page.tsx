@@ -10,7 +10,7 @@ import { COURSE_KEEPER_WORDS } from "@/lib/domain/course-words";
 import { screensShownFor, keepingPreview } from "@/lib/services/screens-shown";
 import { courseLibraryFor } from "@/lib/services/course-library-view";
 import { organizationAccessFor } from "@/lib/services/org-access";
-import { CourseLibrary } from "@/components/CourseLibrary";
+import { CoursesRoom } from "@/components/club/CoursesRoom";
 import { StandingTees } from "@/components/courses/StandingTees";
 
 /**
@@ -45,9 +45,8 @@ export default async function CoursesPage({
     // The very question the course actions ask (`requireCourseKeeper`), so a control is drawn only
     // for somebody the press would not refuse.
     organizationAccessFor(session.email, organizationId, session.role),
-    prisma.organization.findUnique({ where: { id: organizationId }, select: { kind: true, country: true, communityNoun: true } }),
+    prisma.organization.findUnique({ where: { id: organizationId }, select: { name: true, shortName: true, kind: true, country: true, communityNoun: true } }),
   ]);
-  const section = orgProfile(org?.kind, org?.country, org?.communityNoun).groupLabel;
 
   // Where this person was sent from: a screen of the console named by its own address, never a URL
   // taken from the link. A screen with no name in the menu draws no way back.
@@ -56,8 +55,6 @@ export default async function CoursesPage({
 
   return (
     <>
-      <p className="page-kicker">{section}</p>
-      <h1 className="page-title">Courses</h1>
       {back && backName && backName !== back && (
         <p style={{ margin: "0 0 12px" }}>
           <Link href={back} className="btn btn-ghost">
@@ -71,15 +68,16 @@ export default async function CoursesPage({
           <Link href="/event#courses">Back to {screenName("/event")}</Link>
         </p>
       )}
-      <CourseLibrary
+      {/* The room's card says the club and "Courses" (its h1), and holds the tees the club's events start from under the list. */}
+      <CoursesRoom
+        club={org?.shortName || org?.name || orgProfile(org?.kind, org?.country, org?.communityNoun).groupLabel}
         courses={library.courses}
         canEdit={access.canEdit}
         cardScanAvailable={library.cardScanAvailable}
         homeCourse={library.homeCourseId}
         openCourseId={library.openCourseId}
-        eventPick={false}
+        under={<StandingTees organizationId={organizationId} canEdit={access.canEdit} />}
       />
-      <StandingTees organizationId={organizationId} canEdit={access.canEdit} />
     </>
   );
 }

@@ -138,7 +138,7 @@ export const ROOMS: Readonly<Record<ScreenKey, { paths: readonly string[]; acces
   money: { paths: ["/money"], access: "prizes", docks: [] },
   events: { paths: ["/tournaments"], access: "tournaments", docks: ["/tournaments"] },
   members: { paths: ["/roster", "/member"], access: "roster", docks: ["/roster"] },
-  courses: { paths: ["/courses"], access: "event", docks: [] },
+  courses: { paths: ["/courses"], access: "event", docks: ["/courses"] },
   clubSettings: { paths: ["/organization"], access: "organization", docks: [] },
   // R13: Announcements are a tab of Messages. R0 carried Messages as it is, so this key is the one added since.
   messages: { paths: ["/messages"], access: "messages", docks: ["/messages"] },
