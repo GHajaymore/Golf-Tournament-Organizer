@@ -50,6 +50,21 @@
 [data-look="card"] .r-board > :is(.c-facts, .r-more) {
   margin: 14px -14px 0;
 }
+/* The console's type floor is 13, and at 13 "Advancing" needs half a phone: two facts across there. */
+[data-look="card"] .r-board .c-facts .c-lab {
+  font-size: 13px;
+}
+@container (max-width: 479px) {
+  [data-look="card"] .r-board .c-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  [data-look="card"] .r-board .c-facts > div:nth-child(odd) {
+    border-left: 0;
+  }
+  [data-look="card"] .r-board .c-facts > div:nth-child(n + 3) {
+    border-top: 1px solid var(--color-rule);
+  }
+}
 [data-look="card"] .r-board .r-more-rows {
   padding: 14px;
 }
