@@ -729,13 +729,14 @@ export async function addFieldToRoster(): Promise<{
       select: {
         id: true, name: true, email: true, phone: true, memberId: true,
         ghin: true, homeClub: true, gender: true, preferredTee: true,
-        handicap: true, handicapType: true, handicapSource: true, standing: true,
+        handicap: true, handicapType: true, handicapSource: true, standing: true, status: true,
       },
     }),
     prisma.member.findMany({ where: { organizationId }, select: MEMBER_HELD }),
   ]);
 
-  const todo = unlinkedPlayers(players, members);
+  // The confirmed entries only, which is who the button counted (`roster/page.tsx`): nobody waiting or withdrawn joins the club by it.
+  const todo = unlinkedPlayers(players.filter((p) => p.status === "confirmed"), members);
   // Never onto a member who already has an entry in this event, as the entry list has it: he keeps his own index, and the
   // entry is left as it is and named.
   const taken = membersAlreadyIn(players, members);
