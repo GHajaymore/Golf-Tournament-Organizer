@@ -185,7 +185,7 @@ const REDESIGN_BASELINE = "e2e/a11y-redesign-baseline.json";
 const REDESIGN_ROOMS = [
   { name: "HOME", path: "/dashboard", wearsTheCard: true },
   { name: "ENTRY", path: "/entry", wearsTheCard: false },
-  { name: "BOARD", path: "/leaderboard", wearsTheCard: false },
+  { name: "BOARD", path: "/leaderboard", wearsTheCard: true },
   { name: "MONEY", path: "/money", wearsTheCard: false },
 ] as const;
 const GROUNDS_UNDER_AXE = ["dark", "light"] as const;

@@ -131,7 +131,7 @@ export default async function LeaderboardViewsPage({
 
   const next = await eventNextFor(loaded.event.id, loaded.today);
   return (
-    <div data-leaderboard-screen="" style={{ minWidth: 0 }}>
+    <div data-leaderboard-screen="" style={{ minWidth: 0, margin: "0 -14px", padding: "0 14px" }}>
       <BoardRoom
         kicker={asked === "week" ? "League" : "Play"}
         title={asked === "bracket" ? bracketScreenName(true) : asked === "week" && week ? [week.label, week.date].filter(Boolean).join(", ") : screenName("/leaderboard")}

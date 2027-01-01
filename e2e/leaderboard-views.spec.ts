@@ -327,7 +327,12 @@ test.describe("@redesign the view menu on the leaderboard", () => {
 
       // ── a card comes in while she reads ──
       await expect(board.region().locator(".r-dock .c-primary"), "the room has one filled button, the event's job").toHaveCount(1);
-      await expect(board.region().locator(".btn-primary:visible"), "a second filled button").toHaveCount(0);
+      const filled = await desk.evaluate(() => {
+        const ground = (el: Element) => getComputedStyle(el).backgroundColor;
+        const press = document.querySelector(".r-dock .c-primary")!;
+        return [...document.querySelectorAll("[data-leaderboard-screen] .btn-primary")].filter((el) => ground(el) === ground(press)).length;
+      });
+      expect(filled, "a second filled button").toBe(0);
       const top = async () => [await board.tab("Bracket").boundingBox(), await board.region().locator("thead").boundingBox()].map((b) => Math.round(b!.y));
       const before = await top();
       await returnCard(event.id, stages[0].id, players[2].id);
