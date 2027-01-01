@@ -147,8 +147,7 @@ test("desk B publishes the saved sheet while desk A has a new draw open: A's Sav
     await test.step("before anybody publishes, the player's phone is on Round 1 and has nothing of Round 2", async () => {
       await mine.goto(`/me?bust=${Date.now()}`);
       await expect(mine.getByRole("heading", { level: 1, name: /Round 1/ }), "the page has not drawn, or is not Round 1").toBeVisible({ timeout: 30_000 });
-      const body = mine.locator("body");
-      await expect(body).not.toContainText(R2_TIME);
+      await expect(mine.locator("body")).not.toContainText(R2_TIME);
     });
 
     await test.step("desk B publishes the saved sheet as it stands, and the player is shown their time", async () => {
