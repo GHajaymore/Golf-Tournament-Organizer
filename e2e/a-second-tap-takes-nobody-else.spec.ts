@@ -604,6 +604,8 @@ test("a player's score pad, hole after hole as fast as the pad takes a key, on a
   const key = (strokes: number) => page.getByRole("group", { name: "Score for hole 1", exact: true }).getByRole("button", { name: new RegExp(`^${strokes}\\s*\\D`) });
   await expect(page.getByLabel("Strokes on hole 1", { exact: true }), "CONTROL: the card is not on the 1st with its pad").toBeEnabled({ timeout: 30_000 });
   await live(key(CARD_PARS[0]));
+  // On a phone 568 high the keys stand under the bar at the foot until the page is moved, as a scorer moves it.
+  await page.evaluate(() => document.querySelector('[role="group"][aria-label="Score for hole 1"]')?.scrollIntoView({ block: "center" }));
   // The keys stand round par, so a spot is the same number over par on every hole.
   const parKey = await middleOf(key(CARD_PARS[0]));
   const bogeyKey = await middleOf(key(CARD_PARS[0] + 1));
