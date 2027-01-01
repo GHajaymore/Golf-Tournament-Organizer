@@ -355,7 +355,7 @@ test("on the day of play Suspend play stands clear of the event's name, and its 
   }
 });
 
-test("the foot of Home and of Rounds & formats meets the tabs, at the top of the page and at its end", async ({ browser, baseURL }, testInfo) => {
+test("the foot of Home and of Rounds & formats meets the tabs, at the top of its card and at its end", async ({ browser, baseURL }, testInfo) => {
   test.skip(testInfo.project.name === "desktop", "the phone's frame: the desktop's is console-frame.spec.ts");
   test.setTimeout(120_000);
   const f = await statusFixture(browser, baseURL, testInfo, { family: "pframefoot", ...twoDays(clubToday(ZONE), 3) });
@@ -373,7 +373,13 @@ test("the foot of Home and of Rounds & formats meets the tabs, at the top of the
       const meets = (where: string) =>
         expect.poll(gap, { message: `${path}, ${where}: the foot does not stand on the tabs` }).toBeLessThanOrEqual(1);
       await meets("at the top");
-      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      // THE CARD'S END, not the page's: until the old Home is taken down it stands under the card, and the foot leaves with its card.
+      await page.evaluate(() => {
+        const foot = document.querySelector("main .r-dock")!;
+        let card = foot.parentElement!;
+        while (getComputedStyle(card).display === "contents") card = card.parentElement!;
+        window.scrollTo(0, card.getBoundingClientRect().bottom + window.scrollY - window.innerHeight);
+      });
       await meets("at the end");
     }
   } finally {

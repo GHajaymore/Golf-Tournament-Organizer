@@ -95,6 +95,17 @@ describe("the player chosen", () => {
     expect(drawn.now!.cards).toEqual({ ada: [null, null, null] });
   });
 
+  it("another player's scores not saved yet are still said by his name while no card is open", async () => {
+    screen = await pressable(entry("r1", FIELD));
+    choose("cal");
+    act(() => drawn.now!.onSet("cal", 0, 6));
+    choose("ben");
+    expect(screen.text(), "CONTROL: said while a card is open").toMatch(/zz-Cal[^.]*not saved yet|not saved yet[^.]*zz-Cal/i);
+    show(entry("r1", FIELD.filter((p) => p.id !== "ben")));
+    expect(drawn.now).toBeNull();
+    expect(screen.text()).toMatch(/zz-Cal[^.]*not saved yet|not saved yet[^.]*zz-Cal/i);
+  });
+
   it("CONTROL: nobody is left in the field: the way to add somebody, as before", async () => {
     screen = await pressable(entry("r1", []));
     expect(screen.text()).toContain("No confirmed players yet");
