@@ -1,9 +1,10 @@
 "use client";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "@/components/RoomLink";
 import dynamic from "next/dynamic";
 import { PanelLoading, orNeedsSignal } from "./LazyPanel";
 import { DistanceUnitProvider } from "./DistanceUnitProvider";
+import { usePickedBeforeLive } from "./usePickedBeforeLive";
 import { ScoreEntryClient, type EntryMatch } from "@/components/ScoreEntryClient";
 import { StrokePlayEntry } from "@/components/StrokePlayEntry";
 import type { CardBrand } from "@/components/ScorecardTable";
@@ -279,6 +280,9 @@ export function EntryModes({
    */
   const [opened] = useState(scoresShown);
   const [roundIdx, setRoundIdx] = useState(activeIndex);
+  const roundPicker = usePickedBeforeLive(String(roundIdx), (i) => setRoundIdx(Number(i)), (v) => rounds.some((_, i) => String(i) === v));
+  /** The player somebody chose, so that another round opens on him and not on the first of the field. */
+  const lastPlayer = useRef("");
   const round = rounds[roundIdx] ?? rounds[0];
   /**
    * S5b: THE DOM FOLLOWS WHAT IS SHOWN, ONCE. CSS `order` draws the tools after the card on a phone from
@@ -408,7 +412,7 @@ export function EntryModes({
             {!casual && !bracket && !inSides && !cupRound && (
               <div className="seg" role="radiogroup" aria-label="How to enter the scores">
                 <label className="seg-opt">
-                  <input type="radio" name="entrytop" checked={mode === "match"} onChange={() => setMode("match")} />
+                  <input type="radio" name="entrytop" checked={mode === "match"} onChange={() => { setMode("match"); setAsked(null); }} />
                   Match by match
                 </label>
                 <label className="seg-opt">
@@ -571,11 +575,15 @@ export function EntryModes({
           <h1 className="page-title" style={{ minWidth: 0 }}>Score entry</h1>
           {rounds.length > 1 && !sessionNav && (
             <select
+              ref={roundPicker}
               className="input"
               style={{ width: "auto", minWidth: 0, flex: "0 1 auto", maxWidth: "70%" }}
               aria-label="Round to enter scores for"
               value={roundIdx}
-              onChange={(e) => setRoundIdx(parseInt(e.target.value, 10))}
+              onChange={(e) => {
+                setRoundIdx(parseInt(e.target.value, 10));
+                setAsked(null);
+              }}
             >
               {rounds.map((r, i) => (
                 <option key={r.stageId} value={i}>{r.label}</option>
@@ -696,6 +704,7 @@ export function EntryModes({
           holes={round.stroke.holes}
           stageId={round.stroke.stageId}
           asked={asked?.stageId === round.stageId ? asked : null}
+          lastPlayer={lastPlayer}
           cardsByPlayer={round.stroke.cardsByPlayer}
           writeNoByPlayer={round.stroke.writeNoByPlayer}
           roundOver={round.stroke.over === true}
