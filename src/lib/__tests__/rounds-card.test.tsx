@@ -56,6 +56,7 @@ import { COMPLETED, MEDAL, ROUNDS_LOCK, round, roundsProps, stagesOf, type Seed 
 import { aPageNextOpened } from "./next-history";
 import { act, isShut, pressable } from "./pressable";
 import { unnamedControls } from "./unnamed-controls";
+import { withoutTags } from "./without-tags";
 
 /**
  * ROUNDS & FORMATS IN THE NEW LOOK (RD-08): the rounds and their conditions of play on one card, one Change each, one line open at a
@@ -483,7 +484,7 @@ describe("what the old cards said and this card says too (the frame's correction
     for (const option of holes) expect(option, "a length is offered that would be refused").toContain('disabled=""');
     expect(holes.filter((o) => o.includes('checked=""')).map((o) => /value="(\d+)"/.exec(o)?.[1]), "it does not read the round's own length").toEqual(["18"]);
     const said = out.slice(out.indexOf(">", door) + 1, out.indexOf("</p>", door));
-    expect(said.replace(/<[^>]+>/g, ""), "the rounds rule's own sentence, whole").toBe(why);
+    expect(withoutTags(said), "the rounds rule's own sentence, whole").toBe(why);
     expect(out.slice(out.lastIndexOf("<p", door), door), "a reason is said politely: it is not a refusal").toContain('role="status"');
     expect(said).toMatch(/<a[^>]*href="\/entry\?round=r2"[^>]*>Score entry<\/a>/);
     // CONTROL: a round with no scores has its Holes to choose, and no reason.

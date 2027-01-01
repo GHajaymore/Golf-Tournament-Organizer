@@ -10,6 +10,7 @@ import { LAUNCH_WORDS } from "@/lib/domain/launch-words";
 import { publishLines, type PublishLine, type PublishLineFacts, type PublishStopped } from "@/lib/domain/publish-lines";
 import { publishToPlayers, type PublishRound } from "@/lib/domain/publish-to-players";
 import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
+import { withoutTags } from "./without-tags";
 
 vi.mock("@/app/actions/tournament", () => ({ publishToPlayers: async () => ({ ok: true }) }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }), usePathname: () => "/", useSearchParams: () => new URLSearchParams() }));
@@ -59,10 +60,10 @@ const lookOf = (lines: readonly PublishLine[] = LINES, stopped: PublishStopped |
 const clean = (html: string) => html.replace(/<!-- -->/g, "");
 /** The box without the sheet it sends beside itself: a class named in a rule is not a class drawn. */
 const drawn = (html: string) => clean(html).replace(/<style>[\s\S]*?<\/style>/g, "");
-const presses = (html: string) => [...html.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/g)].map((m) => m[1].replace(/<[^>]+>/g, "").trim());
+const presses = (html: string) => [...html.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/g)].map((m) => withoutTags(m[1]).trim());
 const count = (html: string, part: string) => html.split(part).length - 1;
 /** What a screen reader is told an element says: its text, tags taken out. */
-const saidBy = (html: string, id: string) => (html.match(new RegExp(`id="${id}"[^>]*>([\\s\\S]*?)</(?:h2|div)>`))?.[1] ?? "").replace(/<[^>]+>/g, "");
+const saidBy = (html: string, id: string) => withoutTags(html.match(new RegExp(`id="${id}"[^>]*>([\\s\\S]*?)</(?:h2|div)>`))?.[1] ?? "");
 
 const publishBox = (over: Partial<ComponentProps<typeof LaunchConfirm>> = {}) =>
   renderToStaticMarkup(<LaunchConfirm summary={SUMMARY} launchOpen={OPEN} lists={LISTS} onClose={() => {}} {...over} />);
@@ -201,7 +202,7 @@ const FACTS: PublishLineFacts = {
   launch: { enabled: true, refusal: null, wayOut: null },
 };
 const boxOf = (facts: PublishLineFacts) => drawn(publishBox({ look: { Box: PublishBoxLook, ...publishLines(facts) } }));
-const lineRows = (html: string) => [...html.matchAll(/<div class="bx-line[^"]*"[^>]*><dt>([\s\S]*?)<\/dt><dd>([\s\S]*?)<\/dd>/g)].map((m) => [m[1].replace(/<[^>]+>/g, "").trim(), m[2]]);
+const lineRows = (html: string) => [...html.matchAll(/<div class="bx-line[^"]*"[^>]*><dt>([\s\S]*?)<\/dt><dd>([\s\S]*?)<\/dd>/g)].map((m) => [withoutTags(m[1]).trim(), m[2]]);
 
 describe("the Publish box draws the rule's six lines (the design's check 6)", () => {
   const html = boxOf(FACTS);
@@ -359,7 +360,7 @@ const EVERY_TEN = "Round 1, from 8:00 AM, every 10 minutes";
 
 /** What is on the Tee times screen under the box: Round 1's changes with somebody left out, all placed, another round's, or nothing. */
 type Screen = "left out" | "all placed" | "another round" | "nothing";
-const said = (html: string) => html.replace(/<[^>]+>/g, "").replace(/&#x27;/g, "'").replace(/&amp;/g, "&");
+const said = (html: string) => withoutTags(html).replace(/&#x27;/g, "'").replace(/&amp;/g, "&");
 const partOf = (html: string, mark: string) => [...html.matchAll(new RegExp(`<p [^>]*${mark}[^>]*>([\\s\\S]*?)</p>`, "g"))].map((m) => said(m[1]));
 const timesOf = (html: string) => {
   const line = html.match(/data-box-line="times"><dt>[\s\S]*?<\/dt><dd>([\s\S]*?)<\/dd>/);
