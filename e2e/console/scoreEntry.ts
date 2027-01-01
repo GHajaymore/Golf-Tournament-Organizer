@@ -1,15 +1,16 @@
 import { expect } from "@playwright/test";
 import type { Browser, Locator, Page, TestInfo } from "@playwright/test";
-import { openFold, openScreen, SCREENS_BUILT } from "./index";
+import { openScreen, SCREENS_BUILT } from "./index";
+import { live } from "../live";
 import { prisma, makeClub, dropClub, makeEvent, returnCard, signIn, addDays, dayIn, type Club } from "../rounds-fixture";
 
 /**
- * THE REDESIGNED "SCORE ENTRY" SCREEN, AS A PERSON USES IT (R12): the section that closes a round and sets its scoring window,
- * under the cards. Opens at its building address (`?stepper=1&build=1`) and finds each part by its role or its words, never by
- * a position. A spec that ports to the new screen asks this object, so the screen's markup changes in one place.
+ * THE REDESIGNED "SCORE ENTRY" SCREEN, AS A PERSON USES IT: the card under the scores that closes a round ("Check cards & close", S8).
+ * Opens at its building address (`?stepper=1&build=1`) and finds each part by its role or its words, never by a position. A spec
+ * asks this object, so the screen's markup changes in one place.
  *
- * On a phone the section is folded unless a card is still to come: `openClose()` opens it the way a person taps its line (the
- * kit's `openFold`) and returns the section, and a spec finds every control INSIDE what it returns, never from `page`.
+ * The card has no fold: `openClose()` waits until it is drawn and takes a press, and returns it, and a spec finds every control INSIDE
+ * what it returns, never from `page`. Its presses are in its foot (`foot`): the one that closes, or the question's two answers.
  */
 export class ScoreEntryPage {
   constructor(readonly page: Page) {}
@@ -24,30 +25,79 @@ export class ScoreEntryPage {
     await this.page.getByRole("heading", { level: 1, name: "Score entry" }).waitFor({ state: "visible" });
   }
 
-  /** The close section, by its anchor. */
+  /** The card, by its anchor: what Home's "Close Round 1" opens the screen at. */
   closeSection(): Locator {
-    return this.page.locator('[data-section="close-round"]');
+    return this.page.locator("#close-round");
   }
 
-  /** The section's folded line (the button that opens or folds it). */
+  /** How the round stands, in the card's own sentence: "3 of 4 cards returned. 1 to come.", "Round 1 is closed. …". */
   closeLine(): Locator {
-    return this.closeSection().getByRole("button").first();
+    return this.closeSection().locator(".cc-state");
   }
 
-  /** Opens the section a phone folds, and returns it. */
+  /** The card, once it is drawn and takes a press. Asked again after a reload. */
   async openClose(): Promise<Locator> {
-    await openFold(this.closeLine());
-    return this.closeSection();
+    const section = this.closeSection();
+    await expect(section).toBeVisible({ timeout: 20_000 });
+    await live(section.getByRole("button").first(), "the card that closes the round");
+    return section;
   }
 
-  /** One missing player's line, inside the open section. */
-  missingLine(section: Locator, playerId: string): Locator {
-    return section.locator(`[data-missing-card="${playerId}"]`);
+  /** The line of a player, a side or a match the round still waits for, by its name: pressed, it opens. */
+  missingLine(section: Locator, name: string): Locator {
+    return section.locator("[data-check-line]").filter({ hasText: name });
   }
 
-  /** The tick that closes the round, inside the open section. */
-  finishedTick(section: Locator): Locator {
-    return section.getByRole("checkbox", { name: /This round is finished/ });
+  private foot(section: Locator): Locator {
+    return section.locator("[data-dock]");
+  }
+
+  /** The press that closes the round, whatever it waits for: "Close Round 1", "… without them", "… now", "… and make the cut". */
+  closePress(section: Locator): Locator {
+    return this.foot(section).getByRole("button", { name: /^Close (?!.* anyway$)/ });
+  }
+
+  /** "Reopen Round 1": drawn only while the round is closed, so it is also how the card says the close is kept. */
+  reopenPress(section: Locator): Locator {
+    return section.getByRole("button", { name: /^Reopen / });
+  }
+
+  /** The server's one question, in the card, over its two answers. */
+  question(section: Locator): Locator {
+    return section.getByRole("group", { name: "Before you close it" });
+  }
+
+  /** The question's yes, "Close Round 1 anyway". */
+  closeAnyway(section: Locator): Locator {
+    return this.foot(section).getByRole("button", { name: /^Close .* anyway$/ });
+  }
+
+  /** The question's no: nothing is sent, and the round stays open. */
+  cancel(section: Locator): Locator {
+    return this.foot(section).getByRole("button", { name: "Cancel", exact: true });
+  }
+
+  /** Opens "Scoring window", the card's last line, which stands shut. */
+  async openWindow(section: Locator): Promise<void> {
+    await section.getByRole("button", { name: "Change Scoring window" }).click();
+  }
+
+  /** Closes a round that is asked about nothing, and waits until the card says it is kept. */
+  async closeRound(section: Locator): Promise<void> {
+    await this.closePress(section).click();
+    await this.expectClosed(section);
+  }
+
+  /** Kept by the server: the card is drawn from the stored round. */
+  async expectClosed(section: Locator): Promise<void> {
+    await expect(this.reopenPress(section), "the round did not close").toBeVisible({ timeout: 20_000 });
+    await expect(this.closeLine()).toContainText("is closed");
+    await expect(this.question(section), "the question stayed after the round closed").toHaveCount(0);
+  }
+
+  async expectOpen(section: Locator): Promise<void> {
+    await expect(this.closePress(section), "the card does not offer to close the round").toBeVisible({ timeout: 20_000 });
+    await expect(this.reopenPress(section)).toHaveCount(0);
   }
 }
 
@@ -158,9 +208,4 @@ export async function lapseTheClub(day: ScoreEntryDay): Promise<void> {
     },
   });
   await prisma.event.update({ where: { id: day.eventId }, data: { archivedAt: lapsedAt } });
-}
-
-/** The kept answer of a press, asserted after a fresh load (a spec's `reload()` then this). */
-export async function expectClosedRound(screen: ScoreEntryPage, label: string): Promise<void> {
-  await expect(screen.closeLine()).toContainText(`${label} is closed`);
 }

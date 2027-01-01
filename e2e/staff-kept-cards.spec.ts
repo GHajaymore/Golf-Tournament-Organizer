@@ -209,7 +209,7 @@ test("CONTROL: a medal the players keep draws the card's buttons, and no club-ke
 
 /**
  * @redesign: THE CLUB KEEPS A CARD, THEN CLOSES THE ROUND WHERE THE CARDS ARE (R12). Staff enter the missing player's card on
- * Score entry, the screen is opened again, and the round is closed from the section under the cards, with the question about a
+ * Score entry, the screen is opened again, and the round is closed from the card under the scores, with the question about a
  * card nobody has approved asked and answered where the press was. The round then reads closed after a reload. Which card the
  * fixture leaves out is read from the fixture (`missing`); whether the question comes is read from the stored card's status,
  * never assumed. Service workers blocked. Memory: one context, one page, about 150 MB.
@@ -238,25 +238,25 @@ test.describe("@redesign the club keeps a card and closes the round on Score ent
       await page.getByRole("button", { name: /^Save scorecard/ }).click();
       await expect(page.getByText(/Saved/).first()).toBeVisible({ timeout: 20_000 });
 
-      // Opened again: the card is in, so nobody is owed one.
+      // Opened again: the card is there, and waits for a signature, for the club typed it in.
       await screen.open(day.round1);
-      await expect(screen.closeLine()).toContainText("Cards are in");
       const section = await screen.openClose();
-      await expect(screen.missingLine(section, day.missing.id)).toHaveCount(0);
+      await expect(screen.closeLine()).toHaveText("3 of 4 cards returned. 1 to come.");
+      await expect(screen.missingLine(section, day.missing.name)).toContainText("18 holes in, not signed yet");
 
-      await screen.finishedTick(section).click();
+      await screen.closePress(section).click();
       // A card nobody has approved is ASKED about, naming whose; the answer is given where the question is.
       const stored = await fixturePrisma.scorecard.findFirstOrThrow({ where: { stageId: day.round1, playerId: day.missing.id }, select: { status: true } });
       // A card typed in by the club is stored as entered, not approved, so the question comes: a fixed step, not a branch.
       expect(stored.status, "a staff-entered card is stored as entered").toBe("entered");
-      await section.getByRole("button", { name: "Close anyway" }).click();
-      await expect(screen.finishedTick(section)).toBeChecked();
+      await expect(screen.question(section)).toContainText(day.missing.name);
+      await screen.closeAnyway(section).click();
+      await screen.expectClosed(section);
 
       await page.reload();
       await page.getByRole("heading", { level: 1, name: "Score entry" }).waitFor({ state: "visible" });
       await expect(screen.closeLine()).toContainText("Round 1 is closed");
-      const again = await screen.openClose();
-      await expect(screen.finishedTick(again)).toBeChecked();
+      await screen.expectClosed(await screen.openClose());
     });
   });
 });

@@ -764,7 +764,7 @@ const wordForWord = (sentence: string) =>
 const ASKED_FIRST = "Finishing a round asks about unsaved typing first: the Golf ruling of 22 Dec, Q3 row B10, not built";
 
 test.describe("N-C2C, finishing the round: the device that holds unsaved typing asks first", () => {
-  test("RED: a helper has typed two players' cards and not saved them, and ticks “This round is finished” on the same device: asked first; Go to Score entry keeps them; Finish without them finishes the round, and the typing is said once when the card is opened again", async ({ browser, baseURL }, testInfo) => {
+  test("RED: a helper has typed two players' cards and not saved them, and closes the round on the same device: asked first; Go to Score entry keeps them; Finish without them finishes the round, and the typing is said once when the card is opened again", async ({ browser, baseURL }, testInfo) => {
     walked(testInfo.project.name);
     test.setTimeout(240_000);
     const [p1, p2] = people.medal;
@@ -791,14 +791,13 @@ test.describe("N-C2C, finishing the round: the device that holds unsaved typing 
       const notSaved = page.locator("[data-not-saved]");
       await expect(notSaved, "CONTROL: the typing is not said to be unsaved").toContainText(waiting, { timeout: 20_000 });
 
-      const tick = () => screen.finishedTick(screen.closeSection());
+      const closes = () => screen.closePress(screen.closeSection());
       const asked = page.getByText(ask);
       const goThere = page.getByRole("button", { name: "Go to Score entry", exact: true });
       const without = page.getByRole("button", { name: "Finish without them", exact: true });
 
       await screen.openClose();
-      await live(tick(), "the finished tick");
-      await tick().click();
+      await closes().click();
       // Parked: said just before the step that is wrong today, so a CONTROL that fails is still a red row. The day it passes, take this out.
       test.fail(true, ASKED_FIRST);
       await expect(asked.first(), "the round was finished over unsaved typing on this device without a word").toBeVisible({ timeout: 20_000 });
@@ -815,19 +814,18 @@ test.describe("N-C2C, finishing the round: the device that holds unsaved typing 
       expect(await closedAt(), "Go to Score entry finished the round").toBeNull();
 
       // Asked again, and this time: Finish without them.
-      await screen.openClose();
-      await live(tick(), "the finished tick");
-      await expect(tick(), "CONTROL: the round is not open on the screen").not.toBeChecked();
-      await tick().click();
+      await screen.expectOpen(await screen.openClose());
+      await closes().click();
       await expect(asked.first(), "asked once, and not the second time").toBeVisible({ timeout: 20_000 });
       await without.click();
-      // The club's own question about closing (`RoundCloseAsk`) is not this one: if the page asks it, it is answered as asked.
-      const clubAsks = page.getByRole("group", { name: "Close the round anyway?" });
+      // The club's own question about closing is not this one: if the page asks it, it is answered as asked.
+      const section = screen.closeSection();
+      const clubAsks = screen.question(section);
       await expect
-        .poll(async () => (await tick().isChecked()) || (await clubAsks.isVisible()), { timeout: 30_000, message: "Finish without them did not finish the round" })
+        .poll(async () => (await screen.reopenPress(section).isVisible()) || (await clubAsks.isVisible()), { timeout: 30_000, message: "Finish without them did not finish the round" })
         .toBe(true);
-      if (await clubAsks.isVisible()) await clubAsks.getByRole("button", { name: "Close anyway" }).click();
-      await expect(tick(), "the round is not shown finished").toBeChecked({ timeout: 20_000 });
+      if (await clubAsks.isVisible()) await screen.closeAnyway(section).click();
+      await screen.expectClosed(section);
       await expect.poll(closedAt, { timeout: 20_000, message: "Finish without them did not finish the round at the club" }).not.toBeNull();
       expect(await strokesOf("scorecard", ids.closeRound, p1.id), "Finish without them sent the typing").toEqual([]);
 

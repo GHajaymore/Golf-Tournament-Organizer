@@ -42,6 +42,8 @@ beforeEach(() => {
   push.mockReset();
   setRoundClosed.mockReset();
   removeSignup.mockReset();
+  // A link drawn on the page asks the browser when it is idle (`next/link`), by this name.
+  vi.stubGlobal("self", globalThis);
   vi.stubGlobal("dispatchEvent", (e: CustomEvent) => (asked.push(e.detail), !heard));
 });
 afterEach(() => {
@@ -125,6 +127,13 @@ describe("the yes carries the sentence it answers", () => {
     expect(setRoundClosed.mock.calls[0].slice(0, 2)).toEqual(["r1", false]);
     expect(drawn.text()).toContain("Round 1 is open again.");
   });
+
+  it("a press that has only just come takes nothing: the yes tapped twice closes the round and does not reopen it", async () => {
+    drawn = await pressable(onScoreEntry());
+    drawn.show(onScoreEntry({ closed: true }));
+    await press("Reopen Round 1");
+    expect(setRoundClosed).not.toHaveBeenCalled();
+  });
 });
 
 describe("a line opens what it names", () => {
@@ -185,6 +194,13 @@ describe("what stands where", () => {
     };
     const order = ["Zz Bo", "Scoring window", "What closing does", "Close Round 1 without them"].map(at);
     expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
+
+  it("the scoring window is one shut line that says the day it follows", () => {
+    const says = (scoringWindow: Parameters<typeof onScoreEntry>[1]) => renderToStaticMarkup(onScoreEntry({}, scoringWindow)).replace(/<[^>]+>/g, " ");
+    expect(says({ scoringWindow: { deadline: "2026-10-12" } })).toMatch(/Follows the date · .*Oct/);
+    expect(says({})).toContain("Open, with no date");
+    expect(says({ scoringWindow: { deadline: "2026-10-12", override: false } })).toContain("Kept open");
   });
 
   it("closed, or with only the window to offer, the foot says what the event does next, for the frame does not", () => {

@@ -5,11 +5,11 @@ import { prisma } from "./rounds-fixture";
 import { expectButtonInsideTheEdge, LONG_NAMES } from "./overflow";
 
 /**
- * @redesign: CLOSING A ROUND WHERE THE CARDS ARE (R12). On the redesigned Score entry the round's close section holds the cards
- * still to come (each with the two answers, No card returned and Withdrew), the tick that closes the round and the scoring window.
+ * @redesign: CLOSING A ROUND WHERE THE CARDS ARE (R12). On the redesigned Score entry the card under the scores lists the cards
+ * still to come (a player with none opens in place, with Enter his card and Withdrew), closes the round and holds the scoring window.
  * Every press here writes and is then seen after a RELOAD, on a fresh load of the same screen:
  *
- *   - the tick closes Round 1 with a player's card missing, and the round reads closed afterwards;
+ *   - Round 1 is closed with a player's card missing, the question naming who and what it costs, and the round reads closed afterwards;
  *   - Withdrew (asked twice) takes the player off the list, kept after a reload;
  *   - the scoring window: a play-by date of yesterday AT THE CLUB reads Closed whatever the server's own day is, and Keep it open
  *     is kept.
@@ -39,21 +39,21 @@ test.describe("@redesign closing a round where the cards are", () => {
     await withScoreEntry(browser, baseURL!, testInfo, day, async (screen, page) => {
       const section = await screen.openClose();
       // The fixture's missing player is listed with the board's own answer, and the players who returned a card are not.
-      const line = screen.missingLine(section, day.missing.id);
-      await expect(line).toContainText(day.missing.name);
-      await expect(line).toContainText("No card returned: Round 1");
-      for (const p of day.returned) await expect(screen.missingLine(section, p.id)).toHaveCount(0);
+      await expect(screen.closeLine()).toHaveText("3 of 4 cards returned. 1 to come.");
+      await expect(screen.missingLine(section, day.missing.name)).toContainText("No card yet");
+      for (const p of day.returned) await expect(screen.missingLine(section, p.name)).toHaveCount(0);
 
-      await screen.finishedTick(section).click();
-      // The tick is the server's answer: it is drawn from the stored round, so it holds only once the close is kept.
-      await expect(screen.finishedTick(section)).toBeChecked();
+      await screen.closePress(section).click();
+      await expect(screen.question(section)).toHaveText(`${day.missing.name} has no card for Round 1, so that player will have no place in it. Close Round 1 anyway?`);
+      await screen.closeAnyway(section).click();
+      await screen.expectClosed(section);
 
       await page.reload();
       await page.getByRole("heading", { level: 1, name: "Score entry" }).waitFor({ state: "visible" });
       await expect(screen.closeLine()).toContainText("Round 1 is closed");
       const again = await screen.openClose();
-      await expect(screen.finishedTick(again)).toBeChecked();
-      await expect(screen.missingLine(again, day.missing.id)).toHaveCount(0);
+      await screen.expectClosed(again);
+      await expect(screen.missingLine(again, day.missing.name)).toHaveCount(0);
     });
   });
 
@@ -61,18 +61,21 @@ test.describe("@redesign closing a round where the cards are", () => {
     test.setTimeout(120_000);
     await withScoreEntry(browser, baseURL!, testInfo, day, async (screen, page) => {
       const section = await screen.openClose();
-      const line = screen.missingLine(section, day.missing.id);
-      await line.getByRole("button", { name: "Withdrew" }).click();
+      const line = screen.missingLine(section, day.missing.name);
+      // The line opens in place, with what may be done about a card that is not back.
+      await line.getByRole("button", { name: day.missing.name }).click();
+      await expect(line.getByRole("button", { name: `Enter ${day.missing.name}’s card` })).toBeVisible();
+      await line.getByRole("button", { name: "Withdrew", exact: true }).click();
       // The first press only arms it: the line is still there, with the other half of the pair.
       await expect(line).toBeVisible();
       await line.getByRole("button", { name: `Yes, ${day.missing.name} withdrew` }).click();
-      await expect(screen.missingLine(section, day.missing.id)).toHaveCount(0);
+      await expect(screen.missingLine(section, day.missing.name)).toHaveCount(0);
 
       await page.reload();
       await page.getByRole("heading", { level: 1, name: "Score entry" }).waitFor({ state: "visible" });
-      await expect(screen.closeLine()).toContainText("Cards are in");
       const again = await screen.openClose();
-      await expect(screen.missingLine(again, day.missing.id)).toHaveCount(0);
+      await expect(screen.closeLine()).toHaveText("3 of 3 cards returned.");
+      await expect(screen.closePress(again), "every card is back and Close Round 1 is not the filled press").toHaveClass(/c-primary/);
       await expect(again).not.toContainText(day.missing.name);
     });
   });
@@ -81,6 +84,7 @@ test.describe("@redesign closing a round where the cards are", () => {
     test.setTimeout(120_000);
     await withScoreEntry(browser, baseURL!, testInfo, day, async (screen, page) => {
       const section = await screen.openClose();
+      await screen.openWindow(section);
       // The fixture's own words: Round 1's play-by date is yesterday in the club's zone, so the window is shut by the date.
       await expect(section).toContainText("Closed — the deadline has passed");
       await section.getByRole("button", { name: "Keep it open" }).click();
@@ -96,6 +100,7 @@ test.describe("@redesign closing a round where the cards are", () => {
       await page.reload();
       await page.getByRole("heading", { level: 1, name: "Score entry" }).waitFor({ state: "visible" });
       const again = await screen.openClose();
+      await screen.openWindow(again);
       await expect(again).toContainText("Extended past the deadline");
       await expect(again.getByRole("button", { name: "Keep it open" })).toBeDisabled();
     });
@@ -142,7 +147,8 @@ test("the second press that withdraws a player with a long name stays on a scree
       testInfo,
       day,
       async (screen, page) => {
-        const line = screen.missingLine(await screen.openClose(), day.missing.id);
+        const line = screen.missingLine(await screen.openClose(), name);
+        await line.getByRole("button", { name }).click();
         const first = line.getByRole("button", { name: "Withdrew", exact: true });
         await first.click();
         await expect(line.getByRole("button", { name: `Yes, ${name} withdrew` }), "the first press did not ask").toBeVisible();

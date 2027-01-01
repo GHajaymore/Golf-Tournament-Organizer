@@ -282,9 +282,10 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
     const cutField = await strokeCutField(session.eventId, round.id);
     return cardsReturned(state.confirmed.filter((p) => !cutField || cutField.has(p.id)).map((p) => ({ id: p.id, name: p.name })), cardsOf(round.id), out);
   };
-  const playersOf = (m: (typeof state.matches)[number]) => [m.playerAId, m.playerBId].map((id) => state.players.find((p) => p.id === id)?.name ?? "—");
+  type OwnMatch = (typeof state.matches)[number];
+  const playersOf = (m: OwnMatch) => [m.playerAId, m.playerBId].map((id) => state.players.find((p) => p.id === id)?.name ?? "—");
   /** `sidesOf`: a match's two sides by name, from the branch that knows them. `card`: false where the round has no course, so none is drawn. */
-  const closingFor = async (sidesOf: (m: (typeof state.matches)[number]) => string[] = playersOf, card = true): Promise<ReactNode> => {
+  const closingFor = async (sidesOf: (m: OwnMatch) => string[] = playersOf, card = true): Promise<ReactNode> => {
     if (!shown.has("scoreEntry") || !isStaff || casualRound) return null;
     const next = await eventNextFor(session.eventId, state.today);
     const dock = next && dockFor(next, { isAdmin: session.viewRole === "admin", shut: shutTo({ steps: [], job: next.job }, session.viewRole) });

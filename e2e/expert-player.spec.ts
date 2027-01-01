@@ -123,35 +123,33 @@ async function openPrizes(desk: Page, stageId: string) {
   await expect(desk.getByRole("heading", { level: 1, name: "Prizes & side games" }), "the Prizes screen has not drawn").toBeVisible({ timeout: 30_000 });
 }
 
-/** The close tick on Score entry, as the secretary presses it, answering the one question if it is asked. */
+/** Closing the round on Score entry, as the secretary does it, answering the one question if it is asked. */
 async function closeRound(desk: Page, stageId: string): Promise<string> {
   const screen = new ScoreEntryPage(desk);
   await screen.open(stageId);
   const section = await screen.openClose();
-  // The last certified card may already have closed the round (the fold read "Round 1 is closed" when the tick failed); a
-  // press on a ticked box REOPENS it, so the press is made only on a round still open.
+  // The last certified card may already have closed the round (the card then offers only to reopen it), so the press is
+  // made only on a round still open.
   const already = (await prisma.stage.findUniqueOrThrow({ where: { id: stageId }, select: { closedAt: true } })).closedAt !== null;
   if (already) return "closed before the tick";
-  await screen.finishedTick(section).click();
+  await screen.closePress(section).click();
   await expect
     .poll(
       async () => {
         const shut = async () => (await prisma.stage.findUniqueOrThrow({ where: { id: stageId }, select: { closedAt: true } })).closedAt !== null;
         if (await shut()) return true;
-        const ask = section.getByRole("group", { name: "Close the round anyway?" });
         // A short press: a question that has gone by the time it is pressed must not hold the poll for the whole wait.
-        if (await ask.count()) await ask.getByRole("button", { name: "Close anyway" }).click({ timeout: 5_000 }).catch(() => {});
+        if (await screen.question(section).count()) await screen.closeAnyway(section).click({ timeout: 5_000 }).catch(() => {});
         return shut();
       },
-      { timeout: 120_000, message: "the close tick did not close the round in two minutes" },
+      { timeout: 120_000, message: "the press did not close the round in two minutes" },
     )
     .toBe(true)
     .catch(async (e) => {
       const mine = await prisma.stage.findUnique({ where: { id: stageId }, select: { eventId: true } });
       const all = mine ? await prisma.stage.findMany({ where: { eventId: mine.eventId }, select: { id: true, closedAt: true } }) : [];
-      const ticked = await screen.finishedTick(section).isChecked().catch(() => "?");
       throw new Error(
-        `${e}\nTHE CLOSE SECTION SAYS: ${flat(await section.innerText().catch(() => "?"))}\nTICK CHECKED: ${ticked}; ASKED FOR ${stageId}; STAGES: ${JSON.stringify(all)}; URL ${desk.url()}`,
+        `${e}\nTHE CLOSE CARD SAYS: ${flat(await section.innerText().catch(() => "?"))}\nASKED FOR ${stageId}; STAGES: ${JSON.stringify(all)}; URL ${desk.url()}`,
       );
     });
   return "closed by the tick";

@@ -244,8 +244,8 @@ test("on the free plan, a yes to one question does not answer another that came 
 
 /**
  * @redesign: CLOSING ASKS FIRST, ON THE REDESIGNED SCORE ENTRY (R12). The question the dashboard asks about a round nobody played
- * is asked of a CARD nobody has signed off when the round is closed from the section under the cards, and is answered where it is
- * asked: Keep it open leaves the round open (after a RELOAD too), Close anyway closes it (and a reload reads it closed). The
+ * is asked of a CARD nobody has signed off when the round is closed from the card under the scores, and is answered where it is
+ * asked: Cancel leaves the round open (after a RELOAD too), Close Round 1 anyway closes it (and a reload reads it closed). The
  * fixture's three returned cards are left unapproved on purpose (`cardStatus`), so the question is the one under test.
  * Service workers blocked. Memory: one context, one page, about 150 MB.
  */
@@ -259,28 +259,26 @@ test.describe("@redesign closing a round asks about a card nobody has approved, 
     await dropScoreEntryDay(REDESIGN_MARK);
   });
 
-  test("Keep it open leaves the round open, and Close anyway closes it, each seen after a reload", async ({ browser, baseURL }, testInfo) => {
+  test("Cancel leaves the round open, and Close Round 1 anyway closes it, each seen after a reload", async ({ browser, baseURL }, testInfo) => {
     test.setTimeout(150_000);
     await withScoreEntry(browser, baseURL!, testInfo, day, async (screen, page) => {
       const section = await screen.openClose();
-      await screen.finishedTick(section).click();
-      // The question, first, in the machine's words, beside the tick; nothing is closed yet.
-      await expect(section).toContainText("Close Round 1 anyway?");
-      await expect(section.getByRole("button", { name: "Close anyway" })).toBeVisible();
-      const ask = section.getByRole("group", { name: "Close the round anyway?" });
-      await ask.getByRole("button", { name: "Keep it open" }).click();
-      await expect(section.getByRole("button", { name: "Close anyway" })).toHaveCount(0);
+      await screen.closePress(section).click();
+      // The question, first, in the machine's words, over its two answers; nothing is closed yet.
+      await expect(screen.question(section)).toContainText("Close Round 1 anyway?");
+      await expect(screen.closeAnyway(section)).toBeVisible();
+      await screen.cancel(section).click();
+      await expect(screen.question(section)).toHaveCount(0);
 
       await page.reload();
       await page.getByRole("heading", { level: 1, name: "Score entry" }).waitFor({ state: "visible" });
-      await expect(screen.closeLine()).not.toContainText("is closed");
       const again = await screen.openClose();
-      await expect(screen.finishedTick(again)).not.toBeChecked();
+      await screen.expectOpen(again);
 
       // Now the other answer.
-      await screen.finishedTick(again).click();
-      await again.getByRole("button", { name: "Close anyway" }).click();
-      await expect(screen.finishedTick(again)).toBeChecked();
+      await screen.closePress(again).click();
+      await screen.closeAnyway(again).click();
+      await screen.expectClosed(again);
 
       await page.reload();
       await page.getByRole("heading", { level: 1, name: "Score entry" }).waitFor({ state: "visible" });

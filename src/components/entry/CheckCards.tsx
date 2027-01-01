@@ -12,6 +12,9 @@ import { RoomCard, RoomWithNoRows, useRoom, type Room, type RowSave } from "@/co
 import { RoomState, type LinkOut } from "@/components/room/RoomState";
 import { SetupRow } from "@/components/room/SetupRow";
 import { inWords, useAction } from "@/components/useAction";
+import { useJustChanged } from "@/components/room/useJustChanged";
+import { useFormatting } from "@/components/CurrencyProvider";
+import { shortDate } from "@/lib/domain/round-dates";
 import { useKeepingPreview } from "@/lib/use-keeping-preview";
 import { CHANGED_WHILE_READING, type CheckCards as Check, type CheckLine, type CheckPress } from "@/lib/domain/check-cards";
 import type { EventDock } from "@/lib/domain/event-rows";
@@ -69,6 +72,10 @@ function CloseCard({ stageId, label, check, withdrawDoor, withdrewWords, scoring
   const [asked, setAsked] = useState<{ question: string; changed: boolean } | null>(null);
   const [refused, setRefused] = useState<{ says: string; wayOut: LinkOut | null } | null>(null);
   const { dock } = check;
+  const { locale } = useFormatting();
+  const { deadline, override } = scoringWindow;
+  /** A press that has just come takes nothing for a second: a second tap on the yes must not reopen the round, nor one on Reopen close it. */
+  const quiet = useJustChanged((check.reopen ?? dock?.second)?.label ?? "");
 
   const send = (room: Room, closed: boolean, agreed = "") =>
     startTransition(async () => {
@@ -108,7 +115,7 @@ function CloseCard({ stageId, label, check, withdrawDoor, withdrewWords, scoring
         <Dock
           line={dock ? { says: dock.says, waiting: dock.waiting } : next.line}
           press={filled ? { label: filled.label, busy, onPress: act(filled) } : dock ? null : next.press}
-          second={dock?.second && <Second press={dock.second.label} busy={busy} onPress={act(dock.second)} />}
+          second={dock?.second && <Second press={dock.second.label} busy={busy} quiet={quiet} onPress={act(dock.second)} />}
           refused={refused?.says}
           refusedWayOut={refused?.wayOut}
         />
@@ -120,7 +127,7 @@ function CloseCard({ stageId, label, check, withdrawDoor, withdrewWords, scoring
       <SetupRow
         id="window"
         label="Scoring window"
-        value={scoringWindow.override === null ? (scoringWindow.deadline ? "Follows the date" : "Open, with no date") : scoringWindow.override ? "Closed early" : "Kept open"}
+        value={override === null ? (deadline ? `Follows the date · ${shortDate(deadline, locale)}` : "Open, with no date") : override ? "Closed early" : "Kept open"}
         mark={null}
         dflt={null}
         asks={false}
@@ -134,26 +141,28 @@ function CloseCard({ stageId, label, check, withdrawDoor, withdrewWords, scoring
           {check.whatClosingDoes}
         </details>
       )}
-      {check.reopen && <Reopen press={check.reopen.label} busy={busy} onPress={act(check.reopen)} />}
+      {check.reopen && <Reopen press={check.reopen.label} busy={busy} quiet={quiet} onPress={act(check.reopen)} />}
       {asked && <Question {...asked} />}
     </RoomCard>
   );
 }
 
-function Second({ press, busy, onPress }: { press: string; busy: string | null; onPress: (room: Room) => void }) {
+function Second({ press, busy, quiet, onPress }: { press: string; busy: string | null; quiet: boolean; onPress: (room: Room) => void }) {
   const room = useRoom();
+  const waits = busy !== null || quiet;
   return (
-    <button type="button" className="r-second cc-second" aria-disabled={busy ? true : undefined} aria-busy={busy ? true : undefined} onClick={() => !busy && onPress(room)}>
+    <button type="button" className="r-second cc-second" aria-disabled={waits || undefined} aria-busy={busy ? true : undefined} onClick={() => !waits && onPress(room)}>
       {busy ?? press}
     </button>
   );
 }
 
-function Reopen({ press, busy, onPress }: Parameters<typeof Second>[0]) {
+function Reopen({ press, busy, quiet, onPress }: Parameters<typeof Second>[0]) {
   const room = useRoom();
+  const waits = busy !== null || quiet;
   return (
     <div className="r-quiet">
-      <button type="button" className="r-press" aria-disabled={busy ? true : undefined} onClick={() => !busy && onPress(room)}>
+      <button type="button" className="r-press" aria-disabled={waits || undefined} onClick={() => !waits && onPress(room)}>
         {busy ?? press}
       </button>
     </div>

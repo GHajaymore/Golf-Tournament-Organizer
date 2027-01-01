@@ -84,10 +84,8 @@ test.describe("@redesign Close Round 1 on the card and on What's next", () => {
       await page.getByRole("heading", { level: 1, name: "Score entry" }).waitFor({ state: "visible" });
       expect(new URL(page.url()).searchParams.get("round"), "the press opened another round").toBe(stageId);
       const section = await screen.openClose();
-      await expect(screen.finishedTick(section)).not.toBeChecked();
-      await screen.finishedTick(section).click();
-      await expect(screen.finishedTick(section)).toBeChecked();
-      await expect.poll(() => closedAt(stageId), { message: "the tick did not close the round" }).not.toBeNull();
+      await screen.closeRound(section);
+      await expect.poll(() => closedAt(stageId), { message: "the press did not close the round" }).not.toBeNull();
 
       // Seen again on a fresh load of the home: the round is closed and the card no longer offers to close it.
       await page.goto(consoleUrl("/dashboard", "build"));

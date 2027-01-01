@@ -24,6 +24,7 @@
     "src/components/RegistrationClient.tsx",
     "src/components/RosterClient.tsx",
     "src/components/create/CreateEventLazy.tsx",
+    "src/components/entry/lazy.tsx",
     "src/components/event/EventDetails.tsx",
     "src/components/messages/MessagesRoom.tsx",
     "src/components/players/AddPlayers.tsx",
