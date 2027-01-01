@@ -715,9 +715,10 @@ export default async function FoursomesPage({
       if (!isStaff || (await archiveRefusalFor(session.eventId)) !== null) return null;
       const event = await eventNextFor(session.eventId, state.today);
       const dock = await boardDock(session, event);
-      const to = dock?.press ? relocate({ href: dock.press.href, job: event?.job.key, role: session.viewRole, roundId: event?.job.roundId ?? undefined }, shown) : "";
+      const press = dock?.press && "href" in dock.press ? dock.press : null;
+      const to = press ? relocate({ href: press.href, job: event?.job.key, role: session.viewRole, roundId: event?.job.roundId ?? undefined }, shown) : "";
       // A press to the sheet that is open here would do nothing.
-      return { line: dock?.line ?? null, press: dock?.press && !(to.startsWith("/foursomes") && to.includes(stage.id)) ? { label: dock.press.label, href: to } : null };
+      return { line: dock?.line ?? null, press: press && !(to.startsWith("/foursomes") && to.includes(stage.id)) ? { label: press.label, href: to } : null };
     })();
     const times = sheetTimes(sheetState);
     return (
