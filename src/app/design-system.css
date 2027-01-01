@@ -917,6 +917,11 @@ textarea.input { min-height: 90px; resize: vertical; }
   color: var(--color-bg);
 }
 
+/* Room for the longest of several lines (`data-room`), so one that changes moves nothing under it. */
+.keeps-room { display: grid; }
+.keeps-room > * { grid-area: 1 / 1; min-width: 0; }
+.keeps-room > [data-room]::after { content: attr(data-room); visibility: hidden; }
+
 /* The score pad (StrokePad, C2a): eight cells, one press a score. The edge is half the text
    colour because it has to be found in full sun (3:1 at the least; the divider was 1.4), and the
    pressed key is filled, not tinted. Worked out in score-pad.test.tsx. The gap is 8px, and 6 at
