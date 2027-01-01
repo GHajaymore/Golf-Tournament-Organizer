@@ -779,7 +779,7 @@ const holesOn = (strokes: string): (number | null)[] => {
 };
 
 /** A season's points round takes nobody's place: the points it was worth are already not there (`closingWords`). */
-const costsNothing = (event: Event, stage: { format: string; scoringBasis: string }) => isStablefordRound(stage.scoringBasis, stage.format) && !everyRoundCounts(event);
+function costsNothing(event: Event, stage: { format: string; scoringBasis: string }) { return isStablefordRound(stage.scoringBasis, stage.format) && !everyRoundCounts(event); }
 
 /**
  * THE SAME FOR A ROUND PLAYED IN SIDES ON CARDS (Golf's ruling 4, 1 Jan 2027): a side with no hole on its card (Rule 23.2b: one card for
