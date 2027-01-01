@@ -80,8 +80,6 @@ export async function publishLinesFor(a: {
   // The first round the field plays, as the box's own "draw saved first" reads it (`publishSayingsFor`): one round, one answer.
   const r1 = told.facts.rounds.find((r) => r.playing) ?? null;
   const stage = r1 ? state.stages.find((s) => s.id === r1.id) : undefined;
-  const saved = r1 && r1.teeSheetSaved !== null ? parseTeeSheet(stage?.teeSheet ?? "") : null;
-  const played = saved && r1 ? teeSheetAsPlayed(saved, (await sheetFieldFor(a.eventId, r1.id)).ids).groups : [];
   return publishLines(
     publishLineFacts({
       stops: a.stops,
