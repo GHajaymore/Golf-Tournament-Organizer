@@ -31,8 +31,8 @@ import { contestLine, type ContestState } from "@/lib/domain/money-layout";
 import { disqualifiedWinnerWords } from "@/lib/domain/confirm-again";
 import { NOTHING_SEEN, stakeSeenAs, type StakeSeen } from "@/lib/domain/game-press";
 import { endingWithTheDrawn, hasLeftName, stakeKeptName, takeOutWords, winGoesTooWords, type PotPress, type StakeKept } from "@/lib/domain/who-is-in";
-import { askedToJoin, GAME_IS_SETTLED, TICK_IN_LINE } from "@/lib/domain/pot-entry";
-import { TickIn } from "./TickIn";
+import { GAME_IS_SETTLED } from "@/lib/domain/pot-entry";
+import { AskedToJoin } from "./TickIn";
 import { useSaveQueue } from "./useSaveQueue";
 import { useTypedBoxes } from "./useTypedBoxes";
 import { SeenLine } from "./SeenLine";
@@ -68,6 +68,9 @@ const DERIVED_ROWS: Array<{ kind: string; label: string; help: string }> = [
 const MATCH_ONLY = new Set(["nassau", "match"]);
 /** A bet between the two sides of each match — never a pot somebody is in or out of. */
 const betweenSides = (kind: string) => MATCH_ONLY.has(kind);
+/** Who asked to join, as `AskedToJoin` reads them, and its box on these cards. */
+const askersOf = (pending: ReadonlyArray<{ playerId: string; name: string }>) => pending.map((p) => ({ id: p.playerId, name: p.name }));
+const ASKED = { marginTop: 8, padding: "8px 10px", borderRadius: "var(--radius-md)", background: "color-mix(in srgb, var(--color-accent) 8%, transparent)" };
 
 /**
  * Closest to the pin, long drive, and whatever else the first tee invented.
@@ -271,26 +274,7 @@ function ContestCard({
           handed the money over. Shown first, because collecting from
           these people is the job — and their stake is NOT in the pot
           above until it is taken. */}
-      {c.pending.length > 0 && (
-        <div
-          style={{
-            marginTop: 8,
-            padding: "8px 10px",
-            borderRadius: "var(--radius-md)",
-            background: "color-mix(in srgb, var(--color-accent) 8%, transparent)",
-          }}
-        >
-          <span className="card-kicker">{askedToJoin(c.pending.length)}</span>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
-            {c.pending.map((p) => (
-              <TickIn key={p.playerId} name={p.name} disabled={pending} onClick={() => run(() => confirmContestEntry(c.id, p.playerId, true))} />
-            ))}
-          </div>
-          <p className="text-muted" style={{ fontSize: 13, margin: "8px 0 0", lineHeight: 1.5 }}>
-            {TICK_IN_LINE}
-          </p>
-        </div>
-      )}
+      <AskedToJoin asking={askersOf(c.pending)} inGame={c.entrantIds} disabled={pending} onTick={(id) => run(() => confirmContestEntry(c.id, id, true))} style={ASKED} />
 
       {/* Who paid in. */}
       <div style={{ marginTop: 8 }}>
@@ -942,25 +926,8 @@ function RoundGames({
                   nobody, and every loser was charged all the same. */}
               {on && game && !betweenSides(row.kind) && modeToggle("sideGame", game.id, game.entryMode)}
 
-              {on && game && !betweenSides(row.kind) && game.pending.length > 0 && (
-                <div
-                  style={{
-                    marginTop: 8,
-                    padding: "8px 10px",
-                    borderRadius: "var(--radius-md)",
-                    background: "color-mix(in srgb, var(--color-accent) 8%, transparent)",
-                  }}
-                >
-                  <span className="card-kicker">{askedToJoin(game.pending.length)}</span>
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
-                    {game.pending.map((p) => (
-                      <TickIn key={p.playerId} name={p.name} disabled={pending || game.begun} onClick={() => run(() => confirmSideGameEntry(game.id, p.playerId, true))} />
-                    ))}
-                  </div>
-                  <p className="text-muted" style={{ fontSize: 13, margin: "8px 0 0", lineHeight: 1.5 }}>
-                    {TICK_IN_LINE}
-                  </p>
-                </div>
+              {on && game && !betweenSides(row.kind) && (
+                <AskedToJoin key={game.id} asking={askersOf(game.pending)} inGame={game.entrantIds} disabled={pending || game.begun} onTick={(id) => run(() => confirmSideGameEntry(game.id, id, true))} style={ASKED} />
               )}
 
               {on && (

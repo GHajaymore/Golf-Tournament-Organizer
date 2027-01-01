@@ -220,4 +220,6 @@ export const POT_MODE_HELP: Record<PotEntryMode, string> = {
  */
 export const askedToJoin = (n: number): string => `Asked to join (${n})`;
 export const tickIn = (name: string): string => `Tick in ${name}`;
+/** What stands in that control's place once he is in. Shorter than it, always: the place keeps its width. */
+export const isInNow = (name: string): string => `${name} is in`;
 export const TICK_IN_LINE = "They are not in the game until you tick them in.";
