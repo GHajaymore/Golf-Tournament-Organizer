@@ -2,7 +2,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Dock } from "../room/Dock";
 import { RoomCard } from "../room/RoomCard";
-import { MessagesDock, type DockWork } from "./messages-dock";
+import { MessagesDock, type DockWork } from "../messages-dock";
 import "../card/card.css";
 import "../room/room.css";
 

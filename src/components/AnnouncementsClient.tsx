@@ -6,7 +6,7 @@ import { postRefusalFor, refusalAfterEdit, type AnnouncementField } from "@/lib/
 import { ConfirmButton } from "./ConfirmButton";
 import { SaveState, useSaveStatus } from "./SaveState";
 import { Icon } from "./Icon";
-import { answered, MessagesDock, useMessagesDock } from "./messages/messages-dock";
+import { answered, MessagesDock, useMessagesDock } from "./messages-dock";
 
 export interface AnnouncementRow {
   id: string;

@@ -17,7 +17,7 @@ import { messageAudience } from "@/lib/domain/message-audience";
 import { formatMonthDayAt } from "@/lib/domain/locale";
 import { Icon } from "./Icon";
 import { MoreInfo } from "./MoreInfo";
-import { answered, MessagesDock, useMessagesDock } from "./messages/messages-dock";
+import { answered, MessagesDock, useMessagesDock } from "./messages-dock";
 
 /**
  * The messages screen.

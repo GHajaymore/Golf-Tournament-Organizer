@@ -25,6 +25,7 @@
     "src/components/RosterClient.tsx",
     "src/components/create/CreateEventLazy.tsx",
     "src/components/event/EventDetails.tsx",
+    "src/components/messages/MessagesRoom.tsx",
     "src/components/print-face.ts",
     "src/components/rounds/RoundsCard.tsx",
     "src/components/shell/ConsoleFrameLazy.tsx",

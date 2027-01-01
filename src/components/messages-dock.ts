@@ -1,8 +1,8 @@
 "use client";
 import { createContext, useContext, useLayoutEffect } from "react";
 import { inWords, type PressFailure, type PressSays } from "@/lib/press-in-words";
-import type { DockLine, DockPress } from "../room/Dock";
-import type { RowSave } from "../room/RoomCard";
+import type { DockLine, DockPress } from "./room/Dock";
+import type { RowSave } from "./room/RoomCard";
 
 /**
  * THE MESSAGES ROOM'S DOCK, AS ITS PARTS SEE IT (page 77). The conversations, the composer and the notice form hand their one press up
