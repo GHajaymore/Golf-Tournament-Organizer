@@ -202,7 +202,7 @@ test("Clear does not come up to the hand as Save them now is pressed and goes", 
   const again = page.getByRole("button", { name: "Save them now", exact: true });
   await live(again);
   await settled(saves);
-  await again.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - innerHeight * 0.4));
+  await page.evaluate((top) => window.scrollBy(0, top - innerHeight * 0.4), (await middleOf(again)).y);
   await page.waitForTimeout(250);
   const y = async () => Math.round((await middleOf(clearButton(page))).y);
   const before = await y();
