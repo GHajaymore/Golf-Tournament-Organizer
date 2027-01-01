@@ -1,0 +1,47 @@
+[
+ {
+  "what": "tee times: Publish asks nothing",
+  "file": "src/components/FoursomeMaker.tsx",
+  "from": "onPress: () => (newDraw ? setConfirmPublish(true) : setConfirmPublishSaved(true)) },",
+  "to": "onPress: () => (newDraw ? persist(true) : publishSaved()) },",
+  "spec": "e2e/organizer-teesheet.spec.ts",
+  "grep": "a draw is saved unseen, then published after one question",
+  "project": "phone"
+ },
+ {
+  "what": "tee times: Save sheet shows it to the players",
+  "file": "src/components/FoursomeMaker.tsx",
+  "from": "() => { setAtWork(\"save\"); persist(false); })",
+  "to": "() => { setAtWork(\"save\"); persist(true); })",
+  "spec": "e2e/organizer-teesheet.spec.ts",
+  "grep": "a draw is saved unseen, then published after one question",
+  "project": "phone"
+ },
+ {
+  "what": "tee times: a sheet players have is offered to them again",
+  "file": "src/components/FoursomeMaker.tsx",
+  "from": "if (!savedDraw || saveState.published) return {};",
+  "to": "if (!savedDraw) return {};",
+  "spec": "e2e/organizer-teesheet.spec.ts",
+  "grep": "a draw is saved unseen, then published after one question",
+  "project": "phone"
+ },
+ {
+  "what": "tee times: a refused Save is not said in the foot",
+  "file": "src/components/FoursomeMaker.tsx",
+  "from": "press: { label: \"Save changes\", busy: movePending ? \"Saving…\" : null, problem: moveError || null, onPress: saveMoves },",
+  "to": "press: { label: \"Save changes\", busy: movePending ? \"Saving…\" : null, problem: null, onPress: saveMoves },",
+  "unit": [
+   "src/lib/__tests__/tee-sheet-move-refusal-is-brought-into-view.test.ts"
+  ]
+ },
+ {
+  "what": "tee times: a foot where nobody may press anything",
+  "file": "src/components/teetimes/TeeTimesRoom.tsx",
+  "from": "            next && (",
+  "to": "            (next ?? { line: null, press: null }) && (",
+  "unit": [
+   "src/lib/__tests__/tee-times-screen.render.test.tsx"
+  ]
+ }
+]
