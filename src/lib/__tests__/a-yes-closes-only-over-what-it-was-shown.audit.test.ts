@@ -159,7 +159,8 @@ describe("who owes a card, and what its absence costs", () => {
     await prisma.player.update({ where: { id: id.Gus }, data: { status: "withdrawn" } });
     const counted = (await setRoundClosed(stageId, true)).error;
     // Cat, Dot, Eve and Fay.
-    expect(counted).toBe("4 players have no card for Round 1, so those players will have no place in it. Close Round 1 anyway?");
+    // Marked out week by week, so the round is called a week, here as on every screen.
+    expect(counted).toBe("4 players have no card for Week 1, so those players will have no place in it. Close Week 1 anyway?");
   }, 120_000);
 
   it("where the next round is cut out of this one, it costs the cut", async () => {
