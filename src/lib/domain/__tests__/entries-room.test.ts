@@ -47,7 +47,7 @@ describe("several removed together", () => {
   const ask = (over: Partial<Parameters<typeof removeQuestion>[0]>) => removeQuestion({ names: ["Zz Ann", "Zz Bo"], freeing: 2, confirmed: 60, waiting: 5, capacity: 60, ...over });
   it("says who moves in before the press: as many as places come free, no more than wait, and nobody while the field is still over", () => {
     expect(ask({})).toContain("Remove 2 players? 2 places will be free, so the first 2 on the waiting list move in and are emailed.");
-    expect(ask({ waiting: 1 })).toContain("1 place will be free, so the first on the waiting list moves in and is emailed.");
+    expect(ask({ waiting: 1 }), "two places come free though one person waits").toContain("2 places will be free, so the first on the waiting list moves in and is emailed.");
     expect(ask({ confirmed: 62 }), "62 less 2 is a full field").toContain("Remove 2 players from this tournament?");
     expect(ask({ confirmed: 61 }), "61 less 2 leaves one place").toContain("1 place will be free");
     expect(ask({ names: ["Zz Ann"], freeing: 0 })).toContain("Remove Zz Ann from this tournament?");

@@ -1560,5 +1560,9 @@
 {"k":"redesign:rounds:rounds:p:a course whose card nobody has checked is","t":"a course whose card nobody has checked is said on this screen, with the way to check it. it stops nothing: che","w":37},
 {"k":"redesign:rounds:rounds:p:close round 1, wherever you press it, opens","t":"close round 1, wherever you press it, opens the line that closes that round, on that round, even when a later ","w":52},
 {"k":"redesign:rounds:rounds:p:where rounds have no day yet, the days","t":"where rounds have no day yet, the days line says how many and gives them all one at once: the first day and ho","w":41},
-{"k":"guide:wrongscore:steps:it asks first, because prizes already given on","t":"it asks first, because prizes already given on these scores are taken back. press reopen the card. the card st","w":26}
+{"k":"guide:wrongscore:steps:it asks first, because prizes already given on","t":"it asks first, because prizes already given on these scores are taken back. press reopen the card. the card st","w":26},
+{"k":"redesign:players:playersroom:p:entries is one list. press a figure over","t":"entries is one list. press a figure over it, confirmed, waitlist, pending approval or no handicap, to see only","w":40},
+{"k":"redesign:players:playersroom:steps:press change beside a name for everything about","t":"press change beside a name for everything about that player: handicap, email, tees, flight, a guest's player l","w":29},
+{"k":"redesign:players:playersroom:steps:press add players for the three ways in:","t":"press add players for the three ways in: club members, somebody new or from a file.","w":16},
+{"k":"redesign:players:playersroom:steps:press remove several under the list, tick the","t":"press remove several under the list, tick the names, and press the button at the foot. it says who moves in fr","w":36}
 ]

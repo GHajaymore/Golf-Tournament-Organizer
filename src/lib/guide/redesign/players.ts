@@ -34,6 +34,18 @@ export const PLAYERS_GUIDE: GuideVariant = {
         },
         {
           kind: "p",
+          text: "**Entries** is one list. Press a figure over it, **Confirmed**, **Waitlist**, **Pending approval** or **No handicap**, to see only those players, and press it again for everybody. The one filled button at the foot is the next thing to do.",
+        },
+        {
+          kind: "steps",
+          items: [
+            "Press **Change** beside a name for everything about that player: handicap, email, tees, flight, a guest's player link, and taking them out. **Save player** at the foot saves it.",
+            "Press **Add players** for the three ways in: **Club members**, **Somebody new** or **From a file**.",
+            "Press **Remove several** under the list, tick the names, and press the button at the foot. It says who moves in from the waiting list before anybody goes. It is there until the tournament is published.",
+          ],
+        },
+        {
+          kind: "p",
           text: "Each tab can be shut by itself. Once the tournament has begun, the tab says why at the top, once, and shows the correction button where one is allowed. A refusal is said beside the button you pressed.",
         },
       ],

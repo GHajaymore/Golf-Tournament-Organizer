@@ -218,6 +218,8 @@ test.describe("@redesign players", () => {
       await signIn(context, baseURL!, club, event.id);
       const room = new PlayersPage(page);
       await room.open("Entries");
+      // Behind Customise in the room: nobody has to answer it.
+      await openDisclosure(room.customise());
       const signInGroup = page.getByRole("group", { name: "How players sign in" });
       await expect(signInGroup, "Entries does not draw how players sign in").toBeVisible();
       await pressRadio(signInGroup.getByRole("radio", { name: "Either email or access code" }));
@@ -228,6 +230,7 @@ test.describe("@redesign players", () => {
       await expect(save, "the save was not answered").toHaveText(/Saved/, { timeout: 20_000 });
       await page.reload();
       await expect(room.current()).toHaveText("Entries");
+      await openDisclosure(room.customise());
       await expect(
         page.getByRole("group", { name: "How players sign in" }).getByRole("radio", { name: "Either email or access code" }),
         "the choice did not survive a reload",

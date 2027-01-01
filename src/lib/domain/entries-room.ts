@@ -44,12 +44,8 @@ export const removeButton = (n: number): string => (n === 0 ? "Remove players" :
 export function removeQuestion({ names, freeing, confirmed, waiting, capacity }: { names: readonly string[]; freeing: number; confirmed: number; waiting: number; capacity: number }): string {
   const places = capacity <= 0 ? freeing : Math.max(0, Math.min(freeing, capacity - (confirmed - freeing)));
   const moving = Math.min(places, waiting);
-  const whoMoves =
-    moving === 0
-      ? ""
-      : moving === 1
-        ? "1 place will be free, so the first on the waiting list moves in and is emailed."
-        : `${moving} places will be free, so the first ${moving} on the waiting list move in and are emailed.`;
+  const free = places === 1 ? "1 place will be free" : `${places} places will be free`;
+  const whoMoves = moving === 0 ? "" : `${free}, so ${moving === 1 ? "the first on the waiting list moves in and is emailed" : `the first ${moving} on the waiting list move in and are emailed`}.`;
   return `Remove ${names.length === 1 ? names[0] : `${names.length} players`}${whoMoves ? `? ${whoMoves}` : " from this tournament?"}\n\nAnyone who has already played is withdrawn instead, so their results stay.`;
 }
 
