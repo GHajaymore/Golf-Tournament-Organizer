@@ -15,7 +15,8 @@ import "../room/room.css";
  */
 export function CoursesRoom({ club, under, ...list }: Omit<ComponentProps<typeof CourseLibrary>, "room" | "eventPick"> & { club: string; under: ReactNode }) {
   const room = ({ totals, line, blocked, press, cancel, children }: CourseParts) => {
-    const says = blocked ? BLOCKED_LINE : line;
+    // The look-up and Paste a card have no line to save: the foot holds Cancel alone.
+    const says = blocked && press ? BLOCKED_LINE : blocked && cancel ? "Press Cancel first." : line;
     return (
       // As wide as the Dock, which runs to the edge of a phone past the card.
       <div data-courses-screen="" style={{ margin: "0 -14px", padding: "0 14px" }}>

@@ -306,7 +306,8 @@ describe("what could move under a finger (section 6)", () => {
     await press(button("Add a course", dock()));
     await press(change("zz Heath Park"));
     expect(there((n) => n.props.className === "r-course-open"), "a course opened beside the look-up, where the foot says no refusal").toHaveLength(0);
-    expect(dock().textContent).toContain(BLOCKED_LINE);
+    expect(dock().textContent).toContain("Press Cancel first.");
+    expect(dock().textContent, "there is no line to save").not.toContain(BLOCKED_LINE);
     expect(home().props.disabled, "the home course can be changed beside the look-up, where the foot says no refusal").toBe(true);
     await press(button("Paste a card"));
     await press(change("zz Heath Park"));
