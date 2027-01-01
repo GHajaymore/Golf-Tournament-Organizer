@@ -6,7 +6,7 @@ import type { TeeSheetGroup } from "@/lib/domain/tee-sheet";
 import { act, pressable } from "./pressable";
 
 /**
- * THE TEE SHEET KEEPS WHAT SHE IS DOING (1 Jan 2027, read before its tests): a press with no signal is said where it was made and the
+ * THE TEE SHEET KEEPS WHAT SHE IS DOING (1 Jan 2027, read before its tests): a press with no answer is said where it was made and the
  * draw stays; a save says whether players could see the sheet it was drawn over, so it never hides one another desk has just published;
  * and a second tap never answers a press that has only just come. The server's half: `a-draft-never-hides-a-published-sheet.audit.test.ts`.
  */
@@ -43,9 +43,8 @@ afterEach(() => {
 });
 
 describe("today's screen", () => {
-  it("no signal at Save sheet: the draw stays on the screen, the reason is said, and the same press can be made again", async () => {
+  it("no answer at Save sheet: the draw stays on the screen, the reason is said, and the same press can be made again", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
-    vi.stubGlobal("navigator", { onLine: false, userAgent: "" });
     server.save.mockRejectedValueOnce(new TypeError("Failed to fetch"));
     screen = await pressable(maker(STORED));
     screen.press(screen.button(/Re-draw this sheet/));
@@ -53,7 +52,7 @@ describe("today's screen", () => {
     const mine = order(screen);
     screen.press(screen.button(/Save sheet/));
     await settle();
-    expect(screen.text()).toContain("no signal");
+    expect(screen.text()).toContain("No answer came back");
     expect(order(screen), "her draw went with the signal").toBe(mine);
     screen.press(screen.button(/Save sheet/));
     await settle();

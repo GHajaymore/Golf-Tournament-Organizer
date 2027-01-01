@@ -17,7 +17,7 @@ describe("the tee sheet's refused Save is brought into view", () => {
   });
 
   it("draws saveError the same way: a tee sheet that must stay shown is said under the button that was pressed", () => {
-    expect(src).toMatch(/\{saveError && (?:\(!dock \|\| saveState\.published\) && )?\(\s*<p className="form-error" role="alert"[^>]*ref=\{bringIntoView\}>/);
+    expect(src).toMatch(/\{saveError && (?:\(!dock \|\| saveState\.published(?: \|\| \(!newDraw && owed > 0\))?\) && )?\(\s*<p className="form-error" role="alert"[^>]*ref=\{bringIntoView\}>/);
   });
 
   it("in the card's foot, a refusal is said over the press it refused", () => {
