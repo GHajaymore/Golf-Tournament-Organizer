@@ -1,0 +1,99 @@
+[
+ {
+  "what": "members: the next Edit writes over an unsaved form",
+  "file": "src/components/RosterClient.tsx",
+  "from": "typed.current.size > 0) return setBlocked(true);",
+  "to": "typed.current.size > 99) return setBlocked(true);",
+  "unit": [
+   "src/lib/__tests__/the-members-room.test.tsx"
+  ]
+ },
+ {
+  "what": "members: the name pressed is not kept in its place",
+  "file": "src/components/RosterClient.tsx",
+  "from": "window.scrollBy(0, stood.current.at.getBoundingClientRect().top - stood.current.top);",
+  "to": "window.scrollBy(0, 0);",
+  "unit": [
+   "src/lib/__tests__/the-members-room.test.tsx"
+  ]
+ },
+ {
+  "what": "members: the bin removes on the first press",
+  "file": "src/components/RosterClient.tsx",
+  "from": "onClick={() => (Room ? setAsking(",
+  "to": "onClick={() => (Room && m.id === \"\" ? setAsking(",
+  "unit": [
+   "src/lib/__tests__/the-members-room.test.tsx"
+  ]
+ },
+ {
+  "what": "members: the bin is offered for somebody in a casual round",
+  "file": "src/components/RosterClient.tsx",
+  "from": "m.entryCount > 0 || (!!Room && !!m.inCasual)}",
+  "to": "m.entryCount > 0 || (!!Room && !!m.inCasual && m.id === \"\")}",
+  "unit": [
+   "src/lib/__tests__/the-members-room.test.tsx"
+  ]
+ },
+ {
+  "what": "members: a search loses the ticks it hides",
+  "file": "src/components/RosterClient.tsx",
+  "from": "(Room ? members : visible).filter((m) => selected.has(m.id))",
+  "to": "(Room && query === \"\" ? members : visible).filter((m) => selected.has(m.id))",
+  "unit": [
+   "src/lib/__tests__/the-members-room.test.tsx"
+  ]
+ },
+ {
+  "what": "members: the row that comes up takes a press at once",
+  "file": "src/components/RosterClient.tsx",
+  "from": "if (!Room || !moved) return;",
+  "to": "if (!Room || !moved || members.length > 0) return;",
+  "unit": [
+   "src/lib/__tests__/the-members-room.test.tsx"
+  ]
+ },
+ {
+  "what": "members: a casual round is not said",
+  "file": "src/lib/services/roster.ts",
+  "from": "inCasual: m._count.entries > m.entries.length,",
+  "to": "inCasual: m._count.entries > m.entries.length + 99,",
+  "audit": [
+   "src/lib/__tests__/casual-feeds-nothing.audit.test.ts"
+  ]
+ },
+ {
+  "what": "members: the field press takes every entry",
+  "file": "src/app/actions/roster.ts",
+  "from": "players.filter((p) => p.status === \"confirmed\")",
+  "to": "players.filter((p) => p.status !== \"\")",
+  "audit": [
+   "src/lib/__tests__/entries-say-who-has-no-member.audit.test.ts"
+  ]
+ },
+ {
+  "what": "members: the form opens over the list, in a browser",
+  "file": "src/components/RosterClient.tsx",
+  "from": "{(!Room || adding || !inList(editing)) && formBox}",
+  "to": "{formBox}",
+  "also": [
+   {
+    "file": "src/components/RosterClient.tsx",
+    "from": "{editing === m.id ? formBox : historyOpen}",
+    "to": "{editing === m.id ? null : historyOpen}"
+   }
+  ],
+  "spec": "e2e/members.spec.ts",
+  "project": "phone",
+  "grep": "far down a long list"
+ },
+ {
+  "what": "members: a second tap on the bin does not answer Keep, in a browser",
+  "file": "src/components/RosterClient.tsx",
+  "from": "setAsking(asking === m.id ? null : m.id)",
+  "to": "setAsking(m.id)",
+  "spec": "e2e/members.spec.ts",
+  "project": "phone",
+  "grep": "the bin tapped twice"
+ }
+]
