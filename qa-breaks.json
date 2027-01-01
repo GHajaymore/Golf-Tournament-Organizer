@@ -1,0 +1,26 @@
+[
+ {
+  "what": "what stands under the card may grow shorter while its match is open: the match decided, the page at its end",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "<div key={`said-${active.id}`} style={{ display: \"flow-root\" }} ref={(el) => { if (el) el.style.minHeight = `${el.offsetHeight}px`; }}>",
+  "to": "<div key={`said-${active.id}`} style={{ display: \"flow-root\" }}>",
+  "spec": "e2e/a-tap-while-the-match-card-moves.spec.ts",
+  "project": "phone",
+  "grep": "the hole that decides the match, the page at its end"
+ },
+ {
+  "what": "neither block under the card keeps its height: a decided match cleared",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "<div key={`said-${active.id}`} style={{ display: \"flow-root\" }} ref={(el) => { if (el) el.style.minHeight = `${el.offsetHeight}px`; }}>",
+  "to": "<div key={`said-${active.id}`} style={{ display: \"flow-root\" }}>",
+  "spec": "e2e/a-tap-while-the-match-card-moves.spec.ts",
+  "project": "phone",
+  "also": [
+   {
+    "from": "<div key={`standing-${active.id}`} style={{ marginTop: 12 }} ref={(el) => { if (el) el.style.minHeight = `${el.offsetHeight}px`; }}>",
+    "to": "<div key={`standing-${active.id}`} style={{ marginTop: 12 }}>"
+   }
+  ],
+  "grep": "names: a Clear of a decided match"
+ }
+]
