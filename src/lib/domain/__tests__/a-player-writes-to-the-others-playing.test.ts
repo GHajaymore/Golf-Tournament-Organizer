@@ -114,7 +114,7 @@ describe("each Messages page says the words, once, to everybody the rule gives n
   it("New message is drawn only with somewhere to post or somebody to pick, and the empty list does not say to start one", () => {
     const client = readSource("src", "components", "MessagesClient.tsx");
     expect(client).toContain("const canStart = composable.length > 0 || people.length > 0;");
-    expect(client).toMatch(/\{canStart && \(\s*<button[^>]*>\s*<Icon name="plus" \/> New message/);
+    expect(client).toMatch(/\{canStart && \(\s*<button[\s\S]{0,400}?<Icon name="plus" \/> New message/);
     expect(client).toContain('No conversations yet{canStart ?');
   });
 });

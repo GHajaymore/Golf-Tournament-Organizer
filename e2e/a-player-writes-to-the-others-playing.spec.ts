@@ -1,5 +1,5 @@
 import { test, expect, type Browser, type Page, type TestInfo } from "./coverage";
-import { prisma, makeClub, dropClub, makeEvent, memberSession, signInWith, dayIn, type Club } from "./rounds-fixture";
+import { prisma, makeClub, dropClub, makeEvent, memberSession, signInWith, type Club } from "./rounds-fixture";
 import { watchPageErrors } from "./page-errors";
 
 /**
@@ -27,7 +27,6 @@ import { watchPageErrors } from "./page-errors";
  * and the two Messages pages; CI runs it.
  */
 
-const ZONE = "UTC";
 const MARK = "zz-writes-field-spec";
 const WAITING = "Cal Thistlewick";
 const WAITING_EMAIL = `${MARK}-waiting@example.invalid`;
@@ -66,8 +65,8 @@ test.describe("a player writes to the others playing", () => {
   test.beforeAll(async ({}, testInfo) => {
     if (testInfo.project.name !== "phone") return;
     await dropClub(MARK);
-    club = await makeClub(MARK, { timeZone: ZONE });
-    const made = await makeEvent(club, "Winter Medal", { status: "live", stages: [{ playedOn: dayIn(ZONE) }], players: 2 });
+    club = await makeClub(MARK);
+    const made = await makeEvent(club, "Winter Medal", { status: "live", stages: [{}], players: 2 });
     eventId = made.event.id;
     [player, other] = made.players.map((p) => ({ id: p.id, name: p.name, email: p.email }));
     waitingId = (await prisma.player.create({ data: { eventId, name: WAITING, email: WAITING_EMAIL, handicap: 18.4, seed: 3, status: "pending" } })).id;
