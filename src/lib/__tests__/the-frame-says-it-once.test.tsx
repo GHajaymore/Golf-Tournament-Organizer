@@ -313,6 +313,7 @@ describe("what is next is said once, whichever rooms are on", () => {
     ["/leaderboard", "leaderboard"],
     ["/reports", "results"],
     ["/registration", "players"],
+    ["/grouping", "players"],
     ["/foursomes", "teeTimes"],
   ]);
   /** Home's page draws a Dock too. Nothing is asked of it here: the frame is quiet on Home in either look, and Home's own box says what is next. */
@@ -445,8 +446,9 @@ describe("what is next is said once, whichever rooms are on", () => {
     for (const device of DEVICES) {
       expect(frameSays(device, six, "/money", "admin", docksShown(six, later)), `${device}: Winners & money on, with its Dock`).toBe(false);
       expect(frameSays(device, new Set(FOUR), "/money", "admin", docksShown(new Set(FOUR), later)), `${device}: Winners & money off`).toBe(true);
-      // Another address of a room whose first page has one (Entries) draws no Dock, so the frame still says it there.
-      expect(frameSays(device, six, "/grouping", "admin", docksShown(six, later)), `${device}: Flights`).toBe(true);
+      // Another address of a room whose other pages have one (Entries, Flights) draws no Dock, so the frame still says it there.
+      expect(frameSays(device, six, "/teams", "admin", docksShown(six, later)), `${device}: Teams`).toBe(true);
+      expect(frameSays(device, six, "/grouping", "admin", docksShown(six, later)), `${device}: Flights, whose room has the Dock`).toBe(false);
       expect(frameSays(device, six, "/money"), `${device}: CONTROL, today's table`).toBe(true);
     }
   });
@@ -485,6 +487,10 @@ describe("what is next is said once, whichever rooms are on", () => {
     expect(entries).toMatch(/const room = [^;]*playersRoomFor\(/);
     expect(entries).toMatch(/const Screen = room \? EntriesRoom : RegistrationClient;/);
     expect(entries.match(/EntriesRoom\b(?!Facts)/g), "the Entries room is drawn in one place: its import, and that choice").toHaveLength(3);
+    const flightsPage = readSource("src/app/(app)/grouping/page.tsx");
+    expect(flightsPage).toMatch(/const room = await playersRoomFor\(session\);/);
+    expect(flightsPage).toMatch(/if \(room\) \{[\s\S]*?<FlightsRoom\s/);
+    expect(flightsPage.match(/<FlightsRoom\s/g), "the Flights room is drawn in one place").toHaveLength(1);
     const teeTimes = readSource("src/app/(app)/foursomes/page.tsx");
     expect(teeTimes).toMatch(/if \(shown\.has\("teeTimes"\) && stage && told && plan\?\.built\) \{/);
     expect(teeTimes.match(/<TeeTimesScreen\s/g), "the Tee times room is drawn in one place").toHaveLength(1);

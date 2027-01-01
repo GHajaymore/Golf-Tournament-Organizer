@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FlightCard } from "@/components/FlightBoard";
+import { NEW_ACT_MS } from "@/components/room/useJustChanged";
+import type { Player } from "@/lib/domain/types";
 import { act, pressable, type Pressable } from "./pressable";
-import { ALL_WELL, theClubAnswers } from "./the-press-check";
+import { ALL_WELL, phoneHasNoSignal, theClubAnswers } from "./the-press-check";
 
 /**
  * THE FLIGHTS ROOM, pressed as the secretary presses it (page 81, 1 Jan 2027). The club is "zz Heath"; its players are invented.
@@ -21,6 +23,8 @@ vi.mock("@/lib/bring-into-view", () => ({ bringIntoView: () => {} })); // it mea
 
 const { FlightBoard } = await import("@/components/FlightBoard");
 const { MessagesDock } = await import("@/components/messages-dock");
+const { GroupingControls } = await import("@/components/GroupingControls");
+const { FlightsRoom } = await import("@/components/players/FlightsRoom");
 
 const NAMES: Record<string, string> = { A: "Ann", B: "Bo", C: "Cy", D: "Di", E: "Ed", F: "Flo" };
 /** "ABC" is a flight of those three, in the order the page hands them. */
@@ -127,5 +131,218 @@ describe("a moved player keeps his line until his flight is closed (section 6, i
     expect(on.box.all().filter((n) => n.nodeName === "BUTTON" && n.textContent === "Change")).toHaveLength(0);
     expect(moves()).toHaveLength(4);
     expect(on.button(/Confirm flights$/).textContent).toContain("Confirm flights");
+  });
+});
+
+describe("the room: one card, two parts and one Dock", () => {
+  const FIELD = Object.entries(NAMES).map(([id, name], i) => ({ id, name: `zz ${name}`, handicap: i * 3, seed: i + 1 })) as Player[];
+  const NEXT = { line: { lead: "Next:", says: "zz publish the event." }, press: { label: "zz Go to Home", href: "/dashboard" } };
+  const TEES = [{ id: "t-white", name: "White" }, { id: "t-red", name: "Red" }];
+  type Over = { rule?: "manual" | "divisions" | "random"; confirmed?: boolean; locked?: boolean; pairs?: boolean; next?: typeof NEXT | null; board?: Partial<Parameters<typeof FlightBoard>[0]>; field?: Player[] };
+  const room = (cards: FlightCard[], { rule = "manual", confirmed = false, locked = false, pairs = true, next = NEXT, board = {}, field = FIELD }: Over = {}) => (
+    <FlightsRoom
+      state={null}
+      notices={[]}
+      next={next}
+      lock={null}
+      rule={<GroupingControls players={field} currentRule={rule} currentMode="auto" currentValue={0} locked={locked || confirmed} drawsPairings={pairs} flights={cards.length} />}
+      board={<FlightBoard teesDoor={null} cards={cards} locked={locked} canEdit={rule === "manual"} confirmed={confirmed} {...board} />}
+    />
+  );
+  const dock = () => on.find("the Dock", (n) => n.hasAttribute("data-dock"));
+  const foot = (label: string) => {
+    const hits = dock().all().filter((n) => n.nodeName === "BUTTON" && n.textContent.trim() === label);
+    if (hits.length !== 1) throw new Error(`${hits.length} of "${label}" in the foot: ${dock().textContent}`);
+    return hits[0];
+  };
+  /** A tap as it falls, whether or not the press takes one yet. */
+  const tap = async (n: Pressable) => {
+    on.fire(n, "onClick");
+    await settle();
+  };
+  /** Long enough for the Dock to take a press that has just become another act. */
+  const rested = () => act(async () => void (await vi.advanceTimersByTimeAsync(NEW_ACT_MS + 50)));
+  const changes = () => on.box.all().filter((n) => n.nodeName === "BUTTON" && n.textContent === "Change").map((n) => n.getAttribute("aria-label"));
+  const HOW = "Change How flights are made";
+  const editor = () => on.find("the open line's editor", (n) => classed(n, "r-editor"));
+  const pick = (value: string) => on.fire(on.find(`the rule ${value}`, (n) => n.nodeName === "INPUT" && n.props.type === "radio" && n.props.value === value), "onChange");
+  const picked = () => on.find("the rule chosen", (n) => n.nodeName === "INPUT" && n.props.type === "radio" && n.props.checked === true && typeof n.props.value === "string" && n.props.value !== "").props.value;
+  const nameBox = () => on.find("the name box", (n) => n.nodeName === "INPUT" && n.getAttribute("aria-label") === "Rename Flight A");
+
+  it("with nothing of its own waiting, the Dock holds the event's next press; a draw made by hand waits to be confirmed", async () => {
+    await draw(room(two("ABC", "DEF"), { rule: "divisions" }));
+    expect(dock().textContent).toContain("zz publish the event.");
+    expect(dock().textContent).toContain("zz Go to Home");
+    await again(room(two("ABC", "DEF")));
+    expect(dock().textContent).toContain("Confirm when every player is where you want them.");
+    await rested();
+    await tap(foot("Confirm flights"));
+    expect(confirm.mock.calls).toEqual([[true]]);
+  });
+
+  it("no flights: a round robin is told flights come first and makes them in one press; any other event keeps its next press, with Generate beside it", async () => {
+    await draw(room([], { rule: "divisions" }));
+    expect(dock().textContent).toContain("Players meet inside their flight, so flights come first.");
+    // The page has only just been drawn: the Dock's press became the room's own a moment ago.
+    await rested();
+    await tap(foot("Generate flights"));
+    expect(regen.mock.calls).toEqual([["divisions", "auto", 8, false, 0]]);
+    on.close();
+    regen.mockClear();
+    await draw(room([], { rule: "divisions", pairs: false }));
+    expect(dock().textContent).toContain("Flights are optional here.");
+    expect(dock().textContent).toContain("zz Go to Home");
+    await tap(foot("Generate flights"));
+    expect(regen).toHaveBeenCalledTimes(1);
+    expect(on.text()).toContain("Flights made.");
+  });
+
+  it("nobody entered: the Dock says so and leads to Entries, and no Change is offered", async () => {
+    await draw(room([], { rule: "divisions", field: [] }));
+    expect(dock().textContent).toMatch(/nobody is entered yet/);
+    expect(changes()).toEqual([]);
+    expect(regen).not.toHaveBeenCalled();
+  });
+
+  it("row 3: Generate with 6 matches drawn, and a double tap: the question is up and the 6 are still there", async () => {
+    regen.mockResolvedValueOnce({ ok: false, needsConfirm: true, drawnMatches: 6, says: "zz 6 matches already drawn are removed." });
+    await draw(room(two("ABC", "DEF"), { rule: "divisions" }));
+    await press(on.button(HOW));
+    // The line's own Save, which she has just opened, is taken at once.
+    await tap(foot("Generate flights"));
+    expect(regen.mock.calls).toEqual([["divisions", "auto", 8, false, 0]]);
+    expect(dock().textContent).toContain("zz 6 matches already drawn are removed.");
+    // The second tap falls where the question's press now stands, and removes nothing.
+    await tap(foot("Remove 6 matches and make them again"));
+    expect(regen).toHaveBeenCalledTimes(1);
+    expect(foot("Keep the flights").textContent).toBe("Keep the flights");
+    await rested();
+    await tap(foot("Remove 6 matches and make them again"));
+    expect(regen.mock.calls[1]).toEqual(["divisions", "auto", 8, true, 6]);
+    expect(on.text()).toContain("Flights made.");
+  });
+
+  it("row 4: a draw sorted by hand is asked about before it is dealt again, and Keep the flights sends nothing", async () => {
+    await draw(room(two("ABC", "DEF")));
+    await press(on.button(HOW));
+    await tap(foot("Generate flights"));
+    expect(regen).not.toHaveBeenCalled();
+    expect(dock().textContent).toContain("Players you moved go back to the order they entered.");
+    await tap(foot("Make the flights again"));
+    expect(regen, "the second tap of a double tap").not.toHaveBeenCalled();
+    await press(foot("Keep the flights"));
+    expect(regen).not.toHaveBeenCalled();
+    await rested();
+    await tap(foot("Generate flights"));
+    await rested();
+    await tap(foot("Make the flights again"));
+    expect(regen.mock.calls).toEqual([["manual", "auto", 8, false, 0]]);
+  });
+
+  it("row 5: Random names nobody before the press, and says so; another rule still shows who goes where", async () => {
+    await draw(room(two("ABC", "DEF"), { rule: "divisions" }));
+    await press(on.button(HOW));
+    expect(editor().textContent, "CONTROL: divisions names its players").toContain("zz Ann");
+    pick("random");
+    expect(editor().textContent).toContain("Names are dealt when you press.");
+    expect(editor().textContent).not.toContain("zz ");
+    expect(editor().textContent, "only how many go in each").toMatch(/[0-9] players/);
+  });
+
+  it("row 6: a confirmed draw has no Change and no move; Edit flights brings them back", async () => {
+    await draw(room(two("ABC", "DEF"), { confirmed: true }));
+    expect(changes()).toEqual([]);
+    expect(moves()).toHaveLength(0);
+    expect(dock().textContent, "the Dock is the event's").toContain("zz Go to Home");
+    await press(on.button("Edit flights"));
+    expect(confirm.mock.calls).toEqual([[false]]);
+    await again(room(two("ABC", "DEF")));
+    expect(changes()).toEqual([HOW, "Change Flight A", "Change Flight B"]);
+    await press(on.button("Change Flight A"));
+    expect(moves()).toHaveLength(3);
+  });
+
+  it("row 7: a flight is renamed by Save name and by Enter; a blank name is refused in the foot and the box is kept", async () => {
+    await draw(room(two("ABC", "DEF")));
+    await press(on.button("Change Flight A"));
+    on.fire(nameBox(), "onChange", { target: { value: "zz Low" } });
+    on.fire(nameBox(), "onBlur");
+    await press(on.button("Save name"));
+    on.fire(nameBox(), "onChange", { target: { value: "zz Lowest" } });
+    on.fire(nameBox(), "onKeyDown", { key: "Enter" });
+    await settle();
+    expect(rename.mock.calls).toEqual([["g1", "zz Low"], ["g1", "zz Lowest"]]);
+    rename.mockResolvedValueOnce({ ok: false, error: "zz A flight needs a name." });
+    on.fire(nameBox(), "onChange", { target: { value: "" } });
+    await press(on.button("Save name"));
+    expect(dock().textContent).toContain("zz A flight needs a name.");
+    expect(nameBox().props.value).toBe("");
+  });
+
+  it("row 8: no signal on a move, and a lost answer: said in the foot, the flight stays open and nobody is shown as moved", async () => {
+    await draw(room(two("ABC", "DEF")));
+    await press(on.button("Change Flight A"));
+    phoneHasNoSignal();
+    move.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await choose(moves()[0], "g2");
+    expect(dock().textContent).toMatch(/Not moved, because there is no signal/);
+    expect(names("Flight A")).toEqual(["Ann", "Bo", "Cy"]);
+    expect(moves()).toHaveLength(3);
+    Object.assign(globalThis.navigator, { onLine: true });
+    move.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await choose(moves()[0], "g2");
+    await settle();
+    expect(dock().textContent).toContain("We cannot tell whether the player moved. Open the page again to see.");
+  });
+
+  it("row 8: no signal on Generate: said in the foot, the line stays open and the choice stays", async () => {
+    await draw(room(two("ABC", "DEF"), { rule: "divisions" }));
+    await press(on.button(HOW));
+    pick("random");
+    phoneHasNoSignal();
+    regen.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await tap(foot("Generate flights"));
+    expect(dock().textContent).toMatch(/Flights not made, because there is no signal/);
+    expect(picked()).toBe("random");
+    expect(foot("Generate flights").textContent).toBe("Generate flights");
+  });
+
+  it("row 9: tees by flight under divisions: the organizer changes them behind Change, and an assistant reads them in the heading", async () => {
+    const tees = { byFlightTees: true, tees: TEES, defaultTeeName: "White (round’s)" };
+    const cards = [{ ...flight("g1", "A", "ABC"), teeId: "t-red" }, flight("g2", "B", "DEF")];
+    await draw(room(cards, { rule: "divisions", board: { ...tees, canSetTees: true } }));
+    expect(block("Flight A").textContent).toContain("3 players, average 0, Red");
+    expect(block("Flight B").textContent).toContain("White (round’s)");
+    expect(changes()).toEqual([HOW, "Change Flight A", "Change Flight B"]);
+    await press(on.button("Change Flight A"));
+    expect(on.find("the tees of Flight A", (n) => n.nodeName === "SELECT" && n.getAttribute("aria-label") === "Tees for Flight A").props.value).toBe("t-red");
+    expect(moves(), "a drawn flight is not moved by hand").toHaveLength(0);
+    on.close();
+    await draw(room(cards, { rule: "divisions", board: { ...tees, canSetTees: false } }));
+    expect(block("Flight A").textContent).toContain("Red");
+    expect(changes(), "she is offered nothing she cannot change").toEqual([HOW]);
+  });
+
+  it("row 10: live or finished, nothing is offered to change; a lapsed club's event has no Dock at all", async () => {
+    await draw(room(two("ABC", "DEF"), { locked: true }));
+    expect(changes()).toEqual([]);
+    expect(moves()).toHaveLength(0);
+    expect(dock().textContent).toContain("zz Go to Home");
+    expect(names("Flight A")).toEqual(["Ann", "Bo", "Cy"]);
+    on.close();
+    await draw(room(two("ABC", "DEF"), { locked: true, next: null }));
+    expect(on.box.all().filter((n) => n.nodeType === 1 && n.hasAttribute("data-dock"))).toHaveLength(0);
+    expect(names("Flight B")).toEqual(["Di", "Ed", "Flo"]);
+  });
+
+  it("row 11: 72 players in 6 flights: one Change a flight, and only the open flight's twelve carry a move", async () => {
+    const six = "ABCDEF".split("").map((l, f) => ({ id: `g${f}`, label: `Flight ${l}`, name: l, avg: 0, players: Array.from({ length: 12 }, (_, i) => ({ id: `${l}${i}`, name: `zz ${l}${i}`, handicap: i, handicapSource: "manual" })) }));
+    await draw(room(six));
+    expect(changes()).toHaveLength(7);
+    expect(moves()).toHaveLength(0);
+    await press(on.button("Change Flight C"));
+    expect(moves()).toHaveLength(12);
+    await press(on.button("Change Flight D"));
+    expect(moves().map((n) => n.props.value), "one flight open at a time").toEqual(Array.from({ length: 12 }, () => "g3"));
   });
 });

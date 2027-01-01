@@ -1,0 +1,23 @@
+/*
+ * THE FLIGHTS ROOM ON THE CARD (page 81). A flight is a ruled block as a group on the tee sheet is (`tee-times.css`), with no column for
+ * a time: its name, what it holds under it, and its tools behind its own Change.
+ */
+[data-look="card"] .fl-room .t-groups {
+  margin: 0;
+}
+[data-look="card"] .fl-room .t-group {
+  grid-template-columns: minmax(0, 1fr);
+}
+[data-look="card"] .fl-room .t-group > * {
+  grid-column: 1;
+}
+[data-look="card"] .fl-room .t-head {
+  font-size: 17px;
+}
+[data-look="card"] .fl-room .t-head small {
+  font-size: 13.5px;
+  font-weight: 400;
+}
+[data-look="card"] .fl-room :is(.t-change, .t-person select) {
+  min-height: 48px;
+}

@@ -27,6 +27,11 @@ import { acrossRoundsRefusal } from "@/lib/services/round-change";
 import { playersRoomFor } from "@/lib/services/players-room";
 import { PLAYER_TABS, playerTabHref } from "@/lib/domain/players-tabs";
 import { PlayersTabs } from "@/components/players/PlayersTabs";
+import { FlightsRoom } from "@/components/players/FlightsRoom";
+import { RoomState } from "@/components/room/RoomState";
+import { archiveRefusalFor } from "@/lib/services/club-archive";
+import { boardDock } from "@/lib/services/event-dock";
+import { eventNextFor } from "@/lib/services/event-next";
 
 export const metadata = screenMetadata("/grouping");
 
@@ -114,10 +119,68 @@ export default async function GroupingPage() {
     ? state.event.flightMode
     : "auto") as "auto" | "count" | "perFlight";
 
+  // A lapsed club's event opens and reads. Asked only for the room: today's screen is as it was.
+  const archived = room ? await archiveRefusalFor(session.eventId) : null;
+  const controls = (
+    <GroupingControls
+      players={state.confirmed.map((p) => ({ id: p.id, name: p.name, handicap: p.handicap, handicapType: p.handicapType, handicapSource: p.handicapSource, seed: p.seed }))}
+      currentRule={state.event.formationRule as FormationRule}
+      currentMode={mode}
+      currentValue={state.event.flightValue}
+      // In the room a confirmed draw has no Change either: the server refuses to make it again.
+      locked={room ? flights.locks.length > 0 || archived !== null : locked}
+      drawsPairings={state.stages.some((s) => generatesPairings(s.type))}
+      flights={cards.length}
+    />
+  );
+  // THE FLIGHTS ROOM (page 81), while Players is shown: one card, the two parts above and below behind their own lines, and one Dock.
+  if (room) {
+    const dock = await boardDock(session, await eventNextFor(session.eventId, state.today));
+    const entries = playerTabHref(PLAYER_TABS.find((t) => t.key === "entries")!, room.search);
+    return (
+      <>
+        <PlayersTabs tabs={room.tabs} active="flights" search={room.search} />
+        <FlightsRoom
+          state={manual && cards.length > 0 ? (state.event.flightsConfirmed ? "Confirmed" : "Draft") : null}
+          notices={[
+            ...(unplacedFlag ? [{ id: "unplaced", says: `${unplacedFlag} ${placeRefusal ?? ""}`.trim(), ...(placeRefusal ? {} : { link: { says: "Choose a flight beside their name on Entries", href: entries } }) }] : []),
+            ...(drawWarning ? [{ id: "unrated", says: drawWarning }] : []),
+          ]}
+          // A job that is done on this very page is this page's own: the Dock sends nobody to where they are.
+          next={dock && { line: dock.line, press: dock.press && "href" in dock.press && dock.press.href.split(/[?#]/)[0] !== "/grouping" ? dock.press : null }}
+          rule={controls}
+          board={
+            // Every rule's flights are drawn by the board here; only a draw made by hand is moved, renamed, led or confirmed.
+            <FlightBoard
+              cards={cards}
+              locked={locked || archived !== null}
+              canEdit={manual}
+              canSetTees={session.viewRole === "admin"}
+              confirmed={state.event.flightsConfirmed}
+              leadership={manual && archived === null && tracksPerRound(settingsOf(state.event).attendanceMode as AttendanceMode)}
+              byFlightTees={byFlightTees}
+              tees={eventTees.map((t) => ({ id: t.id, name: t.name }))}
+              defaultTeeName={defaultTeeName}
+              teesDoor={teesDoor}
+            />
+          }
+          lock={
+            archived ? (
+              <RoomState kind="locked" says={archived} />
+            ) : (
+              <div className="f-lock">
+                <ScopeLockBanner locks={flightLocks} correction={flights.correction} isAdmin={session.viewRole === "admin"} />
+              </div>
+            )
+          }
+        />
+      </>
+    );
+  }
+
   return (
     <>
       {/* THE PLAYERS ROOM (R6): the tab strip, only while Players is shown; the page below is unchanged. */}
-      {room && <PlayersTabs tabs={room.tabs} active="flights" search={room.search} />}
       <div style={{ marginBottom: 20 }}>
         <div className="page-kicker">Set up</div>
         <h1 className="page-title">Flights</h1>
@@ -132,11 +195,7 @@ export default async function GroupingPage() {
         <p className="card elev-sm" style={{ margin: "0 0 14px", fontSize: 13, lineHeight: 1.5 }} data-testid="unplaced-flag">
           <span>
             <Icon name="warning" /> {unplacedFlag}{" "}
-            {placeRefusal ? (
-              placeRefusal
-            ) : (
-              <Link href={room ? playerTabHref(PLAYER_TABS.find((t) => t.key === "entries")!, room.search) : "/registration"}>Choose a flight beside their name on Entries</Link>
-            )}
+            {placeRefusal || <Link href="/registration">Choose a flight beside their name on Entries</Link>}
           </span>
         </p>
       )}
@@ -155,14 +214,7 @@ export default async function GroupingPage() {
         </p>
       )}
 
-      <GroupingControls
-        players={state.confirmed.map((p) => ({ id: p.id, name: p.name, handicap: p.handicap, handicapType: p.handicapType, handicapSource: p.handicapSource, seed: p.seed }))}
-        currentRule={state.event.formationRule as FormationRule}
-        currentMode={mode}
-        currentValue={state.event.flightValue}
-        locked={locked}
-        drawsPairings={state.stages.some((s) => generatesPairings(s.type))}
-      />
+      {controls}
 
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
         <span className="card-title" style={{ fontSize: 15 }}>Current flights</span>
