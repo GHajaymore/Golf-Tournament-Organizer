@@ -402,7 +402,8 @@
    "e2e/a-round-by-code-on-a-poor-signal.spec.ts": 75,
    "e2e/cards-are-typed-and-the-table-decides.spec.ts": 40,
    "e2e/prizes-two-taps.spec.ts": 70,
-   "e2e/play-suspended-stands-still.spec.ts": 75
+   "e2e/play-suspended-stands-still.spec.ts": 75,
+   "e2e/flights-today.spec.ts": 45
   },
   "desktop": {
    "e2e/a-bill-split-by-percent-is-split-as-typed.spec.ts": 18.2,
@@ -805,7 +806,8 @@
    "e2e/a-round-by-code-on-a-poor-signal.spec.ts": 0,
    "e2e/cards-are-typed-and-the-table-decides.spec.ts": 40,
    "e2e/prizes-two-taps.spec.ts": 70,
-   "e2e/play-suspended-stands-still.spec.ts": 0
+   "e2e/play-suspended-stands-still.spec.ts": 0,
+   "e2e/flights-today.spec.ts": 45
   },
   "small-phone": {
    "e2e/a-bill-split-by-percent-is-split-as-typed.spec.ts": 0,
@@ -1208,7 +1210,8 @@
    "e2e/a-round-by-code-on-a-poor-signal.spec.ts": 80,
    "e2e/cards-are-typed-and-the-table-decides.spec.ts": 40,
    "e2e/prizes-two-taps.spec.ts": 70,
-   "e2e/play-suspended-stands-still.spec.ts": 75
+   "e2e/play-suspended-stands-still.spec.ts": 75,
+   "e2e/flights-today.spec.ts": 45
   }
  }
 }
