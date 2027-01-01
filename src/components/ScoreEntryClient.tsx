@@ -2060,10 +2060,10 @@ function EntryScreen({
 
   /**
    * WHERE THE MATCH STANDS, UNDER THE CARD (31 Dec 2026). Everything here comes, goes or grows as holes are saved, cleared and confirmed.
-   * Over the card it moved the card with it, and a tap already on its way came down on another side, which was stored.
+   * Over the card it moved the card, and a tap on its way was stored for another side. Never shorter while its match is open: Clear stays down as "Save them now" goes.
    */
   const standing = (
-    <div style={{ marginTop: 12 }}>
+    <div key={`standing-${active.id}`} style={{ marginTop: 12 }} ref={(el) => { if (el) el.style.minHeight = `${el.offsetHeight}px`; }}>
       {/* A Final result is not a card: said, and the grid above is blank,
           as the player's card is (QS2). */}
       {effectiveMode === "holes" && phonedIn && (

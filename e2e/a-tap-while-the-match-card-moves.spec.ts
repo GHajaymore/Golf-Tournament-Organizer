@@ -192,6 +192,33 @@ test("the card stands still: the first hole after its nine was chosen", async ({
   expect({ pressed: pressed - before, answered: answered - pressed }, "the card moved under the hand").toEqual({ pressed: 0, answered: 0 });
 });
 
+test("Clear does not come up to the hand as Save them now is pressed and goes", async ({ page, context, baseURL, hasTouch }, testInfo) => {
+  await signInWith(context, baseURL!, club.session, ordinary.event);
+  const saves = await opened(page, ordinary, "", 1);
+  saves.next = "lost";
+  await pressAt(page, await middleOf(hole(page, ordinary, 1, "A")), !!hasTouch);
+  await expect.poll(() => saves.out, { message: "the press sent nothing" }).toBe(1);
+  saves.letGo();
+  const again = page.getByRole("button", { name: "Save them now", exact: true });
+  await live(again);
+  await settled(saves);
+  await again.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - innerHeight * 0.4));
+  await page.waitForTimeout(250);
+  const y = async () => Math.round((await middleOf(clearButton(page))).y);
+  const before = await y();
+  saves.next = "held";
+  await pressAt(page, await middleOf(again), !!hasTouch);
+  await expect.poll(() => saves.out, { message: "Save them now sent nothing" }).toBe(1);
+  await expect(again, "CONTROL: the button went as it was pressed").toHaveCount(0);
+  const out = await y();
+  saves.letGo();
+  await settled(saves);
+  const answered = await y();
+  testInfo.annotations.push({ type: "moved", description: `Clear ${out - before} px at the press, ${answered - out} px at its answer` });
+  expect(out, "Clear came up as Save them now went").toBeGreaterThanOrEqual(before);
+  expect(answered, "Clear came up as the answer came").toBeGreaterThanOrEqual(out);
+});
+
 /* ── 2. Two presses, the second on a remembered pixel ──────────────────────────────────────────────────────────────── */
 
 type Aim = "before" | "waiting";
