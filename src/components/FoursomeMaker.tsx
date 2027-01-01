@@ -3,7 +3,7 @@ import { figureOr, readWhole } from "@/lib/domain/decimal-text";
 import { indexLabel } from "@/lib/domain/handicap-label";
 import { eighteenHoleFigure, inEighteens } from "@/lib/domain/stored-index";
 import FieldInfo from "./FieldInfo";
-import { useContext, useId, useMemo, useState, type ReactNode } from "react";
+import { useContext, useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { MessagesDock as RoomDock, useMessagesDock as useRoomDock, type DockWork } from "./messages-dock";
 import { LAUNCH_WORDS, publishTimesAct } from "@/lib/domain/launch-words";
 import { leavesUnsaved, registersDraw, useOfferDraw, useSayUnsaved } from "./next/publish-draw";
@@ -17,6 +17,8 @@ import { moveInTeeSheet, saveTeeSheet, setTeeSheetPublished } from "@/app/action
 import { drawTimesFrom, sameSheet, sheetOnScreen, sheetStatusLine, startStyleOf, undrawnOn, unplacedRefusal, type TeeSheetGroup } from "@/lib/domain/tee-sheet";
 import { applyMoves, emptiedGroups, groupsOfOne, groupStep, GROUPS_NOTE, moveKindsOf, playerMoveOptions, removalLines, shortGroupWarnings, SIDES_NOTE, type MoveMode, type MoveOption, type SheetMove } from "@/lib/domain/tee-sheet-moves";
 import { Icon } from "./Icon";
+import { useJustChanged } from "./room/useJustChanged";
+import { inWords } from "@/lib/press-in-words";
 import { ReplacePlayer } from "./ReplacePlayer";
 import type { ReplaceCandidate, ReplaceWorld } from "@/lib/domain/tee-sheet-replace";
 import { golfTermsFor, type GolfTerm } from "@/lib/domain/golf-terms";
@@ -191,6 +193,14 @@ export function FoursomeMaker({
   const dock = useContext(RoomDock);
   /** The one group whose changes are open, in the room. */
   const [openAt, setOpenAt] = useState<number | null>(null);
+  /** Groups moved so far: each move brings another group's presses under the finger, which take nothing for a second. */
+  const [slid, setSlid] = useState(0);
+  const sliding = useJustChanged(String(slid));
+  useEffect(() => {
+    if (slid > 0) document.getElementById(`group-${(openAt ?? 0) + 1}`)?.querySelector("select")?.focus({ preventScroll: true });
+    // Only when a group has moved.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slid]);
   /** Which of the foot's two presses is at work, so only that one says so. */
   const [atWork, setAtWork] = useState<"save" | "publish">("save");
   const hasStandings = standings.length > 0;
@@ -369,12 +379,17 @@ export function FoursomeMaker({
     setMoveError("");
     setMoves((all) => [...all, m]);
     setConfirmPublishSaved(false);
+    // Her open group goes with its changes, so a second tap never moves the other one back.
+    if (dock && m.kind === "group") {
+      setOpenAt(m.to);
+      setSlid((n) => n + 1);
+    }
   };
   const saveMoves = () => {
     setMoveError("");
     setMoveSaid("");
     startMoveTransition(async () => {
-      const res = await moveInTeeSheet(stageId, savedAt, moves);
+      const res = await inWords(() => moveInTeeSheet(stageId, savedAt, moves));
       if (!res.ok) {
         setMoveError(res.error ?? "Couldn’t save the changes.");
         return;
@@ -430,14 +445,14 @@ export function FoursomeMaker({
       replaces: savedDraw,
       save: async () => {
         if (shown.source === "saved") {
-          const res = await moveInTeeSheet(stageId, savedAt, moves);
+          const res = await inWords(() => moveInTeeSheet(stageId, savedAt, moves));
           if (res.ok) setMoves([]);
           return res;
         }
         const sheet = sheetNow();
         setRefusedOver(null);
-        const res = await saveTeeSheet(stageId, sheet, false, savedAt);
-        if (!res.ok) setRefusedOver(savedAt);
+        const res = await inWords(() => saveTeeSheet(stageId, sheet, false, savedAt, !saveState.published));
+        if (!res.ok && !("failed" in res)) setRefusedOver(savedAt);
         if (res.ok) {
           setSavedSnapshot(sheet.groups);
           // The sheet the players are sent is what she reads next, not the controls that made it.
@@ -453,10 +468,11 @@ export function FoursomeMaker({
     setRefusedOver(null);
     startSaveTransition(async () => {
       const sheet = sheetNow();
-      const res = await saveTeeSheet(stageId, sheet, publish, savedAt);
+      const res = await inWords(() => saveTeeSheet(stageId, sheet, publish, savedAt, !publish && !saveState.published), { not: publish ? "Not published" : "Not saved" });
       if (!res.ok) {
         setSaveError(res.error ?? "Couldn't save the sheet.");
-        setRefusedOver(savedAt);
+        // With no answer there is no newer sheet to show: the draw stays, to be pressed again.
+        if (!("failed" in res)) setRefusedOver(savedAt);
         return;
       }
       setSaveWarning(res.warning ?? "");
@@ -479,7 +495,7 @@ export function FoursomeMaker({
   const publishSaved = () => {
     setSaveError("");
     startSaveTransition(async () => {
-      const res = await setTeeSheetPublished(stageId, true);
+      const res = await inWords(() => setTeeSheetPublished(stageId, true), { not: "Not published", nothingTyped: true });
       if (!res.ok) {
         setSaveError(res.error ?? "Couldn't publish the sheet.");
         return;
@@ -494,7 +510,7 @@ export function FoursomeMaker({
   const unpublish = () => {
     setSaveError("");
     startSaveTransition(async () => {
-      const res = await setTeeSheetPublished(stageId, false);
+      const res = await inWords(() => setTeeSheetPublished(stageId, false), { not: "Not unpublished", nothingTyped: true });
       if (!res.ok) {
         setSaveError(res.error ?? "Couldn't unpublish the sheet.");
         return;
@@ -524,7 +540,9 @@ export function FoursomeMaker({
   });
 
   /** THE ROOM'S PRESS: what is on the screen and not saved, or saved and not shown to players. Nothing of these, and the event's next press stands there. */
-  const waits = savePending || movePending;
+  // The press that comes back where Cancel stood takes nothing for a second: two taps on Cancel save no draw.
+  const asking = confirmPublish || confirmPublishSaved;
+  const waits = useJustChanged(asking ? "ask" : "", asking) || savePending || movePending;
   const beside = (says: string, press: () => void) => (
     <button type="button" className="r-second" aria-disabled={waits || undefined} onClick={() => !waits && press()}>
       {says}
@@ -1027,7 +1045,7 @@ export function FoursomeMaker({
       )}
 
       {/* Save, publish or take back refused: said under the buttons, read out, and kept on the screen while the page settles. */}
-      {saveError && (!dock || saveState.published) && (
+      {saveError && (!dock || saveState.published || (!newDraw && owed > 0)) && (
         <p className="form-error" role="alert" style={{ margin: "0 0 10px" }} ref={bringIntoView}>
           <Icon name="warning-circle" /> {saveError}
         </p>
@@ -1148,7 +1166,8 @@ export function FoursomeMaker({
           {replaceSaid}
         </p>
       )}
-      {ofOne.map((line, i) => (
+      {/* While she moves players, this is said at the foot: over the groups it would move the next press. */}
+      {!(dock && unsavedMoves) && ofOne.map((line, i) => (
         <p key={i} role="note" className="text-muted" style={{ margin: "0 0 10px", fontSize: 13 }}>
           <Icon name="warning-circle" /> {line}
         </p>
@@ -1195,10 +1214,10 @@ export function FoursomeMaker({
                     const label = g.name || `Group ${i + 1}`;
                     return (
                       <>
-                        <button type="button" className="btn btn-secondary" style={{ minWidth: 44, minHeight: 44 }} aria-label={`Move ${label} earlier`} disabled={movePending || earlier === null} onClick={() => earlier !== null && addMove({ kind: "group", from: i, to: earlier })}>
+                        <button type="button" className="btn btn-secondary" style={{ minWidth: 44, minHeight: 44 }} aria-label={`Move ${label} earlier`} disabled={movePending || earlier === null} aria-disabled={(dock && sliding) || undefined} onClick={() => earlier !== null && !(dock && sliding) && addMove({ kind: "group", from: i, to: earlier })}>
                           <Icon name="arrow-up" />
                         </button>
-                        <button type="button" className="btn btn-secondary" style={{ minWidth: 44, minHeight: 44 }} aria-label={`Move ${label} later`} disabled={movePending || later === null} onClick={() => later !== null && addMove({ kind: "group", from: i, to: later })}>
+                        <button type="button" className="btn btn-secondary" style={{ minWidth: 44, minHeight: 44 }} aria-label={`Move ${label} later`} disabled={movePending || later === null} aria-disabled={(dock && sliding) || undefined} onClick={() => later !== null && !(dock && sliding) && addMove({ kind: "group", from: i, to: later })}>
                           <Icon name="arrow-down" />
                         </button>
                         <select

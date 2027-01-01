@@ -4,6 +4,7 @@ import { placeInTeeGroup } from "@/app/actions/tee-sheet";
 import { startHoleNumber } from "@/lib/domain/hole-number";
 import { teedOffCaution, type GroupWithRoom } from "@/lib/domain/tee-sheet";
 import { Icon } from "./Icon";
+import { inWords } from "@/lib/press-in-words";
 
 /**
  * PUT IN A GROUP — one named player, one group with room (day-of field
@@ -63,7 +64,7 @@ export function PlaceInGroup({
     const g = chosen(p.id);
     if (!g) return;
     startTransition(async () => {
-      const res = await placeInTeeGroup(stageId, p.id, g.index);
+      const res = await inWords(() => placeInTeeGroup(stageId, p.id, g.index), { not: "Not put in a group" });
       if (res.ok) {
         setError("");
         setSaid(res.said ?? "");
