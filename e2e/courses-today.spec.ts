@@ -12,8 +12,7 @@ import { middleOf, saidOf, savesOf, settled, stand, standsAt, type Saves } from 
  *
  *   Row 1. "Verify card" on the first course, and the same spot again: THE CARD IS STILL VERIFIED.
  *          (i)  the second tap within 300 ms of the first: a double tap;
- *          (ii) the second tap after the answer has come (page 84, 6.1: "Verify card" must not become "Unverify" under the
- *               same finger).
+ *          (ii) a tap well after the answer is asked of the Courses room (courses-room.spec.ts), where nothing takes the press's place.
  *   Row 2. The first of three is removed ("Remove", then "Remove the course"), and the spot of that last press is tapped again.
  *          TWO REMAIN; and (6.2) the tap asks to remove no other course.
  */
@@ -98,25 +97,6 @@ test("Verify card tapped twice within 300 ms: the card is still verified", async
   const quick = tries.map((t, i) => ({ ...t, said: said[i] })).filter((t) => t.gap < QUICK_MS);
   expect(quick.filter((t) => t.held.join("|") !== t.first).map((t) => t.said), "a double tap on Verify card left the card unverified, or another card verified").toEqual([]);
   expect(tries.length - quick.length, `CONTROL: ${tries.length - quick.length} of ${tries.length} second taps left this machine later than ${QUICK_MS} ms after the first; those say nothing about a double tap`).toBe(0);
-});
-
-test("Verify card tapped, and the same spot again after its answer: the card is still verified", async ({ page, context, baseURL }, testInfo) => {
-  test.setTimeout(120_000);
-  await signIn(context, baseURL!, club, eventId);
-  const saves = savesOf(page);
-  const { first, button } = await arrive(page, "Verify card");
-  const spot = await middleOf(button);
-  await page.mouse.click(spot.x, spot.y);
-  await expect.poll(verified, { timeout: 20_000, message: "CONTROL: the first tap did not verify the card" }).toEqual([first]);
-  await settled(page, saves, "Verify card");
-  await expect(library(page).getByRole("button", { name: "Verify card", exact: true }), "CONTROL: the answer has come and the screen still offers to verify all three").toHaveCount(2);
-  const there = await standsAt(page, spot);
-  await page.mouse.click(spot.x, spot.y);
-  await settled(page, saves, "the second tap");
-  const held = await verified();
-  const said = `"Verify card" on ${first}; when its answer had come, the same spot held ${saidOf(there)} and was tapped; verified now: ${held.join(", ") || "no course"}`;
-  testInfo.annotations.push({ type: "tries", description: said });
-  expect(held, `a second tap on the spot of Verify card took the check off again, or checked another card: ${said}`).toEqual([first]);
 });
 
 /* ── Row 2 ─────────────────────────────────────────────────────────────────────────────────────────────────────────── */
