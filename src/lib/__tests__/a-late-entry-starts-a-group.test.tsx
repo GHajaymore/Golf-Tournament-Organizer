@@ -69,7 +69,7 @@ describe("a new group for a late entry", () => {
     expect(place.mock.calls[0]).toEqual(["s1", "ann", null, ""]);
     choose("0");
     await press();
-    expect(place.mock.calls[1]).toEqual(["s1", "ann", 0]);
+    expect(place.mock.calls[1]).toEqual(["s1", "ann", 0, ""]);
   });
 
   it("CONTROL: with no new group to offer, every group full still says to re-draw", async () => {

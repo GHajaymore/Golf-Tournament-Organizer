@@ -13,7 +13,7 @@ import { ALL_WELL, theClubAnswers } from "./the-press-check";
  */
 const save = vi.hoisted(() => vi.fn());
 const refresh = vi.hoisted(() => vi.fn());
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, push: vi.fn() }), useSearchParams: () => new URLSearchParams(""), usePathname: () => "/foursomes" }));
+vi.mock("next/navigation", async (original) => ({ ...(await original<typeof import("next/navigation")>()), useRouter: () => ({ refresh, push: vi.fn() }), useSearchParams: () => new URLSearchParams(""), usePathname: () => "/foursomes" }));
 vi.mock("@/app/actions/tee-sheet", () => ({ saveTeeSheet: save, setTeeSheetPublished: vi.fn(), moveInTeeSheet: vi.fn() }));
 vi.mock("@/components/next/NowPress", () => ({ usePublishPress: () => ({ press: () => {}, box: null }) }));
 vi.mock("@/lib/bring-into-view", () => ({ bringIntoView: () => {} })); // it measures the page, and this one is not laid out

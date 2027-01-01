@@ -72,7 +72,7 @@ export function PlaceInGroup({
     const isNew = !!late && choice[p.id] === NEW;
     if (!g && !isNew) return;
     startTransition(async () => {
-      const res = await (g ? placeInTeeGroup(stageId, p.id, g.index) : placeInTeeGroup(stageId, p.id, null, late?.asksTime ? at : ""));
+      const res = await placeInTeeGroup(stageId, p.id, g ? g.index : null, !g && late?.asksTime ? at : "");
       if (res.ok) {
         setError("");
         setLateAt(null);
