@@ -127,7 +127,7 @@ function CloseCard({ stageId, label, check, withdrawDoor, withdrewWords, scoring
       <SetupRow
         id="window"
         label="Scoring window"
-        value={override === null ? (deadline ? `Follows the date · ${shortDate(deadline, locale)}` : "Open, with no date") : override ? "Closed early" : "Kept open"}
+        value={override === null ? (deadline ? `Follows the date · ${shortDate(deadline, locale) || deadline}` : "Open, with no date") : override ? "Closed early" : "Kept open"}
         mark={null}
         dflt={null}
         asks={false}

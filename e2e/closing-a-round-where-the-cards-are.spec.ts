@@ -10,6 +10,7 @@ import { expectButtonInsideTheEdge, LONG_NAMES } from "./overflow";
  * Every press here writes and is then seen after a RELOAD, on a fresh load of the same screen:
  *
  *   - Round 1 is closed with a player's card missing, the question naming who and what it costs, and the round reads closed afterwards;
+ *   - with no signal at the yes nothing is closed, and the same yes closes it afterwards;
  *   - Withdrew (asked twice) takes the player off the list, kept after a reload;
  *   - the scoring window: a play-by date of yesterday AT THE CLUB reads Closed whatever the server's own day is, and Keep it open
  *     is kept.
@@ -54,6 +55,50 @@ test.describe("@redesign closing a round where the cards are", () => {
       const again = await screen.openClose();
       await screen.expectClosed(again);
       await expect(screen.missingLine(again, day.missing.name)).toHaveCount(0);
+    });
+  });
+
+  test("no signal at the yes: nothing is closed and it says so, the question stays, and the same yes closes it when the signal is back", async ({ browser, baseURL }, testInfo) => {
+    test.setTimeout(120_000);
+    await withScoreEntry(browser, baseURL!, testInfo, day, async (screen, page) => {
+      const closedAt = async () => (await prisma.stage.findUniqueOrThrow({ where: { id: day.round1 }, select: { closedAt: true } })).closedAt;
+      const section = await screen.openClose();
+      await screen.closePress(section).click();
+      await expect(screen.question(section)).toContainText("Close Round 1 anyway?");
+
+      await page.context().setOffline(true);
+      await screen.closeAnyway(section).click();
+      await expect(section).toContainText("Not closed yet, because there is no signal. Press it again when the signal is back.", { timeout: 20_000 });
+      await expect(screen.question(section), "the question went with the signal").toBeVisible();
+      await expect(screen.reopenPress(section), "the card says the round is closed").toHaveCount(0);
+      expect(await closedAt(), "the round was closed with no signal").toBeNull();
+
+      await page.context().setOffline(false);
+      await screen.closeAnyway(section).click();
+      await screen.expectClosed(section);
+      expect(await closedAt(), "the round reads closed and is not stored closed").not.toBeNull();
+      await expect(section).not.toContainText("Not closed yet");
+    });
+  });
+
+  test("the press that closes the round stands whole on the screen, with nothing over it", async ({ browser, baseURL }, testInfo) => {
+    test.setTimeout(120_000);
+    await withScoreEntry(browser, baseURL!, testInfo, day, async (screen, page) => {
+      const section = await screen.openClose();
+      const press = screen.closePress(section);
+      // The card's foot is the one Dock that stands in the page and not at its edge: brought up as an address's anchor brings it.
+      await page.evaluate(() => document.querySelector("#close-round")!.scrollIntoView({ block: "end" }));
+      const wide = page.viewportSize()!.width;
+      await expect
+        .poll(async () => {
+          const box = (await press.boundingBox())!;
+          const inside = box.x >= 0 && box.x + box.width <= wide;
+          // Its four corners and its middle, each asked of the page: what a finger there would touch.
+          const points = [[0.5, 0.5], [0.05, 0.15], [0.95, 0.15], [0.05, 0.85], [0.95, 0.85]].map(([x, y]) => [box.x + box.width * x, box.y + box.height * y]);
+          const own = await page.evaluate((ps) => ps.map(([x, y]) => !!document.elementFromPoint(x, y)?.closest("#close-round [data-dock] button")), points);
+          return { inside, own };
+        }, { message: "the press that closes the round is cut off or covered", timeout: 10_000 })
+        .toEqual({ inside: true, own: [true, true, true, true, true] });
     });
   });
 
