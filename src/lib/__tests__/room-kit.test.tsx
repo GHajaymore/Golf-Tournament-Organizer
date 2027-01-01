@@ -560,6 +560,18 @@ describe("Dock: one primary and one line", () => {
       expect(publish).toHaveBeenCalledTimes(1);
     });
 
+    it("with an outlined press beside it too: a second tap does not fall on what has just come there", async () => {
+      const yes = vi.fn();
+      const dock = (press: { label: string; onPress: () => void } | null) => room(row(), { dock: <Dock line={null} press={press} second={<button type="button">Keep</button>} /> });
+      drawn = await pressable(dock(null));
+      drawn.show(dock({ label: "Reopen the card", onPress: yes }));
+      tap(drawn.button("Reopen the card"));
+      expect(yes, "a second tap answered yes").not.toHaveBeenCalled();
+      wait(NEW_ACT_MS);
+      tap(drawn.button("Reopen the card"));
+      expect(yes).toHaveBeenCalledTimes(1);
+    });
+
     it("another label is another act, unless the press says it is the same one", async () => {
       const drop = vi.fn();
       const dock = (label: string, act?: string) => room(row(), { dock: <Dock line={null} press={{ label, act, onPress: drop }} /> });

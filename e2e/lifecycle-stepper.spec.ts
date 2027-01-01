@@ -167,7 +167,9 @@ test("the stepper, the dashboard's button and the folded line agree at every ste
     await live(closeIt, "Close Round 1");
     await closeIt.click();
     await expect(page).toHaveURL(new RegExp(`/stages\\?round=${r1}`), { timeout: 20_000 });
-    await expect((await openRound(page, r1)).getByRole("checkbox", { name: /^This round is finished/ }), "Close Round 1 does not lead to the tick that closes it").not.toBeChecked();
+    const tick = (await openRound(page, r1)).getByRole("checkbox", { name: /^This round is finished/ });
+    await expect(tick, "Close Round 1 does not lead to the tick that closes it").toBeVisible();
+    await expect(tick).not.toBeChecked();
 
     // BETWEEN ROUNDS: Round 1 closed; Round 2's tee sheet, on Round 2's stop.
     await prisma.stage.update({ where: { id: r1 }, data: { closedAt: new Date() } });

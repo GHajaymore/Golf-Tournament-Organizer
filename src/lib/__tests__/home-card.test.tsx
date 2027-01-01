@@ -15,6 +15,7 @@ import { PUBLISH_NOW } from "@/lib/domain/publish-lines";
 import { ALL_CELLS, TODAY, cellOf, day, type Cell } from "@/lib/domain/__tests__/event-next-fixtures";
 import { broughtBy, fileOf, type Tree } from "./late-parts";
 import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
+import { withoutTags } from "./without-tags";
 
 /**
  * HOME'S CARD, IN EVERY STATE OF THE DESIGN'S SECTION 1 (K7 piece H1: the band, the facts, the totals, the foot).
@@ -59,7 +60,7 @@ const draw = (c: Cell, n: EventNext = nextOf(c), over: Partial<Parameters<typeof
 const inAttr = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/'/g, "&#x27;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 const count = (html: string, piece: string) => html.split(piece).length - 1;
-const text = (html: string) => html.replace(/<style>[\s\S]*?<\/style>/g, "").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&#x27;/g, "'").replace(/\s+/g, " ");
+const text = (html: string) => withoutTags(html.replace(/<style>[\s\S]*?<\/style>/g, ""), " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
 
 /** The count, by hand from the stops: a required stop is done when it reads Done or Not used. Not the card's route (`groupCount`). */
 function byHand(n: EventNext, group: StopGroup): { done: number; required: number; optional: number } {
