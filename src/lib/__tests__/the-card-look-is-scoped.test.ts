@@ -89,7 +89,8 @@ function rulesOf(css: string): Rule[] {
           i = save;
         }
       } else {
-        out.push({ selectors: prelude.split(",").map((s) => s.trim()).filter(Boolean), body: inner });
+        // A comma inside `:is(.a, .b)` does not end a selector.
+        out.push({ selectors: prelude.split(/,(?![^(]*\))/).map((s) => s.trim()).filter(Boolean), body: inner });
       }
       i = j;
     }

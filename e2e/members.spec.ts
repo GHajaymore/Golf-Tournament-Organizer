@@ -587,6 +587,7 @@ test.describe("@redesign", () => {
       await openMembers(page);
       const dock = membersDock(page);
 
+      await live(page.getByLabel(`Select ${ada}`));
       await page.getByLabel(`Select ${ada}`).check();
       await page.getByLabel(`Select ${ben}`).check();
       await page.getByLabel("Search members").fill("Ada");

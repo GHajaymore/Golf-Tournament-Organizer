@@ -117,6 +117,8 @@ function uses(source: string, name: string): number {
   for (const _ of src.matchAll(new RegExp(`\\.\\.\\.${name}\\s*[(<]`, "g"))) n += 1;
   for (const _ of src.matchAll(new RegExp(`<${name}[\\s/>]`, "g"))) n += 1;
   for (const _ of src.matchAll(new RegExp(`[{(,=]\\s*${name}\\s*[,})\\]]`, "g"))) n += 1;
+  // `const List = here ? MembersRoom : RosterClient`: one of two components, chosen and then drawn by the name it was given.
+  for (const _ of src.matchAll(new RegExp(`\\?\\s*${name}\\s*:`, "g"))) n += 1;
   return n;
 }
 
