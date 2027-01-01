@@ -1,15 +1,17 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { act, pressable } from "./pressable";
+import { HOME_CSS } from "@/components/home/home-sheet";
 import { stripComments } from "./source";
 import { declarationsOf, over, resolve, toHex } from "./token-contrast";
 import { Choice, Tick } from "@/components/room/Choice";
 import { Customise } from "@/components/room/Customise";
 import { BLOCKED_LINE, Dock } from "@/components/room/Dock";
-import { CHANGE_LOST, CHANGE_UNSURE, FIXED_WHILE_OPEN, RoomCard, useRoom, type Room, type RowSave } from "@/components/room/RoomCard";
+import { CHANGE_LOST, CHANGE_UNSURE, FIXED_WHILE_OPEN, RoomCard, RoomWithNoRows, type Room, type RowSave } from "@/components/room/RoomCard";
 import { RoomState } from "@/components/room/RoomState";
+import { NEW_ACT_MS } from "@/components/room/useJustChanged";
 import { SetupRow, rowStateOf, type SetupRowProps } from "@/components/room/SetupRow";
 import { MARK_WORDS } from "@/components/setup/SetupField";
 import { LookKit } from "@/app/styleguide/LookKit";
@@ -54,6 +56,7 @@ let drawn: Awaited<ReturnType<typeof pressable>> | null = null;
 afterEach(() => {
   drawn?.close();
   drawn = null;
+  vi.useRealTimers();
 });
 const editors = () => drawn!.box.all().map((n) => n.getAttribute("data-editor")).filter((n) => n !== null);
 const focused = () => drawn!.box.ownerDocument.activeElement;
@@ -73,25 +76,12 @@ describe("RoomCard: the band and the rows", () => {
     expect(html(room(null, { state: null }))).not.toContain("c-right");
   });
 
-  it("the title's own Change stands where the state word does: one press, its whole name heard, and none without being asked for", () => {
-    const named = { state: null, titlePress: { row: "name", says: "Change the name" } };
-    const out = html(room(null, named));
-    expect(out).toMatch(/c-right"><button type="button" class="r-press" aria-label="Change the name">Change<\/button>/);
-    expect(html(room(null, { state: null })), "a room that did not ask has one").not.toContain("r-press");
-    expect(html(room(null, { ...named, state: "Now" })), "the state word gave way to it").not.toContain("Change the name");
-    expect(html(room(nameRow, { ...named, arriveOpen: { row: "name", focus: false } })), "it is drawn over its own open row").not.toContain("Change the name");
-  });
-
-  it("it opens its row, and takes the keyboard back when the row closes", async () => {
-    // Its row is drawn only while it is open, as the create draws it: a shut one would have a Change of its own.
-    const Name = () => (useRoom().open === "name" ? nameRow : null);
-    drawn = await pressable(room(<Name />, { state: null, titlePress: { row: "name", says: "Change the name" }, dock: <Dock line={null} press={{ label: "Create" }} /> }));
-    expect(focused(), "it took the keyboard on arrival").toBeNull();
-    drawn.press(drawn.button("Change the name"));
-    expect(editors()).toEqual(["name"]);
-    drawn.press(drawn.button("Cancel"));
-    expect(editors()).toEqual([]);
-    expect(focused()).toBe(drawn.button("Change the name"));
+  // 4a (UI/UX Lead, 28 Dec 2026): the title's own Change is gone. A title that is an answer is its box, in the heading, always open.
+  it("the title may be a box: it stands in the heading, and no press of the room's stands beside it", () => {
+    const out = html(room(null, { state: null, title: <input aria-label="Name" defaultValue="Zz Medal" /> }));
+    expect(out).toMatch(/<h1 class="c-title"><input aria-label="Name" value="Zz Medal"\/><\/h1>/);
+    expect(out, "a press stands beside the title").not.toContain("c-right");
+    expect(out).not.toContain("r-press");
   });
 
   it("on a page with an h1 of its own the room is an h2", () => {
@@ -525,6 +515,7 @@ const primariesIn = (markup: string) => (markup.match(/class="(?:[^"]* )?(?:c-pr
 
 describe("Dock: one primary and one line", () => {
   it("holds the press handed in; the open row's Save takes its place with Cancel beside it, and saying it is saved closes the row", async () => {
+    vi.useFakeTimers();
     const press = vi.fn();
     const saves = { tees: save({ onSave: (r) => r.saved("Tees saved for this event.") }) };
     drawn = await pressable(room(row(), { saves, dock: <Dock line={NEXT} press={{ label: "Publish to players", onPress: press }} /> }));
@@ -540,6 +531,58 @@ describe("Dock: one primary and one line", () => {
     expect(press).toHaveBeenCalledTimes(1);
     drawn.press(drawn.button("Change Tees"));
     expect(drawn.text(), "the saved line outlived the next press").not.toContain("Tees saved for this event.");
+  });
+
+  describe("a press that becomes another act takes nothing for one second", () => {
+    beforeEach(() => void vi.useFakeTimers());
+    /** A tap as a finger makes it, whether or not the button is ready for it. */
+    const tap = (n: ReturnType<typeof rowOf>) => drawn!.fire(n, "onClick");
+    const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+    const off = (n: ReturnType<typeof rowOf>) => n.props["aria-disabled"];
+    const saves = { tees: save({ onSave: (r) => r.saved("Tees saved for this event.") }) };
+
+    it("two taps on Save tees save the tees and do not publish; a second later one tap does", async () => {
+      const publish = vi.fn();
+      drawn = await pressable(room(row(), { saves, dock: <Dock line={NEXT} press={{ label: "Publish to players", onPress: publish }} /> }));
+      expect(off(drawn.button("Publish to players")), "held as it was first drawn").toBeUndefined();
+      tap(drawn.button("Change Tees"));
+      expect(off(drawn.button("Save tees")), "the Save of a line just opened was held").toBeUndefined();
+      tap(drawn.button("Save tees"));
+      tap(drawn.button("Publish to players"));
+      expect(publish, "the second tap of Save published the event").not.toHaveBeenCalled();
+      expect(off(drawn.button("Publish to players"))).toBe(true);
+      expect(drawn.button("Publish to players").props.disabled, "a disabled button loses the keyboard").toBeUndefined();
+      wait(NEW_ACT_MS - 1);
+      tap(drawn.button("Publish to players"));
+      expect(publish).not.toHaveBeenCalled();
+      wait(1);
+      tap(drawn.button("Publish to players"));
+      expect(publish).toHaveBeenCalledTimes(1);
+    });
+
+    it("with an outlined press beside it too: a second tap does not fall on what has just come there", async () => {
+      const yes = vi.fn();
+      const dock = (press: { label: string; onPress: () => void } | null) => room(row(), { dock: <Dock line={null} press={press} second={<button type="button">Keep</button>} /> });
+      drawn = await pressable(dock(null));
+      drawn.show(dock({ label: "Reopen the card", onPress: yes }));
+      tap(drawn.button("Reopen the card"));
+      expect(yes, "a second tap answered yes").not.toHaveBeenCalled();
+      wait(NEW_ACT_MS);
+      tap(drawn.button("Reopen the card"));
+      expect(yes).toHaveBeenCalledTimes(1);
+    });
+
+    it("another label is another act, unless the press says it is the same one", async () => {
+      const drop = vi.fn();
+      const dock = (label: string, act?: string) => room(row(), { dock: <Dock line={null} press={{ label, act, onPress: drop }} /> });
+      drawn = await pressable(dock("Remove 2 players", "remove"));
+      drawn.show(dock("Remove 3 players", "remove"));
+      tap(drawn.button("Remove 3 players"));
+      expect(drop, "a count that moved held the press").toHaveBeenCalledTimes(1);
+      drawn.show(dock("Close entries"));
+      tap(drawn.button("Close entries"));
+      expect(drop).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("goes somewhere as a link", () => {
@@ -583,6 +626,30 @@ describe("Dock: one primary and one line", () => {
     expect(out).toMatch(/<button[^>]*aria-disabled="true"[^>]*>\s*Publish to players/);
     expect(out).toContain("The tees are not chosen yet.");
     expect(out).toMatch(/href="\/event"[^>]*>Choose the tees</);
+  });
+
+  it("the outlined presses handed in are drawn before the filled one, and not while a row is open (Home's Dock)", async () => {
+    const SECOND = <button type="button" className="r-second">See entries</button>;
+    const out = html(room(null, { dock: <Dock line={null} press={{ label: "Go to Entries", href: "/registration" }} second={SECOND} /> }));
+    expect(out).toMatch(/<div class="r-two"><button type="button" class="r-second">See entries<\/button><a class="c-primary" href="\/registration">Go to Entries<\/a><\/div>/);
+    expect(primariesIn(out)).toBe(1);
+    // Outlined presses alone still make a dock; with none handed in the markup is what it was.
+    expect(html(room(null, { dock: <Dock line={null} press={null} second={SECOND} /> }))).toMatch(/<div class="r-two"><button type="button" class="r-second">See entries<\/button><\/div>/);
+    const plain = html(room(null, { dock: <Dock line={null} press={{ label: "Go to Entries", href: "/registration" }} /> }));
+    expect(plain).not.toContain("r-two");
+    expect(html(room(null, { dock: <Dock line={null} press={{ label: "Go to Entries", href: "/registration" }} second={null} /> }))).toBe(plain);
+    // A row open: its Save and Cancel, and nothing of the second.
+    drawn = await pressable(room(row(), { saves: { tees: save() }, dock: <Dock line={null} press={null} second={SECOND} /> }));
+    expect(drawn.text()).toContain("See entries");
+    drawn.press(drawn.button("Change Tees"));
+    expect(drawn.text()).not.toContain("See entries");
+  });
+
+  it("a room with no rows lets a Dock stand, and adds no element; a Dock with no room still throws", () => {
+    const out = html(<RoomWithNoRows><Dock line={null} press={{ label: "Go to Entries", href: "/registration" }} /></RoomWithNoRows>);
+    expect(out).toMatch(/^<div class="r-dock" data-dock="">/);
+    expect(out).toContain('<a class="c-primary" href="/registration">Go to Entries</a>');
+    expect(() => html(<Dock line={null} press={{ label: "x" }} />)).toThrow(/outside a RoomCard/);
   });
 
   it("with nothing to say and nothing to press it is not drawn", () => {
@@ -729,6 +796,20 @@ describe("the measures (RD-01, section 2)", () => {
     expect(decl(" .r-press")["min-width"]).toBe("44px");
     expect(decl(" .r-dock .c-primary")["min-height"]).toBe("54px");
     expect(decl(".r-room")["max-width"]).toBe("760px");
+  });
+
+  it("Home's card on the console: every label is 13 too, nothing of its own is smaller, and the card's own size stays elsewhere", () => {
+    const plain = HOME_CSS.replace(/@(?:media|container|supports)[^{]*\{(?:[^{}]*\{[^{}]*\})*\s*\}/g, "");
+    const home = (selector: string) => declarationsOf(plain, `${LOOK} .h-home${selector}`);
+    expect(home(" .c-lab")["font-size"], "the console's type floor is 13").toBe("13px");
+    const sizes = [...HOME_CSS.matchAll(/font-size: ([\d.]+)px/g)].map((m) => Number(m[1]));
+    expect(sizes.length, "CONTROL: Home's sheet sets sizes").toBeGreaterThan(10);
+    expect(Math.min(...sizes)).toBe(13);
+    // So they fit: two facts across on a phone, and a total's cell is never narrower than its label on one line.
+    expect(HOME_CSS.replace(/\s+/g, " ")).toContain('@container (max-width: 479px) { [data-look="card"] .h-home .c-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }');
+    expect(home(" .c-tot .c-lab")["white-space"]).toBe("nowrap");
+    expect(home(" .c-tot")["grid-template-columns"]).toBe("minmax(min-content, 1.35fr) minmax(min-content, 1fr) minmax(min-content, 1fr)");
+    expect(decl(" .c-lab")["font-size"], "CONTROL: a card that is not on the console keeps its own").toBe("11.5px");
   });
 
   it("a press is underlined: it is not read as one more answer", () => {

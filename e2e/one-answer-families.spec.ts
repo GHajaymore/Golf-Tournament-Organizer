@@ -54,12 +54,16 @@ function closeButtonFindings(r: Read, state: string, word: "Round" | "Week" | "S
 }
 
 /**
- * Results nobody has signed off hold the finish, so the organizer is told of them on BOTH surfaces while they wait, and on neither once
- * they are signed off. Agreeing on the job is not enough: a card that drew a plain "Make results final" would agree and not say why not.
+ * Results nobody has signed off hold the finish, so the organizer is told of them while they wait, and not once they are signed off.
+ * Agreeing on the job is not enough: a card that drew a plain "Make results final" would agree and not say why not. On the new Home
+ * (K7, H2) the reason is said ONCE, in the job card, under the act it refuses; the Dock's line, where it says anything, must not
+ * disagree. (It was said on both the track's Now and the status card.)
  */
 function signOffFindings(r: Read, state: string, waiting: boolean): string[] {
   const out: string[] = [];
-  for (const [who, said] of [["track's Now", r.trackNowText], ["status card", r.cardText]] as const) {
+  for (const [who, said] of [["job card", r.trackNowText], ["Dock's line", r.cardText]] as const) {
+    // The Dock says a line only in place of a press or beside one: a Dock with no line says nothing either way.
+    if (who === "Dock's line" && said === "") continue;
     if (/waiting to be signed off/i.test(said) === waiting) continue;
     out.push(`${state}: the ${who} ${waiting ? "does not say the results still to be signed off" : "still asks for results to be signed off"} ("${said.slice(0, 200)}")`);
   }
@@ -274,13 +278,19 @@ test("one answer in a team cup: set up, ready, upcoming, a match live, a session
 test("one answer control: a surface that names another job is a finding, and a consistent read is not", () => {
   const consistent = (): Read => ({
     trackNow: "final",
-    trackNowText: "Now: Make results final",
+    trackNowText: "Make results final",
     nextLines: [], // the open event has NO line in What's next (filtered since #954): the state the app can produce
     headText: "zz event · Results final",
     head: null, // "Results final" is a phase word that names no job: the head joins the answer only where it does
     card: "final",
-    cardText: "Tournament status Play over Make results final",
+    cardText: "Only an Organizer can make results final.",
     primaries: [{ key: "final", name: "Make results final" }],
+    unnamed: [],
+    refused: false,
+    waiting: false,
+    filled: ["Make results final"],
+    second: [],
+    createDrawn: false,
     count: { text: "Finish · 0 of 1 done", of: 1, drawn: 1, optionalDrawn: 0, optionalFigure: null },
     stops: [{ label: "Results", state: "now", word: "Make results final" }],
     hasNow: true,
@@ -288,10 +298,64 @@ test("one answer control: a surface that names another job is a finding, and a c
   expect(judge(consistent(), "control consistent", ["final"]), "a consistent read produced findings: the judge is too strict").toEqual([]);
 
   const swapped = consistent();
-  swapped.cardText = squash("Tournament status Live Publish to players");
+  swapped.cardText = squash("Only an Organizer can  publish to players.");
   swapped.card = "publish";
   const f1 = judge(swapped, "control swapped", ["final"]);
-  expect(f1.some((s) => /surfaces name different jobs/.test(s)), `swapping the status card's words was not caught: ${f1.join(" | ") || "no findings"}`).toBe(true);
+  expect(f1.some((s) => /surfaces name different jobs/.test(s)), `swapping the Dock's line was not caught: ${f1.join(" | ") || "no findings"}`).toBe(true);
+  // NO BUTTON REFUSES: a refused job drawn as a filled press is a finding; its way out, which names its room, is not.
+  const refusedAct = consistent();
+  refusedAct.refused = true;
+  const f1b = judge(refusedAct, "control refused", ["final"]);
+  expect(f1b.some((s) => /is refused and is still drawn as a filled press/.test(s)), `a refused act drawn as a press was not caught: ${f1b.join(" | ") || "no findings"}`).toBe(true);
+  const wayOut = consistent();
+  wayOut.refused = true;
+  wayOut.primaries = [{ key: "score", name: "Open Score entry" }];
+  wayOut.filled = ["Open Score entry"];
+  expect(judge(wayOut, "control way out", ["final"]), "a refused job with its way out as the one filled press produced findings").toEqual([]);
+  // A wait's way in is outlined: filled, it is a finding. And while Home draws the create, the job's press is the first outlined one.
+  const urged = consistent();
+  urged.waiting = true;
+  urged.trackNow = "entries";
+  urged.card = null;
+  urged.cardText = "";
+  urged.primaries = [{ key: "entries", name: "See entries" }];
+  expect(judge(urged, "control wait", ["entries"]).some((s) => /a primary button while the job is "wait"/.test(s)), "a wait with a filled press was not caught").toBe(true);
+  const besideCreate = consistent();
+  besideCreate.primaries = [];
+  besideCreate.filled = [];
+  besideCreate.second = ["Make results final"];
+  besideCreate.createDrawn = true;
+  expect(judge(besideCreate, "control create", ["final"]), "the job's press outlined beside the create produced findings").toEqual([]);
+  besideCreate.createDrawn = false;
+  expect(judge(besideCreate, "control create", ["final"]).some((s) => /0 primary controls carry the job/.test(s)), "a job with no filled press and no create was not caught").toBe(true);
+
+  // A FILLED PRESS THAT NAMES NO JOB is a finding, never dropped; the Dock's way out while the job is refused is not one, and a second is.
+  const stray = consistent();
+  stray.unnamed = ["Save these settings"];
+  const f5 = judge(stray, "control unnamed", ["final"]);
+  expect(f5.some((s) => /a filled press names no job in the table: "Save these settings"/.test(s)), `a filled press that names no job was not caught: ${f5.join(" | ") || "no findings"}`).toBe(true);
+  const roomOut = consistent();
+  roomOut.refused = true;
+  roomOut.primaries = [];
+  roomOut.filled = ["Open Event details"];
+  roomOut.unnamed = ["Open Event details"];
+  expect(judge(roomOut, "control way out by its room", ["final"]), "the Dock's way out produced findings").toEqual([]);
+  roomOut.unnamed = ["Open Event details", "Open Event details"];
+  expect(judge(roomOut, "control second way out", ["final"]).some((s) => /names no job in the table/.test(s)), "a second press with the way out's own words was not caught").toBe(true);
+  roomOut.unnamed = ["Open Event details"];
+  roomOut.primaries = [{ key: "score", name: "Open score entry" }];
+  expect(judge(roomOut, "control way out and a job", ["final"]).some((s) => /more than one filled press while the job is refused/.test(s)), "a press that names another job beside the way out was not caught").toBe(true);
+  // PLAY SUSPENDED: a wait by its kicker, with exactly one filled press, Resume play. None is a finding, and so is score entry filled beside it.
+  const suspended = consistent();
+  Object.assign(suspended, {
+    trackNow: "resume", trackNowText: "Play is suspended in Round 1. Resume play when the course is ready", card: null, cardText: "", waiting: true,
+    primaries: [{ key: "resume", name: "Resume play" }], filled: [], second: ["Open score entry"],
+  } satisfies Partial<Read>);
+  expect(judge(suspended, "control suspended", ["resume"]), "Resume play as the one filled press produced findings").toEqual([]);
+  suspended.primaries = [];
+  expect(judge(suspended, "control suspended", ["resume"]).some((s) => /0 primary controls carry the job "resume"/.test(s)), "suspended with no Resume play was not caught").toBe(true);
+  suspended.primaries = [{ key: "resume", name: "Resume play" }, { key: "score", name: "Open score entry" }];
+  expect(judge(suspended, "control suspended", ["resume"]).some((s) => /names another job: Open score entry/.test(s)), "score entry filled beside Resume play was not caught").toBe(true);
 
   // The home's head, where it names a job, joins the answer: "Upcoming" (wait) against a card that says final is a finding.
   const headSwapped = consistent();
@@ -314,8 +378,8 @@ test("one answer control: a surface that names another job is a finding, and a c
   waiting.trackNowText = "4 results are still waiting to be signed off, so the result is not settled yet.";
   const f4 = signOffFindings(waiting, "control sign-off", true);
   expect(f4.length, f4.join(" | ")).toBe(1);
-  expect(f4[0]).toContain("status card");
-  expect(signOffFindings(waiting, "control sign-off", false)[0]).toContain("track's Now");
+  expect(f4[0]).toContain("Dock's line");
+  expect(signOffFindings(waiting, "control sign-off", false)[0]).toContain("job card");
   expect(signOffFindings(consistent(), "control sign-off", false)).toEqual([]);
 
   const wrongWord = consistent();

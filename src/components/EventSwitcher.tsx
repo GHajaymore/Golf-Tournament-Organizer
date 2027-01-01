@@ -249,7 +249,7 @@ export function EventSwitcher({
         <span className="text-muted" style={{ fontSize: 13 }}>{tournaments.length} total</span>
       </div>
 
-      <div className="table-scroll">
+      <div className="table-scroll events-scroll">
         <table className="table events-table" style={{ fontSize: 13 }}>
           <thead>
             <tr>

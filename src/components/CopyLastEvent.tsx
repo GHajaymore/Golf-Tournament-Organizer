@@ -29,11 +29,14 @@ import { COPY_WORDS } from "@/lib/domain/copied-course";
 export function CopyLastEvent({
   copyable,
   today,
+  filled = true,
 }: {
   /** `courseNote`: which card the copy plays when it is not the source's (`copyCourseNote`), or "". */
   copyable: { id: string; name: string; startOn: string; isCup?: boolean; courseNote?: string; season?: CopySeasonAsk }[];
   /** Today at the club — the earliest day the copy may be given. */
   today: string;
+  /** Drawn filled (the screen's one primary). False where the new Home is shown: its Dock holds the filled press, and this is outlined (K7, H2). */
+  filled?: boolean;
 }) {
   const fid = useId();
   const router = useRouter();
@@ -106,7 +109,7 @@ export function CopyLastEvent({
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
         <button
           type="button"
-          className="btn btn-primary"
+          className={filled ? "btn btn-primary" : "btn btn-secondary"}
           style={{ minHeight: 44 }}
           disabled={pending || !!missing}
           onClick={() => {

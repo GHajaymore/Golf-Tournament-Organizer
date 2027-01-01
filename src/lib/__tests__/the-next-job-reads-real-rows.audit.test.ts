@@ -1,4 +1,6 @@
 import "dotenv/config";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import type { Session } from "@/lib/auth";
@@ -18,10 +20,14 @@ import { addDays, shortDate } from "@/lib/domain/round-dates";
 
 vi.mock("@/lib/auth", () => ({ getSession: async () => null }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
+vi.mock("@/app/actions/auth", () => ({ enterTournament: async () => {} }));
 
 const { eventNextForMany } = await import("@/lib/services/event-next");
 
 const { openTournamentJob, secretaryHomeFor } = await import("@/lib/services/whats-next");
+const { needsYouNow } = await import("@/lib/domain/needs-you-now");
+const { cupBoard } = await import("@/lib/services/cup");
+const { NeedsYouNow } = await import("@/components/NeedsYouNow");
 
 const prisma = new PrismaClient();
 const TAG = "zz-event-next";
@@ -212,4 +218,55 @@ describe("the one 'next', read from real rows", () => {
     const got = await eventNextForMany([ids.casual, "zz-event-next-missing"], TODAY);
     expect(got.size).toBe(0);
   });
+});
+
+/**
+ * A TEAM CUP WHOSE FIRST SESSION IS ALL OVER, on today's Home and today's What's next, with no redesigned room shown. A lineup picked and
+ * never announced does not hide the next session with none; and a session nobody closed is the job on What's next.
+ */
+describe("a team cup, Session 1 all over and Session 2 with no lineup", () => {
+  const SCORED = JSON.stringify(new Array(18).fill("A"));
+  const today = clubToday("UTC");
+  let orgId = "";
+  const cupOf = async (name: string, first: string, second: string, announced: boolean) => {
+    const id = await eventWith(orgId, name, { status: "live", format: "match", startOn: first });
+    const session = { eventId: id, type: "Team Session", format: "Match Play", holes: 18 };
+    const s1 = await prisma.stage.create({ data: { ...session, position: 0, playedOn: first, lineupPublished: announced }, select: { id: true } });
+    await prisma.stage.create({ data: { ...session, position: 1, playedOn: second } });
+    const field = await players(id, 8);
+    for (const [i, team] of ["zz Oaks", "zz Elms"].entries()) {
+      const g = await prisma.group.create({ data: { eventId: id, name: team, position: i } });
+      await prisma.player.updateMany({ where: { id: { in: field.filter((_, n) => n % 2 === i) } }, data: { groupId: g.id } });
+    }
+    const carrier = await prisma.group.create({ data: { eventId: id, stageId: s1.id, isCarrier: true, name: "Match Play", position: 10 } });
+    for (let m = 0; m < 4; m += 1) {
+      await prisma.match.create({ data: { eventId: id, stageId: s1.id, groupId: carrier.id, round: 1, playerAId: field[2 * m], playerBId: field[2 * m + 1], holes: SCORED } });
+    }
+    return { id, s1: s1.id };
+  };
+
+  beforeAll(async () => {
+    orgId = (await prisma.organization.create({ data: { name: `${TAG} cup club`, kind: "club", timeZone: "UTC" }, select: { id: true } })).id;
+  });
+
+  it("today's Home, Session 1 never announced: the card says both lineups, in order, each leading to Team cup", async () => {
+    const c = await cupOf("cup home", today, addDays(today, 1), false);
+    const read = await cupBoard(c.id, { staff: true });
+    if (!read.ok) throw new Error(read.reason);
+    const sessions = read.board.sessions.map((s) => ({ id: s.id, name: s.name, published: s.published, matches: s.matches.length }));
+    const html = renderToStaticMarkup(createElement(NeedsYouNow, { items: needsYouNow({ reviewing: { disputed: 0, cards: 0, matches: 0, knockouts: 0, total: 0 }, cup: { sessions } }) }));
+    expect(html.match(/Session \d (?:lineup is ready to announce|has no lineup yet)/g)).toEqual(["Session 1 lineup is ready to announce", "Session 2 has no lineup yet"]);
+    expect(html.match(/<a [^>]*href="\/cup"/g)).toHaveLength(2);
+  }, 60_000);
+
+  // This pins what clubs are told today, not what is wanted: the next Home change, where a lineup can be the job, replaces it.
+  it("today's What's next, Session 1 never closed, played weeks ago or today and never announced: closing it is the line, due today", async () => {
+    const weeksAgo = await cupOf("cup next", addDays(today, -20), addDays(today, 10), true);
+    const unannounced = await cupOf("cup next two", today, addDays(today, 1), false);
+    const secretary = await prisma.user.create({ data: { email: `${TAG}-cup-secretary@example.invalid`, name: "Invented Secretary", password: "x:unusable", emailVerifiedAt: new Date() }, select: { id: true, email: true } });
+    await prisma.organizationMember.create({ data: { organizationId: orgId, userId: secretary.id, role: "owner" } });
+    const open = await eventWith(orgId, "cup open", { status: "live" });
+    const { jobs } = await secretaryHomeFor({ userId: secretary.id, email: secretary.email, eventId: open, role: "admin" } as unknown as Session);
+    for (const c of [unannounced, weeksAgo]) expect(jobs.find((j) => j.eventId === c.id)).toMatchObject({ key: "close", roundId: c.s1, quiet: false, due: today });
+  }, 60_000);
 });

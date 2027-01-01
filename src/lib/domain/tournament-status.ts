@@ -33,7 +33,7 @@ import { ALL_WORKED_OUT, completingWithoutAnIndex, type NotWorkedOut } from "./b
 import { isFinished, isLaunched } from "./lifecycle-state";
 import { LAUNCH_WORDS } from "./launch-words";
 import { setRoundDayAction } from "./set-day-words";
-import { playedAsMatches } from "./closing-words";
+import { closingTickShown, playedAsMatches } from "./closing-words";
 import { formatDay, formatDayAt } from "./locale";
 import { setupFlow, type SetupFacts, type SetupFlow, type SetupStep } from "./setup-flow";
 import { needsStrokesWarning, unratedTeesTodo, type LaunchCheck, type UnratedTees } from "./launch-check";
@@ -55,6 +55,8 @@ export interface RoundFacts {
   label: string;
   type: string;
   format: string;
+  /** `Stage.scoringBasis`, as it is stored: what `closingTickShown` asks beside the type and the format. */
+  scoringBasis: string;
   /** Where it sits; `roundNumber` counts in this order. */
   position: number;
   /** A round the field plays (`isPlayingRound`). */
@@ -362,6 +364,8 @@ export interface StatusRound {
   asked: RoundNeedKey[];
   /** Which words its play speaks (B139): a round of matches has no card to wait for (`closingKind`'s "match"). */
   kind: "stroke" | "match";
+  /** It has the "This round is finished" tick (`closingTickShown`): only then is anybody told what closing it waits for. */
+  hasTick: boolean;
 }
 
 export interface TournamentStatus {
@@ -1596,6 +1600,7 @@ export function tournamentStatus(f: TournamentFacts): TournamentStatus {
         needs: needsByRound.get(r.id)?.needs ?? [],
         asked: needsByRound.get(r.id)?.asked ?? [],
         kind: playedAsMatches(r) ? "match" : "stroke",
+        hasTick: closingTickShown(r),
       })),
     nextAction,
     locks: locksOf(f, family),

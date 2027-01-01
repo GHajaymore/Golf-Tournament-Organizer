@@ -1,6 +1,9 @@
-import { test, expect, type Page } from "./coverage";
+import { test, expect, type Locator, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { prisma, makeClub, dropClub, makeEvent, signIn, returnCard, addDays, dayIn, centre, saidBeside, NAMES } from "./rounds-fixture";
+import * as events from "./console/events";
+import { faceDrawn } from "./console/which";
+import { live } from "./live";
 
 /**
  * A SECRETARY'S TOURNAMENTS: last year's copied, the old one opened again, and
@@ -45,6 +48,16 @@ async function openTournaments(page: Page) {
   expect(new URL(page.url()).pathname, "sent away from Your tournaments — not signed in?").toBe("/tournaments");
 }
 
+/** Which create the Events screen draws: the switcher's own form, or the one create with a Copy press on each row. Live before it is touched. */
+async function createDrawn(page: Page) {
+  const own = page.getByLabel("Create a new tournament", { exact: true });
+  const one = events.form(page, "events");
+  const face = await faceDrawn(page, "events", "Events' create", { old: own, new: one });
+  if (face === "new") await expect(one, "the create never went live").toHaveAttribute("data-create-live", "true", { timeout: 30_000 });
+  else await live(own, "Create a new tournament");
+  return face;
+}
+
 async function playedMedal(club: Awaited<ReturnType<typeof makeClub>>, name: string, status = "completed") {
   const made = await makeEvent(club, name, {
     status,
@@ -73,13 +86,22 @@ test("last year's medal is copied without its field, cards or money, and Manage 
     await signIn(context, baseURL!, club, spring.event.id);
 
     await openTournaments(page);
-    await page.getByLabel("Create a new tournament", { exact: true }).fill(copyName);
-    const from = page.getByLabel("Start from", { exact: true });
-    await from.selectOption({ label: springName });
-    await expect(page.getByText(/Copies the settings, rounds, courses and side games from .*Spring Medal — never its players, scores, money or access codes\./)).toBeVisible();
+    let where: Page | Locator = page;
+    let create = page.getByRole("button", { name: "Create tournament" });
+    if ((await createDrawn(page)) === "new") {
+      // The medal's own row carries the Copy; what comes across and what never does is said in the box it opens.
+      where = page.locator(`[data-copy-this="${spring.event.id}"]`);
+      await page.getByRole("button", { name: `Copy ${springName}`, exact: true }).click();
+      await where.getByLabel("Name of the copy", { exact: true }).fill(copyName);
+      await expect(where.locator("[data-copy-takes]")).toHaveText("Copies the settings, rounds, courses and side games. Never the players, scores, money or access codes.");
+      create = where.getByRole("button", { name: "Create the copy", exact: true });
+    } else {
+      await page.getByLabel("Create a new tournament", { exact: true }).fill(copyName);
+      await page.getByLabel("Start from", { exact: true }).selectOption({ label: springName });
+      await expect(page.getByText(/Copies the settings, rounds, courses and side games from .*Spring Medal — never its players, scores, money or access codes\./)).toBeVisible();
+    }
     // Every door to a copy asks the first day (setup audit item 8): the entry window and rounds move with it.
-    await page.getByLabel("First day", { exact: true }).fill("2099-06-12");
-    const create = page.getByRole("button", { name: "Create tournament" });
+    await where.getByLabel("First day", { exact: true }).fill("2099-06-12");
     await centre(create);
     await create.click();
     await page.waitForURL(/\/dashboard/, { timeout: 30_000 });
@@ -142,12 +164,22 @@ test("a knockout is started from the list, and the secretary lands on its Entrie
     await signIn(context, baseURL!, club, event.id);
     await openTournaments(page);
     const name = `${mark} Singles Knockout`;
-    await page.getByLabel("Create a new tournament", { exact: true }).fill(name);
-    await page.getByLabel("How is it played?", { exact: true }).selectOption({ label: "A knockout" });
-    await page.getByLabel("Start from", { exact: true }).selectOption({ label: "Match Play — knockout" });
-    const create = page.getByRole("button", { name: "Create tournament" });
-    await centre(create);
-    await create.click();
+    if ((await createDrawn(page)) === "new") {
+      const one = events.form(page, "events");
+      await events.chooseWhat(one, "A knockout");
+      await events.save(one, "what");
+      await events.setName(one, name);
+      const create = events.createButton(one);
+      await centre(create);
+      await create.click();
+    } else {
+      await page.getByLabel("Create a new tournament", { exact: true }).fill(name);
+      await page.getByLabel("How is it played?", { exact: true }).selectOption({ label: "A knockout" });
+      await page.getByLabel("Start from", { exact: true }).selectOption({ label: "Match Play — knockout" });
+      const create = page.getByRole("button", { name: "Create tournament" });
+      await centre(create);
+      await create.click();
+    }
     await page.waitForURL(/\/registration/, { timeout: 60_000 });
     await expect(page.getByLabel("Player name", { exact: true }), "the knockout's Entries did not open").toBeVisible({ timeout: 30_000 });
     const made = await prisma.event.findFirstOrThrow({ where: { organizationId: club.orgId, name }, include: { stages: true } });
@@ -172,13 +204,23 @@ test("on the free plan a second tournament is refused beside Create, and nothing
     const { event } = await makeEvent(club, "Club Championship", { stages: [{}], players: 4 });
     await signIn(context, baseURL!, club, event.id);
     await openTournaments(page);
-    await page.getByLabel("Create a new tournament", { exact: true }).fill(`${mark} Championship again`);
-    await page.getByLabel("Start from", { exact: true }).selectOption({ label: event.name });
-    await page.getByLabel("First day", { exact: true }).fill("2099-06-12");
-    const create = page.getByRole("button", { name: "Create tournament" });
+    // The copy is asked for in the switcher's form, or by the Copy press on the championship's own row.
+    const again = `${mark} Championship again`;
+    let where: Page | Locator = page;
+    let create = page.getByRole("button", { name: "Create tournament" });
+    if ((await createDrawn(page)) === "new") {
+      where = page.locator(`[data-copy-this="${event.id}"]`);
+      await page.getByRole("button", { name: `Copy ${event.name}`, exact: true }).click();
+      await where.getByLabel("Name of the copy", { exact: true }).fill(again);
+      create = where.getByRole("button", { name: "Create the copy", exact: true });
+    } else {
+      await page.getByLabel("Create a new tournament", { exact: true }).fill(again);
+      await page.getByLabel("Start from", { exact: true }).selectOption({ label: event.name });
+    }
+    await where.getByLabel("First day", { exact: true }).fill("2099-06-12");
     await centre(create);
     await create.click();
-    const refused = page.locator(".form-error").filter({ hasText: /\S/ });
+    const refused = where.locator(".form-error").filter({ hasText: /\S/ });
     await expect(refused, "a second tournament on the free plan was not refused in words").toBeVisible({ timeout: 20_000 });
     await saidBeside(refused, create, "a copy past the free plan's one tournament");
     expect(new URL(page.url()).pathname, "a refused copy still moved the secretary on").toBe("/tournaments");

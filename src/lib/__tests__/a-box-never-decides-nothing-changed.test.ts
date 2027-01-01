@@ -193,6 +193,7 @@ const FORMS_JUDGED: Record<string, Record<string, string>> = {
   "src/components/FirstPlaceSettle.tsx": { "winnerOf(p) === COUNTBACK": "a word of the code", "winner === COUNTBACK": "a word of the code" },
   "src/components/HoleByHoleCard.tsx": { "hole === holes": WHICH },
   "src/components/HoleResultCard.tsx": { "hole === count": WHICH },
+  "src/components/launch/LaunchConfirm.tsx": { "unsaved === drawn?.stageId": "which round the sentence is about: nothing is decided about sending" },
   "src/components/MatchTiebreakControl.tsx": { "i === seq.length": WHICH },
   "src/components/NeedsStrokesBand.tsx": { "saving === key": WHICH, "confirming === key": WHICH },
   "src/components/OrganizationAccess.tsx": { "p.orgRole !== o.v": "the role held now is never shut; another is, where it may not be given" },
@@ -210,6 +211,7 @@ const FORMS_JUDGED: Record<string, Record<string, string>> = {
   "src/components/PlaySettings.tsx": { "teeId !== defaultTeeId": STILL_OPEN },
   "src/components/RegistrationClient.tsx": { "v === p.id": WHICH, "rowSaid.at === p.id": WHICH, "linkFor === p.id": WHICH },
   "src/components/ResetPasswordForm.tsx": { "password !== confirm": "the two boxes typed here, not a stored value" },
+  "src/components/RoundApproval.tsx": { "asked === e.id": WHICH },
   "src/components/rounds/RoundsCard.tsx": {
     "JSON.stringify(cutDraft) !== JSON.stringify": "whether closing the line loses a choice: Save sends all the same, and what it is compared with is useStoredFacts's",
     "JSON.stringify(carryDraft) !== JSON.stringify": "the same",

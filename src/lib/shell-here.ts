@@ -24,21 +24,20 @@ export function keepsSidebar(pathname: string | null, keeps: Readonly<Record<str
   return framed(Object.keys(keeps), pathname);
 }
 
-/**
- * THE ROOMS THAT SAY WHAT IS NEXT THEMSELVES, in their own foot (`components/room/Dock`): the frame's Now block stands aside there, so
- * what is next is said once (RD-01, section 8). An address joins this list in the pull request that gives its room a Dock;
- * `the-frame-says-it-once.test.ts` finds every room that draws one and refuses a room that is not named here.
- */
-export const DOCKED_ROOMS: readonly string[] = ["/tournaments", "/event", "/stages", "/dashboard"];
-
-/* Home (`/dashboard`) is here for the one create it draws while nothing is on at the club (20 Dec 2026). Nothing moves on it: the rail and the
-   phone's foot were quiet on Home already, whose own job card says what is next (`stepperOpenOn`), and neither is drawn on the older look. */
-
 /** The rail's last group: rooms of the event that are no step of it. */
 export const MORE_FOR_EVENT = "More for this event";
 
-export function roomSaysNext(pathname: string | null): boolean {
-  return framed(DOCKED_ROOMS, pathname);
+/**
+ * DOES THE PAGE AT THIS ADDRESS SAY WHAT IS NEXT ITSELF, in its own foot (`components/room/Dock`)? There the frame's Now (the rail's
+ * block, the phone's line) stands aside, so what is next is said once (RD-01, section 8). Asked of the room's STATE, never of a list
+ * of addresses kept here (28 Dec 2026): `docked` is the layout's answer for this request (`docksShown`, `domain/console-merges.ts`),
+ * the addresses whose room is shown AND draws a Dock, handed down as plain words because this file is the browser's. A room that is
+ * off is drawn in the old look with no Dock, is not in the list, and keeps the frame's Now. The address is compared WHOLE: a page
+ * under a room (`/event/x`) draws no Dock of its own, so the frame still says it there; a query is no part of an address.
+ * `the-frame-says-it-once.test.tsx` walks every combination of rooms that can ship, on the desktop and the phone.
+ */
+export function roomSaysNext(pathname: string | null, docked: readonly string[]): boolean {
+  return pathname !== null && docked.includes(pathname);
 }
 
 /**

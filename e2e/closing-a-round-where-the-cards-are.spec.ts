@@ -1,7 +1,6 @@
 import { test, expect } from "./coverage";
 import { seedScoreEntryDay, dropScoreEntryDay, withScoreEntry, finishPlay, type ScoreEntryDay } from "./console/scoreEntry";
 import { ResultsPage } from "./console/results";
-import { statusCard } from "./end-early";
 import { prisma } from "./rounds-fixture";
 import { expectButtonInsideTheEdge, LONG_NAMES } from "./overflow";
 
@@ -109,10 +108,10 @@ test.describe("@redesign closing a round where the cards are", () => {
       const results = new ResultsPage(page);
       await results.open();
       await expect(results.releaseCard()).toHaveAttribute("data-release-results", "ready");
-      // The verb is the machine's own label, the one the Dashboard's button carries.
+      // The verb is the machine's own label, the one the button on Home carries: the Dock's on the new Home, the status card's on today's.
       await results.releaseVerb().click();
       await page.waitForURL(/\/dashboard/);
-      await statusCard(page).getByRole("button", { name: "Make results final" }).click();
+      await (await results.finalPressOnHome()).click();
       await page.getByRole("alertdialog").getByRole("button", { name: "Make results final" }).click();
       await expect.poll(async () => (await prisma.event.findUniqueOrThrow({ where: { id: day.eventId }, select: { status: true } })).status, { timeout: 30_000 }).toBe("completed");
 

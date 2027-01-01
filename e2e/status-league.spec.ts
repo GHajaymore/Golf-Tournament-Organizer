@@ -5,6 +5,7 @@ import { statusFixture, cardsIn, dayFromNow, prisma } from "./status-fixture";
 import { pressComplete, pressReopen } from "./end-early";
 import { END_EARLY } from "../src/lib/domain/lifecycle-track";
 import { openEntries, fillLateEntrant } from "./status-late-entrant";
+import { trackDrawn } from "./console/track";
 import { live } from "./live";
 
 /**
@@ -83,7 +84,7 @@ test("a league needs only its next week dated, and a medal of the same rounds is
       part: "Set up",
     });
     // On the track on Home (the set-up rail is deleted, B5): Rounds & formats reads Done though later weeks have no day yet.
-    const rounds = page.locator('section.ls:not(.ls-folded) [data-group="setup"] li.ls-stop').filter({ hasText: "Rounds & formats" });
+    const rounds = (await trackDrawn(page)).stops("setup").filter({ hasText: "Rounds & formats" });
     await expect(rounds, "the Rounds step is still open for later weeks").toHaveAttribute("data-state", "done");
 
     // The CONTROL: the same rounds with everyone in every round are a three-round medal.
@@ -188,7 +189,7 @@ test("a league needs only its next week dated, and a medal of the same rounds is
     // Completed, then reopened by the press: the weeks are still closed, so play is over again.
     await page.goto(`/dashboard?bust=${Date.now()}`);
     await pressComplete(page);
-    await page.getByRole("alertdialog").getByRole("button", { name: /^(Make results final|Complete it)$/ }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: /^(Make results final|Complete anyway|Complete it)$/ }).click();
     await expect.poll(f.status, { timeout: 20_000, message: "Complete did not complete it" }).toBe("completed");
     await expectTournamentSays(page, { chip: "Completed", lock: "completed", chipDetail: null, nextAction: "Reopen tournament", refused: null, home: null });
     await pressReopen(page);

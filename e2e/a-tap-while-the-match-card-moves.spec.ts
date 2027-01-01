@@ -17,6 +17,9 @@ import { prisma, makeClub, dropClub, signInWith, type Club } from "./rounds-fixt
  *      PIXEL and not on a button found again: where it stood before the first press, or while the answer was out. Red only
  *      when the club holds a side nobody tapped; a tap that came down on nothing is counted and written on the test.
  *
+ * CLEAR ASKS FIRST (1 Jan 2027), on the line under it. The press measured is its yes: the question is opened before, and both the yes
+ * and the hole to be tapped are on the screen.
+ *
  * SCROLL ANCHORING IS OFF HERE. Where a browser has it, it hides a card that moves at some places of the page and not at others;
  * a browser without it shows every one.
  */
@@ -87,6 +90,14 @@ const middleOf = async (button: Locator) => {
   const r = (await button.boundingBox())!;
   return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
 };
+const yesClear = (page: Page) => page.getByRole("button", { name: "Clear the match", exact: true });
+/** Clear pressed, its question open, and the page drawn up until its yes is clear of the foot of the screen (the tab bar stands there). */
+async function askedToClear(page: Page) {
+  await clearButton(page).click();
+  await expect(yesClear(page), "Clear did not ask").toBeVisible();
+  await page.evaluate((y) => window.scrollBy(0, Math.max(0, y - (innerHeight - 140))), (await middleOf(yesClear(page))).y);
+  await page.waitForTimeout(250);
+}
 const pressAt = (page: Page, at: { x: number; y: number }, touch: boolean) => (touch ? page.touchscreen.tap(at.x, at.y) : page.mouse.click(at.x, at.y));
 const until = (at: number) => new Promise<void>((ok) => setTimeout(ok, Math.max(0, at - Date.now())));
 
@@ -155,11 +166,12 @@ for (const names of ["ordinary", "long"] as const)
       const m = names === "ordinary" ? ordinary : long;
       await signInWith(context, baseURL!, club.session, m.event);
       const saves = await opened(page, m, held, n);
+      if (clear) await askedToClear(page);
       if (atTheEnd) await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
       const y = async () => Math.round((await middleOf(hole(page, m, n, "A"))).y);
       const before = await y();
       saves.next = answer;
-      await pressAt(page, await middleOf(clear ? clearButton(page) : hole(page, m, n, "A")), !!hasTouch);
+      await pressAt(page, await middleOf(clear ? yesClear(page) : hole(page, m, n, "A")), !!hasTouch);
       await expect.poll(() => saves.out, { message: "the press sent nothing" }).toBe(1);
       await page.waitForTimeout(300);
       const out = await y();
@@ -221,6 +233,38 @@ test("Clear does not come up to the hand as Save them now is pressed and goes", 
   expect(answered, "Clear came up as the answer came").toBeGreaterThanOrEqual(out);
 });
 
+test("two taps on Save them now clear nothing, and Clear pressed once only asks", async ({ page, context, baseURL, hasTouch }) => {
+  await signInWith(context, baseURL!, club.session, ordinary.event);
+  const held = async () => (await prisma.match.findUniqueOrThrow({ where: { id: ordinary.match } })).holes;
+  const saves = await opened(page, ordinary, "-B", 1);
+  saves.next = "lost";
+  await pressAt(page, await middleOf(hole(page, ordinary, 1, "A")), !!hasTouch);
+  await expect.poll(() => saves.out, { message: "the press sent nothing" }).toBe(1);
+  saves.letGo();
+  const again = page.getByRole("button", { name: "Save them now", exact: true });
+  await live(again);
+  await settled(saves);
+  await page.evaluate((top) => window.scrollBy(0, top - innerHeight * 0.4), (await middleOf(again)).y);
+  await page.waitForTimeout(250);
+  const at = await middleOf(again);
+  await pressAt(page, at, !!hasTouch);
+  await until(Date.now() + 300);
+  await pressAt(page, at, !!hasTouch);
+  await page.waitForTimeout(500);
+  await settled(saves);
+  expect(await held(), "the second tap took a hole off").toBe(card("AB"));
+
+  // Clear on its own takes nothing off: it asks, by both names, and Keep stands where it stood.
+  await clearButton(page).click();
+  await expect(page.getByText(/Every hole and the result are taken off\.$/)).toContainText(ordinary.a);
+  await page.waitForTimeout(1500);
+  expect(await held(), "one press of Clear cleared the match").toBe(card("AB"));
+  await page.getByRole("button", { name: "Keep", exact: true }).click();
+  await expect(yesClear(page)).toHaveCount(0);
+  await expect(clearButton(page)).toBeVisible();
+  expect(await held()).toBe(card("AB"));
+});
+
 /* ── 2. Two presses, the second on a remembered pixel ──────────────────────────────────────────────────────────────── */
 
 type Aim = "before" | "waiting";
@@ -234,7 +278,9 @@ async function twoPresses(page: Page, m: Match, touch: boolean, o: { held: strin
     await settled(saves);
     await stand(page, m, n);
   }
+  if (o.clear) await askedToClear(page);
   const target = hole(page, m, n, o.side);
+  await expect(target, "CONTROL: the hole to be tapped is not on the screen").toBeInViewport();
   // What the second press came down on, written by the page as it happens.
   await page.evaluate(() => {
     const w = window as unknown as { zzLanded: string[] };
@@ -242,7 +288,7 @@ async function twoPresses(page: Page, m: Match, touch: boolean, o: { held: strin
     addEventListener("click", (e) => w.zzLanded.push((e.target as Element).closest("button")?.getAttribute("aria-label") ?? "no button"), true);
   });
   const before = await middleOf(target);
-  const first = await middleOf(o.clear ? clearButton(page) : hole(page, m, 1, "A"));
+  const first = await middleOf(o.clear ? yesClear(page) : hole(page, m, 1, "A"));
   saves.next = "held";
   await pressAt(page, first, touch);
   const t0 = Date.now();

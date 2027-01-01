@@ -63,7 +63,7 @@ async function answered(page: Page, press: () => Promise<unknown>) {
 async function makeFinal(page: Page, eventId: string) {
   await page.goto(`/dashboard?bust=${Date.now()}`);
   await pressComplete(page);
-  const make = page.getByRole("alertdialog").getByRole("button", { name: /^(Make results final|Complete it)$/ });
+  const make = page.getByRole("alertdialog").getByRole("button", { name: /^(Make results final|Complete anyway|Complete it)$/ });
   await expect(make, "the dashboard does not offer to make the results final").toBeVisible({ timeout: 30_000 });
   await answered(page, () => make.click());
   await expect

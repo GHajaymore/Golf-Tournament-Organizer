@@ -26,7 +26,10 @@ export function RoundReadyCard({
   missing = 0,
   shown,
   previewMode = null,
+  filled = true,
 }: {
+  /** Drawn filled (the screen's one primary). False where the new Home is shown: its Dock holds the filled press, and this is outlined (K7, H2). */
+  filled?: boolean;
   stageId: string;
   roundName: string;
   /** In the round's own unit — "Every match is finished" on a match round (`roundReadyWord`). */
@@ -82,7 +85,7 @@ export function RoundReadyCard({
           </Link>
         ) : (
           <ConfirmButton
-            className="btn btn-primary"
+            className={filled ? "btn btn-primary" : "btn btn-secondary"}
             icon="check-circle"
             label={`Close ${roundName}`}
             title={`Close ${roundName}`}

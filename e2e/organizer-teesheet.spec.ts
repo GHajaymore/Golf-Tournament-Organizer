@@ -8,6 +8,10 @@ import { live } from "./live";
 import { innerTextsOf } from "./firefox-two-worlds";
 import { pageSidewaysPx } from "./overflow";
 import { savedBeforeReload } from "./save-settled";
+import * as events from "./console/events";
+import { EventScreen } from "./console/event";
+import { newRoundsDrawn } from "./console/rounds";
+import { faceDrawn } from "./console/which";
 
 /**
  * THE TEE SHEET, FROM THE SECRETARY'S DRAW TO A MEMBER'S PHONE.
@@ -61,26 +65,49 @@ test("the secretary draws and publishes the tee sheet; a member sees their time 
   watchPageErrors(page, errors);
 
   await test.step("a one-round medal with six players, launched", async () => {
-    await open(page, "/choose", page.getByLabel("Tournament name"));
-    await page.getByLabel("Tournament name").fill(TOURNAMENT);
-    await page.getByRole("button", { name: /^A single round/ }).click();
-    await page.getByRole("button", { name: "Create tournament" }).click();
+    await open(page, "/choose");
+    const one = events.form(page, "gate");
+    if ((await faceDrawn(page, "events", "the first tournament's form", { old: page.getByLabel("Tournament name"), new: one })) === "new") {
+      // A single round is the answer already given.
+      await expect(one, "the create never went live").toHaveAttribute("data-create-live", "true", { timeout: 30_000 });
+      await events.setName(one, TOURNAMENT);
+      await expect(events.row(one, "what")).toContainText("One round of stroke play");
+      await events.createButton(one).click();
+    } else {
+      await page.getByLabel("Tournament name").fill(TOURNAMENT);
+      await page.getByRole("button", { name: /^A single round/ }).click();
+      await page.getByRole("button", { name: "Create tournament" }).click();
+    }
     await page.waitForURL(/\/registration/, { timeout: 60_000 }); // a new tournament opens on Entries
     await page.goto("/dashboard");
 
-    await open(page, "/event", page.getByLabel("Tournament dates, first day"));
+    const details = new EventScreen(page);
+    await open(page, "/event");
+    const eventFace = await faceDrawn(page, "event", "Event details", { old: page.getByLabel("Tournament dates, first day"), new: details.root() });
     // Two days ahead, on the CLUB's clock (the club takes E2E_TZ): the sheet is saved at 07:30 and drawn again, and a group
     // that has teed off is never redrawn (the tee-sheet rule, PR 7c) — today's 07:30 may have gone by where the club is.
     const today = addDays(dayIn(process.env.E2E_TZ ?? ""), 2);
-    await page.getByLabel("Tournament dates, first day").fill(today);
-    await page.getByLabel("Tournament dates, last day").fill(today);
-    const course = page.getByRole("combobox", { name: "Golf course" });
-    await course.click();
-    await course.fill("Kingsbarn Heath");
-    await page.locator('#course-picker-list [role="option"]', { hasText: "Dayton" }).first().click();
-    await page.locator("button.btn-primary", { hasText: /Save event|Adding the course/ }).click();
-    await expect(page.getByRole("button", { name: "Saved", exact: true })).toBeVisible({ timeout: 20_000 });
-    await expect(course).toHaveValue(MEDAL_COURSE);
+    const pickTheCourse = async (course: Locator) => {
+      await course.click();
+      await course.fill("Kingsbarn Heath");
+      await page.locator('#course-picker-list [role="option"]', { hasText: "Dayton" }).first().click();
+    };
+    if (eventFace === "new") {
+      await details.ready();
+      await (await details.change("date")).getByLabel("First day").fill(today);
+      await details.saveAndWait("date");
+      await pickTheCourse((await details.change("course")).getByRole("combobox", { name: "Golf course" }));
+      await details.saveAndWait("course");
+      await expect(details.row("course")).toContainText(MEDAL_COURSE);
+    } else {
+      await page.getByLabel("Tournament dates, first day").fill(today);
+      await page.getByLabel("Tournament dates, last day").fill(today);
+      const course = page.getByRole("combobox", { name: "Golf course" });
+      await pickTheCourse(course);
+      await page.locator("button.btn-primary", { hasText: /Save event|Adding the course/ }).click();
+      await expect(page.getByRole("button", { name: "Saved", exact: true })).toBeVisible({ timeout: 20_000 });
+      await expect(course).toHaveValue(MEDAL_COURSE);
+    }
 
     await open(page, "/registration", page.getByLabel("Player name", { exact: true }));
     for (const [i, p] of FIELD.entries()) {
@@ -93,11 +120,18 @@ test("the secretary draws and publishes the tee sheet; a member sees their time 
       await expect(page.getByText(p.name).first()).toBeVisible({ timeout: 20_000 });
     }
 
-    await open(page, "/stages", page.getByRole("button", { name: /^Stroke play round/ }));
-    await page.getByRole("button", { name: /^Stroke play round/ }).click();
-    await page.getByLabel("Format for every round added").selectOption("Stroke Play");
-    await page.getByRole("button", { name: /^Add stroke play round/ }).click();
-    await expect(page.getByRole("button", { name: /^Round 1 · Stroke Play Round/ })).toBeVisible({ timeout: 20_000 });
+    await open(page, "/stages");
+    const rounds = await newRoundsDrawn(page, page.getByRole("button", { name: /^Stroke play round/ }));
+    if (rounds) {
+      // The create made the round, on the event's day.
+      await expect(rounds.round("Round 1")).toContainText(/stroke\splay,\s18\sholes/i);
+      await expect(rounds.round("Round 2")).toHaveCount(0);
+    } else {
+      await page.getByRole("button", { name: /^Stroke play round/ }).click();
+      await page.getByLabel("Format for every round added").selectOption("Stroke Play");
+      await page.getByRole("button", { name: /^Add stroke play round/ }).click();
+      await expect(page.getByRole("button", { name: /^Round 1 · Stroke Play Round/ })).toBeVisible({ timeout: 20_000 });
+    }
 
     await open(page, "/dashboard", page.getByRole("button", { name: "Publish to players" }));
     await live(page.getByRole("button", { name: "Publish to players" }), "Publish to players");

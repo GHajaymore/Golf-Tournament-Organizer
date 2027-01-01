@@ -1,6 +1,6 @@
 import { PlayStatusControl } from "./PlayStatusControl";
 import { PlayStatusFrame } from "./PlayStatusFrame";
-import { consoleOffersPlayStop } from "@/lib/domain/play-status";
+import { consoleOffersPlayStop, playStatusOf, suspendedSince } from "@/lib/domain/play-status";
 import { isMatch } from "@/lib/tournament-shape";
 import { prisma } from "@/lib/db";
 import { noticesOffPlayerIds } from "@/lib/services/push";
@@ -36,12 +36,14 @@ export async function ConsolePlayStatus({
   viewRole: string;
   /** The machine's step, as the shell's chip reads it; null with no status. */
   step: string | null;
-  event: { playSuspendedAt: Date | null; playSuspendedNote: string; shape: string } | null;
+  event: { status: string; playSuspendedAt: Date | null; playSuspendedNote: string; shape: string } | null;
 }) {
   if (!event) return null;
-  const suspended = !!event.playSuspendedAt;
+  // The one reading (`suspendedSince`): a completed tournament is not suspended, whatever is stored.
+  const stopped = suspendedSince(event);
+  const { suspended, note } = playStatusOf(event);
   if (!consoleOffersPlayStop({ viewRole, step, suspended, casualRound: isMatch(event.shape) })) return null;
-  const since = event.playSuspendedAt ? event.playSuspendedAt.toISOString() : "";
+  const since = stopped ? stopped.toISOString() : "";
   let alertsOff: string[] = [];
   if (!suspended) {
     const field = await prisma.player.findMany({
@@ -55,7 +57,7 @@ export async function ConsolePlayStatus({
   const [{ locale }, zone] = await Promise.all([formattingForEvent(eventId), zoneOfEvent(eventId)]);
   return (
     <PlayStatusFrame since={since}>
-      <PlayStatusControl suspended={suspended} note={event.playSuspendedNote} since={since} alertsOff={alertsOff} locale={locale} zone={zone} />
+      <PlayStatusControl suspended={suspended} note={note} since={since} alertsOff={alertsOff} locale={locale} zone={zone} />
     </PlayStatusFrame>
   );
 }

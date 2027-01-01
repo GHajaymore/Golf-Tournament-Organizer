@@ -11,6 +11,7 @@ export function round(over: Partial<RoundFacts> & { id: string; position: number
     label: `Round ${over.position + 1}`,
     type: "Stroke Play Round",
     format: "Stroke Play",
+    scoringBasis: "gross",
     playing: true,
     stableford: false,
     scorable: true,

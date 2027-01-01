@@ -43,7 +43,7 @@ describe("who is in a round a cut was made into", () => {
   });
 
   /** Every file that opens a stored tee sheet, and what it does about players the cut left out. */
-  const ASKS = /\b(cutFieldOf|strokeCutField|toldCutField|sheetFieldFor|sheetCutRefusal|cutField)\(/;
+  const ASKS = /\b(cutFieldOf|strokeCutField|toldCutField|sheetFieldFor|sheetCutRefusal|cutField|mustHaveAGroup(?:Once)?)\(/;
   const EXCUSED: Record<string, string> = {
     "app/(app)/stages/page.tsx": "how many groups and the first time, from the sheet, no name",
     "components/money/GroupGames.tsx": "a group's game goes by the group's name on the sheet",

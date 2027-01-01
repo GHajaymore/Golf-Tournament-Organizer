@@ -5,8 +5,10 @@ import { membershipFor, threadsFor, composableScopes, messageableField, messages
 import { prisma } from "@/lib/db";
 import { MessagesClient } from "@/components/MessagesClient";
 import { AnnouncementsPanel } from "@/components/messages/AnnouncementsPanel";
+import { MessagesRoom } from "@/components/messages/MessagesRoom";
 import { ScreenTabs } from "@/components/setup/ScreenTabs";
 import { golfTermsForEvent } from "@/lib/services/organization";
+import { archiveRefusalFor } from "@/lib/services/club-archive";
 import { screensShownFor, keepingPreview } from "@/lib/services/screens-shown";
 import { announcementsPlace, messageTabAsked, messageTabPath, messageTabsFor, staffReachNote } from "@/lib/domain/messages-tabs";
 import { navFlagsOf } from "@/lib/domain/default-board-is";
@@ -64,28 +66,21 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
     );
   };
 
-  const heading = (note: string) => (
-    <div style={{ marginBottom: 20 }}>
-      <div className="page-kicker">Talk</div>
-      <h1 className="page-title">Messages</h1>
-      <p className="text-muted" style={{ margin: "6px 0 0", fontSize: 13 }}>
-        {note}
-      </p>
-    </div>
-  );
-  // A team is named only when the event is a cup (the one shape test, `navFlagsOf`); read only for staff, who see the note.
-  const hasCup = isStaff
-    ? navFlagsOf((await prisma.stage.findMany({ where: { eventId: session.eventId }, select: { type: true } })).map((s) => s.type ?? "")).hasCup
-    : false;
-  const talkingNote = isStaff
-    ? staffReachNote(ctx.orgNoun, hasCup)
-    : "Your group, your flight, your match, and anyone in the field.";
-
   // Switched off: today's page, before `?tab=` is read.
   if (announcementsPlace(shown.has("messages")) !== "messages") {
+    // A team is named only when the event is a cup (the one shape test, `navFlagsOf`); read only for staff, who see the note.
+    const hasCup = isStaff
+      ? navFlagsOf((await prisma.stage.findMany({ where: { eventId: session.eventId }, select: { type: true } })).map((s) => s.type ?? "")).hasCup
+      : false;
     return (
       <>
-        {heading(talkingNote)}
+        <div style={{ marginBottom: 20 }}>
+          <div className="page-kicker">Talk</div>
+          <h1 className="page-title">Messages</h1>
+          <p className="text-muted" style={{ margin: "6px 0 0", fontSize: 13 }}>
+            {isStaff ? staffReachNote(ctx.orgNoun, hasCup) : "Your group, your flight, your match, and anyone in the field."}
+          </p>
+        </div>
         {await conversations()}
       </>
     );
@@ -95,12 +90,16 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
   const tabs = messageTabsFor(viewRole);
   const asked = messageTabAsked(viewRole, (await searchParams).tab);
   const strip = await Promise.all(tabs.map(async (t) => ({ key: t.key, label: t.label, href: await keepingPreview(messageTabPath(t)) })));
+  const [event, archived] = await Promise.all([prisma.event.findUnique({ where: { id: session.eventId }, select: { name: true } }), archiveRefusalFor(session.eventId)]);
 
   return (
-    <div data-messages-screen="">
-      {heading(asked === "announcements" ? "Post notices to the players, and pin the ones they must not miss." : talkingNote)}
-      {tabs.length > 1 && <ScreenTabs label="Messages" tabs={strip} active={asked} />}
-      {asked === "announcements" ? <AnnouncementsPanel eventId={session.eventId} /> : await conversations()}
-    </div>
+    <MessagesRoom
+      event={event?.name ?? ""}
+      first={asked === "announcements" ? "Post" : "New message"}
+      archived={archived !== null}
+      tabs={tabs.length > 1 ? <ScreenTabs label="Messages" tabs={strip} active={asked} /> : null}
+    >
+      {asked === "announcements" ? <AnnouncementsPanel eventId={session.eventId} room /> : await conversations()}
+    </MessagesRoom>
   );
 }

@@ -53,8 +53,10 @@ import type { ScreenKey } from "@/lib/domain/console-merges";
 import { roundDrawHref } from "@/lib/domain/round-draw-door";
 import { STANDINGS_OVER_WORDS } from "@/lib/domain/standings-over";
 import { COMPLETED, MEDAL, ROUNDS_LOCK, round, roundsProps, stagesOf, type Seed } from "./rounds-card-fixture";
-import { act, pressable } from "./pressable";
+import { aPageNextOpened } from "./next-history";
+import { act, isShut, pressable } from "./pressable";
 import { unnamedControls } from "./unnamed-controls";
+import { withoutTags } from "./without-tags";
 
 /**
  * ROUNDS & FORMATS IN THE NEW LOOK (RD-08): the rounds and their conditions of play on one card, one Change each, one line open at a
@@ -212,6 +214,24 @@ describe("each condition saves itself, through the action the old screen pressed
     press("Save scoring");
     await answered();
     expect(server.sent).toEqual([["setStageScoringBasis", "r1", "gross", false]]);
+  });
+
+  it("a line is shut while its own save is out, so a second choice is never taken and then forgotten; answered, it is taken and sent", async () => {
+    let yes = (_: unknown) => {};
+    server.answers.setStageScoringBasis = new Promise((r) => (yes = r));
+    await open();
+    press(/^Change Scoring/);
+    pick("gross");
+    const boxes = () => card.box.all().filter((n) => n.nodeName === "INPUT" && n.props.type === "radio").map(isShut);
+    expect([boxes().length > 1, boxes().some(Boolean)], "CONTROL").toEqual([true, false]);
+    press(/^Save/);
+    await answered();
+    expect(names(), "CONTROL: it is out").toEqual(["setStageScoringBasis"]);
+    expect(boxes().every(Boolean), "a choice was open while the save was out").toBe(true);
+    yes({ ok: true });
+    await answered();
+    press(/^Change Scoring/);
+    expect(boxes().some(Boolean), "a choice stayed shut after the answer").toBe(false);
   });
 
   it("the day of the round: only the day is sent", async () => {
@@ -437,6 +457,81 @@ describe("a round with scores", () => {
   });
 });
 
+describe("what the old cards said and this card says too (the frame's correction pass, 28 Dec 2026)", () => {
+  // Row 5. Holds the `data-rounds-locked` line of `RoundsCard`: without it a live one-round medal says nothing of the lock.
+  it("a live event says why it is locked once, under the title and above the first round; before publishing it says nothing", () => {
+    const out = html(undefined, live());
+    expect(count(out, "Locked because the tournament is live.")).toBe(1);
+    expect(out.indexOf("data-rounds-locked")).toBeGreaterThan(0);
+    expect(out.indexOf("data-rounds-locked"), "it is under the first round").toBeLessThan(out.indexOf('data-setup-row="round-r1"'));
+    expect(count(html([round(1), round(2)], live()), "Locked because the tournament is live."), "said again by the note of a fixed line").toBe(1);
+    expect(html()).not.toContain("data-rounds-locked");
+    expect(html(undefined, live([COMPLETED])), "a completed event says its reason in its one note").not.toContain("data-rounds-locked");
+  });
+
+  // Row 3. Holds the shut `Holes` and `HolesDoor` of `RoundEditor`: without them the line gives the format's reason only.
+  it("a round with scores says why its length is fixed, under the Holes choice it shuts, with Score entry as the way there", () => {
+    const seeds = [round(1), round(2, { cards: 2 })];
+    const why = "Round 2 has scores; at another length its cards would mean something else. Clear its scores on Score entry first.";
+    const stages = stagesOf(seeds).map((s) => (s.id === "r2" && s.doors ? { ...s, doors: { ...s.doors, holes: why } } : s));
+    const out = html(seeds, { stages, asked: "round-r2" });
+    const from = out.indexOf("data-round-settings-text");
+    const door = out.indexOf("data-holes-door");
+    expect(from, "the round's line is not open").toBeGreaterThan(0);
+    expect(door, "the reason is not under the choice").toBeGreaterThan(from);
+    const holes = out.slice(from, door).match(/<input[^>]*type="radio"[^>]*>/g) ?? [];
+    expect(holes, "the Holes choice is not drawn over its reason").toHaveLength(2);
+    for (const option of holes) expect(option, "a length is offered that would be refused").toContain('disabled=""');
+    expect(holes.filter((o) => o.includes('checked=""')).map((o) => /value="(\d+)"/.exec(o)?.[1]), "it does not read the round's own length").toEqual(["18"]);
+    const said = out.slice(out.indexOf(">", door) + 1, out.indexOf("</p>", door));
+    expect(withoutTags(said), "the rounds rule's own sentence, whole").toBe(why);
+    expect(out.slice(out.lastIndexOf("<p", door), door), "a reason is said politely: it is not a refusal").toContain('role="status"');
+    expect(said).toMatch(/<a[^>]*href="\/entry\?round=r2"[^>]*>Score entry<\/a>/);
+    // CONTROL: a round with no scores has its Holes to choose, and no reason.
+    const unplayed = html(seeds, { asked: "round-r1" });
+    expect(unplayed).not.toContain("data-holes-door");
+    const offered = unplayed.match(/<input[^>]*type="radio"[^>]*value="(?:18|9)"[^>]*>/g) ?? [];
+    expect(offered, "CONTROL: the unplayed round's Holes are not drawn").toHaveLength(2);
+    for (const option of offered) expect(option).not.toContain("disabled");
+  });
+
+  // Row 6. Holds `{ entered: confirmedCount, flights: flightCount }` handed to `cutFace`. Twenty-four entered, two flights of
+  // twelve, the top two of each: 2 + 2 = 4.
+  it("the cut's line says how many of those entered go through", () => {
+    const cut = [round(1), round(2, { cut: { cutEnabled: true, cutCount: 2, cutScope: "perFlight" } })];
+    const line = (over: Partial<RoundsCardProps>) => {
+      const out = html(cut, over);
+      return words(out.slice(out.indexOf('data-setup-row="cut"'), out.indexOf("data-setup-row=", out.indexOf('data-setup-row="cut"') + 10)));
+    };
+    expect(line({ flightCount: 2 })).toContain("Top 2 in each flight and ties play Round 2");
+    expect(line({ flightCount: 2 })).toContain("4 of the 24 entered");
+    expect(line({ flightCount: 2, confirmedCount: 0 }), "a count of nobody").not.toContain("entered");
+  });
+
+  // Row 4. Holds the effect of `RoundsCard` that takes the words off the address: without it a reload says the answer again.
+  it("the season-dates answer is said once: its words come off the address as soon as it is drawn, and the rest of the address stays", async () => {
+    const arrive = async (address: string, over: Partial<RoundsCardProps> = {}) => {
+      const page = aPageNextOpened(address);
+      card = await pressable(page.draw(<RoundsCard {...roundsProps([round(1), round(2)], over)} />));
+      return page;
+    };
+    try {
+      const page = await arrive("/stages?stepper=1&dated=2&first=2026-12-19&build=1#dates", { dated: "2 rounds dated, the first on Dec 19. Players now see them on their calendar." });
+      expect(card.text(), "the answer is not on the card").toContain("2 rounds dated, the first on Dec 19.");
+      const clean = "/stages?stepper=1&build=1#dates";
+      // The next save on the page does not put the words back, and Back from another room draws this page and not only its address.
+      expect(await page.after()).toEqual({ address: clean, afterARefresh: clean, backDrawsIt: true });
+      expect(page.written).toEqual([clean]);
+      card.close();
+      // CONTROL: with no answer to say, the address is left alone.
+      const plain = await arrive("/stages?round=r1");
+      expect([(await plain.after()).address, plain.written]).toEqual(["/stages?round=r1", []]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
 describe("what is fixed", () => {
   it("a published medal has nothing fixed at all", () => {
     const out = html(undefined, live());
@@ -521,6 +616,19 @@ describe("a control that moves to another room is on exactly one of them", () =>
     const there = html(two, { ...live(), asked: "deadlines", teeTimesHere: false, drawHref: { r2: "/foursomes?round=r2" } });
     expect(there).toContain('href="/foursomes?round=r2"');
     expect(there).not.toContain("Give out Round 2");
+  });
+
+  it("the dock's press opens the draw, unfolded, with the round still to be drawn first", async () => {
+    const three = [round(1, { cards: 4, closed: true }), round(2), round(3)];
+    const drawnOne = stagesOf(three).map((s) => (s.id === "r2" ? { ...s, matchCount: 4 } : s));
+    await open(three, { ...live(), stages: drawnOne, dock: { line: { lead: "Next:", says: "The next round is not drawn yet" }, press: { label: "Generate Round 3 pairings", row: "next-draw" } } });
+    press("Generate Round 3 pairings");
+    await answered();
+    expect(said()).toContain("Draw the next round");
+    expect(control("Add a round"), "the form that adds a round is open").toBeTruthy();
+    const draws = card.box.all().filter((n) => n.nodeName === "BUTTON" && /Give out|Redraw|Draw Round/.test(n.textContent));
+    expect(draws.map((n) => read(n.textContent))[0]).toContain("Round 3");
+    expect(read(card.box.ownerDocument.activeElement?.textContent ?? ""), "the keyboard is not on it").toBe(read(draws[0].textContent));
   });
 
   it("a round's handicaps: the control here until Tee times & draw is shown, then the way there", () => {

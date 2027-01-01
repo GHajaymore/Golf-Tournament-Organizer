@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { ACT_WORDS, PHASE_WORDS, STOP_ORDER, STOP_SCOPE, countWords, eventNext, stopFamilyOf, type EventNext, type EventNextFacts } from "../event-next";
+import { ACT_WORDS, PHASE_WORDS, STOP_ORDER, STOP_SCOPE, countWords, eventNext, nextOnHome, stopFamilyOf, type EventNext, type EventNextFacts } from "../event-next";
 import { tournamentStatus } from "../tournament-status";
 import { pressOf } from "../next-press";
 import { FAMILIES, FAMILY_FIXTURES, launched } from "./tournament-facts-fixtures";
-import { ALL_CELLS, LAUNCHED_LATER_ROUND_UNDATED, CELL_FAMILIES, CELL_PHASES, TODAY, cellOf, day, sheetTakenBack, type Cell } from "./event-next-fixtures";
+import { ALL_CELLS, LAUNCHED_LATER_ROUND_UNDATED, CELL_FAMILIES, CELL_PHASES, NOT_CLOSED, TODAY, cellOf, day, notClosed, sheetTakenBack, type Cell } from "./event-next-fixtures";
 
 /**
  * `eventNext`, cell by cell: every phase of four families, the job's precedence, the entries hinge (GP-6),
@@ -153,7 +153,7 @@ describe("the job: interrupts first, then the first stop not done", () => {
     const gone = { ...c.tf, startOn: "2026-11-02", endOn: "2026-11-02", rounds: c.tf.rounds.map((r) => ({ ...r, playedOn: "2026-11-02", scoredOn: "2026-11-02" })) };
     const facts = { ...c.next, startOn: "2026-11-02", endOn: "2026-11-02", rounds: c.next.rounds.map((r) => ({ ...r, day: "2026-11-02" })), board: { ...c.next.board!, day: "2026-11-02", certified: 7 } };
     const n = eventNext({ status: tournamentStatus(gone), facts, today: TODAY, day })!;
-    expect(n.job).toMatchObject({ key: "close", text: "Round 1 · 7 of 8 cards in", action: "Close Round 1", door: { kind: "go", href: "/stages?round=r1" } });
+    expect(n.job).toMatchObject({ key: "close", text: "Round 1 · 7 of 8 cards in", action: "Close Round 1", door: { kind: "go", href: "/stages?round=r1&open=close" } });
     expect(n.held).toBeNull();
   });
 
@@ -399,15 +399,42 @@ describe("what a round under way waits for is closing-words' one answer (B139)",
     const cell = cellOf("knockout", "ready")!;
     return eventNext({ status: tournamentStatus(tf), facts: { ...cell.next, rounds: tf.rounds.map((r) => ({ id: r.id, day: "", teeSheetSaved: r.teeSheetSaved, teeSheetPublished: true })) }, today: TODAY, day })!;
   };
-  it("a knockout round says it closes when the last match is finished, never a card", () => {
+  it("an open knockout round has no tick, so it says it is being played and nothing of a close, nor of a card", () => {
     for (const family of ["knockout", "flightedKnockout"] as const) {
       const round = underWay(family).stops.find((s) => s.group === "play")!;
-      expect(round.reason, family).toMatch(/It can be closed once the last match is finished\.$/);
+      expect(round.reason, family).toBe("Round 1 is being played.");
       expect(round.reason).not.toContain("card");
     }
   });
   it("a card round says it closes when the last card is in", () => {
     expect(underWay("stroke").stops.find((s) => s.group === "play")!.reason).toMatch(/It can be closed once the last card is in\.$/);
+  });
+
+  /**
+   * THE JOB'S LINE, BY WHETHER THE ROUND HAS THE TICK (the UX Writer's 7p, 29 Dec 2026). Which rounds have none is worked from how each is
+   * played, not asked of `closingTickShown`: an open knockout and a cup session won in match points are closed by Make results final alone.
+   */
+  const LAST_MATCH = ". It can be closed once the last match is finished";
+  const LINES: Array<[string, { type: string; format: string }, string]> = [
+    ["a cup's singles", { type: "Team Session", format: "Match Play" }, ""],
+    ["a cup's Nassau", { type: "Team Session", format: "Nassau" }, ""],
+    ["an open knockout", { type: "Bracket Stage", format: "Match Play" }, ""],
+    ["a cup's four-ball, which has the tick", { type: "Team Session", format: "Four-Ball" }, LAST_MATCH],
+    ["a round robin in match points", { type: "Round Robin", format: "Match Play" }, LAST_MATCH],
+    ["a round robin of Nassaus", { type: "Round Robin", format: "Nassau" }, LAST_MATCH],
+  ];
+  it.each(LINES)("%s: being played and part played, with the second sentence only where there is a tick", (_name, stage, then) => {
+    const said = (playedOn: string) => {
+      const base = launched(FAMILY_FIXTURES.stroke());
+      // The event's days are the round's: with none on either, a round with matches out is part played.
+      const dates = { startOn: playedOn, endOn: playedOn };
+      const tf = { ...base, ...dates, rounds: [{ ...base.rounds[0], ...stage, matches: 4, matchesOver: 1, hasResult: true, closed: false, playedOn, label: "Session 1" }] };
+      const cell = cellOf("knockout", "ready")!;
+      const n = eventNext({ status: tournamentStatus(tf), facts: { ...cell.next, ...dates, board: null, nextSheet: null, rounds: tf.rounds.map((r) => ({ id: r.id, day: playedOn, teeSheetSaved: true, teeSheetPublished: true })) }, today: TODAY, day })!;
+      return n.job.text;
+    };
+    expect(said(TODAY)).toBe(`Session 1 is being played${then}`);
+    expect(said("")).toBe(`Session 1 is part played${then}`);
   });
 });
 
@@ -506,7 +533,7 @@ describe("a league of round robins: the job names the round it is on, and what h
       ["the last match of it finished late, today", { over: 6, on: "2026-10-27", scored: TODAY }],
     ])("is Round 1's close: %s", (_when, first) => {
       const n = league(1, [first, { over: 0, on: "2026-11-09" }]);
-      expect(n.job).toMatchObject({ key: "close", text: ALL_IN, action: "Close Round 1", door: { kind: "go", href: "/stages?round=r1" }, roundId: "r1", quiet: false, enabled: true });
+      expect(n.job).toMatchObject({ key: "close", text: ALL_IN, action: "Close Round 1", door: { kind: "go", href: "/stages?round=r1&open=close" }, roundId: "r1", quiet: false, enabled: true });
       expect(n.held).toEqual({ roundId: "r1", text: ALL_IN });
       expect(nowOf(n)).toEqual(["r1"]);
       expect(n.stops[n.now!].reason).toBe(ALL_IN);
@@ -516,7 +543,7 @@ describe("a league of round robins: the job names the round it is on, and what h
     it("is the status card's button too, though a later week owes its day or its draw", () => {
       const job = league(1, [{ over: 6 }, { over: 0, on: "2026-11-09" }, { over: 0 }]).job;
       for (const kind of ["schedule", "draw"] as const) {
-        expect(pressOf(job, { kind, label: "Set Round 3’s day", href: "/stages", roundId: "r3", enabled: true, disabledBecause: null, wayOut: null, asks: null })).toEqual({ kind: "link", label: "Close Round 1", href: "/stages?round=r1", text: ALL_IN });
+        expect(pressOf(job, { kind, label: "Set Round 3’s day", href: "/stages", roundId: "r3", enabled: true, disabledBecause: null, wayOut: null, asks: null })).toEqual({ kind: "link", label: "Close Round 1", href: "/stages?round=r1&open=close", text: ALL_IN });
       }
     });
 
@@ -540,14 +567,14 @@ describe("a league of round robins: the job names the round it is on, and what h
       ["none over, and Round 2 drawn", [{ over: 0, begun: 3, ...overdue }, { over: 0, on: "2026-11-09" }]],
     ] as const) {
       const n = league(1, [...weeks]);
-      expect(n.job, what).toMatchObject({ key: "close", action: "Close Round 1", door: { kind: "go", href: "/stages?round=r1" }, roundId: "r1" });
+      expect(n.job, what).toMatchObject({ key: "close", action: "Close Round 1", door: { kind: "go", href: "/stages?round=r1&open=close" }, roundId: "r1" });
       expect(n.held, what).toBeNull();
     }
   });
 
   it("the last round, with every match over, is closed, and nothing is said of a next one", () => {
     const n = league(3, [{ over: 6, closed: true }, { over: 6, closed: true }, { over: 6, on: "2026-11-02", scored: "2026-11-02" }]);
-    expect(n.job).toMatchObject({ key: "close", text: "Round 3 · every match is finished", action: "Close Round 3", door: { kind: "go", href: "/stages?round=r3" }, roundId: "r3" });
+    expect(n.job).toMatchObject({ key: "close", text: "Round 3 · every match is finished", action: "Close Round 3", door: { kind: "go", href: "/stages?round=r3&open=close" }, roundId: "r3" });
     expect(n.held).toBeNull();
     expect(JSON.stringify(n)).not.toMatch(/ opens /);
     // CONTROL: one match of it still out is "not closed yet", never "every match is finished".
@@ -764,5 +791,58 @@ describe("after launch, a later round with no date is a job named for the round 
     const n = twoRounds("upcoming", true);
     expect(n.job.key).not.toBe("schedule");
     expect(n.job.action ?? "").not.toMatch(/date/i);
+  });
+});
+
+/**
+ * PLAY SUSPENDED ON THE ROUND'S OWN DAY (Rule 5.7): the next thing to do is Resume play, so the new Home and the track beside it say
+ * so (`nextOnHome`), and every other reader keeps the job it read before.
+ */
+describe("what the new Home says is next while play is suspended", () => {
+  const SAID = "Play is suspended in Round 1. Resume play when the course is ready";
+  const stopped = (over: Partial<Cell["next"]> = {}): EventNext => {
+    const c = cellOf("stroke", "live", (f) => ({ ...f, playSuspended: true }))!;
+    return read({ ...c, next: { ...c.next, ...over } });
+  };
+
+  it("on the day, cards still out: a wait for Resume play, on the same stop, and the stop says it too", () => {
+    const n = stopped();
+    expect(n.job, "CONTROL: the job as every other reader has it").toMatchObject({ key: "cards", text: "Round 1 · 2 of 8 cards in", action: "Open score entry" });
+    const home = nextOnHome(n);
+    expect(home.job).toEqual({ ...n.job, key: "waiting", text: SAID, action: null, door: { kind: "none" }, quiet: true });
+    expect(home.stops[home.now!]).toMatchObject({ key: "round-r1", state: "now", reason: `${SAID}.` });
+    // Nothing else moves: the phase, the count, every other stop.
+    expect({ ...home, job: null, stops: null }).toEqual({ ...n, job: null, stops: null });
+    expect(home.stops.filter((_, i) => i !== home.now)).toEqual(n.stops.filter((_, i) => i !== n.now));
+    expect(n.stops[n.now!].reason, "CONTROL: the answer it was made from is not changed").toBe("Round 1 · 2 of 8 cards in.");
+  });
+
+  it("a round part played on a day gone by already said it, in the same words", () => {
+    const n = read(notClosed("stroke", { moment: "suspended yesterday, none today", phase: "between-rounds", rounds: 1, played: "2026-11-02", suspended: true, certified: 6 }));
+    expect(n.job).toMatchObject({ key: "waiting", text: SAID });
+    expect(nextOnHome(n)).toEqual(n);
+  });
+
+  it("another job stands as it is: a dispute, an approval, every card in, and the results", () => {
+    for (const [over, key] of [[{ disputed: 1 }, "settle"], [{ awaitingApproval: 2 }, "entries"]] as const) {
+      const n = stopped(over);
+      expect(n.job.key, "CONTROL").toBe(key);
+      expect(nextOnHome(n), key).toBe(n);
+    }
+    const board = cellOf("stroke", "live")!.next.board!;
+    const allIn = stopped({ board: { ...board, started: 8, certified: 8 } });
+    expect(allIn.job).toMatchObject({ key: "close", action: "Close Round 1" });
+    expect(nextOnHome(allIn)).toBe(allIn);
+    const over = read(cellOf("stroke", "play-over", (f) => ({ ...f, playSuspended: true }))!);
+    expect(over.job.key).toBe("final");
+    expect(nextOnHome(over)).toBe(over);
+  });
+
+  it("with play on, no cell changes at all", () => {
+    for (const c of [...ALL_CELLS, ...NOT_CLOSED.filter((x) => !x.tf.playSuspended)]) {
+      const n = read(c);
+      expect(n.resume, `${c.family} ${c.phase}`).toBeNull();
+      expect(nextOnHome(n)).toBe(n);
+    }
   });
 });

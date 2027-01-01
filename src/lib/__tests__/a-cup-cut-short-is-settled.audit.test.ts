@@ -104,7 +104,7 @@ async function readers(f: { eventId: string; seriesId: string }) {
 
 const finish = async (eventId: string) => {
   const asked = await setEventStatus(eventId, "completed");
-  expect(await setEventStatus(eventId, "completed", false, asked.error), "Complete anyway").toEqual({ ok: true });
+  expect(await setEventStatus(eventId, "completed", false, asked.error), "the yes to it").toEqual({ ok: true });
   return asked;
 };
 
@@ -179,7 +179,7 @@ describe("a cup cut short", () => {
 
   it("no point played: refused, and a cup that is completed all the same has no result, no report and no places", async () => {
     const f = await cup("nothing", [STOPPED]);
-    expect(await completeAnyway((yes) => setEventStatus(f.eventId, "completed", false, yes))).toEqual({ ok: false, error: NO_CUP_RESULT });
+    expect(await completeAnyway((yes) => setEventStatus(f.eventId, "completed", false, yes))).toEqual({ ok: false, error: NO_CUP_RESULT, wayOut: { says: "Open Score entry", href: "/entry" } });
     expect((await prisma.event.findUniqueOrThrow({ where: { id: f.eventId } })).status).toBe("live");
     await prisma.event.update({ where: { id: f.eventId }, data: { status: "completed", completedAt: new Date() } });
     const done = await readers(f);

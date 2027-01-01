@@ -5,13 +5,16 @@ import { describe, expect, it, vi } from "vitest";
 import { navForRole } from "../nav";
 import { lifecycleNav } from "../nav-lifecycle";
 import { shellNav, type ShellRow, type ShellState } from "../nav-shell";
-import { SCREEN_KEYS } from "../domain/console-merges";
+import { phoneNav } from "../nav-phone";
+import { NO_MERGES, ROOMS, SCREEN_KEYS, docksShown, roomOf, type ScreenKey } from "../domain/console-merges";
+import { shutTo } from "../domain/shut-doors";
+import type { Role } from "../roles";
 import { STATE_WORD } from "../domain/lifecycle-words";
 import type { LifecycleTrack } from "../domain/lifecycle-track";
 import type { TournamentFacts } from "../domain/tournament-status";
 import { trackOfFacts } from "../domain/__tests__/track-fixtures";
 import { FAMILY_FIXTURES, completed, launched } from "../domain/__tests__/tournament-facts-fixtures";
-import { DOCKED_ROOMS, KEEPS_SIDEBAR, clubScreens, framed, keepsSidebar } from "../shell-here";
+import { KEEPS_SIDEBAR, clubScreens, framed, keepsSidebar, roomSaysNext } from "../shell-here";
 import { WHOLE_TREE_SWEEP_TIMEOUT, readSource, stripComments } from "./source";
 
 const address = vi.hoisted(() => ({ search: "" }));
@@ -23,6 +26,10 @@ const { ConsoleFrame } = await import("@/components/shell/ConsoleFrame");
 const { StopMark } = await import("@/components/shell/StopMark");
 const { EventRail } = await import("@/components/shell/EventRail");
 const { TopBar } = await import("@/components/shell/TopBar");
+const { PhoneFoot } = await import("@/components/shell/PhoneFoot");
+
+/** Where a room says what is next itself with EVERY room shown: what the older rows of this file draw the frame with. */
+const DOCKED_ROOMS: readonly string[] = docksShown(new Set(SCREEN_KEYS));
 
 /**
  * WHAT THE DESKTOP FRAME DRAWS (RD-15). Every event and club here is invented.
@@ -35,7 +42,7 @@ const { TopBar } = await import("@/components/shell/TopBar");
 const medal = (o: Partial<TournamentFacts> = {}): TournamentFacts => ({ ...FAMILY_FIXTURES.stroke(), startOn: "2026-11-28", endOn: "2026-11-29", ...o });
 const press = { mayPress: true, archived: null, homeShown: true, publish: null, previewMode: null, shut: [] };
 
-function draw(track: LifecycleTrack, here: string, over: { canSwitch?: boolean; name?: string; keeps?: Record<string, string> } = {}): string {
+function draw(track: LifecycleTrack, here: string, over: { canSwitch?: boolean; name?: string; keeps?: Record<string, string>; docked?: readonly string[] } = {}): string {
   const flat = navForRole("admin", undefined, { hasTeamRound: true, isPlayerToo: true });
   const nav = shellNav(lifecycleNav(flat, track, { merges: new Set(SCREEN_KEYS), role: "admin" }), track, flat, true);
   return renderToStaticMarkup(
@@ -44,7 +51,7 @@ function draw(track: LifecycleTrack, here: string, over: { canSwitch?: boolean; 
       keeps={over.keeps}
       old={<aside>the old sidebar</aside>}
       bar={{ brand: { name: "Quillstone Links", logoUrl: "" }, club: nav.club, help: nav.help, account: { rows: nav.menu, name: "Wren Halloway", initials: "WH", role: "admin", viewRole: "admin", organizer: "organizer" } }}
-      rail={{ event: { name: over.name ?? "Quillstone Autumn Medal", dates: "28 to 29 November" }, canSwitch: over.canSwitch ?? true, nav, track, press }}
+      rail={{ event: { name: over.name ?? "Quillstone Autumn Medal", dates: "28 to 29 November" }, canSwitch: over.canSwitch ?? true, nav, track, press, docked: over.docked ?? DOCKED_ROOMS }}
     />,
   );
 }
@@ -125,7 +132,7 @@ describe("one bar and one rail, on every console screen", () => {
   it("a row whose link carries a query is marked as here, and a club room with no door is not drawn as an empty link", () => {
     const row = (key: string, label: string, href: string | null): ShellRow => ({ key, label, href, icon: null, room: true, beneath: false, folded: false, stop: null });
     const rail = renderToStaticMarkup(
-      <EventRail event={{ name: "Quillstone Autumn Medal", dates: "" }} canSwitch={false} nav={{ home: null, groups: [{ key: "play", title: "Play", rows: [row("zz-round", "Zz round", "/stages?round=2")] }], more: [] }} track={setUp} press={press} here="/stages" />,
+      <EventRail event={{ name: "Quillstone Autumn Medal", dates: "" }} canSwitch={false} nav={{ home: null, groups: [{ key: "play", title: "Play", rows: [row("zz-round", "Zz round", "/stages?round=2")] }], more: [] }} track={setUp} press={press} docked={[]} here="/stages" />,
     );
     expect(rail).toMatch(/<a[^>]*aria-current="page"[^>]*>Zz round<\/a>/);
     const bar = renderToStaticMarkup(
@@ -144,7 +151,7 @@ describe("one bar and one rail, on every console screen", () => {
     const row = (key: string, label: string, href: string): ShellRow => ({ key, label, href, icon: null, room: true, beneath: false, folded: false, stop: null });
     const nav = { home: null, groups: [{ key: "play" as const, title: "Play", rows: [row("leaderboard", "Leaderboard", "/leaderboard"), row("bracket", "Bracket", "/leaderboard?view=bracket")] }], more: [] };
     const marked = () => {
-      const html = renderToStaticMarkup(<EventRail event={{ name: "Quillstone Autumn Medal", dates: "" }} canSwitch={false} nav={nav} track={setUp} press={press} here="/leaderboard" />);
+      const html = renderToStaticMarkup(<EventRail event={{ name: "Quillstone Autumn Medal", dates: "" }} canSwitch={false} nav={nav} track={setUp} press={press} docked={[]} here="/leaderboard" />);
       return [...html.matchAll(/<a[^>]*aria-current="page"[^>]*>([^<]*)<\/a>/g)].map((m) => m[1]);
     };
     expect(marked()).toEqual(["Leaderboard"]);
@@ -158,6 +165,26 @@ describe("one bar and one rail, on every console screen", () => {
 
   it("Courses while it is a part of Event details does not make Event details a club screen", () => {
     expect(clubScreens([{ href: "/event#courses" }, { href: "/roster" }, { href: null }, { href: "/series?from=zz" }])).toEqual(["/roster", "/series"]);
+  });
+
+  it("a place on one of the event's rooms lights nothing in the bar: Courses, while it is a part of Event details", () => {
+    const row = (key: string, label: string, href: string): ShellRow => ({ key, label, href, icon: null, room: true, beneath: false, folded: false, stop: null });
+    const bar = (here: string, courses: string) =>
+      renderToStaticMarkup(
+        <TopBar
+          brand={null}
+          club={{ label: "Club", rows: [row("tournaments", "Events", "/tournaments"), row("courses", "Courses", courses)] }}
+          help={null}
+          account={{ rows: [row("access", "Helpers", "/organization#access")], name: "Wren Halloway", initials: "WH", role: "admin", viewRole: "admin", organizer: "organizer" }}
+          here={here}
+        />,
+      );
+    const marked = (html: string) => [...html.matchAll(/<a[^>]*aria-current="page"[^>]*>([^<]*)/g)].map((m) => m[1].trim());
+    expect(marked(bar("/event", "/event#courses")), "Event details is said to be Courses").toEqual([]);
+    expect(marked(bar("/organization", "/event#courses")), "Club settings is said to be Helpers").toEqual([]);
+    // CONTROL: a room of their own is marked.
+    expect(marked(bar("/courses", "/courses"))).toEqual(["Courses"]);
+    expect(marked(bar("/tournaments", "/event#courses"))).toEqual(["Events"]);
   });
 
   it("an address that keeps the sidebar is handed it, untouched", () => {
@@ -203,7 +230,8 @@ describe("said once", () => {
   });
 
   it("Home and a room with its own foot say what is next themselves: the rail has no Now block there, and keeps the mark", () => {
-    for (const here of ["/dashboard", ...DOCKED_ROOMS]) {
+    expect(DOCKED_ROOMS, "CONTROL: Home is one of them").toContain("/dashboard");
+    for (const here of DOCKED_ROOMS) {
       const html = draw(setUp, here);
       expect(html, here).not.toContain('class="sh-now"');
       expect(html.match(/<li[^>]*aria-current="step"/g), here).toHaveLength(1);
@@ -235,7 +263,203 @@ describe("said once", () => {
     const docked = pages.filter((p) => [...reachedFrom(p)].some((f) => f.endsWith(".tsx") && /<Dock[\s/>]/.test(stripComments(readFileSync(join(process.cwd(), f), "utf8")))));
     expect(pages.length, "CONTROL: the pages were found").toBeGreaterThan(20);
     expect(docked.length, "CONTROL: a Dock was found").toBeGreaterThan(0);
-    expect(docked.map((p) => p.slice("src/app/(app)".length, -"/page.tsx".length)).sort(), "add the room's address to DOCKED_ROOMS (src/lib/shell-here.ts)").toEqual([...DOCKED_ROOMS].sort());
+    expect(docked.map((p) => p.slice("src/app/(app)".length, -"/page.tsx".length)).sort(), "name the address on its room's own line in ROOMS (`docks`, src/lib/domain/console-merges.ts)").toEqual(SCREEN_KEYS.flatMap((k) => [...ROOMS[k].docks]).sort());
+  });
+});
+
+/**
+ * WHAT IS NEXT IS SAID ONCE, WHICHEVER ROOMS ARE ON (28 Dec 2026). The frame's Now stood aside by ADDRESS, so a room switched off
+ * alone was drawn old, with no Dock, inside a frame that said nothing: what is next was said nowhere. It stands aside by the room's
+ * STATE now (`docksShown`, handed down by the layout). Every combination that can ship is walked, on the desktop and the phone, as
+ * the Organizer and as a helper with fewer screens.
+ *
+ * WHICH PAGE DRAWS A DOCK UNDER WHICH KEY is written here BY HAND, from the pages, and each page is held to it; `ROOMS` is then held
+ * to this table, so the declaration and the pages cannot drift apart. A room that gains a Dock adds one line there and one here.
+ */
+describe("what is next is said once, whichever rooms are on", () => {
+  const FOUR: readonly ScreenKey[] = ["home", "event", "rounds", "events"];
+  const without = (k: ScreenKey): readonly ScreenKey[] => FOUR.filter((x) => x !== k);
+  const SHIPS: ReadonlyArray<[string, readonly ScreenKey[]]> = [
+    ["the four on", FOUR],
+    ["the four, Home off", without("home")],
+    ["the four, Event details off", without("event")],
+    ["the four, Rounds off", without("rounds")],
+    ["the four, Events off", without("events")],
+    ["the four with Entries and Tee times", [...FOUR, "players", "teeTimes"]],
+    ["all fifteen", SCREEN_KEYS],
+  ];
+  /** By hand, from the pages: the key each page asks before it draws the card whose foot is its Dock. */
+  const DOCK_ASKS: ReadonlyMap<string, ScreenKey> = new Map<string, ScreenKey>([
+    ["/event", "event"],
+    ["/stages", "rounds"],
+    ["/tournaments", "events"],
+    ["/messages", "messages"],
+  ]);
+  /** Home's page draws a Dock too. Nothing is asked of it here: the frame is quiet on Home in either look, and Home's own box says what is next. */
+  const HOME = "/dashboard";
+  const dockSays = (shown: ReadonlySet<ScreenKey>, here: string): boolean => {
+    const asks = DOCK_ASKS.get(here);
+    return asks !== undefined && shown.has(asks);
+  };
+  /** The day of play: the job is Score entry, a room both roles may open, and none of the addresses walked. */
+  const day = trackOfFacts(launched(medal()), {}, "2026-11-28")!;
+  const flatFor = (role: Role) => navForRole(role, undefined, { hasTeamRound: true, isPlayerToo: true });
+  /** Does the FRAME say what is next here: the rail's Now block on the desktop, the foot's Now line on the phone. */
+  const frameSays = (device: "desktop" | "phone", shown: ReadonlySet<ScreenKey>, here: string, role: Role = "admin", docked: readonly string[] = docksShown(shown)): boolean => {
+    const flat = flatFor(role);
+    const nav = shellNav(lifecycleNav(flat, day, { merges: shown, role }), day, flat, role === "admin");
+    const pressed = { ...press, homeShown: shown.has("home"), shut: shutTo(day, role) };
+    const who = { name: "Wren Halloway", role, viewRole: role, organizer: "organizer" };
+    if (device === "phone") return renderToStaticMarkup(<PhoneFoot nav={phoneNav(nav, day)} track={day} press={pressed} who={who} docked={docked} here={here} />).includes('class="sp-line"');
+    return renderToStaticMarkup(
+      <ConsoleFrame
+        here={here}
+        old={null}
+        bar={{ brand: { name: "Quillstone Links", logoUrl: "" }, club: nav.club, help: nav.help, account: { rows: nav.menu, initials: "WH", ...who } }}
+        rail={{ event: { name: "Quillstone Autumn Medal", dates: "28 to 29 November" }, canSwitch: role === "admin", nav, track: day, press: pressed, docked }}
+      />,
+    ).includes('class="sh-now"');
+  };
+  /** The event's rooms walked: two with a Dock, three without, a page in no room, and a page under each docked room. */
+  const WALKED = ["/event", "/stages", "/registration", "/foursomes", "/leaderboard", "/print", "/event/zz-x", "/stages/zz-x"];
+  const DEVICES = ["desktop", "phone"] as const;
+
+  it("CONTROL: the fixture has a job to say, in a room that is none of those walked, and /print is in no room", () => {
+    expect(day.job.door).toEqual({ kind: "go", href: "/entry" });
+    expect(WALKED).not.toContain("/entry");
+    expect(roomOf("/print")).toBeNull();
+    expect(roomOf("/event")).toBe("event");
+  });
+
+  it("all off: nothing is handed to stand aside (and no frame is drawn at all: the layout's own row, below)", () => {
+    expect(docksShown(NO_MERGES)).toEqual([]);
+    expect(docksShown(new Set<ScreenKey>())).toEqual([]);
+  });
+
+  it("each combination hands down the Docks of the rooms that are on, and of no other", () => {
+    const byHand: Record<string, string[]> = {
+      "the four on": ["/dashboard", "/event", "/stages", "/tournaments"],
+      "the four, Home off": ["/event", "/stages", "/tournaments"],
+      "the four, Event details off": ["/dashboard", "/stages", "/tournaments"],
+      "the four, Rounds off": ["/dashboard", "/event", "/tournaments"],
+      "the four, Events off": ["/dashboard", "/event", "/stages"],
+    };
+    for (const [name, keys] of SHIPS) {
+      const shown = new Set(keys);
+      const handed = [...docksShown(shown)].sort();
+      if (byHand[name]) expect(handed, name).toEqual(byHand[name]);
+      // Every row, the later ones included: exactly the pages whose own key is on.
+      expect(handed, name).toEqual([...(shown.has("home") ? [HOME] : []), ...[...DOCK_ASKS.keys()].filter((a) => dockSays(shown, a))].sort());
+    }
+    expect(Object.keys(byHand).every((n) => SHIPS.some(([name]) => name === n)), "CONTROL: every hand row is a combination walked").toBe(true);
+  });
+
+  for (const [name, keys] of SHIPS) {
+    const shown: ReadonlySet<ScreenKey> = new Set(keys);
+    for (const device of DEVICES) {
+      it(`${name}, ${device}: in every room of the event what is next is said exactly once, by the room's Dock or by the frame`, () => {
+        for (const role of ["admin", "assistant"] as const) {
+          // A helper is refused Event details, so is never on it.
+          for (const here of WALKED.filter((a) => role === "admin" || !a.startsWith("/event"))) {
+            const said = { dock: dockSays(shown, here), frame: frameSays(device, shown, here, role) };
+            expect(Number(said.dock) + Number(said.frame), `${here} as ${role}: ${JSON.stringify(said)}`).toBe(1);
+          }
+        }
+      });
+
+      it(`${name}, ${device}: Home and the club's own screens are never the frame's to say`, () => {
+        for (const here of [HOME, "/tournaments", "/roster", "/organization"]) expect(frameSays(device, shown, here), here).toBe(false);
+        expect(frameSays(device, shown, "/registration"), "CONTROL: a room of the event").toBe(true);
+      });
+    }
+  }
+
+  it("a room switched off alone keeps the frame's Now, and the rooms still on keep theirs in the Dock", () => {
+    for (const device of DEVICES) {
+      const roundsOff = new Set(without("rounds"));
+      expect([frameSays(device, roundsOff, "/stages"), frameSays(device, roundsOff, "/event")], `${device}: Rounds off`).toEqual([true, false]);
+      const eventOff = new Set(without("event"));
+      expect([frameSays(device, eventOff, "/stages"), frameSays(device, eventOff, "/event")], `${device}: Event details off`).toEqual([false, true]);
+      const on = new Set(FOUR);
+      expect([frameSays(device, on, "/stages"), frameSays(device, on, "/event")], `${device}: the four on`).toEqual([false, false]);
+      // A helper, who has fewer screens, is told the same on the one of the two they may open.
+      expect([frameSays(device, roundsOff, "/stages", "assistant"), frameSays(device, on, "/stages", "assistant")], `${device}: a helper`).toEqual([true, false]);
+    }
+  });
+
+  it("a query is no part of the address, and a page under a room is not the room", () => {
+    address.search = "round=2&open=tees";
+    try {
+      for (const device of DEVICES) {
+        expect(frameSays(device, new Set(FOUR), "/stages"), `${device}: Rounds on, with a query`).toBe(false);
+        expect(frameSays(device, new Set(without("rounds")), "/stages"), `${device}: Rounds off, with a query`).toBe(true);
+      }
+    } finally {
+      address.search = "";
+    }
+    for (const device of DEVICES) {
+      // No page under a docked room draws a Dock (the sweep above finds every page that does), so the frame says it there.
+      expect([frameSays(device, new Set(FOUR), "/event/zz-x"), frameSays(device, new Set(FOUR), "/stages/zz-x")], device).toEqual([true, true]);
+      expect(frameSays(device, new Set(FOUR), "/stages"), `${device}: CONTROL, the room itself`).toBe(false);
+    }
+    expect([roomSaysNext("/stages", ["/stages"]), roomSaysNext("/stages/zz-x", ["/stages"]), roomSaysNext("/stage", ["/stages"]), roomSaysNext(null, ["/stages"])]).toEqual([true, false, false, false]);
+  });
+
+  it("CONTROL: the two faults the rule is there for are seen by these rows", () => {
+    const roundsOff = new Set(without("rounds"));
+    const byAddress = ["/tournaments", "/event", "/stages", "/dashboard"];
+    for (const device of DEVICES) {
+      // The list kept by address: Rounds is off, its old screen has no Dock, and the frame stood aside all the same. Nobody says it.
+      expect(Number(dockSays(roundsOff, "/stages")) + Number(frameSays(device, roundsOff, "/stages", "admin", byAddress)), `${device}: said nowhere`).toBe(0);
+      // And nothing handed down: the room's Dock and the frame both say it.
+      expect(Number(dockSays(new Set(FOUR), "/stages")) + Number(frameSays(device, new Set(FOUR), "/stages", "admin", [])), `${device}: said twice`).toBe(2);
+    }
+  });
+
+  it("a room that gains a Dock names its address on its own line, and that line is enough", () => {
+    // Entries, as K7-b will declare it: a made-up table with that ONE line changed, and nothing else touched.
+    const later = { ...ROOMS, players: { ...ROOMS.players, docks: ["/registration"] } };
+    const six = new Set<ScreenKey>([...FOUR, "players", "teeTimes"]);
+    expect(docksShown(new Set<ScreenKey>(["players"]), later)).toEqual(["/registration"]);
+    expect(docksShown(new Set(FOUR), later), "off, it hands nothing").not.toContain("/registration");
+    for (const device of DEVICES) {
+      expect(frameSays(device, six, "/registration", "admin", docksShown(six, later)), `${device}: Entries on, with its Dock`).toBe(false);
+      expect(frameSays(device, new Set(FOUR), "/registration", "admin", docksShown(new Set(FOUR), later)), `${device}: Entries off`).toBe(true);
+      // Another address of the same room draws no Dock, so the frame still says it there.
+      expect(frameSays(device, six, "/grouping", "admin", docksShown(six, later)), `${device}: Flights`).toBe(true);
+      expect(frameSays(device, six, "/registration"), `${device}: CONTROL, today's table`).toBe(true);
+    }
+  });
+
+  it("the declaration is the pages' own: each docked page draws its card under the key it is named under, and under no other", () => {
+    for (const k of SCREEN_KEYS) {
+      const byHand = [...(k === "home" ? [HOME] : []), ...[...DOCK_ASKS].filter(([, key]) => key === k).map(([a]) => a)];
+      expect([...ROOMS[k].docks].sort(), k).toEqual(byHand.sort());
+    }
+    const event = readSource("src/app/(app)/event/page.tsx");
+    expect(event).toMatch(/const eventShown = shown\.has\("event"\);/);
+    expect(event).toMatch(/if \(eventShown\) \{[\s\S]*?<EventDetails\s/);
+    expect(event.match(/<EventDetails\s/g), "Event details' card is drawn in one place").toHaveLength(1);
+    expect(event.indexOf("if (eventShown) {"), "and that place is under its key").toBeLessThan(event.indexOf("<EventDetails"));
+    const rounds = readSource("src/app/(app)/stages/page.tsx");
+    expect(rounds).toMatch(/const newScreen = shown\.has\("rounds"\) && told !== null;/);
+    expect(rounds).toMatch(/const cardExtras: RoundsCardExtras \| null = newScreen && told\s/);
+    expect(rounds).toMatch(/if \(cardExtras\) \{[\s\S]*?<RoundsCard\s/);
+    expect(rounds.match(/<RoundsCard\s/g), "Rounds' card is drawn in one place").toHaveLength(1);
+    const messages = readSource("src/app/(app)/messages/page.tsx");
+    expect(messages).toMatch(/if \(announcementsPlace\(shown\.has\("messages"\)\) !== "messages"\) \{/);
+    expect(messages.match(/<MessagesRoom\s/g), "the Messages room is drawn in one place").toHaveLength(1);
+    expect(messages.indexOf("announcementsPlace(shown.has"), "and that place is after its key was asked").toBeLessThan(messages.indexOf("<MessagesRoom"));
+    expect(readSource("src/app/(app)/tournaments/page.tsx")).toMatch(/\(await screensShownFor\(session\)\)\.has\("events"\) \? \(\s*<CreateEvent\s/);
+    // The one rule, in its two halves, and no list of addresses in the browser's file.
+    const here = readSource("src/lib/shell-here.ts");
+    expect(here).not.toMatch(/DOCKED_ROOMS|"\/stages"|"\/event"/);
+    expect(here).toMatch(/export function roomSaysNext\(pathname: string \| null, docked: readonly string\[\]\): boolean \{/);
+    const layout = readSource("src/app/(app)/layout.tsx");
+    expect(layout).toMatch(/const docked = docksShown\(merges\);/);
+    expect(layout).toMatch(/track: trackDrawn, press, docked \} : null\}/);
+    expect(layout).toMatch(/<PhoneFootLazy [^\n]* docked=\{docked\} \/>/);
+    expect(layout.match(/mergesShown\(/g), "no second read of the switch").toHaveLength(1);
   });
 });
 
@@ -246,7 +470,7 @@ describe("what the rail says on a row with nothing to do, and on the club's own 
     const every: ShellState[] = ["done", "now", "held", "todo", "optional", "not-used", "locked"];
     const stopRow = (state: ShellState): ShellRow => ({ key: `zz-${state}`, label: `Zz ${state}`, href: `/zz-${state}`, icon: null, room: true, beneath: false, folded: false, stop: { state, word: STATE_WORD[state], reason: `zz reason of ${state}`, now: false, required: true } });
     const html = renderToStaticMarkup(
-      <EventRail event={{ name: "Quillstone Autumn Medal", dates: "" }} canSwitch={false} nav={{ home: null, groups: [{ key: "play", title: "Play", rows: every.map(stopRow) }], more: [] }} track={setUp} press={press} here="/registration" />,
+      <EventRail event={{ name: "Quillstone Autumn Medal", dates: "" }} canSwitch={false} nav={{ home: null, groups: [{ key: "play", title: "Play", rows: every.map(stopRow) }], more: [] }} track={setUp} press={press} docked={[]} here="/registration" />,
     );
     const rows = (states: string[]) => [...html.matchAll(/<li[^>]*data-state="([a-z-]+)"[\s\S]*?<\/li>/g)].filter((m) => states.includes(m[1])).map((m) => m[0]);
     const alone = rows(["locked", "not-used", "optional"]);

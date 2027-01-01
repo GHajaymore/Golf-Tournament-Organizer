@@ -3,6 +3,7 @@ import { test, expect, closeAll, type Page } from "./coverage";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
+import { live } from "./live";
 import { watchPageErrors } from "./page-errors";
 import { cardOnClubList, listedOnClubList } from "./club-list-card";
 import { signedInNow } from "../scripts/session-cookie.mjs";
@@ -197,6 +198,7 @@ test("an entry the committee must accept is asked, accepted and declined, and th
     await expect(d.getByRole("button", { name: /^Enter this tournament|^Join the waiting list/ }), "a closed tournament still offers a way in").toHaveCount(0);
     await expect(d, "a member is not told the organizer closed it").toContainText(/Closed by the/i);
     await entries();
+    await live(desk.getByRole("button", { name: "Reopen entries" }), "Reopen entries");
     await desk.getByRole("button", { name: "Reopen entries" }).click();
     await expect.poll(async () => (await prisma.event.findUniqueOrThrow({ where: { id: eventId }, select: { registrationOverride: true } })).registrationOverride, { timeout: 20_000, message: "reopening registration was not stored" }).toBeNull();
     d = await card(theirs);

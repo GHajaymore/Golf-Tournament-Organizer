@@ -24,6 +24,7 @@ import { isPotEntryMode, potMembership } from "../domain/pot-entry";
 import { bracketDraws } from "../domain/my-tie";
 import { roundDueDay } from "../domain/knockout-play-by";
 import { isFinished, isLaunched } from "../domain/lifecycle-state";
+import { suspendedSince } from "../domain/play-status";
 import { roundsWithResultsFrom } from "../domain/rounds-with-results";
 import { stepOf, type TournamentStep } from "../domain/tournament-step";
 import {
@@ -530,6 +531,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
         label: roundOrWeekLabel(stages, s.id, leagueOf(event)),
         type: s.type,
         format: s.format,
+        scoringBasis: s.scoringBasis,
         position: s.position,
         playing: isPlayingRound(s.type),
         stableford: isStablefordRound(s.scoringBasis, s.format),
@@ -634,7 +636,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
         moneyAnswered: isMoneyMode(event.moneyMode.trim()) || isMoneyMode((orgMoney.get(event.organizationId) ?? "").trim()),
         bracketMode: event.bracketMode,
         flightsConfirmed: event.flightsConfirmed,
-        playSuspended: event.playSuspendedAt != null,
+        playSuspended: suspendedSince(event) !== null,
         confirmed: confirmedIn(id),
         groups,
         unplacedInFlights: groups > 0 ? unplaced : 0,

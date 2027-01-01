@@ -513,6 +513,18 @@ describe("what an organizer can compose to", () => {
     expect(flights).toContain("Flight B");
   });
 
+  it("says which flight has nobody in it yet, and only that one", async () => {
+    const admin = (await ctxFor("olive", "admin"))!;
+    const nobody = await prisma.group.create({ data: { eventId, name: "C", position: 2 } });
+    try {
+      const flights = (await composableScopes(admin)).filter((s) => s.kind === "flight");
+      expect(flights.filter((s) => s.empty).map((s) => s.key)).toEqual([scopeKey("flight", nobody.id)]);
+      expect(flights).toHaveLength(3);
+    } finally {
+      await prisma.group.delete({ where: { id: nobody.id } });
+    }
+  });
+
   it("offers players-only alongside the whole tournament", async () => {
     const admin = (await ctxFor("olive", "admin"))!;
     const kinds = (await composableScopes(admin)).map((s) => s.kind);
@@ -660,5 +672,52 @@ describe("what the Messages screen sends about other people", () => {
     const view = (await threadView((await ctxFor("dev"))!, opened.threadId!))!;
     expect(view.messages.find((m) => m.body === "mine")?.mine).toBe(false);
     expect((await threadView(rita, opened.threadId!))!.messages.find((m) => m.body === "mine")?.mine).toBe(true);
+  });
+});
+
+describe("what a conversation is called", () => {
+  it("an organizer in neither flight tells two flights' conversations apart, and neither is called theirs; the one in it keeps 'Your flight'", async () => {
+    const admin = (await ctxFor("olive", "admin"))!;
+    expect(admin.groupIds).toEqual([]);
+    const keys = [flightA, flightB].map((id) => scopeKey("flight", id));
+    const ids: string[] = [];
+    for (const key of keys) ids.push((await staffBroadcast(admin, key, "zz range opens at 7", "Organizer")).threadId!);
+
+    const list = await threadsFor(admin);
+    const called = ids.map((id) => list.find((t) => t.id === id)!);
+    expect(called.map((t) => t.title)).toEqual(["Flight A", "Flight B"]);
+    expect(called.map((t) => t.label)).toEqual(["Flight A", "Flight B"]);
+    expect(await threadView(admin, ids[1])).toMatchObject({ title: "Flight B", label: "Flight B" });
+
+    const rita = (await ctxFor("rita"))!;
+    expect((await threadsFor(rita)).find((t) => t.id === ids[0])).toMatchObject({ title: "Flight A", label: "Your flight" });
+  });
+});
+
+describe("a conversation longer than one reading of it", () => {
+  it("501 messages: the Messages room is given the newest 500, in the order they were written; today's screen still the first 500", async () => {
+    const admin = (await ctxFor("olive", "admin"))!;
+    const opened = await staffBroadcast(admin, scopeKey("round", otherStageId), "zz message 1", "Organizer");
+    expect(opened.ok, opened.error).toBe(true);
+    const threadId = opened.threadId!;
+    const first = await prisma.message.findFirstOrThrow({ where: { threadId } });
+    await prisma.message.createMany({
+      data: Array.from({ length: 500 }, (_, i) => ({
+        threadId,
+        authorKey: at("olive"),
+        authorName: "Organizer",
+        body: `zz message ${i + 2}`,
+        createdAt: new Date(first.createdAt.getTime() + (i + 1) * 1000),
+      })),
+    });
+
+    const rita = (await ctxFor("rita"))!;
+    const said = async (newest?: boolean) => (await threadView(rita, threadId, newest))!.messages.map((m) => m.body);
+    const room = await said(true);
+    expect(room).toHaveLength(500);
+    expect(room.slice(-2)).toEqual(["zz message 500", "zz message 501"]);
+    expect(room[0]).toBe("zz message 2");
+    const today = await said();
+    expect([today[0], today.at(-1)]).toEqual(["zz message 1", "zz message 500"]);
   });
 });

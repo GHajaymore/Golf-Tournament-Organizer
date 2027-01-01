@@ -4,6 +4,7 @@ import { roundWindowRefusal, wipesOnClose } from "./close-terms";
 import { formatDay, formatWeekday } from "./locale";
 import { runsOverWeeks } from "./runs-over-weeks";
 import { nextSaturday } from "./setup-questions";
+import { startFromGroups, type StartFromGroup } from "./start-from";
 import { standingChoices, womensLine, type StandardTee } from "./standard-tees";
 import {
   KNOCKOUT_DRAW_LINE,
@@ -11,6 +12,7 @@ import {
   createDraft,
   daysQuestion,
   formatWords,
+  startingPoint,
   teesForCreate,
   teesLine,
   whenOf,
@@ -48,6 +50,18 @@ export const WHAT_OPTIONS: ReadonlyArray<{ value: WhatChoice; says: string; note
 ];
 
 /**
+ * THE TWO QUIET LINKS UNDER THE FOUR (the Golf Product Lead, 27 Dec 2026): not a fifth and a sixth answer. The first opens the list of
+ * starting points the old form offers; the second is today's own door to a casual round, which is no event of the club's.
+ */
+export const ELSE_WORDS = {
+  template: { before: "Something else?", press: "Start from a template", after: ": team cup, four-ball, foursomes, scramble, skins." },
+  casual: { before: "Just playing with friends?", press: "Start a casual round", after: ".", href: "/match/new" },
+} as const;
+
+/** The starting points, by the one rule that groups them. No copy of an event: that is "Copy last event" on Home and Copy on Events. */
+export const startingPoints = (orgKind: string): StartFromGroup[] => startFromGroups({ orgKind });
+
+/**
  * The kind, the days and the shape each choice stands for. The kind is the questionnaire's own word for the event ("tournament";
  * a league's is "league"); the club's other words for it are chosen later, on Event details.
  */
@@ -66,7 +80,7 @@ export function whatAnswers(choice: WhatChoice, days: number): Pick<CreateAnswer
  */
 export function longOptions(a: CreateAnswers, ctx: Pick<RowsContext, "register" | "today" | "home">): typeof WHAT_OPTIONS {
   return WHAT_OPTIONS.filter(({ value }) => {
-    const { shape, settings, rounds } = createDraft({ ...a, shape: undefined, ...whatAnswers(value, value === "league" ? daysQuestion("league").fallback : a.days) }, ctx.register, ctx.today, ctx.home).setup;
+    const { shape, settings, rounds } = createDraft({ ...a, shape: undefined, template: undefined, ...whatAnswers(value, value === "league" ? daysQuestion("league").fallback : a.days) }, ctx.register, ctx.today, ctx.home).setup;
     return runsOverWeeks({ shape, leaguePoints: "", attendanceMode: settings.attendanceMode, published: false, rounds });
   });
 }
@@ -117,8 +131,16 @@ export function teeFigures(t: Pick<StandardTee, "courseRating" | "slopeRating">)
 
 /** The standard one-day event, in words: the same draft the writer stores for it. */
 function standardWhat(a: CreateAnswers, ctx: RowsContext): string {
-  const one = createDraft({ ...a, kind: "tournament", days: 1, shape: undefined }, ctx.register, ctx.today, ctx.home).setup;
+  const one = createDraft({ ...a, kind: "tournament", days: 1, shape: undefined, template: undefined }, ctx.register, ctx.today, ctx.home).setup;
   return `One round of ${formatWords(one.rounds[0].format)}`;
+}
+
+/**
+ * THE ROUND AS IT WILL BE MADE, in the words Rounds & formats says it in: "Stroke play, 18 holes. Net". The create makes Round 1
+ * with the event, so the card says it BEFORE the press and nobody visits Rounds & formats only to read it (UI/UX Lead, 4b, 28 Dec 2026).
+ */
+export function madeRoundWords(r: { format: string; holes: number; scoringBasis: string }): string {
+  return `${capital(formatWords(r.format))}, ${r.holes} holes. ${capital(r.scoringBasis)}`;
 }
 
 function whatFace(a: CreateAnswers, ctx: RowsContext): RowFace {
@@ -127,8 +149,13 @@ function whatFace(a: CreateAnswers, ctx: RowsContext): RowFace {
   const n = draft.rounds.length;
   const format = formatWords(draft.rounds[0]?.format ?? "");
   let answer = standard;
-  let detail = "";
-  if (draft.shape === "knockout") {
+  // One round and nothing else: the round itself is the detail. Every other answer says its own shape under it.
+  let detail = n === 1 ? madeRoundWords(draft.rounds[0]) : "";
+  const from = startingPoint(a.template);
+  if (from) {
+    answer = from.name;
+    detail = n > 1 ? `${n} rounds` : n === 0 ? "No rounds yet. Add them on Rounds & formats" : draft.shape === "knockout" ? KNOCKOUT_DRAW_LINE : "";
+  } else if (draft.shape === "knockout") {
     answer = `A knockout, ${format}`;
     detail = KNOCKOUT_DRAW_LINE;
   } else if (a.kind === "league") {

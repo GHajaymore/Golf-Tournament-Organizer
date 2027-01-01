@@ -6,8 +6,10 @@ import { signedInNow } from "../scripts/session-cookie.mjs";
 import { consoleUrl } from "../src/lib/console-url";
 import { phoneFoot, tabTo } from "./console/menu";
 import { RoundsScreen } from "./console/rounds";
-import { HomeScreen } from "./console/home";
-import { statusCard } from "./end-early";
+import { TeeTimesPage } from "./console/teeTimes";
+import { faceDrawn } from "./console/which";
+import { LONG_NAMES, overflowing, pageSidewaysPx } from "./overflow";
+import { HomeScreen, dockFilled, homeDock, homeJob, homeJobSays } from "./console/home";
 import { makeClub, dropClub, makeEvent, signIn, signInWith, sessionOf, addDays, dayIn } from "./rounds-fixture";
 import { live } from "./live";
 
@@ -151,7 +153,12 @@ test("launch is refused in place for a scramble with no sides, and warns about t
  *      on Entries with the stepper saying Live, and the dashboard's card draws no Launch;
  *   2. an event nobody has entered: Launch is refused under the button, in the machine's words, and its way out opens the screen
  *      that puts it right;
- *   3. an assistant is drawn no Launch at all.
+ *   3. an assistant is drawn no Launch at all;
+ *   4. the box with the longest words it can hold, on a screen 320 wide, opened from Tee times & draw over changes nobody saved: the
+ *      saved sheet leaves three out and so do the changes, so the Times line and the sentence are both said (29 Dec 2026). Nothing is
+ *      cut, nothing scrolls sideways, and Not yet leaves her changes where they were. Just before, she moved a group; just after, she
+ *      places the three. What each case says is held by `the-boxes-take-a-look.test.tsx`, and on real rows by
+ *      `the-publish-box-says-what-the-press-leaves.audit.test.ts`.
  *
  * Read from the fixture, never assumed: the board's visibility (the event's own stored value), the flight the dialog says is
  * still open (the fixture makes none), and the club's day. One club per case, marked zz-r10b, dropped afterwards, `@example.invalid`
@@ -202,7 +209,7 @@ test.describe("@redesign Launch from the shell", () => {
       await page.goto(consoleUrl("/dashboard", "build"));
       await expect(home.launchButton(), "the shell draws no Launch on the dashboard").toBeVisible({ timeout: 30_000 });
       await expect(page.getByRole("button", { name: "Publish to players" }), "the dashboard holds more than one Launch").toHaveCount(1);
-      await expect(statusCard(page).getByRole("button", { name: /Publish to players/ }), "the status card still draws Launch").toHaveCount(0);
+      await expect(homeDock(page).getByRole("button", { name: "Publish to players" }), "the one Publish on Home is not its Dock's").toHaveCount(1);
 
       // Rounds & formats says what is next in its own foot, so the frame stands aside there: one press, the way to Home (RD-08).
       await page.goto(consoleUrl("/stages", "build"));
@@ -237,12 +244,18 @@ test.describe("@redesign Launch from the shell", () => {
       const open = home.launchList(dialog, "open");
       await expect(open).toContainText("There are no flights");
       await expect(open.getByRole("link", { name: /Make flights/ })).toHaveAttribute("href", /^\/grouping/);
-      // The three lists come before the summary.
-      const [fixedTop, summaryTop] = await Promise.all([
-        fixed.evaluate((el) => el.getBoundingClientRect().top),
-        dialog.getByText("Registered players").evaluate((el) => el.getBoundingClientRect().top),
-      ]);
-      expect(fixedTop, "the lists are not first in the dialog").toBeLessThan(summaryTop);
+      // THE BOX IN THE CARD'S LOOK (K7, H3; the Home design of 27 Dec 2026, section 3.4). The summary table that stood under the lists
+      // ("Registered players 4") is now the box's ruled lines, and they come FIRST: Players is the field as Entries counts it, then
+      // what players see, then what becomes fixed. Nothing is stopped, so no line is lit and the box says no refusal.
+      const lines = dialog.locator("[data-box-lines]");
+      await expect(lines.locator('[data-box-line="players"]')).toContainText("4 confirmed");
+      await expect(lines.locator('[data-box-line="round"]'), "the box does not say what the round is").toBeVisible();
+      await expect(dialog.locator("[data-box-stopped]"), "a box that may publish says it is stopped").toHaveCount(0);
+      await expect(lines.locator(".bx-lit"), "a line is lit though nothing is stopped").toHaveCount(0);
+      const [linesAt, playersAt, fixedAt] = await Promise.all([lines.boundingBox(), players.boundingBox(), fixed.boundingBox()]);
+      expect(linesAt!.y, "the lines are not first in the box").toBeLessThan(playersAt!.y);
+      expect(playersAt!.y, "what players see is not said before what becomes fixed").toBeLessThan(fixedAt!.y);
+      await expect(dialog.getByRole("button", { name: "Publish to players" }), "Publish is on more than one button of the box").toHaveCount(1);
 
       await dialog.getByRole("button", { name: "Publish to players" }).click();
       await expect.poll(status, { timeout: 20_000, message: "the same press did not launch it" }).toBe("live");
@@ -254,7 +267,7 @@ test.describe("@redesign Launch from the shell", () => {
       await expect(page.getByRole("region", { name: "Where this tournament is" })).toContainText(/Upcoming|Live/, { timeout: 30_000 });
       await expect(home.shellLaunch(), "the shell still offers Launch once live").toHaveCount(0);
       await page.goto(consoleUrl("/dashboard", "build"));
-      await expect(statusCard(page)).toBeVisible({ timeout: 30_000 });
+      await expect(homeJobSays(page)).toBeVisible({ timeout: 30_000 });
       await expect(page.getByRole("button", { name: /Publish to players/ }), "a Launch is drawn on a live tournament").toHaveCount(0);
       expect(errors).toEqual([]);
     } finally {
@@ -330,19 +343,42 @@ test.describe("@redesign Launch from the shell", () => {
         await row.click();
         await expect(page).toHaveURL(/\/dashboard/);
       }
-      const launch = home.launchButton();
-      await expect(launch, "the refused Launch is not drawn").toBeVisible({ timeout: 30_000 });
-      await expect(launch).toHaveAttribute("aria-disabled", "true");
-      const reason = page.locator(`[id="${await launch.getAttribute("aria-describedby")}"]`);
-      await expect(reason).toContainText(/Nobody is entered/);
-      // Pressing it does nothing: no dialog, and the tournament is as it was.
-      // force: Playwright waits for a control to be enabled, and a refused one is aria-disabled by design; the press is the point.
-      await live(launch, "Publish to players");
-      await launch.click({ force: true });
-      await expect(page.getByRole("dialog")).toHaveCount(0);
+      // ON THE NEW HOME NO BUTTON REFUSES (K7, H2; the Dock design of 28 Dec 2026, section 3). It was a Publish drawn off
+      // (`aria-disabled`) with the reason under it. Now the refusal is said in one of two places, and which is read off the job card
+      // the server drew, never assumed:
+      //   publishing is the job and refused   the card says why under its heading, no Publish press is drawn anywhere, and the
+      //                                       Dock's one filled press is the way out
+      //   the job is a room                   Publish is an outlined, LIVE press in the Dock; it opens the box, which says why
+      //                                       first, offers no Publish, and its one filled press is the way out
+      // Either way: she is told nobody is entered, nothing she can press publishes, and the way out opens Entries.
+      const job = homeJob(page);
+      await expect(job, "Home drew no job card").toBeVisible({ timeout: 30_000 });
+      const main = page.locator("main");
+      let wayOut = dockFilled(page);
+      if ((await job.getAttribute("data-home-refused")) !== null && (await job.getAttribute("data-home-job")) === "publish") {
+        await expect(job.locator("[data-home-refusal]")).toContainText(/Nobody is entered/);
+        await expect(main.getByRole("button", { name: "Publish to players" }), "a refused Publish is drawn as a button").toHaveCount(0);
+        await expect(home.shellLaunch(), "the frame draws Publish on Home").toHaveCount(0);
+      } else {
+        const launch = home.launchButton();
+        await expect(launch, "Home's Dock offers no Publish beside the job").toBeVisible({ timeout: 30_000 });
+        await expect(page.getByRole("button", { name: "Publish to players" }), "Home holds more than one Publish").toHaveCount(1);
+        await live(launch, "Publish to players");
+        await launch.click();
+        const box = home.launchDialog();
+        await expect(box.locator("[data-box-stopped]"), "the box does not say why first").toContainText(/Nobody is entered/, { timeout: 20_000 });
+        // The reason is over the lines, the Players line is the one lit, and the box holds no Publish to press.
+        const [whyAt, linesAt] = await Promise.all([box.locator("[data-box-stopped]").boundingBox(), box.locator("[data-box-lines]").boundingBox()]);
+        expect(whyAt!.y, "the reason is under the lines").toBeLessThan(linesAt!.y);
+        await expect(box.locator('[data-box-line="players"]'), "the line at fault is not lit").toHaveClass(/bx-lit/);
+        await expect(box.getByRole("button", { name: "Publish to players" }), "a refused box offers Publish").toHaveCount(0);
+        for (const which of ["fixed", "players", "open"] as const) await expect(home.launchList(box, which), "a refused box promises what publishing does").toHaveCount(0);
+        wayOut = box.locator("a[data-box-way-out]");
+      }
       expect((await prisma.event.findUniqueOrThrow({ where: { id: event.id } })).status, "a refused press changed the tournament").toBe("draft");
       // The way out, in the same preview, opens where the players are added.
-      const wayOut = reason.getByRole("link", { name: /^Open / });
+      await expect(wayOut).toHaveCount(1);
+      await expect(wayOut).toHaveText(/^Open /);
       await expect(wayOut).toHaveAttribute("href", /build=1/);
       await wayOut.click();
       await expect(page).toHaveURL(/\/registration/);
@@ -366,17 +402,122 @@ test.describe("@redesign Launch from the shell", () => {
       const home = new HomeScreen(page);
       for (const path of ["/stages", "/dashboard"]) {
         await page.goto(consoleUrl(path, "build"));
-        // CONTROL: the console really is drawn for this person (the stepper is there), so no Launch is a finding and not a blank page.
-        await expect(page.getByRole("region", { name: "Where this tournament is" }), `${path} is not drawn for the assistant`).toBeVisible({ timeout: 30_000 });
+        // CONTROL: the console really is drawn for this person, so no Launch is a finding and not a blank page. In a room that is the
+        // stepper (or the rail's own "Where this tournament is"); on the new Home a computer's frame hides the stepper (the rail holds
+        // the track) and the job is said in Home's card, which an assistant reads too (K7, H2).
+        const drawn = path === "/dashboard" ? homeJobSays(page) : page.getByRole("region", { name: "Where this tournament is" });
+        await expect(drawn, `${path} is not drawn for the assistant`).toBeVisible({ timeout: 30_000 });
         await expect(home.shellLaunch()).toHaveCount(0);
         await expect(page.getByRole("button", { name: /Publish to players/ })).toHaveCount(0);
         await expect(page.getByRole("link", { name: /Publish to players/ })).toHaveCount(0);
       }
       await page.reload();
-      await expect(page.getByRole("region", { name: "Where this tournament is" })).toBeVisible({ timeout: 30_000 });
+      await expect(homeJobSays(page)).toBeVisible({ timeout: 30_000 });
       await expect(home.shellLaunch()).toHaveCount(0);
+      // What she is told in place of a press she may not make: the Dock's line, and no button.
+      // CONTROL: which job `readyEvent` is in, said and not chosen (review 3, M2): nothing holds launch (the Organizer's walk above
+      // publishes this same fixture from the Dock), so the job is publishing, and it is not refused.
+      const hers = homeJob(page);
+      await expect(hers, "the fixture's job is not publishing").toHaveAttribute("data-home-job", "publish");
+      expect(await hers.getAttribute("data-home-refused"), "the fixture's publishing is refused").toBeNull();
+      await expect(homeDock(page)).toContainText(/Only an Organi[sz]er can publish to players\./);
+      await expect(homeDock(page).getByRole("button")).toHaveCount(0);
     } finally {
       await context.close();
+    }
+  });
+
+  test("the box with the longest words fits a screen 320 wide: the times not published, and the changes not saved", async ({ browser, baseURL }, testInfo) => {
+    test.skip(testInfo.project.name !== "small-phone", "one width is the question: 320");
+    test.setTimeout(150_000);
+    const mark = `${R10B}-longest`;
+    const context = await browser.newContext({ ...testInfo.project.use, viewport: { width: 320, height: 568 }, baseURL: baseURL!, serviceWorkers: "block", storageState: { cookies: [], origins: [] } });
+    const errors: string[] = [];
+    try {
+      const club = await makeClub(mark);
+      const made = await makeEvent(club, "Midsummer Invitational Foursomes Weekend", {
+        status: "draft",
+        stages: [{ scoringBasis: "net", playedOn: LATER }],
+        players: 12,
+        event: { dates: "Soon", startOn: SOON, endOn: END, moneyMode: "none" },
+      });
+      // Twelve entered and nine on the saved sheet, so 12 - 9 = 3 have no group; two of the three have names as long as names run.
+      const ids = made.players.map((p) => p.id);
+      for (const [i, name] of LONG_NAMES.entries()) await prisma.player.update({ where: { id: ids[9 + i] }, data: { name } });
+      const groups = [ids.slice(0, 4), ids.slice(4, 8), ids.slice(8, 9)].map((playerIds, i) => ({ name: `Group ${i + 1}`, startHole: 1, time: `8:${i}0 AM`, playerIds }));
+      const teeSheet = JSON.stringify({ savedAt: new Date().toISOString(), startType: "tee", groups });
+      await prisma.stage.update({ where: { id: made.stages[0].id }, data: { teeSheet } });
+
+      await signIn(context, baseURL!, club, made.event.id);
+      const page = await context.newPage();
+      watchPageErrors(page, errors);
+      const teeTimes = new TeeTimesPage(page);
+      await teeTimes.open(made.stages[0].id);
+      await teeTimes.openSection("draw");
+      const earlier = page.getByRole("button", { name: "Move Group 2 earlier" });
+      await live(earlier, "Move Group 2 earlier");
+      await earlier.click();
+      const unsaved = page.getByText("1 change not saved yet.");
+      await expect(unsaved, "the change on the screen was not taken").toBeVisible();
+
+      const home = new HomeScreen(page);
+      await live(home.launchButton(), "Publish to players");
+      await home.launchButton().click();
+      const box = page.locator('[data-box="publish"]');
+      // Only the new Home's box has these words to measure: today's is another box, and the wrong one here is a failure.
+      expect(await faceDrawn(page, "home", "the Publish box, opened from Tee times & draw", { old: page.locator(".dialog"), new: box })).toBe("new");
+
+      const times = box.locator('[data-box-line="times"]');
+      const notSaved = box.locator("[data-draw-not-saved]");
+      await expect(times).toContainText("Round 1's tee times are not published: 3 players have no group.");
+      await expect(notSaved).toHaveText("Somebody has no group, so publishing does not save the changes on your screen. To keep them, press Not yet and save them first.");
+
+      // Sideways: the page, the box and the part of it that scrolls (which `overflowing` lets by, because it may scroll): every element and every word drawn in the box is inside it.
+      expect(await pageSidewaysPx(page), "the page scrolls sideways").toBeLessThanOrEqual(0);
+      expect(await overflowing(page), "something runs past the edge").toEqual([]);
+      const cut = await page.evaluate(() => {
+        const el = document.querySelector<HTMLElement>('[data-box="publish"]')!;
+        const out: string[] = [];
+        const edge = el.getBoundingClientRect();
+        for (const part of [el, ...el.querySelectorAll<HTMLElement>("*")]) {
+          if (part.closest(".sr-only, svg")) continue;
+          const at = part.getBoundingClientRect();
+          if (at.width > 0 && (at.left < edge.left - 1 || at.right > edge.right + 1)) out.push(`${part.className || part.tagName} is drawn from ${Math.round(at.left)} to ${Math.round(at.right)}`);
+        }
+        const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        const range = document.createRange();
+        let words = 0;
+        while (walk.nextNode()) {
+          if (!walk.currentNode.textContent?.trim() || walk.currentNode.parentElement?.closest(".sr-only, style")) continue;
+          range.selectNodeContents(walk.currentNode);
+          for (const r of range.getClientRects()) {
+            words += 1;
+            if (r.left < edge.left - 1 || r.right > edge.right + 1) out.push(`"${walk.currentNode.textContent.trim().slice(0, 40)}" is drawn from ${Math.round(r.left)} to ${Math.round(r.right)}`);
+          }
+        }
+        return { out, words, from: Math.round(edge.left), to: Math.round(edge.right) };
+      });
+      expect(cut.words, "CONTROL: no words were measured").toBeGreaterThan(20);
+      expect([cut.from, cut.to], "the box itself is not on the screen").toEqual([0, 320]);
+      expect(cut.out, "words are cut in the box").toEqual([]);
+
+      // Down: both are read whole once the box is scrolled to them, and the two buttons are there all the while.
+      for (const [what, part] of [["the times not published", times], ["the changes not saved", notSaved]] as const) {
+        await part.scrollIntoViewIfNeeded();
+        await expect(part, `${what} is not whole on the screen`).toBeInViewport({ ratio: 1 });
+        for (const name of ["Not yet", "Publish to players"]) await expect(box.getByRole("button", { name, exact: true }), `${name} is not on the screen beside ${what}`).toBeInViewport({ ratio: 1 });
+      }
+
+      // What the sentence tells her to press leaves her changes there to be saved, and nothing was published or stored.
+      await box.getByRole("button", { name: "Not yet", exact: true }).click();
+      await expect(box).toHaveCount(0);
+      await expect(unsaved, "Not yet lost the change it said she could keep").toBeVisible();
+      expect(await prisma.stage.findUniqueOrThrow({ where: { id: made.stages[0].id }, select: { teeSheet: true, teeSheetPublished: true } })).toEqual({ teeSheet, teeSheetPublished: false });
+      expect((await prisma.event.findUniqueOrThrow({ where: { id: made.event.id } })).status).toBe("draft");
+      expect(errors).toEqual([]);
+    } finally {
+      await context.close();
+      await dropClub(mark);
     }
   });
 });

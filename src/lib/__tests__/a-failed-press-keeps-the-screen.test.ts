@@ -272,11 +272,10 @@ const STILL_BARE: Record<string, number> = {
   "src/components/KnockoutPlayByForm.tsx": 1,
   "src/components/LeagueDraw.tsx": 1,
   "src/components/LeaveClub.tsx": 1,
-  "src/components/LifecycleBar.tsx": 4,
   "src/components/LocalePicker.tsx": 1,
   "src/components/LoginPanel.tsx": 6,
   "src/components/MatchTiebreakControl.tsx": 1,
-  "src/components/MessagesClient.tsx": 9,
+  "src/components/MessagesClient.tsx": 7,
   "src/components/MobileTabBar.tsx": 2,
   "src/components/MoneyClient.tsx": 8,
   "src/components/NewMatchForm.tsx": 1,
@@ -313,7 +312,6 @@ const STILL_BARE: Record<string, number> = {
   "src/components/ReportSettingsPanel.tsx": 1,
   "src/components/ResetPasswordForm.tsx": 1,
   "src/components/RosterClient.tsx": 2,
-  "src/components/RoundApproval.tsx": 4,
   "src/components/RoundAvailability.tsx": 1,
   "src/components/RoundClosedControl.tsx": 1,
   "src/components/RoundDeadlineControl.tsx": 1,
@@ -344,6 +342,8 @@ const STILL_BARE: Record<string, number> = {
   "src/components/create/CreateLimitCard.tsx": 1,
   "src/components/create/NamesakeAsk.tsx": 1,
   "src/components/event/RoundCodes.tsx": 1,
+  // Completing and reopening, lifted whole out of the status card (K7 piece H4): the same four presses, in their one place.
+  "src/components/launch/useStatusMoves.tsx": 4,
   "src/components/print/PlayerLinkSlips.tsx": 2,
   "src/components/print/PrintKitClient.tsx": 1,
   "src/components/rounds/AddRoundPanel.tsx": 1,
@@ -358,7 +358,7 @@ const STILL_BARE: Record<string, number> = {
   "src/components/rounds/use-round-ctx.tsx": 11,
   "src/components/shell/AccountParts.tsx": 2,
 };
-const STILL_BARE_IN_ALL = 276;
+const STILL_BARE_IN_ALL = 270;
 
 /**
  * Holding a screen a set-up press must never take away: none, ever. Players & scoring's three presses (Save settings through

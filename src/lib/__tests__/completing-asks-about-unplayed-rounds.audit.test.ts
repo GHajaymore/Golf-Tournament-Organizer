@@ -140,7 +140,8 @@ describe("completing with a round nobody has played", () => {
   it("refuses when nothing at all has been scored: there is no result", async () => {
     const { eventId, rounds } = await outing("nothing", false);
     await setActiveEvent(eventId);
-    expect(await completeAnyway((yes) => setEventStatus(eventId, "completed", false, yes))).toEqual({ ok: false, error: NOTHING_SCORED });
+    // With the machine's way out, as the button's own refusal has it: the new Home says it where it was pressed (L3, 28 Dec 2026).
+    expect(await completeAnyway((yes) => setEventStatus(eventId, "completed", false, yes))).toEqual({ ok: false, error: NOTHING_SCORED, wayOut: { says: "Open Score entry", href: "/entry" } });
     expect(await state(eventId, rounds[0])).toEqual({ status: "live", roundClosed: false });
   });
 });

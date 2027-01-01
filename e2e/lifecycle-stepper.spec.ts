@@ -5,6 +5,8 @@ import { statusFixture, prisma } from "./status-fixture";
 import { clubToday } from "../src/lib/domain/club-clock";
 import { addDays } from "../src/lib/domain/round-dates";
 import { statusCard } from "./end-early";
+import { live } from "./live";
+import { openRound } from "./rounds-fixture";
 import { END_EARLY } from "../src/lib/domain/lifecycle-track";
 
 /**
@@ -159,7 +161,15 @@ test("the stepper, the dashboard's button and the folded line agree at every ste
     }
     d = await dashboard(page);
     await expect(d.current).toContainText("Round 1");
-    await expect(page.getByRole("link", { name: /Close Round 1/ }).first()).toHaveAttribute("href", new RegExp(`^/stages\\?round=${r1}(&stepper=1)?$`));
+    const closeIt = page.getByRole("link", { name: /Close Round 1/ }).first();
+    await expect(closeIt).toHaveAttribute("href", `/stages?round=${r1}&open=close`);
+    // Pressed: today's Rounds & formats, at that round, with its tick to press.
+    await live(closeIt, "Close Round 1");
+    await closeIt.click();
+    await expect(page).toHaveURL(new RegExp(`/stages\\?round=${r1}`), { timeout: 20_000 });
+    const tick = (await openRound(page, r1)).getByRole("checkbox", { name: /^This round is finished/ });
+    await expect(tick, "Close Round 1 does not lead to the tick that closes it").toBeVisible();
+    await expect(tick).not.toBeChecked();
 
     // BETWEEN ROUNDS: Round 1 closed; Round 2's tee sheet, on Round 2's stop.
     await prisma.stage.update({ where: { id: r1 }, data: { closedAt: new Date() } });
@@ -204,15 +214,16 @@ test("the stepper, the dashboard's button and the folded line agree at every ste
 });
 
 /**
- * A KNOCKOUT ROUND UNDER WAY WAITS FOR ITS LAST MATCH, NOT A CARD (B139, B143).
+ * AN OPEN KNOCKOUT ROUND UNDER WAY IS NEVER SAID TO WAIT FOR A CLOSE (B139, B143; the UX Writer's 7p, 29 Dec 2026).
  *
  * `lifecycle-track.test.ts` holds the sentence for a round's kind; no browser read it. A knockout has no scorecard, so
- * "It can be closed once the last card is in" under it is a promise nobody can keep. Two bracket rounds and one recorded
+ * "It can be closed once the last card is in" under it was a promise nobody could keep; nor has it a tick to close it
+ * with while it is open (`closingTickShown`), so "once the last match is finished" was one too. It says that it is part played. Two bracket rounds and one recorded
  * winner (`BracketWinner` is keyed by slot, not stage, and any one puts every knockout round under way, so no bracket
  * need be drawn): Round 1 holds the current stop, Round 2 (tomorrow's, so part played and not under way today) is a stop the track words itself, and "Every step,
  * with its reason" lists it. Read as the organizer reads it: open that list, find Round 2's row.
  */
-test("a knockout round under way says it closes when the last match is finished, never a card", async ({ browser, baseURL }, testInfo) => {
+test("a knockout round under way says it is part played, and never what closing it waits for: it has no tick", async ({ browser, baseURL }, testInfo) => {
   test.setTimeout(120_000);
   const errors: string[] = [];
   const today = clubToday(ZONE);
@@ -236,7 +247,8 @@ test("a knockout round under way says it closes when the last match is finished,
     await d.stepper.getByText("Every step, with its reason").click();
     const row = d.stepper.locator(".ls-row").filter({ hasText: "Round 2" });
     await expect(row).toBeVisible();
-    await expect(row).toContainText("Part played. It can be closed once the last match is finished.");
+    await expect(row).toContainText("Part played.");
+    await expect(row, "a knockout with no tick is said to be closed by hand").not.toContainText("can be closed");
     await expect(row, "a knockout has no card to wait for").not.toContainText("card");
     expect(errors).toEqual([]);
   } finally {

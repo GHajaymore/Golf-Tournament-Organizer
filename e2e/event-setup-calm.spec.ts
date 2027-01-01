@@ -6,6 +6,7 @@ import { pressRadio } from "./press-radio";
 import { CORRECTION_REASON, openCorrectionFor } from "./committee-correction";
 import { openDisclosure } from "./console/index";
 import { live } from "./live";
+import { faceDrawn } from "./console/which";
 
 /**
  * EVENT SETUP, SAID SHORT — step B of the organizer cleanup (Ajay, 2026-10-05).
@@ -19,6 +20,34 @@ test.use({ storageState: join(process.cwd(), ".e2e", "organizer.json") });
 test("a launched tournament's setup reads short, and every explanation is one tap away", async ({ page }) => {
   await page.goto(`/event?bust=${Date.now()}`);
   const main = page.locator("main");
+  const details = new EventScreen(page);
+  if ((await faceDrawn(page, "event", "Event details", { old: main.getByText(/^Setup checklist · /), new: details.root() })) === "new") {
+    await details.ready();
+    await expect(details.row("name")).toBeVisible();
+    // No checklist: where the event is stands beside the card at a desk, one stop of it the Now, and on a phone the card's own foot says it.
+    await expect(main.getByText(/Setup checklist/)).toHaveCount(0);
+    if (page.viewportSize()!.width > 820) {
+      const now = page.locator('.sh-rail li.sh-row[aria-current="step"]');
+      await expect(now, "the track does not say which stop is the Now").toHaveCount(1);
+      await expect(now.locator(".sh-word")).toHaveText("Now");
+    } else {
+      await expect(details.dock(), "the card does not say what is next").toContainText(/\S/);
+    }
+    // An answer is its name; what it does is said under it once it is chosen, inside the screen. Nothing is kept by choosing.
+    await expect(main.getByText(/A blind event/)).toHaveCount(0);
+    const board = await details.change("leaderboard");
+    await pressRadio(board.getByRole("radio", { name: /^Organizers only\b/ }));
+    const told = board.getByText(/A blind event/);
+    await expect(told).toBeVisible();
+    const at = (await told.boundingBox())!;
+    expect(at.x, "the explanation starts off the left edge").toBeGreaterThanOrEqual(0);
+    expect(at.x + at.width, "the explanation runs off the right edge").toBeLessThanOrEqual(page.viewportSize()!.width + 1);
+    await details.dock().getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(main.getByText(/A blind event/)).toHaveCount(0);
+    // Four rounds: there is a next week, so weekly sign-up is still asked.
+    await expect((await details.change("sign-in")).getByText("Weekly sign-up", { exact: true })).toBeVisible();
+    return;
+  }
 
   // The checklist is one line once launched, its rows a tap away.
   const checklist = main.getByText(/^Setup checklist · \d+ of \d+ done$/);

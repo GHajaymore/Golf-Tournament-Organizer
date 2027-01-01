@@ -9,7 +9,7 @@ import type { Family, TournamentFacts } from "../domain/tournament-status";
 import type { Role } from "../roles";
 import { trackOfFacts } from "../domain/__tests__/track-fixtures";
 import { FAMILIES, FAMILY_FIXTURES, completed, facts, launched, playedOut, round } from "../domain/__tests__/tournament-facts-fixtures";
-import { DOCKED_ROOMS, KEEPS_SIDEBAR, framed, keepsSidebar, pathOf, roomSaysNext } from "../shell-here";
+import { KEEPS_SIDEBAR, framed, keepsSidebar, pathOf, roomSaysNext } from "../shell-here";
 
 /**
  * THE DESKTOP FRAME'S ARRANGEMENT (RD-15): the menu and the track, as one list.
@@ -237,9 +237,11 @@ describe("the frame is the console's, not a room's", () => {
     expect([pathOf("/stages?round=2"), pathOf("/stages#x"), pathOf("/stages")]).toEqual(["/stages", "/stages", "/stages"]);
   });
 
-  it("a room with its own foot is the one that says what is next", () => {
-    expect(DOCKED_ROOMS.length).toBeGreaterThan(0);
-    for (const p of DOCKED_ROOMS) expect(roomSaysNext(p)).toBe(true);
-    expect(roomSaysNext("/leaderboard")).toBe(false);
+  it("a room says what is next itself only at an address it is handed, compared whole: no list is kept in the browser's file", () => {
+    const docked = ["/zz-event", "/zz-rounds"];
+    for (const p of docked) expect(roomSaysNext(p, docked)).toBe(true);
+    // Under it, beside it, or with nothing handed: the frame says it.
+    expect([roomSaysNext("/zz-event/x", docked), roomSaysNext("/zz-events", docked), roomSaysNext("/leaderboard", docked), roomSaysNext(null, docked)]).toEqual([false, false, false, false]);
+    expect(docked.map((p) => roomSaysNext(p, []))).toEqual([false, false]);
   });
 });

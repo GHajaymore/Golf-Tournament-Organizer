@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { journey, projectTag, ceilingBreaches, type JourneyFigures } from "../../../e2e/journey";
-import { JOURNEY_BUDGETS, type Counted } from "../../../e2e/journey-budgets";
+import { JOURNEY_BUDGETS, newRoomsCeiling, type Counted } from "../../../e2e/journey-budgets";
 
 /**
  * THE JOURNEY COUNTER (e2e/journey.ts) COUNTS WHAT IT SAYS IT COUNTS, AND THE RATCHET HOLDS BOTH WAYS.
@@ -321,6 +321,17 @@ describe("the ratchet fails both ways", () => {
       expect(b.ceiling, `${name} has no ceiling`).toBeTruthy();
       for (const k of counts) expect(b.ceiling[k], `${name}'s ceiling has no ${k}`).toEqual(expect.any(Number));
     }
+  });
+
+  it("the new rooms are held to every count too, and never to one above the old rooms': 6 presses for J1, 15 for J2 and one screen fewer", () => {
+    for (const [name, b] of Object.entries(JOURNEY_BUDGETS)) {
+      const held = newRoomsCeiling(name)!;
+      for (const k of Object.keys(b.ceiling) as Counted[]) expect(held[k], `${name}: ${k} on the new rooms`).toBeLessThanOrEqual(b.ceiling[k]!);
+      expect(Object.keys(held).sort(), `${name}: a count is not held on the new rooms`).toEqual(Object.keys(b.ceiling).sort());
+    }
+    expect(newRoomsCeiling("secretary-first-event")).toMatchObject({ presses: 6, screens: 3 });
+    expect(newRoomsCeiling("secretary-playable-event")).toMatchObject({ presses: 15, screens: JOURNEY_BUDGETS["secretary-playable-event"].ceiling.screens! - 1 });
+    expect(newRoomsCeiling("nobody walks this")).toBeUndefined();
   });
 
   it("no count's target is above its ceiling: a target is where a journey is going, never where it has been", () => {

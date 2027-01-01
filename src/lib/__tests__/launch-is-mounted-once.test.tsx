@@ -65,6 +65,7 @@ function setup(f: TournamentFacts, refuse: boolean) {
     enabled: status.nextAction!.enabled,
     refusal: status.nextAction!.disabledBecause,
     wayOut: status.nextAction!.wayOut,
+    box: null,
   };
   return { status, next, track: trackFrom(next, status), publish };
 }
@@ -104,12 +105,16 @@ describe("exactly one Launch control per page, and one Now press", () => {
           const html = pageOf(medal(), refuse, here, home);
           // The job must be publishing, or the cell proves nothing (the fixture is ready).
           expect(setup(medal(), refuse).next.job.key, "the fixture is not at the publish stop").toBe("publish");
-          // Home shown: the Now press draws it everywhere and the card none. Home off: the card draws it on the dashboard, the strip elsewhere.
+          // Home shown: the Now press draws it in every room, and on Home neither the frame nor the card does (the card's own Dock
+          // holds it, `home-dock.test.tsx`). Home off: the card draws it on the dashboard, the strip elsewhere.
+          const onNewHome = home && here === "/dashboard";
           const n = launchControls(html);
           // A refused press in a room is the strip's refusal and way out, never a second button that does nothing.
-          expect(n, html).toBe(refuse && here !== "/dashboard" ? 0 : 1);
-          // The Now press is on the page once, except on the dashboard with Home off, where the card holds the button.
-          expect(nowPresses(html), html).toBe(here === "/dashboard" && !home ? 0 : refuse && here !== "/dashboard" ? 0 : 1);
+          expect(n, html).toBe(onNewHome || (refuse && here !== "/dashboard") ? 0 : 1);
+          // The Now press is on the page once in a room, and never on the dashboard: the card holds the button there, or the Dock.
+          expect(nowPresses(html), html).toBe(here === "/dashboard" || refuse ? 0 : 1);
+          // On the new Home the stepper says nothing of the Now and no lock line; with Home off it says both as it did.
+          if (here === "/dashboard") expect(html.includes('class="ls-now"'), html).toBe(!home);
         });
       }
     }
@@ -121,11 +126,15 @@ describe("exactly one Launch control per page, and one Now press", () => {
     expect(launchControls(html)).toBe(2);
   });
 
-  it("the machine's refusal is drawn under the Now button on the home, with its way out; in a room the strip says it and links the way out", () => {
+  it("the machine's refusal: on today's Home the card draws it with its way out; on the new Home the Dock does, and nothing here; in a room the strip says it and links the way out", () => {
+    const today = pageOf(medal(), true, "/dashboard", false);
+    expect(today).toMatch(/<button[^>]*aria-disabled="true"[^>]*>[\s\S]*?Publish to players/);
+    expect(today).toContain("Nobody is entered yet.");
+    expect(today).toContain("Open Players");
+    // The Dock's own: "publishing is the job and is refused: the way out is the press, never the act" (`domain/__tests__/home-dock.test.ts`).
     const home = pageOf(medal(), true, "/dashboard", true);
-    expect(home).toMatch(/<button[^>]*aria-disabled="true"[^>]*>[\s\S]*?Publish to players/);
-    expect(home).toContain("Nobody is entered yet.");
-    expect(home).toContain("Open Players");
+    expect(launchControls(home), home).toBe(0);
+    expect(home, "a dead button on the new Home").not.toMatch(/<button[^>]*aria-disabled="true"/);
     const room = pageOf(medal(), true, "/stages", true);
     expect(room).toContain("Nobody is entered yet.");
     expect(room).toContain("Open Players");
@@ -180,7 +189,9 @@ describe("who is offered the press", () => {
     expect(nowPressDrawn({ door: { kind: "go", href: "/entry" }, here: "/dashboard", homeShown: true })).toBe(false);
     expect(nowPressDrawn({ door: { kind: "press", act: "final" }, here: "/stages", homeShown: true })).toBe(false);
     expect(nowPressDrawn({ door: { kind: "press", act: "publish" }, here: "/dashboard", homeShown: false })).toBe(false);
-    expect(nowPressDrawn({ door: { kind: "press", act: "publish" }, here: "/dashboard", homeShown: true })).toBe(true);
+    // Where the new Home is shown its own Dock holds the press (`homeDock`), so the frame draws none there either.
+    expect(nowPressDrawn({ door: { kind: "press", act: "publish" }, here: "/dashboard", homeShown: true })).toBe(false);
+    expect(nowPressDrawn({ door: { kind: "press", act: "publish" }, here: "/stages", homeShown: true }), "CONTROL: in a room it is drawn").toBe(true);
   });
 });
 
@@ -225,7 +236,7 @@ describe("the pages are wired to one answer", () => {
     expect(readSource("src/app/globals.css")).toMatch(/@media \(max-width: 820px\) \{\s*\.app-sidebar \{\s*display: none !important;/);
     // On Home the Now box keeps the press, so the rail draws no Now there at all.
     // ...nor on the club's own screens, where the rail asks for nothing.
-    expect(readSource("src/components/shell/EventRail.tsx")).toMatch(/\{!home && !roomSaysNext\(here\) && !club && <RailNow /);
+    expect(readSource("src/components/shell/EventRail.tsx")).toMatch(/\{!home && !roomSaysNext\(here, docked\) && !club && <RailNow /);
     expect(() => statSync("src/components/launch/ShellLaunch.tsx")).toThrow();
   });
   it("on a phone the strip stands aside where the foot is drawn, and the foot draws the one press by the same two questions", () => {
@@ -236,7 +247,7 @@ describe("the pages are wired to one answer", () => {
     expect(sheet.slice(hide)).toMatch(/^[^{}]*\{\s*display: none;\s*\}/);
     expect(sheet.slice(0, hide).match(/@media[^{]*\{/g)?.pop(), "the strip's hiding rule is inside the phone's own media question").toBe("@media screen and (max-width: 820px) {");
     const foot = readSource("src/components/shell/PhoneFoot.tsx");
-    expect(foot).toMatch(/const asks = !stepperOpenOn\(here\) && !roomSaysNext\(here\) && !nav\.club\.includes\(here\);/);
+    expect(foot).toMatch(/const asks = !stepperOpenOn\(here\) && !roomSaysNext\(here, docked\) && !nav\.club\.includes\(here\);/);
     expect(foot).toMatch(/\{asks && track && <RailNow [^>]* line \/>\}/);
     expect(foot.match(/<RailNow /g)).toHaveLength(1);
   });
@@ -315,7 +326,12 @@ describe("the dialog closes when its own link is followed", () => {
     const src = readSource("src", "components", "launch", "LaunchConfirm.tsx");
     expect(bad(src)).toBe(0);
     expect(src, "a followed link no longer closes the dialog").toMatch(LEAVE);
-    expect(readSource("src", "components", "next", "NowPress.tsx")).toMatch(/const confirming = openOn === path;/);
+    const press = readSource("src", "components", "next", "NowPress.tsx");
+    expect(press).toMatch(/const confirming = openOn === path;/);
+    // ...in the one piece of code that mounts the box, which the Now press, the offer and Home's Dock all call.
+    expect(press.match(/createPortal\(/g)).toHaveLength(1);
+    expect(press.match(/usePublishPress\(publish, previewMode\)/g)).toHaveLength(2);
+    expect(readSource("src", "components", "home", "HomeDock.tsx")).toContain("usePublishPress(");
   });
   it("CONTROL: a link that leaves the dialog open is counted", () => {
     expect(bad("<Link href={keep(w.href)}>x</Link>")).toBe(1);
@@ -345,7 +361,16 @@ describe("Launch is offered while it is not the job (the tees or the tee sheet c
     const press = { mayPress: true, archived: null, homeShown: home, publish, previewMode: null, shut: [] };
     return { next, html: renderToStaticMarkup(<LifecycleStepper track={trackFrom(next, status)} here={here} press={press} />) };
   }
-  for (const here of ["/stages", "/dashboard"]) {
+  it("on the new Home the frame offers none: the Dock holds Publish beside the job, ready or refused (`domain/__tests__/home-dock.test.ts`)", () => {
+    for (const refuse of [false, true]) {
+      const { next, html } = tees(refuse, "/dashboard", true);
+      expect(next.job.door.kind, "the job should be a room, not the press").toBe("go");
+      expect(launchControls(html), html).toBe(0);
+      expect(html).not.toContain('data-act="publish"');
+      expect(html, "a dead button on the new Home").not.toMatch(/<button[^>]*aria-disabled="true"/);
+    }
+  });
+  for (const here of ["/stages"]) {
     it(`ready: the press is a button on ${here}, beside the job`, () => {
       const { next, html } = tees(false, here, true);
       expect(next.job.door.kind, "the job should be a room, not the press").toBe("go");

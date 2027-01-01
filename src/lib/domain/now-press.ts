@@ -10,8 +10,8 @@
  *   Make results final, Reopen results
  *                      their dialogs live in the status card until S3 lifts them, so the card keeps those buttons and the
  *                      Now says the line only (the home keeps exactly one button with those words)
- *   the event home     the status card holds the press (its button, or its link to the room), EXCEPT publishing while the new
- *                      Home is shown, which the card hands to the Now (`launchBelongsToShell`, the card's `launchHere`)
+ *   the event home     never: the status card holds the press (its button, or its link to the room), and where the new Home is
+ *                      shown the card's own Dock does (`homeDock`), publishing included
  *   anywhere else      drawn
  *
  * S3 lifts the card's last buttons and deletes the dashboard clause; this is the one place it changes.
@@ -20,12 +20,46 @@ import type { JobDoor, NextJob } from "./event-next";
 
 const pathOf = (href: string) => href.split(/[?#]/)[0];
 
+/** What an archived event's Now says in place of a press, where the club's own archive has no sentence of its own: the frame's words, and Home's. */
+export const ARCHIVED_SAYS = "This event is archived and read-only.";
+
+/**
+ * THE NOW IS REFUSED: the one answer (M6 of the code read, 28 Dec 2026). The machine turned the job's press off. It was written
+ * three ways (the rail's "held", the Now line's `refused`, and Home's mark, which also wanted a sentence), so a job off with no
+ * sentence was held on the rail and "now" on Home. Whether there are words to say is the caller's fallback, never part of the answer.
+ *
+ * IT LIVES HERE, not in `event-next.ts`: the frame's client files ask this file and it must stay a leaf with no value import
+ * (`the-console-shell-stays-light.test.ts`), so the whole machine is never sent to a browser for one answer.
+ */
+export function jobRefused(job: Pick<NextJob, "enabled">): boolean {
+  return !job.enabled;
+}
+
+/**
+ * THE WAY OUT OF A REFUSED JOB, ON THIS SCREEN, FOR THIS PERSON: the one answer the frame's Now and Home's Dock both ask (L5 of
+ * the code read, 28 Dec 2026). A way out to the screen it is drawn on is no way out, nor is one to a screen that refuses this
+ * person (`shutTo`). Home's Dock asks it with nothing shut, because there a shut way out is still said, as a line with no button.
+ */
+export function wayOutOn(here: string, job: Pick<NextJob, "wayOut">, shut: readonly string[]): NextJob["wayOut"] {
+  return job.wayOut && pathOf(job.wayOut.href) !== here && !shut.includes(pathOf(job.wayOut.href)) ? job.wayOut : null;
+}
+
+/**
+ * IS THE PUBLISH BOX HANDED TO THIS PERSON: the one answer the layout (which works the box) and Home (which draws its Dock from
+ * the same fact) both ask (L4 of the code read, 28 Dec 2026). It was written in each, and had they come to differ the Dock would
+ * have dropped Publish with nothing said. The machine offers a launch, to an Organizer, on an event that is not archived.
+ */
+export function publishHandedTo(a: { launchOffered: boolean; organizer: boolean; archived: string | null }): boolean {
+  return a.launchOffered && a.organizer && !a.archived;
+}
+
 export function nowPressDrawn(a: { door: JobDoor; here: string; homeShown: boolean }): boolean {
   const { door, here } = a;
   if (door.kind === "none") return false;
   if (door.kind === "go" && pathOf(door.href) === here) return false;
   if (door.kind === "press" && door.act !== "publish") return false;
-  if (here === "/dashboard") return door.kind === "press" && a.homeShown;
+  // Home says what is next itself: the status card today, the card's own Dock where the new Home is shown (`homeDock`).
+  if (here === "/dashboard") return false;
   return true;
 }
 
@@ -52,9 +86,8 @@ export function nowOn(
   const jobPublishes = job.door.kind === "press" && job.door.act === "publish";
   return {
     complete,
-    refused: !job.enabled,
-    // A way out to the screen it is drawn on is no way out, nor is one to a screen that refuses this person (`shutTo`).
-    wayOut: job.wayOut && pathOf(job.wayOut.href) !== here && !press.shut.includes(pathOf(job.wayOut.href)) ? job.wayOut : null,
+    refused: jobRefused(job),
+    wayOut: wayOutOn(here, job, press.shut),
     // The line is still said to somebody the room refuses (an assistant, Event details); only the button goes.
     // A wait has no press in a room: "See entries" is the status card's way in (it holds Home's link), not a job to carry about.
     drawn: job.key !== "waiting" && nowPressDrawn({ door: job.door, here, homeShown: press.homeShown }) && !(job.door.kind === "go" && press.shut.includes(pathOf(job.door.href))),

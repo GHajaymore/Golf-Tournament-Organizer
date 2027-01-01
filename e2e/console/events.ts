@@ -58,19 +58,18 @@ export async function save(create: Locator, id: Exclude<RowId, "tees">): Promise
   await create.getByRole("button", { name: SAVE[id], exact: true }).click();
 }
 
-/** The event's name: the card's title. At the plan's limit the limit's own card is drawn above it, so it is the last. */
-export const title = (create: Locator): Locator => create.locator('[data-look="card"] .c-title').last();
+/** The event's name: the box that is the card's title, always open. At the plan's limit the limit's own card is drawn above it, so it is the last. */
+export const title = (create: Locator): Locator => create.locator('[data-look="card"] .c-title .cr-name-box').last();
 
-/** The name as it stands, read off the title: nothing is opened for it. */
+/** The name as it stands, read off the title's box: nothing is opened for it. */
 export async function readName(create: Locator): Promise<string> {
-  return (await title(create).innerText()).trim();
+  return (await title(create).inputValue()).trim();
 }
 
-/** Changes the name by the title's own Change, and saves it. Another line holding an unsaved change must be saved first. */
+/** Changes the name by typing it in the title's box: there is no Change and no Save for it, the Create button takes what the box holds. */
 export async function setName(create: Locator, text: string): Promise<void> {
-  await create.getByRole("button", { name: "Change the name", exact: true }).click();
-  await create.getByLabel("Name", { exact: true }).fill(text);
-  await create.getByRole("button", { name: "Save name", exact: true }).click();
+  await title(create).fill(text);
+  await title(create).blur();
 }
 
 /** Chooses a kind of event on the What line (the words of `WHAT_OPTIONS`), without saving it. */

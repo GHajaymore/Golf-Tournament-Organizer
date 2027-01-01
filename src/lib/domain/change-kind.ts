@@ -87,6 +87,8 @@ const SCORE_ACTIONS = [
 const ROUND_ACTIONS = [
   // "cut-waits": a round finished, and why its cut was not made.
   "round-closed", "cut-applied", "cut-waits", "regenerate-flights", "flight.rename", "play-suspended", "play-resumed",
+  // Completing a tournament ended a suspension still in force (Golf's ruling 4, 28 Dec 2026).
+  "play-suspension-ended",
   // Who won the play-off or the draw for the last place at a cut.
   "cut-tie-settled",
   // Round-day set-up: where the holes are cut, and the time allowed.

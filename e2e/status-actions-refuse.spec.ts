@@ -6,6 +6,7 @@ import { statusFixture, cardsIn, dayFromNow, prisma } from "./status-fixture";
 import { signedInNow } from "../scripts/session-cookie.mjs";
 import { completeControl, statusCard } from "./end-early";
 import { openDisclosure } from "./console/index";
+import { newRoundsDrawn } from "./console/rounds";
 import { OTHER_EVENT_WORDS } from "../src/lib/domain/shown-event";
 import { live } from "./live";
 
@@ -24,6 +25,8 @@ import { live } from "./live";
  *                   another tab has moved the session to completed Y — refused
  *                   as out of date, and neither tournament reopens (it used to
  *                   reopen Y, the one the screen did not show).
+ *                   Reopen pressed while the page is still loading: parked, for
+ *                   today the press is lost and no box opens.
  *                   Closing a round (TD Q4): over a card not approved yet,
  *                   ASKED, naming whose — Keep it open, then Close anyway; over
  *                   a disputed card, REFUSED.
@@ -103,8 +106,9 @@ test("the organizer's presses are refused or asked in the machine's words", asyn
       await expect(complete).toBeVisible({ timeout: 20_000 });
       // The other side questions a card while the secretary has the dashboard open.
       await prisma.scorecard.updateMany({ where: { stageId: f.stageIds[0], playerId: f.playerIds[1] }, data: { status: "disputed" } });
+      await live(complete, "Make results final");
       await complete.click();
-      await page.getByRole("alertdialog").getByRole("button", { name: /^(Make results final|Complete it)$/ }).click();
+      await page.getByRole("alertdialog").getByRole("button", { name: /^(Make results final|Complete anyway|Complete it)$/ }).click();
       await expect(page.locator("main")).toContainText("1 result is disputed, so the tournament can’t be finished yet.", { timeout: 20_000 });
       expect(await f.status(), "completed over a disputed card").toBe("live");
     } finally {
@@ -137,6 +141,7 @@ test("the organizer's presses are refused or asked in the machine's words", asyn
       await expect(reopen, "a completed tournament offers no Reopen").toBeVisible({ timeout: 30_000 });
       // The organizer's other tab switches to the other tournament: the session's cookie now names it.
       await f.ctx.addCookies([{ name: "ng_active_event", value: sign(other.id), url: baseURL! }]);
+      await live(reopen, "Reopen tournament");
       await reopen.click();
       const asked = page.getByRole("alertdialog");
       await expect(asked, "Reopen did not ask first").toBeVisible({ timeout: 15_000 });
@@ -173,7 +178,12 @@ test("the organizer's presses are refused or asked in the machine's words", asyn
       await page.goto(`/stages?bust=${Date.now()}`);
       const header = page.getByRole("button", { name: /^Round 1 · Stroke Play Round/ });
       const box = page.getByRole("checkbox", { name: /^This round is finished/ });
-      await openDisclosure(header);
+      const card = await newRoundsDrawn(page);
+      if (card) {
+        // The new look: the same tick is the "On the day" line, under Customize.
+        await expect(card.round("Round 1"), "Rounds & formats has no line for Round 1").toBeVisible();
+        await card.change("on-the-day");
+      } else await openDisclosure(header);
       await expect(box).toBeVisible({ timeout: 20_000 });
 
       // ASKED, naming whose card — and Keep it open leaves it open.
@@ -203,6 +213,78 @@ test("the organizer's presses are refused or asked in the machine's words", asyn
     }
   });
   expect(errors).toEqual([]);
+});
+
+/**
+ * PARKED (QA section 57.4; cure owed by 22 Jan 2027): "Reopen tournament" pressed while the page is still loading does nothing. The
+ * card is drawn and the button looks ready, but the page's own script has not come yet, so nobody hears the press and no box opens.
+ *
+ * The gap is held open here, as the early tap on Club settings is: the script is kept back until she has pressed. Every CONTROL
+ * stands before `test.fail`, so only the lost press is expected to fail. The day the press is kept this row passes, and the run goes
+ * red on that: take the `test.fail` line out, and it is a row like any other.
+ */
+const EARLY_REOPEN = "QA 57.4, cure by 22 Jan: Reopen tournament pressed while the page is still loading is lost, and no box opens";
+
+test("QA 57.4, cure by 22 Jan: Reopen tournament pressed while the page is still loading opens its box, not nothing at all", async ({ browser, baseURL }, testInfo) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  const day = dayFromNow(-1);
+  const f = await statusFixture(browser, baseURL, testInfo, {
+    family: "early-reopen",
+    event: { dates: "Saturday medal", startOn: day, endOn: day, status: "completed", launchedAt: new Date(), completedAt: new Date() },
+    rounds: [{ type: "Stroke Play Round", format: "Stroke Play" }],
+    players: 2,
+    // The app's service worker would fetch the script itself, past the hold.
+    saves: true,
+  });
+  try {
+    const page = await f.ctx.newPage();
+    watchPageErrors(page, errors);
+    const reopen = statusCard(page).getByRole("button", { name: "Reopen tournament" });
+    const asked = page.getByRole("alertdialog");
+    // React holds the button once the page is live. Read from the page, not through the named button (`firefox-two-worlds.ts`).
+    const isLive = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll("button")].some((b) => b.textContent?.trim() === "Reopen tournament" && Object.keys(b).some((k) => k.startsWith("__reactProps$"))),
+      );
+
+    await test.step("CONTROL: with nothing held back, the same press opens the box", async () => {
+      await page.goto(`/dashboard?bust=${Date.now()}`);
+      await expect(reopen, "CONTROL: a completed tournament offers no Reopen").toBeVisible({ timeout: 30_000 });
+      await live(reopen, "Reopen tournament");
+      await reopen.click();
+      await expect(asked, "CONTROL: the press opens no box even on a page that has loaded").toContainText("The boards stop reading Final.", { timeout: 15_000 });
+    });
+
+    let held = 0;
+    let letGo = () => {};
+    const released = new Promise<void>((done) => {
+      letGo = done;
+    });
+    await page.route(/\/_next\/static\/chunks\/app\/.*dashboard\/page-[^/]*\.js/, async (route) => {
+      held += 1;
+      await released;
+      await route.continue();
+    });
+    try {
+      // Not until "load": that waits for the script being held.
+      await page.goto(`/dashboard?bust=${Date.now()}`, { waitUntil: "domcontentloaded" });
+      await expect(reopen, "CONTROL: the page has not drawn its Reopen").toBeVisible({ timeout: 30_000 });
+      await expect.poll(() => held, { message: "CONTROL: the page's own script was not held" }).toBeGreaterThan(0);
+      await reopen.click();
+      expect(await isLive(), "CONTROL: the page was live when she pressed: this is not the gap").toBe(false);
+    } finally {
+      letGo();
+    }
+    await expect.poll(isLive, { timeout: 20_000, message: "CONTROL: the script came and the page never went live" }).toBe(true);
+    expect(await f.status(), "CONTROL: the press only asks, and nothing was reopened").toBe("completed");
+    expect(errors, errors.join("\n")).toEqual([]);
+
+    test.fail(true, EARLY_REOPEN);
+    await expect(asked, "the press was lost: she pressed Reopen tournament and no box opened").toBeVisible({ timeout: 15_000 });
+  } finally {
+    await f.done();
+  }
 });
 
 /* ------------------------------------------------------------ the phones */

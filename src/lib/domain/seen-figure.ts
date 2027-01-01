@@ -250,5 +250,7 @@ export const saysChangedElsewhere = (words: string | undefined | null): boolean 
   !!words &&
   (/ (on another screen|meanwhile)\. (Look again before saving\.|You (typed|cleared|chose|pressed) |Your \S+ was not saved\.)/.test(words) ||
     / since this page was opened, so your choice was not saved\. Choose again if .+ is wrong\.$/.test(words));
+/** What was kept, for a screen that says in its own words what it saved: the sentences without a second "Saved." before them. */
+export const savedAlready = (said: string | undefined): string | undefined => said?.replace(/^Saved\. /, "");
 /** "Saved." with each kept sentence after it, or null when nothing was kept. */
 export const savedKeeping = (sentences: readonly string[]): string | null => (sentences.length ? `Saved. ${sentences.join(" ")}` : null);

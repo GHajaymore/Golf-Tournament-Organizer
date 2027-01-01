@@ -6,8 +6,10 @@ import { STEPPER_PREVIEW } from "./lifecycle-track";
  * PR R0; the step 3 design of 13 Nov, amended 14 Nov, §7; phase 1's screen list, §2).
  *
  * The redesign rebuilds the console as fifteen screens, one per job (phase 1, §2.1–2.2; R13 added Messages, which R0 had carried as it is). Each is
- * built "building" and goes "on" in its own PR, which deletes the old screen it replaces in that PR (the Golf Product Lead, 10 Dec
- * 2026: one version, never a switched-off second). This file holds each one's state, and nothing else knows one exists:
+ * built "building" and goes "on" in its own PR. THE OLD SCREEN IT REPLACES STAYS in the code after that (Golf, 28 Dec 2026, in place of
+ * the 10 Dec ruling that the switch-on deleted it), so one room's key can be put back to "building" by itself and its old screen is
+ * drawn again, whole; nobody is ever shown both (a key is on or it is not). The old screens go together, at retirement (R17).
+ * This file holds each one's state, and nothing else knows one exists:
  *
  *   which screens show  `mergesShown(search, viewer)`: a screen's state says where it is drawn. Server
  *                       only (`console-merges.test.ts` holds every caller to it): a client receives
@@ -116,25 +118,41 @@ export function mergesShown(
  * Two are new routes with no key of their own yet, so each is held to the rule the design gives it:
  * Winners & money to Prizes' (staff; step 3 §4.2), Courses to Event's (an organizer; step 3 §6).
  * The PR that builds one adds its key to `SCREEN_ACCESS` and names it here.
+ *
+ * `docks`: THE ADDRESSES WHERE THE ROOM, WHILE IT IS SHOWN, SAYS WHAT IS NEXT ITSELF in its own foot (`components/room/Dock`). The
+ * frame's Now stands aside there and nowhere else (`docksShown`, below). A room that gains a Dock names its address on ITS OWN LINE
+ * here, in the pull request that draws it, and that is the whole of it: `the-frame-says-it-once.test.tsx` finds every page that
+ * draws a Dock and refuses one not named, or one named under a key its page does not ask. Home is named for the Dock its page draws;
+ * nothing moves on it, because the frame is quiet on Home in either look (`stepperOpenOn`: Home's own box says what is next).
  */
-export const ROOMS: Readonly<Record<ScreenKey, { paths: readonly string[]; access: string }>> = {
-  home: { paths: ["/dashboard"], access: "dashboard" },
-  event: { paths: ["/event"], access: "event" },
-  rounds: { paths: ["/stages"], access: "stages" },
-  players: { paths: ["/registration", "/grouping", "/teams", "/cup"], access: "registration" },
-  prizes: { paths: ["/prizes"], access: "prizes" },
-  teeTimes: { paths: ["/foursomes"], access: "foursomes" },
-  scoreEntry: { paths: ["/entry"], access: "entry" },
-  leaderboard: { paths: ["/leaderboard"], access: "leaderboard" },
-  results: { paths: ["/reports"], access: "reports" },
-  money: { paths: ["/money"], access: "prizes" },
-  events: { paths: ["/tournaments"], access: "tournaments" },
-  members: { paths: ["/roster", "/member"], access: "roster" },
-  courses: { paths: ["/courses"], access: "event" },
-  clubSettings: { paths: ["/organization"], access: "organization" },
+export const ROOMS: Readonly<Record<ScreenKey, { paths: readonly string[]; access: string; docks: readonly string[] }>> = {
+  home: { paths: ["/dashboard"], access: "dashboard", docks: ["/dashboard"] },
+  event: { paths: ["/event"], access: "event", docks: ["/event"] },
+  rounds: { paths: ["/stages"], access: "stages", docks: ["/stages"] },
+  players: { paths: ["/registration", "/grouping", "/teams", "/cup"], access: "registration", docks: [] },
+  prizes: { paths: ["/prizes"], access: "prizes", docks: [] },
+  teeTimes: { paths: ["/foursomes"], access: "foursomes", docks: [] },
+  scoreEntry: { paths: ["/entry"], access: "entry", docks: [] },
+  leaderboard: { paths: ["/leaderboard"], access: "leaderboard", docks: [] },
+  results: { paths: ["/reports"], access: "reports", docks: [] },
+  money: { paths: ["/money"], access: "prizes", docks: [] },
+  events: { paths: ["/tournaments"], access: "tournaments", docks: ["/tournaments"] },
+  members: { paths: ["/roster", "/member"], access: "roster", docks: [] },
+  courses: { paths: ["/courses"], access: "event", docks: [] },
+  clubSettings: { paths: ["/organization"], access: "organization", docks: [] },
   // R13: Announcements are a tab of Messages. R0 carried Messages as it is, so this key is the one added since.
-  messages: { paths: ["/messages"], access: "messages" },
+  messages: { paths: ["/messages"], access: "messages", docks: ["/messages"] },
 };
+
+/**
+ * WHERE THE FRAME'S NOW STANDS ASIDE ON THIS REQUEST: the Dock addresses of the rooms SHOWN (`mergesShown`'s answer), and of no
+ * other. So what is next is said once whichever rooms are on: a room switched off is drawn in its old look with no Dock, its address
+ * is not here, and the rail's Now block and the phone's Now line say it there as on any older screen. Worked on the server, where the
+ * switch is read, and handed to the frame as plain words (`roomSaysNext`, `shell-here.ts`): there is no list of addresses anywhere else.
+ */
+export function docksShown(shown: ReadonlySet<ScreenKey>, rooms: Readonly<Record<ScreenKey, { docks: readonly string[] }>> = ROOMS): string[] {
+  return SCREEN_KEYS.filter((k) => shown.has(k)).flatMap((k) => [...rooms[k].docks]);
+}
 
 /** The room an address is in, or null for a screen carried as it is (Help, …). */
 export function roomOf(href: string): ScreenKey | null {

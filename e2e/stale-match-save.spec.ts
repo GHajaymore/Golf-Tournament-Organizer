@@ -2,6 +2,7 @@ import { createHmac } from "node:crypto";
 import type { Request } from "@playwright/test";
 import { test, expect, type Page } from "./coverage";
 import { PrismaClient } from "@prisma/client";
+import { live } from "./live";
 import { watchPageErrors } from "./page-errors";
 import { signedInNow } from "../scripts/session-cookie.mjs";
 
@@ -266,6 +267,7 @@ test("a hole save posted again after the committee signed off undoes nothing", a
     await page.goto(entryUrl());
     const signedOff = page.getByRole("group", { name: "Signed-off result" });
     await expect(signedOff).toContainText("Signed off: 5&4", { timeout: 30_000 });
+    await live(signedOff.getByRole("button", { name: "Reopen" }), "Reopen");
     await signedOff.getByRole("button", { name: "Reopen" }).click();
     await expect.poll(async () => (await row()).scoreStatus, { timeout: 15_000, message: "the result was not reopened" }).toBe("pending");
     // Waiting on the committee again, with the 5&4 as it was.

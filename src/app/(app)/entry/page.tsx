@@ -1870,7 +1870,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
   const cutNow = isStaff && !casualRound && state.event.status !== "completed" && state.playRounds.some((r) => !r.closedAt && state.cutMade(r.id)) ? await cutNowOf(session.eventId) : null;
   const entryWithClosing = (
     <>
-      {cutNow && (cutNow.feederId === activeStage?.id || cutNow.nextId === activeStage?.id) && <CutOutOfStepCard cut={cutNow} />}
+      {cutNow && (cutNow.feederId === activeStage?.id || cutNow.nextId === activeStage?.id) && <CutOutOfStepCard cut={cutNow} filled />}
       {entry}
       {await closingFor(absentByStage[activeStage?.id ?? ""] ?? [])}
       {await cardsReturnedFor(absentByStage[activeStage?.id ?? ""] ?? [])}

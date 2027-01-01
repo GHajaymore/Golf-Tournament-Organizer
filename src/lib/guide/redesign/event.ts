@@ -23,7 +23,7 @@ export const EVENT_GUIDE: GuideVariant = {
         {
           kind: "steps",
           items: [
-            "Press **Change** on a line to open that line only. Its **Save** (**Save name**, **Save date**, **Save course**, **Save tees**) keeps that line and nothing else; **Cancel** puts the old answer back. A line you have changed and not saved stays open until you press one of them.",
+            "Press **Change** on a line to open that line only. Its **Save** (**Save name**, **Save date**, **Save course**, **Save tees**) keeps that line and nothing else; **Cancel** puts the old answer back. A line you have changed and not saved stays open until you press one of them. While a Save is on its way its boxes are shut for a moment. If a Save is refused, your answer stays in its box to be put right, and everything you did not change shows what the club holds now.",
             "**Date** is the first day, and the last one where the event has more than one. The line says when entries close, which is set on Entries and does not move with the day.",
             "**Course** is found by typing a few letters of its name. One that is not found can be entered by name.",
             "**Tees** says who plays what, such as White for men and Red for women. The women's set comes from the course card and is never asked. When you choose another set than your standard for that course, say whether it is **Just this event** or **Make this our standard for this course**.",
@@ -48,8 +48,12 @@ export const EVENT_GUIDE: GuideVariant = {
           text: "Once the event is published, the name, the course, the kind and the overall result read **Fixed**, with the reason once under the lines and a **Make a committee correction** that opens them for a recorded change. The date still changes, and players' schedules follow it. A round that has started keeps its tees. If a line becomes fixed while you have it open, because somebody else published or a first score came in, the line closes, says so, and says that your change was not saved.",
         },
         {
+          kind: "p",
+          text: "Once the results are final, the name, the course and the tees stay as they were then, and the line under them says so, with the way to reopen the event. The date can still be put right.",
+        },
+        {
           kind: "tip",
-          text: "When entries open and close, how many places there are, and whether you approve each one are on Entries, not here.",
+          text: "When entries open and close, how many places there are, and whether you approve each one are on Entries, not here. The last line of the screen has the link.",
         },
       ],
     },

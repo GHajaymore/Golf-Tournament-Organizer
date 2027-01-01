@@ -97,7 +97,8 @@ export function ShareCard({
 
         {canEdit ? (
           <StickySave dirty={dirty} note="Unsaved change to who can see the leaderboard">
-            <button type="button" className="btn btn-primary" style={{ minHeight: 48 }} disabled={pending || !dirty} onClick={save}>
+            {/* Outlined: this card is on the new Home only, and the one filled press there is its Dock's (K7, H2). */}
+            <button type="button" className="btn btn-secondary" style={{ minHeight: 48 }} disabled={pending || !dirty} onClick={save}>
               <Icon name="check" /> {pending ? "Saving…" : saved && !dirty ? "Saved" : "Save who can see the leaderboard"}
             </button>
           </StickySave>

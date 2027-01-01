@@ -339,7 +339,8 @@ const joined = (names: readonly string[]) =>
  * THE TEE SHEET — not a setup step (a league whose players arrange their own
  * matches has none), so a warning only, about the rounds the field turns up for
  * together, by name, that have no saved tee sheet. A saved sheet is no longer a
- * warning: Publish to players publishes every one (S4, `sheetsThePressPublishes`).
+ * warning: Publish to players publishes every one (S4, `sheetsThePressPublishes`)
+ * except one where a player has no group, which is named instead (`leftOffWarning`).
  */
 function teeSheetWarning(f: LaunchSource, teeSheetLabel: string): LaunchWarning | null {
   const label = (r: { label: string }) => r.label || "A round";

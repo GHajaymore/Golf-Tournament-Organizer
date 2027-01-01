@@ -56,6 +56,8 @@ let phone: Awaited<ReturnType<typeof pressable>>;
 const wait = () => act(async () => void (await vi.advanceTimersByTimeAsync(10)));
 const press = async (name: string | RegExp) => {
   phone.press(phone.button(name));
+  // Clear asks first, and its yes is on the line under it (1 Jan 2027).
+  if (name === "Clear") phone.press(phone.button("Clear the match"));
   await wait();
 };
 /** The press throws, and the club cannot be asked why: what Next hands a screen for a fault of our own. */

@@ -9,6 +9,7 @@ import {
   createRows,
   limitFace,
   longOptions,
+  madeRoundWords,
   whatAnswers,
   type RowsContext,
 } from "@/lib/domain/create-rows";
@@ -55,6 +56,15 @@ describe("the four lines and their sources", () => {
     expect(rows.what.answer).toBe("One round of stroke play");
     expect(rows.what.dflt?.source).toBe("the standard one-day event");
     expect(rows.what.value).toBe(rows.what.dflt?.value);
+  });
+
+  // 4b (UI/UX Lead, 28 Dec 2026): the walk no longer visits Rounds & formats to read the round, so the card says it before the press.
+  // Holds `let detail = n === 1 ? madeRoundWords(draft.rounds[0]) : ""` in `whatFace`: without it the detail is "".
+  it("What says the one round as it will be made: its format, its length and that it is net", () => {
+    expect(rows.what.detail).toBe("Stroke play, 18 holes. Net");
+    expect(madeRoundWords({ format: "Stableford", holes: 9, scoringBasis: "gross" })).toBe("Stableford, 9 holes. Gross");
+    expect(createRows(mk({ days: 3 }), ctx(), false).what.detail, "three rounds say their own shape").toBe("One round a day");
+    expect(createRows(mk({ shape: "knockout" }), ctx(), false).what.detail, "a knockout says its draw").not.toContain("18 holes");
   });
 
   it("When is the next Saturday, with the day entries close", () => {

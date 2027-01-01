@@ -4,7 +4,7 @@ import { navForRole } from "../nav";
 import { lifecycleNav } from "../nav-lifecycle";
 import { shellNav } from "../nav-shell";
 import { phoneNav, type PhoneNav } from "../nav-phone";
-import { SCREEN_KEYS } from "../domain/console-merges";
+import { SCREEN_KEYS, docksShown } from "../domain/console-merges";
 import { STATE_WORD } from "../domain/lifecycle-words";
 import { shutTo } from "../domain/shut-doors";
 import type { LifecycleTrack } from "../domain/lifecycle-track";
@@ -12,7 +12,6 @@ import type { TournamentFacts } from "../domain/tournament-status";
 import type { Role } from "../roles";
 import { trackOfFacts } from "../domain/__tests__/track-fixtures";
 import { FAMILY_FIXTURES, completed, launched } from "../domain/__tests__/tournament-facts-fixtures";
-import { DOCKED_ROOMS } from "../shell-here";
 import type { StepperPress } from "@/components/LifecycleStepper";
 import type { PublishDialog } from "@/components/next/NowPress";
 import { readSource } from "./source";
@@ -24,6 +23,9 @@ vi.mock("@/lib/push-client", () => ({ releaseThisDevicesPush: async () => null }
 const { PhoneBar } = await import("@/components/shell/PhoneBar");
 const { PhoneFoot } = await import("@/components/shell/PhoneFoot");
 const { SheetBody } = await import("@/components/shell/MoreSheet");
+
+/** Where a room says what is next itself with EVERY room shown. Each combination of rooms is walked in `the-frame-says-it-once.test.tsx`, phone and desktop. */
+const DOCKED_ROOMS: readonly string[] = docksShown(new Set(SCREEN_KEYS));
 
 /**
  * WHAT THE PHONE FRAME DRAWS (RD-16). Every event and club here is invented.
@@ -56,7 +58,7 @@ function navOf(track: LifecycleTrack | null, role: Role = "admin"): PhoneNav {
 const bar = (track: LifecycleTrack, here: string, role: Role = "admin", event: { name: string; dates: string } | null = EVENT) =>
   renderToStaticMarkup(<PhoneBar brand={{ name: "Quillstone Links", logoUrl: "" }} event={event} track={track} canSwitch={role === "admin"} nav={navOf(track, role)} here={here} />);
 const foot = (track: LifecycleTrack, here: string, role: Role = "admin", over: Partial<StepperPress> = {}) =>
-  renderToStaticMarkup(<PhoneFoot nav={navOf(track, role)} track={track} press={{ ...press, shut: shutTo(track, role), ...over }} who={who(role)} here={here} />);
+  renderToStaticMarkup(<PhoneFoot nav={navOf(track, role)} track={track} press={{ ...press, shut: shutTo(track, role), ...over }} who={who(role)} docked={DOCKED_ROOMS} here={here} />);
 const sheet = (track: LifecycleTrack, at: string | null, here: string, role: Role = "admin") =>
   renderToStaticMarkup(<SheetBody title="t" groups={navOf(track, role).sheet} at={at} here={here} who={who(role)} go={() => undefined} leave={() => undefined} />);
 
@@ -228,10 +230,10 @@ describe("its sheet of styles", () => {
     expect(readSource("src/components/shell/PhoneFoot.tsx")).toContain('className="sp-foot mobile-only no-print sh-frame"');
   });
 
-  it("the publish box is mounted where the club's colours are set, at both presses", () => {
+  it("the publish box is mounted where the club's colours are set, by the one piece of code every press calls", () => {
     const src = readSource("src/components/next/NowPress.tsx");
-    expect(src.match(/createPortal\(/g)).toHaveLength(2);
-    expect(src.match(/: <PanelLoading \/>,\s*themed\(\),\s*\)/g)).toHaveLength(2);
+    expect(src.match(/createPortal\(/g)).toHaveLength(1);
+    expect(src.match(/: <PanelLoading \/>,\s*themed\(\),\s*\)/g)).toHaveLength(1);
     expect(src).toContain('document.getElementById("club-theme") ?? document.body');
     expect(readSource("src/app/(app)/layout.tsx")).toContain('id="club-theme"');
   });

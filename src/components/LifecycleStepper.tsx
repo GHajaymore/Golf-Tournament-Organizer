@@ -123,7 +123,8 @@ export function LifecycleStepper({
         <p className="ls-title">{track.countWords}</p>
       </div>
 
-      {!complete && (
+      {/* Where the new Home is shown its own card says the job and its Dock holds the press (`HomeJob`, `homeDock`): no Now box here. */}
+      {!complete && !press.homeShown && (
         <div className="ls-now" data-state={refused ? "held" : cur.state}>
           <p className="ls-now-kick">
             {refused && <span className="ls-chip" data-state="held">{STATE_WORD.held}</span>} Now · {cur.label}
@@ -166,7 +167,7 @@ export function LifecycleStepper({
         ))}
       </ol>
 
-      {track.lockLine && <p className="ls-lock">{track.lockLine}</p>}
+      {track.lockLine && !press.homeShown && <p className="ls-lock">{track.lockLine}</p>}
 
       <details className="ls-every">
         <summary>Every step, with its reason</summary>

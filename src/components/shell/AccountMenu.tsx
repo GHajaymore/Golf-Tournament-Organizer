@@ -4,7 +4,7 @@ import Link from "@/components/RoomLink";
 import { Icon } from "@/components/Icon";
 import { roleName } from "@/lib/roles";
 import type { ShellRow } from "@/lib/nav-shell";
-import { pathOf } from "@/lib/shell-here";
+import { clubScreens } from "@/lib/shell-here";
 import { AccountParts, type Who } from "./AccountParts";
 
 /**
@@ -60,7 +60,7 @@ export function AccountMenu({ rows, name, initials, role, viewRole, organizer, h
               (r) =>
                 r.href && (
                   <li key={r.key}>
-                    <Link href={r.href} prefetch={false} className="sh-panel-link" aria-current={pathOf(r.href) === here ? "page" : undefined}>
+                    <Link href={r.href} prefetch={false} className="sh-panel-link" aria-current={clubScreens([r]).includes(here) ? "page" : undefined}>
                       {r.label}
                     </Link>
                   </li>

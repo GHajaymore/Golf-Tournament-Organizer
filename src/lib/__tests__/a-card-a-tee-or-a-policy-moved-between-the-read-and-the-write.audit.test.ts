@@ -286,6 +286,38 @@ describe("the tee policy chosen over the one seen: another screen's, stored afte
   });
 });
 
+describe("any other setting a screen says it showed is held to the same (Event details in the new look, 27 Dec 2026)", () => {
+  const board = async () => (await plain.event.findUniqueOrThrow({ where: { id: ids.event }, select: { leaderboardVisibility: true } })).leaderboardVisibility;
+  const staffOnly = () =>
+    stageOnce(
+      "Event",
+      "Event",
+      ids.event,
+      (phase, operation, answered) => afterTheFirstRead(phase, operation) && !!answered && typeof answered === "object" && "leaderboardVisibility" in answered,
+      (tx) => tx.event.update({ where: { id: ids.event }, data: { leaderboardVisibility: "staff" } }),
+    );
+  const wasStaged = (staged: ReturnType<typeof staffOnly>) => expect(staged.landed(), "STAGING: the other organizer's choice never landed, so this proves nothing").toBe("in between");
+  beforeEach(async () => void (await plain.event.update({ where: { id: ids.event }, data: { leaderboardVisibility: "participants" } })));
+
+  it("LB-LV anyone with the link chosen having seen 'participants'; 'organizers only' lands before the write: refused naming it, and it stays", async () => {
+    const staged = staffOnly();
+    const said = await saveTournamentSettings(saw({ leaderboardVisibility: "public" as const }, { leaderboardVisibility: "participants" }));
+    wasStaged(staged);
+    expect(await board(), "a board closed between the club's read and its write was opened to everybody").toBe("staff");
+    expect(said.ok).toBe(false);
+    expect(said.error ?? "").toMatch(/^Who can see the leaderboard was changed to “Organizers only” on another screen\./);
+    expect(said.error ?? "").toMatch(LOOK_AGAIN);
+    expect(said.changed).toEqual({ leaderboardVisibility: "staff" });
+  });
+
+  it("LB-LV2 sent as the club holds it, so nothing of it is changed; 'organizers only' lands before the write: it stays", async () => {
+    const staged = staffOnly();
+    await saveTournamentSettings(saw({ leaderboardVisibility: "participants" as const, voiceEntry: false }, { leaderboardVisibility: "participants", voiceEntry: true }));
+    wasStaged(staged);
+    expect(await board(), "a setting nobody changed was written over the one another organizer chose").toBe("staff");
+  });
+});
+
 describe("a prize amount that moves at both of the door's writes is refused for that reason (review item 9)", () => {
   it("LB-PF 25 typed having seen 20; 40 lands before each write, 20 between them: refused naming 40, never 'That prize isn't in this tournament'", async () => {
     let writes = 0;

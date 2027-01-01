@@ -154,8 +154,8 @@ describe("the screens that were gaps now map a refusal to the badge", () => {
   });
   it("Announcements pin and delete clear a stale client refusal", () => {
     const src = sourceOf("AnnouncementsClient.tsx");
-    expect(src).toMatch(/setRefusal\(null\);\s*startTransition\(\(\) => toggleAnnouncementPin/);
-    expect(src).toMatch(/setRefusal\(null\);\s*startTransition\(\(\) => removeAnnouncement/);
+    expect(src).toMatch(/setRefusal\(null\);\s*startTransition\(\(\) => answered\(dock, \(\) => toggleAnnouncementPin/);
+    expect(src).toMatch(/setRefusal\(null\);\s*startTransition\(\(\) => answered\(dock, \(\) => removeAnnouncement/);
   });
 
   it("CutControl's ties and scope say a refusal instead of dropping it", () => {

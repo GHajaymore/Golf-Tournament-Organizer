@@ -139,7 +139,7 @@ describe("closing a round of matches", () => {
     }
   });
   // The stop that is the Now says the job's own line, so the line of a round under way is read where something else is the Now.
-  it("with an entry to approve first, the round under way says what closing it waits for and names no press", () => {
+  it("with an entry to approve first, the round under way says what closing it waits for, where it has the tick, and names no press", () => {
     for (const family of CELL_FAMILIES) {
       const n = nextOf(cellOf(family, "live")!, { awaitingApproval: 1 });
       expect(n.job.key, family).toBe("entries");
@@ -147,7 +147,9 @@ describe("closing a round of matches", () => {
       expect(underWay.length, family).toBeGreaterThan(0);
       for (const s of underWay) {
         expect(s.reason, `${family} ${s.key}`).not.toMatch(/\bClose (Round|Week|Session) \d/);
-        expect(s.reason, `${family} ${s.key}`).toMatch(/It can be closed once /);
+        // An open knockout has no tick to close it with; every other round of these cells has (`closingTickShown`).
+        if (/nockout$/.test(family)) expect(s.reason, `${family} ${s.key}`).toMatch(/^(Under way|Part played)\.$/);
+        else expect(s.reason, `${family} ${s.key}`).toMatch(/It can be closed once /);
       }
     }
   });

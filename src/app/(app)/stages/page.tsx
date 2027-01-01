@@ -23,13 +23,15 @@ import { roundsToPutRight } from "@/lib/services/course-not-chosen";
 import { coursesToChoose } from "@/lib/services/round-course-put-right";
 import { screensShownFor, keepingPreview } from "@/lib/services/screens-shown";
 import { roundDrawHref } from "@/lib/domain/round-draw-door";
+import { relocate } from "@/lib/domain/console-merges";
+import { doorsShutTo, shutTo } from "@/lib/domain/shut-doors";
 import { cupSettingsPlace } from "@/lib/domain/draw-sections";
 import { cupBoard } from "@/lib/services/cup";
 
 import { inheritedRoundTee } from "@/lib/domain/inherited-tee";
 import { COURSE_OWED_TITLE, courseOwedLine, courseRefusal } from "@/lib/domain/phase-gate";
 import { roundLabel, roundOrWeekLabel, roundWordFor } from "@/lib/domain/round-label";
-import { FINAL_SAYS, held, roundOwesDay, roundsBand, roundsDock, rowAskedFor, type CardRound } from "@/lib/domain/rounds-rows";
+import { FINAL_SAYS, closingRound, held, roundOwesDay, roundsBand, roundsDock, rowAskedFor, type CardRound } from "@/lib/domain/rounds-rows";
 import { eventBand } from "@/lib/domain/event-rows";
 import { parsePlayBy, playByFormRounds } from "@/lib/domain/knockout-play-by";
 import { bracketDraws } from "@/lib/domain/my-tie";
@@ -73,6 +75,7 @@ import { teamEntryChoices, resolveTeamEntry, sideOnlyCost, teamEntryFixedReason 
 import { effectiveAllowance, effectiveCountBest, recommendedAllowance, snakeDraw } from "@/lib/services/teams";
 import type { RoundScoringInfo } from "@/components/RoundTeamScoring";
 import { bestBallAllowanceSaid, individualAllowanceFor, isSinglesMatchRound, roundListPricing, type BestBallSheetPriced } from "@/lib/round-allowance";
+import { teamAllowanceSet } from "@/lib/team-allowance-set";
 import { roundSplitShares } from "@/lib/round-allowance-words";
 import { drawBrackets, isBracketMode } from "@/lib/domain/bracket";
 import { dayAtClubForEvent } from "@/lib/services/club-clock";
@@ -108,7 +111,8 @@ function teamScoringFor(s: {
   scoreInput: string;
   scoringBasis: string;
 }, bestBallSheet: BestBallSheetPriced | null): RoundScoringInfo | null {
-  if (!needsTeams(s.format)) return null;
+  const set = teamAllowanceSet(s);
+  if (!set) return null;
   const f = findFormat(s.format);
   const declared = f.weightsBySideSize?.[f.sideSize] ?? null;
   return {
@@ -124,12 +128,12 @@ function teamScoringFor(s: {
     name: f.name,
     allowance: effectiveAllowance(s.format, s.handicapAllowance, s.type),
     recommendedAllowance: recommendedAllowance(s.format, s.type),
-    allowanceOverridden: s.handicapAllowance > 0,
+    allowanceOverridden: set.allowanceOverridden,
     allowanceIsConvention: !!f.allowanceIsConvention,
     bestBall: bestBallAllowanceSaid(s, bestBallSheet),
     recommendedShares: declared,
     shares: roundSplitShares(s),
-    sharesOverridden: s.allowanceWeights.length === f.sideSize,
+    sharesOverridden: set.sharesOverridden,
     countBest: f.engine === "team-aggregate" ? effectiveCountBest(s.format, s.countBest) : null,
     countBestOverridden: s.countBest > 0,
     maxSide: sideSizeRange(s.format).max,
@@ -446,6 +450,10 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
   // The day a card was checked, as the club writes a day — see `dayAtClubForEvent`.
   const dayAtClub = await dayAtClubForEvent(session.eventId);
   const venues = venueRows.map((v) => ({ ...v, cardNote: pickedCardNote(v, undefined, dayAtClub) }));
+  // A card nobody has checked, or with a stroke index that cannot be right: said on either Rounds screen, a refusal on neither.
+  const cardsToCheck = venues
+    .map((venue) => ({ venue, title: `${venue.name}: check its card`, si: parseIndex(venue.strokeIndex) }))
+    .filter(({ venue, si }) => cardTrustNote(venue, new Date(), undefined, si)?.warn);
   // A tie step on the toughest holes is warned about HERE, where it is chosen, not at the tie (Golf Pro, 9 Dec).
   const venueOf = new Map(venueRows.map((v) => [v.id, { ...v, city: "", yards: "" }]));
   const toughestUnknown = Object.fromEntries(
@@ -592,6 +600,8 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
         const drawRoom = knockout ? drawHref[knockout.id] : "/stages";
 
         const library = shown.has("courses") ? "/courses" : "/event#courses";
+        // A way to a room that turns this person away (an assistant, Event details and Courses) is no way: the words stand without it.
+        const mayGo = (href: string) => doorsShutTo([href], session.viewRole).length === 0;
         const says: { key: string; title?: string; words: string; href?: string; go?: string }[] = [
           ...(scoring ? [{ key: "scoring", words: `The Scoring setting does not match these rounds. ${scoring.message}`, href: "/event", go: "Go to Event details" }] : []),
           ...(missingCardsNote ? [{ key: "cards", words: missingCardsNote.words, ...(missingCardsNote.library ? { href: library, go: "Go to Courses" } : {}) }] : []),
@@ -601,12 +611,14 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
           ...(parNotice ? [{ key: "frozen-par", words: parNotice }] : []),
         ];
         return {
-          band: roundsBand(next, eventBand(next, "setup-rounds"), cards),
-          dock: roundsDock(next, { isAdmin, finalSays: FINAL_SAYS }),
+          band: roundsBand(next, eventBand(next, "setup-rounds", false), cards),
+          dock: roundsDock(next, { isAdmin, shut: next ? shutTo({ steps: [], job: next.job }, session.viewRole) : [], finalSays: FINAL_SAYS, drawHref }),
           cards,
           weekly,
           unit: roundWordFor(state.stages, weekly),
           asked: rowAskedFor(sp.open) ?? (typeof sp.round === "string" && state.stages.some((s) => s.id === sp.round) ? `round-${sp.round}` : null),
+          // The round "Close Round 1" names: the one its line opens on, whichever is being played (`closingRound`: only a round of this event).
+          closing: closingRound(sp, state.stages, next?.job.key === "close" ? (next.job.roundId ?? null) : null),
           locked,
           lock: { locks: rounds.locks, correction: rounds.correction, isAdmin },
           cardSettings: { scoreApproval: settings.scoreApproval, attestBy: settings.attestBy, signs: signsCards(state.event.shape) },
@@ -628,21 +640,34 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
           result: standingsShown ? { seasonOnly: standingsAsk.seasonOnly, someClosed: state.stages.some((s) => s.closedAt !== null) } : null,
           undated: seasonUndated > 0 && playingCount >= 2 && !dated ? seasonUndated : 0,
           dated,
-          notes: says.map((n) => (
-            <div key={n.key} className="cr-extra" data-rounds-note={n.key}>
-              {n.title && (
-                <p>
-                  <strong>{n.title}</strong>
-                </p>
-              )}
-              <p>{n.words}</p>
-              {n.href && (
-                <Link className="r-press" href={n.href}>
-                  {n.go}
-                </Link>
-              )}
-            </div>
-          )),
+          notes: (
+            <>
+              {says.map((n) => (
+                <div key={n.key} className="cr-extra" data-rounds-note={n.key}>
+                  {n.title && (
+                    <p>
+                      <strong>{n.title}</strong>
+                    </p>
+                  )}
+                  <p>{n.words}</p>
+                  {n.href && mayGo(n.href) && (
+                    <Link className="r-press" href={n.href}>
+                      {n.go}
+                    </Link>
+                  )}
+                </div>
+              ))}
+              {cardsToCheck.map(({ venue, title, si }) => {
+                const fix = relocate({ href: fixHref(venue.id), role: session.viewRole }, shown);
+                return (
+                  <div key={venue.id} className="cr-extra" data-rounds-note="check-card">
+                    <p>{title}</p>
+                    <CardTrustNote card={venue} fix={mayGo(fix) ? fix : undefined} strokeIndex={si} formatDate={dayAtClub} />
+                  </div>
+                );
+              })}
+            </>
+          ),
           suits: state.confirmed.length > 0 ? `${state.confirmed.length} entered: ${formatsThatSuit(state.confirmed.length)}.` : "",
           describe: describeTournament,
         };
@@ -947,15 +972,12 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
           ...(parNotice
             ? [{ key: "frozen-par", tone: "note" as const, title: "Strokes in earlier rounds", body: <>{parNotice}</> }]
             : []),
-          ...venues
-            .map((v) => ({ venue: v, si: parseIndex(v.strokeIndex) }))
-            .filter(({ venue, si }) => cardTrustNote(venue, new Date(), undefined, si)?.warn)
-            .map(({ venue, si }) => ({
-              key: `card-${venue.id}`,
-              tone: "note" as const,
-              title: `${venue.name}: check its card`,
-              body: <CardTrustNote card={venue} fix={fixHref(venue.id)} strokeIndex={si} formatDate={dayAtClub} />,
-            })),
+          ...cardsToCheck.map(({ venue, title, si }) => ({
+            key: `card-${venue.id}`,
+            tone: "note" as const,
+            title,
+            body: <CardTrustNote card={venue} fix={fixHref(venue.id)} strokeIndex={si} formatDate={dayAtClub} />,
+          })),
         ]}
       />
       <RemovedSaid>

@@ -178,7 +178,7 @@ test.describe("the complete-and-delete dialog", () => {
    * fixture: a Par club and an empty live tournament, the fixture's organizer
    * made its admin, named off the fixture's club so the fixture's teardown
    * sweeps it if this dies half way. The dialog is opened, measured, and
-   * CANCELLED — "Complete it" is never pressed — and everything is
+   * CANCELLED — its filled button is never pressed — and everything is
    * removed in a `finally`.
    */
   test(`complete and delete ${FITS}`, async ({ page, baseURL }) => {
@@ -200,7 +200,7 @@ test.describe("the complete-and-delete dialog", () => {
       const event = await prisma.event.create({
         data: {
           organizationId: org.id,
-          // Long, like the fixture's: the name is in the dialog's title, and
+          // Long, like the fixture's: the name was in the dialog's title and is on the page behind it now, and
           // 320px is where a long one shows.
           name: `${fixture!.organization.name} Par — Sunday Stableford for the Captain’s Prize`,
           dates: "", course: "", city: "", address: "", regDeadline: "",
@@ -217,12 +217,13 @@ test.describe("the complete-and-delete dialog", () => {
 
       await page.goto("/dashboard");
       await expect(page.getByRole("button", { name: /^make results final$/i }).first(), "the dashboard has not drawn Make results final").toBeVisible();
+      await live(page.getByRole("button", { name: /^make results final$/i }).first(), "Make results final");
       await page.getByRole("button", { name: /^make results final$/i }).first().click();
 
       const dialog = page.getByRole("alertdialog");
       await expect(dialog).toBeVisible();
       // Since 2026-10-21 completing keeps it read-only for 15 days, then deletes it.
-      await expect(dialog).toContainText(/^Complete “/);
+      await expect(dialog).toContainText(/^(Complete “|Make results final\?)/);
       await expect(dialog).toContainText(/read-only, for 15 days/i);
       await expect(dialog).toContainText(/deleted for good/i);
       await fitsTheViewport(page, dialog, "the complete-and-delete dialog");

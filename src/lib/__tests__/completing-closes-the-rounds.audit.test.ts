@@ -33,6 +33,16 @@ vi.mock("next/headers", () => ({
   }),
 }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
+/** The line of the record that cannot be written, by its action; "" and every line is written as it always is. */
+const record = vi.hoisted(() => ({ loses: "" }));
+vi.mock("@/lib/services/action-shared", async (real) => {
+  const own = await real<typeof import("@/lib/services/action-shared")>();
+  const logAudit: typeof own.logAudit = async (eventId, action, detail, opts) => {
+    if (action === record.loses) throw new Error("zz the record could not be written");
+    return own.logAudit(eventId, action, detail, opts);
+  };
+  return { ...own, logAudit };
+});
 
 import { createSession, setActiveEvent } from "@/lib/auth";
 import { setEventStatus } from "@/app/actions/tournament";
@@ -201,5 +211,31 @@ describe("completing a tournament closes its rounds", () => {
     expect(await setEventStatus(eventId, "live")).toEqual({ ok: true });
     const open = await prisma.stage.count({ where: { id: { in: stageIds }, closedAt: null } });
     expect(open).toBe(0);
+  });
+
+  it("a line of the record that cannot be written never leaves a completed tournament with a round open: the press is not offered twice", async () => {
+    const lines = () => prisma.auditLog.count({ where: { eventId, action: { in: ["play-suspension-ended", "tournament-completed"] } } });
+    // While Round 2 is open it holds a card nobody approved, so the press is asked about it first, and answered (#1931).
+    const complete = async () => {
+      const asked = await setEventStatus(eventId, "completed");
+      return asked.ok ? asked : setEventStatus(eventId, "completed", false, asked.error);
+    };
+    for (const loses of ["play-suspension-ended", "tournament-completed"]) {
+      await prisma.event.update({ where: { id: eventId }, data: { status: "live", completedAt: null, playSuspendedAt: new Date() } });
+      await prisma.stage.update({ where: { id: stageIds[1] }, data: { closedAt: null } });
+      record.loses = loses;
+      try {
+        await expect(complete(), `CONTROL: ${loses} was lost`).rejects.toThrow("zz the record could not be written");
+      } finally {
+        record.loses = "";
+      }
+      expect((await prisma.event.findUniqueOrThrow({ where: { id: eventId } })).status, "CONTROL: it is completed").toBe("completed");
+      expect(await prisma.stage.count({ where: { id: { in: stageIds }, closedAt: null } }), `${loses} was lost, and a round stayed open`).toBe(0);
+    }
+    // CONTROL: written as it should be, both lines are there.
+    await prisma.event.update({ where: { id: eventId }, data: { status: "live", completedAt: null, playSuspendedAt: new Date() } });
+    const before = await lines();
+    expect(await complete()).toEqual({ ok: true });
+    expect((await lines()) - before).toBe(2);
   });
 });

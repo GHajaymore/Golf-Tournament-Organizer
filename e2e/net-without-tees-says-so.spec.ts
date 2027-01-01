@@ -2,6 +2,7 @@ import { test, expect } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { prisma, makeClub, dropClub, makeEvent, signIn, CARD_PARS } from "./rounds-fixture";
 import { EventScreen } from "./console/event";
+import { trackDrawn } from "./console/track";
 import { pressRadio } from "./press-radio";
 import { live } from "./live";
 
@@ -92,8 +93,11 @@ test("a net medal on a course with no tees: the rail and Launch both say scores 
     await page.goto(`/dashboard?bust=${Date.now()}`);
     const track = page.locator("section.ls:not(.ls-folded)");
     await expect(track, "Home draws no track").toBeVisible({ timeout: 30_000 });
-    await track.getByText("Every step, with its reason").click();
-    const row = track.locator("li.ls-row").filter({ hasText: "Event details" });
+    const { face, stops } = await trackDrawn(page);
+    // In the new frame at a desk the rail has the same stop, with its reason beside it and nothing to open.
+    if (face === "old") await track.getByText("Every step, with its reason").click();
+    const row = face === "new" ? stops("setup").filter({ hasText: "Event details" }) : track.locator("li.ls-row").filter({ hasText: "Event details" });
+    await expect(row, "the reason is not on the screen").toBeVisible();
     await expect(row, "the track does not say players get strokes off their Handicap Index").toContainText(TODO);
     await expect(row.locator('a[href="/event"]').first(), "the track's Event details is not a way there").toBeVisible();
     await expect(row, "unrated tees hold nothing, yet the track keeps Event details open").toHaveAttribute("data-state", "done");

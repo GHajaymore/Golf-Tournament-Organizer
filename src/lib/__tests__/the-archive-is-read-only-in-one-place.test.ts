@@ -44,9 +44,14 @@ const WRAPPER = ["src", "components", "ArchiveReadOnly.tsx"];
 
 /** Does this layout draw its screens only inside the read-only wrapper, fed by the archive? */
 function screensWrappedReadOnly(src: string): boolean {
-  const flat = src.replace(/\s+/g, " ");
-  const wrapped = /<ArchiveReadOnly(?: key=\{session\.eventId\})? archived=\{archived !== null\}> ?\{children\} ?<\/ArchiveReadOnly>/.test(flat);
-  const childrenOnce = (flat.match(/\{children\}/g) ?? []).length === 1;
+  const flat = src.replace(/\{\s*\}(?=\s*[<{])/g, "").replace(/\s+/g, " ");
+  // `readSource` leaves a stripped JSX comment's empty braces behind; they draw nothing.
+  // What stands inside the wrapper is the screen and nothing beside it. Where the new Home is shown the screen is handed the Publish
+  // box's facts by a provider that draws nothing (K7, H2): that one choice, both its arms the screen, is the same screen.
+  const inside = flat.match(/<ArchiveReadOnly(?: key=\{session\.eventId\})? archived=\{archived !== null\}> ?(.*?) ?<\/ArchiveReadOnly>/)?.[1] ?? "";
+  const handed = /^\{merges\.has\("home"\) \? <NowFactsProvider publish=\{press\.publish\} previewMode=\{previewMode\}>\{children\}<\/NowFactsProvider> : children\}$/;
+  const wrapped = inside === "{children}" || handed.test(inside);
+  const childrenOnce = (flat.match(/\{children\}/g) ?? []).length === 1 && (flat.match(/[?:] children\b/g) ?? []).length === (handed.test(inside) ? 1 : 0);
   const fedByTheArchive = /const archived = [^;]*archiveRefusalFor\(/.test(flat);
   return wrapped && childrenOnce && fedByTheArchive;
 }
@@ -64,6 +69,11 @@ describe("the console is read-only in one place for an archived tournament", () 
     expect(screensWrappedReadOnly(good.replace("<ArchiveReadOnly archived={archived !== null}>{children}</ArchiveReadOnly>", "{children}"))).toBe(false);
     expect(screensWrappedReadOnly(good.replace("</main>", "{children}</main>"))).toBe(false);
     expect(screensWrappedReadOnly(good.replace("archiveRefusalFor(", "somethingElse("))).toBe(false);
+    const provided = '{merges.has("home") ? <NowFactsProvider publish={press.publish} previewMode={previewMode}>{children}</NowFactsProvider> : children}';
+    const handedDown = good.replace("{children}", provided);
+    expect(screensWrappedReadOnly(handedDown), "the screen handed the facts inside the wrapper").toBe(true);
+    expect(screensWrappedReadOnly(handedDown.replace("</main>", '{archived ? null : children}</main>')), "a second, bare screen").toBe(false);
+    expect(screensWrappedReadOnly(good.replace("<ArchiveReadOnly archived={archived !== null}>{children}</ArchiveReadOnly>", provided)), "handed the facts, and no wrapper").toBe(false);
     expect(screensWrappedReadOnly(good.replace("archived={archived !== null}", "archived={false}"))).toBe(false);
   });
 
@@ -206,6 +216,7 @@ const READS_MARKS: Record<string, string> = {
   "src/components/LeaderboardBoard.tsx": "Overall or by flight (the board's view)",
   "src/components/RoundAvailability.tsx": "calendar or list (the view)",
   "src/components/ScoreEntryClient.tsx": "the match list's search box and status chips (a filter)",
+  "src/components/MessagesClient.tsx": "opens an old conversation and goes back to the list, in the Messages room",
 };
 const NEW_TOURNAMENT_MARKS: Record<string, string> = {
   "src/components/CopyLastEvent.tsx": "Copy last event — `cloneEvent` reads the source and writes only the copy",

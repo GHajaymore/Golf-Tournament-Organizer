@@ -105,7 +105,7 @@ import { WIPE_ON_CLOSE, roundWindowRefusal, closesAtOnComplete, parDeletionBegin
 import { dayAtClubForEvent, clubDayForEvent, todayForEvent } from "@/lib/services/club-clock";
 import { entriesChange } from "@/lib/registration";
 import { parseSetupAnswers, draftFromAnswers } from "@/lib/domain/setup-questions";
-import { createAnswersRefusal, createDraft, createTeesRefusal, type CreateAnswers, type CreateDraft } from "@/lib/domain/create-answers";
+import { createAnswersRefusal, createDraft, createTeesRefusal, startingPoint, type CreateAnswers, type CreateDraft } from "@/lib/domain/create-answers";
 import { createContextsFor } from "@/lib/services/create-contexts";
 import { keepStandingTees } from "@/lib/services/standing-tees";
 import type { Where } from "@/lib/domain/event-where";
@@ -260,7 +260,7 @@ import { keptByRefusal } from "@/lib/services/match-kept-by";
 import { roundLabel, roundKicker, roundInWords } from "@/lib/domain/round-label";
 import { withdrawEntry, launchedForWithdrawal } from "@/lib/services/playing-history";
 // Launch, Complete, Reopen, play and closing a round ask the state machine (PR 4).
-import { roundCloseCheck, statusRequestOf } from "@/lib/domain/tournament-status";
+import { roundCloseCheck, statusRequestOf, type WayOut } from "@/lib/domain/tournament-status";
 import { courseNotChosenRefusal, noteRoundsScoredWithNoCourse } from "@/lib/services/course-not-chosen";
 import { cardCorrectorIn, cardsBefore, CourseNotSaved, detailsAnswer, leftWithNoCard, typedCardAnswer } from "@/lib/services/course-after-scores";
 import { tournamentRead } from "@/lib/services/tournament-read";
@@ -358,6 +358,7 @@ import { ROUND_TERMS, roundChangedMeanwhile } from "@/lib/services/round-as-read
 import { archiveRefusalFor, archiveRefusalOf, assertEventWritable } from "@/lib/services/club-archive";
 import { holesChanged } from "@/lib/domain/card-correction";
 import { isFinished, isLaunched } from "@/lib/domain/lifecycle-state";
+import { SUSPENSION_ENDED_BY_COMPLETING } from "@/lib/domain/play-status";
 import { notifyRoundsMoved } from "@/lib/services/round-moved-notify";
 import { carrierNamesFor, matchCarrierGroup } from "@/lib/services/match-carrier";
 import { playsInMatch } from "@/lib/services/match-access";
@@ -3360,9 +3361,11 @@ export async function setStageDeadline(stageId: string, deadline: string): Promi
  * moves is what the field is told, which is the point of it.
  */
 export async function setTournamentDates(
-  startOn: string,
-  endOn: string,
-  tentative: boolean,
+  /** Both left out by a press that changed only the question below: the days stay as the club holds them, and no round moves. */
+  startOn: string | undefined,
+  endOn: string | undefined,
+  /** Left out by a screen that did not ask it: whether the days are settled stays as the club holds it. */
+  tentative: boolean | undefined,
   /** `saw`: the days the boxes showed when the change began (`{ startOn, endOn }`; D19-UNTOUCHED-BOX). */
   seen?: { saw?: Saw },
 ): Promise<{ ok: boolean; error?: string; kept?: KeptDays; said?: string; changed?: Record<string, unknown> }> {
@@ -3378,6 +3381,12 @@ export async function setTournamentDates(
     await refresh();
     return { ok: false, error: eventRefusal("days", held, undefined), changed: judged.changed };
   }
+  if (startOn === undefined && endOn === undefined) {
+    if (tentative !== undefined) await prisma.event.updateMany({ where: { id: eventId }, data: { datesTentative: tentative === true } });
+    const said = held && judged?.ok ? eventKeptWords(judged.kept, held) : "";
+    await refresh();
+    return { ok: true, ...(said ? { said } : {}) };
+  }
   /**
    * CALENDAR DATES ARE THE TRUTH, and the sentence is written from them here
    * (`eventDaysToSave`, 12 Dec 2026), as "Save event" does. A last day before
@@ -3391,7 +3400,7 @@ export async function setTournamentDates(
     await days.keep(async (db) => {
       const wrote = await db.event.updateMany({
         where: { id: eventId, ...(held ? { startOn: held.startOn, endOn: held.endOn } : {}) },
-        data: { ...days.kept, datesTentative: tentative === true },
+        data: { ...days.kept, ...(tentative === undefined ? {} : { datesTentative: tentative === true }) },
       });
       if (wrote.count === 0) throw new Error(SEEN_MOVED);
       return wrote;
@@ -7737,6 +7746,8 @@ export async function createEventFromAnswers(input: {
   let where: { answer: Where; courseIds: string[] } | undefined;
   // What the answers alone do not carry: the day entries close, and the tees to keep as the course's standard.
   let created: (Pick<CreateDraft, "regDeadline" | "keep"> & { organizationId: string }) | undefined;
+  // "Start from a template": its rounds and settings, in place of the ones the questionnaire's answers draft.
+  let from: Pick<CreateDraft["setup"], "shape" | "rounds" | "startOn" | "endOn"> & { settings: TournamentSettings | null } | undefined;
   if (raw.create !== undefined && raw.create !== null) {
     const c = typeof raw.create === "object" ? (raw.create as Record<string, unknown>) : {};
     const refused = createAnswersRefusal(c);
@@ -7753,6 +7764,9 @@ export async function createEventFromAnswers(input: {
     const made = createDraft(asked, ctx.register, ctx.today, ctx.home);
     created = { regDeadline: made.regDeadline, keep: made.keep, organizationId: ctx.organizationId };
     answers = made.answers;
+    const template = startingPoint(asked.template);
+    // "Set it up yourself" applies nothing over the club's own defaults, as in `createEvent`.
+    if (template) from = { ...made.setup, settings: template.blank ? null : made.setup.settings };
     playKind = String(c.kind);
     where = { answer: c.where as Where, courseIds: c.where === "several" ? (c.courseIds as string[]) : [] };
   }
@@ -7761,7 +7775,7 @@ export async function createEventFromAnswers(input: {
   const parsed = parseSetupAnswers(answers, "us");
   if (!parsed.ok) return { ok: false, error: parsed.error };
   const a = parsed.answers;
-  const draft = draftFromAnswers(a);
+  const draft = { ...draftFromAnswers(a), ...from };
   const res = await createTournament(session, {
     name: draft.name,
     shape: draft.shape,
@@ -8372,7 +8386,7 @@ export async function setEventStatus(
    * A bare `true` is a page from before that day, which can only ever say `true` again: it is told to reload.
    */
   agreedTo = "",
-): Promise<{ ok: boolean; error?: string; needsDeleteConfirm?: boolean; needsUnplayedConfirm?: boolean }> {
+): Promise<{ ok: boolean; error?: string; wayOut?: WayOut; needsDeleteConfirm?: boolean; needsUnplayedConfirm?: boolean }> {
   const gate = await adminForPress(shownEventId, STATUS_STALE_WORDS);
   if ("error" in gate) return { ok: false, error: gate.error };
   const { eventId } = gate;
@@ -8381,7 +8395,7 @@ export async function setEventStatus(
   // among them.
   const current = await prisma.event.findUnique({
     where: { id: eventId },
-    select: { status: true, closesAt: true, organizationId: true, name: true, shape: true, bracketMode: true, bracketDraw: true },
+    select: { status: true, closesAt: true, organizationId: true, name: true, shape: true, bracketMode: true, bracketDraw: true, playSuspendedAt: true },
   });
   if (!current) return { ok: false, error: "That tournament no longer exists." };
   /**
@@ -8393,6 +8407,9 @@ export async function setEventStatus(
   const told = await tournamentStatusNow(eventId);
   if (!told) return { ok: false, error: "That tournament no longer exists." };
   const request = statusRequestOf(told.status, current.status, status);
+  // A completion the machine refuses is told with the machine's own way out, for the press to say under its sentence.
+  const next = told.status.nextAction;
+  if (request.kind === "refuse" && status === "completed" && next?.kind === "complete" && next.wayOut) return { ok: false, error: request.error, wayOut: next.wayOut };
   if (request.kind === "refuse") return { ok: false, error: request.error };
   /**
    * GOING LIVE FROM SETTING UP IS NOT A STATUS MOVE HERE (F2, QA's C1). This door launched once and no
@@ -8485,9 +8502,20 @@ export async function setEventStatus(
   // un-completes an event has said the result isn't final, and the countdown
   // to deleting it should not keep running underneath them.
   const now = new Date();
-  const write = { where: { id: eventId }, data: { status: s, completedAt: s === "completed" ? now : null } };
-  // REOPENING A RESULT TAKES ITS WINNERS BACK TO "CONFIRM AGAIN", in the one transaction (`takeBackAwards`, U1).
   const reopened = current.status === "completed" && s !== "completed";
+  /**
+   * COMPLETING ENDS A SUSPENSION, IN THE SAME WRITE (Golf's ruling 4, 28 Dec 2026). A tournament completed while play
+   * was suspended kept the suspension for ever: "Play is suspended" over a final result, and a Resume play that told
+   * the whole field to play on in a tournament that was over. It ends here with a line in the record and nothing
+   * else: no siren and no "Play resumed", because nobody is to play on. Reopening clears one stored on a tournament
+   * completed before this day, so a suspension from the day it ended never comes back with the reopening.
+   */
+  const endsSuspension = s === "completed" || reopened;
+  const write = {
+    where: { id: eventId },
+    data: { status: s, completedAt: s === "completed" ? now : null, ...(endsSuspension ? { playSuspendedAt: null, playSuspendedNote: "" } : {}) },
+  };
+  // REOPENING A RESULT TAKES ITS WINNERS BACK TO "CONFIRM AGAIN", in the one transaction (`takeBackAwards`, U1).
   const actor = reopened ? await actorName() : "";
   const reopenIt = () =>
     prisma.$transaction(
@@ -8510,10 +8538,9 @@ export async function setEventStatus(
    * one. Pinned here, by the act that would otherwise move them.
    */
   await setActiveEvent(eventId);
-  // THE TRAIL (PR 5b; panel 8.0 F1): Complete and Reopen each leave a line, as Launch does.
-  if (s === "completed") {
-    await logAudit(eventId, "tournament-completed", "Completed the tournament. The result is final and every open round is closed.");
-  } else if (current.status === "completed") {
+  // THE TRAIL (PR 5b; panel 8.0 F1): Complete and Reopen each leave a line, as Launch does. Complete's is written below, once the
+  // rounds are closed.
+  if (reopened) {
     await logAudit(eventId, "tournament-reopened", "Reopened the completed tournament to correct it. The result is no longer final.");
   }
   /**
@@ -8563,6 +8590,11 @@ export async function setEventStatus(
           .join(", ")}. Anybody without a complete card for a closed round no longer holds a place on a stroke board.`,
       );
     }
+    // After the rounds are closed (28 Dec 2026): a line that cannot be written then leaves no round open on a completed tournament,
+    // where the press that would close it is not offered again.
+    // Only a suspension that was in force says it ended: one found stored on reopening had ended when it was completed.
+    if (current.playSuspendedAt) await logAudit(eventId, "play-suspension-ended", SUSPENSION_ENDED_BY_COMPLETING);
+    await logAudit(eventId, "tournament-completed", "Completed the tournament. The result is final and every open round is closed.");
   }
   await refresh();
   return { ok: true };

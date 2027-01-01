@@ -86,6 +86,25 @@ export function cutPlaces(rule: CutRule, started: number, rankedCards: number): 
 }
 
 /**
+ * HOW MANY OF THOSE ENTERED A CUT LETS THROUGH, as it is said BEFORE the round is played ("4 of the 8 entered"): the figure the
+ * cut's own control has always shown, moved here unchanged so the new Rounds card asks the same rule and never counts again
+ * (UI/UX Lead, 28 Dec 2026). `each` is how many go through in one flight (the whole field where the cut is not per flight). Per
+ * flight the cut is applied inside each flight, so "top 4" across eight flights advances thirty-two players, not four. With nobody
+ * entered it is still the rule's own number, never a count of nothing: say it as a rule (`entered === 0`).
+ */
+export function cutEnteredSurvivors(
+  cut: { mode: string; count: number; percent: number; perFlight: boolean },
+  entered: number,
+  flightCount: number,
+): { flights: number; fieldPerBucket: number; each: number; survivors: number } {
+  const flights = Math.max(1, flightCount);
+  const fieldPerBucket = cut.perFlight ? Math.ceil(entered / flights) : entered;
+  const each = cut.mode === "percent" ? Math.max(1, Math.ceil((fieldPerBucket * cut.percent) / 100)) : Math.max(1, Math.min(cut.count, fieldPerBucket || cut.count));
+  const survivors = cut.perFlight ? Math.min(entered || each * flights, each * flights) : each;
+  return { flights, fieldPerBucket, each, survivors };
+}
+
+/**
  * How many survive out of a field of this size, never fewer than one — a field
  * where everybody who started is ranked (`cutPlaces` with the two equal).
  */

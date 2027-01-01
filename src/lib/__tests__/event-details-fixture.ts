@@ -52,5 +52,6 @@ export const rowsInput = (over: Partial<EventRowsInput> = {}): EventRowsInput =>
   roundFormats: ["Stroke Play (Gross)"],
   money: { localeOverride: "", currencyOverride: "", clubLocale: "en-US", clubCurrency: "USD" },
   coursesHref: "/courses",
+  entriesName: "Entries",
   ...over,
 });

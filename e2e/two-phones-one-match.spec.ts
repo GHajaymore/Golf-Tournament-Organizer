@@ -264,6 +264,11 @@ const staffPhone = (browser: Browser, info: TestInfo, session: string, errors: s
   phone(browser, info, [{ name: "ng_session", value: session }, { name: "ng_active_event", value: sign(eventId) }], errors, who);
 
 const clear = (page: Page) => page.getByRole("button", { name: "Clear", exact: true });
+/** Clear asks first, on the line under it. */
+const pressClear = async (page: Page) => {
+  await clear(page).click();
+  await page.getByRole("button", { name: "Clear the match", exact: true }).click();
+};
 /** The match's own tag; the list beside it carries one too. */
 const tag = (page: Page, label: string) => page.locator(".tag", { hasText: label }).last();
 const says = (page: Page, words: string | RegExp) => expect(page.getByText(words).first()).toBeVisible({ timeout: 20_000 });
@@ -358,7 +363,7 @@ test("Clear takes off only what its own screen shows: not a result, a changed re
       await openEntry(b, ids.singles);
       await openResultForm(a);
       await ailsaWins(a, "3&2", IS_3_AND_2);
-      await clear(b).click();
+      await pressClear(b);
       await says(b, /This match has a result you have not seen: Zz Ailsa won 3&2\. Nothing was cleared\./);
       expect(await row(), "a Clear took off a result nobody on that phone had seen").toEqual(IS_3_AND_2);
     });
@@ -368,7 +373,7 @@ test("Clear takes off only what its own screen shows: not a result, a changed re
       await openEntry(b, ids.singles);
       await expect(tag(b, "Pending confirmation"), "CONTROL: the starter does not see the 2&1").toBeVisible({ timeout: 20_000 });
       const hold = await holdPresses(b);
-      await clear(b).click();
+      await pressClear(b);
       await expect.poll(hold.held, { timeout: 15_000, message: "the Clear never left the phone: this step did not run" }).toBeGreaterThan(0);
       await ailsaWins(a, "3&2", IS_3_AND_2);
       hold.letGo();
@@ -380,7 +385,7 @@ test("Clear takes off only what its own screen shows: not a result, a changed re
     await test.step("reloaded, the starter sees the result and clears it", async () => {
       await openEntry(b, ids.singles);
       await expect(tag(b, "Pending confirmation")).toBeVisible({ timeout: 20_000 });
-      await clear(b).click();
+      await pressClear(b);
       await expect.poll(() => row(), { timeout: 20_000, message: "a Clear of the result on the screen did not empty it" }).toEqual(IS_BLANK);
       await says(b, /Holes won — .* 0 · .* 0/);
     });
@@ -392,7 +397,7 @@ test("Clear takes off only what its own screen shows: not a result, a changed re
       await a.getByRole("button", { name: "Record it" }).click();
       await expect.poll(async () => (await row()).forfeitedBy, { timeout: 20_000, message: "CONTROL: the concession was not stored" }).not.toBe("");
       const conceded = await row();
-      await clear(b).click();
+      await pressClear(b);
       await says(b, /This match has a result you have not seen: Zz Ailsa won by concession\. Nothing was cleared\./);
       expect(await row(), "a Clear over a blank card took off a concession").toEqual(conceded);
     });
@@ -441,7 +446,7 @@ test("a Clear whose answer never came back, pressed again: what the other phone 
         lost += 1;
         await route.abort();
       });
-      await clear(a).click();
+      await pressClear(a);
       await says(a, "We cannot tell whether that match was cleared. Reload to see what the club holds before you press Clear again.");
       expect(lost, "CONTROL: no answer was lost, so this step did not run").toBeGreaterThan(0);
       await a.unroute("**/*");
@@ -456,11 +461,11 @@ test("a Clear whose answer never came back, pressed again: what the other phone 
       const first = b.locator("main input[data-score-cell]").first();
       await first.fill("6");
       await expect.poll(held, { timeout: 20_000, message: "CONTROL: the starter's 6 was not stored" }).toEqual({ holes: [], cards: ["A: 6"] });
-      await clear(a).click();
+      await pressClear(a);
       await says(a, "This match has scores you have not seen, on 1 hole. Nothing was cleared. Reload to see them, then clear it if that is right.");
       expect(await held(), "a second Clear took off a stroke the desk had never seen").toEqual({ holes: [], cards: ["A: 6"] });
       // The starter, who can see it, takes it off.
-      await clear(b).click();
+      await pressClear(b);
       await expect(first, "the starter's own Clear did not empty the card").toHaveValue("", { timeout: 20_000 });
       expect(await held()).toEqual(NOTHING);
     });
@@ -470,7 +475,7 @@ test("a Clear whose answer never came back, pressed again: what the other phone 
       await holeTo(b, 1, "Zz Bram").click();
       await holeTo(b, 2, "Zz Bram").click();
       await expect.poll(held, { timeout: 20_000, message: "CONTROL: the starter's two holes were not stored" }).toEqual({ holes: ["B", "B"], cards: [] });
-      await clear(a).click();
+      await pressClear(a);
       await says(a, "This match has scores you have not seen, on 2 holes. Nothing was cleared. Reload to see them, then clear it if that is right.");
       expect(await held(), "a second Clear emptied a match the starter had begun again").toEqual({ holes: ["B", "B"], cards: [] });
     });
@@ -486,7 +491,7 @@ test("a Clear whose answer never came back, pressed again: what the other phone 
     });
 
     await test.step("CONTROL: the desk has now seen it all, and Clear takes it off", async () => {
-      await clear(a).click();
+      await pressClear(a);
       await says(a, /Holes won — .* 0 · .* 0(?!\d)/);
       expect(await held(), "a Clear of what the screen shows did not empty the match").toEqual(NOTHING);
     });
@@ -551,7 +556,7 @@ test("a result cleared with no answer, and a stroke or a hole put over it and ta
       await test.step(`Clear lands and its answer is lost; ${what}, put on ${when} it with no signal, never got there`, async () => {
         if (when === "before") await withNoSignal();
         const lost = await signal("answer lost");
-        await clear(a).click();
+        await pressClear(a);
         await says(a, "We cannot tell whether that match was cleared. Reload to see what the club holds before you press Clear again.");
         expect(lost.failed(), "CONTROL: no answer was lost, so this step did not run").toBeGreaterThan(0);
         await lost.back();
@@ -1054,7 +1059,7 @@ for (const door of DOORS) {
       // Cleared stays clear until a person enters it again: his 4 is from before the Clear, so it is put to him.
       await test.step("the desk clears the match, as the phone's words say: his phone asks about the stroke, and Keep mine puts it in", async () => {
         await openEntry(a, ids.cardsStage);
-        await clear(a).click();
+        await pressClear(a);
         await expect.poll(() => row(ids.cardsMatch), { timeout: 20_000, message: "the desk's Clear did not empty the match" }).toEqual(IS_BLANK);
         const keep = bram.getByRole("button", { name: "Keep mine", exact: true });
         await expect(keep, "his phone never asked about the stroke it holds").toBeVisible({ timeout: 45_000 });

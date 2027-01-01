@@ -157,7 +157,7 @@ test("a team cup says the same thing on every panel from the teams to the last s
       "was never played. Making results final settles the cup on the points played: zz Blues 1, zz Whites 0. zz Blues win the cup.",
       { timeout: 15_000 },
     );
-    await asked.getByRole("button", { name: "Complete anyway" }).click();
+    await asked.getByRole("button", { name: /^(Make results final|Complete anyway|Complete it)$/ }).click();
     await expect.poll(f.status, { timeout: 20_000, message: "Complete did not complete it" }).toBe("completed");
     await expectTournamentSays(page, { chip: "Completed", lock: "completed", chipDetail: null, nextAction: "Reopen tournament", refused: null, home: null });
 

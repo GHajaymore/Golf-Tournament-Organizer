@@ -3,7 +3,8 @@ import { cache } from "react";
 import { prisma } from "../db";
 import { screenName } from "../nav";
 import { leftOffWarning, publishToPlayers, sheetsNotPublished } from "../domain/publish-to-players";
-import { unplacedOnSheet } from "./sheet-field";
+import { parseTeeSheet, undrawnOn } from "../domain/tee-sheet";
+import { mustHaveAGroupOnce } from "./sheet-field";
 import { playedOnBy } from "./courses";
 import type { EventState } from "./tournament";
 import { launchDialogOf, lockFactsOf, tournamentStatus, type NextAction, type TournamentFacts, type TournamentStatus } from "../domain/tournament-status";
@@ -50,7 +51,8 @@ const leftOffSheets = cache(async (eventId: string): Promise<Map<string, string[
     select: { id: true, teeSheet: true },
   });
   for (const stage of stages) {
-    const ids = await unplacedOnSheet(eventId, stage.id, stage.teeSheet);
+    const sheet = parseTeeSheet(stage.teeSheet);
+    const ids = sheet ? undrawnOn(sheet, [...(await mustHaveAGroupOnce(eventId, stage.id))]) : [];
     if (ids.length === 0) continue;
     const players = await prisma.player.findMany({ where: { eventId, id: { in: ids } }, select: { name: true }, orderBy: { name: "asc" } });
     out.set(stage.id, players.map((p) => p.name));

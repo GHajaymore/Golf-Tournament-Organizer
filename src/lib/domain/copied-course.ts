@@ -68,6 +68,11 @@ export const COPY_WORDS = {
   gone: (course: string) => `${course || "Its course"} is no longer in your courses, so the copy will have no course. Choose one on Event details before you publish.`,
   /** The copy's Event details, its home's Now stop and its one job, while it has no course. */
   lastPlayedAt: (course: string) => `Last played at ${course || "a course"}, which is no longer in your courses. Choose its course.`,
+  /**
+   * The row's own Copy press (`CopyThisEvent`), said BEFORE the press: trust is owed before it, not after (UI/UX Lead, 28 Dec 2026).
+   * That the entry window and the rounds move with the day is the empty-day hint's to say, so it is not said twice.
+   */
+  takes: "Copies the settings, rounds, courses and side games. Never the players, scores, money or access codes.",
   /** The one button on the copy's home while it has no course. */
   chooseCourse: "Choose its course",
 } as const;

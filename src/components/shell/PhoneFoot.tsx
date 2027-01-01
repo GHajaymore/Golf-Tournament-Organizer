@@ -27,16 +27,18 @@ export interface PhoneFootProps {
   track: LifecycleTrack | null;
   press: StepperPress;
   who: Who;
+  /** The addresses whose page says what is next in its own Dock on this request (`docksShown`, from the layout): no Now line there. */
+  docked: readonly string[];
   /** The address: read from the router; given only by a test. */
   here?: string;
 }
 
-export function PhoneFoot({ nav, track, press, who, here: told }: PhoneFootProps) {
+export function PhoneFoot({ nav, track, press, who, docked, here: told }: PhoneFootProps) {
   const path = usePathname();
   const search = useSearchParams()?.toString() ?? "";
   const here = told ?? path ?? "";
   const at = doorHere([...nav.tabs, ...nav.sheet.flatMap((g) => g.rows)], here, search);
-  const asks = !stepperOpenOn(here) && !roomSaysNext(here) && !nav.club.includes(here);
+  const asks = !stepperOpenOn(here) && !roomSaysNext(here, docked) && !nav.club.includes(here);
   return (
     <div className="sp-foot mobile-only no-print sh-frame">
       {asks && track && <RailNow track={track} press={press} here={here} line />}

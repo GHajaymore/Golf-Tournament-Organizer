@@ -345,9 +345,23 @@ async function deskNames(ctx: MembershipContext, scopeKeys: string[]): Promise<M
   return new Map(rows.map((r) => [scopeKey("desk", r.id), r.name]));
 }
 
-function titleFor(ctx: MembershipContext, kind: ScopeKind, stored: string, own: string, desks: Map<string, string>): string {
-  if (kind === "desk") return desks.get(stored) || SCOPE_LABEL.desk;
-  return own || scopeLabel(kind, ctx.orgNoun);
+/** The desks' names, and the flight, round or team a conversation is for, as the send list calls it: two flights were both "Your flight". */
+async function threadNames(ctx: MembershipContext, scopeKeys: string[]): Promise<Map<string, string>> {
+  const names = await deskNames(ctx, scopeKeys);
+  if (!scopeKeys.some((k) => /^(flight|round|team):/.test(k))) return names;
+  for (const s of await composableScopes(ctx)) if (/^(flight|round|team)$/.test(s.kind)) names.set(s.key, s.label);
+  return names;
+}
+
+/** The line beside the name. An organizer is not in the flight or team they write to, so it is not "Your flight" to them: the name alone. */
+function audienceOf(ctx: MembershipContext, kind: ScopeKind, stored: string, names: Map<string, string>): string {
+  const theirs = ctx.groupIds.concat(ctx.teamIds).some((id) => stored === scopeKey(kind, id));
+  return ((kind === "flight" || kind === "team") && !theirs && names.get(stored)) || scopeLabel(kind, ctx.orgNoun);
+}
+
+function titleFor(ctx: MembershipContext, kind: ScopeKind, stored: string, own: string, names: Map<string, string>): string {
+  if (kind === "desk") return names.get(stored) || SCOPE_LABEL.desk;
+  return own || names.get(stored) || scopeLabel(kind, ctx.orgNoun);
 }
 
 export interface ThreadListItem {
@@ -368,7 +382,8 @@ export interface ThreadListItem {
  * The `scopeKey in visibleScopes` filter is the whole access check. There is
  * no second query that could forget it.
  */
-export async function threadsFor(ctx: MembershipContext): Promise<ThreadListItem[]> {
+// `named` false: the unread badge, which shows no name and is on every page.
+export async function threadsFor(ctx: MembershipContext, named = true): Promise<ThreadListItem[]> {
   const keys = visibleScopes(ctx);
   if (keys.length === 0) return [];
 
@@ -385,14 +400,14 @@ export async function threadsFor(ctx: MembershipContext): Promise<ThreadListItem
   if (threads.length === 0) return [];
 
   const ids = threads.map((t) => t.id);
-  const [messages, reads, desks] = await Promise.all([
+  const [messages, reads, names] = await Promise.all([
     prisma.message.findMany({
       where: { threadId: { in: ids }, deletedAt: null },
       select: { threadId: true, createdAt: true, authorKey: true, body: true },
       orderBy: { createdAt: "asc" },
     }),
     prisma.threadRead.findMany({ where: { threadId: { in: ids }, whoKey: ctx.whoKey } }),
-    deskNames(ctx, threads.map((t) => t.scopeKey)),
+    named ? threadNames(ctx, threads.map((t) => t.scopeKey)) : new Map<string, string>(),
   ]);
 
   const byThread = new Map<string, typeof messages>();
@@ -414,8 +429,8 @@ export async function threadsFor(ctx: MembershipContext): Promise<ThreadListItem
       // which is its participants' addresses. See `outwardScopeKey`.
       scopeKey: outwardScopeKey(t.scopeKey, t.id),
       kind,
-      title: titleFor(ctx, kind, t.scopeKey, t.title, desks),
-      label: scopeLabel(kind, ctx.orgNoun),
+      title: titleFor(ctx, kind, t.scopeKey, t.title, names),
+      label: audienceOf(ctx, kind, t.scopeKey, names),
       lastMessageAt: t.lastMessageAt.getTime(),
       unread: unreadCount(
         msgs.map((m) => ({ createdAt: m.createdAt.getTime(), authorKey: m.authorKey })),
@@ -472,7 +487,7 @@ export interface ThreadView {
  * error for the second would confirm that a thread with that id exists, which
  * is the thing the caller is not entitled to know.
  */
-export async function threadView(ctx: MembershipContext, threadId: string): Promise<ThreadView | null> {
+export async function threadView(ctx: MembershipContext, threadId: string, newest = false): Promise<ThreadView | null> {
   const keys = visibleScopes(ctx);
   if (keys.length === 0) return null;
 
@@ -490,19 +505,21 @@ export async function threadView(ctx: MembershipContext, threadId: string): Prom
 
   const messages = await prisma.message.findMany({
     where: { threadId: thread.id, deletedAt: null },
-    orderBy: { createdAt: "asc" },
+    // 500 at most. `newest` keeps the last of them; today's screen still shows the first.
+    orderBy: { createdAt: newest ? "desc" : "asc" },
     take: 500,
   });
+  if (newest) messages.reverse();
 
   const parsed = parseScopeKey(thread.scopeKey);
   const kind = (parsed?.kind ?? "event") as ScopeKind;
-  const desks = await deskNames(ctx, [thread.scopeKey]);
+  const names = await threadNames(ctx, [thread.scopeKey]);
   return {
     id: thread.id,
     scopeKey: outwardScopeKey(thread.scopeKey, thread.id),
     kind,
-    title: titleFor(ctx, kind, thread.scopeKey, thread.title, desks),
-    label: scopeLabel(kind, ctx.orgNoun),
+    title: titleFor(ctx, kind, thread.scopeKey, thread.title, names),
+    label: audienceOf(ctx, kind, thread.scopeKey, names),
     canPost: canPostToScope(ctx, thread.scopeKey),
     mutedWords: mutedWordsFor(ctx, thread.scopeKey),
     messages: messages.map((m) => ({
@@ -843,7 +860,7 @@ export async function messageableField(
  * Total unread across everything this person can see — the badge on the nav.
  */
 export async function unreadTotal(ctx: MembershipContext): Promise<number> {
-  const threads = await threadsFor(ctx);
+  const threads = await threadsFor(ctx, false);
   return threads.reduce((sum, t) => sum + t.unread, 0);
 }
 
@@ -855,8 +872,8 @@ export async function unreadTotal(ctx: MembershipContext): Promise<number> {
  */
 export async function composableScopes(
   ctx: MembershipContext,
-): Promise<{ key: ScopeKey; label: string; kind: ScopeKind }[]> {
-  const out: { key: ScopeKey; label: string; kind: ScopeKind }[] = [];
+): Promise<{ key: ScopeKey; label: string; kind: ScopeKind; empty?: boolean }[]> {
+  const out: { key: ScopeKey; label: string; kind: ScopeKind; empty?: boolean }[] = [];
   const keys = visibleScopes(ctx).filter((k) => canPostToScope(ctx, k));
 
   const [groups, stages, teams] = await Promise.all([
@@ -866,7 +883,7 @@ export async function composableScopes(
     // the round name prefixed with the word "Flight" by the label builder.
     prisma.group.findMany({
       where: { eventId: ctx.eventId, isCarrier: false },
-      select: { id: true, name: true },
+      select: { id: true, name: true, _count: { select: { players: { where: { status: "confirmed" } } } } },
       // In order, because an unnamed flight is called by its position.
       orderBy: { position: "asc" },
     }),
@@ -875,7 +892,7 @@ export async function composableScopes(
       select: { id: true, type: true, description: true, position: true },
       orderBy: { position: "asc" },
     }),
-    prisma.team.findMany({ where: { eventId: ctx.eventId }, select: { id: true, name: true } }),
+    prisma.team.findMany({ where: { eventId: ctx.eventId }, select: { id: true, name: true, _count: { select: { members: true } } } }),
   ]);
   // What every board calls the flight — `flightLabel`. This printed "Flight "
   // + the name, so a flight the club named "Seniors" was "Flight Seniors".
@@ -931,15 +948,15 @@ export async function composableScopes(
    */
   if (ctx.role === "admin" || ctx.role === "assistant") {
     const seen = new Set(out.map((o) => o.key));
-    const add = (kind: ScopeKind, id: string, label: string) => {
+    const add = (kind: ScopeKind, id: string, label: string, empty?: boolean) => {
       const key = scopeKey(kind, id);
       if (seen.has(key)) return;
       seen.add(key);
-      out.push({ key, label, kind });
+      out.push({ key, label, kind, empty });
     };
-    for (const g of groups) add("flight", g.id, groupName.get(g.id) ?? "Flight");
+    for (const g of groups) add("flight", g.id, groupName.get(g.id) ?? "Flight", g._count.players === 0);
     for (const s of stages) add("round", s.id, stageName.get(s.id) ?? "Round");
-    for (const t of teams) add("team", t.id, t.name);
+    for (const t of teams) add("team", t.id, t.name, t._count.members === 0);
   }
 
   return out;

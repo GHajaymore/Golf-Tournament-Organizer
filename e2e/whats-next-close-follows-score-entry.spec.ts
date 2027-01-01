@@ -1,6 +1,7 @@
 import { test, expect } from "./coverage";
 import { ScoreEntryPage } from "./console/scoreEntry";
 import { consoleUrl } from "../src/lib/console-url";
+import { homeDock, homeJobSays, otherEvents } from "./console/home";
 import { prisma, makeClub, dropClub, makeEvent, returnCard, signIn, dayIn } from "./rounds-fixture";
 
 /**
@@ -57,12 +58,12 @@ test.describe("@redesign Close Round 1 on the card and on What's next", () => {
       await signIn(context, baseURL!, club, eventId);
       const page = await context.newPage();
       await page.goto(consoleUrl("/dashboard", "build"));
-      const next = page.getByRole("region", { name: "What's next" });
-      await expect(next).toBeVisible();
-      const card = page.locator(".card").filter({ has: page.locator(".card-kicker", { hasText: "Tournament status" }) });
-      await expect(card).toBeVisible();
+      // Where the new Home is shown (K7, H2) the club's other events are the aside's "Your other events" (it was the card named
+      // "What's next") and the open event's own press is the Dock's filled link in Home's card (it was the status card's).
+      await expect(homeJobSays(page)).toBeVisible({ timeout: 30_000 });
+      const next = await otherEvents(page);
 
-      // What's next: ONE close line, for the OTHER event; none for the open one.
+      // Your other events: ONE close line, for the OTHER event; none for the open one.
       const line = next.locator('[data-job="close"]');
       await expect(line, "exactly one close line: the other event's").toHaveCount(1);
       await expect(line).toContainText("Twilight Medal");
@@ -71,8 +72,9 @@ test.describe("@redesign Close Round 1 on the card and on What's next", () => {
       await expect(next.getByRole("link"), "a line on What's next links to a page").toHaveCount(0);
 
       // The open event's own job: the card's press, a link into Score entry at this round, inside the preview.
-      const press = card.getByRole("link", { name: /Close Round 1/ });
+      const press = homeDock(page).getByRole("link", { name: /Close Round 1/ });
       await expect(press).toBeVisible();
+      await expect(press, "Close Round 1 is not Home's one filled press").toHaveClass(/c-primary/);
       await expect(press).toHaveAttribute("href", new RegExp(`^/entry\\?.*round=${stageId}`));
       await expect(press).toHaveAttribute("href", /build=1/);
       expect(await closedAt(stageId)).toBeNull();
@@ -89,13 +91,12 @@ test.describe("@redesign Close Round 1 on the card and on What's next", () => {
 
       // Seen again on a fresh load of the home: the round is closed and the card no longer offers to close it.
       await page.goto(consoleUrl("/dashboard", "build"));
-      await expect(page.getByRole("region", { name: "What's next" })).toBeVisible();
-      await expect(card).toBeVisible();
-      await expect(card.getByRole("link", { name: /Close Round 1/ })).toHaveCount(0);
+      await expect(homeJobSays(page)).toBeVisible({ timeout: 30_000 });
+      await expect(page.locator("main").getByRole("link", { name: /Close Round 1/ })).toHaveCount(0);
       expect(await closedAt(otherStageId), "the other event's round was closed by the open event's tick").toBeNull();
 
       // The other event's line: its press ENTERS that event, on the round it is about.
-      await page.getByRole("region", { name: "What's next" }).locator('[data-job="close"]').getByRole("button", { name: /Close Round 1/ }).click();
+      await (await otherEvents(page)).locator('[data-job="close"]').getByRole("button", { name: /Close Round 1/ }).click();
       await page.waitForURL(/\/stages/, { timeout: 30_000 });
       expect(new URL(page.url()).searchParams.get("round"), "the press opened another round").toBe(otherStageId);
       await expect(page.locator(".event-context-bar"), "the press did not open the other event").toContainText("Twilight Medal");

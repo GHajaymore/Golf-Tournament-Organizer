@@ -3,11 +3,15 @@ import { test, expect } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { statusFixture, prisma } from "./status-fixture";
 import { openDisclosure } from "./console";
+import { faceDrawn, faceTold } from "./console/which";
+import { newRoundsDrawn } from "./console/rounds";
 import { pageSidewaysPx } from "./overflow";
+import { eventNoLongerThere } from "./open-event-gone";
 import { clubToday } from "../src/lib/domain/club-clock";
 import { isLaunched } from "../src/lib/domain/lifecycle-state";
 import { addDays } from "../src/lib/domain/round-dates";
 import { live } from "./live";
+import { homeJobSays } from "./console/home";
 
 /**
  * THE ORGANIZER'S DESKTOP FRAME (RD-15), WALKED AS A SECRETARY WALKS IT: one bar, one rail, one place for notices.
@@ -22,6 +26,7 @@ import { live } from "./live";
  * plain address is opened too, and has no frame. On a phone this frame is not drawn: the phone's own is `phone-frame.spec.ts`.
  *
  *   publishes  from a set-up room that is not Home, by the rail's green box, ending with the event published in the database
+ *   no event   the event she had open is gone: there is no rail, and the club's own screens still fill the window under the bar
  *
  * Saves (Suspend play, Publish), so the service worker is blocked. Memory: one context and one page a test.
  */
@@ -30,6 +35,8 @@ const ZONE = process.env.E2E_TZ || "America/New_York";
 const NEW = "?stepper=1&build=1";
 /** The bar (56) and the page's own air (20), and a little for a font. The strip and the event bar it replaces took 127 by reading. */
 const ABOVE_A_ROOM = 80;
+/** A phone's: its own bar (52), the page's air (14), and a little for a font. */
+const ABOVE_A_PHONES_ROOM = 76;
 
 const isWide = (page: Page) => (page.viewportSize()?.width ?? 0) > 820;
 
@@ -67,11 +74,22 @@ test("she moves by the rail, opens another event from it, and finds the rest beh
     const page = await f.ctx.newPage();
     watchPageErrors(page, errors);
 
-    // AS EVERYBODY HAS IT: no frame, at any size, and the strip is where it was.
+    // AS EVERYBODY HAS IT. While every room is only a preview: no frame, at any size, and the strip is where it was. The day a room is on
+    // for everybody (`CONSOLE_SCREENS`) this address must have the frame, whole, and there is no "before" left to measure.
     await page.goto(`/registration?bust=${Date.now()}`);
-    await expect(page.locator("section.ls.ls-folded"), "the plain address lost its strip").toBeVisible({ timeout: 30_000 });
-    await expect(page.locator(".sh-bar"), "the frame is drawn for everybody").toHaveCount(0);
-    const before = await aboveTheRoom(page);
+    const strip = page.locator("section.ls.ls-folded");
+    const frame = page.locator(".sh-bar, .sh-rail, .sp-top, .sp-foot");
+    const face = await faceDrawn(page, "frame", "Entries' frame", { old: strip, new: page.locator(isWide(page) ? ".sh-bar" : ".sp-top") });
+    let before: number | null = null;
+    if (face === "new") {
+      await expect(page.locator(isWide(page) ? ".sh-rail" : ".sp-foot"), "the plain address has half a frame").toBeVisible();
+      await expect(strip, "the plain address draws the strip under the frame").toBeHidden();
+    } else {
+      await expect(strip, "the plain address lost its strip").toBeVisible({ timeout: 30_000 });
+      // Not only hidden: no part of either frame, a desk's or a phone's, is sent at all.
+      await expect(frame, "a frame is drawn for everybody").toHaveCount(0);
+      before = await aboveTheRoom(page);
+    }
 
     if (!isWide(page)) {
       // A PHONE HAS A FRAME OF ITS OWN on a new-look room (RD-16, `phone-frame.spec.ts`), and none of the desktop's.
@@ -80,7 +98,10 @@ test("she moves by the rail, opens another event from it, and finds the rest beh
       await expect(page.locator(".sp-foot"), "the phone has no tabs").toBeVisible();
       await expect(page.locator(".sh-bar")).toBeHidden();
       await expect(page.locator(".sh-rail")).toBeHidden();
-      expect(await aboveTheRoom(page), "the phone's room starts lower than it did").toBeLessThanOrEqual(before);
+      const after = await aboveTheRoom(page);
+      console.log(`SHELL ${JSON.stringify({ project: testInfo.project.name, width: page.viewportSize()?.width, path: "/registration", before, after })}`);
+      expect(after, `the phone's room starts ${after}px down`).toBeLessThanOrEqual(ABOVE_A_PHONES_ROOM);
+      if (before !== null) expect(after, `the phone's room starts no lower than it did (${before}px)`).toBeLessThan(before);
       expect(errors).toEqual([]);
       return;
     }
@@ -93,7 +114,7 @@ test("she moves by the rail, opens another event from it, and finds the rest beh
     const after = await aboveTheRoom(page);
     console.log(`SHELL ${JSON.stringify({ project: testInfo.project.name, width: page.viewportSize()?.width, path: "/registration", before, after })}`);
     expect(after, `the room starts ${after}px down`).toBeLessThanOrEqual(ABOVE_A_ROOM);
-    expect(after, `the frame stands no lower than the bands it replaced (${before}px)`).toBeLessThan(before);
+    if (before !== null) expect(after, `the frame stands no lower than the bands it replaced (${before}px)`).toBeLessThan(before);
     // What the frame says, nothing else says.
     await expect(page.locator(".event-context-bar")).toBeHidden();
     // The bar sets its own display on the element, which beats a plain rule in the sheet: it must be hidden by the sheet, and the room
@@ -118,8 +139,10 @@ test("she moves by the rail, opens another event from it, and finds the rest beh
       await expect(rail.locator('a[aria-current="page"]'), `${name} is not marked as here`).toHaveText(name);
       expect(await rail.locator('li[aria-current="step"]').getAttribute("data-key"), "the Now moved because she did").toBe(now);
     }
-    // ON HOME the Now box is the page's: the rail has none, and what it lists is not listed again.
-    await expect(page.locator("section.ls .ls-now")).toBeVisible();
+    // ON HOME what is next is the page's, said once in Home's card (K7, H2; it was the stepper's Now box, which is not drawn there
+    // any more): the rail has none, and what it lists is not listed again.
+    await expect(homeJobSays(page)).toBeVisible();
+    await expect(page.locator(".ls-now"), "the stepper says the Now a second time on Home").toHaveCount(0);
     await expect(page.locator("section.ls .ls-track")).toBeHidden();
     await expect(rail.locator(".sh-now")).toHaveCount(0);
 
@@ -251,6 +274,33 @@ test("from a set-up room that is not Home she publishes by the rail's green box,
   }
 });
 
+test("on Rounds & formats what is next is said once: by the room's Dock where the room is on, by the rail where it is off", async ({ browser, baseURL }, testInfo) => {
+  test.setTimeout(180_000);
+  const errors: string[] = [];
+  const f = await statusFixture(browser, baseURL, testInfo, { family: "framenow", ...twoDays(clubToday(ZONE), 3) });
+  try {
+    const page = await f.ctx.newPage();
+    watchPageErrors(page, errors);
+    if (!isWide(page)) return; // the rail is a desktop's; the phone's line, drawn only where there is a press, is walked by the unit rows
+    // The address as everybody has it, then with every room shown. Built with Rounds alone switched off (`CONSOLE_SCREENS`), the first
+    // is its old screen inside the frame, which is the walk this row is for; it holds whichever rooms are on.
+    for (const address of [`/stages?bust=${Date.now()}`, `/stages${NEW}`]) {
+      await page.goto(address);
+      const docked = (await newRoundsDrawn(page)) !== null;
+      const framed = faceTold(page.url(), "frame") === "new";
+      const strip = page.locator("section.ls.ls-folded");
+      const nextIsSaidBy = framed ? page.locator(".sh-rail") : strip;
+      await expect(nextIsSaidBy, `${address}: no rail, or the old screen lost its strip, and nothing says what is next`).toBeVisible({ timeout: 30_000 });
+      await expect(page.locator("main [data-dock]"), `${address}: the room's own Dock`).toHaveCount(docked ? 1 : 0);
+      await expect(page.locator(".sh-rail .sh-now"), `${address}: the rail's Now`).toHaveCount(framed && !docked ? 1 : 0);
+      if (framed) await expect(strip, `${address}: the strip says it a second time under the frame`).toBeHidden();
+    }
+    expect(errors).toEqual([]);
+  } finally {
+    await f.done();
+  }
+});
+
 test("from 1024 to 1920, with long names, nothing scrolls sideways and every row is a target", async ({ browser, baseURL }, testInfo) => {
   test.setTimeout(240_000);
   const f = await statusFixture(browser, baseURL, testInfo, { family: "framewide", ...twoDays(clubToday(ZONE), 3) });
@@ -326,6 +376,47 @@ test("on a laptop the rail's head stays: the event, what is next and the marked 
     const here = await box('.sh-rail a[aria-current="page"]');
     expect(here.y, "the marked room is under the head").toBeGreaterThanOrEqual(head.y + head.height - 1);
     expect(here.y + here.height, "the marked room is below the window").toBeLessThanOrEqual(768);
+  } finally {
+    await f.done();
+  }
+});
+
+test("with no event open the club's own screens fill the window under the bar, in light and in dark", async ({ browser, baseURL }, testInfo) => {
+  test.setTimeout(240_000);
+  const errors: string[] = [];
+  const f = await statusFixture(browser, baseURL, testInfo, { family: "frameclub", ...twoDays(clubToday(ZONE), 3) });
+  try {
+    // The event this browser had open was deleted on another device. The club has another, so its screens still open: with no rail,
+    // because the rail is an event's.
+    await eventNoLongerThere(f.ctx, baseURL!);
+    const page = await f.ctx.newPage();
+    watchPageErrors(page, errors);
+    const wide = isWide(page);
+    // A phone project keeps its own window: 320 on the small one.
+    for (const width of wide ? [834, 1280] : [page.viewportSize()!.width]) {
+      if (wide) await page.setViewportSize({ width, height: 900 });
+      for (const ground of ["light", "dark"] as const) {
+        await page.emulateMedia({ colorScheme: ground });
+        for (const path of ["/tournaments", "/roster", "/organization"]) {
+          await page.goto(`${path}${NEW}`);
+          const at = `${path} at ${width}, ${ground}`;
+          if (wide) {
+            await expect(page.locator(".sh-bar"), `CONTROL: ${at} has no top bar`).toBeVisible({ timeout: 30_000 });
+            await expect(page.locator(".sh-rail"), `CONTROL: ${at} has a rail, so this is not the screen with no event open`).toHaveCount(0);
+          }
+          const main = page.locator("main.app-main");
+          await expect(main.locator("h1").first(), `${at}: the screen under the bar is empty`).toHaveText(/\S/, { timeout: 30_000 });
+          const box = await main.boundingBox();
+          expect(box, `${at}: nothing is drawn under the bar`).not.toBeNull();
+          // The page's own widest is 1220 (`app/(app)/layout.tsx`).
+          expect(Math.round(box!.width), `${at}: the screen does not fill the window`).toBeGreaterThanOrEqual(Math.min(width, 1220) - 20);
+          expect(box!.x, `${at}: the screen starts past the window's edge`).toBeLessThanOrEqual(1);
+          await expect(main.locator("h1").first(), `${at}: the title is not in view`).toBeInViewport();
+          expect(await pageSidewaysPx(page), `${at} scrolls sideways`).toBeLessThanOrEqual(0);
+        }
+      }
+    }
+    expect(errors).toEqual([]);
   } finally {
     await f.done();
   }

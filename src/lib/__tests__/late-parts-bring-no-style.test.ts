@@ -96,6 +96,8 @@ describe("a part loaded late brings no style sheet of its own", () => {
  */
 const DRAWN_WITH = [
   { part: "src/components/room/RoomCard.tsx", sheets: ["src/components/card/card.css", "src/components/room/room.css"] },
+  // Home's card is the kit's band, facts and totals, and its Dock is the room's (27 Dec 2026). Its own rules it sends itself (`home-sheet.ts`).
+  { part: "src/components/home/HomeCard.tsx", sheets: ["src/components/card/card.css", "src/components/room/room.css"] },
   { part: "src/components/create/CreateEvent.tsx", sheets: ["src/components/create/create.css"] },
 ];
 

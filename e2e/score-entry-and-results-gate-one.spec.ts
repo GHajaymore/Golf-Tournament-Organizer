@@ -1,7 +1,6 @@
 import { test, expect } from "./coverage";
 import { seedScoreEntryDay, dropScoreEntryDay, withScoreEntry, finishPlay, lapseTheClub, type ScoreEntryDay } from "./console/scoreEntry";
 import { ResultsPage } from "./console/results";
-import { statusCard } from "./end-early";
 import { prisma } from "./rounds-fixture";
 
 /**
@@ -108,7 +107,7 @@ test.describe("@redesign Results before completion holds no currency figure", ()
       // Results reads final after a reload: the state the first half was the "before" of.
       await results.releaseVerb().click();
       await page.waitForURL(/\/dashboard/);
-      await statusCard(page).getByRole("button", { name: "Make results final" }).click();
+      await (await results.finalPressOnHome()).click();
       await page.getByRole("alertdialog").getByRole("button", { name: "Make results final" }).click();
       await expect
         .poll(async () => (await prisma.event.findUniqueOrThrow({ where: { id: day.eventId }, select: { status: true } })).status, { timeout: 30_000, message: "the press did not complete the tournament" })

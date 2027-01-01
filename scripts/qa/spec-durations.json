@@ -41,6 +41,7 @@
    "e2e/a-nine-hole-index-is-doubled-once.spec.ts": 0,
    "e2e/a-pair-that-did-not-turn-up.spec.ts": 10.5,
    "e2e/a-play-off-for-first.spec.ts": 24,
+   "e2e/a-player-chosen-early-keeps-his-card.spec.ts": 60,
    "e2e/a-private-board-is-private.spec.ts": 9.1,
    "e2e/a-prize-amount-typed-as-the-phone-is-turned.spec.ts": 26.6,
    "e2e/a-prize-waits-for-the-result.spec.ts": 4.5,
@@ -274,6 +275,7 @@
    "e2e/reads-per-draw.spec.ts": 37.1,
    "e2e/refused-entry-never-says-saved.spec.ts": 3,
    "e2e/refused-prize-amount-never-says-saved.spec.ts": 8.2,
+   "e2e/reopen-moves-nothing.spec.ts": 60,
    "e2e/report-rich.spec.ts": 11.3,
    "e2e/report-settings.spec.ts": 11.2,
    "e2e/results-ready-on-whats-next.spec.ts": 3.8,
@@ -400,7 +402,9 @@
    "e2e/certify-pressed-while-a-save-is-out.spec.ts": 25,
    "e2e/an-imported-score-is-asked-about.spec.ts": 120,
    "e2e/a-round-by-code-on-a-poor-signal.spec.ts": 75,
-   "e2e/cards-are-typed-and-the-table-decides.spec.ts": 40
+   "e2e/cards-are-typed-and-the-table-decides.spec.ts": 40,
+   "e2e/home-one-press.spec.ts": 8,
+   "e2e/the-new-rooms-keep-their-word.spec.ts": 25
   },
   "desktop": {
    "e2e/a-bill-split-by-percent-is-split-as-typed.spec.ts": 18.2,
@@ -442,6 +446,7 @@
    "e2e/a-nine-hole-index-is-doubled-once.spec.ts": 6.1,
    "e2e/a-pair-that-did-not-turn-up.spec.ts": 18.7,
    "e2e/a-play-off-for-first.spec.ts": 26.6,
+   "e2e/a-player-chosen-early-keeps-his-card.spec.ts": 60,
    "e2e/a-private-board-is-private.spec.ts": 7.7,
    "e2e/a-prize-amount-typed-as-the-phone-is-turned.spec.ts": 0,
    "e2e/a-prize-waits-for-the-result.spec.ts": 5.5,
@@ -675,6 +680,7 @@
    "e2e/reads-per-draw.spec.ts": 0,
    "e2e/refused-entry-never-says-saved.spec.ts": 2.8,
    "e2e/refused-prize-amount-never-says-saved.spec.ts": 6.9,
+   "e2e/reopen-moves-nothing.spec.ts": 60,
    "e2e/report-rich.spec.ts": 8.8,
    "e2e/report-settings.spec.ts": 9.4,
    "e2e/results-ready-on-whats-next.spec.ts": 6.4,
@@ -801,7 +807,9 @@
    "e2e/certify-pressed-while-a-save-is-out.spec.ts": 0,
    "e2e/an-imported-score-is-asked-about.spec.ts": 0,
    "e2e/a-round-by-code-on-a-poor-signal.spec.ts": 0,
-   "e2e/cards-are-typed-and-the-table-decides.spec.ts": 40
+   "e2e/cards-are-typed-and-the-table-decides.spec.ts": 40,
+   "e2e/home-one-press.spec.ts": 0,
+   "e2e/the-new-rooms-keep-their-word.spec.ts": 25
   },
   "small-phone": {
    "e2e/a-bill-split-by-percent-is-split-as-typed.spec.ts": 0,
@@ -843,6 +851,7 @@
    "e2e/a-nine-hole-index-is-doubled-once.spec.ts": 0,
    "e2e/a-pair-that-did-not-turn-up.spec.ts": 0,
    "e2e/a-play-off-for-first.spec.ts": 0,
+   "e2e/a-player-chosen-early-keeps-his-card.spec.ts": 0,
    "e2e/a-private-board-is-private.spec.ts": 8.8,
    "e2e/a-prize-amount-typed-as-the-phone-is-turned.spec.ts": 0,
    "e2e/a-prize-waits-for-the-result.spec.ts": 6.2,
@@ -1076,6 +1085,7 @@
    "e2e/reads-per-draw.spec.ts": 0,
    "e2e/refused-entry-never-says-saved.spec.ts": 1.7,
    "e2e/refused-prize-amount-never-says-saved.spec.ts": 0,
+   "e2e/reopen-moves-nothing.spec.ts": 0,
    "e2e/report-rich.spec.ts": 10.8,
    "e2e/report-settings.spec.ts": 9.2,
    "e2e/results-ready-on-whats-next.spec.ts": 5.8,
@@ -1202,7 +1212,9 @@
    "e2e/certify-pressed-while-a-save-is-out.spec.ts": 25,
    "e2e/an-imported-score-is-asked-about.spec.ts": 120,
    "e2e/a-round-by-code-on-a-poor-signal.spec.ts": 80,
-   "e2e/cards-are-typed-and-the-table-decides.spec.ts": 40
+   "e2e/cards-are-typed-and-the-table-decides.spec.ts": 40,
+   "e2e/home-one-press.spec.ts": 0,
+   "e2e/the-new-rooms-keep-their-word.spec.ts": 0
   }
  }
 }

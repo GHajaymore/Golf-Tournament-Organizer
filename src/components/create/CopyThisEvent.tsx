@@ -3,6 +3,7 @@ import { useId, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { cloneEvent } from "@/app/actions/tournament";
 import { landingAfterCreate } from "@/lib/domain/after-create";
+import { COPY_WORDS } from "@/lib/domain/copied-course";
 import { CopyDayFields } from "../CopyDayFields";
 import { CopySeasonField, useCopySeason } from "../CopySeasonField";
 import { inWords } from "@/lib/press-in-words";
@@ -60,6 +61,9 @@ export function CopyThisEvent({ eventId, eventName, seasons }: { eventId: string
         <CopyDayFields startOn={startOn} endOn={endOn} onStartOn={setStartOn} onEndOn={setEndOn} />
         <CopySeasonField season={season} disabled={pending} />
       </div>
+      <p className="text-muted" data-copy-takes style={{ fontSize: 13, margin: 0, minWidth: 0, overflowWrap: "anywhere" }}>
+        {COPY_WORDS.takes}
+      </p>
       <div style={{ display: "flex", gap: 8 }}>
         <button
           type="button"

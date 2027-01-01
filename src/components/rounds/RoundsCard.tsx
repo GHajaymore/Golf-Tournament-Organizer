@@ -118,6 +118,7 @@ import { typedAllowance } from "@/lib/domain/team";
 import { tableTieInWords, toughestStepNote } from "@/lib/domain/tie-words";
 import type { CorrectionFacts, ScopeLock } from "@/lib/domain/tournament-status";
 import { FORM_MAY_NOT_HAVE_SAVED, PRESS_MAY_NOT_HAVE_SAVED, STILL_TO_SAVE } from "@/lib/domain/typed-box";
+import { takeOffAddress } from "@/lib/off-the-address";
 import { DEFAULT_TIEBREAKERS } from "@/lib/domain/types";
 import { individualTieBreak } from "@/lib/domain/week-basis";
 import { carryForwardPrompt } from "@/lib/format-chain";
@@ -175,6 +176,8 @@ export interface RoundsCardExtras {
   unit: string;
   /** The line another screen asked for: `?round=`, `?open=cut`, or null. */
   asked: string | null;
+  /** The round "Close Round 1" names, or null: the line it is closed on opens on that round, whichever is being played. */
+  closing: string | null;
   /** The "rounds" lock holds: said by the page every time, never left to a default. */
   locked: boolean;
   lock: { locks: readonly ScopeLock[]; correction: CorrectionFacts | null; isAdmin: boolean };
@@ -345,6 +348,12 @@ export function RoundsCard(p: RoundsCardProps) {
   const register = useGolfRegister();
   const [live, setLive] = useState(false);
   useEffect(() => setLive(true), []);
+  // "2 rounds dated" came in on the address. It is said ONCE (UI/UX Lead, 28 Dec 2026): the words come off the address as soon as
+  // the answer is drawn, so the next read of the page no longer says it. No press puts it away, and the page is not read again for it.
+  const { dated } = p;
+  useEffect(() => {
+    if (dated) takeOffAddress("dated", "first");
+  }, [dated]);
   const [saving, setSaving] = useState<string | null>(null);
   const [refused, setRefused] = useState<{ row: string; says: string } | null>(null);
   /** A cup session whose lineup a new format would clear: how many matches were named, and the words to say yes with. */
@@ -377,7 +386,7 @@ export function RoundsCard(p: RoundsCardProps) {
     if ("failed" in answer && thrown !== undefined) throw thrown;
     return answer as R;
   };
-  const askedRound = p.asked?.startsWith("round-") ? p.asked.slice("round-".length) : null;
+  const askedRound = p.asked?.startsWith("round-") ? p.asked.slice("round-".length) : (p.linkedRound ?? null);
 
   const completed = locks.some((l) => l.by === "completed");
   const stageOf = (id: string): StageView | undefined => stages.find((s) => s.id === id);
@@ -412,7 +421,7 @@ export function RoundsCard(p: RoundsCardProps) {
   const points = firstRobin ? pointsFace(pointsInWords(pointsTable)) : null;
 
   const cutInto = chainsRounds ? cutRounds(stages) : [];
-  const cut = cutInto.length > 0 ? cutFace(cutInto.map((s) => ({ label: labelOf(s.id), round: s })), total) : null;
+  const cut = cutInto.length > 0 ? cutFace(cutInto.map((s) => ({ label: labelOf(s.id), round: s })), total, { entered: confirmedCount, flights: flightCount }) : null;
   const carries = (chainsRounds ? carryRounds(stages) : []).flatMap(({ from, into }) => {
     const prompt = carryForwardPrompt({ chainsRounds, hasNextRound: true, format: from.format, scoringBasis: from.scoringBasis, answered: into.carryAsked, locked });
     return prompt.inert ? [] : [{ into, detail: prompt.detail }];
@@ -520,7 +529,7 @@ export function RoundsCard(p: RoundsCardProps) {
     ).flatMap(([row, has]) => (has ? [row] : [])),
     ...inside,
   ];
-  const { notes, lockOf } = roundsLocks({
+  const { because, notes, lockOf } = roundsLocks({
     locks,
     scoring: cards.filter((r) => scored.includes(r) || allowed.includes(r)),
     drawn,
@@ -630,6 +639,7 @@ export function RoundsCard(p: RoundsCardProps) {
       dirty: draft.dirty || unsure,
       unsure,
       busy: saving === row ? "Saving…" : null,
+      shut: saving === row,
       problem: says ?? (unsure ? (elsewhere[row] ?? FORM_MAY_NOT_HAVE_SAVED) : null),
       onSave: (room) => {
         const missing = check?.() ?? null;
@@ -1137,7 +1147,8 @@ export function RoundsCard(p: RoundsCardProps) {
       if (drawnHere.length === 0) return line("next-draw", "Next draw", face, { editor: null, press: { word: "Go to Tee times", href: p.drawHref[toDraw[0]?.card.stage.id ?? ""] ?? "/foursomes" } });
       return line("next-draw", "Next draw", face, {
         question: "Draw the next round",
-        editor: drawnHere.map((r) => <DrawRound key={r.card.stage.id} stage={r.card.stage} label={r.label} />),
+        // The round still to be drawn first: the keyboard lands on its press, never on a Redraw of one already made.
+        editor: [...drawnHere.filter((r) => r.card.stage.matchCount === 0), ...drawnHere.filter((r) => r.card.stage.matchCount > 0)].map((r) => <DrawRound key={r.card.stage.id} stage={r.card.stage} label={r.label} />),
       });
     },
     handicaps: () => {
@@ -1159,7 +1170,7 @@ export function RoundsCard(p: RoundsCardProps) {
       line("on-the-day", "On the day", said(onTheDay, (s) => (s.closed ? "Finished" : "Open")), {
         question: "Is the round over?",
         editor: (
-          <OneRound rounds={onTheDay} start={activeStageId}>
+          <OneRound rounds={onTheDay} start={p.closing ?? activeStageId}>
             {(ctx) => <RoundOnTheDay ctx={ctx} />}
           </OneRound>
         ),
@@ -1188,7 +1199,8 @@ export function RoundsCard(p: RoundsCardProps) {
     if (row.startsWith("round-")) setAll(true);
     room.openRow(row);
   };
-  const askedLine = opens(p.asked);
+  // A line that is not on the card now (the round is closed since, or is closed on Score entry): the round itself, where one was named.
+  const askedLine = opens(p.asked) ?? (p.linkedRound ? opens(`round-${p.linkedRound}`) : null);
   const arriveOpen = askedLine ? { row: askedLine, focus: true } : total === 0 && !completed ? { row: "add-round", focus: false } : null;
   const { press: next } = p.dock;
   // A line that cannot open is never offered: the dock would turn into a Save with no question over it.
@@ -1221,6 +1233,13 @@ export function RoundsCard(p: RoundsCardProps) {
               {p.lock.correction && (
                 <div className="cr-extra">
                   <CorrectionOpenLine correction={p.lock.correction} isAdmin={isAdmin} />
+                </div>
+              )}
+              {because && (
+                <div className="cr-extra" data-rounds-locked>
+                  <p role="status" className="cr-quiet">
+                    {because}
+                  </p>
                 </div>
               )}
               <WhileOpen row="strokes" also={strokesBand.length > 0}>

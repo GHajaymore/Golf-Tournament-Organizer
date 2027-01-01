@@ -120,6 +120,14 @@ export function SetupRow({ id, label, value, answer, detail, unsure = false, mar
     wasOpen.current = open;
   }, [open, backTo, askedAgain, id]);
 
+  // Shut under the keyboard (Enter in a box saves), the box lets go of it: refused, the line is still open and it goes back in.
+  const shut = open && Boolean(room.save?.shut);
+  const wasShut = useRef(shut);
+  useEffect(() => {
+    if (wasShut.current && !shut && editorBox.current && document.activeElement === document.body) firstControl(editorBox.current).focus();
+    wasShut.current = shut;
+  }, [shut]);
+
   // The room is told to say it is saved and to close nothing: the save may answer after another row was opened.
   const toStandard = () => {
     if (!onUseStandard || !room.closeRow()) return;
@@ -194,7 +202,9 @@ export function SetupRow({ id, label, value, answer, detail, unsure = false, mar
       </div>
       {open && (
         <div ref={editorBox} id={editorId} className="r-editor" role="group" aria-label={question ?? label} tabIndex={-1}>
-          {editor}
+          <fieldset role="presentation" disabled={shut}>
+            {editor}
+          </fieldset>
         </div>
       )}
     </div>

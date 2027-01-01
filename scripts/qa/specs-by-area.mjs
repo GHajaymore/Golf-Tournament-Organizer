@@ -177,6 +177,8 @@ export const AREAS = {
       "e2e/rounds-locked-once.spec.ts",
       // RD-08: the redesigned card: a standard medal read whole, one condition changed and kept, a round's one Save, the cut fixed, a scored round corrected.
       "e2e/rounds-card-calm.spec.ts",
+      // The new event rooms held to what they say: an assistant's next job, where "Close Round 1" opens, the bin at 834, a team cup from the list.
+      "e2e/the-new-rooms-keep-their-word.spec.ts",
       // The timeline and its side panel, behind `?view=timeline` (the rehaul's step 1 guards).
       "e2e/rounds-panel.spec.ts",
       // The two presses that do not wait for their answer (J51).
@@ -224,6 +226,9 @@ export const AREAS = {
       "src/components/RegisterClient.tsx",
       "src/components/DisqualifyPanel.tsx",
       "src/components/WithdrawnList.tsx",
+      // The Entries room's own pieces around those three.
+      "src/components/players/EntriesFolds.tsx",
+      "src/components/players/EntriesLine.tsx",
       "src/app/actions/register.ts",
       "src/app/actions/disqualify.ts",
     ],
@@ -328,6 +333,8 @@ export const AREAS = {
       "e2e/whats-next-close-follows-score-entry.spec.ts",
       // S3: the home's head says "<event> · <phase>", and a waiting event is a quiet line that says the same day as the card.
       "e2e/home-head-says-the-phase.spec.ts",
+      // K7 H2: the new Home has one filled press, in its Dock, and Publish opens its box from there (a phone; the engineer's preview).
+      "e2e/home-one-press.spec.ts",
       // R12 gate 1 F3 and F4: the archive's words on Score entry; no currency figure on Results before completion.
       "e2e/score-entry-and-results-gate-one.spec.ts",
       // S5b: Score entry shows the card first on a phone (hole 1 on the first screen at 393x851, tools after the card, no sideways scroll at 320).
@@ -762,6 +769,10 @@ export const FULL_ONLY = [
   "e2e/lost-scores-part-2.spec.ts",
   // 31 Dec: the desk's match card stands still between a press and its answer, and a tap at an ordinary pace is kept for the side tapped.
   "e2e/a-tap-while-the-match-card-moves.spec.ts",
+  // 1 Jan 2027: the player chosen before Score entry was live, or withdrawn while his card was open: no score goes on somebody else's card.
+  "e2e/a-player-chosen-early-keeps-his-card.spec.ts",
+  // 1 Jan 2027: a card reopened in "Approve this round": two taps reopen nobody, no other player's press moves, a prize is named first.
+  "e2e/reopen-moves-nothing.spec.ts",
   "e2e/staff-kept-cards.spec.ts",
   // The state machine's family walks (PR 3): the core lifecycle every tournament goes through.
   // PR 4: each action that now asks the machine, pressed once in the state it refuses (launch, complete, close a round, every door into scoring).

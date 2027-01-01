@@ -4,16 +4,16 @@ import { Icon } from "@/components/Icon";
 import { ClubBand } from "@/components/card/ClubBand";
 import { RuledCard } from "@/components/card/RuledCard";
 import { bringIntoView } from "@/lib/bring-into-view";
+import { CardLook } from "../CardLook";
 import { RoomState, type WayOut } from "./RoomState";
 
 /**
  * ONE ROOM OF THE SCORECARD (design C, RD-03): the band, a body of ruled rows, and one dock. Measures: the UI/UX Lead's RD-01
  * spec, 14 Dec 2026.
  *
- * THE LOOK IS SET HERE, ON THE ROOM'S OWN WRAPPER, AND NOWHERE ELSE. `data-look="card"` is what `card.css`, `room.css` and the
- * layout's `cardCss` are scoped to, so a finished room can be in the new look while the room beside it is not. The
- * attribute is not `data-card`: the print kit already sets that on every printed card (`PrintPages.tsx`).
- * `the-card-look-is-scoped.test.ts` holds it to this one file.
+ * THE ROOM WEARS THE LOOK ITSELF, by the one wrapper that sets it (`CardLook`, which Home's card draws too): what `card.css`,
+ * `room.css` and the layout's `cardCss` are scoped to, so a finished room can be in the new look while the room beside it is not.
+ * `the-card-look-is-scoped.test.ts` holds the attribute to that one file.
  *
  * ITS TWO SHEETS ARE NOT IMPORTED HERE (26 Dec 2026). Home draws the create, a room, as a part loaded late, and a late part brings no
  * sheet of its own (`docs/claude/design.md`). Whatever draws a room for a page imports `card.css` and then `room.css`, so a page that
@@ -37,6 +37,11 @@ export interface RowSave {
   unsure?: boolean;
   /** The progressive words ("Saving…") while it is at work. Cancel is off too. */
   busy?: string | null;
+  /**
+   * This row's own save is on its way: its boxes are shut until the answer comes, as the older screens' are. What was typed meanwhile was
+   * forgotten when the yes came, so the next Save sent nothing and that answer was lost.
+   */
+  shut?: boolean;
   /** Why it was not saved, word for word. The row stays open and what was chosen stays chosen. */
   problem?: string | null;
   /** Where to go about the problem, under its words ("See plans"). */
@@ -55,7 +60,7 @@ export interface Room {
   blocked: boolean;
   /** The element that says why a row is fixed, by the note's own id; null when the card has no such note. */
   lockNoteId: (note: string) => string | null;
-  /** A row open on arrival takes the focus: another room sent the person to it. */
+  /** A row that is drawn already open takes the focus: another room sent the person to it, or a press on this card opened one inside the shut Customise. */
   focusOnArrival: boolean;
   /** The row whose Change takes the keyboard back, because it was closed by its own Save, Cancel or Close. */
   backTo: string | null;
@@ -79,6 +84,8 @@ export interface Room {
 
 interface CardState {
   open: string | null;
+  /** A press on this card opened it. */
+  byPress: boolean;
   blocked: boolean;
   said: string | null;
   /** What is said is that a line was fixed: a lock beside it, never the tick of a save. */
@@ -88,7 +95,7 @@ interface CardState {
   /** Counts the times something was said, so the same words said again are brought into view again. */
   told: number;
 }
-const SHUT: CardState = { open: null, blocked: false, said: null, lost: false, backTo: null, askedAgain: 0, told: 0 };
+const SHUT: CardState = { open: null, byPress: false, blocked: false, said: null, lost: false, backTo: null, askedAgain: 0, told: 0 };
 
 /** Said at the top of the card when a line is fixed under the person who has it open. Why is the card's own note. */
 export const FIXED_WHILE_OPEN = "That line was fixed while you had it open.";
@@ -99,6 +106,28 @@ export const CHANGE_UNSURE = "Your change may not have been saved.";
 
 const RoomContext = createContext<Room | null>(null);
 
+/** A room with no rows (Home): nothing open, nothing to save, nothing blocked. A Dock in it holds only the press it is handed. */
+export const NO_ROWS: Room = {
+  open: null,
+  save: null,
+  blocked: false,
+  lockNoteId: () => null,
+  focusOnArrival: false,
+  backTo: null,
+  askedAgain: 0,
+  openRow: () => {},
+  cancel: () => {},
+  closeRow: () => true,
+  saved: () => {},
+  say: () => {},
+  fixed: () => {},
+};
+
+/** Says, in one word, that what is inside is a room with no rows: a Dock may stand in it. Adds no element. */
+export function RoomWithNoRows({ children }: { children: ReactNode }) {
+  return <RoomContext.Provider value={NO_ROWS}>{children}</RoomContext.Provider>;
+}
+
 /** The card's own state, for a row, the dock or an editor. */
 export function useRoom(): Room {
   const room = useContext(RoomContext);
@@ -106,25 +135,10 @@ export function useRoom(): Room {
   return room;
 }
 
-/** The title's own Change. Drawn only while its row is shut, so it mounts as the row closes and takes the keyboard back then. */
-function TitlePress({ row, says }: { row: string; says: string }) {
-  const { backTo, openRow } = useRoom();
-  const press = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (backTo === row) press.current?.focus();
-  }, [backTo, row]);
-  return (
-    <button ref={press} type="button" className="r-press" aria-label={says} onClick={() => openRow(row)}>
-      Change
-    </button>
-  );
-}
-
 export function RoomCard({
   kicker,
   title,
   level = 1,
-  titlePress = null,
   state,
   saves,
   arriveOpen = null,
@@ -135,14 +149,13 @@ export function RoomCard({
   /** The small caps over the title: "Set up · step 1 of 5". */
   kicker: string;
   /** The room's name, the same as on the track: the page's h1. */
-  title: string;
+  /**
+   * Words, or, where the title is itself an answer with nothing stored until the room's one press (the new event's name), the box
+   * it is typed in: always open, so no Change and no Save stand around it (UI/UX Lead, 4a, 28 Dec 2026).
+   */
+  title: ReactNode;
   /** 2 where the card is drawn on a page that has an h1 of its own. */
   level?: 1 | 2;
-  /**
-   * The title is an answer somebody may change (the new event's name): a Change at the right of the band, opening the row `row`,
-   * which the room draws only while it is open. `says` is the press's whole name. Drawn only where there is no `state`.
-   */
-  titlePress?: { row: string; says: string } | null;
   /** The room's state word on the right of the band ("Now", "Done", "Optional"), or null. */
   state: string | null;
   /**
@@ -161,7 +174,7 @@ export function RoomCard({
   dock?: ReactNode;
   children: ReactNode;
 }) {
-  const [{ open, blocked, said, lost, backTo, askedAgain, told }, setCard] = useState<CardState>(() => ({ ...SHUT, open: arriveOpen?.row ?? null }));
+  const [{ open, byPress, blocked, said, lost, backTo, askedAgain, told }, setCard] = useState<CardState>(() => ({ ...SHUT, open: arriveOpen?.row ?? null }));
   const notes = useId();
   const status = useRef<HTMLDivElement>(null);
   /**
@@ -184,7 +197,7 @@ export function RoomCard({
   // Read where it lands, not where it was pressed: a save answers later, and by then another row may be open with a change in it.
   const saved = useCallback((words: string) => setCard((s) => (s.open === open ? { ...SHUT, said: words, backTo: open, told: s.told + 1 } : { ...s, said: words, lost: false, told: s.told + 1 })), [open]);
   const say = useCallback((words: string) => setCard((s) => ({ ...s, said: words, lost: false, told: s.told + 1 })), []);
-  const focusOnArrival = arriveOpen?.focus ?? false;
+  const focusOnArrival = byPress || (arriveOpen?.focus ?? false);
   const room = useMemo<Room>(
     () => ({
       open,
@@ -197,7 +210,7 @@ export function RoomCard({
       openRow: (row) =>
         setCard((s) => {
           if (row === open) return { ...s, askedAgain: s.askedAgain + 1 };
-          return held ? { ...s, blocked: true } : { ...SHUT, open: row };
+          return held ? { ...s, blocked: true } : { ...SHUT, open: row, byPress: true };
         }),
       cancel: () => {
         if (save?.busy) return;
@@ -223,7 +236,7 @@ export function RoomCard({
 
   return (
     <RoomContext.Provider value={room}>
-      <div data-look="card" className="r-room">
+      <CardLook className="r-room">
         <RuledCard className={dock ? "r-docked" : ""}>
           <ClubBand
             club={kicker}
@@ -234,8 +247,6 @@ export function RoomCard({
                 <>
                   {state === "Done" && <Icon name="check" weight="bold" />} {state}
                 </>
-              ) : titlePress && open !== titlePress.row ? (
-                <TitlePress {...titlePress} />
               ) : null
             }
           />
@@ -255,7 +266,7 @@ export function RoomCard({
           ))}
         </RuledCard>
         {dock}
-      </div>
+      </CardLook>
     </RoomContext.Provider>
   );
 }

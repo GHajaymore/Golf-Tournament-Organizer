@@ -8,10 +8,12 @@ import { boardChanged } from "@/lib/services/board-refresh";
 import { sendPushTo } from "@/lib/services/push";
 import { whoKeysForEntry } from "@/lib/domain/messaging";
 import { golfTermsForEvent } from "@/lib/services/organization";
+import { isFinished } from "@/lib/domain/lifecycle-state";
 import { cleanSuspendNote, playScreenOf, resumedWords, suspendedWords } from "@/lib/domain/play-status";
 import { playStatusForScreen } from "@/lib/services/play-status-screen";
 import { markResumedDay } from "@/lib/services/score-day";
 import { roundsWithResultIn } from "@/lib/services/tournament-facts";
+import { refuseIfCompleted } from "@/lib/services/tournament-status";
 
 /**
  * SUSPEND AND RESUME PLAY for the whole tournament (Rule 5.7).
@@ -44,6 +46,20 @@ async function staffEventOrRefusal(): Promise<{ eventId: string } | { refused: s
     if (refused) return { refused };
     throw e;
   }
+}
+
+const NOT_FOUND = "Tournament not found.";
+
+/**
+ * WRITTEN ONLY WHILE THE TOURNAMENT IS NOT COMPLETED (Rule 5.7: a final result has no play to stop and none to resume; 28 Dec 2026).
+ * Asked in the write itself, so a completion that lands while this press is on its way refuses it too, and with no lock of ours to
+ * wait for: stopping play is never told "busy". Null when it was written, else the refusal every completed tournament says.
+ */
+async function writtenUnlessCompleted(eventId: string, data: { playSuspendedAt: Date | null; playSuspendedNote: string }, what: string): Promise<string | null> {
+  const { count } = await prisma.event.updateMany({ where: { id: eventId, status: { not: "completed" } }, data });
+  if (count > 0) return null;
+  // Read now, not from the request's cache: it may have been completed since this request began.
+  return (await refuseIfCompleted(eventId, "rounds", what, prisma))?.error ?? NOT_FOUND;
 }
 
 async function tellTheField(
@@ -99,14 +115,12 @@ export async function suspendPlay(note: string): Promise<{ ok: boolean; error?: 
     where: { id: eventId },
     select: { name: true, playSuspendedAt: true },
   });
-  if (!event) return { ok: false, error: "Tournament not found." };
+  if (!event) return { ok: false, error: NOT_FOUND };
   const why = cleanSuspendNote(note);
-  await prisma.event.update({
-    where: { id: eventId },
-    // Keep the first time it was suspended if it already is — a second press
-    // only updates the reason.
-    data: { playSuspendedAt: event.playSuspendedAt ?? new Date(), playSuspendedNote: why },
-  });
+  // Keep the first time it was suspended if it already is — a second press
+  // only updates the reason.
+  const refused = await writtenUnlessCompleted(eventId, { playSuspendedAt: event.playSuspendedAt ?? new Date(), playSuspendedNote: why }, "suspend play");
+  if (refused) return { ok: false, error: refused };
   await logAudit(eventId, "play-suspended", why ? `Play suspended: ${why}` : "Play suspended");
   const { organizer } = await golfTermsForEvent(eventId);
   await tellTheField(eventId, suspendedWords(why, organizer), event.name, true);
@@ -121,12 +135,13 @@ export async function resumePlay(): Promise<{ ok: boolean; error?: string }> {
   const { eventId } = gate;
   const event = await prisma.event.findUnique({
     where: { id: eventId },
-    select: { name: true, playSuspendedAt: true },
+    select: { name: true, status: true, playSuspendedAt: true },
   });
-  if (!event) return { ok: false, error: "Tournament not found." };
-  // Resuming play that was never suspended would buzz every phone for nothing.
-  if (!event.playSuspendedAt) return { ok: true };
-  await prisma.event.update({ where: { id: eventId }, data: { playSuspendedAt: null, playSuspendedNote: "" } });
+  if (!event) return { ok: false, error: NOT_FOUND };
+  // Resuming play that was never suspended would buzz every phone for nothing. A completed one is told why, below, not "done".
+  if (!event.playSuspendedAt && !isFinished(event.status)) return { ok: true };
+  const refused = await writtenUnlessCompleted(eventId, { playSuspendedAt: null, playSuspendedNote: "" }, "resume play");
+  if (refused) return { ok: false, error: refused };
   await logAudit(eventId, "play-resumed", "Play resumed");
   await markResumedDay(eventId, await roundsWithResultIn(eventId));
   await tellTheField(eventId, resumedWords(), event.name, false);
