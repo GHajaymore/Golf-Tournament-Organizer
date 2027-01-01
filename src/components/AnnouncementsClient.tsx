@@ -6,7 +6,7 @@ import { postRefusalFor, refusalAfterEdit, type AnnouncementField } from "@/lib/
 import { ConfirmButton } from "./ConfirmButton";
 import { SaveState, useSaveStatus } from "./SaveState";
 import { Icon } from "./Icon";
-import { MessagesDock, useMessagesDock } from "./messages/messages-dock";
+import { answered, MessagesDock, useMessagesDock } from "./messages/messages-dock";
 
 export interface AnnouncementRow {
   id: string;
@@ -25,7 +25,6 @@ export function AnnouncementsClient({
   aiAvailable?: boolean;
 }) {
   const fid = useId();
-  // Inside the Messages room, or null: today's look.
   const dock = useContext(MessagesDock);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
@@ -43,8 +42,7 @@ export function AnnouncementsClient({
   const bodyRefusal = refusal?.field === "body" ? refusal : null;
   const refuse = (r: { error: string; field?: AnnouncementField }) => {
     setRefusal(r);
-    if (dock && !r.field) return;
-    (r.field === "body" ? bodyRef : titleRef).current?.focus();
+    if (!dock || r.field) (r.field === "body" ? bodyRef : titleRef).current?.focus();
   };
 
   const submit = () => {
@@ -59,10 +57,10 @@ export function AnnouncementsClient({
     }
     setRefusal(null);
     startTransition(async () => {
-      const res = await addAnnouncement(title, body, pinned);
+      const res = await answered(dock, () => addAnnouncement(title, body, pinned), { not: "Not posted" });
       // Said where the press was, and the words kept: a refused post must not be wiped.
       if (!res.ok) {
-        refuse({ error: res.error, field: res.field });
+        refuse(res);
         return;
       }
       setTitle("");
@@ -182,7 +180,7 @@ export function AnnouncementsClient({
                 disabled={pending}
                 onClick={() => {
                   setRefusal(null);
-                  startTransition(() => toggleAnnouncementPin(a.id, !a.pinned).then((r) => { if (!r.ok) setRefusal({ error: r.error }); }));
+                  startTransition(() => answered(dock, () => toggleAnnouncementPin(a.id, !a.pinned), { nothingTyped: true }).then((r) => { if (!r.ok) setRefusal({ error: r.error }); }));
                 }}
               >
                 <Icon name={a.pinned ? "ph-fill ph-push-pin" : "ph ph-push-pin"} />
@@ -200,7 +198,7 @@ export function AnnouncementsClient({
                 disabled={pending}
                 onConfirm={() => {
                   setRefusal(null);
-                  startTransition(() => removeAnnouncement(a.id).then((r) => { if (!r.ok) setRefusal({ error: r.error }); }));
+                  startTransition(() => answered(dock, () => removeAnnouncement(a.id), { not: "Not deleted", nothingTyped: true }).then((r) => { if (!r.ok) setRefusal({ error: r.error }); }));
                 }}
               />
             </div>

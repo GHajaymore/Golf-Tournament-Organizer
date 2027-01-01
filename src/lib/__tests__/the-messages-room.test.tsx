@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 
-/** What becomes of the next press: refused in these words; stored and its answer lost; or on its way until the club is let answer. */
-type How = { refuse: string } | "stored, answer lost" | "on its way";
+/** What becomes of the next press: refused in these words; never sent; stored and its answer lost; or on its way until the club is let answer. */
+type How = { refuse: string } | "no signal" | "stored, answer lost" | "on its way";
 type Held = { scope: string; title: string; kind: string; label: string; bodies: string[] };
 
 /** The club's side of the screen: what it holds, which doors were knocked on, and how the next presses are answered. */
@@ -13,6 +13,8 @@ const club = vi.hoisted(() => ({
   waiting: [] as (() => void)[],
   /** Conversations that do not open. */
   shut: [] as string[],
+  /** Whether each conversation opened was asked for from its newest end. */
+  newest: [] as boolean[],
 }));
 const TOO_LONG = "Keep it under 4000 characters.";
 const lost = () => new TypeError("Failed to fetch");
@@ -31,6 +33,7 @@ vi.mock("@/app/actions/messaging", async () => {
   const through = async (door: string, scope: string, body: string) => {
     club.doors.push(door);
     const how = club.next.shift();
+    if (how === "no signal") throw lost();
     const clean = cleanMessageBody(body);
     if (!clean.ok) return { ok: false, error: clean.error };
     if (how && typeof how === "object") return { ok: false, error: how.refuse };
@@ -42,7 +45,8 @@ vi.mock("@/app/actions/messaging", async () => {
     return { ok: true, threadId: id };
   };
   return {
-    readThread: async (id: string) => {
+    readThread: async (id: string, newest = false) => {
+      club.newest.push(newest);
       const t = club.threads[id];
       if (club.shut.includes(id)) throw lost();
       if (!t) return null;
@@ -67,7 +71,7 @@ vi.mock("@/app/actions/tournament", () => ({
   addAnnouncement: async () => {
     club.doors.push("addAnnouncement");
     const how = club.next.shift();
-    if (how === "stored, answer lost") throw lost();
+    if (how === "no signal") throw lost();
     return typeof how === "object" ? { ok: false, error: how.refuse } : { ok: true };
   },
   toggleAnnouncementPin: async () => ({ ok: true }),
@@ -77,8 +81,9 @@ vi.mock("@/app/actions/tournament", () => ({
 import { AnnouncementsClient } from "@/components/AnnouncementsClient";
 import { MessagesClient } from "@/components/MessagesClient";
 import { MessagesRoom } from "@/components/messages/MessagesRoom";
+import { pressFailureWords } from "@/lib/press-in-words";
 import { act, pressable, type Pressable } from "./pressable";
-import { ALL_WELL, theClubAnswers } from "./the-press-check";
+import { ALL_WELL, phoneHasNoSignal, theClubAnswers } from "./the-press-check";
 
 /**
  * THE MESSAGES ROOM (page 77), pressed as the secretary presses it: who it is for, the words, Send; and what the screen holds when a
@@ -136,7 +141,7 @@ beforeEach(() => {
     b: { scope: "flight:b", title: "Flight B", kind: "flight", label: "Your flight", bodies: ["zz B tees at 9"] },
     robin: { scope: "direct:zz-robin", title: "zz Robin", kind: "direct", label: "Direct message", bodies: ["zz hello"] },
   };
-  for (const list of [club.doors, club.next, club.waiting, club.shut]) list.length = 0;
+  for (const list of [club.doors, club.next, club.waiting, club.shut, club.newest]) list.length = 0;
   theClubAnswers(ALL_WELL);
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -329,6 +334,115 @@ describe("every conversation keeps its own words, and one press sends once", () 
     expect(dock()).toBe("New message");
     await press(/^Flight B/);
     expect(dock()).toBe("Send");
+  });
+});
+
+describe("a send that fails says why in the Dock, and keeps the words", () => {
+  const SAID_LOST = pressFailureWords("lost", { not: "Not sent" });
+
+  it("no signal: Not sent, in the page's own words", async () => {
+    await draw(inTheRoom(talk()));
+    await press("New message");
+    type("zz play is delayed");
+    phoneHasNoSignal();
+    club.next.push("no signal");
+    await press("Send");
+    expect(dock()).toBe("Not sent, because there is no signal. What you entered is still on this screen. Press it again when the signal is back.CancelSend");
+    expect(words()).toBe("zz play is delayed");
+    expect(stored("field")).toEqual(["zz first"]);
+  });
+
+  it.each([
+    ["from the composer to the whole field", /^New message$/, "field", "CancelSend"],
+    ["from a reply", /^Flight A/, "a", "Send"],
+  ])("the answer lost %s: one message stored, never sent again through the other door, and the text stays", async (_what, open, id, presses) => {
+    await draw(inTheRoom(talk()));
+    await press(open);
+    type("zz play is delayed");
+    club.next.push("stored, answer lost");
+    await press("Send");
+    expect(stored(id).filter((m) => m === "zz play is delayed")).toHaveLength(1);
+    expect(club.doors).toEqual(["sendMessage"]);
+    expect(dock()).toBe(SAID_LOST + presses);
+    expect(words()).toBe("zz play is delayed");
+  });
+
+  it("4,001 characters to one person: the limit, not that staff cannot broadcast there", async () => {
+    await draw(inTheRoom(talk()));
+    await press(/^zz Robin/);
+    type("z".repeat(4001));
+    await press("Send");
+    expect(dock()).toBe(`${TOO_LONG}Send`);
+    expect(club.doors).toEqual(["sendMessage"]);
+  });
+
+  it("a flight the organizer is not in is still written to, by the other door", async () => {
+    await draw(inTheRoom(talk()));
+    await press(/^Flight B/);
+    type("zz B now at 9:10");
+    club.next.push({ refuse: "You can't post there." });
+    await press("Send");
+    expect(club.doors).toEqual(["sendMessage", "broadcastToScope"]);
+    expect(stored("b")).toEqual(["zz B tees at 9", "zz B now at 9:10"]);
+  });
+
+  it("sent, and the conversation could not be read again: it is called sent", async () => {
+    await draw(inTheRoom(talk()));
+    await press(/^Flight A/);
+    type("zz moved");
+    club.shut.push("a");
+    await press("Send");
+    expect(stored("a")).toEqual(["zz A tees at 8", "zz moved"]);
+    expect(words()).toBe("");
+    expect(dock()).toMatch(/Sent\. Open this conversation again to see it\.Send$/);
+  });
+});
+
+describe("a conversation that does not open", () => {
+  it("says so, and opens when it is pressed again", async () => {
+    await draw(inTheRoom(talk()));
+    club.shut.push("a");
+    await press(/^Flight A/);
+    expect(dock()).toBe("This conversation did not open. Check the signal, then press it again.New message");
+    club.shut.length = 0;
+    await press(/^Flight A/);
+    expect(on.text()).toContain("zz A tees at 8");
+    expect(dock()).toBe("Send");
+  });
+
+  it("opened, it asks for its newest messages; today's screen asks as it did", async () => {
+    await draw(inTheRoom(talk()));
+    await press(/^Flight A/);
+    expect(club.newest).toEqual([true]);
+    on.close();
+    await draw(talk());
+    await press(/^Flight A/);
+    expect(club.newest).toEqual([true, false]);
+  });
+});
+
+describe("the room's other presses fail in words too", () => {
+  it("a setting", async () => {
+    await draw(inTheRoom(talk()));
+    await press(/Message settings$/);
+    phoneHasNoSignal();
+    club.next.push("no signal");
+    const first = there((n) => n.props.type === "checkbox")[0];
+    on.fire(first, "onChange", { target: { checked: true } });
+    await answered();
+    expect(on.text()).toContain("Not saved, because there is no signal. Press it again when the signal is back.");
+    expect(there((n) => n.props.type === "checkbox")[0].props.checked).toBe(false);
+  });
+
+  it("a notice keeps its words", async () => {
+    await draw(inTheRoom(<AnnouncementsClient items={[]} />, { first: "Post" }));
+    const title = () => on.find("the title", (n) => /tee times posted/.test(String(n.props.placeholder ?? "")));
+    type("zz Round 2 times", title());
+    phoneHasNoSignal();
+    club.next.push("no signal");
+    await press("Post");
+    expect(dock()).toBe("Not posted, because there is no signal. What you entered is still on this screen. Press it again when the signal is back.Post");
+    expect(title().props.value).toBe("zz Round 2 times");
   });
 });
 

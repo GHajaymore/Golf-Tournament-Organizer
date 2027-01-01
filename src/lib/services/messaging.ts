@@ -472,7 +472,7 @@ export interface ThreadView {
  * error for the second would confirm that a thread with that id exists, which
  * is the thing the caller is not entitled to know.
  */
-export async function threadView(ctx: MembershipContext, threadId: string): Promise<ThreadView | null> {
+export async function threadView(ctx: MembershipContext, threadId: string, newest = false): Promise<ThreadView | null> {
   const keys = visibleScopes(ctx);
   if (keys.length === 0) return null;
 
@@ -490,9 +490,11 @@ export async function threadView(ctx: MembershipContext, threadId: string): Prom
 
   const messages = await prisma.message.findMany({
     where: { threadId: thread.id, deletedAt: null },
-    orderBy: { createdAt: "asc" },
+    // 500 at most. `newest` keeps the last of them; today's screen still shows the first.
+    orderBy: { createdAt: newest ? "desc" : "asc" },
     take: 500,
   });
+  if (newest) messages.reverse();
 
   const parsed = parseScopeKey(thread.scopeKey);
   const kind = (parsed?.kind ?? "event") as ScopeKind;

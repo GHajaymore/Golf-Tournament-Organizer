@@ -12,12 +12,12 @@ import {
   previewSmsBroadcast,
   broadcastWithText,
 } from "@/app/actions/messaging";
-import type { ThreadListItem, ThreadView } from "@/lib/services/messaging";
+import type { PostResult, ThreadListItem, ThreadView } from "@/lib/services/messaging";
 import { messageAudience } from "@/lib/domain/message-audience";
 import { formatMonthDayAt } from "@/lib/domain/locale";
 import { Icon } from "./Icon";
 import { MoreInfo } from "./MoreInfo";
-import { MessagesDock, useMessagesDock } from "./messages/messages-dock";
+import { answered, MessagesDock, useMessagesDock } from "./messages/messages-dock";
 
 /**
  * The messages screen.
@@ -155,15 +155,23 @@ export function ReplyClosed({ mutedWords, organizer }: { mutedWords: string; org
   );
 }
 
-/** What one conversation holds: its words, the refusal of its last send, and whether a send from it is still on its way. */
-type Box = { draft: string; error: string; out: boolean };
-const EMPTY: Box = { draft: "", error: "", out: false };
+/** What one conversation holds: its words, the refusal of its last send, what else is to be said of it, and whether a send is on its way. */
+type Box = { draft: string; error: string; line: string; out: boolean };
+const EMPTY: Box = { draft: "", error: "", line: "", out: false };
 /** `sent`: the words that went. Only they leave the box; what was typed behind them while they were on their way stays. */
 function kept(all: Record<string, Box>, { at, sent, ...now }: Partial<Box> & { at: string; sent?: string }): Record<string, Box> {
   const was = all[at] ?? EMPTY;
   const draft = sent && was.draft.startsWith(sent) ? was.draft.slice(sent.length).trimStart() : was.draft;
   return { ...all, [at]: { ...was, draft, ...now } };
 }
+
+/** One message, one press. The ordinary door first, the narrower; then, for an organizer writing to a flight they are not in, the broadcast one. */
+async function sendTo(scope: string, body: string, staff: boolean): Promise<PostResult> {
+  const res = await sendMessage(scope, body);
+  return res.ok || !staff ? res : broadcastToScope(scope, body);
+}
+/** What the broadcast door takes. In the room staff are sent on to it only for these: anywhere else its refusal would hide the real one. */
+const BROADCASTS = ["club", "event", "players", "staff", "flight", "round", "team"];
 
 export function MessagesClient({
   threads,
@@ -216,7 +224,7 @@ export function MessagesClient({
   // In the room every conversation keeps its own, until the page is left. Today's look has one box for them all.
   const [boxes, put] = useReducer(kept, {});
   const at = (dock && openId) || "";
-  const { draft, error, out } = boxes[at] ?? EMPTY;
+  const { draft, error, line, out } = boxes[at] ?? EMPTY;
   const [composing, setComposing] = useState(false);
   // Which scope the compose panel opens on: the desk when "Message the organizer" was pressed.
   const [composeTarget, setComposeTarget] = useState("");
@@ -261,21 +269,26 @@ export function MessagesClient({
       return;
     }
     let live = true;
+    if (dock) put({ at: "", error: "" });
+    const shut = () => {
+      if (live && dock) { setOpenId(null); put({ at: "", error: "This conversation did not open. Check the signal, then press it again." }); }
+    };
     // Both caught: somebody who opens a conversation and taps away before it
     // has loaded leaves a request Safari REJECTS ("Load failed") where
     // Chromium drops it. Nothing was lost — the thread loads when it is next
     // opened, and is marked read then.
-    readThread(openId)
+    readThread(openId, dock !== null)
       .then((v) => {
         if (!live) return;
         setView(v);
         if (v) markThreadRead(openId).catch(() => {});
+        else shut();
       })
-      .catch(() => {});
+      .catch(shut);
     return () => {
       live = false;
     };
-  }, [openId]);
+  }, [openId, dock]);
 
   // A conversation is read from the bottom, like every other one.
   useEffect(() => {
@@ -286,17 +299,12 @@ export function MessagesClient({
     if (dock && atNewest.current && boxRef.current) boxRef.current.scrollTop = boxRef.current.scrollHeight;
   }, [view, dock]);
 
-  const post = (scope: string) => {
+  const post = ({ scopeKey, kind }: ThreadView) => {
     const body = draft;
     if (!body.trim() || (dock && out)) return;
-    put({ at, error: "", out: true });
+    put({ at, error: "", line: "", out: true });
     start(async () => {
-      // An organizer writing to a flight they are not in needs the broadcast
-      // path; everyone else, and staff writing somewhere they ARE in, uses the
-      // ordinary one. Trying the ordinary one first keeps the common case on
-      // the narrower endpoint.
-      let res = await sendMessage(scope, body);
-      if (!res.ok && isStaff) res = await broadcastToScope(scope, body);
+      const res = await answered(dock, () => sendTo(scopeKey, body, isStaff && (!dock || BROADCASTS.includes(kind))), { not: "Not sent" });
       if (!res.ok) {
         put({ at, out: false, error: res.error ?? "Couldn't send that." });
         return;
@@ -304,8 +312,9 @@ export function MessagesClient({
       put({ at, out: false, ...(dock ? { sent: body } : { draft: "" }) });
       if (res.threadId) {
         if (!dock) setOpenId(res.threadId);
-        const fresh = await readThread(res.threadId);
-        // In the room whoever has gone on to another conversation stays in it.
+        // Read outside the press, so a good send is never called a failed one; and whoever has gone on to another conversation stays there.
+        const fresh = await (dock ? readThread(res.threadId, true).catch(() => null) : readThread(res.threadId));
+        if (dock && !fresh) put({ at, line: "Sent. Open this conversation again to see it." });
         setView((v) => (dock && v?.id !== fresh?.id ? v : fresh));
       }
     });
@@ -314,10 +323,10 @@ export function MessagesClient({
   // From the press that opens a conversation its Dock says Send, off until there are words: "New message" is never under the same thumb.
   useMessagesDock(
     openId
-      ? { press: view && !view.canPost ? undefined : { label: "Send", busy: out ? "Sending…" : null, off: !view || !draft.trim(), problem: error || null, onPress: () => view && post(view.scopeKey) } }
+      ? { press: view && !view.canPost ? undefined : { label: "Send", busy: out ? "Sending…" : null, off: !view || !draft.trim(), problem: error || null, onPress: () => view && post(view) }, line: line ? { says: line } : undefined }
       : composing
         ? null
-        : { press: { label: "New message", onPress: (room) => (room.openRow("write"), setComposing(true)) } },
+        : { press: { label: "New message", problem: error || null, onPress: (room) => (room.openRow("write"), put({ at, error: "" }), setComposing(true)) } },
   );
 
   if (openId && view) {
@@ -336,7 +345,7 @@ export function MessagesClient({
             type="button"
             className="btn btn-secondary"
             style={{ padding: "4px 10px" }}
-            onClick={() => setOpenId(null)}
+            onClick={() => (put({ at, line: "" }), setOpenId(null))}
             data-reads={dock ? "" : undefined}
           >
             <Icon name="arrow-left" /> Back
@@ -407,7 +416,7 @@ export function MessagesClient({
                 // messaging app on the phone in their pocket does.
                 if (e.key === "Enter" && !e.shiftKey) {
                   e.preventDefault();
-                  post(view.scopeKey);
+                  post(view);
                 }
               }}
               rows={1}
@@ -425,7 +434,7 @@ export function MessagesClient({
               }}
             />
             {!dock && (
-              <button type="button" className="btn btn-primary" disabled={pending} onClick={() => post(view.scopeKey)}>
+              <button type="button" className="btn btn-primary" disabled={pending} onClick={() => post(view)}>
                 {pending ? "…" : "Send"}
               </button>
             )}
@@ -611,13 +620,14 @@ function OptOutPanel({
   surface?: "player" | "console";
   canText?: boolean;
 }) {
+  const dock = useContext(MessagesDock);
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
 
   const toggle = (next: boolean) => {
     setError("");
     start(async () => {
-      const res = await setMyMessagesOptOut(next, surface);
+      const res = await answered(dock, () => setMyMessagesOptOut(next, surface), { nothingTyped: true });
       if (!res.ok) {
         setError(res.error ?? "Couldn't save that.");
         return;
@@ -629,7 +639,7 @@ function OptOutPanel({
   const toggleSms = (next: boolean) => {
     setError("");
     start(async () => {
-      const res = await setMySmsOptIn(next);
+      const res = await answered(dock, () => setMySmsOptIn(next), { nothingTyped: true });
       if (!res.ok) {
         setError(res.error ?? "Couldn't save that.");
         return;
@@ -792,15 +802,11 @@ export function ComposePanel({
       // Opening a direct thread carries the first message with it, because the
       // membership that makes the thread visible does not exist until it has
       // been created.
-      const res = person
-        ? await startDirectThread([person], body)
-        : alsoText && canText
-          ? await broadcastWithText(target, body)
-          : await (async () => {
-              const r = await sendMessage(target, body);
-              // The broadcast door is staff's: a player's refusal (a muted guest's, say) is said as it came.
-              return r.ok || !isStaff ? r : broadcastToScope(target, body);
-            })();
+      const res = await answered<PostResult>(
+        dock,
+        () => (person ? startDirectThread([person], body) : alsoText && canText ? broadcastWithText(target, body) : sendTo(target, body, isStaff && (!dock || BROADCASTS.includes(kind)))),
+        { not: "Not sent" },
+      );
       if (!res.ok) {
         setError(res.error ?? "Couldn't send that.");
         return;

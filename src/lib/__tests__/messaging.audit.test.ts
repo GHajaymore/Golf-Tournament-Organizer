@@ -662,3 +662,31 @@ describe("what the Messages screen sends about other people", () => {
     expect((await threadView(rita, opened.threadId!))!.messages.find((m) => m.body === "mine")?.mine).toBe(true);
   });
 });
+
+describe("a conversation longer than one reading of it", () => {
+  it("501 messages: the Messages room is given the newest 500, in the order they were written; today's screen still the first 500", async () => {
+    const admin = (await ctxFor("olive", "admin"))!;
+    const opened = await staffBroadcast(admin, scopeKey("round", otherStageId), "zz message 1", "Organizer");
+    expect(opened.ok, opened.error).toBe(true);
+    const threadId = opened.threadId!;
+    const first = await prisma.message.findFirstOrThrow({ where: { threadId } });
+    await prisma.message.createMany({
+      data: Array.from({ length: 500 }, (_, i) => ({
+        threadId,
+        authorKey: at("olive"),
+        authorName: "Organizer",
+        body: `zz message ${i + 2}`,
+        createdAt: new Date(first.createdAt.getTime() + (i + 1) * 1000),
+      })),
+    });
+
+    const rita = (await ctxFor("rita"))!;
+    const said = async (newest?: boolean) => (await threadView(rita, threadId, newest))!.messages.map((m) => m.body);
+    const room = await said(true);
+    expect(room).toHaveLength(500);
+    expect(room.slice(-2)).toEqual(["zz message 500", "zz message 501"]);
+    expect(room[0]).toBe("zz message 2");
+    const today = await said();
+    expect([today[0], today.at(-1)]).toEqual(["zz message 1", "zz message 500"]);
+  });
+});
