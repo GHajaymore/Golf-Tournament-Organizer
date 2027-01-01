@@ -43,6 +43,8 @@ const room = (stored: TeeSheet, n = 8, locks: Record<number, string> = {}) => (
 
 let on: Awaited<ReturnType<typeof pressable>>;
 let answer: (a: unknown) => void;
+/** Every save held: React ends no press until every save begun beside it is answered, an earlier row's too. */
+let held: ((a: unknown) => void)[] = [];
 const scrolled = vi.fn();
 let stands: number[] = [];
 const settle = () => act(async () => void (await vi.advanceTimersByTimeAsync(1)));
@@ -101,10 +103,12 @@ beforeEach(() => {
   stands = [];
   theClubAnswers(ALL_WELL);
   save.mockReset();
-  save.mockImplementation(() => new Promise((done) => (answer = done)));
+  held = [];
+  save.mockImplementation(() => new Promise((done) => held.push((answer = done))));
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
-afterEach(() => {
+afterEach(async () => {
+  await act(async () => held.forEach((done) => done({ ok: true })));
   on.close();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
