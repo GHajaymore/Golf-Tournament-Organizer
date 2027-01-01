@@ -766,6 +766,8 @@ export const FULL_ONLY = [
   "e2e/a-tap-while-the-match-card-moves.spec.ts",
   // 1 Jan 2027, the rows QA 80.1 wants seen on today's screens (pages 81 to 84): a second tap on a remembered spot of Prizes & side games (a tick-in, a removed prize).
   "e2e/prizes-two-taps.spec.ts",
+  // 1 Jan 2027, the whole class: a second tap on the spot of Mark settled (both screens), of a member removed and of an entry accepted stores nothing for the next person.
+  "e2e/a-second-tap-takes-nobody-else.spec.ts",
   // Page 83 row 1: play suspended from the desk while a hole's pad is open at 393 and 320: the pad stands still, the words are on the screen, a tap on 5 counts.
   "e2e/play-suspended-stands-still.spec.ts",
   // Page 81 rows 1, 4 and 5: a second press on the spot of a move, Generate flights over flights sorted by hand, and the Random preview.
