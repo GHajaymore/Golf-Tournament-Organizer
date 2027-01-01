@@ -4,6 +4,7 @@ import { act, pressable } from "./pressable";
 import { back, line, onScoreEntry } from "./check-cards-fixture";
 import { CHANGED_WHILE_READING } from "@/lib/domain/check-cards";
 import { CheckCards } from "@/components/entry/CheckCards";
+import { NEW_ACT_MS } from "@/components/room/useJustChanged";
 
 /**
  * CHECK CARDS & CLOSE, AS IT IS PRESSED (S8). What is drawn for which round is `checkCards`'s (its own file holds that); these rows hold
@@ -57,6 +58,8 @@ const press = async (name: string | RegExp) => {
   drawn!.press(drawn!.button(name));
   await answered();
 };
+/** The yes takes nothing for a second after its question comes. */
+const readIt = () => act(async () => void (await new Promise((r) => setTimeout(r, NEW_ACT_MS + 50))));
 const WAITING = { cards: back(line("Ann", "writing", 14), line("Bo", "none")) };
 
 describe("the yes carries the sentence it answers", () => {
@@ -69,6 +72,7 @@ describe("the yes carries the sentence it answers", () => {
     expect(drawn.text(), "CONTROL: nothing changed while she read it").not.toContain(CHANGED_WHILE_READING);
     const box = drawn.find("the question", (n) => n.getAttribute("aria-label") === "Before you close it");
     expect(drawn.box.ownerDocument.activeElement, "the keyboard goes to the question").toBe(box);
+    await readIt();
     await press("Close Round 1 anyway");
     expect(setRoundClosed.mock.calls[1]).toEqual(["r1", true, Q1]);
     expect(drawn.text()).not.toContain(Q1);
@@ -80,9 +84,15 @@ describe("the yes carries the sentence it answers", () => {
     drawn = await pressable(onScoreEntry(WAITING));
     await press("Close Round 1 without them");
     await press("Close Round 1 anyway");
+    expect(setRoundClosed, "a second tap on the first press agreed to a question nobody had read").toHaveBeenCalledTimes(1);
+    await readIt();
+    await press("Close Round 1 anyway");
     expect(drawn.text()).toContain(Q2);
     expect(drawn.text()).not.toContain(Q1);
     expect(drawn.text()).toContain(CHANGED_WHILE_READING);
+    await press("Close Round 1 anyway");
+    expect(setRoundClosed, "a second tap on the yes agreed to the new question unread").toHaveBeenCalledTimes(2);
+    await readIt();
     await press("Close Round 1 anyway");
     expect(setRoundClosed.mock.calls.map((c) => c[2])).toEqual(["", Q1, Q2]);
   });
@@ -101,6 +111,7 @@ describe("the yes carries the sentence it answers", () => {
     setRoundClosed.mockResolvedValueOnce(asks(Q1)).mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValueOnce({ ok: true });
     drawn = await pressable(onScoreEntry(WAITING));
     await press("Close Round 1 without them");
+    await readIt();
     vi.stubGlobal("navigator", { onLine: false, userAgent: "" });
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     await press("Close Round 1 anyway");
@@ -109,6 +120,15 @@ describe("the yes carries the sentence it answers", () => {
     await press("Close Round 1 anyway");
     expect(setRoundClosed.mock.calls[2]).toEqual(["r1", true, Q1]);
     expect(drawn.text()).not.toContain("no signal");
+  });
+
+  it("closed at another desk while she read: the question goes, and no press without words is left", async () => {
+    setRoundClosed.mockResolvedValueOnce(asks(Q1));
+    drawn = await pressable(onScoreEntry(WAITING));
+    await press("Close Round 1 without them");
+    drawn.show(onScoreEntry({ ...WAITING, closed: true }));
+    expect(drawn.text()).not.toContain(Q1);
+    expect(drawn.box.all().filter((n) => n.nodeName === "BUTTON" && !(n.textContent ?? "").trim() && !n.getAttribute("aria-label"))).toEqual([]);
   });
 
   it("a refusal is said in the card's foot with its way out, and no question is opened", async () => {
@@ -152,6 +172,16 @@ describe("a line opens what it names", () => {
     expect(removeSignup).toHaveBeenCalledWith("zz-bo");
     expect(drawn.text()).toContain("Zz Bo is in the draw.");
     expect(push).not.toHaveBeenCalled();
+  });
+
+  it("a withdrawal says what the club said: who moved in, and whose group is short", async () => {
+    const said = "Zz Bo is withdrawn. Zz Cy moves in from the waiting list.";
+    removeSignup.mockResolvedValue({ ok: true, said });
+    drawn = await pressable(onScoreEntry(WAITING));
+    drawn.press(drawn.button(/^Zz Bo/));
+    drawn.press(drawn.button(/^ ?Withdrew$/));
+    await press(/Yes, Zz Bo withdrew$/);
+    expect(drawn.text()).toContain(said);
   });
 
   it("while the field rule refuses a withdrawal, Withdrew is greyed and its reason is said beside it", async () => {
