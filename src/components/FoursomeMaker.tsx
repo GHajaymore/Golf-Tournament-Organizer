@@ -4,7 +4,7 @@ import { indexLabel } from "@/lib/domain/handicap-label";
 import { eighteenHoleFigure, inEighteens } from "@/lib/domain/stored-index";
 import FieldInfo from "./FieldInfo";
 import { useId, useMemo, useState } from "react";
-import { leavesUnsaved, registersDraw, useOfferDraw, useSayUnsaved } from "./next/publish-draw";
+import { leavesUnsaved, registersDraw, useOfferDraw, useSayUnsaved, useTakeDownPublished } from "./next/publish-draw";
 import { formGroups } from "@/lib/domain/grouping";
 import { dealSeed, seededRandom } from "@/lib/domain/seeded-random";
 import type { FormationRule, Player } from "@/lib/domain/types";
@@ -12,7 +12,7 @@ import { listNames } from "@/lib/format";
 import { drawReadiness } from "@/lib/domain/draw-readiness";
 import { useTransition } from "react";
 import { moveInTeeSheet, saveTeeSheet, setTeeSheetPublished } from "@/app/actions/tee-sheet";
-import { drawTimesFrom, sameSheet, sheetOnScreen, sheetStatusLine, startStyleOf, undrawnOn, type TeeSheetGroup } from "@/lib/domain/tee-sheet";
+import { drawTimesFrom, sameSheet, sheetOnScreen, sheetStatusLine, startStyleOf, undrawnOn, unplacedRefusal, type TeeSheetGroup } from "@/lib/domain/tee-sheet";
 import { applyMoves, emptiedGroups, groupsOfOne, groupStep, GROUPS_NOTE, moveKindsOf, playerMoveOptions, removalLines, shortGroupWarnings, SIDES_NOTE, type MoveMode, type MoveOption, type SheetMove } from "@/lib/domain/tee-sheet-moves";
 import { Icon } from "./Icon";
 import { ReplacePlayer } from "./ReplacePlayer";
@@ -329,6 +329,8 @@ export function FoursomeMaker({
    */
   const fieldIds = useMemo(() => new Set(players.map((p) => p.id)), [players]);
   const moving = canMove && !door && !!savedAt && shown.source === "saved" && savedGroups.length > 0;
+  // With changes not saved, the groups on the screen are neither "the sheet you saved" nor "the sheet they have".
+  const unsavedMoves = moving && moves.length > 0;
   const baseSheet = useMemo(() => ({ savedAt, startType: savedStart || "tee", groups: [...savedGroups], byHand: [] }), [savedAt, savedStart, savedGroups]);
   const draft = useMemo(() => {
     const r = applyMoves(baseSheet, moves, fieldIds, locks);
@@ -345,6 +347,7 @@ export function FoursomeMaker({
     }
     setMoveError("");
     setMoves((all) => [...all, m]);
+    setConfirmPublishSaved(false);
   };
   const saveMoves = () => {
     setMoveError("");
@@ -392,6 +395,14 @@ export function FoursomeMaker({
     everybodyDrawn: undrawnOn({ ...baseSheet, groups: [...draftGroups] }, [...fieldIds]).length === 0,
   };
   useSayUnsaved(leavesUnsaved(onScreen), stageId);
+  useTakeDownPublished(eventPublished, [savedAt, published, players.length].join());
+  // "2 players have no group" goes once fewer than that have none. Any other refusal stays, and so does one that came with the redraw.
+  const owed = undrawnOn(baseSheet, [...fieldIds]).length;
+  const [owedWas, setOwedWas] = useState(owed);
+  if (owed !== owedWas) {
+    setOwedWas(owed);
+    if (owed < owedWas && saveError === unplacedRefusal(owedWas)) setSaveError("");
+  }
   useOfferDraw(
     registersDraw(onScreen),
     {
@@ -947,9 +958,9 @@ export function FoursomeMaker({
           <Icon name={saveState.published ? "ph ph-megaphone" : "ph ph-floppy-disk"} />{" "}
           {sheetStatusLine({
             published: saveState.published,
-            onScreenIsSaved: shown.source === "saved" || sameSheet(previewSheet, savedSnapshot),
+            onScreenIsSaved: !unsavedMoves && (shown.source === "saved" || sameSheet(previewSheet, savedSnapshot)),
           })}
-          {shown.source === "saved" && !groupStarted && !publishDoor ? " Re-draw it to change it." : ""}
+          {shown.source === "saved" && !unsavedMoves && !groupStarted && !publishDoor ? " Re-draw it to change it." : ""}
         </p>
       )}
       {saveWarning && !saveError && (
@@ -961,7 +972,7 @@ export function FoursomeMaker({
       {/* A saved draft is published as it stands — see `publishSaved`. Only
           while the saved sheet is what is on screen, so what is published is
           what the organizer is reading. */}
-      {stageId && savedDraw && !saveState.published && shown.source === "saved" && (
+      {stageId && savedDraw && !saveState.published && shown.source === "saved" && !unsavedMoves && (
         <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", margin: "0 0 14px" }}>
           {!confirmPublishSaved ? (
             <button type="button" className="btn btn-primary" disabled={savePending || !!publishDoor} onClick={() => setConfirmPublishSaved(true)}>

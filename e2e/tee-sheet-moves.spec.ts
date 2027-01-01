@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "./coverage";
+import { test, expect, type Browser, type Page, type TestInfo } from "./coverage";
 import { seedTeeTimesDay, dropTeeTimesDay, withTeeTimes, type TeeTimesDay } from "./console/teeTimes";
 import { prisma, makeClub, dropClub, makeEvent, returnCard, sessionOf, signInWith, signIn, addDays, dayIn, NAMES, type Club } from "./rounds-fixture";
 import { watchPageErrors } from "./page-errors";
@@ -23,6 +23,9 @@ import { live } from "./live";
  *   league week, no-shows   → two players marked out leave a group of two; the organizer moves those two
  *                             into other groups; the draft says the group will be removed; one Save, and
  *                             the group is gone while the others keep their times
+ *   changes not saved       → on a draft and on a published sheet: the line over the groups says the draw below is not saved, and
+ *                             "Publish this sheet" is not there until Save changes or Cancel (29 Dec 2026). A box already open when
+ *                             she moves: the draft's "Publish this sheet", and on a published sheet a player's "Replace…"
  *
  * The club's clock is told: UTC, and the round is tomorrow, so no group has teed off whatever the
  * hour. A teed-off group's rule is `tee-sheet-moves.test.ts` (it needs the club's wall clock).
@@ -299,6 +302,148 @@ test.describe("tee sheet moves: a league week", () => {
     } finally {
       await context.close();
     }
+  });
+});
+
+/**
+ * CHANGES NOT SAVED ARE NEITHER "THE SHEET YOU SAVED" NOR "THE SHEET THEY HAVE" (29 Dec 2026). She moves a player and saves
+ * nothing: the line over the groups says so, and "Publish this sheet", which would publish the stored groups and not the ones she
+ * is looking at, is not there. Cancel, or Save changes, brings it back.
+ */
+test.describe("tee sheet moves: changes not saved", () => {
+  const MARK = "zz-sheetunsaved";
+  const BOX = "This shows the sheet below to every player, as it is. Publish it?";
+  const DRAFT_SAVED = "Saved as a draft — this is the sheet you saved. Re-draw it to change it.";
+  const OUT_SAVED = "Published to players — this is the sheet they have. Re-draw it to change it.";
+  let club: Club;
+  let eventId = "";
+  let stageId = "";
+  let ids: string[] = [];
+
+  test.beforeAll(async () => {
+    await dropClub(MARK);
+    club = await makeClub(MARK, { timeZone: ZONE });
+    const made = await makeEvent(club, "Autumn Medal", { status: "live", stages: [{ playedOn: addDays(dayIn(ZONE), 1) }], players: 8 });
+    eventId = made.event.id;
+    stageId = made.stages[0].id;
+    ids = made.players.map((p) => p.id);
+  });
+  test.afterAll(async () => {
+    try {
+      await dropClub(MARK);
+    } finally {
+      await prisma.$disconnect();
+    }
+  });
+
+  /** The secretary at the desk, on a sheet just stored: 4, 2 and 2, so Bea in Group 1 has somewhere to go. */
+  async function atTheDesk(browser: Browser, baseURL: string, testInfo: TestInfo, published: boolean, run: (page: Page) => Promise<void>) {
+    await prisma.stage.update({ where: { id: stageId }, data: { teeSheet: sheetOf(ids), teeSheetPublished: published } });
+    const errors: string[] = [];
+    const context = await browser.newContext({ ...testInfo.project.use, baseURL, serviceWorkers: "block" });
+    await signIn(context, baseURL, club, eventId);
+    try {
+      const page = await context.newPage();
+      watchPageErrors(page, errors, "organizer");
+      const move = page.getByLabel(`Move ${NAMES[3]} to`, { exact: true });
+      await open(page, stageId, move);
+      await live(move);
+      await run(page);
+      expect(errors, "the page threw").toEqual([]);
+    } finally {
+      await context.close();
+    }
+  }
+  const says = (page: Page) => page.locator("p").filter({ hasText: /^\s*(Saved as a draft|Published to players) — / });
+  const publishThis = (page: Page) => page.getByRole("button", { name: "Publish this sheet", exact: true });
+  const moveBea = async (page: Page) => {
+    await page.getByLabel(`Move ${NAMES[3]} to`, { exact: true }).selectOption({ label: "Group 3 · 8:20 AM · 2 players" });
+    await expect(page.getByText("1 change not saved yet.")).toBeVisible();
+  };
+
+  test("on a draft: a move takes Publish this sheet and its open box away, and Cancel brings back the press with the box shut", async ({ browser, baseURL }, testInfo) => {
+    test.setTimeout(120_000);
+    await atTheDesk(browser, baseURL!, testInfo, false, async (page) => {
+      const before = await readSheet(stageId);
+      await expect(says(page), "before the move").toHaveText(DRAFT_SAVED);
+      await publishThis(page).click();
+      await expect(page.getByText(BOX), "the box did not open").toBeVisible();
+
+      await moveBea(page);
+      // Each is said on its own, so one run names every part that is wrong.
+      await expect.soft(says(page), "the line over changes not saved").toHaveText("Saved as a draft — the draw below is new and not saved. The saved sheet is unchanged until you save this one.");
+      await expect.soft(page.getByText(BOX), "the box still offers to publish the sheet below, as it is").toHaveCount(0);
+      await expect.soft(publishThis(page), "offered over groups it would not publish").toHaveCount(0);
+
+      await page.getByRole("region", { name: "Move players and groups" }).getByRole("button", { name: "Cancel", exact: true }).click();
+      await expect(page.getByText("not saved yet.")).toHaveCount(0);
+      await expect(publishThis(page), "the press did not come back").toBeVisible();
+      await expect(page.getByText(BOX), "the box came back by itself").toHaveCount(0);
+      await expect(says(page)).toHaveText(DRAFT_SAVED);
+      expect(await readSheet(stageId), "something was stored or published on the way").toEqual(before);
+    });
+  });
+
+  test("on a published sheet: a move says players still have the published one, and Cancel says it is the sheet they have", async ({ browser, baseURL }, testInfo) => {
+    test.setTimeout(120_000);
+    await atTheDesk(browser, baseURL!, testInfo, true, async (page) => {
+      const before = await readSheet(stageId);
+      await expect(says(page), "before the move").toHaveText(OUT_SAVED);
+
+      await moveBea(page);
+      await expect.soft(says(page), "the line over changes not saved").toHaveText("Published to players — the draw below is new and not saved. Players still have the published sheet until you save this one.");
+      await expect(publishThis(page)).toHaveCount(0);
+
+      await page.getByRole("region", { name: "Move players and groups" }).getByRole("button", { name: "Cancel", exact: true }).click();
+      await expect(page.getByText("not saved yet.")).toHaveCount(0);
+      await expect(says(page)).toHaveText(OUT_SAVED);
+      expect(await readSheet(stageId), "the sheet did not stay out as it was").toEqual(before);
+    });
+  });
+
+  /** The box that can stand open over a published sheet beside the move controls is a player's "Replace…": the one that publishes is a draft's. */
+  test("on a published sheet with a player's Replace box open: a move says players still have the published one, and nothing offers to publish", async ({ browser, baseURL }, testInfo) => {
+    test.setTimeout(120_000);
+    await atTheDesk(browser, baseURL!, testInfo, true, async (page) => {
+      const before = await readSheet(stageId);
+      const replace = page.getByRole("button", { name: `Replace ${NAMES[4]}`, exact: true });
+      const box = page.getByRole("group", { name: `Replace ${NAMES[4]}`, exact: true });
+      await expect(says(page), "before the move").toHaveText(OUT_SAVED);
+      await replace.click();
+      await expect(box, "the box did not open").toBeVisible();
+
+      await moveBea(page);
+      await expect.soft(says(page), "the line over changes not saved").toHaveText("Published to players — the draw below is new and not saved. Players still have the published sheet until you save this one.");
+      await expect.soft(page.getByRole("button", { name: /publish/i }), "a press offers to publish the groups players already have").toHaveCount(0);
+      await expect.soft(page.getByText(BOX)).toHaveCount(0);
+      await expect.soft(box, "the box still offers a place on the sheet as it was before the move").toHaveCount(0);
+
+      await page.getByRole("region", { name: "Move players and groups" }).getByRole("button", { name: "Cancel", exact: true }).click();
+      await expect(page.getByText("not saved yet.")).toHaveCount(0);
+      await expect(says(page)).toHaveText(OUT_SAVED);
+      await expect(replace, "Replace… did not come back, shut").toBeVisible();
+      await expect(box, "the box came back by itself").toHaveCount(0);
+      expect(await readSheet(stageId), "the sheet did not stay out as it was").toEqual(before);
+    });
+  });
+
+  test("the way through: a move, Save changes, then Publish this sheet: the sheet players have holds the move", async ({ browser, baseURL }, testInfo) => {
+    test.setTimeout(120_000);
+    await atTheDesk(browser, baseURL!, testInfo, false, async (page) => {
+      await moveBea(page);
+      await page.getByRole("button", { name: "Save changes" }).click();
+      const moved = [ids.slice(0, 3), ids.slice(4, 6), [ids[6], ids[7], ids[3]]];
+      await expect.poll(async () => (await readSheet(stageId)).groups.map((g) => g.playerIds), { timeout: 20_000, message: "the move was not saved" }).toEqual(moved);
+      await expect(page.getByText("not saved yet.")).toHaveCount(0);
+      await expect(says(page)).toHaveText(DRAFT_SAVED);
+      expect((await readSheet(stageId)).published, "saving published it").toBe(false);
+
+      await publishThis(page).click();
+      await page.getByRole("button", { name: "Publish the tee sheet", exact: true }).click();
+      await expect(says(page)).toHaveText(OUT_SAVED, { timeout: 20_000 });
+      const after = await readSheet(stageId);
+      expect({ published: after.published, groups: after.groups.map((g) => g.playerIds) }).toEqual({ published: true, groups: moved });
+    });
   });
 });
 

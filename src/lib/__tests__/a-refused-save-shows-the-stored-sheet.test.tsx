@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { TeeSheetGroup } from "@/lib/domain/tee-sheet";
+import { startTransition, use, useState, type ReactElement } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { unplacedRefusal, type TeeSheetGroup } from "@/lib/domain/tee-sheet";
 import { act, pressable } from "./pressable";
 
 /**
@@ -11,23 +12,31 @@ import { act, pressable } from "./pressable";
  * pressed here; the page read again is the stored sheet handed to it, as the refusal's own refresh hands it.
  *
  * And Publish to players, pressed over changes that are not saved: the box says so before the press.
+ *
+ * And what that press said, once it is no longer so (29 Dec 2026): "…are not published: 2 players have no group." stood on the screen
+ * after both had been given one. It is true of the sheet as it was when it was pressed, so it goes with the first redraw that
+ * brings another sheet, and when the screen is left; the press's own redraw, and a move nobody has saved, leave it where it is.
  */
 const save = vi.hoisted(() => vi.fn());
 const move = vi.hoisted(() => vi.fn());
 const publish = vi.hoisted(() => vi.fn());
+const showSheet = vi.hoisted(() => vi.fn());
+/** The address of the screen, which a row may leave. */
+const at = vi.hoisted(() => ({ path: "/foursomes" }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
   useSearchParams: () => new URLSearchParams(""),
-  usePathname: () => "/foursomes",
+  usePathname: () => at.path,
 }));
-vi.mock("@/app/actions/tee-sheet", () => ({ saveTeeSheet: save, setTeeSheetPublished: vi.fn(), moveInTeeSheet: move }));
+vi.mock("@/app/actions/tee-sheet", () => ({ saveTeeSheet: save, setTeeSheetPublished: showSheet, moveInTeeSheet: move }));
 vi.mock("@/app/actions/tournament", async (original) => ({ ...(await original<object>()), publishToPlayers: publish }));
 // `pressable` has no HTMLElement of its own; the publish box asks one thing of it as it shuts.
 vi.stubGlobal("HTMLElement", class {});
 
 const { FoursomeMaker } = await import("@/components/FoursomeMaker");
 const { LaunchConfirm } = await import("@/components/launch/LaunchConfirm");
-const { useDrawOnScreen } = await import("@/components/next/publish-draw");
+const { sayPublished, useDrawOnScreen } = await import("@/components/next/publish-draw");
+const { PublishedLine } = await import("@/components/next/PublishedLine");
 
 const CHANGED = "The sheet changed while you were choosing. Look again and choose.";
 const LETTERS = "ABCDEFGHIJKL".split("");
@@ -53,10 +62,14 @@ function BoxPress() {
 const withBox = (more: object = {}) => <>{maker(more)}<BoxPress /></>;
 
 beforeEach(() => {
-  for (const f of [save, move, publish]) f.mockReset();
+  for (const f of [save, move, publish, showSheet]) f.mockReset();
+  at.path = "/foursomes";
+  // The tab remembers the line from one row to the next: said on no screen, it is on none.
+  sayPublished("", "");
   save.mockResolvedValue({ ok: false, error: CHANGED });
   move.mockResolvedValue({ ok: true });
   publish.mockResolvedValue({ ok: true, said: "" });
+  showSheet.mockResolvedValue({ ok: true });
 });
 
 describe("desk B is refused because desk A saved first (golf ruling 4, decision 9: the sheet redrawn as stored)", () => {
@@ -166,5 +179,230 @@ describe("Publish to players over moves that are not saved", () => {
     expect(box(screen)).toMatch(SAYS_NOT_SAVED);
     expect(publish, "said before the press").not.toHaveBeenCalled();
     screen.close();
+  });
+});
+
+describe("what Publish to players said, on the Tee times screen, once it is no longer so", () => {
+  const lists = { fixed: [], players: [{ key: "zz", text: "zz what players see" }], open: null } as never;
+  const launchOpen = { warnings: [], stepsOpen: 0, steps: 5 } as never;
+  const summary = { eventId: "e", name: "zz Medal", dates: "", course: "", overall: "", players: 12, flights: 1, rounds: 1 };
+
+  const NOT_OUT = "Published to players. Round 1's tee times are not published: 2 players have no group.";
+  const OUT = "Published to players. Tee times are out for Round 1.";
+  const REFUSED = "2 players have no group. Put each in a group, or draw the sheet again.";
+  const YOURS = "Saved as a draft — this is the sheet you saved.";
+  const THEIRS = "Published to players — this is the sheet they have.";
+
+  /** Ten of the twelve in three groups, two places free: K and L have none. */
+  const TEN = groupsOf("ABCD", "EFG", "HIJ");
+  const ELEVEN = groupsOf("ABCD", "EFGK", "HIJ");
+  const TWELVE = groupsOf("ABCD", "EFGK", "HIJL");
+  const stampOf = (n: number) => `2026-12-29T20:0${n}:00.000Z`;
+  const first = stored(TEN, stampOf(1));
+
+  /** Taken off after every row, passed or not: one left standing would hear the next row's line. */
+  let standing: Screen | null = null;
+  const draw = async (element: Parameters<typeof pressable>[0]) => (standing = await pressable(element));
+  afterEach(() => {
+    standing?.close();
+    standing = null;
+  });
+
+  /** The screen as the console draws it: the line over it, the groups, and (until she is done with it) the publish box. */
+  const screenOf = (more: object, box = false) => (
+    <>
+      <PublishedLine />
+      {maker({ canMove: true, eventPublished: true, ...more })}
+      {box && <LaunchConfirm summary={summary} launchOpen={launchOpen} lists={lists} drawn={{ stageId: "s1", launchOpen, lists }} onClose={() => {}} />}
+    </>
+  );
+  const line = (screen: Screen) => screen.box.all().filter((n) => n.nodeType === 1 && "data-published-line" in n.props).map((n) => n.textContent.trim()).join(" | ");
+  const redraw = async (screen: Screen, more: object, box = false) => {
+    screen.show(screenOf(more, box));
+    await act(async () => {});
+  };
+  const pressPublish = (screen: Screen) => screen.press(screen.button(/^\s*Publish to players$/));
+
+  /** Pressed in the box on a tournament not yet published; the server answers, and its redraw says the tournament is published. */
+  async function published(more: object, said: string, after: object = more) {
+    publish.mockResolvedValue({ ok: true, said });
+    const screen = await draw(screenOf({ ...more, eventPublished: false }, true));
+    pressPublish(screen);
+    await act(async () => {});
+    await redraw(screen, after);
+    expect(publish).toHaveBeenCalledTimes(1);
+    expect(line(screen), "CONTROL: the press's own answer").toBe(said);
+    return screen;
+  }
+  /** "Publish this sheet", refused because two have no group. */
+  async function refusedPublish(screen: Screen) {
+    showSheet.mockResolvedValue({ ok: false, error: REFUSED });
+    screen.press(screen.button(/^\s*Publish this sheet$/));
+    screen.press(screen.button(/^\s*Publish the tee sheet$/));
+    await act(async () => {});
+    expect(screen.text(), "CONTROL: refused, and it says why").toContain(REFUSED);
+    showSheet.mockResolvedValue({ ok: true });
+  }
+
+  it.each([
+    ["the line is said, then the redraw arrives", false],
+    ["the redraw arrives, then the line is said", true],
+  ])("CONTROL P1: the press's own redraw brings another sheet and keeps the line: %s", async (_, redrawFirst) => {
+    let answer: (a: { ok: boolean; said: string }) => void = () => {};
+    publish.mockImplementation(() => new Promise((done) => (answer = done)));
+    // Nothing was saved: the draw on the screen is saved first, so the redraw brings its stamp, and the sheet is out.
+    const screen = await draw(screenOf({ eventPublished: false }, true));
+    save.mockResolvedValue({ ok: true });
+    pressPublish(screen);
+    await act(async () => {});
+    expect(publish).toHaveBeenCalledTimes(1);
+    const own = { ...stored(TWELVE, stampOf(2)), published: true };
+    if (redrawFirst) await redraw(screen, own, true);
+    await act(async () => answer({ ok: true, said: OUT }));
+    if (!redrawFirst) await redraw(screen, own, true);
+    expect(line(screen)).toBe(OUT);
+    // And read again, the same: still there.
+    await redraw(screen, own);
+    expect(line(screen)).toBe(OUT);
+  });
+
+  it("CONTROL P2: a move not saved, and a redraw that changes nothing, keep the line and the refusal", async () => {
+    const screen = await published(first, NOT_OUT);
+    await refusedPublish(screen);
+    await redraw(screen, stored(groupsOf("ABCD", "EFG", "HIJ"), stampOf(1)));
+    expect(line(screen)).toBe(NOT_OUT);
+    expect(screen.text()).toContain(REFUSED);
+    screen.fire(screen.find("Move A", (n) => n.getAttribute("aria-label") === "Move zz Player A to"), "onChange", { target: { value: "1" } });
+    await act(async () => {});
+    expect(screen.text(), "CONTROL: the move is on the screen and not stored").toContain("1 change not saved yet.");
+    expect(line(screen)).toBe(NOT_OUT);
+    expect(screen.text()).toContain(REFUSED);
+  });
+
+  it("RED P3: one of the two is given a group: the line goes", async () => {
+    const screen = await published(first, NOT_OUT);
+    await redraw(screen, stored(ELEVEN, stampOf(2)));
+    expect(line(screen), "it still says 2 players have no group").toBe("");
+    expect(screen.text()).toContain(YOURS);
+  });
+
+  it("RED P4: and the refusal under Publish goes with it, and the draft is said to be hers again", async () => {
+    const screen = await published(first, NOT_OUT);
+    await refusedPublish(screen);
+    await redraw(screen, stored(ELEVEN, stampOf(2)));
+    expect(screen.text(), "it still says 2 players have no group").not.toContain(REFUSED);
+    expect(screen.text()).toContain(YOURS);
+  });
+
+  it("RED P5: both are given one, and nothing is published yet: neither is said", async () => {
+    const screen = await published(first, NOT_OUT);
+    await refusedPublish(screen);
+    await redraw(screen, stored(TWELVE, stampOf(2)));
+    expect([line(screen), screen.text().includes(REFUSED)]).toEqual(["", false]);
+  });
+
+  it("RED P6: one of the two is taken out of the week and the sheet is as it was: neither is said", async () => {
+    const screen = await published(first, NOT_OUT);
+    await refusedPublish(screen);
+    await redraw(screen, { ...first, players: field().slice(0, 11) });
+    expect([line(screen), screen.text().includes(REFUSED)]).toEqual(["", false]);
+  });
+
+  it("RED P7: a sheet saved half done, with the same two left out: the line goes", async () => {
+    const screen = await published(first, NOT_OUT);
+    await redraw(screen, stored(groupsOf("BCD", "EFGA", "HIJ"), stampOf(2)));
+    expect(line(screen)).toBe("");
+    expect(screen.text()).toContain(YOURS);
+  });
+
+  it("RED P8: both are given one and the sheet is published: the line goes, and the sheet is the one they have", async () => {
+    const screen = await published(first, NOT_OUT);
+    await redraw(screen, { ...stored(TWELVE, stampOf(2)), published: true });
+    expect(line(screen)).toBe("");
+    expect(screen.text()).toContain(THEIRS);
+  });
+
+  it("RED P9: the tee times went out with the press and are taken back: the line no longer says they are out", async () => {
+    const whole = stored(TWELVE, stampOf(1));
+    const screen = await published(whole, OUT, { ...whole, published: true });
+    await redraw(screen, { ...whole, published: false });
+    expect(line(screen)).toBe("");
+    expect(screen.text()).toContain(YOURS);
+  });
+
+  it("RED P10: another round is opened on the same screen: the line is not said over its sheet", async () => {
+    const screen = await published(first, NOT_OUT);
+    await redraw(screen, { ...stored(TWELVE, stampOf(3)), stageId: "s2", isRound1: false });
+    expect(line(screen)).toBe("");
+  });
+
+  it("RED P11: to another screen and back: it is not said there, and it does not come back", async () => {
+    at.path = "/dashboard";
+    const screen = await draw(<PublishedLine />);
+    act(() => sayPublished("/dashboard", NOT_OUT));
+    expect(line(screen), "CONTROL: said where it was pressed").toBe(NOT_OUT);
+    at.path = "/foursomes";
+    screen.show(<PublishedLine />);
+    await act(async () => {});
+    expect(line(screen), "CONTROL: said on another screen").toBe("");
+    at.path = "/dashboard";
+    screen.show(<PublishedLine />);
+    await act(async () => {});
+    expect(line(screen), "it came back").toBe("");
+  });
+
+  /** The page as Next holds it: one it has, or one still on its way. */
+  type Page = object | Promise<object>;
+  let setPage: (page: Page) => void = () => {};
+  function Router({ first }: { first: object }): ReactElement {
+    const [page, set] = useState<Page>(first);
+    setPage = set;
+    return screenOf(page instanceof Promise ? use(page) : page);
+  }
+  /** As Next answers a press that read the page again: the answer first, then the new page. */
+  const answers = (res: object, page: object) => {
+    let go: () => void = () => {};
+    const answer = new Promise((done) => {
+      let settle: (page: object) => void = () => {};
+      const coming = new Promise<object>((r) => (settle = r));
+      startTransition(() => setPage(coming));
+      go = () => {
+        done(res);
+        void Promise.resolve().then(() => settle(page));
+      };
+    });
+    setTimeout(() => go(), 5);
+    return answer;
+  };
+  const publishSheet = (screen: Screen) => {
+    screen.press(screen.button(/^\s*Publish this sheet$/));
+    screen.press(screen.button(/^\s*Publish the tee sheet$/));
+  };
+
+  it("RED P12: another desk has placed one of the two, and Publish this sheet is refused for the other: it is said, and goes once she is placed", async () => {
+    const screen = await draw(<Router first={first} />);
+    showSheet.mockImplementation(() => answers({ ok: false, error: unplacedRefusal(1) }, stored(ELEVEN, stampOf(2))));
+    publishSheet(screen);
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 40));
+    });
+    expect(showSheet).toHaveBeenCalledTimes(1);
+    expect(screen.text(), "the redraw did not land").toContain("Group 2");
+    expect(screen.text(), "the press was refused and nothing says so").toContain(unplacedRefusal(1));
+    // And the last one placed: it goes.
+    act(() => setPage(stored(TWELVE, stampOf(3))));
+    await act(async () => {});
+    expect(screen.text()).not.toContain("no group.");
+  });
+
+  it("CONTROL P13: refused for five in a group, and then somebody is placed: that is still so, and it stays", async () => {
+    const screen = await draw(<Router first={first} />);
+    showSheet.mockResolvedValue({ ok: false, error: "zz five in Group 1" });
+    publishSheet(screen);
+    await act(async () => {});
+    expect(screen.text()).toContain("zz five in Group 1");
+    act(() => setPage(stored(ELEVEN, stampOf(2))));
+    await act(async () => {});
+    expect(screen.text(), "a refusal that is still so was taken down").toContain("zz five in Group 1");
   });
 });
