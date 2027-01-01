@@ -268,7 +268,8 @@ export function StrokePlayEntry({
   const [groupIdx, setGroupIdx] = useState(casual && teeGroups.length > 0 ? 0 : -1);
   useEffect(() => {
     const i = teeGroups.findIndex((g) => g.playerIds.includes(playerId));
-    if (i !== -1) setGroupIdx(i);
+    // In no group, the pad is this player's alone: left on the last group, the name over it and the scores under it were different people's.
+    if (i !== -1 || !casual) setGroupIdx(i);
     // Only when the player changes: re-running on teeGroups identity would
     // fight an organizer who has deliberately switched to another group.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -278,7 +279,7 @@ export function StrokePlayEntry({
     if (!asked) return;
     choose(asked.playerId);
     const group = teeGroups.findIndex((g) => g.playerIds.includes(asked.playerId));
-    if (group !== -1) setGroupIdx(group);
+    if (group !== -1 || !casual) setGroupIdx(group);
     document.getElementById(`${stageId}-entry-player`)?.focus();
     // Once for each press: a page drawn again with the same press is not another.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -531,12 +532,14 @@ export function StrokePlayEntry({
   const saidNote = notSaved.length > 0 && saveNote.startsWith("Saved.") ? saveNote.slice("Saved.".length).trim() : saveNote;
 
   const player = players.find((p) => p.id === playerId);
-  const kept = useMemo<KeptHole[]>(() => cards[playerId] ?? new Array(holes).fill(null), [cards, playerId, holes]);
+  // An approved card is drawn as the club holds it: this screen's own copy may be from before its last holes and its approval.
+  const drawnFrom = readsOnly ? cardsByPlayer : cards;
+  const kept = useMemo<KeptHole[]>(() => drawnFrom[playerId] ?? new Array(holes).fill(null), [drawnFrom, playerId, holes]);
   const strokes = useMemo(() => figuresOf(kept), [kept]);
   /** The table this round is won on, or null: what the points are counted by, and whether a hole may be picked up. */
   const table = pointsTableOf(scoringBasis, format);
   const shotsOf = (id: string) => Array.from({ length: holes }, (_, i) => shotsByPlayer[id]?.[i] ?? 0);
-  const pickedUpOn = (id: string) => cardPickUps(cards[id] ?? [], table);
+  const pickedUpOn = (id: string) => cardPickUps((id === playerId ? drawnFrom : cards)[id] ?? [], table);
   /** Somebody gave this hole its score, by whichever way in: numbered here, in the handler of the press. */
   const pressed = (id: string, hole: number, value: KeptHole) => {
     pressesOf(id).pressed(hole, value);
@@ -1433,7 +1436,7 @@ export function StrokePlayEntry({
     const far = `${card.played} of ${holes}`;
     const waiting = notSaved.length > 0 && `Not saved yet${notSaved.length > 1 || notSaved[0].id !== playerId ? `: ${notSaved.map((c) => nameOf(c.id)).join(", ")}` : ""}`;
     const isApproved = isCardLocked(cardStatus[playerId] ?? "");
-    const refusal = notReopened?.id === playerId ? notReopened.why : refusalsSaid.length > 0 ? reasonsNotSaved(refusalsSaid.map((r) => ({ who: nameOf(r.id), why: r.why }))).join(" ") : null;
+    const refusal = readsOnly && notReopened?.id === playerId ? notReopened.why : refusalsSaid.length > 0 ? reasonsNotSaved(refusalsSaid.map((r) => ({ who: nameOf(r.id), why: r.why }))).join(" ") : null;
     const yes = () => {
       setNotReopened(null);
       startTransition(async () => {

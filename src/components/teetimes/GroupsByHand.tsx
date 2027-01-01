@@ -1,7 +1,8 @@
 "use client";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useFormatting } from "../CurrencyProvider";
 import { useMessagesDock as useRoomDock, type DockWork } from "../messages-dock";
+import { useJustChanged } from "../room/useJustChanged";
 import { indexLabel } from "@/lib/domain/handicap-label";
 import { startHoleNumber } from "@/lib/domain/hole-number";
 import { usesTwentyFourHourClock } from "@/lib/domain/locale";
@@ -23,7 +24,7 @@ type Answer = { ok: true; sheet: TeeSheet } | { ok: false; says: string };
  * group, add one where all are full, and, once everybody has a group, publish. Nothing above the names moves while a list is open: a
  * tick changes the Dock and nothing else, and after a put the next list opens where the last one stood.
  */
-export function GroupsByHand({ stageId, stored, players, requests, holes, locks, firstHole, publishes, done }: {
+export function GroupsByHand({ stageId, stored, players, requests, holes, locks, firstHole, publishes, done, told, waits }: {
   stageId: string;
   stored: TeeSheet;
   players: Player[];
@@ -36,19 +37,31 @@ export function GroupsByHand({ stageId, stored, players, requests, holes, locks,
   publishes: string;
   /** That press, and its question: `FoursomeMaker`'s own. */
   done: () => DockWork;
+  /** What the club refused, for the screen these stand on ("" once she goes on), and whether a save of hers is not known to be stored. */
+  told: (says: string) => void;
+  waits: (waiting: boolean) => void;
 }) {
   const hour24 = usesTwentyFourHourClock(useFormatting().locale);
   /** The group the names are open under, or null. */
-  const [at, setAt] = useState<number | null>(null);
+  const [opened, setAt] = useState<number | null>(null);
   const [ticks, setTicks] = useState<string[]>([]);
   const [typed, setTyped] = useState("");
   const [openAt, setOpenAt] = useState<number | null>(null);
-  const hand = useHandSheet(stageId, stored, at !== null);
+  const hand = useHandSheet(stageId, stored, opened !== null, told);
+  useEffect(() => {
+    waits(hand.waiting);
+    return () => waits(false);
+  }, [hand.waiting, waits]);
 
   const field = new Set(players.map((p) => p.id));
   const byId = new Map(players.map((p) => [p.id, p]));
   const nameOf = (id: string) => byId.get(id)?.name ?? "";
   const sheet = teeSheetAsPlayed(hand.sheet, field);
+  // A group of hers that was refused is not there to add players to.
+  const at = opened !== null && opened < sheet.groups.length ? opened : null;
+  if (opened !== at) setAt(at);
+  /** Somebody has just come or gone: the next name stands where a second tap falls, and is not taken out by it. */
+  const moved = useJustChanged(sheet.groups.map((g) => g.playerIds.join()).join("|"));
   // As many to a group as the sheet was made for: nobody is asked it again, and it is stored nowhere.
   const size = Math.min(GROUP_MOST, Math.max(2, Math.ceil(players.length / sheet.groups.length)));
   const world: ManualWorld = { field, units: players.map((p) => ({ ids: [p.id], name: p.name })), opponents: [], size, locks };
@@ -96,7 +109,6 @@ export function GroupsByHand({ stageId, stored, players, requests, holes, locks,
     if (!on && inIt(group) + ticked.length >= GROUP_MOST) return hand.setProblem(`${called(sheet, group)} is full. Untick somebody to change who goes.`);
     hand.setProblem("");
     setTicks(on ? ticked.filter((x) => x !== id) : [...ticked, id]);
-    setTyped("");
   };
 
   const work = (): DockWork => {
@@ -146,7 +158,12 @@ export function GroupsByHand({ stageId, stored, players, requests, holes, locks,
                 {name} <span className="text-muted">{`${people.length} of ${GROUP_MOST}`}</span>
               </span>
               {people.length > 0 && !locks[i] && at === null && (
-                <button type="button" className="t-change" aria-expanded={openAt === i} aria-label={`Change ${name}`} onClick={() => setOpenAt(openAt === i ? null : i)}>
+                <button type="button" className="t-change" aria-expanded={openAt === i} aria-label={`Change ${name}`} onClick={() => {
+                  setOpenAt(openAt === i ? null : i);
+                  if (hand.again) return;
+                  hand.setProblem("");
+                  told("");
+                }}>
                   {openAt === i ? "Done" : "Change"}
                 </button>
               )}
@@ -162,7 +179,7 @@ export function GroupsByHand({ stageId, stored, players, requests, holes, locks,
                 {openAt === i && !locks[i] && (
                   <>
                     <MoveTo player={p} sheet={sheet} field={field} locks={locks} nameOf={nameOf} shut={false} onMove={move} />
-                    <button type="button" className="t-change" aria-label={`Take out ${p.name}`} onClick={() => change(takeOut(sheet, [p.id], world))}>
+                    <button type="button" className="t-change" aria-label={`Take out ${p.name}`} aria-disabled={moved || undefined} onClick={() => !moved && change(takeOut(sheet, [p.id], world))}>
                       Take out
                     </button>
                   </>

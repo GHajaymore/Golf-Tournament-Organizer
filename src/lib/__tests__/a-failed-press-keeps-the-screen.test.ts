@@ -258,7 +258,6 @@ const STILL_BARE: Record<string, number> = {
   "src/components/DrawRound.tsx": 1,
   "src/components/EnterButton.tsx": 1,
   "src/components/FlightBoard.tsx": 4,
-  "src/components/FoursomeMaker.tsx": 6,
   "src/components/GolfTermsPicker.tsx": 1,
   "src/components/GroupScoring.tsx": 1,
   "src/components/GroupingControls.tsx": 1,
@@ -293,7 +292,6 @@ const STILL_BARE: Record<string, number> = {
   "src/components/OwnerOffers.tsx": 1,
   "src/components/OwnerPricing.tsx": 1,
   "src/components/PairBuilder.tsx": 2,
-  "src/components/PlaceInGroup.tsx": 1,
   "src/components/PlanBilling.tsx": 2,
   "src/components/PlayCardStep.tsx": 2,
   // Three of the eight are cards sent for the list above the page's own: the queue catches what they throw (`usePendingCard`).
@@ -357,7 +355,7 @@ const STILL_BARE: Record<string, number> = {
   "src/components/rounds/use-round-ctx.tsx": 11,
   "src/components/shell/AccountParts.tsx": 2,
 };
-const STILL_BARE_IN_ALL = 267;
+const STILL_BARE_IN_ALL = 260;
 
 /**
  * Holding a screen a set-up press must never take away: none, ever. Players & scoring's three presses (Save settings through

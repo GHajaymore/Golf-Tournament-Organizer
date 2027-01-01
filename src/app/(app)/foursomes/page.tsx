@@ -457,8 +457,10 @@ export default async function FoursomesPage({
      says where they went (round day-of-field-b-3, phone). The card draws
      nothing when it has nothing to show. */
   const withRoom = savedSheet ? markBegun(groupsWithRoom(savedSheet, new Set(fieldIds)), begun) : [];
-  // In the room only: a round played one by one, with no place in a group still to go, takes one more group after the last.
-  const late = savedSheet && undrawn.length > 0 && replaceMode === "players" && withRoom.every((g) => g.teedOff) ? lateGroup(savedSheet, holes, "") : null;
+  // In the room only: a round played one by one, with no place in a group still to go, takes one more group after the last. Not once a
+  // shotgun has gone: one more group starts when they all did.
+  const shotgunGone = startStyleOf(savedSheet?.startType ?? "") === "shotgun" && Object.keys(begun).length > 0;
+  const late = savedSheet && !shotgunGone && undrawn.length > 0 && replaceMode === "players" && withRoom.every((g) => g.teedOff) ? lateGroup(savedSheet, holes, "") : null;
   const placeEl = (inRoom: boolean) =>
     stage && savedSheet && isStaff ? (
       <PlaceInGroup
@@ -728,7 +730,7 @@ export default async function FoursomesPage({
     })();
     const times = sheetTimes(sheetState);
     // On a sheet nobody has been shown, in a round played one by one, whoever has no group is put in one among the groups themselves.
-    const placedAbove = replaceMode === "players" && teams.length === 0 && !stage.teeSheetPublished && !doors?.save;
+    const placedAbove = replaceMode === "players" && teams.length === 0 && !stage.teeSheetPublished && !doors?.save && Object.keys(begun).length === 0;
     return (
       <TeeTimesScreen
         hint={

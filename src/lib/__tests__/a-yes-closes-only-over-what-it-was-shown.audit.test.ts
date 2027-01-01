@@ -152,6 +152,55 @@ describe("two desks, a closed round and an archived event", () => {
   }, 120_000);
 });
 
+describe("a round played in sides on cards (Golf's ruling 4, 1 Jan 2027)", () => {
+  const FOURTEEN = [...LEVEL.slice(0, 14), null, null, null, null];
+  /** Side 1 whole, side 2 as told, side 3 with nothing: three sides of two, one card each in a shared ball and one a partner otherwise. */
+  async function pairs(format: string, second: (number | null)[], over: Parameters<MoneyEvent["stage"]>[0] = {}) {
+    const e = await club.event({ launchedAt: new Date(), scoreApproval: "players" });
+    const stageId = await e.stage({ format, ...over });
+    const [eve, fay] = [await e.player("Eve", { seed: 5 }), await e.player("Fay", { seed: 6 })];
+    const members = [[e.id.Ann, e.id.Bea], [e.id.Cat, e.id.Dot], [eve, fay]];
+    const sides = await e.sides(stageId, members);
+    const shared = format !== "Four-Ball";
+    for (const owner of shared ? [""] : members[0]) await e.ball(stageId, sides[0], owner, LEVEL);
+    if (second.some((s) => s !== null)) for (const owner of shared ? [""] : members[1].slice(0, 1)) await e.ball(stageId, sides[1], owner, second);
+    await live(e);
+    rooms.on = SHOWN;
+    return { e, stageId, sides, eve, fay };
+  }
+  const NONE = (what = "") => `${TAG} side 3 has no card for Round 1${what}.`;
+  const NO_PLACE = ", so that side will have no place in it";
+
+  for (const format of ["Four-Ball", "Foursomes", "Scramble"]) {
+    it(`${format}, strokes: the side with no card once, never its players, and the side four holes short; the sentence closes it`, async () => {
+      const { stageId } = await pairs(format, FOURTEEN);
+      const question = `${NONE(NO_PLACE)} ${TAG} side 2 has 14 holes in, so that side has no total for Round 1. Close Round 1 anyway?`;
+      expect(await setRoundClosed(stageId, true)).toEqual(asked(question));
+      expect(await closedAt(stageId), "asked, and closed all the same").toBeNull();
+      expect((await setRoundClosed(stageId, true, question)).ok).toBe(true);
+      expect(await closedAt(stageId)).not.toBeNull();
+    }, 120_000);
+  }
+
+  it("Stableford points of a season: no cost is said of the missing side, and a short side's blanks count 0", async () => {
+    const { stageId } = await pairs("Four-Ball", FOURTEEN, { scoringBasis: "stableford" });
+    expect((await setRoundClosed(stageId, true)).error).toBe(`${NONE()} ${TAG} side 2 has 14 holes in, so each hole without a score counts 0 points. Close Round 1 anyway?`);
+  }, 120_000);
+
+  it("a side nobody is left on owes nothing, and with every side whole nothing is asked", async () => {
+    const { stageId, eve, fay } = await pairs("Foursomes", LEVEL);
+    expect((await setRoundClosed(stageId, true)).error, "CONTROL: the missing side is not asked about").toBe(`${NONE(NO_PLACE)} Close Round 1 anyway?`);
+    await prisma.player.updateMany({ where: { id: { in: [eve, fay] } }, data: { status: "withdrawn" } });
+    expect((await setRoundClosed(stageId, true)).ok).toBe(true);
+  }, 120_000);
+
+  it("every room off: no side is in the question", async () => {
+    const { stageId } = await pairs("Scramble", FOURTEEN);
+    rooms.on = new Set();
+    expect((await setRoundClosed(stageId, true)).ok).toBe(true);
+  }, 120_000);
+});
+
 describe("who owes a card, and what its absence costs", () => {
   it("not somebody marked out for the week, nor one who has withdrawn; four or more are counted", async () => {
     const { e, stageId, id } = await medal(["Eve", "Fay", "Gus", "Hal"], ["Ann", "Bea"], { attendanceMode: "opt-out" });

@@ -35,9 +35,11 @@ const sheet = (groups: string[], savedAt = STAMP, byHand: string[] = []): TeeShe
   groups: groups.map((ids, i) => ({ name: `Group ${i + 1}`, startHole: 1, time: `8:${i}0 AM`, playerIds: ids.split("") })),
   byHand,
 });
+const told = vi.fn();
+const waits = vi.fn();
 const room = (stored: TeeSheet, n = 8, locks: Record<number, string> = {}) => (
   <TeeTimesRoom round="Round 1" state="Not shown" next={{ line: null, press: null }}>
-    <GroupsByHand stageId="s1" stored={stored} players={field(n)} requests={[["B", "F"]]} holes={18} locks={locks} firstHole={1} publishes="Publish zz" done={() => ({ press: { label: "Publish zz", onPress: () => {} } })} />
+    <GroupsByHand stageId="s1" stored={stored} players={field(n)} requests={[["B", "F"]]} holes={18} locks={locks} firstHole={1} publishes="Publish zz" done={() => ({ press: { label: "Publish zz", onPress: () => {} } })} told={told} waits={waits} />
   </TeeTimesRoom>
 );
 
@@ -98,8 +100,12 @@ const choose = async (name: string, value: string) => {
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   vi.stubGlobal("scrollBy", scrolled);
+  // A door drawn by `next/link` reads it.
+  vi.stubGlobal("self", globalThis);
   scrolled.mockClear();
   refresh.mockClear();
+  told.mockClear();
+  waits.mockClear();
   stands = [];
   theClubAnswers(ALL_WELL);
   save.mockReset();
@@ -163,6 +169,14 @@ describe("putting players in", () => {
     expect(ticked(), "the one she asked for was ticked for her").toBe(1);
   });
 
+  it("a tick made from a search leaves the list as she searched it, so a second tap is on the same name", async () => {
+    await draw(room(sheet(["", ""])));
+    await press(foot("Add players to 8:00 AM"));
+    on.fire(on.find("the search", (n) => n.nodeName === "INPUT" && n.props.type === "search"), "onChange", { target: { value: "gil" } });
+    tick("Gil");
+    expect(offered()).toEqual(["Gil"]);
+  });
+
   it("nine for two groups of four: with both full the one press is another group, ten minutes on", async () => {
     await draw(room(sheet(["ABCD", "EFGH"]), 9));
     await press(foot("Add a group at 8:20 AM"));
@@ -207,6 +221,18 @@ describe("changing who is where", () => {
     await press(on.button("Take out zz Ann"));
     expect(sent(0)).toMatchObject({ groups: ["BCD", "EFGH"], byHand: "B" });
     expect(dock().textContent).toContain("place 1 player on the tee sheet.");
+  });
+
+  it("two taps on Take out take out one: the next name has moved up under the finger", async () => {
+    await draw(room(sheet(["ABCD", "EFGH"])));
+    await press(on.button("Change Group 1"));
+    await press(on.button("Take out zz Ann"));
+    tap(on.button("Take out zz Bo"));
+    await settle();
+    expect(inside(1)).toBe("BCD");
+    await act(async () => void (await vi.advanceTimersByTimeAsync(NEW_ACT_MS + 50)));
+    await press(on.button("Take out zz Bo"));
+    expect(inside(1), "CONTROL: a second later it is taken").toBe("CD");
   });
 });
 
@@ -253,6 +279,31 @@ describe("the saves", () => {
     expect([inside(1), inside(2)]).toEqual(["EFGH", ""]);
     expect(dock().textContent).toContain(CHANGED);
     expect(save).toHaveBeenCalledTimes(1);
+    expect(told, "the screen is not told, and these groups go where the other desk published").toHaveBeenLastCalledWith(CHANGED);
+  });
+
+  it("a group she added is refused while she adds players to it: the list closes, and the screen stands", async () => {
+    await draw(room(sheet(["ABCD", "EFGH"]), 9));
+    await press(foot("Add a group at 8:20 AM"));
+    await put("Add players to 8:20 AM");
+    expect(offered(), "CONTROL: the list is open").toEqual(["Ivy"]);
+    await act(async () => answer({ ok: false, error: CHANGED }));
+    await settle();
+    expect(offered()).toEqual([]);
+    expect(inside(2)).toBe("EFGH");
+  });
+
+  it("with everybody in a group, a refusal goes with her next press, and the sheet can be published", async () => {
+    await draw(room(sheet(["ABCD", "EFGH"])));
+    await press(on.button("Change Group 1"));
+    await choose("Ann", "s:F");
+    await act(async () => answer({ ok: false, error: CHANGED }));
+    await again(room(sheet(["ABCD", "EFGH"], THEIRS)));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(NEW_ACT_MS + 50)));
+    expect(foot("Publish zz").props["aria-disabled"], "CONTROL: it is read first").toBe(true);
+    await press(on.button("Change Group 1"));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(NEW_ACT_MS + 50)));
+    expect(foot("Publish zz").props["aria-disabled"]).toBeUndefined();
   });
 
   it("another desk's sheet arrives while her list is open: nothing moves under her finger until Done", async () => {
@@ -281,6 +332,16 @@ describe("By hand, where it is offered", () => {
     await press(byHand()[0]);
     await press(foot("Make empty groups"));
     expect(sent(0)).toMatchObject({ groups: ["", ""], times: ["8:00 AM", "8:10 AM"], publish: false });
+  });
+
+  it("a drawn sheet with one late entry put in by hand keeps its own changes; one begun by hand is made by hand to the end", async () => {
+    const drawn = sheet(["ABCD", "EFGH"]);
+    const made = () => there((n) => (n.getAttribute("class") ?? "").includes("t-hand")).length;
+    await draw(inRoom({ savedGroups: drawn.groups, savedStart: "tee", savedAt: STAMP, savedByHand: ["H"] }));
+    expect(made()).toBe(0);
+    on.close();
+    await draw(inRoom({ savedGroups: drawn.groups, savedStart: "tee", savedAt: STAMP, savedByHand: [..."ABCDEFGH"] }));
+    expect(made()).toBe(1);
   });
 
   it("not on today's screen, not for a round of sides, and not once players have the sheet", async () => {

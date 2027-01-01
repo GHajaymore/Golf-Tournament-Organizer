@@ -184,7 +184,8 @@ export function CutReadyCard({
         {owed ? "gives" : `marks ${feederName} finished and gives`} {nextName} cards to those going through.
       </p>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-        {door.moved && waiting.length === 0 ? (
+        {/* A cut owed after its round was closed is made here in either look: there is no round left to close on Score entry. */}
+        {door.moved && !owed && waiting.length === 0 ? (
           <Link href={door.href} className="btn btn-name btn-secondary" style={{ minHeight: 48 }}>
             Close {feederName} on Score entry <Icon name="arrow-right" />
           </Link>
@@ -195,7 +196,7 @@ export function CutReadyCard({
             label="Approve the cut"
             title={`Approve the cut after ${feederName}`}
             confirmLabel="Make the cut"
-            note={`${through} go through to ${nextName}. You can re-open ${feederName} on Rounds & formats to correct a card.`}
+            note={`${through} go through to ${nextName}. You can re-open ${feederName} on ${door.moved ? "Score entry" : "Rounds & formats"} to correct a card.`}
             disabled={pending || waiting.length > 0 || !!asking}
             onConfirm={() => close()}
             style={{ minHeight: 44 }}

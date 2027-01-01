@@ -6,7 +6,7 @@ import { assertEventWritable } from "@/lib/services/club-archive";
 import { prisma } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import { boardChanged } from "@/lib/services/board-refresh";
-import { GROUP_MOST, groupSizeRefusal, groupsWithRoom, parseTeeSheet, placeInGroup, sameSheet, undrawnOn, validateTeeSheet, type TeeSheet } from "@/lib/domain/tee-sheet";
+import { GROUP_MOST, groupSizeRefusal, groupsWithRoom, parseTeeSheet, placeInGroup, sameSheet, teeSheetAsPlayed, undrawnOn, validateTeeSheet, type TeeSheet } from "@/lib/domain/tee-sheet";
 import { lateGroup } from "@/lib/domain/late-group";
 import { sideSplitRefusal } from "@/lib/domain/tee-sheet-manual";
 import { applyMoves, GROUPS_NOTE, moveKindsOf, moveModeOf, nowhereToPut, settleSheet, SIDES_NOTE, storedSheetToShow, type SheetMove, type SheetToShow } from "@/lib/domain/tee-sheet-moves";
@@ -194,7 +194,9 @@ async function hideSheet(eventId: string, stageId: string, draft: { json: string
         if (was) {
           const locks = await slotLocksFor(eventId, stageId, was, tx);
           const stays = now?.teeSheetPublished ? shownSheetStays(locks) : null;
-          const kept = draft ? startedGroupsRefusal(was, draft.sheet, locks) : null;
+          // Somebody who has left the field is in no draft, and their group is as it was without them.
+          const field = draft && (await sheetFieldFor(eventId, stageId, tx)).ids;
+          const kept = draft && field ? startedGroupsRefusal(teeSheetAsPlayed(was, field), teeSheetAsPlayed(draft.sheet, field), locks) : null;
           const refused = stays ?? kept;
           if (refused) return { ok: false, error: refused };
         }
@@ -501,7 +503,7 @@ export async function placeInTeeGroup(
     if (moveModeOf(stage) !== "players") return { ok: false, error: "Choose a group." };
     const begun = await slotLocksFor(session.eventId, stageId, sheet);
     const place = groupsWithRoom(sheet, field).find((g) => !(g.index in begun));
-    if (place) return { ok: false, error: `${place.name} has a place. Choose that group.` };
+    if (place) return await lookAgain(`${place.name} has a place. Choose that group.`);
     const late = lateGroup(sheet, holesPlayed(stage.holes), newAt);
     if (!late.ok) return { ok: false, error: late.says };
     over = { ...sheet, groups: [...sheet.groups, late.group] };
