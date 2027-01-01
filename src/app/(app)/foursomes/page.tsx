@@ -65,10 +65,11 @@ import { tracksPerRound, type AttendanceMode } from "@/lib/domain/attendance";
 import { replaceWorldFor } from "@/lib/services/tee-sheet-replace";
 import { TEAM_SESSION, cupBoard } from "@/lib/services/cup";
 import { sheetCutRefusal, sheetFieldFor } from "@/lib/services/sheet-field";
-import { parseTeeSheet, teeSheetDrift, driftSentence, groupsWithRoom, markBegun, undrawnOn } from "@/lib/domain/tee-sheet";
+import { parseTeeSheet, teeSheetDrift, driftSentence, groupsWithRoom, markBegun, undrawnOn, startStyleOf } from "@/lib/domain/tee-sheet";
 import { PlaceInGroup } from "@/components/PlaceInGroup";
 import { slotLocksFor } from "@/lib/services/tee-sheet-locks";
 import { moveModeOf } from "@/lib/domain/tee-sheet-moves";
+import { lateGroup } from "@/lib/domain/late-group";
 import { teeSheetDoorsFor } from "@/lib/services/tee-sheet-change";
 import { strokeCutField, strokeCutOutcomeOf, cutTieRefusal } from "@/lib/services/stroke-cut";
 import { cutFeederOf, cutIsMadeByTheDraw, tableCutGivesCards } from "@/lib/domain/cut-ready";
@@ -455,14 +456,18 @@ export default async function FoursomesPage({
      refresh after placing the LAST player must not take away the line that
      says where they went (round day-of-field-b-3, phone). The card draws
      nothing when it has nothing to show. */
-  const placeEl =
+  const withRoom = savedSheet ? markBegun(groupsWithRoom(savedSheet, new Set(fieldIds)), begun) : [];
+  // In the room only: a round played one by one, with no place in a group still to go, takes one more group after the last.
+  const late = savedSheet && undrawn.length > 0 && replaceMode === "players" && withRoom.every((g) => g.teedOff) ? lateGroup(savedSheet, holes, "") : null;
+  const placeEl = (inRoom: boolean) =>
     stage && savedSheet && isStaff ? (
       <PlaceInGroup
         stageId={stage.id}
         undrawn={undrawn.map((id) => ({ id, name: nameOf.get(id) ?? "" }))}
-        groups={markBegun(groupsWithRoom(savedSheet, new Set(fieldIds)), begun)}
+        groups={withRoom}
         door={placeDoor}
         firstHole={firstHole}
+        late={inRoom && late?.ok ? { time: late.group.time, startHole: late.group.startHole, asksTime: startStyleOf(savedSheet.startType) !== "shotgun" } : null}
       />
     ) : null;
 
@@ -806,7 +811,7 @@ export default async function FoursomesPage({
             node: (
               <>
                 {driftEl}
-                {!placedAbove && placeEl}
+                {!placedAbove && placeEl(true)}
                 <p className="text-muted" style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>
                   The start and the tee times are set in the groups above; a late entry is put in a group here.
                 </p>
@@ -837,7 +842,7 @@ export default async function FoursomesPage({
       {weekFieldEl}
       <CutWaitingCard text={cutWaiting} onTie={!cutByTable} />
       {driftEl}
-      {placeEl}
+      {placeEl(false)}
       {pairingEl}
       {makerEl(true)}
       {printEl}

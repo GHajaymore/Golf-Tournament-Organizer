@@ -191,6 +191,44 @@ describe("Put in group: one named player, one group with room", () => {
     expect(await placeInTeeGroup("", ids.lee, 0)).toEqual({ ok: false, error: "Choose a player and a group." });
   });
 
+  it("EVERY GROUP FULL: one more after the last, at the sheet's own interval, with the word that they are alone; never while a group has a place, never at a time gone", async () => {
+    await as(assistantId, medal);
+    const was = await prisma.stage.findUniqueOrThrow({ where: { id: stageId }, select: { teeSheet: true, playedOn: true } });
+    const before = await groups();
+    const zed = await player(medal, "zed", 20);
+    try {
+      // Four and four. Not a time of the sheet's: refused, and nothing is written.
+      expect(await placeInTeeGroup(stageId, zed, null, "8.30")).toEqual({ ok: false, error: "Choose a group." });
+      expect(await placeInTeeGroup(stageId, zed, null, "08:10")).toEqual({ ok: false, error: "Choose a time after 8:10 AM, when the last group goes off." });
+      expect(await groups()).toEqual(before);
+
+      // Gus leaves: Group 2 has a place, so he goes there and nobody starts a group.
+      await prisma.player.update({ where: { id: ids.gus }, data: { status: "withdrawn" } });
+      expect(await placeInTeeGroup(stageId, zed, null)).toEqual({ ok: false, error: "Group 2 has a place. Choose that group." });
+      await prisma.player.update({ where: { id: ids.gus }, data: { status: "confirmed" } });
+
+      // The round was yesterday at the club: every time on it has gone, the new one too.
+      await prisma.stage.update({ where: { id: stageId }, data: { playedOn: clubDayFrom(-1) } });
+      expect(await placeInTeeGroup(stageId, zed, null)).toEqual({ ok: false, error: "8:20 AM has gone. Choose a later time." });
+      await prisma.stage.update({ where: { id: stageId }, data: { playedOn: was.playedOn } });
+      expect(await groups()).toEqual(before);
+
+      const res = await placeInTeeGroup(stageId, zed, null);
+      expect(res.ok).toBe(true);
+      expect(res.said).toContain(`${TAG} zed is in Group 3, off at 8:20 AM. ${TAG} zed is alone in this group. Move somebody in to play with them.`);
+      expect(res.said, "only the one player's time is new").toContain("1 player’s time changed");
+      expect(await groups()).toEqual([...before, { name: "Group 3", startHole: 1, time: "8:20 AM", playerIds: [zed] }]);
+      expect((await prisma.stage.findUniqueOrThrow({ where: { id: stageId }, select: { teeSheetPublished: true } })).teeSheetPublished).toBe(true);
+      // Pressed again, its answer lost: no second group.
+      expect((await placeInTeeGroup(stageId, zed, null)).ok).toBe(false);
+      expect(await groups()).toHaveLength(3);
+    } finally {
+      await prisma.player.update({ where: { id: ids.gus }, data: { status: "confirmed" } });
+      await prisma.stage.update({ where: { id: stageId }, data: was });
+      await prisma.player.delete({ where: { id: zed } });
+    }
+  });
+
   it("a player already drawn is told to re-draw, not moved", async () => {
     await as(assistantId, medal);
     // Room made in Group 2 for the check: Group 1's player is still not moved there.

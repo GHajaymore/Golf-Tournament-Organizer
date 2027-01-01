@@ -2,8 +2,10 @@
 import { useState, useTransition } from "react";
 import { placeInTeeGroup } from "@/app/actions/tee-sheet";
 import { startHoleNumber } from "@/lib/domain/hole-number";
-import { teedOffCaution, type GroupWithRoom } from "@/lib/domain/tee-sheet";
+import { minutesOfTeeTime, teedOffCaution, type GroupWithRoom } from "@/lib/domain/tee-sheet";
 import { Icon } from "./Icon";
+
+const NEW = "new";
 
 /**
  * PUT IN A GROUP — one named player, one group with room (day-of field
@@ -31,6 +33,7 @@ export function PlaceInGroup({
   groups,
   door,
   firstHole = 1,
+  late = null,
 }: {
   stageId: string;
   /** In the round's field, on no group of the saved sheet. */
@@ -41,8 +44,13 @@ export function PlaceInGroup({
   door: string | null;
   /** The course's number for the card's first hole — 10 on a back nine. */
   firstHole?: number;
+  /** One more group after the last, where no group still to go has a place (`lateGroup`); its time is asked unless it is a shotgun's. */
+  late?: { time: string; startHole: number; asksTime: boolean } | null;
 }) {
   const [choice, setChoice] = useState<Record<string, string>>({});
+  const next = late ? (minutesOfTeeTime(late.time) ?? 0) : 0;
+  const [lateAt, setLateAt] = useState<string | null>(null);
+  const at = lateAt ?? `${String(Math.floor(next / 60)).padStart(2, "0")}:${String(next % 60).padStart(2, "0")}`;
   const [said, setSaid] = useState("");
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
@@ -61,11 +69,13 @@ export function PlaceInGroup({
 
   const put = (p: { id: string; name: string }) => {
     const g = chosen(p.id);
-    if (!g) return;
+    const isNew = !!late && choice[p.id] === NEW;
+    if (!g && !isNew) return;
     startTransition(async () => {
-      const res = await placeInTeeGroup(stageId, p.id, g.index);
+      const res = await (g ? placeInTeeGroup(stageId, p.id, g.index) : placeInTeeGroup(stageId, p.id, null, late?.asksTime ? at : ""));
       if (res.ok) {
         setError("");
+        setLateAt(null);
         setSaid(res.said ?? "");
       } else {
         setSaid("");
@@ -95,12 +105,12 @@ export function PlaceInGroup({
           </ul>
           <p className="text-muted" style={{ margin: 0, fontSize: 13 }}>{door}</p>
         </>
-      ) : groups.length === 0 ? (
+      ) : groups.length === 0 && !late ? (
         <p style={{ margin: 0, fontSize: 13 }}>Every group is full. Re-draw the sheet to make room.</p>
       ) : (
         <>
           <p className="text-muted" style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>
-            Put each one in a group with room. Nobody else moves and no time changes.
+            {late ? "No group still to go has a place. A new group goes off after the last. Nobody else moves and no time changes." : "Put each one in a group with room. Nobody else moves and no time changes."}
           </p>
           <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 6 }}>
             {undrawn.map((p) => {
@@ -117,17 +127,21 @@ export function PlaceInGroup({
                     onChange={(e) => setChoice((c) => ({ ...c, [p.id]: e.target.value }))}
                   >
                     <option value="">Choose a group</option>
+                    {late && <option value={NEW}>{`New group · ${late.time} · hole ${startHoleNumber(late.startHole, firstHole)}`}</option>}
                     {groups.map((x) => (
                       <option key={x.index} value={String(x.index)}>
                         {label(x)}
                       </option>
                     ))}
                   </select>
+                  {late?.asksTime && choice[p.id] === NEW && (
+                    <input type="time" className="input" aria-label="Time of the new group" style={{ flex: "0 1 130px", minWidth: 0, minHeight: 44 }} value={at} disabled={pending} onChange={(e) => setLateAt(e.target.value)} />
+                  )}
                   <button
                     type="button"
                     className="btn btn-secondary"
                     style={{ minHeight: 44, fontSize: 13 }}
-                    disabled={pending || !g}
+                    disabled={pending || (!g && !(late && at && choice[p.id] === NEW))}
                     onClick={() => put(p)}
                   >
                     Put in group

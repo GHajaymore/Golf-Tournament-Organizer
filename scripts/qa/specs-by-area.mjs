@@ -278,13 +278,15 @@ export const AREAS = {
   },
   "tee-sheet": {
     name: "The tee sheet",
-    paths: ["src/app/(app)/foursomes/", "src/components/FoursomeMaker.tsx", "src/components/PairingRequests.tsx", "src/components/PlaceInGroup.tsx", "src/app/actions/tee-sheet.ts", "src/lib/domain/tee-sheet-manual.ts", "src/lib/services/tee-sheet-locks.ts", "src/components/ReplacePlayer.tsx", "src/lib/domain/tee-sheet-replace.ts", "src/lib/services/tee-sheet-replace.ts", "src/components/teetimes/", "src/lib/domain/find-a-player.ts"],
+    paths: ["src/app/(app)/foursomes/", "src/components/FoursomeMaker.tsx", "src/components/PairingRequests.tsx", "src/components/PlaceInGroup.tsx", "src/app/actions/tee-sheet.ts", "src/lib/domain/tee-sheet-manual.ts", "src/lib/domain/late-group.ts", "src/lib/services/tee-sheet-locks.ts", "src/components/ReplacePlayer.tsx", "src/lib/domain/tee-sheet-replace.ts", "src/lib/services/tee-sheet-replace.ts", "src/components/teetimes/", "src/lib/domain/find-a-player.ts"],
     specs: [
       "e2e/organizer-teesheet.spec.ts",
       // UX-2: the room's hint, "How this works" and the hint going once the draw is saved (also takes the pictures).
       "e2e/room-hint-how-this-works.spec.ts",
       // Find a player on Tee times & draw, as the starter on a phone (R9a): four of its seven states.
       "e2e/find-a-player.spec.ts",
+      // Groups made by hand in the Tee times room, a swap, a lost signal, and a late entry who starts a group.
+      "e2e/groups-by-hand.spec.ts",
       "e2e/play-with.spec.ts",
       // Day-of field changes (PR B): put one late entry in a group with room, DNS, the late-entry cutoff.
       "e2e/day-of-tee-sheet.spec.ts",

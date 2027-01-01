@@ -6,7 +6,8 @@ import { assertEventWritable } from "@/lib/services/club-archive";
 import { prisma } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import { boardChanged } from "@/lib/services/board-refresh";
-import { GROUP_MOST, groupSizeRefusal, parseTeeSheet, placeInGroup, sameSheet, undrawnOn, validateTeeSheet, type TeeSheet } from "@/lib/domain/tee-sheet";
+import { GROUP_MOST, groupSizeRefusal, groupsWithRoom, parseTeeSheet, placeInGroup, sameSheet, undrawnOn, validateTeeSheet, type TeeSheet } from "@/lib/domain/tee-sheet";
+import { lateGroup } from "@/lib/domain/late-group";
 import { sideSplitRefusal } from "@/lib/domain/tee-sheet-manual";
 import { applyMoves, GROUPS_NOTE, moveKindsOf, moveModeOf, nowhereToPut, settleSheet, SIDES_NOTE, storedSheetToShow, type SheetMove, type SheetToShow } from "@/lib/domain/tee-sheet-moves";
 import { mustHaveAGroup, sheetCutRefusal, sheetFieldFor } from "@/lib/services/sheet-field";
@@ -463,13 +464,14 @@ export async function setTeeSheetPublished(stageId: string, wanted: boolean): Pr
 export async function placeInTeeGroup(
   stageId: string,
   playerId: string,
-  groupIndex: number,
+  groupIndex: number | null,
+  newAt: string = "",
 ): Promise<TeeSheetResult & { said?: string }> {
   const session = await requireStaffSession();
   if (typeof stageId !== "string" || !stageId || typeof playerId !== "string" || !playerId) {
     return { ok: false, error: "Choose a player and a group." };
   }
-  if (typeof groupIndex !== "number" || !Number.isInteger(groupIndex) || groupIndex < 0) {
+  if (groupIndex === null ? typeof newAt !== "string" || !/^(\d\d:\d\d)?$/.test(newAt) : typeof groupIndex !== "number" || !Number.isInteger(groupIndex) || groupIndex < 0) {
     return { ok: false, error: "Choose a group." };
   }
   const verdict = await teeSheetVerdictFor(session.eventId, stageId, { kind: "place" });
@@ -477,7 +479,7 @@ export async function placeInTeeGroup(
 
   const stage = await prisma.stage.findFirst({
     where: { id: stageId, eventId: session.eventId },
-    select: { id: true, teeSheet: true, teeSheetPublished: true, teeGroupsWas: true },
+    select: { id: true, teeSheet: true, teeSheetPublished: true, teeGroupsWas: true, type: true, format: true, holes: true },
   });
   if (!stage) return { ok: false, error: "That round isn't in this tournament." };
   const sheet = parseTeeSheet(stage.teeSheet ?? "");
@@ -493,7 +495,21 @@ export async function placeInTeeGroup(
   // in a league, and those who made the cut once one has been made.
   const field = (await sheetFieldFor(session.eventId, stageId)).ids;
 
-  const placed = placeInGroup(sheet, player.id, groupIndex, field);
+  // No group named: one more, after the last, and only where no group still to go has a place (`lateGroup`).
+  let over = sheet;
+  if (groupIndex === null) {
+    if (moveModeOf(stage) !== "players") return { ok: false, error: "Choose a group." };
+    const begun = await slotLocksFor(session.eventId, stageId, sheet);
+    const place = groupsWithRoom(sheet, field).find((g) => !(g.index in begun));
+    if (place) return { ok: false, error: `${place.name} has a place. Choose that group.` };
+    const late = lateGroup(sheet, holesPlayed(stage.holes), newAt);
+    if (!late.ok) return { ok: false, error: late.says };
+    over = { ...sheet, groups: [...sheet.groups, late.group] };
+    const gone = await slotLocksFor(session.eventId, stageId, { ...over, groups: over.groups.map((g) => (g === late.group ? { ...g, playerIds: [player.id] } : g)) });
+    if (sheet.groups.length in gone) return { ok: false, error: `${late.group.time} has gone. Choose a later time.` };
+  }
+
+  const placed = placeInGroup(over, player.id, groupIndex ?? sheet.groups.length, field);
   if (!placed.ok) return { ok: false, error: placed.says };
   const next: TeeSheet = { ...placed.sheet, savedAt: new Date().toISOString() };
 
@@ -529,7 +545,9 @@ export async function placeInTeeGroup(
   const warning = await afterTeeSheetChange(session.eventId, verdict, { label: await labelOf(session.eventId, stageId), stageId }, { previous: sheet, next });
   await refresh();
   const when = placed.group.time ? `, off at ${placed.group.time}` : "";
-  return { ok: true, said: `${player.name} is in ${placed.group.name || "the group"}${when}.${warning ? ` ${warning}` : ""}` };
+  // A player needs a marker (Rule 3.3b): said, never refused.
+  const alone = groupIndex === null ? ` ${player.name} is alone in this group. Move somebody in to play with them.` : "";
+  return { ok: true, said: `${player.name} is in ${placed.group.name || "the group"}${when}.${alone}${warning ? ` ${warning}` : ""}` };
 }
 
 /** The most moves one Save carries: a draft is a few taps, never a re-draw. */
