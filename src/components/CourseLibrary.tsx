@@ -6,6 +6,7 @@ import { screenName } from "@/lib/nav";
 import { bringIntoView } from "@/lib/bring-into-view";
 import { Fragment, useRef, useState, useTransition, type ReactNode } from "react";
 import { useHeldRows } from "./room/useHeldRows";
+import { NEW_ACT_MS } from "./room/useJustChanged";
 import type { DockPress } from "./room/Dock";
 import { inWords, mayHaveGoneThrough, type PressFailure } from "@/lib/press-in-words";
 import { TeeEditor, PlaysExplainer } from "./TeeEditor";
@@ -253,6 +254,7 @@ export function CourseLibrary({
   /** The room only: the course whose line is open, the card this desk has just verified, and a line asked for over an unsaved form. */
   const [openId, setOpenId] = useState<string | null>(opened?.id ?? null);
   const [verifiedHere, setVerifiedHere] = useState<string | null>(null);
+  const verifiedAt = useRef(0);
   const [blocked, setBlocked] = useState(false);
   /** What a press that threw says: the club's own screen needs no event open, the event's does. */
   const lost = { anyEventOpen: !eventPick };
@@ -813,13 +815,17 @@ export function CourseLibrary({
     setSourceScored(null);
     setOpenId(openId === id ? null : id);
   };
-  const verify = (c: ClubCourse, on: boolean) =>
+  const verify = (c: ClubCourse, on: boolean) => {
+    // Today's screen, where Unverify comes under the finger that verified: a second tap takes nothing for a second. The room has no such place.
+    if (!room && !on && verifiedHere === c.id && Date.now() - verifiedAt.current < NEW_ACT_MS) return;
     startTransition(async () => {
       setError("");
       const res = await inWords(() => (on ? verifyCourseCard(c.id) : unverifyCourseCard(c.id)), lost);
       if (!res.ok) return setError(res.error ?? "Couldn't change the card's status.");
+      verifiedAt.current = Date.now();
       setVerifiedHere(on ? c.id : null);
     });
+  };
   /** ONE COURSE, OPEN (page 84): its tees, its card, then the presses; Remove last and alone, and not drawn while the directory's answer stands over it. */
   const openCourse = (c: ClubCourse) => {
     if (editing === c.id) return formBox;

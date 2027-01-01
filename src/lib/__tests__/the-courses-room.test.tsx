@@ -170,14 +170,15 @@ describe("what could move under a finger (section 6)", () => {
     expect(doorsKnocked().at(-1)).toBe("unverifyCourseCard");
   });
 
-  it("CONTROL, today's screen: the same place holds Unverify once the card is verified", async () => {
+  it("today's screen: the same place holds Unverify once the card is verified, and a tap on it within a second takes no check off", async () => {
     const today = (courses: ClubCourse[]) => <CourseLibrary eventPick courses={courses} canEdit />;
     await draw(today([HEATH]));
     await press(button("Verify card"));
     expect(doorsKnocked()).toEqual(["verifyCourseCard"]);
     on.show(today([{ ...HEATH, verified: true, verifiedBy: "zz Wren" }]));
     await answered();
-    expect(button("Unverify")).toBeDefined();
+    await press(button("Unverify"));
+    expect(doorsKnocked(), "the second tap took the check off").toEqual(["verifyCourseCard"]);
     expect(there((n) => n.hasAttribute("data-dock")), "today's screen has no Dock").toHaveLength(0);
   });
 
