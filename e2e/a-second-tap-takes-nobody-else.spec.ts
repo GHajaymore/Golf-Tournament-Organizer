@@ -2,7 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 import { test, expect } from "./coverage";
 import { live } from "./live";
 import { pressSettled } from "./press-settled";
-import { prisma, makeClub, makeEvent, dropClub, dayIn, memberSession, returnCard, signIn, signInWith, type Club } from "./rounds-fixture";
+import { prisma, makeClub, makeEvent, dropClub, dayIn, memberSession, returnCard, signIn, signInWith, CARD_PARS, type Club } from "./rounds-fixture";
 import { openSettingsTab } from "./settings-tabs";
 
 /**
@@ -17,7 +17,8 @@ import { openSettingsTab } from "./settings-tabs";
  * One table, one walk. Each row is a screen with THREE people on it and one press beside each:
  *
  *   the first one's press is tapped, and the same spot again 250 ms later        → the club holds ONE: the one that was tapped
- *   the same, with the second tap 250 ms after the line has LEFT the spot        → still that one, and nobody else
+ *   the same, the club's answer held back 1.5 s, the second tap 250 ms after
+ *   the line has LEFT the spot (a true repeat of a slow press)                   → still that one, and nobody else
  *   and the same spot a second after that, when it is read and meant             → the one standing there now, as it should
  *
  * The rows, worst first (the whole class and its grades are in the sweep's table):
@@ -37,14 +38,20 @@ import { openSettingsTab } from "./settings-tabs";
  * many secretaries hold an iPhone.
  *
  * Each try is written on the test: what each tap came down on, and what the club holds after it.
+ *
+ * THE OTHER WAY ROUND, after the table: taps that are quick and MEANT must all be stored. Two keys of a player's score pad
+ * 200 ms apart, and "Remove member" pressed by the keyboard at once after the bin has asked (a key is never held).
  */
 
-test.use({ storageState: { cookies: [], origins: [] } });
+// A save's answer is held back here: the service worker is kept out of its way.
+test.use({ storageState: { cookies: [], origins: [] }, serviceWorkers: "block" });
 
 /** ms between the first tap and the second. */
 const GAP_MS = 250;
 /** Later than this and the second tap was no double tap: the machine was slow, and the row says nothing. */
 const STILL_A_DOUBLE_TAP_MS = 450;
+/** How long the club's answer to a save is held back in the walk's second part: a slow press, as on a course. */
+const ANSWER_HELD_MS = 1_500;
 
 type Made = {
   /** The tournament whose screens these are. */
@@ -349,7 +356,7 @@ const ROWS: Row[] = [
       const { timeZone } = await prisma.organization.findUniqueOrThrow({ where: { id: club.orgId }, select: { timeZone: true } });
       const m = await makeEvent(club, "Cards", {
         status: "live",
-        stages: [{ format: "Individual Stroke Play", scoringBasis: "gross", playedOn: dayIn(timeZone ?? "") }],
+        stages: [{ format: "Individual Stroke Play", scoringBasis: "gross", playedOn: dayIn(timeZone) }],
         players: 3,
         event: { launchedAt: new Date() },
       });
@@ -454,6 +461,17 @@ async function arrive(page: Page, m: Made): Promise<number> {
   return shown;
 }
 
+/** From now on the club's answer to every save of this page reaches it late. Let go with `unrouteAll`. */
+async function holdAnswers(page: Page) {
+  await page.route("**/*", async (route) => {
+    const req = route.request();
+    if (req.method() !== "POST" || !req.headers()["next-action"]) return route.fallback();
+    const response = await route.fetch();
+    await new Promise<void>((ok) => setTimeout(ok, ANSWER_HELD_MS));
+    await route.fulfill({ response });
+  });
+}
+
 /** Resolves when something else stands on the spot the last tap came down on. */
 const spotChanged = (page: Page, at: { x: number; y: number }) =>
   page.waitForFunction(
@@ -514,7 +532,7 @@ for (const row of ROWS) {
       expect.soft(held, `a double tap on one press stored ${row.stores} for somebody who was not tapped, or for nobody: ${said}`).toEqual(row.yes ? [] : [first]);
     }
 
-    // 2. A slow answer: the second tap comes 250 ms after the line has gone from under the finger.
+    // 2. A slow answer, held back 1.5 s: the second tap comes 250 ms after the line has gone from under the finger.
     const { press, first } = await opened();
     let take = press;
     if (row.yes) {
@@ -524,6 +542,7 @@ for (const row of ROWS) {
       await page.waitForTimeout(800);
     }
     const at = await middleOf(take);
+    await holdAnswers(page);
     await page.mouse.click(at.x, at.y);
     await spotChanged(page, at);
     const left = Date.now();
@@ -531,7 +550,8 @@ for (const row of ROWS) {
     await page.mouse.click(at.x, at.y);
     await page.waitForTimeout(700);
     await settled(saves, row.says);
-    const second = await note("250 ms after the line left");
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    const second = await note(`the answer held ${ANSWER_HELD_MS} ms, 250 ms after the line left`);
     expect(second.held, `a repeat tap on the spot where the press stood stored ${row.stores} for somebody who was not tapped: ${second.said}`).toEqual([first]);
 
     // 3. The next one is still offered, and a press on it that is meant is taken.
@@ -540,3 +560,66 @@ for (const row of ROWS) {
     await expect.poll(async () => (await m.stored()).length, { timeout: 20_000, message: "a press that was meant was not taken" }).toBe(2);
   });
 }
+
+test("Remove member pressed by the keyboard at once after the bin has asked is taken: a key is never held", async ({ page, context, baseURL }) => {
+  test.setTimeout(90_000);
+  const m = made.get("roster")!;
+  await signIn(context, baseURL!, club, m.event);
+  await m.again();
+  expect(await arrive(page, m), "CONTROL: Members does not show the three bins").toBe(3);
+  const bin = m.presses(page).first();
+  await live(m.presses(page));
+  const words = (await m.whose(bin)).trim();
+  const first = m.people.find((p) => words.includes(p));
+  expect(first, `CONTROL: the first bin is "${words}", which names none of ${m.people.join(", ")}`).toBeTruthy();
+  await bin.focus();
+  await page.keyboard.press("Enter");
+  // No wait: the question's yes is focused and pressed as fast as a keyboard goes.
+  await page.getByRole("main").getByRole("button", { name: "Remove member", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(m.stored, { timeout: 20_000, message: "the keyboard's yes, straight after the question, removed nobody or somebody else" }).toEqual([first]);
+});
+
+test("two keys of a player's score pad tapped 200 ms apart are both taken", async ({ page, context, baseURL }, testInfo) => {
+  test.skip(testInfo.project.name === "desktop", "the pad is walked in a player's hand, at the phone sizes");
+  test.setTimeout(120_000);
+  // A medal played today, launched, players keeping their own cards: the second of the field opens theirs.
+  const { timeZone } = await prisma.organization.findUniqueOrThrow({ where: { id: club.orgId }, select: { timeZone: true } });
+  const m = await makeEvent(club, "Pad", {
+    status: "live",
+    stages: [{ playedOn: dayIn(timeZone), scoringBasis: "gross" }],
+    players: 4,
+    event: { playerAccess: "both", scoreEntryBy: "players" },
+  });
+  const member = m.players[1];
+  const { session } = await memberSession(m.event.id, member.email, member.name);
+  await signInWith(context, baseURL!, session, m.event.id);
+  await page.goto("/me/card");
+  const par = CARD_PARS[0];
+  const key = (strokes: number) => page.getByRole("group", { name: "Score for hole 1", exact: true }).getByRole("button", { name: new RegExp(`^${strokes}\\s*\\D`) });
+  await expect(page.getByLabel("Strokes on hole 1", { exact: true }), "CONTROL: the card is not on the 1st with its pad").toBeEnabled({ timeout: 30_000 });
+  await live(key(par));
+  const parKey = await middleOf(key(par));
+  const bogeyKey = await middleOf(key(par + 1));
+  await noteTaps(page);
+
+  const t0 = Date.now();
+  await page.mouse.click(parKey.x, parKey.y);
+  await until(t0 + 200);
+  const gap = Date.now() - t0;
+  await page.mouse.click(bogeyKey.x, bogeyKey.y);
+  expect(gap, `CONTROL: the second tap left this machine ${gap} ms after the first`).toBeLessThan(STILL_A_DOUBLE_TAP_MS);
+  const came = (await landed(page)).join(" then ");
+
+  // Both taken: the 1st and the 2nd each hold a score (the card had moved on), or the 1st holds the second key's (it had not yet).
+  const firstTwo = async () => {
+    const card = await prisma.scorecard.findFirst({ where: { eventId: m.event.id, playerId: member.id } });
+    return (JSON.parse(card?.strokes ?? "[]") as (number | null)[]).slice(0, 2);
+  };
+  await expect
+    .poll(async () => { const [h1, h2] = await firstTwo(); return (h1 != null && h2 != null) || h1 === par + 1; }, {
+      timeout: 20_000,
+      message: `one of two quick taps on the pad was not taken: they came down ${gap} ms apart on ${came}`,
+    })
+    .toBe(true);
+});

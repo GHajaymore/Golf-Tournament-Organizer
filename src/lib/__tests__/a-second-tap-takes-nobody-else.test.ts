@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { holdSecondTaps, SECOND_TAP_MS } from "@/components/SecondTapGuard";
+import { readSource } from "./source";
 
 /**
  * A SECOND TAP TAKES NOBODY ELSE (1 Jan 2027). The walk on a real page is `e2e/a-second-tap-takes-nobody-else.spec.ts`; this is
@@ -158,6 +159,11 @@ describe("every other tap is taken", () => {
       wait(20_000);
     }
   });
+});
+
+it("a browser test that presses what has just come to stand on a spot waits longer than the guard holds it", () => {
+  const waits = Number(/SPOT_TAKES_A_PRESS_AGAIN_MS = (\d+)/.exec(readSource("e2e/press-settled.ts"))?.[1]);
+  expect(waits, "e2e/press-settled.ts: the wait before a press on a spot that has just changed").toBeGreaterThan(SECOND_TAP_MS);
 });
 
 it("looks once a frame however much is drawn, and not at all before the first tap or ten seconds after it", () => {
