@@ -142,7 +142,7 @@ describe("the whole room", () => {
   });
 
   it("NOBODY IN, AND NO ROSTER TO ADD FROM: the Dock opens entries in one press, as a new club's first event needs; refused, it says why", async () => {
-    const shut = { event: { ...SCREEN.event, registrationOpen: false, registrationToken: null }, confirmed: [] };
+    const shut = { event: { ...SCREEN.event, registrationOpen: false, registrationToken: "" }, confirmed: [] };
     await open(shut);
     expect(dock()).toContain("Nobody has entered yet.");
     server.answers.setEntriesOpen = { ok: false, error: "Zz not now." };
