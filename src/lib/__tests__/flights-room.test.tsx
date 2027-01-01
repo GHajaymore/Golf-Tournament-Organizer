@@ -15,10 +15,12 @@ const move = vi.hoisted(() => vi.fn());
 const rename = vi.hoisted(() => vi.fn());
 const confirm = vi.hoisted(() => vi.fn());
 const regen = vi.hoisted(() => vi.fn());
+const captain = vi.hoisted(() => vi.fn());
+const tee = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", async (original) => ({ ...(await original<typeof import("next/navigation")>()), useRouter: () => ({ refresh: () => {}, push: () => {} }), useSearchParams: () => new URLSearchParams(), usePathname: () => "/grouping" }));
 vi.mock("@/app/actions/tournament", () => ({ movePlayerToGroup: move, renameGroup: rename, setFlightsConfirmed: confirm, regenGroups: regen }));
-vi.mock("@/app/actions/attendance", () => ({ setFlightCaptain: vi.fn() }));
-vi.mock("@/app/actions/courses", () => ({ setFlightTee: vi.fn() }));
+vi.mock("@/app/actions/attendance", () => ({ setFlightCaptain: captain }));
+vi.mock("@/app/actions/courses", () => ({ setFlightTee: tee }));
 vi.mock("@/lib/bring-into-view", () => ({ bringIntoView: () => {} })); // it measures the page, and this one is not laid out
 
 const { FlightBoard } = await import("@/components/FlightBoard");
@@ -65,8 +67,10 @@ const choose = async (select: Pressable, to: string) => {
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  // A door drawn by `next/link` reads it.
+  vi.stubGlobal("self", globalThis);
   theClubAnswers(ALL_WELL);
-  for (const action of [move, rename, confirm, regen]) {
+  for (const action of [move, rename, confirm, regen, captain, tee]) {
     action.mockReset();
     action.mockResolvedValue({ ok: true });
   }
@@ -239,6 +243,42 @@ describe("the room: one card, two parts and one Dock", () => {
     expect(regen.mock.calls).toEqual([["manual", "auto", 8, false, 0]]);
   });
 
+  it("row 4, the server's own question after the room's: it is another act, so two taps on Make the flights again remove no match", async () => {
+    regen.mockResolvedValueOnce({ ok: false, needsConfirm: true, drawnMatches: 2, says: "zz 2 matches already drawn are removed." });
+    await draw(room(two("ABC", "DEF")));
+    await press(on.button(HOW));
+    await tap(foot("Generate flights"));
+    await rested();
+    // The first tap answers the room's question, and the club asks its own: the second falls where that one's press now stands.
+    await tap(foot("Make the flights again"));
+    expect(regen.mock.calls).toEqual([["manual", "auto", 8, false, 0]]);
+    expect(dock().textContent).toContain("zz 2 matches already drawn are removed.");
+    await tap(foot("Remove 2 matches and make them again"));
+    expect(regen, "the second tap of a double tap removed the matches").toHaveBeenCalledTimes(1);
+    await rested();
+    await tap(foot("Remove 2 matches and make them again"));
+    expect(regen.mock.calls[1]).toEqual(["manual", "auto", 8, true, 2]);
+  });
+
+  it("no Confirm while a flight is open: the foot says Press Done first, and Confirm is taken once the flight is shut", async () => {
+    await draw(room(two("ABC", "DEF")));
+    await rested();
+    expect(dock().textContent, "CONTROL: with every flight shut it asks to be confirmed").toContain("Confirm when every player is where you want them.");
+    await press(on.button("Change Flight A"));
+    expect(dock().textContent).toContain("Press Done first.");
+    expect(dock().textContent).not.toContain("Confirm when every player");
+    await tap(foot("Confirm flights"));
+    await rested();
+    await tap(foot("Confirm flights"));
+    expect(confirm, "confirmed over an open flight").not.toHaveBeenCalled();
+    expect(moves(), "the flight stays open").toHaveLength(3);
+    // Done.
+    await press(on.button("Change Flight A"));
+    expect(dock().textContent).not.toContain("Press Done first.");
+    await tap(foot("Confirm flights"));
+    expect(confirm.mock.calls).toEqual([[true]]);
+  });
+
   it("row 5: Random names nobody before the press, and says so; another rule still shows who goes where", async () => {
     await draw(room(two("ABC", "DEF"), { rule: "divisions" }));
     await press(on.button(HOW));
@@ -321,6 +361,51 @@ describe("the room: one card, two parts and one Dock", () => {
     await draw(room(cards, { rule: "divisions", board: { ...tees, canSetTees: false } }));
     expect(block("Flight A").textContent).toContain("Red");
     expect(changes(), "she is offered nothing she cannot change").toEqual([HOW]);
+  });
+
+  it("tees by flight are pressed behind Change: the set is sent with the one the box showed, and a refusal is said in the foot", async () => {
+    const tees = { byFlightTees: true, tees: TEES, defaultTeeName: "White (round’s)", canSetTees: true };
+    const cards = [{ ...flight("g1", "A", "ABC"), teeId: "t-red" }, flight("g2", "B", "DEF")];
+    const teesOfA = () => on.find("the tees of Flight A", (n) => n.nodeName === "SELECT" && n.getAttribute("aria-label") === "Tees for Flight A");
+    await draw(room(cards, { rule: "divisions", board: tees }));
+    await press(on.button("Change Flight A"));
+    await choose(teesOfA(), "t-white");
+    expect(tee.mock.calls).toEqual([["g1", "t-white", { saw: { teeId: "t-red" } }]]);
+    tee.mockResolvedValueOnce({ ok: false, error: "zz Those tees are not rated." });
+    await choose(teesOfA(), "");
+    expect(tee.mock.calls[1].slice(0, 2), "the round's own tees are sent as none").toEqual(["g1", null]);
+    expect(dock().textContent).toContain("zz Those tees are not rated.");
+  });
+
+  it("tees the rounds rule has shut: no Change is offered for them alone; behind a Change that moves players the box is shut with the reason", async () => {
+    const DOOR = "zz A round has been played from these tees.";
+    const tees = { byFlightTees: true, tees: TEES, defaultTeeName: "White (round’s)", canSetTees: true, teesDoor: DOOR };
+    const cards = [{ ...flight("g1", "A", "ABC"), teeId: "t-red" }, flight("g2", "B", "DEF")];
+    await draw(room(cards, { rule: "divisions", board: tees }));
+    expect(changes(), "a Change with nothing behind it that can be changed").toEqual([HOW]);
+    expect(block("Flight A").textContent, "the heading still reads them").toContain("Red");
+    on.close();
+    await draw(room(cards, { board: tees }));
+    await press(on.button("Change Flight A"));
+    expect(on.find("the tees of Flight A", (n) => n.nodeName === "SELECT" && n.getAttribute("aria-label") === "Tees for Flight A").props.disabled).toBe(true);
+    expect(block("Flight A").textContent).toContain(DOOR);
+    expect(tee).not.toHaveBeenCalled();
+  });
+
+  it("a live league still names its captains: behind Change, from the flight's own players, and a refusal is said in the foot", async () => {
+    const pickerOf = (role: string) => on.find(`Flight A's ${role}`, (n) => n.nodeName === "SELECT" && n.parentNode?.nodeName === "LABEL" && n.parentNode.textContent.startsWith(role));
+    await draw(room(two("ABC", "DEF"), { locked: true, board: { leadership: true } }));
+    expect(changes()).toEqual(["Change Flight A", "Change Flight B"]);
+    expect(on.box.all().filter((n) => n.nodeName === "LABEL" && n.textContent.startsWith("Captain")), "no picker on a shut flight").toHaveLength(0);
+    await press(on.button("Change Flight A"));
+    expect(moves(), "nobody is moved once it is live").toHaveLength(0);
+    expect(pickerOf("Captain").children.map((o) => o.textContent), "only the flight's own").toEqual(["—", "zz Ann", "zz Bo", "zz Cy"]);
+    await choose(pickerOf("Captain"), "B");
+    await choose(pickerOf("Vice"), "");
+    expect(captain.mock.calls).toEqual([["g1", "B", "captain"], ["g1", null, "vice"]]);
+    captain.mockResolvedValueOnce({ ok: false, error: "zz That player is not in this flight." });
+    await choose(pickerOf("Captain"), "C");
+    expect(dock().textContent).toContain("zz That player is not in this flight.");
   });
 
   it("row 10: live or finished, nothing is offered to change; a lapsed club's event has no Dock at all", async () => {

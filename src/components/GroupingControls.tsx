@@ -162,7 +162,7 @@ export function GroupingControls({
     if (asked) {
       return {
         line: { says: asked.says },
-        press: { act: "again", label: asked.matches > 0 ? `Remove ${plural(asked.matches, "match", "matches")} and make them again` : "Make the flights again", busy, onPress: (card) => generate(!asked.own, asked.matches, card) },
+        press: { act: asked.own ? "ask-first" : "again", label: asked.matches > 0 ? `Remove ${plural(asked.matches, "match", "matches")} and make them again` : "Make the flights again", busy, onPress: (card) => generate(!asked.own, asked.matches, card) },
         second: <Outlined says="Keep the flights" off={pending} onPress={() => setAsked(null)} />,
       };
     }

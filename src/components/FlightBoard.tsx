@@ -155,7 +155,7 @@ export function FlightBoard({
   const shown = (g: FlightCard) => !room || g.id === open;
   const teesAsked = byFlightTees && tees.length > 0;
   /** A Change only where something behind it can be changed: a live league still names its captains. */
-  const changes = (g: FlightCard) => edits || (leadership && g.players.length > 0) || (teesAsked && canSetTees && !locked);
+  const changes = (g: FlightCard) => edits || (leadership && g.players.length > 0) || (teesAsked && canSetTees && !locked && teesShutBy === null);
   const unfold = (g: FlightCard | null) => {
     setOpen(g?.id ?? null);
     setRenaming(g && edits ? g.id : null);
@@ -194,7 +194,7 @@ export function FlightBoard({
     startTransition(async () => {
       const res = await answered(dock, async () => caughtUp(await setFlightsConfirmed(!confirmed)), { not: "Not changed", nothingTyped: true });
       if (!res.ok) refuse(res.error ?? "Couldn't update the draw.", null);
-      else unfold(null);
+      else if (room) unfold(null);
     });
   };
   const work = (): FlightsWork => {
@@ -211,7 +211,8 @@ export function FlightBoard({
     }
     const refused = error && !saysChangedElsewhere(error) ? error : null;
     if (!edits || cards.length === 0) return { refused };
-    return { line: { says: "Confirm when every player is where you want them." }, press: { act: "confirm", label: "Confirm flights", busy: pending ? "Saving…" : null, onPress: sign }, refused };
+    // Not while a flight is open: Confirm shuts it, and a name half typed there would go with it.
+    return { line: { says: openCard ? "Press Done first." : "Confirm when every player is where you want them." }, press: { act: "confirm", label: "Confirm flights", off: openCard !== undefined, busy: pending ? "Saving…" : null, onPress: sign }, refused };
   };
   useRoomDock(room ? work() : null);
 
