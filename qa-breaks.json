@@ -1,0 +1,20 @@
+[
+ {
+  "what": "what stands under the card may grow shorter while its match is open: desktop, a decided match cleared",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "<div key={`said-${active.id}`} style={{ display: \"flow-root\" }} ref={(el) => { if (el) el.style.minHeight = `${el.offsetHeight}px`; }}>",
+  "to": "<div key={`said-${active.id}`} style={{ display: \"flow-root\" }}>",
+  "spec": "e2e/a-tap-while-the-match-card-moves.spec.ts",
+  "project": "desktop",
+  "grep": "a Clear of a decided match, the page at its end"
+ },
+ {
+  "what": "what stands under the card may grow shorter while its match is open: desktop, the hole that decides",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "<div key={`said-${active.id}`} style={{ display: \"flow-root\" }} ref={(el) => { if (el) el.style.minHeight = `${el.offsetHeight}px`; }}>",
+  "to": "<div key={`said-${active.id}`} style={{ display: \"flow-root\" }}>",
+  "spec": "e2e/a-tap-while-the-match-card-moves.spec.ts",
+  "project": "desktop",
+  "grep": "the hole that decides the match, the page at its end"
+ }
+]
