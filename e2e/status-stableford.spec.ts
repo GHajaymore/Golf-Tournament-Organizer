@@ -200,7 +200,13 @@ test("a Stableford says the same thing on every panel through setup and launch (
     const scoreEntry = new ScoreEntryPage(page);
     await scoreEntry.open(round1);
     // The press stays at work until the close answers: round G785-2 server.log measured 4721 ms to first byte, 5403 ms streaming (F-T27-3).
-    await scoreEntry.closeRound(await scoreEntry.openClose());
+    const closing = await scoreEntry.openClose();
+    await scoreEntry.closePress(closing).click();
+    // One card of the seven is in: the close says so once, and is told to go on.
+    await expect(scoreEntry.question(closing)).toContainText("6 players have no card for Round 1. Close Round 1 anyway?", { timeout: 20_000 });
+    await live(scoreEntry.closeAnyway(closing), "Close Round 1 anyway");
+    await scoreEntry.closeAnyway(closing).click();
+    await scoreEntry.expectClosed(closing);
     await expect
       .poll(async () => (await prisma.stage.findUniqueOrThrow({ where: { id: round1 }, select: { closedAt: true } })).closedAt, { message: "the press did not close the round" })
       .not.toBeNull();
