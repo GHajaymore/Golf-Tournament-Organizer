@@ -89,8 +89,12 @@ test.describe("@redesign the club home, calm", () => {
       await expect(rows.nth(1), "the list is not newest first").toContainText(second.name);
       const before = await prisma.event.findUniqueOrThrow({ where: { id: second.id }, select: { status: true, name: true, _count: { select: { players: true, stages: true } } } });
 
-      await rows.nth(1).dblclick();
-      await page.waitForURL(/\/dashboard/, { timeout: 60_000 });
+      // The second tap comes as Home takes the list's place: whatever stands there by then is under the finger.
+      const spot = await rows.nth(1).boundingBox();
+      if (!spot) throw new Error("the second row has no box");
+      await rows.nth(1).click();
+      await page.waitForURL(/\/dashboard/, { timeout: 60_000, waitUntil: "commit" });
+      await page.mouse.click(spot.x + spot.width / 2, spot.y + spot.height / 2);
       await expect(page.locator("main").getByRole("heading", { level: 1 }), "Home was not drawn").toContainText(second.name, { timeout: 30_000 });
       expect(await openEvent(context), "the second tap opened another event").toContain(second.id);
       expect(new URL(page.url()).pathname, "the second tap went on from Home").toBe("/dashboard");
