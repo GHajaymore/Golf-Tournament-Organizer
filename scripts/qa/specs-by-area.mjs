@@ -363,6 +363,8 @@ export const AREAS = {
       "e2e/player-one-screen.spec.ts",
       // Page 83, build A: the player's new frame behind its switch (one bar, the name opens, Play suspended held over the tabs).
       "e2e/player-frame.spec.ts",
+      // Page 88: the player's Board in the new frame (a score and a new line under an open working, the round's row, 320 wide).
+      "e2e/player-board-calm.spec.ts",
       "e2e/player-help-search.spec.ts",
       "e2e/player-words.spec.ts",
       "e2e/player-calendar.spec.ts",
