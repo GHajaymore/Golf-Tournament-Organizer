@@ -658,7 +658,8 @@ function rowForJob({ key, roundId, door }: NextJob): string | null {
 
 /**
  * WHAT IS NEXT, FROM THE MACHINE'S ONE JOB, as Event details draws it (`dockFor`). A job whose door is this very room opens its line: a
- * link to the page she is on would do nothing. `drawHref`: where each round's draw is made; a round drawn in a room of its own is a link there.
+ * link to the page she is on would do nothing. "Add a round" is said only of the row that adds one: a set-up job on another row keeps
+ * the machine's own press ("Choose Round 2’s course on Rounds & formats"). `drawHref`: where each round's draw is made; a round drawn in a room of its own is a link there.
  */
 export function roundsDock(next: EventNext | null, x: { isAdmin: boolean; shut: readonly string[]; finalSays: string; drawHref: Readonly<Record<string, string>> }): EventDock<string> {
   if (!next) return { line: null, press: null };
@@ -668,7 +669,7 @@ export function roundsDock(next: EventNext | null, x: { isAdmin: boolean; shut: 
     const row = rowForJob(job);
     const drawn = row === "next-draw" ? x.drawHref[job.roundId ?? ""] : undefined;
     if (drawn !== undefined && drawn !== ROOM) return { line: { lead: "Next:", says: job.text }, press: { label: job.action, href: drawn } };
-    if (row) return { line: { lead: "Next:", says: job.text }, press: { label: job.key === "setup" ? "Add a round" : job.action, row } };
+    if (row) return { line: { lead: "Next:", says: job.text }, press: { label: row === "add-round" ? "Add a round" : job.action, row } };
   }
   return dockFor(next, x);
 }

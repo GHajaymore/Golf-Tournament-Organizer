@@ -5,6 +5,7 @@ import { rowAskedFor as eventRowAskedFor } from "../event-rows";
 import { LAUNCH_WORDS } from "../launch-words";
 import { teesRefusal, type TeesOwed } from "../phase-gate";
 import { NO_ROUND_YET, NO_TIMES_YET, PUBLISH_LINE_WORDS, PUBLISH_NOW, publishLines, publishNowSays, type PublishLineFacts } from "../publish-lines";
+import { heldSays } from "../publish-to-players";
 import { rowForDoor } from "../rounds-rows";
 import type { TeeSheetGroup } from "../tee-sheet";
 import { teesWayOut, type TournamentFacts } from "../tournament-status";
@@ -36,7 +37,7 @@ const SHEET = [group(1, "8:00 AM"), group(2, "8:10 AM"), group(3, "8:20 AM")];
 const factsOf = (c: Cell, over: Partial<PublishLineFacts> = {}): PublishLineFacts => ({
   stops: nextOf(c).stops,
   confirmed: c.next.confirmed,
-  times: { round: "Round 1", groups: SHEET },
+  times: { round: "Round 1", groups: SHEET, held: null },
   round: { id: "r1", says: "Stroke play, 18 holes" },
   tees: "White",
   allowance: "95% of course handicap",
@@ -108,7 +109,7 @@ describe("the six lines, each an answer another screen already gives", () => {
 
 describe("Times is the saved sheet's own first time and interval", () => {
   const c = draft();
-  const times = (groups: TeeSheetGroup[] | null) => publishLines(factsOf(c, { times: groups === null ? null : { round: "Round 1", groups } })).lines.find((l) => l.key === "times");
+  const times = (groups: TeeSheetGroup[] | null) => publishLines(factsOf(c, { times: groups === null ? null : { round: "Round 1", groups, held: null } })).lines.find((l) => l.key === "times");
 
   it("a sheet off at 12:45 every nine minutes says so: never the 8:00 and ten a new draw starts from", () => {
     expect(times([group(1, "12:45 PM"), group(2, "12:54 PM"), group(3, "1:03 PM")])?.value).toBe("Round 1, from 12:45 PM, every 9 minutes");
@@ -136,9 +137,49 @@ describe("Times is the saved sheet's own first time and interval", () => {
 
   it("no sheet saved says so, names its round, and keeps its Change; a round that takes no sheet has no Times line (T5)", () => {
     expect(times([])).toMatchObject({ value: "Round 1: no tee times yet", lit: false, change: { href: room(c, "setup-draw") } });
-    expect(publishLines(factsOf(c, { times: { round: "", groups: [] } })).lines.find((l) => l.key === "times")?.value).toBe(NO_TIMES_YET);
+    expect(publishLines(factsOf(c, { times: { round: "", groups: [], held: null } })).lines.find((l) => l.key === "times")?.value).toBe(NO_TIMES_YET);
     expect(times(null)).toBeUndefined();
     expect(publishLines(factsOf(c, { times: null })).lines).toHaveLength(5);
+  });
+});
+
+describe("Times, a saved sheet that leaves somebody with no group: the press does not publish it, so the line never gives its times (29 Dec 2026)", () => {
+  const c = draft();
+  const times = (over: Partial<NonNullable<PublishLineFacts["times"]>>) =>
+    publishLines(factsOf(c, { times: { round: "Round 1", groups: SHEET, held: null, ...over } })).lines.find((l) => l.key === "times");
+  /** The words, typed from the page: what she reads before the press, and what the press itself says after it. */
+  const HELD: [string, string, number, string][] = [
+    ["1 left out", "Round 1", 1, "Round 1's tee times are not published: 1 player has no group."],
+    ["3 left out", "Round 1", 3, "Round 1's tee times are not published: 3 players have no group."],
+    ["a round with no label", "", 1, "The tee times are not published: 1 player has no group."],
+    ["a league", "Week 1", 1, "Week 1's tee times are not published: 1 player has no group."],
+  ];
+
+  for (const [what, label, n, words] of HELD) {
+    it(`${what}: the press's own sentence comes out of one place`, () => {
+      expect(heldSays(label, n)).toBe(words);
+    });
+    it(`${what}: the line says it, though the sheet has a first time, and keeps its Change`, () => {
+      expect(times({ round: label, held: words })).toMatchObject({ value: words, lit: false, change: { says: "Change", href: room(c, "setup-draw") } });
+    });
+  }
+
+  it("said first: also with no groups handed in, never 'no tee times yet' of a sheet that is saved", () => {
+    expect(times({ groups: [], held: HELD[0][3] })?.value).toBe(HELD[0][3]);
+  });
+
+  it("CONTROL: nobody left out, the sheet's own first time; a first group taken off, the next one's", () => {
+    expect(times({})?.value).toBe("Round 1, from 8:00 AM, every 10 minutes");
+    expect(times({ groups: SHEET.slice(1) })?.value).toBe("Round 1, from 8:10 AM, every 10 minutes");
+    expect(times({ groups: [] })?.value).toBe("Round 1: no tee times yet");
+  });
+
+  it("nobody else types the sentence, and `held` may not be left out", () => {
+    for (const f of ["src/lib/domain/publish-lines.ts", "src/lib/domain/publish-line-facts.ts", "src/lib/services/publish-lines.ts", "src/components/launch/BoxLook.tsx", "src/components/launch/LaunchConfirm.tsx"]) {
+      expect(readSource(f), f).not.toContain("not published:");
+    }
+    expect(readSource("src/lib/domain/publish-to-players.ts"), "CONTROL: it is typed here").toContain("not published:");
+    expect(readSource("src/lib/domain/publish-lines.ts")).toMatch(/\bheld: /);
   });
 });
 

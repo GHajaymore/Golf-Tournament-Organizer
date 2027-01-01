@@ -28,7 +28,7 @@ export const SETUP_STOP_PARAGRAPHS = {
   draw:
     "**Tee times & draw** (**Bracket** for a knockout). Make the draw and save the tee times for the first round, once entries have closed. The stop reads **Not used** if you publish the tournament without tee times on purpose; you can publish the tee sheet later, before the first tee.",
   publish:
-    `**${LAUNCH_WORDS.act}**, the button on Home and in the bar above every set-up screen. It is the last stop and waits for all the others. Pressing it opens a box that says what becomes fixed, what players see the moment you publish (the tee times of every sheet you have saved go out with it) and what is not done yet but not stopping you; confirm, and the event reads **Upcoming** until the day of the first round, then **Live**.`,
+    `**${LAUNCH_WORDS.act}**, the button on Home and in the bar above every set-up screen. It is the last stop and waits for all the others. Pressing it opens a box that says what becomes fixed, what players see the moment you publish (the tee times of every sheet you have saved go out with it, except one where a player has no group) and what is not done yet but not stopping you; confirm, and the event reads **Upcoming** until the day of the first round, then **Live**.`,
 } as const;
 
 export type SetupStopKey = keyof typeof SETUP_STOP_PARAGRAPHS;

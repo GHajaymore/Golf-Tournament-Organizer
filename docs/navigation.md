@@ -44,7 +44,7 @@ then"), the round's tee sheet if the second write of Publish failed, or, when a 
 
 Set up: Event details, Rounds & formats, Entries (the closing date is the hinge: the draw waits for it), Flights
 (optional; required for a flighted knockout), Prizes & side games (optional), Tee times & draw, **Publish to players**
-(the last set-up stop, ONE press: the tournament goes live and every saved tee sheet goes out with it, S4). A cup has its teams in place of the draw
+(the last set-up stop, ONE press: the tournament goes live and every saved tee sheet goes out with it, except one where a player has no group, S4). A cup has its teams in place of the draw
 (lineups are the day's work); a league has teams only when the machine asks them. Play: one stop per round the
 machine lists. Finish: Make results final, then Winners & money (drawn only when something was offered).
 

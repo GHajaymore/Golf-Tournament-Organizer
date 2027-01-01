@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { prisma } from "../db";
 import { resolveAttendance, tracksPerRound, type AttendanceMode } from "../domain/attendance";
 import { settingsOf } from "./tournament";
@@ -93,6 +94,13 @@ export async function mustHaveAGroup(eventId: string, stageId: string, db: LockD
   const told = await toldCutField(eventId, stageId, db);
   return told ? new Set([...ids].filter((id) => told.has(id))) : ids;
 }
+
+/**
+ * THE SAME ANSWER, READ ONCE A REQUEST: for the words a screen draws and nothing else. The Publish box's names (`leftOffSheets`) and
+ * its Times line (`publishLinesFor`) both ask it of the same round while one organizer screen is drawn. Never the press, an action or
+ * a transaction: those ask `mustHaveAGroup` itself, so what is written is judged by the rows as they are then.
+ */
+export const mustHaveAGroupOnce = cache((eventId: string, stageId: string): Promise<ReadonlySet<string>> => mustHaveAGroup(eventId, stageId));
 
 /** The players a stored sheet should give a group and does not. The launch does not publish such a sheet (`teeSheetUnplaced`) and its dialog names them. */
 export async function unplacedOnSheet(eventId: string, stageId: string, teeSheet: string, db: LockDb = prisma): Promise<string[]> {

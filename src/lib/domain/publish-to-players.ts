@@ -81,9 +81,18 @@ export function sheetsNotPublished(rounds: readonly PublishRound[]): PublishRoun
 
 const timesOf = (label: string, the: string) => (label ? `${label}'s tee times` : `${the} tee times`);
 
-/** "Round 1's tee times are not published: 3 players have no group.", one for each sheet held back: said before the press and after it. */
+/**
+ * "Round 1's tee times are not published: 3 players have no group." THE ONE PLACE THESE WORDS ARE TYPED: the press says them before and
+ * after it (`heldBack`), and the new Publish box's Times line is handed them (`services/publish-lines.ts`). `label` is the machine's
+ * own (`RoundFacts.label`, "" where a round has none), never a screen's, which may be a round's type or hold a hard space.
+ */
+export function heldSays(label: string, n: number): string {
+  return `${timesOf(label, "The")} are not published: ${noGroupWords(n)}`;
+}
+
+/** One sentence for each sheet held back: said before the press and after it. */
 function heldBack(rounds: readonly PublishRound[]): string {
-  return sheetsNotPublished(rounds).map((r) => `${timesOf(r.label, "The")} are not published: ${noGroupWords(r.teeSheetUnplaced)}`).join(" ");
+  return sheetsNotPublished(rounds).map((r) => heldSays(r.label, r.teeSheetUnplaced)).join(" ");
 }
 
 /** "Round 1", "Round 1 and Round 2", "Round 1, Round 2 and Round 3" (names the same way); "" where no round has a label. */

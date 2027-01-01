@@ -4,9 +4,10 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/db", () => ({ prisma: {} }));
 
 import { closeRoundHref } from "../domain/closing-words";
-import type { EventNext } from "../domain/event-next";
+import { eventNext, type EventNext } from "../domain/event-next";
 import { tournamentStatus } from "../domain/tournament-status";
-import { FAMILY_FIXTURES } from "../domain/__tests__/tournament-facts-fixtures";
+import { TODAY as MACHINE_DAY, cellOf, day as dayWords } from "../domain/__tests__/event-next-fixtures";
+import { FAMILY_FIXTURES, round as roundFacts } from "../domain/__tests__/tournament-facts-fixtures";
 import { formatFitsRound } from "../domain/round-choices";
 import { STANDINGS_OVER_WORDS } from "../domain/standings-over";
 import {
@@ -531,6 +532,16 @@ describe("the rounds on the card", () => {
     expect(roundsDock(next({ job: job({ key: "entries", text: "take entries.", action: "Go to Entries", door: { kind: "go", href: "/registration" } }) }), x).press).toEqual({ label: "Go to Entries", href: "/registration" });
     expect(roundsDock(next({ phase: "complete", job: job({ action: null }) }), x)).toEqual({ line: { says: "Results are final" }, press: null });
     expect(roundsDock(null, x)).toEqual({ line: null, press: null });
+  });
+
+  it("a round owed its course has its own press, in the machine's words, and it opens that round: never 'Add a round' beside it (29 Dec 2026)", () => {
+    const at = (owed: boolean) => {
+      const c = cellOf("stroke", "ready", (f) => ({ ...f, rounds: [roundFacts({ id: "r1", position: 0 }), roundFacts({ id: "r2", position: 1 })], courseOwed: owed ? { rounds: [{ id: "r2", label: "Round 2" }] } : null }))!;
+      return eventNext({ status: c.status, facts: c.next, today: MACHINE_DAY, day: dayWords })!;
+    };
+    expect(at(true).job, "CONTROL: the machine's job is the course").toMatchObject({ key: "setup", text: "Round 2 has no course chosen.", door: { kind: "go", href: "/stages?round=r2" } });
+    expect(at(false).job.text, "CONTROL: with none owed it is not").not.toContain("course");
+    expect(roundsDock(at(true), x)).toEqual({ line: { lead: "Next:", says: "Round 2 has no course chosen." }, press: { label: "Choose Round 2’s course on Rounds & formats", row: "round-r2" } });
   });
 
   it("the press that names a round's pairings opens the line that draws them, and goes where they are drawn once that is another room", () => {

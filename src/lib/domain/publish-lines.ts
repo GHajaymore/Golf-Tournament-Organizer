@@ -12,7 +12,8 @@
  * it, so the box can never say a second thing:
  *
  *   Players     the confirmed count Entries shows and the machine reads (`EventNextFacts.confirmed`);
- *   Times       the saved sheet's own first time and interval (`drawTimesFrom`, the rule a re-draw starts from);
+ *   Times       the saved sheet's own first time and interval (`drawTimesFrom`, the rule a re-draw starts from); where the press
+ *               leaves that sheet as it is, because somebody has no group, the press's own sentence saying so, handed in finished;
  *   Round       the round's own line on Rounds & formats (`roundFace(...).answer`);
  *   Tees        Event details' Tees row, its answer ("Not chosen yet" included);
  *   Allowance   Rounds & formats' Allowance row (`allowanceFace`); a gross round has none, and then the box has no such line;
@@ -94,8 +95,11 @@ export interface PublishLineFacts {
   stops: readonly Pick<Stop, "key" | "href">[];
   /** Confirmed entries, as Entries counts them (`EventNextFacts.confirmed`). */
   confirmed: number;
-  /** The first round where it takes a tee sheet: its label and the saved sheet's groups ([] while none is saved). Null for a round that takes none. */
-  times: { round: string; groups: readonly TeeSheetGroup[] } | null;
+  /**
+   * The first round where it takes a tee sheet: its label and the groups players will be shown ([] while none is saved). Null for a
+   * round that takes none. `held`: the press does not publish that sheet, in the press's own words (`heldSays`); null where it does.
+   */
+  times: { round: string; groups: readonly TeeSheetGroup[]; held: string | null } | null;
   /** The first round's own line on Rounds & formats (`roundFace(...).answer`); null while the event has no round. */
   round: { id: string; says: string } | null;
   /** Event details' Tees row, its answer; null where that screen has no such row. */
@@ -132,9 +136,11 @@ function evenAt(groups: readonly TeeSheetGroup[], interval: number): boolean {
 
 /**
  * "Round 1, from 8:00 AM, every 10 minutes": the sheet's first time as it is shown, and its interval where the whole sheet keeps
- * it. No sheet saved: that screen's own empty words, with the round they are about ("Round 1: no tee times yet").
+ * it. No sheet saved: that screen's own empty words, with the round they are about ("Round 1: no tee times yet"). A sheet the press
+ * leaves as it is is said FIRST, in its own words: its times are not ones players are sent.
  */
 function timesSaid(times: NonNullable<PublishLineFacts["times"]>): string {
+  if (times.held !== null) return times.held;
   const first = times.groups[0];
   if (!first) return times.round ? `${times.round}: ${NO_TIMES_YET.charAt(0).toLowerCase()}${NO_TIMES_YET.slice(1)}` : NO_TIMES_YET;
   const { interval } = drawTimesFrom(times.groups);

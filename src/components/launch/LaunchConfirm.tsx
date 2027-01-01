@@ -47,6 +47,8 @@ export interface PublishBoxParts {
   stopped: PublishStopped | null;
   /** Round 1's draw on the screen is saved first; `replaces` when it takes the place of a saved sheet. */
   drawFirst: { replaces: boolean } | null;
+  /** Round 1's changes on the screen leave somebody with no group, so the press does not save them (`leavesUnsaved`). REQUIRED: a look says so. */
+  staysUnsaved: boolean;
   /** What becomes fixed (the machine's locks). */
   fixed: LaunchLists["fixed"];
   /** What players see the moment it is pressed. */
@@ -222,6 +224,7 @@ export function LaunchConfirm({
         lines={lines}
         stopped={stopped}
         drawFirst={draw ? { replaces: draw.replaces } : null}
+        staysUnsaved={staysUnsaved}
         fixed={lists ? lists.fixed : NOTHING_FIXED}
         players={lists ? lists.players : players}
         open={stillOpen ? { lead: openLead, ...stillOpen } : null}

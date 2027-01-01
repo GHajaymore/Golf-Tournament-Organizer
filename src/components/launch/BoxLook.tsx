@@ -38,16 +38,20 @@ import { useBoxKeyboard } from "./useBoxKeyboard";
  * then says the draw on the screen is saved first "and these are the times players are sent". The two would disagree, so the line
  * stands aside and the sentence says it: a missing line is safe, a false one is not.
  *
+ * CHANGES ON THE SCREEN THAT PUBLISHING DOES NOT SAVE (29 Dec 2026) are said in the same place, never both at once: Round 1's groups
+ * are saved first when everybody has one, and are not saved while somebody has none. The Times line then stays, because the saved sheet
+ * is still the one the press goes by. It is the one sentence that differs from today's: it names this box's own quiet button.
+ *
  * WHAT A SPEC FINDS IS WHAT IT FOUND: the roles, the dialog's name ("Publish “…” to players?", read whole by a screen reader while
  * the band shows the name once), the headings of the lists and every sentence are today's. The one word that changes is the quiet
- * button's: "Not yet", where today's box says "Cancel".
+ * button's: "Not yet", where today's box says "Cancel", also in the sentence above.
  */
 
 const SHEET = { __html: BOX_CSS };
 /** The refusal's own id: the box is described by it, so a reader hears why before the lines. */
 const STOPPED_ID = "launch-dialog-stopped";
 
-export function PublishBoxLook({ boxRef, titleId, summary, lines, stopped, drawFirst, fixed, players, open, refused, pending, keep, onShut, onLeave, onPublish }: PublishBoxParts) {
+export function PublishBoxLook({ boxRef, titleId, summary, lines, stopped, drawFirst, staysUnsaved, fixed, players, open, refused, pending, keep, onShut, onLeave, onPublish }: PublishBoxParts) {
   const kicker = [summary.dates, summary.course].filter(Boolean).join(" · ");
   const shown = drawFirst ? lines.filter((l) => l.key !== "times") : lines;
   return (
@@ -109,6 +113,11 @@ export function PublishBoxLook({ boxRef, titleId, summary, lines, stopped, drawF
                 {drawFirst.replaces
                   ? "The draw on your screen is saved first, in place of the tee sheet you saved before, and these are the times players are sent."
                   : "The draw on your screen is saved first, and these are the times players are sent."}
+              </p>
+            )}
+            {!stopped && staysUnsaved && (
+              <p className="bx-first" data-draw-not-saved="">
+                Somebody has no group, so publishing does not save the changes on your screen. To keep them, press Not yet and save them first.
               </p>
             )}
             {!stopped && players.length > 0 && (

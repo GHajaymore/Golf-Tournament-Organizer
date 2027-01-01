@@ -6,6 +6,9 @@ import { signedInNow } from "../scripts/session-cookie.mjs";
 import { consoleUrl } from "../src/lib/console-url";
 import { phoneFoot, tabTo } from "./console/menu";
 import { RoundsScreen } from "./console/rounds";
+import { TeeTimesPage } from "./console/teeTimes";
+import { faceDrawn } from "./console/which";
+import { LONG_NAMES, overflowing, pageSidewaysPx } from "./overflow";
 import { HomeScreen, dockFilled, homeDock, homeJob, homeJobSays } from "./console/home";
 import { makeClub, dropClub, makeEvent, signIn, signInWith, sessionOf, addDays, dayIn } from "./rounds-fixture";
 import { live } from "./live";
@@ -150,7 +153,12 @@ test("launch is refused in place for a scramble with no sides, and warns about t
  *      on Entries with the stepper saying Live, and the dashboard's card draws no Launch;
  *   2. an event nobody has entered: Launch is refused under the button, in the machine's words, and its way out opens the screen
  *      that puts it right;
- *   3. an assistant is drawn no Launch at all.
+ *   3. an assistant is drawn no Launch at all;
+ *   4. the box with the longest words it can hold, on a screen 320 wide, opened from Tee times & draw over changes nobody saved: the
+ *      saved sheet leaves three out and so do the changes, so the Times line and the sentence are both said (29 Dec 2026). Nothing is
+ *      cut, nothing scrolls sideways, and Not yet leaves her changes where they were. Just before, she moved a group; just after, she
+ *      places the three. What each case says is held by `the-boxes-take-a-look.test.tsx`, and on real rows by
+ *      `the-publish-box-says-what-the-press-leaves.audit.test.ts`.
  *
  * Read from the fixture, never assumed: the board's visibility (the event's own stored value), the flight the dialog says is
  * still open (the fixture makes none), and the club's day. One club per case, marked zz-r10b, dropped afterwards, `@example.invalid`
@@ -416,6 +424,100 @@ test.describe("@redesign Launch from the shell", () => {
       await expect(homeDock(page).getByRole("button")).toHaveCount(0);
     } finally {
       await context.close();
+    }
+  });
+
+  test("the box with the longest words fits a screen 320 wide: the times not published, and the changes not saved", async ({ browser, baseURL }, testInfo) => {
+    test.skip(testInfo.project.name !== "small-phone", "one width is the question: 320");
+    test.setTimeout(150_000);
+    const mark = `${R10B}-longest`;
+    const context = await browser.newContext({ ...testInfo.project.use, viewport: { width: 320, height: 568 }, baseURL: baseURL!, serviceWorkers: "block", storageState: { cookies: [], origins: [] } });
+    const errors: string[] = [];
+    try {
+      const club = await makeClub(mark);
+      const made = await makeEvent(club, "Midsummer Invitational Foursomes Weekend", {
+        status: "draft",
+        stages: [{ scoringBasis: "net", playedOn: LATER }],
+        players: 12,
+        event: { dates: "Soon", startOn: SOON, endOn: END, moneyMode: "none" },
+      });
+      // Twelve entered and nine on the saved sheet, so 12 - 9 = 3 have no group; two of the three have names as long as names run.
+      const ids = made.players.map((p) => p.id);
+      for (const [i, name] of LONG_NAMES.entries()) await prisma.player.update({ where: { id: ids[9 + i] }, data: { name } });
+      const groups = [ids.slice(0, 4), ids.slice(4, 8), ids.slice(8, 9)].map((playerIds, i) => ({ name: `Group ${i + 1}`, startHole: 1, time: `8:${i}0 AM`, playerIds }));
+      const teeSheet = JSON.stringify({ savedAt: new Date().toISOString(), startType: "tee", groups });
+      await prisma.stage.update({ where: { id: made.stages[0].id }, data: { teeSheet } });
+
+      await signIn(context, baseURL!, club, made.event.id);
+      const page = await context.newPage();
+      watchPageErrors(page, errors);
+      const teeTimes = new TeeTimesPage(page);
+      await teeTimes.open(made.stages[0].id);
+      await teeTimes.openSection("draw");
+      const earlier = page.getByRole("button", { name: "Move Group 2 earlier" });
+      await live(earlier, "Move Group 2 earlier");
+      await earlier.click();
+      const unsaved = page.getByText("1 change not saved yet.");
+      await expect(unsaved, "the change on the screen was not taken").toBeVisible();
+
+      const home = new HomeScreen(page);
+      await live(home.launchButton(), "Publish to players");
+      await home.launchButton().click();
+      const box = page.locator('[data-box="publish"]');
+      // Only the new Home's box has these words to measure: today's is another box, and the wrong one here is a failure.
+      expect(await faceDrawn(page, "home", "the Publish box, opened from Tee times & draw", { old: page.locator(".dialog"), new: box })).toBe("new");
+
+      const times = box.locator('[data-box-line="times"]');
+      const notSaved = box.locator("[data-draw-not-saved]");
+      await expect(times).toContainText("Round 1's tee times are not published: 3 players have no group.");
+      await expect(notSaved).toHaveText("Somebody has no group, so publishing does not save the changes on your screen. To keep them, press Not yet and save them first.");
+
+      // Sideways: the page, the box and the part of it that scrolls (which `overflowing` lets by, because it may scroll): every element and every word drawn in the box is inside it.
+      expect(await pageSidewaysPx(page), "the page scrolls sideways").toBeLessThanOrEqual(0);
+      expect(await overflowing(page), "something runs past the edge").toEqual([]);
+      const cut = await page.evaluate(() => {
+        const el = document.querySelector<HTMLElement>('[data-box="publish"]')!;
+        const out: string[] = [];
+        const edge = el.getBoundingClientRect();
+        for (const part of [el, ...el.querySelectorAll<HTMLElement>("*")]) {
+          if (part.closest(".sr-only, svg")) continue;
+          const at = part.getBoundingClientRect();
+          if (at.width > 0 && (at.left < edge.left - 1 || at.right > edge.right + 1)) out.push(`${part.className || part.tagName} is drawn from ${Math.round(at.left)} to ${Math.round(at.right)}`);
+        }
+        const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        const range = document.createRange();
+        let words = 0;
+        while (walk.nextNode()) {
+          if (!walk.currentNode.textContent?.trim() || walk.currentNode.parentElement?.closest(".sr-only, style")) continue;
+          range.selectNodeContents(walk.currentNode);
+          for (const r of range.getClientRects()) {
+            words += 1;
+            if (r.left < edge.left - 1 || r.right > edge.right + 1) out.push(`"${walk.currentNode.textContent.trim().slice(0, 40)}" is drawn from ${Math.round(r.left)} to ${Math.round(r.right)}`);
+          }
+        }
+        return { out, words, from: Math.round(edge.left), to: Math.round(edge.right) };
+      });
+      expect(cut.words, "CONTROL: no words were measured").toBeGreaterThan(20);
+      expect([cut.from, cut.to], "the box itself is not on the screen").toEqual([0, 320]);
+      expect(cut.out, "words are cut in the box").toEqual([]);
+
+      // Down: both are read whole once the box is scrolled to them, and the two buttons are there all the while.
+      for (const [what, part] of [["the times not published", times], ["the changes not saved", notSaved]] as const) {
+        await part.scrollIntoViewIfNeeded();
+        await expect(part, `${what} is not whole on the screen`).toBeInViewport({ ratio: 1 });
+        for (const name of ["Not yet", "Publish to players"]) await expect(box.getByRole("button", { name, exact: true }), `${name} is not on the screen beside ${what}`).toBeInViewport({ ratio: 1 });
+      }
+
+      // What the sentence tells her to press leaves her changes there to be saved, and nothing was published or stored.
+      await box.getByRole("button", { name: "Not yet", exact: true }).click();
+      await expect(box).toHaveCount(0);
+      await expect(unsaved, "Not yet lost the change it said she could keep").toBeVisible();
+      expect(await prisma.stage.findUniqueOrThrow({ where: { id: made.stages[0].id }, select: { teeSheet: true, teeSheetPublished: true } })).toEqual({ teeSheet, teeSheetPublished: false });
+      expect((await prisma.event.findUniqueOrThrow({ where: { id: made.event.id } })).status).toBe("draft");
+      expect(errors).toEqual([]);
+    } finally {
+      await context.close();
+      await dropClub(mark);
     }
   });
 });

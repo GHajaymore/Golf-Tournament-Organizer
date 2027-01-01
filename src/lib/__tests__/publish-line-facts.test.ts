@@ -11,6 +11,7 @@ import { DIFFERS, acrossRounds, allowanceFace, roundFace, strokeTiesFace, type C
 import type { TeesOwed } from "../domain/phase-gate";
 import { teesRefusal } from "../domain/phase-gate";
 import type { TeeSheetGroup } from "../domain/tee-sheet";
+import { asksTeeSheet } from "../stage-types";
 import { cardsOf, round, type Seed } from "./rounds-card-fixture";
 import { readSource } from "./source";
 
@@ -44,7 +45,7 @@ const factsOf = (seeds: readonly Seed[], over: Partial<Parameters<typeof publish
   const cards = cardsOf(seeds);
   return {
     cards,
-    facts: publishLineFacts({ stops: STOPS, confirmed: 24, rounds: cards.map(lean), weekly: false, unit: "Round", firstId: cards[0]?.id ?? null, sheet: { groups: SHEET }, teesOwed: null, launch: FREE, ...over }),
+    facts: publishLineFacts({ stops: STOPS, confirmed: 24, rounds: cards.map(lean), weekly: false, unit: "Round", firstId: cards[0]?.id ?? null, sheet: { groups: SHEET, held: null }, teesOwed: null, launch: FREE, ...over }),
   };
 };
 const linesOf = (facts: PublishLineFacts) => publishLines(facts).lines.map((l) => [l.label, read(l.value)]);
@@ -65,7 +66,7 @@ describe("a net medal: every line is the answer its own screen gives", () => {
   });
 
   it("Times is that round's saved sheet, under its own label; Players is the confirmed count", () => {
-    expect(facts.times).toEqual({ round: cards[0].label, groups: SHEET });
+    expect(facts.times).toEqual({ round: cards[0].label, groups: SHEET, held: null });
     expect(facts.confirmed).toBe(24);
   });
 
@@ -172,7 +173,7 @@ describe("a round that takes no sheet, a card with no Ties row, an event with no
   });
 
   it("no sheet saved yet: the Times line is there and says so, for that round", () => {
-    const { facts } = factsOf([round(1)], { sheet: { groups: [] } });
+    const { facts } = factsOf([round(1)], { sheet: { groups: [], held: null } });
     expect(linesOf(facts)[1]).toEqual(["Times", "Round 1: no tee times yet"]);
   });
 
@@ -189,6 +190,32 @@ describe("a round that takes no sheet, a card with no Ties row, an event with no
     const { facts } = factsOf([round(1, { label: "Week 1" })], { weekly: true, unit: "Week" });
     expect(read(facts.times?.round)).toBe("Week 1");
     expect(read(facts.round?.says)).toBe("Stroke play, 18 holes");
+  });
+});
+
+describe("a saved sheet the press leaves as it is: the words handed in reach the line whole (29 Dec 2026)", () => {
+  const ONE = "Round 1's tee times are not published: 1 player has no group.";
+
+  it("Round 1: they are the Times line, and the sheet's first time is nowhere in the box", () => {
+    const { cards, facts } = factsOf([round(1)], { sheet: { groups: SHEET, held: ONE } });
+    expect(facts.times).toMatchObject({ round: cards[0].label, held: ONE });
+    expect(linesOf(facts)[1]).toEqual(["Times", ONE]);
+    expect(JSON.stringify(linesOf(facts))).not.toContain("8:00 AM");
+  });
+
+  it("a league: the week's own words, for the week the field plays first", () => {
+    const says = "Week 1's tee times are not published: 1 player has no group.";
+    const { facts } = factsOf([round(1, { label: "Week 1" }), round(2, { label: "Week 2" })], { weekly: true, unit: "Week", sheet: { groups: SHEET, held: says } });
+    expect(linesOf(facts)[1]).toEqual(["Times", says]);
+  });
+
+  it("CONTROL: a knockout, a round robin or a cup's session first takes no sheet, so there is no Times line", () => {
+    for (const type of ["Bracket Stage", "Round Robin", "Team Session"]) {
+      expect(asksTeeSheet({ type, cutEnabled: false }), type).toBe(false);
+      const { facts } = factsOf([round(1, { type, format: "Match Play", day: "" })], { sheet: null });
+      expect(linesOf(facts).map(([label]) => label), type).not.toContain("Times");
+    }
+    expect(asksTeeSheet({ type: "Stroke Play Round", cutEnabled: false }), "CONTROL: a stroke round does").toBe(true);
   });
 });
 

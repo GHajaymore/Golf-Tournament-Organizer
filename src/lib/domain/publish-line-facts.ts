@@ -10,7 +10,8 @@
  *               Change opens that one row, and the two would disagree where rounds differ (T4 of the second read);
  *   Ties        the card's Ties row (`strokeTiesFace`, joined the same way). A card with no such row (a knockout's level match, a
  *               cup's) has no line here;
- *   Times       the saved sheet's groups of the first round the field plays, where a tee sheet is that round's question;
+ *   Times       the saved sheet's groups of the first round the field plays, where a tee sheet is that round's question; and, where the
+ *               press leaves that sheet as it is, its own words for it (`held`), passed on whole;
  *   Tees        ONLY while the machine says a round's tees are still to be chosen (`teesOwedFact`): then the place they are chosen
  *               reads "Not chosen yet", and so does the line, naming the rounds where the tees are each round's own. With nothing owed the line is LEFT OUT: what Event details' Tees row
  *               then reads (a set's name, the women's set beside it, the only set on the card, a set at one course of several) is
@@ -53,8 +54,11 @@ export function publishLineFacts(x: {
   unit: string;
   /** The first round the field plays, else the first round; null while the event has none. */
   firstId: string | null;
-  /** That round's saved tee sheet ([] while none is saved), where a sheet is its question; null where it is not (a knockout). */
-  sheet: { groups: readonly TeeSheetGroup[] } | null;
+  /**
+   * That round's tee sheet as the press leaves it ([] while none is saved), where a sheet is its question; null where it is not (a
+   * knockout). `held`: why the press does not publish it, in the press's own words (`heldSays`); null where it does.
+   */
+  sheet: { groups: readonly TeeSheetGroup[]; held: string | null } | null;
   /** The rounds whose tees nobody chose (`teesOwedFact`). */
   teesOwed: TeesOwed | null;
   /** The machine's answer to Publish (`nextAction`). */
@@ -72,7 +76,7 @@ export function publishLineFacts(x: {
   return {
     stops: x.stops,
     confirmed: x.confirmed,
-    times: first && x.sheet ? { round: first.label, groups: x.sheet.groups } : null,
+    times: first && x.sheet ? { round: first.label, groups: x.sheet.groups, held: x.sheet.held } : null,
     round: first ? { id: first.id, says: roundAnswer(first, x.weekly) } : null,
     tees: x.teesOwed ? teesOwedSays(x.teesOwed) : null,
     allowance: across(allowanceFace),
