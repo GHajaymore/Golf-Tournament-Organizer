@@ -88,10 +88,14 @@ test.describe("@redesign the card scores are entered on", () => {
     await expect(pad).toBeVisible();
     // The name can be read on every engine: the band's own ground shows through the list, which is not the browser's own box.
     expect(await page.evaluate(() => getComputedStyle(document.querySelector(".er-player")!).appearance), "the list of players is the browser's own box").toBe("none");
-    // Rolled as a thumb would, until the last key stands over the foot.
-    const before = [await standsAt(pad), await standsAt(foot(page))];
-    await page.evaluate((by) => window.scrollBy(0, Math.max(0, by)), before[0].y + before[0].height - before[1].y + 8);
-    await page.waitForTimeout(250);
+    // Rolled as a thumb would, until the last key stands over the foot: on the iPhone's engine the foot settles only after the first roll.
+    for (let roll = 0; roll < 3; roll++) {
+      const now = [await standsAt(pad), await standsAt(foot(page))];
+      const by = now[0].y + now[0].height - now[1].y + 8;
+      if (by <= 8) break;
+      await page.evaluate((px) => window.scrollBy(0, px), by);
+      await page.waitForTimeout(250);
+    }
     const [keys, under] = [await standsAt(pad), await standsAt(foot(page))];
     testInfo.annotations.push({ type: "measured", description: `keys ${Math.round(keys.y)} to ${Math.round(keys.y + keys.height)}, foot from ${Math.round(under.y)}` });
     expect(keys.y, "the keys begin over the top of the screen").toBeGreaterThanOrEqual(0);
