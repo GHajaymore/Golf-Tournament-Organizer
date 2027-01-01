@@ -158,7 +158,7 @@ test("Approve anyway counts the short card in, here and on Home, lists the appro
     await live(reopen, "Reopen");
     await reopen.click();
     await row.getByRole("button", { name: "Reopen the card", exact: true }).click();
-    await expect(row.getByText("Reopened, to approve again", { exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(row.getByRole("button", { name: "Approve again", exact: true })).toBeVisible({ timeout: 20_000 });
 
     const after = await openApproval(page, day.round1);
     await expect(after.getByText("Needs attention", { exact: true })).toBeVisible();

@@ -342,8 +342,8 @@ test("the organizer reopens an approved card and clears one player's scores, and
     const ailsaRow = page.locator("details div", { hasText: "Zz Ailsa" }).last();
     await ailsaRow.getByRole("button", { name: "Reopen", exact: true }).click();
     await ailsaRow.getByRole("button", { name: "Reopen the card", exact: true }).click();
-    // Said in her own row, which stays where it is: nothing opens above Clear scores any more.
-    await expect(ailsaRow.getByText("Reopened, to approve again", { exact: true })).toBeVisible({ timeout: 20_000 });
+    // Offered again in her own row, which stays where it is: nothing opens above Clear scores any more.
+    await expect(ailsaRow.getByRole("button", { name: "Approve again", exact: true })).toBeVisible({ timeout: 20_000 });
     await expect(page.getByText(/^Approved \(1\)$/), "the reopened card is still counted as approved").toBeVisible({ timeout: 20_000 });
     await expect.poll(async () => (await card(ids.ailsa))?.status, { message: "the card was not reopened" }).toBe("entered");
     expect((await card(ids.bram))?.status, "the other card was reopened too").toBe("approved");
@@ -367,7 +367,7 @@ test("the organizer reopens an approved card and clears one player's scores, and
     await bramRow.getByRole("button", { name: "Reopen", exact: true }).click();
     await bramRow.getByRole("button", { name: "Reopen the card", exact: true }).click();
     await expect.poll(async () => (await card(ids.bram))?.status, { message: "Zz Bram's card was not reopened" }).toBe("entered");
-    await expect(bramRow.getByText("Reopened, to approve again", { exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(bramRow.getByRole("button", { name: "Approve again", exact: true })).toBeVisible({ timeout: 20_000 });
     await expect(page.getByText(/^Approved \(0\)$/), "the reopened card is still counted as approved").toBeVisible({ timeout: 20_000 });
     await page.getByRole("button", { name: /Clear scores/ }).click();
     await page.getByRole("checkbox", { name: "Zz Bram" }).check();

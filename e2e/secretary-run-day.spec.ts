@@ -142,7 +142,7 @@ test("J8 secretary-run-day: two paper cards in, Round 1 closed", async ({ browse
       const row = page.getByRole("button", { name: "Approve anyway" }).locator("xpath=..").filter({ hasText: names.get(p.id)! });
       await expect(row, `${names.get(p.id)}'s saved card is not offered for approval`).toBeVisible({ timeout: 20_000 });
       await walk.press(row.getByRole("button", { name: "Approve anyway" }), `“Approve anyway” (${names.get(p.id)}'s typed card)`);
-      // Said in the row that was pressed, in the place of its press.
+      // Said in the row that was pressed, under the name.
       const panel = page.locator(".card").filter({ has: page.locator(".card-title", { hasText: /^Approve this round$/ }) }).last();
       await expect(rowOf(panel, names.get(p.id)!).getByText("Approved", { exact: true }), "the card was not approved").toBeVisible({ timeout: 20_000 });
     }

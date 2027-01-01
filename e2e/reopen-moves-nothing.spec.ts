@@ -39,15 +39,16 @@ type Box = { x: number; y: number; width: number; height: number };
 /** Where a press stands on the page, whatever the page has scrolled to. */
 const placeOf = async (press: Locator): Promise<Box> => {
   await expect(press).toBeVisible();
-  return press.evaluate((el) => {
-    const r = el.getBoundingClientRect();
-    return { x: r.x + scrollX, y: r.y + scrollY, width: r.width, height: r.height };
-  });
+  const r = (await press.boundingBox())!;
+  const scrolled = await press.page().evaluate(() => ({ x: scrollX, y: scrollY }));
+  return { x: r.x + scrolled.x, y: r.y + scrolled.y, width: r.width, height: r.height };
 };
 const share = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 /** Two taps of one finger on one pixel, `ms` apart: the button is not looked for again. */
 async function twoTaps(page: Page, press: Locator, touch: boolean, ms: number): Promise<void> {
-  await press.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  // To the middle of the window, clear of the bars at its edges.
+  const first = (await press.boundingBox())!;
+  await page.evaluate((middle) => scrollBy({ top: middle - innerHeight / 2, behavior: "instant" }), first.y + first.height / 2);
   await page.waitForTimeout(250);
   const r = (await press.boundingBox())!;
   const at = { x: r.x + r.width / 2, y: r.y + r.height / 2 };
@@ -83,7 +84,7 @@ test("two taps where Reopen stands reopen nobody, and two taps on the yes reopen
 
     await test.step("two taps on the yes: his card is reopened, and nobody else is asked about or reopened", async () => {
       await twoTaps(page, rowOf(group, ABE).getByRole("button", { name: "Reopen the card", exact: true }), !!hasTouch, 300);
-      await expect(rowOf(group, ABE).getByText("Reopened, to approve again", { exact: true })).toBeVisible({ timeout: 20_000 });
+      await expect(rowOf(group, ABE).getByRole("button", { name: "Approve again", exact: true })).toBeVisible({ timeout: 20_000 });
       await page.waitForTimeout(1500);
       expect(await statuses(day)).toEqual(allApprovedBut(ABE));
       await expect(group.getByRole("button", { name: "Keep", exact: true }), "the second tap asked about another player").toHaveCount(0);
@@ -103,7 +104,11 @@ test("with one card reopened every other Reopen stands where it stood and takes 
     const group = await approvedCards(page, day);
     const others = [BEA, CY, DEE];
     const clearScores = page.getByRole("button", { name: /Clear scores/ });
-    const places = async () => Promise.all(others.map((name) => placeOf(reopenOf(group, name))));
+    const places = async () => {
+      const found: Box[] = [];
+      for (const name of others) found.push(await placeOf(reopenOf(group, name)));
+      return found;
+    };
     const before = await places();
     const reopens = [await placeOf(reopenOf(group, ABE)), ...before];
     const clears = [await placeOf(clearScores)];
@@ -137,6 +142,15 @@ test("with one card reopened every other Reopen stands where it stood and takes 
       await expect(rowOf(group, BEA).getByText(`Reopen ${BEA}'s card?`, { exact: false })).toBeVisible();
       await rowOf(group, BEA).getByRole("button", { name: "Reopen the card", exact: true }).click();
       await expect.poll(() => statuses(day), { timeout: 20_000, message: "her card was not reopened" }).toEqual(allApprovedBut(ABE, BEA));
+    });
+
+    await test.step("reopened by mistake: approved again from its own row", async () => {
+      const again = rowOf(group, BEA).getByRole("button", { name: "Approve again", exact: true });
+      await expect(again).not.toHaveAttribute("aria-disabled", "true", { timeout: 20_000 });
+      await again.click();
+      await expect.poll(() => statuses(day), { timeout: 20_000, message: "her card was not approved again" }).toEqual(allApprovedBut(ABE));
+      await expect(reopenOf(group, BEA)).toBeVisible({ timeout: 20_000 });
+      await stillThere("after Approve again");
     });
 
     const met = clears.flatMap((c) => reopens.filter((r) => share(c, r)));

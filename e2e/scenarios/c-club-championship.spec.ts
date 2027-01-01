@@ -655,13 +655,13 @@ test("five", async ({ page, context, baseURL }, testInfo) => {
         note(`reopen buttons for Odile: ${await panel.getByRole("button", { name: /Reopen/ }).count()} total`);
         await reopen.click();
         await panel.getByRole("button", { name: "Reopen the card", exact: true }).click();
-        await expect(panel.getByText("Reopened, to approve again", { exact: true })).toBeVisible({ timeout: 20_000 });
+        await expect(panel.getByRole("button", { name: "Approve again", exact: true })).toBeVisible({ timeout: 20_000 });
         await page.getByLabel("Hole 2, par 4").fill("4");
         await page.getByRole("button", { name: /^Save scorecard/ }).click();
         await page.waitForTimeout(2500);
         said = (await page.locator("main").innerText()).replace(/\s+/g, " ");
         note(`after reopen + save: ${(said.match(/(Saved[^.]*|Not saved[^.]*|reopened[^.]*)\./gi) || []).slice(0, 4).join(" | ")}`);
-        // A reopened card is offered for approval once the page is opened again.
+        // A reopened card is under Needs attention once the page is opened again.
         await open(page, "/entry");
       }
       const row = panel.locator("div", { hasText: /^Odile Ashgrove/ }).filter({ has: page.getByRole("button", { name: "Approve anyway" }) }).last();

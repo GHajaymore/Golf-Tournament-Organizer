@@ -68,7 +68,7 @@ describe("Reopen", () => {
     expect(club.sent).toEqual([]);
   });
 
-  it("its yes reopens that card; the row stays where it was, says so, and the next player's press is not taken for a second", async () => {
+  it("its yes reopens that card; the row stays where it was and offers Approve again, and no press is taken for a second", async () => {
     screen = await pressable(panel(...THREE));
     tap(at("Ada"));
     await aSecond();
@@ -76,31 +76,61 @@ describe("Reopen", () => {
     await settled();
     screen.show(panel(card("Ada", "entered"), THREE[1], THREE[2]));
     expect(club.sent).toEqual(["reopen Ada"]);
-    expect(ends()).toEqual(["Ada: Reopened, to approve again", "Ben: Reopen", "Cal: Reopen"]);
+    expect(ends()).toEqual(["Ada: Approve again", "Ben: Reopen", "Cal: Reopen"]);
     expect(screen.text()).toContain("Approved (2)");
     expect(screen.text(), "a heading came in over the list").not.toContain("Needs attention");
+    tap(at("Ada"));
+    expect(club.sent, "a second tap approved the card just reopened").toEqual(["reopen Ada"]);
     tap(at("Ben"));
     expect(screen.text(), "the second tap of the yes asked about another player").not.toContain("Reopen zz-Ben's card?");
     await aSecond();
     tap(at("Ben"));
     expect(screen.text()).toContain("Reopen zz-Ben's card?");
   });
+
+  it("a card reopened by mistake is approved again from the same row, without leaving the screen", async () => {
+    screen = await pressable(panel(...THREE));
+    screen.show(panel(card("Ada", "entered"), THREE[1], THREE[2]));
+    await aSecond();
+    tap(at("Ada"));
+    await settled();
+    screen.show(panel(...THREE));
+    expect(club.sent).toEqual(["approve Ada"]);
+    expect(ends()).toEqual(["Ada: Reopen", "Ben: Reopen", "Cal: Reopen"]);
+  });
 });
 
 describe("Approve anyway", () => {
-  it("the row stays where it was and says Approved; the card under it can be approved at once", async () => {
+  it("the row stays where it was, says Approved and offers Reopen, which takes nothing for a second; the card under it can be approved at once", async () => {
     screen = await pressable(panel(card("Ada", "disputed"), card("Ben", "entered"), card("Cal", "approved")));
     expect(ends()).toEqual(["Ada: Approve anyway", "Ben: Approve anyway", "Cal: Reopen"]);
     tap(at("Ada"));
     await settled();
     screen.show(panel(card("Ada", "approved"), card("Ben", "entered"), card("Cal", "approved")));
-    expect(ends()).toEqual(["Ada: Approved", "Ben: Approve anyway", "Cal: Reopen"]);
+    expect(ends()).toEqual(["Ada: Reopen", "Ben: Approve anyway", "Cal: Reopen"]);
+    expect(row("Ada").childNodes[0].textContent).toBe("zz-AdaApproved");
+    tap(at("Ada"));
+    expect(screen.text(), "a second tap of Approve anyway asked to reopen").not.toContain("Reopen zz-Ada's card?");
     expect(screen.text()).toContain("Approved (2)");
     tap(at("Ben"));
     await settled();
     screen.show(panel(card("Ada", "approved"), card("Ben", "approved"), card("Cal", "approved")));
     expect(club.sent).toEqual(["approve Ada", "approve Ben"]);
     expect(screen.text(), "the heading went with the last of them").toContain("Needs attention");
+    await aSecond();
+    tap(at("Ada"));
+    expect(screen.text(), "approved by mistake, it cannot be reopened here").toContain("Reopen zz-Ada's card?");
+  });
+
+  it("an assistant approves, and is offered no Reopen", async () => {
+    const theirs = (...cards: CardForReview[]) => <RoundApproval stageId="r1" cards={cards} isAdmin={false} costs="total" over={false} firstHole={1} />;
+    screen = await pressable(theirs(card("Ada", "entered"), card("Cal", "approved")));
+    tap(at("Ada"));
+    await settled();
+    screen.show(theirs(card("Ada", "approved"), card("Cal", "approved")));
+    expect(club.sent).toEqual(["approve Ada"]);
+    expect(ends()).toEqual(["Ada: ", "Cal: "]);
+    expect(row("Ada").childNodes[0].textContent).toBe("zz-AdaApproved");
   });
 
   it("a card that has changed since: certified and whole it can still be approved; one that is gone cannot, and says so", async () => {

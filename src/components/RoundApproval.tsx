@@ -11,17 +11,28 @@ import { RuleCite } from "./RuleCite";
 import { Icon } from "./Icon";
 import { MoreInfo } from "./MoreInfo";
 
-/** The place at the end of a row, the same size whatever stands in it: a press, or the words that have taken its place. */
+/** The place at the end of a row, the same size whatever stands in it. */
 const SLOT = { flex: "none", width: 136, minHeight: 44, fontSize: 13 } as const;
 const QUIET = { display: "block", fontSize: 13, color: "var(--color-neutral-400)" } as const;
+
+/** The press that fits the card NOW: become another one (Approve anyway, Reopen, Keep, Approve again), it takes nothing for a second. */
+function Act({ says, busy, quiet, act }: { says: string; busy: boolean; quiet: boolean; act: () => void }) {
+  const off = useJustChanged(says) || quiet;
+  return (
+    <button type="button" className="btn btn-secondary" disabled={busy} aria-disabled={off || undefined} onClick={() => !off && act()} style={SLOT}>
+      {says}
+    </button>
+  );
+}
 
 /**
  * The committee's step: accepting a round's cards.
  *
  * NOTHING HERE MOVES UNDER A PRESS (1 Jan 2027). A card approved or reopened left its list, every row under it moved up, and the next
- * tap reopened another player's card. So a row stays where it was first drawn (`useHeldRows`) and its press becomes words of the same
- * size; the answer is said in the row that was pressed; Reopen asks first, and Keep stands where Reopen stood. What still has to come
- * in between (a question, a refusal) holds every press here for a second (`useJustChanged`).
+ * tap reopened another player's card. So a row stays where it was first drawn (`useHeldRows`), and its press becomes the next one for
+ * that card (`Act`): approved by mistake it is reopened from there, reopened by mistake it is approved again. Reopen asks first, with
+ * Keep in its own place, and every answer is said in the row that was pressed. What still has to come in between (a question, a
+ * refusal) holds every press here for a second (`useJustChanged`).
  *
  * Built so the fast path stays fast and the exceptions stay visible. One
  * control approves everything that is clean; everything that is not is listed
@@ -110,11 +121,6 @@ export function RoundApproval({
         {said.words}
       </p>
     );
-  const button = (says: string, act: () => void) => (
-    <button type="button" className="btn btn-secondary" disabled={pending} aria-disabled={quiet || undefined} onClick={() => !quiet && act()} style={SLOT}>
-      {says}
-    </button>
-  );
 
   const line = (h: HeldRow<CardVerdict>) => {
     const e = h.row;
@@ -123,14 +129,15 @@ export function RoundApproval({
     // Certified since, and whole: no exception any more, and still to be approved.
     const certified = h.gone && review.ready.some((c) => c.id === e.id);
     const none = h.gone && !certified;
-    const words = none ? "No card now" : approved && !fold ? "Approved" : !approved && fold ? "Reopened, to approve again" : "";
+    const question = approved && asked === e.id;
+    const says = question ? "Keep" : approved ? "Reopen" : fold ? "Approve again" : "Approve anyway";
     return (
       <div key={e.id} style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", paddingTop: 8, borderTop: "1px solid var(--color-divider)" }}>
         <span style={{ flex: 1, minWidth: 150, fontSize: 14 }}>
           {e.playerName}
           {!fold && (
             <span style={QUIET}>
-              {none || approved ? <>&nbsp;</> : certified ? "Certified" : EXCEPTION_LABEL[e.reason]}
+              {none ? <>&nbsp;</> : approved ? "Approved" : certified ? "Certified" : EXCEPTION_LABEL[e.reason]}
               {!h.gone && e.reason === "incomplete" && ` — ${e.filled} of ${e.holes}`}
             </span>
           )}
@@ -141,16 +148,14 @@ export function RoundApproval({
           )}
         </span>
         {/* Approving an exception is deliberately one card at a time, named, and never part of the blanket action. */}
-        {words ? (
-          <span role="status" style={{ ...SLOT, display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center", fontWeight: 600 }}>
-            {words}
+        {none || (approved && !isAdmin) ? (
+          <span role="status" style={{ ...SLOT, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 600 }}>
+            {none && "No card now"}
           </span>
-        ) : !fold ? (
-          button("Approve anyway", () => press(e.id, "Not approved", () => approve(e)))
         ) : (
-          isAdmin && button(asked === e.id ? "Keep" : "Reopen", () => setAsked(asked === e.id ? "" : e.id))
+          <Act says={says} busy={pending} quiet={quiet} act={() => (approved ? setAsked(question ? "" : e.id) : press(e.id, "Not approved", () => approve(e)))} />
         )}
-        {asked === e.id && !words && (
+        {question && (
           <AskedUnder
             says={`Reopen ${e.playerName}'s card? Prizes already given on these scores are taken back, and so is the champion. Award them again after.`}
             yes="Reopen the card"
