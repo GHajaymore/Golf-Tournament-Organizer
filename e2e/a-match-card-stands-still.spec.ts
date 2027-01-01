@@ -158,7 +158,8 @@ async function opened(page: Page, baseURL: string, c: Card, letters: string, hol
     if (req.method() !== "POST" || !(req.postData() ?? "").includes(m.match)) return route.fallback();
     saves.sent++;
     saves.out++;
-    const response = await route.fetch();
+    // A connection of its own for each save: one left idle between two saves may be closed by the server as the next is sent.
+    const response = await route.fetch({ headers: { ...req.headers(), connection: "close" } });
     await new Promise((ok) => setTimeout(ok, 500));
     await route.fulfill({ response }).catch(() => {});
     saves.out--;
