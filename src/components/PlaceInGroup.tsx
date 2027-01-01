@@ -111,7 +111,7 @@ export function PlaceInGroup({
       ) : (
         <>
           <p className="text-muted" style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>
-            {late ? "No group still to go has a place. A new group goes off after the last. Nobody else moves and no time changes." : "Put each one in a group with room. Nobody else moves and no time changes."}
+            {late ? "Every group still to go is full. A new group goes off after the last. Nobody else moves and no time changes." : "Put each one in a group with room. Nobody else moves and no time changes."}
           </p>
           <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 6 }}>
             {undrawn.map((p) => {

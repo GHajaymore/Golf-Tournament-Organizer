@@ -204,7 +204,7 @@ describe("Put in group: one named player, one group with room", () => {
 
       // Gus leaves: Group 2 has a place, so he goes there and nobody starts a group.
       await prisma.player.update({ where: { id: ids.gus }, data: { status: "withdrawn" } });
-      expect(await placeInTeeGroup(stageId, zed, null)).toEqual({ ok: false, error: "Group 2 has a place. Choose that group." });
+      expect(await placeInTeeGroup(stageId, zed, null)).toEqual({ ok: false, error: "Group 2 has room. Choose that group." });
       await prisma.player.update({ where: { id: ids.gus }, data: { status: "confirmed" } });
 
       // The round was yesterday at the club: every time on it has gone, the new one too.
