@@ -123,13 +123,17 @@ describe("the dashboard hands both doors what the request shows", () => {
   const bar = readSource("src", "components", "LifecycleBar.tsx");
   it("the cut's card goes to Score entry by the same rule, and its tie is still settled on the card", () => {
     const tie = { tied: ["a", "b"], names: ["zz Ann", "zz Bo"], places: 1, by: "playoff" as const };
-    const cut = (s: (typeof STATES)[number], chosen: string[]) =>
-      renderToStaticMarkup(<CutReadyCard owed={false} stays="" ask="" feederId="r1" feederName="Round 1" nextName="Round 2" rule="Top 2" through={2} missed={2} ties={[{ ...tie, chosen }]} shown={s.shown} previewMode={s.mode} />);
+    const cut = (s: (typeof STATES)[number], chosen: string[], owed = false) =>
+      renderToStaticMarkup(<CutReadyCard owed={owed} stays="" ask="" feederId="r1" feederName="Round 1" nextName="Round 2" rule="Top 2" through={2} missed={2} ties={[{ ...tie, chosen }]} shown={s.shown} previewMode={s.mode} />);
     for (const s of STATES) {
       const here = s.shown.has("scoreEntry");
       const settled = cut(s, ["a"]);
       expect(settled.includes("Approve the cut</button>"), s.name).toBe(!here);
       expect(hrefOf(settled, /Close Round 1 on Score entry/), s.name).toBe(here ? readyLink(s.shown, s.mode) : "");
+      // The round is closed already and its cut was never made: nothing is left to close, so the cut is made here.
+      const owed = cut(s, ["a"], true);
+      expect(owed, s.name).toContain("Approve the cut</button>");
+      expect(owed, s.name).not.toContain("Close Round 1 on Score entry");
       // Undecided, there is no way on in either room: the button waits, and the tick boxes that open it are here.
       const waits = cut(s, []);
       expect(waits, s.name).toMatch(/disabled=""[^>]*>(?:(?!<\/button>)[\s\S])*Approve the cut<\/button>/);

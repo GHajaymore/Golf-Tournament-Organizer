@@ -76,6 +76,8 @@ function CloseCard({ stageId, label, check, withdrawDoor, withdrewWords, scoring
   const { deadline, override } = scoringWindow;
   /** A press that has just come takes nothing for a second: a second tap on the yes must not reopen the round, nor one on Reopen close it. */
   const quiet = useJustChanged((check.reopen ?? dock?.second)?.label ?? "");
+  /** Nor does the yes, for a second after each question it would answer: a second tap agrees to nothing she has not read. */
+  const unread = useJustChanged(asked?.question ?? "");
 
   const send = (room: Room, closed: boolean, agreed = "") =>
     startTransition(async () => {
@@ -102,7 +104,9 @@ function CloseCard({ stageId, label, check, withdrawDoor, withdrewWords, scoring
   };
 
   const busy = pending ? (check.reopen ? "Opening…" : "Closing…") : null;
-  const save: RowSave | null = asked && { label: check.anyway, dirty: false, busy, problem: refused?.says, wayOut: refused?.wayOut, onSave: (room) => send(room, true, asked.question), onCancel: () => { setAsked(null); setRefused(null); } };
+  // A round closed at another desk while she read has nothing left to agree to.
+  const toAnswer = check.anyway ? asked : null;
+  const save: RowSave | null = toAnswer && { label: check.anyway, dirty: false, busy, quiet: unread, problem: refused?.says, wayOut: refused?.wayOut, onSave: (room) => send(room, true, toAnswer.question), onCancel: () => { setAsked(null); setRefused(null); } };
   const filled = dock?.filled;
   return (
     <RoomCard
@@ -142,7 +146,7 @@ function CloseCard({ stageId, label, check, withdrawDoor, withdrewWords, scoring
         </details>
       )}
       {check.reopen && <Reopen press={check.reopen.label} busy={busy} quiet={quiet} onPress={act(check.reopen)} />}
-      {asked && <Question {...asked} />}
+      {toAnswer && <Question {...toAnswer} />}
     </RoomCard>
   );
 }
@@ -192,6 +196,13 @@ function Lines({ lines, stageId, open, door, withdrew }: { lines: readonly Check
   const { pending, error, run } = useAction({ refresh: true });
   const drawn = all ? lines : lines.filter((l, i) => i < FIRST || l.state === "disputed");
   if (lines.length === 0) return null;
+  /** Who moved in from the waiting list, and whose group is now short, are in the club's own answer. */
+  const takeOut = (id: string) =>
+    run(async () => {
+      const res = await removeSignup(id);
+      if (res.ok) room.saved(res.said);
+      return res;
+    });
   const said = (l: CheckLine, mark: string) => (
     <>
       <span><b>{l.warn && <Icon name="warning" style={{ marginInlineEnd: 4 }} />}{l.name}</b> {l.says}</span>
@@ -222,7 +233,7 @@ function Lines({ lines, stageId, open, door, withdrew }: { lines: readonly Check
               <div className="cc-part">
                 <div className="cc-answers">
                   <button type="button" className="r-press" onClick={() => open("card", l.id)}>Enter {l.name}’s card</button>
-                  <ConfirmButton className="btn btn-secondary touch-target" label="Withdrew" title={`${l.name} withdrew`} confirmLabel={`Yes, ${l.name} withdrew`} saysAName icon="sign-out" note="Out of the rest of the event too." disabled={pending || !!door} onConfirm={() => run(() => removeSignup(l.id))} />
+                  <ConfirmButton className="btn btn-secondary touch-target" label="Withdrew" title={`${l.name} withdrew`} confirmLabel={`Yes, ${l.name} withdrew`} saysAName icon="sign-out" note="Out of the rest of the event too." disabled={pending || !!door} onConfirm={() => takeOut(l.id)} />
                 </div>
                 {error && <RoomState kind="refused" says={error} />}
                 {door ? <RoomState kind="locked" says={door} /> : <p className="cc-note">{withdrew}</p>}
