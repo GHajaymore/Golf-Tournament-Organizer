@@ -40,6 +40,9 @@ import {
   playerOfGuestKey,
   whoKeysForEntry,
   mutedWordsFor,
+  mayWriteTo,
+  cannotWriteWords,
+  deskOf,
   MUTED_WORDS,
   type MembershipContext,
   type ScopeKey,
@@ -47,11 +50,11 @@ import {
 } from "@/lib/domain/messaging";
 import { isGuest } from "@/lib/domain/entry-standing";
 import type { GuestIdentity } from "@/lib/domain/player-link";
-import { LEFT_THE_FIELD } from "@/lib/domain/left-the-field";
+import { hasLeftTheField } from "@/lib/domain/left-the-field";
 import { myPlayerIds, myPlayerIdsFor } from "@/lib/services/me";
 
 /** The words a muted guest is given where they tried to post (S8); the rule is `mutedWordsFor`. */
-export { MUTED_WORDS };
+export { MUTED_WORDS, deskOf, cannotWriteWords };
 
 /**
  * Reading and writing conversations.
@@ -113,11 +116,12 @@ export async function membershipFor(viewer: MessagingViewer, eventId: string): P
   if (!event) return null;
 
   // WHO THIS IS IN THE FIELD is `myPlayerIds`, the one answer every player door asks: a confirmed entry. An entry that has
-  // left the field keeps the notices only (`leftPlayerId`); one waiting for approval is in nothing yet, as a waiting guest is.
+  // left the field keeps the notices only (`leftPlayerId`); one waiting (for approval, or on the waiting list) is in nothing
+  // yet, as a waiting guest is, and has its line to the organizer (`waitingPlayerId`). One read for both.
   const mine = [...(await myPlayerIds(eventId, key))];
-  const [player, left, member, directs] = await Promise.all([
+  const [player, others, member, directs] = await Promise.all([
     mine.length ? prisma.player.findFirst({ where: { id: { in: mine }, eventId }, orderBy: { id: "asc" }, select: { id: true, groupId: true } }) : null,
-    mine.length ? null : prisma.player.findFirst({ where: { eventId, ...byAddress(key), status: { in: LEFT_THE_FIELD } }, select: { id: true } }),
+    mine.length ? ([] as { id: string; status: string }[]) : prisma.player.findMany({ where: { eventId, ...byAddress(key), status: { not: "confirmed" } }, orderBy: { id: "asc" }, select: { id: true, status: true } }),
     prisma.member.findFirst({
       where: { organizationId: event.organizationId, email: { equals: key, mode: "insensitive" } },
       select: { id: true },
@@ -132,6 +136,7 @@ export async function membershipFor(viewer: MessagingViewer, eventId: string): P
       select: { thread: { select: { scopeKey: true } } },
     }),
   ]);
+  const left = others.find((p) => hasLeftTheField(p.status));
 
   return contextFrom({
     event,
@@ -142,6 +147,7 @@ export async function membershipFor(viewer: MessagingViewer, eventId: string): P
     muted: false,
     player,
     leftPlayerId: left?.id ?? null,
+    waitingPlayerId: others.find((p) => !hasLeftTheField(p.status))?.id ?? null,
     onRoster: !!member || !!player || !!left || role !== "player",
     directs,
   });
@@ -181,6 +187,7 @@ async function contextFrom(f: {
   muted: boolean;
   player: { id: string; groupId: string | null } | null;
   leftPlayerId: string | null;
+  waitingPlayerId?: string | null;
   onRoster: boolean;
   directs: { thread: { scopeKey: string } }[];
 }): Promise<MembershipContext> {
@@ -295,6 +302,7 @@ async function contextFrom(f: {
     eventId,
     playerId,
     leftPlayerId: f.leftPlayerId,
+    waitingPlayerId: f.waitingPlayerId ?? null,
     onRoster: f.onRoster,
     groupIds: player?.groupId ? [player.groupId] : [],
     stageIds,
@@ -617,14 +625,17 @@ export async function openDirectThreadWithPlayers(
   firstMessage = "",
 ): Promise<PostResult> {
   if (ctx.guest) return { ok: false, error: "You can't start a conversation from a player link." };
+  const notYet = cannotWriteWords(ctx);
+  if (notYet) return { ok: false, error: notYet };
   const wanted = [...new Set((Array.isArray(playerIds) ? playerIds : []).filter((id) => typeof id === "string" && id && id.length <= 64))];
   if (wanted.length === 0) return { ok: false, error: "Pick somebody to message." };
   if (wanted.length > 20) return { ok: false, error: "That's too many people for one conversation." };
   const players = await prisma.player.findMany({
     where: { id: { in: wanted }, eventId: ctx.eventId },
-    select: { id: true, name: true, email: true, standing: true },
+    select: { id: true, name: true, email: true, standing: true, status: true },
   });
-  if (players.length !== wanted.length) {
+  // Who may be written to is one rule (`mayWriteTo`), the list's too: an entry it leaves out is refused like one that is not here.
+  if (mayWriteTo(ctx, players).length !== wanted.length) {
     return { ok: false, error: "One of those people isn't in this tournament — reload and pick again." };
   }
   const keyless = players.filter((p) => whoKeysForEntry(p).length === 0);
@@ -826,10 +837,10 @@ export async function messageableField(
   if (ctx.guest) return [];
   const field = await prisma.player.findMany({
     where: { eventId: ctx.eventId },
-    select: { id: true, name: true, email: true, standing: true },
+    select: { id: true, name: true, email: true, standing: true, status: true },
     orderBy: { name: "asc" },
   });
-  const keyed = field.map((p) => ({ p, keys: whoKeysForEntry(p) })).filter((r) => r.keys.length > 0 && !r.keys.includes(ctx.whoKey));
+  const keyed = mayWriteTo(ctx, field).map((p) => ({ p, keys: whoKeysForEntry(p) })).filter((r) => r.keys.length > 0 && !r.keys.includes(ctx.whoKey));
   // The same reader the endpoint refuses by (PE-2): one rule for "direct messages off".
   const off = await directMessagesOff(ctx, keyed.flatMap((r) => r.keys));
   // The keys decide who is listed and then STAY HERE: what goes to the

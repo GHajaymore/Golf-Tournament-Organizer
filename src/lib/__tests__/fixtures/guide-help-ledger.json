@@ -274,7 +274,7 @@
 {"k":"guide:day:list:nothing waiting says so: nothing is waiting on","t":"nothing waiting says so: nothing is waiting on you in the club's other tournaments.","w":14},
 {"k":"guide:day:list:at the top of a tournament's own dashboard","t":"at the top of a tournament's own dashboard the heading names it and where it is, for example spring medal · up","w":39},
 {"k":"guide:day:list:post a notice in tell players → announcements","t":"post a notice in tell players → announcements (title, message, and pin to the top of players' today screen if ","w":34},
-{"k":"guide:day:list:message a group in tell players → messages:","t":"message a group in tell players → messages: under who is this for? pick the club, the tournament, players, {or","w":112},
+{"k":"guide:day:list:message a group in tell players → messages:","t":"message a group in tell players → messages: under who is this for? pick the club, the tournament, players, {or","w":172},
 {"k":"guide:day:h:how scores come in","t":"how scores come in","w":4},
 {"k":"guide:day:h:stroke play","t":"stroke play","w":2},
 {"k":"guide:day:steps:choose the round, then the player.","t":"choose the round, then the player.","w":6},
@@ -1554,5 +1554,8 @@
 {"k":"guide:money:list:everyone in the field: once the first score","t":"everyone in the field: once the first score of its round is in (of the tournament, for a contest across all of","w":132},
 {"k":"help:money:everyone in a game? after its","t":"everyone in a game? after its first score, only your {organizer} changes that.","w":13},
 {"k":"help:money:skins nobody has paid into, and","t":"skins nobody has paid into, and no side game? the group now runs them.","w":14},
-{"k":"help:money:agree your group's game first. once","t":"agree your group's game first. once one score is saved, only your {organizer} changes it. card typed at the en","w":25}
+{"k":"help:money:agree your group's game first. once","t":"agree your group's game first. once one score is saved, only your {organizer} changes it. card typed at the en","w":25},
+{"k":"help:messages:in the event? tap new message","t":"in the event? tap new message to write to another player.","w":11},
+{"k":"help:messages:entry not confirmed yet? you can","t":"entry not confirmed yet? you can message your {organizer}.","w":9},
+{"k":"help:messages:you can write to other players","t":"you can write to other players once it is confirmed.","w":10}
 ]
