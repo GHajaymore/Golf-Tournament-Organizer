@@ -1,0 +1,136 @@
+[
+ {
+  "what": "the cure is not mounted",
+  "file": "src/app/layout.tsx",
+  "from": "        <SecondTapGuard />",
+  "to": "        {false && <SecondTapGuard />}",
+  "spec": "e2e/a-second-tap-takes-nobody-else.spec.ts",
+  "project": "phone"
+ },
+ {
+  "what": "the same control pressed again is held",
+  "file": "src/components/SecondTapGuard.tsx",
+  "from": "!!el && el !== last.el && !el.closest",
+  "to": "!!el && !el.closest",
+  "spec": "e2e/a-second-tap-takes-nobody-else.spec.ts",
+  "grep": "a player's score pad",
+  "project": "phone"
+ },
+ {
+  "what": "timed from the first tap, not from the change",
+  "file": "src/components/SecondTapGuard.tsx",
+  "from": "t - last.changedAt < SECOND_TAP_MS",
+  "to": "t - last.at < SECOND_TAP_MS",
+  "spec": "e2e/a-second-tap-takes-nobody-else.spec.ts",
+  "grep": "Mark settled",
+  "project": "phone"
+ },
+ {
+  "what": "the spot is held for no time",
+  "file": "src/components/SecondTapGuard.tsx",
+  "from": "export const SECOND_TAP_MS = 600;",
+  "to": "export const SECOND_TAP_MS = 0;",
+  "spec": "e2e/a-second-tap-takes-nobody-else.spec.ts",
+  "grep": "Mark settled",
+  "project": "phone"
+ },
+ {
+  "what": "every delete acts on its first press",
+  "file": "src/components/ConfirmButton.tsx",
+  "from": "      onClick={() => setArmed(true)}",
+  "to": "      onClick={() => onConfirm()}",
+  "spec": "e2e/a-second-tap-takes-nobody-else.spec.ts",
+  "grep": "Remove a member",
+  "project": "phone"
+ },
+ {
+  "what": "the armed yes is the bin's own button again",
+  "file": "src/components/ConfirmButton.tsx",
+  "from": "          key=\"yes\"",
+  "to": "          data-was=\"yes\"",
+  "spec": "e2e/a-second-tap-takes-nobody-else.spec.ts",
+  "grep": "Remove a member",
+  "project": "phone"
+ },
+ {
+  "what": "a key on the keyboard is held",
+  "file": "src/components/SecondTapGuard.tsx",
+  "from": "if (!held || e.detail === 0) return;",
+  "to": "if (!held) return;",
+  "unit": [
+   "src/lib/__tests__/a-second-tap-takes-nobody-else.test.ts"
+  ]
+ },
+ {
+  "what": "a tap anywhere on the page is held",
+  "file": "src/components/SecondTapGuard.tsx",
+  "from": "Math.hypot(e.clientX - last.x, e.clientY - last.y) <= NEAR_PX",
+  "to": "Math.hypot(e.clientX - last.x, e.clientY - last.y) >= 0",
+  "unit": [
+   "src/lib/__tests__/a-second-tap-takes-nobody-else.test.ts"
+  ]
+ },
+ {
+  "what": "a wheel does not forget the spot",
+  "file": "src/components/SecondTapGuard.tsx",
+  "from": "window.addEventListener(\"wheel\", forget, { capture: true, passive: true });",
+  "to": "window.addEventListener(\"wheel\", () => {}, { capture: true, passive: true });",
+  "unit": [
+   "src/lib/__tests__/a-second-tap-takes-nobody-else.test.ts"
+  ]
+ },
+ {
+  "what": "a strip of holes is held",
+  "file": "src/components/SecondTapGuard.tsx",
+  "from": "!el.closest(\"[data-repeat-taps]\")",
+  "to": "!el.closest(\"[data-nothing]\")",
+  "unit": [
+   "src/lib/__tests__/a-second-tap-takes-nobody-else.test.ts"
+  ]
+ },
+ {
+  "what": "a list moved by code is seen late",
+  "file": "src/components/SecondTapGuard.tsx",
+  "from": "for (const moved of [\"scroll\", \"transitionend\"]) window.addEventListener(moved, soon",
+  "to": "for (const moved of [\"blur\", \"focus\"]) window.addEventListener(moved, soon",
+  "unit": [
+   "src/lib/__tests__/a-second-tap-takes-nobody-else.test.ts"
+  ]
+ },
+ {
+  "what": "the strip of holes on the match card is no longer marked data-repeat-taps: the second and third tap of a walk along it are held",
+  "file": "src/components/HoleResultCard.tsx",
+  "from": "<div ref={stripRef} data-repeat-taps style=",
+  "to": "<div ref={stripRef} style=",
+  "spec": "e2e/a-quick-tap-on-purpose-is-taken.spec.ts",
+  "project": "phone",
+  "grep": "the strip of holes"
+ },
+ {
+  "what": "the guard holds the SAME control pressed again on a spot that has just changed: the next hole's answer on My match is lost",
+  "file": "src/components/SecondTapGuard.tsx",
+  "from": "held = !!last && !!el && el !== last.el && ",
+  "to": "held = !!last && !!el && ",
+  "spec": "e2e/a-quick-tap-on-purpose-is-taken.spec.ts",
+  "project": "phone",
+  "grep": "My match"
+ },
+ {
+  "what": "the guard holds the SAME control pressed again on a spot that has just changed: the second Next of set-up is lost",
+  "file": "src/components/SecondTapGuard.tsx",
+  "from": "held = !!last && !!el && el !== last.el && ",
+  "to": "held = !!last && !!el && ",
+  "spec": "e2e/a-quick-tap-on-purpose-is-taken.spec.ts",
+  "project": "phone",
+  "grep": "setting up an event"
+ },
+ {
+  "what": "the armed yes is the resting button with new words: a double tap deletes the club",
+  "file": "src/components/ConfirmButton.tsx",
+  "from": "          key=\"yes\"",
+  "to": "          data-was=\"yes\"",
+  "spec": "e2e/a-double-tap-never-answers-the-question.spec.ts",
+  "grep": "Delete club",
+  "project": "phone"
+ }
+]
