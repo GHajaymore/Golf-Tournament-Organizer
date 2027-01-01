@@ -3132,7 +3132,7 @@ function EntryScreen({
             <div key={`asked-${active.id}`} style={{ flexBasis: "100%" }} ref={(el) => { if (el) el.style.minHeight = `${el.offsetHeight}px`; }}>
               {clearAsked === active.id && (
                 <AskedUnder
-                  says={`Clear ${versusOf(active)}? Every hole and the result are taken off.`}
+                  says={`Clear ${versusOf(active)}? Every hole, the result and both cards are taken off.`}
                   yes="Clear the match"
                   off={shut}
                   onYes={() => {

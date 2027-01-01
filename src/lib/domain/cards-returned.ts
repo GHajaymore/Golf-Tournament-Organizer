@@ -99,6 +99,6 @@ export const holesInWords = (holes: number): string => `${holes} ${holes === 1 ?
 /** What is said beside a player whose card is not back. */
 export function notReturnedWords(l: CardLine): string {
   if (l.state === "disputed") return "Disputed: waits on a ruling";
-  if (l.state === "writing") return `${holesInWords(l.holes)}, not signed yet`;
+  if (l.state === "writing") return `${holesInWords(l.holes)}, not signed or approved yet`;
   return "No card yet";
 }

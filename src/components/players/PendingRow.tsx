@@ -50,7 +50,7 @@ export function PendingRow({ player: p, more, answer, gone, onAnswer }: {
     else setProblem(res.error ?? "That did not save.");
   };
 
-  const over = answer ? answeredWords(answer, p.status) : gone ? "Answered by somebody else" : null;
+  const over = answer ? answeredWords(answer, p.status) : gone ? "No longer waiting" : null;
   return (
     <div ref={box} className="f-ask" style={over ? { minHeight: height } : undefined} data-pending-row={p.id}>
       {over ? (

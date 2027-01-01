@@ -242,7 +242,7 @@ test.describe("@redesign the club keeps a card and closes the round on Score ent
       await screen.open(day.round1);
       const section = await screen.openClose();
       await expect(screen.closeLine()).toHaveText("3 of 4 cards returned. 1 to come.");
-      await expect(screen.missingLine(section, day.missing.name)).toContainText("18 holes in, not signed yet");
+      await expect(screen.missingLine(section, day.missing.name)).toContainText("18 holes in, not signed or approved yet");
 
       await screen.closePress(section).click();
       // A card nobody has approved is ASKED about, naming whose; the answer is given where the question is.

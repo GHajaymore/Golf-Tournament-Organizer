@@ -6,7 +6,7 @@
 
 /** What Withdrew does, said before it is pressed: event-wide, kept on the sheet, and undone by Put back. */
 export const WITHDREW_WORDS =
-  "Withdrew is for a player who has left or will not play again: it takes them out of the rest of the event as well and lists them WD on the results sheet (DNS if they never began). A player who only missed this round and plays the next is No card returned. Put back, on Players, undoes it.";
+  "Withdrew is for a player who has left or will not play again. They are out of the rest of the event too, and listed as WD on the results sheet (DNS if they never began). If they only missed this round, do not press it. Put back, on Players, undoes it.";
 
 /** Said under the list: somebody away for the week is not a missing card, and the filter that leaves them out is named. */
-export const MARKED_OUT_WORDS = "Somebody who is away only this week is marked out for the week on Players, and is not listed here.";
+export const MARKED_OUT_WORDS = "Somebody who is not playing this week is not listed here. Who is playing is kept on Tee times & draw.";

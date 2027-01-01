@@ -26,14 +26,14 @@ export const SCORE_ENTRY_GUIDE: GuideVariant = {
         { kind: "h", text: "What the round still waits for" },
         {
           kind: "p",
-          text: "The card says how many cards are back (**22 of 24 cards returned. 2 to come.**) and lists each one that is not: a disputed card first, then a player with no card, then a card nobody has signed yet. Press a line to open that card. A player marked out for the week, or left out by the cut, is not listed. A round played in sides has one line for each side.",
+          text: "The card says how many cards are back (**22 of 24 cards returned. 2 to come.**) and lists each one that is not: a disputed card first, then a player with no card, then a card not signed or approved yet. Press a line to open that card. A player marked out for the week, or left out by the cut, is not listed. A round played in sides has one line for each side.",
         },
         {
           kind: "steps",
           items: [
-            "A player with **No card yet** opens in place: **Enter the card**, or **Withdrew**.",
+            "A player with **No card yet** opens in place: **Enter Robin Vale's card** (with that player's name), or **Withdrew**.",
             "Leave the line as it is to close without the card. On a stroke board the player is then shown without a place, under the field, and the board says why: no card was returned for the round, and the committee has closed it (Rule 3.3b). A points board keeps the player and counts the points the missed round was worth.",
-            "Press **Withdrew**, then confirm, for somebody who has left or will not play again (somebody away only this week is marked out for the week on Players). It is the withdrawal Players already has: the player is out of the rest of the event as well, and is listed **WD** over the cards they returned, or **DNS** if they never began. **Put back** on Players undoes it.",
+            "Press **Withdrew**, then confirm, for somebody who has left or will not play again (somebody away only this week is taken off the week's list on Tee times & draw). It is the withdrawal Players already has: the player is out of the rest of the event as well, and is listed **WD** over the cards they returned, or **DNS** if they never began. **Put back** on Players undoes it.",
           ],
         },
         { kind: "h", text: "Closing it" },
@@ -70,7 +70,7 @@ export const SCORE_ENTRY_GUIDE: GuideVariant = {
         { kind: "h", text: "Scoring window" },
         {
           kind: "p",
-          text: "The card's last line, **Scoring window**, says whether scores are still taken; press **Change** to choose **Follow the date**, **Close Round n now** or **Keep it open**. The window follows the round's play-by date, in the club's own day, unless you say otherwise. It is the club's day that counts, not the day on the phone you are holding.",
+          text: "The line **Scoring window** on the card says whether scores are still taken; press **Change** to choose **Follow the date**, **Close Round n now** or **Keep it open**. The window follows the round's play-by date, in the club's own day, unless you say otherwise. It is the club's day that counts, not the day on the phone you are holding.",
         },
         { kind: "h", text: "Where it was played" },
         {

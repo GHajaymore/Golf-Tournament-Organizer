@@ -36,7 +36,7 @@ export function CardsReturnedPanel({ round, lists }: { round: string; lists: Car
         </div>
       )}
       <p className="text-muted" style={{ fontSize: 13, margin: "8px 0 0", lineHeight: 1.5 }}>
-        A card is returned when it is signed. Holes typed from paper and holes kept on a phone count the same until then.
+        A card is returned once it is signed or approved. Holes typed from paper and holes kept on a phone count the same until then.
       </p>
     </section>
   );

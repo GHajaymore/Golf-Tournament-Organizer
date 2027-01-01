@@ -118,7 +118,7 @@ const playerSaved = (name: string): string => `${name} saved.`;
 /** In the list's place while the field is empty. */
 export const NOBODY_ENTERED = "Nobody has entered yet.";
 /** Of an entry another hand took out while the page was open. */
-export const NOT_IN_NOW = "Not in the field now";
+export const NOT_IN_NOW = "No longer entered";
 const NOT_SAVED = "Couldn't save that change.";
 
 const kindOf = (p: { handicapType?: string }): IndexKind => (p.handicapType === "9" ? "9" : "18");
@@ -288,7 +288,7 @@ export function useFieldList(input: FieldListInput): { saves: Record<string, Row
 
   const onMembers = async (o: Offer, yes: boolean) => {
     if (o.busy) return;
-    if (!yes) return setOffer({ ...o, done: `Members keeps ${indexFigure(o.memberFrom)} for ${o.name}.` });
+    if (!yes) return setOffer({ ...o, done: `Left at ${indexFigure(o.memberFrom)} on Members for ${o.name}.` });
     setOffer({ ...o, busy: true });
     const now = { [`members:${o.playerId}`]: { handicap: o.to, handicapType: "18" } };
     const res = await seen.press(
