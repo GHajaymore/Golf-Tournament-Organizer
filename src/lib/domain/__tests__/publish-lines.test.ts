@@ -7,6 +7,7 @@ import { teesRefusal, type TeesOwed } from "../phase-gate";
 import { NO_ROUND_YET, NO_TIMES_YET, PUBLISH_LINE_WORDS, PUBLISH_NOW, publishLines, publishNowSays, type PublishLineFacts } from "../publish-lines";
 import { heldSays } from "../publish-to-players";
 import { rowForDoor } from "../rounds-rows";
+import { SHEET_WORDS } from "../sheet-state";
 import type { TeeSheetGroup } from "../tee-sheet";
 import { teesWayOut, type TournamentFacts } from "../tournament-status";
 import { CELL_FAMILIES, TODAY, cellOf, day, type Cell, type CellFamily } from "./event-next-fixtures";
@@ -30,7 +31,7 @@ const launchOf = (c: Cell): PublishLineFacts["launch"] => {
   return { enabled: a.enabled, refusal: a.disabledBecause, wayOut: a.wayOut };
 };
 
-const group = (n: number, time: string, startHole = 1): TeeSheetGroup => ({ name: `Group ${n}`, startHole, time, playerIds: [] });
+const group = (n: number, time: string, startHole = 1): TeeSheetGroup => ({ name: `Group ${n}`, startHole, time, playerIds: [`zz-p${n}`] });
 const SHEET = [group(1, "8:00 AM"), group(2, "8:10 AM"), group(3, "8:20 AM")];
 
 /** What a screen hands the rule for a cell: the answers as Entries, Tee times, Rounds & formats and Event details say them. */
@@ -96,13 +97,14 @@ describe("the six lines, each an answer another screen already gives", () => {
     const src = readSource("src/lib/domain/publish-lines.ts");
     expect(src).not.toMatch(/% of|course handicap|Countback|countback|Stroke|Stableford|holes|Match play/);
     const values = [...src.matchAll(/^import (?!type )\{([^}]*)\} from "([^"]+)";/gm)].map((m) => `${m[2]}: ${m[1].replace(/type \w+,?/g, "").replace(/[\s,]+/g, " ").trim()}`);
-    expect(values.sort()).toEqual(["./launch-words: LAUNCH_WORDS", "./phase-gate: teesRefusal", "./tee-sheet: drawTimesFrom minutesOfTeeTime", "./tournament-status: teesWayOut"]);
+    expect(values.sort()).toEqual(["./launch-words: LAUNCH_WORDS", "./phase-gate: teesRefusal", "./sheet-state: SHEET_WORDS groupsGoingOff", "./tee-sheet: drawTimesFrom minutesOfTeeTime", "./tournament-status: teesWayOut"]);
   });
 
   it("an empty row says its own screen's empty words: Tee times & draw's and the dashboard's, never words of the box's own", () => {
     expect(NO_TIMES_YET).toBe("No tee times yet");
     expect(NO_ROUND_YET).toBe("No rounds yet");
-    expect(readSource("src/app/(app)/foursomes/page.tsx"), "Tee times & draw says it").toContain(`"${NO_TIMES_YET}"`);
+    // Tee times & draw types no words of its own: `sheet-state.test.ts` holds it to the rule these are read from.
+    expect(NO_TIMES_YET, "Tee times & draw says it").toBe(SHEET_WORDS.noTimes);
     expect(readSource("src/app/(app)/dashboard/page.tsx"), "the dashboard says it").toContain(`"${NO_ROUND_YET}"`);
   });
 });

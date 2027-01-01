@@ -6,7 +6,7 @@ import { publishLines, type PublishLineFacts, type PublishLines } from "../domai
 import { heldSays, sheetsNotPublished } from "../domain/publish-to-players";
 import { roundOrWeekLabel, roundWordFor } from "../domain/round-label";
 import { held } from "../domain/rounds-rows";
-import { parseTeeSheet, undrawnOn, type TeeSheetGroup } from "../domain/tee-sheet";
+import { parseTeeSheet, teeSheetAsPlayed, undrawnOn, type TeeSheetGroup } from "../domain/tee-sheet";
 import { storedSheetToShow } from "../domain/tee-sheet-moves";
 import type { RoundFacts, TournamentFacts, TournamentStatus } from "../domain/tournament-status";
 import { individualAllowanceFor, isSinglesMatchRound, teamAllowanceSet } from "../round-allowance";
@@ -21,7 +21,8 @@ import type { EventState } from "./tournament";
  *
  *   somebody has no group     the press leaves the sheet as it is (`sheetsNotPublished`): its own sentence, with the machine's label;
  *   everybody has one         the groups players will be shown: one with nobody left in it is taken off, as the press takes it off;
- *   already shown to players  as it stands: the press does not touch it.
+ *   already shown to players  the press does not touch it; read as it is played, as Tee times & draw's own line reads it, so a group
+ *                             whose players have all gone gives no time (`sheetStateOf`'s rule).
  *
  * The machine answered a moment ago and the field is read here. Somebody entered between the two has no group, so they are counted:
  * the sheet is one the press will not publish, and never "no tee times yet".
@@ -29,8 +30,9 @@ import type { EventState } from "./tournament";
 async function sheetAsPublished(eventId: string, r1: RoundFacts, stored: string): Promise<{ groups: readonly TeeSheetGroup[]; held: string | null }> {
   const sheet = parseTeeSheet(stored);
   if (sheetsNotPublished([r1]).length > 0) return { groups: [], held: heldSays(r1.label, r1.teeSheetUnplaced) };
-  if (!sheet || r1.teeSheetPublished) return { groups: sheet?.groups ?? [], held: null };
+  if (!sheet) return { groups: [], held: null };
   const field = await mustHaveAGroupOnce(eventId, r1.id);
+  if (r1.teeSheetPublished) return { groups: teeSheetAsPlayed(sheet, field).groups, held: null };
   // Nothing is stored here, so the stamp a changed sheet would carry is read by nobody.
   const shown = storedSheetToShow(stored, field, "");
   return shown.ok ? { groups: shown.sheet?.groups ?? [], held: null } : { groups: [], held: heldSays(r1.label, undrawnOn(sheet, [...field]).length) };
@@ -45,7 +47,7 @@ async function sheetAsPublished(eventId: string, r1: RoundFacts, stored: string)
  * reader (`termsFor`), its allowance and whether the committee set it (`individualAllowanceFor`, `teamAllowanceSet`). THE ONLY
  * READS OF ITS OWN are a Best Ball round's sides (`bestBallSheetFacts`, as that page asks them; any other round asks nothing). Who must
  * have a group on the first round's sheet is asked through the request's own reader (`mustHaveAGroupOnce`), which the box's names
- * (`launch-shell.ts`) have asked by then, so it is no query more.
+ * (`launch-shell.ts`) have asked by then for a sheet not yet shown, so it is no query more; one already shown is asked here.
  *
  * The rule (`publishLines`) and the gathering (`publishLineFacts`) are pure and are never imported by a client file: what goes to
  * the browser is their answer.
@@ -78,6 +80,8 @@ export async function publishLinesFor(a: {
   // The first round the field plays, as the box's own "draw saved first" reads it (`publishSayingsFor`): one round, one answer.
   const r1 = told.facts.rounds.find((r) => r.playing) ?? null;
   const stage = r1 ? state.stages.find((s) => s.id === r1.id) : undefined;
+  const saved = r1 && r1.teeSheetSaved !== null ? parseTeeSheet(stage?.teeSheet ?? "") : null;
+  const played = saved && r1 ? teeSheetAsPlayed(saved, (await sheetFieldFor(a.eventId, r1.id)).ids).groups : [];
   return publishLines(
     publishLineFacts({
       stops: a.stops,

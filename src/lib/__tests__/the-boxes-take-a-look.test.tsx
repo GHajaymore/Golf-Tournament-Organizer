@@ -188,8 +188,8 @@ const FACTS: PublishLineFacts = {
   times: {
     round: "Round 1",
     groups: [
-      { name: "Group 1", startHole: 1, time: "8:00 AM", playerIds: [] },
-      { name: "Group 2", startHole: 1, time: "8:10 AM", playerIds: [] },
+      { name: "Group 1", startHole: 1, time: "8:00 AM", playerIds: ["zz-p1"] },
+      { name: "Group 2", startHole: 1, time: "8:10 AM", playerIds: ["zz-p2"] },
     ],
     held: null,
   },
@@ -382,7 +382,7 @@ describe("the new box says what it does not publish and what it does not save: e
   const GROUPS = FACTS.times!.groups;
   const whole = { round: "Round 1", groups: GROUPS, held: null };
   const heldBack = (words: string, label = "Round 1") => ({ round: label, groups: GROUPS, held: words });
-  const later = [["8:10 AM", 2], ["8:20 AM", 3]].map(([time, n]) => ({ name: `Group ${n}`, startHole: 1, time: String(time), playerIds: [] }));
+  const later = [["8:10 AM", 2], ["8:20 AM", 3]].map(([time, n]) => ({ name: `Group ${n}`, startHole: 1, time: String(time), playerIds: [`zz-p${n}`] }));
 
   const TABLE: { what: string; screen: Screen; times: PublishLineFacts["times"]; reads: string | null; notSaved: string | false }[] = [
     { what: "1 left out", screen: "nothing", times: heldBack(ONE_OUT), reads: ONE_OUT, notSaved: false },

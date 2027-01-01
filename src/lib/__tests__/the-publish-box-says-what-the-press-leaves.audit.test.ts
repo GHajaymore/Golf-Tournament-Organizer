@@ -353,13 +353,14 @@ describe("what the box says of a round's times is what the press then does with 
     expect((await stage(m.stages[0])).teeSheetPublished).toBe(false);
   });
 
-  it("CONTROL: a sheet players were already shown is said as it stands, its first group gone or not: the press does not touch it", async () => {
+  it("CONTROL: a sheet players were already shown is said as it is played, its first group gone, and the press does not touch it", async () => {
     const m = await made([ALL]);
     await prisma.stage.update({ where: { id: m.stages[0] }, data: { teeSheetPublished: true } });
     await prisma.player.updateMany({ where: { id: { in: m.ids.slice(0, 4) } }, data: { status: "withdrawn" } });
     const before = await stage(m.stages[0]);
     const says = await box(m);
-    expect(read(says.times)).toBe("Round 1, from 8:00 AM, every 10 minutes");
+    // Tee times & draw says the same of it (`sheetStateOf`): nobody goes off at 8:00.
+    expect(read(says.times)).toBe("Round 1, from 8:10 AM, every 10 minutes");
     await press(m);
     expect(await stage(m.stages[0])).toEqual(before);
     expect(told.keys).toEqual([]);
