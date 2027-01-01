@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from "./coverage";
-import { seedTeeTimesDay, dropTeeTimesDay, withTeeTimes, withTeeTimesAs, type TeeTimesDay } from "./console/teeTimes";
+import { seedTeeTimesDay, dropTeeTimesDay, withTeeTimes, withTeeTimesAs, type TeeTimesDay, type TeeTimesPage } from "./console/teeTimes";
 import { watchPageErrors } from "./page-errors";
 import { seedOrganizer, teardownOrganizer, medalEmail, memberSession, MEDAL_COURSE } from "./organizer-fixture.mjs";
 import { expectLaunched } from "./end-early";
@@ -267,7 +267,7 @@ test.describe("@redesign the draw on Tee times & draw", () => {
     test.setTimeout(120_000);
     await withTeeTimes(browser, baseURL!, testInfo, day, async (screen) => {
       await screen.open(day.round1);
-      await expect(screen.sectionLine("draw")).toContainText("Published");
+      await expect(screen.room()).toContainText("Players can see it.");
       await expect(screen.section("draw")).toContainText("Group 1");
       await expect(screen.section("draw")).toContainText(day.placed[0].name);
     });
@@ -316,6 +316,58 @@ test.describe("@redesign the draw on Tee times & draw", () => {
 });
 
 /**
+ * @redesign: THE FOOT IS WHERE A SHEET IS SAVED AND PUBLISHED. A new draw is saved without showing it; the press then publishes it, and asks
+ * once first. Nothing over the groups moves while the press changes, and what was published is there on another load.
+ */
+test.describe("@redesign the tee sheet saved and published from the card's foot", () => {
+  const MARK = "zz-rd-teesheet-foot";
+  let day: TeeTimesDay;
+  test.beforeAll(async () => {
+    day = await seedTeeTimesDay(MARK);
+  });
+  test.afterAll(async () => {
+    await dropTeeTimesDay(MARK);
+  });
+
+  test("a draw is saved unseen, then published after one question, and is there on another load", async ({ browser, baseURL }, testInfo) => {
+    test.setTimeout(150_000);
+    await withTeeTimes(browser, baseURL!, testInfo, day, async (screen, page) => {
+      const row = async () => prisma.stage.findUniqueOrThrow({ where: { id: day.round2 }, select: { teeSheet: true, teeSheetPublished: true } });
+      const groupsStored = async () => (JSON.parse((await row()).teeSheet || "{}").groups ?? []).length;
+      expect(await groupsStored(), "CONTROL: Round 2 already has a sheet").toBe(0);
+      await screen.open(day.round2);
+      const save = screen.foot().getByRole("button", { name: "Save sheet", exact: true });
+      await live(save);
+      await expect(screen.foot()).toContainText("This draw is not saved, and players can’t see it yet.");
+      const top = async () => Math.round((await page.locator("#group-1").boundingBox())?.y ?? -1);
+      await save.click();
+      await expect.poll(groupsStored, { timeout: 20_000, message: "the draw was not saved" }).toBeGreaterThan(0);
+      expect((await row()).teeSheetPublished, "Save sheet showed it to the players").toBe(false);
+      await expect(screen.room()).toContainText("Saved. Players can’t see it yet.");
+
+      const publish = screen.foot().getByRole("button", { name: "Publish Round 2's tee times", exact: true });
+      await live(publish);
+      await expect(publish).not.toHaveAttribute("aria-disabled", "true");
+      const before = await top();
+      await publish.click();
+      const sure = screen.foot().getByRole("button", { name: "Publish the tee sheet", exact: true });
+      await expect(sure).toBeVisible();
+      expect(Math.abs((await top()) - before), "the question moved the groups").toBeLessThanOrEqual(1);
+      expect((await row()).teeSheetPublished, "the first press published it").toBe(false);
+      await expect(sure).not.toHaveAttribute("aria-disabled", "true");
+      await sure.click();
+      await expect.poll(async () => (await row()).teeSheetPublished, { timeout: 20_000, message: "the sheet was not published" }).toBe(true);
+      await expect(screen.room()).toContainText("Players can see it.");
+
+      await page.reload();
+      await expect(screen.room()).toContainText("Players can see it.");
+      await expect(screen.foot().getByRole("button", { name: /^Publish/ }), "a shown sheet still offers its publish").toHaveCount(0);
+      expect(await pageSidewaysPx(page), "the page slides sideways").toBeLessThanOrEqual(0);
+    });
+  });
+});
+
+/**
  * EACH ROUND IS DEALT ITS OWN FOURSOMES (F-TEESHEET-3, 18 Dec 2026). Every round's random draw used to be dealt from the
  * same number, so sixteen players who entered for two days were handed the same three partners on both.
  *
@@ -355,7 +407,7 @@ test.describe("the random draw of a two-round tournament", () => {
   /** Who plays with whom, one line a group, in an order of their own so that only the company counts. */
   const company = (groups: string[][]) => groups.map((g) => [...g].sort().join(" + ")).sort();
   const onScreen = async (draw: Locator) =>
-    company((await innerTextsOf(draw.locator('.card[id^="group-"]'))).map((card) => [...names.values()].filter((name) => card.includes(name))));
+    company((await innerTextsOf(draw.locator('[id^="group-"]'))).map((card) => [...names.values()].filter((name) => card.includes(name))));
   const row = async (roundId: string) => (await prisma.stage.findUniqueOrThrow({ where: { id: roundId }, select: { teeSheet: true } })).teeSheet;
   const stored = async (roundId: string) =>
     company(((JSON.parse((await row(roundId)) || "{}").groups ?? []) as { playerIds: string[] }[]).map((g) => g.playerIds.map((id) => names.get(id) ?? id)));
@@ -364,10 +416,10 @@ test.describe("the random draw of a two-round tournament", () => {
     expect(foursomes.map((g) => g.split(" + ").length), `${where}: not four fours`).toEqual([4, 4, 4, 4]);
     expect(foursomes.flatMap((g) => g.split(" + ")).sort(), `${where}: somebody is missing or twice`).toEqual([...names.values()].sort());
   };
-  const save = async (page: Page, draw: Locator, roundId: string, shown: string[]) => {
-    await draw.getByRole("button", { name: "Save sheet" }).click();
+  const save = async (page: Page, screen: TeeTimesPage, roundId: string, shown: string[]) => {
+    await screen.foot().getByRole("button", { name: "Save sheet" }).click();
     await expect.poll(() => stored(roundId), { timeout: 20_000, message: "what was stored is not what was on the screen" }).toEqual(shown);
-    await savedBeforeReload(draw);
+    await savedBeforeReload(screen.foot());
     expect(await pageSidewaysPx(page), "the page scrolls sideways after Save sheet").toBeLessThanOrEqual(0);
   };
 
@@ -385,7 +437,7 @@ test.describe("the random draw of a two-round tournament", () => {
         await expect(draw.getByRole("button", { name: "Reshuffle" }), "Round 1 does not offer a draw").toBeVisible();
         first = await onScreen(draw);
         fourFours(first, "Round 1");
-        await save(page, draw, ROUND_1, first);
+        await save(page, screen, ROUND_1, first);
         firstRow = await row(ROUND_1);
         await page.reload();
         await screen.openSection("draw");
@@ -414,7 +466,7 @@ test.describe("the random draw of a two-round tournament", () => {
         expect(await pageSidewaysPx(page), "the page scrolls sideways after Reshuffle").toBeLessThanOrEqual(0);
         const again = await onScreen(draw);
         fourFours(again, "Round 2 reshuffled");
-        await save(page, draw, ROUND_2, again);
+        await save(page, screen, ROUND_2, again);
         await page.reload();
         await screen.openSection("draw");
         await expect(draw.getByRole("button", { name: /Re-draw this sheet/ }), "Round 2 did not come back as a saved sheet").toBeVisible();

@@ -4,6 +4,7 @@ import { test, expect, type Page, type TestInfo } from "./coverage";
 import { prisma, makeClub, dropClub, makeEvent, addDays, dayIn } from "./rounds-fixture";
 import { withTeeTimesAs } from "./console/teeTimes";
 import { savedBeforeReload } from "./save-settled";
+import { live } from "./live";
 import { TEE_TIMES_GUIDE } from "../src/lib/guide/redesign/tee-times";
 
 /**
@@ -123,7 +124,7 @@ test.describe("the room's hint and How this works", () => {
             await link.click({ timeout: 3_000 });
             await expect(panel).toBeVisible({ timeout: 2_000 });
           }).toPass({ timeout: 30_000 });
-          await expect(panel).toContainText("This round needs");
+          await expect(panel).toContainText("The foot of the card");
           await expect(panel.getByRole("button", { name: `Close ${TEE_TIMES_GUIDE.sections[0].title}` })).toBeVisible();
           await capture(page, testInfo, "panel", false);
         });
@@ -140,9 +141,8 @@ test.describe("the room's hint and How this works", () => {
         });
 
         await test.step("saving the draw takes the hint away", async () => {
-          const draw = await screen.openSection("draw");
-          const save = draw.getByRole("button", { name: "Save sheet" });
-          await expect(save).toBeEnabled();
+          const save = screen.foot().getByRole("button", { name: "Save sheet" });
+          await live(save);
           await save.click();
           await expect
             .poll(
@@ -153,7 +153,7 @@ test.describe("the room's hint and How this works", () => {
               { timeout: 30_000, message: "the sheet was not saved" },
             )
             .toBeGreaterThan(0);
-          await savedBeforeReload(draw);
+          await savedBeforeReload(screen.foot());
           await page.reload();
           // Wait for what the loaded page draws before asking for an absence, so a blank page cannot pass.
           await expect(title).toBeVisible();

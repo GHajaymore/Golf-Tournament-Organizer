@@ -8,7 +8,7 @@ const { TeeTimesScreen } = await import("@/components/teetimes/TeeTimesScreen");
 const { DRAW_SECTION_KEYS } = await import("@/lib/domain/draw-sections");
 
 /**
- * TEE TIMES & DRAW, DRAWN (R9a): the head, the round's tabs and chip, "This round needs", and the sections
+ * TEE TIMES & DRAW, DRAWN (R9a; one card and one Dock since S5): the band, the round's tabs, what its sheet says, and the sections
  * the machine's `drawSections` chose, in order, with the ones the page left out not drawn at all.
  */
 
@@ -24,16 +24,17 @@ function draw(over: Partial<Parameters<typeof TeeTimesScreen>[0]> = {}) {
   return renderToStaticMarkup(
     <div style={{ width: 320 }}>
       <TeeTimesScreen
-        kicker="Tee times"
         roundLabel="Round 2"
-        roundChip={{ chip: "Not drawn yet", tone: "neutral" }}
+        state="Not drawn"
+        says="No tee times yet."
+        next={{ line: { lead: "Next:", says: "Round 2 has no tee times." }, press: { label: "Open score entry", href: "/entry" } }}
         tabs={[
           { stageId: "r1", label: "Round 1 · Played" },
           { stageId: "r2", label: "Round 2 · Not drawn yet" },
         ]}
         activeStageId="r2"
         find={{ players: [], rounds: [], nextUnplayedId: "r2" }}
-        needs={[{ key: "teeSheet", text: "Round 2 has no tee times, so players cannot see when they start.", href: "#teeTimes" }]}
+        needs={[]}
         keys={DRAW_SECTION_KEYS}
         needsYou="draw"
         sections={sections}
@@ -45,21 +46,22 @@ function draw(over: Partial<Parameters<typeof TeeTimesScreen>[0]> = {}) {
 }
 
 describe("TeeTimesScreen", () => {
-  it("carries the one name, the stop's own kicker, Find a player, the round's chip and its tabs", () => {
+  it("is one card: its name once, the round, the sheet's state, its tabs and Find a player, and the event's next press in its foot", () => {
     const html = draw();
     expect(html).toContain("Tee times &amp; draw");
-    expect(html).toContain('class="page-kicker">Tee times<');
+    expect(html.match(/<h1/g)).toHaveLength(1);
+    expect(html).toContain("No tee times yet.");
+    expect(html.match(/data-dock=""/g)).toHaveLength(1);
+    expect(html).toMatch(/data-dock=""[\s\S]*Open score entry/);
     expect(html).toContain('placeholder="Find a player"');
-    expect(html).toContain('data-round-state="Not drawn yet"');
     expect(html).toContain("Round 1 · Played");
     expect(html).toContain("data-view-picker");
   });
 
-  it("says what the round needs, each a link to the section that puts it right", () => {
-    const html = draw();
-    expect(html).toContain("This round needs");
-    expect(html).toContain('href="#teeTimes"');
-    expect(draw({ needs: [] })).not.toContain("This round needs");
+  it("where nobody may press anything there is no foot, and everything still reads", () => {
+    const html = draw({ next: null });
+    expect(html).not.toContain("data-dock");
+    for (const body of ["WHO-IN-BODY", "DRAW-BODY", "TEE-BODY"]) expect(html).toContain(body);
   });
 
   it("while previewed, a link to another screen keeps the preview on; once the screen is on, links are plain", () => {
@@ -130,10 +132,9 @@ describe("the page: one panel of handicaps, one set of tabs", () => {
     expect(asksDraw[0], "a `draw` lock read that is not for the flights panel").toMatch(/bracketHere && setup\.flights/);
   });
 
-  it("the pairing requests stand outside the banner (setPairingRequest asks no lock), and the teeSheet need goes to the draw section", () => {
+  it("the pairing requests stand outside the banner (setPairingRequest asks no lock), and the draw and the sheet are the foot's, not a list of needs", () => {
     expect(page.indexOf("{pairingEl}")).toBeLessThan(page.indexOf("<LockedOnce"));
-    expect(page).toMatch(/n\.key === "teeSheet" \? "#draw"/);
-    expect(page).not.toMatch(/"#teeTimes"/);
+    expect(page).toMatch(/\.filter\(\(n\) => n\.key === "date"\)/);
   });
 
   it("asks which screens are shown of the one service, and the layout of the sheet is chosen by drawSections", () => {

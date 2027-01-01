@@ -49,9 +49,29 @@ export class TeeTimesPage {
     return this.page.locator("[data-find-state]");
   }
 
-  /** "This round needs", when the round has needs. */
-  thisRoundNeeds(): Locator {
-    return this.page.locator("[data-this-round-needs]");
+  /** The whole card with its foot: the saves and Publish are pressed in the foot, the groups' one place to save. */
+  room(): Locator {
+    return this.page.locator("[data-tee-times-room]");
+  }
+
+  foot(): Locator {
+    return this.room().locator("[data-dock]");
+  }
+
+  /** One group's changes, which stand behind its own Change, one group at a time. */
+  async openGroup(name: string): Promise<void> {
+    await openFold(this.changeGroup(name));
+  }
+
+  changeGroup(name: string): Locator {
+    return this.section("draw").getByRole("button", { name: `Change ${name}`, exact: true });
+  }
+
+  /** How the groups are made (who plays together, sizes, the first tee, the start): one line that opens it. */
+  async openHow(): Promise<void> {
+    const how = this.section("draw").locator(".t-how");
+    if ((await how.getAttribute("open")) === null) await how.locator("summary").click();
+    await how.locator("summary + div").waitFor({ state: "visible" });
   }
 }
 

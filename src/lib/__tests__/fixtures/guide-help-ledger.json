@@ -933,11 +933,11 @@
 {"k":"redesign:scoreEntry:scoreentry:tip:rounds & formats no longer draws is this","t":"rounds & formats no longer draws is this round over? or the scoring window while score entry is shown; each is","w":25},
 {"k":"redesign:teeTimes:teetimes","t":"Part 5 - Tee times & draw","w":4,"rep":[]},
 {"k":"redesign:teeTimes:teetimes:where:this event → tee times & draw","t":"this event → tee times & draw","w":7},
-{"k":"redesign:teeTimes:teetimes:p:one screen per round, for a medal, a","t":"one screen per round, for a medal, a stableford, a match, a round robin, a league week, a team round, a knocko","w":81},
+{"k":"redesign:teeTimes:teetimes:p:one screen per round, for a medal, a","t":"one screen per round, for a medal, a stableford, a match, a round robin, a league week, a team round, a knocko","w":97},
 {"k":"redesign:teeTimes:teetimes:steps:find a player, beside the title: type two","t":"find a player, beside the title: type two letters of a name and the answer drops under the box, at most three ","w":95},
 {"k":"redesign:teeTimes:teetimes:steps:who is in this round: the week's list","t":"who is in this round: the week's list for a league (mark a player out for the week and the groups are made wit","w":50},
-{"k":"redesign:teeTimes:teetimes:steps:the draw: for a round of matches, first","t":"the draw: for a round of matches, first the matches themselves: generate matches pairs a round robin of sides ","w":242},
-{"k":"redesign:teeTimes:teetimes:steps:tee times and start: a late entry or","t":"tee times and start: a late entry or a reserve is put in a group with room (put in group), and the screen says","w":51},
+{"k":"redesign:teeTimes:teetimes:steps:the draw: for a round of matches, first","t":"the draw: for a round of matches, first the matches themselves: generate matches pairs a round robin of sides ","w":303},
+{"k":"redesign:teeTimes:teetimes:steps:tee times and start: a late entry or","t":"tee times and start: a late entry or a reserve is put in a group with room (put in group), and the screen says","w":53},
 {"k":"redesign:teeTimes:teetimes:steps:on the day: pins and pace of play","t":"on the day: pins and pace of play for the round.","w":11},
 {"k":"redesign:teeTimes:teetimes:steps:paper: one print… door opens the print kit","t":"paper: one print… door opens the print kit with this round's scorecards, signs and starting sheet ticked, and ","w":27},
 {"k":"redesign:teeTimes:teetimes:tip:on a phone only the section marked needs","t":"on a phone only the section marked needs you and the draw are open; every other section is one line with its s","w":36},
@@ -1587,5 +1587,6 @@
 {"k":"redesign:scoreEntry:scoreentry:h:the card you type on","t":"the card you type on","w":5},
 {"k":"redesign:scoreEntry:scoreentry:p:score entry opens on one card, and its","t":"score entry opens on one card, and its title is whose card it is: press the name to choose another player. und","w":77},
 {"k":"redesign:scoreEntry:scoreentry:p:an approved card opens to be read. reopen","t":"an approved card opens to be read. reopen this card asks first, because prizes already given on it are taken b","w":46},
-{"k":"redesign:scoreEntry:scoreentry:p:the line scoring window on the card says","t":"the line scoring window on the card says whether scores are still taken; press change to choose follow the dat","w":60}
+{"k":"redesign:scoreEntry:scoreentry:p:the line scoring window on the card says","t":"the line scoring window on the card says whether scores are still taken; press change to choose follow the dat","w":60},
+{"k":"redesign:teeTimes:teetimes:steps:find a player, at the top of the","t":"find a player, at the top of the card: type two letters of a name and the answer drops under the box, at most ","w":98}
 ]

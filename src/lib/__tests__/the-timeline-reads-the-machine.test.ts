@@ -38,7 +38,6 @@ export const STEPPER_FILES: readonly string[] = ["src/lib/domain/lifecycle-track
 
 /** The round's head and its locked section (R1b): they draw `roundRing`'s answer and never count it. */
 export const RING_FILES: readonly string[] = [
-  "src/components/setup/RoundColumn.tsx",
   "src/components/setup/LockedOnce.tsx",
   // Rounds & formats in the new look (RD-08) draws no ring and no state of a round: neither may come back by hand.
   "src/components/rounds/RoundsCard.tsx",

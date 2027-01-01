@@ -1,5 +1,5 @@
 "use client";
-import { createContext, useContext, useLayoutEffect } from "react";
+import { createContext, useContext, useLayoutEffect, type ReactNode } from "react";
 import { inWords, type PressFailure, type PressSays } from "@/lib/press-in-words";
 import type { DockLine, DockPress } from "./room/Dock";
 import type { RowSave } from "./room/RoomCard";
@@ -13,8 +13,15 @@ export interface DockWork {
   press?: DockPress;
   save?: RowSave;
   line?: DockLine;
+  /** The outlined press beside it. */
+  second?: ReactNode;
+  /** The band's word while this is the work ("Not saved"). */
+  state?: string;
+  /** The press is "Publish to players". */
+  publishes?: boolean;
 }
-export const MessagesDock = createContext<{ hand: (work: DockWork) => void; archived: boolean } | null>(null);
+/** `round` and `publish`: the Tee times room's, whose groups (`FoursomeMaker`) hand their press up the same way. */
+export const MessagesDock = createContext<{ hand: (work: DockWork) => void; archived: boolean; round?: string; publish?: (() => void) | null } | null>(null);
 
 /** Hands the Dock its work again at every drawing, so its press is never an old one's. Null: another part has the Dock. */
 export function useMessagesDock(work: DockWork | null) {

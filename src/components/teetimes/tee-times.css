@@ -1,0 +1,128 @@
+/*
+ * TEE TIMES & DRAW ON THE CARD (S5). Today's own parts as ruled lines of the one card: a group leads with its time, its players stand
+ * beside it, and what changes a group is behind its own Change. The Dock's press is the room's one filled button.
+ */
+[data-look="card"] .r-tee {
+  min-width: 0;
+  padding-bottom: 12px;
+}
+[data-look="card"] .r-tee > .t-head-line {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px 14px;
+  font-size: 15px;
+  line-height: 1.4;
+}
+[data-look="card"] .r-tee .t-head-line > p {
+  margin: 0;
+}
+[data-look="card"] .r-tee > section {
+  margin-top: 0 !important;
+  border-top: 1px solid var(--color-rule);
+}
+[data-look="card"] .r-tee > section > button {
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+[data-look="card"] .r-tee > section > div {
+  padding: 4px 14px 16px;
+}
+[data-look="card"] .r-tee .card {
+  min-width: 0;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+[data-look="card"] .r-tee :is(.btn, select, summary) {
+  min-height: 44px;
+}
+[data-look="card"] .r-tee .btn-primary {
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 1px var(--color-rule-strong);
+  color: var(--color-link);
+}
+
+/* How players are drawn: one line that says the choices, and opens them. */
+[data-look="card"] .t-how {
+  min-width: 0;
+  margin: 0 -14px;
+  border-bottom: 1px solid var(--color-rule);
+}
+[data-look="card"] .t-how > summary {
+  padding: 10px 14px;
+  font-size: 15px;
+  cursor: pointer;
+}
+[data-look="card"] .t-how > summary > span {
+  color: var(--color-text-muted);
+  font-size: 13.5px;
+}
+[data-look="card"] .t-how > div {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  padding: 4px 14px 16px;
+}
+[data-look="card"] .t-count {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 0;
+  font-size: 15px;
+}
+
+/* A group: its time and its hole on the left, its players beside them. */
+[data-look="card"] .t-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  column-gap: 24px;
+  margin: 0 -14px;
+  padding: 0 14px;
+}
+[data-look="card"] .t-group {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  align-content: start;
+  padding: 10px 0 14px;
+  border-top: 1px solid var(--color-rule);
+}
+[data-look="card"] .t-group > * {
+  grid-column: 2;
+  min-width: 0;
+}
+[data-look="card"] .t-group > .t-at {
+  grid-row: 1;
+  grid-column: 1;
+  font-size: 13.5px;
+  color: var(--color-text-muted);
+}
+[data-look="card"] .t-at > b {
+  display: block;
+  color: var(--color-text);
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+[data-look="card"] .t-head {
+  flex-wrap: wrap;
+  column-gap: 10px;
+  min-height: 44px;
+}
+[data-look="card"] .t-change {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--color-link);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}

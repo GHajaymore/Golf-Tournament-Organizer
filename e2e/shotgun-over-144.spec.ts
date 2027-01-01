@@ -51,6 +51,7 @@ test.describe("shotgun over 144", () => {
         const draw = await screen.openSection("draw");
 
         await test.step("choosing Shotgun, the secretary is told the field is larger than a shotgun usually holds", async () => {
+          await screen.openHow();
           await draw.getByText("Shotgun", { exact: true }).click();
           await expect(draw.getByLabel("Shotgun")).toBeChecked();
           await expect(draw.getByTestId("shotgun-over-warning")).toContainText(
@@ -61,7 +62,7 @@ test.describe("shotgun over 144", () => {
         });
 
         await test.step("it is a warning, not a refusal: she saves the sheet", async () => {
-          const save = draw.getByRole("button", { name: "Save sheet" });
+          const save = screen.foot().getByRole("button", { name: "Save sheet" });
           await expect(save).toBeEnabled();
           await save.click();
           await expect
@@ -94,6 +95,7 @@ test.describe("shotgun over 144", () => {
           const again = await screen.openSection("draw");
           // The sheet is saved, so the draw controls are shut behind "Re-draw this sheet" (no confirmation; it just opens them).
           await again.getByRole("button", { name: /^Re-draw this sheet/ }).click();
+          await screen.openHow();
           await again.getByText("Shotgun", { exact: true }).click();
           await expect(again.getByLabel("Shotgun")).toBeChecked();
           await expect(again.getByTestId("shotgun-over-warning")).toHaveCount(0);

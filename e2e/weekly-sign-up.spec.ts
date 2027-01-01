@@ -213,16 +213,17 @@ test.describe("@redesign the week's list and groups on Tee times & draw", () => 
 
         // ── the week's groups, from that list ──
         const draw = await screen.openSection("draw");
+        await screen.openHow();
         await draw.getByRole("button", { name: /^Balanced handicap/ }).click();
         await draw.getByLabel("First tee").fill("07:30");
-        await draw.getByRole("button", { name: /^Save sheet/ }).click();
+        await screen.foot().getByRole("button", { name: /^Save sheet/ }).click();
         await expect
           .poll(groupsOnSheet, { message: "the sheet is not the three who are in this week" })
           .toEqual(inThisWeek.map((p) => p.id).sort());
-        await savedBeforeReload(draw); // "Save sheet" reads "Saving…" until the refresh is back (FoursomeMaker)
+        await savedBeforeReload(screen.foot()); // "Save sheet" reads "Saving…" until the refresh is back (FoursomeMaker)
         await page.reload();
         const kept = await screen.openSection("draw");
-        await expect(kept, "after a reload the draw section does not hold the saved sheet").toContainText("Saved as a draft");
+        await expect(screen.room(), "after a reload the card does not hold the saved sheet").toContainText("Saved. Players can’t see it yet.");
         for (const p of inThisWeek) await expect(kept).toContainText(p.name);
         await expect(kept.getByText(out.name), "the player who is out is on the week's groups").toHaveCount(0);
       });

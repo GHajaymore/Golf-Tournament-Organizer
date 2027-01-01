@@ -175,30 +175,30 @@ test.describe("@redesign the league week on Tee times & draw", () => {
 
       await withTeeTimesAs(browser, baseURL!, testInfo, { club, eventId: made.event.id }, async (screen, page) => {
         await screen.open(round.id);
-        await expect(page.locator(".page-kicker").first()).toHaveText("This week");
         const draw = await screen.openSection("draw");
         await expect(draw.locator("[data-team-matches]"), "a league was offered Generate matches").toHaveCount(0);
+        await screen.openHow();
         await draw.getByRole("button", { name: /^Balanced handicap/ }).click();
         await draw.getByLabel("First tee").fill("07:30");
-        await draw.getByRole("button", { name: /^Save sheet/ }).click();
+        await screen.foot().getByRole("button", { name: /^Save sheet/ }).click();
         /**
-         * THE SAVE'S OWN ANSWER FIRST, THEN THE ROW. "Saved as a draft" is drawn only once `saveTeeSheet` has answered ok
+         * THE SAVE'S OWN ANSWER FIRST, THEN THE ROW. "Saved. Players can’t see it yet." is drawn only once `saveTeeSheet` has answered ok
          * (a refusal is said in its place), so it is what the secretary waits for, and it is given the time a slow save
          * takes. Nightly G132-1 (run 49496972809, phone): the save's POST took 6.7 s on the server (its slow-request log;
          * the only request over 5 s in that part's 27 minutes), the screen read "Saving…" throughout, and a database poll
          * started at the press gave up at its default 5 s with the save still in flight. Nothing was lost; it was read early.
          */
-        await expect(draw, "the save never answered: no \"Saved as a draft\" (a refusal is said in its place)").toContainText(
-          "Saved as a draft",
+        await expect(screen.room(), "the save never answered: the card does not say it is saved (a refusal is said in the foot)").toContainText(
+          "Saved. Players can’t see it yet.",
           { timeout: 20_000 },
         );
         await expect
           .poll(sheet, { message: "the week's sheet is not the four in the field" })
           .toEqual(made.players.map((p) => p.id).sort());
-        await savedBeforeReload(draw); // "Save sheet" reads "Saving…" until the refresh is back (FoursomeMaker)
+        await savedBeforeReload(screen.foot()); // "Save sheet" reads "Saving…" until the refresh is back (FoursomeMaker)
         await page.reload();
         const kept = await screen.openSection("draw");
-        await expect(kept, "after a reload the draw section does not hold the week's sheet").toContainText("Saved as a draft");
+        await expect(screen.room(), "after a reload the card does not hold the week's sheet").toContainText("Saved. Players can’t see it yet.");
         for (const p of made.players) await expect(kept).toContainText(p.name);
       });
     } finally {

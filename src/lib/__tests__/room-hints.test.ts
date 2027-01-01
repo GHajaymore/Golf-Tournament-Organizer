@@ -39,9 +39,10 @@ const hinted = REDESIGN_GUIDE.filter((v) => v.hint !== undefined || v.sectionId 
 function screen(hint?: ReturnType<typeof createElement>) {
   return renderToStaticMarkup(
     createElement(TeeTimesScreen, {
-      kicker: "Tee times",
       roundLabel: "Round 2",
-      roundChip: { chip: "Not drawn yet", tone: "neutral" },
+      state: "Not drawn",
+      says: "No tee times yet.",
+      next: null,
       tabs: [{ stageId: "r2", label: "Round 2 · Not drawn yet" }],
       activeStageId: "r2",
       find: null,

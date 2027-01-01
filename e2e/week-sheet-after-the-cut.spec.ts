@@ -166,13 +166,14 @@ test.describe("@redesign the sheet after a cut on Tee times & draw", () => {
         await screen.open(r2.id);
         await expect(screen.sectionLine("whoIn"), "Who is in this round is not the four who made the cut").toContainText("4 in the field");
         const draw = await screen.openSection("draw");
+        await screen.openHow();
         await draw.getByRole("button", { name: /^Balanced handicap/ }).click();
         await draw.getByLabel("First tee").fill("07:30");
-        await draw.getByRole("button", { name: /^Save sheet/ }).click();
+        await screen.foot().getByRole("button", { name: /^Save sheet/ }).click();
         await expect.poll(sheet, { message: "the sheet is not the four who made the cut" }).toEqual(through.map((p) => p.id).sort());
-        await savedBeforeReload(draw); // "Save sheet" reads "Saving…" until the refresh is back (FoursomeMaker)
+        await savedBeforeReload(screen.foot()); // "Save sheet" reads "Saving…" until the refresh is back (FoursomeMaker)
         await page.reload();
-        await expect(await screen.openSection("draw"), "after a reload the draw section does not hold the saved sheet").toContainText("Saved as a draft");
+        await expect(screen.room(), "after a reload the card does not hold the saved sheet").toContainText("Saved. Players can’t see it yet.");
 
         // The print door is in Paper once a sheet is saved, and the page behind it answers before anybody reads it.
         const door = (await screen.openSection("paper")).getByRole("link", { name: /Print/ });

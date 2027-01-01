@@ -198,6 +198,7 @@ test.describe("@redesign replacing a player on Tee times & draw", () => {
     test.setTimeout(120_000);
     await withTeeTimes(browser, baseURL!, testInfo, day, async (screen) => {
       await screen.open(day.round1);
+      await screen.openGroup("Group 1");
       await expect(screen.section("draw").getByRole("button", { name: `Replace ${day.placed[0].name}` })).toBeVisible();
     });
   });
@@ -209,6 +210,7 @@ test.describe("@redesign replacing a player on Tee times & draw", () => {
       const sub = day.unplaced;
       await screen.open(day.round1);
       const draw = screen.section("draw");
+      await screen.openGroup("Group 1");
       await draw.getByRole("button", { name: `Replace ${out.name}`, exact: true }).click();
       await draw.getByLabel(`Who replaces ${out.name}`, { exact: true }).selectOption({ value: sub.id });
       await draw.getByRole("button", { name: `Replace ${out.name}`, exact: true }).click();
@@ -217,6 +219,7 @@ test.describe("@redesign replacing a player on Tee times & draw", () => {
       await page.reload();
       await expect(page.getByRole("heading", { level: 1, name: "Tee times & draw" })).toBeVisible();
       await expect(screen.section("draw")).toContainText(sub.name);
+      await screen.openGroup("Group 1");
       await expect(screen.section("draw").getByRole("button", { name: `Replace ${sub.name}`, exact: true }), "the swap was not kept").toBeVisible();
       await expect(screen.section("draw").getByRole("button", { name: `Replace ${out.name}`, exact: true })).toHaveCount(0);
     });

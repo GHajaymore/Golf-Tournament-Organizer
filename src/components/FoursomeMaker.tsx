@@ -3,7 +3,9 @@ import { figureOr, readWhole } from "@/lib/domain/decimal-text";
 import { indexLabel } from "@/lib/domain/handicap-label";
 import { eighteenHoleFigure, inEighteens } from "@/lib/domain/stored-index";
 import FieldInfo from "./FieldInfo";
-import { useId, useMemo, useState } from "react";
+import { useContext, useId, useMemo, useState, type ReactNode } from "react";
+import { MessagesDock as RoomDock, useMessagesDock as useRoomDock, type DockWork } from "./messages-dock";
+import { LAUNCH_WORDS, publishTimesAct } from "@/lib/domain/launch-words";
 import { leavesUnsaved, registersDraw, useOfferDraw, useSayUnsaved } from "./next/publish-draw";
 import { formGroups } from "@/lib/domain/grouping";
 import { dealSeed, seededRandom } from "@/lib/domain/seeded-random";
@@ -56,6 +58,19 @@ const ALGORITHMS: Array<{ key: Pairing; label: string; icon: string; desc: strin
 
 const avg = (nums: number[]) =>
   nums.length ? Math.round((nums.reduce((a, b) => a + b, 0) / nums.length) * 10) / 10 : 0;
+
+/** How the groups are made: today's card, or, in the room, one line that opens it. */
+function DrawControls({ room, how, children }: { room: boolean; how: string; children: ReactNode }) {
+  if (!room) return <div className="card elev-sm" style={{ marginBottom: 16, gap: 16 }}>{children}</div>;
+  return (
+    <details className="t-how">
+      <summary>
+        <b>How players are drawn</b> <span>{how}</span>
+      </summary>
+      <div>{children}</div>
+    </details>
+  );
+}
 
 /**
  * The tee sheet.
@@ -172,6 +187,12 @@ export function FoursomeMaker({
   rosterSize?: number;
 }) {
   const fid = useId();
+  /** In the Tee times room the presses are the room's one Dock's; on today's screen they stand here, as they did. */
+  const dock = useContext(RoomDock);
+  /** The one group whose changes are open, in the room. */
+  const [openAt, setOpenAt] = useState<number | null>(null);
+  /** Which of the foot's two presses is at work, so only that one says so. */
+  const [atWork, setAtWork] = useState<"save" | "publish">("save");
   const hasStandings = standings.length > 0;
   const [algo, setAlgo] = useState<Pairing>("random");
   const [order, setOrder] = useState<DrawOrder>("as-formed");
@@ -440,6 +461,7 @@ export function FoursomeMaker({
       }
       setSaveWarning(res.warning ?? "");
       setSavedSnapshot(sheet.groups);
+      if (dock) setShowDrawControls(false);
       setSaveState({ savedAt: new Date().toISOString(), published: publish });
     });
   };
@@ -500,6 +522,80 @@ export function FoursomeMaker({
     locked: false,
     rosterSize,
   });
+
+  /** THE ROOM'S PRESS: what is on the screen and not saved, or saved and not shown to players. Nothing of these, and the event's next press stands there. */
+  const waits = savePending || movePending;
+  const beside = (says: string, press: () => void) => (
+    <button type="button" className="r-second" aria-disabled={waits || undefined} onClick={() => !waits && press()}>
+      {says}
+    </button>
+  );
+  const newDraw = shown.source !== "saved" && groups.length > 0 && !(savedDraw && sameSheet(previewSheet, savedSnapshot));
+  const toPlayers = isRound1 && !eventPublished && !!dock?.publish;
+  const publishing = savePending && atWork === "publish" ? "Publishing…" : null;
+  const publishes: DockWork = {
+    publishes: toPlayers,
+    press: toPlayers
+      ? { label: LAUNCH_WORDS.act, problem: saveError || null, onPress: () => dock?.publish?.() }
+      : { label: publishTimesAct(dock?.round ?? ""), busy: publishing, off: savePending && !publishing, problem: saveError || null, onPress: () => (newDraw ? setConfirmPublish(true) : setConfirmPublishSaved(true)) },
+  };
+  const work = (): DockWork => {
+    if (unsavedMoves) {
+      return {
+        state: "Not saved",
+        // What the change does is said here, under the groups: over them it would move the next press from under the finger.
+        line: {
+          says: [
+            `${moves.length} ${moves.length === 1 ? "change" : "changes"} not saved yet.`,
+            ...removalLines(draft, fieldIds, locks),
+            ...shortGroupWarnings(draft, fieldIds, terms),
+            saveState.published ? "Only the players whose time changes are told." : "",
+          ].filter(Boolean).join(" "),
+        },
+        press: { label: "Save changes", busy: movePending ? "Saving…" : null, problem: moveError || null, onPress: saveMoves },
+        second: beside("Cancel", () => { setMoves([]); setMoveError(""); }),
+      };
+    }
+    if (publishDoor || !stageId) return {};
+    if (confirmPublish || confirmPublishSaved) {
+      const shut = () => { setConfirmPublish(false); setConfirmPublishSaved(false); };
+      return {
+        line: { says: [newDraw ? "This shows the draw to every player. Publish the tee sheet?" : "This shows the sheet to every player, as it is. Publish it?", noticesOff].filter(Boolean).join(" ") },
+        press: { label: "Publish the tee sheet", onPress: () => { shut(); setAtWork("publish"); if (newDraw) persist(true); else publishSaved(); } },
+        second: beside("Cancel", shut),
+      };
+    }
+    if (saveBlock && !savedDraw) return { line: { says: saveBlock.problem }, press: saveBlock.href ? { label: saveBlock.linkLabel ?? "Open Entries", href: saveBlock.href } : undefined };
+    if (newDraw) {
+      return {
+        ...publishes,
+        state: "Not saved",
+        line: { says: saveState.published ? "Players still have the sheet you published. This draw is not saved." : "This draw is not saved, and players can’t see it yet." },
+        second: saveState.published ? beside("Keep the sheet they have", () => setShowDrawControls(false)) : saveDoor ? null : beside(savePending && !publishing ? "Saving…" : "Save sheet", () => { setAtWork("save"); persist(false); }),
+      };
+    }
+    if (!savedDraw || saveState.published) return {};
+    if (owed > 0) return { line: { says: `${owed} ${owed === 1 ? "player has" : "players have"} no tee time.` }, press: { label: "Put in a group", href: "#teeTimes" } };
+    return { ...publishes, line: { says: "Players see nothing until you publish." } };
+  };
+  useRoomDock(dock ? work() : null);
+  const counted = `${groups.length} ${groups.length === 1 ? "group" : "groups"}${summary ? ` · ${summary}` : ""}`;
+  // Outline, not filled (console sweep, J51): another draw is a try, not the finish.
+  const reshuffle = (algo === "random" || order === "random") && (
+    <button type="button" className="btn btn-secondary" onClick={() => setDeal((n) => n + 1)}>
+      <Icon name="shuffle" /> Reshuffle
+    </button>
+  );
+  const takeBack = saveState.published && (
+    <button
+      type="button"
+      className="btn btn-secondary"
+      disabled={savePending || !!unpublishDoor}
+      onClick={() => { setConfirmPublish(false); unpublish(); }}
+    >
+      <Icon name="eye-slash" /> Unpublish
+    </button>
+  );
 
   return (
     <>
@@ -584,7 +680,7 @@ export function FoursomeMaker({
       )}
 
       {showDrawControls && (
-      <div className="card elev-sm" style={{ marginBottom: 16, gap: 16 }}>
+      <DrawControls room={!!dock} how={[active.label, `groups of ${size}`, startType === "shotgun" ? `shotgun at ${slots[0]?.time ?? firstTee}` : `from ${slots[0]?.time ?? firstTee}, every ${interval} minutes`].join(" · ")}>
         {/* No way to shut it while the round has no sheet: there would be
             nothing underneath to shut it over. */}
         {savedDraw && (
@@ -778,23 +874,16 @@ export function FoursomeMaker({
           {/* "1 groups · 1 foursome" — the count was hard-plural, and a
               four-player league week is exactly one group. The summary beside
               it already pluralises itself. */}
-          <span className="text-muted" style={{ fontSize: 13 }}>
-            {groups.length} {groups.length === 1 ? "group" : "groups"}
-            {summary ? ` · ${summary}` : ""}
-          </span>
-          {(algo === "random" || order === "random") && (
-            // Outline, not filled (console sweep, J51): Save sheet is this card's one primary; another draw is a try, not the finish.
-            <button type="button" className="btn btn-secondary" onClick={() => setDeal((n) => n + 1)}>
-              <Icon name="shuffle" /> Reshuffle
-            </button>
-          )}
+          {!dock && <span className="text-muted" style={{ fontSize: 13 }}>{counted}</span>}
+          {!dock && reshuffle}
+          {dock && takeBack}
           {/* Saving turns the draw on screen into the round's sheet of
               record; publishing is the separate, outward-facing act of telling
               the field. Saving a draft is the safe primary action — publishing
               is deliberate and confirmed, because a work-in-progress draw saved
               by reflex must not land on every player's dashboard. Until saved,
               this screen is a sketch that vanishes on refresh. */}
-          {stageId && (
+          {stageId && !dock && (
             <>
               <button
                 type="button"
@@ -812,16 +901,7 @@ export function FoursomeMaker({
               >
                 <Icon name="megaphone" /> Save &amp; publish
               </button>
-              {saveState.published && (
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  disabled={savePending || !!unpublishDoor}
-                  onClick={() => { setConfirmPublish(false); unpublish(); }}
-                >
-                  <Icon name="eye-slash" /> Unpublish
-                </button>
-              )}
+              {takeBack}
             </>
           )}
         </div>
@@ -868,7 +948,7 @@ export function FoursomeMaker({
             <Icon name="info" /> {saveDoor}
           </p>
         )}
-        {stageId && saveBlock && (
+        {stageId && saveBlock && !dock && (
           <p
             style={{
               fontSize: 13,
@@ -902,7 +982,7 @@ export function FoursomeMaker({
 
         {/* The confirmation lives here, below the toolbar, so the sentence and
             the button that acts on it are read together. */}
-        {confirmPublish && (
+        {confirmPublish && !dock && (
           <div
             style={{
               display: "flex",
@@ -943,16 +1023,16 @@ export function FoursomeMaker({
             </button>
           </div>
         )}
-      </div>
+      </DrawControls>
       )}
 
       {/* Save, publish or take back refused: said under the buttons, read out, and kept on the screen while the page settles. */}
-      {saveError && (
+      {saveError && (!dock || saveState.published) && (
         <p className="form-error" role="alert" style={{ margin: "0 0 10px" }} ref={bringIntoView}>
           <Icon name="warning-circle" /> {saveError}
         </p>
       )}
-      {saveState.savedAt && !saveError && (
+      {saveState.savedAt && !saveError && !dock && (
         <p style={{ fontSize: 13, margin: "0 0 10px", color: "var(--color-neutral-500)" }}>
           <Icon name={saveState.published ? "ph ph-megaphone" : "ph ph-floppy-disk"} />{" "}
           {sheetStatusLine({
@@ -971,7 +1051,7 @@ export function FoursomeMaker({
       {/* A saved draft is published as it stands — see `publishSaved`. Only
           while the saved sheet is what is on screen, so what is published is
           what the organizer is reading. */}
-      {stageId && savedDraw && !saveState.published && shown.source === "saved" && !unsavedMoves && (
+      {stageId && savedDraw && !saveState.published && shown.source === "saved" && !unsavedMoves && !dock && (
         <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", margin: "0 0 14px" }}>
           {!confirmPublishSaved ? (
             <button type="button" className="btn btn-primary" disabled={savePending || !!publishDoor} onClick={() => setConfirmPublishSaved(true)}>
@@ -1024,7 +1104,7 @@ export function FoursomeMaker({
           <p className="text-muted" style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>
             {moveMode === "sides" ? SIDES_NOTE : moveMode === "groups" ? GROUPS_NOTE : "Move a player to another group, or a group earlier or later. The times stay with the slots."} Nothing is saved until you press Save changes.
           </p>
-          {moves.length > 0 && (
+          {moves.length > 0 && !dock && (
             <div className="card elev-sm" style={{ display: "flex", flexDirection: "column", gap: 8, borderLeft: "3px solid var(--color-accent)" }}>
               <span role="status" style={{ fontSize: 14, fontWeight: 600 }}>
                 {moves.length} {moves.length === 1 ? "change" : "changes"} not saved yet.
@@ -1049,7 +1129,7 @@ export function FoursomeMaker({
               )}
             </div>
           )}
-          {moveError && (
+          {moveError && !(dock && unsavedMoves) && (
             <p className="form-error" role="alert" style={{ margin: 0 }} ref={bringIntoView}>
               {moveError}
             </p>
@@ -1073,22 +1153,41 @@ export function FoursomeMaker({
           <Icon name="warning-circle" /> {line}
         </p>
       ))}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))", gap: 12 }}>
+      {dock && newDraw && (
+        <div className="t-count">
+          <span>{counted}</span>
+          {reshuffle}
+        </div>
+      )}
+      <div className={dock ? "t-groups" : undefined} style={dock ? undefined : { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))", gap: 12 }}>
         {draftGroups.map((g, i) => {
           // A player who has left the field since the sheet was saved has no
           // row to show; the drift banner above says who and what to do.
           const gp = g.playerIds.map((id) => byId.get(id)!).filter(Boolean);
+          // In the room a group's changes stand behind its own press, one group at a time.
+          const opened = moving && (!dock || openAt === i);
           return (
-            <div key={`${shown.source}-${i}`} id={`group-${i + 1}`} className="card elev-sm" style={{ gap: 6, minWidth: 0, scrollMarginTop: 80 }}>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+            <div key={`${shown.source}-${i}`} id={`group-${i + 1}`} className={dock ? "t-group" : "card elev-sm"} style={{ gap: 6, minWidth: 0, scrollMarginTop: 80 }}>
+              <div className={dock ? "t-head" : undefined} style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                 <span style={{ fontWeight: 600, fontSize: 14 }}>{g.name || `Group ${i + 1}`}</span>
                 <span className="text-muted" style={{ fontSize: 13 }}>avg {avg(gp.map((p) => eighteenHoleFigure(p)))}</span>
+                {dock && moving && !locks[i] && (
+                  <button type="button" className="t-change" aria-expanded={opened} aria-label={`Change ${g.name || `Group ${i + 1}`}`} onClick={() => setOpenAt(opened ? null : i)}>
+                    {opened ? "Done" : "Change"}
+                  </button>
+                )}
               </div>
+              {dock ? (
+                <div className="t-at">
+                  <b>{g.time}</b> {`Hole ${startHoleNumber(g.startHole, firstHole)}${g.half ?? ""}`}
+                </div>
+              ) : (
               <div className="tag tag-accent" style={{ alignSelf: "flex-start", fontSize: 13 }}>
                 <Icon name="clock" style={{ marginRight: 4 }} />
                 {`Hole ${startHoleNumber(g.startHole, firstHole)}${g.half ?? ""} · ${g.time}`}
               </div>
-              {moving && (
+              )}
+              {opened && (
                 <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", minWidth: 0 }}>
                   {(() => {
                     const earlier = groupStep(draft, locks, i, -1);
@@ -1139,7 +1238,7 @@ export function FoursomeMaker({
                 const ranked = hasStandings && pos !== Number.MAX_SAFE_INTEGER;
                 return (
                   <div key={p.id} style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 13, padding: "3px 0", borderBottom: "1px solid var(--color-divider)" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: dock ? 15 : 13, padding: "3px 0", borderBottom: dock ? undefined : "1px solid var(--color-divider)" }}>
                     <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                       {ranked && (
                         <span className="text-muted" style={{ fontVariantNumeric: "tabular-nums", marginRight: 6 }}>
@@ -1150,7 +1249,7 @@ export function FoursomeMaker({
                     </span>
                     <span className="text-muted" style={{ fontVariantNumeric: "tabular-nums" }}>{indexLabel(p)}</span>
                   </div>
-                  {moving && moveKindsOf(moveMode).player && !locks[i] && (
+                  {opened && moveKindsOf(moveMode).player && !locks[i] && (
                     <select
                       aria-label={`Move ${p.name} to`}
                       className="input"
@@ -1167,7 +1266,7 @@ export function FoursomeMaker({
                       ))}
                     </select>
                   )}
-                  {moving && replace && !locks[i] && (
+                  {opened && replace && !locks[i] && (
                     // Not while a draft of moves is open: the slot numbers it shows are not yet the saved sheet's.
                     moves.length === 0 ? (
                       <ReplacePlayer
@@ -1189,7 +1288,7 @@ export function FoursomeMaker({
                   </div>
                 );
               })}
-              {moving && moveKindsOf(moveMode).side && !locks[i] &&
+              {opened && moveKindsOf(moveMode).side && !locks[i] &&
                 playingSides
                   .filter((side) => side.every((id) => g.playerIds.includes(id)))
                   .map((side) => {

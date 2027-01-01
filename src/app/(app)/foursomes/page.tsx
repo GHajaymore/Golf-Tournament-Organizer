@@ -10,9 +10,12 @@ import { leadersSoFar, loadEventState, playingStages, roundWaitsFor } from "@/li
 import { printKit } from "@/lib/services/print-kit";
 import { staleSentence } from "@/lib/domain/print-kit";
 import type { ConsoleMode } from "@/lib/console-url";
-import { BUILD_PREVIEW } from "@/lib/domain/console-merges";
+import { BUILD_PREVIEW, relocate } from "@/lib/domain/console-merges";
 import { STEPPER_PREVIEW } from "@/lib/domain/lifecycle-track";
 import { screensShownFor, keepingPreview } from "@/lib/services/screens-shown";
+import { eventNextFor } from "@/lib/services/event-next";
+import { boardDock } from "@/lib/services/event-dock";
+import { archiveRefusalFor } from "@/lib/services/club-archive";
 import { openTournamentJob } from "@/lib/services/whats-next";
 import { scopeLockFor, completionLockFor, screenLocksFor, tournamentStatusFor } from "@/lib/services/tournament-status";
 import { asksTeeSheet, isKnockoutRound } from "@/lib/stage-types";
@@ -34,7 +37,7 @@ import { isLeaguePointsSystem } from "@/lib/domain/league-meeting";
 import { DrawRound } from "@/components/DrawRound";
 import { TeamMatchesControl } from "@/components/TeamMatchesControl";
 import type { CutTieOnCard } from "@/components/CutReadyCard";
-import { needSentence, phaseTitle } from "@/lib/domain/lifecycle-track";
+import { needSentence } from "@/lib/domain/lifecycle-track";
 import { RoundHandicaps } from "@/components/RoundHandicaps";
 import { LockedOnce } from "@/components/setup/LockedOnce";
 import { SHEET_WORDS, sheetStateOf, sheetTimes } from "@/lib/domain/sheet-state";
@@ -566,12 +569,9 @@ export default async function FoursomesPage({
     const mine = told.status.rounds.find((r) => r.id === stage.id);
     const chips = courseDayOf(told.status).rounds;
     const needs = (mine?.needs ?? [])
-      .filter((n) => n.key === "draw" || n.key === "teeSheet" || n.key === "date")
-      .map((n) => ({
-        key: n.key,
-        text: needSentence(roundLabel(state.stages, stage.id), n),
-        href: n.key === "draw" ? "#draw" : n.key === "teeSheet" ? "#draw" : `/stages?round=${stage.id}`,
-      }));
+      // The draw and the sheet are the Dock's; the date is put right on another screen.
+      .filter((n) => n.key === "date")
+      .map((n) => ({ key: n.key, text: needSentence(roundLabel(state.stages, stage.id), n), href: `/stages?round=${stage.id}` }));
     const sheetLock = await scopeLockFor(session.eventId, "teeSheet");
     /**
      * THE DRAW CONTROLS OF A ROUND OF MATCHES (R9b), each mounted here only while this screen builds the round:
@@ -710,6 +710,16 @@ export default async function FoursomesPage({
     // reads Done for a set-up event with entries closed and no sheet, and follows only the first round).
     const sheetMade = groupsOf.length > 0;
     const helpSection = TEE_TIMES_GUIDE.sections.find((s) => s.id === TEE_TIMES_GUIDE.sectionId);
+    // THE DOCK (S5): the groups' own press while they have one, else the event's next. Null where nobody here may press anything.
+    const next = await (async () => {
+      if (!isStaff || (await archiveRefusalFor(session.eventId)) !== null) return null;
+      const event = await eventNextFor(session.eventId, state.today);
+      const dock = await boardDock(session, event);
+      const to = dock?.press ? relocate({ href: dock.press.href, job: event?.job.key, role: session.viewRole, roundId: event?.job.roundId ?? undefined }, shown) : "";
+      // A press to the sheet that is open here would do nothing.
+      return { line: dock?.line ?? null, press: dock?.press && !(to.startsWith("/foursomes") && to.includes(stage.id)) ? { label: dock.press.label, href: to } : null };
+    })();
+    const times = sheetTimes(sheetState);
     return (
       <TeeTimesScreen
         hint={
@@ -719,9 +729,10 @@ export default async function FoursomesPage({
             </RoomHint>
           ) : null
         }
-        kicker={phaseTitle("draw", told.status.family)}
         roundLabel={roundLabel(state.stages, stage.id)}
-        roundChip={chips[stage.id] ?? { chip: "Upcoming", tone: "neutral" }}
+        state={sheetState.key === "shown" ? "Shown" : sheetState.key === "not-shown" ? "Not shown" : "Not drawn"}
+        says={sheetState.key === "shown" ? `${times}. Players can see it.` : sheetState.key === "not-shown" ? `${times}. Saved. Players can’t see it yet.` : `${times}.`}
+        next={next}
         tabs={rounds.map((r) => ({ stageId: r.id, label: `${roundLabelWith(rounds, r.id, r.playedOn ? shortDate(r.playedOn, locale) : "")} · ${chips[r.id]?.chip ?? ""}` }))}
         activeStageId={stage.id}
         find={
@@ -785,7 +796,9 @@ export default async function FoursomesPage({
             ),
           },
           teeTimes: {
-            state: sheetTimes(sheetState),
+            state: times,
+            // Somebody has no group: the foot's press goes to this section, so a phone does not fold it.
+            open: undrawn.length > 0,
             node: (
               <>
                 {driftEl}

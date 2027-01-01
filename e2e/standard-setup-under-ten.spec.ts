@@ -842,6 +842,7 @@ async function proveTheStandardSetUp(shell: Shell, page: Page, browser: Browser,
       const sheetNow = JSON.parse((await prisma.stage.findUniqueOrThrow({ where: { id: round!.id }, select: { teeSheet: true } })).teeSheet || "null") as StoredSheet | null;
       const openGroup = sheetNow?.groups?.find((g) => !scored || !trap || !(g.playerIds ?? []).includes(trap.id));
       const mover = field.find((p) => (openGroup?.playerIds ?? []).includes(p.id)) ?? field[0];
+      if (openGroup?.name) await sheetScreen.openGroup(openGroup.name);
       if (!(await draw.getByLabel(`Move ${mover.name} to`, { exact: true }).isVisible().catch(() => false))) out.push(`CONTROL: the draw offers no move for ${mover.name}`);
 
       // Nothing the locks hold changed while the locked screens were opened (read before the control below writes).
@@ -863,11 +864,13 @@ async function proveTheStandardSetUp(shell: Shell, page: Page, browser: Browser,
         // Q6 put a card in: the group that has begun holds its slot (`groupStep` returns null for a locked slot), and with
         // two groups no other group can pass it. The arrow is drawn and shut: that IS the lock holding, so it is asserted,
         // not pressed (a press on a disabled button waits out its 20 s: the CI failure of 7beadf581).
+        await sheetScreen.openGroup(second.name);
         const arrow = draw.getByRole("button", { name: `Move ${second.name} earlier`, exact: true });
         await expect(arrow, "the second group's earlier arrow is not drawn").toHaveCount(1, { timeout: 20_000 });
         if (await arrow.isEnabled()) out.push("CONTROL: a card is in, yet the second group can still be moved earlier past the group that has begun");
         console.log("PROOF-NOTE Q8 a card is in: the begun group holds its slot, its earlier arrow is shut (the move is not pressed)");
       } else {
+        await sheetScreen.openGroup(second.name);
         await afterPublish.press(draw.getByRole("button", { name: `Move ${second.name} earlier`, exact: true }));
         await afterPublish.press(page.getByRole("button", { name: "Save changes", exact: true }));
         const saved = await expect
@@ -875,8 +878,8 @@ async function proveTheStandardSetUp(shell: Shell, page: Page, browser: Browser,
           .not.toBe(was.raw)
           .then(() => true, () => false);
         if (!saved) out.push("CONTROL: moving the second group earlier was not saved after publish");
-        await afterPublish.lookAgain(draw.getByLabel(`Move ${mover.name} to`, { exact: true }), page.getByText(/not saved yet\./));
-        await expect(page.getByLabel(`Move ${mover.name} to`, { exact: true }), "the tee sheet did not draw again").toBeVisible({ timeout: 30_000 });
+        await afterPublish.lookAgain(draw.getByRole("button", { name: /^Change / }).first(), page.getByText(/not saved yet\./));
+        await expect(draw.getByRole("button", { name: /^Change / }).first(), "the tee sheet did not draw again").toBeVisible({ timeout: 30_000 });
         const now = await readSheet();
         if (saved && JSON.stringify(now.sheet?.groups?.[0]?.playerIds ?? []) !== JSON.stringify(second.playerIds ?? [])) out.push("CONTROL: after the move the first slot does not hold the second group's players");
         if (JSON.stringify(now.sheet?.groups?.map((g) => g.time)) !== JSON.stringify(was.sheet?.groups?.map((g) => g.time))) out.push("CONTROL: the move changed the slots' times");

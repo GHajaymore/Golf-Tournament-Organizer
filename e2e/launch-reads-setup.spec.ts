@@ -454,6 +454,7 @@ test.describe("@redesign Launch from the shell", () => {
       const teeTimes = new TeeTimesPage(page);
       await teeTimes.open(made.stages[0].id);
       await teeTimes.openSection("draw");
+      await teeTimes.openGroup("Group 2");
       const earlier = page.getByRole("button", { name: "Move Group 2 earlier" });
       await live(earlier, "Move Group 2 earlier");
       await earlier.click();

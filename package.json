@@ -40,6 +40,7 @@
     "src/components/rounds/RoundsCard.tsx",
     "src/components/shell/ConsoleFrameLazy.tsx",
     "src/components/shell/PhoneFrameLazy.tsx",
+    "src/components/teetimes/TeeTimesRoom.tsx",
     "src/components/scoreboard-face.ts",
     "src/instrumentation-client.ts",
     "src/lib/after-the-press.ts",

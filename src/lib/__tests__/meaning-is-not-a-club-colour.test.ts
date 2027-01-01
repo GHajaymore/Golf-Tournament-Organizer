@@ -315,8 +315,6 @@ const LEGACY_MEANING_ON_THE_SECOND_COLOUR: Record<string, number> = {
   "src/components/VenuePrompt.tsx": 1,
   "src/components/WeekClient.tsx": 1,
   "src/components/rounds/shared.tsx": 4,
-  "src/components/setup/RoundColumn.tsx": 3,
-  "src/components/teetimes/TeeTimesScreen.tsx": 1,
   "src/lib/domain/timeline-step.ts": 6,
   "src/lib/domain/tournament-status.ts": 1,
   "src/lib/format.ts": 1,

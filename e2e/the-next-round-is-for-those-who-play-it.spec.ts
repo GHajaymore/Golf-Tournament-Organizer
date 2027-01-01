@@ -1,6 +1,7 @@
 import { test, expect } from "./coverage";
 import type { Page } from "@playwright/test";
 import { watchPageErrors } from "./page-errors";
+import { live } from "./live";
 import { prisma, makeClub, dropClub, makeEvent, memberSession, signInWith, addDays, dayIn, centre, saidBeside, CARD_PARS } from "./rounds-fixture";
 import { withTeeTimesAs, type TeeTimesPage } from "./console/teeTimes";
 
@@ -230,11 +231,13 @@ test("a sheet saved before the cut is not published with players who missed it, 
       });
 
       const publish = async () => {
-        const section = await drawSection(screen);
-        const button = section.getByRole("button", { name: "Publish this sheet", exact: true });
+        const button = screen.foot().getByRole("button", { name: "Publish Round 2's tee times", exact: true });
+        await live(button);
         await centre(button);
         await button.click();
-        await section.getByRole("button", { name: "Publish the tee sheet", exact: true }).click();
+        const sure = screen.foot().getByRole("button", { name: "Publish the tee sheet", exact: true });
+        await live(sure);
+        await sure.click();
         return button;
       };
 
@@ -253,10 +256,10 @@ test("a sheet saved before the cut is not published with players who missed it, 
       await test.step("drawn again for the three, it is published", async () => {
         const section = await drawSection(screen);
         await section.getByRole("button", { name: /^Re-draw this sheet/ }).click();
-        await section.getByRole("button", { name: /^Save sheet/ }).click();
+        await screen.foot().getByRole("button", { name: /^Save sheet/ }).click();
         await expect.poll(onSheet, { message: "the sheet is not the three who made the cut" }).toEqual(through.map((p) => p.id).sort());
         await screen.open(second.id);
-        await expect((await drawSection(screen)).getByRole("button", { name: "Publish this sheet", exact: true })).toBeVisible();
+        await expect(screen.foot().getByRole("button", { name: "Publish Round 2's tee times", exact: true })).toBeVisible();
         await expect(page.locator("[data-sheet-cut-out]"), "the sheet still says it holds players who are out").toHaveCount(0);
         await publish();
         await expect.poll(async () => (await round2()).teeSheetPublished, { message: "the sheet was not published" }).toBe(true);

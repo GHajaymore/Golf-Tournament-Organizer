@@ -44,6 +44,7 @@ test.describe("@redesign tee times on a completed tournament", () => {
       // CONTROL: live, nothing is locked. The section is open, the move list is drawn, no banner says Locked, nothing is refused.
       await expect(draw.locator("[data-locked-once]")).toHaveAttribute("data-locked-once", "open");
       await expect(page.locator("#scope-lock-banner"), "a live tournament drew a lock banner").toHaveCount(0);
+      await screen.openGroup("Group 1");
       const moveList = draw.getByLabel(`Move ${mover.name} to`, { exact: true });
       await expect(moveList).toBeVisible();
 
@@ -57,8 +58,8 @@ test.describe("@redesign tee times on a completed tournament", () => {
 
       // PRESSED as the secretary would: Save changes, on the stale screen.
       await page.getByRole("button", { name: "Save changes" }).click();
-      const refusal = draw.getByText(COMPLETED_SAYS).first();
-      await expect(refusal, "the refusal was not said in the draw section").toBeVisible({ timeout: 20_000 });
+      const refusal = screen.foot().getByText(COMPLETED_SAYS).first();
+      await expect(refusal, "the refusal was not said in the card's foot").toBeVisible({ timeout: 20_000 });
       await expect(refusal, "the refusal is printed where the person who pressed cannot see it").toBeInViewport();
       expect(await rawSheet(day.round1), "a refused Save wrote the sheet").toBe(before);
 
