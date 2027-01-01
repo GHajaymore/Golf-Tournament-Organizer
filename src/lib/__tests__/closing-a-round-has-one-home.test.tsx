@@ -166,7 +166,7 @@ describe("every staff branch of Score entry carries the close section", () => {
     // The three staff branches: a match kept by tapping, a team round, and the individual card. And the course prompt, below.
     expect((src.slice(from).match(/closingFor\(/g) ?? []).length).toBe(4);
     expect(src).toContain("{await closingFor(sidesOf)}");
-    expect(src).toContain("{await closingFor((m) => [nameOf(m.teamAId), nameOf(m.teamBId)])}");
+    expect(src).toContain("{await closingFor((m) => [nameOf(m.teamAId), nameOf(m.teamBId)], true, teamById)}");
     expect(src).toContain("{await closingFor()}");
   });
 
