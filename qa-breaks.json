@@ -1,0 +1,101 @@
+[
+ {
+  "what": "by hand: a swap is not marked as put there by hand",
+  "file": "src/components/teetimes/GroupsByHand.tsx",
+  "from": "byHand: [...new Set([...sheet.byHand, m.a, m.b])]",
+  "to": "byHand: [...sheet.byHand]",
+  "unit": [
+   "src/lib/__tests__/groups-made-by-hand.test.tsx"
+  ]
+ },
+ {
+  "what": "by hand: a second tap sends a press with nobody ticked",
+  "file": "src/components/teetimes/GroupsByHand.tsx",
+  "from": "off: n === 0, problem, onPress: () => put(at)",
+  "to": "problem, onPress: () => put(at)",
+  "unit": [
+   "src/lib/__tests__/groups-made-by-hand.test.tsx"
+  ]
+ },
+ {
+  "what": "by hand: the next list opens somewhere else",
+  "file": "src/components/teetimes/GroupsByHand.tsx",
+  "from": "stood.current = list.current?.getBoundingClientRect().top ?? null;",
+  "to": "stood.current = null;",
+  "unit": [
+   "src/lib/__tests__/groups-made-by-hand.test.tsx"
+  ]
+ },
+ {
+  "what": "by hand: publish can be pressed before the sheet is stored",
+  "file": "src/components/teetimes/GroupsByHand.tsx",
+  "from": "if (hand.waiting || problem) return {",
+  "to": "if (problem) return {",
+  "unit": [
+   "src/lib/__tests__/groups-made-by-hand.test.tsx"
+  ]
+ },
+ {
+  "what": "by hand: a save is sent over the wrong sheet",
+  "file": "src/components/teetimes/use-hand-sheet.ts",
+  "from": "saveTeeSheet(stageId, sheet, false, base.savedAt, true)",
+  "to": "saveTeeSheet(stageId, sheet, false, \"\", true)",
+  "unit": [
+   "src/lib/__tests__/groups-made-by-hand.test.tsx"
+  ]
+ },
+ {
+  "what": "by hand: another desk's sheet moves the list under a finger",
+  "file": "src/components/teetimes/use-hand-sheet.ts",
+  "from": "(!out && !mine && (!hold || refused))",
+  "to": "(!out && !mine)",
+  "unit": [
+   "src/lib/__tests__/groups-made-by-hand.test.tsx"
+  ]
+ },
+ {
+  "what": "by hand: a draft takes a published sheet away",
+  "file": "src/app/actions/tee-sheet.ts",
+  "from": "if (draft?.unshown && now?.teeSheetPublished) return { ok: false, error: SHOWN_SINCE };",
+  "to": "if (draft?.unshown && !now) return { ok: false, error: SHOWN_SINCE };",
+  "audit": [
+   "src/lib/__tests__/a-draft-never-hides-a-published-sheet.audit.test.ts"
+  ]
+ },
+ {
+  "what": "late entry: a new group while another has a place",
+  "file": "src/app/actions/tee-sheet.ts",
+  "from": "if (place) return await lookAgain(`${place.name} has room. Choose that group.`);",
+  "to": "if (place && place.index < 0) return await lookAgain(`${place.name} has room. Choose that group.`);",
+  "audit": [
+   "src/lib/__tests__/day-of-tee-sheet.audit.test.ts"
+  ]
+ },
+ {
+  "what": "late entry: a new group at a time gone",
+  "file": "src/app/actions/tee-sheet.ts",
+  "from": "if (sheet.groups.length in gone) return",
+  "to": "if (sheet.groups.length + 1 in gone) return",
+  "audit": [
+   "src/lib/__tests__/day-of-tee-sheet.audit.test.ts"
+  ]
+ },
+ {
+  "what": "late entry: a second group of the same number",
+  "file": "src/lib/domain/late-group.ts",
+  "from": "const name = `Group ${highest + 1}`;",
+  "to": "const name = `Group ${Math.min(highest, sheet.groups.length) + 1}`;",
+  "unit": [
+   "src/lib/domain/__tests__/late-group.test.ts"
+  ]
+ },
+ {
+  "what": "late entry: a time before the last group is taken",
+  "file": "src/lib/domain/late-group.ts",
+  "from": "if (chosen === null || chosen <= before || chosen >= 24 * 60)",
+  "to": "if (chosen === null || chosen >= 24 * 60)",
+  "unit": [
+   "src/lib/domain/__tests__/late-group.test.ts"
+  ]
+ }
+]
