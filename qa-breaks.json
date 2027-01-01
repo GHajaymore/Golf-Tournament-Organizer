@@ -1,0 +1,83 @@
+[
+ {
+  "what": "row 1: a moved player's line goes at once, so the next name rises under the thumb",
+  "file": "src/components/FlightBoard.tsx",
+  "from": "(room && g.id === open ? held : g.players.filter((p) => !away.has(p.id)).map((row) => ({ row, gone: false })));",
+  "to": "(g.players.map((row) => ({ row, gone: false })));",
+  "unit": [
+   "src/lib/__tests__/flights-room.test.tsx"
+  ],
+  "spec": "e2e/flights-room.spec.ts",
+  "project": "phone",
+  "grep": "a draw made by hand"
+ },
+ {
+  "what": "row 4: a draw sorted by hand is dealt again without a question",
+  "file": "src/components/GroupingControls.tsx",
+  "from": "const make = (card: Room) => (currentRule === \"manual\" && flights > 0 ? setAsked({ matches: 0, says: BY_HAND_AGAIN, own: true }) : generate(false, 0, card));",
+  "to": "const make = (card: Room) => generate(false, 0, card);",
+  "unit": [
+   "src/lib/__tests__/flights-room.test.tsx"
+  ],
+  "spec": "e2e/flights-room.spec.ts",
+  "project": "phone",
+  "grep": "a draw made by hand"
+ },
+ {
+  "what": "row 3: Generate removes drawn matches without asking",
+  "file": "src/components/GroupingControls.tsx",
+  "from": ": generate(false, 0, card));",
+  "to": ": generate(true, 99, card));",
+  "unit": [
+   "src/lib/__tests__/flights-room.test.tsx"
+  ],
+  "spec": "e2e/flights-room.spec.ts",
+  "project": "phone",
+  "grep": "a round robin with matches drawn"
+ },
+ {
+  "what": "row 6: a confirmed draw still offers Change and a move",
+  "file": "src/components/FlightBoard.tsx",
+  "from": "const edits = canEdit && !locked && !confirmed;",
+  "to": "const edits = canEdit && !locked;",
+  "unit": [
+   "src/lib/__tests__/flights-room.test.tsx"
+  ],
+  "spec": "e2e/flights-room.spec.ts",
+  "project": "phone",
+  "grep": "a draw made by hand"
+ },
+ {
+  "what": "row 7: a refused name takes the box away",
+  "file": "src/components/FlightBoard.tsx",
+  "from": "if (!room) setRenaming(null);",
+  "to": "setRenaming(null);",
+  "unit": [
+   "src/lib/__tests__/flights-room.test.tsx"
+  ],
+  "spec": "e2e/flights-room.spec.ts",
+  "project": "phone",
+  "grep": "a draw made by hand"
+ },
+ {
+  "what": "row 9: an assistant is offered Change on a flight whose tees only the organizer may set",
+  "file": "src/components/FlightBoard.tsx",
+  "from": "(teesAsked && canSetTees && !locked && teesShutBy === null)",
+  "to": "(teesAsked && !locked && teesShutBy === null)",
+  "unit": [
+   "src/lib/__tests__/flights-room.test.tsx"
+  ],
+  "spec": "e2e/flights-room.spec.ts",
+  "project": "phone",
+  "grep": "tees by flight"
+ },
+ {
+  "what": "row 5: Random still names who goes where before the press",
+  "file": "src/components/GroupingControls.tsx",
+  "from": "{dock && rule === \"random\" ? \"Names are dealt when you press.\" : \"What “Generate flights” will produce\"}",
+  "to": "{\"What “Generate flights” will produce\"}",
+  "unit": [
+   "src/lib/__tests__/flights-room.test.tsx"
+  ]
+ }
+]
