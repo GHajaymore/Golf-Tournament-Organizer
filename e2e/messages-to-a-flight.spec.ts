@@ -268,11 +268,12 @@ test.describe("@redesign messages: the room's Dock", () => {
       const send = screen.getByRole("button", { name: "Send", exact: true });
       const box = screen.getByPlaceholder("Message…");
       const bubbles = (text: string) => screen.locator("[data-authored]").filter({ hasText: text });
-      // From the foot of the window, where the thumb is: the iPhone's engine here draws its scrollbars beside the page, which lifts all of it, tabs
-      // and all, by 10px (1 Jan 2027, the picture of the run); a phone lays them over it.
-      const top = async (of: typeof send) => Math.round((await of.boundingBox())!.y - (await page.evaluate(() => document.documentElement.clientHeight)));
+      // On a phone, from the tabs under it: the iPhone's engine here draws its scrollbars beside the page, which lifts all of it, tabs and all,
+      // by 10px (1 Jan 2027, the picture of the run); a phone lays them over it.
+      const tabs = page.locator(".sp-foot");
+      const top = async (of: typeof send) => Math.round((await of.boundingBox())!.y - ((await tabs.isVisible()) ? (await tabs.boundingBox())!.y : 0));
       const staysAt = (of: typeof send, was: number, what: string) =>
-        expect.poll(async () => Math.abs((await top(of)) - was), { message: `${what}: it moved from ${-was}px over the foot of the window` }).toBeLessThanOrEqual(1);
+        expect.poll(async () => Math.abs((await top(of)) - was), { message: `${what}: it moved from ${was}px` }).toBeLessThanOrEqual(1);
       const writeTo = async (flight: string, words: string) => {
         await newMessage.click();
         const group = screen.getByLabel("Send to a group");
