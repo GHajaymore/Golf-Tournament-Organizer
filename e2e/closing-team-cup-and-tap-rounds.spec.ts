@@ -152,7 +152,12 @@ test.describe("@redesign closing a team event round on Score entry", () => {
       await expect(screen.missingLine(section, "Zz Rd Whites")).toContainText("No card yet");
       expect(await closedAt(built.stageId)).toBeNull();
 
-      await screen.closeRound(section);
+      // Asked once, by the side's own name, with what the missing card costs it.
+      await screen.closePress(section).click();
+      await expect(screen.question(section)).toContainText("Zz Rd Whites has no card for Round 1, so that side will have no place in it.");
+      expect(await closedAt(built.stageId), "the first press closed the round before its question was answered").toBeNull();
+      await screen.closeAnyway(section).click();
+      await screen.expectClosed(section);
 
       await screen.page.reload();
       await screen.page.getByRole("heading", { level: 1, name: "Score entry" }).waitFor({ state: "visible" });
