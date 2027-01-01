@@ -34,6 +34,7 @@ vi.mock("@/components/RoomLink", () => ({ default: ({ children, ...rest }: React
 import { FieldList, useFieldList, type FieldListInput } from "@/components/players/FieldList";
 import { BLOCKED_LINE, Dock } from "@/components/room/Dock";
 import { FIXED_WHILE_OPEN, RoomCard } from "@/components/room/RoomCard";
+import type { RowMore } from "@/components/players/FieldRowMore";
 import type { FieldPlayer } from "@/lib/domain/field-rows";
 import { STAFF_HANDICAP_REFUSAL } from "@/lib/domain/registration-intake";
 import { FORM_MAY_NOT_HAVE_SAVED } from "@/lib/domain/typed-box";
@@ -70,6 +71,18 @@ const NOTE = { id: "field", says: "The field was fixed when the first score came
 const OPEN_DOORS = { index: null, edit: null };
 const AFTER_THE_START = "Players' details are fixed once the tournament is live.";
 const FINISHED = "The tournament is finished: the field is as it finished.";
+
+/** What a row does in the Entries room beside its handicap and email, with every door open and nothing of it to choose. */
+const MORE: RowMore = {
+  eventName: "Zz Autumn Medal",
+  archived: false,
+  tees: null,
+  flights: null,
+  out: { label: "Withdraw", answer: "withdrawn", door: null, asks: (p) => `Withdraw ${p.name}?` },
+  pending: { approve: null, decline: null, netEvent: true },
+  ticks: null,
+  turn: 0,
+};
 
 type Over = Partial<Omit<FieldListInput, "players">>;
 function Room({ players, over, shown }: { players: readonly FieldPlayer[]; over: Over; shown: { all: number } }) {
@@ -196,17 +209,17 @@ describe("the marks: words, never a colour alone", () => {
     expect(words(sam)).not.toContain("No handicap");
   });
 
-  it("PENDING: a ring and 'Pending approval', no Change, and the room's own presses in its place", () => {
-    const out = html([player("p", "Zz Pia Asks", { status: "pending" }), TESS], { rowAside: (p) => (p.status === "pending" ? <button type="button">Approve {p.name}</button> : null) });
+  it("PENDING: a ring and 'Pending approval', no Change, and Accept and Decline under it", () => {
+    const out = html([player("p", "Zz Pia Asks", { status: "pending" }), TESS], { more: MORE });
     const [pia, tess] = out.split("data-field-row=").slice(1);
     expect(pia).toContain("is-ringed");
     expect(words(pia)).toContain("|Pending approval|");
     expect(pia).not.toContain('aria-label="Change Zz Pia Asks"');
-    expect(words(pia)).toContain("Approve Zz Pia Asks");
+    expect(words(pia)).toContain("|Accept| Zz Pia Asks|Decline| Zz Pia Asks|");
     // CONTROL: a confirmed row has its Change, no ring, and nothing in its place.
     expect(tess).not.toContain("is-ringed");
     expect(tess).toContain('aria-label="Change Zz Tess Marlow"');
-    expect(words(tess)).not.toContain("Approve");
+    expect(words(tess)).not.toContain("Accept");
   });
 
   it("WITHDRAWN and DISQUALIFIED say so and are not changed from here; WAITLISTED says so and is", () => {
@@ -566,7 +579,7 @@ describe("another desk, and the list drawn again", () => {
     type(boxNamed(HCP), "9.8");
     // Another desk saves 15 for her, adds a player above her and changes Una: the whole list is new.
     drawnAgain([player("abe", "Zz Abe Inn"), { ...TESS, handicap: 15 }, { ...UNA, handicap: 3 }]);
-    expect(rowsDrawn()).toEqual(["abe", "tess", "una"]);
+    expect(rowsDrawn(), "a new entry pushed the rows down under a finger").toEqual(["tess", "una", "abe"]);
     expect(boxNamed(HCP).props.value, "the box was drawn over").toBe("9.8");
     expect(lineOf("tess").props.className).toContain("is-open");
     press("Save player");
@@ -576,11 +589,13 @@ describe("another desk, and the list drawn again", () => {
     expect(lineOf("una").textContent).toContain("3");
   });
 
-  it("a player taken out at another desk while their row is open: the row goes, and the dock offers no Save for nobody", async () => {
+  it("a player taken out at another desk while their row is open: the row keeps its place and says so, and the dock offers no Save for nobody", async () => {
     await open();
     press("Change Zz Tess Marlow");
     drawnAgain([UNA]);
-    expect(rowsDrawn()).toEqual(["una"]);
+    expect(rowsDrawn()).toEqual(["tess", "una"]);
+    expect(lineOf("tess").textContent).toContain("Not in the field now");
+    expect(hasBox(HCP), "a player who is not in the field is still being changed").toBe(false);
     expect(offered("Save player")).toBe(false);
     press("Change Zz Una Reid");
     expect(lineOf("una").props.className, "the row that went still held the room").toContain("is-open");
