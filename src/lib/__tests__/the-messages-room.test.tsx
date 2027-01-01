@@ -81,6 +81,7 @@ vi.mock("@/app/actions/tournament", () => ({
 import { AnnouncementsClient } from "@/components/AnnouncementsClient";
 import { MessagesClient } from "@/components/MessagesClient";
 import { MessagesRoom } from "@/components/messages/MessagesRoom";
+import { NEW_ACT_MS } from "@/components/room/useJustChanged";
 import { pressFailureWords } from "@/lib/press-in-words";
 import { act, pressable, type Pressable } from "./pressable";
 import { ALL_WELL, phoneHasNoSignal, theClubAnswers } from "./the-press-check";
@@ -110,7 +111,7 @@ const inTheRoom = (children: ReactNode, more: { first?: string; archived?: boole
 );
 
 let on: Screen;
-const answered = () => act(async () => void (await new Promise((later) => setTimeout(later, 0))));
+const answered = () => act(async () => void (await vi.advanceTimersByTimeAsync(1)));
 const draw = async (screen: Parameters<typeof pressable>[0]) => {
   on = await pressable(screen);
   await answered();
@@ -120,7 +121,11 @@ const press = async (name: string | RegExp) => {
   await answered();
 };
 const box = () => on.find("the text box", (n) => n.props.placeholder === "Message…");
-const type = (words: string, into = box()) => on.fire(into, "onChange", { target: { value: words } });
+/** Typing takes longer than the second in which a Dock press that has just become Send takes nothing. */
+const type = (words: string, into = box()) => {
+  act(() => void vi.advanceTimersByTime(NEW_ACT_MS));
+  on.fire(into, "onChange", { target: { value: words } });
+};
 const enter = () => on.fire(box(), "onKeyDown", { key: "Enter", shiftKey: false, preventDefault: () => {} });
 /** The club answers every press still on its way. */
 const letThemAnswer = async () => {
@@ -135,6 +140,7 @@ const off = (name: string) => on.button(name).props["aria-disabled"] === true;
 const stored = (id: string) => club.threads[id].bodies;
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   club.threads = {
     field: { scope: "event:zz", title: "Everyone in this tournament", kind: "event", label: "Everyone in this tournament", bodies: ["zz first"] },
     a: { scope: "flight:a", title: "Flight A", kind: "flight", label: "Your flight", bodies: ["zz A tees at 8"] },
@@ -149,6 +155,7 @@ afterEach(() => {
   on.close();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 describe("one Dock, and one press in it", () => {

@@ -293,6 +293,7 @@ describe("what is next is said once, whichever rooms are on", () => {
     ["/event", "event"],
     ["/stages", "rounds"],
     ["/tournaments", "events"],
+    ["/messages", "messages"],
   ]);
   /** Home's page draws a Dock too. Nothing is asked of it here: the frame is quiet on Home in either look, and Home's own box says what is next. */
   const HOME = "/dashboard";
@@ -445,6 +446,10 @@ describe("what is next is said once, whichever rooms are on", () => {
     expect(rounds).toMatch(/const cardExtras: RoundsCardExtras \| null = newScreen && told\s/);
     expect(rounds).toMatch(/if \(cardExtras\) \{[\s\S]*?<RoundsCard\s/);
     expect(rounds.match(/<RoundsCard\s/g), "Rounds' card is drawn in one place").toHaveLength(1);
+    const messages = readSource("src/app/(app)/messages/page.tsx");
+    expect(messages).toMatch(/if \(announcementsPlace\(shown\.has\("messages"\)\) !== "messages"\) \{/);
+    expect(messages.match(/<MessagesRoom\s/g), "the Messages room is drawn in one place").toHaveLength(1);
+    expect(messages.indexOf("announcementsPlace(shown.has"), "and that place is after its key was asked").toBeLessThan(messages.indexOf("<MessagesRoom"));
     expect(readSource("src/app/(app)/tournaments/page.tsx")).toMatch(/\(await screensShownFor\(session\)\)\.has\("events"\) \? \(\s*<CreateEvent\s/);
     // The one rule, in its two halves, and no list of addresses in the browser's file.
     const here = readSource("src/lib/shell-here.ts");
