@@ -510,7 +510,7 @@ export function FoursomeMaker({
   const unpublish = () => {
     setSaveError("");
     startSaveTransition(async () => {
-      const res = await inWords(() => setTeeSheetPublished(stageId, false), { not: "Not unpublished", nothingTyped: true });
+      const res = await inWords(() => setTeeSheetPublished(stageId, false), { not: "Still published", nothingTyped: true });
       if (!res.ok) {
         setSaveError(res.error ?? "Couldn't unpublish the sheet.");
         return;
