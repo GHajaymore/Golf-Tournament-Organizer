@@ -1,0 +1,258 @@
+[
+  {
+    "what": "6.1 once verified the place still holds a press (Verify card again), not words",
+    "file": "src/components/CourseLibrary.tsx",
+    "from": "            {c.verified ? (",
+    "to": "            {c.verified && c.id === \"\" ? (",
+    "unit": [
+      "src/lib/__tests__/the-courses-room.test.tsx"
+    ],
+    "spec": "e2e/courses-room.spec.ts",
+    "project": "desktop",
+    "grep": "row 1"
+  },
+  {
+    "what": "6.2 a removed course loses its line and the list moves up",
+    "file": "src/components/CourseLibrary.tsx",
+    "from": "  const held = useHeldRows(courses, \"\");",
+    "to": "  const held = useHeldRows(courses, \"\").filter((h) => !h.gone);",
+    "unit": [
+      "src/lib/__tests__/the-courses-room.test.tsx"
+    ],
+    "spec": "e2e/courses-room.spec.ts",
+    "project": "desktop",
+    "grep": "row 2"
+  },
+  {
+    "what": "6.3 a course added by another desk comes in at its place while a course is open",
+    "file": "src/components/CourseLibrary.tsx",
+    "from": "  const lines = open || (openId !== null && placeOf.has(openId)) ? held : placed",
+    "to": "  const lines = open ? held : placed",
+    "unit": [
+      "src/lib/__tests__/the-courses-room.test.tsx"
+    ]
+  },
+  {
+    "what": "6.4 Remove is drawn under the directory's answer",
+    "file": "src/components/CourseLibrary.tsx",
+    "from": "        {canEdit && !answered && (",
+    "to": "        {canEdit && (",
+    "unit": [
+      "src/lib/__tests__/the-courses-room.test.tsx"
+    ]
+  },
+  {
+    "what": "6.5 a refused press on a course is not said in the foot",
+    "file": "src/components/CourseLibrary.tsx",
+    "from": "act: \"add\", problem: error || null, onPress:",
+    "to": "act: \"add\", problem: null, onPress:",
+    "unit": [
+      "src/lib/__tests__/the-courses-room.test.tsx"
+    ]
+  },
+  {
+    "what": "row 4 a refused card is not said in the foot",
+    "file": "src/components/CourseLibrary.tsx",
+    "from": "problem: error && !saysChangedElsewhere(error) ? error : null, onPress: () => save() }",
+    "to": "problem: error && saysChangedElsewhere(error) ? error : null, onPress: () => save() }",
+    "unit": [
+      "src/lib/__tests__/the-courses-room.test.tsx"
+    ],
+    "spec": "e2e/courses-room.spec.ts",
+    "project": "desktop",
+    "grep": "row 4"
+  },
+  {
+    "what": "row 5 the foot keeps its press beside the question about played cards",
+    "file": "src/components/CourseLibrary.tsx",
+    "from": "    !canEdit || asks || searching || pasting",
+    "to": "    !canEdit || searching || pasting",
+    "unit": [
+      "src/lib/__tests__/the-courses-room.test.tsx"
+    ],
+    "spec": "e2e/courses-room.spec.ts",
+    "project": "desktop",
+    "grep": "row 5"
+  },
+  {
+    "what": "row 3 a lost answer for a new course does not say to look at the list",
+    "file": "src/components/CourseLibrary.tsx",
+    "from": "setError(!editing && mayHaveGoneThrough(res.failed) ?",
+    "to": "setError(!editing && !mayHaveGoneThrough(res.failed) ?",
+    "unit": [
+      "src/lib/__tests__/the-courses-room.test.tsx"
+    ]
+  },
+  {
+    "what": "row 8 somebody who may not change courses is offered Add a course",
+    "file": "src/components/CourseLibrary.tsx",
+    "from": "    !canEdit || asks || searching || pasting",
+    "to": "    asks || searching || pasting",
+    "unit": [
+      "src/lib/__tests__/the-courses-room.test.tsx"
+    ]
+  },
+  {
+    "what": "row 11 Unverified is said before No tees yet (Golf, ruling 8)",
+    "file": "src/components/CourseLibrary.tsx",
+    "from": "c.tees.length === 0 ? \"No tees yet\" : c.verified ? \"\" : \"Unverified\";",
+    "to": "!c.verified ? \"Unverified\" : c.tees.length === 0 ? \"No tees yet\" : \"\";",
+    "unit": [
+      "src/lib/__tests__/the-courses-room.test.tsx"
+    ]
+  },
+  {
+    "what": "today's screen: a second tap within a second takes the check off again",
+    "file": "src/components/CourseLibrary.tsx",
+    "from": "    if (!room && !on && verifiedHereId === c.id",
+    "to": "    if (room && !on && verifiedHereId === c.id",
+    "unit": [
+      "src/lib/__tests__/the-courses-room.test.tsx"
+    ]
+  },
+  {
+    "what": "another course opens over a form holding an unsaved change",
+    "file": "src/components/CourseLibrary.tsx",
+    "from": "    if (form || searching || pasting) return setBlocked(true);",
+    "to": "    if ((form && name === \"\") || searching || pasting) return setBlocked(true);",
+    "unit": [
+      "src/lib/__tests__/the-courses-room.test.tsx"
+    ]
+  },
+  {
+    "what": "the Courses room draws a Dock the frame is not told of (two Nows, or the declaration and the page apart)",
+    "file": "src/lib/domain/console-merges.ts",
+    "from": "  courses: { paths: [\"/courses\"], access: \"event\", docks: [\"/courses\"] },",
+    "to": "  courses: { paths: [\"/courses\"], access: \"event\", docks: [] },",
+    "unit": [
+      "src/lib/__tests__/the-frame-says-it-once.test.tsx"
+    ]
+  },
+  {
+    "what": "the second tap of a double tap on Change shuts the course",
+    "file": "src/components/CourseLibrary.tsx",
+    "from": "    if (Date.now() - openedAt.current < NEW_ACT_MS) return;",
+    "to": "    if (openId !== id && Date.now() - openedAt.current < NEW_ACT_MS) return;",
+    "unit": [
+      "src/lib/__tests__/the-courses-room.test.tsx"
+    ]
+  },
+  {
+    "what": "a reader sent to one course is given the boxes of its card",
+    "file": "src/components/CourseLibrary.tsx",
+    "from": "useState<string | null>(room && !canEdit ? null : (opened?.id ?? null));",
+    "to": "useState<string | null>(room && canEdit ? null : (opened?.id ?? null));",
+    "unit": [
+      "src/lib/__tests__/the-courses-room.test.tsx"
+    ]
+  },
+  {
+    "what": "PE 1 a line that is shut is taken off the screen, and the tees being typed in it go",
+    "file": "src/components/CourseLibrary.tsx",
+    "from": "                {(openId === c.id || wasOpen.current.has(c.id)) && !gone && (",
+    "to": "                {openId === c.id && !gone && (",
+    "unit": [
+      "src/lib/__tests__/the-courses-room.test.tsx"
+    ],
+    "spec": "e2e/courses-room.spec.ts",
+    "project": "desktop",
+    "grep": "PE 1"
+  },
+  {
+    "what": "PE 1 the card's form draws the course's parts afresh, and the tees being typed in them go",
+    "file": "src/components/CourseLibrary.tsx",
+    "from": "      <div hidden={editing === c.id}>",
+    "to": "      <div key={String(editing === c.id)} hidden={editing === c.id}>",
+    "unit": [
+      "src/lib/__tests__/the-courses-room.test.tsx"
+    ]
+  },
+  {
+    "what": "PE 2 Add a course leaves the open course open beside the look-up",
+    "file": "src/components/CourseLibrary.tsx",
+    "from": "setCheck(null); setOpenId(null); setSearching(true); } };",
+    "to": "setCheck(null); setSearching(true); } };",
+    "unit": [
+      "src/lib/__tests__/the-courses-room.test.tsx"
+    ]
+  },
+  {
+    "what": "PE 3 a course opens beside the look-up or Paste a card, where the foot says no refusal",
+    "file": "src/components/CourseLibrary.tsx",
+    "from": "    if (form || searching || pasting) return setBlocked(true);",
+    "to": "    if (form) return setBlocked(true);",
+    "unit": [
+      "src/lib/__tests__/the-courses-room.test.tsx"
+    ]
+  },
+  {
+    "what": "PE 3 the home course takes a change beside the look-up",
+    "file": "src/components/CourseLibrary.tsx",
+    "from": "            disabled={pending || (Boolean(room) && open)}",
+    "to": "            disabled={pending}",
+    "unit": [
+      "src/lib/__tests__/the-courses-room.test.tsx"
+    ]
+  },
+  {
+    "what": "PE 4 the confirmation of Remove takes a press at once, so two taps remove the course",
+    "file": "src/components/CourseLibrary.tsx",
+    "from": "if (Date.now() - askedAt.current >= NEW_ACT_MS) remove(c);",
+    "to": "if (Date.now() - askedAt.current >= 0) remove(c);",
+    "unit": [
+      "src/lib/__tests__/the-courses-room.test.tsx"
+    ],
+    "spec": "e2e/courses-room.spec.ts",
+    "project": "desktop",
+    "grep": "PE 4"
+  },
+  {
+    "what": "PE 5 a tap on another course's Change within a second opens it",
+    "file": "src/components/CourseLibrary.tsx",
+    "from": "    if (Date.now() - openedAt.current < NEW_ACT_MS) return;",
+    "to": "    if (openId === id && Date.now() - openedAt.current < NEW_ACT_MS) return;",
+    "unit": [
+      "src/lib/__tests__/the-courses-room.test.tsx"
+    ]
+  },
+  {
+    "what": "PE 6 what a save left as it was is not said beside the work left",
+    "file": "src/components/CourseLibrary.tsx",
+    "nth": 1,
+    "from": "        setError(room ? [unfinished, left].filter(Boolean).join(\" \") : unfinished);",
+    "to": "        setError(unfinished);",
+    "unit": [
+      "src/lib/__tests__/the-courses-room.test.tsx"
+    ]
+  },
+  {
+    "what": "PE 7 what Check source does is not said in a course from the directory",
+    "file": "src/components/CourseLibrary.tsx",
+    "from": "        {canEdit && isDirectorySource(c.sourceUrl) && <p className=\"text-muted\"><b>Check source</b>",
+    "to": "        {canEdit && !isDirectorySource(c.sourceUrl) && <p className=\"text-muted\"><b>Check source</b>",
+    "unit": [
+      "src/lib/__tests__/the-courses-room.test.tsx"
+    ]
+  },
+  {
+    "what": "PE 7 a reader is not told who checked a card",
+    "file": "src/components/CourseLibrary.tsx",
+    "from": "        {!canEdit && c.verified && c.verifiedBy && <p",
+    "to": "        {canEdit && c.verified && c.verifiedBy && <p",
+    "unit": [
+      "src/lib/__tests__/the-courses-room.test.tsx"
+    ]
+  },
+  {
+    "what": "the press that takes the check off says the old words",
+    "file": "src/components/CourseLibrary.tsx",
+    "from": ">Mark as unverified</button>",
+    "to": ">Take the check off</button>",
+    "unit": [
+      "src/lib/__tests__/the-courses-room.test.tsx"
+    ],
+    "spec": "e2e/courses-room.spec.ts",
+    "project": "desktop",
+    "grep": "row 1"
+  }
+]
