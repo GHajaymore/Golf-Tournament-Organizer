@@ -15,14 +15,16 @@ import { dayIn, dropClub, guestPass, makeClub, makeEvent, memberSession, prisma,
  * script onto the other events, the organizer's side (staff) and, last, the way out. Play suspended stands last on the page, held
  * over the tabs. The rows of the design's section 7 that only a browser can answer:
  *
+ *   1   Play suspended arrives while a hole is open: no key of the pad moves, and the page is not scrolled
  *   4   the name opens with script held back; another event, the organizer's side and Sign out are each reached
  *   5   a guest: no other events, "Forget me on this phone" there
  *   6   a name of over 80 letters at 320 with 9+ unread: nothing over anything
  *   7   Back, one level down (Messages, Season), in the mark's place
  *   8   print: no bar, no tabs, no suspended line
  *   11  a phone on its side: the bar and the tabs leave the screen its room
+ *   and an open menu is shut by a tap beside it, which presses nothing under it
  *
- * Row 1 (the pad does not move when play is suspended) is the Test Engineer's, in its own spec. What the server's markup can prove
+ * What the server's markup can prove
  * is `the-players-frame.test.tsx`. Each test makes its own throwaway club: invented names, `@example.invalid`, dropped in a `finally`.
  */
 
@@ -33,7 +35,7 @@ const OTHER = "Spring Cup";
 
 type Ev = { id: string; name: string; playerId: string };
 
-async function club(browser: Browser, baseURL: string, testInfo: TestInfo, use: { javaScriptEnabled?: boolean } = {}) {
+async function club(browser: Browser, baseURL: string, testInfo: TestInfo, use: { javaScriptEnabled?: boolean; serviceWorkers?: "block" } = {}) {
   const mark = `zz-pframe-${randomBytes(3).toString("hex")}`;
   const contexts: BrowserContext[] = [];
   const phone = async () => {
@@ -311,6 +313,101 @@ test.describe("@redesign the player's frame", () => {
       await expect(tabs(page), "the tabs are printed").toBeHidden();
       await expect(page.locator("main > .pf-held"), "the suspended line is printed").toBeHidden();
       await page.emulateMedia({ media: "screen" });
+    } finally {
+      await c.done();
+    }
+  });
+
+  test("an open menu is shut by a tap beside it, and that tap presses nothing under it", async ({ browser, baseURL }, testInfo) => {
+    const errors: string[] = [];
+    const c = await club(browser, baseURL!, testInfo);
+    try {
+      const { page } = await member(c, baseURL!, errors);
+      await openInFrame(page, "/me");
+      // Another tab, at the foot: the open menu stops short of the tabs, so this is beside it.
+      const tab = tabs(page).locator('a:not([aria-current="page"])').first();
+      await live(tab, "a tab");
+      const goes = new URL((await tab.getAttribute("href")) ?? "", baseURL!).pathname;
+      expect(goes, "CONTROL: the tab leads off Today").not.toBe("/me");
+      const at = await boxOf(tab, "the tab");
+      const spot = { x: (at.left + at.right) / 2, y: (at.top + at.bottom) / 2 };
+
+      await name(page).click();
+      const menu = bar(page).locator(".pf-menu");
+      await expect(menu.getByRole("button", { name: "Sign out", exact: true }), "the menu did not open").toBeVisible();
+      expect((await boxOf(menu, "the open menu")).bottom, "CONTROL: the spot tapped is not beside the menu").toBeLessThan(spot.y);
+      await page.mouse.click(spot.x, spot.y);
+      await expect(menu, "a tap beside the open menu did not shut it").toBeHidden();
+      await expect(tabs(page).locator('a[aria-current="page"]'), "the tap that shut the menu pressed the tab under it").toHaveAttribute("href", /^\/me(\?|$)/);
+      expect(new URL(page.url()).pathname, "the tap that shut the menu pressed the tab under it").toBe("/me");
+
+      // CONTROL: shut, the same spot is the tab's again.
+      await page.mouse.click(spot.x, spot.y);
+      await expect.poll(() => new URL(page.url()).pathname, { timeout: 30_000, message: "with the menu shut the tab takes no tap" }).toBe(goes);
+      // And a press inside the open menu is still the menu's own.
+      await name(page).click();
+      const signOut = menu.getByRole("button", { name: "Sign out", exact: true });
+      await live(signOut, "Sign out");
+      await signOut.click();
+      const asked = page.getByRole("dialog", { name: /^Sign out/ });
+      await expect(asked, "a press in the open menu went to the cover under it").toBeVisible();
+      await asked.getByRole("button", { name: "Stay signed in" }).click();
+      await expect(asked).toHaveCount(0);
+      expect(errors, "a screen threw in the new frame").toEqual([]);
+    } finally {
+      await c.done();
+    }
+  });
+
+  test("row 1: Play suspended arrives while a hole is open: no key of the pad moves under the thumb, and the page is not scrolled", async ({ browser, baseURL }, testInfo) => {
+    test.setTimeout(180_000);
+    const errors: string[] = [];
+    // The card's page is the one a service worker keeps: here the club's own answer is what is waited for.
+    const c = await club(browser, baseURL!, testInfo, { serviceWorkers: "block" });
+    try {
+      // Four in a medal who keep their own cards: the member's card opens on the 1st with its pad.
+      const made = await makeEvent(c.made, "Medal Pad", {
+        status: "live",
+        stages: [{ playedOn: dayIn("UTC"), scoringBasis: "gross" }],
+        players: 4,
+        event: { playerAccess: "both", scoreEntryBy: "players" },
+      });
+      const me = made.players[0];
+      const { session } = await memberSession(made.event.id, me.email, me.name);
+      const ctx = await c.phone();
+      await signInWith(ctx, baseURL!, session, made.event.id);
+      const page = await ctx.newPage();
+      watchPageErrors(page, errors, "the member");
+      await openInFrame(page, "/me/card");
+      const keys = page.getByRole("group", { name: /^Score for (.+, )?hole 1$/ }).getByRole("button");
+      await expect(keys.first(), "the card is not on the 1st with its pad drawn").toBeVisible({ timeout: 30_000 });
+      await live(keys.first(), "the pad");
+      const line = page.locator('main > .pf-held:last-child [role="alert"]').filter({ hasText: "Play is suspended" });
+      await expect(line, "CONTROL: the card says play is suspended before anybody suspended it").toHaveCount(0);
+
+      /** Each key of the pad, where it stands on the screen. */
+      const places = () =>
+        keys.evaluateAll((all) =>
+          all.map((key) => {
+            const r = key.getBoundingClientRect();
+            return `${(key.textContent ?? "").trim()} at ${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)}`;
+          }),
+        );
+      const scrolledTo = () => page.evaluate(() => Math.round(window.scrollY));
+      const before = await places();
+      const stood = await scrolledTo();
+      expect(before.length, "CONTROL: the pad has its keys").toBeGreaterThan(3);
+
+      await prisma.event.update({ where: { id: made.event.id }, data: { playSuspendedAt: new Date(), playSuspendedNote: "zz lightning" } });
+      // The screen asks every twenty seconds. Nothing here reloads it.
+      await expect(line, "an open card never heard that play was suspended").toBeVisible({ timeout: 45_000 });
+      expect(await places(), "a key of the pad moved when the line arrived").toEqual(before);
+      expect(await scrolledTo(), "the page was scrolled when the line arrived").toBe(stood);
+      const said = await boxOf(line, "the suspended line");
+      const foot = await boxOf(tabs(page), "the tabs");
+      expect(said.bottom, "the suspended line is under the tabs").toBeLessThanOrEqual(foot.top + 1);
+      testInfo.annotations.push({ type: "seen", description: `the line arrived at ${Math.round(said.top)} to ${Math.round(said.bottom)}; the pad's keys: ${before.join(" | ")}` });
+      expect(errors, "a screen threw in the new frame").toEqual([]);
     } finally {
       await c.done();
     }
