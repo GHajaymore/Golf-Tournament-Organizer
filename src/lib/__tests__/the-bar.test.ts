@@ -281,10 +281,11 @@ describe("A5: axe under the preview", () => {
     expect(knownAxeRules(lines, "/money")).toEqual(["button-name"]);
     expect(knownAxeRules(lines, "/nowhere")).toEqual([]);
   });
-  it("reads the real known list, so a change to its format cannot make every screen look clean (control)", () => {
+  it("the real list and the sweep that writes it keep the shape this reads, so a change to it cannot make every screen look clean (control)", () => {
+    // No accessibility fault is left on the real list since 1 Jan 2027, so its shape is what is held, not a count.
     const real = JSON.parse(readFileSync("e2e/built-screen-checks-known.json", "utf8")) as string[];
-    const total = ["/leaderboard", "/organization", "/registration", "/reports", "/roster", "/stages", "/tournaments"].reduce((n, p) => n + knownAxeRules(real, p).length, 0);
-    expect(total, "no axe rule read from the real known list").toBeGreaterThan(0);
+    expect(real.filter((line) => !/^\d+ (?:dark|light) \/\S* :: (?:a11y|contrast|type|touch) :: \S/.test(line))).toEqual([]);
+    expect(readSource("e2e/console-sweep.spec.ts")).toContain("${prefix}${where} :: ${f.check} :: ${f.sig}");
   });
   it("a fault that is not known is named; a known one is not", () => {
     const f = (rule: string) => ({ rule, impact: "serious", elements: ["main > div"] });
