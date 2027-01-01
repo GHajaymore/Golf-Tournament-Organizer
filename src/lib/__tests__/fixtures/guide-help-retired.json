@@ -123,5 +123,6 @@
 {"k":"redesign:scoreEntry:scoreentry:steps:press withdrew beside a name, then confirm, for","date":"2027-01-01","reason":"the card Check cards & close took the place of the tick and its list on Score entry; this section says the same steps in that card's words"},
 {"k":"redesign:scoreEntry:scoreentry:h:is this round over?","date":"2027-01-01","reason":"the card Check cards & close took the place of the tick and its list on Score entry; this section says the same steps in that card's words"},
 {"k":"redesign:scoreEntry:scoreentry:p:tick this round is finished to tell the","date":"2027-01-01","reason":"the card Check cards & close took the place of the tick and its list on Score entry; this section says the same steps in that card's words"},
-{"k":"redesign:scoreEntry:scoreentry:p:follow the date, close round n now or","date":"2027-01-01","reason":"the card Check cards & close took the place of the tick and its list on Score entry; this section says the same steps in that card's words"}
+{"k":"redesign:scoreEntry:scoreentry:p:follow the date, close round n now or","date":"2027-01-01","reason":"the card Check cards & close took the place of the tick and its list on Score entry; this section says the same steps in that card's words"},
+{"k":"redesign:members:clubmembers:steps:press a member's name in the list. member","date":"2027-01-01","reason":"reworded: the history opens under the name pressed, where it opened under the list","to":"redesign:members:clubmembers:steps:press a member's name in the list. their"}
 ]

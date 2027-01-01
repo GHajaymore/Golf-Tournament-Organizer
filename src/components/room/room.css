@@ -486,21 +486,26 @@
   box-shadow: inset 0 -3px 0 var(--color-link);
   color: var(--color-link);
 }
-/* Today's own parts, drawn on the one card: no card of their own inside it. */
-[data-look="card"] .r-talk .card {
+/* Today's own parts, drawn on the one card: no card of their own inside it. Members' list (page 78) is one of them. */
+[data-look="card"] :is(.r-talk, .r-people) .card {
   min-width: 0;
   border-radius: 0;
   background: none;
   box-shadow: none;
 }
-[data-look="card"] .r-talk .btn {
+[data-look="card"] :is(.r-talk, .r-people) .btn {
   min-height: 44px;
 }
 /* The Dock's press is the room's one filled button. */
-[data-look="card"] .r-talk .btn-primary {
+[data-look="card"] :is(.r-talk, .r-people) .btn-primary {
   background: var(--color-surface);
   box-shadow: inset 0 0 0 1px var(--color-rule-strong);
   color: var(--color-link);
+}
+[data-look="card"] .r-totals {
+  margin: 0;
+  padding: 12px 14px 0;
+  font-size: 15px;
 }
 /* Two lines are held for who it is going to, so the text box under it stays where it is while a name is picked. */
 [data-look="card"] .r-going {

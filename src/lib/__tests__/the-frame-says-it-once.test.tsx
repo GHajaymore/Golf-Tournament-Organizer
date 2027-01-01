@@ -295,6 +295,7 @@ describe("what is next is said once, whichever rooms are on", () => {
     ["/tournaments", "events"],
     ["/entry", "scoreEntry"],
     ["/messages", "messages"],
+    ["/roster", "members"],
   ]);
   /** Home's page draws a Dock too. Nothing is asked of it here: the frame is quiet on Home in either look, and Home's own box says what is next. */
   const HOME = "/dashboard";
@@ -451,6 +452,10 @@ describe("what is next is said once, whichever rooms are on", () => {
     expect(messages).toMatch(/if \(announcementsPlace\(shown\.has\("messages"\)\) !== "messages"\) \{/);
     expect(messages.match(/<MessagesRoom\s/g), "the Messages room is drawn in one place").toHaveLength(1);
     expect(messages.indexOf("announcementsPlace(shown.has"), "and that place is after its key was asked").toBeLessThan(messages.indexOf("<MessagesRoom"));
+    const roster = readSource("src/app/(app)/roster/page.tsx");
+    expect(roster).toMatch(/const historyHere = \(await screensShownFor\(session\)\)\.has\("members"\);/);
+    expect(roster).toMatch(/const List = historyHere \? MembersRoom : RosterClient;/);
+    expect(roster.match(/\bMembersRoom\b/g), "the Members room is imported, and named under its key, and nowhere else").toHaveLength(3);
     expect(readSource("src/app/(app)/tournaments/page.tsx")).toMatch(/\(await screensShownFor\(session\)\)\.has\("events"\) \? \(\s*<CreateEvent\s/);
     // Score entry: the card under the round, or its foot alone, and nothing at all while its key is off.
     const entry = readSource("src/app/(app)/entry/page.tsx");

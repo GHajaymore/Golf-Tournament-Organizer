@@ -1572,5 +1572,9 @@
 {"k":"redesign:scoreEntry:scoreentry:p:if nobody has played a hole in the","t":"if nobody has played a hole in the round yet, it asks first as well (“nobody has played a hole in round 2 yet.","w":70},
 {"k":"redesign:scoreEntry:scoreentry:p:reopen round 2 on the same card takes","t":"reopen round 2 on the same card takes a late card; nothing is lost either way. a cup's session of singles or a","w":60},
 {"k":"redesign:scoreEntry:scoreentry:p:with two rounds on one day, home, score","t":"with two rounds on one day, home, score entry and the board open on the first, and move to the second when eve","w":147},
-{"k":"redesign:scoreEntry:scoreentry:p:the card's last line, scoring window, says whether","t":"the card's last line, scoring window, says whether scores are still taken; press change to choose follow the d","w":59}
+{"k":"redesign:scoreEntry:scoreentry:p:the card's last line, scoring window, says whether","t":"the card's last line, scoring window, says whether scores are still taken; press change to choose follow the d","w":59},
+{"k":"redesign:members:clubmembers:steps:press a member's name in the list. their","t":"press a member's name in the list. their history opens under the name; press the name again to close it.","w":20},
+{"k":"redesign:members:clubmembers:p:the one filled button at the foot of","t":"the one filled button at the foot of the card is always the next thing: add member, or save changes while a me","w":57},
+{"k":"redesign:members:clubmembers:steps:press the pencil beside a name to correct","t":"press the pencil beside a name to correct a member. the form opens under that name, and a change you have not ","w":33},
+{"k":"redesign:members:clubmembers:steps:press the bin to remove a member. it","t":"press the bin to remove a member. it asks first, because their handicap, numbers and notes go too. somebody wh","w":35}
 ]

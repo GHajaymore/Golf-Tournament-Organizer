@@ -257,6 +257,16 @@ describe("the roster", () => {
     expect(wren!.entryCount).toBe(1);
     expect(wren!.lastEvent).toContain("medal");
     expect(wren!.lastEvent).not.toContain("fourball");
+    // Not counted, and still said: it keeps them from being removed (`deleteMember`), and Members may not offer what is refused.
+    expect(wren!.inCasual).toBe(true);
+    const theirs = { eventId: casualId, id: { in: (await prisma.player.findMany({ where: { eventId: casualId, memberId }, select: { id: true } })).map((p) => p.id) } };
+    expect(theirs.id.in, "CONTROL: the casual round holds them").not.toEqual([]);
+    await prisma.player.updateMany({ where: theirs, data: { memberId: null } });
+    try {
+      expect((await loadRoster(organizationId)).find((r) => r.id === memberId)).toMatchObject({ inCasual: false, entryCount: 1 });
+    } finally {
+      await prisma.player.updateMany({ where: theirs, data: { memberId } });
+    }
   });
 });
 

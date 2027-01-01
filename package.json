@@ -23,6 +23,7 @@
     "src/components/PrizesClient.tsx",
     "src/components/RegistrationClient.tsx",
     "src/components/RosterClient.tsx",
+    "src/components/club/MembersRoom.tsx",
     "src/components/create/CreateEventLazy.tsx",
     "src/components/entry/lazy.tsx",
     "src/components/event/EventDetails.tsx",

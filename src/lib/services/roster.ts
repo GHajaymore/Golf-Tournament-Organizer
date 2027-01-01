@@ -49,6 +49,8 @@ export interface RosterMember {
   notes: string;
   /** How many tournaments this member has entered. */
   entryCount: number;
+  /** A casual round holds them too, which is not counted above and still keeps them from being removed (`deleteMember`). */
+  inCasual: boolean;
   /** Most recent event they entered, for the "last played" column. */
   lastEvent: string;
 }
@@ -80,6 +82,7 @@ export async function loadRoster(organizationId: string): Promise<RosterMember[]
   const members = await prisma.member.findMany({
     where: { organizationId },
     include: {
+      _count: { select: { entries: true } },
       entries: {
         /**
          * TOURNAMENT entries only.
@@ -118,6 +121,7 @@ export async function loadRoster(organizationId: string): Promise<RosterMember[]
     status: m.status,
     notes: m.notes,
     entryCount: m.entries.length,
+    inCasual: m._count.entries > m.entries.length,
     lastEvent: m.entries[0]?.event.name ?? "",
   }));
 }
