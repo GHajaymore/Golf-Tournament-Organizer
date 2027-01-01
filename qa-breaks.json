@@ -1,0 +1,26 @@
+[
+ {
+  "what": "what comes and goes as a hole is saved stands above the holes again",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "{/* Nothing in here changes while the match is scored: what does is under the card (`standing`). */}",
+  "to": "{standing}",
+  "spec": "e2e/a-tap-while-the-match-card-moves.spec.ts",
+  "project": "phone"
+ },
+ {
+  "what": "where the match stands may grow shorter while its match is open",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "<div key={`standing-${active.id}`} style={{ marginTop: 12 }} ref={(el) => { if (el) el.style.minHeight = `${el.offsetHeight}px`; }}>",
+  "to": "<div key={`standing-${active.id}`} style={{ marginTop: 12 }}>",
+  "spec": "e2e/a-tap-while-the-match-card-moves.spec.ts",
+  "project": "phone"
+ },
+ {
+  "what": "what stands under the card may grow shorter while its match is open",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "<div key={`said-${active.id}`} style={{ display: \"flow-root\" }} ref={(el) => { if (el) el.style.minHeight = `${el.offsetHeight}px`; }}>",
+  "to": "<div key={`said-${active.id}`} style={{ display: \"flow-root\" }}>",
+  "spec": "e2e/a-tap-while-the-match-card-moves.spec.ts",
+  "project": "phone"
+ }
+]
