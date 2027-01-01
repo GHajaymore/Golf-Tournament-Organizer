@@ -784,6 +784,8 @@ export const FULL_ONLY = [
   "e2e/a-player-chosen-early-keeps-his-card.spec.ts",
   // 1 Jan 2027: a card reopened in "Approve this round": two taps reopen nobody, no other player's press moves, a prize is named first.
   "e2e/reopen-moves-nothing.spec.ts",
+  // Page 84 rows 1 and 2: Verify card tapped twice on one spot, and the spot of a removed course tapped again.
+  "e2e/courses-today.spec.ts",
   "e2e/staff-kept-cards.spec.ts",
   // The state machine's family walks (PR 3): the core lifecycle every tournament goes through.
   // PR 4: each action that now asks the machine, pressed once in the state it refuses (launch, complete, close a round, every door into scoring).
