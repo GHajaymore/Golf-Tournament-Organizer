@@ -542,7 +542,7 @@ test.describe("@redesign", () => {
       await expect(nameBox, "the form opened off the screen").toBeInViewport({ ratio: 1 });
       await expect(row(page, low).first().getByRole("link", { name: low }), "the name pressed went off the screen").toBeInViewport();
 
-      await page.getByLabel("Phone").fill("5550178");
+      await page.getByLabel("Phone", { exact: true }).fill("5550178");
       await edit(above).click();
       await expect(membersDock(page), "nothing said why the other form did not open").toContainText("Save or cancel this line first.");
       await expect(nameBox, "what was typed was written over").toHaveValue(low);
