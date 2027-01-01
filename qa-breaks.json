@@ -1,0 +1,92 @@
+[
+ {
+  "what": "score card: an approved card still takes keys",
+  "file": "src/components/StrokePlayEntry.tsx",
+  "from": "const readsOnly = !!room && !scoresAGroup && isCardLocked(cardStatus[playerId] ?? \"\") && notSaved.length === 0;",
+  "to": "const readsOnly = !room && !scoresAGroup && isCardLocked(cardStatus[playerId] ?? \"\") && notSaved.length === 0;",
+  "unit": [
+   "src/lib/__tests__/an-approved-card-opens-to-be-read.test.tsx"
+  ]
+ },
+ {
+  "what": "score card: a typed score is shown as the approved card",
+  "file": "src/components/StrokePlayEntry.tsx",
+  "from": "const readsOnly = !!room && !scoresAGroup && isCardLocked(cardStatus[playerId] ?? \"\") && notSaved.length === 0;",
+  "to": "const readsOnly = !!room && !scoresAGroup && isCardLocked(cardStatus[playerId] ?? \"\");",
+  "unit": [
+   "src/lib/__tests__/an-approved-card-opens-to-be-read.test.tsx"
+  ]
+ },
+ {
+  "what": "score card: the second tap answers the question",
+  "file": "src/components/StrokePlayEntry.tsx",
+  "from": "onClick={() => !footWaits && !pending && setReopening(",
+  "to": "onClick={() => !pending && setReopening(",
+  "unit": [
+   "src/lib/__tests__/an-approved-card-opens-to-be-read.test.tsx"
+  ]
+ },
+ {
+  "what": "score card: an assistant may reopen",
+  "file": "src/components/StrokePlayEntry.tsx",
+  "from": "second={readsOnly && room.isAdmin && !readOnlyBecause && (",
+  "to": "second={readsOnly && !readOnlyBecause && (",
+  "unit": [
+   "src/lib/__tests__/an-approved-card-opens-to-be-read.test.tsx"
+  ]
+ },
+ {
+  "what": "score card: reopened after the tournament is completed",
+  "file": "src/components/StrokePlayEntry.tsx",
+  "from": "second={readsOnly && room.isAdmin && !readOnlyBecause && (",
+  "to": "second={readsOnly && room.isAdmin && (",
+  "unit": [
+   "src/lib/__tests__/an-approved-card-opens-to-be-read.test.tsx"
+  ]
+ },
+ {
+  "what": "score card: the foot names the first player, not the one chosen",
+  "file": "src/components/StrokePlayEntry.tsx",
+  "from": ": nameOf(playerId);\n    const far",
+  "to": ": nameOf(players[0]?.id ?? \"\");\n    const far",
+  "spec": "e2e/the-card-scores-are-entered-on.spec.ts",
+  "project": "desktop",
+  "grep": "the player chosen is the name in the band and beside Save"
+ },
+ {
+  "what": "score card: the tools stand open under the keys",
+  "file": "src/components/EntryModes.tsx",
+  "from": "<details className=\"entry-after-card\"",
+  "to": "<details open className=\"entry-after-card\"",
+  "spec": "e2e/the-card-scores-are-entered-on.spec.ts",
+  "project": "phone",
+  "grep": "on a phone the keys stand whole over the foot"
+ },
+ {
+  "what": "score card: one tap on Reopen reopens",
+  "file": "src/components/StrokePlayEntry.tsx",
+  "from": "setReopening(asksReopen ? \"\" : playerId)}",
+  "to": "yes()}",
+  "spec": "e2e/the-card-scores-are-entered-on.spec.ts",
+  "project": "phone",
+  "grep": "an approved card opens to be read"
+ },
+ {
+  "what": "score card: a match keeps the old frame",
+  "file": "src/components/EntryModes.tsx",
+  "from": "          room={inRoom}\n",
+  "to": "          room={false}\n",
+  "spec": "e2e/the-card-scores-are-entered-on.spec.ts",
+  "project": "desktop",
+  "grep": "a match wears the same card"
+ },
+ {
+  "what": "score card: the foot never says a match was saved",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "saveState === \"saved\" ? \"Saved\"",
+  "to": "saveState === \"saved\" ? \"Saves by itself\"",
+  "spec": "e2e/the-card-scores-are-entered-on.spec.ts",
+  "project": "phone",
+  "grep": "a match wears the same card"
+ }
+]
