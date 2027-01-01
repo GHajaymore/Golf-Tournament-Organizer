@@ -200,7 +200,6 @@ const KNOWN_DEAD: string[] = [
   // them. The screen's own change takes each line off as it calls it.
   "lib/domain/tee-sheet-manual.ts:clearAll",
   "lib/domain/tee-sheet-manual.ts:opponentsApartLine",
-  "lib/domain/tee-sheet-manual.ts:reshuffle",
   // SUPERSEDED 2026-10-31 by the Print kit's own normal-size card (components/print/PrintPages.tsx). Its
   // render tests (render.test.tsx, back-nine-hole-numbers.test.tsx) still pin the old full-page card;
   // moving them to the new card and deleting this is the Print kit's slice 2.

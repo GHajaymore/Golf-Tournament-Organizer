@@ -339,7 +339,8 @@ test.describe("@redesign the tee sheet saved and published from the card's foot"
       const save = screen.foot().getByRole("button", { name: "Save sheet", exact: true });
       await live(save);
       await expect(screen.foot()).toContainText("This draw is not saved, and players can’t see it yet.");
-      const top = async () => Math.round((await page.locator("#group-1").boundingBox())?.y ?? -1);
+      // Measured from the card, not from the glass: a tap may roll the page first, and that is the finger's doing.
+      const top = async () => Math.round(((await page.locator("#group-1").boundingBox())?.y ?? -1) - ((await screen.room().boundingBox())?.y ?? 0));
       await save.click();
       await expect.poll(groupsStored, { timeout: 20_000, message: "the draw was not saved" }).toBeGreaterThan(0);
       expect((await row()).teeSheetPublished, "Save sheet showed it to the players").toBe(false);

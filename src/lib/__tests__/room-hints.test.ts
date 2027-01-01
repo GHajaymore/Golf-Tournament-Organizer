@@ -90,14 +90,11 @@ describe("room hints", () => {
     expect(on).toContain(TEE_TIMES_GUIDE.hint!);
     expect(on).toContain("How this works");
     expect(on.indexOf("</h1>")).toBeLessThan(on.indexOf("data-room-hint"));
-    // One helper line, one help door: with the hint there the "more info" line is not drawn (its re-pair sentence
-    // lives in the guide's "The draw" step), and without it the screen still has it.
-    expect(off).toContain("re-pair off the leaderboard");
-    expect(on).not.toContain("re-pair off the leaderboard");
-    // Taking the hint element out leaves the "off" page less only that line.
+    // One helper line, one help door: the re-pair sentence lives in the guide's "The draw" step, and on no screen.
+    expect(off + on).not.toContain("re-pair off the leaderboard");
+    // Taking the hint element out leaves the page with no hint.
     const bare = on.replace(/<div data-room-hint=""[\s\S]*?<\/button><\/div>/, "");
-    expect(off.length).toBeGreaterThan(bare.length);
-    expect(off.startsWith(bare.slice(0, bare.indexOf("</h1>")))).toBe(true);
+    expect(bare).toBe(off);
   });
 
   it("the hint is the muted token, never opacity, and the link is a real 44px target", () => {
@@ -119,9 +116,9 @@ describe("room hints", () => {
     // Set-up, entries closed, no sheet saved -> the hint is shown (this round has no groups).
     // Round 2 with no sheet, while round 1 is drawn -> shown too: the groups are this round's own.
     expect(page).toContain("const sheetMade = groupsOf.length > 0;");
-    expect(page).toContain("roomHintShows(sheetMade)");
+    // Asked in one place, and of nothing else: what the event's next is for the foot (`eventNextFor`) is no answer here.
+    expect(page.match(/roomHintShows\([^)]*\)/g)).toEqual(["roomHintShows(sheetMade)"]);
     expect(page).not.toContain("setup-draw");
-    expect(page).not.toContain("eventNextFor");
   });
 
   it("no page types a hint: the foursomes page reads it from the variant", () => {

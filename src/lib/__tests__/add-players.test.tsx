@@ -262,6 +262,15 @@ describe("club members", () => {
     expect(boxes("search")).toHaveLength(0);
   });
 
+  it("NOBODY ON THE ROSTER, BY TOUCH: starts on one player by hand, and stays there when that player makes the roster one long", async () => {
+    pointer(true);
+    await open({ members: [] });
+    expect(named("add-way", "new").props.checked).toBe(true);
+    expect(has("new-name")).toBe(true);
+    drawnAgain({ entered: 1, members: [{ ...AVERY, entered: true }] });
+    expect(named("add-way", "new").props.checked).toBe(true);
+  });
+
   it("EVERYBODY ALREADY ENTERED: nobody is left to tick, it says so, and never that there are no members", async () => {
     await open({ entered: 2, members: CLUB.map((m) => ({ ...m, entered: true })) });
     press(/^Add players/);

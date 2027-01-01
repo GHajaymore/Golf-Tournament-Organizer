@@ -358,7 +358,7 @@ export interface StatusRound {
   needs: RoundNeed[];
   /**
    * The round's OWN settings the machine asks of it (course, format, date): what the needs ring counts
-   * as its denominator (`round-ring.ts`). Named `asked`, not `asks`: `asks` is a question an ACTION puts.
+   * as its denominator. Named `asked`, not `asks`: `asks` is a question an ACTION puts.
    * Never holds `draw` or `teeSheet`: they belong to the Tee times stop. Empty for a closed or played round.
    */
   asked: RoundNeedKey[];

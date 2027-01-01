@@ -196,7 +196,7 @@ test.describe("@redesign the week's list and groups on Tee times & draw", () => 
 
       await withTeeTimesAs(browser, baseURL!, testInfo, { club, eventId: made.event.id }, async (screen, page) => {
         await screen.open(round.id);
-        await expect(page.locator(".page-kicker").first(), "a league's screen is not called This week").toHaveText("This week");
+        await expect(screen.room(), "the card does not name the round its groups are for").toContainText("Round 1");
 
         // ── who is in this round: one player out ──
         const who = await screen.openSection("whoIn");

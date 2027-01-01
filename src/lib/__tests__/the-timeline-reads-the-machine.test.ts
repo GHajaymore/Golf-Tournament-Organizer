@@ -36,7 +36,7 @@ export const TIMELINE_FILES: readonly string[] = [
 /** The lifecycle stepper (B03) and its stylesheet's component: held to the same wall. */
 export const STEPPER_FILES: readonly string[] = ["src/lib/domain/lifecycle-track.ts", "src/components/LifecycleStepper.tsx"];
 
-/** The round's head and its locked section (R1b): they draw `roundRing`'s answer and never count it. */
+/** The round's head and its locked section (R1b): they count no needs of their own. */
 export const RING_FILES: readonly string[] = [
   "src/components/setup/LockedOnce.tsx",
   // Rounds & formats in the new look (RD-08) draws no ring and no state of a round: neither may come back by hand.
@@ -46,7 +46,7 @@ export const RING_FILES: readonly string[] = [
   "src/components/rounds/ScoringTile.tsx",
 ];
 
-/** What a ring file does that only `round-ring.ts` may: read a round's `.needs`, or write the denominator. */
+/** What a round's file may never do for itself: read a round's `.needs`, or write the denominator. */
 export function ringStrays(src: string): string[] {
   const found: string[] = [];
   if (/\.needs\b/.test(src)) found.push("(a read of .needs)");
@@ -201,24 +201,21 @@ describe("the Course day timeline reads the machine (PR 5c, J16)", () => {
     expect(found, "read it from tournamentStatus and tournamentJob through lifecycleTrack instead").toEqual([]);
   });
 
-  it("CONTROL: the matcher sees a second count of a round's needs, and passes the ring's own words", () => {
+  it("CONTROL: the matcher sees a second count of a round's needs, and passes words that come from an answer", () => {
     expect(ringStrays(`const open = round.needs.length;`)).toEqual(["(a read of .needs)"]);
     expect(ringStrays(`const label = "2 of 3 set";`)).toEqual(["(a literal denominator)"]);
     expect(ringStrays(`const ring = { set: 1, of: 3 };`)).toEqual(["(a literal denominator)"]);
     expect(ringStrays(`const w = { "under-way": "Under way" };`)).toEqual(["(a round's state words typed again)"]);
     expect(ringStrays(`<span>{chip.chip}</span>`)).toEqual([]);
-    expect(ringStrays(`const label = roundRingWords(ring);`)).toEqual([]);
     expect(ringStrays(`<span>{ring.set} of {ring.of} set</span>`)).toEqual([]);
   });
 
-  it("the round's head draws the ring and never counts it (R1b): `.needs` and the denominator live in round-ring.ts only", () => {
+  it("the round's head never counts a round's needs (R1b)", () => {
     for (const f of RING_FILES) expect(readSource(f).length, `${f} is empty or missing`).toBeGreaterThan(0);
     const found = RING_FILES.map((f) => [f, ringStrays(readSource(f))] as const)
       .filter(([, s]) => s.length > 0)
       .map(([f, s]) => `${f}: ${s.join(", ")}`);
-    expect(found, "draw roundRing(round) and roundRingWords(ring) from domain/round-ring.ts instead").toEqual([]);
-    // Nothing counts the ring now (`roundRing` was removed with its last caller, RD-08): when a screen draws it again, the count is made here and this reads `.needs` again.
-    expect(readSource("src/lib/domain/round-ring.ts")).not.toMatch(/\.needs\b/);
+    expect(found, "ask the machine (tournamentStatus) and draw its answer instead").toEqual([]);
   });
 
   it("roundNeeds, the strip's second source, is gone from src", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
