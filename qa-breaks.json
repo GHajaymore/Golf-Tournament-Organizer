@@ -1,0 +1,47 @@
+[
+ {
+  "what": "approval: an assistant is offered Reopen",
+  "file": "src/components/RoundApproval.tsx",
+  "from": "{none || (approved && !isAdmin) ? (",
+  "to": "{none || (approved && !isAdmin && pending) ? (",
+  "unit": [
+   "src/lib/__tests__/the-approval-list-stands-still.test.tsx"
+  ]
+ },
+ {
+  "what": "messages: a flight's conversation is headed by its kind",
+  "file": "src/lib/services/messaging.ts",
+  "from": "return own || names.get(stored) || scopeLabel(kind, ctx.orgNoun);",
+  "to": "return own || scopeLabel(kind, ctx.orgNoun);",
+  "audit": [
+   "src/lib/__tests__/messaging.audit.test.ts"
+  ]
+ },
+ {
+  "what": "messages: every flight is the organizer's own",
+  "file": "src/lib/services/messaging.ts",
+  "from": "(kind === \"flight\" || kind === \"team\") && !theirs &&",
+  "to": "(kind === \"flight\" || kind === \"team\") && theirs &&",
+  "audit": [
+   "src/lib/__tests__/messaging.audit.test.ts"
+  ]
+ },
+ {
+  "what": "messages: two Enters send twice",
+  "file": "src/components/MessagesClient.tsx",
+  "from": "if (!body.trim() || (dock && out)) return;",
+  "to": "if (!body.trim()) return;",
+  "unit": [
+   "src/lib/__tests__/the-messages-room.test.tsx"
+  ]
+ },
+ {
+  "what": "messages: the newest message is not in view",
+  "file": "src/components/MessagesClient.tsx",
+  "from": "boxRef.current.scrollTop = boxRef.current.scrollHeight;",
+  "to": "boxRef.current.scrollTop = 0;",
+  "unit": [
+   "src/lib/__tests__/the-messages-room.test.tsx"
+  ]
+ }
+]
