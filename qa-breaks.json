@@ -1,0 +1,11 @@
+[
+  {
+    "what": "the next name moves up under the finger once somebody is ticked in",
+    "file": "src/components/TickIn.tsx",
+    "from": "  const places = late.length > 0 ? [...held, ...late] : held;",
+    "to": "  const places = asking;",
+    "spec": "e2e/prizes-two-taps.spec.ts",
+    "project": "phone",
+    "grep": "three asked to join a contest, the first one's tick-in tapped, and the same spot again after its answer: one is in"
+  }
+]
