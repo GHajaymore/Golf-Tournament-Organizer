@@ -3,6 +3,7 @@ import { test, expect } from "./coverage";
 import { live } from "./live";
 import { pressSettled } from "./press-settled";
 import { prisma, makeClub, makeEvent, dropClub, memberSession, signIn, signInWith, type Club } from "./rounds-fixture";
+import { openSettingsTab } from "./settings-tabs";
 
 /**
  * A SECOND TAP TAKES NOBODY ELSE (the Negative Tester's sweep of the whole class, 1 Jan 2027).
@@ -25,6 +26,10 @@ import { prisma, makeClub, makeEvent, dropClub, memberSession, signIn, signInWit
  *   Mark settled, a player's own Money         the same, from the phone of the one who is owed
  *   Remove a member, Members                   a member nobody chose is gone from the roster, and there is no undo
  *   Accept an entry, Players                   somebody nobody accepted is in the field
+ *   Decline an entry, Players                  an entry nobody declined is taken out, and they must enter again
+ *   Approve a guest, Players                   a guest nobody approved is in the field
+ *   Add them, Club settings' Staff & access    somebody nobody chose is let into the club's staff, as an Admin
+ *   Decline, Club settings' Staff & access     somebody nobody answered is turned away
  *
  * The page's own scroll anchoring is switched off, as in `prizes-two-taps.spec.ts`: Safari has none, and most players and
  * many secretaries hold an iPhone.
@@ -48,6 +53,8 @@ type Made = {
   screens: string[];
   /** The three people the presses are for, by the name the screen says. */
   people: string[];
+  /** The way in to the list once the screen has drawn, where it is behind a tab. */
+  open?: (page: Page) => Promise<unknown>;
   /** The three presses. */
   presses: (page: Page) => Locator;
   /** The words beside one press that say whose it is. */
@@ -101,6 +108,72 @@ async function aBillOfFour(name: string) {
 const markSettled = (page: Page) => page.getByRole("main").getByRole("button", { name: "Mark settled", exact: true });
 /** A handover is one line: the two names, the amount and its press. */
 const lineOf = async (press: Locator) => (await press.locator("xpath=..").textContent()) ?? "";
+
+/** An entry awaiting approval is one line of a table. */
+const tableLineOf = async (press: Locator) => (await press.locator("xpath=ancestor::tr[1]").textContent()) ?? "";
+
+/** Three entries of one tournament awaiting approval, made again each time: a declined entry is gone, and an approved guest is on the roster. */
+async function threeWaiting(name: string, family: string, stage: { scoringBasis?: string }, entry: Record<string, unknown>) {
+  const m = await makeEvent(club, name, { stages: [stage], players: 1 });
+  const people = ["Acorn", "Birch", "Cedar"].map((n) => `${mark} ${n} ${family}`);
+  const theirs = { eventId: m.event.id, name: { in: people } };
+  return {
+    event: m.event.id,
+    screens: ["/registration"],
+    people,
+    /** Those no longer waiting: taken out, or in the field. */
+    stored: async () => {
+      const waiting = (await prisma.player.findMany({ where: { ...theirs, status: "pending" } })).map((p) => p.name);
+      return sorted(people.filter((p) => !waiting.includes(p)));
+    },
+    again: async () => {
+      await prisma.player.deleteMany({ where: theirs });
+      await prisma.member.deleteMany({ where: { organizationId: club.orgId, name: { in: people } } });
+      for (const [i, person] of people.entries()) {
+        await prisma.player.create({ data: { eventId: m.event.id, name: person, email: "", handicap: 9.4 + i, seed: i + 2, status: "pending", ...entry } });
+      }
+    },
+  };
+}
+
+/** Three people who typed this club's name when setting up their own, each waiting on the club's answer. One set for both presses. */
+type Asking = { event: string; people: string[]; ids: string[]; nameOf: Map<string, string>; again: () => Promise<unknown> };
+let asking: Promise<Asking> | undefined;
+const threeAsking = (): Promise<Asking> =>
+  (asking ??= (async () => {
+    const m = await makeEvent(club, "Staff", { stages: [{}], players: 1 });
+    const people = ["Acorn Garth", "Birch Garth", "Cedar Garth"].map((n) => `${mark} ${n}`);
+    const ids: string[] = [];
+    for (const [i, person] of people.entries()) {
+      ids.push((await prisma.user.create({ data: { email: `${mark}-ask${i}@example.invalid`, name: person, password: "x:unusable", emailVerifiedAt: new Date() } })).id);
+    }
+    const theirs = { organizationId: club.orgId, userId: { in: ids } };
+    return {
+      event: m.event.id,
+      people,
+      ids,
+      nameOf: new Map(ids.map((id, i) => [id, people[i]])),
+      again: async () => {
+        await prisma.organizationMember.deleteMany({ where: theirs });
+        await prisma.joinRequest.deleteMany({ where: theirs });
+        // A minute apart, so the list has one order.
+        for (const [i, userId] of ids.entries()) {
+          await prisma.joinRequest.create({ data: { organizationId: club.orgId, userId, createdAt: new Date(Date.now() - (ids.length - i) * 60_000) } });
+        }
+      },
+    };
+  })());
+
+/** "Asked to join", the card of Staff & access that lists them. */
+const askedToJoin = (page: Page) =>
+  page.getByRole("main").locator(".card").filter({ has: page.locator(".card-title", { hasText: /^Asked to join/ }) }).last();
+/** Somebody asking is one line: their name and address, the role to give, and the two presses. */
+const askOf = async (press: Locator) => (await press.locator("xpath=../..").textContent()) ?? "";
+/** Club settings opens on its first tab: Staff & access is tapped, once the tabs are live. */
+async function staffAndAccess(page: Page) {
+  await live(page.getByRole("main").getByRole("tab", { name: /^Staff & access\b/ }), "the Staff & access tab");
+  await openSettingsTab(page, "Staff & access");
+}
 
 const ROWS: Row[] = [
   {
@@ -161,9 +234,72 @@ const ROWS: Row[] = [
         screens: ["/registration"],
         people: asked.map((p) => p.name),
         presses: (page) => page.getByRole("main").getByRole("button", { name: "Accept", exact: true }),
-        whose: async (press) => (await press.locator("xpath=ancestor::tr[1]").textContent()) ?? "",
+        whose: tableLineOf,
         stored: async () => sorted((await prisma.player.findMany({ where: { id: { in: ids }, status: { not: "pending" } } })).map((p) => p.name)),
         again: () => prisma.player.updateMany({ where: { id: { in: ids } }, data: { status: "pending" } }),
+      };
+    },
+  },
+  {
+    key: "decline",
+    says: "Decline an entry on Players",
+    stores: "an entry taken out",
+    make: async () => {
+      const three = await threeWaiting("Declined", "Holt", {}, {});
+      return { ...three, presses: (page) => page.getByRole("main").getByRole("button", { name: "Decline", exact: true }), whose: tableLineOf };
+    },
+  },
+  {
+    key: "guest",
+    says: "Approve a guest on Players",
+    stores: "a guest approved into the field",
+    make: async () => {
+      // Every round gross: the committee's figure is not asked, so Approve is open beside each guest.
+      const three = await threeWaiting("Guests", "Wray", { scoringBasis: "gross" }, { standing: "guest" });
+      return {
+        ...three,
+        presses: (page) => page.getByRole("main").getByTestId("guests-waiting").getByRole("button", { name: "Approve", exact: true }),
+        whose: async (press) => (await press.locator("xpath=ancestor::*[@data-testid='guest-waiting-row'][1]").textContent()) ?? "",
+      };
+    },
+  },
+  {
+    key: "staff-add",
+    says: "Add them on Club settings' Staff & access",
+    stores: "a place on the club's staff",
+    make: async () => {
+      const a = await threeAsking();
+      return {
+        event: a.event,
+        screens: ["/organization"],
+        people: a.people,
+        open: staffAndAccess,
+        presses: (page) => askedToJoin(page).getByRole("button", { name: "Add them", exact: true }),
+        whose: askOf,
+        stored: async () =>
+          sorted((await prisma.organizationMember.findMany({ where: { organizationId: club.orgId, userId: { in: a.ids } } })).map((r) => a.nameOf.get(r.userId) ?? r.userId)),
+        again: a.again,
+      };
+    },
+  },
+  {
+    key: "staff-decline",
+    says: "Decline on Club settings' Staff & access",
+    stores: "a refusal to somebody asking to join",
+    make: async () => {
+      const a = await threeAsking();
+      return {
+        event: a.event,
+        screens: ["/organization"],
+        people: a.people,
+        open: staffAndAccess,
+        presses: (page) => askedToJoin(page).getByRole("button", { name: "Decline", exact: true }),
+        whose: askOf,
+        stored: async () =>
+          sorted(
+            (await prisma.joinRequest.findMany({ where: { organizationId: club.orgId, userId: { in: a.ids }, status: { not: "pending" } } })).map((r) => a.nameOf.get(r.userId) ?? r.userId),
+          ),
+        again: a.again,
       };
     },
   },
@@ -240,6 +376,7 @@ async function arrive(page: Page, m: Made): Promise<number> {
   for (const screen of m.screens) {
     await page.goto(`${screen}${screen.includes("?") ? "&" : "?"}bust=${Date.now()}`);
     await expect(page.getByRole("main"), `CONTROL: ${screen} did not draw`).toBeVisible({ timeout: 20_000 });
+    if (m.open) await m.open(page);
     // Up to ten seconds for the list, then the next screen that may hold it.
     for (let i = 0; i < 20; i++) {
       shown = await m.presses(page).count();
