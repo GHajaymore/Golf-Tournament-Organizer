@@ -11,7 +11,7 @@ import { PlayersPage } from "./console/players";
  * One card, each flight behind its own Change, and one foot. Six of section 7's rows are walked here; the rest are pressed in
  * `src/lib/__tests__/flights-room.test.tsx`. Every press is read back from what is stored, and every figure from the fixture.
  *
- *   1. (rows 1, 7, 6, 4) a draw made by hand: the first player is moved and the next name does not rise into his place; the flight is
+ *   1. (rows 1, 7, 6, 4) a draw made by hand: the first player is moved, the next name does not rise into his place, and a second press on the same spot moves nobody else; the flight is
  *      renamed by the press and by Enter, and a blank name is refused with the box kept; confirmed, nothing is offered to change and
  *      Edit flights brings it back; Generate asks before it deals the flights again
  *   2. (row 3) a round robin with matches drawn: two taps on Generate put the question up and remove nothing
@@ -79,11 +79,22 @@ test.describe("@redesign the Flights room", () => {
       await expect(moveSecond).toBeVisible();
       const place = async () => Math.round((await moveSecond.boundingBox())!.y - (await a.boundingBox())!.y);
       const was = await place();
+      const thumb = await moveFirst.boundingBox();
+      const spot = { x: thumb!.x + thumb!.width / 2, y: thumb!.y + thumb!.height / 2 };
       await moveFirst.selectOption({ label: "Flight B" });
       await expect.poll(() => flightOf(first.id), { timeout: 20_000, message: "the move was not stored" }).toBe(flights[1].id);
       await expect(a, "the moved player's line went, so the next name rose under the thumb").toContainText("In Flight B");
       await expect(a).toContainText(first.name);
       expect(await place(), "the second player's line moved").toBe(was);
+      // The second tap of a double tap. A dropdown's list is the phone's own and no test can tap it: so whatever dropdown stands on
+      // the remembered spot is given the same choice. On his own line, or on words, nothing more is pressed.
+      const under = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest("select")?.getAttribute("aria-label") ?? "", spot);
+      if (/^Move .* to another flight$/.test(under) && under !== `Move ${first.name} to another flight`) {
+        const answer = page.waitForResponse((r) => r.request().method() === "POST", { timeout: 20_000 });
+        await a.getByLabel(under, { exact: true }).selectOption({ label: "Flight B" });
+        await answer;
+      }
+      testInfo.annotations.push({ type: "seen", description: `on the spot of the first move then stood: ${under || "no dropdown"}` });
       for (const p of players.slice(1, 4)) expect(await flightOf(p.id), `${p.name} was moved too`).toBe(flights[0].id);
 
       // Row 7: renamed by the press and by Enter; a blank name is refused in the foot and the box is kept.
