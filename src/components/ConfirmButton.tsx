@@ -97,7 +97,10 @@ export function ConfirmButton({
   if (armed) {
     return (
       <>
+        {/* Its own key, so it is a new control and never the resting one with new words: a double tap must not answer
+            the question it has just asked (SecondTapGuard tells the two apart by the element). */}
         <button
+          key="yes"
           type="button"
           className={saysAName ? "btn btn-name touch-target" : "btn touch-target"}
           style={{ fontSize: 13, color: "var(--color-danger)", whiteSpace: saysAName ? undefined : "nowrap" }}
