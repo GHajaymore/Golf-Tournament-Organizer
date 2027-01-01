@@ -1,11 +1,10 @@
 import { createHmac } from "node:crypto";
 import { test, expect, closeAll, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
-import { savedBeforeReload } from "./save-settled";
 import { seed, teardown } from "../scripts/seed-club.mjs";
 import { prisma, makeClub, dropClub, makeEvent, signIn, signInWith, memberSession } from "./rounds-fixture";
 import { consoleUrl } from "../src/lib/console-url";
-import { openMembers, openHistory } from "./console/members";
+import { openMembers, historyOf, membersDock } from "./console/members";
 import { live } from "./live";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -392,13 +391,13 @@ test("a member's name and presses are on the screen together, 48px under a finge
 /**
  * MEMBERS WITH THEIR HISTORY, ON ONE SCREEN (R7, behind the redesign switch).
  *
- * In a club of this spec's own the Commissioner adds a member on Members; opens her history in the section under
+ * In a club of this spec's own the Commissioner adds a member on Members; opens her history under her name in
  * the list (the address `/member` used to be); and, once she has entered a tournament, reads it there after a
  * reload. A player of the same club is then turned away from the screen and never sees her name. The entry is
  * set up with Prisma (the history is read from entries, which Registration makes); the add is the press.
  */
 test.describe("@redesign", () => {
-  test("a member is added on Members, her history opens under the list and is read again after a reload, and a player is turned away", async ({ browser, baseURL }, testInfo) => {
+  test("a member is added on Members, her history opens under her name and is read again after a reload, and a player is turned away", async ({ browser, baseURL }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop", "one project: the list is a table at desktop width");
     test.setTimeout(240_000);
     const errors: string[] = [];
@@ -418,7 +417,7 @@ test.describe("@redesign", () => {
 
       // ── adds her on Members; kept after a reload ──────────────────────────
       await openMembers(page);
-      // A new club's first look at Members: an EMPTY list, with the history fold drawn under it.
+      // A new club's first look at Members: an EMPTY list.
       await expect(page.getByText(/No members yet/), "the empty list is not said").toBeVisible();
       await page.getByRole("button", { name: "Add member" }).click();
       await page.getByLabel("Name", { exact: true }).fill(name);
@@ -426,17 +425,16 @@ test.describe("@redesign", () => {
       await page.getByLabel(/^Email/).fill(email);
       await page.getByRole("button", { name: "Add member" }).click();
       await expect.poll(async () => (await stored())?.name, { timeout: 20_000, message: "the member was not added" }).toBe(name);
-      // The form's button reads "Saving…" until the refresh is back (RosterClient).
-      await savedBeforeReload(page.locator(".card", { has: page.getByLabel("Handicap index") }));
+      // The foot says so when the refresh is back, and the form has gone.
+      await expect(membersDock(page), "the foot does not say she was added").toContainText(`${name} added to the roster.`, { timeout: 20_000 });
       await page.reload();
       await page.getByRole("heading", { level: 1, name: "Members" }).waitFor({ state: "visible" });
       await expect(page.locator("tbody tr").filter({ hasText: name }).first(), "the member is not listed after a reload").toBeVisible();
 
-      // ── her history opens under the list, on the same screen ──────────────
-      // The name in the member's own ROW opens it; the history section does not list every name again.
+      // ── her history opens under her name, on the same screen ──────────────
       await page.locator("tbody tr").filter({ hasText: name }).first().getByRole("link", { name }).click();
       await expect(page, "a name in the list did not open that member").toHaveURL(/[?&]member=/);
-      let history = await openHistory(page);
+      let history = await historyOf(page);
       await expect(history.getByText(/has not entered any of the club.s tournaments yet/)).toBeVisible();
 
       // She enters a tournament (set up directly: the history reads entries), and the screen is read again.
@@ -444,7 +442,7 @@ test.describe("@redesign", () => {
       await prisma.player.create({ data: { eventId: event.id, name, email, handicap: 12.4, seed: 1, status: "confirmed", memberId: member!.id } });
       await page.reload();
       await page.getByRole("heading", { level: 1, name: "Members" }).waitFor({ state: "visible" });
-      history = await openHistory(page);
+      history = await historyOf(page);
       await expect(history.locator("tbody tr").filter({ hasText: `${mark} Spring Medal` }), "her tournament is not in her history after a reload").toContainText("Played");
 
       // ── a player of the same club is turned away and never sees her ───────
@@ -482,22 +480,21 @@ test.describe("@redesign", () => {
       watchPageErrors(page, errors, "commissioner");
 
       await openMembers(page);
-      const folded = page.locator('section[data-section="history"] button[aria-expanded]').first();
-      await expect(folded, "the history section is not on Members").toBeVisible();
+      await expect(page.locator("#history"), "a history is open before a name was pressed").toHaveCount(0);
       await page.locator("tbody tr").filter({ hasText: name }).first().getByRole("link", { name }).click();
       await expect(page, "the member's name did not open her history").toHaveURL(/[?&]member=/);
-      // Opened by the press itself, on a phone too: asserted BEFORE any opener, which would hide a shut fold.
-      await expect(
-        page.locator('section[data-section="history"] button[aria-expanded]').first(),
-        "pressing a name left the history fold shut",
-      ).toHaveAttribute("aria-expanded", "true");
-      let history = await openHistory(page);
+      await expect(page.locator("tbody tr").filter({ hasText: name }).first().getByRole("link", { name }), "the name does not say that it is open").toHaveAttribute("aria-expanded", "true");
+      let history = await historyOf(page);
       await expect(history.locator("tbody tr").filter({ hasText: `${mark} Autumn Medal` })).toContainText("Played");
 
       await page.reload();
       await page.getByRole("heading", { level: 1, name: "Members" }).waitFor({ state: "visible" });
-      history = await openHistory(page);
+      history = await historyOf(page);
       await expect(history.locator("tbody tr").filter({ hasText: `${mark} Autumn Medal` }), "her history is not read after a reload").toContainText("Played");
+
+      // The name pressed again closes it, and it stays closed.
+      await page.locator("tbody tr").filter({ hasText: name }).first().getByRole("link", { name }).click();
+      await expect(page.locator("#history"), "the name pressed again did not close her history").toHaveCount(0);
 
       // The old address sends a person to the same place, the preview kept.
       await page.goto(consoleUrl(`/member?member=${member.id}`, "build"));
@@ -507,9 +504,120 @@ test.describe("@redesign", () => {
       await page.locator("main").getByRole("link", { name: "Members", exact: true }).click();
       await page.getByRole("heading", { level: 1, name: "Members" }).waitFor({ state: "visible" });
       expect(new URL(page.url()).pathname, "the link did not lead to Members").toBe("/roster");
-      history = await openHistory(page);
+      history = await historyOf(page);
       await expect(history.locator("tbody tr").filter({ hasText: `${mark} Autumn Medal` }), "/member did not open her history").toContainText("Played");
 
+      expect(errors, "a screen threw").toEqual([]);
+    } finally {
+      await closeAll(desk);
+      await dropClub(mark);
+    }
+  });
+
+  /**
+   * The members of a long list, corrected where they stand. The form used to open over the list, 70 rows away from the pencil pressed.
+   */
+  test("Edit opens under the name pressed, far down a long list, and a change nobody saved is not written over by the next Edit", async ({ browser, baseURL }, testInfo) => {
+    test.setTimeout(180_000);
+    const errors: string[] = [];
+    const mark = `zz-membersedit-${testInfo.project.name}`;
+    const theirs = await makeClub(mark);
+    const desk = await browser.newContext({ ...testInfo.project.use, baseURL, storageState: undefined });
+    try {
+      const { event } = await makeEvent(theirs, "Spring Medal", { stages: [{}], players: 0 });
+      const names = Array.from({ length: 80 }, (_, i) => `Zz Member ${String(i + 1).padStart(2, "0")}`);
+      await prisma.member.createMany({ data: names.map((name, i) => ({ organizationId: theirs.orgId, name, email: `${mark}-${i + 1}@example.invalid`, handicap: 12 })) });
+      const phoneOf = async (name: string) => (await prisma.member.findFirstOrThrow({ where: { organizationId: theirs.orgId, name }, select: { phone: true } })).phone;
+      await signIn(desk, baseURL!, theirs, event.id);
+      const page = await desk.newPage();
+      watchPageErrors(page, errors, "secretary");
+      await openMembers(page);
+      const edit = (name: string) => row(page, name).first().getByTitle("Edit");
+      const nameBox = page.getByLabel("Name", { exact: true });
+      const [low, above] = ["Zz Member 78", "Zz Member 77"];
+
+      await edit(low).click();
+      await expect(nameBox).toHaveValue(low);
+      await expect(nameBox, "the form did not take the keyboard").toBeFocused();
+      await expect(nameBox, "the form opened off the screen").toBeInViewport({ ratio: 1 });
+      await expect(row(page, low).first().getByRole("link", { name: low }), "the name pressed went off the screen").toBeInViewport();
+
+      await page.getByLabel("Phone").fill("5550178");
+      await edit(above).click();
+      await expect(membersDock(page), "nothing said why the other form did not open").toContainText("Save or cancel this line first.");
+      await expect(nameBox, "what was typed was written over").toHaveValue(low);
+      await membersDock(page).getByRole("button", { name: "Save changes" }).click();
+      await expect(nameBox, "the form did not close on its save").toHaveCount(0, { timeout: 20_000 });
+      expect(await phoneOf(low)).toBe("5550178");
+
+      // Nothing typed: the one below gives way, and the one pressed stays on the screen.
+      await edit(low).click();
+      await expect(nameBox).toHaveValue(low);
+      await edit(above).click();
+      await expect(nameBox).toHaveValue(above);
+      await expect(nameBox).toBeInViewport({ ratio: 1 });
+      await membersDock(page).getByRole("button", { name: "Cancel" }).click();
+      await expect(nameBox).toHaveCount(0);
+
+      await page.reload();
+      await page.getByRole("heading", { level: 1, name: "Members" }).waitFor({ state: "visible" });
+      await expect(row(page, low).first(), "the phone is not kept").toContainText("5550178");
+      expect(await phoneOf(above)).toBe("");
+      expect(errors, "a screen threw").toEqual([]);
+    } finally {
+      await closeAll(desk);
+      await dropClub(mark);
+    }
+  });
+
+  test("a tick hidden by a search is still entered, and the bin tapped twice removes nobody until it is answered", async ({ browser, baseURL }, testInfo) => {
+    test.setTimeout(180_000);
+    const errors: string[] = [];
+    const mark = `zz-memberstick-${testInfo.project.name}`;
+    const theirs = await makeClub(mark);
+    const desk = await browser.newContext({ ...testInfo.project.use, baseURL, storageState: undefined });
+    try {
+      const { event } = await makeEvent(theirs, "Spring Medal", { stages: [{}], players: 0 });
+      const [ada, ben, cal] = ["Zz Ada Quill", "Zz Ben Quill", "Zz Cal Quill"];
+      await prisma.member.createMany({ data: [ada, ben, cal].map((name, i) => ({ organizationId: theirs.orgId, name, email: `${mark}-${i + 1}@example.invalid`, handicap: 12 })) });
+      const entered = async () => (await prisma.player.findMany({ where: { eventId: event.id }, select: { name: true }, orderBy: { name: "asc" } })).map((p) => p.name);
+      await signIn(desk, baseURL!, theirs, event.id);
+      const page = await desk.newPage();
+      watchPageErrors(page, errors, "secretary");
+      await openMembers(page);
+      const dock = membersDock(page);
+
+      await page.getByLabel(`Select ${ada}`).check();
+      await page.getByLabel(`Select ${ben}`).check();
+      await page.getByLabel("Search members").fill("Ada");
+      await expect(row(page, ben)).toHaveCount(0);
+      await expect(dock).toContainText("2 selected, 1 not shown.");
+      await dock.getByRole("button", { name: /^Add 2 to / }).click();
+      await expect.poll(entered, { timeout: 20_000, message: "the two ticked were not both entered" }).toEqual([ada, ben]);
+      await expect(dock).toContainText("2 added to ", { timeout: 20_000 });
+      await page.getByLabel("Search members").fill("");
+      await expect(row(page, ben).first()).toContainText("in field");
+
+      // Somebody who has entered is not offered the bin; for somebody who has not, it asks.
+      await expect(row(page, ada).first().getByRole("button", { name: /^Cannot remove / })).toBeDisabled();
+      const held = async () => prisma.member.count({ where: { organizationId: theirs.orgId, name: cal } });
+      const bin = page.getByRole("button", { name: `Remove ${cal} from the roster` });
+      const yes = page.getByRole("button", { name: `Remove ${cal}`, exact: true });
+      await bin.dblclick();
+      await expect(bin, "the second tap did not answer Keep").toBeVisible();
+      await expect(yes).toHaveCount(0);
+      expect(await held(), "two taps on the bin removed a member").toBe(1);
+      await bin.click();
+      await expect(page.getByText(`Remove ${cal}? Their handicap, numbers and notes go too.`)).toBeVisible();
+      await yes.click();
+      await expect(dock).toContainText(`${cal} is removed.`, { timeout: 20_000 });
+      expect(await held()).toBe(0);
+
+      await page.reload();
+      await page.getByRole("heading", { level: 1, name: "Members" }).waitFor({ state: "visible" });
+      await expect(row(page, ada).first()).toContainText("in field");
+      await expect(row(page, cal)).toHaveCount(0);
+      if (page.viewportSize()!.width === 320) await expectFitsAt320(page, page.locator("main").first(), "Members in the new look", [row(page, ada).first().getByTitle("Edit"), row(page, ada).first().getByTitle("Set inactive")]);
       expect(errors, "a screen threw").toEqual([]);
     } finally {
       await closeAll(desk);

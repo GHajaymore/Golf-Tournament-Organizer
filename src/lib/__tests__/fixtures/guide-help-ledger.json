@@ -845,7 +845,7 @@
 {"k":"redesign:leaderboard:leaderboardviews:steps:to enter a knockout result, use record a","t":"to enter a knockout result, use record a result above the bracket. it opens score entry on the knockout round,","w":36},
 {"k":"redesign:leaderboard:leaderboardviews:p:only an event with a second board shows","t":"only an event with a second board shows tabs, and a tab never appears for a board the event does not have. on ","w":36},
 {"k":"redesign:members:clubmembers","t":"The club - Members and their history","w":4,"rep":[]},
-{"k":"redesign:members:clubmembers:p:members is the club's list of the people","t":"members is the club's list of the people it keeps, read by every tournament of the club. under the list, membe","w":49},
+{"k":"redesign:members:clubmembers:p:members is the club's list of the people","t":"members is the club's list of the people it keeps, read by every tournament of the club. press a member's name","w":48},
 {"k":"redesign:members:clubmembers:where:club → members → a member's name","t":"club → members → a member's name","w":7},
 {"k":"redesign:members:clubmembers:steps:press a member's name in the list. member","t":"press a member's name in the list. member history opens under the list.","w":13},
 {"k":"redesign:members:clubmembers:steps:read their tournaments, dates, whether they played and","t":"read their tournaments, dates, whether they played and the handicap each was played off.","w":14},
@@ -1560,5 +1560,9 @@
 {"k":"redesign:rounds:rounds:p:a course whose card nobody has checked is","t":"a course whose card nobody has checked is said on this screen, with the way to check it. it stops nothing: che","w":37},
 {"k":"redesign:rounds:rounds:p:close round 1, wherever you press it, opens","t":"close round 1, wherever you press it, opens the line that closes that round, on that round, even when a later ","w":52},
 {"k":"redesign:rounds:rounds:p:where rounds have no day yet, the days","t":"where rounds have no day yet, the days line says how many and gives them all one at once: the first day and ho","w":41},
-{"k":"guide:wrongscore:steps:it asks first, because prizes already given on","t":"it asks first, because prizes already given on these scores are taken back. press reopen the card. the card st","w":26}
+{"k":"guide:wrongscore:steps:it asks first, because prizes already given on","t":"it asks first, because prizes already given on these scores are taken back. press reopen the card. the card st","w":26},
+{"k":"redesign:members:clubmembers:steps:press a member's name in the list. their","t":"press a member's name in the list. their history opens under the name; press the name again to close it.","w":20},
+{"k":"redesign:members:clubmembers:p:the one filled button at the foot of","t":"the one filled button at the foot of the card is always the next thing: add member, or save changes while a me","w":57},
+{"k":"redesign:members:clubmembers:steps:press the pencil beside a name to correct","t":"press the pencil beside a name to correct a member. the form opens under that name, and a change you have not ","w":33},
+{"k":"redesign:members:clubmembers:steps:press the bin to remove a member. it","t":"press the bin to remove a member. it asks first, because their handicap, numbers and notes go too. somebody wh","w":35}
 ]

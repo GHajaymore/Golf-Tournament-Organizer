@@ -8,12 +8,13 @@ import { handicapReadable } from "@/lib/services/integrations";
 import { clubHandicapBody } from "@/lib/domain/handicap-body";
 import { handicapPolicyOf } from "@/lib/domain/handicap-policy";
 import { RosterClient } from "@/components/RosterClient";
+import { MembersRoom } from "@/components/club/MembersRoom";
+import { archiveRefusalFor } from "@/lib/services/club-archive";
 import { unlinkedPlayers, memberEntryFor, fieldSizeOf } from "@/lib/domain/roster-link";
 import { OrgSetupChecklist } from "@/components/OrgSetupChecklist";
 import { orgSetupFactsFor } from "@/lib/services/organization";
 import { orgSetupState } from "@/lib/domain/org-setup";
 import { screensShownFor, previewModeNow, keepingPreview } from "@/lib/services/screens-shown";
-import { SectionFold } from "@/components/setup/SectionFold";
 import { MemberHistory } from "@/components/club/MemberHistory";
 
 // /roster used to be the per-event player list, which now lives inside
@@ -53,7 +54,7 @@ export default async function RosterPage({
 }) {
   const { session, organizationId } = await requireOrgScreen("roster");
   // R7: while Members is shown a member's history is a section of this screen, opened by a name in it
-  // (`?member=`); `/member` sends a person here. The one boolean decides where it is drawn.
+  // (`?member=`); `/member` sends a person here. The one boolean decides where it is drawn, and which look the list has.
   const params = await searchParams;
   const historyHere = (await screensShownFor(session)).has("members");
   const [org, members, event] = await Promise.all([
@@ -116,7 +117,8 @@ export default async function RosterPage({
    * The one field rule now (day-of field changes, PR A): a late entry stays
    * open after launch where the rule allows it, and the refusal is its words.
    */
-  const fieldLocked = event && session.eventId ? await fieldRefusal(session.eventId, "add") : null;
+  const fieldLocked =
+    event && session.eventId ? ((await fieldRefusal(session.eventId, "add")) ?? (historyHere ? await archiveRefusalFor(session.eventId) : null)) : null;
   const policy = handicapPolicyOf(org.handicapPolicy);
 
   /**
@@ -130,6 +132,8 @@ export default async function RosterPage({
    */
   const facts = event ? null : await orgSetupFactsFor(session.email, session.name);
   const setup = facts ? orgSetupState(facts) : null;
+  const List = historyHere ? MembersRoom : RosterClient;
+  const chosen = historyHere ? members.find((m) => m.id === params.member) : undefined;
 
   return (
     <>
@@ -138,7 +142,7 @@ export default async function RosterPage({
         <OrgSetupChecklist state={setup} currentPath="/roster" />
       </div>
     )}
-    <RosterClient
+    <List
       clubName={org.shortName || org.name}
       bodyNumber={clubHandicapBody(org).number}
       /**
@@ -160,6 +164,14 @@ export default async function RosterPage({
       indexesReadable={policy === "club" ? true : await handicapReadable(organizationId)}
       eventName={event?.name ?? ""}
       history={historyHere ? { mode: await previewModeNow() } : null}
+      historyOf={
+        chosen && {
+          id: chosen.id,
+          // Read for the roster's own roles (admin and assistant, `requireOrgScreen("roster")` above), and for THIS club only:
+          // `MemberHistory` checks the id against the club's roster before using it.
+          body: <MemberHistory organizationId={organizationId} members={members} memberId={chosen.id} base="/roster" previewMode={await previewModeNow()} />,
+        }
+      }
       fieldLocked={fieldLocked}
       fieldSize={fieldSizeOf(entered)}
       unlinkedCount={unlinked.length}
@@ -168,22 +180,6 @@ export default async function RosterPage({
         return { ...m, entered: entry.live, entryStatus: entry.status };
       })}
     />
-    {historyHere && (
-      <SectionFold
-        // Keyed by the member chosen: the fold decides once per mount whether a phone opens it, and pressing
-        // a name is a soft navigation, so each choice mounts it afresh and it decides again.
-        key={typeof params.member === "string" ? params.member : "none"}
-        id="history"
-        title="Member history"
-        state={params.member ? "One member's tournaments" : "Choose a member"}
-        needsYou={false}
-        openOnPhone={Boolean(params.member)}
-      >
-        {/* Read for the roster's own roles (admin and assistant, `requireOrgScreen("roster")` above), and
-            for THIS club only: `MemberHistory` checks the id against the club's roster before using it. */}
-        <MemberHistory organizationId={organizationId} members={members} memberId={params.member} base="/roster" previewMode={await previewModeNow()} />
-      </SectionFold>
-    )}
     </>
   );
 }
