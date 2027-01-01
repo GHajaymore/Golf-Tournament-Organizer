@@ -118,6 +118,8 @@ import { knockoutHasResults, setupLockedByLaunch, tournamentFamily, type Family,
  */
 export const FIELD_CHANGES = ["withdraw", "reinstate", "add", "add-to-flight", "reserve", "approve", "place-in-flight", "place-remaining", "place-in-group", "edit", "bulk", "move-flight", "index"] as const;
 export type FieldChange = (typeof FIELD_CHANGES)[number];
+/** Each field change's refusal, or null where it is open (`fieldDoors`). */
+export type FieldDoors = Record<FieldChange, string | null>;
 
 /**
  * THE J12 COLUMN THE FIELD STANDS IN (section 3 of the proposal), for the

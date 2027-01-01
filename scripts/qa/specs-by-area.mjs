@@ -226,6 +226,9 @@ export const AREAS = {
       "src/components/RegisterClient.tsx",
       "src/components/DisqualifyPanel.tsx",
       "src/components/WithdrawnList.tsx",
+      // The Entries room's own pieces around those three.
+      "src/components/players/EntriesFolds.tsx",
+      "src/components/players/EntriesLine.tsx",
       "src/app/actions/register.ts",
       "src/app/actions/disqualify.ts",
     ],

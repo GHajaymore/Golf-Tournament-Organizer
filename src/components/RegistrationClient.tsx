@@ -29,7 +29,7 @@ import {
   standingHint,
   type EntryStanding,
 } from "@/lib/domain/entry-standing";
-import { remainingRoundsConfirm, withdrawConfirmation, type FieldChange } from "@/lib/domain/field-change";
+import { remainingRoundsConfirm, withdrawConfirmation, type FieldDoors } from "@/lib/domain/field-change";
 import { flightOptionLabel } from "@/lib/domain/flight-label";
 import { setNameWithheld } from "@/app/actions/report-settings";
 import { SaveState, useSaveStatus } from "./SaveState";
@@ -69,9 +69,6 @@ import { EntryListAnswer } from "@/components/EntryListAnswer";
 import { besideOneSay, emailNotAddedSay, ENTRIES_NOT_HEARD, ignoredColumnsSay, inFieldSay, noMobileSay, noNameSay, sameNumberSay, tooManyValuesSay, totalsSay, turnsOnHisEmail, unreadFiguresSay, WAY_IN, type LinesSaid } from "@/lib/domain/left-out-words";
 import { NamesSaid } from "@/components/NamesSaid";
 import "./people-table.css";
-
-/** Each field change's refusal, or null where it is open (`fieldDoors`). */
-export type FieldDoors = Record<FieldChange, string | null>;
 
 /** Why a row of the file will not be entered, in the preview. */
 const SKIPPED_WORDS: Record<NonNullable<CsvPreviewRow["skip"]>, string> = {
