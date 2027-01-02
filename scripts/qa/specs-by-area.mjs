@@ -768,6 +768,8 @@ export const FULL_ONLY = [
   "e2e/prizes-two-taps.spec.ts",
   // 1 Jan 2027, QA 83.9: the press that asks first (Delete club, Withdraw, a concession) tapped twice on one spot, 250 ms apart: the armed yes must not take the second tap.
   "e2e/a-double-tap-never-answers-the-question.spec.ts",
+  // 2 Jan 2027, QA 93.4: what stands where Certify my card stood on a round code's own card, and the card's row after one more tap on the same spot (staff approve, players settle; the middle and the lower fifth).
+  "e2e/what-stands-where-certify-stood.spec.ts",
   "e2e/staff-kept-cards.spec.ts",
   // The state machine's family walks (PR 3): the core lifecycle every tournament goes through.
   // PR 4: each action that now asks the machine, pressed once in the state it refuses (launch, complete, close a round, every door into scoring).
