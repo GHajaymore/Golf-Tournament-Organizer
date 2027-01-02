@@ -27,6 +27,7 @@ import { SeenLine } from "./SeenLine";
 import { bringIntoView } from "@/lib/bring-into-view";
 import { saysChangedElsewhere } from "@/lib/domain/seen-figure";
 import { MoreInfo } from "./MoreInfo";
+import { useSecondTap } from "./useSecondTap";
 
 /**
  * The outing's money, on a phone.
@@ -451,6 +452,7 @@ export function MoneyClient({
     (t) => t.fromPlayerId !== view.playerId && t.toPlayerId !== view.playerId,
   );
   const shownTransfers = showAllTransfers ? [...mine, ...theirs] : mine;
+  const moved = useSecondTap(shownTransfers.map((t) => `${t.fromPlayerId}-${t.toPlayerId}`));
 
   /**
    * WHAT OF HIS FIGURE IS ASKED NOW (M12; `domain/settle-waits.ts`). A payment he and another have already recorded would
@@ -566,6 +568,7 @@ export function MoneyClient({
           {shownTransfers.map((t) => (
             <div
               key={`${t.fromPlayerId}-${t.toPlayerId}-${t.cents}`}
+              {...moved}
               style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10, paddingTop: 8, borderTop: "1px solid var(--color-divider)" }}
             >
               <span style={{ flex: 1, fontSize: 13.5, minWidth: 0 }}>

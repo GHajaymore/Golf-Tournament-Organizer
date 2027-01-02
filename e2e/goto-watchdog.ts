@@ -126,6 +126,23 @@ async function navigationState(page: Page, pending: Map<unknown, PendingRequest 
 }
 
 /**
+ * A TEST THAT FAILED ON A PAGE THAT HAD STOPPED (1 Jan 2027). A press waited 420 s on a page that drew nothing and asked for
+ * nothing (organizer-scramble, "Net"), and only a press wrapped in `clickAndExplain` would have said why. So every failed
+ * test looks once at the pages it still has open: a page that answers costs one question, one that does not is asked from
+ * outside what it is doing (`stallCdp`). It logs only, is bounded, and runs after the test is already red.
+ */
+export async function lookAfterFailure(pages: readonly Page[], title: string): Promise<void> {
+  for (const page of pages) {
+    if (page.isClosed()) continue;
+    const alive = await bounded(page.evaluate(() => performance.now()), 5_000);
+    if (alive !== "no answer") continue;
+    const lines = await bounded(stallCdp(page), 15_000);
+    const said = lines === "no answer" ? [`${STALL_CDP_PREFIX} stall probe: no answer in 15 s`] : lines;
+    console.log(noQuery([`${new Date().toISOString()} [frozen page] "${title}" failed and its page does not answer, at ${page.url()}`, ...said].join("\n")));
+  }
+}
+
+/**
  * Run `run` (a `goto` or a `reload`) and, if it is still pending after the threshold, say what is
  * going on. Returns whatever `run` returns; rethrows whatever it throws.
  *

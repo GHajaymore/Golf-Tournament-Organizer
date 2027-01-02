@@ -377,13 +377,15 @@ test("the foot of Home and of Rounds & formats meets the tabs, at the top of its
       const meets = (where: string) =>
         expect.poll(gap, { message: `${path}, ${where}: the foot does not stand on the tabs` }).toBeLessThanOrEqual(1);
       await meets("at the top");
-      // THE CARD'S END, not the page's: until the old Home is taken down it stands under the card, and the foot leaves with its card.
-      await page.evaluate(() => {
+      // THE CARD'S END on Home, not the page's: until the old Home is taken down it stands under the card, and the foot leaves with its
+      // card. Rounds & formats has nothing under its card, so there it is the page's own end: a strip left under the room shows only there.
+      await page.evaluate((pageEnd) => {
+        if (pageEnd) return window.scrollTo(0, document.documentElement.scrollHeight);
         const foot = document.querySelector("main .r-dock")!;
         let card = foot.parentElement!;
         while (getComputedStyle(card).display === "contents") card = card.parentElement!;
         window.scrollTo(0, card.getBoundingClientRect().bottom + window.scrollY - window.innerHeight);
-      });
+      }, path === "/stages");
       await meets("at the end");
     }
   } finally {

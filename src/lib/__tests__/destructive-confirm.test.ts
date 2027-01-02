@@ -67,7 +67,6 @@ function destructiveActions(): Set<string> {
 const EXEMPT: Record<string, string> = {
   StagesClient: "removeStage IS the confirm on an expanded cost warning naming what goes with it",
   EventSwitcher: "deleteEvent is the armed half of an existing two-tap row",
-  RosterClient: "today's list: disabled for anyone with entries. The Members room asks first (the-members-room.test.tsx)",
   RegistrationClient: "bulk Remove asks in a dialog about withdrawals; the other site is Decline, beside Accept",
   TeamsClient: "removeTeamMember is re-added in a tap — a confirmation there would be noise",
   ClearScores: "the whole component IS the confirmation, with the cards named",

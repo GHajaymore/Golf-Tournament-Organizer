@@ -17,6 +17,7 @@ import { CorrectionButton } from "./CommitteeCorrection";
 import { Icon } from "./Icon";
 import { inWords } from "@/lib/press-in-words";
 import { useCaughtUp } from "./useAction";
+import { useSecondTap } from "./useSecondTap";
 
 /**
  * Clear a round's scores — a selection, or all of them.
@@ -83,6 +84,7 @@ export function ClearScores({
 }) {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [confirming, setConfirming] = useState(false);
+  const unread = useSecondTap(String(confirming));
   // As they stood when the question was asked.
   const [askedOver, setAskedOver] = useState<readonly string[]>([]);
   // What went (cards, and league play-off results apart) and the committee decisions kept, as the server counted them.
@@ -255,6 +257,7 @@ export function ClearScores({
               borderColor: "color-mix(in srgb, var(--color-danger) 50%, transparent)",
             }}
             disabled={pending}
+            {...unread}
             onClick={run}
           >
             <Icon name="trash" />{" "}
