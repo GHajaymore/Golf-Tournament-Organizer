@@ -586,12 +586,15 @@ export async function removeSkinsPot(
   }
   // On a nine-hole round all three name the same game — see `potScopeOn`.
   scope = await potScopeOn(stageId, net, key, scope);
-  // Exactly the pot named, and nothing beside it.
-  const gone = await prisma.skinsPot.deleteMany({ where: { stageId, eventId, net, scope, groupKey: key } });
+  // Exactly the pot named, and nothing beside it. Its paid stakes go with it, so how many there were is counted with the delete, for the record.
+  const [paidIn, gone] = await prisma.$transaction([
+    prisma.skinsEntry.count({ where: { confirmed: true, pot: { stageId, eventId, net, scope, groupKey: key } } }),
+    prisma.skinsPot.deleteMany({ where: { stageId, eventId, net, scope, groupKey: key } }),
+  ]);
   // A game the round does not have was "removed", and recorded as removed.
   // It says so now, and the record holds only what happened (2026-10-11).
   if (gone.count === 0) return { ok: false, error: NO_SUCH_SKINS_GAME };
-  await logAudit(eventId, "skins.pot.remove", `Removed ${potName(net, scope, key)}`);
+  await logAudit(eventId, "skins.pot.remove", `Removed ${potName(net, scope, key)} (${paidIn} had paid in)`);
   refresh();
   return { ok: true };
 }
