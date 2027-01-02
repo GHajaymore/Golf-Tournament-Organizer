@@ -1322,18 +1322,16 @@ export async function verifyCourseCard(courseId: string, press?: { saw?: Record<
   const course = await prisma.course.findFirst({ where: { id: courseId, organizationId }, select: { id: true, name: true, pars: true, strokeIndex: true } });
   if (!course) return goneFromTheLibrary();
   // What is confirmed is the card on the screen: one changed since is drawn again and said, and the next press is over the card shown.
+  // A press that does not say both halves it saw confirms nothing (a public door: `sawOf` reads it), and is answered the same.
   const held = { pars: parseHoleArray(course.pars) ?? [], strokeIndex: parseHoleArray(course.strokeIndex) ?? [] };
-  const judged = pressAsSeen(CARD_FACTS, held, { saw: press?.saw });
-  if (!judged.ok || judged.kept.length > 0) {
-    await refresh();
-    return { ok: false, error: changedLookAgain(`The card of ${course.name}`) };
-  }
-
+  const saw = sawOf(press);
+  const judged = pressAsSeen(CARD_FACTS, held, { saw });
+  const seen = saw?.pars !== undefined && saw.strokeIndex !== undefined && judged.ok && judged.kept.length === 0;
   const session = await getSession();
-  // The one writer of "checked" — shared with the setup questionnaire's card step.
-  await markCourseCardChecked(course.id, organizationId, session?.name ?? "");
+  // The one writer of "checked" — shared with the setup questionnaire's card step. Stored only over the card read above.
+  const marked = seen && (await markCourseCardChecked(course.id, organizationId, session?.name ?? "", course));
   await refresh();
-  return { ok: true };
+  return marked ? { ok: true } : { ok: false, error: changedLookAgain(`The card of ${course.name}`) };
 }
 
 /** Withdraw a confirmation — the card turned out to be wrong after all. */
