@@ -1,0 +1,11 @@
+[
+  {
+    "what": "CS5 the room's switch draws the tabs, and today's look draws the lines",
+    "file": "src/components/SettingsTabs.tsx",
+    "from": "if (!folds) return <Tabs {...tabs} />;",
+    "to": "if (folds) return <Tabs {...tabs} />;",
+    "unit": [
+      "src/lib/__tests__/club-settings-lines.test.tsx"
+    ]
+  }
+]
