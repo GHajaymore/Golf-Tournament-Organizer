@@ -179,7 +179,7 @@ test.describe("@redesign the Prizes & side games room, the rows it owed", () => 
     await expect(line).toHaveAttribute("data-fold-ready", "true");
     expect(new URL(page.url()).hash, "CONTROL: the link did not name the games").toMatch(/^#side-games/);
     // Written down, not judged: how far down the screen the games stood when she arrived.
-    const top = await page.locator("#side-games").evaluate((el) => Math.round(el.getBoundingClientRect().top));
+    const top = Math.round((await page.locator("#side-games").boundingBox())!.y);
     test.info().annotations.push({ type: "tries", description: `Open the pots and contests: she landed with the games ${top} px down a screen ${page.viewportSize()?.height ?? 0} px high` });
 
     // She asked for the pots and contests: the pot's line is open, with nobody having pressed it.
