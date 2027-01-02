@@ -48,7 +48,7 @@ describe("Close: a card with a hole with no score (C1 to C4)", () => {
   });
 
   it("the whole question: the fact, then the question, with nothing between (C1 then C14)", () => {
-    const facts = { label: "Round 1", short: ["Cy Park"], unsigned: [], staffApproves: true, disputed: 0, played: true, halvedNines: 0, unfinishedMatches: { left: 0, total: 0 }, unwonContests: [], skinsShort: [], skinsNobodyScored: false, casual: false };
+    const facts = { label: "Round 1", short: ["Cy Park"], unsigned: [], staffApproves: true, disputed: 0, played: true, halvedNines: 0, unfinishedMatches: { left: 0, total: 0 }, unwonContests: [], skinsShort: [], skinsNobodyScored: false as const, casual: false };
     expect(roundCloseCheck(facts)).toEqual({ ask: "Cy Park’s card has a hole with no score, so that player will have no place in Round 1. Close Round 1 anyway?" });
   });
 
@@ -58,7 +58,7 @@ describe("Close: a card with a hole with no score (C1 to C4)", () => {
 });
 
 describe("Close: short and unsigned together", () => {
-  const both = { label: "Round 1", short: ["Cy Park"], unsigned: ["Abe Hill", "Bea Ode"], disputed: 0, played: true, halvedNines: 0, unfinishedMatches: { left: 0, total: 0 }, unwonContests: [], skinsShort: [], skinsNobodyScored: false, casual: false };
+  const both = { label: "Round 1", short: ["Cy Park"], unsigned: ["Abe Hill", "Bea Ode"], disputed: 0, played: true, halvedNines: 0, unfinishedMatches: { left: 0, total: 0 }, unwonContests: [], skinsShort: [], skinsNobodyScored: false as const, casual: false };
 
   it("the short card first, each person once, and a sentence of its own for each list", () => {
     const got = roundCloseCheck({ ...both, staffApproves: false });
