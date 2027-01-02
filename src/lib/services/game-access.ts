@@ -145,14 +145,15 @@ export type GameChange = "stake" | { who: readonly string[] } | null;
  * by whoever has a stake in it. Under a name that is no group, a game with no stake yet is open.
  * A game that takes in everybody unasked (a Nassau, the match, an everyone-in pot) is its group's or the desk's, never a payer's. `people` is whose score starts it, whoever asks: the group that holds every stake in it, else those ticked in. `held`: its stake, if it stands.
  */
-async function whoseGame(eventId: string, stageId: string, groupKey: string, asked: GameAsked, me: string): Promise<{ refusal: PotRefusal | null; group: readonly string[] | null; people: readonly string[]; staked: readonly string[]; held: PotRefusal["changed"] }> {
+async function whoseGame(eventId: string, stageId: string, groupKey: string, asked: GameAsked, me: string, box = false): Promise<{ refusal: PotRefusal | null; group: readonly string[] | null; people: readonly string[]; staked: readonly string[]; held: PotRefusal["changed"] }> {
   const stake = { buyInCents: true, stakeNote: true, entrants: { where: { confirmed: true }, select: { playerId: true } } };
   const stage = await prisma.stage.findUnique({ where: { id: stageId }, select: { teeSheet: true } });
   const side = "kind" in asked ? await prisma.sideGame.findFirst({ where: { stageId, kind: asked.kind, groupKey }, select: { agreedWith: true, entryMode: true, ...stake } }) : null;
   const scope = "kind" in asked ? "" : await potScopeOn(stageId, asked.net, groupKey, asked.scope as SkinsScope);
   const pot = "kind" in asked ? null : await prisma.skinsPot.findFirst({ where: { stageId, net: asked.net, scope, groupKey }, select: stake });
-  // A skins game, and a side game that does not stand yet, go by the people who agreed a side game under the name: ONE agreement holds him and every stake, never two between them.
-  const under = side ? [side] : await prisma.sideGame.findMany({ where: { stageId, groupKey }, select: { agreedWith: true } });
+  // A skins game, and a side game being started with its people named, go by the people who agreed a side game under the name: ONE agreement holds him and every stake, never two between them.
+  // A stake typed into an empty box (`box`) names nobody: that game is the group's that is out under the name now, and theirs to price.
+  const under = side || (box && "kind" in asked) ? [side] : await prisma.sideGame.findMany({ where: { stageId, groupKey }, select: { agreedWith: true } });
   const agreed = under.flatMap((g) => (g && g.agreedWith.length > 0 ? [g.agreedWith] : []));
   const sheet = groupOfGame({ groupKey, agreedWith: [] }, stage?.teeSheet ?? "");
   const groups: (readonly string[])[] = agreed.length > 0 ? agreed : sheet ? [sheet] : [];
@@ -177,7 +178,7 @@ export async function requirePotAccess(stageId: string, groupKey: string, ask: {
   const access = await nameAccess(stageId, groupKey, ask);
   if (!access.ok || !access.playerId) return access;
   for (const game of ask.games) {
-    const whose = await whoseGame(access.eventId, stageId, (groupKey ?? "").trim(), game, access.playerId);
+    const whose = await whoseGame(access.eventId, stageId, (groupKey ?? "").trim(), game, access.playerId, ask.changes === "stake");
     if (whose.refusal) return whose.refusal;
     const named = ask.changes === "stake" ? (whose.held ? [] : null) : ask.changes && (ask.changes.who ?? []);
     if (named && (await gameHasStarted(access.eventId, stageId, [...whose.people, ...named]))) return ask.changes === "stake" ? { ...no(STAKE_IS_SETTLED), changed: whose.held } : no(GAME_HAS_STARTED);

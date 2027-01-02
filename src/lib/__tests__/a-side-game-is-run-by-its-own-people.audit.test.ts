@@ -360,7 +360,7 @@ describe("a group's skins game after the redraw is the people's whose stakes are
     expect(await skinsNow(m, "full")).toEqual({ buyInCents: 300, staked: ["Ann", "Bea"] });
   });
 
-  it("Bea paid in and has withdrawn: Ann, not paid in, leaves the buy-in as it was; Ann paid in changes it, and so does the desk", async () => {
+  it("Bea paid in and has withdrawn: Ann leaves the buy-in as it was, not paid in or paid in; the desk changes it", async () => {
     const m = await theRound(false, (m) => skinsOf(m, "full", ["Bea"]), NOT_PLAYED);
     const { e, ids, stageId } = m;
     await prisma.player.update({ where: { id: ids.Bea }, data: { status: "withdrawn" } });
@@ -373,6 +373,10 @@ describe("a group's skins game after the redraw is the people's whose stakes are
     expect(await save(300, 200)).toMatchObject({ ok: true });
     await prisma.skinsEntry.create({ data: { potId: (await prisma.skinsPot.findFirstOrThrow({ where: { stageId } })).id, playerId: ids.Ann, confirmed: true } });
     await signIn(e.eventId, e.email("Ann"));
+    // Paid in or not (Golf, 30 Dec 2026): the price Bea agreed is not changed for her once she has left.
+    expect(await save(400, 300)).toMatchObject({ ok: false });
+    expect(await skinsNow(m, "full")).toEqual({ buyInCents: 300, staked: ["Ann", "Bea"] });
+    await signIn(e.eventId, SECRETARY);
     expect(await save(400, 300)).toMatchObject({ ok: true });
     expect(await skinsNow(m, "full")).toEqual({ buyInCents: 400, staked: ["Ann", "Bea"] });
   });
