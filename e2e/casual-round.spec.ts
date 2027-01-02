@@ -4,6 +4,8 @@ import { seedCasual, teardownCasual } from "./casual-fixture.mjs";
 import { keepCardOf } from "./keep-on-play";
 import { expectAtLeastPx } from "./at-least-px";
 import { namesOnCard, padOn, parOnTile, scoreLit, tileOf, tiles } from "./score-pad";
+import { innerTextsOf } from "./firefox-two-worlds";
+import { live } from "./live";
 
 /**
  * A CASUAL ROUND, PLAYED THE WAY IT IS PLAYED: at the course, on a phone.
@@ -221,6 +223,96 @@ async function roundScreen(page: Page) {
   await expect(page.locator(".m-tabbar"), "a console tab bar beside the one screen").toHaveCount(0);
   await expect(page.locator(".app-sidebar"), "a console sidebar beside the one screen").toHaveCount(0);
   return text;
+}
+
+/**
+ * A MATCH WON EARLY, WITH SKINS STILL TO PLAY FOR (QA 95.4, 2 Jan 2027).
+ *
+ * The sentence both screens print over a round that is final while a game of it is not. Typed here, not imported: the
+ * test says what a person reads.
+ */
+const MONEY_NOT_FINAL = "A game with money in it is not final yet. What everybody owes can change until then.";
+
+/** Ann takes the odd holes of the first ten and then the 11th to the 15th; Bea the even ones, and the last three. */
+const annWinsHole = (hole: number) => (hole <= 10 ? hole % 2 === 1 : hole <= 15);
+
+/**
+ * Holes `from` to `to` of that match, through the card's own pad: the winner of the hole a birdie, the other a par.
+ * The card is opened fresh, so it must open where the round has got to, and the save is waited out on the card's word.
+ */
+async function playTheMatch(page: Page, from: number, to: number) {
+  await page.goto(`/entry?bust=${Date.now()}`);
+  await expect(tiles(page).first(), "the match card did not open").toBeVisible({ timeout: 30_000 });
+  await live(tiles(page).first(), "the match card");
+  const names = await namesOnCard(page);
+  expect(names.length, "the match card does not hold its two players, Ann first").toBe(2);
+  for (let hole = from; hole <= to; hole += 1) {
+    await scoreHole(page, hole, names, (_, card) => ((card === 0) === annWinsHole(hole) ? -1 : 0));
+  }
+  await expect(page.getByText("Saving…")).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.getByText(/\bSaved\b/).first(), "the card never said the holes were saved").toBeVisible({ timeout: 30_000 });
+}
+
+/** $10 on the match itself, added on the round's money page the way two friends agree it on the first tee. */
+async function putTenOnTheMatch(page: Page) {
+  await page.goto(`/group-games?bust=${Date.now()}`);
+  const add = page.locator("summary", { hasText: "Add a game" });
+  await expect(add, "the money page has no Add a game").toBeVisible({ timeout: 30_000 });
+  const stake = page.getByRole("textbox", { name: "Stake for The match", exact: true });
+  await live(stake, "the stake box for The match");
+  if (!(await stake.isVisible())) await add.click();
+  await expect(stake, "Add a game does not offer The match on a match").toBeVisible();
+  await stake.fill("10");
+  await stake.press("Tab");
+  // The screen's own answer: the match is a game being played now, so its row has left the fold for the round's side games.
+  await expect(page.getByText("Side games — this round", { exact: true }), "the $10 on the match was not taken").toBeVisible({ timeout: 30_000 });
+  await expect(stake, "the match is on, and not at the $10 typed").toHaveValue(/^10(\.00)?$/);
+}
+
+/** What one of the two screens prints of the money: who pays whom, and (the money page only) where each name stands. */
+interface MoneyPrinted {
+  /** The sentence is there, and so nothing on the screen may read "square". */
+  notFinal: boolean;
+  pays: string[];
+  stands: string[];
+}
+
+/** The round's own screen, the region "The money". It prints the payments and never the positions. */
+async function moneyOnTheRound(page: Page, want: MoneyPrinted) {
+  await roundScreen(page);
+  await expect(page.locator("[data-match-line]"), "the match is not won 5 and 3").toHaveText(`${ANN} won 5&3`);
+  const money = page.getByRole("region", { name: "The money", exact: true });
+  const sentence = money.getByText(MONEY_NOT_FINAL, { exact: true });
+  const pays = money.getByRole("listitem");
+  if (want.notFinal) {
+    await expect(sentence, "the round's screen does not say that a game of it can still change what is owed").toBeVisible();
+  } else {
+    await expect(pays, "the round's screen does not print the final payment").toHaveText(want.pays);
+    await expect(sentence, "every hole is in, and the round's screen still says a game is not final").toHaveCount(0);
+  }
+  await expect(money.getByText(/square/i), "the round's screen says square").toHaveCount(0);
+  if (want.pays.length > 0) await expect(pays, "the round's screen does not print what is owed").toHaveText(want.pays);
+  else await expect(pays, "the round's screen prints a payment nobody owes yet").toHaveCount(0);
+}
+
+/** The round's money page, the region "Where the money ends up": each name's position, the payments, and the sentence. */
+async function moneyOnTheMoneyPage(page: Page, want: MoneyPrinted) {
+  await page.goto(`/group-games?bust=${Date.now()}`);
+  const ends = page.getByRole("region", { name: "Where the money ends up", exact: true });
+  const sentence = ends.getByText(MONEY_NOT_FINAL, { exact: true });
+  const pays = ends.locator("li:not([data-position])");
+  if (want.notFinal) {
+    await expect(sentence, "the money page does not say that a game of the round can still change what is owed").toBeVisible({ timeout: 30_000 });
+  } else {
+    await expect(pays, "the money page does not print the final payment").toHaveText(want.pays, { timeout: 30_000 });
+    await expect(sentence, "every hole is in, and the money page still says a game is not final").toHaveCount(0);
+  }
+  const stands = (await innerTextsOf(ends.locator("[data-position]"))).map((p) => p.replace(/\s+/g, " ").trim()).sort();
+  expect(stands.filter((p) => /square/i.test(p)), "a name reads square on the money page").toEqual([]);
+  await expect(ends.getByText(/square/i), "the money page says square").toHaveCount(0);
+  expect(stands, "where each name stands on the money page").toEqual([...want.stands].sort());
+  if (want.pays.length > 0) await expect(pays, "the money page does not print what is owed").toHaveText(want.pays);
+  else await expect(pays, "the money page prints a payment nobody owes yet").toHaveCount(0);
 }
 
 test.describe("a casual round at the course", () => {
@@ -666,6 +758,67 @@ test.describe("a casual round at the course", () => {
     expect(text).toContain(`${CAT} pays ${BEA} $10.00`);
     expect(text, "the sentence about the change is still on a settled pot").not.toContain(SAID);
   });
+
+  /**
+   * A MATCH WITH SKINS, WON BEFORE THE 18TH: NEITHER SCREEN CALLS THE MONEY FINAL UNTIL THE LAST HOLES ARE IN
+   * (QA 95.4 item 3, 2 Jan 2027: one row per screen that reads it, skins alone and with the match bet).
+   *
+   * The round's screen printed "Everyone's square" (skins alone) or the match bet as the last word, while the two played
+   * on for the skins. Every hole here goes in through the card's own pad, the last three after the match is won.
+   *
+   * BY HAND, from the Rules and the stakes, not from the code. Gross, Ann against Bea; the winner of a hole makes a
+   * birdie and the other a par, so no hole is halved (Rule 3.2a(1): the hole goes to the fewer strokes).
+   *   The match   Ann wins 1, 3, 5, 7, 9 and Bea 2, 4, 6, 8, 10: all square after ten. Ann wins 11 to 15: 5 up with
+   *               3 to play, which is more holes up than remain, so it is won 5 and 3 (Rule 3.2a(3)).
+   *               $10 on the match: Bea pays Ann $10.00.
+   *   The skins   $9 each, an $18 pot. No hole is tied, so nothing carries: one skin a hole. After 15 holes Ann has
+   *               10 and Bea 5, with three to come: Bea can still take three, so nothing of the pot is settled.
+   *               Bea wins 16, 17 and 18: Ann 10 skins, Bea 8, eighteen won in all, $18 / 18 = $1.00 a skin.
+   *               Ann takes $10.00 for her $9.00 in: +$1.00. Bea takes $8.00 for her $9.00: -$1.00.
+   *   Together    Skins alone: Bea pays Ann $1.00. With the match: Ann +$11.00, and Bea pays Ann $11.00.
+   * A pot shared over the fifteen holes played before the end, or paid on the match's result, prints none of these.
+   */
+  for (const bet of [true, false]) {
+    const title = bet
+      ? "a match with skins and a tenner on it, won 5 and 3: the money is not final on either screen until the last three holes are in"
+      : "a match with skins alone, won 5 and 3: nobody reads square on either screen until the last three holes are in";
+    test(title, async ({ page }) => {
+      await setUp(page, "Match Play", false, [ANN, BEA], { game: "Skins", stake: "9" });
+      if (bet) await putTenOnTheMatch(page);
+
+      await playTheMatch(page, 1, 15);
+      // CONTROL: fifteen holes are in and the last three are not, read off a fresh card.
+      await page.goto(`/entry?bust=${Date.now()}`);
+      await expect(page.getByRole("button", { name: /^Hole \d+, complete/ }), "the first fifteen holes are not all in").toHaveCount(15, { timeout: 30_000 });
+      await expect(page.getByRole("button", { name: /^Hole 16, not scored/ }), "the 16th is not waiting to be played").toBeVisible();
+
+      // Won 5 and 3, three holes of skins to come: the match bet is owed and said, the skins are not, and nobody is square.
+      const soFar: MoneyPrinted = bet
+        ? { notFinal: true, pays: [`${BEA} pays ${ANN} $10.00`], stands: [`${ANN} +$10.00`, `${BEA} −$10.00`] }
+        : { notFinal: true, pays: [], stands: [] };
+      await moneyOnTheRound(page, soFar);
+      await moneyOnTheMoneyPage(page, soFar);
+
+      // They play on for the skins: the card's own door takes the 16th, 17th and 18th of a match already won.
+      await playTheMatch(page, 16, 18);
+      await page.goto(`/entry?bust=${Date.now()}`);
+      await expect(page.getByRole("button", { name: /^Hole \d+, complete/ }), "a hole entered after the match was won was not kept").toHaveCount(18, { timeout: 30_000 });
+
+      const atTheEnd: MoneyPrinted = bet
+        ? { notFinal: false, pays: [`${BEA} pays ${ANN} $11.00`], stands: [`${ANN} +$11.00`, `${BEA} −$11.00`] }
+        : { notFinal: false, pays: [`${BEA} pays ${ANN} $1.00`], stands: [`${ANN} +$1.00`, `${BEA} −$1.00`] };
+      await moneyOnTheRound(page, atTheEnd);
+      await moneyOnTheMoneyPage(page, atTheEnd);
+
+      // One absolute row of the pot itself, on the money page: eighteen skins won, ten to eight, a dollar each.
+      await expect(page.getByText(/18 skins actually won/).first(), "the pot does not count eighteen skins won").toBeVisible();
+      const text = await page.locator("main").innerText();
+      expect(text, "the pot is not two stakes of $9.00").toMatch(/2 × \$9\.00 = \$18\.00/);
+      const row = (name: string, skins: number, won: string, net: string) => new RegExp(`${name}\\s+${skins}\\s+${won}(\\.00)?\\s+${net}(\\.00)?\\b`);
+      expect(text, "Ann's row is not 10 skins, $10, +$1").toMatch(row(ANN, 10, "10", "\\+1"));
+      expect(text, "Bea's row is not 8 skins, $8, -$1").toMatch(row(BEA, 8, "8", "[-−]1"));
+    });
+  }
 
   test("the host who plays reads their own money and board as one round's", async ({ page }) => {
     /**
