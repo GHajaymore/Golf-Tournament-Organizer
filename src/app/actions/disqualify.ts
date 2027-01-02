@@ -9,6 +9,8 @@ import { refuseScoreWriteIfCompleted } from "@/lib/services/tournament-status";
 import { disqualifiedInDraw, keepPublishedDraw } from "@/lib/services/knockout-result";
 import { keepDefaultStakes, whoPlayed } from "@/lib/services/playing-history";
 import { leftInLineup } from "@/lib/services/cup-lineup";
+import { workedAgainWithout } from "@/lib/services/left-the-field";
+import { hisMatchesFromCards } from "@/lib/services/match-from-cards";
 import { takeBackAwardsWith } from "@/lib/services/confirm-again";
 import { PLAYER_DISQUALIFIED, PLAYER_REINSTATED, skinsAgainWords } from "@/lib/domain/confirm-again";
 import { loadEventStateUncached } from "@/lib/services/tournament";
@@ -69,6 +71,7 @@ export async function disqualifyPlayer(
   const player = await prisma.player.findFirst({ where: { id: String(playerId), eventId } });
   if (!player) return { ok: false, error: "That player isn't in this tournament." };
   if (player.status !== "confirmed") return { ok: false, error: `${player.name} isn't in the field.` };
+  const his = await hisMatchesFromCards(eventId, player.id, false);
   // Prizes and a champion named with him in the order are confirmed again without him, and so is what was measured if HE won it.
   const back = await takeBackAwardsWith(
     eventId,
@@ -85,6 +88,7 @@ export async function disqualifyPlayer(
     { disqualified: player.id },
   );
   if (!back.ok) return back;
+  await workedAgainWithout(eventId, his, `${player.name} was disqualified`);
 
   await logAudit(eventId, "disqualified", `${player.name} was disqualified: ${why}`);
   // The skins need nobody: every hole is worked again without his card (`roundStrokes`). The record says it happened.
@@ -130,6 +134,7 @@ export async function reinstatePlayer(playerId: string): Promise<{ ok: true } | 
   const player = await prisma.player.findFirst({ where: { id: String(playerId), eventId } });
   if (!player) return { ok: false, error: "That player isn't in this tournament." };
   if (player.status !== "disqualified") return { ok: false, error: `${player.name} isn't disqualified.` };
+  const his = await hisMatchesFromCards(eventId, player.id, true);
   // His card is back in the order, so what was given without him is confirmed again: a contest his disqualification emptied
   // and the committee gave to somebody else too. Nothing is given back to him by the app.
   const back = await takeBackAwardsWith(
@@ -142,6 +147,7 @@ export async function reinstatePlayer(playerId: string): Promise<{ ok: true } | 
     { reinstated: player.id },
   );
   if (!back.ok) return back;
+  await workedAgainWithout(eventId, his, `${player.name} was reinstated`);
 
   await logAudit(eventId, "reinstated", `${player.name} was reinstated — the disqualification was withdrawn.`, { matchId: player.id });
   boardChanged(eventId);
