@@ -1,0 +1,131 @@
+[
+  {
+    "what": "S1 Forget me on this phone: the yes is not held in the new look, so the repeat of the asking tap forgets the guest",
+    "file": "src/components/GuestLinkControls.tsx",
+    "from": "{...(frame ? unread : undefined)}",
+    "to": "{...(frame && !unread ? unread : undefined)}",
+    "unit": [
+      "src/lib/__tests__/a-second-tap-takes-nobody-else.test.tsx"
+    ],
+    "spec": "e2e/player-frame-second-taps.spec.ts",
+    "project": "phone",
+    "grep": "Forget me on this phone, under the name"
+  },
+  {
+    "what": "S2 the layout does not tell a guest's Forget me that the new look is on",
+    "file": "src/app/(player)/layout.tsx",
+    "from": "<GuestForget frame={frame} />",
+    "to": "<GuestForget frame={frame && !guest} />",
+    "unit": [
+      "src/lib/__tests__/a-second-tap-takes-nobody-else.test.tsx"
+    ],
+    "spec": "e2e/player-frame-second-taps.spec.ts",
+    "project": "small-phone",
+    "grep": "Forget me on this phone, under the name"
+  },
+  {
+    "what": "S3 Sign out on a round code's card leaves at once in the new look, as today's does",
+    "file": "src/components/PlayCardStep.tsx",
+    "from": "const signOut = props.frame ? (",
+    "to": "const signOut = props.frame === undefined ? (",
+    "unit": [
+      "src/lib/__tests__/a-second-tap-takes-nobody-else.test.tsx"
+    ],
+    "spec": "e2e/player-frame-second-taps.spec.ts",
+    "project": "phone",
+    "grep": "Sign out on a round code's card asks first"
+  },
+  {
+    "what": "S4 the round code's page never says the new look is on, so its card is today's",
+    "file": "src/app/play/page.tsx",
+    "from": "const frame = playerFrameShown(`?stepper=${stepper}&build=${build}`);",
+    "to": "const frame = playerFrameShown(`?stepper=${stepper}&built=${build}`);",
+    "unit": [
+      "src/lib/__tests__/a-second-tap-takes-nobody-else.test.tsx"
+    ],
+    "spec": "e2e/player-frame-second-taps.spec.ts",
+    "project": "small-phone",
+    "grep": "Sign out on a round code's card asks first"
+  },
+  {
+    "what": "S5 Change my card takes a tap as it comes to stand after Certify: the certified card spreads no hold",
+    "file": "src/components/CertifiedCard.tsx",
+    "from": "disabled={busy} {...frame?.hold} onClick={onChange}",
+    "to": "disabled={busy} onClick={onChange}",
+    "unit": [
+      "src/lib/__tests__/a-second-tap-takes-nobody-else.test.tsx"
+    ],
+    "spec": "e2e/player-frame-second-taps.spec.ts",
+    "project": "phone",
+    "grep": "Certify my card"
+  },
+  {
+    "what": "S6 the round code's card hands Change my card no hold",
+    "file": "src/components/PlayCardStep.tsx",
+    "from": "frame={props.frame ? { hold: signedNow } : undefined}",
+    "to": "frame={props.frame ? { hold: signedNow && undefined } : undefined}",
+    "unit": [
+      "src/lib/__tests__/a-second-tap-takes-nobody-else.test.tsx"
+    ],
+    "spec": "e2e/player-frame-second-taps.spec.ts",
+    "project": "small-phone",
+    "grep": "Certify my card by round code"
+  },
+  {
+    "what": "S7 My card hands Change my card no hold",
+    "file": "src/components/PlayerCard.tsx",
+    "from": "frame={frame ? { hold: signedNow } : undefined}",
+    "to": "frame={frame ? { hold: signedNow && undefined } : undefined}",
+    "unit": [
+      "src/lib/__tests__/a-second-tap-takes-nobody-else.test.tsx"
+    ],
+    "spec": "e2e/player-frame-second-taps.spec.ts",
+    "project": "phone",
+    "grep": "Certify my card signed in"
+  },
+  {
+    "what": "S8 My card's page never says the new look is on, so Change my card is today's",
+    "file": "src/app/(player)/me/card/page.tsx",
+    "from": "playerFrameShown(`?stepper=${stepper}&build=${build}`)",
+    "to": "playerFrameShown(`?stepper=${stepper}&built=${build}`)",
+    "unit": [
+      "src/lib/__tests__/a-second-tap-takes-nobody-else.test.tsx"
+    ],
+    "spec": "e2e/player-frame-second-taps.spec.ts",
+    "project": "small-phone",
+    "grep": "Certify my card signed in"
+  },
+  {
+    "what": "S9 Change my card begins where today's does: at 393 that is the lower edge of where Certify stood (at 320 today's already stands 21 px clear, so this one is for the phone only)",
+    "file": "src/components/CertifiedCard.tsx",
+    "from": "marginTop: frame ? 34 : 10",
+    "to": "marginTop: frame ? 10 : 10",
+    "unit": [
+      "src/lib/__tests__/a-second-tap-takes-nobody-else.test.tsx"
+    ],
+    "spec": "e2e/player-frame-second-taps.spec.ts",
+    "project": "phone",
+    "grep": "Certify my card by round code"
+  },
+  {
+    "what": "S10 Sign out on a round code's match leaves at once in the new look, as today's does",
+    "file": "src/components/PlayMatchStep.tsx",
+    "from": "{props.frame ? (",
+    "to": "{props.frame === undefined ? (",
+    "unit": [
+      "src/lib/__tests__/a-second-tap-takes-nobody-else.test.tsx"
+    ],
+    "spec": "e2e/player-frame-second-taps.spec.ts",
+    "project": "small-phone",
+    "grep": "Sign out on a round code's match asks first"
+  },
+  {
+    "what": "S11 the yes of the player's own Sign out is not held in the new look",
+    "file": "src/components/PlayerSignOut.tsx",
+    "from": "{...(frame ? unread : undefined)}",
+    "to": "{...(frame && !unread ? unread : undefined)}",
+    "unit": [
+      "src/lib/__tests__/a-second-tap-takes-nobody-else.test.tsx"
+    ]
+  }
+]
