@@ -256,10 +256,15 @@ export async function roundStrokes(eventId: string, stageId?: string): Promise<r
   return stageId ? all.filter((c) => c.stageId === stageId) : all;
 }
 
-async function readStrokes(eventId: string): Promise<readonly PlayerStrokes[]> {
+/** The same cards read NOW on the asker's own client, ONE round's only, and never remembered: for a check under the event's lock. */
+export function roundStrokesUnder(db: LockDb, eventId: string, stageId: string): Promise<readonly PlayerStrokes[]> { return readStrokes(eventId, db, stageId); }
+
+async function readStrokes(eventId: string, db: LockDb = prisma, stageId?: string): Promise<readonly PlayerStrokes[]> {
+  // One round's, where one is asked for: by the tournament AND the round, in every table.
+  const round = stageId ? { stageId } : {};
   const [stroke, match, team, fixtures] = await Promise.all([
-    prisma.scorecard.findMany({
-      where: { eventId },
+    db.scorecard.findMany({
+      where: { eventId, ...round },
       select: { playerId: true, stageId: true, strokes: true, status: true, pickUpMarks: true },
     }),
     /**
@@ -268,21 +273,21 @@ async function readStrokes(eventId: string): Promise<readonly PlayerStrokes[]> {
      * `playerBId` — and a TEAM fixture leaves both empty, which is what keeps
      * a foursome's single card from being filed under somebody.
      */
-    prisma.matchScorecard.findMany({
-      where: { eventId },
+    db.matchScorecard.findMany({
+      where: { eventId, ...(stageId ? { match: { stageId } } : {}) },
       select: {
         slot: true,
         strokes: true,
         match: { select: { stageId: true, playerAId: true, playerBId: true, scoreStatus: true } },
       },
     }),
-    prisma.teamScorecard.findMany({
-      where: { eventId },
+    db.teamScorecard.findMany({
+      where: { eventId, ...round },
       select: { playerId: true, stageId: true, teamId: true, matchId: true, strokes: true },
     }),
     // Every fixture: which rounds are matches at all, and whether the one a side's cards were played in is disputed.
-    prisma.match.findMany({
-      where: { eventId },
+    db.match.findMany({
+      where: { eventId, ...round },
       select: { id: true, stageId: true, teamAId: true, teamBId: true, scoreStatus: true },
     }),
   ]);
@@ -337,7 +342,7 @@ async function readStrokes(eventId: string): Promise<readonly PlayerStrokes[]> {
    * rules for the money (`keepDefaultStakes`, the casual round's leaver), and
    * `roundMoneyFinality` already waits only on the playing field.
    */
-  const dq = await prisma.player.findMany({ where: { eventId, status: "disqualified" }, select: { id: true } });
+  const dq = await db.player.findMany({ where: { eventId, status: "disqualified" }, select: { id: true } });
   if (dq.length === 0) return out;
   const ruledOut = new Set(dq.map((p) => p.id));
   return out.filter((r) => !ruledOut.has(r.playerId));

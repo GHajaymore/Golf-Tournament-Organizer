@@ -115,6 +115,23 @@ export function holesUnplayedIn(
   return out;
 }
 
+/** An entrant of a pot with no score on holes another entrant has scored: those holes by number, and who has a score on one. */
+export type SkinsShort = { name: string; holes: number[]; scoredBy: string[] };
+
+/**
+ * WHOSE BLANK HOLES A CLOSE WOULD COUNT AS NO SCORE (Golf Pro, 2 Jan 2027): closed, a blank cannot win the skin, so an entrant blank on a
+ * hole of the pot's own range that another has scored is named. `nobodyScored`: entrants, and not one score on it. Told cards and a range only.
+ */
+export function skinsHolesUneven(entrants: readonly { name: string; card: readonly (number | null | undefined)[] }[], range: { from: number; to: number }): { short: SkinsShort[]; nobodyScored: boolean } {
+  const holes = Array.from({ length: range.to - range.from }, (_, i) => range.from + i);
+  const scorersOf = (h: number) => entrants.filter((e) => e.card[h] != null).map((e) => e.name);
+  const short = entrants.flatMap((e) => {
+    const blank = holes.filter((h) => e.card[h] == null && scorersOf(h).length > 0);
+    return blank.length === 0 ? [] : [{ name: e.name, holes: blank.map((h) => h + 1), scoredBy: [...new Set(blank.flatMap(scorersOf))] }];
+  });
+  return { short, nobodyScored: entrants.length > 0 && holes.every((h) => scorersOf(h).length === 0) };
+}
+
 export function skinsPot(
   outcome: SkinsOutcome,
   buyInCents: number,

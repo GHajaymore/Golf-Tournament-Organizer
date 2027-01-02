@@ -8,6 +8,9 @@ export type LockDb = Prisma.TransactionClient;
 import { roundKicker, roundOrWeekLabel } from "../domain/round-label";
 import { cardsNotFinal, cutFeederOf, cutHasBeenMade, cutIsRecorded, cutRoundAfter, cutsToMakeAgain } from "../domain/cut-ready";
 import { cardsAtTheClose } from "../domain/cards-at-the-close";
+import { isSkinsScope, scopeRange, skinsHolesUneven } from "../domain/skins-pot";
+import { strokesAsShown } from "../domain/card-review";
+import { roundStrokesUnder } from "./round-cards";
 import { allowsAutoConfirm } from "../tournament-settings";
 import { roundIsScheduled, type SetupFacts } from "../domain/setup-flow";
 import { roundShapeMismatch } from "../domain/round-shape";
@@ -720,7 +723,14 @@ export async function roundCloseFactsFor(eventId: string, stageId: string, db: L
   // service reads it). A cut already made is made AGAIN by this close and says nothing of a short card, so the list names him.
   const cutInto = cutRoundAfter(stages.filter((s) => isPlayingRound(s.type)), stage.id);
   // Nobody signs a casual round's card (`reviewsScores`), so nothing in one waits on a signature.
-  const closesOver = cardsAtTheClose({ field, cards, round: stage, staffApproves, signs: reviewsScores(event.shape), cutFollows: cutInto !== null && !cutIsRecorded(stages, cutInto.id) });
+  const signs = reviewsScores(event.shape);
+  const closesOver = cardsAtTheClose({ field, cards, round: stage, staffApproves, signs, cutFollows: cutInto !== null && !cutIsRecorded(stages, cutInto.id) });
+  // And there the skins' uneven holes are asked about: this round's staked pots with somebody in, each entrant's holes from the pot's own reader, on this client.
+  const pots = signs ? [] : await db.skinsPot.findMany({ where: { eventId, stageId, ...SOMETHING_TO_PLAY_FOR, entrants: { some: { confirmed: true } } }, select: { scope: true, entrants: { where: { confirmed: true }, select: { playerId: true } } } });
+  const strokes = pots.length > 0 ? await roundStrokesUnder(db, eventId, stageId) : [];
+  const cardOf = (playerId: string) => strokesAsShown(strokes.find((c) => c.playerId === playerId)?.strokes ?? "");
+  const inPot = (pot: (typeof pots)[number]) => pot.entrants.flatMap((e) => (names.has(e.playerId) ? [{ name: names.get(e.playerId) ?? "", card: cardOf(e.playerId) }] : []));
+  const uneven = pots.map((pot) => skinsHolesUneven(inPot(pot), scopeRange(isSkinsScope(pot.scope) ? pot.scope : "full", stage.holes)));
   // Which hole each match went off: a nine is undecided on the holes left to PLAY.
   const startOf = await matchStartsOf(eventId, event, [stage], db);
   const started = matches.map((m) => ({ ...m, ...startOf(m) }));
@@ -737,6 +747,8 @@ export async function roundCloseFactsFor(eventId: string, stageId: string, db: L
     // A round robin only: the league waits for its matches (`currentRoundIndex`), counted as Make results final counts them.
     unfinishedMatches: matchesNotFinished({ type: stage.type, ...matchCounts(started) }),
     unwonContests,
+    skinsShort: uneven.flatMap((u) => u.short),
+    skinsNobodyScored: uneven.some((u) => u.nobodyScored),
   };
 }
 

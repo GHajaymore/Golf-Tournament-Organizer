@@ -34,6 +34,7 @@ import { isFinished, isLaunched } from "./lifecycle-state";
 import { LAUNCH_WORDS } from "./launch-words";
 import { setRoundDayAction } from "./set-day-words";
 import { playedAsMatches } from "./closing-words";
+import type { SkinsShort } from "./skins-pot";
 import { formatDay, formatDayAt } from "./locale";
 import { setupFlow, type SetupFacts, type SetupFlow, type SetupStep } from "./setup-flow";
 import { needsStrokesWarning, unratedTeesTodo, type LaunchCheck, type UnratedTees } from "./launch-check";
@@ -1699,6 +1700,19 @@ export interface RoundCloseFacts {
    * nobody won, and every stake goes back (`contestState`). REQUIRED, so closing never settles money unsaid.
    */
   unwonContests: readonly string[];
+  /** A staked skins pot's entrants blank on a hole another entrant has scored (`skinsHolesUneven`), and whether none has a score at all. REQUIRED, both: a close never settles a pot unsaid. */
+  skinsShort: readonly SkinsShort[];
+  skinsNobodyScored: boolean;
+}
+
+/** What closing over uneven skins holes costs, said before it (Golf Pro, 2 Jan 2027). No figure: the amount can still change. */
+function skinsSentences(r: Pick<RoundCloseFacts, "skinsShort" | "skinsNobodyScored">): string {
+  if (r.skinsNobodyScored) return "Nobody has a score in this round, so every skins stake goes back.";
+  const said = ({ name, holes, scoredBy }: SkinsShort) => {
+    const one = holes.length === 1;
+    return `${name} has no score on hole${one ? "" : "s"} ${andList(holes.map(String))}, and ${scoredBy.length === 1 ? `${scoredBy[0]} has` : "others have"}. Finished like this, ${name} cannot win a skin on ${one ? "that hole" : "those holes"}. If ${name} played ${one ? "it" : "them"}, enter the scores first.`;
+  };
+  return r.skinsShort.map(said).join(" ");
 }
 
 /** "Ann Lee’s", "Ann Lee’s and Bo Park’s", "Ann Lee’s, Bo Park’s and Cy Ode’s". */
@@ -1846,11 +1860,12 @@ export function roundCloseCheck(r: RoundCloseFacts): { refuse: string } | { ask:
   const nines = `${unfinished}${halved}`.trim();
   // The cards the close closes over, the short ones first: every sentence of them is `cardsSentences`'s.
   const cards = cardsSentences([r], "close");
-  if (!nines && !goesBack && !cards.facts) return null;
+  const skins = skinsSentences(r);
+  if (!nines && !goesBack && !cards.facts && !skins) return null;
   // ONE ORDER, card or no card (the signed words of 28 Dec 2026, "A15 point 6"): matches, nines, the short cards, the
   // unsigned cards and directly behind them what may still be done with them, the contest nobody won, then the one
   // question, and last the contest's way out, said whenever a contest has no winner.
-  return { ask: [nines, cards.facts, cards.tail, goesBack, `Close ${r.label} anyway?`, goesBack && "You can still name a winner afterwards."].filter(Boolean).join(" ") };
+  return { ask: [nines, cards.facts, cards.tail, skins, goesBack, skins ? "Finish anyway?" : `Close ${r.label} anyway?`, goesBack && "You can still name a winner afterwards."].filter(Boolean).join(" ") };
 }
 
 /* ---------------------------------------------- what the screens draw (PR 3) */
