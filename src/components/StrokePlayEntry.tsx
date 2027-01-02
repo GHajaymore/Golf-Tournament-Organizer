@@ -1456,7 +1456,7 @@ export function StrokePlayEntry({
             ...cardTotals(scoringBasis, format).map((t) => ({ label: TOTAL_LABEL[t], value: figureOfRound(t) })),
             ...(playsOff[playerId] === undefined ? [] : [{ label: "Plays off", value: playsOff[playerId] }]),
           ]}
-          line={nobody ? null : asksReopen ? { says: reopenCardQuestion(nameOf(playerId)) } : { lead: whose, says: ["", !group && far, readOnlyBecause || waiting || (readsOnly ? "Approved" : saidNote)].filter((w, i) => i === 0 || w).join(" · ").trim() }}
+          line={nobody ? null : asksReopen ? { says: reopenCardQuestion(nameOf(playerId)) } : { lead: whose, says: ["", !group && far, readOnlyBecause || waiting || (readsOnly && "Approved")].filter((w, i) => i === 0 || w).join(" · ").trim(), told: readOnlyBecause || waiting || readsOnly ? "" : saidNote }}
           press={nobody || readOnlyBecause ? null : asksReopen ? { label: "Reopen the card", busy: pending ? "Reopening…" : null, onPress: yes } : readsOnly ? null : { label: "Save scorecard", busy: pending ? "Saving…" : null, onPress: save }}
           second={readsOnly && room.isAdmin && !readOnlyBecause && (
             <button type="button" className="r-second" aria-disabled={footWaits || pending || undefined} onClick={() => !footWaits && !pending && setReopening(asksReopen ? "" : playerId)}>

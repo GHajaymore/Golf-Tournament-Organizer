@@ -25,6 +25,12 @@ export class ScoreEntryPage {
     await this.page.getByRole("heading", { level: 1, name: "Score entry" }).waitFor({ state: "visible" });
   }
 
+  /** "More for this round", shut under the card scores are entered on: import, dictation and Clear scores. */
+  async openMore(): Promise<void> {
+    const more = this.page.locator("details.entry-after-card");
+    if ((await more.getAttribute("open")) === null) await more.getByText("More for this round", { exact: true }).click();
+  }
+
   /** The card, by its anchor: what Home's "Close Round 1" opens the screen at. */
   closeSection(): Locator {
     return this.page.locator("#close-round");

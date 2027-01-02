@@ -861,10 +861,13 @@ async function proveTheStandardSetUp(shell: Shell, page: Page, browser: Browser,
         // Q6 put a card in: the group that has begun holds its slot (`groupStep` returns null for a locked slot), and with
         // two groups no other group can pass it. The arrow is drawn and shut: that IS the lock holding, so it is asserted,
         // not pressed (a press on a disabled button waits out its 20 s: the CI failure of 7beadf581).
-        await sheetScreen.openGroup(second.name);
+        const begun = was.sheet!.groups!.find((g) => (g.playerIds ?? []).includes(trap?.id ?? ""))?.name;
+        if (!begun) out.push("CONTROL: the scored member is in no group of the sheet");
+        else if ((await sheetScreen.changeGroup(begun).count()) > 0) out.push(`CONTROL: a card is in, yet ${begun}, which has begun, can still be changed`);
+        if (begun !== second.name) await sheetScreen.openGroup(second.name);
         const arrow = draw.getByRole("button", { name: `Move ${second.name} earlier`, exact: true });
-        await expect(arrow, "the second group's earlier arrow is not drawn").toHaveCount(1, { timeout: 20_000 });
-        if (await arrow.isEnabled()) out.push("CONTROL: a card is in, yet the second group can still be moved earlier past the group that has begun");
+        await expect(arrow, "the second group's earlier arrow is drawn while it is open, and not once it has begun").toHaveCount(begun === second.name ? 0 : 1, { timeout: 20_000 });
+        if (begun !== second.name && (await arrow.isEnabled())) out.push("CONTROL: a card is in, yet the second group can still be moved earlier past the group that has begun");
         console.log("PROOF-NOTE Q8 a card is in: the begun group holds its slot, its earlier arrow is shut (the move is not pressed)");
       } else {
         await sheetScreen.openGroup(second.name);

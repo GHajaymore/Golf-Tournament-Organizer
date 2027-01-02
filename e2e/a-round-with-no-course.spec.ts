@@ -674,6 +674,7 @@ test("the way out of a wrong typed card can be pressed from the first step to th
 
     await test.step("clear Round 1's scores on Score entry, with a correction to the rounds", async () => {
       await entry.open(t.stageId);
+      await entry.openMore();
       const clear = page.getByRole("button", { name: "Clear scores", exact: true });
       await live(clear, "Clear scores");
       await clear.click();

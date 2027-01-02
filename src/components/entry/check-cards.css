@@ -13,6 +13,10 @@
   /* A box the keyboard moves to stops above the foot, not behind it. */
   scroll-margin-bottom: 96px;
 }
+/* Eighteen holes and the totals are read across, so the full card has the room's whole width. */
+[data-look="card"].r-room:has(.er-body .sc-wrap) {
+  max-width: none;
+}
 [data-look="card"] .c-title > .er-player {
   display: block;
   box-sizing: border-box;

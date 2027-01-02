@@ -427,7 +427,7 @@ test.describe("@redesign Launch from the shell", () => {
     }
   });
 
-  test("the box with the longest words fits a screen 320 wide: the times not published, and the changes not saved", async ({ browser, baseURL }, testInfo) => {
+  test("the box with the longest words fits a screen 320 wide: the times not published, and who has no group", async ({ browser, baseURL }, testInfo) => {
     test.skip(testInfo.project.name !== "small-phone", "one width is the question: 320");
     test.setTimeout(150_000);
     const mark = `${R10B}-longest`;
@@ -453,25 +453,21 @@ test.describe("@redesign Launch from the shell", () => {
       watchPageErrors(page, errors);
       const teeTimes = new TeeTimesPage(page);
       await teeTimes.open(made.stages[0].id);
-      await teeTimes.openSection("draw");
-      await teeTimes.openGroup("Group 2");
-      const earlier = page.getByRole("button", { name: "Move Group 2 earlier" });
-      await live(earlier, "Move Group 2 earlier");
-      await earlier.click();
-      const unsaved = page.getByText("1 change not saved yet.");
-      await expect(unsaved, "the change on the screen was not taken").toBeVisible();
-
+      // While somebody has no group, the foot of Tee times places them and each change there is saved by itself: no Publish stands over
+      // changes that are not saved. So the box is opened from Home.
       const home = new HomeScreen(page);
+      await expect(teeTimes.foot()).toContainText("place 3 players on the tee sheet.");
+      await expect(home.launchButton(), "Tee times offers Publish over a sheet with players to place").toHaveCount(0);
+
+      await page.goto(consoleUrl("/dashboard", "build"));
       await live(home.launchButton(), "Publish to players");
       await home.launchButton().click();
       const box = page.locator('[data-box="publish"]');
       // Only the new Home's box has these words to measure: today's is another box, and the wrong one here is a failure.
-      expect(await faceDrawn(page, "home", "the Publish box, opened from Tee times & draw", { old: page.locator(".dialog"), new: box })).toBe("new");
+      expect(await faceDrawn(page, "home", "the Publish box, opened from Home", { old: page.locator(".dialog"), new: box })).toBe("new");
 
       const times = box.locator('[data-box-line="times"]');
-      const notSaved = box.locator("[data-draw-not-saved]");
       await expect(times).toContainText("Round 1's tee times are not published: 3 players have no group.");
-      await expect(notSaved).toHaveText("Somebody has no group, so publishing does not save the changes on your screen. To keep them, press Not yet and save them first.");
 
       // Sideways: the page, the box and the part of it that scrolls (which `overflowing` lets by, because it may scroll): every element and every word drawn in the box is inside it.
       expect(await pageSidewaysPx(page), "the page scrolls sideways").toBeLessThanOrEqual(0);
@@ -502,17 +498,14 @@ test.describe("@redesign Launch from the shell", () => {
       expect([cut.from, cut.to], "the box itself is not on the screen").toEqual([0, 320]);
       expect(cut.out, "words are cut in the box").toEqual([]);
 
-      // Down: both are read whole once the box is scrolled to them, and the two buttons are there all the while.
-      for (const [what, part] of [["the times not published", times], ["the changes not saved", notSaved]] as const) {
-        await part.scrollIntoViewIfNeeded();
-        await expect(part, `${what} is not whole on the screen`).toBeInViewport({ ratio: 1 });
-        for (const name of ["Not yet", "Publish to players"]) await expect(box.getByRole("button", { name, exact: true }), `${name} is not on the screen beside ${what}`).toBeInViewport({ ratio: 1 });
-      }
+      // Down: the line is read whole once the box is scrolled to it, and the two buttons are there all the while.
+      await times.scrollIntoViewIfNeeded();
+      await expect(times, "the times not published are not whole on the screen").toBeInViewport({ ratio: 1 });
+      for (const name of ["Not yet", "Publish to players"]) await expect(box.getByRole("button", { name, exact: true }), `${name} is not on the screen beside them`).toBeInViewport({ ratio: 1 });
 
-      // What the sentence tells her to press leaves her changes there to be saved, and nothing was published or stored.
+      // Nothing was published or stored by looking.
       await box.getByRole("button", { name: "Not yet", exact: true }).click();
       await expect(box).toHaveCount(0);
-      await expect(unsaved, "Not yet lost the change it said she could keep").toBeVisible();
       expect(await prisma.stage.findUniqueOrThrow({ where: { id: made.stages[0].id }, select: { teeSheet: true, teeSheetPublished: true } })).toEqual({ teeSheet, teeSheetPublished: false });
       expect((await prisma.event.findUniqueOrThrow({ where: { id: made.event.id } })).status).toBe("draft");
       expect(errors).toEqual([]);

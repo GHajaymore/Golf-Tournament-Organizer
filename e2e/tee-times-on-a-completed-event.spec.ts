@@ -50,7 +50,7 @@ test.describe("@redesign tee times on a completed tournament", () => {
 
       // A move is drafted on the screen that stays open.
       await live(moveList);
-      await moveList.selectOption({ label: "Group 2 · 8:10 AM · 2 players" });
+      await moveList.selectOption({ label: "Group 2, 8:10 AM · 2 players" });
       await expect(page.getByText("1 change not saved yet.")).toBeVisible();
 
       // Made final in another tab.

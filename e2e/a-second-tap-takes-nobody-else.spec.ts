@@ -422,13 +422,14 @@ const settled = (saves: Saves, what: string) => expect.poll(() => saves.out === 
 /** What each tap came down on, written by the page as it happens. */
 async function noteTaps(page: Page) {
   await page.evaluate(() => {
-    const w = window as unknown as { zzLanded: string[] };
+    const w = window as unknown as { zzLanded: string[]; zzTapped?: Element | null; zzSaid?: string | null };
     w.zzLanded = [];
     addEventListener(
       "pointerdown",
       (e) => {
         const b = document.elementFromPoint(e.clientX, e.clientY)?.closest("button");
-        (window as unknown as { zzTapped?: Element | null }).zzTapped = b ?? null;
+        w.zzTapped = b ?? null;
+        w.zzSaid = b?.textContent;
         w.zzLanded.push(b ? `"${(b.getAttribute("aria-label") ?? b.textContent ?? "").trim()}"${b.disabled ? " (greyed)" : ""}` : "no button");
       },
       true,
@@ -474,12 +475,13 @@ async function holdAnswers(page: Page) {
   });
 }
 
-/** Resolves when something else stands on the spot the last tap came down on. */
+/** Resolves when something else stands on the spot the last tap came down on: another press, or the same one with other words (an approved card keeps its row, and its press becomes Reopen). */
 const spotChanged = (page: Page, at: { x: number; y: number }) =>
   page.waitForFunction(
     ({ x, y }) => {
-      const w = window as unknown as { zzTapped?: Element | null };
-      return (document.elementFromPoint(x, y)?.closest("button") ?? null) !== w.zzTapped;
+      const w = window as unknown as { zzTapped?: Element | null; zzSaid?: string | null };
+      const b = document.elementFromPoint(x, y)?.closest("button") ?? null;
+      return b !== w.zzTapped || b?.textContent !== w.zzSaid;
     },
     at,
     { polling: "raf", timeout: 20_000 },

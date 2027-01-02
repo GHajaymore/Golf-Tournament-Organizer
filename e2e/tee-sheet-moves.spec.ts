@@ -606,7 +606,7 @@ test.describe("@redesign moving a player on Tee times & draw", () => {
       const mover = day.placed[3]; // the fourth of Group 1's four; Group 2 holds two (read from the fixture)
       await screen.openGroup("Group 1");
       await live(screen.section("draw").getByLabel(`Move ${mover.name} to`, { exact: true }));
-      await screen.section("draw").getByLabel(`Move ${mover.name} to`, { exact: true }).selectOption({ label: "Group 2 · 8:10 AM · 2 players" });
+      await screen.section("draw").getByLabel(`Move ${mover.name} to`, { exact: true }).selectOption({ label: "Group 2, 8:10 AM · 2 players" });
       await expect(page.getByText("1 change not saved yet.")).toBeVisible();
       await page.getByRole("button", { name: "Save changes" }).click();
       await expect
@@ -624,7 +624,7 @@ test.describe("@redesign moving a player on Tee times & draw", () => {
       await expect(page.getByText("not saved yet.")).toHaveCount(0);
       await screen.openGroup("Group 1");
       await expect(
-        screen.section("draw").getByLabel(`Move ${day.placed[0].name} to`, { exact: true }).locator("option", { hasText: "Group 2 · 8:10 AM · 3 players" }),
+        screen.section("draw").getByLabel(`Move ${day.placed[0].name} to`, { exact: true }).locator("option", { hasText: "Group 2, 8:10 AM · 3 players" }),
         "the move was not kept",
       ).toHaveCount(1);
     });

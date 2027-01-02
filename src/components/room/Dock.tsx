@@ -42,6 +42,8 @@ export interface DockLine {
   /** "Next:". */
   lead?: string;
   says: string;
+  /** What a press has just done ("Saved."), after the line: read aloud as it arrives, so the place for it is there while it is "". */
+  told?: string;
   /** The event is only waiting for a day. */
   waiting?: boolean;
 }
@@ -77,6 +79,8 @@ export function Dock({ line, press, refused = null, refusedWayOut = null, second
           {says && (
             <span>
               {says.lead && <b>{says.lead}</b>} {says.says}
+              {says.told && " · "}
+              {says.told !== undefined && <span role="status">{says.told}</span>}
             </span>
           )}
         </p>

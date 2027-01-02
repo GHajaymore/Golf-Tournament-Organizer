@@ -14,10 +14,13 @@ export async function publishFromTeeTimes(walk: { press: (l: Locator, what: stri
   const home = new HomeScreen(page);
   const publish = home.launchButton().locator("visible=true").first();
   await expect(publish, "Tee times & draw draws no Publish to players").toBeVisible({ timeout: 30_000 });
-  if ((await publish.getAttribute("aria-disabled")) === "true") {
-    const why = await page.locator(`[id="${await publish.getAttribute("aria-describedby")}"]`).innerText().catch(() => "");
-    throw new Error(`Publishing is refused on Tee times & draw: ${why}`);
-  }
+  // The foot's press has just become Publish as the draw came up, so it takes nothing for a second (`NEW_ACT_MS`). A refusal has its reason beside it and does not pass.
+  const refusal = async () => {
+    if ((await publish.getAttribute("aria-disabled")) !== "true") return null;
+    const by = await publish.getAttribute("aria-describedby");
+    return by === null ? "the press takes nothing, and no reason is given" : page.locator(`[id="${by}"]`).innerText();
+  };
+  await expect.poll(refusal, { timeout: 5_000, message: "Publishing is refused on Tee times & draw" }).toBeNull();
   await walk.press(publish, "“Publish to players”");
   const dialog = home.launchDialog();
   await expect(dialog).toBeVisible({ timeout: 15_000 });

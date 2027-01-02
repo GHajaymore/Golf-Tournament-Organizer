@@ -207,9 +207,9 @@ test("she opens More, Back shuts it, goes to a room from it and by a tab, and co
     await tabs(page).getByRole("link", { name: "Tee times", exact: true }).click();
     await expect(page).toHaveURL(/\/foursomes\?stepper=1&build=1/, { timeout: 30_000 });
     await expect(tabs(page).locator('[aria-current="page"]')).toHaveText("Tee times");
-    // A room with no foot of its own yet: one Now line stands over the tabs.
-    await expect(nowLine(page)).toBeVisible({ timeout: 30_000 });
-    await expect(nowLine(page)).toHaveCount(1);
+    // Tee times has a foot of its own, which says what is next, so no Now line stands over the tabs.
+    await expect(page.locator("[data-dock]"), "Tee times does not say what is next").toBeVisible({ timeout: 30_000 });
+    await expect(nowLine(page), "two things say what is next").toHaveCount(0);
     await page.locator(".sp-top").getByRole("link", { name: "Up to Home", exact: true }).click();
     await expect(page).toHaveURL(/\/dashboard\?stepper=1&build=1/, { timeout: 30_000 });
     // Said once, in Home's card (K7, H2; it was the stepper's Now box, which is not drawn on the new Home), and not again at the foot.
@@ -239,6 +239,7 @@ test("she publishes by the Now line, and the tabs follow the event: set up, play
     await expect(tabs(page).getByRole("link")).toHaveText(["Home", "Entries", "Tee times"]);
     const publish = nowLine(page).getByRole("button", { name: "Publish to players" });
     await expect(publish, "the Now line offers no Publish").toBeVisible({ timeout: 30_000 });
+    await expect(nowLine(page)).toHaveCount(1);
     await live(publish);
     await publish.click();
     const dialog = page.getByRole("dialog", { name: /^Publish/ });
