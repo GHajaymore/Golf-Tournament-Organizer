@@ -64,8 +64,8 @@ type Place = {
   comes?: RegExp;
   /** The repeat goes to the press of these words in the first frame it takes a tap, wherever it stands. */
   chase?: string;
-  /** Asked after the first walk, where the first tap alone was taken: where the press stood, and how far the page was rolled. */
-  then?: (o: Opened, stood: { top: number; bottom: number }) => Promise<void>;
+  /** Asked after the first walk, where the first tap alone was taken: where the press stood on the SCREEN, where the finger is, and how far the page was rolled. */
+  then?: (o: Opened, stood: { top: number; bottom: number; rolled: number }) => Promise<void>;
 };
 
 /** The follower's phone on a round code whose group another phone keeps, as `a-second-tap-in-the-last-places.spec.ts` makes it. */
@@ -311,7 +311,7 @@ async function walked(place: Place, annotations: Array<{ type: string; descripti
       expect(r!.ms, `CONTROL: the press "${place.chase}" took no tap from the page, so nothing was proved: ${said}`).toBeGreaterThanOrEqual(0);
       expect(r!.ms, `CONTROL: the press "${place.chase}" was greyed for longer than a repeat tap takes (the machine, not the app): ${said}`).toBeLessThanOrEqual(REPEAT_BY_MS);
     }
-    if (i === 0 && place.then && holds(held)) await place.then(o, { top: box.y + rolled, bottom: box.y + box.height + rolled });
+    if (i === 0 && place.then && holds(held)) await place.then(o, { top: box.y, bottom: box.y + box.height, rolled });
 
     // The rest of the press: each other press that came up under it is walked once, with the first tap on that part.
     if (i === 0) for (const n of r!.near) parts.push({ fx: n.fx, fy: n.fy });
@@ -481,10 +481,13 @@ test.describe("@redesign the player's new look: a tap on the same spot does noth
               const change = changeMyCard(page);
               await expect(change, "CONTROL: the certified card does not offer Change my card").toBeVisible({ timeout: 15_000 });
               const box = (await change.boundingBox())!;
-              const top = box.y + (await page.evaluate(() => window.scrollY));
-              const clear = Math.round(top - stood.bottom);
-              testInfo.annotations.push({ type: "answer", description: `${page.viewportSize()?.width} px: Certify stood from ${Math.round(stood.top)} to ${Math.round(stood.bottom)} down the page; Change my card begins at ${Math.round(top)}, ${clear} px under its lower edge` });
-              expect(clear, `Change my card begins ${clear} px under the lower edge of where Certify stood: a second tap that lands a little lower than the first meets it`).toBeGreaterThanOrEqual(12);
+              // On the screen and not down the page: the card gets shorter as it is certified, and the finger stays where it is.
+              const rolled = await page.evaluate(() => window.scrollY);
+              const under = box.y + box.height / 2 > (stood.top + stood.bottom) / 2;
+              const clear = Math.round(under ? box.y - stood.bottom : stood.top - (box.y + box.height));
+              const measured = `${page.viewportSize()?.width} px: on the screen Certify stood from ${Math.round(stood.top)} to ${Math.round(stood.bottom)}, and Change my card stands from ${Math.round(box.y)} to ${Math.round(box.y + box.height)}, ${clear} px clear ${under ? "under" : "over"} it (the page rolled ${Math.round(stood.rolled)}, then ${Math.round(rolled)})`;
+              testInfo.annotations.push({ type: "answer", description: measured });
+              expect(clear, `a second tap that lands a little off the first meets Change my card. ${measured}`).toBeGreaterThanOrEqual(12);
             },
           },
           testInfo.annotations,
