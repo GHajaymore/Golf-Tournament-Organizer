@@ -195,6 +195,7 @@ export default async function OrganizationPage() {
       seats={standing.staffSeats.current}
       clubName={org.name}
       actorEmail={session.email}
+      room={redesigned}
       organizer={golfTermsFor(golfRegister(org.country, org.golfTerms)).organizer}
     />
   ) : (
