@@ -134,6 +134,7 @@ async function playRound({ session, searchParams }: { session: PlaySession; sear
    * back to the first — and the save re-checks membership regardless.
    */
   const { m: pickedMatch, stepper, build } = await searchParams;
+  const frame = playerFrameShown(`?stepper=${stepper}&build=${build}`);
   /**
    * AND THE SIDES THIS PLAYER IS ON IN THIS ROUND (2026-10-16).
    *
@@ -504,7 +505,7 @@ async function playRound({ session, searchParams }: { session: PlaySession; sear
           keptCards={keptCards}
         expiryShort={expiryLine}
           stage="card"
-          frame={playerFrameShown(`?stepper=${stepper}&build=${build}`)}
+          frame={frame}
           stageId={session.stageId}
           playerId={session.playerId}
           brand={brand}
@@ -677,6 +678,7 @@ async function playRound({ session, searchParams }: { session: PlaySession; sear
       keptCards={keptCards}
       expiryShort={expiryLine}
       stage="score"
+      frame={frame}
       stageId={session.stageId}
       playerId={session.playerId}
       otherMatches={otherMatches}

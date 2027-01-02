@@ -126,6 +126,7 @@ const PLACES: [file: string, spreads: string, times: number][] = [
   // The player's new look (2 Jan 2027): held there only, so each is spread behind the look's own word.
   ["GuestLinkControls", "{...(frame ? unread : undefined)}", 1],
   ["CertifiedCard", "{...frame?.hold}", 1],
+  ["PlayerSignOut", "{...(frame ? unread : undefined)}", 1],
 ];
 
 it.each(PLACES)("%s holds its presses by the one rule", (file, spreads, times) => {
@@ -204,7 +205,7 @@ describe("the player's new look: what comes to stand where a press was takes no 
     expect(card(false)).toMatch(/<button[^>]*margin-top:10px[^>]*>Change my card/);
   });
 
-  it("each card hands Change my card its own screen's hold, and Sign out on a round code's card asks first", () => {
+  it("each card hands Change my card its own screen's hold, and Sign out on a round code's card, and on its match, asks first", () => {
     for (const [file, look] of [
       ["PlayCardStep", "props.frame"],
       ["PlayerCard", "frame"],
@@ -218,9 +219,16 @@ describe("the player's new look: what comes to stand where a press was takes no 
     expect(code).toMatch(/const signOut = props\.frame \? \(\s*<div[^>]*>\s*<ConfirmButton label="Sign out"[^>]*onConfirm=\{leave\} \/>/);
     expect(code).toMatch(/const leave = \(\) => startTransition\(async \(\) => \{ await leavePlay\(\);/);
     expect(code.split("{leave}").length - 1, "the new look's yes and today's Sign out are the one way out").toBe(2);
+    const match = readSource("src/components/PlayMatchStep.tsx");
+    expect(match).toMatch(/\{props\.frame \? \(\s*<ConfirmButton label="Sign out"[^>]*onConfirm=\{leave\} \/>/);
+    expect(match).toMatch(/const leave = \(\) => startTransition\(async \(\) => \{ await leavePlay\(\);/);
+    expect(match.split("{leave}").length - 1, "Enter another round code, the new look's yes and today's Sign out").toBe(3);
     // The two pages read the look where the layout does: on the server, from the address.
-    expect(readSource("src/app/play/page.tsx")).toMatch(/frame=\{playerFrameShown\(`\?stepper=\$\{stepper\}&build=\$\{build\}`\)\}/);
+    const play = readSource("src/app/play/page.tsx");
+    expect(play).toContain("const frame = playerFrameShown(`?stepper=${stepper}&build=${build}`);");
+    expect(play).toMatch(/stage="card"\s+frame=\{frame\}/);
+    expect(play).toMatch(/stage="score"\s+frame=\{frame\}/);
     expect(readSource("src/app/(player)/me/card/page.tsx")).toMatch(/frame=\{await searchParams\.then\(\(q\) => playerFrameShown\(`\?stepper=\$\{q\.stepper\}&build=\$\{q\.build\}`\)\)\}/);
-    expect(readSource("src/app/(player)/layout.tsx")).toContain("<GuestForget frame={frame} />");
+    expect(readSource("src/app/(player)/layout.tsx")).toContain("guest ? <GuestForget frame={frame} /> : <PlayerSignOut name={session.name} frame={frame} />");
   });
 });

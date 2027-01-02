@@ -5,6 +5,7 @@ import { signOutAction } from "@/app/actions/auth";
 import { releaseThisDevicesPush } from "@/lib/push-client";
 import { dropGuestCode } from "@/lib/guest-code-memory";
 import { Icon } from "./Icon";
+import { useSecondTap } from "./useSecondTap";
 
 /**
  * Sign out, for the player's app.
@@ -20,8 +21,9 @@ import { Icon } from "./Icon";
  * people tap by feel, a one-tap sign-out is something you do by accident and
  * then need your password to undo — halfway round, with no signal.
  */
-export function PlayerSignOut({ name }: { name: string }) {
+export function PlayerSignOut({ name, frame = false }: { name: string; /** The new look: the yes takes no tap for a moment. */ frame?: boolean }) {
   const [asking, setAsking] = useState(false);
+  const unread = useSecondTap(String(asking));
   const [pending, startTransition] = useTransition();
 
   return (
@@ -86,6 +88,7 @@ export function PlayerSignOut({ name }: { name: string }) {
                 type="button"
                 className="btn btn-primary"
                 disabled={pending}
+                {...(frame ? unread : undefined)}
                 // This phone's alerts leave with the person signing out (safety sweep G-4), and so does any
                 // guest code the page holds: the sign-out's redirect is soft (security review, 9 Dec).
                 onClick={() =>

@@ -4,6 +4,7 @@ import { EndCheckPanel, FollowRefresh, KeepingBar, MatchFollow } from "./PlayGro
 import { MatchKeeper } from "./MatchKeeper";
 import { MatchStrokeKeeper } from "./MatchStrokeKeeper";
 import { Shell, type PlayProps } from "./PlayShell";
+import { ConfirmButton } from "./ConfirmButton";
 import { forgetUnsent, usePlayKeeper } from "./usePlayKeeper";
 import { cardOpen } from "@/lib/play-files";
 import type { CardCell } from "@/lib/domain/card-write";
@@ -53,6 +54,7 @@ export function PlayMatchStep(props: PlayProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refusedBy]);
 
+  const leave = () => startTransition(async () => { await leavePlay(); window.location.reload(); });
   // A cup's second nine is another round with its own code, and the way
   // to it was a "Sign out" at the foot of the page.
   const next = (
@@ -61,13 +63,13 @@ export function PlayMatchStep(props: PlayProps) {
       className="btn btn-secondary"
       style={{ minHeight: 44 }}
       disabled={pending}
-      onClick={() => startTransition(async () => { await leavePlay(); window.location.reload(); })}
+      onClick={leave}
     >
       Enter another round code
     </button>
   );
   const footer = (
-    <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 14 }}>
+    <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 14, ...(props.frame ? { flexWrap: "wrap" } : {}) }}>
       {/* Never "playing as" whoever's name opened a tapped match: that card
           is the match, the same for both sides (`matchCardFor`). A stroke
           card is one player's, and says whose. */}
@@ -78,14 +80,14 @@ export function PlayMatchStep(props: PlayProps) {
             ? `Keeping ${props.playerName}'s card`
             : "Keeping this match for both sides"}
       </span>
-      <button
-        type="button"
-        className="btn"
-        style={{ marginLeft: "auto", fontSize: 13, padding: "4px 10px" }}
-        onClick={() => startTransition(async () => { await leavePlay(); window.location.reload(); })}
-      >
-        Sign out
-      </button>
+      {/* The new look: it asks first, as on a stroke card (`PlayCardStep`). */}
+      {props.frame ? (
+        <ConfirmButton label="Sign out" title="Sign out" icon="sign-out" confirmLabel="Yes, sign out" keepLabel="Stay" className="btn" style={{ marginLeft: "auto", fontSize: 13, minHeight: 44 }} onConfirm={leave} />
+      ) : (
+        <button type="button" className="btn" style={{ marginLeft: "auto", fontSize: 13, padding: "4px 10px" }} onClick={leave}>
+          Sign out
+        </button>
+      )}
     </div>
   );
   const otherMatches = props.otherMatches?.map((o) => ({ href: `/play?m=${encodeURIComponent(o.id)}`, label: o.label }));

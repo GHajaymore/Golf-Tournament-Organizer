@@ -69,7 +69,7 @@ type Place = {
 };
 
 /** The follower's phone on a round code whose group another phone keeps, as `a-second-tap-in-the-last-places.spec.ts` makes it. */
-async function followsOnACode(club: Club) {
+async function followsOnACode(club: Club, match = false) {
   const code = newCode();
   const m = await makeEvent(club, "Code Medal", {
     status: "live",
@@ -89,9 +89,8 @@ async function followsOnACode(club: Club) {
       accessCode: code,
       scoreKeeping: "group",
       endCheck: "on",
-      type: "Stroke Play Round",
-      format: "Individual Stroke Play",
-      description: "Zz the code medal",
+      ...(match ? { type: "Single Match Stage", format: "Match Play" } : { type: "Stroke Play Round", format: "Individual Stroke Play" }),
+      description: "Zz the code round",
     },
   });
   const group = [keeper.id, follower.id];
@@ -103,6 +102,10 @@ async function followsOnACode(club: Club) {
     },
   });
   await prisma.scoringKeeper.create({ data: { eventId: m.event.id, stageId: round.id, groupKey: `tee:${[...group].sort().join(",")}`, playerId: keeper.id } });
+  if (match) {
+    const holes = JSON.stringify(new Array(9).fill(null));
+    await prisma.match.create({ data: { eventId: m.event.id, stageId: round.id, groupId: m.flights[0].id, round: 1, playerAId: keeper.id, playerBId: follower.id, teamAId: "", teamBId: "", holes } });
+  }
   const mine = { eventId: m.event.id, stageId: round.id, playerId: follower.id };
   return {
     follower,
@@ -405,38 +408,41 @@ test.describe("@redesign the player's new look: a tap on the same spot does noth
     }
   });
 
-  test("Sign out on a round code's card asks first: one tap leaves nobody's round, Stay puts it back, and the yes still signs the phone out", async ({ page, context, baseURL }, testInfo) => {
-    const mark = `zz-pf2-signout-${testInfo.project.name}-${testInfo.workerIndex}w`;
-    const club = await makeClub(mark);
-    try {
-      const c = await followsOnACode(club);
-      await c.again();
-      await c.enter(context, baseURL!);
-      await page.goto(`/play${FRAME}&bust=${Date.now()}`);
-      const main = page.getByRole("main");
-      const signOut = main.getByRole("button", { name: "Sign out", exact: true });
-      const yes = main.getByRole("button", { name: "Yes, sign out", exact: true });
-      await expect(signOut, "CONTROL: the round code's card has no Sign out").toBeVisible({ timeout: 30_000 });
-      await live(signOut, "Sign out");
+  for (const on of ["card", "match"] as const) {
+    test(`Sign out on a round code's ${on} asks first: one tap leaves nobody's round, Stay puts it back, and the yes still signs the phone out`, async ({ page, context, baseURL }, testInfo) => {
+      const mark = `zz-pf2-signout-${on}-${testInfo.project.name}-${testInfo.workerIndex}w`;
+      const club = await makeClub(mark);
+      try {
+        const c = await followsOnACode(club, on === "match");
+        if (on === "card") await c.again();
+        await c.enter(context, baseURL!);
+        await page.goto(`/play${FRAME}&bust=${Date.now()}`);
+        const main = page.getByRole("main");
+        const signOut = main.getByRole("button", { name: "Sign out", exact: true });
+        const yes = main.getByRole("button", { name: "Yes, sign out", exact: true });
+        await expect(signOut, `CONTROL: the round code's ${on} has no Sign out`).toBeVisible({ timeout: 30_000 });
+        await expect(main.getByText("Following this match"), "CONTROL: this is not the screen the row is for").toHaveCount(on === "match" ? 1 : 0);
+        await live(signOut, "Sign out");
 
-      await signOut.click();
-      await expect(yes, "Sign out did not ask first: it stands under Confirm my card, whose check gets shorter, and a second tap met it").toBeVisible({ timeout: 15_000 });
-      expect(await c.phone(context), "one tap on Sign out took the phone off its round").toBe(`${c.follower.name}'s phone is on the round`);
-      await main.getByRole("button", { name: "Stay", exact: true }).click();
-      await expect(signOut, "Stay did not put Sign out back").toBeVisible();
-      expect(await c.phone(context)).toBe(`${c.follower.name}'s phone is on the round`);
+        await signOut.click();
+        await expect(yes, "Sign out did not ask first: it stands under what gets shorter as it is answered, and a second tap met it").toBeVisible({ timeout: 15_000 });
+        expect(await c.phone(context), "one tap on Sign out took the phone off its round").toBe(`${c.follower.name}'s phone is on the round`);
+        await main.getByRole("button", { name: "Stay", exact: true }).click();
+        await expect(signOut, "Stay did not put Sign out back").toBeVisible();
+        expect(await c.phone(context)).toBe(`${c.follower.name}'s phone is on the round`);
 
-      // CONTROL: it is still a way out. The yes takes its tap once it has been read.
-      await signOut.click();
-      await yes.click();
-      await expect(page.getByLabel("Your code"), "CONTROL: asked and answered yes, the phone is still on its round").toBeVisible({ timeout: 30_000 });
-      await page.goto(`/play${FRAME}&bust=${Date.now()}`);
-      await expect(page.getByLabel("Your code"), "on a fresh load the phone is not asked for a round code").toBeVisible({ timeout: 30_000 });
-      expect(await c.phone(context)).toBe(`${c.follower.name}'s phone is SIGNED OUT of the round`);
-    } finally {
-      await dropClub(mark);
-    }
-  });
+        // CONTROL: it is still a way out. The yes takes its tap once it has been read.
+        await signOut.click();
+        await yes.click();
+        await expect(page.getByLabel("Your code"), "CONTROL: asked and answered yes, the phone is still on its round").toBeVisible({ timeout: 30_000 });
+        await page.goto(`/play${FRAME}&bust=${Date.now()}`);
+        await expect(page.getByLabel("Your code"), "on a fresh load the phone is not asked for a round code").toBeVisible({ timeout: 30_000 });
+        expect(await c.phone(context)).toBe(`${c.follower.name}'s phone is SIGNED OUT of the round`);
+      } finally {
+        await dropClub(mark);
+      }
+    });
+  }
 
   for (const door of DOORS) {
     test(`Certify my card ${door.name}: Change my card stands clear of where Certify stood, and a tap as it comes opens no signed card`, async ({ browser, baseURL }, testInfo) => {
