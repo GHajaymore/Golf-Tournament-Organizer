@@ -99,7 +99,7 @@ describe("row 5: what somebody decided stays decided", () => {
     expect((await club.asItStands(c)).point).toEqual(before.point);
   }, 120_000);
 
-  it.each(doors)("CONTROL: the desk taps the 12th as halved over the cards, then Bea is $gone: 2 up it stays", async ({ leave }) => {
+  it.each(doors)("CONTROL: the desk taps the 12th as halved over the cards, then Bea is $gone: 2 and 1 it stays", async ({ leave }) => {
     // Nobody has said how this session's matches are kept, so it takes cards and taps both.
     const c = await club.makeCup({ keptBy: "" });
     for (const who of EVERYBODY) await club.cardIn(c, who, CARDS[who]);
@@ -107,7 +107,8 @@ describe("row 5: what somebody decided stays decided", () => {
     expect(await saveMatchHoles(c.match.id, TWELFTH_HALVED, [under]), "STAGING: the desk's taps").toMatchObject({ ok: true });
     const before = await club.asItStands(c);
     expect(before.holes, "STAGING: the taps are what is stored").toEqual(TWELFTH_HALVED);
-    expect(before.point, "STAGING: the Aces, 2 up").toEqual({ aces: 1, blues: 0, result: "2 UP", status: "final", concededBy: null });
+    // BY HAND: 2 up after the 2nd and every hole from there halved: still 2 up with only the 18th to play, so it was won on the 17th.
+    expect(before.point, "STAGING: the Aces, 2 and 1").toEqual({ aces: 1, blues: 0, result: "2&1", status: "final", concededBy: null });
     const row = await stored(c.match.id);
 
     await leave(c.p.Bea);
