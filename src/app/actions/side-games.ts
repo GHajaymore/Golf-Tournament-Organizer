@@ -7,7 +7,7 @@ import { getSession } from "@/lib/auth";
 import { CARD_SIDE_GAMES, paysWhen } from "@/lib/domain/money-layout";
 import { perPlayerPotRefusal } from "@/lib/domain/shared-ball";
 import { MAX_EXPENSE_CENTS } from "@/lib/domain/expenses";
-import { requirePotAccess, type GameChange } from "@/lib/services/game-access";
+import { agreedPeopleUnder, requirePotAccess, type GameChange } from "@/lib/services/game-access";
 import {
   NAME_TAKEN, NOT_IN_THIS_GAME, UNCLEAR_GAME_PRESS, alreadyHas, gamePressOf, groupNameIsTheirs, judgeStake, nameHeldByAGame, sameStart, sideGameLabel, stakeRefusal, stakeSent,
   type GamePress, type WhereToChange,
@@ -335,6 +335,8 @@ export async function saveSideGame(
           buyInCents: cents,
           stakeNote: note,
           createdBy: name,
+          // Written down as agreed between the people the name's games were agreed between, so a sheet saved later never writes the sheet's on it.
+          agreedWith: (await agreedPeopleUnder(eventId, stageId, groupKey)).people,
           ...(casualRound ? { entryMode: "opt-out" } : {}),
           entrants: { createMany: { data: asked.playerIds.map((playerId) => ({ playerId, confirmed: true })) } },
         },

@@ -150,8 +150,8 @@ async function whoseGame(eventId: string, stageId: string, groupKey: string, ask
   const side = "kind" in asked ? await prisma.sideGame.findFirst({ where: { stageId, kind: asked.kind, groupKey }, select: { agreedWith: true, entryMode: true, ...stake } }) : null;
   const scope = "kind" in asked ? "" : await potScopeOn(stageId, asked.net, groupKey, asked.scope as SkinsScope);
   const pot = "kind" in asked ? null : await prisma.skinsPot.findFirst({ where: { stageId, net: asked.net, scope, groupKey }, select: stake });
-  // A skins game goes by the people who agreed a side game under its name: ONE agreement holds him and every stake, never two between them.
-  const under = "kind" in asked ? [side] : await prisma.sideGame.findMany({ where: { stageId, groupKey }, select: { agreedWith: true } });
+  // A skins game, and a side game that does not stand yet, go by the people who agreed a side game under the name: ONE agreement holds him and every stake, never two between them.
+  const under = side ? [side] : await prisma.sideGame.findMany({ where: { stageId, groupKey }, select: { agreedWith: true } });
   const agreed = under.flatMap((g) => (g && g.agreedWith.length > 0 ? [g.agreedWith] : []));
   const sheet = groupOfGame({ groupKey, agreedWith: [] }, stage?.teeSheet ?? "");
   const groups: (readonly string[])[] = agreed.length > 0 ? agreed : sheet ? [sheet] : [];

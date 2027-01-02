@@ -11,6 +11,7 @@ import { myPlayerIds } from "./me";
 import { NOT_IN_THIS_GAME, NO_STAKE_FROM_OUTSIDE_THE_FIELD, START_NEEDS_YOU, notAskedYet, type WhereToChange } from "../domain/game-press";
 import { GAME_HAS_STARTED } from "../domain/pot-entry";
 import { gameHasStarted } from "./playing-history";
+import { agreedPeopleUnder } from "./game-access";
 
 /** Somebody's identical write landed first on the same unique key (Prisma's P2002): read again, never retried in a loop. */
 export const isUniqueViolation = (e: unknown): boolean => !!e && typeof e === "object" && (e as { code?: string }).code === "P2002";
@@ -129,7 +130,9 @@ export async function whoMayBeNamed(p: {
     prisma.player.findMany({ where: { eventId: p.eventId, status: "confirmed" }, select: { id: true } }),
   ]);
   const teeSheet = stage?.teeSheet ?? "";
-  const audience = new Set(potAudience({ groupKey: p.groupKey, agreedWith: [] }, teeSheet, field.map((f) => f.id)));
+  // One name is one set of people: a game started under it is between those its games were agreed between, else the sheet's group. The desk names either.
+  const among = (agreedWith: readonly string[]) => potAudience({ groupKey: p.groupKey, agreedWith }, teeSheet, field.map((f) => f.id));
+  const audience = new Set([...among((await agreedPeopleUnder(p.eventId, p.stageId, p.groupKey)).people), ...(p.isStaff ? among([]) : [])]);
   if (p.ids.some((id) => !audience.has(id))) return NOT_IN_THIS_GAME;
   if (p.isStaff) return null;
   const session = await getSession();
