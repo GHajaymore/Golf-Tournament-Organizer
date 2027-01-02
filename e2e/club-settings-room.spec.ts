@@ -76,6 +76,9 @@ const walk = (key: string, title: string, work: (at: At) => Promise<void>) =>
     expect(errors, errors.join("\n")).toEqual([]);
   });
 
+/** A measured length to a hundredth of a pixel: Firefox gives a 64 px line as 63.99998. */
+const px = (n: number) => Math.round(n * 100) / 100;
+
 /** What takes a press at a place now, in its own words: said when a tap there did harm. */
 const standingAt = (page: Page, at: { x: number; y: number }) =>
   page.evaluate(({ x, y }) => (document.elementFromPoint(x, y)?.closest("button, a, input, select, summary, label")?.textContent ?? "").trim() || "nothing that takes a press", at);
@@ -176,7 +179,7 @@ test.describe("@redesign the Club settings room", () => {
         await page.mouse.click(spot.x, spot.y);
         await expect(staff.getByText(/^Add Zz (Ann|Ben) \(.+-(ann|ben)@example\.invalid\) as Admin\?/), "the question does not name the address").toBeVisible();
         const [asked, under] = [await presses.first().boundingBox(), await yes.boundingBox()];
-        expect(under!.y, "Yes stands under the finger that pressed Add as Admin").toBeGreaterThanOrEqual(asked!.y + asked!.height);
+        expect(px(under!.y), "Yes stands under the finger that pressed Add as Admin").toBeGreaterThanOrEqual(px(asked!.y + asked!.height));
         spot = await middleOf(yes);
       }
       await page.mouse.click(spot.x, spot.y);
@@ -427,8 +430,8 @@ test.describe("@redesign the Club settings room", () => {
     const heights = new Set<number>();
     for (let i = 0; i < 7; i++) {
       const box = await settingsLines(page).nth(i).boundingBox();
-      expect(box!.height, `line ${i + 1} is too small for a thumb`).toBeGreaterThanOrEqual(64);
-      expect(box!.x + box!.width, `line ${i + 1} runs off the phone`).toBeLessThanOrEqual(320);
+      expect(px(box!.height), `line ${i + 1} is too small for a thumb`).toBeGreaterThanOrEqual(64);
+      expect(px(box!.x + box!.width), `line ${i + 1} runs off the phone`).toBeLessThanOrEqual(320);
       heights.add(Math.round(box!.height));
     }
     expect(heights.size, `the lines are not of one height: ${[...heights].join(", ")}`).toBe(1);
