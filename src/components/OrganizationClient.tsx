@@ -164,7 +164,7 @@ export function OrganizationHeading(props: {
         The branding on the console header and printed scorecards, the look, how money works by
         default, and who has access.
       </MoreInfo>
-      {band?.reads && <p className="text-muted" style={{ margin: "8px 0 0", fontSize: 14 }}>Only an organization owner or admin can change these settings.</p>}
+      {band?.reads && <p className="text-muted" style={{ margin: "8px 0 0", fontSize: 14 }}>Only a Commissioner or Admin can change these settings.</p>}
     </div>
   );
 }

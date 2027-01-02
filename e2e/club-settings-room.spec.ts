@@ -279,7 +279,7 @@ test.describe("@redesign the Club settings room", () => {
     await rf.prisma.account.create({ data: { eventId, email: visitor.email, name: visitor.name, role: "admin" } });
     await rf.signInWith(context, baseURL, rf.sessionOf(visitor.id), eventId);
     await openClubSettings(page, "?as=visitor");
-    await expect(page.getByText("Only an organization owner or admin can change these settings."), "she is not told why nothing can be changed").toBeVisible();
+    await expect(page.getByText("Only a Commissioner or Admin can change these settings."), "she is not told why nothing can be changed").toBeVisible();
     await expect(page.locator(".page-kicker").first(), "the name an Admin saved is not on the band").toContainText(`${mark} Golf Society Heath`, { ignoreCase: true });
     const reads = await openSettingsTab(page, "Name & branding");
     await expect(reads.getByLabel("Organization name"), "somebody who is not club staff may type a new name").toBeDisabled();
