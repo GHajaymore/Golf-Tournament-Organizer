@@ -465,6 +465,7 @@ export function TeeEditor({
                 id={`${uid}-name`}
                 className="input"
                 value={draft.name}
+                disabled={pending}
                 placeholder="Blue"
                 onChange={(e) => {
                   typedBoxes.current.add("name");
@@ -478,6 +479,7 @@ export function TeeEditor({
                 id={`${uid}-for`}
                 className="input"
                 value={draft.gender}
+                disabled={pending}
                 onChange={(e) => {
                   typedBoxes.current.add("gender");
                   setDraft({ ...draft, gender: e.target.value });
@@ -495,6 +497,7 @@ export function TeeEditor({
                 className="input"
                 inputMode="decimal"
                 value={draft.courseRating}
+                disabled={pending}
                 placeholder="71.5"
                 onChange={(e) => {
                   typedBoxes.current.add("courseRating");
@@ -509,6 +512,7 @@ export function TeeEditor({
                 className="input"
                 inputMode="numeric"
                 value={draft.slopeRating}
+                disabled={pending}
                 placeholder={String(STANDARD_SLOPE)}
                 onChange={(e) => {
                   typedBoxes.current.add("slopeRating");
@@ -533,6 +537,7 @@ export function TeeEditor({
                   className="input"
                   inputMode="numeric"
                   value={draft.par}
+                  disabled={pending}
                   onChange={(e) => {
                     typedBoxes.current.add("par");
                     setDraft({ ...draft, par: e.target.value });
@@ -567,7 +572,7 @@ export function TeeEditor({
             <button type="button" className="btn btn-primary" disabled={pending} onClick={save}>
               {pending ? "Saving…" : draftQuestion ? "They're right, save" : "Save tees"}
             </button>
-            <button type="button" className="btn btn-secondary" onClick={() => setEditing(null)}>
+            <button type="button" className="btn btn-secondary" disabled={pending} onClick={() => setEditing(null)}>
               Cancel
             </button>
           </div>
