@@ -627,6 +627,68 @@ describe("a second game started under Group 3's name after the redraw", () => {
     expect(await figures(e)).toEqual({ Ann: 0, Bea: 0, Cat: 0, Dot: -500, Eve: 1500, Fay: -1000, Gus: 0 });
   });
 
+  /**
+   * EVERYBODY WHO AGREED THE GAMES UNDER THE NAME HAS LEFT, AND THE DESK STARTS ONE FOR THE GROUP OUT UNDER IT NOW (QA 92.4 (1),
+   * 2 Jan 2027). Eve and Fay agreed Group 3's birdies and have both withdrawn; the desk's sheet now has Cat, Dot and Gus out as
+   * Group 3, and the desk starts a low net at $5 under the name with the three of them in it. The money is theirs: three stakes
+   * the desk took, and nobody who has left is in it, owes for it or is owed by it.
+   *
+   * Worked by hand, not by the code's route. The card is par 72 with no tee ratings, so the course handicap is the index, and
+   * at 100% the playing handicap is the index rounded once (Rules of Handicapping 6.1 and 6.2). Net stroke play is the gross for
+   * the round less the playing handicap (Rule 3.3).
+   *   Cat  off 11.6 plays off 12: twelve 5s and six 4s are 84, net 72.
+   *   Dot  off  7.3 plays off  7: eight 5s and ten 4s are 80, net 73.
+   *   Gus  off 18.4 plays off 18: sixteen 5s and two 4s are 88, net 70, the low net (Dot's 80 is the low GROSS, and wins nothing).
+   *   Three stakes of $5 are $15, all Gus's: Gus +$10.00, Cat -$5.00, Dot -$5.00.
+   * The birdies: nobody in the field agreed them, and nobody makes a 3, so with Eve and Fay gone they hold nobody and move nothing.
+   * CONTROL, nobody has left: Eve and Fay go out as Group 2, Eve's 3 on the 1st is the only birdie, and their $5 birdies pay
+   * Eve +$5.00, Fay -$5.00; the low net is the same three stakes and the same three figures.
+   */
+  const THE_NEW_THREE = (ids: Ids, left: boolean): TeeSheet => {
+    const groups: (readonly [string, readonly Seven[]])[] = [["Group 1", ["Ann", "Bea"]], ["Group 3", ["Cat", "Dot", "Gus"]]];
+    if (!left) groups.push(["Group 2", ["Eve", "Fay"]]);
+    return sheetOf(ids, groups);
+  };
+  const fivesOn = (first: number) => LEVEL.map((s, i) => (i < first ? 5 : s));
+  /** The desk's new Group 3 and its low net, what Gus's own Money says of it before a card is in, and then every card in and the round closed: what each of the seven has won or lost. */
+  const theNewThreePlay = async (left: boolean) => {
+    const { e, ids, stageId } = await redrawn();
+    for (const [w, index] of [["Cat", 11.6], ["Dot", 7.3], ["Gus", 18.4]] as const) await prisma.player.update({ where: { id: ids[w] }, data: { handicap: index } });
+    if (left) await prisma.player.updateMany({ where: { id: { in: [ids.Eve, ids.Fay] } }, data: { status: "withdrawn" } });
+    await signIn(e.eventId, SECRETARY);
+    expect(await saveTeeSheet(stageId, THE_NEW_THREE(ids, left), false, await savedAtOf(stageId)), "fixture: the desk's sheet with the new Group 3 was refused").toMatchObject({ ok: true });
+    const said = await lowNet(stageId, [ids.Cat, ids.Dot, ids.Gus]);
+    jar.clear();
+    expect(await theLowNet(stageId), "the desk starts a game for the group out under the name now, whoever agreed the games before it").toEqual({
+      buyInCents: 500, staked: [ids.Cat, ids.Dot, ids.Gus].sort(),
+    });
+    expect(said).toMatchObject({ ok: true });
+
+    const line = (await moneyFor(e.eventId, e.email("Gus"))).sideGames.find((g) => g.kind === "low-net");
+    expect(line && { pot: line.potCents, in: line.entrants, gusIsIn: line.youIn }, "Gus's own Money says the three stakes the desk took").toEqual({ pot: 1500, in: 3, gusIsIn: true });
+
+    const cards: Partial<Record<Seven, (number | null)[]>> = { Ann: LEVEL, Bea: LEVEL, Cat: fivesOn(12), Dot: fivesOn(8), Gus: fivesOn(16) };
+    // Somebody who left before the round hands in no card.
+    if (!left) {
+      cards.Eve = LEVEL.map((s, i) => (i === 0 ? 3 : s));
+      cards.Fay = LEVEL;
+    }
+    for (const w of SEVEN) {
+      const strokes = cards[w];
+      if (strokes) await e.card(stageId, ids[w], strokes);
+    }
+    await prisma.stage.update({ where: { id: stageId }, data: { closedAt: new Date() } });
+    return figures(e);
+  };
+
+  it("Eve and Fay, who agreed Group 3's birdies, have both withdrawn, and the desk starts a low net for Cat, Dot and Gus, out under the name now: three stakes on Gus's Money, and it settles Gus +$10.00, Cat -$5.00, Dot -$5.00, nobody else", async () => {
+    expect(await theNewThreePlay(true)).toEqual({ Ann: 0, Bea: 0, Cat: -500, Dot: -500, Eve: 0, Fay: 0, Gus: 1000 });
+  });
+
+  it("CONTROL: nobody has left, and the desk starts the same low net for Cat, Dot and Gus: the same three figures, and the birdies are still Eve's and Fay's, Eve +$5.00, Fay -$5.00", async () => {
+    expect(await theNewThreePlay(false)).toEqual({ Ann: 0, Bea: 0, Cat: -500, Dot: -500, Eve: 500, Fay: -500, Gus: 1000 });
+  });
+
   it("CONTROL: Eve names Gus, who neither agreed the birdies nor is in the group: not started, and Gus has no stake in anything", async () => {
     const { e, ids, stageId } = await redrawn();
     await signIn(e.eventId, e.email("Eve"));
