@@ -412,6 +412,8 @@ export const FULL_ONLY = [
   // scored late keeps its day; D19-LAST-ADMIN the only Admin of a club with no Commissioner is kept (plans, play, club staff: shared ground).
   "e2e/a-free-event-names-its-closing-day.spec.ts",
   "e2e/a-casual-round-scored-late-keeps-its-day.spec.ts",
+  // QA 96.3 (2 Jan 2027): is a casual round's host offered the press that ends it? The walk, its control on a tournament round, and the typed addresses.
+  "e2e/a-casual-round-stopped-early-can-be-finished.spec.ts",
   "e2e/a-clubs-last-admin-is-kept.spec.ts",
   // J39/J40 PR 1: a guest takes full part by a personal player link, no email and no app (access and sign-in: shared ground).
   "e2e/a-guest-takes-full-part.spec.ts",
