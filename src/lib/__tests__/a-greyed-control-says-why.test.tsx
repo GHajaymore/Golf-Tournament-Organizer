@@ -306,6 +306,8 @@ describe("a waiting guest's Approve: grey for the figure in the box, and the lin
         rows={[{ id: "g1", name: "zz-Robin Vale", askedAt: "08:12", invitedBy: "zz-Corin", declared: inTheBox, sameNameAs: "" }]}
         netEvent={netEvent}
         doors={{ approve: null, withdraw: null }}
+        moved={undefined}
+        onApproved={() => {}}
       />,
     );
   const approve = (html: string) => controls(html).filter((c) => c.tag === "button" && /btn-primary/.test(c.attrs));
