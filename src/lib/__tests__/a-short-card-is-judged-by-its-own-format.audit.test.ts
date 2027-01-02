@@ -215,11 +215,20 @@ describe("the week sheet's This week: a closed week of stroke play places only c
       thru: r.thru,
     }));
 
-  it("THE CONTROL: with the week open the short card is on the sheet, thru 12, with a place", async () => {
+  /**
+   * This row held that the open week PLACED the short card (so the closed row's "no place" was the close's doing).
+   * That place was the fault of old draft #1493: twelve holes in 48 read "1st" above a finished 72, on the raw
+   * total. Since 2 Jan 2027 an open week places only the cards that are in. What the row still protects: while
+   * the week is open the short card is ON the sheet, thru 12, and the two finished cards are placed as they
+   * will be once it is closed. By hand: P eighteen pars 72, Q three bogeys 75, S twelve pars 48 and six to play.
+   */
+  it("THE CONTROL: with the week open the short card is on the sheet, thru 12, beneath the cards that are in and with no place", async () => {
     await close(week, false);
-    const s = (await thisWeek()).find((r) => r.who === "S")!;
-    expect(s.thru).toBe(12);
-    expect(s.position, "a card still in play has no place on an open week").not.toBeNull();
+    expect(await thisWeek()).toEqual([
+      { who: "P", position: 1, gross: 72, thru: 18 },
+      { who: "Q", position: 2, gross: 75, thru: 18 },
+      { who: "S", position: null, gross: 48, thru: 12 },
+    ]);
   });
 
   it("once the week is closed: 72 is first, 75 second, and the twelve holes are listed beneath without a place", async () => {
