@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Icon } from "../Icon";
 
 /**
  * ONE SECTION OF TEE TIMES & DRAW (R9a, moved to the kit by G1). On a phone only two sections are open, the one marked Needs you
@@ -12,7 +13,8 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
  * 48px or more; it is the section's heading, and the `id` is the anchor the round's needs link to.
  *
  * WITH `arrives` THE CALLER SAYS IT ONCE, for a phone and a desk alike: shut or open as the page opens, and only a press changes it
- * after that, whatever the next answer is. Its line is then two lines of one height, whatever they come to say.
+ * after that, whatever the next answer is. Its line is then two lines of one height, whatever they come to say, with the mark of a
+ * line that opens (the one `room/Customise` wears) at its end.
  */
 const PHONE = "(max-width: 767px)";
 
@@ -49,7 +51,20 @@ export function SectionFold({
     setReady(true);
   }, [openOnPhone, arrives]);
   const bodyId = `${id}-body`;
-  const line: CSSProperties = arrives ? { flexBasis: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } : { overflowWrap: "anywhere" };
+  const line: CSSProperties = arrives ? { display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } : { overflowWrap: "anywhere" };
+  const words = (
+    <>
+      <span style={{ fontWeight: 600, minWidth: 0, ...line }}>{title}</span>
+      {needsYou && (
+        <span style={{ fontSize: "0.8125rem", color: "var(--color-warning)", border: "1px solid var(--color-warning)", borderRadius: 999, padding: "1px 8px" }}>
+          Needs you
+        </span>
+      )}
+      <span className="text-muted" style={{ fontSize: "0.8125rem", minWidth: 0, ...line }}>
+        {state}
+      </span>
+    </>
+  );
   return (
     <section id={id} data-section={id} data-needs-you={needsYou ? "true" : "false"} style={{ minWidth: 0, scrollMarginTop: 80, marginTop: 16 }}>
       <button
@@ -64,7 +79,7 @@ export function SectionFold({
           width: "100%",
           minHeight: 48,
           minWidth: 0,
-          flexWrap: "wrap",
+          flexWrap: arrives ? "nowrap" : "wrap",
           alignItems: "center",
           justifyContent: "flex-start",
           gap: "2px 12px",
@@ -74,15 +89,8 @@ export function SectionFold({
           color: "var(--color-text)",
         }}
       >
-        <span style={{ fontWeight: 600, minWidth: 0, ...line }}>{title}</span>
-        {needsYou && (
-          <span style={{ fontSize: "0.8125rem", color: "var(--color-warning)", border: "1px solid var(--color-warning)", borderRadius: 999, padding: "1px 8px" }}>
-            Needs you
-          </span>
-        )}
-        <span className="text-muted" style={{ fontSize: "0.8125rem", minWidth: 0, ...line }}>
-          {state}
-        </span>
+        {arrives ? <span style={{ flex: 1, minWidth: 0 }}>{words}</span> : words}
+        {arrives && <Icon name={open ? "caret-up" : "caret-down"} />}
       </button>
       <div id={bodyId} hidden={!open} style={{ minWidth: 0, paddingTop: 12 }}>
         {children}
