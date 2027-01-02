@@ -228,7 +228,11 @@ describe("the player's new look: what comes to stand where a press was takes no 
     expect(play).toContain("const frame = playerFrameShown(`?stepper=${stepper}&build=${build}`);");
     expect(play).toMatch(/stage="card"\s+frame=\{frame\}/);
     expect(play).toMatch(/stage="score"\s+frame=\{frame\}/);
-    expect(readSource("src/app/(player)/me/card/page.tsx")).toMatch(/frame=\{await searchParams\.then\(\(q\) => playerFrameShown\(`\?stepper=\$\{q\.stepper\}&build=\$\{q\.build\}`\)\)\}/);
+    const mine = readSource("src/app/(player)/me/card/page.tsx");
+    expect(mine).toContain("const frame = playerFrameShown(`?stepper=${stepper}&build=${build}`);");
+    expect(mine).toMatch(/await myCard\(\{[^}]*\bframe\b/);
+    expect(mine).toMatch(/^async function myCard\(\{[^}]*\bframe\b[^}]*\}: \{[^}]*\bframe: boolean;/m);
+    expect(mine).toMatch(/<PlayerCard\b[\s\S]*?\n\s+frame=\{frame\}/);
     expect(readSource("src/app/(player)/layout.tsx")).toContain("guest ? <GuestForget frame={frame} /> : <PlayerSignOut name={session.name} frame={frame} />");
   });
 });
