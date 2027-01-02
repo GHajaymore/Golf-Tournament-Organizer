@@ -448,6 +448,10 @@ describe("CONTROL: what is not a score of the game's own people leaves it with i
  * Group 1's game at $5. Ann, Bea and Cat have paid; Dot, of the group, has not. Cat leaves before anybody has a score and hands
  * in no card. Dot then asks in and Bea marks her paid: four stakes of $5 are $20. Dot's 3 on the 1st is the low net and the
  * only skin won, so Dot is +$15.00 and Ann, Bea and Cat are -$5.00 each (`AT_5`).
+ *
+ * It is asked of every player, one who has paid in as much as one who has not (Golf: "paid in or not"): Bea's press is answered
+ * as Dot's is. The answer is one sentence that names who has left; it is not the sentence of a game that has started. The door is
+ * asked before the figure, so a Save of the same $5 is answered in the same words, and nothing moves.
  */
 describe("a stake stands once somebody who paid it has left the field", () => {
   const LEFT = ["withdrawn", "disqualified"] as const;
@@ -458,10 +462,17 @@ describe("a stake stands once somebody who paid it has left the field", () => {
     for (const w of EIGHT) if (w !== gone) await d.card(w, LEVEL.map((par, i) => (i + 1 === threes[w] ? 3 : par)));
     await prisma.stage.update({ where: { id: d.stageId }, data: { closedAt: new Date() } });
   };
-  /** A refusal in words, with the stake the club holds beside it so the box goes back to it. Never a thrown error. */
+  /** The one answer while a leaver's stake is in the game: a sentence that names who has left. Never a thrown error. */
+  const saysWhoLeft = (said: Answer, gone: Eight, why: string) => {
+    expect(said.ok, why).toBe(false);
+    expect(said.error ?? "", `${why}: the sentence names who has left`).toContain(gone);
+    expect(said.error ?? "", `${why}: the sentence says she has left`).toMatch(/\bleft\b/);
+    expect(said.error, "a game that has started is another sentence").not.toBe(STAKE_IS_SETTLED);
+  };
+  /** That answer, with the stake the club holds beside it so the box goes back to it. */
   const refusedAt5 = (said: Answer & { changed?: unknown }, why: string) => {
+    saysWhoLeft(said, "Cat", why);
     expect(said, why).toMatchObject({ ok: false, changed: { buyInCents: 500, stakeNote: "" } });
-    expect((said.error ?? "").trim().length, "the refusal is said in words").toBeGreaterThan(0);
   };
   /** Dot asks in and Bea marks her paid; the round is played without Cat; four stakes of $5. */
   const fourAtFive = async (d: Day, game: Game) => {
@@ -486,6 +497,41 @@ describe("a stake stands once somebody who paid it has left the field", () => {
     },
   );
 
+  it.each(TICK_LISTS)("%s: Cat has paid $5 and withdrawn; Bea, who has paid in too, types $20, it is still $5, and four stakes of $5 settle", async (_title, game) => {
+    const d = await day();
+    await game.open(d, THREE);
+    await leaves(d, "Cat");
+    await d.as("Bea");
+    refusedAt5(await game.stake(d, 2000), "a stake stands once somebody who paid it has left the field, whoever of its players types");
+    expect(await game.now(d)).toEqual(asOpened(game, THREE));
+    await fourAtFive(d, game);
+  });
+
+  it("a group's skins: the desk saves the sheet without Cat, who has paid and withdrawn; Bea, who has paid in, types $20, it is still $5, and four stakes of $5 settle", async () => {
+    const d = await day();
+    await SKINS.open(d, THREE);
+    await leaves(d, "Cat");
+    await d.asDesk();
+    const without = sheetOf(d.id, [["Ann", "Bea", "Dot"], ["Eve", "Fay", "Gus", "Hal"]]);
+    expect(await saveTeeSheet(d.stageId, without, false, SAVED_AT), "fixture: the desk's sheet without Cat").toMatchObject(TAKEN);
+    await d.as("Bea");
+    refusedAt5(await SKINS.stake(d, 2000), "a stake stands once somebody who paid it has left the field, off the sheet or on it");
+    expect(await SKINS.now(d)).toEqual(asOpened(SKINS, THREE));
+    await fourAtFive(d, SKINS);
+  });
+
+  // The door is asked before the figure, so it cannot tell a Save that changes no price from one that does. It gives the one
+  // answer it gives a new price, in words, and nothing moves (QA, 2 Jan 2027). The screens send nothing where nothing was typed.
+  it.each(TICK_LISTS)("%s: Cat has paid and withdrawn; Dot saves the same $5, is told in the same words who has left, and nothing is changed", async (_title, game) => {
+    const d = await day();
+    await game.open(d, THREE);
+    await leaves(d, "Cat");
+    await d.as("Dot");
+    refusedAt5(await game.stake(d, 500), "a Save of the same price is answered as a new price is while a leaver's stake is in the game");
+    expect(await game.now(d)).toEqual(asOpened(game, THREE));
+    await fourAtFive(d, game);
+  });
+
   it("a group's low net, ticked in: the desk saves the sheet without Cat, who has withdrawn; Dot types $20 and it is still $5", async () => {
     const d = await day();
     await TICKED.open(d, THREE);
@@ -506,8 +552,7 @@ describe("a stake stands once somebody who paid it has left the field", () => {
     await d.as("Dot");
     const said = await SKINS.remove(d);
     expect(await SKINS.now(d), "a game stands while a stake of somebody who has left is in it").toEqual(asOpened(SKINS, THREE));
-    expect(said.ok).toBe(false);
-    expect((said.error ?? "").trim().length, "the refusal is said in words").toBeGreaterThan(0);
+    saysWhoLeft(said, "Cat", "a game stands while a stake of somebody who has left is in it");
     await fourAtFive(d, SKINS);
   });
 
@@ -519,7 +564,7 @@ describe("a stake stands once somebody who paid it has left the field", () => {
     expect(await SKINS.now(d)).toBeNull();
     const record = await prisma.auditLog.findMany({ where: { eventId: d.e.eventId, action: "skins.pot.remove" }, select: { detail: true } });
     expect(record).toHaveLength(1);
-    expect(record[0].detail, "the record of a game taken off says how many had paid into it").toMatch(/\b(2|two)\b/i);
+    expect(record[0].detail, "the record of a game taken off says how many had paid into it").toContain("2 had paid in");
   });
 });
 
@@ -582,18 +627,6 @@ describe("CONTROL: somebody has left, and the game is still its players' where n
     expect(await game.tickIn(d, FOUR)).toEqual(TAKEN);
     await finishWithout(d, "Cat", { Dot: 1 });
     expect({ now: await game.now(d), money: await d.money() }).toEqual({ now: asOpened(game), money: AT_5 });
-  });
-
-  // The door is asked before the figure, so it cannot tell a Save that changes no price from one that does: it may answer either
-  // in words or with Saved. What is kept either way is that nothing moves.
-  it.each(TICK_LISTS)("%s: Cat has paid and withdrawn; Dot saves the same $5, and nothing is changed", async (_title, game) => {
-    const d = await day();
-    await game.open(d, THREE);
-    await leaves(d, "Cat");
-    await d.as("Dot");
-    const said = await game.stake(d, 500);
-    expect(said.ok || (said.error ?? "").trim().length > 0, "an answer in words").toBe(true);
-    expect(await game.now(d)).toEqual(asOpened(game, THREE));
   });
 
   it("a group's low net, ticked in: Cat has paid and withdrawn; Dot presses Remove, and the game stands with the three stakes in it", async () => {

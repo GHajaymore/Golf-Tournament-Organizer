@@ -50,7 +50,7 @@ vi.mock("@/lib/services/push", async (importOriginal) => ({
 import { createSession, setActiveEvent } from "@/lib/auth";
 import { renameBet } from "@/app/actions/bet-name";
 import { saveTeeSheet } from "@/app/actions/tee-sheet";
-import { removeSideGame, saveSideGame, setSideGameEntrants } from "@/app/actions/side-games";
+import { confirmSideGameEntry, removeSideGame, requestSideGameEntry, saveSideGame, setSideGameEntrants } from "@/app/actions/side-games";
 import { confirmSkinsEntry, removeSkinsPot, requestSkinsEntry, saveSkinsPot, setSkinsEntrants } from "@/app/actions/skins";
 import { moneyFor } from "@/lib/services/expenses";
 import { gamesShownTo } from "@/lib/services/money-shown";
@@ -504,6 +504,84 @@ describe("a second game started under Group 3's name after the redraw", () => {
     expect(await figures(e)).toEqual({ Ann: 0, Bea: 0, Cat: 0, Dot: 0, Eve: 700, Fay: -700, Gus: 0 });
   });
 
+  /**
+   * THE GAME SO STARTED IS WRITTEN DOWN AS ITS PEOPLE'S (QA, 2 Jan 2027). A game with nobody written on it takes the sheet's
+   * people the next time a sheet is saved over the group, and after the redraw those are Eve and Dot: Dot, whom the start would
+   * not take, would be written down as having agreed it. So the desk draws Gus into Group 3 as well, and the low net is still
+   * Eve's and Fay's, whoever of them started it and whoever was named in it.
+   *   Eve's 3 on the 1st is the only birdie and the low net. Birdies ($5, Eve and Fay): Eve +$5.00, Fay -$5.00.
+   *   Low net with Eve alone in it: her own $5 back, nothing moves. Together Eve +$5.00, Fay -$5.00.
+   *   Low net with Eve and Fay in it ($10): Eve +$5.00, Fay -$5.00. Together Eve +$10.00, Fay -$10.00.
+   */
+  const DRAWN_AGAIN = (ids: Ids) => sheetOf(ids, [["Group 1", ["Ann", "Bea"]], ["Group 2", ["Cat", "Fay"]], ["Group 3", ["Eve", "Dot", "Gus"]]]);
+  const savedAtOf = async (stageId: string) => {
+    const { teeSheet } = await prisma.stage.findUniqueOrThrow({ where: { id: stageId }, select: { teeSheet: true } });
+    return (JSON.parse(teeSheet ?? "{}") as { savedAt?: string }).savedAt ?? "";
+  };
+  const theLowNetAsRead = async (stageId: string) => {
+    const row = await prisma.sideGame.findFirstOrThrow({
+      where: { stageId, kind: "low-net", groupKey: "Group 3" },
+      select: { groupKey: true, entryMode: true, agreedWith: true, entrants: { select: { playerId: true } } },
+    });
+    return { groupKey: row.groupKey, entryMode: row.entryMode, agreedWith: row.agreedWith, entrantIds: row.entrants.map((r) => r.playerId) };
+  };
+  const SECOND_SHEET: ReadonlyArray<readonly [string, Seven, readonly Seven[], number]> = [
+    ["Eve starts a low net with herself alone in it", "Eve", ["Eve"], 500],
+    ["Fay, drawn out of the group, starts a low net naming Eve and herself", "Fay", ["Eve", "Fay"], 1000],
+  ];
+  it.each(SECOND_SHEET)("%s, and the desk then draws Gus into Group 3 as well: the game is still Eve's and Fay's, and Dot and Gus are not shown it", async (_title, starter, named, eveWins) => {
+    const { e, ids, stageId } = await redrawn();
+    await signIn(e.eventId, e.email(starter));
+    expect(await lowNet(stageId, named.map((w) => ids[w])), "the game was not started").toMatchObject({ ok: true });
+    await signIn(e.eventId, SECRETARY);
+    expect(await saveTeeSheet(stageId, DRAWN_AGAIN(ids), false, await savedAtOf(stageId)), "fixture: the desk's second redraw was refused").toMatchObject({ ok: true });
+    jar.clear();
+
+    const game = await theLowNetAsRead(stageId);
+    expect([...game.agreedWith].sort(), "a game started under a group's name is written down as agreed between the people the name's games were agreed between").toEqual([ids.Eve, ids.Fay].sort());
+    const shown = {} as Record<"Dot" | "Gus" | "Eve" | "Fay", boolean>;
+    for (const w of ["Dot", "Gus", "Eve", "Fay"] as const) shown[w] = await shownTo(e, w, stageId, game);
+    expect(shown).toEqual({ Dot: false, Gus: false, Eve: true, Fay: true });
+    await signIn(e.eventId, e.email("Dot"));
+    expect(await saveSideGame(stageId, "low-net", 600, "Group 3", undefined, seenAt(500))).toMatchObject({ ok: false });
+    expect(await theLowNet(stageId)).toEqual({ buyInCents: 500, staked: named.map((w) => ids[w]).sort() });
+
+    for (const w of SEVEN) await e.card(stageId, ids[w], w === "Eve" ? LEVEL.map((s, i) => (i === 0 ? 3 : s)) : LEVEL);
+    await prisma.stage.update({ where: { id: stageId }, data: { closedAt: new Date() } });
+    expect(await figures(e)).toEqual({ Ann: 0, Bea: 0, Cat: 0, Dot: 0, Eve: eveWins, Fay: -eveWins, Gus: 0 });
+  });
+
+  /**
+   * THE DESK STARTS ONE FOR THE AGREED PEOPLE AND THE SHEET'S GROUP (QA, 2 Jan 2027: the same rule as the desk's tick list).
+   * Somebody drawn into the group since is the desk's to name, as she is the desk's to tick in; somebody in neither is nobody's.
+   *   The desk names Eve, Fay and Dot in a low net at $5: three stakes, $15, all Eve's (71 to their 72s). Eve +$10.00, Fay and
+   *   Dot -$5.00. With the birdies (Eve +$5.00, Fay -$5.00): Eve +$15.00, Fay -$10.00, Dot -$5.00.
+   */
+  it("CONTROL: the desk starts a low net under the name with Eve and Dot, drawn in since: started at $5 with the two of them in it; with Gus, in neither, it is not", async () => {
+    const { e, ids, stageId } = await redrawn();
+    await signIn(e.eventId, SECRETARY);
+    inWords(await lowNet(stageId, [ids.Eve, ids.Gus]));
+    expect(await theLowNet(stageId)).toBeNull();
+    const said = await lowNet(stageId, [ids.Eve, ids.Dot]);
+    expect(await theLowNet(stageId), "the desk names somebody drawn into the group since in a game it starts under the name").toEqual({
+      buyInCents: 500, staked: [ids.Dot, ids.Eve].sort(),
+    });
+    expect(said).toMatchObject({ ok: true });
+  });
+
+  it("the desk starts a low net under the name with Eve, Fay, who agreed the birdies, and Dot, drawn in since: started, and it settles Eve +$15.00, Fay -$10.00, Dot -$5.00 with the birdies", async () => {
+    const { e, ids, stageId } = await redrawn();
+    await signIn(e.eventId, SECRETARY);
+    const said = await lowNet(stageId, [ids.Eve, ids.Fay, ids.Dot]);
+    expect(await theLowNet(stageId), "the desk names the people who agreed the games under the name and the sheet's group").toEqual({
+      buyInCents: 500, staked: [ids.Dot, ids.Eve, ids.Fay].sort(),
+    });
+    expect(said).toMatchObject({ ok: true });
+    for (const w of SEVEN) await e.card(stageId, ids[w], w === "Eve" ? LEVEL.map((s, i) => (i === 0 ? 3 : s)) : LEVEL);
+    await prisma.stage.update({ where: { id: stageId }, data: { closedAt: new Date() } });
+    expect(await figures(e)).toEqual({ Ann: 0, Bea: 0, Cat: 0, Dot: -500, Eve: 1500, Fay: -1000, Gus: 0 });
+  });
+
   it("CONTROL: Eve names Gus, who neither agreed the birdies nor is in the group: not started, and Gus has no stake in anything", async () => {
     const { e, ids, stageId } = await redrawn();
     await signIn(e.eventId, e.email("Eve"));
@@ -577,6 +655,64 @@ describe("Eve, drawn into Group 1 in Dot's place before play, and the group's sk
     expect(await figures(e)).toEqual({ Ann: 1500, Bea: -500, Cat: -500, Dot: 0, Eve: -500, Fay: 0, Gus: 0 });
   });
 
+  // The desk is free until the tournament is completed (Golf, 30 Dec 2026 and 1 Jan 2027; QA, 2 Jan 2027: one rule for the desk,
+  // not two). Bea's 4 on the 1st is the group's first score, and the desk still ticks Eve in. The money is the row's above.
+  it("the desk ticks Eve in once Bea has a score on the 1st: taken, five stakes; Dot's is then marked not paid, and four stakes of $5 settle Ann +$15.00", async () => {
+    const { e, ids, stageId, potId, four } = await drawnIn();
+    const beas = await e.card(stageId, ids.Bea, [4, ...new Array<number | null>(17).fill(null)]);
+    await signIn(e.eventId, SECRETARY);
+    const said = await tick(stageId, [...four, ids.Eve]);
+    expect((await thePot(potId)).staked, "the desk puts somebody drawn into the group into its skins game after its first score too").toEqual([...four, ids.Eve].sort());
+    expect(said).toMatchObject({ ok: true });
+    expect(await confirmSkinsEntry(stageId, false, "full", GROUP, ids.Dot, false), "a stake handed back is the desk's to record").toMatchObject({ ok: true });
+    expect((await thePot(potId)).staked).toEqual([ids.Ann, ids.Bea, ids.Cat, ids.Eve].sort());
+    await prisma.scorecard.update({ where: { id: beas.id }, data: { strokes: JSON.stringify(LEVEL) } });
+    for (const w of SEVEN) if (w !== "Dot" && w !== "Bea") await e.card(stageId, ids[w], w === "Ann" ? LEVEL.map((s, i) => (i === 0 ? 3 : s)) : LEVEL);
+    await prisma.stage.update({ where: { id: stageId }, data: { closedAt: new Date() } });
+    expect(await figures(e)).toEqual({ Ann: 1500, Bea: -500, Cat: -500, Dot: 0, Eve: -500, Fay: 0, Gus: 0 });
+  });
+
+  /**
+   * THE SAME AT THE TICK LIST OF A SIDE GAME (Golf, 8 Dec 2026, rule 2: somebody drawn in afterwards is out until ticked in; QA,
+   * 2 Jan 2027). Group 1's low net at $5, agreed between Ann, Bea, Cat and Dot and paid by all four; Dot withdraws and Eve is
+   * drawn in. The desk ticks Eve in and marks Dot not paid: four stakes, $20. Ann's 3 on the 1st is the low net (71 to 72s).
+   *   Ann +$15.00; Bea, Cat and Eve -$5.00 each; Dot, Fay and Gus nothing.
+   */
+  const lowNetDrawnIn = async () => {
+    const made = await sevenOn(WITH_EVE);
+    const { e, ids, stageId } = made;
+    const four = [ids.Ann, ids.Bea, ids.Cat, ids.Dot];
+    const gameId = await e.game(stageId, "low-net", { buyInCents: 500, groupKey: GROUP, entryMode: "opt-in", agreedWith: four });
+    await prisma.sideGameEntry.createMany({ data: four.map((playerId) => ({ sideGameId: gameId, playerId, confirmed: true })) });
+    await prisma.player.update({ where: { id: ids.Dot }, data: { status: "withdrawn" } });
+    const staked = async () =>
+      (await prisma.sideGameEntry.findMany({ where: { sideGameId: gameId, confirmed: true, excluded: false }, select: { playerId: true } })).map((r) => r.playerId).sort();
+    return { ...made, gameId, four, staked };
+  };
+
+  it("the group's low net, ticked in: the desk ticks Eve in: taken, five stakes; Dot's is then marked not paid, and four stakes of $5 settle Ann +$15.00", async () => {
+    const { e, ids, stageId, gameId, four, staked } = await lowNetDrawnIn();
+    await signIn(e.eventId, SECRETARY);
+    const said = await setSideGameEntrants(gameId, [...four, ids.Eve]);
+    expect(await staked(), "the desk puts somebody drawn into the group before play into its side game").toEqual([...four, ids.Eve].sort());
+    expect(said).toMatchObject({ ok: true });
+    expect(await confirmSideGameEntry(gameId, ids.Dot, false), "a stake handed back is always taken").toMatchObject({ ok: true });
+    expect(await staked()).toEqual([ids.Ann, ids.Bea, ids.Cat, ids.Eve].sort());
+    for (const w of SEVEN) if (w !== "Dot") await e.card(stageId, ids[w], w === "Ann" ? LEVEL.map((s, i) => (i === 0 ? 3 : s)) : LEVEL);
+    await prisma.stage.update({ where: { id: stageId }, data: { closedAt: new Date() } });
+    expect(await figures(e)).toEqual({ Ann: 1500, Bea: -500, Cat: -500, Dot: 0, Eve: -500, Fay: 0, Gus: 0 });
+  });
+
+  it("CONTROL: the group's low net, ticked in: Ann ticks Eve in, and the desk ticks Gus of Group 2 in: neither is taken, and the four stakes stand", async () => {
+    const { e, ids, gameId, four, staked } = await lowNetDrawnIn();
+    await signIn(e.eventId, e.email("Ann"));
+    expect(await setSideGameEntrants(gameId, [...four, ids.Eve])).toMatchObject({ ok: false, error: expect.stringMatching(/[a-z]/i) });
+    expect(await staked()).toEqual([...four].sort());
+    await signIn(e.eventId, SECRETARY);
+    expect(await setSideGameEntrants(gameId, [...four, ids.Gus])).toMatchObject({ ok: false });
+    expect(await staked()).toEqual([...four].sort());
+  });
+
   it("CONTROL: Ann, one of the group, ticks Eve in: not taken, in words, and the four stakes stand", async () => {
     const { e, ids, stageId, potId, four } = await drawnIn();
     await signIn(e.eventId, e.email("Ann"));
@@ -615,7 +751,11 @@ describe("Eve, drawn into Group 1 in Dot's place before play, and the group's sk
  *
  * A group's skins game is for the group playing it: its players mark paid only somebody of the group. The name is what says
  * which group that is. So while a name put down by somebody since drawn out of the group is still on the game, its players do
- * not give it a name of their own; the desk may, and the ask can be taken off first.
+ * not give it a name of their own; the desk may. The way out is hers: she takes her own name off herself, wherever she tees off
+ * now, and the game is then its players' to name. Nobody is told to ask somebody else for what is hers.
+ *
+ * "No longer in the group" is asked of the people that game's own doors go by: those it was agreed between, else the sheet's.
+ * A side game written down with Eve among its people is hers still, so her name on it holds nothing up.
  *
  * Group 1 is Ann, Bea, Cat and Eve, with gross skins at $5 that Ann and Bea have paid into. Eve puts her name down. The desk then
  * draws Eve out to Group 2 and Dot in. Eve has paid nothing and is in nothing: two stakes, $10. Ann's 3 on the 1st is the only
@@ -655,6 +795,57 @@ describe("Group 1's skins game, with a name put down by Eve before she was drawn
     expect(said).toMatchObject({ ok: false, error: expect.stringMatching(/[a-z]/i) });
     expect(await confirmSkinsEntry(stageId, false, "full", "Group 1", ids.Eve, true), "a group's players mark paid only somebody of the group").toMatchObject({ ok: false });
     expect(await thePot(potId)).toEqual({ buyInCents: 500, staked: [ids.Ann, ids.Bea].sort(), asked: [ids.Eve] });
+    for (const w of SEVEN) await e.card(stageId, ids[w], w === "Ann" ? LEVEL.map((s, i) => (i === 0 ? 3 : s)) : LEVEL);
+    await prisma.stage.update({ where: { id: stageId }, data: { closedAt: new Date() } });
+    expect(await figures(e)).toEqual({ Ann: 500, Bea: -500, Cat: 0, Dot: 0, Eve: 0, Fay: 0, Gus: 0 });
+  });
+
+  it("Eve, drawn out of the group, takes her own name off herself: taken; and Ann's rename is then taken, with the two stakes under the new name", async () => {
+    const { e, ids, stageId, potId } = await drawnOut("Eve");
+    await signIn(e.eventId, e.email("Eve"));
+    const said = await requestSkinsEntry(stageId, false, "full", "Group 1", false);
+    expect((await thePot(potId)).asked, "a name put down is its owner's to take off, wherever she tees off now").toEqual([]);
+    expect(said).toMatchObject({ ok: true });
+    await signIn(e.eventId, e.email("Ann"));
+    expect(await renameBet(stageId, "Group 1", OWN_NAME)).toEqual({ ok: true });
+    expect(await nameOf(potId)).toBe(OWN_NAME);
+    expect(await thePot(potId)).toEqual({ buyInCents: 500, staked: [ids.Ann, ids.Bea].sort(), asked: [] });
+  });
+
+  /**
+   * Group 1's low net at $5, ticked in, with Ann's and Bea's stakes and Eve's name put down. The redraw writes it down as agreed
+   * between Ann, Bea, Cat and Eve, the group as it was. Eve is one of its people, so her name on it is no ask from outside: Ann's
+   * rename is taken. Two stakes, $10; Ann's 3 on the 1st is the low net. Ann +$5.00, Bea -$5.00, nobody else.
+   */
+  it("CONTROL: a low net agreed with Eve among its people, her name put down on it: Ann's rename is taken, and the two stakes settle Ann +$5.00", async () => {
+    const { e, ids, stageId } = await sevenOn(BEFORE);
+    const gameId = await e.game(stageId, "low-net", { buyInCents: 500, groupKey: "Group 1", entryMode: "opt-in" });
+    await prisma.sideGameEntry.createMany({ data: [ids.Ann, ids.Bea].map((playerId) => ({ sideGameId: gameId, playerId, confirmed: true })) });
+    await signIn(e.eventId, e.email("Eve"));
+    expect(await requestSideGameEntry(gameId, true), "fixture: Eve puts her name down").toMatchObject({ ok: true });
+    await signIn(e.eventId, SECRETARY);
+    expect(await saveTeeSheet(stageId, AFTER(ids), false, BEFORE(ids).savedAt), "fixture: the desk's redraw was refused").toMatchObject({ ok: true });
+    const asRead = async () => {
+      const row = await prisma.sideGame.findUniqueOrThrow({ where: { id: gameId }, select: { groupKey: true, agreedWith: true, entrants: { select: { playerId: true, confirmed: true } } } });
+      return {
+        name: row.groupKey,
+        agreed: [...row.agreedWith].sort(),
+        staked: row.entrants.filter((r) => r.confirmed).map((r) => r.playerId).sort(),
+        asked: row.entrants.filter((r) => !r.confirmed).map((r) => r.playerId),
+      };
+    };
+    const before = await asRead();
+    expect(before, "fixture: the redraw kept the game with the four it was agreed between, and Eve's name is put down").toEqual({
+      name: "Group 1", agreed: [ids.Ann, ids.Bea, ids.Cat, ids.Eve].sort(), staked: [ids.Ann, ids.Bea].sort(), asked: [ids.Eve],
+    });
+
+    await signIn(e.eventId, e.email("Ann"));
+    const said = await renameBet(stageId, "Group 1", OWN_NAME);
+    const after = await asRead();
+    expect({ name: after.name, staked: after.staked, asked: after.asked }, "a name put down by one of the game's own people holds no rename up").toEqual({
+      name: OWN_NAME, staked: before.staked, asked: [ids.Eve],
+    });
+    expect(said).toEqual({ ok: true });
     for (const w of SEVEN) await e.card(stageId, ids[w], w === "Ann" ? LEVEL.map((s, i) => (i === 0 ? 3 : s)) : LEVEL);
     await prisma.stage.update({ where: { id: stageId }, data: { closedAt: new Date() } });
     expect(await figures(e)).toEqual({ Ann: 500, Bea: -500, Cat: 0, Dot: 0, Eve: 0, Fay: 0, Gus: 0 });

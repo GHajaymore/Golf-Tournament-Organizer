@@ -596,11 +596,13 @@ describe("CONTROL: what stays as it is", () => {
  *   Nobody out:                               four in, $20, all Fay's.   Fay +$15.00, Eve, Gus and Hal -$5.00.
  */
 describe("the score that starts an everyone-in game is one of the game's own round and its own people", () => {
-  const REFUSED = { ok: false, error: expect.stringMatching(/[a-z]/i) };
   const FOUR = ["Ann", "Bea", "Cat", "Dot"] as const;
 
-  /** A straight knockout of four with a closest to the pin on its round, everybody in; the desk's account and each player's. */
-  const knockout = async (on: "the round" | "the tournament") => {
+  /**
+   * A straight knockout of four with a closest to the pin on its round, everybody in; the desk's account and each player's.
+   * `qualifying`: a stroke round is played first, and all four of its cards are in and approved before the knockout is drawn.
+   */
+  const knockout = async (on: "the round" | "the tournament", qualifying = false) => {
     const org = await prisma.organization.findFirstOrThrow({ where: { name: `${TAG} club` }, select: { id: true } });
     const stamp = `${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const { id: eventId } = await prisma.event.create({
@@ -610,14 +612,22 @@ describe("the score that starts an everyone-in game is one of the game's own rou
       },
       select: { id: true },
     });
+    const strokeRound = qualifying
+      ? (await prisma.stage.create({ data: { eventId, position: 0, type: "Stroke Play Round", format: "Stroke Play", holes: 18, scoringBasis: "gross" }, select: { id: true } })).id
+      : null;
     const { id: stageId } = await prisma.stage.create({
-      data: { eventId, position: 0, type: "Bracket Stage", format: "Match Play", holes: 18 },
+      data: { eventId, position: strokeRound ? 1 : 0, type: "Bracket Stage", format: "Match Play", holes: 18 },
       select: { id: true },
     });
     const email = (w: string) => `${TAG}.ko.${stamp}.${w}@example.invalid`.toLowerCase();
     const id = {} as Record<(typeof FOUR)[number], string>;
     for (const [i, w] of FOUR.entries()) {
       id[w] = (await prisma.player.create({ data: { eventId, name: `${TAG} ${w}`, email: email(w), handicap: 0, seed: i + 1, status: "confirmed" }, select: { id: true } })).id;
+    }
+    if (strokeRound) {
+      await prisma.scorecard.createMany({
+        data: FOUR.map((w) => ({ eventId, stageId: strokeRound, playerId: id[w], strokes: JSON.stringify(LEVEL), status: "approved" })),
+      });
     }
     const account = (address: string, role: string) => ({ eventId, email: address, name: `${TAG} ${role}`, role });
     await prisma.account.createMany({ data: [account(DESK, "admin"), ...FOUR.map((w) => account(email(w), "player"))] });
@@ -654,7 +664,7 @@ describe("the score that starts an everyone-in game is one of the game's own rou
     expect({ rows: await k.rows(), record: await k.record() }, "a tie decided is the knockout round's first score, and who is in its game is settled from it").toEqual({
       rows: ["Bea: out"], record: 1,
     });
-    expect({ out, back }).toEqual({ out: REFUSED, back: REFUSED });
+    expect({ out, back }).toEqual({ out: STARTED, back: STARTED });
   });
 
   it("CONTROL: a closest to the pin on a knockout round, no tie decided: a player still goes out and comes back", async () => {
@@ -665,11 +675,22 @@ describe("the score that starts an everyone-in game is one of the game's own rou
     expect(await k.rows()).toEqual([]);
   });
 
+  // The knockout round's own first score is a tie decided. The cards of the stroke round played before it are that round's
+  // scores, not this one's: a contest on a knockout round that has not begun is still open to its players (QA, 2 Jan 2027).
+  it("CONTROL: a closest to the pin on a knockout round, every card of the qualifying round in and no tie decided: a player still goes out and comes back", async () => {
+    const k = await knockout("the round", true);
+    const out = await k.press("Dot", false);
+    expect(await k.rows(), "a qualifying round's cards start nothing on the knockout round that follows it").toEqual(["Dot: out"]);
+    expect(out).toEqual(TAKEN);
+    const back = await k.press("Dot", true);
+    expect({ back, rows: await k.rows(), record: await k.record() }).toEqual({ back: TAKEN, rows: [], record: 2 });
+  });
+
   it("CONTROL: a closest to the pin across a knockout tournament, the first tie decided: neither press moves anybody", async () => {
     const k = await knockout("the tournament");
     expect(await k.press("Bea", false), "nothing has started yet").toEqual(TAKEN);
     await k.firstTieDecided();
-    expect({ out: await k.press("Dot", false), back: await k.press("Bea", true) }).toEqual({ out: REFUSED, back: REFUSED });
+    expect({ out: await k.press("Dot", false), back: await k.press("Bea", true) }).toEqual({ out: STARTED, back: STARTED });
     expect({ rows: await k.rows(), record: await k.record() }).toEqual({ rows: ["Bea: out"], record: 1 });
   });
 
