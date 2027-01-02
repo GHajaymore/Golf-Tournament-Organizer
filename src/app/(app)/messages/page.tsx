@@ -1,7 +1,7 @@
 import { screenMetadata } from "@/lib/screen-metadata";
 import { requireScreen } from "@/lib/page-helpers";
 import { redirect } from "next/navigation";
-import { membershipFor, threadsFor, composableScopes, messageableField, messagesOptOutFor } from "@/lib/services/messaging";
+import { membershipFor, threadsFor, composableScopes, messageableField, messagesOptOutFor, cannotWriteWords } from "@/lib/services/messaging";
 import { prisma } from "@/lib/db";
 import { MessagesClient } from "@/components/MessagesClient";
 import { AnnouncementsPanel } from "@/components/messages/AnnouncementsPanel";
@@ -79,7 +79,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
     : false;
   const talkingNote = isStaff
     ? staffReachNote(ctx.orgNoun, hasCup)
-    : "Your group, your flight, your match, and anyone in the field.";
+    : cannotWriteWords(ctx) || "Your group, your flight, your match, and anyone in the field.";
 
   // Switched off: today's page, before `?tab=` is read.
   if (announcementsPlace(shown.has("messages")) !== "messages") {

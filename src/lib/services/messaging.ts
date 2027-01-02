@@ -40,6 +40,8 @@ import {
   playerOfGuestKey,
   whoKeysForEntry,
   mutedWordsFor,
+  mayWriteTo,
+  cannotWriteWords,
   MUTED_WORDS,
   type MembershipContext,
   type ScopeKey,
@@ -51,7 +53,7 @@ import { LEFT_THE_FIELD } from "@/lib/domain/left-the-field";
 import { myPlayerIds, myPlayerIdsFor } from "@/lib/services/me";
 
 /** The words a muted guest is given where they tried to post (S8); the rule is `mutedWordsFor`. */
-export { MUTED_WORDS };
+export { MUTED_WORDS, cannotWriteWords };
 
 /**
  * Reading and writing conversations.
@@ -617,14 +619,17 @@ export async function openDirectThreadWithPlayers(
   firstMessage = "",
 ): Promise<PostResult> {
   if (ctx.guest) return { ok: false, error: "You can't start a conversation from a player link." };
+  const notYet = cannotWriteWords(ctx);
+  if (notYet) return { ok: false, error: notYet };
   const wanted = [...new Set((Array.isArray(playerIds) ? playerIds : []).filter((id) => typeof id === "string" && id && id.length <= 64))];
   if (wanted.length === 0) return { ok: false, error: "Pick somebody to message." };
   if (wanted.length > 20) return { ok: false, error: "That's too many people for one conversation." };
   const players = await prisma.player.findMany({
     where: { id: { in: wanted }, eventId: ctx.eventId },
-    select: { id: true, name: true, email: true, standing: true },
+    select: { id: true, name: true, email: true, standing: true, status: true },
   });
-  if (players.length !== wanted.length) {
+  // Who may be written to is one rule (`mayWriteTo`), the list's too: an entry it leaves out is refused like one that is not here.
+  if (mayWriteTo(ctx, players).length !== wanted.length) {
     return { ok: false, error: "One of those people isn't in this tournament — reload and pick again." };
   }
   const keyless = players.filter((p) => whoKeysForEntry(p).length === 0);
@@ -826,10 +831,10 @@ export async function messageableField(
   if (ctx.guest) return [];
   const field = await prisma.player.findMany({
     where: { eventId: ctx.eventId },
-    select: { id: true, name: true, email: true, standing: true },
+    select: { id: true, name: true, email: true, standing: true, status: true },
     orderBy: { name: "asc" },
   });
-  const keyed = field.map((p) => ({ p, keys: whoKeysForEntry(p) })).filter((r) => r.keys.length > 0 && !r.keys.includes(ctx.whoKey));
+  const keyed = mayWriteTo(ctx, field).map((p) => ({ p, keys: whoKeysForEntry(p) })).filter((r) => r.keys.length > 0 && !r.keys.includes(ctx.whoKey));
   // The same reader the endpoint refuses by (PE-2): one rule for "direct messages off".
   const off = await directMessagesOff(ctx, keyed.flatMap((r) => r.keys));
   // The keys decide who is listed and then STAY HERE: what goes to the

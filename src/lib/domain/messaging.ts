@@ -262,6 +262,17 @@ export function teeGroupId(stageId: string, groupName: string): string {
 }
 
 /**
+ * WHO A PERSON MAY START A CONVERSATION WITH, of these entries (Golf Product Lead, 1 Jan 2027). The ONE rule: the list
+ * (`messageableField`) and the press (`openDirectThreadWithPlayers`) both ask it. The organizer and assistants: every
+ * entry, whatever its state. A player with a confirmed entry: the confirmed entries. Anybody else: nobody. It is about
+ * STARTING one: a conversation already begun is read and answered by those in it.
+ */
+export function mayWriteTo<T extends { status: string }>(writer: Pick<MembershipContext, "role" | "playerId">, entries: T[]): T[] {
+  if (writer.role !== "player") return entries;
+  return writer.playerId ? entries.filter((e) => e.status === "confirmed") : [];
+}
+
+/**
  * Every scope this person may READ, as scope keys.
  *
  * Deriving the allowed set — rather than checking an id they supplied — is
@@ -376,6 +387,14 @@ export const MUTED_WORDS = "Your organizer has turned off your posts here. You c
 /** In place of the box on the event's threads, for somebody who has withdrawn or been disqualified (ruled 14 Dec). */
 export const LEFT_THE_FIELD_WORDS =
   "You're not playing in this event now, so you can read this but not post. Ask the organizer if that is wrong.";
+
+/** Said to a player with no confirmed entry (one that waits, or none) where they would pick somebody. */
+export const WRITE_ONCE_CONFIRMED_WORDS = "You can write to other players once you have a confirmed entry in this event.";
+/** Why `mayWriteTo` gives this person nobody, in words ("" for staff and a player in the field). */
+export function cannotWriteWords(ctx: Pick<MembershipContext, "role" | "playerId" | "leftPlayerId">): string {
+  if (ctx.role !== "player" || ctx.playerId) return "";
+  return ctx.leftPlayerId ? LEFT_THE_FIELD_WORDS : WRITE_ONCE_CONFIRMED_WORDS;
+}
 
 /**
  * WHY THIS PERSON CANNOT POST HERE: they have left the field (`LEFT_THE_FIELD_WORDS`, on the event's own threads), or IT IS

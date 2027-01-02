@@ -627,6 +627,8 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "A badge shows anything unread.",
       "Need your {organizer}? Tap Message the {organizer}.",
       "Every {organizer} running the event reads it and can answer.",
+      "In the event? Tap New message to write to another player.",
+      "Entry not confirmed yet? You can write to other players once it is.",
       "Playing as a guest? Your link opens messages too. No email needed.",
       "Told your posts are off? You can still message your {organizer}.",
       "Out of the event? You can read messages, not post.",
