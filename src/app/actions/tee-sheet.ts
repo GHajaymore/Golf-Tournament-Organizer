@@ -24,6 +24,8 @@ import { fieldRefusal } from "@/lib/services/field-change";
 import { refuseIfCompleted } from "@/lib/services/tournament-status";
 import { afterTeeSheetChange, teeSheetVerdictFor } from "@/lib/services/tee-sheet-change";
 import { groupsLeftBehind, shownSheetStays, startedGroupsRefusal } from "@/lib/domain/tee-sheet-change";
+import { workedAgainWithout } from "@/lib/services/left-the-field";
+import { hisMatchesFromCards } from "@/lib/services/match-from-cards";
 import { revokePlayerAccount } from "@/lib/services/player-access";
 import { withdrawEntry } from "@/lib/services/playing-history";
 import { isLaunched } from "@/lib/domain/lifecycle-state";
@@ -789,6 +791,7 @@ export async function replaceInTeeSheet(
   const round = await roundWordsFor(session.eventId, stageId);
   const clubTime = clubTimeWords(clubWallClock(zone));
 
+  const his = weekly ? [] : await hisMatchesFromCards(session.eventId, absenteeId, false);
   const result = await prisma
     .$transaction(async (tx) => {
       // LOCK ORDER (B140): Event first, like the redraws, before the Team rename below locks a Team row.
@@ -944,6 +947,7 @@ export async function replaceInTeeSheet(
     });
   if (result instanceof ReplaceRefused) return { ok: false, error: result.says };
   if ("busy" in result) return { ok: false, error: REDRAW_BUSY_REFUSAL };
+  await workedAgainWithout(session.eventId, his, `${absentee.name} was withdrawn`);
 
   // A published sheet tells the one who stepped in their time, and nobody else: the notice is the diff.
   if (stage.teeSheetPublished) {

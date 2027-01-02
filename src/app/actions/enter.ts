@@ -19,6 +19,8 @@ import { golfTermsForEvent } from "@/lib/services/organization";
 import { clubDayForEvent } from "@/lib/services/club-clock";
 import { launchedForWithdrawal, withdrawEntry } from "@/lib/services/playing-history";
 import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "@/lib/services/round-cards";
+import { workedAgainWithout } from "@/lib/services/left-the-field";
+import { hisMatchesFromCards } from "@/lib/services/match-from-cards";
 import { revokePlayerAccount } from "@/lib/services/player-access";
 import { drainWaitlist } from "@/lib/services/waitlist";
 import { logAudit } from "@/lib/services/action-shared";
@@ -443,6 +445,7 @@ export async function withdrawMyEntry(eventId: string): Promise<WithdrawResult> 
   // Once launched a confirmed entry is KEPT as withdrawn, never deleted (the one keep path, as `removeSignup`).
   const launched = launchedForWithdrawal(event);
   for (const row of mine) {
+    const his = await hisMatchesFromCards(eventId, row.id, false);
     // The one keep path, shared with the organizer's Withdraw press and a replacement on the tee sheet.
     // The draw is asked on this transaction (`keepPublishedDraw`), the event locked first, so a knockout result
     // landing at the same moment waits for it (n14).
@@ -458,6 +461,7 @@ export async function withdrawMyEntry(eventId: string): Promise<WithdrawResult> 
       EVENT_BUSY_REFUSAL,
     );
     if ("ok" in gone) return gone;
+    await workedAgainWithout(eventId, his, `${row.name} withdrew`);
   }
   await revokePlayerAccount(eventId, session.email);
 
