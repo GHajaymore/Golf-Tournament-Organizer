@@ -31,6 +31,7 @@ export function FigureWhy({
   figure,
   working,
   name,
+  who,
   shape = "row",
   style,
   figureStyle,
@@ -39,6 +40,8 @@ export function FigureWhy({
   working: Working | null | undefined;
   /** What the figure is, for a screen reader: "Net 72", "Hole 7's stroke". */
   name: string;
+  /** Whose figure it is, as the working's first line: on a board whose rows change places, a working names its player (page 88, 6.1). */
+  who?: string;
   shape?: "inline" | "row";
   style?: CSSProperties;
   figureStyle?: CSSProperties;
@@ -50,6 +53,7 @@ export function FigureWhy({
         {figure}
       </summary>
       <span className="why-says" role="note">
+        {who && <strong>{who}</strong>}
         {working.says} <cite>({working.cite})</cite>
       </span>
     </details>

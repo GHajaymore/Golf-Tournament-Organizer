@@ -94,7 +94,14 @@ export function PlayerLeaderboard({
   unit = "",
   cutNote = "",
   beforePlay = false,
+  calm = false,
 }: {
+  /**
+   * THE PLAYER'S BOARD IN THE NEW FRAME (page 88), dressed by `player-board-sheet.ts`. My line is drawn wherever I stand, at one
+   * height, so a change of place moves no row; a working's first line is its player's name; and a new order waits while one is open.
+   * Off (the public board, and the player's until the frame's switch shows it), everything below is today's markup.
+   */
+  calm?: boolean;
   isStroke: boolean;
   isStableford?: boolean;
   rows: StandingRow[];
@@ -169,7 +176,9 @@ export function PlayerLeaderboard({
    * leader it printed their row twice, one line apart — the first thing the
    * club named as redundant. The top five are on the first screen anyway.
    */
-  const you = youIndex >= 5 ? rows[youIndex] : undefined;
+  const you = youIndex >= (calm ? 0 : 5) ? rows[youIndex] : undefined;
+  // Golf's ruling (88.2): out of it, my line says so in the word my row carries, with no place and no "thru". Only a missed cut keeps its total.
+  const out = calm && isStroke && you && (you.cutScore || (!you.ranked && (you.withdrew || you.missedCut))) ? (cardState(you, holes).split(" · ").pop() ?? "") : "";
   /* The figure follows the caption: a board that says it is ranked by net
      strokes prints a net to-par. See `unitIsNet`. */
   const isNet = unitIsNet(unit);
@@ -177,11 +186,12 @@ export function PlayerLeaderboard({
   // "T9" where a place is shared — the same rule `/me` uses. See `placeText`.
   const shared = sharedRanks(rows);
 
-  return (
+  const lead = (
     <>
       {/* Where am I — answered before a finger touches the screen. */}
       {you && (
         <div
+          className={calm ? "pb-me" : undefined}
           style={{
             display: "flex",
             alignItems: "center",
@@ -197,10 +207,10 @@ export function PlayerLeaderboard({
             You
           </span>
           <span style={{ ...num, fontSize: 17, fontWeight: 700 }}>
-            {holdsPosition(you) ? placeText(you, shared) : "–"}
+            {out ? "" : holdsPosition(you) ? placeText(you, shared) : "–"}
           </span>
           <span style={{ flex: 1, minWidth: 0, fontSize: 13, color: "var(--color-text-muted)" }}>
-            {isStroke ? cardState(you, holes) : you.record}
+            {out || (isStroke ? cardState(you, holes) : you.record)}
           </span>
           <span
             style={{
@@ -210,7 +220,7 @@ export function PlayerLeaderboard({
               color: scoreColour(you.toPar, isStableford),
             }}
           >
-            {you.started ? yourScore : "–"}
+            {out && you.withdrew ? "" : you.started ? yourScore : "–"}
           </span>
         </div>
       )}
@@ -229,17 +239,22 @@ export function PlayerLeaderboard({
         </p>
       )}
 
+    </>
+  );
+
+  return (
+    <>
       {/* A list that slides when rows change places — the one animation in the
           app, and only because a position change is real information. It is
           inert unless the board updates in place, which happens on the public
           spectator board and nowhere else. See FlipList. */}
-      <FlipList style={{ listStyle: "none", margin: 0, padding: 0 }}>
+      <FlipList style={{ listStyle: "none", margin: 0, padding: 0 }} hold={calm} lead={lead}>
         {rows.map((r, i) => {
         // Two different questions, and a 5&4 card answers them differently.
         // `started` is "is there a card to show" and decides whether a score
         // appears; `r.ranked` is "does this row hold a position" and decides
         // the number down the left and who is called the leader.
-        const leader = i === 0 && r.ranked && r.rank !== 0;
+        const leader = (i === 0 || (calm && r.rank === rows[0].rank)) && r.ranked && r.rank !== 0;
         /**
          * `r.started`, the field built for this question — not `thru > 0`.
          *
@@ -257,6 +272,7 @@ export function PlayerLeaderboard({
          */
         const started = r.started;
         const isYou = !!youId && r.id === youId;
+        const who = calm ? r.name : undefined;
 
         // The one number the row is built around, through the one reader —
         // the two copies of this branch in this file are what let a
@@ -293,6 +309,7 @@ export function PlayerLeaderboard({
         return (
           <li key={r.id} data-flip-key={r.id}>
             <div
+              className={calm && leader ? "pb-lead" : undefined}
               style={{
                 // The anchor a figure's working opens under, across the row.
                 position: "relative",
@@ -331,7 +348,7 @@ export function PlayerLeaderboard({
                   color: r.ranked ? "var(--color-text)" : "var(--color-text-muted)",
                 }}
               >
-                <FigureWhy figure={place} working={placeWhy} name={`${r.name}, place ${place}`} />
+                <FigureWhy figure={place} working={placeWhy} name={`${r.name}, place ${place}`} who={who} />
               </span>
 
               <span style={{ flex: 1, minWidth: 0 }}>
@@ -356,7 +373,7 @@ export function PlayerLeaderboard({
                     color: "var(--color-text-muted)",
                   }}
                 >
-                  <FigureWhy figure={meta} working={stateWhy} name={`${r.name}: ${meta}`} />
+                  <FigureWhy figure={meta} working={stateWhy} name={`${r.name}: ${meta}`} who={who} />
                 </span>
                 {/* WHO IS THROUGH, WHEN A LINE CANNOT SAY IT.
                     Only on a board whose advancing set is scattered rather
@@ -383,7 +400,7 @@ export function PlayerLeaderboard({
                   color: started ? scoreColour(r.toPar, isStableford) : "var(--color-text-muted)",
                 }}
               >
-                {started ? <FigureWhy figure={score} working={scoreWhy} name={`${r.name}'s score ${score}`} /> : "–"}
+                {started ? <FigureWhy figure={score} working={scoreWhy} name={`${r.name}'s score ${score}`} who={who} /> : "–"}
               </span>
             </div>
 

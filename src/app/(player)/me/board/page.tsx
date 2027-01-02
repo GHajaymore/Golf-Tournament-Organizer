@@ -52,6 +52,10 @@ import { CupScoreboard } from "@/components/CupScoreboard";
 import { PlayerPrizes } from "@/components/PlayerPrizes";
 import { BoardWaits } from "@/components/BoardWaits";
 import { prizesForEntrant } from "@/lib/services/player-prizes";
+import { headers } from "next/headers";
+import type { ReactNode } from "react";
+import { playerFrameShown } from "@/lib/domain/console-merges";
+import { PLAYER_BOARD_CSS } from "@/components/player-board-sheet";
 
 export const metadata = screenMetadata("/me/board");
 
@@ -88,7 +92,9 @@ export default async function PlayBoardPage({
   const terms = golfTermsFor(register);
   // What the committee has said, under the heading of every state this screen has: an update is for the
   // field whether or not there is a board to rank yet. See `CommentaryFeed`.
-  const said = <CommentaryFeed eventId={session.eventId} organizer={terms.organizer} />;
+  // The new frame (page 88): the layout's one switch, read here too. Off, everything below is today's markup.
+  const calm = playerFrameShown((await headers()).get("x-search") ?? "");
+  const said = <CommentaryFeed eventId={session.eventId} organizer={terms.organizer} calm={calm} />;
   /**
    * A TEAM CUP'S BOARD IS THE CUP (2026-09-28): the running score and every
    * session's matches, the same component the console and /live show. The
@@ -103,7 +109,7 @@ export default async function PlayBoardPage({
   const choices = cup.ok ? cupRounds(loaded.stages) : leaderboardRounds(loaded.stages, loaded.overallRounds, overallIsMatchPoints(loaded));
   const roundPicker =
     choices.length > 1 ? (
-      <div style={{ display: "flex", alignItems: "center", gap: 8, margin: "0 0 14px", flexWrap: "wrap" }}>
+      <div className={calm ? "pb-round" : undefined} style={{ display: "flex", alignItems: "center", gap: 8, margin: "0 0 14px", flexWrap: "wrap" }}>
         <span style={{ fontSize: 13, color: "var(--color-neutral-400)" }}>Showing</span>
         <RoundPicker
           rounds={choices}
@@ -121,12 +127,36 @@ export default async function PlayBoardPage({
       <OwnResultHeading heading={ownResultHeading(state)} press={cup.ok || !onARoundBesideTheCup(state)} cup={onARoundBesideTheCup(state)} />
     </>
   );
+  /**
+   * IN THE NEW FRAME, ONE BAND AND ONE ORDER FOR EVERY WAY OUT OF THIS PAGE (page 88, section 2): the round small, "Board", and Rules
+   * at the right; then the round's row; then what was said, in its box. The results sheet stands after the board, so its arrival at
+   * the finish moves no row. Off, each way out draws its own heading, as today.
+   */
+  const head = (today: ReactNode, rounds: ReactNode = null, kicker = "") =>
+    calm ? (
+      <>
+        <style dangerouslySetInnerHTML={{ __html: PLAYER_BOARD_CSS }} />
+        <div className="pb-band">
+          <div>
+            {kicker && <small>{kicker}</small>}
+            <h1>Board</h1>
+          </div>
+          <Link href="/me/rules">
+            <Icon name="book-open" /> Rules
+          </Link>
+        </div>
+        {rounds}
+        {said}
+      </>
+    ) : (
+      today
+    );
+  const frame = calm ? "pb" : undefined;
 
   if (!canSeeLeaderboard(settingsOf(state.event), session.viewRole)) {
     return (
-      <div>
-        <h1 style={{ fontFamily: "var(--font-heading)", fontSize: 22, margin: 0 }}>Board</h1>
-        {said}
+      <div className={frame}>
+        {head(<><h1 style={{ fontFamily: "var(--font-heading)", fontSize: 22, margin: 0 }}>Board</h1>{said}</>)}
         <p style={{ marginTop: 10, fontSize: 14.5, lineHeight: 1.6, color: "var(--color-neutral-400)" }}>
           The {terms.organizer} hasn&rsquo;t published standings for this tournament yet.
         </p>
@@ -142,10 +172,8 @@ export default async function PlayBoardPage({
 
   if (opens === "cup" && cup.ok) {
     return (
-      <div>
-        <h1 style={{ fontFamily: "var(--font-heading)", fontSize: 22, margin: "0 0 10px" }}>Board</h1>
-        {said}
-        {roundPicker}
+      <div className={frame}>
+        {head(<><h1 style={{ fontFamily: "var(--font-heading)", fontSize: 22, margin: "0 0 10px" }}>Board</h1>{said}{roundPicker}</>, roundPicker)}
         <CupScoreboard board={cup.board} />
         {/* My matches, not "My card": a cup files no card of a player's own. */}
         {/* And once it is decided, the whole cup on one page — the report the
@@ -179,7 +207,7 @@ export default async function PlayBoardPage({
       ? `/live/${state.event.shareToken}/report`
       : "";
   const reportLink = reportHref ? (
-    <p style={{ margin: "0 0 14px" }}>
+    <p className={calm ? "pb-sheet" : undefined} style={{ margin: "0 0 14px" }}>
       <Link
         href={reportHref}
         style={{ fontWeight: 600, minHeight: 44, display: "inline-flex", alignItems: "center", color: "var(--color-accent-200)" }}
@@ -206,9 +234,8 @@ export default async function PlayBoardPage({
    */
   if (!stage) {
     return (
-      <div>
-        <h1 style={{ fontFamily: "var(--font-heading)", fontSize: 22, margin: 0 }}>Board</h1>
-        {said}
+      <div className={frame}>
+        {head(<><h1 style={{ fontFamily: "var(--font-heading)", fontSize: 22, margin: 0 }}>Board</h1>{said}</>)}
         <MoreInfo short="No round yet, so nothing to rank." style={{ marginTop: 10 }}>
           There&rsquo;s no round to play in this tournament yet, so there&rsquo;s nothing to rank.
           The board appears here as soon as there is one.
@@ -231,6 +258,8 @@ export default async function PlayBoardPage({
   // MATCH (a round robin) to the stroke standings table, which the console
   // leaderboard, Reports and /live do not.
   const kind = boardKindOf(state);
+  // The round this board shows, as a label: small in the new frame's band, and over the heading of today's board.
+  const kicker = shownRoundOf(state) === OVERALL_VIEW ? "Overall" : roundKicker(stage?.description, roundLabel(state.stages, stage?.id ?? "") || stage?.type || "Standings");
   // Its scores cannot be worked out: the words where the table would be, whichever kind of table it is.
   const waits = boardWaitsFor(state);
   if (kind !== "standard") {
@@ -321,11 +350,8 @@ export default async function PlayBoardPage({
     // and the public link show above the round, so a member reads it too.
     const pairs = sides ? await eventPairTotals(state) : null;
     return (
-      <div>
-        <h1 style={{ fontFamily: "var(--font-heading)", fontSize: 22, margin: "0 0 10px" }}>Board</h1>
-        {said}
-        {reportLink}
-        {picker}
+      <div className={frame}>
+        {head(<><h1 style={{ fontFamily: "var(--font-heading)", fontSize: 22, margin: "0 0 10px" }}>Board</h1>{said}{reportLink}{picker}</>, picker, kicker)}
         {kind === "manual" ? (
           // No "when it's settled": also shown on a finished tournament.
           <MoreInfo short="Scored by hand — no board for this round." style={{ marginTop: 10 }}>
@@ -401,6 +427,7 @@ export default async function PlayBoardPage({
             underneath would be the app overruling that. This branch is about
             the format, not about what the club has chosen to show. */}
         <ResultLines lines={await resultLinesFor(state)} kind={state.event.playKind} register={register} />
+        {calm && reportLink}
         <PlayerPrizes prizes={prizes} />
         <WayForward
           links={[
@@ -475,7 +502,8 @@ export default async function PlayBoardPage({
   const lines = await resultLinesFor(state);
 
   return (
-    <div>
+    <div className={frame}>
+      {head(<>
       <div
         style={{
           // 13px, the label floor (2026-10-06); it was 11.
@@ -489,7 +517,7 @@ export default async function PlayBoardPage({
         {/* A LABEL SLOT, so it takes the description only where that reads as
             a label. Demo Cup's is a whole sentence and arrived here upper-cased
             across two lines above a heading saying "Board". See roundKicker. */}
-        {shownRoundOf(state) === OVERALL_VIEW ? "Overall" : roundKicker(stage?.description, roundLabel(state.stages, stage?.id ?? "") || stage?.type || "Standings")}
+        {kicker}
       </div>
       {/* "Board", the word on the tab the player just tapped.
           This screen called itself "Board" in both of its refusal states and
@@ -514,6 +542,7 @@ export default async function PlayBoardPage({
       {reportLink}
 
       {picker}
+      </>, picker, kicker)}
 
       {/* WHAT HAPPENED, ROUND BY ROUND (2026-09-19). A day with more than one
           round is more than one result — a team nine, a pairs match and a
@@ -535,6 +564,9 @@ export default async function PlayBoardPage({
             <BoardWaits words={waits} />
           ) : (
           <PlayerLeaderboard
+            // A round picked is another board: in the new frame it is drawn afresh, never held under a working left open.
+            key={calm ? shownRoundOf(state) : undefined}
+            calm={calm}
             isStroke={state.boardIsStroke}
             isStableford={boardIsStableford(state)}
             rows={rows}
@@ -553,6 +585,7 @@ export default async function PlayBoardPage({
           {drawSection}
         </>
       )}
+      {calm && reportLink}
       <PlayerPrizes prizes={prizes} />
     </div>
   );

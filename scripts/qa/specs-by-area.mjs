@@ -385,6 +385,8 @@ export const AREAS = {
       "e2e/player-frame.spec.ts",
       // 2 Jan 2027: the new look takes its second-tap rows (Forget me on this phone, Confirm my card, Certify my card), at 393 and 320.
       "e2e/player-frame-second-taps.spec.ts",
+      // Page 88: the player's Board in the new frame (a score and a new line under an open working, the round's row, 320 wide).
+      "e2e/player-board-calm.spec.ts",
       "e2e/player-help-search.spec.ts",
       "e2e/player-words.spec.ts",
       "e2e/player-calendar.spec.ts",

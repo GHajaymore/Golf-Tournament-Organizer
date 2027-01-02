@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useLayoutEffect, useRef, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { reorderShifts } from "@/lib/reorder";
 
 /**
@@ -69,19 +69,43 @@ function useRowReorder(root: RefObject<HTMLElement | null>) {
  */
 export function FlipList({
   children,
+  lead,
   style,
   className,
+  hold = false,
 }: {
   children: ReactNode;
+  /** What stands over the list and says the same standing (my own line): held with the rows, or the two would disagree. */
+  lead?: ReactNode;
   style?: CSSProperties;
   className?: string;
+  /**
+   * A NEW ORDER WAITS WHILE A FIGURE'S WORKING IS OPEN (page 88, 6.1): the rows a finger is reading stay where they are, and the
+   * new ones are drawn when the working shuts. `toggle` does not bubble, so it is caught on the way down. A working opened before
+   * the page was live is not known here until it next opens or shuts; its first line is its player's name, which is the other cure.
+   */
+  hold?: boolean;
 }) {
   const ref = useRef<HTMLOListElement>(null);
   useRowReorder(ref);
+  const [open, setOpen] = useState(false);
+  const [kept, setKept] = useState({ lead, children });
+  if (hold && !open && kept.children !== children) setKept({ lead, children });
+  useEffect(() => {
+    const el = ref.current;
+    if (!hold || !el) return;
+    const onToggle = () => setOpen(el.querySelector("details[open]") !== null);
+    el.addEventListener("toggle", onToggle, true);
+    return () => el.removeEventListener("toggle", onToggle, true);
+  }, [hold]);
+  const now = hold && open ? kept : { lead, children };
   return (
-    <ol ref={ref} style={style} className={className}>
-      {children}
-    </ol>
+    <>
+      {now.lead}
+      <ol ref={ref} style={style} className={className}>
+        {now.children}
+      </ol>
+    </>
   );
 }
 

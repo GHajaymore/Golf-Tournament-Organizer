@@ -35,7 +35,7 @@ import { sinceWords } from "@/lib/domain/since";
 /** How many lines a board carries. A board is for the scores; this is a strip above them. */
 export const COMMENTARY_ON_A_BOARD = 3;
 
-export async function CommentaryFeed({ eventId, organizer }: { eventId: string; organizer: string }) {
+export async function CommentaryFeed({ eventId, organizer, calm = false }: { eventId: string; organizer: string; calm?: boolean }) {
   const lines = await prisma.commentary.findMany({
     where: { eventId },
     orderBy: { createdAt: "desc" },
@@ -44,6 +44,27 @@ export async function CommentaryFeed({ eventId, organizer }: { eventId: string; 
   });
   if (lines.length === 0) return null;
   const now = new Date();
+  /* THE PLAYER'S BOARD IN THE NEW FRAME (page 88, 6.2): the newest line in a box the sheet keeps 56 high, two lines at most, so a
+     new line pushes no row of the board down. A tap opens every line whole under it, each with when it was said. */
+  if (calm) {
+    return (
+      <section aria-label={`From the ${organizer}`} className="pb-said">
+        <details>
+          <summary>
+            <span>{lines[0].text}</span>
+          </summary>
+          <p>From the {organizer}</p>
+          <ul>
+            {lines.map((line) => (
+              <li key={line.id} style={{ minWidth: 0 }}>
+                <Line line={line} now={now} />
+              </li>
+            ))}
+          </ul>
+        </details>
+      </section>
+    );
+  }
   return (
     <section
       aria-label={`From the ${organizer}`}
