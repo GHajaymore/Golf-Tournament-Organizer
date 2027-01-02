@@ -790,14 +790,16 @@ export function CourseLibrary({
   const form = adding || editing !== null;
   const remove = (c: ClubCourse) =>
     startTransition(async () => {
-      const res = await inWords(() => deleteClubCourse(c.id), lost);
+      setError("");
+      setNotice("");
+      const res = await inWords(() => deleteClubCourse(c.id), { ...lost, nothingTyped: true });
       if (!res.ok) setError(res.error ?? "Couldn't remove the course.");
     });
   const checkSource = (c: ClubCourse) =>
     startTransition(async () => {
       setCheck(null);
       setError("");
-      const res = await inWords(() => checkCourseAgainstSource(c.id), lost);
+      const res = await inWords(() => checkCourseAgainstSource(c.id), { ...lost, nothingTyped: true });
       if (!res.ok) {
         setError(res.error ?? "Couldn't reach the course directory.");
         return;
@@ -829,7 +831,7 @@ export function CourseLibrary({
     if (!room && !on && verifiedHereId === c.id && Date.now() - verifiedAt.current < NEW_ACT_MS) return;
     startTransition(async () => {
       setError("");
-      const res = await inWords(() => (on ? verifyCourseCard(c.id, { saw: { pars: c.pars, strokeIndex: c.strokeIndex } }) : unverifyCourseCard(c.id)), lost);
+      const res = await inWords(() => (on ? verifyCourseCard(c.id, { saw: { pars: c.pars, strokeIndex: c.strokeIndex } }) : unverifyCourseCard(c.id)), { ...lost, nothingTyped: true });
       if (!res.ok) return setError(res.error ?? "Couldn't change the card's status.");
       verifiedAt.current = Date.now();
       setVerifiedHereId(on ? c.id : null);
