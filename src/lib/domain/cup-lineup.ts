@@ -152,12 +152,18 @@ export interface MatchLeftBehind {
  * concedes nothing by itself. Empty where he leaves none.
  */
 export function leftInLineupWords(name: string, left: readonly MatchLeftBehind[]): string[] {
-  if (left.length === 0) return [];
-  const it = left.length === 1 ? "it" : "them";
-  const where = listed(left.map((m) => `the ${m.kind.toLowerCase()}: ${m.match}`));
-  const act = left.every((m) => m.begun) ? `Concede ${it} on Team cup.` : `Replace them or concede ${it} on Team cup.`;
-  const alone = [...new Set(left.flatMap((m) => (m.alone ? [m.alone] : [])))];
-  return [`${name} is in ${where}. ${act}`, ...alone.map(mayPlayAloneWords)];
+  // A four-ball that has begun goes on with his partner, so nobody is told to concede it (the golf lead, 2 Jan 2027): a desk that
+  // did as it was told gave the point to the side that had lost on the cards.
+  const on = left
+    .filter((m) => m.begun && m.alone)
+    .map((m) => `${name} is in the ${m.kind.toLowerCase()}: ${m.match}. ${m.alone} may play on alone (Rule 23.4). Concede it on Team cup only if ${m.alone} stops too.`);
+  const rest = left.filter((m) => !(m.begun && m.alone));
+  if (rest.length === 0) return on;
+  const it = rest.length === 1 ? "it" : "them";
+  const where = listed(rest.map((m) => `the ${m.kind.toLowerCase()}: ${m.match}`));
+  const act = rest.every((m) => m.begun) ? `Concede ${it} on Team cup.` : `Replace them or concede ${it} on Team cup.`;
+  const alone = [...new Set(rest.flatMap((m) => (m.alone ? [m.alone] : [])))];
+  return [`${name} is in ${where}. ${act}`, ...alone.map(mayPlayAloneWords), ...on];
 }
 
 export interface CupFormatAsk {
