@@ -751,6 +751,7 @@ export async function roundCloseFactsFor(eventId: string, stageId: string, db: L
     unwonContests,
     skinsShort: uneven.short,
     skinsNobodyScored: uneven.nobodyScored,
+    casual: !signs,
   };
 }
 

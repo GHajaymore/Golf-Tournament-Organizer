@@ -1,6 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/db";
-import { cardRevision, overwritesUnseen, NO_CARD_REVISION } from "@/lib/domain/pending-card";
+import { cardRevision, overwritesUnseen, NO_CARD_REVISION, ROUND_FINISHED_REFUSAL } from "@/lib/domain/pending-card";
 import { cleanStrokes, strokeFault } from "@/lib/domain/score-payload";
 import {
   CARD_CHANGED_BEFORE_SIGNING,
@@ -273,8 +273,7 @@ interface ScorecardToWrite {
 
 /** The ONE sentence a closed round gives a player (B128). */
 export const ROUND_CLOSED_REFUSAL = "The committee has closed this round, so nothing was saved. If a score is missing or wrong, tell the committee.";
-/** The same, of a casual round: nobody there is a committee, and nobody is named (2 Jan 2027). */
-export const ROUND_FINISHED_REFUSAL = "Whoever set this round up has finished it, so nothing was saved. If a score is missing or wrong, tell them.";
+export { ROUND_FINISHED_REFUSAL };
 
 /** The columns of a card its writer judges by. */
 const CARD_READ = { id: true, status: true, certifiedBy: true, certifiedAt: true, strokes: true, pickUpMarks: true, writeNo: true, sends: true } as const;

@@ -28,6 +28,9 @@ import { holeNumber } from "@/lib/domain/hole-number";
 import { holeWords, sameAnswer, type KeptHole } from "@/lib/domain/phone-card";
 import { ROUND_DELETED_HEADING, ROUND_DELETED_LINE } from "@/lib/domain/round-gone";
 
+/** What a finished casual round says to a score (2 Jan 2027). It names who to tell, so no "committee" is added after it: a casual round has none. */
+export const ROUND_FINISHED_REFUSAL = "Whoever set this round up has finished it, so nothing was saved. If a score is missing or wrong, tell them.";
+
 /**
  * The score pad's words for a round the sweep deleted before this phone's score arrived (`round-gone.ts`): the card
  * queue's own, so the line the queue says and the pad's heading cannot drift apart.
@@ -460,7 +463,7 @@ export function syncStatus(s: PendingState): SyncStatus {
       tone: "warn",
       // Short sentences: this is read on a tee (`e2e/player-words.spec.ts`).
       label: why
-        ? `Not sent: ${/[.!?]$/.test(why) ? why : `${why}.`} Your holes are kept on this phone. Show this card to the committee.`
+        ? `Not sent: ${/[.!?]$/.test(why) ? why : `${why}.`} Your holes are kept on this phone.${why === ROUND_FINISHED_REFUSAL ? "" : " Show this card to the committee."}`
         : "Not sent. This card wouldn't save. Your holes are kept on this phone. Show it to the committee before you sign.",
       safeToLeave: false,
     };

@@ -1703,6 +1703,8 @@ export interface RoundCloseFacts {
   /** A staked skins pot's entrants blank on a hole another entrant has scored (`skinsHolesUneven`), and whether none has a score in the round, or in one game of it (`skinsGamesUneven`). REQUIRED, both: a close never settles a pot unsaid. */
   skinsShort: readonly SkinsShort[];
   skinsNobodyScored: false | "round" | "game";
+  /** A casual round is finished, never "closed", and it has no number. REQUIRED. */
+  casual: boolean;
 }
 
 /** What closing over uneven skins holes costs, said before it (Golf Pro, 2 Jan 2027). No figure: the amount can still change. */
@@ -1710,7 +1712,7 @@ function skinsSentences(r: Pick<RoundCloseFacts, "skinsShort" | "skinsNobodyScor
   if (r.skinsNobodyScored === "round") return "No skins game in this round has a score on its holes, so every skins stake goes back.";
   const said = ({ name, holes, scoredBy }: SkinsShort) => {
     const one = holes.length === 1;
-    return `${name} has no score on hole${one ? "" : "s"} ${andList(holes.map(String))}, and ${scoredBy.length === 1 ? `${scoredBy[0]} has` : "others have"}. Finished like this, ${name} cannot win a skin on ${one ? "that hole" : "those holes"}. If ${name} played ${one ? "it" : "them"}, enter the scores first.`;
+    return `${name} has no score on hole${one ? "" : "s"} ${andList(holes.map(String))}, and ${scoredBy.length === 1 ? `${scoredBy[0]} has` : "others have"}. Finished like this, ${name} cannot win a skin on ${one ? "that hole" : "those holes"}. If ${name} played ${one ? "it" : "them"}, enter the ${one ? "score" : "scores"} first.`;
   };
   return [...r.skinsShort.map(said), ...(r.skinsNobodyScored ? ["A skins game in this round has no score on its holes, so its stakes go back."] : [])].join(" ");
 }
@@ -1849,7 +1851,7 @@ export function roundCloseCheck(r: RoundCloseFacts): { refuse: string } | { ask:
     return { ask: `Nobody has played a hole in ${r.label} yet. Close it anyway? If play was rained off, keep it open and change its day on Rounds & formats instead.${goesBack ? ` ${goesBack}` : ""}` };
   }
   const { left, total } = r.unfinishedMatches;
-  const act = `closing ${r.label}`;
+  const act = r.casual ? "finishing the round" : `closing ${r.label}`;
   // Asked together, each says what the close does to its own matches, for they are never the same ones (`otherNinesUnfinished`).
   const both = left > 0 && r.halvedNines > 0;
   const notFinished = left === 1 ? "is not finished. It keeps the holes it has, and the committee decides it" : "are not finished. They keep the holes they have, and the committee decides them";
@@ -1865,7 +1867,7 @@ export function roundCloseCheck(r: RoundCloseFacts): { refuse: string } | { ask:
   // ONE ORDER, card or no card (the signed words of 28 Dec 2026, "A15 point 6"): matches, nines, the short cards, the
   // unsigned cards and directly behind them what may still be done with them, the contest nobody won, then the one
   // question, and last the contest's way out, said whenever a contest has no winner.
-  return { ask: [nines, cards.facts, cards.tail, skins, goesBack, skins ? "Finish anyway?" : `Close ${r.label} anyway?`, goesBack && "You can still name a winner afterwards."].filter(Boolean).join(" ") };
+  return { ask: [nines, cards.facts, cards.tail, skins, goesBack, r.casual ? "Finish anyway?" : `Close ${r.label} anyway?`, goesBack && "You can still name a winner afterwards."].filter(Boolean).join(" ") };
 }
 
 /* ---------------------------------------------- what the screens draw (PR 3) */

@@ -412,7 +412,7 @@ export function MoneyClient({
   // A game still open can move any figure in a list of payments, so the list never reads as the last word.
   const aList = view.transfers.length + view.settlements.length > 0;
   // Net skins with no stroke index are named, with their round: no card returned ends that wait, so "not final yet" says too little.
-  const netSkinsWait = aList ? view.netSkinsWait : [];
+  const netSkinsWait = aList || roundWaits ? view.netSkinsWait : [];
   const stillOpen = [...netSkinsWait, stillToSettle(view.waitingContests, view.gamesWait && (aList || roundWaits) && netSkinsWait.length === 0)].filter(Boolean).join(" ");
   const potsHeld = potsWaitForResults(view.heldPots ?? 0);
   const owed = view.netCents > 0;

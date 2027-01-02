@@ -1,5 +1,5 @@
 import { Icon } from "./Icon";
-import { HOLE_SYNC_WORDS, type HoleSync } from "@/lib/domain/pending-card";
+import { HOLE_SYNC_WORDS, ROUND_FINISHED_REFUSAL, type HoleSync } from "@/lib/domain/pending-card";
 
 /**
  * WHERE A HOLE'S SCORE IS, DRAWN — the honest card (2026-10-25).
@@ -119,7 +119,7 @@ export function HoleSyncWords({ sync, refusal = "" }: { sync: HoleSync | undefin
           <span style={{ fontWeight: 400 }}>
             {" — "}
             {refusal ? `${refusal.replace(/[.!?]?$/, ".")} ` : "the club’s system would not take this card. "}
-            Your score is kept on this phone. Show this card to the committee.
+            Your score is kept on this phone.{refusal === ROUND_FINISHED_REFUSAL ? "" : " Show this card to the committee."}
           </span>
         )}
       </span>

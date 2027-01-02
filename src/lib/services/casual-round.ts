@@ -180,6 +180,8 @@ export interface CasualMoney {
   stake: string;
   /** What a game of it still waits for, in words, under a round that is final: net skins that cannot be worked out, or a pot the holes after a won match can still move. Nobody is "square" on a game that waits. "" otherwise. */
   gamesNotWorkedOut: string;
+  /** The round is final and a pot waits for holes, which finishing it ends. Never net skins with no stroke index: nothing but the index ends that wait. */
+  potWaits: boolean;
   /** The round carries a Nassau — see `moneyWaitsFor`. */
   nassau: boolean;
   /** Every match is over and the round is still not final: a pot waits for a card (`stillToStart`). */
@@ -220,7 +222,9 @@ export async function casualMoney(eventId: string, email: string): Promise<Casua
    * and is not in it — `rounds[].final` reads the cards, not the viewer.
    */
   const final = round.rounds.length > 0 && round.rounds.every((r) => r.final);
-  const waits = (round.netSkinsWait ?? []).map((game) => netSkinsWords(game, null)).join(" ") || stillToSettle([], final && book.gamesWait);
+  const noIndex = (round.netSkinsWait ?? []).map((game) => netSkinsWords(game, null)).join(" ");
+  const potWaits = !noIndex && final && book.gamesWait;
+  const waits = noIndex || stillToSettle([], potWaits);
   return {
     anyGame: round.anyGame,
     final,
@@ -232,6 +236,7 @@ export async function casualMoney(eventId: string, email: string): Promise<Casua
         }))
       : [],
     gamesNotWorkedOut: waits,
+    potWaits,
     nassau: nassauStagesIn(sideGames).size > 0,
     cardsOwed: round.rounds.some((r) => !r.final && r.matchesTotal > 0 && r.matchesOver === r.matchesTotal),
     inDispute: round.rounds.some((r) => r.inDispute),

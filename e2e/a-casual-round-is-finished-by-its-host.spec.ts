@@ -194,13 +194,14 @@ test("ONE PRESS: the host ticks This round is finished at the foot of the money 
   try {
     const made = await casualRound(context, baseURL!, mark, { holes: AFTER_15, cards: { A: cardOf(AFTER_15, "A"), B: cardOf(AFTER_15, "B") } });
 
-    await test.step("before: the player's own Money says the pot waits, and that the host is square so far", async () => {
+    await test.step("before: the player's own Money says the pot waits, and calls nobody square", async () => {
       await page.goto(`/me/money?bust=${Date.now()}`);
       const main = page.getByRole("main");
       // The sentence can stand twice on this page: under the one-number card (Money itself) and on the pots, which may be
       // folded under More. Whichever is drawn first is read; the figure's own label is the part that is always on show.
-      await expect(main.getByText("You're square so far").first(), "Money calls the host square, with no 'so far', while the skins wait").toBeVisible({ timeout: 30_000 });
-      await expect(main.getByText(A_GAME_WAITS).first(), "Money does not say that a game waits").toBeVisible();
+      // A casual round's own Money has no ledger line unless its costs are split, so the sentence is the whole of it.
+      await expect(main.getByText(A_GAME_WAITS).first(), "Money does not say that a game waits").toBeVisible({ timeout: 30_000 });
+      await expect(main.getByText(/You're square(?! so far)/), "Money calls the host square while the skins wait").toHaveCount(0);
       await expect(main.getByText("no pot changed hands"), "Money says no pot changed hands while a pot waits").toHaveCount(0);
     });
 

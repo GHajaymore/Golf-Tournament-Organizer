@@ -125,7 +125,7 @@ export function RoundMoney({
    * anybody remembering to change it.
    */
   // A round called final while a pot of it waits: said first, and the figure under it is "so far".
-  const potWaits = played.some((r) => r.potWaits);
+  const potWaits = notWorkedOut.length === 0 && played.some((r) => r.potWaits);
   const scope = potWaits ? " so far" : casual ? " on this round" : outstanding ? " on the rounds that have finished" : " over the whole tournament";
 
   return (

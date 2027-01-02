@@ -12,7 +12,7 @@ import { casualKeepRefusalFor } from "@/lib/services/close-terms";
 import { casualStanding, casualMoney, moneyWaitsFor } from "@/lib/services/casual-round";
 import { screenName } from "@/lib/nav";
 import { needsTeams } from "@/lib/formats";
-import type { EventState } from "@/lib/services/tournament";
+import { hasAnyHole, type EventState } from "@/lib/services/tournament";
 
 /**
  * A CASUAL ROUND IS ONE SCREEN (Ajay, 2026-10-06): "casual round should be just
@@ -68,6 +68,8 @@ export async function CasualRoundScreen({
   // Nothing ranks before a score is in, and an empty table on the screen the
   // first tee is looking at reads as something broken.
   const scored = state.boardProgress.started > 0;
+  // One side's strokes alone give no hole a result, and the round can be finished over them (QA, 2 Jan 2027).
+  const begun = scored || (state.scoreRows?.matchCards ?? []).some((c) => hasAnyHole(c.strokes));
 
   /**
    * THE FRIENDS' CODE IS IN MORE, FIRST (Ajay asked "do we need to show the
@@ -142,7 +144,7 @@ export async function CasualRoundScreen({
       {cash.anyGame && (
         <section className="card elev-sm" style={{ marginTop: 12, gap: 6 }} aria-label="The money">
           <span className="card-title" style={{ fontSize: 16 }}>The money</span>
-          {cash.final && cash.gamesNotWorkedOut && <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>{cash.gamesNotWorkedOut}</p>}
+          {cash.final && cash.gamesNotWorkedOut && <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>{cash.gamesNotWorkedOut}{!isStaff && cash.potWaits ? ` ${HOST_CAN_FINISH}` : ""}</p>}
           {cash.final ? (
             cash.handovers.length > 0 ? (
               <ul style={{ margin: 0, paddingLeft: 18, fontSize: 15, lineHeight: 1.7, overflowWrap: "anywhere" }}>
@@ -160,13 +162,13 @@ export async function CasualRoundScreen({
             <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>
               {cash.stake ? `${cash.stake} ` : ""}
               {moneyWaitsFor(state, cash)}
-              {!isStaff && scored ? ` ${HOST_CAN_FINISH}` : ""}
+              {!isStaff && begun ? ` ${HOST_CAN_FINISH}` : ""}
             </p>
           )}
           {/* Whoever set the round up finishes it, or takes that back, at the foot of the answer: while the money waits or the round
               is finished, never once every hole is in and nothing waits. The server asks first when the skins' holes are uneven. */}
-          {isStaff && stage && scored && (stage.closedAt != null || !cash.final || !!cash.gamesNotWorkedOut) && (
-            <RoundClosedControl stageId={stage.id} closed={stage.closedAt != null} kind="casual" tickGoes={false} infoBehind={false} above={[standing.matchLine, cash.final, ...cash.handovers].join("|")} />
+          {isStaff && stage && begun && (stage.closedAt != null || !cash.final || cash.potWaits) && (
+            <RoundClosedControl stageId={stage.id} closed={stage.closedAt != null} kind="casual" tickGoes={false} infoBehind={false} above={[standing.matchLine, cash.final, cash.gamesNotWorkedOut, ...cash.handovers].join("|")} />
           )}
         </section>
       )}

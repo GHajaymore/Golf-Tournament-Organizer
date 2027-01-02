@@ -9,6 +9,7 @@ import {
   LONG_WAIT_HOLES,
   LONG_WAIT_MS,
   refusalWords,
+  ROUND_FINISHED_REFUSAL,
   serverHoldsAfter,
   setAsideWords,
   unsentHoles,
@@ -107,6 +108,13 @@ describe("what the scorer is told", () => {
     expect(s.label).toMatch(/committee/i);
     expect(s.safeToLeave).toBe(false);
     expect(s.label).not.toMatch(/no signal|will send/i);
+  });
+
+  it("sends nobody to a committee when a casual round was finished: it has none", () => {
+    const s = at({ queued: true, refused: true, refusal: ROUND_FINISHED_REFUSAL });
+    expect(s.label).toContain(ROUND_FINISHED_REFUSAL);
+    expect(s.label).toContain("kept on this phone");
+    expect(s.label).not.toMatch(/committee/i);
   });
 
   it("reports a refusal even while offline, because it is not about the signal", () => {
