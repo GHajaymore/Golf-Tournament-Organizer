@@ -243,8 +243,8 @@ test("ONE PRESS: the host ticks This round is finished at the foot of the money 
       await expect(result).toContainText(`${BEA} pays ${ANN} $3.00`);
       await page.goto(`/me/money?bust=${Date.now()}`);
       const main = page.getByRole("main");
-      await expect(main.getByText("You're owed").first(), "Money does not say the host is owed").toBeVisible({ timeout: 30_000 });
-      await expect(main.getByText("$3.00").first()).toBeVisible();
+      await expect(main.getByText(/You're up on this round/).first(), "Money does not say the host is up").toBeVisible({ timeout: 30_000 });
+      await expect(main.getByText("+$3.00").first()).toBeVisible();
       await expect(main.getByText("so far"), "Money still says 'so far' on a finished round").toHaveCount(0);
     });
 
