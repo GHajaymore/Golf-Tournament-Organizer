@@ -1,6 +1,7 @@
 "use client";
 import { useId, useState, useTransition } from "react";
 import { deleteMyAccount } from "@/app/actions/account";
+import { bringIntoView } from "@/lib/bring-into-view";
 import { ConfirmButton } from "./ConfirmButton";
 
 /**
@@ -76,7 +77,7 @@ export function DeleteAccount({ email, soleOwnerOf }: { email: string; soleOwner
             />
           </div>
           {error && (
-            <p role="alert" style={{ margin: 0, fontSize: 13, color: "var(--color-danger)" }}>
+            <p role="alert" ref={bringIntoView} style={{ margin: 0, fontSize: 13, color: "var(--color-danger)" }}>
               {error}
             </p>
           )}

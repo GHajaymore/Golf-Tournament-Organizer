@@ -15,11 +15,13 @@ import { parseHandicapInput, STAFF_HANDICAP_REFUSAL } from "@/lib/domain/registr
 import { memberHistoryHref, type ConsoleMode } from "@/lib/console-url";
 import { bringIntoView } from "@/lib/bring-into-view";
 import { AskedUnder } from "./AskedUnder";
+import { ConfirmButton } from "./ConfirmButton";
 import { Icon } from "./Icon";
 import type { DockPress } from "./room/Dock";
 import { useJustChanged } from "./room/useJustChanged";
 import "./people-table.css";
 import { useAction } from "./useAction";
+import { useSecondTap } from "./useSecondTap";
 import { IN_A_WIDE_ROW, RefusalLine } from "./RefusalLine";
 import { pressFailure } from "@/lib/domain/shown-event";
 import {
@@ -257,7 +259,7 @@ export function RosterClient({
     if (historyFor) return bringIntoView(historyBox.current);
   }, [historyFor]);
   /** A member has left the list, and another's presses stand where theirs were: a second tap is not for them. */
-  const moved = useJustChanged(members.map((m) => m.id + m.status).join());
+  const listMoved = useJustChanged(members.map((m) => m.id + m.status).join());
 
   /**
    * A thin wrapper, not a second copy of the logic.
@@ -306,6 +308,7 @@ export function RosterClient({
       );
     });
   }, [members, query, showInactive, entryFilter]);
+  const moved = useSecondTap(visible.map((m) => m.id));
 
   const activeCount = members.filter((m) => m.status === "active").length;
   const inactiveCount = members.length - activeCount;
@@ -985,9 +988,9 @@ export function RosterClient({
           <table
             className="table people-table people-members"
             style={{ fontSize: 13 }}
-            aria-disabled={(Room && moved) || undefined}
+            aria-disabled={(Room && listMoved) || undefined}
             onClickCapture={(e) => {
-              if (!Room || !moved) return;
+              if (!Room || !listMoved) return;
               e.preventDefault();
               e.stopPropagation();
             }}
@@ -1015,7 +1018,7 @@ export function RosterClient({
             <tbody>
               {visible.map((m) => (
                 <Fragment key={m.id}>
-                <tr style={{ opacity: Room || m.status === "active" ? 1 : 0.55 }}>
+                <tr style={{ opacity: Room || m.status === "active" ? 1 : 0.55 }} {...moved}>
                   <td>
                     <label className="people-tick">
                       <input
@@ -1158,25 +1161,39 @@ export function RosterClient({
                         nothing on screen to read. The reason is in the
                         accessible name, and in a sentence under the table for
                         everybody else; a `title` alone never appears on a phone
-                        and is not announced to a screen reader. */}
-                    <button
-                      type="button"
-                      className={asking === m.id ? "btn" : "btn btn-icon"}
-                      style={Room && { marginInlineStart: 16 }}
-                      aria-label={
-                        asking === m.id
-                          ? `Keep ${m.name}`
-                          : Room && m.entryCount === 0 && m.inCasual
-                          ? `Cannot remove ${m.name} — they are in a casual round. Set them inactive instead.`
-                          : m.entryCount > 0
-                          ? `Cannot remove ${m.name} — they have played in ${m.entryCount} tournament${m.entryCount === 1 ? "" : "s"}. Set them inactive instead.`
-                          : `Remove ${m.name} from the roster`
-                      }
-                      disabled={pending || m.entryCount > 0 || (!!Room && !!m.inCasual)}
-                      onClick={() => (Room ? setAsking(asking === m.id ? null : m.id) : run(`row:${m.id}`, () => deleteMember(m.id)))}
-                    >
-                      {asking === m.id ? "Keep" : <Icon name="trash" />}
-                    </button>
+                        and is not announced to a screen reader. Asked first:
+                        there is no undo. */}
+                    {Room ? (
+                      <button
+                        type="button"
+                        className={asking === m.id ? "btn" : "btn btn-icon"}
+                        style={{ marginInlineStart: 16 }}
+                        aria-label={
+                          asking === m.id
+                            ? `Keep ${m.name}`
+                            : m.entryCount === 0 && m.inCasual
+                            ? `Cannot remove ${m.name} — they are in a casual round. Set them inactive instead.`
+                            : m.entryCount > 0
+                            ? `Cannot remove ${m.name} — they have played in ${m.entryCount} tournament${m.entryCount === 1 ? "" : "s"}. Set them inactive instead.`
+                            : `Remove ${m.name} from the roster`
+                        }
+                        disabled={pending || m.entryCount > 0 || !!m.inCasual}
+                        onClick={() => setAsking(asking === m.id ? null : m.id)}
+                      >
+                        {asking === m.id ? "Keep" : <Icon name="trash" />}
+                      </button>
+                    ) : (
+                      <ConfirmButton
+                        title={
+                          m.entryCount > 0
+                            ? `Cannot remove ${m.name} — they have played in ${m.entryCount} tournament${m.entryCount === 1 ? "" : "s"}. Set them inactive instead.`
+                            : `Remove ${m.name} from the roster`
+                        }
+                        confirmLabel="Remove member"
+                        disabled={pending || m.entryCount > 0}
+                        onConfirm={() => run(`row:${m.id}`, () => deleteMember(m.id))}
+                      />
+                    )}
                   </td>
                 </tr>
                 {asking === m.id && (

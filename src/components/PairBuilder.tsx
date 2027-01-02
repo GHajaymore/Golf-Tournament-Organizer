@@ -6,6 +6,7 @@ import { nominatePair, withdrawPair } from "@/app/actions/league";
 import { Icon } from "@/components/Icon";
 import { ScopeLockMark } from "@/components/ScopeLockBanner";
 import { useCaughtUp } from "@/components/useAction";
+import { useSecondTap } from "@/components/useSecondTap";
 import { bringIntoView } from "@/lib/bring-into-view";
 import { WAITS_FOR_AN_OPPONENT } from "@/lib/domain/league-draw";
 import type { ClubNominations } from "@/lib/services/league-nomination";
@@ -57,6 +58,7 @@ export function PairBuilder({
    * staff form's (CLAUDE.md, "a refusal is said where the press was").
    */
   const [withdrawRefused, setWithdrawRefused] = useState("");
+  const moved = useSecondTap(club.pairs.map((p) => p.id));
   const [pending, startTransition] = useTransition();
 
   const unpaired = club.roster.filter((r) => !r.pairId);
@@ -131,6 +133,7 @@ export function PairBuilder({
             {club.pairs.map((p) => (
               <li
                 key={p.id}
+                {...moved}
                 style={{
                   display: "flex",
                   alignItems: "center",
