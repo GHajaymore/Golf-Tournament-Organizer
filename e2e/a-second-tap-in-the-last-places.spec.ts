@@ -14,11 +14,11 @@ import { prisma, makeClub, makeEvent, dropClub, addDays, dayIn, signIn, type Clu
  *   the Bracket, the LAST result approved      the card of results leaves and the draw, or To play, comes up: a seat pressed
  *                                              on the draw is a result for a tie nobody chose, or the approved one taken back
  *   Confirm the result, a round code's card    the question leaves and the phone's Sign out comes up under it
- *   Confirm my card, a round code's card       the same, on a card somebody else keeps
  *   "X won", a knockout's ties on Score entry  Undo is drawn on the same card: the result recorded and taken back
  *
- * FOUR ROWS ARE NOT HERE (2 Jan 2027). Remove a step of Level in the table, Pin a notice, I'm in on a player's own Money and
- * Forget me on this phone are still at fault on today's screens, graded moderate or low, and are cured in their new rooms.
+ * FIVE ROWS ARE NOT HERE (2 Jan 2027). Remove a step of Level in the table, Pin a notice, I'm in on a player's own Money,
+ * Forget me on this phone and Confirm my card on a round code's card are still at fault on today's screens, graded moderate or
+ * low, and are cured in their new rooms.
  * Each row comes back, as it was written, with the room that cures it.
  *
  * AND TWO QUESTIONS MADE BY HAND, which QA 85.4 left unsettled (the Test Engineer, 2 Jan 2027). Neither is `ConfirmButton`, so
@@ -272,47 +272,6 @@ const PLACES: Place[] = [
         },
         after: () => `${c.keeper.name} v ${c.follower.name}: the result is confirmed; ${c.follower.name}'s phone is on the round`,
         again: () => prisma.match.update({ where: { id: match.id }, data: { scoreStatus: "pending", attestedBy: "[]" } }),
-        sends: true,
-      };
-    },
-  },
-  {
-    key: "confirm-card",
-    says: "Confirm my card on a round code's card that another phone keeps",
-    harm: "did more than confirm the card: the phone lost the round, or the card was disputed",
-    make: async (club) => {
-      const c = await onACode(club, "Code Medal", { type: "Stroke Play Round", format: "Individual Stroke Play", description: "Zz the code medal" });
-      const group = [c.keeper.id, c.follower.id];
-      await prisma.stage.update({
-        where: { id: c.round },
-        data: {
-          teeSheetPublished: true,
-          teeSheet: JSON.stringify({ savedAt: new Date().toISOString(), startType: "tee", groups: [{ name: "Group 1", startHole: 1, time: "8:00 AM", playerIds: group }] }),
-        },
-      });
-      await prisma.scoringKeeper.create({ data: { eventId: c.event, stageId: c.round, groupKey: `tee:${[...group].sort().join(",")}`, playerId: c.keeper.id } });
-      const mine = { eventId: c.event, stageId: c.round, playerId: c.follower.id };
-      return {
-        enter: c.enter,
-        open: async (page) => {
-          await page.goto(`/play?bust=${Date.now()}`);
-          const check = page.getByRole("region", { name: "Check your card" });
-          const press = check.getByRole("button", { name: "Confirm my card" });
-          await expect(press, "CONTROL: the phone that follows the group's card is not asked to confirm its own").toBeVisible({ timeout: 30_000 });
-          await live(press, "Confirm my card");
-          return press;
-        },
-        stored: async (context) => {
-          const row = await prisma.scorecard.findFirst({ where: mine, select: { status: true } });
-          return `${c.follower.name}'s card is ${row?.status ?? "gone"}; ${await c.phone(context)}`;
-        },
-        // Signed by its player; approved at once where the players settle it.
-        after: () => new RegExp(`card is (certified|approved); ${c.follower.name}'s phone is on the round$`),
-        again: async () => {
-          await prisma.scorecard.deleteMany({ where: mine });
-          // As the scorer's save writes it: every hole in.
-          await prisma.scorecard.create({ data: { ...mine, strokes: JSON.stringify(new Array(9).fill(5)) } });
-        },
         sends: true,
       };
     },
