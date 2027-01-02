@@ -188,7 +188,7 @@ describe("the Treasurer's six steps, on the round's money card and on the settle
     const anns = await rows.moneyOf(r, "Ann");
     expect(anns, anns).toContain("Bea has paid you $3.00");
     expect(anns, anns).toContain("Nothing to hand back now.");
-    expect(anns, anns).toContain("$3.00 waits for a game");
+    expect(anns, anns).toContain(LINE_WAITS);
     expect(anns, `Ann is called square or told she owes while the line waits: ${anns}`).not.toMatch(/You're square(?! so far)|You owe \$3\.00/);
     const beas = await rows.moneyOf(r, "Bea");
     expect(beas, beas).toContain("You have paid Ann $3.00");

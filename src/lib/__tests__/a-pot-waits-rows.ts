@@ -42,6 +42,8 @@ export interface PotRound {
 export interface Figures {
   final: boolean;
   provisional: boolean;
+  /** The row says itself that a pot of it waits: its page then says "so far", and the figure is not the last word. */
+  potWaits: boolean;
   matches: [total: number, over: number];
   yourTotalCents: number;
   /** The round's `standing`, by name, in cents. Nobody at nothing is in it. */
@@ -81,11 +83,11 @@ export const lastWordWithNoWait = (words: string): string[] => {
 
 /**
  * THE RULE OF THE FIGURES, asked of two reads of one round: every figure the first read gave on a round it called final that
- * the second no longer gives. A first read that did not call the round final is held to nothing. Whether the ledger said a
+ * the second no longer gives. A first read that did not call the round final, or whose row said a pot of it waits, is held to nothing. Whether the ledger said a
  * game waited, and whether the row said provisional, are in the words, for whoever grades it.
  */
 export function calledFinalThenChanged(before: Figures, after: Figures): string[] {
-  if (!before.final) return [];
+  if (!before.final || before.potWaits) return [];
   const beside = `${before.gamesWait ? "the ledger said a game waits" : "the ledger said nothing waits"}${before.provisional ? ", the row said provisional" : ""}`;
   const names = [...new Set([...Object.keys(before.standing), ...Object.keys(after.standing)])].sort();
   return [
@@ -157,6 +159,7 @@ export function potWaitsRows(prisma: PrismaClient, club: ReturnType<typeof money
     return {
       final: row?.final ?? false,
       provisional: row?.provisional ?? false,
+      potWaits: row?.potWaits ?? false,
       matches: [row?.matchesTotal ?? 0, row?.matchesOver ?? 0],
       yourTotalCents: view.yourTotalCents,
       standing: Object.fromEntries((row?.standing ?? []).map((s) => [bare(s.name), s.netCents])),

@@ -44,7 +44,7 @@ vi.mock("@/lib/db", async () => {
         stage: {
           async findFirst({ args, query }) {
             const answered = await query(args);
-            if (Object.keys(args.select ?? {}).join() !== "closedAt") return answered;
+            if (Object.keys(args.select ?? {}).join() !== "closedAt,event") return answered;
             doorAsked.told.push((answered as unknown as { closedAt: Date | null } | null)?.closedAt ? "closed" : "open");
             const run = doorAsked.run;
             if (run) {

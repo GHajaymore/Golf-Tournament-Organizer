@@ -738,7 +738,7 @@ export async function roundCloseFactsFor(eventId: string, stageId: string, db: L
   const started = matches.map((m) => ({ ...m, ...startOf(m) }));
   const nines = await nassauNinesOf(eventId, event.leaguePoints, [{ ...stage, closedAt: null }], started, db);
   return {
-    label: roundKicker(stage.description, roundOrWeekLabel(stages, stage.id, leagueOf(event)) || "This round"),
+    label: signs ? roundKicker(stage.description, roundOrWeekLabel(stages, stage.id, leagueOf(event)) || "This round") : "this round",
     short: closesOver.short,
     unsigned: closesOver.unsigned,
     staffApproves,
@@ -746,8 +746,8 @@ export async function roundCloseFactsFor(eventId: string, stageId: string, db: L
     played,
     // A live tournament always reads the corrected rule, and a completed one's rounds cannot be closed.
     halvedNines: nines.get(stage.id)?.halved ?? 0,
-    // A round robin only: the league waits for its matches (`currentRoundIndex`), counted as Make results final counts them.
-    unfinishedMatches: matchesNotFinished({ type: stage.type, ...matchCounts(started) }),
+    // A round robin only: the league waits for its matches (`currentRoundIndex`), counted as Make results final counts them. Between friends, only where a stake rides on one.
+    unfinishedMatches: signs || (await db.sideGame.count({ where: { eventId, stageId, kind: { in: ["match", "nassau"] }, ...SOMETHING_TO_PLAY_FOR } })) > 0 ? matchesNotFinished({ type: stage.type, ...matchCounts(started) }) : { left: 0, total: 0 },
     unwonContests,
     skinsShort: uneven.short,
     skinsNobodyScored: uneven.nobodyScored,

@@ -175,7 +175,7 @@ function asks(short: string, holes: readonly number[], others: "Ann has" | "Bea 
 }
 
 /** The first press asked: nothing finished, nothing in the record, no figure anybody's, and the question says no amount. */
-async function askedAndNothingDone(r: FinishRound, answer: Awaited<ReturnType<typeof rows.finish>>, question: RegExp | string): Promise<void> {
+async function askedAndNothingDone(r: FinishRound, answer: Awaited<ReturnType<typeof rows.finish>>, question: RegExp | string, stood: Record<string, number> = {}): Promise<void> {
   expect(answer.ok, `the press finished the round without asking: ${JSON.stringify(answer)}`).toBe(false);
   expect(answer.needsUnsignedConfirm, `the press did not ask: ${JSON.stringify(answer)}`).toBe(true);
   const said = rows.bare(answer.error ?? "");
@@ -184,7 +184,7 @@ async function askedAndNothingDone(r: FinishRound, answer: Awaited<ReturnType<ty
   expect(said, "a figure in the question: the amount can still change").not.toMatch(/\$|\d\.\d\d/);
   expect(await rows.closedAt(r), "the round was finished by a press that only asked").toBeNull();
   expect(await rows.record(r), "a line was written to the record by a press that only asked").toEqual([]);
-  expect((await rows.stands(r)).standing, "a figure was given by a press that only asked").toEqual({});
+  expect((await rows.stands(r)).standing, "a figure was given by a press that only asked").toEqual(stood);
 }
 
 /** One press, nothing asked, and the round is finished. */
@@ -319,7 +319,8 @@ describe("R5 (acceptance 5): four who stop after 15, skins 6, 4, 3 and 2", () =>
 describe("R6 (acceptance 6): a match kept by who won each hole, with no stroke anywhere, and skins on it", () => {
   it("the press asks in its own sentence; answered yes, every skins stake goes back and the match bet stands: Bea pays Ann $10.00", async () => {
     const r = await rows.casualMatch({ holes: AFTER_15, matchBet: true });
-    await askedAndNothingDone(r, await rows.finish(r), NOBODY_SCORED);
+    // The match itself is over, 5 and 3, so its $10.00 stands before the press and after it; only the skins wait.
+    await askedAndNothingDone(r, await rows.finish(r), NOBODY_SCORED, { Ann: 1000, Bea: -1000 });
     expect(await rows.finish(r, true)).toMatchObject({ ok: true });
     expect((await rows.stands(r)).standing, "no skin was won, so 9.00 back each; the match at 10.00 is Ann's").toEqual({ Ann: 1000, Bea: -1000 });
     const card = await rows.moneyCard(r);
@@ -422,6 +423,54 @@ describe("R11: every hole scored by both and every one tied", () => {
     const settle = await rows.settleUp(r);
     expect([settle.gamesWait, settle.lines]).toEqual([false, []]);
     expect((await rows.moneyCard(r)).handovers).toEqual([]);
+  }, LONG);
+});
+
+/** The Golf Product Lead's words for one match not decided with a stake on it (2 Jan 2027), whole. */
+const NOT_DECIDED =
+  "1 match is not decided. Finished like this, nobody wins it: a stake on the match goes back, and a Nassau pays only the nines already won. " +
+  "If one side gave it up, give the other side the holes left first. Finish anyway?";
+
+describe("R16 (Golf Product Lead, 2 Jan 2027): stopped after 15 with the match not decided", () => {
+  // Ann wins 8 holes and Bea 7: Ann is 1 up with three to play. Fifteen skins of the 18.00 pot at 1.20: 9.60 and 8.40, less 9.00 each.
+  const ONE_UP = "ABABABABABABABA...";
+
+  it("skins only, 1 up: one press and no question, for finishing takes nothing from anybody", async () => {
+    const r = await rows.casualMatch({ holes: ONE_UP, cards: cardsOf(ONE_UP) });
+    await finishedInOnePress(r);
+    expect((await rows.stands(r)).standing).toEqual({ Ann: 60, Bea: -60 });
+  }, LONG);
+
+  it("$10.00 on the match, 1 up: the press asks in the friends' own words; answered yes, the stake goes back and the skins alone pay", async () => {
+    const r = await rows.casualMatch({ holes: ONE_UP, cards: cardsOf(ONE_UP), matchBet: true });
+    await askedAndNothingDone(r, await rows.finish(r), NOT_DECIDED);
+    expect(await rows.finish(r, true)).toMatchObject({ ok: true });
+    expect((await rows.stands(r)).standing, "1 up with three to play is not a win: the 10.00 is nobody's").toEqual({ Ann: 60, Bea: -60 });
+    expect((await rows.moneyCard(r)).waits, "the finished round still says a game waits").toBe("");
+  }, LONG);
+
+  it("$10.00 on the match, all square: the same words, and nobody pays anybody", async () => {
+    const level = "ABABABABABABABH...";
+    const r = await rows.casualMatch({ holes: level, cards: cardsOf(level), matchBet: true });
+    await askedAndNothingDone(r, await rows.finish(r), NOT_DECIDED);
+    expect(await rows.finish(r, true)).toMatchObject({ ok: true });
+    expect((await rows.stands(r)).standing).toEqual({});
+  }, LONG);
+
+  it("a $10.00 Nassau, the front nine won by Ann and the match level: the same words; only the front is paid", async () => {
+    // Front: Ann 3, Bea 2, 1 up. Back: Bea 1 up after 15. Six skins, three each: 9.00 back each, so the skins move nothing.
+    const holes = "AAABBHHHHBHHHHH...";
+    const r = await rows.casualMatch({ holes, cards: cardsOf(holes) });
+    await r.e.game(r.stageId, "nassau");
+    await askedAndNothingDone(r, await rows.finish(r), NOT_DECIDED, { Ann: 1000, Bea: -1000 });
+    expect(await rows.finish(r, true)).toMatchObject({ ok: true });
+    expect((await rows.stands(r)).standing, "the back nine or the match was paid to somebody").toEqual({ Ann: 1000, Bea: -1000 });
+  }, LONG);
+
+  it("CONTROL: $10.00 on a match already won 5 and 3: one press, no question, and the match is paid beside the skins", async () => {
+    const r = await rows.casualMatch({ holes: AFTER_15, cards: BASE, matchBet: true });
+    await finishedInOnePress(r);
+    expect((await rows.stands(r)).standing, "3.00 of skins and 10.00 on the match").toEqual({ Ann: 1300, Bea: -1300 });
   }, LONG);
 });
 

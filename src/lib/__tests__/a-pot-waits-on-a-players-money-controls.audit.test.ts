@@ -56,7 +56,7 @@ afterAll(async () => {
 }, 60_000);
 
 const LONG = 60_000;
-const read = (over: Partial<Figures>): Figures => ({ final: true, provisional: false, matches: [1, 1], yourTotalCents: 0, standing: {}, gamesWait: false, ...over });
+const read = (over: Partial<Figures>): Figures => ({ final: true, provisional: false, potWaits: false, matches: [1, 1], yourTotalCents: 0, standing: {}, gamesWait: false, ...over });
 
 describe("1. CONTROLS of the two rules, on words and figures written here", () => {
   it("a page: a result with no word of a wait is found, and the same result beside the wait is not", () => {
@@ -76,6 +76,7 @@ describe("1. CONTROLS of the two rules, on words and figures written here", () =
       "Ann's total read 0 cents on a round called final (the ledger said a game waits), and reads 100 now",
     ]);
     expect(calledFinalThenChanged(read({ final: false, gamesWait: true }), after)).toEqual([]);
+    expect(calledFinalThenChanged(read({ potWaits: true, gamesWait: true }), after), "the row said itself that its pot waits").toEqual([]);
     expect(calledFinalThenChanged(after, after)).toEqual([]);
   });
 });

@@ -11,6 +11,7 @@ import { moneyBookOf } from "@/lib/services/money-book";
 import { netSkinsWords } from "@/lib/domain/board-without-an-index";
 import { money } from "@/lib/domain/money-format";
 import { stillToSettle } from "@/lib/domain/money-layout";
+import { askedNow } from "@/lib/domain/settle-waits";
 import { formattingForEvent } from "@/lib/services/organization";
 
 /**
@@ -228,9 +229,9 @@ export async function casualMoney(eventId: string, email: string): Promise<Casua
   return {
     anyGame: round.anyGame,
     final,
-    handovers: final ? book.transfers.map((t) => `${t.fromName} pays ${t.toName} ${write(t.cents)}`) : [],
+    handovers: final ? book.transfers.filter((t) => t.cents > (t.waitsCents ?? 0)).map((t) => `${t.fromName} pays ${t.toName} ${write(t.cents - (t.waitsCents ?? 0))}`) : [],
     positions: final
-      ? book.standing.filter((s) => s.netCents !== 0 || !waits).map((s) => ({
+      ? book.standing.map((s) => ({ name: s.name, netCents: askedNow(s.netCents, s.waitsCents ?? 0) })).filter((s) => s.netCents !== 0 || !waits).map((s) => ({
           name: s.name,
           text: s.netCents === 0 ? "square" : `${s.netCents > 0 ? "+" : "−"}${write(Math.abs(s.netCents))}`,
         }))

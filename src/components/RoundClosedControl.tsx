@@ -36,10 +36,7 @@ export function RoundClosedControl({
   above,
   lockedBecause = "",
 }: {
-  /**
-   * REQUIRED: what stands above the press and can change under a finger (a casual round's money lines), "" where nothing does.
-   * For a moment after it changes, or the tick does, or the question opens, the tick and the question's yes take no tap (`useSecondTap`).
-   */
+  /** REQUIRED: what stands above the press and can change under a finger, "" where nothing does. Just after a change the press and the yes take no tap (`useSecondTap`). */
   above: string;
   /** The tournament is completed (WA-7): the sentence that says why the tick is shut, "" while it is open. */
   lockedBecause?: string;

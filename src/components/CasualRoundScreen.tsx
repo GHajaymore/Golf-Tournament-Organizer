@@ -168,7 +168,7 @@ export async function CasualRoundScreen({
           {/* Whoever set the round up finishes it, or takes that back, at the foot of the answer: while the money waits or the round
               is finished, never once every hole is in and nothing waits. The server asks first when the skins' holes are uneven. */}
           {isStaff && stage && begun && (stage.closedAt != null || !cash.final || cash.potWaits) && (
-            <RoundClosedControl stageId={stage.id} closed={stage.closedAt != null} kind="casual" tickGoes={false} infoBehind={false} above={[standing.matchLine, cash.final, cash.gamesNotWorkedOut, ...cash.handovers].join("|")} />
+            <RoundClosedControl stageId={stage.id} closed={stage.closedAt != null} kind="casual" tickGoes={false} infoBehind={false} above={[standing.matchLine, cash.final, cash.gamesNotWorkedOut, moneyWaitsFor(state, cash), ...cash.handovers].join("|")} />
           )}
         </section>
       )}
