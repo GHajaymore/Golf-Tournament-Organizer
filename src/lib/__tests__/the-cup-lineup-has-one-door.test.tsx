@@ -28,6 +28,7 @@ const teams = await import("@/app/actions/teams");
 const { disqualifyPlayer } = await import("@/app/actions/disqualify");
 const { cupBoard } = await import("@/lib/services/cup");
 const { cupLineupPropsFor, playersInLineup } = await import("@/lib/services/cup-teams");
+const { leftInLineupWords } = await import("@/lib/domain/cup-lineup");
 const { leftByApply } = await import("@/lib/domain/round-change");
 const { CupLineup } = await import("@/components/CupLineup");
 const { TeamsClient } = await import("@/components/TeamsClient");
@@ -335,6 +336,29 @@ describe("somebody in a lineup leaves the event", () => {
     expect(await disqualifyPlayer("A1", "zz reason")).toEqual({ ok: true, said: "A1 is in the singles: A1 v B1. Replace them or concede it on Team cup." });
     matchesOf("s3")[1].holes = JSON.stringify(["A", ...Array(17).fill(null)]);
     expect(await disqualifyPlayer("A2", "zz reason")).toEqual({ ok: true, said: "A2 is in the singles: A2 v B2. Concede it on Team cup." });
+  });
+
+  /** Golf, 2 Jan 2027: a side concedes, never the desk for it. Told "Concede it on Team cup", a desk gave away a match won on the cards. */
+  it.each([
+    ["withdrawn", async () => ((await tournament.removeSignup("A1")) as { said: string }).said],
+    ["disqualified", async () => ((await disqualifyPlayer("A1", "zz reason")) as { said: string }).said],
+  ])("%s from a four-ball that has begun: the partner may play on, and it is conceded only if the partner stops too", async (_, leaves) => {
+    await pick("s2");
+    event().status = "live";
+    matchesOf("s2")[0].holes = JSON.stringify(["A", ...Array(17).fill(null)]);
+    const said = await leaves();
+    expect(said).toContain("A1 is in the four-ball: A1 & A3 v B1 & B3. A3 may play on alone (Rule 23.4). Concede it on Team cup only if A3 stops too.");
+    expect(said, "the desk is told to concede a match the partner may finish").not.toContain("Concede it on Team cup.");
+    expect(fake.db.Match.every((m: Row) => m.forfeitedBy === "")).toBe(true);
+  });
+
+  it("with both partners gone the four-ball that has begun is the side's to concede; a match not begun beside one that has keeps its own words", () => {
+    const four = { kind: "Four-Ball", match: "A1 & A3 v B1 & B3", begun: true };
+    expect(leftInLineupWords("A1", [{ ...four, alone: null }])).toEqual(["A1 is in the four-ball: A1 & A3 v B1 & B3. Concede it on Team cup."]);
+    expect(leftInLineupWords("A1", [{ ...four, alone: "A3" }, { kind: "Singles", match: "A1 v B1", begun: false, alone: null }])).toEqual([
+      "A1 is in the singles: A1 v B1. Replace them or concede it on Team cup.",
+      "A1 is in the four-ball: A1 & A3 v B1 & B3. A3 may play on alone (Rule 23.4). Concede it on Team cup only if A3 stops too.",
+    ]);
   });
 
   it("CONTROL: a match already decided is not his to leave, and a player in no lineup leaves none", async () => {
