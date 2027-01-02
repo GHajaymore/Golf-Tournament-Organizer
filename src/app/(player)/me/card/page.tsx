@@ -44,6 +44,7 @@ import { notInItWords, signsCards } from "@/lib/tournament-shape";
 import { matchKeptBy } from "@/lib/domain/match-kept-by";
 import { CourseChosenNote } from "@/components/CourseChosenNote";
 import { courseChosenNotes } from "@/lib/services/course-chosen-notes";
+import { playerFrameShown } from "@/lib/domain/console-merges";
 
 export const metadata = screenMetadata("/me/card");
 
@@ -60,17 +61,18 @@ export const metadata = screenMetadata("/me/card");
  * all — and the save action enforces it independently, because hiding a
  * screen stops nobody from calling the action.
  */
-export default async function PlayCardPage({ searchParams }: { searchParams: Promise<{ round?: string }> }) {
+export default async function PlayCardPage({ searchParams }: { searchParams: Promise<{ round?: string; stepper?: string; build?: string }> }) {
   const session = await requirePlayingViewer();
   const state = await loadEventState(session.eventId);
   if (!state) redirect("/");
-  const asked = (await searchParams).round;
+  const { round: asked, stepper, build } = await searchParams;
+  const frame = playerFrameShown(`?stepper=${stepper}&build=${build}`);
   const me = await meFor(state, session, { asked: typeof asked === "string" ? asked : undefined });
   const stage = me.playerId && me.round ? (state.stages.find((s) => s.id === me.round!.stageId) ?? null) : null;
   /** Whose cards are this page's, for the list above it: the group, until the card itself says which of them it draws. */
   const group = me.playerId && stage?.teeSheetPublished ? partnersOf(me.playerId, publishedFoursomes(parseTeeSheet(stage.teeSheet), true, new Set(state.confirmed.map((p) => p.id)))) : [];
   const cards = { stageId: stage?.id ?? null, drawn: me.playerId ? [me.playerId, ...group] : [] };
-  const page = await myCard({ session, state, me, asked, drawing: (ids) => (cards.drawn = ids) });
+  const page = await myCard({ session, state, me, asked, frame, drawing: (ids) => (cards.drawn = ids) });
   // A scorer who has left the field has no card here, and their phone may still hold the group's.
   const scorer = me.playerId ?? (await entriesOf(session, state.event.id)).find((e) => hasLeftTheField(e.status))?.id ?? null;
   const { locale } = await formattingForEvent(state.event.id);
@@ -83,7 +85,7 @@ type State = NonNullable<Awaited<ReturnType<typeof loadEventState>>>;
 type Me = Awaited<ReturnType<typeof meFor>>;
 
 /** The card itself, or why there is none to fill in. `drawing`: told whose cards are on it, where it is drawn. */
-async function myCard({ session, state, me, asked, drawing }: { session: Viewer; state: State; me: Me; asked: string | undefined; drawing: (ids: string[]) => void }) {
+async function myCard({ session, state, me, asked, frame, drawing }: { session: Viewer; state: State; me: Me; asked: string | undefined; frame: boolean; drawing: (ids: string[]) => void }) {
   const settings = settingsOf(state.event);
   // The club's mark for the head of the card. Same reader every other card in
   // the app uses, so no two of them can disagree about the club's name.
@@ -612,6 +614,7 @@ async function myCard({ session, state, me, asked, drawing }: { session: Viewer;
       // stops there, and saying "it's with the committee now" is a wait that
       // never ends. A casual round is exactly that case.
       staffApproves={!allowsAutoConfirm(settings)}
+      frame={frame}
       // A casual card is never signed or disputed — `signsCards`.
       signs={signsCards(state.event.shape)}
       // The club's badge at the head of the card, so the card a player holds

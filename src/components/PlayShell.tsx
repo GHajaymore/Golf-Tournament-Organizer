@@ -39,6 +39,7 @@ export interface PlayProps {
   partners?: GroupPartner[];
   /** The end-of-round check, for this phone's match or own card (`EndCheckPanel`). */
   endCheck?: EndCheckView;
+  frame?: boolean; // the player's new look, read by the page (`playerFrameShown`): Sign out and Change my card ask first
   /**
    * THE LEADERBOARD, ONE TAP AWAY (2026-10-18). At the first real cup every
    * player scored by the code, and this page was score entry and nothing

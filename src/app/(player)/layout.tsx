@@ -50,6 +50,10 @@ import { switcherFor } from "@/lib/domain/tournament-switcher";
 import { PlaySuspendedBanner } from "@/components/PlaySuspendedBanner";
 import { SuspensionAlarm } from "@/components/SuspensionAlarm";
 import { playStatusOf } from "@/lib/domain/play-status";
+import { headers } from "next/headers";
+import { playerFrameShown } from "@/lib/domain/console-merges";
+import { PLAYER_FRAME_CSS } from "@/components/player-frame-sheet";
+import { PlayerBar } from "@/components/PlayerBar";
 
 /**
  * The player's app.
@@ -88,6 +92,8 @@ export default async function PlayLayout({ children }: { children: React.ReactNo
   const session = await requirePlayerViewer();
   const viewSwitch = await playerViewSwitch();
   const guest = session.guest;
+  // The new frame (page 83): one switch, read here on the server. Off, everything below is today's markup.
+  const frame = playerFrameShown((await headers()).get("x-search") ?? "");
   const brand = session.eventId ? await brandForEvent(session.eventId) : null;
   // The club's word for who runs it — organizer or organiser (`golf-terms.ts`).
   const register = session.eventId ? await golfRegisterForEvent(session.eventId) : "us";
@@ -179,6 +185,42 @@ export default async function PlayLayout({ children }: { children: React.ReactNo
   const fmt = session.eventId
     ? await formattingForEvent(session.eventId)
     : { locale: DEFAULT_LOCALE, currency: DEFAULT_CURRENCY };
+  // Drawn once, by today's header or by the new frame's bar (`PlayerBar`): the same two presses in either look.
+  const viewsAsStaff = session.viewRole === "admin" || session.viewRole === "assistant";
+  const leave = guest ? <GuestForget frame={frame} /> : <PlayerSignOut name={session.name} frame={frame} />;
+  const messages = ctx && (
+          <Link
+            href="/me/messages"
+            aria-label={unread > 0 ? `Messages, ${unread} unread` : "Messages"}
+            className="btn btn-secondary"
+            style={{ fontSize: 13, position: "relative", padding: "6px 10px" }}
+          >
+            <Icon name="chat-circle-dots" style={{ fontSize: 17 }} />
+            {unread > 0 && (
+              <span
+                aria-hidden
+                style={{
+                  position: "absolute",
+                  top: -6,
+                  right: -6,
+                  minWidth: 20,
+                  height: 20,
+                  lineHeight: "20px",
+                  borderRadius: 999,
+                  background: "var(--color-accent-300)",
+                  color: "var(--color-on-accent)",
+                  fontSize: 13,
+                  fontWeight: 700,
+                  display: "grid",
+                  placeItems: "center",
+                  padding: "0 4px",
+                }}
+              >
+                {unread > 9 ? "9+" : unread}
+              </span>
+            )}
+          </Link>
+  );
 
   return (
     <CurrencyProvider currency={fmt.currency} locale={fmt.locale}>
@@ -186,6 +228,7 @@ export default async function PlayLayout({ children }: { children: React.ReactNo
     <GolfTermsProvider register={register}>
     <div
       id="player-theme"
+      className={frame ? "pf" : undefined}
       // Which event these screens are drawn for, said by every press, as on the console (`domain/shown-event.ts`): an organizer enters
       // money and answers from here too.
       {...{ [SHOWN_EVENT_ATTRIBUTE]: session.eventId }}
@@ -199,11 +242,16 @@ export default async function PlayLayout({ children }: { children: React.ReactNo
         flexDirection: "column",
       }}
     >
-      <style dangerouslySetInnerHTML={{ __html: themeCss(theme, "#player-theme") + PLAYER_BRAND_ROOM }} />
+      <style dangerouslySetInnerHTML={{ __html: themeCss(theme, "#player-theme") + PLAYER_BRAND_ROOM + (frame ? PLAYER_FRAME_CSS : "") }} />
 
       {/* Off the printout with the tab bar — see the note on PlayTabs. A
           player printing their card was getting the club lockup, the messages
           button and a sign-out control on the paper. */}
+      {frame ? (
+        <PlayerBar switcher={switcher} name={gateEvent?.name ?? ""} brand={brand} staffSide={viewsAsStaff ? `Go to the ${organizer}’s side` : null} messages={messages}>
+          {leave}
+        </PlayerBar>
+      ) : (
       <header
         className="no-print"
         style={{
@@ -242,40 +290,8 @@ export default async function PlayLayout({ children }: { children: React.ReactNo
             should not have to sign out to run their own tournament. Rendered
             only for staff; a player has nothing to switch to. */}
         <div data-player-controls style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0, marginLeft: "auto" }}>
-          {ctx && (
-          <Link
-            href="/me/messages"
-            aria-label={unread > 0 ? `Messages, ${unread} unread` : "Messages"}
-            className="btn btn-secondary"
-            style={{ fontSize: 13, position: "relative", padding: "6px 10px" }}
-          >
-            <Icon name="chat-circle-dots" style={{ fontSize: 17 }} />
-            {unread > 0 && (
-              <span
-                aria-hidden
-                style={{
-                  position: "absolute",
-                  top: -6,
-                  right: -6,
-                  minWidth: 20,
-                  height: 20,
-                  lineHeight: "20px",
-                  borderRadius: 999,
-                  background: "var(--color-accent-300)",
-                  color: "var(--color-on-accent)",
-                  fontSize: 13,
-                  fontWeight: 700,
-                  display: "grid",
-                  placeItems: "center",
-                  padding: "0 4px",
-                }}
-              >
-                {unread > 9 ? "9+" : unread}
-              </span>
-            )}
-          </Link>
-          )}
-          {(session.viewRole === "admin" || session.viewRole === "assistant") && (
+          {messages}
+          {viewsAsStaff && (
             <Link
               href="/dashboard"
               className="btn btn-secondary"
@@ -290,9 +306,10 @@ export default async function PlayLayout({ children }: { children: React.ReactNo
               iPad, left the next person signed in as them. */}
           {/* A guest has no account to sign out of: "Forget me on this phone"
               clears the link from this browser only, and revokes nothing. */}
-          {guest ? <GuestForget /> : <PlayerSignOut name={session.name} />}
+          {leave}
         </div>
       </header>
+      )}
 
       {/* A browser holding a sign-in AND a player link: the other, offered beside (S4). */}
       {viewSwitch.other && (
@@ -307,7 +324,7 @@ export default async function PlayLayout({ children }: { children: React.ReactNo
         />
       )}
 
-      <TournamentSwitcher switcher={switcher} />
+      {!frame && <TournamentSwitcher switcher={switcher} />}
 
       <main
         // Started afresh when another event is open: see the console's layout.
@@ -355,13 +372,20 @@ export default async function PlayLayout({ children }: { children: React.ReactNo
             </Suspense>
             {/* Above everything, on every screen: a player scoring on the 14th
                 is looking at their card, not at Today. */}
-            <PlaySuspendedBanner status={playStatusOf(gateEvent)} organizer={organizer} />
+            {!frame && <PlaySuspendedBanner status={playStatusOf(gateEvent)} organizer={organizer} />}
             {/* A lapsed club's tournament: paused and read-only, said before
                 anybody taps a card (`domain/club-archive.ts`). */}
             <ArchiveBanner sentence={archived} resubscribe={false} />
             {/* The siren when it happens while the screen is open. */}
             {session.eventId && <SuspensionAlarm screen="player" suspended={playStatusOf(gateEvent).suspended} />}
             {children}
+            {/* In the frame it stands LAST, held over the tabs (design 5.1): arriving while a score is being pressed it moves nothing
+                above it, and it stays in sight as she scrolls. Not on paper. */}
+            {frame && (
+              <div className="no-print pf-held">
+                <PlaySuspendedBanner status={playStatusOf(gateEvent)} organizer={organizer} />
+              </div>
+            )}
           </>
         )}
       </main>

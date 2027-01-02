@@ -1,5 +1,5 @@
 import { enterTournament } from "@/app/actions/auth";
-import type { Switcher } from "@/lib/domain/tournament-switcher";
+import { standingWords, type Switcher } from "@/lib/domain/tournament-switcher";
 import { Icon } from "./Icon";
 
 /**
@@ -94,7 +94,7 @@ export function TournamentSwitcher({ switcher }: { switcher: Switcher }) {
                 whiteSpace: "nowrap",
               }}
             >
-              {current?.awaiting ? "Awaiting approval" : current?.waiting ? "Waiting list" : "Watching · read-only"}
+              {standingWords(current)}
             </span>
           )}
           {others.length > 0 && (
@@ -112,7 +112,18 @@ export function TournamentSwitcher({ switcher }: { switcher: Switcher }) {
             padding: "4px calc(16px + env(safe-area-inset-right, 0px)) 14px calc(16px + env(safe-area-inset-left, 0px))",
           }}
         >
-          {others.map((o) => (
+          <SwitcherChoices others={others} />
+          {/* The full list — entering, dates, results — is the Events tab now,
+              so there is no second link to it here. */}
+        </div>
+      </details>
+    </nav>
+  );
+}
+
+/** The way to each other tournament: one plain form a row. Drawn by the strip above and by the new frame's bar (`PlayerBar`). */
+export function SwitcherChoices({ others }: { others: Switcher["others"] }) {
+  return others.map((o) => (
             <form key={o.eventId} action={enterTournament.bind(null, o.eventId, "player")}>
               <button
                 type="submit"
@@ -138,11 +149,5 @@ export function TournamentSwitcher({ switcher }: { switcher: Switcher }) {
                 <Icon name="arrow-right" />
               </button>
             </form>
-          ))}
-          {/* The full list — entering, dates, results — is the Events tab now,
-              so there is no second link to it here. */}
-        </div>
-      </details>
-    </nav>
-  );
+  ));
 }

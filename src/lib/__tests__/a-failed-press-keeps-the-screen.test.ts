@@ -291,7 +291,7 @@ const STILL_BARE: Record<string, number> = {
   "src/components/PlayCardStep.tsx": 2,
   // Three of the eight are cards sent for the list above the page's own: the queue catches what they throw (`usePendingCard`).
   "src/components/PlayClient.tsx": 8,
-  "src/components/PlayMatchStep.tsx": 5,
+  "src/components/PlayMatchStep.tsx": 4,
   "src/components/PlayerCard.tsx": 1,
   "src/components/PlayerLinkOpener.tsx": 1,
   "src/components/PlayerLinkPanel.tsx": 6,
@@ -350,7 +350,7 @@ const STILL_BARE: Record<string, number> = {
   "src/components/rounds/use-round-ctx.tsx": 11,
   "src/components/shell/AccountParts.tsx": 2,
 };
-const STILL_BARE_IN_ALL = 244;
+const STILL_BARE_IN_ALL = 243;
 
 /**
  * Holding a screen a set-up press must never take away: none, ever. Players & scoring's three presses (Save settings through

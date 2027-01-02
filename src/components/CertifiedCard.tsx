@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef } from "react";
 import { Icon } from "./Icon";
+import { ConfirmButton } from "./ConfirmButton";
 import { CERTIFIED_LINE, flaggedLine, itOpens, otherThanCertifiedWords, takenOffWords, type CardOpens } from "@/lib/domain/card-approval";
 import { holeNumber } from "@/lib/domain/hole-number";
 import { certifiedHereKey } from "@/lib/domain/pending-card";
@@ -14,17 +15,21 @@ import { answerOf, answersOf, holeWords, sameAnswer, type KeptHole } from "@/lib
  */
 const BUTTON = "Change my card";
 
-export function CertifiedCard({ opens, flagged, lead, complete, busy, onChange }: { opens: CardOpens; flagged: boolean; lead: boolean; /** Every hole is on it. */ complete: boolean; busy: boolean; onChange: () => void }) {
+export function CertifiedCard({ opens, flagged, lead, complete, busy, onChange, frame }: { opens: CardOpens; flagged: boolean; lead: boolean; /** Every hole is on it. */ complete: boolean; busy: boolean; onChange: () => void; /** The new look: it asks first. It comes up where Certify stood, whatever is drawn between them: the page gets shorter and rolls back. */ frame?: boolean }) {
   return (
     <div style={{ marginTop: 10 }}>
       <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55, ...(flagged ? { color: "var(--color-danger)" } : {}) }}>
         <Icon name={flagged ? "warning-circle" : "check"} /> {flagged ? flaggedLine(opens, complete) : CERTIFIED_LINE[opens]}
       </p>
-      {itOpens(opens) && (
+      {itOpens(opens) && (frame ? (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
+          <ConfirmButton label={BUTTON} title={BUTTON} icon="pencil-simple" confirmLabel="Change it" keepLabel="Keep the certified card" className={lead ? "btn btn-primary" : "btn btn-secondary"} disabled={busy} onConfirm={onChange} style={{ width: "100%", minHeight: 52 }} />
+        </div>
+      ) : (
         <button type="button" className={lead ? "btn btn-primary" : "btn btn-secondary"} disabled={busy} onClick={onChange} style={{ width: "100%", minHeight: 52, marginTop: 10 }}>
           {BUTTON}
         </button>
-      )}
+      ))}
     </div>
   );
 }

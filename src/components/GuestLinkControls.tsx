@@ -5,6 +5,7 @@ import { FORGET_ME_ON_THIS_PHONE } from "@/lib/domain/guest-waiting-words";
 import { choosePlayerView, forgetThisPhone } from "@/app/actions/player-link";
 import { thisDevicesPushEndpoint } from "@/lib/push-client";
 import { dropGuestCode } from "@/lib/guest-code-memory";
+import { useSecondTap } from "./useSecondTap";
 
 /**
  * A GUEST'S OWN TWO CONTROLS in the player shell (J39/J40 PR 1).
@@ -19,8 +20,9 @@ import { dropGuestCode } from "@/lib/guest-code-memory";
  * subscription, since another identity on this phone may still hold it.
  */
 
-export function GuestForget() {
+export function GuestForget({ frame = false }: { /** The new look, where the yes is drawn in the asking press's place: it takes no tap for a moment. */ frame?: boolean }) {
   const [asking, setAsking] = useState(false);
+  const unread = useSecondTap(String(asking));
   const [pending, start] = useTransition();
   if (!asking) {
     return (
@@ -36,6 +38,7 @@ export function GuestForget() {
         className="btn btn-primary"
         style={{ fontSize: 13, padding: "6px 10px" }}
         disabled={pending}
+        {...(frame ? unread : undefined)}
         // This browser's push endpoint, so the guest's notices stop on this phone too (SEC-1). The
         // action itself redirects to /p; no navigation here, or the two race (QA finding G638-1 #2). The code the
         // page holds goes first: the redirect is a soft one and page memory outlives it (security review, 9 Dec).

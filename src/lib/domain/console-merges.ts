@@ -110,6 +110,17 @@ export function mergesShown(
   return shown.length === 0 ? NO_MERGES : new Set(shown);
 }
 
+/**
+ * THE PLAYER'S FRAME (page 83, build A): ONE switch for every player screen, since the player's side has no rooms. Off, every player
+ * screen is today's markup; building, it is drawn at the rooms' own preview address and never in production. Server only, as above.
+ */
+export const PLAYER_FRAME: ScreenState = "building";
+
+export function playerFrameShown(search: string, deployment: string | undefined = process.env.VERCEL_ENV, state: ScreenState = PLAYER_FRAME): boolean {
+  const q = new URLSearchParams(search);
+  return state === "on" || (q.get(STEPPER_PREVIEW) === "1" && q.get(BUILD_PREVIEW) === "1" && deployment !== "production");
+}
+
 /* ------------------------------------------------------------------ the rooms */
 
 /**
