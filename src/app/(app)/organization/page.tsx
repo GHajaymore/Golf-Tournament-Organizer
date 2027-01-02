@@ -28,7 +28,7 @@ import { clubArchiveSummary } from "@/lib/services/club-archive";
 import { paidPlanRunning } from "@/lib/domain/club-deletion";
 import { PAYING_STATUSES } from "@/lib/domain/billing";
 import { DeleteClub } from "@/components/DeleteClub";
-import { orgProfile } from "@/lib/domain/org-profile";
+import { orgProfile, staffLineState } from "@/lib/domain/org-profile";
 import { storedPricingOverrides } from "@/lib/services/platform-pricing";
 import { MoneySetup } from "@/components/MoneySetup";
 import { houseDefaultsOf } from "@/lib/tournament-settings";
@@ -178,7 +178,7 @@ export default async function OrganizationPage() {
     { id: "handicaps", label: "Handicaps", state: policyLabel(handicaps.policy, handicapBody(handicaps.body.id) ?? handicapBody("national")!) },
     { id: "money", label: "Money", state: [CURRENCIES.find((c) => c.code === org.currency)?.label ?? org.currency, org.timeZone && `${org.timeZone.split("/").pop()!.replace(/_/g, " ")} time`].filter(Boolean).join(", ") },
     { id: "plan", label: "Plan", state: planFor(org.subscription?.plan).name, needsYou: planNeedsYou },
-    { id: "access", label: "Staff & access", count: asks.length + namesakes.length, state: asks.length > 0 ? `${asks.length} asked to join` : `${standing.staffSeats.current} on the club's staff`, needsYou: asks.length + namesakes.length > 0 },
+    { id: "access", label: "Staff & access", count: asks.length + namesakes.length, state: staffLineState(asks.length, namesakes.length, standing.staffSeats.current, outfit.noun), needsYou: asks.length + namesakes.length > 0 },
   ];
 
   /**

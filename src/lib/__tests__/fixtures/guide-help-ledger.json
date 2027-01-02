@@ -1596,5 +1596,6 @@
 {"k":"redesign:prizes:prizesoffer:steps:players who asked to join a pot or","t":"players who asked to join a pot or a contest stand last on its card. press tick in beside a name and it reads ","w":47},
 {"k":"redesign:clubSettings:clubsettingslines","t":"The club - Club settings, line by line","w":5,"rep":[]},
 {"k":"redesign:clubSettings:clubsettingslines:p:club settings is seven lines: name & branding,","t":"club settings is seven lines: name & branding, colour, house defaults, handicaps, money, plan, and staff & acc","w":52},
-{"k":"redesign:clubSettings:clubsettingslines:where:club settings → plan","t":"club settings → plan","w":4}
+{"k":"redesign:clubSettings:clubsettingslines:where:club settings → plan","t":"club settings → plan","w":4},
+{"k":"redesign:clubSettings:clubsettingslines:where:club → club settings","t":"club → club settings","w":4}
 ]

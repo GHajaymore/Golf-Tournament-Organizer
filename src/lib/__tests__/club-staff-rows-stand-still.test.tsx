@@ -81,6 +81,16 @@ const answer = (a: object) =>
     for (let i = 0; i < 10; i++) await Promise.resolve();
   });
 const chooser = (name: string) => on.find(`the role for ${name}`, (n) => n.nodeName === "SELECT" && n.getAttribute("aria-label") === `Role for ${name}`);
+/** A finger (or, with 0, a key) on a control, as the page hears it: down through what stands round it, then the control's own press. */
+function tap(n: Pressable, detail = 1): boolean {
+  let stopped = false;
+  const e = { detail, currentTarget: n, preventDefault: () => {}, stopPropagation: () => void (stopped = true) };
+  const round: Pressable[] = [];
+  for (let at: Pressable | null = n; at; at = at.parentNode) round.unshift(at);
+  for (const at of round) if (!stopped) act(() => void (at.props.onClickCapture as ((e: unknown) => void) | undefined)?.(e));
+  if (!stopped) act(() => void n.props.onClick?.(e));
+  return !stopped;
+}
 /** The second press of "Add as Admin": the question's own, and only where the question is put. */
 const yes = () => buttons(/Yes, add as Admin$/);
 
@@ -144,6 +154,35 @@ describe("somebody asked to join, in the room", () => {
     expect(club.doors).toEqual([["approve", "q1", "admin"]]);
     await answer({ ok: true });
     expect(on.text()).toContain("zz Ann: added as Admin.");
+  });
+
+  it("a question that opens moves the rows under it: for 0.6 s no row there takes a finger, a key is taken, and one withdrawn or put again holds nothing", async () => {
+    vi.useFakeTimers();
+    try {
+      await draw(screen({ asks: ASKS }));
+      const later = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+      expect(tap(buttons("Add as Admin")[0]), "the first press of a row that had not moved").toBe(true);
+      expect(yes(), "CONTROL: the question never opened").toHaveLength(1);
+      later(250);
+      // Whatever came to stand where his press stood: her Yes, her Cancel, or his own row moved down.
+      for (const under of [yes()[0], buttons("Cancel")[0], buttons("Add as Admin")[1], buttons("Decline")[1]]) {
+        expect(tap(under), `${under.textContent.trim()} took a tap 250 ms after the rows moved`).toBe(false);
+      }
+      expect(club.doors, "a tap 250 ms after the rows moved reached the club").toEqual([]);
+      expect(yes(), "a held tap withdrew her question").toHaveLength(1);
+      expect(tap(buttons("Cancel")[0], 0), "a key chose Cancel by its name, and was held").toBe(true);
+      expect(yes()).toHaveLength(0);
+
+      // A second later it is somebody choosing what they see. A question withdrawn keeps its place and comes back into it: no row moves, so none is held.
+      later(1000);
+      expect(tap(buttons("Add as Admin")[0])).toBe(true);
+      expect(yes()).toHaveLength(1);
+      expect(tap(buttons("Cancel")[0]), "the question came back into its own place, and was held").toBe(true);
+      expect(tap(buttons("Decline")[1]), "a question withdrawn moved no row, and his press was held").toBe(true);
+      expect(club.doors).toEqual([["decline", "q2"]]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("Member and Guest are one press, and choosing one withdraws the question", async () => {
@@ -267,7 +306,8 @@ describe("the roster, in the room", () => {
 
     expect(rows(), "the row removed did not keep its place").toHaveLength(3);
     expect(rows()[0].textContent).toContain("zz Cal");
-    expect(rows()[0].textContent).toContain("Removed");
+    // With its full stop, as "Dismissed." and "declined." end.
+    expect(rows()[0].textContent).toContain("Removed.");
     expect(rows()[0].all().filter((n) => n.nodeName === "SELECT"), "a removed row still offers a role").toHaveLength(0);
     const [hers, next] = buttons("Remove from organization");
     expect(isShut(hers)).toBe(true);

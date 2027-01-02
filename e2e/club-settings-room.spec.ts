@@ -14,6 +14,8 @@ import { planFor } from "../src/lib/plans";
  *   1. two asked to join; Add on the first, its answer held 1.5 s, the same spot tapped again 250 ms after: one answered, the second
  *      person untouched; then a press meant for the second works. The same with Decline. "Add as Admin" asks first: the taps
  *      that answer are on its Yes.
+ *  1b. two asked to join, Admin for both: the first's press asks, its question opens under her row and his row moves down; the spot
+ *      where HIS press stood is tapped 250 ms after. Nobody is added and neither request is answered, whatever came to stand there.
  *   2. two same-name notices, Dismiss tapped twice on one spot: one dismissed.
  *   3. three on the roster, the first removed, the same spot tapped again: two remain, and the row removed keeps its place.
  *   4. arrival: seven lines shut and no filled press lit; somebody waiting opens Staff & access; a failed payment opens Plan.
@@ -77,6 +79,15 @@ const walk = (key: string, title: string, work: (at: At) => Promise<void>) =>
 /** What takes a press at a place now, in its own words: said when a tap there did harm. */
 const standingAt = (page: Page, at: { x: number; y: number }) =>
   page.evaluate(({ x, y }) => (document.elementFromPoint(x, y)?.closest("button, a, input, select, summary, label")?.textContent ?? "").trim() || "nothing that takes a press", at);
+
+/** What a finger finds at a place now: the press there by its words (and whether it is held), or the words that are no press. */
+const underTheFinger = (page: Page, at: { x: number; y: number }) =>
+  page.evaluate(({ x, y }) => {
+    const there = document.elementFromPoint(x, y);
+    const press = there?.closest("button, a, input, select, summary, label");
+    const says = ((press ?? there)?.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 70) || "nothing";
+    return `${press ? "the press" : "no press, the words"} "${says}"${there?.closest("[data-held]") ? ", held" : ""}`;
+  }, at);
 
 /**
  * ROW 12 WITH 6.6: HER OWN UPLOAD IS NOT UNDONE BY HER OWN SECOND TAP. An invented picture, drawn here, is picked through "Upload an
@@ -194,6 +205,47 @@ test.describe("@redesign the Club settings room", () => {
     });
   }
 
+  walk("under", "two asked to join, Admin for both: the first asks, and the spot where the second's press stood, tapped 250 ms after, adds nobody", async ({ page, club, mark }) => {
+    const asked = [await person(mark, "ann", "Zz Ann"), await person(mark, "ben", "Zz Ben")];
+    for (const user of asked) await rf.prisma.joinRequest.create({ data: { organizationId: club.orgId, userId: user.id } });
+    const requests = async () => (await rf.prisma.joinRequest.findMany({ where: { organizationId: club.orgId } })).map((r) => r.status);
+    const letIn = () => rf.prisma.organizationMember.count({ where: { organizationId: club.orgId, userId: { in: asked.map((u) => u.id) } } });
+
+    await openClubSettings(page);
+    const staff = await openAccessSection(page, "club");
+    const presses = staff.getByRole("button", { name: "Add as Admin", exact: true });
+    await expect(presses).toHaveCount(2);
+    await live(presses.first(), "the people who asked");
+    // Both presses in view at once, and neither under anything: the second first, so the first is the last thing brought into view.
+    await presses.last().click({ trial: true });
+    const first = await middleOf(presses.first());
+    const stood = await presses.last().boundingBox();
+    expect(stood, "the second person's press is not drawn").not.toBeNull();
+    const spot = { x: stood!.x + stood!.width / 2, y: stood!.y + stood!.height / 2 };
+    expect(await underTheFinger(page, spot), "CONTROL: the spot is not the second person's press before anything is pressed").toBe('the press "Add as Admin"');
+
+    const yes = staff.getByRole("button", { name: "Yes, add as Admin", exact: true });
+    await page.mouse.click(first.x, first.y);
+    await expect(yes, "CONTROL: Add as Admin did not ask first, so no row moved and this proves nothing").toBeVisible();
+    await page.waitForTimeout(250);
+    const under = await underTheFinger(page, spot);
+    await page.mouse.click(spot.x, spot.y);
+    test.info().annotations.push({ type: "under the finger", description: under });
+    console.log(`[club settings] where the second press stood, 250 ms after the first asked: ${under}`);
+    await page.waitForTimeout(1_500); // an answer would have been stored by now
+
+    expect(await requests(), `a tap where the second person's press stood answered a request; under the finger: ${under}`).toEqual(["pending", "pending"]);
+    expect(await letIn(), `a tap where the second person's press stood let somebody in; under the finger: ${under}`).toBe(0);
+    const moved = await presses.last().boundingBox();
+    expect(moved!.y, "CONTROL: the question opened and the second person's row did not move down").toBeGreaterThan(stood!.y);
+    await expect(yes, `the tap withdrew the question or asked a second one; under the finger: ${under}`).toHaveCount(1);
+
+    // And a press meant for her, once she has read the question, is taken.
+    await yes.click();
+    await expect.poll(async () => (await requests()).sort(), { timeout: 20_000, message: "the first person could not be answered after the tap" }).toEqual(["approved", "pending"]);
+    expect(await letIn()).toBe(1);
+  });
+
   walk("dismiss", "two clubs of the same name: Dismiss tapped twice on one spot dismisses one", async ({ page, club, mark }) => {
     for (const town of ["Leeds", "York"]) {
       const other = await rf.prisma.organization.create({ data: { name: `${mark} Namesake ${town}`, kind: "club", city: town } });
@@ -202,6 +254,7 @@ test.describe("@redesign the Club settings room", () => {
     const dismissed = () => rf.prisma.namesakeNotice.count({ where: { organizationId: club.orgId, status: "dismissed" } });
 
     await openClubSettings(page);
+    await expect(settingsLine(page, "access"), "a notice waits, and its line does not say what waits").toContainText("Same name nearby");
     await expect(settingsLine(page, "access"), "a notice waits, and its line is shut").toHaveAttribute("aria-expanded", "true");
     const staff = await openAccessSection(page, "club");
     const presses = staff.getByRole("button", { name: "Dismiss", exact: true });
@@ -253,7 +306,7 @@ test.describe("@redesign the Club settings room", () => {
     await page.waitForTimeout(1_500);
     expect(await onTheRoster(), "a tap on the same spot took somebody else off the roster").toEqual([dee.email, `${mark}-secretary@example.invalid`].sort());
     await expect(row(cal.email), "the one removed did not keep her place").toHaveCount(1);
-    await expect(row(cal.email)).toContainText("Removed");
+    await expect(row(cal.email)).toContainText("Removed.");
     await expect(row(cal.email).getByRole("combobox"), "a removed row still offers a role").toHaveCount(0);
     await expect(staff.locator("table.people-staff tbody tr")).toHaveCount(3);
 

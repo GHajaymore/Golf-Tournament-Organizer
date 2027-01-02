@@ -147,7 +147,8 @@ export function OrganizationAccess({
    * off the screen, so the button looked as though it had done nothing. The
    * same thing the course editor did, found the same morning.
    */
-  const moved = useSecondTap([...asks, ...namesakes].map((a) => a.id));
+  // A question that opens moves every row under it: those are held too. One withdrawn keeps its place, and holds nothing.
+  const moved = useSecondTap([...asks, ...namesakes].map((a) => a.id).concat(Object.keys(asking)));
   const press = (where: string, fn: Parameters<typeof run>[0], after?: () => void) => {
     setSaid("");
     run(fn, after, where);
@@ -402,7 +403,7 @@ export function OrganizationAccess({
                     </td>
                     <td className="text-muted people-line" style={{ fontSize: 13 }}>{p.email}</td>
                     <td className="people-line people-role">
-                      {gone ? <b>Removed</b> : (
+                      {gone ? <b>Removed.</b> : (
                       <select
                         className="input people-pick"
                         aria-label={`Role for ${p.name || p.email}`}

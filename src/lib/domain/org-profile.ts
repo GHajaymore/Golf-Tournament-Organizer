@@ -349,3 +349,7 @@ export function orgProfile(
    */
   return { ...base, ...COMMUNITY_VOICES[voiceForCountry(country)] };
 }
+
+/** What the Staff & access line of Club settings says: what waits for her first (an ask, then a same-name notice), or else the staff count, in the outfit's own word. */
+export const staffLineState = (asks: number, namesakes: number, seats: number, noun: string): string =>
+  asks > 0 ? `${asks} asked to join` : namesakes > 0 ? "Same name nearby" : `${seats} on the ${noun}'s staff`;

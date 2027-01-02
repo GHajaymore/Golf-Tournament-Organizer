@@ -3,6 +3,8 @@ import { renderToString } from "react-dom/server";
 import { SettingsTabs, SettingsTabPanel } from "@/components/SettingsTabs";
 import type { SettingsSection } from "@/components/SettingsNav";
 import { pressable, type Pressable } from "./pressable";
+import { orgProfile, staffLineState } from "@/lib/domain/org-profile";
+import { readSource } from "./source";
 
 /**
  * THE CLUB SETTINGS ROOM IS SEVEN LINES, AND EACH IS HER OWN TO OPEN (2 Jan 2027; behind the room's switch).
@@ -114,6 +116,32 @@ describe("Club settings as lines, in the room", () => {
     expect(open(), "somebody asked to join, and a line opened or shut under her hand").toEqual(["identity"]);
     expect(line("access").textContent).toContain("Needs you");
     expect(line("access").textContent).toContain("1 asked to join");
+  });
+});
+
+describe("what the Staff & access line says", () => {
+  it("the staff count is in the outfit's own word: only a club is told of the club's staff", () => {
+    expect(staffLineState(0, 0, 3, orgProfile("club").noun)).toBe("3 on the club's staff");
+    expect(staffLineState(0, 0, 1, orgProfile("society").noun)).toBe("1 on the society's staff");
+    const others = [orgProfile("society"), orgProfile("community", null, "league"), orgProfile("community", null, "association"), orgProfile("personal")];
+    expect(others.map((o) => o.noun)).toEqual(["society", "league", "association", "group"]);
+    for (const { noun } of others) {
+      const says = staffLineState(0, 0, 2, noun);
+      expect(says).toBe(`2 on the ${noun}'s staff`);
+      expect(says, noun).not.toContain("club");
+    }
+  });
+
+  it("what waits for her is said first: somebody who asked, then a same-name notice, then the count", () => {
+    expect(staffLineState(2, 0, 3, "club")).toBe("2 asked to join");
+    expect(staffLineState(1, 2, 3, "club")).toBe("1 asked to join");
+    expect(staffLineState(0, 1, 3, "club"), "a notice waits, the line is marked Needs you, and it does not say what waits").toBe("Same name nearby");
+    expect(staffLineState(0, 0, 3, "club")).toBe("3 on the club's staff");
+  });
+
+  it("the page asks it, with the outfit's word, and marks the line when either waits", () => {
+    const page = readSource("src", "app", "(app)", "organization", "page.tsx");
+    expect(page).toContain("state: staffLineState(asks.length, namesakes.length, standing.staffSeats.current, outfit.noun), needsYou: asks.length + namesakes.length > 0");
   });
 });
 
