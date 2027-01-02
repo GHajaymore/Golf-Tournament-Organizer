@@ -1,7 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
-import { requirePotAccess, AD_HOC_NAME_MAX } from "@/lib/services/game-access";
+import { agreedPeopleUnder, requirePotAccess, AD_HOC_NAME_MAX } from "@/lib/services/game-access";
 import { logAudit } from "@/lib/services/action-shared";
 import { oneId } from "@/lib/domain/one-id";
 import { groupOfGame } from "@/lib/domain/pot-audience";
@@ -111,6 +111,12 @@ export async function renameBet(
   // A group's game keeps its people under the new name, so the rename moves no figure. A pot ticked in by name has them already.
   const stage = await prisma.stage.findUnique({ where: { id: stageId }, select: { teeSheet: true } });
   const group = groupOfGame({ groupKey: from, agreedWith: [] }, stage?.teeSheet ?? "") ?? [];
+  // A group's game is for the group playing it, and its name says which group: a game that goes by the sheet keeps the name while a name put down by somebody outside the group is on it. The desk may.
+  const outside = { confirmed: false, playerId: { notIn: [...group] } };
+  const asks = mine.isStaff || group.length === 0 ? 0
+    : ((await agreedPeopleUnder(eventId, stageId, from)).sets > 0 ? 0 : await prisma.skinsEntry.count({ where: { ...outside, pot: { stageId, groupKey: from } } })) +
+      (await prisma.sideGameEntry.count({ where: { ...outside, excluded: false, sideGame: { stageId, groupKey: from, agreedWith: { isEmpty: true } } } }));
+  if (asks > 0) return { ok: false, error: "Somebody who is not in this group now has asked to join this game, so only the organizer can rename it. They can take their own name off it first." };
 
   // One transaction: a rename that moved the skins and not the birdie pot
   // would leave one crew's money under two names, which is the failure this

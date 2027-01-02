@@ -587,6 +587,9 @@ export async function requestSideGameEntry(
     ? await prisma.player.findFirst({ where: { id: { in: mine }, eventId: session.eventId }, orderBy: { id: "asc" }, select: { id: true, name: true } })
     : null;
   if (!me) return { ok: false, error: "You aren't in this tournament's field." };
+  const existing = await prisma.sideGameEntry.findUnique({
+    where: { sideGameId_playerId: { sideGameId, playerId: me.id } },
+  });
 
   /**
    * BEING IN THE FIELD IS NOT BEING IN THE GROUP, and this door did not ask.
@@ -619,15 +622,11 @@ export async function requestSideGameEntry(
     select: { id: true },
   });
   const audience = potAudience(game, stage?.teeSheet ?? "", field.map((p) => p.id));
-  if (!audience.includes(me.id)) {
+  if (!audience.includes(me.id) && (join || !existing)) {
     // The same sentence the skins door gives, so two refusals of one rule do
-    // not read as two different rules.
+    // not read as two different rules. A name already down is its owner's to take off.
     return { ok: false, error: "That game belongs to another group." };
   }
-
-  const existing = await prisma.sideGameEntry.findUnique({
-    where: { sideGameId_playerId: { sideGameId, playerId: me.id } },
-  });
 
   /**
    * Opt-out: everybody is in already, so both taps mean the opposite thing.

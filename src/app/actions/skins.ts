@@ -666,6 +666,10 @@ export async function requestSkinsEntry(
     select: { id: true },
   });
   if (!pot) return { ok: false, error: "There's no pot like that on this round." };
+  const existing = await prisma.skinsEntry.findUnique({
+    where: { potId_playerId: { potId: pot.id, playerId: me.id } },
+    select: { id: true, confirmed: true },
+  });
 
   /**
    * WHO THIS POT IS EVEN OFFERED TO.
@@ -679,17 +683,13 @@ export async function requestSkinsEntry(
     select: { id: true },
   });
   // A skins game under a group's name is offered to the people who agreed a game under that name, where one was agreed, and
-  // otherwise to the sheet's group (`agreedUnderTheName`). Asking in is a name put down, never a stake.
+  // otherwise to the sheet's group (`agreedUnderTheName`). Asking in is a name put down, never a stake; one already down is its owner's to take off, wherever she tees off now.
   const agreed = await agreedPeopleUnder(eventId, stageId, key);
   const audience = potAudience({ groupKey: key, agreedWith: agreed.people }, stage.teeSheet ?? "", field.map((p) => p.id));
-  if (!audience.includes(me.id)) {
+  if (!audience.includes(me.id) && (join || !existing)) {
     return { ok: false, error: "That game belongs to another group." };
   }
 
-  const existing = await prisma.skinsEntry.findUnique({
-    where: { potId_playerId: { potId: pot.id, playerId: me.id } },
-    select: { id: true, confirmed: true },
-  });
 
   if (!join) {
     // Once the stake is in, leaving is not the player's call — otherwise a
